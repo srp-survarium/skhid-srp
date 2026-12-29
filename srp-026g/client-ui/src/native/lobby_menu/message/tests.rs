@@ -1,6 +1,6 @@
 //! The parsers together: that every call the game makes has one part, and
 //! that the calls and addresses which carry several things tell them apart.
-use super::super::ids::tests::item;
+use super::super::ids::{Silver, tests::item};
 use super::super::question::Question;
 use super::super::ranking::Owner;
 use super::super::wire::tests::{object, with};
@@ -352,21 +352,16 @@ fn an_important_message_goes_where_its_type_says() {
     use notifications::message::Message as Notification;
     assert!(matches!(
         parse(2),
-        Ok(Message::Notifications(Notification::Rank { rank: 3, .. }))
+        Ok(Message::Notifications(Notification::Rank(rank))) if rank.rank == 3
     ));
     assert!(matches!(
         parse(6),
-        Ok(Message::Notifications(Notification::Referral {
-            reward: 500,
-            ..
-        }))
+        Ok(Message::Notifications(Notification::Referral(referral)))
+            if referral.reward == Silver(500)
     ));
     assert!(matches!(
         parse(8),
-        Ok(Message::Notifications(Notification::Level {
-            silver: None,
-            ..
-        }))
+        Ok(Message::Notifications(Notification::Level(level))) if level.silver.is_none()
     ));
     assert_eq!(parse(7), Ok(Message::Nothing));
     assert_eq!(parse(5), Err(Fault::Argument));
@@ -408,7 +403,7 @@ fn the_games_boxes_are_of_three_kinds() {
     assert!(matches!(
         parse(0, "quest_message", ended),
         Ok(Message::Notifications(
-            notifications::message::Message::Mission { .. }
+            notifications::message::Message::Mission(_)
         ))
     ));
     assert_eq!(parse(0, "ok", "x".into()), Err(Fault::Argument));
