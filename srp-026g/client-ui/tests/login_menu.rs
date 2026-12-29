@@ -160,6 +160,20 @@ impl Script {
         self.steps.push(Differs(why, Box::new(step)));
     }
 
+    /// Any other button than the left.
+    fn click_with(&mut self, button: MouseButton, (x, y): (f64, f64)) {
+        self.move_to((x, y));
+        self.steps.push(Input(PlayerEvent::MouseDown {
+            x,
+            y,
+            button,
+            index: None,
+        }));
+        self.steps
+            .push(Input(PlayerEvent::MouseUp { x, y, button }));
+        self.frames(1);
+    }
+
     fn click(&mut self, at: (f64, f64)) {
         self.move_to(at);
         self.down(at);
@@ -319,6 +333,11 @@ fn script(size: (u32, u32)) -> Vec<Step> {
     s.with(Key::ShiftLeft, |s| {
         s.command(Key::ArrowRight, Command::SelectRight);
         s.command(Key::ArrowRight, Command::SelectRight);
+        s.command(Key::End, Command::SelectRightLine);
+        s.command(Key::ArrowLeft, Command::SelectLeft);
+        s.command(Key::Home, Command::SelectLeftLine);
+        s.command(Key::ArrowRight, Command::SelectRight);
+        s.command(Key::ArrowRight, Command::SelectRight);
     });
     s.command(Key::Backspace, Command::Backspace);
     s.with(Key::ControlLeft, |s| {
@@ -398,6 +417,20 @@ fn script(size: (u32, u32)) -> Vec<Step> {
     s.key(Key::Enter, true);
     s.press(Key::Tab);
     s.key(Key::Enter, false);
+    // Another button takes the keys to a field and does nothing else.
+    s.click_with(MouseButton::Right, password);
+    s.click_with(MouseButton::Middle, login);
+    s.click_with(MouseButton::Right, nothing);
+    s.wheel(-1.);
+    s.press(Key::Tab);
+    // Turned off and on under the keys and the pointer.
+    s.click(sign_in);
+    for enabled in [false, true] {
+        s.steps
+            .push(Set("root.sign_in_btn.enabled", enabled.into()));
+        s.frames(1);
+    }
+    s.press(Key::Enter);
     // The check box, by both.
     s.click(keep);
     s.move_to(nothing);
@@ -435,7 +468,8 @@ fn script(size: (u32, u32)) -> Vec<Step> {
     s.press(Key::Tab);
     s.press(Key::ArrowRight);
     s.press(Key::ArrowLeft);
-    s.press(Key::ArrowRight);
+    s.with(Key::ShiftLeft, |s| s.press(Key::Tab));
+    s.press(Key::ArrowUp);
     s.press(Key::Enter);
     s.frames(5);
     s.click(nothing);
@@ -521,6 +555,19 @@ fn script(size: (u32, u32)) -> Vec<Step> {
     s.down(at);
     s.up(at);
     s.move_to(text);
+    // With Shift the track takes the thumb to the pointer.
+    s.with(Key::ShiftLeft, |s| {
+        let at = bar(s, 400.);
+        s.move_to(at);
+        s.down(at);
+        s.frames(1);
+    });
+    let at = bar(&s, 300.);
+    s.move_to(at);
+    s.up(at);
+    s.frames(1);
+    s.move_to(text);
+    s.frames(1);
     // The end of the text lets the button be pressed.
     s.wheel(-400.);
     s.frames(1);
