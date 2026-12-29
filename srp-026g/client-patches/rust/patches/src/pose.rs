@@ -17,7 +17,7 @@ pub fn on_against_object(ctx: &mut Context<'_>) {
 
 /// Every bone of an object against its parent, for who moves some of them before they are joined.
 pub fn on_against_parents(ctx: &mut Context<'_>) {
-    crate::pose_rates::draw(ctx);
+    crate::pose_rates::answer(ctx);
 }
 
 /// Those joined.

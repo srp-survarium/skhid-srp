@@ -122,41 +122,72 @@ initialized. Compare the two cooks on every defined byte, the returned size
 and address, source and guards. Check zero padding separately. The installed
 set has one unique name per track and a kind per mark throughout.
 
-## Drawing experiment
+## Less work for far players (patch 563)
 
-Only the render layer at the user's local-bone call in
-`portable_interactive_object_core::update_bones_matrices` (0x2FF6F1) may
-reuse a pose for **one** frame. Off by default. Keep the world transform,
-hands, weapon, feet, event queue, time advancement and damage layer current.
-Use the projected height of the player so zoom restores full frequency.
-Never reuse the previous pose after a gap, a change of owner or skeleton,
-or in a pass whose eligibility cannot be established.
+Off. `SKHID_DISTANT_POSES` is read once when the arenas are ready: `off` (or not there), `1`, `2` or `3` (also `on`), the most
+that may be left out. The rules are `crates/animation/src/detail.rs`, without an address; `pose_rates.rs` tells them what the
+game has and puts their answer where the game wants it.
 
+| Level | From (part of the screen's height) | Back at | What is mixed | Bones mixed a frame, of the player's 69 |
+|---|---|---|---|---|
+| 0 | | | every bone, every frame | 69 |
+| 1 | under 1/8 (11 m without a scope) | 1/7 | all but the small bones | 34 |
+| 2 | under 1/14 (20 m) | 1/12 | those on every other frame | 17 |
+| 3 | under 1/60 (85 m) | 1/50 | those on every fourth | 8.5 |
 
-## Staggered render poses
+**Who.** Everybody but this game's own player, whoever its camera follows, the dead (patch 76 gives their bones) and a body of
+no match. Never whoever is near the aim: within 2 m of the line of sight or within 3 degrees of it, whichever is more, and a
+quarter more than that to begin with. Level 3 takes frames of 20 ms at the most and level 2 of 40 ms, so 80 ms lie between two
+mixes at the most. A pause, a longer frame, a frame without a camera or one they were not drawn on, another life, item, model or
+skeleton, or a leap of their clips' clock: their next pose is whole, and what was kept is not used again. So is the first one
+after they were posed whole.
 
-Patch 563 is opt-in with `SKHID_DISTANT_POSES=on`, read once when the
-arenas are ready. At `game_world.after_move` (0x1F7C3C) the world has
-advanced and player draw jobs have yet to start. The step at EBP+8 is
-game::tick's frame time. Pause is at EBP+10h. Take the latest completed
-camera from `camera.apply` (0x23DDD0) once for this group of jobs.
-`game_world.deactivate` drops the saved poses.
+**The small bones** are told by name: a finger's joint (`Left` or `Right`, `Thumb`, `Index`, `Middle`, `Ring` or `Pinky`, 1 to
+3), a toe, an eye, `Jaw`. In `scavengers_01.skeleton`, the only human one, they are 30 + 2 + 2 + 1 = 35 of 69, and nothing hangs
+on one but the finger's next joint. They keep the matrix against their parent that they had on the body's first frame at any
+level, so they go where the hand, the foot and the head go.
 
-Use A1's `pose.against_parents` entry. Prove the call chain before
-treating the animated object as a player. The return must be 0x2FF6F6,
-the caller's frame must return to 0x295723 and its caller to 0x2476AD
-in mt_draw. Only unscaled render layer 1 qualifies. The other caller
-(damage layer 2), single-bone queries, object motion and all clocks
-stay at full frequency. Store only matrices actually produced by the
-render traversal. Do not copy any of the unused slots. The fresh root
-placement, weapon adjustments, hands, feet and conversion to object
-space still run on every draw.
+**What a frame shows.** Showing the last pose again on the frames between makes the limbs stand and leap. A body is shown late
+instead, by one frame at level 2 and by three at level 3: what is shown is then always between two poses that are there. On the
+frame of a mix at level 2 that is the pose half-way between the last two, on the next one the last. The moment shown is the time
+of the frame that many before, to the millisecond, so uneven frames do not make uneven steps: each frame shows the step the one
+before it made. Places are mixed in a straight line, turns as the sum of the two on the short side, made one long. On the way
+to a level a body becomes later by an eighth of a frame a frame (7/8 of its speed for 8 frames, for 24 at level 3), and is mixed
+on each of them where it must. A body that is to be whole again is so at once: one step as long as two, or as four.
 
-A player enters below 1/14 of the screen height and leaves at 1/12.
-Use camera depth and the projection's vertical scale. Keep players near
-the line of sight at full rate. Never skip more than one consecutive
-frame. Take the previous frame's eligible roster, distribute reuse
-between even and odd frames and choose by place, independent of job
-arrival order. Only reuse a matching life, model, item, skeleton and
-bone count, with continuous movement and a frame step of at most 17 ms.
-Skip no work on a pause, a gap in visibility or a missing camera.
+**Which frame.** A body is mixed when what is to be shown lies after its newest pose. That alone makes every second or fourth
+frame; who shares a frame is put right at the frame's begin: when the next frame would mix more than its share of the bodies
+that are at a level, those over it, by place, are mixed now. So no frame mixes more than half of the bodies at level 2, rounded
+up, and a quarter of those at level 3, whatever places they have and whatever order their draws come in.
+
+**What is of this frame at every level.** Where the body stands, the gun's own bones, the turn of the Weapon bone, the hands'
+and the feet's solvers, the finger corrector, the joining of the bones, the events, the clock, and all a bullet hits: those
+questions (reader 2, 0x391A20) are never touched. The Weapon bone itself is one of the body's bones and as late as the hands
+that hold it, so the gun stays in them.
+
+**Where it is told.** `player_draw.pose` (0x247655) and `player_draw.posed` (0x2476AD) stand before and after mt_draw's one call
+for the bones of the body and of what it holds, with no branch between them. The first makes the frame's one decision about the
+body and marks the thread with it; `pose.against_parents`, on the same thread, takes the question of reader 1 for this very
+player and skeleton for the body's picture; the second takes the mark off and keeps what was posed. The camera is
+`camera.apply`'s newest, the frame's length `game_world.after_move`'s; `game_world.deactivate` drops everything.
+
+**The experiment before it did nothing in a match.** It knew the draw by three return addresses, the last of them 0x2476AD of
+the caller of 0x2956E0; but a gun's bones are asked for through `weapon_core::compute_bones_matrices` (0x2E2F50), so that
+address is 0x2E2FC2. It also left out whoever had a pending item (+12Ch), which is the held one while nothing is changed:
+everybody. Its check had made up a stack and a player that fitted.
+
+**For the finger corrector and the hands' solver (part A7).** `Body::fingers` says whether the fingers of a body that is drawn
+with less are the game's to place on this frame (`Placed`, its first one) or held. In `pose_rates.rs` a thread's mark holds that
+body (`Work::Posed`) from the question of its bones to the end of the draw, when the two run. Until they ask, they place the
+fingers anew on every frame. Whoever makes them ask has to hand the placed fingers back to the body on the `Placed` frame: what
+is held now is the clips' curl, before the corrector.
+
+**A setting.** `MOST` in `pose_rates.rs` is all there is to set, at any time: a frame takes it as it is when it begins. The
+place for it is a row beside Distance detail (`docs/notes/graphics-options.md`), kept and told as the hud's options are
+(`hud_options.rs`).
+
+**Proof.** `cargo test -p animation detail`: levels and their edges, uneven frames, 1 to 16 players on even places in any
+order, all that makes a body begin anew. `check_pose_rates_026g.py`: eleven players through mt_draw's own code in the original
+and in the built exe, off and at each level, each matrix against the original's (a drawn bone's to 1e-5, which patch 560 allows
+it; what a bullet hits to the bit) or against the rule, which it has a second
+time. Not seen in the game.
