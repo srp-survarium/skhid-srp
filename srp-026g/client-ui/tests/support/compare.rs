@@ -17,17 +17,14 @@ pub enum Step {
     /// Milliseconds of the game's clock.
     Advance(u64),
     /// What the game does between two pictures: only the last is compared,
-    /// with every answer. For a match's start, whose half told states no
-    /// player sees.
+    /// with every answer. A match's start, whose half told states no player
+    /// sees, or a key and the editing command it stands for.
     AtOnce(Vec<Step>),
     Input(PlayerEvent),
     /// An editing command, with this in the clipboard. What it copied is
     /// part of the answer.
     Edit(TextControlCode, &'static str),
     Resize(u32, u32),
-    /// Steps the game sends at once, with no picture between them: a key
-    /// and the editing command it stands for.
-    Together(Vec<Step>),
     /// A step after which the two are known to look different, for the
     /// reason given here and in the plan's Differences. What they answer
     /// and ask is still compared, and equal pictures fail: the reason is
@@ -181,9 +178,6 @@ impl Side {
                 self.stage.resize(Viewport::new(*w, *h).unwrap()).unwrap();
                 String::new()
             }
-            Step::Together(steps) => {
-                return steps.iter().map(|step| self.step(step)).collect();
-            }
             Step::Differs(_, step) => return self.step(step),
         };
         for shown in &self.unseen {
@@ -248,10 +242,6 @@ fn describe(step: &Step) -> String {
         Step::Input(event) => format!("input {event:?}"),
         Step::Edit(code, _) => format!("edit {code:?}"),
         Step::Resize(w, h) => format!("resize {w}x{h}"),
-        Step::Together(steps) => {
-            let steps: Vec<_> = steps.iter().map(describe).collect();
-            steps.join(", ")
-        }
         Step::Differs(why, step) => format!("{}, known to differ: {why}", describe(step)),
     }
 }
@@ -390,22 +380,22 @@ pub fn against_panels_without(
     outcome
 }
 
-/// A finished screen's script: every frame and answer folded into one
-/// number, kept beside the script. It changes only when the picture does.
-pub fn digest(kind: Movie, size: (u32, u32), game: Game, script: Vec<Step>) -> u64 {
+/// The last frame of a script on the screen players get, as one number: what
+/// stays of a movie's comparison when its panels are gone. Written with the
+/// other pictures when they are asked for.
+pub fn last_frame(kind: Movie, size: (u32, u32), game: Game, script: Vec<Step>) -> u64 {
     let movies = live_movies(&[kind]);
     let mut screen = Side::open(Program::Finished, kind, &movies[&kind], size, game);
-    let mut hash = 0xcbf2_9ce4_8422_2325u64;
-    let mut fold = |bytes: &[u8]| {
-        for &byte in bytes {
-            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    };
     for step in &script {
-        fold(screen.step(step).as_bytes());
-        let frame = screen.stage.render().unwrap();
-        fold(frame.rgba());
+        screen.step(step);
     }
+    let frame = screen.stage.render().unwrap();
+    shot(&format!("{kind:?}"), &frame);
     assert_eq!(skhid_ui::unhandled_errors(), 0);
-    hash
+    frame
+        .rgba()
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        })
 }

@@ -14,7 +14,8 @@ use compare::{
 use skhid_ui::{Movie, Value};
 use std::f64::consts::PI;
 
-const SIZES: [(u32, u32); 3] = [(1280, 720), (1920, 1080), (2560, 1080)];
+/// The scripts go to other sizes and back themselves.
+const SIZES: [(u32, u32); 1] = [(1920, 1080)];
 
 /// The block at the bottom right, and the ring of the marks without the
 /// boxes of the prompt and the chat, which their art fills with a black

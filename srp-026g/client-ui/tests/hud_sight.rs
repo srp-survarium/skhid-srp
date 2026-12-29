@@ -15,7 +15,7 @@ use compare::{
 };
 use skhid_ui::{Callbacks, Movie, Stage, Value, Viewport};
 
-const SIZES: [(u32, u32); 3] = [(1280, 720), (1920, 1080), (2560, 1080)];
+const SIZES: [(u32, u32); 1] = [(1920, 1080)];
 
 fn numbers(values: &[f64]) -> Vec<Value> {
     values.iter().map(|&v| Value::Number(v)).collect()
@@ -41,7 +41,7 @@ fn frames(count: usize) -> impl Iterator<Item = Step> {
 }
 
 /// Parts that are not written yet and lie over these.
-const MISSING: [&str; 4] = ["contextInfo", "chat", "combatLog", "progress_indicator"];
+const MISSING: [&str; 1] = ["chat"];
 
 /// The movie lays its parts out at its first frame, not before.
 fn opened() -> Vec<Step> {

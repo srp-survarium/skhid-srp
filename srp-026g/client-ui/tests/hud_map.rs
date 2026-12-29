@@ -15,7 +15,8 @@ use compare::{
 };
 use skhid_ui::{Movie, Value};
 
-const SIZES: [(u32, u32); 3] = [(1280, 720), (1920, 1080), (2560, 1080)];
+/// The scripts go to other sizes and back themselves.
+const SIZES: [(u32, u32); 1] = [(1920, 1080)];
 
 fn row(fields: &[(&str, Value)]) -> Value {
     Value::Object(
@@ -434,5 +435,5 @@ fn every_map() -> Vec<Step> {
 
 #[test]
 fn every_map_has_its_picture_in_its_frame() {
-    the_same(&SIZES[1..2], every_map);
+    the_same(&SIZES, every_map);
 }
