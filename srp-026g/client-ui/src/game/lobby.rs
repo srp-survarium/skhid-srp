@@ -247,6 +247,23 @@ const METHODS: &[(&CStr, &[Kind])] = &[
     (c"video_tutorial_link_clicked", &[]),
 ];
 
+/// Every name taken, for a screen's own tests to compare with.
+#[cfg(test)]
+pub(crate) fn names() -> impl Iterator<Item = &'static str> {
+    const WITH_ROWS: [&str; 6] = [
+        "skhidMove",
+        "apply_profile_items",
+        "apply_skills",
+        "srp_near_items",
+        "srp_near_modules",
+        "srp_shown_kit",
+    ];
+    METHODS
+        .iter()
+        .filter_map(|(name, _)| name.to_str().ok())
+        .chain(WITH_ROWS)
+}
+
 pub(super) fn parse(name: &str, values: &[Value]) -> Option<Action> {
     let (name, args) = match (name, values) {
         ("skhidMove", [Value::List(rows)]) if (1..=255).contains(&rows.len()) => {

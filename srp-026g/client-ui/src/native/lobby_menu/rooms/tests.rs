@@ -1,6 +1,10 @@
 //! The window through whole sessions. The rows are the server's; what is
 //! asked for then is what `RoomsWindow.as` and the panels' tests
 //! (`lobby_rooms` and `room_pin_press` of tests/movies.rs) have.
+use super::super::ids::AccountId;
+use super::super::message::{Message, tests::answer as routed};
+use super::super::player_info::action::Action as Kits;
+use super::action::{Action as Call, Seat};
 use super::event::*;
 use super::form::{Change, Digits, Missing};
 use super::list::{FriendRoom, Step};
@@ -8,8 +12,7 @@ use super::own::tests::PUBLIC;
 use super::refusal::{Refusal, Said};
 use super::state::Rooms;
 use super::state::shown::*;
-use super::terms::{AccountId, Clock, Fit, Grade, LevelId, Mode, TeamSize, Version};
-use super::wire::{Answer, tests::parse};
+use super::terms::{Clock, Fit, Grade, LevelId, Mode, TeamSize, Version};
 use std::time::Duration;
 use ui_model::rooms::{Key, Page, Pending};
 
@@ -30,14 +33,14 @@ struct Session {
 /// What the requests among the actions ask at, from the rooms' first start.
 fn asks(actions: &[Action]) -> Vec<u32> {
     let ask = |action: &Action| match action {
-        Action::Ask(ask) => Some(ask.start() - FIRST),
+        Action::Call(Call::Ask(ask)) => Some(ask.start() - FIRST),
         _ => None,
     };
     actions.iter().filter_map(ask).collect()
 }
 
 fn others(actions: Vec<Action>) -> Vec<Action> {
-    let other = |action: &Action| !matches!(action, Action::Ask(_) | Action::Second);
+    let other = |action: &Action| !matches!(action, Action::Call(Call::Ask(_)) | Action::Second);
     actions.into_iter().filter(other).collect()
 }
 
@@ -54,9 +57,12 @@ impl Session {
         self.rooms.apply(event, self.now)
     }
 
+    /// As the game brings it, by the lobby's router.
     fn answer(&mut self, offset: u32, rows: &[&str]) -> Vec<Action> {
-        let answer: Answer = parse(FIRST + offset, rows).unwrap();
-        self.apply(Event::Answer(answer))
+        match routed(FIRST + offset, rows) {
+            Ok(Message::Rooms(answer)) => self.apply(Event::Answer(answer)),
+            other => panic!("{other:?}"),
+        }
     }
 
     fn state(&mut self, rows: &[&str]) -> Vec<Action> {
@@ -234,10 +240,10 @@ fn a_room_is_made_started_and_left() {
     assert_eq!(line(&s), Some(MakingLine::Missing(Missing::Map)));
     s.change(Change::AllMaps);
     let made = s.make(Make::Open);
-    let [Action::Create(create)] = &made[..] else {
+    let [Action::Call(Call::Create(room))] = &made[..] else {
         panic!("{made:?}")
     };
-    assert_eq!(create.call(), ("find_players", vec!["S1C;P1234;3".into()]));
+    assert_eq!(room.text(), "S1C;P1234;3");
     assert!(s.rooms.pending(s.now) == Some(Pending::Create));
     assert_eq!(s.make(Make::Open), []);
 
@@ -477,10 +483,10 @@ fn a_room_to_play_at_once_starts_when_it_is_made() {
     s.change(Change::OnlyMode(Mode::FreeForAll));
     s.change(Change::Version(Version::ALL.last().copied()));
     let made = s.make(Make::PlayNow);
-    let [Action::Create(create)] = &made[..] else {
+    let [Action::Call(Call::Create(room))] = &made[..] else {
         panic!("{made:?}")
     };
-    assert_eq!(create.call().1, ["S1C;B;01;8;18".into()]);
+    assert_eq!(room.text(), "S1C;B;01;8;18");
     // Polls and queues answer with the same row until it is made.
     assert_eq!(s.state(&OUTSIDE), []);
     let mine: Vec<&str> = [&MINE[..3], &["B", "L;0"]].concat();
@@ -695,7 +701,7 @@ fn another_account_begins_with_nothing_of_the_one_before() {
 fn a_friends_room_is_joined_from_its_menu() {
     let friend = |number, players, has_pin| {
         Input::JoinFriend(FriendRoom {
-            account: AccountId::new(5),
+            account: AccountId(5),
             key: key(number),
             players,
             a_side: TeamSize::new(8),
@@ -805,7 +811,7 @@ fn a_vote_a_kick_and_a_move_name_a_place_of_the_list_shown() {
     let menu = |name: &str| {
         Action::Menu(Who {
             name: name.to_owned(),
-            asked: AskedBy::RoomPlace(check),
+            kits: Kits::RoomMate(Seat(check)),
         })
     };
     let clicked = Input::Room(RoomInput::Member(bob));
@@ -827,7 +833,7 @@ fn a_member_of_a_listed_room_is_asked_about_by_its_account() {
     let (place, _) = s.rooms.members().unwrap().all().next().unwrap();
     let menu = Action::Menu(Who {
         name: "a;b".to_owned(),
-        asked: AskedBy::Account(AccountId::new(8)),
+        kits: Kits::Member(AccountId(8)),
     });
     // The answer about the room chosen before comes late.
     s.answer(MEMBERS, &["S1;G;9;0"]);

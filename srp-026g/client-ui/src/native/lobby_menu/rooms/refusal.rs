@@ -167,8 +167,8 @@ impl Word {
 
 #[cfg(test)]
 mod tests {
+    use super::super::message::{Answer, tests::*};
     use super::super::own::Standing;
-    use super::super::wire::{Answer, tests::*};
     use super::*;
 
     /// The answer in no room to a request with this code.

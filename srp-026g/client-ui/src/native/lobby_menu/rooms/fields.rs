@@ -1,8 +1,10 @@
-//! A row of the server's: fields with `;` between them.
-use std::str::{FromStr, Split};
+//! A row of the rooms' answers: one of our lines behind its head, and the
+//! numbers with a meaning in it. `terms.rs` adds the rooms' own words.
+use super::super::wire::Line;
+use std::str::FromStr;
 use ui_model::{Fault, Reply};
 
-pub(super) struct Fields<'a>(Split<'a, char>);
+pub(super) struct Fields<'a>(Line<'a>);
 
 /// The fields of `row` after its `head`, each taken by `take` and none left.
 pub(super) fn read<T>(
@@ -10,34 +12,24 @@ pub(super) fn read<T>(
     head: &str,
     take: impl FnOnce(&mut Fields<'_>) -> Reply<T>,
 ) -> Reply<T> {
-    let mut fields = Fields(row.strip_prefix(head).ok_or(Fault::Argument)?.split(';'));
+    let mut fields = Fields(Line::of(row.strip_prefix(head).ok_or(Fault::Argument)?));
     let taken = take(&mut fields)?;
-    match fields.0.next() {
-        None => Ok(taken),
-        Some(_) => Err(Fault::Argument),
-    }
-}
-
-/// A number as the server writes one: digits alone.
-pub(super) fn number<T: FromStr>(text: &str) -> Reply<T> {
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(Fault::Argument);
-    }
-    text.parse().map_err(|_| Fault::Argument)
+    fields.0.end()?;
+    Ok(taken)
 }
 
 impl<'a> Fields<'a> {
     pub fn text(&mut self) -> Reply<&'a str> {
-        self.0.next().ok_or(Fault::Argument)
+        self.0.word()
     }
 
     /// A field a row may end without.
     pub fn more(&mut self) -> Option<&'a str> {
-        self.0.next()
+        self.0.more()
     }
 
     pub fn number<T: FromStr>(&mut self) -> Reply<T> {
-        number(self.text()?)
+        self.0.number()
     }
 
     pub fn flag(&mut self) -> Reply<bool> {

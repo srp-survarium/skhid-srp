@@ -36,12 +36,12 @@ the same code. Its byte +0Dh is 0 while the movie is the lobby's.
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
 | `root.chat` (read), then its member `send_function` (set) | a function object | 0x209493, `chat_handler::set_mode` | Binds sending. The host answers the read and turns the set into `Connection::Chat`; the movie then calls `skhidChat` |
-| `root.set_channels` | Array of 10 `{id: uint, color: String}` | 0x208313 | The colour style of each channel: 2 `Red`, 8 `Green`, all others `White` |
+| `root.set_channels` | Array of 10 `{id: uint, color: String}` | 0x208313 | The colour style of each channel: 2 `Red`, 8 `Green`, all others `White`. The first is id 0, no channel |
 | `root.add_tab` | `{name: String, closable: Bool, channel_to_send: uint, id: uint, save_history: Bool, icon: uint, channels: Array of uint}` | 0x209A39, `add_new_tab` | A chat window (hidden) and its tab in the bottom bar. `icon` is not read. A known id is ignored |
 | `root.remove_tab` | uint id | 0x209FC3 private, 0x20A09A squad, 0x20A171 clan, 0x20A241 clan team (0x209529 and 0x20957A are the HUD's) | Removes window and tab |
 | `root.focus_tab` | uint id | 0x209D0E, 0x209E6E: a private talk is opened or found | Selects the tab, shows its window |
 | `root.focus_chat` | Bool | 0x209B91 with `false`. The `true` calls (0x209D6A, 0x209EC9, 0x28C0C7, 0x28C889) are skipped while the movie is the lobby's | Takes the keys from the chat |
-| `root.add_chat_message` | `{name, abbr, type: uint, color: String, tab_id: uint, text}`; `color` only for some lines, `tab_id` only on channel 4 | 0x2091AC, `add_message` | One line |
+| `root.add_chat_message` | `{name, abbr, type: uint, color: String, tab_id: uint, text}`; `color` only for some lines, `tab_id` only on channel 4, `name` left out for the game's own lines | 0x2091AC, `add_message` | One line |
 | `root.set_local_player` | String | 0x209AFA | The own name, whose lines are gold |
 | `root.finish_typing_message` | none | 0x208940: Enter (binding 45h) or keypad Enter while the chat has the keys | Sends the active window's input |
 | `root.next_tab`, `root.previous_tab` | none | 0x20890D, 0x2088E5: binding 46h (Tab), with left Shift back, not with left Alt | The next or previous tab, wrapping |
@@ -134,8 +134,8 @@ The rows of `ranking_set_data` by the first row's `place`:
 | 2,096,000,000 | "Hide owned" | another lane |
 | 2,097,000,000 to 2,097,000,099 | Faces | another lane |
 | 2,097,500,000 and 2,097,500,001 | Answers to a shown guess, reroll previews | another lane |
-| any, `nickname` starting `R1;` | A replay's download | another lane |
-| 2,000,000,000 and up, or `M1;`, `M2;`, `J1;` | The removed "matches now" window | nobody, dropped |
+| 2,200,000,000 | A replay's download, `R1;` | another lane |
+| anywhere else from 2,000,000,000 | Nothing: the server answers no other address | nobody |
 | below | A page of players | this lane |
 
 An empty Array is a page too: the answer to a range past the end.
@@ -152,7 +152,7 @@ one start:
 | `N` | `X`, as above | the state, in no room |
 | `M` | one per map of the pool, 8 fields | a pool page |
 | `F` | `E;<chunk>;<bits>` | the last room made |
-| `G` | two per member | who is in a room |
+| `G` | two per member | who is in a room; at 2,060,300,000 whichever room was asked |
 | `O` | none | whether a loadout is offered |
 | `K` | none | a PIN was taken |
 | `B` | none | map bits were taken. Only older movies ask: the screen refuses it |
@@ -216,7 +216,7 @@ an answer.
 | `add_ignore`, `remove_ignored` | uint id | Friend's or found player's row; ignored row |
 | `add_ignore_name` | String | Chat's menu |
 | `find_players` | String | A name of 3 letters or more in a search box; `S1C;...` makes a room |
-| `comment_about_user` | String name, uint kind, uint value | A claim: kind 1, value 1 to 4. Mute: kind 254, value 0 off, 1 hidden, 2 placeholder |
+| `comment_about_user` | String name, uint kind, uint value | A claim: kind 1, value 1 to 4. A compliment, from the results: kind 2, value 1 to 3. Mute: kind 254, value 0 off, 1 hidden, 2 placeholder |
 | `invite_to_squad` | String name | Menus and the squad's search |
 | `remove_from_squad` | uint id | Squad row, commander only |
 | `leave_squad`, `disband_squad` | none | Squad row |
@@ -748,12 +748,13 @@ picture (SO1):
 
 | File | What |
 | --- | --- |
-| `wire.rs` | `Answer::parse(rows)`: every answer as one closed set, strict. `Ask` and `Create`, what is asked of the server, each with its `call()` |
+| `message.rs` | `Answer::parse(rows)`: every answer as one closed set, strict (SO2). The router's `Message::Rooms` holds it |
+| `action.rs` | `Action`, the calls out: an `Ask`, by where its answer begins, or a `NewRoom`, with the one `call()` of both. `Seat`, by which a member of the own room is named, also to `player_info` |
 | `terms.rs` | Grades, caps, modes, versions, weathers, a room's kind, phase, seats and their counts |
 | `list.rs`, `own.rs`, `members.rs`, `pool.rs` | The rooms listed and the friends', the player's own with its vote, the members, the maps |
 | `refusal.rs` | The server's codes and how long one is said |
-| `form.rs` | The create window: `Form` (the settings against the pool), `Change`, what is `Missing`, the request |
-| `event.rs` | `Event` (`Answer`, `Lobby`, `Input`, `Clock`) and `Action` |
+| `form.rs` | The create window: `Form` (the settings against the pool), `Change`, and the `NewRoom` it makes or what is `Missing` of it |
+| `event.rs` | `Event` (`Answer`, `Lobby`, `Input`, `Clock`) and `Action`, what the window wants done: a `Call` of the game, or something of the lobby around it |
 | `state.rs`, `state/player.rs` | `Rooms::apply(event, now) -> Vec<Action>` |
 | `state/shown.rs` | What the picture reads: the page, the buttons with why they are grey, the words of the tab, Play and the banner |
 
@@ -766,9 +767,12 @@ generic over what a room is made with: an object of the view there, the typed
 
 How the picture's packages plug in:
 
-- `Rooms` goes into the lobby's screen, which hands it `Event::Answer` for an
-  answer whose first row `is_of_rooms`, `Event::Lobby` for the calls of the
-  table above, and `Event::Clock` whenever its clock moves.
+- `Rooms` goes into the lobby's screen, which hands it `Event::Answer` with
+  what `Message::Rooms` holds, `Event::Lobby` for the calls of the table above,
+  and `Event::Clock` whenever its clock moves. An `Action::Call` it answers with
+  is the lobby's `Action::Rooms` as it is.
+- `Who::kits` of a right click is the action of `player_info` that asks for
+  that player's kits. The menu passes it on.
 - The loadouts' part makes `Loadouts` of the presets rows, the squad's part
   `Squad`. Until the first is told every button is grey.
 - A control maps to one `Input`. A press on what the window draws itself gives
@@ -780,8 +784,9 @@ How the picture's packages plug in:
   (`resultsUp`), where it follows as they close. The keys of the list go to
   whoever is on top: the state does not know of the results.
 
-For chat, friends, squad, clans, players and boxes nothing exists.
-`model/src/lib.rs` has nothing else for these parts.
+Of chat, friends, squad, clans, players and boxes there is what passes between
+them and the game (`<part>/message.rs` and `<part>/action.rs`, package `F-S1`),
+and no state. `model/src/lib.rs` has nothing else for these parts.
 
 ## Tests that exist
 
@@ -825,7 +830,7 @@ Each package ends with its script equal to the panels in its region.
 | Id | Covers | Depends on | AS | Rust |
 | --- | --- | --- | ---: | ---: |
 | SO1 | Done: rooms model, rows to types, state, refusals, form, pool | none | 1,000 | 3,900 |
-| SO2 | The answers of `ranking_set_data` as one closed set | SO1; the other lanes' kinds | 200 | 250 |
+| SO2 | Done, with `F-S1`: the answers of `ranking_set_data` as one closed set, `native/lobby_menu/ranking.rs`, the rooms' as SO1's types | SO1 | 200 | 250 |
 | SO3 | Rooms look: rows of text, footer, scrolled box, PIN, map pictures, presses | button, digits input, scene text and pictures | 1,000 | 900 |
 | SO4 | Rooms window and list, offer, tab and Play states | SO1, SO3, window order | 1,900 | 1,300 |
 | SO5 | A room: banner, vote, players, teams | SO3, SO4 | 700 | 800 |
@@ -848,8 +853,11 @@ How to compare, and what can go wrong:
 
 - **SO1.** Done, by unit tests alone. Pool pages come in any order and count
   only together, and only if they are of one pool.
-- **SO2.** Feed each kind once and a plain page. The order of the takers matters
-  only for `R1;` and for an empty Array.
+- **SO2.** Done, by unit tests alone. Each answer of `server_rows.tsv` goes as
+  the game's call through the router and comes out as the rooms' type of its
+  kind; the other parts' answers are fed there once each, and a plain page. Each
+  has its own address, so no order matters. SO1's sessions are fed the same way,
+  and every request and new room goes through the host's own gate for calls.
 - **SO3.** Compare through SO4. The text's baseline rule (`Letters`) uses Calibri
   Bold's numbers. The fitting loop changes the font size a point at a time with
   5 percent to spare; a different measure moves whole columns.

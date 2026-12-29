@@ -1,12 +1,13 @@
 //! What the player does to the window.
+use super::super::super::player_info;
+use super::super::action::{Action as Call, Ask};
 use super::super::event::{
-    Action, AskedBy, CreateInput, Input, ListInput, Make, OfferInput, RoomInput, Scroll, Tab, Who,
+    Action, CreateInput, Input, ListInput, Make, OfferInput, RoomInput, Scroll, Tab, Who,
 };
 use super::super::form::{Change, Digits, Form, Settings};
 use super::super::list::FriendRoom;
 use super::super::refusal::Word;
 use super::super::terms::Cap;
-use super::super::wire::Ask;
 use super::{Browse, Maps, Rooms, Target, View, Whereabouts};
 use std::time::Duration;
 use ui_model::rooms::{self as request, Command, Creation, Join, Key, Origin, Seat};
@@ -34,7 +35,7 @@ impl Rooms {
                 let with_bots = |last: &Settings| last.bots.is_some();
                 self.new_room_from(with_bots, now, out);
             }
-            Input::AskFriends => out.push(Action::Ask(Ask::FRIENDS)),
+            Input::AskFriends => out.push(Action::Call(Call::Ask(Ask::FRIENDS))),
             Input::JoinFriend(room) => self.join_friend(room, now, out),
             Input::Offer(input) => self.offered(input, now, out),
             // The page under the offer takes nothing.
@@ -113,7 +114,7 @@ impl Rooms {
                 out.extend(member.map(|listed| {
                     Action::Menu(Who {
                         name: listed.member.name.clone(),
-                        asked: AskedBy::Account(listed.account),
+                        kits: player_info::action::Action::Member(listed.account),
                     })
                 }));
             }
@@ -237,18 +238,17 @@ impl Rooms {
                     pool,
                     settings: *draft,
                 };
-                if form.missing().is_some() {
+                let Ok(room) = form.create() else {
                     return;
-                }
+                };
                 let creation = match make {
                     Make::Open => Creation::Open(form.made()),
                     Make::PlayNow => Creation::Start(form.made()),
                 };
-                let create = form.create();
                 let event = request::Event::Create(creation);
                 if self.requests.dispatch(event, now) == request::Action::Create {
                     self.word = Word::None;
-                    out.push(Action::Create(create));
+                    out.push(Action::Call(Call::Create(room)));
                 }
             }
         }
@@ -269,9 +269,9 @@ impl Rooms {
                 None => return,
             },
             RoomInput::Vote(card) => return self.press(Ask::vote(card), now, out),
-            RoomInput::Kick(place) => return self.press(Ask::kick(serial, place), now, out),
+            RoomInput::Kick(place) => return self.press(Ask::kick(serial.of(place)), now, out),
             RoomInput::Move(place) => {
-                return self.press(Ask::change_team(serial, place), now, out);
+                return self.press(Ask::change_team(serial.of(place)), now, out);
             }
             RoomInput::Member(place) => {
                 let seen = self.members.as_ref().filter(|seen| seen.key == room.key);
@@ -280,7 +280,7 @@ impl Rooms {
                 out.extend(room.whole_name(place, whole).map(|name| {
                     Action::Menu(Who {
                         name,
-                        asked: AskedBy::RoomPlace(serial.of(place)),
+                        kits: player_info::action::Action::RoomMate(serial.of(place)),
                     })
                 }));
                 return;
