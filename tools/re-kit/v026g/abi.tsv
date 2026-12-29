@@ -3894,3 +3894,10 @@ va	name	source	ret_cleanup	result
 0x002669a0	survarium::match_time_vi_spawn_rule::on_match_ready	manual	4	void
 0x002670d0	survarium::match_time_vi_spawn_rule::on_match_finished	manual	0	void
 0x0022edc0	survarium::project_cooker_simple::on_environment_loaded [descriptive]	manual	8	void
+0x00307700	survarium::collision_sensor::load	manual	4	allocates one geometry slot per collision_geometries entry, count +18h at 0x307767 and slots +14h at 0x307780
+0x00307790	survarium::collision_sensor::resolve_links	manual	28	fills the geometry slots with project objects by name (0x3077EA..0x3077FD)
+0x00314d50	survarium::match_time_vi_spawn_rule_core::collect_spawners [descriptive]	manual	8	fills rule+148h from attached_objects.spawners of victory_item_spawn_points in play, calls 0x2F2230 at 0x315043, writes station index at spawner+5Ch
+0x00315090	survarium::match_time_vi_spawn_rule_core::spawn_points_balanced [descriptive]	manual	8	AL 1 when the counts of the stations in play differ by at most 2 (0x315112..0x315122)
+0x00315130	survarium::match_time_vi_spawn_rule_core::select_spawners [descriptive]	manual	4	slot +50h of 0xA06C04, shuffles +148h, copies chosen pointers into +120h, marks each taken spawner at +60h
+0x00315250	survarium::match_time_vi_spawn_rule_core::select_spawn_points	manual	12	marks the selected charging stations at rule+1DCh in project order (0x315350, 0x31541C)
+0x000ee370	vostok::math::float4x4::get_angles [descriptive]	manual	0	EAX = EDI, the three angles in radians. The respawn loader uses the second at 0x2F4687 as the facing yaw (-sin, cos in map XZ)

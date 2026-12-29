@@ -37,10 +37,10 @@ use crate::vostok::{Context, Flow, SpawnClearanceOnTakeExit, SpawnClearanceOnTes
 /// A body's reach across, m: two bodies of 0.38 m radius touch at 0.76 m;
 /// 0.24 m more keeps a body that is just stepping off the point out of the
 /// new one.
-const ACROSS: f32 = 1.0;
+pub(crate) const ACROSS: f32 = 1.0;
 /// A body's reach in height, m: the body is 1.8 m tall (0.52 m half height
 /// and its 0.38 m ends); 0.2 m more.
-const HEIGHT: f32 = 2.0;
+pub(crate) const HEIGHT: f32 = 2.0;
 
 /// Whether a body whose feet are at `body` is within a body's reach of a
 /// body standing at `at`: nearer than [`ACROSS`] on the ground and than

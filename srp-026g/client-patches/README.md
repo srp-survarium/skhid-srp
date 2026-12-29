@@ -353,7 +353,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/replay_keys.rs`, `src/replay_keys.toml`, `src/vostok/world.rs` (`GameWorld::replay_player`, `places_in_match`), `src/vostok/keyboard.rs` (`GameWorldKey::replay_player`) | Patch 140: a replay's keys and the followed player's return (`../docs/notes/replay-keys.md`): at on_keyboard_action's start (0x25CD00) a key that goes down in a replay is kept, and at the frame's end (game_world::tick after the move, 0x1F7C3C) the replay player movie is told it (`root.srp_key`) and, when they changed, the places in the match (`root.srp_places`); a replay known by the game's network client's class, as patch 135 |
 | `rust/patches/src/console_where.rs`, `src/console_where.toml`, `src/vostok/console.rs`, `check_console_where_026g.py` | Patch 133: the console command `where` (`~`, then `where`) prints the camera's character's place and look, one line to the console, to `Survarium_<user>.log` (the game's log, channel `game`) and to `srp_patches.log`: `where: map <project> (id <maps_dict id>) pos <x y z> [eye <x y z>] dir <x y z> yaw <deg> pitch <deg>` (`map` the loaded match's project as the data names it, e.g. `v021d_level_03/day_2`, and its maps_dict id, `map -` in the lobby or with no world; `pos` the player's simulated place, the map projects' coordinates; `eye` the camera's place when it is not `pos`; `dir` the view's forward, a unit vector; yaw from +Z towards +X, 0 to 360; pitch above the horizontal; "(N s ago)" for a view older than a second, "no camera yet" before any). The player is the one the camera is on (update_camera's: a spectated or replayed one too); always on. A cc_delegate of ours registered at on_configs_loaded's start, its vtable a generated copy of cc_delegate's with execute ours; the view kept by a lohook after update_camera's view update (0x1F3650); the line through the game's own log helper (0x111C90, 0x111D10). Its check runs the registration, update_camera and console_commands::execute in both exes (needs Unicorn; `../docs/notes/client_patch.md` section 3.81) |
 | `rust/patches/src/console_scroll.rs`, `src/console_scroll.toml`, `src/vostok/console_view.rs`, `check_console_scroll_026g.py` | Patch 159: the console's output scrolls (`../docs/notes/console-scroll.md`): the wheel three lines a notch, Page Up and Page Down a page, End (Ctrl+End) and Enter back to the newest line, as does opening the console; scrolled up, the view stays as new lines come in. Lohooks at console_impl::on_keyboard_action (0x1EAA0), game_console::on_mouse_move (0x1C810) and game_console::on_activate (0x1C760) move the engine's own scroll view (its follow flag and its pad); the history is the run's whole log, which the console reads; its check runs the three functions on the game's own scroll view in both exes (needs Unicorn) |
-| `rust/patches/src/collision_view.rs`, `src/collision_view.toml`, `src/vostok/shape.rs`, `src/vostok/debug_lines.rs`, `check_collision_view_026g.py` | Patch 156: the console command `collision` (`~`, then `collision`, or `collision walk`, `shot` or `solid` for what stops walking, bullets and the camera, or both, `collision anomaly` for the damage zones; `collision players` and `collision artefacts`, by name only and read again every frame, for each player's bodies in the physics world (the character controller's capsule cyan, the hit model's shapes yellow; not a body the eye is inside) and for the anomalies' artefact containers (yellow with an artefact a use takes, orange with one still appearing, dim empty)) draws the level's collision geometry near the camera as lines, each group in its own colour (walk green: invisible walls and lids; shot magenta: camera walls, hittable meshes; solid white): a mesh's triangle edges, boxes, spheres, capsules and cylinders as they stand, within 20 m (10 m, 5 m where that is over 65536 lines, their 2 MiB VirtualAlloc'd once), and prints the options and a line a group with its count (`../docs/notes/collision-view.md`); a player's bodies only by `players`, nothing else that moves; the whole command (lines and `fill`, the surfaces filled) only in a private room's match, which the server says with srp's block's tag 8, or in a replay; five lohooks (configs.start, the two options reads, camera.viewed, renderer::render's depth-tested debug lines), the cc_delegate copy and a btTriangleCallback copy for the mesh's BVH query; its check runs the command, update_camera over a made-up physics world and the render site in both exes (needs Unicorn) |
+| `rust/patches/src/collision_view.rs`, `src/collision_view/points.rs`, `src/collision_view.toml`, `src/vostok/world/map_points.rs`, `src/vostok/shape.rs`, `src/vostok/debug_lines.rs`, `check_collision_view_026g.py` | Patch 156 draws nearby level collision, damage zones, player spawns, Research capture volumes and battery spawn locations in PIN rooms and replays. Use `collision` to toggle, a group name to filter and `fill` for translucent surfaces. See [the command and colours](../docs/notes/collision-view.md). |
 | `rust/patches/src/demorecord.rs`, `src/demorecord/path.rs`, `src/demorecord.toml`, `src/vostok/camera.rs`, `check_demorecord_026g.py` | Patch 441 adds a free camera for live PIN rooms with or without bots. Spawn in first person, open `~`, run `demorecord` and close the console. Mouse looks, left/right mouse fly forward/back, A/D strafe, W/S rise/descend, Ctrl speeds up, Shift slows down, Alt slows look. Esc or the same command returns. `demo_record` is an alias. Both accept `on`/`off` or `1`/`0`. Enter `demo_play` to replay the last camera path in the same match. The character stays in play. See `client_patch.md` §3.160. |
 | `rust/patches/src/console_paste.rs`, `src/console_paste.toml`, `src/vostok/text_edit.rs`, `src/vostok/clipboard.rs`, `check_console_paste_026g.py` | Patch 157: Ctrl+V (and Shift+Insert) pastes the clipboard's first line at the caret of the console's line (`../docs/notes/console-paste.md`): a lohook at the engine's stub `ui_text_edit::paste_from_clipboard` (0x3482C0); printable ASCII only, cut to the line's max length; its check makes a text edit with the game's own code and takes every key through its bindings in both exes (needs Unicorn) |
 | `rust/patches/src/head_clearance.rs`, `src/head_clearance.toml`, `src/vostok/camera.rs` (`given_eye`), `check_head_clearance_026g.py` | Patch 158: the first-person eye stays out of the level's surfaces (`../docs/notes/head-clearance.md`): a lohook at update_camera's eye (`camera.eye`, 0x1F3643, after the ragdoll's), for a living player's own eye in modes 0 and 4: one ray from 0.4 m under the eye over the body's axis to 0.12 m past the eye against the level's shot collision; a hit puts the view's eye 0.12 m short of it at once, eased back at 6/s; the view alone, nothing a match computes; its check runs update_camera in both exes (needs Unicorn) |
@@ -7095,22 +7095,27 @@ always taken, to the function's return: the original's empty shot, without the r
 queues, animations and sounds are unchanged. `check_empty_shot_026g.py` runs the function in both
 exes (needs Unicorn).
 
-## The console command `collision` (patch 156, unreleased)
+## The console command `collision` (patch 156)
 
-`collision` in the console draws the level's collision geometry near the camera as lines, a colour
-a filter group, and prints a line a group with its count in the world (the owner, 2026-11-16;
-`../docs/notes/collision-view.md`, `../docs/notes/client_patch.md` section 3.112). Only static
-objects of the map's groups 2, 8 and 0Ah: a player's hit model (40h) and controller (824h), a
-battery and a grenade are never drawn. A mesh's triangles near the eye come from its own BVH
-(btBvhTriangleMeshShape::processAllTriangles, a callback of ours), boxes, spheres, capsules and
-cylinders are outlined as they stand, a compound's parts where they sit; within 20 m, 10 m or 5 m,
-the first that stays under 65536 lines (2 MiB, VirtualAlloc'd the first time the view is turned on).
-`collision walk`, `shot` and `solid` show what stops walking, bullets and the camera, or both;
-the anomalies' damage zones are drawn too (`collision anomaly` alone), red while on, dim red while off. The lines are made in mt_draw after the simulation
-(`camera.viewed`) and drawn on the render thread's next frame through system_renderer::draw_lines
-among the game's own depth-tested debug lines (`render.debug_lines`, 0x13D9C1). Nothing a match
-computes changes. `check_collision_view_026g.py` runs the command, update_camera over a made-up
-physics world and the render site in both exes. Not run in a game.
+In a live PIN room or a replay, open the console with `~` and run `collision` to show
+nearby geometry. Run it again to turn the view off. The console lists the filters and
+the number of objects in each group on the map. Add `fill` for translucent faces.
+
+- `collision spawns` shows team-coloured facing arrows, ally and enemy checks and team spawn clearance.
+- `collision research` shows Research units and their capture volumes.
+- `collision batteries` shows possible battery drops and timed charging stations.
+- `collision walk`, `collision shot` and `collision solid` show what stops walkers, bullets and the
+  camera, or both. `collision anomaly` shows damage zones.
+- `collision players` and `collision artefacts` show live player bodies and artefact places.
+  These two groups refresh every frame and need to be requested by name.
+
+The first three filters show their locations across the map, including in `demorecord`.
+Plain `collision` includes those groups near the eye. The nearby view tries 20 m, then
+10 m and 5 m to fit the 262144-vertex buffer. The camera update reads the geometry after
+simulation. The render thread draws it with the game's depth-tested debug lines and
+triangles. The view changes no match state. See [collision view](../docs/notes/collision-view.md)
+and [the native layouts](../docs/notes/client_patch.md#3112-the-console-command-collision).
+`tools/check collision-view` exercises the console, the camera and the renderer in Unicorn.
 
 ## Ctrl+V in the console (patch 157, unreleased)
 

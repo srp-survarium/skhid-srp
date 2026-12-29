@@ -1999,8 +1999,6 @@ va	status	ref_021d	name
 0x00305520	inferred-medium	0x001ea4ec	survarium::booby_trap_core::post_deserialize_resolve
 0x00305740	inferred-medium	0x001ea533	stlp_std::transform<vostok::physics::loose_ptr<vostok::physics::base_physics_object,vostok::physics::loose_ptr_data,vostok::threading::multi_threading_policy> const *,stlp_std::back_insert_iterator<vostok::buffer_vector<float> >,survarium::calc_distance_functor>
 0x003076a0	inferred-high	0x001eae06	survarium::collision_sensor::~collision_sensor
-0x00307700	inferred-high	0x001eae3f	survarium::collision_sensor::load
-0x00307790	inferred-high	0x001eaea1	survarium::collision_sensor::resolve_links
 0x00307810	inferred-high	0x001eaf0a	survarium::objects_filter_predicate::operator()
 0x00307870	inferred-medium		survarium::collision_sensor::min_normalised_distance
 0x00307a90	inferred-high	0x001eb072	survarium::collision_sensor::notify_and_erase_just_removed_objects
@@ -2142,10 +2140,6 @@ va	status	ref_021d	name
 0x00313ea0	inferred-medium	0x001fbc14	survarium::gather_victory_items_rule::resolve_links
 0x003148a0	inferred-medium		survarium::match_time_vi_spawn_rule_core::tick [descriptive]
 0x003149b0	inferred-medium		survarium::match_time_vi_spawn_rule_core::serialize
-0x00314d50	inferred-medium		survarium::match_time_vi_spawn_rule_core::collect_spawners [descriptive]
-0x00315090	inferred-medium		survarium::match_time_vi_spawn_rule_core::spawn_points_balanced [descriptive]
-0x00315130	inferred-medium		survarium::match_time_vi_spawn_rule_core::select_spawners [descriptive]
-0x00315250	inferred-high		survarium::match_time_vi_spawn_rule_core::select_spawn_points
 0x00315450	inferred-medium		survarium::match_time_vi_spawn_rule_core::on_match_ready
 0x00315a10	inferred-medium		survarium::match_time_vi_spawn_rule_core::on_match_finished
 0x00315f70	inferred-medium		survarium::match_time_vi_spawn_rule_core::fill_match_hud_state
@@ -3922,17 +3916,13 @@ va	status	ref_021d	name
 0x0023a9d0	inferred-high		survarium::game_world_ui::show_replay_ui
 0x002f2460	inferred-high		survarium::gather_victory_items_rule_cook::create [descriptive]
 0x002f24a0	inferred-high		survarium::gather_victory_items_rule_cook::translate_query [descriptive]
-0x002f2880	inferred-high		survarium::gather_victory_items_rule_cook::on_project_and_items_loaded [descriptive]
 0x002f2f50	inferred-high		survarium::gather_victory_items_rule_cook::on_containers_loaded [descriptive]
-0x002f2230	inferred-high		survarium::gather_victory_items_rule_cook::load_spawner [descriptive]
 0x00206310	inferred-high		survarium::gather_victory_items_rule_cook::create_client_rule [descriptive]
 0x00206300	inferred-high		survarium::gather_victory_items_rule_cook::client_rule_size [descriptive]
 0x00266830	inferred-high		survarium::gather_victory_items_rule::on_event [descriptive]
 0x00313a50	inferred-high		survarium::gather_victory_items_rule_core::on_event [descriptive]
-0x00313b40	inferred-high		survarium::gather_victory_items_rule_core::select_spawners [descriptive]
 0x00313ca0	inferred-high		survarium::gather_victory_items_rule_core::serialize
 0x00313fd0	inferred-high		survarium::gather_victory_items_rule_core::register_items_animations [descriptive]
-0x00314000	inferred-high		survarium::gather_victory_items_rule_core::on_match_ready [descriptive]
 0x00314070	inferred-high		survarium::gather_victory_items_rule_core::remove_items [descriptive]
 0x003140c0	inferred-high		survarium::gather_victory_items_rule_core::fill_match_hud_state [descriptive]
 0x00314230	inferred-high		survarium::gather_victory_items_rule_core::rule_completed [descriptive]

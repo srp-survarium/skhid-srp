@@ -9154,3 +9154,19 @@ va	name	location	role	basis
 0x002670d0	survarium::match_time_vi_spawn_rule::on_match_finished	ECX	this	observed
 0x0022edc0	survarium::project_cooker_simple::on_environment_loaded [descriptive]	entry ESP+4	the project receiving the environment emitter at +1E4h (0x22EE2D) and its ready flag at +203h	observed
 0x0022edc0	survarium::project_cooker_simple::on_environment_loaded [descriptive]	entry ESP+8	query results, the first resource at +12Ch (game_object_type environment at 0x22CB34, callback at 0x22DFCE)	observed
+0x00307700	survarium::collision_sensor::load	ECX	the sensor, e.g. the players_checker at respawn point +28h via vtable 0xA12D24 slot +34h (0x2F46E5..0x2F46EC)	observed
+0x00307700	survarium::collision_sensor::load	entry ESP+4	pointer to the zone config containing collision_geometries (0x307709..0x307716)	observed
+0x00307790	survarium::collision_sensor::resolve_links	ECX	the sensor's +4 subobject, e.g. a respawn point's checker's vtable 0xA12D70 slot 0 (0x2F47A1..0x2F47A8)	observed
+0x00307790	survarium::collision_sensor::resolve_links	entry ESP+4	the project's resolver, slot +4 at 0x3077F0	observed
+0x00307790	survarium::collision_sensor::resolve_links	entry ESP+8	the 18h-byte zone config by value, ally_zones or enemy_zones in 0x2F4760	observed
+0x00314d50	survarium::match_time_vi_spawn_rule_core::collect_spawners [descriptive]	entry ESP+4	the timed battery rule (0x2F3D57, +1DCh station flags, +148h vector)	observed
+0x00314d50	survarium::match_time_vi_spawn_rule_core::collect_spawners [descriptive]	entry ESP+8	pointer to the project reference (0x2F3D53..0x2F3D56)	observed
+0x00315090	survarium::match_time_vi_spawn_rule_core::spawn_points_balanced [descriptive]	ESI	the rule, five station flags at +1DCh..+1E0h	observed
+0x00315090	survarium::match_time_vi_spawn_rule_core::spawn_points_balanced [descriptive]	entry ESP+4	five tentative spawner counts, one byte each in two words (0x3151C8..0x3151D2)	observed
+0x00315130	survarium::match_time_vi_spawn_rule_core::select_spawners [descriptive]	ECX	the timed battery rule, held in ESI (0x31513A)	observed
+0x00315130	survarium::match_time_vi_spawn_rule_core::select_spawners [descriptive]	entry ESP+4	number of batteries to place, the result count less the project (0x2F3D60..0x2F3D6D)	observed
+0x00315250	survarium::match_time_vi_spawn_rule_core::select_spawn_points	entry ESP+4	the timed battery rule (0x2F3D4D)	observed
+0x00315250	survarium::match_time_vi_spawn_rule_core::select_spawn_points	entry ESP+8	spawn_points_count, zero selects all (0x31533F..0x315359)	observed
+0x00315250	survarium::match_time_vi_spawn_rule_core::select_spawn_points	entry ESP+12	pointer to the project reference, config at project+17Ch (0x315255..0x315261)	observed
+0x000ee370	vostok::math::float4x4::get_angles [descriptive]	ESI	the rotation matrix, e.g. create_rotation's result at 0x2F4680	observed
+0x000ee370	vostok::math::float4x4::get_angles [descriptive]	EDI	float3 output, written at 0xEE3F0, 0xEE411 and 0xEE4C6	observed
