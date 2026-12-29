@@ -3237,6 +3237,8 @@ va	name	source	ret_cleanup	result
 0x00039420	vostok::collision::loose_oct_tree::`scalar deleting destructor'	manual	4	EAX the tree
 0x00039e30	vostok::collision::loose_oct_tree::insert	manual	8	void
 0x0003a1b0	vostok::collision::loose_oct_tree::erase	manual	4	void
+0x00039d50	vostok::collision::loose_oct_tree::insert_impl	manual	0	void
+0x001598b0	vostok::render::render_collision_object<vostok::render::render_model_instance_impl>::update_aabb	manual	8	EAX: the caller's room (argument 1), filled with the box
 0x0003a1c0	vostok::collision::loose_oct_tree::move	manual	8	void
 0x00039f70	vostok::collision::loose_oct_tree::shrink_root	manual	0	void
 0x0003a600	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::remove_helper>	manual	0	void

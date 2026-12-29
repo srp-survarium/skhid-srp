@@ -7626,6 +7626,11 @@ va	name	location	role	basis
 0x00039e30	vostok::collision::loose_oct_tree::insert	entry ESP+8	the local-to-world transform (float4x4)	observed
 0x0003a1b0	vostok::collision::loose_oct_tree::erase	ECX	the tree (vtable slot 1)	observed
 0x0003a1b0	vostok::collision::loose_oct_tree::erase	entry ESP+4	the object, unlinked (remove_impl<remove_helper> 0x3A600)	observed
+0x00039d50	vostok::collision::loose_oct_tree::insert_impl	EAX	the tree (mov esi,eax at 0x39DB6): its count +24h, its cube (+10h, +1Ch) grown when the box is out of it (out_of_bounds 0x39C90, update_bounds 0x396F0), its first object through initialize (0x394C0)	observed
+0x00039d50	vostok::collision::loose_oct_tree::insert_impl	EDI	the object, its box already at +4: linked into the node it fits (0x39A50)	observed
+0x001598b0	vostok::render::render_collision_object<vostok::render::render_model_instance_impl>::update_aabb	ECX	the object (vtable +20h of 0x9F0E6C): its model at +30h, whose get_aabb (model vtable +54h) gives the local box	observed
+0x001598b0	vostok::render::render_collision_object<vostok::render::render_model_instance_impl>::update_aabb	entry ESP+4	out: room for the box (6 f32), the model's box moved by the transform (aabb::modify 0xF1FD0), returned in EAX	observed
+0x001598b0	vostok::render::render_collision_object<vostok::render::render_model_instance_impl>::update_aabb	entry ESP+8	the local-to-world transform (float4x4)	observed
 0x0003a1c0	vostok::collision::loose_oct_tree::move	ECX	the tree (vtable slot 2)	observed
 0x0003a1c0	vostok::collision::loose_oct_tree::move	entry ESP+4	the object: its new box from update_aabb, relinked (remove_impl<move_helper> 0x3A690), or erased and inserted again through the vtable (+4, +0) when the box leaves the tree's bounds	observed
 0x0003a1c0	vostok::collision::loose_oct_tree::move	entry ESP+8	the new local-to-world transform	observed

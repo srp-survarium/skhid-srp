@@ -1,23 +1,25 @@
-//! Patch 234: render::scene's model tree answers its frusta from flat
-//! arrays of its objects' boxes, four objects a test, and clears its moved
-//! bytes from them (vostok::models_tree has what and why). The same objects
-//! found, in the mirror's order: rendering only.
+//! Patch 234: render::scene's model tree is an index of its objects' boxes
+//! (the crate spatial-index): its insert, erase and move are done here, its
+//! frusta are answered from the index and its moved bytes cleared from it
+//! (vostok::models_tree has what and why). The game's own tree has no node.
+//! The same objects found, in the index's order: rendering only.
 
 #![forbid(unsafe_code)]
 
 use crate::vostok::log::{Piece::*, line};
 use crate::vostok::memory_profile::environment;
-use crate::vostok::models_tree::{self, Answer, Compared, Mirrors, Movement, OctTree, TreeCallback, TreeCuboid, TreeObject,
-                                 TreeResults, TreeTransform};
+use crate::vostok::models_tree::{self, Answer, Compared, Kept, Mirrors, Movement, OctTree, Step, Taken, TreeCallback,
+                                 TreeCuboid, TreeObject, TreeResults, TreeTransform};
 use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, OrigTreeCuboidCallback, OrigTreeCuboidObjects,
                     OrigTreeDestroy, OrigTreeErase, OrigTreeInsert, OrigTreeMove, OrigTreeUnmoveAll, Thread,
                     model_culling_tree_vtable_handle};
 
 static MIRRORS: Lock<Mirrors> = Lock::new(Mirrors::new());
 
-/// The check (SKHID_CULLING_CHECK=1, read at a tree's birth): every objects
-/// query is the game's, the mirror's answer compared with it. The moved
-/// bits are checked against the objects before clearing them.
+/// The check (SKHID_CULLING_CHECK=1, read at a tree's birth): the game's own
+/// tree is kept beside the index, every objects query is the game's and the
+/// index's answer is compared with it. The moved bits are checked against
+/// the objects before clearing them.
 static CHECK: GameCell<Check> = GameCell::new(Check::Off);
 
 #[derive(Clone, Copy)]
@@ -68,13 +70,17 @@ impl Tally {
 /// `scene.models_tree_made`: the new tree gets our methods and a mirror.
 pub fn on_tree_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(tree) = OctTree::made(ctx) {
-        MIRRORS.with(ctx.thread(), |mirrors| mirrors.adopt(&tree, model_culling_tree_vtable_handle()));
         let mut value = [0; 4];
         if matches!(CHECK.get(ctx.thread()), Check::Off)
             && environment(ctx.thread(), b"SKHID_CULLING_CHECK\0", &mut value) == Some(b"1") {
             CHECK.set(ctx.thread(), Check::On(Tally::default()));
             line(&[Text("model_culling: the check is on")]);
         }
+        let kept = match CHECK.get(ctx.thread()) {
+            Check::Off => Kept::Alone,
+            Check::On(_) => Kept::Beside,
+        };
+        MIRRORS.with(ctx.thread(), |mirrors| mirrors.adopt(&tree, model_culling_tree_vtable_handle(), kept));
     }
     Flow::Continue
 }
@@ -92,23 +98,39 @@ fn tally(thread: &Thread, compared: Compared, held: u32) {
     }
 }
 
-/// `models_tree.insert`: the object in the tree, then in the mirror.
+/// `models_tree.insert`: the object in the index. The game's insert runs
+/// only for a tree that is not mirrored, or whose own tree is kept beside.
 pub fn on_insert(orig: &OrigTreeInsert, tree: &mut OctTree<'_>, object: &TreeObject<'_>, transform: &TreeTransform<'_>) {
+    let thread = tree.thread();
+    match MIRRORS.with(thread, |mirrors| mirrors.take(tree, object, transform, Step::Insert)) {
+        Taken::Ours => return,
+        Taken::GivenBack(mirror) => mirror.rebuild(tree),
+        Taken::Games => {}
+    }
     orig.call(tree, object, transform);
-    MIRRORS.with(tree.thread(), |mirrors| mirrors.placed(tree, object));
+    MIRRORS.with(thread, |mirrors| mirrors.placed(tree, object));
 }
 
 /// `models_tree.erase`.
 pub fn on_erase(orig: &OrigTreeErase, tree: &mut OctTree<'_>, object: &TreeObject<'_>) {
-    MIRRORS.with(tree.thread(), |mirrors| mirrors.erased(tree, object));
+    if let Taken::Ours = MIRRORS.with(tree.thread(), |mirrors| mirrors.erased(tree, object)) {
+        return;
+    }
     orig.call(tree, object);
 }
 
-/// `models_tree.move` (which may erase and insert it again through the
-/// methods): its new box after.
+/// `models_tree.move`: the object's new box in the index. The game's move
+/// (which may erase and insert the object again through the methods) runs
+/// only for a tree that is not mirrored, or whose own tree is kept beside.
 pub fn on_move(orig: &OrigTreeMove, tree: &mut OctTree<'_>, object: &TreeObject<'_>, transform: &TreeTransform<'_>) {
+    let thread = tree.thread();
+    match MIRRORS.with(thread, |mirrors| mirrors.take(tree, object, transform, Step::Move)) {
+        Taken::Ours => return,
+        Taken::GivenBack(mirror) => mirror.rebuild(tree),
+        Taken::Games => {}
+    }
     orig.call(tree, object, transform);
-    MIRRORS.with(tree.thread(), |mirrors| mirrors.placed(tree, object));
+    MIRRORS.with(thread, |mirrors| mirrors.placed(tree, object));
 }
 
 /// `models_tree.cuboid_objects`: select_models', the shadows' and the

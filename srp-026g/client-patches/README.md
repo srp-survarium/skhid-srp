@@ -8893,8 +8893,10 @@ their type bits and their moved marks, in rooms laid out on cache lines. The ada
 what is the game's: its objects, cuboids, result vectors and callbacks.
 
 The scene installs a copy of loose_oct_tree's vtable while the tree is empty
-(`scene.models_tree_made` 0x14F95E). The mirror follows insert, move and erase, including a
-move's own erase and insert when a box leaves the tree's bounds. Both object queries (+14h a
+(`scene.models_tree_made` 0x14F95E). From then on the tree's insert, move and erase are done by the
+mirror and the game's own never run: the object is asked for its box (its `update_aabb`, 0x1598B0),
+the box is stored at its +4 and its moved byte set as the game sets it, and the game's tree gets no
+node. Both object queries (+14h a
 callback, +18h a vector) are answered by the index: the boxes around groups of 32 objects first,
 four groups a test, then the objects of a group whose box a plane crosses, against those planes
 only, the distance ((nx x + nz z) + ny y) + d summed as aabb_plane::test sums it, four objects an
@@ -8909,24 +8911,31 @@ hands them out with the mirror's lock let go.
 The vector query fills the unused part of the caller's fixed buffer in that same order.
 The normal path through `buffer_vector::push_back` (0x3C4E0) only stores the pointer and
 advances the end. The mirror stores all the matches and updates the end once. If they
-would exceed capacity, the end still has its original value for the native query and
-its capacity check. The Unicorn test stops that case at the native entry.
+would exceed capacity, the mirror fills the vector, leaves the rest out and writes a line to the
+patches' log (the game's push_back would assert and write past the end). The Unicorn test
+drives that case one slot short and finds nothing written past the vector.
 
 Each object's moved mark follows it through moves, swaps on erase, growth and ordering.
-Insert and move read the object's moved byte after the native call. Only select_models' bound
+A move marks the object moved, an insert the first object of an empty tree. Only select_models' bound
 `check_object` (manager 0x9F07C8 with tag 1, member 0x150220) skips stationary groups and
 objects. A query never consumes those bits. At frame end `unmove_all` clears each marked
 object once, including off-screen objects. The destructor releases the mirror. The tree's
-triangle, box and ray queries are never asked of the scene's tree (the note lists every caller);
-the game's own insert, erase and move still build its nodes beside the index.
+triangle, box and ray queries are never asked of the scene's tree (the note lists every caller).
 
-The game answers a query when the frustum's far corners disagree with the normal's signs.
-Running out of room for objects or encountering an object of another type returns the tree
-to the game's methods and logs the reason. A tree also keeps the game's methods at birth if
-four trees are already mirrored or the allocation fails.
+Three results differ from the game's, each in the engine plan's Differences: a move that takes a
+box out of the tree's cube marks the object moved (the game leaves the byte); the mark the game
+gives the first object of a small tree it builds again is not made; a query whose vector is full
+fills it and logs the rest (the game asserts and writes past the end).
 
-`SKHID_CULLING_CHECK=1` compares each vector query with the game's walk and checks every
-movement bit against the native object before the frame-end clear. The patches' log reports
+Running out of room for objects or meeting an object of another type gives the tree the game's
+methods back, and the game's own tree is built from the mirror's objects by its `insert_impl`
+(0x39D50) before the game's method goes on; the reason is logged. A tree also keeps the game's
+methods at birth if four trees are already mirrored or the allocation fails. A cuboid whose plane
+names a far corner that is not one stops the game (the game's frusta have none).
+
+`SKHID_CULLING_CHECK=1` keeps the game's own tree beside the mirror (its insert, move and erase
+run as before), compares each vector query with the game's walk and checks every movement bit
+against the native object before the frame-end clear. The patches' log reports
 each difference immediately and totals every 2000 vector queries.
 
 Rendering only. `check_model_culling_026g.py` runs the scene's own calls in both exes and tests

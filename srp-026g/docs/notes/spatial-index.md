@@ -2,7 +2,8 @@
 
 Part of the engine in Rust ([the plan](../PLAN-RUST-ENGINE.md), issue #5111). Class: **free**
 (rendering only; judged by what the player sees and by frame time). Status on 2026-12-29:
-**built, not played, not released.**
+the queries are on main (#5131); the tree without the game's own nodes is **built, not played,
+not released.**
 
 ## What it replaces
 
@@ -57,7 +58,8 @@ two agree in everything below.
   (0x3A6DC, 0x3A701). If it left the cube, the object is erased and inserted through the vtable
   and **its moved byte is left as it was**.
 - `erase` (0x3A1B0) unlinks it; a tree left with one node and at most eight objects is taken apart
-  and built again.
+  and built again (`remove_impl` 0x3A600), which marks the first object put back moved, as the
+  first object of any empty tree.
 - `unmove_all` (0x396C0) walks every node and clears every moved byte.
 - `select_models`' moved-only query uses the same frustum walk with a callback (0x150220) that
   keeps the objects whose moved byte is set.
@@ -72,9 +74,42 @@ its objects by any `Copy` value, so a renderer of our own asks the same code. `#
 cuboids, result vectors and callbacks, and holds each native object's key. Patch 234's hooks are
 unchanged (`model_culling.toml`).
 
-**Still native, beside it:** the game's own `insert`, `erase` and `move` still run first and still
-build the octree's nodes, although no query walks them any more. Taking them out is the next step
-(below). The other nine trees are untouched.
+**The scene's model tree is Rust's alone.** Its `insert`, `move` and `erase` are done in the
+adapter and the game's own never run, so the game's tree has no node, no root and is never
+initialized:
+
+- `insert` asks the object for its box (its own `update_aabb`, 0x1598B0 for a render model's
+  object: the model's box moved by the transform) and stores it at the object's +4, as 0x39E52
+  does. The first object of an empty tree is marked moved, as `initialize` marks it.
+- `move` does the same and marks the object moved. The game asks the object for its box twice
+  a move; once is enough, the function writes nothing but the room it is given.
+- `erase` takes the object out of the index. The object's `next` and node words stay 0: nothing
+  outside the tree's own code reads them (in the v0.100b source only `loose_oct_tree.cpp` and its
+  colliders do).
+- The frame's `unmove_all` clears the marked objects' bytes; the destructor is the game's, which
+  finds no node to free.
+
+**When the index cannot go on** (an object that is not a render model's, or no room to grow) the
+tree gets the game's methods back and the game's own tree is built from the index's objects by its
+own `insert_impl` (0x39D50), their moved bytes kept. The game's method then does the step that
+could not be done. No such object comes in a match; the check drives one.
+
+**With `SKHID_CULLING_CHECK=1`** the game's tree is kept beside the index, every vector query is
+the game's and the index's answer is compared with it, as before.
+
+**Three things differ from the game**, each with its row in the plan's Differences:
+
+1. A move that takes a box out of the tree's cube marks the object moved. The game leaves the
+   byte as it was. There is no cube here.
+2. The mark a tree built again gives its first object is not made (a tree of at most eight objects).
+3. A query whose result vector is full fills it, leaves the rest out and says so in the patches'
+   log. The game asserts and writes past the vector's end (`push_back` 0x3C4E9).
+
+A cuboid whose plane names a far corner that is not one stops the game (a panic, logged): the
+game makes none (`frustum::frustum` 0xEF940 writes each corner from its normal), and with no nodes
+there is no walk to fall back on.
+
+**Still native:** the other nine trees.
 
 ### An object is found exactly when the game finds it
 
@@ -141,19 +176,15 @@ against 256 KiB before).
 | Level (`verify-port`) | What | State |
 |---|---|---|
 | 1, where it calculates | `cargo test -p spatial-index`: 29 random histories of 3,000 inserts, updates, removals, resets and orderings each, every query held against a direct scan with `Frustum::takes`, with boxes and planes that are no boxes and no planes; the three savings switched off one by one; stopped and resumed queries; removal between two parts of a query | passes |
-| The patch in both executables | `tools/check model-culling` (Unicorn: the scene's own add, update, remove, `select_models`, `unmove_all` and destructor in the original and the patched build) | see the work log |
+| The patch in both executables | `tools/check model-culling` (Unicorn: the scene's own add, update, remove, `select_models`, `unmove_all` and destructor in the original and the patched build; every object's box and moved byte after every step, only the two differences above let through and counted; the game's tree without a node; the tree given back and built again) | see the work log |
 | 5, the picture | The same camera path with `SKHID_CULLING_CHECK=1` (every query also answered by the game's walk and compared) | not run |
 | 6, frame time | Before and after in the same replay | not run |
 | 7 | The owner plays it | not done |
 
 ## Next
 
-1. **The models' tree without the native one.** `insert`, `move` and `erase` in Rust: ask the object
-   for its box (its vtable +20h), store it, set the moved byte, and never build a node. The object's
-   `next` and node words are then free, and the key can live there instead of in a hash of addresses.
-   One difference to record first: a move that takes a box outside the tree's cube leaves the moved
-   byte as it was in the game. Keeping that would mean keeping the cube, which grows and shrinks with
-   the octree's own shape. Proposed: every move marks the object moved.
-2. The grass patches' tree (patch 307 walks the native nodes with a shorter reach today).
-3. The scene's other three trees, the lights' and the portal sectors', once their callers are traced.
-4. The same index in the renderer of our own (`srp-026g/renderer`).
+1. The grass patches' tree (patch 307 walks the native nodes with a shorter reach today).
+2. The scene's other three trees, the lights' and the portal sectors', once their callers are traced.
+3. The same index in the renderer of our own (`srp-026g/renderer`).
+4. The key in the object's own node word instead of a hash of addresses, once nothing needs the
+   game's tree beside the index (the check does today).

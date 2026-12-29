@@ -443,6 +443,8 @@ engine_render_opaque_models	0x1ab5a0	ESP+4:stage	void engine_render_opaque_model
 engine_tree_destroy	0x039420	ECX:tree ESP+4:flags	unsigned int engine_tree_destroy(struct loose_oct_tree *tree, unsigned int flags)	thiscall	tree: OctTree, flags: u32 -> u32
 engine_tree_results_push	0x03c4e0	ESI:vector ESP+4:value	void engine_tree_results_push(struct tree_results *vector, const unsigned int *value)	thunk	
 engine_tree_callback_call	0x10e2a0	EAX:function ESP+4:object	void engine_tree_callback_call(struct tree_callback *function, struct tree_object *object)	thunk	
+engine_model_object_box	0x1598b0	ECX:object ESP+4:out ESP+8:transform	const float *engine_model_object_box(struct tree_object *object, float *out, const float *transform)	thiscall	
+engine_tree_link	0x039d50	EAX:tree EDI:object	void engine_tree_link(struct loose_oct_tree *tree, struct tree_object *object)	thunk	
 engine_multiply_affine	0x0ee700	EDX:first ECX:second ESP+4:out	float *engine_multiply_affine(const float *first, const float *second, float *out)	thunk	
 engine_mul4x4	0x0eea10	EDX:left ECX:right ESP+4:out	float *engine_mul4x4(const float *left, const float *right, float *out)	thunk	
 engine_try_invert	0x0ee040	EAX:source ESP+4:result	unsigned char engine_try_invert(const float *source, float *result)	thunk	
