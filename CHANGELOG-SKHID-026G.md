@@ -9,6 +9,13 @@ release that made it what it is now.
 
 ---
 
+## 29 Dec, 00:48 — TODO: the owner's words (update required)
+
+<!-- Revision 116 (026g-rev116), released 2026-12-29 00:48 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #5089 Merge release/next into main for the next 0.26g release
+- TODO: #5090 Revision 116 – keep Protective Device battery stations in the match world
+
 ## 24 Dec, 12:53 — Artifact Hunt with bots, and a new window for making a room (update required)
 
 <!-- Revision 115 (026g-rev115), released 2026-12-24 12:53 UTC. -->
