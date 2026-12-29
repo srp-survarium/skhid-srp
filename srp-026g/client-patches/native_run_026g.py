@@ -67,8 +67,11 @@ class Stopped(RuntimeError):
     """A case that ended in a fault, or took longer than the job's limit (signal 26)."""
 
     def __init__(self, case, signal, eip, text):
-        super().__init__(text)
+        super().__init__(case, signal, eip, text)
         self.case, self.signal, self.eip = case, signal, eip
+
+    def __str__(self):
+        return self.args[-1]
 
 
 def _spent():

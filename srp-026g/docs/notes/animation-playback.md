@@ -71,7 +71,7 @@ a target change at 0x39189F and 0x3918BC. It owns the following state.
 | 0x3919E0 | Forget an active object from the player in EAX, using EDX as its key. A temporary reference protects the tree during removal. |
 | 0x391BE0 | Reset on spawn. Detach the tree, release the player reference, destroy the subscription list (0x391DB0), then reset its head, buffer cursor and capacity. |
 | 0x39ED10 | Release a tree's contents on its last reference. The caller owns the block. The animation player marks it free at -8. A saved tree in a clone buffer has a different owner. Do not mark the clone's preceding bytes. |
-| 0x3B3B40 and 0x3B3BC0 | All expression nodes and interpolators are in-place. Their non-deleting destructors have no resources (0x340E60 with argument 0). Release the two interval resources in +4, +0 order, clear both list heads and release pins of the remaining records in mix order. |
+| 0x3B3B40 and 0x3B3BC0 | All expression nodes and interpolators are in-place. Their non-deleting destructors have no resources (0x340E60 with argument 0). Release the two interval resources in +4, +0 order, clear both list heads and release pins of the remaining records in mix order. No record has a pin by then: only a question for a pose fills it (0x3B1A1A) and it empties it before it answers (0x3B1AF7). |
 
 Check references during calls, after removal and after teardown. Cover a
 missing tree separately on the Rust player. The native tick would read

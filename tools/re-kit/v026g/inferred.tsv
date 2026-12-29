@@ -4264,3 +4264,10 @@ va	status	ref_021d	name
 0x003a7cb0	inferred-high		vostok::animation::engineHermiteCreate
 0x003a7d90	inferred-high		vostok::animation::find [descriptive]
 0x003a7e10	inferred-high		vostok::animation::evaluateInfinities [descriptive]
+0x003a25a0	inferred-high		vostok::animation::mixing::n_ary_tree::insert_event_before_later [descriptive]
+0x0039aab0	inferred-high		vostok::animation::mixing::n_ary_tree::partition_time_order [descriptive]
+0x0039ab40	inferred-high		vostok::animation::mixing::n_ary_tree::finish_sort_time_order [descriptive]
+0x0039b370	inferred-high		vostok::animation::mixing::n_ary_tree::insert_in_time_order [descriptive]
+0x0039bc80	inferred-high		vostok::animation::mixing::n_ary_tree::insert_before_later_in_time [descriptive]
+0x001ee830	inferred-high		vostok::resources::pinned_ptr_const<unsigned char>::operator= [descriptive]
+0x003aae50	inferred-high		vostok::resources::pinned_ptr_const<unsigned char>::pinned_ptr_const copy [descriptive]
