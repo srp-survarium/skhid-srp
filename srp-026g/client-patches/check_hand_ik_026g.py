@@ -17,7 +17,7 @@ The matrices are only for the picture, and ours are worked out another way (the 
 transposes where the original inverts any matrix. Each of their numbers may be NEAR from the original's. What a row can be:
 
 - its times are a match's, from its start on: the clock's end is 49 days away;
-- a gun's skeleton has the two bones that lead hands, as all 62 of the game's have;
+- a gun's skeleton has the two bones that lead hands, as all 73 of the game's have;
 - a hand goes to a place its gun's model has: all 2,249 models with one place for it have an idle one;
 - records 4 to 7 of a hand, for the third view, are 0 to 3 again, as set_weapon_locators makes them (0x392C26): ours has four;
 - a hand that is told to turn back on its way (0x392D17..0x392D5F) is there at another time in ours, WAY_BACK at most, so nobody
