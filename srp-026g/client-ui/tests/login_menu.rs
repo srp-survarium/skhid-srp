@@ -440,10 +440,16 @@ fn script(size: (u32, u32)) -> Vec<Step> {
     s.down(keep);
     s.move_to(nothing);
     s.up(nothing);
-    s.steps
-        .push(Set("root.save_checkbox.selected", false.into()));
-    s.steps
-        .push(Set("root.save_checkbox.selected", true.into()));
+    for keep in [false, true] {
+        s.steps
+            .push(Set("root.save_checkbox.selected", keep.into()));
+    }
+    s.click(nothing);
+    s.move_to(keep);
+    for keep in [false, true, true] {
+        s.steps
+            .push(Set("root.save_checkbox.selected", keep.into()));
+    }
     // Nothing has the keys.
     s.click(nothing);
     s.press(Key::Enter);
@@ -548,7 +554,8 @@ fn script(size: (u32, u32)) -> Vec<Step> {
     let at = bar(&s, 500.);
     s.move_to(at);
     s.down(at);
-    s.frames(30);
+    // By the picture's own steps, which land between the repeats.
+    s.steps.extend((0..80).map(|_| Advance(17)));
     s.up(at);
     s.frames(8);
     let at = bar(&s, 2.);
@@ -610,7 +617,7 @@ fn script(size: (u32, u32)) -> Vec<Step> {
     s.frames(1);
     s.resize((1366, 768));
     s.frames(5);
-    let login = s.form(LOGIN);
+    let [login, password] = [LOGIN, PASSWORD].map(|at| s.form(at));
     s.click(login);
     s.type_text("Нова назва");
     let nothing = s.form(NOTHING);
@@ -621,6 +628,17 @@ fn script(size: (u32, u32)) -> Vec<Step> {
     let agree = s.window.terms(TERMS_YES.0, TERMS_YES.1);
     s.click(agree);
     s.frames(5);
+    // A password the game fills in after its hint was drawn.
+    s.differs(PLAIN, |s| {
+        s.steps
+            .push(Set("root.password_input.text", string("kept")));
+    });
+    s.differs(PLAIN, |s| s.frames(1));
+    s.differs(PLAIN, |s| s.move_to(password));
+    s.down(password);
+    s.up(password);
+    s.frames(1);
+    s.click(nothing);
     // Refused by both.
     s.steps.extend([
         Call("root.no_such_function", vec![]),
@@ -633,6 +651,7 @@ fn script(size: (u32, u32)) -> Vec<Step> {
 }
 
 const LATE: &str = "a field gives up the focus as the dialog opens, not a frame later";
+const PLAIN: &str = "a password is never drawn in plain letters";
 const THUMB: &str = "the terms' thumb is there in their first picture, not in the second";
 
 #[test]

@@ -65,6 +65,8 @@ impl CheckBox {
             return Ok(());
         }
         self.checked = checked;
+        // As the movie, it rests even under the pointer until that moves.
+        (self.state, _) = self.state.on(Event::Enable(true), Focused::StaysLit);
         self.show(scene)
     }
 
