@@ -4135,6 +4135,7 @@ st_srp_bonus_tip_stamina_regen	Kuinka nopeasti kestävyys palautuu
 st_srp_bonus_tip_stopping_power	Kuinka paljon osumasi hidastavat kohdetta
 st_srp_bonus_tip_sway	Tähtäimen heilunta tähdätessä
 st_srp_bonus_tip_wall_pierce	Kuinka hyvin luodit läpäisevät seinät
+st_srp_bonus_tip_weapon_switch	Kuinka nopeasti otat aseen esiin ja laitat sen pois
 st_srp_bonus_tip_weight	Kuinka painava esine on
 st_srp_bonus_tip_weight_limit	Paino, jonka kannat hidastumatta
 st_srp_borderless_hint	Reunaton peli-ikkuna täyttää koko näytön.\n+ Alt+Tab vaihtaa sovellusta pienentämättä peli-ikkunaa\n- Ota koko näytön tila käyttöön ja käynnistä peli uudelleen
@@ -5209,6 +5210,7 @@ st_srp_weapon_stats	Asetilastot
 st_srp_weapon_sway_cycle	Heiluntajakso
 st_srp_weapon_sway_horizontal	Vaakasuora heilunta
 st_srp_weapon_sway_vertical	Pystysuora heilunta
+st_srp_weapon_switch_speed	Aseen vaihtonopeus
 st_srp_weapon_view_heading	Aseen näkymä
 st_srp_weapon_view_hip	Lantiolta
 st_srp_weapon_view_iron	Avotähtäin

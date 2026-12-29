@@ -510,7 +510,6 @@ details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overfl
 .armour-set h3 { margin:0 0 8px; color:var(--ink-3); font-size:.78rem }
 .set-overview h3 { margin-top:14px }
 .armour-set .gear-bonuses { display:grid; gap:7px }
-.armour-set .gear-bonuses b { white-space:nowrap }
 .set-pieces { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr)); gap:6px 12px; list-style:none; margin:0; padding:0 }
 .set-pieces li { margin:0; min-width:0 }
 .set-pieces a { height:100%; font-size:.85rem; text-decoration:none; color:var(--ink-2) }
