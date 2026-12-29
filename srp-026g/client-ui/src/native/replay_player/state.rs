@@ -515,7 +515,7 @@ mod tests {
             click(&mut replay, Button::FreeView),
             [ReplayAction::FreeView, CLICK]
         );
-        assert_eq!(lit(&replay), []);
+        assert!(lit(&replay).is_empty());
         assert_eq!(present(&mut replay, &[8]), []);
         assert_eq!(
             choose(&mut replay, 0, RowPart::Name),
@@ -557,7 +557,7 @@ mod tests {
         present(&mut replay, &[]);
         assert_eq!(present(&mut replay, &[0]), [follow(0, THIRD)]);
         key(&mut replay, "another");
-        assert_eq!(lit(&replay), []);
+        assert!(lit(&replay).is_empty());
         present(&mut replay, &[]);
         assert_eq!(present(&mut replay, &[0]), []);
     }
