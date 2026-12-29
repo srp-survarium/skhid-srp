@@ -9,6 +9,27 @@ release that made it what it is now.
 
 ---
 
+## 29 Dec, 12:06 — TODO: the owner's words (update required)
+
+<!-- Revision 117 (026g-rev117), released 2026-12-29 12:06 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #5092 Finish the revision 116 changelog and include the game archive in release builds
+- TODO: #5093 Fix kit preview connector lines and missing fonts on the respawn screen
+- TODO: #5094 Keep the Military Medkit icon visible across quick-slot updates
+- TODO: #5095 Keep grenade smoke opaque near the camera and independent of map shadows
+- TODO: #5096 Restore map lighting when entering the free camera
+- TODO: #5097 Replay the last private-room camera flight with demo_play
+- TODO: #5098 Reuse extracted donor movies across HUD sheets in test-patch
+- TODO: #5100 Show equipment sets by level and link bonuses to each item
+- TODO: #5101 Speed up animation, model and particle work and show private map points
+- TODO: #5102 Give all seven unrewarded level 3 sets a distinct bonus
+- TODO: #5103 Raise Veles weapon switching to +15% and use game data for Reliquary protection
+- TODO: #5107 Center the divider between Graphics quality and Lighting quality
+- TODO: #5105 Select a donor from the Upgrade menu or by double-clicking a spare
+- TODO: #5099 Stabilize local highlights and reflections on Lighting High
+- TODO: #5108 Let grenade smoke spread over low ridges without passing through walls
+- TODO: #5109 Use Enter to upgrade the selected pair and a fresh Enter to continue
+
 ## 29 Dec, 00:48 — Baked lighting, two level 3 sets and Arms Race at every level (update required)
 
 <!-- Revision 116 (026g-rev116), released 2026-12-29 00:48 UTC. -->
