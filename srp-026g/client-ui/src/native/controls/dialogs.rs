@@ -4,7 +4,7 @@
 use crate::native::motion::{Moment, Motion, Progress};
 use crate::ui::{Clip, Item, Point, Scene, Symbol};
 use std::collections::VecDeque;
-use ui_model::{Fault, Reply};
+use ui_model::Reply;
 
 /// How long a closed dialog takes to go, and how small it gets.
 const CLOSING: f64 = 0.1;
@@ -111,27 +111,22 @@ impl<B: Body> Dialogs<B> {
         }
         scene.show(self.backdrop, true)?;
         scene.raise(self.backdrop)?;
-        self.present(scene, next)?;
-        if self.fitted != Some(scene.window_size()) {
-            self.fit(scene)?;
-        }
-        self.fill(scene)
+        self.present(scene, next)
     }
 
-    fn present(&mut self, scene: &Scene<'_>, dialog: (DialogId, B)) -> Reply<()> {
-        let node = dialog.1.node();
+    fn present(&mut self, scene: &Scene<'_>, (id, mut body): (DialogId, B)) -> Reply<()> {
+        let node = body.node();
         scene.show(node, true)?;
         scene.raise(node)?;
         scene.scale(node, self.scale)?;
         let middle = self.middle(scene, node);
         scene.place(node, middle.x.trunc(), middle.y.trunc())?;
-        self.open = Some(dialog);
+        if self.fitted != Some(scene.window_size()) {
+            self.fit(scene, node)?;
+        }
+        body.fill(scene)?;
+        self.open = Some((id, body));
         Ok(())
-    }
-
-    fn fill(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        let (_, body) = self.open.as_mut().ok_or(Fault::Target)?;
-        body.fill(scene)
     }
 
     /// The top left that puts a dialog in the middle of the window.
@@ -144,31 +139,26 @@ impl<B: Body> Dialogs<B> {
         }
     }
 
-    fn fit(&mut self, scene: &Scene<'_>) -> Reply<()> {
+    /// The backdrop over the whole window, and a dialog in its middle.
+    fn fit(&mut self, scene: &Scene<'_>, node: Item) -> Reply<()> {
         let size = scene.window_size();
         self.fitted = Some(size);
         scene.widen(self.backdrop, size.0.into())?;
         scene.heighten(self.backdrop, size.1.into())?;
-        if let Some((_, body)) = &self.open {
-            let node = body.node();
-            scene.scale(node, self.scale)?;
-            let middle = self.middle(scene, node);
-            scene.move_y(node, middle.y)?;
-            scene.move_x(node, middle.x)?;
-        }
-        Ok(())
+        let middle = self.middle(scene, node);
+        scene.place(node, middle.x, middle.y)
     }
 
     /// The window has another size, and the movie another scale.
     pub fn resize(&mut self, scene: &Scene<'_>, scale: f64) -> Reply<()> {
         self.scale = scale;
-        if self.open.is_some() {
-            self.fit(scene)
-        } else {
+        let Some(node) = self.open().map(Body::node) else {
             // Fitted when the next one opens.
             self.fitted = None;
-            Ok(())
-        }
+            return Ok(());
+        };
+        scene.scale(node, scale)?;
+        self.fit(scene, node)
     }
 
     /// Closes the open one and shows the next.
@@ -192,10 +182,7 @@ impl<B: Body> Dialogs<B> {
             scale: (self.scale, self.scale * SHRUNK),
         });
         match self.waiting.pop_front() {
-            Some(next) => {
-                self.present(scene, next)?;
-                self.fill(scene)
-            }
+            Some(next) => self.present(scene, next),
             None => scene.show(self.backdrop, false),
         }
     }

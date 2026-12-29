@@ -91,7 +91,7 @@ impl Bar {
         scene.show(self.thumb, thumb.is_some())?;
         if let Some(thumb) = thumb {
             scene.heighten(self.thumb, thumb.height)?;
-            scene.move_y(self.thumb, thumb.top)?;
+            scene.place_y(self.thumb, thumb.top)?;
         }
         Ok(())
     }

@@ -9,6 +9,8 @@ use swf::{DropShadowFilterFlags, Fixed8, Fixed16, GlowFilterFlags};
 mod game;
 mod input;
 mod layout;
+mod measure;
+mod order;
 mod text;
 mod timeline;
 pub(crate) use input::Point;

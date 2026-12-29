@@ -115,10 +115,10 @@ impl Skin {
         let (x, y) = self.stretched();
         let (x, y) = (1. / x, 1. / y);
         scene.stretch(label, (margins.scale.0 * x, margins.scale.1 * y))?;
-        scene.move_x(label, margins.left * x)?;
+        scene.place_x(label, margins.left * x)?;
         scene.set_text_width(label, width - margins.left - margins.right)?;
         if self.keep == Keep::All {
-            scene.move_y(label, margins.top * y)?;
+            scene.place_y(label, margins.top * y)?;
             scene.set_text_height(label, height - margins.top - margins.bottom)?;
         }
         Ok(Some(label))

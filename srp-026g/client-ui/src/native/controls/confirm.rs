@@ -105,7 +105,7 @@ impl Body for Confirm {
             // Wide answers stand out on both sides: the box goes with them.
             let out = (EDGE - left).trunc();
             scene.widen(back, width + 2. * out)?;
-            scene.move_x(back, scene.position(back)?.x - out)?;
+            scene.place_x(back, scene.position(back)?.x - out)?;
         }
         Ok(())
     }
