@@ -24,6 +24,7 @@ pub(crate) enum Assent {
     Waiting,
 }
 
+/// A rank's place in the list, from 0 (0x2A0DDA).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub(crate) struct RankId(pub u32);
 
@@ -65,7 +66,7 @@ pub(crate) enum People {
     Members(Vec<Member>),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) struct Rights {
     pub invite: bool,
     pub kick: bool,
