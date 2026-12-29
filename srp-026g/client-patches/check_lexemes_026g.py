@@ -386,9 +386,13 @@ def edge(rng, mode=None):
         seconds = 0.5
     elif mode == "wrap":
         cut = seconds = single(clip.length * 0.75)
-    elif mode == "over":                                      # past its clip's end, and on from its start
-        cut = single(clip.length * 0.75)
-        seconds, length = single(clip.length - cut), single(clip.length * 0.5)
+    elif mode == "over":
+        # Past its clip's end, and on from its start. The original finds that end again and again, unless the sum that says where
+        # it is comes out a little behind it (0x3B44CA): one cut in sixty of a clip this long.
+        clip = Clip(rng, p, frames=10)
+        while single(cut + single(clip.length - cut)) <= clip.length:
+            cut = single(clip.length * rng.random() / 4)
+        seconds, length = single(clip.length - cut), clip.length
     elif mode == "zero":
         speed = 0.
     elif mode == "late":
@@ -605,7 +609,9 @@ def callbacks(rng):
     Callbacks can unsubscribe during the walk, suppress marks, or interrupt."""
     p = Program("callbacks in flight")
     clip = Clip(rng, p)
-    while not clip.lists:
+    # A mark is told of a clip without any where a lexeme stays at the end of its last clip: what ends there is told of the
+    # interval before (0x3A173D), which is not a new one then (0x3A072B).
+    while not clip.lists and rng.random() < 0.8:
         clip = Clip(rng, p)
     log = heard_in(p)
     channels = 0
