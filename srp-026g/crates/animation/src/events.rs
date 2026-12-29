@@ -5,6 +5,7 @@ use core::ops::{BitOr, BitOrAssign};
 
 use engine_math::{GameTime, floor};
 
+use crate::blend::Change;
 use crate::clip::{Clip, Marks, SECONDS_A_FRAME};
 use crate::lexeme::{Interval, Lexeme, Playback};
 use crate::speed::{self, Kind, Speed};
@@ -215,10 +216,9 @@ fn next_in(interval: Interval, clip: Clip<'_>, repeats: bool, from: f32) -> Foun
     found
 }
 
-/// Search toward the start of the interval when playing in reverse.
-/// A cut can cross the clip's end. Seek only as far as the nearer of
-/// that seam and the interval's beginning. Keys at the cursor have
-/// already been delivered, including either representation of frame 0.
+/// What is next in an interval played backwards: ours ([`Looks::Along`]). A cut can cross the clip's end: this goes as far as
+/// the nearer of that seam and the interval's start. What is at `from` is behind already, a mark at frame 0 in either of its
+/// two places.
 fn previous_in<'a>(
     interval: Interval,
     length: f32,
@@ -260,18 +260,13 @@ fn previous_in<'a>(
 }
 
 /// When a lexeme gets to a place of its interval.
-struct Arrives {
-    time: GameTime,
-    seconds: f32,
-    /// Its speed goes the other way at that time, or before it gets there.
-    turns: Turns,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Turns {
-    No,
-    There,
-    Before,
+enum Reaches {
+    /// Then; its speed may go the other way in the same step.
+    Then { time: GameTime, turns: bool },
+    /// Its speed goes the other way first, in a step of its change that gets it on by `by`: `seconds` in, in the middle.
+    TurnsFirst { middle: GameTime, end: GameTime, by: f32, seconds: f32 },
+    /// It stands still before, or goes away from it for good.
+    Never,
 }
 
 fn sign(x: f32) -> f32 {
@@ -284,86 +279,105 @@ fn sign(x: f32) -> f32 {
     }
 }
 
-/// When a lexeme that is `from` seconds into its interval at `now` is `to` seconds in (0x3B6F60).
-fn arrives<L: Lexeme>(lexeme: L, now: GameTime, from: f32, to: f32) -> Option<Arrives> {
-    let there = |time| Some(Arrives { time, seconds: to, turns: Turns::No });
+/// When a lexeme that is `from` seconds into its interval at `now` is `to` seconds in (0x3B6F60, 0x3B6C00).
+fn reaches<L: Lexeme>(lexeme: L, now: GameTime, from: f32, to: f32) -> Reaches {
+    let then = |time| Reaches::Then { time, turns: false };
     let milliseconds = |seconds: f32| floor(seconds * 1000.0) as u32;
-    let not_before = |time: GameTime| GameTime(time.0.max(now.0));
-    let Some(speed) = lexeme.speed() else { return there(now.after(milliseconds(to - from))) };
+    let Some(speed) = lexeme.speed() else { return then(now.after(milliseconds(to - from))) };
     match speed.kind() {
-        Kind::Steady(steady) if steady.speed == 0.0 => None,
+        Kind::Steady(steady) if steady.speed == 0.0 => Reaches::Never,
         Kind::Steady(steady) if steady.since.0 > now.0 => {
-            there(not_before(steady.since.after(milliseconds((to - steady.at) / steady.speed))))
+            then(not_before(now, steady.since.after(milliseconds((to - steady.at) / steady.speed))))
         }
-        Kind::Steady(steady) => there(not_before(now.after(milliseconds((to - from) / steady.speed)))),
-        Kind::Changing(_) if from == to => there(now),
-        Kind::Changing(change) => {
-            const STEP: u32 = 10;
-            let first = now.elapsed(change.starts) / STEP;
-            let mut way = sign(speed::at(speed, now));
-            let mut at = from;
-            let mut step = first;
-            let end = change.ends();
-            loop {
-                let start = change.starts.after(step.wrapping_mul(STEP));
-                let speed = speed::at(speed, start.after(STEP));
-                if way == 0.0 {
-                    way = sign(speed);
-                }
-                let turns = way != 0.0 && 0.0 >= sign(speed) * way;
-                let by = speed * 0.01;
-                if to > at && at + by >= to || at > to && to >= at + by {
-                    let time = start.after(floor((to - at) / by * 10.0) as u32);
-                    let turns = if turns { Turns::There } else { Turns::No };
-                    return Some(Arrives { time: not_before(time), seconds: to, turns });
-                }
-                if turns {
-                    let midpoint = start.after(STEP / 2);
-                    // The speed can still have its old sign at the predicted
-                    // midpoint. Replaying a second turn in that millisecond
-                    // moves the cursor by half a step on each search without
-                    // advancing time. The end of this step has the new sign.
-                    let time = if midpoint.0 > now.0 { midpoint } else { start.after(STEP) };
-                    return Some(Arrives { time, seconds: by * 0.5 + at, turns: Turns::Before });
-                }
-                // Once the transition has finished its target is a constant speed.
-                // A step that stands still or moves away cannot ever reach this mark.
-                if start.0 >= end.0 && (at + by == at || (to > at) != (by > 0.0)) {
-                    return None;
-                }
-                at += by;
-                step += 1;
-            }
-        }
+        Kind::Steady(steady) => then(not_before(now, now.after(milliseconds((to - from) / steady.speed)))),
+        Kind::Changing(_) if from == to => then(now),
+        Kind::Changing(change) => follow(speed, change, now, from, to),
     }
+}
+
+fn not_before(now: GameTime, time: GameTime) -> GameTime {
+    GameTime(time.0.max(now.0))
+}
+
+/// The same while its speed changes: in steps of 10 ms from the change's start, each at the speed of its end (0x3B6C90).
+fn follow<S: Speed>(speed: S, change: Change<S>, now: GameTime, from: f32, to: f32) -> Reaches {
+    const STEP: u32 = 10;
+    let mut start = change.starts.after(now.elapsed(change.starts) / STEP * STEP);
+    let mut way = sign(speed::at(speed, now));
+    let mut at = from;
+    let mut goes = 0.0;
+    let mut over = false;
+    loop {
+        if !over {
+            goes = speed::at(speed, start.after(STEP));
+            over = start.0 >= change.ends().0;
+        }
+        if way == 0.0 {
+            way = sign(goes);
+        }
+        let turns = way != 0.0 && 0.0 >= sign(goes) * way;
+        let by = goes * 0.01;
+        if to > at && at + by >= to || at > to && to >= at + by {
+            let time = start.after(floor((to - at) / by * 10.0) as u32);
+            return Reaches::Then { time: not_before(now, time), turns };
+        }
+        if turns {
+            let (middle, end) = (start.after(STEP / 2), start.after(STEP));
+            return Reaches::TurnsFirst { middle, end, by, seconds: by * 0.5 + at };
+        }
+        // the change is over, so every step from here on is this one
+        if over && (at + by == at || (to > at) != (by > 0.0)) {
+            return Reaches::Never;
+        }
+        at += by;
+        start = start.after(STEP);
+    }
+}
+
+/// The original looks for what comes next and never comes back.
+struct Endless;
+
+/// Where a search looks for what comes next in an interval.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Looks {
+    /// Ahead, also for a lexeme that plays backwards: the original's (0x3B4330 hands on the interval's length either way).
+    /// So one that plays backwards comes to nothing but a turn of its speed. Without one the original hangs.
+    Ahead,
+    /// The way the lexeme plays, and a turn whose moment is behind already is at the end of its step: ours, where the
+    /// original hangs.
+    Along,
 }
 
 /// What a lexeme's clips come to after `last` (0x3B4800).
 fn after<L: Lexeme>(lexeme: L, last: Event) -> Option<Event> {
-    let playback = lexeme.playback();
-    let record = lexeme.record();
-    if playback == Playback::Stays && (record.stays || last.what.has(Happens::CLIP_ENDS)) || lexeme.is_driven() {
+    let stays = lexeme.playback() == Playback::Stays;
+    if stays && (lexeme.record().stays || last.what.has(Happens::CLIP_ENDS)) || lexeme.is_driven() {
         return None;
     }
+    let look = |looks| search(lexeme, last, looks);
+    look(Looks::Ahead).or_else(|Endless| look(Looks::Along)).unwrap_or_else(|Endless| None)
+}
+
+fn search<L: Lexeme>(lexeme: L, last: Event, looks: Looks) -> Result<Option<Event>, Endless> {
+    let playback = lexeme.playback();
+    let record = lexeme.record();
     let driving = lexeme.driver().unwrap_or(lexeme);
     let speed_at = |time| driving.speed().map_or(1.0, |speed| speed::at(speed, time));
+    let now = last.time;
+    // it may only be about to go: a millisecond on it does
+    let speed = Some(speed_at(now)).filter(|&speed| speed != 0.0).unwrap_or_else(|| speed_at(now.after(1)));
+    if speed == 0.0 {
+        return Ok(None);
+    }
+    let forwards = speed >= 0.0;
     let mut event = last;
     let mut stood = Some(record.seconds);
-    let mut same_time = SameTime::default();
+    let mut rounds = Rounds::default();
     loop {
-        let before = event.time;
         let interval = lexeme.interval(event.interval);
         if event.seconds > interval.length {
             event.seconds = interval.length;
         }
-        let mut speed = speed_at(before);
-        if speed == 0.0 {
-            speed = speed_at(before.after(1));
-            if speed == 0.0 {
-                return None;
-            }
-        }
-        let forwards = speed >= 0.0;
         // the event may be ahead of where the lexeme is, never behind it
         let stands = match stood.take() {
             Some(stood) if forwards && event.seconds >= stood || !forwards && stood >= event.seconds => stood,
@@ -374,27 +388,36 @@ fn after<L: Lexeme>(lexeme: L, last: Event) -> Option<Event> {
         let found = {
             let pin = lexeme.clip(event.interval);
             let clip = Clip::new(pin.as_ref());
-            if forwards {
+            if forwards || looks == Looks::Ahead {
                 next_in(interval, clip, playback == Playback::Repeats, event.seconds)
             } else {
                 let terminal = event.interval == 0 && playback != Playback::Repeats;
                 previous_in(interval, clip.seconds(), event.seconds, terminal, clip.marks())
             }
         };
-        let arrives = arrives(driving, before, share * stands, found.seconds * share)?;
-        event = Event {
-            time: arrives.time,
-            what: match arrives.turns {
-                Turns::No => found.what,
-                Turns::There => found.what | Happens::TURNS,
-                Turns::Before => Happens::TURNS,
+        let to = found.seconds * share;
+        let (time, what, seconds) = match reaches(driving, now, share * stands, to) {
+            Reaches::Then { time, turns: false } => (time, found.what, to),
+            Reaches::Then { time, turns: true } => (time, found.what | Happens::TURNS, to),
+            Reaches::TurnsFirst { middle, seconds, .. } if middle.0 > now.0 => (middle, Happens::TURNS, seconds),
+            Reaches::TurnsFirst { end, by, seconds, .. } => match looks {
+                // The original turns now, half a step on, and looks again at the same speeds. Forwards that half step goes
+                // back, further from what is next each time; backwards it goes there.
+                Looks::Ahead if forwards => return Err(Endless),
+                Looks::Ahead => (now, Happens::TURNS, creep(seconds, by, share, found.seconds)?),
+                Looks::Along => (end, Happens::TURNS, seconds),
             },
+            Reaches::Never => return Err(Endless),
+        };
+        event = Event {
+            time,
+            what,
             interval: event.interval,
-            seconds: arrives.seconds / share,
+            seconds: seconds / share,
             lists: found.lists,
             mark: found.mark,
         };
-        if event.what.has(Happens::INTERVAL_ENDS) {
+        if what.has(Happens::INTERVAL_ENDS) {
             (event.interval, event.seconds) = if forwards {
                 let next = event.interval + 1;
                 (if next == lexeme.intervals() { lexeme.repeats_from() } else { next }, 0.0)
@@ -406,49 +429,64 @@ fn after<L: Lexeme>(lexeme: L, last: Event) -> Option<Event> {
                 (next, lexeme.interval(next).length)
             };
         }
-        if event.time != before {
+        if time != now {
             break;
         }
-        // A mark rounded down to this millisecond would immediately be consumed
-        // by the queue, without dispatch. Its next search starts at the record
-        // again. An interval boundary continues at the new interval's endpoint.
-        if event.what.has(Happens::MARK) {
+        // A mark of this very millisecond is told no more: the queue asks what is after it, from where the lexeme is. An
+        // interval's end goes on from the new interval's.
+        if what.has(Happens::MARK) {
             stood = Some(record.seconds);
         }
-        if same_time.repeated(event.interval, event.seconds, stood.is_some()) {
-            return None;
-        }
+        rounds.another((event.interval, event.seconds.to_bits(), stood.is_some()))?;
     }
     if playback == Playback::Ends && event.what.has(Happens::CLIP_ENDS | Happens::CLIP_ENDS_BACKWARDS) {
         event.what |= Happens::LEXEME_ENDS;
     }
-    Some(event)
+    Ok(Some(event))
 }
 
-/// A zero-time search can cross several cuts and marks. At a fixed time the
-/// interval, cursor and choice of origin determine the entire next step.
-/// Brent's cycle detection needs one saved cursor and no allocation. A cycle
-/// has no future event (for example reversing at the end of a single cut).
+/// Half a step a round, from `seconds` on, until the next round comes to the place that is next, or finds it behind.
+fn creep(mut seconds: f32, by: f32, share: f32, place: f32) -> Result<f32, Endless> {
+    /// The original is longer over this many rounds than a frame lasts.
+    const MOST: f32 = 262_144.0;
+    let to = place * share;
+    if (to - seconds) / (by * 0.5) > MOST {
+        return Err(Endless);
+    }
+    loop {
+        let from = share * (seconds / share);
+        if from + by >= to || similar(place, seconds / share) {
+            return Ok(seconds);
+        }
+        let next = by * 0.5 + from;
+        if next == seconds {
+            return Err(Endless);
+        }
+        seconds = next;
+    }
+}
+
+/// The rounds of a search within one millisecond. Where one starts decides all that follow, so a search that comes to where
+/// it was goes round for ever. One place is kept, and a later one after twice as many rounds each time (Brent).
 #[derive(Default)]
-struct SameTime {
-    cursor: Option<(u32, u32, bool)>,
-    span: usize,
-    left: usize,
+struct Rounds {
+    kept: Option<(u32, u32, bool)>,
+    span: u32,
+    left: u32,
 }
 
-impl SameTime {
-    fn repeated(&mut self, interval: u32, seconds: f32, from_record: bool) -> bool {
-        let cursor = Some((interval, seconds.to_bits(), from_record));
-        if self.cursor == cursor {
-            return true;
+impl Rounds {
+    fn another(&mut self, place: (u32, u32, bool)) -> Result<(), Endless> {
+        if self.kept == Some(place) {
+            return Err(Endless);
         }
         if self.left == 0 {
-            self.cursor = cursor;
-            self.span = self.span.saturating_mul(2).max(1);
+            self.kept = Some(place);
+            self.span = if self.span == 0 { 1 } else { self.span * 2 };
             self.left = self.span;
         }
         self.left -= 1;
-        false
+        Ok(())
     }
 }
 
@@ -508,16 +546,16 @@ mod tests {
     }
 
     #[test]
-    fn detect_same_millisecond_cycles_without_limiting_valid_cuts() {
-        let mut search = SameTime::default();
+    fn a_search_that_comes_to_where_it_was_ends() {
+        let mut rounds = Rounds::default();
         for interval in 0..512 {
-            assert!(!search.repeated(interval, 0.0, false));
+            assert!(rounds.another((interval, 0, false)).is_ok());
         }
-        assert!(!search.repeated(511, 0.0, true));
-        assert!(!search.repeated(511, 0.2, true));
+        assert!(rounds.another((511, 0, true)).is_ok());
+        assert!(rounds.another((511, 1, true)).is_ok());
         for cycle in 1..=32 {
-            let mut search = SameTime::default();
-            assert!((0..4 * cycle).any(|at| search.repeated(at % cycle, 0.17, false)));
+            let mut rounds = Rounds::default();
+            assert!((0..4 * cycle).any(|at| rounds.another((at % cycle, 17, false)).is_err()));
         }
     }
 }
