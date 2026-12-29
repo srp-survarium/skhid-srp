@@ -3,18 +3,45 @@
 
     python check_lexemes_026g.py <original survarium.exe> [--patched <built exe>] [--cases <n>] [--seed <n>]
 
-Construct trees with whole or cut intervals, frame-grid marks, changing
-speeds and weights, synchronization groups and external drivers. Compare
-initial movement, both linked orders, the event queue, weights, positions
-and listener calls at each requested millisecond, including repeated times.
+Construct trees with whole or cut intervals, marks, changing speeds and
+weights, synchronization groups and external drivers. Compare initial
+movement, both linked orders, the event queue, weights, positions and
+listener calls at each requested millisecond, including repeated times.
 Query every object's transform through the public pose entry. Also exercise
 node identity, interrupted clips, callback replies, forgetting an object,
 direction changes, and two non-progressing states on the port alone.
 
+The trees are those the game's builder can make, with every number as wide
+as it goes: marks and cuts on and off the frame grid, intervals that go past
+their clip's end, speeds from nought to three, weights that pass through
+nought, changes of any length that began up to a quarter of a second ago,
+one inside another four deep. The rules they keep, and why:
+
+1. What a change goes to is a plain weight or speed. The builder clones it
+   from the tree it mixes towards, which has no change yet
+   (new_weight_transition in the v0.100b source). The original writes a
+   speed's clock into it (0x3B13B0) and reads its weight (0x3B6ADD) without
+   asking what it is.
+2. A change is not over before the tree's time, so none takes no time: the
+   tick that passes its end takes it out (0x3B0BE0, 0x3B1300), and the
+   builder makes a plain weight for a blend of no length.
+3. Joined weights hold plain weights, unless they are what a change goes
+   from: there the builder multiplies the weights a lexeme had. No lexeme of
+   two recorded matches has joined weights at all (0 of 32,169).
+4. A lexeme that others go in step with does not end before them: the
+   builder takes a group out whole (remove_weight_synchronization_group).
+5. No speed is below nought. Nothing recorded plays backwards (0 of 9,878
+   speeds), and the original never comes back from one such tree in ten.
+   Only the single-lexeme boundary rows play backwards, and turn.
+
+The original does not come back from about a quarter of these rows: it
+looks for the next event for ever (0x3B17E0, 0x3B4800, 0x3B6C90). Those
+rows are counted, not compared, and the built exe must come back from each.
+
 The accumulated movement's rotation and scale have no reader. Compare
 their initial values, then the translations and actual object matrices.
-A removed node has no successor. Walk the two live lists after each
-removal, and compare the nodes' links before they leave the tree.
+A removed node has no successor, and its record is nobody's: walk the two
+live lists and the live records after each removal.
 """
 import random
 import struct
