@@ -87,9 +87,9 @@ The lobby's features moved into the game's classes they belong to, and the rooms
 package of its own; no behaviour changes:
 
 - Optics: `InventoryList.isUpgradeable` and `upgradeLabelKey` (was `SrpScopeContextMenu`);
-- the craft window's Buy and Sell: `InventoryList.showCraftMenu`, `findCraftWindow`,
-  `buyFromCraftMenu`; its Continue and Exit: `MessageCraftItem.offerContinue`, `onContinue`, `holds`
-  (was `SrpCraftMenu`);
+- the craft window's Donor, Buy and Sell actions in `InventoryList.showWindowMenu`,
+  `placeCraftItem` and `buyFromCraftMenu`, with the slot selection, Continue and Exit in
+  `MessageCraftItem.placeItem`, `offerContinue` and `onContinue` (was `SrpCraftMenu`);
 - Get Gold and the exchange: `MessageMoneyExchange.buyGold` and `MessageMoneyExchange` (was
   `SrpBuyGold`, `SrpExchange`); both removed with gold (the owner, 2026-11-08: [buy-gold.md](buy-gold.md));
 - the player gear: `LobbyMenu.showPlayerInfoMenu`, the ask in flight, `takePlayerInfo`;

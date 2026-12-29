@@ -251,6 +251,14 @@ package
                 var control:DisplayObject = content.getChildByName(order[i]);
                 if (control) control.y = start + step * i;
             }
+
+            // The first child on the Graphics frame is the unnamed rule
+            // below the preset. Keep it midway between the two pickers
+            // when the effects button shifts the quality rows upwards.
+            var preset:DisplayObject = content["_overall_graphics"];
+            var divider:DisplayObject = content.getChildAt(0);
+            if (preset && divider.height == 2 && divider.width >= top.width)
+                divider.y = Math.round((preset.getBounds(content).bottom + top.getBounds(content).top - divider.height) / 2);
         }
 
         public function refresh():void

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Build the smooth-reflections shaders for 0.26g.
+"""Build either set of Lighting High reflection shaders for 0.26g.
 
     tools/dev python3 srp-026g/shaders/smooth_reflections_pack.py <new pack folder>
+    tools/dev python3 srp-026g/shaders/smooth_reflections_pack.py --high-lighting <new pack folder>
 """
 import argparse
 import hashlib
@@ -22,6 +23,12 @@ PROGRAMS = (
     ('smooth_reduce', 'smooth_depth.ps', ''),
 )
 
+HIGH_LIGHTING = (
+    ('high_light_trace', 'high_lighting.ps', 'TRACE=1'),
+    ('high_light_resolve', 'high_lighting.ps', ''),
+    ('high_light_compose', 'high_lighting.ps', 'COMPOSE=1'),
+)
+
 
 def windows(path):
     return 'Z:' + str(path.resolve()).replace('/', '\\')
@@ -29,13 +36,20 @@ def windows(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--high-lighting', action='store_true', help='build the standard trace, filter and shared final pass')
     parser.add_argument('out', type=Path)
     args = parser.parse_args()
     if args.out.exists():
         parser.error(f'{args.out} already exists')
+    if args.high_lighting:
+        ident, version, programs = 'high-lighting', '1', HIGH_LIGHTING
+        description = 'Use the receiving material for local highlights and stabilise reflections on Lighting High.'
+    else:
+        ident, version, programs = 'smooth-reflections', '5', PROGRAMS
+        description = 'Optional deterministic reflections on smooth opaque surfaces at High lighting.'
     blobs = {}
     with tempfile.TemporaryDirectory() as work:
-        for family, source, defines in PROGRAMS:
+        for family, source, defines in programs:
             dxbc = Path(work) / f'{family}.dxbc'
             arguments = [arg for define in defines.split() for arg in ('/D', define)]
             subprocess.run([HERE / 'fxc.sh', '/nologo', '/Zpr', '/O3', '/WX', '/T', 'ps_4_0', '/E', 'main',
@@ -43,9 +57,8 @@ def main():
             # New families, no include records or shader configuration mask.
             blobs[f'shaders/sm_4_0/{family}.ps/' + '_' * 67] = bytes(4) + dxbc.read_bytes()
     pack = {
-        'format_version': 1, 'id': 'smooth-reflections', 'version': '5', 'target_build': '0.26g',
-        'description': 'Optional deterministic reflections on smooth opaque surfaces at High lighting. '
-                       'Built by srp-026g/shaders/smooth_reflections_pack.py. SHA-256 '
+        'format_version': 1, 'id': ident, 'version': version, 'target_build': '0.26g',
+        'description': description + ' Built by srp-026g/shaders/smooth_reflections_pack.py. SHA-256 '
                        + ', '.join(hashlib.sha256(blob).hexdigest() for blob in blobs.values()),
         'base_db_sha256': STOCK_DB,
         'operations': [{'op': 'add_file', 'path': resource} for resource in blobs],

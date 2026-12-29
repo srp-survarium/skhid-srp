@@ -4149,6 +4149,17 @@ package survarium.controls
          {
             return;
          }
+         // The craft list owns this click even if a result just arrived. Never
+         // equip or buy the item underneath the upgrade window.
+         var craft:MessageCraftItem = this.findCraftWindow();
+         if(craft != null)
+         {
+            if(e.buttonIdx == MouseEventEx.LEFT_BUTTON)
+            {
+               this.placeCraftItem(item,craft,false);
+            }
+            return;
+         }
          var itemAvailable:Boolean = item.descriptor == ItemPlace.INVENTORY;
          var pp:ILocalPlayerProfile;
          var availableSlots:uint;
@@ -4777,7 +4788,7 @@ package survarium.controls
                   itemData = this._inventoryItems[i];
                   // The craft's donors: the server's (another form of the item too); not
                   // one in the window's slots, nor one at the most modifications (craft-menu.md).
-                  isFiltered = this._filterDictId == -1 ? (checkBaseOptions(itemData)) : ItemFactory.isCraftDonor(itemData.dictId,this._filterDictId) && this._craftSlotted.indexOf(itemData.itemId) == -1 && itemData.rank < ItemRank.MAX;
+                  isFiltered = this._filterDictId == -1 ? checkBaseOptions(itemData) : this.craftCandidate(itemData);
                   if(isFiltered)
                   {
                      relativeItem = shopDict[itemData.dictId];
@@ -4894,10 +4905,35 @@ package survarium.controls
          trace("items:Filled::");
       }
       
-      // The craft window ("Upgrade": two items of a kind make a better one)
-      // locks the list. While it is open, the right-click menu has Buy and
-      // Sell only, by the list's own rules for them; nothing else (no
-      // Upgrade). Locked otherwise: no menu.
+      private function craftCandidate(item:ItemData) : Boolean
+      {
+         return item.rank < ItemRank.MAX && this._craftSlotted.indexOf(item.itemId) == -1 &&
+            ItemFactory.isCraftDonor(item.dictId,this._filterDictId);
+      }
+
+      // Recheck the account's copy when the menu action runs. The list can
+      // refresh or the window can close while the menu is up.
+      private function craftChoice(item:ItemData, craft:MessageCraftItem) : ItemData
+      {
+         if(!item || !craft.choosingItems || this._filterDictId == -1 || item.descriptor > ItemPlace.INVENTORY ||
+            !this.owns(item.itemId))
+         {
+            return null;
+         }
+         var current:ItemData = this.getInventoryItem(item.itemId);
+         return current.enabled && this.craftCandidate(current) ? current : null;
+      }
+
+      private function placeCraftItem(item:ItemData, craft:MessageCraftItem, donor:Boolean) : void
+      {
+         var current:ItemData = this.craftChoice(item,craft);
+         if(current)
+         {
+            dispatchEvent(new Event(HIDE_ITEM_HINT));
+            craft.placeItem(current,donor);
+         }
+      }
+
       // Fixed slots carry a display copy. Resolve the real account item before offering
       // Buy so the regular price dialog gets the correct model even on an unselected slot.
       public function showAttachmentMenu(item:ItemData, upgrade:UpgradeWindow) : void
@@ -4917,6 +4953,17 @@ package survarium.controls
          var owned:Boolean = item.descriptor <= ItemPlace.INVENTORY;
          var held:Boolean = craft != null ? craft.holds(item.itemId) : upgrade != null && item.itemId == upgrade.getItemId();
          var options:Array = [];
+         if(craft && this.craftChoice(item as ItemData,craft))
+         {
+            dispatchEvent(new Event(HIDE_ITEM_HINT));
+            options.push({
+               name:LocalizationData.getName("st_srp_craft_donor"),
+               click_function:function(e:* = null):void
+               {
+                  placeCraftItem(item as ItemData,craft,true);
+               }
+            });
+         }
          if((picker || upgrade) && owned && item.reticle && item.enabled && this.owns(item.itemId))
          {
             options.push({

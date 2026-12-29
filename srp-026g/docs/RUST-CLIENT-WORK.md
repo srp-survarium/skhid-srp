@@ -94,6 +94,20 @@ of added delay each way and a loaded host, the server logged 69 late
 relays. The eight stretches of disagreement all began in actions or aim.
 This run does not establish lockstep.
 
+## 2026-12-29 — Lighting High
+
+Patch 440 selects the high-lighting programs for the standard trace and
+resolve and binds the receiver material in both modes' final pass.
+See [the renderer notes](notes/renderer-026g.md#opaque-screen-space-reflections-high-patch-440).
+
+`tools/check smooth-reflections-draw` passed under Unicorn. It covers both
+effect compiler modes, the shared final bindings, the six smooth depth
+reductions and changing the option during a frame. `tools/check smooth-reflections`
+passed on software D3D11, including the eight projection offsets and a
+bright light on matte and reflective surfaces. Clippy passed for the
+patches library with warnings denied. The combined local preview built
+and passed startup preflight. In-game appearance and release remain open.
+
 ## 2026-12-29 — Client performance and map points
 
 Integrated `perf/dense-client` (8f22623e5a) and `feat/collision-map-points`

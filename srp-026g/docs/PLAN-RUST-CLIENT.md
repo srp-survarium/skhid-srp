@@ -22,6 +22,12 @@ released. No release is authorized by this plan.
   separates native comparisons, private play and the outstanding owner test.
   The candidate is off main and unreleased.
 
+- [Lighting High](notes/renderer-026g.md#opaque-screen-space-reflections-high-patch-440)
+  uses the material's specular strength for local highlights in both
+  reflection modes. The standard trace uses the current projection and
+  its filter uses the surface normal. Native bindings and software D3D11
+  checks passed. In-game verification remains open.
+
 - The [model mirror](notes/performance-026g.md#model-movement) owns the
   render thread's dense slot index and pending movement bits. Native tree
   methods still own object lifetimes. Particle lists and animation tracks
