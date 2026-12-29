@@ -34,6 +34,7 @@ Before a target and before the sums, what nobody reads of a record is cleared, b
 (the plan's "Differences", A2): the turn and the scale of what it has gathered, the place too while nothing is gathered,
 and all of a record whose lexeme has left. The first tree goes into a block of noughts: ours writes nought where the original leaves what there was.
 """
+import copy
 import struct
 
 import calls_026g as calls
@@ -95,6 +96,31 @@ class Part:
         self.weight_group = rng.choice((0, 0, 1, 1, NEVER))
         self.weighed, self.driven = rng.random() < 0.08, step is None and rng.random() < 0.08
 
+    def nearly(self, rng, clips):
+        """Another that is the same but for one thing the order looks at."""
+        other = copy.copy(self)
+        what = rng.choice(("clip", "start", "length", "playback", "repeats", "object", "parts", "id", "heard", "moves"))
+        if what in ("clip", "start", "length"):
+            at = rng.randrange(len(self.intervals))
+            clip, start, length = self.intervals[at]
+            cut = single(length * rng.choice((0.25, 0.5)))
+            changed = {"clip": (rng.choice(clips), 0.0, 0.0), "start": (clip, single(start + cut), single(length - cut)),
+                       "length": (clip, start, single(length - cut))}[what]
+            if what == "clip":
+                changed = changed[0], 0.0, changed[0].length
+            other.intervals = [*self.intervals[:at], changed, *self.intervals[at + 1:]]
+        elif what == "playback":
+            other.playback = 1 - self.playback if self.playback < 2 else 0
+        elif what == "repeats":
+            other.repeats_from = rng.randrange(len(self.intervals))
+        elif what == "object":
+            other.object = rng.choice(OBJECTS)
+        elif what in ("parts", "id"):
+            setattr(other, what, getattr(self, what) + 1)
+        else:
+            setattr(other, what, 1 - getattr(self, what))
+        return other
+
     def key(self, clips, rank, leads=None):
         """By what the comparer puts it in order (0x39C5F0), in its weight group; its override comes last."""
         group = NEVER if self.group is None else self.group
@@ -119,8 +145,13 @@ class Played:
         self.weight_leader = self.time_leader = None
         self.weights = []
 
-    def weigh(self, rng, blends, several):
-        """Its weights, once it is known whose blends it goes by (rule 3)."""
+    def weigh(self, rng, blends, several, had):
+        """Its weights, once it is known whose blends it goes by (rule 3); now and then those it had, or but one of them."""
+        if several and had and rng.random() < 0.5:
+            self.weights = had[:]
+            at = rng.randrange(len(had))
+            self.weights[at] = rng.choice((had[at][0], 0.25)), had[at][1]
+            return
         count = rng.choice((0, 0, 1, 1, 2, 3)) if several else rng.choice((0, 0, 1))
         for blend in rng.sample(blends, min(count, len(blends))):
             self.weights.append((rng.choice((1.0, 0.5, single(rng.uniform(0.01, 1)))), blend))
@@ -133,8 +164,7 @@ class Played:
 class Mix:
     """What is to play."""
 
-    def __init__(self, rng, parts, clips, blends, rank, two=None):
-        chosen = rng.sample(parts, rng.randint(1, min(len(parts), rng.choice((2, 4, 6)))))
+    def __init__(self, rng, chosen, clips, blends, rank, two):
         played = [Played(rng, part, blends) for part in chosen]
         for step in (0, 1):
             group = [one for one in played if one.part.group == step]
@@ -154,7 +184,8 @@ class Mix:
                     one.weight_leader, one.comes, one.goes = leader, leader.comes, leader.goes
                 self.lexemes += [leader, *rest]
         for one in self.lexemes:
-            one.weigh(rng, blends, one.comes.at_once or (two or {}).get(one.part) == one.like)
+            like, had = two.get(one.part, (None, None))
+            one.weigh(rng, blends, one.comes.at_once or like == one.like, had)
         self.rng = rng
 
     def put(self, program):
@@ -207,6 +238,8 @@ class Stage:
         self.parts, seen = [], set()
         for _ in range(rng.choice((3, 5, 8))):
             part = Part(rng, self.clips, rng.choice((None, None, 0, 0, 1)))
+            if self.parts and rng.random() < 0.3:
+                part = rng.choice(self.parts).nearly(rng, self.clips)
             # no two of one weight group are the same (rule 3)
             key = part.weight_group, part.key(self.clips, rank_of)
             if key not in seen:
@@ -226,7 +259,7 @@ class Stage:
                          (0xE110, 0xA00), (0xE114, 1 << 16), (0xEB18, 250)):
             program.write(PLAYER + at, word)
         self.places = program.put(Thing(0x20, _0=PLACES | 1, _8=program.put(b"".join(self.stood() for _ in range(3)))))
-        self.two = {}
+        self.two, self.said = {}, []
 
     def stood(self):
         turn = self.rng.choice(((1.0, 0.0), (0.0, 1.0), (0.6, 0.8)))
@@ -235,13 +268,21 @@ class Stage:
 
     def listen(self):
         rng, program = self.rng, self.program
-        for n, name in enumerate(rng.sample((b"\1", b"\2", b"\3", b"\3", *lexemes.LISTS), rng.choice((1, 2, 4)))):
+        for n, name in enumerate(rng.sample((b"\1", b"\2", b"\2", b"\3", b"\3", *lexemes.LISTS), rng.choice((1, 2, 4)))):
             heard = program.put(lexemes.listener(rng, self, n, 0)[:0x20])
-            program.call(lexemes.SUBSCRIBE, program.put(name + b"\0"), heard, 0x100 + n, program.put(bytes(4)), 0, esi=PLAYER)
+            program.call(lexemes.SUBSCRIBE, program.put(name + b"\0"), heard, 0x100 + n, program.put(bytes(4)),
+                         rng.choice((0, 0, *OBJECTS[:2])), esi=PLAYER)
 
     def mix(self):
-        mix = Mix(self.rng, self.parts, self.clips, self.blends, rank_of, self.two)
-        self.two = {one.part: one.like for one in mix.lexemes if len(one.weights) > 1}
+        rng = self.rng
+        if len(self.said) > 1 and rng.random() < 0.25:
+            # what played before the last one, which is on its way out
+            chosen = [one for one in self.said[-2] if rng.random() < 0.9] or self.said[-2]
+        else:
+            chosen = rng.sample(self.parts, rng.randint(1, min(len(self.parts), rng.choice((2, 4, 6)))))
+        self.said.append(chosen)
+        mix = Mix(rng, chosen, self.clips, self.blends, rank_of, self.two)
+        self.two.update((one.part, (one.like, one.weights)) for one in mix.lexemes if len(one.weights) > 1)
         return mix
 
     def give(self, expression):
@@ -376,7 +417,7 @@ UNTOLD = {
 
 
 CHECK = Check(
-    kinds=((mixes, 0.78), (nested, 0.08), (expressions, 0.14)),
+    kinds=((mixes, 0.74), (nested, 0.06), (expressions, 0.2)),
     own={},
     ported=((0x391160, 0x3915EC), (SET, 0x3918CE), (0x39C4A0, 0x39C4E6), (0x39C4F0, 0x39C5BE), (0x39C5C0, 0x39C5EF),
             (0x39C5F0, 0x39C786), (0x39C790, 0x39C864), (0x39C870, 0x39CBB0),
