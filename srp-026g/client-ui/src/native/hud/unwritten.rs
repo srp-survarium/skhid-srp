@@ -98,6 +98,7 @@ pub(super) mod told {
 mod tests {
     use super::*;
 
+    /// Or both: the map is drawn, and the modes' marks on it are not.
     #[test]
     fn every_slot_has_its_part_or_is_missing_here() {
         let written = [
@@ -114,7 +115,7 @@ mod tests {
             let missing = Unwritten::ALL
                 .iter()
                 .any(|part| part.slots().contains(&slot));
-            assert_ne!(written.contains(&slot), missing, "{slot:?}");
+            assert!(written.contains(&slot) || missing, "{slot:?}");
         }
     }
 }
