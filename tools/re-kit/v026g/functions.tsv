@@ -2769,6 +2769,7 @@ va	status	ref_021d	name
 0x00071600	observed		vostok::physics::new_animated_bt_hit_model
 0x0028bee0	reviewed		survarium::lobby_menu::find_players
 0x0026b660	reviewed		survarium::messaging_client::find_players
+0x0028c5e0	reviewed		survarium::lobby_menu::important_message_read
 0x0026b6f0	reviewed	0x0019b858	survarium::messaging_client::process_incoming_text_message
 0x000dde70	reviewed	0x000ac765	vostok::command_line::key::is_set
 0x001ae390	reviewed	0x0010affb	vostok::render::stage_apply_distortion::is_effects_ready
