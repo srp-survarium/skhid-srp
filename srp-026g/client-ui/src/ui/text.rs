@@ -10,6 +10,7 @@ use ruffle_render::{
 use std::{cell::OnceCell, ops::Range};
 use swf::{Color, TextAlign};
 
+mod captions;
 mod editing;
 mod fields;
 mod fonts;
@@ -17,6 +18,7 @@ mod layout;
 mod markup;
 mod paint;
 
+pub(crate) use captions::Letters;
 pub(super) use fonts::Fonts;
 use layout::Layout;
 use markup::Content;

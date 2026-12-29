@@ -198,6 +198,19 @@ impl View {
         }))
     }
 
+    /// The box of the pixels that have this colour under the mask, or of
+    /// those that have not.
+    pub(in crate::ui) fn color_area(
+        &self,
+        handle: &BitmapHandle,
+        mask: u32,
+        color: u32,
+        find: bool,
+    ) -> Reply<Rect> {
+        let image = pixels::read(handle).map_err(|_| Fault::Artwork)?;
+        Ok(color_bounds(&image, mask, color, find))
+    }
+
     pub(super) fn resolve_image(&self, source: V) -> Reply<Option<(BitmapHandle, BitmapSize)>> {
         let store = self.store.borrow();
         let Some(image) = source.id().and_then(|id| store.pixels(id)) else {
@@ -299,7 +312,12 @@ impl View {
                 self.store.borrow_mut().node_mut(id).body = Body::Pixels(Image::Disposed);
             }
             "lock" | "unlock" => {} // Writes are synchronous on the view thread.
-            "clone" | "getPixel" | "getPixel32" | "getColorBoundsRect" => {
+            "getColorBoundsRect" => {
+                let (handle, _) = self.resolve_image(object)?.ok_or(Fault::Argument)?;
+                let find = args.get(2).is_none_or(|&v| self.truth(v));
+                return Ok(self.rectangle(self.color_area(&handle, x, y, find)?));
+            }
+            "clone" | "getPixel" | "getPixel32" => {
                 let (handle, size) = self.resolve_image(object)?.ok_or(Fault::Argument)?;
                 if method == "clone" {
                     let transparent = self.truth(self.get(object, "transparent")?);
@@ -314,10 +332,6 @@ impl View {
                     ));
                 }
                 let image = pixels::read(&handle).map_err(|_| Fault::Artwork)?;
-                if method == "getColorBoundsRect" {
-                    let find = args.get(2).is_none_or(|&v| self.truth(v));
-                    return Ok(self.rectangle(color_bounds(&image, x, y, find)));
-                }
                 let mask = if method == "getPixel" {
                     0xffffff
                 } else {

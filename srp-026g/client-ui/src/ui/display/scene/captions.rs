@@ -1,0 +1,28 @@
+//! A text the screen makes itself, in the letters of one of the art's.
+use super::*;
+use crate::ui::text::Letters;
+
+impl Scene<'_> {
+    /// How a label of the art writes. The label itself may go after.
+    pub fn letters(&self, like: Label) -> Reply<Letters> {
+        self.0.letters(like.0.0)
+    }
+
+    /// An empty line that grows to the right with its text.
+    pub fn caption(&self, parent: impl Into<Item>, letters: &Letters, name: &str) -> Reply<Label> {
+        let caption = self.adopt(parent.into(), self.0.new_visual("TextField", &[])?, name)?;
+        self.0.write_like(caption.0, letters)?;
+        Ok(Label(caption))
+    }
+
+    /// Whether this is another text than the label had.
+    pub fn rewrite(&self, label: Label, text: &str) -> Reply<bool> {
+        let same = self
+            .0
+            .with_field(label.0.0, |field| field.shown_text() == text);
+        if same.ok_or(Fault::Target)? {
+            return Ok(false);
+        }
+        self.set_text(label, text).map(|()| true)
+    }
+}
