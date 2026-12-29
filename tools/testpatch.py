@@ -166,8 +166,11 @@ def code_into(current, built, tree=None, donor_tags=None):
         raise Refused(f"the movie binds bitmaps the setup's lacks ({', '.join(sorted(new)[:5])}): "
                       'give its tree (srp-026g/flash/<movie>) instead')
     fixes = flash_tree.still_wrong(swf.split(current)[1], flash_tree.placements(tree)) if tree else ()
-    movie = flash_tree.assemble(current, code_tags, added, fixes, (), glyphs.rows(tree) if tree else (), donor_tags,
-                                bound=tied)
+    # build() already checked these cells were empty in the original. Refresh just
+    # those cells here, keeping every other icon in the setup's atlases.
+    icons = flash_tree.cells(tree) if tree else ()
+    movie = flash_tree.assemble(current, code_tags, added, fixes, icons, glyphs.rows(tree) if tree else (), donor_tags,
+                                bound=tied, refresh_cells=True)
     flash_tree.check(movie)
     return movie
 
