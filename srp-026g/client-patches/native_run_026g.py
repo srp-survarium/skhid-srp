@@ -3,10 +3,12 @@ checks that a Rust port of a native function gives the original's results: the e
 flushing of denormals, real x87), tens of thousands of calls a second in each exe, and its speed can be measured.
 Needs an x86 Linux that runs 32-bit programs, and gcc."""
 import resource
+import shutil
 import signal
 import struct
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -75,6 +77,22 @@ def _spent():
     return used.ru_utime + used.ru_stime
 
 
+#: a run that is killed leaves its folder in memory; nothing on this machine runs longer than this many seconds
+STALE = 4 * 3600
+
+
+def _sweep(parent):
+    """Folders of runs that were killed before they could take theirs away: 12 GB of them filled the memory disk in an
+    afternoon of checks, and every later run failed for want of room."""
+    now = time.time()
+    for folder in parent.glob("native-run-*"):
+        try:
+            if now - max(entry.stat().st_mtime for entry in (folder, *folder.iterdir())) > STALE:
+                shutil.rmtree(folder, ignore_errors=True)
+        except OSError:
+            pass                                                           # another run's, taken away meanwhile
+
+
 class Runner:
     """`original`: the exe whose code a check calls itself, at OWN from its place, for what a built exe no longer has: what
     the game calls stays at its place, where a function that is gone stops it."""
@@ -83,7 +101,9 @@ class Runner:
         # of the processor's time: how busy the machine is says nothing of an exe
         self.seconds = seconds
         # in memory where there is such a place: every run writes an exe and all it leaves
-        self._folder = tempfile.TemporaryDirectory(prefix="native-run-", dir="/dev/shm" if Path("/dev/shm").is_dir() else None)
+        memory = Path("/dev/shm")
+        _sweep(memory)
+        self._folder = tempfile.TemporaryDirectory(prefix="native-run-", dir=memory if memory.is_dir() else None)
         self.folder = Path(self._folder.name)
         self.program, self.own = self.folder / "native_run", self.folder / "own"
         self.own.write_bytes(own_code(original) if original else bytes(4))
