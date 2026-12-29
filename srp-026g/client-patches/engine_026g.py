@@ -45,7 +45,8 @@ global symbol of its own, which the link resolves for every caller):
                `<symbol>(function, ...)` calls it at that address; nothing in
                the arena or the C and NASM files), "method" (a delegate's:
                the same, but thiscall, its first parameter the delegate's
-               object), or "arena" (a C function of the
+               object), "invoker" (a boost function's: the same, but cdecl,
+               and one of its parameters the functor's buffer), or "arena" (a C function of the
                patch, linked by name with its cdecl prototype; va and arguments "-").
 
 fields_026g.tsv is the game's objects' fields Rust reads and writes (kind,
