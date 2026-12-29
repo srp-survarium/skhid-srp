@@ -324,6 +324,46 @@ alone. It cannot cover changes made later by decals. It needs no new
 target or history. Test wet brick and moving weapon metal before
 selecting. See `shaders/specular_aa_pack.py`.
 
+**The rain shadow map (patch 531).** `stage_pre_rain` (slot 4) draws `$user$rain_shadow_map`, a top-down
+depth of what stands over a place (`render_rain_shadow_map` 0x17C2F0), and every program of rain reads it for
+shelter: the composition (a sheltered surface's diffuse x 0.85, a rained one's x 0.5: `rain_shadow`), the wet
+surfaces, the drops and the water, with their 0.44a5, 0.21 and 0.11 twins (ten families, 195 programs in
+players' files; eight of them, 193 programs, offset three or four taps by 1/256 of the map).
+
+The game's map: 128 texels over 128 m (the stage's +20h, its constructor's 0x17BB43, is both), its eye 100 m
+over a middle 16 m ahead of the camera along its forward, depth 128 x 1.41421 + 200 m, moved in steps of 4
+texels (`compute_aligment` 0x17BD20), drawn every frame after its clear (`clear_surfaces` 0x17C290). A place
+outside the map is rained on (the composition tests the projected place; the others' samplers clamp). The
+draw leaves out a caster whose last hi-Z answer for the camera was occluded, and one of a model that takes
+the cull whose screen factor for the camera is under the float at 0xA2D75C (0x17C7CD..0x17C7FD). PROVEN
+(instructions read; the constant patched in a copy of the exe).
+
+So a sheltered wall changed with the camera in two ways. Past the map's edge (48 m behind, 64 m beside, 80 m
+ahead) it was rained on, and the edge stepped 4 m at a time as the camera walked or turned: the owner, London
+(v0.42) in rain, 2026-12-29, "lighting switching at a distance", "on the very far wall": the brick front of
+`build_04/building_04`, 76 to 80 m from eye (28.03, 7.76, -43.76), darker at one place and paler 10 cm on.
+And near the camera a wall was sheltered only while the camera saw its roof.
+
+Patch 531 (`rain_map.rs`, `rain_map_026g.asm`): the side is 1024, a metre a texel as before; the depth stays
+the game's (the programs' depth offsets are shares of it); the middle is the nearest point of a 512 m grid
+(the first 64 m step at or over the eye in height), with no shift ahead, so what is within 256 m of the eye
+is always inside; every caster its material lets in is drawn. A drawn map is kept, its clear and its draw
+skipped, while the scene, the target, the grid cell and the scene's still models (static_render_model_instance:
+which, and each one's world matrix) are the same; `SKHID_RAIN_MAP_LOG=on` logs each draw. Pack `rain-map@1`
+(`shaders/rain_map_pack.py`) makes the programs' 1/256 of the map 1/2048: the same half texel, the same half
+metre.
+
+Run in headless captures (2560x1440 at 150 %, the owner's settings, the released exe 117 against this one
+with the pack): London (v0.42) rain, 27 stills 10 cm apart through the place: the wall's brightness steps 108
+to 117 in the release between two stills, and goes 125 to 130 without a step here; the map drawn 3 times in
+the run (the scene's still models 1835, 1836, 1837 as the level came in), then kept. The ground reads the
+same in both (luma 107.4 and 107.2). Walls under roofs read paler than the release from the street (three
+patches: 90 to 96, 99 to 111, 97 to 99): the released exe with only the casters' tests lifted gives 94, 110
+and 97, so that is the roofs the camera did not see. School (stock and v0.21) and Vostok Radar Station's 0.11
+rain: three views each, drawn as the release draws them, the map drawn once or twice. Not run: a game with a
+player, a frame time, a map whose play crosses a grid line. A still model that moves is seen (its matrix is
+in the sum); a moving model of another class never sheltered anything for long and is not.
+
 **The wet pass (#4466).** In rain `wet_surface.ps` (the 0.21 maps' twin
 `wet_surface_v021d.ps` of patch 130 the same way) reads the roughness r
 of `parameters_copy` and writes over it:

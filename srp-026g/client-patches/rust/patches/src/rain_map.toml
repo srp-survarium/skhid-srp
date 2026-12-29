@@ -1,0 +1,37 @@
+# Patch 531: the rain shadow map is 1024 m wide and stays where it is: its
+# middle on a 512 m grid, drawn again only when the scene's still models
+# change (renderer-026g.md, "The rain shadow map").
+name = "rain_map"
+patch = 531
+
+[[hook]]
+site = "rain_map.side"
+source = "rain_map_026g.asm"
+symbol = "rain_map_side"
+limit = 16
+
+[[hook]]
+site = "rain_map.reach"
+source = "rain_map_026g.asm"
+symbol = "rain_map_reach"
+limit = 24
+
+[[hook]]
+site = "rain_map.casters"
+source = "rain_map_026g.asm"
+symbol = "rain_map_casters"
+limit = 24
+
+# After the glass layer's: its second run of a frame keeps the map whatever this one would decide.
+[[hook]]
+site = "glass_layer.rain_map"
+handler = "on_map"
+order = 1
+
+[[hook]]
+site = "rain_map.inputs"
+handler = "on_inputs"
+
+[[hook]]
+site = "rain_map.clear"
+handler = "on_clear"

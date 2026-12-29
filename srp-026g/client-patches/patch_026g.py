@@ -3769,6 +3769,11 @@ INSTALLS[0x1B8516] = (JUMP, "hi-Z: store the particle emitter as visible", None,
 # Patch 436's test in kept_shadow_casters_026g.asm.
 INSTALLS[0x190E6A] = (JUMP, "render_to_hw_shadowmap: a kept shadow face draws a caster the hi-Z answered occluded", None, None)
 
+# Patch 531's fixed inputs of the rain shadow map in rain_map_026g.asm.
+INSTALLS[0x17BB43] = (JUMP, "stage_pre_rain's constructor: the rain shadow map's side, 1024 for 128; every register kept", None, None)
+INSTALLS[0x17C489] = (JUMP, "render_rain_shadow_map: XMM0 the game's side of 128, of which the map's depth is made; every other register kept", None, None)
+INSTALLS[0x17C7C2] = (JUMP, "render_rain_shadow_map: a caster its material lets in is drawn, without the camera's tests; every register kept", None, None)
+
 # Patch 385's pass test in first_person_emission_026g.asm.
 INSTALLS[0x1AB685] = (JUMP, "render_opaque_models: a surface of the other pass to the next entry, every register "
                             "kept, else the span", None, None)

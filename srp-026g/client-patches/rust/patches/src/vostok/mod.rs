@@ -36,6 +36,7 @@ pub mod weapon_animations;
 pub mod back_buffer;
 pub mod hdr;
 pub(crate) mod glass_layer;
+pub(crate) mod rain_map;
 pub mod baker;
 pub mod aim;
 pub mod breadcrumbs;

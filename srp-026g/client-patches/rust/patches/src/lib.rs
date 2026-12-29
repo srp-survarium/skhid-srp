@@ -249,6 +249,8 @@ pub mod forward_copy;
 pub mod scope_reticle;
 // patch 447: see-through glass as a second deferred layer
 pub mod glass_layer;
+// patch 531: the rain shadow map covers what is in sight and is kept while the scene is the same
+pub mod rain_map;
 // patch 385: what is held in first person glows where it is drawn (its emission in the first-person pass)
 pub mod first_person_emission;
 // patch 347: the temporal anti-aliasing accumulates: eight jitter places

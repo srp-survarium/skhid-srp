@@ -3412,3 +3412,7 @@ vostok::render::model_lods	list2	0xC	ptr<u8>	level 2's (as list0)
 vostok::render::image	static_instance_vtable	0x9F2B24	u32	static_render_model_instance's vtable (renderer-026g.md 2.1)
 vostok::render::render_target_place	texture	0x9C	ptr<vostok::render::res_texture>	the place's target as a texture, 0 while not made: set_target_context clones it into the context's texture of the same place (0x149CD1..), which the effects bound by name when they were compiled
 vostok::render::backend	ps_samplers_changed	0x6E	u8	m_dirty_objects.pixel_samplers: the next draw's flush calls samplers_handler<1>::apply only with it set (0x3C91B5), which then sets every sampler of the pass's list
+vostok::render::stage_pre_rain	stage	0x0	obj<vostok::render::stage>	itself as a render stage (its vtable's +10h is clear_surfaces 0x17C290, which clears the rain map's depth)
+vostok::render::stage_pre_rain	map	0x10	u32	its $user$rain_shadow_map, a render target (the constructor makes it at 0x17BB59 and stores it at 0x17BB6B; its side is the stage's +20h)
+vostok::render::rain_map_frame	forward	0x28	f32	render_rain_shadow_map's ESP frame at 0x17C380: the camera's forward, 3 f32 (the context's +54B4h, copied at 0x17C338); its x and z put the map's middle an eighth of its side ahead of the eye (0x17C39C..0x17C3EB)
+vostok::render::rain_map_frame	eye	0x5C	f32	the camera's eye, 3 f32 (the context's +54A4h, copied at 0x17C318): the place the map is put around and 100 m over (0x17C403..0x17C44D)
