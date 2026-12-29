@@ -80,6 +80,34 @@ and flight while `collision` was on. At 120.716 m from the original eye
 the player was still at spawn. The camera returned to the original eye
 and direction. Both matches reported the test exe's hash. These were
 local controls and log checks on a private display. Unreleased.
+## 2026-12-21 — Render model movement, particle batches and animation tracks
+
+Implemented on `perf/dense-client` after revision 111. The Rust mirror
+uses local slot IDs and movement masks through insert, erase, move,
+growth, sorting and frame end. It appends visible objects to the unused
+part of the caller's fixed buffer and publishes its end once.
+The native loops borrow actions and clip channels for one call. Loading
+reuses the counts written by the channel builder. There is no new owner
+of a managed resource or change to a world field.
+
+Tested with `model-culling`, `particle-actions`, `particle-bounds`,
+`animation-layers` and `animation-math`. The native fixture compared all
+2,546 clips and 781,308 transforms with revision 111. In `patches-crate`
+1,078 tests passed, five were ignored and the existing `metro_ammo`
+cosine test failed at −645°. The remaining tests and library Clippy
+passed separately. All-target Clippy stopped at the existing
+`manual_is_multiple_of` in `shader_share.rs:254`.
+
+Played locally on map 61, 6v6 with 11 bots, then left for the lobby.
+The [diagnostic run](notes/performance-026g.md#model-movement) found no
+differences in 20,000 queries or 973,032 movement flags. Across two
+[replay pairs](notes/performance-026g.md#replay-check), each build
+reproduced both sequences of 1,737 non-keyframe hashes. The 207 opening
+ticks can differ by one uninitialised mode 2 statistics byte in either
+build. A second 6v6 match exercised the revised buffer with diagnostics
+off. The server accepted all 17 inputs. In two [paired CPU measurements](notes/performance-026g.md#paired-cpu-measurements)
+building the 2,546 clips took 25.70–27.67% less CPU time, and the model
+workload with 32 moves took 24.08–24.29% less. Unreleased.
 
 ## 2026-12-20 — Inspect and take a weapon at the shooting range
 

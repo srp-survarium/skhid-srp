@@ -10,28 +10,31 @@ Requires Python `unicorn` and `capstone`.
 Read off the original's particle_emitter_instance::tick (0x35EEB0), every
 way through it (capstone):
 - each site is the only way into the bytes its hook replaces (the scan's
-  0x35F15B, the walks' 0x35F1BE..0x35F200 and 0x3606C5..0x36070E), and
+  0x35F15B, the walks' 0x35F1BE..0x35F200 and 0x3606C5..0x36070E,
+  motion 0x35F200..0x35F371, the two position transforms and the frame
+  reservation), and
   every way to the second walk passes the scan;
 - XMM5 is `movss xmm5,[ebp+8]` (the time delta) on every way into both
   walks, and nothing in the tick writes [ebp+8];
 - no instruction of the tick touches the frame's dword [esp+0Ch] (ESP as
   after the prologue's pushes, as it is at the sites and their ways back),
   and every local whose address it takes is at [esp+10h] or above;
-- EAX, ECX and the flags where the scan goes back (0x35F161), and ECX, EDX
-  and the flags past the second walk (0x36070E), are written before they
-  are read, in the tick and in the functions it calls before writing them.
+- the scratch registers and flags after the scan (0x35F161), the position
+  and rotation math (0x35F371), the transforms and the second walk
+  (0x36070E) are written before read in the tick or its callees.
 
-Then the tick runs in both from 0x35F15B to its epilogue (0x360817) on
+The prologue and epilogue run at both 4-byte skews. Then the tick runs
+in both from 0x35F15B through its return on
 made-up emitters: 0 to 12 actions with the vtables of the 35 classes (the
 build's turbulence its copy, patch 297's), visible or not, lights among them
 or not, 0 to 8 particles, both ways of moving them (local and world space),
 the time delta normal, zero, negative, subnormal or NaN, the MXCSR the
-engine's or the default. Each update that is not 0x31AD50 is stood in for:
+engine's or the default. The empty method and a billboard with no sub-UVs
+run their real returns. Each other update is stood in for:
 it records its class's function, the action, the instance, the particle and
 the delta's bits, changes the particle's velocity by its place in the
 sequence, and returns with EAX, ECX, EDX and XMM0..7 changed as a callee may.
-Compared: the calls in order (the original's without those to 0x31AD50; the
-build makes none), the render instance's two calls after the loop, every byte
+Compared: the active calls in order, the render instance's two calls after the loop, every byte
 of the instance, the emitter, the actions and the particles, the frame but
 [esp+0Ch] and the stack temporaries of the box block patch 298 replaces, the
 registers, XMM0..7, MXCSR and the x87's control word, tags and status (but
@@ -39,7 +42,7 @@ C1 and the sticky flags a skipped `fld` would raise: a subnormal delta's DE,
 a signalling NaN's IE). A scan that never finds the light's update must be
 seen to differ.
 
-Last, per live particle, the instructions of the walks (the original's,
+Last, per live particle, the instructions of the walks and motion (the original's,
 0x31AD50's `ret` among them; the patch's, its scan among them) and of the
 whole tick (the stood-in updates' own not counted), original and patched, on
 emitters with the action lists of the game's effects (`particles/fx/...` in
@@ -64,19 +67,23 @@ import patch_026g as base
 TICK, TICK_END, BODY = 0x35EEB0, 0x360820, 0x35EEC8   # BODY: past `push edi`, ESP the frame's base
 SCAN, SCAN_BACK = 0x35F15B, 0x35F161
 UPDATE_WALK, UPDATE_DONE = 0x35F1BE, 0x35F200
+INTEGRATED = 0x35F371
+PREVIOUS, PREVIOUS_DONE = 0x35FCC8, 0x35FD87
+CURRENT, CURRENT_DONE = 0x35FED1, 0x35FF71
 BOX, BOX_DONE = 0x36015A, 0x3606C5                    # patch 298's block, its stack temporaries not written
 READY_WALK, READY_DONE = 0x3606C5, 0x36070E
 EPILOGUE = 0x360817
 NO_UPDATE = 0x31AD50
+BILLBOARD, USE_SUB_UV = 0x3689F0, 0xD0
 FLAG = 0x0C                                           # the patch's dword of the frame
 TURBULENCE, COPY_SLOT = 0xA20B5C, 0x10
 
 DATA, STACK, STUBS = 0x20000000, 0x21000000, 0x22000000
 INSTANCE, EMITTER, SYSTEM, RENDER = DATA, DATA + 0x400, DATA + 0x800, DATA + 0xC00
 ACTIONS, PARTICLES = DATA + 0x1000, DATA + 0x4000
-ACTION_SIZE, PARTICLE_SIZE = 0x40, 0x200
+ACTION_SIZE, PARTICLE_SIZE = 0x100, 0x200
 EBP = STACK + 0x80000
-E0 = EBP - 0x2D0                                     # and esp,-8 (EBP 8-aligned), sub esp,2C4h, three pushes
+LOCAL_BYTES, BATCH_BYTES = 0x2D0, 0xD0                # after the prologue's pushes
 RENDER_SLOTS = {0x10: 4, 0x14: 0}                     # set_aabb(box), then the second: their `ret`s
 LIMIT = 1_000_000
 F = struct.Struct("<f")
@@ -226,6 +233,11 @@ def read_first(code, start, reg, depth=0):
                 todo.append(va + i.size)
             continue
         read, whole = uses(i)
+        # MSVC reserves a float with push ecx and overwrites it before
+        # sqrt. Check the exact sequence and no intervening stack read.
+        if reg == X.X86_REG_ECX and va == 0x35FDAB and code.bytes(va, 14) == bytes.fromhex(
+                "51 f30f58d9 89542470 f30f111c24"):
+            read.discard(reg)
         if reg in read:
             return "read"
         if reg in whole:
@@ -271,7 +283,8 @@ def static_checks(code):
     cfg = walk(code, TICK)
     if any(not (TICK <= va < TICK_END) for va in cfg):
         raise SystemExit("FAIL: the tick leaves its bytes")
-    regions = ((SCAN, SCAN_BACK), (UPDATE_WALK, UPDATE_DONE), (READY_WALK, READY_DONE))
+    regions = ((0x35EEB6, 0x35EEBC), (SCAN, SCAN_BACK), (UPDATE_WALK, UPDATE_DONE),
+               (UPDATE_DONE, INTEGRATED), (PREVIOUS, PREVIOUS_DONE), (CURRENT, CURRENT_DONE), (READY_WALK, READY_DONE))
     into = [(va, n) for va, nxt in cfg.items() for n in nxt for lo, hi in regions
             if lo < n < hi and not lo <= va < hi]
     out.append((not into, "each site is the only way into the bytes its hook replaces"
@@ -325,14 +338,25 @@ def static_checks(code):
                     handed.append(f"{va:#x} [esp+{at:#x}]")
             elif at < FLAG + 4 and at + op.size > FLAG:
                 touched.append(f"{va:#x} [esp+{at:#x}]")
-    at_sites = [depth[va] for va in (SCAN, UPDATE_WALK, READY_WALK, SCAN_BACK, UPDATE_DONE, READY_DONE)]
+    at_sites = [depth[va] for pair in regions[1:] for va in pair]
     out.append((not touched and not handed and len(depth) == len([v for v in cfg if v >= BODY]) and not any(at_sites),
                 f"no instruction of the tick ({len(depth)} past the prologue) touches [esp+0Ch]; "
                 "no local's address below [esp+10h] is taken; ESP is the frame's base at the sites and their ways back"
                 + "".join(f"; {t}" for t in touched + handed) + ("" if not any(at_sites) else f"; ESP {at_sites}")))
 
+    bad_frame = [hex(va) for va, d in depth.items() for op in code.at(va).operands
+                 if op.type == X.X86_OP_MEM and
+                 ((op.mem.base == X.X86_REG_EBP and op.mem.disp not in (8, 12, 16))
+                  or (op.mem.base == X.X86_REG_ESP and
+                      (op.mem.index or op.mem.disp - d + op.size > LOCAL_BYTES)))]
+    out.append((not bad_frame, f"EBP addresses only arguments, ESP operands inside the original frame: {bad_frame}"))
     names = {X.X86_REG_EAX: "EAX", X.X86_REG_ECX: "ECX", X.X86_REG_EDX: "EDX", X.X86_REG_EFLAGS: "the flags"}
-    for at, regs in ((SCAN_BACK, (X.X86_REG_EAX, X.X86_REG_ECX, X.X86_REG_EFLAGS)),
+    lanes = tuple(X.X86_REG_XMM0 + k for k in (0, 1, 2, 3, 4, 6))
+    names.update({reg: code.at(TICK).reg_name(reg) for reg in lanes})
+    for at, regs in ((SCAN_BACK, (X.X86_REG_EAX, X.X86_REG_ECX, X.X86_REG_EDX, X.X86_REG_EFLAGS)),
+                     (INTEGRATED, (X.X86_REG_EAX, X.X86_REG_ECX, X.X86_REG_EDX, X.X86_REG_EFLAGS, *lanes)),
+                     (PREVIOUS_DONE, (X.X86_REG_XMM3, X.X86_REG_XMM4)),
+                     (CURRENT_DONE, (X.X86_REG_XMM1, X.X86_REG_XMM2, X.X86_REG_XMM3, X.X86_REG_XMM4)),
                      (READY_DONE, (X.X86_REG_ECX, X.X86_REG_EDX, X.X86_REG_EFLAGS))):
         found = {names[r]: read_first(code, at, r) for r in regs}
         live = [n for n, f in found.items() if f == "read" or "returned" in f]
@@ -379,6 +403,27 @@ class Run:
         emu.mem_write(STUBS + 0x100, b"\xDB\xE3")       # fninit
         self.steps = self.walked = 0
         self.walks = set()                            # the instructions of the walks (and the scan)
+        self.extension = BATCH_BYTES if copy is not None else 0
+        self.frame_base = EBP - LOCAL_BYTES - self.extension
+        for skew in (0, 4):
+            self.check_frame(skew)
+
+    def check_frame(self, skew):
+        """Real entry, early out on an inactive emitter, and the same return."""
+        emu = self.emu
+        entry = EBP + skew + 4
+        keep = {UC_X86_REG_EBP: 0x11111111, UC_X86_REG_EBX: 0x22222222,
+                UC_X86_REG_ESI: 0x33333333, UC_X86_REG_EDI: 0x44444444}
+        self.word(entry, STUBS + 0x180)
+        self.word(INSTANCE + 0x1D8, 0)
+        for reg, value in {**keep, UC_X86_REG_ESP: entry, UC_X86_REG_ECX: INSTANCE}.items():
+            emu.reg_write(reg, value)
+        emu.emu_start(TICK, BODY, count=100)
+        if emu.reg_read(UC_X86_REG_ESP) != self.frame_base or emu.reg_read(UC_X86_REG_EBP) != entry - 4:
+            raise SystemExit("FAIL: wrong particle batch frame")
+        emu.emu_start(BODY, STUBS + 0x180, count=100)
+        if emu.reg_read(UC_X86_REG_ESP) != entry + 16 or any(emu.reg_read(k) != v for k, v in keep.items()):
+            raise SystemExit("FAIL: particle tick leaked its frame or changed a saved register")
 
     def count(self, emu, address, size, _):
         if address not in self.real and not STUBS <= address < STUBS + 0x200:
@@ -411,7 +456,14 @@ class Run:
         instance, particle, delta = struct.unpack("<3I", self.read(sp + 4, 12))
         fn, slot = self.real[address]
         n = len(self.calls)
-        self.calls.append((fn, slot, emu.reg_read(UC_X86_REG_ECX), instance, particle, delta))
+        action = emu.reg_read(UC_X86_REG_ECX)
+        if fn == BILLBOARD and self.read(action + USE_SUB_UV, 1) == b"\0":
+            self.still += 1
+            return  # let the actual disabled method execute
+        self.calls.append((fn, slot, action, instance, particle, delta))
+        if self.toggle and action == ACTIONS:
+            for other in (ACTIONS + ACTION_SIZE, ACTIONS + ACTION_SIZE * 2):
+                emu.mem_write(other + 0x10, bytes([self.read(other + 0x10, 1)[0] ^ 1]))
         v = F.unpack(self.read(particle + 0x50, 4))[0]
         self.emu.mem_write(particle + 0x50, F.pack(f32(v * 0.75 + (n + 1) * 0.125)))
         self.back(12, n)
@@ -424,8 +476,10 @@ class Run:
         self.rendered.append((slot, self.read(emu.reg_read(UC_X86_REG_ESP) + 4, pops)))
         self.back(pops, 1000 + len(self.rendered))
 
-    def tick(self, case, count=False):
+    def tick(self, case, count=False, toggle=False):
         emu = self.emu
+        self.toggle = toggle
+        E0 = self.frame_base
         actions, particles, instance, frame, delta, mxcsr = case
         emu.mem_write(INSTANCE, instance)
         self.word(INSTANCE + 0x1E8, EMITTER)
@@ -450,7 +504,7 @@ class Run:
             self.word(at + 0x128, at + PARTICLE_SIZE if k + 1 < len(particles) else 0)
         emu.mem_write(E0, frame)
         self.word(E0 + FLAG, 0x0BADF1A6)
-        emu.mem_write(EBP, struct.pack("<II3I", EBP + 0x40, 0x13579BDF, delta, 0, bits(0.75)))
+        emu.mem_write(EBP, struct.pack("<II3I", EBP + 0x40, STUBS + 0x180, delta, 0, bits(0.75)))
         emu.emu_start(STUBS + 0x100, STUBS + 0x102)   # the x87 as new, no flag of the last case
         regs = (0x11111111, 0x22222222, 0x33333333, INSTANCE, E0, EBP, 0x66666666, 0x77777777, 0x246)
         for reg, value in zip(GPR, regs):
@@ -462,16 +516,25 @@ class Run:
         emu.reg_write(UC_X86_REG_FPCW, 0x007F)
         emu.reg_write(UC_X86_REG_MXCSR, mxcsr)
         self.calls, self.rendered, self.empties, self.steps, self.walked = [], [], 0, 0, 0
+        self.still = 0
         counter = emu.hook_add(UC_HOOK_CODE, self.count) if count else None
         try:
             emu.emu_start(SCAN, EPILOGUE, count=LIMIT)
+            if emu.reg_read(UC_X86_REG_EIP) != EPILOGUE:
+                return f"stopped at {emu.reg_read(UC_X86_REG_EIP):#x}"
+            # The last rep movsd copied the matrix from [esp+20h].
+            # Check its frame-relative end, then the actual saved ESI.
+            if (emu.reg_read(UC_X86_REG_ESP), emu.reg_read(UC_X86_REG_EBP),
+                    emu.reg_read(UC_X86_REG_ESI)) != (E0, EBP, E0 + 0x60):
+                return "wrong frame at epilogue"
+            emu.emu_start(EPILOGUE, STUBS + 0x180, count=10)
         except UcError as error:
             return f"fault: {error} at {emu.reg_read(UC_X86_REG_EIP):#x}"
         finally:
             if counter is not None:
                 emu.hook_del(counter)
-        if emu.reg_read(UC_X86_REG_EIP) != EPILOGUE:
-            return f"stopped at {emu.reg_read(UC_X86_REG_EIP):#x}"
+        if emu.reg_read(UC_X86_REG_EIP) != STUBS + 0x180 or emu.reg_read(UC_X86_REG_ESP) != EBP + 20:
+            return "wrong return"
         return dict(
             calls=self.calls, rendered=self.rendered,
             regs=tuple(emu.reg_read(r) for r in GPR),
@@ -517,7 +580,7 @@ def make_particle(rng):
     return bytes(p)
 
 
-def make_case(rng, shape=None, count=None):
+def make_case(rng, shape=None, count=None, *, sub_uv=True):
     if shape is None:
         n = rng.choice((0, 1, 2, 3, 4, 4, 5, 6, 7, 8, 9, 12))
         pick = [rng.choice(VTABLES) for _ in range(n)]
@@ -525,11 +588,17 @@ def make_case(rng, shape=None, count=None):
             pick[rng.randrange(n)] = LIGHT
         if pick and rng.random() < 0.3:
             pick[rng.randrange(n)] = TURBULENCE
-        actions = [(vt, rng.choice((1, 1, 1, 1, 0, 0xFF, 2)), bytes(rng.getrandbits(8) for _ in range(ACTION_SIZE)))
-                   for vt in pick]
+        actions = []
+        for vt in pick:
+            visible = rng.choice((1, 1, 1, 1, 0, 0xFF, 2))
+            settings = bytearray(rng.randbytes(ACTION_SIZE))
+            settings[USE_SUB_UV] &= 1
+            actions.append((vt, visible, bytes(settings)))
         particles = [make_particle(rng) for _ in range(rng.choice((0, 1, 1, 2, 3, 5, 8)))]
     else:
-        actions = [(vt, 1, bytes(ACTION_SIZE)) for vt in shape]
+        settings = bytearray(ACTION_SIZE)
+        settings[USE_SUB_UV] = sub_uv
+        actions = [(vt, 1, bytes(settings)) for vt in shape]
         particles = [make_particle(rng) for _ in range(count)]
     instance = bytearray(rng.getrandbits(8) for _ in range(0x240))
     struct.pack_into("<6f", instance, 0x14C, *(rng.uniform(-5, 5) for _ in range(6)))
@@ -563,25 +632,29 @@ def compare(a, b, delta):
     return out
 
 
-# The action lists of the game's effects (resources.db, particles/fx/...): (name, max particles,
-# the classes in the list's order).
+# Enabled emitters from particles/fx, a sample particle count, UseSubUV
+# and the classes in list order.
 SHAPES = (
-    ("weapons/ak_74 'smoke'", 100, ("billboard", "initial_size", "initial_rotation", "source",
-                                     "initial_rotation_rate", "initial_velocity", "color_over_lifetime",
-                                     "size_over_lifetime")),
-    ("weapons/ak_74 'idle_front_muzzle'", 100, ("billboard", "initial_rotation", "initial_size")),
-    ("material_hits/concrete 'debris_cloud'", 100, ("billboard", "initial_size", "source", "initial_rotation",
-                                                    "color_over_lifetime", "gravity", "size_over_lifetime",
-                                                    "turbulence", "acceleration")),
-    ("material_hits/concrete 'sparks'", 15, ("billboard", "initial_size", "random_velocity")),
-    ("explosions/grenade_exp 'rocks_chaos'", 100, ("billboard", "initial_rotation_rate", "initial_size",
-                                                   "random_velocity", "gravity")),
-    ("explosions/smoke_grenade 'smoke'", 100, ("billboard", "source", "initial_rotation", "initial_size",
-                                               "initial_rotation_rate", "color_over_lifetime")),
-    ("artifacts/human_onix 'up'", 100, ("animated_source", "billboard", "initial_velocity", "initial_size",
-                                        "turbulence", "color_over_lifetime")),
-    ("explosions/grenade_exp 'flash' (a light)", 100, ("billboard", "light", "size_over_lifetime",
-                                                        "color_over_lifetime")),
+    ("artifacts/human_frozen_15 'right_hend'", 1, False,
+     ("trail", "initial_size", "animated_source", "color_over_lifetime")),
+    ("artifacts/human_forest_protection 'rays'", 100, True, ("animated_source", "initial_size", "billboard")),
+    ("weapons/ak_74 'anim_smoke'", 10, False,
+     ("billboard", "source", "initial_rotation_rate", "initial_velocity", "initial_size", "initial_rotation",
+      "color_over_lifetime", "size_over_lifetime")),
+    ("weapons/ak_74 'idle_front_muzzle'", 100, True, ("billboard", "initial_rotation", "initial_size")),
+    ("weapons/ak_74 'front_distortion'", 100, False, ("billboard", "initial_size", "color_over_lifetime")),
+    ("material_hits/concrete 'debris_cloud'", 100, True,
+     ("billboard", "initial_size", "source", "initial_rotation", "color_over_lifetime", "gravity",
+      "size_over_lifetime", "turbulence", "acceleration")),
+    ("material_hits/concrete 'sparks'", 15, False, ("billboard", "initial_size", "random_velocity")),
+    ("explosions/grenade_exp 'rocks_chaos'", 100, True,
+     ("billboard", "initial_rotation_rate", "initial_size", "random_velocity", "gravity")),
+    ("explosions/smoke_grenade 'smoke'", 100, False,
+     ("billboard", "source", "initial_rotation", "initial_size", "initial_rotation_rate", "color_over_lifetime")),
+    ("artifacts/human_onix 'up'", 100, False,
+     ("animated_source", "billboard", "initial_velocity", "initial_size", "turbulence", "color_over_lifetime")),
+    ("explosions/grenade_exp 'flash' (a light)", 100, False,
+     ("billboard", "light", "size_over_lifetime", "color_over_lifetime")),
 )
 
 
@@ -626,34 +699,103 @@ def main():
     print(f"  {'ok' if ok else 'FAIL'}  patch 297's turbulence copy ({copy:#x}): +10h its own, +14h 0x31AD50")
 
     rng = random.Random(406)
-    bad, calls, empties, lit, flagged, sticky, cases = [], 0, 0, 0, 0, 0, 20000
+    bad, calls, empties, still, lit, flagged, sticky, cases = [], 0, 0, 0, 0, 0, 0, 20000
     for _ in range(cases):
         case = make_case(rng)
         a, b = stock.tick(case), patched.tick(case)
         if isinstance(a, dict):
             calls += len(a["calls"])
             empties += stock.empties
+            still += stock.still
             lit += any(slot == 0x14 for _, slot, *_ in a["calls"])
         if not quiet(case[4]):
             flagged += 1
             sticky += isinstance(a, dict) and isinstance(b, dict) and a["x87"] != b["x87"]
         diff = compare(a, b, case[4])
-        if diff or not isinstance(a, dict) or patched.empties:
-            bad.append((case, diff, a if isinstance(a, str) else "", b if isinstance(b, str) else "", patched.empties))
+        if diff or not isinstance(a, dict) or patched.empties or patched.still:
+            bad.append((case, diff, a if isinstance(a, str) else "", b if isinstance(b, str) else "",
+                        patched.empties + patched.still))
     failed += bool(bad)
     print(f"  {'ok' if not bad else 'FAIL'}  the tick on {cases} made-up emitters: the same {calls} updates in the "
           f"same order with the same arguments ({lit} emitters with a light's), the original's {empties} calls of "
-          f"0x31AD50 not made, the same bytes and registers after; {len(bad)} differ")
+          f"0x31AD50 and {still} disabled billboard calls skipped, the same bytes and registers after, {len(bad)} differ")
     for case, diff, a, b, made in bad[:5]:
         print(f"        {diff} {a} {b}: {len(case[0])} actions {[hex(v) for v, _, _ in case[0]]} visible "
-              f"{[v for _, v, _ in case[0]]}, {len(case[1])} particles, delta {case[4]:#x}, 0x31AD50 made {made}")
+              f"{[v for _, v, _ in case[0]]}, {len(case[1])} particles, delta {case[4]:#x}, empty calls {made}")
     print(f"        of them {flagged} with a subnormal or signalling NaN delta, where the x87 status word differs "
           f"in {sticky} (the DE or IE a skipped fld would have raised)")
 
-    # Negative: a scan that never finds a second update skips the lights' and is seen.
+    # Fill either batch to its last slot, then go one past. The original
+    # walks on overflow still make the empty calls as well.
+    for action in (LIGHT, TURBULENCE):
+        for n in (12, 13, 30):
+            case = make_case(rng, [action] * n, 4)
+            a, b = stock.tick(case), patched.tick(case)
+            ok = isinstance(a, dict) and not compare(a, b, case[4]) and patched.empties == (stock.empties if n > 12 else 0)
+            failed += not ok
+            print(f"  {'ok' if ok else 'FAIL'}  {n} actions {action:#x}, {patched.empties} empty calls")
+
+    # A callback switches both a later update and a light on and off.
+    case = make_case(rng, [TURBULENCE, TURBULENCE, LIGHT], 6)
+    a, b = stock.tick(case, toggle=True), patched.tick(case, toggle=True)
+    ok = isinstance(a, dict) and not compare(a, b, case[4]) and sum(slot == 0x14 for _, slot, *_ in a["calls"]) == 3
+    failed += not ok
+    print(f"  {'ok' if ok else 'FAIL'}  visibility changed during an update is seen in both walks")
+
+    # The real billboard method is a no-op only without sub-UVs. Use
+    # the same action and particle addresses again with the flag changed.
+    billboard = classes(code)["billboard"]
+    for sub_uv in (False, True, False):
+        case = make_case(rng, [billboard, LIGHT], 5, sub_uv=sub_uv)
+        a, b = stock.tick(case), patched.tick(case)
+        ok = (isinstance(a, dict) and not compare(a, b, case[4]) and patched.still == 0
+              and stock.still == (0 if sub_uv else 5) and len(b["calls"]) == (10 if sub_uv else 5))
+        failed += not ok
+        print(f"  {'ok' if ok else 'FAIL'}  billboard with UseSubUV={sub_uv} followed by a light")
+
+    # Distinct NaN payloads catch operand exchanges. The fourth word in
+    # each SIMD load is outside xyz and must not contribute exceptions.
+    errors = 0
+    for mode in (0x1F80, 0x9FC0):
+        for world in (0, 1):
+            for x, y, z, delta in ((0x80000000, 0, 0x800, 0x80000000),
+                                   (0x7FC00011, 0xFFC00012, 0x7F800013, 0x7FC00014),
+                                   (bits(1.0), bits(-1.0), 0, bits(0.5))):
+                actions, particles, instance, frame, *_ = make_case(rng, [], 1)
+                instance, frame, particle = map(bytearray, (instance, frame, particles[0]))
+                instance[0x231], instance[9] = world, 1
+                for off in (0x20, 0x30, 0x40):
+                    struct.pack_into("<4I", frame, off, x, y, z, 0x7F800001)
+                for off in (0x2C, 0x12C):
+                    struct.pack_into("<3I", particle, off, y, z, x)
+                for off in (0x5C, 0x144):
+                    struct.pack_into("<3I", particle, off, z, x, y)
+                case = actions, [bytes(particle)], bytes(instance), bytes(frame), delta, mode
+                a, b = stock.tick(case), patched.tick(case)
+                errors += not isinstance(a, dict) or bool(compare(a, b, delta))
+    failed += bool(errors)
+    print(f"  {'ok' if not errors else 'FAIL'}  local and world motion including NaN payloads: {errors} differ")
+
+    # A unit direction replaces the old render position. Gravity changes
+    # how the transformed position is used. Hit all four combinations.
+    for direction in (0.0, 1.0):
+        for gravity in (0.0, 1.0):
+            actions, particles, instance, frame, delta, mode = make_case(rng, [], 1)
+            instance, particle = bytearray(instance), bytearray(particles[0])
+            instance[0x231] = 0
+            struct.pack_into("<3f", particle, 0x68, direction, 0.0, 0.0)
+            struct.pack_into("<f", particle, 0x15C, gravity)
+            case = actions, [bytes(particle)], bytes(instance), frame, delta, mode
+            a, b = stock.tick(case), patched.tick(case)
+            ok = isinstance(a, dict) and not compare(a, b, delta)
+            failed += not ok
+            print(f"  {'ok' if ok else 'FAIL'}  local direction {direction}, gravity {gravity}")
+
+    # Negative: treat every second method as empty, including lights.
     scan = own_code.offset(base.arena().symbols["particle_actions_scan"])
-    at = built.index(bytes.fromhex("c744240c01000000"), scan, scan + 64)      # mov dword [esp+0Ch], 1
-    blind = Run(built[:at + 4] + b"\0" + built[at + 5:], code, copy)
+    skip = bytes.fromhex("8b7214 81fe50ad3100 74")     # mov esi,[edx+14h] / cmp esi,NO_UPDATE / je
+    at = built.index(skip, scan, scan + 192) + len(skip) - 1
+    blind = Run(built[:at] + b"\xeb" + built[at + 1:], code, copy)
     rng = random.Random(406)
     missed = sum(compare(stock.tick(case), blind.tick(case), case[4]) != []
                  for case in (make_case(rng) for _ in range(2000)))
@@ -661,23 +803,24 @@ def main():
     print(f"  {'ok' if missed else 'FAIL'}  a scan that never finds the light's update is caught: {missed} of 2000 differ")
 
     cfg = walk(code, TICK)
-    stock.walks = {va for va in cfg for lo, hi in ((SCAN, SCAN_BACK), (UPDATE_WALK, UPDATE_DONE),
+    stock.walks = {va for va in cfg for lo, hi in ((SCAN, SCAN_BACK), (UPDATE_WALK, INTEGRATED),
+                                                   (PREVIOUS, PREVIOUS_DONE), (CURRENT, CURRENT_DONE),
                                                    (READY_WALK, READY_DONE)) if lo <= va < hi} | {NO_UPDATE}
     symbols = base.arena().symbols
-    patched.walks = {SCAN, UPDATE_WALK, READY_WALK}.union(
-        *(own(own_code, symbols[f"particle_actions_{s}"]) for s in ("scan", "update", "ready")))
+    patched.walks = {SCAN, UPDATE_WALK, PREVIOUS, CURRENT, READY_WALK}.union(
+        *(own(own_code, symbols[f"particle_actions_{s}"]) for s in ("scan", "update", "previous", "current", "ready")))
     names = classes(code)
-    print("  per live particle and frame, original -> patched: the instructions of the walks (and the scan), of the "
+    print("  per live particle and frame, original -> patched: the instructions of the walks, scan and motion, of the "
           "whole tick (the updates' own not counted; patch 298's box block among them), the calls made:")
-    for name, count, shape in SHAPES:
-        case = make_case(random.Random(name), [names[c] for c in shape], count)
+    for name, count, sub_uv, shape in SHAPES:
+        case = make_case(random.Random(name), [names[c] for c in shape], count, sub_uv=sub_uv)
         a, b = stock.tick(case, True), patched.tick(case, True)
         if not isinstance(a, dict) or not isinstance(b, dict) or compare(a, b, case[4]):
             failed += 1
             print(f"  FAIL  {name}: {a if isinstance(a, str) else ''} {b if isinstance(b, str) else ''}")
             continue
-        made = len(a["calls"]) + stock.empties
-        print(f"        {name}: {len(shape)} actions, {count} particles: walks {stock.walked / count:.1f} -> "
+        made = len(a["calls"]) + stock.empties + stock.still
+        print(f"        {name}: {len(shape)} actions, {count} particles: walks+motion {stock.walked / count:.1f} -> "
               f"{patched.walked / count:.1f}, tick {stock.steps / count:.1f} -> {patched.steps / count:.1f}, "
               f"calls {made / count:.1f} -> {len(b['calls']) / count:.1f}")
     if failed:

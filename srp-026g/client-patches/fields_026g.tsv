@@ -2542,10 +2542,14 @@ vostok::math::aabb_plane	d	0xC	f32	the distance term: a point p is outside when 
 vostok::math::aabb_plane	bits	0x10	u32	the corner bits: bits & 7 the far corner's index triple (aabb_plane::test 0x1073C8), bits >> 3 the near one's
 vostok::math::aabb_plane	size	0x14	size	a plane: 14h bytes, the next one after it (test_inexact 0xF2BF3)
 vostok::collision::tree_results	end	0x4	u32	a buffer_vector<object const*>'s end (begin +0, capacity end +8; push_back 0x3C4E0)
+vostok::collision::tree_results	capacity_end	0x8	u32	past the last slot of the caller's fixed buffer (0x3C4E4, select_models 0x1505DE)
 vostok::collision::tree_results	begin	0x0	ptr<vostok::collision::tree_result>	its first element (its room the caller's: process_culling and the shadow pass make room for every patch, 0x1604F7, 0x1607CF)
 vostok::collision::tree_result	object	0x0	ptr<vostok::collision::tree_object>	an object a query gave
 vostok::collision::tree_result	size	0x4	size	an element: 4 bytes
 vostok::collision::tree_callback	manager	0x0	u32	a boost::function<void (object const&)>'s manager word (0: empty); called by 0x10E2A0
+vostok::collision::tree_callback	member	0x8	u32	the in-place member function for manager 0x9F07C8 | 1 only (0x1537AA..0x1537BE, invoked by 0x218970)
+vostok::collision::image	tree_member_manager	0x9F07C8	u32	the manager and invoker pair of the bound member in select_models (0x1537B6)
+vostok::collision::image	moved_object_check	0x150220	u32	moved_object_predicate_helper::check_object (0x150607, 0x150797) only appends objects with moved set
 vostok::collision::image	corner_indices	0x9CC880	obj<vostok::math::corner_indices>	aabb_plane's 8 index triples of the far corner by a plane's bits & 7 (aabb_plane::test 0x1073C8)
 vostok::math::corner_indices	x	0x0	u32	the far corner's x: the index of a box's float (min xyz 0..2, max xyz 3..5) the normal's x multiplies
 vostok::math::corner_indices	y	0x4	u32	its y's index

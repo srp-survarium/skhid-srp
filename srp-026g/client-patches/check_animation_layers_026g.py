@@ -28,24 +28,40 @@ entry to a sentinel return, on made-up computers:
 - each also with the MXCSR's FTZ and DAZ set.
 
 The out matrix and scale (4Ch bytes), the computer's 18h bytes (the
-overweight flag), EAX, EBX, ESI, EDI, EBP and how far ESP moved compared.
+overweight flag), EAX, EBX, ESI, EDI, EBP, MXCSR and how far ESP moved compared.
 The instructions of the first 300 poses are printed.
+
+The private track sampler also runs against the original evaluate_frame
+directly. Compare the output, red zones and MXCSR, including on two-knot
+tracks all the way through and a longer channel in each possible slot.
+
+Compare the domain count and MXCSR at the end of a mapped page, including
+gaps either side of the threshold, unordered inputs and all scalar tails.
+Run the registered animation cook's size, create and destroy methods in both
+executables. Check the finished clip down to the last byte, with and without
+events. Compare the inputs, pins, references and MXCSR, and count calls to
+domains_count separately for allocation and construction.
 """
 import math
 import os
 import random
 import struct
 import sys
+import zlib
 
 from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, \
-    UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EIP, UC_X86_REG_MXCSR, UC_X86_REG_FPCW
+    UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EIP, UC_X86_REG_MXCSR, UC_X86_REG_FPCW, \
+    UC_X86_REG_XMM0
 
 if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])
 import patch_026g as base
 
 LOCAL_MATRIX = 0x3B23A0
+EVALUATE_FRAME = 0x3B3180
+DOMAINS = 0x3B3050
+COOK, COOK_VTABLE, FINISH = 0x225FAC0, 0xA2470C, 0xF0D00
 SSE2_MATH = 0xA2B40B8           # the CRT's __use_sse2_mathfcns: set at its start on an SSE2 CPU (pow 0x8260F0 reads it)
 RAISE_EXCEPTION = 0x870144      # the import RaiseException (the CRT's math error, _raise_exc_ex 0x434106)
 ERRNO = 0x423C61                # the CRT's _errno: its thread data through TlsGetValue, an import
@@ -54,6 +70,7 @@ DATA, STACK, SENTINEL = 0x20000000, 0x21000000, 0x23000000
 COMPUTER, OUT, BONE, STATES, NODES, ANIMS = (DATA, DATA + 0x100, DATA + 0x200, DATA + 0x1000, DATA + 0x8000,
                                             DATA + 0x10000)
 ANIM_SIZE = 0x3000
+CONFIG = DATA + 0x80000
 OBJECT, OTHER = 0x0BAD0B1E, 0x0DD0B1E5
 GAME = {UC_X86_REG_EBX: 0x11111111, UC_X86_REG_EBP: 0x22222222, UC_X86_REG_ESI: 0x33333333,
         UC_X86_REG_EDI: 0x44444444}
@@ -96,6 +113,9 @@ class Run:
         """Count the instructions of the next cases (slow under Unicorn) or not."""
         if on and self.counting is None:
             self.counting = self.emu.hook_add(UC_HOOK_CODE, self._step)
+            # The direct track and inactive-bone checks already translated
+            # part of both paths without this instruction counter.
+            self.emu.ctl_flush_tb()
         elif not on and self.counting is not None:
             self.emu.hook_del(self.counting)
             self.counting = None
@@ -121,8 +141,194 @@ class Run:
             return f"fault: {error}"
         if emu.reg_read(UC_X86_REG_EIP) != SENTINEL:
             return "no end"
-        return (tuple(emu.reg_read(r) for r in KEPT) + (emu.reg_read(UC_X86_REG_ESP) - sp,),
+        return (tuple(emu.reg_read(r) for r in (*KEPT, UC_X86_REG_MXCSR)) + (emu.reg_read(UC_X86_REG_ESP) - sp,),
                 bytes(emu.mem_read(OUT, 0x4C)), bytes(emu.mem_read(COMPUTER, 0x18)))
+
+    def sample(self, address, track, count, frame, mxcsr):
+        emu = self.emu
+        # Alternate positive and negative offsets, without assuming the
+        # alignment or adjacency of coefficient sets from different axes.
+        headers = ANIMS + 0x1000
+        emu.mem_write(ANIMS, track)
+        emu.mem_write(OUT - 4, b"\xA5" * 44)
+        emu.mem_write(STATES, bytes(36))
+        sp = STACK + 0x80000
+        emu.mem_write(sp, struct.pack("<IIII", SENTINEL, frame, STATES, count))
+        for reg, value in {**GAME, UC_X86_REG_EAX: OUT, UC_X86_REG_ECX: headers, UC_X86_REG_EDX: count,
+                           UC_X86_REG_ESP: sp, UC_X86_REG_XMM0: (0xDEADBEEF << 32) | frame,
+                           UC_X86_REG_MXCSR: mxcsr}.items():
+            emu.reg_write(reg, value)
+        emu.emu_start(address, SENTINEL, count=20000)
+        if emu.reg_read(UC_X86_REG_EIP) != SENTINEL or emu.reg_read(UC_X86_REG_ESP) != sp + 4 or any(
+                emu.reg_read(k) != v for k, v in GAME.items()):
+            raise SystemExit(f"bad return from {address:#x}")
+        if emu.mem_read(ANIMS, len(track)) != track:
+            raise SystemExit(f"track changed at {address:#x}")
+        return bytes(emu.mem_read(OUT - 4, 44)), emu.reg_read(UC_X86_REG_MXCSR)
+
+    def domains(self, resource, mxcsr):
+        emu = self.emu
+        # End a channel at a page boundary. Neither the last vector
+        # nor the scalar tail may fetch one knot beyond it.
+        source = DATA + 0x200000 - len(resource)
+        sp = STACK + 0x80000
+        emu.mem_write(source, resource)
+        emu.mem_write(sp, struct.pack("<I", SENTINEL))
+        keep = {**GAME, UC_X86_REG_EDI: source}
+        for reg, value in {**keep, UC_X86_REG_ESP: sp, UC_X86_REG_MXCSR: mxcsr}.items():
+            emu.reg_write(reg, value)
+        emu.emu_start(DOMAINS, SENTINEL, count=LIMIT)
+        if (emu.reg_read(UC_X86_REG_EIP) != SENTINEL or emu.reg_read(UC_X86_REG_ESP) != sp + 4
+                or any(emu.reg_read(k) != v for k, v in keep.items()) or emu.mem_read(source, len(resource)) != resource):
+            raise SystemExit("bad return or input changed by domains_count")
+        return emu.reg_read(UC_X86_REG_EAX), emu.reg_read(UC_X86_REG_MXCSR)
+
+    def prepare(self, bones, resource, mxcsr):
+        emu = self.emu
+        out, managed, query = DATA + 0x100000, DATA + 0x60000, DATA + 0x70000
+        sp = STACK + 0x80000
+        config = names(bones)
+        emu.mem_write(CONFIG, config)
+        emu.mem_write(ANIMS, resource)
+        emu.mem_write(sp - 0x8000, bytes(0x8000))  # padding in the temporary bone names
+
+        def word(address):
+            return struct.unpack("<I", emu.mem_read(address, 4))[0]
+
+        def call(slot, *args):
+            target = word(COOK_VTABLE + slot)
+            emu.mem_write(sp, struct.pack(f"<{1 + len(args)}I", SENTINEL, *args))
+            for reg, value in {**GAME, UC_X86_REG_ECX: COOK, UC_X86_REG_ESP: sp, UC_X86_REG_MXCSR: mxcsr}.items():
+                emu.reg_write(reg, value)
+            if slot == 0x24:
+                # The only stub is the handoff to the resource manager.
+                # The previous call may already have translated the ret.
+                emu.ctl_remove_cache(FINISH, FINISH + 3)
+                emu.emu_start(target, FINISH, count=LIMIT)
+                finish = emu.reg_read(UC_X86_REG_ESP)
+                if (emu.reg_read(UC_X86_REG_EIP) != FINISH
+                        or struct.unpack("<4I", emu.mem_read(finish + 4, 16)) != (query, 3, 1, 0)
+                        or word(out - 8) != 1 or word(managed + 0xDC) != 3):
+                    raise SystemExit("missing success or live pin at finish_query")
+                emu.mem_write(FINISH, b"\xc2\x10\x00")
+                target = FINISH
+            emu.emu_start(target, SENTINEL, count=LIMIT)
+            if (emu.reg_read(UC_X86_REG_EIP) != SENTINEL or emu.reg_read(UC_X86_REG_ESP) != sp + 4 + 4 * len(args)
+                    or any(emu.reg_read(k) != v for k, v in GAME.items())):
+                raise SystemExit(f"bad return from cook slot {slot:#x}")
+            return emu.reg_read(UC_X86_REG_MXCSR)
+
+        hook = emu.hook_add(UC_HOOK_CODE, self._step, begin=DOMAINS, end=DOMAINS)
+        emu.ctl_remove_cache(DOMAINS, DOMAINS + 1)
+        self.steps = 0
+        try:
+            status = call(0x20, ANIMS, len(resource), 1)
+            size = emu.reg_read(UC_X86_REG_EAX)
+            if self.steps != bones * 9 or size > 0x40000:
+                raise SystemExit(f"size pass: {self.steps} counts for {bones} bones, {size} bytes")
+            # A second reference is passed by value. The node precedes its storage.
+            emu.mem_write(managed, bytes(0x100))
+            emu.mem_write(managed + 0x5C, struct.pack("<I", size))
+            emu.mem_write(managed + 0xD4, struct.pack("<I4xI", out - 0x34, 2))
+            emu.mem_write(out - 0x34, bytes(0x34))
+            emu.mem_write(out, b"\xA5" * (size + 32))
+            self.steps = 0
+            baked = call(0x24, query, ANIMS, len(resource), managed)
+        finally:
+            emu.hook_del(hook)
+        result = bytes(emu.mem_read(out, size))
+        if word(out - 8) or word(managed + 0xDC) != 1:
+            raise SystemExit("pin or reference leaked by create_resource")
+        call(0x28, managed)
+        if (emu.mem_read(out - 0x34, 0x34) != bytes(0x34) or word(managed + 0xDC) != 1
+                or emu.mem_read(CONFIG, len(config)) != config
+                or emu.mem_read(ANIMS, len(resource)) != resource or emu.mem_read(out + size, 32) != b"\xA5" * 32):
+            raise SystemExit("resource lifetime, source or allocation guard changed")
+        # The final channel ends exactly at the event header or the end of storage.
+        last = out + word(out + 0x14) + 72 * bones - 8
+        end = last + word(last + 4) + 20 * word(last) - out
+        if resource[0x112]:
+            if (word(out + 8) != 1 or word(out + 12) + 8 != end or result[end:end + 5] != b"step\0"
+                    or result[end + 44:] != bytes([0, 1, 2, 0, 1]) + struct.pack("<5f", 0, 1, 2, 3, 4)):
+                raise SystemExit(f"bad event channel at {end} of {size} bytes")
+        elif word(out + 8) or end != size:
+            raise SystemExit(f"last channel ends at {end} of {size} bytes")
+        return result, size, status, baked
+
+
+def domain_cases():
+    rng = random.Random(3050)
+    cutoff = bits(1e-7)
+    edges = [0, 0x80000000, 1, 0x80000001, cutoff - 1, cutoff, cutoff + 1,
+             bits(1.0), bits(-1.0), bits(math.inf), bits(-math.inf), *NANS]
+    for mode in (PLAIN, FLUSH):
+        for n in (*range(1, 37), 65, 256, 511):
+            # Interleaved value fields are never arithmetic inputs.
+            for knots in ([bits(float(k)) for k in range(n)], [0] * n,
+                          [rng.choice(edges) for _ in range(n)]):
+                yield struct.pack("<I", n) + b"".join(struct.pack("<II", k, NANS[-1]) for k in knots), mode
+        for k in edges:
+            for at in (4, 5, 6, 7, 8):
+                knots = [0] * at + [k]
+                yield struct.pack("<I", len(knots)) + b"".join(struct.pack("<II", v, 0) for v in knots), mode
+
+
+def names(bones):
+    """A binary config with one field, bones_names, referring to the original track order."""
+    config = bytearray(0x140 + 24 * bones)
+    key = b"bones_names"
+    struct.pack_into("<I", config, 0xD0, 1)
+    struct.pack_into("<I", config, 0x108, CONFIG + 0x110)
+    struct.pack_into("<I18xH", config, 0x110, CONFIG + 0x128, 1)
+    struct.pack_into("<I4xI4xI2xH", config, 0x128, CONFIG + 0x140, CONFIG + len(config), zlib.crc32(key), bones)
+    config.extend(key + b"\0")
+    for bone in range(bones):
+        struct.pack_into("<I", config, 0x140 + 24 * bone, CONFIG + len(config))
+        config.extend(f"bone{bone}\0".encode())
+    return bytes(config)
+
+
+def resources():
+    rng = random.Random(3250)
+    for bones in (1, 2, 7, 32):
+        for mode in (PLAIN, FLUSH):
+            source = bytearray(0x114 + 72 * bones + 16)
+            struct.pack_into("<HBB", source, 0x110, bones, mode == FLUSH, 0)
+            for k in range(9 * bones):
+                # Only the low dword of a source slot is a pointer. Include
+                # constant tracks, repeated knots and gaps around the cutoff.
+                struct.pack_into("<II", source, 0x114 + k * 8, ANIMS + len(source), rng.getrandbits(32))
+                knots = [0.0] * 4
+                for _ in range(rng.choice((1, 2, 6, 14, 32))):
+                    knots.append(f32(knots[-1] + rng.choice((0.0, 1e-8, 1e-7, 1e-6, 0.125, 3.0))))
+                knots.append(knots[-1] + 1.0)
+                source.extend(struct.pack("<I", len(knots)))
+                for knot in knots:
+                    source.extend(struct.pack("<ff", knot, rng.uniform(-5, 5)))
+            struct.pack_into("<I", source, 0x108, CONFIG)
+            struct.pack_into("<I4xHBB", source, 0x114 + 72 * bones, ANIMS + len(source), 5, 5, 1)
+            source.extend(struct.pack("<5f5B", 0, 1, 2, 3, 4, 0, 1, 2, 0, 1) + b"step\0")
+            yield bones, bytes(source), mode
+
+
+def track_cases():
+    rng = random.Random(3180)
+    exceptional = [0, 0x80000000, 1, 0x80000003, bits(math.inf), bits(-math.inf), *NANS]
+    for count in (6, 9):
+        for longer in (None, *range(count)):
+            for i in range(32):
+                track = bytearray(0x2000)
+                for k in range(count):
+                    at = 0x1000 + k * 8
+                    addr = 0x104 + 0x100 * k if k & 1 else 0x1108 + 0x100 * k
+                    n = 5 if longer == k else 2
+                    struct.pack_into("<Ii", track, at, n, addr - at)
+                    coeff = [bits(rng.uniform(-3, 3)) if i % 4 else rng.choice(exceptional) for _ in range(4 * n)]
+                    start = (k - 3) * 0.125
+                    knots = [start + (0 if i % 7 == 0 else j) for j in range(n)]
+                    struct.pack_into(f"<{4*n}I{n}f", track, addr, *coeff, *knots)
+                frame = rng.choice(exceptional) if i % 3 == 0 else bits(rng.choice([-5, 0.125, 0.5, 1, 9]))
+                yield bytes(track), count, frame, PLAIN if i & 1 else FLUSH
 
 
 def channel(rng, at, offset, scale=False):
@@ -221,7 +427,47 @@ def main():
     stock = Run(built)
     stock.emu.mem_write(LOCAL_MATRIX, PROLOGUE)
     assert bytes(patched.emu.mem_read(LOCAL_MATRIX, 9)) != PROLOGUE, "the hook is not installed"
-    assert bytes(Run(original).emu.mem_read(LOCAL_MATRIX, 9)) == PROLOGUE
+    original_run = Run(original)
+    assert bytes(original_run.emu.mem_read(LOCAL_MATRIX, 9)) == PROLOGUE
+    for i, args in enumerate(domain_cases(), 1):
+        a = original_run.domains(*args)
+        b = patched.domains(*args)
+        if a != b:
+            sys.exit(f"domain count {i}: {a} != {b}")
+    print(f"  ok  {i} domain counts, source buffers and MXCSR match")
+    before = after = 0
+    for args in resources():
+        a = original_run.prepare(*args)
+        b = patched.prepare(*args)
+        if a != b or original_run.steps != 27 * args[0] or patched.steps != 9 * args[0]:
+            sys.exit(f"preparing {args[0]} bones, counts {original_run.steps}/{patched.steps}, "
+                     f"same clips {a[0] == b[0]}, size and MXCSR {a[1:]} / {b[1:]}")
+        before += original_run.steps
+        after += patched.steps
+    print(f"  ok  identical clips, events and resource lifetime, {before} -> {after} construction counts")
+    sample = base.arena().symbols["animation_sample_track"]
+    for n, args in enumerate(track_cases(), 1):
+        a = original_run.sample(EVALUATE_FRAME, *args)
+        b = patched.sample(sample, *args)
+        if a != b:
+            sys.exit(f"track {n}, count/frame/MXCSR {args[1:]}: {a} != {b}")
+    print(f"  ok  {n} six- and nine-channel tracks match the original evaluate_frame, including MXCSR")
+    # No bone or clip is needed unless a state actually reaches this
+    # bone. Use unmapped addresses so an eager lookup fails the test.
+    for layer, mask in ((0, 0), (1, 1)):
+        state = bytearray(0xB0)
+        struct.pack_into("<I", state, 0x68, bits(1))
+        struct.pack_into("<I", state, 0xA8, NODES)
+        node = bytearray(0x60)
+        struct.pack_into("<I", node, 0x30, OBJECT)
+        struct.pack_into("<II", node, 0x54, layer, 1)
+        memory = [(COMPUTER, struct.pack("<6I", OBJECT, 0, STATES, 1, 1, 0)),
+                  (STATES, bytes(state)), (NODES, bytes(node))]
+        args = [COMPUTER, OUT, 0, mask, 0]
+        a = stock.case(memory, args, PLAIN)
+        if isinstance(a, str) or a != patched.case(memory, args, PLAIN):
+            sys.exit(f"inactive track, mask {mask}: expected {a}")
+    print("  ok  masked and out-of-layer states need neither bone nor clip")
     rng = random.Random(296)
     bad, steps, reached = [], [0, 0], 0
     count, counted = 6000, 300
