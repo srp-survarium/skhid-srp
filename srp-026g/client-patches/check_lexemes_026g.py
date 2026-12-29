@@ -93,8 +93,8 @@ class Clip:
 
     def __init__(self, rng, program, *, frames=None):
         plain = frames is not None
-        self.frames = frames = frames if plain else rng.choice((3, 6, 10, 20, 31, 50))
-        first = rng.choice((0.0, 0.0, 2.0))
+        self.frames = frames = frames if plain else rng.choice((3, 6, 10, 20, 31, 50, 75))
+        first = rng.choice((0.0, 2.0))
         self.length = single(single(frames) * SECONDS_A_FRAME)
         lists = [] if plain else rng.sample(LISTS, rng.choice((0, 0, 1, 2, 3, 5)))
         self.lists = lists
@@ -138,14 +138,16 @@ class Tree:
         #: when the last change of target was: what it began is over all at once
         self.since = rng.choice((0, 0, 13, 100, 250))
         self.common = self.blend(self.since)
-        #: whether that is all that happens: one lexeme comes, the others leave, and their clips stand still
-        self.fades = rng.random() < 0.1
-        self.count = rng.choice((1, 1, 2, 2, 3, 3, 4, 5))
+        #: some trees are of one thing. "fades": what that change began is all that happens; one lexeme comes, the others leave,
+        #: and their clips stand still. "stays": all go in step, and each stays at its end, a millisecond apart where their
+        #: lengths round so; who does leaves the one it goes in step with, and the order they go on in is made anew.
+        self.only = rng.choices((None, "fades", "stays"), (8, 1, 1))[0]
+        self.count = rng.choice((3, 4, 5) if self.only == "stays" else (1, 1, 2, 2, 3, 3, 4, 5))
         at = program.put(b"\xCD" * 0x44) + 0x10
         self.at, self.records = at, program.put(bytes(STATE * self.count))
         leaders = {}
         for n in range(self.count):
-            group = None if self.fades else rng.choice((None, None, 0, 1))
+            group = {"fades": None, "stays": 0}.get(self.only, rng.choice((None, None, 0, 1)))
             node, record = self.lexeme(n, group, leaders.get(group))
             if group is not None:
                 leaders.setdefault(group, node)
@@ -189,7 +191,7 @@ class Tree:
             struct.pack("<I2f", SOFT, seconds, self.rng.choice((0.001, 0.01, 0.1))))))
 
     def change(self, kind, one, other):
-        if self.fades or self.rng.random() < 0.5:
+        if self.only == "fades" or self.rng.random() < 0.5:
             since, blend = self.since, self.common
         else:
             blend = self.blend(since := self.rng.choice((0, 0, 0, 13, 100, 250)))
@@ -222,11 +224,11 @@ class Tree:
         def product(of):
             return self.operand(struct.pack(f"<2I{len(of)}I", PRODUCT, len(of), *of))
 
-        if lasts and joins and not self.fades and rng.random() < 0.2:
+        if lasts and joins and self.only != "fades" and rng.random() < 0.2:
             parts = [steady(positive()) for _ in range(rng.choice((2, 3)))]
             words = struct.pack(f"<2I{len(parts)}I", rng.choice((PRODUCT, DIFFERENCE, SUM)), len(parts), *parts)
             return self.operand(words), False
-        depth = rng.choice((0, 0, 1, 1, 2, 3)) if lasts and not self.fades else 1
+        depth = rng.choice((0, 0, 1, 1, 2, 3)) if lasts and self.only != "fades" else 1
         made = steady(on_the_way() if depth else positive())
         for level in range(depth):
             # what a change goes from may be the weights the lexeme had, multiplied (rule 3)
@@ -257,12 +259,12 @@ class Tree:
         else:
             seconds = rng.choice((0.0, 0.0, 0.0, length, single(length * rng.random())))
         operands, changes = [], False
-        if self.fades:
+        if self.only == "fades":
             operands.append(self.operand(struct.pack("<2I2fI", STEADY_SPEED, 0, 0.0, seconds, self.start)))
         elif not leader and rng.random() < 0.7:
             operands.append(self.speed(seconds))
-        leaves = n > 0 and group is None and (self.fades or rng.random() < 0.3)
-        count = 1 if leaves or self.fades else rng.choice((0, 1, 1, 2, 3))
+        leaves = n > 0 and group is None and (self.only == "fades" or rng.random() < 0.3)
+        count = 1 if leaves or self.only == "fades" else rng.choice((0, 1, 1, 2, 3))
         for _ in range(count):
             weight, one_changes = self.weight(lasts=not leaves, joins=count == 1)
             operands.append(weight)
@@ -271,7 +273,7 @@ class Tree:
         a_driver = program.put(f32(rng.random(), rng.uniform(0.1, 1), rng.uniform(0.1, 1)))
         weighed = rng.random() < 0.15
         # one that others go in step with does not end before them (rule 4)
-        playback = leader["playback"] if leader else rng.choice((0, 0, 1, 2) if group is None else (0, 1))
+        playback = leader["playback"] if leader else 1 if self.only == "stays" else rng.choice((0, 0, 1, 2) if group is None else (0, 1))
         node = dict(intervals=at_intervals, count=len(intervals), interval=playing, length=length, seconds=seconds, playback=playback, object=whose,
                     group=NEVER if group is None else group, leads=not leader, driver=leader["at"] if leader else 0,
                     operands=len(operands))
@@ -570,14 +572,14 @@ def interrupted(rng):
     for node in new.nodes:
         p.write(node["at"] + 0x5C, 0xFFFF0080)
     # Who listens to an end is behind other channels, and may hear of one clip or one object only. What is found is told on
-    # only where somebody hears of all, so that there is something to tell.
+    # only where one hears of all, so that there is something to tell; elsewhere one hears of one clip.
     channels, listeners, to_all = 0, [], rng.getrandbits(1)
     for name in rng.sample((b"\1", b"\2", *LISTS[:2]), rng.choice((0, 1, 2))) + [b"\3"] + rng.sample((b"\1", b"\2"), rng.choice((0, 1))):
         first = 0
         for n in range(rng.choice((1, 2, 2))):
             first = p.put(listener(rng, old, len(listeners) % 3, first))
-            if to_all and not n:
-                p.fill(first + 0x20, bytes(8))
+            if n == 0:
+                p.fill(first + 0x20, bytes(8) if to_all else struct.pack("<2I", rng.choice(old.clips).at, 0))
             listeners.append(first)
         channels = p.put(struct.pack("<3I", p.put(name + b"\0"), channels, first))
     head = p.put(struct.pack("<I", channels))
@@ -686,7 +688,7 @@ def queue(rng):
 
 
 CHECK = Playback(
-    kinds=((goes_on, 0.57), (player, 0.16), (edge, 0.04), (ordering, 0.05), (queue, 0.03), (callbacks, 0.07), (interrupted, 0.08)),
+    kinds=((goes_on, 0.57), (player, 0.16), (edge, 0.05), (ordering, 0.04), (queue, 0.03), (callbacks, 0.07), (interrupted, 0.08)),
     # Destroyed operands have their base-class vtable. During removal
     # the stock player unlinks in mix order, Rust in one time-order pass.
     # A pointer left at +38h in a dead node is no longer a list link.
