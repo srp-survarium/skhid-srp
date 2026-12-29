@@ -1,11 +1,13 @@
 //! Where the player is: in a room, in a full one's queue, or in none.
-use super::fields::{Fields, number, read};
+use super::super::ids::Faction;
+use super::super::ranking::Row;
+use super::super::wire::digits;
+use super::fields::{Fields, read};
 use super::members::{MOST, Member, Place};
 use super::refusal::{Refusal, numbers};
 use super::terms::{
-    Cap, Faction, Fit, Grade, Kind, MapId, Mode, Phase, Private, Seats, SquadMark, TeamSize,
+    Cap, Fit, Grade, Kind, MapId, Mode, Phase, Private, Seats, SquadMark, TeamSize, fighter,
 };
-use super::wire::Row;
 use std::num::NonZeroU8;
 use ui_model::rooms::Key;
 use ui_model::{Fault, Reply};
@@ -171,14 +173,14 @@ impl Hold {
 }
 
 /// The rows behind a head. Each kind has its turn, and most may be missing.
-struct Rest<'a, 'r>(&'a [Row<'r>]);
+struct Rest<'a>(&'a [Row]);
 
-impl<'r> Rest<'_, 'r> {
-    fn next(&mut self, head: &str) -> Option<&'r str> {
+impl<'a> Rest<'a> {
+    fn next(&mut self, head: &str) -> Option<&'a str> {
         let (row, rest) = self.0.split_first()?;
-        row.text.starts_with(head).then(|| {
+        row.line.starts_with(head).then(|| {
             self.0 = rest;
-            row.text
+            &*row.line
         })
     }
 
@@ -231,8 +233,8 @@ fn card(place: usize, row: &str) -> Reply<Card> {
         let factions = match f.more() {
             None => None,
             Some(first) => {
-                let first = Faction::of(number(first)?).ok_or(Fault::Argument)?;
-                let second = f.one_of(Faction::of)?;
+                let first = fighter(digits(first)?).ok_or(Fault::Argument)?;
+                let second = f.one_of(fighter)?;
                 if mode != Mode::FactionWars || first == second {
                     return Err(Fault::Argument);
                 }
@@ -286,7 +288,7 @@ fn a_member<T>(row: &str, members: usize, of: fn(char) -> Reply<T>) -> Reply<Vec
 impl Standing {
     /// `S1;N;<code>;<queue's room>;<place>`, or `S1;R;..` with the room's
     /// rows (`room_state` of the server writes them, in this order).
-    pub(super) fn parse(head: &str, rows: &[Row<'_>]) -> Reply<Self> {
+    pub(super) fn parse(head: &str, rows: &[Row]) -> Reply<Self> {
         let mut rest = Rest(rows);
         let numbers = rest.next("X;").map(numbers).transpose()?;
         if !head.starts_with("S1;N;") {
@@ -309,7 +311,7 @@ impl Standing {
 }
 
 impl Room {
-    fn parse(head: &str, numbers: Option<(u32, u32)>, mut rest: Rest<'_, '_>) -> Reply<Standing> {
+    fn parse(head: &str, numbers: Option<(u32, u32)>, mut rest: Rest<'_>) -> Reply<Standing> {
         const CARDS: usize = 8;
         let cards = rest.all("C;", CARDS, card)?;
         let mut members = rest.all("P;", MOST, member)?;
@@ -328,7 +330,7 @@ impl Room {
             "-1" => f
                 .one_of(|why| Hold::ALL.into_iter().find(|&hold| hold as u8 == why))
                 .map(WayIn::Held),
-            secs => number(secs).map(WayIn::Opens),
+            secs => digits(secs).map(WayIn::Opens),
         })?;
         let switch = rest.read("W;", |f| {
             Ok(Switch {
@@ -378,7 +380,7 @@ impl Room {
             let mixed = match f.more() {
                 None => None,
                 Some(bots) => Some(MixedBallot {
-                    bots: number(bots)?,
+                    bots: digits(bots)?,
                     bot_cards: f.number()?,
                 }),
             };
@@ -510,7 +512,7 @@ impl Room {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use super::super::wire::{Answer, tests::*};
+    use super::super::message::{Answer, tests::*};
     use super::*;
 
     pub fn room(rows: &[&str]) -> Reply<(Room, Option<Refusal>)> {
@@ -640,7 +642,7 @@ pub(super) mod tests {
     #[test]
     fn a_state_of_another_shape_is_refused() {
         type Change = fn(&mut Vec<String>);
-        let changes: [Change; 17] = [
+        let changes: [Change; 18] = [
             // tests/movies.rs: no count of cards with bots, and no last map.
             |rows| rows[0] = rows[0].replace(";2;0;13;1", ";2;0;13"),
             |rows| drop(rows.pop()),
@@ -653,6 +655,7 @@ pub(super) mod tests {
             |rows| rows[1] = "C;0;0;1;0;2".to_owned(),
             |rows| rows[1] = "C;0;61;1;0;2;4;1".to_owned(),
             |rows| rows[2] = "C;1;75;1;1;21;4;4".to_owned(),
+            |rows| rows[2] = "C;1;75;1;1;21;4;5".to_owned(),
             |rows| rows[4] = "P;1;7;0;0;0;2;0;Bob".to_owned(),
             |rows| rows[4] = "P;1;7;0;1;0;2;0;Bob;x".to_owned(),
             |rows| rows[5] = "S;a".to_owned(),

@@ -1,6 +1,8 @@
 //! The window through whole sessions. The rows are the server's; what is
 //! asked for then is what `RoomsWindow.as` and the panels' tests
 //! (`lobby_rooms` and `room_pin_press` of tests/movies.rs) have.
+use super::super::ids::AccountId;
+use super::super::message::{Message, tests::answer as routed};
 use super::event::*;
 use super::form::{Change, Digits, Missing};
 use super::list::{FriendRoom, Step};
@@ -8,8 +10,7 @@ use super::own::tests::PUBLIC;
 use super::refusal::{Refusal, Said};
 use super::state::Rooms;
 use super::state::shown::*;
-use super::terms::{AccountId, Clock, Fit, Grade, LevelId, Mode, TeamSize, Version};
-use super::wire::{Answer, tests::parse};
+use super::terms::{Clock, Fit, Grade, LevelId, Mode, TeamSize, Version};
 use std::time::Duration;
 use ui_model::rooms::{Key, Page, Pending};
 
@@ -54,9 +55,12 @@ impl Session {
         self.rooms.apply(event, self.now)
     }
 
+    /// As the game brings it, by the lobby's router.
     fn answer(&mut self, offset: u32, rows: &[&str]) -> Vec<Action> {
-        let answer: Answer = parse(FIRST + offset, rows).unwrap();
-        self.apply(Event::Answer(answer))
+        match routed(FIRST + offset, rows) {
+            Ok(Message::Rooms(answer)) => self.apply(Event::Answer(answer)),
+            other => panic!("{other:?}"),
+        }
     }
 
     fn state(&mut self, rows: &[&str]) -> Vec<Action> {
@@ -695,7 +699,7 @@ fn another_account_begins_with_nothing_of_the_one_before() {
 fn a_friends_room_is_joined_from_its_menu() {
     let friend = |number, players, has_pin| {
         Input::JoinFriend(FriendRoom {
-            account: AccountId::new(5),
+            account: AccountId(5),
             key: key(number),
             players,
             a_side: TeamSize::new(8),
@@ -827,7 +831,7 @@ fn a_member_of_a_listed_room_is_asked_about_by_its_account() {
     let (place, _) = s.rooms.members().unwrap().all().next().unwrap();
     let menu = Action::Menu(Who {
         name: "a;b".to_owned(),
-        asked: AskedBy::Account(AccountId::new(8)),
+        asked: AskedBy::Account(AccountId(8)),
     });
     // The answer about the room chosen before comes late.
     s.answer(MEMBERS, &["S1;G;9;0"]);

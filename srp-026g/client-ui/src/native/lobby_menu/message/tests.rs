@@ -458,7 +458,7 @@ fn an_address_has_one_owner_from_its_first_to_its_last() {
 }
 
 /// Rows as the movie's own tests send them: a place and a line.
-fn answer(first: u32, lines: &[&str]) -> Reply<Message> {
+pub fn answer(first: u32, lines: &[&str]) -> Reply<Message> {
     let rows = (first..)
         .zip(lines)
         .map(|(place, &line)| object([("place", place.into()), ("nickname", line.into())]));
@@ -468,8 +468,8 @@ fn answer(first: u32, lines: &[&str]) -> Reply<Message> {
 #[test]
 fn each_answer_reaches_its_part() {
     assert!(matches!(
-        answer(2_060_000_000, &["S1;L;2", "9;1;0;8;1;0;0;0;0;Open;0;15"]),
-        Ok(Message::Rooms(rooms::message::Message::List(sheet))) if sheet.rows.len() == 1
+        answer(2_060_000_000, &["S1;L;1;0", "9;1;0;8;1;0;0;0;0;Open;0;15;;15"]),
+        Ok(Message::Rooms(rooms::message::Answer::List(list))) if list.all().len() == 1
     ));
     assert_eq!(
         answer(2_085_000_000, &["R1;prepare"]),
@@ -521,6 +521,18 @@ fn each_answer_reaches_its_part() {
         Message::parse("ranking_set_data", &[rolls]),
         Ok(Message::Workshop(workshop::message::Message::Rolls(rolls))) if rolls.len() == 2
     ));
+}
+
+/// From the rows the server is held to, each as its own type.
+#[test]
+fn every_answer_of_the_rooms_reaches_them() {
+    use rooms::message::tests::{cases, rows_of, server_rows};
+    for case in cases() {
+        let rows = rows_of(case);
+        let lines: Vec<&str> = rows.iter().map(|row| &*row.line).collect();
+        let routed = answer(rows[0].place, &lines);
+        assert_eq!(routed, Ok(Message::Rooms(server_rows(case))), "{case}");
+    }
 }
 
 /// A header's page, then rows whose places are the ids of what is named.

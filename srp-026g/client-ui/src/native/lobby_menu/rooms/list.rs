@@ -1,7 +1,9 @@
 //! The rooms there are.
+use super::super::ids::AccountId;
+use super::super::ranking::Row;
+use super::super::wire::digits;
 use super::fields::read;
-use super::terms::{AccountId, Cap, Fill, Grade, Kind, MapId, Phase, Seats, TeamSize};
-use super::wire::Row;
+use super::terms::{Cap, Fill, Grade, Kind, MapId, Phase, Seats, TeamSize};
 use std::num::NonZeroU8;
 use ui_model::rooms::Key;
 use ui_model::{Fault, Reply};
@@ -59,7 +61,7 @@ impl Room {
             let free = f.number()?;
             let alone = match f.text()? {
                 "" => None,
-                players => NonZeroU8::new(super::fields::number(players)?),
+                players => NonZeroU8::new(digits(players)?),
             };
             Ok(Self {
                 key,
@@ -106,7 +108,7 @@ pub(crate) struct Listing {
 
 impl Listing {
     /// `S1;L;<total>;<own room or 0>`, then a row a room.
-    pub(super) fn parse(head: &str, rows: &[Row<'_>]) -> Reply<Self> {
+    pub(super) fn parse(head: &str, rows: &[Row]) -> Reply<Self> {
         let total = read(head, "S1;L;", |f| {
             let total = f.number()?;
             // The state says which room is the player's own.
@@ -115,7 +117,7 @@ impl Listing {
         })?;
         let mut rooms: Vec<Room> = rows
             .iter()
-            .map(|row| Room::parse(row.text))
+            .map(|row| Room::parse(&row.line))
             .collect::<Reply<_>>()?;
         rooms.sort_by_key(|room| room.kind.part());
         Ok(Self { total, rooms })
@@ -160,13 +162,13 @@ pub(crate) struct FriendRoom {
 
 impl FriendRoom {
     /// `S1;Y;<count>`, then a row a friend.
-    pub(super) fn parse_all(head: &str, rows: &[Row<'_>]) -> Reply<Vec<Self>> {
+    pub(super) fn parse_all(head: &str, rows: &[Row]) -> Reply<Vec<Self>> {
         if read(head, "S1;Y;", |f| f.number::<usize>())? != rows.len() {
             return Err(Fault::Argument);
         }
         rows.iter()
             .map(|row| {
-                read(row.text, "", |f| {
+                read(&row.line, "", |f| {
                     Ok(Self {
                         account: f.account()?,
                         key: f.key()?,
@@ -187,8 +189,8 @@ impl FriendRoom {
 
 #[cfg(test)]
 mod tests {
+    use super::super::message::{Answer, tests::*};
     use super::super::terms::{Part, Private};
-    use super::super::wire::{Answer, tests::*};
     use super::*;
 
     fn one(row: &str) -> Reply<Room> {
@@ -305,7 +307,7 @@ mod tests {
         let Ok(Answer::Friends(friends)) = parse(2_060_000_040, &rows) else {
             panic!()
         };
-        assert_eq!(friends[0].account.get(), 4_000_000_001);
+        assert_eq!(friends[0].account, AccountId(4_000_000_001));
         assert_eq!((friends[0].is_full(), friends[0].has_pin), (true, true));
         assert_eq!((friends[1].is_full(), friends[1].has_pin), (false, false));
         assert_eq!(friends[1].key.get(), 12);

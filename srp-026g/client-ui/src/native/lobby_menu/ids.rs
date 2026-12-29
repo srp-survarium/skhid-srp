@@ -99,12 +99,12 @@ impl Faction {
     pub fn or_none(value: &Value) -> Reply<Option<Self>> {
         match wire::uint(value)? {
             0 => Ok(None),
-            code => Self::ALL
-                .into_iter()
-                .find(|faction| faction.code() == code)
-                .map(Some)
-                .ok_or(Fault::Argument),
+            code => Self::of(code).map(Some).ok_or(Fault::Argument),
         }
+    }
+
+    pub fn of(code: u32) -> Option<Self> {
+        Self::ALL.into_iter().find(|faction| faction.code() == code)
     }
 
     pub fn code(self) -> u32 {

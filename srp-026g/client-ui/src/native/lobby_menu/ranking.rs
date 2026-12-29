@@ -9,8 +9,9 @@ use super::{cards, inventory, kits, notifications, player_info, range, rooms, sh
 use crate::Value;
 use ui_model::{Fault, Reply};
 
-/// A row of one of our answers: a line in place of the name.
-#[derive(Clone, PartialEq, Eq, Debug)]
+/// A row of one of our answers: a line in place of the name. It has no
+/// `Debug`: a line may hold a PIN.
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Row {
     pub place: u32,
     pub line: String,
@@ -110,9 +111,7 @@ pub(crate) fn route(args: &[Value]) -> Reply<Message> {
         Owner::Players => rows(value, players::Player::read)
             .map(players::Message::Page)
             .map(Message::Players),
-        Owner::Rooms => {
-            rooms::message::Message::answer(first.place, head, rest).map(Message::Rooms)
-        }
+        Owner::Rooms => rooms::message::Answer::parse(&all).map(Message::Rooms),
         Owner::Range => range::message::Message::answer(alone()?).map(Message::Range),
         Owner::Loadouts => kits::loadouts::Loadouts::answer(head, rest)
             .map(|list| kits::message::Message::Loadouts(Box::new(list)))

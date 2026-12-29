@@ -5,11 +5,12 @@ use super::event::{Action, Event, Loadouts, Lobby, Scroll, Squad};
 use super::form::{Digits, Form, LastRoom, Settings};
 use super::list::{self, Listing, Step};
 use super::members::Members;
+use super::message::Answer;
 use super::own::{Queue, Room, Standing};
 use super::pool::{Loaded, Loading, Page as PoolPage, Pool};
 use super::refusal::{Refusal, Told, Word};
 use super::terms::{Cap, Grade, Phase};
-use super::wire::{Answer, Ask, PinTaken};
+use super::wire::Ask;
 use std::time::Duration;
 use ui_model::rooms::{
     self as request, Command, Creation, Key, Need, Page, Poll, Report, Requests,
@@ -362,7 +363,7 @@ impl Rooms {
             }
             Answer::Friends(friends) => out.push(Action::Friends(friends)),
             Answer::Offer(offer) => self.dispatch(request::Event::Offer(offer), now, out),
-            Answer::PinTaken(PinTaken(receipt)) => {
+            Answer::PinTaken(receipt) => {
                 self.dispatch(request::Event::Acknowledged(receipt), now, out);
             }
         }

@@ -30,7 +30,7 @@ pub(crate) enum Message {
     Friends(friends::message::Message),
     Squad(squad::message::Message),
     Clan(clan::message::Message),
-    Rooms(rooms::message::Message),
+    Rooms(rooms::message::Answer),
     Range(range::message::Message),
     Catalogue(catalogue::message::Message),
     Inventory(inventory::message::Message),
@@ -160,4 +160,4 @@ impl Message {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

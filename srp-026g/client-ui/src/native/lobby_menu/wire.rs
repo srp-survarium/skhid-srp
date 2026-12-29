@@ -179,6 +179,14 @@ impl<'a> Fields<'a> {
     }
 }
 
+/// A number as our server writes one: digits alone.
+pub(crate) fn digits<T: std::str::FromStr>(text: &str) -> Reply<T> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(Fault::Argument);
+    }
+    text.parse().map_err(|_| Fault::Argument)
+}
+
 /// The fields of one of our lines, split at `;`.
 pub(crate) struct Line<'a>(std::str::Split<'a, char>);
 
@@ -207,7 +215,7 @@ impl<'a> Line<'a> {
     }
 
     pub fn number<T: std::str::FromStr>(&mut self) -> Reply<T> {
-        self.word()?.parse().map_err(|_| Fault::Argument)
+        digits(self.word()?)
     }
 
     /// No field is left. Our server and movie are of one release, so a
@@ -287,7 +295,9 @@ pub(crate) mod tests {
             Ok::<_, Fault>(n)
         };
         assert_eq!(read("K1;7"), Ok(7));
-        for bad in ["K2;7", "K1", "K1;", "K1;-1", "K1;256", "K1;7;0", ""] {
+        for bad in [
+            "K2;7", "K1", "K1;", "K1;-1", "K1;+1", "K1;256", "K1;7;0", "",
+        ] {
             assert_eq!(read(bad), Err(Fault::Argument), "{bad}");
         }
     }

@@ -1,10 +1,12 @@
 //! What happens to the rooms' window, and what it wants done then.
+use super::super::ids::AccountId;
 use super::form::{Change, Digits};
 use super::list::{FriendRoom, Step};
 use super::members::Place;
+use super::message::Answer;
 use super::own::CardPlace;
-use super::terms::{AccountId, Grade};
-use super::wire::{Answer, Ask, Create};
+use super::terms::Grade;
+use super::wire::{Ask, Create};
 use ui_model::rooms::Key;
 
 /// What the loadouts say of going into a room. The loadouts' part reads it

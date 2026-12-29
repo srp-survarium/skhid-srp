@@ -1,7 +1,7 @@
 //! Rooms, the players' "servers": the list of them, the player's own with
 //! its vote and its members, and the making of one.
 //!
-//! What is here has no picture. An answer of the server (`wire::Answer`),
+//! What is here has no picture. An answer of the server (`message::Answer`),
 //! what the game tells the lobby, the clock and what the player does to a
 //! control (`event::Input`) are the events of one state (`state::Rooms`),
 //! which answers with what to do then. The server's writers are the

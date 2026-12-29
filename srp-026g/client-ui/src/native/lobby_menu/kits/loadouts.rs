@@ -3,7 +3,7 @@
 use super::super::ids::{BranchId, ItemId, KitId, Level, SkillId};
 use super::super::player_info::message::ranks;
 use super::super::ranking::Row;
-use super::super::wire::Line;
+use super::super::wire::{Line, digits};
 use std::num::NonZeroU32;
 use ui_model::{Fault, Reply, kit::Index};
 
@@ -249,16 +249,12 @@ pub(crate) struct Loadouts {
     pub uses: Vec<Use>,
 }
 
-fn number<T: std::str::FromStr>(text: &str) -> Reply<T> {
-    text.parse().map_err(|_| Fault::Argument)
-}
-
 /// The server writes -1 for none here.
 fn or_none(text: &str) -> Reply<Option<u32>> {
     if text == "-1" {
         Ok(None)
     } else {
-        number(text).map(Some)
+        digits(text).map(Some)
     }
 }
 
@@ -329,14 +325,14 @@ impl Loadouts {
             "Q" => {
                 self.quick_keys = entries(rest, |entry| {
                     let (kit, code) = entry.split_once(':').ok_or(Fault::Argument)?;
-                    let keys = QuickKeys::of_code(number(code)?).ok_or(Fault::Argument)?;
-                    Ok((KitId(number(kit)?), keys))
+                    let keys = QuickKeys::of_code(digits(code)?).ok_or(Fault::Argument)?;
+                    Ok((KitId(digits(kit)?), keys))
                 })?;
             }
             "S" => self.build(rest)?,
             "T" => {
                 let (build, ranks_) = rest.split_once(';').ok_or(Fault::Argument)?;
-                let build = Build::numbered(number(build)?).ok_or(Fault::Argument)?;
+                let build = Build::numbered(digits(build)?).ok_or(Fault::Argument)?;
                 let more = entries(ranks_, ranks)?;
                 // Its own `S` row came before.
                 self.builds
@@ -349,10 +345,10 @@ impl Loadouts {
             "P" => self.set_points.push(SetPoints::read(rest)?),
             "U" => self.uses.extend(entries(rest, |entry| {
                 let (item, uses) = entry.split_once(':').ok_or(Fault::Argument)?;
-                let item = NonZeroU32::new(number(item)?).ok_or(Fault::Argument)?;
+                let item = NonZeroU32::new(digits(item)?).ok_or(Fault::Argument)?;
                 Ok(Use {
                     item: ItemId(item),
-                    uses: number(uses)?,
+                    uses: digits(uses)?,
                 })
             })?),
             _ => self.saved.push(Saved::read(text)?),
@@ -411,7 +407,7 @@ impl KitPerks {
         };
         match entry.split(':').collect::<Vec<_>>()[..] {
             [kit, container, pocket] => Ok(Self {
-                kit: KitId(number(kit)?),
+                kit: KitId(digits(kit)?),
                 container: choice(container)?,
                 pocket: choice(pocket)?,
             }),
@@ -424,9 +420,9 @@ impl SetPoints {
     fn read(rest: &str) -> Reply<Self> {
         match rest.splitn(4, ':').collect::<Vec<_>>()[..] {
             [branch, points, kits, set] => Ok(Self {
-                branch: BranchId(number(branch)?),
-                points: number(points)?,
-                kits: number(kits)?,
+                branch: BranchId(digits(branch)?),
+                points: digits(points)?,
+                kits: digits(kits)?,
                 set: set.to_owned(),
             }),
             _ => Err(Fault::Argument),

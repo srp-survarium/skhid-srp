@@ -1,9 +1,11 @@
 //! Making a room: what is chosen for it, what it still lacks, and the
 //! request it makes.
-use super::fields::{number, read};
+use super::super::ranking::Row;
+use super::super::wire::digits;
+use super::fields::read;
 use super::pool::{Entry, NAMED, Pool, Tile, TileId, TileSet};
 use super::terms::{LevelId, Mode, ModeSet, TeamSize, Version, Weather};
-use super::wire::{Create, Row};
+use super::wire::Create;
 use std::fmt;
 use ui_model::rooms::Pin;
 use ui_model::{Fault, Reply};
@@ -71,9 +73,9 @@ struct Made {
 const CHUNK: usize = 16;
 
 impl LastRoom {
-    pub(super) fn parse(head: &str, rows: &[Row<'_>]) -> Reply<Self> {
-        let chunk = |(at, row): (usize, &Row<'_>)| {
-            read(row.text, "E;", |f| {
+    pub(super) fn parse(head: &str, rows: &[Row]) -> Reply<Self> {
+        let chunk = |(at, row): (usize, &Row)| {
+            read(&row.line, "E;", |f| {
                 f.known(at)?;
                 f.number()
             })
@@ -93,7 +95,7 @@ impl LastRoom {
                 "" => ModeSet::default(),
                 modes => modes
                     .split(',')
-                    .map(|mode| Mode::of(number(mode)?).ok_or(Fault::Argument))
+                    .map(|mode| Mode::of(digits(mode)?).ok_or(Fault::Argument))
                     .collect::<Reply<_>>()?,
             };
             let pin = f.text()?;
@@ -478,8 +480,8 @@ impl<'a> Form<'a> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::message::{Answer, tests::*};
     use super::super::pool::tests::pool;
-    use super::super::wire::{Answer, tests::*};
     use super::*;
 
     const FORM: u32 = 2_060_000_009;
