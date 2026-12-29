@@ -111,10 +111,11 @@ needs a view.
 
 - **Scene** (`ui/display/scene.rs`): makes a node from an exported symbol,
   an empty group, a canvas or a bitmap; finds authored children by name;
-  place, scale, alpha, visibility, tint, a glow; a clip's frame; a
-  label's text and colour; a canvas's drawing (`Pen`: fills, strokes,
-  lines, curves, circles). Authored clips play their frames by the
-  movie's clock unless stopped.
+  place, scale, alpha, visibility, tint, a glow, multiplying what is
+  under it (under all else that is the game's picture: `Frame::effects`);
+  a clip's frame; a label's text and colour; a canvas's drawing (`Pen`:
+  fills, gradients, strokes, lines, curves, circles, rectangles).
+  Authored clips play their frames by the movie's clock unless stopped.
 - **Screen** (`ui/native.rs`): `call` for a game call, `frame` for each
   frame of the movie, `tick` when the view's clock moved.
 - **For tests and traces**: `Stage::node(path)` reads a node by its
