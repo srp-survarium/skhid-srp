@@ -43,7 +43,7 @@ No piece gains a new roll.
 | Omicron | Stamina regeneration +6% (1102) | The M-1 life support system helps recover between sprints. |
 | OZK-18KB | Anomaly damage taken −5% (1510) | The sealed suit scales incoming anomaly damage by 0.95 before isolation. |
 | Sniper | Chambering speed +8% (1472) | Bolt-action and pump weapons cycle faster between shots. |
-| Veles | Weapon switch speed +5% (1520) | The light helmet and Sorcerer gloves already speed up aiming. The set speeds up drawing and holstering. |
+| Veles | Weapon switch speed +15% (1520) | The light helmet and Sorcerer gloves already speed up aiming. The set speeds up drawing and holstering. |
 
 Keeper uses the same cooldown stat as the old 1310 at one quarter of its strength.
 The three new modifications (1311, 1510 and 1520) have zero drop weight. They use the
@@ -59,7 +59,7 @@ The other level 3 sets keep their rewards. The three skill rewards are in
 | Duty | exoskeleton helmet, suit, gloves, boots | sight sway -10 % (1211), movement while aiming +4 % (1372) |
 | Duty “Bastion” | hood, jacket, trousers, gloves, boots | aim time −6% (1082), weapon recoil −6% (1152) |
 | Freedom | exoskeleton helmet, suit, gloves, boots | movement +2 % (1113), dispersion off the hip -6 % (1072) |
-| Monolith “Reliquary” | helmet, suit | green medkit and painkiller together cause no overdose damage (1500) |
+| Monolith “Reliquary” | helmet, suit | overdose protection when the green medkit and painkiller overlap (1500) |
 | Pilgrim | helmet, vest, container, pants, gloves, boots | [artifact power](artefacts.md#pilgrim-set) +15% (1490) |
 | Heavy armour | helmet, mask, vest, backpack, pants, gloves, boots | item depth +1 (1170, `pocket_slot_size_modifier`), blast damage -15 % (1404, srp's own) |
 | Nomad | helmet, vest, pants, gloves, boots | quiet steps +10 % (1412, srp's own) |
@@ -241,6 +241,13 @@ bots read the same float for their quiet steps and speeds (`game/driven.rs`).
 
 ## What it shows
 
+- Both the lobby and the equipment wiki use the modification's icon and the
+  property name from the game's localization. A flag can supply a localized
+  result under `srp_property_rules/<prop_id>/value_text` in
+  `gameplay/static_game_parameters.options`. The lobby table generator passes
+  that key to `SetBonusLines`. An optional `formula` names the calculator on
+  the wiki. For Reliquary, property 206 links to the overdose calculator.
+  The flag keeps its numeric value for matching and gameplay.
 - **Kit panel** (2026-12-16). The badge stays beside the helmet from the first equipped
   piece of a set that grants a bonus. The small segments under it track progress.
   Hovering shows the inventory pictures in set order. Equipped pieces have a green

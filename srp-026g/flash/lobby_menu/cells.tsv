@@ -16,3 +16,4 @@ LobbyMenu_ModifierIcons	38	31	cells/regen_delay.png	# Rations: regeneration dela
 LobbyMenu_ModifierIcons	38	44	cells/artefact_restore.png	# Pilgrim container: artifact power restored per second (190, artefact-restore-1.json)
 LobbyMenu_ModifierIcons	38	45	cells/wall_pierce.png	# weapons: wall penetration (192, wall-pierce-rolls-1.json)
 LobbyMenu_ModifierIcons	38	46	cells/green_medkit.png	# Monolith overlap protection, ampoule and shield (206)
+LobbyMenu_ModifierIcons	38	47	cells/weapon_switch.png	# Veles weapon switch speed (207)

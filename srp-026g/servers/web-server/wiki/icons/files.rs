@@ -1541,6 +1541,7 @@ files! {
     "mods/44.webp" => "image/webp",
     "mods/45.webp" => "image/webp",
     "mods/46.webp" => "image/webp",
+    "mods/47.webp" => "image/webp",
     "mods/5.webp" => "image/webp",
     "mods/6.webp" => "image/webp",
     "mods/65.webp" => "image/webp",

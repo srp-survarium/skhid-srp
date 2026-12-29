@@ -54,7 +54,7 @@ lines	124	Respawn time	respawn time	REGEN	st_srp_bonus_tip_respawn
 lines	173	Artifact recharge	recharge artifact artefact time	ARTIFACTS	st_srp_bonus_tip_artifact_recharge
 lines	171	Regeneration delay	delay regeneration regen	REGEN	st_srp_bonus_tip_regen_delay
 lines	172	Regeneration limit	limit regeneration regen	REGEN	st_srp_bonus_tip_regen_limit
-lines	206	Green medkit + painkiller	green medkit painkiller overdose	REGEN	st_srp_green_medkit_result
+lines	206	Overdose protection	overdose protection green medkit painkiller	REGEN	st_srp_green_medkit_result
 lines	175	Melee knockback	knockback melee stock	DAMAGE	st_srp_bonus_tip_knockback
 lines	178	Artifact wear per activation	wear artifact artefact	ARTIFACTS	st_srp_bonus_tip_artifact_wear
 lines	202	Artifact power	artifact artefact power strength	ARTIFACTS	st_srp_bonus_tip_artifact_power

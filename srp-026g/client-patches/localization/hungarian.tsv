@@ -4430,7 +4430,7 @@ st_srp_form_rpd_bipod_back	Villaállvány le
 st_srp_fullscreen_hint	A játék az egész képernyőt használja.\n+ Gyakran egyenletesebb kép és kisebb késés\n- Az Alt+Tab más programokra lassabb
 st_srp_graphics_preset_hint	Egyszerre több grafikai beállítást módosít.\n+ Magasabb szinten szebb a megvilágítás és részletesebbek az árnyékok.\n- Csökkenhet az FPS. Csak a minimum csökkenti a távoli részletességet.\nA felbontás, a renderelési skála és az élsimítás változatlan.
 st_srp_green_medkit_result	Nincs túladagolási sebzés
-st_srp_green_medkit_stack	Zöld csomag + érzéstelenítő
+st_srp_green_medkit_stack	Túladagolás elleni védelem
 st_srp_grenade_throw_time	Gránátdobás ideje
 st_srp_grip_slot	Markolat
 st_srp_hdr_output	HDR-kimenet

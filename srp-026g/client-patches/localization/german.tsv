@@ -4430,7 +4430,7 @@ st_srp_form_rpd_bipod_back	Zweibein abnehmen
 st_srp_fullscreen_hint	Das Spiel übernimmt den ganzen Bildschirm.\n+ Oft gleichmäßigere Bilder und weniger Eingabeverzögerung\n- Alt+Tab zu anderen Programmen dauert länger
 st_srp_graphics_preset_hint	Ändert mehrere Grafikeinstellungen auf einmal.\n+ Höhere Stufen verbessern Licht und Schattendetails.\n- Die Bildrate kann sinken. Nur Minimal senkt die Sichtdetails.\nAuflösung, Renderskalierung und Kantenglättung bleiben gleich.
 st_srp_green_medkit_result	Kein Schaden durch Überdosis
-st_srp_green_medkit_stack	Grünes Kit + Schmerzmittel
+st_srp_green_medkit_stack	Schutz vor Überdosierung
 st_srp_grenade_throw_time	Granatenwurfzeit
 st_srp_grip_slot	Griff
 st_srp_hdr_output	HDR-Ausgabe
