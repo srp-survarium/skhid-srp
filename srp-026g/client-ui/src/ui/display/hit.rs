@@ -48,7 +48,9 @@ impl Test<'_> {
         } else {
             None
         };
-        let inside = node.scroll.is_some()
+        let inside = id == self.view.stage
+            || id == self.view.root
+            || node.scroll.is_some()
             || self
                 .view
                 .measure(self.store, id)

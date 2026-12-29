@@ -242,7 +242,7 @@ impl View {
         view.notify(stage, "resize", false)?;
         view.layout()?;
         view.read_scale()?;
-        view.collect();
+        view.collect(store::Pass::Full);
         Ok(view)
     }
 

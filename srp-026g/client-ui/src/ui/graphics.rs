@@ -190,7 +190,7 @@ impl Drawing {
     }
 
     fn rectangle(&mut self, r: Rect, rx: f64, ry: f64) {
-        use DrawCommand::{CubicCurveTo, LineTo, MoveTo};
+        use DrawCommand::{LineTo, MoveTo, QuadraticCurveTo};
         let p = Position::from_pixels;
         let (x, y, right, bottom) = (r.x, r.y, r.right(), r.bottom());
         let (a, b) = (rx.min(r.width.abs() / 2.), ry.min(r.height.abs() / 2.));
@@ -201,44 +201,46 @@ impl Drawing {
             }
             return;
         }
-        // Standard cubic approximation to a quarter of an ellipse.
-        let (ca, cb) = (a * 0.44771525, b * 0.44771525);
-        self.add(MoveTo(p(x + a, y)));
-        for (start, control_a, control_b, anchor) in [
-            (
-                p(right - a, y),
-                p(right - ca, y),
-                p(right, y + cb),
-                p(right, y + b),
-            ),
-            (
-                p(right, bottom - b),
-                p(right, bottom - cb),
-                p(right - ca, bottom),
-                p(right - a, bottom),
-            ),
-            (
-                p(x + a, bottom),
-                p(x + ca, bottom),
-                p(x, bottom - cb),
-                p(x, bottom - b),
-            ),
-            (p(x, y + b), p(x, y + cb), p(x + ca, y), p(x + a, y)),
+        // A rounded corner is two 45-degree quadratic arcs. Join the
+        // diagonals in authored order, starting at the bottom right.
+        // Quantize only the final points so hit testing sees the same
+        // 1/20 pixel outline as paint.
+        use std::f64::consts::{FRAC_1_SQRT_2 as D, SQRT_2};
+        const T: f64 = SQRT_2 - 1.; // tangent of half the arc angle
+        let (l, t, r, btm) = (x + a, y + b, right - a, bottom - b);
+        self.add(MoveTo(p(r + a * D, btm + b * D)));
+        for (start, end, outward, tangent) in [
+            ((r, btm), (l, btm), (0., b), (-a, 0.)),
+            ((l, btm), (l, t), (-a, 0.), (0., -b)),
+            ((l, t), (r, t), (0., -b), (a, 0.)),
+            ((r, t), (r, btm), (a, 0.), (0., b)),
         ] {
-            if start != self.pen {
-                self.add(LineTo(start));
-            }
-            self.add(CubicCurveTo {
-                control_a,
-                control_b,
-                anchor,
+            let on_edge = |(x, y): (f64, f64), u: f64| {
+                p(x + outward.0 + u * tangent.0, y + outward.1 + u * tangent.1)
+            };
+            self.add(QuadraticCurveTo {
+                control: on_edge(start, -T),
+                anchor: on_edge(start, 0.),
+            });
+            self.add(LineTo(on_edge(end, 0.)));
+            self.add(QuadraticCurveTo {
+                control: on_edge(end, T),
+                anchor: p(
+                    end.0 + (outward.0 + tangent.0) * D,
+                    end.1 + (outward.1 + tangent.1) * D,
+                ),
             });
         }
     }
 }
 
+fn bitmap_mapping(matrix: Matrix) -> swf::Matrix {
+    let factor = swf::Fixed16::from(Twips::TWIPS_PER_PIXEL as i16);
+    swf::Matrix::from(matrix) * swf::Matrix::scale(factor, factor)
+}
+
 fn color(rgb: i32, alpha: f64) -> Color {
-    Color::from_rgb(rgb as u32, (alpha.clamp(0., 1.) * 255.).round() as u8)
+    Color::from_rgb(rgb as u32, (alpha * 255.) as u8)
 }
 
 impl View {
@@ -250,11 +252,13 @@ impl View {
                 let Some((handle, size)) = self.resolve_image(first)? else {
                     return Ok(None);
                 };
-                let m = self.matrix(arg(args, 1)) * Matrix::scale(20., 20.);
+                // Quantize in pixel space before converting the texture
+                // mapping to twips. Doing this after scaling changes UVs.
+                let m = bitmap_mapping(self.matrix(arg(args, 1)));
                 Ok(Some(Fill::Texture(
                     FillStyle::Bitmap {
                         id: 1,
-                        matrix: m.into(),
+                        matrix: m,
                         is_repeating: flag(2, true),
                         is_smoothed: flag(3, false),
                     },
@@ -378,5 +382,51 @@ impl View {
             _ => return Err(Fault::Argument),
         }
         Ok(Undefined)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn account_icon_is_a_pair_of_quadratics_per_corner() {
+        let mut drawing = Drawing {
+            fill: Some(Fill::Paint(FillStyle::Color(color(0xffffff, 0.5)))),
+            ..Drawing::default()
+        };
+        drawing.rectangle(
+            Rect {
+                x: 5.,
+                y: -1.,
+                width: 8.,
+                height: 8.,
+            },
+            4.,
+            4.,
+        );
+        let path = &drawing.paths[0];
+        let Some(Fill::Paint(FillStyle::Color(fill))) = &path.fill else {
+            panic!("missing icon fill");
+        };
+        assert_eq!(fill.a, 127);
+        assert_eq!(path.points.len(), 13);
+        assert_eq!(path.points[0].end_point(), Position::from_pixels(11.8, 5.8));
+        assert_eq!(
+            path.points[0].end_point(),
+            path.points.last().unwrap().end_point()
+        );
+        let DrawCommand::QuadraticCurveTo { control, anchor } = path.points[1] else {
+            panic!("expected the lower right arc");
+        };
+        assert_eq!(control, Position::from_pixels(10.65, 7.));
+        assert_eq!(anchor, Position::from_pixels(9., 7.));
+    }
+
+    #[test]
+    fn texture_scale_has_sixteen_fractional_bits_before_twip_conversion() {
+        let mapping = bitmap_mapping(Matrix::scale(0.5434782, 0.6097561));
+        assert_eq!(mapping.a.get(), 712_340);
+        assert_eq!(mapping.d.get(), 799_200);
     }
 }

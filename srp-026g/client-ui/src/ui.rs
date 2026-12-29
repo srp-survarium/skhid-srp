@@ -87,17 +87,17 @@ impl View {
     pub fn begin(&mut self) {
         self.left.set(MAX_CALLS);
         debug_assert_eq!(self.depth.get(), 0);
-        if self.store.get_mut().allocations >= 8192 {
-            self.collect();
+        if let Some(pass) = self.store.get_mut().due() {
+            self.collect(pass);
         }
     }
 
-    pub fn collect(&mut self) {
+    fn collect(&mut self, pass: store::Pass) {
         let mut roots = vec![Object(self.stage), Object(self.root)];
         self.timers.get_mut().trace(&mut roots);
         self.timeline.trace(&mut roots);
         self.input.trace(&mut roots);
-        self.store.get_mut().collect(roots);
+        self.store.get_mut().collect(pass, roots);
         self.timeline.retain(|id| self.store.borrow().live(id));
         self.broadcasts.retain(|id| self.store.borrow().live(id));
     }

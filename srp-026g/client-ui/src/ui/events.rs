@@ -349,25 +349,30 @@ impl View {
     }
 
     pub(in crate::ui) fn notify(&self, id: Id, kind: Name, bubbles: bool) -> Reply<()> {
-        if !bubbles && !self.listens(id, kind) {
+        // A looping timeline can replace hundreds of shapes per tick.
+        // Don't allocate a full event for each added/removed shape unless
+        // its dispatch path contains a listener that can observe it.
+        {
             let store = self.store.borrow();
             let Some(name) = store.symbol(kind) else {
                 return Ok(());
             };
-            let mut parent = self.parent(id);
+            let mut at = id;
             loop {
-                let Some(next) = parent else {
-                    return Ok(());
-                };
-                if store
-                    .node(next)
-                    .listeners
-                    .iter()
-                    .any(|l| l.direction == Direction::Capture && l.event == name)
-                {
+                if store.node(at).listeners.iter().any(|listener| {
+                    listener.event == name
+                        && if at == id {
+                            listener.direction == Direction::Outward
+                        } else {
+                            bubbles || listener.direction == Direction::Capture
+                        }
+                }) {
                     break;
                 }
-                parent = self.parent(next);
+                let Some(parent) = self.parent(at) else {
+                    return Ok(());
+                };
+                at = parent;
             }
         }
         self.emit(id, self.event("Event", kind, bubbles, false))?;
@@ -406,5 +411,54 @@ impl View {
             self.invalidation.set(Invalidation::Clean);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use store::Pass;
+
+    #[test]
+    fn weak_subscriptions_do_not_follow_a_reused_callback_slot() {
+        let mut store = Store::default();
+        let old = store.add(Node::new("Container", Body::Record));
+        store.collect(Pass::Full, vec![old]);
+        let new = store.add(Node::new("Control", Body::Record));
+        let event = store.intern("added");
+        let strong = store.add(Node::new(
+            "Function",
+            Body::Function(Callback::Native(old, "play")),
+        ));
+        let transient = store.add(Node::new(
+            "Function",
+            Body::Function(Callback::Native(new, "stop")),
+        ));
+        for owner in [old, new] {
+            for (callback, weak) in [(strong, false), (transient, true)] {
+                store
+                    .node_mut(owner.id().unwrap())
+                    .listeners
+                    .push(Listener {
+                        event,
+                        callback,
+                        direction: Direction::Outward,
+                        priority: 0,
+                        weak,
+                    });
+            }
+        }
+        store.collect(Pass::Recent, vec![old, new, transient]);
+        assert_eq!(store.node(old.id().unwrap()).listeners.len(), 2);
+        store.collect(Pass::Recent, vec![old, new]);
+        assert_eq!(store.add(Node::new("Object", Body::Record)), transient);
+        for owner in [old, new] {
+            let callbacks = &store.node(owner.id().unwrap()).listeners;
+            assert_eq!(callbacks.len(), 1);
+            assert_eq!(callbacks[0].callback, strong);
+            assert_eq!(store.text(callbacks[0].event), "added");
+        }
+        store.collect(Pass::Full, vec![new]);
+        assert_eq!(store.usage(), (3, 1));
     }
 }

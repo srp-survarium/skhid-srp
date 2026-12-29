@@ -98,12 +98,17 @@ impl Painter<'_> {
             &mut group
         };
         if node.filters.is_empty() {
-            let Some(bounds) = self.view.measure(self.store, id) else {
-                return Ok(());
-            };
-            let rect = bounds.transformed(transform.matrix);
-            if node.scroll.is_none() && rect.expand(1., 1.).intersection(visible).is_none() {
-                return Ok(());
+            // The stage and document cover the viewport. Projecting
+            // every leaf just to decide whether to enter the root would
+            // discard the benefit of the local bounds cache.
+            if id != self.view.stage && id != self.view.root && node.scroll.is_none() {
+                let Some(bounds) = self.view.measure(self.store, id) else {
+                    return Ok(());
+                };
+                let rect = bounds.transformed(transform.matrix);
+                if rect.expand(1., 1.).intersection(visible).is_none() {
+                    return Ok(());
+                }
             }
             node.filtered.take();
             self.body(id, transform, output, pass)?;

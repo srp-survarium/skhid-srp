@@ -244,29 +244,34 @@ impl View {
     }
 
     pub(super) fn set_frame(&self, id: Id, frame: usize, motion: Motion) -> Reply<()> {
-        let Some((symbol, previous, _)) = self.clip(id) else {
-            return Ok(());
-        };
-        self.update(id, |d| {
-            if let Visual::Clip(c) = &mut d.visual {
-                c.motion = motion;
+        // A playhead update does not move the display object. Placement,
+        // removal and child transforms already invalidate bounds when
+        // something in the picture changes.
+        let (symbol, previous) = {
+            let mut store = self.store.borrow_mut();
+            let Visual::Clip(c) = &mut store.visual_mut(id)?.visual else {
+                return Ok(());
+            };
+            c.motion = motion;
+            let Some(symbol) = c.symbol else {
+                return Ok(());
+            };
+            if c.frame == frame {
+                return Ok(());
             }
-        })?;
-        if previous == frame {
-            return Ok(());
-        }
-        let Some(symbol) = symbol else {
-            return Ok(());
+            (symbol, std::mem::replace(&mut c.frame, frame))
         };
         let sprite = self.art.sprite(symbol).map_err(|_| Fault::Artwork)?;
         let Some(places) = sprite.frame(frame) else {
-            return Ok(());
+            return Err(Fault::Artwork);
         };
-        self.update(id, |d| {
-            if let Visual::Clip(c) = &mut d.visual {
-                c.frame = frame;
-            }
-        })?;
+        if let Some(old) = sprite.frame(previous)
+            && old.len() == places.len()
+            && places.iter().zip(old).all(|(a, b)| Rc::ptr_eq(a, b))
+        {
+            self.queue_frame(id);
+            return Ok(());
+        }
         let mut kept = BTreeMap::new();
         for child in self.children(id) {
             let Some(before) = self.visual(child, |n| n.placed.clone()).flatten() else {

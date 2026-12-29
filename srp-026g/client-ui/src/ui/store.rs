@@ -35,7 +35,18 @@ pub(super) enum Replace {
     All,
 }
 
+// Nodes survive until a full trace or belong to the current batch. Changes
+// to an older node can make a new value reachable, including through a key,
+// bound method or child. Remember the owner on the first mutable borrow.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Age {
+    New,
+    Stable,
+    Changed,
+}
+
 pub(super) struct Node {
+    age: Age,
     pub class: Name,
     pub body: Body,
     pub fields: IndexMap<Text, V, FxBuildHasher>,
@@ -47,6 +58,7 @@ pub(super) struct Node {
 impl Node {
     pub fn new(class: Name, body: Body) -> Self {
         Self {
+            age: Age::New,
             class,
             body,
             fields: IndexMap::default(),
@@ -100,6 +112,7 @@ impl Node {
 struct Slots<T> {
     entries: Vec<Option<T>>,
     free: Vec<u32>,
+    recent: Vec<usize>,
 }
 
 impl<T> Default for Slots<T> {
@@ -107,29 +120,52 @@ impl<T> Default for Slots<T> {
         Self {
             entries: Vec::new(),
             free: Vec::new(),
+            recent: Vec::new(),
         }
     }
 }
 
 impl<T> Slots<T> {
     fn insert(&mut self, item: T) -> u32 {
-        if let Some(slot) = self.free.pop() {
+        let id = if let Some(slot) = self.free.pop() {
             self.entries[slot as usize] = Some(item);
             slot
         } else {
             let slot = self.entries.len() as u32;
             self.entries.push(Some(item));
             slot
-        }
+        };
+        self.recent.push(id as usize);
+        id
     }
 
-    fn sweep(&mut self, marked: &[bool], mut drop: impl FnMut(T)) {
-        for (i, slot) in self.entries.iter_mut().enumerate() {
-            if !marked[i]
-                && let Some(item) = slot.take()
+    fn marks(&self, pass: Pass) -> Vec<bool> {
+        let mut marks = vec![pass == Pass::Recent; self.entries.len()];
+        if pass == Pass::Recent {
+            for &slot in &self.recent {
+                marks[slot] = false;
+            }
+        }
+        marks
+    }
+
+    fn sweep(&mut self, pass: Pass, marked: &[bool], mut drop: impl FnMut(T)) {
+        let mut keep = |&slot: &usize| {
+            if !marked[slot]
+                && let Some(item) = self.entries[slot].take()
             {
-                self.free.push(i as u32);
+                self.free.push(slot as u32);
                 drop(item);
+            }
+            marked[slot]
+        };
+        match pass {
+            Pass::Recent => self.recent.retain(keep),
+            Pass::Full => {
+                for slot in 0..marked.len() {
+                    keep(&slot);
+                }
+                self.recent.clear();
             }
         }
     }
@@ -140,6 +176,12 @@ impl<T> Slots<T> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Pass {
+    Full,
+    Recent,
+}
+
 #[derive(Default)]
 pub(super) struct Store {
     objects: Slots<Box<Node>>,
@@ -147,7 +189,9 @@ pub(super) struct Store {
     symbols: FxHashMap<Rc<str>, Text>,
     pub classes: FxHashMap<Name, V>,
     pub patterns: FxHashMap<(Name, Name), V>,
-    pub allocations: usize,
+    changed: Vec<usize>,
+    since_full: usize,
+    allocations: usize,
 }
 
 impl Store {
@@ -196,9 +240,15 @@ impl Store {
     }
 
     pub fn node_mut(&mut self, id: Id) -> &mut Node {
-        self.objects.entries[id.0 as usize]
+        let slot = id.0 as usize;
+        let node = self.objects.entries[slot]
             .as_deref_mut()
-            .expect("live control")
+            .expect("live control");
+        if node.age == Age::Stable {
+            self.changed.push(slot);
+            node.age = Age::Changed;
+        }
+        node
     }
 
     pub fn field(&self, id: Id, name: &str) -> Option<V> {
@@ -215,9 +265,33 @@ impl Store {
         (self.objects.live(), self.strings.live())
     }
 
-    pub fn collect(&mut self, mut pending: Vec<V>) {
-        let mut objects = vec![false; self.objects.entries.len()];
-        let mut strings = vec![false; self.strings.entries.len()];
+    // Bound a normal pass to a small batch of transient shapes and input
+    // events. A scene change can also retire old objects. Do a full trace
+    // when the live batch grows, and periodically even for a steady scene.
+    pub fn due(&self) -> Option<Pass> {
+        const BATCH: usize = 1024;
+        if self.allocations < BATCH {
+            return None;
+        }
+        let touched = self.objects.recent.len() + self.strings.recent.len() + self.changed.len();
+        if self.since_full + self.allocations >= 128 * BATCH || touched >= 4 * BATCH {
+            Some(Pass::Full)
+        } else {
+            Some(Pass::Recent)
+        }
+    }
+
+    pub fn collect(&mut self, pass: Pass, mut pending: Vec<V>) {
+        let mut objects = self.objects.marks(pass);
+        let mut strings = self.strings.marks(pass);
+        if pass == Pass::Recent {
+            for &slot in &self.changed {
+                self.objects.entries[slot]
+                    .as_ref()
+                    .expect("changed control")
+                    .trace(&mut pending);
+            }
+        }
         pending.extend(self.classes.values());
         pending.extend(self.patterns.values());
         while let Some(value) = pending.pop() {
@@ -233,12 +307,35 @@ impl Store {
                 _ => {}
             }
         }
-        self.objects.sweep(&objects, drop);
-        for node in self.objects.entries.iter_mut().flatten() {
+        self.objects.sweep(pass, &objects, drop);
+
+        // A weak callback must be unlinked before its slot can be reused.
+        // An unchanged stable owner cannot refer to a new callback.
+        let unlink = |node: &mut Node| {
             node.listeners
                 .retain(|l| !l.weak || l.callback.id().is_some_and(|id| objects[id.0 as usize]));
+        };
+        match pass {
+            Pass::Full => {
+                for node in self.objects.entries.iter_mut().flatten() {
+                    node.age = Age::Stable;
+                    unlink(node);
+                }
+                self.changed.clear();
+                self.since_full = 0;
+            }
+            Pass::Recent => {
+                for &slot in self.objects.recent.iter().chain(&self.changed) {
+                    unlink(
+                        self.objects.entries[slot]
+                            .as_deref_mut()
+                            .expect("retained control"),
+                    );
+                }
+                self.since_full += self.allocations;
+            }
         }
-        self.strings.sweep(&strings, |s| {
+        self.strings.sweep(pass, &strings, |s| {
             self.symbols.remove(&s);
         });
         self.allocations = 0;
@@ -256,11 +353,67 @@ mod tests {
         let b = store.add(Node::new("Object", Body::Record));
         store.set(a.id().unwrap(), "value", b);
         store.set(b.id().unwrap(), "owner", a);
-        store.collect(vec![b]);
+        store.collect(Pass::Full, vec![b]);
         assert_eq!(store.usage(), (2, 2));
-        store.collect(vec![]);
+        store.collect(Pass::Full, vec![]);
         assert_eq!(store.usage(), (0, 0));
         let c = store.add(Node::new("Object", Body::Record));
         assert_eq!(store.field(c.id().unwrap(), "owner"), None);
+    }
+
+    #[test]
+    fn only_mutating_an_old_owner_can_retain_a_young_cycle() {
+        let mut store = Store::default();
+        let parent = store.add(Node::new("Container", Body::Record));
+        let owner = parent.id().unwrap();
+        store.collect(Pass::Full, vec![parent]);
+        let key = store.intern("caption");
+        let text = store.intern("Test");
+        let array = store.add(Node::new("Array", Body::Array(vec![V::Text(text)])));
+        let object = store.add(Node::new(
+            "Map",
+            Body::Dictionary(vec![(V::Text(key), array)]),
+        ));
+        store.set(array.id().unwrap(), "map", object);
+        store.set(owner, "data", object);
+        store.set(owner, "data", object);
+        assert_eq!(store.changed.len(), 1);
+        for _ in 0..3 {
+            store.collect(Pass::Recent, vec![parent]);
+            assert_eq!(store.usage(), (3, 4));
+            assert_eq!(store.field(owner, "data"), Some(object));
+            assert_eq!(store.text(text), "Test");
+        }
+        store.set(owner, "data", Null);
+        store.collect(Pass::Recent, vec![parent]);
+        assert_eq!(store.usage(), (1, 1));
+        assert_eq!(store.symbol("caption"), None);
+        let replacement = store.intern("next");
+        store.set(owner, "data", V::Text(replacement));
+        store.collect(Pass::Full, vec![parent]);
+        assert_eq!(store.usage(), (1, 2));
+        assert_eq!(store.text(replacement), "next");
+        assert!(store.changed.is_empty());
+    }
+
+    #[test]
+    fn steady_churn_schedules_a_full_pass_even_with_no_survivors() {
+        let mut store = Store::default();
+        let retired = store.add(Node::new("Panel", Body::Record));
+        store.collect(Pass::Full, vec![retired]);
+        let mut recent = 0;
+        for _ in 0..200_000 {
+            store.add(Node::new("Event", Body::Record));
+            if let Some(pass) = store.due() {
+                store.collect(pass, vec![]);
+                if pass == Pass::Full {
+                    break;
+                }
+                recent += 1;
+                assert_eq!(store.usage(), (1, 0));
+            }
+        }
+        assert!(recent > 0);
+        assert_eq!(store.usage(), (0, 0));
     }
 }
