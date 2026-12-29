@@ -8,7 +8,6 @@ use super::button::{Event, Focused, Look, Looks, State};
 use super::repeat::Repeat;
 use super::skin::{Keep, Skin};
 use crate::ui::{Clip, Item, Label, Lines, Point, Scene};
-use std::time::Duration;
 use ui_model::{Fault, Reply};
 
 /// The shortest the thumb gets.
@@ -225,14 +224,8 @@ impl ScrollText {
     }
 
     /// The clock moved while the pointer holds the track.
-    pub fn hold_track(
-        &self,
-        scene: &Scene<'_>,
-        at: Point,
-        repeat: &mut Repeat,
-        now: Duration,
-    ) -> Reply<()> {
-        while repeat.due(now) {
+    pub fn hold_track(&self, scene: &Scene<'_>, at: Point, repeat: &mut Repeat) -> Reply<()> {
+        while repeat.due(scene.now()) {
             self.turn_track(scene, at)?;
         }
         Ok(())

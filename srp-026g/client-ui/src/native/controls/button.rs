@@ -4,7 +4,8 @@
 //! Of the CLIK button it leaves out what no movie with a screen uses:
 //! groups, tooltips, a focus frame of its own, repeats, other alignments.
 use super::skin::{Keep, Skin};
-use crate::ui::{Clip, Label, Scene};
+use crate::events::PhysicalKey;
+use crate::ui::{Act, Clip, Label, Scene, Stroke};
 use ui_model::Reply;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -30,6 +31,17 @@ pub(crate) enum Event {
     KeyDown,
     KeyUp,
     Enable(bool),
+}
+
+impl Event {
+    /// What a key does to a button that has the focus.
+    pub fn of_key(stroke: Stroke) -> Option<Self> {
+        match (stroke.key, stroke.act) {
+            (PhysicalKey::Enter | PhysicalKey::Space, Act::Down) => Some(Self::KeyDown),
+            (PhysicalKey::Enter | PhysicalKey::Space, Act::Up) => Some(Self::KeyUp),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
