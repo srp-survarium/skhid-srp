@@ -17,9 +17,7 @@ by the models removed before them.
 
     python3 make_no_crates_edits.py --live <folder>
 
-<folder> holds the FFA configs and their projects as the manifest's rows above the list leave
-them: release/build_content.py's edits/no-ammo-crates-1.json/live (the list's `_inputs` brings
-the configs there).
+<folder> holds the FFA configs and their projects as players have them (srp-game-data get).
 """
 import argparse
 import math

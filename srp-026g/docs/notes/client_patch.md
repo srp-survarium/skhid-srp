@@ -1021,7 +1021,7 @@ The owner's request: the armour camouflages on the regular weapons, painted wher
   - **The change.** Patch 47's fill names the camouflage's diffuse and `_smap` and no `_nmap`. The Rust patch `weapon_camo` (`rust/patches/src/weapon_camo.rs`, patch 44's part in the baker; `bake.own_camouflage`, a lohook of 0x12E124's `mov edx,[ebp+eax*4-4Ch] / mov edi,[ebp+10h]`, seven bytes, no relocation) sends a weapon's bake with no name for the type to 0x12E25A's side (no camouflage texture, no `_aoac` asked for), and leaves any other bake as it was. A weapon's bake is one whose files' name (+7A8h) begins `srpw` (`vostok::baker::Asker`): patch 44's own name. So a painted weapon's `n` bake asks for nothing and fails as its `f` does (two "cook of '' [class 107] failed" a surface), and its normal is the model's; with a decal the `n` bake is the decal's alone.
   - **A weapon's own `_camo` files.** Without the hook an empty name on a weapon would take `<diffuse>_camo...`, which some weapons have as other things (the premium paints, `sks_camo_nmap`: `weapon-camo.md`): a weapon with a decal and no camouflage did so until this change (all three names empty).
   - **The baked folder.** Bake format 2 (`bake_cache.rs`): every folder is deleted once, so no `srpw1_*n.dds` with the weave is loaded in place of a bake.
-  - **A character part's own layer only when the game data has it** (2026-12-10, `missing-textures.md`) — PROVEN in the code (0x12E0DB..0x12E25A, on_textures_loaded 0x12E632, 0x328D30); built and its Rust tests run; not run in a game. A part that bakes with no camouflage (`camo_available`, or a decal) asked for `<diffuse>_camo`, `_camo_nmap` and `_camo_smap` in every bake; the STK2 outfits, the exoskeleton bodies, the 16 `_prem` looks and three stock pieces have none (or not all), so each bake logged up to three `cook of 'resources/textures/<diffuse>_camo....dds' [class 5] failed` (the owner's logs of 2026-12-08/09: some 5000). Now `bake_cache`'s start reads every archive's file table (resources.db's 10 MB too, the patches' as before) and keeps the keys of the textures under `textures/` named `*_camo`, `_camo_nmap`, `_camo_fmap` or `_camo_smap` (409 in revision 90's data; a folder link there, an archive not read or more than 2048 of them: none kept, every one asked for as before). At `bake.own_camouflage` a character's bake (not `srpw`) whose own texture of the type is not among them goes to the new exit `mask_only` (0x12E1C8, the site row): EDI the diffuse's name ([ebp+10h], as 0x12E1B9 leaves it), the `_aoac` alone asked for. The game's own request of the missing name had failed and on_textures_loaded skips a failed result ([ebx+28h] not 0, 0x12E632: the results and the requests' records walked together, 2E0h and 160h apart), so the bake's inputs, its bytes and its files' name are the same: no new bake format (BAKE_CODE_HASH set again). At 0x12E1C8 0x328D30 reads EDI, ESI (written at 0x12E1D5) and its pushed suffix, keeps ECX; EAX, EBX and EDX are written before they are read; the stack's depth differs from the game's path (its alloca of the first name at 0x12E13E), as it does for every join of 0x12E25A, and the frame (EBP) is the same.
+  - **A character part's own layer only when the game data has it** (2026-12-10, `missing-textures.md`) — PROVEN in the code (0x12E0DB..0x12E25A, on_textures_loaded 0x12E632, 0x328D30); built and its Rust tests run; not run in a game. A part that bakes with no camouflage (`camo_available`, or a decal) asked for `<diffuse>_camo`, `_camo_nmap` and `_camo_smap` in every bake; the STK2 outfits, the exoskeleton bodies, the 16 `_prem` looks and three stock pieces have none (or not all), so each bake logged up to three `cook of 'resources/textures/<diffuse>_camo....dds' [class 5] failed` (the owner's logs of 2026-12-08/09: some 5000). Now `bake_cache`'s start reads every archive's file table (resources.db's 10 MB too, the patches' as before) and keeps the keys of the textures under `textures/` named `*_camo`, `_camo_nmap`, `_camo_fmap` or `_camo_smap` (409 in revision 90's data; a folder link there, an archive not read or more than 2048 of them: none kept, every one asked for as before). At `bake.own_camouflage` a character's bake (not `srpw`) whose own texture of the type is not among them goes to `no_layer` (0x12E25A) as a weapon's does: no camouflage layer, and since 2026-12-23 no `_aoac` either (before, the exit `mask_only`, 0x12E1C8, asked for it alone; the 32 helmets with a decal and no mask logged three failed cooks a bake). bake_decal_composition.ps reads the mask only for a camouflage, so the bake's bytes and its files' name are the same: no new bake format (BAKE_CODE_HASH set again). A part with no decal either is not asked to be baked at all: patch 497 (README), whose site `bake.part` is 0x1298EB in bake_decals' loop.
   - **Checked:** `check_weapon_camo_026g.py` (the names; the site from 0x12E11B on a weapon's and a character's d, n and s bake with no name, a null name and a name, the original and the build: the weapon's without a name at 0x12E25A with the registers, flags and stack as at the test, every other case the original's), `check_weapon_decals_026g.py`, `check_bake_cache_026g.py`, `check_hooks_026g.py`, `cargo test`.
 
 ### 3.42 A weapon's upgrade window shows the weapon in the air above the workbench (written 2026-10-21, README patch 45, the next release's revision) — PROVEN in the code and the scene's data, the handlers, the camera's tick and mt_draw's two sites run with Unicorn; not run in a game
@@ -1432,7 +1432,7 @@ So of what the game logs, the dominant wait is the client's own send tick (a qua
 
 `needed` (0xA4256D3 as built, 32 bytes) is right after the "Cannot open" text and before the state's address that ends the .bin; a register `bt` on memory takes the bit string from that byte (n 1..255, so bytes 0..31). The probe runs n from 1 up before anything is queued, so the first required patch missing stops the game before any mount, with the error CreateFileA gave (2; 3 when a folder of the path is missing). Nothing else of patch 27 changes: a required patch that is there is mounted as any; one that is there and not required too; a missing one not required is skipped.
 
-**The build:** the checked-in .bin's bitmap is zeros (`patch_026g.py` checks it, and the text before it), so a build without `--required-patches=` requires nothing. With it, `build()` writes `required_bitmap(numbers)` into its copy of the .bin; only those bytes and the PE checksum differ (selftest check 49). `required_patches_of(exe)` and `release/lib.sh`'s `exe_required_patches` read it back by finding the text (once in the exe) and the 32 bytes after it. A release: `release/build-zip --patches <list>` passes the numbers of every row of the offered-patch list (release.sh gives it its list after `upload-patch` added the new patch), checks both exes; `release.sh` and `release/deploy` refuse a ZIP whose exe requires other patches than the server data offers.
+**The build:** the checked-in .bin's bitmap is zeros (`patch_026g.py` checks it, and the text before it), so a build without `--required-patches=` requires nothing. With it, `build()` writes `required_bitmap(numbers)` into its copy of the .bin; only those bytes and the PE checksum differ (selftest check 49). `required_patches_of(exe)` and `release/lib.sh`'s `exe_required_patches` read it back by finding the text (once in the exe) and the 32 bytes after it. A release: `release/build-zip --patches <list>` passes the numbers of every row of the offered-patch list (`release/build-game` gives it the list with the release's new patch), checks both exes; it and `release/publish` refuse a ZIP whose exe requires other patches than the server data offers.
 
 **Builds** (this branch, on main 7f010cc1, no server): the default build `8f75d355eda63a17d7afc83dd99ecff7d368e07801771c1f5e72f7d62c84c27b`; with `--required-patches=12,14,17,19,20,21,22,23,24,25,26,27` (revision 27's list) `33c7cba9bb1e1558b97ef43be5296f45d963174f7597f21c6f5a6e76ac3c0cc6` (12 918 392 bytes each).
 
@@ -2063,7 +2063,7 @@ A 10v10 bot match of revision 47 stopped every game in it: the dump's thread ass
   New engine row: `engine_discard_playing_order` (0x2717E0, stdcall). New fields: network_client `game` (+14h), `play_state` (+1F1C60h), game_world `loading` (+4E20h), lobby_client `status` (+1E5790h), the frames `close_match_frame` (reason, EBP+8) and `match_ready_frame` (client, ESP+18h).
 - **Each state** (PROVEN in the code; the check's runs):
   - the handshake: `31` once; nothing else (no world exists; game_world::unload of a world never loaded in the session hands 0x22140 the world's scene reference, 0 before the first load, 0x1F8C83..0x1F8C8E: not proven safe, so not done). srp's 0x85 00 then hides the match making; the lobby scene was the active one throughout;
-  - a level loading: the close waits for the load's end, then the reason's own close. srp's 0x85 00 before the load ends: the load goes on and closes as a timeout (or the reason that came first);
+  - a level loading, also while the loading screen waits for the textures with the core set (patch 499, 3.161; `ReadyMatch` and `Closing` ask the world's loading flag first): the close waits for the load's end, then the reason's own close. srp's 0x85 00 before the load ends: the load goes on and closes as a timeout (or the reason that came first);
   - loaded, no first world (NoWorldToJoin, NoWorldToResync after a new connection, a 0xEA farewell, the menu's leave): the reason's own close at once, as a played match's;
   - played (1, 2, 3, a resync): unchanged; closed: unchanged.
 - **Why not end a loading level** (the alternative not taken): the resource queries have no cancel, their callbacks (on_project_loaded with on_match_ready bound to the client) run whatever happens; the game's own abort is the lobby status 0 at the load's end, and it leaves the loading screen up on the lobby scene (show_loading_screen(false) is only lobby_menu::on_deactivate's, a scene switch that the abort does not make). Letting the load finish and closing then is the game's normal end of a loaded match: a scene switch to the world and back, every step one the game makes after any match.
@@ -2232,7 +2232,11 @@ The owner, 2026-11-09: exact 0.21 rain on Vostok Radar Station v0.21 (`v021d_lev
 - **What changes:** what the 0.21 maps' frames draw. Nothing a match computes; no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
 - **Checked:** `check_rain_v021d_026g.py` (Unicorn 2.1; with the 0.21d exe for the drop parameters; the god-rays pass's entry for both stages, marked and not) under `align_probe_026g.py`; the self-test's test_writes, test_rust_hooks, test_rust_code and test_call_shapes on the default build; `check_lamps_026g.py` (the project sites' chain); the patch crate's tests and Clippy. **Not run in a game.**
 
-### 3.112 The console command `collision` (written 2026-11-16, README patch 156, the next release's revision; only in private rooms and replays 2026-11-28; the rules: `collision-view.md`) — PROVEN in the code, the registration, the console's execute, update_camera over a made-up physics world (shapes laid out as the game's), the two options reads and the render site run with Unicorn in both exes, the BVH query stubbed; not run in a game
+### 3.112 The console command `collision`
+
+Patch 156, introduced 2026-11-16 and limited to PIN rooms and replays on 2026-11-28.
+See [collision view](collision-view.md) for controls and [the work log](../RUST-CLIENT-WORK.md)
+for local play and automated checks.
 
 The owner, 2026-11-16: a console command that shows the invisible collisions and the collisions in general, each group in its own colour. The first build drew the broadphase's boxes; after playing it: "this doesn't give people idea on what is collision and where". It now draws the shapes themselves as lines. Then (the same day): names for the filters ("why 2 a and 8, those are not good UX?"), each filter showing what stops it, and the options printed when it is turned on. `collision` turns it on (every group) and off; `collision walk` shows what stops walking (the walk group 2 and the solid group 0Ah), `collision shot` what stops bullets and the camera (shot 8 and solid), `collision solid` the solid group, `collision anomaly` the damage zones; the name shown again turns it off, another switches. 2026-11-17 (after revision 63): `fill` after any of them (or alone) fills the surfaces too, to find holes, and the room is twice as large (131072 lines).
 
@@ -2250,8 +2254,28 @@ The owner, 2026-11-16: a console command that shows the invisible collisions and
 - **The patch** (`rust/patches/src/collision_view.rs`, `collision_view.toml`; `vostok::world::PhysicsWorld::for_each_object` and `CollisionObject::{pose, shape}`, `vostok::shape`, `vostok::debug_lines`, `vostok::geometry::{Aabb, Pose}`; `vostok::console::Line`, moved from patch 133): `configs.start` (order 9) registers the command as patch 133's (the copy `collision_view_methods_vtable`); `camera.viewed` (order 2, patch 133's order 1) makes the lines; `render.debug_lines` draws them (`engine_draw_triangles`, `engine_draw_lines`); the copy `collision_view_triangles_vtable` and `on_triangle` are the mesh query's callback (`engine_process_all_triangles`). hooks_026g.py: two patches' copies of one vtable slot are not a chain and do not overlap (a vtable hook writes only its own copy); the hook types TriangleSink, Triangle and u32. About 13 KiB of patches.code and the two pointers; the arena 0x14144C bytes of its 0x180000.
 - **Only in a private room's match or a replay** (the owner, 2026-11-28: "collision fill only works in private lobbies", then: the line view must not be allowed everywhere either; the rule: `collision-view.md`, "Where it works"). The whole command, every filter, lines and fill. The server says it: srp's block after the options gets the entry 8, one byte 1 (`static_info::SRPX_PRIVATE_ROOM`, `Privacy::PrivateRoom`), in every 0xE4 of a match the lobby made for a room with a PIN (`MatchKind::PrivateRoom`, and `MatchKind::WithBots(BotsFrom::Room)`, told from Play vs Bots' `WithBots(BotsFrom::Play)` for it: paid alike, as against bots), its late joiners' too (`registry::privacy`); `srp-validate`'s options check and the server's reader take it once, of that one value, in any mode. Two more lohooks, order 8 after the other patches' at the two options reads: `static_info.options_read` reads the entry (an entry of another tag or length stepped over, a cut one ends the block, as every patch reads the block), `replay.options_read` makes the match shown a replay. The state's third part, `Shown` (Public, PrivateRoom, Replay; Public until the first options are read), is what the last options read say. A request that would turn the view on or switch its filter where `Shown` does not allow it is refused (`collision: only in private rooms and replays`; no rooms made for it; `Collision::asked`); turning it off and the usage are as anywhere. No read is made there (`next_read`). An options read that changes whether a view on is allowed starts it again (nothing of the last read shown; a read out is dropped when it comes back): read, with its legend, once allowed; to a match that does not allow it, `collision: only in private rooms and replays: nothing drawn in this match`. A live game's spectator is the live match's (network_client): its options are a match's. Older exes step over the entry (no patch refuses an unknown tag; the client's 0xE4 check bounds only the LZMA2).
 - **Players and artefact places** (2026-12-06, the owner: "add two more collision commands, one for players and another one for artefact spawns and artefacts"; the rule: `collision-view.md`, "Players and artefact places"). Two more names, never part of `collision` alone, each read again every frame (`Filter::live`: a read at every `camera.viewed` instead of one at 0.5 m of movement), behind the same rule as the rest (private rooms and replays). **`players`** (PROVEN in the code, `collision_world.md` section 3): the world's objects whose broadphase group is 824h (the character controller's ghost, a capsule (0.38, 0.52); what his walk sweeps) or 40h (the hit model's bt_animated_rigid_body, a compound that follows the bones; what bullets' rays meet), the same walk of m_collisionObjects and the same shapes as the level's; neither body of the player whose controller's box holds the eye is drawn (the camera's own in the first person; his hit model the one whose box's middle that box holds). The hit model's compound (new_compound_shape_from_hit_targets_config 0x71080) is the config's 19 hit targets, each a joint compound of one shape (new_bt_element_joint 0x70F40), then one bare btSphereShape of radius 1 (0xA70884) at (0, 0.9, 0) (0x71264..0x712F8, create_bt_primitive's allocation; not in 0.10b's), its bound: the body's broadphase box is 2.39 x 2.04 x 2.39 m in a game, the sphere's. It encloses every target, so no ray test could name a target if it answered for it: it is left out, and only the joints are drawn, their lines 8 cm nearer the eye (the targets lie under the model's surface). **`artefacts`** (PROVEN in the code): an artefact has no body; it is taken by a use on its container, a usable_object whose collision geometries the use's ray meets (detect_usable_object 0x2D84C0). The loaded project's anomalies are its vector at +1D8h..+1DCh (project_cooker_simple::on_anomalies_loaded pushes each generic_anomaly_core, 0x22EC36: the resource less 10h, the core itself, as its constructor 0x31ADF0 lays it out); an anomaly's containers its +140h..+144h (spawn_artefact 0x31B70B); a container's geometries +38h, their count +3Ch (usable_object::load 0x2F8257..0x2F8270, each a collision_geometry: its ghost +18h, the ghost's Bullet object +18h, as a damage zone's), its artefact +4Ch (0 none; set_artefact 0x31C930 from the spawn, transfer_artefact 0x31C8FD at the take) and +65h, 1 while its anomaly has it in the world (activate 0x31B500, only for an anomaly that spawns artefacts, +124h; deactivate 0x31B57F). The artefact's state +280h is 1 from the spawn (start_spawn_in_container 0x313522) until its spawn time ran out (tick 0x313258 makes it 2), and can_use (0x31C6EC) needs 2: the three colours. `vostok::world::{for_each_artefact_place, ArtefactPlace, PlaceState}`; the fields in `fields_026g.tsv` (the anomaly's two container fields now typed). **Seen in a game** (2026-12-06, headless, a replay of a live Vector Laboratory match): both kinds as described; a moving player's lines a frame or two of his movement apart from his drawn model (the bodies are read on the game's thread, newer than the frame the render thread draws), on each other with the replay paused; the place with an appearing artefact (orange) not seen.
+- **Fixed points** (2026-12-21). The camera hook reads the player's current world core and
+  its rule vector (+18824h..+18828h) during a permitted read. Only vertices cross to the renderer.
+  `vostok/world/map_points.rs` identifies the rule and reads the native layout.
+  `collision_view/points.rs` draws it. The three filters use map-wide depth-tested markers
+  and share the existing buffer. Plain `collision` includes them inside its current radius.
+  - **Player spawns.** The three arrays of the respawn rule (+188h..+190h, counts
+    +194h..+19Ch) have stride 38h. The point's +8 is the feet position, +14h the yaw passed
+    at 0x316E68. The loader gets the angle from 0xEE370 after create_rotation. Both checkers
+    (+28h/+2Ch) use the sensor geometry slots at +14h with count +18h, allocated by 0x307700
+    and resolved by 0x307790. The spheres use +30h and +34h (0x2F4800). The additional team
+    cylinder uses the constants of patch 414.
+  - **Research.** Native type 5 and a read config at +134h identify the inline
+    `research_rule::Params` at +138h. Both offsets are asserted by `research_arena::Rule`.
+    Each part is placed using its own centre and axes, independently of the unit marker.
+  - **Battery spawners.** Both rule classes have the candidates at +148h..+14Ch. The
+    rule chooses a subset at +120h. 0x2F2230 writes the item's transform at spawner+18h
+    and its translation at +48h. Timed matches put only the stations in play into the
+    candidate list (0x314D50). The five station flags at +1DCh are in project order
+    (0x315250, 0x315090). The view also reads the station positions and resolves disabled
+    stations' attached spawners by name from the loaded project.
 - **What changes:** one more console command and two lohooks that check a lock a frame; two at the options reads. Nothing a match computes; no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
-- **Checked:** `check_collision_view_026g.py` (Unicorn 2.1.4): `collision` registered once (the original: unknown command), its vtable's slots; `collision` on with the options' four lines, the room VirtualAlloc'd once (4 MiB twice, 64 KiB and 128 KiB), the census a line a group over a made-up world (a turned box, a compound of a sphere, a cylinder, a capsule and a mesh, a mesh; a hit model of group 40h with the static flag, a controller, a battery, a moving walker object, a far one, a shape of type 24, an object with no proxy); processAllTriangles asked for each mesh with the eye's box (20 m) in its space, through a callback whose vtable is the copy (btConvexTriangleCallback's RTTI and destructor, processTriangle ours), its stand-in calling processTriangle as processNode does; the render site's span then calls draw_lines once with the system renderer, technique 0 and indices 0..n: the box's 12 edges at its turned corners, the sphere's 36 lines on its radius, the cylinder's 28, the capsule's 52, the near triangles' edges of both meshes and not the far one's, each in its group's colour in the game's frame; once; the span's registers as the original's; a strip 15 m away drawn (its shared edge once), a triangle 26 m away not; `collision shot` (shot and solid), `collision 8` the usage and the options, `collision walk` (walk and solid), again off, `collision solid`, `collision` on and off; `collision walk fill`: one draw_triangles with the system renderer and override 0 before the lines, the walk box's 12 face triangles and the solid mesh's near 2, the indices each triangle both ways round, alpha 77, the box's floor and ceiling full green and its sides 40 %; `collision fill` (every group filled, the options with it), again off; the options reads run whole (process_static_match_info from its pushes through the game's own match_options::deserialize past the site, a replay's chunk 1 to its `ret 8`, check_blackout_026g's runs at addresses of the check's own): before any options `collision`, `walk`, `anomaly`, `fill` and `shot fill` refused, nothing turned on, no room made, the usage as before; after a public match's options (a block without the entry) refused; after a private room's (the entry after an unknown tag) every check of the view; a filled view then given a public match's options says so once, reads and draws nothing, another filter refused; another public match's says nothing; a replay's brings it back filled; a private room's after it keeps it with no read; the entry of value 0 is a public match's; `collision fill` there turns it off. A frame of more than about 7 000 lines cannot be run there: Unicorn re-executes a store of push's and loses the carry of the bounds check's compare before it (a false panic, the same at any address, any TCG buffer size); so the cap's step-down (`frame`) and the 32768-vertex draws (`LineBuffer::line_chunks`, `triangle_chunks`) are the crate's tests. `cargo test` and `cargo clippy --all-targets` of the patches crate, check_engine_026g.py (the new library rows), check_hooks_026g.py, check_console_where_026g.py and the checks sharing configs.start pass. **Not run** in a game: the real BVH query over a game mesh, the lines themselves (colour order, depth test, the look, the cost), a replay, a spectator.
+- **Checked:** `check_collision_view_026g.py` (Unicorn 2.1.4): `collision` registered once (the original: unknown command), its vtable's slots; `collision` on with its options, the room VirtualAlloc'd once (4 MiB twice, 64 KiB and 128 KiB), the census a line a group over a made-up world (a turned box, a compound of a sphere, a cylinder, a capsule and a mesh, a mesh; a hit model of group 40h with the static flag, a controller, a battery, a moving walker object, a far one, a shape of type 24, an object with no proxy); processAllTriangles asked for each mesh with the eye's box (20 m) in its space, through a callback whose vtable is the copy (btConvexTriangleCallback's RTTI and destructor, processTriangle ours), its stand-in calling processTriangle as processNode does; the render site's span then calls draw_lines once with the system renderer, technique 0 and indices 0..n: the box's 12 edges at its turned corners, the sphere's 36 lines on its radius, the cylinder's 28, the capsule's 52, the near triangles' edges of both meshes and not the far one's, each in its group's colour in the game's frame; once; the span's registers as the original's; a strip 15 m away drawn (its shared edge once), a triangle 26 m away not; `collision shot` (shot and solid), `collision 8` the usage and the options, `collision walk` (walk and solid), again off, `collision solid`, `collision` on and off; `collision walk fill`: one draw_triangles with the system renderer and override 0 before the lines, the walk box's 12 face triangles and the solid mesh's near 2, the indices each triangle both ways round, alpha 77, the box's floor and ceiling full green and its sides 40 %; `collision fill` (every group filled, the options with it), again off; the options reads run whole (process_static_match_info from its pushes through the game's own match_options::deserialize past the site, a replay's chunk 1 to its `ret 8`, check_blackout_026g's runs at addresses of the check's own): before any options `collision`, `walk`, `anomaly`, `fill` and `shot fill` refused, nothing turned on, no room made, the usage as before; after a public match's options (a block without the entry) refused; after a private room's (the entry after an unknown tag) every check of the view; a filled view then given a public match's options says so once, reads and draws nothing, another filter refused; another public match's says nothing; a replay's brings it back filled; a private room's after it keeps it with no read; the entry of value 0 is a public match's; `collision fill` there turns it off. A frame of more than about 7 000 lines cannot be run there: Unicorn re-executes a store of push's and loses the carry of the bounds check's compare before it (a false panic, the same at any address, any TCG buffer size); so the cap's step-down (`frame`) and the 32768-vertex draws (`LineBuffer::line_chunks`, `triangle_chunks`) are the crate's tests. `cargo test` and `cargo clippy --all-targets` of the patches crate, check_engine_026g.py (the new library rows), check_hooks_026g.py, check_console_where_026g.py and the checks sharing configs.start pass. **Not run** in a game: the real BVH query over a game mesh, the lines themselves (colour order, depth test, the look, the cost), a replay, a spectator.
 
 ### 3.83 Ctrl+V pastes into the console's line (written 2026-11-17, README patch 157, the next release's revision; the rules: `console-paste.md`) — PROVEN in the code, the text edit made and every key taken through its own bindings with Unicorn in both exes, Windows' clipboard stubbed; not run in a game
 
@@ -2626,6 +2650,11 @@ and then; London (v0.32) day_8 at -4.96 14.06 -19.69: the overhead concrete's un
   pool has a free slot (the slot reserved, the request's mips and size made that size), and the
   next batch asks the full size again. A request with no such size, or for fewer mips, goes on
   as stock.
+- **Whose the slots are** (2026-12-22): the made slots' budgets and the sizes a hidden lobby
+  keeps are one owner's, by what the player sees (`texture_pool::SLOTS`; `lobby-dress.md`, "The
+  slots belong to what is on screen"). They are the match's from its built match on, under the
+  loading screen (patch 499, 3.161). A texture left below the size it asks is a warning of the
+  game's log without any switch, and a line says how many are when a map has loaded.
 - **`SKHID_TEXTURE_STREAMING_LOG=on`** (read once): each such request in `srp_patches.log`, once a
   texture while what it wants and gets stays the same: `texture_pool: <path> wants WxH/mips
   (format) from WxH/mips: its pool N slots, N reserved, occupied by N of the scene's, N baked and
@@ -4554,6 +4583,42 @@ they sharpen every cascade but keep the steps. The cascade extents
 (`calculate_matrices` 0x174240, from the camera's `sun_cascade` +10Ch) were not
 read further.
 
+**Local lights' shadows** (2026-12-22; read in the exe and the data; the owner, playing the
+ported Fort and London (v0.32) at Distance detail Maximum: the torches' and lamps' shadows "appear
+when I am ~8m close", "lamps on london 0.30 have the same problem"; issue #4475).
+`stage_lights::render_to_hw_shadowmap` (0x190980), in a face's caster loop:
+
+```
+0x190E33  mov ecx,[edi+3Ch] / cmp byte [ecx+116h],0     the model takes the cull (its constructor's 1;
+                                                         0 only for players and grenades: 1000)
+0x190E49  movss xmm0,[edi+58h]                           the caster's screen factor: the camera's
+0x190E4E  movss xmm1,[edx+368h]                          the light's min_screen_factor_for_shadow_casting
+0x190E56  comiss xmm1,xmm0 / ja 0x190ED8                 smaller: left out of the face
+```
+
+- The screen factor (`calculate_screen_factor` 0x158D80, for the camera's surfaces) is the box's
+  largest extent on the camera's screen, at most 1, times 100: about 50 x size x 1.57 / distance
+  for a 65 degree view. It depends on the camera's distance alone.
+- The threshold: fill_light stores the light's props +ACh at +368h (0x1BDB50); an authored light's
+  `min_screen_factor_for_shadow_casting` (`load_props_impl` 0x34FE96, 1.0 when it has none), a
+  particle light's `MinScreenFactorForShadowCasting` (`particle_action_light::load_impl` 0x370166,
+  +1D8h, handed on by `update_when_position_ready` at 0x36E4D0).
+- 0.21d has neither the key nor the test: its loop (`render_to_hw_shadowmap` 0x114271,
+  0x1144F2..0x1145C9) has the same type, material and hi-Z tests and draws every other caster.
+  0.30a3's exe has the key.
+- What it does: at 5 (0.26g's `fx/lights/oil_lamp` and `fx/lights/torch`, which the port's
+  `srp/v021d/torch` copied with its shadows switched on) a caster joins the shadow only within
+  about 15.7 x its size (a 0.6 m crate edge at 10 m), and leaves it beyond. A light with static
+  shadows (the Fort's torches) draws a face once and keeps it, redrawn only near the light
+  (renderer-026g.md 4.3): the face holds what the camera's distance let in at its first draw, and
+  the casters come in at the redraw within the light's range + 1 m.
+- `detail_light_shadow_threshold` (0x190E4E, the 8-byte `movss`): Normal the light's threshold,
+  High 2/3 of it (as the sun's), Maximum 0, every caster (the factor is never negative). Each kept
+  caster is one more depth draw into the face's 64 to 256 texel map; a kept face draws once.
+  Not measured in a frame.
+- Not changed: the hi-Z test after it (0x190E5B..0x190E71) still leaves out of a face drawn every
+  frame a caster the camera's occlusion called hidden (patch 436 lifts it for kept faces only).
+
 Grass regression coverage now starts before the distance rejection and executes
 the complete draw-time selector and surface fetch, including reference counts,
 Normal parity, Maximum LOD0, missing LOD0, distance and projected-size descriptors,
@@ -5429,6 +5494,9 @@ that more often". The program and its pack are resource-porter's (`shaders/forwa
     0x1CD1B6, the pushed PS slot at [esp], `compile_begin_frame.pixel_shader`) gets `to` when the
     pass's family is `from`. Every material effect's every pass goes through compile_begin, so a
     new effect class needs no new hook for its program.
+  - `srp_pixel_shaders` is a table keyed by original PS family. Its values are the replacement
+    family names. One lighting effect can select both a probe and a direct light program. The singular key takes precedence when present.
+    Each pass performs one lookup with its original family. A replacement is never looked up again.
   - `srp_constants`: an array of `{ name, value = [x, y, z, w] }`, sent with set_constant<float4>
     (0x1A8900) at compile_begin's epilogue (`material.begun`, 0x1CD361: the five pops before
     `ret 18h`, where the cache pass's jne and the build's fall-through meet; EBP the compiler,
@@ -6052,6 +6120,11 @@ read only the reader and the client's match wrapper; not run); the unpack buffer
 bound world and tail together (the server keeps to it: `carrying_snapshot_payload`).
 
 ### 3.130 A bone's layers mixed from the animations that reach it, found once (written 2026-12-05, README patch 296) — PROVEN in the code and under Unicorn; measured in a replay; not played
+
+This section records the original layer change. The later
+[track preparation and sampling work](performance-026g.md#animation-and-loading)
+uses the same mixer and join. Its clip and pose comparisons are separate from
+the replay timings below.
 
 **The mix** (PROVEN, read in the exe; 0.10b's `bone_matrices_computer.cpp` for the names).
 bone_matrices_computer::computed_local_bone_matrix (0x3B23A0, stdcall: the computer, the out
@@ -7114,6 +7187,127 @@ PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half
   at a change alone, and Courier (patch 109) brings the artefacts of the kit the place was in along. The next kit is
   3.158's.
 
+### 3.160 Free flight in a PIN room (patch 441, 2026-12-20)
+
+After spawning in first person, enter `demorecord` or `demo_record` in the
+console and close it. The command toggles the camera. Either spelling accepts
+`on` or `1` and `off` or `0`. Esc returns to the player. `demo_play` replays
+the camera's last flight in the same live match. See [Rooms](rooms.md)
+for the controls. The camera path stays in local memory. The character
+remains in place and subject to damage and inactivity rules.
+
+- Patch 156 already reads the server's PIN-room entry in the static options.
+  The two views share that read. A live match needs a complete `SRPX` block
+  with exactly one tag 8 of length 1 and value 1. Bots make no difference.
+  Replays keep their collision view and have no flight permission. Each
+  options read, match finish, scene deactivation and match close ends a
+  previous flight or request and releases the path.
+- The game registers `demo_play` at 0x1E9804 (object 0xA2B3E08, kind 1).
+  The console uses mask 2. At 0xEBAA4 patch 441 handles this object's
+  mask-2 requests in PIN matches and returns at 0xEBB9A. The original
+  startup command, its arguments and other commands follow native dispatch.
+  There is no second alias or duplicate console entry.
+- The free camera's transform at +44h supplies a pose after input. Each
+  sample uses the frame clock at game+584Ch in milliseconds. One MiB
+  holds 32,768 poses and times. A long flight thins older samples, and
+  pauses retain their endpoints. Starting another flight reuses that
+  space. If the allocation fails the player can still fly.
+  Playback interpolates position linearly and rotation with shortest-arc
+  normalized quaternion interpolation. It writes that same transform
+  before the director reads it. One final frame is shown before the next
+  tick returns input. A native camera switch takes priority throughout.
+- The command and the game world's Esc handler request a switch. At
+  `demorecord.tick` (0x1F780C), the active camera has consumed its input
+  in `base_game_scene::tick` (0x23DCD1). Dispatch is over. A live local
+  player's first-person camera must still be current. The transition clears
+  turn, actions and wheel but leaves the last submitted mask at +344h for
+  `input_changed` (0x1F64C0). A held action then gets a release on the
+  ordinary input path at 0x1F7923.
+- Mode 1 and the mode change byte follow `switch_to_free_fly_camera` through
+  0x1F82C2. Call `camera_director::switch_to_camera` (0x243510) directly
+  because the following call at 0x1F82D4 clears the effects presenter's player.
+  The director transfers input to the world's own free camera (+4D50h).
+  Keep the original transform on activation so that looking up or down
+  still gives an orthogonal view before the first movement.
+- Revision 116 omitted the rest of the switch. Activation stops the free
+  camera's old effects (0x2499F7), leaving the view without the map's
+  environment. The project cook queries `game_object_type = environment`
+  (0x22CB34), stores its emitter at project+1E4h (0x22EE2D) and
+  `set_game_project` holds it at world+1D8Ch (0x1F844D). After switching,
+  follow 0x1F82DA..0x1F8352 once. If present, emit the track and play it on
+  free camera+98h using the current frame time (game+584Ch) and the world's
+  listener (+4D34h). The caller drops its temporary reference. The game
+  updates the track while this camera is current (0x1F7FAF) and stops it
+  on deactivation (0x249A1A), including when a native switch takes over.
+- The camera uses physical keys. At `demorecord.binding` (0x249503) use the
+  held event even for a toggle binding or a key for which the binder wrote
+  no value. The game's tick (0x249A30) moves the camera. `where` and
+  `collision` use that camera's transform. The player's unused orbit never
+  gets a wall correction. Only return via `switch_to_player_camera`
+  (0x1F8200) while the same player still owns the free view. A native camera
+  change, such as a new round's warmup, takes precedence.
+- `tools/check demorecord` drives the console and both options paths, the
+  native handler list and dispatchers, the input handoff to simulation,
+  the view update, movement and teardown in the linked executable under
+  Unicorn. It compares track playback with the original switch, stubbing the
+  emitter and effect list to check arguments and reference lifetimes.
+  The host tests exercise the command and state transitions.
+
+### 3.161 A match is shown with its textures loaded (written 2026-12-24, README patch 499) — PROVEN in the code; built, the transitions' tests; not run under Unicorn, not run in a game
+
+The timed battery rule builds stations while the lobby can still be active. `CHARGER_SCENES` passes the game
+world at game+0x18 to the three render lists in 0x2669A0 and 0x2670D0. Reading the active scene at
+game+0x539C here could put the models in the lobby and remove them from a different scene later.
+The core sets up collision independently at 0x315450. Station selection and battery timing are unchanged.
+
+The owner: "the game starts with not all textures fully loaded, can we make maps start fully loaded".
+
+- **What the game does.** The level's load ends inside one call: on_match_ready (0x27AA20) puts the level in its
+  scenes (set_game_project 0x1F83D0), which makes the game world the active scene (0x1ED170 at 0x1F8626; the
+  lobby's on_deactivate hides the loading screen, 0x21D54A, asking nothing of the textures), builds the match and
+  sends the 0xDA (0x27AEAE). Every streamed texture is then at its smallest mips. The scene is streamed from its
+  first frame drawn (process_streaming 0x154020, given the drawn scene and its eye):
+  - the first batch is for the project's own camera, which the world shows until the first world comes. Four
+    textures are made a frame (0x154A9B) and no other batch is asked until all of it is made;
+  - the player's eye comes with the first world, elsewhere on the map: a second batch, again four a frame;
+  - the scene's switch that lifts the four (+2AE1B8h, 0x154A92) is set by its constructor, and cleared by its first
+    batch, which is always empty (0x154423): it never helps a level's load.
+  Three local matches, the load's end to the last texture: 5.5, 5.2 and 3.9 s.
+- **The patch** (`match_start`; one state, `Start`, one transition):
+  - `match_start.world_shown` (0x1F8620): a live match's set_game_project leaves without the switch. The lobby
+    stays the active scene, its loading screen up. A replay has no loading screen and is shown as before.
+  - `match_start.built` (0x27AE2B): the match built, on_match_ready leaves by its epilogue: no tutorial slide, no
+    0xDA yet. The world's loading flag (+4E20h) is set again: it is what the loading bar moves by (0x220A70) and
+    what patch 120 tells a close by. The slots turn to the match (patch 182, `Event::Hidden`).
+  - `streaming.process` (0x154020): each frame of the lobby streams the match's scene from the map's camera, in
+    the call's own arguments, with the scene's switch set: every texture read is made that frame.
+  - `streaming.update` (patch 137): each object is measured from the nearest of the places the match may be seen
+    from: the map's camera and the respawn points of the player's side (`respawn::points_of`: a team's group, all
+    of the third for a side of one's own), a standing eye above each. The worker takes one eye, so the object's
+    sphere is moved to lie as far from it.
+  - `game.tick`: the first batch with nothing to load (patch 182's `Phase::Match`) ends the wait: the switch, the
+    flag cleared, then on_match_ready from 0x27AE2B in a frame of its own (`match_ready_tail`: of the frame it reads
+    [esp+18h], of the registers EBX).
+  - After that the places are still asked while the map's camera is drawn, until the player's own eye (more than 2 m
+    away) is: from there the streaming is the game's.
+- **The wait ends.** The view stays the same, so the batches converge. A dispatch marks each texture with the mips
+  it was asked (0x153DE0 hands them to the worker as those it has): one whose file cannot be read (on_textures_loaded
+  0x154C30 queues an entry with no data, 0x154AE6 passes it) is not asked again. A size with no slot takes the
+  nearest or stays. A level with no streamed texture counts as loaded. Frames of the lobby queued before the level's
+  own commands find the scene without models and tell nothing. There is no time limit.
+- **The server and the others.** To them the load takes longer: the 0xDA comes that much later, and with it the
+  player's first world. Nobody is in the world before it, so nobody can be shot there. A normal start waits for
+  80 % of the players and then counts 20 s.
+- **A close in the wait** (a kick, a lost link, 0x85 00) waits for its end, as in a load (3.74): the lobby's word is
+  asked again there (`unplayed_match::load_ended`).
+- **Memory.** No more slots than before (the table and 256 MiB). What was read is let go as it is made, not four a
+  frame, so less of it waits. In a free-for-all every respawn point counts: nearly the whole map is asked.
+- **Not covered.** The players' own models, the gun and hands among them, enter the scene with the first world
+  (player::insert 0x1F2720, 0x1F2300), so their textures are asked then and made four a frame, as at any respawn;
+  the map's no longer stand in the same queue. A respawn point of the other side, and a view far from every point,
+  are streamed as before.
+- **Not measured**: how long the wait is. The patches' log says it: `match_start: the loading screen waited for the
+  match's textures, ms N`.
 ### 3.160 A mission's rule in the game (patch 600)
 
 PROVEN in the code, run under Unicorn (`check_mission_rule_026g.py`, `check_mission_entry_026g.py`) and, but for the

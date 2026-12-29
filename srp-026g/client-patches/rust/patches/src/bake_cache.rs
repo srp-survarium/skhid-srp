@@ -1243,7 +1243,9 @@ mod tests {
     // Patch 121's starts in turn (#3601) change when a bake starts and its Flushes, not its bytes.
     // The table grew into the old decal press slot. Only the PRESS address in
     // the assembly command moved. The decal instructions and bake format are unchanged.
-    const BAKE_CODE_HASH: u64 = 0xdbb6_a6f7_8da6_afae;
+    // weapon_camo.toml gives its gbuffer.bake_host handler an order among the site's others: no bake reads it.
+    // Patch 497: a character's bake with no camouflage layer asks for no mask, which only a camouflage reads.
+    const BAKE_CODE_HASH: u64 = 0xae3f_27e5_a356_6354;
 
     #[test]
     fn the_bake_code_is_this_format() {

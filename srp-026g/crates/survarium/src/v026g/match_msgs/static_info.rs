@@ -1476,7 +1476,8 @@ pub fn parse_options(
     // A block that is not the map's mode's (the Blackout entry on a map of
     // another mode, none on a Blackout map, another kill target than a
     // free-for-all's): no map and mode the client plays.
-    let map = maps::MatchMap::of(map_id)
+    // Read back only by srp, from recordings: a map since retired too.
+    let map = maps::MatchMap::recorded(map_id)
         .filter(|&map| SrpBlock::of(map, ladder, factions, &kind) == Some(block))
         .ok_or(StaticInfoError::Map(map_id))?;
     // The notices: in every match of a mode with a notice, in no other.

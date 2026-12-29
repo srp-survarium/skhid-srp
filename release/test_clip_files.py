@@ -9,8 +9,9 @@ from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import build_content as bc  # noqa: E402
+import content_checks as cc  # noqa: E402
 import clip_files  # noqa: E402
+from players_data import Problem  # noqa: E402
 
 SOURCE = '''
 pub const CLIP_LISTS: [[&CStr; 2]; 1] = [
@@ -99,19 +100,28 @@ class Problems(unittest.TestCase):
 
 
 class Build(unittest.TestCase):
-    """build_content.clip_check over the tree's own lists: what the rows make over what the base has, less the drops."""
+    """content_checks.clip_check over the tree's own lists."""
 
-    def check(self, clips, drops=()):
+    def check(self, clips):
         tree = HERE.parent
         lists = clip_files.exe_lists((tree / clip_files.LISTS_SOURCE).read_text(encoding='utf-8'))
         made = {path: listing('animations/x/one') for path in lists}
-        world = type('World', (dict,), {'data': dict.__getitem__})(made)
-        base = SimpleNamespace(of=dict.fromkeys(clips, 'base'), archives=[],
-                               game=SimpleNamespace(get=lambda archives, paths: {}))
+        live = dict.fromkeys(clips, 0)
+        class Data:
+            def __contains__(self, p):
+                return p in made or p in live
+
+            def __iter__(self):
+                return iter(set(made) | set(live))
+
+            def read(self, paths):
+                return {p: made[p] for p in paths if p in made}
+
+        data = Data()
         with contextlib.redirect_stdout(io.StringIO()) as said:
             try:
-                bc.clip_check(base, world, tree, bc.LeaveOut(drops))
-            except bc.Problem:
+                cc.clip_check(data, tree, [])
+            except Problem:
                 return False, said.getvalue()
         return True, said.getvalue()
 
@@ -122,9 +132,6 @@ class Build(unittest.TestCase):
         passed, said = self.check([])
         self.assertFalse(passed)
         self.assertIn('CLIPS: animations/x/one: no .b-spline or .bones_names', said)
-
-    def test_a_dropped_clip_is_missing(self):
-        self.assertFalse(self.check(files('animations/x/one'), ['animations/x/'])[0])
 
 
 if __name__ == '__main__':

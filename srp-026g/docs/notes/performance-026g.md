@@ -501,3 +501,310 @@ match at 100 fps (within a factor of two; not counted in a game), makes about 0.
 on this processor, on the logic and render threads both. Not measured in a game: the
 Performance readout's logic- and render-thread times in the same replay, the build before
 against this one.
+
+## Render models, particle updates and animation tracks, 2026-12-20
+
+The client is 32-bit. A 32-bit ID costs the same space as a pointer. Use
+an index where it lets the next operation walk adjacent data. Leave the
+engine in charge of the lifetime of models, emitters and managed resources.
+
+### Model movement
+
+The render thread owns the model tree. `vostok/models_tree.rs` maps each
+native object to its current dense slot in a single lookup. The slot is
+private to that mirror. A move can reinsert the object, an erase fills
+the gap with the last object, and the next query can reorder everything
+along a Morton curve. The movement bit follows the object in each case.
+
+Each 32-slot group has one movement word. Only the bound member at
+`0x150220` can skip stationary lanes. Other callbacks still receive
+every matching object. Frame end visits the set bits to clear the
+native bytes, including objects outside the view. Bounds are rebuilt
+from the same four-lane rows used by the per-object tests. Reversed,
+infinite or unordered corners require those individual tests.
+
+The first candidate (`5cd890d545`) still called `buffer_vector::push_back`
+for each result. A normal visibility query on 4,000 models cost 6.82%
+more CPU time in the median pair, even though six such queries, a
+moved-only query and the clear together cost 8.60% less in a still
+scene. The revised vector query writes directly into the unused tail
+of the caller's buffer and sets its end once. The Unicorn check starts
+with three existing entries, checks an exact fit against the generic
+callback's order, then asks a full buffer for an empty answer. With
+one slot too few the mirror returns to the original query with the old
+end and intact guards. The test stops there, before the game's assert.
+
+In a local run with `SKHID_CULLING_CHECK=1` the object-list query
+returns the game's answer and compares the mirror. The callback query
+uses the mirror. At frame end the check reads all the native movement
+flags before the sparse clear. The totals cover complete 2,000-query
+batches in the lobby, on map 61 and back in the lobby.
+
+| Private match | Queries | Objects on each side | Frame ends | Set flags / checked | Differences |
+|---|---:|---:|---:|---:|---:|
+| Earlier build with scalar group bounds, solo | 24,000 | 4,123,357 | 2,765 | 14,732 / 1,159,835 | 0 |
+| Revision 111 candidate with SSE bounds, before the buffer change, 6v6 | 20,000 | 3,457,399 | 2,303 | 32,243 / 973,032 | 0 |
+
+In the 6v6 sample 3.31% of flags were set. With diagnostics off, the
+frame-end clear would touch 32,243 native objects for those 973,032
+slots. It still reads one contiguous movement word per group.
+
+The second run used the released content patch, local server data and
+11 bots. The client entered play after the countdown, received movement,
+fire, reload and grenade controls, then left the match early and returned
+to the lobby. The server recorded 45 complete world uploads. The headless
+client reported polling delays on this shared host. These runs check
+behaviour and give no measure of frame time.
+
+After changing the result buffer, a second private match on map 61
+ran with the check off so the renderer used the mirror's vector answers.
+It had one client and 11 bots. The server recorded 17 inputs, none
+refused, and no unreadable upload. The client left by choice about
+30 seconds after the countdown. The test stopped the server and client.
+
+### Particle actions
+
+The installed archives contained 405 effects with 2,902 enabled emitter
+configurations. Of these, 1,044 cap the particle count at one. 1,244
+use a trail, initial size, animated source and colour over lifetime.
+The 1,658 enabled billboard emitters split between 835 with sub-UVs and
+823 without. These counts describe the files. How many times each runs
+depends on the scene.
+
+The action list is fixed while an emitter runs. Two short lists on the
+tick's stack preserve the order of update and light callbacks. Check
+visibility on each call. The billboard's `UseSubUV` comes from the
+template. When zero, its update jumps straight to the return at
+`0x368C5F`. The test executes that path in the original game and
+checks the same action address with the setting off, on and off again.
+Keep the game's walks for an emitter that overflows either list.
+
+The Unicorn check exercised 20,000 emitters. All 129,600 active updates
+had the same order, arguments and final state. The original also made
+370,885 empty calls and 3,297 disabled billboard calls. The check covers
+visibility changes between calls and independent overflows in both walks.
+
+### Animation and loading
+
+In `vostok-rs` at `f12e15b`, `crates/assets/src/animation.rs` separates
+`Rig::tracks` from mixing and evaluates each span as a cubic in `Curve::at`.
+0.26g already resolves names into a bone-to-track table. Patch 296 uses
+that table and packs the track, layer, frame and weight of each contributing
+state into a 16-byte record for the current bone. The records die with
+the call. They require no cache invalidation when a clip is released.
+
+`vostok-rs` change `918c8bc` also builds object transforms in one pass
+when parents precede their children. That saves a second pose buffer
+there. The native callers at `0x3B27B7`, `0x3B2906` and `0x3B29BB`
+include a branch walk, a single chain and local transforms. They can
+request just part of the rig. Keep those walks and share the sampling
+code at their common local-matrix call.
+
+Keep the native mixer and branch traversal. The Rust viewer's `Clip` keeps
+six channels and its mixer can supply the local rest pose for a missing
+base layer. The game also samples scale, uses the identity for an empty
+layer, sets an overweight flag and shares this math with hit models. For
+a two-knot channel the interval is known, but its value can still vary.
+Use the original frame minus the first knot even outside the interval.
+The game's rounding points and operand order matter.
+
+The still-curve shortcut in `Clip::filtered` (`03a8a7b`) saves a filtering
+pass. The native clip constructor at `0x3B4F40` has no such pass. It does
+count the same spans three times during construction. The channel builder
+at `0x3B3250` writes the first count in the channel header. Advancing by
+20 bytes per stored domain also gives the start of the next bone and,
+finally, the event data. Sizing and construction share the counter at
+`0x3B3050`. Five source knots need one comparison. Longer curves use
+four lanes for adjacent knot differences, followed by up to three
+scalar comparisons. Both count gaps equal to the threshold and unordered
+comparisons, as the coefficient builder does at `0x3B32B2`.
+
+The cubic-spline cook registers for resource class `0x30` at
+`0x3AACDD`. Its vtable at `0xA2470C` leads to the size pass at
+`0x3AACF0`, creation at `0x3AAD00` and destruction at `0x3AAD90`.
+Creation pins the storage, builds the CRC-sorted name table while
+retaining the original track indices, then writes tracks and events.
+It calls `finish_query_impl` while the pin is live. The Unicorn test
+observes that call in place of the resource manager, then checks the
+pin and reference counts after returning and after the destroy method.
+Across eight clips with 84 bones the size pass counted 756 channels
+on each side. The constructors made 2,268 and 756 calls respectively.
+The output matched to the end of the last track or event.
+
+The local revision 110 archives (base 96 and patches 97 through 110)
+contained 2,546 B-spline clips, 130,218 bone tracks and 1,171,962 channels.
+1,016,466 channels had five source knots and two baked knots. All nine
+had two baked knots on 64,975 tracks. The released patch 111 changed
+no B-spline clip or particle effect.
+Over one load of this set, including sizing, the number of domain
+counts drops from 4,687,848 to 2,343,924.
+
+The native i386 comparison loaded both linked executables and ran the
+cook on every clip. The inputs combined the original curves, bone names
+and events with test resource nodes, binary config tables and a stand-in
+for query completion. 2,112 clips have events, 7,161 channels in all.
+Both builds produced the same sizes, sorted names, indices, channel data
+and events, and the same MXCSR, pins and reference counts. Of 255,271,849
+output bytes the comparison excluded 6,959,621 bytes of uninitialised
+padding after the NULs in the 64-byte bone names. Guard bytes beyond
+the allocation were unchanged.
+
+The sampler test compared six- and nine-channel samples at nine times
+per track, alternating MXCSR 0x1F80 and 0x9FC0. All 2,343,924 samples
+matched, including the SSE status flags.
+
+The same tracks drove 781,308 complete local bone transforms. Six
+combinations of state counts, layers, masks and scale used synthetic
+bone indices and weights, with more than one distinct clip contributing
+to 488,122 of the transforms. The 76 output bytes, overweight flag and
+MXCSR matched each time. The separate Unicorn test covers non-identity
+bone mappings and cases where no state contributes.
+
+### Test builds
+
+The local control is tag `026g-rev111` (`1c4791de25`). Both sides used
+`tools/test-build 111` with the exe target. The control's arena matches
+the tag. Reinstating just its required content bits 97–111 in memory
+and updating the PE checksum reproduces the recorded without-server
+executable hash. Neither test build requires those files to start.
+The installed data and native fixtures stay in the private setup at
+`private/dense-client-dec20/`.
+
+The i386 scene test used 4,000 models over 300 metres. Visible counts
+and ordered callback hashes matched in four cameras and four shadow
+views with 0, 32, 256 and 4,000 models moved. The emitter tests compared
+40-tick particle snapshots with both stub updates and a mix of real
+and stub updates. The in-game comparison is separate.
+
+### Paired CPU measurements
+
+Two sessions (A and B) compared the same revision 111 control with the
+client that fills the result buffer directly. The i386 drivers ran on
+logical CPU 11 of a Ryzen 9 5900X in the measurement queue. They
+alternated which executable went first and measured warmed work with
+`CLOCK_THREAD_CPUTIME_ID`. Each arrow gives two separate medians,
+control → candidate. The percentage is the median of the savings
+within each pair, so its value can differ from the ratio of the two
+medians. Absolute times varied on this shared machine.
+
+Both runs sized and built all 2,546 clips in archive order in batches
+of up to 64. Timed work included the CRC-sorted names, track
+construction, events and managed-resource pins. The driver read the
+inputs and allocated storage before timing. The 116–119 ms saved is
+for one pass over the whole set in memory. It does not measure disk
+I/O, decompression or joining a match.
+
+| Animation load | A (ms) | A saved | B (ms) | B saved | Faster pairs |
+|---|---:|---:|---:|---:|---:|
+| All clips with names and events | 425.02 → 309.43 | 27.67% | 455.47 → 336.66 | 25.70% | 30/30 |
+
+The matrix rows cover the same 130,218 bone tracks in both sessions.
+They include setting up the clip pointers and time for each batch.
+Session A also timed the sampler alone on a smaller set of 64 clips.
+Its individual median times rose despite small paired savings (8/15
+and 9/15 faster pairs). Session B repeated this across the full set,
+with 45 sample times per track spread across 15 pairs. Only the
+full-set measurements appear here.
+
+| Per bone | A (ns) | A saved | B (ns) | B saved | Faster pairs |
+|---|---:|---:|---:|---:|---:|
+| Sample 6 channels | — | — | 63.16 → 60.32 | 3.91% | 12/15 |
+| Sample 9 channels | — | — | 59.95 → 55.02 | 7.93% | 15/15 |
+| One state | 223.54 → 219.43 | 1.81% | 227.23 → 221.18 | 2.21% | 29/30 |
+| Three states, two layers | 652.10 → 622.70 | 3.96% | 661.81 → 634.84 | 3.90% | 30/30 |
+| Eight states, mask for a third | 591.04 → 565.63 | 4.93% | 601.02 → 568.42 | 5.61% | 30/30 |
+| Eight states, all | 1496.30 → 1407.52 | 5.83% | 1537.42 → 1430.90 | 6.65% | 30/30 |
+| One state with scale | 334.79 → 328.83 | 2.03% | 341.69 → 334.93 | 1.89% | 26/30 |
+| Twenty states, mask for a third | 1735.93 → 1652.89 | 4.98% | 1791.06 → 1696.58 | 4.56% | 30/30 |
+
+The particle driver used the action order, coordinate space and particle
+limits of ten installed emitters with synthetic particles. It supplied
+an identity transform before the action scan, ran native billboard
+and colour updates with test inputs and used stand-ins for other
+actions and the renderer. Each trial covered about 50,000 particle
+updates per case, including the cost of building the action batches
+each tick. The game has other work and a different mix of effects.
+
+| Emitter and particle count | A (ns/particle) | A saved | B (ns/particle) | B saved | Faster pairs |
+|---|---:|---:|---:|---:|---:|
+| Frozen 15 right hand × 1 | 103.09 → 90.50 | 13.10% | 99.28 → 91.74 | 9.02% | 31/34 |
+| Forest right hand × 6 | 88.35 → 67.48 | 21.98% | 86.14 → 69.69 | 17.87% | 34/34 |
+| Forest rays × 100 | 57.01 → 37.73 | 33.27% | 53.91 → 36.68 | 30.24% | 33/34 |
+| AK idle muzzle × 100 | 52.91 → 38.05 | 30.53% | 49.17 → 36.79 | 19.73% | 33/34 |
+| AK distortion × 100 | 81.48 → 65.53 | 22.55% | 81.32 → 65.87 | 20.44% | 32/34 |
+| AK anim smoke × 10 | 71.61 → 67.30 | 11.68% | 70.67 → 66.76 | 8.80% | 29/34 |
+| Concrete sparks × 15 | 26.48 → 24.40 | 14.90% | 28.24 → 23.88 | 15.84% | 29/34 |
+| Smoke grenade × 100 | 73.61 → 61.62 | 11.72% | 66.50 → 54.69 | 12.87% | 30/34 |
+| Grenade flash × 100 | 79.73 → 66.11 | 14.00% | 68.72 → 64.07 | 6.96% | 29/34 |
+| Human onix × 100 | 92.13 → 72.35 | 21.59% | 86.37 → 69.65 | 18.91% | 33/34 |
+
+The scene driver used the game's tree and `select_models` with a
+stand-in for drawing surfaces. The combined workload has two camera
+queries, four shadow queries, one moved-only query and the frame-end
+clear. With 32 moves the saving was about a quarter in each session.
+With every object moving, the separate moved-only query and the
+move/query/clear sequence were close to even. Sparse movement is what
+makes the mask pay for itself.
+
+| 4,000 models | A (µs) | A saved | B (µs) | B saved | Faster pairs |
+|---|---:|---:|---:|---:|---:|
+| Ordinary visibility | 36.012 → 32.340 | 10.58% | 22.398 → 20.697 | 7.81% | 24/30 |
+| Moved query, stationary | 32.746 → 0.575 | 98.27% | 22.192 → 0.315 | 98.50% | 30/30 |
+| Clear, stationary | 9.939 → 0.211 | 97.98% | 7.065 → 0.102 | 98.56% | 30/30 |
+| Moved query, all moved | 50.580 → 49.657 | 2.00% | 32.889 → 32.715 | -0.54% | 18/30 |
+| 32 moves, moved query, clear | 65.081 → 12.398 | 80.92% | 42.988 → 8.243 | 80.89% | 30/30 |
+| 256 moves, moved query, clear | 159.184 → 83.322 | 47.82% | 109.990 → 59.019 | 46.12% | 30/30 |
+| 4,000 moves, moved query, clear | 2137.296 → 2075.890 | 2.36% | 1700.299 → 1706.968 | 0.15% | 19/30 |
+| Six ordinary, one moved, clear | 247.439 → 200.103 | 24.25% | 164.517 → 127.286 | 22.70% | 29/30 |
+| Same with 32 moves | 283.686 → 210.886 | 24.08% | 184.908 → 133.915 | 24.29% | 30/30 |
+| Same with 256 moves | 370.656 → 288.227 | 25.20% | 244.154 → 198.477 | 21.79% | 29/30 |
+
+### Replay check
+
+The private 6v6 recording on map 61 (mode 2) converted to 87.3 s with
+34 input events and nine keyframes. The comparison takes the last
+`-dump_hashes` value of each 50 ms tick, excluding the keyframes the
+game loads. These two pairs predate the result-buffer change. The
+initial pair had 1,737 such ticks on both sides. All
+1,530 after the 10,450 ms keyframe agreed. The 207 at 100–10,400 ms
+differed, before play began at 20,450 ms.
+
+The unmodified client reproduced **both** opening sequences. Five
+fresh `SKHID_WORLD_DUMP` runs (three control, two candidate) saved 228
+worlds each through 11,500 ms. For each of the two sequences, a
+control and candidate produced all 228 worlds byte for byte. Across
+sequences the only difference was one byte at statistics offset 1,067.
+This is the low byte of [`m_active_in_match_players_mask`](snapshot_rules.md#3-the-statistics-blob)
+after 20 player records of 40 bytes, 10 battery records of 26 and
+seven tail bytes. It was 0 or 31 in **both** builds. Mode 2 leaves
+that field uninitialised. This work leaves the field, its writer and
+the world parser unchanged.
+
+A second full replay pair swapped the starting values. Each build
+reproduced the other build's entire first sequence of 1,737 non-keyframe
+hashes. These runs also saved the world bodies. Among 1,738 ticks saved
+by both, including the 52,900 ms keyframe, 1,531 were byte-identical.
+The 207 opening worlds again differed only in that one byte. Six other
+keyframes were saved by the candidate alone.
+
+### Texture ownership
+
+Between connection and first synchronisation in the 6v6 run the game
+logged 102 camouflage/decal cook completions in 704 ms. The median
+reported bake was 2,680.552 ms. These are overlapping requests. Adding
+the times would overstate the delay. Patch 121 can have several bakes
+waiting for readback when a dispatch completes them.
+
+The earlier FIFO experiment (`0fd05fcd46`, this note on
+`perf/ready-texture-fifo`) removed all 8,128 successor moves when draining
+128 entries. Neither replay pair improved warm p99. In the two instrumented
+FIFO runs the managed release at `0x153746` accounted for 97.8% and 99.7%
+of warm removal time, including any waits.
+
+At `0x11450` the last reference can enter `0xE01B0`. Unregistering at
+`0xE02A0` can still find the resource reclaimed. On success destruction
+can run the cook at `0xFAE40`. The resources thread frees directly at
+`0xFB710`, while another thread queues the resource at `0xFBF10` and
+signals the resources thread. The clip change leaves this protocol and
+the texture queue intact. Distinguishing unregister time, cook time and
+queue contention would need timers within that last release.

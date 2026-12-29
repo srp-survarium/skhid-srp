@@ -9,6 +9,39 @@ release that made it what it is now.
 
 ---
 
+## 29 Dec, 00:48 — Baked lighting, two level 3 sets and Arms Race at every level (update required)
+
+<!-- Revision 116 (026g-rev116), released 2026-12-29 00:48 UTC. -->
+
+Start the game through the launcher to download **about 3.2 GB** from revision 115.
+**Replays recorded before revision 116 no longer play.**
+
+### Rendering
+
+- Choose **SSAO**, **Baked AO** or **Baked DO** under **Graphics → Ambient occlusion**. You can switch during a match.
+- **SSAO** keeps the original screen-space effect. **Baked AO** adds shade in corners, along walls and where objects meet, even when the object casting the shade is off screen. **Baked DO** also takes the direction of sunlight and lamps into account.
+- Fixed lamp light passing through walls on several maps.
+- Antialiasing now offers **FXAA**, **SMAA 1x**, **SMAA T2x** and **TAA**. With TAA you can change the 3D render scale while keeping the menus and HUD at full resolution.
+- The graphics settings now include fine sun shadows, highlight smoothing, detailed reflections and wide bloom.
+- Renderer optimisations are expected to reduce GPU usage by about 30%. The improvement depends on your hardware and settings.
+
+### Gameplay
+
+- **Military Warehouses** has been retired from the map rotation. Fixed lighting and geometry issues on several original maps.
+- Smoke screens should now look the same to all players.
+- The independent traders now sell two **level 3** equipment sets, **Duty “Bastion”** and **Monolith “Reliquary”**.
+- **FFA: Arms Race** is now available in rooms of every equipment level.
+- Fixed **Keeper of the Artifacts** failing to grant artifacts on some maps in the evening and in the rain.
+- Fixed a loading issue that could hide battery charging stations in **Protective Device**.
+- To fly the camera in a **PIN-protected room**, spawn in first person, open the console with `~`, enter `demorecord` and close the console.
+
+### Interface and launcher
+
+- Hover over a kit before spawning to see the new preview, including ammunition, pockets and artifacts.
+- At the shooting range, use **Take** above **Back** to equip the weapon with your chosen attachments. Returning to the lobby no longer enlarges the inventory.
+- Fixed a crash when opening settings during a match and removed unnecessary red and yellow console warnings.
+- Fixed the launcher getting stuck checking the game version. Offline bot files now download only on request.
+
 ## 24 Dec, 12:53 — Artifact Hunt with bots, and a new window for making a room (update required)
 
 <!-- Revision 115 (026g-rev115), released 2026-12-24 12:53 UTC. -->

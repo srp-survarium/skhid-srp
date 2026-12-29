@@ -6,7 +6,7 @@ pinned as the `bundle` group); this script writes the items around them: a confi
 a native back piece of the same kind, its parameters, defect and modification masks, repair,
 card layout and sounds; or an equipment-046 piece copied whole, its models the bundle's), the
 dictionary rows, the catalog's texts and the 0.69d icons in free equipment-atlas cells. The
-output is a resource-porter content pack, not a hand-assembled patch; release/build-content
+output is a resource-porter content pack, not a hand-assembled patch; release/build
 composes it.
 """
 import argparse

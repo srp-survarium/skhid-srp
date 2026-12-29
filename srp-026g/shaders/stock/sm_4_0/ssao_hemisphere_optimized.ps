@@ -1,0 +1,83 @@
+#include "common.h"
+#include "gbuffer.h"
+
+uniform float4	ao_parameters;
+
+Texture2D		t_random_rotates;
+Texture2D		t_frame_depth_downsampled;
+
+static const float3 kernel[32] =
+{
+	float3( 0.01453128f, 0.00761718f, -0.015f),
+	float3( 0.00421878f, -0.00152346f, 0.00890628f),
+	float3( -0.0046875f, 0.00082032f, -0.01886718f),
+	float3( 0.00703128f, -0.0084375f, -0.01195314f),
+	float3( -0.03339846f, -0.00222654f, -0.03925782f),
+	float3( 0.01042968f, 0.00667968f, 0.00386718f),
+	float3( 0.00011718f, 0.00492186f, -0.00363282f),
+	float3( 0.01324218f, -0.0215625f, -0.00375f),
+	float3( -0.01511718f, -0.03351564f, 0.00492186f),
+	float3( 0.01851564f, 0.01160154f, 0.01945314f),
+	float3( 0.01042968f, -0.0084375f, 0.001875f),
+	float3( 0.01078128f, -0.00269532f, 0.0028125f),
+	float3( -0.00878904f, -0.01207032f, -0.00175782f),
+	float3( -0.01804686f, 0.0140625f, 0.03234378f),
+	float3( 0.01371096f, 0.00925782f, -0.00714846f),
+	float3( -0.00714846f, -0.00023436f, -0.00398436f),
+	float3( -0.013125f, 0.01289064f, -0.015f),
+	float3( 0.00679686f, -0.00550782f, 0.01277346f),
+	float3( 0.00632814f, -0.00234378f, -0.00117186f),
+	float3( -0.04230468f, -0.00363282f, 0.00140628f),
+	float3( 0.00128904f, 0.01957032f, 0.00691404f),
+	float3( 0.02121096f, 0.01253904f, -0.01769532f),
+	float3( -0.00175782f, -0.01558596f, 0.00539064f),
+	float3( -0.01441404f, 0.00878904f, -0.00410154f),
+	float3( -0.0178125f, 0.02460936f, -0.01746096f),
+	float3( 0.0046875f, 0.00679686f, -0.00761718f),
+	float3( -0.00914064f, -0.00117186f, 0.00855468f),
+	float3( -0.01289064f, -0.01054686f, 0.01148436f),
+	float3( 0.00808596f, 0.02484378f, -0.04242186f),
+	float3( 0.01746096f, -0.05003904f, -0.01101564f),
+	float3( -0.00351564f, -0.00667968f, 0.02742186f),
+	float3( -0.00691404f, -0.01722654f, -0.01558596f)
+};
+
+float4 main( v2p_post_process I ) : SV_TARGET
+{
+	float3	normal				= gbuffer_read_frame_normal( I.uv);
+	float3	projected_normal	= mul( (float3x3)m_P, normal);
+	projected_normal.y			= -projected_normal.y;
+
+	float3	random				= t_random_rotates.SampleLevel( s_base, I.uv*screen_res.xy*0.125f, 0).xyz - 0.5f;
+	projected_normal			= reflect( projected_normal, random*2);
+
+	float	inv_depth			= 1.f/gbuffer_read_frame_depth( I.uv);
+
+	float4	ao					= 0;
+	[unroll]
+	for ( int i = 0; i < 8; ++i)
+	{
+		float3	rays[4];
+		float4	dots;
+		[unroll]
+		for ( int j = 0; j < 4; ++j)
+		{
+			rays[j]				= reflect( kernel[i*4 + j]*ao_parameters.y, random*3);
+			dots[j]				= dot( projected_normal, rays[j]);
+		}
+		float4	flip			= sign( dots);
+		float4	ray_z;
+		float4	depths;
+		[unroll]
+		for ( int k = 0; k < 4; ++k)
+		{
+			depths[k]			= t_frame_depth_downsampled.SampleLevel( s_accumulator, I.uv + rays[k].xy*flip[k], 0).x;
+			ray_z[k]			= rays[k].z*flip[k];
+		}
+		float4	delta			= ( ( 1.f + ray_z*2.f) - depths*inv_depth)*25.f;
+		ao						= saturate( delta)*saturate( 1.5f/delta) + ao;
+	}
+	ao							/= 32.f;
+
+	return float4( pow( 1.f - dot( 1.f, ao), ao_parameters.x*2.f)*1.1f, 0, 0, 0);
+}

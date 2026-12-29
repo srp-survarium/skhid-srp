@@ -3,7 +3,7 @@
 
 usage: python3 -I weapon_camo.py <bundle> <aoac .options> <out folder>
            [--textures <folder>] [--keep <list> | --skip <list>] [--pack <id>@<version>]
-           [--previews <folder> --camo <camouflage .dds>]
+           [--previews <folder> --camo <camouflage .dds>] [--models <list>]
 
 <bundle>        port-modules' bundle (../weapon-modules/make_pack.sh), or a weapon-modules pack seen
                 as one (make_packs.sh): overlay/ the files at their game paths, modules-069d.json the
@@ -17,6 +17,9 @@ usage: python3 -I weapon_camo.py <bundle> <aoac .options> <out folder>
                 or all but those (the masks an earlier port's pack holds are that pack's)
 --pack          the out folder is a content pack (release/content.tsv's kind `pack`): files/<path>
                 and pack.json, an add_file for each
+--models        a file of models (weapons/...), one a line, instead of the port's record: guns with
+                no bare body, nothing of which a fit replaces (metro-weapons-camo; the bundle is then
+                overlay/ alone)
 --previews      also writes <texture>.png there: the plain texture, the mask and the texture as
                 the game's bake makes it with --camo
 
@@ -27,7 +30,7 @@ are only
   the gun's own parts of the kinds a weapon wears for its look (its handguard, pistol grip,
   magazine, stock: a module of modules_069/forends_handguards, pistolgrips, mags, buttstocks;
   docs/notes/weapon-parts.md) are such parts too and are painted, as the gun's own look;
-- cartridges: a texture under weapons/ammo/, and the texels of the triangles on a cartridge's bone
+- cartridges: a texture under weapons/ammo/ or of AMMO's, and the texels of the triangles on a cartridge's bone
   (the rounds seen in a magazine are on the magazine's bone and drawn with the same texels).
 A texture is one mask for everything that draws it. Where a replaced part and the body use the
 same texels, they are painted; a replaced part that shares a quarter of its texels with its gun's
@@ -64,7 +67,10 @@ import pack_manifest  # noqa: E402
 # the kinds of module (its folder under MODULES) of a gun's own parts that are its look: painted
 WORN = {'forends_handguards', 'pistolgrips', 'mags', 'buttstocks'}
 MODULES = 'models/weapons/modules_069'
-AMMO = 'weapons/ammo/'
+AMMO = ('weapons/ammo/', 'weapons/metro/12x70', 'weapons/metro_hard/5x45')
+# whole textures no paint goes on: the Metro guns' dials and the Helsing's string
+UNPAINTED = ('weapons/metro_hard/tihar_panel_std', 'weapons/metro_hard/tihar_railgun_panel',
+             'weapons/metro_hard/helsing_bowstring')
 CARTRIDGE_BONE = re.compile(r'(bn_)?patron(_?\d+|2nd)?|cartridge|patron_lenta\d+|lenta_(in|out)')
 BARE, PAINTED, CARTRIDGE = 1, 2, 3    # what uses a texel; of two, the greater has it
 SHARED = 0.25       # a replaced part with this much of its texels the body's is painted with it
@@ -270,11 +276,14 @@ def dds_dxt1(img):
 
 
 class Bundle:
-    """The files of a bundle's overlay and the guns of its record."""
+    """The files of a bundle's overlay and the guns of its record, or those of `models`."""
 
-    def __init__(self, root, textures):
+    def __init__(self, root, textures, models=None):
         self.overlay = os.path.join(root, 'overlay')
         self.roots = [self.overlay] + ([textures] if textures else [])
+        if models is not None:
+            self.guns, self.module_kinds = [(model, model) for model in models], {}
+            return
         record = json.load(open(os.path.join(root, 'modules-069d.json')))
         # The bodies of the weapons' own camouflages (the record's paints) take no camouflage.
         worn = {donor for _, donor in record['items'].values()}
@@ -312,12 +321,16 @@ class Bundle:
             body, replaced = {}, []
             for surface in self.surfaces(model):
                 material = config_value(settings, 'material_settings/%s/material_name' % surface)
+                if material is None:    # a surface its model's settings give no material: not drawn
+                    continue
                 texture = config_value(self.read('material_instances/%s.material' % material),
                                        'material/g_stage/effect/texture_diffuse/value')
+                if texture is None:     # glass, not drawn into the G-buffer: nothing to paint
+                    continue
                 uv, tris, bone = mesh(self.read(root + 'render/%s/converted_model' % surface))
                 corners = uv[tris]
                 parts = out.setdefault(texture, {BARE: [], PAINTED: [], CARTRIDGE: []})
-                if texture.startswith(AMMO):
+                if texture.startswith(AMMO) or texture in UNPAINTED:
                     parts[BARE].append(corners)
                 elif surface not in kept and self.module_kind(surface) not in WORN:
                     replaced.append((texture, corners))
@@ -364,9 +377,11 @@ def main():
 
     textures, keep, skip, pack = option('--textures'), option('--keep'), option('--skip'), option('--pack')
     previews, camo_path = option('--previews'), option('--camo')
+    models = option('--models')
+    models = open(models).read().split() if models else None
     if len(args) != 3 or (keep and skip) or bool(previews) != bool(camo_path) or (pack and '@' not in pack):
         sys.exit(__doc__)
-    bundle, options, out = Bundle(args[0], textures), open(args[1], 'rb').read(), args[2]
+    bundle, options, out = Bundle(args[0], textures, models), open(args[1], 'rb').read(), args[2]
     if os.path.exists(out):
         sys.exit('%s: already there' % out)
     listed = {line.strip() for line in open(keep or skip)} if keep or skip else set()

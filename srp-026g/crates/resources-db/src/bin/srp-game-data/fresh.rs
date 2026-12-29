@@ -4,7 +4,7 @@
 //! other bytes than `<layers>` (players' files) give there (an overwrite,
 //! as a new lobby movie is), and no bytes may be stored twice in it (the
 //! same content at several paths is one copy, as `write::write` makes it).
-//! `release/build-content` runs it on every patch it makes.
+//! `release/build` runs it on every patch it makes.
 
 use std::collections::BTreeMap;
 use std::fs::File;

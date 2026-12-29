@@ -1,0 +1,71 @@
+// Optional 0.26g bloom. Every kernel has unit DC gain. Clamp linear
+// sampling at the outer texel centres, including levels only a pixel high.
+Texture2D t_frame_color;
+SamplerState s_linear;
+#if GATHER
+float4 bloom_parameters;
+float4 bloom_parameters1;
+#endif
+#if UP
+Texture2D t_fine;
+#endif
+
+float4 read(float2 uv, float2 delta, float2 texel)
+{
+    return t_frame_color.SampleLevel(s_linear, clamp(uv + delta * texel, 0.5 * texel, 1 - 0.5 * texel), 0);
+}
+
+#if DOWN
+// A quarter of the total weight for each parity (x & 1, y & 1).
+// At an odd size the footprint can land exactly on a texel centre.
+// Leaving the mixed parities empty then loses every other highlight.
+static const float3 kernel[13] = {
+    float3(0,-2,1),
+    float3(-1,-1,2), float3(0,-1,4), float3(1,-1,2),
+    float3(-2,0,1), float3(-1,0,4), float3(0,0,4), float3(1,0,4), float3(2,0,1),
+    float3(-1,1,2), float3(0,1,4), float3(1,1,2),
+    float3(0,2,1)
+};
+#endif
+
+float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
+{
+    float2 size;
+    t_frame_color.GetDimensions(size.x, size.y);
+    float2 texel = 1 / size;
+    float4 color = 0;
+#if DOWN
+    float total = 0;
+    [unroll] for (int i = 0; i < 13; ++i)
+    {
+        float4 tap = read(uv, kernel[i].xy, texel);
+        float w = kernel[i].z;
+#if FIRST
+        // Limit an isolated firefly's influence without removing a
+        // distant light. The weight stays in [15/16, 1] even for HDR.
+        float y = max(0, dot(tap.rgb, float3(0.2126, 0.7152, 0.0722)));
+        w *= 0.9375 + 0.25 / (4 + y);
+#endif
+        color += w * tap;
+        total += w;
+    }
+    color /= total;
+#if GATHER
+    color *= float4(bloom_parameters1.rgb, 1) * bloom_parameters.x;
+#endif
+#else
+    // Before the reductions use a 5x5 flat-topped filter on the quarter-size
+    // image (including native flares). Linear filtering folds the
+    // [1 2 2 2 1] weights into three taps on each axis. During the
+    // ascent, use a 3x3 tent and the saved light at this level.
+    [unroll] for (int y = -1; y <= 1; ++y)
+        [unroll] for (int x = -1; x <= 1; ++x)
+#if UP
+            color += read(uv, float2(x, y), texel) * ((2 - abs(x)) * (2 - abs(y)) / 16.0);
+    color = lerp(t_fine.SampleLevel(s_linear, uv, 0), color, 1.0 / 3.0);
+#else
+            color += read(uv, float2(x, y) * (4.0 / 3.0), texel) * ((2 + abs(x)) * (2 + abs(y)) / 64.0);
+#endif
+#endif
+    return color;
+}

@@ -1,0 +1,23 @@
+#include "common.h"
+
+Texture2D	t_particle_lighting;
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+// Only where the particles cover all five taps about the pixel.
+float4 main( vertex_output_struct input ) : SV_Target
+{
+	float	coverage	= t_particle_lighting.SampleLevel( s_linear, input.uv + screen_res.zw*float2(  3,  3), 0).w
+						+ t_particle_lighting.SampleLevel( s_linear, input.uv + screen_res.zw*float2(  3, -3), 0).w
+						+ t_particle_lighting.SampleLevel( s_linear, input.uv + screen_res.zw*float2( -3,  3), 0).w
+						+ t_particle_lighting.SampleLevel( s_linear, input.uv + screen_res.zw*float2( -3, -3), 0).w
+						+ t_particle_lighting.SampleLevel( s_linear, input.uv, 0).w;
+
+	clip( 4.999f - coverage);
+
+	return	0;
+}

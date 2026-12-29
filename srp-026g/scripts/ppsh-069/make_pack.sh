@@ -34,7 +34,7 @@ first=${base##*_}
 layers=(--target-db "$cache/$base") bases=(--base-db "$cache/$base")
 while read -r n; do
     ((n > first)) || continue
-    [[ -f $cache/resources.db.patch_$n ]] || { echo "$cache/resources.db.patch_$n is missing (release/build-content fetches it)" >&2; exit 1; }
+    [[ -f $cache/resources.db.patch_$n ]] || { echo "$cache/resources.db.patch_$n is missing (release/build fetches it)" >&2; exit 1; }
     layers+=(--target-patch "$cache/resources.db.patch_$n") bases+=(--base-patch "$cache/resources.db.patch_$n")
 done < <(grep -v '^#' "$root/release/patches.tsv" | cut -f1 | grep -oE '[0-9]+$' | sort -n)
 mkdir -p "$work/tree/gameplay"

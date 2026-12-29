@@ -181,7 +181,7 @@ impl<'a> Atlas<'a> {
     /// those on a map the server offers. One taken out of the game data
     /// (Training Camp's Team Deathmatch 212 and Freeze Tag 450, revision 76)
     /// or retired (its config kept, its project gone: the 0.69 maps, revision
-    /// 96) is named and counted by no board by map (the owner, 2026-12-05:
+    /// 96; or its files kept too, [`MapMode::retired`]: Military Warehouses) is named and counted by no board by map (the owner, 2026-12-05:
     /// "i'd rather it didn't display them at all"; 2026-12-13, of the retired
     /// ones: "sure").
     fn on_maps<'p>(&self, played: &'p [Played]) -> Vec<(&'a MapMode, &'p Played)> {

@@ -545,7 +545,7 @@ impl Maps {
 
     /// The names of the files `project`'s grid, sight tree and tactics are read from in the built folder
     /// ([`mapdata::built`]), by the keys this store's build computes ([`build`]), with nothing built: what a pre-built folder
-    /// must hold for the store to read the map instead of building it (`srp-build-maps --files`, `release/release.sh`).
+    /// must hold for the store to read the map instead of building it (`srp-build-maps --files`, `release/build-server`).
     pub fn built_file_names(&self, project: &str) -> Result<[String; 3], String> {
         let dir = self.dir.as_ref().ok_or("no mapdata folder")?;
         let (map, map_file) = read_map(&dir.join(mapdata::format::file_name(project)))?;

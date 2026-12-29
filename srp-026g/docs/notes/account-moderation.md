@@ -13,7 +13,7 @@ The same forms, the same handlers, on two pages:
 
 - **The server page**, `/<SRP_ADMIN_PATH>`, as before: `SRP_ADMIN_TOKEN` in
   the form, only from `SRP_ADMIN_IPS`, reached through the jump host.
-  Anyone with server access acts there; `release/moderate` and release.sh
+  Anyone with server access acts there; `release/moderate` and `release/publish`
   use it. Its lines in the admin log say `Admin on the server page from
   <address>: …`.
 - **`/admin`** on the site (nothing links to it), for the game accounts
@@ -68,7 +68,7 @@ The same forms, the same handlers, on two pages:
   2026-12-10), an IP-to-country table (iptoasn's
   country is the network owner's). `networks/build countries` makes
   `networks/countries.tsv` (about 12 MB, 711,000 ranges; not committed):
-  `release.sh` fetches the image's in its preflight and the Dockerfile
+  `release/build-server` fetches the image's and the Dockerfile
   copies it in (`SRP_COUNTRIES`); a local
   server and `release/moderate` read the one in the folder. Without it no
   country is shown, and the server logs why. The names on hover are

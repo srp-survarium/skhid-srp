@@ -8,7 +8,7 @@ pub use survarium::v026g::lobby::rooms::Entry;
 pub enum MatchKind {
     /// Players against players, paid as usual: Play's matchmaking (its
     /// public rooms too, which have no PIN) or a clan match. The only kind
-    /// a release waits for with `release.sh --end-bot-and-private-matches`.
+    /// a release waits for with `release/publish`.
     Normal,
     /// A room with a PIN, made without bots: it pays nothing.
     PrivateRoom,

@@ -518,6 +518,7 @@ class TorrentTest(wine.WineTest):
         except wine.subprocess.TimeoutExpired:
             self.launched.kill()
         self.launched = None
+        wine.assert_work_is_shown(self, self.frames())
 
     def leech_from_updater(self, torrent, files):
         """A libtorrent leech that gets the whole torrent from the updater

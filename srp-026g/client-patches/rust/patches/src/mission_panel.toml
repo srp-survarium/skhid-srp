@@ -13,15 +13,15 @@ order = 3                           # after patch 114's check of every message (
 [[hook]]
 site = "hud.callback"
 handler = "on_hud_call"
-order = 3                           # after the calls of patches 86 and 66 (tab_cursor.toml, voice.toml)
+order = 4                           # after kit_preview (3) and patches 86, 66
 
 [[hook]]
 site = "game.tick"
 handler = "on_frame"
-order = 21
+order = 23
 
 # A line that still waits goes with its connection.
 [[hook]]
 site = "match_recovery.close"
 handler = "on_close"
-order = 14
+order = 15

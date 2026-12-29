@@ -896,14 +896,20 @@ impl Pool {
         &self.bands[band as usize]
     }
 
-    /// `band`'s pool with every band's armour of `levels` in its place (Arms Race's kit,
-    /// `arms_race::ARMOUR`, and Pistols' pair, `pistols::ARMOUR`, across the bands' bounds).
+    /// `band`'s pool with every band's armour of `levels` in its place (Pistols' pair,
+    /// `pistols::ARMOUR`, across the bands' bounds).
     pub(super) fn with_armour(&self, band: Band, levels: std::ops::RangeInclusive<u8>) -> BandPool {
+        self.with_armour_where(band, |_, level| levels.contains(&level))
+    }
+
+    /// `band`'s pool with every band's armour that `takes` takes in its place, by its slot and its
+    /// level (Arms Race's kit, `arms_race::Tier::wears`: its backpack has levels of its own).
+    pub(super) fn with_armour_where(&self, band: Band, takes: impl Fn(usize, u8) -> bool) -> BandPool {
         let mut pool = self.band(band).clone();
         pool.armour = std::array::from_fn(|slot| {
             self.bands.iter()
                 .flat_map(|band| band.armour[slot].iter().copied())
-                .filter(|&piece| level(piece).is_some_and(|level| levels.contains(&level)))
+                .filter(|&piece| level(piece).is_some_and(|level| takes(slot, level)))
                 .collect()
         });
         pool

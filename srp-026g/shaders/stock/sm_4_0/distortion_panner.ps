@@ -1,0 +1,51 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 05.12.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+//	A scrolled distortion map's offset into $user$distortion (renderer-026g.md
+//	9.2), nothing where the map is within 1/64 of flat; CONFIG_TNORMAL fades it
+//	by the surface's angle to the view
+
+#include "common.h"
+#include "gbuffer.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "psf_tc_modifiers.h"
+
+uniform float3 distortion_scale;
+uniform float3 move_direction;
+uniform float attenuation_power;
+
+struct pixel_output_struct
+{
+	float4	distortion	: SV_Target0;
+	float4	alpha		: SV_Target1;
+};
+
+pixel_output_struct	main	(in vertex_output_struct input, in bool front_face : SV_IsFrontFace)
+{
+	material_parameters parameters = get_material_parameters(input);
+	fill_material_parameters(parameters);
+
+	float2 uv_moved 	= psf_move_tc(parameters.tc, move_direction.xy * scene_time);
+	float2 dist_vector 	= t_base.Sample(s_linear, uv_moved).xy*2.0f - 1.0f;
+#if CONFIG_VERTEX_INPUT_TYPE==PARTICLE_VERTEX_INPUT_TYPE || CONFIG_VERTEX_INPUT_TYPE==PARTICLE_SUBUV_VERTEX_INPUT_TYPE
+	dist_vector			= mul( parameters.tangent_to_viewspace, float3( dist_vector, 0.0f ) ).xy;
+#endif // #if CONFIG_VERTEX_INPUT_TYPE==PARTICLE_VERTEX_INPUT_TYPE || CONFIG_VERTEX_INPUT_TYPE==PARTICLE_SUBUV_VERTEX_INPUT_TYPE
+	float2 distortion	= ( abs( dist_vector ) < 0.015625f ? 0.0f : dist_vector*parameters.color.a )*float2(1.0f, -1.0f);
+	if (CONFIG_TNORMAL)
+	{
+		float3 view			= normalize( parameters.world_view_position.xyz - mul( m_V, float4( eye_position, 1.f ) ) );
+		int face			= front_face ? 1 : -1;
+		float3 normal		= parameters.normal;
+		normal				*= face;
+		distortion			*= pow( min( abs( dot( -normal, view ) ), 1.f ), attenuation_power );
+	}
+	pixel_output_struct output;
+	output.distortion.xy = distortion * distortion_scale.xy;
+	output.distortion.zw = float2(0.0f, 0.0f);
+	output.alpha		= float4(1.0f, 1.0f, 1.0f, 1.0f);
+
+	return output;
+}

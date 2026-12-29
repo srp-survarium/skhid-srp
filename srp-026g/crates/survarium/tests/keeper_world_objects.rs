@@ -9,7 +9,7 @@ use srp_validate::world::{Context, Held, Objects, Section};
 const POOL: usize = artefact_carry::keeper::KINDS.len() * artefact_carry::keeper::POOL as usize;
 
 #[test]
-#[ignore = "requires SRP_GAME_DATA: a server-game-data.db that release/build-content made with artefact-keeper-1.json"]
+#[ignore = "requires SRP_GAME_DATA: a server-game-data.db that release/build made with artefact-keeper-1.json"]
 fn every_maps_world_with_the_keeper_pool_passes_the_objects_check() {
     let path = std::env::var_os(game_data::GAME_DATA_ENV).expect("SRP_GAME_DATA");
     game_data::init_from(std::path::Path::new(&path)).unwrap();

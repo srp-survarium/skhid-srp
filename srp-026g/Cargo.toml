@@ -1,5 +1,8 @@
 [workspace]
 members = [
+  "crates/ao-bake",
+  "crates/ao-grid",
+  "crates/surface-data",
   "crates/ban-reason",
   "crates/sign-in-cipher",
   "crates/binary-config-parser",
@@ -10,6 +13,7 @@ members = [
   "crates/client-body",
   "crates/map-part",
   "crates/keep-apart",
+  "crates/game-files",
   "crates/mapdata",
   "crates/night-vision",
   "crates/goggles-worn",

@@ -45,7 +45,6 @@ package
    import survarium.controls.DeathEyes;
    import survarium.controls.ShortMessage;
    import survarium.controls.Minimap;
-   import survarium.controls.PlayerProfileBase;
    import survarium.controls.PlayerRowMenu;
    import survarium.controls.ForcedView;
    import survarium.controls.HoldCharge;
@@ -69,6 +68,7 @@ package
    import survarium.modes.RevealNotice;
    import survarium.modes.ModeIntroText;
    import survarium.modes.WarFaction;
+   import survarium.player.KitPanel;
    import survarium.player.ProfileSelector;
    import flash.utils.getTimer;
    import survarium.controls.KeptLayer;
@@ -141,7 +141,7 @@ package
       
       public var layout:Layout;
       
-      private var _hudPlayerProfile:PlayerProfileBase = new HUDPlayerProfile();
+      private var _kitPanel:KitPanel;
       
       private var _profilePanel:MovieClip = new HUDProfileSelector();
       
@@ -553,11 +553,9 @@ package
          this._profilePanel.profileSelector.tabPage.addEventListener(MouseEvent.MOUSE_OUT,this.onProfileChanged);
          itemDescriptor = new ItemDescriptor("InventoryItems");
          this._itemFactory.registerItemDescriptor(this.itemDescriptor);
-         this._hudPlayerProfile.registerInventory(this._itemFactory);
-         this._profilePanel.addChild(this._hudPlayerProfile);
-         this._hudPlayerProfile.x = 250;
-         this._hudPlayerProfile.y = -258;
-         this._hudPlayerProfile.visible = false;
+         this._kitPanel = new KitPanel(this._itemFactory);
+         this._profilePanel.addChild(this._kitPanel);
+         this._kitPanel.y = 4 - KitPanel.HEIGHT;
          tabMinimap = this.player_list.minimap;
          this.tabMinimap.centerPlayer = false;
          this.minimap.addEventListener(Minimap.MAP_LOADED,this.onMinimapLoaded);
@@ -636,7 +634,7 @@ package
          {
             if(e.type == MouseEvent.MOUSE_OUT)
             {
-               this._hudPlayerProfile.visible = false;
+               this._kitPanel.hide();
             }
             else
             {
@@ -645,9 +643,7 @@ package
                if(enabled)
                {
                   trace("onProfileChanged",index);
-                  this._hudPlayerProfile.visible = true;
-                  this._hudPlayerProfile.x = this._profilePanel.profileSelector.x + index * 187;
-                  this.fill_player_profile_items(this._profilePanel.profileSelector.getProfileData(index));
+                  this._kitPanel.show(index,this._profilePanel.profileSelector.getProfileData(index));
                }
             }
          }
@@ -1024,14 +1020,17 @@ package
             }
          }
          this._profilePanel.profileSelector.setupProfiles(value);
+         this._kitPanel.x = this._profilePanel.profileSelector.x + ((value ? value.length : 0) * 187 - KitPanel.WIDTH) / 2;
          if(this.minimap.factionWars)
             this.set_pregame(this._pregameText);
          this.showTeamFactions();
       }
       
-      public function fill_player_profile_items(value:Object) : void
+      // The exe's answer to the kit panel (patch 530): the kit's pockets and containers, how many of the
+      // artefacts are its own, and their dictionary ids, 0 for none.
+      public function srp_kit_preview(kit:uint, pockets:uint, containers:uint, own:uint, ... artefacts) : void
       {
-         this._hudPlayerProfile.fillProfileItems(value);
+         this._kitPanel.preview(kit,pockets,containers,own,artefacts);
       }
       
       private function toggleMinimap() : void
@@ -1056,6 +1055,7 @@ package
       public function show_profiles_selector(value:Boolean) : void
       {
          this._profilePanel.visible = value;
+         this._kitPanel.hide();
          // an offer waits under the kits (the exe tells it only when it changes)
          this.refresh_context();
          // A death/respawn switches the Tab view even while Tab stays held.

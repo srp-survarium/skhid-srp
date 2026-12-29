@@ -1,0 +1,9 @@
+# Patch 497: a part with nothing to bake is not asked to be baked (plain_parts.rs).
+name = "plain_parts"
+patch = 497
+uses = ["bake_cache"]
+
+# skeleton_combined_model_instance_cook::bake_decals, its loop at a part
+[[hook]]
+site = "bake.part"
+handler = "on_part"

@@ -1,0 +1,18 @@
+////////////////////////////////////////////////////////////////////////////
+//	The mesh unwrapped onto its uv (bakes into the model's own texture space)
+//	(0.21d: at the uv as it is, no frac)
+////////////////////////////////////////////////////////////////////////////
+
+#include "material.h"
+#include "vertex_input.h"
+
+vertex_output_struct main(in vertex_input_struct input)
+{
+	vertex_output_struct		output;
+	fill_output_vertex			(input, output);
+#if CONFIG_VERTEX_INPUT_TYPE==1 || ( CONFIG_VERTEX_INPUT_TYPE>=3 && CONFIG_VERTEX_INPUT_TYPE<=6 )
+	float2 position				= output.tc.xy * 2.f - 1.f;
+	output.homogeneous_position	= float4( position.x, -position.y, 0.1f, 1.f );
+#endif
+	return 						output;
+}

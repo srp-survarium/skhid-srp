@@ -420,6 +420,46 @@ impl<'t> Inventory<'t> {
         Ok(())
     }
 
+    /// The artefact this kit holds in `slot`, whether the kit is in the world or not: an item of
+    /// `world`'s registered artefacts whose owner and slot are that slot's.
+    fn kit_artefact(&self, slot: u8, world: raw::CoreWorld) -> Option<KitArtefact> {
+        // SAFETY: one of this live inventory's 23 slots (+10Ch + 4 x slot).
+        let entry = (slot < SLOTS).then(|| unsafe { self.this.slots().at(usize::from(slot)) })?;
+        // SAFETY: the slot's item, if any; read as an artefact only once it is a registered one.
+        let address = unsafe { entry.item() }?.address();
+        let (_, item) = super::keeper::registered(world).find(|(_, item)| item.address() == address)?;
+        // SAFETY: a registered artefact's inventory_item's and artefact_base's fields.
+        let held = unsafe {
+            (item.item().inventory() == Some(self.this) && read(item.item().inventory_slot()) == u32::from(slot))
+                .then(|| Held::parse(read(item.state())))
+                .flatten()?
+        };
+        Some(KitArtefact { entry, item, held })
+    }
+
+    /// The dictionary ids of the artefacts this kit holds, in the order Courier takes them.
+    pub(super) fn kit_artefact_ids(self, world: raw::CoreWorld) -> impl Iterator<Item = u16> {
+        (0..SLOTS).filter_map(move |slot| {
+            let item = self.kit_artefact(slot, world)?.item;
+            // SAFETY: a registered artefact's dictionary entry, the game's static data.
+            Some(unsafe { read(item.item().entry()?.dict_id()) })
+        })
+    }
+
+    /// Whether `slot` holds an item of the kit itself, not an artefact.
+    pub(super) fn holds_kit_item(&self, slot: u8, world: raw::CoreWorld) -> bool {
+        // SAFETY: one of this live inventory's 23 slots (+10Ch + 4 x slot).
+        let item = (slot < SLOTS).then(|| unsafe { self.this.slots().at(usize::from(slot)).item() }).flatten();
+        item.is_some_and(|item| super::keeper::registered(world).all(|(_, artefact)| artefact.address() != item.address()))
+    }
+
+    /// Player modifier `modifier` (0..67) of the item worn in `slot`; 0 for an empty one.
+    pub(super) fn modifier(&self, slot: usize, modifier: usize) -> f32 {
+        assert!(slot < usize::from(SLOTS) && modifier < 68);
+        // SAFETY: one of this live inventory's 23 slots and its item's 68 modifier floats.
+        unsafe { self.this.slots().at(slot).item().map_or(0.0, |item| read(item.modifier_values().add(modifier))) }
+    }
+
     /// Courier (crate::artefact_courier): the artefacts of the kit `donor` the place left into
     /// this alive kit's empty containers, in the donor's container order, as many as there are
     /// empty ones.
@@ -444,20 +484,7 @@ impl<'t> Inventory<'t> {
             return carried;
         }
         for slot in 0..SLOTS {
-            // SAFETY: one of the donor's 23 slots (+10Ch + 4 x slot).
-            let entry = unsafe { donor.this.slots().at(usize::from(slot)) };
-            // SAFETY: the slot's item, if any; read as an artefact only once it is a registered one.
-            let Some(address) = (unsafe { entry.item() }).map(|item| item.address()) else { continue };
-            let Some((_, item)) = super::keeper::registered(world).find(|(_, item)| item.address() == address) else {
-                continue;
-            };
-            // SAFETY: a registered artefact's inventory_item's and artefact_base's fields.
-            let held = unsafe {
-                (item.item().inventory() == Some(donor.this) && read(item.item().inventory_slot()) == u32::from(slot))
-                    .then(|| Held::parse(read(item.state())))
-                    .flatten()
-            };
-            let Some(held) = held else { continue };
+            let Some(KitArtefact { entry, item, held }) = donor.kit_artefact(slot, world) else { continue };
             if self.container_space() != ContainerSpace::Available {
                 carried.left += 1;
                 continue;
@@ -486,6 +513,13 @@ impl<'t> Inventory<'t> {
         }
         carried
     }
+}
+
+/// An artefact a kit holds: its slot, itself and how it sits there.
+struct KitArtefact {
+    entry: raw::InventorySlot,
+    item: raw::Artefact,
+    held: Held,
 }
 
 /// How an artefact sits in the kit Courier takes it from (artefact_base +280h).

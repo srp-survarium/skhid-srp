@@ -191,7 +191,7 @@ st_already_exist_clan_string	Ez a név már foglalt.
 st_already_has_status_clan_team	A játékost már meghívták, vagy már a kláncsapat tagja.
 st_already_in_clan_team	A játékos már a csapatban van.
 st_already_in_inventory	Ezt a tárgyat már megvetted. Így is megveszed?
-st_ambient_occlusion_options	Környezeti árnyékolás minősége
+st_ambient_occlusion_options	Környezeti árnyékolás (AO)
 st_ammo	Lőszer
 st_ammo_127x54_pt_description	A leírás még nem érhető el.
 st_ammo_127x54_pt_name	12.7x54 PT
@@ -3371,7 +3371,7 @@ st_options_friends	Barátok:
 st_options_fxaa	FXAA
 st_options_game	Játék:
 st_options_gameplay	Játék
-st_options_hbao	HDAO
+st_options_hbao	Baked AO
 st_options_high	Magas
 st_options_lobby	Lobby:
 st_options_low	Alacsony
@@ -3381,9 +3381,11 @@ st_options_off	Ki
 st_options_ok	OK
 st_options_on	Be
 st_options_optimal_video	Optimális beállítások
+st_options_smaa	SMAA 1x
+st_options_smaa_t2x	SMAA T2x
 st_options_sound	Hang
 st_options_ssao	SSAO
-st_options_ssdo	SSDO
+st_options_ssdo	Baked DO
 st_options_ultra	Ultra
 st_options_video	Grafika
 st_options_voice	Beszéd:
@@ -3984,6 +3986,11 @@ st_sr3m_bundle_descr	<white>Tartalma:\n- Továbbfejlesztett SR-3M "Vikhr".\n- 20
 st_sr3m_bundle_name	SR-3M "Vikhr" csomag
 st_sr3m_description	A leírás még nem érhető el.
 st_sr3m_name	SR-3M "Vikhr"
+st_srp_aa_fxaa_hint	FXAA: sima élek és összességében lágyabb kép; a vékony dolgok vibrálnak. Ez kerül a legkevesebb FPS-be.
+st_srp_aa_off_hint	Ki: a legélesebb kép, de az élek recések, a vékony dolgok vibrálnak. Nem kerül FPS-be.
+st_srp_aa_smaa_hint	SMAA 1x: sima élek és éles kép; a vékony dolgok vibrálnak. Kevés FPS-be kerül.
+st_srp_aa_smaa_t2x_hint	SMAA T2x: kevés vibrálás, majdnem ugyanolyan éles; a mozgó dolgok egy pillanatra megkettőződhetnek. Több FPS-be kerül.
+st_srp_aa_taa_hint	TAA (a legtöbbeknek ez a legjobb): a legkevesebb vibrálás, de a leglágyabb kép; a mozgó dolgok csíkot húzhatnak. Több FPS-be kerül.
 st_srp_aim_movement	Mozgás célzás közben
 st_srp_ak74_legs	Villaállvány
 st_srp_ak74_legs_desc	AK-74 · Villaállvány
@@ -4002,8 +4009,8 @@ st_srp_ammo_slug	Golyó
 st_srp_ammo_socom16_desc	Páncéltörő 7,62x51 M59 lőszer a SOCOM 16-hoz.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	A lőszer statisztikái
-st_srp_antialiasing_hint	Kisimítja a recés éleket.\n+ A TAA csökkenti a vezetékek és a fű vibrálását. Az FXAA gyorsabb.\n- A TAA a mozgást, az FXAA a finom mintákat moshatja el.
-st_srp_ao_quality_hint	Sötétíti a sarkokat és a tárgyak érintkezési pontjait.\n+ A HDAO csökkenti a vibrálást. Az SSDO a közvetlen fényt is kezeli.\n- Az SSDO terheli legjobban a videokártyát.
+st_srp_antialiasing_hint	Simítja a tárgyak recés, lépcsős éleit.\nA vezetékek, korlátok és a fű mozgás közben vibrálnak is: ezt az SMAA T2x és a TAA csillapítja.
+st_srp_ao_quality_hint	SSAO: képernyőtér.\nBaked AO: a pályába előre beleszámolva. Kb. 200 MB videomemória, hosszabb pályabetöltés.\nBaked DO: előre beleszámolva, irányított: az árnyékban a lámpák és a nap fénye is gyengébb.
 st_srp_armor_zone_arms	Karok
 st_srp_armor_zone_back	Hát
 st_srp_armor_zone_chest	Mellkas és nyak
@@ -4130,24 +4137,40 @@ st_srp_bonus_tip_stamina_regen	Milyen gyorsan tér vissza az állóképesség
 st_srp_bonus_tip_stopping_power	Mennyire lassítják találataid a célpontot
 st_srp_bonus_tip_sway	Az irányzék kilengése célzáskor
 st_srp_bonus_tip_wall_pierce	Mennyire ütik át a golyók a falakat
+st_srp_bonus_tip_weapon_switch	Milyen gyorsan veszed elő és teszed el a fegyvert
 st_srp_bonus_tip_weight	Milyen nehéz a tárgy
 st_srp_bonus_tip_weight_limit	Súly, amit lassulás nélkül viszel
 st_srp_borderless_hint	A keret nélküli játékablak kitölti a képernyőt.\n+ Az Alt+Tab úgy vált ablakot, hogy a játék nyitva marad\n- Kapcsold be a teljes képernyős módot, és indítsd újra a játékot
 st_srp_borderless_option	Keret nélkül
 st_srp_call_companion_action	Társ hívása
 st_srp_chamber_speed	Csőre töltési sebesség
+st_srp_craft_donor	Donor
 st_srp_crate_refill_time	Feltöltési idő a lőszeresládánál
 st_srp_crosshair_dynamic	Dinamikus célkereszt
 st_srp_crosshair_hidden	Rejtett célkereszt
 st_srp_crosshair_static	Statikus célkereszt
 st_srp_crouch_speed	Sebesség guggolva
+st_srp_d02_boots_desc	Megerősített, magas szárú bakancs. A nadrágtól függetlenül cserélhető.
+st_srp_d02_boots_name	"Bástya" bakancs
+st_srp_d02_gloves_desc	A szoros mandzsetta a ruhaujj alá simul. A kesztyű belső nézetben is látható.
+st_srp_d02_gloves_name	"Bástya" kesztyű
+st_srp_d02_helmet_desc	A csuklya a légzőmaszkkal együtt vehető le. A szigetelés a fejet és az arcot védi. A többi testrészt a külön viselt felszerelés védi.
+st_srp_d02_helmet_name	"Bástya" csuklya
+st_srp_d02_legs_desc	A nadrág szára a bakancsba simul. A nadrág a mellénytől függetlenül cserélhető.
+st_srp_d02_legs_name	"Bástya" nadrág
+st_srp_d02_torso_desc	A páncélmellény tartja az övet és a zsebeket. A ruhaujj a kesztyűhöz igazodik. A hátizsák helye szabad marad.
+st_srp_d02_torso_name	"Bástya" mellény
 st_srp_deep_pockets_name	Mély zsebek
 st_srp_desk_change	Fegyvercsere ({USE})
 st_srp_desk_choose	Fegyvercsere
 st_srp_desk_refused	Ez a fegyver most nem adható ki.
 st_srp_desk_take	Fegyver felvétele
+st_srp_desk_take_short	Felvétel
 st_srp_distance_detail_hint	Milyen messziről látszanak a tárgyak és a fű részletei.\n+ Maximumon ritkábban változnak ugrásszerűen a körvonalak és az árnyékok.\n- Nyílt terepen csökkenhet az FPS.
 st_srp_drop_skin	Skin
+st_srp_effects_apply	Az Alkalmazás gombbal módosul.
+st_srp_effects_back	Vissza a grafikához
+st_srp_effects_button	További effektek
 st_srp_equipment029_bm_back_6_desc	A leírás még nem érhető el.
 st_srp_equipment029_bm_back_6_name	Őrszem hátizsák
 st_srp_equipment029_bm_back_8_desc	A leírás még nem érhető el.
@@ -4410,8 +4433,12 @@ st_srp_form_rpd_bipod	Villaállvány fel
 st_srp_form_rpd_bipod_back	Villaállvány le
 st_srp_fullscreen_hint	A játék az egész képernyőt használja.\n+ Gyakran egyenletesebb kép és kisebb késés\n- Az Alt+Tab más programokra lassabb
 st_srp_graphics_preset_hint	Egyszerre több grafikai beállítást módosít.\n+ Magasabb szinten szebb a megvilágítás és részletesebbek az árnyékok.\n- Csökkenhet az FPS. Csak a minimum csökkenti a távoli részletességet.\nA felbontás, a renderelési skála és az élsimítás változatlan.
+st_srp_green_medkit_result	Nincs túladagolási sebzés
+st_srp_green_medkit_stack	Túladagolás elleni védelem
 st_srp_grenade_throw_time	Gránátdobás ideje
 st_srp_grip_slot	Markolat
+st_srp_hdr_output	HDR-kimenet
+st_srp_hdr_output_hint	Erősebb fények HDR-monitoron. A szám a menük és szövegek fényereje; a legtöbbeknek a 200 jó.\n+ A lámpák, a tűz és az ég fényesebb, mint egy átlagos képernyőn.\n- FPS-be és videomemóriába kerül. A teljes képernyő keret nélküli ablak lesz.
 st_srp_hide_quests_option	Feladatok elrejtése
 st_srp_hide_scores_option	Pontszámok elrejtése
 st_srp_hit_markers_all	Minden találatjelző
@@ -4439,6 +4466,7 @@ st_srp_hud_call_hold	Tartsd: %1$s, hogy hívd
 st_srp_hud_call_key	{CALL_COMPANION}
 st_srp_hud_call_unbound	Hívd ide: nincs billentyű, állítsd be itt: Irányítás
 st_srp_hud_catch_artifact_start	FFA: Kapd el az artefaktumot\nTaláld meg az artefaktumot, és tartsd meg: az nyer, aki elsőként összesen 3 percig tartja!
+st_srp_hud_courier	Futár
 st_srp_hud_down	A földön fekszel: %1$s mp
 st_srp_hud_down_give_up	Feladás: tartsd nyomva: %1$s
 st_srp_hud_down_give_up_key	{COMMIT_SUICIDE}
@@ -4648,6 +4676,10 @@ st_srp_login_ban_ends	Lejár: %1$s (%2$s múlva).
 st_srp_login_ban_forever	A tiltás végleges.
 st_srp_long_barrel	Hosszú cső
 st_srp_long_barrel_desc	AK-74 · Hosszú cső
+st_srp_m02l_body_desc	A váz, az akkumulátor és a lábak hajtása egy egységet alkot a nadrággal, a kesztyűvel és a bakanccsal. A hozzá tartozó sisakban a zöld feketepiaci elsősegélycsomag és az érzéstelenítő együtt csak enyhe lüktetést okoz, túladagolási sebzés nélkül.
+st_srp_m02l_body_name	"Ereklyetartó" külső váz
+st_srp_m02l_helmet_desc	A fejpántok a légzőmaszkkal együtt vehetők le. A hozzá tartozó külső vázzal a zöld feketepiaci elsősegélycsomag és az érzéstelenítő együttes hatásakor csak lassú szívverés és a kép enyhe lüktetése marad.
+st_srp_m02l_helmet_name	"Ereklyetartó" sisak
 st_srp_map_names_option	Nevek a térképen
 st_srp_matches_another_joining	Másik játékos csatlakozik
 st_srp_matches_balanced	A meccs már kiegyensúlyozott
@@ -4738,7 +4770,7 @@ st_srp_mode_roulette_high	FFA: Rulett
 st_srp_mode_roulette_low	FFA: Rulett
 st_srp_mode_roulette_mid	FFA: Rulett
 st_srp_mode_team_deathmatch	Csapatos deathmatch
-st_srp_motion_blur_quality_hint	Elmossa a mozgó tárgyakat és forduláskor a képet.\n+ Alacsony FPS mellett folyamatosabbnak tűnik a mozgás.\n- Forduláskor nehezebb kivenni a részleteket.\nAz utófeldolgozást a minimum fölé kell állítani.
+st_srp_motion_blur_quality_hint	Elmossa a mozgó tárgyakat és forduláskor a képet.\n+ Alacsony FPS mellett folyamatosabbnak tűnik a mozgás.\n- Forduláskor nehezebb kivenni a részleteket.
 st_srp_mountain_rucksack_desc	Vászon túrahátizsák két oldalzsebbel és megerősített aljjal. A vállpántok az évek során simára koptak.
 st_srp_mountain_rucksack_name	Bundeswehr hátizsák, 35 l
 st_srp_mouse_accel_hint	A gyors mozdulat tovább fordít.
@@ -4750,6 +4782,7 @@ st_srp_mouse_lock_option	Függőleges érzékenység rögzítése
 st_srp_mouse_scope_option	Távcső érzékenysége
 st_srp_mouse_vertical_option	Függőleges érzékenység
 st_srp_muzzle_slot	Csőszájeszköz
+st_srp_needs	Szükséges: %1$s — %2$s.
 st_srp_night_vision_action	Éjjellátó
 st_srp_night_vision_missing	Hiányoznak az éjjellátó fájljai. Frissítsd a játékot.
 st_srp_no_muzzle_flash	Nincs torkolattűz
@@ -4881,8 +4914,8 @@ st_srp_regeneration_delay	Regeneráció indul
 st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Állóképesség-regeneráció
 st_srp_regeneration_to	Regeneráció %1$s-ig
-st_srp_render_scale	3D renderelési skála
-st_srp_render_scale_hint	A 3D-s jelenet felbontása újraindítás után.\n+ 100% felett simábbak az élek. A kezelőfelület mérete változatlan.\n- 150% esetén a videokártya 2,25-ször annyi képpontot rajzol ki.
+st_srp_render_scale	Renderelési skála
+st_srp_render_scale_hint	Milyen finoman rajzolja a játék a 3D-s világot. A kezelőfelület nem változik.\n+ 125% és 150%: simább élek, kevesebb vibrálás. 85% és 67%: gyenge videokártyán növelheti az FPS-t.\n- A 125% és a 150% sok FPS-be kerül. A 85% és a 67% elmosódottabb, és TAA kell hozzá.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Hogyan vezérli a játék a videokártyát. Újraindítás után érvényes.\n+ Vulkan: egyes gépeken gördülékenyebb\n- A Vulkan több memóriát használ, egyes AMD kártyákon összeomolhat
@@ -5127,6 +5160,7 @@ st_srp_set_chemical	Vegyvédelem
 st_srp_set_combat	Harci
 st_srp_set_corsair	Korzár
 st_srp_set_duty	Szolgálat
+st_srp_set_duty02	Szolgálat "Bástya"
 st_srp_set_explorer	Felfedező
 st_srp_set_firefighter	Tűzoltó
 st_srp_set_freedom	Szabadság
@@ -5139,6 +5173,7 @@ st_srp_set_loner	Magányos farkas
 st_srp_set_marodeur	Marodeur
 st_srp_set_mercenary	Zsoldos
 st_srp_set_molot_um2	Molot UM-2
+st_srp_set_monolith02l	Monolit "Ereklyetartó"
 st_srp_set_nomad	Nomád
 st_srp_set_novice	Újonc
 st_srp_set_omicron	Omikron
@@ -5181,11 +5216,17 @@ st_srp_skill_points_anomalies	Erdőismereti pontok
 st_srp_skill_points_survival	Túlélési képességpontok
 st_srp_skill_points_technical	Műszaki képességpontok
 st_srp_skills	Képességek
+st_srp_smooth_reflections_hint	Teljesebben tükrözi a világot a nedves utcákon és a sima padlókon.\n+ A tükörképek teljesebbek, és tartják az alakjukat.\n- FPS-be kerül, leginkább ott, ahol sok a víz. A képernyő szélén a tükörkép megszakad.
+st_srp_smooth_reflections_option	Részletes tükröződés
+st_srp_specular_aa_hint	Csillapítja az apró, fényes szikrázást a csillogó, egyenetlen felületeken: fémen, nedves téglán.\n+ Kevesebb vibrálás mozgás közben.\n- A csillogás és a tükröződés lágyabb. Kevés FPS-be kerülhet.
+st_srp_specular_aa_option	Csillogás simítása
 st_srp_speed_label	Sebesség
 st_srp_speed_title	Mozgási sebesség: %1$s
 st_srp_stamina_hit_loss	Állóképesség-vesztés találatoktól
 st_srp_static_minimap_option	Statikus minitérkép
 st_srp_stays_with	Fent marad, amíg fel van szerelve: %1$s
+st_srp_sun_contact_hint	Vékony árnyékot ad oda, ahol a napsütötte tárgyak a talajhoz vagy egymáshoz érnek.\n+ Az apró tárgyak nem tűnnek lebegőnek.\n- Kevés FPS-be kerül. A képernyő szélén ezek az árnyékok eltűnhetnek.
+st_srp_sun_contact_option	Finom napárnyékok
 st_srp_tank_autostart_option	Oxigénpalack indítása újraéledéskor
 st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Akkumulátor felvételének és a lőszeresládánál való feltöltés sebessége:
@@ -5234,6 +5275,10 @@ st_srp_technical_rearm	Lövés után újra kinyílik
 st_srp_technical_smoke_duration	Füst időtartama
 st_srp_technical_toxic_damage	Mérgező sebzés
 st_srp_texture_filtering_hint	A ferdén nézett textúrák élessége.\n+ 16x mellett a távoli utak és padlók élesebbek.\n- A 16x kissé jobban terheli a videokártyát, mint a 8x.
+st_srp_tone_mapping	Tónusleképezés
+st_srp_tone_mapping_classic	Klasszikus
+st_srp_tone_mapping_filmic	Filmes
+st_srp_tone_mapping_hint	Hogyan látszanak a fényes és sötét helyek. Klasszikus: mint az eredeti játékban.\n+ Filmes: az erős fény megtartja a színét, egy lámpa kevésbé sötétíti el a többit.\n- Filmes: más kontraszt, az élénk színek sötétebbek. Az FPS szinte nem változik.\nA (v0.11) pályákon a Filmes csak kicsit változtat a fényerőn.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s nap
 st_srp_unit_hours	%1$s óra
@@ -5305,6 +5350,7 @@ st_srp_weapon_stats	A fegyver statisztikái
 st_srp_weapon_sway_cycle	Kilengési ciklus
 st_srp_weapon_sway_horizontal	Vízszintes kilengés
 st_srp_weapon_sway_vertical	Függőleges kilengés
+st_srp_weapon_switch_speed	Fegyverváltás sebessége
 st_srp_weapon_view_heading	Fegyvernézet
 st_srp_weapon_view_hip	Csípőből
 st_srp_weapon_view_iron	Irányzék
@@ -5327,6 +5373,8 @@ st_srp_weight_penalty	%1$s% súlybüntetés
 st_srp_weight_speed	Mozgási sebesség
 st_srp_weight_sprint_stamina	Állóképesség-fogyasztás sprinteléskor
 st_srp_weight_title	A súly hatásai
+st_srp_wide_bloom_hint	Megváltoztatja a ragyogást a lámpák, a tűz és más erős fények körül.\n+ A ragyogás simán mozog, nem ugrál, ha te vagy a fény mozog.\n- A fényes helyek lágyabbak. Az FPS szinte nem változik.
+st_srp_wide_bloom_option	Széles ragyogás
 st_srp_world_fov_option	Világ FOV
 st_stamina_boost_name	Újult erő
 st_stamina_boost_time_description	Ellenségöléssel visszanyert állóképesség:

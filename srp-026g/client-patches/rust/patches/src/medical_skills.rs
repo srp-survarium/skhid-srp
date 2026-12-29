@@ -5,7 +5,7 @@
 //! Regeneration booster). No new world state or snapshot side table.
 #![forbid(unsafe_code)]
 
-use crate::vostok::effect;
+use crate::vostok::{drug::Effect, effect};
 use crate::vostok::{Context, Flow, NoExit, medical};
 
 /// What the kit's items add to passive regeneration (the Regeneration
@@ -244,6 +244,42 @@ impl Running {
     }
 }
 
+/// Rebuilt each tick from the two live courses. In this wardrobe only the
+/// painkiller (#65) protects without healing, and only the green Black Market
+/// medkit (#1196) relieves after its heal. A different or additional source
+/// keeps the ordinary overdose rule. No state survives a kit change or load.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ActiveReliefs {
+    painkiller: Option<Running>,
+    medkit: Option<Running>,
+    other: bool,
+}
+
+impl ActiveReliefs {
+    pub fn record(&mut self, source: Source, effect: Effect, course: Running) {
+        let (slot, expected) = match source {
+            Source::Painkiller => (&mut self.painkiller, Effect::ProtectsOnly),
+            Source::Medkit => (&mut self.medkit, Effect::Heals),
+        };
+        self.other |= slot.is_some() || effect != expected;
+        *slot = Some(course);
+    }
+
+    /// The complete set grants one packed half-percent step as a flag.
+    /// The set prevents infection loss while the two reliefs overlap.
+    /// Their timers still drive a weaker warning on the viewed player.
+    pub fn overdose(self, keys: Option<OverdoseKeys>, stack: impl FnOnce() -> f32) -> Overdose {
+        let Some(keys) = keys else { return Overdose::None };
+        let overlap = self.painkiller.zip(self.medkit).map(|(p, m)| p.with(m));
+        match keys.overdose(overlap) {
+            Overdose::Overlapping { elapsed_ms, .. } if !self.other && stack() == 0.005 => {
+                Overdose::Protected { elapsed_ms }
+            }
+            ordinary => ordinary,
+        }
+    }
+}
+
 /// The overdose (the owner, 2026-12-03: "just every single second both are
 /// active +20 intoxication damage", "in the same way anomalies make damage
 /// (though it cannot be reduced)", growing linearly): the painkiller's
@@ -273,11 +309,22 @@ impl OverdoseKeys {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Overdose {
     None,
+    /// An eligible pair in the complete Monolith set. No toxic rate.
+    Protected { elapsed_ms: u32 },
     /// `elapsed_ms` since the later relief began.
     Overlapping { elapsed_ms: u32, keys: OverdoseKeys },
 }
 
 impl Overdose {
+    /// Only timing and intensity cross into the display. They cannot cause a hit.
+    pub fn warning(self) -> Option<Warning> {
+        match self {
+            Overdose::None => None,
+            Overdose::Protected { elapsed_ms } => Some(Warning { elapsed_ms, intensity: Intensity::Mild }),
+            Overdose::Overlapping { elapsed_ms, .. } => Some(Warning { elapsed_ms, intensity: Intensity::Full }),
+        }
+    }
+
     /// The infection pool's loss at a simulation tick of `tick_ms`: the rate
     /// x the overlap's time within the tick (the tick's whole length, or the
     /// overlap's elapsed time at its first tick), from the ms the drugs'
@@ -286,8 +333,33 @@ impl Overdose {
     /// none without the overlap.
     pub fn toxic_dose(self, tick_ms: u32) -> f32 {
         match self {
-            Overdose::None => 0.0,
+            Overdose::None | Overdose::Protected { .. } => 0.0,
             Overdose::Overlapping { elapsed_ms, keys } => keys.toxic_per_s * elapsed_ms.min(tick_ms) as f32 / 1000.0,
+        }
+    }
+}
+
+/// A live overlap on the viewed player. A change of set takes effect on
+/// the next frame, even when the previous heartbeat is still in progress.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Warning {
+    elapsed_ms: u32,
+    intensity: Intensity,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Intensity {
+    Full,
+    Mild,
+}
+
+impl Intensity {
+    /// Milliseconds per beat at onset and after five seconds. The stock
+    /// heartbeat rises from 92 to 150 bpm. Protection keeps it at 70–80.
+    fn periods(self) -> (u32, u32) {
+        match self {
+            Self::Full => (650, 400),
+            Self::Mild => (860, 750),
         }
     }
 }
@@ -303,17 +375,37 @@ impl Overdose {
 pub enum OverdoseLook {
     Clear,
     /// The overlap's ms at which the next beat comes.
-    Beating { next_ms: u32 },
+    Beating { intensity: Intensity, next_ms: u32 },
 }
 
 /// What the screen does at a frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum OverdoseShow {
-    /// A heartbeat: the picture's pulse and the sound; how far the overlap
-    /// has gone, 0 to 1 at [`OverdoseLook::FULL_MS`].
-    Beat(f32),
+    /// A heartbeat with the viewed player's display strength.
+    Beat(Heartbeat),
     /// The overlap is over: the picture as it was.
     Clear,
+}
+
+/// A single beat from the game clock. The render thread only needs the
+/// two strengths and its own time since this beat.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Heartbeat {
+    level: f32,
+    intensity: Intensity,
+}
+
+impl Heartbeat {
+    pub fn frame(self, since_beat_ms: u32) -> OverdoseFrame {
+        let mut frame = OverdoseFrame::at(self.level, since_beat_ms);
+        if self.intensity == Intensity::Mild {
+            // The shader uses the level for steady doubling and glare, and
+            // the pulse separately for the thump. Scale both, including at 0 ms.
+            frame.level *= 0.10;
+            frame.pulse *= 0.25;
+        }
+        frame
+    }
 }
 
 /// The overdose as one frame's last post-process pass draws it
@@ -357,34 +449,33 @@ impl OverdoseLook {
     /// The overlap's ms at which the look is at its full (5 s: a clean
     /// infection pool's whole at 20 a second).
     pub const FULL_MS: u32 = 5000;
-    /// A beat's period at the overlap's start and at its full (92 to 150 a
-    /// minute).
-    const FIRST_PERIOD_MS: u32 = 650;
-    const LAST_PERIOD_MS: u32 = 400;
-
-    fn level(elapsed_ms: u32) -> f32 {
-        elapsed_ms.min(Self::FULL_MS) as f32 / Self::FULL_MS as f32
-    }
-
-    fn period_ms(level: f32) -> u32 {
-        let span = (Self::FIRST_PERIOD_MS - Self::LAST_PERIOD_MS) as f32;
-        Self::FIRST_PERIOD_MS - (span * level) as u32
-    }
-
-    /// The look at a frame where the viewed player's overlap has run
-    /// `overlap` ms (none: no overlap, or nobody viewed).
-    pub fn frame(self, overlap: Option<u32>) -> (OverdoseLook, Option<OverdoseShow>) {
-        match (self, overlap) {
-            (OverdoseLook::Clear, None) => (self, None),
-            (OverdoseLook::Beating { .. }, None) => (OverdoseLook::Clear, Some(OverdoseShow::Clear)),
-            // a beat due, the first one, or one a rollback took the overlap back before
-            (OverdoseLook::Beating { next_ms }, Some(at))
-                if at < next_ms && next_ms - at <= Self::FIRST_PERIOD_MS => (self, None),
-            (_, Some(at)) => {
-                let level = Self::level(at);
-                (OverdoseLook::Beating { next_ms: at + Self::period_ms(level) }, Some(OverdoseShow::Beat(level)))
-            }
+    /// A sound take lasts longer than one beat. Stop the previous take
+    /// on a switch between mild and full, or when the overlap ends.
+    pub fn stops_previous(self, previous: Self) -> bool {
+        match (previous, self) {
+            (Self::Clear, _) => false,
+            (_, Self::Clear) => true,
+            (Self::Beating { intensity: from, .. }, Self::Beating { intensity: to, .. }) => from != to,
         }
+    }
+
+    /// No warning after expiry or death. An intensity change or rollback
+    /// restarts the pulse at the current overlap time without moving a drug timer.
+    pub fn frame(self, overlap: Option<Warning>) -> (OverdoseLook, Option<OverdoseShow>) {
+        let Some(Warning { elapsed_ms, intensity }) = overlap else {
+            let clear = (self != Self::Clear).then_some(OverdoseShow::Clear);
+            return (Self::Clear, clear);
+        };
+        let (first, last) = intensity.periods();
+        if let Self::Beating { intensity: old, next_ms } = self
+            && old == intensity && elapsed_ms < next_ms && next_ms - elapsed_ms <= first
+        {
+            return (self, None);
+        }
+        let level = elapsed_ms.min(Self::FULL_MS) as f32 / Self::FULL_MS as f32;
+        let period = first - ((first - last) as f32 * level) as u32;
+        let next_ms = elapsed_ms.saturating_add(period);
+        (Self::Beating { intensity, next_ms }, Some(OverdoseShow::Beat(Heartbeat { level, intensity })))
     }
 }
 
@@ -754,11 +845,14 @@ pub fn on_protection(ctx: &mut Context<'_>) -> Flow<crate::vostok::MedicalSkills
     Flow::Exit(crate::vostok::MedicalSkillsOnProtectionExit::Returned)
 }
 
+/// The most pockets a kit has.
+pub const MAX_POCKETS: f32 = 6.0;
+
 /// The native profile getter has already added base, skills and equipment.
 /// Cap both the number of pockets (15) and their capacity (17) at return.
 pub fn on_pocket_count(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let maximum = match ctx.reg(crate::vostok::Reg::Esi) {
-        15 => 6.0,
+        15 => MAX_POCKETS,
         17 => 5.0,
         _ => return Flow::Continue,
     };
@@ -1077,26 +1171,28 @@ mod tests {
     }
     #[test]
     fn an_overlap_beats_faster_as_it_goes_on_and_clears_at_its_end() {
+        let full = |elapsed_ms| Some(Warning { elapsed_ms, intensity: Intensity::Full });
+        let beat = |level| Some(OverdoseShow::Beat(Heartbeat { level, intensity: Intensity::Full }));
         let look = OverdoseLook::Clear;
         assert_eq!(look.frame(None), (OverdoseLook::Clear, None));
         // its first moment beats at once, at the slowest
-        let (look, show) = look.frame(Some(0));
-        assert_eq!((look, show), (OverdoseLook::Beating { next_ms: 650 }, Some(OverdoseShow::Beat(0.0))));
-        assert_eq!(look.frame(Some(600)), (look, None));
-        let (look, show) = look.frame(Some(650));
-        assert_eq!(show, Some(OverdoseShow::Beat(0.13)));
-        assert_eq!(look, OverdoseLook::Beating { next_ms: 650 + 618 });
+        let (look, show) = look.frame(full(0));
+        assert_eq!((look, show), (OverdoseLook::Beating { intensity: Intensity::Full, next_ms: 650 }, beat(0.0)));
+        assert_eq!(look.frame(full(600)), (look, None));
+        let (look, show) = look.frame(full(650));
+        assert_eq!(show, beat(0.13));
+        assert_eq!(look, OverdoseLook::Beating { intensity: Intensity::Full, next_ms: 650 + 618 });
         // at its full and past it: the fastest, the level 1
-        assert_eq!(look.frame(Some(6000)), (OverdoseLook::Beating { next_ms: 6400 }, Some(OverdoseShow::Beat(1.0))));
+        assert_eq!(look.frame(full(6000)), (OverdoseLook::Beating { intensity: Intensity::Full, next_ms: 6400 }, beat(1.0)));
         // a rollback far before the next beat beats again from there
-        let far = OverdoseLook::Beating { next_ms: 4000 };
-        assert_eq!(far.frame(Some(1000)).0, OverdoseLook::Beating { next_ms: 1000 + 600 });
+        let far = OverdoseLook::Beating { intensity: Intensity::Full, next_ms: 4000 };
+        assert_eq!(far.frame(full(1000)).0, OverdoseLook::Beating { intensity: Intensity::Full, next_ms: 1000 + 600 });
         // the end, wherever it comes
         assert_eq!(look.frame(None), (OverdoseLook::Clear, Some(OverdoseShow::Clear)));
         // the beats over a whole 5 s overlap: about 9, each period shorter
         let (mut look, mut beats) = (OverdoseLook::Clear, vec![]);
         for at in (0..5000).step_by(50) {
-            let (next, show) = look.frame(Some(at));
+            let (next, show) = look.frame(full(at));
             if let Some(OverdoseShow::Beat(_)) = show {
                 beats.push(at);
             }
@@ -1119,6 +1215,125 @@ mod tests {
         assert_eq!((at(1.7, 0) - 1.0).floor(), 1000.0, "the level is at most 1");
         assert!(at(0.0, 0) > 0.5, "an overdose is never 0.26g's 0");
     }
+    #[test]
+    fn green_medkit_and_painkiller_keep_both_reliefs_in_either_order() {
+        use crate::srp_modifiers::{SrpModifier, with_set};
+        use srp_modifier_kinds::{SetLine, SetLines};
+        let kind = SrpModifier::GreenMedkitStack;
+        let marker = SetLine::new(kind, 0.005).unwrap();
+        let other = SetLine::new(SrpModifier::QuietSteps, 0.10).unwrap();
+        let keys = OverdoseKeys::parse(0.2);
+        let green = Relief::AfterHeal(ReliefMs::parse(Some(10.0)));
+        assert_eq!(green.source(1, 11_000), None);
+        assert_eq!(green.source(0, 10_001), None);
+        let g = (green.source(0, 9_000).unwrap(), Effect::Heals,
+                 Running { elapsed_ms: 1_000, left_ms: 9_000 });
+        let p = (Relief::Painkiller.source(0, 5_000).unwrap(), Effect::ProtectsOnly,
+                 Running { elapsed_ms: 6_000, left_ms: 5_000 });
+        for pair in [[p, g], [g, p]] {
+            let mut active = ActiveReliefs::default();
+            let mut relieved = Relieved::None;
+            for (source, effect, course) in pair {
+                active.record(source, effect, course);
+                relieved = relieved.with(source);
+            }
+            assert_eq!(relieved, Relieved::Both);
+            assert_eq!(relieved.painkiller(), Painkiller::Active);
+            let from_kit = |lines: &[SetLine]| {
+                let packed = SetLines::of(lines).unwrap().modifier();
+                active.overdose(keys, || with_set(0.0, packed, kind))
+            };
+            for marked in [from_kit(&[marker]), from_kit(&[other, marker]), from_kit(&[marker, other])] {
+                assert_eq!(marked, Overdose::Protected { elapsed_ms: 1_000 });
+                assert_eq!(marked.toxic_dose(50), 0.0);
+                assert_eq!(marked.warning(), Some(Warning { elapsed_ms: 1_000, intensity: Intensity::Mild }));
+            }
+            for ordinary in [from_kit(&[]), from_kit(&[other])] {
+                assert_eq!(ordinary.warning(), Some(Warning { elapsed_ms: 1_000, intensity: Intensity::Full }));
+                assert!((ordinary.toxic_dose(50) - 0.01).abs() < 1e-7);
+                let (beating, show) = OverdoseLook::Clear.frame(ordinary.warning());
+                assert_eq!(show, Some(OverdoseShow::Beat(Heartbeat { level: 0.2, intensity: Intensity::Full })));
+                // A kit or spectator switch must replace even a pending beat immediately.
+                let (mild, warning) = beating.frame(from_kit(&[marker]).warning());
+                assert_eq!(warning, Some(OverdoseShow::Beat(Heartbeat { level: 0.2, intensity: Intensity::Mild })));
+                assert_eq!(mild.frame(ordinary.warning()), (beating, show));
+                assert!(mild.stops_previous(beating));
+                assert!(beating.stops_previous(mild));
+                assert!(OverdoseLook::Clear.stops_previous(mild));
+            }
+        }
+    }
+
+    #[test]
+    fn protected_warning_has_a_slow_beat_and_two_reduced_thumps_but_never_a_hit() {
+        let protected = |elapsed_ms| Overdose::Protected { elapsed_ms };
+        let mut look = OverdoseLook::Clear;
+        let mut beats = vec![];
+        for ms in 0..=10_000 {
+            let active = protected(ms);
+            assert_eq!(active.toxic_dose(50), 0.0);
+            let (next, change) = look.frame(active.warning());
+            assert!(!next.stops_previous(look));
+            if let Some(OverdoseShow::Beat(beat)) = change {
+                beats.push(ms);
+                let peak = beat.frame(0);
+                assert!((0.0..=0.1).contains(&peak.level));
+                assert_eq!(peak.pulse, 0.25);
+                assert!(beat.frame(170).pulse > beat.frame(160).pulse);
+                assert_eq!(beat.frame(470).pulse, 0.0);
+                assert!((1.0..=101.25).contains(&peak.carried()));
+                if ms >= 5_000 {
+                    assert_eq!(peak.carried(), 101.25);
+                }
+            }
+            look = next;
+        }
+        assert_eq!(beats[0..2], [0, 860]);
+        assert!(beats.windows(2).all(|pair| (750..=860).contains(&(pair[1] - pair[0]))));
+        assert_eq!((beats.len(), beats[beats.len() - 1] - beats[beats.len() - 2]), (13, 750));
+        let (again, restarted) = look.frame(protected(0).warning());
+        assert_eq!((again, restarted), OverdoseLook::Clear.frame(protected(0).warning()));
+        assert_eq!(look.frame(Overdose::None.warning()), (OverdoseLook::Clear, Some(OverdoseShow::Clear)));
+        assert_eq!(OverdoseLook::Clear.frame(None), (OverdoseLook::Clear, None));
+    }
+
+    #[test]
+    fn no_new_overlap_for_missing_expired_or_unrelated_medicines() {
+        let running = Running { elapsed_ms: 12, left_ms: 50 };
+        let expired = Running { left_ms: 0, ..running };
+        let keys = OverdoseKeys::parse(0.2);
+        let mut active = ActiveReliefs::default();
+        let unused = || panic!("a partial, invalid or expired course must not read the set");
+        assert_eq!(active.overdose(keys, unused), Overdose::None);
+        active.record(Source::Painkiller, Effect::ProtectsOnly, running);
+        assert_eq!(active.overdose(keys, unused), Overdose::None);
+        let mut both = active;
+        both.record(Source::Medkit, Effect::Heals, running);
+        assert_eq!(both.overdose(None, unused), Overdose::None);
+        for value in [0.0, -0.005, f32::NAN, f32::INFINITY, 0.01] {
+            let ordinary = both.overdose(keys, || value);
+            assert!((ordinary.toxic_dose(50) - 0.0024).abs() < 1e-7);
+        }
+        let mut medkit = ActiveReliefs::default();
+        medkit.record(Source::Medkit, Effect::Heals, running);
+        assert_eq!(medkit.overdose(keys, unused), Overdose::None);
+        medkit.record(Source::Painkiller, Effect::ProtectsOnly, expired);
+        active.record(Source::Medkit, Effect::Heals, expired);
+        for timed_out in [medkit, active] {
+            assert_eq!(timed_out.overdose(keys, unused), Overdose::None);
+        }
+        for (killer, kit) in [(Effect::Heals, Effect::Heals),
+                              (Effect::ProtectsOnly, Effect::Antitoxin),
+                              (Effect::ProtectsOnly, Effect::ProtectsOnly)] {
+            let mut unrelated = ActiveReliefs::default();
+            unrelated.record(Source::Painkiller, killer, running);
+            unrelated.record(Source::Medkit, kit, running);
+            assert_eq!(unrelated.overdose(keys, unused).warning(), Some(Warning { elapsed_ms: 12, intensity: Intensity::Full }));
+        }
+        both.record(Source::Medkit, Effect::Heals, running);
+        assert_eq!(both.overdose(keys, unused).warning(), Some(Warning { elapsed_ms: 12, intensity: Intensity::Full }));
+    }
+
     #[test]
     fn an_overlap_costs_its_rate_a_second() {
         let keys = OverdoseKeys::parse(0.2).unwrap();

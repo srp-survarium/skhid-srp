@@ -24,7 +24,7 @@ Texture2D t_bloom_combine;
 Texture2D t_frame_luminance;
 Texture2D t_position;   // linear view depth in x
 Texture2D t_normal;     // Lambert azimuthal view-space normal
-Texture2D t_diffuse;    // gamma-encoded albedo
+Texture2D t_diffuse;    // linear albedo (srgb_albedo patch 427); scene resolution under render scale
 Texture2D t_before_marks;   // t_frame_color before the sights' marks (a red dot, a reticle) were drawn
 
 SamplerState s_material1;
@@ -83,7 +83,7 @@ float lamp_light(int3 pixel, float2 uv, float range) {
     float distance_m = max(depth, NEAR_FLOOR);
     float3 to_eye = -normalize(float3((uv - 0.5) * float2(2.0, -2.0) * ASSUMED_TAN_HALF_FOV, 1.0));
     float facing = max(dot(view_normal(t_normal.Load(pixel).xy), to_eye), 0.0);
-    float3 albedo = pow(abs(t_diffuse.Load(pixel).rgb), 2.2);
+    float3 albedo = max(t_diffuse.SampleLevel(s_material1, uv, 0).rgb, 0.0);
     float reflects = dot(albedo, TUBE_SENSITIVITY);
     float falloff = 1.0 / (1.0 + distance_m * distance_m / (range * range * 0.09));
     float fade_out = saturate(2.0 - distance_m / range);
@@ -104,14 +104,14 @@ float tube_level(float signal) {
 
 // A surface's own pattern (cracks, boards) against the ring around it: the lamp's flat light and the shoulder
 // would wash it out on a near wall.
-float own_pattern(int3 pixel, float height) {
-    static const int2 RING[4] = { int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1) };
-    int reach = max(2, (int)(height * LOCAL_REACH / 2.0));
+float own_pattern(float2 uv, float2 texel, float height) {
+    static const float2 RING[4] = { float2(1, 0), float2(-1, 0), float2(0, 1), float2(0, -1) };
+    float2 step_uv = max(2.0, height * LOCAL_REACH / 2.0) * texel;
     float around = 0.0;
     for (int i = 0; i < 4; ++i)
-        around += dot(abs(t_diffuse.Load(pixel + int3(RING[i] * reach, 0)).rgb), TUBE_SENSITIVITY);
-    float own = dot(abs(t_diffuse.Load(pixel).rgb), TUBE_SENSITIVITY);
-    return clamp(pow((own + 0.02) / (around / 4.0 + 0.02), 2.2 * GRAIN_OF_WALL), 0.75, 1.2);
+        around += dot(max(t_diffuse.SampleLevel(s_material1, uv + RING[i] * step_uv, 0).rgb, 0.0), TUBE_SENSITIVITY);
+    float own = dot(max(t_diffuse.SampleLevel(s_material1, uv, 0).rgb, 0.0), TUBE_SENSITIVITY);
+    return clamp(pow((own + 0.02) / (around / 4.0 + 0.02), GRAIN_OF_WALL), 0.75, 1.2);
 }
 
 // What a pixel is against the ring around it, as a factor on its signal: a man before a wall or grass stands off
@@ -230,7 +230,7 @@ float4 main(pixel_input input) : SV_TARGET {
 
     float level = tube_level(signal);
     float lamp_share = saturate(lamp * uncovered / (signal + 0.00001));
-    if (!sky) level = min(level * lerp(1.0, own_pattern(pixel, height), lamp_share * (1.0 - 0.5 * calm)), CEILING);
+    if (!sky) level = min(level * lerp(1.0, own_pattern(uv, 1.0 / float2(width, height), height), lamp_share * (1.0 - 0.5 * calm)), CEILING);
 
     // grain in display space: stronger the more the tube amplifies, strongest in the shadows
     float2 cell = floor(input.position.xy / max(1.0, height / 720.0));

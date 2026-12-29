@@ -50,13 +50,13 @@ done
 mkdir -p "$work"
 cache=$HOME/.cache/skhid-release/patches
 # The players' files before this pack's first release (patch 69): a remodel's or a module's path
-# must be new to them, and release/build-content packs only what differs from what players have
+# must be new to them, and release/build packs only what differs from what players have
 # (as fix/builtin-suppressors, 176ebfec6, which this follows).
 first=69
 layers=() bases=()
 while read -r n; do
     ((n < first)) || continue
-    [[ -f $cache/resources.db.patch_$n ]] || { echo "$cache/resources.db.patch_$n is missing (release/build-content fetches it)" >&2; exit 1; }
+    [[ -f $cache/resources.db.patch_$n ]] || { echo "$cache/resources.db.patch_$n is missing (release/build fetches it)" >&2; exit 1; }
     layers+=(--target-patch "$cache/resources.db.patch_$n") bases+=(--base-patch "$cache/resources.db.patch_$n")
 done < <(grep -v '^#' "$root/release/patches.tsv" | cut -f1 | grep -oE '[0-9]+$')
 (cd "$porter" && cargo build -q --release --bin vostok-port --example pack-donor-tree)

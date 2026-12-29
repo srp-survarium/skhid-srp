@@ -171,13 +171,18 @@ unsafe fn run(tools: &mut Tools, device: *mut c_void, immediate: raw::ImmediateC
         tools.copy = texture.filter(|_| result >> 31 == 0).map(|texture| Kept { desc: wanted, texture });
     }
     let copy = tools.copy.as_ref()?.texture;
-    let view = |resource: raw::HwResource| {
+    let view = |resource: raw::HwResource, format: Option<u32>| {
+        // D3D11_SHADER_RESOURCE_VIEW_DESC for a Texture2D when the resource is TYPELESS (e.g. srgb_albedo RT 13).
+        let desc = format.map(|fmt| [fmt, 4u32, 0u32, 1u32]);
+        let desc_ptr = desc.as_ref().map_or(null(), |d| d.as_ptr().cast());
         let mut view = null_mut();
-        // SAFETY: a view of the whole of a live, typed texture.
-        let result = unsafe { raw::engine_film_create_srv(device, Some(resource), null(), &mut view) };
+        // SAFETY: a view of the whole of a live texture; `desc` is valid for the call when non-null.
+        let result = unsafe { raw::engine_film_create_srv(device, Some(resource), desc_ptr, &mut view) };
         made(result, view)
     };
-    let sources = [view(copy)?, view(targets.depth)?, view(targets.normal)?, view(targets.albedo)?];
+    // RT 13 (albedo) is R8G8B8A8_TYPELESS under patch 427 (srgb_albedo); view it as R8G8B8A8_UNORM (28)
+    // to preserve film.hlsl's lamp brightness without E_INVALIDARG.
+    let sources = [view(copy, None)?, view(targets.depth, None)?, view(targets.normal, None)?, view(targets.albedo, Some(28))?];
     let mut target = null_mut();
     // SAFETY: the composed frame is a render target: a view of all of it.
     let result = unsafe { raw::engine_film_create_rtv(device, Some(targets.picture), null(), &mut target) };
@@ -234,11 +239,12 @@ pub fn draw(ctx: &Context<'_>, framed: impl FnOnce(&[f32; 16]) -> Option<Framed>
         let Some(context) = raw::site::postprocess_start::stage(ctx).and_then(|stage| stage.context()) else { return };
         let Some(targets) = context.targets() else { return };
         let resource = |texture: Option<raw::ResTexture>| texture.and_then(|texture| texture.hw_resource());
+        let albedo = targets.places().at(13).target().and_then(|target| target.texture()).and_then(|texture| texture.hw_resource());
         let (Some(picture), Some(depth), Some(normal), Some(albedo)) = (
             resource(targets.generic0()),
             resource(targets.position()),
             resource(targets.normal()),
-            resource(targets.albedo()),
+            albedo,
         ) else {
             return;
         };

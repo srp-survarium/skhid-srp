@@ -1,0 +1,14 @@
+// 0.21d: the first of the added blur levels, at half its weight
+
+#include "common.h"
+
+struct v2p_blur
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float4 main( v2p_blur I ) : SV_TARGET
+{
+	return	t_base.SampleLevel( s_material1, I.tc, 0 )*0.5f;
+}

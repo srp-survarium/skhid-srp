@@ -14,6 +14,10 @@ package {
   private var failures:Array = [];
   private var slots:Object;
   private var medicines:Array;
+  private var mixed:Array;
+  private var onyx:Array;
+  // QuickSlots.fillSlots asks its parent to lay out the bar.
+  public var layout:Object = {reflow:function():void {}};
   private var frame:int = 0;
   public function QuickIconsHarness() {
    loader.contentLoaderInfo.addEventListener(Event.INIT,loaded);
@@ -64,6 +68,17 @@ package {
      ["science_medkit", 18, 3, srp(domain,"HudItemScienceMedkit"), true]
     ];
     slots.clean();
+    mixed = [["painkiller",10,1,cell(sheet,12)],medicines[2],["smoke_grenade",6,3,cell(sheet,15)]];
+    onyx = ["artefact_onyx",20,1,cell(sheet,2)];
+    // update_quick_slot sends a visible container even when there is no artefact in it.
+    // Exercise that case before rebuilding the reported bar with an equipped Onyx.
+    var empty:Object = item(3,["empty",0,0],0,true);
+    empty.is_artefact = true;
+    slots.fillSlot(empty);
+    // Ruffle permits the uint.MAX_VALUE property on an Array. Scaleform wraps the length
+    // to zero. In either engine there must be no texture cut for an absent icon.
+    if(slots.slots_list.dataProvider[0].icon.bitmap.bitmapData != null) throw new Error("unmapped slot cut from the sheet");
+    slots.fillSlots([item(0,mixed[0],4,true),item(1,mixed[1],4,true),item(2,mixed[2],4,true),empty]);
     addEventListener(Event.ENTER_FRAME,tick);
    } catch(err:Error) { finish("setup: " + err); }
   }
@@ -74,12 +89,50 @@ package {
    return {slot_id:slot, icon_row:row[1], icon_column:row[2], count:count, enabled:enabled,
            hotkey:"4", timer:0, cooldown:0, is_artefact:false};
   }
+  // Both a complete bar and the subsequent per-slot update must draw the same blue medkit.
+  private function checkMixed(count:int, equipped:Boolean):void {
+   if(slots.slots_list.dataProvider.length != 4) throw new Error("slot count");
+   var ring:Object = slots.slots_list.getRendererAt(3);
+   if(!ring.artifact_background.visible) throw new Error("missing artifact container");
+   if(equipped) {
+    var error:String = differs(ring.content,onyx[3]);
+    if(error) throw new Error("Onyx: " + error);
+    if(!ring.contains(ring.content) || ring.count.text != "80%") throw new Error("Onyx at 80%");
+   } else if(ring.content.bitmap.bitmapData != null) throw new Error("empty artifact container");
+   for(var i:int = 0; i < mixed.length; i++) {
+    var renderer:Object = slots.slots_list.getRendererAt(i);
+    if(renderer.count.text != "x" + (i == 1 ? count : 4)) throw new Error(mixed[i][0] + ": stack count");
+    var problem:String = differs(renderer.content,mixed[i][3]);
+    if(problem) throw new Error(mixed[i][0] + ": " + problem);
+    if(!renderer.contains(renderer.content)) throw new Error(mixed[i][0] + ": detached icon");
+   }
+  }
   // Each medicine: shown in colour; used up (a stack of none in its use time) still its own icon,
   // gray if it has a copy, dimmed, with the sweep; gone when its effect ends.
   private function tick(e:Event):void {
    frame++;
    if(frame % 10 != 0) return;
    var step:int = frame / 10 - 1;
+   if(step < 3) {
+    try {
+     checkMixed(step == 2 ? 2 : 4,step > 0);
+     if(step == 0) {
+      // Rebuild on the same icon container, using the native per-slot callbacks.
+      slots.clean();
+      for(var i:int = 0; i < mixed.length; i++) slots.fillSlot(item(i,mixed[i],4,true));
+      var worn:Object = item(3,onyx,1,true);
+      worn.is_artefact = true;
+      slots.fillSlot(worn);
+      slots.setActivity(3,5,1,7,800000);
+     } else if(step == 1) slots.fillSlot(item(1,mixed[1],2,true));
+     else {
+      trace("QUICK ICONS military_medkit between painkiller and smoke_grenade, empty ring then Onyx 80%, x4 then x2");
+      slots.clean();
+     }
+    } catch(problem:Error) { finish("mixed bar: " + problem); }
+    return;
+   }
+   step -= 3;
    var medicine:Array = medicines[int(step / 3)];
    try {
     switch(step % 3) {

@@ -132,7 +132,7 @@ No `simulation_changes.tsv` row: a match computes the same.
 
 The release that ships this sets `SRP_MIN_PATCH_REVISION` to its revision (every release does):
 an exe without patch 68 is refused at sign-in, and recordings of older games are not offered
-(release.sh). There is no old-client path.
+(release/publish). There is no old-client path.
 
 ## Steps B and C (not here)
 

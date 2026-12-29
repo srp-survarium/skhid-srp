@@ -1,0 +1,56 @@
+#include "common.h"
+#include "gbuffer.h"
+
+uniform float4	lens_flares_parameters;
+
+Texture2D		t_lensdirt;
+Texture2D		t_bloom_4x;
+
+struct v2p_lens_flares
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float bounds_mask( float2 uv )
+{
+	bool2 lo = uv >= 0.0f;
+	return ( lo.x && lo.y && 1.0f >= uv.x && 1.0f >= uv.y) ? 1.0f : 0.0f;
+}
+
+float4 main( v2p_lens_flares I ) : SV_TARGET
+{
+	float4	deltas		= (0.5f - I.tc).xyxy*float4( 0.005f, 0.005f, 0.05f, 0.05f);
+	float2	direction	= normalize( deltas.xy);
+
+	float3	dirt		= t_lensdirt.Sample( s_material1, I.tc).xyz;
+
+	// the halo
+	float3	halo		= t_bloom_4x.SampleLevel( s_material1, I.tc + direction*0.45f, 0).xyz*0.2f;
+
+	// the ghosts
+	float3	sum			= 0;
+	for (int i = 0; i < 6; i++)
+	{
+		float2	offset	= deltas.zw*i;
+		float2	base_i	= I.tc + i*deltas.zw;
+		float4	uv_rg	= base_i.xyxy + offset.xyxy*float4( 5.9f, 5.9f, 5.8f, 5.8f);
+		float2	uv_b	= base_i + offset*5.7f;
+
+		float3	ghost;
+		ghost.x			= bounds_mask( uv_rg.xy)*t_bloom_4x.SampleLevel( s_material1, uv_rg.xy, 0).x;
+		ghost.y			= bounds_mask( uv_rg.zw)*t_bloom_4x.SampleLevel( s_material1, uv_rg.zw, 0).y;
+		ghost.z			= bounds_mask( uv_b)*t_bloom_4x.SampleLevel( s_material1, uv_b, 0).z;
+
+		sum				+= ghost;
+	}
+
+	float3	color		= sum/6 + halo;
+
+	// the dirt, more toward the screen's edges
+	float	edge		= 1.0f - sin( I.tc.x*3.1415925f)*sin( I.tc.y*3.1415925f);
+
+	color				*= dot( 1.0f, color);
+
+	return	float4( color*( edge*0.5f*dirt*lens_flares_parameters.x), 0.0f);
+}

@@ -7,13 +7,15 @@
 //!   keeps (+1F1C60h) is 0, from the connection until the first tick played
 //!   after the first world, and again after a close. What the game holds of
 //!   a match there ([`Closing`]): its handshake (no level asked for), its
-//!   level loading (the world's +4E20h), or its level loaded with the match
-//!   core set (+1F1C40h, on_match_ready's).
+//!   level loading (the world's +4E20h, which patch 499 keeps set while the
+//!   loading screen waits for the match's textures, its core already built),
+//!   or its level loaded with the match core set (+1F1C40h, on_match_ready's).
 //! - `unplayed.load_end`: on_project_loaded's abort test, where the lobby
 //!   client's status 0 (the lobby) unloads the level and never calls
 //!   on_match_ready.
 //! - `unplayed.ready_end`: on_match_ready's epilogue, the level loaded and
-//!   shown, where a close that waited for the load is made.
+//!   shown, where a close that waited for the load is made; not when patch
+//!   499 left the function with the level still loading.
 
 use super::context::Context;
 use super::hook::Thread;
@@ -44,8 +46,9 @@ pub enum Unplayed {
     /// The match link's handshake: no level asked for yet (before 0xE4's
     /// game_world::load), the lobby scene shown.
     Connecting,
-    /// Its level loading: game_world::load (0x1F8CB4) to set_game_project
-    /// (0x1F862F), the loading screen on the lobby scene.
+    /// Its level loading: game_world::load (0x1F8CB4) to the world shown
+    /// (set_game_project 0x1F862F, or patch 499's), the loading screen on the
+    /// lobby scene.
     Loading,
     /// Its level loaded, waiting for its first world: the match core set
     /// (on_match_ready), the game world shown.
@@ -112,12 +115,22 @@ unsafe fn closing(client: raw::NetworkClient) -> Closing {
         if read(client.play_state()) != 0 {
             return Closing::Played;
         }
-        if client.pvp_match().is_some() {
-            return Closing::Unplayed(Unplayed::Loaded);
-        }
-        let loading = client.game().is_some_and(|game| read(game.world().loading()) != 0);
-        Closing::Unplayed(if loading { Unplayed::Loading } else { Unplayed::Connecting })
+        Closing::Unplayed(if loading(client) {
+            Unplayed::Loading
+        } else if client.pvp_match().is_some() {
+            Unplayed::Loaded
+        } else {
+            Unplayed::Connecting
+        })
     }
+}
+
+/// Whether the client's world loads its level.
+///
+/// # Safety
+/// `client` is alive, on the game's thread.
+unsafe fn loading(client: raw::NetworkClient) -> bool {
+    unsafe { client.game().is_some_and(|game| read(game.world().loading()) != 0) }
 }
 
 /// A level's load done, at on_project_loaded's abort test
@@ -148,7 +161,7 @@ impl<'t> LoadEnd<'t> {
     }
 }
 
-/// on_match_ready's end (`unplayed.ready_end`): the level loaded.
+/// on_match_ready's end (`unplayed.ready_end`), its level loaded and shown.
 pub struct ReadyMatch<'t> {
     client: raw::NetworkClient,
     thread: &'t Thread,
@@ -160,7 +173,8 @@ impl<'t> ReadyMatch<'t> {
         // SAFETY: the context is this site's: on_match_ready's frame by ESP,
         // its network client stored at 0x27AA39, alive on the game's thread.
         let client = unsafe { site::frame(ctx)?.client() }?;
-        Some(ReadyMatch { client, thread: ctx.thread() })
+        // SAFETY: that client.
+        (!unsafe { loading(client) }).then(|| ReadyMatch { client, thread: ctx.thread() })
     }
 
     pub fn thread(&self) -> &'t Thread {

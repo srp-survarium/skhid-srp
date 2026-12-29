@@ -51,7 +51,7 @@ else
     done <"$root/release/content.tsv"
 fi
 for name in "${names[@]}"; do
-    [[ -f $cache/$name ]] || { echo "$cache/$name is missing (release/build-content fetches it)" >&2; exit 1; }
+    [[ -f $cache/$name ]] || { echo "$cache/$name is missing (release/build fetches it)" >&2; exit 1; }
     layers+=(--target-patch "$cache/$name") bases+=(--base-patch "$cache/$name")
 done
 (cd "$porter" && cargo build -q --release --bin vostok-port)

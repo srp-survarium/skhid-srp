@@ -231,10 +231,11 @@ def main():
         at, size, texts = block[langid]
         rest[at - resource_at:at - resource_at + size] = original[at:at + size]
         texts[L.CAPTION % 16] = caption
+        texts[L.SHOP_CAPTION % 16] = ""
     check(7, rest == original[resource_at:resource_at + resource_size] and new_block == block,
           f"all {resource_size} bytes of the native window's artwork and text resources are unchanged, but "
-          f"string {L.CAPTION:#x} of the {len(new_block)} string tables: "
-          + ", ".join(f"{langid:#06x} {new_block[langid][2][L.CAPTION % 16]}" for langid in sorted(new_block)))
+          f"string {L.CAPTION:#x} of the {len(new_block)} string tables (and {L.SHOP_CAPTION:#x}, emptied): "
+          + ", ".join(f"{langid:#06x} {new_block[langid][2][L.CAPTION % 16]!r}" for langid in sorted(new_block)))
 
     print(f"result: {len(patched)} bytes, sha256 {hashlib.sha256(patched).hexdigest()}")
     if failures:

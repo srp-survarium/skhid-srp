@@ -1,0 +1,14 @@
+name = "scaleform_drawing_update"
+patch = 454
+
+[[hook]]
+site = "scaleform.advance_drawing"
+source = "scaleform_drawing_update_026g.asm"
+symbol = "scaleform_drawing_update_advance"
+limit = 32
+
+[[hook]]
+site = "scaleform.update_all_drawings"
+source = "scaleform_drawing_update_026g.asm"
+symbol = "scaleform_drawing_update_all"
+limit = 32

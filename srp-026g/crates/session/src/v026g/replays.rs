@@ -129,7 +129,7 @@ pub fn oldest_replayable_here(min_patch_revision: u8) -> u8 {
     oldest_replayable(&changes, min_patch_revision)
 }
 
-/// The release tag a revision went out with (`release/release.sh` tags
+/// The release tag a revision went out with (`release/publish` tags
 /// every release from 15 on; 12 was tagged by hand; 13, 14 and the ones
 /// before 12 have none).
 pub fn release_tag(revision: u8) -> Option<String> {

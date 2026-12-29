@@ -31,7 +31,7 @@ order = 1
 [[hook]]
 site = "game.tick"
 handler = "on_tick"
-order = 22
+order = 24
 
 # the click's query
 [[hook]]
@@ -42,7 +42,7 @@ handler = "on_loaded"
 [[hook]]
 site = "game_world.deactivate"
 handler = "on_deactivate"
-order = 16
+order = 17
 
 # the hud's update: a game without the picture says so on screen
 [[hook]]

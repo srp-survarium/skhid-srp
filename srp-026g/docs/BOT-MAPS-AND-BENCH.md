@@ -307,5 +307,5 @@ code or data is **BLOCKED** until every item below passes:
 3. **Prebuilt bot maps and manifest**:
    - Whenever `server-game-data.db`, `crates/mapdata/`, or any `grid_key` input changed, run
      `release/build-bot-maps` and commit `release/bot-data.tsv`.
-   - `release/release.sh` step 2 verifies every offered map's built files against the release
-     `server-game-data.db` before staging.
+   - `release/build-server` writes down which built files each offered map needs with the release's
+     `server-game-data.db`, and `release/publish` names each map that would lack one before the go.

@@ -28,7 +28,7 @@ handler = "on_chat_key"
 [[hook]]
 site = "hud.callback"
 handler = "on_hud_call"
-order = 5                           # after the calls of patches 86 and 66 (tab_cursor.toml, voice.toml)
+order = 6                           # after mission_pin (5)
 
 # the frame's keys are handed out: a call key with no event in it is let go (after patch 258's frame, order 0)
 [[hook]]
@@ -40,4 +40,4 @@ order = 1
 [[hook]]
 site = "match_recovery.close"
 handler = "on_close"
-order = 15
+order = 16

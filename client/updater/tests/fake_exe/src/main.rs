@@ -436,6 +436,14 @@ fn main() {
                 std::fs::write(beside(".prepare.txt"), line.as_bytes()).expect("prepare.txt");
                 ExitProcess(0);
             }
+            // `srp_offline.exe check`: a line a call; 1 (files it cannot play) with `.unusable` beside it.
+            "check" => {
+                use std::io::Write;
+                let mut said =
+                    std::fs::OpenOptions::new().create(true).append(true).open(beside(".check.txt")).expect("check.txt");
+                writeln!(said, "{line}").expect("check.txt written");
+                ExitProcess(u32::from(beside(".unusable").exists()));
+            }
             "open-replay-file" => {
                 // Exercise Explorer's association without cmd/start quoting.
                 let result = windows_sys::Win32::UI::Shell::ShellExecuteW(

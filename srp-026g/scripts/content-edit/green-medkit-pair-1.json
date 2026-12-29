@@ -1,0 +1,54 @@
+{
+  "_about": "Full Reliquary only. The non-rollable modifier packs one step in the shared player modifier. Property 206 displays the rule as text and leaves normal pain relief unchanged.",
+  "append_entry": [
+    {
+      "file": "gameplay/static_game_parameters.options",
+      "list": "ui_properties",
+      "unique_key": "prop_id",
+      "value": {
+        "direction": 1,
+        "prop_name": "st_srp_green_medkit_stack",
+        "min_value": "0",
+        "comparable": false,
+        "max_value": "1",
+        "mod_type": 1,
+        "prop_id": 206
+      }
+    },
+    {
+      "file": "gameplay/items/modifications/modifications.options",
+      "list": "modifications",
+      "expected_count": 232,
+      "unique_key": "id",
+      "value": {
+        "drop_weight": 0,
+        "lobby_info": {
+          "srp_green_medkit_stack_modifier": 0.005
+        },
+        "ui_desc": {
+          "name": "st_srp_green_medkit_stack",
+          "icon": 46,
+          "props_list": [
+            {
+              "prop_value": "1",
+              "prop_id": 206
+            }
+          ]
+        },
+        "type_mask": "000000000000000000000000000000000000000000000000000000000001",
+        "type_requirements_mask": "000000000000000000000000000000000000000000000000000000000001",
+        "id": 1500,
+        "modifiers": [
+          {
+            "path": [
+              "parameters",
+              "srp_green_medkit_stack_modifier"
+            ],
+            "value": 0.005,
+            "type": 1
+          }
+        ]
+      }
+    }
+  ]
+}

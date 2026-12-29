@@ -19,7 +19,7 @@ order = 22
 [[hook]]
 site = "game_world.deactivate"
 handler = "on_deactivate"
-order = 14
+order = 15
 
 # the world is gone: the bodies that were found in it are forgotten
 [[hook]]

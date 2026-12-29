@@ -8,8 +8,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import build_content as bc  # noqa: E402
+import content_checks as cc  # noqa: E402
 import mesh_size  # noqa: E402
+from players_data import Problem  # noqa: E402
 
 PATH = 'models/props/a.model/render/a_0_s/converted_model'
 
@@ -19,9 +20,12 @@ def surface(count, vertex_bytes=12):
     return struct.pack('<II', 3, len(vertices)) + vertices + struct.pack('<III', 4, 4, count * 3)
 
 
-class World(dict):
-    def data(self, path):
-        return self[path]
+class Data:
+    def __init__(self, made):
+        self.made = made
+
+    def bytes(self, path):
+        return self.made[path]
 
 
 class MeshSize(unittest.TestCase):
@@ -39,12 +43,12 @@ class MeshSize(unittest.TestCase):
 
     def test_the_build_stops_and_names_the_surface(self):
         out = io.StringIO()
-        with contextlib.redirect_stdout(out), self.assertRaises(bc.Problem):
-            bc.mesh_check(World({PATH: surface(63736), 'gameplay/other': b''}))
+        with contextlib.redirect_stdout(out), self.assertRaises(Problem):
+            cc.mesh_check(Data({PATH: surface(63736), 'gameplay/other': b''}))
         self.assertIn(PATH, out.getvalue())
 
     def test_a_fit_content_passes(self):
-        bc.mesh_check(World({PATH: surface(20000)}))
+        cc.mesh_check(Data({PATH: surface(20000)}))
 
 
 if __name__ == '__main__':

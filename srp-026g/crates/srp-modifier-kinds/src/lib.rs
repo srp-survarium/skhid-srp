@@ -39,6 +39,9 @@ pub enum SrpModifier {
     ArtefactRestore,
     /// Full Pilgrim set. Multiplies the power remaining after wear.
     ArtefactPower,
+    /// The full suit lets the green medkit and painkiller overlap safely.
+    /// One packed step records eligibility. Both medicines retain their usual effects.
+    GreenMedkitStack,
     /// What a mission's tough man takes of every hit but a blast's: his damage times 1 + it, on the
     /// head less of a cut ([`hit_damage`], exe patch 229). No item carries it: srp packs it into the
     /// man's kit ([`tough_line`]).
@@ -46,7 +49,7 @@ pub enum SrpModifier {
 }
 
 impl SrpModifier {
-    pub const ALL: [SrpModifier; 11] = [
+    pub const ALL: [SrpModifier; 12] = [
         SrpModifier::CrouchSpeed,
         SrpModifier::BackpedalSpeed,
         SrpModifier::ArtefactWear,
@@ -57,6 +60,7 @@ impl SrpModifier {
         SrpModifier::CrateRefillTime,
         SrpModifier::ArtefactRestore,
         SrpModifier::ArtefactPower,
+        SrpModifier::GreenMedkitStack,
         SrpModifier::HitDamage,
     ];
 
@@ -73,6 +77,7 @@ impl SrpModifier {
             SrpModifier::CrateRefillTime => c"srp_crate_refill_time_modifier",
             SrpModifier::ArtefactRestore => c"srp_artefact_restore_modifier",
             SrpModifier::ArtefactPower => c"srp_artefact_power_modifier",
+            SrpModifier::GreenMedkitStack => c"srp_green_medkit_stack_modifier",
             SrpModifier::HitDamage => c"srp_hit_damage_modifier",
         }
     }
@@ -361,6 +366,25 @@ mod tests {
         assert_eq!(SetLines::One(quiet).with(tough), Some(SetLines::Two(quiet, tough)));
         assert_eq!(SetLines::Two(quiet, quiet).with(tough), None);
         assert_eq!(SetLines::parse(SetLines::One(tough).modifier()), Ok(SetLines::One(tough)));
+    }
+
+    #[test]
+    fn green_medkit_eligibility_stays_separate_from_existing_set_effects() {
+        let kind = SrpModifier::from_key("srp_green_medkit_stack_modifier").unwrap();
+        assert_eq!(kind, SrpModifier::GreenMedkitStack);
+        let line = SetLine::new(kind, 0.005).unwrap();
+        let marker = SetLines::One(line);
+        assert_eq!(marker.modifier(), 2817.0);
+        let restored = SetLines::parse(marker.modifier()).unwrap();
+        assert_eq!(restored, marker);
+        assert_eq!(restored.get(kind), 0.005);
+        for other in SrpModifier::ALL {
+            if other != kind {
+                assert_eq!(restored.get(other), 0.0);
+                assert_eq!(SetLines::One(SetLine::new(other, 0.005).unwrap()).get(kind), 0.0);
+            }
+        }
+        assert_eq!(SetLines::Empty.get(kind), 0.0);
     }
 
     #[test]

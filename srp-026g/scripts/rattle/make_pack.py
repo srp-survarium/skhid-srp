@@ -22,7 +22,7 @@ Every input is checked against inputs.sha256. What the pack holds (docs/notes/ra
   amount -1 (0.20e's 1 would use it up at its first active's end: artefact_base::decrement_amount
   0x313530), 0.26g's lobby cell [21, 1], Lifebone's spawn particle (0.20e's fx/explosions/grenate
   is not in 0.26g), spawn_sec 0.26g's Spring's (1, an int as every 0.26g artefact's; 0.20e's 0.5
-  is a float, which release/build-content's value-type check refuses at that path: @2); its effect
+  is a float, which release/build's value-type check refuses at that path: @2); its effect
   0.20e's name artefact_rattle, made here (@3);
 - the active's glow (@8), a faint cool grey at 65% of the original particle rate in both views,
   before the normal wear scaling. The particle fx/artifacts/human_rattle is 0.26g's

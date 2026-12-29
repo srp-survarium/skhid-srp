@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Recompile both receiver tests over the same map programs build-content will layer them on.
+# Recompile both receiver tests over the same map programs release/build will layer them on.
 set -euo pipefail
 . release/lib.sh
 load_env SKHID_PACKS_DIR

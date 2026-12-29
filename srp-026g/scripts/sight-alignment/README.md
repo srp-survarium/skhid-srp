@@ -117,7 +117,7 @@ Validate the candidate in the native game before accepting it. In particular,
 check the reticle against screen center while stationary and fully aimed,
 then check transitions and each pair sharing the edited model. Copy accepted
 edits into `../content-edit/`, add their `edit` row to `release/content.tsv`,
-and use `release/build-content` to build and verify content. Never assemble
+and use `release/build` to build and verify content. Never assemble
 a patch folder from these inspection extracts. Feature work does not change
 the release revision or restart players' services.
 

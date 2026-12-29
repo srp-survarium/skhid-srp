@@ -1,0 +1,74 @@
+// 0.26g: an ambient light (renderer-026g.md 5.4): its colour and how much of it reaches the pixel,
+// in alpha, for the blend to lerp or add.
+/*	$DEFINES$:
+		CONFIG_LIGHT_TYPE,					// 0.26g: 0 plain, 1 dot_normal, 2 smart_attenuation
+		CONFIG_LOD_INDEX,					// 0.26g: the geometry, 0 sphere, 1 box
+		CONFIG_TSPECULAR_COLOR,				// 0.26g: affect_specular
+		CONFIG_VERTEX_BLENDED_TECHNIQUE,	// 0.26g: 0 the multiplied list (with the specular mask), 1 the added one
+		CONFIG_SHADOWED_LIGHT,
+*/
+
+#include "common_functions.h"
+#include "light_ps_helper.h"
+#include "point_light.h"
+#include "gbuffer.h"
+
+uniform float4x4		view_to_local;
+uniform float4			ambient_light_location_and_radius;
+uniform float4			ambient_light_color_and_power;
+uniform float4			s_eye_ray_corner;
+uniform float3			local_side_width;
+
+struct ambient_light_output
+{
+	float4	color			: SV_Target0;
+#if !CONFIG_VERTEX_BLENDED_TECHNIQUE
+	float4	specular_mask	: SV_Target1;
+#endif // #if !CONFIG_VERTEX_BLENDED_TECHNIQUE
+};
+
+ambient_light_output main	( pixel_shader_input input )
+{
+	float2 tc				= input.position.xy*screen_res.zw;
+	float3 normal			= get_view_space_normal( tc );
+	float depth				= t_position.SampleLevel( s_position, tc, 0 ).x;
+	float3					eye_ray;
+	eye_ray.xy				= s_eye_ray_corner.xy*( 1.0f - tc*2.0f )/s_eye_ray_corner.z;
+	eye_ray.z				= 1.0f;
+	float3 position			= eye_ray*depth;
+
+#if CONFIG_LOD_INDEX == 0
+	float3 to_light			= ambient_light_location_and_radius.xyz - position;
+	float square_distance	= dot( to_light, to_light );
+	float3 light_direction	= to_light/sqrt( square_distance );
+	float ratio				= min( square_distance/square( ambient_light_location_and_radius.w*0.98f ), 1.0f );
+	float attenuation		= pow( 1.0f - ratio, ambient_light_color_and_power.w );
+#	if CONFIG_LIGHT_TYPE == 1
+	attenuation				= attenuation*max( dot( normal, light_direction ), 0.0f );
+#	elif CONFIG_LIGHT_TYPE == 2
+	attenuation				= saturate( ( 1.0f - ratio )*( 1.0f - max( dot( -normal, light_direction ), 0.0f ) )*0.5f + attenuation*0.5f );
+#	endif // #if CONFIG_LIGHT_TYPE == 1
+#else // #if CONFIG_LOD_INDEX == 0
+	float3 local			= mul( view_to_local, float4( position, 1.0f ) ).xyz;
+	float3 inner			= 1.0f - local_side_width;
+#	if CONFIG_LIGHT_TYPE != 0
+	float3 local_normal		= normalize( mul( (float3x3)view_to_local, normal ) );
+	float facing			= dot( saturate( -local_normal*( local - inner > 0.0f ) ), 1.0f ) + dot( saturate( local_normal*( -local - inner > 0.0f ) ), 1.0f );
+	float away				= 1.0f - facing;
+#	endif // #if CONFIG_LIGHT_TYPE != 0
+	float3 fade				= 1.0f - smoothstep( inner, 1.0f, min( abs( local ), 1.0f ) );
+	float box				= saturate( 1.0f - fade.x*fade.y*fade.z );
+#	if CONFIG_LIGHT_TYPE != 0
+	float smart				= lerp( away, 1.0f, box );
+	box						= saturate( lerp( box, smart, pow( box, 0.75f ) )*smart );
+#	endif // #if CONFIG_LIGHT_TYPE != 0
+	float attenuation		= 1.0f - box;
+#endif // #if CONFIG_LOD_INDEX == 0
+
+	ambient_light_output	result;
+	result.color			= float4( ambient_light_color_and_power.xyz, attenuation );
+#if !CONFIG_VERTEX_BLENDED_TECHNIQUE
+	result.specular_mask	= float4( CONFIG_TSPECULAR_COLOR, CONFIG_TSPECULAR_COLOR, CONFIG_TSPECULAR_COLOR, attenuation );
+#endif // #if !CONFIG_VERTEX_BLENDED_TECHNIQUE
+	return					result;
+}

@@ -6,7 +6,7 @@ patch = 612
 [[hook]]
 site = "hud.callback"
 handler = "on_hud_call"
-order = 6                           # after patch 603's
+order = 7                           # after patch 603's (6)
 
 [[hook]]
 site = "player_icons.update_start"

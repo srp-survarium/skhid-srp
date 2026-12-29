@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""The value-type check of release/build-content: every file a pack or an edit
+"""The value-type check of release/build: every file a pack or an edit
 list changes keeps, value by value, at every key path that already exists in
 the previous version of that file, the value's type (float2/3/4 vs an indexed
 table vs an int vs a float vs a string vs a named table). A value at a path
 new to the file has one of the types 0.26g already uses at that structural
 path (the corpus of every base config), or an allowlist row with a reason
 (new keys only). It fails with the file, the path, the old type and the new
-type; build-content also refuses a file at a config path the reader refuses.
+type; release/build also refuses a file at a config path the reader refuses.
 
 Two bugs in the Research pack builder (#297) got past every check this guards
 against: it wrote every vector (float2/3/4) as an indexed table, through a
@@ -22,14 +22,14 @@ walk returns every value as (path, type, value) in file order.
 Usage as a module: build the corpus of the previous versions
 (`corpus(previous)`), then `violations(old, new, path, corpus, allowlist, keys)` for
 each changed file, old being its previous bytes or None (a brand-new file).
-release/build-content calls it over the whole manifest; it can also be run on
+release/build calls it over the whole manifest; it can also be run on
 two files:
 
     python3 -I content_type_check.py <content-edit dir> <old file> <new file> <game path> [<edit list>...]
 
 An entry of a list is weighed against the entry of the same identity: in a
 list the edit lists key (append_entry's `unique_key`: list_keys, `keys` of
-violations; build-content passes the manifest's edit lists, the CLI the
+violations; release/build passes the manifest's edit lists, the CLI the
 lists named after the game path) the one with the same key, else the one of
 the same name or index (raw_types).
 """
@@ -49,7 +49,7 @@ def type_name(t):
 
 def load_walk(content_edit_dir):
     """The repo's config reader (content_edit.py's `walk`), imported from the
-    tree's content-edit directory so build-content and this agree."""
+    tree's content-edit directory so release/build and this agree."""
     import importlib.util
     path = f"{content_edit_dir.rstrip('/')}/content_edit.py"
     spec = importlib.util.spec_from_file_location("content_edit_for_types", path)
@@ -82,7 +82,7 @@ def normalise(path, kinds_of_entries):
     return RAMP_KEY.sub("/key#", "".join(out))
 
 
-# The paths whose files are configs walk must read (build-content's corpus
+# The paths whose files are configs walk must read (release/build's corpus
 # and check): a file at one that walk refuses stops the build, never skips
 # the check.
 CONFIG_SUFFIXES = ('.options', '.raw_options', '.material', '/settings', '/export_properties',
@@ -310,8 +310,8 @@ def violations(walk, old, new, path, corp, allowlist, keys=None, changes=frozens
       uses (the corpus, and the file's own previous version), has one of the
       types used there, unless `allowlist` has (file, structural path) or
       (file, own path, type name). Both apply only to new keys.
-    A `new` that is not a config walk reads has no problems here (build-
-    content refuses one at a config path before)."""
+    A `new` that is not a config walk reads has no problems here (release/
+    build refuses one at a config path before)."""
     return checked_file(walk, old, new, path, corp, allowlist, keys, changes)["types"]
 
 

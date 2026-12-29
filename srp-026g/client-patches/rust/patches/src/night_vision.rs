@@ -17,7 +17,7 @@ use crate::vostok::{self, Context, Flow, Lock, NoExit, Thread, file_check};
 const PROGRAM: &CStr = c"night_vision";
 /// The pack's file: the program's one permutation, under the game's name for none of the defines.
 const SHADER: &[u8] = b"shaders/sm_4_0/night_vision.ps/___________________________________________________________________";
-const TECHNIQUE: Technique = Technique::new(2);
+const TECHNIQUE: Technique = Technique::new(3);
 
 /// Where the picture settles, in the light of the scene's own exposure.
 const TARGET: f32 = 0.22;
@@ -31,16 +31,8 @@ const RIM: f32 = 0.82;
 /// The phosphor: 0 green, 1 white-green.
 const WHITE: f32 = 0.0;
 
-/// Where a compiler stands between the three rounds of a post blend.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Round {
-    /// Its own technique ended: patch 350's twin is being compiled.
-    Twin,
-    /// The twin ended: this patch's technique is being compiled.
-    Goggles,
-}
-
-static ROUNDS: Lock<[Option<(CompilerId, Round)>; 64]> = Lock::new([None; 64]);
+/// Compilers currently compiling this patch's technique 3 (after patch 350 finishes PostBlend and FilmicBlend).
+static ROUNDS: Lock<[Option<CompilerId>; 64]> = Lock::new([None; 64]);
 
 /// Whether a mounted patch holds [`SHADER`]: not looked yet, there, not there.
 static PACK: AtomicU8 = AtomicU8::new(NOT_LOOKED);
@@ -74,21 +66,21 @@ fn drawn(thread: &Thread) -> Option<View> {
     crate::goggles::drawn(thread).filter(|_| has_shader())
 }
 
-/// Whether this end begins this patch's round.
+/// Whether this end begins this patch's round (called at order = 2, after patch 350's PostBlend and FilmicBlend).
 fn end(ctx: &Context<'_>, site: CompileSite) -> bool {
     if !has_shader() {
         return false;
     }
     let compiler = effect_compile::compiler_id(ctx, site);
     ROUNDS.with(ctx.thread(), |rounds| {
-        if let Some(slot) = rounds.iter_mut().find(|slot| slot.is_some_and(|(c, _)| c == compiler)) {
-            let begins = matches!(slot, Some((_, Round::Twin)));
-            *slot = begins.then_some((compiler, Round::Goggles));
-            return begins;
+        if let Some(slot) = rounds.iter_mut().find(|slot| **slot == Some(compiler)) {
+            *slot = None;
+            return false;
         }
-        // with no room the compiler gets no third technique, and no picture
+        // with no room the compiler gets no fourth technique, and no picture
         if let Some(free) = rounds.iter_mut().find(|slot| slot.is_none()) {
-            *free = Some((compiler, Round::Twin));
+            *free = Some(compiler);
+            return true;
         }
         false
     })
@@ -96,7 +88,12 @@ fn end(ctx: &Context<'_>, site: CompileSite) -> bool {
 
 fn compiling(ctx: &Context<'_>, site: CompileSite) -> bool {
     let compiler = effect_compile::compiler_id(ctx, site);
-    ROUNDS.with(ctx.thread(), |rounds| rounds.iter().flatten().any(|&(c, round)| c == compiler && round == Round::Goggles))
+    ROUNDS.with(ctx.thread(), |rounds| rounds.iter().flatten().any(|&c| c == compiler))
+}
+
+/// Whether `site`'s compiler is currently compiling patch 630's night-vision technique.
+pub(crate) fn is_compiling(ctx: &Context<'_>, site: CompileSite) -> bool {
+    compiling(ctx, site)
 }
 
 macro_rules! rounds {

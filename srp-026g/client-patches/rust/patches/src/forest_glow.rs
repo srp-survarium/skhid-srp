@@ -335,7 +335,7 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
             kept.all()
         },
         // this callback is only the glow's query's
-        Arrived::Bus(_) | Arrived::Track(..) | Arrived::Particles(_) | Arrived::Assets(_) | Arrived::Model(..) | Arrived::Particle(..) => return,
+        Arrived::Bus(_) | Arrived::Track(..) | Arrived::Particles(_) | Arrived::Assets(_) | Arrived::Model(..) | Arrived::Particle(..) | Arrived::Data(_) => return,
     };
     let (load, action) = LOAD.get(thread).step(Event::Arrived(arrived));
     LOAD.set(thread, load);

@@ -17,7 +17,7 @@ is, named by nothing. Each new version is its earlier one less, by rule:
 - every model (models/**): the variants' assemblies, the gun bodies with a moved eye, and the shop
   items' own first models, which scope-modules-1.json replaces with the modules pack's;
 - a variant's config, unless an edit list changes it after the pack (../content-edit/
-  scope-centering-1.json, 304 of them): release/build-content takes a file as left by an earlier
+  scope-centering-1.json, 304 of them): release/build takes a file as left by an earlier
   version only when the players have that version's bytes, and an edit cannot be taken off a file
   (a file no row makes is not packed again), so such a config stays in the pack and in its list. It
   is in no dictionary.

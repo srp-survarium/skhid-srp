@@ -335,7 +335,7 @@ impl VoiceCursor {
         unsafe {
             let propagator = raw::site::sound_voice_start_cursor::propagator(ctx)?;
             let sound = raw::site::sound_voice_start_cursor::sound(ctx)?;
-            let ms = (*propagator.elapsed()).wrapping_sub(*propagator.reach());
+            let ms = (*propagator.elapsed()).wrapping_sub(*propagator.delay());
             Some(VoiceCursor { ms, rate: *sound.rate() })
         }
     }

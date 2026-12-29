@@ -12,7 +12,7 @@ usage: python3 -I make_pack.py --inputs <folder> --out <packs>/artefact-hunt-<ve
 --edits    writes the edit list of the maps' projects there (it is made of the same inputs; its
            manifest row is `edit artefact-hunt-1.json`, after every edit of a Team Deathmatch map).
 --built    a folder with the projects as the edit list made them, at their game paths
-           (content_edit.py's output, or a patch of release/build-content unpacked): checks each
+           (content_edit.py's output, or a patch of release/build unpacked): checks each
            against the map's own project and 0.46c2's points.
 --mapdata  the `<project>.mapdata` files of 0.26g's 27 Team Deathmatch projects (`mapdata-dump
            --db <stock> --patch ... --project level_01/day_4 ...`): with them it prints the fit
@@ -37,7 +37,7 @@ The pack (the same inputs give the same pack):
   twin's particle made here), the base box, their materials and textures, the announcer's seven
   lines (0.46c2's collections in its seven voice folders and the en, ru and ua takes they name).
 
-The edit list (applied by release/build-content after the rows above it, as Free for All's):
+The edit list (applied by release/build after the rows above it, as Free for All's):
 - projects/level_0N/<weather>_ah/client_project: a copy of the map's Team Deathmatch project as
   every row before leaves it (so the map is 0.26g's own, with every later fix of it), then
   0.46c2's Artifact Hunt respawn points in the place of Team Deathmatch's (each made like one of
@@ -528,7 +528,7 @@ def last(entries, keys, where):
     """The list's last entry no other matches in `keys` (an edit's `after` adding at the end), and
     how many entries follow it (exact copies of one another at the end of a list are not told apart:
     the new entries go before them). An entry's index is what the breakable lamps' bindings name:
-    release/build-content's lamp check stops a build where a bound entry moved."""
+    release/build's lamp check stops a build where a bound entry moved."""
     def key(entry):
         return json.dumps([vector(entry.get(k)) if isinstance(entry.get(k), tuple) else entry.get(k) for k in keys])
     counts = {}
@@ -593,7 +593,7 @@ def project_edits(edits, source, target, live, data, where, said):
 
 
 def check_project(built, live, data, where):
-    """A project as the edit list makes it (release/build-content's, or content_edit.py's): the
+    """A project as the edit list makes it (release/build's, or content_edit.py's): the
     map's own but for its respawn points, which are 0.46c2's and nothing else, and the two boxes;
     every value at a path 0.26g's project has, of a type it has there."""
     schema = research.project_paths(live)

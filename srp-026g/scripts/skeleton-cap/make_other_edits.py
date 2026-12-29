@@ -17,7 +17,7 @@ v0.42), and v0.11's Vostok and Chemical Plant and v0.21's Vostok, Chemical
 Plant and Fort. --projects holds `projects/<level>/<project>/client_project`
 as the manifest leaves them before this list; --stock the skeleton's files
 (make_pack.py's). The indices are those of the final render_visuals:
-build-content's lamp check (breakable-lamps/make_edits.check_built) refuses
+release/build's lamp check (breakable-lamps/make_edits.check_built) refuses
 a build where a later list moved them.
 """
 import argparse

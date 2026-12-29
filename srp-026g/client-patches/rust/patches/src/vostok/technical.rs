@@ -33,7 +33,7 @@ pub(super) fn may_have_toxic_smoke(player: raw::Player) -> bool {
 }
 
 /// A kit's armour slots (head .. back, `slots_restrictions` 0..6): an oxygen tank's place.
-const WORN: core::ops::RangeInclusive<usize> = 0..=6;
+pub(super) const WORN: core::ops::RangeInclusive<usize> = 0..=6;
 /// A kit slot with no item.
 const NO_ITEM: u16 = 0xFFFF;
 /// `data.type` of an oxygen tank (the inventory cook's switch 0x31F660: 1, `oxygen_tank`).
@@ -589,6 +589,17 @@ unsafe fn trap_phase(trap: raw::BoobyTrapCore) -> TrapPhase {
             (false, 3) => TrapPhase::Disarmed,
             (false, _) => TrapPhase::Other,
         }
+    }
+}
+
+/// The pockets the tank skills of the kit with these `modifiers` add for the tank `player` wears
+/// (what [`kit_parameter`]'s site adds to the lobby's count).
+pub(super) fn tank_pockets(player: raw::Player, modifiers: raw::PlayerParamsModifiersContainer) -> u8 {
+    // SAFETY: a live kit player's inventory and its items; a tank's dictionary entry and config are
+    // the game's static data; the kit's live modifiers.
+    unsafe {
+        let tank = tank_of(player).and_then(|tank| oxygen_tank(tank.item().entry()?));
+        parse(modifiers).tank_harness().pockets(tank).0
     }
 }
 

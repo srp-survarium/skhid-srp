@@ -9,7 +9,8 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import build_content as build  # noqa: E402
+from types import SimpleNamespace
+import build  # noqa: E402
 import pack_manifest  # noqa: E402
 
 LEAF = 'models/props/door/leaf.model/settings'
@@ -82,34 +83,37 @@ class PackLists(unittest.TestCase):
         self.assertEqual((pack / 'pack.json').read_bytes(), released)
 
     def lay(self, pack, pin):
-        """build-content's check of the packs it lays, up to the composing."""
+        """release/build's check of the packs it lays, up to invoking vostok-port."""
         rows = [('pack', 'door@1', pin, '', 'content.tsv:1')]
+        work = self.root / 'work'
+        shutil.rmtree(work, ignore_errors=True)
+        (work / 'packs').mkdir(parents=True)
+        data = SimpleNamespace(archives=['base.db'], work=work, put=lambda *a: None)
+        args = SimpleNamespace(packs=str(pack.parent), vostok_port='false')
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            build.compose_packs(rows, [], [], 'vostok-port', pack.parent, None, None, None, None)
+            build.compose(rows, data, args)
         return out.getvalue()
 
     def test_a_stale_folder_stops_the_laying(self):
         stale, new = self.make('old', leaf=b'old leaf'), self.make('new')
         pin = pack_manifest.sha256((new / 'pack.json').read_bytes())
-        with self.assertRaisesRegex(build.Problem, 'door@1: .*pack.json has sha256'):
+        with self.assertRaisesRegex(build.Problem, r'door@1: .*pack\.json is another one'):
             self.lay(stale, pin)
         # the new pack.json over the old files
         shutil.copyfile(new / 'pack.json', stale / 'pack.json')
-        with self.assertRaisesRegex(build.Problem, f'door@1 .*files/{LEAF} differs'):
+        with self.assertRaisesRegex(build.Problem, f'door@1.*files/{LEAF} differs'):
             self.lay(stale, pin)
 
     def test_vostok_port_never_sees_the_list(self):
         pack = self.make('a')
-        spec = pack_manifest.read_spec(pack)
-        composer = build.Composer('vostok-port', [], [], '', [('door@1', '', '')], [pack], [spec],
-                                  None, None, None, None)
-        self.assertNotIn('files', json.loads(composer.run_manifest(0, None, {'door'})))
-        part = json.loads(composer.run_manifest(0, [1], {'door'}))
-        self.assertNotIn('files', part)
-        self.assertEqual(part['operations'], [spec['operations'][1]])
-        composer.specs = [pack_manifest.without_list(spec)]
-        self.assertIsNone(composer.run_manifest(0, None, {'door'}))
+        pin = pack_manifest.sha256((pack / 'pack.json').read_bytes())
+        with self.assertRaises(build.Problem):
+            self.lay(pack, pin)
+        written = json.loads((self.root / 'work/packs/door-1/pack.json').read_text(encoding='utf-8'))
+        self.assertNotIn('files', written)
+        self.assertNotIn('base_db_sha256', written)
+        self.assertEqual(written['operations'], pack_manifest.read_spec(pack)['operations'])
 
 
 if __name__ == '__main__':

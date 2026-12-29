@@ -6,7 +6,7 @@ patch = 602
 [[hook]]
 site = "hud.callback"
 handler = "on_hud_call"
-order = 4                           # after the calls of patches 86 and 66 (tab_cursor.toml, voice.toml)
+order = 5                           # after mission_panel (4)
 
 # Every frame of the scene, before the icons' own 40 ms.
 [[hook]]

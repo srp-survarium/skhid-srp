@@ -210,6 +210,8 @@ va	name	source	ret_cleanup	result
 0x000b88b0	btPointCollector::addContactPoint	manual	12	none; keeps the point when its depth is under the collector's distance (1e18 when new): normal +10h, point +20h, distance +30h, has-result +34h
 0x000b8900	btContinuousConvexCollision::computeClosestPoints	manual	8	none; resets the simplex solver, runs a btGjkPairDetector of the two shapes with each shape's own getMargin() and m_maximumDistanceSquared 1e18 (getClosestPoints 0xD6CD0) into the btPointCollector
 0x000b9320	btContinuousConvexCollision::calcTimeOfImpact	manual	20	AL 1 with the result's +B0h fraction, +90h normal, +A0h point; 0 for no hit: nothing moves, no closest points, the move's part along the normal at most 1.1920929e-7 (at the start or on the way), lambda over 1, under 0 or not past the last, over 64 rounds. A hit as soon as the distance plus the allowed penetration is 0.001 (0x91A8F0) or less, at lambda 0 when it is so at the start
+0x000e01b0	vostok::resources::managed_intrusive_base::destroy	manual	0	unregister the resource, call its cook if present, free on the resources thread or queue and wake it
+0x000e02a0	vostok::resources::base_of_intrusive_base::try_unregister_from_fat_or_from_name_registry<managed_resource>	manual	8	AL true when unregistered and marked dying, false if reclaimed (0xE01BD)
 0x000e0ae0	vostok::shared_string::destroy	manual	4	
 0x000e0b50	vostok::shared_string::create	manual	4	EAX: the shared string of the text (its count at +0)
 0x000e45d0	vostok::buffer_string::appendf_va_list	manual	8	EAX the string; _vsnprintf_s (0x420EF7) into capacity - begin bytes of the stack (count the same), each byte written copied at the end, a NUL after them (a -1, an output that does not fit, copies towards the end of memory)
@@ -263,6 +265,9 @@ va	name	source	ret_cleanup	result
 0x000f6f70	vostok::memory::writer::write	manual	8	
 0x000f70e0	vostok::memory::writer::seek	manual	4	
 0x000f8480	vostok::resources::resources_manager::add_fs_task	manual	0	
+0x000fae40	vostok::resources::cook_base::call_destroy_resource	manual	0	managed resource destruction by the cook's flags and virtual methods (0xE01D2)
+0x000fb710	vostok::resources::resources_manager::free_managed_resource	manual	0	the resources thread frees the managed node and resource (0xE01E9)
+0x000fbf10	vostok::resources::managed_resource_list::push_back [descriptive]	manual	4	append under the list mutex, updating count, head and tail (0xE01F8)
 0x000fef60	vostok::render::renderer_cook::destroy_resource	manual		
 0x00106a00	vostok::timing::timer::elapsed_ms	manual	0	ST0: elapsed_ticks / the thread's ticks a ms (fs:[2Ch] TLS, its block +8, a 64-bit count)
 0x00109ed0	vostok::resources::make_save_descriptor	manual	0	EAX: the descriptor (allocate_save_descriptor), its data an MT copy of the bytes, +8 = 1
@@ -445,7 +450,7 @@ va	name	source	ret_cleanup	result
 0x0013bfa0	vostok::render::sort_surfaces_predicate_entry::sort_surfaces_predicate_entry	manual	12	
 0x0013c090	vostok::render::sort_surfaces_predicate::operator()	manual	4	
 0x0013c160	vostok::render::renderer::sort_models	manual	12	
-0x0013c660	vostok::render::renderer::perform_surfaces_clearing	manual	4	
+0x0013c660	vostok::render::renderer::perform_surfaces_clearing	manual	4	none; clears places 7, 34, 31, 57, 56, 55 of the context's current table, the backend's base depth-stencil and every stage's own (clear_surfaces, vtable+10h; an empty place is passed over, 0x13C972). Outside that table and depth-stencil: stage_pre_rain's depth map (0x17C290), so a call within a frame loses the rain's cover
 0x0013c9a0	vostok::render::renderer::prepare_scene_to_render	manual	0	
 0x0013c9e0	vostok::render::renderer::is_ready_for_render	manual	16	
 0x0013ccd0	vostok::render::renderer::start_profile_stages	manual	0	
@@ -457,13 +462,16 @@ va	name	source	ret_cleanup	result
 0x0013e120	vostok::render::renderer::foreground_end	manual	0	
 0x0013f600	vostok::render::renderer::draw_stages_stats	manual	4	
 0x00140fe0	vostok::render::renderer::copy	manual	12	
+0x001410d0	vostok::render::get_gaussain_weights_offsets	manual	0	Normalized Gaussian weights and texture-coordinate offsets, caller drops 16 bytes at 0x1413FC
+0x00141240	vostok::render::renderer::draw_texture_to_target	manual	8	Consumes both references at 0x1412C9 and 0x1412E9
 0x00141310	vostok::render::renderer::blur	manual	12	
 0x00141700	vostok::render::renderer::downsample	manual	16	
 0x00141920	vostok::render::renderer::draw_top_dip_models_list	manual	4	
+0x00142520	vostok::render::effect_manager::create_effect<vostok::render::effect_downsample>	manual	0	0x139F48..0x139F4E, sets renderer +2D0h from effect_downsample vtable 0x9EFA60
 0x00148570	vostok::render::renderer_context::renderer_context	manual	4	EAX: same context storage receiver
 0x00149a90	vostok::render::renderer_context::set_scene_view	manual	4	
 0x00149b90	vostok::render::renderer_context::get_view2shadow	manual	0	EAX: interior selected matrix address
-0x00149bd0	vostok::render::renderer_context::set_target_context	manual	4	
+0x00149bd0	vostok::render::renderer_context::set_target_context	manual	4	none; another table, another size than the last (+4120h/+4124h) or force: +119Ch and the size stored, screen_res (+5464h) made of the size, and each of the 76 places' textures (+9Ch, not 0) cloned by res_texture::clone into the context's own at +123Ch + place * A0h, which the effects bound by name when compiled: one call puts every pass on another table. The next frame's setup_render_output_window (0x13BAC0, from 0x13D297) calls it with the window's (+118h)
 0x00149d10	vostok::render::renderer_context::set_w	manual	4	
 0x00149ec0	vostok::render::renderer_context::set_static_frame_parameters	manual	4	
 0x0014a240	vostok::render::renderer_context::set_v	manual	8	
@@ -479,6 +487,7 @@ va	name	source	ret_cleanup	result
 0x0014bfd0	vostok::render::stage_particles::render_particle_entries	manual	8	
 0x0014c1b0	vostok::render::stage_particles::debug_render	manual	0	
 0x0014c220	vostok::render::stage_particles::execute	manual	0	
+0x0014c9c0	vostok::buffer_vector<vostok::render::stage_particles::particle_emitter_instance_entry>::push_back	manual	0	none, advances the end by 0Ch
 0x0014d470	vostok::render::decal_instance::decal_instance	manual	12	EAX: destination owner
 0x0014d5d0	vostok::render::decal_instance::remove_collision	manual	0	
 0x0014d640	vostok::render::decal_instance::set_materail_effects	manual	0	
@@ -499,6 +508,7 @@ va	name	source	ret_cleanup	result
 0x0014faa0	vostok::render::scene::`scalar deleting destructor'	manual	4	
 0x0014fac0	vostok::render::scene::~scene	manual		
 0x0014ff60	vostok::render::scene::remove_model	manual	8	
+0x00150220	vostok::render::moved_object_predicate_helper::check_object	manual	4	void
 0x00150270	vostok::render::scene::calculate_screen_factors	manual	12	
 0x00150560	vostok::render::scene::select_models	manual	20	
 0x001508e0	vostok::render::scene::update_environment_probe	manual	12	
@@ -510,6 +520,7 @@ va	name	source	ret_cleanup	result
 0x001512d0	vostok::render::scene::remove_decal	manual	4	
 0x00151370	vostok::render::scene::add_volume_fog	manual	8	
 0x001514a0	vostok::render::scene::select_volume_fog_instances	manual	8	
+0x00153780	boost::function bind tree object member [descriptive]	manual	8	writes the function at ESI
 0x001539d0	vostok::memory::doug_lea_allocator::free_impl	manual	0	
 0x00153de0	vostok::render::scene::update_streaming_texture_parameters	manual	0	
 0x00154020	vostok::render::scene::process_streaming	manual	28	
@@ -596,12 +607,14 @@ va	name	source	ret_cleanup	result
 0x001606f0	vostok::render::grass_world::render	manual	36	
 0x00160970	vostok::render::grass_world::clear	manual	4	
 0x00160a90	vostok::render::grass_world::initialize	manual	12	
-0x00162910	vostok::render::renderer_context_targets::bytes_per_pixel	manual	0	EAX = the bytes a pixel of the format takes (16, 8, 4, 2 or 1) from the byte table 0x162952 indexed by the format and the jump table 0x16293C (5 entries); a table byte of 5 jumps through the dword after them (0): formats the engine never makes, R32_FLOAT (41) among them until patch 343
+0x00162910	vostok::render::renderer_context_targets::bytes_per_pixel	manual	0	EAX = the bytes a pixel of the format takes (16, 8, 4, 2 or 1) from the byte table 0x162952 indexed by the format and the jump table 0x16293C (5 entries); a table byte of 5 jumps through the dword after them (0): formats the engine never makes, R32_FLOAT (41) among them until patch 343 and R8G8B8A8_UNORM_SRGB (29) until patch 426
 0x001629a0	vostok::render::renderer_context_targets::new_rt	manual	12	
 0x00162b20	vostok::render::renderer_context_targets::new_lt	manual	8	
 0x00162da0	vostok::render::renderer_context_targets::create_targets	manual	12	
 0x00164120	vostok::render::render_particle_emitter_instance::parent_ptr	manual	0	EAX (32bits): parent field value
 0x00164130	vostok::render::render_particle_emitter_instance::user_priority	manual	0	EAX (32bits): user-priority field value
+0x00164150	vostok::render::write_particle_sprite_vertex	manual	72	Stores the common sprite vertex through +68h. EAX advances by 60h.
+0x00164200	vostok::render::write_subuv_sprite_vertex	manual	100	Stores the sprite vertex including size_tc at +6Ch and blend_tc at +74h.
 0x001642d0	vostok::render::render_particle_emitter_instance::render_particle_emitter_instance	manual	48	EAX (32bits): constructed owner pointer
 0x00164430	vostok::render::render_particle_emitter_instance::`scalar deleting destructor'	manual	4	EAX (32bits): owner pointer
 0x00164450	vostok::render::render_particle_emitter_instance::~render_particle_emitter_instance	manual		
@@ -620,6 +633,7 @@ va	name	source	ret_cleanup	result
 0x001699a0	vostok::render::render_particle_emitter_instance::set_aabb	manual	4	
 0x001699d0	vostok::render::render_particle_emitter_instance::draw_debug	manual	8	
 0x0016a530	vostok::render::render_particle_emitter_instance::sort_particles	manual	12	
+0x0016a6a0	vostok::particle::append_to_live_list [descriptive]	manual	4	Increments count, updates endpoints +24h/+28h and previous tail link, new tail link null
 0x0016ad60	vostok::render::material_effects::material_effects	manual	0	EAX: owner
 0x0016adf0	vostok::render::material_effects::~material_effects	manual	0	
 0x0016ae40	vostok::render::material_effects::get_render_complexity	manual	0	EAX: unsigned maximum zero-extended16bit complexity, baseline0
@@ -688,13 +702,16 @@ va	name	source	ret_cleanup	result
 0x0017b9d0	vostok::render::stage_pre_rain::stage_pre_rain	manual	0	EAX: owner
 0x0017bc70	vostok::render::stage_pre_rain::is_effects_ready	manual	0	EAX: normalized0/1 both effect pointers non-null
 0x0017bd20	vostok::render::stage_pre_rain::compute_aligment	manual	0	
-0x0017c290	vostok::render::stage_pre_rain::clear_surfaces	manual	0	
+0x0017c290	vostok::render::stage_pre_rain::clear_surfaces	manual	0	none; clears the depth of $user$rain_shadow_map ([ecx+10h], made by the constructor at 0x17BB53, in no table) to 1; its readers: composition, wet surface, rain and water
 0x0017c2f0	vostok::render::stage_pre_rain::render_rain_shadow_map	manual	8	
 0x0017ca20	vostok::render::stage_pre_rain::execute	manual	0	
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	manual	0	
 0x0017d230	vostok::render::stage_ambient_occlusion::is_effects_ready	manual	0	EAX: 1 when its six effect pointers (+14h, +18h, +1Ch, +20h, +24h, +28h) are all set, else 0
+0x0017d260	vostok::render::fill_surface	manual	0	void
 0x0017d530	vostok::render::stage_ambient_occlusion::clear_surfaces	manual	0	
 0x0017d880	vostok::render::stage_ambient_occlusion::execute	manual	0	
+0x0017e080	vostok::render::effect_ssao_filter<0>::compile	manual	12	void
+0x0017ebf0	vostok::render::effect_ssao_filter<1>::compile	manual	12	void
 0x0017f1c0	vostok::render::effect_sky_ambient_occlusion::compile	manual	12	
 0x0017f4f0	vostok::render::stage_ambient_lighting::stage_ambient_lighting	manual	4	EAX: constructed receiver address
 0x00180300	vostok::render::stage_ambient_lighting::`scalar deleting destructor'	manual	4	EAX: saved incoming receiver address; storage may already have been deallocated
@@ -741,6 +758,7 @@ va	name	source	ret_cleanup	result
 0x001a7280	vostok::render::stage_composition::stage_composition	manual	0	
 0x001a78d0	vostok::render::stage_composition::gather_subsurface_scattering_models	manual	4	
 0x001a7950	vostok::render::stage_composition::render_models	manual	20	
+0x001a7e80	vostok::render::stage_composition::process_ssr_and_compose_result	manual	0	no result read (0x1A87B8)
 0x001a8170	vostok::render::stage_composition::execute	manual	0	
 0x001aab30	vostok::render::stage_forward::stage_forward	manual	4	
 0x001ab020	vostok::render::stage_forward::is_effects_ready	manual	0	
@@ -848,6 +866,7 @@ va	name	source	ret_cleanup	result
 0x001c9370	vostok::render::light::light	manual	4	EAX (32bits): light receiver
 0x001c9710	vostok::render::light::on_render_options_changed	manual	0	
 0x001c97d0	vostok::render::light::try_create_static_shadow_buffers	manual	8	
+0x001c9a40	vostok::render::light::fit_static_shadow_buffers [descriptive]	manual	4	nothing; the kept shadow maps (light+2BCh, one for a spot, six for a point) are made again when their size is not 400h >> EAX; a light without static_shadows (+271h) is left alone
 0x001c9d40	vostok::render::light::remove_collision	manual	0	
 0x001c9dc0	vostok::render::light::is_cast_shadows	manual	0	AL (8bits): boolean shadow predicate; upper24 EAX unspecified
 0x001c9fe0	vostok::render::light::on_properties_changed	manual	4	
@@ -953,6 +972,8 @@ va	name	source	ret_cleanup	result
 0x001e76c0	vostok::render::culling::sector_double_query_preventer::clear	manual	0	
 0x001e7700	vostok::render::culling::sector_double_query_preventer::is_possible_points_for_frustum	manual	4	AL: false if one stored frustum accepts all four points; true otherwise
 0x001e78f0	vostok::render::culling::sector_double_query_preventer::make_frustum_images	manual	8	
+0x001e8270	vostok::render::sphere_occluder_geometry::fill_bounds	manual	12	fills the dynamic vertex buffer with 24-byte records (Map 0x1E82A2, then Unmap), one centre/radius and cell coordinate per bound
+0x001e8340	vostok::render::sphere_occluder_geometry::draw_bounds	manual	4	binds the declaration and 24-byte vertex stream, selects point list, Draw(count, 0) at 0x1E83FC
 0x001e8410	vostok::render::effect_hiz_occlusion::compile	manual	12	
 0x001ec250	survarium::game::on_config_loaded	manual	12	
 0x001ec510	survarium::game::load_config_query	manual	12	
@@ -1008,6 +1029,7 @@ va	name	source	ret_cleanup	result
 0x00209ff0	survarium::chat_handler::add_squad_tab	manual	0	
 0x0020a070	survarium::chat_handler::remove_squad_tab	manual	0	
 0x0020b410	vostok::fixed_string<32>::createf	manual	0	EAX the string: {+0 begin = +0Ch, +4 end, +8 begin + 20h, +0Ch 32 bytes}, empty, then appendf_va_list of the format and its arguments
+0x00218970	boost::function invoke tree object member [descriptive]	manual	0	void
 0x00219990	survarium::network_client::match_options	manual	0	EAX = [client+1F1C48h]+0Ch, the match options (+577B5h the places' count, u8); the network client's vtable 0x9FFB14 +34h
 0x0021c970	survarium::lobby_menu::input_handler	manual	0	EAX: Null-preserving input-handler subobject pointer adjustment
 0x0021d2e0	survarium::lobby_menu::on_activate	manual	0	
@@ -1656,6 +1678,21 @@ va	name	source	ret_cleanup	result
 0x00357f10	vostok::configs::apply_set_modifiers	manual	0	[EDX] = the last of the modifiers' values (type 0), incl node type and count
 0x00357f80	vostok::configs::apply_add_modifiers	manual	0	[ESI] = value + sum of the modifiers (type 1)
 0x00358010	vostok::configs::apply_multiply_modifiers	manual	0	[ESI] = value x max(0, 1 + sum of the modifiers) (type 2)
+0x0035a0d0	vostok::particle::base_particle::set_defaults	manual	0	Default particle, unit sizes at +74h and +80h, 0.5 at +10h, positions zeroed
+0x0035a6a0	vostok::particle::particle_world::allocate_particle	manual	0	EAX newly allocated 17Ch-byte base_particle after set_defaults, null at the pool limit
+0x0035dcb0	vostok::math::curve_line_ranged_base::evaluate	manual	16	XMM0 curve value. Random input takes two draws from 0xA83DBC. Age input uses the supplied seed.
+0x0035e710	vostok::particle::particle_emitter_instance::process_event	manual	12	Walks the emitter actions for events. Called with event 3 for a new particle after its world transform.
+0x0035ebc0	vostok::particle::particle_emitter_instance::append_particles	manual	8	Adds to the live list after initializing each card. EBP is the particle, EBX the instance at 0x35ECD6.
+0x00364740	vostok::particle::load_emitter_properties [descriptive]	manual	12	Sets emitter properties including WorldSpace and the terminated 128-byte Material field. Reads BurstList at 0x364B0A.
+0x00367da0	vostok::math::curve_line_ranged_xyz_float::evaluate	manual	12	EAX = EDI, components from three ranged curves with common input selector +C0h.
+0x00368e70	vostok::particle::particle_action_source::init	manual	12	Adds a sample of the domain at action +18h to the three float3 positions at +2Ch, +38h and +44h.
+0x00369ea0	vostok::particle::particle_action_initial_rotation::init	manual	12	Adds turns times 2 pi to the radians at particle +12Ch.
+0x0036a5d0	vostok::particle::particle_action_initial_rotation_rate::init	manual	12	Sets rate in turns per second at particle +144h and +138h.
+0x0036b1c0	vostok::particle::particle_action_initial_size::init	manual	12	Sets initial size +80h and adds it to +74h. Copies X to Y for a square (action +E0h).
+0x00367e50	vostok::particle::color_matrix::evaluate	manual	12	EAX the output float4, from the color grid or the default at 0x367EF8 (0x36C5FB)
+0x003689f0	vostok::particle::particle_action_billboard::update	manual	12	none, 0x3689FD skips all work when sub-UVs are off, otherwise advances the particle's subimage
+0x0036b4b0	vostok::particle::particle_action_gravity::update	manual	12	none, force times the time delta added to the particle's gravity
+0x0036c550	vostok::particle::particle_action_color_over_lifetime::update	manual	12	none, evaluate the color over the lifetime and write the four components (0x36C604, 0x36C60E)
 0x00376280	vostok::network::login_client::create_client	manual	0	
 0x003762d0	vostok::network::login_client::login_client	manual	0	EAX: receiver pointer explicitly moved intoEAX at normal return
 0x00376520	vostok::network::login_client::~login_client	manual	0	
@@ -1696,6 +1733,19 @@ va	name	source	ret_cleanup	result
 0x0039f360	vostok::animation::mixing::n_ary_tree::get_object_transform	manual	12	
 0x003b2aa0	vostok::animation::bone_matrices_computer::convert_skeleton_branch	manual	16	*m = multiply_affine(EDX = *m, ECX = parent), then each child at m + 40h * (child - bone)
 0x003b2c90	vostok::animation::bone_matrices_computer::convert_to_object_matrices	manual	8	matrices local-to-parent -> model space in place: each root's children with the identity as parent, down the tree (0x3B2AA0); bones whose +18h byte has none of BL's bits skipped
+0x003a84a0	vostok::animation::event_channel::create_in_place_internals	manual	8	write the named channel header and its u8 values followed by f32 knots (0x3A8682)
+0x003a8620	vostok::animation::animation_event_channels::create_in_place_internals	manual	8	put 44-byte headers followed by event data at the end of the animation (0x3B50BB)
+0x003aac80	vostok::animation::cubic_spline_skeleton_animation_cook::cubic_spline_skeleton_animation_cook	manual	0	EAX the static cook at 0x225FAC0. Sets class 0x30 at +8, vtable 0xA2470C and calls register_cook with EDI at 0x3AACDD
+0x003aacf0	vostok::animation::cubic_spline_skeleton_animation_cook::calculate_resource_size	manual	12	EAX allocation size from 0x3B50D0. The cook itself is unused
+0x003aad00	vostok::animation::cubic_spline_skeleton_animation_cook::create_resource	manual	16	construct into the pinned storage, finish the query and release the pin and managed pointer
+0x003aad90	vostok::animation::cubic_spline_skeleton_animation_cook::destroy_resource	manual	4	pin the dying resource at 0x3AADC2 and drop the pin at 0x3AADCB
+0x003aade0	vostok::resources::pin_for_write<cubic_spline_skeleton_animation> [descriptive]	manual	4	EAX the typed pin. The animation cook uses it at 0x3AAD43 and 0x3AADC2
+0x003aae50	vostok::resources::pinned_ptr_mutable<cubic_spline_skeleton_animation> from byte pin [descriptive]	manual	0	EAX the destination pin. Increments the reference and the node pin before the temporary pin is dropped at 0x3AAE2C
+0x003b3200	vostok::animation::bone_animation::create_internals_in_place	manual	4	bake nine channel headers and their data from one bone's nine source slots (0x3B5044)
+0x003b33b0	vostok::animation::bspline_span_to_polynomial	manual	0	write one span's four coefficients in increasing order of degree (0x3B32BB)
+0x003b4f40	vostok::animation::cubic_spline_skeleton_animation::cubic_spline_skeleton_animation	manual	4	EAX the prepared clip with bone index, tracks and event channels in place (0x3AAD55)
+0x003b7050	vostok::animation::bone_names::create_internals_in_place(count, memory)	manual	4	set the relative offset and count, initialise each 72-byte entry (0x3B70D5)
+0x003b7090	vostok::animation::bone_names::create_internals_in_place(config, memory)	manual	8	build the CRC-sorted names with original track indices at +44h, key bones_names at 0xA251C8 (0x3B4F99)
 0x003b9f40	vostok::render::device::device	manual	12	EAX: constructed device receiver
 0x003b9fe0	vostok::render::device::on_device_removed	manual	4	
 0x003ba320	vostok::render::device::get_max_supported_resolution	manual	0	
@@ -1819,6 +1869,7 @@ va	name	source	ret_cleanup	result
 0x003d09b0	vostok::render::res_texture::`scalar deleting destructor'	manual	4	
 0x003d09d0	vostok::render::res_texture::~res_texture	manual	0	
 0x003d0a20	vostok::render::res_texture::desc_update	manual	0	
+0x003d0a80	vostok::render::shader_resource_view_format	manual	0	EAX: DXGI format for the SRV. Called at 0x3D0C40. Format 29 passes through at 0x3D0ADB.
 0x003d0b40	vostok::render::res_texture::width	manual	0	
 0x003d0b60	vostok::render::res_texture::height	manual	0	
 0x003d0b80	vostok::render::res_texture::create_shader_resource_view	manual	0	EAX: the new ID3D11ShaderResourceView (set_hw_texture stores it at res_texture+1B4h, 0x3D0E34); 0 when stack+8 is set or the resource is no 2D texture; a failed CreateShaderResourceView asserts (res_texture.cpp line 259, int3 0x3D0D2B)
@@ -2059,7 +2110,12 @@ va	name	source	ret_cleanup	result
 0x004d4ca0	SSL_read	manual	0	EAX: the bytes read, 0 or less none (SSL_get_error says why; SSLerr function DFh at its start); called only by asio's engine::do_read 0x37FAC9 and bio_ssl.c 0x4FF0A0
 0x004d4d70	SSL_write	manual	0	EAX: the bytes written, 0 or less none (SSLerr function D0h at its start); called only by asio's engine::do_write 0x37FAF9 and bio_ssl.c 0x4FF1F0
 0x004d6e30	SSL_get_error	manual	0	EAX: 0 none (the result above 0), 1 SSL, 2 want read, 3 want write, 5 syscall (its default); called by asio's engine::perform 0x37F971, which then takes ERR_get_error 0x37F978 as the error's code for 1 and 5
+0x00505c90	Scaleform::RefCountNTSImpl::Release	manual	0	void; decrements this+4, at 0 calls its vtable+0 (scalar deleting destructor) with 1
 0x00511600		manual	16	AL: the invoke's result; ECX's +0Ch (the GFx movie) vtable +0C4h (Invoke) given the four stack slots, in a profiler scope (0x2B8850)
+0x0057a1e0	Scaleform::GFx::DrawingContext::UpdateRenderNode	manual	0	void; does nothing without a shape at +20h or for an empty one; allocates from the movie heap (+10h), so a collection can run inside it
+0x00735bb0	Scaleform::GFx::AS3::Instances::fl::Array::SetProperty [descriptive]	manual	12	EAX points to the result byte, set to 1 after an indexed store
+0x00731040	Scaleform::GFx::AS3::ArrayData::Set [descriptive]	manual	8	void
+0x00730f40	Scaleform::GFx::AS3::ArrayData::Resize [descriptive]	manual	4	void
 0x00771fa0	Scaleform::GFx::AS3::Instances::fl_display::Stage::focusGet	manual	4	the stage.focus getter (thunk 0x7750F0, member pointer 0xAFF180 set at 0x865D10, ThunkInfo "focus" 0x8F1E40): the focus group's weak pointer (MovieImpl+3B64h + 40h x byte [+3F54h], locked by 0x514370), its AvmInteractiveObj (vtable +4 of the interface at byte [obj+41h], minus 1Ch), [avm+8] raw or [avm+4] collectible (bit 0 cleared), traits [+14h] type +3Ch 12h or >= 17h: the result via 0x790E40, else emptied (0x772031); the object untested (0x77200B reads [0+14h]; patch 52 tests it)
 0x00824910		auto	0	
 0x00824c68		auto	0	
@@ -2869,7 +2925,7 @@ va	name	source	ret_cleanup	result
 0x00397c20	survarium::victory_item_core_take_state::is_ready_to_be_deactivated [descriptive]	manual	0	AL: 0 (xor al,al / ret, folded): the take state's vtable +20h (0xA1BFA4); victory_item_core::is_ready_to_be_deactivated 0x301270 asks the current state
 0x0039ede0	vostok::animation::mixing::n_ary_tree::dump_animation_states	manual	8	EAX tree; [esp+4] dumper (vtable +4 begin(tree+2Ch), +0Ch dump_state(an animation_state_info record of 0x260 bytes at its own ESP+88h, refilled for each state of tree+10h, stride 0B0h), +8 end)
 0x00338e90	survarium::victory_item_core_carry_state::is_ready_to_be_deactivated [descriptive]	manual	0	AL: 1 when the battery's user ([[ECX+1Ch]+8]) is not alive (+33Ch 0): the carry's vtable +20h (0xA1BFD8); a living carrier leaves through carry -> put
-0x003b3050	vostok::animation::time_channel::domains_count	manual	0	EAX = 1 + the spans j in [3, n-2] of the track at EDI ({u32 n; n (knot, value) f32 pairs}) with knot[j+1] - knot[j] >= 1e-7: the baked channel's count (never 0)
+0x003b3050	vostok::animation::time_channel::domains_count	manual	0	EAX = 1 + the spans j in [3, n-2] of the track at EDI ({u32 n, n (knot, value) f32 pairs}) with knot[j+1] - knot[j] >= 1e-7 or unordered (comiss/ja at 0x3B3166..0x3B3169). Includes the terminal knot.
 0x003b3250	vostok::animation::bake_time_channel	manual	4	none; EAX the track, ESI the channel header {count, offset from the header}, ESP+4 its data's place: count-1 power-basis float4 domains of the B-spline's spans (any knot multiplicity), then the knots
 0x003b50d0	vostok::animation::baked_animation_size	manual	0	EAX = the baked animation's bytes from the clip's tracks' domains_count (20 per domain) and its event channels: create_baked_animation's buffer, never smaller than it writes
 0x002fa050	survarium::victory_item_core_cook::process_loading_victory_item_core	manual	16	none; its requests in a buffer_vector on its stack with room for 20 (esp+8Ch..12Ch at 0x2FA05D/0x2FA071): the user animations, the skeleton, per states[] entry 2 animations and 4 user animations; patch 143 gives it room for 64
@@ -3319,7 +3375,7 @@ va	name	source	ret_cleanup	result
 0x0029a680	survarium::mouse_helper::set_cursor_position [descriptive]	manual	8	SetCursorPos's (a tail jump, 0x29A6E3) for its point plus the window's origin (0x29A6F0) and, windowed, the caption height
 0x0029a6f0	survarium::mouse_helper::window_origin [descriptive]	manual	0	EAX = ESI, the POINT it fills: GetWindowRect's corner of the output window ([[EAX+4]]+110h) when it is windowed (+114h), else 0,0
 0x0023da80	survarium::base_game_scene::exclusive_mouse [descriptive]	manual	0	AL: 1 when the output window is fullscreen (game +53B0h, its +114h 0), else 0: the mouse level the scene asks for (vtable +2Ch; base_game_scene's and lobby_menu's; game_world's is 0x372420, always 1)
-0x0023dcb0	survarium::base_game_scene::tick [descriptive]	manual	0	none; when the output window's +115h is set (the fullscreen changed) clears it and gives the scene's level (vtable +2Ch) to the platform mouse's set_exclusive again (0x23DD35)
+0x0023dcb0	survarium::base_game_scene::tick [descriptive]	manual	12	none; when the output window's +115h is set (the fullscreen changed) clears it and gives the scene's level (vtable +2Ch) to the platform mouse's set_exclusive again (0x23DD35)
 0x003a6cb0	vostok::animation::mixing::shift_animation_node_time	cdecl	0	void; visits operands of the animation root and shifts its active event times, without ticking it (0x3916C3..0x3916D2)
 0x00395a90	vostok::animation::animation_player::serialize_state	manual	0	EAX = address of the output tree reference
 0x00392420	vostok::animation::animation_player::clone_tree	manual	0	EAX = address of the output tree reference
@@ -3437,7 +3493,7 @@ va	name	source	ret_cleanup	result
 0x003cd320	vostok::render::render_cc_u32::fill_macro	manual	4	AL 1 when the command (ECX) is a GLOBAL_PARTICLE/LIGHTING/SHADING_QUALITY macro, its value written as "%d" into the macro string (entry ESP+4, +114h): particles 1 -> 0 (0 and 2 kept), lighting and shading 1 and 2 -> 3 (0 and 3 kept); AL 0 with no command name
 0x001c8640	vostok::render::calculate_needed_texture_mip_levels	manual	0	EAX: the wanted mips, trunc(max(log2(min(min(w,h), s) * scale) - 1, 1) - quality), at least 5 and at most min(11, max(trunc(log2(min(w,h))) - quality - 1, 5)); s = max(1.7 x screen width, 3.12 x screen height) x r / sqrt(d^2 - r^2) / 2r x max(texel factor, 1e-4) (r / sqrt(0.1) when the eye is inside the sphere)
 0x00392300	vostok::animation::animation_player::tree_next_event_time	manual	0	EAX = the time of the tree's first pending event ([[tree+14h]]+0A0h; the tree is the player's +0E100h), -1 when it has none (tree +4 is 0), 0 without a tree; base_player::tick_animations 0x2D8F66 ticks the animation player (animation_player::tick 0x3917D0) to the lesser of it and its target, again until the target
-0x0026df70	survarium::base_local_network_client::follow_place_first_person	manual	8	
+0x0026df70	survarium::base_local_network_client::follow_place_first_person	manual	8	vtable +7Ch on the replay client. Obtains the player via +50h, selects it at +5Ch and requests first person (1) at 0x26DFC3. Followed roster places in a bot replay.
 0x0026e0d0	survarium::base_local_network_client::follow_place_third_person	manual	8	
 0x0027a2c0	survarium::match_client::send_queued_packets	manual	4	none
 0x0001b810	vostok::timing::timer::get_elapsed_msec	manual	0	EAX: the timer's elapsed ms (elapsed_ticks x 1000 / the frequency, 0x424C00 and 0x4294D0)
@@ -3498,7 +3554,7 @@ va	name	source	ret_cleanup	result
 0x005b12f0	Scaleform::GFx::AMP::ThreadMgr::InitAmp	manual	16	AL
 0x00570a70	Scaleform::GFx::AMP::ViewStats::ViewStats	manual	0	EAX: this (ECX), 0x120 bytes
 0x002b8850	Scaleform::AmpFunctionTimer::AmpFunctionTimer [descriptive]	manual	16	EAX: this (ECX); (the statistics or 0, the name, the level, a number). Keeps the statistics only when IsProfiling and GetProfileLevel (slot +50h) is at least the level; reads the clock (0x52B5F0) only then
-0x007991a0	Scaleform::GFx::AS3::MemoryContextImpl::HeapLimit::OnExceedLimit [descriptive]	manual	4	(the heap); the collection is the same with the movie FindMovieByHeap gives (0x7991E3) and without one (0x799254), but for its timing scope's statistics
+0x007991a0	Scaleform::GFx::AS3::MemoryContextImpl::HeapLimit::Collect [descriptive]	manual	4	(the heap); the collection is the same with the movie FindMovieByHeap gives (0x7991E3) and without one (0x799254), but for its timing scope's statistics
 0x002cbb50	survarium::pvp_match_core_cook::pvp_match_core_cook	manual	0	EAX the cook: the static 0x9261E38 (game::game makes it once, 0x1E99AE, guard bit 2000h of 0xA2B4090), its room the 7000000h bytes of .data before it (+24h the base 0x2261E38 at 0x2CBBAD, +28h the bytes at 0x2CBBB7), registered with register_cook 0x102D10
 0x000e8dc0	vostok::memory::calculate_desirable_resource_arenas	manual	0	EDX:EAX the resource arenas' bytes (the caller aligns them down to 64 KiB), from stats (entry ESP+4, 0x1B3A1C0): useful = min(+08h the page file (8 TiB, or ullAvailPageFile on the fallback), +10h physical - +40h kernel) - +48h "engine(fixed)"; space = +28h the free address space - +48h; video = +30h the adapter's, at most 0.9 (0xA2DB40) of space and space - floor when the byte +50h is set, at most 0.9 of useful and useful - floor; that video is the budget stored at +38h (0xE90B9); the answer is min(useful - video, space - video) (0xE90D9; 0.10b's +256 MiB to the video share is not in 0.26g), then at most -max_resources_size (0xA827C0; raised to the floor by 0xEA900 unless 0xFF100; absent: no cap, patch 413: the floor). CHECK_OR_EXIT "Not enough memory" (0x9E7358) when the floor or the least video memory does not fit. Called by platform::allocate_arenas at 0xE99C6 (before the arenas are reserved, video the least, 320 MiB), 0xE9AED (the page-file fallback) and 0xE9D7F (with the detected video memory; a smaller answer shrinks the reserved arenas)
 0x000e2280	vostok::buffer_vector<vostok::memory::platform::region>::push_back	manual	0	copies the 10h-byte region at EDI to the vector ESI's end and moves the end; a full vector asserts (0xE2284)
@@ -3804,6 +3860,22 @@ va	name	source	ret_cleanup	result
 0x00261510	survarium::options_item_float::fill_data	manual	4	none; the slider's Scaleform data: snapInterval its own +18h (the controls tab's sensitivity item 0.05, 0x9CC878 at 0x262CA1), minimum and maximum its console command's (+8h, a cc_float: +44h least, +48h most; mouse_sensitivity's 0.01 and 10)
 0x00261760	survarium::options_item_float::scaleform_call	manual	4	none; the movie's double stored as the pending float (+1Ch) and answered as it is: no snap, no range (the console command's setter keeps its range at apply, 0x2616E0)
 0x003b9d90	vostok::input::platform::mouse::process	manual	4	none; the poll's state to the input world's handlers in priority order: each changed button a press or a release, a held one, then the move to each handler's on_mouse_move (vtable+0Ch: the input world, x +4h, y +8h, the wheel +0Ch) until one answers 1, only when one of the three is not 0 (0x3B9EF8..0x3B9F08): input_world::tick runs it right after execute (0x3B7C72)
+0x00249360	survarium::free_fly_camera::free_fly_camera [descriptive]	manual	8	EAX the 110h-byte camera stored at game_world+4D50h (0x1F6B62)
+0x002494d0	survarium::free_fly_camera::on_keyboard_action [descriptive]	manual	12	AL 0, queues scan codes for tick
+0x00249660	survarium::free_fly_camera::on_mouse_key_action [descriptive]	manual	12	AL 0, queues held buttons for tick
+0x002496a0	survarium::free_fly_camera::on_mouse_move [descriptive]	manual	16	AL 0, accumulates mouse deltas
+0x00249700	survarium::free_fly_camera::move [descriptive]	manual	20	updates the view at camera+44h from the director and local motion
+0x002498b0	survarium::free_fly_camera::set_input_active [descriptive]	manual	4	registers or unregisters the +94h handler
+0x00249920	survarium::free_fly_camera::on_activate [descriptive]	manual	4	seeds the clock and view
+0x00249a10	survarium::free_fly_camera::on_deactivate [descriptive]	manual	0	clears the camera effect clock at +98h
+0x00249a30	survarium::free_fly_camera::tick [descriptive]	manual	0	steps the free camera and clears the input queues
+0x00242500	survarium::player_input_handler::set_input_active [descriptive]	manual	4	registers or unregisters the enclosing input handler
+0x00242850	survarium::game_camera::on_activate [descriptive]	manual	4	copies the director's current view to the camera
+0x00243570	survarium::camera_director::set_input_active [descriptive]	manual	4	forwards to the current camera if present
+0x003cf410	vostok::render::shader_macros::fill_global_macros [descriptive]	manual	0	none: appends a macro for each option command at options+0 whose vtable+0 answers yes (0x3CF47F), through 0x3CA1A0
+0x001b7310	vostok::render::stage_visibility::skip_forward_gbuffer [descriptive]	manual	0	AL set if material_effects+0Ah is zero.
+0x001b9960	vostok::render::stage_visibility::find_forward_gbuffer_skip [descriptive]	manual	0	EAX points to the first entry skipped by 0x1B7310, or the end.
+0x001b92c0	vostok::render::stage_visibility::copy_forward_gbuffer_models [descriptive]	manual	0	EAX points just after the entries copied for stage_gbuffer::render_forward_models.
 0x00304e80	survarium::booby_trap_core::insert	manual	4	void
 0x00248130	survarium::booby_trap::insert	manual	12	void
 0x003046f0	survarium::booby_trap_core::load	manual	4	
@@ -3817,3 +3889,31 @@ va	name	source	ret_cleanup	result
 0x002ceef0	survarium::weapon_user_animations_container_cook::translate_query	manual	4	class 7Ah: asks for the config resources/<the request's path> (class 1Fh)
 0x002ceff0	survarium::weapon_user_animations_container_cook::on_config_loaded [descriptive]	manual	4	asks for every clip the config names, class 31h each (death_hud, death, then the hud and the body list of stand, aimed_stand, crouch, aimed_crouch, sprint, jump, stand_hit); an error ends the query
 0x002cf370	survarium::weapon_user_animations_container_cook::on_animations_loaded [descriptive]	manual	12	makes the list (0A28h bytes and the deaths) if every clip came, an error ends the query
+0x00176940	vostok::render::fill_surface	manual	0	
+0x001a1850	vostok::render::stage_shadow_mask::clear_surfaces	manual	0	
+0x00162860	vostok::render::renderer_context_targets::renderer_context_targets	manual	12	EAX = the table (its address in ESI); its 76 places are constructed in place with pointers into themselves (0x149A50): the object is not moved after
+0x001628b0	vostok::render::renderer_context_targets::~renderer_context_targets	manual	0	none; lets go of one reference of every place's texture (+9Ch) and target (+98h), 0 ones passed over
+0x002d37c0	survarium::game_world_core::play_storm_effect [descriptive]	manual	8	none: emits the match's storm resource (core+19030h) and plays it in the core's effect player (+18FE8h, clock +19038h, playback 0, serialization 1); its only caller is timelimit_rule_core::logic_tick 0x318238, as the match starts
+0x0030a580	survarium::reinforcement_storm_game_effect_presenter::update_reinforcement_factor [descriptive]	manual		the danger's {factor, time} keys at its progress, into the presenter +8 and the respawn rule's +118h, which its wait is multiplied by (0x316B50)
+0x0030a6c0	survarium::reinforcement_storm_game_effect_presenter::set_core [descriptive]	manual	4	none: finds the core's respawn rule in +18824h..+18828h, kept at +4
+0x0030a560	survarium::reinforcement_storm_game_effect_presenter::clear [descriptive]	manual	0	none: the factor back to 1, in the respawn rule too
+0x0034f750	vostok::render::request_environment_textures [descriptive]	manual	12	none: a request {name, class 67h} a texture the environment's config names, and its user data (22591F8h for the three of 0x91D540, else 22591C8h)
+0x003d2670	vostok::render::render_target_pool::take [descriptive]	manual	4	EAX the free slot of that description, now taken; 0 when the pool has none of its format, size and use (render_target::create logs "out of rt pool" and makes one)
+0x003d26d0	vostok::render::render_target_pool::give_back [descriptive]	manual	0	AL 1 when the target was the pool's: its slot is free; 0 when it was made apart
+0x003d2720	vostok::render::render_target_pool::add_targets [descriptive]	manual	4	none
+0x003d27a0	vostok::render::render_target_pool::make_target [descriptive]	manual	4	EAX the made target's record
+0x001c9760	vostok::render::light::release_static_shadow_buffers [descriptive]	manual	0	none; the kept shadow maps (+2BCh, one for a spot, six for a point) and their views (+2D4h) let go
+0x001c9660	vostok::render::light::~light	manual	0	none
+0x0011aae0	vostok::render::resource_pools::allocate_rt_pool	manual	0	none; called once at the renderer's start
+0x003ee810	Lzma2Decode	manual	0	EAX: the SDK's SRes, 0 for no fault (a stream cut short is none: compare the lengths). The LZMA SDK's one call: its CLzma2Dec is on its stack, the probabilities come from the ISzAlloc and are freed before it returns, the window is the output buffer; the finish mode is left out by the linker. No global: it may run on several threads at once
+0x00357eb0	vostok::lzma2_compressor::decompress	manual	20	AL: 1 when Lzma2Decode has no fault. ECX: its +4 the allocator, its +18h the dictionary byte
+0x002669a0	survarium::match_time_vi_spawn_rule::on_match_ready	manual	4	void
+0x002670d0	survarium::match_time_vi_spawn_rule::on_match_finished	manual	0	void
+0x0022edc0	survarium::project_cooker_simple::on_environment_loaded [descriptive]	manual	8	void
+0x00307700	survarium::collision_sensor::load	manual	4	allocates one geometry slot per collision_geometries entry, count +18h at 0x307767 and slots +14h at 0x307780
+0x00307790	survarium::collision_sensor::resolve_links	manual	28	fills the geometry slots with project objects by name (0x3077EA..0x3077FD)
+0x00314d50	survarium::match_time_vi_spawn_rule_core::collect_spawners [descriptive]	manual	8	fills rule+148h from attached_objects.spawners of victory_item_spawn_points in play, calls 0x2F2230 at 0x315043, writes station index at spawner+5Ch
+0x00315090	survarium::match_time_vi_spawn_rule_core::spawn_points_balanced [descriptive]	manual	8	AL 1 when the counts of the stations in play differ by at most 2 (0x315112..0x315122)
+0x00315130	survarium::match_time_vi_spawn_rule_core::select_spawners [descriptive]	manual	4	slot +50h of 0xA06C04, shuffles +148h, copies chosen pointers into +120h, marks each taken spawner at +60h
+0x00315250	survarium::match_time_vi_spawn_rule_core::select_spawn_points	manual	12	marks the selected charging stations at rule+1DCh in project order (0x315350, 0x31541C)
+0x000ee370	vostok::math::float4x4::get_angles [descriptive]	manual	0	EAX = EDI, the three angles in radians. The respawn loader uses the second at 0x2F4687 as the facing yaw (-sin, cos in map XZ)

@@ -5,4 +5,4 @@ patch = 602
 [[hook]]
 site = "match_recovery.close"
 handler = "on_close"
-order = 16                          # after patch 603's
+order = 17                          # after patch 603's (16)

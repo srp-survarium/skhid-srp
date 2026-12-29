@@ -4,7 +4,7 @@
 //! header), and the kept dumps of uploads (`SRP_SNAPSHOT_DIR`,
 //! `match026g_<id>_<ms>_p<place>_<kind>_r<run>.bin`) of a match whose
 //! recording is checked with them. What `srp-world-check` runs, and the
-//! release before its go (`release/release.sh`): a change of what the games
+//! release before its go (`release/publish`): a change of what the games
 //! write, of the check, or of the game data that makes them disagree shows
 //! as a refusal here, not as players with no world in a live match.
 

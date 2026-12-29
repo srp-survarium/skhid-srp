@@ -45,10 +45,7 @@ its own leave them:
   python3 make_edits.py --live <folder>
 
 writes ../content-edit/ffa-1.json; content_edit.py ffa-1.json <folder> out/ --check checks it.
-Players' files (srp-game-data get <layers> --out live/ ...) are those when nothing the manifest
-makes of them is unreleased; else release/build_content.py's work folder has them, in
-edits/ffa-1.json/live (a build that stops at the list leaves them too: a stale list is refused, not
-applied).
+<folder> is players' files (srp-game-data get <layers> --out live/ ...).
 """
 import argparse
 import csv

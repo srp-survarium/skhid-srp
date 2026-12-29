@@ -15,6 +15,8 @@ workspace = true
 [dependencies]
 # patch 76's solver and corpses' machine: pure Rust, tested in its own crate
 ragdoll = { path = "../../../crates/ragdoll" }
+# patch 156 shows the same capture volumes that the Research rule tests
+research-rule = { path = "../../../crates/research-rule" }
 # patch 116: the reasons and the answer srp's login server tells a ban by
 ban-reason = { path = "../../../crates/ban-reason" }
 # patch 139: the sign-in cipher, the game's side of what srp's login server speaks
@@ -58,6 +60,8 @@ srp-validate = { path = "../../../crates/srp-validate" }
 technical-skills = { path = "../../../crates/technical-skills" }
 # patch 256: the kits' quick keys, the order srp keeps and the rule the lobby draws by
 quick-order = { path = "../../../crates/quick-order" }
+# patch 446: the baked occlusion grid's file, which ao-bake writes
+ao-grid = { path = "../../../crates/ao-grid" }
 # patch 171: Artifact Hunt's rules, the state the world carries (srp-validate reads the same)
 artefact-hunt-rule = { path = "../../../crates/artefact-hunt-rule" }
 # patch 270: Catch the Battery's rule, the state the world carries (srp-validate reads the same)

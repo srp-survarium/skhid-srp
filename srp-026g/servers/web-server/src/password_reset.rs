@@ -7,7 +7,7 @@
 //!   the character name), then a confirm step showing the account it
 //!   matched, then the reset.
 //! - A script's reset: `tab=reset_password&login=<user name>` with the
-//!   token, as release.sh sends its maintenance (curl from the owner's
+//!   token, as release/publish sends its maintenance (curl from the owner's
 //!   server, whose address is in `SRP_ADMIN_IPS`). No confirm step; one line
 //!   of text back: `ok <login> <account id>` (200), `no such login` (404),
 //!   `no login` (400), `wrong token` (403), `locked: too many wrong tokens`

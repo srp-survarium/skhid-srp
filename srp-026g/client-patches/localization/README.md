@@ -127,7 +127,7 @@ A content pack that changes the text of an existing key needs the same change
 here: the final compile writes the TSV text over the pack's.
 It also requires every native Flash UI mapping key to exist. Binary dictionaries
 use the engine's CRC key order, while TSVs use readable alphabetical order.
-Build with `release/build-content` as usual; never assemble a resource patch manually.
+Build with `release/build` as usual; never assemble a resource patch manually.
 
 To additionally audit extracted compiled resources (a directory tree, dbgrab's
 flat filenames, or UTF-8 JSON `{"strings": {...}}` dictionaries):

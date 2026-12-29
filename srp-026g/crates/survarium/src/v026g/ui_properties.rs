@@ -22,12 +22,22 @@ pub enum Change {
     Multiplies,
 }
 
+/// A rule has a localized outcome in place of its numeric flag. Its optional
+/// formula is the calculator's identifier, never a URL or a translated name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PropertyRule {
+    pub value_text: String,
+    pub formula: Option<String>,
+}
+
 /// One row of `ui_properties`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UiProperty {
     pub id: u32,
     /// The localization key of its name (`prop_name`); two rows have none.
     pub name: Option<String>,
+    /// The matching row of `srp_property_rules`, keyed by property id.
+    pub rule: Option<PropertyRule>,
     /// The localization key of its unit (`postfix`: `st_item_props_kg`).
     pub postfix: Option<String>,
     pub change: Change,
@@ -74,6 +84,7 @@ impl UiProperties {
                             })
                         })
                         .transpose()?,
+                    rule: None,
                     postfix: row
                         .get("postfix")
                         .and_then(ConfigValue::as_str)
@@ -97,7 +108,41 @@ impl UiProperties {
                 pair[0].id
             )));
         }
+        if let Some(rules) = root.get("srp_property_rules") {
+            Self::read_rules(&mut rows, rules)?;
+        }
         Ok(Self { rows })
+    }
+
+    fn read_rules(rows: &mut [UiProperty], rules: &ConfigValue) -> Result<(), ConfigError> {
+        let ConfigValue::Named(entries) = rules else {
+            return Err(ConfigError("srp_property_rules must be a table by property id".into()));
+        };
+        for (key, rule) in entries {
+            let row = key.parse::<u32>().ok()
+                .and_then(|id| rows.iter_mut().find(|row| row.id == id))
+                .ok_or_else(|| ConfigError(format!("srp_property_rules: unknown property {key}")))?;
+            if row.rule.is_some() {
+                return Err(ConfigError(format!("srp_property_rules: duplicate property {key}")));
+            }
+            let identifier = |field: &str| {
+                let value = rule.str_at(field)?;
+                if value.is_empty() || !value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+                    return Err(ConfigError(format!("property {key}: invalid {field} identifier")));
+                }
+                Ok(value.to_owned())
+            };
+            row.rule = Some(PropertyRule {
+                value_text: identifier("value_text")?,
+                formula: rule.get("formula").map(|_| identifier("formula")).transpose()?,
+            });
+        }
+        Ok(())
+    }
+
+    /// Extra localization keys needed by text-valued properties.
+    pub(super) fn rule_texts(&self) -> impl Iterator<Item = &str> {
+        self.rows.iter().filter_map(|row| row.rule.as_ref()).map(|rule| rule.value_text.as_str())
     }
 
     /// The property `id`.
@@ -121,6 +166,25 @@ impl UiProperties {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rules_follow_the_data_and_require_a_known_property_and_plain_identifiers() {
+        let base = UiProperties::shared().get(106).unwrap().clone();
+        let table = |id: &str, calculator: &str| ConfigValue::Named(vec![(
+            id.into(),
+            ConfigValue::Named(vec![
+                ("value_text".into(), ConfigValue::String("st_test_value".into())),
+                ("formula".into(), ConfigValue::String(calculator.into())),
+            ]),
+        )]);
+        let mut rows = [base];
+        assert!(UiProperties::read_rules(&mut rows, &table("999", "weight")).is_err());
+        assert!(UiProperties::read_rules(&mut rows, &table("106", "../bad")).is_err());
+        UiProperties::read_rules(&mut rows, &table("106", "weight")).unwrap();
+        let rule = rows[0].rule.as_ref().unwrap();
+        assert_eq!(rule.value_text, "st_test_value");
+        assert_eq!(rule.formula.as_deref(), Some("weight"));
+    }
 
     #[test]
     fn the_lobbys_lines_are_read_with_their_units() {

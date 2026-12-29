@@ -90,8 +90,8 @@ installs whenever the ZIP's checksum changes.
    left", speed), then "Extracting file ..." for each file. If the launcher
    or the updater itself was among the files, the window closes and opens
    again by itself, and the new updater goes on from here.
-3. Then the game's patches: the bar shows "checking" while a patch file
-   that changed since it was last checked is hashed, and a patch the
+3. Then the game's patches: "Checking downloaded files N%" and the bar
+   while a patch file that changed since it was last checked is hashed, and a patch the
    server lists that is missing or damaged is downloaded, the line saying
    which of how many after what is left of it, "120 MB left (5/69)": 64
    more to go (patch 17) ("Extracting file resources.db.patch_<n>" once it
@@ -288,7 +288,7 @@ while srp is stopped none of it answers):
 
 A release changes the ZIP, the patch list and the revision together: the
 ZIP is put in place while srp is stopped, and srp's start takes the new
-game data and setting (`release/release.sh`; `release/lib.sh`,
+game data and setting (`release/publish`; `release/lib.sh`,
 `swap_server`). An updater never sees the new list and revision beside the
 old ZIP.
 
@@ -360,8 +360,8 @@ When the launcher or the updater was among the files, the run ends here
    at the next start; it never keeps PLAY off
    ([updater README](../../../client/updater/README.md#what-earlier-updaters-left)).
 10. The patch step, required: `GET /patches`; every listed patch file in
-    the game folder is checked (hashed when it changed since its last hash,
-    or that was more than a week ago), a patch file the list has not is
+    the game folder is checked (hashed when it changed since its last
+    hash), a patch file the list has not is
     deleted, and a listed patch that is missing or damaged is downloaded
     from the first of its addresses that gives it, checked, and only then
     renamed into place. PLAY stays off until every listed patch is in place
@@ -945,6 +945,36 @@ left, always enabled; PLAY stays online only.
   read as "Allow torrent"). The page, the relay row, its menu and tooltip, the restart count and the
   perf menu still go by the launcher's language (`relay_language`, `get_language_code`): under Wine
   they are user.cfg's language beside texts in the locale's.
+- **While offline mode's files are missing or have changed** the button says what it does (the owner, 2026-12-23: "click to
+  download offline version", "make sure the size stays consistent"). The updater's message `0D <kind>
+  <number>` (`bots_message`; kept at 0x4A81C) says which:
+
+  | Kind | The button | A click |
+  |---|---|---|
+  | 0 | "OFFLINE" | starts offline mode |
+  | 1, 2 (the size in bytes) | "DOWNLOAD" over "OFFLINE" | asks for the files (`updater_skhid.exe offline`) |
+  | 3 | "..." over "OFFLINE": asked for, not downloading yet | the same |
+  | 4 (per cent) | "42 %" over "OFFLINE" | nothing |
+
+  Same rect, font (Calibri bold 28) and colour in every kind; two lines have their tops at 6 and 31. The
+  pictures are cleaned first (the first column between the frames copied over the others), then painted
+  and the button redrawn. The word is the second line of string 0xC3 (DOWNLOAD, СКАЧАТЬ, СКАЧАТИ, LADEN,
+  POBIERZ); SHOP's caption (0xC4, out of sight) is emptied to make room. Between the frames are 124
+  pixels. In Calibri, which every Windows has, DOWNLOAD is 119, the others 92 at most, "100 %" 57. Wine
+  has no Calibri and takes Arial: 155 (Tahoma, its own, has 144). So the word is measured, and where it
+  is wider than 122 the font is made again at the same height with a smaller average character width, 14
+  and down, until it fits, for every state of the button alike. Under Wine 11.8, of 28 pixels' height:
+
+  | | Arial | the font used | the word | OFFLINE / ОФЛАЙН | 100 % |
+  |---|---|---|---|---|---|
+  | DOWNLOAD | 155 | width 11 | 120 | 87 | 61 |
+  | СКАЧАТЬ | 122 | as it is | 122 | 113 | 76 |
+  | СКАЧАТИ | 124 | width 14 | 117 | 107 | 75 |
+  | LADEN | 89 | as it is | 89 | 112 | 76 |
+  | POBIERZ | 117 | as it is | 117 | 112 | 76 |
+
+  With kind 1 or 2 the button has a tooltip: "Bot matches without a connection. Needs a download: 5.7 GB",
+  the bytes left, written by the launcher's own function for "... left" (0x1DA4B).
 - **Always enabled:** nothing calls `set_play_button_active` for it, so its click works in every state
   of the updater: an error, "Server maintenance...", a download.
 - **A click** switches the launcher to offline startup (patch 23). The game options in
@@ -972,8 +1002,8 @@ left, always enabled; PLAY stays online only.
 
 ### 20. A download with PLAY on: the bots' data
 
-The offline mode's bots' data (`../../docs/notes/offline-mode.md`, "The bots' data"; 1.45 GB) is
-downloaded by the updater after it said "The latest version of the game is installed", while the
+The offline mode's bots' data (`../../docs/notes/offline-mode.md`, "The bots' data"; 5.7 GB) is
+downloaded by the updater, once the button was clicked for it, after it said "The latest version of the game is installed", while the
 launcher stays open (`../../../client/updater/README.md`, "Offline"). Its bar is shown as a patch's,
 and PLAY stays on: a click starts the game and closes the launcher, which stops the download; the next
 start goes on from there.
@@ -1080,7 +1110,8 @@ download has finished the speed is still shown.
 
 OFFLINE disables PLAY and Enter, stops the update watch and starts
 `updater_skhid.exe offline <game options> "<pipe>"` on a fresh launcher pipe.
-The status line shows the phase and elapsed time. It hides the previous download's
+The status line shows the phase and elapsed time ("Preparing the offline download..." while the button
+is not "OFFLINE": the updater then only notes the press and ends, and the launcher starts it again). It hides the previous download's
 speed, file count and bar. Closing the launcher cancels startup. The updater
 sends `02 0F` and disconnects once it has started the game. A failure before
 that handoff lets the launcher resume its update watch.
@@ -1095,6 +1126,7 @@ and that many bytes, the first being its type.
 |---|---|
 | `02 04` | "Checking game version..." |
 | `02 05` | "An error has occurred during checking current version, retrying..." |
+| `02 08`, then `01 ...` | "Checking downloaded files N%", the bar |
 | `02 09`, then `01 <done> <total> <speed> <time left>` (four 64-bit numbers) | the bar, "... left" at the left, "Speed ..." at the right while the speed is not 0 (patch 22) |
 | `02 0A` | "An error has occurred during downloading, retrying..." |
 | `02 0C` | "Download complete" |
@@ -1107,6 +1139,7 @@ and that many bytes, the first being its type.
 | `0A <view>` | the "Relay" row (patch 16): hidden until then |
 | `0B <file> <of>` (two 16-bit numbers) | "(5/69)" after "... left" while downloading (patch 17); `0B 00 00 00 00`: no count |
 | `0C <phase> <seconds>` | Offline rewards sync (1) or server startup (2), elapsed seconds as a little-endian u32 |
+| `0D <kind> <number>` (a byte, a 64-bit number) | what the OFFLINE button is (patch 19) |
 | `13 <seconds>` | after `02 16`: "The server is restarting. Next try in <seconds> s." (patch 16); `13 00`: "Server maintenance..." again |
 
 The launcher says `1B` (stop) when its window is closed, `22`, `23` or `24`
@@ -1210,10 +1243,10 @@ installation and service.
    once, double-click `Skhid.bat` and press PLAY, with the start script and
    the command line folded under "Without the launcher"; for a ZIP without
    it they are the steps as before.
-3. From then on a release is `release/release.sh` (the `skhid-release`
-   skill): it builds the ZIP and the server data, and at the swap puts the
-   ZIP, the server data and `SRP_MIN_PATCH_REVISION` in place **while srp
-   is stopped**, then starts srp. Never replace the ZIP alone on a running
+3. From then on a release is `release/publish` (the `skhid-release`
+   skill): at the swap it puts the ZIP, the server data and
+   `SRP_MIN_PATCH_REVISION` in place **while srp is stopped**, then
+   starts srp. Never replace the ZIP alone on a running
    server: its exe revision must be the one srp lets in, and its patches
    the ones srp lists (the updater then keeps PLAY off, "lets in game
    revision n and up"). An open launcher sees the new ZIP within 10 s and

@@ -61,15 +61,15 @@ resource-porter default branch, `v0.10b`.
    `release/pack_manifest.py porter-view <pack> <new folder>` makes.
 4. **The manifest row:** `pack <id>@<version> <sha256 of pack.json> <description>` in
    `release/content.tsv`. A changed pack for a release gets a new version.
-5. **The content:** `release/build-content <revision> --slow --out <dir>` from the skhid worktree
+5. **The content:** `release/build <revision> --out <dir>` from the skhid worktree
    with the packs folder named: `release.env` sets `SKHID_PACKS_DIR` itself, so wrap it,
    ```sh
    # release-modes.env
    . <main checkout>/private/release/release.env
    SKHID_PACKS_DIR=/mnt/hdd/Projects/rudnya-069d/packs-modes   # <id>-<version> -> the pack
    ```
-   and run `SKHID_RELEASE_ENV=<that file> release/build-content 39 --slow --out <content dir>`.
-   The folder holds `resources.db.patch_<rev>` and `server-game-data.db`: the coordinator or
+   and run `SKHID_RELEASE_ENV=<that file> release/build 39 --out <dir>`.
+   Its `content/` holds `resources.db.patch_<rev>` and `server-game-data.db`: the coordinator or
    the owner swaps it into a local game; never assemble one by hand.
    A later fix of the pack's files only (its tables and configs as they were): `tools/test-patch
    <setup> <packs>/<id>-<version>` packs what differs into the setup in a minute.
@@ -175,11 +175,14 @@ resource-porter default branch, `v0.10b`.
   fitted in as a shader program behind the scene's marker (the lighting pack), proven by a
   headless load first. The pond's `volume_fog` is the same program in both builds and
   needs no change.
+- **A new map comes finished** (`release/content.tsv`'s header): released edit lists do not reach it. Its pack or a
+  list of its own gives it the Keeper's pool (`scripts/artefact-keeper/make_edit.py`), water steps, room acoustics,
+  modes and whatever the other maps got from theirs.
 - **A pack version that changes a project's object count** breaks the edit lists that
   append to it by count: `artefact-keeper-1.json` carries `expected_counts` for the four
   `v069d_level_01` projects (and FFA's `day_8` is a copy of `day_4` made by an edit list).
-  `build-content` stops with "expected indexed table of N"; move the counts in the same PR.
-- **`mie_fog_base_height` stays an integer** (`build-content`'s type check): a marker is a
+  `release/build` stops with "expected indexed table of N"; move the counts in the same PR.
+- **`mie_fog_base_height` stays an integer** (`release/build`'s type check): a marker is a
   whole number.
 
 ## Checking against the donor

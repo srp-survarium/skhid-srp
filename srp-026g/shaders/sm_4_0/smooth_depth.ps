@@ -1,0 +1,45 @@
+// The half through 1/64-size bloom targets are free during
+// composition. Retain the nearest depth from every input pixel.
+Texture2D t_source;
+
+float readDepth(int2 p)
+{
+    float2 s = t_source.Load(int3(p, 0)).xy;
+#if FIRST
+    return s.x;
+#else
+    return s.x + s.y;
+#endif
+}
+
+float4 main(float4 at : SV_POSITION) : SV_Target
+{
+    // Fold an unpaired row or column into the last cell. On a
+    // singleton axis read the same texel twice.
+    uint w, h;
+    t_source.GetDimensions(w, h);
+    int2 p = int2(at.xy) * 2;
+    int2 q = min(p + 1, int2(w, h) - 1);
+    float d = min(min(readDepth(p), readDepth(q)),
+                  min(readDepth(int2(q.x, p.y)), readDepth(int2(p.x, q.y))));
+    bool right = p.x + 3 == int(w), bottom = p.y + 3 == int(h);
+    [branch] if (right)
+    {
+        d = min(d, min(readDepth(p + int2(2, 0)), readDepth(int2(p.x + 2, q.y))));
+        if (bottom) d = min(d, readDepth(p + 2));
+    }
+    [branch] if (bottom)
+    {
+        d = min(d, min(readDepth(p + int2(0, 2)), readDepth(int2(q.x, p.y + 2))));
+    }
+#if FIRST
+    // Round positive view depth down once to the ten fraction bits
+    // of the later FP16 targets. At half size R11G11B10 has only six
+    // bits in red. Green holds the exact four-bit remainder.
+    float hi = asfloat(asuint(d) & 0xFFFE0000u);
+    float z = asfloat(asuint(d) & 0xFFFFE000u);
+    return float4(hi, z - hi, 0, 0);
+#else
+    return float4(d, 0, 0, 0);
+#endif
+}

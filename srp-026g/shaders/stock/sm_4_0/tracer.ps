@@ -1,0 +1,11 @@
+#include "common.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "gbuffer.h"
+
+uniform float4	tracer_debug_color;
+
+float4 main( vertex_output_struct I ) : SV_Target
+{
+	return	tracer_debug_color;
+}

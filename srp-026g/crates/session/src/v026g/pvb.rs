@@ -259,6 +259,18 @@ pub fn bot_projects() -> Vec<&'static str> {
     sources
 }
 
+/// [`bot_projects`] and those of the retired maps the bots played ([`MapMode::retired`]): the projects whose files stay
+/// in the list the offline updater reads, which deletes from a player's folder what it no longer lists. No match is
+/// played on a retired one.
+pub fn kept_projects() -> Vec<&'static str> {
+    let retired = maps::all().iter().filter(|map| map.retired && PROJECTS.contains_key(map.project));
+    let mut sources = bot_projects();
+    sources.extend(retired.map(bot_project));
+    sources.sort_unstable();
+    sources.dedup();
+    sources
+}
+
 /// `SRP_PVB_MAX_MATCHES` when unset.
 pub const DEFAULT_MAX_MATCHES: usize = 5;
 /// `SRP_PVB_MIN_ACTIONS` when unset: minimum `kills + assists + 2 * batteries`

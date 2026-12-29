@@ -1,0 +1,25 @@
+{
+ "_about": "The crickets of Vostok Radar Station (v0.11)'s evening as loud and as near as 0.11e plays them (the owner: they never stop and are \"deafening\"; docs/notes/v011-weather.md, \"The crickets\"). The port carries 0.11e's .raw_options as they are, spl_preset default and spl_value 25: 0.11e makes the volume from spl_value, 0.26g never does and played the two loops at full volume to 2 m, then 2/d, to 200 m. spl_preset v011w_crickets holds 0.11e's volume by distance as 0.26g's gain curve: 0.251 x 2^-log10(d) (0.11e's formula at the samples' energy-weighted .rms, in a quiet scene), x 1.414 since 0.11e sends a stereo sound's channels to the ears whole and 0.26g pans them at constant power. Full to 8.7 m, where half of the loop's moments are loud enough for 0.11e to start the sound (8.2 and 9.2 m), then to 0 at 11.5 m, where none is (11.3 and 11.7 m). The preset's spl curve is default.spl's: 0.26g uses it for its debug statistics only. key_type 3 is linear (0x62D27).",
+ "copy": [
+  {"files": "sounds/spl/default.spl", "from": "sounds/spl/default.spl", "to": "sounds/spl/v011w_crickets.spl"}
+ ],
+ "remove_key": [
+  {"files": "sounds/spl/v011w_crickets.spl", "keys": ["volume"]}
+ ],
+ "add_value": [
+  {"files": ["sounds/spl/v011w_crickets.spl"], "table": "", "key": "volume", "value": {
+   "key0": {"key_type": 3, "left_tangent": [0.9, 0.355], "right_tangent": [1.1, 0.355], "position": [1.0, 0.355]},
+   "key1": {"key_type": 3, "left_tangent": [1.4, 0.314], "right_tangent": [1.6, 0.314], "position": [1.5, 0.314]},
+   "key2": {"key_type": 3, "left_tangent": [1.9, 0.288], "right_tangent": [2.1, 0.288], "position": [2.0, 0.288]},
+   "key3": {"key_type": 3, "left_tangent": [2.9, 0.255], "right_tangent": [3.1, 0.255], "position": [3.0, 0.255]},
+   "key4": {"key_type": 3, "left_tangent": [3.9, 0.234], "right_tangent": [4.1, 0.234], "position": [4.0, 0.234]},
+   "key5": {"key_type": 3, "left_tangent": [4.9, 0.219], "right_tangent": [5.1, 0.219], "position": [5.0, 0.219]},
+   "key6": {"key_type": 3, "left_tangent": [6.4, 0.202], "right_tangent": [6.6, 0.202], "position": [6.5, 0.202]},
+   "key7": {"key_type": 3, "left_tangent": [8.6, 0.185], "right_tangent": [8.8, 0.185], "position": [8.7, 0.185]},
+   "key8": {"key_type": 3, "left_tangent": [11.4, 0.000], "right_tangent": [11.6, 0.000], "position": [11.5, 0.000]}
+  }}
+ ],
+ "replace_string": [
+  {"files": "sounds/single/ported/v011w/scapes/creatures/crickets_0*.raw_options", "from": "default", "to": "v011w_crickets"}
+ ]
+}

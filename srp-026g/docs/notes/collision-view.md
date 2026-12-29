@@ -14,14 +14,17 @@ and artefacts".
 
 ## The command
 
-- **`collision`** in the console (`~`) turns the view on, every group, and prints the options:
+- **`collision`** in the console (`~`) turns on the nearby level and map points and prints the options.
 
   ```text
-  collision: on, all (walk green, shot magenta, solid white, anomaly red)
+  collision: on, all (level, damage zones, spawns, research, batteries)
     collision walk    - what stops walking (green + white)
     collision shot    - what stops bullets and the camera (magenta + white)
     collision solid   - what stops both (white)
     collision anomaly - anomaly damage zones (red, dim when off)
+    collision spawns  - player spawns and clearance (blue, orange, cyan)
+    collision research - capture points and volumes (violet)
+    collision batteries - possible battery drops (gold)
     collision players - players' bodies: movement capsule (cyan), hit shapes (yellow)
     collision artefacts - artefact places (yellow with an artefact, dim when empty)
     ... fill          - after any of these (or alone): surfaces filled, to find holes
@@ -32,12 +35,14 @@ and artefacts".
 - **`collision walk`** shows what stops walking: the walk and solid groups. **`collision shot`**
   what stops bullets and the camera: shot and solid. **`collision solid`** the solid group alone.
   **`collision anomaly`** the anomalies' damage zones alone.
+  **`collision spawns`**, **`collision research`** and **`collision batteries`** show one kind of
+  fixed location across the whole map. Walls still hide markers behind them.
   **`collision players`** the players' bodies alone, **`collision artefacts`** the artefact places
   alone ("Players and artefact places", below): `collision` by itself shows neither.
   **`fill`** after any of them (`collision fill`, `collision walk fill`, ...) shows the same with
   the surfaces filled (`collision: on, walk (green + white), filled`).
   Typing what is shown turns the view off; anything else of these switches to it. Anything else
-  prints `collision: collision [walk | shot | solid | anomaly | players | artefacts] [fill]` and the
+  prints `collision: collision [walk | shot | solid | anomaly | spawns | research | batteries | players | artefacts] [fill]` and the
   options, and changes nothing.
 - **Only in a private room's match or a replay** ("Where it works", below). Elsewhere it prints
   `collision: only in private rooms and replays` and turns nothing on.
@@ -56,13 +61,15 @@ and artefacts".
   of whatever match, since a replay is not live. **Nowhere else**: an open room's match (Play's), a
   clan match, Player vs Bots, a match of an older server, or before the game has had any match.
 - **The server says it**: the lobby knows a room's PIN when it makes the match
-  (`MatchKind::PrivateRoom`, `MatchKind::WithBots(BotsFrom::Room)`), and the match server writes it into the
+  (`MatchKind::PrivateRoom`, `MatchKind::WithBots(BotsFrom::Room(Entry::Pin))`), and the match server writes it into the
   match's options as srp's block's entry 8 (one byte, 1: `static_info::SRPX_PRIVATE_ROOM`;
   `static_info.md`), for its first players and for every late joiner. A game reads it where it reads
   the options (`static_info.options_read`). A replay's options (`replay.options_read`) allow the
   view whatever they say. The options last read decide until the next are read, as for Blackout's
   and Free for All's entries. Every patch steps over a tag it does not know, so an older game
-  ignores the entry; an older server sends none, so the view is refused.
+  ignores the entry. An older server sends none, so the view is refused.
+  The live permission read is shared with [`demorecord`](client_patch.md#3160-free-flight-in-a-pin-room-patch-441-2026-12-20).
+  A cut block or a duplicate or malformed PIN-room entry grants neither command.
 - **Spectating** a live match (a dead player's camera on another player, a spectator) is that
   match: the view only if it is a private room's.
 - **Elsewhere** `collision` with any filter prints `collision: only in private rooms and replays`
@@ -94,8 +101,7 @@ and artefacts".
   two pieces shows as a hole in the colour. Both faces of a triangle are filled (it is seen from
   either side). A hit target's fill is lifted toward the eye with its lines. A player's movement
   capsule stays an outline: filled, it would hide the hit targets inside it (a fill writes depth).
-- **The level's collision only:** the static objects of the map's `collision_objects`, by their
-  filter group (`cgroup`), each its own colour:
+- **Level geometry** uses the filter group (`cgroup`) of each static object in `collision_objects`.
 
   | name | colour | what it stops | what it is |
   |---|---|---|---|
@@ -107,14 +113,13 @@ and artefacts".
   near the camera (as below), its real shapes (spheres, boxes, cylinders, capsules) where
   they stand: **red while it damages** (its anomaly has it on), **dim red while it is off**. A zone
   going on or off is read again at once.
-- **Near the camera**: within 20 m of where the eye was when the lines were read (a mesh's
+- **Near the camera** means within 20 m of where the eye was when the lines were read (a mesh's
   triangles, and each box, sphere, capsule or cylinder whose bounds come that near). The room is
   **262144 vertices** (4 MiB): a line takes two, a filled triangle three, so it holds **131072
   lines**, or fewer with the fill (the lines fill it from its start, the triangles from its end,
   and it is full where they meet). Where that does not fit, the read takes 10 m, then 5 m; where
-  even 5 m does not fit, what was found first is kept and the rest is not (the damage zones are
-  read first, so they are always kept; which part of the rest is missing is the world's order, not
-  the distance). The next read starts at the radius that fitted, one larger when it used under a
+  even 5 m does not fit, the buffer keeps what it read first. Damage zones and fixed
+  locations come before level meshes. The next read starts at the radius that fitted, one larger when it used under a
   quarter of the room. A filled mesh takes about 1.5 times the room of its lines (a triangle's three
   corners beside its two or three edges' six), so the fill reaches less far where the room is tight.
 - **Read when needed, drawn every frame**: the lines are read again when the view is turned on or
@@ -143,6 +148,33 @@ and artefacts".
 - **Never drawn by `collision` alone or a level filter**: a player's bodies (the hit model, group
   40h, and the character controller, 824h), and anything that moves (a battery 0A18h, a grenade
   818h). Those views show nothing the map does not.
+
+## Fixed locations
+
+Plain `collision` includes the following groups near the eye. Ask for one by name to find
+distant points from `demorecord` or a replay camera. The console count covers the whole
+map in either view. Each group uses the current mode's rules and can be empty.
+
+| Command | What to look for |
+|---|---|
+| `collision spawns` | Arrows point the way players face. Blue is team 0, orange team 1, cyan the shared group. The upright line starts at the feet. |
+| `collision research fill` | Violet diamonds mark the Research units. The filled shapes show the parts of each capture volume. |
+| `collision batteries` | Gold diamonds mark possible battery drops. In timed matches a flag marks each charging station. Dim flags and drops belong to inactive stations. |
+
+- **Spawns.** The team checks include spheres for the configured distances and any
+  linked collision shapes. Ally checks are dim and enemy checks bright. A point with
+  neither still gets an arrow. The wire cylinder on team 0 and 1 shows the extra body
+  clearance from patch 414, 1 m across from the axis and 2 m up and down from the feet.
+  It stays an outline with `fill`. `spawn`, `respawn` and `respawns` also work.
+- **Research.** The rule can combine several oriented boxes, spheres or cylinders in
+  one capture point. The count is of points. Each part uses its own centre and axes.
+  The player capsule can touch a volume before the player's feet cross its edge.
+- **Batteries.** The count includes every possible drop, even after pickup and even if
+  the match chose a different spot. The diamond's stem ends at the item position.
+  For inactive stations the project supplies the authored item position or, if absent,
+  the spawner's position. Station flags do not add to the count. `battery` also works.
+
+Diamonds and flags mark positions only. They have no effect on movement or interaction.
 
 ## Players and artefact places
 
@@ -205,7 +237,7 @@ for the boxes' faces), and **read again every frame**, so they follow what moves
 ## The legend
 
 - The first frame after it is turned on, the console gets the head
-  `collision: the level's static collision within 20 m (less where that is over 131072 lines):` and a
+  `collision: level and map points within 20 m (less where that is over 131072 lines):` and a
   line for each group shown, for example `collision: walk (green) 541 in the world: stops walkers
   only`, the count of objects over the whole map. The lines go to `srp_patches.<date>.log` too.
 
@@ -217,12 +249,13 @@ for the boxes' faces), and **read again every frame**, so they follow what moves
   no room, the console says `collision: no room for its lines, still off`.
 - A read (on a start, a filter's change, 0.5 m of movement): a walk of the world's objects (750 to
   2500) and, for each mesh near the camera, one query of its BVH a radius tried (at most three).
+  A named fixed group skips the level scan and uses a single pass at any distance.
 - Every frame while on: at most eight draw calls of lines (32768 vertices each) and, filled, of
   triangles (32766 vertices each; the game draws each twice, filled and as its own wireframe).
 
 ## Not done
 
-- No lines of batteries, grenades, traps or dropped guns; no other radius or cap; no merging of
+- No lines of moving batteries, grenades, traps or dropped guns. No merging of
   shared edges. The players' and the artefacts' views are not
   shown together with the level's.
 - Nothing in the lobby's own world.

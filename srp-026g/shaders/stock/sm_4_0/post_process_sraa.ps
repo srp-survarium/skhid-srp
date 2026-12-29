@@ -1,0 +1,59 @@
+#include "common.h"
+#include "gamma_correction.h"
+#include "gbuffer.h"
+
+Texture2D	t_frame_color;
+
+struct v2p_quad
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+// Subpixel reconstruction: the 3 x 3 pixels about the pixel's 2 x 2 block resolved with weights of
+// how alike their depth and normal are to each of the block's four.
+float4 main( v2p_quad I ) : SV_TARGET
+{
+	float	weights[9]			= { 0, 0, 0, 0, 0, 0, 0, 0, 0};
+	float	sample_weights[9]	= { 0, 0, 0, 0, 0, 0, 0, 0, 0};
+
+	int2	pixel				= int2( I.tc*screen_res.xy);
+	int2	parity				= pixel % 2;
+
+	for ( int y = parity.y; y < parity.y + 2; ++y)
+	{
+		for ( int x = parity.x; x < parity.x + 2; ++x)
+		{
+			float2	tc			= float2( pixel.x + x, pixel.y + y)*screen_res.zw;
+			float3	normal		= gbuffer_read_frame_normal( tc);
+			float	depth		= gbuffer_read_frame_depth( tc);
+
+			float	sum			= 0;
+			for ( int j = 0; j < 3; ++j)
+			{
+				for ( int i = 0; i < 3; ++i)
+				{
+					if ( abs( i - x - 1) <= 1 && abs( j - y - 1) <= 1)
+					{
+						float2	tc_i	= float2( ( pixel.x + parity.x) + i - 1, ( pixel.y + parity.y) + j - 1)*screen_res.zw;
+						float3	normal_i	= gbuffer_read_frame_normal( tc_i);
+						float	depth_i	= gbuffer_read_frame_depth( tc_i);
+						float	weight	= exp( -max( 1 - dot( normal, normal_i), abs( depth_i - depth)*1000));
+						sample_weights[j*3 + i]	= weight;
+						sum				+= weight;
+					}
+				}
+			}
+
+			for ( int k = 0; k < 9; ++k)
+				weights[k]		+= sample_weights[k]/sum;
+		}
+	}
+
+	float3	color				= 0;
+	for ( int j = 0; j < 3; ++j)
+		for ( int i = 0; i < 3; ++i)
+			color				+= weights[j*3 + i]*0.25f*t_frame_color.SampleLevel( s_accumulator, float2( ( pixel.x + parity.x) + i - 1, ( pixel.y + parity.y) + j - 1)*screen_res.zw, 0).xyz;
+
+	return	convert_from_linear_space( color).xyzz;
+}

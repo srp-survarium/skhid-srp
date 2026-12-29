@@ -12,7 +12,7 @@ project gets `invulnerability_time` 2 -> 0 and `invulnerability_time_ms` 500, as
 training-camp-arena-1.json gave Training Camp's, which this list leaves as it is.
 
 LIVE is a folder of the projects as every row before this list's leaves them (srp-game-data get
-of a build-content patch over players' files): the points are addressed by their index there,
+of a release/build patch over players' files): the points are addressed by their index there,
 so the list is made again whenever a list above it adds or removes a respawn point.
 Writes srp-026g/scripts/content-edit/ffa-protection-ms-1.json.
 """

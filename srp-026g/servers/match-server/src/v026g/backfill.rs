@@ -371,7 +371,7 @@ fn facts(path: &Path, stem: &str) -> Result<MatchFacts, Dropped> {
         return Err(Dropped::VsBots);
     }
     let map_id = header["map_id"].as_u64().unwrap_or(0) as u16;
-    let map = MatchMap::of(MapId::new(map_id)).ok_or(Dropped::UnknownMap { map_id })?;
+    let map = MatchMap::recorded(MapId::new(map_id)).ok_or(Dropped::UnknownMap { map_id })?;
     let rules = header["mode"].as_u64().unwrap_or(0) as u8;
     let mode = RuleMode::of_config(rules).ok_or(Dropped::UnknownMap { map_id })?;
     let began_ms = header["began_unix_ms"].as_u64().unwrap_or(0);
@@ -520,7 +520,7 @@ impl MatchFacts {
     /// dropped by [`extract`].
     pub fn result(&self) -> Option<MatchResult> {
         let replay_id = ReplayId::parse(&self.stem)?;
-        let map = MatchMap::of(MapId::new(self.map_id))?;
+        let map = MatchMap::recorded(MapId::new(self.map_id))?;
         let end = self.result.end();
         let players = self
             .result

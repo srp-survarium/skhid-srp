@@ -68,24 +68,56 @@ unsafe fn side_of(player: raw::Player) -> Option<Side> {
     unsafe { Some(Side::of(read(player.profile()?.team()))) }
 }
 
+/// The match's respawn rule, by its vtable; none in a match without one.
+///
+/// # Safety
+/// `core` is the live world core of a hook.
+unsafe fn respawn_rule(core: raw::CoreWorld) -> Option<raw::MatchRule> {
+    // SAFETY: the core's rule vector and its rules live with the core.
+    unsafe {
+        let begin = core.rules_begin()?;
+        let count = core.rules_end()?.index_from(begin)?;
+        (0..count).filter_map(|n| begin.at(n).rule()).find(|rule| {
+            let table = read(rule.vtable());
+            table == raw::image::RESPAWN_RULE_VTABLE || table == raw::image::RESPAWN_CLIENT_RULE_VTABLE
+        })
+    }
+}
+
 /// The place's next spawn time (the respawn rule's, u32::MAX for none), none in a match without
 /// a respawn rule.
 ///
 /// # Safety
 /// `core` is the live world core of a hook.
 pub(super) unsafe fn respawn_time(core: raw::CoreWorld, place: u8) -> Option<u32> {
-    // SAFETY: the core's rule vector and its rules live with the core; the respawn rule's array of
-    // a u32 a place (20) only after its vtable says it is one.
+    // SAFETY: the caller's core; the respawn rule's array of a u32 a place (20).
     unsafe {
-        let begin = core.rules_begin()?;
-        let count = core.rules_end()?.index_from(begin)?;
-        (0..count).find_map(|n| {
-            let rule = begin.at(n).rule()?;
-            let table = read(rule.vtable());
-            let respawn = table == raw::image::RESPAWN_RULE_VTABLE || table == raw::image::RESPAWN_CLIENT_RULE_VTABLE;
-            (respawn && place < 20).then(|| read(rule.respawn_times().add(usize::from(place))))
-        })
+        let rule = respawn_rule(core)?;
+        (place < 20).then(|| read(rule.respawn_times().add(usize::from(place))))
     }
+}
+
+/// Where a player of `side` can spawn: his team's group of points, or the team-2 group for a side
+/// of his own ([`RespawnSelect`]); none in a match without a respawn rule.
+///
+/// # Safety
+/// `core` is the live world core of a hook, alive while the points are read.
+pub(super) unsafe fn points_of(core: raw::CoreWorld, side: Side) -> impl Iterator<Item = [f32; 3]> {
+    // SAFETY: the caller's core; the respawn rule's three groups, each an inline array of its count.
+    let group = unsafe {
+        respawn_rule(core).and_then(|rule| {
+            let (first, count) = match side {
+                Side::Team(TwoTeams::Zero) => (rule.team_0_points(), rule.respawn0()),
+                Side::Team(TwoTeams::One) => (rule.team_1_points(), rule.respawn1()),
+                Side::Own(_) => (rule.team_2_points(), rule.respawn2()),
+            };
+            Some((first?, read(count) as usize))
+        })
+    };
+    group.into_iter().flat_map(|(first, count)| {
+        // SAFETY: a point of the group, alive with the rule.
+        (0..count).map(move |i| unsafe { floats::<3>(first.at(i).position()) })
+    })
 }
 
 /// At `respawn.due_team`: the due player's side (EAX, his team).

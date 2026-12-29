@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import testpatch  # noqa: E402
@@ -31,15 +32,30 @@ class TestPatchTests(unittest.TestCase):
     def test_a_trees_bitmaps_replace_the_setups_own(self):
         # an earlier test's movie binds A (character 5) and B (6); the tree's A takes the place of its own
         sys.path.insert(0, str(Path(__file__).resolve().parent / 'actionscript'))
+        import flash_tree
         import swf
         header = b'FWS\x0a' + b'\0' * 4 + b'\x00' + b'\x00\x18\x01\x00'
         jpeg = lambda cid: swf.tag(swf.DEFINE_BITS_JPEG2, bytes([cid, 0]) + b'jpeg')
         movie = swf.join(header, [(swf.DEFINE_BITS_JPEG2, jpeg(5)), (swf.DEFINE_BITS_JPEG2, jpeg(6)),
                                   (swf.SYMBOL_CLASS, swf.symbol_class([(5, 'A'), (6, 'B')])),
                                   (swf.END, b'\0\0')])
-        _, tags = swf.split(testpatch.without_bitmaps(movie, {'A'}))
+        _, tags = swf.split(flash_tree.without_bitmaps(movie, {'A'}))
         self.assertEqual(swf.symbol_classes(tags), [(6, 'B')])
         self.assertEqual(swf.character_ids(tags), {6})
+
+    def test_hud_sheets_share_a_donor_and_prefer_a_staged_movie(self):
+        def extract(binary, setup, path, out):
+            out.mkdir()  # srp-game-data get refuses any existing destination
+            return path.encode()
+
+        files = {}
+        read = testpatch.sheet_source(None, None, files, self.root)
+        with patch.object(testpatch, 'setup_file', side_effect=extract) as get:
+            self.assertEqual([read('lobby.swf') for _ in range(3)], [b'lobby.swf'] * 3)
+            self.assertEqual(read('other.swf'), b'other.swf')
+            files['lobby.swf'] = b'changed'
+            self.assertEqual(read('lobby.swf'), b'changed')
+            self.assertEqual(get.call_count, 2)
 
     def test_a_pack_whose_other_operations_changed_is_refused(self):
         files = [{'op': 'add_file', 'path': 'a/x'}]

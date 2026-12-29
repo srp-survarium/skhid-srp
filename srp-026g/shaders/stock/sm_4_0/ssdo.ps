@@ -1,0 +1,63 @@
+// 0.26g: screen-space directional occlusion (renderer-026g.md 5.6, AO quality 3): the unoccluded
+// direction of 32 taps about the pixel (a disc reflected about a direction from engine/ssao_rotate,
+// scaled by the distance) in .xyz (* 0.5 + 0.5) and the occlusion in .w, from the half-resolution
+// position target
+#include "common.h"
+#include "gbuffer.h"
+#include "ssdo_common.h"
+
+Texture2D		t_random_rotates;
+Texture2D		t_frame_position_downsampled;
+
+static const float2 disk[32] = {
+	float2( 0.045, -0.431), float2(-0.134,  0.044), float2(-0.537,  0.195), float2( 0.525, -0.397),
+	float2( 0.895,  0.302), float2(-0.613, -0.408), float2( 0.307,  0.822), float2(-0.819,  0.037),
+	float2( 0.376,  0.009), float2(-0.006, -0.103), float2( 0.098,  0.393), float2( 0.542, -0.218),
+	float2( 0.526, -0.183), float2(-0.529, -0.178), float2( 0.066, -0.657), float2(-0.214,  0.288),
+	float2(-0.689, -0.222), float2(-0.008, -0.212), float2( 0.053, -0.863), float2( 0.639, -0.558),
+	float2(-0.255,  0.958), float2(-0.488,  0.473), float2(-0.592, -0.332), float2( 0.080,  0.756),
+	float2(-0.638,  0.319), float2(-0.663,  0.230), float2( 0.235, -0.547), float2( 0.164, -0.710),
+	float2(-0.009,  0.493), float2(-0.322,  0.147), float2(-0.554, -0.725), float2( 0.534,  0.157)
+};
+
+struct v2p_ssdo
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float3 frame_position( float2 tc )
+{
+	return	t_frame_position_downsampled.SampleLevel( s_material1, tc, 0 ).xyz;
+}
+
+float4 main( v2p_ssdo I ) : SV_Target
+{
+	float2 encoded		= t_normal.SampleLevel( s_normal, I.tc, 0 ).xy*4.0f - 2.0f;
+	float f				= dot( encoded, encoded );
+	float3				shading;
+	shading.xy			= encoded*sqrt( abs( 1.0f - f*0.25f ) );
+	shading.z			= -( 1.0f - f*0.5f );
+	shading				= clamp( normalize( shading ), -1.0f, 1.0f );
+
+	float2 texel		= 1.0f/screen_res.xy;
+	float3 across		= frame_position( float2( I.tc.x + texel.x, I.tc.y ) ) - frame_position( float2( I.tc.x - texel.x, I.tc.y ) );
+	float3 down			= frame_position( float2( I.tc.x, I.tc.y + texel.y ) ) - frame_position( float2( I.tc.x, I.tc.y - texel.y ) );
+	float3 normal		= ( shading + normalize( cross( across, down ) ) )*0.5f;
+
+	float2 axis			= ( t_random_rotates.SampleLevel( s_base, I.tc*screen_res.xy*0.125f, 0 ).xy - 0.5f )*2.0f;
+	float3 position		= frame_position( I.tc );
+	float reach			= max( 0.2f/abs( position.z ), 0.025f );
+
+	float4 sum			= 0.0f;
+	[unroll]
+	for ( int i = 0; i < 32; ++i ) {
+		float3 delta	= frame_position( I.tc + reflect( disk[i], axis )*reach ) - position;
+		float distance	= length( delta );
+		float3 direction	= delta/distance;
+		float weight	= 1.0f - min( distance*2.0f, 1.0f );
+		float s			= weight*weight*( dot( normal, direction ) >= 0.25f );
+		sum				= ( s*float4( 4.886f/32.0f, 4.886f/32.0f, 4.886f/32.0f, 1.0f ) )*float4( direction, 0.56418f/32.0f ) + sum;
+	}
+	return				float4( clamp( sum.xyz, -1.0f, 1.0f )*0.5f + 0.5f, sum.w );
+}

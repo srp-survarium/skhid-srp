@@ -19,4 +19,4 @@ order = 27
 [[hook]]
 site = "game_world.deactivate"
 handler = "on_deactivate"
-order = 17
+order = 18

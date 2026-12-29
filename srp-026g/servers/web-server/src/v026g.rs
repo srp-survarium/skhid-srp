@@ -57,7 +57,7 @@ pub trait MatchCounter: Send + Sync {
 pub use session::v026g::matches_now::Phase as LivePhase;
 
 /// Who a match is for: a release waits for the normal ones alone with
-/// `release.sh --end-bot-and-private-matches` (`GET /api/stats`).
+/// `release/publish` (`GET /api/stats`).
 pub use session::v026g::match_kind::MatchKind as LiveKind;
 
 /// A match as the launcher's page shows it: no player is named.

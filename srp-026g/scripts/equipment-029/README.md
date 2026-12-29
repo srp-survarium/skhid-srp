@@ -89,7 +89,7 @@ python srp-026g/scripts/equipment-029/balance_audit.py \
 Output directories must be new. If the premium mapping changes, copy the
 generated movie source into the Flash tree. Register the pack's `pack.json`
 hash in `release/content.tsv`. The release patch is made only through
-`release/build-content <revision>`, which composes the whole manifest.
+`release/build <revision>`, which composes the whole manifest.
 No revision is reserved by this content change.
 
 ## Checks

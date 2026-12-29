@@ -48,7 +48,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     give 8 options for map voting", "so all FFA modes are always there"), in the wiki's order
     (its Modes page, `twist::versions_in_order`: plain, Arms Race, Catch the Battery, Racket,
     Roulette, Pistols, Saloon, Saloon (Winchester)), each on a map of the pool that plays it
-    (Military Warehouses a twist only, Station Racket alone, Catch the Battery and Arms Race only
+    (Station Racket alone, Catch the Battery and Arms Race only
     where the map has its own), drawn map first, then weather, no map on two cards
     (`twist::deal_each`). A version no map of the pool plays has no card. This
     room shares the two-row layout with normal public rooms.
@@ -228,6 +228,19 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     private lobbies", then the line view too): every match of a room with a PIN, with bots or
     without (a room with bots and no PIN does not), tells its games so (the static info's private room entry, `MatchKind::pin_room`), and
     only there (and in replays) does the console's `collision` draw anything (`collision-view.md`).
+  - **Flying around the map** uses the same PIN entry, in live matches only. After spawning
+    in first person, open the console with `~`, enter `demorecord` and close the console.
+    Look with the mouse. Hold the left or right mouse button to fly forward or backward,
+    A/D to strafe and W/S to climb or descend. Hold Ctrl for speed, Shift for slow movement
+    or Alt for fine aim. Esc returns to the player. F9 toggles the interface independently.
+  - **Playing back a flight.** Each new flight records its camera movement in memory.
+    Enter `demo_play` with no arguments to replay the latest path at its original speed.
+    You can do this during the flight or after returning to your player. Press Esc to
+    interrupt playback. At the end you return to your player automatically. You can
+    replay the same path again until you record a new one or leave the match.
+    Only the camera moves during playback. The live match continues.
+    The character stays in the match and can be killed. Flying gives the character no input,
+    so the [bot match inactivity limits](anti-afk.md) still apply.
 - **Play:** follows the bracket and scaling rules above, with no old search screen.
   A room's running match is joined through the existing late-join flow. A player
   with a seat in a match goes back to it.
@@ -340,8 +353,10 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     2026-12-22 a private room's with bots, draws "FFA: Racket", "FFA: Roulette" (one of its bands,
     not shown: `ffa-roulette.md`), "FFA: Pistols" (`ffa-pistols.md`), "FFA: Saloon (Winchester)", "FFA: Saloon" (the Colt alone), "FFA:
     Catch the Battery" (`catch-the-battery.md`: the card then plays that mode's map of its level and
-    weather) or none by the shares (Racket 20, Roulette 20, Catch the Battery 20, Pistols 10, the
-    Saloons 5 and 5, plain 20 since 2026-12-02, the owner: "it has more or less the same % other
+    weather), "FFA: Arms Race" (`arms-race.md`, the same way) or none by the shares (since 2026-12-26
+    Arms Race 35, Catch the Battery 35, Racket 7.5, Roulette 7.5, plain 7.5, Pistols 2.5, the Saloons
+    2.5 and 2.5: `ffa.md`, "Twists"; Racket 20, Roulette 20, Catch the Battery 20, Pistols 10, the
+    Saloons 5 and 5, plain 20 from 2026-12-02, the owner: "it has more or less the same % other
     common ffa modes have", the numbers mine; Racket 30, Roulette 25, Pistols 10, the Saloons 5 and
     5, plain 25 from 2026-11-27; 30 / 30 / 5 / 5 / 30 from 2026-11-22; the two Saloons by their own
     names since 2026-11-15, "so people know what they get and can vote based on this"); a private
@@ -351,13 +366,17 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     **No two free-for-all cards of a vote play the same** (the owner, 2026-12-01: "same "twist"
     should never repeat, every single FFA should be different"): the plain mode once, each twist and Catch the Battery once, Saloon of either
     variation one, Roulette of any band one. A card draws by the shares of what the others have left it; the
-    card whose map plays the fewest draws first (Station's Racket, then Military Warehouses),
+    card whose map plays the fewest draws first (Station's Racket),
     so each has one left. Only a room with fewer to play than free-for-all cards plays one
     again (below level 5 there is no Roulette or Pistols: four, three on a map without a Catch
     the Battery map).
     The lobby's own room deals every version once instead, both Saloons each (`twist::deal_each`,
     "The lobby's own room", above).
-  - **A map played with a twist only** (Military Warehouses; the owner, 2026-11-22: "military
+  - **A retired map** (Military Warehouses since 2026-12-26; its configs' `srp_retired`, `stalker-maps.md`,
+    "Military Warehouses retired") is no map of any pool: no vote, no create window (its row is not sent), no
+    room with bots. Settings kept with it load without it; if it was all they had, the window has the default
+    pool (`room_settings::form`).
+  - **A map played with a twist only** (Military Warehouses until it was retired, none now; the owner, 2026-11-22: "military
     warehouses should not be playable on general ffa, only ffa: racket and other variants";
     `ffa.md`, "Twists"): its config's `srp_twists_only`, which holds in a room whose cards are
     dealt versions (`Door::deals_versions`): an open room, and a private one with bots. A

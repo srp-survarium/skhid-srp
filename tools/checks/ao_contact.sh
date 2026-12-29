@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Patch 240: the SSAO pass applies the contact programs' techniques (2, 3) on a map whose ao_radius is 0
-# or more and sends the radius's magnitude; the stage's first pass is drawn only when a shader that can
+# Patch 240: SSAO keeps the original technique. The higher settings use contact HQ for nonnegative
+# radii when drawing from the screen. The stage's first pass is drawn only when a shader that can
 # follow declares its texture; nothing else changes (Unicorn).
 set -euo pipefail
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')

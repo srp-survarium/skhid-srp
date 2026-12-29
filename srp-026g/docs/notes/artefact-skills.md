@@ -751,9 +751,13 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   destroyed at one call site each (0x2D56F4, 0x2D5761); nothing else reads the inline buffer. srp
   refuses a map past 255 (maps.rs).
 - The hidden pool adds 120 objects per map. The edit list pins each project's client_objects count (a map change in between: run
-  `make_edit.py` again). It names its maps one by one, so `release/build-content` refuses a
+  `make_edit.py` again). It names its maps one by one, so `release/build` refuses a
   build in which a map project (every client_project but the lobby scenes') lacks
-  `srp/artefact_keeper/pool`, naming it: a map added later never silently gives Keepers nothing.
+  `srp/artefact_keeper/pool` or holds other artefacts in it than the list's, naming it: a map added
+  later never silently gives Keepers nothing.
+- The v0.21 evenings and rains come from their packs with a pool, made when it held Larkspur, Onyx and
+  Spring. From revision 97 (Sponge, Rattle) and 98 (Coil) to 115 a Keeper got nothing there in a match
+  of one of the later kinds; the list's `set_entry` now gives those pools every kind.
 - Checks: `client-patches/check_artefact_keeper_026g.py` (Unicorn, the player's tick: nothing in
   the countdown, the gift at the start into the first empty container, waiting while every
   container is held or the player is dead, never a second: a death with denormals flushed then a

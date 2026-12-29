@@ -224,11 +224,16 @@ def paint(image, points, uv, faces):
 
 
 def repaint(dds, points, uv, faces):
-    """The DDS with its black areas painted over: only the blocks with painted pixels change."""
+    """The DDS with its black areas painted over."""
+    w0, h0, at0, size0 = dds_levels(dds)[0]
+    painted, mask = paint(decode(dds[at0:at0 + size0], w0, h0), points, uv, faces)
+    return with_painted(dds, painted, mask), painted, mask
+
+
+def with_painted(dds, painted, mask):
+    """The DDS with the pixels of `mask` as in `painted`: only the blocks with painted pixels change."""
     levels = dds_levels(dds)
-    w0, h0, at0, size0 = levels[0]
-    top = decode(dds[at0:at0 + size0], w0, h0)
-    painted, mask = paint(top, points, uv, faces)
+    w0, h0 = levels[0][:2]
     out = bytearray(dds)
     for level, (w, h, at, size) in enumerate(levels):
         factor = 1 << level
@@ -248,7 +253,7 @@ def repaint(dds, points, uv, faces):
             encoded = np.frombuffer(encode(blocks[touched]), np.uint8).reshape(-1, 8)
             for k, block in enumerate(touched):
                 out[at + 8 * block:at + 8 * block + 8] = encoded[k].tobytes()
-    return bytes(out), painted, mask
+    return bytes(out)
 
 
 # --- the icons ---

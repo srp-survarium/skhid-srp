@@ -1,0 +1,72 @@
+#include "common.h"
+#include "gbuffer.h"
+
+uniform float3	s_eye_ray_corner;
+
+Texture2D	t_ssr_mip_0;
+Texture2D	t_ssr_mask;
+Texture2D	t_probe_brdf;
+Texture2D	t_validation_mask;
+
+static const float2 poisson_disc[16] = {
+	float2( -0.94201624f, -0.39906216f ),
+	float2(  0.94558609f, -0.76890725f ),
+	float2( -0.09418410f, -0.92938870f ),
+	float2(  0.34495938f,  0.29387760f ),
+	float2( -0.91588581f,  0.45771432f ),
+	float2( -0.81544232f, -0.87912464f ),
+	float2( -0.38277543f,  0.27676845f ),
+	float2(  0.97484398f,  0.75648379f ),
+	float2(  0.44323325f, -0.97511554f ),
+	float2(  0.53742981f, -0.47373420f ),
+	float2( -0.26496911f, -0.41893023f ),
+	float2(  0.79197514f,  0.19090188f ),
+	float2( -0.24188840f,  0.99706507f ),
+	float2( -0.81409955f,  0.91437590f ),
+	float2(  0.19984126f,  0.78641367f ),
+	float2(  0.14383161f, -0.14100790f )
+};
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+float4 main( vertex_output_struct input ) : SV_TARGET
+{
+	float	mask		= smoothstep( 0, 0.1f, t_ssr_mask.SampleLevel( s_accumulator, input.uv, 0 ).x );
+	float	validation	= t_validation_mask.SampleLevel( s_accumulator, input.uv, 0 ).x;
+	float4	parameters	= t_parameters.SampleLevel( s_accumulator, input.uv, 0 );
+
+	float	sine, cosine;
+	sincos( get_random_value( input.uv ), sine, cosine );
+	float2x2	turn	= { cosine, -sine, sine, cosine };
+
+	float3	eye_ray;
+	eye_ray.xy			= ( 1 - input.uv*2 )*s_eye_ray_corner.xy;
+	float	depth		= t_position.SampleLevel( s_position, input.uv, 0 ).x;
+	eye_ray.xy			/= s_eye_ray_corner.z;
+	eye_ray.z			= 1;
+	float3	position	= eye_ray*depth;
+
+	float3	view		= normalize( position );
+	float3	normal		= normalize( cross( ddx( position ), ddy( position ) ) );
+	float2	direction	= normalize( cross( normal, -view ).xy );
+
+	float2	brdf		= t_probe_brdf.SampleLevel( s_material1, float2( saturate( dot( normal, -view ) ), parameters.y ), 0 ).xy;
+	brdf				*= brdf;
+	float	specular	= brdf.x*( parameters.x - 0.04f ) + brdf.y;
+
+	float2	radius		= direction*( parameters.y*parameters.y*10 )*screen_res.zw;
+	float3	color		= 0;
+	float	weights		= 0;
+	for ( int i = 0; i < 16; ++i )
+	{
+		float2	uv		= radius*mul( poisson_disc[i], turn ) + input.uv;
+		float	weight	= min( 1/( abs( position.z - t_position.SampleLevel( s_position, uv, 0 ).x )*0.25f + 0.001f ), 1 );
+		weights			+= weight;
+		color			+= weight*t_ssr_mip_0.SampleLevel( s_material1, uv, 0 ).xyz;
+	}
+	return	float4( color/max( weights, 0.001f )*specular, mask*validation );
+}
