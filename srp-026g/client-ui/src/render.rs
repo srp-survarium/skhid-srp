@@ -203,10 +203,11 @@ impl Texture {
     }
 
     fn register_as(image: Pixmap, content: text::Content) -> BitmapHandle {
-        let surface = Surface {
-            image: Arc::new(image),
-            content,
-        };
+        Self::shared(Arc::new(image), content)
+    }
+
+    fn shared(image: Arc<Pixmap>, content: text::Content) -> BitmapHandle {
+        let surface = Surface { image, content };
         BitmapHandle(Arc::new(Self(Arc::new(RwLock::new(surface)))))
     }
 

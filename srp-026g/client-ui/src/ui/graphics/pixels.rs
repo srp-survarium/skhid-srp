@@ -37,13 +37,9 @@ impl Image {
         Some(Rect::size(size.width.into(), size.height.into()))
     }
 
-    pub(in crate::ui) fn handle(
-        &self,
-        art: &art::Art,
-        renderer: &mut Raster,
-    ) -> crate::Result<Option<BitmapHandle>> {
+    pub(in crate::ui) fn handle(&self, art: &art::Art) -> crate::Result<Option<BitmapHandle>> {
         match self {
-            Self::Shared { symbol, .. } => art.bitmap(*symbol, renderer).map(Some),
+            Self::Shared { symbol, .. } => art.bitmap(*symbol).map(Some),
             Self::Owned { handle, .. } => Ok(Some(handle.clone())),
             Self::Disposed => Ok(None),
         }
@@ -210,9 +206,7 @@ impl View {
         let Some(size) = image.size() else {
             return Ok(None);
         };
-        let handle = image
-            .handle(&self.art, &mut self.renderer.borrow_mut())
-            .map_err(|_| Fault::Artwork)?;
+        let handle = image.handle(&self.art).map_err(|_| Fault::Artwork)?;
         Ok(handle.map(|h| (h, size)))
     }
 
@@ -222,10 +216,7 @@ impl View {
             return Err(Fault::Target);
         };
         if let Image::Shared { symbol, size } = *image {
-            let original = self
-                .art
-                .bitmap(symbol, &mut *self.renderer.borrow_mut())
-                .map_err(|_| Fault::Artwork)?;
+            let original = self.art.bitmap(symbol).map_err(|_| Fault::Artwork)?;
             let handle = pixels::copy(&original).map_err(|_| Fault::Limit)?;
             *image = Image::Owned {
                 handle,

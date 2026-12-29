@@ -3,6 +3,14 @@
 //! particular, filling an atlas one pixel at a time stays linear.
 use super::*;
 
+/// Take ownership of a decoded premultiplied surface. No staging copy.
+pub(crate) fn adopt(size: Viewport, data: Vec<u8>) -> Result<BitmapHandle, Error> {
+    let (width, height) = size.dimensions();
+    let size = IntSize::from_wh(width, height).ok_or(Error::TooLarge)?;
+    let image = Pixmap::from_vec(data, size).ok_or(Error::TooLarge)?;
+    Ok(Texture::register(image))
+}
+
 pub(crate) fn new(width: u32, height: u32, fill: tiny_skia::Color) -> Result<BitmapHandle, Error> {
     let mut image = surface(width, height)?;
     if fill.alpha() != 0. {
@@ -18,7 +26,8 @@ pub(crate) fn read(handle: &BitmapHandle) -> Result<Arc<Pixmap>, Error> {
 }
 
 pub(crate) fn copy(handle: &BitmapHandle) -> Result<BitmapHandle, Error> {
-    Ok(Texture::register(duplicate(read(handle)?.as_ref())?))
+    // Separate texture identities, one shared allocation until an edit.
+    Ok(Texture::shared(read(handle)?, text::Content::Art))
 }
 
 pub(crate) fn edit(handle: &BitmapHandle, change: impl FnOnce(&mut Pixmap)) -> Result<(), Error> {
@@ -36,6 +45,24 @@ pub(crate) fn edit(handle: &BitmapHandle, change: impl FnOnce(&mut Pixmap)) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn decoded_buffers_and_unmodified_copies_share_the_pixels() {
+        let data = vec![3, 4, 5, 8];
+        let address = data.as_ptr();
+        let original = adopt(Viewport::new(1, 1).unwrap(), data).unwrap();
+        let clone = copy(&original).unwrap();
+        assert_eq!(read(&original).unwrap().data().as_ptr(), address);
+        assert!(Arc::ptr_eq(
+            &read(&original).unwrap(),
+            &read(&clone).unwrap()
+        ));
+        edit(&clone, |p| p.fill(tiny_skia::Color::WHITE)).unwrap();
+        assert_eq!(read(&original).unwrap().data(), [3, 4, 5, 8]);
+        assert_eq!(read(&clone).unwrap().data(), [255; 4]);
+        edit(&original, |p| p.fill(tiny_skia::Color::TRANSPARENT)).unwrap();
+        assert_eq!(read(&clone).unwrap().data(), [255; 4]);
+    }
+
     #[test]
     fn editing_preserves_previous_frames() {
         let handle = new(1, 1, tiny_skia::Color::TRANSPARENT).unwrap();

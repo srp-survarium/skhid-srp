@@ -187,7 +187,11 @@ impl Painter<'_> {
         let mask = if let (Some(mask), Pass::Image(_)) = (node.mask, pass) {
             let mut contents = CommandList::new();
             if let Some(inverse) = view.world(id).inverse() {
-                let m = transform.matrix * inverse * view.world(mask);
+                // Compose in the object's local space first. Every matrix
+                // product rounds translation to twips. Applying the output
+                // transform sooner can shift a mask off its own border.
+                let local = inverse * view.world(mask);
+                let m = transform.matrix * local;
                 self.node(
                     mask,
                     Transform {
@@ -247,7 +251,7 @@ impl Painter<'_> {
             }
             Visual::Bitmap => {
                 if let Some(image) = self.store.pixels(id)
-                    && let Some(bitmap) = image.handle(&view.art, self.raster)?
+                    && let Some(bitmap) = image.handle(&view.art)?
                 {
                     let smooth = self
                         .store

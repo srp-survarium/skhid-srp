@@ -26,10 +26,11 @@ use super::{
     text::{Field, Fonts},
 };
 use crate::{
-    Error, Result,
+    Error, Result, Viewport,
     movie::{Artwork, Encoded, Guides},
 };
 
+mod decode;
 mod morph;
 
 /// A move preserves a child's identity and its event listeners. Removing
@@ -191,7 +192,7 @@ enum PictureData {
 }
 
 struct Picture {
-    size: BitmapSize,
+    size: Viewport,
     data: RefCell<PictureData>,
 }
 
@@ -204,10 +205,7 @@ impl Bitmaps {
             Encoded::Lossless(bits) => (bits.width.into(), bits.height.into()),
             Encoded::Jpeg(data, _) => utils::decode_define_bits_jpeg_dimensions(data)?,
         };
-        if width == 0 || height == 0 || u64::from(width) * u64::from(height) > 8192 * 4320 {
-            return Err(Error::Movie("invalid bitmap size"));
-        }
-        let size = BitmapSize { width, height };
+        let size = Viewport::new(width, height).ok_or(Error::Movie("invalid bitmap size"))?;
         self.0.insert(
             id,
             Picture {
@@ -218,19 +216,13 @@ impl Bitmaps {
         Ok(())
     }
 
-    fn image(&self, id: u16, renderer: &mut dyn RenderBackend) -> Result<BitmapHandle> {
+    fn image(&self, id: u16) -> Result<BitmapHandle> {
         let picture = self.0.get(&id).ok_or(Error::Movie("no such bitmap"))?;
         let mut data = picture.data.borrow_mut();
-        let bitmap = match &*data {
+        let handle = match &*data {
             PictureData::Ready(handle) => return Ok(handle.clone()),
-            PictureData::Encoded(Encoded::Lossless(bits)) => {
-                utils::decode_define_bits_lossless(bits)?
-            }
-            PictureData::Encoded(Encoded::Jpeg(data, alpha)) => {
-                utils::decode_define_bits_jpeg(data, alpha.as_deref())?
-            }
+            PictureData::Encoded(bits) => decode::image(picture.size, bits)?,
         };
-        let handle = renderer.register_bitmap(bitmap)?;
         // The CPU texture is the device-independent source from now on.
         // On failure keep the original encoding available for a retry.
         *data = PictureData::Ready(handle.clone());
@@ -238,7 +230,8 @@ impl Bitmaps {
     }
 
     fn size(&self, id: u16) -> Option<BitmapSize> {
-        self.0.get(&id).map(|p| p.size)
+        let (width, height) = self.0.get(&id)?.size.dimensions();
+        Some(BitmapSize { width, height })
     }
 
     fn register(
@@ -271,11 +264,11 @@ impl BitmapSource for Fills<'_> {
         self.bitmaps.size(id)
     }
 
-    fn bitmap_handle(&self, id: u16, renderer: &mut dyn RenderBackend) -> Option<BitmapHandle> {
+    fn bitmap_handle(&self, id: u16, _: &mut dyn RenderBackend) -> Option<BitmapHandle> {
         if self.failure.get().is_some() {
             return None;
         }
-        match self.bitmaps.image(id, renderer) {
+        match self.bitmaps.image(id) {
             Ok(handle) => Some(handle),
             Err(error) => {
                 let _ = self.failure.set(error);
@@ -396,8 +389,8 @@ impl Art {
         }
     }
 
-    pub fn bitmap(&self, id: u16, renderer: &mut dyn RenderBackend) -> Result<BitmapHandle> {
-        self.bitmaps.image(id, renderer)
+    pub fn bitmap(&self, id: u16) -> Result<BitmapHandle> {
+        self.bitmaps.image(id)
     }
 
     pub(super) fn bounds(&self, id: CharacterId, ratio: u16) -> Option<Rect> {
@@ -480,7 +473,7 @@ impl Art {
 mod tests {
     use super::*;
     use crate::{
-        Movie, Viewport,
+        Movie,
         render::{Output, Raster},
     };
     use ruffle_render::shape_utils::{DrawCommand, DrawPath, FillRule};
