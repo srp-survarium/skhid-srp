@@ -16,9 +16,4 @@ impl Scene<'_> {
             .visual(node.into().0, |d| d.pose.scale())
             .ok_or(Fault::Target)
     }
-
-    /// Turned clockwise about its own origin.
-    pub fn turn(&self, node: impl Into<Item>, degrees: f64) -> Reply<()> {
-        self.0.update(node.into().0, |d| d.pose.rotate(degrees))
-    }
 }
