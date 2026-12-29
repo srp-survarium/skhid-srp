@@ -479,9 +479,8 @@ pub mod inspection {
             )?;
             return u.get(scope, "points");
         }
-        if ((u.has(u.text("action_select"), u.get(scope, "document")?))
-            || (u.has(u.text("topMenu"), u.get(scope, "document")?)))
-            || (u.has(u.text("sign_in_btn"), u.get(scope, "document")?))
+        if (u.has(u.text("action_select"), u.get(scope, "document")?))
+            || (u.has(u.text("topMenu"), u.get(scope, "document")?))
         {
             modal = u.send(
                 u.send(
@@ -500,33 +499,11 @@ pub mod inspection {
             if ((u.truth(modal)) && (u.has(u.text("btnAccept"), modal)))
                 && (u.has(u.text("btnCancel"), modal))
             {
-                if (u.has(u.text("sign_in_btn"), u.get(scope, "document")?))
-                    && (u.has(u.text("scrollBar"), modal))
-                {
-                    u.send(
-                        scope,
-                        "add",
-                        &[u.text("TermsText"), u.get(modal, "textField")?],
-                    )?;
-                    u.send(
-                        scope,
-                        "add",
-                        &[
-                            if u.truth(u.path(modal, &["btnAccept", "enabled"])?) {
-                                u.text("Confirm")
-                            } else {
-                                u.text("ReadToEnd")
-                            },
-                            u.get(modal, "btnAccept")?,
-                        ],
-                    )?;
-                } else {
-                    u.send(
-                        scope,
-                        "add",
-                        &[u.text("Confirm"), u.get(modal, "btnAccept")?],
-                    )?;
-                }
+                u.send(
+                    scope,
+                    "add",
+                    &[u.text("Confirm"), u.get(modal, "btnAccept")?],
+                )?;
                 u.send(
                     scope,
                     "add",
@@ -534,17 +511,6 @@ pub mod inspection {
                 )?;
                 return u.get(scope, "points");
             }
-        }
-        if u.has(u.text("sign_in_btn"), u.get(scope, "document")?) {
-            u.send(
-                scope,
-                "add",
-                &[
-                    u.text("SignIn"),
-                    u.path(scope, &["document", "sign_in_btn"])?,
-                ],
-            )?;
-            return u.get(scope, "points");
         }
         if u.has(u.text("action_select"), u.get(scope, "document")?) {
             settings = u.path(scope, &["document", "settings_window"])?;
