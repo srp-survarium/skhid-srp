@@ -6,6 +6,15 @@
 //! another handler or keep a reference to the game.
 #![forbid(unsafe_code)]
 
+pub mod range;
+
+/// Per-lobby controllers own the state that outlives a particular
+/// button, dialog or timeline frame. No game memory is stored here.
+#[derive(Default)]
+pub struct Lobby {
+    pub range: range::Launch,
+}
+
 /// Indices in a single view. Only live nodes referenced by that view
 /// survive between events. Strings have their own table and lifetime.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
@@ -145,6 +154,11 @@ pub enum Builtin {
 /// object identity for dictionaries. A property call observes inherited
 /// overrides, while a base call starts at the declared parent.
 pub trait Ui {
+    fn lobby(&self) -> Reply<&Lobby>;
+    /// Elapsed time in this view. This clock only moves on game ticks.
+    fn elapsed(&self) -> std::time::Duration;
+    /// Read a string for a native parser without borrowing the arena.
+    fn label(&self, value: Value) -> std::rc::Rc<str>;
     fn text(&self, value: &str) -> Value;
     fn string(&self, value: Value) -> Value;
     fn number(&self, value: Value) -> f64;

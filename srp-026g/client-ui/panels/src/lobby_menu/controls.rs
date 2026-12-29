@@ -18188,13 +18188,7 @@ pub mod inventory_list {
             &[
                 supper,
                 u.path(this, &["inventoryTabPage", "selectedIndex"])?,
-                u.get(
-                    u.at(
-                        u.path(this, &["sellersTabPage", "dataProvider"])?,
-                        u.path(this, &["sellersTabPage", "selectedIndex"])?,
-                    )?,
-                    "faction_id",
-                )?,
+                selected_faction(u, this)?,
                 filter_options,
             ],
         )?;

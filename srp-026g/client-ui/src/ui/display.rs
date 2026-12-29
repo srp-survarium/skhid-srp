@@ -223,6 +223,7 @@ impl View {
         let mut view = Self {
             movie,
             library: Library::new(movie),
+            lobby: (movie == Movie::LobbyMenu).then(ui_model::Lobby::default),
             store: RefCell::new(store),
             art,
             renderer: RefCell::new(Raster::new(

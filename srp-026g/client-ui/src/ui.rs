@@ -56,6 +56,7 @@ fn arg(args: &[V], index: usize) -> V {
 pub(crate) struct View {
     movie: Movie,
     library: Library,
+    lobby: Option<ui_model::Lobby>,
     store: RefCell<Store>,
     art: art::Art,
     renderer: RefCell<Raster>,
@@ -147,6 +148,18 @@ impl View {
 }
 
 impl Ui for View {
+    fn lobby(&self) -> Reply<&ui_model::Lobby> {
+        self.lobby.as_ref().ok_or(Fault::Target)
+    }
+
+    fn elapsed(&self) -> std::time::Duration {
+        View::elapsed(self)
+    }
+
+    fn label(&self, value: V) -> Rc<str> {
+        self.describe(value)
+    }
+
     fn text(&self, s: &str) -> V {
         V::Text(self.store.borrow_mut().intern(s))
     }

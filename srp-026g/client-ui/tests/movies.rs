@@ -28,6 +28,7 @@ struct Sink {
     languages: Rc<std::cell::RefCell<Vec<Value>>>,
     menu: Rc<std::cell::RefCell<Vec<Value>>>,
     exits: Rc<Cell<usize>>,
+    host_launches: Rc<Cell<usize>>,
     closed_results: Rc<Cell<usize>>,
     previews: Rc<std::cell::RefCell<Vec<Value>>>,
     room_requests: Rc<std::cell::RefCell<Vec<Value>>>,
@@ -89,6 +90,9 @@ impl Callbacks for Sink {
         }
         if name == "close_victory_screen" && args.is_empty() {
             self.closed_results.set(self.closed_results.get() + 1);
+        }
+        if name == "video_tutorial_link_clicked" && args.is_empty() {
+            self.host_launches.set(self.host_launches.get() + 1);
         }
         if name == "find_players" {
             self.room_requests.borrow_mut().extend_from_slice(args);
@@ -1095,6 +1099,11 @@ fn lobby_labels() -> Value {
             ("st_srp_rooms_servers".into(), "Кімнати".into()),
             ("st_srp_rooms_new".into(), "Нова".into()),
             ("st_srp_rooms_back".into(), "Назад".into()),
+            ("st_srp_range_go".into(), "Полігон".into()),
+            ("st_srp_range_preparing".into(), "Готуємо полігон".into()),
+            ("scope_window_title".into(), "Модулі".into()),
+            ("btn_upgrade_label".into(), "Вигляд".into()),
+            ("btn_reroll_label".into(), "Модифікації".into()),
             ("st_srp_rooms_all".into(), "Усі".into()),
             ("st_srp_rooms_nothing".into(), "Жодної".into()),
             ("st_srp_rooms_create".into(), "Створити".into()),
@@ -3739,5 +3748,195 @@ fn animation_table_rebinds_headers_and_replaces_data() {
         vec![Value::List(vec![label("Walk"), label("Slow")])],
     );
     assert_eq!(cell(&mut stage, "textField.text"), Value::from("Slow"));
+    assert_eq!(skhid_ui::unhandled_errors(), 0);
+}
+
+// Exercise the real path from the equipped item through the sandbox,
+// lobby search, rank-page replies and the game's loading screen.
+#[test]
+fn shooting_range() {
+    use skhid_ui::Control;
+    let movies = support::live_movies(&[Movie::LobbyMenu]);
+    let sink = Sink::default();
+    let mut stage = Stage::open(
+        Movie::LobbyMenu,
+        &movies[&Movie::LobbyMenu],
+        Viewport::new(1280, 720).unwrap(),
+        sink.clone(),
+    )
+    .unwrap();
+    let description = |dict: u32, category: u32, name: &str, stack: bool| {
+        Value::Object(
+            [
+                ("dictId".into(), dict.into()),
+                ("category".into(), category.into()),
+                ("name".into(), name.into()),
+                ("level".into(), 1u32.into()),
+                ("icon_row".into(), 1u32.into()),
+                ("icon_column".into(), 1u32.into()),
+                ("is_stack".into(), stack.into()),
+                ("modifiers".into(), Value::List(vec![])),
+                ("item_properties".into(), Value::List(vec![])),
+            ]
+            .into(),
+        )
+    };
+    let owned = |id: u32, dict: u32, value: u32| {
+        Value::Object(
+            [
+                ("id".into(), id.into()),
+                ("dictId".into(), dict.into()),
+                ("faction_id".into(), 0u32.into()),
+                ("condition_or_stack".into(), value.into()),
+                ("modifiers".into(), Value::List(vec![])),
+                ("rarity_level".into(), 0u32.into()),
+                ("repair_time".into(), 0u32.into()),
+                ("reroll_time".into(), 0u32.into()),
+                ("is_attached_to".into(), 0u32.into()),
+            ]
+            .into(),
+        )
+    };
+    let slot = |id: u32, category: u32| {
+        Value::Object(
+            [
+                ("slot_id".into(), id.into()),
+                ("category_id".into(), category.into()),
+            ]
+            .into(),
+        )
+    };
+    let equipped = |id: u32, slot: u32, value: u32| {
+        Value::Object(
+            [
+                ("itemId".into(), id.into()),
+                ("slotId".into(), slot.into()),
+                ("condition_or_stack".into(), value.into()),
+            ]
+            .into(),
+        )
+    };
+    stage.render().unwrap();
+    stage
+        .invoke(
+            "root._itemDescriptor.setItemsDictionary",
+            vec![Value::List(vec![
+                description(363, 8, "Rifle", false),
+                description(369, 9, "Rounds", true),
+            ])],
+        )
+        .unwrap();
+    stage
+        .invoke("root.set_localization_data", vec![lobby_labels()])
+        .unwrap();
+    stage
+        .invoke(
+            "root.set_items_compatibility",
+            vec![Value::List(vec![Value::Object(
+                [
+                    ("first_item_dict_id".into(), 363u32.into()),
+                    ("second_item_dict_id".into(), 369u32.into()),
+                ]
+                .into(),
+            )])],
+        )
+        .unwrap();
+    stage
+        .invoke(
+            "root.setup_inventory_data",
+            vec![Value::List(vec![owned(13, 363, 10000), owned(14, 369, 90)])],
+        )
+        .unwrap();
+    tick(&mut stage);
+    stage
+        .invoke("root.lock_paperdoll", vec![false.into()])
+        .unwrap();
+    stage
+        .invoke(
+            "root.player_profile.paperDoll.setSlotsRestrictions",
+            vec![Value::List(vec![slot(7, 8), slot(8, 9)])],
+        )
+        .unwrap();
+    stage
+        .invoke(
+            "root.player_profile.fillProfileItems",
+            vec![Value::Object(
+                [
+                    ("profileId".into(), 1u32.into()),
+                    (
+                        "items".into(),
+                        Value::List(vec![equipped(13, 7, 10000), equipped(14, 8, 30)]),
+                    ),
+                    ("item_slots".into(), 4u32.into()),
+                    ("artifact_slots".into(), 0u32.into()),
+                ]
+                .into(),
+            )],
+        )
+        .unwrap();
+    tick(&mut stage);
+    click(&mut stage, Control::Inventory);
+    let launch = |stage: &mut Stage| {
+        click_with(stage, Control::Equipped, MouseButton::Right);
+        click(stage, Control::RangeEntry);
+        click(stage, Control::RangeGo);
+    };
+    let expected = Value::from("SR1;363;13;0;0;0;0;0;369;");
+    launch(&mut stage);
+    assert_eq!(*sink.room_requests.borrow(), [expected.clone()]);
+    let page = ui_model::range::PAGE;
+    for _ in 0..10 {
+        stage.advance(Duration::from_millis(100)).unwrap();
+    }
+    let polls = || {
+        sink.ranges
+            .borrow()
+            .iter()
+            .filter(|row| row.as_slice() == [Value::from(page), 1u32.into()])
+            .count()
+    };
+    assert_eq!(polls(), 1);
+    let reply = |stage: &mut Stage, message: &str| {
+        let row = Value::Object(
+            [
+                ("place".into(), page.into()),
+                ("nickname".into(), message.into()),
+            ]
+            .into(),
+        );
+        stage
+            .invoke("root.ranking_set_data", vec![Value::List(vec![row])])
+            .unwrap();
+        tick(stage);
+    };
+    // A reply sent before Cancel can arrive after it. The launch must
+    // stay closed and remain usable on the next visit to the workshop.
+    click(&mut stage, Control::Cancel);
+    reply(&mut stage, "R1;prepare");
+    for _ in 0..15 {
+        stage.advance(Duration::from_millis(100)).unwrap();
+    }
+    assert_eq!(polls(), 1);
+    assert_eq!(sink.host_launches.get(), 0);
+    launch(&mut stage);
+    assert_eq!(*sink.room_requests.borrow(), [expected.clone(), expected]);
+    for _ in 0..10 {
+        stage.advance(Duration::from_millis(100)).unwrap();
+    }
+    assert_eq!(polls(), 2);
+    reply(&mut stage, "R1;prepare");
+    reply(&mut stage, "R1;prepare");
+    assert_eq!(sink.host_launches.get(), 1);
+    reply(&mut stage, "R1;starting");
+    stage
+        .invoke("root.show_loading_screen", vec![false.into()])
+        .unwrap();
+    let sent = polls();
+    for _ in 0..20 {
+        stage.advance(Duration::from_millis(100)).unwrap();
+    }
+    assert_eq!(polls(), sent);
+    stage.invoke("root.show_victory_screen", vec![]).unwrap();
+    assert_eq!(sink.closed_results.get(), 1);
     assert_eq!(skhid_ui::unhandled_errors(), 0);
 }
