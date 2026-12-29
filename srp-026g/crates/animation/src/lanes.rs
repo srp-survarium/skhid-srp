@@ -25,15 +25,41 @@ pub(crate) fn turned_over([a, b, c, d]: [Lanes; LANES]) -> [Lanes; LANES] {
     [first, second, third, fourth]
 }
 
-/// Up to four of the bones asked, side by side; no clip plays on a lane past the last.
-pub(crate) struct Four<'b> {
-    pub(crate) bones: &'b [Sought],
+/// The same channels of four bones that are side by side in a clip, each channel's four numbers together.
+pub(crate) type Rows<const N: usize> = [Lanes; N];
+
+/// Up to four of the bones asked, side by side. No clip plays on a lane without one.
+#[derive(Debug)]
+pub(crate) struct Four {
+    bones: [Option<Sought>; LANES],
     parts: u32x4,
+    /// Which four of a clip's rows they are, if each has its lane there too.
+    together: Option<usize>,
 }
 
-impl<'b> Four<'b> {
-    pub(crate) fn of(bones: &'b [Sought]) -> Self {
-        Self { bones, parts: u32x4::from_array(core::array::from_fn(|lane| bones.get(lane).map_or(0, |bone| bone.parts))) }
+impl Four {
+    #[optimize(speed)]
+    pub(crate) fn of(bones: [Option<Sought>; LANES]) -> Self {
+        let (mut parts, mut first, mut together) = (u32x4::splat(0), None, true);
+        for (lane, bone) in bones.iter().enumerate() {
+            if let Some(bone) = bone {
+                parts[lane] = bone.parts;
+                // the row that lane 0 has if this one is where it should be
+                let row = (bone.track as usize).wrapping_sub(lane);
+                together &= *first.get_or_insert(row) == row;
+            }
+        }
+        Self { bones, parts, together: first.filter(|first| together && first.is_multiple_of(LANES)).map(|first| first / LANES) }
+    }
+
+    /// The bones, each with its lane.
+    pub(crate) fn bones(&self) -> impl Iterator<Item = (usize, &Sought)> {
+        self.bones.iter().enumerate().filter_map(|(lane, bone)| Some((lane, bone.as_ref()?)))
+    }
+
+    /// The parts of the body that a lane's bone is in.
+    pub(crate) fn parts(&self, lane: usize) -> u32 {
+        self.parts[lane]
     }
 
     /// Which of them a clip of these parts plays on.
@@ -41,12 +67,26 @@ impl<'b> Four<'b> {
         (self.parts & u32x4::splat(parts)).simd_ne(u32x4::splat(0))
     }
 
-    /// The tracks to ask that clip for, if it plays on any: a lane it does not play on repeats one that it does, which costs
-    /// no memory of its own.
-    pub(crate) fn tracks(&self, played: Which) -> Option<[u32; LANES]> {
-        let played = played.to_bitmask() as u32;
-        let one = self.bones.get(played.trailing_zeros() as usize)?.track;
-        Some(core::array::from_fn(|lane| if played >> lane & 1 != 0 { self.bones[lane].track } else { one }))
+    /// What that clip says of them, if it plays on any. A lane it does not play on has some other bone's.
+    #[inline(always)]
+    pub(crate) fn told<const N: usize>(&self, clip: &[Rows<N>], played: Which) -> Option<Rows<N>> {
+        let one = played.first_set()?;
+        if let Some(four) = self.together {
+            return Some(clip[four]);
+        }
+        // written out for each lane: made by the functions of arrays it goes through memory
+        let row = |lane: usize| {
+            let bone = &self.bones[if played.test(lane) { lane } else { one }];
+            bone.as_ref().map_or(0, |bone| bone.track as usize)
+        };
+        let (a, b, c, d) = (row(0), row(1), row(2), row(3));
+        let (of_a, of_b, of_c, of_d) = (&clip[a / LANES], &clip[b / LANES], &clip[c / LANES], &clip[d / LANES]);
+        let mut told = [ZERO; N];
+        for (channel, told) in told.iter_mut().enumerate() {
+            let [a, b, c, d] = [of_a[channel][a % LANES], of_b[channel][b % LANES], of_c[channel][c % LANES], of_d[channel][d % LANES]];
+            *told = Lanes::from_array([a, b, c, d]);
+        }
+        Some(told)
     }
 }
 

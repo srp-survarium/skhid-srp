@@ -1,0 +1,9 @@
+# Patch 573: a skeleton is made of its config in Rust (skeleton_cook.rs over crates/animation), in place of the game's
+# skeleton_cook::on_sub_resources_loaded. Part A8 of docs/PLAN-RUST-ENGINE.md.
+name = "skeleton_cook"
+patch = 573
+
+[[hook]]
+site = "skeleton_cook.make"
+handler = "on_make"
+replaces = true

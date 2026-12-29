@@ -4099,3 +4099,20 @@ va	name	source	ret_cleanup	result
 0x003a6c80	vostok::animation::mixing::time_shifter::visit_transition [descriptive]	manual	4	void, add the shift to every clock in the operand
 0x00390dc0	vostok::animation::animation_player::subscription::subscription [descriptive]	manual	16	EAX: the initialized 38h-byte subscription, including reference to optional managed resource
 0x001ee910	boost::function_base::move_from [descriptive]	manual	0	void, initialize the destination from the source, then clear the source manager (0x39224D)
+0x001112c0	vostok::animation::skeleton::skeleton	manual	4	EAX: the object (EAX on entry), a resource's head with no reference yet; its bones are not touched
+0x003acfb0	vostok::animation::skeleton_cook::on_sub_resources_loaded	manual	4	none: the cook's query is finished, with a skeleton, an error or for want of memory
+0x003acda0	vostok::animation::add_bone	manual	0	none: a bone's record, its name, and those of all that hangs on it
+0x003acd30	vostok::animation::get_bones_count	manual	0	EAX: how many tables there are in a config's value, at any depth
+0x003aac20	vostok::animation::b_spline_clip::b_spline_clip [descriptive]	manual	0	EAX: the object (EAX on entry), a resource's head without names
+0x003aab90	vostok::animation::b_spline_clip_cook::create_resource [descriptive]	manual	12	none: the addresses put into the file's slots (0x3B4EA0), the resource made in front of it and given to the query, which is finished
+0x003aacf0	vostok::animation::cubic_spline_clip_cook::calculate_resource_size [descriptive]	manual	12	EAX: how many bytes the cooked clip takes (0x3B50D0)
+0x003aad00	vostok::animation::cubic_spline_clip_cook::create_resource [descriptive]	manual	16	none: the clip cooked into the resource, pinned meanwhile, and the query finished
+0x003aa6b0	vostok::animation::skeleton_animation_cook::on_loaded	manual	0	none: the names' config held by the clip's file, which is given to the query; without one of the two the query is finished with the error of the first that failed
+0x00393cb0	vostok::animation::anm_track::anm_track	manual	4	EAX: the object, with room for six channels
+0x00393cf0	vostok::animation::anm_track::~anm_track	manual	4	none: its curves let go; the object's own memory is its owner's
+0x00393da0	vostok::animation::anm_track::initialize_empty	manual	0	none: a curve without a key for each channel
+0x00394140	vostok::animation::anm_track::evaluate	manual	8	none: a float4x4, the turn of channels 3 to 5, then the place of 0 to 2
+0x003943c0	vostok::animation::anm_track::first_time [descriptive]	manual	0	XMM0: the least time of a channel's first key, 0 for one without
+0x00394410	vostok::animation::anm_track::last_time [descriptive]	manual	0	XMM0: the greatest time of a channel's last key, 0 for one without
+0x00394870	vostok::animation::anm_track::load	manual	4	none: the channels its config names; nothing for a version but 1
+0x003a80b0	vostok::animation::engineAnimEvaluate	manual	0	ST0: the curve's value; the curve keeps the span it found (+0Ch to +30h)

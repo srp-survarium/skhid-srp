@@ -1,6 +1,8 @@
-//! A skeleton as a pose walks it.
+//! A skeleton: how its cook makes it of a config (0x3ACFB0), and as a pose walks it.
 
+use alloc::vec;
 use alloc::vec::Vec;
+use core::cmp::Ordering;
 use core::ops::Range;
 
 /// One bone of a skeleton.
@@ -21,7 +23,8 @@ pub struct Bone {
 pub struct Readers(pub u8);
 
 impl Readers {
-    /// What is drawn, and nothing a match computes with.
+    /// What is drawn, and nothing a match computes with: every bone, as it is cooked. Whose bones a bullet hits says so
+    /// later, of their own bones.
     pub const PICTURE: Self = Self(1);
 
     pub fn any_of(self, others: Readers) -> bool {
@@ -74,5 +77,160 @@ pub(crate) fn ask(skeleton: &impl Skeleton, readers: Readers, asked: &mut Vec<As
     while let Some(&Asked { children: (first, end), .. }) = asked.get(parent) {
         hang(first..end, Some(parent), asked);
         parent += 1;
+    }
+}
+
+/// The order of a clip's tracks: by their bones' names' checksums, then by the names. A skeleton's bones are counted in
+/// the same order, so a bone finds its track by a number and nobody looks for a name in a pose.
+pub fn by_checksum(a: (u32, &[u8]), b: (u32, &[u8])) -> Ordering {
+    a.cmp(&b)
+}
+
+/// A bone as a config tells it: a table in the table of the bone it hangs on.
+pub trait Told<'a>: Sized {
+    fn name(&self) -> &'a [u8];
+    /// The parts of the body it is in, if the config says so. A bone it does not say it of is in every part.
+    fn parts(&self) -> Option<u32>;
+    fn children(&self) -> impl Iterator<Item = Self>;
+}
+
+/// A bone with its name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Named<'a> {
+    pub name: &'a [u8],
+    /// The bone it hangs on, none for the root.
+    pub parent: Option<usize>,
+    pub bone: Bone,
+}
+
+/// A skeleton as its cook makes it. A bone's children lie side by side, and a bone's before those of its next sister.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cooked<'a> {
+    bones: Vec<Named<'a>>,
+}
+
+impl<'a> Cooked<'a> {
+    pub fn new(root: &impl Told<'a>, checksum: impl Fn(&[u8]) -> u32) -> Self {
+        let mut placed = vec![Placed::on(None, root)];
+        hang(0, root, &mut placed);
+        let tracks = tracks(placed.iter().map(|bone| (checksum(bone.name), bone.name)).collect());
+        let bones = placed.into_iter().zip(tracks).map(|(Placed { name, parent, children, parts }, track)| Named {
+            name,
+            parent,
+            bone: Bone { children, parts, track, computed_for: Readers::PICTURE },
+        });
+        Self { bones: bones.collect() }
+    }
+
+    pub fn bones(&self) -> &[Named<'a>] {
+        &self.bones
+    }
+
+    /// The bones' numbers, each bone before those that hang on it and those before its next sister: the order the config
+    /// tells them in.
+    pub fn as_told(&self) -> Vec<usize> {
+        let (mut order, mut waiting) = (Vec::with_capacity(self.bones.len()), vec![0]);
+        while let Some(bone) = waiting.pop() {
+            order.push(bone);
+            waiting.extend(self.bones[bone].bone.children.clone().rev());
+        }
+        order
+    }
+}
+
+/// A bone in its place, before the bones are put in the order of their tracks.
+struct Placed<'a> {
+    name: &'a [u8],
+    parent: Option<usize>,
+    children: Range<usize>,
+    parts: u32,
+}
+
+impl<'a> Placed<'a> {
+    fn on(parent: Option<usize>, told: &impl Told<'a>) -> Self {
+        Self { name: told.name(), parent, children: Range::default(), parts: told.parts().unwrap_or(u32::MAX) }
+    }
+}
+
+/// Puts what hangs on a bone behind all there is, then what hangs on each of those (`add_bone` 0x3ACDA0).
+fn hang<'a, T: Told<'a>>(bone: usize, told: &T, bones: &mut Vec<Placed<'a>>) {
+    let first = bones.len();
+    let children: Vec<T> = told.children().collect();
+    if children.is_empty() {
+        return;
+    }
+    bones.extend(children.iter().map(|child| Placed::on(Some(bone), child)));
+    bones[bone].children = first..bones.len();
+    for (at, child) in (first..).zip(&children) {
+        hang(at, child, bones);
+    }
+}
+
+/// Each bone's place in the order of the tracks. Of two with one name the first told comes first.
+fn tracks(names: Vec<(u32, &[u8])>) -> Vec<u32> {
+    let mut order: Vec<usize> = (0..names.len()).collect();
+    order.sort_unstable_by(|&a, &b| by_checksum(names[a], names[b]).then(a.cmp(&b)));
+    let mut tracks = vec![0; names.len()];
+    for (track, bone) in (0..).zip(order) {
+        tracks[bone] = track;
+    }
+    tracks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Table(&'static str, Option<u32>, &'static [Table]);
+
+    impl Told<'static> for &'static Table {
+        fn name(&self) -> &'static [u8] {
+            self.0.as_bytes()
+        }
+
+        fn parts(&self) -> Option<u32> {
+            self.1
+        }
+
+        fn children(&self) -> impl Iterator<Item = Self> {
+            self.2.iter()
+        }
+    }
+
+    /// Two legs and an arm: the legs' own bones come behind the arm.
+    static BODY: Table = Table(
+        "root",
+        None,
+        &[Table(
+            "hips",
+            Some(1),
+            &[
+                Table("left", Some(2), &[Table("left foot", Some(2), &[])]),
+                Table("arm", Some(4), &[]),
+                Table("right", Some(2), &[Table("right foot", Some(2), &[])]),
+            ],
+        )],
+    );
+
+    #[test]
+    fn sisters_lie_side_by_side_before_their_children() {
+        let cooked = Cooked::new(&&BODY, |_| 0);
+        let names: Vec<_> = cooked.bones().iter().map(|bone| core::str::from_utf8(bone.name).unwrap()).collect();
+        assert_eq!(names, ["root", "hips", "left", "arm", "right", "left foot", "right foot"]);
+        let parents: Vec<_> = cooked.bones().iter().map(|bone| bone.parent).collect();
+        assert_eq!(parents, [None, Some(0), Some(1), Some(1), Some(1), Some(2), Some(4)]);
+        let children: Vec<_> = cooked.bones().iter().map(|bone| bone.bone.children.clone()).collect();
+        assert_eq!(children, [1..2, 2..5, 5..6, 0..0, 6..7, 0..0, 0..0]);
+        assert_eq!(cooked.bones()[0].bone.parts, u32::MAX);
+        assert_eq!(cooked.as_told(), [0, 1, 2, 5, 3, 4, 6]);
+    }
+
+    #[test]
+    fn a_track_is_the_place_among_the_checksums() {
+        // the longer a name, the less its checksum: `left foot` and `right foot` are the first two
+        let cooked = Cooked::new(&&BODY, |name| u32::MAX - name.len() as u32);
+        let tracks: Vec<_> = cooked.bones().iter().map(|bone| bone.bone.track).collect();
+        // root, hips, left, arm, right, left foot, right foot
+        assert_eq!(tracks, [5, 3, 4, 6, 2, 1, 0]);
     }
 }

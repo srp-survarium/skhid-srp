@@ -1,6 +1,7 @@
 //! The engine's `float4x4`: rows of a row vector's matrix, the fourth its place, in the executable's order of operations.
 
 use engine_math::Vec3;
+use engine_math::trig::sine_cosine;
 
 use crate::lanes::Lanes;
 use crate::quaternion::Quaternion;
@@ -28,6 +29,19 @@ impl Matrix {
             [1.0 - (zz + yy) * 2.0, (xy - wz) * 2.0, (wy + xz) * 2.0, 0.0],
             [(wz + xy) * 2.0, 1.0 - (zz + xx) * 2.0, (yz - wx) * 2.0, 0.0],
             [(xz - wy) * 2.0, (wx + yz) * 2.0, 1.0 - (yy + xx) * 2.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ])
+    }
+
+    /// Turned about x, y and z by angles in radians (`create_rotation` 0x725E0). One product has the third cosine before
+    /// it is rounded, as the executable's.
+    pub fn angled(angles: Vec3) -> Self {
+        let [(sx, cx), (sy, cy), (sz, wide)] = [angles.x, angles.y, angles.z].map(sine_cosine);
+        let [sx, cx, sy, cy, sz, cz] = [sx, cx, sy, cy, sz, wide].map(|wave| wave as f32);
+        Self([
+            [(f64::from(cy) * wide) as f32, -(cy * sz), sy, 0.0],
+            [sz * cx + sy * (cz * sx), cz * cx - sy * sz * sx, -(cy * sx), 0.0],
+            [sz * sx - sy * cz * cx, sy * sz * cx + cz * sx, cx * cy, 0.0],
             [0.0, 0.0, 0.0, 1.0],
         ])
     }
