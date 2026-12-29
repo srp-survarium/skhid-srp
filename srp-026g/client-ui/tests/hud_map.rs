@@ -252,8 +252,8 @@ impl Match {
 }
 
 /// The chat, whose box is never empty, the two teams' columns while Tab is
-/// held, and the use prompt's box: over the Tab map in it a name can stand a
-/// twentieth of a unit off (HC6 in `docs/notes/native-ui/hud-core.md`).
+/// held, and the use prompt's box: a name on the Tab map in it can differ by
+/// hairs (HC6 in `docs/notes/native-ui/hud-core.md`).
 fn parts_not_written(screen: (u32, u32)) -> Vec<Region> {
     let teams = (Middle(-215.), 420.);
     vec![

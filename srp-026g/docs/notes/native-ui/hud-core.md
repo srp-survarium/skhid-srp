@@ -956,7 +956,7 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
    match, one map a metre off, an enemy's name in white. Not equal:
    a name on the Tab map under the prompt's box, which the test leaves out.
    Compared once with HC10, that part was equal until a teammate's dot came anew
-   on the open map: his name differs by hairs there (199 pixels at 1280 x 720).
+   on the open map: the name over it differs by hairs (199 pixels at 1280 x 720).
    Not traced to its end. The movie names a new dot where it first puts it and
    moves it after, the screen moves it first, and the box a name is placed by is
    rounded to twentieths of a unit where the dot stands. Not proven: anything in
