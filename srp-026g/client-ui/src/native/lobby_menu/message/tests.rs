@@ -332,19 +332,22 @@ fn an_important_message_goes_where_its_type_says() {
         let row = with(&row, "type", Some(kind.into()));
         Message::parse("add_important_message", &[row])
     };
-    use invitations::message::Kind;
+    use invitations::message::{Group, Kind, Message as Invitation};
     for (code, kind) in [
         (0, Kind::Friend),
-        (1, Kind::Squad),
-        (3, Kind::Clan),
-        (4, Kind::ClanTeam),
+        (1, Kind::Group(Group::Squad)),
+        (3, Kind::Group(Group::Clan)),
+        (4, Kind::Group(Group::ClanTeam)),
     ] {
-        let Ok(Message::Invitations(invitations::message::Message::Received(got))) = parse(code)
-        else {
-            panic!("{code}")
+        let (got, sender) = match parse(code) {
+            Ok(Message::Invitations(Invitation::Asked(request))) => (Kind::Friend, request.sender),
+            Ok(Message::Invitations(Invitation::Invited(invite))) => {
+                (Kind::Group(invite.group), invite.sender)
+            }
+            other => panic!("{code}: {other:?}"),
         };
-        assert_eq!((got.kind, got.kind.code()), (kind, code));
-        assert_eq!(got.sender, "[VG] Stalker");
+        assert_eq!((got, got.code()), (kind, code));
+        assert_eq!(sender, "[VG] Stalker");
     }
     use notifications::message::Message as Notification;
     assert!(matches!(

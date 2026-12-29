@@ -56,9 +56,16 @@ fn numbers(args: &[u32]) -> Vec<Value> {
 /// order of the arguments are those of `flash/lobby_menu/src`.
 fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
     use super::super::{
-        cards::message as card, clan::action as clan, friends::action as friend,
-        friends::message::Muted, invitations::message::Kind, matchmaking::action::Mode, rooms,
-        shell::message::Subsystem, skills::action as skill, workshop::action as shop,
+        cards::message as card,
+        clan::action as clan,
+        friends::action as friend,
+        friends::message::Muted,
+        invitations::message::{Group, Kind},
+        matchmaking::action::Mode,
+        rooms,
+        shell::message::Subsystem,
+        skills::action as skill,
+        workshop::action as shop,
     };
     let name = || "Stalker".to_owned();
     let said = || Value::from("Stalker");
@@ -190,7 +197,7 @@ fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
         (
             Action::Invitations(invitations::action::Action::Answer {
                 id: MessageId(9),
-                kind: Kind::Clan,
+                kind: Kind::Group(Group::Clan),
                 accept: false,
             }),
             "important_message_read",
