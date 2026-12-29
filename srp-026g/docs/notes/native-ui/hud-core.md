@@ -695,7 +695,9 @@ the window's middle in a node's units (`centre.rs`), the art's unnamed pieces
 on a frame (`pieces.rs`), and a text's width, its field's width and its
 authored look kept for later text (`writing.rs`). Since HC4: a node that
 multiplies what is under it, and in `Pen` a rectangle and two gradients
-(`blend.rs`, `fills.rs`).
+(`blend.rs`, `fills.rs`). Since HM5: the art's own colour in place of a tint
+(`authored.rs`), a node under all its siblings (`order.rs`), and the box of the
+art's pieces in a clip (`pieces.rs`).
 
 What they do not have yet and these parts need:
 
@@ -973,12 +975,8 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
    match, one map a metre off, an enemy's name in white. Not compared: the part
    of the Tab map under the prompt's box, until HC10. Not proven: anything in a
    game.
-   For HM5: a mode's own list is one more `Crowd` in `Map`, settled beside the
-   objects (`Pixel::kept_inside` is the edge rule). Who has a dot, and as what,
-   is `Seen::dots` and `Dot::of` alone: Faction Wars filters there. A ring or a
-   red mark goes into an `Icon`'s node, and the name stands over it when it is
-   written anew (`Scene::area_beside`). The own player has no icon: their ring
-   goes on `Map::arrow`. For HC7: `tab_list::Art::teams`.
+   The modes' marks are HM5's, in `maps/marks.rs`. For HC7:
+   `tab_list::Art::teams`.
 7. **HC7, the Tab list.** 1,350 / 800. Rows, order, squads, names only, the
    team names, the pointer on a row. HM6 adds the rankings. Depends on HC2,
    HC6 (its map), the fixed list, cut text. Compare: twenty players,
