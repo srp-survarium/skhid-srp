@@ -92,6 +92,8 @@ pub(crate) struct Clips<'a> {
     pub(crate) scales: Scales,
 }
 
+// The questions stay functions of their own: inside a caller that is compiled for size they would be too, and copy each matrix
+// a word at a time.
 impl<'r, 'a> Pose<'r, 'a> {
     pub fn new(clips: impl Iterator<Item = Playing<'a>>, scales: Scales, room: &'r mut Room) -> Self {
         let mut playing: Vec<Voice<'a>> = emptied(mem::take(&mut room.playing));
@@ -111,6 +113,7 @@ impl<'r, 'a> Pose<'r, 'a> {
     }
 
     /// Every bone's matrix against the object, for those who read it (0x3B2B40); the others' are left as they are.
+    #[inline(never)]
     #[optimize(speed)]
     pub fn against_object(&mut self, skeleton: &impl Skeleton, readers: Readers, out: &mut [Matrix]) {
         let Room { asked, order, unscaled, locals, .. } = &mut *self.room;
@@ -134,6 +137,7 @@ impl<'r, 'a> Pose<'r, 'a> {
 
     /// Visit just the matrices this query produces. A render cache cannot read
     /// the other slots, which may never have been initialized.
+    #[inline(never)]
     #[optimize(speed)]
     pub fn for_each_local(&mut self, skeleton: &impl Skeleton, readers: Readers, mut write: impl FnMut(usize, Matrix)) {
         let Room { asked, order, .. } = &mut *self.room;
@@ -145,6 +149,7 @@ impl<'r, 'a> Pose<'r, 'a> {
 
     /// As [`Pose::for_each_local`], for the picture alone: faster, and another matrix than a bullet meets by less than a
     /// hundredth of a millimetre at a metre. With the clips' scales it is the same.
+    #[inline(never)]
     #[optimize(speed)]
     pub fn for_each_shown(&mut self, skeleton: &impl Skeleton, readers: Readers, mut write: impl FnMut(usize, Matrix)) {
         if self.clips.scales == Scales::Mixed {
@@ -355,6 +360,7 @@ impl Local {
 }
 
 /// Matrices against their parents made matrices against the object, in place (0x3B2C90).
+#[inline(never)]
 #[optimize(speed)]
 pub fn against_object(skeleton: &impl Skeleton, readers: Readers, matrices: &mut [Matrix], room: &mut Room) {
     let Room { asked, .. } = room;

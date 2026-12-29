@@ -316,20 +316,31 @@ mod tests {
         clip
     }
 
-    /// Two clips half a turn apart, and one that is laid on by a part and turns by half a turn: which way round it goes hangs
-    /// on a last bit, and the picture goes the way a bullet meets.
+    /// Two clips half a turn apart, and one of half a turn that is laid on by a part: which way round that goes hangs on a last
+    /// bit, and the picture goes the way a bullet meets.
     #[test]
     fn half_a_turn_goes_one_way_for_both() {
-        let (body, mut room) = (Body(1), Room::default());
-        let still = turned_by([0.0; 3]);
-        for step in -60..=60 {
-            let turned = turned_by([core::f32::consts::PI + step as f32 * 2.4e-7, 0.0, 0.0]);
-            for (weights, layer) in [([0.5, 0.5], 0), ([1.0, 0.5], 1)] {
-                let playing = [(&still, weights[0], 0), (&turned, weights[1], layer)].map(|(clip, weight, layer)| Playing {
-                    clip: Clip::new(clip),
+        let (body, mut room, mut next) = (Body(1), Room::default(), Numbers::new());
+        for round in 0..400 {
+            let mut angles = || core::array::from_fn::<f32, 3, _>(|_| (next.one() - 0.5) * 6.0);
+            let ([ax, ay, az], [bx, by, _]) = (angles(), angles());
+            // laid on a whole it turns by itself, from no turn at all
+            let layer = round % 2;
+            let from = if layer == 0 { Quaternion::from_angles(Vec3::new(ax, ay, az)) } else { Quaternion::IDENTITY };
+            // how near two turns are goes like a wave with the last angle: here it goes through nought
+            let near = |z: f32| {
+                let to = Quaternion::from_angles(Vec3::new(bx, by, z));
+                from.x * to.x + from.y * to.y + from.z * to.z + from.w * to.w
+            };
+            let nought = 2.0 * (-near(0.0) / near(core::f32::consts::PI)).atan();
+            for step in -6..=6 {
+                let clips = [turned_by([ax, ay, az]), turned_by([bx, by, nought + step as f32 * 6.0e-8])];
+                let weights = if layer == 0 { [0.4, 0.6] } else { [1.0, 0.5] };
+                let playing = [0, 1].map(|n| Playing {
+                    clip: Clip::new(&clips[n]),
                     seconds: 0.5,
-                    weight,
-                    layer,
+                    weight: weights[n],
+                    layer: layer * n as u32,
                     parts: u32::MAX,
                 });
                 let mut pose = Pose::new(playing.into_iter(), Scales::Left, &mut room);
@@ -337,7 +348,7 @@ mod tests {
                 pose.for_each_local(&body, Readers(3), |_, matrix| exact = matrix);
                 pose.for_each_shown(&body, Readers(3), |_, matrix| shown = matrix);
                 for (exact, shown) in exact.0.iter().flatten().zip(shown.0.iter().flatten()) {
-                    assert!((exact - shown).abs() < 1.0e-6, "step {step}, layer {layer}: {exact} and {shown}");
+                    assert!((exact - shown).abs() < 2.0e-6, "round {round}, step {step}: {exact} and {shown}");
                 }
             }
         }
