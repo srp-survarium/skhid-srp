@@ -2625,8 +2625,9 @@ mod tests {
         );
         assert_eq!(account.kits[0].revision, revisions[0] + 1);
         assert_eq!(account.kits[1].revision, revisions[1] + 1);
+        // The kit without it gets a new revision too: its block has the same sets' skill points.
         for (kit, before) in account.kits.iter().zip(&revisions).skip(2) {
-            assert_eq!(kit.revision, *before);
+            assert_eq!(kit.revision, before + 1);
         }
 
         // The helmet next, the kit's last armour piece of the two.

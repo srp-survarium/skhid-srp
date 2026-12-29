@@ -1,0 +1,18 @@
+# Patch 427: the albedo target's two views (srgb_albedo_026g.asm): linear for
+# what replaces its texels, as stored for what blends into them. The formats,
+# the order of the targets and which view the blending draws take are
+# patch_026g.py's SRGB_ALBEDO. Only the decisions: the sites and the code.
+name = "srgb_albedo"
+patch = 427
+
+[[hook]]
+site = "render_target.views"
+source = "srgb_albedo_026g.asm"
+symbol = "srgb_albedo_target_views"
+limit = 256
+
+[[hook]]
+site = "render_target.shader_view"
+source = "srgb_albedo_026g.asm"
+symbol = "srgb_albedo_shader_view"
+limit = 256

@@ -23,6 +23,8 @@ PREFIX = 'gameplay/items/armour/boots'
 CLASSES = {'data_full', 'data_medium', 'data_long'}
 # Allowance for uneven cuff tops on either side, in metres.
 TOLERANCE = 0.02
+# floors() of the stock 0.26g game's 17 boots, for release/content_checks.py.
+STOCK_FLOORS = {'data_full': 0.17287716269493103, 'data_medium': 0.27387097477912903, 'data_long': 0.3404422104358673}
 
 
 @dataclass(frozen=True)
@@ -100,10 +102,18 @@ def model_paths(configs):
 
 
 def audit(native, effective):
+    return against(floors(native), effective)
+
+
+def floors(native):
+    """{class: the lowest shaft top of its native boots, in metres}."""
     stock = [native.boot(p) for p in native.boots()]
     if {b.kind for b in stock} != CLASSES:
         raise ValueError('native tree must contain all three boot classes')
-    floor = {kind: min(min(b.tops) for b in stock if b.kind == kind) for kind in CLASSES}
+    return {kind: min(min(b.tops) for b in stock if b.kind == kind) for kind in CLASSES}
+
+
+def against(floor, effective):
     rows = []
     for name in effective.boots():
         boot = effective.boot(name)

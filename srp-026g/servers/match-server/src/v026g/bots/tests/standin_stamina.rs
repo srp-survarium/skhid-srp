@@ -485,31 +485,40 @@ mod tests {
         assert_eq!(Rates::of(BotTier::Low, "no_such_weapon"), Rates::LIGHT);
     }
 
-    /// The bot's own reckoning at its kit's rates (`think.stamina_rates` kit, `bots::stamina::Rates::of_kit`) works
-    /// the body's rates: for each weapon, the first kit that has it (the kit these rates are of).
+    /// The bot's own reckoning at its issued kit's rates (`bots::stamina::Rates::issued`) works the body's rates but for the weight: the
+    /// body is weighed without its items' weight upgrades (`Loadout::weight`), the bot as its client weighs it. So its costs are never the
+    /// higher, and they are the body's with the upgrades off. For each weapon, the first kit that has it (the kit these rates are of).
     #[test]
-    fn the_bots_reckoning_at_its_kits_rates_is_the_bodys() {
+    fn the_bots_reckoning_at_its_kits_rates_is_the_bodys_but_for_the_weight_upgrades() {
         use crate::v026g::bots::stamina;
+        use survarium::v026g::loadouts::{KitSwitches, bot_profile};
 
         let roles = [BotRole::Camper, BotRole::Flanker, BotRole::Support, BotRole::Rusher];
-        for tier in BotTier::ALL {
-            let equipment = BotEquipment::of(tier, RusherKits::default());
-            let mut seen = Vec::new();
-            for role in roles {
-                let kits = bot_kits(equipment, role);
-                for (k, kit) in kits.iter().enumerate() {
-                    let Some(arms) = Arms::of_kit(equipment, role, k) else {
-                        continue;
-                    };
-                    let item = arms.primary.0.item;
-                    if seen.contains(&item) {
-                        continue;
+        for upgrades in [true, false] {
+            let _kit = KitSwitches { kit: true, upgrades }.scope();
+            for tier in BotTier::ALL {
+                let equipment = BotEquipment::of(tier, RusherKits::default());
+                let mut seen = Vec::new();
+                for role in roles {
+                    let profile = bot_profile(1, 0, role, equipment);
+                    for (k, kit) in profile.kits.iter().enumerate() {
+                        let Some(arms) = Arms::of_kit(equipment, role, k) else {
+                            continue;
+                        };
+                        let item = arms.primary.0.item;
+                        if seen.contains(&item) {
+                            continue;
+                        }
+                        seen.push(item);
+                        let body = Rates::of(tier, item);
+                        let bot = stamina::Rates::issued(&profile.items, kit);
+                        let at = format!("{tier:?} {role:?} {k} {item}, upgrades {upgrades}");
+                        assert_eq!(bot.regen(), body.regen, "{at}");
+                        for (bot, body) in [(bot.spend(), body.spend), (bot.jump(), body.jump)] {
+                            assert!(bot < body + 1e-3, "{at}: {bot} against {body}");
+                            assert!(upgrades || bot > body - 1e-3, "{at}: {bot} against {body}");
+                        }
                     }
-                    seen.push(item);
-                    let body = Rates::of(tier, item);
-                    let modifiers = bot_skills::bot_kit_modifiers(&kits, k);
-                    let bot = stamina::Rates::of_kit(kit, &modifiers);
-                    assert_eq!((bot.spend(), bot.regen(), bot.jump()), (body.spend, body.regen, body.jump), "{tier:?} {role:?} {k} {item}");
                 }
             }
         }

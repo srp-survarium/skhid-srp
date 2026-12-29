@@ -54,6 +54,9 @@ impl Action {
     pub const RETICLE_BRIGHTER: Action = Action(0x5F);
     pub const RETICLE_DIMMER: Action = Action(0x60);
     pub const RETICLE_PREVIOUS: Action = Action(0x61);
+    /// pump_weapon (patch 420's row of the moved action table,
+    /// item_hotkeys_026g.asm, default unbound 0): manual pump / dynamo crank.
+    pub const PUMP_WEAPON: Action = Action(0x62);
     /// The binder's answer for a key without an action (kNOTBINDED; the
     /// game's own test at 0x23FE39).
     pub const NONE: Action = Action(0x49);
@@ -143,6 +146,12 @@ impl ActionMask {
     /// their own head.
     pub const SUICIDE: ActionMask = ActionMask(1 << 24);
     pub const MELEE: ActionMask = ActionMask(1 << 27);
+    /// Patch 420: manual pressure pump / dynamo crank / ratchet wind-up.
+    /// Wire input emits `PUMP_CHORD` (`CHORD | 0b11_1110 << 14`); `artefact-carry` strips
+    /// `QUICK_USE` and preserves `PUMP` (bit 29) into `user.actions()`.
+    pub const PUMP: ActionMask = ActionMask(srp_validate::messages::PUMP);
+    pub const PUMP_QUICK: ActionMask = ActionMask(srp_validate::messages::PUMP_QUICK);
+    pub const PUMP_CHORD: ActionMask = ActionMask(srp_validate::messages::PUMP_CHORD);
     /// Patch 206: the second sight's switch, on the key's press only (bit
     /// 30, which the stock game neither sets nor reads;
     /// srp_validate::messages::SCOPE_NEXT).
@@ -207,6 +216,18 @@ impl<'t> InputHandler<'t> {
         // No weapon fields are read, even when it holds a different object.
         let held = unsafe { player.this.held_item()?.weapon() };
         Some(super::attachments::WeaponId::of(held))
+    }
+
+    /// Returns the raw `weapon_core` pointer when the local player currently holds a live weapon.
+    pub(super) fn live_held_weapon_raw(&self) -> Option<raw::Weapon> {
+        let player = self.live_player()?;
+        // SAFETY: vtable check verifies the held item is a live `weapon` / `weapon_core`.
+        unsafe {
+            let held = player.this.held_item()?;
+            let vt = super::world::read(held.vtable());
+            (vt == raw::image::WEAPON_VTABLE || vt == raw::image::WEAPON_CORE_VTABLE)
+                .then(|| held.weapon())
+        }
     }
 
     /// At `input_builder.end` (process_first_person_mode's epilogue).

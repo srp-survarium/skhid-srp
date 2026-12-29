@@ -89,7 +89,7 @@ impl BulletSegment {
     pub fn passes_within(self, point: WorldPoint, radius: Distance) -> bool {
         let mut along = 0.0;
         for k in 0..3 { along += (point.0[k] - self.origin.0[k]) * self.direction.0[k]; }
-        let t = along.clamp(0.0, self.length.0);
+        let t = along.max(0.0).min(self.length.0);
         WorldPoint(core::array::from_fn(|k| self.origin.0[k] + self.direction.0[k] * t)).within(point, radius)
     }
 }

@@ -17,6 +17,7 @@ mod exact;
 mod falls;
 mod fields;
 mod flights;
+mod opened_fire;
 mod overlaps;
 mod passes;
 mod pockets;
@@ -30,10 +31,10 @@ mod zones;
 use counters::*;
 pub(crate) use flights::StairFloors;
 
-/// What the topics share of the run: each body's feet at the last tick and its team.
+/// What the topics share of the run: each body's feet at the last tick and its crew.
 pub(super) struct RouteRun {
     pub(super) feet: Vec<Option<Vec3>>,
-    pub(super) teams: Vec<Option<u8>>,
+    pub(super) crews: Vec<Option<usize>>,
     /// Each body's walk at the last tick to an exact spot (`Motor::exact_end`).
     exact_was: Vec<bool>,
     /// Each body's pickup (the tick, the battery) while it carries.
@@ -131,14 +132,13 @@ fn topics(bodies: usize) -> Vec<Box<dyn RouteTopic>> {
         fix_floors_in_air(),
         fix_gaps(),
         Box::new(flights::Flights::new(bodies)),
-        foliage(),
-        grass(),
         held(),
         holder_stand_sight(),
         in_flight_holds(),
         keep_off(),
         ladder(),
         landings(),
+        leaves_asks(),
         life_start(),
         lifts(),
         link_times(),
@@ -149,6 +149,7 @@ fn topics(bodies: usize) -> Vec<Box<dyn RouteTopic>> {
         no_route(),
         off_floor_goals(),
         open_walks(),
+        Box::new(opened_fire::OpenedFire::new(bodies)),
         Box::new(overlaps::Overlaps::default()),
         Box::new(passes::Passes::new(bodies)),
         past_drop(),
@@ -203,7 +204,7 @@ impl RouteTally {
         Self {
             run: RouteRun {
                 feet: vec![None; bodies],
-                teams: vec![None; bodies],
+                crews: vec![None; bodies],
                 exact_was: vec![false; bodies],
                 carry_from: vec![None; bodies],
                 walk_off_from: vec![None; bodies],
@@ -217,8 +218,8 @@ impl RouteTally {
         for (place, body) in game.bodies.iter().enumerate() {
             let run = &mut self.run;
             let bot = bots.bots[place].as_ref();
-            if let Some(bot) = bot {
-                run.teams[place] = Some(bot.team);
+            if bot.is_some() {
+                run.crews[place] = Some(body.crew.index());
             }
             let before = std::mem::replace(&mut run.feet[place], body.alive.then_some(body.feet));
             let exact_now = bot.is_some_and(|bot| bot.motor.steering.exact_end.is_some());

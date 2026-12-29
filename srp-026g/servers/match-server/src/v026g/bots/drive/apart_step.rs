@@ -33,7 +33,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             // [#2081] No step apart onto an own or noticed enemy trap (`traps::step_keeps_clear`).
             let own = bot.features.traps.field.clone();
             let noticed = bot.features.traps.react.field().clone();
-            let ground = !held_off && tactics.clear_step_seeing(me.feet, to, time, bot.side, intent.objective, false);
+            let ground = !held_off && tactics.clear_step_seeing(me.feet, to, time, bot.map_side, intent.objective, false);
             let own_clear = traps::step_keeps_clear(&own, me.feet, to);
             let noticed_clear = traps::step_keeps_clear(&noticed, me.feet, to);
             if ground && !own_clear {
@@ -53,7 +53,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 decision.keys,
                 away,
                 [&own, &noticed],
-                (time, bot.side, intent.objective),
+                (time, bot.map_side, intent.objective),
             ));
         }
     }

@@ -59,6 +59,7 @@ order = 10
 [[hook]]
 site = "bullet.emitted"
 handler = "on_emitted"
+order = 0
 
 # a bullet's hit into its shooter's collector, after patch 167's (order 0)
 [[hook]]

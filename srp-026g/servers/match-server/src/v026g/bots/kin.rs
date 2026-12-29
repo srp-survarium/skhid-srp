@@ -325,12 +325,13 @@ impl Kinematics {
     /// of its keys, if it moved steadily under keys that have one.
     #[cfg(test)]
     fn level_of(&self, keys: u32, speed: f32) -> Option<f32> {
-        self.level_of_with(keys, speed, SpeedBonuses::default())
+        self.level_of_with(keys, speed, SpeedBonuses::default(), 0.0)
     }
 
-    /// [`Self::level_of`] accounting for per-place rev 76-78 movement bonuses.
-    pub(super) fn level_of_with(&self, keys: u32, speed: f32, bonuses: SpeedBonuses) -> Option<f32> {
-        self.level_raw_with(keys, speed, bonuses).filter(|level| (0.85..=1.15).contains(level))
+    /// [`Self::level_of`] accounting for per-place rev 76-78 movement bonuses, and without `term`, what the body carries adds to its
+    /// kit's own factor.
+    pub(super) fn level_of_with(&self, keys: u32, speed: f32, bonuses: SpeedBonuses, term: f32) -> Option<f32> {
+        self.level_raw_with(keys, speed, bonuses).map(|raw| raw - term).filter(|level| (0.85..=1.15).contains(level))
     }
 
     /// [A331] A world's speed over the desired one of its keys, with no band, the place's rev 76-78 movement bonuses counted: none

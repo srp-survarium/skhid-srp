@@ -193,6 +193,18 @@ impl Drop for Emitter {
 /// lets go of a looping scene sound (object_sound::remove 0x294A90).
 pub struct Voice(raw::SoundInstanceProxy);
 
+impl Voice {
+    /// # Safety
+    /// `proxy` holds one caller-owned reference.
+    pub(in crate::vostok) unsafe fn from_raw(proxy: raw::SoundInstanceProxy) -> Self {
+        Self(proxy)
+    }
+
+    pub(in crate::vostok) fn proxy(&self) -> raw::SoundInstanceProxy {
+        self.0
+    }
+}
+
 // SAFETY: its count is not atomic (single_threading_policy): a Voice is
 // kept in a patch's lock that only the game's thread takes, made and let go
 // there, as the game's own proxies are.

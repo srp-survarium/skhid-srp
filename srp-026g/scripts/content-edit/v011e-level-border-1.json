@@ -1,0 +1,11 @@
+{
+ "_about": "Vostok Radar Station (v0.11)'s level border (ported/v011e/level/03/level_border, in every v011e_level_03 and v011w_level_03 project) has one render surface, backsg, whose material_settings name no material, as 0.11e's own model has it: 0.26g's render_model_cook::query_materail_effects (0x124758) asks for the material 'nomaterial' in its place, which no archive has, and each load of the map logged two red lines (\"material not loaded: nomaterial\", \"material not loaded for ported/v011e/level/03/level_border.model/render : backsg\"). The surface is a 1.2 m by 1.8 m slab at y -14.5 to -14.25 (x -41.7 to -40.4, z -47.6 to -45.8), 14 m under the ground there (the terrain and every other surface near it are above y 0.19): the exporter's stand-in for the border, whose walls are its walker collision. It takes the material its mesh was textured with (source/texture_name ported/v011e/terrain/03_background_mountains; the same Maya scene's background_mountains model draws with that material, a static mesh of the same vertex layout in the same projects, so no other program is asked for). Nothing a player can see changes.",
+ "set_string": [
+  {
+   "file": "models/ported/v011e/level/03/level_border.model/settings",
+   "path": "material_settings/backsg/material_name",
+   "from": "",
+   "to": "ported/v011e/terrain/03_background_mountains"
+  }
+ ]
+}

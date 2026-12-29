@@ -5,6 +5,7 @@ package survarium.controls
    import scaleform.clik.constants.InvalidationType;
    import scaleform.clik.controls.OptionStepper;
    import scaleform.clik.events.ComponentEvent;
+   import scaleform.clik.events.InputEvent;
    import scaleform.clik.utils.Constraints;
    
    public class OptionStepperCyclic extends OptionStepper
@@ -50,8 +51,30 @@ package survarium.controls
          {
             constraints.addElement("textField2",this.textField2,Constraints.RIGHT);
          }
-         nextBtn.enabled = _newSelectedIndex + 1 < dataProvider.length;
-         prevBtn.enabled = _newSelectedIndex > 0;
+         this.arrows(_newSelectedIndex);
+      }
+      
+      // srp: a disabled stepper (a row that needs another, SrpNeeds) keeps both arrows and the keys
+      // off whatever its index, and the pointer, for its tip.
+      override public function set enabled(value:Boolean) : void
+      {
+         super.enabled = value;
+         mouseEnabled = true;
+         this.arrows(_newSelectedIndex);
+      }
+      
+      override public function handleInput(event:InputEvent) : void
+      {
+         if(enabled)
+         {
+            super.handleInput(event);
+         }
+      }
+      
+      private function arrows(index:int) : void
+      {
+         nextBtn.enabled = enabled && index + 1 < dataProvider.length;
+         prevBtn.enabled = enabled && index > 0;
       }
       
       override public function set selectedIndex(value:int) : void
@@ -61,8 +84,7 @@ package survarium.controls
             this.blink();
          }
          super.selectedIndex = value;
-         nextBtn.enabled = value + 1 < dataProvider.length;
-         prevBtn.enabled = value > 0;
+         this.arrows(value);
          this.updateLabel();
       }
       

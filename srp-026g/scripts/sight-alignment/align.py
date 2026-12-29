@@ -547,7 +547,7 @@ def export(args):
         f.write("\n")
     print(f"{args.out}: {len(edits['set_entry'])} checked model edit(s)")
     print(
-        "Add its edit row to release/content.tsv when accepting the correction, then use release/build-content."
+        "Add its edit row to release/content.tsv when accepting the correction, then use release/build."
     )
 
 

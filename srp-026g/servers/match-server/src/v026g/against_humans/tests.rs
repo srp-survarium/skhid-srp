@@ -20,6 +20,7 @@ fn places() -> Vec<Place> {
             team,
             bot: false,
             driven,
+            bot_identity: None,
         })
         .collect()
 }
@@ -34,7 +35,7 @@ fn kill(table: &mut Table, killer: u8, victim: u8, how: Death) {
 }
 
 fn fights(table: &Table) -> Vec<Option<AgainstHumans>> {
-    of(table.places(), &places())
+    of(table.places(), Sides::Teams, &places())
 }
 
 /// Alice kills Bob twice (once by a headshot) and Bob's bot five times;
@@ -90,9 +91,28 @@ fn a_human_and_a_bot_killed_in_the_same_two_seconds_are_told_apart() {
     let alice = AgainstHumans { kills: 1, melee_kills: 1, ..AgainstHumans::default() };
     let bob = AgainstHumans { deaths: 1, ..AgainstHumans::default() };
     assert_eq!(
-        of(read.deaths.as_deref().unwrap(), &places()),
+        of(read.deaths.as_deref().unwrap(), Sides::Teams, &places()),
         [Some(alice), Some(bob), None, None]
     );
+}
+
+/// Where each plays alone every other human is an enemy, and the bots still count for nothing.
+#[test]
+fn every_other_human_counts_where_each_plays_alone() {
+    let mut places = places();
+    for (place, roster) in places.iter_mut().enumerate() {
+        roster.team = srp_validate::own_side(place);
+    }
+    // Bob's bot of the other tests is a third human here.
+    places[usize::from(BOBS_BOT)].driven = false;
+    let mut table = Table::NONE;
+    kill(&mut table, ALICE, BOB, Death::default());
+    kill(&mut table, BOB, BOBS_BOT, Death::default());
+    kill(&mut table, ALICE, ALICES_BOT, Death::default());
+    let alice = AgainstHumans { kills: 1, ..AgainstHumans::default() };
+    let bob = AgainstHumans { kills: 1, deaths: 1, ..AgainstHumans::default() };
+    let third = AgainstHumans { deaths: 1, ..AgainstHumans::default() };
+    assert_eq!(of(table.places(), Sides::Own, &places), [Some(alice), Some(bob), Some(third), None]);
 }
 
 /// A death at no enemy human's hand is none of this: the world's and a
@@ -108,10 +128,10 @@ fn only_an_enemy_humans_kill_counts() {
     places.push(Place { team: 0, driven: false, account_id: 104, ..places[0].clone() });
     kill(&mut table, 4, ALICE, Death::default());
     kill(&mut table, ALICES_BOT, BOB, Death::default());
-    assert_eq!(of(table.places(), &places), [None; 5]);
+    assert_eq!(of(table.places(), Sides::Teams, &places), [None; 5]);
     // He kills Bob by a grenade: a kill of his, a death of Bob's.
     kill(&mut table, 4, BOB, Death { grenade: true, ..Death::default() });
     let killer = AgainstHumans { kills: 1, grenade_kills: 1, ..AgainstHumans::default() };
     let bob = AgainstHumans { deaths: 1, ..AgainstHumans::default() };
-    assert_eq!(of(table.places(), &places), [None, Some(bob), None, None, Some(killer)]);
+    assert_eq!(of(table.places(), Sides::Teams, &places), [None, Some(bob), None, None, Some(killer)]);
 }

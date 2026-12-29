@@ -22,7 +22,7 @@ use std::num::NonZeroU8;
 use serde_json::{Value, json};
 use session::v026g::persist::history::{BotMatch, KeptMode, Winner};
 use survarium::v026g::equipment_level::EquipmentLevel;
-use survarium::v026g::maps::{MapId, MatchMap, weather};
+use survarium::v026g::maps::{MapId, MatchMap, Sides, weather};
 use survarium::v026g::twist::LobbyMode;
 
 use super::named;
@@ -226,8 +226,8 @@ pub(super) fn boards<'a>(
         .collect()
 }
 
-/// The answer: every map the server's bots play (their order: Play vs
-/// Bots'), and any other the server offers ([`MatchMap`]) that a kept run
+/// The answer: every map of two teams the server's bots play (their order: Play vs
+/// Bots'; a match where every player is alone is no [`Run`]), and any other the server offers ([`MatchMap`]) that a kept run
 /// was on, each with its two lists (empty: no run yet); the revisions of all
 /// runs and every team size a match against bots can have, to filter by. A
 /// retired map has no board: its runs are on none.
@@ -240,7 +240,7 @@ pub(super) fn answer(
     let mut boards = boards(matches, filter, keep);
     // Visit the menu first, including its empty boards, then other playable maps with runs.
     let mut order = Vec::new();
-    for map in session::v026g::pvb::offered_maps() {
+    for map in session::v026g::pvb::offered_maps().filter(|map| map.mode.sides() == Sides::Teams) {
         let board = (map.level, LobbyMode::Plain(map.mode).number());
         boards.entry(board).or_default().map_ids.insert(map.id);
         order.push(board);
@@ -505,6 +505,7 @@ mod tests {
         let boards = answer["maps"].as_array().unwrap();
         let mut seen = BTreeSet::new();
         let offered: Vec<_> = session::v026g::pvb::offered_maps()
+            .filter(|map| map.mode.sides() == Sides::Teams)
             .map(|map| (map.level, map.mode.lobby_number()))
             .filter(|&key| seen.insert(key))
             .collect();

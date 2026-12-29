@@ -1,0 +1,21 @@
+////////////////////////////////////////////////////////////////////////////
+//	The editor's view of the LPV's geometry: its colour
+////////////////////////////////////////////////////////////////////////////
+/*
+	$DEFINES$:
+	CONFIG_VERTEX_INPUT_TYPE,
+*/
+
+#define STATIC_MESH_VERTEX_INPUT_LPV			1
+
+#include "material.h"
+#include "vertex_input.h"
+#include "gamma_correction.h"
+#include "light_ps_helper.h"
+
+float4 main(in vertex_output_struct input) : SV_Target
+{
+	material_parameters parameters = get_material_parameters(input);
+
+	return	float4( convert_from_linear_space( parameters.color.rgb ), 0.0f);
+}

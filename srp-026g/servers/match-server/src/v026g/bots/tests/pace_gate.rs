@@ -12,7 +12,7 @@ fn bot() -> Bots {
         0x417,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &[0, 1],
+        &[Side::FIRST, Side::SECOND],
         &[true, true],
         &[Some("flanker"), Some("rusher")],
         Arc::new(Tuning::default()),

@@ -212,6 +212,22 @@ impl<'t> ReloadEventState<'t> {
     /// ending the reload: its done byte is ours.
     pub fn commit(&self) {
         let Some(state) = self.state else { return };
+        // Patch 420: State 314 Bank 1 (handle index 4 or 6) on a mechanism weapon
+        // is a manual pump / dynamo crank / ratchet wind-up stroke, not a magazine swap.
+        // SAFETY: live magazine reload state on the game thread.
+        unsafe {
+            if let Some(weapon) = state.weapon()
+                && super::mechanism::snapshot(self._thread, weapon.address()).is_some()
+                && saved_pair(
+                    read(state.index_of_animation_to_wait()),
+                    read(state.animation_handles()),
+                    state.address(),
+                ) == Some(PairReload::Replace)
+            {
+                super::mechanism::commit_pump(self._thread, weapon.address());
+                return;
+            }
+        }
         let (mut unused, mut done) = (0u8, 0u8);
         // SAFETY: the state is a live magazine reload (from_raw); the bytes ours.
         unsafe { raw::engine_reload_commit(Some(state), &mut unused, &mut done) };
@@ -277,6 +293,19 @@ impl<'c, 't> ReloadLoad<'c, 't> {
             return false;
         }
         let thread = self.ctx.thread();
+        // Patch 420: State 314 Bank 1 on a mechanism weapon is a pump/crank stroke:
+        // skip native `load_magazine` completely (pressure already committed at the
+        // `reload_commit` apex) and replay `mov esi, [ecx+120h]`.
+        if super::mechanism::snapshot(thread, self.weapon.address()).is_some() {
+            // SAFETY: the reload owns both the handle table and its index.
+            let (index, handles) = unsafe {
+                (read(self.state.index_of_animation_to_wait()), read(self.state.animation_handles()))
+            };
+            if saved_pair(index, handles, self.state.address()) == Some(PairReload::Replace) {
+                self.ctx.set_reg(super::Reg::Esi, self.weapon.address());
+                return true;
+            }
+        }
         // SAFETY: at() holds the active state and its weapon through this call.
         let Some(holder) = (unsafe { pair_holder(thread, self.weapon) }) else { return false };
         // SAFETY: the reload owns both the handle table and its index.
@@ -416,6 +445,7 @@ pub struct ClipPick<'c, 't> {
     register: super::Reg,
     saved: Option<ReloadClip>,
     pair: Option<PairReload>,
+    pump_high: Option<bool>,
     loaded: u8,
 }
 
@@ -438,18 +468,34 @@ impl<'c, 't> ClipPick<'c, 't> {
             (read(state.index_of_animation_to_wait()), read(state.animation_handles()), read(state.weapon()?.loaded()))
         };
         let saved = saved_clip(index, handles, state.address());
-        let pair = match site {
+        let (pair, pump_high) = match site {
             // SAFETY: state 314 and its weapon are alive for both sites.
             PickSite::Magazine | PickSite::MagazineHands => unsafe {
-                pair_holder(ctx.thread(), state.weapon()?).map(|holder| {
-                    saved_pair(index, handles, state.address()).unwrap_or_else(|| {
-                        crate::second_sights::reload(ctx.thread(), &holder, None)
-                    })
-                })
+                let weapon = state.weapon()?;
+                let saved_bank = saved_pair(index, handles, state.address());
+                if super::mechanism::snapshot(ctx.thread(), weapon.address()).is_some() {
+                    let is_pump = match saved_bank {
+                        Some(PairReload::Replace) => true,
+                        Some(PairReload::Swap | PairReload::ReplaceEmpty | PairReload::Returned) => false,
+                        None => super::mechanism::wants_pump(ctx.thread(), weapon),
+                    };
+                    if is_pump {
+                        (Some(PairReload::Replace), Some(super::mechanism::pump_high_pressure(ctx.thread(), weapon.address())))
+                    } else {
+                        (Some(PairReload::Swap), None)
+                    }
+                } else {
+                    let pair = pair_holder(ctx.thread(), weapon).map(|holder| {
+                        saved_bank.unwrap_or_else(|| {
+                            crate::second_sights::reload(ctx.thread(), &holder, None)
+                        })
+                    });
+                    (pair, None)
+                }
             },
-            PickSite::Shells | PickSite::ShellHands => None,
+            PickSite::Shells | PickSite::ShellHands => (None, None),
         };
-        Some(ClipPick { ctx, register, saved, loaded, pair })
+        Some(ClipPick { ctx, register, saved, loaded, pair, pump_high })
     }
 
     /// At `reload.pick_empty`: 314's weapon clips, before this pick is saved.
@@ -487,7 +533,9 @@ impl<'c, 't> ClipPick<'c, 't> {
     /// empty take, ECX for the bank). The item at +164h follows (EAX).
     pub fn choose_magazine(self) {
         use super::Reg;
-        let empty = self.saved.unwrap_or_else(|| ReloadClip::of(self.loaded == 0));
+        let empty = self.saved.unwrap_or_else(|| {
+            self.pump_high.map_or_else(|| ReloadClip::of(self.loaded == 0), ReloadClip::of)
+        });
         match (self.register, self.pair) {
             (Reg::Ebx, Some(pair)) => {
                 self.ctx.set_reg(Reg::Ecx, u32::from(pair.second()));

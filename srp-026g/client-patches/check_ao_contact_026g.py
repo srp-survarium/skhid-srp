@@ -19,9 +19,9 @@ every import a failure, GetCurrentThreadId 1:
   frame with SSDO does; a vertex or geometry shader counts as a pixel shader does; the effects
   are only read.
 - `ssao.technique` (0x17DA44, mov [eax+5620h],ecx) to 0x17DA4A: the original stores the
-  technique it chose (0 at r_ambient_occlusion_quality 1, 1 at 2 and 3); the build stores 2 or 3
-  when the scene view's ao_radius (+28Ch) is 0 or more (the contact twins the compile adds), the
-  original's below 0 (the per-map switch) and for a NaN.
+  technique it chose (0 at r_ambient_occlusion_quality 1, 1 at 2 and 3). The build keeps 0 for
+  SSAO at every radius. For 2 and 3 without a bake, it stores 3 when the scene view's ao_radius
+  (+28Ch) is 0 or more and keeps 1 for a negative radius or NaN.
 - `ssao.parameters` (0x17DA8B, movss [esp+38h],xmm0) to 0x17DA91: ao_parameters as the pass sends
   it, the float4 at [esp+2Ch]; the build sends the radius's magnitude (a map switched off keeps
   0.26g's programs at its own radius), the rest the original's.
@@ -30,6 +30,8 @@ Everything else is the original's in both: the registers, the flags and the stac
 three sites (the begin_pass of each technique, the epilogue that adds the contact and
 0.11e pairs) and the neutral clear are checked against the original. check_v011w_render_026g.py
 runs that compiler and verifies the clear for marked and unmarked scenes.
+The three compilers also run whole, for the rounds the build appends (the contact
+pair, 0.11e's, the baked occlusion's draw).
 """
 import struct
 import sys
@@ -61,9 +63,11 @@ PASSES = (
     ("quality 2/3, School (v0.69)", 1, 0.75, 2.0),
     ("quality 1, a native map (1.29, 1.25)", 0, 1.29, 1.25),
     ("quality 1, a radius of 0", 0, 1.0, 0.0),
+    ("quality 2/3, a radius of 0", 1, 1.0, 0.0),
     ("quality 1, a map switched off (-1.25)", 0, 1.0, -1.25),
     ("quality 2/3, a map switched off (-1.5)", 1, 1.2, -1.5),
     ("quality 1, a radius that is no number", 0, 1.0, float("nan")),
+    ("quality 2/3, a radius that is no number", 1, 1.0, float("nan")),
 )
 # (what, r_ambient_occlusion_quality, r_ssdo, the scene view's ao_radius)
 DECODES = (
@@ -200,7 +204,7 @@ class Run:
             "stack pointer": emu.reg_read(UC_X86_REG_ESP) - SP,
         }
 
-    def decode(self, quality, ssdo, radius, ssao_passes, ssdo_pass):
+    def decode(self, quality, ssdo, radius, ssao_passes, ssdo_pass, temporal=None):
         emu = self.emu
         self.word(OPTIONS_SLOT, OPTIONS)
         emu.mem_write(OPTIONS + 0xEC, struct.pack("<I", quality))
@@ -218,6 +222,8 @@ class Run:
         regs = {UC_X86_REG_EAX: OPTIONS, UC_X86_REG_EBX: 0x11111101, UC_X86_REG_ECX: 0x55555555,
                 UC_X86_REG_EDX: 0x22222222, UC_X86_REG_ESI: 0, UC_X86_REG_EDI: 0x66666666,
                 UC_X86_REG_EBP: STAGE}
+        if temporal is not None:
+            self.word(SP + 0x14, bits(float(temporal)))
         out = self.run(DECODE, DECODE_PASS, regs, other_end=DOWNSAMPLE)
         out["effects"] = bytes(emu.mem_read(EFFECTS, EFFECTS_SIZE)) == made
         out["technique"] = struct.unpack("<I", bytes(emu.mem_read(DECODE_EFFECT + 0x5620, 4)))[0]
@@ -249,6 +255,32 @@ class Run:
         out = self.run(PARAMETERS, PARAMETERS_AFTER, regs)
         out["frame"] = bytes(emu.mem_read(SP, 0x40))
         return out
+
+
+def check_baked_rounds(original, built):
+    """Every round of the three compiles: the contact and 0.11e pairs, and the baked draw's own technique,
+    the game's spatial one with another program and the normal."""
+    import check_rain_v021d_026g as rig
+
+    stock, game = rig.Machine(original), rig.Machine(built)
+    rig.compile_stubs(stock)
+    rig.compile_stubs(game)
+    for caching in (1, 0):
+        native = rig.run_compile(stock, 0x1CE5D0, caching)
+        for _ in range(2):
+            techniques = rig.run_compile(game, 0x1CE5D0, caching)
+            assert techniques[:len(native)] == native and len(techniques) == 6
+        for entry, name in ((0x17E080, "baked_ao_resolve"), (0x17EBF0, "baked_ao_resolve_bent")):
+            native = rig.run_compile(stock, entry, caching)
+            for _ in range(2):
+                techniques = rig.run_compile(game, entry, caching)
+                assert techniques[:len(native)] == native and len(techniques) == 5
+                want = [(*e[:4], name, *e[5:]) if e[0] == "begin_pass" else e for e in native[2]]
+                plain = next(e for e in native[2] if e[2:3] == ("t_position",))
+                last = max(i for i, e in enumerate(want) if e[0] == "set_texture")
+                want.insert(last + 1, (*plain[:2], "t_normal", "$user$normal", *plain[4:]))
+                assert techniques[4] == want, (caching, hex(entry), techniques[4], want)
+    print("  ok the contact, 0.11e and baked rounds, compiled twice, with the shader cache on and off")
 
 
 def main():
@@ -297,7 +329,7 @@ def main():
     for what, chosen, saturation, radius in PASSES:
         was, now = stock_run.technique(chosen, saturation, radius), build_run.technique(chosen, saturation, radius)
         case(f"{what}: the original applies technique {chosen}", was["technique"] == chosen, was["technique"])
-        want = chosen + 2 if radius >= 0 else chosen
+        want = 3 if chosen == 1 and radius >= 0 else was["technique"]
         case(f"{what}: the build applies {want}", now["technique"] == want, now["technique"])
         for key in ("registers", "flags", "stack pointer", "frame"):
             case(f"{what}: the {key} as the original's", was[key] == now[key], f"{was[key]!r} / {now[key]!r}")
@@ -313,10 +345,11 @@ def main():
         for key in ("registers", "flags", "stack pointer"):
             case(f"{what}: ao_parameters' {key} as the original's", was[key] == now[key],
                  f"{was[key]!r} / {now[key]!r}")
+    check_baked_rounds(original, bytes(built))
     if failed:
         raise SystemExit(f"patch 240: {failed} failed")
-    print(f"patch 240: {len(PASSES)} passes: the contact twin (technique 2, 3) on a map whose ao_radius is 0 or more, "
-          f"0.26g's below 0 with the radius's magnitude sent; registers, flags and stack the original's; the "
+    print(f"patch 240: {len(PASSES)} passes: 0.26g's SSAO at every radius, contact HQ at higher settings "
+          f"with nonnegative radius, magnitude sent, registers, flags and stack the original's, the "
           f"compile's three sites hooked; {len(frames)} frames ({len(PROGRAMS)} sets of programs at {len(DECODES)} "
           f"settings): the half-resolution position pass drawn only when a shader of an SSAO technique, or of "
           f"the SSDO pass in a frame with SSDO, declares its texture")

@@ -8,6 +8,8 @@ Owner 2026-10-22. Keys the lobby movie takes itself (`LobbyMenu.lobbyKey`, `Room
 - **Up / Down** in the rooms list choose the room above or below; the list scrolls to it.
 - **Enter** in the rooms list or its PIN input joins the chosen room. Chat keeps
   Enter and the arrow keys even with an empty input or while sending a message (#4209).
+- **Enter** in [Upgrade](craft-menu.md) clicks **Upgrade** when both slots are ready and
+  the button is enabled. Press it again after the result appears for **Continue**.
 - **Enter** on the lobby's main screen presses Play:
   - only with no window open (no shop, equipment, rooms, craft, friends list, squad search,
     tournament, …) and not in a room or a room's queue;

@@ -20,7 +20,7 @@ pub(super) fn polls(m: &mut MatchBench, r: &mut Report) {
     let limit_s = m.played_s();
     let MatchBench {
         map: &MapBench { ref project, built_s, .. },
-        per_team, ref teams, ref bots, ref game, ref summary, ready_ms, ref mut times,
+        ref room, ref seats, ref bots, ref game, ref summary, ready_ms, ref mut times,
         worlds: Worlds { world_ms, worlds_waiting, world_bots, worlds_fed, world_bots_max, world_max_at, .. },
         ..
     } = *m;
@@ -48,7 +48,7 @@ pub(super) fn polls(m: &mut MatchBench, r: &mut Report) {
         );
     }
     eprintln!(
-        "{project} {per_team}v{per_team}: worlds every {world_ms} ms (1 s while a bot waits to see its body: {worlds_waiting} of them): {worlds_fed} handled by the bots in {:.1} ms of the thread's CPU ({:.1} µs a world, max {:.0} µs at {} ms: hurts/hits/stamina {:.0}, bodies {:.0}, facts {:.0} µs) = {:.3} ms a second of play",
+        "{project} {room}: worlds every {world_ms} ms (1 s while a bot waits to see its body: {worlds_waiting} of them): {worlds_fed} handled by the bots in {:.1} ms of the thread's CPU ({:.1} µs a world, max {:.0} µs at {} ms: hurts/hits/stamina {:.0}, bodies {:.0}, facts {:.0} µs) = {:.3} ms a second of play",
         world_bots.as_secs_f64() * 1e3,
         world_bots.as_secs_f64() * 1e6 / f64::from(worlds_fed.max(1)),
         world_bots_max.as_secs_f64() * 1e6,
@@ -64,7 +64,7 @@ pub(super) fn polls(m: &mut MatchBench, r: &mut Report) {
         let c = counted();
         let (runs, us) = (c[0][PLAN_RUNS] + c[1][PLAN_RUNS], c[0][PLAN_US] + c[1][PLAN_US]);
         eprintln!(
-            "{project} {per_team}v{per_team}: Breach planner {runs} runs in {:.1} ms of the thread's CPU = {:.2} µs a world, {:.3} ms a second of play",
+            "{project} {room}: Breach planner {runs} runs in {:.1} ms of the thread's CPU = {:.2} µs a world, {:.3} ms a second of play",
             us as f64 / 1000.0,
             us as f64 / f64::from(worlds_fed.max(1)),
             us as f64 / 1000.0 / f64::from(limit_s.max(1)),
@@ -72,7 +72,7 @@ pub(super) fn polls(m: &mut MatchBench, r: &mut Report) {
     }
     // [threat.clear_by_look] Teammates within reach of a spot asked whether it is empty who faced away.
     eprintln!(
-        "{project} {per_team}v{per_team}: spot looks: teammates facing away {}",
+        "{project} {room}: spot looks: teammates facing away {}",
         crate::v026g::bots::threat::look_tally::away()
     );
     // [PL1] The cover Trades' spot searches and ends (the server's match-end line), and the two PL1 bench rows.
@@ -80,30 +80,30 @@ pub(super) fn polls(m: &mut MatchBench, r: &mut Report) {
         use crate::v026g::bots::group::{Count, counted};
         let c = counted();
         eprintln!(
-            "{project} {per_team}v{per_team}: cover Trades: {}; mate unknown {}, no cover at the take {}",
+            "{project} {room}: cover Trades: {}; mate unknown {}, no cover at the take {}",
             bots.cover_trade_report(),
             c[Count::CoverMateUnknown as usize],
             c[Count::NoCoverAtTake as usize],
         );
     }
     eprintln!(
-        "{project} {per_team}v{per_team}: pull walk ticks a poll: max {}",
+        "{project} {room}: pull walk ticks a poll: max {}",
         mapdata::grid::controlled::pull_walk_ticks_max_take()
     );
     // [A388] The client's walker's bytes (the game's shapes with `grid.walker_shapes`, else the walker triangles).
     eprintln!(
-        "{project} {per_team}v{per_team}: client walker bytes {}",
+        "{project} {room}: client walker bytes {}",
         bots.tactics.as_ref().map_or(0, |t| t.world.grid.client_walker_bytes())
     );
     eprintln!(
-        "{project} {per_team}v{per_team}: world built in {built_s:.2} s, map_ready {ready_ms:.1} ms ({summary})\n  \
+        "{project} {room}: world built in {built_s:.2} s, map_ready {ready_ms:.1} ms ({summary})\n  \
          {limit_s} s of play: bots {:.1} ms a second = {:.2} % of a core; per bot {:.3} %\n  \
          poll µs p50 {:.0}, p99 {:.0}, p99.9 {:.0}, max {:.0}; {} polls\n  \
          parts: view {:.0} %, commander {:.0} %, think {:.0} %, ticks {:.0} %; worst µs view {:.0}, commander {:.0}, think {:.0}, ticks {:.0}\n  \
          rays {:.1} per bot a second; kills {kills}, shots {}, hits {}, team hits {}, team kills {}",
         total * 1e3 / limit_s as f64,
         total * 100.0 / limit_s as f64,
-        total * 100.0 / limit_s as f64 / teams.len() as f64,
+        total * 100.0 / limit_s as f64 / seats.len() as f64,
         at(0.5),
         at(0.99),
         at(0.999),
@@ -117,7 +117,7 @@ pub(super) fn polls(m: &mut MatchBench, r: &mut Report) {
         times.worst[1],
         times.worst[2],
         times.worst[3],
-        rays as f64 / teams.len() as f64 / limit_s as f64,
+        rays as f64 / seats.len() as f64 / limit_s as f64,
         game.shots,
         game.hits,
         game.team_hits,

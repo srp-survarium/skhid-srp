@@ -1,0 +1,18 @@
+// 0.21d: no resolve yet, the frame encoded as it is (0.26g's SRAA came later)
+
+#include "common.h"
+#include "gamma_correction.h"
+#include "gbuffer.h"
+
+Texture2D	t_frame_color;
+
+struct v2p_post_process_sraa
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float4 main( v2p_post_process_sraa I ) : SV_TARGET
+{
+	return	float4( convert_from_linear_space( t_frame_color.SampleLevel( s_accumulator, I.tc, 0 ).rgb ), 0.f );
+}

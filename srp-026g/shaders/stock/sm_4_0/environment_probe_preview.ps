@@ -1,0 +1,31 @@
+// 0.26g: the editor's probe preview: the specular cube at preview_mip_index (the diffuse one bound
+// and all but unread), gamma-encoded
+#include "common.h"
+#include "gamma_correction.h"
+
+uniform int		preview_mip_index;
+
+TextureCube		t_probe_cubemap;
+TextureCube		t_probe_cubemap_diffuse;
+
+struct v2p_probe_preview
+{
+	float4	hpos		: SV_Position;
+	float3	reflection	: TEXCOORD0;
+	float3	normal		: TEXCOORD1;
+	float3	position	: TEXCOORD2;
+};
+
+float3 rgbm( float4 c )
+{
+	c			*= c;
+	return		c.rgb/c.a;
+}
+
+float4 main( v2p_probe_preview I ) : SV_Target
+{
+	float3	direction	= normalize( I.reflection );
+	float3	diffuse		= rgbm( t_probe_cubemap_diffuse.SampleLevel( s_material1, direction, preview_mip_index ) );
+	float3	specular	= rgbm( t_probe_cubemap.SampleLevel( s_material1, direction, preview_mip_index ) );
+	return	float4( convert_from_linear_space( specular*0.25f + diffuse*0.25f*0.00001f ), 0.0f );
+}

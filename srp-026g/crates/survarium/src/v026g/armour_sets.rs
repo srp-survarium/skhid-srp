@@ -32,6 +32,7 @@ use super::localization::{Language, Localization};
 use super::modifications::{self, MODIFIER_ADD, Modifications};
 use srp_modifier_kinds::{SET_MODIFIER, SetLine, SetLines, SrpModifier};
 use super::skills::{self, MODIFIERS, slot_modifier};
+use super::ui_properties::{self, UiProperties};
 
 /// Its path in the game's files.
 pub const PATH: &str = "gameplay/srp/sets.options";
@@ -744,6 +745,10 @@ pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
     files: &F,
 ) -> Result<[(&'static str, String); 3], GameDataError> {
     let (sets, modifications) = ArmourSets::of_files(files)?;
+    let path = ui_properties::PATH;
+    let properties = UiProperties::parse(
+        files.file(path).ok_or_else(|| GameDataError(format!("no {path}")))?,
+    ).map_err(|cause| GameDataError(format!("{path}: {cause}")))?;
     let mut members = String::from("dict_id\tset\tslot\tcovers\n");
     for (&dict_id, member) in &sets.members {
         let set = &sets.sets[member.set];
@@ -757,7 +762,7 @@ pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
     }
     let mut names = String::from("set\tpieces\ttree\tpoints\n");
     let mut lines = String::from(
-        "list\tset:String\tid:int\ticon:int\tprop:int\tvalue:String\tindex:int\tadd:String\n",
+        "list\tset:String\tid:int\ticon:int\tprop:int\tvalue:String\tvalueText:String\tindex:int\tadd:String\n",
     );
     for set in &sets.sets {
         let ids: Vec<String> = set
@@ -772,8 +777,12 @@ pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
                 .modification(line.modification)
                 .expect("a bonus line is a modification of the table")
                 .shown;
+            let property = properties.get(shown.property).ok_or_else(|| {
+                GameDataError(format!("{path}: missing property {} of set {}", shown.property, set.key))
+            })?;
+            let text = property.rule.as_ref().map_or("", |rule| rule.value_text.as_str());
             lines.push_str(&format!(
-                "rows\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                "rows\t{}\t{}\t{}\t{}\t{}\t{text}\t{}\t{}\n",
                 set.key,
                 line.modification,
                 shown.icon,

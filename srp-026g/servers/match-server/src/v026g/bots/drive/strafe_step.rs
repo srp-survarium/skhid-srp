@@ -34,7 +34,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     }
     let stepped = stepped.filter(|_| !bot.motor.steering.precise.holds_line());
     if let Some(keys) = stepped.filter(|_| over.strafe != 0 && !using) {
-        let (side, objective) = (bot.side, intent.objective);
+        let (side, objective) = (bot.map_side, intent.objective);
         // [#2081] No side step onto an own or noticed enemy trap (`traps::step_keeps_clear`).
         let own = bot.features.traps.field.clone();
         let noticed = bot.features.traps.react.field().clone();

@@ -234,7 +234,7 @@ class Build(unittest.TestCase):
         self.assertEqual(dry.returncode, 0, said)
         self.assertIn("signed by release/signing-test.pub's key", said)
         self.assertIn(f"skhid-dht put {self.public.read_text().strip()} 'skhid-newest 1' 59 ", said)
-        # The built commit's key (release.sh's --public-key) alone, not the checkout's.
+        # The built commit's key (release/publish's --public-key) alone, not the checkout's.
         _, other = make_key(self.root, 'other')
         for key, code in ((self.public, 0), (other, 1)):
             given = subprocess.run(['bash', str(release / 'publish-dht'), '--dry-run', '--public-key', str(key), str(torrent)],

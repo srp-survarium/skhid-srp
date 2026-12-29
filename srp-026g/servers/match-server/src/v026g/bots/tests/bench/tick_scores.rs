@@ -6,7 +6,7 @@ use super::tick::{Tick, attacking, holder, play_of};
 /// The step's kills and deaths, by the play and the team.
 pub(super) fn scores(m: &mut MatchBench, t: &mut Tick) {
     let MatchBench {
-        ref teams, ref bots, ref game, ref mut push,
+        ref seats, ref bots, ref game, ref mut push,
         by: ByPlay { ref mut by_play, ref mut by_team, ref mut deaths_by, .. },
         collects: Collects {
             ref mut collect_crowd_deaths, ref mut collect_held_deaths, ref mut collect_held_crowd_deaths,
@@ -19,7 +19,7 @@ pub(super) fn scores(m: &mut MatchBench, t: &mut Tick) {
     let push = push.as_mut().unwrap();
     let Tick { ref stats_before, .. } = *t;
     for (place, (now, before)) in game.stats.iter().zip(stats_before).enumerate() {
-        push.stats(place, teams[place], now.0 - before.0, now.1 - before.1);
+        push.stats(place, seats[place].crew, now.0 - before.0, now.1 - before.1);
         let detour = threat::rounded_within(place, game.tick, 15_000);
         if bots.bots[place].is_some() && game.bodies[place].alive {
             *bot_ticks += 1;
@@ -31,7 +31,7 @@ pub(super) fn scores(m: &mut MatchBench, t: &mut Tick) {
                 *detour_deaths += now.1 - before.1;
             }
         }
-        let side = &mut by_team[usize::from(teams[place])];
+        let side = &mut by_team[seats[place].crew.index()];
         if now.0 > before.0 {
             by_play.entry(play_of(bots, place)).or_default()[2] += now.0 - before.0;
             if attacking(bots, place) {
@@ -41,7 +41,7 @@ pub(super) fn scores(m: &mut MatchBench, t: &mut Tick) {
         if now.1 > before.1 {
             by_play.entry(play_of(bots, place)).or_default()[3] += now.1 - before.1;
             *deaths_by
-                .entry(format!("{}/{}", play_of(bots, place), teams[place]))
+                .entry(format!("{}/{}", play_of(bots, place), seats[place].crew.index()))
                 .or_default() += now.1 - before.1;
             let lying = bots.bots[place]
                 .as_ref()
@@ -57,17 +57,17 @@ pub(super) fn scores(m: &mut MatchBench, t: &mut Tick) {
                     _ => None,
                 });
             let crowded = lying.is_some_and(|at| {
-                let team = game.bodies[place].team;
+                let side = game.bodies[place].side;
                 game.bodies
                     .iter()
                     .filter(|b| {
-                        b.alive && b.team != team && b.feet.distance_xz(at) < 25.0
+                        b.alive && b.side != side && b.feet.distance_xz(at) < 25.0
                     })
                     .count()
                     >= 4
             });
             if crowded {
-                collect_crowd_deaths[usize::from(teams[place])] +=
+                collect_crowd_deaths[seats[place].crew.index()] +=
                     now.1 - before.1;
             }
             let held = lying.is_some_and(|at| {
@@ -81,7 +81,7 @@ pub(super) fn scores(m: &mut MatchBench, t: &mut Tick) {
                 })
             });
             if held && let Some(at) = lying {
-                let team = usize::from(teams[place]);
+                let team = seats[place].crew.index();
                 let n = now.1 - before.1;
                 let off = game.bodies[place].feet.distance_xz(at);
                 collect_held_dist[usize::from(off > 3.0) + usize::from(off > 10.0)] +=
@@ -106,14 +106,14 @@ pub(super) fn scores(m: &mut MatchBench, t: &mut Tick) {
                     off.round() as i32,
                     i32::from(held),
                     i32::from(seen),
-                    i32::from(teams[place]),
+                    seats[place].crew.index() as i32,
                 ]);
             }
             if attacking(bots, place) {
                 side[4] += u64::from(now.1 - before.1);
             }
             if holder(bots, place) {
-                holder_deaths[usize::from(teams[place])] += now.1 - before.1;
+                holder_deaths[seats[place].crew.index()] += now.1 - before.1;
             }
         }
     }
@@ -121,9 +121,12 @@ pub(super) fn scores(m: &mut MatchBench, t: &mut Tick) {
 
 /// The step's shots and thefts to the tallies that follow them.
 pub(super) fn raids(m: &mut MatchBench, t: &mut Tick) {
-    let MatchBench { ref bots, ref mut game, ref mut fight, ref mut raids, ref mut routes, ref mut push, .. } = *m;
+    let MatchBench { ref bots, ref mut game, ref mut fight, ref mut lone, ref mut raids, ref mut routes, ref mut push, .. } = *m;
     let (routes, push) = (routes.as_mut().unwrap(), push.as_mut().unwrap());
     for fact in std::mem::take(&mut game.shot_facts) {
+        if let Some(lone) = lone {
+            lone.shot(&fact);
+        }
         fight.shot(fact);
     }
     fight.sample(game, game.tick);
@@ -133,6 +136,14 @@ pub(super) fn raids(m: &mut MatchBench, t: &mut Tick) {
     push.tick(bots);
     super::super::route_twins::tick(game.tick, |place| game.bodies.get(place).map(|b| (b.feet, b.alive)));
     t.thieves = thieves;
+}
+
+/// A match of lone players' own counts, after the step's shots were given to them ([`raids`]).
+pub(super) fn lone_players(m: &mut MatchBench, _: &mut Tick) {
+    let MatchBench { ref bots, ref game, ref mut lone, .. } = *m;
+    if let Some(lone) = lone {
+        lone.tick(game, bots);
+    }
 }
 
 /// The harm count of the pair rules: ticks a pair's two bodies are alive more than 60 m apart.
@@ -156,7 +167,7 @@ pub(super) fn storeys(m: &mut MatchBench, _: &mut Tick) {
         for bot in bots.bots.iter().flatten() {
             let body = &game.bodies[bot.place];
             if let Some(node) = body.alive.then(|| grid.locate(body.feet, 0.6)).flatten() {
-                let team = usize::from(bot.team).min(1);
+                let team = column(bot.side);
                 on_floor_s[team] += 1;
                 upper_s[team] += u32::from(super::super::upper::storey_under(grid, node).is_some());
             }
@@ -180,7 +191,7 @@ pub(super) fn perches(m: &mut MatchBench, _: &mut Tick) {
 /// The container holders at their posts, the thefts from them, and a need of one with none.
 pub(super) fn holders(m: &mut MatchBench, t: &mut Tick) {
     let MatchBench {
-        ref teams, ref bots, ref game, clock, ref mut events,
+        ref seats, ref bots, ref game, clock, ref mut events,
         holders: Holders { ref mut holder_ticks, ref mut holder_post_ticks, ref mut holder_thefts, ref mut unheld_ticks, .. },
         ..
     } = *m;
@@ -191,16 +202,16 @@ pub(super) fn holders(m: &mut MatchBench, t: &mut Tick) {
         if !body.alive || !holder(bots, bot.place) {
             continue;
         }
-        let team = usize::from(bot.team);
+        let team = column(bot.side);
         holding[team] = true;
         holder_ticks[team] += 1;
-        let home = game.containers.iter().find(|c| usize::from(c.0) == team);
+        let home = game.containers.iter().find(|c| team_of(c.0) == team);
         if home.is_some_and(|c| body.feet.distance_xz(c.1) <= 22.0) {
             holder_post_ticks[team] += 1;
         }
     }
     for &place in thieves {
-        let robbed = 1 - usize::from(teams[place]);
+        let robbed = 1 - team_of(seats[place].side);
         holder_thefts[robbed] += u32::from(holding[robbed]);
         events.theft(clock, place, robbed, holding[robbed]);
     }
@@ -211,9 +222,9 @@ pub(super) fn holders(m: &mut MatchBench, t: &mut Tick) {
         let home = game.batteries.iter().any(|b| {
             matches!(*b, Lying::Home(id)
                 if game.containers.get(usize::from(id))
-                    .is_some_and(|c| usize::from(c.0) == team))
+                    .is_some_and(|c| team_of(c.0) == team))
         });
-        if !held && home && bots.teams[team].knowledge.stolen.thefts_match > 0 {
+        if !held && home && bots.sides.of(Side::of_byte(team as u8)).knowledge.stolen.thefts_match > 0 {
             unheld_ticks[team] += 1;
         }
     }
@@ -221,16 +232,16 @@ pub(super) fn holders(m: &mut MatchBench, t: &mut Tick) {
 
 /// The steals by play, and the bots on an attack.
 pub(super) fn attacks(m: &mut MatchBench, t: &mut Tick) {
-    let MatchBench { ref teams, ref bots, ref game, by: ByPlay { ref mut by_play, ref mut by_team, .. }, .. } = *m;
+    let MatchBench { ref seats, ref bots, ref game, by: ByPlay { ref mut by_play, ref mut by_team, .. }, .. } = *m;
     let Tick { ref thieves, .. } = *t;
     for &place in thieves {
         by_play.entry(play_of(bots, place)).or_default()[4] += 1;
-        by_team[usize::from(teams[place])][5] += 1;
+        by_team[seats[place].crew.index()][5] += 1;
     }
     let mut on_attack = [0u64; 2];
     for bot in bots.bots.iter().flatten() {
         if game.bodies[bot.place].alive && attacking(bots, bot.place) {
-            on_attack[usize::from(bot.team)] += 1;
+            on_attack[column(bot.side)] += 1;
         }
     }
     for (side, n) in by_team.iter_mut().zip(on_attack) {
@@ -252,7 +263,7 @@ pub(super) fn carriers(m: &mut MatchBench, _: &mut Tick) {
     *carrier_kills_read = game.carrier_kills.len();
     for (shooter, carrier) in new_carrier_kills {
         *carrier_kills.entry(play_of(bots, shooter)).or_default() += 1;
-        carriers_killed[usize::from(game.bodies[carrier].team)] += 1;
-        carrier_deaths.add(game.bodies[shooter].team, &game.bodies[carrier]);
+        carriers_killed[game.bodies[carrier].crew.index()] += 1;
+        carrier_deaths.add(game.bodies[shooter].side, &game.bodies[carrier]);
     }
 }

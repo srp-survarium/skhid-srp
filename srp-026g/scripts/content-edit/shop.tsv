@@ -33,6 +33,9 @@ decals_5_1/not_sold	the red star (Soviet)
 decals_5_2/not_sold	the coat of arms of Russia
 decals_5_4/not_sold	the coat of arms of Belarus
 socom16/not_sold	a weapon of no faction, not on sale
+wpn_metro_railgun/not_sold	experimental workshop weapon, hidden from the store
+wpn_metro_flamethrower/not_sold	experimental workshop weapon, hidden from the store
+wpn_metro_gatling/not_sold	experimental workshop weapon, hidden from the store
 repair_voucher/not_sold	the repair kit: vouchers but the drop card are gone (2026-11-08)
 rename_account_voucher/not_sold	the rename voucher: a rename is paid in silver (2026-11-08)
 premium_voucher_1d/not_sold	the one-day premium voucher: gone (2026-11-08)

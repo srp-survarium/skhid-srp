@@ -103,6 +103,7 @@ RETICLE = [
     ("reticle_brighter", 0x5F, 5, 0, 0x9FDA60),
     ("reticle_dimmer", 0x60, 5, 0, 0x9FDA58),
     ("reticle_previous", 0x61, 5, 0, 0x9FDA68),
+    ("pump_weapon", 0x62, 5, 0, 0),
 ]
 SCOPE_NEXT = ("scope_next", 0x5A, 0x9FDCC8)
 PTT_ALL = ("ptt_all", 0x5B, 0x9FDD30)                # patch 66's push-to-talk of the radio to all, kind 8, kI
@@ -360,7 +361,7 @@ def main():
         want = row(stock, x)
         return y and row(patched, y) == built_row(want)
     report(all(same(i, x, y) for i, (x, y) in enumerate(zip(a[:0x48], b)))
-           and all(b[action] == at[action] for action in new) and not any(b[0x48:0x4A]) and not any(b[0x62:])
+           and all(b[action] == at[action] for action in new) and not any(b[0x48:0x4A]) and not any(b[0x63:])
            and all(actions <= y < actions + 20 * ROWS for y in b if y)
            and game_place(b_bytes, BINDINGS) == 0x12345678 and b_bytes[12 * BINDINGS + 4:] == b"\x5a" * (0x600 - 12 * BINDINGS - 4)
            and game_place(a_bytes, 0x48) == 0x12345678 and a_bytes[0x364:] == b"\x5a" * (0x600 - 0x364),

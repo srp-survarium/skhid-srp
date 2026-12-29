@@ -845,6 +845,7 @@ fn place(player: &Player<'_>, own: WeaponSlot, cook: CookId, slot: WeaponSlot, i
                 // 0x1c0ebd31 had seed 1 against a kept copy's): as a spawn's.
                 let (place, kit, time) = (read(p.place()), read(p.kit()), read(p.time()));
                 new_life(w);
+                super::mechanism::reset_weapon(player.thread, w.address(), None);
                 // Unworn: its wear is the donor's profile's in a game that
                 // saw the death, the static info's in one that joined after
                 // (a pickup waiting for its switch is not in the world).
@@ -1023,6 +1024,23 @@ unsafe fn new_life(w: raw::Weapon) {
         *w.auto_reload() = 0;
         super::world::write_floats::<4>(w.recoil(), [0.0; 4]);
         *w.state_60c() = u32::MAX;
+    }
+}
+
+/// The kit's two guns as a new life leaves them, and as a fresh pick is
+/// ([`new_life`], and a Metro gun's pressure and heat).
+///
+/// # Safety
+/// `inventory` is live, its guns in no use (their player out of the world).
+pub(super) unsafe fn renew_guns(thread: &Thread, inventory: raw::Inventory) {
+    for slot in [WeaponSlot::First, WeaponSlot::Second] {
+        unsafe {
+            if let Some(gun) = weapon_in(inventory, slot) {
+                let w = gun.weapon();
+                new_life(w);
+                super::mechanism::reset_weapon(thread, w.address(), None);
+            }
+        }
     }
 }
 

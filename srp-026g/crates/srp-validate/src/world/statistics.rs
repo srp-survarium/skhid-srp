@@ -33,9 +33,11 @@
 //!
 //! After the tail, what exe patch 165 counts beside the statistics
 //! ([`Counted`]): the per-weapon counts ([`Weapons`], their layout and
-//! domains in `weapons.rs`), then who killed whom ([`Deaths`], `deaths.rs`).
-//! A world of a game that keeps none ends with the tail; one of a game of
-//! before the deaths, with the weapons.
+//! domains in `weapons.rs`), then who killed whom ([`Deaths`], `deaths.rs`);
+//! last what the places that are out of the match left behind (exe patch
+//! 425; [`Notes`], `departed.rs`: what does not read there refuses nothing). A world of a game that keeps none ends
+//! with the tail; one of a game of before the deaths, with the weapons; one
+//! of a game of before the last, with the deaths.
 //!
 //! The domains, each read once:
 //!
@@ -73,6 +75,7 @@
 use core::num::{NonZeroU8, NonZeroU32};
 
 use super::deaths::{self, Deaths};
+use super::departed::Notes;
 use super::weapons::{self, Totals, Weapons};
 use super::{Context, Section, battery_records};
 use crate::reader::{Reader, Short};
@@ -528,25 +531,30 @@ impl Tail {
     }
 }
 
-/// What a game counts beside the statistics and writes after their tail
-/// (exe patch 165): the per-weapon counts, then who killed whom.
+/// What a game keeps beside the statistics and writes after their tail:
+/// the per-weapon counts, then who killed whom (exe patch 165), then what
+/// the places that are out of the match left behind (exe patch 425).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Counted<'a> {
     weapons: Weapons<'a>,
     deaths: Option<Deaths<'a>>,
+    departed: Notes<'a>,
 }
 
 impl<'a> Counted<'a> {
     /// What follows the tail in `rest`, to the section's exact end, of a
     /// match of `places` places; else the block that does not read
-    /// ("weapons", "deaths") and why. `Ok(None)`: no bytes, the world of a
-    /// game that counts nothing.
+    /// ("weapons", "deaths") and why; never for what stands after the two
+    /// ([`Notes::Unread`]). `Ok(None)`: no bytes, the world of a game that
+    /// counts nothing.
     pub fn read(rest: &'a [u8], places: usize) -> Result<Option<Self>, (&'static str, weapons::Fault)> {
         let Some((weapons, rest)) = Weapons::read(rest, places).map_err(|fault| ("weapons", fault))? else {
             return Ok(None);
         };
-        let deaths = Deaths::read(rest, places).map_err(|fault| ("deaths", fault))?;
-        Ok(Some(Self { weapons, deaths }))
+        let Some((deaths, rest)) = Deaths::read(rest, places).map_err(|fault| ("deaths", fault))? else {
+            return Ok(Some(Self { weapons, deaths: None, departed: Notes::None }));
+        };
+        Ok(Some(Self { weapons, deaths: Some(deaths), departed: Notes::read(rest, places) }))
     }
 
     pub fn weapons(&self) -> Weapons<'a> {
@@ -556,6 +564,11 @@ impl<'a> Counted<'a> {
     /// Who killed whom; `None`: the world of a game of before the table.
     pub fn deaths(&self) -> Option<Deaths<'a>> {
         self.deaths
+    }
+
+    /// What the places that are out left behind.
+    pub fn departed(&self) -> Notes<'a> {
+        self.departed
     }
 }
 
@@ -706,6 +719,12 @@ impl<'a> Statistics<'a> {
     /// keeps none.
     pub fn deaths(&self) -> Option<Deaths<'a>> {
         self.counted.and_then(|counted| counted.deaths)
+    }
+
+    /// What the places that are out of the match left behind (exe patch
+    /// 425).
+    pub fn departed(&self) -> Notes<'a> {
+        self.counted.map_or(Notes::None, |counted| counted.departed)
     }
 }
 

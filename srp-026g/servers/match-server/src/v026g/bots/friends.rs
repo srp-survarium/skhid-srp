@@ -266,7 +266,7 @@ const TOUCH_HEIGHT_M: f32 = 1.0;
 
 /// `me`'s living, present teammates.
 fn mates<'a>(me: &'a PlaceView, view: &'a MatchView) -> impl Iterator<Item = &'a PlaceView> {
-    view.team(me.team)
+    view.team(me.side)
         .filter(move |other| other.place != me.place && other.alive && other.present)
 }
 
@@ -397,6 +397,8 @@ fn ray_to_segment(from: Vec3, dir: Vec3, reach: f32, a: Vec3, b: Vec3) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::body::Carried;
+    use crate::v026g::bots::side::Side;
 
     /// The spread from the data is half the game's cone (`player_bots_weapons.md` §9): the base alone with the sights
     /// in; from the hip the stance's part times the weapon's hip multiplier too; a shotgun's pellets turn again by
@@ -428,7 +430,7 @@ mod tests {
     fn body(place: Place, team: u8, feet: Vec3, bot: bool) -> PlaceView {
         PlaceView {
             place,
-            team,
+            side: Side::of_byte(team),
             bot,
             present: true,
             alive: true,
@@ -442,7 +444,7 @@ mod tests {
             kills: 0,
             deaths: 0,
             streak: 0,
-            carrying: None,
+            carried: Carried::Nothing,
             seen_at: 0,
             late_ms: 0,
             known_at: 0,

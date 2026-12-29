@@ -124,7 +124,8 @@ IMPORTS = {0x870118: ("GetCurrentThreadId", 0), 0x870048: ("CreateFileA", 7), 0x
            0x870040: ("CloseHandle", 1), 0x87003C: ("GetModuleHandleA", 1), 0x870084: ("GetProcAddress", 2),
            0x87005C: ("GetLastError", 0), 0xAEFF1C: ("DefWindowProcA", 4), 0xAEFEB4: ("GetCursorPos", 1),
            0xAEFEB0: ("SetCursorPos", 2), 0xAEFEC8: ("GetWindowRect", 2), 0xAEFF04: ("GetSystemMetrics", 1),
-           0x8701B4: ("GetEnvironmentVariableA", 3), 0x8701B8: ("GetCurrentProcessId", 0)}
+           0x8701B4: ("GetEnvironmentVariableA", 3), 0x8701B8: ("GetCurrentProcessId", 0),
+           0x870158: ("QueryPerformanceCounter", 1), 0x870150: ("QueryPerformanceFrequency", 1)}   # patch 112's clock
 DEVICE_SLOTS = {0x1C: ("Acquire", 1), 0x20: ("Unacquire", 1), 0x24: ("GetDeviceState", 3),
                 0x34: ("SetCooperativeLevel", 3)}
 USER32_EXPORTS = {"RegisterRawInputDevices": 3, "GetRawInputData": 5, "GetForegroundWindow": 0, "GetClientRect": 2,
@@ -273,6 +274,10 @@ class Run:
             result, record = 1, False
         elif name == "GetLastError":
             result, record = ACCESS_DENIED, False
+        elif name in ("QueryPerformanceCounter", "QueryPerformanceFrequency"):
+            # a clock of 10 MHz, a poll a millisecond
+            emu.mem_write(args[0], struct.pack("<Q", 10_000_000 if name.endswith("Frequency") else 10_000 * self.polls))
+            result, record = 1, False
         elif name == "GetModuleHandleA":
             result, record = (USER32 if self.string(args[0]).lower() == "user32.dll" else 0), False
         elif name == "GetProcAddress":
@@ -639,9 +644,9 @@ def cursor_lines(built):
     new.poll()
     new.clip = None                                              # the system dropped it
     new.poll()
-    assert new.notes == said("the cursor pinned at the middle (world active 0, hud cursor 0, menu 0)",
+    assert new.notes == said("the cursor pinned at the middle (world active 0, hud cursor 0, menu 0, desk 0)",
                              ALONE_LINE[len("srp: raw_mouse: "):-2],
-                             "the cursor confined to the window (world active 1, hud cursor 1, menu 0)",
+                             "the cursor confined to the window (world active 1, hud cursor 1, menu 0, desk 0)",
                              f"the game put the cursor at {CLIENT[0] // 2},{CLIENT[1] // 2}",
                              "the system lost the clip: told again"), new.notes
     print("ok 9. the log says where the cursor is wanted at each change and why, a clip told again, and where the game puts it")
@@ -838,7 +843,7 @@ def states(built):
     new.show(active=0, menu=1)                                   # the menu over the lobby: still pinned
     new.poll()
     new.poll()
-    assert new.states == ["the game's bytes now world active 0, hud cursor 0, menu 1"], new.states
+    assert new.states == ["the game's bytes now world active 0, hud cursor 0, menu 1, desk 0"], new.states
     print("ok 20. the log says every change of the keyboard focus, of the clip, of whose the clicks are and of the "
           "game's bytes")
 

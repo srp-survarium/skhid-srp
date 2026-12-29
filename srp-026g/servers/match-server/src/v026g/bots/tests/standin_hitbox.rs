@@ -1383,7 +1383,7 @@ mod game_tests {
         {
             let before = super::super::aimpoint::rays_cast();
             let crouched = target.keys & key::CROUCH != 0;
-            let team = usize::from(body.team).min(1);
+            let team = body.crew.index();
             if !super::super::aimpoint::shows(eye, super::super::aimpoint::BodyAt { feet: target.feet, crouched, yaw: target.yaw }, &game.world.sight, || true) {
                 game.hidden += 1;
                 game.hidden_by[team] += 1;
@@ -1439,7 +1439,7 @@ mod game_tests {
             tick,
             hit: best
                 .map(|b| b.0)
-                .filter(|&t| game.bodies[t].team != shooter_body.team),
+                .filter(|&t| game.bodies[t].side != shooter_body.side),
             target: aimed_at,
             moving,
             aimed,
@@ -1453,7 +1453,7 @@ mod game_tests {
         let Some((target, along)) = best else {
             return;
         };
-        let team_hit = game.bodies[target].team == body.team;
+        let team_hit = game.bodies[target].side == body.side;
         if team_hit {
             game.team_hits += 1;
             game.team_hit_shots.push((shooter, target, eye, dir, cone, view_dir));

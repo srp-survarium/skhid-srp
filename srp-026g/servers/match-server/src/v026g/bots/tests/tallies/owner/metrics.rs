@@ -169,7 +169,7 @@ impl Topic for Metrics {
             sight: self.sighted.get(at.place).copied().unwrap_or(false),
             firing: at.rec.keys & key::FIRE != 0,
         };
-        let team = usize::from(at.game.bodies[at.place].team & 1);
+        let team = at.game.bodies[at.place].crew.index();
         let (state, ended) = self.engage[at.place].next(ev);
         self.engage[at.place] = state;
         match ended {
@@ -183,7 +183,7 @@ impl Topic for Metrics {
     fn end(&mut self, _run: &Run, game: &mut Game, _sight: &mapdata::RayTree, _rays: &mut u64) {
         self.grow(game.bodies.len());
         for (place, body) in game.bodies.iter().enumerate() {
-            let team = usize::from(body.team & 1);
+            let team = body.crew.index();
             if let Some(last) = self.health[place] {
                 // A death tick can leave the health below nothing: a body loses at most what it had.
                 let lost = f64::from((last - body.health.max(0.0)).max(0.0));
@@ -195,7 +195,7 @@ impl Topic for Metrics {
                         self.other[team] += lost;
                     } else {
                         for shooter in &shooters {
-                            self.dealt[usize::from(game.bodies[*shooter].team & 1)] += lost / shooters.len() as f64;
+                            self.dealt[game.bodies[*shooter].crew.index()] += lost / shooters.len() as f64;
                         }
                     }
                 }
@@ -314,7 +314,7 @@ impl Metrics {
     }
 
     fn trades_part(&self, run: &Run, game: &Game) -> Part {
-        let team = |place: Place| usize::from(game.bodies.get(place).map_or(0, |b| b.team) & 1);
+        let team = |place: Place| game.column(place);
         let (mut deaths, mut traded) = ([0u32; 2], [0u32; 2]);
         for (i, &(t, killer, victim)) in run.kills.iter().enumerate() {
             deaths[team(victim)] += 1;
@@ -358,7 +358,7 @@ impl Metrics {
         let dead_s = self.dead_ticks.map(|ticks| round1(ticks as f64 * f64::from(TICK_MS) / 1000.0));
         let mut deaths = [0u32; 2];
         for (place, body) in game.bodies.iter().enumerate() {
-            deaths[usize::from(body.team & 1)] += game.stats.get(place).map_or(0, |s| s.1);
+            deaths[body.crew.index()] += game.stats.get(place).map_or(0, |s| s.1);
         }
         let per_death: Vec<f64> = (0..2).map(|t| if deaths[t] > 0 { round1(dead_s[t] / f64::from(deaths[t])) } else { 0.0 }).collect();
         // By the radio of the kit the body died in: its deaths and the seconds it was dead, per team.

@@ -30,7 +30,7 @@ RET = 0x0100003e
 
 
 def listed_pack(folder, ident):
-    """Read the exact input build-content will layer. A draft can have the same id and version."""
+    """Read the exact input release/build will layer. A draft can have the same id and version."""
     content = HERE.parents[1] / 'release/content.tsv'
     rows = [line.split('\t', 3) for line in content.read_text().splitlines()
             if line.startswith(f'pack\t{ident}@')]
@@ -46,6 +46,43 @@ def listed_pack(folder, ident):
     if f'{pack["id"]}@{pack["version"]}' != name:
         sys.exit(f'{path}: expected {name}')
     return pack
+
+
+def installed_programs(stock, families, layers):
+    """{path: (program, pack id or 'stock')} of the stock programs of `families` (their names,
+    as composition.ps), as release/build leaves them: the stock db's, then each (folder, pack id)
+    of `layers` in release/content.tsv's order, every replace checked against the program under
+    it."""
+    import os  # noqa: PLC0415
+    repo = Path(subprocess.check_output(
+        ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=HERE, text=True).strip()).parent
+    dbgrab = os.environ.get('DBGRAB', repo / 'tools/re-kit/common/dbgrab/target/release/dbgrab')
+    programs = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for family in families:
+            subprocess.run([dbgrab, stock, 'get', f'/{family}/', tmp], check=True, stdout=subprocess.DEVNULL)
+        for file in sorted(Path(tmp).iterdir()):
+            _, _, family, key = file.name.split('__', 3)
+            programs[f'shaders/sm_4_0/{family}/{key}'] = file.read_bytes(), 'stock'
+    for folder, ident in layers:
+        for op in listed_pack(folder, ident)['operations']:
+            path = op.get('path', '')
+            parts = path.split('/')
+            if len(parts) != 4 or parts[:2] != ['shaders', 'sm_4_0'] or parts[2] not in families:
+                continue
+            under = programs.get(path)
+            if (op['op'], under is None) != ('add_file', True) and (
+                    op['op'] != 'replace_file' or under is None
+                    or op['base_sha256'] != hashlib.sha256(under[0]).hexdigest()):
+                sys.exit(f'{ident}: {path} is not over {under[1] if under else "a program"}')
+            programs[path] = (folder / 'files' / path).read_bytes(), ident
+    return dict(sorted(programs.items()))
+
+
+def installed_lights(stock, layers):
+    """installed_programs of the 49 local light programs."""
+    shapes = ('point', 'spot', 'obb', 'plane_spot', 'capsule')
+    return installed_programs(stock, [f'{shape}_light_accumulator.ps' for shape in shapes], layers)
 
 
 def windows(path):
@@ -77,6 +114,28 @@ def instructions(words):
             raise ValueError('bad shader instruction length')
         yield i, words[i]
         i += length
+
+
+def words_of(blob):
+    """The SHDR words of a stored program, after its include records."""
+    return program(blob[4 + 264 * struct.unpack_from('<I', blob)[0]:])[1]
+
+
+def with_words(blob, words):
+    """A stored program with other SHDR words; its include records and other chunks stay."""
+    start = 4 + 264 * struct.unpack_from('<I', blob)[0]
+    dxbc = blob[start:]
+    chunk, old = program(dxbc)
+    size = len(words)
+    code = struct.pack(f'<{size}I', words[0], size, *words[2:])
+    dxbc = bytearray(dxbc[:chunk + 8] + code + dxbc[chunk + 8 + len(old) * 4:])
+    # The container and SHDR change size; only the trailing STAT chunk moves.
+    struct.pack_into('<I', dxbc, 24, len(dxbc))
+    struct.pack_into('<I', dxbc, 32 + 4 * 4, chunk + 8 + size * 4)
+    struct.pack_into('<I', dxbc, chunk + 4, size * 4)
+    dxbc[4:20] = checksum(dxbc)
+    program(dxbc)
+    return blob[:start] + dxbc
 
 
 def compile_guard(ssdo, out):

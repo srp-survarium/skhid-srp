@@ -54,6 +54,7 @@ in shipped modes 2/3). Mode 4 has no battery records. The existing native
 writer grows its buffer; the statistics section remains far below its u16
 size limit (ten extended records add ten bytes).
 
-The native constructor and reset behavior for `first_finder` are unchanged;
-the separate cross-match quest-credit issue in match.md §28 is not a
-snapshot disagreement and is outside this fix.
+The native constructor and reset behavior for `first_finder` are unchanged.
+The finders a game keeps from an earlier match are not a snapshot
+disagreement; the server forgets them in the match's first world
+([battery-finders.md](battery-finders.md)).

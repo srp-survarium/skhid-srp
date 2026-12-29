@@ -50,7 +50,7 @@
 #      torrents are not compared: release/build-torrent adds them after).
 # <work>/exe.sha256: `<sha256> with-server` (the ZIP's exe),
 # `<sha256> without-server` and `<sha256> arena` (their `.srpx`, the same in
-# both), for the record and the self-test's arena (release.sh reads it).
+# both), for the record and the self-test's arena (release/publish reads it).
 #
 #   --test          for the test environment: --server=$SKHID_TEST_GAME_SERVER
 #                   --site=$SKHID_TEST_SITE, compared with the ZIP of
@@ -60,7 +60,7 @@
 #   --revision <n>  the exe's patch revision instead of the current exe's + 1
 #   --patches <list>  the offered-patch list whose patches the exe requires,
 #                   instead of release/patches.tsv (--test: patches-test.tsv);
-#                   release.sh passes its list with the release's new patch
+#                   release/publish passes its list with the release's new patch
 #   --work <dir>    an empty or new folder for it all (default: a new one
 #                   under $TMPDIR); the ZIP is <work>/Survarium-0.26g-srp-files.zip
 #

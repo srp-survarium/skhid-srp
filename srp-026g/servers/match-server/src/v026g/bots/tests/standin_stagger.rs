@@ -45,7 +45,8 @@ impl Stagger {
             .min(MAX)
     }
 
-    /// [2e] The hits kept, as a world's `m_recent_hits` gives them to the bots.
+    /// [2e] The hits kept, as the bench's worlds give them to the bots: the last ones, however old. A live world's `m_recent_hits` has
+    /// [`in_a_live_world`] alone.
     pub(crate) fn hits(&self) -> &[(u32, f32)] {
         &self.hits
     }
@@ -53,6 +54,14 @@ impl Stagger {
     pub(crate) fn reset(&mut self) {
         self.hits.clear();
     }
+}
+
+/// Which of the `hits` kept a live world of `tick` shows, when each was (`m_recent_hits` is the game's own queue of them): a living body's go
+/// when their time is up, a dead one's stay as they were. So of two who hit each other the death record (`death_log`) sees more of the dead
+/// one's hits than of the other's: of 227 hits on live killers 95 % were under half a second old in the first world after them, of 1,106
+/// on the dead 59 %.
+pub(crate) fn in_a_live_world(hits: &[(u32, f32)], tick: u32, alive: bool) -> impl Iterator<Item = u32> + '_ {
+    hits.iter().map(|&(at, _)| at).filter(move |at| !alive || tick < at + DURATION_MS)
 }
 
 /// Whether the stand-in staggers by the game's rule (`SRP_BENCH_STAGGER_MODEL`: `on`, the default, or `off`).
@@ -70,6 +79,15 @@ pub(crate) fn power_of(model: &standin_damage::Model, gun: &Gun) -> f32 {
 mod tests {
     use super::*;
     use survarium::v026g::{damage, weapons};
+
+    /// A live world has a living body's hits of the last half second; a dead body's as they were when it fell.
+    #[test]
+    fn a_live_world_has_the_hits_whose_time_is_not_up() {
+        let hits = [(1_000, 0.2), (1_300, 0.2)];
+        let shown = |tick, alive| in_a_live_world(&hits, tick, alive).collect::<Vec<u32>>();
+        assert_eq!((shown(1_450, true), shown(1_500, true), shown(9_000, true)), (vec![1_000, 1_300], vec![1_300], vec![]));
+        assert_eq!(shown(9_000, false), [1_000, 1_300]);
+    }
 
     #[test]
     fn the_stagger_sums_the_last_half_second_and_stops_at_a_half() {

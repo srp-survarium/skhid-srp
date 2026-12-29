@@ -1,0 +1,44 @@
+# Supply srp_light_energy after each deferred pass sets its own range.
+name = "light_products"
+patch = 434
+
+[[hook]]
+site = "stage_lights.constructed"
+handler = "on_constructed"
+order = 1
+
+[[hook]]
+site = "light_products.point"
+handler = "on_point"
+
+[[hook]]
+site = "light_products.spot"
+handler = "on_spot"
+
+[[hook]]
+site = "light_products.volume"
+handler = "on_volume"
+
+[[hook]]
+site = "light_products.capsule"
+handler = "on_capsule"
+
+[[hook]]
+site = "light_products.box"
+handler = "on_box"
+
+[[hook]]
+site = "light_products.plane"
+handler = "on_plane"
+
+[[hook]]
+site = "light_products.shadow_box"
+handler = "on_shadow_box"
+
+[[hook]]
+site = "light_products.shadow_volume"
+handler = "on_shadow_volume"
+
+[[hook]]
+site = "light_products.shadow_point"
+handler = "on_shadow_point"

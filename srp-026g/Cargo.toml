@@ -1,9 +1,13 @@
 [workspace]
 members = [
+  "crates/ao-bake",
+  "crates/ao-grid",
+  "crates/surface-data",
   "crates/ban-reason",
   "crates/sign-in-cipher",
   "crates/binary-config-parser",
   "crates/client-body",
+  "crates/game-files",
   "crates/mapdata",
   "crates/mapdata-srchash",
   "crates/map-cache",
@@ -11,6 +15,7 @@ members = [
   "crates/artefact-hunt-rule",
   "crates/catch-battery-rule",
   "crates/arms-race-rule",
+  "crates/ffa-spawn",
   "crates/resources-db",
   "crates/session",
   "crates/artefact-carry",

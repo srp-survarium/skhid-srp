@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The exe patches' self-test (srp-026g/client-patches/selftest_026g.py, its Linux part) on the
-# original exe, exactly as release.sh runs it at a release (release/lib.sh run_selftest: the
+# original exe, exactly as release/build-game runs it at a release (release/lib.sh run_selftest: the
 # checkout's dev shell, nixpkgs' Python unicorn, every core, about 5 min), so a PR that breaks it
 # fails at the PR. Its builds go to $CHECK_WORK/scratch (removed when it passes).
 set -euo pipefail

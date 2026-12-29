@@ -8,6 +8,9 @@
 //! landing's point is not let go again.
 //!
 //! One state ([`WalkOff`]) and one transition ([`step`]) from (state, the tick's [`Input`]) to the new state and its [`Effect`].
+//!
+//! A let-go may end over the landing: a gutter or a sill between the top and the ground caught the body. Many drops are made so, in two
+//! steps, and the body walks on down. One that stays up is told as failed ([`Caught`]).
 
 use mapdata::Vec3;
 use mapdata::grid::drop_check::{ARRIVE_FLAT_M, ARRIVE_HEIGHT_M, RELEASE_SETTLE_S};
@@ -32,6 +35,11 @@ const RELEASE_MIN_ALONG_M: f32 = -0.05;
 /// Consecutive ticks standing still on the top edge during a `LetGo::At` release before aborting early (200 ms),
 /// instead of holding zero move keys for the full [`RELEASE_SETTLE_S`] (2,050 ms).
 const RELEASE_STILL_ON_TOP_TICKS: u8 = 4;
+
+/// A body still a lip's height or more over a drop's landing this long after its let-go ended there does not get down, s. Where the bench's
+/// drops are made in two steps the body is down by then nearly always (level_05: 48 of 54), where they are not nearly never (level_04's
+/// wall by team 1's spawn: 1 of 47).
+const CAUGHT_S: f32 = 4.0;
 
 /// Where the motor is in a walk-off at release.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -88,6 +96,38 @@ pub(super) struct Ended {
     step: f32,
     after_ms: u32,
     end: End,
+}
+
+/// A body that something caught over the landing of the drop `link`, since motor tick `since`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Caught {
+    link: WalkOffRelease,
+    since: u32,
+}
+
+impl Caught {
+    /// The body as a let-go that `ended` leaves it, `before` it caught already: caught again over the same landing, it is so since then.
+    fn by(ended: Ended, before: Option<Self>, clock: u32) -> Option<Self> {
+        let caught = matches!(ended.end, End::Overshot(feet) if over(feet, ended.link));
+        let since = before.filter(|before| before.link == ended.link).map_or(clock, |before| before.since);
+        caught.then_some(Self { link: ended.link, since })
+    }
+
+    /// A tick of a body that may be caught, with the let-go it `ended`: whether it still is, and the drop it failed by staying up for
+    /// [`CAUGHT_S`].
+    pub(super) fn step(caught: Option<Self>, ended: Option<Ended>, input: &Input) -> (Option<Self>, Option<WalkOffRelease>) {
+        let caught = ended.map_or(caught, |ended| Self::by(ended, caught, input.clock));
+        match caught {
+            Some(Self { link, .. }) if !over(input.feet, link) => (None, None),
+            Some(Self { link, since }) if input.standing && input.clock.wrapping_sub(since) as f32 * TICK_S >= CAUGHT_S => (None, Some(link)),
+            _ => (caught, None),
+        }
+    }
+}
+
+/// Whether `feet` are a lip's height or more over the landing of `link`: a body there has the drop, or the rest of it, still to go.
+fn over(feet: Vec3, link: WalkOffRelease) -> bool {
+    feet.y - link.landing.y >= mapdata::grid::LIP_DROP_M
 }
 
 /// What a tick of [`step`] does to the keys, and the let-go it ended.
@@ -276,6 +316,51 @@ mod tests {
         let (s, e) = step(s, input(None, Vec3::new(0.5, 1.0, 0.0), Footing::Ground, 0.1, 4));
         assert_eq!(s, WalkOff::Done { link: link() });
         assert!(matches!(e.ended, Some(Ended { end: End::Landed(_), .. })));
+    }
+
+    /// A let-go of [`link`] that ended with the body standing at `feet`.
+    fn ended(end: fn(Vec3) -> End, feet: Vec3) -> Ended {
+        Ended { link: link(), from: Vec3::new(0.2, 2.0, 0.0), along: 0.2, step: 0.1, after_ms: 200, end: end(feet) }
+    }
+
+    /// The first tick at which a body caught at tick 100 has failed its drop.
+    const FAILS_AT: u32 = 100 + (CAUGHT_S / TICK_S) as u32;
+
+    /// Caught over the landing at tick 100 and still over it, the body has failed the drop [`CAUGHT_S`] later, told once; not while it is in
+    /// the air.
+    #[test]
+    fn a_body_that_stays_over_a_drops_landing_fails_it() {
+        let (gutter, sill) = (Vec3::new(0.3, 2.0, 0.0), Vec3::new(0.9, 2.2, 0.0));
+        let (caught, failed) = Caught::step(None, Some(ended(End::Overshot, gutter)), &input(None, gutter, Footing::Ground, 0.0, 100));
+        assert!(caught.is_some() && failed.is_none());
+        let at = |clock: u32, footing: Footing| Caught::step(caught, None, &input(None, sill, footing, 1.0, clock));
+        assert_eq!(at(FAILS_AT - 1, Footing::Ground), (caught, None), "not yet, wherever up there it walks");
+        assert_eq!(at(FAILS_AT, Footing::Air), (caught, None));
+        assert_eq!(at(FAILS_AT, Footing::Ground), (None, Some(link())));
+    }
+
+    /// Caught again over the same landing, it has been so since the first time.
+    #[test]
+    fn a_second_try_does_not_start_the_time_anew() {
+        let gutter = Vec3::new(0.3, 2.0, 0.0);
+        let again = |before: Option<Caught>, clock: u32| {
+            Caught::step(before, Some(ended(End::Overshot, gutter)), &input(None, gutter, Footing::Ground, 0.0, clock))
+        };
+        let (first, _) = again(None, 100);
+        let (second, failed) = again(first, FAILS_AT - 1);
+        assert_eq!((second, failed), (first, None));
+        assert_eq!(again(second, FAILS_AT).1, Some(link()));
+    }
+
+    /// A body that gets down has passed the drop: at once, on the landing or beside it, or in two steps from where it was caught.
+    #[test]
+    fn a_body_that_gets_down_has_passed_the_drop() {
+        let (gutter, beside) = (Vec3::new(0.3, 2.0, 0.0), Vec3::new(3.0, 1.2, 0.0));
+        for end in [ended(End::Landed, link().landing), ended(End::Overshot, beside)] {
+            assert_eq!(Caught::step(None, Some(end), &input(None, beside, Footing::Ground, 0.0, 100)), (None, None), "{end:?}");
+        }
+        let (caught, _) = Caught::step(None, Some(ended(End::Overshot, gutter)), &input(None, gutter, Footing::Ground, 0.0, 100));
+        assert_eq!(Caught::step(caught, None, &input(None, beside, Footing::Air, 2.0, 120)), (None, None), "on its way down");
     }
 
     /// Down on the landing with the route's progress still on the link's leg past `at`: no new let-go, the route's keys come

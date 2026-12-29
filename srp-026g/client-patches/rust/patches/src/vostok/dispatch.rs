@@ -20,10 +20,13 @@
 //! engine_world::tick's per-frame dispatch alone ([`per_frame`]); a wait
 //! loop's dispatch, the engine's other calls and other threads' are never
 //! given.
+//!
+//! The query of a match's level is put off apart ([`Level`]), alone and to the end of the list: what comes after
+//! it, the files it waits for among them, still ends in each dispatch.
 
 use core::marker::PhantomData;
 
-use super::context::Context;
+use super::context::{Context, Reg};
 use crate::raw;
 
 /// A list a dispatch walks.
@@ -124,6 +127,54 @@ impl<'c> Item<'c> {
     }
 }
 
+/// The finished query of a match's level (game_world::load's), at the walk that is about to end it: its callback puts
+/// the project into the world and takes the loading screen down. In any thread's dispatch but the engine's last ones.
+pub struct Level {
+    query: raw::QueriesResult,
+    data: raw::ThreadLocalData,
+}
+
+/// How a walk goes on without the query it was at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rest {
+    /// At the next one.
+    Next,
+    /// It was the last: the walk ends (its hook's `left` exit).
+    Done,
+}
+
+impl Level {
+    /// `resources.query_ready`: the level's query, when the walk is at it.
+    pub fn at(ctx: &Context<'_>) -> Option<Level> {
+        // SAFETY: the context is resources.query_ready's: EBP dispatch_callbacks' frame (its argument a word of the
+        // live stack), EDI its thread's thread_local_data, EAX the queries_result, not ended yet.
+        unsafe {
+            let query = raw::site::resources_query_ready::query(ctx)?;
+            let level = query.callback().read() & !1 == raw::image::LEVEL_LOADED;
+            let ends = raw::site::resources_query_ready::frame(ctx)?.finalizing().read() != 0;
+            (level && !ends).then_some(Level { query, data: raw::site::resources_query_ready::data(ctx)? })
+        }
+    }
+
+    /// Back to the end of its thread's finished queries, for the next dispatch; the walk goes on without it.
+    pub fn put_off(self, ctx: &mut Context<'_>) -> Rest {
+        // SAFETY: the chain's link, its queries_results alive (not ended).
+        let next = unsafe { self.query.next_ready() };
+        // SAFETY: the query is alive and on no list once the walk goes on past it.
+        unsafe {
+            self.query.set_next_ready(None);
+            push_back_finished(self.data.finished(), self.query);
+        }
+        match next {
+            Some(next) => {
+                ctx.set_reg(Reg::Eax, next.address());
+                Rest::Next
+            }
+            None => Rest::Done,
+        }
+    }
+}
+
 /// A list's lock (its threading::mutex, a CRITICAL_SECTION), held: let go
 /// when dropped.
 struct Locked(raw::CriticalSection);
@@ -200,4 +251,22 @@ unsafe fn put_back_finished(list: raw::FinishedList, first: raw::QueriesResult) 
         *list.size() += count;
     }
     count
+}
+
+/// `query` put at the end of `list`, as its push_back does.
+///
+/// # Safety
+/// `list` is a thread's finished_queries, and `query` a queries_result alive, on no list and with none linked after it.
+unsafe fn push_back_finished(list: raw::FinishedList, query: raw::QueriesResult) {
+    // SAFETY: the list's own lock, which on_query_finished's push_back takes.
+    let _locked = unsafe { Locked::enter(list.lock()) };
+    // SAFETY: under the lock, the list's push_back.
+    unsafe {
+        match list.last() {
+            Some(last) => last.set_next_ready(Some(query)),
+            None => list.set_first(Some(query)),
+        }
+        list.set_last(Some(query));
+        *list.size() += 1;
+    }
 }

@@ -5,7 +5,8 @@
 //!   (in the battery modes a carrier: his hands hold the battery and cannot shoot back, `process_quick_slots`
 //!   0x2D8DA0) and an enemy acting against the team's objective (a thief of its battery, on its HUD) are asked
 //!   of the objective ([`super::objective::ObjectiveMap::carries`], the team's knowledge), never of a mode; a hurt
-//!   enemy is one hit from dying. The Cologne steal: a carrier walked past ten bots for 22 s and the first shot at him
+//!   enemy is one hit from dying. A lone rule's quarry ([`super::objective::ObjectiveMap::quarry`]) is the same kind of actor: his
+//!   death takes the win from him. The Cologne steal: a carrier walked past ten bots for 22 s and the first shot at him
 //!   came 11 s after the pickup.
 //! - **Hurt, as seen** ([`Wounds`]): an estimate from the bullets the team saw land, not a read of an enemy's
 //!   pools. A bot that fired at an enemy sees its own bullet hit him (a hit marker, a puff of blood) at once; its
@@ -14,6 +15,8 @@
 //!   bleeding or a teammate human's bullet are never counted. The estimate mends as the game's pools do, after
 //!   their 8 s timeout (`body_part::regenerate` 0x32A4B0, PROVEN; `standin_damage.rs`).
 
+use super::objective::Progress;
+use super::side::Side;
 use super::view::{MatchView, Place};
 
 use super::know::TeamKnowledge;
@@ -180,6 +183,9 @@ pub(super) struct Known {
     who: Place,
     /// How hurt the asking bot knows him ([`Wounds::hurt`]), `[0, 1]`.
     hurt: f32,
+    /// The rule makes him worth more than a kill: how far he has come to winning by it
+    /// ([`super::objective::ObjectiveMap::quarry`]).
+    quarry: Option<Progress>,
 }
 
 impl Known {
@@ -187,10 +193,11 @@ impl Known {
     pub(super) fn of_enemies(
         view: &MatchView,
         team: Option<&TeamKnowledge>,
-        (mine, asker): (u8, Place),
+        (mine, asker): (Side, Place),
         now: u32,
         told_ms: u32,
     ) -> Vec<Self> {
+        let objective = view.objective();
         view.enemies_of(mine)
             .filter(|enemy| enemy.alive)
             .map(|enemy| Self {
@@ -198,6 +205,7 @@ impl Known {
                 hurt: team.map_or(0.0, |team| {
                     team.enemies.wounds.hurt(enemy.place, enemy.spawned, now, asker, told_ms)
                 }),
+                quarry: objective.quarry(view, enemy.place),
             })
             .collect()
     }
@@ -211,6 +219,8 @@ pub(super) struct Worth<'a> {
     pub(super) known: &'a [Known],
     /// Worth of a fully hurt enemy, metres (`CombatTuning::wounded_bonus_m`).
     pub(super) hurt_m: f32,
+    /// Worth of a quarry about to win, metres (`WorthTuning::quarry_m`).
+    pub(super) quarry_m: f32,
 }
 
 /// What made the worth of a chosen enemy, the first of these that applies.
@@ -218,7 +228,7 @@ pub(super) struct Worth<'a> {
 pub(super) enum Why {
     #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
     Threat,
-    #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
+    /// A lone rule's quarry.
     Actor,
     Hurt,
 }
@@ -291,19 +301,27 @@ impl WorthStats {
 }
 
 impl Worth<'_> {
-    /// Why `who` is worth more than his distance: a hurt enemy as the team saw him get hurt.
+    /// Why `who` is worth more than his distance: the rule's quarry, or hurt as the team saw him get hurt.
     pub(super) fn why(&self, who: Place) -> Option<Why> {
         let _ = self.view.place(who)?;
-        let known = self.known.iter().find(|k| k.who == who);
-        (self.hurt_m > 0.0 && known.is_some_and(|k| k.hurt > 0.0)).then_some(Why::Hurt)
+        let known = self.known.iter().find(|k| k.who == who)?;
+        if self.quarry_worth(known) > 0.0 {
+            return Some(Why::Actor);
+        }
+        (self.hurt_m > 0.0 && known.hurt > 0.0).then_some(Why::Hurt)
     }
 
-    /// Metres of nearness `who` counts for: his hurt.
+    /// Metres `known` counts nearer as the rule's quarry: his share of `quarry_m` ([`Progress::quarry_share`]).
+    fn quarry_worth(&self, known: &Known) -> f32 {
+        known.quarry.map_or(0.0, |progress| self.quarry_m * progress.quarry_share())
+    }
+
+    /// Metres of nearness `who` counts for: his hurt, and the rule's quarry.
     pub(super) fn of(&self, who: Place) -> f32 {
         if self.view.place(who).is_none() {
             return 0.0;
         }
-        self.known.iter().find(|k| k.who == who).map_or(0.0, |k| self.hurt_m * k.hurt)
+        self.known.iter().find(|k| k.who == who).map_or(0.0, |k| self.hurt_m * k.hurt + self.quarry_worth(k))
     }
 }
 
@@ -313,6 +331,7 @@ pub(super) const SENSED_WITHIN_MS: u32 = super::fairness::UNSEEN_MS;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::view::PlaceView;
 
     const ME: Place = 0;
     const TOLD: u32 = 400;
@@ -368,6 +387,21 @@ mod tests {
         assert!(w.may_push(7, 3, 6_000, 2), "claims run out");
         w.push_release(1);
         assert!(w.may_push(7, 3, 1_000, 2), "a push that ended frees its place at once");
+    }
+
+    /// A lone rule's quarry counts nearer by half of the number from the start and all of it as he is about to win, over what his
+    /// hurt is worth; with the number at 0 he is worth his hurt alone.
+    #[test]
+    fn a_quarry_is_worth_more_the_nearer_he_is_to_winning() {
+        let view = MatchView::for_test(10_000, (0..4).map(|place| PlaceView::for_test(place, Side::Lone(place), mapdata::Vec3::ZERO)).collect());
+        let known = |who, hurt, quarry| Known { who, hurt, quarry };
+        let held = |done| Some(Progress { done, goal: 180 });
+        let known = [known(1, 0.0, held(0)), known(2, 0.5, held(180)), known(3, 0.5, None)];
+        let worth = |quarry_m| Worth { view: &view, known: &known, hurt_m: 20.0, quarry_m };
+        assert_eq!([1, 2, 3].map(|who| worth(30.0).of(who)), [15.0, 40.0, 10.0]);
+        assert_eq!([1, 2, 3].map(|who| worth(30.0).why(who)), [Some(Why::Actor), Some(Why::Actor), Some(Why::Hurt)]);
+        assert_eq!([1, 2, 3].map(|who| worth(0.0).of(who)), [0.0, 10.0, 10.0]);
+        assert_eq!([1, 2, 3].map(|who| worth(0.0).why(who)), [None, Some(Why::Hurt), Some(Why::Hurt)]);
     }
 
     #[test]

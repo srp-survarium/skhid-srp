@@ -28,3 +28,4 @@ va	status	ref_026g	name
 0x0024cc39	verified		vostok::animation::calculated_head_matrix
 0x001d3cee	observed	0x002d7c50	survarium::base_player::animation_resolver
 0x00156a6b	observed	0x001f2640	survarium::player::first_third_person_animations_resolver
+0x00114271	verified	0x00190980	vostok::render::stage_lights::render_to_hw_shadowmap

@@ -163,7 +163,7 @@ Patches:
   does not read the byte is not affected, and an exe without this patch
   says 0. REVISION is the revision of the last release: a release builds
   with --revision=<the live exe's + 1> and then records that number here
-  itself (release/release.sh); a change that makes a full build something
+  itself (release/publish); a change that makes a full build something
   else for the game never raises it. A server can only tell two clients
   apart by it, so a server rule for a game with such a change asks for the
   next release's revision, REVISION + 1;
@@ -933,11 +933,11 @@ WORLD_UNPACK = (
 # number above the live one). After 16 each release has the live exe's + 1,
 # and README.md's revision table has its row, which the release writes.
 #
-# The revision of the last release. The release sets it (release/release.sh,
+# The revision of the last release. The release sets it (release/publish,
 # its "Release revision <n>" commit), never a feature change: a release
 # builds with --revision=<n>, the live exe's + 1, which changes the revision
 # byte alone, and records <n> here once it went out.
-REVISION = 111
+REVISION = 117
 # The first revision whose default build takes the lobby's replay link
 # (REPLAY_LINK): the server's replay rule asks for it
 # (session::v026g::replays::MIN_REVISION).
@@ -1039,8 +1039,8 @@ ITEM_CONFIG_ARENAS = (
 # The game world's sound scene (game_world::load 0x1F8CA0, its
 # sound_scene_creation_params on the stack: proxies [ebp-10h], propagators
 # [ebp-0Ch]) has 512 sound instances and 196 propagators (one a layer of a
-# playing composite: a shot is 2 to 13). A propagator lives the sound's
-# length plus its way to the listener; the ported guns' shot layers include
+# playing composite: a shot is 2 to 13). A propagator lives its layer's
+# start delay plus its length; the ported guns' shot layers include
 # 9.2 to 9.9 s tails, so automatic fire takes all 196 in seconds, and every
 # new sound gets none (create_sound_propagator 0x5D2A0 returns 0, the sound
 # is never heard). 1024 of each: 0x400 x (90h + 50h) bytes from the
@@ -1051,6 +1051,72 @@ SOUND_INSTANCES = 0x400
 SOUND_POOLS = (
     (0x1F8DB6, bytes.fromhex("c745f000020000"), bytes.fromhex("c745f0") + struct.pack("<I", SOUND_INSTANCES)),
     (0x1F8DBD, bytes.fromhex("c745f4c4000000"), bytes.fromhex("c745f4") + struct.pack("<I", SOUND_INSTANCES)),
+)
+
+# Patch 491: the render's vertex pool, 28 chunks of 4 MiB where the game has
+# 22 (resource_pools::allocate_geometry_pool 0x11AA10: `push 0` / `push
+# 400000h` / `push 16h`, hw_buffer_pool's is_index, chunk bytes and count;
+# client_patch.md section 3.88). London (v0.42) with a lobby scene kept
+# loaded and ten players' skins asks for 1 to 8 MiB more than 88: each
+# buffer the full pool refused was "No enough memory in vertices pool", an
+# error, and a D3D11 buffer of its own (597 lines in three of the owner's
+# 100 live games of 2026-12-12..22). resource_pools::initialize (0x11A250)
+# takes the pools' bytes, which allocate_geometry_pool sums from the chunks
+# it made, out of the streamed textures' budget: 24 MiB less of it, the
+# video memory in all the same. A number, no relocation. The index pool
+# (20 chunks of 1 MiB, 18.3 MiB at the most seen) is as it was.
+VERTEX_POOL_CHUNKS = 28
+VERTEX_POOL = (
+    (0x11AA74, bytes.fromhex("6a16"), bytes([0x6A, VERTEX_POOL_CHUNKS])),
+)
+
+# Patch 492: torrent_client::change_upload_speed_limit_impl (0x374050) sends
+# the seeding pipe its message 1Eh and tests pipe::send's error code the
+# wrong way round (`cmp esi,ebp` / `jnz` past the log at 0x37411F, EBP 0): it
+# wrote "Can't change upload speed limit to value %d. Error code: [%d]", an
+# error, when the send succeeded (code 0) and nothing when it failed. `jz`:
+# the line for a failed send, with its code. A relative jump, no relocation.
+UPLOAD_LIMIT_LOG = (
+    (0x37411F, bytes.fromhex("0f85b5000000"), bytes.fromhex("0f84b5000000")),
+)
+
+# Patch 498: three warnings of the game's log whose cause is a constant in the
+# code (docs/notes/log-errors.md). No relocation in any.
+# - game_world::set_game_project (0x1F83D0) asks for the map's portal system
+#   (class 74h) saying it may not fail; the cook (0x1390C0) fails it for a map
+#   whose project has no `portal_system`, 282 of the 292 live ones, and
+#   on_portal_system_loaded (0x1F91D0) then does nothing. Its `push 1` is
+#   query_resources' assert_on_fail, 0 where the engine asks for what may not
+#   be there (0x3DFF8C, 0x3E0BB1, 0x3BE51D): "cook of 'unused string' failed"
+#   at every start of a match.
+# - the key handlers of the player (0x23FE00) and of the free camera (0x2494D0)
+#   run the console commands serialize_player_state and
+#   deserialize_player_state for actions 37h and 38h; the second's default key
+#   is P, the voice key. This build has neither ("unknown command"). The two
+#   jumps go past both: the actions are nobody's, as every other one here.
+# - eight lines of the login and lobby links end "%s\r\n" though the log ends
+#   its lines itself: an empty line of the same colour after each. The two
+#   bytes are 0.
+LOG_CAUSES = (
+    (0x1F85BC, bytes.fromhex("6a01"), bytes.fromhex("6a00")),
+    (0x23FE52, bytes.fromhex("7416"), bytes.fromhex("7435")),
+    (0x23FE56, bytes.fromhex("7531"), bytes.fromhex("eb31")),
+    (0x249512, bytes.fromhex("7416"), bytes.fromhex("7431")),
+    (0x249516, bytes.fromhex("752d"), bytes.fromhex("eb2d")),
+)
+LOG_LINE_ENDS = tuple((va, b"\r\n\0", bytes(3)) for va in (
+    0xA22113, 0xA222E1, 0xA22477, 0xA22883, 0xA22C96, 0xA22DF4,
+    0xA2ACE2, 0xA2CA22,
+))
+
+# Patch 494 (rust/patches/src/stale_sounds.rs): sound_instance_proxy_internal::
+# tick (0x5B470) makes a new propagator (state 3) propagate (0), adds it no
+# time and writes its elapsed 0 again (`mov [edi+24h],edx`, 0x5B521), which
+# its constructor wrote (0x5CB22) and nothing else sets before. A nop: the
+# elapsed a sound played late starts with stays, whatever the sound thread's
+# first tick measures. No relocation.
+NEW_PROPAGATOR_ELAPSED = (
+    (0x5B521, bytes.fromhex("895724"), bytes.fromhex("0f1f00")),
 )
 
 # Patch 37: the resource arenas' floor when the command line has none.
@@ -2807,7 +2873,8 @@ CONTROLS_ADDED = ((0x19, "st_hide_interface_action"), (0x23, "st_hold_artifact_a
                   (0x5D, "st_srp_reticle_size_action"),
                   (0x5E, "st_srp_reticle_colour_action"),
                   (0x5F, "st_srp_reticle_brighter_action"),
-                  (0x60, "st_srp_reticle_dimmer_action"))
+                  (0x60, "st_srp_reticle_dimmer_action"),
+                  (0x62, "st_kb_pump_weapon"))
 
 # A key per item type uses it (patch 149, README; client_patch.md section
 # 3.105; the rules: ../docs/notes/item-hotkeys.md). The game's action table (60
@@ -2829,7 +2896,7 @@ CONTROLS_ADDED = ((0x19, "st_hide_interface_action"), (0x23, "st_hold_artifact_a
 # is under a count.
 ITEM_HOTKEYS_TABLE = 0xA74AF0
 ITEM_HOTKEYS_GAME_ROWS = 60
-ITEM_HOTKEYS_ROWS = 84
+ITEM_HOTKEYS_ROWS = 85
 ITEM_HOTKEYS_TABLE_REFS = (
     (0x20755B, bytes.fromhex("b8f04aa700"), 1, 0x0),           # the binder's construction: mov eax,table
     (0x2078AB, bytes.fromhex("8b83004ba700"), 2, 0x10),        # set_default_controls: mov eax,[ebx+table+10h]
@@ -3015,6 +3082,55 @@ POSITION_PRECISION = (
     (0x162952 + 41, b"\x05", b"\x02"),
 )
 
+# The lamps' shadow maps in 32 bits (patch 495, README; renderer-026g.md 4.3). They were R16_TYPELESS
+# (DXGI 53), a D16 depth: under a lamp's projection (near = range / 1000 for a spot) its step is 4.5 cm
+# at 5.5 m. R32_TYPELESS (39) is drawn as D32_FLOAT and read as R32_FLOAT by the engine's own view
+# tables (0x3D257C, 0x3D0D38). The five shared maps (stage_lights' constructor), a static_shadows
+# lamp's kept ones where they are first made (0x1C97D0) and where their size changed (0x1C9A40), each
+# with its second try; render_target's constructor lets 39 through as a depth format in place of
+# 55 (D16_UNORM), which nothing asks for; bytes_per_pixel's table gives 39 four bytes. The render
+# targets' pool, which these ask first (resource_pools::allocate_rt_pool 0x11AAE0), holds them in the
+# same format: its rows of 200 maps of 256 (128 with 1 GB of video memory or less) and of one each of
+# 1024, 512, 256, 128 and 64 have no other user. Its first row of one 256 (0x11AB7D, the decals'
+# occlusion bake 0x1307E2) and the sun's cascades' rows stay 53. No relocation is under the sites.
+LAMP_SHADOW_DEPTH = tuple((va, bytes.fromhex("6a35"), bytes.fromhex("6a27")) for va in (
+    0x18EF86, 0x18EFD3, 0x18F026, 0x18F073, 0x18F0BB, 0x1C98D4, 0x1C999B, 0x1C9AF6, 0x1C9B49)) + (
+    (0x3D1F48, bytes.fromhex("83ff37"), bytes.fromhex("83ff27")),
+    (0x162952 + 39, b"\x05", b"\x02"),
+) + tuple((va, bytes.fromhex("c744241c35000000"), bytes.fromhex("c744241c27000000")) for va in (
+    0x11ABCF, 0x11ABFE, 0x11AC2D, 0x11AC5C, 0x11AC8B, 0x11ACBA))
+
+# Hardware sRGB albedo (patch 427). RT 13 is R8G8B8A8_TYPELESS (27) with two
+# views, made with its texture by srgb_albedo_026g.asm: sRGB for the draws
+# that replace its texels, and for its readers; UNORM for the draws that
+# blend into them. In the format table a typeless texel is four bytes, as for
+# patch 343. No present-colour operations may touch these views. RT 32,
+# cleared by ambient lighting and free after that stage, is full-size
+# RGBA8_UNORM. The two absolute name operands keep their existing
+# relocations. Patch 350 chooses the matching paths in Rust.
+SRGB_ALBEDO = (
+    (0x1632EB, bytes.fromhex("6a1c"), bytes.fromhex("6a1b")),
+    (0x162952 + 27, bytes([5]), bytes([2])),
+    # Geometry draws bind albedo then normal. WineD3D's OpenGL backend
+    # enables sRGB writes according to the first RTV.
+    (0x177C45, bytes.fromhex("8b55f48b4df0"), bytes.fromhex("8b4df48b55f0")),
+    # The materials with draw_to_gbuffer blend into the stored texels:
+    # render_forward_models takes the target's view at +10h, not +14h.
+    (0x1771CF, bytes.fromhex("8b5114"), bytes.fromhex("8b5110")),
+    # So do the deferred decals, in the game's own order of targets.
+    # set_render_targets (0x11B650) reads nothing of a target but its view
+    # at +14h: the albedo's address less 4 gives it the one at +10h.
+    # push ecx / mov ecx,[eax] / xor edi,edi / lea edx,[ebx-4] / nop
+    (0x178B2B, bytes.fromhex("8b00" "51" "33ff" "8bd3" "8bc8"),
+     bytes.fromhex("51" "8b08" "33ff" "8d53fc" "90")),
+    # TAA's copy destination, the last pass's target and its copy source.
+    *((va, bytes.fromhex("b90d000000"), bytes.fromhex("b920000000"))
+      for va in (0x1B2E8D, 0x1B3476, 0x1B3494)),
+    # effect_channel_blur and effect_temporal_antialiasing read RT 32.
+    *((va, struct.pack("<I", 0x9F1EC0), struct.pack("<I", 0x9F20E0))
+      for va in (0x1D6936, 0x1D6A09)),
+)
+
 # The hi-Z's depth with its nearest and its spread beside its farthest (patch 392,
 # renderer-026g.md 5.7). hw_hiz_occlusion_manager's constructor (0x1D6AA0) makes its depth levels
 # R16_FLOAT (DXGI 54): the work targets (0x1D6C3D), the mip chain (0x1D6D79), its staging copy
@@ -3025,6 +3141,24 @@ POSITION_PRECISION = (
 HIZ_DEPTH_RANGE = tuple((va, bytes.fromhex("6a36"), bytes.fromhex("6a0a"))
                         for va in (0x1D6C3D, 0x1D6D79, 0x1D6DC4, 0x1D6E8D))
 
+# The glass layer (patch 447, docs/notes/glass-layer.md) runs the lighting stages a second time
+# with the stencil 0 wherever there is no glass. The sun mask's cascade cuboids (effect_shadow_mask,
+# compile 0x1D1B00) replaced the stencil with the cascade's number 1, 2, 4, 8 wherever a surface is
+# in front of the cuboid's far faces, whatever the stencil held (func ALWAYS, 8): the whole view was
+# marked again and the sun's shadow, the composition and the fog ran over all of it. With func LESS
+# (2: the reference under the stencil) a cuboid marks only where something was drawn: geometry holds
+# 81h or 82h, a mark of a farther cascade is a larger number (they are drawn last first), nothing is
+# 0. The first run marks the pixels it always did.
+SUN_MASK_DRAWN_ONLY = (0x1D1BE1, bytes.fromhex("b908000000"), bytes.fromhex("b902000000"))
+
+# The scope lenses (forward group 1, forward_default_view_angle_dependent) after the water and the
+# glass (patch 447). stage_forward::execute (0x1AB900) draws that group, the world's and the first
+# person's, in the forward sky's stage (mode 1, slot 13); here in the opaque forward stage (mode 0,
+# slot 15), before its own draws: a lens in front of a pane or of water is then drawn over it, and one
+# behind a pane as under it. render_forward_models binds its own target and depth, and its return
+# addresses, by which patch 386 knows its callers, stay.
+LENSES_AFTER_WATER = (0x1ABB02, bytes.fromhex("7530"), bytes.fromhex("7430"))
+
 # create_targets passes its HDR colour format to new_rt for target 18,
 # $user$object_motion_vectors. R11G11B10_FLOAT loses negative velocities.
 # Use the engine's signed RGBA16_FLOAT format (10) on both feature paths.
@@ -3032,9 +3166,9 @@ HIZ_DEPTH_RANGE = tuple((va, bytes.fromhex("6a36"), bytes.fromhex("6a0a"))
 # and EBP (the HDR format for the other targets) intact.
 SIGNED_OBJECT_MOTION = (0x163432, bytes.fromhex("55 ba12000000"), bytes.fromhex("6a0a 6a12 5a 90"))
 
-# effect_temporal_antialiasing::compile sets the colour write mask. Patch 347
-# copies this RGBA8 result to history before any later pass. temporal-aa@14
-# uses the alpha byte for depth, object coverage and its outline.
+# effect_temporal_antialiasing::compile sets the colour write mask. Patch 451
+# draws its history, whose alpha holds how many frames it is of, and the
+# picture, whose alpha is the frame's, with this effect.
 TAA_HISTORY_RGBA = (0x1D6A71, bytes.fromhex("b007"), bytes.fromhex("b00f"))
 
 # Streamed textures one mip ahead (patch 327, README "Streamed textures one mip
@@ -3050,6 +3184,21 @@ TAA_HISTORY_RGBA = (0x1D6A71, bytes.fromhex("b007"), bytes.fromhex("b00f"))
 # The function's other caller, stage_view_mode::execute (0x1BBA38), is an editor
 # view.
 STREAMING_MIP_AHEAD = (0x1C8942, bytes.fromhex("f30f5cca"), bytes.fromhex("90909090"))
+
+# Patch 499 keeps the lobby active while the match is built. A timed battery
+# station's render_visual belongs to game.world even then. The three lists
+# are attached_objects.collision_geometries, attached_objects.boxes and
+# attached_c_objects.collision_geometries. Use the same scene on removal,
+# including a match closed while loading (client_patch.md section 3.161).
+# ECX is the game at each site. mov ecx,[ecx+539Ch] -> lea ecx,[ecx+18h]
+# as in game::switch_to_game_world. Both keep the flags and take six bytes.
+CHARGER_SCENES = tuple(
+    (va, bytes.fromhex("8b899c530000"), bytes.fromhex("8d8918000000"))
+    for va in (
+        0x266BDB, 0x266CEB, 0x266E8B,  # on_match_ready, render_visual::insert
+        0x2672FB, 0x26740B, 0x2675AB,  # on_match_finished, render_visual::remove
+    )
+)
 
 # No Scaleform AMP server (patch 376, README "No Scaleform AMP server"). GFx's
 # System::Init (0x5057F0) ends in a jump to AMP::Server::Init (0x542600), which
@@ -3523,7 +3672,10 @@ INSTALLS[0x3B3340] = (ENTRY, "time_channel::domain: animation_math_domain, the s
 INSTALLS[0x177B6F] = (CALLEE, "stage_gbuffer::execute's renderer::sort_models: model_sort (Rust `call` hook)", None, None)
 INSTALLS[0x175503] = (CALLEE, "prepare_visibile_objects' renderer::sort_models: model_sort (Rust `call` hook)", None, None)
 
-# Patch 296 (the Rust patch animation_layers' code hook, animation_layers_026g.asm)
+# Patch 296 (animation_layers_026g.asm and animation_tracks_026g.asm)
+INSTALLS[0x3B3050] = (ENTRY, "time_channel::domains_count: size and prepare the same gaps four at a time", None, None)
+INSTALLS[0x3B503A] = (JUMP, "cubic_spline_skeleton_animation: prepare a track using each channel's stored count, "
+                           "then the next bone or event channels from 0x3B5075", None, None)
 INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local_bone_matrix, each layer from the "
                              "animations that reach the bone, found once; the game's join from 0x3B2400", None, None)
 
@@ -3553,12 +3705,15 @@ INSTALLS[0xF6C20] = (JUMP, "binary_config_value::value_exists: the key's CRC see
 INSTALLS[0x36015A] = (JUMP, "particle_emitter_instance::tick's box growth: particle_bounds, the same min and max in "
                             "SSE lanes, then the tick at 0x3606C5", None, None)
 # Patch 406 (the Rust patch particle_actions's code hooks, particle_actions_026g.asm)
+INSTALLS[0x35EEB6] = (JUMP, "particle_emitter_instance::tick's frame: room for two action batches", None, None)
 INSTALLS[0x35F15B] = (JUMP, "particle_emitter_instance::tick before its particle loop: particle_actions_scan, "
-                            "whether an action has a second update, then the loop at 0x35F161", None, None)
-INSTALLS[0x35F1BE] = (JUMP, "particle_emitter_instance::tick's actions' updates: particle_actions_update, the same "
-                            "calls but 0x31AD50's, then the tick at 0x35F200", None, None)
+                            "build both ordered batches, then the loop at 0x35F161", None, None)
+INSTALLS[0x35F1BE] = (JUMP, "particle_emitter_instance::tick's first updates, position and rotation, "
+                            "then the tick at 0x35F371", None, None)
+INSTALLS[0x35FCC8] = (JUMP, "particle_emitter_instance::tick's previous render position, then 0x35FD87", None, None)
+INSTALLS[0x35FED1] = (JUMP, "particle_emitter_instance::tick's current render position, then 0x35FF71", None, None)
 INSTALLS[0x3606C5] = (JUMP, "particle_emitter_instance::tick's actions' second updates: particle_actions_ready, the "
-                            "same calls but 0x31AD50's, then the tick at 0x36070E", None, None)
+                            "same updates in order, then the tick at 0x36070E", None, None)
 # Patch 382 (the Rust patch vfs_path_crc's code hook, vfs_path_crc_026g.asm)
 INSTALLS[0x41FB0] = (ENTRY, "fs_new::path_crc32: vfs_path_crc skips separators and hashes the other bytes in one pass",
                     None, None)
@@ -3602,15 +3757,23 @@ INSTALLS[0xA58F0] = (ENTRY, "compound convex sweep: start with 64 pending nodes 
 INSTALLS[0xA5A9A] = (JUMP, "compound convex sweep: release a replaced heap array after growth", None, None)
 INSTALLS[0xA5AEA] = (JUMP, "compound convex sweep: release a final heap array", None, None)
 INSTALLS[0x1FDF6] = (JUMP, "Scaleform command binding: retain the queued command before publication", None, None)
+INSTALLS[0x51FE3B] = (JUMP, "MovieImpl::Advance: hold a drawing over its update", None, None)
+INSTALLS[0x5126A8] = (JUMP, "MovieImpl::UpdateAllDrawingContexts: hold a drawing over its update", None, None)
 
-# Stateless hi-Z stores in hiz_answers_026g.asm (patches 190 and 213).
+# Stateless hi-Z stores in hiz_answers_026g.asm (patches 190, 213 and 431).
 INSTALLS[0x1B7AB7] = (JUMP, "hi-Z: store the model answer, always visible in the foreground, then load the index", None, None)
 INSTALLS[0x1B8043] = (JUMP, "hi-Z: store the ambient light as visible", None, None)
 INSTALLS[0x1B81E3] = (JUMP, "hi-Z: store the environment probe as visible", None, None)
+INSTALLS[0x1B8516] = (JUMP, "hi-Z: store the particle emitter as visible", None, None)
+
+# Patch 436's test in kept_shadow_casters_026g.asm.
+INSTALLS[0x190E6A] = (JUMP, "render_to_hw_shadowmap: a kept shadow face draws a caster the hi-Z answered occluded", None, None)
 
 # Patch 385's pass test in first_person_emission_026g.asm.
 INSTALLS[0x1AB685] = (JUMP, "render_opaque_models: a surface of the other pass to the next entry, every register "
                             "kept, else the span", None, None)
+INSTALLS[0x1AB6C1] = (JUMP, "render_opaque_models: the emission test (cmp byte [esi],0 / je), with one-layer glass "
+                      "drawn apart from the rest in a frame the resolve draws; every register kept", None, None)
 
 # Patch 262 expands the triangle mesh node's two quantized bounds.
 INSTALLS[0xC3510] = (JUMP, "btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay: expand the accepted node with SSE2, "
@@ -3659,6 +3822,8 @@ DETAIL_HOOKS = (
     (0x17528E, bytes.fromhex("f30f11442410"), "detail_shadow_threshold", 0xE9),
     (0x1CCB4C, bytes.fromhex("83fe1a750140"), "detail_grass_shadow_lod", 0xE9),
     (0x175724, bytes.fromhex("8b5424586a01"), "detail_grass_shadow_distance", 0xE9),
+    # The local lights' shadow faces: the caster cull by the camera's screen factor.
+    (0x190E4E, bytes.fromhex("f30f108a68030000"), "detail_light_shadow_threshold", 0xE9),
 )
 DETAIL_PATCHES = (
     (0x261373, bytes.fromhex("80f90a"), bytes.fromhex("80f90b")),
@@ -3728,6 +3893,13 @@ INSTALLS[0x265EFE] = (JUMP, "start_item_upgrade 0x265DE0, its `push edi / push e
                       "(place_decal_markers(character, item), `ret 8`): range_bench_markers makes that call for "
                       "every item but the shooting range's sandbox one (0xFFFFFE00), for which it releases the "
                       "markers alone (0x2662E0), and goes on at 0x265F05", None, None)
+# Patch 427 (srgb_albedo's two code hooks, srgb_albedo_026g.asm): the albedo target's two views.
+INSTALLS[0x3D2464] = (JUMP, "render_target::create 0x3D1ED0 before CreateRenderTargetView: srgb_albedo_target_views "
+                            "makes a typeless target's stored view, then gives the game's call the sRGB one's "
+                            "description, back at 0x3D246A; refused, to the game's own report 0x3D2476", None, None)
+INSTALLS[0x3D255E] = (JUMP, "render_target::create, three of its four `push 0` for set_hw_texture 0x3D0D70: "
+                            "srgb_albedo_shader_view, the sRGB one 1 for a typeless target, back at the fourth "
+                            "0x3D2564", None, None)
 # patch 402 (cook_wake_026g.asm)
 INSTALLS[0x103125] = (JUMP, "resources_manager::add_resource_to_create 0x1030C0, its push onto a thread's own "
                       "to_create_resource: cook_wake_queued pushes, wakes that thread (0xF84D0) and goes on at "
@@ -3980,8 +4152,13 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # bake starts' queue) to 0x3e0000, the parts guns wear (patch 161's look, the
 # lobby's part sets) to 0x3f0000, the shooting range's bench (patch 418) to 0x400000,
 # the shared shaders' table (patch 419: 64 KiB of state) to 0x410000,
-# the range desk's display and asynchronous weapon preparation to 0x420000.
-ARENA_LIMIT = 0x420000
+# the range desk's display and asynchronous weapon preparation to 0x420000,
+# the mechanism, flamethrower, 3D projectile and loop audio patches (420..423) to 0x440000,
+# and the rendering drafts of release/next (the shader review's options, AO, reflections,
+# upscaling, particles and smoke) to 0x450000, the glass layer's list of a frame's one-layer
+# surfaces (patch 447: 80 KiB of state), the baked occlusion and the motion data
+# (patches 446, 450) to 0x490000.
+ARENA_LIMIT = 0x490000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
@@ -4820,9 +4997,12 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
         for site in MEMORY_DEFAULTS + ARENA_DEFAULTS + MT_ARENA:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
-        for site in SOUND_POOLS + ITEM_CONFIG_ARENAS:
+        for site in SOUND_POOLS + ITEM_CONFIG_ARENAS + VERTEX_POOL + UPLOAD_LIMIT_LOG + NEW_PROPAGATOR_ELAPSED \
+                + LOG_CAUSES:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
+        for end in LOG_LINE_ENDS:
+            patch_section_value(data, *end)
         patch(data, *SPOT_COOLDOWN)
         sites.append((SPOT_COOLDOWN[0], SPOT_COOLDOWN[0] + len(SPOT_COOLDOWN[1])))
         for site in FALL_GRAVITY:
@@ -5278,11 +5458,19 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 patch(data, *GRASS_SORT_ORDER)
                 for change in POSITION_PRECISION:
                     patch(data, *change)
+                for change in LAMP_SHADOW_DEPTH:
+                    patch(data, *change)
+                for change in SRGB_ALBEDO:
+                    patch(data, *change)
                 for change in HIZ_DEPTH_RANGE:
                     patch(data, *change)
+                patch(data, *SUN_MASK_DRAWN_ONLY)
+                patch(data, *LENSES_AFTER_WATER)
                 patch(data, *SIGNED_OBJECT_MOTION)
                 patch(data, *TAA_HISTORY_RGBA)
                 patch(data, *STREAMING_MIP_AHEAD)
+                for change in CHARGER_SCENES:
+                    patch(data, *change)
                 for change in AMP_SERVER_NOT_MADE:
                     patch(data, *change)
                 for change in MAP_ID_READERS:

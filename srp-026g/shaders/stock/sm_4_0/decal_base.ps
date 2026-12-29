@@ -1,0 +1,171 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 05.07.2011
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2011
+////////////////////////////////////////////////////////////////////////////
+/*	$DEFINES$:
+		CONFIG_TDIFFUSE,
+		CONFIG_TNORMAL,
+		CONFIG_TDETAIL_NORMAL,
+		CONFIG_TFRESNEL,
+		CONFIG_TROUGHNESS,
+		CONFIG_TTRANSPARENCY,
+		CONFIG_REFLECTION,
+		CONFIG_DECAL_TYPE,
+		CONFIG_VERTEX_INPUT_TYPE,
+*/
+
+#include "common.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+#include "psf_normal.h"
+#include "psf_reflection.h"
+#include "material.h"
+#include "vertex_input.h"
+
+float4 constant_diffuse;
+float3 constant_normal_multiplier;
+
+float4x4 world_to_decal;
+
+uniform float3 s_eye_ray_corner;
+
+float4x4 decal_tangent_to_view_space_matrix;
+
+Texture2D t_normal_map;
+Texture2D t_smoothness;
+Texture2D t_specular_mask;
+Texture2D t_normal_mask;
+
+float constant_smoothness;
+float constant_fresnel;
+float constant_specular_mask;
+
+// values: -1.0f, 1.0f
+float blend_with_geometry_normals;
+
+float4 decal_angle_parameters;
+static const float decal_alpha_angle = decal_angle_parameters.x;
+static const float decal_clip_angle = decal_angle_parameters.y;
+
+float diffuse_alpha;
+
+float3 read_normal_map( Texture2D _t_normal, sampler _sampler, float2 tc)
+{
+	float3 normal;
+	normal.xy	= _t_normal.Sample( _sampler, tc).wy * 2.f - 1.f;
+	normal.z	= sqrt( max( 1.0f - dot(normal.xy, normal.xy), 0.0f));
+	normal.y	= -normal.y;
+	return normalize( normal);
+}
+
+void main(in vertex_output_struct input,
+		  out float4 out_normals_target		: SV_Target0,
+		  out float4 out_diffuse_target		: SV_Target1,
+		  out float4 out_material_target	: SV_Target2
+  )
+{
+	float2 screen_uv					= input.homogeneous_position.xy / screen_res.xy;
+
+	float3 eye_ray;
+	eye_ray.xy							= s_eye_ray_corner.xy * (1.0f - screen_uv.xy * 2.0f);
+	eye_ray.z							= s_eye_ray_corner.z;
+
+	float3 scene_position				= gbuffer_read_frame_depth(screen_uv)*float3(eye_ray.xy / eye_ray.z, 1.0f);
+
+	float3 view_scene_normal			= gbuffer_read_frame_normal(screen_uv);
+
+	float3 world_scene_normal_real		= mul(
+		m_V2W,
+		float4(view_scene_normal, 0.0f)
+	).xyz;
+
+	float3 world_scene_normal			= -decal_tangent_to_view_space_matrix[2].xyz;
+
+	[branch] if (blend_with_geometry_normals > 0.0f)
+		world_scene_normal				= world_scene_normal_real;
+
+	const float3 decal_tangent			= decal_tangent_to_view_space_matrix[0].xyz;
+	const float3 decal_normal			= decal_tangent_to_view_space_matrix[2].xyz;
+	const float3 binormal				= -cross(decal_tangent, world_scene_normal);
+	const float3 tangent				= cross(binormal, world_scene_normal);
+
+	float3x3 tangent_to_viewspace		= mul(
+		(float3x3)m_V,
+		transpose(
+			float3x3(
+				tangent,
+				binormal,
+				world_scene_normal
+			)
+		)
+	);
+
+	float3 world_scene_position			= mul(m_V2W, float4(scene_position, 1.0f)).xyz;
+	float4 decal_projected_position 	= mul(world_to_decal, float4(world_scene_position, 1.0f));
+
+	clip((decal_projected_position.x < -1.0f 	||
+		decal_projected_position.y < -1.0f 	||
+		decal_projected_position.x >  1.0f 	||
+		decal_projected_position.y >  1.0f 	||
+		decal_projected_position.z >= 1.0f 	||
+		decal_projected_position.z <= 0.0f) ? -1.0f : 1.0f);
+
+	float2 tc							=
+		(float2(1.0f, -1.0f) * decal_projected_position.xy + decal_projected_position.w) * 0.5f / decal_projected_position.w;
+
+	float scattered_alpha				= saturate(dot(world_scene_normal_real, -decal_normal) - decal_alpha_angle);
+	scattered_alpha						*=dot(world_scene_normal_real, -decal_normal) > decal_clip_angle ? 1.0f : 0.0f;
+
+	float stretch						= saturate(decal_projected_position.z - 0.5f);
+	stretch								= pow(stretch, 3.0f);
+
+	tc									= saturate(
+		normalize(float2(1.0f, -1.0f) * decal_projected_position.xy / decal_projected_position.w)*stretch + tc
+	);
+
+	float4 		diffuse_color			= t_base.Sample(s_linear, tc) * constant_diffuse;
+
+	float3	 	normal;
+
+	if (CONFIG_TNORMAL)
+		normal 							= normalize(
+			mul(
+				tangent_to_viewspace,
+				read_normal_map(t_normal_map, s_anisotropic, tc)*constant_normal_multiplier
+			)
+		);
+	else
+		normal							= normalize(mul(tangent_to_viewspace, float3(0.0f,0.0f,1.0f)) );
+
+	out_diffuse_target 					= float4(
+		convert_from_linear_space(diffuse_color.rgb),
+		diffuse_color.a*diffuse_alpha*scattered_alpha
+	);
+
+#if CONFIG_TDETAIL_NORMAL
+	float normal_alpha					= scattered_alpha*t_normal_mask.Sample(s_linear, tc).a;
+	out_normals_target					= float4(gbuffer_pack_normal(normal*normal_alpha), 0.0f, normal_alpha);
+#else
+	float alpha							= scattered_alpha*diffuse_color.a;
+	out_normals_target					= float4(gbuffer_pack_normal(normal*scattered_alpha), 0.0f, alpha);
+#endif
+
+#if CONFIG_TROUGHNESS
+	float smoothness					= t_smoothness.Sample(s_linear, tc).x;
+#else
+	float smoothness					= constant_smoothness;
+#endif
+#if CONFIG_TFRESNEL
+	float fresnel						= t_fresnel.Sample(s_linear, tc).x;
+#else
+	float fresnel						= constant_fresnel;
+#endif
+#if CONFIG_TTRANSPARENCY
+	float specular_mask					= t_specular_mask.Sample(s_linear, tc).a;
+#else
+	float specular_mask					= constant_specular_mask;
+#endif
+
+	out_material_target					= float4(fresnel, 1.0f - smoothness, 0.0f, scattered_alpha*diffuse_color.a*specular_mask);
+}

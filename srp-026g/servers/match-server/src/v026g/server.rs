@@ -456,8 +456,8 @@ struct BotPool {
     out_rx: mpsc::Receiver<BotOut>,
 }
 
-#[cfg(not(test))]
-fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
+/// What a caught panic says.
+pub(in crate::v026g) fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
     if let Some(s) = payload.downcast_ref::<&str>() {
         s
     } else if let Some(s) = payload.downcast_ref::<String>() {
@@ -1495,7 +1495,6 @@ impl Server {
                     },
                     winner: None,
                     team_points: [0, 0],
-                    round_starts: 0,
                     duration_ms: 0,
                     played_ms: None,
                     trusted_snapshot_ms: None,
@@ -1523,6 +1522,7 @@ impl Server {
                             deaths: 0,
                             longest_killstreak: 0,
                             kit_changes: 0,
+                            round_starts: 0,
                             supplies: None,
                             weapons: Vec::new(),
                             held: None,
@@ -1566,16 +1566,14 @@ mod tests {
         driven: bool,
         now: Instant,
     ) -> u32 {
-        let mut setup = harness::setup(4, harness::MAP_TDM);
-        for (i, player) in setup.players.iter_mut().enumerate() {
-            if driven && i > 0 {
-                player.driven = true;
-                player.session_id = 0;
-                player.account_id = 0;
-            } else {
-                player.session_id = base_session + i as u32;
-                player.account_id = 10_000 + base_session + i as u32;
-            }
+        let made = if driven { harness::setup_vs_bots } else { harness::setup };
+        let mut setup = made(4, harness::MAP_TDM);
+        if driven {
+            harness::seat_bots(&mut setup, &[1, 2, 3]);
+        }
+        for (i, player) in setup.players.iter_mut().enumerate().filter(|(_, player)| !player.driven) {
+            player.session_id = base_session + i as u32;
+            player.account_id = 10_000 + base_session + i as u32;
         }
         let ticket = registry
             .create_with_dialect(setup, now, true)
@@ -1622,16 +1620,14 @@ mod tests {
         );
 
         let make_ticket = |base_session: u32, driven: bool| {
-            let mut setup = harness::setup(4, harness::MAP_TDM);
-            for (i, player) in setup.players.iter_mut().enumerate() {
-                if driven && i > 0 {
-                    player.driven = true;
-                    player.session_id = 0;
-                    player.account_id = 0;
-                } else {
-                    player.session_id = base_session + i as u32;
-                    player.account_id = 10_000 + base_session + i as u32;
-                }
+            let made = if driven { harness::setup_vs_bots } else { harness::setup };
+            let mut setup = made(4, harness::MAP_TDM);
+            if driven {
+                harness::seat_bots(&mut setup, &[1, 2, 3]);
+            }
+            for (i, player) in setup.players.iter_mut().enumerate().filter(|(_, player)| !player.driven) {
+                player.session_id = base_session + i as u32;
+                player.account_id = 10_000 + base_session + i as u32;
             }
             registry
                 .create_with_dialect(setup, now, true)

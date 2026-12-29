@@ -14,6 +14,20 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- [Lighting High](notes/renderer-026g.md#opaque-screen-space-reflections-high-patch-440)
+  uses the material's specular strength for local highlights in both
+  reflection modes. The standard trace uses the current projection and
+  its filter uses the surface normal. Native bindings and software D3D11
+  checks passed. In-game verification remains open.
+
+- The [model mirror](notes/performance-026g.md#model-movement) owns the
+  render thread's dense slot index and pending movement bits. Native tree
+  methods still own object lifetimes. Particle lists and animation tracks
+  are borrowed only for the current tick or bone. The simulation and
+  networking ownership boundaries are unchanged.
+  The [combined checks](RUST-CLIENT-WORK.md#2026-12-29--client-performance-and-map-points)
+  also cover the [map points](notes/collision-view.md#fixed-locations)
+  in PIN rooms and replays.
 - The [range desk](notes/shooting-range-desk.md) owns a local, unregistered
   preview. After Take, input returns to play while the preview finishes.
   The ordered host decision transfers the prepared gun to the pickup code.
@@ -289,6 +303,11 @@ in the December 9 work log.
 
 ## Work packages and status
 
+Code status, checked 2026-12-23: the T1 to T3 crates and hooks described here as installed
+(`client-runtime`, `net-protocol`, the `pp_rust_*` entries) are **not on main**. They are in the
+snapshot commit `50defd1f46`, and a later subset on `feat/direct-paths-exe`. Bringing them back
+is stage 0 of [the engine plan](PLAN-RUST-ENGINE.md), which also covers everything after T8.
+
 Separate startup fix (2026-11-03): the Rust `startup_memory` hook retries
 failed resource reservations through the native allocator. Implemented,
 host/native tested, and allocation-tested under Wine 9.0 (both prefix modes),
@@ -307,6 +326,30 @@ and the startup-memory entry in the work log.
 | T6 | planned | T1, T2, T5 | input/history/rollback decisions | Prove stepping seam, then transfer timeline |
 | T7 | planned | T6 | complete match runtime | Mixed-client acceptance and retirement audit |
 | T8 | planned | T7 | login/lobby networking | Replace connections, then message families |
+
+### Map points in the collision view (2026-12-21)
+
+Patch 156 reads player spawn checks, Research capture volumes and battery
+locations from the current match. The existing camera and debug draw hooks
+show them in PIN rooms and replays. The view changes no simulation, world or
+network data. Tested with Rust and Unicorn and played locally under Wine on
+maps 61, 62, 117 and 145, including an 8v8 with 15 bots. See the
+[controls](notes/collision-view.md#fixed-locations)
+and [work log](RUST-CLIENT-WORK.md) for coverage. Unreleased.
+
+### Private match free camera (2026-12-20)
+
+Patch 441 implements `demorecord` in the Rust client. It shares the live
+PIN-room permission read with `collision` and gives camera input back to
+the game at a frame boundary. The client uses the existing native director
+and free camera. No transport, world, simulation or replay format changes.
+The controls shipped in revision 116 after local play on map 61 with and
+without bots. The lighting correction restores the native project track
+on activation. A private flight now keeps one camera path in client memory
+for `demo_play`. The client uses its own frame clock for playback and
+forgets the path on leaving the match. The changes passed the linked
+camera check and await in-game confirmation. See the
+[work log](RUST-CLIENT-WORK.md) for evidence and validation limits.
 
 ### Faction Wars voting (2026-12-18)
 

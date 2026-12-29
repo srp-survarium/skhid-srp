@@ -33,7 +33,8 @@ A twist of the free-for-all cards (`ffa.md`, "Twists"), beside Racket, Saloon an
 - **Nothing of the players' is used or charged**, their skills still apply, the pay is a
   free-for-all's with no items' bonuses: as Roulette (`Armed::keeps_own_items`, `autobuy::used`,
   `rewards`).
-- **Share:** 10 % of the free-for-all cards: plain 30 -> 25, Roulette 30 -> 25, Racket 30 and the
+- **Share:** 2.5 % of the free-for-all cards since 2026-12-26 (`ffa.md`, "Twists"; 5 % from
+  2026-12-03). At first 10 %: plain 30 -> 25, Roulette 30 -> 25, Racket 30 and the
   Saloons 5 and 5 as they were (the owner's "take 5% from roulette and 5% from FFA normal"). On a
   map played with a twist only (Military Warehouses) 13.3 %. In a room under grade 6 (no band)
   Pistols is left out of the draw, as Roulette.

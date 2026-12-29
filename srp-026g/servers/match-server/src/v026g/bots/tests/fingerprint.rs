@@ -14,6 +14,7 @@ use mapdata::digest::Digest;
 
 use super::standin::Game;
 use crate::v026g::bots::Bots;
+use survarium::v026g::lobby::rooms::RoomSize;
 
 pub(crate) struct Fingerprint {
     file: Option<std::io::BufWriter<std::fs::File>>,
@@ -23,9 +24,9 @@ pub(crate) struct Fingerprint {
 
 impl Fingerprint {
     /// The run's fingerprint, written to the setting's folder; off when the setting is unset.
-    pub(crate) fn open(level: u8, mode: u8, per_team: usize, seed: u32) -> Self {
+    pub(crate) fn open(level: u8, mode: u8, size: RoomSize, seed: u32) -> Self {
         let file = super::settings::bench_settings().var_os("SRP_BENCH_FINGERPRINT").map(|dir| {
-            let path = std::path::Path::new(&dir).join(format!("level_{level:02}-{mode}-{per_team}v{per_team}-s{seed}.tsv"));
+            let path = std::path::Path::new(&dir).join(format!("level_{level:02}-{mode}-{}-s{seed}.tsv", super::seats::room_label(size)));
             std::io::BufWriter::new(std::fs::File::create(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())))
         });
         Self { file, running: Digest::new(), ticks: 0 }

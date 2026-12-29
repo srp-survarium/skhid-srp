@@ -60,7 +60,7 @@ impl Topic for StuckWatchCounts {
         let (Some(body), Some(track)) = (game.bodies.get(note.place), self.tracks.get(note.place)) else {
             return;
         };
-        let team = usize::from(body.team & 1);
+        let team = body.crew.index();
         self.counts[team][0] += 1;
         self.counts[team][1] += u64::from(note.text.contains("(walk keys held"));
         // The note is of a world (its time), which comes to the bots later than its tick.
@@ -77,7 +77,7 @@ impl Topic for StuckWatchCounts {
         let Some(track) = self.tracks.get_mut(at.place) else {
             return;
         };
-        let (rec, team) = (at.rec, usize::from(at.game.bodies[at.place].team & 1));
+        let (rec, team) = (at.rec, at.game.bodies[at.place].crew.index());
         let stairs = self.stairs.get_or_insert_with(|| StairFloors::of(&at.game.world));
         let stands = rec.alive
             && at.game.bodies[at.place].target.is_none()

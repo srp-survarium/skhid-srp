@@ -106,7 +106,7 @@ material captures distinguish the two surfaces of the closest tire model
 by its world translation `[21.669, 0.459, 12.131]`: the UAZ wheel material
 has tread, while `vehicles_s1` binds the coarse shared vehicle atlas.
 
-The private candidate was built through `release/build-content` from the
+The private candidate was built through `release/build` from the
 rev56 tools, with a frozen manifest of published inputs plus these sources.
 This avoids incorporating unrelated dirty Flash/content work in this
 checkout. The combined candidate contains 15 files: three meshes, nine

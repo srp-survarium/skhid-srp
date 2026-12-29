@@ -13,7 +13,7 @@
 //! for. No key reads the game data: the grids fly a fixed fastest bot (`bots::tuning::GRID_FASTEST_LEVEL`). The game
 //! data (`SRP_GAME_DATA`, read first as `srp` reads it at start, `survarium::v026g::game_data::init`; unset: the test
 //! archive's) gives only the check of its fastest bot against that level's band: outside it the start line says
-//! `WARNING: ... OUTSIDE the band`, and `release/release.sh` repeats it (`release/build-bot-maps` and `release/lib.sh`
+//! `WARNING: ... OUTSIDE the band`, and `release/build-server` repeats it (`release/build-bot-maps` and `release/lib.sh`
 //! pass the data the release ships). Both forms log to stderr at start the game data, that check and the walk cap the
 //! grids fly.
 //!
@@ -30,6 +30,9 @@
 //! A Research map (a project the game data has in mode 5) is then checked with its units (`bots::unit_spots::check_built`:
 //! the stands and watch spots a match's load makes): every unit needs a stand both sides' spawns reach, else the run fails
 //! naming the unit; each config's line is printed (`<project>\tunit spots (map <id>): ...`).
+//! An Artifact Hunt map (mode 13) is checked with its config in the same way (`bots::hunt_spots::check_built`: a stand at every place of the
+//! artefact for both sides and at each base for its own, and a way home without sprint), and its report is printed, a line a fact
+//! (`<project>\thunt spots (map <id>): ...`): read it before the map is offered.
 //!
 //! [shared map cache] With `SRP_MAP_CACHE` set (`docs/notes/bot_map_cache.md`; `on`: this PC's folder, then the shared
 //! folder on the 0.26g host over ssh), every grid and sight tree the maps need is fetched from the
@@ -56,8 +59,10 @@
 //!
 //! `--files` builds nothing: for each project it prints `<project> TAB <grid file> TAB <sight file> TAB <tactics file>`,
 //! the names the server's store reads the map from in its built folder (`Maps::built_file_names`, the same keys, the
-//! same tuning). `release/release.sh` refuses a release whose offered maps lack one of them (owner-14 report row 1: a map
-//! with no built file is built in the first match on it, longer than the countdown, while its bots stand).
+//! same tuning). `release/build-server` refuses a release whose offered maps lack one of them (owner-14 report row 1: a map
+//! with no built file is built in the first match on it, longer than the countdown, while its bots stand). With `SRP_GAME_DATA`
+//! set it also fails where a map played on one of the files has its containers, batteries or stations elsewhere than the file
+//! (`v026g::file_objectives`), naming each: its bots would carry the batteries to the wrong place.
 //!
 //! `--relabel` builds nothing either: it puts an earlier build's grids and sight trees in the built dir under this binary's
 //! names, for a change that renamed them without changing what a build makes (the keys' own makeup: `MAP_GRID_KEY_ALGO` 3
@@ -85,7 +90,7 @@ use std::time::Duration;
 
 use match_server::v026g::bots::maps::{self, GridMemo, Made, Source};
 use match_server::v026g::bots::maps_cache;
-use match_server::v026g::{bot_maps, bot_maps_with_memo};
+use match_server::v026g::{bot_maps, bot_maps_with_memo, file_objectives};
 use match_server::v026g::bots::tuning::{LoadedTuning, Tuning};
 use survarium::v026g::game_data::{self, GAME_DATA_ENV};
 
@@ -128,11 +133,16 @@ fn limit() -> Result<Duration, String> {
     }
 }
 
+/// Whether [`GAME_DATA_ENV`] names the game data.
+fn has_game_data() -> bool {
+    std::env::var_os(GAME_DATA_ENV).is_some_and(|value| !value.is_empty())
+}
+
 /// Reads the server's game data as `srp` does at start, before anything reads a table (a table read first makes the
 /// test archive the process's for good). No key reads it: only the fastest bot's band check ([`walk_cap_line`]) does, so
 /// with [`GAME_DATA_ENV`] unset that check is the test archive's. Returns the line the start log names it by.
 fn read_game_data() -> Result<String, String> {
-    if std::env::var_os(GAME_DATA_ENV).is_none_or(|value| value.is_empty()) {
+    if !has_game_data() {
         return Ok(format!("game data: the test archive ({GAME_DATA_ENV} unset; no key reads it, only the fastest bot's band check)"));
     }
     let data = game_data::init().map_err(|why| why.to_string())?;
@@ -140,7 +150,7 @@ fn read_game_data() -> Result<String, String> {
 }
 
 /// The start log's fastest bot part: the game data's fastest bot against the grids' fixed level, a WARNING outside its band
-/// (`bots::tuning::fastest_level_warning`; `release/release.sh` repeats it), and the walk cap the grids fly (in the keys).
+/// (`bots::tuning::fastest_level_warning`; `release/build-server` repeats it), and the walk cap the grids fly (in the keys).
 fn walk_cap_line(tuning: &Tuning) -> String {
     let level = survarium::v026g::bot_skills::fastest_bot_movement_level();
     let band = match_server::v026g::bots::tuning::fastest_level_warning(level).unwrap_or_else(|warning| warning);
@@ -221,6 +231,24 @@ fn files(dir: &Path, named: &[String]) -> Result<(), String> {
         let [grid, sight, tactics] = store.built_file_names(project).map_err(|why| format!("{project}: {why}"))?;
         println!("{project}\t{grid}\t{sight}\t{tactics}");
     }
+    // The test archive is stock data, not what the files were made of.
+    if has_game_data() { objectives(dir, &projects) } else { Ok(()) }
+}
+
+/// The objectives of every map played on the files, by the game data, against the files' own ([`file_objectives::check`]).
+fn objectives(dir: &Path, projects: &[String]) -> Result<(), String> {
+    let (mut checked, mut wrong) = (0, Vec::new());
+    for project in projects {
+        let file = mapdata::MapData::read(&dir.join(mapdata::format::file_name(project))).map_err(|why| why.to_string())?;
+        match file_objectives::check(project, &file) {
+            Ok(played) => checked += played.len(),
+            Err(why) => wrong.push(why),
+        }
+    }
+    if !wrong.is_empty() {
+        return Err(format!("the bots' files have other objectives than the matches played on them: {}", wrong.join("; ")));
+    }
+    eprintln!("srp-build-maps --files: {checked} project(s) with batteries have their objectives where their bots' files do");
     Ok(())
 }
 
@@ -429,6 +457,19 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
             let line = match_server::v026g::bots::unit_spots::check_built(&checks, project, units)
                 .map_err(|why| format!("{project} (map {}): its Research units: {why}", map.id))?;
             println!("{project}\tunit spots (map {}): {line}", map.id);
+        }
+    }
+    // Artifact Hunt's maps: the artefact can be taken at every place by both sides and brought home from there.
+    for project in &projects {
+        for map in survarium::v026g::maps::all().iter().filter(|map| map.project == project.as_str()) {
+            if map.artefact_hunt.is_none() {
+                continue;
+            }
+            let report = match_server::v026g::bots::hunt_spots::check_built(&checks, map)
+                .map_err(|why| format!("{project} (map {}): its Artifact Hunt: {why}", map.id))?;
+            for line in report {
+                println!("{project}\thunt spots (map {}): {line}", map.id);
+            }
         }
     }
     drop(checks);

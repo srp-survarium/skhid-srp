@@ -606,7 +606,7 @@ fn bot_data_lists_and_hands_out_only_its_files() {
         ("level_01_day_4.mapdata".into(), root.join("level_01_day_4.mapdata")),
         ("built/grid-0123456789abcdef.bin".into(), root.join("built").join("grid-0123456789abcdef.bin")),
         ("../srp.db".into(), root.join("srp.db")),
-    ]));
+    ], &[]));
     let web = Web {
         game: Game {
             bot_data,
@@ -638,6 +638,45 @@ fn bot_data_lists_and_hands_out_only_its_files() {
     }
     let none = self::web(None);
     assert!(get(&none, "GET", "/bot-data").starts_with(b"HTTP/1.0 404 Not Found\r\n"));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// The bots' files that every map needs have places of their own: the maps' downloads never keep them out, nor they the maps'.
+/// Whoever finds the places of his file taken is told to come later, as before.
+#[test]
+fn the_files_every_map_needs_have_places_of_their_own() {
+    let root = std::env::temp_dir().join(format!("srp-web-bot-places-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let names = ["bot-grass.json", "bot-leaves.bin", "bot-routes.json", "level_01_day_4.mapdata"];
+    for name in names {
+        std::fs::write(root.join(name), name).unwrap();
+    }
+    let files = names.map(|name| (name.to_owned(), root.join(name))).to_vec();
+    let bot_data = Arc::new(crate::BotData::new(files, &["bot-leaves.bin", "bot-grass.json"]));
+    let web = Web { game: Game { bot_data, ..quiet_game() }, ..web(None) };
+    // `count` downloads of the file under way, as `Web::send_file` holds them.
+    let busy = |name: &str, count: u32| -> Vec<crate::Slot<'_>> {
+        let (_, (slots, _)) = web.game.bot_data.file(&format!("/bot-data/{name}")).unwrap();
+        slots.fetch_add(count, Ordering::AcqRel);
+        (0..count).map(|_| crate::Slot(slots)).collect()
+    };
+    let given = |name: &str| {
+        let answer = get(&web, "GET", &format!("/bot-data/{name}"));
+        let whole = answer.starts_with(b"HTTP/1.0 200 OK\r\n") && answer.ends_with(name.as_bytes());
+        assert!(whole || answer.starts_with(b"HTTP/1.0 503 Service Unavailable\r\nRetry-After: 60\r\n"), "{name}");
+        whole
+    };
+
+    let maps = busy("level_01_day_4.mapdata", 5);
+    assert_eq!(names.map(given), [true, true, false, false], "five map files busy");
+    drop(maps);
+    // Four of the two together, whichever: the next of either waits, and the maps do not.
+    let (leaves, grass) = (busy("bot-leaves.bin", 3), busy("bot-grass.json", 1));
+    assert_eq!(names.map(given), [false, false, true, true], "four of them busy");
+    drop(grass);
+    assert_eq!(names.map(given), [true, true, true, true], "one of them done");
+    drop(leaves);
     let _ = std::fs::remove_dir_all(root);
 }
 

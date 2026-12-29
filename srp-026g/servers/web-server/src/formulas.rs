@@ -7,7 +7,7 @@
 //! active, how far the steps and shots are heard (the sounds' distance curves), the drugs'
 //! protection and the overdose; the rules around them are the exe's and its patches'.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::sync::OnceLock;
 
@@ -36,7 +36,7 @@ use survarium::v026g::{damage::HUMAN_HIT_PARAMS, game_data, weapons};
 use crate::built::Script;
 use crate::icons::{self, IconSet};
 use crate::launcher::lobby_mode_name;
-use crate::modifiers::{self, number};
+use crate::modifiers::{self, in_game, number};
 use crate::{Lang, artefacts, escape, skills};
 
 /// The page's address.
@@ -367,10 +367,20 @@ fn signed_percent(value: f32) -> String {
     }
 }
 
+/// Stable fragments for calculators, separate from the page's section ids.
+fn calculator_id(fx: &str) -> String {
+    format!("formula-{fx}")
+}
+
+pub(crate) fn calculator_url(lang: Lang, fx: &str) -> String {
+    format!("{PATH}?lang={}#{}", lang.code(), calculator_id(fx))
+}
+
 /// A card: its heading, its plain-words lines (text), an optional table or tiles (markup) and
 /// its live box (`data-fx`, filled by formulas.js), if it has one.
 fn card(title: &str, lines: &[String], extra: &str, fx: Option<&str>) -> String {
-    let mut out = format!("<article class=formula><h3>{}</h3>", escape(title));
+    let id = fx.map_or_else(String::new, |fx| format!(" id=\"{}\"", escape(&calculator_id(fx))));
+    let mut out = format!("<article class=formula{id}><h3>{}</h3>", escape(title));
     for line in lines {
         let _ = write!(out, "<p class=f>{}</p>", escape(line));
     }
@@ -796,8 +806,7 @@ fn protection(lang: Lang) -> String {
     let mut groups: Vec<(u32, Vec<String>)> = Vec::new();
     for mode in GameMode::ALL {
         let Some(ms) = maps::playable_in(mode)
-            .flat_map(|map| map.spawn_protection_ms)
-            .flatten()
+            .filter_map(|map| map.spawn_protection.longest())
             .max()
         else {
             continue;
@@ -1585,11 +1594,6 @@ fn price_range(level: EquipmentLevel, cost: impl Fn(u8) -> u32) -> String {
     if low == high { low.to_string() } else { format!("{low}–{high}") }
 }
 
-/// Whether a player can have the item: one of the dictionary, as the other wiki pages list them.
-fn in_game(dict_id: u16) -> bool {
-    Dictionary::shared().item(dict_id).is_some()
-}
-
 /// An item's lobby picture (`icons::url`, the wiki's item pages' own).
 fn item_icon(dict_id: u16) -> Option<String> {
     Dictionary::shared()
@@ -1627,20 +1631,23 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
     let dictionary = Dictionary::shared();
     let ammo = damage::ammo();
     let mut weapons: Vec<Value> = Vec::new();
+    // The rounds one of the weapons fires: the page shows no other.
+    let mut fired: BTreeSet<u16> = BTreeSet::new();
     for w in weapons::all() {
         // A gun's other form (the RPD with its bipod) shoots as that gun.
         if !in_game(w.dict_id) || dictionary.item(w.dict_id).is_some_and(|item| item.form_of.is_some()) {
             continue;
         }
-        let rounds: Vec<&str> = ammo
+        let (rounds, ids): (Vec<&str>, Vec<u16>) = ammo
             .iter()
             .filter(|a| dictionary.compatible(w.dict_id, a.dict_id))
             .filter(|a| in_game(a.dict_id))
-            .map(|a| a.name)
-            .collect();
+            .map(|a| (a.name, a.dict_id))
+            .unzip();
         if rounds.is_empty() {
             continue;
         }
+        fired.extend(ids);
         weapons.push(json!({
             "key": w.name,
             "name": modifiers::item_name(lang, w.dict_id),
@@ -1675,6 +1682,7 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
     weapons.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
     let rounds: Map<String, Value> = ammo
         .iter()
+        .filter(|a| fired.contains(&a.dict_id))
         .map(|a| {
             (
                 a.name.to_owned(),
@@ -1702,8 +1710,9 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
     // The worked example: the Vychlop with VPS at 60 m on a Zubr vest's chest, if the data has them.
     let example_gun = weapons::weapon_named(EXAMPLE_WEAPON)
         .filter(|w| {
-            damage::ammo_named(EXAMPLE_ROUND)
-                .is_some_and(|a| dictionary.compatible(w.dict_id, a.dict_id))
+            in_game(w.dict_id)
+                && damage::ammo_named(EXAMPLE_ROUND)
+                    .is_some_and(|a| dictionary.compatible(w.dict_id, a.dict_id))
         })
         .map(|_| (EXAMPLE_WEAPON.to_owned(), EXAMPLE_ROUND.to_owned()))
         .unwrap_or_else(|| {
@@ -2558,6 +2567,7 @@ mod tests {
                 "zones",
             ] {
                 assert!(page.contains(&format!("data-fx={fx}>")), "{lang:?}: {fx}");
+                assert_eq!(page.matches(&format!("id=\"formula-{fx}\"")).count(), 1, "{lang:?}: {fx}");
             }
             assert!(page.contains("class=formula-trio"));
             // A key left in the page is one of srp's own texts (`client-patches/localization`,

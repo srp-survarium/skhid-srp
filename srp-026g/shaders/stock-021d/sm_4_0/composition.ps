@@ -1,0 +1,86 @@
+// 0.21d: the light resolve with the sun lit here, over the ambient and local lights accumulated so
+// far (stock/sm_4_0/composition.ps is 0.26g's): 0.21d's brdf(), the light through thin surfaces without
+// the light from above, no rain, no reflections' target, no SSDO.
+/*	$DEFINES$:
+		GLOBAL_LIGHTING_QUALITY,	// 3: the specular colour from the albedo and the view's fresnel
+		GLOBAL_SHADOWMAP_QUALITY,
+		CONFIG_TDIFFUSE,			// the sun (and the light through thin surfaces)
+*/
+
+#include "common.h"
+#include "gbuffer.h"
+#include "light_accumulator.h"
+#include "parallel_light.h"
+#include "light_ps_helper.h"
+#include "common_iostructs.h"
+#include "shadow.h"
+#include "gamma_correction.h"
+
+uniform float4x4	inverted_view_projection_matrix;
+uniform float		shadow_transparency;
+uniform float4		debug_multipliers;
+uniform float3		s_eye_ray_corner;
+
+Texture2D			t_diffuse_accumulation;
+Texture2D			t_specular_accumulation;
+Texture2D			t_sun_shadow_and_scattering;
+
+
+struct v2p_composition
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+struct composition_output
+{
+	float4	diffuse		: SV_Target0;
+	float4	specular	: SV_Target1;
+};
+
+float4 main				( v2p_composition I ) : SV_Target
+{
+	float3 position			= get_view_space_position( I.tc, s_eye_ray_corner );
+	float3 normal			= get_view_space_normal( I.tc );
+	float3 albedo			= convert_to_linear_space( t_diffuse.SampleLevel( s_accumulator, I.tc, 0 ).xyz );
+	float4 parameters		= t_parameters.SampleLevel( s_accumulator, I.tc, 0 );
+
+	float3 sun_diffuse		= 0.0f;
+	float3 sun_specular		= 0.0f;
+	float3 translucency		= 0.0f;
+#if CONFIG_TDIFFUSE
+	float4 sun_shadow		= t_sun_shadow_and_scattering.SampleLevel( s_accumulator, I.tc, 0 );
+	if ( sun_shadow.x > 0.0f ) {
+		float3 view_direction	= -normalize( position );
+		light_factors sun	= brdf( -light_direction, view_direction, normal, parameters.x, parameters.y );
+		float3 light		= light_color*sun_shadow.x;
+		sun_diffuse			= light*sun.diffuse;
+		sun_specular		= light*sun.specular;
+	}
+
+	[branch]
+	if ( parameters.z > 0.001f )
+		translucency		= light_color*max( dot( normal, light_direction ), 0.0f )*sun_shadow.y*parameters.z + light_color*( parameters.z*0.005f );
+#endif // #if CONFIG_TDIFFUSE
+
+#if GLOBAL_LIGHTING_QUALITY >= 3 && GLOBAL_SHADOWMAP_QUALITY != -1
+	// the specular tint is the albedo's hue, renormalised in square space and square-rooted back
+	float3 specular_tint	= albedo*albedo;
+	float3 view_direction	= normalize( position );
+	float fresnel			= pow5( 1.0f - saturate( dot( normal, -view_direction ) ) );
+	specular_tint			= specular_tint/max( length( specular_tint ), 0.0001f );
+	specular_tint			= 1.0f/rsqrt( specular_tint );
+	specular_tint			= specular_tint*parameters.w;
+	float3 specular_color	= lerp( specular_tint*1.3f, parameters.w, saturate( fresnel - parameters.x*parameters.x*4.0f + 1.04f ) );
+#else // #if GLOBAL_LIGHTING_QUALITY >= 3 && GLOBAL_SHADOWMAP_QUALITY != -1
+	float3 specular_color	= parameters.w;
+#endif // #if GLOBAL_LIGHTING_QUALITY >= 3 && GLOBAL_SHADOWMAP_QUALITY != -1
+
+	float3 diffuse_light	= translucency + sun_diffuse + max( t_diffuse_accumulation.SampleLevel( s_accumulator, I.tc, 0 ).xyz, 0.0f );
+	float3 specular_light	= sun_specular + max( t_specular_accumulation.SampleLevel( s_accumulator, I.tc, 0 ).xyz, 0.0f );
+
+	float3 diffuse			= albedo*debug_multipliers.x*diffuse_light;
+	float3 specular			= specular_color*debug_multipliers.y*specular_light;
+
+	return					float4( diffuse + specular, 0.0f );
+}

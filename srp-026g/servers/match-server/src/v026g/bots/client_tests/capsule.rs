@@ -13,7 +13,7 @@
 //! height near the edge, with no jump pressed between.
 
 use super::{
-    Cond, CustomMeter, End, Frame, Gait, Group, Mark, Measure, Script, Side, Span, Spot, Step, TEAM_DEATHMATCH, Test,
+    Camp, Cond, CustomMeter, End, Frame, Gait, Group, Mark, Measure, Script, Span, Spot, Step, TEAM_DEATHMATCH, Test,
     TryStart, WaitFor, Who,
 };
 use crate::v026g::bots::view::Place;
@@ -116,7 +116,7 @@ impl CustomMeter for EdgeWalk {
     fn sample(&mut self, frame: &Frame) {
         let bodies: Vec<(Place, bool, Vec3, u32)> = match self.who {
             Walkers::Owner => frame.owner.iter().map(|o| (o.body.place, o.body.alive, o.body.feet, o.body.keys)).collect(),
-            Walkers::Mates => frame.side(Side::Mates).map(|b| (b.body.place, b.body.alive, b.body.feet, b.body.keys)).collect(),
+            Walkers::Mates => frame.side(Camp::Mates).map(|b| (b.body.place, b.body.alive, b.body.feet, b.body.keys)).collect(),
         };
         for (place, alive, feet, keys) in bodies {
             self.step(place, alive, feet, keys);
@@ -181,8 +181,8 @@ pub(super) fn steps() -> Vec<Step> {
             Group::new(VOSTOK_RADAR_STATION, TEAM_DEATHMATCH),
             "Stand still near the marker and watch; two bots walk up the ramp over the block's edge and back.",
         )
-        .setup(Who::Nth(Side::Mates, 0), walk_bot(VOSTOK_LANE))
-        .setup(Who::Nth(Side::Mates, 1), walk_bot(VOSTOK_LANE))
+        .setup(Who::Nth(Camp::Mates, 0), walk_bot(VOSTOK_LANE))
+        .setup(Who::Nth(Camp::Mates, 1), walk_bot(VOSTOK_LANE))
         .start(&[Cond::After(Span::s(20))])
         .mark(Mark::Spot { at: VOSTOK_FOOT, r_m: WATCH_M, landmark: VOSTOK_WAY })
         .end(&[End::OwnerDied])

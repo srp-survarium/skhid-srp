@@ -1,5 +1,8 @@
 //! A world given to the bots, as `game/driven.rs` hands them over, and the CPU time of its handling.
 
+use super::super::bot_state::NextKit;
+use super::super::reflex::{EnemyShot, WeaponKind};
+use super::super::shot_reach;
 use super::*;
 use std::time::Duration;
 
@@ -14,6 +17,8 @@ pub(super) fn give_world(m: &mut MatchBench) {
         standin_traps::tell(&mut m.game, &mut m.bots, world_tick);
         if let Some((_, fixes, health, facts)) = m.game.world_at(world_tick) {
             bodies(m, &mut parts, fixes, health, period_ms);
+            rungs(m, world_tick);
+            kits_in_use(m);
             said(m, &mut parts, facts);
             stolen_batteries_known(m);
         }
@@ -55,8 +60,14 @@ fn hurts(m: &mut MatchBench, world_tick: u32) -> [Duration; 3] {
         bots.hurt(place, hurt);
         bots.hit_kind(place, world_tick);
     }
+    // The bots go by every hit the stand-in has kept, as ever; the death record has those a live world shows.
+    let alive = |place: Place| {
+        let world = game.history.iter().find(|(tick, ..)| *tick == world_tick);
+        world.is_some_and(|(_, fixes, ..)| fixes[place].alive)
+    };
     for (place, hits) in all_hits.into_iter().enumerate() {
-        bots.hits(place, &hits);
+        bots.tracker.set_hits(place, &hits);
+        bots.hits_taken(place, standin_stagger::in_a_live_world(&hits, world_tick, alive(place)));
     }
     for (place, saved) in staminas.into_iter().enumerate() {
         if let Some(saved) = saved {
@@ -96,14 +107,46 @@ fn bodies(m: &mut MatchBench, parts: &mut [Duration; 3], fixes: Vec<Fix>, health
     push.world(game, bots);
 }
 
+/// Arms Race: the gun of his rung that the world shows each player with ([`standin_race::tell`]).
+fn rungs(m: &mut MatchBench, world_tick: u32) {
+    let MatchBench { ref mut bots, ref mut game, ref mut decisions, ref mut events, .. } = *m;
+    for note in standin_race::tell(game, bots, world_tick) {
+        decisions.note(&note);
+        events.note(&note);
+    }
+}
+
+/// A twist whose kits are drawn for every life: the gun of the kit in use that the world shows each player with, as the server reads it
+/// (`game/driven.rs`). The team cells' bots stay what they were at the start to each other, whatever kit they change to.
+fn kits_in_use(m: &mut MatchBench) {
+    let MatchBench { ref mut bots, ref roster, worlds: Worlds { ref mut kits_shown, .. }, .. } = *m;
+    for (place, shown) in kits_shown.iter_mut().enumerate() {
+        let Some(gear) = bots.bots[place].as_ref().map(|bot| &bot.gear) else { continue };
+        if gear.next_kit == NextKit::WhenSpent || gear.kit == *shown {
+            continue;
+        }
+        *shown = gear.kit;
+        let gun = gear.worn().expect("a bot is in a kit it has").arms.primary.0;
+        bots.set_weapon(place, Some(WeaponKind::of_gun(gun)));
+        bots.set_shot_reach_of(place, shot_reach::reach_of(&format!("wpn_{}", gun.item)));
+        bots.set_enemy_shot_of(place, EnemyShot::of_profile(&roster.profiles[place], *shown, 7));
+    }
+}
+
 /// What the world says beyond the bodies (`Bots::facts`).
 fn said(m: &mut MatchBench, parts: &mut [Duration; 3], facts: WorldFacts) {
-    let MatchBench { ref mut bots, ref mut game, ref mut decisions, ref mut carry, takes: Takes { ref mut theft_looks, .. }, .. } = *m;
+    let MatchBench {
+        ref mut bots, ref mut game, ref mut decisions, ref mut events, ref mut carry, takes: Takes { ref mut theft_looks, .. }, ..
+    } = *m;
     let handling = thread_cpu();
     let notes = bots.facts(facts);
     parts[2] += thread_cpu() - handling;
     for note in notes {
         decisions.note(&note);
+        // How each death came about, and why nobody was offered the artefact: the readers of a run have no log of the server's.
+        if [crate::v026g::bots::death_log::PREFIX, crate::v026g::bots::holds::PREFIX].iter().any(|&line| note.text.starts_with(line)) {
+            events.note(&note);
+        }
         carry.note(&note);
         if note.text.contains("its thief no longer carrying it") {
             *theft_looks += 1;
@@ -120,7 +163,7 @@ fn stolen_batteries_known(m: &mut MatchBench) {
     for (battery, mark) in game.stolen_marks.iter().enumerate() {
         if let Some((owner, Some((_, alive)))) = *mark
             && matches!(game.batteries.get(battery), Some(Lying::Free(..)))
-            && bots.teams[usize::from(owner)]
+            && bots.sides.of(owner)
                 .knowledge
                 .battery(battery)
                 .is_none()
@@ -129,13 +172,13 @@ fn stolen_batteries_known(m: &mut MatchBench) {
         }
         if let Some((owner, Some((fell, _)))) = *mark
             && !stolen_known.contains(&(battery, fell))
-            && (bots.teams[usize::from(owner)]
+            && (bots.sides.of(owner)
                 .knowledge
                 .battery(battery)
                 .is_some()
                 || game.batteries.get(battery).is_some_and(|b| {
                     matches!(b, Lying::Carried(p)
-                        if game.bodies[*p].team == owner)
+                        if game.bodies[*p].side == owner)
                 }))
         {
             stolen_known.push((battery, fell));

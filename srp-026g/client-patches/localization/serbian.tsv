@@ -191,7 +191,7 @@ st_already_exist_clan_string	Ovo ime je već zauzeto.
 st_already_has_status_clan_team	Igrač je već pozvan ili je član tima klana.
 st_already_in_clan_team	Igrač je već u timu.
 st_already_in_inventory	Već posedujete ovaj predmet. Želite li ipak da ga kupite?
-st_ambient_occlusion_options	Kvalitet ambijentalnog senčenja
+st_ambient_occlusion_options	Senčenje uglova (AO)
 st_ammo	Municija
 st_ammo_127x54_pt_description	Opis još nije dostupan.
 st_ammo_127x54_pt_name	12.7x54 PT
@@ -265,6 +265,16 @@ st_ammo_bags_description	Dobijate dodatnu torbicu za municiju.
 st_ammo_bags_name	Municija
 st_ammo_equipped_label	Ranac
 st_ammo_label	Municija
+st_ammo_metro_15mm_ball_descr	Teške čelične kuglice od 15 mm za pneumatsku pušku Tihar. Pouzdane i tihe, sa jakim padom pri niskom pritisku.
+st_ammo_metro_15mm_ball_name	Čelična kuglica 15 mm
+st_ammo_metro_15mm_ferro_descr	Feromagnetna zrna od 15 mm za elektromagnetnu pušku Pakleni dah. Pri pogotku nanose snažan električni šok.
+st_ammo_metro_15mm_ferro_name	Feromagnetno zrno 15 mm
+st_ammo_metro_545_box75_descr	Teška metalna kutija metaka 5,45x39 za Mehanički Gatling. Napravljena za gustu dvocevnu paljbu.
+st_ammo_metro_545_box75_name	Kutija 5,45x39
+st_ammo_metro_bolt_descr	Otežane čelične strele sa stabilizatorima za Helsing. Bešumne u letu, snažno probijaju oklop na maloj i srednjoj daljini.
+st_ammo_metro_bolt_name	Čelična strela
+st_ammo_metro_napalm_descr	Boca pod pritiskom sa zgusnutom zapaljivom smešom za Radionički bacač plamena. Daje lepljivi gorući mlaz koji pali mete i gori na tlu.
+st_ammo_metro_napalm_name	Zapaljiva smeša
 st_ammo_pab9_description	Opis još nije dostupan.
 st_ammo_pab9_name	9x39 PAB-9
 st_ammo_sp5_description	Opis još nije dostupan.
@@ -2923,6 +2933,7 @@ st_izh27_premium_2_name	MP-27M "Thunderbolt"
 st_jackhammer_description	Američka automatska sačmarica, municija: 12/70. Bulpap sa dobošem, puca samo rafalno.
 st_jackhammer_name	Pancor Jackhammer
 st_jump_action	Skoči
+st_kb_pump_weapon	Napumpaj / navij oružje
 st_kedr_description	Sovjetski automat kalibra 9x18 PM, koji je Jevgenij Dragunov osmislio početkom sedamdesetih. Serijska proizvodnja počela je devedesetih za rusko Ministarstvo unutrašnjih poslova i policiju. Pojedinačna i automatska paljba.
 st_kedr_name	PP-91 "Kedr"
 st_kg_postfix	kg
@@ -3358,7 +3369,7 @@ st_options_friends	Prijatelji:
 st_options_fxaa	FXAA
 st_options_game	Igra:
 st_options_gameplay	Igra
-st_options_hbao	HDAO
+st_options_hbao	Baked AO
 st_options_high	Visoko
 st_options_lobby	Predvorje:
 st_options_low	Nisko
@@ -3368,9 +3379,11 @@ st_options_off	Isključeno
 st_options_ok	U redu
 st_options_on	Uključeno
 st_options_optimal_video	Optimalna podešavanja
+st_options_smaa	SMAA 1x
+st_options_smaa_t2x	SMAA T2x
 st_options_sound	Zvuk
 st_options_ssao	SSAO
-st_options_ssdo	SSDO
+st_options_ssdo	Baked DO
 st_options_ultra	Najviše
 st_options_video	Grafika
 st_options_voice	Glas:
@@ -3971,6 +3984,11 @@ st_sr3m_bundle_descr	<white>Paket sadrži:\n- Unapređeni SR-3M Vihr.\n- 2000 me
 st_sr3m_bundle_name	Paket SR-3M Vihr
 st_sr3m_description	Opis još nije dostupan.
 st_sr3m_name	SR-3M "Vikhr"
+st_srp_aa_fxaa_hint	FXAA: glatke ivice i u celini mekša slika; tanke stvari trepere. Najmanji trošak FPS-a.
+st_srp_aa_off_hint	Isključeno: najoštrija slika, ali su ivice nazubljene, a tanke stvari trepere. Bez troška FPS-a.
+st_srp_aa_smaa_hint	SMAA 1x: glatke ivice i oštra slika; tanke stvari trepere. Mali trošak FPS-a.
+st_srp_aa_smaa_t2x_hint	SMAA T2x: malo treperenja, skoro jednako oštro; ono što se kreće može nakratko da se udvostruči. Veći trošak FPS-a.
+st_srp_aa_taa_hint	TAA (najbolje za većinu): najmanje treperenja, ali najmekša slika; za pokretnim može ostati trag. Veći trošak FPS-a.
 st_srp_aim_movement	Kretanje tokom nišanjenja
 st_srp_ak74_legs	Dvonožac
 st_srp_ak74_legs_desc	AK-74 · Dvonožac
@@ -3989,8 +4007,8 @@ st_srp_ammo_slug	Kugla
 st_srp_ammo_socom16_desc	Pancirni meci 7,62x51 M59 za SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Osobine municije
-st_srp_antialiasing_hint	Izglađuje nazubljene ivice.\n+ TAA smanjuje treperenje žica i trave. FXAA je brži.\n- TAA može zamutiti pokret, a FXAA sitne detalje tekstura.
-st_srp_ao_quality_hint	Zatamnjuje uglove i mesta gde se predmeti dodiruju.\n+ HDAO smanjuje treperenje. SSDO uzima u obzir i direktno svetlo.\n- SSDO najviše opterećuje grafičku karticu.
+st_srp_antialiasing_hint	Izglađuje nazubljene, stepenaste ivice predmeta.\nŽice, ograde i trava uz to trepere u pokretu: to ublažavaju SMAA T2x i TAA.
+st_srp_ao_quality_hint	SSAO: po ekranu.\nBaked AO: zapečeno u mapu. Oko 200 MB video-memorije, duže učitavanje mape.\nBaked DO: zapečeno, usmereno: u senci slabi i svetlo lampi i sunca.
 st_srp_armor_zone_arms	Ruke
 st_srp_armor_zone_back	Leđa
 st_srp_armor_zone_chest	Grudi i vrat
@@ -4117,23 +4135,39 @@ st_srp_bonus_tip_stamina_regen	Koliko brzo se vraća izdržljivost
 st_srp_bonus_tip_stopping_power	Koliko vaši pogoci usporavaju metu
 st_srp_bonus_tip_sway	Ljuljanje nišana dok nišaniš
 st_srp_bonus_tip_wall_pierce	Koliko dobro meci probijaju zidove
+st_srp_bonus_tip_weapon_switch	Koliko brzo izvlačiš i sklanjaš oružje
 st_srp_bonus_tip_weight	Koliko predmet teži
 st_srp_bonus_tip_weight_limit	Težina koju nosiš bez usporavanja
 st_srp_borderless_hint	Prozor igre bez okvira zauzima ceo ekran.\n+ Alt+Tab menja prozor bez minimizovanja igre\n- Uključi prikaz preko celog ekrana i ponovo pokreni igru
 st_srp_borderless_option	Bez okvira
 st_srp_chamber_speed	Brzina repetiranja
+st_srp_craft_donor	Donor
 st_srp_crate_refill_time	Vreme dopune kod sanduka s municijom
 st_srp_crosshair_dynamic	Dinamični nišan
 st_srp_crosshair_hidden	Skriven nišan
 st_srp_crosshair_static	Statični nišan
 st_srp_crouch_speed	Brzina u čučnju
+st_srp_d02_boots_desc	Ojačane visoke čizme. Mogu da se zamene nezavisno od pantalona.
+st_srp_d02_boots_name	Čizme "Bastion"
+st_srp_d02_gloves_desc	Pripijene manžetne ulaze pod rukave. Rukavice se vide iz prvog lica.
+st_srp_d02_gloves_name	Rukavice "Bastion"
+st_srp_d02_helmet_desc	Kapuljača se skida zajedno sa respiratorom. Izolacija štiti glavu i lice. Ostale delove tela štiti druga oprema.
+st_srp_d02_helmet_name	Kapuljača "Bastion"
+st_srp_d02_legs_desc	Nogavice se uvlače u čizme. Pantalone mogu da se menjaju nezavisno od prsluka.
+st_srp_d02_legs_name	Pantalone "Bastion"
+st_srp_d02_torso_desc	Za zaštitni prsluk je pričvršćen opasač sa torbicama. Rukavi se prilagođavaju rukavicama. Mesto za ranac ostaje slobodno.
+st_srp_d02_torso_name	Prsluk "Bastion"
 st_srp_deep_pockets_name	Duboki džepovi
 st_srp_desk_change	Promeni oružje ({USE})
 st_srp_desk_choose	Promeni oružje
 st_srp_desk_refused	Ovo oružje se sada ne može izdati.
 st_srp_desk_take	Uzmi ovo oružje
+st_srp_desk_take_short	Uzmi
 st_srp_distance_detail_hint	Određuje dokle se vide detalji predmeta i trave.\n+ Na maksimumu se obrisi i senke ređe naglo menjaju.\n- Na otvorenom može pasti broj kadrova u sekundi.
 st_srp_drop_skin	Skin
+st_srp_effects_apply	Važi nakon klika na Primeni.
+st_srp_effects_back	Nazad na grafiku
+st_srp_effects_button	Dodatni efekti
 st_srp_equipment029_bm_back_6_desc	Opis još nije dostupan.
 st_srp_equipment029_bm_back_6_name	Stražarski ranac
 st_srp_equipment029_bm_back_8_desc	Opis još nije dostupan.
@@ -4396,8 +4430,12 @@ st_srp_form_rpd_bipod	Postavi dvonožac
 st_srp_form_rpd_bipod_back	Skini dvonožac
 st_srp_fullscreen_hint	Igra zauzima ceo ekran.\n+ Često ravnomernije slike i manje kašnjenje komandi\n- Alt+Tab do drugih programa je sporiji
 st_srp_graphics_preset_hint	Menja nekoliko grafičkih podešavanja odjednom.\n+ Viši kvalitet donosi bolje osvetljenje i detaljnije senke.\n- Može smanjiti FPS. Samo minimum smanjuje detalje u daljini.\nRezolucija, skala renderovanja i izglađivanje ostaju isti.
+st_srp_green_medkit_result	Bez štete od predoziranja
+st_srp_green_medkit_stack	Zaštita od predoziranja
 st_srp_grenade_throw_time	Vreme bacanja granate
 st_srp_grip_slot	Rukohvat
+st_srp_hdr_output	HDR prikaz
+st_srp_hdr_output_hint	Jača svetla na HDR monitoru. Broj je osvetljenost menija i teksta; većini odgovara 200.\n+ Lampe, vatra i nebo sijaju jače nego na običnom ekranu.\n- Smanjuje FPS i troši video-memoriju. Ceo ekran postaje prozor bez okvira.
 st_srp_hide_quests_option	Sakrij zadatke
 st_srp_hide_scores_option	Sakrij poene igrača
 st_srp_hit_markers_all	Sve oznake pogodaka
@@ -4415,6 +4453,7 @@ st_srp_hud_blackout_intro	Zamračenje: donesi baterije do uređaja svog tima. In
 st_srp_hud_blackout_start	Zamračenje\nDonesi baterije do uređaja svog tima.\nInterfejs i oznake pogodaka su skriveni. Drži Tab da vidiš municiju i zdravlje.
 st_srp_hud_border_faction	Naseljenici sa oboda
 st_srp_hud_catch_artifact_start	FFA: Uhvati artefakt\nPronađi artefakt i zadrži ga: pobeđuje onaj ko ga prvi zadrži ukupno 3 minuta!
+st_srp_hud_courier	Kurir
 st_srp_hud_faction_wars_attack	Napad
 st_srp_hud_faction_wars_start	Ratovi frakcija\nDonesi baterije do uređaja svog tima.\nPrepoznaj saigrače po uniformama. Nema oznaka saigrača.
 st_srp_hud_faction_wars_support	Podrška
@@ -4532,6 +4571,10 @@ st_srp_login_ban_ends	Ističe u %1$s (za %2$s).
 st_srp_login_ban_forever	Zabrana je trajna.
 st_srp_long_barrel	Duga cev
 st_srp_long_barrel_desc	AK-74 · Duga cev
+st_srp_m02l_body_desc	Okvir, baterija i pogoni za noge čine celinu sa pantalonama, rukavicama i čizmama. Uz šlem "Relikvijar" zelena prva pomoć Crnog tržišta i anestetik deluju zajedno bez štete od predoziranja. Ostaje blago pulsiranje.
+st_srp_m02l_body_name	Egzoskelet "Relikvijar"
+st_srp_m02l_helmet_desc	Kaiševi za glavu skidaju se zajedno sa respiratorom. Uz egzoskelet "Relikvijar" dok zelena prva pomoć Crnog tržišta i anestetik deluju zajedno ostaju samo sporiji otkucaji srca i blago pulsiranje slike.
+st_srp_m02l_helmet_name	Šlem "Relikvijar"
 st_srp_map_names_option	Imena na mapi
 st_srp_matches_another_joining	Drugi igrač se pridružuje
 st_srp_matches_balanced	Meč je već uravnotežen
@@ -4621,7 +4664,7 @@ st_srp_mode_roulette_high	FFA: Rulet
 st_srp_mode_roulette_low	FFA: Rulet
 st_srp_mode_roulette_mid	FFA: Rulet
 st_srp_mode_team_deathmatch	Timska eliminacija
-st_srp_motion_blur_quality_hint	Zamućuje predmete u pokretu i sliku pri okretanju.\n+ Pokret deluje tečnije pri niskom FPS-u.\n- Pri okretanju je teže uočiti detalje.\nZahteva naknadnu obradu iznad minimuma.
+st_srp_motion_blur_quality_hint	Zamućuje predmete u pokretu i sliku pri okretanju.\n+ Pokret deluje tečnije pri niskom FPS-u.\n- Pri okretanju je teže uočiti detalje.
 st_srp_mountain_rucksack_desc	Platneni planinski ranac sa dva bočna džepa i ojačanim dnom. Naramenice su se tokom godina izlizale.
 st_srp_mountain_rucksack_name	Ranac Bundesvera, 35 l
 st_srp_mouse_accel_hint	Brzi pokreti okreću dalje.
@@ -4633,6 +4676,7 @@ st_srp_mouse_lock_option	Zaključaj vertikalnu osetljivost
 st_srp_mouse_scope_option	Osetljivost optike
 st_srp_mouse_vertical_option	Vertikalna osetljivost
 st_srp_muzzle_slot	Nastavak cevi
+st_srp_needs	Potrebno: %1$s — %2$s.
 st_srp_no_muzzle_flash	Bez bljeska
 st_srp_not_with	Ne ide zajedno sa: %1$s
 st_srp_occlusion	Skrivanje zaklonjenog
@@ -4723,12 +4767,14 @@ st_srp_pvb_gear_max	Nivo opreme mora biti %1$s ili niži
 st_srp_pvb_gear_max_yours	Nivo opreme mora biti %1$s ili niži (tvoj nivo: %2$s)
 st_srp_pvb_generic	Meč protiv botova trenutno ne može da počne
 st_srp_pvb_hint	Meč protiv botova, sa botovima i u tvom timu
+st_srp_pvb_hint_ffa	Meč protiv botova, svako protiv svakoga
 st_srp_pvb_in_match	Već si u meču
 st_srp_pvb_in_squad	Prvo napusti odred
 st_srp_pvb_maintenance	Održavanje uskoro počinje, nema novih mečeva protiv botova
 st_srp_pvb_no_answer	Server ne odgovara
 st_srp_pvb_off	Mečevi protiv botova su trenutno isključeni
 st_srp_pvb_outdated	Ažuriraj igru
+st_srp_pvb_players	Igrača: %1$s
 st_srp_pvb_retry	Nema odgovora, pokušaj ponovo
 st_srp_pvb_searching	Prvo prekini pretragu
 st_srp_pvb_team_size	%1$s protiv %2$s
@@ -4760,8 +4806,8 @@ st_srp_regeneration_delay	Regeneracija posle
 st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Obnova izdržljivosti
 st_srp_regeneration_to	Regeneracija do %1$s traje
-st_srp_render_scale	Razmera 3D iscrtavanja
-st_srp_render_scale_hint	Rezolucija 3D scene posle ponovnog pokretanja.\n+ Iznad 100% ivice su glađe. Interfejs ostaje iste veličine.\n- Na 150% grafička kartica iscrtava 2,25 puta više piksela.
+st_srp_render_scale	Skala renderovanja
+st_srp_render_scale_hint	Koliko se fino crta 3D svet. Interfejs ostaje isti.\n+ 125% i 150%: glađe ivice, manje treperenja. 85% i 67%: mogu da povećaju FPS na slaboj grafičkoj kartici.\n- 125% i 150% mnogo smanjuju FPS. 85% i 67% su mutniji i traže TAA.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Kako igra upravlja grafičkom karticom. Važi posle ponovnog pokretanja.\n+ Vulkan: glađe na nekim računarima\n- Vulkan troši više memorije i može da se sruši na nekim AMD karticama
@@ -4833,6 +4879,8 @@ st_srp_rooms_all_rooms	Sve sobe
 st_srp_rooms_any	Bilo koji
 st_srp_rooms_back	Nazad
 st_srp_rooms_bots	Sa botovima
+st_srp_rooms_bots_head	Botovi
+st_srp_rooms_bots_none	Bez botova
 st_srp_rooms_code_10	Vlasnik te je uklonio iz te sobe.
 st_srp_rooms_code_11	Prvo napusti tim klana.
 st_srp_rooms_code_12	Tvoja oprema prelazi najviši dozvoljeni nivo.
@@ -4840,7 +4888,11 @@ st_srp_rooms_code_13	Komplet nije bio spreman (nema oružja ili dovoljno municij
 st_srp_rooms_code_14	Nije moguće izabrati komplet.
 st_srp_rooms_code_16	Pritisni Igraj da uđeš u javnu sobu.
 st_srp_rooms_code_17	Sobu bira vođa odreda.
+st_srp_rooms_code_19	Botovi sada ne igraju ovu mapu. Izaberi drugu.
 st_srp_rooms_code_2	Ta soba više ne postoji.
+st_srp_rooms_code_20	Neaktivnost u meču sa botovima. Nova soba sa botovima za %1$s.
+st_srp_rooms_code_21	Meč nije mogao da se napravi. Pokušaj ponovo.
+st_srp_rooms_code_22	Mogu da igraju sada: %1$s, potrebno: %2$s.
 st_srp_rooms_code_3	Pogrešan PIN.
 st_srp_rooms_code_4	Ta soba je puna.
 st_srp_rooms_code_5	U meču si.
@@ -4869,6 +4921,7 @@ st_srp_rooms_join_why_5	Održavanje servera uskoro: nema novih ulazaka.
 st_srp_rooms_join_why_6	Meč se završava: igraćeš sledeći.
 st_srp_rooms_join_why_7	Ovaj meč je dostigao ograničenje broja igrača. Pridružićeš se sledećem meču.
 st_srp_rooms_join_why_8	Meč trenutno ne može da primi igrače. Pridružićeš se sledećem meču.
+st_srp_rooms_join_why_9	Meč je skoro odlučen. Pridružićeš se sledećem meču.
 st_srp_rooms_late_hint	Ko se sada pridruži, prvo vidi sobu, zatim ulazi u meč.
 st_srp_rooms_leave	Napusti
 st_srp_rooms_leave_queue	Napusti red
@@ -4876,27 +4929,39 @@ st_srp_rooms_leave_room	Napusti
 st_srp_rooms_level	Nivo
 st_srp_rooms_map	Mapa
 st_srp_rooms_map_by_vote	Mapa se bira glasanjem
+st_srp_rooms_map_mode	Mapa i režim
+st_srp_rooms_maps	Mape
 st_srp_rooms_max	Najviši nivo
 st_srp_rooms_modes	Režimi
 st_srp_rooms_my_room	Moja soba
 st_srp_rooms_name	Naziv
-st_srp_rooms_new	Privatna soba
+st_srp_rooms_need_map	Izaberi mapu
+st_srp_rooms_need_mode	Izaberi režim
+st_srp_rooms_need_pin	Unesi PIN od 4 cifre
+st_srp_rooms_new	Nova soba
 st_srp_rooms_next_map	Sledeća
+st_srp_rooms_next_match	sledeći meč
 st_srp_rooms_none	Još nema soba. Napravi je ili pritisni Igraj.
 st_srp_rooms_none_no_play	Još nema soba. Napravi je.
 st_srp_rooms_none_quiet	Još nema soba.
-st_srp_rooms_nothing	Nijedna
+st_srp_rooms_nothing	Ništa
 st_srp_rooms_offer_fits	Tvoja oprema %2$s prelazi najviši nivo sobe %1$s. %3$s: nivo %4$s.
 st_srp_rooms_offer_higher	Najviši nivo sobe %1$s, tvoja oprema %2$s. %3$s: nivo %4$s.
 st_srp_rooms_offer_manual	Tvoja oprema je nivoa %2$s. U predvorju je možeš promeniti za sobu do nivoa %1$s.
 st_srp_rooms_offer_unfit	Tvoj komplet nije spreman. %1$s: nivo %2$s.
+st_srp_rooms_only	Samo
+st_srp_rooms_only_tip	Igraj samo ovaj režim
 st_srp_rooms_open	slobodno
 st_srp_rooms_open_slots	Slobodno: %1$s
 st_srp_rooms_owner_tag	vlasnik
+st_srp_rooms_part_bots	Sa botovima
+st_srp_rooms_part_open	Javne sobe
+st_srp_rooms_part_pin	Sa PIN-om
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	PIN ima 4 cifre.
-st_srp_rooms_pin_hint	Potrebne su 4 cifre
-st_srp_rooms_pin_hint_bots	4 cifre ili prazno: otvorena
+st_srp_rooms_pin_hint	Obavezno: 4 cifre
+st_srp_rooms_pin_hint_bots	Prazno: može ući bilo ko
+st_srp_rooms_play_now	Igraj odmah
 st_srp_rooms_players	Igrači
 st_srp_rooms_playing	Meč je u toku
 st_srp_rooms_pool	Izbor mapa
@@ -4907,6 +4972,10 @@ st_srp_rooms_queue_room	Stani u red za sobu
 st_srp_rooms_room	Soba
 st_srp_rooms_room_chat	Čet sobe
 st_srp_rooms_servers	Sobe
+st_srp_rooms_size	Veličina
+st_srp_rooms_size_bots	sa botovima
+st_srp_rooms_size_fill	ostali su botovi
+st_srp_rooms_size_people	bez botova
 st_srp_rooms_start_hint	Pritisni Pokreni kada svi uđu.
 st_srp_rooms_start_match	Pokreni
 st_srp_rooms_starts	Meč počinje za
@@ -4924,6 +4993,10 @@ st_srp_rooms_teams_member	Kreator sobe sastavlja timove.
 st_srp_rooms_teams_owner	Premesti igrače između timova pomoću « i ».
 st_srp_rooms_unfit_gear	Tvoja oprema prelazi najviši nivo: smanji ga ili ćeš napustiti sobu na početku meča.
 st_srp_rooms_unfit_kit	Komplet nije spreman (nema oružja ili dovoljno municije): popravi ga ili ćeš napustiti sobu na početku meča.
+st_srp_rooms_up_to	do %1$s
+st_srp_rooms_version	Verzija
+st_srp_rooms_version_any	Bilo koja
+st_srp_rooms_version_no_map	Nijedna od ovih mapa nema tu verziju
 st_srp_rooms_vote	Glasaj za sledeću mapu
 st_srp_rooms_vote_bots	Izaberi mapu sa botovima ili sačekaj protivnike.
 st_srp_rooms_voting	Glasanje
@@ -4948,6 +5021,7 @@ st_srp_set_chemical	Hemijska zaštita
 st_srp_set_combat	Borbeni
 st_srp_set_corsair	Korsar
 st_srp_set_duty	Dužnost
+st_srp_set_duty02	Dužnost "Bastion"
 st_srp_set_explorer	Istraživač
 st_srp_set_firefighter	Vatrogasac
 st_srp_set_freedom	Sloboda
@@ -4960,6 +5034,7 @@ st_srp_set_loner	Samotnjak
 st_srp_set_marodeur	Pljačkaš
 st_srp_set_mercenary	Plaćenik
 st_srp_set_molot_um2	Molot UM-2
+st_srp_set_monolith02l	Monolit "Relikvijar"
 st_srp_set_nomad	Nomad
 st_srp_set_novice	Početnik
 st_srp_set_omicron	Omikron
@@ -5002,11 +5077,17 @@ st_srp_skill_points_anomalies	Poeni poznavanja Šume
 st_srp_skill_points_survival	Poeni veština preživljavanja
 st_srp_skill_points_technical	Poeni tehničkih veština
 st_srp_skills	Veštine
+st_srp_smooth_reflections_hint	Potpunije odražava svet u mokrim ulicama i glatkim podovima.\n+ Odrazi su celovitiji i drže oblik.\n- Smanjuje FPS, najviše gde je mnogo mokrog. Uz ivice ekrana odrazi se prekidaju.
+st_srp_smooth_reflections_option	Detaljni odrazi
+st_srp_specular_aa_hint	Smiruje sitno svetlo iskrenje na sjajnim, neravnim stvarima: metalu, mokroj cigli.\n+ Manje treperenja u pokretu.\n- Sjaj i odrazi su mekši. Može malo da smanji FPS.
+st_srp_specular_aa_option	Ublažavanje sjaja
 st_srp_speed_label	Brzina
 st_srp_speed_title	Brzina kretanja: %1$s
 st_srp_stamina_hit_loss	Gubitak izdržljivosti od pogodaka
 st_srp_static_minimap_option	Statična mini-mapa
 st_srp_stays_with	Ostaje dok je postavljeno: %1$s
+st_srp_sun_contact_hint	Dodaje tanku senku tamo gde stvari na suncu dodiruju tlo ili jedna drugu.\n+ Male stvari više ne izgledaju kao da lebde.\n- Malo smanjuje FPS. Uz ivice ekrana te senke mogu da nestanu.
+st_srp_sun_contact_option	Sitne senke sunca
 st_srp_tank_autostart_option	Uključi bocu kiseonika pri pojavljivanju
 st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Brzina podizanja baterije i dopune kod sanduka s municijom:
@@ -5055,6 +5136,10 @@ st_srp_technical_rearm	Ponovo se otvara posle pucnja
 st_srp_technical_smoke_duration	Trajanje dima
 st_srp_technical_toxic_damage	Toksična šteta
 st_srp_texture_filtering_hint	Oštrina tekstura kada se gledaju pod uglom.\n+ Uz 16x udaljeni putevi i podovi izgledaju oštrije.\n- 16x malo više opterećuje grafičku karticu od 8x.
+st_srp_tone_mapping	Mapiranje tonova
+st_srp_tone_mapping_classic	Klasično
+st_srp_tone_mapping_filmic	Filmsko
+st_srp_tone_mapping_hint	Kako izgledaju svetla i tamna mesta. Klasično: kao u originalnoj igri.\n+ Filmsko: jaka svetla zadržavaju boju, a lampa manje zatamnjuje ostalo.\n- Filmsko: drugačiji kontrast, jake boje mogu biti tamnije. FPS ostaje skoro isti.\nNa mapama (v0.11) Filmsko samo malo menja osvetljenost.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s d
 st_srp_unit_hours	%1$s h
@@ -5126,6 +5211,7 @@ st_srp_weapon_stats	Osobine oružja
 st_srp_weapon_sway_cycle	Ciklus ljuljanja
 st_srp_weapon_sway_horizontal	Vodoravno ljuljanje
 st_srp_weapon_sway_vertical	Uspravno ljuljanje
+st_srp_weapon_switch_speed	Brzina promene oružja
 st_srp_weapon_view_heading	Prikaz oružja
 st_srp_weapon_view_hip	Iz kuka
 st_srp_weapon_view_iron	Nišan
@@ -5148,6 +5234,8 @@ st_srp_weight_penalty	%1$s% kazne za težinu
 st_srp_weight_speed	Brzina kretanja
 st_srp_weight_sprint_stamina	Potrošnja izdržljivosti pri sprintu
 st_srp_weight_title	Uticaj težine
+st_srp_wide_bloom_hint	Menja sjaj oko lampi, vatre i drugih jakih svetala.\n+ Sjaj se kreće glatko umesto da skače kad se krećete vi ili svetlo.\n- Svetla mesta izgledaju mekše. FPS ostaje skoro isti.
+st_srp_wide_bloom_option	Široki sjaj
 st_srp_world_fov_option	Vidno polje sveta
 st_stamina_boost_name	Drugi dah
 st_stamina_boost_time_description	Energija obnovljena ubistvom neprijatelja:
@@ -5375,6 +5463,16 @@ st_winchester1894_description	Puška koju je američki konstruktor razvio 1894, 
 st_winchester1894_name	Winchester Model 1894
 st_winchester_1894_shell_holder_name	Winchester 1894 bullet loops
 st_winchester_1894_speedcharger_name	Winchester 1894 charging handle pad
+st_wpn_metro_flamethrower_descr	Ručno izrađen bacač plamena pod pritiskom, municija: zapaljiva smeša. Napravljen za čišćenje zaraslih tunela i utvrđenih prostorija, izbacuje gorući mlaz koji pali mete i prži zemlju. Paljba samo sa kuka; održavajte pritisak.
+st_wpn_metro_flamethrower_name	Radionički bacač plamena
+st_wpn_metro_gatling_descr	Ručno izrađen dvocevni mitraljez na opružni pogon, municija: kutija 5,45x39. Navijena torziona opruga i planetarni prenos naizmenično pokreću dva zatvarača. Zavrtite mehanizam pre neprekidne paljbe sa kuka.
+st_wpn_metro_gatling_name	Mehanički Gatling
+st_wpn_metro_helsing_descr	Ručno izrađen repetirajući samostrel, municija: čelična strela. Opremljen dvostrukim složenim kracima i okretnim dobošem sa zadnjom polugom za zapinjanje. Gotovo bešumno ispaljuje teške strele u luku. Samo pojedinačna paljba.
+st_wpn_metro_helsing_name	Helsing
+st_wpn_metro_railgun_descr	Eksperimentalna elektromagnetna puška, municija: feromagnetno zrno 15 mm. Prerađena na pneumatskom ramu sa dve bakarne šine ubrzivača i punjivom baterijom. Ispaljuje izuzetno brza šok-zrna čim se kondenzator napuni. Samo pojedinačna paljba.
+st_wpn_metro_railgun_name	Pakleni dah
+st_wpn_metro_tikhar_descr	Ručno izrađena pneumatska puška, municija: čelična kuglica 15 mm. Napravljena u podzemnim radionicama od boce pod pritiskom i ručne pumpe. Gotovo bešumna, najjače udara pod punim pritiskom. Samo pojedinačna paljba.
+st_wpn_metro_tikhar_name	Tihar
 st_wrong_skill_points_count	Pogrešan broj poena veština
 st_wrong_symbol_clan_string	Tekst sadrži znak koji ne može da se prikaže.
 st_you_have_no_voucher_for_premium	Nemate vaučer za aktiviranje premijum naloga.

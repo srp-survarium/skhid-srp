@@ -28,9 +28,11 @@ handler = "on_loaded"
 [[hook]]
 site = "bullet_history.saved"
 handler = "on_save"
+order = 1
 [[hook]]
 site = "bullet_history.loaded"
 handler = "on_load"
+order = 1
 
 [[vtable]]
 name = "visual"
@@ -98,15 +100,18 @@ proof = "probe remove through project loop"
 [[hook]]
 site = "bullet.decal_front"
 handler = "on_decal_enter"
+order = 0
 [[hook]]
 site = "bullet.decal_back"
 handler = "on_decal_leave"
+order = 0
 [[hook]]
 site = "bullet.decal_reflect"
 handler = "on_decal_ricochet"
 [[hook]]
 site = "bullet.decal_collide"
 handler = "on_decal_stop"
+order = 0
 
 # Blasts: a grenade's or a trap's splash breaks the fixtures it reaches.
 [[hook]]

@@ -267,7 +267,7 @@ impl WayInSearch {
     pub(super) fn begin(tactics: &Tactics, core: EnergyCore, side: i32, stand: NodeId, within_m: f32) -> Self {
         let grid = &tactics.world.grid;
         let hazards = &tactics.hazards;
-        let Some(from) = tactics.world.map.spawns.iter().find(|p| p.team == side).and_then(|spawn| grid.locate(spawn.position, 3.0)) else {
+        let Some(from) = tactics.spawns.of_side(Some(side)).next().and_then(|spawn| grid.locate(spawn.position, 3.0)) else {
             return Self { state: WayState::NoWay };
         };
         if !way_walkable(tactics, core, side, stand) {
@@ -529,7 +529,7 @@ mod tests {
     fn a_load_in_polls_keeps_the_ways_in_the_load_made_at_once() {
         use crate::v026g::bots::plays::memo::{LoadBudget, Memo};
         let mut tactics = clouded_spawner(0.0);
-        let budget = LoadBudget { way_pops: 7, stand_floors: 3, unit_floors: 3, entry_pops: 7, straight_checks: 1 };
+        let budget = LoadBudget { way_pops: 7, stand_floors: 3, unit_floors: 3, entry_pops: 7, straight_checks: 1, artefact_floors: 3 };
         let world = tactics.world.clone();
         let counts = Memo::assert_load_is_the_prewarm(&mut tactics, &[], budget, |tactics, poll| {
             if poll == 1 {

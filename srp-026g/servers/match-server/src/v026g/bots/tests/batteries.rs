@@ -92,7 +92,7 @@ pub(crate) fn a_bot_standing_on_a_battery_steps_off_and_takes_it() {
         0x7A6E,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -128,7 +128,7 @@ pub(crate) fn a_bot_standing_on_a_battery_steps_off_and_takes_it() {
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         });
         for made in made {
             let r = made.input.rotation;
@@ -202,7 +202,7 @@ pub(crate) fn a_bot_takes_a_battery_from_round_a_wall_its_use_cannot_pass() {
         0x7A6F,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -250,7 +250,7 @@ pub(crate) fn a_bot_takes_a_battery_from_round_a_wall_its_use_cannot_pass() {
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         });
         notes_seen.extend(notes.into_iter().map(|n| n.text));
         for made in made {
@@ -305,7 +305,7 @@ pub(crate) fn fight_by_a_battery(busy: Busy) -> (Option<u32>, bool, u32) {
         0x7A70,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false, false],
         &[None, None, None],
         Arc::new(tuning),
@@ -370,7 +370,7 @@ pub(crate) fn fight_by_a_battery(busy: Busy) -> (Option<u32>, bool, u32) {
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         });
         let target = bots.bots[0].as_ref().and_then(|bot| bot.reflex.target());
         fought |= target == Some(1);
@@ -440,7 +440,7 @@ pub(crate) fn a_raid_that_gets_there_steals() {
         0x2A1D,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -487,7 +487,7 @@ pub(crate) fn a_raid_that_gets_there_steals() {
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         });
         for made in made {
             let r = made.input.rotation;
@@ -564,7 +564,7 @@ pub(crate) fn lost_battery_run(look_weight: Option<f32>, limit: u32, refresh: bo
         0x15AA,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -637,14 +637,14 @@ pub(crate) fn lost_battery_run(look_weight: Option<f32>, limit: u32, refresh: bo
                 bots.facts(facts);
             }
         }
-        if out.look.is_none() && !bots.teams[0].knowledge.loose.looks.is_empty() {
+        if out.look.is_none() && !bots.sides.of(Side::FIRST).knowledge.loose.looks.is_empty() {
             out.look = Some(clock);
         }
         let (made, _) = bots.poll(Clock {
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         });
         if out.look.is_some() && out.sent.is_none() {
             let on_other = bots.bots[0].as_ref().is_some_and(|b| {
@@ -771,7 +771,7 @@ pub(crate) fn theft_drop_run(weight: Option<f32>, drop_at: Vec3, drop_ms: u32, l
         0xF2,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -815,7 +815,7 @@ pub(crate) fn theft_drop_run(weight: Option<f32>, drop_at: Vec3, drop_ms: u32, l
             game.points[0] = 0;
         }
         if clock == drop_ms {
-            game.batteries[0] = Lying::Free(drop_at, 1 << game.bodies[1].team);
+            game.batteries[0] = Lying::Free(drop_at, 1 << game.bodies[1].side.byte());
             game.bodies[1].carrying = None;
             out.dropped = Some(clock);
         }
@@ -834,12 +834,12 @@ pub(crate) fn theft_drop_run(weight: Option<f32>, drop_at: Vec3, drop_ms: u32, l
                 bots.facts(facts);
             }
         }
-        if out.look.is_none() && bots.teams[0].knowledge.loose.looks.iter().any(|l| l.theft) {
+        if out.look.is_none() && bots.sides.of(Side::FIRST).knowledge.loose.looks.iter().any(|l| l.theft) {
             out.look = Some(clock);
         }
         if out.seen.is_none()
             && out.dropped.is_some()
-            && bots.teams[0].knowledge.battery(0).is_some()
+            && bots.sides.of(Side::FIRST).knowledge.battery(0).is_some()
         {
             out.seen = Some(clock);
         }
@@ -847,7 +847,7 @@ pub(crate) fn theft_drop_run(weight: Option<f32>, drop_at: Vec3, drop_ms: u32, l
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         });
         if out.sent.is_none()
             && bots.bots[0].as_ref().is_some_and(|b| {
@@ -1004,7 +1004,7 @@ pub(crate) fn f7_run(start: Vec3, seed: u32) -> F7Run {
         seed,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -1048,7 +1048,7 @@ pub(crate) fn f7_run(start: Vec3, seed: u32) -> F7Run {
                 bots.facts(facts);
             }
         }
-        let (made, _) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
+        let (made, _) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
         for made in made {
             let r = made.input.rotation;
             let turn = (half_value(u16::from_le_bytes([r[0], r[1]])), half_value(u16::from_le_bytes([r[2], r[3]])));
@@ -1118,7 +1118,7 @@ fn a_load_in_polls_makes_the_use_stands_the_load_made_at_once() {
     use super::plays::memo::{LoadBudget, Memo};
     let world = soak_world();
     let mut tactics = Tactics::new(world.clone(), 1.0);
-    let budget = LoadBudget { way_pops: 7, stand_floors: 5, unit_floors: 5, entry_pops: 7, straight_checks: 1 };
+    let budget = LoadBudget { way_pops: 7, stand_floors: 5, unit_floors: 5, entry_pops: 7, straight_checks: 1, artefact_floors: 3 };
     let counts = Memo::assert_load_is_the_prewarm(&mut tactics, &[], budget, |_, _| {});
     assert!(counts.stand_floors > 10, "{counts:?}");
     assert!(counts.polls > 2, "{counts:?}");
@@ -1127,20 +1127,20 @@ fn a_load_in_polls_makes_the_use_stands_the_load_made_at_once() {
         0x7A6E,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(Tuning::default()),
         Trace::none(0),
     );
-    let line = bots.tactics_ready(Tactics::new(world, 1.0));
+    let line = bots.tactics_ready(Arc::new(tactics::TacticsBase::build(world, 1.0)));
     assert!(line.ends_with("the map's load runs in the polls before the bots enter"), "{line}");
     assert!(!bots.has_map() && bots.loading(), "the map waits for its load");
     let mut polls = 0;
     let mut done = Vec::new();
     while !bots.has_map() {
         polls += 1;
-        let (_, notes) = bots.poll(Clock { clock: polls * 5, time_left_s: 600.0, total_s: 600.0, playing: false });
+        let (_, notes) = bots.poll(Clock { clock: polls * 5, time_left_s: 600.0, total_s: 600.0, match_runs: false });
         done.extend(notes.into_iter().filter(|n| n.text.starts_with("the map's load ran in")));
         assert!(polls < 100_000, "it ends");
     }
@@ -1166,7 +1166,7 @@ fn the_use_stands_made_at_map_load_are_the_first_asks() {
             0x7A6E,
             survarium::v026g::maps::RuleMode::Batteries,
             0,
-            &teams,
+            &Side::of_bytes(&teams),
             &[true, false],
             &[None, None],
             Arc::new(tuning),

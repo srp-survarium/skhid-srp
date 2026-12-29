@@ -586,6 +586,11 @@ va	name	location	role	basis
 0x000b8670	btTriangleConvexcastCallback::processTriangle	entry ESP+4	btVector3* triangle (three corners, 16 bytes each)	observed
 0x000b8670	btTriangleConvexcastCallback::processTriangle	entry ESP+8	int partId	observed
 0x000b8670	btTriangleConvexcastCallback::processTriangle	entry ESP+12	int triangleIndex	observed
+0x000e01b0	vostok::resources::managed_intrusive_base::destroy	EAX	address of the intrusive reference count at resource +DCh (0x1146C)	observed
+0x000e01b0	vostok::resources::managed_intrusive_base::destroy	ECX	the managed resource whose last reference was released	observed
+0x000e02a0	vostok::resources::base_of_intrusive_base::try_unregister_from_fat_or_from_name_registry<managed_resource>	ESI	the managed resource, with VFS iterator at +A0h and optional registry entry at +B0h	observed
+0x000e02a0	vostok::resources::base_of_intrusive_base::try_unregister_from_fat_or_from_name_registry<managed_resource>	entry ESP+4	intrusive base, the count rechecked under the registry mutex at 0xE03BA	observed
+0x000e02a0	vostok::resources::base_of_intrusive_base::try_unregister_from_fat_or_from_name_registry<managed_resource>	entry ESP+8	largest reference count allowing removal (zero at 0xE01B3)	observed
 0x000e0ae0	vostok::shared_string::destroy	entry ESP+4	the string to destroy, its count 0 (push / call 0E0AE0h after lock xadd [string],-1 at 0x190158)	observed
 0x000e0b50	vostok::shared_string::create	entry ESP+4	the text, a C string (push 9F38F4h / call 0E0B50h in stage_lights::stage_lights 0x18FF3C)	observed
 0x000e45d0	vostok::buffer_string::appendf_va_list	EDI	the string {begin, end, capacity's end}	observed
@@ -706,6 +711,11 @@ va	name	location	role	basis
 0x000f70e0	vostok::memory::writer::seek	ECX	writer owner	observed
 0x000f70e0	vostok::memory::writer::seek	entry ESP+4	new position	observed
 0x000f8480	vostok::resources::resources_manager::add_fs_task	EAX	fs task	observed
+0x000fae40	vostok::resources::cook_base::call_destroy_resource	ECX	the cook for the resource's class	observed
+0x000fae40	vostok::resources::cook_base::call_destroy_resource	ESI	the managed resource being destroyed	observed
+0x000fb710	vostok::resources::resources_manager::free_managed_resource	EAX	the dying managed resource	observed
+0x000fbf10	vostok::resources::managed_resource_list::push_back [descriptive]	ESI	the list, 0x1B5A5C0 for delayed managed deletion	observed
+0x000fbf10	vostok::resources::managed_resource_list::push_back [descriptive]	entry ESP+4	the resource linked by its next field at +E8h	observed
 0x000fef60	vostok::render::renderer_cook::destroy_resource	entry ESP+4	resource pointer	observed
 0x00106a00	vostok::timing::timer::elapsed_ms	ESI	the timer (elapsed_ticks's): process_compression's [esp+50h] (0x12EFA6, 0x12F00B)	observed
 0x00109ed0	vostok::resources::make_save_descriptor	ECX	the physical path span (begin, end): the descriptor +0Ch (process_compression 0x12F2D1: &[esp+3C8h], 0x1051E0s output)	observed
@@ -958,9 +968,9 @@ va	name	location	role	basis
 0x0011e510	vostok::render::system_renderer::draw_ui_vertices	entry ESP+16	primitive selector	observed
 0x0011e510	vostok::render::system_renderer::draw_ui_vertices	entry ESP+20	point selector	observed
 0x0011e820	vostok::render::system_renderer::draw_render_models_selection	entry ESP+4	owner	observed
-0x0011e820	vostok::render::system_renderer::draw_render_models_selection	entry ESP+8	model pointer vector	observed
+0x0011e820	vostok::render::system_renderer::draw_render_models_selection	entry ESP+8	model pointer vector: the scene's +9734F4h (begin) / +9734F8h (end), room for 1000h models, at 0x13DC2E; each drawn as draw_aabb 0x11DD60 lines. By direct offset only made (0x14F776), cleared (0x153FFF), erased from (remove_model 0x1501B9) and read: nothing that adds to it was found	observed
 0x0011f010	vostok::render::system_renderer::draw_particle_system_instance_selections	EAX	owner	observed
-0x0011f010	vostok::render::system_renderer::draw_particle_system_instance_selections	entry ESP+4	particle system resource vector	observed
+0x0011f010	vostok::render::system_renderer::draw_particle_system_instance_selections	entry ESP+4	particle system resource vector: the scene's +97B50Ch, at 0x13DC40	observed
 0x0011f280	vostok::render::gpu_dxt_compressor::block_mip_count	EAX	blocks wide (width / 4)	observed
 0x0011f280	vostok::render::gpu_dxt_compressor::block_mip_count	ECX	blocks high (height / 4)	observed
 0x0011f2f0	vostok::render::gpu_dxt_compressor::data_size	ECX	the block levels	observed
@@ -1086,7 +1096,7 @@ va	name	location	role	basis
 0x0012ec40	vostok::render::camouflage_decal_texture_type_baker_cook::process_compression	entry ESP+24	the cook parameters copy (on_textures_loaded &[esp+80h]): +13Ch its name text (0x12F052)	observed
 0x0012ec40	vostok::render::camouflage_decal_texture_type_baker_cook::process_compression	entry ESP+28	a pair forwarded as create_texture_from_memory entry ESP+16 and ESP+20 (0x12F086)	observed
 0x0012ec40	vostok::render::camouflage_decal_texture_type_baker_cook::process_compression	entry ESP+32	a value forwarded as create_texture_from_memory entry ESP+24 (0x12F09A)	observed
-0x00132a90	vostok::render::backend::set_ps_constant	EAX	the constant host written (mov eax,[ebx+0F0h] / call, 0x182586), offset at +10h (low byte), PS slot at +14h (FFFFh unbound), size at +16h, stamp at +28h compared with the global backend +2A3Ch (0x132A9E)	observed
+0x00132a90	vostok::render::backend::set_ps_constant	EAX	the constant host written (mov eax,[ebx+0F0h] / call, 0x182586), byte count at +10h (low byte), PS slot at +14h (FFFFh unbound), byte offset at +16h, stamp at +28h compared with the global backend +2A3Ch (0x132A9E)	observed
 0x00132a90	vostok::render::backend::set_ps_constant	EDI	the backend, [2260490h] (0x18258D), +29C0h counts even unbound calls (0x132AD5)	observed
 0x00132a90	vostok::render::backend::set_ps_constant	entry ESP+4	the value: a float4 buffer (lea eax,[esp+10h] / push eax, 0x1825B0)	observed
 0x00135440	vostok::render::material_cook::translate_query	ECX	material cook owner (0x13545A, 0x1354F1)	observed
@@ -1174,7 +1184,10 @@ va	name	location	role	basis
 0x0013ce00	vostok::render::renderer::render_stages	EAX	renderer receiver	inferred
 0x0013ced0	vostok::render::renderer::render_flash_ui	stack+4	renderer receiver	inferred
 0x0013ced0	vostok::render::renderer::render_flash_ui	stack+8	output-window pointer	inferred
+0x0013d010	vostok::render::renderer::render	stack+4	renderer receiver (EBX at 0x13D023); its float clock +2E4h is copied to context+4140h, the scene_time constant, at 0x13D249..0x13D257. The difference +2E8h minus +2E4h, capped to 1/15 s and scaled by the scene, goes to +413Ch at 0x13D26B and 0x13DBBA	observed
 0x0013d010	vostok::render::renderer::render	stack+4	renderer receiver (EBX at 0x13D023); its float clock +2E4h is copied to context+4140h, the scene_time constant, at 0x13D249..0x13D257	observed
+0x0013d010	vostok::render::renderer::render	ESP+30h/+34h at 0x13D273	saved height/width from 0x13D105/0x13D101, consumed by jitter at 0x13D3D0/0x13D3B3 and streaming at 0x13D42D/0x13D437	observed
+0x0013d010	vostok::render::renderer::render	EDI at 0x13D2E4	scene view, frame at +1DE08h incremented after the output setup and before geometry	observed
 0x0013d010	vostok::render::renderer::render	stack+8	scene resource reference, dereferenced at 0x13D0A9..0x13D0AC and stored to context+416Ch at 0x13D210	observed
 0x0013d010	vostok::render::renderer::render	stack+12	scene-view resource reference, dereferenced at 0x13D0AE..0x13D0B1, set by set_scene_view at 0x13D244	observed
 0x0013d010	vostok::render::renderer::render	stack+16	output-window resource reference	inferred
@@ -1191,13 +1204,29 @@ va	name	location	role	basis
 0x00141310	vostok::render::renderer::blur	stack+4	renderer receiver	inferred
 0x00141310	vostok::render::renderer::blur	stack+8	first render target	inferred
 0x00141310	vostok::render::renderer::blur	stack+12	second render target	inferred
-0x00141700	vostok::render::renderer::downsample	stack+4	renderer receiver	inferred
-0x00141700	vostok::render::renderer::downsample	stack+8	output render target	inferred
-0x00141700	vostok::render::renderer::downsample	stack+12	input texture	inferred
-0x00141700	vostok::render::renderer::downsample	stack+16	technique selector bool	inferred
+0x00141700	vostok::render::renderer::downsample	stack+4	renderer receiver	observed
+0x00141700	vostok::render::renderer::downsample	stack+8	output render target	observed
+0x00141700	vostok::render::renderer::downsample	stack+12	input texture	observed
+0x00141700	vostok::render::renderer::downsample	stack+16	technique index byte at 0x141719, 0 for downsample_no_filtration and 1 for the four-tap downsample	observed
+0x001410d0	vostok::render::get_gaussain_weights_offsets	EAX	Target width at 0x1413CA or height at 0x1413EC, divides the signed sample offsets.	observed
+0x001410d0	vostok::render::get_gaussain_weights_offsets	entry ESP+4	Float weights, exponent at 0x14117C, normalized at 0x1411A1..0x141233.	observed
+0x001410d0	vostok::render::get_gaussain_weights_offsets	entry ESP+8	Float offsets, written at 0x141179.	observed
+0x001410d0	vostok::render::get_gaussain_weights_offsets	entry ESP+0Ch	Tap count selected from 3, 5, 7, 9, 13, 17, 21, 25 by renderer::blur.	observed
+0x001410d0	vostok::render::get_gaussain_weights_offsets	entry ESP+10h	Half kernel span in texels, (count - 1) / 2. Sigma is half this span.	observed
+0x00141240	vostok::render::renderer::draw_texture_to_target	EAX	Renderer receiver from 0x1B2737. Applies technique 2 of its effect at +2D8h.	observed
+0x00141240	vostok::render::renderer::draw_texture_to_target	entry ESP+4	Destination target reference, rt 40 after the native flare (0x1B2732).	observed
+0x00141240	vostok::render::renderer::draw_texture_to_target	entry ESP+8	Source texture, rt 46 in the bloom stage (0x1B2720), bound to t_base at 0x14126D.	observed
+0x00141310	vostok::render::renderer::blur	EAX	kernel selector, clamped to 0..7 at 0x141363..0x14137D	observed
+0x00141310	vostok::render::renderer::blur	stack+4	renderer receiver	observed
+0x00141310	vostok::render::renderer::blur	stack+8	first render target	observed
+0x00141310	vostok::render::renderer::blur	stack+12	second render target	observed
+0x00141700	vostok::render::renderer::downsample	stack+16	technique index byte at 0x141719, 1 selects four taps for bloom, 0 downsample_no_filtration	observed
 0x00141920	vostok::render::renderer::draw_top_dip_models_list	EAX	renderer receiver	inferred
 0x00141920	vostok::render::renderer::draw_top_dip_models_list	stack+4	UI world	inferred
+0x00142520	vostok::render::effect_manager::create_effect<vostok::render::effect_downsample>	EAX	Effect manager from 0x2260494, passed on to create_new_effect (0x14257D or 0x1425F7)	observed
+0x00142520	vostok::render::effect_manager::create_effect<vostok::render::effect_downsample>	EDI	Effect reference to fill, renderer +2D0h. Vtable +8 at 0x9EFA68 points to effect_downsample::compile (0x139660).	observed
 0x00148570	vostok::render::renderer_context::renderer_context	entry ESP+4	renderer context storage receiver	observed
+0x00148570	vostok::render::renderer_context::renderer_context	EBX at 0x1498A6	context, scene_time at +4140h registered as a scalar before entering the texture loop at 0x149920	observed
 0x00149a90	vostok::render::renderer_context::set_scene_view	ESI	renderer context receiver	observed
 0x00149a90	vostok::render::renderer_context::set_scene_view	entry ESP+4	scene-view pointer representation; temporary reference released	observed
 0x00149b90	vostok::render::renderer_context::get_view2shadow	EAX	renderer context receiver	observed
@@ -1231,7 +1260,9 @@ va	name	location	role	basis
 0x0014bfd0	vostok::render::stage_particles::render_particle_entries	entry ESP+4	stage_particles owner	observed
 0x0014bfd0	vostok::render::stage_particles::render_particle_entries	entry ESP+8 low byte	alternate-effect/pass selector	observed
 0x0014c1b0	vostok::render::stage_particles::debug_render	ECX	stage_particles owner when global debug flag enabled	observed
-0x0014c220	vostok::render::stage_particles::execute	ECX	particle stage receiver	inferred
+0x0014c220	vostok::render::stage_particles::execute	ECX	particle stage receiver	observed
+0x0014c9c0	vostok::buffer_vector<vostok::render::stage_particles::particle_emitter_instance_entry>::push_back	ESI	three-word vector header, end +4 and limit +8	observed
+0x0014c9c0	vostok::buffer_vector<vostok::render::stage_particles::particle_emitter_instance_entry>::push_back	EDI	entry to append, 12 bytes	observed
 0x0014d470	vostok::render::decal_instance::decal_instance	ESI	destination decal instance	observed
 0x0014d470	vostok::render::decal_instance::decal_instance	entry ESP+4	collision-tree pointer	observed
 0x0014d470	vostok::render::decal_instance::decal_instance	entry ESP+8	decal properties pointer	observed
@@ -1303,6 +1334,8 @@ va	name	location	role	basis
 0x0014fac0	vostok::render::scene::~scene	ECX	scene receiver	inferred
 0x0014ff60	vostok::render::scene::remove_model	entry ESP+4	scene receiver; searches the model vector +9B358Ch/+9B3590h (0x14FF6C..0x14FF88)	observed
 0x0014ff60	vostok::render::scene::remove_model	entry ESP+8	the model pointer by value; erased from the vector (0x15019C..0x1501B4) and released (0x1501F2..0x150210)	observed
+0x00150220	vostok::render::moved_object_predicate_helper::check_object	ECX	helper holding the output vector pointer (read on a moved object only, 0x15022B)	observed
+0x00150220	vostok::render::moved_object_predicate_helper::check_object	entry ESP+4	object, appended by 0x3C4E0 only if its moved byte (+2Ch) is set	observed
 0x00150270	vostok::render::scene::calculate_screen_factors	stack+4	scene receiver	inferred
 0x00150270	vostok::render::scene::calculate_screen_factors	stack+8	float4x4 pointer	inferred
 0x00150270	vostok::render::scene::calculate_screen_factors	stack+12	eye float3 pointer	inferred
@@ -1342,6 +1375,9 @@ va	name	location	role	basis
 0x001514a0	vostok::render::scene::select_volume_fog_instances	EAX	scene receiver	inferred
 0x001514a0	vostok::render::scene::select_volume_fog_instances	stack+4	frustum matrix pointer	inferred
 0x001514a0	vostok::render::scene::select_volume_fog_instances	stack+8	output fog parameter vector	inferred
+0x00153780	boost::function bind tree object member [descriptive]	ESI	boost::function destination, manager 0x9F07C8 | 1, inline arguments at +8 (0x15061E and 0x1507AE)	observed
+0x00153780	boost::function bind tree object member [descriptive]	entry ESP+4	member function (0x150220 from both select_models paths)	observed
+0x00153780	boost::function bind tree object member [descriptive]	entry ESP+8	receiver for that member	observed
 0x001539d0	vostok::memory::doug_lea_allocator::free_impl	ECX	allocator	observed
 0x001539d0	vostok::memory::doug_lea_allocator::free_impl	EAX	memory	observed
 0x001539d0	vostok::memory::doug_lea_allocator::free_impl	entry ESP+4	pointer it clears	observed
@@ -1532,11 +1568,11 @@ va	name	location	role	basis
 0x001606f0	vostok::render::grass_world::render	stack+8	renderer context pointer	inferred
 0x001606f0	vostok::render::grass_world::render	stack+12	additional frustum matrix reference	inferred
 0x001606f0	vostok::render::grass_world::render	stack+16	eye position float3 reference	inferred
-0x001606f0	vostok::render::grass_world::render	stack+20	forwarded patch render word, stage selector candidate	inferred
-0x001606f0	vostok::render::grass_world::render	stack+24	forwarded patch render word	inferred
-0x001606f0	vostok::render::grass_world::render	stack+28	forwarded patch render float	inferred
-0x001606f0	vostok::render::grass_world::render	stack+32	forwarded patch render word	inferred
-0x001606f0	vostok::render::grass_world::render	stack+36	alternate patch query flag	inferred
+0x001606f0	vostok::render::grass_world::render	stack+20	the stage whose effect of the patch's material draws (grass_patch::render 0x1CCBA6: material effects +28h + 4 * stage; 1 the G-buffer's from stage_gbuffer::render_grass 0x177F90, 1Ah a shadow pass's)	observed
+0x001606f0	vostok::render::grass_world::render	stack+24	the technique of that effect (grass_patch::render 0x1CCC44, apply 0x11C1B0 with it in ECX)	observed
+0x001606f0	vostok::render::grass_world::render	stack+28	the draw distance: a patch whose box centre is farther from the eye is not drawn (0x1CCC00..0x1CCC2C; 1e6 from stage_gbuffer::render_grass)	observed
+0x001606f0	vostok::render::grass_world::render	stack+32	an effect drawn in place of the material's when not 0 (0x1CCC32..0x1CCC40)	observed
+0x001606f0	vostok::render::grass_world::render	stack+36	the shadow pass's flag, a byte: not 0 takes the patches from a tree query and sorts them (0x16072E); 0 draws the frame's culled list (+154h)	observed
 0x00160970	vostok::render::grass_world::clear	stack+4	grass_world receiver copied to EBX	inferred
 0x00160a90	vostok::render::grass_world::initialize	stack+4	grass world receiver	inferred
 0x00160a90	vostok::render::grass_world::initialize	EDI	layer descriptor pointer	inferred
@@ -1553,6 +1589,7 @@ va	name	location	role	basis
 0x00162b20	vostok::render::renderer_context_targets::new_lt	entry ESP+4	width	observed
 0x00162b20	vostok::render::renderer_context_targets::new_lt	entry ESP+8	height	observed
 0x00162da0	vostok::render::renderer_context_targets::create_targets	EAX	owner	observed
+0x00162da0	vostok::render::renderer_context_targets::create_targets	EDI at 0x16322F and 0x163255	target table, ESP and ESP+4 hold the width and height for new_rt indices 52 and 54 before pushing format 28	observed
 0x00162da0	vostok::render::renderer_context_targets::create_targets	DL	estimate-only flag	observed
 0x00162da0	vostok::render::renderer_context_targets::create_targets	entry ESP+4 low byte	force	observed
 0x00162da0	vostok::render::renderer_context_targets::create_targets	entry ESP+8	width	observed
@@ -1560,6 +1597,12 @@ va	name	location	role	basis
 0x00162da0	vostok::render::renderer_context_targets::create_targets	EBP at 0x163432	DXGI format pushed for new_rt target 18 ($user$object_motion_vectors) at 0x16343A. Shares the HDR colour choice, 26 (R11G11B10_FLOAT) or 10 (R16G16B16A16_FLOAT).	observed
 0x00164120	vostok::render::render_particle_emitter_instance::parent_ptr	ECX	particle instance receiver	observed
 0x00164130	vostok::render::render_particle_emitter_instance::user_priority	ECX	particle instance receiver	observed
+0x00164150	vostok::render::write_particle_sprite_vertex	EAX	sprite vertex destination	0x16415A..0x1641F3 store through +68h, including the three basis vectors
+0x00164150	vostok::render::write_particle_sprite_vertex	ECX	three padded basis vectors	0x1641C2..0x1641F0 read float3 at +0, +10h, +20h
+0x00164150	vostok::render::write_particle_sprite_vertex	entry ESP+4	72 bytes of position, colour, UV, size, rotation, previous position and centre	0x164150..0x1641BF copy to +0..+47h before the basis
+0x00164200	vostok::render::write_subuv_sprite_vertex	ESI	sub-UV sprite vertex destination	0x16429C passes ESI in EAX to 0x164150 and 0x1642B1..0x1642C2 append the last 24 bytes
+0x00164200	vostok::render::write_subuv_sprite_vertex	entry ESP+0x50	size_tc float2	0x1642A9..0x1642BF copy to +6Ch and +70h
+0x00164200	vostok::render::write_subuv_sprite_vertex	entry ESP+0x58	blend_tc float4, weight and second UV in xyz	0x1642A3..0x1642C2 copy to +74h and +7Ch. render_subuv_sprites computes the fraction at 0x16773F..0x1677EB
 0x001642d0	vostok::render::render_particle_emitter_instance::render_particle_emitter_instance	entry ESP+4	particle instance receiver copiedEBX	observed
 0x001642d0	vostok::render::render_particle_emitter_instance::render_particle_emitter_instance	entry ESP+0x8	opaque value stored at+150	observed
 0x001642d0	vostok::render::render_particle_emitter_instance::render_particle_emitter_instance	entry ESP+0xC	parent value returned by parent_ptr	observed
@@ -1612,6 +1655,8 @@ va	name	location	role	basis
 0x0016a530	vostok::render::render_particle_emitter_instance::sort_particles	entry ESP+4	particle instance receiver after0x2018stack probe allocation	observed
 0x0016a530	vostok::render::render_particle_emitter_instance::sort_particles	entry ESP+8	viewpoint float3 pointer copiedEBP after two saved registers	observed
 0x0016a530	vostok::render::render_particle_emitter_instance::sort_particles	entry ESP+0xC	comparison selector forwarded to sorting helper; direction unknown	observed
+0x0016a6a0	vostok::particle::append_to_live_list [descriptive]	ESI	particle list (+178h of the emitter instance)	observed
+0x0016a6a0	vostok::particle::append_to_live_list [descriptive]	entry ESP+4	new particle, next link +128h	observed
 0x0016ad60	vostok::render::material_effects::material_effects	ESI	material_effects owner	observed
 0x0016adf0	vostok::render::material_effects::~material_effects	EAX	material_effects owner	observed
 0x0016ae40	vostok::render::material_effects::get_render_complexity	EAX	material_effects owner	observed
@@ -1769,8 +1814,13 @@ va	name	location	role	basis
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	ECX	renderer	inferred
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	EAX	renderer context	inferred
 0x0017d230	vostok::render::stage_ambient_occlusion::is_effects_ready	ECX	the stage: slot +1Ch of its vtable (0x9F363C); execute calls it first (0x17D8A4..0x17D8AC) and leaves without a pass when it is 0 (0x17D8B0)	observed
+0x0017d260	vostok::render::fill_surface	entry ESP+4	RT0 reference for the quad (0x17DAB9), view +14h bound at 0x17D2A9, dropped after 0x17D4DF	observed
+0x0017d260	vostok::render::fill_surface	entry ESP+8	optional owned RT1, view +14h bound at 0x17D2CC, also dropped after the draw	observed
+0x0017d260	vostok::render::fill_surface	entry ESP+0Ch	renderer context pushed at 0x17DAA2, caller drops all three arguments at 0x17DABE	observed
 0x0017d530	vostok::render::stage_ambient_occlusion::clear_surfaces	ECX	AO stage receiver	inferred
 0x0017d880	vostok::render::stage_ambient_occlusion::execute	ECX	AO stage receiver: +4 the renderer context; its effects +14h effect_ssao_accumulation (0x1CE5D0), +18h effect_decode_position (0x17CDA0: the pass into render target 1, 0x17D92B..0x17D987), +1Ch effect_ssdo (0x1CE930), +20h and +24h the two filter effects (0x17E080, 0x17EBF0: without and with SSDO); its constant hosts +3Ch ao_parameters, +40h s_eye_ray_corner (set for the decode, SSAO and filter passes: 0x17D94C, 0x17DA9A, 0x17DB60), +44h prev_view, +48h prev_ssao_valid (the constructor 0x17CEC0: 0x17CF25..0x17D081)	observed
+0x0017e080	vostok::render::effect_ssao_filter<0>::compile	entry ESP+4	effect compiler in EBX for four techniques, spatial resolve at index 2	observed
+0x0017ebf0	vostok::render::effect_ssao_filter<1>::compile	entry ESP+4	effect compiler in EBX for four techniques, spatial resolve at index 2	observed
 0x0017f1c0	vostok::render::effect_sky_ambient_occlusion::compile	entry ESP+4	effect compiler object forwarded to state/pass methods	observed
 0x0017f4f0	vostok::render::stage_ambient_lighting::stage_ambient_lighting	entry ESP+4	ambient-lighting stage receiver	observed
 0x0017f4f0	vostok::render::stage_ambient_lighting::stage_ambient_lighting	EAX	renderer context stored at receiver+4	observed
@@ -1799,7 +1849,7 @@ va	name	location	role	basis
 0x00190290	vostok::render::stage_lights::light_geometry::~light_geometry	EDI	address of12-byte geometry member; incomingESI is saved before reused as a release-helper argument	observed
 0x001902e0	vostok::render::stage_lights::is_effects_ready	ECX	owner containing required effect/resource handles	observed
 0x00190370	vostok::render::stage_lights::make_spot_light_shadowmap	entry ESP+4	stage_lights owner copiedEBX; currentESP+B0 afterA8 locals plus savedEBX	observed
-0x00190370	vostok::render::stage_lights::make_spot_light_shadowmap	EDI	spot light input fields and forwarded pointer	observed
+0x00190370	vostok::render::stage_lights::make_spot_light_shadowmap	EDI	spot light input fields and forwarded pointer; its +350h, the record's z_bias, goes whole to stage_lights+21Ch (0x190536, 0x19055D), which the lights' programs read as shadow_z_bias	observed
 0x001905d0	vostok::render::stage_lights::make_plane_spot_light_shadowmap	entry ESP+4	stage_lights owner forwarded from fixedEBP+8 despite alignedESP	observed
 0x001905d0	vostok::render::stage_lights::make_plane_spot_light_shadowmap	EDI	plane-spot light input fields and forwarded pointer	observed
 0x001908b0	vostok::render::stage_lights::has_models_for_shadow_pass	EAX	model-pointer collection begin/end pair	observed
@@ -1832,7 +1882,7 @@ va	name	location	role	basis
 0x00195940	vostok::render::stage_lights::draw_geometry	EAX	light object whose type low nibble indexes dispatch table	observed
 0x001959c0	vostok::render::stage_lights::debug_render	ECX	stage_lights owner savedEDI; owner+4 supplies renderer context	observed
 0x001961b0	vostok::render::stage_lights::accumulate_particle_lighting	entry ESP+4	stage_lights owner copied toEBX; frameEBP remains the entry stack anchor despite dynamic allocations	observed
-0x001961b0	vostok::render::stage_lights::accumulate_particle_lighting	entry ESP+8 low byte	same upload-mode selector; target duplicates/inlines material selection and constant paths	observed
+0x001961b0	vostok::render::stage_lights::accumulate_particle_lighting	entry ESP+8 low byte	same upload-mode selector; target duplicates/inlines material selection and constant paths; 1 where the lit particles' quality (render_options+E0h) is not 2 (0x1935DF)	observed
 0x001a1910	vostok::render::stage_shadow_mask::execute	ECX	shadow-mask stage receiver	inferred
 0x001a3690	vostok::render::stage_atmosphere::fill_surfaces	stack+4	atmosphere stage receiver	inferred
 0x001a3690	vostok::render::stage_atmosphere::fill_surfaces	stack+8	owned primary target handle	inferred
@@ -1856,6 +1906,7 @@ va	name	location	role	basis
 0x001a7950	vostok::render::stage_composition::render_models	stack+12	vectorB float3 pointer	inferred
 0x001a7950	vostok::render::stage_composition::render_models	stack+16	vectorB scale scalar	inferred
 0x001a7950	vostok::render::stage_composition::render_models	stack+20	additional shader scalar	inferred
+0x001a7e80	vostok::render::stage_composition::process_ssr_and_compose_result	ESI	stage_composition (0x1A87B1), context at +4, effect_ssr at +34h, techniques 1, 0, 2 and 3	observed
 0x001a8170	vostok::render::stage_composition::execute	ECX	composition stage receiver, copied to EBP at 0x1A8180	observed
 0x001aab30	vostok::render::stage_forward::stage_forward	ESI	stage receiver	inferred
 0x001aab30	vostok::render::stage_forward::stage_forward	EAX	renderer context	inferred
@@ -1908,6 +1959,9 @@ va	name	location	role	basis
 0x001b1160	vostok::render::stage_postprocess::clear_surface	stack+4	render-target handle	inferred
 0x001b1210	vostok::render::stage_postprocess::measure_per_pixel_luminance	stack+4	postprocess receiver	inferred
 0x001b1210	vostok::render::stage_postprocess::measure_per_pixel_luminance	stack+8	input frame texture	inferred
+0x001b1400	vostok::render::stage_postprocess::compute_per_pixel_eye_adaptated_luminance	ESI	postprocess receiver, its context at +4 and the elapsed_time and adaptation_factor hosts at +128h and +12Ch (0x1B142A..0x1B1496)	observed
+0x001b1210	vostok::render::stage_postprocess::measure_per_pixel_luminance	EBP at 0x1B128E	stage_postprocess from the first stack argument, receiver for the luminance draws	observed
+0x001b1210	vostok::render::stage_postprocess::measure_per_pixel_luminance	EAX at 0x1B128E	stage+78h effect_gather_luminance, EBX=69..63. Writes technique 1 to +5620h then applies at 0x1B1298. EBX=62 goes through 0x1B1282 for technique 2	observed
 0x001b1400	vostok::render::stage_postprocess::compute_per_pixel_eye_adaptated_luminance	ESI	postprocess receiver	inferred
 0x001b1650	vostok::render::stage_postprocess::compute_luminance_parameters	EAX	postprocess receiver	inferred
 0x001b1650	vostok::render::stage_postprocess::compute_luminance_parameters	EDI	four-float output buffer	inferred
@@ -1915,11 +1969,13 @@ va	name	location	role	basis
 0x001b18b0	vostok::render::stage_postprocess::render_models	ECX	model-pointer range	inferred
 0x001b18b0	vostok::render::stage_postprocess::render_models	stack+4	postprocess receiver	inferred
 0x001b18b0	vostok::render::stage_postprocess::render_models	stack+8	foreground filter flag	inferred
-0x001b1b50	vostok::render::stage_postprocess::accumulate_motion_vectors	stack+4	postprocess receiver	inferred
+0x001b1b50	vostok::render::stage_postprocess::accumulate_motion_vectors	stack+4	the post-process stage, its receiver (mov edi,[ebp+8], 0x1B1B59)	observed
 0x001b1e70	vostok::render::stage_postprocess::clear_surfaces	ECX	postprocess receiver	inferred
 0x001b1f80	vostok::render::stage_postprocess::process_color_grading_texture	stack+4	postprocess receiver	inferred
 0x001b1f80	vostok::render::stage_postprocess::process_color_grading_texture	stack+8	environment postprocess parameters	inferred
+0x001b2270	vostok::render::stage_postprocess::execute	EBP at 0x1B2C7E	stage +BCh is FXAA. ESP+16h and +15h are both set for method 1 alone at 0x1B230A. FXAA draws to 55 from 56. BL selects 55 for the copy at 0x1B2DBA when +13h is zero.	observed
 0x001b2270	vostok::render::stage_postprocess::execute	ECX	postprocess receiver, copied to EBP at 0x1B2280; renderer context at +4 (0x1B22CF)	observed
+0x001b2270	vostok::render::stage_postprocess::execute	EBP at 0x1B346F	post stage after last constants, fill 13 and copy 13 to 52 complete at 0x1B34E3	observed
 0x001b2270	vostok::render::stage_postprocess::execute	EBP at 0x1B2F19	stage +4 -> context +4170h -> scene view +1DE08h, frame counter incremented at 0x13D2E4 and masked to parity at 0x1B2F05..0x1B2F11. Same context's target table +225Ch is the history texture (get_t index 36h at 0x1B2F64)	observed
 0x001b6850	vostok::render::stage_visibility::stage_visibility	entry ESP+4	receiver copied to EBX	observed
 0x001b6850	vostok::render::stage_visibility::stage_visibility	EAX	base-context value stored receiver+4 before AL overwritten	observed
@@ -2107,6 +2163,8 @@ va	name	location	role	basis
 0x001c9710	vostok::render::light::on_render_options_changed	EDX	light receiver supplying configured/effective options388/38C	observed
 0x001c97d0	vostok::render::light::try_create_static_shadow_buffers	entry ESP+4	light receiver read after local word and savedEBX	observed
 0x001c97d0	vostok::render::light::try_create_static_shadow_buffers	entry ESP+8 low byte	force/recreate selector read after local word and four saved registers	observed
+0x001c9a40	vostok::render::light::fit_static_shadow_buffers [descriptive]	EAX	shadow map size index, copied to ESI and taken as the shift of 400h	observed
+0x001c9a40	vostok::render::light::fit_static_shadow_buffers [descriptive]	entry ESP+4	light receiver read into EBX	observed
 0x001c9d40	vostok::render::light::remove_collision	EDI	light receiver live incoming	observed
 0x001c9dc0	vostok::render::light::is_cast_shadows	EAX	light receiver	observed
 0x001c9fe0	vostok::render::light::on_properties_changed	entry ESP+4	light receiver copied EBX through EBP+8 before aligned local frame use	observed
@@ -2170,6 +2228,8 @@ va	name	location	role	basis
 0x001d43e0	vostok::render::effect_exponential_volume_fog::compile	entry ESP+4	effect compiler passed to state and pass methods	observed
 0x001d49a0	vostok::render::effect_gather_bloom::compile	entry ESP+4	effect compiler object	observed
 0x001d4c90	vostok::render::effect_gather_luminance::compile	entry ESP+4	effect compiler object	observed
+0x001d4c90	vostok::render::effect_gather_luminance::compile	ESP at 0x1D4D8F	technique 1 pixel shader name, pushed at 0x1D4D65 before begin_pass at 0x1D4D9B. Technique 0 and 2 have separate names at 0x1D4CCD and 0x1D4DFD.	observed
+0x001d4c90	vostok::render::effect_gather_luminance::compile	ESI at 0x1D4D39, 0x1D4D8F, 0x1D4DD1 and 0x1D4E69	effect compiler from [EBP+8] at 0x1D4C9B, EBX stays zero through the cache tests, end_technique returns with the same stack for all three techniques	observed
 0x001d4e80	vostok::render::effect_gather_luminance_histogram::compile	entry ESP+4	effect compiler object	observed
 0x001d5130	vostok::render::effect_copy_image::compile	entry ESP+4	effect compiler object	observed
 0x001d5370	vostok::render::effect_eye_adaptation::compile	entry ESP+4	effect compiler object	observed
@@ -2178,9 +2238,13 @@ va	name	location	role	basis
 0x001d5500	vostok::render::effect_motion_vectors_accumulation::compile	entry ESP+12	options record forwarded to material helper	observed
 0x001d56c0	vostok::render::effect_color_grading_lut_blending::compile	entry ESP+4	effect compiler object	observed
 0x001d57b0	vostok::render::effect_post_process_mlaa::compile	entry ESP+4	effect compiler object	observed
+0x001d5a20	vostok::render::effect_post_process_fxaa::compile	ESI at 0x1D5A87	compiler from entry ESP+4 (0x1D5A2B). ESP points to the pixel shader name until the geometry shader is pushed. EBX remains zero through end_technique at 0x1D5ADF.	observed
+0x001d5a20	vostok::render::effect_post_process_fxaa::compile	ESI at 0x1D5AD3	compiler, binds t_frame_color to generic1. Full frame with one mip. s_base wraps, s_rtlinear clamps (filter 14h and U/V/W=3 at 0x157B06..0x157B16).	observed
 0x001d5a20	vostok::render::effect_post_process_fxaa::compile	entry ESP+4	effect compiler passed to state and pass methods	observed
 0x001d5af0	vostok::render::effect_post_process_sraa::compile	entry ESP+4	effect compiler object	observed
 0x001d5c10	vostok::render::effect_post_process_downsample_frame::compile	entry ESP+4	effect compiler object	observed
+0x001d5e50	vostok::render::effect_post_process_sharpen::compile	ESI at 0x1D5F03	compiler, binds t_frame_color to generic0 for pre-sharpen, then generic1 for post-sharpen at 0x1D5FB6. The pre-pass uses s_accumulator, filter 0 and clamp addressing (0x15793A..0x1579AB).	observed
+0x0011d950	vostok::render::system_renderer::fill_surface	EBX at 0x11DA3D	selected target. +20h and +24h are width and height, viewport origin zero (0x11DA8A). Full quad at 0x11DB1A, stride 18h, UV at +10h and +14h.	observed
 0x001d5e50	vostok::render::effect_post_process_sharpen::compile	entry ESP+4	effect compiler object	observed
 0x001d5fd0	vostok::render::effect_lens_flares::compile	entry ESP+4	effect compiler object	observed
 0x001d61e0	vostok::render::effect_motion_blur::compile	entry ESP+4	effect compiler object	observed
@@ -2323,6 +2387,11 @@ va	name	location	role	basis
 0x001e7700	vostok::render::culling::sector_double_query_preventer::is_possible_points_for_frustum	entry ESP+4	array of four3-float portal points	observed
 0x001e78f0	vostok::render::culling::sector_double_query_preventer::make_frustum_images	entry ESP+4	query-preventer owner	observed
 0x001e78f0	vostok::render::culling::sector_double_query_preventer::make_frustum_images	entry ESP+8	per-sector3-float point array	observed
+0x001e8270	vostok::render::sphere_occluder_geometry::fill_bounds	entry ESP+4	the sphere geometry (manager +1E4h, 0x1D7ADC..0x1D7AE8), +4 vertex buffer and +8 number of records	observed
+0x001e8270	vostok::render::sphere_occluder_geometry::fill_bounds	entry ESP+8	the float4 sphere array, EDI from 0x1E82AF, advances by 16	observed
+0x001e8270	vostok::render::sphere_occluder_geometry::fill_bounds	entry ESP+12	the result texture width (manager +1D0h), divisor at 0x1E82B7. Remainder and quotient are the point's x and y	observed
+0x001e8340	vostok::render::sphere_occluder_geometry::draw_bounds	ECX	the sphere geometry (manager +1E4h, saved at 0x1D7AE4, supplied at 0x1D7DC7)	observed
+0x001e8340	vostok::render::sphere_occluder_geometry::draw_bounds	entry ESP+4	the sphere count to draw (manager +1CCh, pushed at 0x1D7DCB)	observed
 0x001e8410	vostok::render::effect_hiz_occlusion::compile	entry ESP+4	effect compiler object	observed
 0x001ec250	survarium::game::on_config_loaded	ECX	game receiver	inferred
 0x001ec250	survarium::game::on_config_loaded	stack+4	query results	inferred
@@ -2368,7 +2437,7 @@ va	name	location	role	basis
 0x001f8190	survarium::game_world::switch_to_warmup_camera	EDX	game-world receiver: input +4D58h; sets mode 3 at input+358h and the dirty byte +35Ch, attaches input+4 through camera_director::switch_to_camera at 1F81DA; ret	observed
 0x001f8200	survarium::game_world::switch_to_player_camera	EAX	game-world receiver: input +4D58h; camera interface input+4 passed at 1F824B..1F8254	observed
 0x001f8200	survarium::game_world::switch_to_player_camera	stack+4	first_person, a mode-selector Boolean: true mode 0, false mode 2 at input+358h; ret 4 at 1F826D	observed
-0x001f8270	survarium::game_world::switch_to_free_fly_camera	stack+4	game-world receiver	inferred
+0x001f8270	survarium::game_world::switch_to_free_fly_camera	entry ESP+4	game world, player handler at +4D58h, director at +98h, free camera at +4D50h (0x1F8272..0x1F82C2)	observed
 0x001f8360	survarium::game_world::switch_to_spectator_camera	EDX	game world: input +4D58h set to mode 4; camera interface input+4 (attached spectator)	observed
 0x001f83d0	survarium::game_world::set_game_project	EAX	project resource pointer reference	inferred
 0x001f83d0	survarium::game_world::set_game_project	stack+4	world receiver	inferred
@@ -2441,6 +2510,8 @@ va	name	location	role	basis
 0x0020a070	survarium::chat_handler::remove_squad_tab	EDX	chat handler	inferred
 0x0020b410	vostok::fixed_string<32>::createf	EAX	the string made (2Ch bytes)	observed
 0x0020b410	vostok::fixed_string<32>::createf	entry ESP+4	the format; its arguments after it (cdecl)	observed
+0x00218970	boost::function invoke tree object member [descriptive]	entry ESP+4	inline pair of member and receiver, receiver passed in ECX (invoker at 0x9F07CC, called by 0x10E2DA)	observed
+0x00218970	boost::function invoke tree object member [descriptive]	entry ESP+8	object passed on the stack to the member	observed
 0x00219990	survarium::network_client::match_options	ECX	the network client	observed
 0x0021c970	survarium::lobby_menu::input_handler	ECX	lobby receiver	inferred
 0x0021d2e0	survarium::lobby_menu::on_activate	ECX	lobby receiver	inferred
@@ -2564,7 +2635,7 @@ va	name	location	role	basis
 0x00243370	survarium::camera_director::set_position_direction	stack+4	director receiver	inferred
 0x00243370	survarium::camera_director::set_position_direction	EAX	position vector reference	inferred
 0x00243370	survarium::camera_director::set_position_direction	ECX	direction vector reference	inferred
-0x00243440	survarium::camera_director::apply	stack+4	camera-director receiver	inferred
+0x00243440	survarium::camera_director::apply	entry ESP+4	director, current camera at +84h, copies its +44h transform to +4 (0x24344A..0x24346E)	observed
 0x00243510	survarium::camera_director::switch_to_camera	ESI	camera-director receiver; active camera interface +84h read then replaced at 243545	observed
 0x00243510	survarium::camera_director::switch_to_camera	EDI	next camera interface, stored at director+84h (243545)	observed
 0x002435b0	survarium::weapon_core::get_transform	ECX	whole weapon receiver	inferred
@@ -2620,6 +2691,7 @@ va	name	location	role	basis
 0x002474a0	survarium::player::mt_draw	byte [EBX+0F4E2h] at 0x24757C	the player's model not seen the last frame (0x247519, setb); `je 0x247592` draws, then `cmp dword [ebx+12Ch],0 / jne 0x247811` culls; EAX = [player+F290h] live into 0x247592	observed
 0x002474a0	survarium::player::mt_draw	dword [[[EBX+0F290h]+108h]+110h] at 0x247513	the model's render instance's frame last seen, compared with the render world's frame count ([[[[EBX+0F478h]+534Ch]+164h]]+28h, 0x2474F0..0x24750A): below it, +F4E2h is 1 (setb 0x247519)	observed
 0x002474a0	survarium::player::mt_draw	byte [EBP-1] at 0x247576	the world's own player (0x2474E0..0x2474EC): its model and held item are drawn (jne 0x247592) whatever +F4E2h says; the not-seen cull applies to the other players only; only model +10Dh 0 (out of the scene, 0x247569) takes the culled path for it	observed
+0x00248720	survarium::grenade<survarium::grenade_core>::explode	ECX	this grenade in ESI (0x24872C), +200h the float3 passed to create_translation at 0x2488EA for particle play (0x248947)	observed
 0x00248ad0	survarium::step_manager::on_step	ECX	step_manager (+4 the game world)	observed
 0x00248ad0	survarium::step_manager::on_step	EAX	foot position (float3*; the ground ray starts 1 m above it, 2 m long)	observed
 0x00248ad0	survarium::step_manager::on_step	entry ESP+4	step direction (float3*)	observed
@@ -3778,6 +3850,62 @@ va	name	location	role	basis
 0x00358010	vostok::configs::apply_multiply_modifiers	ESI	the config value record (data +0, type +14h; an int becomes a float first)	observed
 0x00358010	vostok::configs::apply_multiply_modifiers	ECX	the modifiers set (end at [ECX])	observed
 0x00358010	vostok::configs::apply_multiply_modifiers	entry ESP+4	its first modifier node (value -20h, type -0Ch)	observed
+0x0035a0d0	vostok::particle::base_particle::set_defaults	EAX	particle (0x35A78B)	observed
+0x0035a6a0	vostok::particle::particle_world::allocate_particle	EDI	particle world, +1ACh live count, +1B0h maximum	observed
+0x0035dcb0	vostok::math::curve_line_ranged_base::evaluate	ECX	pair of curve lines, 20h apart	observed
+0x0035dcb0	vostok::math::curve_line_ranged_base::evaluate	EAX	seed	observed
+0x0035dcb0	vostok::math::curve_line_ranged_base::evaluate	entry ESP+4	input float	observed
+0x0035dcb0	vostok::math::curve_line_ranged_base::evaluate	entry ESP+8	default float	observed
+0x0035dcb0	vostok::math::curve_line_ranged_base::evaluate	entry ESP+12	input selector	observed
+0x0035dcb0	vostok::math::curve_line_ranged_base::evaluate	entry ESP+16	evaluation flag (1 in the particle initializers)	observed
+0x0035e710	vostok::particle::particle_emitter_instance::process_event	entry ESP+4	particle emitter instance	observed
+0x0035e710	vostok::particle::particle_emitter_instance::process_event	entry ESP+8	pointer to event kind	observed
+0x0035e710	vostok::particle::particle_emitter_instance::process_event	entry ESP+12	position float3	observed
+0x0035ebc0	vostok::particle::particle_emitter_instance::append_particles	entry ESP+4	particle_emitter_instance (+20Ch attempts, +1E8h emitter definition)	observed
+0x0035ebc0	vostok::particle::particle_emitter_instance::append_particles	entry ESP+8	tick seconds forwarded to the action initializers	observed
+0x0035ebc0	vostok::particle::particle_emitter_instance::append_particles	EBX at 0x35ECD6	emitter instance from entry ESP+4, system +1D0h (tick at 0x35EECE), definition +1E8h, active matrix +0Ch or +8Ch by +8h	observed
+0x00364740	vostok::particle::load_emitter_properties [descriptive]	entry ESP+4	emitter definition	observed
+0x00364740	vostok::particle::load_emitter_properties [descriptive]	entry ESP+8	allocator for burst records and curves	observed
+0x00364740	vostok::particle::load_emitter_properties [descriptive]	entry ESP+12	properties binary_config_value	observed
+0x00367da0	vostok::math::curve_line_ranged_xyz_float::evaluate	ESI	three pairs of curves	observed
+0x00367da0	vostok::math::curve_line_ranged_xyz_float::evaluate	EDI	output float3	observed
+0x00367da0	vostok::math::curve_line_ranged_xyz_float::evaluate	entry ESP+4	input float	observed
+0x00367da0	vostok::math::curve_line_ranged_xyz_float::evaluate	entry ESP+8	default float3 pointer	observed
+0x00367da0	vostok::math::curve_line_ranged_xyz_float::evaluate	entry ESP+12	seed	observed
+0x00368e70	vostok::particle::particle_action_source::init	ECX	action	observed
+0x00368e70	vostok::particle::particle_action_source::init	entry ESP+4	particle emitter instance	observed
+0x00368e70	vostok::particle::particle_action_source::init	entry ESP+8	new particle	observed
+0x00368e70	vostok::particle::particle_action_source::init	entry ESP+12	tick seconds supplied by 0x35ECB6	observed
+0x00369ea0	vostok::particle::particle_action_initial_rotation::init	ECX	action	observed
+0x00369ea0	vostok::particle::particle_action_initial_rotation::init	entry ESP+4	particle emitter instance	observed
+0x00369ea0	vostok::particle::particle_action_initial_rotation::init	entry ESP+8	new particle	observed
+0x00369ea0	vostok::particle::particle_action_initial_rotation::init	entry ESP+12	tick seconds supplied by 0x35ECB6	observed
+0x0036a5d0	vostok::particle::particle_action_initial_rotation_rate::init	ECX	action	observed
+0x0036a5d0	vostok::particle::particle_action_initial_rotation_rate::init	entry ESP+4	particle emitter instance	observed
+0x0036a5d0	vostok::particle::particle_action_initial_rotation_rate::init	entry ESP+8	new particle	observed
+0x0036a5d0	vostok::particle::particle_action_initial_rotation_rate::init	entry ESP+12	tick seconds supplied by 0x35ECB6	observed
+0x0036b1c0	vostok::particle::particle_action_initial_size::init	ECX	action	observed
+0x0036b1c0	vostok::particle::particle_action_initial_size::init	entry ESP+4	particle emitter instance	observed
+0x0036b1c0	vostok::particle::particle_action_initial_size::init	entry ESP+8	new particle	observed
+0x0036b1c0	vostok::particle::particle_action_initial_size::init	entry ESP+12	tick seconds supplied by 0x35ECB6	observed
+0x00367e50	vostok::particle::color_matrix::evaluate	ECX	this: points of 18h bytes at +0, rows at +8, columns at +0Ch, mode at +10h	observed
+0x00367e50	vostok::particle::color_matrix::evaluate	EAX	random seed in mode 1 (0x367E9E), the particle's +174h at 0x36C5FB	observed
+0x00367e50	vostok::particle::color_matrix::evaluate	XMM2	x (float), the particle's linear lifetime	observed
+0x00367e50	vostok::particle::color_matrix::evaluate	ESP+4	output float4 pointer	observed
+0x00367e50	vostok::particle::color_matrix::evaluate	ESP+8	y (float), the particle's target color position	observed
+0x00367e50	vostok::particle::color_matrix::evaluate	ESP+12	default float4 pointer	observed
+0x003689f0	vostok::particle::particle_action_billboard::update	ECX	this: the billboard action, +D0h enables sub-UVs and +D1h movie mode	observed
+0x003689f0	vostok::particle::particle_action_billboard::update	ESP+4	the emitter instance (unread)	observed
+0x003689f0	vostok::particle::particle_action_billboard::update	ESP+8	the particle, subimage at +160h	observed
+0x003689f0	vostok::particle::particle_action_billboard::update	ESP+12	the time delta (float)	observed
+0x0036b4b0	vostok::particle::particle_action_gravity::update	ECX	this: the gravity action, +18h force	observed
+0x0036b4b0	vostok::particle::particle_action_gravity::update	ESP+4	the emitter instance (unread)	observed
+0x0036b4b0	vostok::particle::particle_action_gravity::update	ESP+8	the particle, +158h accumulated gravity	observed
+0x0036b4b0	vostok::particle::particle_action_gravity::update	ESP+12	the time delta (float)	observed
+0x0036c550	vostok::particle::particle_action_color_over_lifetime::update	ECX	this: the color action, gradient at +18h	observed
+0x0036c550	vostok::particle::particle_action_color_over_lifetime::update	ESP+4	the emitter instance (unread)	observed
+0x0036c550	vostok::particle::particle_action_color_over_lifetime::update	ESP+8	the particle, color at +0, age at +150h, duration at +154h	observed
+0x0036c550	vostok::particle::particle_action_color_over_lifetime::update	ESP+12	the time delta (float) (unread)	observed
 0x00376280	vostok::network::login_client::create_client	ECX	login-client receiver	observed
 0x003762d0	vostok::network::login_client::login_client	EAX	world pointer	observed
 0x003762d0	vostok::network::login_client::login_client	EDI	login-client receiver	observed
@@ -3874,6 +4002,43 @@ va	name	location	role	basis
 0x0039f360	vostok::animation::mixing::n_ary_tree::get_object_transform	entry ESP+4	the tree (animation player+E100h)	observed
 0x0039f360	vostok::animation::mixing::n_ary_tree::get_object_transform	entry ESP+8	out matrix	observed
 0x0039f360	vostok::animation::mixing::n_ary_tree::get_object_transform	entry ESP+0xC	the animated object	observed
+0x003a84a0	vostok::animation::event_channel::create_in_place_internals	ESI	16-byte source slot with the knot count at +8	observed
+0x003a84a0	vostok::animation::event_channel::create_in_place_internals	entry ESP+4	destination channel header	observed
+0x003a84a0	vostok::animation::event_channel::create_in_place_internals	entry ESP+8	storage for the values and knots	observed
+0x003a8620	vostok::animation::animation_event_channels::create_in_place_internals	EDI	animation+8, event count already set	observed
+0x003a8620	vostok::animation::animation_event_channels::create_in_place_internals	entry ESP+4	source slots after the bone table	observed
+0x003a8620	vostok::animation::animation_event_channels::create_in_place_internals	entry ESP+8	storage immediately following the last time channel	observed
+0x003aacf0	vostok::animation::cubic_spline_skeleton_animation_cook::calculate_resource_size	entry ESP+4	file buffer address, forwarded to 0x3B50D0 at 0x3AACF5	observed
+0x003aacf0	vostok::animation::cubic_spline_skeleton_animation_cook::calculate_resource_size	entry ESP+8	file buffer length, unused here	observed
+0x003aacf0	vostok::animation::cubic_spline_skeleton_animation_cook::calculate_resource_size	entry ESP+12	file exists flag, unused here	observed
+0x003aad00	vostok::animation::cubic_spline_skeleton_animation_cook::create_resource	entry ESP+4	query_result_for_cook, passed to finish_query_impl at 0x3AAD65	observed
+0x003aad00	vostok::animation::cubic_spline_skeleton_animation_cook::create_resource	entry ESP+8	source buffer address passed to the constructor at 0x3AAD55	observed
+0x003aad00	vostok::animation::cubic_spline_skeleton_animation_cook::create_resource	entry ESP+12	source buffer length, unused here	observed
+0x003aad00	vostok::animation::cubic_spline_skeleton_animation_cook::create_resource	entry ESP+16	managed_resource_ptr by value, pinned at 0x3AAD43 and released at 0x3AAD77	observed
+0x003aad90	vostok::animation::cubic_spline_skeleton_animation_cook::destroy_resource	entry ESP+4	dying managed_resource pointer, made into a temporary managed_resource_ptr	observed
+0x003aade0	vostok::resources::pin_for_write<cubic_spline_skeleton_animation> [descriptive]	EAX	output for the 0Ch-byte pin, held in ESI	observed
+0x003aade0	vostok::resources::pin_for_write<cubic_spline_skeleton_animation> [descriptive]	entry ESP+4	managed_resource_ptr by value, copied for 0x3DD990 and released at 0x3AAE35	observed
+0x003aae50	vostok::resources::pinned_ptr_mutable<cubic_spline_skeleton_animation> from byte pin [descriptive]	EAX	source byte pin returned by 0x3DD990	observed
+0x003aae50	vostok::resources::pinned_ptr_mutable<cubic_spline_skeleton_animation> from byte pin [descriptive]	ESI	output pin, managed pointer at +0, pinned address at +4 and size at +8	observed
+0x003b3050	vostok::animation::time_channel::domains_count	EDI	source curve, u32 count then pairs of f32 knot and value (0x3B325C)	observed
+0x003b3200	vostok::animation::bone_animation::create_internals_in_place	EAX	the nine input slots, each eight bytes with a source pointer in its low dword	observed
+0x003b3200	vostok::animation::bone_animation::create_internals_in_place	ECX	the first output channel header	observed
+0x003b3200	vostok::animation::bone_animation::create_internals_in_place	entry ESP+4	first free byte for coefficient sets and knots	observed
+0x003b3250	vostok::animation::bake_time_channel	EAX	source curve (0x3B3229)	observed
+0x003b3250	vostok::animation::bake_time_channel	ESI	channel header to fill with the baked count and relative offset (0x3B3263, 0x3B3266)	observed
+0x003b3250	vostok::animation::bake_time_channel	entry ESP+4	channel data, room for count float4s then count knots (0x3B3257)	observed
+0x003b33b0	vostok::animation::bspline_span_to_polynomial	ECX	source curve	observed
+0x003b33b0	vostok::animation::bspline_span_to_polynomial	EDX	span starting knot index	observed
+0x003b33b0	vostok::animation::bspline_span_to_polynomial	entry ESP+4	output float4, on the builder's stack	observed
+0x003b4f40	vostok::animation::cubic_spline_skeleton_animation::cubic_spline_skeleton_animation	ESI	destination sized by 0x3B50D0	observed
+0x003b4f40	vostok::animation::cubic_spline_skeleton_animation::cubic_spline_skeleton_animation	entry ESP+4	source animation resource, header at +110h and bone slots at +114h	observed
+0x003b50d0	vostok::animation::baked_animation_size	entry ESP+4	source animation resource, +110h bone count and +112h event count	observed
+0x003b7050	vostok::animation::bone_names::create_internals_in_place(count, memory)	EDX	bone_names header	observed
+0x003b7050	vostok::animation::bone_names::create_internals_in_place(count, memory)	EAX	storage for the name entries	observed
+0x003b7050	vostok::animation::bone_names::create_internals_in_place(count, memory)	entry ESP+4	number of names	observed
+0x003b7090	vostok::animation::bone_names::create_internals_in_place(config, memory)	EAX	binary_config_ptr by reference	observed
+0x003b7090	vostok::animation::bone_names::create_internals_in_place(config, memory)	entry ESP+4	bone_names header, first member of the clip	observed
+0x003b7090	vostok::animation::bone_names::create_internals_in_place(config, memory)	entry ESP+8	storage for the name entries, clip+1Ch	observed
 0x003b9f40	vostok::render::device::device	ESI	device object receiver	observed
 0x003b9f40	vostok::render::device::device	entry ESP+4	DWORD stored at device+0x1B0: the video budget's low DWORD (allocate_arenas' u64 0x1B3A1F8; the render compares it with 640 MiB and 1 GiB for its automatic sizes, e.g. 0x1C96E0, 0x3CF260)	observed
 0x003b9f40	vostok::render::device::device	entry ESP+8	DWORD stored at device+0x1B4: the video budget's high DWORD	observed
@@ -3912,7 +4077,7 @@ va	name	location	role	basis
 0x003bcbb0	vostok::render::resource_manager::release	ECX	resource_manager receiver	inferred
 0x003bcbb0	vostok::render::resource_manager::release	stack+4	shader_constant_table resource	inferred
 0x003bccc0	vostok::render::resource_manager::register_constant_binding	entry ESP+4	resource-manager receiver	observed
-0x003bccc0	vostok::render::resource_manager::register_constant_binding	EAX	shader constant binding reference	observed
+0x003bccc0	vostok::render::resource_manager::register_constant_binding	EAX	binding reference to data pointer, byte count, shared name, auxiliary and type (scene_time 0x1498A6..0x1498EB supplies &context+4140h, 4, name, 0, 4). The host keeps the address and byte count at 0x3BCD02..0x3BCD09	observed
 0x003bcd20	vostok::render::resource_manager::create_texture	ECX	resource-manager receiver	observed
 0x003bcd20	vostok::render::resource_manager::create_texture	entry ESP+4	texture name character pointer	observed
 0x003bcd20	vostok::render::resource_manager::create_texture	entry ESP+0x28 low byte	force load even if cached resource exists	observed
@@ -4209,6 +4374,8 @@ va	name	location	role	basis
 0x003d09b0	vostok::render::res_texture::`scalar deleting destructor'	stack+4	deletion flags bit0	inferred
 0x003d09d0	vostok::render::res_texture::~res_texture	ECX	res_texture receiver	inferred
 0x003d0a20	vostok::render::res_texture::desc_update	ESI	res_texture receiver	inferred
+0x003d0a80	vostok::render::shader_resource_view_format	EAX	Texture format. 27 or 28 to 28 or 29, compressed formats to UNORM or sRGB.	observed
+0x003d0a80	vostok::render::shader_resource_view_format	DL	Nonzero requests the sRGB view in the mapped cases.	observed
 0x003d0b40	vostok::render::res_texture::width	EAX	res_texture receiver	inferred
 0x003d0b60	vostok::render::res_texture::height	EAX	res_texture receiver	inferred
 0x003d0b80	vostok::render::res_texture::create_shader_resource_view	ESI	the hardware resource (ID3D11Resource::GetType through [esi]+1Ch at 0x3D0BA7, ID3D11Texture2D::GetDesc +28h at 0x3D0BC3); set_hw_texture passes its new resource (mov esi,ebp 0x3D0E2A)	observed
@@ -4780,9 +4947,20 @@ va	name	location	role	basis
 0x004d4d70	SSL_write	entry ESP+12	their length	observed
 0x004d6e30	SSL_get_error	entry ESP+4	the SSL	observed
 0x004d6e30	SSL_get_error	entry ESP+8	the result of the call asked about	observed
+0x00505c90	Scaleform::RefCountNTSImpl::Release	ECX	the counted object (this; its count at +4, no lock)	observed
 0x00511600		ECX	the movie holder (+0Ch the GFx movie)	observed
 0x00511600		entry ESP+4	the ActionScript method's name ("root.has_active_window")	observed
 0x00511600		entry ESP+8	the result Value, or 0	observed
+0x0057a1e0	Scaleform::GFx::DrawingContext::UpdateRenderNode	ECX	the drawing (this): its count +4, list links +8 and +0Ch, movie heap +10h, container +14h, render context +18h, shape +20h, flags +9Ch (80h: to be updated)	observed
+0x00735bb0	Scaleform::GFx::AS3::Instances::fl::Array::SetProperty [descriptive]	ECX	array, indexed storage at +20h	observed
+0x00735bb0	Scaleform::GFx::AS3::Instances::fl::Array::SetProperty [descriptive]	entry ESP+4	result byte pointer	observed
+0x00735bb0	Scaleform::GFx::AS3::Instances::fl::Array::SetProperty [descriptive]	entry ESP+8	property name, numeric keys at +8 parsed by 0x79AC20 and 0x79A060, including uint.MAX_VALUE	observed
+0x00735bb0	Scaleform::GFx::AS3::Instances::fl::Array::SetProperty [descriptive]	entry ESP+12	value pointer	observed
+0x00731040	Scaleform::GFx::AS3::ArrayData::Set [descriptive]	ECX	array storage, length at +0, dense count at +24h, sparse table at +30h	observed
+0x00731040	Scaleform::GFx::AS3::ArrayData::Set [descriptive]	entry ESP+4	unsigned index, incremented at 0x73104E before growing the array to include it	observed
+0x00731040	Scaleform::GFx::AS3::ArrayData::Set [descriptive]	entry ESP+8	value pointer	observed
+0x00730f40	Scaleform::GFx::AS3::ArrayData::Resize [descriptive]	ECX	array storage	observed
+0x00730f40	Scaleform::GFx::AS3::ArrayData::Resize [descriptive]	entry ESP+4	length, zero clears both dense and sparse entries at 0x730F4F to 0x730F60	observed
 0x00771fa0	Scaleform::GFx::AS3::Instances::fl_display::Stage::focusGet	ECX	the Stage instance (+14h, +40h, +1A8h, +8 the MovieImpl)	observed
 0x00771fa0	Scaleform::GFx::AS3::Instances::fl_display::Stage::focusGet	entry ESP+4	the result SPtr<InteractiveObject> (0x790E40 assigns it)	observed
 0x00824910		entry ESP+12		auto
@@ -5751,17 +5929,19 @@ va	name	location	role	basis
 0x00150560	vostok::render::scene::select_models	category mask (calls 0x1B790D, 0x17515E)	the camera passes mask 1 (0x1B78F2..0x1B7912), the sun shadow mask 2 (0x175140..0x175163); forwarded with filtering on to get_surfaces (virtual +58h) at 0x1506B1..0x1506D8	observed
 0x00162da0	vostok::render::renderer_context_targets::create_targets	0x1631B2..0x16331A	HDR format: device feature level (+124h) >= A000h gives 26 R11G11B10_FLOAT, else 10 RGBA16_FLOAT; used by 31 accum_diffuse, 34 accum_specular, 55/56 generic0/1. G-buffer: 10 normal format 34 R16G16_FLOAT, 13 albedo and 15 surface_parameters format 28 R8G8B8A8_UNORM	observed
 0x00162da0	vostok::render::renderer_context_targets::create_targets	0x163B49..0x163B7D	71 mie_scattering and 72 rayleigh_scattering: 256x128, format 10 RGBA16_FLOAT	observed
-0x00177a20	vostok::render::stage_gbuffer::execute	0x177BEE (EBX stage)	binds targets 10, 13, 15 (context+119Ch descriptors +6D8h/+8B8h/+9F8h) to RTV slots 0/1/2 and clears slot 3	observed
+0x00157730	vostok::render::register_samplers	0x15790F..0x1579B6	s_position, s_diffuse, s_accumulator share filter 0 (point) and clamp U/V/W (EDI=3 at 0x15786D)	observed
+0x00157730	vostok::render::register_samplers	0x157ADD..0x157B8B	s_rtlinear uses filter 14h (linear min/mag, point mip), clamp U/V/W. s_linear uses 15h, wrap U/V/W (ESI=1 at 0x157781).	observed
+0x00177a20	vostok::render::stage_gbuffer::execute	EBX at 0x177BEE	binds targets 10, 13, 15 (context+119Ch descriptors +6D8h/+8B8h/+9F8h) to RTV slots 0/1/2 and clears slot 3	observed
 0x00157730	vostok::render::register_samplers	0x1577DE..0x157860	s_base: filter 21 MIN_MAG_MIP_LINEAR, wrap U/V/W, mip bias and min LOD 0, max LOD FLT_MAX	observed
 0x00176bd0	vostok::render::stage_gbuffer::stage_gbuffer	receiver+0x64	technique base, 0 (0x176BFD); render_models adds the quality bit (0x1774B9)	observed
-0x001773c0	vostok::render::stage_gbuffer::render_models	stage+0x40	the smoothness_multiplier host (name 0x9F30D8): scene_view+2DCh when options [0x2260498]+E8h is 0, else 1.0 (0x177575..0x1775B7)	observed
+0x001773c0	vostok::render::stage_gbuffer::render_models	stage+0x40 at 0x177575	the smoothness_multiplier host (name 0x9F30D8): scene_view+2DCh when options [0x2260498]+E8h is 0, else 1.0 (0x177575..0x1775B7)	observed
 0x003d79d0	vostok::render::shader_constant_table::parse_constant_buffer	reflected variable desc+12 bit 1	the USED flag (0x3D7A68); an unused variable gets no record (0x3D7A70)	observed
 0x0034e020	vostok::render::environment_sun_direction	EAX	environment record (callers pass scene_view+118h): azimuth degrees +40h, altitude degrees +44h	observed
 0x0034e020	vostok::render::environment_sun_direction	ESI	output float3, normalized (cos az cos alt, -sin alt, sin az cos alt): the direction light travels; written at 0x34E0CD..0x34E0E5	observed
 0x001918c0	vostok::render::stage_lights::render_model_sun_lighting	stage+0x11C	sun_color host (0x9EFC64): scene_view+164h RGB times scene_view+160h intensity, no gamma or clamp (0x191FE3..0x192063)	observed
 0x001918c0	vostok::render::stage_lights::render_model_sun_lighting	stage+0x12C	light_direction host (0x9F2CC0): the 0x34E020 direction rotated into view space; the light position is that direction times -1000 with translation (0x19191F..0x1919DF)	observed
-0x001a4200	vostok::render::stage_atmosphere::execute	0x1A42B7..0x1A44F3	scattering update: only in mode 0 (stage+ACh, the constructor's second argument) with options [0x2260498]+115h set, and only when renderer bytes +18h/+19h are set or the targets' generation (+2F88h) differs from scene_view+1DE38h: technique 0, fill_surfaces 0x1A3690 into targets 72 and 71, generation stored. Mode 1 skips it	observed
-0x001a4200	vostok::render::stage_atmosphere::execute	0x1A458B..0x1A462A	dome draw: technique 1; stage+6Ch host gets the to-sun xyz (w 0 when environment byte +C8h is 0), stage+74h host gets (environment+100h, environment+E4h, 0, 0); the dome draws at 0x1A468B	observed
+0x001a4200	vostok::render::stage_atmosphere::execute	at 0x1A42B7..0x1A44F3	scattering update: only in mode 0 (stage+ACh, the constructor's second argument) with options [0x2260498]+115h set, and only when renderer bytes +18h/+19h are set or the targets' generation (+2F88h) differs from scene_view+1DE38h: technique 0, fill_surfaces 0x1A3690 into targets 72 and 71, generation stored. Mode 1 skips it	observed
+0x001a4200	vostok::render::stage_atmosphere::execute	at 0x1A458B..0x1A462A	dome draw: technique 1; stage+6Ch host gets the to-sun xyz (w 0 when environment byte +C8h is 0), stage+74h host gets (environment+100h, environment+E4h, 0, 0); the dome draws at 0x1A468B	observed
 0x001d1c60	vostok::render::sky_dome_geometry::sky_dome_geometry	entry ESP+4	receiver: declaration +0, vertex buffer +4, index buffer +8, stride 24 at +0Ch, index count 1260 at +10h	observed
 0x001d1c60	vostok::render::sky_dome_geometry::sky_dome_geometry	buffers built	256 vertices (float4 position, float2 UV) and 1260 u16 indices: two halves of 16 rings x 8; radius 10, polar i/15*100 degrees from +Y, azimuth j/7*pi in the first half and 2pi-j/7*pi in the second, UV (i/16+1/32, j/8+1/16) in both	observed
 0x001d2150	vostok::render::sky_dome_geometry::draw	entry ESP+4	dome receiver; triangle list from its declaration, buffers, stride and index count	observed
@@ -5774,7 +5954,7 @@ va	name	location	role	basis
 0x001c9e40	vostok::render::light::set_color_and_intensity	ESI	the light: linear RGB to +204h..+20Ch, intensity to +210h	observed
 0x001c9e40	vostok::render::light::set_color_and_intensity	EAX	packed colour; RGB bytes / 255, then pow 2.2; alpha unused	observed
 0x001c9e40	vostok::render::light::set_color_and_intensity	entry ESP+4	float intensity, stored apart at 0x1C9F2B	observed
-0x00193360	vostok::render::stage_lights::execute	light+0x2A9	enabled byte (0x193504); 0 skips render_light	observed
+0x00193360	vostok::render::stage_lights::execute	light+0x2A9 at 0x193504	enabled byte (0x193504); 0 skips render_light	observed
 0x001949b0	vostok::render::stage_lights::render_light	light+0x35C	type in the low nibble (0x1949DD..0x1949E3): 0 point, 1 spot (xform_calc jump table 0x1CBAB4); bit 5 casts shadows	observed
 0x001cafb0	vostok::render::light::xform_calc	light+0x260	point volume radius = range * 1.05 (0x1CB4BE, float 0xA2DA90); spot axial length = range (0x1CB589/0x1CB5B6)	observed
 0x001cafb0	vostok::render::light::xform_calc	light+0x23C	spot penumbra * 0.5 to the trig helper 0x8357C1 (0x1CB554); that factor times range is the cone's lateral scale (0x1CB57E)	observed
@@ -6847,6 +7027,7 @@ va	name	location	role	basis
 0x001ddd50	vostok::render::effect_gstage_default_materials::compile	0x1DF764..0x1DF99C	vertex_blend_parameters receives (constant_vertex_blended_falloff, constant_vertex_blended_strength, constant_vertex_blended_textures_tile); technique1 binds texture_vertex_blended_diffuse; tiled mask has separate rotation/scale and texture binding	verified
 0x001ddd50	vostok::render::effect_gstage_default_materials::compile	0x1DF77F..0x1DF78F and 0x1DF7AE..0x1DF7BE	falloff and strength config type2 loads f32 directly; other numeric types convert i32 with cvtsi2ss. Integer original-blend selectors up to magnitude2^24 are exact; fractional original falloff uses existing f32 branch.	observed
 0x001ddd50	vostok::render::effect_gstage_default_materials::compile	0x1DFCE2..0x1DFD25	base-normal flag (stack byte1Ah bit80h) binds texture_normal as t_normal, independently of vertex-blended-normal enablement; supplies original normal-off shader even in constant-alpha vertex layouts.	observed
+0x001ddd50	vostok::render::effect_gstage_default_materials::compile	0x1DF81E..0x1DF8BE	tiled mask (texture_vertex_blended_tiled_mask): constant_tiled_mask_uv_rotation is degrees (times 1/180, times pi), given to the program as (constant_tiled_mask_uv_scale, sin 0x38FF0, cos 0x39000)	verified
 0x001ddd50	vostok::render::effect_gstage_default_materials::compile	0x1DE237..0x1DE27B	optional use_vertex_alpha_test still becomes stack byte1Ah bit20h; original vertex_alpha_test_parameters/texture_alpha_multiply_vertex_alpha binders are absent from026g. Observed Vostok trash_dirt__vc draw with flagtrue selects stock alpha-only PS1035c925e2d60626b86fd99a17486a09; its vertex shader exports painted alpha at v9.x.	observed
 0x001c0d70	vostok::render::depth_accumulate_material_effect::compile	0x1C0D85..0x1C0DCA	use_alpha_test.value alone selects permutation bit4 of stack byte22h; shader construction at0x1C0E43(depth_accumulate) and0x1C0FF8(depth_accumulate_batched) uses that flag, before reading alpha_ref.	observed
 0x001c0d70	vostok::render::depth_accumulate_material_effect::compile	0x1C0F03..0x1C0F50 and0x1C104C..0x1C1096	When alpha testing is enabled, alpha_ref.value type2 loads f32 directly, otherwise cvtsi2ss; passed unchanged to alpha_ref_parameter binding via0x1C0960. No sign test/clamp in this compiler; negative private selectors do not disable its alpha-test permutation.	observed
@@ -7392,7 +7573,7 @@ va	name	location	role	basis
 0x00180980	vostok::render::stage_ambient_lighting::render_environment_probes	backend+298Ch at 0x180B54	binds accum_diffuse (rt 31) and accum_specular (rt 34) before its loop (0x180A6F..0x180B02; rt 31 alone when [1F1D9ADh] and r_lighting_quality 0, 0x1809DD..0x180A5D), each slot's changed byte +71h..+74h set where it differs	observed
 0x0018a720	vostok::render::effect_environment_probe_lighting<1,0,0,0>::compile	EBX at 0x18A72A	the effect compiler, its entry ESP+4; two techniques, each begin_pass(VS light 0x9F3B60, PS environment_probe_lighting 0x9F3B44), set_alpha_blend RGB SRC_ALPHA / INV_SRC_ALPHA (+0DFh, +310h), stencil EQUAL 40h INVERT, six set_texture blocks; technique 0 front faces depth-tested, 1 back faces not; <1,0,1,0> 0x18B770, <1,0,0,1> 0x18C7C0, <1,0,1,1> 0x18D810 the same code at the same offsets but for their configuration bytes (+27h, +43h)	observed
 0x00180820	vostok::render::stage_ambient_lighting::clear_surfaces	ECX at 0x180822	the stage; binds rt 32 (accum_ambient_lights) alone and clears it to 1, then rt 33 to 0, leaving rt 33 bound (0x180820..0x18096B); stage vtable 0x9F3B98 +10h	observed
-0x00192d10	vostok::render::stage_lights::render_forward_lighting	EBX at 0x192ED6	a forward model takes the probe whose AABB holds its bounds with the smallest +324h (radius - side width) (0x192E5C..0x193093); render_model_probe_lighting 0x191370 sends max(radius, 0) and the location as probe_parameters0, which no forward_probe_lighting.ps or offscreen_particle_lighting.ps program of players' data reads (their RDEF marks it unused)	observed
+0x00192d10	vostok::render::stage_lights::render_forward_lighting	EBX at 0x192ED6	a forward model takes one probe: among those whose AABB (the unit cube under +274h for a box, a cube of +324h about +314h for a sphere) meets the AABB of its bounds, both tests an overlap (0x193003..0x193061), the one with the smallest +324h (radius - side width) (0x192E5C..0x193093); render_model_probe_lighting 0x191370 sends max(radius, 0) and the location as probe_parameters0, which no forward_probe_lighting.ps or offscreen_particle_lighting.ps program of players' data reads (their RDEF marks it unused)	observed
 0x00204560	survarium::profile_skin_visual_cook::on_configs_loaded	EBX at 0x20563D	the record its kit slot's loop began at (0x204A3A, record n of [esp+1Ch]'s cook data); at the slot's end, 0x20563D (from 0x205638, and the jumps of 0x204A9F (an empty slot), 0x2051C5 and 0x20540A (no model)), the item's own record when the count is past n, its bake name complete, its additional models' records after it to the count, [esp+20h] the entry they were read from (patch 217's skin_cook.item_done)	observed
 0x00204560	survarium::profile_skin_visual_cook::on_configs_loaded	the item's record +C04h	the bake flag: parameters/camo_available (0x204BC4), 1 when the item has decals (0x204F23); with data/camouflage the camouflage layer's names at +86Ch, +8F8h, +984h (cleared) and +A10h (P+520h.., the name, `_nmap`, none, `_smap`, 0x204BEC..0x204D54) and its file name into the bake's name +AF0h (0x204DD2); an additional model's record gets none of these	observed
 0x00129830	vostok::render::skeleton_combined_model_instance_cook::bake_decals	the cook data's records	its loop (0x1298CC..0x1299B8, EBX the count) asks a class-6Ch bake for each record whose +C04h byte is set (0x1298EB, [esi+128h] with esi = record+0ADCh): its parameters (record+34Ch, stored in the request at 0x129988), the surface its record's index (P+794h, 0x129935), the scale 4.0 ([0x9E4EB4], P+798h), P+79Ch 1, the render instance P+790h; an unflagged record none	observed
@@ -8847,3 +9028,152 @@ va	name	location	role	basis
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+8	signed mouse dx (0x201836)	observed
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+12	signed mouse dy (0x201828)	observed
 0x00283d30	survarium::lobby_camera::on_mouse_move	at 0x283D3C..0x283DE8	ECX+0x88/+0xB4 lobby menu: vtable+24h hit test, +9Ch game for window, +100h cursor helper. Saves drag and cursor at ECX+D4h, D8h, DCh (0x283D8C..0x283DE8)	observed
+0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	EAX	&{width, height} from on_textures_loaded esp+3Ch at 0x12E9B6, kept in ESI at 0x1315A1 and read at 0x1315BE, 0x1315E1	observed
+0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	entry ESP+4	the type baker cook, on_textures_loaded esp+44h (0x12E9CA), EBP here (0x131599)	observed
+0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	entry ESP+8	the surface texture, reference taken at 0x12E9C7 and released at 0x131A45..0x131A5E	observed
+0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	entry ESP+12	&result_struct, on_textures_loaded esp+48h (0x12E9A5), output of the draw (0x131A28) and process_compression argument 3	observed
+0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	entry ESP+16	the render_surface_instance from on_textures_loaded entry ESP+24 (0x12E909, 0x12E9A4), loaded at 0x1315C0	observed
+0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	entry ESP+20	the cook parameters copy, on_textures_loaded esp+80h (0x12E99C), EBX here at 0x131594	observed
+0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	entry ESP+24	the decal texture type from on_textures_loaded esp+38h (0x12E997), EDI here (0x1315BA), also process_compression argument 9	observed
+0x0023dcb0	survarium::base_game_scene::tick [descriptive]	ECX	scene, director at +98h kicks current camera slot +10h (0x23DCD1), ret 0Ch at 0x23DD53	observed
+0x00249360	survarium::free_fly_camera::free_fly_camera [descriptive]	ESI	storage, camera vtable A047F0 at +0, input vtable A04808 at +94h (0x2493A3/0x2493A9)	observed
+0x00249360	survarium::free_fly_camera::free_fly_camera [descriptive]	EAX	game world, saved at +84h (0x249395)	observed
+0x00249360	survarium::free_fly_camera::free_fly_camera [descriptive]	entry ESP+4	camera director from world+98h, saved at +E0h (0x1F6B45, 0x2493FE)	observed
+0x00249360	survarium::free_fly_camera::free_fly_camera [descriptive]	entry ESP+8	effect presenter holder at world+1D90h (0x1F6B3E, 0x24944B)	observed
+0x002494d0	survarium::free_fly_camera::on_keyboard_action [descriptive]	ECX	input interface at free camera+94h (0x2498BC)	observed
+0x002494d0	survarium::free_fly_camera::on_keyboard_action [descriptive]	entry ESP+4	input world (unused)	observed
+0x002494d0	survarium::free_fly_camera::on_keyboard_action [descriptive]	entry ESP+8	scan code passed to the binder in ESI (0x2494E6)	observed
+0x002494d0	survarium::free_fly_camera::on_keyboard_action [descriptive]	entry ESP+12	key state, 1 down, 3 held (0x249503/0x24956E)	observed
+0x00249660	survarium::free_fly_camera::on_mouse_key_action [descriptive]	ECX	input interface at free camera+94h (0x2498BC)	observed
+0x00249660	survarium::free_fly_camera::on_mouse_key_action [descriptive]	entry ESP+4	input world (unused)	observed
+0x00249660	survarium::free_fly_camera::on_mouse_key_action [descriptive]	entry ESP+8	button code (0x24966A)	observed
+0x00249660	survarium::free_fly_camera::on_mouse_key_action [descriptive]	entry ESP+12	button state, 2 held (0x249660)	observed
+0x002496a0	survarium::free_fly_camera::on_mouse_move [descriptive]	ECX	input interface at free camera+94h (0x2498BC)	observed
+0x002496a0	survarium::free_fly_camera::on_mouse_move [descriptive]	entry ESP+4	input world (unused)	observed
+0x002496a0	survarium::free_fly_camera::on_mouse_move [descriptive]	entry ESP+8	signed horizontal delta	observed
+0x002496a0	survarium::free_fly_camera::on_mouse_move [descriptive]	entry ESP+12	signed vertical delta	observed
+0x002496a0	survarium::free_fly_camera::on_mouse_move [descriptive]	entry ESP+16	signed wheel delta	observed
+0x00249700	survarium::free_fly_camera::move [descriptive]	entry ESP+4	free camera, director at +E0h (0x24970F/0x249717)	observed
+0x00249700	survarium::free_fly_camera::move [descriptive]	entry ESP+8	pitch and yaw deltas in radians (0x249707/0x24973F/0x24974A)	observed
+0x00249700	survarium::free_fly_camera::move [descriptive]	entry ESP+12	step forward	observed
+0x00249700	survarium::free_fly_camera::move [descriptive]	entry ESP+16	step right	observed
+0x00249700	survarium::free_fly_camera::move [descriptive]	entry ESP+20	step up	observed
+0x002498b0	survarium::free_fly_camera::set_input_active [descriptive]	ECX	free camera, game world at +84h	observed
+0x002498b0	survarium::free_fly_camera::set_input_active [descriptive]	entry ESP+4	nonzero adds the handler, zero removes it (0x2498B0)	observed
+0x00249920	survarium::free_fly_camera::on_activate [descriptive]	ECX	free camera, game world at +84h	observed
+0x00249920	survarium::free_fly_camera::on_activate [descriptive]	entry ESP+4	director, transform at +4 (0x249925/0x24996B)	observed
+0x00249a10	survarium::free_fly_camera::on_deactivate [descriptive]	ECX	free camera, game world at +84h	observed
+0x00249a30	survarium::free_fly_camera::tick [descriptive]	ECX	free camera, game world at +84h	observed
+0x00242500	survarium::player_input_handler::set_input_active [descriptive]	ECX	camera at handler+4, subtracts 4 for the input registry at 0x24251F	observed
+0x00242500	survarium::player_input_handler::set_input_active [descriptive]	entry ESP+4	nonzero registers at input world slot +10h, zero removes at +14h	observed
+0x00242850	survarium::game_camera::on_activate [descriptive]	ECX	camera interface, view at +44h (0x24285D)	observed
+0x00242850	survarium::game_camera::on_activate [descriptive]	entry ESP+4	director, transform at +4 (0x24285A, 0x242865)	observed
+0x00243570	survarium::camera_director::set_input_active [descriptive]	ECX	director, current camera at +84h	observed
+0x00243570	survarium::camera_director::set_input_active [descriptive]	entry ESP+4	input active flag forwarded to camera slot +0Ch by tail jump 0x243584	observed
+0x003cf410	vostok::render::shader_macros::fill_global_macros [descriptive]	EAX	the render options ([2260498h] at fill_shader_macro_list 0x3C9B46): its +0 the first option command, a list by +4	observed
+0x003cf410	vostok::render::shader_macros::fill_global_macros [descriptive]	ECX	the macro vector (fill_shader_macro_list's ESI)	observed
+0x003dc950	vostok::render::shader_binary_source_cook::converted_shader_loaded	ESP+20h at 0x3DCA83	managed file view {data, bytes} from 0x3DD990, held at binary_shader_source+118h	observed
+0x003dc950	vostok::render::shader_binary_source_cook::converted_shader_loaded	EAX, ECX at 0x3DCA83	DXBC pointer and byte count after the 4 + 264*n byte include prefix, stored at EDX +120h and +12Ch	observed
+0x001b7310	vostok::render::stage_visibility::skip_forward_gbuffer [descriptive]	EAX	Model entry. Surface at +38h, as at 0x177288.	observed
+0x001b9960	vostok::render::stage_visibility::find_forward_gbuffer_skip [descriptive]	EAX	Beginning of the model list at scene view +104C4h.	observed
+0x001b9960	vostok::render::stage_visibility::find_forward_gbuffer_skip [descriptive]	entry ESP+4	End of the model list at scene view +104C8h.	observed
+0x001b92c0	vostok::render::stage_visibility::copy_forward_gbuffer_models [descriptive]	entry ESP+4	First entry after the one to skip.	observed
+0x001b92c0	vostok::render::stage_visibility::copy_forward_gbuffer_models [descriptive]	entry ESP+8	End of the source range.	observed
+0x001b92c0	vostok::render::stage_visibility::copy_forward_gbuffer_models [descriptive]	entry ESP+12	Destination in the model list, starts at first skipped entry.	observed
+0x001363c0	vostok::render::material_effects_instance_cook::on_effect_ready	at 0x136CC3..0x136D08	forward/draw_to_gbuffer/value (0x9EEA90) sets material_effects+0Ah. Tested in the filter at 0x1B99AA.	observed
+0x001771a0	vostok::render::stage_gbuffer::render_forward_models	at 0x1771AF..0x1772D3	The scene view list +104C4h..+104C8h filtered at 0x1B748D. Bind RT 13 alone in slot zero then apply material_effects+64h, technique zero.	observed
+0x001949b0	vostok::render::stage_lights::render_light	light+0x204, light+0x210	RGB for light_color via ESP+38h (0x194A21..0x194A68), scalar light_intensity by address (0x194EEE); stage+120h and +124h	observed
+0x001949b0	vostok::render::stage_lights::render_light	light+0x260	light_range via ESP+24h, except types 1 and 6 bind corrected ranges from ESP+1Ch and ESP+28h (0x1950A1..0x1950B7, 0x19570B..0x195721)	observed
+0x00193630	vostok::render::stage_lights::render_shadowed_light	light+0x204, light+0x210	RGB via ESP+94h (0x19367D..0x1936BE), intensity by address (0x194095, 0x1942E8 and 0x1948D3)	observed
+0x00193630	vostok::render::stage_lights::render_shadowed_light	light+0x260	stage+134h light_range from the clamped local ESP+30h (0x194032, 0x194234) or directly (0x194678)	observed
+0x001949b0	vostok::render::stage_lights::render_light	stage+0x220	shadow_map_size float through the constant host at stage+180h (spot 0x194FF1 and plane 0x195674, stage in EBP)	observed
+0x00193630	vostok::render::stage_lights::render_shadowed_light	stage+0x220	shadow_map_size float, 1024 shifted right by the resolution index through ESP+64h (0x1937EF..0x193808, 0x193F01) to stage+180h's host at 0x193F9F, 0x1941A1 or 0x1944D8 with stage in EBX	observed
+0x00305ea0	survarium::booby_trap_set_core::try_to_place_trap	entry ESP+4	the trap set: the trap placed is an unplaced one (0x305F50), else a disarmed one (0x305FC0), else the oldest (0x3068E0, by +26Ch), at get_visible_place_transform's place (0x3063E0)	observed
+0x00304e80	survarium::booby_trap_core::insert	EAX	the trap: into the game world's (+19Ch) list, state 1, its collision in, its transform set	observed
+0x00304e80	survarium::booby_trap_core::insert	EDI	the owner's player: its +110h to the trap's +190h, its +324h (the time) to the trap's +26Ch	observed
+0x00304e80	survarium::booby_trap_core::insert	entry ESP+4	the transform (float4x4*), copied to the trap's +1A0h	observed
+0x00248130	survarium::booby_trap::insert	ECX	the client's trap: +2BCh (its explosion shown) cleared, then the core's insert 0x304E80	observed
+0x00248130	survarium::booby_trap::insert	entry ESP+4	the transform (float4x4*)	observed
+0x00248130	survarium::booby_trap::insert	entry ESP+8	u16*: kept at +2B8h, one of the two materials whose pair explode 0x248160 plays (0x2481A1)	observed
+0x00248130	survarium::booby_trap::insert	entry ESP+0Ch	the owner's player (EDI of 0x304E80)	observed
+0x00304bd0	survarium::booby_trap_core::on_enter	[[[trap+194h]+250h]+174h] vtable+0Ch, at 0x304CE1	the player holding the trap set: its +6B8h is read without a test at 0x304CE3 when the victim has a player, so an armed trap needs a holder	observed
+0x003046f0	survarium::booby_trap_core::load	the config at 0x304849..0x3049AB	is_explosive (+220h); only when it is true: splash_radius +208h, splash_max_damage +210h, splash_min_damage +20Ch, splash_pierce +214h, splash_damage_type +204h, splash_affected_bodies +1E4h, delay_explosion +270h (ms: added to the step's time at 0x304D7E)	observed
+0x003056d0	survarium::booby_trap_core::explode	ECX	the trap: out of the world, state 0, action time -1, then bullet_manager::explode 0x339630 at its +1D0h with 0x3055F0's parameters	observed
+0x003056d0	survarium::booby_trap_core::explode	entry ESP+4	the time, passed on to 0x339630	observed
+0x00176940	vostok::render::fill_surface	entry ESP+4	render target the pass fills (slot 0; it lets one reference go)	observed
+0x00176940	vostok::render::fill_surface	entry ESP+8	renderer context	observed
+0x001a1850	vostok::render::stage_shadow_mask::clear_surfaces	ECX	shadow-mask stage receiver: clears target 8 to (1,0,0,0) and leaves it bound	observed
+0x003d3220	vostok::render::texture_pool::take	ESI	the pool: its slots [+64h, +68h) scanned for one with a texture of its own (+8) and no res_texture in it (+18h 0)	observed
+0x003d3220	vostok::render::texture_pool::take	entry ESP+4	a byte: 1 a streamed load's take, which wants a promised slot (+19h set, process_streaming's reservation), 0 a made texture's, which wants an unpromised one; with none of its kind it makes the pool a new slot (add_texture at 0x3D3261) whatever other slots are free	observed
+0x00162860	vostok::render::renderer_context_targets::renderer_context_targets	ESI	table (2F94h bytes) constructed in place	observed
+0x00162860	vostok::render::renderer_context_targets::renderer_context_targets	entry ESP+4 low byte	estimate-only flag, create_targets' DL	observed
+0x00162860	vostok::render::renderer_context_targets::renderer_context_targets	entry ESP+8	width	observed
+0x00162860	vostok::render::renderer_context_targets::renderer_context_targets	entry ESP+12	height	observed
+0x001628b0	vostok::render::renderer_context_targets::~renderer_context_targets	EAX	table	observed
+0x003d5ea0	vostok::render::samplers_handler<1>::apply	0x3D5EE0..0x3D5F08	the pixel program's samplers: PSSetSamplers for every slot of the pass's list whose state (+8 + slot * 4) is not 0, one call each, without a comparison with what the device has (+48h + slot * 4); called by a draw's flush when backend+6Eh is set (0x3C91B5)	observed
+0x00135c20	vostok::render::material_effects_instance_cook::query_effects	0x135E74..0x13600C	the material's two_sided is read of the lighting, forward, distortion and g_stage effect in that order, the last one present wins (g_stage at 0x135F9B); false draws one side	verified
+0x002d37c0	survarium::game_world_core::play_storm_effect [descriptive]	entry ESP+4	the world core	observed
+0x002d37c0	survarium::game_world_core::play_storm_effect [descriptive]	entry ESP+8	the effect's start, ms: the match's own (0x318238: the rule's start + its countdown)	observed
+0x0030a580	survarium::reinforcement_storm_game_effect_presenter::update_reinforcement_factor [descriptive]	entry ESP+4	the effect	observed
+0x003d2670	vostok::render::render_target_pool::take [descriptive]	EAX	description: format, width, height, use, memory use, samples (18h bytes), the rows' key	observed
+0x003d2670	vostok::render::render_target_pool::take [descriptive]	entry ESP+4	the pool	observed
+0x003d26d0	vostok::render::render_target_pool::give_back [descriptive]	ESI	render target; its texture and views (+0Ch..+18h) are compared with each slot's	observed
+0x003d26d0	vostok::render::render_target_pool::give_back [descriptive]	EDI	the pool	observed
+0x003d2720	vostok::render::render_target_pool::add_targets [descriptive]	EAX	how many targets	observed
+0x003d2720	vostok::render::render_target_pool::add_targets [descriptive]	ESI	their description	observed
+0x003d2720	vostok::render::render_target_pool::add_targets [descriptive]	entry ESP+4	the pool	observed
+0x003d27a0	vostok::render::render_target_pool::make_target [descriptive]	EAX	description; formats 21, 39, 44, 53 are drawn as 45, 40, 20, 55 (0x3D2BEC)	observed
+0x003d27a0	vostok::render::render_target_pool::make_target [descriptive]	entry ESP+4	the record written	observed
+0x001c9760	vostok::render::light::release_static_shadow_buffers [descriptive]	EAX	light receiver	observed
+0x001c9660	vostok::render::light::~light	EAX	light receiver	observed
+0x0011aae0	vostok::render::resource_pools::allocate_rt_pool	EAX	resource pools receiver; +0 the render targets' pool	observed
+0x000e5b60	vostok::resources::query_resources	entry ESP+20	assert_on_fail, kept at queries_result+4Ch: 0 and finish_query_impl (0xF0D2C) writes no "cook of %s failed" (the engine passes 0 at 0x3DFF8C, 0x3E0BB1, 0x3BE51D)	observed
+0x000f0620	vostok::resources::query_result::log_string	entry ESP+4	a string {begin, end, capacity end} with its 200h bytes at +0Ch, on finish_query_impl's stack: "'%s' [quid %d][class %d]"	observed
+0x000f0620	vostok::resources::query_result::log_string	ECX	the query	observed
+0x00134450	vostok::render::camouflage_decal_baker_cook::on_type_textures_baked	at 0x13452B	ESP the frame, [esp+18h] the bake_parameters: all four type queries (class 6Bh) failed, the bake's query about to be failed; patch 174's site bake.none_baked	observed
+0x00129830	vostok::render::skeleton_combined_model_instance_cook::bake_decals	at 0x1298EB	ESI the part (parameters at -790h, +128h the bake flag), EBP the frame (-10h the surface's index, +10h the model); 0x1299A3 the next part; patch 497's site bake.part	observed
+0x001390c0	vostok::render::culling::portal_sector_structure_cook::translate_query	at 0x139229	a project with no portal_system key: the query is failed	observed
+0x002494d0	survarium::free_fly_camera::on_keyboard_action	entry ESP+8	the key; +0Ch the event (1 down, 3 up); actions 37h and 38h ran serialize_player_state and deserialize_player_state, commands never registered	observed
+0x003fd7e0	vostok::network_core::udp_match_connection::update_local_acknowledgements	at 0x3FDBDA	the warning "inconsistency in acknowledgements bits": the bits received lack some already seen, an older packet; it is skipped	observed
+0x003d71d0	vostok::render::res_effect::get_texture [descriptive]	ESI	the texture's index in the list of the first pass's pixel shader; ECX the effect; EAX the texture or 0	observed
+0x00180980	vostok::render::stage_ambient_lighting::render_environment_probes	ESP+54h at 0x180BE6	a ball probe's outer radius, probe+320h: the scale of the mesh it is drawn as (set_w, 0x180C86). Three arguments are still on the stack there (pushed 0x180BD6..0x180BE0, off at 0x180C0F), so it is the ESP+48h of 0x180BA4 and not ESP+54h of 0x180BB6, the inner radius, which only makes the constant inner_radius (0x180F0B, less 0.05); light_range is 0.98 of the outer (0x180EEF)	observed
+0x00181660	vostok::render::stage_ambient_lighting::render_ambient_light_list	ESP+44h at 0x1816E8	a ball ambient light's radius, light+60h (ESP+38h before the three arguments): the scale of its mesh; a box is drawn as light+4h, its matrix	observed
+0x001c36f0	vostok::render::environment_probe::set_properties	EBX+320h, +324h at 0x1C370F	the outer radius, and the radius less the side width; the probe's own 0 to 0.1 m (+380h, 0x1C2F2E) is added to both	observed
+0x0028f3b0	survarium::object_environment_probe::load	object+3ECh, +3F8h	radius (0x28F42C), probe_side_width (0x28F54D); +3E8h geometry (0 a ball), +3FEh smart_attenuation, +3FFh affect_diffuse	observed
+0x0028ffd0	survarium::object_environment_probe::insert	properties+31Ch, +320h at 0x29007E	the two radii handed to the renderer: radius, and radius less probe_side_width (0x290087), below 0 where the side is wider: such a probe is drawn all the same; +270h the inner box, its object's matrix with each length less the side	observed
+0x0027aa20	survarium::network_client::on_match_ready	at 0x27AE2B	its tail, reached from the jmp 0x27AE25 too: the tutorial slide's hud (0x23D2D0), the generation +1F1C68h := FFh (0x27AE9A), the first world's upload and the 0xDA (0x27AEAE); reads EBX the client and [esp+18h] alone of what came before	observed
+0x001f83d0	survarium::game_world::set_game_project	at 0x1F8626	game::switch_to_game_world with the project's visuals queued, the camera placed and the hud made; then the loading flag +4E20h := 0 (0x1F862F) and [esp+68h]'s callback	observed
+0x00154020	vostok::render::scene::process_streaming	at 0x154423	the scene's switch for its first loads (+2AE1B8h) := 0 in every batch, the empty first one of a scene too	observed
+0x00154020	vostok::render::scene::process_streaming	at 0x13D415	its caller skips it when the render device's +1BCh (the editor, the device's constructor argument 0x3B9FBB) is set and the options' +132h is not	observed
+0x00153de0	vostok::render::scene::update_streaming_texture_parameters	at 0x153DE0	the texture's mips asked (+0Ch) become the record's +140h, which update_wanted_mips takes as those it has (0x1C2163): a load that failed is not asked again for the same view	observed
+0x002208b0	survarium::lobby_menu::update_level_loading_progress	ECX	the lobby menu; each frame while the world's loading flag is set (0x220A70): a bar that nears its end with the time, no load's progress read	observed
+0x000e0210	vostok::render::render_model_instance::destroy	ECX	any resource at its last release (folded): deleted by the thread that made it (+C4h, 0xE022F..0xE023D), else handed to that thread	observed
+0x00234880	survarium::game_world_ui::initialize_match	0x235972..0x2362E0	root.setup_player_profiles' kits: each filled slot of the 23 as {dictId, slotId, condition_or_stack, enabled} (0x235D10..0x23604C), then item_slots (apply_modifier of 15 on the kit's block at 0x2360B0, + 1) and artifact_slots (of 14, 0x236151): asked before a kit has spawned, so without what the worn items link into the kit's lists	observed
+0x003ee810	Lzma2Decode	ECX	source_length (SizeT *srcLen): the input's length, then how much of it was read: all but the end mark's byte when the output is full before it	observed
+0x003ee810	Lzma2Decode	EAX	dictionary, in AL: the window's size byte, 40 at most	observed
+0x003ee810	Lzma2Decode	entry ESP+4	destination (Byte *dest)	observed
+0x003ee810	Lzma2Decode	entry ESP+8	destination_length (SizeT *destLen): the output's room, then how much was written	observed
+0x003ee810	Lzma2Decode	entry ESP+12	source (const Byte *src)	observed
+0x003ee810	Lzma2Decode	entry ESP+16	status (ELzmaStatus *)	observed
+0x003ee810	Lzma2Decode	entry ESP+20	allocator (ISzAlloc *): its Alloc(p, size) and Free(p, address), cdecl	observed
+0x002669a0	survarium::match_time_vi_spawn_rule::on_match_ready	ECX	this	observed
+0x002669a0	survarium::match_time_vi_spawn_rule::on_match_ready	entry ESP+4	argument forwarded to the core at 0x315450	observed
+0x002670d0	survarium::match_time_vi_spawn_rule::on_match_finished	ECX	this	observed
+0x0022edc0	survarium::project_cooker_simple::on_environment_loaded [descriptive]	entry ESP+4	the project receiving the environment emitter at +1E4h (0x22EE2D) and its ready flag at +203h	observed
+0x0022edc0	survarium::project_cooker_simple::on_environment_loaded [descriptive]	entry ESP+8	query results, the first resource at +12Ch (game_object_type environment at 0x22CB34, callback at 0x22DFCE)	observed
+0x00307700	survarium::collision_sensor::load	ECX	the sensor, e.g. the players_checker at respawn point +28h via vtable 0xA12D24 slot +34h (0x2F46E5..0x2F46EC)	observed
+0x00307700	survarium::collision_sensor::load	entry ESP+4	pointer to the zone config containing collision_geometries (0x307709..0x307716)	observed
+0x00307790	survarium::collision_sensor::resolve_links	ECX	the sensor's +4 subobject, e.g. a respawn point's checker's vtable 0xA12D70 slot 0 (0x2F47A1..0x2F47A8)	observed
+0x00307790	survarium::collision_sensor::resolve_links	entry ESP+4	the project's resolver, slot +4 at 0x3077F0	observed
+0x00307790	survarium::collision_sensor::resolve_links	entry ESP+8	the 18h-byte zone config by value, ally_zones or enemy_zones in 0x2F4760	observed
+0x00314d50	survarium::match_time_vi_spawn_rule_core::collect_spawners [descriptive]	entry ESP+4	the timed battery rule (0x2F3D57, +1DCh station flags, +148h vector)	observed
+0x00314d50	survarium::match_time_vi_spawn_rule_core::collect_spawners [descriptive]	entry ESP+8	pointer to the project reference (0x2F3D53..0x2F3D56)	observed
+0x00315090	survarium::match_time_vi_spawn_rule_core::spawn_points_balanced [descriptive]	ESI	the rule, five station flags at +1DCh..+1E0h	observed
+0x00315090	survarium::match_time_vi_spawn_rule_core::spawn_points_balanced [descriptive]	entry ESP+4	five tentative spawner counts, one byte each in two words (0x3151C8..0x3151D2)	observed
+0x00315130	survarium::match_time_vi_spawn_rule_core::select_spawners [descriptive]	ECX	the timed battery rule, held in ESI (0x31513A)	observed
+0x00315130	survarium::match_time_vi_spawn_rule_core::select_spawners [descriptive]	entry ESP+4	number of batteries to place, the result count less the project (0x2F3D60..0x2F3D6D)	observed
+0x00315250	survarium::match_time_vi_spawn_rule_core::select_spawn_points	entry ESP+4	the timed battery rule (0x2F3D4D)	observed
+0x00315250	survarium::match_time_vi_spawn_rule_core::select_spawn_points	entry ESP+8	spawn_points_count, zero selects all (0x31533F..0x315359)	observed
+0x00315250	survarium::match_time_vi_spawn_rule_core::select_spawn_points	entry ESP+12	pointer to the project reference, config at project+17Ch (0x315255..0x315261)	observed
+0x000ee370	vostok::math::float4x4::get_angles [descriptive]	ESI	the rotation matrix, e.g. create_rotation's result at 0x2F4680	observed
+0x000ee370	vostok::math::float4x4::get_angles [descriptive]	EDI	float3 output, written at 0xEE3F0, 0xEE411 and 0xEE4C6	observed

@@ -19,6 +19,7 @@ handler = "on_filter"
 [[hook]]
 site = "carry.tick"
 handler = "on_tick"
+order = 0
 
 # Rollback can initialize the same kit object at the very same spawn time.
 [[hook]]

@@ -2,14 +2,19 @@
 //! unless it is the game's (`docs/notes/bear_traps.md`); the bench decides.
 
 use super::{Check, Deserialize, Serialize, check};
+use crate::v026g::bots::side::Side;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct TrapTuning {
     /// Traps a bot puts down in one life (the owner's, 2026-10-30: one a life).
     pub(crate) per_life: u8,
-    /// Traps the team's bots keep standing at once, promised or armed (the owner's, 2026-10-30: four a team).
-    pub(crate) cap_team: u8,
+    /// Traps a crew's bots keep standing at once, promised or armed: four a team (2026-10-30), and the same four in a room where
+    /// every player is alone, whose bots are one crew. (A bench room with two arms has two crews: each arm's tuning halves it.)
+    pub(crate) cap_crew: u8,
+    /// Where every player is alone: how near a point they spawn at counts as at it, metres across; no trap goes there, and no
+    /// goal (`match_spawns::MatchSpawns::area_holds`). Match-wide: the match's one map has it.
+    pub(crate) lone_clear_m: f32,
     /// How far ahead of the feet the floor point is, metres: the head ray
     /// is 2.0 m (PROVEN) and the view looks down at most 1.0 rad
     /// (`body::MAX_PITCH`), so at the eye's 1.6 m the floor is hit 1.0 m out.
@@ -95,20 +100,23 @@ impl Default for KeepOff {
     }
 }
 
-/// [fix-team PvB traps] The lanes a team's trap spot score reads, for this match:
-/// `Humans` for a team facing an enemy human, `Enemies` for a team facing bots only.
+/// [fix-team PvB traps] The lanes a side's trap spot score reads ([`LaneSource::of`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LaneSource {
     /// The enemy humans' lanes (`know::HumanLanes`).
     Humans,
-    /// Every enemy the team sensed (`trap_know::TeamTraps::lanes`).
+    /// Every enemy the side sensed (`trap_know::TeamTraps::lanes`).
     Enemies,
 }
 
 impl LaneSource {
-    /// The lanes a team reads: `faces_humans`, whether an enemy human is in the match.
-    pub(crate) fn facing(faces_humans: bool) -> Self {
-        if faces_humans { Self::Humans } else { Self::Enemies }
+    /// The lanes `side` reads. A team: the enemy humans' while one is in the match (`enemy_human`), else every enemy's. A player
+    /// alone: every enemy's always, a bot's as a human's (nobody is trapped before another).
+    pub(crate) fn of(side: Side, enemy_human: bool) -> Self {
+        match side {
+            Side::Team(_) if enemy_human => Self::Humans,
+            Side::Team(_) | Side::Lone(_) => Self::Enemies,
+        }
     }
 }
 
@@ -322,7 +330,8 @@ impl Default for TrapTuning {
     fn default() -> Self {
         Self {
             per_life: 1,
-            cap_team: 4,
+            cap_crew: 4,
+            lone_clear_m: super::super::match_spawns::LONE_CLEAR_M,
             reach_m: 1.0,
             press_landing_m: 1.0,
             lateral_m: 0.9,
@@ -390,6 +399,7 @@ impl Check for TrapTuning {
                 && (self.ring_m == 0.0 || (super::super::traps::FIELD_M..=4.0).contains(&self.ring_m)),
             "traps.*_m",
         )?;
+        check((0.0..=super::super::tactics::SPAWN_AREA_M).contains(&self.lone_clear_m), "traps.lone_clear_m")?;
         check(
             self.presence_scale > 0.0 && self.w_friend >= 0.0,
             "traps.presence_scale",

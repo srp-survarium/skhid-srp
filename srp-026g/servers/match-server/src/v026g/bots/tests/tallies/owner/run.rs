@@ -271,7 +271,7 @@ impl Run {
             }
         }
         let enemy_near = game.bodies.iter().any(|b| {
-            b.alive && b.team != body.team && b.feet.distance_xz(body.feet) <= CALM_ENEMY_M
+            b.alive && b.side != body.side && b.feet.distance_xz(body.feet) <= CALM_ENEMY_M
         });
         let play = self.play_id(doing.map_or("human".to_owned(), |d| d.play.clone()));
         let (hold, travel) = self.status[place];

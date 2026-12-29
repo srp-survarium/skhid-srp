@@ -19,6 +19,7 @@ const TICK: &[Stage] = &[
     step,
     trap_catches,
     camper_start,
+    holder_spot,
     fields,
     anomaly_energy,
     zones,
@@ -26,6 +27,7 @@ const TICK: &[Stage] = &[
     human_traps,
     super::tick_scores::scores,
     super::tick_scores::raids,
+    super::tick_scores::lone_players,
     super::tick_scores::pairs,
     super::tick_scores::storeys,
     super::tick_scores::perches,
@@ -47,9 +49,9 @@ pub(super) fn tick(m: &mut MatchBench) {
 pub(super) fn give_late_map(m: &mut MatchBench) {
     let MatchBench { ref mut bots, ref mut late_map, clock, .. } = *m;
     if late_map.as_ref().is_some_and(|(late_ms, _)| clock >= *late_ms)
-        && let Some((_, tactics)) = late_map.take()
+        && let Some((_, base)) = late_map.take()
     {
-        eprintln!("  the map came late, at {clock} ms: {}", bots.tactics_ready(tactics));
+        eprintln!("  the map came late, at {clock} ms: {}", bots.tactics_ready(base));
     }
 }
 
@@ -98,13 +100,24 @@ fn camper_start(m: &mut MatchBench, _: &mut Tick) {
         && let Some(camper) = bots.bench_camper.as_mut()
         && let Some((spawned, died)) = game.bodies.get(camper.place()).filter(|b| !b.alive).map(|b| (b.spawned, b.dead_at))
     {
-        let side = bots.bots.get(camper.place()).and_then(|b| b.as_ref()).and_then(|b| b.side);
+        let side = bots.bots.get(camper.place()).and_then(|b| b.as_ref()).and_then(|b| b.map_side);
         let chosen = bots.tactics.as_ref().zip(side).and_then(|(tactics, side)| camper.start_after_death(tactics, side, spawned));
         let walk_ms = camper.walk_after_death(died);
         if let Some(start) = game.placed_start.as_mut() {
             start.at = chosen.unwrap_or(start.at);
             start.walk_ms = walk_ms;
         }
+    }
+}
+
+/// The spot of a hold the stand-in camper has just begun in Catch the Artifact, looked for here and not in his think: the search for it
+/// is the bench's, not the cost of a bot's poll.
+fn holder_spot(m: &mut MatchBench, _: &mut Tick) {
+    let MatchBench { ref mut bots, clock, .. } = *m;
+    if let Some(camper) = bots.bench_camper.as_mut()
+        && let Some(tactics) = bots.tactics.as_ref()
+    {
+        camper.find_spot(tactics, clock);
     }
 }
 
@@ -197,7 +210,7 @@ fn human_traps(m: &mut MatchBench, _: &mut Tick) {
         let known = bench_settings().var("SRP_BENCH_HUMAN_TRAPS_KNOWN").as_deref() == Ok("on");
         for laid in std::mem::take(&mut habit.laid) {
             if known {
-                bots.bench_team_knows_trap(laid.team, laid.place, laid.at, laid.tick);
+                bots.bench_team_knows_trap(laid.side, laid.place, laid.at, laid.tick);
             } else {
                 bots.bench_placer_knows_trap(laid.place, laid.at, laid.tick);
             }

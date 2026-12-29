@@ -32,6 +32,11 @@ class Compare(unittest.TestCase):
         self.assertEqual(dc.compare(f)[:2], (1, 1))
         self.assertEqual(dc.main([str(f)]), 0)
 
+    def test_a_lone_cells_line_is_read_by_its_own_label(self):
+        lone = [log(digest, "f1").replace("8v8", "10ffa") for digest in ("aa", "ab")]
+        self.assertEqual(dc.compare(self.folder({"A-ffa10-m3-s1.log": lone[0], "B-ffa10-m3-s1.log": lone[0]}))[:2], (1, 1))
+        self.assertEqual(dc.compare(self.folder({"A-ffa10-m3-s1.log": lone[0], "B-ffa10-m3-s1.log": lone[1]}))[:2], (1, 0))
+
     def test_a_differing_digest_or_fingerprint_fails(self):
         f = self.folder({
             "A-batt-m3-s1.log": log("aa", "f1"), "B-batt-m3-s1.log": log("ab", "f1"),

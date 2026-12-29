@@ -9,6 +9,208 @@ release that made it what it is now.
 
 ---
 
+## 29 Dec, 12:06 — Smoke grenades, equipment set bonuses and upgrade shortcuts (update required)
+
+<!-- Revision 117 (026g-rev117), released 2026-12-29 12:06 UTC. -->
+
+Start the game through the launcher to download **about 147 MB** from revision 116.
+**Replays recorded before revision 117 no longer play.**
+
+### Equipment and upgrades
+
+- All 47 equipment sets now give a bonus when you wear all their pieces. Seven level 3 sets gained bonuses.
+- The [equipment wiki](https://skhid.link/wiki/equipment?lang=en#armour-sets) lists sets by level and shows icons for each set and its pieces. Open an item to see which set it belongs to and what the full set gives you.
+- The wiki now links the **Overdose protection** bonus on Monolith “Reliquary” to the [overdose calculator](https://skhid.link/wiki/formulas?lang=en#formula-overdose).
+- In **Upgrade**, double-click an item to fill the first slot. Once that slot is filled, double-click a spare to add it as the **Donor**. You can also right-click a spare and choose **Donor**. Comparison windows no longer get in the way when you drag an item.
+- With both items in place, press **Enter** to upgrade. Press it again after the upgrade finishes to **Continue**.
+
+| Level 3 set | New full-set bonus |
+|---|---|
+| Combat | Grenade throw time −6% |
+| Keeper | Artifact recharge time −5% |
+| Molot UM-2 | Reload speed +10% |
+| Omicron | Stamina regeneration +6% |
+| OZK-18KB | Anomaly damage taken −5% |
+| Sniper | Chambering speed +8% |
+| Veles | Weapon switch speed +15% |
+
+### Smoke, lighting and performance
+
+- Smoke grenades now spread over small dips in the ground and still stop at walls. Regular and toxic smoke keep their grey and green colours in shadow and give better cover up close, even with anomaly smoke behind them.
+- Reduced flicker in highlights and reflections with **Lighting quality** set to **High**.
+- Optimised animation, model updates and particle effects.
+
+### Private matches
+
+- Use `~demo_record` to fly the camera and `~demo_play` to replay your last camera movements in the same match. `~demorecord` still works. Fixed lights disappearing when you enter free flight.
+- Added `~collision spawn|research|batteries` to show player spawn points, Research capture areas or battery drop locations.
+
+### Interface
+
+- Restored the blue **Military Medkit** icon in the quick-use bar.
+- Fixed missing fonts and misplaced lines in kit previews on the respawn screen.
+- Restored the separator between the overall graphics preset and individual quality settings.
+
+## 29 Dec, 00:48 — Baked lighting, two level 3 sets and Arms Race at every level (update required)
+
+<!-- Revision 116 (026g-rev116), released 2026-12-29 00:48 UTC. -->
+
+Start the game through the launcher to download **about 3.2 GB** from revision 115.
+**Replays recorded before revision 116 no longer play.**
+
+### Rendering
+
+- Choose **SSAO**, **Baked AO** or **Baked DO** under **Graphics → Ambient occlusion**. You can switch during a match.
+- **SSAO** keeps the original screen-space effect. **Baked AO** adds shade in corners, along walls and where objects meet, even when the object casting the shade is off screen. **Baked DO** also takes the direction of sunlight and lamps into account.
+- Fixed lamp light passing through walls on several maps.
+- Antialiasing now offers **FXAA**, **SMAA 1x**, **SMAA T2x** and **TAA**. With TAA you can change the 3D render scale while keeping the menus and HUD at full resolution.
+- The graphics settings now include fine sun shadows, highlight smoothing, detailed reflections and wide bloom.
+- Renderer optimisations are expected to reduce GPU usage by about 30%. The improvement depends on your hardware and settings.
+
+### Gameplay
+
+- **Military Warehouses** has been retired from the map rotation. Fixed lighting and geometry issues on several original maps.
+- Smoke screens should now look the same to all players.
+- The independent traders now sell two **level 3** equipment sets, **Duty “Bastion”** and **Monolith “Reliquary”**.
+- **FFA: Arms Race** is now available in rooms of every equipment level.
+- Fixed **Keeper of the Artifacts** failing to grant artifacts on some maps in the evening and in the rain.
+- Fixed a loading issue that could hide battery charging stations in **Protective Device**.
+- To fly the camera in a **PIN-protected room**, spawn in first person, open the console with `~`, enter `demorecord` and close the console.
+
+### Interface and launcher
+
+- Hover over a kit before spawning to see the new preview, including ammunition, pockets and artifacts.
+- At the shooting range, use **Take** above **Back** to equip the weapon with your chosen attachments. Returning to the lobby no longer enlarges the inventory.
+- Fixed a crash when opening settings during a match and removed unnecessary red and yellow console warnings.
+- Fixed the launcher getting stuck checking the game version. Offline bot files now download only on request.
+
+## 24 Dec, 12:53 — Artifact Hunt with bots, and a new window for making a room (update required)
+
+<!-- Revision 115 (026g-rev115), released 2026-12-24 12:53 UTC. -->
+
+Start the game through the launcher: it downloads the update (about 132 MB).
+
+### Artifact Hunt with bots
+- **You can play Artifact Hunt with bots now**: in New room with bots chosen, in the bot votes of public rooms and in offline mode.
+- **Eight maps, all by day**: Rudnya, School, Vostok Radar Station, Chemical Plant, Tarakanovsky Fort, Mamayev Kurgan, Vector Laboratory and Cologne.
+- The teams are full from the start, 6 vs 6 or 8 vs 8. You can join a room's match while it is played: a bot leaves for you, never the one with the artifact.
+- **How the bots play:**
+  - Until the artifact appears, they fight for the ground where it can appear. Then one or two of them go for it, not all.
+  - A bot with the artifact carries it straight home and shoots back on the way. Like you, it is slower with it and can't sprint. Bots of its team go with whoever carries it, ahead and behind, and with you too when you have it.
+  - When you carry it for the other team, several bots go for you, at every equipment level. They don't run after you: each heads for another place on your way home, to be there before you.
+  - If you keep the artifact and don't bring it home, bots come to where you are.
+  - In sudden death nobody comes back, and the bots of both teams go after those who are left.
+- A public room's vote draws its four maps with bots from eight modes now, not seven, so each of the other modes comes up a little less often.
+
+### Rooms
+- **New window for making a room:** choose bots, modes, maps and weather in one place, then press **Play now** to start the match at once. It opens the way you left it last time.
+- **Player vs Bots** in the match settings now opens this window with bots already chosen. The old menu is gone. A free-for-all with bots is always for 10 players.
+- **Rooms with bots are 6 vs 6 or 8 vs 8**, and the teams are full from the start. 10 vs 10 with bots is no longer offered.
+- **You can join a room with bots in the middle of its match:** you take the place of a bot. If you want to play alone or with friends only, set a PIN.
+- **Level rooms:** a match with bots now starts at 8 vs 8.
+- **The list of rooms** has three parts: open rooms, rooms with bots and rooms with a PIN. It shows how many places are free, and whether you join now or in the next match.
+- If a match can't start, the room now tells you why.
+
+### Other changes
+- **Catch the Artifact:** bots now put more pressure on a player who stays in one place with the artifact, and pick it up in more places. They no longer get easier while a player is leading.
+- **Coming back into a match:** when a player left a match and came back, the match could stop and jump for others who had joined in the meantime. Fixed.
+- **Settings, Bindings:** "Previous reticle" and "Pump / Wind Weapon" now stand with the other weapon keys, under Combat.
+
+### Offline mode
+- **You start a match with bots in the new window here too:** New room, bots, Play now.
+- **To play against bots offline, leave the launcher open** after it says the game is up to date: it then downloads the bots' files (about 726 MB, almost all of it for Artifact Hunt's maps). The first 13 MB of them are needed for every map: until they are in, there are no matches against bots offline. You can press PLAY at any time; the download goes on the next time you start the launcher.
+
+## 23 Dec, 07:38 — Free for All with bots on four more maps (update required)
+
+<!-- Revision 114 (026g-rev114), released 2026-12-23 07:38 UTC. -->
+
+Start the game through the launcher: it downloads the update (about 37 MB).
+
+### Free for All with bots
+- **Bots play on four more maps now**, all by day: Close Combat, Fire Station, Military Warehouses and Station. With Experimental Pool and Training Camp, that is every map we have from S.T.A.L.K.E.R.
+- You find them where the other maps are: in Player vs Bots, in the bot votes of public rooms, in private rooms with bots and in offline mode.
+- **Which versions a map has** is the same with bots as without them:
+  - Fire Station: all eight.
+  - Military Warehouses: all but Free for all itself, so Racket, Saloon, Saloon (Winchester), Roulette, Pistols, Catch the Artifact and Arms Race.
+  - Close Combat: all but Catch the Artifact and Arms Race.
+  - Station: Racket only.
+
+### Other changes
+- **Close Combat and Station:** the ways out of these maps are closed. With a sprint and a jump along the outer wall you could get through it at Close Combat's north-west corner and at five places on Station's edge. Outside is open ground, on Close Combat with no way back.
+- **Station:** a concrete ring that nobody could climb out of is filled in.
+
+### Offline mode
+- **To play against bots offline, leave the launcher open** after it says the game is up to date: it then downloads the bots' files for the new maps (about 245 MB). The first 19 MB of them are needed for every map: until they are in, there are no matches against bots offline. You can press PLAY at any time; the download goes on the next time you start the launcher.
+
+Replays recorded before update 114 won’t play on this version.
+
+## 22 Dec, 23:54 — Free for All with bots (update required)
+
+<!-- Revision 113 (026g-rev113), released 2026-12-22 23:54 UTC. -->
+
+Start the game through the launcher: it downloads the update (about 133 MB).
+
+### Free for All with bots
+- **You can play Free for All with bots now, in every version**: Free for all, Racket, Saloon, Saloon (Winchester), Roulette, Pistols, Catch the Artifact and Arms Race.
+- **Player vs Bots:** pick the version in the mode list, then the map and the size: 8 or 10 players in all, you among them. Arms Race is on the list from equipment level 2.
+- **Rooms:** the bot votes of public rooms can have it, and so can a private room with bots. Bots fill the match to 10 players.
+- A public room's vote draws its four maps with bots from seven modes now, not six, so each of the other modes comes up a little less often.
+- **Offline mode** has it too, in Player vs Bots and in your own rooms with bots.
+- **Ten maps**: Rudnya, School, Vostok Radar Station, Chemical Plant, Tarakanovsky Fort, Mamayev Kurgan, Vector Laboratory and Cologne by day, in the evening and in rain; Experimental Pool and Training Camp by day.
+- **Every bot is on its own.** It has no teammates, and it fights the other bots just as it fights you.
+- **You can join a room's match while it is played.** A bot leaves for you: the one in last place, never the leader or whoever has the artifact. Once the leader is two thirds of the way to winning (20 of 30 kills), you wait in the room for the next match.
+- **Catch the Artifact:** bots run for the artifact when it lies on the ground. The one who has it keeps moving away from the others and shoots whoever it meets. The others see it on the map, as you do, and go after it.
+- **Arms Race:** bots climb the same ladder as you. On the last step a bot has only the battery in its hands, so it comes up from where you don't see it and strikes. The other bots back away from a player with the battery and keep shooting.
+- Bots set traps here too: at most four stand at a time, and none right at a spawn point.
+
+### How bots play
+- **Leaves and tall grass hide you from bots** by how much of you they really cover, as they do from people. Trees count too. Until now a bush or grass only made a bot a little slower to notice you. Now a bot notices you late if you are well hidden and quiet. A thin bush that covers little of you doesn't help.
+- **What gives you away:** shoot at a bot, hit it or come within 5 metres of it, and it sees you at once, as if you stood in the open. After any shot of yours the other bots notice you sooner too, and leaves don't keep bots from hearing you. Once a bot has seen you, a bush alone won't shake it off: stay well covered and hold your fire for about five seconds, then slip away. The bot knows where it saw you last and comes to look.
+- **One bush is no fortress.** Bots remember where they saw or heard you, and for a minute a bush you fired from. There the leaves hide you less, and less again if you keep firing. Move on under cover, and you are hidden as before.
+- Bots are hidden from each other the same way. All of this goes for every mode with bots, offline too.
+- **Bots hear ten guns from farther away**, up to 240 m instead of 150 m, as they do other loud guns: the first nine workshop weapons and the AK-74 Tactical. This goes for every mode where these guns turn up, Faction Wars too.
+- **In team matches with bots, the score counts.** The bots of a team that falls behind play better. The bots of a team that is clearly ahead aim and react worse, but they go for the objective and work together as before. The bigger the lead and the closer the end, the stronger both are; when the teams are level again, both fade. It works the same for both teams, yours and the other one, and a bot changes when it respawns. Free for All, Catch the Artifact and Arms Race don't have this.
+
+### Other changes
+- **Quests and the daily bonus count in matches against bots too**, at the normal rate: in Player vs Bots, in rooms with bots and in every version of Free for All. The daily bonus is double experience and reputation for your first three wins of the day. Play the match to its end: if you leave, you get neither. If you join a match already under way, you also need at least 3 minutes in it. In offline mode neither counts.
+- **The "Find and bring batteries" quest counts the batteries you find in every match now.** Until now, from your second battery match on, it often counted only stolen ones. You also get the 5 points for finding a battery again. A battery that another player carried first still doesn't count.
+- **Chemical Plant and School of update 0.21:** bots bring batteries to their own base now. On Chemical Plant they carried them to the enemy's, on School they mostly failed to put them in.
+- **Pay for repeated kills.** Killing the same enemy pays for the first 10 kills, and for 2 more with each kill that enemy makes. Kills that happened at the same moment as others used to slip past this limit; now they count. It also works in Free for All, Catch the Artifact and Arms Race for the first time. Your score, the kills you see and your quests count every kill. If you are the only human in a match with bots, there is no limit.
+- **Arms Race, Roulette and Faction Wars no longer give out unfinished weapons.** Since the last update, three weapons that are not in the game yet could turn up there. The two Faction Wars meetings this changed have their earlier guns back.
+- **Two spawn points are gone** from Free for All, Catch the Artifact and Arms Race: one on Training Camp, high up, with no way down that didn't hurt, and one on a closed roof on Vostok Radar Station.
+- **Faction Wars:** bots pump the Tikhar now, so its shots no longer get weaker and weaker.
+
+### Offline mode
+- **Offline bots are as strong as online ones now.** Until now they were weaker.
+- **To play against bots offline, leave the launcher open** after it says the game is up to date: it then downloads the bots' new files (about 950 MB). The first 15 MB of them are needed for every map: until they are in, there are no matches against bots offline. The new maps of Free for All come last, and so do Chemical Plant and School of update 0.21, whose files are new. You can press PLAY at any time; the download goes on the next time you start the launcher.
+
+Replays recorded before update 113 won’t play on this version.
+
+## 22 Dec, 04:36 — Two new workshop guns, and new materials for the first nine (update required)
+
+<!-- Revision 112 (026g-rev112), released 2026-12-22 04:36 UTC. -->
+
+Start the game through the launcher: it downloads the update (about 610 MB).
+
+- **New: the Tikhar, an air rifle that fires steel balls** (level 2). It is nearly silent and holds 8 rounds.
+  - Every shot uses air. **Hold the reload key to pump it**; a short press reloads as usual.
+  - With less air the ball flies slower and does less damage. At full pressure: damage 72, armour penetration 40.
+- **New: the Helsing, a crossbow with an 8-bolt drum** (level 3). It is nearly silent, and its bolts fly in an arc.
+  - Damage 118, armour penetration 52.
+- Both shoot through thin sheet metal, with part of the damage left. Each has a round of its own.
+- **The nine earlier workshop weapons look better**: new materials and sharper textures, on their sights, mounts and shells too.
+- A bullet that goes through a wall and then through a player no longer gets its damage back for the next player behind. This is for every gun.
+
+Replays recorded before update 112 won’t play on this version.
+
+## 21 Dec, 23:56 — Bots: Vostok's electric anomaly, and bushes in Research
+
+<!-- A server update on revision 111 (no new revision, no game update), released 2026-12-21 23:56 UTC. -->
+
+- **On Vostok Radar Station, bots no longer walk into the electric anomaly at the transformer and die there.** A bot that wants something inside it stops at its edge, waits for the discharge and goes in right after it. A bot that stands still at that edge for up to 20 seconds is waiting, not stuck.
+- **In Research, bots no longer see you through bushes**, as in the other modes.
+- No game update. The launcher downloads a small update of the game folder (about 36 MB) for offline mode. If you play against bots offline, leave the launcher open after it says the game is up to date: it then downloads the bots' new files (about 84 MB). Until they are in, Vostok Radar Station is missing from Player vs Bots offline.
+
 ## 20 Dec, 13:47 — TODO: the owner's words (update required)
 
 <!-- Revision 111 (026g-rev111), released 2026-12-20 13:47 UTC. To be worded for players; what it shipped: -->

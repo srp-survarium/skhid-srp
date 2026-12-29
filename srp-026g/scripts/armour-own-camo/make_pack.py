@@ -24,7 +24,7 @@ equipment-046, or equipment-069 for Snow-20. The item's modification sets each b
 piece as the copy, with no bake: the player cook asks for a worn item's config with its upgrades'
 modifications (0x2042a0, make_item_config_request 0x2F14C0) and
 profile_skin_visual_cook::on_configs_loaded reads the model keys from that config, as it reads
-`data/camouflage`. A modifier's path is texts alone, as 0.26g's (release/build-content holds new
+`data/camouflage`. A modifier's path is texts alone, as 0.26g's (release/build holds new
 keys to 0.26g's types), so `additional_models` are not reached; they draw a part the copy's model
 has as the piece's (NOT_LOOK). Nothing else of the piece changes: the copy differs from it by its models alone (checked:
 every other key the same, but those of a copy: drop weight, rarity, name, icon, srp_premium, and
@@ -79,7 +79,7 @@ EDIT_LIST = HERE.parent / 'content-edit' / 'armour-own-camo-1.json'
 # jacket's ghillie), which the copy's model has as the plain one's: the same mesh and material (checked
 # in revision 89's files: edge_sniper_06_alpha_s, scavenger_05_sniper_ghillie_s), so it is no look and
 # its base_model is left as the piece's (@1 set it too, with an index in the modifier's path, which
-# release/build-content refuses: 0.26g's paths are texts).
+# release/build refuses: 0.26g's paths are texts).
 NOT_LOOK = re.compile(r'^/(parameters/(drop_weight|base_rarity_level)|ui_desc/(icon\[\d\]|text_descriptions/.*)'
                       r'|srp_premium(/.*)?|clothes_affinities(\[\d+\](/.*)?)?'
                       r'|data(_full|_long|_short|_medium)?/additional_models\[\d+\]/base_model)$')

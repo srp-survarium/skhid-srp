@@ -20,7 +20,8 @@ approved the name, level 0 in the low band and every recommendation below (2026-
   rifle and an SMG).
 - **Nothing of the players' is used or charged**: no item, no ammo, no medkit. Their skills still
   apply (more pockets, more ammo bags, Deep Pockets' one weapon).
-- **Share:** 25 % of the free-for-all cards since 2026-11-27 (the owner, of FFA: Pistols, "take 5%
+- **Share:** 7.5 % of the free-for-all cards since 2026-12-26 (`ffa.md`, "Twists"; 15 % from
+  2026-12-03, 20 % from 2026-12-02); 25 % from 2026-11-27 (the owner, of FFA: Pistols, "take 5%
   from roulette and 5% from FFA normal": plain 25, Racket 30, Roulette 25, Pistols 10, the Saloons
   5 and 5; `ffa-pistols.md`); 30 % from 2026-11-22 (plain 30, Racket 30, Roulette 30, Saloon
   (Winchester) 5, Saloon 5).
@@ -156,9 +157,14 @@ One **hand**: three kits, drawn once per card. Each kit's slots (`data.md`, "slo
   in". Against the shop's list (the rule before), that lets in exactly those four guns and nothing
   else, gun or armour: every other plain gear item of the live data (revision 69's quick build) is
   sold, or a premium plain item (the AK-74N, the tier-4 Scavenger suit's torso and legs), and every
-  one has a name in the game's texts; none is a test or event item. The ammunition and the pocket
+  one has a name in the game's texts; none is a test or event item. Since 2026-12-22 a gun that no
+  shop sells and no match drops is not dealt (`roulette::obtainable`): revision 112's Hellbreath,
+  flamethrower and Gatling (4511, 4513, 4514) are hidden until they are finished, and the pool had
+  let them in. The ammunition and the pocket
   items stay the shop's (sold, or premium). Cosmetics have no profile slot. Nothing is listed in
-  code; an item to keep out later would take a key of its own in the game data.
+  code: a gun to keep out is `not_sold` in `shop.tsv` with a `drop_weight` of 0. The site shows
+  no such gun either: the pages `srp` makes ask the same rule (`web-server`'s `modifiers::in_game`),
+  the built ones a copy of it (`scripts/released-game/hidden_items.py`).
 - **Attachments** (the owner, 2026-11-22: "there should be random applicable attachments on
   weapons"; `attachments.md`): every gun of the hand, for each kind
   of module it takes by the game data's modules table (the scope, the muzzle device, the grip:
@@ -233,6 +239,8 @@ pockets  military medkit, RGD-5, bandages, antitoxin, ...   (as many as each kit
   no kit items for a twist's match already (`rewards::kit_items`).
 
 ## The draw share among the free-for-all cards
+
+The shares now are `ffa.md`'s ("Twists"); this is how they were at first.
 
 **Plain 30, Racket 30, Roulette 30, Saloon (Winchester) 5, Saloon 5** (the owner, 2026-11-22; before
 it, plain 50, Racket 40 and the Saloons, then my pick of Roulette 10 from the plain mode). In a room that allows no band

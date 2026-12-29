@@ -27,7 +27,10 @@
 //! through the considerations and the commander.
 
 mod ambush;
+mod approach;
+mod at_stay;
 mod breach;
+mod bring;
 mod buddy;
 pub(super) mod capture;
 pub(super) mod clear_first;
@@ -38,8 +41,11 @@ mod cover_spot;
 pub(super) mod crossfire;
 pub(super) mod cut;
 mod escort;
+mod evade;
 pub(super) mod flank;
 pub(super) mod goals;
+pub(super) mod grab;
+mod ground;
 pub(super) mod guard_lead;
 pub(super) mod heal;
 pub(super) mod hold_exit;
@@ -51,14 +57,19 @@ pub(super) mod memory;
 pub(super) mod num;
 pub(super) mod objective_way;
 pub(super) mod pair_up;
+pub(super) mod press;
+pub(super) mod prowl;
 pub(super) mod raid;
 pub(super) mod resupply;
 pub(super) mod retreat;
 pub(super) mod roam;
+mod search_area;
 mod sneak;
 mod station;
+pub(super) mod strike;
 mod trade;
 mod trap_spot;
+pub(super) mod ways_home;
 pub(super) mod zone_take;
 
 use std::borrow::Cow;
@@ -73,11 +84,12 @@ use super::know::{Memory, Source, TeamKnowledge, Track};
 use super::reflex::WeaponKind;
 use super::rng::Rng;
 use super::pools::Pools;
-use super::signals::{MatchSignals, Mods};
+use super::side::Side;
+use super::signals::{MatchSignals, Mods, TacticsSkill};
 use super::stock::Pantry;
 use super::tactics::Tactics;
 use super::tuning::{Personality, PlayTuning, Tuning};
-use super::view::{MatchView, Place, PlaceView, SoundKind};
+use super::view::{ContainerView, MatchView, Place, PlaceView, SoundKind};
 
 /// The rank bands, highest first: a candidate of a higher band beats any
 /// of a lower one (research B1 point 3); the commander counts an
@@ -129,9 +141,13 @@ macro_rules! plays {
             }
         }
 
-        /// Each play's own candidates, in the list's order.
+        /// Each play's own candidates, in the list's order. A bot that is alone is asked only the plays a side of one may run
+        /// ([`Play::lone`]).
         fn own_candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-            $($module::candidates(cx, out);)+
+            let alone = cx.me.side.team().is_none();
+            $(if !alone || $module::PLAY.lone {
+                $module::candidates(cx, out);
+            })+
         }
 
         /// A play's start. `slot` is the assignment's: a play whose rules depend on
@@ -224,6 +240,16 @@ plays! {
     Capture(capture, slot),
     /// Research: answer an attack on one of our units, from a watch spot over it, stepping inside as its timer runs out.
     Contest(contest),
+    /// Take the mode's artefact where it lies (Catch the Artifact, Artifact Hunt).
+    Grab(grab),
+    /// Catch the Artifact: carry the artefact and stay alive.
+    Evade(evade),
+    /// Arms Race's last rung: close on an enemy unseen and strike him with the battery.
+    Strike(strike),
+    /// Every player alone: look for a fight, all match long (Hunt is Team Deathmatch's endgame).
+    Prowl(prowl),
+    /// Artifact Hunt: carry the artefact home and put it into the base.
+    Bring(bring),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -253,6 +279,9 @@ struct Play {
     /// An attack on the enemy's container: what a team behind on points
     /// needs to win points back (the batteries home are taken only so).
     attacks_container: bool,
+    /// Whether a side of one may run it, in a match where every player is alone: it needs no mate, no map side, no base and no
+    /// team job. A play that is not is never offered there ([`own_candidates`]).
+    lone: bool,
     /// Its default tuning: the rank band and the considerations.
     tuning: fn() -> PlayTuning,
     /// Its numbers and their defaults.
@@ -381,8 +410,11 @@ pub(super) enum Look {
     /// The way it goes.
     Path,
     /// At a point (a pickup point held, a door watched), moving or not:
-    /// the view goes a metre above it, at a body's height.
+    /// the view goes a metre above it, at a body's height. On a walk it is a glance off the course ([`super::view_schedule`]).
     At(Vec3),
+    /// The same at a place where it expects a man: the view stays on it on a walk too, as a person comes at a corner where he knows
+    /// somebody sits.
+    Watch(Vec3),
     /// At the point itself: an object to use, which the use's ray from the
     /// eye must hit (`base_player::detect_usable_object`, 2 m, PROVEN), as
     /// a battery lying on the floor.
@@ -390,6 +422,12 @@ pub(super) enum Look {
     /// About, as a body standing guard.
     Around,
 }
+
+/// A play's use look ([`Look::Use`]) this near the eye wins over the
+/// reflex's aim (`drive::Gates::using`): the client's use reaches 2 m from the eye
+/// (`base_player::detect_usable_object`, PROVEN), and the half metre more
+/// turns the view while the bot walks in.
+pub(super) const USE_LOOK_M: f32 = 2.5;
 
 impl Look {
     /// At a container's use box, from its use point (`Container::use_point`,
@@ -412,6 +450,17 @@ pub(super) enum Go {
 pub(super) struct Leash {
     /// The unit's index in the config (`TargetRef::Unit`'s).
     pub(super) unit: u8,
+}
+
+/// What lies there to be used by a view that meets it ([`Intent::use_on_meet`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum UseOn {
+    /// A battery at this position: its box, by the use ray (`collect::view_ray_meets_at`).
+    Battery(Vec3),
+    /// What the mode's artefact is taken or brought home by: by the mode's own rule, from `margin_m` beside the eye too
+    /// ([`press::PressFor::done_within`]). The press does it, and one more could pick up a gun that lies there: the drive presses again only
+    /// after a while (`drive::PRESS_AGAIN_MS`), for a press may be lost.
+    Press { press: press::PressFor, margin_m: f32 },
 }
 
 /// What a play wants of the body until its next step.
@@ -438,6 +487,9 @@ pub(super) struct Intent {
     /// take's stand round a battery, a step back out of a nook): walked to
     /// by keys each tick, no route (`Motor::step_to`).
     pub(super) straight: bool,
+    /// With `straight`: the way goes down off the edge the bot stands at, which the play vouches for (`Tactics::drop_free_step`): the
+    /// lip guard lets its keys be.
+    pub(super) off_edge: bool,
     /// Standing or stepping on a zone's floor is the play's own choice (a
     /// battery's crossing, `collect`, which weighs the damage): no way out
     /// of the zone is walked for it while it has no goal.
@@ -455,11 +507,11 @@ pub(super) struct Intent {
     /// How near an exact spot (a goal within 0) the walk goes on to, metres: `None` ends it where every walk ends
     /// ([`Feel::arrive_m`]). The jump test's walk to a start asks for a body within 0.3 m of it.
     pub(super) exact_arrive_m: Option<f32>,
-    /// [take.on_the_move, take.press_on_meet] The position of a lying battery to press USE at on every tick the view ray meets
-    /// its box, the key let go on the tick after each press (`drive::press_on_meet`, tested each tick only while this is set):
-    /// the client starts a use on the key's down edge when its one view ray meets the object (`apply_new_input` 0x2D86E0,
-    /// `detect_usable_object` 0x2D84C0, PROVEN), so the press is the tick's, not the play step's.
-    pub(super) use_on_meet: Option<Vec3>,
+    /// [take.on_the_move, take.press_on_meet] What to press USE at on every tick the view ray meets it, the key let go on the tick
+    /// after each press (`drive::press_on_meet`, tested each tick only while this is set): the client starts a use on the key's
+    /// down edge when its one view ray meets the object (`apply_new_input` 0x2D86E0, `detect_usable_object` 0x2D84C0, PROVEN), so
+    /// the press is the tick's, not the play step's.
+    pub(super) use_on_meet: Option<UseOn>,
     /// [Research] The unit the reflex keeps the bot inside ([`Leash`]); none for every play but a Capture with its ring
     /// running.
     pub(super) leash: Option<Leash>,
@@ -478,6 +530,7 @@ impl Intent {
             let_go: false,
             objective: false,
             straight: false,
+            off_edge: false,
             zone_ok: false,
             way_drawn: false,
             failed_stand: None,
@@ -532,10 +585,12 @@ impl Intent {
     /// [take.on_the_move, take.press_on_meet] USE pressed on every tick the view ray meets the battery lying at `at`, let go on
     /// the tick after each press ([`Self::use_on_meet`], `drive::press_on_meet`).
     pub(super) fn pressing_use_on_meet(self, at: Vec3) -> Self {
-        Self {
-            use_on_meet: Some(at),
-            ..self
-        }
+        self.using_on_meet(UseOn::Battery(at))
+    }
+
+    /// USE pressed at `on` as the view meets it ([`Self::use_on_meet`]).
+    pub(super) fn using_on_meet(self, on: UseOn) -> Self {
+        Self { use_on_meet: Some(on), ..self }
     }
 
     pub(super) fn within(self, within_m: f32) -> Self {
@@ -554,6 +609,11 @@ impl Intent {
             straight: true,
             ..self
         }
+    }
+
+    /// Down off the edge it stands at ([`Intent::off_edge`]).
+    fn off_edge(self) -> Self {
+        Self { off_edge: true, ..self }
     }
 
     pub(super) fn hold_fire(self) -> Self {
@@ -602,15 +662,17 @@ pub(super) enum Step {
 #[derive(Clone, Debug)]
 pub(super) struct BotFacts<'a> {
     pub(super) personality: &'a Personality,
-    /// [fix-team 5] The skill it took at its last spawn (`Bot::skill`): what the advanced tactics' shares read
-    /// ([`advanced`], `SkillTactics`).
-    pub(super) skill: f32,
+    /// [fix-team 5] The skill it took at its last spawn, as its tactics read it (`Bot::tactics_skill`): what the advanced tactics'
+    /// shares read ([`advanced`], `SkillTactics`).
+    pub(super) skill: TacticsSkill,
     /// The kind of its weapon 1 (`Bot::weapon`), where known.
     pub(super) weapon: Option<WeaponKind>,
     /// Its map side (spawn team), if known.
-    pub(super) side: Option<i32>,
+    pub(super) map_side: Option<i32>,
     /// Its present play, target and when it started.
     pub(super) current: Option<(PlayKind, TargetRef, u32)>,
+    /// The slot it has at it, if the play has any: another play's start or a mate's fall may give it another at the same target.
+    pub(super) slot: Option<SlotKey>,
     /// When it last ran each play.
     pub(super) last_ran: &'a [(PlayKind, u32)],
     /// Its partner (play 21), if it has one.
@@ -627,6 +689,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) zone_armour: &'a std::sync::Arc<super::zone_cost::ZoneArmour>,
     /// Goals its searches proved no way to lately, and until when.
     pub(super) no_way_to: &'a [(Vec3, u32)],
+    /// Those of them its own searches proved, its crew's left out: for the log alone (`approach::ShutStands`).
+    pub(super) own_no_way_to: &'a [(Vec3, u32)],
     /// Goal the motor is currently backing off after a failed or own-trap-refused search (`NoWayMemory::held`).
     pub(super) no_way: Option<(Vec3, u32)>,
     /// Plays that failed at once at a target, and until when they are
@@ -634,6 +698,10 @@ pub(super) struct BotFacts<'a> {
     pub(super) set_aside: &'a [(PlayKind, TargetRef, u32)],
     /// Stands its takes of batteries gave up at lately (`collect`).
     pub(super) failed_stands: &'a [collect::FailedStand],
+    /// The ground it has seen and the shooters it has heard, for its Prowl; empty for a bot of a team.
+    pub(super) prowling: &'a prowl::Prowling,
+    /// What it did at the stay of the last man it went for where he stayed (`memory::BotState::at_stay`).
+    pub(super) at_stay: Option<&'a at_stay::AtStay>,
     /// [take.on_the_move, take.press_on_meet] The USE presses the drive made for [`Intent::use_on_meet`]
     /// (`Bot::use_pressed`); none once the play asks for no such press.
     pub(super) use_pressed: Option<collect::UsePresses>,
@@ -668,6 +736,17 @@ pub(super) const QUICK_FAIL_MS: u32 = 2_000;
 /// dropped every poll ("ends GuardLead: no spot with a sight line" four
 /// times a second in the owner's match of 2026-10-16).
 pub(super) const SET_ASIDE_MS: u32 = 8_000;
+
+/// How long what a play that failed for `why` was about is left, ms, however long the play had run: it proved that out of the bot's reach for now.
+/// None for any other failure.
+pub(super) fn left_ms(why: &str) -> Option<u32> {
+    if why == bring::NO_WAY_HOME {
+        // His mates leave a goal so long to which one of them proved no way.
+        Some(super::search::TEAM_NO_WAY_KEEP_MS)
+    } else {
+        collect::fails_aside(why).then_some(super::search::NO_WAY_KEEP_MS)
+    }
+}
 
 /// Whether each threat has a teammate of his own to cover him: `sees[t][m]`
 /// is whether teammate `m` may cover threat `t`. The first threat left
@@ -750,6 +829,9 @@ pub(super) struct Ctx<'a> {
     /// [A391] The job role offers the commander's poll made (`job_offer`, from the plays' candidates), for the bot's
     /// [`super::threat::LastOffers`] once the poll lets go of the bots. Written, never read back by a decision.
     pub(super) offers: std::cell::RefCell<Vec<(super::threat::Role, super::threat::Offer)>>,
+    /// What the bot was told of the lying artefact (`grab`), for the match's word on one that nobody is offered (`holds`) once
+    /// the poll lets go of the bots. Written, never read back by a decision.
+    pub(super) grab: std::cell::Cell<Option<grab::Answer>>,
 }
 
 /// [bot traps] The nav lines' key of [`Ctx::never_a_way`]'s refusals, with the goal's region in the low bits.
@@ -762,6 +844,9 @@ const SEARCH_LINE_KEY: u64 = 0x7365_6172_0000_0000;
 /// drive's own test of a body over its floor (`path::OFF_ROUTE_HEIGHT_M`'s order) is for a route; a stand is within a step's
 /// rounding of its floor.
 const FEET_OVER_FLOOR_M: f32 = 0.3;
+
+/// A walk's length over the ground between its ends, where nothing better is asked ([`Ctx::path_dist`]).
+const DETOUR: f32 = 1.25;
 
 impl Ctx<'_> {
     /// This bot in a pocket with its goal out of it, escaping or given up
@@ -792,7 +877,7 @@ impl Ctx<'_> {
         grid.locate(at, 1.5)
             .and_then(|node| grid.pocket_of(node))
             .is_none_or(|pocket| {
-                super::escape::way_out(grid, &self.tactics.escapes, self.me.team, pocket, carrying)
+                super::escape::way_out(grid, &self.tactics.escapes, self.me.side, pocket, carrying)
             })
     }
 
@@ -838,7 +923,7 @@ impl Ctx<'_> {
                 .map(|c| c.at),
             TargetRef::Exit(index) => self
                 .bot
-                .side
+                .map_side
                 .and_then(|side| self.enemy_side(side))
                 .and_then(|enemy| self.tactics.exits(enemy).get(index).copied()),
             TargetRef::ThreatSpot(id) => self.team.orders.threat.line(id).map(|l| l.at),
@@ -853,29 +938,43 @@ impl Ctx<'_> {
         }
     }
 
+    /// The container of the bot's team; a player alone has none.
+    fn own_container(&self) -> Option<&ContainerView> {
+        self.view.container_of(self.me.side.team()?)
+    }
+
+    /// Where `side` brings the mode's item ([`Memo::home_of`](memo::Memo::home_of)).
+    pub(super) fn home_of(&self, side: Side) -> Option<Vec3> {
+        self.memo.home_of(self.tactics, self.view, side)
+    }
+
+    /// The share of everyone's walk that one who brings the mode's item home has: Artifact Hunt's artefact slows him.
+    pub(super) fn carrier_pace(&self) -> f32 {
+        self.view.hunt.map_or(1.0, |hunt| hunt.map.carrier_pace())
+    }
+
+    /// How fast he walks, m/s.
+    pub(super) fn carrier_mps(&self) -> f32 {
+        self.tuning.kin.walk[0] * self.carrier_pace()
+    }
+
     /// The other map side.
     fn enemy_side(&self, side: i32) -> Option<i32> {
-        self.tactics
-            .world
-            .map
-            .spawns
-            .iter()
-            .map(|spawn| spawn.team)
-            .find(|team| *team != side)
+        self.tactics.spawns.other_side(side)
     }
 
     /// Where a place is as far as this bot may know: a teammate's place is
     /// known (the HUD shows it); an enemy's only through the memory.
     fn known_place(&self, place: Place) -> Option<Vec3> {
         let p = self.view.place(place)?;
-        if p.team == self.me.team {
+        if p.side == self.me.side {
             return p.alive.then_some(p.feet);
         }
         self.memory
             .tracks()
             .iter()
             .find(|t| t.who == place)
-            .inspect(|t| fairness::read(self.me.team, fairness::Site::Place, t, self.now))
+            .inspect(|t| fairness::read(self.me.side, fairness::Site::Place, t, self.now))
             .map(|t| t.at)
             .or_else(|| {
                 // The memory forgot him; a Crossfire on his place goes on
@@ -925,7 +1024,7 @@ impl Ctx<'_> {
     /// With the battery cheat off: the batteries the team cannot place
     /// ([`batteries_unaccounted`]).
     fn batteries_unaccounted(&self) -> usize {
-        batteries_unaccounted(self.view, self.me.team, self.team)
+        batteries_unaccounted(self.view, self.me.side, self.team)
     }
 
     /// With the battery cheat off: whether battery spawner `index`'s spot
@@ -934,9 +1033,10 @@ impl Ctx<'_> {
         spawner_worth_checking(self.view, self.team, self.tactics, self.tuning, index)
     }
 
-    /// Whether a way to `at` may be open now: the floor there (as the
+    /// Whether a way to `at` may be open: the floor there (as the
     /// motor finds it) is one a walk from a spawn gets to, and it is
-    /// entered from a floor this bot may walk on, or from where it stands.
+    /// entered from a floor this bot may walk on when it gets there
+    /// ([`Tactics::allowed_on_arrival`]), or from where it stands.
     /// Else the route search would answer no way, and the bot would stand
     /// still (a battery inside a zone the bots keep out of: level_02's
     /// fruit cloud and stalactites; one on a shelf's top past the jump),
@@ -981,7 +1081,7 @@ impl Ctx<'_> {
         (past(goal) || grid.entered_from(goal, past) || self.tactics.band_way_from(goal, past))
             && grid.entered_from(goal, |b| {
                 Some(b) == start
-                    || self.tactics.allowed(b, self.now, self.bot.side, objective)
+                    || self.tactics.allowed_on_arrival(b, self.me.feet, self.now, self.bot.map_side, objective)
                     || way_in.as_ref().is_some_and(|way| way.contains(&b))
             })
             && !self.search_refuses(at, walk_objective)
@@ -1008,7 +1108,7 @@ impl Ctx<'_> {
         let Some(goal) = path::goal_floor(grid, at) else {
             return false;
         };
-        let side = self.bot.side;
+        let side = self.bot.map_side;
         if start == goal
             || self.me.feet.y - grid.position(start).y > FEET_OVER_FLOOR_M
             || !tactics.allowed(start, self.now, side, objective)
@@ -1062,18 +1162,12 @@ impl Ctx<'_> {
             return false;
         };
         let from = grid.locate(self.me.feet, 1.5).or_else(|| {
-            tactics
-                .world
-                .map
-                .spawns
-                .iter()
-                .filter(|s| Some(s.team) == self.bot.side)
-                .find_map(|s| grid.locate(s.position, 1.5))
+            tactics.spawns.of_side(self.bot.map_side).find_map(|s| grid.locate(s.position, 1.5))
         });
         let Some(from) = from else {
             return true;
         };
-        tactics.reach(from, self.bot.side, false).way(goal)
+        tactics.reach(from, self.bot.map_side, false).way(goal)
             != crate::v026g::bots::tactics::WayTo::Never
     }
 
@@ -1083,12 +1177,12 @@ impl Ctx<'_> {
         let tactics = self.tactics;
         let grid = &tactics.world.grid;
         let from = start.or_else(|| {
-            tactics.world.map.spawns.iter().filter(|s| Some(s.team) == self.bot.side).find_map(|s| grid.locate(s.position, 1.5))
+            tactics.spawns.of_side(self.bot.map_side).find_map(|s| grid.locate(s.position, 1.5))
         });
         let Some(from) = from else {
             return false;
         };
-        let never = tactics.reach(from, self.bot.side, objective).way(goal) == crate::v026g::bots::tactics::WayTo::Never;
+        let never = tactics.reach(from, self.bot.map_side, objective).way(goal) == crate::v026g::bots::tactics::WayTo::Never;
         if never {
             #[cfg(test)]
             crate::v026g::bots::tactics::reach_counts::count(crate::v026g::bots::tactics::reach_counts::REFUSED_NEVER);
@@ -1203,7 +1297,7 @@ impl Ctx<'_> {
         let mine = self.me.feet.distance_xz(to);
         !self
             .view
-            .team(self.me.team)
+            .team(self.me.side)
             .any(|p| p.place != self.me.place && p.alive && p.feet.distance_xz(to) <= mine + extra)
     }
 
@@ -1268,7 +1362,7 @@ impl Ctx<'_> {
             self.view.place(who).filter(|enemy| {
                 enemy.alive
                     && enemy.present
-                    && enemy.team != self.me.team
+                    && enemy.side != self.me.side
                     && !self.reloading(who, reload_ms)
             })
         };
@@ -1305,7 +1399,7 @@ impl Ctx<'_> {
                 if !close_same_storey && !has_sightline {
                     continue;
                 }
-                fairness::read(self.me.team, fairness::Site::Near, track, self.now);
+                fairness::read(self.me.side, fairness::Site::Near, track, self.now);
                 threats.push((TakeThreat { who: track.who, by: ThreatBy::Spot { at, sensed: time } }, spot_eye));
             }
         }
@@ -1356,7 +1450,7 @@ impl Ctx<'_> {
     /// The teammates who may keep an enemy busy for a take ([`Self::take_threat`]): all but the bot and a carrier.
     fn coverers(&self) -> Vec<&PlaceView> {
         self.view
-            .team(self.me.team)
+            .team(self.me.side)
             .filter(|mate| mate.place != self.me.place && !self.view.objective().carries(mate))
             .collect()
     }
@@ -1380,7 +1474,7 @@ impl Ctx<'_> {
             .tracks()
             .iter()
             .filter(|t| t.at.distance_xz(at) < m)
-            .inspect(|t| fairness::read(self.me.team, fairness::Site::Near, t, self.now))
+            .inspect(|t| fairness::read(self.me.side, fairness::Site::Near, t, self.now))
             .count()
     }
 
@@ -1404,7 +1498,7 @@ impl Ctx<'_> {
         let members = push.members();
         let mates = self
             .view
-            .team(self.me.team)
+            .team(self.me.side)
             .filter(|p| {
                 p.place != self.me.place && p.alive && members.contains(&p.place) && p.feet.distance_xz(self.me.feet) < rule.group_m
             })
@@ -1428,7 +1522,7 @@ impl Ctx<'_> {
     /// Teammates (alive) within `m` of `at`, the bot itself not counted.
     fn friends_near(&self, at: Vec3, m: f32) -> usize {
         self.view
-            .team(self.me.team)
+            .team(self.me.side)
             .filter(|p| p.place != self.me.place && p.feet.distance_xz(at) < m)
             .count()
     }
@@ -1438,7 +1532,7 @@ impl Ctx<'_> {
         let mut tracks: Vec<&Track> = self.memory.tracks().iter().collect();
         #[cfg(test)]
         for track in &tracks {
-            fairness::read(self.me.team, fairness::Site::Threats, track, self.now);
+            fairness::read(self.me.side, fairness::Site::Threats, track, self.now);
         }
         tracks.sort_by(|a, b| {
             a.at.distance_xz(self.me.feet)
@@ -1453,13 +1547,12 @@ impl Ctx<'_> {
     /// ([`Ctx::storey_walk_dist`]): a target a floor up or down is as far
     /// as its stairs, not as the ground between.
     fn path_dist(&self, at: Vec3) -> f32 {
-        self.storey_walk_dist(at)
-            .unwrap_or_else(|| self.straight_dist(at))
+        self.walk_of(self.me.feet, at)
     }
 
-    /// The ground distance to `at` with a detour factor, whatever the floor.
-    fn straight_dist(&self, at: Vec3) -> f32 {
-        self.me.feet.distance_xz(at) * 1.25
+    /// [`Self::path_dist`] of whoever stands at `from`.
+    fn walk_of(&self, from: Vec3, at: Vec3) -> f32 {
+        self.storey_walk(from, at).unwrap_or_else(|| from.distance_xz(at) * DETOUR)
     }
 
     /// A consideration's input for a candidate of `kind` at `target`.
@@ -1468,7 +1561,7 @@ impl Ctx<'_> {
         // (designed for Batteries) must not zero out hold plays before `tdm.behind_holds`
         // runs, and with `tdm.behind_holds` active it owns behind-on-tickets hold scaling
         // without `holding()`'s aggression penalty.
-        if self.view.objective().score() == crate::v026g::bots::objective::ScoreKind::Tickets {
+        if self.view.objective().score() == Some(crate::v026g::bots::objective::ScoreKind::Tickets) {
             if input == Input::BehindLate {
                 return 0.0;
             }
@@ -1530,7 +1623,7 @@ impl Ctx<'_> {
         if self.set_aside(kind, target) {
             return "set aside".to_string();
         }
-        if self.bot.dry && kind.seeks_fight() {
+        if self.too_dry_for(kind) {
             return "dry".to_string();
         }
         let play = self.play(kind);
@@ -1550,7 +1643,7 @@ impl Ctx<'_> {
                 }
                 .to_string();
             }
-            if self.view.team(self.me.team).all(|p| p.place == self.me.place) {
+            if self.view.team(self.me.side).all(|p| p.place == self.me.place) {
                 return "crossfire: no teammate alive".to_string();
             }
         }
@@ -1562,7 +1655,7 @@ impl Ctx<'_> {
     /// (`Health`, `SinceLast` cooldown, `BehindLate`, `Personality`, `Aggression`, etc.) before running
     /// expensive fine-spot or raycast scans. Pure and bit-exact with [`Self::candidate_with_rank`].
     fn bot_can_offer(&self, kind: PlayKind) -> bool {
-        if self.bot.dry && kind.seeks_fight() {
+        if self.too_dry_for(kind) {
             return false;
         }
         let play = self.play(kind);
@@ -1609,7 +1702,7 @@ impl Ctx<'_> {
             return 1.0;
         };
         if !matches!(kind, PlayKind::Collect | PlayKind::Escort | PlayKind::Intercept)
-            || self.me.carrying.is_some()
+            || self.view.objective().walk_is_objective(self.me)
             || self.team.orders.threat.sniper_regions.is_empty()
         {
             return 1.0;
@@ -1618,7 +1711,7 @@ impl Ctx<'_> {
             return 1.0;
         };
         let exposed_m = self.sniper_way_m(to);
-        super::threat::sniper_way_tally::weighed(self.me.team, exposed_m);
+        super::threat::sniper_way_tally::weighed(self.me.side, exposed_m);
         memory.way_weight(exposed_m)
     }
 
@@ -1659,7 +1752,7 @@ impl Ctx<'_> {
         } else {
             return 1.0;
         };
-        tally(self.me.team, weighed);
+        tally(self.me.side, weighed);
         concede.objective_weight()
     }
 
@@ -1707,7 +1800,7 @@ impl Ctx<'_> {
             Offer::Offered
         } else if self.set_aside(kind, target) {
             Offer::SetAside
-        } else if self.bot.dry && kind.seeks_fight() {
+        } else if self.too_dry_for(kind) {
             Offer::Dry
         } else {
             Offer::LowHealth
@@ -1757,9 +1850,20 @@ impl Ctx<'_> {
                 .any(|l| l.at.distance_xz(at) <= 15.0 && l.is_flushed(self.now))
     }
 
+    /// Whether `kind` seeks a fight the bot has nothing left to fire in ([`BotFacts::dry`]). One that wins by its strike needs no round.
+    fn too_dry_for(&self, kind: PlayKind) -> bool {
+        self.bot.dry && kind.seeks_fight() && !self.view.objective().wins_by_strike(self.me)
+    }
+
     /// Whether `kind` on `target` is set aside for this bot now: by its own failures (`BotFacts::set_aside`), and with
     /// [take.team_memory] a battery its team set aside (`collect::TeamTakes`).
+    ///
+    /// Never a player alone's roam: it draws its goal anew each time, none that no way led to lately, and with no round left the
+    /// bot has no other play (it stood for up to 20 s with none).
     fn set_aside(&self, kind: PlayKind, target: TargetRef) -> bool {
+        if kind == PlayKind::Roam && matches!(self.me.side, Side::Lone(_)) {
+            return false;
+        }
         self.bot.set_aside.iter().any(|&(k, t, until)| k == kind && t == target && self.now < until)
             || (kind == PlayKind::Collect
                 && matches!(target, TargetRef::Battery(b) if self.team.battery(b).is_some_and(|known| self.team.taking.takes.aside(b, known.at, self.now))))
@@ -1787,7 +1891,7 @@ impl Ctx<'_> {
         given: &[(Input, f32)],
         rank_override: Option<Rank>,
     ) -> Option<Candidate> {
-        if self.set_aside(kind, target) || (self.bot.dry && kind.seeks_fight()) {
+        if self.set_aside(kind, target) || self.too_dry_for(kind) {
             return None;
         }
         if self.lone_into_cued(kind, target) {
@@ -1821,10 +1925,10 @@ impl Ctx<'_> {
     }
 }
 
-/// With the battery cheat off: the batteries team `team` cannot place, of
+/// With the battery cheat off: the batteries `side` cannot place, of
 /// the mode's count (on the HUD): neither in a container (the HUD's
 /// counts), nor carried by a teammate, nor believed lying somewhere.
-pub(super) fn batteries_unaccounted(view: &MatchView, team: u8, known: &TeamKnowledge) -> usize {
+pub(super) fn batteries_unaccounted(view: &MatchView, side: Side, known: &TeamKnowledge) -> usize {
     use super::view::BatteryState;
     let home: usize = view.containers.iter().map(|c| c.batteries).sum();
     let mut placed = 0;
@@ -1833,7 +1937,7 @@ pub(super) fn batteries_unaccounted(view: &MatchView, team: u8, known: &TeamKnow
             // Counted by its container already.
             BatteryState::Home(_) => {}
             BatteryState::Carried(Some(carrier))
-                if view.place(carrier).is_some_and(|p| p.team == team) =>
+                if view.place(carrier).is_some_and(|p| p.side == side) =>
             {
                 placed += 1;
             }
@@ -1896,9 +2000,15 @@ impl Running {
         matches!(self, Self::Collect(collect::State::Take { .. }))
     }
 
-    /// [A394 (b)] Whether this is a Collect take to finish before another play ([`collect::finishing`]).
-    pub(super) fn finishing_take(&self, target: TargetRef, cx: &Ctx) -> bool {
-        matches!(self, Self::Collect(state) if collect::finishing(state, target, cx))
+    /// [A394 (b)] Whether this, on `target` by `slot`, is to finish before another play: a Collect's take ([`collect::finishing`]), the
+    /// artefact's by a bot its team sends ([`grab::finishing`]; a player alone has no slot), or its delivery ([`bring::finishing`]).
+    pub(super) fn finishing(&self, target: TargetRef, slot: Option<SlotKey>, cx: &Ctx) -> bool {
+        match self {
+            Self::Collect(state) => collect::finishing(state, target, cx),
+            Self::Grab(state) => slot.is_some() && grab::finishing(state, target, cx),
+            Self::Bring(state) => bring::finishing(state, cx),
+            _ => false,
+        }
     }
 
     /// [Research] Whether this is a capturer inside its unit with its team's ring running (`capture::capturing`): held as a
@@ -1954,11 +2064,30 @@ impl Running {
         }
     }
 
+    /// What the step set aside for the play itself, each until when ([`BotFacts::set_aside`]), handed over once.
+    pub(super) fn take_set_aside(&mut self) -> Vec<(PlayKind, TargetRef, u32)> {
+        match self {
+            Self::Strike(state) => state.take_set_aside(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// What the play did at the stay of the man it goes for, if it goes for one who stays: kept over its runs (`memory::BotState::at_stay`).
+    pub(super) fn at_stay(&self) -> Option<&at_stay::AtStay> {
+        match self {
+            Self::Prowl(state) => state.at_stay(),
+            Self::Intercept(state) => state.at_stay(),
+            _ => None,
+        }
+    }
+
     /// The state's step name, for the trace.
     pub(super) fn step_name(&self) -> String {
         let text = format!("{self:?}");
-        text.split(['(', '{', ' '])
-            .nth(1)
+        // Intercept's is a state of its own inside the play's, by what its man's hands can do.
+        let inside = if matches!(self, Self::Intercept(_)) { 2 } else { 1 };
+        text.split(['(', '{', ' ', ','])
+            .nth(inside)
             .unwrap_or("")
             .trim()
             .to_owned()
@@ -1990,7 +2119,8 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         (PlayKind::Roam | PlayKind::Collect | PlayKind::Intercept | PlayKind::Escort | PlayKind::Retreat
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
-        | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest, _) => None,
+        | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring, _) => None,
     }
 }
 
@@ -2021,11 +2151,13 @@ fn behind_holds(cx: &Ctx, out: &mut [Candidate]) {
     let Some(rule) = cx.tuning.tdm.behind_holds else {
         return;
     };
-    if cx.view.objective().score() != crate::v026g::bots::objective::ScoreKind::Tickets {
+    if cx.view.objective().score() != Some(crate::v026g::bots::objective::ScoreKind::Tickets) {
         return;
     }
-    let team = usize::from(cx.me.team & 1);
-    let behind = rule.behind(cx.view.points[team], cx.view.points[1 - team]);
+    let Some(points) = cx.view.standing.points(cx.me.side) else {
+        return;
+    };
+    let behind = rule.behind(points.ours, points.theirs);
     if behind <= 0.0 {
         return;
     }

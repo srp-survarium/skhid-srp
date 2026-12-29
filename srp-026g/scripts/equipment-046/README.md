@@ -42,7 +42,7 @@ writes `inputs.sha256`, `shipped_textures.txt` and `character_switches.tsv`
 (the shader combinations the released character materials draw). Output folders must be new.
 A changed pack is a new version: its folder, `VERSION` in `make_pack.py` and
 the `pack.json` hash in `release/content.tsv`. The release patch is made only
-by `release/build-content <revision>`.
+by `release/build <revision>`.
 
 ## Checks
 
@@ -56,7 +56,7 @@ by `release/build-content <revision>`.
 - `balance_audit.py`: no strict stat dominance against native, equipment-029
   or new pieces of the same level, kind, regions and slots.
 - `client-patches/check_localization_026g.py` for the catalog rows.
-- The composed content: `release/build-content`, then `srp-check-game-data` on
+- The composed content: `release/build`, then `srp-check-game-data` on
   its server data and the porter's `validate-overlay`.
 
 None of these shows clothing fit or animation in the game; see the notes for

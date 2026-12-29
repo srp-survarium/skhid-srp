@@ -94,6 +94,11 @@ package survarium.rooms
         internal var _room:Object = null;
         internal var _roomAt:int = 0;
         internal var _code:int = RoomCode.NONE;
+        // Its numbers (`X;<a>;<b>`), and when it was told: the server says a code once, and it
+        // stays CODE_MS over the states that follow, or until the next press.
+        private var _codeNumbers:Array = [];
+        private var _codeAt:int = 0;
+        private static const CODE_MS:int = 8000;
         // The pool's entries a private room may hold (`offered`): the create
         // window's tiles, each by its bit (`index`).
         internal var _pool:Array = [];
@@ -101,12 +106,17 @@ package survarium.rooms
         // with a twist only: Military Warehouses), in no create window: the
         // cards, rooms and matches on them are named and drawn by these.
         internal var _onlyShown:Array = [];
-        // Both lists' rows.
+        // Both lists' rows; -1 until the pool is in.
         internal var _poolTotal:int = -1;
+        // The pool on its way (`takePool`): each page's rows by its number, from page 0's answer
+        // until every page is in; null otherwise.
+        private var _poolPages:Array = null;
         // The team sizes a room with bots may have, and the one its create
-        // window shows first (the pool's header, `S1;M`).
-        internal var _botSizes:Array = [];
-        internal var _botSize:int = 0;
+        // window shows first (the pool's header, `S1;M`): `botSizes`, `botSize`.
+        private var _botSizes:Array = [];
+        private var _botSize:int = 0;
+        // The players in all of a free-for-all with bots (the header too; not from an older server).
+        internal var _ffaPlayers:int = 10;
         // The create window's start (RoomsCreate.formOf): the player's last
         // room made by hand, or the defaults (`S1;F`), fitted by the server
         // to the pool and the gear. Asked as the lobby comes up (the pool
@@ -218,9 +228,6 @@ package survarium.rooms
             listView = new RoomsList(this);
             createView = new RoomsCreate(this);
             roomView = new RoomsRoom(this);
-            // Presses Scaleform gives the content itself, not the control
-            // under them, go to that control (RoomsLook.route).
-            content.addEventListener(MouseEvent.MOUSE_DOWN, look.onContentDown);
             // A right-click on a member: its equipment (`onContentClick`).
             content.addEventListener(MouseEvent.CLICK, onContentClick);
             addEventListener(MouseEvent.MOUSE_WHEEL, look.onWheel, false, 0, true);
@@ -228,10 +235,6 @@ package survarium.rooms
                 panel.parent.addChild(this);
             _timer = new Timer(1000, 0);
             _timer.addEventListener(TimerEvent.TIMER, onTimer, false, 0, true);
-            _timer.start();
-            // Tells the server this movie has rooms (its Play goes to one),
-            // and finds a room the player is in already.
-            ask(RoomsWire.STATE, 1);
             // The account signed in before the window was made, if any: a
             // sign-in to another one drops its form (`signedIn`).
             var known:String = PlayerInfo.nickname;
@@ -281,6 +284,10 @@ package survarium.rooms
                 createView.notMade();
             }
             _account = account;
+            // The lobby link is up: the pool now, not at the timer's next try (asks made before
+            // the sign-in reach no one).
+            if (!poolIn() && _poolPages == null)
+                askPool();
             wantForm();
         }
 
@@ -305,9 +312,15 @@ package survarium.rooms
         {
             _lobby = lobby;
             _nativePlay = on;
-            // The lobby is live: the presets' reasons may now come (their
-            // fallback counts from here).
-            LocalPlayerProfile.lobbyLive();
+            // The game's first word: it takes the movie's calls from here on (none while the movie loads).
+            if (!_timer.running)
+            {
+                _timer.start();
+                // Tells the server this movie has rooms (its Play goes to one),
+                // and finds a room the player is in already.
+                ask(RoomsWire.STATE, 1);
+                LocalPlayerProfile.lobbyLive();
+            }
             applyPlay();
         }
 
@@ -584,6 +597,20 @@ package survarium.rooms
             return RoomsText.modeName(mode);
         }
 
+        // The server plays no match with bots now: its list of maps is in, and none is the bots'.
+        public function botsOff():Boolean
+        {
+            return poolIn() && botSizes().length == 0;
+        }
+
+        // The match settings' "Player vs Bots": New room, with bots chosen.
+        public function newRoomWithBots():void
+        {
+            if (!_shown)
+                show(true);
+            createView.onNewWithBots();
+        }
+
         public function quickPlay():void
         {
             _code = RoomCode.NONE;
@@ -782,11 +809,11 @@ package survarium.rooms
                 applyPlay();
             }
             var fast:Boolean = _now < _fastUntil;
-            // The pool names and draws every card: fetched once, whatever the view.
-            if (_poolTotal < 0 && _steps.length == 0 && _now - _poolAskedAt >= 3000)
+            // The pool names and draws every card: fetched once, whatever the view; asked again
+            // after 3 s with no page of it.
+            if (!poolIn() && _steps.length == 0 && _now - _poolAskedAt >= 3000)
             {
-                _poolAskedAt = _now;
-                ask(RoomsWire.POOL, RoomsWire.POOL_ASK_ROWS);
+                askPool();
                 return;
             }
             // The create window's start, once the pool is in, until answered.
@@ -824,10 +851,17 @@ package survarium.rooms
                 roomView.banner();
         }
 
-        // Every page of the pool is in.
-        private function poolIn():Boolean
+        // The pool from its first page (`takePool` asks for the others).
+        private function askPool():void
         {
-            return _poolTotal >= 0 && _pool.length + _onlyShown.length >= _poolTotal;
+            _poolAskedAt = getTimer();
+            ask(RoomsWire.POOL, RoomsWire.POOL_ASK_ROWS);
+        }
+
+        // Every page of the pool is in: its lists are made.
+        internal function poolIn():Boolean
+        {
+            return _poolTotal >= 0;
         }
 
         // The form is wanted anew: asked now if the pool is in (it names
@@ -861,6 +895,67 @@ package survarium.rooms
                 _busyAt = 0;
                 _redraw = true;
             }
+        }
+
+        // A page of the pool: `S1;M;<total>;<page>;<bot sizes>;<bot size>`, then a row an entry.
+        // Page 0 says how many pages there are, and the others are all asked for at once: they
+        // leave on one lobby tick, where each asked as the one before it came waited for a tick of
+        // its own (500 ms a page: 8.8 s for the 17 pages of 2026-12-22, the create window's pool
+        // growing as they came; the owner's: "why private rooms load takes so long"). The lists
+        // are made when the last page is in: a window draws the whole pool or none of it.
+        private function takePool(head:Array, rows:Array):void
+        {
+            var page:int = int(head[3]);
+            _poolAskedAt = getTimer();
+            if (page == 0)
+            {
+                _poolPages = new Array(RoomsWire.poolPages(int(head[2]), rows.length - 1));
+                for (var n:int = 1; n < _poolPages.length; n++)
+                    ask(RoomsWire.POOL + n, RoomsWire.POOL_ASK_ROWS);
+            }
+            if (_poolPages == null || page >= _poolPages.length)
+                return;
+            _poolPages[page] = rows;
+            var k:int;
+            for (k = 0; k < _poolPages.length; k++)
+                if (_poolPages[k] == null)
+                    return;
+            var first:Boolean = !poolIn();
+            _pool = [];
+            _onlyShown = [];
+            for (k = 0; k < _poolPages.length; k++)
+                for (var j:int = 1; j < _poolPages[k].length; j++)
+                {
+                    var p:Array = RoomsWire.fields(_poolPages[k][j]);
+                    if (p.length < 6)
+                        continue;
+                    // `offered` 0: only shown; a server before it offers every row.
+                    var offered:Boolean = p.length < 8 || p[7] != "0";
+                    (offered ? _pool : _onlyShown).push({"index": int(p[0]), "map": int(p[1]), "level": int(p[2]),
+                        "weather": int(p[3]), "mode": int(p[4]), "extra": p[5] == "1", "bots": p[6] == "1"});
+                }
+            _poolPages = null;
+            _poolTotal = int(head[2]);
+            if (head.length > 5)
+            {
+                _botSizes = [];
+                var sizes:Array = String(head[4]).split(".");
+                for (var bs:int = 0; bs < sizes.length; bs++)
+                    if (int(sizes[bs]) > 0)
+                        _botSizes.push(int(sizes[bs]));
+                _botSize = int(head[5]);
+                if (head.length > 7 && head[7] != "")
+                    _ffaPlayers = int(head[7]);
+            }
+            if (first)
+            {
+                createView.poolCame();
+                // The pool names the form's tiles: the form now.
+                if (_formWanted)
+                    askForm();
+            }
+            if (_view == "create" || _view == "room")
+                render();
         }
 
         private function answer(rows:Array):void
@@ -897,17 +992,28 @@ package survarium.rooms
                 {
                     var f:Array = RoomsWire.fields(rows[i]);
                     // `players` its humans, `standingBots` a mixed room's bots, `free` the places a
-                    // join takes now (the server's): none, and Join queues.
-                    _rooms.push({"key": int(f[0]), "level": int(f[1]), "max": int(f[2]), "size": int(f[3]),
+                    // join takes now (the server's): none, and Join queues. `ownPlayers` as the
+                    // state's `Z` row (none from an older server).
+                    var listed:Object = {"key": int(f[0]), "level": int(f[1]), "max": int(f[2]), "size": int(f[3]),
                         "players": int(f[4]), "phase": int(f[5]), "secs": int(f[6]), "map": int(f[7]),
                         "kind": RoomsWire.listKind(f[8]), "name": f[9], "standingBots": int(f[10]), "free": int(f[11]),
-                        "rosterFull": int(f[11]) == 0});
+                        "rosterFull": int(f[11]) == 0, "ownPlayers": f.length > 12 ? int(f[12]) : 0};
+                    // How many would play if they came now (`to play`, the last field): in a match what
+                    // it still takes, a bot leaving for each, before one every free seat. A server
+                    // before the field lets nobody into two teams of a room made with bots.
+                    var toPlay:int = f.length > 13 ? int(f[13])
+                        : listed.phase == RoomPhase.IN_MATCH && RoomKind.hasBots(listed.kind) && listed.ownPlayers == 0 ? 0 : listed.free;
+                    // What a newcomer finds: `open` places to play in, or a seat only, and he
+                    // `waits` for the next match.
+                    listed.open = Math.min(toPlay, Math.max(0, RoomsLook.places(listed) - listed.players));
+                    listed.waits = listed.free > 0 && toPlay == 0;
+                    _rooms.push(listed);
                 }
                 var sig:String = "";
                 for (var q:int = 0; q < _rooms.length; q++)
                 {
                     var r0:Object = _rooms[q];
-                    sig += [r0.key, r0.level, r0.max, r0.size, r0.players, r0.phase, r0.map, r0.kind, r0.name, r0.standingBots, r0.free].join(",") + "|";
+                    sig += [r0.key, r0.level, r0.max, r0.size, r0.players, r0.phase, r0.map, r0.kind, r0.name, r0.standingBots, r0.free, r0.ownPlayers, r0.open, r0.waits].join(",") + "|";
                 }
                 sig += _total;
                 // A squad's soldier has Join and New room greyed: drawn
@@ -923,47 +1029,7 @@ package survarium.rooms
                 _listSig = sig;
             }
             else if (kind == "M")
-            {
-                _poolTotal = int(head[2]);
-                var page:int = int(head[3]);
-                if (head.length > 5)
-                {
-                    _botSizes = [];
-                    var sizes:Array = String(head[4]).split(".");
-                    for (var bs:int = 0; bs < sizes.length; bs++)
-                        if (int(sizes[bs]) > 0)
-                            _botSizes.push(int(sizes[bs]));
-                    _botSize = int(head[5]);
-                }
-                if (page == 0)
-                {
-                    _pool = [];
-                    _onlyShown = [];
-                }
-                for (var j:int = 1; j < rows.length; j++)
-                {
-                    var p:Array = RoomsWire.fields(rows[j]);
-                    if (p.length < 6 || hasEntry(int(p[0])))
-                        continue;
-                    // `offered` 0: only shown; a server before it offers every row.
-                    var offered:Boolean = p.length < 8 || p[7] != "0";
-                    (offered ? _pool : _onlyShown).push({"index": int(p[0]), "map": int(p[1]), "level": int(p[2]),
-                        "weather": int(p[3]), "mode": int(p[4]), "extra": p[5] == "1", "bots": p[6] == "1"});
-                }
-                if (_pool.length + _onlyShown.length < _poolTotal && rows.length > 1)
-                    ask(RoomsWire.POOL + page + 1, RoomsWire.POOL_ASK_ROWS);
-                else
-                {
-                    // A create window opened before the pool: its tiles as
-                    // the defaults have them (none were shown to choose).
-                    createView.defaultPool();
-                    // The pool names the form's tiles: the form now.
-                    if (_formWanted)
-                        askForm();
-                }
-                if (_view == "create" || _view == "room")
-                    render();
-            }
+                takePool(head, rows);
             else if (kind == "F")
             {
                 // `S1;F;<saved>;<size>;<min side>;<max level>;<wait>;<modes off>;<pin>`,
@@ -1006,16 +1072,11 @@ package survarium.rooms
                 var newQueue:Boolean = queueKey != _queueKey || queuePlace != _queuePlace;
                 _queueKey = queueKey;
                 _queuePlace = queuePlace;
-                // Our own word (a PIN not of 4 digits) stays until the
-                // server has one of its own.
-                if (code == RoomCode.NONE && _code < RoomCode.NONE)
-                    code = _code;
-                var newCode:Boolean = code != _code;
-                _code = code;
-                applyPlay();
                 // A create refused: no room made, nothing kept.
                 if (code > RoomCode.NONE)
                     createView.notMade();
+                var newCode:Boolean = codeTold(code, rows, !had);
+                applyPlay();
                 if (_openedByPlayAt != 0 && code == RoomCode.KIT_CANT_PLAY
                     && getTimer() - _openedByPlayAt < PLAY_OPEN_MS)
                 {
@@ -1026,7 +1087,7 @@ package survarium.rooms
                         show(false);
                     return;
                 }
-                if (code != RoomCode.NONE)
+                if (_code != RoomCode.NONE)
                     _openedByPlayAt = 0;
                 var wasRoom:Boolean = _view == "room";
                 if (had || wasRoom)
@@ -1048,7 +1109,8 @@ package survarium.rooms
                     "wait": int(head[6]), "phase": int(head[7]), "secs": int(head[8]), "owner": head[9] == "1",
                     "pool": int(head[10]), "serial": int(head[12]), "kind": RoomsWire.stateKind(head[13], rows), "next": int(head[14]), "min": int(head[15]),
                     "standingBots": int(head[17]), "mixed": head.length > 18, "botCards": int(head[18]),
-                    "cards": [], "members": [], "last": 0, "lastMode": 0, "switchTo": null, "joinIn": -1, "joinWhy": JoinHold.NONE, "teams": null};
+                    "cards": [], "members": [], "last": 0, "lastMode": 0, "switchTo": null, "joinIn": -1, "joinWhy": JoinHold.NONE, "teams": null,
+                    "ownPlayers": 0};
                 var squads:String = "";
                 _roomAt = getTimer();
                 // A new vote (another room, or after its match): its alert
@@ -1085,18 +1147,21 @@ package survarium.rooms
                         _room.last = int(r[1]);
                         _room.lastMode = r.length > 2 ? int(r[2]) : 0;
                     }
+                    // `Z;<players>`: its match has bots and each player on its own, this many in
+                    // all (none: two sides of its size).
+                    else if (r[0] == "Z")
+                        _room.ownPlayers = int(r[1]);
                 }
                 // Why a join from the All rooms tab (or a room made) left us
-                // here, said once; our own word (a PIN not of 4 digits) stays
-                // while we stay.
+                // here, or why its match did not start.
                 RoomsLook.markSquads(_room.members, squads);
                 // The loading screen's icon of a free-for-all's twist: the match the room is in.
                 LobbyGameLoad.twist = _room.phase == RoomPhase.IN_MATCH ? _room.lastMode : 0;
-                var roomCode:int = head.length > 16 ? int(head[16]) : RoomCode.NONE;
-                if (roomCode == RoomCode.NONE && _code < RoomCode.NONE && was != null && was.key == _room.key)
-                    roomCode = _code;
-                var codeChanged:Boolean = roomCode != _code;
-                _code = roomCode;
+                var said:int = head.length > 16 ? int(head[16]) : RoomCode.NONE;
+                // Still in the room we were in: a create refused, as with no room (`N`).
+                if (said > RoomCode.NONE && was != null && was.key == _room.key)
+                    createView.notMade();
+                var codeChanged:Boolean = codeTold(said, rows, was != null && was.key == _room.key);
                 applyPlay();
                 var parts:Array = [];
                 for (var q:int = 0; q < rows.length; q++)
@@ -1140,16 +1205,6 @@ package survarium.rooms
             if (room.phase == RoomPhase.IN_MATCH)
                 return say("st_srp_rooms_in_match") + " " + RoomsText.clock(room.secs);
             return say("st_srp_rooms_waiting_short");
-        }
-
-        // A row of the pool by its index, either list's.
-        internal function hasEntry(index:int):Boolean
-        {
-            for each (var list:Array in [_pool, _onlyShown])
-                for (var i:int = 0; i < list.length; i++)
-                    if (list[i].index == index)
-                        return true;
-            return false;
         }
 
         // A map by its maps_dict id: a private room's or one only an open
@@ -1224,7 +1279,7 @@ package survarium.rooms
                 look._content.removeChildAt(0);
             while (look._backdrop.numChildren > 0)
                 look._backdrop.removeChildAt(0);
-            look._routes = [];
+            look.presses.clear();
             listView._stateCells = {};
             listView._listHits = [];
             roomView._roomHits = [];
@@ -1277,7 +1332,7 @@ package survarium.rooms
             if (_room != null)
                 drawTabs();
             else
-                look.text(look._content, title, 0, 10, look._w, 15, 0xD5D8DA, "center");
+                look.rowText(look._content, title, 0, 1 + RoomsLook.HEAD_H / 2, look._w, 15, 0xD5D8DA, "center");
             look.closeButton(onHide);
             if (_view == "room" && _room != null)
                 roomView.render();
@@ -1323,30 +1378,16 @@ package survarium.rooms
                     tab.graphics.drawRect(0, RoomsLook.HEAD_H - 3, tabW, 3);
                     tab.graphics.endFill();
                 }
-                look.text(tab, say(tabs[i][1]), 0, 9, tabW, 15, on ? 0xFFFFFF : RoomsLook.GREY, "center");
+                look.rowText(tab, say(tabs[i][1]), 0, RoomsLook.HEAD_H / 2, tabW, 15, on ? 0xFFFFFF : RoomsLook.GREY, "center");
                 tab.name = tabs[i][0];
-                tab.buttonMode = true;
-                tab.mouseChildren = false;
-                tab.addEventListener(MouseEvent.CLICK, onTab, false, 0, true);
+                look.presses.add(tab, onTab);
                 look._content.addChild(tab);
-                look.route(tab, function(control:DisplayObject, e:MouseEvent):void
-                {
-                    pickTab(control.name);
-                });
             }
         }
 
-        private function onTab(e:MouseEvent):void
+        private function onTab(tab:Sprite):void
         {
-            var ex:MouseEventEx = e as MouseEventEx;
-            if (ex != null && ex.buttonIdx != MouseEventEx.LEFT_BUTTON)
-                return;
-            pickTab(DisplayObject(e.currentTarget).name);
-        }
-
-        private function pickTab(which:String):void
-        {
-            var view:String = which == "myRoom" ? "room" : "list";
+            var view:String = tab.name == "myRoom" ? "room" : "list";
             if (_room == null || view == _view)
                 return;
             RoomsLook.clickSound();
@@ -1424,7 +1465,7 @@ package survarium.rooms
         // "Switch and enter". The view under it takes no press meanwhile.
         private function drawOffer():void
         {
-            look._routes = [];
+            look.presses.clear();
             var cover:Sprite = new Sprite();
             cover.graphics.beginFill(0x000000, 0.6);
             cover.graphics.drawRect(0, 0, look._w, look._h);
@@ -1457,7 +1498,7 @@ package survarium.rooms
                 var choice:String = say("st_srp_rooms_level") + " " + Util.equipmentLevel(_offer.max) + "  ·  " + players + " " + _offer.players;
                 if (_offer.waitForSeat)
                     choice += "  ·  " + say("st_srp_rooms_queue");
-                RoomsLook.fitSize(look.text(look._content, choice, x + 20, y + 80, w - 40, 16, RoomsLook.GOLD, "center"), 12);
+                look.rowText(look._content, choice, x + 20, y + 92, w - 40, 16, RoomsLook.GOLD, "center", 12);
             }
             var bw:Number = _offer.target ? 250 : 200;
             var by:Number = y + h - 50;
@@ -1502,11 +1543,49 @@ package survarium.rooms
             render();
         }
 
-        internal function message(y:Number):void
+        // The sizes of a room with bots, none while they play no map (matches with bots off), and the
+        // one a new room starts with (0: players alone).
+        internal function botSizes():Array
+        {
+            for each (var entry:Object in _pool)
+                if (entry.bots)
+                    return _botSizes;
+            return [];
+        }
+
+        internal function botSize():int
+        {
+            return botSizes().length > 0 ? _botSize : 0;
+        }
+
+        // A state's code, whether what is said changes. None told: the last one stays its time where
+        // `same` (no room, or the same room), and our own word (a PIN not of 4 digits) until the
+        // server has one.
+        private function codeTold(code:int, rows:Array, same:Boolean):Boolean
+        {
+            if (code == RoomCode.NONE && same && (_code < RoomCode.NONE || getTimer() - _codeAt < CODE_MS))
+                return false;
+            var numbers:Array = [];
+            for each (var row:Object in rows)
+            {
+                var r:Array = RoomsWire.fields(row);
+                if (r[0] == "X")
+                    numbers = [int(r[1]), int(r[2])];
+            }
+            var changed:Boolean = code != _code || numbers.join() != _codeNumbers.join();
+            _code = code;
+            _codeNumbers = numbers;
+            _codeAt = getTimer();
+            return changed;
+        }
+
+        // Why the last request was refused, "" for no reason to tell.
+        internal function refusal():String
         {
             // A kit that can not play: no word (Play and Join are greyed).
-            if (_code != RoomCode.NONE && _code != RoomCode.KIT_CANT_PLAY)
-                look.text(look._content, _code < RoomCode.NONE ? say("st_srp_rooms_pin_4_digits") : RoomsText.codeText(_code), 14, y, look._w - 28, 15, 0xFF8A7A);
+            if (_code == RoomCode.NONE || _code == RoomCode.KIT_CANT_PLAY)
+                return "";
+            return _code < RoomCode.NONE ? say("st_srp_rooms_pin_4_digits") : RoomsText.codeText(_code, _codeNumbers[0], _codeNumbers[1]);
         }
 
         private function tabLabel():void
@@ -1523,7 +1602,7 @@ package survarium.rooms
             }
             var left:int = _room.secs - int((getTimer() - _roomAt) / 1000);
             var tail:String = _room.phase == RoomPhase.COUNTDOWN || _room.phase == RoomPhase.VOTE ? RoomsText.clock(left)
-                : _room.phase == RoomPhase.IN_MATCH ? say("st_srp_rooms_in_match") : _room.members.length + "/" + _room.size * 2;
+                : _room.phase == RoomPhase.IN_MATCH ? say("st_srp_rooms_in_match") : _room.members.length + "/" + RoomsLook.places(_room);
             setTab(say("st_srp_rooms_room") + " " + tail);
         }
 
@@ -1566,7 +1645,7 @@ package survarium.rooms
                 {
                     var hit:Object = hits[i];
                     var control:DisplayObject = hit.control as DisplayObject;
-                    if (control.stage == null || !control.hitTestPoint(e.stageX, e.stageY, false))
+                    if (!look.presses.isAt(control, e))
                         continue;
                     var nick:String = hit.place != null ? roomView.wholeName(int(hit.place), String(hit.name)) : String(hit.name);
                     LobbyMenu.showPlayerInfoMenu(nick, uint(hit.player), uint(hit.how), this);

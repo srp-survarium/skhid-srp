@@ -326,7 +326,7 @@ own executable is not collected):
   write of the line at the swap, its rollback, the line the release prints.
 - Tested: the match server's tests and Clippy (683 passed, 19 ignored);
   `release/test.sh` against its stand-ins (all passed: the line at the swap of
-  `deploy` and `release.sh`, back or gone after a rollback, back in place by the
+  a release, back or gone after a rollback, back in place by the
   way a refused rollback names).
 - Played, the collection's first run in a game: one headless Wine client (DXVK,
   an Xorg dummy display), a debug server of this branch with

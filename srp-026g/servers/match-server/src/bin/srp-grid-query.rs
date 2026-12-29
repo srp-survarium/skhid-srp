@@ -111,6 +111,7 @@ use match_server::v026g::bots::tactics::{Tactics, TacticsBase};
 use match_server::v026g::bots::traps::{self, NoWayIn};
 use match_server::v026g::bots::tuning::{LoadedTuning, Tuning};
 use survarium::v026g::game_data::{self, GAME_DATA_ENV};
+use survarium::v026g::maps::{Sides, sides_of_project};
 
 /// How far across a path's start may lie from its point, m: a stand's or a body's (`Tactics::carrier_key`,
 /// `Tactics::route_endpoints`, `Tactics::gate_walk`).
@@ -356,7 +357,9 @@ fn load(setup: &Setup) -> Result<Loaded, String> {
     let tactics = sight(&setup.folder, &map).map(|sight| {
         let started = std::time::Instant::now();
         let world = Arc::new(World::assemble(map, grid.clone(), Arc::new(sight)));
-        let mut tactics = Tactics::of(Arc::new(TacticsBase::build(world, Maps::marking())));
+        // The sides of the map's mode; a project that tells none is read as a team map.
+        let sides = sides_of_project(&world.map.project).unwrap_or(Sides::Teams);
+        let mut tactics = Tactics::of(Arc::new(TacticsBase::build(world, Maps::marking())), sides);
         // As a match puts the map's anomaly cores on its zones (`Bots::tactics_ready`): till then every zone is on all match
         // (`Hazards::zones_of`), after it the zones a timer or an energy core drives switch (`Anomalies::control`, which reads the
         // map's cores alone: the seed only times them, so any seed gives a match's zones that never switch off).
@@ -1308,7 +1311,7 @@ mod tests {
         let map = MapData { spawns: vec![spawn(1.0, 0), spawn(29.0, 1)], ..MapData::default() };
         let sight = map.bullet_mesh().build_tree();
         let world = Arc::new(World::assemble(map, Arc::new(grid), Arc::new(sight)));
-        Tactics::of(Arc::new(TacticsBase::build(world, Maps::marking())))
+        Tactics::of(Arc::new(TacticsBase::build(world, Maps::marking())), Sides::Teams)
     }
 
     #[test]

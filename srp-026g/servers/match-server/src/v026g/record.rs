@@ -130,6 +130,11 @@ impl Eq for Desk {}
 /// body. A replay's key frames are made of these worlds only
 /// (`sur_convert`), never of an upload the server ignored or refused. A
 /// hash, not the games' CRC: one game can make a forged world of any CRC.
+///
+/// The initial world's hash is of the body the server handed out. That is not
+/// the uploaded one when its game named the finders of an earlier match's
+/// batteries (`Game::forget_earlier_finders`, `docs/notes/battery-finders.md`):
+/// no upload in the recording has the hash then.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct AcceptedWorld {
     pub time: u32,

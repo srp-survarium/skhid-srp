@@ -85,6 +85,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -124,7 +125,7 @@ impl TopRule {
 /// The scoreboard's top enemy, if he stands out.
 fn top_player(cx: &Ctx) -> Option<Place> {
     TopRule::of(|number| cx.num(number))
-        .top(cx.view.places.iter().filter(|p| p.present && p.team != cx.me.team).map(|p| (p.place, p.kills, p.streak)))
+        .top(cx.view.places.iter().filter(|p| p.present && p.side != cx.me.side).map(|p| (p.place, p.kills, p.streak)))
 }
 
 /// The teammate to join against him at `at`: alive, nearer to him than
@@ -140,7 +141,7 @@ fn mate_where<'a>(cx: &Ctx<'a>, at: Vec3, hidden: bool) -> Option<&'a PlaceView>
     let num = |number| cx.num(number);
     let mine = cx.me.feet.distance_xz(at);
     cx.view
-        .team(cx.me.team)
+        .team(cx.me.side)
         .filter(|p| {
             p.place != cx.me.place
                 && p.feet.distance_xz(at) + num(n::NEARER_BY_M) <= mine
@@ -244,7 +245,7 @@ fn hidden_near(cx: &Ctx, around: Vec3, min_m: f32, max_m: f32, him: Vec3, rng: &
     let query = SpotQuery {
         out_of_fire_of: Some(him),
         cover: Some(cx.tuning.cover.rule()),
-        side: cx.bot.side,
+        side: cx.bot.map_side,
         samples: HIDE_SAMPLES,
         ..SpotQuery::ring(around, min_m, max_m)
     };
@@ -252,7 +253,7 @@ fn hidden_near(cx: &Ctx, around: Vec3, min_m: f32, max_m: f32, him: Vec3, rng: &
         .spots(&query, cx.now, 6, rng)
         .into_iter()
         .map(|s| s.at)
-        .filter(|at| cx.tactics.fine_goal(*at, cx.now, cx.bot.side) && cx.team.orders.threat.line_at(*at).is_none())
+        .filter(|at| cx.tactics.fine_goal(*at, cx.now, cx.bot.map_side) && cx.team.orders.threat.line_at(*at).is_none())
         .min_by(|a, b| a.distance_xz(cx.me.feet).total_cmp(&b.distance_xz(cx.me.feet)))
 }
 
@@ -300,7 +301,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
         State::Pair { mate, join } => {
             let Some(mate) = cx
                 .view
-                .team(cx.me.team)
+                .team(cx.me.side)
                 .find(|p| p.place == *mate)
                 .map(|p| p.feet)
                 .filter(|at| at.distance_xz(cx.me.feet) <= num(n::MATE_MAX_M))
@@ -363,12 +364,12 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::Source;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     /// Bot 0 at (20, 0, 35); teammate bot 2 at (32, 0, 33); the top enemy
     /// 1 (12 kills, streak 4) known at (50, 0, 32); a plain enemy 3.
     fn top() -> Scenario {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         s.bot(2, 0, Vec3::new(32.0, 0.0, 33.0));
         s.enemy(1, 1, Vec3::new(50.0, 0.0, 32.0), Some(Source::Seen));
@@ -407,9 +408,9 @@ mod tests {
             s.view.mode = mode;
             pair_ups(&s, 0)[0].score.get()
         };
-        let tdm = score(Mode::TeamDeathmatch);
-        assert_eq!(tdm, score(Mode::Batteries));
-        assert_eq!(tdm, score(Mode::TimedBatteries));
+        let tdm = score(Mode::Teams(TeamMode::TeamDeathmatch));
+        assert_eq!(tdm, score(Mode::Teams(TeamMode::Batteries)));
+        assert_eq!(tdm, score(Mode::Teams(TeamMode::TimedBatteries)));
     }
 
     #[test]
@@ -418,7 +419,7 @@ mod tests {
         s.view.places[1].kills = 4;
         s.view.places[1].streak = 0;
         assert!(pair_ups(&s, 0).is_empty(), "no standout");
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         s.enemy(1, 1, Vec3::new(50.0, 0.0, 32.0), None);
         s.view.places[1].kills = 12;

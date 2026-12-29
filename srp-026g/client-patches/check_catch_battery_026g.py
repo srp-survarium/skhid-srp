@@ -48,6 +48,7 @@ if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])    # the arena below needs a span hook's bytes
 import patch_026g as base
 import check_research_026g as research
+from check_ragdoll_026g import DEATH_QUERIES, METRO_ASSET_QUERIES, METRO_SOUND_QUERIES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts", "research-mode"))
@@ -621,7 +622,8 @@ def main():
     run.queries = []
     frame()
     for number in range(3):
-        asked = [q for q in run.queries if q[0][1] == 15]      # the item's sets (not the death sound's)
+        # the item's sets: all but what any match asks for
+        asked = [q for q in run.queries if q not in DEATH_QUERIES + METRO_ASSET_QUERIES + METRO_SOUND_QUERIES]
         count = 4 if number == 0 else 3
         check(f"the assets' set {number + 1} asked (the model, the idle particle and the glow"
               + (", the first-person glow too), at the first frame" if number == 0 else "), as the last one came"),

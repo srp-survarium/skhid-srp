@@ -14,7 +14,7 @@ use mapdata::Vec3;
 
 use super::frame::{Body, Frame, Owner};
 use super::guide::{self, Reach};
-use super::step::{Cond, CustomMeter, End, Gait, Grip, Group, Measure, Progress, Script, Setup, Side, Span, Spot, Step, TryStart, Who};
+use super::step::{Camp, Cond, CustomMeter, End, Gait, Grip, Group, Measure, Progress, Script, Setup, Span, Spot, Step, TryStart, Who};
 use super::time::At;
 use crate::v026g::bots::view::Place;
 
@@ -367,10 +367,10 @@ enum Kind {
     DiedAt(Option<Span>),
     MinHealth(Option<f64>),
     Travel { total: f64, last: Option<Vec3> },
-    SideKills { side: Side, total: u32, seen: Vec<(Place, u32)> },
-    Nearest { side: Side, low: Option<f64> },
+    SideKills { side: Camp, total: u32, seen: Vec<(Place, u32)> },
+    Nearest { side: Camp, low: Option<f64> },
     Notes { contains: &'static str, count: u32 },
-    Seconds { side: Side, at: Vec3, r_m: f32, total: Span, last: At },
+    Seconds { side: Camp, at: Vec3, r_m: f32, total: Span, last: At },
     /// A package's own measure and how many names it has.
     Custom { meter: Box<dyn CustomMeter>, count: usize },
 }

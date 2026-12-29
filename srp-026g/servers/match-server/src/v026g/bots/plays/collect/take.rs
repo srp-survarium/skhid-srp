@@ -38,7 +38,7 @@ const USE_SEEN_WAIT_MS: u32 = 3_000;
 /// Whether a use pressed at `pressed` (0: none yet), whose effect shows
 /// `lasts` ms after the press, has been judged by a world
 /// ([`USE_SEEN_MS`] after that).
-pub(super) fn use_seen(cx: &Ctx, pressed: u32, lasts: u32) -> bool {
+pub(in super::super) fn use_seen(cx: &Ctx, pressed: u32, lasts: u32) -> bool {
     pressed == 0
         || cx.view.world_time >= pressed + lasts + USE_SEEN_MS
         || cx.now >= pressed + lasts + USE_SEEN_WAIT_MS
@@ -93,6 +93,9 @@ pub(crate) enum TakeEnd {
     NoWay,
     /// [A394] Any other failure of the play (its `Step::Failed` reason).
     Failed,
+    /// [zone errand] No way, or another failure, while the battery's zones shut it for the moment only
+    /// ([`Tactics::shut_for_now`](crate::v026g::bots::tactics::Tactics::shut_for_now)): another moment is another take.
+    ShutForNow,
 }
 
 /// The failure a take ends with when no stand round the battery is left untried, team memory on ([`TeamTakes`]):
@@ -155,8 +158,12 @@ impl TeamTakes {
     /// A take of `battery` lying at `at` failed (`end`): [A394] after `rule.aside_after` failed plays at that place, by any of the
     /// team's bots and whatever the failure, the battery is set aside for the team for `rule.aside_s`. Before, only plays that
     /// left no stand counted (one that found no way set it aside at once, and plays with stands left never did), so a battery
-    /// no bot could reach by its stands was tried all match. Gives whether it was set aside now.
+    /// no bot could reach by its stands was tried all match. A take shut for now ([`TakeEnd::ShutForNow`]) counts nothing. Gives
+    /// whether it was set aside now.
     pub(crate) fn play_ended(&mut self, battery: usize, at: Vec3, end: TakeEnd, now: u32, rule: &crate::v026g::bots::tuning::TeamMemory) -> bool {
+        if end == TakeEnd::ShutForNow {
+            return false;
+        }
         let aside_ms = (rule.aside_s.get() * 1000.0) as u32;
         let index = match self.batteries.iter().position(|b| b.battery == battery && (b.at - at).length() < 0.5) {
             Some(i) => i,
@@ -712,7 +719,7 @@ fn back_off(cx: &Ctx, at: Vec3, aim: Vec3, from: Option<Vec3>) -> Intent {
 }
 
 /// [take.press_on_meet] The USE presses the drive made for a play's [`Intent::use_on_meet`] (`drive::press_on_meet`) since the
-/// play last asked for none: the battery's position, the first and the last press's tick, and how many.
+/// play last asked for none: where the battery or the artefact lies, the first and the last press's tick, and how many.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct UsePresses {
     pub(crate) at: Vec3,
@@ -722,23 +729,23 @@ pub(crate) struct UsePresses {
 }
 
 impl UsePresses {
-    /// The presses after one at `time` at the battery lying at `at`: a press at another battery begins anew.
+    /// The presses after one at `time` at what lies at `at`: a press at something elsewhere begins anew.
     pub(crate) fn pressed(before: Option<Self>, at: Vec3, time: u32) -> Self {
         match before {
-            Some(p) if p.at_battery(at) => Self { last: time, count: p.count + 1, ..p },
+            Some(p) if p.were_at(at) => Self { last: time, count: p.count + 1, ..p },
             _ => Self { at, first: time, last: time, count: 1 },
         }
     }
 
-    /// Whether they were made at the battery lying at `at`.
-    pub(crate) fn at_battery(&self, at: Vec3) -> bool {
+    /// Whether they were made at what lies at `at`.
+    pub(crate) fn were_at(&self, at: Vec3) -> bool {
         (self.at - at).length() < 0.01
     }
 }
 
 /// The drive's presses at the battery lying at `at` ([`UsePresses`]), if any.
 pub(super) fn presses_at(cx: &Ctx, at: Vec3) -> Option<UsePresses> {
-    cx.bot.use_pressed.filter(|p| p.at_battery(at))
+    cx.bot.use_pressed.filter(|p| p.were_at(at))
 }
 
 /// [take.on_the_move, F7] Whether a fetch of a battery lying at `at`, its take standing at `stand`, walks its last stretch
@@ -748,7 +755,7 @@ pub(super) fn presses_at(cx: &Ctx, at: Vec3) -> Option<UsePresses> {
 /// within a look's lead of the meet: at its ground speed it would come within the meet's distance across ([`meet_aim`])
 /// before the next think (`think.think_ms`'s longest) and the view's turn onto the lead ([`look_turn_s`]) are over. Before:
 /// the fetch's view looked along the way till the take's step at `reach_m` (1.5 m across), and the use look took the view
-/// only within `drive::USE_LOOK_M` (2.5 m) of the eye, a think late: at the walk's 3.5 m/s the eye passed the meet with the
+/// only within `plays::USE_LOOK_M` (2.5 m) of the eye, a think late: at the walk's 3.5 m/s the eye passed the meet with the
 /// view 0.25-0.3 rad short of the look down (the full-loop test's trace, `f7_run`).
 pub(super) fn meets_from_fetch(cx: &Ctx, at: Vec3, stand: Vec3) -> bool {
     if stand.y >= at.y + SUNK_MIN_M

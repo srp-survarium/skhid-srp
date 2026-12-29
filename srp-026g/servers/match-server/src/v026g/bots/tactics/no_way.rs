@@ -377,7 +377,7 @@ impl Tactics {
                 queue.push(r);
             }
         };
-        for spawn in &self.world.map.spawns {
+        for spawn in self.spawns.points() {
             if let Some(node) = grid.locate(spawn.position, 1.5) {
                 mark(&mut bits, &mut queue, regions.of(node));
             }

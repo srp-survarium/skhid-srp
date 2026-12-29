@@ -101,7 +101,7 @@ pub(crate) fn dry_run(map_dir: &std::path::Path, level: u8, per_team: usize, tri
     let teams: Vec<u8> = (0..2 * per_team).map(|p| u8::from(p >= per_team)).collect();
     let driven = vec![true; teams.len()];
     let roles: Vec<Option<&str>> = vec![None; teams.len()];
-    let mut bots = Bots::new(0xD27 + seed, mode, level, &teams, &driven, &roles, Arc::new(bench_tuning()), Trace::none(0));
+    let mut bots = Bots::new(0xD27 + seed, mode, level, &Side::of_bytes(&teams), &driven, &roles, Arc::new(bench_tuning()), Trace::none(0));
     bots.jump_test = Some(JumpTest::new(tries.to_path_buf(), out.to_path_buf(), "dry".into(), 120));
     bots.map_ready(world.clone());
     // The stand-in moves a body only from a floor of the grid: a seed whose spawns are all on one.
@@ -157,7 +157,7 @@ pub(crate) fn dry_run(map_dir: &std::path::Path, level: u8, per_team: usize, tri
                 bots.facts(facts);
             }
         }
-        let (made, notes) = bots.poll(Clock { clock, time_left_s: (limit_ms - clock) as f32 / 1000.0, total_s: limit_s as f32, playing: true });
+        let (made, notes) = bots.poll(Clock { clock, time_left_s: (limit_ms - clock) as f32 / 1000.0, total_s: limit_s as f32, match_runs: true });
         if let Some(places) = std::env::var("SRP_DRY_NOTES").ok().map(|v| v.split(',').filter_map(|p| p.parse::<i64>().ok()).collect::<Vec<_>>()) {
             for note in notes.iter().filter(|n| places.contains(&(n.place as i64))) {
                 eprintln!("{:>7} ms  bot {:>2}: {}", note.time, note.place as i64, note.text);
@@ -222,13 +222,13 @@ pub(crate) fn dry_run(map_dir: &std::path::Path, level: u8, per_team: usize, tri
                 before = game.bodies.iter().map(|b| b.feet).collect();
             }
             // Bodies of the other team near a bot in a try.
-            for (place, team) in test.trying() {
+            for (place, side) in test.trying() {
                 let me = &game.bodies[place];
                 if !me.alive {
                     continue;
                 }
                 for (other, body) in game.bodies.iter().enumerate() {
-                    if body.alive && body.team != team && body.feet.distance_xz(me.feet) < 1.5 && (body.feet.y - me.feet.y).abs() < 1.5 {
+                    if body.alive && body.side != side && body.feet.distance_xz(me.feet) < 1.5 && (body.feet.y - me.feet.y).abs() < 1.5 {
                         report.crowded_ticks += 1;
                         *report.crowded_by.entry(format!("try {} / enemy {}", test.phase_name(place), test.phase_name(other))).or_default() += 1;
                         if report.crowded_first.len() < 5 {

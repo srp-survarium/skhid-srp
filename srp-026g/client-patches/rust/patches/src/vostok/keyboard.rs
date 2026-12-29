@@ -47,6 +47,7 @@ impl<'c, 'm> TabTest<'c, 'm> {
 pub struct Dik(u8);
 
 impl Dik {
+    pub const ESCAPE: Dik = Dik(0x01);
     pub const TAB: Dik = Dik(0x0F);
     pub const LEFT_CONTROL: Dik = Dik(0x1D);
     pub const RIGHT_CONTROL: Dik = Dik(0x9D);

@@ -5,6 +5,12 @@
 #include "gamma_correction.h"
 #include "debug.h"
 
+// the G-buffer's view-space normal (rt 10, R16G16): the spheremap encode
+float2 gbuffer_pack_normal( float3 normal )
+{
+	return normal.xy / max( sqrt( normal.z * -8.f + 8.f ), 0.0000001f ) + 0.5f;
+}
+
 #define UNORM_EPS									(0.0001f)
 
 #define	GBUFFER_POS_PACKING_XYZ_PARAM				0
