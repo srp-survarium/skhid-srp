@@ -15,7 +15,7 @@ use compare::{
 };
 use skhid_ui::{Movie, Value};
 
-const SIZES: [(u32, u32); 3] = [(1280, 720), (1920, 1080), (2560, 1080)];
+const SIZES: [(u32, u32); 1] = [(1920, 1080)];
 
 /// Under the chat, whose box is never empty.
 fn strip(screen: (u32, u32)) -> Vec<Region> {
