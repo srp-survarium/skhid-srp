@@ -685,10 +685,13 @@ In this order, because each uses the ones before:
   (0x3A0360), 11 in the search of a changing speed (0x3B6C90, the turns that rule 5 keeps out), 7 each in the next event
   (0x3B4800) and in taking lexemes out (0x3A1E40), 5 in a tree's end (0x39ED10), and 36 in twenty more functions. Each is to
   be told by a row or named in `untold` with its reason, as in the other parts' checks.
-- **Slower where patch 408 was faster.** A held weapon's activation compacts its player's subscriptions at every world load.
-  Patch 408 had made that cheaper than the game's own; the Rust compaction that took its place runs 4,233 instructions for a
-  player of 4 channels where the game's ran 1,744 (9,381 against 6,684 for 12 channels; `check_weapon_activate_026g.py`). To be
-  made up before this part ships.
+- A held weapon's activation compacts its player's subscriptions at every world load. Ours leaves what already is in its
+  place and moves the rest once: 333, 1,408 and 2,062 instructions for a player of 4, 9 and 12 channels, where the game's took
+  1,744, 4,506 and 6,684 and patch 408's assembly 607, 1,557 and 2,375. With the unsubscribe that leads to it: 583, 1,698 and
+  2,376, against 2,013, 4,835 and 7,049, and 876, 1,886 and 2,740. `check_weapon_activate_026g.py` refuses more than patch
+  408 took. A subscription takes 33 to 76 instructions more than the game's (336, 376 and 400 for a new channel against 263,
+  328 and 367; 226 against 151 for a known one): entering Rust from the game's code is 56 of them. Counted under Unicorn; not
+  timed on a quiet machine.
 - Not run in a game. Recorded trees of two local matches (3,901 trees, 32,169 lexemes) say what the game makes: chains of
   changes up to six deep, each to a plain number, blends of 0.3 and 0.1 s, speeds from nought up, no joined weight.
 
@@ -847,6 +850,7 @@ until its simulation passes the same replays.
 | 2026-12-29 | A check's rows are what the game can make, not what the port passes. The rules that bound them are written in the check with the place in the original or its source each comes from, and the numbers inside them are as wide as they go | mine, after the lexemes' check had been narrowed |
 | 2026-12-29 | Where the original never comes back, ours does. Such rows are counted by the check and the built exe must come back from each | mine |
 | 2026-12-29 | A lexeme that plays backwards, or whose speed changes its direction on the way, is not held to the original's bits: nothing recorded does either, and the original hangs on one such tree in ten. Steady backwards play is the original's where one interval plays | mine; the owner, 2026-12-29: "we don't need 100% matching of original and we can improve it significantly" |
+| 2026-12-29 | The compaction of the subscriptions (0x391E10) is entered as a function, not as a detour: only a change of target calls it from the game's code (0x391586), which keeps nothing in a volatile register there. What is in its place in the buffer stays unwritten; a list with a function that has a manager of its own makes the game's round trip | mine (lane subs-speed) |
 | 2026-12-29 | Animation needs no 50 ms: a tree goes on to any millisecond it is asked for. The match's own clock stays the tick until the match's parts are all Rust (rule 7) | the owner asked whether the tick can go; the way is mine |
 
 ## Open decisions
