@@ -5,18 +5,18 @@ use super::read::{Row, bit, exactly, text, uint};
 use crate::Value;
 use ui_model::{Fault, Reply};
 
+/// Whose name it is, which gives its colour.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Team {
-    Other(Side),
-    /// The player's own name.
+pub(super) enum Whose {
     Own,
+    Other(Side),
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) struct Name {
     /// With the clan's tag before it.
     pub name: String,
-    pub team: Team,
+    pub whose: Whose,
 }
 
 /// How someone died. The mastery's icon the game sends is always none.
@@ -75,10 +75,10 @@ impl Message {
         let named = |name, team| {
             Ok(Name {
                 name: text(row.get(name)?)?,
-                team: match uint(row.get(team)?)? {
-                    0 => Team::Other(Side::Ally),
-                    1 => Team::Other(Side::Enemy),
-                    2 => Team::Own,
+                whose: match uint(row.get(team)?)? {
+                    0 => Whose::Other(Side::Ally),
+                    1 => Whose::Other(Side::Enemy),
+                    2 => Whose::Own,
                     _ => return Err(Fault::Argument),
                 },
             })

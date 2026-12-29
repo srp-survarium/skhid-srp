@@ -44,6 +44,10 @@ use status::Status;
 use ui_model::{Fault, Reply};
 use unwritten::Unwritten;
 
+/// How many parts are still missing. Players cannot get the screen before
+/// this is 0 (`ui/native.rs`).
+pub(crate) const MISSING: usize = Unwritten::ALL.len();
+
 /// A part's place in the frame, its handles and its state are its own. Two
 /// parts meet only here, where a message is for both.
 pub(crate) struct Hud {
@@ -156,12 +160,11 @@ impl Hud {
         Ok(Value::Undefined)
     }
 
-    /// Every part as a match finds it. What the game sends only once stays:
-    /// the texts, the settings, the items, the fps line.
+    /// Every part as a match finds it: a part with a match's state gets its
+    /// `new_match` here. What the game sends only once stays: the texts, the
+    /// settings, the items, the fps line.
     fn new_match(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        self.frame
-            .change(scene, self.frame.interface().new_match())?;
-        Unwritten::ALL.iter().try_for_each(|part| part.take(()))
+        self.frame.change(scene, self.frame.interface().new_match())
     }
 }
 

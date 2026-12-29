@@ -510,7 +510,7 @@ fn a_batterys_news_has_neither_victim_nor_death() {
         Message::Feed(feed::Message::Battery {
             who: feed::Name {
                 name: "Wolf".into(),
-                team: feed::Team::Own,
+                whose: feed::Whose::Own,
             },
             what: feed::Battery::Found,
         })

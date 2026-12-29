@@ -88,3 +88,15 @@ impl View {
         Some(run(screen.as_deref_mut()?, &Scene(self)))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn players_keep_the_huds_panels_while_a_part_is_missing() {
+        let shipped = program(Movie::Hud).choose(Run::Shipped);
+        let panels = matches!(shipped, Some(Chosen::Panels(_)));
+        assert!(panels || crate::native::hud::MISSING == 0);
+    }
+}
