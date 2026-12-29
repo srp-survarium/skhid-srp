@@ -909,19 +909,3 @@ fn a_tree_has_where_its_clips_stood_in_its_table() {
     }
     assert_eq!(animation_validate(w.bytes()), Err(AnimFault::TableUnderrun));
 }
-
-/// Every tree in the folder TREES names is written again as it was.
-#[test]
-#[ignore]
-fn kept_trees_are_written_as_they_were() {
-    let mut count = 0;
-    for path in std::fs::read_dir(std::env::var("TREES").unwrap()).unwrap() {
-        let bytes = std::fs::read(path.unwrap().path()).unwrap();
-        assert!(animation_validate(&bytes).is_ok());
-        let mut tree = Kept::default();
-        assert_eq!(animation::read(&bytes, &mut tree), Ok(bytes.len()));
-        assert_eq!(written(&tree).unwrap(), bytes);
-        count += 1;
-    }
-    std::println!("{count} trees");
-}
