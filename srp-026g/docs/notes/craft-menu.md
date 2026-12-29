@@ -9,9 +9,15 @@ forms. These shortcuts let you choose a copy even when the comparison cards cove
 - Both shortcuts dismiss the comparison cards and use the same checks as a drop, including the
   offer to swap a higher-ranked donor. Only confirming **Upgrade** spends silver and uses the donor.
   The shortcuts are inactive while waiting for the result and while it is displayed.
+- Press **Enter** with both slots filled and **Upgrade** enabled to click the button. The two
+  items must stay in their slots until you release the key. After the result appears, press
+  **Enter** again for **Continue**. Holding the key performs only one action.
 
 `InventoryList.showWindowMenu` and `onItemDoubleClick` call `placeCraftItem`.
 `MessageCraftItem.placeItem` passes the choice to the slot's drop handler.
+`MessageCraftItem.onCraftEnter` takes Enter before CLIK routes the key to the focused list or
+button. It only handles the top window. Text fields, context menus and confirmation dialogs
+keep their keys. The shortcut stays inactive during a drag or while waiting for the result.
 
 ## Buy and Sell
 

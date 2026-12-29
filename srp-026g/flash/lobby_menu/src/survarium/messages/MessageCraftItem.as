@@ -5,12 +5,17 @@ package survarium.messages
    import flash.events.MouseEvent;
    import survarium.player.LocalPlayerProfile;
    import flash.text.TextField;
+   import flash.ui.Keyboard;
    import flash.utils.getDefinitionByName;
+   import scaleform.clik.constants.InputValue;
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.DragEvent;
+   import scaleform.clik.events.InputEvent;
    import scaleform.clik.events.ListEvent;
    import scaleform.clik.interfaces.IDragSlot;
    import scaleform.clik.interfaces.IListItemRenderer;
+   import scaleform.clik.managers.DragManager;
+   import scaleform.clik.managers.InputDelegate;
    import scaleform.gfx.TextFieldEx;
    import survarium.buttons.CheckBoxValue;
    import survarium.buttons.ModificatorListRenderer;
@@ -18,8 +23,10 @@ package survarium.messages
    import survarium.constants.Events;
    import survarium.controls.InventoryList;
    import survarium.controls.Message;
+   import survarium.controls.Modals;
    import survarium.controls.PlayerInfo;
    import survarium.controls.SilverPrice;
+   import survarium.controls.SrvContextMenu;
    import survarium.data.ItemData;
    import survarium.data.LocalizationData;
    import survarium.item.ItemFactory;
@@ -164,6 +171,8 @@ package survarium.messages
       
       override protected function cleanUp(event:Event = null) : void
       {
+         InputDelegate.getInstance().removeEventListener(InputEvent.INPUT,this.onCraftEnter);
+         this._enterPress = null;
          if(this._possible)
          {
             this._possible.dispose();
@@ -236,6 +245,50 @@ package survarium.messages
          }
          this.updateCraftChance();
          this.checkAcceptButton();
+         // Donor selection leaves focus on the list. Take Enter before
+         // CLIK sends it to the focused control, including btnAccept itself.
+         InputDelegate.getInstance().addEventListener(InputEvent.INPUT,this.onCraftEnter,false,1,true);
+      }
+
+      private var _enterPress:Object;
+
+      // One click on release, only for the same pair or result that was
+      // ready at key-down. Holding Enter cannot also accept Continue.
+      private function onCraftEnter(event:InputEvent) : void
+      {
+         if(event.details.code != Keyboard.ENTER || event.details.value == InputValue.KEY_HOLD)
+         {
+            return;
+         }
+         var press:Object = this._enterPress;
+         this._enterPress = null;
+         if(event.handled || !stage || !visible || Modals.top() !== this || stage.focus is TextField ||
+            MainScene.activePop != null || Message.isAnyMessage() != -1 || SrvContextMenu.visisble)
+         {
+            return;
+         }
+         event.handled = true;
+         event.stopImmediatePropagation();
+         if(event.details.ctrlKey || event.details.altKey || DragManager.inDrag() || this.wheels.visible ||
+            !btnAccept.enabled || !btnAccept.visible)
+         {
+            return;
+         }
+         var main:Object = this.dragItemSlot1.data;
+         var donor:Object = this.dragItemSlot2.data;
+         var result:Boolean = this.dragItemSlot3.visible;
+         if(!result && (!main || !donor))
+         {
+            return;
+         }
+         if(event.details.value == InputValue.KEY_DOWN)
+         {
+            this._enterPress = {main:main,donor:donor,result:result};
+         }
+         else if(event.details.value == InputValue.KEY_UP && press && press.main === main && press.donor === donor && press.result == result)
+         {
+            btnAccept.dispatchEvent(new ButtonEvent(ButtonEvent.CLICK));
+         }
       }
       
       // An upgrade always succeeds (the owner, 2026-11-08: "make it 100% always", "remove the text
@@ -499,7 +552,11 @@ package survarium.messages
             return;
          }
          trace("onMessageAccept",this.dragItemSlot1.data,this.dragItemSlot2.data);
-         if(this.dragItemSlot1.data && this.dragItemSlot2.data && !this.dragItemSlot3.visible)
+         if(this.dragItemSlot3.visible)
+         {
+            this.onContinue();
+         }
+         else if(this.dragItemSlot1.data && this.dragItemSlot2.data)
          {
             var main:ItemData = this.dragItemSlot1.data as ItemData;
             var offers:Array = RerollPreview.upgrade(main);
@@ -544,10 +601,9 @@ package survarium.messages
          var middle:Number = width / 2;
          btnAccept.x = middle - btnAccept.width - 4;
          btnCancel.x = middle + 4;
-         btnAccept.addEventListener(ButtonEvent.CLICK,this.onContinue);
       }
       
-      private function onContinue(e:ButtonEvent = null) : void
+      private function onContinue() : void
       {
          var main:Object = this.dragItemSlot1.data;
          var list:InventoryList = parent != null ? parent["inventory_list"] as InventoryList : null;
