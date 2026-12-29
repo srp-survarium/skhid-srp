@@ -23,7 +23,7 @@ impl Message {
         let (speakers, []) = args.as_chunks::<2>() else {
             return Err(Fault::Argument);
         };
-        if speakers.len() > Place::COUNT as usize {
+        if speakers.len() > Place::COUNT {
             return Err(Fault::Argument);
         }
         speakers

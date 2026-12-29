@@ -56,7 +56,6 @@ impl View {
             ],
             "TextFieldType" => &[("DYNAMIC", "dynamic"), ("INPUT", "input")],
             "StageAlign" => &[("TOP", "T"), ("BOTTOM", "B"), ("TOP_LEFT", "TL")],
-            "StageScaleMode" => &[("NO_SCALE", "noScale")],
             "PixelSnapping" => &[("ALWAYS", "always"), ("NEVER", "never"), ("AUTO", "auto")],
             "BlendMode" => &[("MULTIPLY", "multiply"), ("NORMAL", "normal")],
             "GradientType" => &[("LINEAR", "linear"), ("RADIAL", "radial")],

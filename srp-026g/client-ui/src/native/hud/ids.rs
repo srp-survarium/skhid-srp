@@ -10,13 +10,15 @@ use ui_model::{Fault, Reply};
 pub(super) struct Place(u8);
 
 impl Place {
-    pub const COUNT: u32 = 20;
+    pub const COUNT: usize = 20;
+
+    pub fn new(id: u32) -> Option<Self> {
+        let place = u8::try_from(id).ok().map(Self)?;
+        (usize::from(place.0) < Self::COUNT).then_some(place)
+    }
 
     pub fn parse(value: &Value) -> Reply<Self> {
-        match uint(value)? {
-            place if place < Self::COUNT => Ok(Self(place as u8)),
-            _ => Err(Fault::Argument),
-        }
+        Self::new(uint(value)?).ok_or(Fault::Argument)
     }
 
     pub fn get(self) -> u8 {
@@ -32,14 +34,35 @@ pub(super) enum Team {
 }
 
 impl Team {
-    /// `None` for one who is on neither: 2 is a viewer without a player,
-    /// 3 a player the game has given no team.
+    /// A player's. `None` for one who is on neither: 2 is a viewer without a
+    /// player, 3 a player the game has given no team.
     pub fn parse(value: &Value) -> Reply<Option<Self>> {
+        match uint(value)? {
+            3 => Ok(None),
+            _ => Self::or_nobody(value),
+        }
+    }
+
+    /// Whose a thing is, 2 for nobody's.
+    pub fn or_nobody(value: &Value) -> Reply<Option<Self>> {
         match uint(value)? {
             0 => Ok(Some(Self::First)),
             1 => Ok(Some(Self::Second)),
-            2 | 3 => Ok(None),
+            2 => Ok(None),
             _ => Err(Fault::Argument),
+        }
+    }
+
+    /// Where it is always one of the two.
+    pub fn one(value: &Value) -> Reply<Self> {
+        Self::or_nobody(value)?.ok_or(Fault::Argument)
+    }
+
+    /// Both teams' values with this one's first.
+    pub fn first_of<T>(self, [first, second]: [T; 2]) -> [T; 2] {
+        match self {
+            Self::First => [first, second],
+            Self::Second => [second, first],
         }
     }
 }
@@ -121,7 +144,12 @@ mod tests {
         assert_eq!(Place::parse(&n(20)), Err(Fault::Argument));
         assert_eq!(Team::parse(&n(1)), Ok(Some(Team::Second)));
         assert_eq!(Team::parse(&n(2)), Ok(None));
+        assert_eq!(Team::parse(&n(3)), Ok(None));
         assert_eq!(Team::parse(&n(4)), Err(Fault::Argument));
+        assert_eq!(Team::or_nobody(&n(2)), Ok(None));
+        assert_eq!(Team::or_nobody(&n(3)), Err(Fault::Argument));
+        assert_eq!(Team::one(&n(0)), Ok(Team::First));
+        assert_eq!(Team::one(&n(2)), Err(Fault::Argument));
         assert_eq!(Kit::parse(&n(2)), Ok(Kit::Third));
         assert_eq!(Kit::parse(&n(3)), Err(Fault::Argument));
         assert_eq!(ItemId::parse(&n(0)), Ok(None));

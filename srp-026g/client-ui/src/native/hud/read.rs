@@ -27,7 +27,11 @@ fn whole(value: &Value, least: f64, most: f64) -> Reply<f64> {
 }
 
 pub(super) fn uint(value: &Value) -> Reply<u32> {
-    whole(value, 0., u32::MAX.into()).map(|n| n as u32)
+    at_most(value, u32::MAX)
+}
+
+pub(super) fn at_most(value: &Value, most: u32) -> Reply<u32> {
+    whole(value, 0., most.into()).map(|n| n as u32)
 }
 
 pub(super) fn int(value: &Value) -> Reply<i32> {
@@ -159,6 +163,8 @@ mod tests {
         }
         assert_eq!(int(&n(2_147_483_648.)), Err(Fault::Argument));
         assert_eq!(byte(&n(256.)), Err(Fault::Argument));
+        assert_eq!(at_most(&n(31.), 31), Ok(31));
+        assert_eq!(at_most(&n(32.), 31), Err(Fault::Argument));
         assert_eq!(number(&n(f64::INFINITY)), Err(Fault::Argument));
         assert_eq!(bit(&n(2.)), Err(Fault::Argument));
         assert_eq!(bit(&true.into()), Err(Fault::Argument));

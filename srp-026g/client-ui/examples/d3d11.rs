@@ -1669,7 +1669,6 @@ mod probe {
         let overlays = [
             Movie::PlayerIcons,
             Movie::ReplayPlayer,
-            Movie::DebugAnimations,
             Movie::Hud,
             Movie::LobbyMenu,
             Movie::MainMenu,

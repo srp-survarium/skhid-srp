@@ -3460,3 +3460,15 @@ va	status	ref_021d	name
 0x0082563a	reviewed		_CIfmod
 0x00866ef0	reviewed		Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::init_setVerticalAlign [descriptive]
 0x00866f10	reviewed		Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::init_getVerticalAlign [descriptive]
+0x001ea9f0	observed	0x001524b9	survarium::game::on_base_resources_created
+0x001eb3c0	observed		survarium::game::on_network_stats_movies_created [descriptive]
+0x001ebf60	observed		survarium::game::create_replay_network_client [descriptive]
+0x0020be50	observed		survarium::network_stats_seconds::show_movie [descriptive]
+0x0020d200	observed		survarium::network_stats_orders_channel::show_movie [descriptive]
+0x0020df00	observed		survarium::network_stats_packets::show_movie [descriptive]
+0x0020f210	observed		survarium::network_stats_packets_sequence::show_movie [descriptive]
+0x00210300	observed		survarium::network_stats_ports::show_movie [descriptive]
+0x002111e0	observed		survarium::network_stats_match_received_messages::show_movie [descriptive]
+0x00214820	observed		survarium::network_stats_match_sent_messages::show_movie [descriptive]
+0x002151a0	observed		survarium::network_stats_lobby_received_messages::show_movie [descriptive]
+0x00215f20	observed		survarium::network_stats_lobby_sent_messages::show_movie [descriptive]
