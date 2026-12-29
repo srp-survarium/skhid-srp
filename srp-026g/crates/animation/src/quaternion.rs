@@ -7,6 +7,11 @@ use engine_math::{Vec3, trig};
 use crate::matrix::Matrix;
 use crate::sqrt;
 
+/// Turns nearer than this, by the cosine between them, are mixed in a straight line.
+pub(crate) const NEAR_IN_A_LINE: f32 = 0.999_99;
+/// A turn of less weight is left out of a mix.
+pub(crate) const LEAST: f32 = 1.0e-5;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Quaternion {
     pub x: f32,
@@ -60,36 +65,32 @@ impl Quaternion {
         Self { x, y, z, w }
     }
 
-    /// The axis it turns about and how far, nought about z for a turn of nothing (`get_axis_and_angle` 0x74300).
-    fn axis_and_angle(self) -> (Vec3, f32) {
+    /// `part` of this turn, the shorter way round (0x3B1D56). This turn and the same with its four signs changed go to one
+    /// place by the two ways; their axes and angles (`get_axis_and_angle` 0x74300) are of one length and one quotient.
+    fn part(self, part: f32) -> Self {
         let length = sqrt(self.x * self.x + self.y * self.y + self.z * self.z);
         if length > 1.0e-7 {
             let by = 1.0 / length;
-            let half = trig::arctangent(length, self.w) as f32;
-            (Vec3::new(self.x * by, self.y * by, self.z * by), half + half)
+            let axis = Vec3::new(self.x * by, self.y * by, self.z * by);
+            let (half, other_half) = trig::arctangents(length, self.w);
+            let (half, other_half) = (half as f32, other_half as f32);
+            let (angle, other_angle) = (half + half, other_half + other_half);
+            if other_angle.abs() > angle.abs() {
+                Self::about(axis, angle * part)
+            } else {
+                Self::about(-axis, other_angle * part)
+            }
         } else {
-            (Vec3::new(0.0, 0.0, 1.0), 0.0)
-        }
-    }
-
-    /// `part` of this turn, the shorter way round (0x3B1D56).
-    fn part(self, part: f32) -> Self {
-        let (axis, angle) = self.axis_and_angle();
-        let (other_axis, other_angle) = Self { x: -self.x, y: -self.y, z: -self.z, w: -self.w }.axis_and_angle();
-        if other_angle.abs() > angle.abs() {
-            Self::about(axis, angle * part)
-        } else {
-            Self::about(other_axis, other_angle * part)
+            // a turn of nothing is nought about z
+            Self::about(Vec3::new(0.0, 0.0, 1.0), 0.0 * part)
         }
     }
 
     /// From this turn to another, `part` of the way round (0x404B30).
     pub fn towards(self, to: Self, part: f32) -> Self {
-        /// Turns nearer than this are mixed in a straight line.
-        const NEAR: f32 = 0.999_99;
         let dot = to.y * self.y + to.z * self.z + to.w * self.w + to.x * self.x;
         let (cosine, side) = if 0.0 > dot { (-dot, -1.0) } else { (dot, 1.0) };
-        let (from_part, to_part) = if NEAR > cosine {
+        let (from_part, to_part) = if NEAR_IN_A_LINE > cosine {
             let sine = |angle: f32| trig::sine(angle) as f32;
             let angle = trig::angle::acos(f64::from(cosine)) as f32;
             let by = 1.0 / sine(angle);
@@ -138,8 +139,6 @@ pub enum Sum {
 
 impl Sum {
     pub fn with(self, turn: Quaternion, weight: f32) -> Self {
-        /// A turn of less weight is left out.
-        const LEAST: f32 = 1.0e-5;
         if LEAST > weight.abs() {
             return self;
         }

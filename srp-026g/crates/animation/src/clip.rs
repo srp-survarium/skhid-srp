@@ -1,7 +1,10 @@
 //! A clip (`cubic_spline_skeleton_animation`): for each of its bones nine channels, each a cubic between every two knots.
 
+use core::simd::cmp::SimdPartialOrd;
+
 use engine_math::Vec3;
 
+use crate::lanes::{LANES, Lanes, turned_over, words};
 use crate::lexeme::Interval;
 
 /// A clip's time is in frames; the engine asks in seconds.
@@ -163,6 +166,92 @@ impl<'a> Bone<'a> {
     }
 }
 
+/// A channel's head, as its bytes are.
+type Head = [Word; CHANNEL_WORDS];
+
+/// A clip at one moment, for who asks it for many bones: its head is read and its tables are cut once, and then four bones
+/// are read at a time, a channel of all four in one go. Each value has the bits [`Channel::at`] gives.
+#[derive(Clone, Copy, Debug)]
+pub struct Sampler<'a> {
+    words: &'a [Word],
+    /// What the clip says of each bone of a skeleton, from its first on.
+    tracks: &'a [[Word; TRACK_WORDS]],
+    /// The heads of each of the clip's bones, from its first on, and where they start.
+    bones: &'a [[Head; CHANNELS]],
+    first: usize,
+    frame: f32,
+    /// How far into the clip the frame is, of one: where a channel's knots are looked at first.
+    into: f32,
+}
+
+impl<'a> Sampler<'a> {
+    pub fn new(clip: Clip<'a>, seconds: f32) -> Self {
+        let words = clip.bytes.as_chunks().0;
+        let (tracks, first) = (clip.word(TRACKS) as usize / 4, clip.word(BONES) as usize / 4);
+        let frame = seconds * FRAMES_A_SECOND;
+        Self {
+            words,
+            tracks: words[tracks..].as_chunks().0,
+            bones: words[first..].as_chunks::<CHANNEL_WORDS>().0.as_chunks().0,
+            first,
+            frame,
+            into: frame / clip.frames(),
+        }
+    }
+
+    /// Which of the clip's bones the skeleton's is: their curves lie one after another in this order.
+    pub fn bone(&self, track: u32) -> usize {
+        u32::from_le_bytes(self.tracks[track as usize][TRACK_BONE]) as usize
+    }
+
+    /// The first `N` channels of what four of the skeleton's bones are in this clip: their places, then their angles, then
+    /// their scales.
+    #[optimize(speed)]
+    pub fn four<const N: usize>(&self, tracks: [u32; LANES]) -> [Lanes; N] {
+        let [one, two, three, four] = tracks.map(|track| {
+            let bone = self.bone(track);
+            (self.first + bone * CHANNELS * CHANNEL_WORDS, &self.bones[bone])
+        });
+        let frame = Lanes::splat(self.frame);
+        core::array::from_fn(|channel| {
+            let curve = |(first, heads): (usize, &[Head; CHANNELS])| {
+                let [count, memory] = heads[channel].map(|word| u32::from_le_bytes(word) as usize);
+                (first + channel * CHANNEL_WORDS + memory / 4, count)
+            };
+            let (one, two, three, four) = (curve(one), curve(two), curve(three), curve(four));
+            // nearly nine in ten channels of the game's clips have one cubic: asked once for all four, so that the processor
+            // knows which way it goes
+            let single = (one.1 == 2) & (two.1 == 2) & (three.1 == 2) & (four.1 == 2);
+            // each by itself and not as an array: that would go through memory, a word at a time in and four at a time out
+            let ((a, since_a), (b, since_b), (c, since_c), (d, since_d)) = if single {
+                (self.only(one.0), self.only(two.0), self.only(three.0), self.only(four.0))
+            } else {
+                (self.held(one), self.held(two), self.held(three), self.held(four))
+            };
+            let into = frame - Lanes::from_array([since_a, since_b, since_c, since_d]);
+            let [a, b, c, d] = turned_over([a, b, c, d]);
+            ((d * into + c) * into + b) * into + a
+        })
+    }
+
+    /// A curve's only cubic, and since when it holds: it, a spare one and its two knots lie side by side.
+    #[inline(always)]
+    fn only(&self, memory: usize) -> (Lanes, f32) {
+        let curve: &[Word; 10] = self.words[memory..].first_chunk().expect("a clip's curve");
+        let from = f32::from_le_bytes(curve[8]);
+        assert!(from <= f32::from_le_bytes(curve[9]), "a clip's knots go up");
+        (words(curve.first_chunk().expect("four of ten")), from)
+    }
+
+    /// A curve's cubic that holds at this moment, and since when it does.
+    #[inline(always)]
+    fn held(&self, (memory, count): (usize, usize)) -> (Lanes, f32) {
+        let (cubics, knots) = self.words[memory..memory + 5 * count].split_at(4 * count);
+        let span = span_near(knots, self.frame, self.into);
+        (words(&cubics.as_chunks().0[span]), f32::from_le_bytes(knots[span]))
+    }
+}
+
 /// Moments of a clip that somebody may wait for: footsteps, the parts of a reload.
 #[derive(Clone, Copy, Debug)]
 pub struct Marks<'a> {
@@ -221,25 +310,53 @@ impl Channel<'_> {
     /// Its value at any frame (`evaluate_frame` 0x3B3180). Which cubic is asked by the frame kept within the knots; the
     /// cubic itself is asked at the frame as it is, so past the last knot it goes on.
     pub fn at(self, frame: f32) -> f32 {
-        let from = self.span(frame);
+        let from = span(self.knots, frame);
         let cubic = self.cubics[from].map(f32::from_le_bytes);
         let into = frame - f32::from_le_bytes(self.knots[from]);
         ((cubic[3] * into + cubic[2]) * into + cubic[1]) * into + cubic[0]
     }
+}
 
-    /// The first knot whose span has the frame (`time_channel::domain` 0x3B3340).
-    fn span(self, frame: f32) -> usize {
-        let [first, ends @ .., last] = self.knots else { panic!("a channel needs at least two knots") };
-        // Most channels have a single span. The last knot has no cubic
-        // of its own. Equality at a boundary belongs to the earlier span.
-        if ends.is_empty() {
-            assert!(f32::from_le_bytes(*first) <= f32::from_le_bytes(*last), "a clip's knots go up");
-            return 0;
-        }
-        let last = f32::from_le_bytes(*last);
-        let within = if frame <= last { frame } else { last };
-        ends.partition_point(|&end| f32::from_le_bytes(end) < within)
+/// As [`span`], looked for first among eight knots about where the frame would be if they were as far apart as each other:
+/// they lie together, while a search of all goes through the whole list.
+#[inline(always)]
+fn span_near(knots: &[Word], frame: f32, into: f32) -> usize {
+    const NEAR: usize = 2 * LANES;
+    if let [from, until] = knots {
+        assert!(f32::from_le_bytes(*from) <= f32::from_le_bytes(*until), "a clip's knots go up");
+        return 0;
     }
+    if let [_, ends @ .., _] = knots
+        && let Some(last) = ends.len().checked_sub(NEAR)
+    {
+        let first = ((into * ends.len() as f32) as usize).saturating_sub(NEAR / 2).min(last);
+        let (near, after) = ends[first..first + NEAR].split_at(LANES);
+        let frame = Lanes::splat(frame);
+        // a frame that is no number is before none of them
+        let reached = |ends: &[Word]| words(&ends.as_chunks().0[0]).simd_ge(frame).to_bitmask() as u32;
+        let reached = reached(near) | reached(after) << LANES;
+        let before = reached.trailing_zeros() as usize;
+        if reached != 0 && (before != 0 || first == 0) {
+            return first + before;
+        }
+    }
+    span(knots, frame)
+}
+
+/// The first knot whose span has the frame (`time_channel::domain` 0x3B3340).
+#[inline(never)]
+#[optimize(speed)]
+fn span(knots: &[Word], frame: f32) -> usize {
+    let [first, ends @ .., last] = knots else { panic!("a channel needs at least two knots") };
+    // Most channels have a single span. The last knot has no cubic
+    // of its own. Equality at a boundary belongs to the earlier span.
+    if ends.is_empty() {
+        assert!(f32::from_le_bytes(*first) <= f32::from_le_bytes(*last), "a clip's knots go up");
+        return 0;
+    }
+    let last = f32::from_le_bytes(*last);
+    let within = if frame <= last { frame } else { last };
+    ends.partition_point(|&end| f32::from_le_bytes(end) < within)
 }
 
 #[cfg(test)]
@@ -263,12 +380,15 @@ mod tests {
     fn span_picks_the_first_inclusive_end_even_at_repeated_knots() {
         for count in [2, 3, 4, 17, 100, 945] {
             let knots: alloc::vec::Vec<_> = (0..count).map(|i| ((i / 3) as f32).to_le_bytes()).collect();
-            let channel = Channel { cubics: &[], knots: &knots };
             for step in -2..2 * count as i32 {
                 let frame = step as f32 * 0.5;
                 let within = frame.min(f32::from_le_bytes(knots[count - 1]));
                 let expected = knots[1..].iter().position(|&end| f32::from_le_bytes(end) >= within).unwrap();
-                assert_eq!(channel.span(frame), expected);
+                assert_eq!(span(&knots, frame), expected);
+                let into = frame / f32::from_le_bytes(knots[count - 1]);
+                for wrong in [0.0, 0.1, -0.7, 2.0, f32::NAN] {
+                    assert_eq!(span_near(&knots, frame, into + wrong), expected);
+                }
             }
         }
     }

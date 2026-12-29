@@ -364,7 +364,7 @@ fn lay(cooked: &Cooked<'_>) -> Outcome {
         // SAFETY: a record of the table above, and others of the same table that it points to.
         unsafe {
             let record = first.at(at);
-            record.set_parent(bone.parent.map(|parent| first.at(parent)));
+            record.set_parent(named.parent.map(|parent| first.at(parent)));
             if !bone.children.is_empty() {
                 record.set_children(Some(first.at(bone.children.start)));
                 record.set_children_end(Some(first.at(bone.children.end)));

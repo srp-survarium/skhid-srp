@@ -43,6 +43,10 @@ UNTOUCHED = 0xABABABAB
 WORD, BYTE = "a word", "a byte"
 
 
+def as_float(word):
+    return struct.unpack("<f", struct.pack("<I", word))[0]
+
+
 def code(setup, extra):
     return f"""
 bits 32
@@ -266,6 +270,8 @@ class Check:
     #: what the program does first, and what stands at EXTRA
     setup: str = ""
     extra: str = ""
+    #: by what a dump is of, how far from the original's its floats may be, where the port is not to have its bits
+    near: dict = field(default_factory=dict)
     #: the size of a dump's parts, if it is of several things (their words are named alike)
     parts: dict = field(default_factory=dict)
     #: what we ship of the original's code that was ported, where that is not the original's: (where, its bytes, ours)
@@ -299,6 +305,10 @@ class Check:
             return None
         ours = self.words(program, other, one)
         for (n, what, at), value in self.words(program, one, other).items():
+            near = self.near.get(program.compared[n][2])
+            # what is no number is not near anything
+            if near and abs(as_float(value) - as_float(ours[n, what, at])) <= near:
+                continue
             # an address in the memory each exe hands out is another in each
             if value not in (UNTOUCHED, ours[n, what, at]) \
                     and not all(ROOM <= v < ROOM + ROOM_SIZE for v in (value, ours[n, what, at])):
@@ -335,7 +345,6 @@ class Check:
                 found = "the registers", 0, 0, 0
             if found:
                 what, at, was, now = found
-                as_float = lambda v: struct.unpack("<f", struct.pack("<I", v))[0]
                 lines.append(f"  FAIL case {group}/{n}, {program.what}: {what} +{at:X}h is {now:#x} ({as_float(now):.8g}), "
                              f"the original's {was:#x} ({as_float(was):.8g})")
         return seen, lines
@@ -484,4 +493,4 @@ def main(check, doc, seed, says, cases=20_000):
           f" of the original's, turned one at a time, are told; not {', '.join(missed) or 'told: none'}")
     if lines or share < check.told:
         sys.exit(f"{len(lines)} cases differ" if lines else 1)
-    print(f"ok: {says}, bit for bit")
+    print(f"ok: {says}, bit for bit" + "".join(f"; {of} within {bound:g}" for of, bound in check.near.items()))

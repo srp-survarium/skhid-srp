@@ -28,6 +28,10 @@ BOX_METHODS = 0x9E4AFC
 def heap(room, size):
     """What the process's heap is to the built exe: blocks of powers of two in `room`, each class with its free ones."""
     return f"""
+heap_once:                              ; before every case, for an exe that keeps what it has from one to the next
+    cmp dword [has_heap], 0
+    jne process_heap
+    inc dword [has_heap]
 heap_anew:                              ; nothing in it any more, and the import slots its own
     mov dword [room_end], {room}
     push edi
@@ -41,6 +45,8 @@ heap_anew:                              ; nothing in it any more, and the import
     mov dword [{HEAP_FREE}], heap_free
 process_heap:
     ret
+align 4
+has_heap: dd 0
 heap_alloc:                             ; (heap, flags, bytes)
     push ebx
     mov ecx, [esp + 16]

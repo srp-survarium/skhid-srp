@@ -20,6 +20,12 @@ site = "pose.against_parents"
 handler = "on_against_parents"
 replaces = true
 
+# the same of who holds something, whose fingers may be on it
+[[hook]]
+site = "pose.of_a_holder"
+handler = "on_of_a_holder"
+replaces = true
+
 [[hook]]
 site = "pose.joined"
 handler = "on_joined"

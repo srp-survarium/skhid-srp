@@ -1,4 +1,4 @@
-# Optional reuse of A1 local matrices on distant body draws only.
+# Less of a far player's pose worked out, by a switch of the environment.
 name = "pose_rates"
 patch = 563
 
@@ -21,3 +21,11 @@ order = 18
 site = "game_world.deactivate"
 handler = "on_leave"
 order = 13
+
+[[hook]]
+site = "player_draw.pose"
+handler = "on_pose"
+
+[[hook]]
+site = "player_draw.posed"
+handler = "on_posed"
