@@ -15,13 +15,20 @@ in a match, and shown by Esc or by the lobby's settings button.
 
 ## Calls in
 
-19 calls: 11 of the stock executable, 8 of our patches. The converted
+19 calls: 11 of the stock executable, 8 of our patches, parsed by
+`client-ui/src/native/main_menu/message.rs`. The converted
 panels' host makes none of its own (`Query::Finish` after each call only
 lays the view out, `client-ui/src/ffi/native.rs` 418-423).
 
 A row of a settings page is named by two numbers everywhere: the tab (0
 Gameplay, 1 Controls, 2 Graphics, 3 Sound) and the row's id in the tab
 ([the rows](#settings-rows)).
+
+At load the game calls in one order (0x1FFF64 to 0x1FFF93): `set_labels`,
+`set_settings` for the four tabs, `set_values` for the four,
+`set_keybindings`, then `set_keybind` for each row. `set_options` comes later,
+each time the menu is shown. So nothing comes before the captions, and no value
+before its row.
 
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
@@ -215,7 +222,7 @@ three Vulkan options or an extra effect. Not for occlusion and low latency.
 | 21, 22 | hints: Borderless, Vertical sync |
 | 23 to 35 | hints: resolution, fullscreen, antialiasing (with a line a choice), preset, shadows, lighting, shaders, post process, ambient occlusion, particles, motion blur, distance detail, filtering |
 | 36 to 39 | hints: Renderer, performance readout, render scale, occlusion |
-| 40 to 45 | the six effects' texts: three lines, what it does, "+ gain", "- cost" |
+| 40 to 45 | the six effects' texts: three lines, what it does, "+ gain", "- cost". Tone mapping's has a fourth in every language ("On (v0.11) maps Filmic only changes the brightness a little."), which the movie never shows |
 | 46 to 49 | "Extra effects", "Back", Off, On |
 | 50 to 55 | when each effect applies |
 | 56 | `Needs %1$s: %2$s.` |
@@ -259,16 +266,22 @@ really has is not established.
 
 ## Calls out
 
-58 names. `skhidSetting` is the host's name for a row's `setter`; the rest are
-`ExternalInterface.call` names. The host refuses anything else
-(`client-ui/src/game/menu.rs`).
+58 names, typed in `client-ui/src/native/main_menu/call.rs`. `skhidSetting` is
+the host's name for a row's `setter`; the rest are `ExternalInterface.call`
+names. The host refuses anything else (`client-ui/src/game/menu.rs`, whose test
+takes every call of the screen).
+
+A number that was dragged reaches the game as the movie computed it, a count
+times the step: 3 x 0.05 is 0.15000000000000002. The screen sends 0.15. The
+game reads a 32-bit float, where both are the same, so a comparison of the two
+menus' calls has to compare such numbers as 32-bit floats.
 
 | Name | Arguments | When |
 | --- | --- | --- |
 | `menu_button` | `"back"` | Resume pressed; Esc with nothing open (the first button's action) |
 | `menu_button` | `"leave_match"`, `"exit_to_os"` | Yes on their question |
 | `options_tab_changed` | tab | A tab is selected, the first one at `set_labels` too. The game acts on 2 (reads the monitors), patch 66 stops a microphone test |
-| `skhidSetting` | setter's index, new value (Bool or Number); **answers** the value the game took | Every change of a stock row by the player, at once, not on Apply |
+| `skhidSetting` | setter's index, new value (Bool or Number); **answers** the value the game took, of the same type (a list's place is held to the list, 0x26137A) | Every change of a stock row by the player, at once, not on Apply |
 | `accept_changes` | tab | Apply; Yes on "apply the changes?" with the tab that was left. The game saves the tab and answers `set_values`. Patch 258 puts the holds in effect at any tab's |
 | `cancel_changes` | tab | Cancel or Exit; No on that question. The game answers `set_value` for each row, for tab 1 `set_keybind` for each key |
 | `button_default_video` | none | Default on Graphics |

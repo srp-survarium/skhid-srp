@@ -157,4 +157,13 @@ mod tests {
             }))
         );
     }
+
+    /// The screen's own calls (`native/main_menu/call.rs`) against this
+    /// list, each with the arguments it is made with.
+    #[test]
+    fn every_call_of_the_screen_is_taken() {
+        for (name, args) in crate::native::main_menu::call::wires() {
+            assert!(parse(name, &args).is_some(), "{name} {args:?}");
+        }
+    }
 }
