@@ -3,6 +3,20 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-29 — Free-camera lighting
+
+Revision 116 left the free camera's environment track empty after activation.
+The owner's screenshot on Vostok v0.11 evening shows the world nearly black
+with the HUD and electrical effects still visible. The project's environment
+includes the ambient light, sky and colour grading. Patch 441 now starts that
+track once per flight while preserving the player's presenter. See
+[the native switch](notes/client_patch.md#3160-free-flight-in-a-pin-room-patch-441-2026-12-20).
+
+`tools/check demorecord` passed under Unicorn. It compared the original
+switch with the patched flight, including the emitter, clock, listener,
+reference count, movement, return and a project without a track. The
+check uses an effect stub. In-game validation and release remain open.
+
 ## 2026-12-29 — Protective Device battery stations
 
 Built the client with six scene operands changed in the station setup and cleanup functions.

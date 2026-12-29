@@ -3224,7 +3224,12 @@ survarium::lobby_menu	cursor	0x68C	ptr<vostok::ui::movie_holder>	its cursor movi
 vostok::ui::movie_view	order	0x18	u8	its place in a render scene's movies, drawn in ascending order (the render world's sort after show_movie 0x118F80, its comparison 0x15EF24 on [[holder+108h]+18h]): the hud's and the lobby movie's 10, the cursors' 100
 survarium::image	network_client_vtable	0x9FFB14	u32	the live match client (network_client ctor 0x219E7C)
 survarium::game_world	director	0x98	ptr<survarium::camera_director>	switch_to_player_camera 0x1F824B and switch_to_free_fly_camera 0x1F82AD
-survarium::game_world	free_camera	0x4D50	ptr<survarium::game_camera>	the world's free_fly_camera, switch_to_free_fly_camera 0x1F82B3
+survarium::game_world	free_camera	0x4D50	ptr<survarium::free_fly_camera>	the world's free_fly_camera, switch_to_free_fly_camera 0x1F82B3
+survarium::free_fly_camera	camera	0x0	obj<survarium::game_camera>	camera interface, free_fly_camera ctor 0x2493A3
+survarium::free_fly_camera	track_player	0x98	obj<survarium::game_effect_player>	the free view's project effects, played at 0x1F8318 and updated only while current at 0x1F7FA9
+survarium::game_world	camera_track	0x1D8C	ptr<survarium::pure_game_effect_emitter>	set_game_project holds the project's +1E4h here (0x1F844D), switch_to_free_fly_camera emits it at 0x1F832D
+survarium::game_world	camera_listener	0x4D34	obj<survarium::game_effect_listener>	the track's time calculator, game_world ctor 0x1F6877, passed at 0x1F830B
+survarium::game	camera_time	0x584C	u32	current frame time in ms for free_fly_camera::on_activate (0x24993E) and its project track (0x1F82FF)
 survarium::camera_director	current	0x84	ptr<survarium::game_camera>	switch_to_camera 0x243510 unregisters this camera, replaces it at 0x243545 and registers the new one
 survarium::player_input_handler	camera	0x4	obj<survarium::game_camera>	the camera interface given to the director by switch_to_player_camera (0x1F8251)
 survarium::player_input_handler	mode_changed	0x35C	u8	set when the mode changes (0x1F8234 and 0x1F829D)
