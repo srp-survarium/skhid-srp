@@ -3,4 +3,5 @@
 //! container of its art and nothing else.
 #![forbid(unsafe_code)]
 
+pub(crate) mod hud;
 pub(crate) mod player_icons;
