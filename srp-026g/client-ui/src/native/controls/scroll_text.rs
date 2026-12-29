@@ -5,8 +5,8 @@
 //! The text's first line is the one state. The bar is drawn from it. The
 //! CLIK bar's arrows are not here: this art's are a pixel high and empty.
 use super::button::{Event, Focused, Look, Looks, State};
-use super::repeat::Repeat;
 use super::skin::{Keep, Skin};
+use crate::native::motion::HeldRepeat;
 use crate::ui::{Clip, Item, Label, Lines, Point, Scene};
 use ui_model::{Fault, Reply};
 
@@ -18,7 +18,7 @@ const THUMB: f64 = 10.;
 pub(crate) enum Grip {
     /// The thumb, this far below its top.
     Thumb(f64),
-    Track(Repeat),
+    Track(HeldRepeat),
 }
 
 pub(crate) struct ScrollText {
@@ -198,7 +198,7 @@ impl ScrollText {
             return Ok(Grip::Thumb(grab));
         }
         self.turn_track(scene, at)?;
-        Ok(Grip::Track(Repeat::new(scene.now())))
+        Ok(Grip::Track(HeldRepeat::pressed(scene.now())))
     }
 
     /// A line towards the pointer, until the thumb is under it.
@@ -224,8 +224,8 @@ impl ScrollText {
     }
 
     /// The clock moved while the pointer holds the track.
-    pub fn hold_track(&self, scene: &Scene<'_>, at: Point, repeat: &mut Repeat) -> Reply<()> {
-        while repeat.due(scene.now()) {
+    pub fn hold_track(&self, scene: &Scene<'_>, at: Point, held: &mut HeldRepeat) -> Reply<()> {
+        for _ in 0..held.fired(scene.now()) {
             self.turn_track(scene, at)?;
         }
         Ok(())

@@ -8,7 +8,6 @@ mod button;
 mod check_box;
 mod confirm;
 mod dialogs;
-mod repeat;
 mod scroll_text;
 mod skin;
 mod text_input;
