@@ -39,16 +39,17 @@ beside a world (`outside_a_world.md`), and in no upload.
 
 | Reads and writes | |
 |---|---|
-| A hand (33Ch, two at the solver's start) | what it goes to +330h, came from +334h, is there at +320h, takes +338h; its bone +324h, the gun's bone that leads it +32Ch; its places on the gun +0 (a 64h record a grip: name, matrix +20h, bone +60h). Also written by `rust/patches/src/attachments.rs` (a grip's place) and `lobby_idle.rs` (what a preview's hands do) |
+| A hand (33Ch, two at the solver's start) | what it goes to +330h, came from +334h, is there at +320h, takes +338h; its bone +324h, the gun's bone that leads it +32Ch; its places on the gun +0 (a 64h record a grip: name, matrix +20h, bone +60h). Also written by the game when a gun is taken up (`portable_interactive_object::activate` 0x2957A0: both hands to where the clips have them, from there, 300 ms, over), by `rust/patches/src/attachments.rs` (a grip's place) and by `lobby_idle.rs` (what a preview's hands do) |
 | The solver after them | the gun's bone in its user +678h, the user's skeleton +67Ch, the gun's +680h |
-| A hand's fingers (130Ch) | four sets of fifteen matrices +0, the joints' places in the pose +12C0h, there at +12FCh, takes +1300h, does +1304h, did +1308h |
+| A hand's fingers (130Ch) | four sets of fifteen matrices +0, the joints' places in the pose +12C0h, there at +12FCh, takes +1300h, does +1304h, did +1308h. The game itself ends both changes when a world comes without them (0x2988DE) |
 | The corrector after them | the gun's model instance +2618h, with a reference. Whose view it is (+261Ch) nobody asks any more |
 
 Hooks that went: `ik_solver.set_weapon_locators` (patch 408), `fixed_string.createf` (226), `attachments.fingers_view` (161). The
 cut is each function's start; nothing native is called back but the release of a model.
 
 The pace of a change (300 ms, or 100 for a quick one) was four console variables, `hands_ik_long_transition_time_ms` and its
-like. startup.cfg sets them to what they are at first, so they are constants.
+like. startup.cfg sets them to what they are at first, so they are constants. The game still reads the first, for the length of the
+change that is over in `activate`.
 
 ## Skipping it for a body far away
 
