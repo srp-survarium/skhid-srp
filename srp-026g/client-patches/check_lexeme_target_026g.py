@@ -36,8 +36,8 @@ The targets are those the converter makes. The rules they keep, and why:
    (9,103 of 9,103 recorded groups), and none of them ends with its clip. Nothing in the builder sees to it: a leader
    that goes sooner than who goes by its time leaves them without it.
 
-At the start of a target the turn and the scale of what a record has gathered are cleared: nobody reads them, and patch
-561 leaves other bytes there (the plan's "Differences", A2).
+At the start of a target and before the sums, the turn and the scale of what a record has gathered are cleared: nobody
+reads them, and patch 561 leaves other bytes there (the plan's "Differences", A2).
 """
 import struct
 
@@ -493,6 +493,7 @@ ended:                                  ; the converter in esi: which block the 
     push esi
     push edi
     push ebx
+    call unread
     mov edi, [{SUMS}]
     mov eax, [{PLAYER + 0xE104}]
     mov esi, eax
@@ -518,7 +519,6 @@ ended:                                  ; the converter in esi: which block the 
     ret
 clean:                                  ; the other block filled, and what nobody reads in the records that play
     push edi
-    push ebx
     mov edi, {PLAYER}
     cmp edi, [{PLAYER + 0xE104}]
     jne .fill
@@ -527,6 +527,12 @@ clean:                                  ; the other block filled, and what nobod
     mov ecx, {BLOCK // 4}
     mov eax, 0ABABABABh
     rep stosd
+    call unread
+    pop edi
+    ret
+unread:                                 ; what nobody reads in the records of the tree that plays is nought
+    push edi
+    push ebx
     mov edx, [{PLAYER + 0xE100}]
     test edx, edx
     jz .done

@@ -166,8 +166,12 @@ struct Found {
     mark: u8,
 }
 
-/// What is next in an interval after `from` seconds of it: a mark of its clip, the clip's end or its own (0x3B4400).
-fn next_in(interval: Interval, clip: Clip<'_>, repeats: bool, from: f32) -> Found {
+/// Every list of a clip was heard at this moment: the tick has told all there was.
+const ALL_TOLD: u8 = u8::MAX;
+
+/// What is next in an interval after `from` seconds of it: a mark of its clip, the clip's end or its own (0x3B4400). A mark
+/// right at `from` is next too, unless its list was `told`.
+fn next_in(interval: Interval, clip: Clip<'_>, repeats: bool, from: f32, told: u8) -> Found {
     let length = clip.seconds();
     let mut found = Found { seconds: interval.length, what: Happens::INTERVAL_ENDS, lists: 0, mark: Marks::NONE };
     let end = interval.start + interval.length;
@@ -176,6 +180,7 @@ fn next_in(interval: Interval, clip: Clip<'_>, repeats: bool, from: f32) -> Foun
         found.seconds = length - interval.start;
     }
     for (list, marks) in clip.marks().enumerate() {
+        let bit = 1_u8.checked_shl(list as u32).unwrap_or(0);
         let place = |frames: f32| {
             let seconds = frames * SECONDS_A_FRAME;
             (if length > seconds { seconds } else { seconds - length }) - interval.start
@@ -189,7 +194,7 @@ fn next_in(interval: Interval, clip: Clip<'_>, repeats: bool, from: f32) -> Foun
                     continue;
                 }
             }
-            if from >= seconds || similar(seconds, from) {
+            if from > seconds || told & bit != 0 && (from == seconds || similar(seconds, from)) {
                 // behind already: it comes again only in a clip that goes round
                 if seconds + length > found.seconds || !repeats {
                     continue;
@@ -199,7 +204,6 @@ fn next_in(interval: Interval, clip: Clip<'_>, repeats: bool, from: f32) -> Foun
             if seconds > found.seconds && !similar(seconds, found.seconds) {
                 break;
             }
-            let bit = 1_u8.checked_shl(list as u32).unwrap_or(0);
             if seconds == found.seconds {
                 found.what |= Happens::MARK;
                 found.lists |= bit;
@@ -356,14 +360,15 @@ fn arrives<L: Lexeme>(lexeme: L, now: GameTime, from: f32, to: f32) -> Option<Ar
     }
 }
 
-/// What a lexeme comes to next in an interval, from a place in it on, looking forwards whatever its speed is (0x3B42F0).
+/// What a lexeme comes to next in an interval, from a place in it on and what is right there, looking forwards whatever its
+/// speed is (0x3B42F0).
 pub(crate) fn ahead<L: Lexeme>(lexeme: L, interval: u32, seconds: f32, now: GameTime) -> Option<Event> {
     let driving = lexeme.driver().unwrap_or(lexeme);
     let share = driving.interval(interval).length / lexeme.interval(interval).length;
     let found = {
         let pin = lexeme.clip(interval);
         let repeats = lexeme.playback() == Playback::Repeats;
-        next_in(lexeme.interval(interval), Clip::new(pin.as_ref()), repeats, seconds)
+        next_in(lexeme.interval(interval), Clip::new(pin.as_ref()), repeats, seconds, 0)
     };
     let arrives = arrives(driving, now, share * seconds, found.seconds * share)?;
     Some(arrives.at(found, interval, share))
@@ -406,7 +411,7 @@ fn after<L: Lexeme>(lexeme: L, last: Event) -> Option<Event> {
             let pin = lexeme.clip(event.interval);
             let clip = Clip::new(pin.as_ref());
             if forwards {
-                next_in(interval, clip, playback == Playback::Repeats, event.seconds)
+                next_in(interval, clip, playback == Playback::Repeats, event.seconds, ALL_TOLD)
             } else {
                 let terminal = event.interval == 0 && playback != Playback::Repeats;
                 previous_in(interval, clip.seconds(), event.seconds, terminal, clip.marks())

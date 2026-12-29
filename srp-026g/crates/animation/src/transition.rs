@@ -467,7 +467,7 @@ impl<'t, T: Mix, K: Fn(ObjectId) -> u32> Transition<'t, T, K> {
     /// The playing tree has gone on to `now` already.
     pub fn new(playing: &'t T, target: &'t T, now: GameTime, rank: K) -> Self {
         let mut blends: Vec<Blend> = playing.blends().chain(target.blends()).collect();
-        blends.sort_by(|one, other| one.order(*other));
+        blends.sort_unstable_by(|one, other| one.order(*other));
         blends.dedup_by(|one, other| one.order(*other).is_eq());
         Self { playing, target, now, rank, blends }
     }
@@ -626,8 +626,11 @@ impl<T: Mix, K: Fn(ObjectId) -> u32, R: Room<Lexeme = T::Lexeme>> Writing<'_, '_
         let same = Comparison { include_drivers: false, include_overrides: false };
         let order = Comparison { include_drivers: false, include_overrides: true };
         let was = old.iter().copied().find(|&was| same.compare(was, to, rank).is_eq());
-        let mut rest: Vec<_> = old.iter().copied().filter(|&old| order.compare(old, to, rank).is_ne()).collect();
-        rest.sort_by(|&one, &other| order.compare(one, other, rank));
+        // few and nearly in order: one after another, equal ones as they came
+        let mut rest = Vec::with_capacity(old.len());
+        for &old in old.iter().filter(|&&old| order.compare(old, to, rank).is_ne()) {
+            rest.insert(rest.partition_point(|&one| order.compare(one, old, rank).is_le()), old);
+        }
         let leader = match was {
             Some(was) => {
                 self.another |= was.weight_driver().is_some()

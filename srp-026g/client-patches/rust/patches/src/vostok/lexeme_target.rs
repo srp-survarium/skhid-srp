@@ -16,7 +16,9 @@ use animation::weight::{self, Join};
 use engine_math::GameTime;
 
 use super::player::{Dispatch, Held};
-use super::{Context, Holder, Node, Parts, Rank, Reg, SpeedNode, Tree, WeightNode, image, kind_of_blend, listeners, raw, read, site};
+use super::{
+    Context, Holder, Node, Parts, Rank, Reg, SpeedNode, Tree, WeightNode, image, kind_of_blend, listeners, raw, read, site,
+};
 use crate::raw::TreeBlock;
 
 /// What a block's first word says while its tree lives.
