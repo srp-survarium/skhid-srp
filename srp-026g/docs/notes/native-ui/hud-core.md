@@ -785,10 +785,11 @@ place for every part. `hud/unwritten.rs` lists what is missing.
   and the feed their boxes. Where a part is compared there and they are not
   written, `compare::against_panels_without(.., &["contextInfo"], ..)` keeps such
   panels off the movie's picture.
-- **Its test's clock:** the movie's tweens subtract seconds in floating point,
-  so a motion caught at exactly half can be a twentieth of a unit off. Step by
-  37 ms, not 40, and let a tween outside the region be the movie's first
-  (`tests/hud_body.rs`, `opened`).
+- **Its test's clock:** a `Tween` from `Scene::tween_start` counts its seconds
+  as the movie's did, to the last bit, when both began their first one
+  together. So no tween of a part that is not written may run before in the
+  script. Where it must, step by 37 ms and not by 40, which falls on the middle
+  of a motion.
 - **What is never empty:** the art of the feed, the chat and the use prompt
   fills their boxes with a black of hardly any alpha, also without a word in
   them. Spawn the art's symbol, or every pixel there is one level off. The boxes
