@@ -26,6 +26,8 @@ enum Motion {
     Authored,
     Play,
     Stop,
+    // A screen's clip plays these frames and knows its own end.
+    Section(scene::Playing),
 }
 
 #[derive(Default)]
@@ -144,6 +146,7 @@ impl Display {
 #[derive(Default)]
 pub(super) struct Timeline {
     serial: Cell<u32>,
+    clock: Cell<scene::FrameClock>,
     // Only multi-frame clips participate in advancement. These are weak
     // handles. Detached, referenced clips can be added back later.
     clips: RefCell<Vec<Id>>,
@@ -304,7 +307,10 @@ impl View {
                     height,
                     scale_factor: 1.,
                 });
-            self.notify(self.stage, "resize", false)?;
+            match self.screen(|screen, scene| screen.resize(scene)) {
+                Some(resized) => resized?,
+                None => self.notify(self.stage, "resize", false)?,
+            }
             self.read_scale()?;
         }
         Ok(())
@@ -317,6 +323,8 @@ impl View {
 
     pub fn advance(&self, elapsed: Duration, due: bool) -> Reply<()> {
         if due {
+            let clock = &self.timeline.clock;
+            clock.set(clock.get().frame(self.elapsed().into()));
             match self.screen(|screen, scene| screen.frame(scene)) {
                 Some(frame) => frame?,
                 None => self.broadcast("enterFrame")?,

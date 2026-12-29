@@ -2,7 +2,11 @@
 //! The others still run the panels converted from their scripts.
 use super::*;
 pub use display::scene::NodeView;
-pub(crate) use display::scene::{Canvas, Clip, Item, Label, Pen, Scene, Symbol, Tint};
+pub(crate) use display::scene::{
+    Canvas, Clip, Item, Label, Moment, Pen, Scene, Symbol, Tint, TweenStart,
+};
+#[allow(unused_imports, reason = "for the screens in work")]
+pub(crate) use display::scene::{Section, Then};
 
 /// A movie's screen. It owns its state, and the view calls it for each
 /// thing that can change that state. It never calls into the view's
@@ -12,6 +16,10 @@ pub(crate) trait Screen {
     /// does not have is refused, as the movie refused a missing function.
     fn call(&mut self, scene: &Scene<'_>, path: &str, args: &[crate::Value])
     -> Reply<crate::Value>;
+    /// The window has another size.
+    fn resize(&mut self, _: &Scene<'_>) -> Reply<()> {
+        Ok(())
+    }
     /// A frame of the movie is due, before its authored clips step.
     fn frame(&mut self, scene: &Scene<'_>) -> Reply<()>;
     /// The view's clock moved.
@@ -31,10 +39,13 @@ pub(super) enum Program {
 }
 
 /// Which of a movie's programs a view opens.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum Run {
     Shipped,
     InWork,
+    /// A test's own screen over the movie's art.
+    #[cfg(test)]
+    Trial(Open),
 }
 
 pub(super) enum Chosen {
@@ -49,6 +60,8 @@ impl Program {
             (Self::Panels(panels) | Self::InWork(panels, _), Run::Shipped) => {
                 Some(Chosen::Panels(panels))
             }
+            #[cfg(test)]
+            (_, Run::Trial(open)) => Some(Chosen::Screen(open)),
             (Self::InWork(_, open), Run::InWork) | (Self::Screen(open), _) => {
                 Some(Chosen::Screen(open))
             }

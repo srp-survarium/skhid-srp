@@ -3,4 +3,6 @@
 //! container of its art and nothing else.
 #![forbid(unsafe_code)]
 
+pub(crate) mod layout;
+pub(crate) mod motion;
 pub(crate) mod player_icons;

@@ -894,7 +894,7 @@ panels and mounted only when all three sides are in: a movie has one program.
 | --- | --- | ---: | ---: | --- |
 | `F-C1` | pointer, press, hover, focus, wheel and keys for screens; `Button`, check box; sounds and cursor as typed actions | 2,600 | 1,200 | the scene |
 | `F-C2` | text for screens: styled spans, growing fields, fitted names, shadows, labels by key | 1,000 | 900 | `F-C1` |
-| `F-C3` | tweens and timers on the movie's clock; layout by anchors, rounded | 2,200 | 700 | the scene |
+| `F-C3` | tweens and timers on the movie's clock; layout by anchors. **Built**: [how to use it](../native-ui.md#motion-waiting-and-layout) | 2,200 | 700 | the scene |
 | `F-C4` | lists: rows, choice, wheel, keys, smooth scrolling, rows of own height, scroll bar | 2,800 | 1,200 | `F-C1`, `F-C3` |
 | `F-C5` | tabs (`ButtonBar`, top tabs, bottom tabs with arrows, bonus lines) | 1,300 | 600 | `F-C1`, `F-C2` |
 | `F-C6` | text input, stepper | 1,300 | 800 | `F-C1`, `F-C2` |

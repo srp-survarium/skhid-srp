@@ -41,7 +41,13 @@ pub(crate) use geometry::PointerPixel;
 use graphics::Image;
 use library::{Library, Scope};
 pub use native::NodeView;
-pub(crate) use native::{Canvas, Clip, Item, Label, Pen, Run, Scene, Screen, Symbol, Tint};
+#[cfg(test)]
+pub(crate) use native::Open;
+pub(crate) use native::{
+    Canvas, Clip, Item, Label, Moment, Pen, Run, Scene, Screen, Symbol, Tint, TweenStart,
+};
+#[allow(unused_imports, reason = "for the screens in work")]
+pub(crate) use native::{Section, Then};
 use store::{Body, Callback, Node, Replace, Store};
 
 pub(crate) const HAS_GAME_DATA: bool = data::MOUNTED;
