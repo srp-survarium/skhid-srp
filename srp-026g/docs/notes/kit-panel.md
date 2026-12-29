@@ -37,6 +37,18 @@ the build draws them into the hud movie from the finished lobby movie, the packs
 are bitmaps of the movie: 14.2 MB decoded for as long as the game runs, 2.9 MB of its file. A cell is cut
 when first shown (`IconContainer`).
 
+### Labels and slot borders in Scaleform
+
+The v116 HUD's `DefaultLabel3` (935) places text field 934. Its sample text is wrapped in
+`<b>`, and the only embedded Open Sans Condensed face is bold (55). An offstage label can
+still have the regular default when the panel reads it, before the label's frame 1 script.
+Scaleform logged missing Open Sans Condensed and drew boxes for names and counts.
+The panel reads the populated format and explicitly selects embedded bold for every label.
+
+Scaleform also stroked diagonals from the panel's origin to the offset slot rectangles.
+Each slot now draws its frame at (0, 0) in a shape positioned at that slot. This keeps
+the yellow Courier stroke within its own box.
+
 ## What the kit would really have (exe patch 530)
 
 The mouse on a tab: `srp_kit_preview(kit)`, answered `root.srp_kit_preview(kit, pockets, containers, own,
@@ -57,6 +69,9 @@ It only reads: nothing a match computes, no server data.
 
 - `client-patches/check_artefact_courier_026g.py` (Unicorn, the built exe): each kit of a dead player shown
   through the hud's callback, then the game's spawn in it: the same artefacts in the same order.
-- `scripts/kit-panel/check.sh` (Ruffle): every filled slot's picture, the courier's mark, and in all twelve
-  languages every text, 3407 item names as a weapon's among them, inside its box; `--picture` for a look.
-- Not run in a game.
+- `scripts/kit-panel/check.sh` (Ruffle) checks the picture in each filled slot, Courier's mark,
+  the separate slot frames, and the embedded bold format. It checks text layout in all twelve
+  languages, including item names in the weapon box. Use `--picture` for a look.
+- In the game, hover over a kit before spawning or while dead. Check the names and counts,
+  the slot borders including Courier's, and the game log for missing fonts. The original
+  Ruffle layout check passed even when Scaleform drew boxes and diagonals.
