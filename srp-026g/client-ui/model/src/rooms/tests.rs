@@ -1,5 +1,8 @@
+use super::Action::{Ignore, Refresh, Send};
 use super::*;
-use Action::{Ignore, Refresh, Send};
+// As the panels use them: a room is made with an object of the view.
+type Action = super::Action;
+type Requests = super::Requests;
 const ZERO: Duration = Duration::ZERO;
 
 fn join() -> Event {

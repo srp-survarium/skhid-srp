@@ -112,11 +112,11 @@ impl Intent {
         }
     }
 
-    fn submit(
+    fn submit<F: Copy + PartialEq>(
         self,
         now: Duration,
         switch: Option<(offer::Preset, Option<Key>)>,
-    ) -> (Phase, Action) {
+    ) -> (Phase<F>, Action<F>) {
         let address = match (self, switch) {
             (_, Some((preset, target))) => {
                 PRESET + preset.offset() + self.key().or(target).map_or(0, Key::get)
@@ -144,30 +144,42 @@ impl Intent {
     }
 }
 
+/// `F` is what the room is made with, kept until the server has made it:
+/// the panels' object, a screen's typed settings.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Creation {
-    Open(crate::Id),
-    Start(crate::Id),
+pub enum Creation<F = crate::Id> {
+    Open(F),
+    Start(F),
 }
 
-impl Creation {
-    pub fn form(self) -> crate::Id {
+impl<F> Creation<F> {
+    pub fn form(self) -> F {
         match self {
-            Self::Open(id) | Self::Start(id) => id,
+            Self::Open(form) | Self::Start(form) => form,
         }
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Goal {
+enum Goal<F> {
     Play(Option<Duration>),
     Enter,
-    Create(Creation),
+    Create(Creation<F>),
+    Command(Command),
+}
+
+/// What a pressed button still waits for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Pending {
+    Play,
+    /// Into a listed room, or its queue.
+    Enter,
+    Create,
     Command(Command),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
-enum Phase {
+enum Phase<F> {
     #[default]
     Ready,
     Offering {
@@ -183,7 +195,7 @@ enum Phase {
         since: Duration,
     },
     Sent {
-        goal: Goal,
+        goal: Goal<F>,
         since: Duration,
     },
 }
@@ -200,10 +212,10 @@ pub enum Report {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Event {
+pub enum Event<F = crate::Id> {
     Join(Join),
     Play(Origin),
-    Create(Creation),
+    Create(Creation<F>),
     Command(Command),
     Offer(Offer),
     Acknowledged(PinReceipt),
@@ -225,17 +237,17 @@ impl PinReceipt {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Action {
+pub enum Action<F = crate::Id> {
     Ignore,
     Send(u32),
     Create,
-    Created(Creation),
+    Created(Creation<F>),
     Show(Suggestion),
     Close,
     Refresh,
 }
 
-impl Phase {
+impl<F: Copy + PartialEq> Phase<F> {
     fn expired(self, now: Duration) -> bool {
         match self {
             Self::Ready | Self::Choosing { .. } => false,
@@ -245,18 +257,18 @@ impl Phase {
         }
     }
 
-    fn offer(since: Duration, intent: Intent) -> (Self, Action) {
+    fn offer(since: Duration, intent: Intent) -> (Self, Action<F>) {
         (
             Self::Offering { intent, since },
             Action::Send(OFFER + intent.key().map_or(0, Key::get)),
         )
     }
 
-    fn send(since: Duration, goal: Goal, address: u32) -> (Self, Action) {
+    fn send(since: Duration, goal: Goal<F>, address: u32) -> (Self, Action<F>) {
         (Self::Sent { goal, since }, Action::Send(address))
     }
 
-    fn step(self, event: Event, now: Duration) -> (Self, Action) {
+    fn step(self, event: Event<F>, now: Duration) -> (Self, Action<F>) {
         use Event::*;
         use Phase::*;
         if self.expired(now) {
@@ -356,15 +368,35 @@ impl Phase {
     }
 }
 
-#[derive(Default)]
-pub struct Requests {
-    phase: Cell<Phase>,
+pub struct Requests<F = crate::Id> {
+    phase: Cell<Phase<F>>,
     pub schedule: Schedule,
 }
 
+impl<F> Default for Requests<F> {
+    fn default() -> Self {
+        Self {
+            phase: Cell::new(Phase::Ready),
+            schedule: Schedule::default(),
+        }
+    }
+}
+
 impl Requests {
+    pub fn trace(&self, pending: &mut Vec<crate::Value>) {
+        if let Phase::Sent {
+            goal: Goal::Create(form),
+            ..
+        } = self.phase.get()
+        {
+            pending.push(crate::Value::Object(form.form()));
+        }
+    }
+}
+
+impl<F: Copy + PartialEq> Requests<F> {
     /// A callback may run before the external call returns. Commit first.
-    pub fn dispatch(&self, event: Event, now: Duration) -> Action {
+    pub fn dispatch(&self, event: Event<F>, now: Duration) -> Action<F> {
         let (next, action) = self.phase.get().step(event, now);
         self.phase.set(next);
         if matches!(action, Action::Create | Action::Send(_)) {
@@ -379,16 +411,6 @@ impl Requests {
         action
     }
 
-    pub fn trace(&self, pending: &mut Vec<crate::Value>) {
-        if let Phase::Sent {
-            goal: Goal::Create(form),
-            ..
-        } = self.phase.get()
-        {
-            pending.push(crate::Value::Object(form.form()));
-        }
-    }
-
     pub fn suggestion(&self) -> Option<Suggestion> {
         match self.phase.get() {
             Phase::Choosing { suggestion, .. } => Some(suggestion),
@@ -400,20 +422,48 @@ impl Requests {
         matches!(self.phase.get(), Phase::Pin { .. })
     }
 
-    pub fn asking_play(&self, now: Duration) -> bool {
+    pub fn pending(&self, now: Duration) -> Option<Pending> {
         let phase = self.phase.get();
-        !phase.expired(now)
-            && matches!(
-                phase,
-                Phase::Offering {
-                    intent: Intent::Play(_),
-                    ..
-                } | Phase::Sent {
-                    goal: Goal::Play(_)
-                        | Goal::Command(Command::Play | Command::Leave | Command::LeaveQueue),
-                    ..
-                }
+        if phase.expired(now) {
+            return None;
+        }
+        match phase {
+            Phase::Ready | Phase::Choosing { .. } => None,
+            Phase::Offering {
+                intent: Intent::Play(_),
+                ..
+            }
+            | Phase::Sent {
+                goal: Goal::Play(_),
+                ..
+            } => Some(Pending::Play),
+            Phase::Offering {
+                intent: Intent::Listed(_),
+                ..
+            }
+            | Phase::Pin { .. }
+            | Phase::Sent {
+                goal: Goal::Enter, ..
+            } => Some(Pending::Enter),
+            Phase::Sent {
+                goal: Goal::Create(_),
+                ..
+            } => Some(Pending::Create),
+            Phase::Sent {
+                goal: Goal::Command(command),
+                ..
+            } => Some(Pending::Command(command)),
+        }
+    }
+
+    pub fn asking_play(&self, now: Duration) -> bool {
+        matches!(
+            self.pending(now),
+            Some(
+                Pending::Play
+                    | Pending::Command(Command::Play | Command::Leave | Command::LeaveQueue)
             )
+        )
     }
 
     pub fn reset(&self) {

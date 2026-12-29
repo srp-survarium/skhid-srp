@@ -7,7 +7,9 @@ note says which of them feed these parts.
 
 Read 2026-12-29 from the ActionScript, the converted panels, the 0.26g
 executable (addresses are its VAs, base 0x10000), the patches, the server's
-row writers and the art of a built `lobby_menu.swf`. Nothing was run.
+row writers and the art of a built `lobby_menu.swf`. Nothing was run. The
+rooms' rows and rules were read again, against the server's writers, when
+their model was written (`src/native/lobby_menu/rooms`, SO1).
 
 Paths: `flash/` is `srp-026g/flash/lobby_menu/src/survarium/`, `panels/` is
 `srp-026g/client-ui/panels/src/lobby_menu/`. Line ranges are inclusive.
@@ -139,19 +141,26 @@ The rows of `ranking_set_data` by the first row's `place`:
 An empty Array is a page too: the answer to a range past the end.
 
 The rooms' rows, `S1;<kind>;...` split at `;` (the contract is `lobby.md`
-2.16.3, the writers are `crates/survarium/src/v026g/lobby/rooms.rs`):
+2.16.3, the writers are `crates/survarium/src/v026g/lobby/rooms.rs`). The
+places of an answer count up from the start it was asked at, and each kind has
+one start:
 
 | Kind | Rows after the head | Answer to |
 | --- | --- | --- |
 | `L` | one per listed room, 14 fields | the list |
-| `R` | `X`, `C` cards, `P` members, `A` teams, `B` bots, `S` squads, `J` join, `W` switch, `L` last match, `Z` own players | the state, in a room |
-| `N` | `X` | the state, in no room |
+| `R` | in this order `X`, `C` cards, `P` members, `A` teams, `B` bots, `S` squads, `J` join, `W` switch, `L` last match, `Z` own players. `L` is always there, `A` in every private room and in no other, `X` with the codes 18, 20 and 22 alone | the state, in a room |
+| `N` | `X`, as above | the state, in no room |
 | `M` | one per map of the pool, 8 fields | a pool page |
 | `F` | `E;<chunk>;<bits>` | the last room made |
 | `G` | two per member | who is in a room |
 | `O` | none | whether a loadout is offered |
-| `K`, `B` | none | a PIN was taken; map bits were taken (only older movies ask) |
+| `K` | none | a PIN was taken |
+| `B` | none | map bits were taken. Only older movies ask: the screen refuses it |
 | `Y` | one per friend in a room | the friends' rooms |
+
+The server puts `_` for a `;` in the names of `P`, `W` and `L`, and cuts them
+at 32 bytes with a `…` at the end. Only a name of `G` is whole and holds what
+it likes: it has a row of its own.
 
 ### Search, loading, boxes
 
@@ -546,7 +555,9 @@ Rules that are easy to lose:
 
 - A state never read before opens its room's window. A vanished room goes back
   to the list.
-- A refusal is told once by the server and shown 8 s, or until the next press.
+- A refusal is told once by the server and shown until the next press, or the
+  first state 8 s or more after it. The window's own word (a PIN of other than
+  4 digits) stays until the server has one.
 - The view is redrawn only when something shown changed. Times are written
   into the cells in place. A redraw keeps the PIN's text, focus and selection.
 - A press acts as the button goes down. The click that ends it is swallowed
@@ -561,11 +572,17 @@ Rules that are easy to lose:
   results.
 - The converted panels already send joins, PINs and offers through the typed
   controller. They differ from the ActionScript there on purpose: the PIN
-  field is emptied when another room is chosen, and a late answer to an old
-  click does nothing. The panels are the reference.
+  field is emptied when another room is chosen, a late answer to an old
+  click does nothing, another account closes the window, and Enter or a second
+  press on the room one queues for leaves its queue, as its button says. The
+  panels are the reference. "Queue for room" in the menu of a friend whose
+  room one queues for already leaves that queue too, which nobody decided.
+- The first member of a public room comes with the owner's flag. It has no say
+  there, and its tag is not shown.
 
 Dead: the countdown phase (1), not sent since 2026-10-19: its banner text, the
-"next map" mark and the dimming of the other cards; `RoomsLook.headButton` and
+"next map" mark and the dimming of the other cards (the screen refuses the
+phase and a next map other than 0); `RoomsLook.headButton` and
 the drawn check box (fallbacks for missing art); the large kick button
 (`onKick`; a private room always has teams); `_steps`, `next`, `settle` in the
 ActionScript.
@@ -726,23 +743,45 @@ filter, order among children other than on top, pointer, keys, focus.
 
 ## Typed state that exists
 
-`client-ui/model/src/rooms.rs` (426 lines), `rooms/schedule.rs` (198),
-`rooms/offer.rs` (145), `rooms/tests.rs` (171):
+`client-ui/src/native/lobby_menu/rooms/` is the rooms' window without its
+picture (SO1):
 
-- `Requests::dispatch(Event, now) -> Action`: one join, Play, create or command
-  at a time, from the click through the loadout offer and the PIN to the
-  answer, with a 6 s limit. Late and foreign answers do nothing.
-- `Key`, `Pin` (no `Debug`), `Join`, `Command`, `Origin`, `Creation`,
-  `Report`, `Offer::parse`, `PinReceipt::parse`, `Suggestion`.
-- `Schedule::next`: pool, form, list and state polls (1, 2, 3 and 5 s), members
-  every 3 s, the double press.
+| File | What |
+| --- | --- |
+| `wire.rs` | `Answer::parse(rows)`: every answer as one closed set, strict. `Ask` and `Create`, what is asked of the server, each with its `call()` |
+| `terms.rs` | Grades, caps, modes, versions, weathers, a room's kind, phase, seats and their counts |
+| `list.rs`, `own.rs`, `members.rs`, `pool.rs` | The rooms listed and the friends', the player's own with its vote, the members, the maps |
+| `refusal.rs` | The server's codes and how long one is said |
+| `form.rs` | The create window: `Form` (the settings against the pool), `Change`, what is `Missing`, the request |
+| `event.rs` | `Event` (`Answer`, `Lobby`, `Input`, `Clock`) and `Action` |
+| `state.rs`, `state/player.rs` | `Rooms::apply(event, now) -> Vec<Action>` |
+| `state/shown.rs` | What the picture reads: the page, the buttons with why they are grey, the words of the tab, Play and the banner |
 
-It holds one `Id` of the view: `Creation` carries the form as an object. A
-screen gives it a typed form instead.
+A join, Play or a create that takes several answers is `Requests` of
+`client-ui/model/src/rooms.rs`, and the polls are its `Schedule` (1, 2, 3 and
+5 s, members every 3 s, the double press). The panels use the same code. It is
+generic over what a room is made with: an object of the view there, the typed
+`Settings` in the screen. PINs, and what holds one, are never written out by
+`Debug`.
 
-Not typed yet: the list, the state, the pool, the form, the members, refusals
-and what is shown of them. For chat, friends, squad, clans, players and boxes
-nothing exists. `model/src/lib.rs` has nothing else for these parts.
+How the picture's packages plug in:
+
+- `Rooms` goes into the lobby's screen, which hands it `Event::Answer` for an
+  answer whose first row `is_of_rooms`, `Event::Lobby` for the calls of the
+  table above, and `Event::Clock` whenever its clock moves.
+- The loadouts' part makes `Loadouts` of the presets rows, the squad's part
+  `Squad`. Until the first is told every button is grey.
+- A control maps to one `Input`. A press on what the window draws itself gives
+  `Action::Click`; the game's own buttons and the typed digits make their own
+  sounds. The drop-down of versions keeps for itself whether it is open.
+- `Action::Second` is when the old window rewrote its times and the tab. Writing
+  them more often is right too, but not the panels' frame.
+- `Action::Opened` and `Closed` light the top menu's tab, but under the results
+  (`resultsUp`), where it follows as they close. The keys of the list go to
+  whoever is on top: the state does not know of the results.
+
+For chat, friends, squad, clans, players and boxes nothing exists.
+`model/src/lib.rs` has nothing else for these parts.
 
 ## Tests that exist
 
@@ -765,6 +804,12 @@ work, over a region, and stops at the first different answer, call or pixel.
 Other scripts and data:
 
 - `model/src/rooms/tests.rs`: 7 tests of the requests; `schedule.rs`: 2.
+- `src/native/lobby_menu/rooms`: 63 tests, every parser on the rows of
+  `server_rows.tsv` and of the server's own tests, `lobby_rooms` and
+  `room_pin_press` step by step without a picture. The rows those two feed the
+  panels are an older server's (a list row of 12 fields, a map of 7, a state
+  without its last match): the screen refuses them, so the scripts need today's
+  rows before they run on both.
 - `scripts/rooms-start/server_rows.tsv`: 93 rows the server really writes
   (pool, form, state in and out of a room with codes 0 and 18 to 22, list, a
   create). A test of the `survarium` crate holds it to the writers.
@@ -779,7 +824,7 @@ Each package ends with its script equal to the panels in its region.
 
 | Id | Covers | Depends on | AS | Rust |
 | --- | --- | --- | ---: | ---: |
-| SO1 | Rooms model: rows to types, state, refusals, form, pool | none | 1,000 | 1,000 |
+| SO1 | Done: rooms model, rows to types, state, refusals, form, pool | none | 1,000 | 3,900 |
 | SO2 | The answers of `ranking_set_data` as one closed set | SO1; the other lanes' kinds | 200 | 250 |
 | SO3 | Rooms look: rows of text, footer, scrolled box, PIN, map pictures, presses | button, digits input, scene text and pictures | 1,000 | 900 |
 | SO4 | Rooms window and list, offer, tab and Play states | SO1, SO3, window order | 1,900 | 1,300 |
@@ -801,10 +846,8 @@ Each package ends with its script equal to the panels in its region.
 
 How to compare, and what can go wrong:
 
-- **SO1.** No picture: unit tests from `server_rows.tsv`, then `lobby_rooms`
-  and `room_pin_press`. A list row of 13 fields is an older server's. Fields of
-  a name may hold `;`: the name is the rest of the row in `P` and `W`, the last
-  but four in `L`. Pool pages come in any order and count only together.
+- **SO1.** Done, by unit tests alone. Pool pages come in any order and count
+  only together, and only if they are of one pool.
 - **SO2.** Feed each kind once and a plain page. The order of the takers matters
   only for `R1;` and for an empty Array.
 - **SO3.** Compare through SO4. The text's baseline rule (`Letters`) uses Calibri
