@@ -131,8 +131,9 @@ impl Events {
     }
 
     /// What comes first to a lexeme that begins at `time` with `what` (`n_ary_tree_event_iterator`, 0x3B1740): its start or
-    /// a change of its weights at once, else what they come to from there.
-    pub(crate) fn first<L: Lexeme>(lexeme: L, time: GameTime, what: Happens) -> Self {
+    /// a change of its weights at once, else what they come to from there. `told` are the lists of its clip whose marks of
+    /// that very moment were heard already, a bit each.
+    pub(crate) fn first<L: Lexeme>(lexeme: L, time: GameTime, what: Happens, told: u8) -> Self {
         let record = lexeme.record();
         let begins = Event {
             time,
@@ -145,7 +146,7 @@ impl Events {
         let starts = begins.what.has(Happens::LEXEME_STARTS);
         let changes = what.only(Happens::WEIGHTS_CHANGE);
         Self {
-            clips: if starts { Some(begins) } else { after(lexeme, begins) },
+            clips: if starts { Some(starting(lexeme, begins, told)) } else { after(lexeme, begins, told) },
             weights: weight::settles(lexeme).map(|rest| if changes == Happens(0) { rest } else { Due { time, what: changes } }),
         }
     }
@@ -155,7 +156,7 @@ impl Events {
         let next = self.next();
         Self {
             clips: match next {
-                Next::Clips(event) | Next::Both(event, _) => after(lexeme, event),
+                Next::Clips(event) | Next::Both(event, _) => after(lexeme, event, ALL_TOLD),
                 Next::Nothing | Next::Weights(_) => self.clips,
             },
             weights: match next {
@@ -186,8 +187,12 @@ struct Found {
     mark: u8,
 }
 
-/// What is next in an interval after `from` seconds of it: a mark of its clip, the clip's end or its own (0x3B4400).
-fn next_in(interval: Interval, clip: Clip<'_>, repeats: bool, from: f32) -> Found {
+/// Every list of a clip was heard at this moment: the tick has told all there was.
+const ALL_TOLD: u8 = u8::MAX;
+
+/// What is next in an interval after `from` seconds of it: a mark of its clip, the clip's end or its own (0x3B4400). A mark
+/// right at `from` is next too, unless its list was `told`.
+fn next_in(interval: Interval, clip: Clip<'_>, repeats: bool, from: f32, told: u8) -> Found {
     let length = clip.seconds();
     let mut found = Found { seconds: interval.length, what: Happens::INTERVAL_ENDS, lists: 0, mark: Marks::NONE };
     let end = interval.start + interval.length;
@@ -196,6 +201,7 @@ fn next_in(interval: Interval, clip: Clip<'_>, repeats: bool, from: f32) -> Foun
         found.seconds = length - interval.start;
     }
     for (list, marks) in clip.marks().enumerate() {
+        let bit = 1_u8.checked_shl(list as u32).unwrap_or(0);
         let place = |frames: f32| {
             let seconds = frames * SECONDS_A_FRAME;
             (if length > seconds { seconds } else { seconds - length }) - interval.start
@@ -209,7 +215,7 @@ fn next_in(interval: Interval, clip: Clip<'_>, repeats: bool, from: f32) -> Foun
                     continue;
                 }
             }
-            if from >= seconds || similar(seconds, from) {
+            if from > seconds || told & bit != 0 && (from == seconds || similar(seconds, from)) {
                 // behind already: it comes again only in a clip that goes round
                 if seconds + length > found.seconds || !repeats {
                     continue;
@@ -219,7 +225,6 @@ fn next_in(interval: Interval, clip: Clip<'_>, repeats: bool, from: f32) -> Foun
             if seconds > found.seconds && !similar(seconds, found.seconds) {
                 break;
             }
-            let bit = 1_u8.checked_shl(list as u32).unwrap_or(0);
             if seconds == found.seconds {
                 found.what |= Happens::MARK;
                 found.lists |= bit;
@@ -358,8 +363,52 @@ fn arrives<L: Lexeme>(lexeme: L, now: GameTime, from: f32, to: f32) -> Option<Ar
     }
 }
 
+/// The start of a lexeme, and with it what is at the very place it starts at: a mark, the end of its interval or its clip
+/// (0x3B4800, for a lexeme that starts).
+fn starting<L: Lexeme>(lexeme: L, start: Event, told: u8) -> Event {
+    if lexeme.is_driven() {
+        return start;
+    }
+    let interval = lexeme.interval(start.interval);
+    let seconds = if start.seconds > interval.length { interval.length } else { start.seconds };
+    let start = Event { seconds, ..start };
+    let driving = lexeme.driver().unwrap_or(lexeme);
+    // one that plays backwards starts with nothing but its start
+    if driving.speed().is_some_and(|speed| 0.0 > speed::at(speed, start.time)) {
+        return start;
+    }
+    let share = driving.interval(start.interval).length / interval.length;
+    let pin = lexeme.clip(start.interval);
+    let playback = lexeme.playback();
+    let found = next_in(interval, Clip::new(pin.as_ref()), playback == Playback::Repeats, seconds, told);
+    let arrives = arrives(driving, start.time, share * seconds, found.seconds * share);
+    let Some(there) = arrives.filter(|there| there.time == start.time) else { return start };
+    let what = match there.turns {
+        Turns::No => found.what,
+        Turns::There => found.what | Happens::TURNS,
+        Turns::Before => Happens::TURNS,
+    };
+    let mut event = Event {
+        what: start.what | what,
+        seconds: there.seconds / share,
+        lists: found.lists & !told,
+        mark: found.mark,
+        ..start
+    };
+    if what.has(Happens::INTERVAL_ENDS) {
+        let next = event.interval + 1;
+        event.interval = if next == lexeme.intervals() { lexeme.repeats_from() } else { next };
+        event.seconds = 0.0;
+    }
+    // the original's way, kept: without a mark there, a lexeme that starts at its end is not over with it
+    if event.lists != 0 && playback == Playback::Ends && what.has(Happens::CLIP_ENDS) {
+        event.what |= Happens::LEXEME_ENDS;
+    }
+    event
+}
+
 /// What a lexeme's clips come to after `last` (0x3B4800).
-fn after<L: Lexeme>(lexeme: L, last: Event) -> Option<Event> {
+fn after<L: Lexeme>(lexeme: L, last: Event, told: u8) -> Option<Event> {
     let playback = lexeme.playback();
     let record = lexeme.record();
     if playback == Playback::Stays && (record.stays || last.what.has(Happens::CLIP_ENDS)) || lexeme.is_driven() {
@@ -395,7 +444,7 @@ fn after<L: Lexeme>(lexeme: L, last: Event) -> Option<Event> {
             let pin = lexeme.clip(event.interval);
             let clip = Clip::new(pin.as_ref());
             if forwards {
-                next_in(interval, clip, playback == Playback::Repeats, event.seconds)
+                next_in(interval, clip, playback == Playback::Repeats, event.seconds, told)
             } else {
                 let terminal = event.interval == 0 && playback != Playback::Repeats;
                 previous_in(interval, clip.seconds(), event.seconds, terminal, clip.marks())
@@ -427,6 +476,12 @@ fn after<L: Lexeme>(lexeme: L, last: Event) -> Option<Event> {
             };
         }
         if event.time != before {
+            break;
+        }
+        // of this very moment only what was not heard yet is left to tell
+        event.lists &= !told;
+        if event.lists != 0 {
+            event.what = Happens::MARK;
             break;
         }
         // A mark rounded down to this millisecond would immediately be consumed

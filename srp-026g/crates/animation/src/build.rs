@@ -509,11 +509,7 @@ impl Mix {
         let mut woven = Woven::default();
         let nothing = woven.read(expression);
         assert!(nothing.is_none() && !woven.terms.is_empty(), "animation: an expression with nothing that plays");
-        // The original's list has the last of an expression first. It says which of two that are the same stays.
-        let mut terms = core::mem::take(&mut woven.terms);
-        terms.reverse();
-        terms.sort_by(|a, b| woven.compare(&a.wanted, &b.wanted));
-
+        let terms = core::mem::take(&mut woven.terms);
         let own_blends = |term: &Term| {
             let pace = if let Pace::Own { blend, .. } = term.wanted.pace { Some(blend) } else { None };
             let fades = if let Fading::Own(fades) = term.wanted.fading { Some([fades.comes, fades.goes]) } else { None };
@@ -522,18 +518,16 @@ impl Mix {
         let mut blends = core::mem::take(&mut woven.blends);
         blends.extend(terms.iter().flat_map(own_blends));
 
-        // each lexeme once, and what the ones that are the same were called
-        let mut names: Vec<(Name, usize)> = Vec::with_capacity(terms.len());
+        // each lexeme once: of two that are the same the one said later stays, as in the original
         let mut kept: Vec<Term> = Vec::with_capacity(terms.len());
-        for term in terms {
-            let name = term.wanted.name;
-            match kept.last_mut() {
-                Some(last) if woven.compare(&last.wanted, &term.wanted).is_eq() => last.join(&term),
-                _ => kept.push(term),
+        for term in terms.into_iter().rev() {
+            match kept.binary_search_by(|one| woven.compare(&one.wanted, &term.wanted)) {
+                Ok(same) => kept[same].join(&term),
+                Err(at) => kept.insert(at, term),
             }
-            names.push((name, kept.len() - 1));
         }
-        let place = |name: Name| names.iter().find(|(own, _)| *own == name).map(|&(_, at)| at);
+        let names: Vec<Name> = kept.iter().map(|term| term.wanted.name).collect();
+        let place = |name: Name| names.iter().position(|own| *own == name);
 
         let mut leader: Option<(u32, usize, Fades)> = None;
         let mut parts: Vec<Part> = Vec::with_capacity(kept.len());
@@ -578,10 +572,10 @@ impl Mix {
         let mut objects: Vec<(ObjectId, u8)> = Vec::new();
         for Manner { object, object_role, .. } in parts.iter().map(|part| part.manner) {
             if objects.iter().all(|(one, _)| *one != object) {
-                objects.push((object, object_role));
+                let at = objects.partition_point(|(_, role)| *role <= object_role);
+                objects.insert(at, (object, object_role));
             }
         }
-        objects.sort_by_key(|(_, role)| *role);
         Self { cuts: woven.cuts, parts, blends: Blends::new(blends.into_iter()), objects }
     }
 
@@ -660,7 +654,10 @@ impl Mix {
         }
         // in the order they go on in, the ones in step side by side and who leads them first
         let mut in_time: Vec<usize> = (0..self.parts.len()).collect();
-        in_time.sort_by_key(|&n| (self.parts[n].manner.group.unwrap_or(u32::MAX), self.parts[n].in_step_with.is_some()));
+        in_time.sort_unstable_by_key(|&n| {
+            let part = &self.parts[n];
+            (part.manner.group.unwrap_or(u32::MAX), part.in_step_with.is_some(), n)
+        });
         for pair in in_time.windows(2) {
             room.link(nodes[pair[0]], Link::NextInTime, nodes[pair[1]]);
         }
@@ -689,7 +686,8 @@ impl Mix {
         let starts = |lexeme: L, (interval, seconds): (u32, f32)| {
             let weight = weight::settled(lexeme, now);
             let what = Happens::LEXEME_STARTS;
-            begin(lexeme, Begins { time: now, what, interval, before: interval, seconds, past: 0.0, weight, stays: false });
+            let (before, past, stays, told) = (interval, 0.0, false, 0);
+            begin(lexeme, Begins { time: now, what, interval, before, seconds, past, weight, stays, told });
         };
         for (part, lexeme) in self.parts.iter().zip(lexemes.clone()).filter(|(part, _)| part.in_step_with.is_none()) {
             starts(lexeme, part.starts);

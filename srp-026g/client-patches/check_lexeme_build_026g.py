@@ -34,13 +34,15 @@ The numbers are as wide as they go. The rules the rows keep, and why:
    stands behind the table of blends for one (0x39A6D0 gives its end when it
    finds none, 0x399D1E reads it), and writes behind its list of groups or into
    the next one (0x398F67).
-5. Two lexemes that are the same come last in the tree's order, and have one
-   weight each, with the same blend. The original leaves the second of them in
-   its list and cuts as many off the list's end instead (0x398CDA goes on with
-   it, 0x398CFE links the list's start). It reads through 0 when one has no
-   weight (0x398770) or when two blends leave a sum of weights (0x3980E0). And
-   nobody names one of them, and there are at most sixteen lexemes: its sort
-   keeps two that are equal in their order only up to there (0x39A41C).
+5. No lexeme is said twice. The original looks for it only among those of the
+   first sum it has read (0x3B0306), else its list becomes a ring. Two that are
+   the same come last in the tree's order, and have one weight each, with the
+   same blend. The original leaves the second of them in its list and cuts as many off the list's end instead
+   (0x398CDA goes on with it, 0x398CFE links the list's start). It reads through
+   0 when one has no weight (0x398770) or when two blends leave a sum of weights
+   (0x3980E0). And nobody names one of them, and there are at most sixteen
+   lexemes: its sort keeps two that are equal in their order only up to there
+   (0x39A41C).
 6. One interval is only asked of a clip whose two lengths of it agree. The
    original has two sums for the same thing, (end - start) / 30 for all of them
    (0x394F6C) and end / 30 - start / 30 for one (0x39524E); ours has the first.
@@ -64,8 +66,10 @@ CLIP, WEIGHT, PRODUCT, SUM = 0xA0B4EC, 0xA1CEAC, 0xA1CECC, 0xA111E4
 #: what stands at EXTRA: the functors' tables (a manager nobody asks, an invoker) and the driver of a weight
 NUMBERS, ROLES, DRIVERS, WEIGHT_DRIVER = calls.EXTRA, calls.EXTRA + 8, calls.EXTRA + 16, calls.EXTRA + 0x20
 HEAP_SIZE = 0x40000
-NONE, NODE, WORDS_NODE = 0xFFFFFFFF, 0x90, 0x28
+NONE, NODE = 0xFFFFFFFF, 0x90
 LEXEMES, TREE_ROOM = 20, 0x2A00
+#: what two lexemes that are the same have in common, besides that neither follows another (0x398400)
+SAME = ("_70", "_6C", "_68", "_38", "_78", "_7C", "_7F", "_54", "_28", "_58", "_5C")
 
 
 class Lexeme:
@@ -78,16 +82,17 @@ class Lexeme:
 class Speech:
     """An expression, as game code writes one."""
 
-    def __init__(self, rng, program):
-        self.rng, self.program = rng, program
+    def __init__(self, rng, program, numbered):
+        self.rng, self.program, self.numbered = rng, program, numbered
         self.clips = [Clip(rng, program) for _ in range(rng.choice((1, 2, 3)))]
         self.room = program.put(b"", 0x1400)
         self.buffer = program.put(struct.pack("<2I", self.room, 0x1400))
         kinds = [struct.pack("<I2f", AT_ONCE, 0, 0), *(struct.pack("<I2f", EVEN, seconds, 0) for seconds in (0.1, 0.3, rng.random())),
                  *(struct.pack("<I2f", SOFT, seconds, edge) for seconds, edge in ((0.3, 0.01), (0.3, 0.1), (rng.random(), 0.01)))]
         # some of them twice: the tree has each once
-        self.blends = [program.put(kind) for kind in rng.choices(kinds, k=rng.choice((1, 2, 4, 6)))]
-        self.nought = False
+        kinds += [struct.pack("<I2f", rng.choice((EVEN, SOFT)), rng.random(), 0.01) for _ in range(rng.choice((0, 0, 12)))]
+        self.blends = [program.put(kind) for kind in rng.choices(kinds, k=rng.choice((1, 2, 4, 6, 20)))]
+        self.nought, self.intervals = False, {}
         self.lexemes = [Lexeme(self) for _ in range(rng.choice((1, 2, 2, 3, 3, 4, 4, 5, 6, 8, 12, LEXEMES)))]
         self.at = self.said(self.lexemes)
         while not any(lexeme.plays for lexeme in self.lexemes):
@@ -98,10 +103,9 @@ class Speech:
         self.twins = self.pair()
         self.describe()
 
-    def node(self, kind, *words):
-        """A node with a reference of who it is an operand of, and more, so that nothing is let go."""
-        return self.program.put(Thing(NODE if kind == CLIP else WORDS_NODE, _0=kind, _10=50) if not words else
-                                struct.pack("<5I", kind, 0, 0, 0, 50) + b"".join(words) + struct.pack("<2I", self.buffer, 1))
+    def node(self, kind, words):
+        """A weight, a product or a sum, with more references than who has it as an operand, so that nothing is let go."""
+        return self.program.put(struct.pack("<5I", kind, 0, 0, 0, 50) + words + struct.pack("<2I", self.buffer, 1))
 
     def weight(self):
         rng = self.rng
@@ -152,7 +156,8 @@ class Speech:
             twin = lexeme in self.twins
             named = [other for other in made if other not in self.twins and (other.plays or not lexeme.plays)]
             in_step = rng.choice(named) if named and not twin and rng.random() < 0.3 else None
-            named = [other for other in made if other not in self.twins]
+            # none without a group when there are twins, which are to come last
+            named = [other for other in made if other not in self.twins and not (self.twins and made[other]["_70"] == NONE)]
             weighs_with = rng.choice(named) if named and not twin and rng.random() < 0.3 else None
             fields = self.fields(made.get(in_step), made.get(weighs_with))
             for word, leader in (("_3C", in_step), ("_40", weighs_with)):
@@ -166,7 +171,9 @@ class Speech:
             others = [made[other] for other in self.twins if other in made]
             if twin and others:
                 same = others[0]
-                fields.update({word: same[word] for word in ("_70", "_6C", "_68", "_38", "_78", "_7C", "_7F", "_54", "_28", "_58", "_5C")})
+                fields.update({word: same[word] for word in SAME})
+            if lexeme.plays and not (twin or in_step or weighs_with):
+                self.nearly(fields, [made[other] for other in made if other.plays and other not in self.twins])
             if self.twins and lexeme.plays and not twin and not weighs_with and fields["_70"] == NONE:
                 fields["_70"] = rng.choice((0, 1, 7))
             made[lexeme] = fields
@@ -179,6 +186,35 @@ class Speech:
                 node[at:at + size] = struct.pack("<f", value) if isinstance(value, float) else value.to_bytes(size, "little")
             program.fill(lexeme.at, node)
 
+    def nearly(self, fields, others):
+        """Now and then one that is another but for what the order looks at last."""
+        rng = self.rng
+        others = [other for other in others if not other["_3C"] and not other["_40"]]
+        if not others or rng.random() < 0.6:
+            return
+        fields.update({word: value for word, value in rng.choice(others).items() if word in SAME})
+        intervals = list(self.intervals[fields["_28"]])
+        what = rng.choice(("clip", "clip", "clip", "interval", "seconds", "heard", "id"))
+        if what == "clip":
+            at = rng.randrange(len(intervals))
+            clip = rng.choice(self.clips)
+            intervals[at] = clip, 0.0, clip.length
+            fields["_28"] = self.cut_as(intervals)
+        elif what == "interval":
+            fields["_58"] = rng.randrange(len(intervals))
+        elif what == "heard":
+            fields["_7F"] ^= 1
+        elif what == "id":
+            fields["_7C"] = rng.randrange(0x100)
+        fields["_5C"] = rng.choice((0.0, fields["_5C"], intervals[fields["_58"]][2])) if what != "seconds" else single(
+            intervals[fields["_58"]][2] * rng.random())
+        fields["_5C"] = min(fields["_5C"], intervals[fields["_58"]][2])
+
+    def cut_as(self, intervals):
+        at = self.program.put(b"".join(struct.pack("<3I2f", clip.at, 0, NONE, start, long) for clip, start, long in intervals))
+        self.intervals[at] = intervals
+        return at
+
     def keep_apart(self, made):
         """No two are the same but the twins, and who is left out has a group of the tree (rules 4 and 5)."""
         seen = set()
@@ -186,8 +222,10 @@ class Speech:
             if not lexeme.plays or lexeme in self.twins:
                 continue
             clips = self.program.things[fields["_28"] - calls.FRAME - calls.THINGS:][:20 * fields["_54"]]
+            # clips are told apart by their numbers
+            clips = [clips[at:at + 4] for at in range(0, len(clips), 20)] if self.numbered else ()
             key = lambda: (fields["_7C"], fields["_40"] != 0, fields["_3C"] != 0, *(fields[word] for word in (
-                "_70", "_6C", "_68", "_38", "_78", "_7F", "_54", "_58", "_5C")), *(clips[at:at + 4] for at in range(0, len(clips), 20)))
+                "_70", "_6C", "_68", "_38", "_78", "_7F", "_54", "_58", "_5C")), *clips)
             while key() in seen:
                 fields["_7C"] = self.rng.randrange(0x100)
             seen.add(key())
@@ -213,7 +251,7 @@ class Speech:
         groups = (NONE, NONE, 0, 1, 7)
         return dict(
             _14=time_driver[0], _18=time_driver[1], _1C=weight_driver[0], _20=weight_driver[1],
-            _28=self.program.put(b"".join(struct.pack("<3I2f", clip.at, 0, NONE, start, long) for clip, start, long in intervals)),
+            _28=self.cut_as(intervals),
             _2C=0 if weighs_with else rng.choice(self.blends), _30=0 if weighs_with else rng.choice(self.blends),
             _38=rng.choice((0x1110, 0x1110, 0x2220, 0x3330)), _50=rng.getrandbits(32), _54=len(intervals), _58=starts,
             _5C=rng.choice((0.0, 0.0, 0.0, length, single(length * rng.random()))), _60=rng.randrange(len(intervals)),
@@ -225,9 +263,11 @@ class Speech:
 
 def mixed(rng):
     p = Program("an expression becomes a tree")
-    speech = Speech(rng, p)
-    functor = lambda table: p.put(Thing(0x20, _0=table | 1 if rng.random() < 0.8 else 0, _8=rng.getrandbits(4), _1C=rng.getrandbits(32)))
-    numbers, roles, time_drivers, weight_drivers = (functor(table) for table in (NUMBERS, ROLES, DRIVERS, DRIVERS))
+    given = [rng.random() < 0.8 for _ in range(4)]
+    speech = Speech(rng, p, numbered=given[0])
+    numbers, roles, time_drivers, weight_drivers = (
+        p.put(Thing(0x20, _0=there and table | 1, _8=rng.getrandbits(4), _1C=rng.getrandbits(32)))
+        for there, table in zip(given, (NUMBERS, ROLES, DRIVERS, DRIVERS)))
     expression = p.put(struct.pack("<2I", speech.at, p.put(struct.pack("<2I", speech.buffer, 1))))
     converter = p.put(b"", 0x98)
     now = rng.choice((0, 5000, rng.getrandbits(32)))

@@ -95,12 +95,14 @@ pub struct Begins {
     pub past: f32,
     pub weight: f32,
     pub stays: bool,
+    /// The lists of its clip whose marks of this very moment were heard already, a bit each.
+    pub told: u8,
 }
 
 impl Begins {
     /// Writes the record of a lexeme that has its operands (0x3B0F70). What its clip moves counts from its first event on.
     pub fn record<L: Lexeme>(self, lexeme: L) {
-        let Self { time, what, interval, before, seconds, past, weight, stays } = self;
+        let Self { time, what, interval, before, seconds, past, weight, stays, told } = self;
         let clip_seconds = lexeme.interval(interval).start + seconds;
         let movement = Movement::From(Vec3::ZERO);
         let mut record = Record { movement, interval, before, seconds, weight, clip_seconds, past, stays };
@@ -110,7 +112,7 @@ impl Begins {
             record.past = length;
         }
         lexeme.set_record(record);
-        lexeme.set_events(Events::first(lexeme, time, what));
+        lexeme.set_events(Events::first(lexeme, time, what, told));
     }
 }
 

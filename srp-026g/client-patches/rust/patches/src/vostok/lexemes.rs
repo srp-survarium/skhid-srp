@@ -306,18 +306,16 @@ impl<'t> Node<'t> {
         }
     }
 
-    /// Its record begins (0x3B0F70), and holds the clip it begins with.
+    /// Its record begins (0x3B0F70). A record's own pin is empty: only the original's question for a pose filled it.
     ///
     /// # Safety
-    /// The lexeme has its record and its operands, and the record holds nothing yet.
+    /// The lexeme has its operands and its record, which is nought but for what this writes.
     pub(super) unsafe fn begin(self, begins: Begins) {
         let state = self.state();
-        // SAFETY: the caller's. The pin takes a reference of its own, which goes with the record.
+        // SAFETY: the caller's. What a record has for its clips' events when there are none is written once, when they
+        // end, so `set_events` is to find some.
         unsafe {
-            let clip = self.raw_interval(begins.interval).clip().expect("lexemes: the clip of an interval");
-            AtomicU32::from_ptr(clip.references()).fetch_add(1, Ordering::AcqRel);
-            raw::engine_pin_resource(Some(state.pinned()), Some(clip));
-            // what is written of its clips' events when there are none is written once, when they end (`set_events`)
+            state.set_node(Some(self.0));
             state.set_clip_event_node(Some(self.0));
         }
         begins.record(self);
