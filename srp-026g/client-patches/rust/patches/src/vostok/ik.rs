@@ -184,10 +184,10 @@ pub fn hands_gun(ctx: &mut Context<'_>) {
         solver.set_gun_skeleton(gun);
         let gun = Skeleton::at(ctx, gun.expect("ik: a gun's skeleton"));
         let user = Skeleton::at(ctx, solver.user_skeleton().expect("ik: a user's skeleton"));
-        for side in 0..HANDS {
+        for (side, (own, led)) in HAND_BONES.into_iter().zip(LED_BONES).enumerate() {
             let (hand, _) = hand(solver, side);
-            hand.hand_bone().write(user.bone_index(HAND_BONES[side]).expect("ik: a hand"));
-            hand.led_bone().write(matrix_of(&gun, LED_BONES[side]));
+            hand.hand_bone().write(user.bone_index(own).expect("ik: a hand"));
+            hand.led_bone().write(matrix_of(&gun, led));
         }
     }
 }
