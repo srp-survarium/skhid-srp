@@ -4,7 +4,8 @@
 //! clean tiles afterwards, including the guard around the dirty region.
 #![forbid(unsafe_code)]
 
-use super::{Region, shape};
+use super::{Region, bitmap::Brush, shape, surface};
+use ruffle_render::error::Error;
 use tiny_skia as sk;
 
 pub(super) struct Target<'a> {
@@ -62,11 +63,134 @@ impl Target<'_> {
         }
         self.image.fill_path(path, paint, rule, matrix, self.mask);
     }
+
+    /// A bitmap fill that may be faded. The rasterizer keeps a pattern's
+    /// opacity where it keeps the coverage of a pixel that an edge cuts
+    /// (`RasterPipelineBlitter::blit_anti_h`), and so forgets it there: a
+    /// picture that had faded away left its outline. Such a shape is drawn
+    /// whole on a layer of its own, and the layer in its strength. `false`
+    /// when no edge cuts a pixel or nothing fades.
+    pub fn fade(
+        &mut self,
+        path: &sk::Path,
+        brush: &Brush<'_>,
+        rule: sk::FillRule,
+        matrix: sk::Transform,
+    ) -> Result<bool, Error> {
+        let Some((full, opacity)) = brush.faded() else {
+            return Ok(false);
+        };
+        if shape::rectangle(path).is_some_and(|rect| on_whole_pixels(rect, matrix)) {
+            return Ok(false);
+        }
+        // The layer holds the whole shape, whatever part of it is repainted.
+        let screen = sk::Rect::from_xywh(
+            0.,
+            0.,
+            self.image.width() as f32,
+            self.image.height() as f32,
+        );
+        let Some(area) = path
+            .clone()
+            .transform(matrix)
+            .and_then(|path| path.bounds().intersect(&screen?))
+            .and_then(|r| {
+                sk::Rect::from_ltrb(
+                    r.left().floor(),
+                    r.top().floor(),
+                    r.right().ceil(),
+                    r.bottom().ceil(),
+                )
+            })
+            .filter(|r| opacity > 0. && r.width() > 0. && r.height() > 0.)
+        else {
+            return Ok(true);
+        };
+        let mut layer = surface(area.width() as u32, area.height() as u32)?;
+        layer.fill_path(
+            path,
+            &full.paint(),
+            rule,
+            matrix.post_translate(-area.left(), -area.top()),
+            None,
+        );
+        self.image.draw_pixmap(
+            area.left() as i32,
+            area.top() as i32,
+            layer.as_ref(),
+            &sk::PixmapPaint {
+                opacity,
+                ..Default::default()
+            },
+            sk::Transform::identity(),
+            self.mask,
+        );
+        Ok(true)
+    }
+}
+
+/// No edge of the rectangle cuts a pixel, but for what rounding leaves.
+fn on_whole_pixels(rect: sk::Rect, m: sk::Transform) -> bool {
+    !m.has_skew()
+        && [
+            rect.left() * m.sx + m.tx,
+            rect.top() * m.sy + m.ty,
+            rect.right() * m.sx + m.tx,
+            rect.bottom() * m.sy + m.ty,
+        ]
+        .iter()
+        .all(|side| (side - side.round()).abs() < 1. / 512.)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_faded_picture_fades_at_its_edges_too() {
+        let mut picture = sk::Pixmap::new(12, 7).unwrap();
+        picture.fill(sk::Color::WHITE);
+        let path = sk::PathBuilder::from_rect(sk::Rect::from_xywh(0., 0., 12., 7.).unwrap());
+        let brush = |opacity| Brush::Bitmap {
+            image: &picture,
+            opacity,
+            quality: sk::FilterQuality::Bilinear,
+            spread: sk::SpreadMode::Pad,
+            transform: sk::Transform::identity(),
+        };
+        // A stroke of the HUD's hit marker, turned by an eighth, and an
+        // upright one between two pixels.
+        for matrix in [
+            sk::Transform::from_row(0.7, 0.7, -0.7, 0.7, 12.3, 2.1),
+            sk::Transform::from_translate(3.5, 4.25),
+        ] {
+            let draw = |opacity| {
+                let mut image = sk::Pixmap::new(24, 24).unwrap();
+                let mut target = Target {
+                    image: &mut image,
+                    mask: None,
+                    damage: None,
+                };
+                let rule = sk::FillRule::Winding;
+                let brush = brush(opacity);
+                if !target.fade(&path, &brush, rule, matrix).unwrap() {
+                    target.area(&path, &brush.paint(), rule, matrix);
+                }
+                image
+            };
+            let full = draw(1.);
+            let cut = |p: &&sk::PremultipliedColorU8| (1..255).contains(&p.alpha());
+            assert!(full.pixels().iter().filter(cut).count() > 8);
+            for opacity in [0.5, 0.05] {
+                let faded = draw(opacity);
+                for (whole, part) in full.pixels().iter().zip(faded.pixels()) {
+                    let wanted = f32::from(whole.alpha()) * opacity;
+                    assert!((f32::from(part.alpha()) - wanted).abs() <= 1.);
+                }
+            }
+            assert!(draw(0.).data().iter().all(|&byte| byte == 0));
+        }
+    }
 
     #[test]
     fn a_fractional_pattern_keeps_its_sampling_origin_inside_the_repaint() {
