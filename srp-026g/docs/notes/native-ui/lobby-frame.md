@@ -1,0 +1,977 @@
+# Lobby, the frame: the screen's interface and parts
+
+`lobby_menu` is one movie with one document class, `LobbyMenu`
+(`flash/lobby_menu/src/LobbyMenu.as`, 5,517 lines; converted
+`lobby_menu/symbols.rs` 10339-21618). This note has the calls in and out of
+the whole movie, the frame's own parts, and the controls every part shares.
+The insides of the other parts are in two other notes: **items** (inventory,
+shop, workshop, ammunition, kit, character, shooting range) and **social**
+(chat, friends, squad, clan, rooms). Here they are only named, with the calls
+that feed them.
+
+Paths of ActionScript files are under `flash/lobby_menu/src/survarium/` unless
+they start with `scaleform/` or have no folder. Converted files are under
+`client-ui/panels/src/`. Lines are of 2026-12-29.
+
+## Calls in
+
+Every path starts with `root.`. "Sent by" is the place in the stock
+executable that names the method (preferred base 0x10000, as in the re-kit),
+or the patch. Argument counts were read at each place. Types are the
+ActionScript signature's; numbers reach the host as one `Number` whatever the
+game's tag (Int, Uint or Number). For an object the members listed are the
+strings its sender refers to, so one that is really a config key may be among
+them. Names of two letters (`id`) and the members of a mission were not found
+that way and are taken from what the movie reads.
+
+How the calls were found: the executable's 249 `root.` strings against the
+document's 227 public functions, then `client-patches`, then the host. 149
+functions are named by the game or a patch. Three of them only by tutorial
+states no account reaches, so 146 are live. With two calls on children of the
+document and two bindings that makes 150.
+
+### Session, state and layers
+
+| Path | Arguments | Sent by | Effect |
+| --- | --- | --- | --- |
+| `set_localization_data` | object: key to text (`lobby_menu_strings`) | stock 0x2863D1; a language change too | all labels; every part's text callbacks run again |
+| `set_debug_items` | none | stock 0x221C8B | a flag for debug lines on item tips |
+| `set_sybsystem_enabled` | name: String, on: Boolean | stock 0x22A1BF, eight in a row: false at each entry of a lobby state, true when that is the ordinary one | locks or unlocks a tab or Play. Names: `SkillTree`, `Inventory`, `Shop`, `Clan`, `Rating`, `Quests`, `FriendList`, `PlayButton` |
+| `set_sybsystem_active` | name: String, on: Boolean | stock 0x22A0FF, eight in a row, always false | closes the window of that name (sent in the state the lobby starts in) |
+| `enable_element` | element, on: Boolean | stock 0x22A6EF; elements `statusPanel.btn_off` and `statusPanel.btn_settings`, true at each entry of the lobby's state, false at a match's loading | the exit and settings buttons above every modal, or back in the bar |
+| `clean_highlight` | none | stock 0x2A3EFA, at each entry of the lobby's state | nothing: it clears highlights only the tutorial makes |
+| `close_slide` | none | stock 0x2A4279, at each sign-in | plays sound 18 |
+| `show_sync` | none | stock 0x221C47, 0x26F985, 0x26F9D5 | black over everything and the connection clip; transient windows close |
+| `close_sync` | none | stock 0x26FA8F | takes them away |
+| `set_ui_element_lock_state` | element: uint, locked: Boolean, arg: uint | stock 0x2294D8 | 0 kit panel, 1 shop list, 2 inventory list, 3 the 3D character (black and a spinner), 4 character window |
+| `show_system_message` | id: uint, type: String, data | stock, 18 places from 0x21DAE2 to 0x2A2AF4 | only three types are sent: `debug` (text, an OK box), `ask_system_message` (text, yes/no), `quest_message` (object, a notification) |
+| `has_active_window` | none, returns Boolean | stock 0x26CBFA; the shooting range's desk patch; host `Query::ActiveWindow` | whether Esc is the movie's. Also clears the "Esc handled" latch, so it runs once per question |
+| `close_active_window` | none | stock 0x26CC33, 0x26CE33; the desk patch | one Esc press |
+| `is_typing` | none, returns Boolean | stock 0x26CFBB; the desk patch; host `Query::Typing` | whether a text box has the keys. The host first finishes pending input |
+| `get_mouse_over` | none, returns Boolean | stock 0x225256, 0x225285; host `Query::MouseOver` | whether the pointer is on the interface. The host first tests the pointer |
+| `toggle_interface` | none | patch 62 (`hide_ui_026g.asm`) | hides or shows the whole root |
+| `interface_hidden` | none, returns Boolean | patch 62; host `Query::Hidden` | asked on every key |
+| `show_character_toggle` | none | stock 0x26CCF2 | window key: opens or closes Character |
+| `show_shop_toggle` | none | stock 0x26CD1B | the same for the shop |
+| `show_inventory_toggle` | none | stock 0x26CD41 | the same for the inventory |
+| `show_friends_toggle` | none | stock 0x26CD67 | the same for the friends list |
+| `srp_scene_fade` | per_mille: uint, loading: uint | patch 81 (`vostok/lobby_menu.rs`) | black over the 3D scene, under every panel, with a spinner |
+| `srp_lobby_state` | pick: uint, shown: uint | patch 81 | which card the lobby window frames |
+| `srp_lobby_window` | none | patch 81, its diagnostics build | opens or closes the lobby window |
+| `srp_faces` | face: uint, count: uint | patch 123 | the account's face; the Face button works only with a count above 1 |
+| `srp_offline` | none | patch 389 | the offline notice in the top bar, for good |
+| `srp_desk_open` | gun, scope, muzzle, grip, second sight, side, parts, round: uint | the desk patch (`range_desk_menu.rs`) | desk mode: every visible child of the root is hidden, the list and the workshop shown over the match (items) |
+| `srp_desk_close` | none | the desk patch | puts back what was shown |
+
+### Top bar, play and the way into a match
+
+| Path | Arguments | Sent by | Effect |
+| --- | --- | --- | --- |
+| `set_account_name` | name: String | stock 0x223895 | the name in the bar; a sign-in for rooms and for the shop's "Hide owned" box; renames the player in kept reports |
+| `set_account_money` | {generic_money, premium_money} | stock 0x223A0B | the server's silver; what shows is that with the unanswered buys and sales (items) |
+| `fill_char_info` | {points_available, points_unlocked, experience_current, experience_next_level, nickname} | stock 0x224DC9 | level and experience ring in the bar; the character window's points |
+| `set_players_online` | uint | stock 0x225F1E | count in the bar |
+| `set_games_online` | uint | stock 0x225EC4 | count in the bar |
+| `set_warning_text` | text: String, time: String | stock 0x225FCC | the maintenance notice; an empty text hides it |
+| `set_admin_text` | label: String, text: String | stock 0x228E18 | the admin notice; an empty label hides it |
+| `show_video_tutorial_link` | Boolean | stock 0x21E7BF; false at each entry of a lobby state | the link under the player panel (a replay to download) |
+| `set_disk_query` | uint | stock 0x220ACB | a number beside a disk icon; hidden at 0 |
+| `set_active_faction` | faction: uint, name: String | stock 0x225E14 | emblem and name of the player's faction |
+| `set_quest_active_faction` | faction: uint | stock 0x225D2F | the missions window's faction |
+| `set_change_name_cost` | uint | stock 0x22501E | the price in the change-name dialog |
+| `handle_nickname_validation` | ok: Boolean, name: String, message: String | stock 0x228F9B | the answer in the open change-name dialog |
+| `allow_match_making_settings` | Boolean | stock 0x220760 | greys the settings under Play |
+| `set_play_button_state` | uint 0 play, 1 leave, 2 ready, 3 not ready | stock 0x21FA45 | Play's label |
+| `set_play_button_enabled` | Boolean | stock 0x21FB0C | Play lit or grey; rooms may keep it their Leave (social) |
+| `show_match_making` | Boolean | stock 0x220700 | the search panel; false unlocks the tabs and shows the dialog layer again |
+| `set_mm_current_time` | seconds: uint | stock 0x2254BB | restarts the search clock |
+| `set_mm_search_properties` | list of {level, value} | stock 0x225644 | the three columns of the search panel |
+| `set_mm_search_range` | from: uint, to: uint | stock 0x225744 | which columns are lit |
+| `set_mm_sync_state` | text: String, leave: uint | stock 0x225345, 0x22545D; one argument at the first, two at the second | the text replaces the search panel, and the hidden interface shows. Unless `leave` is 1 a match is found: tabs lock, the open dialog closes unanswered, sound 15 |
+| `set_loading_level` | picture id: uint | stock 0x2204E6 | the loading screen with the map's picture; everything open closes |
+| `set_mm_level` | map: String, mode: String, icon: uint | stock 0x2205E2 | its title line |
+| `set_mm_description` | text: String | stock 0x220645 | its text |
+| `set_mm_percent` | uint 0 to 100 | stock 0x2209CB | its bar |
+| `show_loading_screen` | Boolean | stock 0x2203D0 | shows it, or hides it and lets the picture go. False also ends a shooting range's launch |
+
+### Notifications, invitations, results, missions, rankings
+
+| Path | Arguments | Sent by | Effect |
+| --- | --- | --- | --- |
+| `add_notification` | {label} | stock 0x220854 | a plain line in History and as a popup |
+| `add_important_message` | {type, id, sender_name, message_body, ...} by type; reputation: {faction_id, level, reputation, unlock_message}; referral: {nickname, level, reward...}; skill point: {skill_level, reward_id, reward_type, reward_amount} | stock 0x2264AC, 0x226777, 0x226B0E, 0x226D1E, 0x2270B9, 0x2767C3 | type 0 a friend request (social), 1, 3, 4 an invitation (squad, clan, clan team; social), 2 reputation level, 6 referral, 8 skill point: a notification, for 2 and 8 a dialog too. The sixth sender (0x2767C3) names only `type`; the rest of its object was not traced |
+| `remove_important_message` | id: uint | stock 0x28C616 | drops the invitation or friend request |
+| `set_daily_bonus_data` | {current_day, completed, data: list of {progress, reward_item: {dict_id, condition_or_stack, modifiers}}} | stock 0x2298B2 | kept for the next call |
+| `show_daily_reward_window` | none | stock 0x229A26 | the daily bonus dialog |
+| `show_victory_screen` | none | stock 0x283543, 0x29EDB9 | opens the results, waiting for data |
+| `fill_victory_screen` | the match's report, below | stock 0x29DAB5 | the results; also a notification |
+| `fill_victory_screen_spend_money_detailed` | rounds: list, consumables: list, repair: list | stock 0x2293BE | what the kits cost by kit; the third is always empty |
+| `fill_victory_screen_drop_item` | {dict_id, item_id, condition_or_stack, rarity_level, modifiers} | stock 0x29F3A4 | the item a drop card gave |
+| `fill_victory_screen_player` | list of kits {name, level, state, item_slots, artifact_slots, items: list of {dictId, slotId, condition_or_stack, parameters, modifiers, base_rarity_level, rarity_level}}; patch 308 adds `pocket_size` and three pocket skills | stock 0x29ED17 | another player's kits: opens the player window |
+| `add_quest` | a mission: {id, faction_id, status, proposal, quest_label, text, tasks, reward: list of {type, param, amount}, time_limit, ...} | stock 0x28DEA1 | adds it to the missions window |
+| `clear_quests` | none | stock 0x28DDF0 | empties it |
+| `set_quest_reward_multiplier` | reputation: Number, money: Number | stock 0x222E11 | scales the rewards shown |
+| `setup_level_data` | list of {faction_id, level, name, reputation} | stock 0x2237DF | names and thresholds of reputation ranks (shop and missions) |
+| `setup_player_progress` | faction: uint, level: uint, progress: uint, disabled text: String | stock 0x225CA2 | the player's reputation: the shop's locks, the missions' tabs, the bar's faction ring |
+| `shop_list.fillSellers` | list of {name, faction_id} | stock 0x221BB4 | names of the factions |
+| `ranking_set_data` | list of {place, nickname, ranking, ranking_diff} | stock 0x22744F | a page of the Players window, and the carrier of our own answers (below) |
+| `ranking_set_player` | one such row | stock 0x227681 | the player's own row |
+| `ranking_set_players_total_count` | uint | stock 0x227730 | the count of players; clamps the list |
+
+The report of `fill_victory_screen`: `match_id`, `map_name`, `game_mode`,
+`match_result`, `team1_score`, `team2_score`, `team1_param`, `team2_param`,
+`team_1_players_count`, `team_2_players_count`, `title_0_player` to
+`title_3_player` with their values, `score_components` (name, amount, money,
+experience, reputation, profile_name, profile_play_time), `statistics_score`,
+`statistics_exp`, `statistics_money`, `statistics_reputation` (with
+`faction_id`), `statistics_rating`, `players` (name, color, team, kills,
+deaths, score, rank), `dropped_item` (dict_id, value, description, penalty and
+the item's fields), `allow_drop_card`.
+
+### Calls that only feed the items side
+
+| Path | Arguments | Sent by | Effect |
+| --- | --- | --- | --- |
+| `_itemDescriptor.setItemsDictionary` | list of item descriptions | stock 0x287C55 | the item dictionary every part reads. The game sends the same list to `itemDescriptor` too (stock 0x287C35), which only the HUD has: the host drops that one |
+| `set_props_data` | list of {prop_id, prop_name, prop_icon, description, postfix, min_value, max_value, comparable, direction, mod_type, modifier_type} | stock 0x221780 | names and formats of bonuses and stats |
+| `set_items_compatibility` | list of {first_item_dict_id, second_item_dict_id} | stock 0x288924 | which round, sight or camouflage fits what |
+| `set_profile_slots_restrictions` | list of {slot_id, category_id} | stock 0x288B00 | what a kit slot takes |
+| `setup_shop_items` | list of {faction_id, level, dictId, cost} | stock 0x223421 | the shop |
+| `setup_bundle_data` | list of bundles | stock 0x228D35 | the shop's bundles |
+| `setup_inventory_data` | list of {id, dictId, faction_id, condition_or_stack, modifiers, parameters, upgrades, param, is_attached_to, rarity_level, base_rarity_level, repair_time, reroll_time}, some with our `srp_` members | stock 0x2886DB | the whole inventory |
+| `update_inventory_item` | one such row | stock 0x287DF6; patch 294 | one item |
+| `on_item_sold` | item id: uint | stock 0x229020 | a sold upgrade leaves its item |
+| `setup_player_profiles` | list of {name, level, state, hint_text} | stock 0x222179 | the three kits' tabs (0x2362E0 is the HUD's) |
+| `select_player_profile` | index: uint | stock 0x2223B0 | the active kit (0x238423 is the HUD's) |
+| `fill_player_profile_items` | {profileId, name, icon, items: list of {itemId, slotId, condition_or_stack, enabled}, item_slots, artifact_slots} | patch 199, in place of the stock call at stock 0x222A1F | the kit shown |
+| `update_profile_slots_count` | artefact slots: uint, pockets: uint | stock 0x222CD2, only when patch 199 could not give the kit whole | slot counts |
+| `set_ammo_bags_count` | uint | stock 0x2217B8, 0x222B8D | ammunition slots |
+| `set_quick_slot_size` | uint | stock 0x221810, 0x222BF1 | a pocket's units |
+| `update_player_items_weight` | 2 Numbers from the stock call, or 12 from `weight_ui_026g.c` | stock 0x2222E7, through the patch | weight and its effects |
+| `set_kit_modifiers` | 68 Numbers | `weight_ui_026g.c`, before each weight | the kit's own modifiers |
+| `enable_second_weapon` | Boolean | stock 0x2247D1 | weapon slot 2 |
+| `allow_use_two_double_handed_weapons` | Boolean | stock 0x224767 | two long weapons |
+| `set_equipment_level` | uint | stock 0x228EBB | the make-a-room form's level (social) |
+| `set_player_region` | x, y, x2, y2: uint | stock 0x21E117 | the box over the 3D character that takes a dragged item |
+| `fill_skills_properties` | list of {id, name, branch, row, column, position, icon, max_value, levels_amount, preconditions, antiskills, branch_points, description, skill_descriptions, description_2, postfix} | stock 0x2243D6 | the skill trees |
+| `fill_skills` | list of the points in each skill | stock 0x2247F5 | the player's skills |
+| `fill_skills_progress` | list of {points, total_points, name} | stock 0x224ADF | each branch |
+| `fill_item_reroll_data` | {reroll_time, regular_cost, premium_cost, modifiers} | stock 0x29F5FB | the modification window |
+| `fill_item_reroll_options` | list | stock 0x29F734 | its offers |
+| `fill_crafted_item` | {result, dict_id, rarity_level, condition_or_stack, modifiers, new_modifier} | stock 0x29F922 | the upgrade's result |
+| `setup_item_craft_prices_general` | list | stock 0x29FAFF | the upgrade's prices |
+| `exit_decal_edit` | none | stock 0x264946; patch 47 | the decal editor closes |
+
+### Calls that only feed the social side
+
+| Path | Arguments | Sent by | Effect |
+| --- | --- | --- | --- |
+| `set_channels` | list of colours | stock 0x208313 | chat |
+| `set_local_player` | name: String | stock 0x209AFA | chat |
+| `add_tab` | {id, name, channels: list, channel_to_send, closable, save_history, icon} | stock 0x209A39 | a chat tab, its window and its button in the bottom bar |
+| `remove_tab` | id: uint | stock 0x209529, 0x20957A, 0x209FC3, 0x20A09A, 0x20A171, 0x20A241 | takes them away |
+| `add_chat_message` | {tab_id, type, name, abbr, text, color} | stock 0x2091AC | a line |
+| `focus_tab` | id: uint | stock 0x209D0E, 0x209E6E | opens a tab |
+| `focus_chat` | Boolean | stock 0x209B91, 0x209D6A, 0x209EC9, 0x28C0C7, 0x28C889 | gives or takes the keys |
+| `next_tab` | none | stock 0x20890D | |
+| `previous_tab` | none | stock 0x2088E5 | |
+| `finish_typing_message` | none | stock 0x208940 | sends the line |
+| `active_tab_id` | none, returns uint | stock 0x208A35, 0x208F36; host `Query::ActiveTab` | also asked while a line is being sent, nested |
+| `set_friends_list` | list of {id, name, abbr, icon, status} | stock 0x28B8AB | friends; the count on the bottom bar's button |
+| `set_ignored_list` | list of {id, name, icon} | stock 0x28BB89 | |
+| `fill_players_search` | list of {id, name, abbr} | stock 0x28BE82 | the answer to the last search, given to whichever part asked |
+| `set_squad_player` | place: uint, name: String, id: uint, ready: Boolean | stock 0x227C50 | the movie's two further arguments are never sent |
+| `set_squad_player_type` | place: uint, type: uint, weapon dict id: uint | stock 0x222530, 0x22313B | |
+| `remove_squad_player` | place: uint | stock 0x2278FE, 0x22794F, 0x2279A0 | |
+| `set_squad_commander_mode` | Boolean | stock 0x221BF6, 0x227A03 | whether the player leads |
+| `set_clan_name` | name: String, tag: String | stock 0x2A1158 | also the tag before the name in the top bar |
+| `set_clan_window_state` | uint 0 to 4 | stock 0x2A1063 | which clan page; whether the top bar shows the tag |
+| `set_clan_players_list` | list of {id, name, rank, default_rank, level, status, online} | stock 0x2A03A5, 0x2A083B | |
+| `set_clan_progress` | 5 uint: minimum, maximum, current, players, level | stock 0x2A15C7 | |
+| `set_clan_manage_permissions` | {invite_permission, kick_permission, change_rank_permission, daily_message_permission, battle_commander_permission} | stock 0x2A141A | |
+| `set_clan_ranks` | list, free slots: Boolean | stock 0x2A0E7E | |
+| `set_clan_daily_message` | String | stock 0x2A1648 | |
+| `set_clan_reservation_enabled` | Boolean | stock 0x2A10C6 | |
+| `set_clan_creation_enabled` | Boolean | stock 0x2A0FFC | |
+| `set_clan_registration_paid` | Boolean | stock 0x2A0EF7 | |
+| `set_clan_ready_players` | ready: uint, total: uint | stock 0x2A0958 | |
+| `set_clan_creation_money_collected` | uint | stock 0x2A0F2E | |
+| `set_clan_creation_cost` | uint | stock 0x2250C9 | |
+| `handle_clan_name_validation` | ok: Boolean, name: String, message: String | stock 0x2A008B | |
+| `handle_clan_abbreviation_validation` | the same | stock 0x2A018B | |
+| `fill_clan_team` | list of {name, status, ready} | stock 0x2A18AE | the tournament window |
+| `show_clan_match_window` | one Boolean, true | stock 0x2A1921 | the movie's function takes none. AS3 refuses an extra argument, the converted panel ignores it. Which of the two players see was not established |
+
+### Sent, and nothing to do
+
+These arrive in a normal session and the movie's functions are empty (gold,
+premium, repair, the tutorial). The screen takes them and does nothing; one
+message can stand for all.
+
+`set_autobuy` (stock 0x227793), `set_premium_state` (stock 0x227F0F),
+`set_premium_store` (stock 0x228D11), `set_premium_exchange_rate`
+(stock 0x225073), `set_reroll_cost` (stock 0x224F93),
+`set_profile_cost` (stock 0x224FC9), `setup_item_craft_prices_premium`
+(stock 0x29FBBE), `setup_item_craft_chances`
+(stock 0x29FA3C), `show_squad` (stock 0x22780C),
+`set_tutorial_rewards` (stock 0x22ADC9), `show_notes_tutorial_link`
+(stock 0x22AF37).
+
+### Sent to a function this movie does not have
+
+The movie refused them and the game ignores the refusal. The host lets the
+first three pass without a trace.
+
+| Path | Sent by |
+| --- | --- |
+| `set_fps` | stock 0x2251ED |
+| `set_viewport` | stock 0x2AF4D2, to every movie |
+| `add_chat_recent` | stock 0x20936C |
+| `itemDescriptor.setItemsDictionary` | stock 0x287C35 |
+| `start_decal_edit` | stock 0x29A7E4; whether it ever runs was not established |
+| `set_premium_discount_store`, `show_premium_discount`, `show_premium_post_reward` | stock 0x28A7D6, stock 0x28AFEB, stock 0x28AA07 (premium offers, which our server never sends) |
+| `show_slide`, `show_survival_notes`, `show_tutorial_choose_name_message`, `show_tutorial_complete_message` | the tutorial's states |
+
+### Only the tutorial's states send them
+
+Every step is done from the first sign-in ([no tutorial](../no-tutorial.md)),
+so these never arrive (`remove_items_filter` also answers `skip_tutorial`,
+which the movie does not send): `highlight_element`, `highlight_inventory_items`,
+`remove_items_filter`, `questWindow.setControlsEnabled`, `enable_element` with
+any element but the two buttons, and the element paths `topMenu.questButton`,
+`topMenu.inventoryTab`, `statusPanel.playBtn`, `statusPanel.videoTutorial`,
+`statusPanel.survivalNotesBtn`, `player_profile.btnSetAmmo`,
+`player_profile.btnShowAmmo`, `player_profile.paperDoll.getSlotAt`,
+`ammoShare.getAmmoRenderer`, `questWindow.btnJoin`,
+`questWindow.getFactionButton`, `questWindow.noFactionSelected`.
+
+### Reads and bindings
+
+| Path | What | Host |
+| --- | --- | --- |
+| `root.chat` | read at stock 0x209493, then its `send_function` set to a game function | `Connection::Chat`, `skhidChat` |
+| `_root.player_profile` | read at stock 0x2218B5, then its `_relocateFunction` set | `Connection::Relocate`, `skhidMove` |
+
+### Our answers inside `ranking_set_data`
+
+The server answers our own requests with ranking rows whose `place` is in a
+reserved range; the row's `nickname` is a line of fields split at `;`.
+`PlayerRanking.fillPlayers` (`controls/PlayerRanking.as` 162) offers each batch
+to eleven readers in turn, by the first row's place. For the screen this is
+one typed router at the boundary. The order matters only for `R1;`, which two
+readers use at different places.
+
+| First place | Line | Reader | Part |
+| ---: | --- | --- | --- |
+| 2,000,000,000 and 2,100,000,000 up | `M1;` `M2;` `J1;` | `BottomPanel.matchesTake` | none: the old "Matches" tab, always hidden |
+| 2,060,000,000 to 2,079,999,999 | `S1;...` | `RoomsWindow.take` | social |
+| 2,085,000,000 | `R1;<status>` | `RangeLaunch.take` | items (`ui_model::range`) |
+| 2,090,000,000 to ..099 | `P2;L;...` with `K;` `Q;` `S;` `T;` `P;` `U;` rows | `LocalPlayerProfile.presetsTake` | items |
+| 2,094,000,000 | `N1;...` own item names | `ItemNames.take` | items |
+| 2,094,000,001 | `N2;...` names of the kits viewed next | `ItemNames.take` | the player window |
+| 2,094,000,002 | `N3;...` loadout names | `ItemNames.take` | items |
+| 2,096,000,000 | `H1;1` or other | `InventoryList.ownedTake` | items |
+| 2,097,000,000 to ..099 | face, count, what was done | `FaceChoice.take` | frame (faces) |
+| 2,097,500,000 | `K1;1` or `K1;0` | `LocalPlayerProfile.answerTake` | items: the oldest guess is answered |
+| 2,097,500,001 | `S2...` or `W2...`, 27 characters | `RerollPreview.take` | items |
+| 2,097,600,000 | a player's skills | `PlayerSkills.take` | the player window |
+| any (asked at 2,200,000,000) | `R1;<status>;<match in hex>;<size>` | `NotificationListScrollContent.replayTake` | frame (History's replay prompt) |
+| under 2,000,000,000 | a real page | the Players window | frame |
+
+### In the old movie, never called
+
+63 public functions of the document that neither the game, a patch nor the
+movie itself calls:
+
+`add_mm_player`, `add_report`, `add_squad_invite`, `apply_char_stats`,
+`apply_mm_players`, `clear_channel`, `close_system_message`,
+`create_perk_tree`, `create_perk_trees`, `fade_in`, `fade_out`,
+`fill_craft_data`, `fill_player_data`, `fill_victory_screen_match_bonus`,
+`fill_victory_screen_spend_money`, `handle_daily_message_validation`,
+`lock_paperdoll`, `name_change_answer`, `remove_highlight`,
+`remove_mm_player`, `remove_quest`, `remove_report`, `setBatteryEnabled`,
+`setPlayerInfo`, `setTDMEnabled`, `set_achievements`,
+`set_add_profile_button_enabled`, `set_add_profile_button_hint`,
+`set_admin_message`, `set_change_name_properties`, `set_char_stats`,
+`set_clan_players_required`, `set_craft_premium_cost`,
+`set_craft_regular_cost`, `set_drop_items_properties`, `set_faction_bonus`,
+`set_item_props_data`, `set_item_props_min_max_values`, `set_minimum_ammo`,
+`set_mm_average_time`, `set_mm_mode`, `set_mm_place`, `set_mm_players`,
+`set_mm_progress`, `set_mm_status`, `set_mode`, `set_ping`,
+`set_player_speed`, `set_status_message`, `set_upgrade_slots_restrictions`,
+`set_vouchers_data`, `setup_shop_data`, `show_chat`,
+`show_choose_faction_message`, `show_disk_query`, `show_loading_wheels`,
+`show_quest_selector`, `srp_desk_refused`, `start_message`,
+`switch_mm_to_def`, `switch_mm_to_loading`, `update_profile_experience`,
+`update_quest`.
+
+(`remove_highlight` is reached only from `highlight_element`.) Twelve more are
+public but called only inside the movie: `checkbox_tournament_match_clicked`,
+`handleInput`, `has_active_message`, `layerRoomsWindow`, `replacePlayerName`,
+`set_log_list` (empty), `set_player_level`, `showHistory`, `show_player_info`,
+`show_quests_toggle`, `try_buy_item`, `updateNewItems`. The last three are
+`addChild`, `addChildAt` and `setChildIndex`, overridden to keep the top layer
+on top.
+
+## Calls out
+
+The game's own list of names it takes from this movie is a table in the
+executable at 0x9C56C8 to 0x9C5884 (112 names, by `scaleform_callback`,
+0x28C2C0). Ours are read before it by the patches. The host's list is
+`METHODS` in `client-ui/src/game/lobby.rs`, plus the calls with rows and the
+two bound functions: 125 names in all. 11 of them nobody reads (last table),
+so 114 are left.
+
+Rows (`skhidMove`, `apply_profile_items`, `apply_skills`) are read by the game
+member by member, some without looking at the tag: every number in them has to
+be a whole Uint. `lobby::Row` has the members.
+
+### Of the frame
+
+| Name | Arguments | When |
+| --- | --- | --- |
+| `sound_play` | sound: uint, 0 to 6, 8 to 10, 13 to 18 | 0 click, 1 pointer on a button, 2 and 3 Play pressed and let go, 4 typing, 5 a chat line, 6 an important message, 8 backspace, 9 and 10 the ammunition panel, 13 a dialog opens, 14 a perk moved, 15 match found, 16 the squad panel, 18 sign-in |
+| `set_mouse_cursor` | cursor: uint, 1 to 13 | the pointer's shape changes: 1 arrow, 2 over a control, 6 over an input field; chat 7, 8, 9 at a window's edges; ammunition its own |
+| `subsystem_activated` | name: String | a top-menu window opened by the player |
+| `show_settings` | none | the settings button |
+| `power_off_button_click` | none | the exit button, then Yes |
+| `go_to_knowledge_base` | none | the knowledge base button, then its dialog's yes |
+| `video_tutorial_link_clicked` | none | the replay link in the bar, the History prompt's Download, a shooting range that is ready |
+| `video_tutorial_hide_clicked` | none | the replay link's X |
+| `play_button_clicked` | none | only if the rooms window does not exist: it always does, so never. Play asks rooms (social) |
+| `checkbox_tournament_match_clicked` | clan match: Boolean | the match settings: PvP or clan match |
+| `request_nickname_validation` | name: String | a second after the last letter in the change-name dialog |
+| `change_player_nickname` | name: String, 0: uint | its Accept |
+| `system_message_clicked` | id: uint, yes: Boolean | the game's yes/no dialog |
+| `system_message_ok_clicked` | id: uint | any OK box |
+| `important_message_read` | id: uint, 0 accept or 1 decline: uint, type: uint | an invitation's dialog, a friend request |
+| `buy_ok_clicked` | dict id: uint, count: uint, seller: uint, false: Boolean | the buy dialog, one item kind |
+| `buy_shop_item` | bundle id: uint | the buy dialog, a bundle |
+| `sell_ok_clicked` | item id: uint, count: uint | the sell dialog |
+| `profile_rename` | kit: uint, name: String | the rename dialog opened on a kit |
+| `close_victory_screen` | none | the results close |
+| `use_drop_card` | match: uint, voucher item id: uint | the results' card slot, or once a card bought there has come |
+| `victory_screen_request_player_data` | who: uint, match: uint | a double-click on a player of the results. Also: 0xFFFFFF01 and a match asks for its replay; 0xFFFFFF02 an account id, 0xFFFFFF03 a place in the rankings, 0xFFFFFF04 a place in the player's room ask for that player's kits |
+| `request_players_range` | start: uint, count: uint (one byte) | a page of the Players window; and every request of ours, below |
+| `change_quest_faction` | faction: uint | Join in the missions window |
+| `quest_faction_selected` | none | another faction's tab there |
+
+`request_players_range` at a reserved start (count 1 unless said):
+
+| Start | Asks |
+| ---: | --- |
+| 2,060,000,000 and up | rooms (social; the offsets are in `rooms/RoomsWire.as` and `ui_model::rooms`) |
+| 2,085,000,000 | the shooting range's state, once a second while it is being made |
+| 2,090,000,000 and up; 2,090,100,000 and up; 2,098,000,000 and up; 2,097,500,000 | loadouts, perks, skill builds, their icons, quick keys, the mark after a guessed action (items) |
+| 2,095,000,000 + 1 to 5 | that lobby picked in the lobby window |
+| 2,096,000,000, + 1, + 2 | the "Hide owned" box: ask, untick, tick (items) |
+| 2,097,000,010 + face | that face picked |
+| 2,200,000,000 | the replay asked for, once a second: 30 times, or up to 3 minutes while it is being made |
+
+`find_players` (text: String) is the player search of friends, clan, squad and
+tournament, and carries two texts of ours: `S1C;...` makes a private room,
+`SR1;...` starts the shooting range.
+
+### Of the other parts
+
+| Part | Names |
+| --- | --- |
+| items | `skhidMove` (1 to 255 rows; answers a Boolean), `apply_profile_items` (rows, at most 241), `profile_changed` (kit: uint under 3), `ammo_container_showed`, `ammo_count_updated` (uint, uint), `handle_drag_start`, `handle_drag_end` (dict id), `start_item_upgrade`, `exit_item_upgrade`, `item_reroll_opened` (item id), `drop_upgrade_item` (host, upgrade), `relocate_upgrade_item` (host, upgrade, slot), `start_decal_edit`, `cancel_decal_edit` (host, decal), `reroll_item_modifier`, `modifier_choosed` (3 uint), `craft_item` (4 uint), `apply_skills` (rows of id and value), `reroll_ok_clicked` (branch, currency) |
+| items, our patches | `srp_near_items`, `srp_near_modules`, `srp_shown_kit` (pairs of uint, the last two after a header), `srp_rename_item`, `srp_rename_loadout` (uint, String), `srp_switch_form` (uint), `srp_set_upgrade_value` (3 uint), `srp_set_reticle` (5 uint), `srp_bench_reticles` (3), `srp_inspect_reticle` (1), `srp_inspect_brightness` (1 or 2), `srp_inspect_offer` (5), `srp_inspect_reset`, `srp_end_inspection`, `srp_range_preview` (8), `srp_range_preview_exit`, `srp_desk_view` (1), `srp_desk_preview`, `srp_desk_pick` (8), `srp_desk_close` |
+| chat | `skhidChat` (text, channel, for channel 4 the tab; answers a Boolean), `chat_enter_start`, `chat_enter_cancel`, `chat_tab_close` (tab) |
+| friends, squad | `add_friend`, `remove_friend`, `add_ignore`, `remove_ignored` (id), `add_friend_name`, `add_ignore_name`, `start_friend_message`, `invite_to_squad` (name), `leave_squad`, `disband_squad`, `remove_from_squad` (id), `comment_about_user` (name, kind, sub-kind; kind 254 is the chat mute), `find_players` |
+| clan | `clan_window_opened`, `clan_members_tab_opened`, `clan_team_window_opened`, `clan_match_closed`, `create_clan`, `create_clan_team`, `leave_clan`, `leave_clan_team`, `disband_clan`, `disband_clan_team`, `oust_commander`, `request_to_join_clan_team`, `cancel_clan_registration`, `buy_clan_registration` (uint), `reserve_clan_name` (2 String), `request_clan_name_validation`, `request_clan_abbreviation_validation`, `invite_player_to_clan`, `invite_player_to_clan_team`, `remove_team_member`, `set_another_clan_team_commander`, `update_daily_message`, `clan_create_rank` (String), `change_status_clan_team_member` (String, uint), `kick_member` (uint, String), `rank_up_member`, `rank_down_member`, `clan_remove_rank` (uint), `update_invite_permission`, `update_kick_permission`, `update_change_rank_permission`, `update_daily_message_permission`, `update_battle_commander_permission` (uint, Boolean) |
+
+### Nobody reads them
+
+The movie sends these and the host lets them through, but they are neither in
+the executable's table nor in a patch. The screen does not send them.
+
+| Name | From |
+| --- | --- |
+| `subsystem_deactivated` | a top-menu window turned off |
+| `show_match_result` | a report opened from History |
+| `cancel_changes`, `accept_changes` | the reputation dialog's Close, two dialogs never shown (they are the options menu's names) |
+| `accept_decal_edit` | the workshop |
+| `on_skills_tree_selection_changed` | the character window |
+| `announce_ok_clicked`, `leave_queue`, `hide_chat_button`, `ask_join_game`, `cancel_player_clan_ivite` | dialogs and buttons, most never shown |
+
+CLIK's own `__handleEvent` is dropped by the host. The executable's table also
+has 20 names this movie never sends (gold, premium, repair, the store, the
+tutorial, and names the game queues for itself).
+
+## Parts
+
+Sizes are lines of ActionScript, then of the converted file. A symbol's
+linkage name is the class the document makes.
+
+The document puts everything in the root, scaled by the stage's width / 1920
+below an aspect of 1.85, else by its height / 1080. Over the root's children
+is one layer at the stage's own scale: messages and full-screen covers, then
+transient windows, then the corner buttons, item cards, the dragged icon and
+tooltips. `setlayout` (4573) anchors each window: 123 units from the top and
+112 from the right for the inventory, character, missions and clan windows;
+the kit panel 112 from the left; results and rankings in the middle; the two
+notification lists at the bottom right.
+
+### 1. Shell: layers, windows, Esc and keys
+
+- Shows: nothing of its own but black, the spinner, the "connection" clip and
+  the fade.
+- From: `LobbyMenu.as` (layers 497-572, windows 831-946, Esc 3148-3249, window
+  keys 3252-3347, sync 3091-3140, layout 4573-4775, scene fade 4859-4913,
+  hidden interface 5078-5143, keys 5145-5211), `controls/Modals.as` 121,
+  `controls/Transient.as` 283, `controls/UIWindow.as` 121,
+  `managers/SubsystemManager.as` 36, `MainScene.as` 123.
+- Converted: `lobby_menu/symbols.rs` 10339-21618 and 21837-21992,
+  `lobby_menu/controls.rs` 26618-26766, 43089-43569, 43571-43749,
+  `lobby_menu/managers.rs` 3-63.
+- In: the first table of "Calls in", but `srp_faces`, `srp_offline`,
+  `srp_lobby_*`, and the two desk calls (items).
+- Out: `sound_play` 18, `subsystem_activated`, `set_mouse_cursor`.
+- Art: `BackBlack`, `LoadingIndicator`, `SrvSyncClip`.
+- Rules: [Esc](../esc.md), [transient windows](../transient-windows.md),
+  [the hide key](../hide-ui-key.md), [lobby keys](../lobby-keys.md) (R rooms,
+  Enter Play). A window is one of Character, Inventory, Shop, Clan, Rooms,
+  Players, Missions, or none; the results replace it. Any of them closes the
+  one before.
+- Dead: `highlight_*` and `SpriteHighlight` (tutorial), `_front_container` and
+  `_top2_container` (always empty), `FadeBackground` with `fade_*`,
+  `LoadingWheelsShared` with `show_loading_wheels`, `BackWhite`,
+  `get_temp_players`, the M key, `onProfileIndexChange`, `showIM`,
+  `toggleInvites`, `getItemTopParent`.
+
+### 2. Top bar
+
+- Shows: the player's name with the clan tag, level (a badge from 100), the
+  experience ring, silver, a clock while an answer is awaited, the Lobby, Face
+  and knowledge base buttons; seven tabs; Play with the match settings' arrow;
+  players and games online; the faction's emblem and progress; exit and
+  settings; under it the offline, replay, maintenance and admin notices.
+- From: `controls/StatusPanel.as` 1016, `controls/TopMenu.as` 483,
+  `controls/OfflineNotice.as` 102, `buttons/TabToggleButton.as` 138,
+  `buttons/ButtonClickPlay.as` 223, `buttons/ButtonQuestFaction.as` 134,
+  `controls/ProgressIndicator.as` 218, `controls/PanelButton.as` 127,
+  `face/FaceButton.as` 39, `controls/LevelInsignia.as` 35,
+  `player/ReasonsTip.as` 279, `top_fla/topPanelLeftContainer_56.as` 213,
+  `top_fla/top_panel_right_78.as` 99.
+- Converted: `lobby_menu/controls.rs` 39200-41320, 42309-43087, 30387-30623,
+  34756-35108, 31021-31215, 25703-25822; `lobby_menu/buttons.rs` 4113-4309,
+  464-779, 1972-2262; `lobby_menu/player.rs` 12535-13131; `lobby_menu/face.rs`
+  3-60; `lobby_menu/top_fla.rs` 557-1080.
+- In: `set_account_name`, `set_account_money`, `fill_char_info`, the online
+  counts, notices, faction, `set_change_name_cost`, `set_play_button_*`,
+  `set_sybsystem_enabled`, `setup_player_progress`, `set_clan_name`,
+  `set_clan_window_state`, `srp_offline`, `enable_element`.
+- Out: `show_settings`, `power_off_button_click`, `go_to_knowledge_base`,
+  `video_tutorial_*`.
+- Art: `SrvTopMenuContainer`, `SrvTopMenu`, `SrvTopMenuBar`, `SrvTopPlayBtn`,
+  `LabelMaintenceTops`, `LabelMaintenceTopsAdmin`, `League028Newcomers` to
+  `League028Legendary`, `LobbyMenu_TopPanelIcons`. The Rooms tab's icon and
+  the clock are drawn in code.
+- Play and the Rooms tab are driven by the rooms window every frame
+  (`showRoomsPlay` 900, `followClanTab`, `paintRoomsTab`). The screen should
+  take them as state: what Play is (the game's, Leave room, Leave queue, In
+  squad), whether it can be pressed, and why not.
+- Dead: the gold box and its button, `panel_message` and its announcement,
+  `panel_ping_block`'s value, `setProfileCost`, `setupProfiles`,
+  `selectProfile`, the daily strip's button, `notesTutorial`. The shop tab's
+  count of new items is live: it shows when a faction rank unlocks some.
+  Whether `panel_time_block`, `panel_ping_block` and `panel_message` still
+  draw something was not established.
+
+### 3. Match settings and the search panel
+
+- Shows: under Play, the PvP, Player vs Bots, PvE, clan and training rows; in
+  the middle of the bar, the search clock, three level columns, or the text
+  of a found match.
+- From: `gsearch/MatchMakingSettings.as` 289, `gsearch/LobbyGameSearch.as`
+  332, `top_fla/` sections 126, 126, 68, 68, `buttons/CheckBoxIcon.as` 59,
+  `controls/UnfocusedCheckBox.as` 99.
+- Converted: `lobby_menu/gsearch.rs` 1171-1880 and 502-1169,
+  `lobby_menu/top_fla.rs` 3-273, 355-527, 1124-1216.
+- In: `allow_match_making_settings`, `show_match_making`,
+  `set_mm_current_time`, `set_mm_search_*`, `set_mm_sync_state`.
+- Out: `checkbox_tournament_match_clicked`. Player vs Bots opens the rooms'
+  form (social).
+- Art: `SrvTopMatchSelection`, `ColumnSearchProgress`.
+- The panel is not shown to a room's member: rooms decide (`hidesSearch`).
+  Whether any player still sees the columns was not established.
+- Dead: `leaveQuenue`, `averageTime`, `setPlace`; the ranked, tournament,
+  charge, team, PvE and training boxes do nothing when pressed.
+
+### 4. Bottom bar
+
+- Shows: Friends with the count online, the chat tabs with arrows when they do
+  not fit, History.
+- From: `controls/BottomPanel.as` 1694, of which about 250 live (203-208,
+  293-445, 1640-1694), `controls/ButtonBarBottom.as` 279,
+  `buttons/BottomTab.as` 233, `buttons/ButtonFriends.as` 64.
+- Converted: `lobby_menu/controls.rs` 3-3140 and 3142-3701,
+  `lobby_menu/buttons.rs` 3-327 and 805-922.
+- In: `add_tab`, `remove_tab`, `next_tab`, `previous_tab`, `set_friends_list`,
+  `add_notification` (History's button is grey until the first).
+- Out: `chat_tab_close`.
+- Art: `SrvBottomPanel`, `ButtonChatTabBottom`.
+- Dead: the whole "Matches" tab and window (210-262 and 446-1634, its tab is
+  always hidden), `barInvites` (only `add_squad_invite` fills it), `debugLine`.
+- It also makes the rooms window (`makeRoomsWindow`); a screen makes it from
+  the shell.
+
+### 5. Dialogs
+
+- Shows: one dialog at a time over black, the next one after it; a tenth of a
+  second of growing and fading in and out.
+- From: `controls/Message.as` 364 and `messages/` 4,008, with `controls/SilverPrice.as`
+  75 and `buttons/DailyDropRenderer.as` 121; of these `MessageCraftItem` 687 and `MessageRerollItem`
+  592 are the items side's.
+- Converted: `lobby_menu/controls.rs` 25967-26616, `lobby_menu/messages.rs`,
+  `common/messages.rs`.
+- The document registers 24 names. What each is:
+
+| Name | Class, lines | Opened by | State |
+| --- | --- | --- | --- |
+| `apply` | `MessageApply` 199 | exit, links, closing a clan match, a replay, the range, an item already owned | live |
+| `ok`, `debug` | `MessageBox` 88 on `MessageNoClose` 94 | refusals; the game's own texts | live |
+| `ask_system_message` | `MessageApplyExternal` 33 | the game's yes/no | live |
+| `change_name` | `MessageEnterName` 258 | the pen beside the name | live |
+| `rename` | `MessageRename` 155 | a kit, a loadout, an item | live |
+| `ask` | `MessageAsk` 418 | every purchase (`try_buy_item`, `LobbyMenu.as` 2661) | live |
+| `asks` | `MessageAskSell` 155 | every sale | live |
+| `askr` | `MessageAskRelocate` 43 | a stack dragged into a slot (items) | live |
+| `invite` | `MessageAskInvite` 94 | an invitation in the list | live |
+| `message_unlock_rank` | `MessageFactionRank` 120 | a reputation level; its notification | live |
+| `message_unlock_level` | `MessagePlayerRank` 79 | a player level | live |
+| `daily_reward` | `MessageDailyReward` 118 | `show_daily_reward_window` | live |
+| `player_info` | `MessagePlayerInfo` 142 | the results, the rankings, rooms | live; holds a kit panel and a skill window (items) |
+| `upgrade_item` | `MessageRerollItem` 592 | the item's menu | items |
+| `craft` | `MessageCraftItem` 687 | made directly, not as a message | items |
+| `quest_message` | `MessageQuestInfo` 40 | a mission's notification | not established: the popup's test compares a class with a number, History's asks for a type 3 |
+| `sync` | `SyncClip` 28 | made directly by `show_sync` | not a message |
+| `anno`, `no_faction`, `exit`, `char`, `noclose`, `message_unlock` | 54, 32, 118, 128, 94, 113 | nothing that runs | dead |
+
+- `quest_selector` is asked for and never registered: dead.
+- In: `show_system_message`, `handle_nickname_validation`,
+  `add_important_message`, `set_daily_bonus_data`, `show_daily_reward_window`,
+  `fill_victory_screen_player`, `set_mm_sync_state` and `set_loading_level`
+  (close it unanswered).
+- Out: as in the table of the frame's calls.
+- Art: `MessageSmallBackground`, `CloseButtonDef`, `SrvButtonSkinned`,
+  `OptionStepperBtn`, `SrvCostLabelShared`, `ContextPattern`,
+  `SrvMessageEnterName`, `SrvMessageEnterNamePlayer`, `SrvMessageInvited`,
+  `SrvMessageFactionRank`, `MessageLevelUnlocked`, `SrvMessageDailyReward`,
+  `SrvMessagePlayerProfile`.
+- Rules the queue keeps: a forced dialog hides the one shown and that one
+  comes back; while the results are up dialogs wait, except a refusal, which is
+  drawn over them; one that cannot be closed now ignores Close and Esc.
+
+### 6. Notifications and History
+
+- Shows: popups at the bottom right that go by themselves; History, the same
+  lines kept, with a replay button on a match's.
+- From: `controls/NotificationList.as` 397,
+  `controls/NotificationListScrollContent.as` 1514,
+  `controls/ScrollContent.as` 420, `buttons/ButtonNotification*.as` 451 without
+  the unused `ButtonNotification.as`.
+- Converted: `lobby_menu/controls.rs` 26768-27479, 27481-30318, 37243-37974;
+  `lobby_menu/buttons.rs` 1137-1844.
+- In: `add_notification`, `add_important_message`, `fill_victory_screen`,
+  `show_system_message` (`quest_message`), `ranking_set_data` (`R1;`).
+- Out: the replay's ask and polls, `video_tutorial_link_clicked`.
+- Art: `SrvNotificationList`, `SrvNotificationListSC`,
+  `NotificationRendererSkinned`, `NotificationQuestRendererSkinned`,
+  `NotificationInvitedRewardRenderer`, `NotificationMatchRenderer`,
+  `FactionRankNotif`, `PlayerRankNotif`.
+- A notification is one of plain, mission, referral, match, reputation, level.
+  5 s on the screen, 15 s for missions, levels, reputation and referrals; a press anywhere else sends them away;
+  their clocks stop under the results. The replay prompt has its states
+  already: asking, being made (with a place in the line), ready, ended,
+  started.
+- History finds and moves the rows' unnamed children by size
+  (`historyWiden`, `historyRing`): a screen draws a row 100 units wider.
+- Dead: about 230 lines of `REPLAY_DEMO` (off), `clear`'s caller path,
+  `ButtonNotification.as`.
+
+### 7. Results
+
+- Shows: victory or defeat with the score, four best players, both teams, the
+  rewards by row and column, the dropped item and its chance, the drop card.
+- From: `controls/VictoryScreen.as` 1564, `controls/PlayerList.as` 474,
+  `controls/PlayerListRenderer.as` 224, `controls/TipVictoryScreenColumns.as`
+  99, `item/ItemRendererReward.as` 99, `vs_fla/` 265.
+- Converted: `lobby_menu/controls.rs` 43878-47056, 31643-32363, 32365-32692,
+  42099-42307; `lobby_menu/item.rs` 4166-4329; `lobby_menu/vs_fla.rs`.
+- In: `show_victory_screen`, `fill_victory_screen*`, `setup_inventory_data`
+  (the cards owned), `show_system_message` (a card refused).
+- Out: `close_victory_screen`, `use_drop_card`,
+  `victory_screen_request_player_data`, `add_friend_name`, `add_ignore_name`,
+  `comment_about_user`; `buy_ok_clicked` through the buy dialog.
+- Art: `SrvVictoryScreenReskin`, `VSScrollingList`, `VSPLayerListRenderer`,
+  `SrvColumnsTip`, `InventoryItemHint`.
+- States: closed; waiting for the report; a report shown, live or from
+  History. The card slot: none allowed, open, buying, held, asked, done with
+  its item. Three modes rank all players in one list with their own score
+  (`PlayerList.ranked`, `held`, `ladder`).
+- Dead: premium pieces, `setDropUnlockPositions`, `setSpendMoney`, `setBonus`, Share and Save, the repair and
+  ammunition rows, the rating score.
+
+### 8. Missions
+
+- Shows: the factions' tabs, a faction's description with Join, the active
+  faction's missions with time left, tasks and rewards.
+- From: `controls/QuestWindow.as` 781, `controls/QuestItemRenderer.as` 251,
+  `controls/ReputationRenderer.as` 110, `controls/TaskRenderer.as` 49,
+  `lobby_quest_fla/questContent_7.as` 110; the reputation numbers from
+  `controls/GangShop.as` `draw` (items).
+- Converted: `lobby_menu/controls.rs` 35631-37063, 35110-35629, 37065-37241,
+  41552-41619; `lobby_menu/lobby_quest_fla.rs` 31-205.
+- In: `add_quest`, `clear_quests`, `set_quest_active_faction`,
+  `set_quest_reward_multiplier`, `setup_level_data`, `setup_player_progress`,
+  `shop_list.fillSellers`.
+- Out: `change_quest_faction`, `quest_faction_selected`,
+  `subsystem_activated` (`Quests`).
+- Art: `SrvQuestWindowSkinned`, `SrvScrollingListQw`, `SrvQuestItemRenderer`,
+  `SrvQuestFactionTab`, `SrvQuestItemInfo`, `LobbyMenu_FactionItemIcons`.
+- Its `y` setter also moves the squad list (`QuestWindow.as` 512): the layout
+  should own that.
+- Dead: `dummy` and `onAddQuestClick` (a test form), proposals, `updateQuest`,
+  `removeQuest`, `setControlsEnabled`, the external renderer,
+  `quest/QuestList.as` 158 and `quest/QuestListRender.as` 73.
+
+### 9. Players (rankings)
+
+- Shows: the top 100 and "my place", each player's favourite weapon, the count
+  of players, the player's own row.
+- From: `controls/PlayerRanking.as` 493, `controls/RankingItemRenderer.as`
+  158, `controls/FavouriteWeapon.as` 23.
+- Converted: `lobby_menu/controls.rs` 32921-33898,
+  `lobby_menu/controls/favourite.rs`.
+- In: the three `ranking_*` calls. Out: `request_players_range`,
+  `victory_screen_request_player_data` and the social calls of its right-click
+  menu (`LobbyMenu.showPlayerInfoMenu`, 5312, shared with rooms).
+- Art: `SrvPlayerRanking`, `SrvScrollingList`, `SrvRankingRenderer`,
+  `SrvRankingRendererPlayer`, `SvButtonWide2`.
+- `ranking` is the kills with the favourite, `ranking - ranking_diff` its dict
+  id.
+- A page is matched to a request only by order (`_requestList`), so an answer
+  to anything else that reached it would shift every later row.
+- Dead: the clan ranking button, the change of rating.
+
+### 10. Loading screen
+
+- Shows: the map's picture between two bands, the map, mode and its icon, a
+  text, the bar.
+- From: `gsearch/LobbyGameLoad.as` 235, `rooms/MapPictures.as` 49,
+  `Picture.as` 61, `SrvGameModeIcons.as` 89.
+- Converted: `lobby_menu/gsearch.rs` 3-500, `lobby_menu/rooms.rs` 595-685,
+  `lobby_menu/symbols.rs` 31014-31148.
+- In: `set_loading_level`, `set_mm_level`, `set_mm_description`,
+  `set_mm_percent`, `show_loading_screen`; the room's mode variant (social).
+  Out: none.
+- Art: `SrvLobbyGameLoad`, `LoadingTop`, `LoadingBottom`, the pictures of
+  `MapPictures` (JPEG bytes, decoded only while shown), `SrvGameModeIcons`.
+- Dead: every player and status setter.
+
+### 11. Lobby and face windows
+
+- Shows: cards with a picture and a name; the chosen one framed gold.
+- From: `rooms/CardWindow.as` 229, `lobbypick/LobbyWindow.as` 92,
+  `face/FaceWindow.as` 143, `face/FaceChoice.as` 168. They draw with
+  `rooms/RoomsLook.as` (social).
+- Converted: `lobby_menu/rooms.rs` 8-496, `lobby_menu/lobbypick.rs`,
+  `lobby_menu/face.rs`.
+- In: `srp_lobby_state`, `srp_lobby_window`, `srp_faces`, `ranking_set_data`
+  (faces). Out: `request_players_range`.
+- Art: `SrpLobbyRoom`, `SrpLobbyBasement`, `SrpLobbyBunker`, `SrpLobbyHangar`,
+  `SrpLobbyChapel`, `SrpFace0` to `SrpFace9`.
+
+### 12. Right-click menu
+
+- `controls/SrvContextMenu.as` 339, `controls/ContextList.as` 116; converted
+  `lobby_menu/controls.rs` 38226-38905, 4255-4446. Art: `ContextMenuLobby`,
+  `SrvContextList`, `ButtonBarContext`, `ContextPattern`.
+- Eight classes open it: the document (a kit's tab, a player of the rankings
+  or of a room), results, inventory, chat, a friend's row, a squad member's
+  row, clan management, the tournament.
+- One submenu level, opened by the pointer. Closes on a press outside, the
+  wheel, Esc, and with the window it was opened for. An entry can be added
+  while it is open (`addItem`, a friend's room).
+
+### 13. Tooltips
+
+- `scaleform/clik/controls/ToolTip.as` 289 and the renderers
+  `controls/TextTipRenderer.as` 74, `TextTipRendererSized.as` 44,
+  `TextTipRendererData.as` 17, `ProfileTipRenderer.as` 49,
+  `ItemTipRenderer.as` 24, `TipVictoryScreenColumns.as` 99. Converted:
+  `lobby_menu/controls.rs` 41808-42307, 34648-34754, 24971-25002;
+  `ToolTip` itself is `panels/src/tooltip.rs`.
+- Named in code 58 times: `SrvProfileTipRenderer` 18,
+  `SrvProfileTipRendererStyled` 18, `SrvTextHintRenderer` 15, five others
+  seven times.
+- Weight and perk tips have their own renderers (items).
+
+### 14. Item card
+
+- Shows: an item's name, level, stats, bonuses and comparison, beside a list
+  row, a kit slot, a round, an attachment or the results' item. Two at once
+  when compared.
+- From: `controls/ItemInfoRenderer.as` 762, `controls/ItemCompare.as` 606,
+  `controls/DiffIndicator.as` 266, `controls/LabelDiffIndicator.as` 280,
+  `controls/ButtonBarDynam.as` 125, `controls/FixedText.as` 233,
+  `item/WeaponDetails.as` 454, `item/ItemDetailsView.as` 131,
+  `item/ModificationRolls.as` 373 and smaller ones. Placing and timing are the
+  document's (`LobbyMenu.as` 1322-1721): 0.3 s of rest before it is built, 0.4 s
+  to reach its bonus lines after leaving the row, 0.2 s of fading.
+- Converted: `lobby_menu/controls.rs` 22339-24279, 20035-21397, 4448-4852,
+  25064-25701; `lobby_menu/item.rs`.
+- Shift shows all rows, Ctrl plain colours, Alt the values in a match.
+- Art: `InventoryItemHint`.
+- It is used by the frame, the items side and the results. This note takes it
+  as one package of its own so that nobody writes it twice.
+
+### 15. Shared data
+
+- Labels: `data/LocalizationData.as` 122 (host side `client-ui/src/ui/labels.rs`).
+- Item dictionary: `data/ItemDescriptor.as` 113, `data/PropertiesDescriptor.as`
+  71, `data/ItemData.as` 285, `item/ItemFactory.as` 656.
+- Icon sheets: `data/IconContainer.as` 101 with 16 sheets cut in
+  `LobbyMenu.parseSpriteSheets` (4688): `LobbyMenu_CamoIcons`,
+  `LobbyMenu_CamoIconsBig`, `LobbyMenu_AmmoIcons`, `LobbyMenu_DecalsIcons`,
+  `LobbyMenu_BundleIcons`, `LobbyMenu_VoucherIcons`, `LobbyMenu_WeaponIcons`,
+  `LobbyMenu_EquipmentIcons`, `LobbyMenu_ModifierIcons`,
+  `LobbyMenu_ProfileIcons`, `LobbyMenu_TopPanelIcons`,
+  `LobbyMenu_FactionIcons`, `LobbyMenu_FactionIconsBig`,
+  `LobbyMenu_FactionItemIcons`, `LobbyMenu_FilersIcons`,
+  `LobbyMenu_FilersOverIcons`.
+- The account as the parts read it: the static fields of
+  `controls/PlayerInfo.as` 319 (nickname, silver, level, clan state, squad,
+  pockets, vouchers).
+
+## Controls
+
+Counts are of the whole lobby: typed fields in the classes plus `new` in code,
+with subclasses. "Family" is the number of classes derived from the control.
+Fields the art places without a name are not in them, and
+the places do not add up to the total where a field sits in a symbol's own
+class that several parts use.
+
+| Control | Fields + new | Family | Lines | Where |
+| --- | ---: | ---: | ---: | --- |
+| `Button` | 224 + 25 | 215 | 881 | everywhere: top bar 36, clan 33, messages 33, workshop 28, inventory 23, missions 9, ammunition 9, friends and squad 8, bottom bar 8, kit 7, results 7, character 6 |
+| `ToolTip` as the base of buttons and slots | 270 + 37 | 255 | 289 | everywhere |
+| `ButtonBar` (tabs, bonus lines) | 28 + 2 | 14 | 632 | inventory 7, missions 4, messages 3, item card 3, bottom bar 2, one each in clan, character, chat, kit, squad, menu, top bar, rankings |
+| `ScrollingList` | 18 | 17 | 585 | clan 5, missions 3, friends and squad 3, results 2, rankings 1 |
+| of these `ScrollingListSmooth` | 10 | 9 | 714 | clan 4, missions 2, friends and squad 2 |
+| of these `ScrollingListSmoothDynam` (rows of own height) | 5 | 6 | 227 | missions 2, clan 1, squad 1 |
+| `TileList` | 4 | 7 | 767 | inventory 2, the reputation dialog 1 |
+| `ScrollBar` | 5 | 3 | 341 | inventory, workshop, squad invites |
+| `ScrollContent` (own, for History) | 1 | 0 | 420 | notifications |
+| `TextInput` | 14 + 2 | 9 | 632 | clan 4, chat 3, messages 3, inventory 2, friends 1; rooms draws its own |
+| `TextArea` | 2 | 2 | 441 | clan's message, chat history |
+| `StatusIndicator` (progress) | 11 | 14 | 113 | top bar 2, results 2, clan, character, item card, kit |
+| `NumericStepper` | 4 + 1 | 7 | 372 | the buy and sell dialogs, a clan's payment, ammunition |
+| `Slider` | 2 | 4 | 358 | ammunition only |
+| `DragSlot` | 19 + 2 | 15 | 277 | workshop 11, kit, craft window, the box over the character |
+| `Label` | 2 | 4 | 283 | ammunition |
+| `ListItemRenderer` | rows | 58 | 87 | rows of every list |
+| `DropdownMenu` | 0 | 3 | 433 | none: nothing opens one since the match settings lost theirs. Not ported |
+| `ButtonGroup` | 0 | 0 | 186 | inside `ButtonBar` only |
+| `TopMenuBar` | by linkage | 1 | 258 | the top tabs |
+| Check box | a `Button` that toggles | 4 | 42 to 100 | match settings, inventory, filters, craft and modification windows |
+
+What one typed control has to do, from what the parts rely on:
+
+- **Button.** Up, over, down, disabled, and the same four selected (frames
+  `up`, `selected_up` and so on; a missing selected frame falls back to the
+  plain one). Three behaviours: `ButtonOver` and `ButtonClick` return to up
+  or over after a press and play sound 1 on entering and 0 on letting go;
+  Play plays 1, 2, 3; plain ones are silent. A disabled `ButtonClick` still
+  shows its tip; a disabled Play takes no pointer, so its reasons are a tip on
+  a box laid over it (`ReasonsTip`). A click counts
+  when pressed and let go on it, with the left button; the right button and a
+  double-click are for the part that asks for them. `toggle`, `selected`, a label
+  centred in its field, a label that sizes the button. Focus does not change
+  its look in most of them. Enter presses a focused one.
+- **Tabs.** One or none chosen; a tab can be locked; keys left and right (or
+  up and down) move the choice; the chosen index can be set without counting
+  as the player's act (`setByUser`). The bottom bar's scroll by one with two
+  arrows when they do not fit.
+- **Lists.** Rows made once and refilled; the wheel moves one row a notch
+  whatever its size; the smooth kind slides 0.5 s with a strong ease-out (0.25 s
+  without a scroll bar), in steps of a twentieth of a row; a held thumb moves
+  freely; keys move the choice; a row can be right-clicked, double-clicked and
+  dragged. The wheel acts once a frame (`onMouseFnx`, `LobbyMenu.as` 4653).
+- **Scroll bar.** Arrows one step, the track one step, a thumb sized by the
+  page and at least 10 units, hidden or grey when everything fits.
+- **Text input.** A grey default text while empty and without the keys; a
+  length limit; select all on open; sounds 4 and 8 while typing; caret,
+  selection, copy, cut and paste by the host's clipboard. The game asks
+  `is_typing` on each key, before the movie sees it. Esc first takes the keys
+  away.
+- **Tooltip.** One at a time, 0.3 s after entering, 20 units right and below
+  the pointer, turned to the other side at the screen's edge, scale never
+  under 1; never during a drag; gone when the pointer leaves or the control
+  does. Texts are styled (below), some in rows and columns.
+- **Dialog.** The queue of part 5. Enter accepts, Esc cancels.
+- **Menu.** Part 12.
+- **Drag and drop.** One dragged picture over everything, start and end told
+  to every target, the target lit; the game is told by `handle_drag_*`.
+  12 files use it, all on the items side; the frame gives the layer. It and
+  the slider are written with that side.
+- **Tweens.** 57 lines in 21 files, besides the lists: place, scale and alpha
+  over 0.1 to 1 s, some with a delay, ease-out strong or none; starting one on the same thing
+  replaces the last. `delayedCall` is used as a timer.
+- **Timelines.** Spinners and the level ring play frames; most other clips are
+  sets of still frames chosen by number or label.
+- **Text.** Styled spans (`current`, `highlight`, `highlight_big`, `blue`,
+  `yellow`, `gray`, `beige`, `beige_bright`, `descr`, `gold`, `small`,
+  `green`, `red`, `white`, `gray_highlight`, a weight warning: colours and two
+  sizes, `LobbyMenu.init` 950-1005) in 18 classes; user text inside is escaped.
+  60 classes let a field grow to its text and lay out by `textWidth` and
+  `textHeight`. `FixedText` shrinks or scrolls a name that does not fit.
+  Text centred vertically in ten classes. Drop shadows on code-made fields.
+- **Layout.** Anchors to the stage (`setlayout`) and, inside the top bar, the
+  bottom bar and buttons, parts held to the left, right or middle
+  (16 classes). Positions of windows are rounded to whole pixels.
+
+## Typed state that exists
+
+`client-ui/model` for this movie:
+
+- `Lobby { range: range::Launch }`: the per-lobby owner.
+- `range`: the shooting range's launch (`Event`, `Action`, `Answer`,
+  `Request`, `PAGE` 2,085,000,000). Used by
+  `lobby_menu/range/range_launch.rs`.
+- `rooms`: requests, PIN, offers, polls, creation, the schedule of questions
+  (`rooms.rs`, `rooms/offer.rs`, `rooms/schedule.rs`), with the ranges `FIRST`
+  to `LAST`. Used by `lobby_menu/rooms/requests.rs` and `offer.rs`.
+- `slots::Slot`: the kit's slots by number, from `lobby_menu.rs`.
+- In the host: `game/lobby.rs` (`Move`, `Row`, `Kind`, the closed list of
+  calls out), `game.rs` (`Channel`, `TabId`), `screen.rs` (`Query`, `Answer`).
+
+Nothing typed exists for the frame itself: windows, Esc, the dialog queue,
+notifications, the replay prompt, results, missions, the ranking pages, the
+top bar's Play. `kit`, `settings`, `video`, `performance`, `languages` and
+`choice` are other movies'.
+
+## Tests that exist
+
+In `client-ui/tests/movies.rs`, on the movie players have (they need the
+mounted archives):
+
+| Test | What it exercises here |
+| --- | --- |
+| `mounted_movies` (2626) | the lobby from its first frame: labels before sign-in, locked tabs, `set_fps`, the settings button by pointer and one `show_settings`, `get_mouse_over`, results opened, filled with a report and closed, exit with No and Yes, the interface hidden and shown by Esc, the two corner buttons moved out and back |
+| its helpers `lobby_icons`, `weight_warning`, `weight_tooltip`, `ammunition`, `lobby_skill_picker`, `lobby_rooms`, `skill_rows` | icon sheets, a tooltip's timer, and the other sides' parts; `skill_rows` also answers `Query` and carries a move out |
+| `lobby_chat` (1440), `scrolling_chat` (1323) | chat; the right-click menu by button; a nested `active_tab_id` |
+| `room_pin_press` (4120) | rooms; keys and typing under polls |
+| `shooting_range` (4580) | the range's dialog, polls and results closed at once; a small item dictionary, inventory and kit that can be reused |
+
+`tests/support/compare.rs` runs one script (`Step`: a call, a set, the clock,
+input, a new size) on the panels and on a screen in work, and compares answers,
+calls out and pixels, over the whole picture or one `Region`: a part can be
+proven before the ones around it exist. `Stage::controls` names points of the
+lobby (Settings, Power, the tabs, Confirm, Cancel, CloseResults, MatchSettings,
+VersusBots, Friends, Notifications, ContextMenu...).
+
+Several of them call functions the game never does (`lock_paperdoll`,
+`show_chat`) or read members by name: a screen's test sends
+`set_sybsystem_enabled` and `show_match_making` instead of the first. No test covers
+notifications, missions, the ranking pages, the loading screen, the cards, the
+replay prompt or any dialog but exit.
+
+`client-ui/src/game/lobby.rs` has three tests of the calls out.
+
+## Work packages
+
+Lines: ActionScript to read, Rust to write (an estimate from the size of the
+live code; no lobby part is converted to a screen yet, so the ratio is a
+guess). "Compare" is at 1280 x 720 and 1920 x 1080 with `compare.rs`; regions
+are in the lobby's units (1920 wide). The native lobby is built beside the
+panels and mounted only when all three sides are in: a movie has one program.
+
+| Id | Covers | Read | Write | Depends on |
+| --- | --- | ---: | ---: | --- |
+| `F-C1` | pointer, press, hover, focus, wheel and keys for screens; `Button`, check box; sounds and cursor as typed actions | 2,600 | 1,200 | the scene |
+| `F-C2` | text for screens: styled spans, growing fields, fitted names, shadows, labels by key | 1,000 | 900 | `F-C1` |
+| `F-C3` | tweens and timers on the movie's clock; layout by anchors, rounded | 2,200 | 700 | the scene |
+| `F-C4` | lists: rows, choice, wheel, keys, smooth scrolling, rows of own height, scroll bar | 2,800 | 1,200 | `F-C1`, `F-C3` |
+| `F-C5` | tabs (`ButtonBar`, top tabs, bottom tabs with arrows, bonus lines) | 1,300 | 600 | `F-C1`, `F-C2` |
+| `F-C6` | text input, stepper | 1,300 | 800 | `F-C1`, `F-C2` |
+| `F-C7` | tooltips and their renderers, the reason over a disabled button | 900 | 600 | `F-C1`, `F-C2`, `F-C3` |
+| `F-C8` | tiles (`TileList`, the smooth one of the inventory) | 1,600 | 600 | `F-C4` |
+| `F-S1` | the closed set of messages for the whole movie, parsed; the router of `ranking_set_data`; calls out as a typed enum; queries | 1,500 | 1,400 | this note and the other two |
+| `F-S2` | shell: scale, layers, windows, Esc stack, transient windows, keys, hidden interface, sync, scene fade | 1,500 | 1,200 | `F-S1`, `F-C1`, `F-C3` |
+| `F-D1` | shared data: item dictionary, bonus names, icon sheets, the account | 1,600 | 900 | `F-S1` |
+| `F-P1` | top bar with notices | 2,850 | 1,400 | `F-S2`, `F-C5`, `F-C7`, `F-D1` |
+| `F-P2` | match settings and search panel | 1,200 | 600 | `F-P1` |
+| `F-P3` | bottom bar | 850 | 450 | `F-S2`, `F-C5` |
+| `F-P4` | dialogs: the queue, `apply`, OK, the game's yes/no, rename, change name, daily bonus | 1,750 | 1,200 | `F-S2`, `F-C3`, `F-C5`, `F-C6` |
+| `F-P5` | dialogs: buy, sell, move a stack; invitation, reputation, level | 1,100 | 1,000 | `F-P4`, `F-C8`, `F-D1` |
+| `F-P6` | notifications, History, the replay prompt | 2,800 | 1,300 | `F-P4`, `F-C4` |
+| `F-P7` | results | 2,850 | 1,500 | `F-S2`, `F-C4`, `F-C7`, `F-P5` (a card bought), `F-P10` |
+| `F-P8` | missions | 1,500 | 900 | `F-S2`, `F-C4`, `F-C5`, `F-D1` |
+| `F-P9` | Players window | 700 | 600 | `F-S1`, `F-C4`, `F-C5`, `F-P10` |
+| `F-P10` | right-click menu, and the menu on a player | 550 | 500 | `F-S2`, `F-C1` |
+| `F-P11` | loading screen | 450 | 350 | `F-S2` |
+| `F-P12` | lobby and face windows | 650 | 450 | `F-S2`; the look of rooms (social) |
+| `F-P13` | item card: frame, bonuses, comparison, placing and timing | 2,700 | 1,500 | `F-D1`, `F-C2`, `F-C3`, `F-C5` |
+| `F-P14` | item card: rows of a weapon, a round, an attachment; match values | 1,900 | 1,200 | `F-P13` |
+
+The player window (`player_info`) waits for the kit panel and the skill window
+of the items side and belongs there.
+
+How to compare each, and what can go wrong:
+
+- `F-C1` to `F-C8`: no part of the lobby shows a control alone. Write a test
+  screen on the lobby's own art and compare states with the panels' frames at
+  known places (exit button, tabs, History, the missions list). Risk: a control
+  shaped after the first part that uses it. The needs above are the whole list.
+- `F-S1`: a table test: each call of this note with the types given is taken,
+  each name of the "never called" list is refused, wrong counts are refused.
+  Risk: `has_active_window` changes state, `set_mm_sync_state` comes with one
+  or two arguments, `show_clan_match_window` with one, numbers in rows must
+  stay whole.
+- `F-S2`: `srp_scene_fade`, `show_sync` and `close_sync`, `set_loading_level`,
+  `toggle_interface`, sizes 1280 x 720, 2560 x 1080, 3840 x 2160; keys R,
+  Enter, Esc. Risk: one Esc press handled twice (the game's call and the key),
+  or an old latch swallowing the first Esc after a match.
+- `F-D1`: read by the parts, no picture. Compare an icon of each sheet with the
+  panels' (`lobby_icons` has the places). Risk: memory: the panels cut icons
+  from the sheets and never copy them.
+- `F-P1`: region 0, 0, 1920, 150, then to 330 for the notices. Calls of the
+  second table with short and long names, level 99, 100 and 105, each Play
+  state. Risk: Play and the Rooms tab change every frame from another part; the
+  exit and settings buttons live in another layer while the lobby is active.
+- `F-P2`: the region under Play and the bar's middle. Risk: a clan match can be
+  chosen only with a clan and no squad, and unchoosing asks first.
+- `F-P3`: the lowest 50 units, whole width. Tabs added until arrows appear,
+  removed, switched by `next_tab`. Risk: the room's tab stands right after the general
+  one whatever its id.
+- `F-P4`, `F-P5`: the middle of the screen; `show_system_message` twice and once
+  over the results; a name checked, refused and accepted. Risk: a dialog that
+  is closed by a match answers nothing, while Esc answers No; buttons grow with
+  the language.
+- `F-P6`: region 1480, 540, 440, 490 for History; popups stack up from 1030 in
+  the 290 units left of 1880. One of each of the six kinds, then the
+  clock. Risk: the rows' art has unnamed children that the panel finds by size.
+- `F-P7`: region 360, 175, 1200, 730. The report of `mounted_movies` with
+  players, then each mode that ranks. Risk: the report object is changed by the
+  results and shared with History; `statistics_reputation` can be a list; the
+  card slot's five states across a reopened report.
+- `F-P8`: region 1228, 123, 580, 902. Risk: time left runs on a minute clock;
+  reputation arrives in three calls in any order.
+- `F-P9`: the middle; `ranking_set_players_total_count`, then pages as asked.
+  Risk: matching pages to requests by order only. A screen should match by the
+  row's place.
+- `F-P10`: open near each edge and with a submenu.
+- `F-P11`: the whole picture for a wide and a tall size. Risk: the picture must
+  be let go when hidden, it is large.
+- `F-P12`: the middle; pick a card, answer with another.
+- `F-P13`, `F-P14`: beside an inventory row; needs `setup_inventory_data` and a
+  dictionary (`shooting_range` has a small one). Risk: the height of the card
+  drives its place, and Shift, Ctrl and Alt change it while it is shown.
+
+Order: `F-C1`, `F-C3`, `F-S1` first, together; then `F-C2`, `F-S2`, `F-D1`;
+then `F-C4` to `F-C8`; then the parts. The items and social sides can start
+once `F-S1`, `F-S2`, `F-D1` and the controls they use are in.

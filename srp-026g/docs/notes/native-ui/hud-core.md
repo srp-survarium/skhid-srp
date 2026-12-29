@@ -1,0 +1,852 @@
+# HUD, the core: the screen's interface and parts
+
+What the HUD movie shows in every match: the player's body and ammunition,
+the quick slots, the two maps, the Tab list, the chat, the kill feed, the
+prompts, the kits, the tasks, the death view and the screen effects. Read
+2026-12-29 from the ActionScript, the converted panels, the 0.26g executable
+(addresses are its VAs, base 0x10000), the patches and the art of
+`flash_movies/hud.swf` in revision 116. Nothing was run.
+
+**The boundary.** [hud-modes](hud-modes.md) has what depends on the game mode:
+the match bar with its time and respawn line, the pre-match countdown, the
+rows under the bar, the short messages, the mode notice, Freeze Tag's line,
+the round's black, the modes' marks on the maps, the solo ranking and the
+faction headers of the Tab list, and the forced interface of Blackout and
+Faction Wars. Everything else is here. This note lists the calls of the whole
+movie; the modes' ones are short here and full there.
+
+Paths: ActionScript files are under `flash/hud/src`, controls under its
+`survarium/controls` unless said, converted files under
+`client-ui/panels/src`. `symbols.rs`, `controls.rs` and the like are those of
+`panels/src/hud`. The document class is `HUD.as` (3,167 lines), converted at
+`symbols.rs` 2776-9041.
+
+## Calls in
+
+94 calls reach the movie: 58 functions the executable calls, 31 more that only
+our patches call, the item dictionary, three fields the executable sets, and
+the chat's send function. "Frame" is a drawn frame of a match, at the start of
+`update_player_icons` (0x23AA10). "Tick" is `update_ui` (0x23B200), at most
+every 40 ms. Types are the sender's own: UInt, Int, Number, Bool, String.
+
+### The match and the whole interface
+
+| Path | Arguments | Sent by | Effect |
+| --- | --- | --- | --- |
+| `root.reset` | none | `initialize_match`, 0x234AE8. Patch 62 wraps this call | Every part back to a match's start. The movie lives on from match to match |
+| `root.set_localization_data` | Object, key to String: the dictionary `hud_strings` | 0x2346E0, once when the hud's resources are ready; again after a key is rebound (patch 212) | All texts by key. A shown offer and the countdown are written again |
+| `root.itemDescriptor.setItemsDictionary` | Array of item rows | `fill_items_dictionary_impl`, 0x286410, from `initialize_match` | The kit panel's items. Used of a row: `dictId`, `name`, `category`, `icon_row`, `icon_column`, `is_stack`, `additional_slots` |
+| `root.set_game_stats` | UInt state (1..), UInt fps, UInt ping, Bool low fps, Bool low ping | 0x23D070, each tick when a value changed | The line at the top left. The state is the icon's frame |
+| `root.show_warning_indicator` | none | `game_world::on_resync`, 0x1F97EA | The two resync clips play once from frame 1 |
+| `root.show_tutorial_slide` | Bool, UInt | 0x23D2D0, `on_match_ready` and 0x248FE0 | None: the function is empty |
+| `root.damage_fill_names` | Array of Object `index`, `name` | `initialize_resources`, 0x23468C | None to see: the panel it fills is never shown |
+| `root.hide_interface` | Bool | patch 62, the hide key; `false` after `root.reset` | The interface hides or shows. Ignored while a mode forces it |
+| `root.interface_hidden` | none, answers Bool | patch 62, on the key. The host asks by `Query::Hidden` | Whether it is hidden |
+| `root.srp_hud_options` | 5 UInt: hit markers (0 all, 1 kills, 2 none), hide scores, hide crosshair, map names, minimap names | patch 83, at a change and to a new movie | Those five settings |
+| `root.srp_perf_readout` | 8 UInt, 10 with video memory, or none | patch 285, each second while on; none once turned off | The readout: fps, frame time in tenths of a ms, worst frame ms, render %, game %, GPU wait %, Present %, limit code, memory used and its budget in MiB |
+
+### The player
+
+| Path | Arguments | Sent by | Effect |
+| --- | --- | --- | --- |
+| `root.set_body_part_hp` | UInt part 1..6, Number health 0..1, Number break point | 0x2370E0, each tick for a changed part | The part's colour on the body |
+| `root.reset_damage_indicator` | none | `on_player_killed` 0x237D28, `clear_player` 0x23B59D | The hit marks go. The body keeps its colours |
+| `root.hit_player` | Number direction in radians, Number amount | 0x2372F0, on a hit's world event | A red mark round the centre, from that side. The amount is not used |
+| `root.show_stamina` | Bool | 0x23A1A0, with `show_slots` | The stamina bar |
+| `root.set_stamina` | Number 0..1 | 0x23C340 | Its length. It flashes when it falls |
+| `root.update_current_player_weapon_stats` | Array of Object `icon` UInt, `name` String, `count` UInt; UInt active ammo; UInt fire mode frame; Bool shown; UInt rounds; Bool crosshair shown; Number crosshair size; UInt selected ammo | 0x23B820, each tick when any of it changed, so every tick while the crosshair moves | Ammunition and crosshair together |
+| `root.crosshair_enemy_hit` | Number 0..1, UInt ms (200), Bool killed, Bool debug (always false) | `draw_damage_collector` 0x23838C, `crosshair_enemy_hit_killed` 0x23D032 (value 1). Patches 167 and 191 decide when | The hit marker |
+| `root.srp_hold_charge` | 2 UInt: cell 0..5 or 6 for the crosshair; 0 none, 1..999 filling, 1000 fired | patch 258, while a key with a hold is down | The charge on a quick cell or round the crosshair |
+| `root.add_effect` | UInt effect 0..4, UInt priority | 0x23C100, the hud effect presenter | 0 pain, 1 to 3 blood drips, 4 grenade |
+| `root.update_effect` | UInt effect, Number | 0x23C1F0 | Strength 0..1 for 0 and 4, a frame number for 1 to 3 |
+| `root.remove_effect` | UInt effect | 0x23C2E0 | |
+| `root.set_dead_black` | Bool | patch 196, at a change | The view black while dead |
+
+### Quick slots, prompts, feed and tasks
+
+| Path | Arguments | Sent by | Effect |
+| --- | --- | --- | --- |
+| `root.show_slots` | Bool | 0x239C60, when the player comes alive, dies or leaves | The quick slots |
+| `root.fill_slot` | Object: `slot_id`, `icon_row`, `icon_column`, `count`, `cooldown` (0..100), `timer` (seconds), `is_artefact` (0, 1), all UInt; `enabled` Bool; `hotkey` String, left out without one | `update_quick_slot` 0x23A200 at a change, `clear_quick_slot` 0x23A380; cell 6, the worn tank, by patch 254 | One cell. `enabled` false takes it away |
+| `root.set_quick_slot_activity` | 4 UInt slot, phase, remaining, duration; a fifth, power in millionths, with phases 5 and 6 | patch 77, with each cell's update | 0 nothing, 1 waiting, 2 active, 3 stopped by a bullet, 4 Oxygen Rush, 5 and 6 a worn artefact (remaining: uses, duration: the copy's id), 7 disabled |
+| `root.set_context` | String, Int percent, Int ms | 0x23A430 (progress, 500), 0x23A560 (a hint, 0, 1000; also an empty text) | The use prompt. The third is not used |
+| `root.show_artefact_offer` | String key, or String key and String value; an empty key for none | patches 78, 85, 180 and the range desk through `artefact_carry.rs`, 171, 270 | A pickup's prompt, over the use prompt |
+| `root.set_warning_message` | String, Int ms (1000) | 0x23A720, `network_client::tick` without an answer | "Connection lost", again and again |
+| `root.add_log_message` | Object: `action_id` 1..5, `who_name`, `who_team` 0..2, `victim_name`, `victim_team`, `object_icon`, `extra_icon`, `mastery_icon`; a death also `penetration_icon`, `ricochet_icon`, `pain_icon` (0, 1) | 0x2381A5 (1 a kill, 2 a suicide), 0x237BE2 (3 to 5, a battery). Patch 67 adds the last three | A row of the kill feed |
+| `root.srp_voice_talking` | 0 to 40 String, a name and `"mate"` or `"opponent"` in turn | patch 66, at a change | Who is speaking |
+| `root.show_quests_progress` | Bool | 0x233C50, twice a match start | The tasks, a setting |
+| `root.set_quests_alpha` | Number | 0x233CC0, the same | Their alpha, a setting |
+| `root.set_quests_progress` | Array of Object `faction_id`, `quest_icon` UInt, `current_progress`, `required` Number, `is_ratio` Bool, `tasks` an Array of Object `text` | 0x23C930, `refresh_quest_ui_data` | The tasks. `faction_id` is not used |
+
+### The maps
+
+| Path | Arguments | Sent by | Effect |
+| --- | --- | --- | --- |
+| `root.set_minimap_position` | UInt: 0 top, 1 bottom, 2 hidden | 0x233BE0 | Where the corner map is |
+| `root.set_minimap_props` | Object `map` String, the project's name | 0x2392B0 | Loads a map's picture on both maps |
+| `root.set_rotable` | Bool | 0x239BF0, at a map and when the setting changed | Whether the corner map turns |
+| `root.update_local_player` | Number x, Number y, Number radians, UInt team | 0x239A30, each tick | The arrow, the corner map's ground, the hit marks' turn |
+| `root.update_players` | Array of Object `player_id` UInt, `team` UInt, `player_pos_x`, `player_pos_y`, `player_rotation_in_rad` Number, `is_local_player`, `is_carrying_item`, `is_squad_player` Bool | 0x239420, each tick | The players' dots, only those listed |
+| `root.update_objects` | Array of Object `id` UInt, `type` String, `pos_x`, `pos_y` Number | 0x238530 | The objects: `base`, `base_highlighted`, `base_enemy`, `artifact`, `battery_spawn`, `resupply` |
+| `root.show_map_names` | Bool | patch 82, at each change of Alt | Names on the Tab map |
+
+### The Tab list and its menu
+
+| Path | Arguments | Sent by | Effect |
+| --- | --- | --- | --- |
+| `root.player_list.players.team1.text`, `.team2.text` | a field set to a String | `initialize_match`, by `SetVariable` 0x511590 | The team names |
+| `root.player_list.players.team2.textColor` | a field set to a UInt | 0x234CF5 | The second name's colour |
+| `root.list_set_players` | Array of Object `id`, `team` (1 ally, 2 enemy), `ping`, `rank`, `artifacts` Int, `name` String, `squad_state` (0..2), `squad_id` UInt | 0x23540B, and again after a late join | All rows, and the names on both maps |
+| `root.list_update_player` | Object `id`, `kills`, `deaths`, `ping`, `rank`, `artifacts` | 0x236D30, a tick with new scores, each place | One row |
+| `root.set_online_player` | String name with its tag, Bool | 0x23A7F0, the same | A player who left is grey |
+| `root.show_player_list` | Bool | 0x2384C0, when Tab goes down or up | The list with its map, and the task texts |
+| `root.srp_player_menu` | 4 UInt: place, may befriend, may mute, muted (0 no, 1 hidden, 2 masked) | patch 86, the answer to `srp_player_menu` | Opens the row's menu |
+| `root.srp_voice_menu` | 3 UInt: place, offered, muted | patch 66, the answer to `srp_voice_menu` | Its voice entry |
+| `root.srp_friend_request` | 2 UInt: place, sent | patch 86 | The menu's answer line |
+| `root.srp_chat_mute` | 2 UInt: place, sent | patch 86 | The same |
+| `root.srp_voice_mute` | 2 UInt: place, done | patch 66 | The same |
+
+### The kits
+
+| Path | Arguments | Sent by | Effect |
+| --- | --- | --- | --- |
+| `root.setup_player_profiles` | Array, up to 3, of Object `name` String, `level`, `state` (0 ready, 1 not, 2 premium), `item_slots`, `artifact_slots`, `items`: Array of Object `dictId`, `slotId` Int, `condition_or_stack`, `enabled` Bool on some | 0x2362E4, `initialize_match` | The tabs |
+| `root.select_player_profile` | UInt | 0x238427, just before the next | The chosen tab, without an echo |
+| `root.show_profiles_selector` | Bool | 0x2383B0: `true` when dead or before the start, `false` when a kit is chosen or the player lives | The kits |
+| `root.select_kit_key` | UInt 0..2 | patch 58, keys 1 to 3 after the kits were up 1 s | As a click on that tab, unless the chat is typed in |
+| `root.srp_kit_preview` | 10 UInt: kit, pockets, containers, own artefacts, six dictionary ids | patch 530, the answer to `srp_kit_preview` | The panel's last row |
+
+### The chat
+
+| Path | Arguments | Sent by | Effect |
+| --- | --- | --- | --- |
+| `root.chat`, member `send_function` | a function of the game | `chat_handler::set_mode`, 0x209430. The host turns it into `Connection::Chat` | Binds the send |
+| `root.set_channels` | Array of 10 Object `id` UInt 0..9, `color` String | 0x208170 | The style of each channel's lines: always `White`, but `Red` for 2 and `Green` for 8 |
+| `root.add_tab` | Object `id`, `channel_to_send`, `icon` UInt, `name` String, `closable`, `save_history` Bool, `channels` Array of UInt | 0x209710: team, match, squad, clan and private tabs, at any time | A channel to type into |
+| `root.remove_tab` | UInt | `set_mode`; the squad's and the clan's news | |
+| `root.set_local_player` | String | 0x209AC0 | The own name, for the chat and the Tab list |
+| `root.add_chat_message` | Object `type` UInt, `name`, `abbr`, `color`, `text` String, `tab_id` UInt, some left out | 0x208AD0. Patch 58 may drop lines | A line, or a line of the room's history |
+| `root.focus_chat` | Bool | `chat_handler::focus`, 0x209B30 | Opens or closes the input |
+| `root.next_tab`, `root.previous_tab` | none | 0x208870, the tab key without or with Shift | |
+| `root.finish_typing_message` | none | 0x208870, Enter | Sends the line |
+| `root.active_tab_id` | none, answers UInt | 0x2089D0, 0x208AD0. The host asks by `Query::ActiveTab` | The tab typed into |
+
+### The modes
+
+Full in [hud-modes](hud-modes.md). They are calls into this same screen.
+
+| Path | Arguments | Sent by |
+| --- | --- | --- |
+| `root.set_game_type` | UInt 2, 3, 4, 5, 8, 12, 13, 19, 20 | 0x234D6B |
+| `root.set_artifacts_required` | UInt, types 2 and 3 | 0x234E4B |
+| `root.set_tickets_required` | UInt, type 4 | 0x234DD5 |
+| `root.show_game_info` | Bool, always true | 0x23576C |
+| `root.show_pregame` | Bool | 0x236B27 |
+| `root.set_pregame` | String | 0x236C00 |
+| `root.set_match_time` | String | 0x236A9C, 0x235904 |
+| `root.set_respawn_time` | String | 0x236D01. The death view here reads it too |
+| `root.set_game_progress` | 2 UInt | 0x2365BF |
+| `root.set_last_players` | 4 UInt, type 4 | 0x2367D1 |
+| `root.set_parameterized_message` | String, UInt size, UInt % down, UInt ms | 0x2376CF, and patches 53, 142, 171, 270, 279 |
+| `root.research_update` | 5 + 10n Numbers | patch 53 |
+| `root.artefact_hunt_update` | 30 Numbers | patch 171 |
+| `root.catch_battery_update` | 18 Numbers | patch 270 |
+| `root.catch_battery_held` | 20 UInt | patch 270 |
+| `root.arms_race_kills` | 20 UInt | patch 279 |
+| `root.freeze_tag_score` | 3 UInt | patch 160 |
+| `root.freeze_tag_update` | 7 UInt | patch 160 |
+| `root.freeze_tag_rows` | UInt, a bit a place | patch 160 |
+| `root.freeze_tag_revealed` | UInt, a bit a place | patch 160 |
+| `root.freeze_tag_reveal` | 4 UInt | patch 160 |
+| `root.set_ffa_progress` | 3 UInt | patch 142 |
+| `root.force_interface_hidden` | Bool, or Bool, Bool | patch 65 |
+| `root.srp_faction_wars_teams` | 2 UInt | patch 65 |
+| `root.mode_notice` | Bool | patch 214 |
+
+Sent, and no function of the movie: `root.set_viewport` (two values,
+`movie_view::set_viewport` 0x2AF4D2, to every movie) and
+`root._itemDescriptor.setItemsDictionary` (the lobby's spelling, sent after
+the hud's). The host drops both today. A screen must refuse them without
+stopping.
+
+In the old movie, never called (50):
+
+- the interface: `create_bitmap_data`, `interface_forced`,
+  `show_players_list_button`, `show_premium_players`, `show_debug_damage`,
+  `part_hp`, `set_teams_names`, `setTeams`, `set_capture_progress`,
+  `set_match_time_progress`, `freezeNotice` (a check harness reads it);
+- the player: `add_blood_drip`, `set_player_hp`, `crit_part`,
+  `set_radiation`, `set_toxic`, `set_bleeding`, `show_radiation_indicator`,
+  `play_radiation_hit`, `set_radiation_progress`, `set_oxygen`,
+  `crit_player_body_part`, `set_body_part_state`, `heal_player_body_part`,
+  `on_hit_v`, `set_crosshair_size`, `set_crosshair_damage`,
+  `set_crosshair_position`, `set_weapon_fire_queue_size`,
+  `set_weapon_ammo_size`, `set_weapon_ammo_type`, `set_ammo`, `fill_slots`;
+- the texts: `show_context`, `hide_context`, `show_context_message`,
+  `set_context_message`, `hideContext`, `hideParameterized`, `add_points`,
+  `show_container_icon`, `hide_container_icon`;
+- the chat: `show_chat`, `set_mode`, `clear_channel`, `start_message`,
+  `actualInput`, `tab_channel` (its target does not exist),
+  `set_friends_list` and `focus_tab` (the executable sends both to the lobby
+  only: 0x28B540, 0x209C20 from `find_players`).
+
+Called by the movie itself only: `set_fps_stats`, `set_latency_stats`,
+`updateStatsWarning`, `show_oxygen`, `show_crosshair`, `show_ammo`,
+`clear_minimap`, `hideWarning`, `set_artifacts_progress`, `on_hit`,
+`onRender`. Tests call `set_fps_stats`, `show_chat` and `focus_tab` from
+outside.
+
+## Calls out
+
+| Name | Arguments | When |
+| --- | --- | --- |
+| `profile_changed` | Number 0..2 | Another kit's tab is chosen by a click or a kit key. The game answers with `show_profiles_selector(false)` |
+| `srp_kit_preview` | String `"0"` to `"2"` | The pointer comes onto a playable kit's tab |
+| `srp_voice_menu`, then `srp_player_menu` | String place | A right click on another player's row |
+| `srp_add_friend` | String place | The menu's entry |
+| `srp_chat_mute` | String place, String `"1"` hide, `"2"` mask, `"0"` neither | The same |
+| `srp_voice_mute` | String place, String `"1"` or `"0"` | The same |
+| `sound_play` | Number: 0 click, 1 hover, 5 message, 12 frozen | The kits' tabs; a private message in a tab not shown; Freeze Tag |
+| `skhidChat` (the movie's `chat.send_function`) | String, Number channel, and for channel 4 Number tab | A line typed. Also the ask for the room's last lines: `"#room-chat:"` and a token, channel 10, up to 3 times 2 s apart once the chat has a tab and the binding |
+| `chat_enter_start`, `chat_enter_cancel` | none | The input gains or loses focus by a click. The host drops them: the game has no such action |
+| `__handleEvent` | CLIK's | A component made. The host drops it |
+
+Nine of these twelve reach the game. `src/game.rs` has their exact domains
+and is the specification of the typed action. `skhidChat` waits for its answer: Bool,
+whether the game took the line. While it waits the game calls
+`add_chat_message` for the line's echo, and `active_tab_id` for channel 4,
+which the host answers from the third argument.
+
+## Parts
+
+HUD units are pixels at 1920 x 1080. The root's scale is width / 1920 below an
+aspect of 1.85, else height / 1080. Three things are in screen pixels
+instead: the effects, the death view and the fps line with the readout under
+it.
+
+The drawing order, bottom to top: the screen effects, the death view, the
+round's black, then the interface: hit marks, corner shades, corner map,
+quick slots, body and ammunition, tasks, task texts, chat, kill feed, match
+bar and rows, speakers, countdown, notice, crosshair, warning, short messages,
+use prompt, Tab list with its menu, kits, and last the fps line. The warning
+and a short message come above the kits each time they are told.
+
+### The frame
+
+- **Source:** `HUD.as` 318-600, 644-693, 850-985, 1142-1250, 1894-1943,
+  3123-3164; `scaleform/clik/layout/Layout.as` (591),
+  `scaleform/clik/layout/LayoutData.as` (55), `HUD_overlay.as` (28),
+  `survarium/data/LocalizationData.as` (121).
+- **Converted:** `symbols.rs` 3254-3972, 4064-4085, 4402-4482, 4553-4569,
+  4814-5318, 6307-6374, 8756-9041; `controls_layout.rs` (1,066),
+  `controls.rs` 2855-2899, `common/data.rs`.
+- **Calls in:** `reset`, `set_localization_data`, `hide_interface`,
+  `interface_hidden`.
+- **Art:** `SrvHudOverlay`: a shade at the top left, `top_c` at the top
+  centre, `top_cr` at the top right, `bottom_cr` at the bottom left.
+- **Places**, by anchor and offset in HUD units (positive is right and down).
+  A part is placed by its measured box, hidden children counted:
+
+| Part | Horizontal | Vertical |
+| --- | --- | --- |
+| Corner map | left +78 | top +36 or bottom -36 |
+| Body and ammunition | right -26 | bottom -51 |
+| Quick slots | centre | bottom -15 |
+| Chat | centre | bottom -150 |
+| Kill feed | right -56, its width 200 | top +120, or under the tasks once they came |
+| Speakers | right -56 | centre +50 |
+| Use prompt | centre +289 | centre |
+| Warning | centre | top +145 |
+| Tab list | centre -40 | centre -100 |
+| Tasks | right +44 | top +25 |
+| Task texts | right -126 | top +22 |
+| Match bar, countdown, two messages | hud-modes | |
+| Kits | x = int(W - 594) / 2 | y = int(H - 120) |
+| Crosshair | the centre pixel's middle, drawn 1:1 | the same |
+| Fps line | 20 screen pixels | 8 screen pixels |
+
+- **Behaviour:** places are worked out again at a resize, at a changed
+  content and at most calls that change a part's size.
+- **Dead:** five laid-out parts that never show: `warning_indicator`
+  (`SrvAsyncSymbol`, stopped at a frame of alpha 0), `container_icon`,
+  `oxygen_count`, `contextInfo2`, `damageDebug`. Of the shared style
+  sheet's 14 tags all but `highlight`, a premium kit's label. `toggleMinimap`,
+  `create_grid`.
+
+### Body, stamina and hit marks
+
+- **Source:** `CriticalIndicator.as` (189), `DamageIndicator.as` (172),
+  `fpsHUD_fla/progress_stamina2_110.as` (44),
+  `fpsHUD_fla/thumb_progerss_113.as` (25), `DirectionHitMark.as` (21),
+  `HUD.as` 1554-1581, 1860-1892, 2002-2012, 3030-3036.
+- **Converted:** `controls.rs` 945-1228, 1596-1888; `fps_hud_fla.rs` 417-473,
+  612-648; `symbols.rs` 2122-2149, 5780-5799, 5812-5822, 6230-6241, 6266-6306,
+  8601-8616.
+- **Calls in:** `set_body_part_hp`, `show_stamina`, `set_stamina`,
+  `hit_player`, `reset_damage_indicator`, `update_local_player`.
+- **Art:** `HUDPlayerInfo` with `criticalInd` (`SrvCriticalIndicator`:
+  `lHand`, `rHand`, `lLeg`, `rLeg`, `head`, `body`, parts 1 to 6 in this
+  order) and `statminaProgress` (`background`, `progress_thumb`, `glow_thumb`,
+  40 frames); `DirectionHitMark`, 49 frames.
+- **Behaviour:** a part is one colour, red 255, green min(180, 180 x health /
+  break point), alpha 0.5 below the break point and 0.5 x (1 - health) / (1 -
+  break point) above. The body shows while any part is below 1. A hit mark
+  sits 230 units from the centre at its direction, turned to it, and moves
+  round as the player turns: its place is the direction at the hit, plus the
+  turn at the hit, less the turn now. It ends after its 49 frames.
+- **Dead:** `radInd`, `toxInd`, `bleedInd`, `tempTx`; `crit`, `heal`,
+  `showCrit`, `hideCrit`; the whole picture of `SrvDamageIndicator` (its
+  `BloodEffect` is hidden at the start and stays so), so only the marks and
+  the body are left of it.
+
+### Ammunition
+
+- **Source:** `survarium/ammo/AmmoIndicator.as` (280),
+  `survarium/ammo/AmmoRenderer.as` (163), `queueSize.as` (47), `HUD.as`
+  1252-1270.
+- **Converted:** `ammo.rs` 3-680, `symbols.rs` 5319-5348, 10682-10767.
+- **Calls in:** `update_current_player_weapon_stats`.
+- **Art:** `SrvAmmoIndicator` (`ammoAmmount` size 54, `clipAmmount` and
+  `clipAmmount2` size 38, `cQueueSize`), `ResAmmo` (`background`, `textField`,
+  `ammoTypeIcon`, 9 frames), `queueSize` (5 frames).
+- **Behaviour:** the rounds; the stock with its missing digits as zeros at
+  alpha 0.4 before it; a tab an ammunition kind, laid out from x 234 leftward
+  2 apart. The chosen kind opens in 200 ms then 300 ms (width 15, then the
+  text's width + 37), the others close in 300 ms then 200 ms (to 15 x 23, the
+  icon at 0.8), both easing out by a square. The tabs' places follow their
+  widths only when the game sends the state again. The fire mode is a frame;
+  frame 2, two rounds, is drawn by code.
+- **Dead:** `primIndicator`, `setIndicator`, `secIndicator`,
+  `statminaProgress` here (never placed by the art).
+
+### Crosshair, hit marker, held keys
+
+- **Source:** `Crosshair.as` (229), `HoldCharge.as` (126),
+  `fpsHUD_fla/bars_container_130.as` (24),
+  `fpsHUD_fla/DamageCrossHair_132.as` (26), `HUD.as` 1486-1495, 1610-1629,
+  1797-1804.
+- **Converted:** `controls.rs` 1230-1594, 2590-2853; `fps_hud_fla.rs` 41-75,
+  136-195; `symbols.rs` 5634-5669, 5862-5908, 6173-6181.
+- **Calls in:** `update_current_player_weapon_stats`, `crosshair_enemy_hit`,
+  `srp_hold_charge`, `srp_hud_options`.
+- **Art:** `SrvCrosshair` (`crosshair_mc`, 500 frames of spread; `bars`, 20
+  frames, with `damage1` to `damage4`, 4 frames each of up to three parts of 2
+  frames).
+- **Behaviour:** the spread's frame is ceil(500 x min(size, m) / m), m =
+  25.390625. A hit shows ceil(3 x value) parts for the given time, then fades
+  over 20 frames. A kill's outermost part is on its second frame, and hits
+  after it show nothing until the fade ends or another kill. The setting may
+  keep kills only, or none; a change of it clears the marker. A held key fills
+  a cell's frame and top bar, or a ring of radius 15, from 30 % to full; a
+  fired one flashes 12 frames.
+- **Dead:** `hitEnemy`, `resetVideoOptions`, the debug number (`HitText`):
+  the game always sends debug false.
+
+### Screen effects and the death view
+
+- **Source:** `HUD.as` 193-217, 1272-1343, 3067-3074, `BloodEffect.as` (35),
+  `GrenadeEffect.as` (30), `DeathEyes.as` (268).
+- **Converted:** `symbols.rs` 215-320, 2466-2504, 5349-5461, 8512-8529,
+  8673-8701; `controls.rs` 1890-2419.
+- **Calls in:** `add_effect`, `update_effect`, `remove_effect`,
+  `set_respawn_time`, `set_dead_black`.
+- **Art:** `BloodEffect` (`layer_1` to `layer_4`), `Blood_drip1` to
+  `Blood_drip3` (110 frames), `GrenadeEffect` (`mud_layer`, `flare_layer`),
+  all made for 1280 x 720 and stretched to the screen.
+- **Behaviour:** ordered by priority, the highest at the back. Pain and drips
+  multiply the scene; the grenade's mud multiplies and its flare adds (the
+  art's own blend modes). The four pain layers come in one after another as
+  the strength passes 0, 0.25, 0.5 and 0.75. The death view runs over the
+  countdown's text: a wash of 0x161616 to 0.6, a vignette that narrows, three
+  dims; it waits when a second's tick is late by 1100 ms.
+  `set_dead_black` is opaque black over it.
+- **What the host needs:** `client-ui/src/render/effects.rs` takes the effects
+  out of the frame as planes of the scene. They must be the first things
+  drawn, each in a multiply or add group; a bitmap with only an alpha keeps
+  its own small plane, anything else is drawn to one of the whole screen.
+
+### Quick slots
+
+- **Source:** `QuickSlots.as` (400), `QuickItemRenderer.as` (548),
+  `survarium/data/IconContainer.as` (79), `survarium/core/Icon.as` (80),
+  `SrvQuickSlots.as` (76), `HUD.as` 537-562, 1498-1521; under them
+  `TileList.as` (767), `CoreList.as` (621), `DragSlot.as` (277) of CLIK.
+- **Converted:** `controls.rs` 7824-9696, `data.rs` 3-220, `common/core.rs`,
+  `symbols.rs` 5670-5728, 12805-12989, `fps_hud_fla.rs` 3-39, 475-574.
+- **Calls in:** `show_slots`, `fill_slot`, `set_quick_slot_activity`,
+  `srp_hold_charge`.
+- **Art:** `SrvQuickItemRenderer` (80 frames; labels `default`, `cooldown`,
+  `down`, `disabled`; `background`, `artifact_background`, `contentCanvas`
+  with `container` and the labels `glow` and `glow_container`, `keyBind`,
+  `count`, `count_timer`, `timerBack`, `overCooldown`), the sheet `hudItems`
+  (cells of 171 x 83, counted down its columns) and four single pictures:
+  `HudItemDoubleCylinder`, `HudItemMilitaryMedkit`,
+  `HudItemBlackMarketMedkit`, `HudItemScienceMedkit`.
+- **Behaviour:** up to seven cells 85 units apart, in slot order, only those
+  with an item. The icon's cell comes from a table of icon ids (`QuickSlots.as`
+  158-175), id = (column - 1) x 22 + row - 1. A grey copy (each channel a third
+  of the sum) shows while the slot cools down or is used up. The cooldown is a
+  pie of radius 34 at alpha 0.3, 10 degrees a step. The game's row and the
+  activity are kept apart and combined: a waiting drug is at half brightness,
+  a stopped one red, a running Oxygen Rush light blue with a glow, a disabled
+  artefact grey. A used artefact shows its old power until its cooldown
+  starts, then "100% -> 80%" for 1200 ms. The key and the count shrink to 8
+  points to stay on one line. A changed count or timer plays a glow.
+- **Dead:** `fillSlots`, `glow` (stopped at frame 1), the states `down` and
+  `disabled` of the art, the selection of the list, dragging a cell (CLIK
+  starts a drag from a press with the cursor up; nothing takes the drop).
+
+### The maps
+
+One corner map and one in the Tab list, the same class.
+
+- **Source:** `Minimap.as` (1,219), `MinimapObject.as` (32),
+  `MinimapObjectPlayer.as` (233), `survarium/constants/MinimapPosition.as`
+  (24), `HUD.as` 1051-1083, 1677-1697, 1964-2017.
+- **Converted:** `controls.rs` 3178-5420, `symbols.rs` 4652-4716, 5982-6005,
+  6408-6505, 9655-10306.
+- **Calls in:** the seven of "The maps", `list_set_players`,
+  `srp_hud_options`, `show_player_list`; the modes' marks.
+- **Art:** `SrvMinimap` (`compass`, `compass_border`, `minimap` with
+  `map_ground`, `_players` and `player`), `MineMinimapTab`; the dots
+  `PlayerBlue`, `PlayerSquad`, `PlayerCarry`, `PlayerSquadCarry`, `PlayerRed`
+  (12 empty frames: an enemy's dot has no picture); `Base`,
+  `BaseHighlighted`, `BaseEnemy`, `ArtifactArrow`, `SpawnIcon`,
+  `ResupplyIcon`; 24 map pictures (`minimap_*`, `Map_06` to `Map_09`); the
+  name's font from `FixedTextPlayerName`.
+- **Behaviour:** `Minimap.as` 70-99 names each map's picture and 216-343 its
+  half size and centre in metres. An unknown map is London's. The corner map
+  keeps the player in the middle and may turn; objects past 105 units sit on
+  the edge, players are clipped. The Tab map stands still, centred in a
+  square of 460 by the picture's part that is not black. Names are 13 points,
+  white, an enemy's red, with a dark edge. A map that is not shown keeps only
+  the last players and the last own place and draws them when it shows.
+- **Dead:** the types `flag` and `container`; a player's `type` (the game
+  never sends it, so the class icons' other frames never show); the player's
+  own direction; `playerX`, `playerY`, `changeObject`, `angle_diff`.
+
+### The Tab list
+
+- **Source:** `PlayerList.as` (618), `PlayerListRenderer.as` (267), root
+  `PlayerListRenderer.as` (95), `PlayerListz.as` (114), `SrvPlayerList.as`
+  (192, of which nothing but two children is used), `FixedTextDots.as` (82),
+  `HUD.as` 1649-1716; under them `ScrollingList.as` (585) and `Button.as`
+  (877) of CLIK.
+- **Converted:** `controls.rs` 5424-6860, `common/controls.rs` 138-277,
+  `symbols.rs` 5480-5490, 5570-5580, 5924-5942, 5970-6041, 10348-10633,
+  12569-12803.
+- **Calls in:** those of "The Tab list and its menu", `set_local_player`,
+  `srp_hud_options`; the modes' rankings.
+- **Art:** `SrvPlayerList` (`players`, `minimap`), `PlayerListz` (`team1`,
+  `team2`, `team1list`, `team2list`, the column icons), `PlayerListRenderer`
+  (40 frames; labels `up`, `over`, `down`, `disabled`; `ui_name`, `ui_rank`,
+  `ui_kills`, `ui_deaths`, `ui_artifacts`, `squad_icon` with 5 frames,
+  `background`).
+- **Behaviour:** two columns of ten rows of 30. A column is sorted by score,
+  rank, kills, deaths, numbers, highest first; the points shown are `rank`.
+  The own row is lit white at 0.15 with a yellow name; every other row is
+  darkened at 0.25. Squad: a number, green for the own squad, red for an
+  enemy's. A player who left is grey. A name too long ends in "..". A setting
+  shows names only, sorted by clan.
+- **Dead:** the 30 made-up players of `SrvPlayerList.as`, `ui_artifacts` (never
+  written), `ui_score` (not in the art), `ui_sqad`, `autoSizeLists`, choosing
+  a row (it changes nothing to see), the second frame with the exit button.
+
+### The Tab list's menu
+
+- **Source:** `PlayerRowMenu.as` (370), `HUD.as` 1718-1733, 1952-1962.
+- **Converted:** `controls.rs` 7039-7822, `symbols.rs` 6042-6081, 6381-6407.
+- **Calls in:** the five answers. **Calls out:** `srp_voice_menu`,
+  `srp_player_menu`, `srp_add_friend`, `srp_chat_mute`, `srp_voice_mute`.
+- **Art:** none but the font of `team1`, 15 points.
+- **Behaviour:** five states: closed, asking, open, sending, told. A right
+  click on another player's row asks; the menu opens at the pointer with what
+  the answers offer; an entry sends and the answer's line takes the menu's
+  place. An answer for another place, or in another state, is ignored. A
+  press elsewhere or the list hiding closes it.
+
+### The kits
+
+- **Source:** `survarium/player/ProfileSelector.as` (170),
+  `survarium/player/KitPanel.as` (331), `HUDProfileSelector.as` (19),
+  `survarium/buttons/ButtonStyledLabelProfile.as` (91),
+  `ButtonStyledLabel.as` (62), `ButtonClick.as` (169) of the same folder,
+  `survarium/item/ItemFactory.as` (645, about 80 lines used),
+  `survarium/data/ItemDescriptor.as` (107), `HUD.as` 602-643, 942-994; under
+  them `ButtonBar.as` (632) and `Button.as` of CLIK.
+- **Converted:** `player.rs` 5-375, `player/kit_panel.rs` 12-547, `buttons.rs`
+  3-194, `common/buttons.rs` 3-240 and 533-623, `item.rs`, `data.rs` 222-626,
+  `symbols.rs` 3973-4063, 4483-4529, 4561-4569, `common/symbols.rs` 1526-1627,
+  1696-1765.
+- **Calls in:** the five of "The kits", `setItemsDictionary`. **Calls out:**
+  `profile_changed`, `srp_kit_preview`, `sound_play` 0 and 1.
+- **Art:** `HUDProfileSelector` (`profileSelector`, `textField`),
+  `SrvProfileSelectorHUD` (`tabPage`, `selectedTabGlow`),
+  `SrvPlayerProfileTabHUD` (80 frames of 10 a state; labels `up`, `over`,
+  `down`, `disabled` and the same with `selected_`; `textField`,
+  `textFieldLevel`, `iconDisabled`, `invalidOverlay`, `btnChangeName`), the
+  sheets `KitWeaponIcons` (128 x 62 a cell), `KitEquipmentIcons` and
+  `KitItemIcons` (86 x 42).
+- **Behaviour:** tabs 187 units apart. Only a kit of state 0 can be picked.
+  The preview panel, 632 x 252 over the tabs, shows the hovered kit: two
+  weapons, eight ammunitions, seven clothes, six quick places (pockets with an
+  item, empty pockets, containers); it is drawn at once from the kit and its
+  last row again when the answer comes. A piece that covers other slots shows
+  there dimmed. An artefact that Courier brings has a yellow frame. Texts
+  wrap and shrink from 15, 14 or 12 points down to 8 until they fit.
+- **Dead:** the tabs' tooltips (`SrvTextHintRendererTip` is not in this movie,
+  so none can be made), the rename button (hidden: every kit has `enabled`),
+  `premium_profile_hint`, all of `ItemFactory` but an item's name, category,
+  sheet, cell, stack and covered slots.
+
+### The chat
+
+- **Source:** `survarium/chat/Chat.as` (551), `GameChat.as` (340),
+  `MessageLogList.as` (338), `RoomHistory.as` (69) of the same folder,
+  `SrvGameChat.as` (76), `MessageRenderer.as` (51), `HUD.as` 733-752,
+  875-891, 1359-1460; under them `TextInput.as` (630) and `Tween.as` (336) of
+  CLIK.
+- **Converted:** `chat.rs` 3-2541, `symbols.rs` 4086-4139, 4374-4401,
+  5491-5598, 9751-9799, 11542-11640, `controls_controls.rs` 1331-2329,
+  `controls_motion.rs`.
+- **Calls in:** those of "The chat". **Calls out:** `skhidChat`,
+  `sound_play` 5.
+- **Art:** `SrvGameChat` (`text_inpput`, `textFieldName`,
+  `messageContainer`, 540 x 90), `TextInputSkinnedChat_low` (labels
+  `default`, `over`, `focused`, `disabled`), `MessageRenderer` (a field 540
+  wide, Open Sans 16).
+- **Behaviour:** a line fades in over 500 ms at the bottom, wraps, and the
+  first line leaves when 90 units are full. The oldest goes 7 s after the last
+  new line, the next each 3 s, 500 ms each, up by 10 units, and the rest slide
+  up. Typing (or Tab in a forced interface) brings the last lines back and
+  holds them. The input shows the tab's name and a colon before it, 120
+  characters at most; its text goes when the game took the line and stays when
+  it did not. A line is "name: text": own name yellow, squad green, enemy
+  red, others grey, bold, 15 points; the text 0xF2F2F2. A line without a name
+  is in its colour's style. The names and texts are escaped. The room's last
+  lines are asked once a match and shown in every tab.
+- **Dead:** the time given to each line, `addIntroduction`, links,
+  `setNewAdress`, `srartMessage`, `setText`, `reset` of the log, eight styles
+  (`Pink`, `GM`, `VG`, `GMText`, `VGText`, `WhiteNickname`, `WhiteTime`,
+  `PlayerText`),
+  the "updated" marks (no tab bar here). The input's own Enter waits for key
+  code 150.
+
+### Kill feed
+
+- **Source:** `CombatLogList.as` (95), `CombatLogRenderer.as` (47),
+  `CombatLogItem.as` (236), `SpongeLogIcon.as` (70),
+  `survarium/constants/CombatAction.as` (18), `CombatLogTeam.as` (19).
+- **Converted:** `controls.rs` 264-943, 11492-11580; `symbols.rs` 381-1719,
+  5835-5840, 11187-11241.
+- **Calls in:** `add_log_message`.
+- **Art:** `SrvCombatLogList` (its box is 200 x 300), `SrvCombatLogRenderer`
+  (120 frames, fading from 97), `CombatLogItem` (labels `kill`, `suicide`,
+  `found`, `lost`, `bring`; `who_name`, `victim_name`, `object_icon` with 53
+  frames, `extra_icon` 5, `mastery_icon` 7), the bitmaps
+  `CombatLogWeapon<n>` past icon 52, `CombatLogBatteryIcon` for icon 200,
+  `CombatLogWallIcon`, `CombatLogRicochetIcon`, `CombatLogPainIcon`; the
+  Sponge's 29 x 21 picture is written in code.
+- **Behaviour:** rows of 30 units, new ones at the bottom, ten at most, 4 s
+  each. In a row, 5 units apart: name, weapon, wall, ricochet, pain, cause,
+  victim, mastery; the row ends at x 190. Names white, red for an enemy,
+  yellow for the player.
+- **Dead:** nothing found.
+
+### Who is speaking
+
+- **Source:** `VoiceSpeakers.as` (226). **Converted:** `controls.rs`
+  11690-12062, `symbols.rs` 6375-6380.
+- **Calls in:** `srp_voice_talking`.
+- **Art:** the font of `DefaultLabel3`, 16 points; the speaker is drawn by
+  code.
+- **Behaviour:** rows of 25 units, the newest talker on top, ten at most. A
+  name fades over 1 s from 0.5 s after its player stops, and comes back at
+  once. The speaker is 0x73B9FF, an opponent's 0xFF8080.
+
+### Use prompt, offers and the warning
+
+- **Source:** `HUD.as` 148-185, 2374-2400, 2469-2474, `SrvContextInfo.as`
+  (27), `ArtifactStatusIndicatorLine.as` (27), `SrvWarningMessage.as` (31),
+  `mc_text_warning.as` (48).
+- **Converted:** `symbols.rs` 113-153, 3125-3240, 7290-7352, 7465-7481,
+  11271-11302, 13066-13096, 13163-13206; `controls.rs` 3108-3176.
+- **Calls in:** `set_context`, `show_artefact_offer`,
+  `set_warning_message`, `show_profiles_selector`, `focus_chat`; Freeze Tag's
+  line comes first.
+- **Art:** `SrvContextInfo` (2 frames; `contextText`, `progress_indicator`
+  with `mask_`), `SrvWarningMessage` (17 frames, the label `hide`;
+  `mc_text.mc_text_w` is `SrvTextWarning`: `contextText`, `icon`).
+- **Behaviour:** one owner decides what the prompt says: Freeze Tag's line,
+  else an offer, else the game's own text, which is kept while covered. An
+  offer waits while the kits are up or the chat is typed in. A percent shows a
+  bar as long as the text. The warning fades in over 9 frames, holds until
+  1 s after it was last told, fades out over 8; its box is as wide as its
+  text.
+- **Dead:** `textPoints` and its timer.
+
+### Fps line, resync mark, performance readout
+
+- **Source:** `GameInfo.as` (52), `fpsHUD_fla/syncShowContainer_174.as` (23),
+  `PerfReadout.as` (246), `HUD.as` 996-1044, 1631-1643, 3055-3059.
+- **Converted:** `symbols.rs` 2426-2464, 4570-4645, 5909-5923, 8643-8656;
+  `fps_hud_fla.rs` 576-610; `controls/perf_readout.rs` 6-261.
+- **Calls in:** `set_game_stats`, `show_warning_indicator`,
+  `srp_perf_readout`.
+- **Art:** `GameInfo` (`container` with `textFieldFps` and `textFieldPing`,
+  `icon` with 4 frames, `syncIcon` with 58 and its `arrowsContainer` with
+  25); the readout only the font of `DefaultLabel3`.
+- **Behaviour:** a low number is red. The readout is five or six lines, then
+  the worst of the last 60 seconds, then a bar a second up to 50 ms with lines
+  at 16.7 and 33.3.
+
+### Tasks
+
+- **Source:** `HUD.as` 1046-1049, 1085-1140, `HudQuestsTileList.as` (77),
+  `HudTasksTileList.as` (77), `survarium/quest/QuestListRenderHUD.as` (92),
+  `TaskRendererHUD.as` (62) of the same folder, `SrvQustListRenderer.as` (40),
+  `SectionIndicator.as` (185).
+- **Converted:** `symbols.rs` 4646-4651, 4717-4813, 9197-9371, 12991-13054;
+  `quest.rs`, `controls.rs` 10906-11146.
+- **Calls in:** the three of the tasks, `show_player_list`.
+- **Art:** `SrvQustListRenderer` (`questIcon` with 15 frames, `textField`,
+  `sectionIndicator` with `track`), `SectionRenderer` (made by code),
+  `TaskRenderer` (`textField`, `selectSprite`).
+- **Behaviour:** a task a row of 85 units: its icon, its progress to one
+  decimal, a percent sign for a share of 10 or more, sections or one bar.
+  With Tab the texts stand left of them, right-aligned and centred on the
+  row, not in a forced interface.
+
+### Dead panels
+
+Made by nothing, or never shown, and not ported: the paper doll and its items
+(`survarium/paperdoll`, `PlayerProfileBase`, `SmallPdRenderer` and
+`SmallPdRendererQSlot`, `ItemRendererHUD`, `ListDragSlot`), the lobby's kit tab
+(`SrvProfileSelector`, `SrvPlayerProfileTab`, `profiles_fla`), the damage debug
+panel, the oxygen counter, `SrvTutorialSliders`, `HitText`, `hitMark`,
+`hitMarkContainer`, `CaptureBar`, `ListButton`, the scroll bar's skins,
+`ModeIntroduction`, `PropertiesDescriptor`, `Flag` and a few empty symbols: 47
+classes, 2,671 lines. The sprite `HUDPlayerProfile` names four assets the
+movie does not have (`src/movie.rs` lets them pass).
+
+## Controls
+
+| Control | Uses | Behaviour relied on |
+| --- | ---: | --- |
+| Tab bar of buttons | 1 (kits) | Up to 3 buttons 187 wide. States up, over, down, disabled, each also selected, 10 authored frames each. A disabled one takes no click but is still hit. Hover sounds 1, release inside sounds 0. Choosing by code does not report; choosing the chosen one does nothing. A plate slides under the chosen one. Left and Right move the choice while it has focus |
+| Hover to preview | 1 (kits) | Enter and leave of a button, also without a press |
+| Fixed list of rows | 2 (Tab) | 10 rows of 30, no scrolling, no wheel. A hovered row's lit frame. Right click gives the row. Rows are filled from data and keep their nodes |
+| Row of tiles | 3 (quick slots, tasks, task texts) | Fixed cell size, as many as the data, no scrolling, no pointer |
+| Context menu | 1 (Tab) | At the pointer, over the list. Rows of 24, at least 140 wide, as wide as the longest text. Lit under the pointer, left click chooses, a press outside closes and still acts. One line of text without a choice |
+| Text input | 1 (chat) | One line, 120 characters, no placeholder. The game's focus calls open and close it; a click into it also focuses it. The caret at the end when it opens. Selection, copy, paste, Ctrl with arrows by words. Characters come from the game as UTF-16 units and must go nowhere while it is closed |
+| Styled text | 3 | Chat lines (a colour, bold, size 15, over the field's own), kit labels (one colour), task texts (a small gap between lines). All made from typed runs: no markup is needed |
+| Scrolling log | 1 (chat) | Bottom-up lines of their own height with timed leaving, a slide of the rest, a hold |
+| Drop-down, check box, slider, scroll bar, window, dialog, tooltip | 0 | |
+| Drag and drop | 0 wanted | |
+| Tween | 9 kinds | By time, not frames. Ammunition tabs: 200 and 300 ms, easing out by a square, one after the other, stopped and started again from where they are. Speakers: 1 s after 0.5 s, the same ease, can be stopped. Chat: 500 ms easing out by a fifth power: in, out and the slide |
+| Authored animation | 9 | Played once and then stopped or removed: hit marker's fade (20 frames), stamina's flash (40), resync (58 and 25), hit mark (49), kill row (120), warning in and out (9 and 8), item glow (10 and 10), the tabs' states. The screen must learn that one ended |
+| Authored frame as a value | 14 | Crosshair 500, drips 110, fire mode 5, ammunition icon 9, squad 5, weapon 53, cause 5, mastery 7, line state 5, task icon 15, server state 4, hit parts 4 and 2, prompt 2 |
+| Fit a text | 5 | Cut with ".." (a name). One line, wider from its anchor, then smaller to 8 points (a cell's key and count). Wrapped and smaller to 8 without breaking a word (the kit panel). A box as wide as its text (warning, prompt bar, menu) |
+| Text by its own size | 8 | Kill row names, speakers, map names, menu entries, chat lines, task texts (from the right), readout, graph labels |
+| Several colours in one text | 1 (readout) | Two ranges |
+| Icon sheet | 4 | A cell of a big bitmap by row and column, smoothed, cut once and kept; a grey copy |
+| Picture effects | 6 | A colour over a part with its own alpha; a brightness (0.5) or red (1, 0.3, 0.3) multiplied into a picture; black and coloured glows, two on one text |
+| Drawing by code | 7 | Pie, ring, bars, frames, the speaker, radial and linear gradients (death view) |
+| Layout | 11 parts here, 4 in hud-modes | The table in "The frame"; a part measured by its box; again at a resize |
+| Clock | all | The view's own, in ms |
+
+What `ui::Scene` and `ui::Screen` do not have yet and these parts need:
+
+- the pointer (enter, leave, press and release with its button, the place) and
+  characters and editing keys, by typed targets;
+- the screen's size at the opening and at each change;
+- a call to set a field (three paths), the chat's binding, the two queries'
+  answers: `View::dispatch` gives a screen only `Request::Invoke` today and
+  refuses the rest;
+- actions for the game, one of which waits for an answer (`skhidChat`), and
+  the answer as a message;
+- `Stage::controls` for the tests: today a class of the panels finds the
+  points to click;
+- blend groups; a node's stacking; its two scales, width and height apart; its
+  rotation; several filters; colour multiplied, not only replaced;
+- playing a clip from a frame or a label, its current frame, its end;
+- a text's measured size, line count and line breaks; size, alignment,
+  colour and leading; runs of styles; a text made in an art label's font;
+- a part of a bitmap, a bitmap's own size, a grey copy, the box of its pixels
+  that are not black;
+- gradients in `Pen`, and the text input itself.
+
+## Typed state that exists
+
+In `client-ui/model`:
+
+- `model/src/kit.rs` (250 lines): the kit preview: which kit is shown, its
+  pockets, containers and own or brought artefacts, the order of the last
+  row, and which answers count. Used by the converted panel. It names items
+  by the old view's node handle (`Id`), which a screen replaces by an item id.
+- `model/src/slots.rs` (95): the 23 slots of a kit and their groups. Its
+  bindings to names are the lobby's.
+- `model/src/performance.rs` (180): a reading parsed from the call's numbers,
+  the limit's codes, the 60 seconds and the worst of them.
+
+Outside the model: `src/game.rs` has the calls out as closed types
+(`Channel`, `TabId`, `Function::Chat`) and the domain of each notification.
+Everything else of these parts is a new type.
+
+## Tests that exist
+
+In `client-ui/tests/movies.rs`, on the live movie:
+
+| Test | Line | What it exercises here |
+| --- | ---: | --- |
+| `match_chat` | 1513 | Two tabs, focus, typed Unicode, switching, sending twice, one ask for the room's lines. Through the layers, so with the game's threads |
+| `mounted_movies` | 2626 | Opening, `setItemsDictionary`, `hide_interface`, the resizes of `reflow` (3213) |
+| `damage_effects`, called by it | 3420 | The pain effect's four planes, also while hidden |
+| `revealed_player` | 3463 | Both maps, names, a held Tab map; a mode's mark |
+| `scoreboard_rows` | 3618 | The rows, the menu's states, each entry and each answer |
+| `performance_readout` | 3779 | The readout's texts, on, off, unknown limit |
+| `match_controls` | 3843 | Offers, kits, the preview and its late answers, the kit keys, the chat's focus, Tab, the hide key |
+| `scene_effects` | 4055 | All five effects, their order, blends and boxes |
+
+They read the panels by member paths (`root._kitPanel._pockets`), which a
+screen does not have. Their calls, clicks and expected calls out carry over;
+their looks inside become `Stage::node` or pictures.
+`client-ui/tests/support/compare.rs` (`against_panels`) runs one script on the
+panels and a screen in work and compares a region of every frame.
+
+No test calls `update_current_player_weapon_stats`, `set_body_part_hp`,
+`hit_player`, `set_stamina`, `crosshair_enemy_hit`, `srp_hold_charge`,
+`fill_slot`, `set_quick_slot_activity`, `add_log_message`,
+`srp_voice_talking`, `set_quests_progress`, `set_context`,
+`set_warning_message` or `add_chat_message`. The movie harnesses under
+`srp-026g/scripts` do, on the old movie, and their steps can be copied:
+`hud-quick-icons`, `quick-slots`, `consumable-activity`, `medical-skills`
+(cells), `kill-feed-icons`, `voice-speakers`, `hud-options`, `minimap-names`,
+`tab-row-menu`, `kit-panel`, `chat-names`, `death-eyes`, `blackout-kits`,
+`hud-rewrites`.
+
+## Work packages
+
+Sizes are lines of ActionScript to read and of Rust to write, estimated. HM
+packages are those of hud-modes. Regions are x, y, width, height at
+1920 x 1080, worked out from the art's boxes and the anchors and rounded
+outward, not measured in a picture. Compare each at 1280 x 720 and
+1920 x 1080, and once at 2560 x 1080.
+
+1. **HC1, the messages.** 1,200 / 900. One closed enum for the 94 calls, the
+   modes' as one nested enum that HM1 fills, with typed ids (place, part, cell,
+   kit, item, tab, channel) and unit tests on the shapes above. Depends on
+   nothing. Compare: none. Could go wrong: a domain too strict. A refused call
+   is a part that stops, so take each domain from the sender. Known edges:
+   `count` and `rank` may be large; `selected ammo` and the parts' arrays may
+   not agree for a tick; `hotkey` and `tab_id` may be missing; a name may be
+   empty or hold any character.
+2. **HC2, the frame.** 1,300 / 700. The opening, the layers in their order,
+   the scale, the anchors, one function from the interface's state to what
+   shows, `reset`, the texts, the corner shades, the fps line and the resync
+   mark. Depends on HC1, layout, the size event, the queries, the set fields.
+   Compare: opening, resizes, the hide key, `set_game_stats`; region 0, 0,
+   1920, 60 and the four corners with nothing else shown. Could go wrong: a
+   part's box counts hidden children and children off its picture; the fps
+   line is in screen pixels while its parent is scaled.
+3. **HC3, body, stamina, hits, ammunition.** 1,050 / 750. Depends on HC2, the
+   tween, a colour with alpha, clip playback. Compare: each part of the body
+   over its range, hits while turning, three ammunition kinds switched in the
+   middle of a tween, the fire modes; region 1540, 720, 380, 360 and, for
+   hits, 540, 120, 840, 840. Could go wrong: a break point of 1 divides by
+   zero in the movie; the tabs move only when the state is sent again; the
+   whole block is placed by its box, which the tabs' widths change.
+4. **HC4, crosshair, held keys, effects, the death view.** 1,000 / 750.
+   Depends on HC2, blend groups, gradients, clip playback. Compare: spread
+   over its range, hits, a kill then hits, each marker setting, the ring; the
+   effects through `scene_effects`' script and `Frame::effects`; the death
+   view with ticks on time, late and gone; region 860, 440, 200, 200, and the
+   whole screen. Could go wrong: an effect that is not drawn first stays in
+   the interface's picture, and one that is not a plain bitmap costs a plane
+   of the whole screen; the crosshair stands on the middle of a pixel; the
+   kill's hold ends with the fade's last frame.
+5. **HC5, quick slots.** 1,450 / 900. The cell, its state from the game's row
+   and the activity as one enum, the icon table and sheet, the pie, the hold
+   on a cell. Depends on HC2, icon sheet, fit a text, multiplied colour.
+   Compare: `fill_slot` and `set_quick_slot_activity` in both orders, every
+   phase, a worn artefact's switch, seven cells, "Hold <key>"; region 600, 940,
+   720, 140. Could go wrong: a cell's place is the game's slot, its position
+   the order; `is_artefact` is a number; a cell's glow plays only for the same
+   item; the grey icon stays in some states after the cooldown for the ids
+   named in `QuickItemRenderer.as` 385.
+6. **HC6, the maps.** 1,600 / 900. One map type, corner or Tab, with a typed
+   list of marks that HM5 adds to. Map pictures and frames as one table.
+   Depends on HC2, a bitmap's box. Compare: three maps, the corner map at its
+   three places, turning, players of all kinds with and without names, a held
+   map; region 40, 0, 280, 1080 and the Tab map inside 280, 90, 1360, 800.
+   Could go wrong: the turn is cut to whole degrees; an object is placed
+   before and after the edge rule; a picture's part that is not black must be
+   found once, not each frame; the picture must be shared by the two maps.
+7. **HC7, the Tab list.** 1,350 / 800. Rows, order, squads, names only, the
+   team names, the pointer on a row. HM6 adds the rankings. Depends on HC2,
+   HC6 (its map), the fixed list, cut text. Compare: twenty players,
+   `list_update_player` that changes the order, equal scores, a player gone,
+   the own name before and after the rows; region 280, 90, 1360, 800. Could go
+   wrong: the order of equal rows: the movie sorts its last order again with a
+   sort that is not stable by contract; a row's name is the key for
+   `set_online_player`.
+8. **HC8, the row menu and the speakers.** 600 / 500. Depends on HC7, the
+   context menu, actions out, the tween. Compare: `scoreboard_rows`' script
+   with pictures; `srp_voice_talking` with talkers coming, going and coming
+   back; regions as HC7 and 1500, 520, 420, 300. Could go wrong: the voice's
+   answer comes before the menu's and must be kept; a press outside closes the
+   menu and may be the next right click.
+9. **HC9, the chat.** 1,550 / 950. Tabs, lines, the log, the input, the room's
+   lines. Depends on HC2, text input, runs of styles, the action with an
+   answer. Compare: `match_chat` with pictures, long and wrapped lines, every
+   colour, ten lines at once, a refused line, tabs added and removed while
+   typing; region 640, 760, 640, 200. Could go wrong: the echo comes while the
+   send waits, so the screen must not be held then; the token has a random
+   part, so the comparison must allow it; the input is drawn from the opening
+   until the chat first closes, in the movie by accident; a removed tab leaves
+   the choice on another or on none.
+10. **HC10, feed, prompt, warning, readout.** 1,150 / 900. Depends on HC2,
+    clip playback, a text's size, several colours. Compare: every action of the
+    feed with each extra icon, eleven rows, icons 52, 53, 200 and 17; the
+    prompt with an offer, the kits and the chat; the warning told again before
+    its end; the readout's 61 seconds; regions 1280, 100, 640, 340; 720, 470,
+    720, 140; 480, 130, 960, 130; 0, 0, 480, 320 (screen pixels). Could go
+    wrong: a row that ends takes the first row away, whichever ended; a
+    suicide's row has no weapon to centre on; the prompt keeps the game's text
+    while covered. The prompt's owner needs Freeze Tag's line from HM4.
+11. **HC11, the kits.** 1,500 / 950. The tab bar, the panel on
+    `model/src/kit.rs`, the items' table, the kit keys. Depends on HC2, tab
+    bar, icon sheet, fit a text, actions out. Compare: `match_controls`'
+    script with pictures, a full kit with an exoskeleton, two kits of Faction
+    Wars, the disabled kit; region 540, 680, 840, 400. Could go wrong: the
+    panel must keep an earlier answer out; the panel's texts change size by
+    whole points and by the same line breaks; `mouseEnabled` stays on for a
+    disabled tab.
+12. **HC12, the tasks.** 650 / 350. Depends on HC2. Compare: shares and
+    counts, one to three tasks, alpha, Tab; region 1200, 0, 720, 320. Could go
+    wrong: the kill feed moves under the tasks when they come and stays there.
+13. **HC13, whole matches and the end of the panels.** 0 / 700 of tests. The
+    game's real order from the resources to the second match's start, for the
+    types 2 and 4 here, a late join, a death and a respawn; the tests of
+    `movies.rs` on the screen; then `HUD` leaves `panels`. Depends on all, and
+    on HM7 and HM8. Could go wrong: `root.reset` does not clear what the game
+    sends once (names, items, texts, map position, tabs come again; tasks'
+    visibility does not change); a call may come before the opening's first
+    frame.
+
+Differences to decide once:
+
+- A drag from a quick cell, the lit row under a plain click and the input
+  shown at the start are accidents of the old movie. A screen leaves them out.
+- Two teams' equal rows need a fixed order. The movie's is whatever its sort
+  gave.
+
+Not established:
+
+- how each part looks in the game: no picture was made or compared;
+- whether the game ever sends key code 150 to this movie, and which other keys
+  it sends while the kits are up;
+- the greatest values of `quest_icon`, `mastery_icon` and `extra_icon`, and
+  what the states of `set_game_stats` past 2 mean;
+- what 0x248FE0, the other caller of `show_tutorial_slide`, is;
+- whether the live server's matches ever bring tasks.
