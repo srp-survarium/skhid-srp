@@ -267,6 +267,24 @@ struct Arrives {
     turns: Turns,
 }
 
+impl Arrives {
+    /// As what happens to a lexeme that is `share` times slower than the one whose speed it goes by.
+    fn at(self, found: Found, interval: u32, share: f32) -> Event {
+        Event {
+            time: self.time,
+            what: match self.turns {
+                Turns::No => found.what,
+                Turns::There => found.what | Happens::TURNS,
+                Turns::Before => Happens::TURNS,
+            },
+            interval,
+            seconds: self.seconds / share,
+            lists: found.lists,
+            mark: found.mark,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Turns {
     No,
@@ -338,6 +356,19 @@ fn arrives<L: Lexeme>(lexeme: L, now: GameTime, from: f32, to: f32) -> Option<Ar
     }
 }
 
+/// What a lexeme comes to next in an interval, from a place in it on, looking forwards whatever its speed is (0x3B42F0).
+pub(crate) fn ahead<L: Lexeme>(lexeme: L, interval: u32, seconds: f32, now: GameTime) -> Option<Event> {
+    let driving = lexeme.driver().unwrap_or(lexeme);
+    let share = driving.interval(interval).length / lexeme.interval(interval).length;
+    let found = {
+        let pin = lexeme.clip(interval);
+        let repeats = lexeme.playback() == Playback::Repeats;
+        next_in(lexeme.interval(interval), Clip::new(pin.as_ref()), repeats, seconds)
+    };
+    let arrives = arrives(driving, now, share * seconds, found.seconds * share)?;
+    Some(arrives.at(found, interval, share))
+}
+
 /// What a lexeme's clips come to after `last` (0x3B4800).
 fn after<L: Lexeme>(lexeme: L, last: Event) -> Option<Event> {
     let playback = lexeme.playback();
@@ -382,18 +413,7 @@ fn after<L: Lexeme>(lexeme: L, last: Event) -> Option<Event> {
             }
         };
         let arrives = arrives(driving, before, share * stands, found.seconds * share)?;
-        event = Event {
-            time: arrives.time,
-            what: match arrives.turns {
-                Turns::No => found.what,
-                Turns::There => found.what | Happens::TURNS,
-                Turns::Before => Happens::TURNS,
-            },
-            interval: event.interval,
-            seconds: arrives.seconds / share,
-            lists: found.lists,
-            mark: found.mark,
-        };
+        event = arrives.at(found, event.interval, share);
         if event.what.has(Happens::INTERVAL_ENDS) {
             (event.interval, event.seconds) = if forwards {
                 let next = event.interval + 1;

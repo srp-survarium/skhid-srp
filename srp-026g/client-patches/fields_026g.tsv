@@ -4513,3 +4513,55 @@ survarium::item_bones_frame	return_to	0x4	u32	return address of the vtable+44h c
 survarium::image	local_bones_return	0x2FF6F6	u8	return from the user local pose call at 0x2FF6F1
 survarium::image	user_bones_return	0x295723	u8	return from update_bones_matrices at 0x29571E
 survarium::image	item_bones_return	0x2476AD	u8	mt_draw returns from the item controller at 0x2476AB
+vostok::animation::animation_node	class	0x0	u32	its vtable, a lexeme's (0x397C44)
+vostok::animation::animation_node	size	0x68	size	a lexeme without its operands (0x3A3058)
+vostok::animation::animation_operand	goal	0x4	ptr<vostok::animation::animation_blend>	a steady one's: how a change to it goes, 0 when its tree has no such blend (0x3B1710, 0x3B3D65)
+vostok::animation::animation_blend_slot	blend	0x0	ptr<vostok::animation::animation_blend>	one of a tree's blends
+vostok::animation::animation_blend_slot	size	0x4	size	a pointer (0x3B3CE7)
+vostok::animation::n_ary_tree	blends	0xC	ptr<vostok::animation::animation_blend_slot>	its blends, each once, in order (0x3B3C69)
+vostok::animation::animation_state	start	0x0	obj<vostok::animation::animation_start>	what it is to start from, until it does (0x3A286E, 0x3A5DD0)
+vostok::animation::animation_start	from	0x0	ptr<vostok::animation::animation_state>	the record it goes on from, 0 none (0x3A286E)
+vostok::animation::animation_start	interval	0x4	u32	the interval (0x3A28B4)
+vostok::animation::animation_start	seconds	0x8	f32	how far into it (0x3A2870)
+vostok::animation::animation_start	past	0xC	f32	the clip's length it has gone past (0x3A2875)
+vostok::animation::animation_start	weight	0x10	f32	its weight at this moment (0x3A28AF)
+vostok::animation::animation_start	what	0x14	u16	what happens at this moment (0x3A28AB)
+vostok::animation::tree_block	live	0x0	u32	B19B00B5h while the tree in it lives (0x3A6031)
+vostok::animation::tree_block	length	0x4	u32	how many bytes a copy of its tree takes (0x3A604D, 0x39243B)
+vostok::animation::tree_block	tree	0x8	obj<vostok::animation::n_ary_tree>	the tree (0x3A6060)
+vostok::animation::tree_block	rest	0x3C	obj<vostok::animation::tree_word>	what the tree has, one thing after another (0x3A6063)
+vostok::animation::tree_block	size	0x7000	size	one of a player's two (0x391378)
+vostok::animation::tree_word	size	0x4	size	everything of a tree starts at a multiple of 4 bytes
+vostok::animation::tree_word	block	0x0	obj<vostok::animation::tree_block>	a block starts here
+vostok::animation::tree_word	blend_slot	0x0	obj<vostok::animation::animation_blend_slot>	a pointer to a blend is here
+vostok::animation::tree_word	blend	0x0	obj<vostok::animation::animation_blend>	a blend is here
+vostok::animation::tree_word	state	0x0	obj<vostok::animation::animation_state>	a record is here
+vostok::animation::tree_word	state_slot	0x0	obj<vostok::animation::animation_state_slot>	a pointer to a record is here
+vostok::animation::tree_word	object	0x0	obj<vostok::animation::animated_object_holder>	an object is here
+vostok::animation::tree_word	interval	0x0	obj<vostok::animation::animation_interval>	an interval is here
+vostok::animation::tree_word	node	0x0	obj<vostok::animation::animation_node>	a lexeme is here
+vostok::animation::tree_word	operand	0x0	obj<vostok::animation::animation_operand>	a speed or a weight is here
+vostok::animation::tree_cursor	first	0x0	ptr<vostok::animation::tree_word>	where a tree is to be written (0x3911D8)
+vostok::animation::tree_cursor	left	0x4	u32	how many bytes there are (0x3911E7)
+vostok::animation::tree_cursor	size	0x8	size	the cursor create_tree 0x399410 takes
+vostok::animation::mix_converter	size	0x98	size	a converter of an expression, a local of set_target (EBP-118h to EBP-80h, 0x391194)
+vostok::animation::event_channels	clip_ids	0xE000	obj<vostok::animation::event_functor>	makes a number of a clip for the worlds (0x391187)
+vostok::animation::event_channels	time_driver_roles	0xE020	obj<vostok::animation::event_functor>	makes a number of a time driver (0x391176)
+vostok::animation::event_channels	weight_driver_roles	0xE040	obj<vostok::animation::event_functor>	makes a number of a weight driver (0x39116F)
+vostok::animation::event_channels	object_roles	0xE060	obj<vostok::animation::event_functor>	makes a number of an object, which is its order too (0x39117D, 0x3912DE)
+vostok::animation::event_channels	blocks	0x0	obj<vostok::animation::tree_block>	two blocks of memory, side by side, for the tree that plays and the next (0x391378)
+vostok::animation::event_channels	block	0xE104	ptr<vostok::animation::tree_block>	which of them was written last (0x39138B)
+vostok::animation::target_arguments	mix	0x4	u32	by ESP at set_target_and_tick's start 0x391860: the expression of what is to play (0x3918A8)
+vostok::animation::target_arguments	time	0x8	u32	and when, in milliseconds (0x391862)
+vostok::animation::target_arguments	place	0xC	ptr<vostok::animation::event_functor>	says where an object stands that nobody has moved yet (0x3918A4)
+survarium::image	animation_lexeme	0xA23EEC	u32	the vtable of n_ary_tree_animation_node, a lexeme in a tree (0x397C44)
+vostok::animation::animation_node	comes	0x28	ptr<vostok::animation::animation_blend>	how it comes into the pose (0x397CDA)
+vostok::animation::animation_node	goes	0x2C	ptr<vostok::animation::animation_blend>	how it goes out of the pose (0x397CEF)
+vostok::animation::animation_node	user_data	0x3C	u32	of who made the expression (0x399D98)
+vostok::animation::animation_node	forwards	0x62	u8	the way its events come in (0x397D10)
+vostok::animation::mix_converter	bytes	0x94	u32	how large the tree will be (set_target reads it at 0x3911A0)
+vostok::animation::tree_block	word	0x0	obj<vostok::animation::tree_word>	its first word
+vostok::animation::give_arguments	player	0x4	ptr<vostok::animation::event_channels>	by ESP at set_target's start 0x391160: whose (0x39116A)
+vostok::animation::give_arguments	mix	0x8	u32	the expression of what is to play (0x391184)
+vostok::animation::give_arguments	time	0xC	u32	now, in milliseconds (0x3911D1)
+vostok::animation::give_arguments	place	0x10	ptr<vostok::animation::event_functor>	says where an object stands that nobody has moved yet (0x39129B)

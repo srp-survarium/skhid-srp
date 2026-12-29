@@ -161,7 +161,7 @@ impl<'a> Marks<'a> {
         self.frames.iter().copied().map(f32::from_le_bytes)
     }
 
-    fn name(self) -> &'a [u8] {
+    pub fn name(self) -> &'a [u8] {
         &self.label[..self.label.iter().position(|&b| b == 0).unwrap_or(self.label.len())]
     }
 

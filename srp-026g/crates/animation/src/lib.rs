@@ -20,6 +20,7 @@
 //! - [`listen`] delivers completions and named clip events in subscription order.
 //! - [`order`] compares nodes and manages the event queue.
 //! - [`tree`]: all of them together, from one event to the next, and where they bring their objects.
+//! - [`transition`]: another mix is given, and the tree that plays becomes one with the changes to it.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -40,6 +41,7 @@ pub mod pose;
 pub mod quaternion;
 pub mod skeleton;
 pub mod speed;
+pub mod transition;
 pub mod tree;
 pub mod weight;
 

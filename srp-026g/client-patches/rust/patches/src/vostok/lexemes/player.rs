@@ -4,10 +4,10 @@
 
 use core::marker::PhantomData;
 
-use animation::tree::{self, ObjectId, Removal, Tree as _};
+use animation::tree::{self, Moment, ObjectId, Removal, Tree as _};
 use engine_math::GameTime;
 
-use super::{Context, Listeners, Node, Reg, Tree, WeightNode, image, raw, read, site};
+use super::{Context, Heard, Listeners, Node, Reg, Tree, WeightNode, image, raw, read, site};
 use animation::weight::Weight;
 
 // In-memory free-block tag written by the arena owner at 0x39182B.
@@ -50,13 +50,13 @@ pub fn destroy(ctx: &Context<'_>) {
 }
 
 /// A reference to a tree from the player's arena, never a saved copy.
-struct Held<'t>(Tree<'t>);
+pub(super) struct Held<'t>(Tree<'t>);
 
 impl<'t> Held<'t> {
     /// # Safety
     /// The player is live on the update thread. Its current tree is
     /// owned by its arena and stays there while any reference remains.
-    unsafe fn retain(ctx: &'t Context<'_>, player: raw::EventChannels) -> Option<Self> {
+    pub(super) unsafe fn retain(ctx: &'t Context<'_>, player: raw::EventChannels) -> Option<Self> {
         // SAFETY: the player owns a reference. No callback can run
         // between reading that reference and adding ours.
         unsafe {
@@ -68,13 +68,24 @@ impl<'t> Held<'t> {
 
     /// # Safety
     /// As for retain. Transfer the player's own reference to this guard.
-    unsafe fn detach(ctx: &'t Context<'_>, player: raw::EventChannels) -> Option<Self> {
+    pub(super) unsafe fn detach(ctx: &'t Context<'_>, player: raw::EventChannels) -> Option<Self> {
         // SAFETY: remove the published pointer before any release can run.
         unsafe {
             let tree = player.tree()?;
             player.set_tree(None);
             Some(Self(Tree::of(ctx, tree)))
         }
+    }
+
+    /// # Safety
+    /// The tree has one reference, which is now this guard's, and is one
+    /// in a block, whose words come before it.
+    pub(super) unsafe fn from_only(tree: Tree<'t>) -> Self {
+        Self(tree)
+    }
+
+    pub(super) fn tree(&self) -> &Tree<'t> {
+        &self.0
     }
 }
 
@@ -96,7 +107,7 @@ impl Drop for Held<'_> {
 
 /// Defers compaction across nested calls. The held reference is scoped
 /// to run(), so the old tree is released before the dispatch guard.
-struct Dispatch<'t> {
+pub(super) struct Dispatch<'t> {
     ctx: &'t Context<'t>,
     player: raw::EventChannels,
     previous: u16,
@@ -105,7 +116,7 @@ struct Dispatch<'t> {
 impl<'t> Dispatch<'t> {
     /// # Safety
     /// The player is live on its update thread at 0x3917D0.
-    unsafe fn enter(ctx: &'t Context<'t>, player: raw::EventChannels) -> Self {
+    pub(super) unsafe fn enter(ctx: &'t Context<'t>, player: raw::EventChannels) -> Self {
         // SAFETY: this is the only writer on entry. The counter is
         // restored even when a nested call replaces the active tree.
         let previous = unsafe {
@@ -116,7 +127,16 @@ impl<'t> Dispatch<'t> {
         Self { ctx, player, previous }
     }
 
-    fn run(&self, to: GameTime) -> bool {
+    /// What was heard of a moment, for who listens. One of them may set
+    /// another target meanwhile.
+    pub(super) fn tell(&self, moment: Moment<Heard>) {
+        // SAFETY: the dispatch owns the player for this call, and the buffer
+        // stays in place until the outer dispatch returns.
+        let listeners = unsafe { Listeners::new(self.ctx, self.player.subscriptions(), self.player.clean()) };
+        listeners.tell(moment);
+    }
+
+    pub(super) fn run(&self, to: GameTime) -> bool {
         let player = self.player;
         // SAFETY: the dispatch owns the player for this call.
         let Some(mut held) = (unsafe { Held::retain(self.ctx, player) }) else { return false };

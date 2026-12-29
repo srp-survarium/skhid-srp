@@ -3444,3 +3444,40 @@ va	status	ref_021d	name
 0x002fc7d0	observed		survarium::inventory::register_in_game_world
 0x002ffcc0	observed		survarium::inventory_item::get_item_props
 0x002ffd50	observed		survarium::inventory_item::resupply_state
+0x0039c5c0	verified		vostok::animation::mixing::n_ary_tree_comparer::increase_buffer_size
+0x0039c790	verified		vostok::animation::mixing::n_ary_tree_comparer::process_interpolators
+0x0039c870	verified		vostok::animation::mixing::n_ary_tree_comparer::new_time_scale
+0x0039cbb0	verified		vostok::animation::mixing::n_ary_tree_comparer::new_animation
+0x0039cca0	verified		vostok::animation::mixing::n_ary_tree_comparer::remove_animation
+0x0039cf90	verified		vostok::animation::mixing::n_ary_tree_comparer::remove_weight_synchronization_group
+0x0039d000	verified		vostok::animation::mixing::n_ary_tree_comparer::add_animation
+0x0039d220	verified		vostok::animation::mixing::n_ary_tree_comparer::add_weight_synchronization_group
+0x0039d260	verified		vostok::animation::mixing::n_ary_tree_comparer::new_weight_driving_animation
+0x0039d450	verified		vostok::animation::mixing::n_ary_tree_comparer::new_time_scale_transition
+0x0039d540	verified		vostok::animation::mixing::n_ary_tree_comparer::new_time_scale_transition
+0x0039d5c0	verified		vostok::animation::mixing::n_ary_tree_comparer::new_time_scale_transition
+0x0039d620	verified		vostok::animation::mixing::n_ary_tree_comparer::new_weight_transition
+0x0039d6b0	verified		vostok::animation::mixing::n_ary_tree_comparer::new_weight_transition
+0x0039d770	verified		vostok::animation::mixing::n_ary_tree_comparer::new_weight_transition
+0x0039d810	verified		vostok::animation::mixing::n_ary_tree_comparer::add_operands
+0x0039da80	verified		vostok::animation::mixing::n_ary_tree_comparer::new_weight_driving_animation
+0x0039db70	verified		vostok::animation::mixing::n_ary_tree_comparer::change_animation
+0x0039e0a0	verified		vostok::animation::mixing::n_ary_tree_comparer::merge_weight_synchronization_groups
+0x0039e240	verified		vostok::animation::mixing::n_ary_tree_comparer::merge_weight_asynchronous_groups
+0x0039e310	verified		vostok::animation::mixing::n_ary_tree_comparer::change_weight_synchronization_group
+0x0039e390	verified		vostok::animation::mixing::n_ary_tree_comparer::merge_trees
+0x003a2750	verified		vostok::animation::mixing::n_ary_tree_time_scale_transition_node::n_ary_tree_time_scale_transition_node
+0x003a3750	verified		vostok::animation::mixing::n_ary_tree_transition_tree_constructor::remove_weight_synchronization_group
+0x003a5540	verified		vostok::animation::mixing::n_ary_tree_transition_tree_constructor::merge_weight_synchronization_groups
+0x003a56e0	verified		vostok::animation::mixing::n_ary_tree_transition_tree_constructor::merge_weight_asynchronous_groups
+0x003a57a0	verified		vostok::animation::mixing::n_ary_tree_transition_tree_constructor::change_weight_synchronization_group
+0x003a5820	verified		vostok::animation::mixing::n_ary_tree_transition_tree_constructor::same_event_channels [descriptive]
+0x003a5a00	verified		vostok::animation::mixing::n_ary_tree_transition_tree_constructor::already_dispatched_channels [descriptive]
+0x003a5b90	verified		vostok::animation::mixing::n_ary_tree_transition_tree_constructor::merge_trees
+0x003b3c60	verified		vostok::animation::mixing::n_ary_tree_node_cloner::initialize
+0x003b3d30	verified		vostok::animation::mixing::n_ary_tree_node_cloner::clone
+0x003b0f70	verified		vostok::animation::mixing::animation_state::animation_state
+0x003b1740	verified		vostok::animation::mixing::n_ary_tree_event_iterator::n_ary_tree_event_iterator
+0x00397d30	verified		vostok::animation::mixing::n_ary_tree_animation_node::n_ary_tree_animation_node
+0x00398030	verified		vostok::animation::mixing::n_ary_tree_converter::~n_ary_tree_converter
+0x003924c0	verified		boost::function<float4x4(void const*)>::operator()

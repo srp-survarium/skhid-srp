@@ -1,5 +1,7 @@
 //! From one number to another over time: a lexeme's weight, or the speed its clips play at.
 
+use core::cmp::Ordering;
+
 use engine_math::{GameTime, floor, trig};
 
 use crate::seconds;
@@ -20,10 +22,24 @@ pub enum Blend {
 }
 
 impl Blend {
-    fn seconds(self) -> f32 {
+    pub fn seconds(self) -> f32 {
         match self {
             Self::Instant => 0.0,
             Self::Linear { seconds } | Self::Soft { seconds, .. } => seconds,
+        }
+    }
+
+    /// Which of two blends comes first in a tree: by kind, then by how long it takes, then by its edge (0x3A88A0, 0x3A88F0).
+    pub fn order(self, other: Self) -> Ordering {
+        let by = |one: f32, other: f32| one.partial_cmp(&other).unwrap_or(Ordering::Equal);
+        match (self, other) {
+            (Self::Instant, Self::Instant) => Ordering::Equal,
+            (Self::Instant, _) | (Self::Linear { .. }, Self::Soft { .. }) => Ordering::Less,
+            (_, Self::Instant) | (Self::Soft { .. }, Self::Linear { .. }) => Ordering::Greater,
+            (Self::Linear { seconds: one }, Self::Linear { seconds: other }) => by(one, other),
+            (Self::Soft { seconds: one, edge }, Self::Soft { seconds: other, edge: another }) => {
+                by(one, other).then_with(|| by(edge, another))
+            }
         }
     }
 

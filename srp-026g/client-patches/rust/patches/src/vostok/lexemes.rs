@@ -4,6 +4,8 @@
 pub mod channels;
 mod listeners;
 pub mod player;
+#[path = "lexeme_target.rs"]
+pub mod target;
 
 pub use listeners::{ends, tell};
 
@@ -53,14 +55,11 @@ struct WeightNode<'t>(raw::AnimationOperand, PhantomData<&'t ()>);
 #[derive(Clone, Copy)]
 struct Holder<'t>(raw::AnimatedObjectHolder, PhantomData<&'t ()>);
 
-/// How a change goes.
-///
 /// # Safety
-/// `operand` is a change of a live tree.
-unsafe fn blend(operand: raw::AnimationOperand) -> Blend {
-    // SAFETY: the caller's; a change has its blend, whose fields are its class's.
+/// One of a live tree's blends.
+unsafe fn kind_of_blend(blend: raw::AnimationBlend) -> Blend {
+    // SAFETY: the caller's; its fields are its class's.
     unsafe {
-        let blend = operand.blend().expect("lexemes: a change's blend");
         match read(blend.class()) {
             image::BLEND_AT_ONCE => Blend::Instant,
             image::BLEND_EVEN => Blend::Linear { seconds: read(blend.seconds()) },
@@ -73,14 +72,14 @@ unsafe fn blend(operand: raw::AnimationOperand) -> Blend {
 /// A change's two ends, as `of` takes them, how it goes and since when.
 ///
 /// # Safety
-/// As [`blend`]'s.
+/// `operand` is a change of a live tree.
 unsafe fn change<T>(operand: raw::AnimationOperand, of: impl Fn(raw::AnimationOperand) -> T) -> Change<T> {
     // SAFETY: the caller's; a change has both its ends.
     unsafe {
         Change {
             from: of(operand.from().expect("lexemes: what a change goes from")),
             to: of(operand.to().expect("lexemes: what a change goes to")),
-            blend: blend(operand),
+            blend: kind_of_blend(operand.blend().expect("lexemes: a change's blend")),
             starts: GameTime(read(operand.starts())),
         }
     }
@@ -839,29 +838,42 @@ pub fn tick(ctx: &mut Context<'_>) {
     ctx.set_reg(Reg::Eax, u32::from(stopped));
 }
 
+/// What a tree is constructed of: arrays its builder has filled.
+struct Parts {
+    tree: raw::NAryTree,
+    first: Option<raw::AnimationNode>,
+    first_in_time: Option<raw::AnimationNode>,
+    interpolators: u32,
+    records: Option<raw::AnimationState>,
+    queue: Option<raw::AnimationStateSlot>,
+    objects: Option<raw::AnimatedObjectHolder>,
+    count: u32,
+    object_count: u32,
+    interpolator_count: u32,
+    time: GameTime,
+}
+
 /// Construct a tree from the arrays owned by its builder. It is not
 /// published until the caller takes the initial reference after return.
-pub fn build(ctx: &mut Context<'_>) {
-    use site::lexemes_build as at;
-    let count = ctx.reg(Reg::Eax);
-    // SAFETY: this is 0x39EC60, before the constructor touches the new
-    // storage. ECX points to count records from the same allocation.
-    let (tree, records, args) =
-        unsafe { (at::tree(ctx).expect("a new tree"), at::records(ctx), at::arguments(ctx).expect("tree inputs")) };
+///
+/// # Safety
+/// The storage of the tree is its builder's own, with a complete set of links, and `count` records and queue slots.
+unsafe fn construct(parts: Parts) {
+    let Parts { tree, records, count, .. } = parts;
     // SAFETY: exclusive storage for the tree and its complete set of links, owned by this constructor.
     unsafe {
         tree.references().write(0);
-        tree.set_first_animation(args.first());
-        tree.set_first_in_time(args.first_in_time());
-        tree.interpolators().write(read(args.interpolators()));
+        tree.set_first_animation(parts.first);
+        tree.set_first_in_time(parts.first_in_time);
+        tree.interpolators().write(parts.interpolators);
         tree.set_animations(records);
-        tree.set_queue(args.queue());
-        tree.set_objects(args.objects());
+        tree.set_queue(parts.queue);
+        tree.set_objects(parts.objects);
         tree.set_object_order(None);
         tree.animation_count().write(count);
-        tree.object_count().write(read(args.object_count()));
-        tree.interpolator_count().write(read(args.interpolator_count()));
-        tree.actual_time().write(read(args.time()));
+        tree.object_count().write(parts.object_count);
+        tree.interpolator_count().write(parts.interpolator_count);
+        tree.actual_time().write(parts.time.0);
         tree.logging().write(0);
     }
     for i in 0..count {
@@ -876,6 +888,32 @@ pub fn build(ctx: &mut Context<'_>) {
             Node(node, PhantomData).set_origin();
         }
     }
+}
+
+pub fn build(ctx: &mut Context<'_>) {
+    use site::lexemes_build as at;
+    let count = ctx.reg(Reg::Eax);
+    // SAFETY: this is 0x39EC60, before the constructor touches the new
+    // storage. ECX points to count records from the same allocation.
+    let tree = unsafe {
+        let args = at::arguments(ctx).expect("tree inputs");
+        let parts = Parts {
+            tree: at::tree(ctx).expect("a new tree"),
+            first: args.first(),
+            first_in_time: args.first_in_time(),
+            interpolators: read(args.interpolators()),
+            records: at::records(ctx),
+            queue: args.queue(),
+            objects: args.objects(),
+            count,
+            object_count: read(args.object_count()),
+            interpolator_count: read(args.interpolator_count()),
+            time: GameTime(read(args.time())),
+        };
+        let tree = parts.tree;
+        construct(parts);
+        tree
+    };
     ctx.set_reg(Reg::Eax, tree.address());
 }
 
