@@ -490,13 +490,14 @@ fn black(on: bool) -> Step {
     told("root.set_dead_black", on)
 }
 
-fn begin_match() -> [Step; 4] {
-    [
+/// One step: between its calls the movie shows what no player sees.
+fn begin_match() -> [Step; 1] {
+    [Step::AtOnce(vec![
         new_match(),
         Call("root.set_game_type", vec![4u32.into()]),
         told("root.show_game_info", true),
         Call("root.set_match_time", vec!["14:59".into()]),
-    ]
+    ])]
 }
 
 fn deaths() -> Vec<Step> {
