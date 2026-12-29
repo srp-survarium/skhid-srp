@@ -140,6 +140,8 @@ pub struct NodeView {
     pub text: Option<String>,
     pub text_color: Option<u32>,
     pub children: usize,
+    /// The middle of its box, in the window's pixels.
+    pub centre: (f64, f64),
 }
 
 pub(crate) struct Scene<'a>(pub(in crate::ui) &'a View);
@@ -377,6 +379,7 @@ impl View {
         }
         let id = node.0;
         let fonts = &self.art.fonts;
+        let window = self.control_bounds(id, Some(self.stage));
         self.visual(id, |d| {
             let (x, y) = d.field_origin(fonts);
             let m = d.pose.matrix();
@@ -393,6 +396,7 @@ impl View {
                 text: d.field().map(|f| f.shown_text().to_owned()),
                 text_color: d.field().map(crate::ui::text::Field::color),
                 children: d.children.len(),
+                centre: (window.x + window.width / 2., window.y + window.height / 2.),
             }
         })
     }

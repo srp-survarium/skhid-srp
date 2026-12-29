@@ -18,8 +18,8 @@ replaced them is of two kinds, and only one of them is the goal.
 | Movie | State | Rust |
 | --- | --- | ---: |
 | player_icons | **screen** (below) | 1,297 lines |
+| login_menu | **screen** (below) | 1,440 |
 | cursor | converted panels; its tiles are drawn by `cursor.rs` | 119 |
-| login_menu | converted panels | 1,924 |
 | debug_animations | converted panels | 2,752 |
 | replay_player | converted panels | 8,426 |
 | main_menu | converted panels | 27,205 |
@@ -27,13 +27,15 @@ replaced them is of two kinds, and only one of them is the goal.
 | lobby_menu | converted panels | 195,506 |
 
 Shared by the converted movies: 33,344 lines of converted CLIK controls
-(`panels/src/common`) and 1,478 of our own (`panels/src/shared`).
+(`panels/src/common`) and 1,480 of our own (`panels/src/shared`). Shared by
+the screens: 1,467 lines of controls (`src/native/controls`) and 545 for
+focus, the pointer, motions, words and the common calls.
 
 **A screen** is what the rules below ask for: typed state, the game's
 calls parsed once into a closed set of messages, drawing through typed
 handles.
 
-**Converted panels** (`client-ui/panels`, 320,000 lines) are the movies'
+**Converted panels** (`client-ui/panels`, 317,000 lines) are the movies'
 ActionScript classes rewritten line by line as Rust functions, once, by
 a tool that is not kept. They compile, and nothing interprets a script,
 but they are the same program in another syntax: every object is a bag
@@ -102,26 +104,60 @@ class library and the collector are deleted, and the view is the scene,
 the text and the painter.
 
 Order, smallest first, the lobby panel by panel: debug_animations,
-login_menu, replay_player, main_menu, hud, lobby_menu (top bar and
+replay_player, main_menu, hud, lobby_menu (top bar and
 status, chat, rooms, players, inventory with shop and workshop,
 character, clan, missions, results). The cursor's two panels go when
 its movie no longer needs a view.
 
 ## The screen's parts
 
-- **Scene** (`ui/display/scene.rs`): makes a node from an exported symbol,
-  an empty group, a canvas or a bitmap; finds authored children by name;
-  place, scale, alpha, visibility, tint, a glow; a clip's frame; a
-  label's text and colour; a canvas's drawing (`Pen`: fills, strokes,
-  lines, curves, circles). Authored clips play their frames by the
-  movie's clock unless stopped.
-- **Screen** (`ui/native.rs`): `call` for a game call, `frame` for each
-  frame of the movie, `tick` when the view's clock moved.
+- **Scene** (`ui/display/scene.rs`, by topic in `scene/`): makes a node
+  from an exported symbol, an empty group, a canvas, a bitmap or a
+  paragraph the art has no field for; finds authored children by name;
+  place, scale, alpha, visibility, order, tint, a glow, a shadow; a clip's
+  frame, by number or by the art's label; a canvas's drawing (`Pen`:
+  fills, strokes, lines, curves, circles). Authored clips play their frames
+  by the movie's clock unless stopped. `window` is above the movie's root
+  and its scale, for what is laid out in pixels.
+- **What is under the pointer** (`Scene::pick`): the frontmost of the
+  nodes the screen lists, as the screen's own target. What is not listed
+  lets the pointer through, so the list says all that can be hit.
+- **Text** (`scene/text.rs`): a field's text, colour, box, hint and mask,
+  the size of its letters, its lines and scrolling, the caret and the
+  selection, typing and editing commands. The view draws the caret in the
+  one label `focus` names. Where typing goes is the screen's.
+- **Screen** (`ui/native.rs`): `call` and `set` for what the game does,
+  `get` for what it reads, `input`, `resize`, `frame` before each frame of
+  the movie, `tick` when the view's clock moved, `settle` after a frame,
+  when something else may be under a resting pointer, and `controls`,
+  where a test or a probe may point. A screen refuses by default.
+- **Input** (`ui/input/screen.rs`): the pointer, keys with what is held
+  (`Act::Repeat` for a key sent again), letters, and editing commands with
+  the clipboard open for that one. A screen has no listeners.
+- **Asking the game** (`Scene::ask`): returns the game's answer with what
+  it told the movie before it returned, as data. The screen reads that with
+  the parser of its ordinary messages and applies it itself, so nothing
+  ever runs inside a screen that is running.
+- **Controls** (`native/controls`): button, check box, text input, a long
+  text with its scroll bar, a question with two answers, the stack of
+  dialogs. Each owns its skin and a state with one function from
+  (state, event) to (state, what happened). None knows the focus, the
+  other controls or the game: the screen tells them and acts. Each says in
+  its first lines what of the CLIK control it leaves out.
+- **Skins** (`controls/skin.rs`): a state is a labelled frame. A label in a
+  stretched clip keeps its size and margins. A state's frame can place a
+  new text field, so a control finds its label again after each change.
+- **Beside the controls**: `focus` (Tab and the arrows over the places a
+  screen lists), `pointer` (what it left and entered, clicks, double
+  clicks), `motion` (changes stepped by the movie's frames), `words` (the
+  game's texts by key, and plain labels that follow a change of language),
+  `game` (sounds and cursors).
 - **For tests and traces**: `Stage::node(path)` reads a node by its
-  names from the root (place, scale, alpha, frame, text).
-- Not there yet, built when a movie needs them: pointer and keys, focus,
-  text input, lists and scrolling, layout by anchors, what a screen asks
-  of the game (typed actions and their replies), translations.
+  names from the root (place, middle in the window, scale, alpha, frame,
+  text). `tests/support/compare.rs` runs a script on a movie's panels and
+  on its screen in work.
+- Not there yet, built when a movie needs them: lists, tabs, sliders,
+  drop-downs, tooltips, dragging of things, styled text, layout by anchors.
 
 The scene still sits on the converted movies' view, and makes its nodes
 through that view's constructors. Its own operations are typed; the
@@ -179,6 +215,62 @@ Differences from the movie, both outside what the script compares:
   The movie left the old marker drawn where it was.
 - A nameplate's arrow keeps the game's colour when its type changes.
   The movie dropped it until the next colour, unless frozen.
+
+## Login
+
+`client-ui/src/native/login_menu.rs`: the form, the exit question and the
+terms.
+
+| Path | From | |
+| --- | --- | --- |
+| `set_localization_data` | stock | every word, by key. The same ones again change nothing |
+| `set_status` | stock | the line under the button |
+| `show_eula_wnd` | stock | the terms. Our server never makes the game ask |
+| `login_input.text` (set) | stock | the account from the last time |
+| `password_input.text` (set) | stock | stars for a kept password, or nothing |
+| `save_checkbox.selected` (set, get) | stock, the host | whether to keep the password |
+| `sign_in_btn.enabled` (set) | stock | off while the game signs in |
+
+The movie asks for `sign_in_button_clicked`, `eula_agree_button_clicked`
+(both with the account and password), `eula_not_agree_button_clicked`,
+`exit_button_clicked`, `sound_play` and `set_mouse_cursor`. The host's
+`Pending::parse` takes each of them, which a test holds.
+
+Not ported: the registration button and its call (hidden for good, a hint
+stands there), the exit cross (made and never shown), the loading
+indicator (hidden in the art), the dialogs' pattern (drawn and never
+shown), hiding and showing all dialogs (nothing calls it).
+
+States that were flags, frames and listeners: a button's look with its
+focus and its held key (`State`), a field showing its hint or its text,
+the terms' answer awaited or given, who has the keys (the form's focus is
+kept while a dialog has its own), a dialog open, waiting or going away,
+what the held button drags.
+
+Proof, 2026-12-29:
+
+- Against the converted panels: one script of 886 steps with every
+  message and everything a player does (Latin and Cyrillic, the clipboard,
+  Tab and arrows both ways, a language change with typed text kept, both
+  dialogs by keys and mouse, one waiting for the other, five window
+  shapes), rendered after every step at 1280 x 720, 1920 x 1080 and
+  1600 x 1200. At each size 878 frames equal byte for byte, with the same
+  answers and calls. At the other 8 the two are known to differ (below),
+  and the comparison fails if they do not.
+- Broken on purpose in eight ways, each caught: see the
+  [work log](../RUST-CLIENT-WORK.md).
+- Not proven: against Scaleform itself in the game (`compare`), input
+  delay, the Windows DLL with this screen, the owner's play.
+
+Differences from the movie are rows of the engine plan's
+[table](../PLAN-RUST-ENGINE.md#differences). The ones a player can notice:
+the terms' accept button says so instead of `#label_cancel`, a kept
+password is never drawn in plain letters, Tab enters the form after a
+click beside it, a held Escape opens the exit question once.
+
+Faults kept: a dialog stands where its box would be in the middle at the
+art's height, not at its own, until the window changes. Only the first
+answer's length widens the two buttons.
 
 ## Stage 4 boundary for revision 116
 

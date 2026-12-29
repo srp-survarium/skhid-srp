@@ -215,24 +215,22 @@ fn confirm_actions(stage: &mut Stage, sink: &Sink) {
     );
 }
 
+/// A screen has no members to read by name.
+fn has_screen(kind: Movie) -> bool {
+    matches!(kind, Movie::PlayerIcons | Movie::LoginMenu)
+}
+
 fn point_at_login(stage: &mut Stage, control: &str) -> (f64, f64) {
-    let mut field = |path: &str| match stage.get(&format!("root.{path}")).unwrap() {
-        Value::Number(n) => n,
-        _ => panic!("missing layout field {path}"),
-    };
-    let mut coordinate = |axis, size, scale| {
-        (field(&format!("panelContainer.{axis}"))
-            + field(&format!("{control}.{axis}"))
-            + field(&format!("{control}.{size}")) / 2.)
-            * field(scale)
-    };
-    let (x, y) = (
-        coordinate("x", "width", "scaleX"),
-        coordinate("y", "height", "scaleY"),
-    );
+    let (x, y) = stage.node(&format!("panel.{control}")).unwrap().centre;
     stage.input(PlayerEvent::MouseMove { x, y }).unwrap();
     stage.advance(Duration::from_millis(40)).unwrap();
     (x, y)
+}
+
+/// What a label of the login's panel says.
+fn login_text(stage: &Stage, label: &str) -> String {
+    let node = stage.node(&format!("panel.{label}")).unwrap();
+    node.text.unwrap()
 }
 
 fn coverage(frame: &skhid_ui::Frame) -> usize {
@@ -1743,18 +1741,17 @@ fn login_keyboard() {
     let mut preview = Stage::open(Movie::LoginMenu, bytes, size, Sink::default()).unwrap();
     tick(&mut preview);
     // Language dictionaries may be replayed after controls have focus.
-    // The sign-in caption uses a callback, Exit a direct label binding.
     let login = "root.login_input.text";
     let name = "Гравець %2$s";
     preview.set(login, name.into()).unwrap();
-    for (enter, exit, placeholder) in [
-        ("Play", "Exit", "Name"),
-        ("Play", "Exit", "Name"),
-        ("Wejdź", "Wyjdź", "Nazwa"),
+    for (enter, hint, placeholder) in [
+        ("Play", "New here?", "Name"),
+        ("Play", "New here?", "Name"),
+        ("Wejdź", "Pierwszy raz?", "Nazwa"),
     ] {
         let labels = [
             ("login_label", enter),
-            ("exit", exit),
+            ("st_srp_login_account_hint", hint),
             ("login_default_text", placeholder),
             ("password_default_text", "Password"),
         ];
@@ -1771,14 +1768,11 @@ fn login_keyboard() {
             .unwrap();
         tick(&mut preview);
         assert_eq!(
-            preview.get("root.sign_in_btn.label").unwrap(),
-            Value::from(enter.to_uppercase())
+            login_text(&preview, "sign_in_btn.textField"),
+            enter.to_uppercase()
         );
-        assert_eq!(
-            preview.get("root.exit_btn.label").unwrap(),
-            Value::from(exit)
-        );
-        assert_eq!(preview.get(login).unwrap(), Value::from(name));
+        assert_eq!(login_text(&preview, "hint"), hint);
+        assert_eq!(login_text(&preview, "login_input.textField"), name);
     }
     let (x, y) = point_at_login(&mut preview, "login_input");
     let (x, y) = (x as f32, y as f32);
@@ -2752,8 +2746,7 @@ fn mounted_movies() {
                 .unwrap();
         }
         stage.advance(Duration::from_millis(100)).unwrap();
-        // A screen has no members to read by name.
-        if kind != Movie::PlayerIcons {
+        if !has_screen(kind) {
             assert_eq!(
                 stage.get("root.stage.stageWidth").unwrap(),
                 Value::Number(1280.)
@@ -2828,8 +2821,8 @@ fn mounted_movies() {
                         _ => continue,
                     };
                     assert_eq!(
-                        stage.get("root.panelContainer.alpha").unwrap(),
-                        Value::Number(expected),
+                        stage.node("panel").unwrap().alpha,
+                        expected,
                         "login fade at {step}00 ms",
                     );
                 }
@@ -2837,15 +2830,9 @@ fn mounted_movies() {
                 stage
                     .invoke("root.set_status", vec!["Перевірка ą".into()])
                     .unwrap();
-                assert_eq!(
-                    stage.get("root.status.text").unwrap(),
-                    Value::from("Перевірка ą")
-                );
+                assert_eq!(login_text(&stage, "status"), "Перевірка ą");
                 stage.set("root.login_input.text", "player".into()).unwrap();
-                assert_eq!(
-                    stage.get("root.login_input.text").unwrap(),
-                    Value::from("player")
-                );
+                assert_eq!(login_text(&stage, "login_input.textField"), "player");
                 assert!(ready.rgba() != stage.render().unwrap().rgba());
                 stage
                     .set("root.password_input.text", "test-input".into())
@@ -3219,7 +3206,7 @@ fn reflow(kind: Movie, stage: &mut Stage) {
         let frame = stage.render().unwrap();
         assert_eq!(frame.dimensions(), size.dimensions());
         let named = [("stageWidth", width), ("stageHeight", height)];
-        for (property, value) in named.into_iter().filter(|_| kind != Movie::PlayerIcons) {
+        for (property, value) in named.into_iter().filter(|_| !has_screen(kind)) {
             assert_eq!(
                 stage.get(&format!("root.stage.{property}")).unwrap(),
                 Value::Number(f64::from(value)),

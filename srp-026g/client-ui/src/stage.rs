@@ -389,11 +389,7 @@ impl Stage {
         }
         if !matches!(
             self.kind,
-            Movie::LobbyMenu
-                | Movie::MainMenu
-                | Movie::ReplayPlayer
-                | Movie::Hud
-                | Movie::LoginMenu
+            Movie::LobbyMenu | Movie::MainMenu | Movie::ReplayPlayer | Movie::Hud
         ) {
             return Ok(vec![]);
         }

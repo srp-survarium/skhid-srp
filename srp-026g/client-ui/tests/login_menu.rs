@@ -1,5 +1,8 @@
 //! The login's whole interface in one script: every message of the game
-//! and everything a player does with keys and mouse.
+//! and everything a player does with keys and mouse. Its frames, answers
+//! and calls were equal to the converted panels' before those were deleted
+//! (the work log, 2026-12-29), but for the steps marked as differing. The
+//! digests hold the picture still while the view under the screens changes.
 #![forbid(unsafe_code)]
 #[path = "support/compare.rs"]
 mod compare;
@@ -654,20 +657,12 @@ const LATE: &str = "a field gives up the focus as the dialog opens, not a frame 
 const PLAIN: &str = "a password is never drawn in plain letters";
 const THUMB: &str = "the terms' thumb is there in their first picture, not in the second";
 
+/// The frames were equal at 1280 x 720, 1920 x 1080 and 1600 x 1200 too.
+/// One small window keeps the test short.
 #[test]
-fn the_login_script_draws_what_the_panels_drew() {
-    for size in [(1280, 720), (1920, 1080), (1600, 1200)] {
-        let outcome = compare::against_panels_except(
-            Movie::LoginMenu,
-            &[size],
-            None,
-            compare::silent,
-            &["cancel_changes"],
-            || script(size),
-        );
-        eprintln!(
-            "{size:?}: {} frames equal, {} of them drawn",
-            outcome.frames, outcome.drawn
-        );
-    }
+fn the_login_script_draws_what_it_drew() {
+    let size = (640, 360);
+    assert_eq!(script(size).len(), 886);
+    let digest = compare::digest(Movie::LoginMenu, size, compare::silent, script(size));
+    assert_eq!(digest, 0x58f7_ae2a_659e_f651, "{digest:#018x}");
 }

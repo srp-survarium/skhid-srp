@@ -78,6 +78,7 @@ pub(super) enum Program {
     Panels(&'static [Panel]),
     /// A screen being written. Players still get the panels, and tests
     /// open both to compare them. Its last change deletes the panels.
+    #[expect(dead_code, reason = "no movie is between the two right now")]
     InWork(&'static [Panel], Open),
     Screen(Open),
 }
@@ -116,7 +117,7 @@ pub(super) fn program(movie: Movie) -> Program {
         Movie::Cursor => Panels(ui_panels::CURSOR),
         Movie::Hud => Panels(ui_panels::HUD),
         Movie::LobbyMenu => Panels(ui_panels::LOBBY_MENU),
-        Movie::LoginMenu => Program::InWork(ui_panels::LOGIN_MENU, crate::native::login_menu::open),
+        Movie::LoginMenu => Program::Screen(crate::native::login_menu::open),
         Movie::MainMenu => Panels(ui_panels::MAIN_MENU),
         Movie::DebugAnimations => Panels(ui_panels::DEBUG_ANIMATIONS),
         Movie::ReplayPlayer => Panels(ui_panels::REPLAY_PLAYER),

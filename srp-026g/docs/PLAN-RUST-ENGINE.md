@@ -117,7 +117,7 @@ So about 60 % is other people's libraries, and one of those is 40 % of the whole
 | Ragdolls | Our own solver, live |
 | World format | Parsed whole by `world-frame` and `srp-validate` |
 | Networking T1 to T3 | **Not on main.** Snapshot commit `50defd1f46`, a later subset on `feat/direct-paths-exe`; both local, not pushed |
-| Native interface | `feat/scaleform-rust` (not on main): the game runs without Scaleform and without scripts. The player markers are a typed screen; seven movies run their scripts converted line by line to Rust (`docs/notes/native-ui.md`) |
+| Native interface | `feat/scaleform-rust` (not on main): the game runs without Scaleform and without scripts. The player markers and the login are typed screens; six movies run their scripts converted line by line to Rust (`docs/notes/native-ui.md`) |
 | Shader source | `feat/shader-sources`: 14,505 of 14,745 stock programs rebuild byte for byte |
 
 ## Physics
@@ -220,11 +220,11 @@ world it rolls back is then a Rust value. T8 covers login and lobby.
 
 ### 4. The interface
 
-In the order of `docs/notes/native-ui.md` on `feat/scaleform-rust`: player markers (a screen,
-2026-12-29), then debug animations, login, replay player, main menu, HUD, lobby last. It depends on
+In the order of `docs/notes/native-ui.md` on `feat/scaleform-rust`: player markers and login
+(screens, 2026-12-29), then debug animations, replay player, main menu, HUD, lobby last. It depends on
 nothing above and removes the largest single piece of native code.
 
-The scripts no longer run, but seven movies are their scripts converted line by line to Rust: that
+The scripts no longer run, but six movies are their scripts converted line by line to Rust: that
 code is a bridge like the script player before it, not the port. A movie is done when it has a
 screen and its converted panels are deleted.
 
@@ -377,3 +377,14 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1a, 1b | Answers while the x87 runs at 53 or 64 bits | Last bits of a float | The original rounds later there. The engine sets 24 bits on every thread, where both agree | patches 470 to 472 |
 | 4, player markers | An icon made again under an id it already has | The old marker is removed. The movie left it drawn where it was | A marker nothing owns can never be moved or hidden again | `feat/scaleform-rust` |
 | 4, player markers | A nameplate's arrow after its type changes | It keeps the game's colour. The movie dropped the colour until the next one was sent, unless frozen | The colour belongs to the marker, not to the frame's parts. The game gives the type before any colour, so no match shows the difference | `feat/scaleform-rust` |
+| 4, login | The terms' accept button | It says `accept`. The movie showed `#label_cancel` | The movie asked for a word the game does not have | `feat/scaleform-rust` |
+| 4, login | A password the game fills in after the field's hint was drawn | Stars. The movie drew it in plain letters until the field had the focus | The mask went with the hint and came back only with the focus | `feat/scaleform-rust` |
+| 4, login | Tab and the arrows after a click beside every control | They enter the form or the dialog at its first control. The movie did nothing, or did it, by what was clicked and when | One rule, and no way to be stuck without the mouse | `feat/scaleform-rust` |
+| 4, login | A held Escape, a held Enter in a field | One dialog, one sign-in. The movie opened and closed the exit question, and signed in, with every repeat of the key | A repeat of the key is not another wish | `feat/scaleform-rust` |
+| 4, login | Shift, Ctrl and an arrow in a field | Extends the selection by a word. The movie dropped the selection's start first | The movie moved the caret itself before the selection was extended | `feat/scaleform-rust` |
+| 4, login | The right and middle buttons on a button, the check box or the scroll bar | Nothing. The movie played the click's sound for a button, and dragged the thumb | Only the left button clicks | `feat/scaleform-rust` |
+| 4, login | A dialog that was closed and still fades, 0.1 s | Takes no press. In the movie a click on Yes in that time left the game after the question was closed | A closed question has no answer | `feat/scaleform-rust` |
+| 4, login | The picture of the frame in which a dialog opens | The field or button behind it gives up the focus's look at once, and the terms' scroll thumb is there. In the movie both came a frame later, and the focus look stayed if the focus had moved within the same frame | The controls draw what is, not what was asked for in the last frame | `feat/scaleform-rust` |
+| 4, login | Before the movie's first frame, and its first 10 ms | The button has the keys and the panel its place at once. In the movie the check box had them first, and the panel stood elsewhere, faded out | Nothing of it is seen | `feat/scaleform-rust` |
+| 4, login | The scroll bar's two arrows | They do nothing. They are 4 by 1 pixels and empty in the art | Nobody can find them | `feat/scaleform-rust` |
+| 4, login | `cancel_changes` when the terms are declined | Not sent | The game's login has no such call and dropped it | `feat/scaleform-rust` |
