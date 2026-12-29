@@ -208,6 +208,9 @@ pub mod skeleton_cook;
 pub mod unused_cooks;
 // patch 575: the track a map's object goes along (A8)
 pub mod tracks;
+// patches 576, 577: scenes of clips that objects of maps play (A9)
+pub mod scene_cook;
+pub mod scene_play;
 // patch 411: a shown match's frame makes its resources for at most 2 ms
 pub mod dispatch_pace;
 pub mod particle_room;

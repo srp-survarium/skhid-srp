@@ -1214,3 +1214,6 @@ leg_ik.placed	0x2FF781	lohook	-	6	joined@0x2FF8A5	-	update_bones_matrices with t
 leg_ik.saved	0x2FF941	lohook	-	6	saved@0x2FF94F	-	weapon_controller_core::serialize with `ik_on_legs` on: the solver into the world
 leg_ik.kept	0x295B42	lohook	-	6	saved@0x295B50	-	portable_interactive_object::serialize with `ik_on_legs` on: the same
 leg_ik.loaded	0x2FF983	lohook	-	6	loaded@0x2FF990	-	weapon_controller_core::deserialize with `ik_on_legs` on: the solver out of the world
+scene_cook.make	0x3AAFC0	lohook	-	6	made@0x3ABF36	arguments=ESP:vostok::animation::scene_cook_arguments	skeleton_animation_scene_cook::on_animation_loaded, to its ret 8: a scene of clips of its config, on the resource manager's thread
+scene_cook.end	0x3B5B10	lohook	-	8	ended@0x3B5B2B	scene=ECX:vostok::animation::clip_scene	the scene's destructor, to its ret 4: 0x3AC310 gives its memory back
+scene_play.say	0x3B5A60	lohook	-	7	said@0x3B5A78	target=ECX:vostok::animation::scene_node arguments=ESP:vostok::animation::scene_say_arguments	what a target of a scene plays, as an expression, to its ret 8; EAX the expression

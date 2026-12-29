@@ -69,6 +69,15 @@ pub(super) unsafe fn blend(blend: raw::AnimationBlend) -> Blend {
     }
 }
 
+pub(super) fn playback(word: u32) -> Playback {
+    match word {
+        0 => Playback::Repeats,
+        1 => Playback::Stays,
+        2 => Playback::Ends,
+        other => panic!("lexemes: playback {other}"),
+    }
+}
+
 /// A change's two ends, as `of` takes them, how it goes and since when.
 ///
 /// # Safety
@@ -322,12 +331,7 @@ impl Identity for Node<'_> {
 
     fn playback(self) -> Playback {
         // SAFETY: a lexeme of a live tree.
-        match unsafe { read(self.0.playback()) } {
-            0 => Playback::Repeats,
-            1 => Playback::Stays,
-            2 => Playback::Ends,
-            other => panic!("lexemes: playback {other}"),
-        }
+        playback(unsafe { read(self.0.playback()) })
     }
 
     fn intervals(self) -> u32 {

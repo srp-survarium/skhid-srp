@@ -12,6 +12,7 @@
 //! - [`pose`]: the clips that play mixed bone by bone, layer over layer;
 //! - [`movement`]: their weighted displacement from the last object transform.
 //!
+//! - [`scene`]: a few clips, their mixes and what plays after what, for an object of a map.
 //! - [`track`]: another kind, curves of keys with tangents, along which a camera flies.
 //!
 //! What plays is a tree of lexemes, and it goes on in time:
@@ -47,6 +48,7 @@ pub mod order;
 pub mod pose;
 pub mod quaternion;
 pub mod saved;
+pub mod scene;
 pub mod skeleton;
 pub mod speed;
 pub mod spline;

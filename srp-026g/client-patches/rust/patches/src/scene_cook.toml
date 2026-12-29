@@ -1,0 +1,16 @@
+# Patch 576: a scene of clips, which windmills, fans and strips of cloth on maps play, is made of its config in Rust
+# (scene_cook.rs over crates/animation), in place of the game's skeleton_animation_scene_cook::on_animation_loaded, and ended
+# in place of ~skeleton_animation_scene. Part A9 of docs/PLAN-RUST-ENGINE.md.
+name = "scene_cook"
+patch = 576
+
+[[hook]]
+site = "scene_cook.make"
+handler = "on_make"
+replaces = true
+
+# it is one piece of memory now, where the game's was one for each thing in it
+[[hook]]
+site = "scene_cook.end"
+handler = "on_end"
+replaces = true
