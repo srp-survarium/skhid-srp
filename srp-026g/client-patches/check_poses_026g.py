@@ -71,21 +71,25 @@ def channel(rng, constant, spread, least=-1):
     return b"".join(f32(*cubic) for cubic in cubics) + f32(*knots), count
 
 
-def clip(rng, bones, tracks):
-    """A clip as its cook makes it: a head, what each track's bone is, and nine channels a bone."""
+def cooked(tracks, bones, kind):
+    """A clip as its cook makes it: a head, which of its bones each track is, and nine channels a bone."""
     head = 0x20
-    channels = head + 0x48 * tracks
-    memory = channels + 0x48 * bones
-    records = b"".join(bytes(0x44) + struct.pack("<I", rng.randrange(bones)) for _ in range(tracks))
+    channels = head + 0x48 * len(tracks)
+    memory = channels + 0x48 * len(bones)
+    records = b"".join(bytes(0x44) + struct.pack("<I", bone) for bone in tracks)
     heads, rows = b"", b""
-    for bone in range(bones):
-        for number in range(9):
-            turned = rng.choice((None, None, 0.0, rng.uniform(-math.pi, math.pi)))
-            made, count = channel(rng, *(((0.0, 0.5), (turned, math.pi), (1.0, 0.15, 0))[number // 3]))
-            heads += struct.pack("<2I", count, memory + len(rows) - (channels + len(heads)))
-            rows += made
-    kind = rng.choice((0, 0, 0, 1, 2))
+    for made, count in (one for bone in bones for one in bone):
+        heads += struct.pack("<2I", count, memory + len(rows) - (channels + len(heads)))
+        rows += made
     return struct.pack("<8I", head, 0, 0, 0, 0, channels, kind, 0) + records + heads + rows
+
+
+def clip(rng, bones, tracks):
+    of = [rng.randrange(bones) for _ in range(tracks)]
+    turned = lambda: rng.choice((None, None, 0.0, rng.uniform(-math.pi, math.pi)))
+    made = [[channel(rng, *((0.0, 0.5), (turned(), math.pi), (1.0, 0.15, 0))[number // 3]) for number in range(9)]
+            for _ in range(bones)]
+    return cooked(of, made, rng.choice((0, 0, 0, 1, 2)))
 
 
 class Tree:

@@ -4,6 +4,7 @@
 
 use core::array;
 
+use animation::detail;
 use animation::ik::fingers::{self, JOINTS, Set};
 use animation::ik::hands::{self, OnGun, Reach};
 use animation::ik::{Change, Grip, Hold, Name, Pace, Part, Stage, Target};
@@ -478,10 +479,18 @@ impl<'t> Fingers<'t> {
         }
     }
 
-    /// Which bones are on the gun: nobody need mix them.
-    pub fn on_the_gun(&self) -> BoneSet {
-        let on_it = self.0.iter().filter(|hand| fingers::on_the_gun(hand.stage).is_some());
-        on_it.flat_map(|hand| hand.joints).map(|&joint| joint as usize + 1).collect()
+    /// Which bones they are, and which of them are on the gun.
+    pub fn bones(&self) -> detail::Fingers {
+        let bones = |hand: &Around<'_>| -> BoneSet { hand.joints.iter().map(|&joint| joint as usize + 1).collect() };
+        let mut all = detail::Fingers::default();
+        for hand in &self.0 {
+            let joints = bones(hand);
+            all.led = all.led.with(&joints);
+            if fingers::on_the_gun(hand.stage).is_some() {
+                all.on_the_gun = all.on_the_gun.with(&joints);
+            }
+        }
+        all
     }
 
     /// Each joint that is on the gun, by the number of its matrix.

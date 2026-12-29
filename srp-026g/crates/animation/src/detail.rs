@@ -7,6 +7,8 @@
 //!
 //! [`Crowd`] is the one place that decides, once a frame for each body, by numbers alone; it knows no order of arrival. What
 //! is mixed and where the answer goes is its caller's.
+//!
+//! The fingers around a gun are nobody's bones here ([`Fingers`]): the gun's sets say where they are on every frame.
 
 use alloc::vec::Vec;
 use core::mem;
@@ -263,6 +265,15 @@ pub fn is_small(name: &[u8]) -> bool {
     }
 }
 
+/// The fingers of who holds what has places for them, on one frame. Of anybody else none.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Fingers {
+    /// Every joint it has places for. None of them is held as a small bone: they go to the gun and away from it.
+    pub led: BoneSet,
+    /// Those on the gun ([`crate::ik::fingers::on_the_gun`]), which nobody need mix.
+    pub on_the_gun: BoneSet,
+}
+
 /// A bone against its parent, as large as it is.
 #[derive(Clone, Copy, Debug)]
 struct Joint {
@@ -298,8 +309,34 @@ impl Joint {
     }
 }
 
-/// Bones' matrices against their parents, each with its number: one less than the bone's, the first bone has none.
-type Bones = Vec<(usize, Matrix)>;
+/// Some of a body's bones against their parents. A matrix has its bone's number less one: the first bone has none.
+struct Bones {
+    has: BoneSet,
+    /// Those it does not have are anything.
+    matrices: Vec<Matrix>,
+}
+
+impl Bones {
+    const fn new() -> Self {
+        Self { has: BoneSet::NONE, matrices: Vec::new() }
+    }
+
+    fn put(&mut self, at: usize, matrix: Matrix) {
+        if self.matrices.len() <= at {
+            self.matrices.resize(at + 1, Matrix::IDENTITY);
+        }
+        self.matrices[at] = matrix;
+        self.has.insert(at + 1);
+    }
+
+    fn get(&self, at: usize) -> Option<&Matrix> {
+        self.matrices.get(at).filter(|_| self.has.has(at + 1))
+    }
+
+    fn each(&self) -> impl Iterator<Item = (usize, &Matrix)> {
+        self.matrices.iter().enumerate().filter(|(at, _)| self.has.has(at + 1))
+    }
+}
 
 /// The memory of a body's poses, kept for the next body of its place.
 struct Room {
@@ -310,7 +347,7 @@ struct Room {
 
 impl Room {
     const fn new() -> Self {
-        Self { held: Vec::new(), newer: Vec::new(), older: Vec::new() }
+        Self { held: Bones::new(), newer: Bones::new(), older: Bones::new() }
     }
 }
 
@@ -318,16 +355,9 @@ impl Room {
 pub struct Body {
     pace: Pace,
     small: BoneSet,
+    /// The fingers its newer pose has not, as they were on the gun.
+    missing: BoneSet,
     room: Room,
-}
-
-/// Who puts a body's fingers on its gun (the finger corrector and the hands' solver).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Fingers {
-    /// The game, on this frame.
-    Placed,
-    /// Nobody: they stay as they are against the hand.
-    Held,
 }
 
 /// A body whose pose is to be made for this frame. Only what comes of [`Due::pose`] goes on to the next.
@@ -341,56 +371,57 @@ enum State {
 impl Due {
     /// Its pose, each bone against its parent and as large as it is, by the number of its matrix. `mix` visits the bones of
     /// this frame's clips but those it is told to leave out, and is not called when nothing is to be mixed; `write` gets every
-    /// bone there is to show.
+    /// bone there is to show, without the fingers on the gun. `small` says which bones are by themselves.
     pub fn pose(
         self,
+        fingers: &Fingers,
         small: impl FnOnce() -> BoneSet,
-        mix: impl FnOnce(&BoneSet, &mut dyn FnMut(usize, Matrix)),
+        mut mix: impl FnMut(&BoneSet, &mut dyn FnMut(usize, Matrix)),
         write: impl FnMut(usize, Matrix),
     ) -> Body {
+        let Fingers { led, on_the_gun } = fingers;
         let body = match self.0 {
             State::First(pace, mut room) => {
-                let small = small();
-                room.held.clear();
-                room.newer.clear();
-                mix(&BoneSet::NONE, &mut |at, bone| {
-                    let kept = if small.has(at + 1) { &mut room.held } else { &mut room.newer };
-                    kept.push((at, bone));
-                });
-                Body { pace, small, room }
+                let small = small().without(led);
+                let Room { held, newer, .. } = &mut room;
+                (held.has, newer.has) = (BoneSet::NONE, BoneSet::NONE);
+                mix(on_the_gun, &mut |at, bone| if small.has(at + 1) { held.put(at, bone) } else { newer.put(at, bone) });
+                Body { pace, small, missing: *on_the_gun, room }
             }
             State::Next(mut body) => {
+                let Room { newer, older, .. } = &mut body.room;
                 if body.pace.mixes() {
-                    let Room { newer, older, .. } = &mut body.room;
                     mem::swap(newer, older);
-                    newer.clear();
-                    mix(&body.small, &mut |at, bone| newer.push((at, bone)));
+                    newer.has = BoneSet::NONE;
+                    mix(&body.small.with(on_the_gun), &mut |at, bone| newer.put(at, bone));
+                    body.missing = *on_the_gun;
+                } else {
+                    // fingers that began to leave the gun between two mixes: from now on they are the clips' too
+                    let left = body.missing.without(on_the_gun);
+                    if !left.is_empty() {
+                        mix(&left.others(), &mut |at, bone| newer.put(at, bone));
+                        body.missing = body.missing.without(&left);
+                    }
                 }
                 body
             }
         };
-        body.show(write);
+        body.show(on_the_gun, write);
         body
     }
 }
 
 impl Body {
-    /// Whether this frame's fingers are the game's to place.
-    pub fn fingers(&self) -> Fingers {
-        if self.pace.older.is_none() { Fingers::Placed } else { Fingers::Held }
-    }
-
-    fn show(&self, mut write: impl FnMut(usize, Matrix)) {
+    fn show(&self, on_the_gun: &BoneSet, mut write: impl FnMut(usize, Matrix)) {
         let Room { held, newer, older } = &self.room;
-        held.iter().for_each(|&(at, bone)| write(at, bone));
+        held.each().for_each(|(at, bone)| write(at, *bone));
         let part = self.pace.part();
-        if part == 1.0 {
-            newer.iter().for_each(|&(at, bone)| write(at, bone));
-        } else {
-            // the same bones of the same skeleton, visited in the same order
-            older.iter().zip(newer).for_each(|((_, from), (at, to))| {
-                write(*at, Joint::of(from).towards(&Joint::of(to), part).matrix());
-            });
+        for (at, to) in newer.each().filter(|(at, _)| !on_the_gun.has(at + 1)) {
+            // the older pose has no fingers that were on the gun then
+            match older.get(at) {
+                Some(from) if part < 1.0 => write(at, Joint::of(from).towards(&Joint::of(to), part).matrix()),
+                _ => write(at, *to),
+            }
         }
     }
 }
@@ -522,6 +553,12 @@ mod tests {
         super::small(PLAYER.split_ascii_whitespace())
     }
 
+    /// The joints of a hand of the player's, by its side.
+    fn joints(side: &str) -> BoneSet {
+        let names = PLAYER.split_ascii_whitespace().enumerate();
+        names.filter(|(_, name)| name.starts_with(side) && name.ends_with(['1', '2', '3'])).map(|(bone, _)| bone).collect()
+    }
+
     fn eye(focal: f32) -> Option<Eye> {
         let mut view = [0.0; 16];
         (view[10], view[13]) = (1.0, 1.6);
@@ -553,6 +590,8 @@ mod tests {
 
     struct Match {
         crowd: Crowd<u32, PLACES>,
+        /// Of who is drawn.
+        hands: Fingers,
         now: GameTime,
         most: Option<Less>,
         focal: f32,
@@ -560,7 +599,7 @@ mod tests {
 
     impl Match {
         fn new() -> Self {
-            Self { crowd: Crowd::new(), now: GameTime(5000), most: Some(Less::Quarter), focal: 1.6 }
+            Self { crowd: Crowd::new(), hands: Fingers::default(), now: GameTime(5000), most: Some(Less::Quarter), focal: 1.6 }
         }
 
         fn frame(&mut self, step: u32) {
@@ -577,6 +616,7 @@ mod tests {
             let mut mixed = 0;
             let mut shown = [f32::NAN; BONES];
             let body = due.pose(
+                &self.hands,
                 small,
                 |out, visit| {
                     for at in (0..BONES).filter(|at| !out.has(at + 1)) {
@@ -587,7 +627,7 @@ mod tests {
                 |at, matrix| shown[at] = matrix.0[3][0],
             );
             self.crowd.drawn(place, key, body);
-            assert!(shown.iter().all(|x| x.is_finite()));
+            assert!((0..BONES).all(|at| shown[at].is_finite() != self.hands.on_the_gun.has(at + 1)));
             Drawn { mixed, body: shown[WEAPON], fingers: shown[FINGER] }
         }
 
@@ -851,7 +891,7 @@ mod tests {
                 Kept::Nobody(room) | Kept::Before(_, Body { room, .. }) | Kept::Now(_, Body { room, .. }) => room,
                 Kept::Out => unreachable!(),
             };
-            let mut memory = [room.newer.as_ptr() as usize, room.older.as_ptr() as usize, room.held.as_ptr() as usize];
+            let mut memory = [&room.newer, &room.older, &room.held].map(|bones| bones.matrices.as_ptr() as usize);
             memory[..2].sort_unstable();
             all.push(memory);
         }
@@ -885,15 +925,41 @@ mod tests {
         }
     }
 
+    /// The fingers of a hand around the gun are mixed for nobody, those that the clips have to say something of go on with the
+    /// body at every level, and none is held.
     #[test]
-    fn fingers_are_placed_once() {
-        let mut game = Match::new();
-        for frame in 0..3 {
-            game.frame(8);
-            let due = game.crowd.draw(4, 7, game.now, standing(0.1)).unwrap();
-            let body = due.pose(small, |_, _| {}, |_, _| {});
-            assert_eq!(body.fingers(), if frame == 0 { Fingers::Placed } else { Fingers::Held });
-            game.crowd.drawn(4, 7, body);
+    fn fingers_are_the_guns_or_go_with_the_body() {
+        let (left, right) = (joints("Left"), joints("Right"));
+        assert_eq!([&left, &right].map(|hand| (0..=BONES).filter(|&bone| hand.has(bone)).count()), [15, 15]);
+        let both = left.with(&right);
+        for (feet, frames) in [(standing(0.1), 1), (standing(0.05), 2), (standing(0.01), 4)] {
+            let mut game = Match::new();
+            game.hands = Fingers { led: both, on_the_gun: both };
+            assert_eq!(game.one(8, feet).mixed, BONES - 30, "the first frame");
+            let count = |game: &mut Match| (0..40).map(|_| game.one(8, feet).mixed).sum::<usize>();
+            count(&mut game);
+            let mut alone = 0;
+            for time in 0..8 {
+                assert_eq!(count(&mut game), 40 / frames * (BONES - SMALL), "{frames}, {time}");
+                // on each of the frames between two mixes once
+                (0..time).for_each(|_| assert!(game.one(8, feet).mixed <= BONES - SMALL));
+                // the right hand's leave the gun: they are there at once, of this frame or of one the body is shown between
+                game.hands.on_the_gun = left;
+                let mut mixed_alone = 0;
+                for _ in 0..40 {
+                    let Drawn { mixed, fingers, .. } = game.one(8, feet);
+                    assert!([0, 15, BONES - SMALL + 15].contains(&mixed), "{mixed}");
+                    mixed_alone += usize::from(mixed == 15);
+                    let late = game.now.0 as f32 - fingers;
+                    assert!((-ROUNDED..=8.0 * (frames - 1) as f32 + ROUNDED).contains(&late), "{frames}, {time}: {late}");
+                }
+                assert!(mixed_alone <= 1);
+                alone += mixed_alone;
+                assert_eq!(count(&mut game), 40 / frames * (BONES - SMALL + 15), "{frames}, {time}");
+                // and are around it again
+                game.hands.on_the_gun = both;
+            }
+            assert_eq!(alone, 8 / frames * (frames - 1), "{frames}");
         }
     }
 }

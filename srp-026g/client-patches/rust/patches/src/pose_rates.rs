@@ -140,18 +140,18 @@ pub fn on_posed(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// the lock. No clip is mixed for the fingers around a gun: they are written as the gun has them, and nobody finds there what
 /// the last question left.
 pub fn answer(ctx: &Context<'_>, LocalBones { asked, fingers, mut out }: LocalBones<'_>) {
-    let on_the_gun = fingers.as_ref().map(Fingers::on_the_gun).unwrap_or_default();
+    let hands = fingers.as_ref().map(Fingers::bones).unwrap_or_default();
     let mark = most().and_then(|_| {
         let thread = ThreadId::current(ctx.thread());
         DRAWN.with(ctx.thread(), |drawn| drawn.due(thread, &asked))
     });
     if let Some(Mark { thread, place, key, work: Work::Due(due) }) = mark {
         let mix = |left_out: &BoneSet, visit: &mut dyn FnMut(usize, Matrix)| asked.bones(left_out, visit);
-        let body = due.pose(|| asked.small(), mix, |at, bone| out.write(at, bone));
+        let body = due.pose(&hands, || asked.small(), mix, |at, bone| out.write(at, bone));
         let mark = Mark { thread, place, key, work: Work::Posed(body) };
         DRAWN.with(ctx.thread(), |drawn| drawn.marks[place.index()] = Some(mark));
     } else {
-        asked.bones(&on_the_gun, |at, bone| out.write(at, bone));
+        asked.bones(&hands.on_the_gun, |at, bone| out.write(at, bone));
     }
     if let Some(fingers) = fingers {
         fingers.each_on_the_gun(|at, joint| out.write(at, *joint));

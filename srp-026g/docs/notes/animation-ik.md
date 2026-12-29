@@ -86,26 +86,17 @@ gun and not what was in that memory before. The corrector runs after it as ever.
 
 ### With the levels of detail (patch 563)
 
-A body posed with less keeps its small bones, the fingers among them, from its first frame, and `Body::fingers` says of each
-frame `Placed` or `Held`. The thread that draws the body carries it (`Work::Posed` in `pose_rates.rs`) from the question of its
-bones to the end of its draw, and `finger_ik.corrected` runs between the two, on that thread. What the corrector needs there:
+The fingers around a gun are no bones of a body that is posed with less, at any level: the corrector says on every frame where they
+are, for next to nothing, and nobody holds them. (To hand its matrices back to the body and hold them would cost the same thirty
+matrices a frame, and somebody would have to see when a hold ends.)
 
-- **On `Placed`** it runs, and its matrices go back to the body, which until then holds the clips' curl. They are the matrices
-  of the user's bones at the joints of both hands, `finger_hand.bones` (+12C0h, fifteen a hand): the same numbers the body keeps
-  its small bones by. They are to be taken at the end of `finger_ik.corrected`. After it `pose.joined` turns them, in place, into
-  matrices against the object.
-- **On `Held`** it is left out. Nothing of its own goes stale by that.
-- **A hold ends with the hand's `Change`.** What was handed back is right for as long as `to` of both hands is what it was, and
-  only if both were at rest (`Stage::At`). Who holds it longer shows a far player's fingers closed through a reload, or half-way for
-  good if the first frame fell into a change. So either the hold keeps both `to` and lets the corrector run and hand back again when
-  one is another or was on its way, or the corrector runs on `Held` too.
-- **Running it on `Held` too is right without any of this**, but for one thing: fingers that are to do as the clips say
-  (`Target::Own`) stay as they are held, as nobody mixed the clips' for them. At rest at a set it reads no bone and writes thirty
-  matrices.
+- **Fingers that have to do with the clips** are none of the small bones that are held. They are mixed with the rest of the body, on its
+  frames, and shown of its two poses. So a far player's fingers leave the gun in a reload and are around it again when it is over.
+- Fingers that begin to leave the gun between two mixes are mixed at once, they alone, as neither pose has them.
+- Who holds something without places for fingers, or nothing, has them held with the small bones, as before.
 - **The hands need nothing.** Their solver writes the six matrices of the arms, which a body with less writes anew from its pose
   on every frame, before it; so it has to run on each frame the hands are to be on the gun. What it reads is the body as it is
   shown, the `Weapon` bone as late as the arms are.
-- A figure's entry (`finger_ik.placed`) is no player's draw and finds no mark.
 
 ## The legs
 
