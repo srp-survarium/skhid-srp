@@ -955,8 +955,16 @@ package
             else root.srp_check_option(EFFECTS[5], "", "0", "0");
             require(button.visible && near(button.y, c.button_optimal_video.y) && !page.visible, "Effects at preset baseline");
             require(c._select_monitor.visible && c._overall_graphics.visible, "Both graphics columns present");
+            var divider:DisplayObject = c.getChildAt(0);
+            var line:Rectangle = divider.getBounds(c);
+            var first:Rectangle = c._lighting_q.getBounds(c);
+            var above:Number = line.top - c._overall_graphics.getBounds(c).bottom;
+            var below:Number = first.top - line.bottom;
+            require(divider.visible && line.height == 2 && line.width >= first.width &&
+                above > 0 && below > 0 && Math.abs(above - below) <= 1,
+                "Divider centered between Graphics quality and Lighting quality " + line + " gaps " + above + ", " + below);
             click(button);
-            require(page.visible && !c._select_monitor.visible && !c._overall_graphics.visible &&
+            require(page.visible && !divider.visible && !c._select_monitor.visible && !c._overall_graphics.visible &&
                 !c.getChildByName("_srp_render_scale").visible && !c.button_optimal_video.visible,
                 "The full page hides both columns");
             var detail:TextField = page.getChildByName("_srp_effect_detail");
@@ -1034,7 +1042,7 @@ package
             root.srp_check_option(EFFECTS[5], "", "0", "0");
             require(!page.getChildByName(EFFECTS[5] + "_row").visible, "Remove HDR on monitor change");
             require(c._overall_graphics.selectedIndex == preset, "A new effect does not select a different quality preset");
-            require(settings.closePanel() && !page.visible && c._overall_graphics.visible &&
+            require(settings.closePanel() && !page.visible && divider.visible && c._overall_graphics.visible &&
                 c._select_monitor.visible && !c._texture_q.visible && !settings.getChildByName("_srp_restart_note").visible, "Esc restores the correct controls");
         }
 
