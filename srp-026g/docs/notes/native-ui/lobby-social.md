@@ -211,10 +211,10 @@ an answer.
 | `chat_tab_close` | uint tab id | The cross of a private talk. The game answers with `remove_tab` |
 | `start_friend_message` | String name | "Send message" in any menu. The game answers with `add_tab` and `focus_tab` |
 | `add_friend` | uint id | A found player's menu |
-| `add_friend_name` | String | Chat's, Players' and rooms' menus |
+| `add_friend_name` | String | Chat's, Players', rooms' and the results' menus |
 | `remove_friend` | uint id | Friend's row, Players' and rooms' menus |
 | `add_ignore`, `remove_ignored` | uint id | Friend's or found player's row; ignored row |
-| `add_ignore_name` | String | Chat's menu |
+| `add_ignore_name` | String | Chat's and the results' menus |
 | `find_players` | String | A name of 3 letters or more in a search box; `S1C;...` makes a room |
 | `comment_about_user` | String name, uint kind, uint value | A claim: kind 1, value 1 to 4. A compliment, from the results: kind 2, value 1 to 3. Mute: kind 254, value 0 off, 1 hidden, 2 placeholder |
 | `invite_to_squad` | String name | Menus and the squad's search |
@@ -445,13 +445,15 @@ asked.
 
 ### A player's menu
 
-The same menu is written five times with small differences: friend's row, chat
-name, squad row, Players and rooms rows, team row.
+The same menu is written six times with small differences: friend's row, chat
+name, squad row, Players and rooms rows, team row, results row. Its state is
+written once (SO8, `src/native/lobby_menu/player_menu.rs`).
 
 - ActionScript: `controls/SrvContextMenu.as` 1-339, `controls/ContextList.as`
   1-116, `friends/ChatMute.as` 1-58, `friends/FriendListRender.as` 243-368 and
   418-473, `chat/LobbyChat.as` 892-1011, `LobbyMenu.as` 5312-5362,
-  `friends/SquadListRender.as` 127-169, `clan/TournamentWindow.as` 325-378.
+  `friends/SquadListRender.as` 127-169, `clan/TournamentWindow.as` 325-378,
+  `controls/VictoryScreen.as` 344-453.
 - Rust: `panels/controls.rs` 38226-38906, 4255-4447; `panels/friends.rs` 3-131
   and 488-953; `panels/chat.rs` 2773-3013; `panels/symbols.rs` 21110-21214.
 - Art: `ContextMenuLobby`, `SrvContextList`, `ButtonBarContext`,
@@ -459,20 +461,33 @@ name, squad row, Players and rooms rows, team row.
 
 | Who | Entries, in order |
 | --- | --- |
-| Friend, in the lobby or a match | Message, remove, ignore, claim (4), squad, clan, room |
-| Friend, away | Remove, ignore, claim, squad, clan, room |
-| Friend, offline | Remove, ignore, claim, clan, room |
+| Friend, in the lobby or a match | Message, remove, ignore (if not), claim (4), squad, clan, room |
+| Friend, away (the server never says it) | Remove, ignore (if not), claim, squad, clan, room |
+| Friend, offline | Remove, ignore (if not), claim, clan, room |
 | Friend request | Message, clan |
-| Found player | Add (if none), ignore (if not), squad, clan |
+| Found player | Add (if none), ignore (if not), squad, clan; a friend: room |
 | Ignored | Remove from ignored |
-| Chat name | Add (if none), ignore, message (not in a private talk), squad, claim |
+| Chat name, not the own | Add (if none), ignore (always), message (not in a private talk), squad, claim |
 | Players, rooms | Information; for others: add or remove, two of the three mute choices, message, squad |
-| Squad | Message (not to oneself); commander: disband, remove; soldier: leave |
-| Team | By role: oust; to reserve, to line-up, remove; an application: to reserve |
+| Squad | Oneself: disband or leave. The other: message, then disband and remove, or leave |
+| Team | The commander, to anyone who looks: oust. To the commander: line-up to reserve, reserve to line-up, both remove; an application to reserve |
+| Results, not oneself | Add, ignore (both always), claim, compliment (3) |
 
-Squad is offered to a commander whose squad has a free place, for a player not
-in it. Clan is offered to a founder or a member with the right.
-`ClanWindow.isInClan` always answers no, so members are offered it too.
+No entry is ever grey: what cannot be done is left out, and without an entry
+no menu opens. Squad is offered to who is in none: a squad has two places
+(`squads.rs`), so nobody who leads one has a free one. Clan is offered to a
+founder or a member with the right. `ClanWindow.isInClan` always answers no,
+so members are offered it too. Players are looked up by name. The friends list
+puts the friend's own row, and so its menu, in place of the first friend found
+(`FriendsMenu.as` 330-376); any other friend found has the found player's.
+
+The room is asked for as the menu opens and comes to its end, if the kits can
+play. A friend's row stays lit while its menu is open.
+
+The request's name has the clan's tag before it (`[VG] name`), and "Message"
+and "Clan" send it so. The server knows no such name: a line said in that talk
+is answered with "Player not found." Read, not run, and kept as it is: whether
+the tag is to be cut off is open.
 
 Dead: `ManageClanWindow.onMouseItemClick` (never bound, always empty).
 
@@ -771,8 +786,8 @@ How the picture's packages plug in:
   what `Message::Rooms` holds, `Event::Lobby` for the calls of the table above,
   and `Event::Clock` whenever its clock moves. An `Action::Call` it answers with
   is the lobby's `Action::Rooms` as it is.
-- `Who::kits` of a right click is the action of `player_info` that asks for
-  that player's kits. The menu passes it on.
+- `Action::Menu(Who)` of a right click goes into `player_menu::Who::Listed` as it
+  is. Its `kits` is the action of `player_info` that asks for that player's.
 - The loadouts' part makes `Loadouts` of the presets rows, the squad's part
   `Squad`. Until the first is told every button is grey.
 - A control maps to one `Input`. A press on what the window draws itself gives
@@ -783,6 +798,21 @@ How the picture's packages plug in:
 - `Action::Opened` and `Closed` light the top menu's tab, but under the results
   (`resultsUp`), where it follows as they close. The keys of the list go to
   whoever is on top: the state does not know of the results.
+
+`player_menu.rs` beside it is the menu of a right click on a player (SO8):
+
+- `entries(&Who, &Standing) -> Vec<Entry>`. `Who` is whom it is on, with what the
+  place clicked knows. `Standing` is what the lobby knows: the own name, the
+  friends, the ignored, the squad and the right to ask into a clan. These parts
+  have no state yet, so it is a view whoever holds them makes; the same for
+  every place.
+- `chosen(Choice) -> Chosen`: a call of the game, or for the shell a player's
+  information or a friend's room (the rooms' `Input::JoinFriend`). A `Choice`
+  holds whom it is about. An `Entry` that opens a list (claims, compliments) is
+  no `Choice` and cannot be chosen.
+- `Menu` is the one that is open. As it opens the shell gives the rooms what it
+  `asks`, and their `Action::Friends` to the menu open then (`told`). That finds
+  its own friend in the answer, so no room of another gets into it.
 
 Of chat, friends, squad, clans, players and boxes there is what passes between
 them and the game (`<part>/message.rs` and `<part>/action.rs`, package `F-S1`),
@@ -836,7 +866,7 @@ Each package ends with its script equal to the panels in its region.
 | SO5 | A room: banner, vote, players, teams | SO3, SO4 | 700 | 800 |
 | SO6 | Making a room | SO3, SO4, tooltip | 960 | 900 |
 | SO7 | Boxes: the queue of boxes, text boxes, rename | button, text input, window order | 1,300 | 800 |
-| SO8 | A player's menu: one function from who and state to entries | context menu | 900 | 600 |
+| SO8 | A player's menu. State done: one function from who and state to entries, and the calls out. Open: its look, and the control it is shown in (`F-P10`) | context menu | 900 | 600 |
 | SO9 | Chat: lines, styles, names, one window | text area, text input, SO8 | 1,900 | 1,300 |
 | SO10 | Chat: tabs, focus, order, the room's tab | SO9, tab bar | 1,400 | 900 |
 | SO11 | Friends | list, SO8, SO12 | 1,300 | 800 |
@@ -875,8 +905,28 @@ How to compare, and what can go wrong:
 - **SO7.** `show_system_message` with the three types, Esc, Enter on key up, two
   boxes at once, results open over a box. A box that is removed without an
   answer counts as Cancel (`onRemoved`).
-- **SO8.** Right clicks with each status and squad state. Presses near the four
-  edges. The room entry must not reach a menu that was replaced.
+- **SO8.** State done, by unit tests alone: a table of every place against what
+  changes its entries, read from the ActionScript, each entry's call, and a
+  friend's room told to a menu that replaced another. Owed: the comparison, once
+  the menu is drawn, as `tests/lobby_player_menu.rs`:
+  - `set_account_name`, `set_local_player`; `set_friends_list` with the statuses
+    0, 1 and 2 and `set_ignored_list` with one hidden, one masked and one of the
+    friends; a friend request; `fill_players_search` with a stranger, a friend
+    and an ignored one. A right click on each row, the ignored's too.
+  - The same friend with no squad, as leader and as soldier of one
+    (`set_squad_commander_mode`, `set_squad_player`), as founder, and as member
+    with and without the right (`set_clan_window_state`,
+    `set_clan_manage_permissions`).
+  - A name in the general chat, in a private talk and the own; a stranger, a
+    friend, an ignored one and oneself on the Players page; both places of the
+    squad, as leader and as soldier; the results' and, if it is kept, the team's
+    rows.
+  - Each entry pressed once, the claims' and compliments' too, for its call.
+  - Presses near the four edges, with a claim's list open at the right one.
+  - A menu on one friend, replaced by one on another before the answer `S1;Y`
+    that has both in a room: the entry joins the second's, and a second answer
+    adds nothing.
+  - Not in it: the two rows of the Differences.
 - **SO9.** `add_tab`, 200 lines of every channel and colour, long names, markup in
   names and texts, kept lines, wheel, drag, resize. A stage resize empties every
   window's history and puts it back in its corner today; ask the owner whether
