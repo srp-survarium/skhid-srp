@@ -1,14 +1,12 @@
 //! The match bar at the top of the screen: what two teams have, the match's
-//! time and the respawn line, and under it the countdown to the start. It
-//! is drawn from the modes' state and keeps only its handles.
-//!
-//! Under a mode's row (Research's units, the artefacts) the countdown and
-//! the respawn line have another place and look. They do not show there
-//! before the row is written: HM3.
+//! time and the respawn line, and under it a mode's own row (`rows.rs`) and
+//! the countdown to the start. It is drawn from the modes' state and keeps
+//! only its handles.
 #![forbid(unsafe_code)]
 
 mod caption;
 mod countdown;
+mod rows;
 mod slot_row;
 mod teams;
 
@@ -17,7 +15,8 @@ use super::{Bar, Mode, Modes, Times};
 use crate::native::hud::frame::{self, Align, Frame, Hang, Slot};
 use crate::ui::{Area, Clip, Scene};
 use caption::Caption;
-use countdown::Countdown;
+use countdown::{Countdown, Place};
+use rows::{Now, Rows};
 use slot_row::SlotRow;
 use teams::{Side, Teams};
 use ui_model::Reply;
@@ -89,6 +88,9 @@ struct TeamsPicture {
     time: f64,
     /// The room Artifact Hunt's next wave takes after it.
     wave: f64,
+    /// Under the middle of what shows, in the art: a mode's row hangs from
+    /// there.
+    foot: (f64, f64),
 }
 
 impl TeamsPicture {
@@ -103,23 +105,27 @@ impl TeamsPicture {
             teams,
             time: scene.position(lines.time.clip())?.0,
             wave: scene.line_room(lines.time.words(), SIZE, "00")?.ceil() + GAP,
+            foot: (0., 0.),
             lines,
         })
     }
 
-    /// The middle of what shows, from the bar's own. The numbers stand in
-    /// their gauges.
-    fn middle(&self, scene: &Scene<'_>, art: Clip, sides: [Side; 2]) -> f64 {
+    /// The middle of what shows and where it ends, from the bar's own. The
+    /// numbers stand in their gauges.
+    fn find_foot(&self, scene: &Scene<'_>, art: Clip, sides: [Side; 2]) -> (f64, f64) {
         // In the movie's order: another one ends another twentieth of a
         // unit aside.
         let area = |part: Clip| scene.area_in(part, art);
         let join = |all: Area, part: Area| {
             let x = all.x.min(part.x);
             let right = (all.x + all.width).max(part.x + part.width);
+            let y = all.y.min(part.y);
+            let bottom = (all.y + all.height).max(part.y + part.height);
             Area {
                 x,
+                y,
                 width: right - x,
-                ..all
+                height: bottom - y,
             }
         };
         let gauges = self.teams.gauges(sides).map(area);
@@ -130,7 +136,7 @@ impl TeamsPicture {
         };
         let heads = self.teams.head_rows(sides).map(area);
         let all = heads.fold(all, join);
-        all.x + all.width / 2.
+        (all.x + all.width / 2., all.y + all.height)
     }
 }
 
@@ -189,6 +195,7 @@ pub(in crate::native::hud) struct MatchBar {
     art: Clip,
     picture: Picture,
     countdown: Countdown,
+    rows: Rows,
 }
 
 impl MatchBar {
@@ -207,6 +214,7 @@ impl MatchBar {
             art,
             picture: Picture::None,
             countdown: Countdown::new(scene, frame)?,
+            rows: Rows::new(scene, frame)?,
         })
     }
 
@@ -247,7 +255,7 @@ impl MatchBar {
         if let Some(lines) = self.picture.lines() {
             scene.show(lines.respawn.clip(), whole && !mode.has_row())?;
         }
-        Ok(())
+        self.hang_row(scene)
     }
 
     fn draw_teams(
@@ -276,7 +284,8 @@ impl MatchBar {
         picture.teams.spread(scene, half)?;
         scene.place_x(picture.lines.time.clip(), picture.time - half)?;
         if modes.mode().map(Stands::of) == Some(Stands::Shown) {
-            let x = frame.middle(scene) - picture.middle(scene, self.art, sides);
+            picture.foot = picture.find_foot(scene, self.art, sides);
+            let x = frame.middle(scene) - picture.foot.0;
             self.hang(scene, frame, Align::Start(x))?;
         }
         Ok(Picture::Teams(picture))
@@ -299,35 +308,79 @@ impl MatchBar {
         frame.reflow(scene)
     }
 
-    /// Where the lower of the time and the countdown ends, in HUD units.
+    /// Where the lowest of the time, the countdown and the mode's row ends,
+    /// in HUD units. The row's box counts what it hides, as the movie's.
     pub fn bottom(&self, scene: &Scene<'_>, frame: &Frame, times: &Times) -> f64 {
         let countdown = times.countdown().map(|_| self.countdown.clip());
-        let ends = |part| {
+        let ends = |part: Item| {
             let area = frame.area(scene, part);
             area.y + area.height
         };
-        let parts = countdown.into_iter().chain(self.picture.time());
+        let clips = countdown.into_iter().chain(self.picture.time());
+        let parts = clips.map(Item::from).chain(self.rows.node());
         parts.map(ends).fold(0., f64::max)
     }
 
     /// The lines of time, and the countdown.
-    pub fn tell(&mut self, scene: &Scene<'_>, frame: &Frame, modes: &Modes) -> Reply<()> {
+    pub fn tell(&mut self, scene: &Scene<'_>, frame: &mut Frame, modes: &Modes) -> Reply<()> {
         let times = modes.times();
         if let Some(lines) = self.picture.lines() {
             lines.tell(scene, times)?;
         }
-        let Some(countdown) = times.countdown() else {
-            return self.countdown.show(scene, false);
+        let place = if modes.mode().is_some_and(Mode::has_row) {
+            Place::UnderRow
+        } else {
+            Place::Own
         };
-        match modes.own_faction() {
-            Some(own) if !countdown.is_empty() => {
-                let side = frame.texts().get(own.key());
-                self.countdown
-                    .tell(scene, &format!("{side}\n{countdown}"))?;
+        self.countdown.go(scene, frame, place)?;
+        self.countdown.show(scene, times.countdown().is_some())?;
+        if let Some(countdown) = times.countdown() {
+            match modes.own_faction() {
+                Some(own) if !countdown.is_empty() => {
+                    let side = frame.texts().get(own.key());
+                    self.countdown
+                        .tell(scene, &format!("{side}\n{countdown}"))?;
+                }
+                _ => self.countdown.tell(scene, countdown)?,
             }
-            _ => self.countdown.tell(scene, countdown)?,
         }
-        let under_row = modes.mode().is_some_and(Mode::has_row);
-        self.countdown.show(scene, !under_row)
+        self.rows.lay(scene, &self.countdown, times)
+    }
+
+    /// The mode's row, after its word.
+    pub fn draw_row(&mut self, scene: &Scene<'_>, frame: &Frame, modes: &Modes) -> Reply<()> {
+        self.rows.follow(scene, modes.mode())?;
+        self.hang_row(scene)?;
+        let now = self.now(scene, frame)?;
+        self.rows.draw(scene, modes.mode(), &now)
+    }
+
+    /// The times in the row run on, and what is under it goes with it.
+    pub fn frame(&mut self, scene: &Scene<'_>, frame: &Frame, modes: &Modes) -> Reply<()> {
+        let now = self.now(scene, frame)?;
+        self.rows.run(scene, modes.mode(), &now)?;
+        self.rows.lay(scene, &self.countdown, modes.times())
+    }
+
+    /// The row stands in the middle under what shows of the bar.
+    fn hang_row(&self, scene: &Scene<'_>) -> Reply<()> {
+        let (Some(row), Picture::Teams(picture)) = (self.rows.node(), &self.picture) else {
+            return Ok(());
+        };
+        let (x, y) = picture.foot;
+        let at = scene.point_in(self.art, (x, y + rows::DOWN), self.rows.slot());
+        rows::stand(scene, row, at).map(drop)
+    }
+
+    fn now<'a>(&self, scene: &Scene<'_>, frame: &'a Frame) -> Reply<Now<'a>> {
+        let time_end = match (self.rows.node(), &self.picture) {
+            (Some(row), Picture::Teams(picture)) => picture.lines.time.end_in(scene, row)?,
+            _ => None,
+        };
+        Ok(Now {
+            at: Moment::at(scene.now()),
+            texts: frame.texts(),
+            time_end,
+        })
     }
 }

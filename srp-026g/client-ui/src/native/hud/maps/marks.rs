@@ -2,11 +2,8 @@
 //! players. Both maps draw it from the modes' state, which has it once.
 #![forbid(unsafe_code)]
 use super::{Art, Body, Mark, Place, Spot};
-use crate::native::glyphs::{self, ARTEFACT, Letter};
-use crate::native::hud::{
-    ids::Team,
-    modes::{Mode, research::Unit},
-};
+use crate::native::glyphs::{self, ARTEFACT, Face, FaceSize};
+use crate::native::hud::modes::Mode;
 use crate::ui::{Canvas, Clip, Glow, Item, Pen, Scene};
 use ui_model::Reply;
 
@@ -74,41 +71,14 @@ pub(super) fn red(scene: &Scene<'_>, dot: Clip) -> Reply<Canvas> {
     Ok(red)
 }
 
-/// A unit of Research: its letter on its owner's colour, and round it the
-/// capture under way.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub(super) struct Face {
-    letter: Letter,
-    colour: u32,
-    /// The part done, and the colour of who takes it.
-    ring: Option<(f64, u32)>,
-}
-
-impl Face {
-    fn new(unit: &Unit, own: Team) -> Self {
-        let colour = |team| glyphs::colour(team, Some(own));
-        Self {
-            letter: unit.letter(),
-            colour: colour(unit.owner),
-            ring: unit
-                .ring()
-                .map(|capture| (capture.part, colour(Some(capture.team)))),
-        }
-    }
-
-    fn draw(self, pen: &mut Pen<'_>) {
-        dark_disc(pen);
-        pen.fill(self.colour, 0.95);
-        pen.circle(0., 0., RADIUS);
-        pen.end_fill();
-        if let Some((part, colour)) = self.ring {
-            glyphs::ring(pen, RADIUS, 2., part, colour);
-        }
-        self.letter.draw(pen, RADIUS * 1.1);
-    }
-}
-
 const RADIUS: f64 = 7.;
+const UNIT: FaceSize = FaceSize {
+    radius: RADIUS,
+    ring: 2.,
+    letter: RADIUS * 1.1,
+    dark: 0.5,
+    cover: 0.95,
+};
 
 fn dark_disc(pen: &mut Pen<'_>) {
     pen.fill(0, 0.5);
@@ -134,7 +104,7 @@ impl Goal {
         match mode {
             Some(Mode::Research(Some(research))) => research
                 .units()
-                .map(|(unit, _)| (Self::Unit(Face::new(unit, research.own())), unit.at))
+                .map(|(unit, _)| (Self::Unit(unit.face(research.own())), unit.at))
                 .collect(),
             Some(Mode::ArtifactHunt(Some(hunt))) => {
                 let own = if hunt.viewer_carries() {
@@ -189,7 +159,7 @@ impl Figure {
         match goal {
             Goal::Unit(face) => {
                 let canvas = scene.canvas(room.into(), name)?;
-                scene.draw(canvas, |pen| face.draw(pen))?;
+                scene.draw(canvas, |pen| face.draw(pen, &UNIT))?;
                 Ok(Self::Unit(canvas))
             }
             Goal::Base => base(Mark::Base),
@@ -221,13 +191,16 @@ impl Body<Goal> for Figure {
         let (Self::Unit(canvas), Goal::Unit(face)) = (self, now) else {
             return Ok(false);
         };
-        scene.draw(*canvas, |pen| face.draw(pen)).map(|()| true)
+        scene
+            .draw(*canvas, |pen| face.draw(pen, &UNIT))
+            .map(|()| true)
     }
 }
 
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
+    use crate::native::glyphs::Letter;
     use crate::native::hud::{
         modes::{Event, Message, Modes},
         read::testing::numbers,

@@ -64,7 +64,7 @@ needs the same ones, so one package owns them (HM2).
 | `root.set_tickets_required` | 1 UInt | 0x234DD5, type 4 | Both gauges' maximum |
 | `root.show_game_info` | Bool, always `true` | 0x23576C, `initialize_match`'s end | The bar shows. `root.reset` hides it |
 | `root.show_pregame` | Bool | 0x236B27, `update_ui` | The countdown shows. `false` as play starts |
-| `root.set_pregame` | String, `"%s %02d:%02d"` | 0x236C00 | The countdown's text |
+| `root.set_pregame` | String, `"%s %02d:%02d"` | 0x236C00 | The countdown's text. `force_interface_hidden` tells it again too, inside the movie |
 | `root.set_match_time` | String, `"%02d:%02d"` or empty | 0x236A9C | The match's time left |
 | `root.set_game_progress` | 2 UInt, the viewed team first | 0x2365BF | The points. Artifact Hunt draws its own instead, the solo modes nothing |
 | `root.set_last_players` | 4 UInt: own alive, own total, enemy alive, enemy total | 0x236610, type 4 only | The heads |
@@ -206,7 +206,9 @@ The match start's countdown and the respawn line.
   With a row (types 5, 13, 19) both go under the
   row's visible content: size 18, white, a dark edge (glow 3, strength 3),
   whole pixels, 4 px under the content, the respawn line 6 px under the
-  countdown while both show. In Faction Wars the own faction's name is a line
+  countdown while both show. They follow the row at the next frame or the next
+  word on them, not at the row's own call. The respawn line there is another
+  text in the letters of the bar's (`DefaultLabel33`). In Faction Wars the own faction's name is a line
   above the countdown. `ModeIntroText.pregame` is always called without a
   mode: its wrapped branch is dead.
 
@@ -227,8 +229,11 @@ Up to three circles under the bar.
   running capture, the time left as m:ss rounded up, 16 px. One alert: swords
   while both teams are inside, a warning while the enemy alone takes it, its
   alpha 1 to 0 to 1 over 2000 ms from its start.
-- **Shared:** the letter, the ring, the colours and the alert are already
-  typed in `client-ui/src/native/player_icons/research.rs`, at other sizes.
+  An alert that a report repeats keeps the alpha of its last frame.
+- **Shared:** the letter, the ring, the colours and the alert's sign with its
+  pulse are in `client-ui/src/native/glyphs.rs`, for the markers in the world
+  too, which have them at other sizes; a unit's face (`Unit::face`) is that of
+  the maps.
 
 ### Artifact Hunt's row
 
@@ -434,13 +439,14 @@ interface must leave the kits and the Tab list's rows usable.
 
 `ui::Scene` does not have yet, and these parts need:
 
-- the ascent of a text's first line (the wave);
+- a text's line count;
 - a request to the game (the one sound).
 
 It has a text made by the screen in an art label's font (`letters` with
 `caption` for one line, `column` for a wrapped one), a text's width
 (`text_width`, `line_room` for one not made yet) and mean line
-(`line_height`), a text in another size (`write_sized`), a glow of any
+(`line_height`), the ascent of its first line (`ascent`), a text in another
+size (`write_sized`), a glow of any
 strength (`surround`) and a shadow (`cast_shadow`).
 
 The frame gives the rest: the layers, the black's among them, the anchors, the
@@ -463,10 +469,10 @@ of the maps and the readers are the HUD's (`hud/ids.rs`, `hud/maps.rs`,
 
 - `model/src/kit.rs` and `model/src/performance.rs`: hud-core's;
 - `src/native/player_icons/message.rs`: `Team` and the parse of Research's
-  other call; `player_icons/research.rs`: `Look`, `Activity`, the alert;
-- `src/native/glyphs.rs`, of both screens since HM5: a unit's letter, the
-  capture's ring, the teams' colours, the artefact's orb and light, the ice
-  blue. The alert joins it with HM3;
+  other call; `player_icons/research.rs`: `Look`;
+- `src/native/glyphs.rs`, of both screens since HM5: a unit's letter, face and
+  alarm with its sign, the capture's ring, the teams' colours, the artefact's
+  orb and light, the ice blue;
 - the rules' crates (`artefact-hunt-rule`, `catch-battery-rule`,
   `arms-race-rule`, `research-rule`, `srp-validate`) have the domains of every
   number sent, on the sender's side.
@@ -488,8 +494,9 @@ In `client-ui/tests/movies.rs`, on the live HUD movie:
 
 `client-ui/tests/hud_marks.rs` calls `research_update`,
 `artefact_hunt_update`, `catch_battery_update`, `freeze_tag_rows`,
-`freeze_tag_revealed` and Faction Wars' `force_interface_hidden`, once each. No
-other host test calls the first four on the movie, and none `catch_battery_held`,
+`freeze_tag_revealed` and Faction Wars' `force_interface_hidden`, once each.
+`hud_bar.rs` and `hud_rows.rs` call the first three through matches. No host test
+calls `catch_battery_held`,
 `arms_race_kills`, `freeze_tag_score`, `freeze_tag_update`,
 `freeze_tag_reveal`, `srp_faction_wars_teams`, `mode_notice` or
 `set_ffa_progress`.
@@ -538,14 +545,13 @@ rounded outward by reading, not measured in a picture.
    Artifact Hunt's wave; `bar/slot_row.rs`; `bar/caption.rs`, a label of the art
    as CLIK laid it out; `bar/countdown.rs`, with the own faction. Also the time
    alone while a mode holds the interface, planned for HM7. The countdown and
-   the respawn line under a row are HM3's: until then they do not show in types
-   5, 13 and 19.
+   the respawn line under a row are HM3's.
    Proof (`tests/hud_bar.rs`): four sessions at 1920 x 1080, with another size
    and back in two of them: every mode, each way from one picture to the other,
    the countdown, points, heads, slots, the respawn line, the key, a held
    interface with and without the Tab list. 253 frames equal the panels'
    byte for byte; in types 5, 13 and 19 over the upper 68 px and without the
-   wave's place. Before the test was cut to that, every type through a whole
+   wave's place, since HM3 over the rows too. Before the test was cut to that, every type through a whole
    match at three sizes and every pair of modes one after another were equal
    over 4,511 frames. Four breaks were each caught: the enemy's count placed
    without the lit slots' width, the heads under the points left out of the
@@ -565,18 +571,39 @@ rounded outward by reading, not measured in a picture.
    the end of `set_respawn_time`'s text, so the script ends that text with a full
    stop until HC4 is joined; a match's start is one step (`Step::AtOnce`), since
    between its calls the movie shows what no player sees.
-3. **HM3, the rows.** 1,300 / 850. Research's units, Artifact Hunt's circle,
-   lines and wave, Catch the Artifact's circles, and the countdowns under them
-   (the bar stands and makes room for them since HM2; `MatchBar::tell` hides
-   both countdowns where `Mode::has_row`). The letter, ring and orb are in
-   `native/glyphs.rs`; the alert moves there out of `player_icons`. Depends on
-   HM1, HM2, text measures,
-   the dark edge. Compare: `research_update`, `artefact_hunt_update`,
-   `catch_battery_update`, `set_pregame`, `set_respawn_time` with the clock
-   between them, and `hud-rewrites`' script; region 560, 0, 800, 360. Could go
-   wrong: rounding to whole pixels is done at each step in the movie; the
-   countdown must get its own size and place back when a mode with a row ends;
-   the wave follows the time's text width.
+3. **HM3, the rows.** Written 2026-12-30: 900 lines and 240 of tests, planned as
+   1,300 / 850, nothing seen in a game. `modes/bar/rows.rs`, a part of the bar:
+   `MatchBar` owns the row and the countdown and lays the row, the countdown and
+   the respawn line out together (`Rows::lay`). `rows/units.rs`, `rows/hunt.rs`
+   and `rows/field.rs` are one row a mode, made when the mode begins and removed
+   with it; `rows/line.rs` is a line of text with a dark edge. The countdown is
+   the same clip in both places (`Countdown::go`); the respawn line under a row
+   is a text of the row's, in the bar's slot. The bar says where its visible
+   parts end (`TeamsPicture::foot`) and where the match's time ends, for the
+   wave (`Caption::end_in`). Times run in `MatchBar::frame`.
+   Its smoke script ([hud_rows.rs](../../../client-ui/tests/hud_rows.rs)): 45
+   frames equal to the panels' byte for byte at 1920 x 1080 over 560, 0, 800,
+   360, a match of each mode with its countdown and its respawn line, one resize
+   and back, and the change to another row and to none. The bar's test now
+   compares types 5, 13 and 19 over their rows too. The markers' and the maps'
+   tests are unchanged with the alert and the unit's face moved.
+   One difference, in the engine plan: the box round the countdown's text.
+   **Owed: the comparison.** Over the same region, each once, at 1920 x 1080 and
+   with resizes to 1280 x 720 (halves are rounded there after a scale: a unit
+   the viewed player is in, without a time, ends at 25.5) and 2560 x 1080:
+   `research_update` with one, two and three units and back while an alert
+   pulses, an alert that changes its kind, a whole pulse, a ring to its end, the
+   viewer in the other team; `artefact_hunt_update` through every phase, a match
+   that ends with the delivery, a wave that reaches 0 and starts over, a time
+   that gets wider (the wave follows it a frame later), sudden death with
+   unequal teams, a viewer without one; the fade and its black once HM4 is in;
+   `catch_battery_update` with none to three that lie, one that returns, more
+   and fewer; `set_pregame` and `set_respawn_time` with the clock between them:
+   both at once, each alone, an empty one, a text wider than 400; the key; the
+   longest language; a match of each of the three after each other; then
+   `hud-rewrites`' script. Not proven: anything in a game.
+   For HM4: the paragraph stands under the row too (`underTimer`): the box of
+   `Rows::node`, hidden children counted.
 4. **HM4, notices and Freeze Tag. Written 2026-12-30**, 430 lines, nothing
    seen in a game. `modes/notices.rs` owns the mode notice
    (`notices/paragraph.rs`), both short messages (`notices/board.rs`, one a
@@ -605,10 +632,9 @@ rounded outward by reading, not measured in a picture.
    With requests joined, also a viewed player who freezes: the panels ask for
    the sound there, so the smoke script never freezes one, and the line
    "Frozen (m:ss)" is held by a unit test alone (`hud/tests.rs`).
-   For HM3: the notice stands under `MatchBar::bottom`, which knows the
-   countdown and the time. Catch the Artifact's row must count there while it
-   shows, and the countdown's clip is measured where it hangs, so it counts
-   right once it is moved under the row.
+   The notice stands under `MatchBar::bottom`: the time, the countdown where it
+   hangs and, since HM3, the mode's row with what it hides. That join was made
+   at the merge and is in no script yet: it is the comparison's to show.
    For the other parts: the movie keeps a layout's offsets as whole numbers
    (`LayoutData.offsetH`, `offsetV` are `int`, cut towards zero at each write).
    A place worked out from a text's height loses its fraction there, a pixel in

@@ -2,8 +2,9 @@
 //!
 //! Written so far: the game's calls into it (`message.rs` and each part's
 //! own), the frame the parts are built into (`frame.rs`), the state of the
-//! match's mode (`modes.rs`), the match bar (`modes/bar.rs`), the modes'
-//! notices and the black between rounds (`modes/notices.rs`), the corner
+//! match's mode (`modes.rs`), the match bar with the modes' rows under it
+//! (`modes/bar.rs`), the modes' notices and the black between rounds
+//! (`modes/notices.rs`), the corner
 //! shades, the fps line, the two maps, the player's body, stamina and hits,
 //! the ammunition, the quick slots, the crosshair with its marker and a held
 //! key's charge, the effects over the scene with the death view, the kill
@@ -165,10 +166,10 @@ impl Hud {
             }
             Part::Bar => self.bar.draw(scene, &mut self.frame, modes),
             Part::Times => {
-                self.bar.tell(scene, &self.frame, modes)?;
+                self.bar.tell(scene, &mut self.frame, modes)?;
                 self.effects.respawn(scene, &modes.times().respawn)
             }
-            Part::Row => Unwritten::ModeRows.take(modes.mode()),
+            Part::Row => self.bar.draw_row(scene, &self.frame, modes),
             Part::Marks => self.maps.mark(scene, modes),
             Part::TabList => Unwritten::ModeTabList.take((modes.mode(), modes.forced())),
             Part::Prompt => {
@@ -338,6 +339,7 @@ impl Screen for Hud {
 
     fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
         self.step(scene, Event::Frame)?;
+        self.bar.frame(scene, &self.frame, &self.modes)?;
         self.notices
             .frame(scene, &mut self.frame, &self.modes, &self.bar)?;
         self.status.frame(scene)?;

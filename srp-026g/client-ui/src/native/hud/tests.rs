@@ -5,9 +5,10 @@ use super::modes::tests::calls;
 use super::read::testing::numbers;
 use super::unwritten::{Unwritten, told};
 use crate::{Callbacks, Movie, Stage, Value, Viewport};
-use Unwritten::{Chat, HeldParts, ModeRows, ModeTabList, Requests};
+use Unwritten::{Chat, HeldParts, ModeTabList, Requests};
 use std::time::Duration;
 
+mod rows;
 #[path = "../../../tests/support/mod.rs"]
 #[allow(dead_code, reason = "the movie only, no pictures of it")]
 mod support;
@@ -81,9 +82,7 @@ fn parts(told: &[(Unwritten, String)]) -> Vec<Unwritten> {
 fn what_a_mode_changes_reaches_the_parts_that_show_it() {
     let mut game = Game::open();
     for (game_type, path, reached, content) in [
-        (5., "research_update", &[ModeRows][..], "units"),
-        (13., "artefact_hunt_update", &[ModeRows], "Waves"),
-        (19., "catch_battery_held", &[ModeTabList], "Seconds(9)"),
+        (19., "catch_battery_held", &[ModeTabList][..], "Seconds(9)"),
         (12., "freeze_tag_rows", &[ModeTabList], "Places"),
         (
             2.,
@@ -125,7 +124,7 @@ fn another_match_ends_the_last_ones_mode_and_draws_every_part() {
     game.start(12.);
     let rows = || numbers(&[5.]);
     assert!(game.call("freeze_tag_rows", rows()).is_ok());
-    let every = [ModeRows, ModeTabList, Chat];
+    let every = [ModeTabList, Chat];
     let reset = game.tell("reset", vec![]);
     assert!(game.call("freeze_tag_rows", rows()).is_err());
     for told in [reset, game.tell("set_game_type", numbers(&[12.]))] {

@@ -22,6 +22,7 @@ mod measure;
 mod order;
 mod pieces;
 mod playback;
+mod points;
 mod pose;
 mod room;
 mod runs;

@@ -7,6 +7,12 @@ impl Scene<'_> {
         self.0.text_width(label.0.0)
     }
 
+    /// From the top of the first line's letters down to the line they stand
+    /// on.
+    pub fn ascent(&self, label: Label) -> Reply<f64> {
+        self.0.ascent(label.0.0)
+    }
+
     /// Widens or cuts the field's box. The letters keep their size.
     pub fn set_field_width(&self, label: Label, width: f64) -> Reply<()> {
         self.0.set_field_extent(label.0.0, true, width)

@@ -739,7 +739,9 @@ label (`sections.rs`), a text on one line in smaller letters (`lines.rs`), some
 of a node's colours (`shade.rs`), and a node's shadows with a glow added and
 taken off (`shadows.rs`). Since HM5: the art's own colour in
 place of a tint (`authored.rs`), a node under all its siblings (`order.rs`), and
-the box of the art's pieces in a clip (`pieces.rs`).
+the box of the art's pieces in a clip (`pieces.rs`). Since HM3: a place in one
+node seen from another (`points.rs`), a label given other letters
+(`Scene::write_in`) and the ascent of a text (`Scene::ascent`).
 
 What they do not have yet and these parts need:
 

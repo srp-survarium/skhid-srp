@@ -36,8 +36,6 @@ unwritten! {
     Chat "HC9" in Chat;
     Kits "HC11" in Kits;
     // The modes' (`Hud::draw_mode`).
-    // Under its row also the countdown and the respawn line.
-    ModeRows "HM3" in Rows;
     ModeTabList "HM6" in TabList;
     // Of the parts a mode's hold keeps, the chat holds its lines.
     HeldParts "HM7" in Chat;
@@ -95,6 +93,7 @@ mod tests {
             Slot::Crosshair,
             Slot::Status,
             Slot::MatchBar,
+            Slot::Rows,
             Slot::Countdown,
             Slot::ModeNotice,
             Slot::Announcement,

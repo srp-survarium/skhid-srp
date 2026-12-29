@@ -5,8 +5,8 @@
 //! warning while the enemy alone advances. One size at any distance.
 #![forbid(unsafe_code)]
 use super::message::{Research, Team, Unit};
-use crate::native::glyphs::{Letter, colour, ring};
-use crate::ui::{Canvas, Item, Pen, Scene, Symbol};
+use crate::native::glyphs::{Alarm, AlarmArt, AlarmSign, Letter, colour, ring};
+use crate::ui::{Canvas, Item, Pen, Scene};
 use ui_model::Reply;
 
 const WHITE: u32 = 0xFFFFFF;
@@ -25,7 +25,6 @@ const RADIUS: f64 = 12.;
 const RING: f64 = 3.;
 /// The alert's 54 x 53 art over a 46 px circle.
 const ALERT_SCALE: f64 = 1.016 * (RADIUS + RING) / 23.;
-const PULSE_MS: u32 = 2000;
 
 /// What the circle, ring and letter were last drawn from.
 #[derive(Clone, Copy, PartialEq)]
@@ -71,38 +70,24 @@ fn brackets(pen: &mut Pen<'_>) {
     pen.no_stroke();
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Activity {
-    Contested,
-    EnemyCapture,
-}
-
-impl Activity {
-    fn of(unit: &Unit, own: Option<Team>) -> Option<Self> {
-        if unit.contested {
-            Some(Self::Contested)
-        } else if own.is_some()
-            && unit.advancing.is_some()
-            && unit.advancing != own
-            && unit.left > 0.
-        {
-            Some(Self::EnemyCapture)
-        } else {
-            None
-        }
+fn alarm(unit: &Unit, own: Option<Team>) -> Option<Alarm> {
+    if unit.contested {
+        Some(Alarm::Contested)
+    } else if own.is_some() && unit.advancing.is_some() && unit.advancing != own && unit.left > 0. {
+        Some(Alarm::EnemyTakes)
+    } else {
+        None
     }
 }
 
-/// The alert shown, and the view's millisecond it began to pulse at.
-type Alert = Option<(Activity, u32)>;
+/// The alarm shown, and the view's millisecond its sign began to pulse at.
+type Alert = Option<(Alarm, u32)>;
 
 struct Marker {
     node: Item,
     icon: Canvas,
     brackets: Canvas,
-    alert: Item,
-    swords: Item,
-    warning: Item,
+    sign: AlarmSign,
     look: Option<Look>,
     inside: bool,
     place: Option<(f64, f64)>,
@@ -111,7 +96,7 @@ struct Marker {
 }
 
 impl Marker {
-    fn new(scene: &Scene<'_>, layer: Item, art: &Art, index: usize) -> Reply<Self> {
+    fn new(scene: &Scene<'_>, layer: Item, art: AlarmArt, index: usize) -> Reply<Self> {
         let node = scene.group(layer, &format!("unit{index}"))?;
         scene.fade(node, ALPHA)?;
         scene.scale(node, Self::scale(false))?;
@@ -120,17 +105,12 @@ impl Marker {
         let corners = scene.canvas(node, "brackets")?;
         scene.draw(corners, brackets)?;
         scene.show(corners, false)?;
-        let alert = scene.group(node, "alert")?;
-        scene.scale(alert, ALERT_SCALE)?;
-        scene.place(alert, -27. * ALERT_SCALE, -26. * ALERT_SCALE)?;
-        scene.show(alert, false)?;
+        let corner = (-27. * ALERT_SCALE, -26. * ALERT_SCALE);
         Ok(Self {
             node,
             icon,
             brackets: corners,
-            alert,
-            swords: scene.picture(alert, art.swords, "swords")?,
-            warning: scene.picture(alert, art.warning, "warning")?,
+            sign: AlarmSign::new(scene, node, art, ALERT_SCALE, corner)?,
             look: None,
             inside: false,
             place: None,
@@ -143,18 +123,12 @@ impl Marker {
         (if inside { SIZE_INSIDE } else { SIZE }) / (2. * (RADIUS + RING))
     }
 
-    fn alert(&mut self, scene: &Scene<'_>, activity: Option<Activity>, now: u32) -> Reply<()> {
-        if activity == self.pulsing.map(|(activity, _)| activity) {
+    fn alert(&mut self, scene: &Scene<'_>, alarm: Option<Alarm>, now: u32) -> Reply<()> {
+        if alarm == self.pulsing.map(|(alarm, _)| alarm) {
             return Ok(());
         }
-        self.pulsing = activity.map(|activity| (activity, now));
-        scene.show(self.alert, activity.is_some())?;
-        scene.fade(self.alert, 1.)?;
-        if let Some(activity) = activity {
-            scene.show(self.swords, activity == Activity::Contested)?;
-            scene.show(self.warning, activity == Activity::EnemyCapture)?;
-        }
-        Ok(())
+        self.pulsing = alarm.map(|alarm| (alarm, now));
+        self.sign.show(scene, alarm)
     }
 
     fn update(&mut self, scene: &Scene<'_>, unit: &Unit, own: Option<Team>, now: u32) -> Reply<()> {
@@ -175,7 +149,7 @@ impl Marker {
             scene.show(self.brackets, unit.inside)?;
             self.inside = unit.inside;
         }
-        self.alert(scene, Activity::of(unit, own), now)?;
+        self.alert(scene, alarm(unit, own), now)?;
         let place = (unit.x, unit.y - LIFT);
         if self.place != Some(place) {
             scene.place(self.node, place.0, place.1)?;
@@ -198,8 +172,8 @@ impl Marker {
 
     fn pulse(&self, scene: &Scene<'_>, now: u32) -> Reply<()> {
         if let Some((_, since)) = self.pulsing {
-            let phase = f64::from(now.wrapping_sub(since) % PULSE_MS) / f64::from(PULSE_MS);
-            scene.fade(self.alert, (1. - phase * 2.).abs())?;
+            self.sign
+                .fade(scene, Alarm::pulse(now.wrapping_sub(since)))?;
         }
         Ok(())
     }
@@ -214,14 +188,9 @@ struct Fade {
     duration: u32,
 }
 
-struct Art {
-    swords: Symbol,
-    warning: Symbol,
-}
-
 pub(super) struct Layer {
     node: Item,
-    art: Art,
+    art: AlarmArt,
     markers: Vec<Marker>,
     aiming: bool,
     fade: Option<Fade>,
@@ -235,10 +204,7 @@ impl Layer {
     pub fn new(scene: &Scene<'_>) -> Reply<Self> {
         Ok(Self {
             node: scene.group(scene.root(), "research")?,
-            art: Art {
-                swords: scene.symbol("ResearchSwords")?,
-                warning: scene.symbol("ResearchWarning")?,
-            },
+            art: AlarmArt::new(scene)?,
             markers: Vec::new(),
             aiming: false,
             fade: None,
@@ -264,7 +230,7 @@ impl Layer {
             });
         }
         while self.markers.len() < report.units.len() {
-            let marker = Marker::new(scene, self.node, &self.art, self.markers.len())?;
+            let marker = Marker::new(scene, self.node, self.art, self.markers.len())?;
             self.markers.push(marker);
         }
         for (i, marker) in self.markers.iter_mut().enumerate() {
