@@ -95,7 +95,14 @@ impl View {
         let body = match class {
             "Object" if name == "Object" && !arg(args, 0).missing() => return Ok(arg(args, 0)),
             "Array" | "Vector" => Body::Array(Vec::new()),
-            "Dictionary" => Body::Dictionary(Default::default()),
+            "Dictionary" => Body::Dictionary {
+                keys: if self.truth(arg(args, 0)) {
+                    store::Keys::Weak
+                } else {
+                    store::Keys::Strong
+                },
+                entries: Default::default(),
+            },
             "ByteArray" => Body::Bytes(Vec::new()),
             "BitmapData" => Body::Pixels(self.image(name, args)?),
             "String" => {

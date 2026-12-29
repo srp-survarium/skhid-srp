@@ -207,7 +207,7 @@ impl View {
         if let Object(id) = target {
             let store = self.store.borrow();
             match &store.node(id).body {
-                Body::Dictionary(entries) if let Object(key) = index => {
+                Body::Dictionary { entries, .. } if let Object(key) = index => {
                     return Ok(entries.get(&key).copied().unwrap_or_default());
                 }
                 Body::Array(items) => {
@@ -232,7 +232,7 @@ impl View {
             let mut store = self.store.borrow_mut();
             let i = array_index(index, &store);
             match &mut store.node_mut(id).body {
-                Body::Dictionary(entries) if let Object(key) = index => {
+                Body::Dictionary { entries, .. } if let Object(key) = index => {
                     entries.insert(key, value);
                     return Ok(value);
                 }
@@ -260,7 +260,7 @@ impl View {
         let node = store.node(id);
         let mut keys = match &node.body {
             Body::Array(items) => (0..items.len()).map(|i| Number(i as f64)).collect(),
-            Body::Dictionary(entries) => entries.keys().copied().map(Object).collect(),
+            Body::Dictionary { entries, .. } => entries.keys().copied().map(Object).collect(),
             _ => Vec::new(),
         };
         keys.extend(
@@ -277,7 +277,7 @@ impl View {
         if let Object(id) = target {
             let store = self.store.borrow();
             let node = store.node(id);
-            if let Body::Dictionary(entries) = &node.body
+            if let Body::Dictionary { entries, .. } = &node.body
                 && let Object(key) = key
             {
                 return entries.contains_key(&key);
@@ -306,7 +306,7 @@ impl View {
         let text = store.symbol(&name);
         let node = store.node_mut(id);
         match &mut node.body {
-            Body::Dictionary(entries) if let Object(key) = key => {
+            Body::Dictionary { entries, .. } if let Object(key) = key => {
                 entries.shift_remove(&key);
             }
             Body::Array(items) if let Some(i) = i => {

@@ -15,6 +15,14 @@ pub(super) enum Callback {
     Game(exchange::Binding),
 }
 
+/// A translation or hint registered against a control must not keep an
+/// entire detached tab alive. Ordinary dictionaries retain their keys.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Keys {
+    Strong,
+    Weak,
+}
+
 pub(super) enum Body {
     Record,
     Event(events::Event),
@@ -23,7 +31,10 @@ pub(super) enum Body {
     Array(Vec<V>),
     // Only object keys have identity. Scalar keys share the node's
     // named fields, including when a numeric id is read back as text.
-    Dictionary(IndexMap<Id, V, FxBuildHasher>),
+    Dictionary {
+        keys: Keys,
+        entries: IndexMap<Id, V, FxBuildHasher>,
+    },
     Pattern(regex::Regex, Replace),
     Bytes(Vec<u8>),
     Display(Box<Display>),
@@ -80,7 +91,7 @@ impl Node {
         }
     }
 
-    fn trace(&self, pending: &mut Vec<V>) {
+    fn trace(&self, pending: &mut Vec<V>, marked: &[bool], waiters: &mut FxHashMap<Id, Vec<V>>) {
         if let Some(state) = &self.controller {
             state.trace(pending);
         }
@@ -99,9 +110,29 @@ impl Node {
                 pending.push(*scope)
             }
             Body::Array(items) => pending.extend(items),
-            Body::Dictionary(entries) => {
+            Body::Dictionary {
+                keys: Keys::Strong,
+                entries,
+            } => {
                 for (&key, &value) in entries {
                     pending.extend([Object(key), value]);
+                }
+            }
+            Body::Dictionary {
+                keys: Keys::Weak,
+                entries,
+            } => {
+                for (&key, &value) in entries {
+                    if !matches!(value, V::Object(_) | V::Text(_)) {
+                        continue;
+                    }
+                    // Trace the value only if another path keeps this
+                    // key alive. This also handles a value -> key cycle.
+                    if marked[key.0 as usize] {
+                        pending.push(value);
+                    } else {
+                        waiters.entry(key).or_default().push(value);
+                    }
                 }
             }
             Body::Display(node) => node.trace(pending),
@@ -312,12 +343,13 @@ impl Store {
     pub fn collect(&mut self, pass: Pass, mut pending: Vec<V>) {
         let mut objects = self.objects.marks(pass);
         let mut strings = self.strings.marks(pass);
+        let mut waiters = FxHashMap::default();
         if pass == Pass::Recent {
             for &slot in &self.changed {
                 self.objects.entries[slot]
                     .as_ref()
                     .expect("changed control")
-                    .trace(&mut pending);
+                    .trace(&mut pending, &objects, &mut waiters);
             }
         }
         pending.extend(self.classes.values());
@@ -328,7 +360,12 @@ impl Store {
                     let seen = &mut objects[id.0 as usize];
                     if !*seen {
                         *seen = true;
-                        self.node(id).trace(&mut pending);
+                        if !waiters.is_empty()
+                            && let Some(values) = waiters.remove(&id)
+                        {
+                            pending.extend(values);
+                        }
+                        self.node(id).trace(&mut pending, &objects, &mut waiters);
                     }
                 }
                 V::Text(text) => strings[text.0 as usize] = true,
@@ -337,9 +374,16 @@ impl Store {
         }
         self.objects.sweep(pass, &objects, drop);
 
-        // A weak callback must be unlinked before its slot can be reused.
-        // An unchanged stable owner cannot refer to a new callback.
+        // Remove weak callbacks and keys before the slot can be reused.
+        // Any stable owner with a new reference is in the changed batch.
         let unlink = |node: &mut Node| {
+            if let Body::Dictionary {
+                keys: Keys::Weak,
+                entries,
+            } = &mut node.body
+            {
+                entries.retain(|key, _| objects[key.0 as usize]);
+            }
             node.listeners
                 .retain(|l| !l.weak || l.callback.id().is_some_and(|id| objects[id.0 as usize]));
         };
@@ -382,10 +426,16 @@ mod tests {
         let mut keys = IndexMap::default();
         keys.insert(first, Object(second));
         keys.insert(second, Object(first));
-        let map = store.add(Node::new("Dictionary", Body::Dictionary(keys)));
+        let map = store.add(Node::new(
+            "Dictionary",
+            Body::Dictionary {
+                keys: Keys::Strong,
+                entries: keys,
+            },
+        ));
         store.collect(Pass::Full, vec![map]);
         assert_eq!(store.usage(), (3, 0));
-        let Body::Dictionary(entries) = &mut store.node_mut(map.id().unwrap()).body else {
+        let Body::Dictionary { entries, .. } = &mut store.node_mut(map.id().unwrap()).body else {
             unreachable!();
         };
         assert_eq!(entries.shift_remove(&first), Some(Object(second)));
@@ -441,6 +491,63 @@ mod tests {
     }
 
     #[test]
+    fn weak_labels_release_their_key_before_its_node_can_be_reused() {
+        let mut store = Store::default();
+        let labels = store.add(Node::new(
+            "Dictionary",
+            Body::Dictionary {
+                keys: Keys::Weak,
+                entries: IndexMap::default(),
+            },
+        ));
+        let map = labels.id().unwrap();
+        store.collect(Pass::Full, vec![labels]);
+        let text = store.intern("language title");
+        let field = store.add(Node::new("TextField", Body::Record));
+        let id = field.id().unwrap();
+        let Body::Dictionary { entries, .. } = &mut store.node_mut(map).body else {
+            unreachable!()
+        };
+        entries.insert(id, V::Text(text));
+        store.collect(Pass::Recent, vec![field, labels]);
+        assert_eq!(store.usage(), (2, 1));
+        assert_eq!(store.text(text), "language title");
+        store.collect(Pass::Recent, vec![labels]);
+        assert_eq!(store.usage(), (1, 0));
+        let replacement = store.add(Node::new("Button", Body::Record));
+        assert_eq!(replacement, field);
+        let Body::Dictionary { entries, .. } = &store.node(map).body else {
+            unreachable!()
+        };
+        assert!(entries.is_empty());
+    }
+
+    #[test]
+    fn weak_maps_follow_live_chains_and_drop_cycles_without_an_owner() {
+        let mut store = Store::default();
+        let first = store.add(Node::new("Field", Body::Record));
+        let second = store.add(Node::new("Button", Body::Record));
+        let third = store.add(Node::new("Label", Body::Record));
+        store.set(third.id().unwrap(), "owner", first);
+        let mut entries = IndexMap::default();
+        entries.insert(first.id().unwrap(), second);
+        entries.insert(second.id().unwrap(), third);
+        let map = store.add(Node::new(
+            "Dictionary",
+            Body::Dictionary {
+                keys: Keys::Weak,
+                entries,
+            },
+        ));
+        for roots in [vec![first, map], vec![map, first]] {
+            store.collect(Pass::Full, roots);
+            assert_eq!(store.usage(), (4, 1));
+        }
+        store.collect(Pass::Full, vec![map]);
+        assert_eq!(store.usage(), (1, 0));
+    }
+
+    #[test]
     fn detached_cycles_die_and_slot_reuse_does_not_restore_fields() {
         let mut store = Store::default();
         let a = store.add(Node::new("Array", Body::Array(vec![])));
@@ -463,7 +570,13 @@ mod tests {
         store.collect(Pass::Full, vec![parent]);
         let text = store.intern("Test");
         let array = store.add(Node::new("Array", Body::Array(vec![V::Text(text)])));
-        let object = store.add(Node::new("Map", Body::Dictionary(Default::default())));
+        let object = store.add(Node::new(
+            "Map",
+            Body::Dictionary {
+                keys: Keys::Strong,
+                entries: Default::default(),
+            },
+        ));
         store.set(object.id().unwrap(), "caption", array);
         store.set(array.id().unwrap(), "map", object);
         store.set(owner, "data", object);
