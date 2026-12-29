@@ -9,11 +9,11 @@ movement, both linked orders, the event queue, weights, positions and
 listener calls at each requested millisecond, including repeated times.
 Query every object's transform through the public pose entry. Also exercise
 node identity, interrupted clips, callback replies, forgetting an object,
-direction changes, and two non-progressing states on the port alone.
+speeds that turn, and states the original hangs in on the port alone.
 
 The trees are those the game's builder can make, with every number as wide
 as it goes: marks and cuts on and off the frame grid, intervals that go past
-their clip's end, speeds from nought to three, weights that pass through
+their clip's end, speeds of up to three either way, weights that pass through
 nought, changes of any length that began up to a quarter of a second ago,
 one inside another four deep. The rules they keep, and why:
 
@@ -32,14 +32,16 @@ one inside another four deep. The rules they keep, and why:
    two recorded matches has joined weights at all (0 of 32,169).
 4. A lexeme that others go in step with does not end before them: the
    builder takes a group out whole (remove_weight_synchronization_group).
-5. No speed is below nought. Nothing recorded plays backwards (0 of 9,878
-   speeds), and the original never comes back from one such tree in ten.
-   Only the single-lexeme boundary rows play backwards, and turn.
+5. Speeds below nought, and changes across it, are in one tree in five and in
+   rows of one lexeme each. No game has them (0 of 9,878 recorded speeds), and
+   a steady one it cannot have: the original looks for what comes next only
+   ahead, whichever way a lexeme plays (0x3B4330 hands on the interval's
+   length), and never comes back. It comes back where the speed turns.
 6. No record holds a clip (+50h). Only a question for a pose fills that
    (0x3B1A1A), and each of the five that ask one empties it again before
    it answers (0x3B1AF7).
 
-The original does not come back from about a quarter of these rows: it
+The original does not come back from about a fifth of these rows: it
 looks for the next event for ever (0x3B17E0, 0x3B4800, 0x3B6C90). Those
 rows are counted, not compared, and the built exe must come back from each.
 
@@ -91,12 +93,12 @@ def bits(x):
 class Clip:
     """A clip as its cook makes it, of one bone that moves, with its lists of marks."""
 
-    def __init__(self, rng, program, *, frames=None):
+    def __init__(self, rng, program, *, frames=None, mark=None):
         plain = frames is not None
         self.frames = frames = frames if plain else rng.choice((3, 6, 10, 20, 31, 50, 75))
         first = rng.choice((0.0, 2.0))
         self.length = single(single(frames) * SECONDS_A_FRAME)
-        lists = [] if plain else rng.sample(LISTS, rng.choice((0, 0, 1, 2, 3, 5)))
+        lists = LISTS[:mark is not None] if plain else rng.sample(LISTS, rng.choice((0, 0, 1, 2, 3, 5)))
         self.lists = lists
         marks_at, bones_at = 0x20, 0x20 + 0x2C * len(lists)
         heads, rows, records, marks = b"", b"", b"", b""
@@ -112,8 +114,9 @@ class Clip:
             rows += b"".join(cubics) + f32(*knots)
         marks_from = bones_at + 0x48 + len(rows)
         for n, name in enumerate(lists):
-            count = rng.choice((1, 1, 2, 3))
-            at = sorted(rng.choice((0.0, single(frames), rng.randrange(frames + 1), rng.uniform(0, frames))) for _ in range(count))
+            count = 1 if plain else rng.choice((1, 1, 2, 3))
+            at = [mark] if plain else sorted(rng.choice((0.0, single(frames), rng.randrange(frames + 1), rng.uniform(0, frames)))
+                                             for _ in range(count))
             here = marks_at + 0x2C * n + 0x20
             records += name.ljust(0x20, b"\0") + struct.pack("<3I", count, marks_from + len(marks) - here, rng.choice((0, 1, 2)))
             marks += bytes(rng.randrange(4) for _ in range(count)) + f32(*at)
@@ -130,8 +133,9 @@ class Clip:
 class Tree:
     """A tree of lexemes, just made: something comes to each of them at its start, or has them wait for later."""
 
-    def __init__(self, rng, program):
+    def __init__(self, rng, program, *, turns=None, count=None):
         self.rng, self.program = rng, program
+        self.turns = rng.random() < 0.2 if turns is None else turns
         self.start = rng.choice((5000, rng.randrange(1000, 1 << 20)))
         self.clips = [Clip(rng, program) for _ in range(rng.choice((1, 2, 3)))]
         self.operands, self.nodes, records = [], [], []
@@ -141,8 +145,8 @@ class Tree:
         #: some trees are of one thing. "fades": what that change began is all that happens; one lexeme comes, the others leave,
         #: and their clips stand still. "stays": all go in step, and each stays at its end, a millisecond apart where their
         #: lengths round so; who does leaves the one it goes in step with, and the order they go on in is made anew.
-        self.only = rng.choices((None, "fades", "stays"), (8, 1, 1))[0]
-        self.count = rng.choice((3, 4, 5) if self.only == "stays" else (1, 1, 2, 2, 3, 3, 4, 5))
+        self.only = None if self.turns else rng.choices((None, "fades", "stays"), (8, 1, 1))[0]
+        self.count = count or rng.choice((3, 4, 5) if self.only == "stays" else (1, 1, 2, 2, 3, 3, 4, 5))
         at = program.put(b"\xCD" * 0x44) + 0x10
         self.at, self.records = at, program.put(bytes(STATE * self.count))
         leaders = {}
@@ -194,14 +198,20 @@ class Tree:
         if self.only == "fades" or self.rng.random() < 0.5:
             since, blend = self.since, self.common
         else:
-            blend = self.blend(since := self.rng.choice((0, 0, 0, 13, 100, 250)))
+            blend = self.blend(since := self.rng.choice((0, 0, 0, 13, 100, 250, self.rng.randrange(250))))
         return self.operand(struct.pack("<5I", kind, one, other, blend, self.start - since))
 
-    def speed(self, seconds, value=None):
+    def speed(self, seconds):
+        """A steady speed or a change; in a tree that `turns` most change across nought (rule 5)."""
         rng = self.rng
-        depth = rng.choice((0, 0, 1, 1, 2)) if value is None else 0
-        values = [rng.choice((1.0, 1.0, 0.0, 2.0, 0.5, 0.5, rng.uniform(0, 3))) if value is None else value for _ in range(depth + 1)]
-        if depth and not any(values):
+        if self.turns:
+            values = [rng.choice((1.0, -1.0, 0.0, 2.0, 0.5, -0.5, rng.uniform(-3, 3), rng.uniform(-0.1, 0.1)))
+                      for _ in range(rng.choice((1, 2, 2, 2, 2, 3, 3, 4)))]
+            if rng.random() < 0.8:
+                values[-1] = abs(values[-1])
+        else:
+            values = [rng.choice((1.0, 1.0, 0.0, 2.0, 0.5, 0.5, rng.uniform(0, 3))) for _ in range(rng.choice((1, 1, 2, 2, 3)))]
+        if len(values) > 1 and not any(values):
             values[0] = 1.0                                   # from nothing to nothing never ends
         steady = [self.operand(struct.pack("<2I2fI", STEADY_SPEED, 0, value, seconds, self.start)) for value in values]
         made = steady[0]
@@ -319,9 +329,9 @@ def listener(rng, tree, own, following):
         rng.choice((NO_MARK, NO_MARK, 0, 1)), 1)
 
 
-def goes_on(rng):
-    program = Program("a tree goes on")
-    tree = Tree(rng, program)
+def goes_on(rng, what="a tree goes on", steps=(0, 0, 1, 10, 16, 16, 17, 33, 33, 33, 100, 250, 700), **made):
+    program = Program(what)
+    tree = Tree(rng, program, **made)
     log = heard_in(program)
     channels, listeners = 0, 0
     for name in rng.sample((b"\1", b"\2", b"\3", *LISTS), rng.choice((2, 4, 6))):
@@ -335,7 +345,7 @@ def goes_on(rng):
     actual = program.put(struct.pack("<I", 1))
     time = tree.start
     for _ in range(rng.choice((3, 5, 8))):
-        time += rng.choice((0, 0, 1, 10, 16, 16, 17, 33, 33, 33, 100, 250, 700))
+        time += rng.choice(steps)
         program.gives(program.call(TICK, tree.at, time, head, actual), "whether a listener asked to stop", calls.BYTE)
         said = program.put(b"", WALKED)
         program.call(WALK, tree.at, said)
@@ -365,17 +375,33 @@ def goes_on(rng):
     return program
 
 
+def turning(rng):
+    """One lexeme whose speed goes across nought, asked at short steps."""
+    return goes_on(rng, "a speed that turns", (0, 1, 3, 5, 8, 10, 16, 33, 100), turns=True, count=1)
+
+
+#: speeds of one lexeme that no random row comes by: (from, to, seconds), the first of them itself a change
+CHANGES = {
+    # still going backwards where a pending turn was put a little behind it, with a mark between the two
+    "overtaken": (-1.0, 1.0, 0.1),
+    # nought now, backwards, and nought again at the very end of a step, before it goes on forwards
+    "touches": ((0.0, -1.0, single(2 * single(10 * single(0.001)))), 0.5, single(2 * single(10 * single(0.001)))),
+    # nought now, and backwards or forwards before it turns
+    "dips": ((0.0, -1.0, 0.02), 1.0, 0.2),
+    "peaks": ((0.0, 1.0, 0.02), -1.0, 0.2)}
+
+
 def edge(rng, mode=None):
-    """Pending boundary events after a seek or a direction change. Two
-    non-progressing cases are called only in the port under a CPU limit."""
-    mode = mode or rng.choice(("turn", "back", "hold", "wrap", "zero", "late", "origin", "over", "replace"))
+    """Pending boundary events after a seek or a direction change. The cases
+    the original hangs in are called only in the port (Playback.exes)."""
+    mode = mode or rng.choice(("turn", "back", "hold", "wrap", "zero", "late", "origin", "over", "replace", "led", *CHANGES))
     p = Program(f"one boundary ({mode})")
     now = 0 if mode == "origin" else 5000
-    clip = Clip(rng, p, frames=31)
+    clip = Clip(rng, p, frames=31, mark=15.0 if mode == "overtaken" else None)
     cut, length, seconds = 0., clip.length, 0.
     speed, since = 1., now
     what = {"pivot": 1, "stale": 1, "release": 1, "turn": 0x40, "back": 0x10, "hold": 0x10, "wrap": 0x04, "zero": 0x01,
-            "late": 0x01, "origin": 0x0C, "over": 0x08, "replace": 0x08, "reverse": 0x01, "instant": 0x81}[mode]
+            "late": 0x01, "origin": 0x0C, "over": 0x08, "replace": 0x08, "reverse": 0x01, "instant": 0x81, "led": 0x01}.get(mode, 0x40)
     if mode == "reverse":
         cut = single(0.86310428)
         seconds = length = single(clip.length - cut)
@@ -397,6 +423,12 @@ def edge(rng, mode=None):
         speed = 0.
     elif mode == "late":
         since += 13
+        speed, seconds = 1.5, 0.2
+    elif mode == "led":                                       # it starts backwards at its clip's end, and something else moves it
+        speed, seconds = -1., length
+    elif mode in CHANGES:
+        seconds = 0.503
+    foreseen = 0.498 if mode == "overtaken" else seconds
     playback = 2 if mode == "release" else int(mode in ("hold", "reverse"))
     changing = mode == "instant"
     if changing:
@@ -411,16 +443,24 @@ def edge(rng, mode=None):
         fade = p.put(struct.pack("<I2f", EVEN, 0.010, 0))
         op = p.put(struct.pack("<5I", CHANGING_SPEED, slow, fast, fade, now))
     else:
-        op = p.put(struct.pack("<2I2fI", STEADY_SPEED, 0, speed, seconds, since))
+        def made(speed):
+            if isinstance(speed, float):
+                return p.put(struct.pack("<2I2fI", STEADY_SPEED, 0, speed, seconds, since))
+            one, other, takes = speed
+            return p.put(struct.pack("<5I", CHANGING_SPEED, made(one), made(other), p.put(struct.pack("<I2f", EVEN, takes, 0)), now))
+        op = made(CHANGES.get(mode, speed))
     record = p.put(bytes(STATE))
     interval = p.put(struct.pack("<3I2f", clip.at, 0, 5, cut, length))
-    node = p.put(Thing(0x6C, _0=LEXEME, _4=1, _18=interval, _24=record, _30=OBJECTS[0],
+    driver = p.put(f32(0.3, 0.5)) if mode == "led" else 0
+    if driver:
+        heard_in(p)
+    node = p.put(Thing(0x6C, _0=LEXEME, _4=1, _8=driver, _C=TIME_DRIVER if driver else 0, _18=interval, _24=record, _30=OBJECTS[0],
                        _40=NEVER, _44=NEVER, _48=1, _50=playback, _60=1 << 24, _64=0xFF, _68=op))
     p.fill(record, Thing(STATE, _0=f32(0, 0, 0, 1), _28=f32(0, 0, 0, 1), _64=seconds, _68=1.,
                          _6C=single(seconds + cut), _74=int(changing),
-                         _7C=seconds, _80=now, _84=(what & 0x7F) | NO_MARK << 24, _88=node,
+                         _7C=foreseen, _80=now, _84=(what & 0x7F) | NO_MARK << 24, _88=node,
                          _8C=node if changing else 0, _90=now if changing else NEVER, _94=what & 0x80,
-                         _9C=seconds, _A0=now, _A4=what | NO_MARK << 24, _A8=node, _AC=3 if changing else 1))
+                         _9C=foreseen, _A0=now, _A4=what | NO_MARK << 24, _A8=node, _AC=3 if changing else 1))
     queue = p.put(struct.pack("<I", record))
     holder = p.put(Thing(0xC8, _0=f32(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1), _80=OBJECTS[0]))
     tree = p.put(bytes(16) + Thing(0x34, _0=1, _4=node, _8=node, _10=record, _14=queue, _18=holder, _1C=p.put(bytes(32)),
@@ -460,8 +500,8 @@ class Playback(Check):
         original, built = super().exes(original, built)
         if built[patch.file_offset(TICK)] != 0xE9:
             return original, built
-        # The two original states loop at a single millisecond. Never
-        # execute them on the oracle. Require progress on the port itself.
+        # The original loops at a single millisecond in each of these.
+        # Never execute them on it. Require progress on the port itself.
         programs = [edge(random.Random(561), mode) for mode in ("reverse", "instant", "pivot", "stale", "release")]
         empty = Program("tick before spawn")
         state = empty.put(Thing(0xB20, _14=1 << 16))
@@ -694,7 +734,7 @@ def queue(rng):
 
 
 CHECK = Playback(
-    kinds=((goes_on, 0.57), (player, 0.16), (edge, 0.05), (ordering, 0.04), (queue, 0.03), (callbacks, 0.07), (interrupted, 0.08)),
+    kinds=((goes_on, 0.45), (turning, 0.10), (player, 0.15), (edge, 0.08), (ordering, 0.04), (queue, 0.03), (callbacks, 0.07), (interrupted, 0.08)),
     # Destroyed operands have their base-class vtable. During removal
     # the stock player unlinks in mix order, Rust in one time-order pass.
     # A pointer left at +38h in a dead node is no longer a list link.
@@ -710,9 +750,7 @@ CHECK = Playback(
             (0x3B38A0, 0x3B38FD), (0x3B3900, 0x3B3A6F), (0x3B3A70, 0x3B3B15), (0x3B42F0, 0x3B43F3), (0x3B4400, 0x3B47F1), (0x3B4800, 0x3B4C80),
             (0x3B6960, 0x3B6A90), (0x3B6A90, 0x3B6B1D), (0x3B6B20, 0x3B6B2D), (0x3B6C00, 0x3B6C88), (0x3B6C90, 0x3B6F51), (0x3B6F60, 0x3B7003)),
     entry=TICK,
-    # All but the nineteen that only backwards play or a speed that turns round reaches: 0x3B6C00, 0x3B6C90, the backwards
-    # branches of 0x3B4800, and 0x3A0404 (a lexeme that starts backwards).
-    told=0.974,
+    told=1.0,
     untold=frozenset((
         # 0x39F860 from 0x39FA20 on: the turn and the scale of a lexeme's gathered movement, which nobody reads
         0x39FA5D, 0x39FA64, 0x39FA68, 0x39FA72, 0x39FA76, 0x39FA80, 0x39FA84, 0x39FA88, 0x39FA95, 0x39FA99, 0x39FA9D, 0x39FAA7,
@@ -753,7 +791,9 @@ CHECK = Playback(
         # The same of how long ago a change began, which is never later (rule 2). A weight's is no longer ago than the change takes:
         # its end is an event (0x3B6960). A speed's stays past its end only where a lexeme stands at its clip's end and no longer
         # goes on (0x3A0117), and 2^31 ms are 24 days.
-        0x3B0CF4, 0x3B147E)),
+        0x3B0CF4, 0x3B147E,
+        # Since when the first speed of a change's steps counts, which only who takes changes out of a lexeme reads (0x3B1304)
+        0x3B6CE5)),
     endless=True,
     # Silence the engine log at the end of skip_time_if_needed.
     both=((0x111860, b"\x31\xC0\xC3"),),

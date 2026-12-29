@@ -382,8 +382,10 @@ class Check:
     def told_by(self, made, original, some):
         programs, job = made
         if self.endless:
-            # only the rows the original comes back from; a turn that keeps it from one of them is told
-            back = [n for n, one in enumerate(native.Runner().each(original, job)) if not isinstance(one, native.Stopped)]
+            # only the rows the original comes back from; a turn that keeps it from one of them is told. In a quarter of the
+            # time, so that no row is over the limit only because the machine is busy.
+            back = [n for n, one in enumerate(native.Runner().each(original, job, NO_RETURN_LIMIT // 4))
+                    if not isinstance(one, native.Stopped)]
             programs = [programs[n] for n in back]
             job = replace(job, frames=[job.frames[n] for n in back], limit=NO_RETURN_LIMIT)
         expected, out = native.Runner().run(original, job), []
