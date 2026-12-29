@@ -3476,3 +3476,12 @@ va	status	ref_021d	name
 0x002a99c0	observed		survarium::hud_game_effect_presenter::deserialize
 0x007602b0	reviewed		Scaleform::GFx::AS3::Instances::fl_display::MovieClip::gotoAndStop
 0x007cf660	reviewed		Scaleform::GFx::AS3::MovieRoot::RunActionQueue [descriptive]
+0x002a0f90	reviewed		survarium::lobby_menu::set_clan_creation_enabled
+0x002a1030	reviewed		survarium::lobby_menu::set_clan_window_state
+0x002a1090	reviewed		survarium::lobby_menu::set_clan_reservation_enabled
+0x002a11a0	reviewed		survarium::lobby_menu::set_clan_manage_permissions
+0x002a1950	reviewed		survarium::lobby_menu::request_clan_name_validation
+0x002a1bb0	reviewed		survarium::lobby_menu::request_clan_abbreviation_validation
+0x002a1e10	reviewed		survarium::lobby_menu::reserve_clan_name
+0x002a24d0	reviewed		survarium::lobby_menu::update_daily_message
+0x002a28e0	reviewed		survarium::lobby_menu::clan_create_rank
