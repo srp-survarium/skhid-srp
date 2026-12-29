@@ -4018,7 +4018,7 @@ missing and returning entries, and the native consumer with hi-Z on and
 off. It compares indices, output bounds, stack and callee-saved registers
 and checks precisely which entries survive. A real corner peek and a
 busy occluded view still need checking for appearance and cost.
-## Scene-lit grenade clouds (#4334)
+## Scene-lit grenade clouds in revision 116 (#4334)
 
 `lit-smoke-1.json` changes the materials of just the two sustained
 emitters of the standard and Toxic Smoke particle systems. Keep the
@@ -4057,6 +4057,41 @@ lighting and blending. They charge all three resolve draws across the
 screen without stencil rejection. The game shares a resolve with other
 lit effects. Compare a doorway, bright sky, lit room, rim and last few
 seconds of green and grey smoke before deciding.
+
+### Grenades in shadow and in front of anomaly smoke
+
+On Vostok Radar Station (v0.11, evening), the lit cloud in revision 116
+turned almost black in shadow and showed sharp silhouettes of branches
+and railings. The lit pass also combines the grenade with the transformer
+field's smoke. The field uses the v0.21 `level_3_anomaly_1` systems
+`smoke`, `smoke_dark` and `smoke_trail`, all with `particle_lighting`.
+
+`grenade-smoke-order-1.json` returns the two sustained emitters of each
+grenade to `smoke_grenade_no_light` and its green `_toxic` variant. Their
+`forward_default` shader takes colour from the texture and tint, without
+the sun shadow map. A grenade nearer than the nearest lit emitter draws
+after the lit composite. For forward effects such as `fx/artifacts/smoke_anomaly`,
+patch 429 keeps the emitters in back-to-front order. Sorting still works
+per emitter. A closer lit effect such as muzzle smoke can move the lit
+composite in front of the grenade.
+
+Applied to the mounted 116 files, the edit restores the decoded 115
+particle systems exactly. Only the two grenade systems reference these
+materials among 457 mounted particle files. `smoke_card::arrange` accepts
+both material pairs, so the five centre and fifty outer cards retain the
+repeatable layout and the wall checks. The flash, initial puff and
+opacity curves are untouched.
+
+Keep `use_soft_edges` on. In `forward_base.ps` it controls both the fade
+close to the eye and the intersection with scene depth. The vertex shader
+`vertex_base_z_shifted.vs` pulls geometry past 50 m forward by 0.0002 in
+clip depth. Disabling the intersection test can therefore show a card
+just behind a distant wall. Instead, the two materials use a copy of
+the forward shader from `glass-layer@2`. The [smoke-near builder](../../shaders/README.md#grenade-smoke-close-to-the-camera)
+changes the camera fade from `(1 - exp(-z))³` to `(1 - exp(-4z))³`, with
+`z` the fragment's view depth in metres. The same fade now acts over a
+quarter of the distance and the cloud gives more cover near the eye.
+
 ### Reproducible grenade smoke (#4329)
 
 Patch 432 fixes the layout at birth. A cloud has five central cards in a

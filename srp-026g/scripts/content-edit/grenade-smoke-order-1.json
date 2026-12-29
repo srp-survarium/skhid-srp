@@ -1,0 +1,40 @@
+{
+ "_about": "Use the grey and green forward materials for smoke and smoke_centr so the grenade cloud can cover lit anomaly smoke behind it. Shorten their camera fade with smoke-near@2 and patch 221. Keep the wall intersection fade, flash, initial puff, timing, opacity curves and card placement.",
+ "add_value": [
+  {
+   "files": [
+    "material_instances/fx/explosions/smoke_grenade_no_light.material",
+    "material_instances/fx/explosions/smoke_grenade_no_light_toxic.material"
+   ],
+   "table": "material/forward/effect",
+   "key": "srp_pixel_shader",
+   "value": {"from": "forward_base", "to": "grenade_smoke_near"}
+  }
+ ],
+ "set_string": [
+  {
+   "file": "particles/fx/explosions/smoke_grenade.particle",
+   "path": "LOD 0/children/4ae1860e-e823-4870-af19-7b0805272beb/properties/Material",
+   "from": "fx/explosions/smoke_grenade_lit",
+   "to": "fx/explosions/smoke_grenade_no_light"
+  },
+  {
+   "file": "particles/fx/explosions/smoke_grenade.particle",
+   "path": "LOD 0/children/415d9acc-88e8-468d-8073-7f5da56e38ce/properties/Material",
+   "from": "fx/explosions/smoke_grenade_lit",
+   "to": "fx/explosions/smoke_grenade_no_light"
+  },
+  {
+   "file": "particles/fx/explosions/smoke_grenade_toxic.particle",
+   "path": "LOD 0/children/4ae1860e-e823-4870-af19-7b0805272beb/properties/Material",
+   "from": "fx/explosions/smoke_grenade_lit_toxic",
+   "to": "fx/explosions/smoke_grenade_no_light_toxic"
+  },
+  {
+   "file": "particles/fx/explosions/smoke_grenade_toxic.particle",
+   "path": "LOD 0/children/415d9acc-88e8-468d-8073-7f5da56e38ce/properties/Material",
+   "from": "fx/explosions/smoke_grenade_lit_toxic",
+   "to": "fx/explosions/smoke_grenade_no_light_toxic"
+  }
+ ]
+}

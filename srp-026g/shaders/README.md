@@ -64,6 +64,31 @@ and the 0.21d comparison overlay. The overlay supplies reference material for 0.
 The [shader survey](../docs/notes/shaders-026g.md) maps the families to frame stages
 and identifies where installed programs differ from stock.
 
+## Grenade smoke close to the camera
+
+The pack `smoke-near@2` adds a single program, `grenade_smoke_near.ps`.
+Build it in a new directory from the listed `glass-layer@2` pack. With
+`SKHID_PACKS_DIR` pointing to the release packs, the commands are
+
+```sh
+tools/dev python3 srp-026g/shaders/smoke_near_pack.py "$SKHID_PACKS_DIR/glass-layer-2" "$SKHID_PACKS_DIR/smoke-near-2"
+tools/check smoke-near
+```
+
+The check can run on its own with the pack already present. It rebuilds
+the program in a temporary directory, compares it with the installed pack
+and checks the manifest hash. The input is the `forward_base.ps` sprite
+permutation from revision 116 with the glass test and weather handling
+already in place. The only instruction operand changed is the multiplier
+of view depth for the camera fade. At 1 m the factor rises from 0.253
+to 0.946. The 3.99 slope of the scene-depth fade stays the same.
+
+`grenade-smoke-order-1.json` selects that program through patch 221 for
+the grey and green grenade materials. The check applies the edit to the
+result of `lit-smoke-1.json` and verifies both emitter sets, the two
+shader overrides and every other field in the materials. See the
+[renderer notes](../docs/notes/renderer-026g.md#grenades-in-shadow-and-in-front-of-anomaly-smoke).
+
 ## Lit particle frame blending
 
 ```
