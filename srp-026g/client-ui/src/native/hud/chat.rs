@@ -3,47 +3,15 @@
 use super::read::{Row, exactly, flag, list, text, uint};
 use crate::Value;
 use crate::game::TabId;
+use crate::native::chat::{Channel, Colour};
 use ui_model::{Fault, Reply};
 
-/// A channel by the game's number: 0 to 9, and 10, which patch 58 answers
-/// with the room's last lines.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub(super) struct Channel(u8);
-
-impl Channel {
-    pub const ROOM: Self = Self(10);
-
-    fn parse(value: &Value) -> Reply<Self> {
-        match uint(value)? {
-            channel if channel <= Self::ROOM.0.into() => Ok(Self(channel as u8)),
-            _ => Err(Fault::Argument),
-        }
-    }
-
-    pub fn get(self) -> u8 {
-        self.0
-    }
+fn channel(value: &Value) -> Reply<Channel> {
+    Channel::of(uint(value)?).ok_or(Fault::Argument)
 }
 
-/// The colours the game gives a channel or a line's name.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Colour {
-    White,
-    Red,
-    Green,
-    Yellow,
-}
-
-impl Colour {
-    fn parse(value: &Value) -> Reply<Self> {
-        match text(value)?.as_str() {
-            "White" => Ok(Self::White),
-            "Red" => Ok(Self::Red),
-            "Green" => Ok(Self::Green),
-            "Yellow" => Ok(Self::Yellow),
-            _ => Err(Fault::Argument),
-        }
-    }
+fn colour(value: &Value) -> Reply<Colour> {
+    Colour::named(&text(value)?).ok_or(Fault::Argument)
 }
 
 /// A conversation the player can type into.
@@ -99,8 +67,8 @@ fn tab(row: Row<'_>) -> Reply<Tab> {
         id: tab_id(row.get("id")?)?,
         name: text(row.get("name")?)?,
         icon: uint(row.get("icon")?)?,
-        sends_to: Channel::parse(row.get("channel_to_send")?)?,
-        shows: list(row.get("channels")?, Channel::parse)?,
+        sends_to: channel(row.get("channel_to_send")?)?,
+        shows: list(row.get("channels")?, channel)?,
         closable: flag(row.get("closable")?)?,
         keeps_history: flag(row.get("save_history")?)?,
     })
@@ -109,10 +77,10 @@ fn tab(row: Row<'_>) -> Reply<Tab> {
 fn line(row: Row<'_>) -> Reply<Line> {
     let optional = |name| row.find(name).map(text).transpose();
     Ok(Line {
-        channel: Channel::parse(row.get("type")?)?,
+        channel: channel(row.get("type")?)?,
         name: optional("name")?,
         clan: optional("abbr")?,
-        colour: row.find("color").map(Colour::parse).transpose()?,
+        colour: row.find("color").map(colour).transpose()?,
         text: text(row.get("text")?)?,
         tab: row.find("tab_id").map(tab_id).transpose()?,
     })
@@ -123,14 +91,16 @@ impl Message {
         match name {
             "set_channels" => {
                 let [channels] = exactly(args)?;
-                list(channels, |row| {
+                let colours = list(channels, |row| {
                     let row = Row::of(row)?;
-                    Ok((
-                        Channel::parse(row.get("id")?)?,
-                        Colour::parse(row.get("color")?)?,
-                    ))
-                })
-                .map(Self::Channels)
+                    let colour = colour(row.get("color")?)?;
+                    // The game's table starts with 0, which is no channel.
+                    match uint(row.get("id")?)? {
+                        0 => Ok(None),
+                        _ => Ok(Some((channel(row.get("id")?)?, colour))),
+                    }
+                })?;
+                Ok(Self::Channels(colours.into_iter().flatten().collect()))
             }
             "add_tab" => {
                 let [row] = exactly(args)?;

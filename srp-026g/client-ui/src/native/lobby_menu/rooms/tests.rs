@@ -251,7 +251,7 @@ fn a_room_is_made_started_and_left() {
     s.input(Input::Create(CreateInput::Back));
     assert_eq!(s.rooms.page(), Page::List);
     let entered = s.state(&MINE);
-    assert_eq!(others(entered), [Action::ChatOpened]);
+    assert_eq!(others(entered), [Action::ChatOpened(key(13))]);
     assert_eq!(s.rooms.page(), Page::Room);
     assert!(s.rooms.pending(s.now).is_none());
     assert_eq!(asks(&s.input(Input::Room(RoomInput::Start))), [41]);
@@ -410,7 +410,7 @@ fn a_full_room_is_queued_for_and_its_queue_left() {
     // Let in from the queue, its room shows itself.
     s.state(&["S1;N;0;9;1"]);
     let entered = others(s.state(&PUBLIC));
-    assert_eq!(entered, [Action::Opened, Action::ChatOpened]);
+    assert_eq!(entered, [Action::Opened, Action::ChatOpened(key(1008))]);
     assert_eq!(s.rooms.page(), Page::Room);
     assert_eq!(s.rooms.play(s.now), (PlayWord::LeaveRoom, Light::Lit));
 }
@@ -659,12 +659,16 @@ fn each_room_has_its_chat() {
     let mut other = MINE;
     other[0] = "S1;R;14;1;0;8;30;0;0;1;13;1;1;1;0;1;0";
     let moved = others(s.state(&other));
-    assert_eq!(moved, [Action::ChatClosed, Action::ChatOpened]);
+    assert_eq!(moved, [Action::ChatClosed, Action::ChatOpened(key(14))]);
     // What was said during a match did not reach the lobby. Its room shows
     // itself under the results.
     s.input(Input::Hide);
     let over = s.told(Lobby::MatchOver);
-    let shown = [Action::ChatClosed, Action::Opened, Action::ChatOpened];
+    let shown = [
+        Action::ChatClosed,
+        Action::Opened,
+        Action::ChatOpened(key(14)),
+    ];
     assert_eq!(others(over), shown);
     s.state(&OUTSIDE);
     s.input(Input::Hide);

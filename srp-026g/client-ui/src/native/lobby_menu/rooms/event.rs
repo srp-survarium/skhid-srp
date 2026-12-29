@@ -164,7 +164,7 @@ pub(crate) enum Action {
     Closed,
     /// The chat's tab of the player's room. The chat asks for nothing: its
     /// lines are asked for right after.
-    ChatOpened,
+    ChatOpened(Key),
     ChatClosed,
     Friends(Vec<FriendRoom>),
     Menu(Who),

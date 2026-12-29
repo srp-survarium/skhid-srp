@@ -1,5 +1,6 @@
 //! The lobby. This is the whole of what passes between it and the game. Of
-//! its parts only `rooms` and `skills` have their state, without a picture.
+//! its parts only `rooms`, `skills` and `chat` have their state, without a
+//! picture.
 //!
 //! - `message.rs` takes a call in to the part it is for, whose own
 //!   `<part>/message.rs` reads it.
