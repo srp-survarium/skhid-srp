@@ -31,6 +31,11 @@ use crate::raw;
 pub struct RenderSceneId(NonZeroU32);
 
 impl RenderSceneId {
+    #[cfg(test)]
+    pub fn test(id: u32) -> RenderSceneId {
+        RenderSceneId(NonZeroU32::new(id).expect("a handle is never 0"))
+    }
+
     pub(in crate::vostok) fn of(scene: raw::Scene) -> RenderSceneId {
         RenderSceneId(NonZeroU32::new(scene.address()).expect("a handle is never 0"))
     }

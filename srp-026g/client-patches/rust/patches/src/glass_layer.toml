@@ -55,6 +55,7 @@ handler = "on_rain_advance"
 [[hook]]
 site = "glass_layer.rain_map"
 handler = "on_rain_map"
+order = 0
 
 # Before patch 223's: in the layer's run the frame's rays are kept whatever that one would decide.
 [[hook]]
