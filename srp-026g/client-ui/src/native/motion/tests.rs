@@ -200,37 +200,6 @@ fn a_pulse_is_full_gone_and_full_again() {
     );
 }
 
-#[test]
-fn a_notice_comes_stays_and_goes() {
-    let notice = Notice::show(None, at(1000), Some(4000));
-    assert_eq!(
-        [1000, 1250, 1500, 5000, 5250, 5499, 5500].map(|ms| notice.alpha(at(ms))),
-        [
-            Some(0.),
-            Some(0.5),
-            Some(1.),
-            Some(1.),
-            Some(0.5),
-            Some(0.0020000000000000018),
-            None
-        ]
-    );
-    // Told again on its way out it comes back without a dip.
-    let again = Notice::show(Some(notice), at(5250), Some(4000));
-    assert_eq!(
-        [5250, 5500, 9250, 9750].map(|ms| again.alpha(at(ms))),
-        [Some(0.5), Some(1.), Some(1.), None]
-    );
-    // Without an end until it is told to go, once.
-    let kept = Notice::show(Some(notice), at(1250), None);
-    assert_eq!(kept.alpha(at(99_999)), Some(1.));
-    let going = kept.leave(at(100_000)).leave(at(100_200));
-    assert_eq!(
-        [100_000, 100_250, 100_500].map(|ms| going.alpha(at(ms))),
-        [Some(1.), Some(0.5), None]
-    );
-}
-
 const fn ms(ms: u64) -> Duration {
     Duration::from_millis(ms)
 }

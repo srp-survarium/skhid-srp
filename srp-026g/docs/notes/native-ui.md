@@ -149,7 +149,7 @@ says which of the old clocks its tween ran on.
 | `TweenLite.to(x, 0.2, {delay: 0.5, ..})` | `Tween::new(Span::seconds(scene.tween_start(), 0.2).after(0.5), Ease::OutSquare, from, to)` | `frame` |
 | `TweenLite.delayedCall(0.3, f)` | `Span::seconds(scene.tween_start(), 0.).after(0.3)`, `over` | `frame` |
 | CLIK's `new Tween(500, ..)` | `Span::millis(scene.last_frame(), 500.)`, without an ease `Ease::Linear` | `frame` |
-| Its own, from `getTimer()` | `Span::millis(scene.moment(), ..)`, `Pulse`, `Notice`, `Moment::since` | `frame` |
+| Its own, from `getTimer()` | `Span::millis(scene.moment(), ..)`, `Pulse`, `Moment::since` | `frame` |
 | `setTimeout`, `Timer(ms, 1)` | `Deadline::after(scene.now(), ..)` | `tick` |
 | `setInterval`, `Timer(ms)` | `Interval::every(scene.now(), ..)` | `tick` |
 | A button's `autoRepeat` | `HeldRepeat::pressed(scene.now())` | `tick` |

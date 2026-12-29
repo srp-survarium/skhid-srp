@@ -297,55 +297,5 @@ impl Pulse {
     }
 }
 
-/// A short message that comes in, stays and goes: the HUD's messages in the
-/// middle of the screen.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub(crate) struct Notice {
-    /// When its way in began. Told again while it shows, it goes on from
-    /// the alpha it has, so this can lie before it was told.
-    start: f64,
-    /// When its way out begins. `None` until it is told to go.
-    until: Option<f64>,
-}
-
-impl Notice {
-    /// The way in and the way out, each.
-    const FADE: f64 = 500.;
-
-    /// Shows a message for `hold` milliseconds from now, or until it is
-    /// told to go. `shown` is the one it takes the place of.
-    pub fn show(shown: Option<Self>, now: Moment, hold: Option<u32>) -> Self {
-        let now = now.millis();
-        let alpha = shown.map_or(0., |shown| shown.level(now));
-        Self {
-            start: now - alpha * Self::FADE,
-            until: hold.map(|hold| now + f64::from(hold)),
-        }
-    }
-
-    /// Goes from now on, unless it is going already.
-    pub fn leave(self, now: Moment) -> Self {
-        let now = now.millis();
-        let until = self.until.map_or(now, |until| until.min(now));
-        Self {
-            until: Some(until),
-            ..self
-        }
-    }
-
-    /// `None` once it is gone.
-    pub fn alpha(self, now: Moment) -> Option<f64> {
-        let now = now.millis();
-        let gone = |until: f64| now - until >= Self::FADE;
-        (!self.until.is_some_and(gone)).then(|| self.level(now))
-    }
-
-    fn level(self, now: f64) -> f64 {
-        let coming = (now - self.start) / Self::FADE;
-        let going = |until: f64| 1. - (now - until) / Self::FADE;
-        coming.min(self.until.map_or(1., going)).clamp(0., 1.)
-    }
-}
-
 #[cfg(test)]
 mod tests;
