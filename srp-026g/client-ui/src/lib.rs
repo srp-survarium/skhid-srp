@@ -3,6 +3,10 @@
 //! Each view owns an independent tree, input focus, clock and class
 //! storage. The UI can send only the published game callbacks.
 
+// The mounted movies' reader is the integration tests', by this name.
+#[cfg(test)]
+extern crate self as skhid_ui;
+
 mod arguments;
 mod callbacks;
 #[cfg(windows)]

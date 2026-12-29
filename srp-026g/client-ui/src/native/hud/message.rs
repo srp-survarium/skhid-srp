@@ -24,6 +24,7 @@ pub(super) enum Message {
     Warning(warning::Message),
     Readout(readout::Message),
     Tasks(tasks::Message),
+    Modes(modes::Message),
 }
 
 type Parser = fn(&str, &[Value]) -> Reply<Message>;
@@ -49,14 +50,11 @@ const PARTS: &[Parser] = &[
     |name, args| warning::Message::parse(name, args).map(Message::Warning),
     |name, args| readout::Message::parse(name, args).map(Message::Readout),
     |name, args| tasks::Message::parse(name, args).map(Message::Tasks),
-    // THE MODES (HM1) are asked here, for their 25 calls: the two tables of
-    // "Calls in" in hud-modes.md and `set_parameterized_message`. A parser
-    // that answers `None` for another part's name goes in as
-    //     |name, args| modes::Message::parse(name, args)
-    //         .unwrap_or(Err(Fault::UnknownMethod))
-    //         .map(Message::Modes),
-    // with `Modes(modes::Message)` above and its arm in `Hud::handle`. There
-    // the word on a forced interface goes to `Frame::change`.
+    |name, args| {
+        modes::Message::parse(name, args)
+            .unwrap_or(Err(Fault::UnknownMethod))
+            .map(Message::Modes)
+    },
 ];
 
 impl Message {

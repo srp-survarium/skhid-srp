@@ -200,13 +200,13 @@ fn the_maps_are_asked_for_at_once_and_the_last_room_after_them() {
 #[test]
 fn a_hidden_window_asks_where_the_player_is_until_it_is_told_then_less_often() {
     let mut s = Session::up();
-    assert_eq!(asks(&s.pass(4)), []);
+    assert!(asks(&s.pass(4)).is_empty());
     assert_eq!(asks(&s.pass(1)), [STATE]);
     // Closed for a while, the clock makes up for nothing.
     s.now += Duration::from_secs(60);
     assert_eq!(asks(&s.apply(Event::Clock)), [STATE]);
-    assert_eq!(asks(&s.apply(Event::Clock)), []);
-    assert_eq!(asks(&s.pass(4)), []);
+    assert!(asks(&s.apply(Event::Clock)).is_empty());
+    assert!(asks(&s.pass(4)).is_empty());
 }
 
 #[test]
@@ -249,7 +249,7 @@ fn a_room_is_made_started_and_left() {
     assert_eq!(s.rooms.page(), Page::Room);
     assert!(s.rooms.pending(s.now).is_none());
     assert_eq!(asks(&s.input(Input::Room(RoomInput::Start))), [41]);
-    assert_eq!(asks(&s.input(Input::Room(RoomInput::Start))), []);
+    assert!(asks(&s.input(Input::Room(RoomInput::Start))).is_empty());
     assert_eq!(asks(&s.input(Input::Room(RoomInput::Leave))), [2]);
     assert_eq!(others(s.state(&OUTSIDE)), [Action::ChatClosed]);
     assert_eq!(s.rooms.page(), Page::List);
@@ -274,7 +274,7 @@ fn a_join_waits_for_its_own_offer_and_pin() {
     let own = ["S1;O;13;0;0;1;1;0;0"];
     assert_eq!(asks(&s.answer(OFFER + 13, &own)), [PIN + 4321]);
     // Nothing goes between a PIN and its join.
-    assert_eq!(asks(&s.pass(3)), []);
+    assert!(asks(&s.pass(3)).is_empty());
     assert_eq!(asks(&s.answer(PIN, &["S1;K;1"])), [100_013]);
     assert_eq!(s.answer(PIN, &["S1;K;1"]), []);
     s.state(&THEIRS);
@@ -349,7 +349,7 @@ fn a_row_is_chosen_by_one_press_and_joined_by_two() {
     s.list(ListInput::Row(key(9)));
     assert_eq!(s.answer(OFFER + 11, &["S1;O;11;0;0;0;1;0;0"]), []);
     s.now += Duration::from_millis(450);
-    assert_eq!(asks(&s.list(ListInput::Row(key(9)))), []);
+    assert!(asks(&s.list(ListInput::Row(key(9)))).is_empty());
 }
 
 #[test]
@@ -688,7 +688,7 @@ fn another_account_begins_with_nothing_of_the_one_before() {
     assert!(form.settings.pin.is_empty() && form.settings.bots.is_some());
     // Other equipment: the server fits the last room anew.
     assert_eq!(asks(&s.told(Lobby::Grade(Grade::new(7)))), [FORM]);
-    assert_eq!(asks(&s.told(Lobby::Grade(Grade::new(7)))), []);
+    assert!(asks(&s.told(Lobby::Grade(Grade::new(7)))).is_empty());
 }
 
 #[test]

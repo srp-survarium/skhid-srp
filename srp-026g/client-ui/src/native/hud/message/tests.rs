@@ -147,12 +147,13 @@ fn task() -> Value {
     ])
 }
 
-/// One good call of every method, as its sender makes it.
+/// One good call of every method, as its sender makes it. The modes' are
+/// their own tests'.
 fn calls() -> Vec<(&'static str, Vec<Value>)> {
     let one = |value: Value| vec![value];
     let rows = |value: Value| vec![Value::List(vec![value])];
     let kinds = row(&[("icon", n(3.)), ("name", s("5.45")), ("count", n(90.))]);
-    vec![
+    let mut calls = vec![
         ("reset", vec![]),
         ("set_localization_data", one(row(&[("key", s("Text"))]))),
         ("hide_interface", one(b(true))),
@@ -257,14 +258,16 @@ fn calls() -> Vec<(&'static str, Vec<Value>)> {
         ("show_quests_progress", one(b(true))),
         ("set_quests_alpha", one(n(0.8))),
         ("set_quests_progress", rows(task())),
-    ]
+    ];
+    calls.extend(modes::tests::calls());
+    calls
 }
 
 #[test]
 fn every_call_belongs_to_one_part_and_no_other() {
     let calls = calls();
     let names: BTreeSet<_> = calls.iter().map(|(name, _)| *name).collect();
-    assert_eq!(names.len(), calls.len());
+    assert_eq!((names.len(), calls.len()), (90, 90));
     for (name, args) in &calls {
         let known = PARTS
             .iter()
