@@ -1,0 +1,53 @@
+# Patch 570: the hands of who holds a gun are put on it in Rust (hand_ik.rs over crates/animation), in place of the game's
+# hand_to_weapon_ik_solver, and of patches 226 and 408 with it. Part A7 of docs/PLAN-RUST-ENGINE.md.
+name = "hand_ik"
+patch = 570
+
+# a gun is made, taken by somebody and shown
+[[hook]]
+site = "hand_ik.made"
+handler = "hand_made"
+replaces = true
+
+[[hook]]
+site = "hand_ik.user"
+handler = "hands_user"
+replaces = true
+
+[[hook]]
+site = "hand_ik.gun"
+handler = "hands_gun"
+replaces = true
+
+# at every world load of a gun in somebody's hands
+[[hook]]
+site = "hand_ik.locators"
+handler = "hands_locators"
+replaces = true
+
+# sprinting and jumping let the left hand go, a clip's marks say the rest
+[[hook]]
+site = "hand_ik.goes"
+handler = "hand_goes_to"
+replaces = true
+
+[[hook]]
+site = "hand_ik.told"
+handler = "hand_told"
+replaces = true
+
+# a body is drawn: the only one that costs anything, and the one a body far away can go without
+[[hook]]
+site = "hand_ik.placed"
+handler = "place_hands"
+replaces = true
+
+[[hook]]
+site = "hand_ik.saved"
+handler = "save_hands"
+replaces = true
+
+[[hook]]
+site = "hand_ik.loaded"
+handler = "load_hands"
+replaces = true

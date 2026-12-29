@@ -3219,9 +3219,6 @@ INSTALLS[0xED2E0] = (ENTRY, "quaternion::quaternion(float3 angles): quaternion_h
                             "the six sines and cosines in one pass, the game's combination from 0xED364", None, None)
 INSTALLS[0x742A5] = (CALLEE, "quaternion::quaternion(axis, angle)'s sin: animation_math (Rust `call` hook)", None, None)
 INSTALLS[0x742B5] = (CALLEE, "quaternion::quaternion(axis, angle)'s cos: animation_math (Rust `call` hook)", None, None)
-INSTALLS[0x298664] = (CALLEE, "correct_fingers' set_weapon_model 0x390620 (stdcall, the corrector, the instance, the "
-                              "view; `ret 0Ch`) at a change of view: attachments (Rust `call` hook), the function, "
-                              "then a grip's finger sets", None, None)
 
 # Patch 360 (the Rust patch model_sort, README "renderer::sort_models in the same order"): the two calls of
 # renderer::sort_models (stdcall, the list, the stage, the LOD flag; `ret 0Ch`)
@@ -3318,13 +3315,6 @@ INSTALLS[0x16EC08] = (JUMP, "static_render_surface::load's XYZ/UV records: stati
                             "then the streaming factor at 0x16EC5F with the buffer in EAX", None, None)
 # Patch 388, the shared Vorbis cursor before a sound buffer refill.
 INSTALLS[0x660D8] = (JUMP, "ogg_utils::decompress: continue from a matching initialized cursor", None, None)
-# Patch 226 (the Rust patch locator_names, client_patch.md section 3.118): the IK solver's locator names
-INSTALLS[0x20B410] = (ENTRY, "fixed_string<32>::createf: locator_names_createf, \"%s\" and text without vsnprintf, "
-                             "any other format the original's", None, None)
-# Patch 408 (the Rust patch weapon_activate's locator hook, weapon_activate_026g.asm): a held weapon's activation
-INSTALLS[0x392AE0] = (ENTRY, "hand_to_weapon_ik_solver::set_weapon_locators: weapon_activate_locators, one scan of "
-                             "render_model's locators a hand, the same records; any other model the original's",
-                      None, None)
 # Patch 387, the signed output loop in ov_read_filter.
 INSTALLS[0x403BD2] = (JUMP, "ov_read_filter: pack signed 16-bit mono and stereo samples with SSE2", None, None)
 INSTALLS[0x1FDF6] = (JUMP, "Scaleform command binding: retain the queued command before publication", None, None)

@@ -74,16 +74,17 @@ every gun on 0.69d0's own model, whose slots the modules are made for.
 
 - The hand IK and the finger corrector each keep their own copy of the gun's hand locators.
   `hand_to_weapon_ik_solver::set_weapon_locators` 0x392AE0 (from `weapon::activate`, 0x244644)
-  fills eight records a hand (idle, reload, reload pivot, lobby; first view, then third) and
-  evaluates one on its gun bone each frame (0x392E30).
-  `fingers_to_weapon_corrector::set_weapon_model` 0x390620 (from `load_weapon` 0x243BB6, and again
-  at every change of view, 0x298664) keeps 15 matrices a set, each finger's locator relative to its
-  parent's.
+  fills a record a hand and grip (idle, reload, reload pivot, lobby) and evaluates one on its gun bone
+  each frame.
+  `fingers_to_weapon_corrector::set_weapon_model` 0x390620 (from `load_weapon` 0x243BB6) keeps 15
+  matrices a set, each finger's locator relative to its parent's. Both are Rust since patches 570 and
+  571 (`animation-ik.md`); the game had the records twice, for either view, and made the sets again at
+  every change of view.
 - A clip's `left_hand_ik` event picks the target: v/2 = 0 the hand's own place, 1 the gun's
   `left_hand_cont` bone, 2..5 the idle, reload, pivot and lobby locators; an odd value is the short
   blend (100 ms; even 300 ms).
-- **A grip is then two caches overwritten** for the left hand: the two idle records and finger set
-  0, after those three calls. First and third view run the same code.
+- **A grip is then two caches overwritten** for the left hand: the idle record and finger set 0, after
+  those two calls. First and third view run the same code.
 - From the clips of all 103 guns: 97 hold the left hand on the idle locator whenever the gun is
   simply held. Six rest on `left_hand_cont` in some case (UMP45, Rem 870, TOZ-66, Magnum, SV-98,
   PPSh) and need a clip event before a grip can move the hand. Reload, show and hide leave the idle
@@ -357,8 +358,7 @@ models of their own: asked for by the weapon cook's own query, and put in the sc
 | `attachments.loaded` 0x24B0E1 | after `load_weapon` | the barrel's record +6E0h (the fire point), the scope's +744h (the optic's frame), the aim's +7A8h (the eye); the left hand's finger sets (idle and lobby) |
 | `attachments.draw` 0x245017 | `weapon::draw`, after the weapon's model and the aimed scope | each part added or updated at the frame `calculate_locator` gives its record, drawn as the weapon's model is; taken out while that model is out |
 | `attachments.culled` 0x245353, `attachments.hidden` 0x244017 | a culled player's weapon; `on_hide` | the parts out of the scene |
-| `attachments.hands` 0x244649 | `weapon::activate`, after `set_weapon_locators` | the left hand's records, idle and lobby, first and third view (0, 4, 3, 7 of +1A20h) |
-| `attachments.fingers_view` 0x298664 | the game's refill of the fingers at a change of view (the call wrapped) | the finger sets again |
+| `attachments.hands` 0x244649 | `weapon::activate`, after `set_weapon_locators` | the left hand's records, idle and lobby (0 and 3 of +1A20h) |
 | `attachments.shells` 0x2443EE | the shell effect's read of the scope's frame | nothing: the effect gets the frame the scope had |
 | `attachments.release` 0x24B190 | the weapon is freed | the parts out of the scene, their models given back, the weapon forgotten |
 

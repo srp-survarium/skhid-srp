@@ -130,10 +130,14 @@ game has and puts their answer where the game wants it.
 
 | Level | From (part of the screen's height) | Back at | What is mixed | Bones mixed a frame, of the player's 69 |
 |---|---|---|---|---|
-| 0 | | | every bone, every frame | 69 |
+| 0 | | | every bone, every frame | 39 |
 | 1 | under 1/8 (11 m without a scope) | 1/7 | all but the small bones | 34 |
 | 2 | under 1/14 (20 m) | 1/12 | those on every other frame | 17 |
 | 3 | under 1/60 (85 m) | 1/50 | those on every fourth | 8.5 |
+
+The bones are of a player whose fingers are around a gun: those 30 are mixed for nobody, whole or not (`animation-ik.md`, "Whose the
+fingers are"). A hand whose fingers do as the clips say, as in a reload, has 15 more, at levels 2 and 3 a half and a quarter of
+that. With nothing in hand that has places for fingers level 0 mixes all 69.
 
 **Who.** Everybody but this game's own player, whoever its camera follows, the dead (patch 76 gives their bones) and a body of
 no match. Never whoever is near the aim: within 2 m of the line of sight or within 3 degrees of it, whichever is more, and a
@@ -145,7 +149,7 @@ after they were posed whole.
 **The small bones** are told by name: a finger's joint (`Left` or `Right`, `Thumb`, `Index`, `Middle`, `Ring` or `Pinky`, 1 to
 3), a toe, an eye, `Jaw`. In `scavengers_01.skeleton`, the only human one, they are 30 + 2 + 2 + 1 = 35 of 69, and nothing hangs
 on one but the finger's next joint. They keep the matrix against their parent that they had on the body's first frame at any
-level, so they go where the hand, the foot and the head go.
+level, so they go where the hand, the foot and the head go. The fingers of who holds a gun are never held.
 
 **What a frame shows.** Showing the last pose again on the frames between makes the limbs stand and leap. A body is shown late
 instead, by one frame at level 2 and by three at level 3: what is shown is then always between two poses that are there. On the
@@ -167,8 +171,9 @@ that hold it, so the gun stays in them.
 
 **Where it is told.** `player_draw.pose` (0x247655) and `player_draw.posed` (0x2476AD) stand before and after mt_draw's one call
 for the bones of the body and of what it holds, with no branch between them. The first makes the frame's one decision about the
-body and marks the thread with it; `pose.against_parents`, on the same thread, takes the question of reader 1 for this very
-player and skeleton for the body's picture; the second takes the mark off and keeps what was posed. The camera is
+body and marks the thread with it; `pose.of_a_holder` (what is held asks, 0x2FF6E0) or `pose.against_parents` (empty hands), on the
+same thread, takes the question of reader 1 for this very player and skeleton for the body's picture; the second takes the mark
+off and keeps what was posed. The camera is
 `camera.apply`'s newest, the frame's length `game_world.after_move`'s; `game_world.deactivate` drops everything.
 
 **The experiment before it did nothing in a match.** It knew the draw by three return addresses, the last of them 0x2476AD of
@@ -176,18 +181,16 @@ the caller of 0x2956E0; but a gun's bones are asked for through `weapon_core::co
 address is 0x2E2FC2. It also left out whoever had a pending item (+12Ch), which is the held one while nothing is changed:
 everybody. Its check had made up a stack and a player that fitted.
 
-**For the finger corrector and the hands' solver (part A7).** `Body::fingers` says whether the fingers of a body that is drawn
-with less are the game's to place on this frame (`Placed`, its first one) or held. In `pose_rates.rs` a thread's mark holds that
-body (`Work::Posed`) from the question of its bones to the end of the draw, when the two run. Until they ask, they place the
-fingers anew on every frame. Whoever makes them ask has to hand the placed fingers back to the body on the `Placed` frame: what
-is held now is the clips' curl, before the corrector.
+**The finger corrector and the hands' solver (part A7)** run on every frame at every level. Which joints of a body are the gun's
+on a frame goes into its pose (`detail::Fingers`): they are left out, and what is not is mixed with the body.
 
 **A setting.** `MOST` in `pose_rates.rs` is all there is to set, at any time: a frame takes it as it is when it begins. The
 place for it is a row beside Distance detail (`docs/notes/graphics-options.md`), kept and told as the hud's options are
 (`hud_options.rs`).
 
 **Proof.** `cargo test -p animation detail`: levels and their edges, uneven frames, 1 to 16 players on even places in any
-order, all that makes a body begin anew. `check_pose_rates_026g.py`: eleven players through mt_draw's own code in the original
-and in the built exe, off and at each level, each matrix against the original's (a drawn bone's to 1e-5, which patch 560 allows
-it; what a bullet hits to the bit) or against the rule, which it has a second
-time. Not seen in the game.
+order, all that makes a body begin anew, fingers that leave the gun and come back. `check_pose_rates_026g.py`: eleven players
+through mt_draw's own code in the original and in the built exe, off and at each level, each matrix against the original's (a
+drawn bone's to 1e-5, which patch 560 allows it; what a bullet hits to the bit) or against the rule, which it has a second time.
+Six of them hold a gun and are asked for by all of `update_bones_matrices`, their hands and fingers put on it: a finger at one of
+the gun's sets has the original's bits at every level. Not seen in the game.

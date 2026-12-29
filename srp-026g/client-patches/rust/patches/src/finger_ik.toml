@@ -1,0 +1,52 @@
+# Patch 571: the fingers of who holds a gun are put around it in Rust (finger_ik.rs over crates/animation), in place of the
+# game's fingers_to_weapon_corrector. Part A7 of docs/PLAN-RUST-ENGINE.md.
+name = "finger_ik"
+patch = 571
+
+# a gun is made, taken by somebody and has its model
+[[hook]]
+site = "finger_ik.made"
+handler = "fingers_made"
+replaces = true
+
+[[hook]]
+site = "finger_ik.user"
+handler = "fingers_user"
+replaces = true
+
+[[hook]]
+site = "finger_ik.gun"
+handler = "fingers_gun"
+replaces = true
+
+# sprinting and jumping let the left hand go, a clip's marks say the rest
+[[hook]]
+site = "finger_ik.goes"
+handler = "fingers_go_to"
+replaces = true
+
+[[hook]]
+site = "finger_ik.told"
+handler = "fingers_told"
+replaces = true
+
+# a body is drawn, a figure's and a player's: a body far away can go without
+[[hook]]
+site = "finger_ik.placed"
+handler = "place_fingers"
+replaces = true
+
+[[hook]]
+site = "finger_ik.corrected"
+handler = "correct_fingers"
+replaces = true
+
+[[hook]]
+site = "finger_ik.saved"
+handler = "save_fingers"
+replaces = true
+
+[[hook]]
+site = "finger_ik.loaded"
+handler = "load_fingers"
+replaces = true

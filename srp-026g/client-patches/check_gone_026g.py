@@ -7,7 +7,7 @@
 - in the built exe each byte of it is int3, but for our own jumps at the starts of functions that Rust answers;
 - nothing we wrote, a changed byte of the game's code or a section of ours, calls, jumps to or names a function that is
   gone, but for those jumps' places;
-- and each hook goes on in code that is there."""
+- and each hook goes on in code that is there, or where Rust answers."""
 import argparse
 import re
 import struct
@@ -77,8 +77,10 @@ def main():
             if not data and at and re.match(rb"[\xe8\xe9]", code[at - 1:at]) and (start + at + 4 + word) % 2**32 in entries:
                 bad.append(f"{start + at - 1:#x} ({name}) goes to {(start + at + 4 + word) % 2**32:#x}, which is gone")
     for h in hooked:
-        onward = [va for _, va in h.get("exits") or ()] + ([] if h.get("replaces") else [h["site"] + len(h["original"])])
-        bad += [f"{h['site_name']} goes on at {va:#x}, which is gone" for va in onward if inside(va)]
+        # who is called back in the place of a function of the game's goes on nowhere
+        there = [] if h.get("replaces") or h["kind"] == "callback" else [h["site"] + len(h["original"])]
+        onward = [va for _, va in h.get("exits") or ()] + there
+        bad += [f"{h['site_name']} goes on at {va:#x}, which is gone" for va in onward if inside(va) and va not in answered]
 
     for line in bad:
         print(f"  {line}")

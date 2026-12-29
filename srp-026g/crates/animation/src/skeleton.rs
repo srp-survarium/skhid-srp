@@ -29,6 +29,47 @@ impl Readers {
     }
 }
 
+/// Some of a skeleton's bones, by number.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BoneSet([u32; 4]);
+
+impl BoneSet {
+    pub const NONE: Self = Self([0; 4]);
+
+    pub fn insert(&mut self, bone: usize) {
+        self.0[bone / 32] |= 1 << (bone % 32);
+    }
+
+    pub fn has(&self, bone: usize) -> bool {
+        self.0.get(bone / 32).is_some_and(|word| word & 1 << (bone % 32) != 0)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        *self == Self::NONE
+    }
+
+    pub fn with(&self, others: &Self) -> Self {
+        Self(core::array::from_fn(|word| self.0[word] | others.0[word]))
+    }
+
+    pub fn without(&self, others: &Self) -> Self {
+        Self(core::array::from_fn(|word| self.0[word] & !others.0[word]))
+    }
+
+    /// All the bones that are not in it.
+    pub fn others(&self) -> Self {
+        Self(self.0.map(|word| !word))
+    }
+}
+
+impl FromIterator<usize> for BoneSet {
+    fn from_iter<Bones: IntoIterator<Item = usize>>(bones: Bones) -> Self {
+        let mut set = Self::NONE;
+        bones.into_iter().for_each(|bone| set.insert(bone));
+        set
+    }
+}
+
 /// A skeleton's bones by number. Bone 0 is the root (`object_movement`), which moves the object and has no matrix; its
 /// first child is bone 1, and bone `n`'s matrix is the `n - 1`th of a pose.
 pub trait Skeleton {

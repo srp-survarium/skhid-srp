@@ -15,7 +15,7 @@ use animation::clip::{Clip, FRAMES_A_SECOND};
 use animation::matrix::Matrix;
 use animation::pose::{Playing, Pose, Room, Scales};
 use animation::quaternion::Quaternion;
-use animation::skeleton::{Bone, Readers, Skeleton};
+use animation::skeleton::{Bone, BoneSet, Readers, Skeleton};
 
 /// A spine of five with four limbs of four, and the rest as fingers on the last bones: parents before children.
 struct Body {
@@ -135,7 +135,7 @@ fn stages() {
                 });
                 let mut pose = Pose::new(playing, scales, &mut room);
                 if question.starts_with("shown") {
-                    pose.for_each_shown(&body, Readers(1), |at, matrix| out[at] = matrix);
+                    pose.for_each_shown(&body, Readers(1), &BoneSet::NONE, |at, matrix| out[at] = matrix);
                 } else {
                     pose.against_parents(&body, Readers(1), &mut out);
                 }

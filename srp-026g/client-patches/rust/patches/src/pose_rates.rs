@@ -12,8 +12,11 @@ use core::mem;
 use core::sync::atomic::{AtomicU8, Ordering};
 
 use animation::detail::{Body, Crowd, Due, Eye, Less};
+use animation::matrix::Matrix;
+use animation::skeleton::BoneSet;
 
 use crate::vostok::camera::Director;
+use crate::vostok::ik::Fingers;
 use crate::vostok::memory_profile::environment;
 use crate::vostok::pose::{Asked, BodyKey, LocalBones, Picture, frame_step};
 use crate::vostok::types::Place;
@@ -49,8 +52,6 @@ struct Mark {
 
 enum Work {
     Due(Due),
-    /// `Body::fingers` says here whether the fingers are still the game's to place: for the finger corrector and the hands'
-    /// solver, which come later in the same draw.
     Posed(Body),
 }
 
@@ -136,16 +137,23 @@ pub fn on_posed(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// Every bone of an object against its parent (patch 560's question). The clips are mixed and the matrices written outside
-/// the lock.
-pub fn answer(ctx: &Context<'_>) {
-    let bones = LocalBones::at(ctx);
+/// the lock. No clip is mixed for the fingers around a gun: they are written as the gun has them, and nobody finds there what
+/// the last question left.
+pub fn answer(ctx: &Context<'_>, LocalBones { asked, fingers, mut out }: LocalBones<'_>) {
+    let hands = fingers.as_ref().map(Fingers::bones).unwrap_or_default();
     let mark = most().and_then(|_| {
         let thread = ThreadId::current(ctx.thread());
-        DRAWN.with(ctx.thread(), |drawn| drawn.due(thread, &bones.asked))
+        DRAWN.with(ctx.thread(), |drawn| drawn.due(thread, &asked))
     });
-    let Some(Mark { thread, place, key, work: Work::Due(due) }) = mark else { return bones.answer() };
-    let LocalBones { asked, mut out } = bones;
-    let body = due.pose(|| asked.small(), |left_out, visit| asked.bones(left_out, visit), |at, bone| out.write(at, bone));
-    let mark = Mark { thread, place, key, work: Work::Posed(body) };
-    DRAWN.with(ctx.thread(), |drawn| drawn.marks[place.index()] = Some(mark));
+    if let Some(Mark { thread, place, key, work: Work::Due(due) }) = mark {
+        let mix = |left_out: &BoneSet, visit: &mut dyn FnMut(usize, Matrix)| asked.bones(left_out, visit);
+        let body = due.pose(&hands, || asked.small(), mix, |at, bone| out.write(at, bone));
+        let mark = Mark { thread, place, key, work: Work::Posed(body) };
+        DRAWN.with(ctx.thread(), |drawn| drawn.marks[place.index()] = Some(mark));
+    } else {
+        asked.bones(&hands.on_the_gun, |at, bone| out.write(at, bone));
+    }
+    if let Some(fingers) = fingers {
+        fingers.each_on_the_gun(|at, joint| out.write(at, *joint));
+    }
 }
