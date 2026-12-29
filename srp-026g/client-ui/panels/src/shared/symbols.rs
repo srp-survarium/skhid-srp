@@ -17,59 +17,44 @@ pub mod inspection {
     };
 
     fn room_controls(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
-        let box_ = Value::arg(args, 0);
-        let domain = Value::arg(args, 1);
+        let container = Value::arg(args, 0);
         let add = Value::arg(args, 2);
-
-        let mut button: Value;
-        let mut key: Value;
-        if !(u.has(u.text("numChildren"), box_)) {
+        if !u.has(u.text("numChildren"), container) {
             return Ok(Undefined);
         }
-        let labels = u.record(&[
-            ("st_srp_rooms_new", u.text("RoomNew")),
-            ("st_srp_rooms_back", u.text("RoomBack")),
-            ("st_srp_rooms_all", u.text("RoomAll")),
-            ("st_srp_rooms_nothing", u.text("RoomClear")),
-            ("st_srp_rooms_create", u.text("RoomCreate")),
-            ("st_srp_rooms_join", u.text("RoomJoin")),
-            ("st_srp_rooms_leave", u.text("RoomLeave")),
-            ("st_srp_rooms_start_match", u.text("RoomStart")),
-            ("st_srp_rooms_join_match", u.text("RoomJoinMatch")),
-        ]);
-        let words = u.send(
-            domain,
-            "getDefinition",
-            &[u.text("survarium.data.LocalizationData")],
-        )?;
-        let mut i = Number(0.0);
-        while u.compare(i, u.get(box_, "numChildren")?, Comparison::Less) {
-            u.iteration()?;
-            button = u.send(box_, "getChildAt", &[i])?;
-            if u.is(button, u.class("TextField")?) {
-                if u.equals(u.get(button, "type")?, u.text("input")) {
-                    u.call(add, &[u.text("RoomInput"), button])?;
+        let labels = [
+            ("st_srp_rooms_new", "RoomNew"),
+            ("st_srp_rooms_back", "RoomBack"),
+            ("st_srp_rooms_all", "RoomAll"),
+            ("st_srp_rooms_nothing", "RoomClear"),
+            ("st_srp_rooms_create", "RoomCreate"),
+            ("st_srp_rooms_join", "RoomJoin"),
+            ("st_srp_rooms_leave", "RoomLeave"),
+            ("st_srp_rooms_start_match", "RoomStart"),
+            ("st_srp_rooms_join_match", "RoomJoinMatch"),
+            ("st_srp_rooms_enter_anyway", "RoomOfferAsIs"),
+            ("st_srp_rooms_enter_empty", "RoomOfferAsIs"),
+            ("st_srp_rooms_exit", "RoomOfferExit"),
+            ("st_srp_rooms_switch_enter", "RoomOfferSwitch"),
+            ("st_srp_rooms_switch_queue", "RoomOfferSwitch"),
+        ]
+        .map(|(key, name)| (u.word(key), name));
+        let text = u.class("TextField")?;
+        for i in 0..u.int(u.get(container, "numChildren")?) {
+            let item = u.send(container, "getChildAt", &[Number(i.into())])?;
+            if u.is(item, text) {
+                if u.get(item, "type")? == u.text("input") {
+                    u.call(add, &[u.text("RoomInput"), item])?;
                 }
-                i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
-                continue;
-            }
-            if ((!(u.has(u.text("label"), button))) || (!(u.has(u.text("enabled"), button))))
-                || (!(u.truth(u.get(button, "enabled")?)))
+            } else if u.has(u.text("label"), item)
+                && u.has(u.text("enabled"), item)
+                && u.truth(u.get(item, "enabled")?)
             {
-                i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
-                continue;
-            }
-            {
-                let iteration_values = labels;
-                for key_of in u.keys(iteration_values)? {
-                    u.iteration()?;
-                    key = u.coerce(key_of, Kind::String);
-                    if u.get(button, "label")? == u.send(words, "getName", &[key])? {
-                        u.call(add, &[u.at(labels, key)?, button])?;
-                    }
+                let caption = u.get(item, "label")?;
+                if let Some((_, name)) = labels.iter().find(|(label, _)| caption == *label) {
+                    u.call(add, &[u.text(name), item])?;
                 }
             }
-            i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
         }
         Ok(Undefined)
     }

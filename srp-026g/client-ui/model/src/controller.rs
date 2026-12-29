@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 
 use crate::settings::Settings;
-use crate::{Fault, Name, Reply, Value, kit, performance, video};
+use crate::{Fault, Name, Reply, Value, kit, performance, rooms, video};
 use crate::{
     choice::{Choice, Markers},
     languages::Languages,
@@ -16,6 +16,7 @@ pub struct Controller(State);
 
 enum State {
     Settings(Settings),
+    Rooms(Box<rooms::Requests>),
     Video(video::Row),
     Vulkan(video::Options),
     Switch(Choice<bool>),
@@ -26,6 +27,7 @@ enum State {
 }
 
 impl Controller {
+    pub const ROOMS: Name = "survarium.rooms.RoomsWindow";
     pub const SETTINGS: Name = "survarium.menu.Settings";
     pub const RENDERER: Name = "SrpRendererChoice";
     pub const GRAPHICS_LIST: Name = "SrpGraphicsList";
@@ -48,6 +50,7 @@ impl Controller {
             | Self::OCCLUSION
             | Self::EFFECT => State::Video(video::Row::default()),
             Self::VULKAN => State::Vulkan(video::Options::default()),
+            Self::ROOMS => State::Rooms(Box::default()),
             Self::SETTINGS => State::Settings(Settings::default()),
             Self::CHECK | Self::CROSSHAIR => State::Switch(Choice::default()),
             Self::MARKERS => State::Markers(Choice::default()),
@@ -62,12 +65,20 @@ impl Controller {
         match &self.0 {
             State::Settings(tab) => tab.trace(pending),
             State::Kit(preview) => pending.extend(preview.borrow().items().map(Value::Object)),
+            State::Rooms(rooms) => rooms.trace(pending),
             State::Video(_)
             | State::Vulkan(_)
             | State::Switch(_)
             | State::Markers(_)
             | State::Languages(_)
             | State::Performance(_) => {}
+        }
+    }
+
+    pub fn rooms(&self) -> Reply<&rooms::Requests> {
+        match &self.0 {
+            State::Rooms(rooms) => Ok(rooms),
+            _ => Err(Fault::Target),
         }
     }
 

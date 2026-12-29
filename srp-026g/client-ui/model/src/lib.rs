@@ -14,6 +14,7 @@ pub mod kit;
 pub mod languages;
 pub mod performance;
 pub mod range;
+pub mod rooms;
 pub mod settings;
 pub mod slots;
 pub mod video;

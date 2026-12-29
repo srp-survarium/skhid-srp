@@ -1289,9 +1289,28 @@ fn lobby_rooms(stage: &mut Stage, sink: &Sink) {
     tick(stage);
     click(stage, Control::RoomJoin);
     request(2_060_400_013);
+    let no_progress = || {
+        assert!(
+            !sink.ranges.take().iter().any(|args| {
+                [2_060_014_321u32, 2_060_100_013]
+                    .map(Value::from)
+                    .contains(&args[0])
+            }),
+            "unrelated reply advanced the pending join"
+        );
+    };
+    // A delayed offer for another room and a map-upload receipt share the
+    // ranking callback. Neither is permission to continue this join.
+    rows(stage, 2_060_400_009, vec!["S1;O;9;0;0;1;1;0;0".into()]);
+    no_progress();
     rows(stage, 2_060_400_013, vec!["S1;O;13;0;0;1;1;0;0".into()]);
     request(2_060_014_321);
-    rows(stage, 2_060_014_321, vec!["S1;K".into()]);
+    rows(stage, 2_061_000_000, vec!["S1;B;0;16".into()]);
+    no_progress();
+    // The server acknowledges PINs at the base address, without echoing
+    // their digits. Even if delivered twice, this can only issue one Join.
+    rows(stage, 2_060_010_000, vec!["S1;K;1".into()]);
+    rows(stage, 2_060_010_000, vec!["S1;K;1".into()]);
     request(2_060_100_013);
     room(stage, 0);
     left(stage);
@@ -4224,6 +4243,65 @@ fn room_pin_press() {
             .iter()
             .any(|args| args.as_slice() == [Value::from(2_060_400_013u32), Value::from(1u32)])
     );
+    let enter = KeyDescriptor {
+        physical_key: PhysicalKey::Enter,
+        logical_key: LogicalKey::Named(NamedKey::Enter),
+        key_location: KeyLocation::Standard,
+    };
+    let submit = |stage: &mut Stage| {
+        stage.input(PlayerEvent::KeyDown { key: enter }).unwrap();
+        stage.input(PlayerEvent::KeyUp { key: enter }).unwrap();
+        tick(stage);
+    };
+    let traffic = || {
+        sink.ranges
+            .take()
+            .into_iter()
+            .filter_map(|args| match args.first() {
+                Some(Value::Number(id))
+                    if (2_060_010_000.0..2_060_300_000.0).contains(id)
+                        || (2_060_400_000.0..2_061_000_000.0).contains(id) =>
+                {
+                    Some(*id as u32)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    // Repeated clicks via Enter, and a delayed membership poll, have no
+    // effect while waiting for the offer. An existing list may be redrawn.
+    rows(&mut stage, 2_060_000_001, &["S1;N;0;0;0"]);
+    submit(&mut stage);
+    submit(&mut stage);
+    assert!(traffic().is_empty());
+    let suggestion = ["S1;O;13;2;3;7;9;8;0"];
+    rows(&mut stage, 2_060_400_013, &suggestion);
+    assert!(has(&mut stage, Control::RoomOfferSwitch));
+    assert!(has(&mut stage, Control::RoomOfferExit));
+    submit(&mut stage);
+    click(&mut stage, Control::RoomOfferExit);
+    rows(&mut stage, 2_060_400_013, &suggestion);
+    assert!(!has(&mut stage, Control::RoomOfferSwitch));
+    assert!(traffic().is_empty());
+
+    click(&mut stage, Control::RoomJoin);
+    assert_eq!(traffic(), [2_060_400_013]);
+    rows(&mut stage, 2_060_400_013, &suggestion);
+    click(&mut stage, Control::RoomOfferSwitch);
+    assert_eq!(traffic(), [2_060_014_321]);
+    stage.invoke("root.close_active_window", vec![]).unwrap();
+    tick(&mut stage);
+    assert!(!has(&mut stage, Control::RoomsWindow));
+    rows(&mut stage, 2_060_010_000, &["S1;K;1"]);
+    assert!(traffic().is_empty());
+    // Closing a pending offer cannot reopen the panel on a late reply.
+    click(&mut stage, Control::Rooms);
+    click(&mut stage, Control::RoomJoin);
+    assert_eq!(traffic(), [2_060_400_013]);
+    stage.invoke("root.close_active_window", vec![]).unwrap();
+    rows(&mut stage, 2_060_400_013, &suggestion);
+    assert!(!has(&mut stage, Control::RoomsWindow));
+    assert!(traffic().is_empty());
     assert_eq!(skhid_ui::unhandled_errors(), 0);
 }
 

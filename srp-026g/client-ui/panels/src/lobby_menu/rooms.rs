@@ -1,4 +1,9 @@
 use super::*;
+use ui_model::rooms::{
+    self as protocol, Action as RoomAction, Command, Creation, Event as RoomEvent, Report,
+};
+mod offer;
+mod requests;
 
 pub mod card_window {
     use super::*;
@@ -1044,7 +1049,6 @@ pub mod rooms_create {
             Field("look", Kind::Reference),
             Field("_off", Kind::Reference),
             Field("_modesOff", Kind::Reference),
-            Field("_making", Kind::Reference),
             Field("_makePin", Kind::Reference),
             Field("_makePinText", Kind::String),
             Field("_botSize", Kind::Int),
@@ -1053,7 +1057,6 @@ pub mod rooms_create {
             Field("_versionsOpen", Kind::Boolean),
             Field("_versionsBox", Kind::Reference),
             Field("_versionsList", Kind::Reference),
-            Field("_playAtOnce", Kind::Boolean),
             Field("_makeButtons", Kind::Reference),
             Field("_missing", Kind::Reference),
             Method("onNew", on_new),
@@ -1062,8 +1065,6 @@ pub mod rooms_create {
             Method("start", start),
             Method("formOf", form_of),
             Method("kept", kept),
-            Method("made", made),
-            Method("notMade", not_made),
             Method("onBack", on_back),
             Method("render", render),
             Method("renderForm", render_form),
@@ -1165,7 +1166,7 @@ pub mod rooms_create {
     }
 
     fn open(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(u.get(this, "win")?, "_openedByPlayAt", Number(0.0))?;
+        requests::cancel(u, u.get(this, "win")?)?;
         u.send(this, "showVersions", &[Flag(false)])?;
         u.set(u.get(this, "win")?, "_view", u.text("create"))?;
         u.set(u.get(this, "win")?, "_code", Number(0.0))?;
@@ -1430,31 +1431,6 @@ pub mod rooms_create {
             ("botSize", u.get(this, "_botSize")?),
             ("version", u.send(this, "roomVersion", &[])?),
         ]))
-    }
-
-    fn made(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        if !u.get(this, "_making")?.missing() {
-            u.set(u.get(this, "win")?, "_form", u.get(this, "_making")?)?;
-        }
-        u.set(this, "_making", Null)?;
-        if u.truth(u.get(this, "_playAtOnce")?) {
-            u.send(
-                u.get(this, "win")?,
-                "ask",
-                &[
-                    u.get(u.class("survarium.rooms.RoomsWire")?, "START")?,
-                    Number(1.0),
-                ],
-            )?;
-        }
-        u.set(this, "_playAtOnce", Flag(false))?;
-        Ok(Undefined)
-    }
-
-    fn not_made(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "_making", Null)?;
-        u.set(this, "_playAtOnce", Flag(false))?;
-        Ok(Undefined)
     }
 
     fn on_back(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
@@ -3645,81 +3621,43 @@ pub mod rooms_create {
     }
 
     fn on_create(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let e = Value::arg(args, 0);
-
-        let mut p: Value;
-        if (u.compare(
-            u.path(this, &["win", "_steps", "length"])?,
-            Number(0.0),
-            Comparison::Greater,
-        )) || (!u.equals(u.path(this, &["win", "_busyAt"])?, Number(0.0)))
-        {
-            return Ok(Undefined);
+        let button = u.get(Value::arg(args, 0), "currentTarget")?;
+        let win = u.get(this, "win")?;
+        let input = u.get(this, "_makePin")?;
+        let pin = if input.missing() {
+            u.text("")
+        } else {
+            u.get(input, "text")?
+        };
+        if !u.truth(u.send(this, "pinFits", &[pin])?) {
+            return u.send(win, "pinRefused", &[]);
         }
-        let typed_pin = u.coerce(
-            if !u.get(this, "_makePin")?.missing() {
-                u.path(this, &["_makePin", "text"])?
-            } else {
-                u.text("")
-            },
-            Kind::String,
-        );
-        if !(u.truth(u.send(this, "pinFits", &[typed_pin])?)) {
-            u.send(u.get(this, "win")?, "pinRefused", &[])?;
-            return Ok(Undefined);
-        }
-        u.set(u.get(this, "win")?, "_code", Number(0.0))?;
-        let picked = u.list(&[]);
-        let mut i = Number(0.0);
-        while u.compare(
-            i,
-            u.path(this, &["win", "_pool", "length"])?,
-            Comparison::Less,
-        ) {
-            u.iteration()?;
-            p = u.at(u.path(this, &["win", "_pool"])?, i)?;
-            if u.truth(u.send(this, "chosen", &[p])?) {
-                u.send(picked, "push", &[u.get(p, "index")?])?;
+        let mut picked = Vec::new();
+        for row in u.elements(u.get(win, "_pool")?)? {
+            if u.truth(u.send(this, "chosen", &[row])?) {
+                picked.push(u.get(row, "index")?);
             }
-            i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
         }
-        if (!u.send(this, "missing", &[])?.missing())
-            || (u.equals(u.get(picked, "length")?, Number(0.0)))
-        {
-            u.send(u.get(this, "win")?, "render", &[])?;
-            return Ok(Undefined);
+        if picked.is_empty() || !u.send(this, "missing", &[])?.missing() {
+            return u.send(win, "render", &[]);
         }
-        u.send(u.get(this, "win")?, "busy", &[e])?;
-        u.set(this, "_making", u.send(this, "kept", &[typed_pin])?)?;
-        u.set(
-            this,
-            "_playAtOnce",
-            Flag(u.equals(u.path(e, &["currentTarget", "data"])?, Flag(true))),
-        )?;
-        u.set(
-            u.get(this, "win")?,
-            "_fastUntil",
-            u.plus(u.builtin(Builtin::Time, &[])?, Number(5000.0)),
-        )?;
-        u.send(
+        let size = u.get(this, "_botSize")?;
+        let bots = !u.equals(
+            size,
+            u.get(u.class("survarium.rooms.RoomsCreate")?, "NO_BOTS")?,
+        );
+        let text = u.send(
             u.class("survarium.rooms.RoomsWire")?,
-            "sendCreate",
-            &[u.send(
-                u.class("survarium.rooms.RoomsWire")?,
-                "createText",
-                &[
-                    typed_pin,
-                    Flag(!u.equals(
-                        u.get(this, "_botSize")?,
-                        u.get(u.class("survarium.rooms.RoomsCreate")?, "NO_BOTS")?,
-                    )),
-                    u.get(this, "_botSize")?,
-                    u.send(this, "roomVersion", &[])?,
-                    picked,
-                ],
-            )?],
+            "createText",
+            &[
+                pin,
+                Flag(bots),
+                size,
+                u.send(this, "roomVersion", &[])?,
+                u.list(&picked),
+            ],
         )?;
-        Ok(Undefined)
+        requests::create(u, this, button, pin, text)
     }
 
     fn init_shared(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
@@ -3816,8 +3754,6 @@ pub mod rooms_list {
             Field("win", Kind::Reference),
             Field("look", Kind::Reference),
             Field("_selKey", Kind::Int),
-            Field("_rowKey", Kind::Int),
-            Field("_rowAt", Kind::Int),
             Field("_stateCells", Kind::Reference),
             Field("_shownRooms", Kind::Reference),
             Field("_rowTops", Kind::Reference),
@@ -3847,7 +3783,6 @@ pub mod rooms_list {
             Method("queuedFor", queued_for),
             Method("joins", joins),
             Method("joinRoom", join_room),
-            Method("joinWith", join_with),
             Method("joinFriend", join_friend),
             Method("pinAsked", pin_asked),
         ],
@@ -5414,29 +5349,24 @@ pub mod rooms_list {
 
     fn on_row(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let row = Value::arg(args, 0);
-
-        let key = Number(f64::from(
-            u.int(Number(f64::from(u.int(u.get(row, "name")?)))),
-        ));
-        u.send(u.class("survarium.rooms.RoomsLook")?, "clickSound", &[])?;
-        let now = Number(f64::from(u.int(u.builtin(Builtin::Time, &[])?)));
-        if (u.equals(key, u.get(this, "_rowKey")?))
-            && (u.compare(
-                Number((u.number(now)) - (u.number(u.get(this, "_rowAt")?))),
-                Number(450.0),
-                Comparison::Less,
-            ))
-        {
-            u.set(this, "_rowAt", Number(0.0))?;
-            u.send(this, "joinRoom", &[u.send(this, "chosenRoom", &[])?])?;
+        let Some(key) = protocol::Key::new(u.int(u.get(row, "name")?) as u32) else {
+            return Ok(Undefined);
+        };
+        let win = u.get(this, "win")?;
+        if u.controller(win)?.rooms()?.suggestion().is_some() {
             return Ok(Undefined);
         }
-        u.set(this, "_rowKey", key)?;
-        u.set(this, "_rowAt", now)?;
-        u.set(this, "_selKey", key)?;
-        u.send(u.get(this, "win")?, "render", &[])?;
-        u.send(u.get(this, "win")?, "askMembers", &[Flag(false)])?;
-        Ok(Undefined)
+        u.send(u.class("survarium.rooms.RoomsLook")?, "clickSound", &[])?;
+        requests::select(u, this, Number(key.get().into()))?;
+        if u.controller(win)?
+            .rooms()?
+            .schedule
+            .double_click(key, u.elapsed())
+        {
+            return requests::join(u, this, u.send(this, "chosenRoom", &[])?, None);
+        }
+        u.send(win, "render", &[])?;
+        u.send(win, "askMembers", &[Flag(false)])
     }
 
     fn chosen_room(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
@@ -5479,6 +5409,13 @@ pub mod rooms_list {
 
     fn on_key(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let e = Value::arg(args, 0);
+        if u.controller(u.get(this, "win")?)?
+            .rooms()?
+            .suggestion()
+            .is_some()
+        {
+            return Ok(Undefined);
+        }
         let mut at = Number(0.0);
         let mut i = Number(0.0);
         let mut next = Number(0.0);
@@ -5553,9 +5490,9 @@ pub mod rooms_list {
             {
                 return Ok(Some(Undefined));
             }
-            u.set(
+            requests::select(
+                u,
                 this,
-                "_selKey",
                 u.get(u.at(u.get(this, "_shownRooms")?, next)?, "key")?,
             )?;
             top = Number(u.number(if u.equals(next, Number(0.0)) {
@@ -5598,25 +5535,8 @@ pub mod rooms_list {
     }
 
     fn on_join(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let e = Value::arg(args, 0);
-
-        let room = u.path(e, &["currentTarget", "data"])?;
-        if (room.missing())
-            || (u.compare(
-                u.path(this, &["win", "_steps", "length"])?,
-                Number(0.0),
-                Comparison::Greater,
-            ))
-        {
-            return Ok(Undefined);
-        }
-        u.send(u.get(this, "win")?, "busy", &[e])?;
-        if u.truth(u.send(this, "queuedFor", &[room])?) {
-            u.send(u.get(this, "win")?, "leaveQueue", &[])?;
-        } else {
-            u.send(this, "joinRoom", &[room])?;
-        }
-        Ok(Undefined)
+        let button = u.get(Value::arg(args, 0), "currentTarget")?;
+        requests::join(u, this, u.get(button, "data")?, Some(button))
     }
 
     fn queued_for(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
@@ -5671,123 +5591,12 @@ pub mod rooms_list {
     }
 
     fn join_room(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let room = Value::arg(args, 0);
-        let preset = Number(f64::from(
-            u.int(args.get(1).copied().unwrap_or(Number(-1.0))),
-        ));
-
-        u.set(u.get(this, "win")?, "_openedByPlayAt", Number(0.0))?;
-        if (((room.missing())
-            || (u.compare(
-                u.path(this, &["win", "_steps", "length"])?,
-                Number(0.0),
-                Comparison::Greater,
-            )))
-            || (!(u.truth(u.send(this, "joins", &[room])?))))
-            || (!(u.truth(u.send(
-                u.class("survarium.player.LocalPlayerProfile")?,
-                "mayEnter",
-                &[u.get(room, "max")?],
-            )?)))
-        {
-            return Ok(Undefined);
-        }
-        u.set(
-            u.get(this, "win")?,
-            "_busyAt",
-            u.builtin(Builtin::Time, &[])?,
-        )?;
-        u.set(
-            u.get(this, "win")?,
-            "_stepsAt",
-            u.path(this, &["win", "_busyAt"])?,
-        )?;
-        let start = Number(f64::from(u.int(
-            if (u.truth(u.get(room, "rosterFull")?))
-                || (u.compare(
-                    u.get(room, "players")?,
-                    Number((u.number(u.get(room, "size")?)) * (2.0)),
-                    Comparison::GreaterEqual,
-                ))
-            {
-                u.get(u.class("survarium.rooms.RoomsWire")?, "QUEUE")?
-            } else {
-                u.get(u.class("survarium.rooms.RoomsWire")?, "JOIN")?
-            },
-        )));
-        u.set(u.get(this, "win")?, "_code", Number(0.0))?;
-        u.set(u.get(this, "win")?, "_steps", u.list(&[]))?;
-        let typed = u.coerce(
-            if !u.get(this, "_joinPin")?.missing() {
-                u.path(this, &["_joinPin", "text"])?
-            } else {
-                u.get(this, "_pinText")?
-            },
-            Kind::String,
-        );
-        if (u.truth(u.send(
-            u.class("survarium.constants.RoomKind")?,
-            "hasPin",
-            &[u.get(room, "kind")?],
-        )?)) && (!u.equals(u.get(typed, "length")?, Number(4.0)))
-        {
-            u.send(u.get(this, "win")?, "pinRefused", &[])?;
-            return Ok(Undefined);
-        }
-        if u.compare(preset, Number(0.0), Comparison::Less) {
-            u.send(u.get(this, "win")?, "askOffer", &[room])?;
-            return Ok(Undefined);
-        }
-        let mut at = Number(f64::from(u.int(u.plus(start, u.get(room, "key")?))));
-        if u.compare(preset, Number(0.0), Comparison::Greater) {
-            at = Number(f64::from(u.int(u.add(&[
-                u.get(u.class("survarium.rooms.RoomsWire")?, "PRESET")?,
-                Number(((u.number(preset)) - (1.0)) * (100000.0)),
-                u.get(room, "key")?,
-            ]))));
-        }
-        if u.truth(u.send(
-            u.class("survarium.constants.RoomKind")?,
-            "hasPin",
-            &[u.get(room, "kind")?],
-        )?) {
-            u.send(u.path(this, &["win", "_steps"])?, "push", &[at])?;
-            u.send(
-                u.get(this, "win")?,
-                "ask",
-                &[
-                    u.plus(
-                        u.get(u.class("survarium.rooms.RoomsWire")?, "PIN")?,
-                        Number(f64::from(u.int(typed))),
-                    ),
-                    Number(1.0),
-                ],
-            )?;
-        } else {
-            u.send(u.get(this, "win")?, "ask", &[at, Number(1.0)])?;
-        }
-        u.set(
-            u.get(this, "win")?,
-            "_fastUntil",
-            u.plus(u.builtin(Builtin::Time, &[])?, Number(5000.0)),
-        )?;
-        Ok(Undefined)
-    }
-
-    fn join_with(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let room = Value::arg(args, 0);
-        let preset = Number(f64::from(u.int(Value::arg(args, 1))));
-        u.send(this, "joinRoom", &[room, preset])?;
-        Ok(Undefined)
+        requests::join(u, this, Value::arg(args, 0), None)
     }
 
     fn join_friend(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let room = Value::arg(args, 0);
-        u.set(
-            this,
-            "_selKey",
-            Number(f64::from(u.int(u.get(room, "key")?))),
-        )?;
+        requests::select(u, this, u.get(room, "key")?)?;
         u.set(u.get(this, "look")?, "_scrollPx", Number(0.0))?;
         if u.truth(u.send(
             u.class("survarium.constants.RoomKind")?,
@@ -9473,108 +9282,51 @@ pub mod rooms_room {
         Ok(Undefined)
     }
 
-    fn on_leave(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        if (u.equals(u.path(this, &["win", "_view"])?, u.text("room")))
-            && (!u.path(this, &["win", "_room"])?.missing())
-        {
-            u.send(
-                u.get(this, "win")?,
-                "ask",
-                &[
-                    u.get(u.class("survarium.rooms.RoomsWire")?, "LEAVE")?,
-                    Number(1.0),
-                ],
-            )?;
+    fn on_leave(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
+        let win = u.get(this, "win")?;
+        if u.get(win, "_view")? == u.text("room") && !u.get(win, "_room")?.missing() {
+            let button = u.get(Value::arg(args, 0), "currentTarget")?;
+            requests::press(u, win, RoomEvent::Command(Command::Leave), Some(button))?;
         }
         Ok(Undefined)
     }
 
     fn on_join_match(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let e = Value::arg(args, 0);
-        if u.compare(
-            u.path(this, &["win", "_steps", "length"])?,
-            Number(0.0),
-            Comparison::Greater,
-        ) {
-            return Ok(Undefined);
-        }
-        u.send(u.get(this, "win")?, "busy", &[e])?;
-        u.send(
+        let button = u.get(Value::arg(args, 0), "currentTarget")?;
+        requests::press(
+            u,
             u.get(this, "win")?,
-            "ask",
-            &[
-                u.get(u.class("survarium.rooms.RoomsWire")?, "JOIN_MATCH")?,
-                Number(1.0),
-            ],
-        )?;
-        u.set(
-            u.get(this, "win")?,
-            "_fastUntil",
-            u.plus(u.builtin(Builtin::Time, &[])?, Number(5000.0)),
-        )?;
-        Ok(Undefined)
+            RoomEvent::Command(Command::JoinMatch),
+            Some(button),
+        )
     }
 
     fn on_start(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let e = Value::arg(args, 0);
-        if (u.compare(
-            u.path(this, &["win", "_steps", "length"])?,
-            Number(0.0),
-            Comparison::Greater,
-        )) || (!(u.truth(u.send(this, "startsByOwner", &[])?)))
-        {
+        if !u.truth(u.send(this, "startsByOwner", &[])?) {
             return Ok(Undefined);
         }
-        u.send(u.get(this, "win")?, "busy", &[e])?;
-        u.set(u.get(this, "win")?, "_code", Number(0.0))?;
-        u.send(
+        let button = u.get(Value::arg(args, 0), "currentTarget")?;
+        requests::press(
+            u,
             u.get(this, "win")?,
-            "ask",
-            &[
-                u.get(u.class("survarium.rooms.RoomsWire")?, "START")?,
-                Number(1.0),
-            ],
-        )?;
-        u.set(
-            u.get(this, "win")?,
-            "_fastUntil",
-            u.plus(u.builtin(Builtin::Time, &[])?, Number(5000.0)),
-        )?;
-        Ok(Undefined)
+            RoomEvent::Command(Command::Start),
+            Some(button),
+        )
     }
 
     fn on_switch(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let e = Value::arg(args, 0);
-
-        let to = u.path(e, &["currentTarget", "data"])?;
-        if (to.missing())
-            || (u.compare(
-                u.path(this, &["win", "_steps", "length"])?,
-                Number(0.0),
-                Comparison::Greater,
-            ))
-        {
+        let button = u.get(Value::arg(args, 0), "currentTarget")?;
+        let target = u.get(button, "data")?;
+        if target.missing() {
             return Ok(Undefined);
         }
-        u.send(u.get(this, "win")?, "busy", &[e])?;
-        u.set(u.get(this, "win")?, "_code", Number(0.0))?;
-        u.send(
+        let switch = Command::Switch(requests::key(u, target)?);
+        requests::press(
+            u,
             u.get(this, "win")?,
-            "ask",
-            &[
-                u.plus(
-                    u.get(u.class("survarium.rooms.RoomsWire")?, "JOIN")?,
-                    u.get(to, "key")?,
-                ),
-                Number(1.0),
-            ],
-        )?;
-        u.set(
-            u.get(this, "win")?,
-            "_fastUntil",
-            u.plus(u.builtin(Builtin::Time, &[])?, Number(5000.0)),
-        )?;
-        Ok(Undefined)
+            RoomEvent::Command(switch),
+            Some(button),
+        )
     }
 
     fn ballot(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
@@ -10832,7 +10584,6 @@ pub mod rooms_window {
             Field("BOTTOM_GAP", Kind::Number),
             Field("WINDOWS", Kind::Reference),
             Field("CODE_MS", Kind::Int),
-            Field("PLAY_OPEN_MS", Kind::Int),
             Method("take", take),
         ],
         instance: &[
@@ -10846,12 +10597,6 @@ pub mod rooms_window {
             Field("_shown", Kind::Boolean),
             Field("_view", Kind::String),
             Field("_timer", Kind::Reference),
-            Field("_now", Kind::Int),
-            Field("_askedAt", Kind::Int),
-            Field("_stateAskedAt", Kind::Int),
-            Field("_stateKnown", Kind::Boolean),
-            Field("_listAt", Kind::Int),
-            Field("_fastUntil", Kind::Int),
             Field("_rooms", Kind::Reference),
             Field("_total", Kind::Int),
             Field("_room", Kind::Reference),
@@ -10868,31 +10613,18 @@ pub mod rooms_window {
             Field("_ffaPlayers", Kind::Int),
             Field("_form", Kind::Reference),
             Field("_formWanted", Kind::Boolean),
-            Field("_formAskedAt", Kind::Int),
             Field("_account", Kind::String),
-            Field("_steps", Kind::Reference),
             Field("_nativePlay", Kind::Boolean),
             Field("_tabText", Kind::String),
-            Field("_poolAskedAt", Kind::Int),
             Field("_roomSig", Kind::String),
             Field("_queueKey", Kind::Int),
             Field("_queuePlace", Kind::Int),
-            Field("_playAskedAt", Kind::Int),
-            Field("_openedByPlayAt", Kind::Int),
             Field("_listSig", Kind::String),
             Field("_windowsSeen", Kind::Reference),
-            Field("_stepsAt", Kind::Int),
-            Field("_busyAt", Kind::Int),
-            Field("_redraw", Kind::Boolean),
-            Field("_answeredAt", Kind::Int),
             Field("_keys", Kind::Boolean),
             Field("_seen", Kind::Reference),
-            Field("_membersKey", Kind::Int),
-            Field("_membersAt", Kind::Int),
             Field("_chatKey", Kind::Int),
             Field("_friendRooms", Kind::Reference),
-            Field("_offerAsk", Kind::Reference),
-            Field("_offer", Kind::Reference),
             Read("shown", get_shown),
             Read("inRoom", get_in_room),
             Read("matchTakesDropCard", get_match_takes_drop_card),
@@ -10928,7 +10660,7 @@ pub mod rooms_window {
             Method("modeName", mode_name),
             Method("botsOff", bots_off),
             Method("newRoomWithBots", new_room_with_bots),
-            Method("quickPlay", quick_play),
+            Method("quickPlay", requests::play),
             Method("resultsUp", results_up),
             Method("show", show),
             Method("toTop", to_top),
@@ -10938,30 +10670,24 @@ pub mod rooms_window {
             Method("leavesQueue", leaves_queue),
             Method("marked", marked),
             Method("ask", ask),
-            Method("onTimer", on_timer),
+            Method("onTimer", requests::timer),
             Method("askPool", ask_pool),
             Method("poolIn", pool_in),
             Method("wantForm", want_form),
             Method("askForm", ask_form),
-            Method("next", next),
-            Method("settle", settle),
             Method("takePool", take_pool),
             Method("answer", answer),
-            Method("answerRows", answer_rows),
             Method("levelText", level_text),
             Method("phaseText", phase_text),
             Method("entry", entry),
-            Method("askMembers", ask_members),
+            Method("askMembers", requests::members),
             Method("takeMembers", take_members),
             Method("releaseInputFocus", release_input_focus),
             Method("clear", clear),
             Method("render", render),
             Method("drawTabs", draw_tabs),
             Method("onTab", on_tab),
-            Method("askOffer", ask_offer),
-            Method("takeOffer", take_offer),
-            Method("goOn", go_on),
-            Method("drawOffer", draw_offer),
+            Method("drawOffer", offer::draw),
             Method("onOfferAsIs", on_offer_as_is),
             Method("onOfferSwitch", on_offer_switch),
             Method("onOfferExit", on_offer_exit),
@@ -10971,7 +10697,6 @@ pub mod rooms_window {
             Method("refusal", refusal),
             Method("tabLabel", tab_label),
             Method("onHide", on_hide),
-            Method("busy", busy),
             Method("pinRefused", pin_refused),
             Method("onContentClick", on_content_click),
         ],
@@ -11034,8 +10759,10 @@ pub mod rooms_window {
     fn signed_in(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let account = u.coerce(Value::arg(args, 0), Kind::String);
         if (!u.get(this, "_account")?.missing()) && (!u.equals(account, u.get(this, "_account")?)) {
+            u.controller(this)?.rooms()?.reset();
             u.set(this, "_form", Null)?;
-            u.send(u.get(this, "createView")?, "notMade", &[])?;
+            requests::clear_pin(u, u.get(this, "listView")?)?;
+            u.send(this, "show", &[Flag(false)])?;
         }
         u.set(this, "_account", account)?;
         if (!(u.truth(u.send(this, "poolIn", &[])?))) && (u.get(this, "_poolPages")?.missing()) {
@@ -11127,7 +10854,7 @@ pub mod rooms_window {
     fn kits_changed(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         u.send(this, "applyPlay", &[])?;
         if ((u.truth(u.get(this, "_shown")?)) && (u.equals(u.get(this, "_view")?, u.text("list"))))
-            && (u.get(this, "_offer")?.missing())
+            && (u.controller(this)?.rooms()?.suggestion().is_none())
         {
             u.send(this, "render", &[])?;
         }
@@ -11135,81 +10862,29 @@ pub mod rooms_window {
     }
 
     fn leave_room(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "_playAskedAt", u.builtin(Builtin::Time, &[])?)?;
-        u.send(this, "applyPlay", &[])?;
-        u.send(
-            this,
-            "ask",
-            &[
-                u.get(u.class("survarium.rooms.RoomsWire")?, "LEAVE")?,
-                Number(1.0),
-            ],
-        )?;
-        u.set(
-            this,
-            "_fastUntil",
-            u.plus(u.builtin(Builtin::Time, &[])?, Number(5000.0)),
-        )?;
-        Ok(Undefined)
+        requests::press(u, this, RoomEvent::Command(Command::Leave), None)
     }
 
     fn leave_queue(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "_playAskedAt", u.builtin(Builtin::Time, &[])?)?;
-        u.send(this, "applyPlay", &[])?;
-        u.send(
-            this,
-            "ask",
-            &[
-                u.get(u.class("survarium.rooms.RoomsWire")?, "UNQUEUE")?,
-                Number(1.0),
-            ],
-        )?;
-        u.set(
-            this,
-            "_fastUntil",
-            u.plus(u.builtin(Builtin::Time, &[])?, Number(5000.0)),
-        )?;
-        Ok(Undefined)
+        requests::press(u, this, RoomEvent::Command(Command::LeaveQueue), None)
     }
 
     fn played(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(
-            this,
-            "_fastUntil",
-            u.plus(u.builtin(Builtin::Time, &[])?, Number(10000.0)),
-        )?;
-        u.set(this, "_askedAt", Number(-100000.0))?;
-        u.send(
-            this,
-            "ask",
-            &[
-                u.get(u.class("survarium.rooms.RoomsWire")?, "STATE")?,
-                Number(1.0),
-            ],
-        )?;
-        Ok(Undefined)
+        u.controller(this)?
+            .rooms()?
+            .schedule
+            .watch(u.elapsed(), std::time::Duration::from_secs(10));
+        requests::ask(u, this, protocol::STATE, 1)
     }
 
     fn hides_search(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(Flag(u.truth({
-            let test = {
-                let test = Flag(!u.get(this, "_room")?.missing());
-                if u.truth(test) {
-                    test
-                } else {
-                    Flag(!u.equals(u.get(this, "_playAskedAt")?, Number(0.0)))
-                }
-            };
-            if u.truth(test) {
-                test
-            } else {
-                Flag(u.compare(
-                    u.builtin(Builtin::Time, &[])?,
-                    u.get(this, "_fastUntil")?,
-                    Comparison::Less,
-                ))
-            }
-        })))
+        let owner = u.controller(this)?;
+        let requests = owner.rooms()?;
+        Ok(Flag(
+            !u.get(this, "_room")?.missing()
+                || requests.asking_play(u.elapsed())
+                || requests.schedule.fast(u.elapsed()),
+        ))
     }
 
     fn enter_modals_callback(u: &dyn Ui, outer: Value, _: &[Value]) -> Reply {
@@ -11244,7 +10919,11 @@ pub mod rooms_window {
     }
 
     fn enter_offer_modal_callback(u: &dyn Ui, outer: Value, _: &[Value]) -> Reply {
-        if !u.path(outer, &["$this", "_offer"])?.missing() {
+        if u.controller(u.get(outer, "$this")?)?
+            .rooms()?
+            .suggestion()
+            .is_some()
+        {
             u.send(u.get(outer, "$this")?, "onOfferExit", &[Null])?;
         }
         Ok(Undefined)
@@ -11253,7 +10932,12 @@ pub mod rooms_window {
     fn enter_offer_modal_callback_2(u: &dyn Ui, outer: Value, _: &[Value]) -> Reply {
         Ok(Flag(u.truth({
             let test = {
-                let test = Flag(!u.path(outer, &["$this", "_offer"])?.missing());
+                let test = Flag(
+                    u.controller(u.get(outer, "$this")?)?
+                        .rooms()?
+                        .suggestion()
+                        .is_some(),
+                );
                 if !u.truth(test) {
                     test
                 } else {
@@ -11473,16 +11157,7 @@ pub mod rooms_window {
     }
 
     fn ask_list(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "_listAt", u.builtin(Builtin::Time, &[])?)?;
-        u.send(
-            this,
-            "ask",
-            &[
-                u.get(u.class("survarium.rooms.RoomsWire")?, "LIST")?,
-                Number(32.0),
-            ],
-        )?;
-        Ok(Undefined)
+        requests::ask(u, this, protocol::FIRST, 32)
     }
 
     fn drop_chat_tab(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
@@ -11538,21 +11213,7 @@ pub mod rooms_window {
                     u.send(this, "leavesQueue", &[])?
                 }
             }));
-            asking = Flag(u.truth({
-                let test = Flag(!u.equals(u.get(this, "_playAskedAt")?, Number(0.0)));
-                if !u.truth(test) {
-                    test
-                } else {
-                    Flag(u.compare(
-                        Number(
-                            (u.number(u.builtin(Builtin::Time, &[])?))
-                                - (u.number(u.get(this, "_playAskedAt")?)),
-                        ),
-                        Number(6000.0),
-                        Comparison::Less,
-                    ))
-                }
-            }));
+            asking = Flag(u.controller(this)?.rooms()?.asking_play(u.elapsed()));
             u.send(
                 u.get(lobby, "statusPanel")?,
                 "showRoomsPlay",
@@ -11639,65 +11300,6 @@ pub mod rooms_window {
         Ok(Undefined)
     }
 
-    fn quick_play(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "_code", Number(0.0))?;
-        u.set(this, "_steps", u.list(&[]))?;
-        u.send(u.get(this, "createView")?, "notMade", &[])?;
-        u.set(
-            this,
-            "_openedByPlayAt",
-            if u.truth(u.get(this, "_shown")?) {
-                Number(0.0)
-            } else {
-                u.send(
-                    u.class("Math")?,
-                    "max",
-                    &[Number(1.0), u.builtin(Builtin::Time, &[])?],
-                )?
-            },
-        )?;
-        if !(u.truth(u.get(this, "_shown")?)) {
-            u.send(this, "show", &[Flag(true)])?;
-        }
-        u.set(
-            this,
-            "_fastUntil",
-            u.plus(u.builtin(Builtin::Time, &[])?, Number(10000.0)),
-        )?;
-        u.set(this, "_playAskedAt", u.builtin(Builtin::Time, &[])?)?;
-        u.send(this, "applyPlay", &[])?;
-        if (u.get(this, "_room")?.missing()) && (u.equals(u.get(this, "_queueKey")?, Number(0.0))) {
-            u.set(this, "_offer", Null)?;
-            u.set(
-                this,
-                "_offerAsk",
-                u.record(&[
-                    ("room", Null),
-                    ("play", Flag(true)),
-                    ("at", u.builtin(Builtin::Time, &[])?),
-                ]),
-            )?;
-            u.send(
-                this,
-                "ask",
-                &[
-                    u.get(u.class("survarium.rooms.RoomsWire")?, "OFFER")?,
-                    Number(1.0),
-                ],
-            )?;
-        } else {
-            u.send(
-                this,
-                "ask",
-                &[
-                    u.get(u.class("survarium.rooms.RoomsWire")?, "PLAY")?,
-                    Number(1.0),
-                ],
-            )?;
-        }
-        Ok(Undefined)
-    }
-
     fn results_up(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         let mut screen = Null;
         match (|| -> Reply<Option<Value>> {
@@ -11738,8 +11340,7 @@ pub mod rooms_window {
         let value = Flag(u.truth(Value::arg(args, 0)));
         if !(u.truth(value)) {
             u.send(this, "releaseInputFocus", &[])?;
-            u.set(this, "_offer", Null)?;
-            u.set(this, "_openedByPlayAt", Number(0.0))?;
+            requests::cancel(u, this)?;
         }
         u.set(this, "_shown", value)?;
         u.set(this, "visible", value)?;
@@ -11787,8 +11388,7 @@ pub mod rooms_window {
                 u.set(this, "_view", u.text("list"))?;
             }
             u.send(this, "toTop", &[])?;
-            u.set(this, "_askedAt", Number(-100000.0))?;
-            u.set(this, "_listAt", Number(-100000.0))?;
+            u.controller(this)?.rooms()?.schedule.reveal();
             u.send(this, "onTimer", &[Null])?;
         }
         u.send(this, "layout", &[])?;
@@ -12016,193 +11616,13 @@ pub mod rooms_window {
     }
 
     fn ask(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let start = Number(f64::from(u.int(Value::arg(args, 0))));
-        let count = Number(f64::from(u.int(Value::arg(args, 1))));
-        u.set(this, "_askedAt", u.builtin(Builtin::Time, &[])?)?;
-        if u.equals(
-            start,
-            u.get(u.class("survarium.rooms.RoomsWire")?, "STATE")?,
-        ) {
-            u.set(this, "_stateAskedAt", u.get(this, "_askedAt")?)?;
-        }
-        u.send(
-            u.class("survarium.rooms.RoomsWire")?,
-            "send",
-            &[start, count],
-        )?;
-        Ok(Undefined)
-    }
-
-    fn on_timer(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "_now", u.builtin(Builtin::Time, &[])?)?;
-        if ((u.compare(
-            u.path(this, &["_steps", "length"])?,
-            Number(0.0),
-            Comparison::Greater,
-        )) && (u.compare(
-            Number((u.number(u.get(this, "_now")?)) - (u.number(u.get(this, "_stepsAt")?))),
-            Number(6000.0),
-            Comparison::Greater,
-        ))) || ((!u.equals(u.get(this, "_busyAt")?, Number(0.0)))
-            && (u.compare(
-                Number((u.number(u.get(this, "_now")?)) - (u.number(u.get(this, "_busyAt")?))),
-                Number(6000.0),
-                Comparison::Greater,
-            )))
-        {
-            u.set(this, "_steps", u.list(&[]))?;
-            u.set(this, "_busyAt", Number(0.0))?;
-            if u.truth(u.get(this, "_shown")?) {
-                u.send(this, "render", &[])?;
-            }
-        }
-        if (!u.get(this, "_offerAsk")?.missing())
-            && (u.compare(
-                Number(
-                    (u.number(u.get(this, "_now")?))
-                        - (u.number(u.path(this, &["_offerAsk", "at"])?)),
-                ),
-                Number(6000.0),
-                Comparison::GreaterEqual,
-            ))
-        {
-            u.set(this, "_offerAsk", Null)?;
-        }
-        if (!u.equals(u.get(this, "_playAskedAt")?, Number(0.0)))
-            && (u.compare(
-                Number((u.number(u.get(this, "_now")?)) - (u.number(u.get(this, "_playAskedAt")?))),
-                Number(6000.0),
-                Comparison::GreaterEqual,
-            ))
-        {
-            u.set(this, "_playAskedAt", Number(0.0))?;
-            u.send(this, "applyPlay", &[])?;
-        }
-        let fast = Flag(u.compare(
-            u.get(this, "_now")?,
-            u.get(this, "_fastUntil")?,
-            Comparison::Less,
-        ));
-        if ((!(u.truth(u.send(this, "poolIn", &[])?)))
-            && (u.equals(u.path(this, &["_steps", "length"])?, Number(0.0))))
-            && (u.compare(
-                Number((u.number(u.get(this, "_now")?)) - (u.number(u.get(this, "_poolAskedAt")?))),
-                Number(3000.0),
-                Comparison::GreaterEqual,
-            ))
-        {
-            u.send(this, "askPool", &[])?;
-            return Ok(Undefined);
-        }
-        if (((u.truth(u.get(this, "_formWanted")?)) && (u.truth(u.send(this, "poolIn", &[])?)))
-            && (u.equals(u.path(this, &["_steps", "length"])?, Number(0.0))))
-            && (u.compare(
-                Number((u.number(u.get(this, "_now")?)) - (u.number(u.get(this, "_formAskedAt")?))),
-                Number(3000.0),
-                Comparison::GreaterEqual,
-            ))
-        {
-            u.send(this, "askForm", &[])?;
-            return Ok(Undefined);
-        }
-        if u.equals(u.path(this, &["_steps", "length"])?, Number(0.0)) {
-            if (((!u.get(this, "_room")?.missing()) || (u.truth(fast)))
-                || (!u.equals(u.get(this, "_queueKey")?, Number(0.0))))
-                || ((u.truth(u.get(this, "_shown")?))
-                    && (u.equals(u.get(this, "_view")?, u.text("room"))))
-            {
-                if u.compare(
-                    Number((u.number(u.get(this, "_now")?)) - (u.number(u.get(this, "_askedAt")?))),
-                    if u.truth(fast) {
-                        Number(1000.0)
-                    } else {
-                        Number(2000.0)
-                    },
-                    Comparison::GreaterEqual,
-                ) {
-                    u.send(
-                        this,
-                        "ask",
-                        &[
-                            u.get(u.class("survarium.rooms.RoomsWire")?, "STATE")?,
-                            Number(1.0),
-                        ],
-                    )?;
-                } else if (((!u.get(this, "_room")?.missing())
-                    && (u.truth(u.get(this, "_shown")?)))
-                    && (u.equals(u.get(this, "_view")?, u.text("list"))))
-                    && (u.compare(
-                        Number(
-                            (u.number(u.get(this, "_now")?)) - (u.number(u.get(this, "_listAt")?)),
-                        ),
-                        Number(3000.0),
-                        Comparison::GreaterEqual,
-                    ))
-                {
-                    u.send(this, "askList", &[])?;
-                }
-            } else if ((u.truth(u.get(this, "_shown")?))
-                && (u.equals(u.get(this, "_view")?, u.text("list"))))
-                && (u.compare(
-                    Number((u.number(u.get(this, "_now")?)) - (u.number(u.get(this, "_listAt")?))),
-                    Number(3000.0),
-                    Comparison::GreaterEqual,
-                ))
-            {
-                u.set(this, "_listAt", u.get(this, "_now")?)?;
-                u.send(
-                    this,
-                    "ask",
-                    &[
-                        u.get(u.class("survarium.rooms.RoomsWire")?, "LIST")?,
-                        Number(32.0),
-                    ],
-                )?;
-            } else if u.compare(
-                Number(
-                    (u.number(u.get(this, "_now")?)) - (u.number(u.get(this, "_stateAskedAt")?)),
-                ),
-                if u.truth(u.get(this, "_stateKnown")?) {
-                    Number(5000.0)
-                } else {
-                    Number(2000.0)
-                },
-                Comparison::GreaterEqual,
-            ) {
-                u.send(
-                    this,
-                    "ask",
-                    &[
-                        u.get(u.class("survarium.rooms.RoomsWire")?, "STATE")?,
-                        Number(1.0),
-                    ],
-                )?;
-            }
-            if (u.truth(u.get(this, "_shown")?))
-                && ((u.equals(u.get(this, "_view")?, u.text("list")))
-                    || (u.equals(u.get(this, "_view")?, u.text("room"))))
-            {
-                u.send(this, "askMembers", &[Flag(false)])?;
-            }
-        }
-        u.send(this, "tabLabel", &[])?;
-        if (u.truth(u.get(this, "_shown")?)) && (u.equals(u.get(this, "_view")?, u.text("room"))) {
-            u.send(u.get(this, "roomView")?, "banner", &[])?;
-        }
-        Ok(Undefined)
+        let first = u.int(Value::arg(args, 0)) as u32;
+        let count = u.int(Value::arg(args, 1)) as u32;
+        requests::ask(u, this, first, count)
     }
 
     fn ask_pool(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "_poolAskedAt", u.builtin(Builtin::Time, &[])?)?;
-        u.send(
-            this,
-            "ask",
-            &[
-                u.get(u.class("survarium.rooms.RoomsWire")?, "POOL")?,
-                Number(255.0),
-            ],
-        )?;
-        Ok(Undefined)
+        requests::ask(u, this, protocol::POOL, 255)
     }
 
     fn pool_in(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
@@ -12215,8 +11635,7 @@ pub mod rooms_window {
 
     fn want_form(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         u.set(this, "_formWanted", Flag(true))?;
-        if (u.truth(u.send(this, "poolIn", &[])?))
-            && (u.equals(u.path(this, &["_steps", "length"])?, Number(0.0)))
+        if u.truth(u.send(this, "poolIn", &[])?) && !u.controller(this)?.rooms()?.waiting_for_pin()
         {
             u.send(this, "askForm", &[])?;
         }
@@ -12224,49 +11643,7 @@ pub mod rooms_window {
     }
 
     fn ask_form(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "_formAskedAt", u.builtin(Builtin::Time, &[])?)?;
-        u.send(
-            this,
-            "ask",
-            &[
-                u.get(u.class("survarium.rooms.RoomsWire")?, "SETTINGS")?,
-                Number(1.0),
-            ],
-        )?;
-        Ok(Undefined)
-    }
-
-    fn next(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        if u.compare(
-            u.path(this, &["_steps", "length"])?,
-            Number(0.0),
-            Comparison::Greater,
-        ) {
-            u.set(this, "_stepsAt", u.builtin(Builtin::Time, &[])?)?;
-            u.send(
-                this,
-                "ask",
-                &[
-                    Number(f64::from(u.int(u.send(
-                        u.get(this, "_steps")?,
-                        "shift",
-                        &[],
-                    )?))),
-                    Number(1.0),
-                ],
-            )?;
-        }
-        Ok(Undefined)
-    }
-
-    fn settle(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        if (!u.equals(u.get(this, "_busyAt")?, Number(0.0)))
-            && (u.equals(u.path(this, &["_steps", "length"])?, Number(0.0)))
-        {
-            u.set(this, "_busyAt", Number(0.0))?;
-            u.set(this, "_redraw", Flag(true))?;
-        }
-        Ok(Undefined)
+        requests::ask(u, this, protocol::FORM, 1)
     }
 
     fn take_pool(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
@@ -12283,7 +11660,6 @@ pub mod rooms_window {
         let page = Number(f64::from(
             u.int(Number(f64::from(u.int(u.at(head, Number(3.0))?)))),
         ));
-        u.set(this, "_poolAskedAt", u.builtin(Builtin::Time, &[])?)?;
         if u.equals(page, Number(0.0)) {
             u.set(
                 this,
@@ -12451,18 +11827,6 @@ pub mod rooms_window {
 
     fn answer(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let rows = Value::arg(args, 0);
-        u.set(this, "_answeredAt", u.builtin(Builtin::Time, &[])?)?;
-        u.set(this, "_redraw", Flag(false))?;
-        u.send(this, "answerRows", &[rows])?;
-        if (u.truth(u.get(this, "_redraw")?)) && (u.truth(u.get(this, "_shown")?)) {
-            u.send(this, "render", &[])?;
-        }
-        u.set(this, "_redraw", Flag(false))?;
-        Ok(Undefined)
-    }
-
-    fn answer_rows(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let rows = Value::arg(args, 0);
 
         let mut i: Value;
         let mut f: Value;
@@ -12494,23 +11858,19 @@ pub mod rooms_window {
         {
             return Ok(Undefined);
         }
-        let head = u.send(
-            u.class("survarium.rooms.RoomsWire")?,
-            "fields",
-            &[u.at(rows, Number(0.0))?],
-        )?;
-        if !u.equals(u.at(head, Number(0.0))?, u.text("S1")) {
+        let first = u.at(rows, Number(0.0))?;
+        let place = u.int(u.get(first, "place")?) as u32;
+        let line = u.label(u.get(first, "nickname")?);
+        if line.starts_with("S1;O;") || line.starts_with("S1;K;") {
+            return requests::reply(u, this, place, &line);
+        }
+        let head = u.send(u.class("survarium.rooms.RoomsWire")?, "fields", &[first])?;
+        if u.at(head, Number(0.0))? != u.text("S1") {
             return Ok(Undefined);
         }
-        let kind = u.coerce(u.at(head, Number(1.0))?, Kind::String);
-        if (u.equals(kind, u.text("R"))) || (u.equals(kind, u.text("N"))) {
-            u.set(this, "_stateKnown", Flag(true))?;
-        }
-        if (!u.equals(u.get(this, "_playAskedAt")?, Number(0.0)))
-            && ((u.equals(kind, u.text("R"))) || (u.equals(kind, u.text("N"))))
-        {
-            u.set(this, "_playAskedAt", Number(0.0))?;
-            u.send(this, "applyPlay", &[])?;
+        let kind = u.at(head, Number(1.0))?;
+        if (kind == u.text("R") || kind == u.text("N")) && place != protocol::STATE {
+            return Ok(Undefined);
         }
         if u.equals(kind, u.text("L")) {
             u.set(
@@ -12712,16 +12072,11 @@ pub mod rooms_window {
                 )?;
                 u.set(this, "_formWanted", Flag(false))?;
             }
-        } else if (u.equals(kind, u.text("K"))) || (u.equals(kind, u.text("B"))) {
-            u.send(this, "next", &[])?;
-        } else if u.equals(kind, u.text("O")) {
-            u.send(this, "takeOffer", &[head])?;
         } else if u.equals(kind, u.text("G")) {
             u.send(this, "takeMembers", &[head, rows])?;
         } else if u.equals(kind, u.text("Y")) {
             u.send(this, "takeFriendRooms", &[rows])?;
         } else if u.equals(kind, u.text("N")) {
-            u.send(this, "settle", &[])?;
             had = Flag(!u.get(this, "_room")?.missing());
             u.set(this, "_room", Null)?;
             u.set(
@@ -12749,47 +12104,34 @@ pub mod rooms_window {
             }));
             u.set(this, "_queueKey", queue_key)?;
             u.set(this, "_queuePlace", queue_place)?;
-            if u.compare(code, Number(0.0), Comparison::Greater) {
-                u.send(u.get(this, "createView")?, "notMade", &[])?;
-            }
+            let report = match u.int(code) {
+                15 => Report::KitRefused,
+                n if n > 0 => Report::Refused,
+                _ if u.truth(had) || u.truth(new_queue) => Report::MembershipChanged,
+                _ => Report::Unchanged,
+            };
+            let action = requests::settle(u, this, report)?;
             new_code =
-                Flag(u.truth(u.send(this, "codeTold", &[code, rows, Flag(!(u.truth(had)))])?));
-            u.send(this, "applyPlay", &[])?;
-            if ((!u.equals(u.get(this, "_openedByPlayAt")?, Number(0.0)))
-                && (u.equals(code, Number(15.0))))
-                && (u.compare(
-                    Number(
-                        (u.number(u.builtin(Builtin::Time, &[])?))
-                            - (u.number(u.get(this, "_openedByPlayAt")?)),
-                    ),
-                    u.get(u.class("survarium.rooms.RoomsWindow")?, "PLAY_OPEN_MS")?,
-                    Comparison::Less,
-                ))
-            {
-                u.set(this, "_openedByPlayAt", Number(0.0))?;
+                Flag(u.truth(u.send(this, "codeTold", &[code, rows, Flag(!u.truth(had))])?));
+            if action == RoomAction::Close {
                 u.set(this, "_code", Number(0.0))?;
+                u.send(this, "show", &[Flag(false)])?;
                 u.send(this, "applyPlay", &[])?;
-                if u.truth(u.get(this, "_shown")?) {
-                    u.send(this, "show", &[Flag(false)])?;
-                }
                 return Ok(Undefined);
             }
-            if !u.equals(u.get(this, "_code")?, Number(0.0)) {
-                u.set(this, "_openedByPlayAt", Number(0.0))?;
-            }
+            u.send(this, "applyPlay", &[])?;
             was_room = Flag(u.equals(u.get(this, "_view")?, u.text("room")));
             if (u.truth(had)) || (u.truth(was_room)) {
                 u.set(this, "_view", u.text("list"))?;
             }
             if (u.truth(u.get(this, "_shown")?))
                 && ((((u.truth(had)) || (u.truth(was_room))) || (u.truth(new_code)))
-                    || (u.truth(new_queue)))
+                    || u.truth(new_queue)
+                    || action == RoomAction::Refresh)
             {
                 u.send(this, "render", &[])?;
             }
         } else if u.equals(kind, u.text("R")) {
-            u.send(this, "settle", &[])?;
-            u.set(this, "_openedByPlayAt", Number(0.0))?;
             u.set(this, "_queueKey", Number(0.0))?;
             u.set(this, "_queuePlace", Number(0.0))?;
             was = u.get(this, "_room")?;
@@ -12980,11 +12322,18 @@ pub mod rooms_window {
                     Number(0.0)
                 },
             )));
-            if ((u.compare(said, Number(0.0), Comparison::Greater)) && (!was.missing()))
-                && (u.equals(u.get(was, "key")?, u.path(this, &["_room", "key"])?))
-            {
-                u.send(u.get(this, "createView")?, "notMade", &[])?;
-            }
+            let changed_room =
+                was.missing() || !u.equals(u.get(was, "key")?, u.path(this, &["_room", "key"])?);
+            let report = if changed_room && u.truth(u.path(this, &["_room", "owner"])?) {
+                Report::NewOwner
+            } else if changed_room {
+                Report::MembershipChanged
+            } else if u.int(said) > 0 {
+                Report::Refused
+            } else {
+                Report::Unchanged
+            };
+            let action = requests::settle(u, this, report)?;
             code_changed = Flag(u.truth(u.send(
                 this,
                 "codeTold",
@@ -13014,22 +12363,23 @@ pub mod rooms_window {
             sig = u.coerce(u.send(parts, "join", &[u.text("|")])?, Kind::String);
             changed = Flag(!u.equals(sig, u.get(this, "_roomSig")?));
             u.set(this, "_roomSig", sig)?;
-            if (was.missing()) || (!u.equals(u.get(was, "key")?, u.path(this, &["_room", "key"])?))
-            {
-                if u.truth(u.path(this, &["_room", "owner"])?) {
-                    u.send(u.get(this, "createView")?, "made", &[])?;
-                }
+            let shown = u.truth(u.get(this, "_shown")?);
+            if changed_room {
                 u.set(this, "_view", u.text("room"))?;
-                if !(u.truth(u.get(this, "_shown")?)) {
+                if !shown {
                     u.send(this, "show", &[Flag(true)])?;
                 }
             }
-            if (u.truth(u.get(this, "_shown")?))
-                && (((u.equals(u.get(this, "_view")?, u.text("room"))) && (u.truth(changed)))
-                    || ((!u.equals(u.get(this, "_view")?, u.text("room")))
-                        && (u.truth(code_changed))))
+            let on_room = u.get(this, "_view")? == u.text("room");
+            if shown
+                && (action == RoomAction::Refresh
+                    || (on_room && u.truth(changed))
+                    || (!on_room && u.truth(code_changed)))
             {
                 u.send(this, "render", &[])?;
+            }
+            if matches!(action, RoomAction::Created(Creation::Start(_))) {
+                requests::press(u, this, RoomEvent::Command(Command::Start), None)?;
             }
         }
         Ok(Undefined)
@@ -13119,43 +12469,6 @@ pub mod rooms_window {
         Ok(Null)
     }
 
-    fn ask_members(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let now = Flag(u.truth(Value::arg(args, 0)));
-
-        let room = if u.equals(u.get(this, "_view")?, u.text("room")) {
-            u.get(this, "_room")?
-        } else {
-            u.send(u.get(this, "listView")?, "chosenRoom", &[])?
-        };
-        if room.missing() {
-            return Ok(Undefined);
-        }
-        let t = Number(f64::from(u.int(u.builtin(Builtin::Time, &[])?)));
-        if ((!(u.truth(now))) && (u.equals(u.get(room, "key")?, u.get(this, "_membersKey")?)))
-            && (u.compare(
-                Number((u.number(t)) - (u.number(u.get(this, "_membersAt")?))),
-                Number(3000.0),
-                Comparison::Less,
-            ))
-        {
-            return Ok(Undefined);
-        }
-        u.set(this, "_membersKey", u.get(room, "key")?)?;
-        u.set(this, "_membersAt", t)?;
-        u.send(
-            u.class("survarium.rooms.RoomsWire")?,
-            "send",
-            &[
-                u.plus(
-                    u.get(u.class("survarium.rooms.RoomsWire")?, "MEMBERS")?,
-                    u.get(room, "key")?,
-                ),
-                Number(1.0),
-            ],
-        )?;
-        Ok(Undefined)
-    }
-
     fn take_members(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let head = Value::arg(args, 0);
         let rows = Value::arg(args, 1);
@@ -13165,7 +12478,13 @@ pub mod rooms_window {
         let key = Number(f64::from(
             u.int(Number(f64::from(u.int(u.at(head, Number(2.0))?)))),
         ));
-        if !u.equals(key, u.get(this, "_membersKey")?) {
+        if u.controller(this)?
+            .rooms()?
+            .schedule
+            .member_key()
+            .map(protocol::Key::get)
+            != Some(u.int(key) as u32)
+        {
             return Ok(Undefined);
         }
         let list = u.list(&[]);
@@ -13467,7 +12786,7 @@ pub mod rooms_window {
         } else {
             u.send(u.get(this, "listView")?, "render", &[])?;
         }
-        if !u.get(this, "_offer")?.missing() {
+        if u.controller(this)?.rooms()?.suggestion().is_some() {
             u.send(this, "drawOffer", &[])?;
         }
         let pin = if u.equals(u.get(this, "_view")?, u.text("create")) {
@@ -13475,7 +12794,8 @@ pub mod rooms_window {
         } else {
             u.path(this, &["listView", "_joinPin"])?
         };
-        if (((u.truth(editing_pin)) && (!pin.missing())) && (u.get(this, "_offer")?.missing()))
+        if (((u.truth(editing_pin)) && (!pin.missing()))
+            && (u.controller(this)?.rooms()?.suggestion().is_none()))
             && (!u.get(this, "stage")?.missing())
         {
             u.set(u.get(this, "stage")?, "focus", pin)?;
@@ -13605,513 +12925,16 @@ pub mod rooms_window {
         Ok(Undefined)
     }
 
-    fn ask_offer(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let room = Value::arg(args, 0);
-        u.set(this, "_offer", Null)?;
-        u.set(
-            this,
-            "_offerAsk",
-            u.record(&[
-                ("room", room),
-                ("play", Flag(false)),
-                ("at", u.builtin(Builtin::Time, &[])?),
-            ]),
-        )?;
-        u.send(
-            this,
-            "ask",
-            &[
-                u.plus(
-                    u.get(u.class("survarium.rooms.RoomsWire")?, "OFFER")?,
-                    Number(f64::from(u.int(u.get(room, "key")?))),
-                ),
-                Number(1.0),
-            ],
-        )?;
-        Ok(Undefined)
-    }
-
-    fn take_offer(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let head = Value::arg(args, 0);
-
-        let asked = u.get(this, "_offerAsk")?;
-        if asked.missing() {
-            return Ok(Undefined);
-        }
-        u.set(this, "_offerAsk", Null)?;
-        let kind = Number(f64::from(
-            u.int(Number(f64::from(u.int(u.at(head, Number(3.0))?)))),
-        ));
-        if (((!u.equals(kind, Number(1.0))) && (!u.equals(kind, Number(2.0))))
-            && (!u.equals(kind, Number(3.0))))
-            && (!u.equals(kind, Number(4.0)))
-        {
-            u.send(this, "goOn", &[asked, Number(0.0)])?;
-            return Ok(Undefined);
-        }
-        let full = Flag(u.truth({
-            let test = Flag(!u.get(asked, "room")?.missing());
-            if !u.truth(test) {
-                test
-            } else {
-                {
-                    let test = u.path(asked, &["room", "rosterFull"])?;
-                    if u.truth(test) {
-                        test
-                    } else {
-                        Flag(u.compare(
-                            u.path(asked, &["room", "players"])?,
-                            Number((u.number(u.path(asked, &["room", "size"])?)) * (2.0)),
-                            Comparison::GreaterEqual,
-                        ))
-                    }
-                }
-            }
-        }));
-        let alternate = Flag(u.truth({
-            let test = u.get(asked, "play")?;
-            if !u.truth(test) {
-                test
-            } else {
-                {
-                    let test = Flag(u.equals(u.at(head, Number(8.0))?, u.text("2")));
-                    if u.truth(test) {
-                        test
-                    } else {
-                        Flag(u.equals(u.at(head, Number(8.0))?, u.text("3")))
-                    }
-                }
-            }
-        }));
-        u.set(
-            this,
-            "_offer",
-            u.record(&[
-                (
-                    "target",
-                    if u.truth(alternate) {
-                        Number(f64::from(u.int(u.at(head, Number(2.0))?)))
-                    } else {
-                        Number(0.0)
-                    },
-                ),
-                (
-                    "players",
-                    Number(f64::from(u.int(u.at(head, Number(9.0))?))),
-                ),
-                ("waitForSeat", {
-                    let test = alternate;
-                    if !u.truth(test) {
-                        test
-                    } else {
-                        Flag(u.equals(u.at(head, Number(8.0))?, u.text("3")))
-                    }
-                }),
-                ("kind", kind),
-                ("preset", Number(f64::from(u.int(u.at(head, Number(4.0))?)))),
-                ("level", Number(f64::from(u.int(u.at(head, Number(5.0))?)))),
-                ("gear", Number(f64::from(u.int(u.at(head, Number(6.0))?)))),
-                ("max", Number(f64::from(u.int(u.at(head, Number(7.0))?)))),
-                ("room", u.get(asked, "room")?),
-                ("play", u.get(asked, "play")?),
-                ("queue", {
-                    let test = {
-                        let test = {
-                            let test = u.get(asked, "play")?;
-                            if !u.truth(test) {
-                                test
-                            } else {
-                                Flag(u.compare(
-                                    u.get(head, "length")?,
-                                    Number(8.0),
-                                    Comparison::Greater,
-                                ))
-                            }
-                        };
-                        if !u.truth(test) {
-                            test
-                        } else {
-                            Flag(u.equals(u.at(head, Number(8.0))?, u.text("1")))
-                        }
-                    };
-                    if u.truth(test) {
-                        test
-                    } else {
-                        {
-                            let test = full;
-                            if !u.truth(test) {
-                                test
-                            } else {
-                                Flag(u.equals(kind, Number(1.0)))
-                            }
-                        }
-                    }
-                }),
-            ]),
-        )?;
-        u.set(this, "_busyAt", Number(0.0))?;
-        u.set(this, "_playAskedAt", Number(0.0))?;
-        u.send(this, "applyPlay", &[])?;
-        if !(u.truth(u.get(this, "_shown")?)) {
-            u.send(this, "show", &[Flag(true)])?;
-        } else {
-            u.send(this, "render", &[])?;
-        }
-        u.send(this, "enterOfferModal", &[])?;
-        Ok(Undefined)
-    }
-
-    fn go_on(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let asked = Value::arg(args, 0);
-        let preset = Number(f64::from(u.int(Value::arg(args, 1))));
-        if !(u.truth(u.get(asked, "play")?)) {
-            u.send(
-                u.get(this, "listView")?,
-                "joinWith",
-                &[u.get(asked, "room")?, preset],
-            )?;
-            return Ok(Undefined);
-        }
-        u.set(
-            this,
-            "_fastUntil",
-            u.plus(u.builtin(Builtin::Time, &[])?, Number(10000.0)),
-        )?;
-        u.set(this, "_playAskedAt", u.builtin(Builtin::Time, &[])?)?;
-        u.send(this, "applyPlay", &[])?;
-        u.send(
-            this,
-            "ask",
-            &[
-                if u.compare(preset, Number(0.0), Comparison::Greater) {
-                    u.add(&[
-                        u.get(u.class("survarium.rooms.RoomsWire")?, "PRESET")?,
-                        Number(((u.number(preset)) - (1.0)) * (100000.0)),
-                        Number(f64::from(u.int(u.get(asked, "target")?))),
-                    ])
-                } else {
-                    u.get(u.class("survarium.rooms.RoomsWire")?, "PLAY")?
-                },
-                Number(1.0),
-            ],
-        )?;
-        Ok(Undefined)
-    }
-
-    fn draw_offer(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        let players: Value;
-        let mut choice0: Value;
-
-        u.send(u.path(this, &["look", "presses"])?, "clear", &[])?;
-        let cover = u.construct(u.class("Sprite")?, &[])?;
-        u.send(
-            u.get(cover, "graphics")?,
-            "beginFill",
-            &[Number(0.0), Number(0.6)],
-        )?;
-        u.send(
-            u.get(cover, "graphics")?,
-            "drawRect",
-            &[
-                Number(0.0),
-                Number(0.0),
-                u.path(this, &["look", "_w"])?,
-                u.path(this, &["look", "_h"])?,
-            ],
-        )?;
-        u.send(u.get(cover, "graphics")?, "endFill", &[])?;
-        u.send(u.path(this, &["look", "_content"])?, "addChild", &[cover])?;
-        let w = Number(560.0);
-        let h = Number(u.number(if u.truth(u.path(this, &["_offer", "target"])?) {
-            Number(178.0)
-        } else {
-            Number(150.0)
-        }));
-        let x = Number(f64::from(u.int(Number(
-            ((u.number(u.path(this, &["look", "_w"])?)) - (u.number(w))) / (2.0),
-        ))));
-        let y = Number(f64::from(u.int(Number(
-            ((u.number(u.path(this, &["look", "_h"])?)) - (u.number(h))) / (2.0),
-        ))));
-        let box_ = u.construct(u.class("Shape")?, &[])?;
-        u.send(
-            u.get(box_, "graphics")?,
-            "beginFill",
-            &[Number(3817028.0), Number(1.0)],
-        )?;
-        u.send(u.get(box_, "graphics")?, "drawRect", &[x, y, w, h])?;
-        u.send(u.get(box_, "graphics")?, "endFill", &[])?;
-        u.send(
-            u.get(box_, "graphics")?,
-            "beginFill",
-            &[Number(1250583.0), Number(1.0)],
-        )?;
-        u.send(
-            u.get(box_, "graphics")?,
-            "drawRect",
-            &[
-                u.plus(x, Number(1.0)),
-                u.plus(y, Number(1.0)),
-                Number((u.number(w)) - (2.0)),
-                Number((u.number(h)) - (2.0)),
-            ],
-        )?;
-        u.send(u.get(box_, "graphics")?, "endFill", &[])?;
-        u.send(u.path(this, &["look", "_content"])?, "addChild", &[box_])?;
-        let text = u.coerce(
-            if u.equals(u.path(this, &["_offer", "kind"])?, Number(4.0)) {
-                u.formatted(&[
-                    u.text("st_srp_rooms_offer_manual"),
-                    u.send(
-                        u.class("survarium.Util")?,
-                        "equipmentLevel",
-                        &[u.path(this, &["_offer", "max"])?],
-                    )?,
-                    u.send(
-                        u.class("survarium.Util")?,
-                        "equipmentLevel",
-                        &[u.path(this, &["_offer", "gear"])?],
-                    )?,
-                ])?
-            } else {
-                if u.equals(u.path(this, &["_offer", "kind"])?, Number(3.0)) {
-                    u.formatted(&[
-                        u.text("st_srp_rooms_offer_unfit"),
-                        u.send(
-                            u.class("survarium.player.LocalPlayerProfile")?,
-                            "loadoutName",
-                            &[u.path(this, &["_offer", "preset"])?],
-                        )?,
-                        u.send(
-                            u.class("survarium.Util")?,
-                            "equipmentLevel",
-                            &[u.path(this, &["_offer", "level"])?],
-                        )?,
-                    ])?
-                } else {
-                    u.formatted(&[
-                        if u.equals(u.path(this, &["_offer", "kind"])?, Number(1.0)) {
-                            u.text("st_srp_rooms_offer_higher")
-                        } else {
-                            u.text("st_srp_rooms_offer_fits")
-                        },
-                        u.send(
-                            u.class("survarium.Util")?,
-                            "equipmentLevel",
-                            &[u.path(this, &["_offer", "max"])?],
-                        )?,
-                        u.send(
-                            u.class("survarium.Util")?,
-                            "equipmentLevel",
-                            &[u.path(this, &["_offer", "gear"])?],
-                        )?,
-                        u.send(
-                            u.class("survarium.player.LocalPlayerProfile")?,
-                            "loadoutName",
-                            &[u.path(this, &["_offer", "preset"])?],
-                        )?,
-                        u.send(
-                            u.class("survarium.Util")?,
-                            "equipmentLevel",
-                            &[u.path(this, &["_offer", "level"])?],
-                        )?,
-                    ])?
-                }
-            },
-            Kind::String,
-        );
-        let tf = u.send(
-            u.get(this, "look")?,
-            "text",
-            &[
-                u.path(this, &["look", "_content"])?,
-                u.text(""),
-                u.plus(x, Number(20.0)),
-                u.plus(y, Number(18.0)),
-                Number((u.number(w)) - (40.0)),
-                Number(15.0),
-                Number(15265522.0),
-                u.text("center"),
-            ],
-        )?;
-        u.set(tf, "multiline", Flag(true))?;
-        u.set(tf, "wordWrap", Flag(true))?;
-        u.set(tf, "height", Number(48.0))?;
-        u.set(tf, "text", text)?;
-        if u.truth(u.path(this, &["_offer", "target"])?) {
-            players = u.coerce(
-                u.send(this, "say", &[u.text("st_srp_rooms_players")])?,
-                Kind::String,
-            );
-            choice0 = u.coerce(
-                u.add(&[
-                    u.send(this, "say", &[u.text("st_srp_rooms_level")])?,
-                    u.text(" "),
-                    u.send(
-                        u.class("survarium.Util")?,
-                        "equipmentLevel",
-                        &[u.path(this, &["_offer", "max"])?],
-                    )?,
-                    u.text("  ·  "),
-                    players,
-                    u.text(" "),
-                    u.path(this, &["_offer", "players"])?,
-                ]),
-                Kind::String,
-            );
-            if u.truth(u.path(this, &["_offer", "waitForSeat"])?) {
-                choice0 = u.coerce(
-                    u.plus(
-                        choice0,
-                        u.plus(
-                            u.text("  ·  "),
-                            u.send(this, "say", &[u.text("st_srp_rooms_queue")])?,
-                        ),
-                    ),
-                    Kind::String,
-                );
-            }
-            u.send(
-                u.get(this, "look")?,
-                "rowText",
-                &[
-                    u.path(this, &["look", "_content"])?,
-                    choice0,
-                    u.plus(x, Number(20.0)),
-                    u.plus(y, Number(92.0)),
-                    Number((u.number(w)) - (40.0)),
-                    Number(16.0),
-                    Number(14722638.0),
-                    u.text("center"),
-                    Number(12.0),
-                ],
-            )?;
-        }
-        let bw = Number(u.number(if u.truth(u.path(this, &["_offer", "target"])?) {
-            Number(250.0)
-        } else {
-            Number(200.0)
-        }));
-        let by = Number((u.number(u.plus(y, h))) - (50.0));
-        let as_is = Flag(u.truth({
-            let test = {
-                let test = u.path(this, &["_offer", "target"])?;
-                if u.truth(test) {
-                    test
-                } else {
-                    u.path(this, &["_offer", "queue"])?
-                }
-            };
-            if u.truth(test) {
-                test
-            } else {
-                Flag(u.equals(u.path(this, &["_offer", "kind"])?, Number(1.0)))
-            }
-        }));
-        let first = u.coerce(
-            if u.truth(u.path(this, &["_offer", "target"])?) {
-                u.text("st_srp_rooms_enter_empty")
-            } else {
-                if u.truth(u.path(this, &["_offer", "queue"])?) {
-                    u.text("st_srp_rooms_queue")
-                } else {
-                    if u.equals(u.path(this, &["_offer", "kind"])?, Number(1.0)) {
-                        u.text("st_srp_rooms_enter_anyway")
-                    } else {
-                        u.text("st_srp_rooms_exit")
-                    }
-                }
-            },
-            Kind::String,
-        );
-        u.send(
-            u.get(this, "look")?,
-            "button",
-            &[
-                u.path(this, &["look", "_content"])?,
-                u.send(this, "say", &[first])?,
-                Number(
-                    ((u.number(u.plus(x, Number((u.number(w)) / (2.0))))) - (u.number(bw))) - (8.0),
-                ),
-                by,
-                bw,
-                if u.truth(as_is) {
-                    u.get(this, "onOfferAsIs")?
-                } else {
-                    u.get(this, "onOfferExit")?
-                },
-                Null,
-                Number(32.0),
-            ],
-        )?;
-        let accept = u.coerce(
-            u.send(
-                this,
-                "say",
-                &[
-                    if u.equals(u.path(this, &["_offer", "kind"])?, Number(4.0)) {
-                        u.text("st_srp_lobby_title")
-                    } else {
-                        if u.truth(u.path(this, &["_offer", "waitForSeat"])?) {
-                            u.text("st_srp_rooms_switch_queue")
-                        } else {
-                            u.text("st_srp_rooms_switch_enter")
-                        }
-                    },
-                ],
-            )?,
-            Kind::String,
-        );
-        u.send(
-            u.get(this, "look")?,
-            "button",
-            &[
-                u.path(this, &["look", "_content"])?,
-                accept,
-                u.add(&[x, Number((u.number(w)) / (2.0)), Number(8.0)]),
-                by,
-                bw,
-                u.get(this, "onOfferSwitch")?,
-                Null,
-                Number(32.0),
-                Flag(true),
-            ],
-        )?;
-        Ok(Undefined)
-    }
-
     fn on_offer_as_is(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        let offer = u.get(this, "_offer")?;
-        u.set(this, "_offer", Null)?;
-        if !offer.missing() {
-            u.send(this, "goOn", &[offer, Number(0.0)])?;
-        }
-        u.send(this, "render", &[])?;
-        Ok(Undefined)
+        requests::press(u, this, RoomEvent::AsIs, None)
     }
 
     fn on_offer_switch(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        let offer = u.get(this, "_offer")?;
-        u.set(this, "_offer", Null)?;
-        if (!offer.missing()) && (u.equals(u.get(offer, "kind")?, Number(4.0))) {
-            u.send(this, "show", &[Flag(false)])?;
-            return Ok(Undefined);
-        }
-        if !offer.missing() {
-            u.send(
-                this,
-                "goOn",
-                &[offer, Number(f64::from(u.int(u.get(offer, "preset")?)))],
-            )?;
-        }
-        u.send(this, "render", &[])?;
-        Ok(Undefined)
+        requests::press(u, this, RoomEvent::Switch, None)
     }
 
     fn on_offer_exit(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "_offer", Null)?;
-        u.send(this, "render", &[])?;
-        Ok(Undefined)
+        requests::press(u, this, RoomEvent::Cancel, None)
     }
 
     fn bot_sizes(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
@@ -14291,23 +13114,6 @@ pub mod rooms_window {
         Ok(Undefined)
     }
 
-    fn busy(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let e = Value::arg(args, 0);
-        u.set(this, "_busyAt", u.builtin(Builtin::Time, &[])?)?;
-        u.set(this, "_stepsAt", u.get(this, "_busyAt")?)?;
-        match (|| -> Reply<Option<Value>> {
-            u.set(u.get(e, "currentTarget")?, "enabled", Flag(false))?;
-            Ok(None)
-        })() {
-            Ok(Some(value)) => return Ok(value),
-            Ok(None) => (),
-            Err(fault) if fault.fatal() => return Err(fault),
-            Err(_) => {}
-        }
-
-        Ok(Undefined)
-    }
-
     fn pin_refused(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         u.set(this, "_code", Number(-1.0))?;
         u.send(this, "render", &[])?;
@@ -14403,7 +13209,6 @@ pub mod rooms_window {
             ]),
         )?;
         u.set(this, "CODE_MS", Number(8000.0))?;
-        u.set(this, "PLAY_OPEN_MS", Number(6000.0))?;
         Ok(Undefined)
     }
 
@@ -14411,9 +13216,6 @@ pub mod rooms_window {
         let panel = Value::arg(args, 0);
 
         u.set(this, "_view", u.text("list"))?;
-        u.set(this, "_askedAt", Number(-100000.0))?;
-        u.set(this, "_stateAskedAt", Number(-100000.0))?;
-        u.set(this, "_listAt", Number(-100000.0))?;
         u.set(this, "_rooms", u.list(&[]))?;
         u.set(this, "_code", Number(0.0))?;
         u.set(this, "_codeNumbers", u.list(&[]))?;
@@ -14423,11 +13225,8 @@ pub mod rooms_window {
         u.set(this, "_botSizes", u.list(&[]))?;
         u.set(this, "_ffaPlayers", Number(10.0))?;
         u.set(this, "_formWanted", Flag(true))?;
-        u.set(this, "_formAskedAt", Number(-100000.0))?;
-        u.set(this, "_steps", u.list(&[]))?;
         u.set(this, "_nativePlay", Flag(true))?;
         u.set(this, "_tabText", u.text(""))?;
-        u.set(this, "_poolAskedAt", Number(-100000.0))?;
         u.set(this, "_roomSig", u.text(""))?;
         u.set(this, "_listSig", u.text(""))?;
         u.set(this, "_windowsSeen", u.record(&[]))?;
@@ -14771,24 +13570,18 @@ pub mod rooms_wire {
         Ok(Undefined)
     }
 
-    fn owns(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
+    fn owns(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
         let rows = Value::arg(args, 0);
-
-        if ((rows.missing()) || (u.equals(u.get(rows, "length")?, Number(0.0))))
-            || (u.at(rows, Number(0.0))?.missing())
-        {
+        if rows.missing() {
             return Ok(Flag(false));
         }
-        let place = Number(u.number(u.get(u.at(rows, Number(0.0))?, "place")?));
+        let first = u.at(rows, Number(0.0))?;
+        if first.missing() {
+            return Ok(Flag(false));
+        }
+        let place = u.number(u.get(first, "place")?);
         Ok(Flag(
-            !(u.truth({
-                let test = Flag(u.compare(place, u.get(this, "FIRST")?, Comparison::Less));
-                if u.truth(test) {
-                    test
-                } else {
-                    Flag(u.compare(place, u.get(this, "LAST")?, Comparison::Greater))
-                }
-            })),
+            place.fract() == 0. && (protocol::FIRST..=protocol::LAST).contains(&(place as u32)),
         ))
     }
 
