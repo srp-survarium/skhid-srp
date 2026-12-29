@@ -7,7 +7,7 @@ use crate::{
     Error, Frame, Movie, ReplayRequest, Result, Stage, Value, Viewport,
     arguments::{Argument, Arguments, Payload, Write},
     callbacks::Driver,
-    desktop::{SystemText, TextExchange},
+    desktop::{Copied, SystemText, TextExchange},
     input::{Input, Keyboard},
     movie::Artwork,
 };
@@ -503,7 +503,13 @@ impl Player {
         driver.flush(stage)
     }
 
-    fn run(mount: Mount, receiver: Receiver<Queued>, output: Publisher) -> Result<()> {
+    fn run(
+        mount: Mount,
+        receiver: Receiver<Queued>,
+        output: Publisher,
+        copied: Copied,
+    ) -> Result<()> {
+        let text = SystemText(&copied);
         #[cfg(windows)]
         let kind = mount.kind();
         #[cfg(windows)]
@@ -545,7 +551,7 @@ impl Player {
             #[cfg(windows)]
             requests.receive(&command.sample, kind);
             let mut present = matches!(command.command, Command::Present);
-            player.apply(command, &output, Some(&SystemText))?;
+            player.apply(command, &output, Some(&text))?;
             // Coalesce render work only. Every input, tick and movie call
             // still runs in game order, even during a slow first frame.
             for _ in 0..4096 {
@@ -554,7 +560,7 @@ impl Player {
                         #[cfg(windows)]
                         requests.receive(&next.sample, kind);
                         present |= matches!(next.command, Command::Present);
-                        player.apply(next, &output, Some(&SystemText))?;
+                        player.apply(next, &output, Some(&text))?;
                     }
                     Err(TryRecvError::Empty) => break,
                     Err(TryRecvError::Disconnected) => return Ok(()),
@@ -780,6 +786,7 @@ pub struct Screen {
     pub kind: Movie,
     sender: Mutex<Sender>,
     output: Arc<Mutex<Image>>,
+    copied: Copied,
 }
 
 impl Screen {
@@ -881,6 +888,8 @@ impl Screen {
         let (channel, receiver) = mpsc::sync_channel(4096);
         let output = Arc::new(Mutex::new(Image::Loading));
         let publisher = Publisher(output.clone());
+        let copied = Copied::default();
+        let worker_copied = copied.clone();
         // Construct, use and retire the entire live tree on this thread.
         std::thread::Builder::new()
             .name(format!("ui-{}", kind.name()))
@@ -890,7 +899,7 @@ impl Screen {
                 4 << 20
             })
             .spawn(move || {
-                let result = Player::run(mount, receiver, publisher);
+                let result = Player::run(mount, receiver, publisher, worker_copied);
                 if let Err(error) = result {
                     #[cfg(windows)]
                     crate::trace::failed(kind, &error);
@@ -910,10 +919,12 @@ impl Screen {
                 control,
             }),
             output,
+            copied,
         })
     }
 
     pub fn update(&self, update: Update) -> Result<Delivery> {
+        self.copied.publish();
         self.sender
             .lock()
             .map_err(|_| Error::Unavailable)?
@@ -1006,7 +1017,12 @@ impl Screen {
             let remaining = deadline.checked_duration_since(std::time::Instant::now())?;
             match response.recv_timeout(remaining).ok()? {
                 Pulse::Request => (),
-                Pulse::Answer(answer) => return answer,
+                Pulse::Answer(answer) => {
+                    // The worker has handled every input sent before
+                    // the query, a copy among them.
+                    self.copied.publish();
+                    return answer;
+                }
             }
         }
     }

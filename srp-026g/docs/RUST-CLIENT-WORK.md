@@ -74,16 +74,32 @@ is not committed. What stays is `populated_player_icons` on the screen.
 
 ### Checks run
 
-* `tools/check rust-ui`: pass. 114 unit tests, 17 mounted tests on the
+* `tools/check rust-ui`: pass. 115 unit tests, 17 mounted tests on the
   published movies, Clippy on all targets with warnings denied.
 * `tools/check rust-ui-panels`: pass.
 * `tools/check rust-ui-d3d11` (the i686 DLL built and linted, the Wine
   probe over all eight movie kinds): the markers' step passed in every
-  run. The whole probe passed in 3 of 17 runs of the same code. The 14
-  others stopped at the lobby's `root.is_typing` query after a copy or cut in
-  the chat field, unanswered for 5.0 s. The probe now names the query
-  and the wait. The cause is under Open.
+  run. Before the clipboard fix below the whole probe passed in 3 of 17
+  runs of one DLL; with it, in 9 of 9. The probe now names a query that
+  is not answered, and the wait.
 * Not run: `rust-ui-hooks` (no hook changed), anything in a game.
+
+### A copy or cut could stall the game for five seconds
+
+Found by the probe, older than this session's changes. The movie's
+worker thread wrote the clipboard with the game's window as its owner
+(`src/clipboard.rs`). From the second copy on, emptying the clipboard
+sends that window a message, which its thread cannot take while it waits
+for the same worker to answer a query (`Screen::query`, five seconds).
+Wine gives the send up after five seconds too, so the probe passed or
+failed by which wait ended first: 14 of 17 runs stopped at the lobby's
+`root.is_typing`, unanswered for 5.0 s. Windows waits for the window.
+
+Now the worker only leaves the copied text (`desktop::Copied`), and the
+thread that sends the movie its input writes it: at its next update, and
+when a query is answered. The same probe, same Wine, at a higher machine
+load: 9 of 9 runs pass. Pasting still reads on the worker, which sends
+the window nothing. Not tried on Windows or in a game.
 
 ### Reported by the first session, not run again
 
@@ -102,14 +118,6 @@ exact commands, DLL hashes and traces of those runs are not recorded.
 
 ### Open
 
-* **A copy or cut in the lobby can stall the game for five seconds.**
-  The movie's worker thread writes the clipboard with the game's window
-  as its owner (`src/clipboard.rs`). From the second copy on, emptying
-  the clipboard sends that window a message, which its thread cannot
-  take while it waits for the same worker to answer a query
-  (`Screen::query`, five seconds). Wine gives the send up after five
-  seconds too, so the probe passes or fails by which wait ends first.
-  Windows waits for the window. Older than this session's changes.
 * Seven movies are converted panels. The order and the way are in the
   note. Next: debug animations, login.
 * The scene makes its nodes through the converted view's constructors,
