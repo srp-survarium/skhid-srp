@@ -364,36 +364,6 @@ impl View {
         Ok((handle.clone(), *size, *transparent))
     }
 
-    /// A picture of its own, cut from a bitmap symbol.
-    pub(in crate::ui) fn cut_image(
-        &self,
-        symbol: u16,
-        (x, y): (u32, u32),
-        (width, height): (u32, u32),
-    ) -> Reply {
-        let sheet = self.art.bitmap(symbol).map_err(|_| Fault::Artwork)?;
-        let handle =
-            pixels::new(width, height, sk::Color::TRANSPARENT).map_err(|_| Fault::Range)?;
-        let size = BitmapSize { width, height };
-        let transform = Transform {
-            matrix: geometry::translate(-f64::from(x), -f64::from(y)),
-            ..Default::default()
-        };
-        let whole = Rect::size(width.into(), height.into());
-        self.draw_onto(handle.clone(), size, whole, |commands| {
-            commands.render_bitmap(sheet, transform, false, PixelSnapping::Never);
-            Ok(())
-        })?;
-        Ok(self.allocate(
-            "BitmapData",
-            Body::Pixels(Image::Owned {
-                handle,
-                size,
-                transparent: true,
-            }),
-        ))
-    }
-
     fn draw_pixels(&self, target: BitmapHandle, size: BitmapSize, args: &[V]) -> Reply<()> {
         let source = arg(args, 0);
         let transform = Transform {
