@@ -34,12 +34,9 @@ impl Scene<'_> {
 
     /// The cell as a picture of its own, smoothed when scaled, on whole
     /// pixels of the screen.
-    pub fn cut(&self, parent: impl Into<Item>, cell: Cell, name: &str) -> Reply<Item> {
-        let from = (cell.x, cell.y);
-        let size = (cell.width, cell.height);
-        let image = self.0.cut_image(cell.sheet.symbol.0, from, size)?;
-        let picture = [image, self.0.text("always"), Flag(true)];
-        let bitmap = self.0.new_visual("Bitmap", &picture)?;
-        self.adopt(parent.into(), bitmap, name)
+    pub fn lay_cell(&self, parent: impl Into<Item>, cell: Cell, name: &str) -> Reply<Item> {
+        let at = (cell.x, cell.y);
+        let picture = self.cut(cell.sheet.symbol, at, (cell.width, cell.height))?;
+        self.lay(parent, &picture, Grain::Smooth, name)
     }
 }
