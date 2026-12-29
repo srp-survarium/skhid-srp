@@ -263,11 +263,11 @@ pub struct LocalMatrices<'t> {
 impl LocalMatrices<'_> {
     pub fn write(&mut self, index: usize, matrix: Matrix) {
         assert!(index < self.count);
-        for (at, row) in matrix.0.into_iter().enumerate() {
+        for (at, row) in matrix.0.iter().enumerate() {
             // SAFETY: the caller provided count matrices exclusively for this
             // query. Write only the entry the traversal requested. By rows it
             // is four moves; the whole would be a call to copy so many bytes.
-            unsafe { self.first.add(index).cast::<[f32; 4]>().add(at).write_unaligned(row) };
+            unsafe { self.first.add(index).cast::<[f32; 4]>().add(at).write_unaligned(*row) };
         }
     }
 }
