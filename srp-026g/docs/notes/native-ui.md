@@ -18,7 +18,7 @@ replaced them is of two kinds, and only one of them is the goal.
 | Movie | State | Rust |
 | --- | --- | ---: |
 | player_icons | **screen** (below) | 1,297 lines |
-| login_menu | **screen** (below) | 1,440 |
+| login_menu | **screen** (below) | 1,446 |
 | cursor | converted panels; its tiles are drawn by `cursor.rs` | 119 |
 | debug_animations | converted panels | 2,752 |
 | replay_player | converted panels | 8,426 |
@@ -27,8 +27,8 @@ replaced them is of two kinds, and only one of them is the goal.
 | lobby_menu | converted panels | 195,506 |
 
 Shared by the converted movies: 33,344 lines of converted CLIK controls
-(`panels/src/common`) and 1,480 of our own (`panels/src/shared`). Shared by
-the screens: 1,467 lines of controls (`src/native/controls`) and 545 for
+(`panels/src/common`) and 1,444 of our own (`panels/src/shared`). Shared by
+the screens: 1,467 lines of controls (`src/native/controls`) and 556 for
 focus, the pointer, motions, words and the common calls.
 
 **A screen** is what the rules below ask for: typed state, the game's
@@ -257,6 +257,8 @@ Proof, 2026-12-29:
   1600 x 1200. At each size 878 frames equal byte for byte, with the same
   answers and calls. At the other 8 the two are known to differ (below),
   and the comparison fails if they do not.
+- What is kept of it: the script with one digest of every frame, answer
+  and call at 640 x 360, where they were equal too.
 - Broken on purpose in eight ways, each caught: see the
   [work log](../RUST-CLIENT-WORK.md).
 - Not proven: against Scaleform itself in the game (`compare`), input

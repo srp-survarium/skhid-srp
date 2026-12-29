@@ -22,7 +22,7 @@ No change of default, no player release, nothing played by the owner.
 * **Controls** (`client-ui/src/native/controls`): button, check box, text
   input, a long text with its scroll bar, a question with two answers, the
   stack of dialogs. Beside them focus, pointer, motion and words.
-* **The login** (`client-ui/src/native/login_menu.rs`, 1,440 lines with
+* **The login** (`client-ui/src/native/login_menu.rs`, 1,446 lines with
   tests): seven values and calls from the game, six requests to it. The
   converted panels of this movie (1,928 lines) and their 88 class
   registrations are deleted. The classes it shared with other movies stay
@@ -61,7 +61,10 @@ The step numbers are of the script at that moment. The panels themselves
 showed three faults of the movie on the way, all in the plan's
 differences: the terms' accept button named `#label_cancel`, a kept
 password in plain letters, and a focus that two changes in one frame
-leave behind.
+leave behind. Of the plan's eleven rows for the login the comparison
+showed the accept button's word, the password, the frame a dialog opens
+in and `cancel_changes`. The others were read in the movie's source and
+kept out of the script.
 
 The comparison needs the panels, so it cannot be run any more. What stays
 is the script with one digest of every frame, answer and call at 640x360,
@@ -70,7 +73,14 @@ and `login_dialogs`, `login_keyboard` and the login's part of
 
 ### Checks run
 
-CHECKS
+* `tools/check rust-ui`: pass (key `6d3e5ac61461`). 133 unit tests, 19
+  tests on the published movies, Clippy on all targets with warnings
+  denied.
+* `tools/check rust-ui-panels`: pass (key `ca555c104b31`).
+* The login's script gives the same digest in a debug and in an optimized
+  build.
+* Not run: `rust-ui-d3d11` and `rust-ui-hooks`. No hook changed. The
+  probe's source did, and nothing has compiled it yet.
 
 ### Open
 
