@@ -706,7 +706,10 @@ the window's middle in a node's units (`centre.rs`), the art's unnamed pieces
 on a frame (`pieces.rs`), and a text's width, its field's width and its
 authored look kept for later text (`writing.rs`). Since HC4: a node that
 multiplies what is under it, and in `Pen` a rectangle and two gradients
-(`blend.rs`, `fills.rs`).
+(`blend.rs`, `fills.rs`). Since HC5: a part of a bitmap and a grey copy, kept by
+the screen (`cutouts.rs`), the frames under a label (`sections.rs`), a text on
+one line in smaller letters (`lines.rs`), some of a node's colours (`shade.rs`),
+and a node's shadows with a glow added and taken off (`shadows.rs`).
 
 What they do not have yet and these parts need:
 
@@ -741,8 +744,8 @@ place for every part. `hud/unwritten.rs` lists what is missing.
   moves or hides that group. What it hides for itself is inside.
 - **Its lines** in `hud.rs`: a field in `Hud`; its `new` in `open`; its arm in
   `handle`, where `Unwritten::X.take(message)` stands now. The other
-  `Unwritten::X.take(..)` lines are the calls of other parts it reacts to (a
-  charge on a quick cell, the maps' turn for the hit marks). Then its row in
+  `Unwritten::X.take(..)` lines are the calls of other parts it reacts to (the
+  kits for the use prompt). Then its row in
   `unwritten.rs` goes. `open` hangs every slot again once the parts are in:
   the frame hung them empty.
 - **What a mode shows of it:** the screen owns the modes' state (`Modes`,
@@ -848,7 +851,7 @@ their looks inside become `Stage::node` or pictures.
 `client-ui/tests/support/compare.rs` (`against_panels`) runs one script on the
 panels and a screen in work and compares a region of every frame.
 
-No test calls `update_current_player_weapon_stats`, `set_body_part_hp`,
+There, no test calls `update_current_player_weapon_stats`, `set_body_part_hp`,
 `hit_player`, `set_stamina`, `crosshair_enemy_hit`, `srp_hold_charge`,
 `fill_slot`, `set_quick_slot_activity`, `add_log_message`,
 `srp_voice_talking`, `set_quests_progress`, `set_context`,
@@ -951,19 +954,37 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
    not drawn first stays in the interface's picture, and one that is not a plain
    bitmap costs a plane of the whole screen; the crosshair stands on the middle of
    a pixel; the kill's hold ends with the fade's last frame.
-5. **HC5, quick slots.** 1,450 / 900. The cell, its state from the game's row
-   and the activity as one enum, the icon table and sheet, the pie, the hold
-   on a cell. The hold's state is written: `crosshair::charge::Fill`, told
-   `charge.on(Spot::Cell(cell))`, with what to draw in `look()`. `Hud::handle`
-   asks the quick slots whether they have the cell, where
-   `Unwritten::QuickSlots.has(cell)` stands now. Depends on HC2, icon sheet, fit
-   a text, multiplied colour.
-   Compare: `fill_slot` and `set_quick_slot_activity` in both orders, every
-   phase, a worn artefact's switch, seven cells, "Hold <key>"; region 600, 940,
-   720, 140. Could go wrong: a cell's place is the game's slot, its position
-   the order; `is_artefact` is a number; a cell's glow plays only for the same
-   item; the grey icon stays in some states after the cooldown for the ids
-   named in `QuickItemRenderer.as` 385.
+5. **HC5, quick slots.** Written: `hud/quick_slots.rs` with `state` (what a cell
+   shows, of the game's row and the activity, in plain Rust), `cell` (one cell's
+   picture and the light of its icon), `icons` (the sheet and the grey copies),
+   `line` (a key's name or a count on one line), `list` (the art's list, which
+   gives the slot its box) and `hold` (a held key's charge on a cell;
+   `QuickSlots::has` says whether it goes there or round the crosshair). A cell's
+   picture is made when the cell shows and goes with it. Proof
+   ([hud_slots.rs](../../../client-ui/tests/hud_slots.rs), 2026-12-29): 3,048
+   frames equal to the panels' byte for byte at 1280 x 720, 1920 x 1080 and
+   2560 x 1080, 2,889 of them with something drawn, over the strip under the chat
+   and, with the holds, the middle of the screen: drugs that wait, work, are
+   stopped and use up their stack, told before and after their cell; artefacts
+   through two uses with their loss, their climb, another copy and one switched
+   off; every icon of the sheet and of ours, coloured, grey, boosted and without
+   air; the cells filled in both orders, taken out and put back, through resizes,
+   the hide key, a death, a match's end and Blackout's hold; names of keys of
+   every length and counts to five digits; a charge that fills, is let go and
+   flashes on three cells, on one that is gone, and for a cell without an item.
+   Owed: the comparison's two breaks on purpose, and no more frames. Its first
+   run caught the cells a few millionths too narrow, by some 20 pixels of an
+   icon, each one level off. Not proven: anything in a game, and what the
+   frames leave out, a light that runs while cells come or go: the difference in
+   the [engine plan](../../PLAN-RUST-ENGINE.md#differences).
+   Planned as 1,450 / 900. Went otherwise than planned: a row with `enabled`
+   false is no empty cell, the drug of a used up stack works on in it; the grey
+   icon that stays after a cooldown is a tank's without air; the cells are
+   1.000005 as wide as drawn, because the movie stretched the list and took the
+   scale off its cells again in rounded numbers. Between
+   `set_quick_slot_activity` and the `fill_slot` after it a cell can have the
+   activity of another kind of item. The game never paints then; the screen
+   shows the item as if it did nothing.
 6. **HC6, the maps.** Written: `hud/maps.rs` with `ground` (metres, pixels, the
    table of pictures and frames), `map` (one map, corner or Tab), `player` (the
    dots and names) and `crowd` (what stands on a map by the game's last list).
