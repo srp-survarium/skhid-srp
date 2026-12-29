@@ -103,6 +103,11 @@ pub enum Pace {
 }
 
 impl Pace {
+    /// Of a mark in a clip's channel for a hand or its fingers.
+    fn told(mark: u32) -> Self {
+        if mark % 2 == 1 { Self::Quick } else { Self::Slow }
+    }
+
     fn milliseconds(self) -> u32 {
         match self {
             Self::Quick => 100,

@@ -83,19 +83,23 @@ def of_a_solver(rng):
     hands = [Change(LED, OWN), Change(LED, OWN)]
     can = [[*(range(4) if f"{side}Hand_idle" in has else ()), LED, OWN] for side in SIDES]
 
+    def is_there(solver, side):
+        program.dump("back" if hands[side].turned_back else calls.WORD, f"when the {SIDES[side].lower()} hand is there", 4,
+                     esi=solver + side * HAND + 0x320)
+
     def goes(side):
         nonlocal now
         to, quick = rng.choice(can[side]), rng.randrange(2)
         if rng.random() < 0.35:
             to = hands[side].before
-        back = hands[side].goes(to, quick, now)
+        hands[side].goes(to, quick, now)
         if rng.random() < 0.5:
             program.call(GOES, rng.choice((1, 0xFF) if quick else (0, 0x100)), to, eax=side, ecx=solver, edi=now)
         else:
             mark = 2 * {OWN: 0, LED: 1}.get(to, to + 2) + quick
             program.call(TOLD, solver, side, now, eax=mark)
-        program.dump("back" if back else calls.WORD, f"when {SIDES[side].lower()} hand is there", 4, esi=solver + side * HAND + 0x320)
-        if back:
+        is_there(solver, side)
+        if hands[side].turned_back:
             now += 400
 
     def ask(solver):
@@ -116,6 +120,8 @@ def of_a_solver(rng):
     reader = program.put(struct.pack("<3I", room, room, SAVED))
     program.call(LOAD, ecx=solvers[1], eax=reader)
     program.dump("saved", "how much it reads", 4, esi=reader + 4)
+    for side in range(2):
+        is_there(solvers[1], side)
     ask(solvers[1])
     for one in solvers:
         for side in range(2):
@@ -137,11 +143,18 @@ CHECK = Shown(
     # the records of the third view, a hand's place among the pose's matrices, which ours takes from its number, and when it is
     # there, which each step says
     own={"a hand": {*range(4 * held.LOCATOR, 8 * held.LOCATOR, 4), 0x328, 0x320}},
-    ported=((0x392860, 0x3928AD), (0x3928B0, 0x392902), (0x392910, 0x392AD3), (0x392AE0, 0x392CDD), (0x392CE0, 0x392D8A),
-            (0x392D90, 0x392E00), (0x392E30, 0x3930A4), (0x3930B0, 0x3931A0), (0x3931A0, 0x393A78), (0x393A80, 0x393AF0),
+    ported=((0x390090, 0x3900E4), (0x3900F0, 0x390210), (0x397B40, 0x397BCB), (0x397BD0, 0x397C1A), (0x392860, 0x3928AD),
+            (0x3928B0, 0x392902), (0x392910, 0x392AD3), (0x392AE0, 0x392CDD), (0x392CE0, 0x392D8A), (0x392D90, 0x392E00),
+            (0x392E30, 0x3930A4), (0x3930B0, 0x3931A0), (0x3931A0, 0x393A78), (0x393A80, 0x393AF0),
             (0x393AF0, 0x393C1F), (0x393C20, 0x393CAF)),
     entry=PLACE,
     told=1.0,
+    untold=frozenset((
+        # what is added to a time past 2^31 ms that is taken for a negative number: no change is that long
+        0x392D45, 0x393A99, 0x393ABE,
+        0x392D4E,                                                          # half a millisecond of WAY_BACK
+        0x3937C7, 0x39380F, 0x39384F,                                      # the place of a turn, which has none: nought
+    )),
     near={"bones": NEAR},
     about={"back": WAY_BACK},
     both=(held.PRINT,),

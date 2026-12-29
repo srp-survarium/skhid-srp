@@ -165,6 +165,13 @@ impl skeleton::Skeleton for Skeleton<'_> {
             }
         }
     }
+
+    fn parent(&self, index: usize) -> Option<usize> {
+        let bone = self.record(index as u32).expect("pose: a bone of the skeleton");
+        // SAFETY: as `bone`'s.
+        let parent = unsafe { bone.parent() }?;
+        parent.index_from(self.record(0).expect("pose: a skeleton's root"))
+    }
 }
 
 /// The matrices the game has room for: one for each bone but the root.

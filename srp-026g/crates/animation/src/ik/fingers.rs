@@ -51,9 +51,7 @@ impl super::Target for Target {
             0 => Self::Own,
             of => Self::Around(*Grip::ALL.get(of as usize - 1)?),
         };
-        // the last quick one is missing in the original (0x390AC1..0x390AD7), which takes its time
-        let pace = if mark % 2 == 1 && mark != 9 { Pace::Quick } else { Pace::Slow };
-        Some((target, pace))
+        Some((target, Pace::told(mark)))
     }
 }
 
@@ -125,7 +123,7 @@ mod tests {
     fn a_mark_tells_what_the_game_makes_of_it() {
         assert_eq!(Target::told(0), Some((Target::Own, Pace::Slow)));
         assert_eq!(Target::told(3), Some((Target::Around(Grip::Idle), Pace::Quick)));
-        assert_eq!(Target::told(9), Some((Target::Around(Grip::Lobby), Pace::Slow)));
+        assert_eq!(Target::told(8), Some((Target::Around(Grip::Lobby), Pace::Slow)));
         assert_eq!(Target::told(10), None);
         for number in 0..5 {
             assert_eq!(Target::of(number).map(Target::number), Some(number));

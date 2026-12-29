@@ -31,4 +31,9 @@ impl Readers {
 /// first child is bone 1, and bone `n`'s matrix is the `n - 1`th of a pose.
 pub trait Skeleton {
     fn bone(&self, index: usize) -> Bone;
+
+    /// The bone it hangs on, for who asks nothing else.
+    fn parent(&self, index: usize) -> Option<usize> {
+        self.bone(index).parent
+    }
 }

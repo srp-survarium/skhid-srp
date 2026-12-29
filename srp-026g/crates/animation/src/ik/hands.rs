@@ -43,7 +43,7 @@ impl super::Target for Target {
             1 => Self::Led,
             of => Self::On(*Grip::ALL.get(of as usize - 2)?),
         };
-        Some((target, if mark % 2 == 1 { Pace::Quick } else { Pace::Slow }))
+        Some((target, Pace::told(mark)))
     }
 }
 
@@ -79,7 +79,7 @@ pub fn place(skeleton: &impl Skeleton, bones: &mut [Matrix], gun: usize, hands: 
         if matches!(goal, Stage::At(Goal::Own) | Stage::Between { from: Goal::Own, to: Goal::Own, .. }) {
             continue;
         }
-        let above = |bone: usize| skeleton.bone(bone).parent.filter(|&parent| parent != 0);
+        let above = |bone: usize| skeleton.parent(bone).filter(|&parent| parent != 0);
         let Some((fore, upper)) = above(hand).and_then(|fore| Some((fore, above(fore)?))) else { continue };
         let shoulder = match above(upper) {
             None => Rigid::NONE,
@@ -110,7 +110,7 @@ pub fn place(skeleton: &impl Skeleton, bones: &mut [Matrix], gun: usize, hands: 
 
 /// A bone against the object; the root and what hangs on nothing are the object.
 fn against_object(skeleton: &impl Skeleton, bones: &[Matrix], bone: Option<usize>) -> Rigid {
-    let above = |bone: &usize| skeleton.bone(*bone).parent.filter(|&parent| parent != 0);
+    let above = |bone: &usize| skeleton.parent(*bone).filter(|&parent| parent != 0);
     core::iter::successors(bone.filter(|&bone| bone != 0), above)
         .map(|bone| Rigid::of(&bones[bone - 1]))
         .reduce(|below, bone| below.then(&bone))

@@ -13,10 +13,12 @@ matrix after each question, and the registers.
 Of the game's own data: the skeleton's names, who hangs on whom, and a gun's places for its hands and a finger of each
 (held_guns_026g.py). Made up: the other joints' places on the gun and on the hand, and when what is told.
 
-The matrices are only for the picture. A set's are within SET of the original's (it inverts any matrix, ours transposes a
+The matrices are only for the picture. A set's are within SET_NEAR of the original's (it inverts any matrix, ours transposes a
 turn), and a bone's between two sets within NEAR; a bone at a set is that set. What a row can be:
 
 - its times are a match's, from its start on: the clock's end is 49 days away;
+- no clip has a mark 9, a quick turn to the lobby's set, which the original takes its time for (the marks of the game's 2,613
+  clips are 0 to 4, 6 and 8);
 - a model has all sixteen places of a grip or none, and has the idle ones, as all 2,249 models of the game's with any: for one
   that is missing the original takes the one it asked for before it;
 - fingers told to turn back on their way (0x390B8F..0x390BFB) are there at another time in ours (the plan's Differences, A7: the
@@ -35,7 +37,7 @@ SAVE, LOAD = 0x390C30, 0x390D20
 FIRST_VIEW = 0x1F3BD0
 CORRECTOR, HAND, KEPT, SET, MODEL = 0x8D0, 0x130C, 0x12FC, 0x3C0, 0x2618
 SIDES = ("Left", "Right")
-NEAR, SET_NEAR = 2e-4, 1e-5
+NEAR, SET_NEAR = 2e-5, 2e-6
 OWN = 4
 
 
@@ -80,11 +82,11 @@ def of_a_corrector(rng):
     now = rng.choice((rng.randrange(1, 2000), rng.randrange(10_000, (1 << 31) - 1)))
     hands = [Change(0, OWN), Change(0, OWN)]
 
-    def keep(side, ends, what):
+    def keep(side):
         at = corrector + side * HAND + KEPT
-        if ends:
-            program.dump(calls.WORD, f"when the {SIDES[side].lower()} fingers {what}", 4, esi=at)
-        program.dump("does", f"what the {SIDES[side].lower()} fingers {what}", 12, esi=at + 4)
+        if not hands[side].turned_back:
+            program.dump(calls.WORD, f"when the {SIDES[side].lower()} fingers are there", 4, esi=at)
+        program.dump(calls.WORD, f"what the {SIDES[side].lower()} fingers do", 12, esi=at + 4)
 
     def goes(side):
         nonlocal now
@@ -92,14 +94,13 @@ def of_a_corrector(rng):
         if rng.random() < 0.35:
             to = hands[side].before
         mark = 2 * (0 if to == OWN else to + 1) + quick
-        if rng.random() < 0.5:
+        if rng.random() < 0.5 or mark == 9:
             program.call(GOES, corrector, rng.choice((1, 0xFF) if quick else (0, 0x100)), to, eax=side, edi=now)
         else:
             program.call(TOLD, corrector, side, now, eax=mark)
-            quick &= mark != 9                                             # which the original takes for a slow one
-        back = hands[side].goes(to, quick, now)
-        keep(side, not back, "do")
-        if back:
+        hands[side].goes(to, quick, now)
+        keep(side)
+        if hands[side].turned_back:
             now += 400
 
     def ask():
@@ -144,6 +145,15 @@ CHECK = Shown(
             (0x390AC0, 0x390B20), (0x390B50, 0x390C27), (0x390C30, 0x390D1F), (0x390D20, 0x390D8D)),
     entry=PLACE,
     told=1.0,
+    untold=frozenset((
+        0x29864F,                                                          # the sets made again for another view are the same
+        # both turns are brought to length 1, which they have as they are made of a matrix (0x404E20): nobody comes further
+        0x3902FB, 0x390322, 0x390332, 0x390339, 0x390348, 0x390357, 0x39035D,
+        0x3903C8, 0x3903F0, 0x390400, 0x390407, 0x390416, 0x390425, 0x39042B,
+        0x390A02,                                                          # a change from the clips' to the clips'
+        0x390A69, 0x390A8E, 0x390BC3,                                      # as if a time past 2^31 ms were a negative number
+        0x390BA3, 0x390BA7, 0x390BD2, 0x390BDD,                            # when fingers that turned back are there
+    )),
     near={"bones": NEAR, "a set": SET_NEAR},
     both=(held.PRINT, (FIRST_VIEW, b"\x8B\x01\xC3")),                     # mov eax, [ecx] / ret
     extra=held.PRINTS,

@@ -154,13 +154,11 @@ class Change:
         return self.to != self.before and now < self.ends and self.ends - now <= self.takes
 
     def goes(self, to, quick, now):
-        """Whether it turns back on its way: when it is back is another in ours (the plan's Differences, A7)."""
-        if to == self.to:
-            return False
-        back = self.going(now) and to == self.before
-        self.to, self.before, self.takes = to, self.to, 100 if quick else 300
-        self.ends, self.turned_back = now + self.takes, back
-        return back
+        """It may turn back on its way: when it is back is another in ours (the plan's Differences, A7)."""
+        if to != self.to:
+            self.turned_back = self.going(now) and to == self.before
+            self.to, self.before, self.takes = to, self.to, 100 if quick else 300
+            self.ends = now + self.takes
 
 
 #: the C library's _vsnprintf_s, which asks its thread's locale: what it makes of the names' "%s_idle" and its like, for both exes
