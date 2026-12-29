@@ -47,6 +47,11 @@ numbered! {
     Rarity(u8);
 }
 
+impl Rarity {
+    /// An item with all the modifications it can have.
+    pub const FULL: Self = Self(3);
+}
+
 impl ItemId {
     pub fn read(value: &Value) -> Reply<Self> {
         Self::or_none(value)?.ok_or(Fault::Argument)
