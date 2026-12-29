@@ -127,6 +127,18 @@ impl<'a> Bone<'a> {
         Vec3::new(self.channel(first).at(frame), self.channel(first + 1).at(frame), self.channel(first + 2).at(frame))
     }
 
+    /// Its first `N` channels at a frame of the clip, side by side: its place, then its angles, then its scale. One walk
+    /// of the nine heads, which lie together, for those who ask for many bones.
+    pub fn values<const N: usize>(self, frame: f32) -> [f32; N] {
+        let heads = &self.clip[self.first..self.first + N * CHANNEL_WORDS];
+        core::array::from_fn(|index| {
+            let count = u32::from_le_bytes(heads[index * CHANNEL_WORDS]) as usize;
+            let memory = self.first + index * CHANNEL_WORDS + u32::from_le_bytes(heads[index * CHANNEL_WORDS + 1]) as usize / 4;
+            let (cubics, knots) = self.clip[memory..memory + 5 * count].split_at(4 * count);
+            Channel { cubics: cubics.as_chunks::<4>().0, knots }.at(frame)
+        })
+    }
+
     /// Its place at a frame of the clip.
     pub fn place(self, frame: f32) -> Vec3 {
         self.three(0, frame)

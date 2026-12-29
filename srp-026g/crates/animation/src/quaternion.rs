@@ -35,6 +35,19 @@ impl Quaternion {
         }
     }
 
+    /// The turns of many bones' angles, each as [`Quaternion::from_angles`]'s: the angles and the turns in columns, so the
+    /// waves of one column are worked out side by side.
+    pub fn from_angles_all(angles: [&[f32]; 3], turns: [&mut [f32]; 4]) {
+        let count = angles[0].len();
+        let [x, y, z, w] = turns;
+        let columns = angles[1][..count].iter().zip(&angles[2][..count]).zip(x[..count].iter_mut().zip(&mut y[..count]));
+        let columns = angles[0].iter().zip(columns).zip(z[..count].iter_mut().zip(&mut w[..count]));
+        for ((&ax, ((&ay, &az), (x, y))), (z, w)) in columns {
+            let turn = Self::from_angles(Vec3::new(ax, ay, az));
+            (*x, *y, *z, *w) = (turn.x, turn.y, turn.z, turn.w);
+        }
+    }
+
     /// A turn about an axis (0x74290).
     pub fn about(axis: Vec3, angle: f32) -> Self {
         let (sine, w) = half_wave(angle);
