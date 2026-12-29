@@ -2,6 +2,7 @@
 use super::super::ids::Faction;
 use super::super::ranking::Row;
 use super::super::wire::digits;
+use super::action::Seat;
 use super::fields::{Fields, read};
 use super::members::{MOST, Member, Place};
 use super::refusal::{Refusal, numbers};
@@ -64,9 +65,9 @@ pub(super) struct Serial(u32);
 impl Serial {
     /// A place in this list, as a kick, a move and a question about the
     /// member name it.
-    pub fn of(self, place: Place) -> u32 {
+    pub fn of(self, place: Place) -> Seat {
         const CHECKS: u32 = 495;
-        u32::from(place.0) + MOST as u32 * (self.0 % CHECKS)
+        Seat(u32::from(place.0) + MOST as u32 * (self.0 % CHECKS))
     }
 }
 
@@ -555,7 +556,7 @@ pub(super) mod tests {
         assert_eq!(kicks, [false, true, true]);
         assert_eq!((room.last, room.played()), (None, None));
         assert_eq!((room.humans(), room.wanted()), (3, 16));
-        assert_eq!(room.serial.of(Place(2)), 22);
+        assert_eq!(room.serial.of(Place(2)), Seat(22));
     }
 
     #[test]
@@ -583,7 +584,7 @@ pub(super) mod tests {
         assert_eq!((switch.key.get(), &*switch.name), (9, "Level 2"));
         assert_eq!(room.last.unwrap().mode, Mode::Pistols);
         // The check is the serial's rest by 495.
-        assert_eq!(room.serial.of(Place(19)), 19 + 20 * 19);
+        assert_eq!(room.serial.of(Place(19)), Seat(19 + 20 * 19));
     }
 
     #[test]

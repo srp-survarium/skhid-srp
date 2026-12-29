@@ -3,12 +3,12 @@
 //! request is the game's for a page of players, and `ranking.rs` brings its
 //! answer here (`docs/notes/lobby.md` 2.16.3).
 use super::super::ranking::Row;
+use super::action::FRIENDS;
 use super::form::LastRoom;
 use super::list::{FriendRoom, Listing};
 use super::members::Members;
 use super::own::Standing;
 use super::pool::{PAGES, Page};
-use super::wire::FRIENDS;
 use ui_model::rooms::{FIRST, FORM, MEMBERS, Offer, POOL, PinReceipt, STATE};
 use ui_model::{Fault, Reply};
 

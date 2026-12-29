@@ -57,9 +57,8 @@ fn numbers(args: &[u32]) -> Vec<Value> {
 fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
     use super::super::{
         cards::message as card, clan::action as clan, friends::action as friend,
-        friends::message::Muted, invitations::message::Kind, matchmaking::action::Mode,
-        rooms::action as room, shell::message::Subsystem, skills::action as skill,
-        workshop::action as shop,
+        friends::message::Muted, invitations::message::Kind, matchmaking::action::Mode, rooms,
+        shell::message::Subsystem, skills::action as skill, workshop::action as shop,
     };
     let name = || "Stalker".to_owned();
     let said = || Value::from("Stalker");
@@ -71,7 +70,6 @@ fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
     };
     let build_numbers = [363u32, 69, 0, 0, 2206, 1, 5, 369];
     let ask = |address: u32| numbers(&[address, 1]);
-    let seat = room::Seat::new(3, 497).unwrap();
     let Message::Cards(card::Message::Faces { faces, .. }) =
         Message::parse("srp_faces", &numbers(&[0, 5])).unwrap()
     else {
@@ -246,11 +244,6 @@ fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
             Action::PlayerInfo(player_info::action::Action::Member(AccountId(77))),
             "victory_screen_request_player_data",
             numbers(&[0xFFFF_FF02, 77]),
-        ),
-        (
-            Action::PlayerInfo(player_info::action::Action::RoomMate(seat)),
-            "victory_screen_request_player_data",
-            numbers(&[0xFFFF_FF04, 43]),
         ),
         (
             Action::Cards(cards::action::Action::PickScene(card::Scene::Chapel)),
@@ -514,16 +507,6 @@ fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
             Action::Clan(clan::Action::Team(clan::Team::StepDown)),
             "oust_commander",
             vec![],
-        ),
-        (
-            Action::Rooms(room::Action::AskList),
-            "request_players_range",
-            numbers(&[2_060_000_000, 32]),
-        ),
-        (
-            Action::Rooms(room::Action::AskPool(room::PoolPage::new(1).unwrap())),
-            "request_players_range",
-            numbers(&[2_060_000_011, 255]),
         ),
         (
             Action::Range(range::action::Action::Start(
@@ -884,6 +867,9 @@ fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
             vec![],
         ),
     ]
+    .into_iter()
+    .chain(rooms::action::tests::table())
+    .collect()
 }
 
 #[test]
@@ -1020,67 +1006,4 @@ fn a_private_line_names_its_conversation() {
             }
         );
     }
-}
-
-/// Every step of the requests' machine is an address of the rooms, and the
-/// texts are those `lobby_rooms` and the server's test have.
-#[test]
-fn the_rooms_ask_at_their_addresses() {
-    use rooms::action::{Action as Room, Card, Crowd, NewRoom, Seat};
-    use ui_model::rooms::{self as model, Command, Event, Key, Pin};
-    let ask = |action: Room| {
-        let call = Action::Rooms(action.clone()).call();
-        assert!(matches!(
-            delivered(&Action::Rooms(action)),
-            game::Action::Notify(_)
-        ));
-        call.args
-    };
-    let at = |address: u32| numbers(&[address, 1]);
-    assert_eq!(ask(Room::AskState), at(2_060_000_001));
-    assert_eq!(ask(Room::AskForm), at(2_060_000_009));
-    assert_eq!(ask(Room::ListenToChat), at(2_060_000_030));
-    assert_eq!(ask(Room::AskFriendRooms), at(2_060_000_040));
-    assert_eq!(ask(Room::Vote(Card::new(7).unwrap())), at(2_060_000_057));
-    assert!(Card::new(8).is_none());
-    let seat = Seat::new(3, 497).unwrap();
-    assert_eq!(ask(Room::Remove(seat)), at(2_060_000_143));
-    assert_eq!(ask(Room::MoveToOtherTeam(seat)), at(2_060_020_043));
-    assert!(Seat::new(20, 0).is_none());
-    let room = Key::new(13).unwrap();
-    assert_eq!(ask(Room::AskMembers(room)), at(2_060_300_013));
-
-    let requests = model::Requests::default();
-    let step = requests.dispatch(Event::Command(Command::Leave), Default::default());
-    assert_eq!(ask(Room::step(step).unwrap()), at(2_060_000_002));
-    assert_eq!(Room::step(model::Action::Refresh), None);
-
-    let pin = Pin::parse("0042").unwrap();
-    let create = |crowd, maps: Vec<u16>| ask(Room::Create(NewRoom { crowd, maps }));
-    let maps = std::iter::once(0).chain(5..=16).collect();
-    assert_eq!(
-        create(Crowd::Players(Pin::parse("1234").unwrap()), maps),
-        [Value::from("S1C;P1234;1eff1")]
-    );
-    let bots = |pin, version| Crowd::WithBots {
-        pin,
-        size: 8,
-        version,
-    };
-    assert_eq!(
-        create(bots(None, Some(20)), vec![0]),
-        [Value::from("S1C;B;1;8;20")]
-    );
-    assert_eq!(
-        create(bots(Some(pin), None), vec![1]),
-        [Value::from("S1C;B0042;2;8")]
-    );
-    let shown = format!(
-        "{:?}",
-        Room::Create(NewRoom {
-            crowd: Crowd::Players(pin),
-            maps: vec![]
-        })
-    );
-    assert!(!shown.contains("42"), "{shown}");
 }

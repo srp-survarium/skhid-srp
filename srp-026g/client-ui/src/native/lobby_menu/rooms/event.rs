@@ -1,12 +1,12 @@
 //! What happens to the rooms' window, and what it wants done then.
-use super::super::ids::AccountId;
+use super::super::player_info;
+use super::action;
 use super::form::{Change, Digits};
 use super::list::{FriendRoom, Step};
 use super::members::Place;
 use super::message::Answer;
 use super::own::CardPlace;
 use super::terms::Grade;
-use super::wire::{Ask, Create};
 use ui_model::rooms::Key;
 
 /// What the loadouts say of going into a room. The loadouts' part reads it
@@ -146,22 +146,14 @@ pub(crate) enum Event {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct Who {
     pub name: String,
-    pub asked: AskedBy,
-}
-
-/// How `victory_screen_request_player_data` names a player.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum AskedBy {
-    /// 0xFFFFFF02.
-    Account(AccountId),
-    /// 0xFFFFFF04: a place of the own room, with its list's check.
-    RoomPlace(u32),
+    /// What asks for their kits.
+    pub kits: player_info::action::Action,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Action {
-    Ask(Ask),
-    Create(Create),
+    /// A call of the game.
+    Call(action::Action),
     /// A press on what is no button of the game's: those click themselves.
     Click,
     /// Ten seconds are left of the vote. Heard with the window hidden too.

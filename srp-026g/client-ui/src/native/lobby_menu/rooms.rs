@@ -23,7 +23,6 @@ mod pool;
 mod refusal;
 pub(super) mod state;
 pub(super) mod terms;
-pub(super) mod wire;
 
 #[cfg(test)]
 mod tests;

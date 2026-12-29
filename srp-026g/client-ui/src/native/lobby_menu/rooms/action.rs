@@ -1,97 +1,130 @@
+//! What the rooms ask of the server. A request is the game's own for a page
+//! of players, at a start in the rooms' range (`docs/notes/lobby.md`
+//! 2.16.3). A new room is the text of the game's player search.
 use super::super::action::Call;
-use std::fmt::Write;
+use super::own::CardPlace;
+use super::terms::{TeamSize, Version};
+use std::fmt::{self, Write};
 use ui_model::rooms::{FIRST, FORM, Key, MEMBERS, POOL, Pin, STATE};
 
-/// Members a room can have.
-const SEATS: u8 = 20;
+const CHAT: u32 = FIRST + 30;
+pub(super) const FRIENDS: u32 = FIRST + 40;
+const VOTE: u32 = FIRST + 50;
+const KICK: u32 = FIRST + 100;
+const PIN: u32 = FIRST + 10_000;
+const MOVE: u32 = FIRST + 20_000;
 
-/// A member of the player's own room, by the place in the list. The list's
-/// serial goes along, so that a member who came since is not meant.
+/// A member of the player's own room: its place, and a check of the list the
+/// place is in, so that a member who came since is not meant.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Seat {
-    place: u8,
-    serial: u32,
-}
+pub(crate) struct Seat(pub(super) u32);
 
 impl Seat {
-    pub fn new(place: u8, serial: u32) -> Option<Self> {
-        (place < SEATS).then_some(Self { place, serial })
-    }
-
     pub fn code(self) -> u32 {
-        u32::from(self.place) + u32::from(SEATS) * (self.serial % 495)
+        self.0
     }
 }
 
-/// A card of the vote for the next map.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Card(u8);
-
-impl Card {
-    pub fn new(index: u8) -> Option<Self> {
-        (index < 8).then_some(Self(index))
-    }
-}
-
-/// A page of the maps a room may play.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct PoolPage(u8);
-
-impl PoolPage {
-    pub fn new(page: u8) -> Option<Self> {
-        (page < 20).then_some(Self(page))
-    }
-}
-
-/// An address a step of `ui_model::rooms::Requests` sends to. It may hold
-/// a PIN, so it is not shown.
+/// One request, by where its answer begins and the most rows it has.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Address(u32);
+pub(crate) struct Ask {
+    start: u32,
+    count: u8,
+}
 
-impl std::fmt::Debug for Address {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Address")
+/// A PIN's start is the PIN.
+impl fmt::Debug for Ask {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if (PIN..MOVE).contains(&self.start) {
+            f.write_str("Ask(PIN)")
+        } else {
+            write!(f, "Ask({}, {})", self.start - FIRST, self.count)
+        }
+    }
+}
+
+impl Ask {
+    /// 31 rooms, the most the server lists, and the head.
+    pub(super) const LIST: Self = Self {
+        start: FIRST,
+        count: 32,
+    };
+    pub(super) const STATE: Self = Self::one(STATE);
+    pub(super) const LAST_ROOM: Self = Self::one(FORM);
+    /// The room's chat is up: its last lines, and its new ones from now on.
+    pub(super) const CHAT: Self = Self::one(CHAT);
+    pub(super) const FRIENDS: Self = Self::one(FRIENDS);
+
+    /// The request at an address the request machine worked out.
+    pub(super) const fn one(start: u32) -> Self {
+        Self { start, count: 1 }
+    }
+
+    /// As many rows as an answer holds.
+    pub(super) fn pool(page: u8) -> Self {
+        Self {
+            start: POOL + u32::from(page),
+            count: 255,
+        }
+    }
+
+    pub(super) fn members(key: Key) -> Self {
+        Self::one(MEMBERS + key.get())
+    }
+
+    pub(super) fn vote(card: CardPlace) -> Self {
+        Self::one(VOTE + u32::from(card.0))
+    }
+
+    pub(super) fn kick(seat: Seat) -> Self {
+        Self::one(KICK + seat.0)
+    }
+
+    pub(super) fn change_team(seat: Seat) -> Self {
+        Self::one(MOVE + seat.0)
+    }
+
+    pub(super) fn start(self) -> u32 {
+        self.start
     }
 }
 
 /// Who plays in a private room.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Crowd {
+pub(super) enum Crowd {
     Players(Pin),
     /// Without a PIN anyone may join.
     WithBots {
         pin: Option<Pin>,
-        /// Of a team, players and bots.
-        size: u8,
-        /// The one version of the free-for-all to be played, if not any.
-        version: Option<u8>,
+        size: TeamSize,
+        /// What its free-for-alls are played as, `None` for any.
+        version: Option<Version>,
     },
 }
 
-/// A new private room.
+/// A new private room, which the server reads as its `RoomCreate`.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct NewRoom {
-    pub crowd: Crowd,
+    pub(super) crowd: Crowd,
     /// The maps chosen, by their index in the pool, up to 511.
-    pub maps: Vec<u16>,
+    pub(super) maps: Vec<u16>,
 }
 
-impl std::fmt::Debug for NewRoom {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+/// Its PIN is not written out.
+impl fmt::Debug for NewRoom {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "NewRoom({} maps)", self.maps.len())
     }
 }
 
 impl NewRoom {
-    /// `S1C;<P or B><PIN>;<maps>[;<size>[;<version>]]`, the maps as bits,
-    /// four to a hex digit, the first lowest.
-    fn text(&self) -> String {
+    /// `S1C;<P or B><PIN>;<maps>`, and with bots `;<size>[;<version>]`. A map
+    /// is a bit, four to a hex digit, the first the lowest.
+    pub(super) fn text(&self) -> String {
         let mut digits = Vec::new();
         for map in &self.maps {
             let at = usize::from(map / 4);
-            if digits.len() <= at {
-                digits.resize(at + 1, 0u32);
-            }
+            digits.resize(digits.len().max(at + 1), 0u32);
             digits[at] |= 1 << (map % 4);
         }
         let maps: String = digits
@@ -102,9 +135,9 @@ impl NewRoom {
             Crowd::Players(pin) => format!("S1C;P{};{maps}", pin.digits()),
             Crowd::WithBots { pin, size, version } => {
                 let pin = pin.map(Pin::digits).unwrap_or_default();
-                let mut text = format!("S1C;B{pin};{maps};{size}");
+                let mut text = format!("S1C;B{pin};{maps};{}", size.get());
                 if let Some(version) = version {
-                    let _ = write!(text, ";{version}");
+                    let _ = write!(text, ";{}", version.mode().number());
                 }
                 text
             }
@@ -114,49 +147,87 @@ impl NewRoom {
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Action {
-    AskList,
-    AskState,
-    /// The settings of the last room made.
-    AskForm,
-    AskPool(PoolPage),
-    AskMembers(Key),
-    AskFriendRooms,
-    /// The room's chat is up: its last lines, and the new ones.
-    ListenToChat,
-    Vote(Card),
-    Remove(Seat),
-    MoveToOtherTeam(Seat),
-    /// What `Requests::dispatch` answered with `Send`: join, play, leave,
-    /// start, the PIN, whether a loadout is offered.
-    Step(Address),
+    Ask(Ask),
     Create(NewRoom),
 }
 
 impl Action {
-    /// The step of the requests' machine as an action, `None` for one that
-    /// asks nothing of the game. A `Create` carries the form with it.
-    pub fn step(step: ui_model::rooms::Action) -> Option<Self> {
-        match step {
-            ui_model::rooms::Action::Send(address) => Some(Self::Step(Address(address))),
-            _ => None,
-        }
-    }
-
     pub fn call(&self) -> Call {
         match self {
-            // The header and the 31 rooms the server lists.
-            Self::AskList => Call::rows(FIRST, 32),
-            Self::AskState => Call::ask(STATE),
-            Self::AskForm => Call::ask(FORM),
-            Self::AskPool(page) => Call::rows(POOL + u32::from(page.0), 255),
-            Self::AskMembers(room) => Call::ask(MEMBERS + room.get()),
-            Self::AskFriendRooms => Call::ask(FIRST + 40),
-            Self::ListenToChat => Call::ask(FIRST + 30),
-            Self::Vote(card) => Call::ask(FIRST + 50 + u32::from(card.0)),
-            Self::Remove(seat) => Call::ask(FIRST + 100 + seat.code()),
-            Self::MoveToOtherTeam(seat) => Call::ask(FIRST + 20_000 + seat.code()),
-            Self::Step(address) => Call::ask(address.0),
+            Self::Ask(ask) => Call::rows(ask.start, ask.count),
             Self::Create(room) => Call::new("find_players", [room.text().into()]),
         }
+    }
+}
+
+#[cfg(test)]
+pub(in super::super) mod tests {
+    use super::super::super::{action::Action as LobbyAction, player_info::action as player};
+    use super::super::message::tests::rows_of;
+    use super::*;
+    use crate::Value;
+
+    /// Every request with the call it is, for the lobby's own table. The
+    /// addresses are the constants of the server's `lobby/rooms.rs`.
+    pub fn table() -> Vec<(LobbyAction, &'static str, Vec<Value>)> {
+        let seat = Seat(43);
+        let pin = |digits| Pin::parse(digits).unwrap();
+        let bots = |pin, version| Crowd::WithBots {
+            pin,
+            size: TeamSize::new(8),
+            version,
+        };
+        let asks = [
+            (Ask::LIST, 0, 32u32),
+            (Ask::STATE, 1, 1),
+            (Ask::LAST_ROOM, 9, 1),
+            (Ask::pool(1), 11, 255),
+            (Ask::CHAT, 30, 1),
+            (Ask::FRIENDS, 40, 1),
+            (Ask::vote(CardPlace(7)), 57, 1),
+            (Ask::kick(seat), 143, 1),
+            (Ask::change_team(seat), 20_043, 1),
+            (Ask::members(Key::new(13).unwrap()), 300_013, 1),
+        ]
+        .map(|(ask, offset, count)| {
+            let args = vec![(2_060_000_000u32 + offset).into(), count.into()];
+            (Action::Ask(ask), "request_players_range", args)
+        });
+        let maps = std::iter::once(0).chain(5..=16).collect();
+        let creates = [
+            (Crowd::Players(pin("1234")), maps, "S1C;P1234;1eff1"),
+            (bots(Some(pin("0042")), None), vec![1], "S1C;B0042;2;8"),
+            (
+                bots(None, Version::of(20)),
+                vec![0],
+                &*rows_of("create")[0].line,
+            ),
+        ]
+        .map(|(crowd, maps, text)| {
+            let create = Action::Create(NewRoom { crowd, maps });
+            (create, "find_players", vec![text.into()])
+        });
+        let mate = (
+            LobbyAction::PlayerInfo(player::Action::RoomMate(seat)),
+            "victory_screen_request_player_data",
+            vec![0xFFFF_FF04u32.into(), 43u32.into()],
+        );
+        asks.into_iter()
+            .chain(creates)
+            .map(|(action, name, args)| (LobbyAction::Rooms(action), name, args))
+            .chain([mate])
+            .collect()
+    }
+
+    #[test]
+    fn a_trace_of_a_request_holds_no_pin() {
+        assert_eq!(format!("{:?}", Ask::one(PIN + 42)), "Ask(PIN)");
+        assert_eq!(format!("{:?}", Ask::pool(1)), "Ask(11, 255)");
+        let room = NewRoom {
+            crowd: Crowd::Players(Pin::parse("0042").unwrap()),
+            maps: vec![0],
+        };
+        let shown = format!("{:?}", Action::Create(room));
+        assert_eq!(shown, "Create(NewRoom(1 maps))");
     }
 }

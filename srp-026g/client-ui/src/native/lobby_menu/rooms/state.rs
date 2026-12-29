@@ -1,6 +1,7 @@
 //! The rooms' window without its picture: one state, changed by the
 //! server's answers, the lobby around it, its clock and what the player
 //! does, and what it asks for then.
+use super::action::{Action as Call, Ask};
 use super::event::{Action, Event, Loadouts, Lobby, Scroll, Squad};
 use super::form::{Digits, Form, LastRoom, Settings};
 use super::list::{self, Listing, Step};
@@ -10,7 +11,6 @@ use super::own::{Queue, Room, Standing};
 use super::pool::{Loaded, Loading, Page as PoolPage, Pool};
 use super::refusal::{Refusal, Told, Word};
 use super::terms::{Cap, Grade, Phase};
-use super::wire::Ask;
 use std::time::Duration;
 use ui_model::rooms::{
     self as request, Command, Creation, Key, Need, Page, Poll, Report, Requests,
@@ -194,7 +194,7 @@ impl Rooms {
 
     fn ask(&self, ask: Ask, now: Duration, out: &mut Vec<Action>) {
         self.requests.schedule.sent(ask.start(), now);
-        out.push(Action::Ask(ask));
+        out.push(Action::Call(Call::Ask(ask)));
     }
 
     /// The members are asked for at their own pace: the state's polls do
@@ -207,7 +207,7 @@ impl Rooms {
         if let Some(key) = key
             && self.requests.schedule.request_members(key, now, force)
         {
-            out.push(Action::Ask(Ask::members(key)));
+            out.push(Action::Call(Call::Ask(Ask::members(key))));
         }
     }
 
