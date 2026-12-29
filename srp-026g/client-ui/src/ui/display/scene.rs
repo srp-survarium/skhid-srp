@@ -10,19 +10,27 @@ mod bitmaps;
 mod blend;
 mod captions;
 mod centre;
+mod cutouts;
 mod extent;
 mod fills;
 mod glow;
+mod lines;
 mod measure;
 mod order;
 mod pieces;
 mod playback;
 mod pose;
+mod sections;
+mod shade;
+mod shadows;
 mod siblings;
 mod turn;
 mod writing;
 
+pub(crate) use cutouts::{Cutout, Grain};
 pub(crate) use glow::Glow;
+pub(crate) use sections::Section;
+pub(crate) use shadows::Shadows;
 
 pub(crate) use fills::Stop;
 

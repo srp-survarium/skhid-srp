@@ -3,10 +3,10 @@
 //! Written so far: the game's calls into it (`message.rs` and each part's
 //! own), the frame the parts are built into (`frame.rs`), the state of the
 //! match's mode (`modes.rs`), the corner shades, the fps line, the two maps,
-//! the player's body, stamina and hits, the ammunition, the crosshair with
-//! its marker and a held key's charge, and the effects over the scene with
-//! the death view. The rest is listed in `unwritten.rs`, and players see the
-//! converted panels until that list is empty.
+//! the player's body, stamina and hits, the ammunition, the quick slots, the
+//! crosshair with its marker and a held key's charge, and the effects over
+//! the scene with the death view. The rest is listed in `unwritten.rs`, and
+//! players see the converted panels until that list is empty.
 #![forbid(unsafe_code)]
 #![allow(
     dead_code,
@@ -49,6 +49,7 @@ use maps::Maps;
 use message::Message;
 use modes::{Effect, Event, Modes, Part};
 use player::Player;
+use quick_slots::QuickSlots;
 use request::{Request, Sound};
 use shades::Shades;
 use status::Status;
@@ -72,6 +73,7 @@ pub(crate) struct Hud {
     maps: Maps,
     player: Player,
     ammunition: weapon::Panel,
+    quick_slots: QuickSlots,
 }
 
 pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
@@ -87,6 +89,7 @@ pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
         maps: Maps::new(scene, &mut frame, tab.map)?,
         ammunition: weapon::Panel::new(scene, player.block())?,
         player,
+        quick_slots: QuickSlots::new(scene, &frame)?,
         frame,
     };
     // The slots were empty when the frame hung them.
@@ -161,14 +164,16 @@ impl Hud {
             Message::Crosshair(crosshair::Message::Charge(charge)) => {
                 // A charge is on the cell of what the key will use, or round
                 // the crosshair when the quick slots do not have that cell.
-                let charge = charge.placed(|cell| Unwritten::QuickSlots.has(cell));
-                Unwritten::QuickSlots.take(charge)?;
+                let charge = charge.placed(|cell| self.quick_slots.has(cell));
+                self.quick_slots.charge(scene, charge)?;
                 self.crosshair
                     .handle(scene, crosshair::Message::Charge(charge))?;
             }
             Message::Crosshair(message) => self.crosshair.handle(scene, message)?,
             Message::Effects(message) => self.effects.handle(scene, message)?,
-            Message::QuickSlots(message) => Unwritten::QuickSlots.take(message)?,
+            Message::QuickSlots(message) => {
+                self.quick_slots.handle(scene, &mut self.frame, message)?;
+            }
             Message::Maps(message) => {
                 if let maps::Message::Own(own) = message {
                     // The marks of hits turn with the player.
@@ -265,6 +270,7 @@ impl Hud {
         self.maps.new_match(scene)?;
         self.crosshair.new_match(scene)?;
         self.effects.new_match(scene)?;
+        self.quick_slots.new_match(scene)?;
         self.step(scene, Event::Reset)
     }
 }
@@ -290,6 +296,7 @@ impl Screen for Hud {
         self.status.frame(scene)?;
         self.player.frame(scene)?;
         self.ammunition.frame(scene)?;
+        self.quick_slots.frame(scene)?;
         self.crosshair.frame(scene)?;
         self.effects.frame(scene)
     }

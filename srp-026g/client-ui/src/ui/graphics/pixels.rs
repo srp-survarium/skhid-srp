@@ -144,10 +144,107 @@ impl View {
     }
 
     pub(in crate::ui) fn linked_image(&self, symbol: u16) -> Reply {
-        Ok(self.allocate(
-            "BitmapData",
-            Body::Pixels(Image::shared(&self.art, symbol)?),
-        ))
+        Ok(self.image_node(Image::shared(&self.art, symbol)?))
+    }
+
+    pub(in crate::ui) fn image_node(&self, image: Image) -> V {
+        self.allocate("BitmapData", Body::Pixels(image))
+    }
+
+    /// All of a bitmap symbol. The artwork keeps the pixels.
+    pub(in crate::ui) fn whole_image(&self, symbol: u16) -> Reply<Image> {
+        Image::shared(&self.art, symbol)
+    }
+
+    /// One of its own with nothing on it.
+    pub(in crate::ui) fn clear_image(&self, size: BitmapSize) -> Reply<Image> {
+        let handle = pixels::new(size.width, size.height, sk::Color::TRANSPARENT)
+            .map_err(|_| Fault::Range)?;
+        Ok(Image::Owned {
+            handle,
+            size,
+            transparent: true,
+        })
+    }
+
+    /// The pixels from this one on, as many as `size` has.
+    pub(in crate::ui) fn cut_image(
+        &self,
+        source: &Image,
+        (x, y): (u32, u32),
+        size: BitmapSize,
+    ) -> Reply<Image> {
+        let cut = self.clear_image(size)?;
+        if let (Some(source), Some(target)) = (self.pixels_of(source)?, self.pixels_of(&cut)?) {
+            let mut commands = CommandList::new();
+            let transform = Transform {
+                matrix: geometry::translate(-f64::from(x), -f64::from(y)),
+                ..Default::default()
+            };
+            commands.render_bitmap(source, transform, false, PixelSnapping::Never);
+            self.render_into(target, size, commands)?;
+        }
+        Ok(cut)
+    }
+
+    /// A copy with each colour made of the old ones, four rows of what it
+    /// takes of red, green, blue, alpha and white.
+    pub(in crate::ui) fn mixed_image(&self, source: &Image, matrix: [f32; 20]) -> Reply<Image> {
+        let size = source.size().ok_or(Fault::Argument)?;
+        let original = self.pixels_of(source)?.ok_or(Fault::Argument)?;
+        let handle = pixels::copy(&original).map_err(|_| Fault::Limit)?;
+        let mix = swf::Filter::ColorMatrixFilter(Box::new(swf::ColorMatrixFilter { matrix }));
+        let whole = Rect::size(size.width.into(), size.height.into());
+        self.filter_into(handle.clone(), whole, handle.clone(), (0, 0), (&mix).into())?;
+        Ok(Image::Owned {
+            handle,
+            size,
+            transparent: true,
+        })
+    }
+
+    fn pixels_of(&self, image: &Image) -> Reply<Option<BitmapHandle>> {
+        image.handle(&self.art).map_err(|_| Fault::Artwork)
+    }
+
+    fn render_into(
+        &self,
+        target: BitmapHandle,
+        size: BitmapSize,
+        commands: CommandList,
+    ) -> Reply<()> {
+        self.renderer
+            .borrow_mut()
+            .render_offscreen(
+                target,
+                commands,
+                StageQuality::High,
+                PixelRegion::for_whole_size(size.width, size.height),
+            )
+            .map(drop)
+            .ok_or(Fault::Artwork)
+    }
+
+    fn filter_into(
+        &self,
+        source: BitmapHandle,
+        area: Rect,
+        target: BitmapHandle,
+        at: (i32, i32),
+        filter: ruffle_render::filters::Filter,
+    ) -> Reply<()> {
+        self.renderer
+            .borrow_mut()
+            .apply_filter(
+                source,
+                (area.x as u32, area.y as u32),
+                (area.width as u32, area.height as u32),
+                target,
+                at,
+                filter,
+            )
+            .map(drop)
+            .ok_or(Fault::Artwork)
     }
 
     pub(in crate::ui) fn image(&self, name: Name, args: &[V]) -> Reply<Image> {
@@ -219,8 +316,7 @@ impl View {
         let Some(size) = image.size() else {
             return Ok(None);
         };
-        let handle = image.handle(&self.art).map_err(|_| Fault::Artwork)?;
-        Ok(handle.map(|h| (h, size)))
+        Ok(self.pixels_of(image)?.map(|h| (h, size)))
     }
 
     fn editable(&self, id: Id) -> Reply<(BitmapHandle, BitmapSize, bool)> {
@@ -289,16 +385,7 @@ impl View {
             commands.draw_rect(Color::WHITE, mask);
             commands.pop_mask();
         }
-        self.renderer
-            .borrow_mut()
-            .render_offscreen(
-                target,
-                commands,
-                StageQuality::High,
-                PixelRegion::for_whole_size(size.width, size.height),
-            )
-            .ok_or(Fault::Artwork)?;
-        Ok(())
+        self.render_into(target, size, commands)
     }
 
     pub(in crate::ui) fn image_method(&self, object: V, method: Name, args: &[V]) -> Reply {
@@ -393,17 +480,7 @@ impl View {
                 } else {
                     (&self.filter(arg(args, 3)).ok_or(Fault::Argument)?).into()
                 };
-                self.renderer
-                    .borrow_mut()
-                    .apply_filter(
-                        source,
-                        (area.x as u32, area.y as u32),
-                        (area.width as u32, area.height as u32),
-                        dest,
-                        (dx as i32, dy as i32),
-                        filter,
-                    )
-                    .ok_or(Fault::Artwork)?;
+                self.filter_into(source, area, dest, (dx as i32, dy as i32), filter)?;
             }
             _ => return Err(Fault::UnknownMethod),
         }

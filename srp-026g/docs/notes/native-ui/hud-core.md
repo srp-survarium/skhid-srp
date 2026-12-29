@@ -68,8 +68,8 @@ every 40 ms. Types are the sender's own: UInt, Int, Number, Bool, String.
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
 | `root.show_slots` | Bool | 0x239C60, when the player comes alive, dies or leaves | The quick slots |
-| `root.fill_slot` | Object: `slot_id`, `icon_row`, `icon_column`, `count`, `cooldown` (0..100), `timer` (seconds), `is_artefact` (0, 1), all UInt; `enabled` Bool; `hotkey` String, left out without one | `update_quick_slot` 0x23A200 at a change, `clear_quick_slot` 0x23A380; cell 6, the worn tank, by patch 254 | One cell. `enabled` false takes it away |
-| `root.set_quick_slot_activity` | 4 UInt slot, phase, remaining, duration; a fifth, power in millionths, with phases 5 and 6 | patch 77, with each cell's update | 0 nothing, 1 waiting, 2 active, 3 stopped by a bullet, 4 Oxygen Rush, 5 and 6 a worn artefact (remaining: uses, duration: the copy's id), 7 disabled |
+| `root.fill_slot` | Object: `slot_id`, `icon_row`, `icon_column`, `count`, `cooldown` (0..100), `timer` (seconds), `is_artefact` (0, 1), all UInt; `enabled` Bool; `hotkey` String, left out without one | `create_slot_value` 0x239CC0 for `update_quick_slot` 0x23A200, at a change, but at every tick for an artefact and for a cell without an item (0x23A275), and for `clear_quick_slot` 0x23A380; cell 6, the worn tank, by patch 254 | One cell. `enabled` is a count above 0 or `is_artefact` (0x239D88), so it says nothing of its own. An empty container is an artefact with icon 0, 0 and count 0 and keeps its cell; a cleared cell is the same without `is_artefact`; a used up stack still sends its icon, for the drug that works on |
+| `root.set_quick_slot_activity` | 4 UInt slot, phase, remaining, duration; a fifth, power in millionths, with phases 5 and 6 | patch 77, at every tick for each cell, before that cell's `fill_slot` | 0 nothing, 1 waiting, 2 active, 3 stopped by a bullet, 4 Oxygen Rush, 5 and 6 a worn artefact (remaining: uses, duration: the copy's id), 7 disabled |
 | `root.set_context` | String, Int percent, Int ms | 0x23A430 (progress, 500), 0x23A560 (a hint, 0, 1000; also an empty text) | The use prompt. The third is not used |
 | `root.show_artefact_offer` | String key, or String key and String value; an empty key for none | patches 78, 85, 180 and the range desk through `artefact_carry.rs`, 171, 270 | A pickup's prompt, over the use prompt |
 | `root.set_warning_message` | String, Int ms (1000) | 0x23A720, `network_client::tick` without an answer | "Connection lost", again and again |
@@ -405,17 +405,28 @@ and a short message come above the kits each time they are told.
   `HudItemBlackMarketMedkit`, `HudItemScienceMedkit`.
 - **Behaviour:** up to seven cells 85 units apart, in slot order, only those
   with an item. The icon's cell comes from a table of icon ids (`QuickSlots.as`
-  158-175), id = (column - 1) x 22 + row - 1. A grey copy (each channel a third
-  of the sum) shows while the slot cools down or is used up. The cooldown is a
-  pie of radius 34 at alpha 0.3, 10 degrees a step. The game's row and the
-  activity are kept apart and combined: a waiting drug is at half brightness,
-  a stopped one red, a running Oxygen Rush light blue with a glow, a disabled
-  artefact grey. A used artefact shows its old power until its cooldown
-  starts, then "100% -> 80%" for 1200 ms. The key and the count shrink to 8
-  points to stay on one line. A changed count or timer plays a glow.
-- **Dead:** `fillSlots`, `glow` (stopped at frame 1), the states `down` and
-  `disabled` of the art, the selection of the list, dragging a cell (CLIK
-  starts a drag from a press with the cursor up; nothing takes the drop).
+  158-175), id = (column - 1) x 22 + row - 1. Artefacts, tanks, the backs of
+  exoskeletons and our four own items have a grey copy (each channel a third of
+  the sum, drawn without smoothing); the game's medicines, grenades and traps
+  have none. It shows while the slot cools down, for a disabled artefact, and
+  for the game's four tanks and two exoskeletons without air left; our double
+  cylinder without air keeps its colours. The cooldown is a pie of radius 34 at
+  alpha 0.3, 10 degrees a step. The game's row and the activity are kept apart
+  and combined: a waiting drug is at half brightness, a stopped one red, a
+  running Oxygen Rush has its seconds light blue in a glow, a disabled artefact
+  is grey. A used artefact shows its old power until its cooldown starts, then
+  "100% -> 80%" until the first word of its activity after 1200 ms. The key and
+  the count grow out of their box to 83 units, then shrink to 8 points, to stay
+  on one line. A changed count lights the icon for 10 frames, and so does each
+  second of an artefact's timer.
+- **Dead:** `fillSlots`, `glow` (stopped at frame 1), `background` and
+  `timerBack` (alpha 0; the first is the square a held key's charge is drawn
+  in), the states `down` and `disabled` of the art, the check for a row like the
+  last one (it compares an icon id the game does not send and is never true),
+  the selection of the list, dragging a cell (a press and a move with the
+  cursor up start a drag of CLIK's, which fails at once and moves nothing: it
+  wants a `dragIcon`, which a cell's data does not have). So the part takes no
+  pointer and asks nothing of the game.
 
 ### The maps
 
@@ -707,11 +718,8 @@ What they do not have yet and these parts need:
   the answer as a message;
 - `Stage::controls` for the tests: today a class of the panels finds the
   points to click;
-- several filters; colour multiplied, not only replaced;
-- playing a clip from a label;
-- a text's measured height, line count and line breaks; size, alignment,
-  colour and leading; runs of styles;
-- a part of a bitmap, a grey copy;
+- a text's measured height, line count and line breaks; alignment, colour
+  and leading; runs of styles;
 - the text input itself.
 
 ## Building a part into the frame
@@ -1033,8 +1041,8 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
 
 Differences to decide once:
 
-- A drag from a quick cell, the lit row under a plain click and the input
-  shown at the start are accidents of the old movie. A screen leaves them out.
+- The lit row under a plain click and the input shown at the start are
+  accidents of the old movie. A screen leaves them out.
 - Two teams' equal rows need a fixed order. The movie's is whatever its sort
   gave.
 

@@ -113,6 +113,16 @@ pub(super) struct Cell(u8);
 
 impl Cell {
     pub const TANK: Self = Self(6);
+    pub const COUNT: usize = Self::TANK.0 as usize + 1;
+    pub const ALL: [Self; Self::COUNT] = {
+        let mut all = [Self::TANK; Self::COUNT];
+        let mut cell = 0;
+        while cell < Self::TANK.0 {
+            all[cell as usize] = Self(cell);
+            cell += 1;
+        }
+        all
+    };
 
     pub fn parse(value: &Value) -> Reply<Self> {
         match uint(value)? {

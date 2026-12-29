@@ -15,6 +15,7 @@ mod editing;
 mod fields;
 mod fonts;
 mod layout;
+mod lines;
 mod markup;
 mod paint;
 
