@@ -33,6 +33,7 @@ use ui_model::{
 };
 
 use crate::{Connection, Movie, Viewport, callbacks::Driver, render::Raster};
+pub(crate) use arrays::order;
 use display::Display;
 use events::Listener;
 pub use events::unhandled_errors;

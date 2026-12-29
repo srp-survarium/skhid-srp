@@ -176,7 +176,7 @@ impl View {
                 let mut rows = self.items(target).ok_or(Fault::Argument)?;
                 if method == "sort" && self.is_class(a, "Function") {
                     let descending = self.int(b) & 2 != 0;
-                    order(&mut rows, |left, right| {
+                    order(&mut rows, |&left, &right| {
                         let compared = self.number(self.call(a, &[left, right])?);
                         Ok(if descending {
                             compared > 0.
@@ -186,13 +186,13 @@ impl View {
                     })?;
                 } else if method == "sort" {
                     let flags = self.int(a);
-                    order(&mut rows, |left, right| {
+                    order(&mut rows, |&left, &right| {
                         Ok(self.compare_rows(left, right, flags) == Ordering::Less)
                     })?;
                 } else {
                     let names = self.items(a).unwrap_or_else(|| vec![a]);
                     let flags = self.items(b).unwrap_or_else(|| vec![b; names.len()]);
-                    order(&mut rows, |left, right| {
+                    order(&mut rows, |&left, &right| {
                         for (i, &key) in names.iter().enumerate() {
                             let comparison = self.compare_rows(
                                 self.at(left, key)?,
@@ -238,13 +238,16 @@ impl View {
 /// 0.26g at 0x72B4A0. Equal elements stop both scans. Sorting with a
 /// different pivot moves ties in the room list and the scoreboard. Use
 /// an explicit work list because a view's comparator can be non-transitive.
-fn order(rows: &mut [V], mut less: impl FnMut(V, V) -> Reply<bool>) -> Reply<()> {
+pub(crate) fn order<T, E>(
+    rows: &mut [T],
+    mut less: impl FnMut(&T, &T) -> Result<bool, E>,
+) -> Result<(), E> {
     let mut parts = vec![(0, rows.len())];
     while let Some((first, end)) = parts.pop() {
         if end - first <= 9 {
             for j in first + 1..end {
                 let mut i = j;
-                while i > first && less(rows[i], rows[i - 1])? {
+                while i > first && less(&rows[i], &rows[i - 1])? {
                     rows.swap(i, i - 1);
                     i -= 1;
                 }
@@ -254,22 +257,22 @@ fn order(rows: &mut [V], mut less: impl FnMut(V, V) -> Reply<bool>) -> Reply<()>
         rows.swap(first, first + (end - first) / 2);
         let mut i = first + 1;
         let mut j = end - 1;
-        if less(rows[j], rows[i])? {
+        if less(&rows[j], &rows[i])? {
             rows.swap(j, i);
         }
-        if less(rows[first], rows[i])? {
+        if less(&rows[first], &rows[i])? {
             rows.swap(first, i);
         }
-        if less(rows[j], rows[first])? {
+        if less(&rows[j], &rows[first])? {
             rows.swap(j, first);
         }
         loop {
             i += 1;
-            while i < end && less(rows[i], rows[first])? {
+            while i < end && less(&rows[i], &rows[first])? {
                 i += 1;
             }
             j -= 1;
-            while j > first && less(rows[first], rows[j])? {
+            while j > first && less(&rows[first], &rows[j])? {
                 j -= 1;
             }
             if i > j {
@@ -291,14 +294,14 @@ mod tests {
     fn small_sorts_keep_equal_rows_and_large_sorts_partition() {
         let mut rows: Vec<_> = (0..9).map(|i| Number(f64::from(i))).collect();
         let original = rows.clone();
-        order(&mut rows, |_, _| Ok(false)).unwrap();
+        order(&mut rows, |_, _| Reply::Ok(false)).unwrap();
         assert_eq!(rows, original);
         rows.extend(original.into_iter().rev());
         order(&mut rows, |a, b| {
-            let (Number(a), Number(b)) = (a, b) else {
+            let (&Number(a), &Number(b)) = (a, b) else {
                 unreachable!()
             };
-            Ok(a < b)
+            Reply::Ok(a < b)
         })
         .unwrap();
         for (i, &v) in rows.iter().enumerate() {
@@ -340,7 +343,10 @@ mod tests {
                 Number(i) => sides.as_bytes()[i as usize],
                 _ => unreachable!(),
             };
-            order(&mut rows, |left, right| Ok(team(left) < team(right))).unwrap();
+            order(&mut rows, |&left, &right| {
+                Reply::Ok(team(left) < team(right))
+            })
+            .unwrap();
             let expected: Vec<_> = indexes.iter().map(|&i| Number(f64::from(i))).collect();
             assert_eq!(rows, expected, "{sides}");
         }
