@@ -4135,11 +4135,13 @@ st_srp_bonus_tip_stamina_regen	Как быстро восстанавливае�
 st_srp_bonus_tip_stopping_power	Насколько ваши попадания замедляют цель
 st_srp_bonus_tip_sway	Качание прицела при прицеливании
 st_srp_bonus_tip_wall_pierce	Насколько пули пробивают стены
+st_srp_bonus_tip_weapon_switch	Как быстро вы достаёте и убираете оружие
 st_srp_bonus_tip_weight	Сколько весит предмет
 st_srp_bonus_tip_weight_limit	Вес, который вы несёте без замедления
 st_srp_borderless_hint	Окно игры без рамки занимает весь экран.\n+ Alt+Tab переключает окна, не сворачивая игру\n- Включите полноэкранный режим и перезапустите игру
 st_srp_borderless_option	Без рамки
 st_srp_chamber_speed	Скорость досылки патрона
+st_srp_craft_donor	Донор
 st_srp_crate_refill_time	Время пополнения у ящика с боеприпасами
 st_srp_crosshair_dynamic	Динамический прицел
 st_srp_crosshair_hidden	Скрытый прицел
@@ -4429,7 +4431,7 @@ st_srp_form_rpd_bipod_back	Снять сошки
 st_srp_fullscreen_hint	Игра занимает весь экран.\n+ Часто ровнее кадры и меньше задержка управления\n- Alt+Tab в другие программы медленнее
 st_srp_graphics_preset_hint	Меняет сразу несколько настроек графики.\n+ Чем выше качество, тем точнее освещение и тени.\n- Частота кадров может снизиться. Только минимум снижает детализацию.\nРазрешение, масштаб рендеринга и сглаживание сохраняются.
 st_srp_green_medkit_result	Без урона от передозировки
-st_srp_green_medkit_stack	Зелёная аптечка + обезболивающее
+st_srp_green_medkit_stack	Защита от передозировки
 st_srp_grenade_throw_time	Время броска гранаты
 st_srp_grip_slot	Рукоятка
 st_srp_hdr_output	Вывод HDR
@@ -5209,6 +5211,7 @@ st_srp_weapon_stats	Характеристики оружия
 st_srp_weapon_sway_cycle	Период раскачивания
 st_srp_weapon_sway_horizontal	Раскачивание в стороны
 st_srp_weapon_sway_vertical	Раскачивание вверх-вниз
+st_srp_weapon_switch_speed	Скорость смены оружия
 st_srp_weapon_view_heading	Вид оружия
 st_srp_weapon_view_hip	От бедра
 st_srp_weapon_view_iron	Мушка

@@ -1462,6 +1462,10 @@ package
       private function showItemHint(e:ListEvent) : void
       {
          this.dropCardRest();
+         if(this.craftOpen() && DragManager.inDrag())
+         {
+            return;
+         }
          if(this.inventory_list.editingReticle || !e.itemData || this.inventory_list.bundleList.visible && e.itemData.dictId == this.inventory_list.bundleList.itemId)
          {
             return;
@@ -1608,7 +1612,7 @@ package
       // upgraded always the left card (craft-menu.md, "Comparing items").
       private function showCraftSlotHint(e:ListEvent) : void
       {
-         if(!e.itemData || !this.craftOpen())
+         if(!e.itemData || !this.craftOpen() || DragManager.inDrag())
          {
             return;
          }
@@ -1965,8 +1969,13 @@ package
       private function dragCallback(e:DragEvent) : void
       {
          trace("DRAG_CALL_BACK::",e.type,this.player_profile.visible);
-         if((this.craftWindow) && (this.craftWindow.parent))
+         if(this.craftOpen())
          {
+            // Cancel pending cards too. A comparison over a slot intercepts the drop.
+            if(e.type == DragEvent.DRAG_START)
+            {
+               this.hideItemHint(e);
+            }
             this.craftWindow.onDrag(e);
          }
          if(this.player_profile.visible)

@@ -4135,11 +4135,13 @@ st_srp_bonus_tip_stamina_regen	Quão rápido a estamina volta
 st_srp_bonus_tip_stopping_power	Quanto seus acertos desaceleram o alvo
 st_srp_bonus_tip_sway	Balanço da mira ao mirar
 st_srp_bonus_tip_wall_pierce	Quão bem as balas atravessam paredes
+st_srp_bonus_tip_weapon_switch	Rapidez com que sacas e guardas a arma
 st_srp_bonus_tip_weight	Quão pesado é o item
 st_srp_bonus_tip_weight_limit	Peso que você carrega sem ficar lento
 st_srp_borderless_hint	A janela do jogo ocupa a tela inteira, sem bordas.\n+ Alt+Tab troca de aplicativo sem minimizar o jogo\n- Ative a tela cheia e reinicie o jogo
 st_srp_borderless_option	Sem bordas
 st_srp_chamber_speed	Velocidade de engatilhar
+st_srp_craft_donor	Doador
 st_srp_crate_refill_time	Tempo de reabastecimento na caixa de munição
 st_srp_crosshair_dynamic	Mira dinâmica
 st_srp_crosshair_hidden	Mira oculta
@@ -4429,7 +4431,7 @@ st_srp_form_rpd_bipod_back	Remover bipé
 st_srp_fullscreen_hint	O jogo ocupa a tela inteira.\n+ Quadros mais estáveis e menos atraso nos controles\n- Alt+Tab para outros programas fica mais lento
 st_srp_graphics_preset_hint	Altera várias opções gráficas de uma vez.\n+ Níveis mais altos melhoram a iluminação e os detalhes das sombras.\n- O FPS pode cair. Só o mínimo reduz os detalhes à distância.\nResolução, escala de renderização e suavização de bordas são mantidas.
 st_srp_green_medkit_result	Sem dano por overdose
-st_srp_green_medkit_stack	Kit verde + anestésico
+st_srp_green_medkit_stack	Proteção contra overdose
 st_srp_grenade_throw_time	Tempo de arremesso da granada
 st_srp_grip_slot	Empunhadura
 st_srp_hdr_output	Saída HDR
@@ -5209,6 +5211,7 @@ st_srp_weapon_stats	Atributos da arma
 st_srp_weapon_sway_cycle	Ciclo de balanço
 st_srp_weapon_sway_horizontal	Balanço horizontal
 st_srp_weapon_sway_vertical	Balanço vertical
+st_srp_weapon_switch_speed	Velocidade de troca de arma
 st_srp_weapon_view_heading	Visão da arma
 st_srp_weapon_view_hip	Quadril
 st_srp_weapon_view_iron	Mira aberta

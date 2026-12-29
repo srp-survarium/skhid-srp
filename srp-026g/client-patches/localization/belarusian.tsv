@@ -4135,11 +4135,13 @@ st_srp_bonus_tip_stamina_regen	Як хутка аднаўляецца энерг
 st_srp_bonus_tip_stopping_power	Наколькі вашы трапленні запавольваюць мэту
 st_srp_bonus_tip_sway	Хістанне прыцэла пры прыцэльванні
 st_srp_bonus_tip_wall_pierce	Наколькі кулі прабіваюць сцены
+st_srp_bonus_tip_weapon_switch	Як хутка вы дастаеце і хаваеце зброю
 st_srp_bonus_tip_weight	Колькі важыць прадмет
 st_srp_bonus_tip_weight_limit	Вага, якую вы нясеце без запавольвання
 st_srp_borderless_hint	Акно гульні без рамкі займае ўвесь экран.\n+ Alt+Tab пераключае вокны, не згортваючы гульню\n- Уключыце поўнаэкранны рэжым і перазапусціце гульню
 st_srp_borderless_option	Без рамкі
 st_srp_chamber_speed	Хуткасць дасылання патрона
+st_srp_craft_donor	Донар
 st_srp_crate_refill_time	Час папаўнення каля скрыні з боепрыпасамі
 st_srp_crosshair_dynamic	Дынамічны прыцэл
 st_srp_crosshair_hidden	Схаваны прыцэл
@@ -4429,7 +4431,7 @@ st_srp_form_rpd_bipod_back	Зняць сошкі
 st_srp_fullscreen_hint	Гульня займае ўвесь экран.\n+ Часта раўнейшыя кадры і меншая затрымка кіравання\n- Alt+Tab у іншыя праграмы павольнейшы
 st_srp_graphics_preset_hint	Змяняе адразу некалькі налад графікі.\n+ Чым вышэйшая якасць, тым больш дакладныя асвятленне і цені.\n- Частата кадраў можа знізіцца. Толькі мінімум зніжае дэталізацыю.\nРаздзяляльнасць, маштаб рэндэрынгу і згладжванне захоўваюцца.
 st_srp_green_medkit_result	Без шкоды ад перадазіроўкі
-st_srp_green_medkit_stack	Зялёная аптэчка + абязбольвальнае
+st_srp_green_medkit_stack	Абарона ад перадазіроўкі
 st_srp_grenade_throw_time	Час кідка гранаты
 st_srp_grip_slot	Рукаяць
 st_srp_hdr_output	Выхад HDR
@@ -5209,6 +5211,7 @@ st_srp_weapon_stats	Характарыстыкі зброі
 st_srp_weapon_sway_cycle	Перыяд разгойдвання
 st_srp_weapon_sway_horizontal	Разгойдванне ў бакі
 st_srp_weapon_sway_vertical	Разгойдванне ўверх-уніз
+st_srp_weapon_switch_speed	Хуткасць змены зброі
 st_srp_weapon_view_heading	Выгляд зброі
 st_srp_weapon_view_hip	Ад сцягна
 st_srp_weapon_view_iron	Мушка

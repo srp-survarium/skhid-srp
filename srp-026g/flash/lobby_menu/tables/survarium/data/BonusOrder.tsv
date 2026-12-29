@@ -41,6 +41,7 @@ lines	101	Dispersion off the hip	hip dispersion spread accuracy	ACCURACY	st_srp_
 lines	102	Aiming speed	aim aiming speed	ACCURACY	st_srp_bonus_tip_aiming_speed
 lines	114	Reload speed	reload speed	HANDLING	st_srp_bonus_tip_reload
 lines	191	Chambering speed	chambering chamber bolt pump speed	HANDLING	st_srp_bonus_tip_chamber_speed
+lines	207	Weapon switch speed	weapon switch swap draw holster speed	HANDLING	st_srp_bonus_tip_weapon_switch
 lines	185	Grenade throw time	grenade throw time	HANDLING	st_srp_bonus_tip_grenade_throw
 lines	188	Ammo crate refill time	ammo crate refill resupply box ammunition reload time	HANDLING	st_srp_bonus_tip_crate_refill
 lines	115	Weapon recoil	recoil weapon	ACCURACY	st_srp_bonus_tip_recoil
@@ -53,6 +54,7 @@ lines	124	Respawn time	respawn time	REGEN	st_srp_bonus_tip_respawn
 lines	173	Artifact recharge	recharge artifact artefact time	ARTIFACTS	st_srp_bonus_tip_artifact_recharge
 lines	171	Regeneration delay	delay regeneration regen	REGEN	st_srp_bonus_tip_regen_delay
 lines	172	Regeneration limit	limit regeneration regen	REGEN	st_srp_bonus_tip_regen_limit
+lines	206	Overdose protection	overdose protection green medkit painkiller	REGEN	st_srp_green_medkit_result
 lines	175	Melee knockback	knockback melee stock	DAMAGE	st_srp_bonus_tip_knockback
 lines	178	Artifact wear per activation	wear artifact artefact	ARTIFACTS	st_srp_bonus_tip_artifact_wear
 lines	202	Artifact power	artifact artefact power strength	ARTIFACTS	st_srp_bonus_tip_artifact_power

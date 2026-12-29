@@ -5,6 +5,7 @@ package
    import flash.display.MovieClip;
    import flash.display.Sprite;
    import flash.events.Event;
+   import flash.events.MouseEvent;
    import flash.events.UncaughtErrorEvent;
    import flash.net.URLRequest;
    import flash.system.ApplicationDomain;
@@ -107,6 +108,9 @@ package
 
       // The shooting range checks (rangeStep), after those.
       private var rangeAt:int = 0;
+
+      private var craftAt:int = 0;
+      private var craft:*;
 
       // The RangeEntry.CHOSEN events the inventory list dispatched (the items' dict and item ids).
       private var unowned:Array = [];
@@ -361,6 +365,10 @@ package
                   {
                      break;
                   }
+                  if(craftStep(craftAt++))
+                  {
+                     break;
+                  }
                   removeEventListener(Event.ENTER_FRAME,this.tick);
                   finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
             }
@@ -370,6 +378,66 @@ package
             removeEventListener(Event.ENTER_FRAME,this.tick);
             finish("fail: step " + (step - 1) + ": " + err);
          }
+      }
+
+      // Upgrade uses the real inventory rows, menu and drop slots. No upgrade is submitted.
+      private function craftStep(at:int) : Boolean
+      {
+         var Menu:Object = domain.getDefinition("survarium.controls.SrvContextMenu");
+         var donor:String = HarnessText.DATA["english"]["st_srp_craft_donor"];
+         switch(at)
+         {
+            case 0:
+               inventory.toggleShopMode(false);
+               inventory.setupInventoryData([owned(41,HELMET,10000),owned(42,HELMET,10000),owned(43,HELMET,10000),owned(44,ARMOUR,10000)]);
+               craft = new (C("SrvMessageCraftItemSkinned"))();
+               craft.setMessageData(0,inventory.getInventoryItem(41).clone());
+               craft.dragItemSlot1.setData(inventory.getInventoryItem(41).clone());
+               lobby.addChild(craft);
+               inventory.lockControls(true);
+               inventory.hideCraftSlotted([41]);
+               inventory.filterItem(HELMET);
+               return true;
+            case 1:
+               rightClick(row(42));
+               return true;
+            case 2:
+               var entries:* = Menu.getInstance().contextList.list.dataProvider;
+               var chooseDonor:Function = entries[0].click_function;
+               var options:Array = menu("a spare in Upgrade");
+               require(options[0] == donor && options.indexOf("Sell") != -1,"Upgrade menu: " + options);
+               chooseDonor();
+               require(craft.dragItemSlot1.data.itemId == 41 && craft.dragItemSlot2.data.itemId == 42,"Donor changed the wrong slot");
+               require(craft.dragItemSlot2.data != inventory.getInventoryItem(42),"Donor moved the owned copy");
+               return true;
+            case 3:
+               require(rows().length == 1 && row(43).data.itemId == 43,"slotted copies still listed: " + names());
+               craft.dragItemSlot1.dropSlot();
+               return true;
+            case 4:
+               row(43).dispatchEvent(new MouseEvent(MouseEvent.DOUBLE_CLICK));
+               require(craft.dragItemSlot1.data.itemId == 43 && craft.dragItemSlot2.data.itemId == 42,"double-click skipped the empty main slot");
+               return true;
+            case 5:
+               row(41).dispatchEvent(new MouseEvent(MouseEvent.DOUBLE_CLICK));
+               require(craft.dragItemSlot1.data.itemId == 43 && craft.dragItemSlot2.data.itemId == 41,"double-click failed to replace the donor");
+               return true;
+            case 6:
+               require(rows().length == 1 && row(42).data.itemId == 42,"replaced donor missing: " + names());
+               craft.dragItemSlot3.visible = true;
+               row(42).dispatchEvent(new MouseEvent(MouseEvent.DOUBLE_CLICK));
+               require(craft.dragItemSlot2.data.itemId == 41,"double-click changed a completed upgrade");
+               rightClick(row(42));
+               return true;
+            case 7:
+               require(menu("Upgrade result").indexOf(donor) == -1,"result offered Donor");
+               lobby.removeChild(craft);
+               inventory.filterItem(-1);
+               inventory.lockControls(false);
+               trace("INVMENU Upgrade donor and main slots checked");
+               return true;
+         }
+         return false;
       }
 
       // The Sell checks: where the menu is opened and the owned item its Sell must sell (0: the menu

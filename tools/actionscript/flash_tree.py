@@ -549,10 +549,11 @@ def cells(movie_dir):
     return out
 
 
-def drawn(tags, icons):
+def drawn(tags, icons, *, refresh=False):
     """`tags` with each of `icons` (cells()) drawn into its atlas: the 32-bit DefineBitsLossless2 the
     original binds to its class, re-made under its character id. The cell must be in the bitmap and
-    empty (transparent): an icon never covers one of the original's."""
+    empty (transparent): an icon never covers one of the original's. Only test-patch, after a
+    build against the original, refreshes the same cells in a previously patched movie."""
     bound = {name: cid for cid, name in swf.symbol_classes(tags)}
     out = list(tags)
     for name in sorted({icon.name for icon in icons}):
@@ -571,7 +572,7 @@ def drawn(tags, icons):
             if x + icon.side > width:
                 raise ValueError(f'cells.tsv: {name} has no cell {icon.cell}')
             lines = [((y + line) * width + x) * 4 for line in range(icon.side)]
-            if any(argb[at_:at_ + stride][0::4].strip(b'\0') for at_ in lines):
+            if not refresh and any(argb[at_:at_ + stride][0::4].strip(b'\0') for at_ in lines):
                 raise ValueError(f'cells.tsv: cell {icon.cell} of {name} is drawn already')
             for line, at_ in enumerate(lines):
                 argb[at_:at_ + stride] = swf.premultiplied(icon.rgba[line * stride:(line + 1) * stride])
@@ -794,7 +795,8 @@ def donors(movie_dir, original_data, originals=None):
     return out
 
 
-def assemble(original_data, code, added=(), fixes=(), icons=(), glyph_rows=(), donor_tags=None, pictures=(), bound=()):
+def assemble(original_data, code, added=(), fixes=(), icons=(), glyph_rows=(), donor_tags=None, pictures=(), bound=(),
+             *, refresh_cells=False):
     """The original movie with `code` (DoABC tags) in place of all of its code, where its code began.
 
     `added` (bitmaps()) are new bitmaps: each a DefineBitsLossless2 or a DefineBitsJPEG2 of a new
@@ -806,7 +808,8 @@ def assemble(original_data, code, added=(), fixes=(), icons=(), glyph_rows=(), d
     (bindings()) binds bitmaps of the original to classes, in the
     same SymbolClass: each a bitmap no class binds, each class one the original binds to nothing."""
     header, tags = swf.split(original_data)
-    tags = exported(replaced(glyphs.given(drawn(placed_right(tags, fixes), icons), glyph_rows, donor_tags), pictures))
+    tags = drawn(placed_right(tags, fixes), icons, refresh=refresh_cells)
+    tags = exported(replaced(glyphs.given(tags, glyph_rows, donor_tags), pictures))
     first = next(i for i, (kind, _) in enumerate(tags) if kind in (swf.DO_ABC, swf.DO_ABC_OLD))
     taken = swf.character_ids(tags)
     if {name for _, name in swf.symbol_classes(tags)} & {b.name for b in added}:

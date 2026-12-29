@@ -4135,11 +4135,13 @@ st_srp_bonus_tip_stamina_regen	Milyen gyorsan tér vissza az állóképesség
 st_srp_bonus_tip_stopping_power	Mennyire lassítják találataid a célpontot
 st_srp_bonus_tip_sway	Az irányzék kilengése célzáskor
 st_srp_bonus_tip_wall_pierce	Mennyire ütik át a golyók a falakat
+st_srp_bonus_tip_weapon_switch	Milyen gyorsan veszed elő és teszed el a fegyvert
 st_srp_bonus_tip_weight	Milyen nehéz a tárgy
 st_srp_bonus_tip_weight_limit	Súly, amit lassulás nélkül viszel
 st_srp_borderless_hint	A keret nélküli játékablak kitölti a képernyőt.\n+ Az Alt+Tab úgy vált ablakot, hogy a játék nyitva marad\n- Kapcsold be a teljes képernyős módot, és indítsd újra a játékot
 st_srp_borderless_option	Keret nélkül
 st_srp_chamber_speed	Csőre töltési sebesség
+st_srp_craft_donor	Donor
 st_srp_crate_refill_time	Feltöltési idő a lőszeresládánál
 st_srp_crosshair_dynamic	Dinamikus célkereszt
 st_srp_crosshair_hidden	Rejtett célkereszt
@@ -4429,7 +4431,7 @@ st_srp_form_rpd_bipod_back	Villaállvány le
 st_srp_fullscreen_hint	A játék az egész képernyőt használja.\n+ Gyakran egyenletesebb kép és kisebb késés\n- Az Alt+Tab más programokra lassabb
 st_srp_graphics_preset_hint	Egyszerre több grafikai beállítást módosít.\n+ Magasabb szinten szebb a megvilágítás és részletesebbek az árnyékok.\n- Csökkenhet az FPS. Csak a minimum csökkenti a távoli részletességet.\nA felbontás, a renderelési skála és az élsimítás változatlan.
 st_srp_green_medkit_result	Nincs túladagolási sebzés
-st_srp_green_medkit_stack	Zöld csomag + érzéstelenítő
+st_srp_green_medkit_stack	Túladagolás elleni védelem
 st_srp_grenade_throw_time	Gránátdobás ideje
 st_srp_grip_slot	Markolat
 st_srp_hdr_output	HDR-kimenet
@@ -5209,6 +5211,7 @@ st_srp_weapon_stats	A fegyver statisztikái
 st_srp_weapon_sway_cycle	Kilengési ciklus
 st_srp_weapon_sway_horizontal	Vízszintes kilengés
 st_srp_weapon_sway_vertical	Függőleges kilengés
+st_srp_weapon_switch_speed	Fegyverváltás sebessége
 st_srp_weapon_view_heading	Fegyvernézet
 st_srp_weapon_view_hip	Csípőből
 st_srp_weapon_view_iron	Irányzék

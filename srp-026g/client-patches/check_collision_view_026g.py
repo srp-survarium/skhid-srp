@@ -44,6 +44,10 @@ dimensions +20h, margin +30h, up axis +40h; a compound's children +10h/+18h,
 - the lines drawn every render frame until the next read, none while no
   match's world is loaded; no read while the eye stays put;
 - each end moved toward the eye (undone by the check before it compares);
+- player and shared spawns with facing arrows, radii and linked geometry,
+  a multipart Research capture zone, and ordinary and timed battery drops.
+  The timed fixture reads active and inactive stations from a project config.
+  A named group reaches distant positions while the default view stays local.
 - `collision shot`: what stops bullets and the camera (shot and solid), the
   census of those; `collision 8`: the usage and the options; `collision
   walk`: switched (walk and solid); again: off; `collision solid`: solid
@@ -101,11 +105,14 @@ HELP = ["  collision walk    - what stops walking (green + white)",
         "  collision shot    - what stops bullets and the camera (magenta + white)",
         "  collision solid   - what stops both (white)",
         "  collision anomaly - anomaly damage zones (red, dim when off)",
+        "  collision spawns  - player spawns and clearance (blue, orange, cyan)",
+        "  collision research - capture points and volumes (violet)",
+        "  collision batteries - possible battery drops (gold)",
         "  collision players - players' bodies: movement capsule (cyan), hit shapes (yellow)",
         "  collision artefacts - artefact places (yellow with an artefact, dim when empty)",
         "  ... fill          - after any of these (or alone): surfaces filled, to find holes",
         "  collision         - again to turn off"]
-ON = ["collision: on, all (walk green, shot magenta, solid white, anomaly red)"] + HELP
+ON = ["collision: on, all (level, damage zones, spawns, research, batteries)"] + HELP
 RED, DIM_RED = 0xFF0000FF, 0xFF000060
 ZONES = PHYSICS + 0xC0000                    # the project, its damage zones, their geometries and ghosts
 VIRTUAL_ALLOC_SLOT, ROOM = 0x87015C, 0x70000000
@@ -287,12 +294,13 @@ class Run(where.Run):
             self.emu.mem_write(obj + 0x10, transform(IDENTITY, origin))
             self.word(obj + 0xCC, shape)
 
-    def frame(self, eye=EYE):
+    def frame(self, eye=EYE, core=0):
         """update_camera(player) in a spectator's first person at `eye`: the lines it wrote to the log."""
         self.emu.mem_write(where.OBJECTS, bytes(0x40000))
         self.word(where.PLAYER + 0xF470, where.HANDLER)
         self.word(where.PLAYER + 0xF478, where.PRESENTERS)
         self.word(where.PLAYER + 0x350, PHYSICS)
+        self.word(where.PLAYER + 0x120, core)
         self.emu.mem_write(where.PLAYER + 0x33C, b"\x01")
         self.emu.mem_write(where.PLAYER + 0x40C, where.transform(0.0, 0.0, eye))
         self.emu.mem_write(where.PLAYER + 0x44C, where.transform(0.5, -0.1, eye))
@@ -357,6 +365,135 @@ def segments(draws):
 
 
 check = where.check
+
+
+def check_map_points(r):
+    """Run the command, camera and renderer against the three native rule layouts."""
+    core = 0x65000000
+    r.emu.mem_map(core, 0x30000, UC_PROT_ALL)
+    rules, respawn, research, gather = (core + n for n in (0x19000, 0x1A000, 0x1B000, 0x1C000))
+    r.word(core + 0x18824, rules)
+    r.word(core + 0x18828, rules + 12)
+    r.emu.mem_write(rules, struct.pack("<3I", respawn, research, gather))
+    r.world([])
+    r.zones([])
+
+    # Three arrays. Team 0 has a second point far from the camera, team 1
+    # has a linked checker, the shared group a point without any radius.
+    r.word(respawn, 0xA06D1C)
+    first = respawn + 0x1A8
+    for i, (start, count) in enumerate(((0, 2), (2, 1), (3, 1))):
+        r.word(respawn + 0x188 + i * 4, first + start * 0x38)
+        r.word(respawn + 0x194 + i * 4, count)
+    for i, x in enumerate((7, 80, 16, 11)):
+        r.emu.mem_write(first + i * 0x38 + 8, struct.pack("<4f", x, 1, 21, math.pi / 2))
+    r.emu.mem_write(first + 0x30, struct.pack("<2f", 0.75, 1.5))
+    sensor, slots, geometry, ghost, obj = (respawn + n for n in (0x300, 0x400, 0x500, 0x600, 0x700))
+    r.word(first + 2 * 0x38 + 0x2C, sensor)
+    r.word(sensor + 0x14, slots)
+    r.word(sensor + 0x18, 1)
+    r.word(slots, geometry)
+    r.word(geometry + 0x18, ghost)
+    r.word(ghost + 0x18, obj)
+    r.emu.mem_write(obj + 0x10, transform(IDENTITY, (5, 2, -22)))
+    r.word(obj + 0xCC, r.shape(0, dims=(1, 2, 3)))
+
+    # One unit with three parts. The box's long local Z axis lies along X.
+    r.word(research + 0x10C, 5)
+    r.word(research + 0x134, 1)
+    r.word(research + 0x198, 1)
+    zone = research + 0x19C
+    r.emu.mem_write(zone, struct.pack("<2I3f", 1, 3, 13, 1, 20))
+    parts = [(1, (12, 2, 24), ((0, 0, -1), (0, 1, 0), (1, 0, 0)), (1, 2, 3)),
+             (0, (14, 2, 21), IDENTITY, (2, 0, 0)), (2, (11, 3, 25), IDENTITY, (3, 1, 0))]
+    for i, (kind, centre, axes, half) in enumerate(parts):
+        r.emu.mem_write(zone + 0x14 + 64 * i, struct.pack("<I15f", kind, *centre, *sum(axes, ()), *half))
+
+    # The complete +148h vector, two different item transforms. Only one
+    # chosen at +120h. Neither parent position is the actual drop.
+    r.word(gather, 0xA06AB4)
+    candidates = gather + 0x200
+    r.word(gather + 0x148, candidates)
+    r.word(gather + 0x14C, candidates + 8)
+    r.word(gather + 0x120, candidates)
+    r.word(gather + 0x124, candidates + 4)
+    for i, x in enumerate((15, 75)):
+        item = gather + 0x300 + 0x64 * i
+        r.word(candidates + 4 * i, item)
+        r.emu.mem_write(item, struct.pack("<3f", x, 0, 18))
+        r.emu.mem_write(item + 0x18, transform(IDENTITY, (x, 2, 19)))
+
+    def draw(command):
+        r.fills = []
+        check(r.said(command)[0].startswith("collision: on,"), command + " enabled")
+        census = r.frame(core=core)
+        draws, _ = r.debug_lines()
+        return census, segments(draws)
+
+    def ends(lines, color):
+        return {p for c, a, b in lines if c == color for p in (a, b)}
+
+    blue, orange, cyan, violet, gold = 0xFFFF9030, 0xFF2080FF, 0xFFFFFF00, 0xFFFF60C0, 0xFF00D8FF
+    r.options_read(blackout.srpx((8, b"\x01")))
+    census, lines = draw("collision")
+    check(len(census) == 8 and all(f") {n} in the world" in row for n, row in zip((4, 1, 2), census[-3:]))
+          and (7, 1, 21) in ends(lines, blue) and (80, 1, 21) not in ends(lines, blue)
+          and (11, 1, 21) in ends(lines, cyan) and (13, 1, 20) in ends(lines, violet)
+          and (15, 2, 19) in ends(lines, gold) and (75, 2, 19) not in ends(lines, gold),
+          "plain collision: all three nearby groups, counts over the map")
+    census, lines = draw("collision spawns")
+    check(len(census) == 2 and "spawns" in census[1] and "4 in the world" in census[1]
+          and {(80, 1, 21), (6, 2.25, 21), (7, 2.5, 21), (7, 3, 22)} <= ends(lines, blue)
+          and (7, 1.75, 21) in ends(lines, 0xFF99561C)
+          and {(16, 1, 21), (4, 0, 19), (6, 4, 25)} <= ends(lines, orange)
+          and len(ends(lines, cyan)) == 5 and not ends(lines, violet) and not ends(lines, gold),
+          "spawns: far marker, facing, enemy and ally radii, team clearance, linked box, radius-free shared point")
+    census, lines = draw("collision research fill")
+    check(len(census) == 2 and "research" in census[1] and "1 in the world" in census[1]
+          and len(lines) == 13 + 12 + 36 + 28 and r.fills
+          and {(13, 1, 20), (9, 0, 23), (15, 4, 25), (14, 4, 21), (11, 4, 28)} <= ends(lines, violet),
+          "research: one unit with separate oriented box, sphere and cylinder at their own coordinates, filled")
+    census, lines = draw("collision batteries")
+    check(len(census) == 2 and "batteries" in census[1] and "2 in the world" in census[1]
+          and len(lines) == 26 and {(15, 2, 19), (75, 2, 19)} <= ends(lines, gold)
+          and (15, 0, 18) not in ends(lines, gold) and not r.fills,
+          "batteries: every possible drop including the distant one, at the item's position")
+    r.word(gather, 0xA06C04)
+    r.options_read(None)
+    _, lines = draw("collision batteries fill")
+    check(len(lines) == 26 and len(r.fills[0]["vertices"]) == 2 * 8 * 3, "timed batteries in a replay, filled")
+    # A timed game's rule omits the spawners of stations outside the draw.
+    # Use the native binary config lookup for the station and its links.
+    import check_research_026g as cfg
+    data = cfg.bcw.dump({"server_objects": {
+        "victory_item_spawn_points": [
+            {"position": (5.0, 0.0, 32.0)},
+            {"position": (8.0, 0.0, 37.0), "attached_objects": {"spawners": [{"name": "spare"}]}}],
+        "victory_item_spawners": [
+            {"full_name": "other", "position": (1.0, 0.0, 2.0)},
+            {"full_name": "spare", "position": (7.0, 0.0, 37.0),
+             "spawned_item": {"position": (7.0, 0.5, 37.0)}}]}})
+    config = core + 0x20000
+    r.word(ZONES + 0x17C, config)
+    r.word(config + 0x108, config + 0x200)
+    r.emu.mem_write(config + 0x200, cfg.loaded(data, config + 0x200))
+    r.emu.mem_write(gather + 0x1DC, b"\x01\x00")
+    census, lines = draw("collision batteries")
+    check("3 in the world" in census[1] and len(lines) == 3 * 13 + 2 * 5
+          and {(5, 0, 32), (5, 3, 32), (15, 2, 19)} <= ends(lines, gold)
+          and {(8, 0, 37), (8, 3, 37), (7, 0.5, 37)} <= ends(lines, 0xFF006C7F),
+          "timed match: a flag per station, inactive station and its linked item dim, counted once")
+    r.word(research + 0x134, 0)
+    census, lines = draw("collision research")
+    check("0 in the world" in census[1] and not lines, "no Research overlay before its configuration is read")
+    r.word(research + 0x134, 1)
+    r.word(zone + 4, 9)
+    census, lines = draw("collision research fill")
+    check("0 in the world" in census[1] and not lines and not r.fills, "a shape count past the inline array")
+    r.options_read(b"")
+    check(all(r.said("collision " + group) == ["collision: only in private rooms and replays"]
+              for group in ("spawns", "research", "batteries"))
+          and not r.frame(core=core) and not r.debug_lines()[0], "no map points in a public match")
 
 
 def main():
@@ -427,7 +564,7 @@ def main():
           and new.debug_lines()[0] == [],
           f"before any options read: `collision`, `walk`, `anomaly`, `fill`, `shot fill` each \"collision: only in "
           f"private rooms and replays\", nothing turned on, no room made, no read, nothing drawn ({said[0]})")
-    check(new.said("collision 8")[0] == "collision: collision [walk | shot | solid | anomaly | players | artefacts] [fill]",
+    check(new.said("collision 8")[0] == "collision: collision [walk | shot | solid | anomaly | spawns | research | batteries | players | artefacts] [fill]",
           "a wrong argument there: the usage, as anywhere")
     check(new.options_read(blackout.srpx((4, b"\x2c\x01"))) == [] and new.said("collision") == refused
           and new.said("collision solid fill") == refused and new.frame() == [] and new.allocations == [],
@@ -436,17 +573,20 @@ def main():
           "a private room's options (tag 8, one byte 1, after an unknown tag): nothing told")
 
     check(new.said("collision") == ON, "collision through console_commands::execute: \"collision: on, all\" and the "
-          "four options' lines")
+          "options")
     lines = new.frame()
     old.frame()
     check(new.allocations == [2 * MOST * 16, 2 * MOST * 16, 32768 * 2, 32766 * 2 * 2] and old.allocations == [],
           "turned on: the two rooms (shown and spare, 4 MiB of vertices each) and their shared indices (64 KiB for the "
           "lines, 128 KiB for the fill), VirtualAlloc'd once, outside the lock")
-    check(lines == ["collision: the level's static collision within 20 m (less where that is over 131072 lines):",
+    check(lines == ["collision: level and map points within 20 m (less where that is over 131072 lines):",
                     "collision: walk (green) 3 in the world: stops walkers only",
                     "collision: shot (magenta) 1 in the world: stops bullets and the camera only",
                     "collision: solid (white) 1 in the world: stops walkers, bullets and the camera",
-                    "collision: anomaly (red) 2 in the world: damage zones, dim red while off"],
+                    "collision: anomaly (red) 2 in the world: damage zones, dim red while off",
+                    "collision: spawns (blue + orange + cyan) 0 in the world: team 0, team 1, shared. Dim checks for allies, bright for enemies",
+                    "collision: research (violet) 0 in the world: Research points and capture volumes",
+                    "collision: batteries (gold) 0 in the world: possible drops. Flags mark stations, dim when inactive"],
           "the first frame: the census, a line a group: " + " | ".join(lines))
     queries = new.queries
     eye = (10.0, 1.7, -20.0)
@@ -544,7 +684,7 @@ def main():
                          "collision: solid (white) 1 in the world: stops walkers, bullets and the camera"]
           and colours() == {MAGENTA: 122, WHITE: 6},
           "collision shot: what stops bullets and the camera, the shot compound and the solid mesh; the census of those")
-    check(new.said("collision 8") == ["collision: collision [walk | shot | solid | anomaly | players | artefacts] [fill]"] + HELP
+    check(new.said("collision 8") == ["collision: collision [walk | shot | solid | anomaly | spawns | research | batteries | players | artefacts] [fill]"] + HELP
           and new.frame() == [] and colours() == {MAGENTA: 122, WHITE: 6},
           "collision 8: the usage with the options, nothing changed")
     check(new.said("collision walk") == ["collision: on, walk (green + white)"] and len(new.frame()) == 3
@@ -562,9 +702,9 @@ def main():
     check(new.frame() == [] and colours() == {DIM_RED: 36, RED: 12},
           "a zone going on and another off: read again at the same eye, their colours swapped")
     check(new.said("collision") == ["collision: off"] and new.frame() == [] and new.debug_lines()[0] == []
-          and new.said("collision") == ON and len(new.frame()) == 5
+          and new.said("collision") == ON and len(new.frame()) == 8
           and new.said("collision") == ["collision: off"] and new.frame() == [] and new.debug_lines()[0] == [],
-          "collision from anomaly: off; again: on (all, its census five lines); again: off")
+          "collision from anomaly: off; again: on (all, its census eight lines); again: off")
 
     # fill: the walk box's twelve faces' triangles and the solid mesh's near two, translucent, under the lines
     check(new.said("collision walk fill") == ["collision: on, walk (green + white), filled"],
@@ -586,7 +726,7 @@ def main():
     new.fills = []
     said, census = new.said("collision fill"), new.frame()
     framed, (draws, _) = len(new.fills), new.debug_lines()
-    check(said == [ON[0] + ", filled"] + HELP and len(census) == 5 and framed == 0 and draws and len(new.fills) == 1,
+    check(said == [ON[0] + ", filled"] + HELP and len(census) == 8 and framed == 0 and draws and len(new.fills) == 1,
           f"collision fill: every group filled, switched from walk ({said}, {len(census)} census lines, "
           f"{framed} fills read, {len(draws)} line draws, {len(new.fills)} fill draws)")
     check(new.said("collision fill") == ["collision: off"] and new.frame() == [] and new.debug_lines()[0] == [],
@@ -600,7 +740,7 @@ def main():
         return len(draws), len(new.fills)
 
     hidden = ["collision: only in private rooms and replays: nothing drawn in this match"]
-    check(new.said("collision fill") == [ON[0] + ", filled"] + HELP and len(new.frame()) == 5
+    check(new.said("collision fill") == [ON[0] + ", filled"] + HELP and len(new.frame()) == 8
           and drawn_now() == (1, 1), "collision fill in the private room's match: filled")
     told = new.options_read(b"")
     census = new.frame()
@@ -611,7 +751,7 @@ def main():
     check(new.options_read(b"") == [] and new.frame() == [] and drawn_now() == (0, 0),
           "another public match's options: nothing told, nothing drawn")
     told = new.options_read(None)
-    check(told == [] and len(new.frame()) == 5 and drawn_now() == (1, 1),
+    check(told == [] and len(new.frame()) == 8 and drawn_now() == (1, 1),
           f"a replay's options (whatever they say): back, filled, its census, nothing told ({told})")
     check(new.options_read(blackout.srpx((8, b"\x01"))) == [] and new.frame() == [] and drawn_now() == (1, 1),
           "a private room's match after the replay: still on, no read again")
@@ -619,6 +759,7 @@ def main():
           "the entry of another value: a public match's, nothing drawn")
     check(new.said("collision fill") == ["collision: off"] and new.frame() == [] and new.debug_lines()[0] == [],
           "collision fill there (what is shown): off, not refused")
+    check_map_points(new)
 
 
 if __name__ == "__main__":

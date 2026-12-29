@@ -258,8 +258,17 @@ differs, faction (`factions_dict`), and the modifiers page's "Can roll" /
 `docs/notes/armour-params.md`. A helmet "flies off" when the headwear edit list
 (`scripts/content-edit/headwear-1.json`, compiled in) rebinds its model.
 `equipment.js` (copied by `build.py`) filters by slot and faction (both kept
-in the address: `?slot=helmet&faction=3`), level and name, sorts, and groups
-by set (a faction's tier: `<family>_<slot>_<tier>` configs) or slot.
+in the address as `?slot=helmet&faction=3`), level and name, sorts, and groups
+by set or slot. The Items and Set bonuses links switch views. Each item card
+names its set and shows the full set bonus, or says None for an unassigned
+piece. Grouping and membership both use the lobby's `ArmourSets::piece`,
+which includes copies and alternate forms.
+
+`/wiki/equipment#armour-sets` lists sets by public equipment level, with jumps
+to each level. The body armour represents the set, with the first piece as a
+fallback. Each required piece has its own lobby picture and links to the item's
+card. A link from a card to `#armour-set-<key>` opens the matching set. Language
+links preserve both kinds of address.
 
 ## Modes
 

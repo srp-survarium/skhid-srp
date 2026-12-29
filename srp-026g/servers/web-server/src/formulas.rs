@@ -367,10 +367,20 @@ fn signed_percent(value: f32) -> String {
     }
 }
 
+/// Stable fragments for calculators, separate from the page's section ids.
+fn calculator_id(fx: &str) -> String {
+    format!("formula-{fx}")
+}
+
+pub(crate) fn calculator_url(lang: Lang, fx: &str) -> String {
+    format!("{PATH}?lang={}#{}", lang.code(), calculator_id(fx))
+}
+
 /// A card: its heading, its plain-words lines (text), an optional table or tiles (markup) and
 /// its live box (`data-fx`, filled by formulas.js), if it has one.
 fn card(title: &str, lines: &[String], extra: &str, fx: Option<&str>) -> String {
-    let mut out = format!("<article class=formula><h3>{}</h3>", escape(title));
+    let id = fx.map_or_else(String::new, |fx| format!(" id=\"{}\"", escape(&calculator_id(fx))));
+    let mut out = format!("<article class=formula{id}><h3>{}</h3>", escape(title));
     for line in lines {
         let _ = write!(out, "<p class=f>{}</p>", escape(line));
     }
@@ -2557,6 +2567,7 @@ mod tests {
                 "zones",
             ] {
                 assert!(page.contains(&format!("data-fx={fx}>")), "{lang:?}: {fx}");
+                assert_eq!(page.matches(&format!("id=\"formula-{fx}\"")).count(), 1, "{lang:?}: {fx}");
             }
             assert!(page.contains("class=formula-trio"));
             // A key left in the page is one of srp's own texts (`client-patches/localization`,

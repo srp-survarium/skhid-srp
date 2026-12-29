@@ -4135,11 +4135,13 @@ st_srp_bonus_tip_stamina_regen	Jak rychle se vrací výdrž
 st_srp_bonus_tip_stopping_power	Jak moc vaše zásahy zpomalují cíl
 st_srp_bonus_tip_sway	Chvění mířidel při míření
 st_srp_bonus_tip_wall_pierce	Jak dobře střely prorazí zdi
+st_srp_bonus_tip_weapon_switch	Jak rychle tasíte a schováváte zbraň
 st_srp_bonus_tip_weight	Kolik předmět váží
 st_srp_bonus_tip_weight_limit	Váha, kterou uneseš bez zpomalení
 st_srp_borderless_hint	Herní okno bez rámečku vyplní celou obrazovku.\n+ Alt+Tab přepne okno bez minimalizace hry\n- Zapněte celou obrazovku a restartujte hru
 st_srp_borderless_option	Bez okrajů
 st_srp_chamber_speed	Rychlost nabití do komory
+st_srp_craft_donor	Dárce
 st_srp_crate_refill_time	Doba doplnění u bedny s municí
 st_srp_crosshair_dynamic	Dynamický zaměřovač
 st_srp_crosshair_hidden	Skrytý zaměřovač
@@ -4429,7 +4431,7 @@ st_srp_form_rpd_bipod_back	Sundat dvojnožku
 st_srp_fullscreen_hint	Hra zabere celou obrazovku.\n+ Často plynulejší snímky a menší zpoždění ovládání\n- Alt+Tab do jiných programů je pomalejší
 st_srp_graphics_preset_hint	Mění několik nastavení grafiky najednou.\n+ Vyšší kvalita zlepší osvětlení a detaily stínů.\n- Může snížit FPS. Jen minimum snižuje detaily v dálce.\nRozlišení, měřítko vykreslování a vyhlazování se nemění.
 st_srp_green_medkit_result	Bez zranění z předávkování
-st_srp_green_medkit_stack	Zelená lékárnička + anestetikum
+st_srp_green_medkit_stack	Ochrana před předávkováním
 st_srp_grenade_throw_time	Doba hodu granátem
 st_srp_grip_slot	Rukojeť
 st_srp_hdr_output	Výstup HDR
@@ -5209,6 +5211,7 @@ st_srp_weapon_stats	Statistiky zbraně
 st_srp_weapon_sway_cycle	Perioda chvění
 st_srp_weapon_sway_horizontal	Vodorovné chvění
 st_srp_weapon_sway_vertical	Svislé chvění
+st_srp_weapon_switch_speed	Rychlost výměny zbraně
 st_srp_weapon_view_heading	Pohled na zbraň
 st_srp_weapon_view_hip	Od boku
 st_srp_weapon_view_iron	Mířidla

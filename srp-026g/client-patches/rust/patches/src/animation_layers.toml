@@ -10,3 +10,18 @@ site = "bone.local_matrix"
 source = "animation_layers_026g.asm"
 symbol = "animation_layers_local_bone_matrix"
 limit = 1024
+
+# The resource cook prepares a bone's track. The same source provides
+# animation_sample_track to the layer loop above.
+[[hook]]
+site = "animation.bake_track"
+source = "animation_tracks_026g.asm"
+symbol = "animation_bake_track"
+limit = 384
+
+# Both passes over the source channel use exactly the same count.
+[[hook]]
+site = "animation.domains_count"
+source = "animation_tracks_026g.asm"
+symbol = "animation_count_domains"
+limit = 160

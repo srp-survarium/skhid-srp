@@ -9,6 +9,7 @@ package survarium.messages
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.DragEvent;
    import scaleform.clik.events.ListEvent;
+   import scaleform.clik.interfaces.IDragSlot;
    import scaleform.clik.interfaces.IListItemRenderer;
    import scaleform.gfx.TextFieldEx;
    import survarium.buttons.CheckBoxValue;
@@ -264,6 +265,19 @@ package survarium.messages
          btnCancel.y = btnAccept.y;
       }
       
+      public function get choosingItems() : Boolean
+      {
+         return parent != null && visible && !this.wheels.visible && !this.dragItemSlot3.visible;
+      }
+
+      // Donor targets the right slot explicitly. A double-click fills the
+      // left one first. Use the same drop and validation as dragging a copy.
+      public function placeItem(item:ItemData, donor:Boolean) : void
+      {
+         var slot:IDragSlot = (donor || this.dragItemSlot1.data ? this.dragItemSlot2 : this.dragItemSlot1) as IDragSlot;
+         slot.handleDropEvent(new DragEvent(DragEvent.DROP,item,null,slot,null));
+      }
+
       private function onPaperDollSlot(event:Event) : void
       {
          var droppedItem:ItemData;
