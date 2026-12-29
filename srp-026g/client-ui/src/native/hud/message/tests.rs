@@ -462,10 +462,7 @@ fn an_empty_text_or_a_zero_that_means_none_is_none() {
     );
     assert_eq!(
         parse("set_context", &[s(""), n(0.), n(1000.)]),
-        Message::Prompt(prompt::Message::Use {
-            text: String::new(),
-            progress: None,
-        })
+        Message::Prompt(prompt::Message::Use(prompt::Line::default()))
     );
     assert_eq!(
         parse("srp_hold_charge", &numbers(&[6., 0.])),

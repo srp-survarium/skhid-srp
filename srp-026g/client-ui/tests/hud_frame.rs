@@ -46,14 +46,10 @@ fn opened() -> Vec<Step> {
     vec![Advance(40)]
 }
 
-/// The boxes of the feed, the chat and the use prompt. Their art fills them
-/// with a black next to nothing, also when they are empty.
+/// The box of the chat. Its art fills it with a black next to nothing, also
+/// when it is empty.
 fn never_empty(screen: (u32, u32)) -> Vec<Region> {
-    vec![
-        hud_area(screen, (End(-256.), 200.), (Start(120.), 300.)),
-        hud_area(screen, (Middle(-275.), 550.), (End(-280.), 135.)),
-        hud_area(screen, (Middle(-50.), 520.), (Middle(-50.), 100.)),
-    ]
+    vec![hud_area(screen, (Middle(-275.), 550.), (End(-280.), 135.))]
 }
 
 /// Everything the frame draws itself, with nothing else open.

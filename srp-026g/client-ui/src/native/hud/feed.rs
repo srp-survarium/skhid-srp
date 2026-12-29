@@ -1,8 +1,17 @@
-//! The kill feed. Not written: HC10.
+//! The kill feed: who killed whom and how, and what became of the
+//! batteries. A row stays for the length of its art's own animation, which
+//! fades it at its end.
 #![forbid(unsafe_code)]
+
+mod row;
+mod sponge;
+
+use super::frame::{Align, Frame, Hang, Slot};
 use super::ids::Side;
 use super::read::{Row, bit, exactly, text, uint};
 use crate::Value;
+use crate::ui::{Clip, Scene};
+use std::collections::VecDeque;
 use ui_model::{Fault, Reply};
 
 /// Whose name it is, which gives its colour.
@@ -100,5 +109,88 @@ impl Message {
             5 => battery(who, Battery::Brought),
             _ => Err(Fault::Argument),
         }
+    }
+}
+
+pub(super) struct Feed {
+    list: Clip,
+    art: row::Art,
+    /// The oldest first, at the top. Each lasts as long as the others, so
+    /// it is always the first that ends.
+    rows: VecDeque<Clip>,
+}
+
+impl Feed {
+    const MOST: usize = 10;
+    const STEP: f64 = 30.;
+    /// A row's last frame, on which nothing is left of it.
+    const END: usize = 119;
+    /// From the top of the screen, until the tasks push the feed down.
+    const TOP: f64 = 120.;
+
+    pub fn new(scene: &Scene<'_>, frame: &mut Frame) -> Reply<Self> {
+        let symbol = scene.symbol("SrvCombatLogList")?;
+        let list = scene.spawn(frame.slot(Slot::Feed), symbol, "list")?;
+        let mut feed = Self {
+            list,
+            art: row::Art::new(scene)?,
+            rows: VecDeque::new(),
+        };
+        // Every kind of row is drawn once now, so that what its art lacks
+        // is found here and not at the first death.
+        for row in row::samples() {
+            feed.handle(scene, &row)?;
+        }
+        feed.new_match(scene)?;
+        Self::hang(scene, frame, Self::TOP)?;
+        Ok(feed)
+    }
+
+    /// So far below the screen's top, by the list's own box: a row with
+    /// long names goes further to the left.
+    pub fn hang(scene: &Scene<'_>, frame: &mut Frame, top: f64) -> Reply<()> {
+        let hang = Hang::Sized {
+            across: Align::End(-56.),
+            down: Align::Start(top),
+            size: (200., 300.),
+        };
+        frame.hang(scene, Slot::Feed, hang)
+    }
+
+    pub fn handle(&mut self, scene: &Scene<'_>, message: &Message) -> Reply<()> {
+        self.rows
+            .push_back(self.art.draw(scene, self.list, message)?);
+        if self.rows.len() > Self::MOST {
+            self.drop_first(scene)?;
+        }
+        self.settle(scene)
+    }
+
+    fn drop_first(&mut self, scene: &Scene<'_>) -> Reply<()> {
+        match self.rows.pop_front() {
+            Some(row) => scene.remove(row),
+            None => Ok(()),
+        }
+    }
+
+    fn settle(&self, scene: &Scene<'_>) -> Reply<()> {
+        self.rows
+            .iter()
+            .enumerate()
+            .try_for_each(|(at, &row)| scene.place_y(row, at as f64 * Self::STEP))
+    }
+
+    pub fn new_match(&mut self, scene: &Scene<'_>) -> Reply<()> {
+        self.rows.drain(..).try_for_each(|row| scene.remove(row))
+    }
+
+    pub fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
+        while let Some(&first) = self.rows.front()
+            && scene.frame(first)? == Self::END
+        {
+            self.drop_first(scene)?;
+            self.settle(scene)?;
+        }
+        Ok(())
     }
 }

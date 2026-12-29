@@ -16,16 +16,12 @@ use std::f64::consts::PI;
 
 const SIZES: [(u32, u32); 3] = [(1280, 720), (1920, 1080), (2560, 1080)];
 
-/// The block at the bottom right, and the ring of the marks without the
-/// boxes of the prompt and the chat, which their art fills with a black
-/// next to nothing.
+/// The block at the bottom right, and the ring of the marks without the box
+/// of the chat, which its art fills with a black next to nothing.
 fn regions(screen: (u32, u32)) -> Vec<Region> {
     let block = hud_area(screen, (End(-380.), 380.), (End(-360.), 360.));
     let ring = hud_area(screen, (Middle(-300.), 600.), (Middle(-300.), 600.));
-    let others = [
-        hud_area(screen, (Middle(-50.), 520.), (Middle(-50.), 100.)),
-        hud_area(screen, (Middle(-275.), 550.), (End(-280.), 135.)),
-    ];
+    let others = [hud_area(screen, (Middle(-275.), 550.), (End(-280.), 135.))];
     let mut regions = within(ring, &around(screen, &others));
     regions.push(block);
     regions
