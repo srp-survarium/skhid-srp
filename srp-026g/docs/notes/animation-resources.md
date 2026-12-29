@@ -95,8 +95,9 @@ from the one to the other any more. Rows and channels are filled up to fours.
 | | the records, one channel's behind the other's |
 | where +0Ch leads | the lists of marks, as the original has them |
 
-The game gives a clip room at 34h bytes behind a multiple of 80h (`managed_allocator_base::allocate` 0x10A240, the granularity
-is set at 0xFCEE7), so +4Ch is on a line of 64 and every array of vectors on 16.
+The game gives a clip room 34h bytes behind a multiple of 80h, counted from where its arena begins (`managed_allocator_base::
+allocate` 0x10A240, the granularity is set at 0xFCEE7). If the arena begins on a line of 64, which was not looked up, +4Ch is on
+one too, and every array of vectors on 16. Nothing but speed hangs on it: the reader takes its numbers wherever they lie.
 
 **How it was chosen.** Counted over the 1,754 clips of the body at 4 random moments each, six channels a bone:
 
@@ -104,10 +105,10 @@ is set at 0xFCEE7), so +4Ch is on a line of 64 and every array of vectors on 16.
 |---|---|---|
 | Lines of 64 bytes a pose and clip | 710 (half of them 718 or more) | 148 (136): the head 2, lone 12, still 27, places and guide 8, records 99 |
 | Bytes of all these clips | 228,085,488 | 192,087,064, that is 0.842 |
-| Bytes of all 2,613 installed clips | 258,209,968 | 220,303,000, that is 0.853. 107 clips grow, the most by 70 KB: nearly every channel of theirs moves |
+| Bytes of all 2,613 installed clips | 258,209,968 | 220,303,000, that is 0.853. 107 clips grow, the most by 70 KB. In the 15 of the body among them nine channels of ten have more than one cubic, in the others one of eight |
 
 - A slot is as short as the guide may be large: 1, 1/2, 1/4 ... slots a frame, the first with which the guide takes an eighth of
-  what the records take. For a body that is mostly two frames. A slot of one frame would save 6 lines of 100 and 25 looks at a
+  what the records take: two frames in 1,135 of the body's 1,754 clips, one in 497. A slot of one frame would save 6 lines of 100 and 25 looks at a
   next record of 57, for 8 in 100 bytes more; of four, 14 lines and 50 looks more for 4 in 100 bytes less.
 - The records of all channels in the order of time would be some 80 lines for 100, but each would have to know where its channel
   goes on: a fifth more bytes of records. Three records and the next knot in a line of 64 would be some 85 (an estimate), for a

@@ -54,8 +54,8 @@ impl Body {
                     children: children.first().map_or(0..0, |&first| first..first + children.len()),
                     parts: if old > count / 2 { 2 } else { 1 },
                     track: old.saturating_sub(1) as u32,
-                    // a third of the bones is what a bullet meets
-                    computed_for: Readers(if old % 3 == 0 { 3 } else { 1 }),
+                    // a bullet meets the spine and the first bone of each limb and finger: a third, with all they hang on
+                    computed_for: Readers(if old <= 5 || (old - 6) % 4 == 0 { 3 } else { 1 }),
                 }
             })
             .collect();
