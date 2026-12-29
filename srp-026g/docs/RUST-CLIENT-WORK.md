@@ -28,7 +28,21 @@ tree, the layout and the measurements are in [the note](notes/spatial-index.md).
 
 ### Checks
 
-CHECKS-PLACEHOLDER
+On 587ef8eec9, each by `tools/check <name>`:
+
+- `cargo:spatial-index` passed (the crate's tests and Clippy with warnings denied).
+- `patches-crate` passed (the patches' tests and Clippy for the game's i686).
+- `model-culling` passed (Unicorn: the scene's own add, update, remove, `select_models`, the
+  frame's `unmove_all` and the destructor in the original executable and the patched build, the
+  moved-only callback, erasure, ordering, growth past the first room, and the tree given back to
+  the game's methods). Its text was not changed: it compares the models each query finds as a
+  set, each object's box and each moved byte after every step.
+- Planted in a copy of the crate, one at a time, and each failed three tests: a group's near
+  corner half a metre short of a plane still sparing its objects that plane; the y and z rows
+  swapped in an object's sum; a group's last object left out of its box.
+- `timing` (ignored by default) gave the figures above through `~/.cache/skhid-heavy/run --measure`;
+  the instruction and cache counts are callgrind's with `--cache-sim=yes`, 600 frames.
+- Not run: the 250 other checks an executable change selects; a game.
 
 ### Handoff
 
