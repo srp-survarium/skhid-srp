@@ -147,6 +147,14 @@ lexeme of the group that has no driver. Ours stops there with a report when that
 not. The sound thing is that the follower keeps its place, as it does everywhere else: `go_on_alone` asks whether the
 leader's record is still the leader's (+A8h), and leaves the seconds as they are when it is not.
 
+## A fault of the original not kept
+
+A lexeme that goes, stands at its clip's end and is in the target again starts anew without the old record, because that
+one stands (0x3A284E). When its weights were changing nothing is said to happen to it now, so nothing sets its movement,
+and the original goes on with what the block had there of an older tree (0x3A5EF7). A clip that moves its object would
+make that jump until the weights rest. Ours sets the movement anew where the clip is. The check mends the original's in
+the same way before it compares.
+
 ## Faults of the original kept
 
 - A target that takes away a speed whose blend has no length is not seen as a change (0x39D579): the old speed

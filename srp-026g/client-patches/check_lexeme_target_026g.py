@@ -24,6 +24,8 @@ up to twenty lexemes. The others have up to six, and what they keep to, and why:
 5. None that goes in step with others ends with its clip (playback 2). No expression says so: 0 of 16,262 recorded ones,
    and the states of a weapon and of a body say 0 or 1. The time of the others is then a dead lexeme's: the original
    reads a record that is another's by then (0x3A014A).
+6. All play forwards (+62h), as every lexeme game code makes says (0x296A5A) and all 32,169 recorded ones do. One that
+   changes its way gets a speed below nought, which is rule 5 of check_lexemes_026g.py.
 
 The original does not come back from a row now and then: it looks for the next event for ever, as in
 check_lexemes_026g.py. Those are counted, not compared, and the built exe must come back from each.
@@ -45,8 +47,8 @@ from check_lexemes_026g import ADVANCE, AT_ONCE, EVEN, SOFT, NEVER, STATE, singl
 
 SET = 0x391860
 #: what stands at EXTRA after the listeners' manager and the log (check_lexemes_026g has them there too)
-MANAGER, RANK, LOG, TIME_DRIVER, WEIGHT_DRIVER, PLACES, NESTED, NUMBERS, ROLES, CLEAN, SUM = (
-    calls.EXTRA + at for at in range(0, 0xB0, 0x10))
+MANAGER, RANK, LOG, TIME_DRIVER, WEIGHT_DRIVER, PLACES, NESTED, NUMBERS, ROLES, CLEAN, SUM, BEGUN = (
+    calls.EXTRA + at for at in range(0, 0xC0, 0x10))
 HEAP_SIZE, LOG_SIZE = 0x40000, 0x1000
 #: a player's animation, past the heap; its two blocks, and where what is not they starts
 PLAYER = calls.BEYOND + HEAP_SIZE
@@ -89,7 +91,7 @@ class Part:
         self.repeats_from = rng.randrange(count)
         self.object = rng.choice(OBJECTS[:1] * 4 + OBJECTS[1:])
         self.layer, self.parts, self.id = rng.randrange(3), rng.randrange(4), rng.choice((0, 0, 0, 1, 2, 130))
-        self.heard, self.moves = rng.choice((1, 1, 1, 0)), rng.choice((0, 0, 0xFF))
+        self.heard, self.moves = rng.choice((1, 1, 1, 0)), rng.choice((0, 0, 1))
         self.weight_group = rng.choice((0, 0, 1, 1, NEVER))
         self.weighed, self.driven = rng.random() < 0.08, step is None and rng.random() < 0.08
 
@@ -104,13 +106,12 @@ class Part:
 class Played:
     """A lexeme of one mix: a part with its weights, its speed, its blends and where it starts."""
 
-    def __init__(self, rng, part, blends, odd):
+    def __init__(self, rng, part, blends):
         self.part = part
         self.comes, self.goes = rng.choice(blends), rng.choice(blends)
         self.speed = rng.choice((1.0, 1.0, 0.0, 0.5, 2.0, single(rng.uniform(0.1, 3))))
         self.speed_blend = rng.choice(blends[:1] * 2 + blends)
         self.overrides = rng.random() < 0.12
-        self.forwards = 0 if odd and rng.random() < 0.3 else 1
         self.interval = rng.randrange(len(part.intervals)) if rng.random() < 0.2 else 0
         length = part.intervals[self.interval][2]
         self.seconds = single(length * rng.random()) if self.overrides or rng.random() < 0.15 else 0.0
@@ -132,9 +133,9 @@ class Played:
 class Mix:
     """What is to play."""
 
-    def __init__(self, rng, parts, clips, blends, rank, two=None, odd=False):
+    def __init__(self, rng, parts, clips, blends, rank, two=None):
         chosen = rng.sample(parts, rng.randint(1, min(len(parts), rng.choice((2, 4, 6)))))
-        played = [Played(rng, part, blends, odd) for part in chosen]
+        played = [Played(rng, part, blends) for part in chosen]
         for step in (0, 1):
             group = [one for one in played if one.part.group == step]
             for one in group[1:]:
@@ -176,7 +177,7 @@ class Mix:
                 _3C=at.get(one.time_leader, 0), _40=at.get(one.weight_leader, 0), _50=one.user, _54=len(part.intervals),
                 _58=one.interval, _5C=word(one.seconds), _60=part.repeats_from, _64=word(one.speed), _68=part.playback,
                 _6C=NEVER if part.group is None else part.group, _70=part.weight_group, _74=part.layer, _78=part.parts,
-                _7C=part.id | one.overrides << 8 | one.forwards << 16 | part.heard << 24, _80=part.moves, _84=buffer, _88=1))
+                _7C=part.id | one.overrides << 8 | 1 << 16 | part.heard << 24, _80=part.moves, _84=buffer, _88=1))
             for weight, blend in one.weights:
                 here = node(PRODUCT, struct.pack("<2I", here, node(WEIGHT, struct.pack("<I2f", blend.at, weight, weight))))
             said.append(here)
@@ -238,8 +239,8 @@ class Stage:
             heard = program.put(lexemes.listener(rng, self, n, 0)[:0x20])
             program.call(lexemes.SUBSCRIBE, program.put(name + b"\0"), heard, 0x100 + n, program.put(bytes(4)), 0, esi=PLAYER)
 
-    def mix(self, odd=False):
-        mix = Mix(self.rng, self.parts, self.clips, self.blends, rank_of, self.two, odd)
+    def mix(self):
+        mix = Mix(self.rng, self.parts, self.clips, self.blends, rank_of, self.two)
         self.two = {one.part: one.like for one in mix.lexemes if len(one.weights) > 1}
         return mix
 
@@ -277,7 +278,7 @@ def mixes(rng):
     count = rng.choice((2, 3, 4))
     for n in range(count):
         same = n and rng.random() < 0.15
-        mix = mix if same else stage.mix(odd=n == count - 1)
+        mix = mix if same else stage.mix()
         stage.give(mix.put(program))
         for _ in range(rng.choice((1, 1, 2))):
             stage.play(rng.choice((0, 1, 16, 33, 50, 50, 100, 170, 240, 400)))
@@ -401,6 +402,8 @@ CHECK = Check(
     told=1.0,
     untold=frozenset(int(at, 16) for ats in UNTOLD.values() for at in ats.split()),
     endless=True,
+    # a lexeme that came back to where it stands: what the original leaves in its record is what the memory had
+    patched=((0x3A5EF5, bytes.fromhex("85d2740b8b4724"), b"\xE9" + struct.pack("<i", BEGUN - 0x3A5EFA) + b"\x66\x90"),),
     # the log's lines of a tree with two weights
     both=((0x111860, b"\x31\xC0\xC3"),),
     setup=f"""
@@ -415,7 +418,7 @@ CHECK = Check(
     room=HEAP_SIZE + PLAYER_SIZE,
     extra="".join(f"times {0x10 * n:#x} - ($ - $$ - {calls.EXTRA - calls.DATA:#x}) db 0\n{line}\n" for n, line in enumerate((
         "    dd 0, heard", "    dd 0, rank", "    dd 0, 0, 0", "    jmp time_driver", "    jmp weight_driver", "    dd 0, places",
-        "    dd 0, nested", "    dd 0, numbers", "    dd 0, roles", "    jmp clean", "    jmp sum"))) + f"""
+        "    dd 0, nested", "    dd 0, numbers", "    dd 0, roles", "    jmp clean", "    jmp sum", "    jmp begun"))) + f"""
 into_log:                               ; ecx words from esi, if there is room
     mov edi, [{LOG}]
     lea eax, [edi + ecx * 4]
@@ -524,6 +527,18 @@ roles:                                  ; (the functor, a delegate): its number 
     mov eax, [eax]
     shr eax, 4
     ret
+begun:                                  ; a record has begun, in edi's lexeme, by a record in edx or none
+    test edx, edx
+    jz .alone
+    mov eax, [edi + 24h]
+    jmp 3A5EFCh
+.alone:
+    cmp word [ebp - 1Ch], 0
+    jne .set
+    mov ecx, edi
+    call 39F450h                        ; nothing is about to happen to it, so its movement is set anew here
+.set:
+    jmp 3A5F04h
 clean:                                  ; the other block filled, if no tree plays on in it further out
     push edi
     mov edi, {PLAYER}
@@ -573,13 +588,20 @@ unread:                                 ; what nobody reads in the records of th
 .next:
     add edx, {STATE:#x}
     jmp .record
-.gone:                                  ; and the records of those that left, up to the queue
+.gone:                                  ; and the records of those that left, and their places in the queue
+    mov ebx, [{PLAYER + 0xE100}]
     mov edi, edx
-    mov ecx, [{PLAYER + 0xE100}]
-    mov ecx, [ecx + 14h]
+    mov ecx, [ebx + 14h]
     sub ecx, edi
     shr ecx, 2
     xor eax, eax
+    rep stosd
+    mov edi, [ebx + 20h]
+    shl edi, 2
+    add edi, [ebx + 14h]
+    mov ecx, [ebx + 18h]
+    sub ecx, edi
+    shr ecx, 2
     rep stosd
 .done:
     pop ebx

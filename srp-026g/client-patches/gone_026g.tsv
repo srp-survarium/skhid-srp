@@ -574,8 +574,7 @@ from	to	functions	what
 0x39b920	0x39bc30	8	stlp_std::priv::__unguarded_linear_insert<vostok::animation::mixing::animated_object_holder *,vostok::animation::mixing::animated_object_holder,vostok::animation::mixing::animated_object_id_predicate>
 0x39bd50	0x39c160	8	-
 0x39c270	0x39c420	4	-
-0x39c4a0	0x39c783	3	vostok::animation::mixing::n_ary_tree::find_matching_animation; vostok::animation::mixing::n_ary_tree_animation_node_comparer::compare_intervals; vostok::animation::mixing::n_ary_tree_comparer::increase_buffer_size
-0x39c790	0x39ed0c	41	vostok::animation::mixing::n_ary_tree_comparer::process_interpolators; vostok::animation::mixing::n_ary_tree_comparer::new_time_scale; vostok::animation::mixing::n_ary_tree_comparer::new_animation; 22 more named
+0x39c4a0	0x39ed0c	45	vostok::animation::mixing::n_ary_tree::find_matching_animation; vostok::animation::mixing::n_ary_tree_animation_node_comparer::compare_intervals; vostok::animation::mixing::n_ary_tree_comparer::increase_buffer_size; 26 more named
 0x39ed10	0x39edd8	0	-
 0x39f360	0x39f449	0	-
 0x39f450	0x39f6e1	1	vostok::animation::mixing::n_ary_tree::set_object_transform

@@ -515,8 +515,16 @@ impl<'t, T: Mix, K: Fn(ObjectId) -> u32> Transition<'t, T, K> {
                 told: self.told(lexeme, asked),
             };
             new.begin(lexeme, begins);
-            if let Some(from) = start.from {
-                new.move_on_from(lexeme, from);
+            match start.from {
+                Some(from) => new.move_on_from(lexeme, from),
+                // It came back to where it stands, and its weights change already: nothing is about to set it anew. The
+                // original leaves it what an older tree had there.
+                None if start.what == Happens(0) => {
+                    let mut record = lexeme.record();
+                    record.move_anew(lexeme);
+                    lexeme.set_record(record);
+                }
+                None => {}
             }
         }
     }
