@@ -9,9 +9,12 @@
 mod controller;
 pub use controller::Controller;
 
+pub mod choice;
 pub mod kit;
+pub mod languages;
 pub mod performance;
 pub mod range;
+pub mod settings;
 pub mod slots;
 
 /// Per-lobby controllers own the state that outlives a particular

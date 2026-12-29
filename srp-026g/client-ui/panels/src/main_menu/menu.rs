@@ -1349,8 +1349,9 @@ pub mod option_slider {
 
 pub mod settings {
     use super::*;
+    use ui_model::settings::{Binding, Edit, Settings, Tab};
     pub const SETTINGS: Panel = Panel {
-        name: "survarium.menu.Settings",
+        name: Controller::SETTINGS,
         base: "scaleform.clik.core.UIComponent",
         interfaces: &[],
         shared: &[
@@ -1360,7 +1361,6 @@ pub mod settings {
             Field("MAP_OPTIONS", Kind::Reference),
             Field("RESTART_GAP", Kind::Number),
             Method("get_label", get_label),
-            Field("INVERTED", Kind::Reference),
             Field("VOICE_GAP", Kind::Number),
             Field("GAME_LIST_GAP", Kind::Number),
             Field("LEFT_COLUMN_END", Kind::Number),
@@ -1368,18 +1368,13 @@ pub mod settings {
             Field("GROUP_GAP", Kind::Number),
         ],
         instance: &[
-            Field("_ignoreChange", Kind::Boolean),
             Field("_lastIndex", Kind::Uint),
-            Field("_changes", Kind::Int),
-            Field("_changed", Kind::Reference),
             Field("_elements", Kind::Reference),
             Field("_setters", Kind::Reference),
             Field("_keys", Kind::Reference),
             Field("_content", Kind::Reference),
             Field("_labels", Kind::Reference),
-            Field("_content_values", Kind::Reference),
             Field("_labels_map", Kind::Reference),
-            Field("_element_map", Kind::Reference),
             Field("_tabs_map", Kind::Reference),
             Field("tabs", Kind::Reference),
             Field("textFieldLabel", Kind::Reference),
@@ -1470,12 +1465,10 @@ pub mod settings {
             Method("onCheckSelect", on_check_select),
             Method("checkChanged", check_changed),
             Method("checkButtons", check_buttons),
-            Method("update_value", update_value),
             Method("update_values", update_values),
             Method("contre_pass_hide", contre_pass_hide),
             Method("contre_pass", contre_pass),
             Method("takeAction", take_action),
-            Method("endRender", end_render),
             Method("onRenderValues", on_render_values),
         ],
         start: Some(init_shared),
@@ -1512,96 +1505,106 @@ pub mod settings {
         Ok(Undefined)
     }
 
-    fn set_data_provider(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let tab_index = Number(f64::from(u.int(Value::arg(args, 0)) as u32));
-        let element_id = Number(f64::from(u.int(Value::arg(args, 1)) as u32));
-        let items = Value::arg(args, 2);
+    fn tab(u: &dyn Ui, value: Value) -> Option<Tab> {
+        if value.missing() {
+            return None;
+        }
+        let index = u.number(value);
+        (index == f64::from(index as i32))
+            .then(|| Tab::parse(index as i32))
+            .flatten()
+    }
 
-        if !(u.truth(items)) {
+    fn selected_tab(u: &dyn Ui, this: Value) -> Reply<Option<Tab>> {
+        Ok(tab(u, u.path(this, &["tabs", "selectedIndex"])?))
+    }
+
+    fn binding(u: &dyn Ui, page: Tab, value: Value) -> Option<Binding> {
+        if value.missing() {
+            return None;
+        }
+        let index = u.number(value);
+        if index != index as usize as f64 {
+            return None;
+        }
+        page.get(index as usize)
+    }
+
+    fn target(u: &dyn Ui, this: Value, binding: Binding) -> Reply {
+        u.get(u.get(this, "settings_content")?, binding.name())
+    }
+
+    fn set_data_provider(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
+        let [page, position, items, ..] = args else {
+            return Ok(Undefined);
+        };
+        if items.missing() {
             return Ok(Undefined);
         }
-        let control = u.at(
-            u.get(this, "settings_content")?,
-            u.at(u.at(u.get(this, "_element_map")?, tab_index)?, element_id)?,
-        )?;
-        if !(u.truth(control)) {
+        let Some(binding) = tab(u, *page).and_then(|t| binding(u, t, *position)) else {
             return Ok(Undefined);
+        };
+        let control = target(u, this, binding)?;
+        if !control.missing() {
+            let provider = u.construct(u.class("scaleform.clik.data.DataProvider")?, &[*items])?;
+            u.set(control, "dataProvider", provider)?;
         }
-        u.set(
-            control,
-            "dataProvider",
-            u.construct(u.class("scaleform.clik.data.DataProvider")?, &[items])?,
-        )?;
         Ok(Undefined)
     }
 
     fn set_value(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let tab_index = Number(f64::from(u.int(Value::arg(args, 0)) as u32));
-        let element_id = Number(f64::from(u.int(Value::arg(args, 1)) as u32));
-        let value = Number(u.number(Value::arg(args, 2)));
-        let is_baseline = Flag(u.truth(args.get(3).copied().unwrap_or(Flag(true))));
-        let control: Value;
-        u.put(
-            u.at(u.get(this, "_content_values")?, tab_index)?,
-            element_id,
-            value,
-        )?;
-        if u.truth(is_baseline) {
-            u.set(this, "_ignoreChange", Flag(true))?;
-            control = u.at(
-                u.get(this, "settings_content")?,
-                u.at(u.at(u.get(this, "_element_map")?, tab_index)?, element_id)?,
-            )?;
-            u.put(u.get(this, "_elements")?, control, value)?;
+        let [page, position, value, ..] = args else {
+            return Ok(Undefined);
+        };
+        let Some(page) = tab(u, *page) else {
+            return Ok(Undefined);
+        };
+        let Some(row) = binding(u, page, *position) else {
+            return Ok(Undefined);
+        };
+        let model = u.controller(this)?;
+        let state = model.settings()?;
+        state.remember(row, *value);
+        if Some(page) == selected_tab(u, this)? {
+            let baseline = args.get(3).is_none_or(|v| u.truth(*v));
+            install_value(u, this, state, row, baseline)?;
+            finish_values(u, this)?;
         }
-        u.send(this, "update_value", &[tab_index, element_id, is_baseline])?;
-        u.send(
-            this,
-            "addEventListener",
-            &[
-                u.get(u.class("Event")?, "RENDER")?,
-                u.get(this, "endRender")?,
-            ],
-        )?;
         Ok(Undefined)
     }
 
     fn set_values(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let tab_index = Number(f64::from(u.int(Value::arg(args, 0)) as u32));
-        let values = Value::arg(args, 1);
-        let is_baseline = Flag(u.truth(args.get(2).copied().unwrap_or(Flag(true))));
-
-        let mut control: Value;
-        if !(u.truth(values)) {
+        let [page, values, ..] = args else {
+            return Ok(Undefined);
+        };
+        let Some(page) = tab(u, *page) else {
+            return Ok(Undefined);
+        };
+        if values.missing() {
             return Ok(Undefined);
         }
-        let mut i = Number(0.0);
-
-        while u.compare(i, u.get(values, "length")?, Comparison::Less) {
-            u.iteration()?;
-            u.put(
-                u.at(u.get(this, "_content_values")?, tab_index)?,
-                u.get(u.at(values, i)?, "id")?,
-                u.get(u.at(values, i)?, "value")?,
-            )?;
-            if u.truth(is_baseline) {
-                control = u.at(
-                    u.get(this, "settings_content")?,
-                    u.at(
-                        u.at(u.get(this, "_element_map")?, tab_index)?,
-                        u.get(u.at(values, i)?, "id")?,
-                    )?,
-                )?;
-                u.put(
-                    u.get(this, "_elements")?,
-                    control,
-                    u.get(u.at(values, i)?, "value")?,
-                )?;
+        let model = u.controller(this)?;
+        let state = model.settings()?;
+        // A sparse answer only installs its own rows. Replaying all cached
+        // values here would silently restore another control being edited.
+        let mut rows = Vec::new();
+        for entry in u.elements(*values)? {
+            if entry.missing() {
+                continue;
             }
-            i = Number(f64::from(u.int(Number((u.number(i)) + 1.0)) as u32));
+            if let Some(row) = binding(u, page, u.get(entry, "id")?) {
+                state.remember(row, u.get(entry, "value")?);
+                if !rows.contains(&row) {
+                    rows.push(row);
+                }
+            }
         }
-        if u.equals(u.path(this, &["tabs", "selectedIndex"])?, tab_index) {
-            u.send(this, "update_values", &[tab_index, is_baseline])?;
+        if Some(page) == selected_tab(u, this)? {
+            let baseline = args.get(2).is_none_or(|v| u.truth(*v));
+            for row in rows {
+                install_value(u, this, state, row, baseline)?;
+            }
+            finish_values(u, this)?;
         }
         Ok(Undefined)
     }
@@ -1648,18 +1651,8 @@ pub mod settings {
                 i = Number(f64::from(u.int(Number((u.number(i)) + 1.0)) as u32));
             }
         }
-        if !(u.truth(is_default)) {
-            u.set(
-                u.get(this, "btn_cancel")?,
-                "label",
-                u.get(this, "_cancelLabel")?,
-            )?;
-            u.set(u.get(this, "btn_accept")?, "enabled", Flag(true))?;
-            u.set(
-                this,
-                "_changes",
-                u.plus(u.get(this, "_changes")?, Number(1.0)),
-            )?;
+        if !u.truth(is_default) {
+            set_changed(u, this, u.get(this, "_keysWindow")?, true)?;
         }
         if u.truth(u.path(this, &["settings_content", "keysLobby"])?) {
             u.send(
@@ -1702,7 +1695,12 @@ pub mod settings {
 
     fn set_language(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let values = Value::arg(args, 0);
-        u.send(u.get(this, "_language")?, "answer", &[values])?;
+        let note = u.send(u.get(this, "_language")?, "answer", &[values])?;
+        // Both replies contain the shared restart text. Language can
+        // arrive before the full set of HUD labels on first opening.
+        if !note.missing() && !u.label(note).is_empty() {
+            u.send(this, "restartText", &[note])?;
+        }
         u.send(this, "languageChanged", &[Null])?;
         u.send(this, "showRestart", &[])?;
         u.send(this, "layoutGameplay", &[])?;
@@ -2042,23 +2040,11 @@ pub mod settings {
 
     fn flip(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
         let control = Value::arg(args, 0);
-        let value = Value::arg(args, 1);
-
-        let on = Flag(u.truth(value));
-        Ok(Flag(u.truth(
-            if !u.equals(
-                u.send(
-                    u.get(u.class("survarium.menu.Settings")?, "INVERTED")?,
-                    "indexOf",
-                    &[u.get(control, "name")?],
-                )?,
-                Number(-1.0),
-            ) {
-                Flag(!(u.truth(on)))
-            } else {
-                on
-            },
-        )))
+        let on = u.truth(Value::arg(args, 1));
+        // The game setting means show quest progress, the checkbox Hide quests.
+        Ok(Flag(
+            on ^ (u.get(control, "name")? == u.text("_setter_static_show_quests")),
+        ))
     }
 
     fn select_index(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
@@ -2365,188 +2351,130 @@ pub mod settings {
         Ok(Undefined)
     }
 
-    fn on_accept(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        let mut control: Value;
-        let mut element_index: Value;
-        let mut new_value = Null;
-        {
-            let iteration_values = u.get(this, "_changed")?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                control = key_of;
-                if u.truth(u.at(u.get(this, "_changed")?, control)?) {
-                    u.put(u.get(this, "_changed")?, control, Number(0.0))?;
-                    if u.equals(control, u.path(this, &["_language", "menu"])?) {
-                        u.send(u.get(this, "_language")?, "save", &[])?;
-                    } else if u.equals(control, u.path(this, &["_crosshair", "menu"])?) {
-                        u.send(u.get(this, "_crosshair")?, "save", &[])?;
-                    } else if u.equals(control, u.path(this, &["_hitMarkers", "menu"])?) {
-                        u.send(u.get(this, "_hitMarkers")?, "save", &[])?;
-                    } else if u.equals(control, u.path(this, &["_fov", "slider"])?) {
-                        u.send(u.get(this, "_fov")?, "save", &[])?;
-                    } else if u.equals(control, u.path(this, &["_holdTime", "slider"])?) {
-                        u.send(u.get(this, "_holdTime")?, "save", &[])?;
-                    } else if !u.send(this, "aimOf", &[control])?.missing() {
-                        u.send(u.send(this, "aimOf", &[control])?, "save", &[])?;
-                    } else if u.compare(
-                        u.send(
-                            u.path(this, &["_accel", "controls"])?,
-                            "indexOf",
-                            &[control],
-                        )?,
-                        Number(0.0),
-                        Comparison::GreaterEqual,
-                    ) {
-                        u.send(u.get(this, "_accel")?, "save", &[])?;
-                    } else if u.compare(
-                        u.send(
-                            u.path(this, &["_weaponView", "controls"])?,
-                            "indexOf",
-                            &[control],
-                        )?,
-                        Number(0.0),
-                        Comparison::GreaterEqual,
-                    ) {
-                        u.send(u.get(this, "_weaponView")?, "save", &[])?;
-                    } else if (u.equals(control, u.path(this, &["_mouse", "check", "box"])?))
-                        || (u.equals(control, u.path(this, &["_mouse", "slider"])?))
-                    {
-                        u.send(u.get(this, "_mouse")?, "save", &[])?;
-                    } else if u.equals(control, u.path(this, &["_renderer", "menu"])?) {
-                        u.send(u.get(this, "_renderer")?, "save", &[])?;
-                    } else if u.equals(control, u.path(this, &["_microphone", "menu"])?) {
-                        u.send(u.get(this, "_microphone")?, "save", &[])?;
-                    } else if !u.send(this, "checkOf", &[control])?.missing() {
-                        u.send(u.send(this, "checkOf", &[control])?, "save", &[])?;
-                    }
-                    element_index = Number(f64::from(u.int(u.send(
-                        u.at(
-                            u.get(this, "_element_map")?,
-                            u.path(this, &["tabs", "selectedIndex"])?,
-                        )?,
-                        "indexOf",
-                        &[u.get(control, "name")?],
-                    )?)));
-                    if !u.equals(element_index, Number(-1.0)) {
-                        if ((u.is(control, u.class("survarium.menu.OptionSlider")?))
-                            || (u.is(control, u.class("scaleform.clik.controls.OptionStepper")?)))
-                            || (u.is(control, u.class("scaleform.clik.controls.DropdownMenu")?))
-                        {
-                            new_value = u.get(control, "selectedIndex")?;
-                        } else if u.is(control, u.class("survarium.buttons.CheckBoxMultiline")?) {
-                            new_value = Number(f64::from(u.int(u.send(
-                                this,
-                                "flip",
-                                &[control, u.get(control, "selected")?],
-                            )?) as u32));
-                        } else if (false)
-                            || (u.is(
-                                control,
-                                u.class("scaleform.clik.controls.ListItemRenderer")?,
-                            ))
-                        {
-                            new_value = u.path(control, &["data", "key"])?;
-                        }
-                        if u.truth(u.at(
-                            u.get(this, "_content_values")?,
-                            u.path(this, &["tabs", "selectedIndex"])?,
-                        )?) {
-                            u.put(
-                                u.at(
-                                    u.get(this, "_content_values")?,
-                                    u.path(this, &["tabs", "selectedIndex"])?,
-                                )?,
-                                element_index,
-                                new_value,
-                            )?;
-                        }
-                    }
-                }
+    // Each named option owns its pending value. Several display
+    // controls can belong to the same option (e.g. acceleration).
+    fn option_owner(u: &dyn Ui, this: Value, control: Value) -> Reply {
+        for (field, child) in [
+            ("_language", "menu"),
+            ("_crosshair", "menu"),
+            ("_hitMarkers", "menu"),
+            ("_fov", "slider"),
+            ("_holdTime", "slider"),
+            ("_renderer", "menu"),
+            ("_microphone", "menu"),
+        ] {
+            let item = u.get(this, field)?;
+            if !item.missing() && u.get(item, child)? == control {
+                return Ok(item);
             }
         }
-        u.set(this, "_changes", Number(0.0))?;
+        let aim = aim_of(u, this, &[control])?;
+        if !aim.missing() {
+            return Ok(aim);
+        }
+        for field in ["_accel", "_weaponView"] {
+            let item = u.get(this, field)?;
+            if u.elements(u.get(item, "controls")?)?.contains(&control) {
+                return Ok(item);
+            }
+        }
+        let mouse = u.get(this, "_mouse")?;
+        if u.path(mouse, &["check", "box"])? == control || u.get(mouse, "slider")? == control {
+            return Ok(mouse);
+        }
+        check_of(u, this, &[control])
+    }
+
+    fn on_accept(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
+        let native = u.controller(this)?;
+        let state = native.settings()?;
+        let tab = selected_tab(u, this)?;
+        let mut owners = Vec::new();
+        // Clear all pending entries before calling out to the game.
+        // Replies, including those nested within Apply, can change the
+        // controls and must not be overwritten by the rest of this batch.
+        for id in state.take_changes() {
+            let control = Object(id);
+            let owner = option_owner(u, this, control)?;
+            if !owner.missing() {
+                if !owners.contains(&owner) {
+                    owners.push(owner);
+                }
+            } else if let Some(page) = tab
+                && let Some(binding) = page.named(&u.label(u.get(control, "name")?))
+            {
+                let value = if is_indexed(u, control)? {
+                    u.get(control, "selectedIndex")?
+                } else if u.is(control, u.class("survarium.buttons.CheckBoxMultiline")?) {
+                    Number(
+                        u.int(u.send(this, "flip", &[control, u.get(control, "selected")?])?)
+                            as f64,
+                    )
+                } else if u.is(
+                    control,
+                    u.class("scaleform.clik.controls.ListItemRenderer")?,
+                ) {
+                    u.path(control, &["data", "key"])?
+                } else {
+                    continue;
+                };
+                state.remember(binding, value);
+            }
+        }
+
         u.set(u.get(this, "btn_accept")?, "enabled", Flag(false))?;
         u.set(
             u.get(this, "btn_cancel")?,
             "label",
             u.get(this, "_exitLabel")?,
         )?;
+        for owner in owners {
+            u.send(owner, "save", &[])?;
+        }
         u.send(this, "showRestart", &[])?;
-        if !u.equals(u.path(this, &["tabs", "selectedIndex"])?, Number(-1.0)) {
-            u.send(
-                this,
-                "update_values",
-                &[u.path(this, &["tabs", "selectedIndex"])?],
-            )?;
+        // Named options can bind before the game publishes the tabs.
+        // Only a selected tab has indexed stock values to commit.
+        if let Some(tab) = tab {
+            update_values(u, this, &[tab.value()])?;
             u.send(
                 u.class("ExternalInterface")?,
                 "call",
-                &[
-                    u.text("accept_changes"),
-                    u.path(this, &["tabs", "selectedIndex"])?,
-                ],
+                &[u.text("accept_changes"), tab.value()],
             )?;
         }
         Ok(Undefined)
     }
 
-    fn on_cancel(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let event = Value::arg(args, 0);
-        let mut control: Value;
-        let mut option: Value;
-        let mut aim: Value;
-        if !(u.truth(u.get(this, "_changes")?)) {
-            u.send(this, "onExit", &[event])?;
-        }
-        {
-            let iteration_values = u.get(this, "_changed")?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                control = key_of;
-                u.put(u.get(this, "_changed")?, control, Number(0.0))?;
-            }
-        }
+    fn revert_options(u: &dyn Ui, this: Value) -> Reply {
         u.send(u.get(this, "_language")?, "revert", &[])?;
-        {
-            let iteration_values = u.send(this, "checkOptions", &[])?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                option = u.at(iteration_values, key_of)?;
-                u.send(option, "revert", &[])?;
-            }
+        for option in u.elements(check_options(u, this, &[])?)? {
+            u.send(option, "revert", &[])?;
         }
-        u.send(u.get(this, "_crosshair")?, "revert", &[])?;
-        u.send(u.get(this, "_hitMarkers")?, "revert", &[])?;
-        u.send(u.get(this, "_mouse")?, "revert", &[])?;
-        u.send(u.get(this, "_fov")?, "revert", &[])?;
-        u.send(u.get(this, "_holdTime")?, "revert", &[])?;
-        {
-            let iteration_values = u.get(this, "_aims")?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                aim = u.at(iteration_values, key_of)?;
-                u.send(aim, "revert", &[])?;
-            }
+        for field in ["_crosshair", "_hitMarkers", "_mouse", "_fov", "_holdTime"] {
+            u.send(u.get(this, field)?, "revert", &[])?;
         }
-        u.send(u.get(this, "_accel")?, "revert", &[])?;
-        u.send(u.get(this, "_weaponView")?, "revert", &[])?;
-        u.send(u.get(this, "_renderer")?, "revert", &[])?;
-        u.send(u.get(this, "_microphone")?, "revert", &[])?;
-        u.set(u.get(this, "btn_accept")?, "enabled", Flag(false))?;
-        u.set(
-            u.get(this, "btn_cancel")?,
-            "label",
-            u.get(this, "_exitLabel")?,
-        )?;
-        u.set(this, "_changes", Number(0.0))?;
-        u.send(
-            u.class("ExternalInterface")?,
-            "call",
-            &[
-                u.text("cancel_changes"),
-                u.path(this, &["tabs", "selectedIndex"])?,
-            ],
-        )?;
+        for aim in u.elements(u.get(this, "_aims")?)? {
+            u.send(aim, "revert", &[])?;
+        }
+        for field in ["_accel", "_weaponView", "_renderer", "_microphone"] {
+            u.send(u.get(this, field)?, "revert", &[])?;
+        }
+        u.controller(this)?.settings()?.take_changes();
+        check_buttons(u, this, &[])
+    }
+
+    fn on_cancel(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
+        if !u.controller(this)?.settings()?.pending() {
+            on_exit(u, this, args)?;
+        }
+        revert_options(u, this)?;
+        if let Some(tab) = selected_tab(u, this)? {
+            u.send(
+                u.class("ExternalInterface")?,
+                "call",
+                &[u.text("cancel_changes"), tab.value()],
+            )?;
+        }
         Ok(Undefined)
     }
 
@@ -2658,7 +2586,6 @@ pub mod settings {
             Number(3.0),
             u.list(&[u.text("s_sound_volume"), u.text("s_voice_chat")]),
         )?;
-        u.set(this, "_changes", Number(0.0))?;
         u.send(
             u.get(this, "btn_close")?,
             "addEventListener",
@@ -2673,79 +2600,6 @@ pub mod settings {
             u.get(this, "btn_accept")?,
             "addEventListener",
             &[u.text("buttonClick"), u.get(this, "onAccept")?],
-        )?;
-        u.put(
-            u.get(this, "_element_map")?,
-            Number(0.0),
-            u.list(&[
-                u.text("_setter_invite"),
-                u.text("_setter_message"),
-                u.text("_set_censure"),
-                u.text("_only_friends"),
-                u.text("_no_in_batle"),
-                u.text("_hide_spam"),
-                u.text("theCross"),
-                u.text("_setter_static_cross"),
-                u.text("_setter_static_minimap"),
-                u.text("_setter_static_minimap_position"),
-                u.text("_setter_static_show_quests"),
-                u.text("_slider_quest_alpha"),
-                u.text("_setter_static_use_seed"),
-                u.text("_upload_speed"),
-                u.text("_setter_kill_cross"),
-                u.text("_setter_static_allow_statistics"),
-            ]),
-        )?;
-        u.put(
-            u.get(this, "_element_map")?,
-            Number(1.0),
-            u.list(&[
-                u.text("_setter_inverse_mouse"),
-                u.text("_slider_mouse_sens"),
-                u.text("_default_button"),
-                u.text("keysLobby"),
-                u.text("keysChat"),
-                u.text("keysGame"),
-            ]),
-        )?;
-        u.put(
-            u.get(this, "_element_map")?,
-            Number(2.0),
-            u.list(&[
-                u.text("_select_monitor"),
-                u.text("_fscr_resolution"),
-                u.text("_fullscreen"),
-                u.text("_vsync"),
-                u.text("_antialias"),
-                u.text("_filtering"),
-                u.text("gamma_option"),
-                u.text(""),
-                u.text("_overall_graphics"),
-                u.text("_texture_q"),
-                u.text("_geometry_q"),
-                u.text("_shadow_q"),
-                u.text("_lighting_q"),
-                u.text("_water_q"),
-                u.text("_decorations"),
-                u.text("_post_process"),
-                u.text("_ao_q"),
-                u.text("_particples_q"),
-                u.text("_motion_blur"),
-                u.text("_distance_detail"),
-            ]),
-        )?;
-        u.put(
-            u.get(this, "_element_map")?,
-            Number(3.0),
-            u.list(&[
-                u.text("_total_volume"),
-                u.text("_game_volume"),
-                u.text("_sound_volume"),
-                u.text("_sound_сhat"),
-                u.text("_use_mik"),
-                u.text("_mic_sens"),
-                u.text("_ptt"),
-            ]),
         )?;
         u.set(
             this,
@@ -2791,7 +2645,6 @@ pub mod settings {
             for key_of in u.keys(iteration_values)? {
                 u.iteration()?;
                 option = u.at(iteration_values, key_of)?;
-                u.put(u.get(this, "_changed")?, u.get(option, "box")?, Number(0.0))?;
                 u.send(
                     u.get(option, "box")?,
                     "addEventListener",
@@ -2810,11 +2663,6 @@ pub mod settings {
                 &[u.get(this, "settings_content")?],
             )?,
         )?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_crosshair", "menu"])?,
-            Number(0.0),
-        )?;
         u.send(
             u.path(this, &["_crosshair", "menu"])?,
             "addEventListener",
@@ -2827,11 +2675,6 @@ pub mod settings {
                 u.class("SrpHitMarkerChoice")?,
                 &[u.get(this, "settings_content")?],
             )?,
-        )?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_hitMarkers", "menu"])?,
-            Number(0.0),
         )?;
         u.send(
             u.path(this, &["_hitMarkers", "menu"])?,
@@ -2846,16 +2689,6 @@ pub mod settings {
                 &[u.get(this, "settings_content")?],
             )?,
         )?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_mouse", "check", "box"])?,
-            Number(0.0),
-        )?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_mouse", "slider"])?,
-            Number(0.0),
-        )?;
         u.set(
             this,
             "_fov",
@@ -2863,11 +2696,6 @@ pub mod settings {
                 u.class("SrpFieldOfView")?,
                 &[u.get(this, "settings_content")?],
             )?,
-        )?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_fov", "slider"])?,
-            Number(0.0),
         )?;
         u.send(
             u.path(this, &["_fov", "slider"])?,
@@ -2878,11 +2706,6 @@ pub mod settings {
             this,
             "_holdTime",
             u.construct(u.class("SrpHoldTime")?, &[u.get(this, "settings_content")?])?,
-        )?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_holdTime", "slider"])?,
-            Number(0.0),
         )?;
         u.send(
             u.path(this, &["_holdTime", "slider"])?,
@@ -2918,11 +2741,6 @@ pub mod settings {
             for key_of in u.keys(iteration_values)? {
                 u.iteration()?;
                 aim_slider = u.at(iteration_values, key_of)?;
-                u.put(
-                    u.get(this, "_changed")?,
-                    u.get(aim_slider, "slider")?,
-                    Number(0.0),
-                )?;
                 u.send(
                     u.get(aim_slider, "slider")?,
                     "addEventListener",
@@ -2940,7 +2758,6 @@ pub mod settings {
             for key_of in u.keys(iteration_values)? {
                 u.iteration()?;
                 accel_control = u.at(iteration_values, key_of)?;
-                u.put(u.get(this, "_changed")?, accel_control, Number(0.0))?;
                 u.send(
                     accel_control,
                     "addEventListener",
@@ -2982,7 +2799,6 @@ pub mod settings {
             for key_of in u.keys(iteration_values)? {
                 u.iteration()?;
                 weapon_control = u.at(iteration_values, key_of)?;
-                u.put(u.get(this, "_changed")?, weapon_control, Number(0.0))?;
                 u.send(
                     weapon_control,
                     "addEventListener",
@@ -3010,11 +2826,6 @@ pub mod settings {
                 &[u.get(this, "settings_content")?],
             )?,
         )?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_microphone", "menu"])?,
-            Number(0.0),
-        )?;
         u.send(
             u.path(this, &["_microphone", "menu"])?,
             "addEventListener",
@@ -3041,11 +2852,6 @@ pub mod settings {
                 &[u.get(this, "settings_content")?],
             )?,
         )?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_renderer", "menu"])?,
-            Number(0.0),
-        )?;
         u.send(
             u.get(this, "_renderer")?,
             "listen",
@@ -3061,11 +2867,6 @@ pub mod settings {
                     u.path(this, &["settings_content", "s_friends"])?,
                 ],
             )?,
-        )?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_language", "menu"])?,
-            Number(0.0),
         )?;
         u.send(
             u.path(this, &["_language", "menu"])?,
@@ -3140,11 +2941,6 @@ pub mod settings {
             "holdTime",
             u.path(this, &["_holdTime", "slider"])?,
         )?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.get(this, "_keysWindow")?,
-            Number(0.0),
-        )?;
         u.send(
             u.get(this, "tabs")?,
             "addEventListener",
@@ -3156,7 +2952,6 @@ pub mod settings {
     fn create_content(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let settings = Value::arg(args, 0);
         let mut aim: Value;
-        let mut key: Value;
 
         let mut control: Value;
         let mut setting: Value;
@@ -3213,33 +3008,21 @@ pub mod settings {
         if !(u.truth(settings)) {
             return Ok(Undefined);
         }
-        {
-            let iteration_values = u.get(this, "_elements")?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                key = key_of;
-                u.remove(u.get(this, "_elements")?, key)?;
-            }
+        let Some(tab) = selected_tab(u, this)? else {
+            return Ok(Undefined);
+        };
+        // These bindings refer to the current page's instances only.
+        for field in ["_elements", "_setters"] {
+            u.set(this, field, u.construct(u.class("Dictionary")?, &[])?)?;
         }
-        u.set(this, "_elements", u.construct(u.class("Dictionary")?, &[])?)?;
-        _ = Number(f64::from(
-            u.int(u.path(this, &["tabs", "selectedIndex"])?) as u32
-        ));
-        let mut i = Number(0.0);
-
+        let mut i = Number(0.);
         while u.compare(i, u.get(settings, "length")?, Comparison::Less) {
             u.iteration()?;
-            control = u.at(
-                u.get(this, "settings_content")?,
-                u.at(
-                    u.at(
-                        u.get(this, "_element_map")?,
-                        u.path(this, &["tabs", "selectedIndex"])?,
-                    )?,
-                    i,
-                )?,
-            )?;
-            if u.truth(control) {
+            control = match binding(u, tab, i) {
+                Some(row) => target(u, this, row)?,
+                None => Null,
+            };
+            if !control.missing() {
                 setting = u.at(settings, i)?;
                 u.put(u.get(this, "_setters")?, control, u.get(setting, "setter")?)?;
                 if u.truth(setting) {
@@ -3439,239 +3222,112 @@ pub mod settings {
         Ok(Undefined)
     }
 
+    fn edit(u: &dyn Ui, this: Value, control: Value, changed: bool) -> Reply<()> {
+        let id = control.id().ok_or(Fault::Target)?;
+        u.controller(this)?.settings()?.edit(
+            id,
+            if changed {
+                Edit::Changed
+            } else {
+                Edit::Restored
+            },
+        );
+        Ok(())
+    }
+
+    fn set_changed(u: &dyn Ui, this: Value, control: Value, changed: bool) -> Reply {
+        edit(u, this, control, changed)?;
+        check_buttons(u, this, &[])
+    }
+
     fn some_one_selected(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let event = Value::arg(args, 0);
-        let element_index: Value;
-        if (u.truth(u.at(u.get(this, "_setters")?, u.get(event, "target")?)?))
-            && (!(u.truth(u.get(this, "_ignoreChange")?)))
-        {
-            u.set(
-                u.get(event, "target")?,
-                "selected",
-                u.send(
-                    this,
-                    "flip",
-                    &[
-                        u.get(event, "target")?,
-                        u.call(
-                            u.at(u.get(this, "_setters")?, u.get(event, "target")?)?,
-                            &[u.send(
-                                this,
-                                "flip",
-                                &[
-                                    u.get(event, "target")?,
-                                    u.path(event, &["target", "selected"])?,
-                                ],
-                            )?],
-                        )?,
-                    ],
-                )?,
-            )?;
-            element_index = Number(f64::from(u.int(u.send(
-                u.at(
-                    u.get(this, "_element_map")?,
-                    u.path(this, &["tabs", "selectedIndex"])?,
-                )?,
-                "indexOf",
-                &[u.path(event, &["target", "name"])?],
-            )?)));
-            u.put(
-                u.at(
-                    u.get(this, "_content_values")?,
-                    u.path(this, &["tabs", "selectedIndex"])?,
-                )?,
-                element_index,
-                u.path(event, &["target", "selectedIndex"])?,
-            )?;
+        let control = u.get(Value::arg(args, 0), "target")?;
+        let native = u.controller(this)?;
+        let state = native.settings()?;
+        let id = control.id().ok_or(Fault::Target)?;
+        if state.installing(id) {
+            return Ok(Undefined);
         }
-        if !u.equals(
-            u.send(
-                this,
-                "flip",
-                &[
-                    u.get(event, "target")?,
-                    u.path(event, &["target", "selected"])?,
-                ],
-            )?,
-            Flag(u.truth(u.at(u.get(this, "_elements")?, u.get(event, "target")?)?)),
-        ) {
-            if !u.equals(
-                u.at(u.get(this, "_changed")?, u.get(event, "target")?)?,
-                Number(1.0),
-            ) {
-                u.put(
-                    u.get(this, "_changed")?,
-                    u.get(event, "target")?,
-                    Number(1.0),
-                )?;
-                u.set(
-                    this,
-                    "_changes",
-                    u.plus(u.get(this, "_changes")?, Number(1.0)),
-                )?;
+        let setter = u.at(u.get(this, "_setters")?, control)?;
+        let mut value = flip(u, this, &[control, u.get(control, "selected")?])?;
+        if !setter.missing() {
+            let tab = selected_tab(u, this)?;
+            // A setter can clamp a value or reply in the callback.
+            // Report the post-setter value once, in the game's units.
+            value = state.install(id, || -> Reply {
+                let accepted = u.call(setter, &[value])?;
+                u.set(control, "selected", flip(u, this, &[control, accepted])?)?;
+                flip(u, this, &[control, u.get(control, "selected")?])
+            })?;
+            if let Some(page) = tab
+                && let Some(row) = page.named(&u.label(u.get(control, "name")?))
+            {
+                state.remember(row, value);
             }
-        } else if !u.equals(
-            u.at(u.get(this, "_changed")?, u.get(event, "target")?)?,
-            Number(0.0),
-        ) {
-            u.put(
-                u.get(this, "_changed")?,
-                u.get(event, "target")?,
-                Number(0.0),
-            )?;
-            u.set(
-                this,
-                "_changes",
-                Number((u.number(u.get(this, "_changes")?)) - (1.0)),
-            )?;
         }
-        u.send(this, "checkButtons", &[])?;
-        Ok(Undefined)
+        let baseline = u.truth(u.at(u.get(this, "_elements")?, control)?);
+        set_changed(u, this, control, u.truth(value) != baseline)
     }
 
     fn some_one_changed_index(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let event = Value::arg(args, 0);
-        let element_index: Value;
-        if (u.truth(u.at(u.get(this, "_setters")?, u.get(event, "target")?)?))
-            && (!(u.truth(u.get(this, "_ignoreChange")?)))
-        {
-            u.set(
-                u.get(event, "target")?,
-                "selectedIndex",
-                u.call(
-                    u.at(u.get(this, "_setters")?, u.get(event, "target")?)?,
-                    &[u.path(event, &["target", "selectedIndex"])?],
-                )?,
-            )?;
-            element_index = Number(f64::from(u.int(u.send(
-                u.at(
-                    u.get(this, "_element_map")?,
-                    u.path(this, &["tabs", "selectedIndex"])?,
-                )?,
-                "indexOf",
-                &[u.path(event, &["target", "name"])?],
-            )?)));
-            u.put(
-                u.at(
-                    u.get(this, "_content_values")?,
-                    u.path(this, &["tabs", "selectedIndex"])?,
-                )?,
-                element_index,
-                u.path(event, &["target", "selectedIndex"])?,
-            )?;
-            if (u.equals(
-                u.get(event, "target")?,
-                u.at(
-                    u.get(this, "settings_content")?,
-                    u.text("_overall_graphics"),
-                )?,
-            )) && (u.truth(u.at(u.get(this, "settings_content")?, u.text("_distance_detail"))?))
+        let control = u.get(Value::arg(args, 0), "target")?;
+        let native = u.controller(this)?;
+        let state = native.settings()?;
+        let id = control.id().ok_or(Fault::Target)?;
+        if state.installing(id) {
+            return Ok(Undefined);
+        }
+        let setter = u.at(u.get(this, "_setters")?, control)?;
+        if !setter.missing() {
+            let tab = selected_tab(u, this)?;
+            let index = state.install(id, || -> Reply {
+                let accepted = u.call(setter, &[u.get(control, "selectedIndex")?])?;
+                u.set(control, "selectedIndex", accepted)?;
+                u.get(control, "selectedIndex")
+            })?;
+            if let Some(page) = tab
+                && let Some(row) = page.named(&u.label(u.get(control, "name")?))
             {
-                u.send(
-                    u.at(u.get(this, "settings_content")?, u.text("_distance_detail"))?,
-                    "validateNow",
-                    &[],
-                )?;
-                u.send(
-                    u.path(this, &["_renderer", "occlusion"])?,
-                    "applyPreset",
-                    &[u.path(event, &["target", "selectedIndex"])?],
-                )?;
+                state.remember(row, index);
+            }
+            // The preset callback queues distance detail last.
+            let content = u.get(this, "settings_content")?;
+            if control == u.get(content, "_overall_graphics")? {
+                let detail = u.get(content, "_distance_detail")?;
+                if !detail.missing() {
+                    u.send(detail, "validateNow", &[])?;
+                    u.send(
+                        u.path(this, &["_renderer", "occlusion"])?,
+                        "applyPreset",
+                        &[index],
+                    )?;
+                }
             }
         }
-        if !u.equals(
-            u.path(event, &["target", "selectedIndex"])?,
-            u.at(u.get(this, "_elements")?, u.get(event, "target")?)?,
-        ) {
-            if !u.equals(
-                u.at(u.get(this, "_changed")?, u.get(event, "target")?)?,
-                Number(1.0),
-            ) {
-                u.put(
-                    u.get(this, "_changed")?,
-                    u.get(event, "target")?,
-                    Number(1.0),
-                )?;
-                u.set(
-                    this,
-                    "_changes",
-                    u.plus(u.get(this, "_changes")?, Number(1.0)),
-                )?;
-            }
-        } else if !u.equals(
-            u.at(u.get(this, "_changed")?, u.get(event, "target")?)?,
-            Number(0.0),
-        ) {
-            u.put(
-                u.get(this, "_changed")?,
-                u.get(event, "target")?,
-                Number(0.0),
-            )?;
-            u.set(
-                this,
-                "_changes",
-                Number((u.number(u.get(this, "_changes")?)) - (1.0)),
-            )?;
-        }
-        u.send(this, "checkButtons", &[])?;
-        Ok(Undefined)
+        let index = u.get(control, "selectedIndex")?;
+        let baseline = u.at(u.get(this, "_elements")?, control)?;
+        set_changed(u, this, control, !u.equals(index, baseline))
     }
 
     fn some_one_changed_data(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let event = Value::arg(args, 0);
-        if (u.truth(u.at(u.get(this, "_setters")?, u.get(event, "target")?)?))
-            && (!(u.truth(u.get(this, "_ignoreChange")?)))
-        {
-            u.set(
-                u.path(event, &["target", "data"])?,
-                "key",
-                u.call(
-                    u.at(u.get(this, "_setters")?, u.get(event, "target")?)?,
-                    &[Number(f64::from(
-                        u.int(u.path(event, &["target", "data", "key"])?) as u32,
-                    ))],
-                )?,
-            )?;
+        let control = u.get(Value::arg(args, 0), "target")?;
+        let data = u.get(control, "data")?;
+        let id = control.id().ok_or(Fault::Target)?;
+        let native = u.controller(this)?;
+        let state = native.settings()?;
+        if state.installing(id) {
+            return Ok(Undefined);
         }
-        if (!u.equals(
-            u.path(event, &["target", "data", "key"])?,
-            u.path(event, &["target", "data", "defKey"])?,
-        )) || (!u.equals(
-            u.path(event, &["target", "data", "toggle"])?,
-            u.path(event, &["target", "data", "defToggle"])?,
-        )) {
-            if !u.equals(
-                u.at(u.get(this, "_changed")?, u.get(event, "target")?)?,
-                Number(1.0),
-            ) {
-                u.put(
-                    u.get(this, "_changed")?,
-                    u.get(event, "target")?,
-                    Number(1.0),
-                )?;
-                u.set(
-                    this,
-                    "_changes",
-                    u.plus(u.get(this, "_changes")?, Number(1.0)),
-                )?;
-            }
-        } else if !u.equals(
-            u.at(u.get(this, "_changed")?, u.get(event, "target")?)?,
-            Number(0.0),
-        ) {
-            u.put(
-                u.get(this, "_changed")?,
-                u.get(event, "target")?,
-                Number(0.0),
-            )?;
-            u.set(
-                this,
-                "_changes",
-                Number((u.number(u.get(this, "_changes")?)) - (1.0)),
-            )?;
+        let setter = u.at(u.get(this, "_setters")?, control)?;
+        if !setter.missing() {
+            state.install(id, || -> Reply {
+                let key = Number(f64::from(u.int(u.get(data, "key")?) as u32));
+                u.set(data, "key", u.call(setter, &[key])?)
+            })?;
         }
-        u.send(this, "checkButtons", &[])?;
-        Ok(Undefined)
+        let changed = !u.equals(u.get(data, "key")?, u.get(data, "defKey")?)
+            || !u.equals(u.get(data, "toggle")?, u.get(data, "defToggle")?);
+        set_changed(u, this, control, changed)
     }
 
     fn language_changed(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
@@ -3861,27 +3517,7 @@ pub mod settings {
     }
 
     fn list_changed(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let menu = Value::arg(args, 0);
-        let pending = Flag(u.truth(Value::arg(args, 1)));
-        if u.truth(pending) {
-            if !u.equals(u.at(u.get(this, "_changed")?, menu)?, Number(1.0)) {
-                u.put(u.get(this, "_changed")?, menu, Number(1.0))?;
-                u.set(
-                    this,
-                    "_changes",
-                    u.plus(u.get(this, "_changes")?, Number(1.0)),
-                )?;
-            }
-        } else if u.equals(u.at(u.get(this, "_changed")?, menu)?, Number(1.0)) {
-            u.put(u.get(this, "_changed")?, menu, Number(0.0))?;
-            u.set(
-                this,
-                "_changes",
-                Number((u.number(u.get(this, "_changes")?)) - (1.0)),
-            )?;
-        }
-        u.send(this, "checkButtons", &[])?;
-        Ok(Undefined)
+        set_changed(u, this, Value::arg(args, 0), u.truth(Value::arg(args, 1)))
     }
 
     fn layout_gameplay(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
@@ -4143,57 +3779,20 @@ pub mod settings {
     }
 
     fn mouse_changed(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        let mut pair: Value;
-        let pairs = u.list(&[
-            u.list(&[
-                u.path(this, &["_mouse", "check", "box"])?,
-                u.path(this, &["_mouse", "check", "pending"])?,
-            ]),
-            u.list(&[
-                u.path(this, &["_mouse", "slider"])?,
-                u.path(this, &["_mouse", "verticalPending"])?,
-            ]),
-        ]);
-        {
-            let iteration_values = pairs;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                pair = u.at(iteration_values, key_of)?;
-                if u.truth(u.at(pair, Number(1.0))?) {
-                    if !u.equals(
-                        u.at(u.get(this, "_changed")?, u.at(pair, Number(0.0))?)?,
-                        Number(1.0),
-                    ) {
-                        u.put(
-                            u.get(this, "_changed")?,
-                            u.at(pair, Number(0.0))?,
-                            Number(1.0),
-                        )?;
-                        u.set(
-                            this,
-                            "_changes",
-                            u.plus(u.get(this, "_changes")?, Number(1.0)),
-                        )?;
-                    }
-                } else if u.equals(
-                    u.at(u.get(this, "_changed")?, u.at(pair, Number(0.0))?)?,
-                    Number(1.0),
-                ) {
-                    u.put(
-                        u.get(this, "_changed")?,
-                        u.at(pair, Number(0.0))?,
-                        Number(0.0),
-                    )?;
-                    u.set(
-                        this,
-                        "_changes",
-                        Number((u.number(u.get(this, "_changes")?)) - (1.0)),
-                    )?;
-                }
-            }
-        }
-        u.send(this, "checkButtons", &[])?;
-        Ok(Undefined)
+        let mouse = u.get(this, "_mouse")?;
+        let lock = u.get(mouse, "check")?;
+        edit(
+            u,
+            this,
+            u.get(lock, "box")?,
+            u.truth(u.get(lock, "pending")?),
+        )?;
+        set_changed(
+            u,
+            this,
+            u.get(mouse, "slider")?,
+            u.truth(u.get(mouse, "verticalPending")?),
+        )
     }
 
     fn layout_controls(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
@@ -4596,133 +4195,95 @@ pub mod settings {
     }
 
     fn check_changed(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let option = Value::arg(args, 0);
-
-        let box_ = u.get(option, "box")?;
-        if u.truth(u.get(option, "pending")?) {
-            if !u.equals(u.at(u.get(this, "_changed")?, box_)?, Number(1.0)) {
-                u.put(u.get(this, "_changed")?, box_, Number(1.0))?;
-                u.set(
-                    this,
-                    "_changes",
-                    u.plus(u.get(this, "_changes")?, Number(1.0)),
-                )?;
-            }
-        } else if u.equals(u.at(u.get(this, "_changed")?, box_)?, Number(1.0)) {
-            u.put(u.get(this, "_changed")?, box_, Number(0.0))?;
-            u.set(
-                this,
-                "_changes",
-                Number((u.number(u.get(this, "_changes")?)) - (1.0)),
-            )?;
-        }
-        u.send(this, "checkButtons", &[])?;
-        Ok(Undefined)
+        let check = Value::arg(args, 0);
+        set_changed(
+            u,
+            this,
+            u.get(check, "box")?,
+            u.truth(u.get(check, "pending")?),
+        )
     }
 
     fn check_buttons(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        if !(u.truth(u.get(this, "_changes")?)) {
-            u.set(u.get(this, "btn_accept")?, "enabled", Flag(false))?;
-            u.set(
-                u.get(this, "btn_cancel")?,
-                "label",
-                u.get(this, "_exitLabel")?,
-            )?;
+        let changed = u.controller(this)?.settings()?.pending();
+        u.set(u.get(this, "btn_accept")?, "enabled", Flag(changed))?;
+        let key = if changed {
+            "_cancelLabel"
         } else {
-            u.set(u.get(this, "btn_accept")?, "enabled", Flag(true))?;
-            u.set(
-                u.get(this, "btn_cancel")?,
-                "label",
-                u.get(this, "_cancelLabel")?,
-            )?;
-        }
+            "_exitLabel"
+        };
+        u.set(u.get(this, "btn_cancel")?, "label", u.get(this, key)?)?;
         Ok(Undefined)
     }
 
-    fn update_value(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let tab_index = Number(f64::from(u.int(Value::arg(args, 0)) as u32));
-        let element_id = Number(f64::from(u.int(Value::arg(args, 1)) as u32));
-        let is_baseline = Flag(u.truth(args.get(2).copied().unwrap_or(Flag(false))));
+    fn is_indexed(u: &dyn Ui, control: Value) -> Reply<bool> {
+        Ok(u.is(control, u.class("survarium.menu.OptionSlider")?)
+            || u.is(control, u.class("scaleform.clik.controls.OptionStepper")?)
+            || u.is(control, u.class("scaleform.clik.controls.DropdownMenu")?))
+    }
 
-        let value: Value;
-        let ignoring: Value;
-        let control = u.at(
-            u.get(this, "settings_content")?,
-            u.at(u.at(u.get(this, "_element_map")?, tab_index)?, element_id)?,
-        )?;
-        if (u.truth(control))
-            && (!u
-                .at(
-                    u.at(u.get(this, "_content_values")?, tab_index)?,
-                    element_id,
-                )?
-                .missing())
-        {
-            value = u.at(
-                u.at(u.get(this, "_content_values")?, tab_index)?,
-                element_id,
-            )?;
-            if u.truth(is_baseline) {
-                u.put(u.get(this, "_elements")?, control, value)?;
-            }
-            if ((u.is(control, u.class("survarium.menu.OptionSlider")?))
-                || (u.is(control, u.class("scaleform.clik.controls.OptionStepper")?)))
-                || (u.is(control, u.class("scaleform.clik.controls.DropdownMenu")?))
-            {
-                if (u.truth(is_baseline)) || (u.at(u.get(this, "_changed")?, control)?.missing()) {
-                    u.put(u.get(this, "_changed")?, control, Number(0.0))?;
-                }
-                if (u.truth(is_baseline))
-                    && (u.is(control, u.class("survarium.menu.OptionSlider")?))
-                {
+    fn install_value(
+        u: &dyn Ui,
+        this: Value,
+        state: &Settings,
+        row: Binding,
+        baseline: bool,
+    ) -> Reply<()> {
+        let Some(value) = state.read(row) else {
+            return Ok(());
+        };
+        let control = target(u, this, row)?;
+        let Some(id) = control.id() else {
+            return Ok(());
+        };
+        if baseline {
+            u.put(u.get(this, "_elements")?, control, value)?;
+            state.edit(id, Edit::Restored);
+        }
+        let update = || -> Reply<()> {
+            if is_indexed(u, control)? {
+                if baseline && u.is(control, u.class("survarium.menu.OptionSlider")?) {
                     u.set(control, "defaultValue", value)?;
                 }
                 u.set(control, "selectedIndex", value)?;
-                if (u.truth(is_baseline))
-                    && (u.is(control, u.class("scaleform.clik.controls.OptionStepper")?))
-                {
-                    ignoring = Flag(u.truth(u.get(this, "_ignoreChange")?));
-                    u.set(this, "_ignoreChange", Flag(true))?;
+                if baseline && u.is(control, u.class("scaleform.clik.controls.OptionStepper")?) {
+                    // Steppers emit their change when drawn. Finish this
+                    // one while its own baseline is still being installed.
                     u.send(control, "validateNow", &[])?;
-                    u.set(this, "_ignoreChange", ignoring)?;
                 }
             } else if u.is(control, u.class("survarium.buttons.CheckBoxMultiline")?) {
-                if (u.truth(is_baseline)) || (u.at(u.get(this, "_changed")?, control)?.missing()) {
-                    u.put(u.get(this, "_changed")?, control, Number(0.0))?;
-                }
-                u.set(
-                    control,
-                    "selected",
-                    u.send(this, "flip", &[control, value])?,
-                )?;
+                u.set(control, "selected", flip(u, this, &[control, value])?)?;
             }
             if u.is(control, u.class("scaleform.clik.core.UIComponent")?) {
                 u.send(control, "invalidateData", &[])?;
             }
+            Ok(())
+        };
+        if baseline {
+            state.install(id, update)
+        } else {
+            update()
         }
+    }
+
+    fn finish_values(u: &dyn Ui, this: Value) -> Reply {
+        // A locked vertical sensitivity follows the main slider once per
+        // answer. Programmatic slider writes need not dispatch a change.
         u.send(u.get(this, "_mouse")?, "followMain", &[])?;
-        Ok(Undefined)
+        check_buttons(u, this, &[])
     }
 
     fn update_values(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let tab_index = Number(f64::from(u.int(Value::arg(args, 0)) as u32));
-        let is_baseline = Flag(u.truth(args.get(1).copied().unwrap_or(Flag(false))));
-
-        if !(u.truth(u.at(u.get(this, "_content_values")?, tab_index)?)) {
+        let Some(page) = tab(u, Value::arg(args, 0)) else {
             return Ok(Undefined);
+        };
+        let baseline = u.truth(Value::arg(args, 1));
+        let model = u.controller(this)?;
+        let state = model.settings()?;
+        for row in page.bindings() {
+            install_value(u, this, state, row, baseline)?;
         }
-        let mut i = Number(0.0);
-
-        while u.compare(
-            i,
-            u.get(u.at(u.get(this, "_content_values")?, tab_index)?, "length")?,
-            Comparison::Less,
-        ) {
-            u.iteration()?;
-            u.send(this, "update_value", &[tab_index, i, is_baseline])?;
-            i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
-        }
-        Ok(Undefined)
+        finish_values(u, this)
     }
 
     fn contre_pass_hide(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
@@ -4732,86 +4293,7 @@ pub mod settings {
     }
 
     fn contre_pass(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        let mut option: Value;
-        let mut weapon_control: Value;
-        u.set(this, "_changes", Number(0.0))?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_language", "menu"])?,
-            Number(0.0),
-        )?;
-        u.send(u.get(this, "_language")?, "revert", &[])?;
-        {
-            let iteration_values = u.send(this, "checkOptions", &[])?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                option = u.at(iteration_values, key_of)?;
-                u.put(u.get(this, "_changed")?, u.get(option, "box")?, Number(0.0))?;
-                u.send(option, "revert", &[])?;
-            }
-        }
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_crosshair", "menu"])?,
-            Number(0.0),
-        )?;
-        u.send(u.get(this, "_crosshair")?, "revert", &[])?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_hitMarkers", "menu"])?,
-            Number(0.0),
-        )?;
-        u.send(u.get(this, "_hitMarkers")?, "revert", &[])?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_mouse", "check", "box"])?,
-            Number(0.0),
-        )?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_mouse", "slider"])?,
-            Number(0.0),
-        )?;
-        u.send(u.get(this, "_mouse")?, "revert", &[])?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_fov", "slider"])?,
-            Number(0.0),
-        )?;
-        u.send(u.get(this, "_fov")?, "revert", &[])?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_holdTime", "slider"])?,
-            Number(0.0),
-        )?;
-        u.send(u.get(this, "_holdTime")?, "revert", &[])?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.get(this, "_keysWindow")?,
-            Number(0.0),
-        )?;
-        {
-            let iteration_values = u.path(this, &["_weaponView", "controls"])?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                weapon_control = u.at(iteration_values, key_of)?;
-                u.put(u.get(this, "_changed")?, weapon_control, Number(0.0))?;
-            }
-        }
-        u.send(u.get(this, "_weaponView")?, "revert", &[])?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_renderer", "menu"])?,
-            Number(0.0),
-        )?;
-        u.send(u.get(this, "_renderer")?, "revert", &[])?;
-        u.put(
-            u.get(this, "_changed")?,
-            u.path(this, &["_microphone", "menu"])?,
-            Number(0.0),
-        )?;
-        u.send(u.get(this, "_microphone")?, "revert", &[])?;
-        u.send(this, "checkButtons", &[])?;
+        revert_options(u, this)?;
         u.send(
             u.get(this, "settings_content")?,
             "gotoAndStop",
@@ -4922,29 +4404,7 @@ pub mod settings {
         ) {
             u.send(this, "applyKeys", &[])?;
         }
-        u.set(this, "_ignoreChange", Flag(true))?;
-        u.send(this, "update_values", &[u.get(event, "index")?, Flag(true)])?;
-        u.send(
-            this,
-            "addEventListener",
-            &[
-                u.get(u.class("Event")?, "RENDER")?,
-                u.get(this, "endRender")?,
-            ],
-        )?;
-        Ok(Undefined)
-    }
-
-    fn end_render(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "_ignoreChange", Flag(false))?;
-        u.send(
-            this,
-            "removeEventListener",
-            &[
-                u.get(u.class("Event")?, "RENDER")?,
-                u.get(this, "endRender")?,
-            ],
-        )?;
+        update_values(u, this, &[u.get(event, "index")?, Flag(true)])?;
         Ok(Undefined)
     }
 
@@ -4982,11 +4442,6 @@ pub mod settings {
             u.list(&[u.text("srp_map_names"), u.text("srp_minimap_names")]),
         )?;
         u.set(this, "RESTART_GAP", Number(8.0))?;
-        u.set(
-            this,
-            "INVERTED",
-            u.list(&[u.text("_setter_static_show_quests")]),
-        )?;
         u.set(this, "VOICE_GAP", Number(12.0))?;
         u.set(this, "GAME_LIST_GAP", Number(4.0))?;
         u.set(this, "LEFT_COLUMN_END", Number(289.0))?;
@@ -4996,17 +4451,10 @@ pub mod settings {
     }
 
     fn build(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "_changed", u.construct(u.class("Dictionary")?, &[])?)?;
         u.set(this, "_elements", u.construct(u.class("Dictionary")?, &[])?)?;
         u.set(this, "_setters", u.construct(u.class("Dictionary")?, &[])?)?;
         u.set(this, "_content", u.construct(u.class("Array")?, &[])?)?;
-        u.set(
-            this,
-            "_content_values",
-            u.list(&[u.list(&[]), u.list(&[]), u.list(&[]), u.list(&[])]),
-        )?;
         u.set(this, "_labels_map", u.construct(u.class("Array")?, &[])?)?;
-        u.set(this, "_element_map", u.construct(u.class("Array")?, &[])?)?;
         u.set(
             this,
             "_tabs_map",

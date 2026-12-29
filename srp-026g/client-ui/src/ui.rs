@@ -151,7 +151,7 @@ impl Ui for View {
     fn controller(&self, owner: V) -> Reply<Rc<ui_model::Controller>> {
         self.store
             .borrow_mut()
-            .controller(owner.id().ok_or(Fault::Target)?)
+            .controller(owner.id().ok_or(Fault::Target)?, &self.library)
     }
 
     fn lobby(&self) -> Reply<&ui_model::Lobby> {

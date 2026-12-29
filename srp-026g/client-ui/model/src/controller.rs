@@ -3,23 +3,41 @@
 //! return owned actions so that no borrow stays live while a callback runs.
 #![forbid(unsafe_code)]
 
+use crate::settings::Settings;
 use crate::{Fault, Name, Reply, Value, kit, performance};
+use crate::{
+    choice::{Choice, Markers},
+    languages::Languages,
+};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 pub struct Controller(State);
 
 enum State {
+    Settings(Settings),
+    Switch(Choice<bool>),
+    Markers(Choice<Markers>),
+    Languages(Languages),
     Kit(RefCell<kit::Preview>),
     Performance(RefCell<performance::History>),
 }
 
 impl Controller {
+    pub const SETTINGS: Name = "survarium.menu.Settings";
+    pub const CHECK: Name = "SrpCheckOption";
+    pub const MARKERS: Name = "SrpHitMarkerChoice";
+    pub const CROSSHAIR: Name = "SrpCrosshairChoice";
+    pub const LANGUAGE: Name = "SrpLanguage";
     pub const KIT: Name = "survarium.player.KitPanel";
     pub const PERFORMANCE: Name = "survarium.controls.PerfReadout";
 
     pub fn attach(class: Name) -> Option<Rc<Self>> {
         Some(Rc::new(Self(match class {
+            Self::SETTINGS => State::Settings(Settings::default()),
+            Self::CHECK | Self::CROSSHAIR => State::Switch(Choice::default()),
+            Self::MARKERS => State::Markers(Choice::default()),
+            Self::LANGUAGE => State::Languages(Languages::default()),
             Self::KIT => State::Kit(RefCell::default()),
             Self::PERFORMANCE => State::Performance(RefCell::default()),
             _ => return None,
@@ -28,8 +46,37 @@ impl Controller {
 
     pub fn trace(&self, pending: &mut Vec<Value>) {
         match &self.0 {
+            State::Settings(tab) => tab.trace(pending),
             State::Kit(preview) => pending.extend(preview.borrow().items().map(Value::Object)),
-            State::Performance(_) => {}
+            State::Switch(_) | State::Markers(_) | State::Languages(_) | State::Performance(_) => {}
+        }
+    }
+
+    pub fn settings(&self) -> Reply<&Settings> {
+        match &self.0 {
+            State::Settings(settings) => Ok(settings),
+            _ => Err(Fault::Target),
+        }
+    }
+
+    pub fn switch(&self) -> Reply<&Choice<bool>> {
+        match &self.0 {
+            State::Switch(s) => Ok(s),
+            _ => Err(Fault::Target),
+        }
+    }
+
+    pub fn markers(&self) -> Reply<&Choice<Markers>> {
+        match &self.0 {
+            State::Markers(m) => Ok(m),
+            _ => Err(Fault::Target),
+        }
+    }
+
+    pub fn languages(&self) -> Reply<&Languages> {
+        match &self.0 {
+            State::Languages(l) => Ok(l),
+            _ => Err(Fault::Target),
         }
     }
 

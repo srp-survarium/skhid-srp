@@ -261,12 +261,20 @@ impl Store {
 
     /// A transition can retain a new object (e.g. a pocket item) on an
     /// already stable panel. Always register the owner with this batch.
-    pub fn controller(&mut self, id: Id) -> Reply<Rc<Controller>> {
+    pub fn controller(&mut self, id: Id, library: &Library) -> Reply<Rc<Controller>> {
         let node = self.node_mut(id);
         if let Some(controller) = &node.controller {
             return Ok(Rc::clone(controller));
         }
-        let controller = Controller::attach(node.class).ok_or(Fault::Target)?;
+        // Skinned controls can inherit their controller from the base
+        // class. Resolve it once, at the first state transition.
+        let mut class = node.class;
+        let controller = loop {
+            if let Some(state) = Controller::attach(class) {
+                break state;
+            }
+            class = library.panel(class).ok_or(Fault::Target)?.base;
+        };
         node.controller = Some(Rc::clone(&controller));
         Ok(controller)
     }
@@ -393,9 +401,14 @@ mod tests {
             slots::Slot,
         };
         let mut store = Store::default();
+        let library = Library::new(Movie::Hud);
         let panel = store.add(Node::new(Controller::KIT, Body::Record));
         let owner = panel.id().unwrap();
-        store.controller(owner).unwrap().kit(Event::Hide).unwrap();
+        store
+            .controller(owner, &library)
+            .unwrap()
+            .kit(Event::Hide)
+            .unwrap();
         store.collect(Pass::Full, vec![panel]);
         let item = store.add(Node::new("Item", Body::Record)).id().unwrap();
         let mut gear = Gear {
@@ -410,13 +423,17 @@ mod tests {
             contents: Contents::new(1, 0),
         };
         store
-            .controller(owner)
+            .controller(owner, &library)
             .unwrap()
             .kit(Event::Show(selected))
             .unwrap();
         store.collect(Pass::Recent, vec![panel]);
         assert!(store.live(item));
-        store.controller(owner).unwrap().kit(Event::Hide).unwrap();
+        store
+            .controller(owner, &library)
+            .unwrap()
+            .kit(Event::Hide)
+            .unwrap();
         store.collect(Pass::Recent, vec![panel]);
         assert!(!store.live(item));
         store.collect(Pass::Full, vec![]);

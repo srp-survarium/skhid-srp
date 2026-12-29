@@ -7,6 +7,7 @@ pub mod controls_managers;
 pub mod main_menu_fla;
 pub mod menu;
 pub mod messages;
+pub mod options;
 pub mod symbols;
 
 // The game sends the hints and application notices in this order.

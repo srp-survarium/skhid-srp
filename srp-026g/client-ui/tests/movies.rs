@@ -22,6 +22,7 @@ struct Sink {
     binding: Rc<std::cell::RefCell<Vec<Value>>>,
     tabs: Rc<std::cell::RefCell<Vec<Value>>>,
     kits: Rc<std::cell::RefCell<Vec<Value>>>,
+    marker_saves: Rc<std::cell::RefCell<Vec<Value>>>,
     effects: Rc<std::cell::RefCell<Vec<String>>>,
     setting: Rc<std::cell::RefCell<Vec<(u32, bool)>>>,
     applied: Rc<std::cell::RefCell<Vec<Value>>>,
@@ -81,6 +82,9 @@ impl Callbacks for Sink {
                 "reading or canceling effects must not save"
             );
             self.effects.borrow_mut().push(name.to_owned());
+        }
+        if name == "srp_hide_hit_markers" {
+            self.marker_saves.borrow_mut().extend_from_slice(args);
         }
         if name == "srp_language" {
             self.languages.borrow_mut().extend_from_slice(args);
@@ -1952,6 +1956,150 @@ fn video_effects(stage: &mut Stage, sink: &Sink) {
 }
 
 #[test]
+fn gameplay_choices() {
+    let sink = Sink::default();
+    let movies = support::live_movies(&[Movie::MainMenu]);
+    let mut stage = Stage::open(
+        Movie::MainMenu,
+        &movies[&Movie::MainMenu],
+        Viewport::new(1280, 720).unwrap(),
+        sink.clone(),
+    )
+    .unwrap();
+    tick(&mut stage);
+    stage
+        .invoke("root.show_settings", vec![true.into()])
+        .unwrap();
+    tick(&mut stage);
+    let menu = "root.settings_window._hitMarkers.menu";
+    let get = |stage: &mut Stage, name: &str| stage.get(&format!("{menu}.{name}")).unwrap();
+    let answer = |stage: &mut Stage, saved: &str| {
+        stage
+            .invoke(
+                "root.srp_check_option",
+                [
+                    "srp_hide_hit_markers",
+                    "",
+                    saved,
+                    saved,
+                    "All",
+                    "Samo pokazatelj ubojstva",
+                    "Hidden",
+                ]
+                .into_iter()
+                .map(Value::from)
+                .collect(),
+            )
+            .unwrap();
+    };
+    let choose = |stage: &mut Stage, index: u32| {
+        stage.invoke(&format!("{menu}.open"), vec![]).unwrap();
+        stage
+            .set(&format!("{menu}.selectedIndex"), index.into())
+            .unwrap();
+        stage.invoke(&format!("{menu}.close"), vec![]).unwrap();
+        tick(stage);
+    };
+    let enabled = |stage: &mut Stage| {
+        stage
+            .get("root.settings_window.btn_accept.enabled")
+            .unwrap()
+            == Value::Bool(true)
+    };
+    let number = |stage: &mut Stage, name: &str| {
+        let Value::Number(n) = get(stage, name) else {
+            panic!("missing {name}")
+        };
+        n
+    };
+    answer(&mut stage, "3");
+    assert_eq!(get(&mut stage, "visible"), false.into());
+    answer(&mut stage, "1");
+    tick(&mut stage);
+    assert_eq!(get(&mut stage, "visible"), true.into());
+    assert_eq!(get(&mut stage, "selectedIndex"), 1.into());
+    assert_eq!(
+        get(&mut stage, "textField.text"),
+        "Samo pokazatelj ubojstva".into()
+    );
+    let width = number(&mut stage, "textField.width") * number(&mut stage, "scaleX");
+    let measured = number(&mut stage, "textField.textWidth");
+    assert!(measured + 4. < width, "long label {measured} in {width}");
+    assert_eq!(number(&mut stage, "textField.numLines"), 1.);
+    assert_eq!(number(&mut stage, "width"), 184.);
+    choose(&mut stage, 2);
+    assert!(enabled(&mut stage));
+    assert_eq!(get(&mut stage, "textField.text"), "Hidden".into());
+    let short = number(&mut stage, "textField.textWidth");
+    // A repeat of the old answer while editing cannot discard the new pick.
+    answer(&mut stage, "1");
+    tick(&mut stage);
+    assert_eq!(get(&mut stage, "selectedIndex"), 2.into());
+    assert!(enabled(&mut stage));
+    click(&mut stage, skhid_ui::Control::CancelSettings);
+    assert_eq!(get(&mut stage, "selectedIndex"), 1.into());
+    assert!(!enabled(&mut stage));
+    choose(&mut stage, 2);
+    assert_eq!(number(&mut stage, "textField.textWidth"), short);
+    click(&mut stage, skhid_ui::Control::ApplySettings);
+    assert!(!enabled(&mut stage));
+    assert_eq!(*sink.marker_saves.borrow(), [Value::from("2")]);
+    answer(&mut stage, "2");
+    tick(&mut stage);
+    assert_eq!(get(&mut stage, "selectedIndex"), 2.into());
+    assert!(!enabled(&mut stage));
+    // The checkbox and the crosshair list both receive the saved
+    // switch separately from their captions and stock tab values.
+    let answer_switch = |stage: &mut Stage, name: &str| {
+        stage
+            .invoke(
+                "root.srp_check_option",
+                vec![name.into(), "Choice".into(), "0".into()],
+            )
+            .unwrap();
+    };
+    let tank = "root.settings_window._tankAutostart.box.selected";
+    answer_switch(&mut stage, "srp_tank_autostart");
+    stage.set(tank, true.into()).unwrap();
+    answer_switch(&mut stage, "srp_tank_autostart");
+    assert_eq!(stage.get(tank).unwrap(), true.into());
+    assert!(enabled(&mut stage));
+    click(&mut stage, skhid_ui::Control::CancelSettings);
+    assert_eq!(stage.get(tank).unwrap(), false.into());
+    assert!(!enabled(&mut stage));
+    let cross = "root.settings_window._crosshair.menu";
+    answer_switch(&mut stage, "srp_hide_crosshair");
+    assert_eq!(
+        stage.get(&format!("{cross}.visible")).unwrap(),
+        false.into()
+    );
+    let mut texts = vec![Value::from(""); 15];
+    texts[2..5].clone_from_slice(&["Dynamic".into(), "Static".into(), "Hidden".into()]);
+    stage.invoke("root.srp_hud_texts", texts).unwrap();
+    tick(&mut stage);
+    assert_eq!(stage.get(&format!("{cross}.visible")).unwrap(), true.into());
+    stage.invoke(&format!("{cross}.open"), vec![]).unwrap();
+    stage
+        .set(&format!("{cross}.selectedIndex"), 2.into())
+        .unwrap();
+    stage.invoke(&format!("{cross}.close"), vec![]).unwrap();
+    answer_switch(&mut stage, "srp_hide_crosshair");
+    tick(&mut stage);
+    assert_eq!(
+        stage.get(&format!("{cross}.selectedIndex")).unwrap(),
+        2.into()
+    );
+    assert!(enabled(&mut stage));
+    click(&mut stage, skhid_ui::Control::CancelSettings);
+    assert!(!enabled(&mut stage));
+    assert_ne!(
+        stage.get(&format!("{cross}.selectedIndex")).unwrap(),
+        2.into()
+    );
+    assert_eq!(skhid_ui::unhandled_errors(), 0);
+}
+
+#[test]
 fn confirmation_dialogs() {
     use skhid_ui::Control;
     let sink = Sink::default();
@@ -2100,12 +2248,35 @@ fn confirmation_dialogs() {
     click(&mut stage, Control::HideChat);
     assert_eq!(sink.setting.take(), vec![(4, true)]);
     assert!(pending(&mut stage));
+    // The reply for another row on the same tab cannot undo the
+    // player's edit or call its setter again.
+    stage
+        .invoke(
+            "root.set_values",
+            vec![
+                0.into(),
+                Value::List(vec![Value::Object(
+                    [("id".into(), 1.into()), ("value".into(), true.into())].into(),
+                )]),
+                true.into(),
+            ],
+        )
+        .unwrap();
+    tick(&mut stage);
+    let content = "root.settings_window.settings_content";
+    for name in ["_setter_message", "_no_in_batle"] {
+        assert_eq!(
+            stage.get(&format!("{content}.{name}.selected")).unwrap(),
+            true.into()
+        );
+    }
+    assert!(pending(&mut stage));
+    assert!(sink.setting.borrow().is_empty());
     assert!(sink.applied.borrow().is_empty());
     click(&mut stage, Control::ApplySettings);
     assert_eq!(sink.applied.take(), vec![Value::Number(0.)]);
     assert!(!pending(&mut stage));
-    // The language list is created by the script. Its items are
-    // attached to the popup canvas rather than to the settings page.
+    // The language list attaches its items to the popup canvas.
     let languages = |stage: &mut Stage, saved: &'static str| {
         stage
             .invoke(
@@ -2133,6 +2304,20 @@ fn confirmation_dialogs() {
     click(&mut stage, Control::Language);
     click(&mut stage, Control::SecondLanguage);
     assert!(pending(&mut stage));
+    languages(&mut stage, "english");
+    assert!(pending(&mut stage));
+    assert_eq!(
+        stage
+            .get("root.settings_window._language.menu.selectedIndex")
+            .unwrap(),
+        1.into()
+    );
+    assert_eq!(
+        stage
+            .get("root.settings_window._restartNote.visible")
+            .unwrap(),
+        false.into()
+    );
     assert!(sink.languages.borrow().is_empty());
     click(&mut stage, Control::CancelSettings);
     assert!(!pending(&mut stage));
@@ -2143,6 +2328,16 @@ fn confirmation_dialogs() {
     assert_eq!(sink.languages.take(), vec![Value::from("ukrainian")]);
     assert_eq!(sink.applied.take(), vec![Value::Number(0.)]);
     languages(&mut stage, "ukrainian");
+    assert_eq!(
+        stage
+            .get("root.settings_window._restartNote.visible")
+            .unwrap(),
+        true.into()
+    );
+    assert_eq!(
+        stage.get("root.settings_window._restartNote.text").unwrap(),
+        "Restart".into()
+    );
     assert!(!pending(&mut stage));
     click(&mut stage, Control::Language);
     click(&mut stage, Control::FirstLanguage);
