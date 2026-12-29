@@ -60,17 +60,36 @@ So that many hands can work on one movie without meeting in one file:
 
 - State without a picture: unit tests of its transitions and of every
   refusal of its parser.
+- Writing and comparing are two jobs (since 2026-12-29, the owner). The
+  package that writes a part ends with: it compiles in the merged tree
+  without warnings, the unit tests of its messages and states pass, and
+  a smoke script of some thirty steps (open, each message once, one
+  resize) is equal to the panels or its differences are listed in the
+  package's entry. The full script below is owed then, and the entry
+  says so ("Owed: the comparison"). Owed comparisons are worked off one
+  after another, behind the writing; a movie's panels are deleted only
+  when none of its parts owes one. Players see none of it before: a
+  movie in work shows its panels, and the Rust interface is off unless
+  asked for.
 - A part with a picture: one script in `client-ui/tests/<movie>_<part>.rs`
   run by `support/compare.rs` (`against_panels`) on the movie's panels
   and on its screen in work (`Program::InWork`), every frame, answer and
   call to the game equal, over the part's region of the screen while the
-  parts around it do not exist yet, at 1280 x 720, 1920 x 1080 and one
-  more size. Then the screen broken on purpose in several different
-  ways, each caught.
+  parts around it do not exist yet, at 1920 x 1080, with one resize to
+  another size and back inside the script. The script goes through each
+  state and each transition once, not through every value of a range.
+  Then the screen broken on purpose in two different ways, each caught.
+  (Since 2026-12-29, the owner: the three full sizes and the long scripts
+  cost more than they found. The frame's layout is compared at five
+  sizes once, in `tests/hud_frame.rs`.)
 - A difference from the old movie made on purpose has its row in the
   [engine plan](../../PLAN-RUST-ENGINE.md)'s Differences and stays out
   of the script.
 - The movie's last package runs whole sessions through both, switches
-  the table to the screen, deletes the panels and keeps the scripts with
-  digests (`tests/player_icons.rs` and `tests/login_menu.rs` are the models).
-- In a game, against Scaleform, and by the owner: separately, after.
+  the table to the screen and deletes the panels. The unit tests of the
+  state and the messages stay; of the pictures one digest of one frame a
+  movie stays, as a smoke test, and the scripts go with the panels.
+- In a game, against Scaleform, and by the owner: a played session for
+  each finished movie, also at 1280 x 720 and at an ultrawide size. It is
+  the acceptance: the comparison above cannot see what the panels
+  already had wrong.
