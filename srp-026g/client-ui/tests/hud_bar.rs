@@ -1,7 +1,7 @@
 //! The match bar and the countdown beside the converted panels, through
-//! matches of all nine game types as the game tells them. The rows under
-//! the bar, with the countdown and the respawn line under them, are not
-//! written yet: their modes are compared above that.
+//! matches of all nine game types as the game tells them. The modes' rows
+//! under it, with the countdown and the respawn line under those, have their
+//! own test (`hud_rows.rs`).
 //!
 //! The scripts leave out what is another on purpose (the engine plan's
 //! Differences).
@@ -333,8 +333,7 @@ fn the_bar_and_the_countdown_are_the_movies() {
     );
 }
 
-/// Joined while they run. The countdown's clip under the row has a box of a
-/// black of hardly any alpha over half the bar.
+/// Joined while they run: the countdown under a row is `hud_rows.rs`'s.
 fn modes_with_a_row() -> Vec<Step> {
     let mut game = Game::open();
     for game_type in [5, 13, 19] {
@@ -355,14 +354,8 @@ fn modes_with_a_row() -> Vec<Step> {
 
 #[test]
 fn the_bar_over_a_row_is_the_movies() {
-    // Without the row, and the hunt's wave beside the time.
     compare_script(
-        |screen| {
-            vec![
-                part(screen, -400., 418., 0., 68.),
-                part(screen, 48., 352., 0., 68.),
-            ]
-        },
+        |screen| vec![part(screen, -400., 800., 0., 200.)],
         modes_with_a_row,
     );
 }
