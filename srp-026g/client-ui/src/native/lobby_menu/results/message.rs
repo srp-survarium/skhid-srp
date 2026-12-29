@@ -279,7 +279,7 @@ impl Message {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::super::ids::tests::dict;
     use super::super::super::item::tests::modifier_row;
     use super::super::super::wire::tests::{needs_every_member, object, with};
@@ -390,6 +390,11 @@ mod tests {
             Ok(Message::Report(report)) => *report,
             other => panic!("{other:?}"),
         }
+    }
+
+    /// A won match on Rudnya, 4 to 8, for the Scavengers.
+    pub(crate) fn read_report() -> Report {
+        read(&report())
     }
 
     #[test]

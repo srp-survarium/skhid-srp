@@ -103,7 +103,7 @@ document and two bindings that makes 150.
 
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
-| `add_notification` | {label} | stock 0x220854 | a plain line in History and as a popup |
+| `add_notification` | {label} | stock 0x220854, for one thing: the clan was disbanded (0x272F37) | a plain line in History and as a popup |
 | `add_important_message` | {type, id, sender_name, message_body, ...} by type; reputation: {faction_id, level, reputation, unlock_message}; referral: {nickname, level, reward...}; skill point: {skill_level, reward_id, reward_type, reward_amount} | stock 0x2264AC, 0x226777, 0x226B0E, 0x226D1E, 0x2270B9, 0x2767C3 | type 0 a friend request (social), 1, 3, 4 an invitation (squad, clan, clan team; social), 2 reputation level, 6 referral, 8 skill point: a notification, for 2 and 8 a dialog too. The sixth sender (0x2767C3) writes `type` 7 and nothing else: a premium account began, which the server never causes |
 | `remove_important_message` | id: uint | stock 0x28C616 | drops the invitation or friend request |
 | `set_daily_bonus_data` | {current_day, completed, data: list of {progress}, reward_item: {dict_id, condition_or_stack, modifiers}} | stock 0x2298B2 | kept for the next call; the movie reads no `reward_item` |
@@ -556,7 +556,7 @@ notification lists at the bottom right.
 | `player_info` | `MessagePlayerInfo` 142 | the results, the rankings, rooms | live; holds a kit panel and a skill window (items) |
 | `upgrade_item` | `MessageRerollItem` 592 | the item's menu | items |
 | `craft` | `MessageCraftItem` 687 | made directly, not as a message | items |
-| `quest_message` | `MessageQuestInfo` 40 | a mission's notification | not established: the popup's test compares a class with a number, History's asks for a type 3 |
+| `quest_message` | `MessageQuestInfo` 40 | nothing: a row passes a press on only with a `type` of 2 (`ButtonNotificationLog.onClicked`), and a mission has no `type` (0x28DEE0, 0x28E8C1) | dead |
 | `sync` | `SyncClip` 28 | made directly by `show_sync` | not a message |
 | `anno`, `no_faction`, `exit`, `char`, `noclose`, `message_unlock` | 54, 32, 118, 128, 94, 113 | nothing that runs | dead |
 
@@ -592,11 +592,33 @@ notification lists at the bottom right.
   `NotificationRendererSkinned`, `NotificationQuestRendererSkinned`,
   `NotificationInvitedRewardRenderer`, `NotificationMatchRenderer`,
   `FactionRankNotif`, `PlayerRankNotif`.
-- A notification is one of plain, mission, referral, match, reputation, level.
-  5 s on the screen, 15 s for missions, levels, reputation and referrals; a press anywhere else sends them away;
-  their clocks stop under the results. The replay prompt has its states
-  already: asking, being made (with a place in the line), ready, ended,
-  started.
+- State, `client-ui/src/native/lobby_menu/notifications/`:
+  `Notifications::apply(Event, now) -> Vec<Action>`. A line is a `Notice`: plain,
+  an item bought, mission, referral, match, reputation, level. History keeps
+  every line since the game was started, the newest last; the old list had no
+  limit either, and a match does not unload the lobby.
+- Popups stand the newest at the bottom, and come only while History is closed.
+  5 s on the screen, 15 s for missions, levels, reputation and referrals; a press
+  anywhere else sends them all away; no time runs under the results, and all have
+  their whole time again as those close. What does not fit into 1,020 units sends
+  the oldest away. Only the picture knows the height of a text, so it says so
+  (`Event::Crowded`).
+- A press on a match's line opens its report, on a reputation level's its dialog
+  (its popup goes then). On the others it does nothing.
+- The replay prompt (`replay::Prompt`): waited for (asked, or being made with a
+  place in the line), ready, ended, started. A poll a second: 30 without an
+  answer, or 3 minutes while it is made. Enter closes a prompt that is not ready.
+- The results (`F-P7`) keep the reports by their match, tell when they open and
+  close, and make a match's line of the report: `PastMatch::new` with
+  `results::totals::Totals`, whose costs came before it. The game tells the
+  costs with every inventory (0x270555), and only the one just before a report
+  is of a match.
+- The inventory tells what was bought (`Event::Bought`): the movie said so for an
+  item that is no stack, bought from its card, at the next whole inventory with
+  one more of its kind (`InventoryList.as` 1459). Whether Scaleform got that far
+  is not established: the dialog calls a function without parameters with one
+  (`MessageAsk.as` 404, `ItemCard.onItemBuyAccept`).
+- Our server sends no referral.
 - History finds and moves the rows' unnamed children by size
   (`historyWiden`, `historyRing`): a screen draws a row 100 units wider.
 - Dead: about 230 lines of `REPLAY_DEMO` (off), `clear`'s caller path,
@@ -886,12 +908,12 @@ What one typed control has to do, from what the parts rely on:
   one yet.
 - Shared by the parts (package `F-D1`): the items, the account and the
   factions, "15. Shared data".
-- Of the parts only `rooms` has its state (`lobby-social.md`, SO1).
+- The states of parts without a picture: the notifications (part 6), and those of
+  the two other notes.
 
-Nothing typed exists for the frame itself: windows, Esc, the dialog queue,
-notifications, the replay prompt, results, missions, the ranking pages, the
-top bar's Play. `kit`, `settings`, `video`, `performance`, `languages` and
-`choice` are other movies'.
+Nothing more typed exists for the frame itself: windows, Esc, the dialog queue,
+results, missions, the ranking pages, the top bar's Play. `kit`, `settings`,
+`video`, `performance`, `languages` and `choice` are other movies'.
 
 ## Tests that exist
 
@@ -915,9 +937,10 @@ VersusBots, Friends, Notifications, ContextMenu...).
 
 Several of them call functions the game never does (`lock_paperdoll`,
 `show_chat`) or read members by name: a screen's test sends
-`set_sybsystem_enabled` and `show_match_making` instead of the first. No test covers
-notifications, missions, the ranking pages, the loading screen, the cards, the
-replay prompt or any dialog but exit.
+`set_sybsystem_enabled` and `show_match_making` instead of the first. None of
+them covers notifications, missions, the ranking pages, the loading screen, the
+cards, the replay prompt or any dialog but exit; the state of the first and the
+prompt has unit tests (`lobby_menu/notifications/tests.rs`).
 
 `client-ui/src/game/lobby.rs` has three tests of the calls out.
 
@@ -947,7 +970,7 @@ panels and mounted only when all three sides are in: a movie has one program.
 | `F-P3` | bottom bar | 850 | 450 | `F-S2`, `F-C5` |
 | `F-P4` | dialogs: the queue, `apply`, OK, the game's yes/no, rename, change name, daily bonus | 1,750 | 1,200 | `F-S2`, `F-C3`, `F-C5`, `F-C6` |
 | `F-P5` | dialogs: buy, sell, move a stack; invitation, reputation, level | 1,100 | 1,000 | `F-P4`, `F-C8`, `F-D1` |
-| `F-P6` | notifications, History, the replay prompt | 2,800 | 1,300 | `F-P4`, `F-C4` |
+| `F-P6` | notifications, History, the replay prompt. State done. Open: the popups, History's list and its buttons | 2,800 | 900 | `F-P4`, `F-C4` |
 | `F-P7` | results | 2,850 | 1,500 | `F-S2`, `F-C4`, `F-C7`, `F-P5` (a card bought), `F-P10` |
 | `F-P8` | missions | 1,500 | 900 | `F-S2`, `F-C4`, `F-C5`, `F-D1` |
 | `F-P9` | Players window | 700 | 600 | `F-S1`, `F-C4`, `F-C5`, `F-P10` |
@@ -993,9 +1016,27 @@ How to compare each, and what can go wrong:
   over the results; a name checked, refused and accepted. Risk: a dialog that
   is closed by a match answers nothing, while Esc answers No; buttons grow with
   the language.
-- `F-P6`: region 1480, 540, 440, 490 for History; popups stack up from 1030 in
-  the 290 units left of 1880. One of each of the six kinds, then the
-  clock. Risk: the rows' art has unnamed children that the panel finds by size.
+- `F-P6`: state done, by unit tests alone. Region 1480, 540, 440, 490 for History;
+  popups stack up from 1030 in the 290 units left of 1880. Risk: the rows' art has
+  unnamed children that the panel finds by size; a match's row shows the clock on
+  the wall, whose minute may turn between the two sides. Owed: the comparison,
+  once the rows are drawn, as `tests/lobby_notices.rs`:
+  - `add_notification`, `show_system_message` `quest_message` with the statuses 2
+    and 3, `add_important_message` 6, 2 and 8 with their dialogs closed; the clock
+    at 0.6, 5, 5.5, 15 and 15.5 s.
+  - Three lines, the cross of the middle one, a press elsewhere; fifteen
+    reputation levels at once.
+  - A line, then a match as the server tells it: `setup_inventory_data`,
+    `fill_victory_screen_spend_money_detailed`, `show_victory_screen`,
+    `fill_victory_screen`, a reputation level; 20 s under the results, a press on
+    them, closed, 5 and 15 s.
+  - History opened over popups that stand and go, a line of each kind, more than
+    fit and the wheel; a line while it is open; closed by its button, Esc, a press
+    outside; a press on a match's line and on a reputation level's.
+  - The replay's button and answers at 2,200,000,000: `none`, another match's,
+    `preparing` with 0, 2 and 1, `ready`, Download, Close; each refusal; 31 s
+    without an answer; 180 s of `preparing`; Enter while it waits.
+  - Not in it: the row of the Differences; an item bought (above).
 - `F-P7`: region 360, 175, 1200, 730. The report of `mounted_movies` with
   players, then each mode that ranks. Risk: the report object is changed by the
   results and shared with History; `statistics_reputation` can be a list; the
