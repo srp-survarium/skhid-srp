@@ -71,8 +71,8 @@ pub fn place<'a>(joints: impl Iterator<Item = &'a mut Matrix>, stage: Stage<Opti
         Stage::At(Some(set)) => joints.zip(set).for_each(|(joint, at)| copy(at, joint)),
         Stage::Between { from, to, part } => {
             for (at, joint) in joints.enumerate() {
-                let end = |set: Option<&Set>| set.map_or(*joint, |set| set[at]);
-                *joint = between(&end(from), &end(to), part);
+                let (from, to) = (from.map_or(&*joint, |set| &set[at]), to.map_or(&*joint, |set| &set[at]));
+                *joint = between(from, to, part);
             }
         }
     }
