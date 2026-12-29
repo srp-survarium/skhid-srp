@@ -19,6 +19,7 @@ mod pieces;
 mod playback;
 mod pose;
 mod siblings;
+mod turn;
 mod writing;
 
 pub(crate) use glow::Glow;
