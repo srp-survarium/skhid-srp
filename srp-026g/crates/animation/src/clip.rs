@@ -58,7 +58,7 @@ pub(crate) mod head {
     pub const PACE: usize = 17;
     pub const WORDS: usize = 19;
 
-    /// The game puts a clip 34h bytes behind a multiple of 128, so the arrays behind these words begin with a line of 64 bytes.
+    /// The game puts a clip 34h bytes behind a multiple of 128 of its arena: if that begins on a line of 64, so do the arrays.
     const _: () = assert!(FIRST == KNOTS + 2 * 4 && LAST == FIRST + 1 && (0x34 + 4 * WORDS).is_multiple_of(64));
 }
 

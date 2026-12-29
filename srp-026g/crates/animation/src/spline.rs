@@ -35,9 +35,19 @@ impl<'a> Points<'a> {
 
     /// The points at which a cubic begins that lasts until the next. The game's reader starts at the fourth. Repeated knots
     /// still contribute control points to later spans, so they cannot be removed from the input.
+    #[inline]
     pub(crate) fn spans(self) -> impl Iterator<Item = usize> {
-        (3..self.len().saturating_sub(1)).filter(move |&at| self.frame(at + 1) - self.frame(at) >= KNOT_EPSILON)
+        let spans = (3..).zip(self.0.get(3..).unwrap_or_default().array_windows());
+        spans.filter(|(_, [at, next])| frame(next) - frame(at) >= KNOT_EPSILON).map(|(at, _)| at)
     }
+
+    fn goes_back(self) -> bool {
+        !self.0.array_windows().all(|[at, next]| frame(at) <= frame(next))
+    }
+}
+
+fn frame(point: &PointBytes) -> f32 {
+    f32::from_le_bytes(point[0])
 }
 
 impl<'a> From<&'a [u8]> for Points<'a> {
@@ -81,6 +91,7 @@ pub struct Spline<'a> {
 }
 
 impl<'a> Spline<'a> {
+    #[optimize(speed)]
     pub fn read(file: &'a [u8]) -> Result<Self, Broken> {
         let mut rest = file;
         let head = take(&mut rest, HEAD)?;
@@ -90,7 +101,7 @@ impl<'a> Spline<'a> {
         let curves = rest;
         for _ in 0..usize::from(bones) * CHANNELS {
             let curve = curve(&mut rest)?;
-            if !(1..curve.len()).all(|at| curve.frame(at - 1) <= curve.frame(at)) {
+            if curve.goes_back() {
                 return Err(Broken::GoesBack);
             }
             curve.spans().next().ok_or(Broken::NoTime)?;

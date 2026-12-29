@@ -49,30 +49,41 @@ struct Curve<'a> {
     points: Points<'a>,
     first: f32,
     last: f32,
+    /// How many cubics it has, and where the last of them begins.
     cubics: usize,
+    latest: f32,
 }
 
 /// A knot and the cubic from there on.
 type Record = (f32, [f32; 4]);
 
 impl<'a> Curve<'a> {
+    #[optimize(speed)]
     fn new(points: Points<'a>) -> Self {
         let mut spans = points.spans();
-        let first = points.frame(spans.next().expect("a curve that takes time, as its file was read"));
-        Self { points, first, last: points.frame(points.len() - 1), cubics: 1 + spans.count() }
+        let first = spans.next().expect("a curve that takes time, as its file was read");
+        let (mut cubics, mut latest) = (1, first);
+        for at in spans {
+            (cubics, latest) = (cubics + 1, at);
+        }
+        let [first, latest, last] = [points.frame(first), points.frame(latest), points.frame(points.len() - 1)];
+        Self { points, first, last, cubics, latest }
     }
 
+    #[inline]
     fn records(self) -> impl Iterator<Item = Record> {
         self.points.spans().map(move |at| (self.points.frame(at), polynomial(self.points, at)))
     }
 
     /// Where its cubics but the first begin.
+    #[inline]
     fn later(self) -> impl Iterator<Item = f32> {
         self.points.spans().skip(1).map(move |at| self.points.frame(at))
     }
 
     /// Its value, if it never has another: each of its cubics is that constant, whose other terms add nought to it at any
     /// moment. One below nought by its sign alone is none, for which nought comes out of a sum hangs on the moment.
+    #[optimize(speed)]
     fn still(self) -> Option<f32> {
         let value = self.records().next().map(|(_, [constant, ..])| constant)?;
         let same = |(_, [constant, rest @ ..]): Record| {
@@ -153,7 +164,7 @@ impl<'a> Plan<'a> {
             records: more().map(|curve| curve.cubics).sum(),
         };
         // as far as a later cubic begins
-        let guided = more().filter_map(|curve| curve.later().last()).fold(first, f32::max);
+        let guided = more().map(|curve| curve.latest).fold(first, f32::max);
         let mut slots = Slots { first, pace: 0.0 };
         for pace in PACES {
             slots.pace = pace;
@@ -165,6 +176,7 @@ impl<'a> Plan<'a> {
         Self { shape, slots, last, parts }
     }
 
+    #[optimize(speed)]
     fn write(&self, rows: &[usize], out: &mut [u8]) {
         let Arrays { drawn, sized, guide, records } = self.shape.cut(out, <[u8]>::split_at_mut);
         self.parts[0].write(rows, DRAWN, drawn);
@@ -191,6 +203,7 @@ impl<'a> Plan<'a> {
 
     /// The guide to one channel, whose first record is the `written`th: for each slot the last record that holds before any
     /// frame of the slot, or its first. The row behind them is its last.
+    #[optimize(speed)]
     fn column(&self, curve: &Curve<'_>, written: usize) -> Vec<Half> {
         let mut later = curve.later().map(|knot| self.slots.of(knot)).peekable();
         let mut record = written;
@@ -297,10 +310,11 @@ pub fn cook<'n>(
 /// Coefficients in ascending powers of the frame relative to the span's first
 /// knot. 0x3B33B0 repeats the last knot beyond the end. Group the products and
 /// sums in SSE order, including the last point's signed zero.
+#[optimize(speed)]
 fn polynomial(points: Points<'_>, i: usize) -> [f32; 4] {
     let last = points.len() - 1;
-    let [p3, p2, p1, p0] = [i - 3, i - 2, i - 1, i].map(|at| points.value(at));
-    let [f2, f1, f0, next] = [i - 2, i - 1, i, i + 1].map(|at| points.frame(at));
+    let [p3, p2, p1, p0] = [points.value(i - 3), points.value(i - 2), points.value(i - 1), points.value(i)];
+    let [f2, f1, f0, next] = [points.frame(i - 2), points.frame(i - 1), points.frame(i), points.frame(i + 1)];
     let right = points.frame((i + 2).min(last));
     let d0 = f1 - f2;
     let d1 = f0 - f1;
