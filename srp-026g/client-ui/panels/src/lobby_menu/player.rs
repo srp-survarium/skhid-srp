@@ -15398,7 +15398,7 @@ pub mod weight_tip {
         instance: &[
             Method("updateEffects", update_effects),
             Method("showTip", show_tip),
-            Method("placeTip", place_tip),
+            Method("placeTip", crate::tooltip::reposition),
         ],
         start: None,
         create: Some(build),
@@ -15454,100 +15454,6 @@ pub mod weight_tip {
             ],
         )?;
         u.send(this, "placeTip", &[])?;
-        Ok(Undefined)
-    }
-
-    fn place_tip(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        if ((u.get(this, "_tip_content")?.missing())
-            || (u.path(this, &["_tip_content", "parent"])?.missing()))
-            || (u.get(this, "stage")?.missing())
-        {
-            return Ok(Undefined);
-        }
-        let corner = u.send(
-            u.get(u.class("scaleform.clik.controls.ToolTip")?, "tipContainer")?,
-            "globalToLocal",
-            &[u.construct(
-                u.class("Point")?,
-                &[
-                    u.path(this, &["stage", "stageWidth"])?,
-                    u.path(this, &["stage", "stageHeight"])?,
-                ],
-            )?],
-        )?;
-        let mouse = u.send(
-            u.get(u.class("scaleform.clik.controls.ToolTip")?, "tipContainer")?,
-            "globalToLocal",
-            &[u.construct(
-                u.class("Point")?,
-                &[
-                    u.path(this, &["stage", "mouseX"])?,
-                    u.path(this, &["stage", "mouseY"])?,
-                ],
-            )?],
-        )?;
-        u.set(
-            u.get(this, "_tip_content")?,
-            "x",
-            u.plus(u.get(mouse, "x")?, Number(20.0)),
-        )?;
-        u.set(
-            u.get(this, "_tip_content")?,
-            "y",
-            u.plus(u.get(mouse, "y")?, Number(20.0)),
-        )?;
-        if u.compare(
-            u.plus(
-                u.path(this, &["_tip_content", "x"])?,
-                u.path(this, &["_tip_content", "width"])?,
-            ),
-            u.get(corner, "x")?,
-            Comparison::Greater,
-        ) {
-            u.set(
-                u.get(this, "_tip_content")?,
-                "x",
-                u.send(
-                    u.class("Math")?,
-                    "max",
-                    &[
-                        Number(4.0),
-                        u.plus(
-                            Number(
-                                (u.number(u.get(mouse, "x")?))
-                                    - (u.number(u.path(this, &["_tip_content", "width"])?)),
-                            ),
-                            Number(4.0),
-                        ),
-                    ],
-                )?,
-            )?;
-        }
-        if u.compare(
-            u.plus(
-                u.path(this, &["_tip_content", "y"])?,
-                u.path(this, &["_tip_content", "height"])?,
-            ),
-            u.get(corner, "y")?,
-            Comparison::Greater,
-        ) {
-            u.set(
-                u.get(this, "_tip_content")?,
-                "y",
-                u.send(
-                    u.class("Math")?,
-                    "max",
-                    &[
-                        Number(4.0),
-                        Number(
-                            ((u.number(u.get(mouse, "y")?))
-                                - (u.number(u.path(this, &["_tip_content", "height"])?)))
-                                - (4.0),
-                        ),
-                    ],
-                )?,
-            )?;
-        }
         Ok(Undefined)
     }
 

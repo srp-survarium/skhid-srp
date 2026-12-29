@@ -401,6 +401,56 @@ fn weight_warning(stage: &mut Stage) {
     }
 }
 
+// A single timer serves the view. Clearing an adjacent stat while the
+// pointer is over the weight must not cancel the pending explanation.
+fn weight_tooltip(stage: &mut Stage) {
+    const TIP: &str = "root.player_profile._weightIndicator._tip";
+    const SPEED: &str = "root.player_profile._weightIndicator._speed._tip";
+    let profile = "root.player_profile.visible";
+    let previous = stage.get(profile).unwrap();
+    stage.set(profile, true.into()).unwrap();
+    tick(stage);
+    let point = Value::Object([("x".into(), 10u32.into()), ("y".into(), 10u32.into())].into());
+    let Value::Object(at) = stage
+        .invoke(&format!("{TIP}.localToGlobal"), vec![point])
+        .unwrap()
+    else {
+        panic!("no position for weight")
+    };
+    let (Value::Number(x), Value::Number(y)) = (&at["x"], &at["y"]) else {
+        panic!("invalid weight position")
+    };
+    stage
+        .input(PlayerEvent::MouseMove { x: *x, y: *y })
+        .unwrap();
+    tick(stage);
+    stage
+        .invoke(&format!("{SPEED}.updateEffects"), vec![Value::Null])
+        .unwrap();
+    tick(stage);
+    assert_eq!(
+        stage.get(&format!("{TIP}._tip_content")).unwrap(),
+        Value::Null
+    );
+    tick(stage);
+    tick(stage);
+    assert_eq!(
+        stage
+            .get(&format!("{TIP}._tip_content.parent.numChildren"))
+            .unwrap(),
+        1u32.into()
+    );
+    stage
+        .input(PlayerEvent::MouseMove { x: 0., y: 0. })
+        .unwrap();
+    tick(stage);
+    assert_eq!(
+        stage.get(&format!("{TIP}._tip_content")).unwrap(),
+        Value::Null
+    );
+    stage.set(profile, previous).unwrap();
+}
+
 // Exercise the real drawer and its deferred refresh with synthetic normalized
 // inventory rows. The account sends compatible pairs once. Two replacements
 // and an inventory notification can land in the same frame.
@@ -2354,6 +2404,7 @@ fn mounted_movies() {
                 }
                 lobby_skill_picker(&mut stage);
                 weight_warning(&mut stage);
+                weight_tooltip(&mut stage);
                 ammunition(&mut stage);
                 lobby_rooms(&mut stage, &sink);
                 assert_eq!(stage.inventory_tab().unwrap(), Some(true));

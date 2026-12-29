@@ -19,6 +19,7 @@ mod main_menu;
 mod player_icons;
 mod replay_player;
 mod shared;
+mod tooltip;
 
 pub static CURSOR: &[Panel] = &[
     cursor::cursor_fla::main_timeline::MAIN_TIMELINE,
@@ -70,7 +71,7 @@ pub static DEBUG_ANIMATIONS: &[Panel] = &[
     common::input::mouse_event_ex::MOUSE_EVENT_EX,
     debug_animations::constants::text_align::TEXT_ALIGN,
     debug_animations::controls_controls::button::BUTTON,
-    debug_animations::controls_controls::tool_tip::TOOL_TIP,
+    tooltip::DEBUG,
     debug_animations::controls_managers::drag_manager::DRAG_MANAGER,
     debug_animations::controls_utils::weak_ref_dictionary::WEAK_REF_DICTIONARY,
     debug_animations::debug::d_list_item_renderer::D_LIST_ITEM_RENDERER,
@@ -118,7 +119,7 @@ pub static HUD: &[Panel] = &[
     common::controls_controls::scrolling_list::SCROLLING_LIST,
     common::controls_controls::status_indicator::STATUS_INDICATOR,
     common::controls_controls::tile_list::TILE_LIST,
-    common::controls_controls::tool_tip::TOOL_TIP,
+    tooltip::STANDARD,
     common::controls_data::data_provider_hud::DATA_PROVIDER_HUD,
     common::controls_data::list_data::LIST_DATA,
     common::controls_events::button_bar_event::BUTTON_BAR_EVENT,
@@ -840,7 +841,7 @@ pub static LOBBY_MENU: &[Panel] = &[
     lobby_menu::controls_controls::scrolling_list_smooth::SCROLLING_LIST_SMOOTH,
     lobby_menu::controls_controls::scrolling_list_smooth_dynam::SCROLLING_LIST_SMOOTH_DYNAM,
     lobby_menu::controls_controls::text_input::TEXT_INPUT,
-    lobby_menu::controls_controls::tool_tip::TOOL_TIP,
+    tooltip::STANDARD,
     lobby_menu::controls_controls::top_menu_bar::TOP_MENU_BAR,
     lobby_menu::controls_interfaces::I_DATA_RENDERER,
     lobby_menu::controls_layout::layout::LAYOUT,
@@ -1803,7 +1804,7 @@ pub static LOGIN_MENU: &[Panel] = &[
     common::symbols::srv_scroll_bar_thumb::SRV_SCROLL_BAR_THUMB,
     common::symbols::srv_scroll_bar_track::SRV_SCROLL_BAR_TRACK,
     login_menu::buttons::button_link::BUTTON_LINK,
-    login_menu::controls_controls::tool_tip::TOOL_TIP,
+    tooltip::STANDARD,
     login_menu::messages::message_apply::MESSAGE_APPLY,
     login_menu::messages::message_eula::MESSAGE_EULA,
     login_menu::symbols::BACKGROUND_EULA,
@@ -1950,7 +1951,7 @@ pub static MAIN_MENU: &[Panel] = &[
     main_menu::controls::tile_list_fosused::TILE_LIST_FOSUSED,
     main_menu::controls_controls::dropdown_menu::DROPDOWN_MENU,
     main_menu::controls_controls::option_stepper::OPTION_STEPPER,
-    main_menu::controls_controls::tool_tip::TOOL_TIP,
+    tooltip::MENU,
     main_menu::controls_managers::pop_up_manager::POP_UP_MANAGER,
     main_menu::main_menu_fla::avatar_list_19::AVATAR_LIST_19,
     main_menu::main_menu_fla::change_flash_animated_35::CHANGE_FLASH_ANIMATED_35,
@@ -2096,7 +2097,7 @@ pub static REPLAY_PLAYER: &[Panel] = &[
     common::controls_constants::layout_mode::LAYOUT_MODE,
     common::controls_constants::navigation_code::NAVIGATION_CODE,
     common::controls_controls::button_group::BUTTON_GROUP,
-    common::controls_controls::tool_tip::TOOL_TIP,
+    tooltip::STANDARD,
     common::controls_core::clik_player_icons::CLIK_PLAYER_ICONS,
     common::controls_core::ui_component_player_icons::UI_COMPONENT_PLAYER_ICONS,
     common::controls_data::data_provider_hud::DATA_PROVIDER_HUD,
