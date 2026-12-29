@@ -1,9 +1,11 @@
 //! What the game's modes do to the HUD: the calls parsed into types, one
 //! state for the match's mode with exactly what that mode has, and its
-//! times. Nothing here draws. The parts read the state, and a step says
-//! which of them changed.
+//! times. The parts read the state, and a step says which of them changed.
+//! Only the parts draw, those of the modes alone in their own files here:
+//! the match bar (`bar.rs`).
 #![forbid(unsafe_code)]
 
+pub(super) mod bar;
 pub(crate) mod forced;
 pub(crate) mod freeze;
 pub(crate) mod hunt;
@@ -18,7 +20,7 @@ pub(crate) mod values;
 pub(crate) use message::{GameType, Message, Said};
 
 use super::frame;
-use forced::Forced;
+use forced::{Faction, Forced};
 use freeze::FreezeTag;
 use hunt::Hunt;
 use notice::{Notice, Subject};
@@ -67,6 +69,15 @@ impl Mode {
         matches!(
             self,
             Self::FreeForAll | Self::CatchTheArtifact { .. } | Self::ArmsRace(_)
+        )
+    }
+
+    /// A row of its own under the bar. The countdown and the respawn line
+    /// go under it.
+    pub fn has_row(&self) -> bool {
+        matches!(
+            self,
+            Self::Research(_) | Self::ArtifactHunt(_) | Self::CatchTheArtifact { .. }
         )
     }
 }
@@ -118,6 +129,9 @@ pub(crate) enum Event {
     /// at once.
     Reset,
     Told(Message),
+    /// The kits came, whose first is named by the own faction in Faction
+    /// Wars.
+    Own(Option<Faction>),
     /// The dictionary's texts came (`root.set_localization_data`).
     Texts,
     /// A frame of the movie. What has had its time ends.
@@ -168,6 +182,9 @@ impl Part {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Effect {
     Draw(Part),
+    /// Every part of the HUD hangs anew, by the size it has now. The movie
+    /// did that at each word on the points and at none on the heads.
+    LayOut,
     /// The mode that holds the interface from now on, for the HUD's frame.
     Force(Option<frame::Forced>),
     /// The game's sound 12: the viewed player froze.
@@ -187,6 +204,8 @@ pub(crate) struct Modes {
     times: Times,
     /// It stands over a reset, until the next match's word on it.
     forced: Forced,
+    /// By the kits, which can come before the match's word.
+    own: Option<Faction>,
     notice: Notice,
     said: Option<Timed<Said>>,
 }
@@ -200,6 +219,7 @@ impl Modes {
             standing: Standing::default(),
             times: Times::default(),
             forced: Forced::Free,
+            own: None,
             notice: Notice::NEW,
             said: None,
         }
@@ -219,6 +239,14 @@ impl Modes {
                 Ok(draw(&[Part::All]))
             }
             Event::Told(message) => self.told(message, now),
+            Event::Own(own) => {
+                let before = self.own_faction();
+                self.own = own;
+                Ok(draw_if(
+                    self.own_faction() != before,
+                    &[Part::Times, Part::TabList],
+                ))
+            }
             Event::Texts => {
                 self.notice = self.notice.texts();
                 Ok(Vec::new())
@@ -251,7 +279,7 @@ impl Modes {
                 *slots = count;
                 // All of them empty.
                 self.points = Points::default();
-                draw(&[Part::Bar])
+                vec![Effect::Draw(Part::Bar), Effect::LayOut]
             }
             Message::Tickets(goal) => {
                 let Some(Mode::TeamDeathmatch { tickets }) = &mut self.mode else {
@@ -262,10 +290,21 @@ impl Modes {
             }
             Message::ShowBar(shown) => {
                 let changed = std::mem::replace(&mut self.bar_shown, shown) != shown;
-                draw_if(changed, &[Part::Bar])
+                let mut effects = draw_if(changed, &[Part::Bar]);
+                effects.extend((changed && shown).then_some(Effect::LayOut));
+                effects
             }
-            Message::Points(points) => self.count(|modes| modes.points = points),
-            Message::Standing(standing) => self.count(|modes| modes.standing = standing),
+            Message::Points(points) => {
+                let mut effects = self.count(|modes| modes.points = points);
+                effects.push(Effect::LayOut);
+                effects
+            }
+            // Heads that do not show are in the bar's width.
+            Message::Standing(standing) => {
+                let before = self.standing();
+                self.standing = standing;
+                draw_if(self.standing() != before, &[Part::Bar])
+            }
             Message::ShowCountdown(shown) => {
                 let changed = std::mem::replace(&mut self.times.counting, shown) != shown;
                 let mut effects = draw_if(changed, &[Part::Times]);
@@ -338,7 +377,10 @@ impl Modes {
                 let before = self.bar();
                 self.freeze()?.play_to(score.wins);
                 self.points = score.points;
-                draw_if(self.bar() != before, &[Part::Bar])
+                let changed = self.bar() != before;
+                let mut effects = draw_if(changed, &[Part::Bar]);
+                effects.extend(changed.then_some(Effect::LayOut));
+                effects
             }
             Message::Freeze(report) => {
                 let changed = self.freeze()?.report(report, now);
@@ -464,12 +506,30 @@ impl Modes {
         })
     }
 
+    /// Who still plays, where the mode tells it: also of a team that shows
+    /// its points.
+    pub fn standing(&self) -> Option<Standing> {
+        match self.mode.as_ref()? {
+            Mode::TeamDeathmatch { .. } => Some(self.standing),
+            Mode::ArtifactHunt(Some(hunt)) => hunt.standing(),
+            _ => None,
+        }
+    }
+
     pub fn times(&self) -> &Times {
         &self.times
     }
 
     pub fn forced(&self) -> Forced {
         self.forced
+    }
+
+    /// The own side in Faction Wars, once its kits came.
+    pub fn own_faction(&self) -> Option<Faction> {
+        match self.forced {
+            Forced::FactionWars(_) => self.own,
+            Forced::Free | Forced::Blackout => None,
+        }
     }
 
     /// The mode's paragraph, while it shows.

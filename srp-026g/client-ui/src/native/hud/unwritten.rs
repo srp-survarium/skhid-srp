@@ -47,14 +47,13 @@ unwritten! {
     Kits "HC11" in Kits;
     Tasks "HC12" in Tasks TaskTexts;
     // The modes' (`Hud::draw_mode`).
-    MatchBar "HM2" in MatchBar Countdown;
+    // Under its row also the countdown and the respawn line.
     ModeRows "HM3" in Rows;
     Notices "HM4" in ModeNotice Announcement FreezeResult Black;
     ModeMarks "HM5" in Map TabList;
     ModeTabList "HM6" in TabList;
-    // Of the parts a mode's hold keeps, the bar shows the time alone and
-    // the chat holds its lines.
-    HeldParts "HM7" in MatchBar Chat;
+    // Of the parts a mode's hold keeps, the chat holds its lines.
+    HeldParts "HM7" in Chat;
     // What the HUD asks of the game (`request.rs`): a screen cannot ask yet.
     Requests "HM4" in;
 }
@@ -100,7 +99,7 @@ mod tests {
 
     #[test]
     fn every_slot_has_its_part_or_is_missing_here() {
-        let written = [Slot::Shades, Slot::Status];
+        let written = [Slot::Shades, Slot::MatchBar, Slot::Countdown, Slot::Status];
         for slot in Slot::ALL {
             let missing = Unwritten::ALL
                 .iter()

@@ -2,9 +2,9 @@
 //!
 //! Written so far: the game's calls into it (`message.rs` and each part's
 //! own), the frame the parts are built into (`frame.rs`), the state of the
-//! match's mode (`modes.rs`), the corner shades and the fps line. The rest
-//! is listed in `unwritten.rs`, and players see the converted panels until
-//! that list is empty.
+//! match's mode (`modes.rs`), the match bar (`modes/bar.rs`), the corner
+//! shades and the fps line. The rest is listed in `unwritten.rs`, and
+//! players see the converted panels until that list is empty.
 #![forbid(unsafe_code)]
 #![allow(
     dead_code,
@@ -42,7 +42,7 @@ use crate::Value;
 use crate::ui::{Scene, Screen};
 use frame::{Frame, Interface, Look};
 use message::Message;
-use modes::{Effect, Event, Modes, Part};
+use modes::{Effect, Event, Modes, Part, bar::MatchBar, forced::Faction};
 use request::{Request, Sound};
 use shades::Shades;
 use status::Status;
@@ -61,6 +61,7 @@ pub(crate) struct Hud {
     status: Status,
     /// The match's mode. Several parts draw from it.
     modes: Modes,
+    bar: MatchBar,
 }
 
 pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
@@ -69,14 +70,19 @@ pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
         shades: Shades::new(scene, &frame)?,
         status: Status::new(scene, &frame)?,
         modes: Modes::new(),
+        bar: MatchBar::new(scene, &frame)?,
         frame,
     }))
 }
 
 impl Hud {
     fn change(&mut self, scene: &Scene<'_>, next: Interface) -> Reply<()> {
+        let bar = self.frame.interface().bar();
         self.frame.change(scene, next)?;
-        Unwritten::HeldParts.take(next)
+        if next.bar() != bar {
+            self.draw_mode(scene, Part::Bar)?;
+        }
+        Unwritten::HeldParts.take(next.holds_chat())
     }
 
     fn look(&mut self, scene: &Scene<'_>, look: Look) -> Reply<()> {
@@ -89,6 +95,7 @@ impl Hud {
         for effect in self.modes.step(event, scene.now())? {
             match effect {
                 Effect::Draw(part) => self.draw_mode(scene, part)?,
+                Effect::LayOut => self.bar.lay_out(scene, &mut self.frame, &self.modes)?,
                 Effect::Force(forced) => {
                     self.change(scene, self.frame.interface().force(forced))?;
                 }
@@ -112,9 +119,9 @@ impl Hud {
                 // Without teams the chat has no team's tab.
                 Unwritten::Chat.take(self.modes.mode().map(modes::Mode::solo))
             }
-            Part::Bar => Unwritten::MatchBar.take(modes.bar()),
+            Part::Bar => self.bar.draw(scene, &mut self.frame, modes),
             Part::Times => {
-                Unwritten::MatchBar.take(modes.times())?;
+                self.bar.tell(scene, &self.frame, modes)?;
                 // The death view's.
                 Unwritten::Effects.take(&modes.times().respawn)
             }
@@ -174,11 +181,9 @@ impl Hud {
                         // An offer waits under the kits.
                         Unwritten::Prompt.take(*shown)?;
                     }
-                    // In Faction Wars they say the own faction, which the
-                    // countdown and the Tab list name.
                     kits::Message::Kits(kits) => {
-                        Unwritten::MatchBar.take(kits)?;
-                        Unwritten::ModeTabList.take(kits)?;
+                        let own = kits.first().and_then(|kit| Faction::of_kit(&kit.name));
+                        self.step(scene, Event::Own(own))?;
                     }
                     _ => {}
                 }
@@ -252,7 +257,8 @@ impl Screen for Hud {
 
     fn resize(&mut self, scene: &Scene<'_>) -> Reply<()> {
         self.frame.resize(scene)?;
-        self.shades.resize(scene, &self.frame)
+        self.shades.resize(scene, &self.frame)?;
+        self.draw_mode(scene, Part::Bar)
     }
 
     fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {

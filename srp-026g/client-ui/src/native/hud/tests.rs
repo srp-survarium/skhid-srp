@@ -6,7 +6,7 @@ use super::read::testing::numbers;
 use super::unwritten::{Unwritten, told};
 use crate::{Callbacks, Movie, Stage, Value, Viewport};
 use Unwritten::{
-    Chat, Effects, HeldParts, MatchBar, ModeMarks, ModeRows, ModeTabList, Notices, Prompt, Requests,
+    Chat, Effects, HeldParts, ModeMarks, ModeRows, ModeTabList, Notices, Prompt, Requests,
 };
 use std::time::Duration;
 
@@ -67,20 +67,13 @@ fn parts(told: &[(Unwritten, String)]) -> Vec<Unwritten> {
 fn what_a_mode_changes_reaches_the_parts_that_show_it() {
     let mut game = Game::open();
     for (game_type, path, reached, content) in [
-        (4., "set_game_progress", &[MatchBar][..], "Points(2)"),
-        (4., "set_match_time", &[MatchBar, Effects], "14:59"),
-        (4., "set_respawn_time", &[MatchBar, Effects], "00:03"),
+        (4., "set_respawn_time", &[Effects][..], "00:03"),
         (4., "set_parameterized_message", &[Notices], "Welcome"),
-        (
-            5.,
-            "research_update",
-            &[MatchBar, ModeRows, ModeMarks],
-            "units",
-        ),
+        (5., "research_update", &[ModeRows, ModeMarks], "units"),
         (
             13.,
             "artefact_hunt_update",
-            &[MatchBar, ModeRows, ModeMarks, Notices],
+            &[ModeRows, ModeMarks, Notices],
             "Waves",
         ),
         (19., "catch_battery_held", &[ModeTabList], "Seconds(9)"),
@@ -89,15 +82,8 @@ fn what_a_mode_changes_reaches_the_parts_that_show_it() {
         (
             2.,
             "force_interface_hidden",
-            &[
-                HeldParts,
-                ModeMarks,
-                ModeTabList,
-                MatchBar,
-                Effects,
-                Notices,
-            ],
-            "Mode(Blackout)",
+            &[HeldParts, ModeMarks, ModeTabList, Effects, Notices],
+            "Blackout)",
         ),
     ] {
         game.start(game_type);
@@ -130,7 +116,6 @@ fn another_match_ends_the_last_ones_mode_and_draws_every_part() {
     let rows = || numbers(&[5.]);
     assert!(game.call("freeze_tag_rows", rows()).is_ok());
     let every = [
-        MatchBar,
         Effects,
         ModeRows,
         ModeMarks,
@@ -161,7 +146,7 @@ fn the_modes_hear_the_texts_and_each_frame() {
     let texts = Value::Object([("st_srp_hud_freeze_start".to_owned(), "Freeze".into())].into());
     let told = game.tell("set_localization_data", vec![texts]);
     // A shown offer and the countdown are written again.
-    assert_eq!(parts(&told), [Prompt, MatchBar, Effects]);
+    assert_eq!(parts(&told), [Prompt, Effects]);
     assert!(paragraph(&mut game));
 
     let said = ["Active".into(), 33u32.into(), 20u32.into(), 1500u32.into()];
@@ -175,6 +160,18 @@ fn the_modes_hear_the_texts_and_each_frame() {
 #[test]
 fn the_kits_name_the_own_faction_to_the_modes_parts() {
     let mut game = Game::open();
-    let told = game.tell("setup_player_profiles", vec![Value::List(vec![])]);
-    assert_eq!(parts(&told), [MatchBar, ModeTabList, Unwritten::Kits]);
+    game.start(2.);
+    game.tell("force_interface_hidden", vec![true.into(), true.into()]);
+    let kit = [
+        ("name", "st_srp_hud_border_faction".into()),
+        ("level", 1u32.into()),
+        ("state", 0u32.into()),
+        ("item_slots", 1u32.into()),
+        ("artifact_slots", 0u32.into()),
+        ("items", Value::List(vec![])),
+    ];
+    let kit = Value::Object(kit.map(|(key, value)| (key.to_owned(), value)).into());
+    let told = game.tell("setup_player_profiles", vec![Value::List(vec![kit])]);
+    // The countdown's own line of it changes the death view's nothing.
+    assert_eq!(parts(&told), [Effects, ModeTabList, Unwritten::Kits]);
 }

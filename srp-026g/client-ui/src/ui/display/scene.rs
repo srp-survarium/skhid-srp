@@ -6,9 +6,14 @@ use super::*;
 use swf::{Fixed8, Fixed16, GlowFilterFlags};
 
 mod art_space;
+mod centre;
+mod extent;
 mod measure;
 mod order;
 mod playback;
+mod pose;
+mod room;
+mod writing;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Item(Id);
@@ -353,12 +358,11 @@ impl View {
         let (width, height) = scene.size(node);
         let fonts = &self.art.fonts;
         self.visual(id, |d| {
-            let (x, y) = d.field_origin(fonts);
-            let m = d.pose.matrix();
+            let (x, y) = d.origin(fonts);
             NodeView {
                 visible: d.visible,
-                x: (m.tx + x).to_pixels(),
-                y: (m.ty + y).to_pixels(),
+                x,
+                y,
                 scale: d.pose.scale().0,
                 width,
                 height,
