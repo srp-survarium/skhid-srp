@@ -46,6 +46,7 @@ dependencies = [
  "research-rule",
  "second-sight",
  "sign-in-cipher",
+ "spatial-index",
  "sponge",
  "srp-modifier-kinds",
  "srp-validate",
@@ -89,6 +90,10 @@ dependencies = [
 
 [[package]]
 name = "sign-in-cipher"
+version = "0.1.0"
+
+[[package]]
+name = "spatial-index"
 version = "0.1.0"
 
 [[package]]

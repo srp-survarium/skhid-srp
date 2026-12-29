@@ -882,6 +882,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "spatial-index"
+version = "0.1.0"
+
+[[package]]
 name = "sponge"
 version = "0.1.0"
 dependencies = [

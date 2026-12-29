@@ -18,6 +18,7 @@ given), LIKELY or GUESS.
 
 | Note | Covers |
 |---|---|
+| [The spatial index](spatial-index.md) | The engine's ten loose octrees and who asks them; the models' frustum queries as the crate `spatial-index`, its layout on cache lines and what it costs |
 | [0.26g performance investigation](performance-026g.md) | Measured client and server optimizations, replay profiling, and experiments with small or negative returns |
 | [Bullet throughput during sustained fire](bullet-throughput.md) | Bullet occupancy in recorded matches, concurrent automatic fire, projectile and collision costs, and timing of split world steps |
 | [0.69 scope completion](scopes-069-completion.md) | Current port, preserved released fits, native optical eyes and validation evidence |
