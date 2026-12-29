@@ -6,13 +6,9 @@
 use super::*;
 use crate::native::layout::{Align, Anchor, Fit, Room};
 use crate::ui::{Clip, Item, Label, Open, Scene, Screen, Section, Then};
-use crate::{Callbacks, Movie, Stage, Value, Viewport};
+use crate::{Callbacks, Movie, Stage, Value, Viewport, support};
 use std::time::Duration;
 use ui_model::{Fault, Reply};
-
-#[path = "../../../tests/support/mod.rs"]
-#[allow(dead_code, reason = "the movies only, no pictures of them")]
-mod support;
 
 struct Silent;
 
