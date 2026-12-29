@@ -18,10 +18,12 @@ pub(super) struct Rigid {
     pub place: f32x4,
 }
 
+#[inline(always)]
 pub(super) fn dot(a: f32x4, b: f32x4) -> f32 {
     (a * b).reduce_sum()
 }
 
+#[inline(always)]
 fn cross(a: f32x4, b: f32x4) -> f32x4 {
     simd_swizzle!(a, [1, 2, 0, 3]) * simd_swizzle!(b, [2, 0, 1, 3]) - simd_swizzle!(a, [2, 0, 1, 3]) * simd_swizzle!(b, [1, 2, 0, 3])
 }
@@ -37,6 +39,14 @@ pub(super) fn across(v: f32x4) -> f32x4 {
         [0.0, 0.0, 1.0, 0.0]
     };
     cross(v, f32x4::from_array(axis))
+}
+
+/// One matrix into another, a row at a time.
+#[inline(always)]
+pub(super) fn copy(from: &Matrix, to: &mut Matrix) {
+    for (from, to) in from.0.iter().zip(&mut to.0) {
+        f32x4::from_slice(from).copy_to_slice(to);
+    }
 }
 
 impl Turn {
@@ -81,6 +91,7 @@ impl Turn {
     }
 
     /// Where it brings `v`.
+    #[inline(always)]
     pub fn of(&self, v: f32x4) -> f32x4 {
         let Self([i, j, k]) = *self;
         simd_swizzle!(v, [0, 0, 0, 0]) * i + simd_swizzle!(v, [1, 1, 1, 1]) * j + simd_swizzle!(v, [2, 2, 2, 2]) * k
@@ -99,18 +110,35 @@ impl Turn {
         let (first, second) = low.interleave(middle_low);
         Self([first, second, high.interleave(middle_high).0])
     }
+
+    /// Into a matrix, whose place stays.
+    #[inline(always)]
+    pub fn write(&self, to: &mut Matrix) {
+        for (row, to) in self.0.iter().zip(&mut to.0) {
+            row.copy_to_slice(to);
+        }
+    }
 }
 
 impl Rigid {
     pub const NONE: Self = Self { turn: Turn::NONE, place: f32x4::from_array([0.0, 0.0, 0.0, 1.0]) };
 
-    pub fn of(&Matrix([i, j, k, place]): &Matrix) -> Self {
-        Self { turn: Turn([i, j, k].map(f32x4::from_array)), place: f32x4::from_array(place) }
+    #[inline(always)]
+    pub fn of(Matrix([i, j, k, place]): &Matrix) -> Self {
+        let row = |row: &[f32; 4]| f32x4::from_slice(row);
+        Self { turn: Turn([row(i), row(j), row(k)]), place: row(place) }
+    }
+
+    #[inline(always)]
+    pub fn write(&self, to: &mut Matrix) {
+        self.turn.write(to);
+        self.place.copy_to_slice(&mut to.0[3]);
     }
 
     pub fn matrix(&self) -> Matrix {
-        let Turn([i, j, k]) = self.turn;
-        Matrix([i, j, k, self.place].map(f32x4::to_array))
+        let mut matrix = Matrix::IDENTITY;
+        self.write(&mut matrix);
+        matrix
     }
 
     /// This and then `next`.

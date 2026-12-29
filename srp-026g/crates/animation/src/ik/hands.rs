@@ -47,19 +47,25 @@ impl super::Target for Target {
     }
 }
 
-/// Where a hand is to be.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Goal {
-    /// Against the gun.
-    OnGun(Matrix),
-    Own,
+/// Where a gun has a hand: on one of its bones, or at a place against that. The bone's matrix is against the gun.
+#[derive(Clone, Copy, Debug)]
+pub struct OnGun<'a> {
+    pub bone: &'a Matrix,
+    pub place: Option<&'a Matrix>,
 }
 
-/// A hand's bone, by its number in the skeleton, and where it is to be.
+impl OnGun<'_> {
+    fn against_gun(&self) -> Rigid {
+        let bone = Rigid::of(self.bone);
+        self.place.map_or(bone, |place| Rigid::of(place).then(&bone))
+    }
+}
+
+/// A hand's bone, by its number in the skeleton, and where it is to be; `None`: where the clips have it.
 #[derive(Clone, Copy, Debug)]
-pub struct Reach {
+pub struct Reach<'a> {
     pub hand: usize,
-    pub goal: Stage<Goal>,
+    pub goal: Stage<Option<OnGun<'a>>>,
 }
 
 /// An arm, as numbers of a pose's matrices.
@@ -71,12 +77,12 @@ struct Arm {
 
 /// Puts the hands of a body where they are to be, by bending their arms. `bones` are its matrices against their parents,
 /// `gun` its bone the gun hangs on.
-pub fn place(skeleton: &impl Skeleton, bones: &mut [Matrix], gun: usize, hands: impl IntoIterator<Item = Reach>) {
+pub fn place<'a>(skeleton: &impl Skeleton, bones: &mut [Matrix], gun: usize, hands: impl IntoIterator<Item = Reach<'a>>) {
     let gun = against_object(skeleton, bones, Some(gun));
     // both arms hang on one chest
     let mut chest: Option<(Option<usize>, Rigid)> = None;
     for Reach { hand, goal } in hands {
-        if matches!(goal, Stage::At(Goal::Own) | Stage::Between { from: Goal::Own, to: Goal::Own, .. }) {
+        if matches!(goal, Stage::At(None) | Stage::Between { from: None, to: None, .. }) {
             continue;
         }
         let above = |bone: usize| skeleton.parent(bone).filter(|&parent| parent != 0);
@@ -94,10 +100,7 @@ pub fn place(skeleton: &impl Skeleton, bones: &mut [Matrix], gun: usize, hands: 
         };
         let arm = Arm { upper: upper - 1, fore: fore - 1, hand: hand - 1 };
         reach(bones, arm, &shoulder, |own| {
-            let place = |goal| match goal {
-                Goal::OnGun(matrix) => Rigid::of(&matrix).then(&gun),
-                Goal::Own => *own,
-            };
+            let place = |goal: Option<OnGun<'_>>| goal.map_or(*own, |on| on.against_gun().then(&gun));
             match goal {
                 Stage::At(goal) => place(goal),
                 Stage::Between { from, to, part } => {
@@ -135,9 +138,9 @@ fn reach(bones: &mut [Matrix], Arm { upper, fore, hand }: Arm, shoulder: &Rigid,
     let upper_turn = upper_was.turn.then(&first);
     let fore_now = Rigid { turn: fore_was.turn.then(&first).then(&second), place: upper_was.place + elbow };
     // the shoulder and the elbow stay where they are in the bones they are in
-    bones[fore] = Rigid { turn: fore_now.turn.then(&upper_turn.back()), ..Rigid::of(&bones[fore]) }.matrix();
-    bones[upper] = Rigid { turn: upper_turn.then(&shoulder.turn.back()), ..Rigid::of(&bones[upper]) }.matrix();
-    bones[hand] = goal.against(&fore_now).matrix();
+    fore_now.turn.then(&upper_turn.back()).write(&mut bones[fore]);
+    upper_turn.then(&shoulder.turn.back()).write(&mut bones[upper]);
+    goal.against(&fore_now).write(&mut bones[hand]);
 }
 
 /// Where the elbow goes, from the shoulder: as far from it as it was and as far from `to` as the forearm is long (its
@@ -155,7 +158,11 @@ fn elbow(was: f32x4, fore: f32, to: f32x4) -> f32x4 {
     let far_by = 1.0 / sqrt(far);
     let direction = to * f32x4::splat(far_by);
     let reach = sqrt(upper);
-    let along = ((far + upper - fore) * 0.5 * far_by).min(reach).max(-reach);
+    let along = (far + upper - fore) * 0.5 * far_by;
+    if along.abs() >= reach {
+        // no root of what rounding leaves of `upper` less its square: that would bend a straight arm by a tenth of a millimetre
+        return direction * f32x4::splat(reach.copysign(along));
+    }
     let across = {
         let side = was - direction * f32x4::splat(dot(was, direction));
         if dot(side, side) > STRAIGHT * upper { side } else { across(direction) }
@@ -219,7 +226,7 @@ mod tests {
         let mut bones = body(-1.2);
         let was = bones;
         let on_gun = turned(0.8, 0.0, 0.6, 1.0, Vec3::new(-0.1, 0.05, 0.1));
-        place(&Body, &mut bones, GUN, [Reach { hand: HAND, goal: Stage::At(Goal::OnGun(on_gun)) }]);
+        place(&Body, &mut bones, GUN, [Reach { hand: HAND, goal: Stage::At(Some(at(&on_gun))) }]);
         assert!(far(&stands(&bones, HAND), &on_gun.then(&stands(&was, GUN))) < 1.0e-5);
         for bone in [3, 4] {
             assert_eq!(bones[bone - 1].0[3], was[bone - 1].0[3], "bone {bone} hangs where it hung");
@@ -235,20 +242,43 @@ mod tests {
         x * x + y * y + z * z
     }
 
+    /// On the gun itself.
+    fn at(place: &Matrix) -> OnGun<'_> {
+        OnGun { bone: &Matrix::IDENTITY, place: Some(place) }
+    }
+
+    #[test]
+    fn a_hand_out_of_reach_has_a_straight_arm() {
+        for step in 0..500 {
+            // further and further off, all around
+            let (angle, far) = (step as f32 * 0.37, 0.545 + step as f32 * 1.0e-3);
+            let was = body(-0.2 - step as f32 * 0.005);
+            let mut goal = stands(&was, 3);
+            let direction = turned(0.6, 0.0, 0.8, angle, Vec3::ZERO).0[1];
+            (0..3).for_each(|axis| goal.0[3][axis] += direction[axis] * far);
+            let on_gun = Rigid::of(&goal).against(&Rigid::of(&stands(&was, GUN))).matrix();
+            let mut bones = was;
+            place(&Body, &mut bones, GUN, [Reach { hand: HAND, goal: Stage::At(Some(at(&on_gun))) }]);
+            // the upper arm and the forearm both lie along their own x
+            let [_, bend, twist, _] = bones[3].0[0];
+            assert!(bend.abs().max(twist.abs()) < 2.0e-6, "{step}: {bend} {twist}");
+        }
+    }
+
     #[test]
     fn every_place_has_an_arm() {
         for bend in [0.0, -1.2] {
             let was = body(bend);
             let shoulder = stands(&was, 3);
             let gun = Rigid::of(&stands(&was, GUN));
-            for at in [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0e-6], [0.01, 0.0, 0.0], [3.0, 0.0, -2.0], [-0.54, 0.0, 0.0], [0.0, -0.3, 0.0]] {
+            for off in [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0e-6], [0.01, 0.0, 0.0], [3.0, 0.0, -2.0], [-0.54, 0.0, 0.0], [0.0, -0.3, 0.0]] {
                 let mut goal = shoulder;
-                (0..3).for_each(|axis| goal.0[3][axis] += at[axis]);
+                (0..3).for_each(|axis| goal.0[3][axis] += off[axis]);
                 let mut bones = was;
                 let on_gun = Rigid::of(&goal).against(&gun).matrix();
-                place(&Body, &mut bones, GUN, [Reach { hand: HAND, goal: Stage::At(Goal::OnGun(on_gun)) }]);
-                assert!(bones.iter().all(finite), "{bend} {at:?}");
-                assert!(far(&stands(&bones, HAND), &goal) < 1.0e-5, "{bend} {at:?}");
+                place(&Body, &mut bones, GUN, [Reach { hand: HAND, goal: Stage::At(Some(at(&on_gun))) }]);
+                assert!(bones.iter().all(finite), "{bend} {off:?}");
+                assert!(far(&stands(&bones, HAND), &goal) < 1.0e-5, "{bend} {off:?}");
             }
         }
     }
@@ -257,13 +287,13 @@ mod tests {
     fn a_hand_already_there_leaves_its_arm() {
         let mut bones = body(-0.8);
         let was = bones;
-        place(&Body, &mut bones, GUN, [Reach { hand: HAND, goal: Stage::At(Goal::Own) }]);
+        place(&Body, &mut bones, GUN, [Reach { hand: HAND, goal: Stage::At(None) }]);
         assert_eq!(bones, was);
         let on_gun = Rigid::of(&stands(&was, HAND)).against(&Rigid::of(&stands(&was, GUN))).matrix();
         for goal in [
-            Stage::At(Goal::OnGun(on_gun)),
-            Stage::Between { from: Goal::Own, to: Goal::OnGun(on_gun), part: 0.3 },
-            Stage::Between { from: Goal::OnGun(on_gun), to: Goal::Own, part: 0.0 },
+            Stage::At(Some(at(&on_gun))),
+            Stage::Between { from: None, to: Some(at(&on_gun)), part: 0.3 },
+            Stage::Between { from: Some(at(&on_gun)), to: None, part: 0.0 },
         ] {
             bones = was;
             place(&Body, &mut bones, GUN, [Reach { hand: HAND, goal }]);

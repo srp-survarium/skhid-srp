@@ -5,7 +5,7 @@
 use core::array;
 
 use animation::ik::fingers::{self, JOINTS, Set};
-use animation::ik::hands::{self, Goal, Reach};
+use animation::ik::hands::{self, OnGun, Reach};
 use animation::ik::{Change, Grip, Hold, Name, Pace, Part, Stage, Target};
 use animation::matrix::Matrix;
 use engine_math::GameTime;
@@ -261,24 +261,24 @@ pub fn place_hands(ctx: &mut Context<'_>) {
 /// Where a target has a hand; a gun without such a place or bone leaves it to the clips.
 ///
 /// # Safety
-/// The hand is alive.
-unsafe fn goal(hand: raw::HandIk, target: hands::Target, gun: &[Matrix]) -> Goal {
-    let on_gun = match target {
+/// The hand is alive and its places are not written for `'t`.
+unsafe fn goal<'t>(hand: raw::HandIk, target: hands::Target, gun: &'t [Matrix]) -> Option<OnGun<'t>> {
+    match target {
         hands::Target::Own => None,
-        // SAFETY: the caller's.
-        hands::Target::Led => gun.get(unsafe { read(hand.led_bone()) } as usize).copied(),
-        hands::Target::On(grip) => {
-            // SAFETY: the caller's; a hand has a record for each grip.
-            let (bone, offset) = unsafe {
-                let locator = hand.locators().at(grip as usize);
-                (read(locator.bone()), locator.offset().cast::<Matrix>())
-            };
-            (bone != NO_BONE).then(|| gun.get(usize::from(bone))).flatten()
-                // SAFETY: the record is on a bone, so it was filled.
-                .map(|bone| unsafe { offset.read_unaligned() }.then(bone))
+        hands::Target::Led => {
+            // SAFETY: the caller's.
+            let bone = unsafe { read(hand.led_bone()) };
+            Some(OnGun { bone: gun.get(bone as usize)?, place: None })
         }
-    };
-    on_gun.map_or(Goal::Own, Goal::OnGun)
+        hands::Target::On(grip) => {
+            // SAFETY: the caller's; a hand has a record for each grip, and one on a bone was filled.
+            unsafe {
+                let locator = hand.locators().at(grip as usize);
+                let bone = Some(read(locator.bone())).filter(|&bone| bone != NO_BONE)?;
+                Some(OnGun { bone: gun.get(usize::from(bone))?, place: Some(&*locator.offset().cast()) })
+            }
+        }
+    }
 }
 
 pub fn save_hands(ctx: &mut Context<'_>) {
@@ -464,20 +464,16 @@ pub fn correct_fingers(ctx: &mut Context<'_>) {
 /// `corrector` is alive and `bones` the matrices of its user, this thread's alone.
 unsafe fn put_fingers(corrector: raw::FingersCorrector, now: GameTime, bones: *mut f32) {
     for side in 0..HANDS {
-        // SAFETY: the caller's; the joints are the user's (`fingers_user`), so the pose has a matrix for each, and a gun's sets
-        // are not made while its user is drawn.
+        // SAFETY: the caller's; the joints are the user's (`fingers_user`), so the pose has a matrix for each, no two the same,
+        // and a gun's sets are not made while its user is drawn.
         unsafe {
             let (hand, kept) = fingers_of(corrector, side);
             let stage = kept.read().stage(now).map(|target| match target {
                 fingers::Target::Around(grip) => read_set(hand.sets().at(grip as usize)),
                 fingers::Target::Own => None,
             });
-            if matches!(stage, Stage::At(None)) {
-                continue;
-            }
-            let joints: [usize; JOINTS] = array::from_fn(|at| read(hand.bones().add(at)) as usize);
-            let count = joints.iter().max().map_or(0, |&last| last + 1);
-            fingers::place(core::slice::from_raw_parts_mut(bones.cast(), count), joints, stage);
+            let joints = (0..JOINTS).map(|at| &mut *bones.cast::<Matrix>().add(read(hand.bones().add(at)) as usize));
+            fingers::place(joints, stage);
         }
     }
 }

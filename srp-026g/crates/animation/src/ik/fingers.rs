@@ -1,6 +1,6 @@
 //! The fingers around a gun (`fingers_to_weapon_corrector`): a gun has a set of turns for them for each of its grips.
 
-use super::rigid::Rigid;
+use super::rigid::{Rigid, copy};
 use super::{Grip, Pace, Stage, between};
 use crate::matrix::Matrix;
 
@@ -63,25 +63,17 @@ pub fn set(hand: &Matrix, joints: &[Matrix; JOINTS]) -> Set {
     })
 }
 
-/// Puts a hand's fingers in `bones`, the body's matrices against their parents, to the sets it is at or between; where
-/// there is none they stay as the clips have them. `joints`: which of the matrices are the fingers'.
-pub fn place(bones: &mut [Matrix], joints: [usize; JOINTS], stage: Stage<Option<&Set>>) {
+/// Puts a hand's fingers to the sets they are at or between; where there is none they stay as the clips have them. `joints`:
+/// the body's matrices of them against their parents, in the order of [`NAMES`].
+pub fn place<'a>(joints: impl Iterator<Item = &'a mut Matrix>, stage: Stage<Option<&Set>>) {
     match stage {
         Stage::At(None) | Stage::Between { from: None, to: None, .. } => {}
-        Stage::At(Some(set)) => each(bones, joints, |at, _| set[at]),
-        Stage::Between { from: None, to: Some(set), part } => each(bones, joints, |at, own| between(own, &set[at], part)),
-        Stage::Between { from: Some(set), to: None, part } => each(bones, joints, |at, own| between(&set[at], own, part)),
-        Stage::Between { from: Some(from), to: Some(to), part } => {
-            each(bones, joints, |at, _| between(&from[at], &to[at], part));
-        }
-    }
-}
-
-fn each(bones: &mut [Matrix], joints: [usize; JOINTS], of: impl Fn(usize, &Matrix) -> Matrix) {
-    for (at, joint) in joints.into_iter().enumerate() {
-        // a skeleton without the joint has nothing to turn
-        if let Some(bone) = bones.get_mut(joint) {
-            *bone = of(at, bone);
+        Stage::At(Some(set)) => joints.zip(set).for_each(|(joint, at)| copy(at, joint)),
+        Stage::Between { from, to, part } => {
+            for (at, joint) in joints.enumerate() {
+                let end = |set: Option<&Set>| set.map_or(*joint, |set| set[at]);
+                *joint = between(&end(from), &end(to), part);
+            }
         }
     }
 }
@@ -135,14 +127,13 @@ mod tests {
     fn fingers_without_a_set_stay_as_they_are() {
         let own = [Matrix::at(Vec3::Y); JOINTS];
         let mut bones = own;
-        let joints = core::array::from_fn(|at| at);
-        place(&mut bones, joints, Stage::At(None));
-        place(&mut bones, joints, Stage::Between { from: None, to: None, part: 0.5 });
+        place(bones.iter_mut(), Stage::At(None));
+        place(bones.iter_mut(), Stage::Between { from: None, to: None, part: 0.5 });
         assert_eq!(bones, own);
         let set = [Matrix::at(Vec3::ZERO); JOINTS];
-        place(&mut bones, joints, Stage::Between { from: None, to: Some(&set), part: 0.25 });
+        place(bones.iter_mut(), Stage::Between { from: None, to: Some(&set), part: 0.25 });
         assert!(near(&bones[7], &Matrix::at(Vec3::new(0.0, 0.75, 0.0))));
-        place(&mut bones, joints, Stage::At(Some(&set)));
+        place(bones.iter_mut(), Stage::At(Some(&set)));
         assert_eq!(bones, set);
     }
 }
