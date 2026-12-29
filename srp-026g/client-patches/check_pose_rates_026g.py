@@ -5,8 +5,9 @@ exe and of the built one, on this machine's CPU, without a window:
     python check_pose_rates_026g.py <original survarium.exe> [--seed <n>]
 
 Eleven players are drawn over 230 frames of uneven length by mt_draw's own code (0x247655..0x2476F8, our two sites in it),
-in any order, some in the middle of another's draw on another thread. What each holds asks five questions: what a bullet hits
-(0x39F7A0 for reader 2) before and after the body's picture, the picture, another object's, and the picture a second time.
+in any order, some in the middle of another's draw on another thread. What each holds asks six questions (0x39F7A0): the body's
+picture on another thread than the one that draws it, what a bullet hits (reader 2) before and after its picture, the picture,
+another object's, and the picture a second time.
 The camera, the world's frame, the start and the end of a match reach our handlers as their sites call them.
 
 The original answers all of them as they are. The built exe answers the same bits with the option off, and with it on for every
@@ -31,6 +32,12 @@ NEAR, BODY = 1e-5, 1.8
 FRAMES = 230
 #: mt_draw where our two sites are, and where the check goes on after them
 ASKS, ASKED = 0x247655, 0x2476F8
+#: who goes where on which frame: nearer and farther, as many as three at the same level; at the end to where a level's way in
+#: and its way back have other edges, some who have it already and some who have not
+MOVES = {30: {"quarter": (6.0, 31.0)}, 140: {"small": (6.0, 29.0)}, 143: {"half as well": (2.6, 6.0)},
+         146: {"half as well": (5.0, 13.0)}, 170: {"small": (8.0, 120.0)}, 175: {"quarter": (-9.0, 100.0)},
+         205: {"near": (4.0, 10.5), "half as well": (4.0, 10.5), "half too": (6.0, 18.0), "small": (8.0, 75.0),
+               "aimed at": (2.2, 40.0), "half": (2.2, 40.0)}}
 #: past the heap: the players, what they are made of, the program of what happens, the answers
 PLAYERS, PLAYER_SIZE = calls.BEYOND + poses.HEAP_SIZE, 0x10000
 #: name, place, where the feet are (x and z, the camera at nought), what else is written in the player
@@ -49,7 +56,9 @@ BONES = (("object_movement", None, 3), ("Root", 0, 3), ("RightHand", 1, 1), ("Le
          ("RightIndex1", 2, 3), ("RightIndex2", 5, 1))
 MATRICES = len(BONES) - 1
 PICTURE, SMALL = {n - 1 for n, (_, _, by) in enumerate(BONES) if n and by & 1}, {2, 4, 5}
-QUESTIONS = ("what a bullet hits", "the picture", "another object", "the picture again", "what a bullet hits, after")
+QUESTIONS = ("the picture, on another thread", "what a bullet hits", "the picture", "another object", "the picture again",
+             "what a bullet hits, after")
+ASKED_FOR = QUESTIONS.index("the picture")
 ANSWER = MATRICES * 0x40
 DRAW = len(QUESTIONS) * ANSWER
 UNWRITTEN = b"\xAB" * 0x40
@@ -140,6 +149,11 @@ asks:                                   ; what is held asks for the bones, its v
     add esp, 8
     dec dword [thread_now]
 .alone:
+    inc dword [thread_now]              ; and somebody asks for this body's picture on another
+    mov eax, 1
+    mov ecx, ebx
+    call .ask
+    dec dword [thread_now]
     mov eax, 2
     mov ecx, ebx
     call .ask
@@ -310,7 +324,7 @@ def story(rng, memory, players, symbols, match):
     by_name = {player.what: player for player in players}
     for number in range(FRAMES):
         step, paused, seen, there = rng.choice((8, 8, 9, 7, 13, 5, 18)), 0, True, list(players)
-        half, other, third, quarter, small = (by_name[what] for what in ("half", "half too", "half as well", "quarter", "small"))
+        half, other, third = (by_name[what] for what in ("half", "half too", "half as well"))
         # each a while after the one before, when the bodies are as late as they are to be again
         if number == 40:
             focal = 6.28
@@ -332,10 +346,8 @@ def story(rng, memory, players, symbols, match):
             there.remove(third)
         if number == 160:
             now += 60                                   # the clips' clock leaps, the frame does not
-        if number in (30, 140, 143, 146, 180, 185):
-            # nearer and farther, and as many as three at the same level
-            body, feet = {30: (quarter, (6.0, 31.0)), 140: (small, (6.0, 29.0)), 143: (third, (2.6, 6.0)),
-                          146: (third, (5.0, 13.0)), 180: (small, (8.0, 120.0)), 185: (quarter, (-9.0, 100.0))}[number]
+        for what, feet in MOVES.get(number, {}).items():
+            body = by_name[what]
             body.feet = feet
             say += [(WRITE, body.at + 0x43C, bits(feet[0])), (WRITE, body.at + 0x444, bits(feet[1]))]
         now += step
@@ -448,7 +460,7 @@ def compare(frames, original, built, most):
             for question, name in enumerate(QUESTIONS):
                 if name != "the picture":
                     assert answer(built, at, question) == answer(original, at, question), f"{what}: {name}"
-            picture, whole = answer(built, at, 1), answer(original, at, 1)
+            picture, whole = answer(built, at, ASKED_FOR), answer(original, at, ASKED_FOR)
             assert {n for n in range(MATRICES) if bone(whole, n) != UNWRITTEN} == PICTURE
             exact[player.place, frame["number"]] = whole
             player.life, player.gun, player.feet = was["life"], was["gun"], was["feet"]
