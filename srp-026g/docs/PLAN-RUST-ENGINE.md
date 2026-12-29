@@ -47,6 +47,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | A2 | Animation: what plays goes on in time: a tree's lexemes with their speeds, weights and events, who hears of them, and the player that owns the tree | **built**, not played (patch 561): the original's bits wherever the original comes back (15,000 rows, all 739 changes of the original that can be told are told), see "A2: how" |
 | A3 | Animation: a clip is cooked from its splines | **built**, not played (patch 562) |
 | A4 | Animation, an option that is off: small players far from the aim are posed every other frame | **built**, not played (patch 563, `SKHID_DISTANT_POSES=on`) |
+| A8 | Animation: how skeletons, clips and tracks come into memory | **built**, not played (patches 573, 575, more of 562); patch 574 leaves out two cooks nobody asks |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -733,6 +734,25 @@ is under 1/14 of the screen's height and off the aim, never two frames running, 
 body stands, its gun, hands, feet, events and what a bullet hits are of this frame. Off unless `SKHID_DISTANT_POSES=on`.
 A pose of fewer bones (no fingers at that size) would save as much without showing an older moment: proposed, not built.
 
+**A8, how animation resources come into memory: how** (2026-12-29). The note is `docs/notes/animation-resources.md`.
+
+- The line is where the resource manager gives a cook its files and takes back what was made. Names of files, requests and
+  configs stay for the resources part.
+- `skeleton` makes a skeleton of its config: whose child a bone is, in which order bones lie, and which of a clip's tracks is
+  its own. `spline` reads a clip's file as it is on the disk; `cook` makes the clip the pose reads out of it, in safe code,
+  into bytes it is handed. `track` is another kind of animation, Maya's curves, along which a camera flies.
+- `vostok/animation_resources` is the adapter: a cook's callback in, one outcome out (made, filled, failed, no memory), and one
+  place that finishes a query. Patch 562 replaces the clip's four cook functions whole now, not two calls inside of them.
+- Every reader of a skeleton in Rust goes through `vostok::world::Skeleton`, every reader of a cooked clip through
+  `animation::clip::Clip`. The note lists the native ones that are left, with what each reads: a new layout waits for them.
+- Patch 574: the cooks of one clip with its blend (class 200h) and of a collection of those (202h) are not registered. Nobody
+  in the game's code or in its 123,571 configs asks for either.
+- Proof, all by the original exe and the built one on this CPU: `skeleton-cook` 10,000 made-up skeletons, `clip-cook` 10,000
+  clips from their file to what the pose reads, `tracks` 10,000 tracks with 12 moments each; none differs, and every sum,
+  product and branch of the original's turned is told, but for those each check lists with a reason (50, 77 and 22: most are
+  the library's sort, whose last pass puts right what the others did). Also all 93 skeletons and all 2,613 clips of the
+  game's files (954 MB compared), by a script that is not in the repository: none differs. Not played.
+
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
 the ship. From here the rules of the match exist as Rust source.
@@ -878,6 +898,10 @@ until its simulation passes the same replays.
 | 2026-12-29 | A lexeme that plays backwards: the original's search first, ours only where that never ends. The original's bits where it has an answer, a game that plays on where it has none | mine (lane a2-back); the owner: "we don't need 100% matching of original and we can improve it significantly" |
 | 2026-12-29 | The compaction of the subscriptions (0x391E10) is entered as a function, not as a detour: only a change of target calls it from the game's code (0x391586), which keeps nothing in a volatile register there. What is in its place in the buffer stays unwritten; a list with a function that has a manager of its own makes the game's round trip | mine (lane subs-speed) |
 | 2026-12-29 | Animation needs no 50 ms: a tree goes on to any millisecond it is asked for. The match's own clock stays the tick until the match's parts are all Rust (rule 7) | the owner asked whether the tick can go; the way is mine |
+| 2026-12-29 | The rules of a skeleton's and a clip's cook are functions from bytes to bytes in safe code; the adapter only finds the memory. What the engine's own layout is stands in one function each | mine |
+| 2026-12-29 | A clip's file is read as it lies on the disk. The game's step that wrote addresses into it is gone | mine |
+| 2026-12-29 | Two cooks nobody asks are left out, not ported: one clip with its blend, a collection of clips | mine |
+| 2026-12-29 | A track is a function of the time. The original keeps the span it found last in the curve and looks there first | mine |
 
 ## Open decisions
 
@@ -998,3 +1022,13 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | A2 | The link of a lexeme that left (+38h), a record that is nobody's any more, the turn and the scale of a lexeme's gathered movement | Other bytes, or not written | Nobody reads them | patch 561 |
 | A2 | The log line of a tree that skips a long gap (0x3915F0) | Not written | A debug line | patch 561 |
 | A3 | The bytes of a cooked clip the original leaves as they were: behind a bone's name, a spare cubic, the end of a list's name | Nought | So a cooked clip is whole as bytes | patch 562 |
+| A8 | The three bytes behind a bone's reader bits (+19h) | Nought. The original leaves them as the memory was | So a skeleton is whole as bytes | patch 573 |
+| A8 | Two bones of one name in a skeleton of more than 16 bones | The first told has the first of the two tracks. The original's sort does not say which | No skeleton of the game has a name twice (0 of 93) | patch 573 |
+| A8 | A skeleton's config with another number of roots than one, or a `mask` that is no whole number | The game stops with a report. The original takes the first value for the root, and the mask's bits as they are | None of the 93 is so | patch 573 |
+| A8 | A clip's file that ends early, has more behind its last list, a curve without a point, or a list with fewer kinds than marks | The game stops with a report when the file was read. The original reads what is behind it | All 2,613 files are whole to the last byte | patch 562 |
+| A8 | The slots for addresses in a clip's file | Left as they were | Nobody reads them any more | patch 562 |
+| A8 | A track's curve with weighted tangents, one that never changes (`is_static`), or one that goes on before its first key or after its last (`pre_inf`, `post_inf`) | The game stops with a report when the map is loaded. The original can do these | None of the game's tracks (three, in 14 maps) has one, and only the console command `demo_play` follows a track | patch 575 |
+| A8 | A track's key that goes to the next by a mark instead of a tangent (the value stays, or jumps at once) | The game stops with a report when the map is loaded. What the original answers hangs on what the curve was asked before | None of the 258 keys of the game's tracks with another after them has one | patch 575 |
+| A8 | A track's channel that is no place and no turn; keys that do not go up in time | The game stops with a report. The original writes behind its six channels; of two keys at one time it finds either | None of the tracks is so | patch 575 |
+| A8 | A track's turn | A sine or a cosine in a million may differ by its last bit | Our own functions, the same on every player's machine; only a camera sees it | patch 575 |
+| A8 | A request for class 200h or 202h | The manager finds no cook, as for any number the game does not know | Nobody makes one | patch 574 |
