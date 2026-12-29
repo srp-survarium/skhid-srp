@@ -6459,7 +6459,7 @@ va	name	location	role	basis
 0x00077890	vostok::physics::contact_result_callback::addSingleResult	ECX	the result callback (+8 the hit flag)	observed
 0x00077890	vostok::physics::contact_result_callback::addSingleResult	entry ESP+4	the btManifoldPoint (+50h its distance)	observed
 0x000716c0	vostok::physics::bt_animated_rigid_body::get_collision_group	ECX	the physics object (this)	observed
-0x0007ab10	vostok::physics::bullet_character_controller::get_collision_group	ECX	the physics object (this: the controller's base_physics_object)	observed
+0x0007ab10	vostok::physics::bullet_character_controller::get_collision_group	ECX	hit object at controller+4 (ghost's user, call 0x2D8832). AX reads controller+2C700h, set by 0x7B4BC	observed
 0x00356d50	vostok::physics::bt_static_rigid_body::get_collision_group	ECX	the physics object (this)	observed
 0x00357a90	vostok::physics::bt_ghost_object::get_collision_group	ECX	the physics object (this)	observed
 0x002f8bb0	survarium::collision_geometry::cast_to_collision_geometry	ECX	the game object (this: a collision_geometry's collision::game_object, at its +4)	observed

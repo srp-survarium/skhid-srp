@@ -12,8 +12,9 @@ It lives 32 steps: it walks, runs, turns, stands, crouches, stands up, sprints, 
 cut in parts of 1 ms and up. Then it is ended.
 
 Compared after every step, bit for bit: the whole controller but for what its sweeps keep for themselves, the shape
-its object was given, each landing its owner is told of (its speed, and the body as it is then); and at the end the
-caller's registers, stack and floating-point modes. Not compared: the vectors' unused fourth floats.
+its object was given, the collision group the spotter reads, each landing its owner is told of (its speed, and the
+body as it is then). At the end we also compare the caller's registers, stack and floating-point modes. Unused
+fourth floats are skipped.
 
 The built exe is compared with the original with the five changes its players already had, which patch 473 took in
 (CHANGES), and with a clean simplex solver (check_object_queries_026g.py says why).
@@ -81,9 +82,8 @@ FOURTH = {at for at in (0x2C, 0x3C, 0x4C, 0x5C, 0x8C, 0x9C, 0xAC, 0xBC, 0xCC, 0x
 #: a controller's words that are addresses, and its ghost's list of what its box meets, which nobody asks: the two exes
 #: keep their worlds in other memory
 ADDRESSES = {0x138, 0x13C, 0x144, 0x168, 0x184, 0x188, 0x18C, 0x190, 0x1A0}
-#: what the built exe does not keep: a controller's group and what it meets, which are constants, and an argument of its
-#: constructor's that nobody reads, a byte beside its side
-OWN = FOURTH | ADDRESSES | {0x2C700, 0x2C780}
+#: the unused constructor argument beside the side byte
+OWN = FOURTH | ADDRESSES | {0x2C780}
 
 #: the program's room, from DATA
 CODE_ROOM = 0x2000
@@ -188,6 +188,11 @@ lives:
     lea esi, [body + {KEPT[1][0]}]
     mov ecx, {KEPT[1][1] // 4}
     rep movsd
+    mov ecx, [body + 0x70 + 0xF8]      ; the ghost's user, the hit object (controller + 4)
+    mov eax, [ecx]
+    call [eax]                          ; get_collision_group, as the spotter asks it at 0x2D8832
+    movzx eax, ax
+    mov [edi + {TOLD_SIZE - 4}], eax
     add dword [step], {STEP_SIZE}
     add dword [left], {LEFT_SIZE}
     cmp dword [step], frame + {LEFT}
@@ -665,7 +670,8 @@ def reference(original):
 
 
 PLACES = [at for start, size in KEPT for at in range(start, start + size, 4)] + ["landings told", "speed told"] \
-    + [f"told {at:X}" for at in HEARD] + ["shape set"]
+    + [f"told {at:X}" for at in HEARD] + ["shape set", "spot group"]
+assert len(PLACES) * 4 == LEFT_SIZE
 
 
 def words_of(frame, n):

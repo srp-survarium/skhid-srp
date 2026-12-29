@@ -32,7 +32,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 1e | Physics, world queries | **built** in #5104. Patch 475 answers rays, blasts, traps and sensors. See [Differences](#differences) for ordering and penetration. |
 | 1f | Physics, contents of the world | **built** in #5104. Patch 476 owns membership, motion and sensor overlaps. The map overlay uses the same world. |
 | 1g | Physics, shapes, bodies and their lifetime | **built** in #5104. Patch 477 keeps the engine’s aligned deallocation. The combined build traps 398,870 bytes across 850 retired functions. |
-| 1h | Physics, walker lifetime and saved state | **built** in #5104. Patch 478 keeps the 67-byte record. Cross-load, re-save and cursor checks pass. |
+| 1h | Physics, walker lifetime and saved state | **built** in #5104. Patch 478 keeps the 67-byte record and the collision group the game reads when spotting. Cross-load, re-save, cursor and hit-object checks pass. |
 | 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |

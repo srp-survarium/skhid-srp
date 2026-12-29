@@ -930,6 +930,8 @@ vostok::physics::bullet_character_controller	can_stand	0x202	u8	m_can_stand: a c
 vostok::physics::bullet_character_controller	crouched	0x203	u8	m_capsule_is_in_crouch: the capsule is the crouched one (setup_crouch_state 0x7F1AD); on_ground 0x7EF91 answers false while it is
 vostok::physics::bullet_character_controller	sprints	0x204	u8	the body sprints: its step takes the simple move test (0x7D33D)
 vostok::physics::bullet_character_controller	meets_player	0x205	u8	m_colliding_with_player: bullet_physics_world::tick found it in an enemy's body (0x75811)
+vostok::physics::bullet_character_controller	collision_group	0x2C700	u16	the capsule's group (0x7B4BC), also read by get_collision_group on the hit object at +4 (0x7AB10, spot at 0x2D8832)
+vostok::physics::bullet_character_controller	collision_mask	0x2C702	u16	the groups it meets when inserted into the world (0x7B4C8)
 vostok::physics::bullet_character_controller	side	0x2C781	u8	whose side it is on: two of one side walk through each other (tick 0x757E0)
 vostok::physics::bullet_character_controller	gravity	0x2C708	f32	its gravity, m/s2 (the ctor's argument, 0x7B4AF)
 vostok::physics::bullet_character_controller	jumping	0x2C70C	u8	m_jumping: in a jump, which the clip's motion moves (player_step 0x7BEAA; end_jump 0x7F050)

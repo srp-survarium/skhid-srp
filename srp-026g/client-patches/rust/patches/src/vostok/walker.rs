@@ -41,6 +41,10 @@ pub fn make(ctx: &mut Context<'_>) {
         c.holder().set_allocator(Some(allocator));
         c.owner().write(read(told.owner()));
         c.set_world(None);
+        // A hit returns c.user() at +4. The spotter calls its get_collision_group (0x7AB10), which reads the
+        // controller itself, even though the world also keeps the group on the broadphase proxy.
+        c.collision_group().write(GROUP);
+        c.collision_mask().write(MEETS);
         c.side().write(read(told.side()));
         c.sprints().write(0);
         c.landing().write(0);
@@ -92,7 +96,7 @@ pub fn join(ctx: &mut Context<'_>) {
         let (c, world) = (told.controller().expect("walker: who joins"), told.world().expect("walker: a world"));
         c.set_world(Some(world));
         let mut world = QueriedWorld::of(world);
-        world.put_in(&QueriedObject::of(c.object()), GROUP, MEETS);
+        world.put_in(&QueriedObject::of(c.object()), read(c.collision_group()), read(c.collision_mask()));
         world.put_in_walker(&Kept::of(c));
     }
 }

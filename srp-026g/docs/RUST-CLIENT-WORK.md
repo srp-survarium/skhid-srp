@@ -30,6 +30,22 @@ its next save. A changed payload, padding, re-save, length or read position
 was caught. `gone-code` found no route to the 850 trapped functions.
 `hook-entry` checks the single exit of a whole replacement directly.
 
+Two private replays exposed an uninitialised collision group. On the same
+inputs one client spotted an enemy for 10 s and another missed them. Two
+diagnostic runs traced the same seven rays with the same 205 hits, but
+only one marked the target at 102,750 ms. The world knew the capsule's
+group, yet the spotter at 0x2D8832 calls the hit object's first virtual
+method. This reads the controller at +0x2C700 through the hit object at +4.
+The constructor now writes the group and mask and insertion uses those
+fields. Nothing was added to the saved record.
+
+`tools/check walk-step` now calls the getter on the ghost's actual user
+after each step and compares the group and mask as well. With the earlier
+client, every one of 250 controllers returned 0xCDCD over 8,000 steps
+instead of the original's 0x824. All 256,000 steps passed on the fix.
+Both local recordings now mark the players at the disputed ticks
+(91,050 and 102,750 ms in one, 236,150 and 272,250 ms in the other).
+
 For the impact check, use one point per fixed primitive or triangle at
 sweep speed. Using every corner straight away could stop a sliding throw.
 Keep full support for slower bodies and between moving bodies. With all
