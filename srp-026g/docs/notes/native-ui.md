@@ -115,9 +115,9 @@ its movie no longer needs a view.
   label's text and colour; a canvas's drawing (`Pen`: fills, strokes,
   lines, curves, circles). Authored clips play their frames by the
   movie's clock unless stopped.
-- **Screen** (`ui/native.rs`): `call` for a game call, `resize` when the
-  window has another size, `frame` for each frame of the movie, `tick`
-  when the view's clock moved.
+- **Screen** (`ui/native.rs`): `call` for a game call, `set` for a value
+  the game writes, `resize` when the window has another size, `frame` for
+  each frame of the movie, `tick` when the view's clock moved.
 - **Motion and waiting** (`native/motion.rs`): a `Tween` or a `Deadline`
   is a value the part owns and asks. [Below](#motion-waiting-and-layout).
 - **Clips that play a part of their frames** (`ui/display/scene/timeline.rs`):

@@ -660,8 +660,10 @@ What `ui::Scene` and `ui::Screen` have had since HC2: the screen's size and a
 call when it changes (`Scene::window_size`, `Screen::resize`), a field written by
 the game (`Screen::set`), a node's measured size, two scales, order among its
 siblings, a clip played from a frame and its frame now
-(`ui/display/scene/measure.rs`, `order.rs`, `playback.rs`). The queries are
-calls that answer.
+(`ui/display/scene/layout.rs`, `order.rs`, `timeline.rs`). The queries are
+calls that answer. Tweens, waits, anchors and a clip that plays a label's
+frames to their end are shared by all screens
+([how to use them](../native-ui.md#motion-waiting-and-layout)).
 
 What they do not have yet and these parts need:
 
@@ -675,7 +677,6 @@ What they do not have yet and these parts need:
   points to click;
 - blend groups; a node's rotation; several filters; colour multiplied, not only
   replaced;
-- playing a clip from a label;
 - a text's measured size, line count and line breaks; size, alignment,
   colour and leading; runs of styles; a text made in an art label's font;
 - a part of a bitmap, a bitmap's own size, a grey copy, the box of its pixels
