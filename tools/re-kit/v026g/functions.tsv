@@ -1973,6 +1973,9 @@ va	status	ref_021d	name
 0x0057a1e0	reviewed	0x003e03d0	Scaleform::GFx::DrawingContext::UpdateRenderNode
 0x0057adc0	reviewed	0x003c9c60	Scaleform::Render::TreeContainer::Insert
 0x0058f180	reviewed	0x003f0ab0	Scaleform::Render::ShapeMeshProvider::ShapeMeshProvider
+0x00735bb0	observed		Scaleform::GFx::AS3::Instances::fl::Array::SetProperty [descriptive]
+0x00731040	observed		Scaleform::GFx::AS3::ArrayData::Set [descriptive]
+0x00730f40	observed		Scaleform::GFx::AS3::ArrayData::Resize [descriptive]
 0x00771fa0	observed		Scaleform::GFx::AS3::Instances::fl_display::Stage::focusGet
 0x00798240	reviewed	0x005d6db0	Scaleform::GFx::AS3::ASRefCountCollector::ForceCollect
 0x0079e1b0	reviewed	0x005dc840	Scaleform::GFx::AS3::MemoryContextImpl::HeapLimit::OnExceedLimit

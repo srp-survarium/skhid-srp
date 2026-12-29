@@ -2083,6 +2083,9 @@ va	name	source	ret_cleanup	result
 0x00505c90	Scaleform::RefCountNTSImpl::Release	manual	0	void; decrements this+4, at 0 calls its vtable+0 (scalar deleting destructor) with 1
 0x00511600		manual	16	AL: the invoke's result; ECX's +0Ch (the GFx movie) vtable +0C4h (Invoke) given the four stack slots, in a profiler scope (0x2B8850)
 0x0057a1e0	Scaleform::GFx::DrawingContext::UpdateRenderNode	manual	0	void; does nothing without a shape at +20h or for an empty one; allocates from the movie heap (+10h), so a collection can run inside it
+0x00735bb0	Scaleform::GFx::AS3::Instances::fl::Array::SetProperty [descriptive]	manual	12	EAX points to the result byte, set to 1 after an indexed store
+0x00731040	Scaleform::GFx::AS3::ArrayData::Set [descriptive]	manual	8	void
+0x00730f40	Scaleform::GFx::AS3::ArrayData::Resize [descriptive]	manual	4	void
 0x00771fa0	Scaleform::GFx::AS3::Instances::fl_display::Stage::focusGet	manual	4	the stage.focus getter (thunk 0x7750F0, member pointer 0xAFF180 set at 0x865D10, ThunkInfo "focus" 0x8F1E40): the focus group's weak pointer (MovieImpl+3B64h + 40h x byte [+3F54h], locked by 0x514370), its AvmInteractiveObj (vtable +4 of the interface at byte [obj+41h], minus 1Ch), [avm+8] raw or [avm+4] collectible (bit 0 cleared), traits [+14h] type +3Ch 12h or >= 17h: the result via 0x790E40, else emptied (0x772031); the object untested (0x77200B reads [0+14h]; patch 52 tests it)
 0x00824910		auto	0	
 0x00824c68		auto	0	
