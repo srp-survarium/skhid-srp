@@ -97,6 +97,8 @@ class Clip:
         plain = frames is not None
         self.frames = frames = frames if plain else rng.choice((3, 6, 10, 20, 31, 50, 75))
         first = rng.choice((0.0, 2.0))
+        if plain:
+            first = 2.0                                       # from nought a clip's length is its last knot less or more its first
         self.length = single(single(frames) * SECONDS_A_FRAME)
         lists = LISTS[:mark is not None] if plain else rng.sample(LISTS, rng.choice((0, 0, 1, 2, 3, 5)))
         self.lists = lists
