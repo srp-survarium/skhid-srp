@@ -30,7 +30,6 @@ macro_rules! unwritten {
 }
 
 unwritten! {
-    QuickSlots "HC5" in QuickSlots;
     TabList "HC7" in TabList;
     RowMenu "HC8" in TabList;
     Speakers "HC8" in Speakers;
@@ -58,11 +57,6 @@ impl Unwritten {
         told::note(self, &message);
         drop(message);
         Ok(())
-    }
-
-    /// Whether a missing part has this: it has nothing.
-    pub fn has<T>(self, _: T) -> bool {
-        false
     }
 
     /// A question the part would answer. No answer is made up for it.
@@ -113,6 +107,7 @@ mod tests {
             Slot::Prompt,
             Slot::Warning,
             Slot::Readout,
+            Slot::QuickSlots,
         ];
         for slot in Slot::ALL {
             let missing = Unwritten::ALL
