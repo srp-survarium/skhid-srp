@@ -1695,6 +1695,25 @@ fn mounted_movies() {
                 continue;
             }
         };
+        if kind == Movie::ReplayPlayer {
+            // The transport panel sets the initial unselected state after
+            // the document creates the controls. Both use a frame callback.
+            assert_eq!(
+                stage.get("root.btn_play.selected").unwrap(),
+                Value::Bool(false)
+            );
+            assert_eq!(
+                stage.get("root.btn_play.currentLabel").unwrap(),
+                Value::from("up")
+            );
+            for marker in ["btn_previous_label", "btn_next_label"] {
+                assert_eq!(
+                    stage.get(&format!("root.{marker}.enabled")).unwrap(),
+                    Value::Bool(false)
+                );
+            }
+            assert_eq!(stage.get("root.isPlaying").unwrap(), Value::Bool(false));
+        }
         if kind == Movie::MainMenu {
             // Native settings replies can arrive before the first tick.
             assert_eq!(
@@ -1956,6 +1975,7 @@ fn mounted_movies() {
                     );
                 }
                 replay_transport(&mut stage, &sink);
+                replay_markers(&mut stage);
             }
             Movie::DebugAnimations => {
                 stage
@@ -2335,6 +2355,53 @@ fn replay_roster(stage: &mut Stage, sink: &Sink) {
         sink.camera.borrow().is_empty(),
         "preserve free camera on reconnect"
     );
+}
+
+fn replay_markers(stage: &mut Stage) {
+    let labels = ["First", "Second", "Third"]
+        .into_iter()
+        .zip([250u32, 500, 750])
+        .map(|(label, time)| {
+            Value::Object(
+                [
+                    ("time".into(), Value::from(time)),
+                    ("label".into(), Value::from(label)),
+                ]
+                .into(),
+            )
+        })
+        .collect();
+    stage
+        .invoke("root.set_markers_list", vec![Value::List(labels)])
+        .unwrap();
+    let navigation = |stage: &mut Stage, previous: bool, next: bool| {
+        for (marker, enabled) in [("btn_previous_label", previous), ("btn_next_label", next)] {
+            assert_eq!(
+                stage.get(&format!("root.{marker}.enabled")).unwrap(),
+                Value::Bool(enabled),
+                "{marker}"
+            );
+        }
+    };
+    for (index, previous, next) in [(0u32, false, true), (1, true, true), (2, true, false)] {
+        stage
+            .invoke("root.set_active_label", vec![index.into()])
+            .unwrap();
+        tick(stage);
+        navigation(stage, previous, next);
+    }
+    for show in [false, true] {
+        stage
+            .invoke("root.show_buttons", vec![show.into()])
+            .unwrap();
+        tick(stage);
+        navigation(stage, true, false);
+    }
+    stage
+        .invoke("root.set_markers_list", vec![Value::List(Vec::new())])
+        .unwrap();
+    tick(stage);
+    navigation(stage, false, false);
 }
 
 fn replay_transport(stage: &mut Stage, sink: &Sink) {

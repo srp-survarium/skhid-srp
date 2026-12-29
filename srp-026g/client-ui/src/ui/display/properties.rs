@@ -102,6 +102,12 @@ impl View {
             "useHandCursor" => Flag(true),
             "tabIndex" => Number(-1.),
             "hitArea" | "dropTarget" | "scale9Grid" | "focusRect" => Null,
+            "isPlaying" => {
+                let Some((_, _, motion)) = self.clip(id) else {
+                    return Ok(None);
+                };
+                Flag(motion == Motion::Play)
+            }
             "currentFrame" | "totalFrames" | "currentLabels" | "currentFrameLabel"
             | "currentLabel" | "framesLoaded" => {
                 let Some((symbol, frame, _)) = self.clip(id) else {

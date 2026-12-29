@@ -20,6 +20,9 @@ mod properties;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Motion {
+    // An authored timeline advances on its own. isPlaying reports only
+    // a play request made by a control.
+    Authored,
     Play,
     Stop,
 }
@@ -102,7 +105,7 @@ impl Display {
         Visual::Clip(Clip {
             symbol,
             frame: 0,
-            motion: Motion::Play,
+            motion: Motion::Authored,
             callbacks: BTreeMap::new(),
         })
     }
@@ -132,7 +135,7 @@ pub(super) struct Timeline {
     // Only multi-frame clips participate in advancement. These are weak
     // handles. Detached, referenced clips can be added back later.
     clips: RefCell<Vec<Id>>,
-    pending: RefCell<Vec<Id>>,
+    pending: RefCell<indexmap::IndexSet<Id, rustc_hash::FxBuildHasher>>,
 }
 
 impl Timeline {

@@ -885,7 +885,6 @@ pub mod bottom_staff_1 {
                 u.text("none"),
             )?;
             u.set(u.get(this, "btn_previous_label")?, "data", u.text(""))?;
-            u.set(u.get(this, "btn_previous_label")?, "enabled", Flag(true))?;
             u.set(
                 u.get(this, "btn_previous_label")?,
                 "enableInitCallback",
@@ -958,7 +957,6 @@ pub mod bottom_staff_1 {
                 u.text("none"),
             )?;
             u.set(u.get(this, "btn_previous_label")?, "data", u.text(""))?;
-            u.set(u.get(this, "btn_previous_label")?, "enabled", Flag(true))?;
             u.set(
                 u.get(this, "btn_previous_label")?,
                 "enableInitCallback",
@@ -1023,7 +1021,6 @@ pub mod bottom_staff_1 {
             u.set(u.get(this, "btn_next_label")?, "autoRepeat", Flag(false))?;
             u.set(u.get(this, "btn_next_label")?, "autoSize", u.text("none"))?;
             u.set(u.get(this, "btn_next_label")?, "data", u.text(""))?;
-            u.set(u.get(this, "btn_next_label")?, "enabled", Flag(true))?;
             u.set(
                 u.get(this, "btn_next_label")?,
                 "enableInitCallback",
@@ -1088,7 +1085,6 @@ pub mod bottom_staff_1 {
             u.set(u.get(this, "btn_next_label")?, "autoRepeat", Flag(false))?;
             u.set(u.get(this, "btn_next_label")?, "autoSize", u.text("none"))?;
             u.set(u.get(this, "btn_next_label")?, "data", u.text(""))?;
-            u.set(u.get(this, "btn_next_label")?, "enabled", Flag(true))?;
             u.set(
                 u.get(this, "btn_next_label")?,
                 "enableInitCallback",
@@ -1941,45 +1937,27 @@ pub mod main_timeline {
         Ok(Undefined)
     }
 
+    // The marker list is the sole owner of navigation availability. A
+    // show/hide animation must not re-enable buttons with no destination.
     fn check_label_buttons(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        let count = Number(f64::from(u.int(
-            if u.path(this, &["labelsBar", "dataProvider"])?.missing() {
-                Number(0.0)
-            } else {
-                u.path(this, &["labelsBar", "dataProvider", "length"])?
-            },
-        )));
-        u.send(
-            this,
-            "setButtonEnabled",
-            &[u.get(this, "btn_previous_label")?, {
-                let test = Flag(u.compare(count, Number(0.0), Comparison::Greater));
-                if !u.truth(test) {
-                    test
-                } else {
-                    Flag(u.compare(
-                        u.path(this, &["labelsBar", "selectedIndex"])?,
-                        Number(0.0),
-                        Comparison::Greater,
-                    ))
-                }
-            }],
-        )?;
-        u.send(
-            this,
-            "setButtonEnabled",
-            &[u.get(this, "btn_next_label")?, {
-                let test = Flag(u.compare(count, Number(0.0), Comparison::Greater));
-                if !u.truth(test) {
-                    test
-                } else {
-                    Flag(!u.equals(
-                        u.path(this, &["labelsBar", "selectedIndex"])?,
-                        Number((u.number(count)) - (1.0)),
-                    ))
-                }
-            }],
-        )?;
+        let bar = u.get(this, "labelsBar")?;
+        let markers = u.get(bar, "dataProvider")?;
+        let count = if markers.missing() {
+            0
+        } else {
+            u.int(u.get(markers, "length")?)
+        };
+        let index = u.int(u.get(bar, "selectedIndex")?);
+        for (button, enabled) in [
+            ("btn_previous_label", count > 0 && index > 0),
+            ("btn_next_label", count > 0 && index != count - 1),
+        ] {
+            u.send(
+                this,
+                "setButtonEnabled",
+                &[u.get(this, button)?, Flag(enabled)],
+            )?;
+        }
         Ok(Undefined)
     }
 

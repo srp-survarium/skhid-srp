@@ -307,10 +307,7 @@ impl View {
             |node| matches!(&node.visual,Visual::Clip(c) if c.callbacks.contains_key(&c.frame)),
         ) == Some(true)
         {
-            let mut pending = self.timeline.pending.borrow_mut();
-            if !pending.contains(&id) {
-                pending.push(id);
-            }
+            self.timeline.pending.borrow_mut().insert(id);
         }
     }
 
@@ -372,7 +369,9 @@ impl View {
     pub(super) fn next_frames(&self) -> Reply<()> {
         let ids = self.timeline.clips.borrow().clone();
         for id in ids {
-            let Some((Some(symbol), frame, Motion::Play)) = self.clip(id) else {
+            let Some((Some(symbol), frame, motion @ (Motion::Authored | Motion::Play))) =
+                self.clip(id)
+            else {
                 continue;
             };
             if self.attached(id) {
@@ -381,7 +380,7 @@ impl View {
                     .sprite(symbol)
                     .map_err(|_| Fault::Artwork)?
                     .frames();
-                self.set_frame(id, (frame + 1) % length, Motion::Play)?;
+                self.set_frame(id, (frame + 1) % length, motion)?;
             }
         }
         Ok(())
@@ -389,8 +388,11 @@ impl View {
 
     pub(super) fn flush_frames(&self) -> Reply<()> {
         while !self.timeline.pending.borrow().is_empty() {
-            let pending = self.timeline.pending.take();
-            for id in pending {
+            let order = self.timeline.frame_order(&self.store.borrow());
+            for id in order {
+                // A parent can jump its child to a different frame. Read
+                // the callback for the frame that is current now, once.
+                self.timeline.pending.borrow_mut().swap_remove(&id);
                 let function = self
                     .visual(id, |node| match &node.visual {
                         Visual::Clip(clip) => clip.callbacks.get(&clip.frame).copied(),
@@ -403,5 +405,47 @@ impl View {
             }
         }
         Ok(())
+    }
+}
+
+impl Timeline {
+    /// Named children must be present before their parent's constructor
+    /// runs. Frame callbacks have the opposite order, parent first and
+    /// then siblings in display order. Visit only branches with work.
+    fn frame_order(&self, store: &Store) -> Vec<Id> {
+        let pending = self.pending.borrow();
+        if pending.len() <= 1 {
+            return pending.iter().copied().collect();
+        }
+        let mut branches = rustc_hash::FxHashSet::default();
+        let mut roots = vec![];
+        for &id in pending.iter() {
+            let mut at = id;
+            while branches.insert(at) {
+                if let Some(parent) = store.visual(at).and_then(|d| d.parent) {
+                    at = parent;
+                } else {
+                    roots.push(at);
+                    break;
+                }
+            }
+        }
+        roots.reverse();
+        let mut order = Vec::with_capacity(pending.len());
+        while let Some(id) = roots.pop() {
+            if pending.contains(&id) {
+                order.push(id);
+            }
+            if let Some(node) = store.visual(id) {
+                roots.extend(
+                    node.children
+                        .iter()
+                        .rev()
+                        .copied()
+                        .filter(|child| branches.contains(child)),
+                );
+            }
+        }
+        order
     }
 }
