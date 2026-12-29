@@ -94,7 +94,7 @@ class Clip:
     def __init__(self, rng, program, *, frames=None):
         plain = frames is not None
         self.frames = frames = frames if plain else rng.choice((3, 6, 10, 20, 31, 50))
-        first = rng.choice((0.0, 0.0, 0.0, 2.0))
+        first = rng.choice((0.0, 0.0, 2.0))
         self.length = single(single(frames) * SECONDS_A_FRAME)
         lists = [] if plain else rng.sample(LISTS, rng.choice((0, 0, 1, 2, 3, 5)))
         self.lists = lists
@@ -258,7 +258,7 @@ class Tree:
             seconds = rng.choice((0.0, 0.0, 0.0, length, single(length * rng.random())))
         operands, changes = [], False
         if self.fades:
-            operands.append(self.speed(seconds, 0.0))
+            operands.append(self.operand(struct.pack("<2I2fI", STEADY_SPEED, 0, 0.0, seconds, self.start)))
         elif not leader and rng.random() < 0.7:
             operands.append(self.speed(seconds))
         leaves = n > 0 and group is None and (self.fades or rng.random() < 0.3)
@@ -366,14 +366,14 @@ def goes_on(rng):
 def edge(rng, mode=None):
     """Pending boundary events after a seek or a direction change. Two
     non-progressing cases are called only in the port under a CPU limit."""
-    mode = mode or rng.choice(("turn", "back", "hold", "wrap", "zero", "late", "origin", "replace"))
+    mode = mode or rng.choice(("turn", "back", "hold", "wrap", "zero", "late", "origin", "over", "replace"))
     p = Program(f"one boundary ({mode})")
     now = 0 if mode == "origin" else 5000
     clip = Clip(rng, p, frames=31)
     cut, length, seconds = 0., clip.length, 0.
     speed, since = 1., now
     what = {"pivot": 1, "stale": 1, "release": 1, "turn": 0x40, "back": 0x10, "hold": 0x10, "wrap": 0x04, "zero": 0x01,
-            "late": 0x01, "origin": 0x0C, "replace": 0x08, "reverse": 0x01, "instant": 0x81}[mode]
+            "late": 0x01, "origin": 0x0C, "over": 0x08, "replace": 0x08, "reverse": 0x01, "instant": 0x81}[mode]
     if mode == "reverse":
         cut = single(0.86310428)
         seconds = length = single(clip.length - cut)
@@ -384,6 +384,9 @@ def edge(rng, mode=None):
         seconds = 0.5
     elif mode == "wrap":
         cut = seconds = single(clip.length * 0.75)
+    elif mode == "over":                                      # past its clip's end, and on from its start
+        cut = single(clip.length * 0.75)
+        seconds, length = single(clip.length - cut), single(clip.length * 0.5)
     elif mode == "zero":
         speed = 0.
     elif mode == "late":
