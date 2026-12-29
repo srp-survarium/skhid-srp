@@ -2,8 +2,8 @@
 
 use core::marker::PhantomData;
 
-use crate::block::{ALL_PLANES, Block, Coverage, GROUP, GROUP_SLOTS, Group, Held, Key, LANES, Summary};
-use crate::frustum::{Corners, Frustum};
+use crate::frustum::{Corners, Frustum, PLANES};
+use crate::group::{ALL_PLANES, GROUP_SLOTS, Held, Key, Members, TOP, Top};
 
 /// The rooms an index keeps its objects in. The host has them (a `Vec`, pages
 /// of its own): the index never allocates.
@@ -13,8 +13,7 @@ pub trait Store<T> {
 
 /// A store's rooms, lent together.
 pub struct Rooms<'a, T> {
-    /// The objects that keep still: one block for four objects, one group
-    /// for [`GROUP`] blocks. The index holds as many objects as fit here.
+    /// The objects that keep still. The index holds as many objects as fit here.
     pub still: Dense<'a, T>,
     /// Those that keep moving, held apart. It may be smaller: the ones it
     /// has no room for stay among the still.
@@ -23,10 +22,11 @@ pub struct Rooms<'a, T> {
     pub places: &'a mut [Place],
 }
 
-/// One part's rooms.
+/// One part's rooms: a [`Members`] for every [`GROUP_SLOTS`] objects, a
+/// [`Top`] for every [`TOP`] of those.
 pub struct Dense<'a, T> {
-    pub blocks: &'a mut [Block<T>],
-    pub groups: &'a mut [Group],
+    pub tops: &'a mut [Top],
+    pub members: &'a mut [Members<T>],
 }
 
 /// Where a key's object is.
@@ -65,11 +65,11 @@ pub enum Selection {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cursor {
     part: Part,
-    block: usize,
+    slot: usize,
 }
 
 impl Cursor {
-    pub const START: Cursor = Cursor { part: Part::Still, block: 0 };
+    pub const START: Cursor = Cursor { part: Part::Still, slot: 0 };
 }
 
 /// A slot's sort key, for [`Index::ordered`]: room the host lends.
@@ -91,45 +91,85 @@ const CALM_WORTH: usize = GROUP_SLOTS;
 /// The still objects added since the last ordering that make another worth it, at least.
 const UNORDERED_WORTH: usize = 256;
 
+/// The index's ways of saving work, each one a test can switch off to
+/// measure what it saves. None changes which objects a query finds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Policy {
+    /// The objects updated lately are held apart from the others.
+    pub apart: bool,
+    /// A crossing group's objects are tested against the planes it crosses only.
+    pub crossed_only: bool,
+    /// A group's type bits are looked at once for all its objects.
+    pub whole_groups: bool,
+}
+
+/// An object's marks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Marks {
+    moved: bool,
+    stirred: bool,
+}
+
 /// One part: its rooms and how many objects it holds, the slots below that
 /// number all taken.
 struct Live<'a, T> {
-    blocks: &'a mut [Block<T>],
-    groups: &'a mut [Group],
+    tops: &'a mut [Top],
+    members: &'a mut [Members<T>],
     len: usize,
+}
+
+/// A slot's group among all, its group within its top, and its bit in that group's masks.
+fn group_of(slot: usize) -> (usize, usize, u32) {
+    (slot / GROUP_SLOTS, slot / GROUP_SLOTS % TOP, 1 << (slot % GROUP_SLOTS))
+}
+
+/// The bits of a group's first `held` slots.
+fn first_slots(held: usize) -> u32 {
+    if held >= GROUP_SLOTS { u32::MAX } else { (1 << held) - 1 }
 }
 
 impl<T: Copy> Live<'_, T> {
     fn room(&self) -> usize {
-        (self.blocks.len() * LANES).min(self.groups.len() * GROUP_SLOTS)
+        self.members.len().min(self.tops.len() * TOP) * GROUP_SLOTS
+    }
+
+    fn groups(&self) -> usize {
+        self.len.div_ceil(GROUP_SLOTS)
+    }
+
+    /// The objects the group holds.
+    fn held_in(&self, group: usize) -> usize {
+        (self.len - group * GROUP_SLOTS).min(GROUP_SLOTS)
     }
 
     fn held(&self, slot: usize) -> Held<T> {
-        self.blocks[slot / LANES].held(slot % LANES).expect("a slot below len holds an object")
-    }
-
-    fn bit(slot: usize) -> u32 {
-        1 << (slot % GROUP_SLOTS)
+        self.members[slot / GROUP_SLOTS].held(slot % GROUP_SLOTS).expect("a slot below len holds an object")
     }
 
     fn moved(&self, slot: usize) -> bool {
-        self.groups[slot / GROUP_SLOTS].moved & Self::bit(slot) != 0
+        let (group, lane, bit) = group_of(slot);
+        self.tops[group / TOP].moved[lane] & bit != 0
     }
 
     fn stirred(&self, slot: usize) -> bool {
-        self.groups[slot / GROUP_SLOTS].stirred & Self::bit(slot) != 0
+        let (group, lane, bit) = group_of(slot);
+        self.tops[group / TOP].stirred[lane] & bit != 0
+    }
+
+    /// A slot's marks, and its group's summary to be made again.
+    fn mark(&mut self, slot: usize, marks: Marks) {
+        let (group, lane, bit) = group_of(slot);
+        let top = &mut self.tops[group / TOP];
+        top.mark_stale(lane);
+        top.moved[lane] = if marks.moved { top.moved[lane] | bit } else { top.moved[lane] & !bit };
+        top.stirred[lane] = if marks.stirred { top.stirred[lane] | bit } else { top.stirred[lane] & !bit };
     }
 
     /// Fills or empties a slot. Its marks go with it: an empty slot leaves
     /// none behind for its next object.
     fn put(&mut self, slot: usize, entry: Option<(Held<T>, Marks)>) {
-        let marks = entry.map_or(Marks::default(), |(_, marks)| marks);
-        self.blocks[slot / LANES].put(slot % LANES, entry.map(|(held, _)| held));
-        let group = &mut self.groups[slot / GROUP_SLOTS];
-        let bit = Self::bit(slot);
-        group.summary = None;
-        group.moved = if marks.moved { group.moved | bit } else { group.moved & !bit };
-        group.stirred = if marks.stirred { group.stirred | bit } else { group.stirred & !bit };
+        self.members[slot / GROUP_SLOTS].put(slot % GROUP_SLOTS, entry.map(|(held, _)| held));
+        self.mark(slot, entry.map_or(Marks::default(), |(_, marks)| marks));
     }
 
     /// Adds an object at the end; its slot.
@@ -155,111 +195,89 @@ impl<T: Copy> Live<'_, T> {
         moved
     }
 
-    /// The group's summary, made again on its first use after its objects changed.
-    #[inline(always)]
-    fn summary(&mut self, group: usize) -> Summary {
-        if let Some(summary) = self.groups[group].summary {
-            return summary;
+    /// The summaries of a top's groups whose objects changed, made again.
+    #[cold]
+    fn sum_up(&mut self, top: usize) {
+        let mut stale = self.tops[top].stale();
+        while stale != 0 {
+            let lane = stale.trailing_zeros() as usize;
+            stale &= stale - 1;
+            let group = top * TOP + lane;
+            // a group past the last has no objects: its summary takes no type, so no query takes it
+            let held = if group < self.groups() { self.held_in(group) } else { 0 };
+            let summary = match self.members.get(group) {
+                Some(members) => members.summary(held),
+                None => Members::<T>::default().summary(0),
+            };
+            self.tops[top].sum_up(lane, summary);
         }
-        let end = ((group + 1) * GROUP).min(self.len.div_ceil(LANES));
-        let summary = Summary::of(&self.blocks[(group * GROUP).min(end)..end]);
-        self.groups[group].summary = Some(summary);
-        summary
     }
 
-    /// Each object the frustum takes, from block `first` on, until `found`
-    /// says no more: the block to go on from then.
-    /// - A group none of whose objects has a wanted type, or whose box a
-    ///   plane has outside, is passed over.
-    /// - One inside every plane whose objects all have a wanted type is
-    ///   handed out as it lies.
-    /// - A crossing one is tested against the planes it crosses.
+    /// Each object the frustum takes, from slot `first` on, until `found`
+    /// says no more: the slot to go on from then.
+    /// - A group none of whose objects is wanted or has a wanted type, or
+    ///   whose box a plane has outside, is passed over.
+    /// - One inside every plane is handed out by its marks and type bits.
+    /// - A crossing one is tested against the planes it crosses, 32 objects a plane.
     #[inline(always)]
     fn visit(&mut self, frustum: &Frustum, kinds: u32, selection: Selection, first: usize, policy: Policy,
              found: &mut impl FnMut(T) -> bool) -> Option<usize> {
-        let blocks = self.len.div_ceil(LANES);
         // objects removed since the query stopped can have ended the part before `first`
-        if first >= blocks {
+        if first >= self.len {
             return None;
         }
-        for group in first / GROUP..blocks.div_ceil(GROUP) {
-            let wanted = match selection {
-                Selection::All => u32::MAX,
-                Selection::Moved => self.groups[group].moved,
-            };
-            if wanted == 0 {
+        let (groups, first_group) = (self.groups(), first / GROUP_SLOTS);
+        for top_index in first_group / TOP..groups.div_ceil(TOP) {
+            if self.tops[top_index].stale() != 0 {
+                self.sum_up(top_index);
+            }
+            let top = &self.tops[top_index];
+            if selection == Selection::Moved && top.moved == [0; TOP] {
                 continue;
             }
-            let summary = self.summary(group);
-            if summary.any & kinds == 0 {
-                continue;
-            }
-            let tested = match summary.bounds.coverage(frustum) {
-                Coverage::Outside => continue,
-                Coverage::Whole => 0,
-                Coverage::Crossing(planes) if policy.crossed_only => planes,
-                Coverage::Crossing(_) => ALL_PLANES,
-            };
-            let every_kind = summary.all & kinds != 0;
-            let start = first.max(group * GROUP);
-            let end = blocks.min((group + 1) * GROUP);
-            let blocks = self.blocks[start..end].iter().enumerate().map(|(offset, block)| (start + offset, block));
-            if policy.whole_groups && tested == 0 && every_kind && wanted == u32::MAX {
-                for (index, block) in blocks {
-                    let mut more = true;
-                    for lane in 0..LANES {
-                        if let Some(object) = block.object(lane) {
-                            more &= found(object);
-                        }
-                    }
-                    if !more {
-                        return Some(index + 1);
-                    }
-                }
-                continue;
-            }
-            for (index, block) in blocks {
-                let eligible = (wanted >> ((index % GROUP) * LANES)) & 0xF;
-                if eligible == 0 {
+            let sorted = top.sort(frustum);
+            for lane in 0..TOP {
+                let group = top_index * TOP + lane;
+                if group < first_group || group >= groups || sorted.outside >> lane & 1 != 0 {
                     continue;
                 }
-                let inside = if tested == 0 { 0xF } else { block.inside(frustum, tested) };
-                let of_kinds = if policy.whole_groups && every_kind { 0xF } else { block.of_kinds(kinds) };
-                let mut taken = eligible & inside & of_kinds;
-                let mut more = true;
-                while taken != 0 {
-                    let lane = taken.trailing_zeros() as usize;
-                    taken &= taken - 1;
-                    if let Some(object) = block.object(lane) {
-                        more &= found(object);
-                    }
+                let mut taken = first_slots(self.len - group * GROUP_SLOTS);
+                if selection == Selection::Moved {
+                    taken &= top.moved[lane];
                 }
-                if !more {
-                    return Some(index + 1);
+                if group == first_group {
+                    taken &= u32::MAX << (first % GROUP_SLOTS);
+                }
+                let (any, all) = top.kinds(lane);
+                if taken == 0 || any & kinds == 0 {
+                    continue;
+                }
+                let members = &self.members[group];
+                let mut crossed = match sorted.crossed(lane) {
+                    0 => 0,
+                    planes if policy.crossed_only => planes,
+                    _ => ALL_PLANES,
+                };
+                while crossed != 0 && taken != 0 {
+                    let plane = &frustum.planes[crossed.trailing_zeros() as usize % PLANES];
+                    crossed &= crossed - 1;
+                    taken &= !members.outside(plane);
+                }
+                if !(policy.whole_groups && all & kinds != 0) {
+                    taken &= members.of_kinds(kinds);
+                }
+                while taken != 0 {
+                    let slot = taken.trailing_zeros() as usize;
+                    taken &= taken - 1;
+                    if let Some(object) = members.object(slot)
+                        && !found(object) {
+                        return Some(group * GROUP_SLOTS + slot + 1);
+                    }
                 }
             }
         }
         None
     }
-}
-
-/// The index's ways of saving work, each one a test can switch off to
-/// measure what it saves. Neither changes which objects a query finds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Policy {
-    /// The objects updated lately are held apart from the others.
-    pub apart: bool,
-    /// A crossing group's objects are tested against the planes it crosses only.
-    pub crossed_only: bool,
-    /// A group's type bits are looked at once for all its objects.
-    pub whole_groups: bool,
-}
-
-/// An object's marks.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct Marks {
-    moved: bool,
-    stirred: bool,
 }
 
 /// Objects with a box and type bits each, found by frustum.
@@ -299,8 +317,8 @@ impl<T: Copy, S: Store<T>> Index<T, S> {
     pub fn new(mut store: S) -> Index<T, S> {
         let rooms = store.rooms();
         for dense in [rooms.still, rooms.moving] {
-            dense.blocks.fill(Block::default());
-            dense.groups.fill(Group::default());
+            dense.tops.fill(Top::default());
+            dense.members.fill(Members::default());
         }
         rooms.places.fill(Place::Unused);
         Index {
@@ -323,11 +341,6 @@ impl<T: Copy, S: Store<T>> Index<T, S> {
         self
     }
 
-    /// The still objects and the moving ones it holds.
-    pub fn held(&self) -> (usize, usize) {
-        (self.still, self.moving)
-    }
-
     /// The objects it holds.
     pub fn len(&self) -> usize {
         self.still + self.moving
@@ -337,18 +350,21 @@ impl<T: Copy, S: Store<T>> Index<T, S> {
         self.len() == 0
     }
 
+    /// The still objects and the moving ones it holds.
+    pub fn held(&self) -> (usize, usize) {
+        (self.still, self.moving)
+    }
+
     /// The objects it can hold: the next after that is refused.
     pub fn room(&mut self) -> usize {
-        let still = self.still;
-        let rooms = self.store.rooms();
-        let places = rooms.places.len();
-        Live { blocks: rooms.still.blocks, groups: rooms.still.groups, len: still }.room().min(places)
+        let (still, _, places) = self.parts();
+        still.room().min(places.len())
     }
 
     fn parts(&mut self) -> (Live<'_, T>, Live<'_, T>, &mut [Place]) {
         let rooms = self.store.rooms();
-        (Live { blocks: rooms.still.blocks, groups: rooms.still.groups, len: self.still },
-         Live { blocks: rooms.moving.blocks, groups: rooms.moving.groups, len: self.moving }, rooms.places)
+        (Live { tops: rooms.still.tops, members: rooms.still.members, len: self.still },
+         Live { tops: rooms.moving.tops, members: rooms.moving.members, len: self.moving }, rooms.places)
     }
 
     fn place(&mut self, key: Key) -> Option<(Part, usize)> {
@@ -388,8 +404,8 @@ impl<T: Copy, S: Store<T>> Index<T, S> {
         let Some((part, slot)) = self.place(key) else { return false };
         let (mut still, mut moving, _) = self.parts();
         let dense = if part == Part::Still { &mut still } else { &mut moving };
-        let object = dense.held(slot).object;
-        dense.put(slot, Some((Held { object, key, corners, kinds }, Marks { moved, stirred: true })));
+        dense.members[slot / GROUP_SLOTS].replace(slot % GROUP_SLOTS, corners, kinds);
+        dense.mark(slot, Marks { moved, stirred: true });
         true
     }
 
@@ -431,17 +447,17 @@ impl<T: Copy, S: Store<T>> Index<T, S> {
         // the still objects updated during the count, the moving ones not
         let (mut restless, mut calm) = (0, 0);
         for (dense, wrong, wanted) in [(&mut still, &mut restless, 0), (&mut moving, &mut calm, u32::MAX)] {
-            for group in 0..dense.len.div_ceil(GROUP_SLOTS) {
-                let mut moved = core::mem::take(&mut dense.groups[group].moved);
+            for group in 0..dense.groups() {
+                let (top, lane) = (group / TOP, group % TOP);
+                let mut moved = core::mem::take(&mut dense.tops[top].moved[lane]);
                 while moved != 0 {
                     let slot = group * GROUP_SLOTS + moved.trailing_zeros() as usize;
                     moved &= moved - 1;
                     each(dense.held(slot).object);
                 }
                 if whole {
-                    let held = (dense.len - group * GROUP_SLOTS).min(GROUP_SLOTS);
-                    let all = if held == GROUP_SLOTS { u32::MAX } else { (1 << held) - 1 };
-                    *wrong += (all & (dense.groups[group].stirred ^ wanted)).count_ones() as usize;
+                    let all = first_slots(dense.held_in(group));
+                    *wrong += (all & (dense.tops[top].stirred[lane] ^ wanted)).count_ones() as usize;
                 }
             }
         }
@@ -454,8 +470,8 @@ impl<T: Copy, S: Store<T>> Index<T, S> {
             return;
         }
         for dense in [&mut still, &mut moving] {
-            for group in &mut dense.groups[..dense.len.div_ceil(GROUP_SLOTS)] {
-                group.stirred = 0;
+            for group in 0..dense.groups() {
+                dense.tops[group / TOP].stirred[group % TOP] = 0;
             }
         }
         self.frames = 0;
@@ -470,14 +486,14 @@ impl<T: Copy, S: Store<T>> Index<T, S> {
                  mut found: impl FnMut(T) -> bool) -> Option<Cursor> {
         let policy = self.policy;
         let (mut still, mut moving, _) = self.parts();
-        let mut first = from.block;
+        let mut first = from.slot;
         if from.part == Part::Still {
-            if let Some(block) = still.visit(frustum, kinds, selection, first, policy, &mut found) {
-                return Some(Cursor { part: Part::Still, block });
+            if let Some(slot) = still.visit(frustum, kinds, selection, first, policy, &mut found) {
+                return Some(Cursor { part: Part::Still, slot });
             }
             first = 0;
         }
-        moving.visit(frustum, kinds, selection, first, policy, &mut found).map(|block| Cursor { part: Part::Moving, block })
+        moving.visit(frustum, kinds, selection, first, policy, &mut found).map(|slot| Cursor { part: Part::Moving, slot })
     }
 
     /// Whether [`Index::ordered`] would pay: a quarter of the still objects
@@ -556,21 +572,21 @@ impl<T: Copy, S: Store<T>> Index<T, S> {
     pub fn grown(&mut self, into: S) -> Option<Index<T, S>> {
         let mut into = Index::new(into);
         into.policy = self.policy;
-        if into.room() < self.len() {
-            return None;
-        }
         (into.still, into.moving, into.unordered) = (self.still, self.moving, self.unordered);
         (into.keys, into.free, into.frames, into.count) = (self.keys, self.free, self.frames, self.count);
         let from = self.store.rooms();
         let to = into.store.rooms();
-        for (from, to) in [(from.still, to.still), (from.moving, to.moving)] {
-            let blocks = from.blocks.len().min(to.blocks.len());
-            to.blocks[..blocks].copy_from_slice(&from.blocks[..blocks]);
-            let groups = from.groups.len().min(to.groups.len());
-            to.groups[..groups].copy_from_slice(&from.groups[..groups]);
+        if to.places.len() < from.places.len() {
+            return None;
         }
-        let places = from.places.len().min(to.places.len());
-        to.places[..places].copy_from_slice(&from.places[..places]);
+        to.places[..from.places.len()].copy_from_slice(from.places);
+        for (from, to) in [(from.still, to.still), (from.moving, to.moving)] {
+            if to.tops.len() < from.tops.len() || to.members.len() < from.members.len() {
+                return None;
+            }
+            to.tops[..from.tops.len()].copy_from_slice(from.tops);
+            to.members[..from.members.len()].copy_from_slice(from.members);
+        }
         Some(into)
     }
 
@@ -595,5 +611,3 @@ impl<T: Copy, S: Store<T>> Index<T, S> {
 fn morton(cell: u32) -> u32 {
     (0..10).fold(0, |key, bit| key | (cell >> bit & 1) << (3 * bit))
 }
-
-const _: () = assert!(ALL_PLANES == 0x3F);

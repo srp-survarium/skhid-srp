@@ -2,9 +2,11 @@
 //!
 //! The 0.26g renderer asks a loose octree for the models in a frustum, many
 //! times a frame, by walking its nodes (`docs/notes/spatial-index.md`). This
-//! is the same question answered from flat rooms: each object's box and type
-//! bits four to a [`Block`], a box around each [`GROUP`] blocks, the objects
-//! in space order so that box is small.
+//! is the same question answered from flat rooms laid out for the
+//! processor's cache lines ([`Top`], [`Members`]): the boxes around groups of
+//! 32 objects first, four groups a test, then the objects of the groups a
+//! plane crosses, four objects a test, the objects in space order so those
+//! boxes are small.
 //!
 //! - An object is found when no plane of the query has its box outside
 //!   ([`Frustum::takes`]): every faster path gives exactly that answer for
@@ -17,20 +19,23 @@
 
 #![cfg_attr(not(any(test, feature = "alloc")), no_std)]
 #![forbid(unsafe_code)]
+// four floats an instruction without `unsafe`: core::arch's intrinsics cannot be called from safe
+// code, and the tests of a plane are written lane by lane as the game's scalar code sums them
+#![feature(portable_simd)]
 
-mod block;
 mod frustum;
+mod group;
 mod index;
 
-pub use block::{Block, GROUP, GROUP_SLOTS, Group, Key, LANES};
 pub use frustum::{Corners, Frustum, PLANES, Plane, Side};
+pub use group::{GROUP_SLOTS, Key, LANES, Members, TOP, Top};
 pub use index::{Cursor, Dense, Full, Index, Ordered, Place, Rooms, Selection, Store};
 
 /// Rooms on the heap, for a host that has one.
 #[cfg(any(test, feature = "alloc"))]
 pub struct HeapStore<T> {
-    still: (Vec<Block<T>>, Vec<Group>),
-    moving: (Vec<Block<T>>, Vec<Group>),
+    still: (Vec<Top>, Vec<Members<T>>),
+    moving: (Vec<Top>, Vec<Members<T>>),
     places: Vec<Place>,
 }
 
@@ -40,7 +45,7 @@ impl<T: Copy> HeapStore<T> {
     /// of them held apart as moving.
     pub fn new(objects: usize) -> HeapStore<T> {
         let groups = objects.div_ceil(GROUP_SLOTS).max(1);
-        let dense = |groups: usize| (vec![Block::default(); groups * GROUP], vec![Group::default(); groups]);
+        let dense = |groups: usize| (vec![Top::default(); groups.div_ceil(TOP)], vec![Members::default(); groups]);
         HeapStore { still: dense(groups), moving: dense(groups.div_ceil(8)), places: vec![Place::default(); groups * GROUP_SLOTS] }
     }
 }
@@ -49,8 +54,8 @@ impl<T: Copy> HeapStore<T> {
 impl<T> Store<T> for HeapStore<T> {
     fn rooms(&mut self) -> Rooms<'_, T> {
         Rooms {
-            still: Dense { blocks: &mut self.still.0, groups: &mut self.still.1 },
-            moving: Dense { blocks: &mut self.moving.0, groups: &mut self.moving.1 },
+            still: Dense { tops: &mut self.still.0, members: &mut self.still.1 },
+            moving: Dense { tops: &mut self.moving.0, members: &mut self.moving.1 },
             places: &mut self.places,
         }
     }

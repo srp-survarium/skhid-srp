@@ -1,5 +1,7 @@
 //! A query's planes, and the test of a box against one.
 
+use core::simd::f32x4;
+
 /// A box as a query tests it: its least x, y and z, then its greatest.
 pub type Corners = [f32; 6];
 
@@ -83,10 +85,24 @@ impl Plane {
         Plane::with_far(normal, d, [side(0), side(1), side(2)]).expect("the corner the signs name is the far one")
     }
 
-    /// The rows of a block's floats its far corner is made of.
+    /// The rows of boxes' floats their far corners are made of.
     #[inline(always)]
     pub(crate) fn far_rows(&self) -> [Row; 3] {
         self.far
+    }
+
+    /// And their near corners.
+    #[inline(always)]
+    pub(crate) fn near_rows(&self) -> [Row; 3] {
+        self.near
+    }
+
+    /// The sum for four points at once: each lane is [`Plane::sum`] of its
+    /// point, the same operations in the same order, so it rounds the same.
+    #[inline(always)]
+    pub(crate) fn sums(&self, x: f32x4, y: f32x4, z: f32x4) -> f32x4 {
+        let [nx, ny, nz] = self.normal.map(f32x4::splat);
+        ((nx * x + nz * z) + ny * y) + f32x4::splat(self.d)
     }
 
     /// The sum for a point, in the game's order (aabb_plane::test):

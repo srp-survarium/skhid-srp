@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 
 use super::*;
-use crate::block::{Bounds, Summary};
 
 struct Rng(u64);
 
@@ -315,23 +314,40 @@ fn a_far_corner_must_be_the_far_one() {
 }
 
 #[test]
-fn every_lane_contributes_to_the_group_bounds() {
+fn every_object_contributes_to_its_groups_summary() {
+    let held = |corners, kinds| Some(group::Held { object: 1u32, key: Key::from_word(1.try_into().expect("not 0")), corners, kinds });
+    let everywhere = [f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::INFINITY, f32::INFINITY];
     for slot in 0..GROUP_SLOTS {
-        let mut blocks = [Block::<u32>::default(); GROUP];
+        let mut members = Members::<u32>::default();
+        for other in 0..GROUP_SLOTS {
+            members.put(other, held([1.0, 1.0, 1.0, 2.0, 2.0, 2.0], 3));
+        }
         let axis = slot % 3;
-        let mut expected = [0.0; 6];
-        (expected[axis], expected[axis + 3]) = (-4.0, 9.0);
-        let held = |corners| Some(block::Held { object: 1, key: Key::at(0), corners, kinds: 1 });
-        blocks[slot / LANES].put(slot % LANES, held(expected));
-        assert_eq!(Bounds::around(&blocks), Bounds::Finite(expected));
-        assert_eq!(Summary::of(&blocks), Summary { bounds: Bounds::Finite(expected), any: 1, all: 1 });
+        let mut corners = [1.0, 1.0, 1.0, 2.0, 2.0, 2.0];
+        (corners[axis], corners[axis + 3]) = (-4.0, 9.0);
+        members.put(slot, held(corners, 6));
+        let summary = members.summary(GROUP_SLOTS);
+        assert_eq!((summary.corners, summary.any, summary.all), (corners, 7, 2));
+        // an object past the ones held is not counted in
+        if slot > 0 {
+            assert_eq!(members.summary(slot).corners, [1.0, 1.0, 1.0, 2.0, 2.0, 2.0]);
+        }
+        // a box that is none makes the group's all of space
         for (lo, hi) in [(1.0, -1.0), (0.0, f32::NAN), (f32::NEG_INFINITY, 0.0), (0.0, f32::INFINITY)] {
-            let mut corners = expected;
             (corners[axis], corners[axis + 3]) = (lo, hi);
-            blocks[slot / LANES].put(slot % LANES, held(corners));
-            assert_eq!(Bounds::around(&blocks), Bounds::Unbounded);
+            members.put(slot, held(corners, 6));
+            assert_eq!(members.summary(GROUP_SLOTS).corners, everywhere);
         }
     }
+}
+
+#[test]
+fn the_rooms_lie_on_cache_lines() {
+    assert_eq!(core::mem::align_of::<Top>(), 64);
+    assert_eq!(core::mem::size_of::<Top>(), 3 * 64);
+    assert_eq!(core::mem::align_of::<Members<u32>>(), 64);
+    // six rows of 32 floats, two lines each, before anything else
+    assert_eq!(core::mem::size_of::<[[f32; GROUP_SLOTS]; 6]>(), 12 * 64);
 }
 
 fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
