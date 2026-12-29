@@ -17,8 +17,10 @@ up to twenty lexemes. The others have up to six, and what they keep to, and why:
 1. No lexeme weighs nothing (rule 3 of check_lexeme_build_026g.py), and no two are the same (its rule 5).
 2. A weight group goes by one lexeme's blends, a time group by one lexeme's time, and all of a time group have as many
    intervals (9,103 of 9,103 recorded groups). The original looks for the leader's interval among a follower's own.
-3. Two weights or more, each by a blend of its own, only in a lexeme that comes at once or has played with two already.
-   The original stops at any other: it takes the count of the joined ones for their blend (0x3A46E9).
+3. Two weights or more, each by a blend of its own, only in a lexeme that comes at once or has played with them already.
+   No recorded lexeme has two (0 of 32,169). The original stops at any other: it takes the count of the joined ones for
+   their blend (0x3A46E9). And one that comes back has those it had: a change of all of them would go to joined weights,
+   and the original takes an address for how much those are (0x3B6ADD).
 4. A group of several that comes at once also goes at once. The original counts the others by the blend in and writes
    them by the blend out (0x39CCB6, 0x3A32D8), and so writes past its arrays when the whole group goes.
 5. None that goes in step with others ends with its clip (playback 2). No expression says so: 0 of 16,262 recorded ones,
@@ -26,6 +28,8 @@ up to twenty lexemes. The others have up to six, and what they keep to, and why:
    reads a record that is another's by then (0x3A014A).
 6. All play forwards (+62h), as every lexeme game code makes says (0x296A5A) and all 32,169 recorded ones do. One that
    changes its way gets a speed below nought, which is rule 5 of check_lexemes_026g.py.
+7. Only one mix is given by who listens while a tree goes on. There are two blocks: a second one would go into that of the
+   tree that goes on, which is then let go of in its place, under the player.
 
 The original does not come back from a row now and then: it looks for the next event for ever, as in
 check_lexemes_026g.py. Those are counted, not compared, and the built exe must come back from each.
@@ -121,6 +125,12 @@ class Part:
             setattr(other, what, 1 - getattr(self, what))
         return other
 
+    @property
+    def said(self):
+        """What makes two of one mix the same to the converter (0x398400)."""
+        return (self.weight_group, self.group, self.playback, self.object, self.parts, self.id, self.heard,
+                tuple((clip.at, *cut) for clip, *cut in self.intervals))
+
     def key(self, clips, rank, leads=None):
         """By what the comparer puts it in order (0x39C5F0), in its weight group; its override comes last."""
         group = NEVER if self.group is None else self.group
@@ -145,14 +155,16 @@ class Played:
         self.weight_leader = self.time_leader = None
         self.weights = []
 
-    def weigh(self, rng, blends, several, had):
-        """Its weights, once it is known whose blends it goes by (rule 3); now and then those it had, or but one of them."""
-        if several and had and rng.random() < 0.5:
+    def weigh(self, rng, blends, several, had, always=False):
+        """Its weights, once it is known whose blends it goes by (rule 3)."""
+        if had and not self.comes.at_once:
             self.weights = had[:]
-            at = rng.randrange(len(had))
-            self.weights[at] = rng.choice((had[at][0], 0.25)), had[at][1]
+            if several and self.part.weight_group == NEVER and rng.random() < 0.5:
+                # it plays still, alone: each of its weights changes by itself
+                at = rng.randrange(len(had))
+                self.weights[at] = rng.choice((0.25, 1.0, single(rng.uniform(0.01, 1)))), had[at][1]
             return
-        count = rng.choice((0, 0, 1, 1, 2, 3)) if several else rng.choice((0, 0, 1))
+        count = rng.choice((2, 2, 3) if always else (0, 0, 1, 1, 2, 3)) if self.comes.at_once else rng.choice((0, 0, 1))
         for blend in rng.sample(blends, min(count, len(blends))):
             self.weights.append((rng.choice((1.0, 0.5, single(rng.uniform(0.01, 1)))), blend))
 
@@ -164,8 +176,10 @@ class Played:
 class Mix:
     """What is to play."""
 
-    def __init__(self, rng, chosen, clips, blends, rank, two):
+    def __init__(self, rng, chosen, clips, blends, rank, two, comes=None):
         played = [Played(rng, part, blends) for part in chosen]
+        for one in played if comes else ():
+            one.comes, one.goes, one.overrides = comes, blends[1], False
         for step in (0, 1):
             group = [one for one in played if one.part.group == step]
             for one in group[1:]:
@@ -184,8 +198,8 @@ class Mix:
                     one.weight_leader, one.comes, one.goes = leader, leader.comes, leader.goes
                 self.lexemes += [leader, *rest]
         for one in self.lexemes:
-            like, had = two.get(one.part, (None, None))
-            one.weigh(rng, blends, one.comes.at_once or like == one.like, had)
+            like, had, last = two.get(one.part, (None, None, False))
+            one.weigh(rng, blends, last, had if like == one.like else None, comes is not None)
         self.rng = rng
 
     def put(self, program):
@@ -280,10 +294,24 @@ class Stage:
             chosen = [one for one in self.said[-2] if rng.random() < 0.9] or self.said[-2]
         else:
             chosen = rng.sample(self.parts, rng.randint(1, min(len(self.parts), rng.choice((2, 4, 6)))))
+        chosen = self.apart(chosen)
         self.said.append(chosen)
         mix = Mix(rng, chosen, self.clips, self.blends, rank_of, self.two)
-        self.two.update((one.part, (one.like, one.weights)) for one in mix.lexemes if len(one.weights) > 1)
+        return self.now_plays(mix)
+
+    def now_plays(self, mix):
+        """Who had several weights, and whether it was in the last mix."""
+        had = {one.part: (one.like, one.weights, True) for one in mix.lexemes if len(one.weights) > 1}
+        self.two = {part: (*before[:2], False) for part, before in self.two.items()} | had
+        for one in mix.lexemes:
+            if one.part not in had:
+                self.two.pop(one.part, None)
         return mix
+
+    @staticmethod
+    def apart(parts):
+        """No two of a mix are the same (rule 1)."""
+        return list({part.said: part for part in parts}.values())
 
     def give(self, expression):
         program = self.program
@@ -328,6 +356,27 @@ def mixes(rng):
     return program
 
 
+def comes_back(rng):
+    """Lexemes of several weights that come at once, go, and are asked for again before they are gone."""
+    program = Program("lexemes that come back")
+    stage = Stage(rng, program)
+    stage.listen()
+    of_group = {part.weight_group: part for part in stage.parts if part.weight_group != NEVER}     # one of each: rule 4
+    chosen = [*of_group.values(), *(part for part in stage.parts if part.weight_group == NEVER)]
+    chosen = stage.apart(rng.sample(chosen, rng.randint(1, len(chosen))))
+    others = stage.apart(part for part in stage.parts if part not in chosen) or stage.parts[:1]
+    mixed = lambda parts, comes: stage.now_plays(Mix(rng, parts, stage.clips, stage.blends, rank_of, stage.two, comes))
+    stage.give(mixed(chosen, stage.blends[0]).put(program))
+    stage.play(rng.choice((0, 33, 200, 700)))
+    stage.give(mixed(others, None).put(program))
+    stage.play(rng.choice((0, 16, 50, 100)))
+    stage.give(mixed(chosen, stage.blends[1]).put(program))
+    stage.play(rng.choice((0, 33, 100)))
+    stage.sum()
+    stage.end()
+    return program
+
+
 def nested(rng):
     """Whoever hears first of what plays gives the player another mix right then: while a tree goes on, or while the
     lexemes that a target ends are told."""
@@ -337,8 +386,8 @@ def nested(rng):
     stage.play(rng.choice((16, 33, 100)))
     given = [stage.mix().put(program) for _ in range(2)]
     heard = program.put(struct.pack("<8I", NESTED | 1, 0, given[1], stage.places, 0, 0, 0, 0))
-    for n, name in enumerate(rng.choice(((b"\3",), (b"\3", b"\1")))):
-        program.call(lexemes.SUBSCRIBE, program.put(name + b"\0"), heard, 0x200 + n, program.put(bytes(4)), 0, esi=PLAYER)
+    program.call(lexemes.SUBSCRIBE, program.put(rng.choice((b"\3\0", b"\1\0", b"\2\0"))), heard, 0x200, program.put(bytes(4)), 0,
+                 esi=PLAYER)
     stage.listen()
     if rng.random() < 0.3:
         stage.play(rng.choice((100, 200, 240)))
@@ -417,7 +466,7 @@ UNTOLD = {
 
 
 CHECK = Check(
-    kinds=((mixes, 0.74), (nested, 0.06), (expressions, 0.2)),
+    kinds=((mixes, 0.66), (comes_back, 0.08), (nested, 0.06), (expressions, 0.2)),
     own={},
     ported=((0x391160, 0x3915EC), (SET, 0x3918CE), (0x39C4A0, 0x39C4E6), (0x39C4F0, 0x39C5BE), (0x39C5C0, 0x39C5EF),
             (0x39C5F0, 0x39C786), (0x39C790, 0x39C864), (0x39C870, 0x39CBB0),
@@ -553,6 +602,7 @@ nested:                                 ; (the mix and the places of who listens
     push dword [ecx + 10h]              ; the event's time
     push dword [eax]
     mov dword [eax], 0
+    call clean
     mov eax, {PLAYER}
     call {SET}
 .given:
@@ -644,6 +694,25 @@ unread:                                 ; what nobody reads in the records of th
     sub ecx, edi
     shr ecx, 2
     rep stosd
+    lea edx, [ebx - 8 + {BLOCK}]
+    lea edi, [ebx - 8]
+.word:                                  ; and whom one that left went before in time
+    cmp dword [edi], {lexemes.LEXEME:#x}
+    jne .next_word
+    mov eax, [ebx + 4]
+.live:
+    test eax, eax
+    jz .left
+    cmp eax, edi
+    je .next_word
+    mov eax, [eax + 34h]
+    jmp .live
+.left:
+    mov [edi + 38h], eax
+.next_word:
+    add edi, 4
+    cmp edi, edx
+    jb .word
 .done:
     pop ebx
     pop edi

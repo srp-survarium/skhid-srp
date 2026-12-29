@@ -172,6 +172,7 @@ class Speech:
             made[lexeme] = fields
         self.keep_apart(made)
         for lexeme, fields in made.items():
+            fields["_60"] %= fields["_54"]                      # what repeats is one of its own intervals
             node = Thing(NODE, _0=CLIP, _10=50, _24=self.buffer, _84=self.buffer, _88=1)
             for word, value in sorted(fields.items(), key=lambda field: int(field[0][1:], 16)):
                 at = int(word[1:], 16)
