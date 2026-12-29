@@ -19,6 +19,9 @@ released. No release is authorized by this plan.
   methods still own object lifetimes. Particle lists and animation tracks
   are borrowed only for the current tick or bone. The simulation and
   networking ownership boundaries are unchanged.
+  The [combined checks](RUST-CLIENT-WORK.md#2026-12-29--client-performance-and-map-points)
+  also cover the [map points](notes/collision-view.md#fixed-locations)
+  in PIN rooms and replays.
 - The [range desk](notes/shooting-range-desk.md) owns a local, unregistered
   preview. After Take, input returns to play while the preview finishes.
   The ordered host decision transfers the prepared gun to the pickup code.
