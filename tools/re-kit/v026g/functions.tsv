@@ -972,6 +972,11 @@ va	status	ref_021d	name
 0x00209710	reviewed	0x00163a97	survarium::chat_handler::add_new_tab
 0x00209ac0	reviewed	0x00163bfa	survarium::chat_handler::set_local_player_name
 0x00209b30	reviewed	0x00163c3d	survarium::chat_handler::focus
+0x00209c20	observed		survarium::chat_handler::open_conversation [descriptive]
+0x0028c000	observed		survarium::lobby_menu::on_start_friend_message [descriptive]
+0x0028c820	observed		survarium::lobby_menu::on_chat_enter_start [descriptive]
+0x0028c910	observed		survarium::lobby_menu::on_chat_enter_cancel [descriptive]
+0x0028c930	observed		survarium::lobby_menu::on_chat_tab_close [descriptive]
 0x00209f60	reviewed	0x00163ddc	survarium::chat_handler::close_conversation
 0x00209ff0	reviewed	0x00163e47	survarium::chat_handler::add_squad_tab
 0x0020a070	reviewed	0x00163eb4	survarium::chat_handler::remove_squad_tab

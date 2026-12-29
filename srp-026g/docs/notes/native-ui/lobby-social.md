@@ -39,9 +39,9 @@ the same code. Its byte +0Dh is 0 while the movie is the lobby's.
 | `root.set_channels` | Array of 10 `{id: uint, color: String}` | 0x208313 | The colour style of each channel: 2 `Red`, 8 `Green`, all others `White`. The first is id 0, no channel |
 | `root.add_tab` | `{name: String, closable: Bool, channel_to_send: uint, id: uint, save_history: Bool, icon: uint, channels: Array of uint}` | 0x209A39, `add_new_tab` | A chat window (hidden) and its tab in the bottom bar. `icon` is not read. A known id is ignored |
 | `root.remove_tab` | uint id | 0x209FC3 private, 0x20A09A squad, 0x20A171 clan, 0x20A241 clan team (0x209529 and 0x20957A are the HUD's) | Removes window and tab |
-| `root.focus_tab` | uint id | 0x209D0E, 0x209E6E: a private talk is opened or found | Selects the tab, shows its window |
-| `root.focus_chat` | Bool | 0x209B91 with `false`. The `true` calls (0x209D6A, 0x209EC9, 0x28C0C7, 0x28C889) are skipped while the movie is the lobby's | Takes the keys from the chat |
-| `root.add_chat_message` | `{name, abbr, type: uint, color: String, tab_id: uint, text}`; `color` only for some lines, `tab_id` only on channel 4, `name` left out for the game's own lines | 0x2091AC, `add_message` | One line |
+| `root.focus_tab` | uint id | 0x209D0E, 0x209E6E: a private talk is opened or found | Selects the tab, shows its window. Right after it the game gives the chat the keys by itself |
+| `root.focus_chat` | Bool | 0x209B91 with `false`. The `true` calls (0x209D6A, 0x209EC9, 0x28C0C7, 0x28C889) are skipped while the movie is the lobby's | Takes the keys from the chat: at Esc, and as the answer to every `chat_enter_cancel` (0x28C91F) |
+| `root.add_chat_message` | `{name, abbr, type: uint, color: String, tab_id: uint, text}`; `color` only with the player's own name (`Yellow`), the clan's news (`Blue`) and its message of the day (`Green`), which come on channel 3 in a name of the game's words; `tab_id` on channel 4, always | 0x2091AC, `add_message` | One line |
 | `root.set_local_player` | String | 0x209AFA | The own name, whose lines are gold |
 | `root.finish_typing_message` | none | 0x208940: Enter (binding 45h) or keypad Enter while the chat has the keys | Sends the active window's input |
 | `root.next_tab`, `root.previous_tab` | none | 0x20890D, 0x2088E5: binding 46h (Tab), with left Shift back, not with left Alt | The next or previous tab, wrapping |
@@ -50,7 +50,11 @@ the same code. Its byte +0Dh is 0 while the movie is the lobby's.
 
 Tab ids: 0 squad (channel 8), 1 general (channels 1, 4, 2), 2 clan (3),
 5 clan team (9), 6 and up a private talk each (channel 4, no `channels`,
-closable). 1,000,000 is the room's, which the movie adds itself.
+closable). 1,000,000 is the room's, which the movie adds itself. What a tab
+shows is a constant of the executable (0xA74A1C, 0xA74A98 to 0xA74AB8; the
+squad's is channel 8 alone in the lobby). The game gives a tab again without
+looking whether it is there (the lobby's after a match, the clan's at each word
+of the clan), and takes away the squad's when there is none.
 
 `root.add_chat_recent` (0x20936C) is sent for each line in the lobby. The
 movie never had it. `ui/exchange.rs` answers it with nothing. A screen must
@@ -223,8 +227,8 @@ an answer.
 | Name | Arguments | When |
 | --- | --- | --- |
 | `skhidChat` | String text, uint channel, and for channel 4 the uint tab id; returns Bool | A line is sent. `true` empties the input. Channels 1, 3, 4 to 10. In the movie it is `send_function(input, channel)` |
-| `chat_enter_start`, `chat_enter_cancel` | none | The input or the history of a chat window takes or loses the keys. The game then sends all keys to the chat handler, or stops. The game ignores a repeated one. A missing cancel leaves the keys with the chat |
-| `chat_tab_close` | uint tab id | The cross of a private talk. The game answers with `remove_tab` |
+| `chat_enter_start`, `chat_enter_cancel` | none | The input or the history of a chat window takes or loses the keys. The game then sends all keys to the chat handler, or stops. The game ignores a repeated one (0x209B56). A missing cancel leaves the keys with the chat |
+| `chat_tab_close` | uint tab id | The cross of a private talk. The game answers with `remove_tab`. For a talk it has not it copies from behind its list and crashes (0x209F60): never twice |
 | `start_friend_message` | String name | "Send message" in any menu. The game answers with `add_tab` and `focus_tab` |
 | `add_friend` | uint id | A found player's menu |
 | `add_friend_name` | String | Chat's, Players', rooms' and the results' menus |
@@ -340,12 +344,16 @@ What players rely on:
 - Channels 11 and 12 are kept lines of 1 and 10: their text starts with an age
   in seconds, and the line shows the time it was said. One without an age is
   dropped.
-- A window keeps 180 lines. A new line scrolls to the end only if the reader
+- A window keeps 180 rows: over that, a line goes for each row too many, and a
+  line can have several. A new line scrolls to the end only if the reader
   was there.
 - A name is a link that carries a number, never the name. The last 2,048
   senders are kept.
 - Left click on a name puts `name, ` into that window's input. Right click
-  opens the menu. The menu follows the button of its own click.
+  opens the menu. The menu follows the button of its own click. The own name
+  does nothing, nor the "System" of channel 2.
+- A line comes with a sound only in a talk whose window has not the focus.
+- A window chosen by its tab, the Tab key or the game begins with an empty input.
 - Minimum 350 x 210, maximum 900 wide. Heights snap to whole lines of
   `(ceil(15 / scale) + 2) x 1.207`.
 - The window stays inside the stage while dragged. The top 50 units drag it.
@@ -856,7 +864,7 @@ Vec<Action>` with the lobby's own `Action`:
   server tells it only when asked, and not of the player's own room. The menu that
   asks keeps it.
 
-Of chat, players and boxes there is what passes between them and the game
+Of players and boxes there is what passes between them and the game
 (`<part>/message.rs` and `<part>/action.rs`, package `F-S1`), and no state.
 `model/src/lib.rs` has nothing else for these parts.
 
@@ -882,6 +890,25 @@ Of chat, players and boxes there is what passes between them and the game
   one the player sent nothing comes back, but the row of a founder's list.
 - Nobody applies to a clan in 0.26g. Applications are to its team (`team`): `Place`
   takes one, `Remove` turns it down, which the movie never offered.
+
+`chat/` is the chat (SO9, SO10):
+
+- `Chat::apply(event, now) -> Vec<Action>`. `Event` is a call of the game, the
+  rooms' `ChatOpened(room)` and `ChatClosed`, the game's answer to a line sent,
+  or an `Input`. `now` is the player's clock, `Moment::now()`.
+- `Place` names a tab and is the order of the bar. `Kind` is what a tab is of,
+  with what only that has: a talk its number and with whom, a room its key.
+- `Line::runs(zone)` gives a line's pieces, a `Text` or another player's `Name`,
+  each with its `Style`. They are letters: nothing reads markup in them.
+- What is typed is the state's: `Input::Typed` at each edit, `Tab::typed` to
+  show after `Action::Write`. Enter comes from the game and sends it.
+- The calls for the keys are made in one place, by what of a window has the
+  focus before and after an event. The view says where the focus is
+  (`Input::Focus`, `Leave`) and moves it on `Action::Type` and `Release`.
+- An `Action::Call` of a `Say` is answered with `Event::Answered` before the
+  next event. The game's echo of the line comes before the answer.
+- `src/native/chat.rs` has the channels, the game's colours and their looks for
+  this chat and the match's (HC9).
 
 ## Tests that exist
 
@@ -915,6 +942,9 @@ Other scripts and data:
   calls.
 - `src/native/lobby_menu/clan`: 25 tests of its state, through the router, with the
   game's own order of calls; 3 of its parser.
+- `src/native/lobby_menu/chat`: 20 tests, the calls as the executable writes
+  them and the sessions of `lobby_chat` and `scripts/chat-names` without a
+  picture.
 - `scripts/rooms-start/server_rows.tsv`: 93 rows the server really writes
   (pool, form, state in and out of a room with codes 0 and 18 to 22, list, a
   create). A test of the `survarium` crate holds it to the writers.
@@ -937,8 +967,8 @@ Each package ends with its script equal to the panels in its region.
 | SO6 | Making a room | SO3, SO4, tooltip | 960 | 900 |
 | SO7 | Boxes: the queue of boxes, text boxes, rename | button, text input, window order | 1,300 | 800 |
 | SO8 | A player's menu. State done: one function from who and state to entries, and the calls out. Open: its look, and the control it is shown in (`F-P10`) | context menu | 900 | 600 |
-| SO9 | Chat: lines, styles, names, one window | text area, text input, SO8 | 1,900 | 1,300 |
-| SO10 | Chat: tabs, focus, order, the room's tab | SO9, tab bar | 1,400 | 900 |
+| SO9 | Chat: lines, styles, names, one window. State done: a line's pieces, a window's lines and what is typed in it. Open: the window, its text area and input | text area, text input, SO8 | 1,900 | 1,300 |
+| SO10 | Chat: tabs, focus, order, the room's tab. State done: the tabs, which is chosen, the keys. Open: the bar, and which window is covered | SO9, tab bar | 1,400 | 900 |
 | SO11 | Friends. State done. Open: the window and its list | list, SO8, SO12 | 1,300 | 800 |
 | SO12 | Player search box, and who asked last | list, text input | 400 | 350 |
 | SO13 | Squad and invites. State done. Open: the panel, the strip and the box | SO7, SO8, SO12 | 900 | 700 |
@@ -997,15 +1027,27 @@ How to compare, and what can go wrong:
     that has both in a room: the entry joins the second's, and a second answer
     adds nothing.
   - Not in it: the two rows of the Differences.
-- **SO9.** `add_tab`, 200 lines of every channel and colour, long names, markup in
-  names and texts, kept lines, wheel, drag, resize. A stage resize empties every
-  window's history and puts it back in its corner today; ask the owner whether
-  that stays. Every `chat_enter_start` needs its `chat_enter_cancel`, or
-  the lobby's keys stop working. The largest height is worked out from 900, not
-  570.
-- **SO10.** Press and click on tabs with a window hidden, covered, on top;
-  `next_tab` at both ends; more tabs than fit. "Covered" depends on every other
-  part's picture, so the comparison is final only with the whole lobby.
+- **SO9.** State done, by unit tests alone. Owed: the comparison, once the window
+  is drawn, as `tests/lobby_chat.rs`: `set_channels`, `set_local_player` and
+  `add_tab` as the executable writes them (`chat_tabs` gives a talk a channel,
+  which it has not); a line of each channel; the own, `admin`'s, `VG`'s and a
+  clan's; the clan's news and message of the day, which has rows; 200 lines of
+  one row; long names, markup in names, tags and texts; kept lines; wheel, drag,
+  resize; a click of each button on a name; a line sent and one refused.
+  Not in it: the rows of the Differences, and the calls `chat_enter_cancel` and
+  `chat_enter_start` between two texts of the chat, which the movie makes and the
+  state does not (it makes the start after every `focus_tab`, the movie only when
+  something had the focus; the game has done it itself). A stage resize empties every window's history and puts it back
+  in its corner today; the state keeps the lines: ask the owner whether they go.
+  The largest height is worked out from 900, not 570.
+- **SO10.** State done, by unit tests alone. Owed: the comparison, in the same
+  script: a press and click on a tab with its window hidden, covered, on top;
+  `next_tab` and `previous_tab` at both ends; a talk opened from a menu, a line
+  into it hidden and up, its cross; the room's tab with a room entered, changed
+  and left; more tabs than fit. "Covered" (`Seen`) depends on every other part's
+  picture, so the comparison is final only with the whole lobby. The results
+  scroll every window to its end as they open: that is the shell's to tell the
+  windows.
 - **SO11.** State done, by unit tests alone. Decided: players found stay until the
   search ends, and a text narrows whatever is listed. A row of a found or an
   ignored player has the grey dot. Owed: the comparison, once the window is drawn,

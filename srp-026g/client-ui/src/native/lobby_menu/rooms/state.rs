@@ -473,8 +473,8 @@ impl Rooms {
 
     fn open_chat(&mut self, now: Duration, out: &mut Vec<Action>) {
         self.chat = self.room().map(|room| room.key);
-        if self.chat.is_some() {
-            out.push(Action::ChatOpened);
+        if let Some(room) = self.chat {
+            out.push(Action::ChatOpened(room));
             self.ask(Ask::CHAT, now, out);
         }
     }

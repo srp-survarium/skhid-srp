@@ -108,13 +108,14 @@ fn kit() -> Value {
     ])
 }
 
+/// A match's, 0x2095BE, with the channels of 0xA74A78.
 fn tab() -> Value {
     row(&[
-        ("id", n(1.)),
+        ("id", n(4.)),
         ("name", s("Team")),
         ("icon", n(0.)),
         ("channel_to_send", n(6.)),
-        ("channels", numbers(&[0., 6., 8.]).into()),
+        ("channels", numbers(&[6., 5., 8., 2.]).into()),
         ("closable", b(false)),
         ("save_history", b(true)),
     ])
