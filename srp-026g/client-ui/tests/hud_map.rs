@@ -8,7 +8,7 @@ mod compare;
 mod support;
 
 use compare::{
-    From::{End, Middle, Start},
+    From::{End, Middle},
     Region,
     Step::{self, Advance, Call, Resize},
     around, hud_area,
@@ -251,12 +251,12 @@ impl Match {
     }
 }
 
-/// The feed, the chat and the use prompt, whose boxes are never empty, and
-/// the two teams' columns while Tab is held.
+/// The chat, whose box is never empty, the two teams' columns while Tab is
+/// held, and the use prompt's box: a name on the Tab map in it can differ by
+/// hairs (HC6 in `docs/notes/native-ui/hud-core.md`).
 fn parts_not_written(screen: (u32, u32)) -> Vec<Region> {
     let teams = (Middle(-215.), 420.);
     vec![
-        hud_area(screen, (End(-256.), 200.), (Start(120.), 300.)),
         hud_area(screen, (Middle(-275.), 550.), (End(-280.), 135.)),
         hud_area(screen, (Middle(-50.), 520.), (Middle(-50.), 100.)),
         hud_area(screen, (Middle(-662.), 425.), teams),

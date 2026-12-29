@@ -16,9 +16,22 @@ impl Scene<'_> {
         smooth: bool,
     ) -> Reply<Item> {
         let image = self.0.linked_image(symbol.0)?;
+        self.adopt_image(parent, image, name, "auto", smooth)
+    }
+
+    /// Pixels as a node: how they are snapped to the screen's, and whether
+    /// they are blended.
+    pub(super) fn adopt_image(
+        &self,
+        parent: Item,
+        image: V,
+        name: &str,
+        snapping: &str,
+        smooth: bool,
+    ) -> Reply<Item> {
         let bitmap = self
             .0
-            .new_visual("Bitmap", &[image, self.0.text("auto"), Flag(smooth)])?;
+            .new_visual("Bitmap", &[image, self.0.text(snapping), Flag(smooth)])?;
         self.adopt(parent, bitmap, name)
     }
 

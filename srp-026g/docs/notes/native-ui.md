@@ -23,7 +23,7 @@ replaced them is of two kinds, and only one of them is the goal.
 | debug_animations | **dropped**: the game cannot show it ([why](native-ui/small-movies.md#debug_animations)) | deleted | none |
 | replay_player | converted panels | 8,426 | its messages, state and actions, no picture: 1,589 |
 | main_menu | converted panels | 27,205 | its messages and calls, the settings and key bindings, no picture: 7,524 |
-| hud | converted panels | 45,931 | in work beside them: all 90 calls, the modes' state, [the frame](native-ui/hud-core.md#building-a-part-into-the-frame), maps, body, ammunition, crosshair and effects: 10,743 |
+| hud | converted panels | 45,931 | in work beside them: all 90 calls, the modes' state, [the frame](native-ui/hud-core.md#building-a-part-into-the-frame), maps, body, ammunition, crosshair, effects, feed, prompt, warning and readout: 11,888 |
 | lobby_menu | converted panels | 195,506 | every call in and out, the Rooms window's state and form, no picture: 15,860 |
 
 Shared by the converted movies: 33,369 lines of converted CLIK controls

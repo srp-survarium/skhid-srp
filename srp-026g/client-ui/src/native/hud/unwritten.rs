@@ -35,15 +35,13 @@ unwritten! {
     RowMenu "HC8" in TabList;
     Speakers "HC8" in Speakers;
     Chat "HC9" in Chat;
-    Feed "HC10" in Feed;
-    Prompt "HC10" in Prompt;
-    Warning "HC10" in Warning;
-    Readout "HC10" in Readout;
     Kits "HC11" in Kits;
     Tasks "HC12" in Tasks TaskTexts;
     // The modes' (`Hud::draw_mode`).
     MatchBar "HM2" in MatchBar Countdown;
     ModeRows "HM3" in Rows;
+    // Freeze Tag's own, in the use prompt (`Prompt::mode`).
+    ModeLine "HM4" in Prompt;
     Notices "HM4" in ModeNotice Announcement FreezeResult Black;
     ModeMarks "HM5" in Map TabList;
     ModeTabList "HM6" in TabList;
@@ -108,6 +106,10 @@ mod tests {
             Slot::Map,
             Slot::Player,
             Slot::HitMarks,
+            Slot::Feed,
+            Slot::Prompt,
+            Slot::Warning,
+            Slot::Readout,
         ];
         for slot in Slot::ALL {
             let missing = Unwritten::ALL

@@ -111,11 +111,13 @@ pub struct Chart {
     pub bars: Vec<Sample>,
 }
 
+/// The last seconds, the newest at the end. Empty while the readout is off.
 #[derive(Default)]
-pub(crate) struct History(VecDeque<Sample>);
+pub struct History(VecDeque<Sample>);
 
 impl History {
-    pub(crate) fn update(&mut self, reading: Option<Reading>) -> Option<Chart> {
+    /// Another second and what to draw then, or the readout goes off.
+    pub fn update(&mut self, reading: Option<Reading>) -> Option<Chart> {
         let Some(live) = reading else {
             self.0.clear();
             return None;

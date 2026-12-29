@@ -17,13 +17,16 @@ mod input;
 mod layout;
 mod order;
 mod pieces;
+mod series;
 mod siblings;
+mod stamps;
 mod text;
 mod timeline;
 mod turn;
 pub(crate) use fills::Stop;
 pub(crate) use glow::Glow;
 pub(crate) use input::Point;
+pub(crate) use stamps::Stamp;
 pub(in crate::ui) use timeline::{FrameClock, Playing};
 pub(crate) use timeline::{Moment, Section, Then, TweenStart};
 

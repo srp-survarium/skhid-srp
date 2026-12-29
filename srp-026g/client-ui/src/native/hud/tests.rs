@@ -5,7 +5,7 @@ use super::modes::tests::calls;
 use super::read::testing::numbers;
 use super::unwritten::{Unwritten, told};
 use crate::{Callbacks, Movie, Stage, Value, Viewport, support};
-use Unwritten::{Chat, HeldParts, MatchBar, ModeMarks, ModeRows, ModeTabList, Notices, Prompt};
+use Unwritten::{Chat, HeldParts, MatchBar, ModeLine, ModeMarks, ModeRows, ModeTabList, Notices};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 /// What the HUD asked of the game, which answers nothing.
@@ -107,7 +107,7 @@ fn a_freeze_asks_for_its_sound_and_a_rounds_end_draws_its_black() {
     game.start(12.);
     let frozen = [1., 0., 0., 0., 4000., 120_000., 0.];
     let told = game.tell("freeze_tag_update", numbers(&frozen));
-    assert_eq!(parts(&told), [Prompt]);
+    assert_eq!(parts(&told), [ModeLine]);
     let sound = vec![Value::Number(12.)];
     assert_eq!(game.1.0.take(), [("sound_play".to_owned(), sound)]);
     assert!(told[0].1.contains("alone: Millis(120000)"), "{told:?}");
@@ -127,7 +127,7 @@ fn another_match_ends_the_last_ones_mode_and_draws_every_part() {
         ModeRows,
         ModeMarks,
         ModeTabList,
-        Prompt,
+        ModeLine,
         Notices,
         Chat,
     ];
@@ -152,8 +152,8 @@ fn the_modes_hear_the_texts_and_each_frame() {
     assert!(!paragraph(&mut game), "it waits for the texts");
     let texts = Value::Object([("st_srp_hud_freeze_start".to_owned(), "Freeze".into())].into());
     let told = game.tell("set_localization_data", vec![texts]);
-    // A shown offer and the countdown are written again.
-    assert_eq!(parts(&told), [Prompt, MatchBar]);
+    // The countdown is written again.
+    assert_eq!(parts(&told), [MatchBar]);
     assert!(paragraph(&mut game));
 
     let said = ["Active".into(), 33u32.into(), 20u32.into(), 1500u32.into()];
