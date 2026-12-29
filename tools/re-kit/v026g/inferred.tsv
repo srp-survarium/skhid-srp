@@ -4249,3 +4249,13 @@ va	status	ref_021d	name
 0x003a6c80	inferred-high		vostok::animation::mixing::time_shifter::visit_transition [descriptive]
 0x00390dc0	inferred-high		vostok::animation::animation_player::subscription::subscription [descriptive]
 0x001ee910	inferred-high		boost::function_base::move_from [descriptive]
+0x001112c0	inferred-high		vostok::animation::skeleton::skeleton
+0x003aac20	inferred-high		vostok::animation::b_spline_clip::b_spline_clip [descriptive]
+0x003aab00	inferred-high		vostok::animation::b_spline_clip_cook::allocate_resource [descriptive]
+0x003aab90	inferred-high		vostok::animation::b_spline_clip_cook::create_resource [descriptive]
+0x003aacf0	inferred-high		vostok::animation::cubic_spline_clip_cook::calculate_resource_size [descriptive]
+0x003aad00	inferred-high		vostok::animation::cubic_spline_clip_cook::create_resource [descriptive]
+0x003aa0f0	inferred-high		vostok::animation::animation_cook::on_clip_named [descriptive]
+0x003aa030	inferred-high		vostok::animation::animation_cook::on_clip_cooked [descriptive]
+0x003aa230	inferred-high		vostok::animation::animation_cook::translate_query [descriptive]
+0x003ad250	inferred-high		vostok::animation::skeleton_cook::translate_query

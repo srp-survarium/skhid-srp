@@ -1,0 +1,139 @@
+# Animation resources in the Rust client
+
+How a skeleton, a clip and what is made of them come into memory: part A8 of `docs/PLAN-RUST-ENGINE.md`. The comparison
+target is the 0.26g executable at image base 0x10000, SHA-256
+`ac33d9937015c2299bf62cc6b127cb308b48a3475b30fff2ddd65479ae3bf153`.
+
+**The line.** The resource manager asks a cook what files it needs, reads them, gives them to the cook, and takes back what the
+cook made. What is between the last two is here. How files are named, asked for, read, cached and let go belongs to the
+resources part of the plan, and so do configs.
+
+## The cooks
+
+A cook has a class, a number that a request names. Those of the animation are made before `main` and registered with 0x102D10.
+
+| Class | What | From its files to its object | Asks for its files |
+|---|---|---|---|
+| 2Ch | a skeleton, `<path>.skeleton` (a config, class 1Fh) | **Rust**: 0x3ACFB0 | 0x3AD250 |
+| 2Dh | a clip's file, `<path>.b-spline` | **Rust**: 0x3AAB90. Its memory is asked for at 0x3AAB00 | the manager reads the file itself |
+| 2Fh | the file with its bones' names, `<path>.bones_names` (a config) | **Rust**: 0x3AA6B0 | 0x3AA880 |
+| 30h | the clip as it is played, a managed resource | **Rust**: how large 0x3AACF0, made 0x3AAD00 | it is made of a 2Fh |
+| 31h | a clip by its path, what everybody asks for | nothing is made: a 2Fh is asked for (0x3AA230), then a 30h of it (0x3AA0F0), and that one is the answer (0x3AA030) | the same |
+| 32h | a scene of clips, `<path>.avs` (a config): windmills, fans, strips of cloth on maps | 0x3AAFC0, native, see "Left" | 0x3AC210, 0x3ABF40 |
+| 200h | one clip with how it blends in | nobody asks, see "Never asked for" | 0x3ADAA0 |
+| 202h | a collection of those, one of which plays | nobody asks | 0x3AE140, 0x3AE2E0, 0x3AE460 |
+
+**Threads.** Every one of these cooks is registered with the resource manager's own thread (-4 at +10h or +14h: where it
+makes its object, where it is asked), and an answer comes on the thread that asked. So one thread runs them all, one after
+the other; none of them reads the world, and nobody else has an object before its query is finished.
+
+## Entries
+
+| Entry | Called with | Effects, in order |
+|---|---|---|
+| `skeleton_cook::on_sub_resources_loaded` 0x3ACFB0, to `ret 4` 0x3AD23E | the results of its request on the stack; ECX, the cook, is not read | one allocation ("skeleton", the allocator of unmanaged resources 0xA800B4); the resource given to the query (0xF0080, memory 0x21E76C8, its size); the query finished (0xF0D00: 3, 1, 0). No config: finished with 1, 1, 0Bh. No memory: how much and which (query +144h, +148h), finished with 5, 1, 0, after which the manager lets go of what nobody uses and asks again |
+| the clip's file 0x3AAB90, to `ret 0Ch` 0x3AAC1D | the query, the memory (110h bytes, then the file), its size | the resource made in front of the file (0x3AAC20), given to the query (memory 0x21E7740), finished with 3, 1, 0 |
+| `skeleton_animation_cook::on_loaded` 0x3AA6B0, to `ret` 0x3AA72C, caller pops | the results (the file, the names), the query | the names' config held at +108h, the one before let go; the resource given to the query with size 110h; finished. One of the two missing: finished with the first failure's own error (result +24h), told if the request says so (request +4Ch); an error of 0 finishes it as a success without a resource |
+| 0x3AACF0, to `ret 0Ch` 0x3AACFD | the file with its names | how many bytes the cooked clip takes, in EAX |
+| 0x3AAD00, to `ret 10h` 0x3AAD80 | the query, the file, 4, the managed resource by value | the resource pinned, the clip written, the query finished with 3, 1, 0, the pin and the reference let go |
+
+Our hooks inside: patch 562's two (0x3B50D0, 0x3B4F40) are ordinary calls now. No other patch had one.
+
+## What a cooked skeleton is
+
+One allocation: the resource (110h bytes, the bones' count at +108h), the bones (1Ch each), then their names. Bone 0 is the
+root. A bone's children lie side by side: those of bone 0 first, then those of bone 1, and so on in depth, so a parent always
+comes before its children. The names stand in the order the config tells the bones in.
+
+| Bone | |
+|---|---|
+| +00h | its name |
+| +04h | its parent's record, 0 the root's |
+| +08h, +0Ch | its first child's record and the one behind its last, 0 without any |
+| +10h | the parts of the body it is in, `mask` of its config; all where the config says nothing |
+| +14h | which of a clip's tracks is its own: its place among all names by their checksum (CRC-32), then by the name. A clip's tracks are sorted the same way, so the number holds for every clip with the same bones |
+| +18h | who reads its matrix, a byte: 1 the picture, from the cook on; 2 what a bullet hits, added later by 0x3B090 (below) |
+
+The game has 93 skeletons: 2 to 69 bones under `object_movement`, up to 13 deep, no name twice, every mask a whole number.
+
+## What a clip's file is
+
+A bones' count (u16), a lists' count (u8), a kind (u8); 8 bytes for each of nine curves a bone and 16 for each list, which the
+file keeps free for addresses, a list's with its numbers behind the first 8 (marks u16, kinds u8, what kind of list u8); then
+the curves one after the other (a count, then a frame and a value for each control point), and the lists (the marks' frames,
+their kinds, the name, filled up to a whole word). The original wrote the addresses into the slots (0x3B4EA0). `spline` reads
+the parts one behind the other and never looks at the slots: all 2,613 files the game has are whole that way, to the last
+byte. Every field is little-endian; nothing in the file is an offset.
+
+A cooked clip is what `clip` reads: `docs/notes/animation-playback.md`, "A3 boundary".
+
+## Never asked for
+
+Classes 200h (`single_animation_cook`, 0x3ADAA0, 0x3ADBF0) and 202h (`animation_collection_cook`, 0x3AE140 to 0x3AEB83), with
+the objects they make (0x3B5DA0, 0x3B6220) and all those objects do.
+Evidence, 2026-12-29: no code of the game makes a request with either number (the only 202h is the collection's own, for one
+inside another, 0x3AE623), and of the 123,571 configs in the game's files and patches none names 512 or 514 as a type: the
+numbers appear only as maps' and skills' ids, sizes and particle counts. There is no `.anim_collection` file. Patch 574 leaves
+the two cooks unregistered, and with that nothing gets to them or to what they made. A request for such a class would find no
+cook, as for any number the game does not know.
+
+## Left
+
+- The requests in the last column of the first table, and class 31h: names of files and questions to the resource manager.
+  No byte of a clip or a skeleton passes there. They go with the resources part.
+- A scene of clips, class 32h: a config read into a graph of nodes and links (0x3AAFC0 to 0x3ACC30), and the nodes' own
+  methods, which build the tree of what plays (0x3B5280 to 0x3B5D95). The first is a loader of a config, the second belongs
+  to the tree's builder. It holds clips and reads none.
+
+## Who still reads a cooked skeleton natively
+
+A new layout waits for these. In Rust, `vostok::world::Skeleton` is the only reader, and `animation_resources::lay` the only
+writer. "Bones' count but the root" is always `+108h - (+118h - 110h) / 1Ch`, that is the count less bone 0's first child's
+number, which is 1; "a bone's matrix" is its number less the same 1.
+
+| Code | Reads | What for |
+|---|---|---|
+| 0x03AF60 `get_non_root_bones_count` | +108h, bone 0's +08h | the bones' count but the root: `player::mt_draw` 0x247606, `recompute_damage_collision_bones` 0x2DA688 |
+| 0x03AF90 | +108h, names; gives a record's address | a bone by its name, handed to `pose.of_bone` 0x391A20: `update_head_matrix` 0x2DA4D3, `get_bone_transform` 0x2DA561, `victory_item_core::bone_transform` 0x301404 |
+| 0x03B090, 0x03B070 (`new_animated_bt_hit_model`) | +108h, names, bone 0's +08h, parents +04h; **writes** +18h | the bones a bullet hits, with `Weapon` and `Item` and all they hang on, get reader bit 2 |
+| 0x1112C0, the constructor | writes +108h | called by the Rust cook |
+| 0x1113A0 `get_bone_index`, 0x1113F0 `find_bone_by_name` | +108h, names +00h | a bone's number by its name, for everybody below |
+| 0x246575 (a battery's draw) | +108h, bone 0's +08h | the bones' count but the root |
+| 0x247592, 0x24771C `player::mt_draw` | +108h, bone 0's +08h, names | the same count; the matrix of `Weapon` |
+| 0x292509, 0x2927AD, 0x2928FC, 0x2929F3 `object_skeleton_visual` | +108h, bone 0's +08h, names | room for its matrices, their count, the matrix of `Weapon` |
+| 0x295A3B `process_hands_ik` | names, bone 0's +08h | the matrices of `Weapon` and `Item` |
+| 0x2A62D0 (a player's equipment sounds) | +108h, names, bone 0's +08h | the matrices of `LeftFoot` and `RightFoot` |
+| 0x2DA60D `recompute_damage_collision_bones` | +108h, bone 0's +08h | the bones' count but the root |
+| 0x2E2FE7 `weapon_core::compute_bones_matrices` | +108h, names, bone 0's +08h | the matrix of `Weapon` |
+| 0x2FF65C `update_bones_matrices` | +108h, names, bone 0's +08h | the matrix of `Weapon` |
+| 0x38DBE0, 0x38DDB0 `legs_ik_solver` | +108h, names, +04h, +08h; keeps a record's address (`Hip`, solver +74h) | the numbers of a foot, of its first child and of the three bones above it |
+| 0x38DE42, 0x38E11C, 0x38EFE4, 0x38F8C6 `legs_ik_solver` | bone 0's +08h | a bone's matrix |
+| 0x390470 `fingers_to_weapon_corrector` | +108h, names, bone 0's +08h | the matrices of 2 x 15 finger bones |
+| 0x3928B0, 0x392910 `hand_to_weapon_ik_solver` | +108h, names, bone 0's +08h | the numbers of the hands, and of the weapon's `left_hand_cont` and `right_hand_cont` |
+| 0x392EFB, 0x392FB7, 0x3930BE, 0x3931A6 `hand_to_weapon_ik_solver` | bone 0's +08h, +04h of a hand and of what it hangs on | a hand's chain of three |
+| 0x397B40, 0x397BD0 | +04h up to the root, bone 0's +08h | a bone against the object, from matrices against the parents |
+
+Nobody native reads a bone's parts (+10h), its track (+14h) or the end of its children (+0Ch): only the pose does.
+
+## Who still reads a cooked clip natively
+
+In Rust, `animation::clip::Clip` is the only reader, on bytes that `pose::PinnedClip` pins, and `animation::cook` the only
+writer. "Its length" is the last knot's frame less the first's in the first channel of the first bone (+14h to the channels'
+heads, there the count and the offset), over 30.
+
+| Code | Reads | What for |
+|---|---|---|
+| 0x244324, 0x244934 `weapon` (a shot's particles) | its length | when in the clip the event is |
+| 0x297D6E `weapon_sound_effect::on_sound_event` | its length | the same for a sound |
+| 0x30D783, 0x30E5F3, 0x30EE73 `computed_..._animation_time_scale` | its length | how fast a reload, a shot, a shotgun's reload plays |
+| 0x394E76 `create_animation_intervals`, 0x39513E `create_animation_interval` | its length; the list `anim_intervals`: its count +20h, its offset +24h, its frames | a clip cut into parts by its marks |
+| 0x3950A3 `animation_intervals_count` | the list `anim_intervals`: its count | how many parts |
+| 0x3A85C0 `get_channel_id`, 0x3A86C0 `find` | the lists' count +08h and place +0Ch, their names, 2Ch each | a list by its name, for the three above and 0x3A5915 |
+| 0x3A0028 `update_clip_time` | its length | the builder's own time of a clip |
+| 0x3A5865 `change_animation` | the lists of two clips, by their names | which lists both have |
+| 0x3B102D `n_ary_tree_weight_calculator` | its length | where a clip starts that is led by another |
+| 0x3B446A `next_event_in_interval` | its length; the lists' count and place, their counts, kinds +28h and frames | the next event of a clip the builder just made |
+
+0x3964F4 (`write_animation_state`), 0x3A68F1 and 0x3B0F8A pin a clip and read none of it. All but the first six are the tree's
+builder, its change of target and what they call. The bones' tracks (+00h, +04h), the cubics and the kind of the clip (+18h)
+have no native reader left.

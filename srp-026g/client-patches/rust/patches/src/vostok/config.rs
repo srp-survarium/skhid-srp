@@ -118,7 +118,17 @@ impl<'t> ConfigValue<'t> {
             _ => Err(ConfigError::WrongType),
         }
     }
+    /// The values of a table or an array.
+    pub fn as_entries(&self) -> Option<&ConfigEntries<'t>> {
+        match self {
+            Self::Table(table) => Some(&table.entries), Self::Array(entries) => Some(entries),
+            _ => None,
+        }
+    }
 }
+
+/// More than any key has.
+const KEY_BYTES: usize = u16::MAX as usize;
 
 pub struct ConfigTable<'t> { node: raw::EngineCfg, entries: ConfigEntries<'t> }
 
@@ -163,6 +173,14 @@ impl<'t> ConfigEntries<'t> {
             let child = self.node_at(i).ok_or(ConfigError::Missing)?;
             // SAFETY: the entry belongs to this config and lives for its lifetime.
             unsafe { ConfigValue::read(child) }
+        })
+    }
+
+    /// The values with their keys. One of an array has none.
+    pub fn keyed(&self) -> impl Iterator<Item = (Option<&'t CStr>, Result<ConfigValue<'t>, ConfigError>)> + '_ {
+        (0..self.len()).filter_map(|i| self.node_at(i)).map(|node| {
+            // SAFETY: the entry belongs to this config and lives for its lifetime, and so does its key, a C string.
+            unsafe { (super::ui::c_string(node.name(), KEY_BYTES), ConfigValue::read(node)) }
         })
     }
 }

@@ -70,6 +70,19 @@ impl PinnedClip {
     fn clip(&self) -> Clip<'_> {
         Clip::new(self.as_ref())
     }
+
+    /// The bytes of a clip that is not cooked yet, all nought.
+    ///
+    /// # Safety
+    /// Nobody else has the resource.
+    pub(super) unsafe fn fresh(&mut self) -> &mut [u8] {
+        // SAFETY: the pin keeps exactly this many bytes stable for the borrow, and the caller says they are ours alone.
+        unsafe {
+            let first = self.bytes.cast_mut();
+            first.write_bytes(0, self.count);
+            core::slice::from_raw_parts_mut(first, self.count)
+        }
+    }
 }
 
 impl AsRef<[u8]> for PinnedClip {
@@ -151,7 +164,7 @@ impl skeleton::Skeleton for Skeleton<'_> {
         let bone = self.record(index as u32).expect("pose: a bone of the skeleton");
         let root = self.record(0).expect("pose: a skeleton's root");
         let number = |of: raw::SkeletonBone| of.index_from(root).expect("pose: a bone of the same skeleton");
-        // SAFETY: a record of a live skeleton, which nothing changes after it is made (add_bone 0x3ACDA0).
+        // SAFETY: a record of a live skeleton, which nothing changes after it is made but who reads it (0x3B070).
         unsafe {
             Bone {
                 parent: bone.parent().map(number),
