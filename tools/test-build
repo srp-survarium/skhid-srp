@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tools/test-build <revision> <folder> [--shared] [exe] [server] [content]
+# tools/test-build <revision> <folder> [--shared] [exe] [ui] [server] [content]
 #
 # What a local test of this checkout runs, built into <folder> (made when missing):
 #   exe      <folder>/survarium_skhid.exe      patch_026g.py --revision=<revision> on the original exe
@@ -8,6 +8,7 @@
 #                                              resources.db.patch_<revision> and the
 #                                              server-game-data.db (~10 min: only when named; a
 #                                              test of a few changed files is tools/test-patch's)
+#   ui       <folder>/skhid_ui.dll             the Rust interface (see docs/notes/native-ui.md)
 # The parts named (exe and server when none is) are built at the same time, each with its log in
 # <folder>/<part>.log, and each is the build a worker would run by hand: the exe's Rust is taken
 # from the arena's cache when no Rust source changed (link_026g.py), the server builds
@@ -28,7 +29,7 @@
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 die() { echo "test-build: $*" >&2; exit 2; }
-(($# >= 2)) || { sed -n '2,27s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2; exit 2; }
+(($# >= 2)) || { sed -n '2,28s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2; exit 2; }
 revision=$1
 if [[ ! $revision =~ ^[1-9][0-9]{0,2}$ ]] || ((revision > 255)); then die "$revision: a revision is a number from 1 to 255"; fi
 mkdir -p "$2"
@@ -38,10 +39,10 @@ shared=0 parts=()
 for word in "$@"; do
     case $word in
     --shared) shared=1 ;;
-    exe | server | content)
+    exe | ui | server | content)
         [[ " ${parts[*]} " != *" $word "* ]] || die "$word was named twice"
         parts+=("$word") ;;
-    *) die "$word: a part is exe, server or content" ;;
+    *) die "$word: a part is exe, ui, server or content" ;;
     esac
 done
 ((${#parts[@]})) || parts=(exe server)
@@ -68,6 +69,17 @@ build_exe() {
     cd "$root/srp-026g/client-patches"
     "$root/tools/dev" python3 patch_026g.py "$original" "$out/survarium_skhid.exe.new" --revision="$revision"
     mv "$out/survarium_skhid.exe.new" "$out/survarium_skhid.exe"
+}
+
+build_ui() {
+    cd "$root/srp-026g/client-ui"
+    export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$PWD/target}
+    "$root/tools/dev" ./build.sh
+    local file
+    for file in skhid_lobby.exe skhid_ui.dll; do
+        cp "$CARGO_TARGET_DIR/i686-pc-windows-msvc/release/$file" "$out/$file.new"
+        mv "$out/$file.new" "$out/$file"
+    done
 }
 
 build_server() {
@@ -118,6 +130,7 @@ for part in "${parts[@]}"; do
             set -e
             case $part in
             exe) build_exe ;;
+            ui) build_ui ;;
             server) build_server ;;
             content) build_content ;;
             esac

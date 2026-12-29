@@ -13,7 +13,8 @@
 //! scale times the marker's `baseScale`), `alpha` (a / 255). The row is then sent, as the game's
 //! flush marks it. Every other change (visible, colour, name, carry mark) goes the game's way, and
 //! the movie is invoked only when one is left. With a movie that has no `markersById` every row
-//! goes the game's way.
+//! goes the game's way. The same applies while the Rust UI is attached:
+//! the display object in one movie cannot identify a marker in the other.
 //!
 //! The same as the movie's own code: for such a row `set_player_icon_props` sets those members
 //! when the icon may show, and otherwise hides the marker, which is then hidden already (a marker
@@ -113,7 +114,7 @@ pub fn on_flush(ctx: &mut Context<'_>) -> Flow<IconsOnChangeOnFlushExit> {
         };
     }
     let Some(movie) = ui.icons_movie() else { return Flow::Continue };
-    let Some(mut markers) = movie.array(MARKERS) else { return Flow::Continue };
+    let Some(mut markers) = movie.direct_array(ctx.thread(), MARKERS) else { return Flow::Continue };
     let mut left = false;
     for (send, mut row) in sends() {
         let direct = match send {

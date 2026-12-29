@@ -1,0 +1,2905 @@
+//! Read the same assets the latest recorded release mounts, including the
+//! lobby art supplied by content packs. No stripped harness movie.
+#![forbid(unsafe_code)]
+
+mod support;
+use skhid_ui::{
+    Argument, Callbacks, Delivery, Frame, Input, Layers, Movie, Stage, Update, Value, ViewId,
+    Viewport, Write,
+    events::{
+        KeyDescriptor, KeyLocation, LogicalKey, MouseButton, NamedKey, PhysicalKey, PlayerEvent,
+    },
+};
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+static AVM_ERRORS: AtomicUsize = AtomicUsize::new(0);
+
+#[derive(Clone, Default)]
+struct Sink {
+    submits: Rc<Cell<usize>>,
+    cursor: Rc<Cell<Option<u32>>>,
+    settings: Rc<Cell<usize>>,
+    binding: Rc<std::cell::RefCell<Vec<Value>>>,
+    tabs: Rc<std::cell::RefCell<Vec<Value>>>,
+    kits: Rc<std::cell::RefCell<Vec<Value>>>,
+    setting: Rc<std::cell::RefCell<Vec<(u32, bool)>>>,
+    applied: Rc<std::cell::RefCell<Vec<Value>>>,
+    languages: Rc<std::cell::RefCell<Vec<Value>>>,
+    menu: Rc<std::cell::RefCell<Vec<Value>>>,
+    exits: Rc<Cell<usize>>,
+    closed_results: Rc<Cell<usize>>,
+    room_requests: Rc<std::cell::RefCell<Vec<Value>>>,
+    ranges: Rc<std::cell::RefCell<Vec<Vec<Value>>>>,
+    camera: Rc<std::cell::RefCell<Vec<Vec<Value>>>>,
+    free: Rc<Cell<usize>>,
+    transport: Rc<std::cell::RefCell<Vec<(String, Value)>>>,
+}
+impl Callbacks for Sink {
+    fn call(&self, name: &str, args: &[Value]) -> Value {
+        if let ("set_mouse_cursor", [Value::Number(n)]) = (name, args) {
+            self.cursor.set(Some(*n as u32));
+        }
+        if name == "sign_in_button_clicked"
+            && args == [Value::from("player"), Value::from("test-input")]
+        {
+            self.submits.set(self.submits.get() + 1);
+        }
+        if name == "show_settings" && args.is_empty() {
+            self.settings.set(self.settings.get() + 1);
+        }
+        if name == "menu_button" {
+            self.menu.borrow_mut().extend_from_slice(args);
+        }
+        if name == "options_tab_changed" {
+            self.tabs.borrow_mut().extend_from_slice(args);
+        }
+        if name == "profile_changed" {
+            self.kits.borrow_mut().extend_from_slice(args);
+        }
+        if name == "start_bind_key" {
+            self.binding.borrow_mut().extend_from_slice(args);
+        }
+        if let ("skhidSetting", [Value::Number(index), Value::Bool(value)]) = (name, args) {
+            self.setting.borrow_mut().push((*index as u32, *value));
+            return Value::Bool(*value);
+        }
+        if name == "accept_changes" {
+            self.applied.borrow_mut().extend_from_slice(args);
+        }
+        if name == "srp_language" {
+            self.languages.borrow_mut().extend_from_slice(args);
+        }
+        if name == "power_off_button_click" && args.is_empty() {
+            self.exits.set(self.exits.get() + 1);
+        }
+        if name == "close_victory_screen" && args.is_empty() {
+            self.closed_results.set(self.closed_results.get() + 1);
+        }
+        if name == "find_players" {
+            self.room_requests.borrow_mut().extend_from_slice(args);
+        }
+        if name == "request_players_range" {
+            self.ranges.borrow_mut().push(args.to_vec());
+        }
+        if name == "select_player" {
+            self.camera.borrow_mut().push(args.to_vec());
+        }
+        if name == "select_free_view" && args.is_empty() {
+            self.free.set(self.free.get() + 1);
+        }
+        if let ("camera_smooth_changed" | "button_play_clicked" | "update_position", [value]) =
+            (name, args)
+        {
+            self.transport
+                .borrow_mut()
+                .push((name.to_owned(), value.clone()));
+        }
+        Value::Undefined
+    }
+}
+
+fn tick(stage: &mut Stage) {
+    stage.advance(Duration::from_millis(100)).unwrap();
+    stage.render().unwrap();
+}
+
+fn click(stage: &mut Stage, control: skhid_ui::Control) {
+    click_with(stage, control, MouseButton::Left)
+}
+
+fn click_with(stage: &mut Stage, control: skhid_ui::Control, button: MouseButton) {
+    let points = stage.controls().unwrap();
+    let (x, y) = points
+        .iter()
+        .find(|p| p.control == control)
+        .unwrap_or_else(|| panic!("missing {control:?} in {points:?}"))
+        .centre;
+    let (x, y) = (f64::from(x), f64::from(y));
+    stage.input(PlayerEvent::MouseMove { x, y }).unwrap();
+    tick(stage);
+    stage
+        .input(PlayerEvent::MouseDown {
+            x,
+            y,
+            button,
+            index: None,
+        })
+        .unwrap();
+    stage.input(PlayerEvent::MouseUp { x, y, button }).unwrap();
+    // Opening and closing a message both tween its scale for 100 ms.
+    for _ in 0..3 {
+        tick(stage);
+    }
+}
+
+fn confirm_actions(stage: &mut Stage, sink: &Sink) {
+    use skhid_ui::Control;
+    let actions = ["back", "settings", "leave_match", "exit_to_os"];
+    let options = actions
+        .into_iter()
+        .map(|action| {
+            Value::Object(
+                [
+                    ("label".into(), Value::from(action)),
+                    ("action".into(), Value::from(action)),
+                ]
+                .into(),
+            )
+        })
+        .collect();
+    stage
+        .invoke("root.set_options", vec![Value::List(options)])
+        .unwrap();
+    tick(stage);
+    click(stage, Control::Quit);
+    support::shot("quit-dialog", &stage.render().unwrap());
+    click(stage, Control::Cancel);
+    assert!(sink.menu.borrow().is_empty());
+    assert!(
+        !stage
+            .controls()
+            .unwrap()
+            .iter()
+            .any(|point| point.control == Control::Confirm)
+    );
+    click(stage, Control::Leave);
+    click(stage, Control::Confirm);
+    assert_eq!(*sink.menu.borrow(), [Value::from("leave_match")]);
+    click(stage, Control::Quit);
+    let key = KeyDescriptor {
+        physical_key: PhysicalKey::Enter,
+        logical_key: LogicalKey::Named(NamedKey::Enter),
+        key_location: KeyLocation::Standard,
+    };
+    stage.input(PlayerEvent::KeyDown { key }).unwrap();
+    stage.input(PlayerEvent::KeyUp { key }).unwrap();
+    tick(stage);
+    assert_eq!(
+        *sink.menu.borrow(),
+        [Value::from("leave_match"), Value::from("exit_to_os")]
+    );
+}
+
+fn point_at_login(stage: &mut Stage, control: &str) -> (f64, f64) {
+    let mut field = |path: &str| match stage.get(&format!("root.{path}")).unwrap() {
+        Value::Number(n) => n,
+        _ => panic!("missing layout field {path}"),
+    };
+    let mut coordinate = |axis, size, scale| {
+        (field(&format!("panelContainer.{axis}"))
+            + field(&format!("{control}.{axis}"))
+            + field(&format!("{control}.{size}")) / 2.)
+            * field(scale)
+    };
+    let (x, y) = (
+        coordinate("x", "width", "scaleX"),
+        coordinate("y", "height", "scaleY"),
+    );
+    stage.input(PlayerEvent::MouseMove { x, y }).unwrap();
+    stage.advance(Duration::from_millis(40)).unwrap();
+    (x, y)
+}
+
+fn coverage(frame: &skhid_ui::Frame) -> usize {
+    frame
+        .rgba()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|pixel| pixel[3] != 0)
+        .count()
+}
+
+fn await_frame(layers: &Layers, id: ViewId, size: Viewport) -> Frame {
+    await_frame_within(layers, id, size, Duration::from_secs(30))
+}
+
+fn await_frame_within(layers: &Layers, id: ViewId, size: Viewport, limit: Duration) -> Frame {
+    let deadline = std::time::Instant::now() + limit;
+    loop {
+        if let Some(frame) = layers.draw(id, size) {
+            assert_eq!(frame.origin, (0, 0));
+            assert_eq!(frame.frame.dimensions(), size.dimensions());
+            frame.displayed().unwrap();
+            return frame.frame;
+        }
+        assert_eq!(
+            layers.update(id, Update::Resize(size)),
+            Some(Delivery::Observed),
+            "worker retired while waiting for the movie"
+        );
+        assert!(
+            std::time::Instant::now() < deadline,
+            "timed out waiting for the movie"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn login_layer(bytes: &[u8], cursor: &[u8], size: Viewport) {
+    let layers = Layers::default();
+    let id = ViewId::new(1).unwrap();
+    assert!(layers.open_screen(id, Movie::LoginMenu, bytes));
+    assert_eq!(layers.save_selected(id), None);
+    let data = std::num::NonZeroU32::new(7).unwrap();
+    for update in [
+        Update::Write(Write::Object(data)),
+        Update::Write(Write::Member(
+            data,
+            "login_default_text".into(),
+            Argument::String("Гравець".into()),
+        )),
+        Update::Invoke(
+            "root.set_localization_data".into(),
+            vec![Argument::Object(data)],
+        ),
+        Update::Set("root.save_checkbox.selected".into(), Argument::Bool(true)),
+        Update::Resize(size),
+        Update::Input(Input::moved(320., 128.).unwrap()),
+        Update::Input(Input::key(9, 0, true)),
+        Update::Input(Input::key(9, 0, false)),
+        Update::Input(Input::character('ą' as u16)),
+        Update::Advance(Duration::from_millis(40)),
+    ] {
+        assert_eq!(layers.update(id, update), Some(Delivery::Observed));
+    }
+    let first = await_frame(&layers, id, size);
+    assert_eq!(layers.save_selected(id), Some(true));
+    let next = Viewport::new(960, 540).unwrap();
+    assert_eq!(
+        layers.update(id, Update::Resize(next)),
+        Some(Delivery::Observed)
+    );
+    let resized = await_frame(&layers, id, next);
+    assert!(coverage(&first) > 0 && coverage(&resized) > 0);
+    // An unknown native object must retire the view, even with a
+    // perfectly usable previous frame. Reusing the id is safe.
+    let missing = std::num::NonZeroU32::new(99).unwrap();
+    assert!(layers.next_login(id).is_none());
+    assert!(
+        layers
+            .update(
+                id,
+                Update::Invoke(
+                    "root.set_localization_data".into(),
+                    vec![Argument::Object(missing)]
+                )
+            )
+            .is_none()
+    );
+    assert!(layers.draw(id, next).is_none());
+    assert!(layers.open(id, b"cursor.swf", cursor));
+    assert_eq!(layers.save_selected(id), None);
+    assert!(layers.draw(id, size).unwrap().frame.dimensions().0 < 200);
+    assert_eq!(first.dimensions(), size.dimensions());
+    assert!(layers.close(id));
+    assert!(!layers.create_screen(id, Movie::LoginMenu, &bytes[..128], size));
+    assert!(layers.create_screen(id, Movie::LoginMenu, bytes, size));
+    for selected in [true, false, true] {
+        let set = Update::Set(
+            "root.save_checkbox.selected".into(),
+            Argument::Bool(selected),
+        );
+        assert_eq!(layers.update(id, set), Some(Delivery::Observed));
+        assert_eq!(layers.save_selected(id), Some(selected));
+    }
+    let pointer = Update::Input(Input::moved(350., 138.).unwrap());
+    assert_eq!(layers.update(id, pointer), Some(Delivery::Consumed));
+    assert!(layers.close(id));
+    assert_eq!(layers.save_selected(id), None);
+}
+
+fn skill_rows(bytes: &[u8], size: Viewport) {
+    use skhid_ui::{
+        Answer, Connection, Query,
+        game::{Action, Function, Row},
+    };
+    let start = std::time::Instant::now();
+    let layers = Layers::default();
+    let id = ViewId::new(1).unwrap();
+    assert!(layers.create_screen(id, Movie::LobbyMenu, bytes, size));
+    let rows = std::num::NonZeroU32::new(1).unwrap();
+    let row = std::num::NonZeroU32::new(2).unwrap();
+    // At 0x22487D the game creates an Array for a single skill branch.
+    // The movie reads points by name from an indexed element of the list.
+    for update in [
+        Update::Write(Write::Array(rows)),
+        Update::Write(Write::Array(row)),
+        Update::Write(Write::Member(row, "id".into(), Argument::Number(0.))),
+        Update::Write(Write::Member(row, "points".into(), Argument::Number(3.))),
+        Update::Write(Write::Member(
+            row,
+            "total_points".into(),
+            Argument::Number(12.),
+        )),
+        Update::Write(Write::Member(
+            row,
+            "name".into(),
+            Argument::String("Стрільба".into()),
+        )),
+        Update::Write(Write::Append(rows, Argument::Array(row))),
+        Update::Invoke(
+            "root.fill_skills_progress".into(),
+            vec![Argument::Array(rows)],
+        ),
+        Update::Resize(size),
+    ] {
+        assert_eq!(layers.update(id, update), Some(Delivery::Observed));
+    }
+    // Both directions use the actual lobby document. Return a result
+    // synchronously through LocalPlayerProfile.predictMove, without a
+    // network or an inventory backend.
+    let update = |command| assert_eq!(layers.update(id, command), Some(Delivery::Observed));
+    update(Update::Connect(Connection::Relocate));
+    let moves = 3u32.try_into().unwrap();
+    let item = 4u32.try_into().unwrap();
+    update(Update::Write(Write::Array(moves)));
+    update(Update::Write(Write::Object(item)));
+    for (name, value) in [
+        ("profile", 1.),
+        ("id", 123456.),
+        ("dict_id", 38.),
+        ("sourceSlot", 100.),
+        ("targetSlot", 9.),
+        ("count", 33.),
+    ] {
+        update(Update::Write(Write::Member(
+            item,
+            name.into(),
+            Argument::Number(value),
+        )));
+    }
+    update(Update::Write(Write::Append(moves, Argument::Object(item))));
+    update(Update::Invoke(
+        "root.player_profile._relocateFunction".into(),
+        vec![Argument::Array(moves)],
+    ));
+    let mut delivered = 0;
+    let mut query = |what| {
+        layers.query(id, what, |request| {
+            request.dispatch(|action| {
+                if let Action::Invoke(Function::Relocate(rows)) = action {
+                    assert_eq!(rows.len(), 1);
+                    let row = Row::Move(rows[0]);
+                    assert_eq!(row.member("count"), Some(33));
+                    assert_eq!(row.member("sourceSlot"), Some(100));
+                    delivered += 1;
+                    return Value::Bool(true);
+                }
+                Value::Undefined
+            })
+        })
+    };
+    assert_eq!(query(Query::Typing), Some(Answer::Boolean(false)));
+    assert_eq!(query(Query::Hidden), Some(Answer::Boolean(false)));
+    assert_eq!(query(Query::ActiveWindow), Some(Answer::Boolean(false)));
+    update(Update::Invoke("root.toggle_interface".into(), vec![]));
+    assert_eq!(query(Query::Hidden), Some(Answer::Boolean(true)));
+    assert_eq!(query(Query::ActiveWindow), Some(Answer::Boolean(true)));
+    assert_eq!(query(Query::MouseOver), Some(Answer::Boolean(false)));
+    update(Update::Invoke("root.close_active_window".into(), vec![]));
+    assert_eq!(query(Query::Hidden), Some(Answer::Boolean(false)));
+    assert_eq!(query(Query::ActiveWindow), Some(Answer::Boolean(false)));
+    assert_eq!(delivered, 1);
+    // This includes decoding the entire 83 MB lobby and creating its
+    // AVM domain under the unoptimized host test profile.
+    let frame = await_frame_within(&layers, id, size, Duration::from_secs(120));
+    eprintln!(
+        "Lobby including load and skill branches {:?}",
+        start.elapsed()
+    );
+    assert!(coverage(&frame) > 0);
+    assert!(layers.close(id));
+}
+
+fn interactive_login(bytes: &[u8], size: Viewport) {
+    let layers = Layers::default();
+    let id = ViewId::new(1).unwrap();
+    let enter = |down| Update::Input(Input::key(13, 0, down));
+    // An early submit must stay on the original path for this instance.
+    assert!(layers.open_login(id, bytes));
+    assert!(layers.update(id, enter(true)).is_none());
+    assert!(layers.draw(id, size).is_none());
+    assert!(layers.next_login(id).is_none());
+    assert!(layers.open_login(id, bytes));
+    for (name, value) in [
+        ("root.login_input.text", Argument::String("Гравець".into())),
+        (
+            "root.password_input.text",
+            Argument::String("test-input".into()),
+        ),
+        ("root.save_checkbox.selected", Argument::Bool(true)),
+    ] {
+        assert_eq!(
+            layers.update(id, Update::Set(name.into(), value)),
+            Some(Delivery::Observed)
+        );
+    }
+    // LoginMenu installs its keyboard focus on a timer after 10ms.
+    assert_eq!(
+        layers.update(id, Update::Advance(Duration::from_millis(100))),
+        Some(Delivery::Observed)
+    );
+    await_frame(&layers, id, size);
+    for down in [true, false] {
+        assert_eq!(layers.update(id, enter(down)), Some(Delivery::Consumed));
+    }
+    // A render at a new size is a barrier for both queued keys.
+    await_frame(&layers, id, Viewport::new(960, 540).unwrap());
+    let mut submitted = 0;
+    while let Some(action) = layers.next_login(id) {
+        match action {
+            ui_abi::LoginAction::Submit(form) => {
+                assert!(form.login.text().to_bytes() == "Гравець".as_bytes());
+                assert!(form.password.text().to_bytes() == b"test-input");
+                assert!(form.save);
+                submitted += 1;
+            }
+            ui_abi::LoginAction::Sound(_) | ui_abi::LoginAction::Cursor(_) => (),
+            _ => panic!("unexpected login action"),
+        }
+    }
+    assert_eq!(submitted, 1);
+    assert!(layers.close(id));
+    assert!(layers.next_login(id).is_none());
+}
+
+fn interactive_replay(bytes: &[u8], size: Viewport) {
+    use skhid_ui::ReplayRequest;
+    use ui_abi::{Position, ReplayAction};
+    let layers = Layers::default();
+    let id = ViewId::new(1).unwrap();
+    let key = |name: &str| Update::Replay(ReplayRequest::Key(name.into()));
+    assert!(layers.open_replay(id, bytes));
+    assert_eq!(layers.update(id, key("pause")), Some(Delivery::Observed));
+    assert!(layers.next_replay(id).is_none());
+    for (name, value) in [
+        ("root.set_match_time", Argument::Number(60000.)),
+        ("root.set_position", Argument::Number(5000.)),
+        ("root.set_play_state", Argument::Bool(true)),
+    ] {
+        assert_eq!(
+            layers.update(id, Update::Invoke(name.into(), vec![value])),
+            Some(Delivery::Observed)
+        );
+    }
+    let tick = || Update::Advance(Duration::from_millis(100));
+    assert_eq!(layers.update(id, tick()), Some(Delivery::Observed));
+    await_frame(&layers, id, size);
+    assert!(layers.next_replay(id).is_none());
+    for update in [
+        Update::Replay(ReplayRequest::Places([true; ui_abi::REPLAY_SEATS])),
+        key("pause"),
+        key("tick_forward"),
+    ] {
+        assert_eq!(layers.update(id, update), Some(Delivery::Consumed));
+    }
+    assert_eq!(layers.update(id, tick()), Some(Delivery::Observed));
+    // A mirrored call is still delivered to the movie but its callback
+    // must not issue a second play request.
+    let mirrored = Update::Invoke(
+        "root.srp_key".into(),
+        vec![Argument::String("pause".into())],
+    );
+    assert_eq!(layers.update(id, mirrored), Some(Delivery::Observed));
+    await_frame(&layers, id, Viewport::new(960, 540).unwrap());
+    assert_eq!(layers.next_replay(id), Some(ReplayAction::Toggle(true)));
+    assert_eq!(
+        layers.next_replay(id),
+        Some(ReplayAction::Seek(Position::from_millis(5050)))
+    );
+    assert_eq!(layers.next_replay(id), None);
+    assert!(layers.close(id));
+    assert_eq!(layers.next_replay(id), None);
+}
+
+fn assert_tile(full: &Frame, layer: &skhid_ui::Layer) {
+    let (left, top) = layer.origin;
+    let width = full.dimensions().0 as usize;
+    let tile = layer.frame.dimensions().0 as usize;
+    assert!(left >= 0 && top >= 0);
+    for (row, data) in layer.frame.rgba().chunks_exact(tile * 4).enumerate() {
+        let start = ((row + top as usize) * width + left as usize) * 4;
+        assert!(
+            data == &full.rgba()[start..start + data.len()],
+            "cursor tile row {row} differs"
+        );
+    }
+    assert_eq!(coverage(full), coverage(&layer.frame));
+}
+
+fn cursor_layers(bytes: &[u8], stage: &mut Stage, viewport: Viewport) {
+    let layers = Layers::default();
+    let id = ViewId::new(1).unwrap();
+    let second = ViewId::new(2).unwrap();
+    assert!(!layers.open(id, b"login_menu.swf", bytes));
+    assert!(layers.draw(id, viewport).is_none());
+    assert!(layers.open(id, b"flash_movies/cursor.swf", bytes));
+    assert!(layers.open(second, b"cursor.swf", bytes));
+    let initial = layers.draw(second, viewport).unwrap();
+    layers.pointer(id, 435., 169.);
+    let Value::Number(total) = stage.get("root.mouse_mc.totalFrames").unwrap() else {
+        panic!("no cursor timeline");
+    };
+    for n in 1..=total as u32 {
+        layers.select(id, n);
+        stage.invoke("root.setCursor", vec![n.into()]).unwrap();
+        let layer = layers.draw(id, viewport).unwrap();
+        assert_tile(&stage.render().unwrap(), &layer);
+        layers.pointer(id, 476., 211.);
+        let moved = layers.draw(id, viewport).unwrap();
+        assert_eq!(moved.origin, (layer.origin.0 + 41, layer.origin.1 + 42));
+        assert!(std::ptr::eq(layer.frame.rgba(), moved.frame.rgba()));
+        layers.pointer(id, 435., 169.);
+    }
+    assert_eq!(
+        layers.draw(second, viewport).unwrap().origin,
+        initial.origin
+    );
+    layers.select(id, 0);
+    assert!(layers.draw(id, viewport).is_none());
+    layers.select(id, 2);
+    stage.invoke("root.setCursor", vec![2u32.into()]).unwrap();
+    let four_k = Viewport::new(3840, 2160).unwrap();
+    stage.resize(four_k).unwrap();
+    let large = layers.draw(id, four_k).unwrap();
+    assert_tile(&stage.render().unwrap(), &large);
+    layers.close(id);
+    assert!(layers.draw(id, four_k).is_none());
+    assert!(layers.open(id, b"cursor.swf", bytes));
+    let reused = layers.draw(id, viewport).unwrap();
+    assert_eq!(reused.origin, initial.origin);
+    assert!(reused.frame.rgba() == initial.frame.rgba());
+    assert!(coverage(&large.frame) > 0);
+    layers.close(id);
+    layers.close(second);
+}
+
+fn settings_before_first_draw(bytes: &[u8], size: Viewport) {
+    use skhid_ui::{
+        Answer, Query,
+        game::{Action, Function, Selection},
+    };
+    let layers = Layers::default();
+    let id = ViewId::new(581).unwrap();
+    assert!(layers.create_screen(id, Movie::MainMenu, bytes, size));
+    let send = |update| assert_eq!(layers.update(id, update), Some(Delivery::Observed));
+    let rows = |index: u32, values: Vec<(&str, Argument)>| {
+        let array = index.try_into().unwrap();
+        let row = (index + 1).try_into().unwrap();
+        send(Update::Write(Write::Array(array)));
+        send(Update::Write(Write::Object(row)));
+        for (name, value) in values {
+            send(Update::Write(Write::Member(row, name.into(), value)));
+        }
+        send(Update::Write(Write::Append(array, Argument::Object(row))));
+        send(Update::Write(Write::Release(row)));
+        Argument::Array(array)
+    };
+    let string = |value: &str| Argument::String(value.to_owned());
+    let call = |path: &str, args| send(Update::Invoke(format!("root.{path}"), args));
+    let mut changes = Vec::new();
+    let mut calls = 0;
+    let mut flush = || {
+        assert_eq!(
+            layers.query(id, Query::Finish, |request| request.dispatch(|action| {
+                match action {
+                    Action::Notify(note) => {
+                        calls += 1;
+                        if note.name == c"uro_fov" {
+                            call(
+                                "srp_slider_option",
+                                ["uro_fov", "View", "75", "50", "100"].map(string).into(),
+                            );
+                        }
+                        Value::Undefined
+                    }
+                    Action::Invoke(Function::Setting {
+                        index: 0,
+                        selection: Selection::Flag(v),
+                    }) => {
+                        changes.push(v);
+                        Value::Bool(v)
+                    }
+                    _ => panic!("unexpected callback"),
+                }
+            })),
+            Some(Answer::Finished)
+        )
+    };
+    call(
+        "set_labels",
+        vec![rows(
+            1,
+            vec![
+                ("name", string("gameplay_options_type")),
+                ("label", string("Gameplay")),
+            ],
+        )],
+    );
+    flush();
+    call(
+        "set_settings",
+        vec![
+            Argument::Number(0.),
+            rows(
+                3,
+                vec![
+                    ("setter", Argument::Number(0.)),
+                    ("label", string("Invite")),
+                ],
+            ),
+        ],
+    );
+    flush();
+    call(
+        "set_values",
+        vec![
+            Argument::Number(0.),
+            rows(
+                5,
+                vec![
+                    ("id", Argument::Number(0.)),
+                    ("value", Argument::Bool(false)),
+                ],
+            ),
+            Argument::Bool(true),
+        ],
+    );
+    call("show_settings", vec![Argument::Bool(true)]);
+    flush();
+    for selected in [true, false] {
+        send(Update::Set(
+            "root.settings_window.settings_content._setter_invite.selected".into(),
+            Argument::Bool(selected),
+        ));
+        flush();
+    }
+    eprintln!(
+        "Main menu initialization delivered {calls} notifications and {} value changes",
+        changes.len()
+    );
+    assert_eq!(changes, [true, false]);
+    assert!(layers.close(id));
+}
+
+fn observe_errors() {
+    static INIT: std::sync::Once = std::sync::Once::new();
+    INIT.call_once(|| {
+        tracing_subscriber::fmt()
+            .without_time()
+            .with_max_level(tracing_subscriber::filter::LevelFilter::ERROR)
+            .with_writer(|| {
+                AVM_ERRORS.fetch_add(1, Ordering::Relaxed);
+                std::io::stderr()
+            })
+            .init()
+    });
+}
+
+fn chat_tabs<const N: usize>(update: impl Fn(Update), tabs: [(u32, &str, f64); N]) {
+    for (id, name, channel) in tabs {
+        let row = id.try_into().unwrap();
+        let channels = (id + 1).try_into().unwrap();
+        update(Update::Write(Write::Object(row)));
+        update(Update::Write(Write::Array(channels)));
+        update(Update::Write(Write::Append(
+            channels,
+            Argument::Number(channel),
+        )));
+        for (key, value) in [
+            ("id", Argument::Number(f64::from(id))),
+            ("name", Argument::String(name.into())),
+            ("channels", Argument::Array(channels)),
+            ("channel_to_send", Argument::Number(channel)),
+            ("closable", Argument::Bool(channel == 4.)),
+            ("save_history", Argument::Bool(false)),
+            ("tabs_group_id", Argument::Number(0.)),
+        ] {
+            update(Update::Write(Write::Member(row, key.into(), value)));
+        }
+        update(Update::Invoke(
+            "root.add_tab".into(),
+            vec![Argument::Object(row)],
+        ));
+    }
+}
+
+// The words the game gives the hidden lobby before Sign In.
+fn lobby_labels() -> Value {
+    Value::Object(
+        [
+            ("btn_settings_label".into(), "Налаштування".into()),
+            ("character".into(), "Персонаж".into()),
+            ("inventrory".into(), "Інвентар".into()),
+            ("shop".into(), "Крамниця".into()),
+            ("clan".into(), "Клан".into()),
+            ("map".into(), "Мапа".into()),
+            ("st_srp_rooms_servers".into(), "Кімнати".into()),
+            ("st_srp_rooms_new".into(), "Нова".into()),
+            ("st_srp_rooms_back".into(), "Назад".into()),
+            ("st_srp_rooms_all".into(), "Усі".into()),
+            ("st_srp_rooms_nothing".into(), "Жодної".into()),
+            ("st_srp_rooms_create".into(), "Створити".into()),
+            ("st_srp_players_title".into(), "Гравці".into()),
+            ("missions".into(), "Завдання".into()),
+            ("game_exit_message".into(), "Вийти з гри?".into()),
+            ("yes".into(), "Так".into()),
+            ("no".into(), "Ні".into()),
+            ("victory".into(), "Перемога".into()),
+            ("defeat".into(), "Поразка".into()),
+        ]
+        .into(),
+    )
+}
+
+fn lobby_rooms(stage: &mut Stage, sink: &Sink) {
+    use skhid_ui::Control;
+    let visible = |stage: &mut Stage| {
+        stage
+            .controls()
+            .unwrap()
+            .into_iter()
+            .find(|point| point.control == Control::RoomsWindow)
+    };
+    assert!(visible(stage).is_none());
+    for control in [Control::Friends, Control::Notifications] {
+        let (_, y) = stage
+            .controls()
+            .unwrap()
+            .into_iter()
+            .find(|p| p.control == control)
+            .unwrap()
+            .centre;
+        assert!((650..720).contains(&y), "{control:?} at {y}");
+    }
+    // The lobby sends preset availability and the room map pool
+    // through the same movie entry as player ranking pages.
+    let rows = |stage: &mut Stage, first: u32, entries: Vec<String>| {
+        let rows = entries
+            .into_iter()
+            .enumerate()
+            .map(|(i, text)| {
+                Value::Object(
+                    [
+                        ("place".into(), (first + i as u32).into()),
+                        ("nickname".into(), Value::String(text)),
+                    ]
+                    .into(),
+                )
+            })
+            .collect();
+        stage
+            .invoke("root.ranking_set_data", vec![Value::List(rows)])
+            .unwrap();
+        tick(stage);
+    };
+    rows(stage, 2_090_000_000, vec!["P2;L;0;0;1;0".into()]);
+    click(stage, Control::Rooms);
+    let centre = visible(stage)
+        .expect("Rooms is on screen at the initial movie size")
+        .centre;
+    assert!((480..800).contains(&centre.0) && (240..480).contains(&centre.1));
+    assert_eq!(
+        stage.invoke("root.has_active_window", vec![]).unwrap(),
+        Value::Bool(true)
+    );
+    click(stage, Control::RoomNew);
+    // A pool of Protective Device maps without bots. Since the bot room
+    // update, mode 1 is absent and rooms with bots can skip the PIN.
+    let mut pool = vec!["S1;M;13;0;4.8;8".into(), "0;1;1;1;2;0;0".into()];
+    pool.extend((5..=16).map(|id| format!("{id};{id};{id};1;2;0;0")));
+    rows(stage, 2_060_000_010, pool);
+    assert!(visible(stage).is_some());
+    let enabled = |stage: &mut Stage| {
+        stage
+            .controls()
+            .unwrap()
+            .iter()
+            .any(|point| point.control == Control::RoomCreate)
+    };
+    assert!(!enabled(stage));
+    click(stage, Control::RoomInput);
+    for codepoint in "1a23".chars() {
+        stage.input(PlayerEvent::TextInput { codepoint }).unwrap();
+    }
+    tick(stage);
+    assert!(!enabled(stage));
+    stage
+        .input(PlayerEvent::TextInput { codepoint: '4' })
+        .unwrap();
+    tick(stage);
+    assert!(enabled(stage));
+    click(stage, Control::RoomClear);
+    assert!(!enabled(stage));
+    click(stage, Control::RoomAll);
+    assert!(enabled(stage));
+    assert!(sink.room_requests.borrow().is_empty());
+    // This stage has only an in-memory callback sink. Map indices 0
+    // and 5..=16 are packed into the movie's little-endian nibbles.
+    click(stage, Control::RoomCreate);
+    assert_eq!(sink.room_requests.take(), [Value::from("S1C;P1234;1eff1")]);
+    click(stage, Control::RoomBack);
+    // A reply to Create can arrive even after Back. Only the owner
+    // can start. Leaving returns to the list and drops the room tab.
+    let has = |stage: &mut Stage, control| {
+        stage
+            .controls()
+            .unwrap()
+            .iter()
+            .any(|p| p.control == control)
+    };
+    let request = |first: u32| {
+        let hits = sink
+            .ranges
+            .take()
+            .into_iter()
+            .filter(|args| args.as_slice() == [Value::from(first), Value::from(1u32)])
+            .count();
+        assert_eq!(hits, 1, "request {first}");
+    };
+    let room = |stage: &mut Stage, owner: u32| {
+        rows(
+            stage,
+            2_060_000_001,
+            vec![
+                format!("S1;R;13;1;0;8;0;0;0;{owner};13;0;1;1;0;1;0;0"),
+                format!("P;0;1;{owner};1;0;0;0;Example"),
+                "A;0".into(),
+            ],
+        );
+        assert!(has(stage, Control::RoomLeave));
+        assert_eq!(has(stage, Control::RoomStart), owner == 1);
+    };
+    let left = |stage: &mut Stage| {
+        click(stage, Control::RoomLeave);
+        request(2_060_000_002);
+        rows(stage, 2_060_000_001, vec!["S1;N;0;0;0".into()]);
+        assert!(has(stage, Control::RoomNew));
+        assert!(!has(stage, Control::RoomLeave));
+    };
+    room(stage, 1);
+    click(stage, Control::RoomStart);
+    request(2_060_000_041);
+    left(stage);
+    rows(
+        stage,
+        2_060_000_000,
+        vec![
+            "S1;L;2".into(),
+            "9;1;0;8;1;0;0;0;0;Open;0;15".into(),
+            "13;1;0;8;1;0;0;0;1;Example;0;15".into(),
+        ],
+    );
+    assert!(!has(stage, Control::RoomInput));
+    let key = KeyDescriptor {
+        physical_key: PhysicalKey::ArrowDown,
+        logical_key: LogicalKey::Named(NamedKey::ArrowDown),
+        key_location: KeyLocation::Standard,
+    };
+    stage.input(PlayerEvent::KeyDown { key }).unwrap();
+    stage.input(PlayerEvent::KeyUp { key }).unwrap();
+    tick(stage);
+    click(stage, Control::RoomInput);
+    for codepoint in "4321".chars() {
+        stage.input(PlayerEvent::TextInput { codepoint }).unwrap();
+    }
+    tick(stage);
+    click(stage, Control::RoomJoin);
+    request(2_060_400_013);
+    rows(stage, 2_060_400_013, vec!["S1;O;13;0;0;1;1;0;0".into()]);
+    request(2_060_014_321);
+    rows(stage, 2_060_014_321, vec!["S1;K".into()]);
+    request(2_060_100_013);
+    room(stage, 0);
+    left(stage);
+    stage.invoke("root.close_active_window", vec![]).unwrap();
+    tick(stage);
+    assert!(visible(stage).is_none());
+}
+
+// Feed the game movie local chat history. No call submits a message.
+fn scrolling_chat(stage: &mut Stage) {
+    use skhid_ui::{Control, events::MouseWheelDelta};
+    let id = 1u32;
+    let tab = Value::Object(
+        [
+            ("id".into(), id.into()),
+            ("name".into(), "Example".into()),
+            ("channels".into(), Value::List(vec![1u32.into()])),
+            ("channel_to_send".into(), 1u32.into()),
+            ("closable".into(), false.into()),
+            ("save_history".into(), false.into()),
+            ("tabs_group_id".into(), 0u32.into()),
+        ]
+        .into(),
+    );
+    stage.invoke("root.show_chat", vec![true.into()]).unwrap();
+    stage.invoke("root.add_tab", vec![tab]).unwrap();
+    tick(stage);
+    let add = |stage: &mut Stage, n: u32| {
+        let mut line = std::collections::BTreeMap::new();
+        let text = format!("Повідомлення {n}. Rivi. Ред. Łódź.");
+        if n < 20 {
+            line.insert("type".into(), 11u32.into());
+            line.insert("text".into(), Value::from(format!("90 {text}")));
+        } else {
+            line.insert("type".into(), 1u32.into());
+            line.insert("tab_id".into(), id.into());
+            line.insert("text".into(), Value::from(text));
+        }
+        line.insert("name".into(), "Example".into());
+        line.insert("color".into(), "White".into());
+        let line = Value::Object(line);
+        stage
+            .invoke("root.add_chat_message", vec![line])
+            .unwrap_or_else(|e| panic!("Line {n}: {e:?}"));
+        stage.advance(Duration::from_millis(40)).unwrap();
+    };
+    let history = |stage: &mut Stage| {
+        let points = stage.controls().unwrap();
+        points
+            .iter()
+            .find(|p| matches!(p.control, Control::ChatHistory | Control::ChatLatest))
+            .map(|p| (p.control, p.centre))
+            .unwrap_or_else(|| panic!("no synchronized chat scroll in {points:?}"))
+    };
+    for n in 0..20 {
+        add(stage, n);
+    }
+    tick(stage);
+    stage.invoke("root.focus_tab", vec![id.into()]).unwrap();
+    for _ in 0..3 {
+        tick(stage);
+    }
+    let (state, (x, y)) = history(stage);
+    assert_eq!(state, Control::ChatLatest);
+    stage
+        .input(PlayerEvent::MouseMove {
+            x: f64::from(x),
+            y: f64::from(y),
+        })
+        .unwrap();
+    let wheel = |stage: &mut Stage, lines: f64| {
+        stage
+            .input(PlayerEvent::MouseWheel {
+                delta: MouseWheelDelta::Lines(lines),
+            })
+            .unwrap();
+        tick(stage);
+    };
+    wheel(stage, 3.);
+    assert_eq!(history(stage).0, Control::ChatHistory);
+    add(stage, 40);
+    for _ in 0..2 {
+        tick(stage);
+    }
+    assert_eq!(history(stage).0, Control::ChatHistory);
+    for _ in 0..8 {
+        wheel(stage, -3.);
+        if history(stage).0 == Control::ChatLatest {
+            break;
+        }
+    }
+    assert_eq!(history(stage).0, Control::ChatLatest);
+    add(stage, 41);
+    for _ in 0..2 {
+        tick(stage);
+    }
+    assert_eq!(history(stage).0, Control::ChatLatest);
+    // A right click on a line's name opens its menu. A left click
+    // after it does not: the link follows the button of its own click.
+    let menu = |stage: &mut Stage| {
+        stage
+            .controls()
+            .unwrap()
+            .iter()
+            .any(|p| p.control == Control::ContextMenu)
+    };
+    assert!(!menu(stage));
+    click_with(stage, Control::ChatName, MouseButton::Right);
+    assert!(menu(stage), "a name's menu");
+    stage.invoke("root.close_active_window", vec![]).unwrap();
+    click_with(stage, Control::ChatName, MouseButton::Left);
+    tick(stage);
+    stage.invoke("root.remove_tab", vec![id.into()]).unwrap();
+}
+
+#[test]
+fn lobby_chat() {
+    use skhid_ui::{
+        Answer, Connection, Query,
+        game::{Action, Channel, Function},
+    };
+    observe_errors();
+    let movies = support::live_movies(&[Movie::LobbyMenu]);
+    let size = Viewport::new(1280, 720).unwrap();
+    let layers = Layers::default();
+    let movie = ViewId::new(1).unwrap();
+    assert!(layers.create_screen(movie, Movie::LobbyMenu, &movies[&Movie::LobbyMenu], size));
+    let update = |command| assert_eq!(layers.update(movie, command), Some(Delivery::Observed));
+    let invoke = |path: &str, args| update(Update::Invoke(format!("root.{path}"), args));
+    update(Update::Connect(Connection::Chat));
+    update(Update::Advance(Duration::from_millis(100)));
+    invoke("show_chat", vec![Argument::Bool(true)]);
+    let mut delivered = Vec::new();
+    let mut query = |what| {
+        layers.query(movie, what, |request| {
+            request.dispatch(|action| {
+                if let Action::Invoke(Function::Chat { text, channel }) = action {
+                    if let Channel::Private(tab) = channel {
+                        // Both the send and its local echo ask the AVM for a
+                        // result before the original callback has returned.
+                        for _ in 0..2 {
+                            assert_eq!(
+                                layers
+                                    .query(movie, Query::ActiveTab, |_| panic!("nested dispatch")),
+                                Some(Answer::Tab(tab))
+                            );
+                        }
+                    }
+                    delivered.push((text, channel.code()));
+                    return Value::Bool(true);
+                }
+                Value::Undefined
+            })
+        })
+    };
+    assert_eq!(query(Query::Finish), Some(Answer::Finished));
+    for (id, name, channel, line) in [(37u32, "Example", 4., "Кіт"), (1, "General", 1., "Local")]
+    {
+        chat_tabs(update, [(id, name, channel)]);
+        invoke("focus_tab", vec![Argument::Number(f64::from(id))]);
+        // The game can ask whether to route the next key immediately,
+        // before any draw or timeline tick has happened.
+        let Some(Answer::Tab(tab)) = query(Query::ActiveTab) else {
+            panic!("no active tab")
+        };
+        assert_eq!(tab.get(), id);
+        assert_eq!(
+            query(Query::Typing),
+            Some(Answer::Boolean(true)),
+            "tab {id}"
+        );
+        for unit in line.encode_utf16() {
+            assert_eq!(
+                layers.update(movie, Update::Input(Input::character(unit))),
+                Some(Delivery::Consumed)
+            );
+        }
+        invoke("finish_typing_message", vec![]);
+        invoke("finish_typing_message", vec![]);
+        assert_eq!(query(Query::Finish), Some(Answer::Finished));
+    }
+    assert_eq!(
+        delivered,
+        vec![(c"Кіт".to_owned(), 4), (c"Local".to_owned(), 1)]
+    );
+    assert!(layers.close(movie));
+    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn match_chat() {
+    use skhid_ui::{
+        Answer, Connection, Query,
+        game::{Action, Function},
+    };
+    observe_errors();
+    let movies = support::live_movies(&[Movie::Hud]);
+    let size = Viewport::new(1280, 720).unwrap();
+    let layers = Layers::default();
+    let movie = ViewId::new(1).unwrap();
+    assert!(layers.create_screen(movie, Movie::Hud, &movies[&Movie::Hud], size));
+    let update = |command| assert_eq!(layers.update(movie, command), Some(Delivery::Observed));
+    let invoke = |path: &str, args| update(Update::Invoke(format!("root.{path}"), args));
+    update(Update::Connect(Connection::Chat));
+    chat_tabs(update, [(1, "Team", 6.), (3, "All", 5.)]);
+    invoke("show_chat", vec![Argument::Bool(true)]);
+    update(Update::Advance(Duration::from_millis(100)));
+    let mut delivered = Vec::new();
+    let mut history = 0;
+    let mut current = || {
+        let reply = layers.query(movie, Query::ActiveTab, |request| {
+            request.dispatch(|action| {
+                if let Action::Invoke(Function::Chat { text, channel }) = action {
+                    if channel == skhid_ui::game::Channel::Room {
+                        // The first HUD tick requests recent room history.
+                        // Its variable suffix belongs only to this request.
+                        assert!(text.as_bytes().starts_with(b"#room-chat:"));
+                        history += 1;
+                        return Value::Bool(true);
+                    }
+                    delivered.push((text, channel.code()));
+                    return Value::Bool(true);
+                }
+                Value::Undefined
+            })
+        });
+        let Some(Answer::Tab(tab)) = reply else {
+            panic!("no active HUD tab")
+        };
+        tab.get()
+    };
+    invoke("focus_tab", vec![Argument::Number(1.)]);
+    invoke("focus_chat", vec![Argument::Bool(true)]);
+    assert_eq!(current(), 1);
+    let enter = |s: &str| {
+        for unit in s.encode_utf16() {
+            assert_eq!(
+                layers.update(movie, Update::Input(Input::character(unit))),
+                Some(Delivery::Consumed)
+            );
+        }
+    };
+    enter("Разом");
+    invoke("finish_typing_message", vec![]);
+    invoke("focus_chat", vec![Argument::Bool(false)]);
+    enter("x");
+    invoke("focus_chat", vec![Argument::Bool(true)]);
+    invoke("next_tab", vec![]);
+    assert_eq!(current(), 3);
+    enter("Again");
+    invoke("finish_typing_message", vec![]);
+    invoke("finish_typing_message", vec![]);
+    invoke("previous_tab", vec![]);
+    assert_eq!(current(), 1);
+    invoke("focus_chat", vec![Argument::Bool(false)]);
+    assert_eq!(history, 1);
+    assert_eq!(
+        delivered,
+        vec![(c"Разом".to_owned(), 6), (c"Again".to_owned(), 5)]
+    );
+    assert!(layers.close(movie));
+    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn login_dialogs() {
+    use skhid_ui::{Control, events::MouseWheelDelta};
+    observe_errors();
+    // A fake destination for these controls. No account or network.
+    #[derive(Debug, PartialEq, Eq)]
+    enum Action {
+        Submit,
+        Exit,
+        Agree,
+        Decline,
+    }
+    #[derive(Default, Clone)]
+    struct Dialogs(Rc<std::cell::RefCell<Vec<Action>>>);
+    impl Callbacks for Dialogs {
+        fn call(&self, name: &str, args: &[Value]) -> Value {
+            let action = match name {
+                "sign_in_button_clicked" => Action::Submit,
+                "exit_button_clicked" => Action::Exit,
+                "eula_agree_button_clicked" => Action::Agree,
+                "eula_not_agree_button_clicked" => Action::Decline,
+                _ => return Value::Undefined,
+            };
+            match action {
+                Action::Submit | Action::Agree => {
+                    assert_eq!(args, [Value::from("sample"), Value::from("input")])
+                }
+                _ => assert!(args.is_empty()),
+            }
+            self.0.borrow_mut().push(action);
+            Value::Undefined
+        }
+    }
+
+    let movies = support::live_movies(&[Movie::LoginMenu]);
+    let sink = Dialogs::default();
+    let mut stage = Stage::open(
+        Movie::LoginMenu,
+        &movies[&Movie::LoginMenu],
+        Viewport::new(1280, 720).unwrap(),
+        sink.clone(),
+    )
+    .unwrap();
+    let text = "Línea de prueba. Тэставы радок. Próbasor.\n".repeat(90);
+    let labels = [
+        ("exit_game_confirm_text", "Exit the game?"),
+        ("exit_game_confirm_accept", "Yes"),
+        ("exit_game_confirm_cancel", "No"),
+        ("EULA", text.as_str()),
+        ("EULA_label", "Scroll test"),
+        ("ok", "OK"),
+        ("accept", "OK"),
+        ("label_cancel", "Back"),
+        ("cancel", "Cancel"),
+    ];
+    stage
+        .invoke(
+            "root.set_localization_data",
+            vec![Value::Object(
+                labels
+                    .into_iter()
+                    .map(|(key, value)| (key.into(), Value::from(value.to_owned())))
+                    .collect(),
+            )],
+        )
+        .unwrap();
+    tick(&mut stage);
+    stage.set("root.login_input.text", "sample".into()).unwrap();
+    stage
+        .set("root.password_input.text", "input".into())
+        .unwrap();
+    for _ in 0..15 {
+        stage.advance(Duration::from_millis(100)).unwrap();
+    }
+    tick(&mut stage);
+    let press = |stage: &mut Stage, physical_key, named| {
+        let key = KeyDescriptor {
+            physical_key,
+            logical_key: LogicalKey::Named(named),
+            key_location: KeyLocation::Standard,
+        };
+        stage.input(PlayerEvent::KeyDown { key }).unwrap();
+        stage.input(PlayerEvent::KeyUp { key }).unwrap();
+        for _ in 0..3 {
+            tick(stage);
+        }
+    };
+    let shown = |stage: &mut Stage, control| {
+        stage
+            .controls()
+            .unwrap()
+            .iter()
+            .any(|p| p.control == control)
+    };
+    press(&mut stage, PhysicalKey::Escape, NamedKey::Escape);
+    click(&mut stage, Control::Cancel);
+    assert!(shown(&mut stage, Control::SignIn));
+    assert!(sink.0.take().is_empty());
+    press(&mut stage, PhysicalKey::Enter, NamedKey::Enter);
+    assert_eq!(sink.0.take(), [Action::Submit]);
+    press(&mut stage, PhysicalKey::Escape, NamedKey::Escape);
+    assert!(shown(&mut stage, Control::Confirm));
+    press(&mut stage, PhysicalKey::Escape, NamedKey::Escape);
+    assert!(shown(&mut stage, Control::SignIn));
+    assert!(sink.0.take().is_empty());
+
+    let terms = |stage: &mut Stage| {
+        stage.invoke("root.show_eula_wnd", vec![]).unwrap();
+        for _ in 0..4 {
+            tick(stage);
+        }
+        assert!(shown(stage, Control::ReadToEnd), "{:?}", stage.controls());
+    };
+    terms(&mut stage);
+    click(&mut stage, Control::ReadToEnd);
+    assert!(sink.0.take().is_empty());
+    click(&mut stage, Control::Cancel);
+    assert_eq!(sink.0.take(), [Action::Decline]);
+    terms(&mut stage);
+    let (x, y) = stage
+        .controls()
+        .unwrap()
+        .into_iter()
+        .find(|p| p.control == Control::TermsText)
+        .unwrap()
+        .centre;
+    stage
+        .input(PlayerEvent::MouseMove {
+            x: f64::from(x),
+            y: f64::from(y),
+        })
+        .unwrap();
+    for _ in 0..48 {
+        stage
+            .input(PlayerEvent::MouseWheel {
+                delta: MouseWheelDelta::Lines(-3.),
+            })
+            .unwrap();
+        stage.advance(Duration::from_millis(40)).unwrap();
+        if shown(&mut stage, Control::Confirm) {
+            break;
+        }
+    }
+    tick(&mut stage);
+    click(&mut stage, Control::Confirm);
+    assert_eq!(sink.0.take(), [Action::Agree]);
+    press(&mut stage, PhysicalKey::Escape, NamedKey::Escape);
+    click(&mut stage, Control::Confirm);
+    assert_eq!(sink.0.take(), [Action::Exit]);
+    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn login_keyboard() {
+    observe_errors();
+    let movies = support::live_movies(&[Movie::LoginMenu]);
+    let bytes = &movies[&Movie::LoginMenu];
+    let size = Viewport::new(1280, 720).unwrap();
+    // Obtain the text control's position from the actual layout.
+    let mut preview = Stage::open(Movie::LoginMenu, bytes, size, Sink::default()).unwrap();
+    tick(&mut preview);
+    let (x, y) = point_at_login(&mut preview, "login_input");
+    let (x, y) = (x as f32, y as f32);
+    drop(preview);
+
+    // Drive the real input translation and the movie's own callbacks.
+    let layers = Layers::default();
+    let id = ViewId::new(2).unwrap();
+    assert!(layers.open_login(id, bytes));
+    let advance = || {
+        assert_eq!(
+            layers.update(id, Update::Advance(Duration::from_millis(100))),
+            Some(Delivery::Observed)
+        );
+    };
+    advance();
+    await_frame(&layers, id, size);
+    let input = |event| {
+        assert_eq!(
+            layers.update(id, Update::Input(event)),
+            Some(Delivery::Consumed)
+        )
+    };
+    let key = |code, modifiers| {
+        input(Input::key(code, modifiers, true));
+        input(Input::key(code, modifiers, false));
+    };
+    let text = |s: &str| {
+        for unit in s.encode_utf16() {
+            input(Input::character(unit));
+        }
+    };
+    let replace = |s| {
+        input(Input::key(162, 2, true));
+        key(65, 2);
+        input(Input::key(162, 0, false));
+        text(s);
+    };
+    input(Input::moved(x, y).unwrap());
+    for down in [true, false] {
+        input(Input::button(x, y, 0, down).unwrap());
+    }
+    advance();
+    text("test");
+    replace("Гравець");
+    key(9, 0);
+    advance();
+    text("dummy");
+    input(Input::key(160, 1, true));
+    key(9, 1);
+    input(Input::key(160, 0, false));
+    advance();
+    replace("player");
+    key(9, 0);
+    // A login change clears the old password. The characters can all
+    // arrive before the first Advance or paint after Tab.
+    text("test-inputz");
+    key(8, 0);
+    key(36, 0); // Home
+    text("z");
+    key(36, 0);
+    key(46, 0); // Delete
+    key(35, 0); // End
+    key(13, 0);
+    await_frame(&layers, id, Viewport::new(960, 540).unwrap());
+    let mut submits = 0;
+    while let Some(action) = layers.next_login(id) {
+        match action {
+            ui_abi::LoginAction::Submit(form) => {
+                assert!(
+                    form.login.text().to_bytes() == b"player",
+                    "username after Shift+Tab"
+                );
+                assert!(
+                    form.password.text().to_bytes() == b"test-input",
+                    "password after Tab and edits"
+                );
+                submits += 1;
+            }
+            ui_abi::LoginAction::Sound(_) | ui_abi::LoginAction::Cursor(_) => (),
+            _ => panic!("unexpected login action"),
+        }
+    }
+    assert_eq!(submits, 1);
+    assert!(layers.close(id));
+    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+}
+
+fn key_bindings(stage: &mut Stage, sink: &Sink) {
+    use skhid_ui::Control;
+    let rows = [
+        "Invert mouse",
+        "Mouse sensitivity",
+        "Default settings",
+        "",
+        "",
+        "",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, label)| {
+        let mut row = std::collections::BTreeMap::from([("label".into(), Value::from(label))]);
+        if index == 1 {
+            row.insert(
+                "dataProvider".into(),
+                Value::Object(
+                    [
+                        ("minimum".into(), Value::Number(0.01)),
+                        ("maximum".into(), Value::Number(10.)),
+                        ("snapInterval".into(), Value::Number(0.01)),
+                    ]
+                    .into(),
+                ),
+            );
+        }
+        Value::Object(row)
+    })
+    .collect();
+    stage
+        .invoke("root.set_settings", vec![1u32.into(), Value::List(rows)])
+        .unwrap();
+    let mut labels = vec![Value::from(""); 15];
+    labels.extend(
+        [
+            "Bindings",
+            "Movement",
+            "Combat",
+            "Items",
+            "Communication",
+            "Interface",
+        ]
+        .map(Value::from),
+    );
+    stage.invoke("root.srp_hud_texts", labels).unwrap();
+    tick(stage);
+    click(stage, Control::Bindings);
+    stage
+        .invoke(
+            "root.srp_keys",
+            vec![Value::from("K\tkSPACE\t57\tSpace\nA\t4\tkSPACE")],
+        )
+        .unwrap();
+    tick(stage);
+    click(stage, Control::JumpBinding);
+    assert_eq!(sink.binding.take(), vec![Value::Number(4.)]);
+    assert!(
+        stage
+            .controls()
+            .unwrap()
+            .iter()
+            .any(|point| point.control == Control::BindPrompt)
+    );
+    stage.invoke("root.end_keybind", vec![]).unwrap();
+    for _ in 0..3 {
+        tick(stage);
+    }
+    click(stage, Control::CloseBindings);
+}
+
+#[test]
+fn confirmation_dialogs() {
+    use skhid_ui::Control;
+    observe_errors();
+    let sink = Sink::default();
+    let movies = support::live_movies(&[Movie::MainMenu]);
+    let mut stage = Stage::open(
+        Movie::MainMenu,
+        &movies[&Movie::MainMenu],
+        Viewport::new(1280, 720).unwrap(),
+        sink.clone(),
+    )
+    .unwrap();
+    let labels = [
+        ("gameplay_options_type", "Gameplay"),
+        ("controllers_options_type", "Controls"),
+        ("video_options_type", "Video"),
+        ("sound_options_type", "Sound"),
+        ("exit_game_confirm_text", "Quit now?"),
+        ("exit_game_confirm_accept", "Quit"),
+        ("exit_game_confirm_cancel", "Cancel"),
+        ("exit_match_confirm_text", "Leave this match?"),
+        ("exit_match_confirm_accept", "Leave"),
+        ("exit_match_confirm_cancel", "Cancel"),
+        ("bind_text", "Press a key"),
+    ]
+    .into_iter()
+    .map(|(name, label)| {
+        Value::Object([("name".into(), name.into()), ("label".into(), label.into())].into())
+    })
+    .collect();
+    stage
+        .invoke("root.set_labels", vec![Value::List(labels)])
+        .unwrap();
+
+    let action = Value::Object(
+        [
+            ("action_id".into(), 4u32.into()),
+            ("label".into(), "Jump".into()),
+            ("group_id".into(), 2u32.into()),
+            ("type".into(), 1u32.into()),
+            ("key".into(), "Space".into()),
+        ]
+        .into(),
+    );
+    stage
+        .invoke("root.set_keybindings", vec![Value::List(vec![action])])
+        .unwrap();
+    stage
+        .invoke("root.show_settings", vec![true.into()])
+        .unwrap();
+    tick(&mut stage);
+    sink.tabs.borrow_mut().clear();
+    for (number, tab) in [
+        (1, Control::ControlsTab),
+        (2, Control::VideoTab),
+        (3, Control::AudioTab),
+        (0, Control::GameplayTab),
+    ] {
+        click(&mut stage, tab);
+        assert_eq!(
+            stage
+                .get("root.settings_window.settings_content.currentFrame")
+                .unwrap(),
+            Value::Number(f64::from(number + 1)),
+            "{tab:?}"
+        );
+        assert_eq!(sink.tabs.take(), vec![Value::Number(f64::from(number))]);
+        if tab == Control::ControlsTab {
+            key_bindings(&mut stage, &sink);
+        }
+        if tab == Control::VideoTab {
+            assert_eq!(
+                stage
+                    .get("root.settings_window.settings_content.screenAdjust.visible")
+                    .unwrap(),
+                Value::Bool(false),
+                "the gamma adjustment overlay starts hidden"
+            );
+        }
+    }
+
+    // The local game binds the fifth row to Hide chat in match. The
+    // native setter must see one change, and Apply must select Gameplay.
+    let rows = [
+        "Invite",
+        "Messages",
+        "Filter",
+        "Friends",
+        "Hide chat in match",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, label)| {
+        Value::Object(
+            [
+                ("setter".into(), Value::Number(index as f64)),
+                ("label".into(), label.into()),
+            ]
+            .into(),
+        )
+    })
+    .collect();
+    stage
+        .invoke(
+            "root.set_settings",
+            vec![Value::Number(0.), Value::List(rows)],
+        )
+        .unwrap();
+    let baseline = Value::Object(
+        [
+            ("id".into(), Value::Number(4.)),
+            ("value".into(), Value::Bool(false)),
+        ]
+        .into(),
+    );
+    stage
+        .invoke(
+            "root.set_values",
+            vec![
+                Value::Number(0.),
+                Value::List(vec![baseline]),
+                Value::Bool(true),
+            ],
+        )
+        .unwrap();
+    tick(&mut stage);
+    let pending = |stage: &mut Stage| {
+        stage
+            .controls()
+            .unwrap()
+            .iter()
+            .any(|c| c.control == Control::ApplySettings)
+    };
+    assert!(!pending(&mut stage));
+    assert!(sink.setting.borrow().is_empty());
+    click(&mut stage, Control::HideChat);
+    assert_eq!(sink.setting.take(), vec![(4, true)]);
+    assert!(pending(&mut stage));
+    assert!(sink.applied.borrow().is_empty());
+    click(&mut stage, Control::ApplySettings);
+    assert_eq!(sink.applied.take(), vec![Value::Number(0.)]);
+    assert!(!pending(&mut stage));
+    // The language list is created by the script. Its items are
+    // attached to the popup canvas rather than to the settings page.
+    let languages = |stage: &mut Stage, saved: &'static str| {
+        stage
+            .invoke(
+                "root.srp_language",
+                [
+                    "Language",
+                    "Restart",
+                    saved,
+                    "english",
+                    "english",
+                    "English",
+                    "ukrainian",
+                    "Українська",
+                    "polish",
+                    "Polski",
+                ]
+                .into_iter()
+                .map(Value::from)
+                .collect(),
+            )
+            .unwrap();
+        tick(stage);
+    };
+    languages(&mut stage, "english");
+    click(&mut stage, Control::Language);
+    click(&mut stage, Control::SecondLanguage);
+    assert!(pending(&mut stage));
+    assert!(sink.languages.borrow().is_empty());
+    click(&mut stage, Control::CancelSettings);
+    assert!(!pending(&mut stage));
+    assert!(sink.languages.borrow().is_empty());
+    click(&mut stage, Control::Language);
+    click(&mut stage, Control::SecondLanguage);
+    click(&mut stage, Control::ApplySettings);
+    assert_eq!(sink.languages.take(), vec![Value::from("ukrainian")]);
+    assert_eq!(sink.applied.take(), vec![Value::Number(0.)]);
+    languages(&mut stage, "ukrainian");
+    assert!(!pending(&mut stage));
+    click(&mut stage, Control::Language);
+    click(&mut stage, Control::FirstLanguage);
+    click(&mut stage, Control::ApplySettings);
+    assert_eq!(sink.languages.take(), vec![Value::from("english")]);
+    languages(&mut stage, "english");
+    assert!(!pending(&mut stage));
+    stage
+        .invoke("root.show_settings", vec![false.into()])
+        .unwrap();
+    tick(&mut stage);
+    confirm_actions(&mut stage, &sink);
+    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn mounted_movies() {
+    observe_errors();
+    let movies = support::live_movies(&Movie::ALL);
+    let viewport = Viewport::new(1280, 720).unwrap();
+    settings_before_first_draw(&movies[&Movie::MainMenu], viewport);
+    skill_rows(&movies[&Movie::LobbyMenu], viewport);
+    interactive_login(&movies[&Movie::LoginMenu], viewport);
+    interactive_replay(&movies[&Movie::ReplayPlayer], viewport);
+    login_layer(
+        &movies[&Movie::LoginMenu],
+        &movies[&Movie::Cursor],
+        viewport,
+    );
+    let mut failures = Vec::new();
+    for kind in Movie::ALL {
+        let sink = Sink::default();
+        let mut stage = match Stage::open(kind, &movies[&kind], viewport, sink.clone()) {
+            Ok(stage) => stage,
+            Err(e) => {
+                eprintln!("{kind:?} failed to start: {e}");
+                failures.push(kind);
+                continue;
+            }
+        };
+        if kind == Movie::MainMenu {
+            // Native settings replies can arrive before the first tick.
+            assert_eq!(
+                stage.get("root.settings_window.initialized").unwrap(),
+                Value::Bool(true)
+            );
+            stage
+                .invoke(
+                    "root.srp_check_option",
+                    vec!["srp_map_names".into(), "Names on map".into(), "1".into()],
+                )
+                .unwrap();
+            stage
+                .invoke("root.srp_mic_test", vec!["Microphone".into()])
+                .unwrap();
+        }
+        if matches!(kind, Movie::LobbyMenu | Movie::Hud) {
+            // Both names are tried by the same native function.
+            let item = Value::Object(
+                [
+                    ("dictId".into(), 917u32.into()),
+                    ("name".into(), "test item".into()),
+                    ("is_stack".into(), true.into()),
+                    ("category".into(), 27u32.into()),
+                ]
+                .into(),
+            );
+            for path in ["root.itemDescriptor", "root._itemDescriptor"] {
+                stage
+                    .invoke(
+                        &format!("{path}.setItemsDictionary"),
+                        vec![Value::List(vec![item.clone()])],
+                    )
+                    .unwrap();
+                if (kind == Movie::Hud) == (path == "root.itemDescriptor") {
+                    let Value::Object(entry) = stage
+                        .invoke(&format!("{path}.getItemDescription"), vec![917u32.into()])
+                        .unwrap()
+                    else {
+                        panic!("missing descriptor")
+                    };
+                    assert_eq!(entry.get("name"), Some(&Value::from("test item")));
+                    assert_eq!(entry.get("clip_size"), Some(&Value::Number(1.)));
+                }
+            }
+        }
+        if kind == Movie::LobbyMenu {
+            // The game populates the hidden lobby before Sign In. No
+            // Advance separates the native dictionary and translations.
+            stage.render().unwrap();
+            let labels = lobby_labels();
+            stage
+                .invoke("root.set_localization_data", vec![labels])
+                .unwrap();
+            // Before the first frame the game locks all three tabs.
+            // The disabled renderer clears its icon's color transform.
+            stage
+                .invoke("root.lock_paperdoll", vec![true.into()])
+                .unwrap();
+            // The account can arrive before CLIK has built any seller tabs.
+            assert_eq!(
+                stage
+                    .get("root.inventory_list.sellersTabPage.selectedIndex")
+                    .unwrap(),
+                Value::Number(-1.)
+            );
+            assert_eq!(
+                stage
+                    .get("root.inventory_list.sellersTabPage.dataProvider.length")
+                    .unwrap(),
+                Value::Number(0.)
+            );
+            stage
+                .invoke("root.setup_inventory_data", vec![Value::List(vec![])])
+                .unwrap();
+        }
+        stage.advance(Duration::from_millis(100)).unwrap();
+        assert_eq!(
+            stage.get("root.stage.stageWidth").unwrap(),
+            Value::Number(1280.)
+        );
+        assert_eq!(
+            stage.get("root.stage.stageHeight").unwrap(),
+            Value::Number(720.)
+        );
+        let started = std::time::Instant::now();
+        let first = stage.render().unwrap();
+        eprintln!(
+            "{kind:?} first frame {:?}, {} visible pixels",
+            started.elapsed(),
+            coverage(&first)
+        );
+        assert_eq!(first.dimensions(), (1280, 720));
+        // The player marker layer is empty until a match supplies a row.
+        if kind != Movie::PlayerIcons {
+            assert!(coverage(&first) > 0);
+        }
+        match kind {
+            Movie::Cursor => {
+                assert_eq!(
+                    stage.get("root.mouse_mc.scaleX").unwrap(),
+                    Value::Number(1.)
+                );
+                stage.invoke("root.setCursor", vec![2u32.into()]).unwrap();
+                assert_eq!(
+                    stage.get("root.mouse_mc.currentFrame").unwrap(),
+                    Value::Number(2.)
+                );
+                stage
+                    .input(PlayerEvent::MouseMove { x: 435., y: 169. })
+                    .unwrap();
+                assert_eq!(stage.get("root.mouse_mc.x").unwrap(), Value::Number(435.));
+                assert_eq!(stage.get("root.mouse_mc.y").unwrap(), Value::Number(169.));
+                let moved = stage.render().unwrap();
+                let pixels = coverage(&moved);
+                assert!((10..4096).contains(&pixels), "cursor area {pixels}");
+                for (i, pixel) in moved.rgba().as_chunks::<4>().0.iter().enumerate() {
+                    if pixel[3] != 0 {
+                        assert!((i % 1280).abs_diff(435) < 64);
+                        assert!((i / 1280).abs_diff(169) < 64);
+                    }
+                }
+                cursor_layers(&movies[&kind], &mut stage, viewport);
+                assert_eq!(
+                    stage.get("root.mouse_mc.scaleX").unwrap(),
+                    Value::Number(2.)
+                );
+                assert_eq!(stage.get("root.mouse_mc.x").unwrap(), Value::Number(435.));
+                let large = stage.render().unwrap();
+                assert_eq!(large.dimensions(), (3840, 2160));
+                assert!(coverage(&large) > 2 * pixels);
+                stage.set("root.visible", false.into()).unwrap();
+                assert_eq!(coverage(&stage.render().unwrap()), 0);
+                assert_eq!(coverage(&moved), pixels);
+                assert!(stage.invoke("root.missing", vec![]).is_err());
+            }
+            Movie::LoginMenu => {
+                // The first render starts a 500 ms delay and an 800 ms fade.
+                // TweenLite uses flash.utils.getTimer (wall time), so merely
+                // ticking through the frames cannot finish this animation.
+                for _ in 0..60 {
+                    if stage.get("root.panelContainer.alpha").unwrap() == Value::Number(1.) {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(40));
+                    stage.advance(Duration::from_millis(40)).unwrap();
+                }
+                assert_eq!(
+                    stage.get("root.panelContainer.alpha").unwrap(),
+                    Value::Number(1.)
+                );
+                let ready = stage.render().unwrap();
+                stage
+                    .invoke("root.set_status", vec!["Перевірка ą".into()])
+                    .unwrap();
+                assert_eq!(
+                    stage.get("root.status.text").unwrap(),
+                    Value::from("Перевірка ą")
+                );
+                stage.set("root.login_input.text", "player".into()).unwrap();
+                assert_eq!(
+                    stage.get("root.login_input.text").unwrap(),
+                    Value::from("player")
+                );
+                assert!(ready.rgba() != stage.render().unwrap().rgba());
+                stage
+                    .set("root.password_input.text", "test-input".into())
+                    .unwrap();
+                let key = KeyDescriptor {
+                    physical_key: PhysicalKey::Enter,
+                    logical_key: LogicalKey::Named(NamedKey::Enter),
+                    key_location: KeyLocation::Standard,
+                };
+                stage.input(PlayerEvent::KeyDown { key }).unwrap();
+                stage.input(PlayerEvent::KeyUp { key }).unwrap();
+                assert_eq!(
+                    sink.submits.get(),
+                    1,
+                    "Enter should submit one request to the local test sink"
+                );
+                point_at_login(&mut stage, "login_input");
+                assert_eq!(
+                    sink.cursor.get(),
+                    Some(6),
+                    "text field must request the I-beam"
+                );
+                let (x, y) = point_at_login(&mut stage, "sign_in_btn");
+                assert_eq!(sink.cursor.get(), Some(2), "button must request the hand");
+                let button = MouseButton::Left;
+                stage
+                    .input(PlayerEvent::MouseDown {
+                        x,
+                        y,
+                        button,
+                        index: None,
+                    })
+                    .unwrap();
+                stage.input(PlayerEvent::MouseUp { x, y, button }).unwrap();
+                assert_eq!(
+                    sink.submits.get(),
+                    2,
+                    "one mouse click should submit exactly once"
+                );
+                stage
+                    .input(PlayerEvent::MouseMove { x: 10., y: 120. })
+                    .unwrap();
+                assert_eq!(
+                    sink.cursor.get(),
+                    Some(1),
+                    "background must restore the arrow"
+                );
+            }
+            Movie::MainMenu => {
+                let row = Value::Object(std::collections::BTreeMap::from([
+                    ("setter".into(), Value::Bool(true)),
+                    ("label".into(), Value::from("Test")),
+                ]));
+                stage
+                    .invoke(
+                        "root.set_settings",
+                        vec![2u32.into(), Value::List(vec![row])],
+                    )
+                    .unwrap();
+                for show in [true, false] {
+                    stage
+                        .invoke("root.show_settings", vec![show.into()])
+                        .unwrap();
+                    assert_eq!(
+                        stage.get("root.action_select.visible").unwrap(),
+                        Value::Bool(!show)
+                    );
+                }
+            }
+            Movie::ReplayPlayer => {
+                replay_roster(&mut stage, &sink);
+                stage
+                    .invoke("root.set_match_time", vec![3600u32.into()])
+                    .unwrap();
+                assert_eq!(
+                    stage.get("root.slider.maximum").unwrap(),
+                    Value::Number(3600.)
+                );
+                for play in [true, false] {
+                    stage
+                        .invoke("root.set_play_state", vec![play.into()])
+                        .unwrap();
+                    assert_eq!(
+                        stage.get("root.btn_play.selected").unwrap(),
+                        Value::Bool(play)
+                    );
+                }
+                replay_transport(&mut stage, &sink);
+            }
+            Movie::DebugAnimations => {
+                stage
+                    .invoke("root.setOffset", vec![30u32.into(), 16u32.into()])
+                    .unwrap();
+                assert_eq!(stage.get("root._ofsetX").unwrap(), Value::Number(30.));
+                assert_eq!(stage.get("root._ofsetY").unwrap(), Value::Number(16.));
+            }
+            Movie::LobbyMenu => {
+                assert_eq!(
+                    stage.invoke("root.set_fps", vec![60u32.into()]).unwrap(),
+                    Value::Undefined
+                );
+                assert!(stage.invoke("root.unsupported", vec![]).is_err());
+                assert_eq!(
+                    stage
+                        .get("root.statusPanel.btn_settings.data.name")
+                        .unwrap(),
+                    Value::from("Налаштування")
+                );
+                stage.connect(skhid_ui::Connection::Chat).unwrap();
+                stage.connect(skhid_ui::Connection::Relocate).unwrap();
+                assert_eq!(stage.inventory_tab().unwrap(), Some(false));
+                stage
+                    .invoke("root.lock_paperdoll", vec![false.into()])
+                    .unwrap();
+                stage.advance(Duration::from_millis(80)).unwrap();
+                stage.render().unwrap();
+                let points = stage.controls().unwrap();
+                // The panel under the item card adds Buy and Sell as
+                // listeners of its buttons: called with their event.
+                for listener in ["onBtnClick1", "onBtnClick2"] {
+                    stage
+                        .invoke(&format!("root.item_control.{listener}"), vec![Value::Null])
+                        .unwrap();
+                }
+                lobby_rooms(&mut stage, &sink);
+                assert_eq!(stage.inventory_tab().unwrap(), Some(true));
+                assert!(
+                    points
+                        .iter()
+                        .any(|entry| entry.control == skhid_ui::Control::Inventory)
+                );
+                assert!(
+                    points
+                        .iter()
+                        .any(|entry| entry.control == skhid_ui::Control::Shop)
+                );
+                let (x, y) = points
+                    .iter()
+                    .find(|p| p.control == skhid_ui::Control::Settings)
+                    .expect("settings is visible")
+                    .centre;
+                stage
+                    .input(PlayerEvent::MouseMove {
+                        x: x.into(),
+                        y: y.into(),
+                    })
+                    .unwrap();
+                stage.advance(Duration::from_millis(40)).unwrap();
+                assert!(
+                    stage
+                        .controls()
+                        .unwrap()
+                        .iter()
+                        .any(|p| p.control == skhid_ui::Control::Settings && p.contains_pointer)
+                );
+                assert_eq!(
+                    stage.invoke("root.get_mouse_over", vec![]).unwrap(),
+                    Value::Bool(true)
+                );
+                let button = MouseButton::Left;
+                let (x, y) = (f64::from(x), f64::from(y));
+                stage
+                    .input(PlayerEvent::MouseDown {
+                        x,
+                        y,
+                        button,
+                        index: None,
+                    })
+                    .unwrap();
+                stage.input(PlayerEvent::MouseUp { x, y, button }).unwrap();
+                assert_eq!(sink.settings.get(), 1, "one click opens Settings once");
+                stage.invoke("root.show_victory_screen", vec![]).unwrap();
+                tick(&mut stage);
+                // The loading spinner takes focus immediately, but the
+                // results enter MainScene.activeWindow only in setData.
+                assert_eq!(
+                    stage.invoke("root.has_active_window", vec![]).unwrap(),
+                    Value::Bool(false)
+                );
+                let report = Value::Object(
+                    [
+                        ("match_id".into(), 4242u32.into()),
+                        ("game_mode".into(), 2u32.into()),
+                        ("map_name".into(), "Map".into()),
+                        ("match_result".into(), 5u32.into()),
+                        ("team1_score".into(), 8u32.into()),
+                        ("team2_score".into(), 5u32.into()),
+                        ("score_components".into(), Value::List(vec![])),
+                        (
+                            "statistics_rating".into(),
+                            Value::Object(Default::default()),
+                        ),
+                        ("statistics_exp".into(), Value::Object(Default::default())),
+                        ("statistics_money".into(), Value::Object(Default::default())),
+                        (
+                            "statistics_reputation".into(),
+                            Value::Object([("faction_id".into(), 1u32.into())].into()),
+                        ),
+                        ("allow_drop_card".into(), false.into()),
+                        ("players".into(), Value::List(vec![])),
+                    ]
+                    .into(),
+                );
+                stage
+                    .invoke("root.fill_victory_screen", vec![report])
+                    .unwrap();
+                tick(&mut stage);
+                assert_eq!(
+                    stage.invoke("root.has_active_window", vec![]).unwrap(),
+                    Value::Bool(true)
+                );
+                click(&mut stage, skhid_ui::Control::CloseResults);
+                assert_eq!(sink.closed_results.get(), 1);
+                assert_eq!(
+                    stage.invoke("root.has_active_window", vec![]).unwrap(),
+                    Value::Bool(false)
+                );
+                click(&mut stage, skhid_ui::Control::Power);
+                click(&mut stage, skhid_ui::Control::Cancel);
+                assert_eq!(sink.exits.get(), 0);
+                click(&mut stage, skhid_ui::Control::Power);
+                click(&mut stage, skhid_ui::Control::Confirm);
+                assert_eq!(sink.exits.get(), 1);
+                stage.invoke("root.toggle_interface", vec![]).unwrap();
+                assert_eq!(
+                    stage.invoke("root.get_mouse_over", vec![]).unwrap(),
+                    Value::Bool(false)
+                );
+                assert!(stage.controls().unwrap().is_empty());
+                assert_eq!(coverage(&stage.render().unwrap()), 0);
+                assert_eq!(
+                    stage.invoke("root.has_active_window", vec![]).unwrap(),
+                    Value::Bool(true)
+                );
+                stage.invoke("root.close_active_window", vec![]).unwrap();
+                assert_eq!(
+                    stage.invoke("root.interface_hidden", vec![]).unwrap(),
+                    Value::Bool(false)
+                );
+                assert!(coverage(&stage.render().unwrap()) > 1000);
+                stage.invoke("root.toggle_interface", vec![]).unwrap();
+                stage.invoke("root.toggle_interface", vec![]).unwrap();
+                for button in ["btn_off", "btn_settings"] {
+                    let path = format!("root.statusPanel.{button}");
+                    let parent = format!("{path}.parent.name");
+                    let home = stage.get(&parent).unwrap();
+                    for enabled in [true, false] {
+                        stage
+                            .element(
+                                skhid_ui::ElementAction::Enable,
+                                skhid_ui::ElementTarget::Path {
+                                    path: path.clone(),
+                                    enabled,
+                                },
+                            )
+                            .unwrap();
+                        assert_eq!(stage.get(&parent).unwrap() == home, !enabled);
+                    }
+                }
+                assert_eq!(
+                    stage
+                        .invoke(
+                            "root.chat.send_function",
+                            vec!["local-only".into(), 1u32.into()]
+                        )
+                        .unwrap(),
+                    Value::Bool(false)
+                );
+                stage
+                    .invoke(
+                        "root.set_warning_text",
+                        vec!["Перевірка".into(), "0:15".into()],
+                    )
+                    .unwrap();
+                assert_eq!(
+                    stage
+                        .get("root.statusPanel.labelInfo.textField.text")
+                        .unwrap(),
+                    Value::from("Перевірка")
+                );
+                assert_eq!(
+                    stage
+                        .get("root.statusPanel.labelInfo.textFieldTimer.text")
+                        .unwrap(),
+                    Value::from("0:15")
+                );
+            }
+            Movie::Hud | Movie::PlayerIcons => {
+                if kind == Movie::Hud {
+                    damage_effects(&mut stage);
+                    stage.connect(skhid_ui::Connection::Chat).unwrap();
+                    stage
+                        .invoke("root.set_fps_stats", vec![167u32.into(), false.into()])
+                        .unwrap();
+                    assert_eq!(
+                        stage
+                            .get("root.gameInfo.container.textFieldFps.text")
+                            .unwrap(),
+                        Value::from("167")
+                    );
+                }
+                for hidden in [true, false] {
+                    stage
+                        .invoke("root.hide_interface", vec![hidden.into()])
+                        .unwrap();
+                    assert_eq!(stage.get("root.visible").unwrap(), Value::Bool(!hidden));
+                }
+            }
+        }
+        if kind != Movie::Cursor {
+            reflow(kind, &mut stage);
+        }
+        if kind == Movie::LobbyMenu {
+            // The match notification has no plain label. Its specialized
+            // renderer supplies the result after the base renderer runs.
+            let report = Value::Object(
+                [
+                    ("notificationType".into(), 3u32.into()),
+                    ("map_name".into(), "Map".into()),
+                    ("match_result".into(), 0u32.into()),
+                    ("result".into(), "4–6".into()),
+                    ("time".into(), "00:12".into()),
+                    ("reward".into(), Value::List(vec![])),
+                ]
+                .into(),
+            );
+            // History nests rows in scroll content. The temporary list
+            // adds its visible notification directly to the list.
+            let count = |stage: &mut Stage| {
+                let Value::Number(n) = stage.get("root.notificationListTemp.numChildren").unwrap()
+                else {
+                    panic!("no notification list")
+                };
+                n
+            };
+            let before = count(&mut stage);
+            stage.invoke("root.add_notification", vec![report]).unwrap();
+            tick(&mut stage);
+            assert_eq!(count(&mut stage), before + 1.);
+            scrolling_chat(&mut stage);
+        }
+        eprintln!("{kind:?} initialized");
+    }
+    assert!(failures.is_empty(), "failed to initialize {failures:?}");
+    assert_eq!(
+        AVM_ERRORS.load(Ordering::Relaxed),
+        0,
+        "movie runtime reported errors"
+    );
+}
+
+// The game changes the viewport of a live instance. Test the narrow
+// layout, a larger window, an ultrawide view and the return to normal
+// without rebuilding the document or resending its localized data.
+fn reflow(kind: Movie, stage: &mut Stage) {
+    use skhid_ui::Control;
+    for (width, height) in [(1024, 768), (1920, 1080), (2560, 1080), (1280, 720)] {
+        let size = Viewport::new(width, height).unwrap();
+        stage.resize(size).unwrap();
+        stage.advance(Duration::from_millis(80)).unwrap();
+        let frame = stage.render().unwrap();
+        assert_eq!(frame.dimensions(), size.dimensions());
+        for (property, value) in [("stageWidth", width), ("stageHeight", height)] {
+            assert_eq!(
+                stage.get(&format!("root.stage.{property}")).unwrap(),
+                Value::Number(f64::from(value)),
+                "{kind:?} resizing to {width}x{height}"
+            );
+        }
+        if kind == Movie::LobbyMenu {
+            let points = stage.controls().unwrap();
+            let centre = |control| {
+                points
+                    .iter()
+                    .find(|p| p.control == control)
+                    .unwrap_or_else(|| {
+                        panic!("{control:?} missing at {width}x{height}: {points:?}")
+                    })
+                    .centre
+            };
+            let settings = centre(Control::Settings);
+            assert!(centre(Control::Inventory).0 < centre(Control::Shop).0);
+            assert!(settings.0 > width * 3 / 4 && settings.1 < height / 4);
+            let (x, y) = settings;
+            stage
+                .input(PlayerEvent::MouseMove {
+                    x: x.into(),
+                    y: y.into(),
+                })
+                .unwrap();
+            stage.advance(Duration::from_millis(50)).unwrap();
+            assert_eq!(
+                stage.invoke("root.get_mouse_over", vec![]).unwrap(),
+                Value::Bool(true)
+            );
+        }
+    }
+}
+
+fn replay_roster(stage: &mut Stage, sink: &Sink) {
+    use skhid_ui::Control;
+    let row = |id: u32, player: u32| {
+        Value::Object(
+            [
+                ("team".into(), (1 + player % 2).into()),
+                ("id".into(), id.into()),
+                ("name".into(), Value::String(format!("row {player}"))),
+            ]
+            .into(),
+        )
+    };
+    let mut seats = (0..16).map(|id| row(id, id)).collect::<Vec<_>>();
+    // The last place belongs to an ally returning to the same team.
+    seats.push(row(16, 8));
+    stage
+        .invoke("root.set_players_list", vec![Value::List(seats)])
+        .unwrap();
+    tick(stage);
+    let path = "root.playersBar.dataProvider";
+    assert_eq!(
+        stage.get(&format!("{path}.length")).unwrap(),
+        Value::Number(16.)
+    );
+    let expected = [0, 8, 2, 14, 4, 10, 6, 12, 13, 11, 1, 9, 7, 5, 3, 15];
+    for (n, id) in expected.into_iter().enumerate() {
+        assert_eq!(
+            stage.get(&format!("{path}.{n}.id")).unwrap(),
+            Value::Number(f64::from(id)),
+            "player row {n}"
+        );
+    }
+    assert_eq!(
+        stage.get(&format!("{path}.1.ids")).unwrap(),
+        Value::List(vec![8u32.into(), 16u32.into()])
+    );
+    let presence = |stage: &mut Stage, place: usize| {
+        let states = (0..ui_abi::REPLAY_SEATS)
+            .map(|id| Value::Bool(id == place))
+            .collect();
+        stage.invoke("root.srp_places", states).unwrap();
+        tick(stage);
+    };
+    let follow = |id: u32, perspective: u32| vec![Value::from(id), Value::from(perspective)];
+    presence(stage, 8);
+    for (control, view) in [(Control::FirstPerson, 0), (Control::ThirdPerson, 1)] {
+        click(stage, control);
+        assert_eq!(
+            sink.camera.take(),
+            vec![follow(8, view), follow(16, view)],
+            "{control:?}"
+        );
+    }
+    presence(stage, 16);
+    assert_eq!(
+        sink.camera.take(),
+        vec![follow(16, 1)],
+        "refollow on reconnect"
+    );
+    presence(stage, 16);
+    assert!(sink.camera.borrow().is_empty());
+    click(stage, Control::FreeView);
+    assert_eq!(sink.free.get(), 1);
+    presence(stage, 8);
+    assert!(
+        sink.camera.borrow().is_empty(),
+        "preserve free camera on reconnect"
+    );
+}
+
+fn replay_transport(stage: &mut Stage, sink: &Sink) {
+    use skhid_ui::Control;
+    stage
+        .invoke("root.set_camera_smooth", vec![false.into()])
+        .unwrap();
+    stage
+        .invoke("root.set_position", vec![1500u32.into()])
+        .unwrap();
+    tick(stage);
+    sink.transport.take();
+    for (control, name, value) in [
+        (
+            Control::PlayPause,
+            "button_play_clicked",
+            Value::Bool(false),
+        ),
+        // The published frame buttons move by one slider unit. Only
+        // srp_key("tick_forward") explicitly adds a 50 ms game tick.
+        (Control::NextFrame, "update_position", Value::Number(1501.)),
+        (
+            Control::PreviousFrame,
+            "update_position",
+            Value::Number(1500.),
+        ),
+        (
+            Control::SmoothCamera,
+            "camera_smooth_changed",
+            Value::Bool(true),
+        ),
+        (
+            Control::SmoothCamera,
+            "camera_smooth_changed",
+            Value::Bool(false),
+        ),
+    ] {
+        click(stage, control);
+        assert_eq!(
+            sink.transport.take(),
+            vec![(name.to_owned(), value)],
+            "{control:?}"
+        );
+    }
+}
+
+fn damage_effects(stage: &mut Stage) {
+    assert!(stage.render().unwrap().effects().is_empty());
+    stage
+        .invoke("root.add_effect", vec![0u32.into(), 0u32.into()])
+        .unwrap();
+    stage
+        .invoke("root.update_effect", vec![0u32.into(), Value::Number(0.9)])
+        .unwrap();
+    let strong = stage.render().unwrap();
+    let planes = strong.effects();
+    assert_eq!(planes.len(), 4, "expected the HUD's four damage layers");
+    for plane in planes {
+        assert_eq!(plane.blend(), skhid_ui::SceneBlend::Multiply);
+        assert_eq!(plane.dimensions(), (1280, 720));
+        let (x, y, w, h) = plane.rect();
+        assert!(x.abs() < 0.1 && y.abs() < 0.1);
+        assert!((w - 1280.).abs() < 0.1 && (h - 720.).abs() < 0.1, "{w}x{h}");
+    }
+    stage
+        .invoke("root.hide_interface", vec![true.into()])
+        .unwrap();
+    stage
+        .invoke("root.update_effect", vec![0u32.into(), Value::Number(0.82)])
+        .unwrap();
+    let weaker = stage.render().unwrap();
+    assert_eq!(weaker.effects().len(), 4);
+    assert!(weaker.effects().last().unwrap().opacity() < planes[3].opacity());
+    for (before, after) in planes.iter().zip(weaker.effects()) {
+        assert_eq!(before.rgba().as_ptr(), after.rgba().as_ptr());
+    }
+    stage
+        .invoke("root.remove_effect", vec![0u32.into()])
+        .unwrap();
+    assert!(stage.render().unwrap().effects().is_empty());
+    stage
+        .invoke("root.hide_interface", vec![false.into()])
+        .unwrap();
+}
+
+#[test]
+fn scoreboard_rows() {
+    use skhid_ui::Control::*;
+    use std::cell::RefCell;
+
+    type Messages = Vec<(String, Vec<Value>)>;
+    #[derive(Clone, Default)]
+    struct Rows(Rc<RefCell<Messages>>);
+    impl Callbacks for Rows {
+        fn call(&self, name: &str, values: &[Value]) -> Value {
+            if name.starts_with("srp_") {
+                self.0.borrow_mut().push((name.into(), values.to_vec()));
+            }
+            Value::Undefined
+        }
+    }
+
+    observe_errors();
+    let movies = support::live_movies(&[Movie::Hud]);
+    let rows = Rows::default();
+    let mut stage = Stage::open(
+        Movie::Hud,
+        &movies[&Movie::Hud],
+        Viewport::new(1920, 1080).unwrap(),
+        rows.clone(),
+    )
+    .unwrap();
+    let invoke = |stage: &mut Stage, name: &str, args: &[u32]| {
+        stage
+            .invoke(name, args.iter().copied().map(Value::from).collect())
+            .unwrap();
+    };
+    let shown = |stage: &mut Stage, control| {
+        stage
+            .controls()
+            .unwrap()
+            .iter()
+            .any(|p| p.control == control)
+    };
+    let toggle = |stage: &mut Stage, show: bool| {
+        stage
+            .invoke("root.show_player_list", vec![show.into()])
+            .unwrap();
+        tick(stage);
+        tick(stage);
+        assert_eq!(shown(stage, Scoreboard), show);
+    };
+    let right = |stage: &mut Stage| {
+        click_with(stage, EnemyRow, MouseButton::Right);
+        assert_eq!(
+            rows.0.take(),
+            [
+                ("srp_voice_menu".into(), vec!["17".into()]),
+                ("srp_player_menu".into(), vec!["17".into()]),
+            ]
+        );
+    };
+    let player = |id: u32, team: u32, name: &'static str| {
+        Value::Object(
+            [
+                ("name".into(), name.into()),
+                ("id".into(), id.into()),
+                ("team".into(), team.into()),
+                ("squad_id".into(), id.into()),
+                ("rank".into(), 5u32.into()),
+                ("online".into(), true.into()),
+            ]
+            .into(),
+        )
+    };
+    tick(&mut stage);
+    stage
+        .invoke(
+            "root.set_localization_data",
+            vec![Value::Object(
+                [
+                    ("st_srp_hud_add_friend".into(), "Друг".into()),
+                    ("st_srp_hud_mute_hide".into(), "Приховати".into()),
+                    ("st_srp_hud_mute_mask".into(), "Маска".into()),
+                    ("st_srp_hud_unmute".into(), "Чат".into()),
+                    ("st_srp_hud_voice_mute".into(), "Тиша".into()),
+                    ("st_srp_hud_voice_unmute".into(), "Голос".into()),
+                ]
+                .into(),
+            )],
+        )
+        .unwrap();
+    stage
+        .invoke("root.set_local_player", vec!["Local".into()])
+        .unwrap();
+    stage
+        .invoke(
+            "root.list_set_players",
+            vec![Value::List(vec![
+                player(2, 1, "Local"),
+                player(17, 2, "Other"),
+            ])],
+        )
+        .unwrap();
+    toggle(&mut stage, true);
+    click_with(&mut stage, AllyRow, MouseButton::Right);
+    click(&mut stage, EnemyRow);
+    assert!(rows.0.take().is_empty());
+
+    // The movie asks for voice choices first. An answer for another
+    // place and a late answer after closing Tab have no effect.
+    right(&mut stage);
+    invoke(&mut stage, "root.srp_player_menu", &[2, 1, 1, 0]);
+    assert!(!shown(&mut stage, AddFriend));
+    toggle(&mut stage, false);
+    invoke(&mut stage, "root.srp_player_menu", &[17, 1, 1, 0]);
+    toggle(&mut stage, true);
+    assert!(!shown(&mut stage, AddFriend));
+
+    for (action, method, choice, answer) in [
+        (MuteChat, "srp_chat_mute", Some("1"), "root.srp_chat_mute"),
+        (MaskChat, "srp_chat_mute", Some("2"), "root.srp_chat_mute"),
+        (UnmuteChat, "srp_chat_mute", Some("0"), "root.srp_chat_mute"),
+        (
+            MuteVoice,
+            "srp_voice_mute",
+            Some("1"),
+            "root.srp_voice_mute",
+        ),
+        (
+            UnmuteVoice,
+            "srp_voice_mute",
+            Some("0"),
+            "root.srp_voice_mute",
+        ),
+        (AddFriend, "srp_add_friend", None, "root.srp_friend_request"),
+    ] {
+        right(&mut stage);
+        let muted = u32::from(action == UnmuteChat);
+        let voice = u32::from(action == UnmuteVoice);
+        invoke(&mut stage, "root.srp_voice_menu", &[17, 1, voice]);
+        invoke(&mut stage, "root.srp_player_menu", &[17, 1, 1, muted]);
+        assert!(!shown(
+            &mut stage,
+            if muted == 0 { UnmuteChat } else { MuteChat }
+        ));
+        assert!(!shown(
+            &mut stage,
+            if voice == 0 { UnmuteVoice } else { MuteVoice }
+        ));
+        click_with(&mut stage, action, MouseButton::Right);
+        assert!(rows.0.take().is_empty());
+        click(&mut stage, action);
+        let mut args = vec![Value::from("17")];
+        args.extend(choice.map(Value::from));
+        assert_eq!(rows.0.take(), [(method.into(), args)]);
+        invoke(&mut stage, answer, &[2, 1]);
+        assert!(!shown(&mut stage, RowReply));
+        invoke(&mut stage, answer, &[17, 1]);
+        assert!(shown(&mut stage, RowReply));
+        toggle(&mut stage, false);
+        assert!(!shown(&mut stage, RowReply));
+        toggle(&mut stage, true);
+    }
+    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn match_controls() {
+    use skhid_ui::Control;
+    observe_errors();
+    let movies = support::live_movies(&[Movie::Hud]);
+    let sink = Sink::default();
+    let mut stage = Stage::open(
+        Movie::Hud,
+        &movies[&Movie::Hud],
+        Viewport::new(1280, 720).unwrap(),
+        sink.clone(),
+    )
+    .unwrap();
+    let shown = |stage: &mut Stage, expected| {
+        stage
+            .controls()
+            .unwrap()
+            .iter()
+            .any(|p| p.control == expected)
+    };
+    stage.advance(Duration::from_millis(100)).unwrap();
+    stage
+        .invoke(
+            "root.set_localization_data",
+            vec![Value::Object(
+                [("st_srp_desk_change".into(), "Змінити зброю (E)".into())].into(),
+            )],
+        )
+        .unwrap();
+    stage
+        .invoke(
+            "root.show_artefact_offer",
+            vec!["st_srp_desk_change".into()],
+        )
+        .unwrap();
+    assert!(shown(&mut stage, Control::DeskPrompt));
+    let kits = ["First", "Second", "Unavailable"]
+        .into_iter()
+        .enumerate()
+        .map(|(index, name)| {
+            Value::Object(
+                [
+                    ("name".into(), name.into()),
+                    ("level".into(), 1u32.into()),
+                    ("state".into(), u32::from(index == 2).into()),
+                ]
+                .into(),
+            )
+        })
+        .collect();
+    stage
+        .invoke("root.setup_player_profiles", vec![Value::List(kits)])
+        .unwrap();
+    stage
+        .invoke("root.select_player_profile", vec![0u32.into()])
+        .unwrap();
+    let toggle = |stage: &mut Stage, name: &str, on: bool| {
+        stage.invoke(name, vec![on.into()]).unwrap();
+        stage.advance(Duration::from_millis(50)).unwrap();
+    };
+    toggle(&mut stage, "root.show_profiles_selector", true);
+    assert!(shown(&mut stage, Control::KitSelector));
+    assert!(!shown(&mut stage, Control::DeskPrompt));
+    for kit in [0u32, 2, 1, 1] {
+        stage
+            .invoke("root.select_kit_key", vec![kit.into()])
+            .unwrap();
+    }
+    assert_eq!(sink.kits.take(), vec![Value::Number(1.)]);
+    toggle(&mut stage, "root.show_chat", true);
+    assert!(!shown(&mut stage, Control::ChatInput));
+    toggle(&mut stage, "root.focus_chat", true);
+    assert!(shown(&mut stage, Control::ChatInput));
+    stage
+        .invoke("root.select_kit_key", vec![0u32.into()])
+        .unwrap();
+    assert!(sink.kits.take().is_empty());
+    toggle(&mut stage, "root.show_profiles_selector", false);
+    assert!(!shown(&mut stage, Control::DeskPrompt));
+    toggle(&mut stage, "root.focus_chat", false);
+    assert!(!shown(&mut stage, Control::ChatInput));
+    assert!(shown(&mut stage, Control::DeskPrompt));
+    toggle(&mut stage, "root.show_player_list", true);
+    assert!(shown(&mut stage, Control::Scoreboard));
+    toggle(&mut stage, "root.hide_interface", true);
+    assert!(!shown(&mut stage, Control::Scoreboard));
+    assert!(!shown(&mut stage, Control::DeskPrompt));
+    // In Blackout the root stays hidden. Tab and the current Use
+    // prompt live on the stage above it while the player needs them.
+    toggle(&mut stage, "root.force_interface_hidden", true);
+    assert!(shown(&mut stage, Control::Scoreboard));
+    assert!(shown(&mut stage, Control::DeskPrompt));
+    toggle(&mut stage, "root.show_player_list", false);
+    assert!(!shown(&mut stage, Control::Scoreboard));
+    toggle(&mut stage, "root.force_interface_hidden", false);
+    assert_eq!(
+        stage.invoke("root.interface_hidden", vec![]).unwrap(),
+        Value::Bool(false)
+    );
+    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn scene_effects() {
+    use skhid_ui::SceneBlend::{Add, Multiply};
+    observe_errors();
+    let movies = support::live_movies(&[Movie::Hud]);
+    let mut stage = Stage::open(
+        Movie::Hud,
+        &movies[&Movie::Hud],
+        Viewport::new(1280, 720).unwrap(),
+        Sink::default(),
+    )
+    .unwrap();
+    stage.advance(Duration::from_millis(100)).unwrap();
+    stage
+        .invoke("root.hide_interface", vec![true.into()])
+        .unwrap();
+    let add = |stage: &mut Stage, id: u32, priority: u32, value| {
+        stage
+            .invoke("root.add_effect", vec![id.into(), priority.into()])
+            .unwrap();
+        stage
+            .invoke("root.update_effect", vec![id.into(), Value::Number(value)])
+            .unwrap();
+    };
+    add(&mut stage, 4, 1, 0.65);
+    let grenade = stage.render().unwrap();
+    let [mud, flash] = grenade.effects() else {
+        panic!("{} grenade layers", grenade.effects().len())
+    };
+    assert_eq!((mud.blend(), flash.blend()), (Multiply, Add));
+    for pass in [mud, flash] {
+        assert_eq!(pass.dimensions(), (1280, 720));
+        assert!((pass.opacity() - 0.65).abs() < 0.005);
+    }
+
+    // Higher depth is behind the grenade. All three animated drips
+    // extend above the top edge and must darken the flash as well.
+    add(&mut stage, 0, 2, 0.9);
+    for (id, frame) in [(1, 76.), (2, 65.), (3, 84.)] {
+        add(&mut stage, id, 0, frame);
+    }
+    let combined = stage.render().unwrap();
+    let effects = combined.effects();
+    assert_eq!(
+        effects.iter().map(|p| p.blend()).collect::<Vec<_>>(),
+        [
+            Multiply, Multiply, Multiply, Multiply, Multiply, Add, Multiply, Multiply, Multiply
+        ]
+    );
+    assert_eq!(effects[4].rgba().as_ptr(), mud.rgba().as_ptr());
+    assert_eq!(effects[5].rgba().as_ptr(), flash.rgba().as_ptr());
+    for pass in &effects[6..] {
+        let (_, y, _, h) = pass.rect();
+        assert_eq!(pass.dimensions(), (207, 462));
+        assert!(y < 0. && y + h > 0., "clipped drip {:?}", pass.rect());
+    }
+    for id in [4u32, 0, 1, 2, 3] {
+        stage.invoke("root.remove_effect", vec![id.into()]).unwrap();
+    }
+    assert!(stage.render().unwrap().effects().is_empty());
+    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+}
+
+// A press on the join PIN is the field's own, at any size of the
+// window, and the pointer stays on the interface for the game through
+// the frames between the button going down and up.
+#[test]
+fn room_pin_press() {
+    use skhid_ui::Control;
+    observe_errors();
+    let movies = support::live_movies(&[Movie::LobbyMenu]);
+    let viewport = Viewport::new(1280, 720).unwrap();
+    let sink = Sink::default();
+    let mut stage = Stage::open(
+        Movie::LobbyMenu,
+        &movies[&Movie::LobbyMenu],
+        viewport,
+        sink.clone(),
+    )
+    .unwrap();
+    stage.render().unwrap();
+    stage
+        .invoke("root.set_localization_data", vec![lobby_labels()])
+        .unwrap();
+    stage
+        .invoke("root.setup_inventory_data", vec![Value::List(vec![])])
+        .unwrap();
+    tick(&mut stage);
+    stage.connect(skhid_ui::Connection::Chat).unwrap();
+    stage.connect(skhid_ui::Connection::Relocate).unwrap();
+    stage
+        .invoke("root.lock_paperdoll", vec![false.into()])
+        .unwrap();
+    tick(&mut stage);
+    let rows = |stage: &mut Stage, first: u32, entries: &[&str]| {
+        let rows = entries
+            .iter()
+            .enumerate()
+            .map(|(i, text)| {
+                Value::Object(
+                    [
+                        ("place".into(), (first + i as u32).into()),
+                        ("nickname".into(), Value::String((*text).to_owned())),
+                    ]
+                    .into(),
+                )
+            })
+            .collect();
+        stage
+            .invoke("root.ranking_set_data", vec![Value::List(rows)])
+            .unwrap();
+        tick(stage);
+    };
+    let has = |stage: &mut Stage, control| {
+        stage
+            .controls()
+            .unwrap()
+            .iter()
+            .any(|p| p.control == control)
+    };
+    rows(&mut stage, 2_090_000_000, &["P2;L;0;0;1;0"]);
+    click(&mut stage, Control::Rooms);
+    // The movie draws at two thirds of its own size here. Read in the
+    // document's coordinates, the press would land on the third row.
+    let list = [
+        "S1;L;3",
+        "9;1;0;8;1;0;0;0;0;Open;0;15",
+        "13;1;0;8;1;0;0;0;1;Example;0;15",
+        "11;1;0;8;1;0;0;0;0;Other;0;15",
+    ];
+    rows(&mut stage, 2_060_000_000, &list);
+    assert!(has(&mut stage, Control::RoomJoin));
+    assert!(!has(&mut stage, Control::RoomInput));
+    let key = KeyDescriptor {
+        physical_key: PhysicalKey::ArrowDown,
+        logical_key: LogicalKey::Named(NamedKey::ArrowDown),
+        key_location: KeyLocation::Standard,
+    };
+    stage.input(PlayerEvent::KeyDown { key }).unwrap();
+    tick(&mut stage);
+    stage.input(PlayerEvent::KeyUp { key }).unwrap();
+    tick(&mut stage);
+    // The second open room now precedes the PIN group, regardless
+    // of the order the server sends. A second press selects Example.
+    assert!(!has(&mut stage, Control::RoomInput));
+    stage.input(PlayerEvent::KeyDown { key }).unwrap();
+    tick(&mut stage);
+    stage.input(PlayerEvent::KeyUp { key }).unwrap();
+    tick(&mut stage);
+    assert!(has(&mut stage, Control::RoomInput));
+    let (x, y) = stage
+        .controls()
+        .unwrap()
+        .iter()
+        .find(|p| p.control == Control::RoomInput)
+        .unwrap()
+        .centre;
+    let (x, y) = (f64::from(x), f64::from(y));
+    stage.input(PlayerEvent::MouseMove { x, y }).unwrap();
+    tick(&mut stage);
+    let button = MouseButton::Left;
+    stage
+        .input(PlayerEvent::MouseDown {
+            x,
+            y,
+            button,
+            index: None,
+        })
+        .unwrap();
+    // The game asks at once whether the pointer is on the interface,
+    // and again on each of its frames, while the list comes anew.
+    let over = |stage: &mut Stage| stage.invoke("root.get_mouse_over", vec![]).unwrap();
+    assert_eq!(over(&mut stage), Value::Bool(true), "pressed");
+    for step in 0..3 {
+        tick(&mut stage);
+        assert_eq!(over(&mut stage), Value::Bool(true), "held, frame {step}");
+        rows(&mut stage, 2_060_000_000, &list);
+        assert!(has(&mut stage, Control::RoomInput), "held, list {step}");
+    }
+    stage.input(PlayerEvent::MouseUp { x, y, button }).unwrap();
+    for step in 0..3 {
+        tick(&mut stage);
+        assert!(
+            has(&mut stage, Control::RoomInput),
+            "released, frame {step}"
+        );
+    }
+    assert_eq!(
+        stage.invoke("root.is_typing", vec![]).unwrap(),
+        Value::Bool(true)
+    );
+    for codepoint in "4321".chars() {
+        stage.input(PlayerEvent::TextInput { codepoint }).unwrap();
+        tick(&mut stage);
+    }
+    assert!(has(&mut stage, Control::RoomInput));
+    click(&mut stage, Control::RoomJoin);
+    assert!(
+        sink.ranges
+            .take()
+            .iter()
+            .any(|args| args.as_slice() == [Value::from(2_060_400_013u32), Value::from(1u32)])
+    );
+    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+}

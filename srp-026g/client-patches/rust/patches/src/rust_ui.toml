@@ -1,0 +1,168 @@
+# Patch 631. Leave every site alone without an explicit mode and a
+# compatible DLL beside the game. Install before any worker starts.
+name = "rust_ui"
+patch = 631
+
+[[hook]]
+site = "memory.arenas_ready"
+handler = "on_start"
+order = 6
+
+[[hook]]
+site = "rust_ui.open"
+handler = "on_open"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.close"
+handler = "on_close"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.move"
+handler = "on_move"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.lobby_cursor"
+handler = "on_lobby_cursor"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.login_cursor"
+handler = "on_login_cursor"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.present"
+handler = "on_present"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.viewport"
+handler = "on_viewport"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.advance"
+handler = "on_advance"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.input"
+handler = "on_input"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.invoke"
+handler = "on_invoke"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.set"
+handler = "on_set"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.created"
+handler = "on_created"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.member"
+handler = "on_member"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.element"
+handler = "on_element"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.append"
+handler = "on_append"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.after"
+handler = "on_after"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.restart"
+handler = "on_restart"
+install = "on_demand"
+
+# Standalone and exclusive use independent movies. Keep these four
+# together after the seventeen shared sites.
+[[hook]]
+site = "rust_ui.create"
+handler = "on_create"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.login_tick"
+handler = "on_login_tick"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.retire_external"
+handler = "on_retire_external"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.retire_function"
+handler = "on_retire_function"
+install = "on_demand"
+
+# Exclusive only. The loader, HAL and callbacks' storage must switch
+# together before the original system starts.
+[[hook]]
+site = "rust_ui.system"
+handler = "on_system"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.factory"
+handler = "on_factory"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.texture_manager"
+handler = "on_texture_manager"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.renderer"
+handler = "on_renderer"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.bind_output"
+handler = "on_bind_output"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.unbind_output"
+handler = "on_unbind_output"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.chat_storage"
+handler = "on_chat_storage"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.move_storage"
+handler = "on_move_storage"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.setting_storage"
+handler = "on_setting_storage"
+install = "on_demand"
+
+[[hook]]
+site = "rust_ui.external_storage"
+handler = "on_external_storage"
+install = "on_demand"

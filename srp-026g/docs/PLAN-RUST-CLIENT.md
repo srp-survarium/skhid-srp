@@ -14,6 +14,38 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- The interface becomes a [native UI framework](notes/native-ui.md) in
+  Rust for every screen, and ActionScript is dropped (the owner,
+  2026-12-21). A movie is only the container of its pictures. Screens
+  move over one movie at a time behind the game interface, renderer and
+  compositor the movie host already has. The cursor is native. The
+  other seven movies are still played by the host below, which is the
+  bridge until each is replaced.
+
+- The [Rust movie host](notes/rust-ui.md) uses the eight mounted SWFs
+  and their original scripts, animations, embedded fonts and art.
+  Rust owns the movie lifecycle, game interface, input, timeline,
+  display and D3D11 composition. Ruffle Core supplies the AVM2.
+  A sibling Rust process runs the lobby to keep its decoded assets
+  out of the game's 32-bit address space. The Rust arena installs the
+  generated hooks only on request. `SKHID_RUST_UI=exclusive` bypasses
+  the Scaleform system, heap, loader and D3D renderer on a matching
+  installation. `compare` samples both composites on the same scene.
+  An ordinary launch is unchanged.
+  Host tests exercise published movies. The x86 DLL probe in Wine
+  creates all eight movie types and checks their ownership, D3D11
+  state, input, clipboard and game callbacks. Unicorn exercises the
+  linked game hooks. On revision 111, exclusive local clients reached
+  login, lobby, shop, inventory, workshop, rooms and settings, saved
+  changes across restarts, edited a private room's PIN and map pool,
+  visited the shooting range and its weapon
+  desk, played with 15 bots, returned through results and controlled
+  populated replays. The [work log](RUST-CLIENT-WORK.md) records
+  checks, language and resolution coverage, numerical comparisons
+  and unresolved failures. Pixels and timing still differ. The
+  default path awaits evidence for multi-user play, failure recovery,
+  sustained sessions, latency and appearance. No player release.
+
 - The [range desk](notes/shooting-range-desk.md) owns a local, unregistered
   preview. After Take, input returns to play while the preview finishes.
   The ordered host decision transfers the prepared gun to the pickup code.

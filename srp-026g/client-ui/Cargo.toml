@@ -1,0 +1,48 @@
+[package]
+name = "skhid-ui"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+
+# Keep the AVM and graphics dependencies out of the server and freestanding arena.
+[workspace]
+members = ["abi"]
+resolver = "3"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+ui-abi = { path = "abi" }
+# Same AVM2 as the project's movie harnesses (nightly-2026-04-23).
+ruffle_core = { git = "https://github.com/ruffle-rs/ruffle.git", rev = "b02ac5bc91ef45325d0e71ee6b8a88e94a440973", features = ["default_font"] }
+ruffle_render = { git = "https://github.com/ruffle-rs/ruffle.git", rev = "b02ac5bc91ef45325d0e71ee6b8a88e94a440973" }
+async-channel = "2"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+thiserror = "2"
+url = "2"
+tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
+
+[target.'cfg(windows)'.dependencies]
+# Listen for AVM event failures on the movie worker only when tracing.
+tracing-core = { version = "0.1", default-features = false, features = ["std"] }
+windows = { version = "=0.61.3", features = [
+    "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common",
+    "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_DataExchange",
+    "Win32_UI_WindowsAndMessaging"
+] }
+
+[dev-dependencies]
+resources-db = { path = "../crates/resources-db" }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.release]
+debug = 0
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

@@ -9,6 +9,281 @@ Built the client with six scene operands changed in the station setup and cleanu
 The models now target the game world throughout texture loading. See client_patch.md §3.161.
 The reported matches in Cologne and School used the earlier build. In-game verification of the fix is pending.
 
+## 2026-12-21 — Native interface started; movie host fixes from two-client play
+
+[The native interface's rules and order](notes/native-ui.md). Same
+checkout and branch (`feat/rust-ui`, commits local). No change of
+default, no player release.
+
+### Decision
+
+The owner, 2026-12-21: no ActionScript, a UI framework of our own in
+Rust for everything. The movie host below is the
+bridge for the movies not replaced yet.
+
+### Implemented and tested
+
+* `client-ui/src/ui/art.rs` reads a movie's shapes, bitmaps and sprite
+  display lists and draws a character at a frame with no script. The
+  cursor is native on it. `mounted_movies` holds each of its 13 tiles to
+  the played movie's picture pixel for pixel at 1280x720 and 3840x2160.
+  Played in the last two-client Rooms run below (the DLL of commit
+  `d56ae207b8`): both clients quit normally and neither trace has a
+  failed script call. The cursor's picture was not looked at.
+* Movie host, each with a host test on the published movies unless said:
+  `hitTestPoint` in stage coordinates (a press on the Rooms PIN picked a
+  row at any size but 1920x1080: `room_pin_press`); the resting pointer
+  tested again each frame; a game call the movie cannot take no longer
+  ends the movie (revision 111 calls `add_chat_recent`, which no movie
+  has: an incoming lobby chat line stopped the whole lobby); the game's
+  key codes 160 to 165 for Shift, Ctrl and Alt (no test of the lobby's
+  own use); Buy and Sell under the item card; the movie's own fonts for
+  script-made text (seen in a dump of the quit dialog, no assertion);
+  a chat name's link after the click of either button; GFx's sort for
+  `sort` and `sortOn` (no test of tie order).
+* 78 unit and 10 mounted tests pass. Under a load average of 45 one run
+  failed `match_chat` at the ten second limit for the HUD's first frame
+  and passed alone.
+
+### Played locally with Scaleform skipped, two clients
+
+Disposable accounts Local1 and Local2 on the loopback server, 1280x720,
+English, each client on its own display.
+
+* Local1 made a private room. Local2 chose it, typed the PIN and joined.
+  Local1 saw the join. Both left. Both quit normally.
+* Local1 started the room's match. Both loaded in. Each opened the
+  scoreboard (its own row and the other's), moved, fired and sent a team
+  chat line (the server: reached 0 players, one a side). Each left
+  through the menu to the results and the lobby. Local1 quit normally.
+  Local2's driver pressed Escape on the results by mistake and was
+  stopped by the rig.
+* Lobby chat: each sent a line from the chat tab's field (the server:
+  reached 1 player) and the other's lobby went on. The letters typed
+  did not act as lobby keys.
+* Not exercised: the Buy and Sell buttons, the chat name menu, friends,
+  clans, a private line, voice.
+
+### Open
+
+* From the audit of GFx against the player: a fast second click now
+  reaches the shop's filters as the event class they declare (no test).
+  Not established: `text = null`, missing frame labels, `for..in` order.
+* Everything in the 2026-12-21 entry below still stands for the bridge.
+
+## 2026-12-21 — Rust movie host on revision 111
+
+[Design, build and modes](notes/rust-ui.md). Based on `39101a5797`.
+Implemented and tested in a separate checkout. Played locally under
+Wine and DXVK. No change of default, player release, published assets,
+match simulation or protocol.
+
+### Implementation and checks
+
+* Patch 420 installs generated native entries on request. The independent
+  factory uses the original view ABI. The x86 Rust DLL owns the AVM2,
+  typed callbacks, input, script clock, display lists, incremental painter
+  and D3D11 compositor. The actor for each movie owns its AVM. The lobby
+  runs in a sibling process. All eight movies use the game's mounted bytes.
+  Only `exclusive` skips the original heap, loader, system and renderer.
+  `compare` keeps the original in charge and compares RGB numerically
+  against the Rust composite on the same scene.
+* `rust-ui` 6da8ba9ff60c passed 78 unit tests, nine mounted tests and
+  Clippy. `rust-ui-d3d11` 8bcd5d10b992 passed the Windows probe. It loads
+  the DLL by its exported ABI, opens all eight movie kinds, checks the
+  actual D3D output, state preservation, target loss and rebind, the
+  callback lifetimes and direct game deletion, including address reuse.
+  Unloading a lost movie is separate from reconstructing a live view.
+* `rust-ui-hooks` 52ffdc95a41d passed the linked game paths in Unicorn,
+  including disabled startup, refusal, callbacks, independent creation
+  and both choices on movie loss. `hook-entry` 933aa42645f4 passed
+  48,683 cases across 864 entries. `patches-crate` 12403242d9fb had
+  1,077 passes, five ignored and one existing failure in
+  `metro_ammo::tests::sin_cos_matches_std_across_full_turns` at −645°
+  (same result in 013117c1a721). Separate patches library Clippy with
+  warnings denied passed. All-target Clippy reported the existing
+  `shader_share.rs:254` manual multiple check in a test.
+* The published login movie handled Unicode, field traversal, editing,
+  submission and Escape. Its agreement test uses 90 lines of synthetic
+  text and a mock sink. Scrolling initially moved the first visible line
+  from 1 through 25 and 49 to 63 of 63 but left CLIK at 1. Notify
+  listeners when a populated field actually scrolls. A forced first
+  notification enabled the button too soon. The fixed test ignores early
+  acceptance, then returns one decline and one acceptance across two
+  openings. No real terms were accepted.
+* Mounted incoming chat exposed a failed `addMessage` lookup (AVM 1006)
+  and an absent background on frame 91 of the blinking tab (1009).
+  After adapting these two sites, 20 historical lines, an inactive tab
+  and incoming lines with the reader up and at the bottom all passed.
+  Test callbacks also covered rapid chat focus changes, Team and All,
+  the scoreboard row menus and the six fields of an inventory move.
+  The Windows probe used synthetic clipboard text and mock recipients
+  in an isolated display. Private tab 37 received one line. Both native
+  reads of the selected tab during the send agreed. The stale tab was
+  refused. An incoming private line survived the lobby process boundary.
+  No message sent to another person.
+* The mounted lobby received preset state and 13 maps via
+  `ranking_set_data`. Three digits plus a letter left Create disabled.
+  A fourth digit enabled it, clearing the pool disabled it and All
+  restored it. The mock received one request with exactly bits 0
+  and 5 through 16 set. On the first two loopback trials the trace
+  lost the room window because it included masked rows below the
+  stage. Reproduced with 13 rows, fixed by measuring the backdrop.
+
+### Played locally with Scaleform skipped
+
+Each language below started a separate client on a disposable loopback
+account. Escape opened the login exit dialog, Escape canceled it, then
+a second opening was canceled by mouse. One Enter reached the lobby.
+Each run opened Rooms, Missions and Players, then quit normally. Partial
+redraws, lobby transfers, recycled buffers and texture uploads were
+checked against full images. The smallest logged lower bounds per run
+were 32, 32, 16 and 32 checks respectively. No mismatch.
+
+| Language | Game size | Windows check for DLL and helper |
+| --- | --- | --- |
+| Belarusian | 1280×720 | 35e4a848abe7 |
+| Finnish | 1600×900 | 35e4a848abe7 |
+| Croatian | 1920×1080 | 35e4a848abe7 |
+| Hungarian | 1024×768 | 35e4a848abe7 |
+| Russian | 1920×1080 | 35e4a848abe7 |
+| Serbian | 2560×1080 | 35e4a848abe7 |
+| Czech | 1024×768 | ac9e56de7719 |
+| Ukrainian | 1920×1080 | ac9e56de7719 |
+| Polish | 2560×1440 | ac9e56de7719 |
+| English | 1280×720 | ac9e56de7719 |
+| German | 3440×1440 | ac9e56de7719 |
+| Portuguese | 3840×2160 | ac9e56de7719 |
+
+The virtual X display rejected reduced blanking on large modes. In
+two Serbian warmups the cursor stopped at x=2046 before reaching
+Missions. A display with standard porch timings, 128 pixels wider and
+taller than the window, reached it. The wide runs in the table checked
+both window and desktop dimensions. Older wide runs establish individual
+interactions only. The table covers the named route in each localization.
+
+Other exclusive launches on 111 exercised the following paths.
+
+* In Ukrainian at 1920×1080 with the Room controls fixed, the fourth
+  test digit enabled Create. Clearing the maps disabled it. All
+  restored it. Back, Escape and Quit returned normally. The driver
+  left that form without submitting.
+* Opened Inventory and Shop, hovered over a weapon, dragged it and
+  returned it to the same slot. A 1920×1080 drag preserved the (−3, −11)
+  pixel offset across four moves. Opened Attachments and Appearance
+  via the weapon context menu and paged between them in both directions.
+  Verified Character's five skill branches, three kits and Clan.
+  Before the bottom bar validated its layout at startup, Rooms could
+  open above the screen at 1280×720. Retested twice after the fix.
+* Opened each settings page, canceled a change, then saved Hide Chat in
+  Match, restarted, checked the saved value and restored it. Tested a
+  conflicting Jump binding, canceled, assigned B and restored Space
+  after restart. With no override, switched Ukrainian to English and
+  back across restarts. The live window and saved resolution followed
+  1920×1080 → 1856×1392 → 1920×1080.
+* Entered the shooting range through the inventory, moved, fired,
+  reloaded and returned to the lobby. Repeated in one client. Reached
+  the desk, opened it with Use, previewed gun 2212, stepped ammunition
+  forward and back, reset and took the weapon. Reopened on the current
+  build and left via confirmation. The final run used an executable
+  without the temporary position trace.
+* Played with 15 bots. One completed loop had 12 inputs from player
+  zero, none refused. Leave and Confirm opened results, Close restored
+  the lobby and Quit exited 0. Later Ukrainian 1080p runs included
+  switching kits, Tab, Ctrl and right-click on an enemy row, opening
+  chat and canceling, F9 twice, movement, fire, reload and in-match
+  settings. The existing patch 58 ignores the first 1,000 ms of kit
+  keys. Key 2 at 161 and 162 ms from observing the selector left kit 1
+  active. At 1,600 ms it selected kit 2 in both matches.
+* A bot recording converted with 16 entries, 28,537 inputs after
+  deduplication, 99 complete worlds and 13 keyframes. A populated
+  replay delivered eight clicks to the game, first person, third
+  person, free camera, smoothing, two playback toggles and two seeks.
+  The harness stopped the replay. The mounted test separately checked
+  the exact follow IDs after disconnection and return. A named F9
+  generated an extra key-down on X. Physical key code 75 reproduced
+  the intended hide and restore. In one earlier replay a stale key
+  reference triggered two local captures. Both were removed unviewed.
+
+### Numerical checks and remaining work
+
+These are sequential measurements on a shared machine. Full mean is
+average absolute RGB channel error on a 0–255 scale for settled
+`compare` samples. Individual pixels can differ by 255. Error during
+transitions can be much larger, e.g. 19.393 while only one compositor
+still showed Inventory.
+
+| Surface | English 1280×720 | Ukrainian 1920×1080 |
+| --- | ---: | ---: |
+| Login | 0.270 | |
+| Lobby | 0.380 | |
+| Inventory | 1.616 | 1.287 |
+| Inventory with tooltip | 2.351 | 2.067 |
+| Shop | 1.575 | 1.143 |
+| Character | 0.856 | |
+| Clan | 0.850 | |
+| Players | 0.523 | |
+| Rooms | 1.150 | |
+| Missions | 1.392 | |
+| Replay controls, median | 0.426 | 0.185 |
+| Main menu in replay, median | 0.134 | 0.059 |
+
+* Nine-slice guides on bitmap skins and vector cutouts brought
+  Inventory down from 2.29. The full-screen HUD multiply pass initially
+  produced errors up to 179.302. With the additive pass fixed too,
+  a grenade at 0.65 plus damage at 0.9 went from median 37.963 to
+  0.370 across 16 replay samples. Peak channel difference reached 246.
+  Eight Ukrainian samples including three animated drips had means
+  0.182–0.509. Both temporary HUD mounts made by `tools/test-patch`
+  were removed. Replay text and menu cache placement improved both
+  languages. Centering text inside the original clip moved the
+  English Inventory mean from 1.611 to 1.610 and its tooltip from
+  2.352 to 2.350 over two samples each. Ukrainian after centering
+  measured 1.308 and 2.091. Font rendering still differs.
+* In the verified Ukrainian bot match, 2,048 or more partial paints
+  and uploads each matched complete images. Full batches counted
+  1,608 partial and two full marker paints and 1,799 partial and nine
+  full HUD paints. In-match textures uploaded 1,935,882,240 bytes of
+  a possible 27,603,763,200. Without readbacks a repeat transferred
+  5,820,712,960 of 25,480,396,800 bytes.
+* Earlier HUD painting improved latest-Advance readiness in one replay
+  from 28/512 to 270/384 draws. It hurt the lobby (63/1,152 to
+  39/1,152), so menus skip speculative paints on Advance. Two bot
+  matches without verification measured 7.82 and 9.10 ms mean from
+  HUD request to ready, 449/2,560 and 763/2,176 draws current.
+  None of these measures end-to-end input latency. In the 4K lobby,
+  CPU paint over 384 warm frames went from 100.41 to 40.59 ms across
+  changes. Mean draw interval remained 195.67 ms, with 211.26 ms in
+  a separate original run. A 160 ms checkbox click missed. A 460 ms
+  press worked.
+* Compared paint requests at draw alone (4007cb2c6a9b) with an
+  additional request on first menu input (9c37367bbc3d). Each client
+  visited Inventory, Shop and Rooms three times. Mean milliseconds
+  from queuing motion to the first D3D submission including it
+  changed from 28.25 to 27.92 in English at 720p (416 events each),
+  59.75 to 55.37 in Ukrainian at 1080p (416 each), and 269.72 to
+  232.28 in Portuguese at 2160p (160 each). Medians of the p95s of
+  32-event groups were 46.46 to 46.02, 94.81 to 60.14 and 465.25 to
+  287.80. This costs more draws (12 to 15 complete groups of 128 at
+  1080p). The 16 other inputs per run saw mixed results. At 2160p
+  they averaged 413.06 to 414.29 ms with a peak of 1,225.73 ms.
+  The render thread itself visited the lobby about every 230 ms at
+  that resolution. The measurement excludes time before the game
+  dispatched input, any later server response and display latency.
+* Before separating the lobby, a results transition reached 65 MiB
+  free, largest region 14 MiB, and the HUD failed. With the helper
+  the same route completed and a menu sample on return had 1,050 MiB
+  free, largest 987 MiB. Test longer sessions, physical Windows GPUs,
+  IME, accessibility, device recovery, latency, online social flows
+  and real multiplayer before switching the default.
+* Earlier failures still without a confirmed cause include a swap
+  chain initialization failure before movie creation (fresh Wine prefix
+  worked), one exit 1 after early inventory delivery, and one crash
+  during comparison inside the original
+  `Scaleform::Render::DrawableImageContext::OnCapture`. At 0x574534
+  AddRef attempted a write to address 13. Further comparisons worked.
+  Keep comparison confined to disposable clients.
+
 ## 2026-12-20 — Free camera in live PIN rooms
 
 Implemented after revision 111. Patch 441 adds `demorecord` and `demo_record`

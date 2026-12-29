@@ -24,6 +24,7 @@
 //! It grows with what the patches need, and no further.
 
 pub mod attachments;
+pub mod rust_ui;
 mod metro_ammo;
 pub mod mechanism;
 pub mod flamethrower;
@@ -249,7 +250,7 @@ pub use options::{MapId, OptionsRead, PLACES, Places};
 pub use world_load::{SetTime, WorldLoad};
 pub use upgrades::{AttachedPairs, CookQuery, FlashUpgrade, PreviewApply, PreviewChange, Records};
 pub use rt::c_u32;
-pub use ui::{DetachedTextInput, DisplayObject, Element, GameWorldUi, GfxArray, IconChanges, IconRow, IconRowState, Movie, NameVisibility};
+pub use ui::{DetachedTextInput, DisplayObject, Element, GameWorldUi, GfxArray, IconChanges, IconRow, IconRowState, Movie, NameVisibility, replay_frame};
 pub use match_rules::MatchClock;
 
 pub mod consumable;

@@ -572,8 +572,6 @@ va	status	ref_021d	name
 0x000f5490	inferred-medium	0x000bda6c	PPM_CONTEXT::encodeBinSymbol
 0x000f55b0	inferred-medium	0x000bdb7d	PPM_CONTEXT::decodeBinSymbol
 0x000f70f0	inferred-medium	0x000be9be	vostok::resources::resource_base::resource_base
-0x000f7650	inferred-medium	0x000bedb5	malloc
-0x000f7680	inferred-medium	0x000bedfb	realloc
 0x000f7720	inferred-medium	0x000bedd7	calloc
 0x000f7c30	inferred-medium	0x000bf0b5	vostok::build::initialize
 0x000f7dc0	inferred-medium	0x000bf178	vostok::resources::thread_local_data::thread_local_data
@@ -1028,12 +1026,8 @@ va	status	ref_021d	name
 0x001ed1e0	inferred-high	0x00153fed	survarium::game::switch_to_lobby
 0x001ed260	inferred-high	0x0015400c	survarium::game::switch_to_login
 0x001ed470	inferred-medium	0x0015423d	survarium::game::draw_debug_window
-0x001ed590	inferred-high	0x001542a9	survarium::game::toggle_pause
-0x001ed5c0	inferred-high	0x001542db	survarium::game::pause
-0x001ed650	inferred-high	0x0015434c	survarium::game::resume
 0x001ed6e0	inferred-high	0x0015438a	survarium::game::set_network_client
 0x001ed880	inferred-medium	0x00154441	survarium::scaleform_movie_cook::scaleform_movie_cook
-0x001eda40	inferred-medium	0x00154551	survarium::scaleform_movie_cook::on_raw_data_loaded
 0x001edbc0	inferred-medium	0x0015461a	survarium::game::activate_main_menu
 0x001edd80	inferred-medium	0x00154799	survarium::game::demo_play
 0x001edda0	inferred-high	0x001547b0	survarium::game::on_application_deactivate
@@ -1148,7 +1142,6 @@ va	status	ref_021d	name
 0x002080c0	inferred-medium	0x00017949	survarium::game_options::input_priority
 0x00208150	inferred-medium	0x00162fc4	survarium::chat_handler::`scalar deleting destructor'
 0x00208870	inferred-medium	0x001631f2	survarium::chat_handler::on_keyboard_action
-0x002089d0	inferred-medium	0x001632ff	survarium::chat_handler::on_message_typed
 0x00209230	inferred-medium	0x001636ee	survarium::chat_handler::filter_message
 0x00209330	inferred-medium	0x001637d0	survarium::chat_handler::add_to_recent_list
 0x0020a5f0	inferred-medium	0x0016410b	survarium::global_input_handler::`scalar deleting destructor'
@@ -1221,10 +1214,8 @@ va	status	ref_021d	name
 0x0021ea40	inferred-medium	0x00170003	survarium::login_menu::~login_menu
 0x0021eab0	inferred-medium	0x00170034	survarium::login_menu::on_activate
 0x0021eb20	inferred-medium	0x00170089	survarium::login_menu::on_deactivate
-0x0021eb60	inferred-medium	0x001700b6	survarium::login_menu::tick
 0x0021ec20	inferred-medium	0x00170153	survarium::login_menu::query_resources
 0x0021ee10	inferred-medium	0x001702f2	survarium::login_menu::clear_resources
-0x0021eea0	inferred-medium	0x0017030f	survarium::login_menu::set_status
 0x0021f310	inferred-medium		survarium::login_menu::append_ban_reason
 0x0021f910	inferred-medium		survarium::items_dictionary::map_descriptor_by_id
 0x0021fd40	inferred-medium		survarium::lobby_menu::update_play_button_state
@@ -1240,8 +1231,6 @@ va	status	ref_021d	name
 0x00223a70	inferred-medium		survarium::lobby_menu::fill_skills_properties
 0x00224420	inferred-medium	0x00175809	survarium::lobby_menu::fill_character_data
 0x00224ed0	inferred-medium	0x00175d90	survarium::lobby_menu::fill_service_prices
-0x00225130	inferred-medium	0x001761c7	survarium::lobby_menu::set_cursor
-0x002251b0	inferred-medium	0x00176211	survarium::lobby_menu::set_fps_stats
 0x00225950	inferred-medium		survarium::lobby_menu::on_additional_drop_arrived
 0x00225ab0	inferred-medium	0x0017673a	survarium::lobby_menu::on_player_reputations_arrived
 0x00225e80	inferred-medium	0x001768a2	survarium::lobby_menu::set_online_stats
@@ -1261,11 +1250,9 @@ va	status	ref_021d	name
 0x00232f00	inferred-medium	0x0017decc	vostok::buffer_vector<survarium::victory_items_container::victory_item_transform>::resize
 0x00233180	inferred-medium	0x0017e127	vostok::buffer_vector<survarium::victory_items_container::victory_item_transform>::push_back
 0x00233470	inferred-medium	0x0017e23c	boost::detail::function::void_function_obj_invoker1<boost::_bi::bind_t<void,boost::_mfi::mf5<void,survarium::victory_items_container_cook,vostok::resources::queries_result &,vostok::mutable_buffer,survarium::victory_items_container_core_creation_params const *,vostok::math::float3 const &,vostok::math::float3 const &>,boost::_bi::list6<boost::_bi::value<survarium::victory_items_container_cook *>,boost::arg<1>,boost::_bi::value<vostok::mutable_buffer>,boost::_bi::value<survarium::victory_items_container_core_creation_params const *>,boost::_bi::value<vostok::math::float3>,boost::_bi::value<vostok::math::float3> > >,void,vostok::resources::queries_result &>::invoke
-0x00233810	inferred-high	0x00180d6e	survarium::game_world_ui::game_world_ui
 0x00233be0	inferred-high	0x00180fe5	survarium::game_world_ui::refresh_minimap_screen_position
 0x00233c50	inferred-high	0x00181032	survarium::game_world_ui::refresh_quests_progress_visibility
 0x00233cc0	inferred-high	0x00181081	survarium::game_world_ui::refresh_quests_progress_text_alpha
-0x00233d30	inferred-medium	0x001810d2	survarium::game_world_ui::scaleform_callback
 0x00233f40	inferred-high	0x00181120	survarium::game_world_ui::initialize_resources
 0x00234880	inferred-high	0x001813a3	survarium::game_world_ui::initialize_match
 0x00236a00	inferred-high	0x00181a87	survarium::game_world_ui::set_match_time
@@ -1536,17 +1523,13 @@ va	status	ref_021d	name
 0x00261510	inferred-medium	0x00196c14	survarium::options_item_float::fill_data
 0x00261690	inferred-medium	0x00196cca	survarium::options_item_float::fill_value
 0x00261750	inferred-medium	0x00196d33	survarium::options_item_float::revert
-0x00261760	inferred-medium	0x00196d3e	survarium::options_item_float::scaleform_call
 0x002617e0	inferred-medium	0x00196da9	survarium::options_item_bool::fill_value
-0x00261890	inferred-medium	0x00196e10	survarium::options_item_bool::scaleform_call
-0x002618d0	inferred-medium	0x00196e2b	survarium::options_gamma_selector::scaleform_call
 0x00261960	inferred-medium	0x00196e65	survarium::options_gamma_selector::revert
 0x002619a0	inferred-medium	0x00196e9f	survarium::options_resolution_selector::options_resolution_selector
 0x00261a00	inferred-medium	0x00196f01	survarium::options_resolution_selector::fill_resolutions
 0x00261eb0	inferred-medium	0x00197254	survarium::options_resolution_selector::initialize
 0x00261f20	inferred-medium	0x00197292	survarium::options_resolution_selector::apply
 0x00261f40	inferred-medium	0x001972ae	survarium::options_monitor_index_selector::options_monitor_index_selector
-0x00262020	inferred-medium	0x00197363	survarium::options_monitor_index_selector::scaleform_call
 0x00262060	inferred-medium	0x00197378	survarium::options_monitor_index_selector::revert
 0x00262300	inferred-medium	0x00197474	survarium::options_tab::options_tab
 0x00262f00	inferred-medium	0x00197c1f	survarium::options_tab::~options_tab
@@ -1666,15 +1649,12 @@ va	status	ref_021d	name
 0x00284f20	inferred-medium	0x001a4a3c	survarium::lobby_character::on_player_ready
 0x00285180	inferred-medium	0x001a4bc5	vostok::detail::concrete_type_helper<survarium::player_initial_info>::copy_helper
 0x002852a0	inferred-medium	0x001a4d1e	survarium::simple_game_project::`scalar deleting destructor'
-0x00286410	inferred-medium		survarium::fill_items_dictionary_impl
 0x00287cc0	inferred-medium		survarium::lobby_menu::update_inventory_item
 0x00288520	inferred-medium	0x00173dd2	survarium::lobby_menu::fill_inventory_contents
 0x00288730	inferred-medium	0x00174199	survarium::lobby_menu::fill_compatibilities_and_restrictions
 0x0028b540	inferred-medium	0x00175e13	survarium::lobby_menu::fill_friend_list
 0x0028b910	inferred-medium	0x00175f6c	survarium::lobby_menu::fill_ignore_list
 0x0028bbf0	inferred-medium	0x001760a8	survarium::lobby_menu::fill_found_players
-0x0028ce30	inferred-medium	0x001a5677	survarium::login_menu_external_handler::scaleform_callback
-0x0028d330	inferred-medium	0x001a58fa	survarium::login_menu::on_resources_ready
 0x0028dc70	inferred-medium	0x001a5e32	survarium::login_menu::on_keyboard_action
 0x0028dcb0	inferred-medium	0x0015f6b6	survarium::login_menu::on_gamepad_action
 0x0028dcc0	inferred-medium	0x001a5e60	survarium::login_menu::on_mouse_key_action
@@ -1743,24 +1723,18 @@ va	status	ref_021d	name
 0x002ae150	inferred-medium	0x001b4201	survarium::hud_game_effect::hud_game_effect
 0x002ae640	inferred-medium		survarium::scaleform_engine::log::LogMessageVarg
 0x002ae6f0	inferred-medium	0x001b4512	survarium::text_clipboard::OnTextStore
-0x002ae750	inferred-medium	0x001b458e	survarium::flash_factory::flash_factory
-0x002aeab0	inferred-medium	0x001b48b0	survarium::flash_factory::build_movie
 0x002aed30	inferred-high	0x001b4a96	Scaleform::MemoryFile::Read
 0x002aed70	inferred-high	0x001b4ad0	Scaleform::MemoryFile::SkipBytes
 0x002aee70	inferred-medium	0x001b4b7e	Scaleform::MemoryFile::MemoryFile
 0x002aefa0	inferred-high	0x001b4c9d	survarium::scaleform_render_command_queue_impl::GetRenderInterfaces
-0x002af0f0	inferred-medium	0x001b4dbb	survarium::flash_renderer::present
 0x002af2e0	inferred-high	0x001b5012	Scaleform::Render::Matrix3x4<float>::SetIdentity
 0x002af310	inferred-high	0x001b503a	Scaleform::Render::Matrix3x4<float>::Matrix3x4<float>
 0x002af340	inferred-high	0x001b5064	Scaleform::Render::Matrix2x4<float>::SetIdentity
 0x002af380	inferred-high	0x001b5097	Scaleform::Render::Matrix2x4<float>::Matrix2x4<float>
-0x002af970	inferred-medium	0x001b57bf	survarium::flash_external_handler::flash_external_handler
-0x002af9c0	inferred-medium	0x001a58de	survarium::login_menu_external_handler::`scalar deleting destructor'
 0x002afe30	inferred-medium	0x001b5b5c	Scaleform::Render::D3D1x::RenderTargetData::UpdateData
 0x002afef0	inferred-medium	0x001b5c28	Scaleform::Render::D3D1x::RenderTargetData::RenderTargetData
 0x002b0350	inferred-medium	0x001b5e7a	Scaleform::Render::D3D1x::HAL::~HAL
 0x002b03c0	inferred-medium	0x001b5ed7	Scaleform::Render::D3D1x::HAL::InitHAL
-0x002b07d0	inferred-medium	0x001b62b4	Scaleform::Render::D3D1x::HAL::RestoreAfterReset
 0x002b0850	inferred-medium	0x001b632a	Scaleform::Render::D3D1x::HAL::BeginScene
 0x002b0930	inferred-medium	0x001b63c7	Scaleform::Render::D3D1x::HAL::EndScene
 0x002b09e0	inferred-medium	0x001b643c	Scaleform::Render::D3D1x::HAL::beginDisplay
@@ -3526,7 +3500,6 @@ va	status	ref_021d	name
 0x003b3340	inferred-medium		vostok::animation::time_channel::domain
 0x00405490	inferred-high	0x00295a60	stlp_std::priv::_Rb_global<bool>::_M_increment
 0x00422380	inferred-high	0x002b0c30	strstr
-0x00511ca0	inferred-high	0x00378440	Scaleform::GFx::MovieImpl::AdvanceFrame
 0x00583280	inferred-high	0x003e4c90	Scaleform::GFx::Sprite::CheckAdvanceStatus
 0x00585140	inferred-high	0x003e6a90	Scaleform::GFx::Sprite::AdvanceFrame
 0x006db040	inferred-high	0x005203b0	Scaleform::GFx::AS3::RefCountBaseGC<328>::ReleaseInternal
@@ -3546,7 +3519,6 @@ va	status	ref_021d	name
 0x0084d8a0	inferred-high		`dynamic initializer for 'cc_slope_slide_full_dot''
 0x0084dd30	inferred-high		`dynamic initializer for 'cc_min_walk_speed''
 0x0023c0c0	inferred-medium		survarium::game_world_ui::set_player_icon_color
-0x001ee2e0	inferred-medium		survarium::game::replay_seek_to
 0x001edef0	inferred-medium		survarium::game::read_replay_to
 0x0026d590	inferred-medium		survarium::base_local_network_client::follow_player
 0x0026d630	inferred-medium		survarium::base_local_network_client::follow_nobody
@@ -3936,7 +3908,6 @@ va	status	ref_021d	name
 0x002d59a0	inferred-high		survarium::modifier_list::modifier_list [descriptive]
 0x002d59c0	inferred-medium		survarium::modifier_list::sort [descriptive]
 0x002d5a90	inferred-high		survarium::player_params_modifiers_container::link_modifier [descriptive]
-0x0023a9d0	inferred-high		survarium::game_world_ui::show_replay_ui
 0x002f2460	inferred-high		survarium::gather_victory_items_rule_cook::create [descriptive]
 0x002f24a0	inferred-high		survarium::gather_victory_items_rule_cook::translate_query [descriptive]
 0x002f2880	inferred-high		survarium::gather_victory_items_rule_cook::on_project_and_items_loaded [descriptive]
