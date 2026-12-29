@@ -834,3 +834,4 @@ engine_listener_clear	0x011140	ESI:event	void engine_listener_clear(struct event
 engine_animation_compact	0x391e10	ESP+4:channels	void engine_animation_compact(struct event_channels *channels)	stdcall
 engine_animation_invoke	0x10e2a0	EAX:function ESP+4:object	unsigned int engine_animation_invoke(struct event_functor *function, struct animation_callback_params *object)	thunk
 engine_animation_rank	0x10e2a0	EAX:function ESP+4:object	unsigned char engine_animation_rank(struct event_functor *function, unsigned int object)	thunk
+engine_clip_number	-	-	unsigned short engine_clip_number(void *buffer, void *clip, void *held)	functor

@@ -9966,3 +9966,21 @@ va	name	location	role	basis
 0x001ee910	boost::function_base::move_from [descriptive]	EDI	source functor, tagged manager or cloned through operation 1	observed
 0x0028f040	boost::function0<bool>::function0 (copy) [descriptive]	ESI	destination delegate storage at 0x390DC7	observed
 0x0028f040	boost::function0<bool>::function0 (copy) [descriptive]	ECX	source delegate at 0x390DC9	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	EDI	storage for the converter, 98h bytes	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	ECX	the functor of a clip's number, copied to +0	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	entry ESP+4	the expression {root node, its base_lexeme}	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	entry ESP+8	order of animated objects functor, by reference to +20h	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	entry ESP+0xC	the functor of a time driver's role, copied to +28h	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	entry ESP+0x10	the functor of a weight driver's role, copied to +48h	observed
+0x00398030	vostok::animation::mixing::n_ary_tree_converter::~n_ary_tree_converter	ESI	the converter	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	ESI	storage for the record	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+4	its node	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+8	time in milliseconds	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0xC	what happens then, 1 it starts, 80h its weights change	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0x10	the interval that plays	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0x14	the interval before it	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0x18	seconds into the interval	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0x1C	threshold, the clip length once the interval is past its end	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0x20	weight	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0x24	it stays where it is, a byte	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0x28	not read there, passed on	observed

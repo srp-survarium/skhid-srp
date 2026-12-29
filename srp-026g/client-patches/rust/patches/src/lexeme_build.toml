@@ -1,0 +1,19 @@
+# Patch 564: an expression of game code becomes a tree in Rust (lexeme_build.rs over crates/animation), in place of the
+# game's n_ary_tree_converter and all that reads its binary trees. Part A5 of docs/PLAN-RUST-ENGINE.md.
+name = "lexeme_build"
+patch = 564
+
+[[hook]]
+site = "mix.convert"
+handler = "on_convert"
+replaces = true
+
+[[hook]]
+site = "mix.lay_out"
+handler = "on_lay_out"
+replaces = true
+
+[[hook]]
+site = "mix.release"
+handler = "on_release"
+replaces = true

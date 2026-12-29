@@ -20,6 +20,7 @@
 //! - [`listen`] delivers completions and named clip events in subscription order.
 //! - [`order`] compares nodes and manages the event queue.
 //! - [`tree`]: all of them together, from one event to the next, and where they bring their objects.
+//! - [`build`]: a tree made of what the game says is to play.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -28,6 +29,7 @@
 extern crate alloc;
 
 pub mod blend;
+pub mod build;
 pub mod clip;
 pub mod cook;
 pub mod events;

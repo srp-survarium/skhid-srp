@@ -130,6 +130,26 @@ impl Events {
         }
     }
 
+    /// What comes first to a lexeme that begins at `time` with `what` (`n_ary_tree_event_iterator`, 0x3B1740): its start or
+    /// a change of its weights at once, else what they come to from there.
+    pub(crate) fn first<L: Lexeme>(lexeme: L, time: GameTime, what: Happens) -> Self {
+        let record = lexeme.record();
+        let begins = Event {
+            time,
+            what: what.only(Happens::LEXEME_STARTS),
+            interval: record.interval,
+            seconds: record.seconds,
+            lists: 0,
+            mark: Marks::NONE,
+        };
+        let starts = begins.what.has(Happens::LEXEME_STARTS);
+        let changes = what.only(Happens::WEIGHTS_CHANGE);
+        Self {
+            clips: if starts { Some(begins) } else { after(lexeme, begins) },
+            weights: weight::settles(lexeme).map(|rest| if changes == Happens(0) { rest } else { Due { time, what: changes } }),
+        }
+    }
+
     /// What comes after that.
     pub fn after_next<L: Lexeme>(self, lexeme: L) -> Self {
         let next = self.next();

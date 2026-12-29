@@ -3444,3 +3444,45 @@ va	status	ref_021d	name
 0x002fc7d0	observed		survarium::inventory::register_in_game_world
 0x002ffcc0	observed		survarium::inventory_item::get_item_props
 0x002ffd50	observed		survarium::inventory_item::resupply_state
+0x00296940	reviewed		vostok::animation::mixing::animation_lexeme::cloned_in_buffer
+0x002968a0	reviewed		vostok::animation::mixing::animation_lexeme::`scalar deleting destructor'
+0x002967f0	reviewed		vostok::animation::mixing::binary_tree_animation_node::`scalar deleting destructor' (its vtable 0xA0B558)
+0x002dedc0	reviewed		vostok::animation::mixing::addition_lexeme::addition_lexeme (copy)
+0x002e4530	reviewed		vostok::animation::mixing::addition_lexeme::addition_lexeme(expression, expression) [descriptive]
+0x00342cf0	reviewed		vostok::animation::mixing::animation_interval::animation_interval (its two clips by reference)
+0x003419b0	reviewed		vostok::animation::mixing::operator*(animation_lexeme, weight_lexeme) [descriptive]
+0x00341a30	reviewed		vostok::animation::mixing::operator+(multiplication_lexeme, multiplication_lexeme) [descriptive]
+0x00394d40	reviewed		vostok::animation::mixing::binary_tree_animation_node::clone (its intervals)
+0x00397c30	reviewed		vostok::animation::mixing::n_ary_tree_animation_node::n_ary_tree_animation_node (its own weight)
+0x00397d30	reviewed		vostok::animation::mixing::n_ary_tree_animation_node::n_ary_tree_animation_node (the weight of another)
+0x00398030	reviewed		vostok::animation::mixing::n_ary_tree_converter::~n_ary_tree_converter
+0x00398770	reviewed		vostok::animation::mixing::n_ary_tree_converter::create_binary_multipliers
+0x00398f80	reviewed		a binary_tree_visitor that visits both operands (addition, subtraction, multiplication) [descriptive]
+0x003991d0	reviewed		vostok::animation::mixing::n_ary_tree_converter::process_interpolators
+0x003993d0	reviewed		node_predicate::operator() (operands in order) [descriptive]
+0x0039a6d0	reviewed		stlp_std::find_if<base_interpolator const* const*, interpolator_predicate>
+0x003a88a0	reviewed		vostok::animation::interpolator_comparer::dispatch(linear, linear)
+0x003a88f0	reviewed		vostok::animation::interpolator_comparer::dispatch(fermi, fermi)
+0x003af4e0	reviewed		vostok::animation::mixing::n_ary_tree_node_comparer::dispatch (less) [descriptive]
+0x003af5e0	reviewed		vostok::animation::mixing::n_ary_tree_node_comparer::dispatch(weight, weight)
+0x003af730	reviewed		vostok::animation::mixing::binary_tree_initializer::visit(animation)
+0x003af7b0	reviewed		vostok::animation::mixing::binary_tree_initializer::visit(weight)
+0x003af850	reviewed		vostok::animation::mixing::binary_tree_expression_simplifier::visit(animation)
+0x003af890	reviewed		vostok::animation::mixing::binary_tree_expression_simplifier::visit(weight)
+0x003af8f0	reviewed		vostok::animation::mixing::binary_tree_expression_simplifier::process_null_weight
+0x003afa80	reviewed		vostok::animation::mixing::binary_tree_expression_simplifier::visit(addition)
+0x003afa90	reviewed		vostok::animation::mixing::binary_tree_expression_simplifier::visit(subtraction)
+0x003afaa0	reviewed		vostok::animation::mixing::binary_tree_expression_simplifier::visit(multiplication)
+0x003affa0	reviewed		vostok::animation::mixing::binary_tree_expression_simplifier::process<multiplication>
+0x003b0210	reviewed		vostok::animation::mixing::n_ary_tree_weaver::visit(animation)
+0x003b02c0	reviewed		vostok::animation::mixing::n_ary_tree_weaver::join_animations
+0x003b0410	reviewed		update_weights [n_ary_tree_weaver]
+0x003b0490	reviewed		vostok::animation::mixing::n_ary_tree_weaver::visit(multiplication)
+0x003b0540	reviewed		vostok::animation::mixing::n_ary_tree_weaver::propagate
+0x003b0620	reviewed		vostok::animation::mixing::n_ary_tree_size_calculator::visit(animation of an expression)
+0x003b0660	reviewed		vostok::animation::mixing::n_ary_tree_size_calculator::visit(weight of an expression)
+0x003b0690	reviewed		vostok::animation::mixing::n_ary_tree_size_calculator::visit(operation of an expression)
+0x003b08d0	reviewed		vostok::animation::mixing::n_ary_tree_redundant_multiplicands_detector::visit(weight)
+0x003b0910	reviewed		vostok::animation::mixing::n_ary_tree_node_constructor::visit(weight)
+0x003b0f70	reviewed		vostok::animation::mixing::animation_state::animation_state
+0x003b1740	reviewed		vostok::animation::mixing::n_ary_tree_event_iterator::n_ary_tree_event_iterator

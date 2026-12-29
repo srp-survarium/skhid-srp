@@ -17,7 +17,7 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use animation::blend::{Blend, Change};
 use animation::clip::Marks;
 use animation::events::{Due, Event, Events, Happens, Next};
-use animation::lexeme::{Asked, Interval, Lexeme, Movement, Playback, Record};
+use animation::lexeme::{Asked, Begins, Interval, Lexeme, Movement, Playback, Record};
 use animation::matrix::Matrix;
 use animation::order::{self, Comparison, Identity, Queue};
 use animation::speed::{self, Speed, Steady};
@@ -33,25 +33,25 @@ use listeners::Listeners;
 
 /// A tree of lexemes on its thread. What is found through it is a part of it, and lives as long: the tree's memory goes
 /// all at once, with the tree.
-struct Tree<'t> {
+pub(super) struct Tree<'t> {
     tree: raw::NAryTree,
     thread: PhantomData<&'t ()>,
 }
 
 /// A lexeme of a live tree.
 #[derive(Clone, Copy, PartialEq)]
-struct Node<'t>(raw::AnimationNode, PhantomData<&'t ()>);
+pub(super) struct Node<'t>(raw::AnimationNode, PhantomData<&'t ()>);
 
 /// A speed or a weight of a live tree, a change of one, or weights joined.
 #[derive(Clone, Copy, PartialEq)]
-struct SpeedNode<'t>(raw::AnimationOperand, PhantomData<&'t ()>);
+pub(super) struct SpeedNode<'t>(raw::AnimationOperand, PhantomData<&'t ()>);
 
 #[derive(Clone, Copy, PartialEq)]
-struct WeightNode<'t>(raw::AnimationOperand, PhantomData<&'t ()>);
+pub(super) struct WeightNode<'t>(raw::AnimationOperand, PhantomData<&'t ()>);
 
 /// An object of a live tree.
 #[derive(Clone, Copy)]
-struct Holder<'t>(raw::AnimatedObjectHolder, PhantomData<&'t ()>);
+pub(super) struct Holder<'t>(raw::AnimatedObjectHolder, PhantomData<&'t ()>);
 
 /// How a change goes.
 ///
@@ -60,13 +60,30 @@ struct Holder<'t>(raw::AnimatedObjectHolder, PhantomData<&'t ()>);
 unsafe fn blend(operand: raw::AnimationOperand) -> Blend {
     // SAFETY: the caller's; a change has its blend, whose fields are its class's.
     unsafe {
-        let blend = operand.blend().expect("lexemes: a change's blend");
+        read_blend(operand.blend().expect("lexemes: a change's blend"))
+    }
+}
+
+/// # Safety
+/// The blend is alive.
+pub(super) unsafe fn read_blend(blend: raw::AnimationBlend) -> Blend {
+    // SAFETY: the caller's; its fields are its class's.
+    unsafe {
         match read(blend.class()) {
             image::BLEND_AT_ONCE => Blend::Instant,
             image::BLEND_EVEN => Blend::Linear { seconds: read(blend.seconds()) },
             image::BLEND_SOFT => Blend::Soft { seconds: read(blend.seconds()), edge: read(blend.edge()) },
             class => panic!("lexemes: a blend of class {class:#x}"),
         }
+    }
+}
+
+pub(super) fn playback(word: u32) -> Playback {
+    match word {
+        0 => Playback::Repeats,
+        1 => Playback::Stays,
+        2 => Playback::Ends,
+        other => panic!("lexemes: playback {other}"),
     }
 }
 
@@ -275,6 +292,37 @@ impl<'t> Node<'t> {
         }
     }
 
+    /// A lexeme that was just laid has a reference of each of its clips.
+    ///
+    /// # Safety
+    /// Once for a new lexeme, while somebody else holds its clips.
+    pub(super) unsafe fn hold_clips(self) {
+        for at in 0..self.intervals() {
+            // SAFETY: the caller's; `release_intervals` gives the reference back.
+            unsafe {
+                let clip = self.raw_interval(at).clip().expect("lexemes: the clip of an interval");
+                AtomicU32::from_ptr(clip.references()).fetch_add(1, Ordering::AcqRel);
+            }
+        }
+    }
+
+    /// Its record begins (0x3B0F70), and holds the clip it begins with.
+    ///
+    /// # Safety
+    /// The lexeme has its record and its operands, and the record holds nothing yet.
+    pub(super) unsafe fn begin(self, begins: Begins) {
+        let state = self.state();
+        // SAFETY: the caller's. The pin takes a reference of its own, which goes with the record.
+        unsafe {
+            let clip = self.raw_interval(begins.interval).clip().expect("lexemes: the clip of an interval");
+            AtomicU32::from_ptr(clip.references()).fetch_add(1, Ordering::AcqRel);
+            raw::engine_pin_resource(Some(state.pinned()), Some(clip));
+            // what is written of its clips' events when there are none is written once, when they end (`set_events`)
+            state.set_clip_event_node(Some(self.0));
+        }
+        begins.record(self);
+    }
+
     fn next(self) -> Option<Self> {
         // SAFETY: a lexeme of a live tree; the next is one too.
         unsafe { self.0.next_animation() }.map(|next| Self(next, PhantomData))
@@ -323,12 +371,7 @@ impl Identity for Node<'_> {
 
     fn playback(self) -> Playback {
         // SAFETY: a lexeme of a live tree.
-        match unsafe { read(self.0.playback()) } {
-            0 => Playback::Repeats,
-            1 => Playback::Stays,
-            2 => Playback::Ends,
-            other => panic!("lexemes: playback {other}"),
-        }
+        playback(unsafe { read(self.0.playback()) })
     }
 
     fn intervals(self) -> u32 {
@@ -619,7 +662,7 @@ impl Node<'_> {
 }
 
 /// What somebody may hear of a lexeme, with the clip it is of.
-struct Heard(raw::HeardEventStorage);
+pub(super) struct Heard(raw::HeardEventStorage);
 
 impl Drop for Heard {
     fn drop(&mut self) {
@@ -631,7 +674,7 @@ impl Drop for Heard {
 impl<'t> Tree<'t> {
     /// # Safety
     /// The tree is alive, and nobody else's to change, while the context is.
-    unsafe fn of(_: &'t Context<'_>, tree: raw::NAryTree) -> Tree<'t> {
+    pub(super) unsafe fn of(_: &'t Context<'_>, tree: raw::NAryTree) -> Tree<'t> {
         Tree { tree, thread: PhantomData }
     }
 
@@ -947,17 +990,17 @@ pub fn forget(ctx: &Context<'_>) {
 }
 
 /// The player supplies an optional, read-only order of its objects.
-struct Rank<'t>(Option<raw::EventFunctor>, PhantomData<&'t ()>);
+pub(super) struct Rank<'t>(Option<raw::EventFunctor>, PhantomData<&'t ()>);
 
 impl Rank<'_> {
     /// # Safety
     /// The functor belongs to the caller for the comparison's duration.
-    unsafe fn of(order: Option<raw::EventFunctor>) -> Self {
+    pub(super) unsafe fn of(order: Option<raw::EventFunctor>) -> Self {
         // SAFETY: a present functor is live. An empty one has a null manager.
         Self(order.filter(|order| unsafe { read(order.manager()) != 0 }), PhantomData)
     }
 
-    fn get(&self, object: ObjectId) -> u32 {
+    pub(super) fn get(&self, object: ObjectId) -> u32 {
         match self.0 {
             // SAFETY: a nonempty object rank function, applied to a key from
             // this player's animations. Only AL belongs to its result.

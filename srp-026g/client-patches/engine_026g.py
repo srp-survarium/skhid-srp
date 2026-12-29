@@ -45,7 +45,9 @@ global symbol of its own, which the link resolves for every caller):
                `<symbol>(function, ...)` calls it at that address; nothing in
                the arena or the C and NASM files), "method" (a delegate's:
                the same, but thiscall, its first parameter the delegate's
-               object), or "arena" (a C function of the
+               object), "functor" (the same, but cdecl: the invoker of a
+               boost::function, its first parameter the functor's buffer),
+               or "arena" (a C function of the
                patch, linked by name with its cdecl prototype; va and arguments "-").
 
 fields_026g.tsv is the game's objects' fields Rust reads and writes (kind,
@@ -107,9 +109,10 @@ FIELDS = HERE / "fields_026g.tsv"
 SITES = HERE / "sites_026g.tsv"
 HEADER, INCLUDE, ASM, RUST = (HERE / f"engine_026g{suffix}" for suffix in (".h", ".inc", ".asm", ".rs"))
 RAW = HERE / "raw_026g.rs"
-CALLS = ("thunk", "stdcall", "cdecl", "thiscall", "import", "virtual", "com", "dynamic", "method", "arena")
+CALLS = ("thunk", "stdcall", "cdecl", "thiscall", "import", "virtual", "com", "dynamic", "method", "functor", "arena")
 # those at an address given at run time: their convention, and where the address is from
-GIVEN = {"dynamic": ("stdcall", "a GetProcAddress result"), "method": ("thiscall", "a delegate's method")}
+GIVEN = {"dynamic": ("stdcall", "a GetProcAddress result"), "method": ("thiscall", "a delegate's method"),
+         "functor": ("cdecl", "a functor's invoker")}
 THUNKED = ("thunk", "virtual", "com")           # the calls made through a cdecl thunk of the library
 # a COM method's va: the interface (d3d11.h's name, ID3D11DeviceContext) + its slot
 COM = re.compile(r"(I[A-Za-z0-9]+)\+(0x[0-9A-Fa-f]+|[0-9][0-9A-Fa-f]*h)")
@@ -315,7 +318,7 @@ def function(row, abi=None, inputs=None, vtables=None):
         stack = len(params) - len(registers)
         result = {None: None, "word": "EAX", "float": "ST0", "u64": "EDX:EAX"}[return_kind(ret)]
         return {"symbol": name, "va": None, "args": registers + [f"ESP+{4 * i + 4}" for i in range(stack)],
-                "params": params, "ret": ret, "cleanup": 4 * stack,
+                "params": params, "ret": ret, "cleanup": 0 if GIVEN[call][0] == "cdecl" else 4 * stack,
                 "result": result, "name": GIVEN[call][1],
                 "prototype": row["prototype"].strip(), "call": call, "vostok": vostok}
     va = number(row["va"])
