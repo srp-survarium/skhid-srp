@@ -20,7 +20,7 @@ replaced them is of two kinds, and only one of them is the goal.
 | player_icons | **screen** (below) | 1,297 lines |
 | cursor | converted panels; its tiles are drawn by `cursor.rs` | 119 |
 | login_menu | converted panels | 1,924 |
-| debug_animations | converted panels | 2,752 |
+| debug_animations | **dropped**: the game cannot show it ([why](native-ui/small-movies.md#debug_animations)) | 0 |
 | replay_player | converted panels | 8,426 |
 | main_menu | converted panels | 27,205 |
 | hud | converted panels | 45,931 |
@@ -101,11 +101,11 @@ When the last movie has its screen, `panels`, the dynamic values, the
 class library and the collector are deleted, and the view is the scene,
 the text and the painter.
 
-Order, smallest first, the lobby panel by panel: debug_animations,
-login_menu, replay_player, main_menu, hud, lobby_menu (top bar and
-status, chat, rooms, players, inventory with shop and workshop,
-character, clan, missions, results). The cursor's two panels go when
-its movie no longer needs a view.
+Order, smallest first, the lobby panel by panel: login_menu,
+replay_player, main_menu, hud, lobby_menu (top bar and status, chat,
+rooms, players, inventory with shop and workshop, character, clan,
+missions, results). The cursor's two panels go when its movie no longer
+needs a view.
 
 ## The screen's parts
 

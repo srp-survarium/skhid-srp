@@ -53,11 +53,6 @@ pub const MENU: Panel = Panel {
     ..STANDARD
 };
 
-pub const DEBUG: Panel = Panel {
-    shared: &shared(above_pointer),
-    ..STANDARD
-};
-
 fn start(u: &dyn Ui, class: Value, _: &[Value]) -> Reply {
     let timer = u.construct(u.class("Timer")?, &[Number(300.), Number(1.)])?;
     u.set(class, "_tip_interval", timer)?;
@@ -318,19 +313,6 @@ fn move_to(u: &dyn Ui, content: Value, x: f64, y: f64) -> Reply {
 }
 
 fn beside_pointer(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
-    at_pointer(u, args, Placement::Beside)
-}
-
-fn above_pointer(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
-    at_pointer(u, args, Placement::Above)
-}
-
-enum Placement {
-    Beside,
-    Above,
-}
-
-fn at_pointer(u: &dyn Ui, args: &[Value], placement: Placement) -> Reply {
     let &[_, content, stage, layer] = args else {
         return Err(Fault::Argument);
     };
@@ -340,10 +322,7 @@ fn at_pointer(u: &dyn Ui, args: &[Value], placement: Placement) -> Reply {
     let (right, bottom) = local(u, layer, stage, "stageWidth", "stageHeight")?;
     let w = number(u, content, "width")?;
     let h = number(u, content, "height")?;
-    let (mut x, mut y) = match placement {
-        Placement::Beside => (mx + 20., my + 20.),
-        Placement::Above => (mx, my - h),
-    };
+    let (mut x, mut y) = (mx + 20., my + 20.);
     if x + w > right {
         x = mx - w + 4.;
     }

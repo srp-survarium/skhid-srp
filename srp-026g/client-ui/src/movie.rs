@@ -1,4 +1,4 @@
-//! Read the eight mounted movies without changing the game's bytes.
+//! Read the mounted movies without changing the game's bytes.
 //! Keep picture data separately from the normalized display lists.
 #![forbid(unsafe_code)]
 
@@ -17,10 +17,13 @@ pub(crate) use pictures::Encoded;
 
 /// The archive name and document class are a pair. A lobby movie cannot
 /// accidentally be installed in place of a login movie or shared by cursors.
+///
+/// The game mounts one more, `debug_animations`: the network statistics of
+/// `-net_stats`, which it cannot draw (`docs/notes/native-ui/small-movies.md`).
+/// It has no view, and its file is refused like an unknown one.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum Movie {
     Cursor,
-    DebugAnimations,
     Hud,
     LobbyMenu,
     LoginMenu,
@@ -30,9 +33,8 @@ pub enum Movie {
 }
 
 impl Movie {
-    pub const ALL: [Movie; 8] = [
+    pub const ALL: [Movie; 7] = [
         Self::Cursor,
-        Self::DebugAnimations,
         Self::Hud,
         Self::LobbyMenu,
         Self::LoginMenu,
@@ -44,7 +46,6 @@ impl Movie {
     pub(crate) fn identity(self) -> (&'static str, &'static str) {
         match self {
             Self::Cursor => ("cursor", "cursor_fla.MainTimeline"),
-            Self::DebugAnimations => ("debug_animations", "debug_animations_fla.MainTimeline"),
             Self::Hud => ("hud", "HUD"),
             Self::LobbyMenu => ("lobby_menu", "LobbyMenu"),
             Self::LoginMenu => ("login_menu", "LoginMenu"),
@@ -355,6 +356,14 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mounted_path_opens_its_movie_and_the_network_statistics_are_refused() {
+        let mounted =
+            |name| Movie::from_path(format!("resources/flash_movies/{name}.swf").as_bytes());
+        assert_eq!(mounted("login_menu"), Some(Movie::LoginMenu));
+        assert_eq!(mounted("debug_animations"), None);
+    }
 
     fn sample(script: Option<&[u8]>) -> Vec<u8> {
         // FWS header, zero rectangle, 30 Hz, one frame.
