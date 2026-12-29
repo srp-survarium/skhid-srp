@@ -1,7 +1,12 @@
 //! The settings played against a small copy of the game: its two values a
 //! row, its table of presets, user.cfg, and the replies of each call as the
 //! executable and our patches send them, through `Message::parse`.
-use super::super::{call::Set, message::Message, stock};
+use super::super::{
+    call::Set,
+    keys::{self, Action},
+    message::Message,
+    stock,
+};
 use super::*;
 use crate::Value as Raw;
 use std::collections::{BTreeMap, VecDeque};
@@ -412,6 +417,13 @@ impl Play {
             Ok(Message::Settings(told)) => Event::Told(told),
             other => panic!("{path} {args:?}: {other:?}"),
         }
+    }
+
+    fn keys(&mut self, path: &str, args: &[Raw]) {
+        let Ok(Message::Keys(told)) = Message::parse(path, args) else {
+            panic!("{path} {args:?}")
+        };
+        self.settings.step(Event::KeysTold(told)).unwrap();
     }
 
     fn reply(&mut self, path: &str, args: &[Raw]) {
@@ -1244,6 +1256,100 @@ fn nothing_stands_for_a_setting_the_game_has_not_told_of() {
     let preset = Event::Choose(List::Preset, Place(1));
     assert_eq!(settings.step(preset), Err(Fault::Target));
     assert!(settings.rows().described(Tab::Graphics));
+}
+
+/// `key_bindings`: a key is a change of the Controls page like any other,
+/// and the table that is asked for a frame later does not end it.
+#[test]
+fn a_key_waits_for_apply_with_the_page() {
+    let changed = || {
+        let mut play = Play::on(Way::Inside, Tab::Controls);
+        let row = object(vec![
+            ("action_id", 4u32.into()),
+            ("group_id", 2u32.into()),
+            ("type", 1u32.into()),
+            ("label", "Jump".into()),
+        ]);
+        play.keys("set_keybindings", &[Raw::List(vec![row])]);
+        play.keys("set_keybind", &[4u32.into(), "Space".into(), true.into()]);
+        let nothing = play
+            .settings
+            .step(Event::Keys(keys::Event::PressRow(Action(4))));
+        assert_eq!(nothing, Ok(vec![]));
+        let asks = Ok(vec![Call::Ask(Question::Keys)]);
+        assert_eq!(play.settings.step(Event::Enter(Page::Bindings)), asks);
+        play.keys("srp_keys", &[TABLE.into()]);
+        assert_eq!(play.settings.step(Event::Frame), Ok(vec![]));
+        assert!(!play.settings.changed());
+        let wait = play
+            .settings
+            .step(Event::Keys(keys::Event::PressRow(Action(4))));
+        assert_eq!(wait, Ok(vec![Call::WaitForKey(Action(4))]));
+        // Esc is the game's while it waits, and it ends the wait itself.
+        assert_eq!(play.settings.step(Event::Back), Ok(vec![]));
+        assert_eq!(play.settings.window(), Window::Open(Page::Bindings));
+        play.keys("set_keybind", &[4u32.into(), "G".into(), false.into()]);
+        play.keys("end_keybind", &[]);
+        assert_eq!(play.settings.step(Event::Frame), asks);
+        play.keys("srp_keys", &[TABLE.into()]);
+        assert_eq!(play.settings.step(Event::Frame), Ok(vec![]));
+        assert!(play.settings.changed());
+        assert_eq!(play.settings.step(Event::Back), Ok(vec![]));
+        assert_eq!(play.settings.window(), Window::Open(Page::Controls));
+        play
+    };
+    let key = |play: &Play| {
+        let mut rows = play.settings.keys().group(keys::Group::Match);
+        rows.next().unwrap().key().to_owned()
+    };
+    let mut play = changed();
+    assert_eq!(play.does(Event::Apply), ["accept_changes 1"]);
+    assert!(!play.settings.changed());
+    assert_eq!(key(&play), "G");
+    let mut play = changed();
+    assert_eq!(play.does(Event::Cancel), ["cancel_changes 1"]);
+    assert!(!play.settings.changed());
+    assert_eq!(key(&play), "Space");
+    let mut play = changed();
+    play.does(Event::Tab(Tab::Sound));
+    assert_eq!(
+        play.does(Event::Answer(Verdict::Yes))[0],
+        "accept_changes 1"
+    );
+    assert_eq!(key(&play), "G");
+}
+
+const TABLE: &str = "K\tkSPACE\t57\tSpace\nK\tkG\t34\tG\nA\t4\tkSPACE\n\
+    T\thold\t(hold)\nT\tmove\tFrom %s?\nT\tkey\tHold %s\nH\t32\t\t1\n";
+
+#[test]
+fn a_hold_is_a_change_of_the_page_and_its_wait_ends_with_the_window() {
+    let mut play = Play::on(Way::Inside, Tab::Controls);
+    play.settings.step(Event::Enter(Page::Bindings)).unwrap();
+    play.keys("srp_keys", &[format!("{TABLE}P\nW\t32\n").into()]);
+    assert!(play.settings.changed());
+    let stop = Ok(vec![Call::StopHoldWait]);
+    assert_eq!(play.settings.step(Event::Back), stop);
+    assert_eq!(play.settings.window(), Window::Open(Page::Controls));
+    // The game closes the whole menu over the window.
+    play.settings.step(Event::Enter(Page::Bindings)).unwrap();
+    play.keys("srp_keys", &[format!("{TABLE}P\nW\t32\n").into()]);
+    assert_eq!(play.settings.step(Event::Told(Told::Show(false))), stop);
+    let asking = Window::Asking {
+        page: Tab::Controls,
+        then: Then::Close,
+    };
+    assert_eq!(play.settings.window(), asking);
+    play.does(Event::Answer(Verdict::No));
+    assert!(!play.settings.changed());
+    // A question over the window goes before the window does.
+    play.does(Event::Told(Told::Show(true)));
+    play.settings.step(Event::Enter(Page::Bindings)).unwrap();
+    play.keys("srp_keys", &[format!("{TABLE}C\t32\t34\t4\n").into()]);
+    assert_eq!(play.settings.step(Event::Back), Ok(vec![]));
+    assert_eq!(play.settings.window(), Window::Open(Page::Bindings));
+    assert_eq!(play.settings.step(Event::Back), Ok(vec![]));
+    assert_eq!(play.settings.window(), Window::Open(Page::Controls));
 }
 
 /// A menu that only runs beside the game's own has no functions to call.

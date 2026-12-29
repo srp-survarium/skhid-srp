@@ -240,7 +240,7 @@ or a line end. Unknown lines do not occur.
 
 | Line | Meaning |
 | --- | --- |
-| `K name code text` | A key of the binder: "kSPACE", 57, "Space". Mouse codes are above 255, Esc is 1 |
+| `K name code text` | A key of the binder: "kSPACE", 57, "Space". Mouse codes are above 255, Esc is 1. The game's table has some names twice, and the first counts. Two keys can have one text |
 | `A action name` | A match, lobby or chat row's key by name, "" none |
 | `T hold text`, `T move text`, `T key text` | "(hold)", the question before a hold is moved (`%s` the other action), "Hold %s" |
 | `P` | The holds wait for Apply |
@@ -635,6 +635,9 @@ state beside the model's:
 | `settings.rs` | the window: page, what a page opened, the question; one `step` from an event to the calls it makes |
 | `settings/draft.rs` | a saved value and the one shown |
 | `settings/rows.rs`, `settings/options.rs` | each row and setting from "not told yet" on, Apply, Cancel, restart |
+| `keys.rs` | the actions with their keys, saved or given; what the window waits for, a question among it; kinds, holds, shared and refused keys |
+| `keys/table.rs` | the parse of `srp_keys` |
+| `keys/board.rs` | the places of the drawn keys, the columns, the unit, every part's place in the window |
 
 No typed state yet: message boxes and the Esc menu (M2), the weapon preview's
 view (M14).
@@ -694,6 +697,12 @@ on purpose; the screen follows the panels here:
 
 - `set_labels` keeps the selected tab (the movie went to the first).
 - `set_values` and `set_value` install only the rows they name.
+- The panels lose a key that waits for Apply. `set_keybind(.., false)` marks
+  the Bindings window as changed, and the `srp_keys` answer a frame later
+  marks it unchanged when no hold waits (`menu.rs` `set_keybind`,
+  `set_binding_keys`): Apply goes off again. The ActionScript counted the two
+  apart. The screen keeps them apart too, so a comparison shows Apply on where
+  the panels have it off. Read in the source, not tried.
 - An answer with the same saved value keeps the player's pick in a check box,
   a list, a picker and the language. Our sliders and the lock of the vertical
   one still go back to the saved value at every answer, in the panels too.
@@ -782,6 +791,12 @@ The points under "To decide" need an answer before M2. The first is one line
 of M3 either way.
 
 Written, and used by nothing yet: M1 but for the comparison's game with
-replies, and M3. `settings/tests.rs` has a small copy of the game that answers
+replies, M3, and M11. `settings/tests.rs` has a small copy of the game that answers
 every call of the settings as the executable and our patches do, with all four
-tabs' rows: the comparison's game can be made from it.
+tabs' rows: the comparison's game can be made from it. `keys/tests.rs` has the
+same for the keys, with `rows.py`'s real rows.
+
+For M12: keys that are bound and not drawn stand in the order of the binder's
+table (`Keys::strays`), three in a row under the mouse. The movie took them
+from an Object, in no order of its own. The pointer over a chip or a row, the
+colours and the text sizes are the picture's.

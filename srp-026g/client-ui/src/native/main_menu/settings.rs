@@ -7,7 +7,8 @@
 #![forbid(unsafe_code)]
 use super::{
     call::{Call, Question, Took},
-    message::Told,
+    keys::{self, Keys, Wait},
+    message::{KeysTold, Told},
     ours::{self, List as Ours, Name, Occlusion, RenderScale, Switch},
     scale::{Closed, Place, Steps, closed},
     stock::{Antialiasing, Check, Lighting, List, PostProcess, Preset, Slider, Tab, Value},
@@ -82,10 +83,15 @@ pub(super) enum Verdict {
 #[derive(Clone, PartialEq, Debug)]
 pub(super) enum Event {
     Told(Told),
+    KeysTold(KeysTold),
     Took(Took),
+    /// The movie's next frame.
+    Frame,
     Tab(Tab),
     /// A page's button for what it opens over itself.
     Enter(Page),
+    /// What the player does in the Bindings window.
+    Keys(keys::Event),
     /// Esc, or the close button of what a page opened: one step back.
     Back,
     /// The window's own close button.
@@ -127,6 +133,7 @@ pub(super) struct Settings {
     window: Window,
     rows: Rows,
     options: Options,
+    keys: Keys,
     hud_texts: Option<HudTexts>,
     weapon_texts: Option<WeaponTexts>,
     /// The test's button as it reads now. Without the voice library the
@@ -149,10 +156,11 @@ impl Settings {
     /// The game has loaded the movie: the first page is there from now on,
     /// though nothing shows it yet.
     pub fn new() -> (Self, Vec<Call>) {
-        let mut settings = Self {
+        let settings = Self {
             window: Window::Hidden(Tab::Gameplay),
             rows: Rows::new(),
             options: Options::new(),
+            keys: Keys::new(),
             hud_texts: None,
             weapon_texts: None,
             microphone_test: None,
@@ -187,6 +195,10 @@ impl Settings {
         &self.options
     }
 
+    pub fn keys(&self) -> &Keys {
+        &self.keys
+    }
+
     pub fn hud_texts(&self) -> Option<&HudTexts> {
         self.hud_texts.as_ref()
     }
@@ -202,6 +214,7 @@ impl Settings {
     /// Whether something waits for Apply.
     pub fn changed(&self) -> bool {
         self.rows.changed()
+            || self.keys.changed()
             || Tab::ALL
                 .iter()
                 .any(|&tab| self.options.changed(on_page(tab)))
@@ -323,26 +336,27 @@ impl Settings {
     pub fn step(&mut self, event: Event) -> Reply<Vec<Call>> {
         Ok(match event {
             Event::Told(told) => self.told(told)?,
+            Event::KeysTold(told) => {
+                self.keys.told(told)?;
+                vec![]
+            }
+            Event::Frame => {
+                let open = self.window == Window::Open(Page::Bindings);
+                let asks = open && self.keys.frame();
+                let table = asks.then_some(Call::Ask(Question::Keys));
+                table.into_iter().collect()
+            }
             Event::Took(took) => {
                 self.rows.took(took)?;
                 vec![]
             }
             Event::Tab(tab) => self.choose_tab(tab),
-            Event::Enter(page) => {
-                if self.window == Window::Open(Page::of(page.tab())) {
-                    self.window = Window::Open(page);
-                }
-                vec![]
-            }
-            Event::Back => match self.window {
-                Window::Hidden(_) => vec![],
-                Window::Asking { .. } => self.answer(Verdict::Stay),
-                Window::Open(page) if page == Page::of(page.tab()) => self.close(),
-                Window::Open(page) => {
-                    self.window = Window::Open(Page::of(page.tab()));
-                    vec![]
-                }
+            Event::Enter(page) => self.enter(page),
+            Event::Keys(event) => match self.window {
+                Window::Open(Page::Bindings) => self.keys.step(event),
+                Window::Open(_) | Window::Hidden(_) | Window::Asking { .. } => vec![],
             },
+            Event::Back => self.back(),
             Event::Close => self.close(),
             Event::Apply => self.apply(),
             Event::Cancel => self.cancel(),
@@ -427,11 +441,38 @@ impl Settings {
             .collect()
     }
 
-    /// A page comes up without a question in the way.
-    fn show(&mut self, tab: Tab) -> Vec<Call> {
+    /// A page comes up: the game hears which, and then its questions.
+    fn show(&self, tab: Tab) -> Vec<Call> {
         let mut calls = vec![Call::Page(tab)];
         calls.extend(self.ask(tab));
         calls
+    }
+
+    fn enter(&mut self, page: Page) -> Vec<Call> {
+        if self.window != Window::Open(Page::of(page.tab())) {
+            return vec![];
+        }
+        self.window = Window::Open(page);
+        // The keys may have changed since the window was last open.
+        let table = (page == Page::Bindings).then_some(Call::Ask(Question::Keys));
+        table.into_iter().collect()
+    }
+
+    fn back(&mut self) -> Vec<Call> {
+        match (self.window, self.keys.wait()) {
+            (Window::Hidden(_), _) => vec![],
+            (Window::Asking { .. }, _) => self.answer(Verdict::Stay),
+            // A box over the window goes first. The one that asks for a key
+            // is the game's to close: Esc is a key to it.
+            (Window::Open(Page::Bindings), Wait::Key(_) | Wait::Move(_) | Wait::Conflict(_)) => {
+                self.keys.step(keys::Event::Dismiss)
+            }
+            (Window::Open(page), _) if page == Page::of(page.tab()) => self.close(),
+            (Window::Open(page), _) => {
+                self.window = Window::Open(Page::of(page.tab()));
+                self.keys.close().into_iter().collect()
+            }
+        }
     }
 
     fn choose_tab(&mut self, tab: Tab) -> Vec<Call> {
@@ -466,9 +507,10 @@ impl Settings {
         } else {
             Window::Hidden(page)
         };
-        // A test does not go on unseen.
+        // Neither a wait for a key nor a microphone test goes on unseen.
         let test = self.microphone_test.as_ref();
-        test.map(|_| Call::StopMicrophoneTest).into_iter().collect()
+        let test = test.map(|_| Call::StopMicrophoneTest);
+        self.keys.close().into_iter().chain(test).collect()
     }
 
     fn apply(&mut self) -> Vec<Call> {
@@ -493,9 +535,11 @@ impl Settings {
         calls
     }
 
-    /// The game saves the page's own rows, which show what it will answer.
+    /// The game saves the page's own rows, which show what it will answer,
+    /// and with any page the keys.
     fn accept(&mut self, tab: Tab) -> Call {
         self.rows.accept(tab);
+        self.keys.accept();
         Call::Accept(tab)
     }
 
@@ -504,6 +548,7 @@ impl Settings {
     fn put_back(&mut self, tab: Tab) -> Option<Call> {
         self.rows.cancel(tab);
         self.options.cancel(on_page(tab));
+        self.keys.cancel();
         // The device in use may be one that was only picked.
         let list = self.options.microphone.as_ref();
         list.map(|_| Call::UseMicrophone(None))
