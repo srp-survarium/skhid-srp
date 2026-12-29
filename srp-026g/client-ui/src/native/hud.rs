@@ -41,7 +41,8 @@ mod warning;
 mod weapon;
 
 use crate::Value;
-use crate::ui::{Scene, Screen};
+use crate::native::game::Sound;
+use crate::ui::{Scene, Screen, Told};
 use crosshair::Crosshair;
 use effects::Effects;
 use frame::{Frame, Interface, Look};
@@ -49,7 +50,7 @@ use maps::Maps;
 use message::Message;
 use modes::{Effect, Event, Modes, Part};
 use player::Player;
-use request::{Request, Sound};
+use request::Request;
 use shades::Shades;
 use status::Status;
 use ui_model::{Fault, Reply};
@@ -114,7 +115,7 @@ impl Hud {
                     self.change(scene, self.frame.interface().force(forced))?;
                 }
                 Effect::FreezeSound => {
-                    Unwritten::Requests.take(Request::Play(Sound::Frozen))?;
+                    self.ask(scene, Request::Play(Sound::Frozen))?;
                 }
             }
         }
@@ -147,6 +148,21 @@ impl Hud {
             Part::Said => Unwritten::Notices.take(modes.said()),
             Part::FreezeMessage => Unwritten::Notices.take(modes.mode()),
         }
+    }
+
+    /// Asks the game, and applies what it tells the HUD meanwhile.
+    fn ask(&mut self, scene: &Scene<'_>, request: Request) -> Reply<()> {
+        scene
+            .ask(request.name(), &request.arguments())
+            .hear(|told| self.told(scene, told).map(drop))
+    }
+
+    fn told(&mut self, scene: &Scene<'_>, told: Told<'_>) -> Reply<Value> {
+        let message = match told {
+            Told::Call(path, args) => Message::parse(path, args)?,
+            Told::Set(path, value) => Message::parse_field(path, value)?,
+        };
+        self.handle(scene, message)
     }
 
     fn handle(&mut self, scene: &Scene<'_>, message: Message) -> Reply<Value> {
@@ -271,12 +287,11 @@ impl Hud {
 
 impl Screen for Hud {
     fn call(&mut self, scene: &Scene<'_>, path: &str, args: &[Value]) -> Reply<Value> {
-        self.handle(scene, Message::parse(path, args)?)
+        self.told(scene, Told::Call(path, args))
     }
 
     fn set(&mut self, scene: &Scene<'_>, path: &str, value: &Value) -> Reply<()> {
-        self.handle(scene, Message::parse_field(path, value)?)
-            .map(drop)
+        self.told(scene, Told::Set(path, value)).map(drop)
     }
 
     fn resize(&mut self, scene: &Scene<'_>) -> Reply<()> {

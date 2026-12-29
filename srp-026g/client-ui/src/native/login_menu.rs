@@ -118,11 +118,9 @@ impl Login {
     /// Asks the game, and applies what it tells the movie meanwhile.
     fn ask(&mut self, scene: &Scene<'_>, request: Request) -> Reply<()> {
         let name = request.name();
-        let answer = scene.ask(name, &request.arguments());
-        for told in answer.told() {
-            self.told(scene, Message::parse(told?)?)?;
-        }
-        Ok(())
+        scene
+            .ask(name, &request.arguments())
+            .hear(|told| self.told(scene, Message::parse(told)?))
     }
 
     fn told(&mut self, scene: &Scene<'_>, message: Message) -> Reply<()> {

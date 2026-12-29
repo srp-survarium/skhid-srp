@@ -1,9 +1,11 @@
 //! Making a room: what is chosen for it, what it still lacks, and the
 //! request it makes.
-use super::fields::{number, read};
+use super::super::ranking::Row;
+use super::super::wire::digits;
+use super::action::{Crowd, NewRoom};
+use super::fields::read;
 use super::pool::{Entry, NAMED, Pool, Tile, TileId, TileSet};
 use super::terms::{LevelId, Mode, ModeSet, TeamSize, Version, Weather};
-use super::wire::{Create, Row};
 use std::fmt;
 use ui_model::rooms::Pin;
 use ui_model::{Fault, Reply};
@@ -71,9 +73,9 @@ struct Made {
 const CHUNK: usize = 16;
 
 impl LastRoom {
-    pub(super) fn parse(head: &str, rows: &[Row<'_>]) -> Reply<Self> {
-        let chunk = |(at, row): (usize, &Row<'_>)| {
-            read(row.text, "E;", |f| {
+    pub(super) fn parse(head: &str, rows: &[Row]) -> Reply<Self> {
+        let chunk = |(at, row): (usize, &Row)| {
+            read(&row.line, "E;", |f| {
                 f.known(at)?;
                 f.number()
             })
@@ -93,7 +95,7 @@ impl LastRoom {
                 "" => ModeSet::default(),
                 modes => modes
                     .split(',')
-                    .map(|mode| Mode::of(number(mode)?).ok_or(Fault::Argument))
+                    .map(|mode| Mode::of(digits(mode)?).ok_or(Fault::Argument))
                     .collect::<Reply<_>>()?,
             };
             let pin = f.text()?;
@@ -364,19 +366,34 @@ impl<'a> Form<'a> {
     }
 
     pub fn missing(&self) -> Option<Missing> {
+        self.create().err()
+    }
+
+    /// The room as the server is asked for it.
+    pub fn create(&self) -> Result<NewRoom, Missing> {
         if !self.pool.modes().iter().any(|&mode| self.has_mode(mode)) {
-            return Some(Missing::Mode);
+            return Err(Missing::Mode);
         }
-        if self.chosen().next().is_none() {
-            return Some(Missing::Map);
+        // The pool offers no more than `NAMED`.
+        let maps: Vec<u16> = self.chosen().map(|(index, ..)| index as u16).collect();
+        if maps.is_empty() {
+            return Err(Missing::Map);
         }
+        let crowd = self.crowd()?;
+        Ok(NewRoom { crowd, maps })
+    }
+
+    fn crowd(&self) -> Result<Crowd, Missing> {
         let Settings { pin, bots, .. } = self.settings;
-        match pin.pin() {
-            Some(_) => None,
-            // Anyone may join a room with bots.
-            None if pin.is_empty() && bots.is_some() => None,
-            None if pin.is_empty() => Some(Missing::Pin),
-            None => Some(Missing::PinDigits),
+        match (pin.pin(), bots) {
+            (None, _) if !pin.is_empty() => Err(Missing::PinDigits),
+            (pin, Some(size)) => Ok(Crowd::WithBots {
+                pin,
+                size,
+                version: self.version(),
+            }),
+            (Some(pin), None) => Ok(Crowd::Players(pin)),
+            (None, None) => Err(Missing::Pin),
         }
     }
 
@@ -449,37 +466,12 @@ impl<'a> Form<'a> {
         }
         kept
     }
-
-    /// `S1C;<P or B><PIN>;<entries>`, and with bots `;<size>[;<version>]`.
-    /// An entry is a bit, four to a hex digit, the first the lowest.
-    pub fn create(&self) -> Create {
-        let mut entries = Vec::new();
-        for (index, _, _) in self.chosen() {
-            entries.resize(entries.len().max(index / 4 + 1), 0u32);
-            entries[index / 4] |= 1 << (index % 4);
-        }
-        let Settings { pin, bots, .. } = self.settings;
-        let door = if bots.is_some() { 'B' } else { 'P' };
-        let mut text = format!("S1C;{door}{};", pin.text());
-        text.extend(
-            entries
-                .iter()
-                .filter_map(|&digit| char::from_digit(digit, 16)),
-        );
-        if let Some(size) = bots {
-            text.push_str(&format!(";{}", size.get()));
-        }
-        if let Some(version) = self.version() {
-            text.push_str(&format!(";{}", version.mode().number()));
-        }
-        Create(text)
-    }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::message::{Answer, tests::*};
     use super::super::pool::tests::pool;
-    use super::super::wire::{Answer, tests::*};
     use super::*;
 
     const FORM: u32 = 2_060_000_009;
@@ -513,7 +505,7 @@ mod tests {
     }
 
     fn text(form: Form<'_>) -> String {
-        form.create().0
+        form.create().unwrap().text()
     }
 
     #[test]

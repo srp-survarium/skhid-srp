@@ -751,8 +751,9 @@ place for every part. `hud/unwritten.rs` lists what is missing.
   changes (the key, Tab, the kits, the chat, a mode's word, a new match). The bar
   asks `interface().bar()` there and the chat `interface().holds_chat()`, in the
   place of `Unwritten::HeldParts`.
-- **What it asks of the game** is a `Request` (`hud/request.rs`). They end at
-  `Unwritten::Requests` until a screen can ask. Freeze Tag's sound waits there.
+- **What it asks of the game** is a `Request` (`hud/request.rs`), sent by
+  `Hud::ask`, which also applies what the game tells the HUD meanwhile. Sounds
+  are `native/game.rs`'s.
 - **Values two parts have in common:** `hud/ids.rs` (places, teams, kits, items,
   cells), `hud/read.rs` (every reader of the game's values) and `maps::Spot`, for
   the modes too. `modes/values.rs` has only what no other part has: goals, sets

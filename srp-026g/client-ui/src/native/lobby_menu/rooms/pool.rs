@@ -1,12 +1,16 @@
 //! The maps: those a private room may hold, and those only shown on an open
 //! room's card.
-use super::fields::{number, read};
+use super::super::ranking::Row;
+use super::super::wire::digits;
+use super::fields::read;
 use super::terms::{LevelId, MapId, Mode, TeamSize, Weather};
-use super::wire::Row;
 use ui_model::{Fault, Reply};
 
 /// The entries a create can name, one bit each.
 pub(super) const NAMED: usize = 512;
+
+/// The addresses a pool's pages have.
+pub(super) const PAGES: usize = 20;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Entry {
@@ -52,16 +56,16 @@ fn sizes(text: &str) -> Reply<Vec<TeamSize>> {
         return Ok(Vec::new());
     }
     text.split('.')
-        .map(|size| number(size).map(TeamSize::new))
+        .map(|size| digits(size).map(TeamSize::new))
         .collect()
 }
 
 impl Page {
-    pub(super) fn parse(page: u32, head: &str, rows: &[Row<'_>]) -> Reply<Self> {
+    pub(super) fn parse(page: u32, head: &str, rows: &[Row]) -> Reply<Self> {
         let entries = rows
             .iter()
             .map(|row| {
-                read(row.text, "", |f| {
+                read(&row.line, "", |f| {
                     let index = f.number()?;
                     let entry = Entry {
                         map: f.a_map()?,
@@ -88,7 +92,7 @@ impl Page {
             sizes(f.text()?)?;
             let alone = match f.text()? {
                 "" => None,
-                players => Some(number(players)?),
+                players => Some(digits(players)?),
             };
             Ok(Self {
                 number: page as usize,
@@ -247,12 +251,10 @@ pub(super) enum Loaded {
 
 impl Loading {
     pub fn take(&mut self, page: Page) -> Loaded {
-        /// The addresses a pool's pages have.
-        const MOST: usize = 20;
         let at = page.number;
         let mut answer = Loaded::Part;
         if at == 0 {
-            let pages = page.pages().min(MOST);
+            let pages = page.pages().min(PAGES);
             *self = Self::Pages(vec![None; pages]);
             answer = Loaded::Ask(1..pages as u8);
         }
@@ -283,7 +285,7 @@ impl Loading {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use super::super::wire::{Answer, tests::*};
+    use super::super::message::{Answer, tests::*};
     use super::*;
 
     pub const PLACE: u32 = 2_060_000_010;

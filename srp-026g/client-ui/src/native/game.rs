@@ -7,12 +7,27 @@ use crate::Value;
 /// holds that (`src/game`, `src/login.rs`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
+#[allow(dead_code, reason = "the parts of the lobby and the HUD in work")]
 pub(super) enum Sound {
     Click = 0,
     Hover = 1,
+    PlayPressed = 2,
+    PlayReleased = 3,
     Type = 4,
+    ChatLine = 5,
+    Invitation = 6,
     Erase = 8,
+    DrawerOut = 9,
+    DrawerIn = 10,
+    /// Freeze Tag: the viewed player froze.
+    Frozen = 12,
+    /// A dialog opens.
     Message = 13,
+    PerkMoved = 14,
+    MatchFound = 15,
+    SquadPanel = 16,
+    MissionsPanel = 17,
+    SignedIn = 18,
 }
 
 impl Sound {
@@ -26,11 +41,21 @@ impl Sound {
 /// The pointer's picture, by its frame in the cursor's movie.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[repr(u8)]
+#[allow(dead_code, reason = "the parts of the lobby in work")]
 pub(super) enum Cursor {
     #[default]
     Arrow = 1,
     Button = 2,
+    OpenHand = 3,
+    Grab = 4,
+    Rotate = 5,
     IBeam = 6,
+    Move = 7,
+    ResizeRight = 8,
+    ResizeLeft = 9,
+    Add = 10,
+    Remove = 11,
+    Wait = 12,
 }
 
 impl Cursor {

@@ -5,26 +5,29 @@ use super::modes::tests::calls;
 use super::read::testing::numbers;
 use super::unwritten::{Unwritten, told};
 use crate::{Callbacks, Movie, Stage, Value, Viewport, support};
-use Unwritten::{
-    Chat, HeldParts, MatchBar, ModeMarks, ModeRows, ModeTabList, Notices, Prompt, Requests,
-};
-use std::time::Duration;
+use Unwritten::{Chat, HeldParts, MatchBar, ModeMarks, ModeRows, ModeTabList, Notices, Prompt};
+use std::{cell::RefCell, rc::Rc, time::Duration};
 
-struct Silent;
+/// What the HUD asked of the game, which answers nothing.
+#[derive(Clone, Default)]
+struct Asked(Rc<RefCell<Vec<(String, Vec<Value>)>>>);
 
-impl Callbacks for Silent {
-    fn call(&self, _: &str, _: &[Value]) -> Value {
+impl Callbacks for Asked {
+    fn call(&self, name: &str, args: &[Value]) -> Value {
+        self.0.borrow_mut().push((name.to_owned(), args.to_vec()));
         Value::Undefined
     }
 }
 
-struct Game(Stage);
+struct Game(Stage, Asked);
 
 impl Game {
     fn open() -> Self {
         let bytes = &support::live_movies(&[Movie::Hud])[&Movie::Hud];
         let size = Viewport::new(1280, 720).unwrap();
-        Self(Stage::open_in_work(Movie::Hud, bytes, size, Silent).unwrap())
+        let asked = Asked::default();
+        let stage = Stage::open_in_work(Movie::Hud, bytes, size, asked.clone()).unwrap();
+        Self(stage, asked)
     }
 
     /// The missing parts it reached and what each was told.
@@ -104,9 +107,10 @@ fn a_freeze_asks_for_its_sound_and_a_rounds_end_draws_its_black() {
     game.start(12.);
     let frozen = [1., 0., 0., 0., 4000., 120_000., 0.];
     let told = game.tell("freeze_tag_update", numbers(&frozen));
-    assert_eq!(parts(&told), [Requests, Prompt]);
-    assert_eq!(told[0].1, "Play(Frozen)");
-    assert!(told[1].1.contains("alone: Millis(120000)"), "{told:?}");
+    assert_eq!(parts(&told), [Prompt]);
+    let sound = vec![Value::Number(12.)];
+    assert_eq!(game.1.0.take(), [("sound_play".to_owned(), sound)]);
+    assert!(told[0].1.contains("alone: Millis(120000)"), "{told:?}");
     let half = [0., 0., 7., 500., 4000., 0., 1000.];
     let told = game.tell("freeze_tag_update", numbers(&half));
     assert!(told.contains(&(Notices, "0.5".into())), "{told:?}");

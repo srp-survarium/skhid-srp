@@ -50,8 +50,6 @@ unwritten! {
     // Of the parts a mode's hold keeps, the bar shows the time alone and
     // the chat holds its lines.
     HeldParts "HM7" in MatchBar Chat;
-    // What the HUD asks of the game (`request.rs`): a screen cannot ask yet.
-    Requests "HM4" in;
 }
 
 impl Unwritten {

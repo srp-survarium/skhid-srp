@@ -9,28 +9,31 @@ pub(crate) use display::scene::{
 pub(crate) use input::{Act, Input, Stroke, Touch};
 pub(crate) use text::{Edited, Face, Height, Letters, Lines, Selection};
 
-/// What the game does to a movie, by a path under its root.
+/// What the game does to a movie, by a path under its root. An array the
+/// game only gave members to is the object it is read as.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Told<'a> {
     Call(&'a str, &'a [crate::Value]),
     Set(&'a str, &'a crate::Value),
 }
 
-impl<'a> Told<'a> {
-    fn new(request: &Request<'a>) -> Option<Self> {
-        match *request {
-            Request::Invoke(path, payload) => Some(Self::Call(path.name(), payload.values())),
-            Request::Set(path, payload) => match payload.values() {
-                [value] => Some(Self::Set(path.name(), value)),
-                _ => None,
-            },
-            _ => None,
-        }
-    }
-
-    /// What the game told the movie while it answered a call of it.
-    pub fn of(reply: &'a crate::Reply) -> Option<Self> {
-        Self::new(&reply.request().ok()?)
+impl Told<'_> {
+    /// `None` for a request that tells the movie nothing.
+    pub(super) fn hear<T>(
+        request: &Request<'_>,
+        hear: impl FnOnce(Told<'_>) -> Reply<T>,
+    ) -> Option<Reply<T>> {
+        let (Request::Invoke(path, payload) | Request::Set(path, payload)) = request else {
+            return None;
+        };
+        let Some(values) = payload.records() else {
+            return Some(Err(Fault::Argument));
+        };
+        Some(match (request, &*values) {
+            (Request::Invoke(..), args) => hear(Told::Call(path.name(), args)),
+            (_, [value]) => hear(Told::Set(path.name(), value)),
+            _ => Err(Fault::Argument),
+        })
     }
 }
 
@@ -137,13 +140,17 @@ impl View {
         if matches!(request, Request::CanCopy | Request::CanPaste) {
             return None;
         }
-        self.screen(|screen, scene| match (Told::new(request), request) {
-            (Some(Told::Call(path, args)), _) => screen.call(scene, path, args),
-            (Some(Told::Set(path, value)), _) => screen
-                .set(scene, path, value)
-                .map(|()| crate::Value::Undefined),
-            (None, Request::Get(path)) => screen.get(path.name()),
-            _ => Err(Fault::Target),
+        self.screen(|screen, scene| {
+            if let Request::Get(path) = request {
+                return screen.get(path.name());
+            }
+            Told::hear(request, |told| match told {
+                Told::Call(path, args) => screen.call(scene, path, args),
+                Told::Set(path, value) => screen
+                    .set(scene, path, value)
+                    .map(|()| crate::Value::Undefined),
+            })
+            .unwrap_or(Err(Fault::Target))
         })
     }
 

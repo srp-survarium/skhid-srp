@@ -11,13 +11,14 @@ pub(crate) struct Answer {
 }
 
 impl Answer {
-    /// In the order the game made them. The screen reads them with the
-    /// parser of its ordinary calls and applies them itself: nothing is
-    /// delivered into a screen that is running.
-    pub fn told(&self) -> impl Iterator<Item = Reply<Told<'_>>> {
-        self.replies
-            .iter()
-            .map(|reply| Told::of(reply).ok_or(Fault::Target))
+    /// Hands on what the game told the movie, in its order. The screen reads
+    /// it with the parser of its ordinary calls and applies it itself:
+    /// nothing is delivered into a screen that is running.
+    pub fn hear(&self, mut hear: impl FnMut(Told<'_>) -> Reply<()>) -> Reply<()> {
+        self.replies.iter().try_for_each(|reply| {
+            let request = reply.request().map_err(|_| Fault::Target)?;
+            Told::hear(&request, &mut hear).unwrap_or(Err(Fault::Target))
+        })
     }
 }
 

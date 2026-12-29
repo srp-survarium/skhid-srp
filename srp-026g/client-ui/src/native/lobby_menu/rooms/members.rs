@@ -1,7 +1,8 @@
 //! Who is in a room.
+use super::super::ids::AccountId;
+use super::super::ranking::Row;
 use super::fields::{Fields, read};
-use super::terms::{AccountId, Fit, Grade, SquadMark};
-use super::wire::Row;
+use super::terms::{Fit, Grade, SquadMark};
 use ui_model::rooms::Key;
 use ui_model::{Fault, Reply};
 
@@ -60,7 +61,7 @@ pub(crate) struct Members {
 impl Members {
     /// `S1;G;<key>;<members>`, then two rows a member: its facts, and its
     /// name alone.
-    pub(super) fn parse(head: &str, rows: &[Row<'_>]) -> Reply<Self> {
+    pub(super) fn parse(head: &str, rows: &[Row]) -> Reply<Self> {
         let (key, count) = read(head, "S1;G;", |f| Ok((f.key()?, f.number::<usize>()?)))?;
         let (pairs, []) = rows.as_chunks::<2>() else {
             return Err(Fault::Argument);
@@ -68,14 +69,14 @@ impl Members {
         if pairs.len() != count || count > MOST {
             return Err(Fault::Argument);
         }
-        let member = |(place, [facts, name]): (usize, &[Row<'_>; 2])| {
-            read(facts.text, "P;", |fields| {
+        let member = |(place, [facts, name]): (usize, &[Row; 2])| {
+            read(&facts.line, "P;", |fields| {
                 let mut member = Member::parse(place, fields)?;
                 // Its side was here. It is told to nobody since 2026-11-13.
                 fields.known(0)?;
                 let account = fields.account()?;
                 member.squad = SquadMark::of(fields.number()?)?;
-                member.name = name.text.to_owned();
+                member.name = name.line.clone();
                 Ok(Listed { member, account })
             })
         };
@@ -96,7 +97,7 @@ impl Members {
 
 #[cfg(test)]
 mod tests {
-    use super::super::wire::{Answer, tests::parse};
+    use super::super::message::{Answer, tests::parse};
     use super::*;
 
     const PLACE: u32 = 2_060_300_000;
@@ -128,7 +129,7 @@ mod tests {
                 squad: SquadMark::of(2).unwrap(),
                 name: "a;b".to_owned(),
             },
-            account: AccountId::new(5),
+            account: AccountId(5),
         };
         assert_eq!(told.at(Place(0)), Some(&first));
         let bob = told.at(Place(1)).unwrap();

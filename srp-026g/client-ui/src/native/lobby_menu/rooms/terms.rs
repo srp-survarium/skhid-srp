@@ -1,5 +1,6 @@
 //! The words of the rooms: the closed sets and counts their rows are made of
 //! (`crates/survarium/src/v026g/lobby/rooms.rs` writes them).
+use super::super::ids::{AccountId, Faction};
 use super::fields::Fields;
 use std::fmt;
 use std::num::NonZeroU8;
@@ -195,26 +196,10 @@ impl Version {
     }
 }
 
-/// Who may meet in Faction Wars.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Faction {
-    Scavengers = 1,
-    BlackMarket = 2,
-    Renaissance = 3,
-    Border = 4,
-}
-
-impl Faction {
-    pub(super) fn of(number: u8) -> Option<Self> {
-        [
-            Self::Scavengers,
-            Self::BlackMarket,
-            Self::Renaissance,
-            Self::Border,
-        ]
-        .into_iter()
-        .find(|&known| known as u8 == number)
-    }
+/// Who may meet in Faction Wars: the first four.
+pub(super) fn fighter(number: u8) -> Option<Faction> {
+    Faction::of(number.into())
+        .filter(|faction| !matches!(faction, Faction::Scientists | Faction::Mercenaries))
 }
 
 /// The players of each of two teams.
@@ -407,19 +392,6 @@ impl SquadMark {
             0..=10 => Ok(NonZeroU8::new(number).map(Self)),
             _ => Err(Fault::Argument),
         }
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct AccountId(u32);
-
-impl AccountId {
-    pub fn new(id: u32) -> Self {
-        Self(id)
-    }
-
-    pub fn get(self) -> u32 {
-        self.0
     }
 }
 
