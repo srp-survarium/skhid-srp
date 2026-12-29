@@ -13,7 +13,7 @@ speeds that turn, and states the original hangs in on the port alone.
 
 The trees are those the game's builder can make, with every number as wide
 as it goes: marks and cuts on and off the frame grid, intervals that go past
-their clip's end, speeds from three backwards to three, weights that pass through
+their clip's end, speeds of up to three either way, weights that pass through
 nought, changes of any length that began up to a quarter of a second ago,
 one inside another four deep. The rules they keep, and why:
 
@@ -41,7 +41,7 @@ one inside another four deep. The rules they keep, and why:
    (0x3B1A1A), and each of the five that ask one empties it again before
    it answers (0x3B1AF7).
 
-The original does not come back from about a quarter of these rows: it
+The original does not come back from about a fifth of these rows: it
 looks for the next event for ever (0x3B17E0, 0x3B4800, 0x3B6C90). Those
 rows are counted, not compared, and the built exe must come back from each.
 
