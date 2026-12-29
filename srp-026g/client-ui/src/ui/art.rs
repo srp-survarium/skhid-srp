@@ -12,7 +12,6 @@ use ruffle_render::{
     utils,
 };
 use std::{
-    borrow::Cow,
     cell::{OnceCell, RefCell},
     collections::BTreeMap,
     rc::Rc,
@@ -25,7 +24,7 @@ use super::{
     geometry::Rect,
     text::{Field, Fonts},
 };
-use crate::{Error, Movie, Result};
+use crate::{Error, Movie, Result, movie::Encoded};
 
 mod morph;
 
@@ -182,15 +181,14 @@ pub(super) enum Character {
     Bitmap,
 }
 
-enum Encoded {
-    Lossless(swf::DefineBitsLossless<'static>),
-    Jpeg(Vec<u8>, Option<Vec<u8>>),
+enum PictureData {
+    Encoded(Encoded),
+    Ready(BitmapHandle),
 }
 
 struct Picture {
-    encoded: Encoded,
     size: BitmapSize,
-    handle: OnceCell<BitmapHandle>,
+    data: RefCell<PictureData>,
 }
 
 #[derive(Default)]
@@ -209,9 +207,8 @@ impl Bitmaps {
         self.0.insert(
             id,
             Picture {
-                encoded,
                 size,
-                handle: OnceCell::new(),
+                data: RefCell::new(PictureData::Encoded(encoded)),
             },
         );
         Ok(())
@@ -219,15 +216,20 @@ impl Bitmaps {
 
     fn image(&self, id: u16, renderer: &mut dyn RenderBackend) -> Result<BitmapHandle> {
         let picture = self.0.get(&id).ok_or(Error::Movie("no such bitmap"))?;
-        if let Some(handle) = picture.handle.get() {
-            return Ok(handle.clone());
-        }
-        let bitmap = match &picture.encoded {
-            Encoded::Lossless(bits) => utils::decode_define_bits_lossless(bits)?,
-            Encoded::Jpeg(data, alpha) => utils::decode_define_bits_jpeg(data, alpha.as_deref())?,
+        let mut data = picture.data.borrow_mut();
+        let bitmap = match &*data {
+            PictureData::Ready(handle) => return Ok(handle.clone()),
+            PictureData::Encoded(Encoded::Lossless(bits)) => {
+                utils::decode_define_bits_lossless(bits)?
+            }
+            PictureData::Encoded(Encoded::Jpeg(data, alpha)) => {
+                utils::decode_define_bits_jpeg(data, alpha.as_deref())?
+            }
         };
         let handle = renderer.register_bitmap(bitmap)?;
-        let _ = picture.handle.set(handle.clone());
+        // The CPU texture is the device-independent source from now on.
+        // On failure keep the original encoding available for a retry.
+        *data = PictureData::Ready(handle.clone());
         Ok(handle)
     }
 }
@@ -258,69 +260,20 @@ impl Art {
             rate,
             guides,
             symbols,
+            pictures,
         } = kind.load(bytes)?;
         let mut characters = BTreeMap::new();
         let mut fonts = Fonts::default();
         let mut bitmaps = Bitmaps::default();
-        let mut tables = None;
+        for (id, bits) in pictures {
+            bitmaps.insert(id, bits)?;
+            characters.insert(id, Character::Bitmap);
+        }
         crate::movie::tags(&stream, version, |tag| {
             let Some(code) = tag.kind else {
                 return Ok(());
             };
             let mut reader = Reader::new(tag.body, version);
-            let bitmap = match code {
-                TagCode::JpegTables => {
-                    tables = Some(tag.body.to_vec());
-                    return Ok(());
-                }
-                TagCode::DefineBits => {
-                    let (id, bytes) = reader.read_define_bits()?;
-                    let data = utils::glue_tables_to_jpeg(bytes, tables.as_deref()).into_owned();
-                    Some((id, Encoded::Jpeg(data, None)))
-                }
-                TagCode::DefineBitsLossless | TagCode::DefineBitsLossless2 => {
-                    let bits = reader.read_define_bits_lossless(
-                        if code == TagCode::DefineBitsLossless {
-                            1
-                        } else {
-                            2
-                        },
-                    )?;
-                    Some((
-                        bits.id,
-                        Encoded::Lossless(swf::DefineBitsLossless {
-                            version: bits.version,
-                            id: bits.id,
-                            format: bits.format,
-                            width: bits.width,
-                            height: bits.height,
-                            data: Cow::Owned(bits.data.into_owned()),
-                        }),
-                    ))
-                }
-                TagCode::DefineBitsJpeg2 => {
-                    let (id, data) = reader.read_define_bits_jpeg_2()?;
-                    Some((id, Encoded::Jpeg(data.to_owned(), None)))
-                }
-                TagCode::DefineBitsJpeg3 | TagCode::DefineBitsJpeg4 => {
-                    let bits =
-                        reader.read_define_bits_jpeg_3(if code == TagCode::DefineBitsJpeg3 {
-                            3
-                        } else {
-                            4
-                        })?;
-                    Some((
-                        bits.id,
-                        Encoded::Jpeg(bits.data.to_vec(), Some(bits.alpha_data.to_vec())),
-                    ))
-                }
-                _ => None,
-            };
-            if let Some((id, bits)) = bitmap {
-                bitmaps.insert(id, bits)?;
-                characters.insert(id, Character::Bitmap);
-                return Ok(());
-            }
             let (id, character) = match code {
                 TagCode::DefineShape
                 | TagCode::DefineShape2

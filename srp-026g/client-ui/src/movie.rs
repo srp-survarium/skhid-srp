@@ -1,18 +1,19 @@
-//! Read the game's eight movies. Work on a private copy only. Graphics and
-//! timeline data come from the mounted movie, including content-pack edits.
+//! Read the eight mounted movies without changing the game's bytes.
+//! Keep picture data separately from the normalized display lists.
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
-use std::collections::BTreeSet;
 
-use flate2::{Decompress, FlushDecompress, Status};
 use swf::{TagCode, read::Reader};
 
 use crate::{Error, Result};
 
 mod guides;
+mod input;
+mod pictures;
 mod skins;
 pub(crate) use guides::Guides;
+pub(crate) use pictures::Encoded;
 
 /// The archive name and document class are a pair. A lobby movie cannot
 /// accidentally be installed in place of a login movie or shared by cursors.
@@ -85,42 +86,12 @@ pub(crate) struct Artwork {
     pub stream: Vec<u8>,
     pub guides: Guides,
     pub symbols: BTreeMap<String, u16>,
+    pub pictures: BTreeMap<u16, Encoded>,
 }
 
-// Revision 111's largest movie (lobby) is 93,093,979 bytes uncompressed.
-// Limit before allocating, including when a zlib stream lies about its size.
+// The largest mounted movie in revision 116 is 93,365,056 bytes
+// uncompressed. Bound both the input and the declared output.
 pub(crate) const MAX_BYTES: usize = 128 * 1024 * 1024;
-
-fn expand(bytes: &[u8]) -> Result<Vec<u8>> {
-    let (header, data) = bytes
-        .split_at_checked(8)
-        .ok_or(Error::Movie("short header"))?;
-    let size = u32::from_le_bytes(header[4..].try_into().unwrap()) as usize;
-    if !(14..=MAX_BYTES).contains(&size) || bytes.len() > MAX_BYTES {
-        return Err(Error::Movie("size outside UI limits"));
-    }
-    let mut expanded = Vec::new();
-    expanded
-        .try_reserve_exact(size)
-        .map_err(|_| Error::Memory)?;
-    expanded.extend_from_slice(b"FWS");
-    expanded.extend_from_slice(&header[3..]);
-    match &header[..3] {
-        b"FWS" if size == bytes.len() => expanded.extend_from_slice(data),
-        b"CWS" => {
-            let mut zlib = Decompress::new(true);
-            let result = zlib.decompress_vec(data, &mut expanded, FlushDecompress::Finish);
-            if !matches!(result, Ok(Status::StreamEnd))
-                || zlib.total_in() != data.len() as u64
-                || expanded.len() != size
-            {
-                return Err(Error::Movie("invalid compressed data or size"));
-            }
-        }
-        _ => return Err(Error::Movie("unsupported signature or size")),
-    }
-    Ok(expanded)
-}
 
 pub(crate) struct Tag<'a> {
     pub kind: Option<TagCode>,
@@ -128,13 +99,11 @@ pub(crate) struct Tag<'a> {
     raw: &'a [u8],
 }
 
-impl Tag<'_> {
-    fn is_script(&self) -> bool {
-        matches!(
-            self.kind,
-            Some(TagCode::DoAbc | TagCode::DoAbc2 | TagCode::DoAction | TagCode::DoInitAction)
-        )
-    }
+fn is_script(kind: Option<TagCode>) -> bool {
+    matches!(
+        kind,
+        Some(TagCode::DoAbc | TagCode::DoAbc2 | TagCode::DoAction | TagCode::DoInitAction)
+    )
 }
 
 pub(crate) fn tags(
@@ -177,42 +146,25 @@ struct Library {
     kind: Movie,
     version: u8,
     symbols: BTreeMap<String, u16>,
-    images: BTreeSet<u16>,
+    pictures: BTreeMap<u16, Encoded>,
     skins: skins::Skins,
 }
 
 fn prepare(kind: Movie, bytes: &[u8]) -> Result<Artwork> {
-    let swf = expand(bytes)?;
-    let version = swf[3];
-    let mut reader = Reader::new(&swf[8..], version);
-    reader.read_rectangle()?;
-    // Frame rate and frame count.
-    let stream = reader
-        .get_ref()
-        .get(4..)
-        .ok_or(Error::Movie("short stage"))?;
     let mut symbols = BTreeMap::new();
-    let mut images = BTreeSet::new();
+    let mut pictures = pictures::Index::default();
     let mut skins = skins::Skins::default();
     let mut document = None;
-    tags(stream, version, |tag| {
-        if tag.is_script() {
+    let mut stream = Vec::new();
+    let (version, rate) = input::read(bytes, |tag, version| {
+        skins.index(&tag, version)?;
+        if pictures.read(&tag, version)? {
             return Ok(());
         }
-        skins.index(&tag, version)?;
-        if matches!(
-            tag.kind,
-            Some(
-                TagCode::DefineBits
-                    | TagCode::DefineBitsJpeg2
-                    | TagCode::DefineBitsJpeg3
-                    | TagCode::DefineBitsJpeg4
-                    | TagCode::DefineBitsLossless
-                    | TagCode::DefineBitsLossless2
-            )
-        ) {
-            images.insert(Reader::new(tag.body, version).read_character_id()?);
-        }
+        stream
+            .try_reserve(tag.raw.len())
+            .map_err(|_| Error::Memory)?;
+        stream.extend_from_slice(tag.raw);
         if tag.kind == Some(TagCode::SymbolClass) {
             // SymbolClass and ExportAssets use the same id/name encoding.
             for symbol in Reader::new(tag.body, version).read_export_assets()? {
@@ -235,21 +187,14 @@ fn prepare(kind: Movie, bytes: &[u8]) -> Result<Artwork> {
         kind,
         version,
         symbols,
-        images,
+        pictures: pictures.images,
         skins,
     };
-    let rate = f64::from(u16::from_le_bytes([
-        reader.get_ref()[0],
-        reader.get_ref()[1],
-    ])) / 256.;
-    if rate <= 0. {
-        return Err(Error::Movie("invalid frame rate"));
-    }
     let mut output = Vec::new();
     output
         .try_reserve_exact(stream.len())
         .map_err(|_| Error::Memory)?;
-    tags(stream, version, |tag| {
+    tags(&stream, version, |tag| {
         library.translate(tag, &mut output, None, 0)
     })?;
     if output.len() > MAX_BYTES {
@@ -261,6 +206,7 @@ fn prepare(kind: Movie, bytes: &[u8]) -> Result<Artwork> {
         guides: guides::read(&output, version)?,
         stream: output,
         symbols: library.symbols,
+        pictures: library.pictures,
     })
 }
 
@@ -272,7 +218,7 @@ impl Library {
         parent: Option<u16>,
         depth: u8,
     ) -> Result<()> {
-        if tag.is_script() {
+        if is_script(tag.kind) {
             return Ok(());
         }
         match tag.kind {
@@ -304,7 +250,7 @@ impl Library {
                 let mut assets = Reader::new(tag.body, self.version).read_export_assets()?;
                 assets.retain(|entry| {
                     !entry.name.as_bytes().starts_with(b"Level")
-                        || self.images.contains(&entry.id)
+                        || self.pictures.contains_key(&entry.id)
                         || self.symbols.values().any(|&id| id == entry.id)
                 });
                 let mut body = (assets.len() as u16).to_le_bytes().to_vec();
@@ -450,6 +396,39 @@ mod tests {
     }
 
     #[test]
+    fn streaming_separates_large_code_and_images_from_the_control_tree() {
+        use flate2::{Compression, write::ZlibEncoder};
+        use std::io::Write;
+
+        let plain = sample(None);
+        let mut bytes = plain[..14].to_vec();
+        let data = vec![0x37; 65539];
+        emit(&mut bytes, TagCode::DoAbc2, &data);
+        let mut bitmap = vec![19, 0, 5, 1, 0, 1, 0];
+        bitmap.extend_from_slice(&data);
+        emit(&mut bytes, TagCode::DefineBitsLossless2, &bitmap);
+        emit(&mut bytes, TagCode::DoAction, &data);
+        bytes.extend_from_slice(&plain[14..]);
+        let len = bytes.len() as u32;
+        bytes[4..8].copy_from_slice(&len.to_le_bytes());
+        let mut header = bytes[..8].to_vec();
+        header[0] = b'C';
+        let mut encoder = ZlibEncoder::new(header, Compression::fast());
+        encoder.write_all(&bytes[8..]).unwrap();
+        let packed = encoder.finish().unwrap();
+        let expected = Movie::LoginMenu.load(&plain).unwrap();
+        for input in [bytes, packed] {
+            let actual = Movie::LoginMenu.load(&input).unwrap();
+            assert_eq!(expected.stream, actual.stream);
+            assert_eq!(actual.pictures.len(), 1);
+            let Encoded::Lossless(bits) = &actual.pictures[&19] else {
+                panic!("unexpected image type")
+            };
+            assert_eq!(&*bits.data, data);
+        }
+    }
+
+    #[test]
     fn compressed_mount_has_to_end_at_the_declared_size() {
         use flate2::{Compression, write::ZlibEncoder};
         use std::io::Write;
@@ -459,16 +438,25 @@ mod tests {
         let mut encoder = ZlibEncoder::new(header, Compression::fast());
         encoder.write_all(&plain[8..]).unwrap();
         let compressed = encoder.finish().unwrap();
-        assert_eq!(expand(&compressed).unwrap(), plain);
+        let load = |bytes: &[u8]| Movie::LoginMenu.load(bytes);
+        assert_eq!(
+            load(&compressed).unwrap().stream,
+            load(&plain).unwrap().stream
+        );
         for size in [plain.len() - 1, plain.len() + 1, MAX_BYTES + 1] {
             let mut bad = compressed.clone();
             bad[4..8].copy_from_slice(&(size as u32).to_le_bytes());
-            assert!(expand(&bad).is_err());
+            assert!(load(&bad).is_err());
         }
-        assert!(expand(&compressed[..compressed.len() - 1]).is_err());
+        for n in 0..compressed.len() {
+            assert!(load(&compressed[..n]).is_err(), "accepted {n} bytes");
+        }
+        let mut checksum = compressed.clone();
+        *checksum.last_mut().unwrap() ^= 1;
+        assert!(load(&checksum).is_err());
         let mut trailing = compressed;
         trailing.push(0);
-        assert!(expand(&trailing).is_err());
+        assert!(load(&trailing).is_err());
     }
 
     #[test]
@@ -480,7 +468,7 @@ mod tests {
                 ("SrvPlayerProfileTab".into(), 5),
                 ("SrvPlayerProfileTabHUD".into(), 6),
             ]),
-            images: BTreeSet::new(),
+            pictures: BTreeMap::new(),
             skins: skins::Skins::default(),
         };
         let mut output = Vec::new();
