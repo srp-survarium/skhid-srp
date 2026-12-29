@@ -34,7 +34,6 @@ unwritten! {
     Crosshair "HC4" in Crosshair;
     Effects "HC4" in Effects DeathView;
     QuickSlots "HC5" in QuickSlots;
-    Maps "HC6" in Map TabList;
     TabList "HC7" in TabList;
     RowMenu "HC8" in TabList;
     Speakers "HC8" in Speakers;
@@ -70,7 +69,7 @@ mod tests {
 
     #[test]
     fn every_slot_has_its_part_or_is_missing_here() {
-        let written = [Slot::Shades, Slot::Status];
+        let written = [Slot::Shades, Slot::Status, Slot::Map];
         for slot in Slot::ALL {
             let missing = Unwritten::ALL
                 .iter()

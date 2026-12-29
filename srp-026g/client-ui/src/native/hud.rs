@@ -1,9 +1,9 @@
 //! The HUD in a match.
 //!
 //! Written so far: the game's calls into it (`message.rs` and each part's
-//! own), the frame the parts are built into (`frame.rs`), the corner shades
-//! and the fps line. The rest is listed in `unwritten.rs`, and players see
-//! the converted panels until that list is empty.
+//! own), the frame the parts are built into (`frame.rs`), the corner shades,
+//! the fps line and the two maps. The rest is listed in `unwritten.rs`, and
+//! players see the converted panels until that list is empty.
 #![forbid(unsafe_code)]
 #![allow(
     dead_code,
@@ -38,6 +38,7 @@ mod weapon;
 use crate::Value;
 use crate::ui::{Scene, Screen};
 use frame::{Frame, Look};
+use maps::Maps;
 use message::Message;
 use shades::Shades;
 use status::Status;
@@ -54,13 +55,16 @@ pub(crate) struct Hud {
     frame: Frame,
     shades: Shades,
     status: Status,
+    maps: Maps,
 }
 
 pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
-    let frame = Frame::new(scene)?;
+    let mut frame = Frame::new(scene)?;
+    let tab = tab_list::Art::new(scene, &frame)?;
     Ok(Box::new(Hud {
         shades: Shades::new(scene, &frame)?,
         status: Status::new(scene, &frame)?,
+        maps: Maps::new(scene, &mut frame, tab.map)?,
         frame,
     }))
 }
@@ -92,16 +96,17 @@ impl Hud {
                     // The marks of hits turn with the player.
                     Unwritten::Player.take(own.turn)?;
                 }
-                Unwritten::Maps.take(message)?;
+                self.maps.handle(scene, &mut self.frame, message)?;
             }
             Message::TabList(message) => {
                 match &message {
                     tab_list::Message::Show(shown) => {
                         self.look(scene, Look::List(*shown))?;
+                        self.maps.open(scene, *shown)?;
                         Unwritten::RowMenu.take(*shown)?;
                     }
                     // Both maps name their players by these.
-                    tab_list::Message::Players(players) => Unwritten::Maps.take(players)?,
+                    tab_list::Message::Players(players) => self.maps.players(scene, players)?,
                     _ => {}
                 }
                 Unwritten::TabList.take(message)?;
@@ -149,7 +154,7 @@ impl Hud {
             frame::Message::Options(options) => {
                 Unwritten::Crosshair.take(options)?;
                 Unwritten::TabList.take(options)?;
-                Unwritten::Maps.take(options)?;
+                self.maps.options(scene, &options)?;
             }
             frame::Message::OwnName(name) => {
                 Unwritten::Chat.take(&name)?;
@@ -164,7 +169,9 @@ impl Hud {
     /// `new_match` here. What the game sends only once stays: the texts, the
     /// settings, the items, the fps line.
     fn new_match(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        self.frame.change(scene, self.frame.interface().new_match())
+        self.frame
+            .change(scene, self.frame.interface().new_match())?;
+        self.maps.new_match(scene)
     }
 }
 

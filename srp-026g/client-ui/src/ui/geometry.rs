@@ -112,7 +112,7 @@ impl Rect {
     // A control starts with an empty rectangle and unions each visible
     // child's area into it. Empty symbols have no location to include.
     // The path builder still uses union below to enclose individual points.
-    fn union_area(self, other: Self) -> Self {
+    pub(in crate::ui) fn union_area(self, other: Self) -> Self {
         if self.is_empty() {
             other
         } else if other.is_empty() {
