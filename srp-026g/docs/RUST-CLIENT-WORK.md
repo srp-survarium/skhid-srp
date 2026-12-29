@@ -3,6 +3,21 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-29 — Client performance and map points
+
+Integrated `perf/dense-client` (8f22623e5a) and `feat/collision-map-points`
+(462dbc5750) together on main 546a4f8cb9. The overlay shares the existing
+team spawn lists. The public-match restriction and camera commands remain.
+
+All 13 named checks passed at 8b942dcd0c. `patches-crate` (81a19b58558d)
+passed 1,144 tests with five ignored and passed Clippy. The linked client
+passed `animation-layers` (7b9415e770ab), `animation-math`, `model-culling`
+(d8c571c03245), `frustum-test`, `particle-actions`, `particle-bounds`,
+`particle-order`, `particle-turbulence`, `collision-view` (059419067119),
+`demorecord`, `spawn-clearance` and `executable-report-native`.
+The December 21 entries cover earlier local play and CPU measurements.
+No new match on this combined build. Unreleased.
+
 ## 2026-12-29 — Free-camera playback and lighting
 
 `demorecord` and `demo_record` record the latest flight in memory.
