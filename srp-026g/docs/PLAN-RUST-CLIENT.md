@@ -14,6 +14,12 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- [Lighting High](notes/renderer-026g.md#opaque-screen-space-reflections-high-patch-440)
+  uses the material's specular strength for local highlights in both
+  reflection modes. The standard trace uses the current projection and
+  its filter uses the surface normal. Native bindings and software D3D11
+  checks passed. In-game verification remains open.
+
 - The [range desk](notes/shooting-range-desk.md) owns a local, unregistered
   preview. After Take, input returns to play while the preview finishes.
   The ordered host decision transfers the prepared gun to the pickup code.

@@ -1,6 +1,6 @@
 //! Patch 440. Change only the opaque reflections path of Lighting High.
 //! Its native MRT pass already has separate colour and confidence.
-//! Prepare both the original and the smooth techniques. The ambient
+//! Prepare both the standard and the smooth techniques. The ambient
 //! mask latches one choice until that view's resolve.
 
 #![forbid(unsafe_code)]
@@ -134,9 +134,11 @@ pub fn on_mask_compiled(ctx: &mut Context<'_>) -> Flow<vostok::SmoothReflections
 }
 
 pub fn on_trace(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if current(ctx, CompileSite::ReflectionTracePass) == Some(Round::Smooth) {
-        effect_compile::set_pixel_shader(ctx, PassSite::ReflectionTrace, c"smooth_trace");
-    }
+    let shader = match current(ctx, CompileSite::ReflectionTracePass) {
+        Some(Round::Smooth) => c"smooth_trace",
+        _ => c"high_light_trace",
+    };
+    effect_compile::set_pixel_shader(ctx, PassSite::ReflectionTrace, shader);
     Flow::Continue
 }
 
@@ -156,9 +158,11 @@ pub fn on_after_trace(ctx: &mut Context<'_>) -> Flow<vostok::SmoothReflectionsOn
 }
 
 pub fn on_resolve(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if current(ctx, CompileSite::ReflectionResolvePass) == Some(Round::Smooth) {
-        effect_compile::set_pixel_shader(ctx, PassSite::ReflectionResolve, c"smooth_resolve");
-    }
+    let shader = match current(ctx, CompileSite::ReflectionResolvePass) {
+        Some(Round::Smooth) => c"smooth_resolve",
+        _ => c"high_light_resolve",
+    };
+    effect_compile::set_pixel_shader(ctx, PassSite::ReflectionResolve, shader);
     Flow::Continue
 }
 
@@ -188,9 +192,11 @@ pub fn on_compiled(ctx: &mut Context<'_>) -> Flow<vostok::SmoothReflectionsOnCom
 }
 
 pub fn on_compose(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(Round::Depth(level)) = current(ctx, CompileSite::ReflectionCompose) {
-        effect_compile::set_pixel_shader(ctx, PassSite::ReflectionCompose, level.program());
-    }
+    let shader = match current(ctx, CompileSite::ReflectionCompose) {
+        Some(Round::Depth(level)) => level.program(),
+        _ => c"high_light_compose",
+    };
+    effect_compile::set_pixel_shader(ctx, PassSite::ReflectionCompose, shader);
     Flow::Continue
 }
 
@@ -199,6 +205,9 @@ pub fn on_compose_inputs(ctx: &mut Context<'_>) -> Flow<vostok::SmoothReflection
         effect_compile::bind_depth_source(ctx, level.source());
         Flow::Exit(vostok::SmoothReflectionsOnComposeInputsExit::Bound)
     } else {
+        // Both reflection options finish here. The local specular target
+        // still needs the receiving material's specular intensity.
+        effect_compile::bind_local_specular_material(ctx);
         Flow::Continue
     }
 }

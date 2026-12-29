@@ -37,7 +37,17 @@ def compiles(stock, patched):
             surface = run_compile(patched, 0x1CFD70, cache)
             tech = run_compile(patched, 0x1D2D40, cache)
             assert surface == mask + [with_shader(mask[0], 'smooth_mask')], shaders(surface)
-            assert tech[:4] == native and shaders(tech[4:]) == [
+            # The normal trace and resolve retain all native bindings.
+            # Both modes share one additive pass for local highlights.
+            assert tech[0] == with_shader(native[0], 'high_light_trace')
+            assert tech[1] == native[1]
+            assert tech[2] == with_shader(native[2], 'high_light_resolve')
+            compose = with_shader(native[3], 'high_light_compose')
+            parameters, = (e for e in native[2] if e[0] == 'set_texture' and e[2] == 't_parameters')
+            assert parameters[3] == '$user$surface_parameters'
+            compose.insert(next(i for i, e in enumerate(compose) if e[0] == 'set_texture'), parameters)
+            assert tech[3] == compose
+            assert shaders(tech[4:]) == [
                 'smooth_depth'] + ['smooth_reduce'] * 5 + ['smooth_trace', 'smooth_resolve'], shaders(tech)
             assert inputs(tech[-2]) == [('t_half', '$user$bright_pixels_2x'), ('t_quarter', '$user$bloom_4x'),
                                         ('t_eighth', '$user$bloom_8x'), ('t_depth_16x', '$user$bloom_16x'),
