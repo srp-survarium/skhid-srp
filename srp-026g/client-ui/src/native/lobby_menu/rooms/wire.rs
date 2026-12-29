@@ -18,8 +18,9 @@ const KICK: u32 = FIRST + 100;
 const PIN: u32 = FIRST + 10_000;
 const MOVE: u32 = FIRST + 20_000;
 
-/// A row of `ranking_set_data`: its place, and its `nickname`.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// A row of `ranking_set_data`: its place, and its `nickname`. It has no
+/// `Debug`: one row holds a PIN.
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Row<'a> {
     pub place: u32,
     pub text: &'a str,

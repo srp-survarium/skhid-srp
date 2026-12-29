@@ -41,7 +41,7 @@ pub(crate) enum PlayWord {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Lit {
+pub(crate) enum Light {
     Lit,
     Grey,
     /// Grey, and its tip says what is wrong with the loadout or the hour.
@@ -253,9 +253,15 @@ impl Rooms {
         }
     }
 
-    pub fn play(&self, now: Duration) -> (PlayWord, Lit) {
+    pub fn play(&self, now: Duration) -> (PlayWord, Light) {
         let asking = self.requests.asking_play(now);
-        let lit = |on| if on && !asking { Lit::Lit } else { Lit::Grey };
+        let lit = |on| {
+            if on && !asking {
+                Light::Lit
+            } else {
+                Light::Grey
+            }
+        };
         if let Some((word, _)) = self.leave() {
             return (word, lit(true));
         }
@@ -266,19 +272,25 @@ impl Rooms {
         let lit = if self.may_play() {
             lit(self.game_plays)
         } else {
-            Lit::Blocked
+            Light::Blocked
         };
         (word, lit)
     }
 
     /// None: no room is chosen, and there is no such button.
-    pub fn join(&self, now: Duration) -> Option<(JoinWord, Lit)> {
+    pub fn join(&self, now: Duration) -> Option<(JoinWord, Light)> {
         let room = self.chosen()?;
         let waits = matches!(
             self.pending(now),
             Some(Pending::Enter | Pending::Command(Command::LeaveQueue))
         );
-        let lit = |on| if on && !waits { Lit::Lit } else { Lit::Grey };
+        let lit = |on| {
+            if on && !waits {
+                Light::Lit
+            } else {
+                Light::Grey
+            }
+        };
         if self.queues_for(room.key) {
             return Some((JoinWord::LeaveQueue, lit(true)));
         }
@@ -290,28 +302,28 @@ impl Rooms {
             JoinWord::Join
         };
         let lit = if !self.is_way_to(&target) {
-            Lit::Grey
+            Light::Grey
         } else if self.may_enter(target.cap) {
             lit(true)
         } else {
-            Lit::Blocked
+            Light::Blocked
         };
         Some((word, lit))
     }
 
     /// The list's New room.
-    pub fn new_room(&self) -> Lit {
+    pub fn new_room(&self) -> Light {
         if self.may_make() {
-            Lit::Lit
+            Light::Lit
         } else {
-            Lit::Blocked
+            Light::Blocked
         }
     }
 
     pub fn empty_list(&self, now: Duration) -> EmptyList {
         let (word, lit) = self.play(now);
         let plays = matches!(word, PlayWord::Play | PlayWord::InSquad);
-        if plays && lit == Lit::Lit {
+        if plays && lit == Light::Lit {
             EmptyList::PressPlay
         } else if self.may_make() {
             EmptyList::MakeOne

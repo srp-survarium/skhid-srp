@@ -266,7 +266,7 @@ fn a_room_is_made_started_and_left() {
 fn a_join_waits_for_its_own_offer_and_pin() {
     let mut s = Session::at_the_pin();
     assert_eq!(asks(&s.list(ListInput::Join)), [OFFER + 13]);
-    assert_eq!(s.rooms.join(s.now), Some((JoinWord::Join, Lit::Grey)));
+    assert_eq!(s.rooms.join(s.now), Some((JoinWord::Join, Light::Grey)));
     // Another room's offer, and a poll that was on its way.
     assert_eq!(s.answer(OFFER + 9, &["S1;O;9;0;0;1;1;0;0"]), []);
     assert_eq!(s.state(&OUTSIDE), []);
@@ -382,28 +382,31 @@ fn a_full_room_is_queued_for_and_its_queue_left() {
     let mut s = Session::up();
     s.input(Input::Open);
     s.answer(0, &["S1;L;1;0", "9;1;0;8;16;2;60;61;0;Open;0;0;;0"]);
-    assert_eq!(s.rooms.join(s.now), Some((JoinWord::Queue, Lit::Lit)));
+    assert_eq!(s.rooms.join(s.now), Some((JoinWord::Queue, Light::Lit)));
     s.list(ListInput::Join);
     let go_on = s.answer(OFFER + 9, &["S1;O;9;0;0;0;1;0;0"]);
     assert_eq!(asks(&go_on), [200_009]);
     s.state(&["S1;N;0;9;2"]);
-    assert_eq!(s.rooms.join(s.now), Some((JoinWord::LeaveQueue, Lit::Lit)));
-    assert_eq!(s.rooms.play(s.now), (PlayWord::LeaveQueue, Lit::Lit));
+    assert_eq!(
+        s.rooms.join(s.now),
+        Some((JoinWord::LeaveQueue, Light::Lit))
+    );
+    assert_eq!(s.rooms.play(s.now), (PlayWord::LeaveQueue, Light::Lit));
     s.input(Input::Hide);
     assert_eq!(s.rooms.tab(s.now), TabWord::Queue { place: 2 });
     assert!(s.rooms.is_marked());
     // Play is the way out of it too.
     assert_eq!(asks(&s.input(Input::Play)), [7]);
-    assert_eq!(s.rooms.play(s.now), (PlayWord::LeaveQueue, Lit::Grey));
+    assert_eq!(s.rooms.play(s.now), (PlayWord::LeaveQueue, Light::Grey));
     s.state(&OUTSIDE);
-    assert_eq!(s.rooms.play(s.now), (PlayWord::Play, Lit::Lit));
+    assert_eq!(s.rooms.play(s.now), (PlayWord::Play, Light::Lit));
 
     // Let in from the queue, its room shows itself.
     s.state(&["S1;N;0;9;1"]);
     let entered = others(s.state(&PUBLIC));
     assert_eq!(entered, [Action::Opened, Action::ChatOpened]);
     assert_eq!(s.rooms.page(), Page::Room);
-    assert_eq!(s.rooms.play(s.now), (PlayWord::LeaveRoom, Lit::Lit));
+    assert_eq!(s.rooms.play(s.now), (PlayWord::LeaveRoom, Light::Lit));
 }
 
 #[test]
@@ -412,7 +415,7 @@ fn play_opens_the_window_and_a_kit_refused_at_once_closes_it() {
     let pressed = s.input(Input::Play);
     assert_eq!(others(pressed.clone()), [Action::Opened]);
     assert_eq!(asks(&pressed).last(), Some(&OFFER));
-    assert_eq!(s.rooms.play(s.now), (PlayWord::Play, Lit::Grey));
+    assert_eq!(s.rooms.play(s.now), (PlayWord::Play, Light::Grey));
     assert!(s.rooms.hides_search(s.now));
     let go_on = s.answer(OFFER, &["S1;O;0;0;0;0;9;0;0"]);
     assert_eq!(asks(&go_on), [6]);
@@ -434,9 +437,9 @@ fn play_waits_for_its_answer_six_seconds() {
     let mut s = Session::listed();
     s.input(Input::Play);
     s.now += Duration::from_millis(5999);
-    assert_eq!(s.rooms.play(s.now), (PlayWord::Play, Lit::Grey));
+    assert_eq!(s.rooms.play(s.now), (PlayWord::Play, Light::Grey));
     s.now += Duration::from_millis(1);
-    assert_eq!(s.rooms.play(s.now), (PlayWord::Play, Lit::Lit));
+    assert_eq!(s.rooms.play(s.now), (PlayWord::Play, Light::Lit));
 }
 
 #[test]
@@ -450,7 +453,7 @@ fn a_seat_kept_in_the_match_is_taken_back_with_play() {
         "L;61;2",
     ];
     s.state(&seat);
-    assert_eq!(s.rooms.play(s.now), (PlayWord::Play, Lit::Lit));
+    assert_eq!(s.rooms.play(s.now), (PlayWord::Play, Light::Lit));
     s.input(Input::Hide);
     assert_eq!(s.rooms.tab(s.now), TabWord::InMatch);
     let pressed = s.input(Input::Play);
@@ -483,7 +486,7 @@ fn a_room_to_play_at_once_starts_when_it_is_made() {
     let mine: Vec<&str> = [&MINE[..3], &["B", "L;0"]].concat();
     let entered = s.state(&mine);
     assert_eq!(asks(&entered), [41, CHAT]);
-    assert_eq!(s.rooms.play(s.now), (PlayWord::LeaveRoom, Lit::Lit));
+    assert_eq!(s.rooms.play(s.now), (PlayWord::LeaveRoom, Light::Lit));
 
     // The next one begins as this one was made.
     s.state(&OUTSIDE);
@@ -577,11 +580,11 @@ fn a_member_looks_at_the_other_rooms_and_stays_in_its_own() {
     assert_eq!(s.rooms.page(), Page::List);
     // Not into its own, nor a full one: a member queues for none.
     s.list(ListInput::Row(key(13)));
-    assert_eq!(s.rooms.join(s.now), Some((JoinWord::Join, Lit::Grey)));
+    assert_eq!(s.rooms.join(s.now), Some((JoinWord::Join, Light::Grey)));
     assert_eq!(s.list(ListInput::Join), []);
     s.answer(0, &["S1;L;1;13", "9;1;0;8;16;0;0;0;0;Open;0;0;;0"]);
     s.list(ListInput::Row(key(9)));
-    assert_eq!(s.rooms.join(s.now), Some((JoinWord::Join, Lit::Grey)));
+    assert_eq!(s.rooms.join(s.now), Some((JoinWord::Join, Light::Grey)));
 
     // Why another room did not take it is said over the list.
     let mut refused = THEIRS;
@@ -742,7 +745,7 @@ fn the_buttons_follow_the_loadouts_the_hour_and_the_squad() {
         (play, join, s.rooms.new_room(), s.rooms.empty_list(s.now))
     };
     use EmptyList::*;
-    use Lit::{Blocked as B, Grey, Lit as L};
+    use Light::{Blocked as B, Grey, Lit as L};
     let unfit = |others: &[u8]| Loadouts::Unfit {
         others: others.iter().copied().map(Grade::new).collect(),
     };
@@ -770,7 +773,7 @@ fn the_buttons_follow_the_loadouts_the_hour_and_the_squad() {
     assert_eq!(s.rooms.page(), Page::List);
     // Out of a room it may always go.
     s.state(&MINE);
-    assert_eq!(s.rooms.play(s.now), (PlayWord::LeaveRoom, Lit::Lit));
+    assert_eq!(s.rooms.play(s.now), (PlayWord::LeaveRoom, Light::Lit));
 }
 
 #[test]
