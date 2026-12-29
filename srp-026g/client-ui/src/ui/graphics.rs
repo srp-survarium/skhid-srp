@@ -243,7 +243,7 @@ impl Drawing {
         path.points.push(cmd);
     }
 
-    fn rectangle(&mut self, r: Rect, rx: f64, ry: f64) {
+    pub(in crate::ui) fn rectangle(&mut self, r: Rect, rx: f64, ry: f64) {
         use DrawCommand::{LineTo, MoveTo, QuadraticCurveTo};
         let p = Position::from_pixels;
         let (x, y, right, bottom) = (r.x, r.y, r.right(), r.bottom());

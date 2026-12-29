@@ -144,10 +144,32 @@ impl View {
     }
 
     pub(in crate::ui) fn linked_image(&self, symbol: u16) -> Reply {
-        Ok(self.allocate(
-            "BitmapData",
-            Body::Pixels(Image::shared(&self.art, symbol)?),
-        ))
+        Ok(self.image_node(Image::shared(&self.art, symbol)?))
+    }
+
+    pub(in crate::ui) fn image_node(&self, image: Image) -> V {
+        self.allocate("BitmapData", Body::Pixels(image))
+    }
+
+    /// One made of these pixels, row by row from the top.
+    pub(in crate::ui) fn painted_image(
+        &self,
+        (width, height): (u32, u32),
+        argb: &[u32],
+    ) -> Reply<Image> {
+        let handle =
+            pixels::new(width, height, sk::Color::TRANSPARENT).map_err(|_| Fault::Range)?;
+        pixels::edit(&handle, |image| {
+            for (pixel, &argb) in image.pixels_mut().iter_mut().zip(argb) {
+                *pixel = unpack(argb, true).premultiply();
+            }
+        })
+        .map_err(|_| Fault::Limit)?;
+        Ok(Image::Owned {
+            handle,
+            size: BitmapSize { width, height },
+            transparent: true,
+        })
     }
 
     pub(in crate::ui) fn image(&self, name: Name, args: &[V]) -> Reply<Image> {
