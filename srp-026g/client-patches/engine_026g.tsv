@@ -831,6 +831,6 @@ engine_ask_weight_driver	-	-	float engine_ask_weight_driver(void *object, unsign
 engine_listener_copy	0x28f040	ESI:destination ECX:source	void engine_listener_copy(struct event_functor *destination, struct event_functor *source)	thunk
 engine_listener_move	0x1ee910	EAX:destination EDI:source	void engine_listener_move(struct event_functor *destination, struct event_functor *source)	thunk
 engine_listener_clear	0x011140	ESI:event	void engine_listener_clear(struct event_functor *event)	thunk
-engine_animation_compact	0x391e10	ESP+4:channels	void engine_animation_compact(struct event_channels *channels)	stdcall
+engine_animation_compact	0x391e10	ESP+4:channels	void engine_animation_compact(struct event_channels *channels)	stdcall	player: ListenedPlayer
 engine_animation_invoke	0x10e2a0	EAX:function ESP+4:object	unsigned int engine_animation_invoke(struct event_functor *function, struct animation_callback_params *object)	thunk
 engine_animation_rank	0x10e2a0	EAX:function ESP+4:object	unsigned char engine_animation_rank(struct event_functor *function, unsigned int object)	thunk

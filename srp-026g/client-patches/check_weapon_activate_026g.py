@@ -23,8 +23,9 @@ run the game's own code. The built one enters the locator and subscription patch
   0x3921A0 and 0x391E10) on 400 sequences with tagged, empty and
   managed functions. Compare resource ownership, callbacks removed
   within nested dispatch, known and missing subscribers, a stale
-  cursor and a real weapon activation pattern. Check the capacity
-  limit on the Rust player separately.
+  cursor and a real weapon activation pattern, which may take no more
+  instructions than the assembly of patch 408 did (COMPACT_408). Check
+  the capacity limit on the Rust player separately.
 
 Every case compares the whole state the function can write: the solver's or
 the channel object's bytes (256 KiB around it), the locators, the resources'
@@ -49,6 +50,9 @@ import patch_026g as patch
 
 SET_LOCATORS, SET_LOCATORS_BODY = 0x392AE0, 0x392AE6
 COMPACT, COMPACT_BODY = 0x391E10, 0x391E16
+# A player's channels and how many subscriptions they have beyond one each: the instructions patch 408's hand-written
+# compaction took at a weapon's activation, and the unsubscribe that led to it, the game's own (commit 77ac591dd6).
+COMPACT_408 = {(4, 0): (607, 876), (9, 3): (1557, 1886), (12, 8): (2375, 2740)}
 SUBSCRIBE, UNSUBSCRIBE, RESOURCE_DESTROY, VSNPRINTF_S = 0x391C40, 0x3921A0, 0xE01B0, 0x420EF7
 SKELETON_INSTANCE, STATIC_INSTANCE = 0x9F0F24, 0x9F2B24          # +24h: 0x15A9C0 (+62B4h), 0x16F5E0 (+290h)
 MODEL_VTABLES = (0x9F0E38, 0x9F0F90, 0x9F27A8, 0x9F27DC)          # +28h: render_model::get_locator
@@ -368,10 +372,8 @@ def check_compaction(original, built, rng):
                 regs = sets.unsubscribe(name, subscriber)
             else:
                 regs = [m.call(COMPACT, (CHANNELS,)) for m in sets.machines]
-            assert original.compactions == built.compactions
-            if built.compactions:
-                assert not built.bodies, "reached the retired compactor"
-                paths["patch"] += 1
+            assert not built.bodies, "reached the retired compactor"
+            paths["compactions"] += original.compactions        # ours are calls inside of the port
             a, b = (sets.state(m, r) for m, r in zip(sets.machines, regs))
             if a != b:
                 diff = [hex(i) for i in range(len(a[0])) if a[0][i] != b[0][i]][:8]
@@ -379,18 +381,23 @@ def check_compaction(original, built, rng):
                 break
         paths["resources destroyed"] += len(original.destroyed)
         paths["functions cloned"] += sum(1 for c in original.managed if c[2] == 0)
-    players = [player_channels(original, built, rng, sizes) for sizes in ((4, 0), (9, 3), (12, 8))]
-    bad += [("a player's channels", line) for same, line in players if not same]
+    players = [player_channels(original, built, rng, sizes) for sizes in COMPACT_408]
+    bad += [("a player's channels", line) for fine, line in players if not fine]
     # A full rebuild must work even when the previous cursor was stale.
-    for cursor in (0xA04, -4, 0x1FE):
-        sets = Channels((original, built), rng)
-        for i in range(8):
-            sets.subscribe(CHANNEL_NAMES[i], "trivial", 0x40000000 + i, 0, 0, i)
-        for m in sets.machines:
-            m.word(CHANNELS + 0xE10C, CHANNELS + 0xE118 + cursor)
-        regs = [m.call(COMPACT, (CHANNELS,)) for m in sets.machines]
-        if sets.state(original, regs[0]) != sets.state(built, regs[1]) or built.bodies:
-            bad.append(("cursor", cursor))
+    for cursor in (0xA04, -4, 0x1FE, 0x80):
+        for gone in (None, 0, 3, 7, 8):                         # nobody, or who a dispatch disabled before
+            sets = Channels((original, built), rng)
+            for i in range(9):
+                sets.subscribe(CHANNEL_NAMES[i % 8], "trivial", 0x40000000 + i, 0, 0, i)
+            if gone is not None:
+                sets.depth(1)
+                sets.unsubscribe(CHANNEL_NAMES[gone % 8], 0x40000000 + gone)
+                sets.depth(0)
+            for m in sets.machines:
+                m.word(CHANNELS + 0xE10C, CHANNELS + 0xE118 + cursor)
+            regs = [m.call(COMPACT, (CHANNELS,)) for m in sets.machines]
+            if sets.state(original, regs[0]) != sets.state(built, regs[1]) or built.bodies:
+                bad.append(("cursor", cursor, gone))
     # No room for a new channel, nor for a new listener on an existing
     # channel. Neither failure may publish a partial entry or take a ref.
     sets = Channels((built,), rng)
@@ -401,9 +408,9 @@ def check_compaction(original, built, rng):
     for name in ("shoot", "jump"):
         sets.subscribe(name, "trivial", 700, RES, 0, 700)
         assert before == (bytes(built.emu.mem_read(CHANNELS, 0x10000)), built.read(RES + 0xDC))
-    ok = not bad and all(paths[k] > 0 for k in ("patch", "resources destroyed", "functions cloned"))
+    ok = not bad and all(paths[k] > 0 for k in ("compactions", "resources destroyed", "functions cloned"))
     print(f"  {'ok' if ok else 'FAIL'}  animation subscriptions: 400 channel sets, {len(bad)} differ, "
-          f"{paths['patch']} compactions, {paths['resources destroyed']} resources "
+          f"{paths['compactions']} compactions, {paths['resources destroyed']} resources "
           f"destroyed, {paths['functions cloned']} function clones in the same order, capacity checked")
     for _, line in players:
         print(line)
@@ -414,22 +421,29 @@ def check_compaction(original, built, rng):
 
 def player_channels(original, built, rng, sizes):
     """weapon::activate's unsubscribe (0x2447B1) on a player's channels: weapon_core::activate's subscription on
-    "shell_extraction" (0x2E2D2D) disabled, the others kept (some added to their channel later). The original's
-    compaction and the built one's own and the patch's on the same channels; their instructions."""
+    "shell_extraction" (0x2E2D2D) disabled, the others kept (some added to their channel later). The same bytes, and what
+    the compaction alone and the whole unsubscribe take in each exe: ours no more than patch 408's."""
     channels, later = sizes
-    sets = Channels((original, built), rng)
     names = [name for name in CHANNEL_NAMES if name != "shell_extraction"][:channels - 1]
-    for i, name in enumerate(names + names[:later]):
-        sets.subscribe(name, "trivial", 0x40000000 + i, 0, 0, i)
-    sets.subscribe("shell_extraction", "trivial", 0x41000000, 0, 0, 99)
-    sets.depth(1)
-    sets.unsubscribe("shell_extraction", 0x41000000)
-    sets.depth(0)
-    regs = (original.call(COMPACT, (CHANNELS,)), built.call(COMPACT, (CHANNELS,)))
-    same = sets.state(original, regs[0]) == sets.state(built, regs[1])
-    return same, (f"        a player's {channels} channels, {channels + later} subscriptions, "
-                  f"weapon_core::activate disabled, {original.steps} instructions in the game and "
-                  f"{built.steps} in Rust")
+    same, taken = True, []
+    for whole in (False, True):
+        sets = Channels((original, built), rng)
+        for i, name in enumerate(names + names[:later]):
+            sets.subscribe(name, "trivial", 0x40000000 + i, 0, 0, i)
+        sets.subscribe("shell_extraction", "trivial", 0x41000000, 0, 0, 99)
+        if whole:
+            regs = sets.unsubscribe("shell_extraction", 0x41000000)
+        else:
+            sets.depth(1)
+            sets.unsubscribe("shell_extraction", 0x41000000)
+            sets.depth(0)
+            regs = [m.call(COMPACT, (CHANNELS,)) for m in sets.machines]
+        same &= sets.state(original, regs[0]) == sets.state(built, regs[1])
+        taken.append((original.steps, COMPACT_408[sizes][whole], built.steps))
+    ok = same and all(ours <= assembly for _, assembly, ours in taken)
+    return ok, (f"        a player's {channels} channels, {channels + later} subscriptions, weapon_core::activate's "
+                "disabled: " + "; ".join(f"{what} {game} instructions in the game, {assembly} with patch 408, {ours} in Rust"
+                                        for what, (game, assembly, ours) in zip(("the compaction", "the unsubscribe"), taken)))
 
 
 def main():

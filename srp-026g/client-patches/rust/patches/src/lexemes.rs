@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::Context;
-use crate::vostok::lexemes;
+use crate::vostok::lexemes::{self, channels::ListenedPlayer};
 
 pub fn on_compare(ctx: &mut Context<'_>) {
     lexemes::compare(ctx);
@@ -81,6 +81,6 @@ pub fn on_clear(ctx: &mut Context<'_>) {
     lexemes::channels::clear(ctx);
 }
 
-pub fn on_compact(ctx: &mut Context<'_>) {
-    lexemes::channels::compact(ctx);
+pub fn on_compact(player: &mut ListenedPlayer<'_>) {
+    player.compact();
 }

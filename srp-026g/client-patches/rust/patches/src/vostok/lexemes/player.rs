@@ -7,7 +7,7 @@ use core::marker::PhantomData;
 use animation::tree::{self, ObjectId, Removal, Tree as _};
 use engine_math::GameTime;
 
-use super::{Context, Listeners, Node, Reg, Tree, WeightNode, image, raw, read, site};
+use super::{Context, Listeners, channels, Node, Reg, Tree, WeightNode, image, raw, read, site};
 use animation::weight::Weight;
 
 // In-memory free-block tag written by the arena owner at 0x39182B.
@@ -142,7 +142,7 @@ impl Drop for Dispatch<'_> {
         unsafe {
             player.depth().write(self.previous);
             if self.previous == 0 && read(player.clean()) == 0 {
-                raw::engine_animation_compact(Some(player));
+                channels::compact(player);
             }
         }
     }

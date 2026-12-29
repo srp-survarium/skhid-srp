@@ -272,6 +272,13 @@ TYPES["ModelList"] = {
     "orig_type": "&mut ModelList", "orig_raw": "Some({n}.raw())",
     "pass": "&mut {n}", "null": "{a}",
 }
+# Patch 561's compaction of an animation player's subscriptions (vostok::lexemes::channels).
+TYPES["ListenedPlayer"] = {
+    "raw": "Option<EventChannels>", "fallible": True,
+    "build": "ListenedPlayer::from_raw(&thread, {a})",
+    "orig_type": "&mut ListenedPlayer", "orig_raw": "Some({n}.raw())",
+    "pass": "&mut {n}", "null": "{a}",
+}
 # Patch 470's closest points (vostok::closest_points): the detector, its input, what it reports to; and patches 471's
 # and 472's queries: the world, the object, its shape and its place (vostok::shapes), and what a sweep's (vostok::convex_cast) and
 # a ray's (vostok::ray_cast) hits go to; patch 473's controller (vostok::controller) and patch 474's world

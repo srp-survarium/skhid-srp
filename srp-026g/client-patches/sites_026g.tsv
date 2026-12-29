@@ -1158,7 +1158,7 @@ pose.stands	0x39F360	lohook	-	6	answered@0x39F449	arguments=ESP:vostok::animatio
 lexemes.subscribe	0x391C40	lohook	-	10	subscribed@0x391D9F	player=ESI:vostok::animation::event_channels arguments=ESP:vostok::animation::subscribe_arguments	register a copied listener, ret 14h
 lexemes.unsubscribe	0x3921A0	lohook	-	6	unsubscribed@0x3922F0	name=EAX:vostok::animation::channel_label arguments=ESP:vostok::animation::unsubscribe_arguments	remove the first matching subscriber and compact if idle, ret 8
 lexemes.clear	0x391DB0	lohook	-	5	cleared@0x391E07	first=EAX:vostok::animation::subscribed_channel	release the list's clip references and delegates in order
-lexemes.compact	0x391E10	lohook	-	6	compacted@0x392193	arguments=ESP:vostok::animation::compact_arguments	rebuild active channels in order and reset free space, ret 4
+lexemes.compact	0x391E10	splice	engine_animation_compact	6	-	-	compact_event_channels' start (push ebp / mov ebp,esp / sub esp,20h), which a change of target calls at 0x391586: the enabled subscriptions put together from the buffer's start
 lexemes.advance	0x3917D0	lohook	-	6	advanced@0x39185D	player=ESI:vostok::animation::event_channels arguments=ESP:vostok::animation::advance_arguments	advance the original held tree across nested callbacks and retire stale listeners on outermost return, AL stop, ret 4
 lexemes.remove	0x3919E0	lohook	-	10	removed@0x391A1E	player=EAX:vostok::animation::event_channels object=EDX:u32	drop the player's active item, retaining the current tree
 lexemes.reset	0x391BE0	lohook	-	10	reset@0x391C3A	player=EAX:vostok::animation::event_channels	detach tree and clear all subscriptions on respawn

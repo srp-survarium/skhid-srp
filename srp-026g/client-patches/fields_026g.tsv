@@ -4373,16 +4373,18 @@ vostok::animation::listener_clip	resource	0x0	ptr<vostok::resources::managed_res
 vostok::animation::channel_label	text	0x0	u8	the name of a channel through its terminating zero
 vostok::animation::unsubscribe_arguments	player	0x4	ptr<vostok::animation::event_channels>	owner of the list (0x3921AE)
 vostok::animation::unsubscribe_arguments	subscriber	0x8	u32	subscriber key (0x392210)
-vostok::animation::compact_arguments	player	0x4	ptr<vostok::animation::event_channels>	owner of the list (0x391E10)
+vostok::animation::event_channels	free	0xE10C	ptr<vostok::animation::channel_place>	where the buffer goes on (0x391C8C)
 vostok::animation::event_channels	buffer	0xE118	obj<vostok::animation::channel_buffer>	packed channel and listener records
 vostok::animation::channel_buffer	size	0xA00	size	the fixed buffer between +E118h and +EB18h
-vostok::animation::channel_buffer	words	0x0	obj<vostok::animation::channel_word>	every item starts at a multiple of four bytes
-vostok::animation::channel_buffer	bytes	0x0	u8	start of buffer, used to publish the next free address
-vostok::animation::channel_word	size	0x4	size	unit of storage for a channel, its name or a listener (0x391CE0)
-vostok::animation::channel_word	channel	0x0	obj<vostok::animation::subscribed_channel>	at the start of a 0Ch-byte channel
-vostok::animation::channel_word	listener	0x0	obj<vostok::animation::animation_listener>	at the start of a 38h-byte listener
+vostok::animation::channel_buffer	places	0x0	obj<vostok::animation::channel_place>	its places by their offset
+vostok::animation::channel_place	size	0x1	size	a place in the buffer: a channel, its name and a listener start at one that is a multiple of four (0x391CE0)
+vostok::animation::channel_place	bytes	0x0	u8	its bytes
+vostok::animation::channel_place	channel	0x0	obj<vostok::animation::subscribed_channel>	at the start of a 0Ch-byte channel
+vostok::animation::channel_place	listener	0x0	obj<vostok::animation::animation_listener>	at the start of a 38h-byte listener
 vostok::animation::subscribed_channel	size	0xC	size	three pointers followed by a padded name (0x391C92)
+vostok::animation::subscribed_channel	text	0xC	u32	its name, padded to whole words; its first listener comes right after (0x391CFE)
 vostok::animation::animation_listener	size	0x38	size	record size (0x391D46)
+vostok::animation::animation_listener	carried	0x8	u8	the callback's 24 bytes, the clip and the object: 32 bytes, moved whole when a list is packed
 vostok::animation::animation_listener	subscriber	0x2C	u32	subscriber identity (0x392213)
 vostok::animation::animation_listener	reference	0x20	u32	address of the resource slot passed to intrusive_ptr release (0x391DCC)
 vostok::animation::event_functor	payload	0x8	u8	inline storage, 24 bytes after the manager and padding (0x28F052)
