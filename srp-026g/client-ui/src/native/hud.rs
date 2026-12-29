@@ -1,9 +1,10 @@
 //! The HUD in a match.
 //!
 //! Written so far: the game's calls into it (`message.rs` and each part's
-//! own), the frame the parts are built into (`frame.rs`), the corner shades
-//! and the fps line. The rest is listed in `unwritten.rs`, and players see
-//! the converted panels until that list is empty.
+//! own), the frame the parts are built into (`frame.rs`), the state of the
+//! match's mode (`modes.rs`), the corner shades and the fps line. The rest
+//! is listed in `unwritten.rs`, and players see the converted panels until
+//! that list is empty.
 #![forbid(unsafe_code)]
 #![allow(
     dead_code,
@@ -20,11 +21,13 @@ mod ids;
 mod kits;
 mod maps;
 mod message;
+mod modes;
 mod player;
 mod prompt;
 mod quick_slots;
 mod read;
 mod readout;
+mod request;
 mod row_menu;
 mod shades;
 mod speakers;
@@ -37,8 +40,10 @@ mod weapon;
 
 use crate::Value;
 use crate::ui::{Scene, Screen};
-use frame::{Frame, Look};
+use frame::{Frame, Interface, Look};
 use message::Message;
+use modes::{Effect, Event, Modes, Part};
+use request::{Request, Sound};
 use shades::Shades;
 use status::Status;
 use ui_model::{Fault, Reply};
@@ -54,6 +59,8 @@ pub(crate) struct Hud {
     frame: Frame,
     shades: Shades,
     status: Status,
+    /// The match's mode. Several parts draw from it.
+    modes: Modes,
 }
 
 pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
@@ -61,13 +68,65 @@ pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
     Ok(Box::new(Hud {
         shades: Shades::new(scene, &frame)?,
         status: Status::new(scene, &frame)?,
+        modes: Modes::new(),
         frame,
     }))
 }
 
 impl Hud {
+    fn change(&mut self, scene: &Scene<'_>, next: Interface) -> Reply<()> {
+        self.frame.change(scene, next)?;
+        Unwritten::HeldParts.take(next)
+    }
+
     fn look(&mut self, scene: &Scene<'_>, look: Look) -> Reply<()> {
-        self.frame.change(scene, self.frame.interface().look(look))
+        self.change(scene, self.frame.interface().look(look))
+    }
+
+    /// The modes' state changes here alone, and all that follows from it
+    /// happens here.
+    fn step(&mut self, scene: &Scene<'_>, event: Event) -> Reply<()> {
+        for effect in self.modes.step(event, scene.now())? {
+            match effect {
+                Effect::Draw(part) => self.draw_mode(scene, part)?,
+                Effect::Force(forced) => {
+                    self.change(scene, self.frame.interface().force(forced))?;
+                }
+                Effect::FreezeSound => {
+                    Unwritten::Requests.take(Request::Play(Sound::Frozen))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A mode changed what a part shows. The part reads it from the modes'
+    /// state.
+    fn draw_mode(&mut self, scene: &Scene<'_>, part: Part) -> Reply<()> {
+        let modes = &self.modes;
+        match part {
+            Part::All => {
+                for part in Part::EACH {
+                    self.draw_mode(scene, part)?;
+                }
+                // Without teams the chat has no team's tab.
+                Unwritten::Chat.take(self.modes.mode().map(modes::Mode::solo))
+            }
+            Part::Bar => Unwritten::MatchBar.take(modes.bar()),
+            Part::Times => {
+                Unwritten::MatchBar.take(modes.times())?;
+                // The death view's.
+                Unwritten::Effects.take(&modes.times().respawn)
+            }
+            Part::Row => Unwritten::ModeRows.take(modes.mode()),
+            Part::Marks => Unwritten::ModeMarks.take((modes.mode(), modes.forced())),
+            Part::TabList => Unwritten::ModeTabList.take((modes.mode(), modes.forced())),
+            Part::Prompt => Unwritten::Prompt.take(modes.mode()),
+            Part::Black => Unwritten::Notices.take(modes.black(scene.now())),
+            Part::Notice => Unwritten::Notices.take(modes.notice()),
+            Part::Said => Unwritten::Notices.take(modes.said()),
+            Part::FreezeMessage => Unwritten::Notices.take(modes.mode()),
+        }
     }
 
     fn handle(&mut self, scene: &Scene<'_>, message: Message) -> Reply<Value> {
@@ -109,10 +168,19 @@ impl Hud {
             Message::RowMenu(message) => Unwritten::RowMenu.take(message)?,
             Message::Speakers(message) => Unwritten::Speakers.take(message)?,
             Message::Kits(message) => {
-                if let kits::Message::Show(shown) = message {
-                    self.look(scene, Look::Kits(shown))?;
-                    // An offer waits under the kits.
-                    Unwritten::Prompt.take(shown)?;
+                match &message {
+                    kits::Message::Show(shown) => {
+                        self.look(scene, Look::Kits(*shown))?;
+                        // An offer waits under the kits.
+                        Unwritten::Prompt.take(*shown)?;
+                    }
+                    // In Faction Wars they say the own faction, which the
+                    // countdown and the Tab list name.
+                    kits::Message::Kits(kits) => {
+                        Unwritten::MatchBar.take(kits)?;
+                        Unwritten::ModeTabList.take(kits)?;
+                    }
+                    _ => {}
                 }
                 Unwritten::Kits.take(message)?;
             }
@@ -130,6 +198,7 @@ impl Hud {
             Message::Warning(message) => Unwritten::Warning.take(message)?,
             Message::Readout(message) => Unwritten::Readout.take(message)?,
             Message::Tasks(message) => Unwritten::Tasks.take(message)?,
+            Message::Modes(message) => self.step(scene, Event::Told(message))?,
         }
         Ok(Value::Undefined)
     }
@@ -141,10 +210,12 @@ impl Hud {
             frame::Message::NewMatch => self.new_match(scene)?,
             frame::Message::Texts(texts) => {
                 self.frame.install(texts);
+                self.step(scene, Event::Texts)?;
                 // What is on the screen is written again.
                 Unwritten::Prompt.take(self.frame.texts())?;
+                self.draw_mode(scene, Part::Times)?;
             }
-            frame::Message::Key { hidden } => self.frame.change(scene, interface.key(hidden))?,
+            frame::Message::Key { hidden } => self.change(scene, interface.key(hidden))?,
             frame::Message::AskHidden => return Ok(interface.hidden().into()),
             frame::Message::Options(options) => {
                 Unwritten::Crosshair.take(options)?;
@@ -164,7 +235,8 @@ impl Hud {
     /// `new_match` here. What the game sends only once stays: the texts, the
     /// settings, the items, the fps line.
     fn new_match(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        self.frame.change(scene, self.frame.interface().new_match())
+        self.change(scene, self.frame.interface().new_match())?;
+        self.step(scene, Event::Reset)
     }
 }
 
@@ -184,6 +256,7 @@ impl Screen for Hud {
     }
 
     fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
+        self.step(scene, Event::Frame)?;
         self.status.frame(scene)
     }
 
@@ -191,3 +264,6 @@ impl Screen for Hud {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;
