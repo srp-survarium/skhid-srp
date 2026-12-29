@@ -270,6 +270,21 @@ class Tree:
         return node, bytes(record)
 
 
+def heard_in(program):
+    """Room for what listeners and drivers are told."""
+    log = program.put(b"", LOG_SIZE)
+    program.write(LOG, log)
+    program.write(LOG + 4, log + LOG_SIZE)
+    program.write(LOG + 8, 0)
+    return log
+
+
+def heard(program, log, what):
+    """What was told, and how many words more than there was room for: a long tick tells a driver every 10 ms."""
+    program.keep("what is heard", what, log, LOG_SIZE)
+    program.dump("what is heard", f"{what}: the words past the room", 4, esi=LOG + 8)
+
+
 def listener(rng, tree, own, following):
     """Who hears: only of a clip, of an object or of a mark, or of all; by bits of two words, one for each time they hear,
     whether they leave then and what else they say."""
@@ -282,9 +297,7 @@ def listener(rng, tree, own, following):
 def goes_on(rng):
     program = Program("a tree goes on")
     tree = Tree(rng, program)
-    log = program.put(b"", LOG_SIZE)
-    program.write(LOG, log)
-    program.write(LOG + 4, log + LOG_SIZE)
+    log = heard_in(program)
     channels, listeners = 0, 0
     for name in rng.sample((b"\1", b"\2", b"\3", *LISTS), rng.choice((2, 4, 6))):
         first = 0
@@ -315,7 +328,7 @@ def goes_on(rng):
             program.keep("forget", f"after removing {obj:#x}", said, WALKED)
         program.gives(program.call(TICK, tree.at, time + 1, head, actual), "tick after last removal", calls.BYTE)
         program.keep("empty", "the empty tree", tree.at, 0x34)
-    program.keep("what is heard", "what listeners and drivers were told", log, LOG_SIZE)
+    heard(program, log, "what listeners and drivers were told")
     program.keep("who listens", "whether who listens is still the same", actual, 4)
     for node in tree.nodes:
         program.keep("a lexeme", "a lexeme", node["at"], 0x68 + 4 * node["operands"])
@@ -455,9 +468,7 @@ class Playback(Check):
 def player(rng):
     """The owner of a tree, across a pause, subscription changes and reset."""
     p = Program("the animation player")
-    log = p.put(b"", LOG_SIZE)
-    p.write(LOG, log)
-    p.write(LOG + 4, log + LOG_SIZE)
+    log = heard_in(p)
     # Copy only the live tail. The fields below are relative to +E100h.
     state = p.put(bytes(0xB20))
     owner = state - 0xE100
@@ -519,7 +530,7 @@ def player(rng):
     p.gives(p.call(TIME, ecx=owner), "time after reset")
     p.keep("player", "header and subscriptions after reset", state, 0xB20)
     p.keep("header", "tree after teardown", tree.at - 8, 0x3C)
-    p.keep("what is heard", "listeners during playback", log, LOG_SIZE)
+    heard(p, log, "listeners during playback")
     for operand in tree.operands:
         p.keep("an operand", "speed and weight clocks", operand, 0x14)
     for clip in tree.clips:
@@ -533,9 +544,7 @@ def interrupted(rng):
     p = Program("a change of target")
     old = Tree(rng, p)
     new = Tree(rng, p)
-    log = p.put(b"", LOG_SIZE)
-    p.write(LOG, log)
-    p.write(LOG + 4, log + LOG_SIZE)
+    log = heard_in(p)
     # Force all old identities to differ. The other cases share the
     # whole old mix to check that no interrupted event is fabricated.
     for node in new.nodes:
@@ -556,7 +565,7 @@ def interrupted(rng):
     p.keep("listener", "first subscription", second, 0x34)
     p.keep("listener", "wildcard subscription", wildcard, 0x34)
     p.keep("listener", "clean flag", actual, 4)
-    p.keep("what is heard", "interruptions", log, LOG_SIZE)
+    heard(p, log, "interruptions")
     for clip in old.clips:
         p.keep("a clip", "references in the pending list", clip.at, 0xE0)
     return p
@@ -569,9 +578,7 @@ def callbacks(rng):
     clip = Clip(rng, p)
     while not clip.lists:
         clip = Clip(rng, p)
-    log = p.put(b"", LOG_SIZE)
-    p.write(LOG, log)
-    p.write(LOG + 4, log + LOG_SIZE)
+    log = heard_in(p)
     channels = 0
     for i, name in enumerate(rng.sample((b"\1", b"\2", b"\3", *LISTS), 6)):
         first = 0
@@ -597,7 +604,7 @@ def callbacks(rng):
     for event in (0, next_event):
         p.gives(p.call(TELL, head, 12345, actual, eax=event), "stop during dispatch", calls.BYTE)
     p.keep("listener", "clean flag", actual, 4)
-    p.keep("what is heard", "coincident events", log, LOG_SIZE)
+    heard(p, log, "coincident events")
     p.keep("a clip", "resource", clip.at, 0xE0)
     p.keep("a clip", "pin", clip.pins, 0x34)
     return p
@@ -643,7 +650,17 @@ CHECK = Playback(
             (0x3B38A0, 0x3B38FD), (0x3B3900, 0x3B3A6F), (0x3B3A70, 0x3B3B15), (0x3B42F0, 0x3B43F3), (0x3B4400, 0x3B47F1), (0x3B4800, 0x3B4C80),
             (0x3B6960, 0x3B6A90), (0x3B6A90, 0x3B6B1D), (0x3B6B20, 0x3B6B2D), (0x3B6C00, 0x3B6C88), (0x3B6C90, 0x3B6F51), (0x3B6F60, 0x3B7003)),
     entry=TICK,
-    told=0.0,
+    # Not every one yet: 706 of the 809 that can be told (2026-12-29). The others are named in the plan's A2 by function
+    # (what a lexeme comes to at 0x3A0360, the turns of a changing speed at 0x3B6C90, and under ten each in twenty more).
+    told=0.87,
+    # 0x39F860 from 0x39FA20 on: the turn and the scale of a lexeme's gathered movement, which nobody reads
+    untold=frozenset((
+        0x39FA5D, 0x39FA64, 0x39FA68, 0x39FA72, 0x39FA76, 0x39FA80, 0x39FA84, 0x39FA88, 0x39FA95, 0x39FA99, 0x39FA9D, 0x39FAA7,
+        0x39FAB7, 0x39FAC1, 0x39FAC5, 0x39FAC9, 0x39FAD0, 0x39FAD6, 0x39FADA, 0x39FAE4, 0x39FAEE, 0x39FAF2, 0x39FAFC, 0x39FB06,
+        0x39FB15, 0x39FB19, 0x39FB23, 0x39FB27, 0x39FB2B, 0x39FB4A, 0x39FB4E, 0x39FB58, 0x39FB5C, 0x39FB63, 0x39FB67, 0x39FB77,
+        0x39FB7E, 0x39FB82, 0x39FB89, 0x39FB8D, 0x39FB97, 0x39FB9B, 0x39FBAB, 0x39FBB2, 0x39FBBC, 0x39FBC0, 0x39FBCA, 0x39FBCE,
+        0x39FBD8, 0x39FBDC, 0x39FBE3, 0x39FBE7, 0x39FBEB, 0x39FBEF, 0x39FBFF, 0x39FC03, 0x39FC37, 0x39FC3C, 0x39FC48, 0x39FC4D,
+        0x39FC54, 0x39FC63)),
     endless=True,
     # Silence the engine log at the end of skip_time_if_needed.
     both=((0x111860, b"\x31\xC0\xC3"),),
@@ -651,7 +668,7 @@ CHECK = Playback(
     room=HEAP_SIZE,
     extra=f"""
     dd 0, heard, 0, rank                   ; a listener's functor: its manager (never asked), its invoker
-    dd 0, 0, 0, 0                       ; the log's end now, and the end of its room
+    dd 0, 0, 0, 0                       ; the log's end now, the end of its room, and the words that did not fit
 times 0x20 - ($ - $$ - {calls.EXTRA - calls.DATA:#x}) db 0
     jmp time_driver
 times 0x30 - ($ - $$ - {calls.EXTRA - calls.DATA:#x}) db 0
@@ -707,7 +724,8 @@ into_log:                               ; ecx words from esi, if there is room
     rep movsd
     ret
 .full:
-    int3
+    add [{LOG} + 8], ecx
+    ret
 rank:                                   ; (the functor, the object), reverse low bytes
     mov eax, [esp + 8]
     not eax

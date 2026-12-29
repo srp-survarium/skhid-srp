@@ -677,10 +677,14 @@ In this order, because each uses the ones before:
   steps of 10 ms, which belong to the mixer (rule 7).
 - Proof: `check_lexemes_026g.py`. Its trees are what the game's builder can make, every number wide; its docstring has the
   five rules and where each comes from. The first version of it had been narrowed until the port passed (2026-12-29); widened
-  again, the port needed no change: over 6,000 rows no word differs in the 4,619 the original comes back from, and the built
-  exe comes back from all of them. What the rows do not hold is in the "Differences" below. Of the original's 871 sums,
-  products and branches of these functions 683 were noticed by the narrow rows; the count for the wide ones is being run,
-  and the check asks for none yet (`told=0.0`): **the proof of A2 is not closed until every one is told or named**.
+  again, the port needed no change: over 15,000 rows no word differs in the 11,546 the original comes back from, and the built
+  exe comes back from all 15,000. What the rows do not hold is in the "Differences" below.
+- **The proof is not closed.** Of the original's 871 sums, products and branches of these functions, turned one at a time,
+  62 cannot be told (the turn and the scale of a gathered movement, which nobody reads) and 706 of the other 809 are; the
+  check had asked for none (`told=0.0`) and asks for that share now. The 103 that no row tells: 37 in what a lexeme comes to
+  (0x3A0360), 11 in the search of a changing speed (0x3B6C90, the turns that rule 5 keeps out), 7 each in the next event
+  (0x3B4800) and in taking lexemes out (0x3A1E40), 5 in a tree's end (0x39ED10), and 36 in twenty more functions. Each is to
+  be told by a row or named in `untold` with its reason, as in the other parts' checks.
 - Not run in a game. Recorded trees of two local matches (3,901 trees, 32,169 lexemes) say what the game makes: chains of
   changes up to six deep, each to a plain number, blends of 0.3 and 0.1 s, speeds from nought up, no joined weight.
 
@@ -951,7 +955,7 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | A1 | A bone's turn, and its scale | A sine, a cosine, an arc tangent, an arc cosine or a power in a million may differ by its last bit; in 40,000 trees of clips none did | Our own functions, the same on every player's machine | patch 560 |
 | A1 | A clip with fewer than two knots in a channel, with knots that go down, or shorter than its own offsets say | The game stops with a report. The original reads whatever is behind it, or looks for ever | No clip of the game is so: all 1,214,721 channels of the 2,645 clips in its files and patches have two knots or more, in order | patch 560 |
 | A1 | A bone's scale of less than nothing at a weight that is no whole number | It is no number, as in the original, without the C library's report of it | A clip that shrinks a bone to less than nothing would be a broken one | patch 560 |
-| A2 | A tree the original never comes back from: an event that keeps coming at the same millisecond (a turn of speed in the middle of a step, a mark the speed's change never reaches, an end met again backwards) | Ours comes back: the turn is put at the step's end, a place that cannot be reached has no event, and a search that comes round to where it was ends (`events.rs`) | A game that met one would hang. A quarter of the check's made-up rows are such; none of the 3,901 recorded trees | patch 561 |
+| A2 | A tree the original never comes back from: an event that keeps coming at the same millisecond (a turn of speed in the middle of a step, a mark the speed's change never reaches, an end met again backwards) | Ours comes back: the turn is put at the step's end, a place that cannot be reached has no event, and a search that comes round to where it was ends (`events.rs`) | A game that met one would hang. 3,454 of the check's 15,000 made-up rows are such | patch 561 |
 | A2 | A lexeme of several intervals plays backwards | Which mark or interval comes next differs in 5 of 1,976 made-up rows the original comes back from | Nothing recorded plays backwards (0 of 9,878 speeds) | patch 561 |
 | A2 | A speed changes its direction on the way | Where the lexeme is said to be at the turn differs in 27 of 825 made-up rows the original comes back from | As above; the original hangs on most of the others | patch 561 |
 | A2 | A change of weights that goes to joined weights | Ours takes the weight the change comes from for what it rests at. The original takes the address of the first joined weight for a weight (0x3B6ADD) | The builder never makes one where a lexeme has one weight, and no recorded lexeme has more or any joined weight (0 of 32,169) | patch 561 |
