@@ -1296,6 +1296,13 @@ pub mod match_making_settings {
             Number(4.0),
         )?;
         u.send(this, "addBots", &[])?;
+        // A newly opened menu may already have its dictionary. Registration
+        // then calls initLocal immediately, so bind the children first.
+        u.send(
+            u.class("survarium.data.LocalizationData")?,
+            "addCallback",
+            &[u.get(this, "initLocal")?, u.text("label_status")],
+        )?;
         u.send(this, "updateLayout", &[])?;
         Ok(Undefined)
     }
@@ -2004,11 +2011,6 @@ pub mod match_making_settings {
         u.set(this, "_enabled", Flag(true))?;
         u.base_init(this, "MovieClip", &[])?;
         u.send(this, "stop", &[])?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[u.get(this, "initLocal")?, u.text("label_status")],
-        )?;
         u.send(
             this,
             "addEventListener",

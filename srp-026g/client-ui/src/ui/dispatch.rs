@@ -207,11 +207,8 @@ impl View {
         if let Object(id) = target {
             let store = self.store.borrow();
             match &store.node(id).body {
-                Body::Dictionary(entries) => {
-                    return Ok(entries
-                        .iter()
-                        .find_map(|&(key, value)| (key == index).then_some(value))
-                        .unwrap_or_default());
+                Body::Dictionary(entries) if let Object(key) = index => {
+                    return Ok(entries.get(&key).copied().unwrap_or_default());
                 }
                 Body::Array(items) => {
                     if let Some(i) = array_index(index, &store) {
@@ -235,12 +232,8 @@ impl View {
             let mut store = self.store.borrow_mut();
             let i = array_index(index, &store);
             match &mut store.node_mut(id).body {
-                Body::Dictionary(entries) => {
-                    if let Some((_, item)) = entries.iter_mut().find(|(key, _)| *key == index) {
-                        *item = value;
-                    } else {
-                        entries.push((index, value));
-                    }
+                Body::Dictionary(entries) if let Object(key) = index => {
+                    entries.insert(key, value);
                     return Ok(value);
                 }
                 Body::Array(items) if let Some(i) = i => {
@@ -267,7 +260,7 @@ impl View {
         let node = store.node(id);
         let mut keys = match &node.body {
             Body::Array(items) => (0..items.len()).map(|i| Number(i as f64)).collect(),
-            Body::Dictionary(entries) => entries.iter().map(|&(key, _)| key).collect(),
+            Body::Dictionary(entries) => entries.keys().copied().map(Object).collect(),
             _ => Vec::new(),
         };
         keys.extend(
@@ -284,8 +277,10 @@ impl View {
         if let Object(id) = target {
             let store = self.store.borrow();
             let node = store.node(id);
-            if let Body::Dictionary(entries) = &node.body {
-                return entries.iter().any(|&(k, _)| key == k);
+            if let Body::Dictionary(entries) = &node.body
+                && let Object(key) = key
+            {
+                return entries.contains_key(&key);
             }
             if let Body::Array(items) = &node.body
                 && let Some(i) = array_index(key, &store)
@@ -311,7 +306,9 @@ impl View {
         let text = store.symbol(&name);
         let node = store.node_mut(id);
         match &mut node.body {
-            Body::Dictionary(entries) => entries.retain(|(k, _)| *k != key),
+            Body::Dictionary(entries) if let Object(key) = key => {
+                entries.shift_remove(&key);
+            }
             Body::Array(items) if let Some(i) = i => {
                 if let Some(item) = items.get_mut(i) {
                     *item = Undefined;

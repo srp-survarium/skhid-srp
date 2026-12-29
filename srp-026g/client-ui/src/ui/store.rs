@@ -20,7 +20,9 @@ pub(super) enum Body {
     Class(Name),
     Function(Callback),
     Array(Vec<V>),
-    Dictionary(Vec<(V, V)>),
+    // Only object keys have identity. Scalar keys share the node's
+    // named fields, including when a numeric id is read back as text.
+    Dictionary(IndexMap<Id, V, FxBuildHasher>),
     Pattern(regex::Regex, Replace),
     Bytes(Vec<u8>),
     Display(Box<Display>),
@@ -92,8 +94,8 @@ impl Node {
             }
             Body::Array(items) => pending.extend(items),
             Body::Dictionary(entries) => {
-                for &(key, value) in entries {
-                    pending.extend([key, value]);
+                for (&key, &value) in entries {
+                    pending.extend([Object(key), value]);
                 }
             }
             Body::Display(node) => node.trace(pending),
@@ -347,6 +349,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn dictionaries_retain_object_keys_by_identity_until_removed() {
+        let mut store = Store::default();
+        let first = store.add(Node::new("Object", Body::Record)).id().unwrap();
+        let second = store.add(Node::new("Object", Body::Record)).id().unwrap();
+        let mut keys = IndexMap::default();
+        keys.insert(first, Object(second));
+        keys.insert(second, Object(first));
+        let map = store.add(Node::new("Dictionary", Body::Dictionary(keys)));
+        store.collect(Pass::Full, vec![map]);
+        assert_eq!(store.usage(), (3, 0));
+        let Body::Dictionary(entries) = &mut store.node_mut(map.id().unwrap()).body else {
+            unreachable!();
+        };
+        assert_eq!(entries.shift_remove(&first), Some(Object(second)));
+        assert_eq!(entries.shift_remove(&second), Some(Object(first)));
+        store.collect(Pass::Full, vec![map]);
+        assert_eq!(store.usage(), (1, 0));
+    }
+
+    #[test]
     fn detached_cycles_die_and_slot_reuse_does_not_restore_fields() {
         let mut store = Store::default();
         let a = store.add(Node::new("Array", Body::Array(vec![])));
@@ -367,13 +389,10 @@ mod tests {
         let parent = store.add(Node::new("Container", Body::Record));
         let owner = parent.id().unwrap();
         store.collect(Pass::Full, vec![parent]);
-        let key = store.intern("caption");
         let text = store.intern("Test");
         let array = store.add(Node::new("Array", Body::Array(vec![V::Text(text)])));
-        let object = store.add(Node::new(
-            "Map",
-            Body::Dictionary(vec![(V::Text(key), array)]),
-        ));
+        let object = store.add(Node::new("Map", Body::Dictionary(Default::default())));
+        store.set(object.id().unwrap(), "caption", array);
         store.set(array.id().unwrap(), "map", object);
         store.set(owner, "data", object);
         store.set(owner, "data", object);

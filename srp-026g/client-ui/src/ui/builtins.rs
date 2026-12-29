@@ -95,7 +95,7 @@ impl View {
         let body = match class {
             "Object" if name == "Object" && !arg(args, 0).missing() => return Ok(arg(args, 0)),
             "Array" | "Vector" => Body::Array(Vec::new()),
-            "Dictionary" => Body::Dictionary(Vec::new()),
+            "Dictionary" => Body::Dictionary(Default::default()),
             "ByteArray" => Body::Bytes(Vec::new()),
             "BitmapData" => Body::Pixels(self.image(name, args)?),
             "String" => {
@@ -196,15 +196,24 @@ impl View {
                     ("kerning", Null),
                 ],
             )?,
-            "Bitmap" => self.fields(
-                object,
-                args,
-                &[
-                    ("bitmapData", Null),
-                    ("pixelSnapping", self.text("auto")),
-                    ("smoothing", no),
-                ],
-            )?,
+            "Bitmap" => {
+                // A Bitmap subclass can be a named sheet in the archive.
+                // Its constructor forwards a null default through BitmapAsset.
+                // Keep the link until the control actually requests pixels.
+                let pixels = if first.missing()
+                    && let Some(symbol) = self.symbol_for(self.class_of(object))
+                {
+                    self.linked_image(symbol)?
+                } else {
+                    args.first().copied().unwrap_or(Null)
+                };
+                self.write_field(object, "bitmapData", pixels)?;
+                self.fields(
+                    object,
+                    args.get(1..).unwrap_or_default(),
+                    &[("pixelSnapping", self.text("auto")), ("smoothing", no)],
+                )?;
+            }
             "Timer" => self.fields(
                 object,
                 args,

@@ -309,6 +309,106 @@ fn login_layer(bytes: &[u8], cursor: &[u8], size: Viewport) {
     assert_eq!(layers.save_selected(id), None);
 }
 
+// A linked Bitmap subclass constructed by a panel must expose its sheet
+// to the same drawing code as a bitmap placed on an authored frame.
+// Cell (1, 1) exercises vertical numbering and padding between rows.
+fn lobby_icons(stage: &mut Stage) {
+    for (field, tile, stride, point) in [
+        ("_modifiers_i", (38u32, 38u32), 38u32, (19u32, 19u32)),
+        ("_weapons_i", (171, 83), 91, (57, 27)),
+        ("_equipment_i", (171, 83), 91, (85, 41)),
+    ] {
+        let path = format!("root.{field}");
+        let Value::Number(rows) = stage.get(&format!("{path}.rows")).unwrap() else {
+            panic!("missing {field} rows")
+        };
+        let Value::Number(columns) = stage.get(&format!("{path}.columns")).unwrap() else {
+            panic!("missing {field} columns")
+        };
+        assert!(rows > 1. && columns > 1., "empty sheet for {field}");
+        let cell = rows as u32 + 1;
+        let icon = format!("{path}._icons.{cell}");
+        let extract = format!("{path}.iconData");
+        stage.invoke(&extract, vec![cell.into()]).unwrap();
+        assert_eq!(stage.get(&format!("{icon}.width")).unwrap(), tile.0.into());
+        assert_eq!(stage.get(&format!("{icon}.height")).unwrap(), tile.1.into());
+        let (x, y) = point;
+        let expected = stage
+            .invoke(
+                &format!("{path}._sheet.bitmapData.getPixel32"),
+                vec![(x + tile.0).into(), (y + stride).into()],
+            )
+            .unwrap();
+        assert!(matches!(expected, Value::Number(color) if color >= 0x01000000u32 as f64));
+        assert_eq!(
+            stage
+                .invoke(&format!("{icon}.getPixel32"), vec![x.into(), y.into()])
+                .unwrap(),
+            expected,
+            "wrong cell in {field}"
+        );
+        assert_eq!(
+            stage
+                .invoke(&extract, vec![Value::Number(rows * columns)])
+                .unwrap(),
+            Value::Null
+        );
+    }
+}
+
+fn lobby_skill_picker(stage: &mut Stage) {
+    // The game supplies numeric ids. The picker enumerates them as
+    // names, then compares them again as numbers in tree order.
+    let skill = |id: u32, branch: u32, column: u32| {
+        Value::Object(
+            [
+                ("id".into(), id.into()),
+                ("branch".into(), branch.into()),
+                ("max_value".into(), 1u32.into()),
+                ("name".into(), Value::String(format!("Skill {id}"))),
+                ("description_1".into(), "Rank".into()),
+                (
+                    "description_2".into(),
+                    Value::List(vec!["0".into(), "1".into()]),
+                ),
+                ("icon".into(), (id % 10).into()),
+                ("column".into(), column.into()),
+                ("row".into(), 1u32.into()),
+                ("antiskills".into(), Value::List(vec![])),
+                ("branch_points".into(), 0u32.into()),
+            ]
+            .into(),
+        )
+    };
+    let skills = Value::List(vec![skill(201, 1, 1), skill(101, 0, 2), skill(102, 0, 1)]);
+    stage
+        .invoke("root.fill_skills_properties", vec![skills])
+        .unwrap();
+    stage
+        .invoke("root.charWindow.openPicker", vec![1u32.into()])
+        .unwrap();
+    assert_eq!(
+        stage.get("root.charWindow.pickerView.numChildren").unwrap(),
+        3u32.into()
+    );
+    for id in ["101", "102", "201"] {
+        assert!(
+            matches!(
+                stage
+                    .invoke("root.charWindow.pickerView.getChildByName", vec![id.into()])
+                    .unwrap(),
+                Value::Object(_)
+            ),
+            "missing skill {id}"
+        );
+    }
+    stage.invoke("root.charWindow.closePicker", vec![]).unwrap();
+    assert_eq!(
+        stage.get("root.charWindow.pickerView").unwrap(),
+        Value::Null
+    );
+}
+
 fn skill_rows(bytes: &[u8], size: Viewport) {
     use skhid_ui::{
         Answer, Connection, Query,
@@ -1782,6 +1882,7 @@ fn mounted_movies() {
             }
         }
         if kind == Movie::LobbyMenu {
+            lobby_icons(&mut stage);
             // The game populates the hidden lobby before Sign In. No
             // Advance separates the native dictionary and translations.
             stage.render().unwrap();
@@ -2037,6 +2138,7 @@ fn mounted_movies() {
                         .invoke(&format!("root.item_control.{listener}"), vec![Value::Null])
                         .unwrap();
                 }
+                lobby_skill_picker(&mut stage);
                 lobby_rooms(&mut stage, &sink);
                 assert_eq!(stage.inventory_tab().unwrap(), Some(true));
                 assert!(
