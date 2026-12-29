@@ -384,8 +384,6 @@ def turning(rng):
 CHANGES = {
     # still going backwards where a pending turn was put a little behind it, with a mark between the two
     "overtaken": (-1.0, 1.0, 0.1),
-    # it starts backwards where its clip ends and its interval goes on
-    "seam": (-1.0, 1.0, 0.1),
     # nought now, backwards, and nought again at the very end of a step, before it goes on forwards
     "touches": ((0.0, -1.0, single(2 * single(10 * single(0.001)))), 0.5, single(2 * single(10 * single(0.001)))),
     # nought now, and backwards or forwards before it turns
@@ -396,14 +394,14 @@ CHANGES = {
 def edge(rng, mode=None):
     """Pending boundary events after a seek or a direction change. The cases
     the original hangs in are called only in the port (Playback.exes)."""
-    mode = mode or rng.choice(("turn", "back", "hold", "wrap", "zero", "late", "origin", "over", "replace", *CHANGES))
+    mode = mode or rng.choice(("turn", "back", "hold", "wrap", "zero", "late", "origin", "over", "replace", "led", *CHANGES))
     p = Program(f"one boundary ({mode})")
     now = 0 if mode == "origin" else 5000
     clip = Clip(rng, p, frames=31, mark=15.0 if mode == "overtaken" else None)
     cut, length, seconds = 0., clip.length, 0.
     speed, since = 1., now
     what = {"pivot": 1, "stale": 1, "release": 1, "turn": 0x40, "back": 0x10, "hold": 0x10, "wrap": 0x04, "zero": 0x01,
-            "late": 0x01, "origin": 0x0C, "over": 0x08, "replace": 0x08, "reverse": 0x01, "instant": 0x81, "seam": 1}.get(mode, 0x40)
+            "late": 0x01, "origin": 0x0C, "over": 0x08, "replace": 0x08, "reverse": 0x01, "instant": 0x81, "led": 0x01}.get(mode, 0x40)
     if mode == "reverse":
         cut = single(0.86310428)
         seconds = length = single(clip.length - cut)
@@ -422,8 +420,8 @@ def edge(rng, mode=None):
     elif mode == "late":
         since += 13
         speed, seconds = 1.5, 0.2
-    elif mode == "seam":
-        cut = seconds = single(clip.length / 2)
+    elif mode == "led":                                       # it starts backwards at its clip's end, and something else moves it
+        speed, seconds = -1., length
     elif mode in CHANGES:
         seconds = 0.503
     foreseen = 0.498 if mode == "overtaken" else seconds
@@ -449,7 +447,10 @@ def edge(rng, mode=None):
         op = made(CHANGES.get(mode, speed))
     record = p.put(bytes(STATE))
     interval = p.put(struct.pack("<3I2f", clip.at, 0, 5, cut, length))
-    node = p.put(Thing(0x6C, _0=LEXEME, _4=1, _18=interval, _24=record, _30=OBJECTS[0],
+    driver = p.put(f32(0.3, 0.5)) if mode == "led" else 0
+    if driver:
+        heard_in(p)
+    node = p.put(Thing(0x6C, _0=LEXEME, _4=1, _8=driver, _C=TIME_DRIVER if driver else 0, _18=interval, _24=record, _30=OBJECTS[0],
                        _40=NEVER, _44=NEVER, _48=1, _50=playback, _60=1 << 24, _64=0xFF, _68=op))
     p.fill(record, Thing(STATE, _0=f32(0, 0, 0, 1), _28=f32(0, 0, 0, 1), _64=seconds, _68=1.,
                          _6C=single(seconds + cut), _74=int(changing),

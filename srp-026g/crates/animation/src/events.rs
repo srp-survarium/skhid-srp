@@ -364,10 +364,13 @@ fn search<L: Lexeme>(lexeme: L, last: Event, looks: Looks) -> Result<Option<Even
     let driving = lexeme.driver().unwrap_or(lexeme);
     let speed_at = |time| driving.speed().map_or(1.0, |speed| speed::at(speed, time));
     let now = last.time;
-    // it may only be about to go: a millisecond on it does
-    let speed = Some(speed_at(now)).filter(|&speed| speed != 0.0).unwrap_or_else(|| speed_at(now.after(1)));
+    let mut speed = speed_at(now);
     if speed == 0.0 {
-        return Ok(None);
+        // it may be about to go
+        speed = speed_at(now.after(1));
+        if speed == 0.0 {
+            return Ok(None);
+        }
     }
     let forwards = speed >= 0.0;
     let mut event = last;
@@ -445,10 +448,11 @@ fn search<L: Lexeme>(lexeme: L, last: Event, looks: Looks) -> Result<Option<Even
     Ok(Some(event))
 }
 
-/// Half a step a round, from `seconds` on, until the next round comes to the place that is next, or finds it behind.
+/// The original's rounds of half a step from `seconds` on, all but the last: the next one comes to the place that is next, or is
+/// so near it that it looks past it.
 fn creep(mut seconds: f32, by: f32, share: f32, place: f32) -> Result<f32, Endless> {
     /// The original is longer over this many rounds than a frame lasts.
-    const MOST: f32 = 262_144.0;
+    const MOST: f32 = 524_288.0;
     let to = place * share;
     if (to - seconds) / (by * 0.5) > MOST {
         return Err(Endless);
