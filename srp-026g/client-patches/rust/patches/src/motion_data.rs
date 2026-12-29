@@ -102,15 +102,15 @@ fn keeps(listed: &Listed) -> bool {
 }
 
 /// A row-vector 4x4 affine matrix in f64.
-type Wide = [f64; 16];
+pub(crate) type Wide = [f64; 16];
 
-fn wide(m: &Matrix) -> Wide {
+pub(crate) fn wide(m: &Matrix) -> Wide {
     core::array::from_fn(|i| f64::from(m[i]))
 }
 
 /// The inverse of an affine matrix (rows 0..2 the linear part, row 3 the
 /// translation); None where its linear part has no inverse.
-fn inverse(m: &Wide) -> Option<Wide> {
+pub(crate) fn inverse(m: &Wide) -> Option<Wide> {
     let a = |r: usize, c: usize| m[r * 4 + c];
     let cofactor = |r: usize, c: usize| {
         let (r1, r2) = ((r + 1) % 3, (r + 2) % 3);
@@ -135,7 +135,7 @@ fn inverse(m: &Wide) -> Option<Wide> {
 }
 
 /// `a` then `b`, row vectors.
-fn product(a: &Wide, b: &Wide) -> Wide {
+pub(crate) fn product(a: &Wide, b: &Wide) -> Wide {
     core::array::from_fn(|i| {
         let (row, column) = (i / 4, i % 4);
         (0..4).map(|k| a[row * 4 + k] * b[k * 4 + column]).sum()

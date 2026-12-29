@@ -33,5 +33,9 @@ site = "rain_map.inputs"
 handler = "on_inputs"
 
 [[hook]]
+site = "rain_map.drawn"
+handler = "on_drawn"
+
+[[hook]]
 site = "rain_map.clear"
 handler = "on_clear"

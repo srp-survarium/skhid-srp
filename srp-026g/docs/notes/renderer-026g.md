@@ -342,7 +342,10 @@ So a sheltered wall changed with the camera in two ways. Past the map's edge (48
 ahead) it was rained on, and the edge stepped 4 m at a time as the camera walked or turned: the owner, London
 (v0.42) in rain, 2026-12-29, "lighting switching at a distance", "on the very far wall": the brick front of
 `build_04/building_04`, 76 to 80 m from eye (28.03, 7.76, -43.76), darker at one place and paler 10 cm on.
-And near the camera a wall was sheltered only while the camera saw its roof.
+And near the camera a surface was sheltered only while the camera's tests let in what stands over it. The
+programs look for shelter in front of a surface, not over it: the composition 1.3 m along its normal
+(`rain_shadow`, `position + normal*1.3f`), the wet pass 0.8 m. So an outside wall is sheltered where something
+hangs over it by about a metre: a cornice, a ledge, vines, a tree.
 
 Patch 531 (`rain_map.rs`, `rain_map_026g.asm`): the side is 1024, a metre a texel as before; the depth stays
 the game's (the programs' depth offsets are shares of it); the middle is the nearest point of a 512 m grid
@@ -353,16 +356,27 @@ which, and each one's world matrix) are the same; `SKHID_RAIN_MAP_LOG=on` logs e
 (`shaders/rain_map_pack.py`) makes the programs' 1/256 of the map 1/2048: the same half texel, the same half
 metre.
 
-Run in headless captures (2560x1440 at 150 %, the owner's settings, the released exe 117 against this one
-with the pack): London (v0.42) rain, 27 stills 10 cm apart through the place: the wall's brightness steps 108
-to 117 in the release between two stills, and goes 125 to 130 without a step here; the map drawn 3 times in
-the run (the scene's still models 1835, 1836, 1837 as the level came in), then kept. The ground reads the
-same in both (luma 107.4 and 107.2). Walls under roofs read paler than the release from the street (three
-patches: 90 to 96, 99 to 111, 97 to 99): the released exe with only the casters' tests lifted gives 94, 110
-and 97, so that is the roofs the camera did not see. School (stock and v0.21) and Vostok Radar Station's 0.11
-rain: three views each, drawn as the release draws them, the map drawn once or twice. Not run: a game with a
-player, a frame time, a map whose play crosses a grid line. A still model that moves is seen (its matrix is
-in the sum); a moving model of another class never sheltered anything for long and is not.
+The matrix `render_rain_shadow_map` returns is the camera's: the context's +4E98h (view space to world, read
+at 0x17C8AE after the camera's view is put back at 0x17C86E) x the map's view-projection x its texture scale
+(0xEE700 twice; a row-vector product, its left operand in EDX). A frame that keeps the map therefore makes
+its own: the draw's end (`rain_map.drawn`, 0x17CA07) gives the map's place in the world, the inverse of that
+frame's +4E98h times the matrix returned, and each kept frame returns its own +4E98h times that place. The
+first build of the patch gave kept frames the matrix of the frame of the draw: the shelter turned with the
+camera (School in rain, one place, three views 120 degrees apart, the map drawn at the first: 2.6 %, 31 % and
+26.5 % of the picture off the release by more than 5 of 255, where two runs of the release differ by 2.3 to
+4.4 %). PROVEN (instructions read; the views captured before and after).
+
+Run in headless captures (the owner's settings, the released exe 117 against this one with the pack).
+London (v0.42) rain, 2560x1440 at 150 %, four stills through the place: three patches of the near front read
+98.5, 97.0 and 90.4 in the release and 110.2, 97.4 and 93.8 here; the released exe with only the casters'
+tests lifted gives 109.5, 97.1 and 93.5, so the change is what the camera's tests left out. The ground reads
+the same (luma 107.3 both). 7.7 to 8.1 % of the picture differs from the release by more than 5 of 255, where
+two runs of the release differ by 3.7 to 4.1 %. School (stock) rain, 1920x1080, three views: 3.5 to 6.0 %,
+the release against itself 2.3 to 4.4 %. The map is drawn once in each run. Not run with this build: the
+27-still walk across the far wall's step (the first build's walk read it without a step, with its matrix of
+the first frame), School (v0.21), Vostok Radar Station's 0.11 rain, a game with a player, a frame time, a map
+whose play crosses a grid line. A still model that moves is seen (its matrix is in the sum); a moving model of
+another class never sheltered anything for long and is not.
 
 **The wet pass (#4466).** In rain `wet_surface.ps` (the 0.21 maps' twin
 `wet_surface_v021d.ps` of patch 130 the same way) reads the roughness r

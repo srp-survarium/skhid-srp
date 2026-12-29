@@ -83,10 +83,50 @@ pub fn asked(ctx: &Context<'_>) -> Option<Asked> {
     }
 }
 
-/// At `glass_layer.rain_map`: the map kept as it is, its matrix as the
-/// renderer has it from the frame it was drawn in.
-pub fn keep(ctx: &Context<'_>) {
-    super::glass_layer::rain_matrix(ctx);
+/// At `glass_layer.rain_map`: this frame's camera, its view space to world
+/// (what render_rain_shadow_map would make its matrix with at its end).
+pub fn camera(ctx: &Context<'_>) -> [f32; 16] {
+    // SAFETY: the site's ESI is the stage, alive with its context, whose
+    // view the frame set before its stages run.
+    unsafe {
+        let stage = raw::site::glass_layer_rain_map::stage(ctx).expect("the pre-rain stage");
+        floats(stage.context().expect("the stage's context").view_to_world())
+    }
+}
+
+/// At `glass_layer.rain_map`: the map kept as it is, `matrix` in place of
+/// the one the skipped draw would return.
+pub fn keep(ctx: &Context<'_>, matrix: [f32; 16]) {
+    // SAFETY: the site's [esp+8] is the 16 floats the skipped call would
+    // fill; its exit goes on past the call.
+    unsafe {
+        let frame = raw::site::glass_layer_rain_map::frame(ctx).expect("the pre-rain frame");
+        write_floats(frame.matrix(), matrix);
+    }
+}
+
+/// A draw of the map at its end.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Finished {
+    /// The camera's view space to world the draw made its matrix with.
+    pub camera: [f32; 16],
+    /// The matrix it returned: that camera's view space to the map.
+    pub matrix: [f32; 16],
+}
+
+/// At `rain_map.drawn`.
+pub fn finished(ctx: &Context<'_>) -> Finished {
+    // SAFETY: the site's EBP is the stage and its EDI the caller's matrix,
+    // written just before; the context's view is the camera's again
+    // (0x17C86E), the one the matrix was made with (0x17C8AE).
+    unsafe {
+        let stage = raw::site::rain_map_drawn::stage(ctx).expect("the pre-rain stage");
+        let result = raw::site::rain_map_drawn::result(ctx).expect("the draw's matrix");
+        Finished {
+            camera: floats(stage.context().expect("the stage's context").view_to_world()),
+            matrix: floats(result.matrix()),
+        }
+    }
 }
 
 /// At `glass_layer.rain_map`, before a draw of a map that was kept: its
