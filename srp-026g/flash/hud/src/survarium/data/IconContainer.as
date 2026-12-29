@@ -17,8 +17,8 @@ package survarium.data
       
       public var columns:uint = 0;
       
-      // the cells' pictures, each cut from the sheet when first asked for
-      protected var _icons:Array = new Array();
+      // Reserve all cells, but cut a texture only when first asked for.
+      private var _icons:Vector.<BitmapData>;
       
       private var _cut:Function;
       
@@ -27,6 +27,7 @@ package survarium.data
          _ids[name] = this;
          columns = Math.floor(iconBitmap.width / (iconW + stepH));
          rows = Math.floor(iconBitmap.height / (iconH + stepV));
+         this._icons = new Vector.<BitmapData>(count ? Math.min(count,rows * columns) : rows * columns,true);
          this._cut = function(id:uint):BitmapData
          {
             var c:int = vertical ? int(id / rows) : id % columns;
@@ -53,11 +54,20 @@ package survarium.data
       
       public function getIcon(iconID:uint) : Icon
       {
-         if(!this._icons[iconID])
+         // A quick slot with no mapped icon passes indexOf's -1 as uint.MAX_VALUE.
+         // In Scaleform writing this index sets the array length to zero, losing
+         // every custom cell. A missing icon must never be cut or cached.
+         var data:BitmapData = null;
+         if(iconID < this._icons.length)
          {
-            this._icons[iconID] = this._cut(iconID);
+            data = this._icons[iconID];
+            if(data == null)
+            {
+               data = this._cut(iconID);
+               this._icons[iconID] = data;
+            }
          }
-         var bmp:Bitmap = new Bitmap(this._icons[iconID],PixelSnapping.ALWAYS);
+         var bmp:Bitmap = new Bitmap(data,PixelSnapping.ALWAYS);
          bmp.smoothing = true;
          var icon:Icon = new Icon();
          icon.loadImage(bmp);
