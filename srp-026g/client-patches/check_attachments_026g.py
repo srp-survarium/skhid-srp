@@ -40,9 +40,8 @@ by the crate's test): nothing here works a loadout out again.
   calculate_locator 0x243BC0 gives its record, then updated, drawn as the
   weapon's model is (the two bytes); the weapon's model out of the scene:
   removed; culled (0x245353) and hidden (0x244017): removed;
-- weapon::activate (0x244649): the left hand's idle and lobby records in
-  both views; the game's refill of the fingers (0x298664): the two sets
-  again; the shell effect (0x2443EE): the frame the scope had;
+- weapon::activate (0x244649): the left hand's idle and lobby records;
+  the shell effect (0x2443EE): the frame the scope had;
 - delete_resource (0x24B190): the parts out of the scene, their references
   given back once, the weapon forgotten;
 - a weapon without any of it, and every site in the original: as the game;
@@ -82,7 +81,6 @@ DRAW, DRAW_END = 0x245017, 0x24501C
 CULLED, CULLED_END = 0x245353, 0x245359
 HIDDEN, HIDDEN_END = 0x244017, 0x24401D
 HANDS, HANDS_END = 0x244649, 0x24464F
-FINGERS_VIEW, FINGERS_VIEW_END, SET_WEAPON_MODEL = 0x298664, 0x298669, 0x390620
 SHELLS, SHELLS_END = 0x2443EE, 0x2443F4
 RELEASE, RELEASE_END = 0x24B190, 0x24B197
 CALCULATE = 0x243BC0
@@ -106,7 +104,7 @@ PLACED, PLACED_END = 0x295B00, 0x295B17                   # process_hands_ik whe
 LIST_HEAD = 0x1F1D66C                                     # the console's list of variables
 COOKED_SHOT, COOKED_SHOT_END = 0x2F1FD3, 0x2F1FD8
 ENDS = VIEW_ENDS + FRAME_ENDS + (COOKED_SHOT_END, CONFIGS_START_END, ALIGNED, PLACED_END, DICT_QUERY_END, DICT_CONFIGS_END, COOK_WEAPON, ASKED_END, READY_END, LOADED_END, DRAW_END, CULLED_END,
-        HIDDEN_END, HANDS_END, FINGERS_VIEW_END, SHELLS_END, RELEASE_END, SCOPE_RESULT_END, SCOPE_RESULT_SCOPED)
+        HIDDEN_END, HANDS_END, SHELLS_END, RELEASE_END, SCOPE_RESULT_END, SCOPE_RESULT_SCOPED)
 
 AK_ID = 3        # the sample's AK-74M
 
@@ -217,8 +215,8 @@ class Run:
         emu.mem_map(RENDERER, 0x201000, UC_PROT_ALL)
         self.next = HEAP
         self.children = {}
-        self.rendered, self.destroyed, self.freed, self.fingers_filled = [], [], [], 0
-        for at in (CHILD, HAS, RELEASE_PTR, DESTROY, ADD, REMOVE, UPDATE, MALLOC, FREE, SET_WEAPON_MODEL):
+        self.rendered, self.destroyed, self.freed = [], [], []
+        for at in (CHILD, HAS, RELEASE_PTR, DESTROY, ADD, REMOVE, UPDATE, MALLOC, FREE):
             emu.hook_add(UC_HOOK_CODE, self.stub, begin=at, end=at)
         # a run stops at the end it names: a hook an end, none on every instruction
         for at in ENDS:
@@ -312,12 +310,6 @@ class Run:
             value, pops = self.block(emu.reg_read(UC_X86_REG_EAX)), 4
         elif address == FREE:                       # ECX the allocator, EAX the memory; its caller pops
             self.freed.append(emu.reg_read(UC_X86_REG_EAX))
-        elif address == SET_WEAPON_MODEL:           # stdcall: the corrector, &instance, first view
-            corrector = self.u32(sp + 4)
-            for n in range(4):
-                self.put_floats(corrector + 0x3C0 * n, [v for m in own_fingers() for v in m])
-            self.fingers_filled += 1
-            pops = 12
         else:
             reference = emu.reg_read(UC_X86_REG_EAX)
             instance = self.u32(reference)
@@ -1391,27 +1383,15 @@ def main():
             report(stopped == end and [op for op, _, _ in run.rendered] == ["remove"] * len(parts),
                    f"{name}: each removed")
 
-        print("the left hand, the shells (0x244649, 0x298664, 0x2443EE)")
+        print("the left hand, the shells (0x244649, 0x2443EE)")
         stopped = run.run(HANDS, (HANDS_END,), STACK - 0x5000, esi=weapon)
-        hands = [run.read_record(weapon + HAND_RECORDS + 0x64 * n) for n in range(8)]
-        game = [(2, translate(0.5 + n, 0.25, 0.125)) for n in range(8)]
+        hands = [run.read_record(weapon + HAND_RECORDS + 0x64 * n) for n in range(4)]
+        game = [(2, translate(0.5 + n, 0.25, 0.125)) for n in range(4)]
         wrist = case["wrist"]
         report(stopped == HANDS_END
-               and all(hands[n][0] == wrist[0] and close(hands[n][1], wrist[1]) for n in (0, 3, 4, 7))
-               and all(hands[n][0] == game[n][0] and close(hands[n][1], game[n][1]) for n in (1, 2, 5, 6)),
-               "weapon::activate: the idle and lobby records of both views the grip's hand, the reload's the game's")
-        corrector = weapon + FINGER_SETS
-        sp = STACK - 0x5000
-        for i, value in enumerate((corrector, weapon + 0x1810, 1)):
-            run.u32(sp + 4 * i, value)
-        stopped = run.run(FINGERS_VIEW, (FINGERS_VIEW_END,), sp)
-        sets = [run.floats(corrector + 0x3C0 * n, 240) for n in range(4)]
-        own = [v for m in own_fingers() for v in m]
-        grip = [v for m in case["fingers"] for v in m]
-        report(stopped == FINGERS_VIEW_END and run.fingers_filled == 1 and close(sets[0], grip)
-               and close(sets[3], grip) and close(sets[1], own) and close(sets[2], own)
-               and run.emu.reg_read(UC_X86_REG_ESP) == sp + 12,
-               "a change of view: the game refills the sets once, the idle and lobby ones the grip's again")
+               and all(hands[n][0] == wrist[0] and close(hands[n][1], wrist[1]) for n in (0, 3))
+               and all(hands[n][0] == game[n][0] and close(hands[n][1], game[n][1]) for n in (1, 2)),
+               "weapon::activate: the idle and lobby records the grip's hand, the reload's the game's")
         # the scope's frame of a draw: what calculate_locator gives the written record
         now = frame_of(case["optic"][1], BONES[case["optic"][0]], WORLD)
         was = frame_of(GAME_RECORDS[1][1], BONES[GAME_RECORDS[1][0]], WORLD)

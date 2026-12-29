@@ -190,6 +190,10 @@ pub mod player_life;
 pub mod player_state;
 pub mod pose;
 pub mod pose_rates;
+// patches 570 to 572: the hands on the gun, the fingers around it and no feet on the ground (part A7 of docs/PLAN-RUST-ENGINE.md)
+pub mod hand_ik;
+pub mod finger_ik;
+pub mod leg_ik;
 // patch 561: what plays goes on in time (part A2 of docs/PLAN-RUST-ENGINE.md)
 pub mod lexemes;
 // patch 562: the clip cook (A3)
