@@ -16,7 +16,6 @@ mod hud;
 mod lobby_menu;
 mod login_menu;
 mod main_menu;
-mod player_icons;
 mod replay_player;
 mod shared;
 mod tooltip;
@@ -2037,51 +2036,6 @@ pub static MAIN_MENU: &[Panel] = &[
     main_menu::symbols::srv_settings_wndow::SRV_SETTINGS_WNDOW,
     main_menu::symbols::sv_button1_focused::SV_BUTTON1_FOCUSED,
     main_menu::symbols::sv_button2::SV_BUTTON2,
-];
-
-pub static PLAYER_ICONS: &[Panel] = &[
-    common::constants::char_code::CHAR_CODE,
-    common::controls::research_alert::RESEARCH_ALERT,
-    common::controls::srv_label::SRV_LABEL,
-    common::controls_constants::constrain_mode::CONSTRAIN_MODE,
-    common::controls_constants::focus_mode::FOCUS_MODE,
-    common::controls_constants::input_value::INPUT_VALUE,
-    common::controls_constants::invalidation_type::INVALIDATION_TYPE,
-    common::controls_constants::navigation_code::NAVIGATION_CODE,
-    common::controls_core::clik_player_icons::CLIK_PLAYER_ICONS,
-    common::controls_core::ui_component_player_icons::UI_COMPONENT_PLAYER_ICONS,
-    common::controls_events::component_event::COMPONENT_EVENT,
-    common::controls_events::focus_handler_event::FOCUS_HANDLER_EVENT,
-    common::controls_events::input_event::INPUT_EVENT,
-    common::controls_events::resize_event::RESIZE_EVENT,
-    common::controls_layout::layout_data::LAYOUT_DATA,
-    common::controls_managers::focus_handler::FOCUS_HANDLER,
-    common::controls_managers::input_delegate::INPUT_DELEGATE,
-    common::controls_managers::pop_up_manager::POP_UP_MANAGER,
-    common::controls_ui::input_details::INPUT_DETAILS,
-    common::controls_utils::constrained_element::CONSTRAINED_ELEMENT,
-    common::controls_utils::constraints::CONSTRAINTS,
-    common::controls_utils::weak_ref_dictionary::WEAK_REF_DICTIONARY,
-    common::input::extensions::EXTENSIONS,
-    common::input::focus_event_ex::FOCUS_EVENT_EX,
-    common::input::focus_manager::FOCUS_MANAGER,
-    common::input::keyboard_event_ex::KEYBOARD_EVENT_EX,
-    common::symbols::research_swords::RESEARCH_SWORDS,
-    common::symbols::research_warning::RESEARCH_WARNING,
-    player_icons::constants::marker_type::MARKER_TYPE,
-    player_icons::controls::artefact_mark::ARTEFACT_MARK,
-    player_icons::controls::hud_icon_layer::HUD_ICON_LAYER,
-    player_icons::controls::hud_marker::HUD_MARKER,
-    player_icons::controls::research_marker::RESEARCH_MARKER,
-    player_icons::controls::smoke_mark::SMOKE_MARK,
-    player_icons::controls_controls::label::LABEL,
-    player_icons::player_icons_fla::main_timeline::MAIN_TIMELINE,
-    player_icons::player_icons_fla::marker_green2_4::MARKER_GREEN2_4,
-    player_icons::survarium::util::UTIL,
-    player_icons::symbols::ICON_BOX,
-    player_icons::symbols::PLAYER_NAME_RENDERER,
-    player_icons::symbols::marker_label::MARKER_LABEL,
-    player_icons::symbols::marker_renderer::MARKER_RENDERER,
 ];
 
 pub static REPLAY_PLAYER: &[Panel] = &[

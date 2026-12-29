@@ -86,15 +86,9 @@ impl Scope {
 
 impl Library {
     pub fn new(movie: Movie) -> Self {
-        let panels = match movie {
-            Movie::Cursor => ui_panels::CURSOR,
-            Movie::Hud => ui_panels::HUD,
-            Movie::LobbyMenu => ui_panels::LOBBY_MENU,
-            Movie::LoginMenu => ui_panels::LOGIN_MENU,
-            Movie::MainMenu => ui_panels::MAIN_MENU,
-            Movie::DebugAnimations => ui_panels::DEBUG_ANIMATIONS,
-            Movie::PlayerIcons => ui_panels::PLAYER_ICONS,
-            Movie::ReplayPlayer => ui_panels::REPLAY_PLAYER,
+        let panels = match native::program(movie) {
+            native::Program::Panels(panels) => panels,
+            native::Program::Screen(_) => &[],
         };
         Self(
             panels

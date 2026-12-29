@@ -25,7 +25,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 1d | Physics: thrown and dropped things | open |
 | 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
-| 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
+| 4 | Interface without Scaleform | in work on `feat/scaleform-rust`: no script runs, one movie of eight has its screen |
 | 5 | First person: weapon in hands, camera, sounds, particles | open |
 | 6 | Renderer on wgpu | open, shaders recovered on `feat/shader-sources` |
 | 7 | The rest: resources, sound engine, window, input, start-up. **The old executable goes: only Rust source** | open |
@@ -117,7 +117,7 @@ So about 60 % is other people's libraries, and one of those is 40 % of the whole
 | Ragdolls | Our own solver, live |
 | World format | Parsed whole by `world-frame` and `srp-validate` |
 | Networking T1 to T3 | **Not on main.** Snapshot commit `50defd1f46`, a later subset on `feat/direct-paths-exe`; both local, not pushed |
-| Native interface | `feat/rust-ui` and `feat/native-ui-kit`: the game runs without Scaleform, the cursor is native, seven movies still run their ActionScript |
+| Native interface | `feat/scaleform-rust` (not on main): the game runs without Scaleform and without scripts. The player markers are a typed screen; seven movies run their scripts converted line by line to Rust (`docs/notes/native-ui.md`) |
 | Shader source | `feat/shader-sources`: 14,505 of 14,745 stock programs rebuild byte for byte |
 
 ## Physics
@@ -220,11 +220,15 @@ world it rolls back is then a Rust value. T8 covers login and lobby.
 
 ### 4. The interface
 
-In the order of `docs/notes/native-ui.md` on `feat/native-ui-kit`: cursor (done), player icons,
-HUD, login, replay player, main menu, lobby last. It depends on nothing above and removes the
-largest single piece of native code.
+In the order of `docs/notes/native-ui.md` on `feat/scaleform-rust`: player markers (a screen,
+2026-12-29), then debug animations, login, replay player, main menu, HUD, lobby last. It depends on
+nothing above and removes the largest single piece of native code.
 
-**Done when** Scaleform, the ActionScript and the AVM bridge are gone.
+The scripts no longer run, but seven movies are their scripts converted line by line to Rust: that
+code is a bridge like the script player before it, not the port. A movie is done when it has a
+screen and its converted panels are deleted.
+
+**Done when** Scaleform is gone, and with it the converted panels and the object model under them.
 
 ### 5. What the player sees and hears in first person
 
@@ -328,6 +332,9 @@ until its simulation passes the same replays.
 | 2026-12-23 | The physics crate stays compiled for size: for speed it was slower (2,350 cycles a call against 2,050, with AVX2 2,300), with the same answers. More speed comes from fewer calls a sweep, in 1b | measured |
 | 2026-12-23 | Patch 401 (hand-written capsule support) deleted: all its callers are behind 1a | mine |
 | 2026-12-23 | Leaf functions are proven on the real CPU (`native_run_026g.py`), not in Unicorn, which flushes tiny numbers the other way round | mine |
+| 2026-12-29 | The interface keeps its familiar look; how it works is made new | owner |
+| 2026-12-29 | A movie's screen takes only the calls the executable and our patches make. A function of the old movie that nothing calls is not ported | mine |
+| 2026-12-29 | A screen is proven against its converted panels frame by frame before they are deleted. Against Scaleform it is proven in the game, separately | mine |
 
 ## Open decisions
 
@@ -368,3 +375,5 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1a | Closest points of a pair whose allowed distance is under a billionth of their distance: the reported point | The original reports a point left over from the call before, Rust always the same one | The original reads memory nobody filled. No caller in the game asks this | patch 470 |
 | 1a, 1b | Broken input (infinite, not a number): which not-a-number comes out | Unused bits of a not-a-number | Order of operands in the machine code. Nothing tells them apart | patches 470 to 472 |
 | 1a, 1b | Answers while the x87 runs at 53 or 64 bits | Last bits of a float | The original rounds later there. The engine sets 24 bits on every thread, where both agree | patches 470 to 472 |
+| 4, player markers | An icon made again under an id it already has | The old marker is removed. The movie left it drawn where it was | A marker nothing owns can never be moved or hidden again | `feat/scaleform-rust` |
+| 4, player markers | A nameplate's arrow after its type changes | It keeps the game's colour. The movie dropped the colour until the next one was sent, unless frozen | The colour belongs to the marker, not to the frame's parts. The game gives the type before any colour, so no match shows the difference | `feat/scaleform-rust` |

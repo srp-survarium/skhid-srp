@@ -324,8 +324,15 @@ impl View {
 
     pub(crate) fn dispatch(&self, request: Request<'_>) -> crate::Result<Value> {
         use crate::Error;
-        self.operation(request)
-            .and_then(|v| self.export(v, &mut Vec::new()))
+        let screen = self.screen(|screen, scene| match &request {
+            Request::Invoke(path, payload) => screen.call(scene, path.0, payload.values()),
+            _ => Err(Fault::Target),
+        });
+        screen
+            .unwrap_or_else(|| {
+                self.operation(request)
+                    .and_then(|v| self.export(v, &mut Vec::new()))
+            })
             .map_err(|fault| {
                 if self.diagnostics {
                     eprintln!("ui {:?} rejected request {fault:?}", self.movie);

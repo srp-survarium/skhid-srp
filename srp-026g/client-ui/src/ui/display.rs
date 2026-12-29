@@ -17,6 +17,7 @@ mod lifecycle;
 mod paint;
 mod pose;
 mod properties;
+pub(in crate::ui) mod scene;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Motion {
@@ -212,7 +213,11 @@ impl View {
             .add(Node::new("Stage", Body::Display(Box::new(stage_node))))
             .id()
             .unwrap();
-        let class = movie.identity().1;
+        let program = native::program(movie);
+        let class = match program {
+            native::Program::Panels(_) => movie.identity().1,
+            native::Program::Screen(_) => "MovieClip",
+        };
         let mut root_node = Display::new(Display::clip(Some(0)), "root1".into());
         root_node.parent = Some(stage);
         let root = store
@@ -224,6 +229,7 @@ impl View {
             movie,
             library: Library::new(movie),
             lobby: (movie == Movie::LobbyMenu).then(ui_model::Lobby::default),
+            screen: RefCell::default(),
             store: RefCell::new(store),
             art,
             renderer: RefCell::new(Raster::new(
@@ -247,6 +253,14 @@ impl View {
         };
         view.class(class)?;
         view.populate(root, Some(0), 0)?;
+        if let native::Program::Screen(open) = program {
+            let screen = open(&Scene(&view))?;
+            view.timeline.constructed();
+            view.screen = RefCell::new(Some(screen));
+            view.read_scale()?;
+            view.collect(store::Pass::Full);
+            return Ok(view);
+        }
         view.create(Object(root), class, &[])?;
         view.notify(root, "added", true)?;
         view.notify(root, "addedToStage", false)?;
@@ -300,7 +314,10 @@ impl View {
 
     pub fn advance(&self, elapsed: Duration, due: bool) -> Reply<()> {
         if due {
-            self.broadcast("enterFrame")?;
+            match self.screen(|screen, scene| screen.frame(scene)) {
+                Some(frame) => frame?,
+                None => self.broadcast("enterFrame")?,
+            }
             self.next_frames()?;
             self.timeline.constructed();
             self.broadcast("frameConstructed")?;
@@ -308,6 +325,9 @@ impl View {
             self.broadcast("exitFrame")?;
         }
         self.tick_timers(elapsed)?;
+        if let Some(tick) = self.screen(|screen, scene| screen.tick(scene)) {
+            tick?;
+        }
         if due {
             self.retarget()?;
         }

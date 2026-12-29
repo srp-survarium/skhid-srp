@@ -116,6 +116,17 @@ impl View {
         self.create(Object(id), class, args)
     }
 
+    /// A detached instance of an exported symbol with its first frame's
+    /// children, as a timeline placement makes one.
+    pub(super) fn instance_of(&self, symbol: u16) -> Reply<Id> {
+        let class = self.symbol_class(symbol)?;
+        self.class(class)?;
+        let id = self.allocate_visual(class, Some(symbol), None)?;
+        self.populate(id, Some(symbol), 0)?;
+        self.create(Object(id), class, &[])?;
+        Ok(id)
+    }
+
     fn place_child(&self, parent: Id, p: Rc<Placed>, depth: u8) -> Reply<()> {
         let class = self.symbol_class(p.character)?;
         self.class(class)?;

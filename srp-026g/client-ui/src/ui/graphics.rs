@@ -157,6 +157,60 @@ impl Drawing {
         }
     }
 
+    pub(in crate::ui) fn begin_fill(&mut self, rgb: u32, alpha: f64) {
+        self.paint(Some(Fill::Paint(FillStyle::Color(color(
+            rgb as i32, alpha,
+        )))));
+    }
+
+    pub(in crate::ui) fn end_fill(&mut self) {
+        self.paint(None);
+    }
+
+    fn paint(&mut self, fill: Option<Fill>) {
+        self.current = None;
+        self.fill = fill;
+    }
+
+    /// No stroke without a finite width.
+    pub(in crate::ui) fn stroke(&mut self, width: f64, rgb: u32, alpha: f64) {
+        self.current = None;
+        self.line = width.is_finite().then(|| {
+            LineStyle::new()
+                .with_width(Twips::from_pixels(width.clamp(0., 255.)))
+                .with_color(color(rgb as i32, alpha))
+        });
+    }
+
+    pub(in crate::ui) fn move_to(&mut self, x: f64, y: f64) {
+        self.add(DrawCommand::MoveTo(Position::from_pixels(x, y)));
+    }
+
+    pub(in crate::ui) fn line_to(&mut self, x: f64, y: f64) {
+        self.add(DrawCommand::LineTo(Position::from_pixels(x, y)));
+    }
+
+    pub(in crate::ui) fn curve_to(&mut self, cx: f64, cy: f64, x: f64, y: f64) {
+        self.add(DrawCommand::QuadraticCurveTo {
+            control: Position::from_pixels(cx, cy),
+            anchor: Position::from_pixels(x, y),
+        });
+    }
+
+    pub(in crate::ui) fn circle(&mut self, x: f64, y: f64, radius: f64) {
+        let side = 2. * radius;
+        self.rectangle(
+            Rect {
+                x: x - radius,
+                y: y - radius,
+                width: side,
+                height: side,
+            },
+            radius,
+            radius,
+        );
+    }
+
     fn add(&mut self, cmd: DrawCommand) {
         let start = std::mem::replace(&mut self.pen, cmd.end_point());
         if self.fill.is_none() && self.line.is_none() {
@@ -312,7 +366,6 @@ impl View {
             return Err(Fault::Target);
         };
         let n = |i| self.number(arg(args, i));
-        let p = |i| Position::from_pixels(n(i), n(i + 1));
         let update = |op: &mut dyn FnMut(&mut Drawing)| {
             self.update(owner, |d| {
                 op(d.drawing.get_or_insert_with(Default::default))
@@ -322,57 +375,28 @@ impl View {
             "clear" => self.update(owner, |d| d.drawing = None)?,
             "beginBitmapFill" | "beginFill" | "beginGradientFill" | "endFill" => {
                 let fill = self.fill(method, args)?;
-                update(&mut |d| {
-                    d.current = None;
-                    d.fill = fill.clone();
-                })?;
+                update(&mut |d| d.paint(fill.clone()))?;
             }
             "lineStyle" => {
-                let width = n(0);
-                let line = width.is_finite().then(|| {
-                    LineStyle::new()
-                        .with_width(Twips::from_pixels(width.clamp(0., 255.)))
-                        .with_color(color(
-                            self.int(arg(args, 1)),
-                            args.get(2).map_or(1., |&v| self.number(v)),
-                        ))
-                });
-                update(&mut |d| {
-                    d.current = None;
-                    d.line = line.clone();
-                })?;
+                let rgb = self.int(arg(args, 1)) as u32;
+                let alpha = args.get(2).map_or(1., |&v| self.number(v));
+                update(&mut |d| d.stroke(n(0), rgb, alpha))?;
             }
-            "moveTo" | "lineTo" | "curveTo" => {
-                let command = match method {
-                    "moveTo" => DrawCommand::MoveTo(p(0)),
-                    "lineTo" => DrawCommand::LineTo(p(0)),
-                    _ => DrawCommand::QuadraticCurveTo {
-                        control: p(0),
-                        anchor: p(2),
-                    },
-                };
-                update(&mut |d| d.add(command.clone()))?;
-            }
-            "drawRect" | "drawRoundRect" | "drawEllipse" | "drawCircle" => {
-                let (x, y, w, h) = (n(0), n(1), n(2), n(3));
-                let mut rect = Rect {
-                    x,
-                    y,
+            "moveTo" => update(&mut |d| d.move_to(n(0), n(1)))?,
+            "lineTo" => update(&mut |d| d.line_to(n(0), n(1)))?,
+            "curveTo" => update(&mut |d| d.curve_to(n(0), n(1), n(2), n(3)))?,
+            "drawCircle" => update(&mut |d| d.circle(n(0), n(1), n(2)))?,
+            "drawRect" | "drawRoundRect" | "drawEllipse" => {
+                let (w, h) = (n(2), n(3));
+                let rect = Rect {
+                    x: n(0),
+                    y: n(1),
                     width: w,
                     height: h,
                 };
                 let (a, b) = match method {
                     "drawRoundRect" => {
                         (n(4) / 2., if n(5).is_nan() { n(4) / 2. } else { n(5) / 2. })
-                    }
-                    "drawCircle" => {
-                        rect = Rect {
-                            x: x - w,
-                            y: y - w,
-                            width: 2. * w,
-                            height: 2. * w,
-                        };
-                        (w, w)
                     }
                     "drawEllipse" => (w / 2., h / 2.),
                     _ => (0., 0.),

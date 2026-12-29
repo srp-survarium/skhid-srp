@@ -180,6 +180,42 @@ impl View {
         Ok(Some(value))
     }
 
+    /// Plain text in the field's own style. The same text again keeps
+    /// the formatting and the selection.
+    pub(in crate::ui) fn set_plain_text(&self, id: Id, text: Rc<str>) -> Reply<()> {
+        if text.len() > MAX_STRING {
+            return Err(Fault::Limit);
+        }
+        if self.inspect(id, |f| f.content.text == text)? {
+            return Ok(());
+        }
+        let style = self.inspect(id, |f| f.style.clone())?;
+        self.edit_field(id, |field| field.set_content(Content::plain(text, &style)))
+    }
+
+    pub(in crate::ui) fn text_color(&self, id: Id) -> Reply<u32> {
+        self.inspect(id, text::Field::color)
+    }
+
+    /// Colours the text already shown and what is typed or set later.
+    pub(in crate::ui) fn set_text_color(&self, id: Id, rgb: u32) -> Reply<()> {
+        let c = Color::from_rgb(rgb, 255);
+        self.edit_field(id, |field| {
+            field.style.color = c;
+            for span in &mut field.content.spans {
+                span.style.color = c;
+            }
+        })
+    }
+
+    /// The field grows from its centre to fit its text.
+    pub(in crate::ui) fn center_text(&self, id: Id) -> Reply<()> {
+        self.edit_field(id, |field| {
+            field.horizontal = Alignment::Center;
+            field.layout.take();
+        })
+    }
+
     pub(in crate::ui) fn field_write(&self, id: Id, key: &str, value: V) -> Reply<bool> {
         match key {
             "text" | "htmlText" => {
@@ -194,20 +230,20 @@ impl View {
                 // Reassigning the displayed text preserves formatting and
                 // selection. With a sheet, both entry points accept styled
                 // labels. Ordinary text fields still treat '<' literally.
+                let sheet = self.field(Object(id), "styleSheet").unwrap_or_default();
+                if key == "text" && sheet.missing() {
+                    self.set_plain_text(id, text)?;
+                    return Ok(true);
+                }
                 if key == "text" && self.inspect(id, |f| f.content.text == text)? {
                     return Ok(true);
                 }
                 let style = self.inspect(id, |f| f.style.clone())?;
-                let sheet = self.field(Object(id), "styleSheet").unwrap_or_default();
-                let content = if key == "text" && sheet.missing() {
-                    Content::plain(text, &style)
-                } else {
-                    Content::html(text, &style, |style, tag| {
-                        if let Some(format) = self.field(sheet, tag) {
-                            self.apply_format(style, format);
-                        }
-                    })
-                };
+                let content = Content::html(text, &style, |style, tag| {
+                    if let Some(format) = self.field(sheet, tag) {
+                        self.apply_format(style, format);
+                    }
+                });
                 self.edit_field(id, |field| field.set_content(content))?;
             }
             "scrollV" | "scrollH" => {

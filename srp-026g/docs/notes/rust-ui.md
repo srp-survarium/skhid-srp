@@ -1,34 +1,29 @@
-# Rust movie host for 0.26g
+# Rust interface host for 0.26g
 
-The bridge to the [native interface](native-ui.md): it plays the movies
-not yet replaced by a native screen. This is an experimental client path
-behind `SKHID_RUST_UI`. A normal launch
-continues to use the original movies and Scaleform. No new resource patch,
-network message, simulation change or player release is needed for a local
-test. See [the work log](../RUST-CLIENT-WORK.md) for what has run in a game.
+How the game runs its interface without Scaleform: the hooks, the views,
+their threads and the compositor around the [native interface](native-ui.md),
+which says what runs inside a view. This is an experimental client path
+behind `SKHID_RUST_UI`. A normal launch continues to use the original
+movies and Scaleform. No new resource patch, network message, simulation
+change or player release is needed for a local test. See
+[the work log](../RUST-CLIENT-WORK.md) for what has run in a game.
+
+**State, 2026-12-29.** No script runs any more: the script player, its
+ActionScript port and the lobby's helper process are out of the build.
+The sections on startup, independent movie creation and the compositor
+describe the code as it is. Sentences below that speak of an AVM, a
+script error, a player or a helper describe what was removed, and are
+not rewritten yet.
 
 ## Keep the source movies
 
-The existing authoring process, localized strings, timeline animations,
-controls, fonts, icon packs and ActionScript remain in the eight SWFs mounted
-by the game. A content update reaches both implementations from one source.
-The host takes the bytes already resolved by the game's cook. It never writes
-a movie to disk. The asset tests use the published base and each layer in
+The eight SWFs mounted by the game stay the source of the art: shapes,
+bitmaps, fonts, timelines and the names of their parts. A content update
+reaches Scaleform and this host from one file. The host takes the bytes
+already resolved by the game's cook and never writes a movie to disk.
+Code tags are discarded as a movie is read, inside sprites too. The
+asset tests use the published base and each layer in
 `release/patches.tsv`, in mount order.
-
-A standalone HUD showed how to read the art and fit it to the
-view. Hand-translating its labels and positions would still leave the state
-machines of the lobby, settings, replay, focus and chat to reproduce. Here
-Rust runs the movies with the AVM2 from the project's Ruffle test version
-and owns their game interface, clock, input, display and renderer.
-The player has no host network, file or command execution backend.
-
-`client-ui/src/movie.rs` adapts a private copy for AVM2. It checks the movie
-name and document class, resolves class-only image and embedded font
-placements, translates exporter-specific visibility and timeline data,
-installs a small ActionScript port and supplies the GFx focus API.
-The few ActionScript compatibility edits apply only to the named scripts.
-No extracted SWF, proprietary tool or generated bridge is checked in.
 
 The SWF's DefineScalingGrid describes a sprite. At registration the
 renderer gets a shape. `movie/guides.rs` associates the two only for

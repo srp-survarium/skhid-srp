@@ -16,6 +16,7 @@ mod graphics;
 mod input;
 mod labels;
 mod library;
+mod native;
 mod store;
 mod strings;
 mod text;
@@ -39,6 +40,8 @@ pub(crate) use exchange::{ControlPath, Element, Request};
 pub(crate) use geometry::PointerPixel;
 use graphics::Image;
 use library::{Library, Scope};
+pub use native::NodeView;
+pub(crate) use native::{Canvas, Clip, Item, Label, Pen, Scene, Screen, Symbol, Tint};
 use store::{Body, Callback, Node, Replace, Store};
 
 pub(crate) const HAS_GAME_DATA: bool = data::MOUNTED;
@@ -58,6 +61,7 @@ pub(crate) struct View {
     movie: Movie,
     library: Library,
     lobby: Option<ui_model::Lobby>,
+    screen: RefCell<Option<Box<dyn Screen>>>,
     store: RefCell<Store>,
     art: art::Art,
     renderer: RefCell<Raster>,

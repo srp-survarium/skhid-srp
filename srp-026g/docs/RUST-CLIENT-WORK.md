@@ -3,6 +3,123 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-29 — Interface: no script player; the player markers as the first screen
+
+[What a screen is, where each movie stands](notes/native-ui.md). Branch
+`feat/scaleform-rust` in its own checkout, from revision 116. **Not on
+main.** No change of default, no player release, nothing played by the
+owner.
+
+### What the branch is
+
+Two sessions on one day. The first (37 commits) removed the script
+player, its ActionScript port and the lobby's helper process, and
+replaced them with the movies' scripts converted line by line to Rust
+(`client-ui/panels`, 320,000 lines) on a view that is those scripts'
+object model (`client-ui/src/ui`: dynamic values, classes by name, a
+collector, Flash's event order). No script runs, but that is the same
+program in another syntax and not the port the rules ask for: it is the
+bridge now. The same session gave some state a typed owner inside the
+converted movies (`client-ui/model`: settings, video options, kit
+preview, range launch, performance readout, languages).
+
+The second session finished Rooms' requests, made the player markers the
+first screen of the kind the rules ask for, and wrote this state down.
+
+### Implemented and tested in the second session
+
+* **Rooms** (`model/src/rooms`, commit `5309d9e1f3`): a join, quick
+  play, create or room command is one typed request that captures its
+  room and PIN at the click. An offer or PIN receipt for another request
+  cannot advance it, and polls come from one schedule a window. Tested:
+  32 model tests, and the mounted `room_pin_press` and `mounted_movies`
+  on the published movies.
+* **Scene and Screen** (`ui/display/scene.rs`, `ui/native.rs`): typed
+  handles to the picture and the three entry points of a screen. The
+  drawing, text and pose operations they use are typed functions now,
+  and the string-keyed layer of the converted movies calls the same
+  functions.
+* **Player markers** (`src/native/player_icons.rs`, 1,297 lines with
+  tests): the game's eleven calls as a closed set of messages, a name's
+  delay, the interface's holder and a unit's alert as states. The
+  converted panels of this movie (4,042 lines) and their 44 class
+  registrations are deleted.
+
+### Proof of the player markers
+
+```
+Part:       player markers, class free, on main: no
+Original:   the converted panels of the same branch, not the executable
+Levels:     against the panels: 262 of 262 frames equal byte for byte at
+            1280x720 and at 1920x1080 (213 with a picture, up to 6,842
+            pixels drawn), one script over all eleven messages
+            5 (picture against Scaleform), 6 (delay), 7 (owner): not done
+Not proven: anything in a game. Any call order the script lacks. The
+            two differences below were kept out of the script
+Broken on purpose: a unit one pixel higher (caught at step 144, 832
+            pixels); the frozen colour off by one (step 100, 110); the
+            name delay 20 ms longer (step 59, 351); the artefact's orb a
+            hundredth larger (step 93, 55); enemies allowed to show
+            (step 29, 79)
+Faults of the original kept: an arrow without a type yet plays through
+            the art's frames
+```
+
+Differences from the movie, in the engine plan's table: an icon made
+again under its id replaces the old one; a nameplate's arrow keeps the
+game's colour when its type changes.
+
+The comparison ran both versions in one process through a switch that
+is not committed. What stays is `populated_player_icons` on the screen.
+
+### Checks run
+
+* `tools/check rust-ui`: pass. 114 unit tests, 17 mounted tests on the
+  published movies, Clippy on all targets with warnings denied.
+* `tools/check rust-ui-panels`: pass.
+* `tools/check rust-ui-d3d11` (the i686 DLL built and linted, the Wine
+  probe over all eight movie kinds): the markers' step passed in every
+  run. The whole probe passed in 3 of 17 runs of the same code. The 14
+  others stopped at the lobby's `root.is_typing` query after a copy or cut in
+  the chat field, unanswered for 5.0 s. The probe now names the query
+  and the wait. The cause is under Open.
+* Not run: `rust-ui-hooks` (no hook changed), anything in a game.
+
+### Reported by the first session, not run again
+
+Its own messages, as it wrote them: 104 unit and 16 mounted tests with
+Clippy at its last full run; the 32-bit DLL through the Wine and D3D11
+probe across all eight movie kinds (login submission, private chat, HUD
+effects, device recovery, shutdown); one optimized 1280x720 run opening
+the lobby in 0.65 s against 4.02 s for the script player, the process
+adding about 143 MiB against 699 MiB by the first frame; the lobby
+opened and closed ten times with the same pixel counts. In an isolated
+local game (its own display, temporary accounts, loopback server): all
+four settings tabs, the three kits, Inventory to Shop, Extra Effects
+with Tone Mapping, the range workshop, into the shooting range,
+scoreboard, fire, reload and back to the lobby. It left no entry here:
+exact commands, DLL hashes and traces of those runs are not recorded.
+
+### Open
+
+* **A copy or cut in the lobby can stall the game for five seconds.**
+  The movie's worker thread writes the clipboard with the game's window
+  as its owner (`src/clipboard.rs`). From the second copy on, emptying
+  the clipboard sends that window a message, which its thread cannot
+  take while it waits for the same worker to answer a query
+  (`Screen::query`, five seconds). Wine gives the send up after five
+  seconds too, so the probe passes or fails by which wait ends first.
+  Windows waits for the window. Older than this session's changes.
+* Seven movies are converted panels. The order and the way are in the
+  note. Next: debug animations, login.
+* The scene makes its nodes through the converted view's constructors,
+  and a bitmap still finds its pixels by a named member. Typed inside
+  when the view is cut down.
+* Nothing of today has been compared with Scaleform in a game or played
+  by the owner. `SKHID_RUST_UI` stays his handle.
+* [rust-ui.md](notes/rust-ui.md) still speaks of the script player in
+  its sections on threads and limits.
+
 ## 2026-12-29 — Protective Device battery stations
 
 Built the client with six scene operands changed in the station setup and cleanup functions.
@@ -18,8 +135,8 @@ default, no player release.
 ### Decision
 
 The owner, 2026-12-21: no ActionScript, a UI framework of our own in
-Rust for everything. The movie host below is the
-bridge for the movies not replaced yet.
+Rust for everything. The movie host below is the bridge for the movies
+not replaced yet.
 
 ### Implemented and tested
 

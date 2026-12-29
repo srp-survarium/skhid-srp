@@ -214,6 +214,14 @@ impl Field {
         }
     }
 
+    pub(in crate::ui) fn shown_text(&self) -> &str {
+        &self.content.text
+    }
+
+    pub(in crate::ui) fn color(&self) -> u32 {
+        self.style.color.to_rgb()
+    }
+
     fn set_content(&mut self, content: Content) {
         self.selection.clamp(content.len);
         self.content = content;

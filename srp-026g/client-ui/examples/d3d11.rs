@@ -949,6 +949,7 @@ mod probe {
             unsafe extern "thiscall" fn(*const u32, *const u8, *mut u32, *const u32, u32) -> u32
         );
         let mut result = [0u32; 6];
+        let asked = std::time::Instant::now();
         // SAFETY: the query takes no arguments and returns a scalar.
         assert_eq!(
             unsafe {
@@ -960,9 +961,11 @@ mod probe {
                     0,
                 )
             },
-            1
+            1,
+            "{key:?} not answered after {:?}",
+            asked.elapsed()
         );
-        assert_eq!(result[1], tag);
+        assert_eq!(result[1], tag, "{key:?}");
         result[2]
     }
 

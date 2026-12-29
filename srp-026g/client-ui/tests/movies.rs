@@ -2752,14 +2752,17 @@ fn mounted_movies() {
                 .unwrap();
         }
         stage.advance(Duration::from_millis(100)).unwrap();
-        assert_eq!(
-            stage.get("root.stage.stageWidth").unwrap(),
-            Value::Number(1280.)
-        );
-        assert_eq!(
-            stage.get("root.stage.stageHeight").unwrap(),
-            Value::Number(720.)
-        );
+        // A screen has no members to read by name.
+        if kind != Movie::PlayerIcons {
+            assert_eq!(
+                stage.get("root.stage.stageWidth").unwrap(),
+                Value::Number(1280.)
+            );
+            assert_eq!(
+                stage.get("root.stage.stageHeight").unwrap(),
+                Value::Number(720.)
+            );
+        }
         let started = std::time::Instant::now();
         let first = stage.render().unwrap();
         eprintln!(
@@ -3153,7 +3156,12 @@ fn mounted_movies() {
                     stage
                         .invoke("root.hide_interface", vec![hidden.into()])
                         .unwrap();
-                    assert_eq!(stage.get("root.visible").unwrap(), Value::Bool(!hidden));
+                    let visible = if kind == Movie::PlayerIcons {
+                        stage.node("").unwrap().visible
+                    } else {
+                        stage.get("root.visible").unwrap() == Value::Bool(true)
+                    };
+                    assert_eq!(visible, !hidden);
                 }
             }
         }
@@ -3210,7 +3218,8 @@ fn reflow(kind: Movie, stage: &mut Stage) {
         stage.advance(Duration::from_millis(80)).unwrap();
         let frame = stage.render().unwrap();
         assert_eq!(frame.dimensions(), size.dimensions());
-        for (property, value) in [("stageWidth", width), ("stageHeight", height)] {
+        let named = [("stageWidth", width), ("stageHeight", height)];
+        for (property, value) in named.into_iter().filter(|_| kind != Movie::PlayerIcons) {
             assert_eq!(
                 stage.get(&format!("root.stage.{property}")).unwrap(),
                 Value::Number(f64::from(value)),
@@ -4343,11 +4352,7 @@ fn populated_player_icons() {
                 .unwrap();
         }
     }
-    let marker = |stage: &mut Stage, id: u32, field: &str| {
-        stage
-            .get(&format!("root.iconControl.markersById.{id}.{field}"))
-            .unwrap()
-    };
+    let node = |stage: &Stage, path: &str| stage.node(path).unwrap_or_else(|| panic!("{path}"));
     let update = |stage: &mut Stage| {
         let rows = [0u32, 1, 2, 40]
             .into_iter()
@@ -4375,59 +4380,47 @@ fn populated_player_icons() {
         tick(stage);
     };
     update(&mut stage);
-    assert_eq!(
-        marker(&mut stage, 0, "textField.text"),
-        Value::from("Viktor")
-    );
-    assert_eq!(
-        marker(&mut stage, 0, "textField.filters.length"),
-        Value::Number(1.)
-    );
-    assert_eq!(
-        marker(&mut stage, 0, "textField.filters.0.color"),
-        Value::Number(0.)
-    );
-    assert_eq!(
-        marker(&mut stage, 1, "textField.text"),
-        Value::from("Команда")
-    );
-    assert_eq!(marker(&mut stage, 1, "visible"), Value::Bool(true));
-    assert_eq!(marker(&mut stage, 2, "visible"), Value::Bool(false));
-    assert_eq!(marker(&mut stage, 40, "visible"), Value::Bool(true));
-    assert_eq!(marker(&mut stage, 40, "x"), Value::Number(716.25));
-    assert_eq!(marker(&mut stage, 40, "scaleX"), Value::Number(0.46875));
-    // A runtime-created player arrow starts on its first frame. The
-    // objective clip stops there, and names wait for the full 500 ms.
+    let name = |stage: &Stage, id: u32| node(stage, &format!("marker{id}.textField"));
+    assert_eq!(name(&stage, 0).text.as_deref(), Some("Viktor"));
+    assert_eq!(name(&stage, 1).text.as_deref(), Some("Команда"));
+    assert!(node(&stage, "marker1").visible);
+    assert!(!node(&stage, "marker2").visible);
+    let grenade = node(&stage, "marker40");
+    assert!(grenade.visible);
+    assert_eq!((grenade.x, grenade.scale), (716.25, 0.46875));
+    // An arrow without a type yet plays the art's frames. The glyphs are
+    // stopped on their first, and names wait for the full 500 ms.
     for (frame, name_visible) in [
+        (0, false),
         (1, false),
         (2, false),
         (3, false),
         (4, false),
-        (5, false),
-        (6, true),
+        (5, true),
     ] {
-        assert_eq!(
-            marker(&mut stage, 0, "icon.currentFrame"),
-            Value::Number(f64::from(frame))
-        );
-        assert_eq!(
-            marker(&mut stage, 40, "icon.currentFrame"),
-            Value::Number(1.)
-        );
-        assert_eq!(
-            marker(&mut stage, 0, "textField.visible"),
-            Value::Bool(name_visible)
-        );
+        assert_eq!(node(&stage, "marker0.icon").frame, Some(frame));
+        assert_eq!(node(&stage, "marker40.icon").frame, Some(0));
+        assert_eq!(name(&stage, 0).visible, name_visible);
         tick(&mut stage);
     }
     stage
         .invoke("root.srp_show_enemies", vec![true.into()])
         .unwrap();
     update(&mut stage);
-    assert_eq!(marker(&mut stage, 2, "visible"), Value::Bool(true));
-    assert_eq!(
-        marker(&mut stage, 2, "textField.textColor"),
-        Value::from(0xff0000u32)
+    assert!(node(&stage, "marker2").visible);
+    assert_eq!(name(&stage, 2).text_color, Some(0xff0000));
+    // A type given after the colour keeps the colour on the new arrow.
+    stage
+        .invoke("root.set_player_icon_type", vec![2u32.into(), 4u32.into()])
+        .unwrap();
+    assert_eq!(node(&stage, "marker2.icon").frame, Some(4));
+    let red = stage.render().unwrap();
+    assert!(
+        red.rgba()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|p| p[0] > 200 && p[1] < 40 && p[2] < 40 && p[3] > 200)
     );
     stage
         .invoke("root.freeze_tag_markers", vec![2u32.into()])
@@ -4436,10 +4429,10 @@ fn populated_player_icons() {
         .invoke("root.srp_show_carriers", vec![true.into()])
         .unwrap();
     tick(&mut stage);
-    assert_eq!(
-        marker(&mut stage, 1, "textField.textColor"),
-        Value::from(0x66c2ffu32)
-    );
+    assert_eq!(name(&stage, 1).text_color, Some(0x66c2ff));
+    // The carrier's box gives way to the artefact's orb.
+    assert!(node(&stage, "marker1.artefact").visible);
+    assert!(!node(&stage, "marker1.icon_box").visible);
     for (forced, faction_wars) in [(true, false), (true, true), (false, false)] {
         stage
             .invoke(
@@ -4448,11 +4441,30 @@ fn populated_player_icons() {
             )
             .unwrap();
         update(&mut stage);
-        assert_eq!(marker(&mut stage, 40, "visible"), Value::Bool(!forced));
-        assert_eq!(marker(&mut stage, 0, "visible"), Value::Bool(true));
+        assert_eq!(node(&stage, "marker40").visible, !forced);
+        assert!(node(&stage, "marker0").visible);
         let frame = stage.render().unwrap();
         assert_eq!(coverage(&frame) > 0, !faction_wars);
     }
+    // An icon made again replaces the one of its id.
+    let markers = node(&stage, "").children;
+    stage
+        .invoke(
+            "root.create_player_icon",
+            vec![40u32.into(), 1u32.into(), 1.0.into()],
+        )
+        .unwrap();
+    assert_eq!(node(&stage, "").children, markers);
+    assert!(!node(&stage, "marker40").visible);
+    // Only the game's own calls exist, with their types.
+    for (call, args) in [
+        ("root.set_player_color", vec![0u32.into(), 255u32.into()]),
+        ("root.srp_show_enemies", vec![1u32.into()]),
+        ("root.set_player_icon_type", vec![7u32.into(), 0u32.into()]),
+    ] {
+        assert!(stage.invoke(call, args).is_err(), "{call}");
+    }
+    assert!(stage.get("root.iconControl").is_err());
 }
 
 #[test]

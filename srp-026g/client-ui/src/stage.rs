@@ -435,6 +435,11 @@ impl Stage {
         self.dispatch(Request::Invoke(ControlPath::parse(method)?, &args))
     }
 
+    /// A node of a native screen by its names from the root, as drawn.
+    pub fn node(&self, path: &str) -> Option<crate::NodeView> {
+        self.view.node_view(path)
+    }
+
     pub fn get(&mut self, path: &str) -> Result<Value> {
         self.dispatch(Request::Get(ControlPath::parse(path)?))
     }

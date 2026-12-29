@@ -6,7 +6,7 @@ use swf::{Fixed8, Twips};
 impl Display {
     // The text control reports the top-left of its field, which may have
     // a signed inset relative to the symbol's registration point.
-    fn field_origin(&self, fonts: &text::Fonts) -> (Twips, Twips) {
+    pub(super) fn field_origin(&self, fonts: &text::Fonts) -> (Twips, Twips) {
         if let Visual::Text(field) = &self.visual {
             let r = field.bounds(fonts);
             let (x, y) = self.pose.scale();
@@ -14,6 +14,22 @@ impl Display {
         } else {
             (Twips::ZERO, Twips::ZERO)
         }
+    }
+}
+
+impl Display {
+    pub(super) fn set_x(&mut self, x: f64, fonts: &text::Fonts) {
+        self.pose
+            .set_x(Twips::from_pixels(x) - self.field_origin(fonts).0);
+    }
+
+    pub(super) fn set_y(&mut self, y: f64, fonts: &text::Fonts) {
+        self.pose
+            .set_y(Twips::from_pixels(y) - self.field_origin(fonts).1);
+    }
+
+    pub(super) fn set_alpha(&mut self, alpha: f64) {
+        self.color.a_multiply = Fixed8::from_f64(alpha.clamp(0., 1.));
     }
 }
 
@@ -178,14 +194,10 @@ impl View {
                 let n = self.number(value);
                 if n.is_finite() {
                     self.update(id, |d| match key {
-                        "x" => d
-                            .pose
-                            .set_x(Twips::from_pixels(n) - d.field_origin(&self.art.fonts).0),
-                        "y" => d
-                            .pose
-                            .set_y(Twips::from_pixels(n) - d.field_origin(&self.art.fonts).1),
+                        "x" => d.set_x(n, &self.art.fonts),
+                        "y" => d.set_y(n, &self.art.fonts),
                         "scaleX" | "scaleY" => d.pose.rescale(key == "scaleX", n),
-                        "alpha" => d.color.a_multiply = Fixed8::from_f64(n.clamp(0., 1.)),
+                        "alpha" => d.set_alpha(n),
                         _ => d.pose.rotate(n),
                     })?;
                 }
