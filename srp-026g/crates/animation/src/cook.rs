@@ -263,5 +263,7 @@ mod tests {
         let lists: Vec<_> = cooked.marks().map(|list| (list.frames().collect::<Vec<_>>(), list.mark(0))).collect();
         assert_eq!(lists, [(vec![1.0], 9), (vec![3.0, 4.0], 0xFF)]);
         assert_eq!(cooked.domain(b"step", 0b10, 3.9 / 30.0), Some(8));
+        // two bones' heads of nine channels, each with two knots, and no list
+        assert_eq!(cooked.motion().len(), 2 * CHANNELS * (CHANNEL + 2 * KNOT));
     }
 }

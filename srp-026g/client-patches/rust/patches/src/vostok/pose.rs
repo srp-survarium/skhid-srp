@@ -67,7 +67,7 @@ impl PinnedClip {
         PinnedClip { pinned, bytes, count: count as usize }
     }
 
-    fn clip(&self) -> Clip<'_> {
+    pub(super) fn clip(&self) -> Clip<'_> {
         Clip::new(self.as_ref())
     }
 
