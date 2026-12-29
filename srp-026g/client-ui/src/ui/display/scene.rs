@@ -6,9 +6,11 @@ use super::*;
 use swf::{Fixed8, Fixed16, GlowFilterFlags};
 
 mod art_space;
-mod measure;
+mod layout;
 mod order;
-mod playback;
+mod timeline;
+pub(in crate::ui) use timeline::{FrameClock, Playing};
+pub(crate) use timeline::{Moment, Section, Then, TweenStart};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Item(Id);
@@ -128,10 +130,10 @@ pub struct NodeView {
     pub visible: bool,
     pub x: f64,
     pub y: f64,
-    pub scale: f64,
-    /// Its size in its parent's space, hidden children counted.
+    /// What it covers in its parent, hidden parts included.
     pub width: f64,
     pub height: f64,
+    pub scale: f64,
     pub alpha: f64,
     /// A clip's frame, from 0.
     pub frame: Option<usize>,
@@ -350,18 +352,17 @@ impl View {
             node = Item(scene.named(node, name).next()?);
         }
         let id = node.0;
-        let (width, height) = scene.size(node);
         let fonts = &self.art.fonts;
+        let (width, height) = scene.size(node);
         self.visual(id, |d| {
-            let (x, y) = d.field_origin(fonts);
-            let m = d.pose.matrix();
+            let (x, y) = d.position(fonts);
             NodeView {
                 visible: d.visible,
-                x: (m.tx + x).to_pixels(),
-                y: (m.ty + y).to_pixels(),
-                scale: d.pose.scale().0,
+                x,
+                y,
                 width,
                 height,
+                scale: d.pose.scale().0,
                 alpha: d.color.a_multiply.to_f64(),
                 frame: match &d.visual {
                     Visual::Clip(clip) => Some(clip.frame),
