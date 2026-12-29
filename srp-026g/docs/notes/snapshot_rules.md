@@ -524,7 +524,8 @@ until 2026-11-10 it missed both, F4 of the packet-fuzz campaign, and accepted
 streams the client read below its times buffer), and every floats-table value to be finite,
 and `Frame::parse` refuses the block otherwise (`Refusal::Animation`). Proven on the kept worlds: all 177,672
 animated blocks of the 20,668 worlds in `private/live-worlds-*` passed on 2026-11-10,
-before the walk was one with the game's own.
+before the walk was one with the game's own; on 2026-12-29 it refused none of the 6,748
+local worlds of the corpus.
 
 An interval's clip id (`read(10)` in each node record, 0x3A8F76) is the rank of its
 pair among the pairs the match's animations registry numbered (`animation-ids.md`,
