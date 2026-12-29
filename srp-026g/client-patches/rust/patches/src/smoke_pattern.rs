@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 use core::f32::consts::TAU;
+use ragdoll::math::{Vec3, clamp};
 
 use crate::vostok::{Context, Flow, NoExit, smoke_card};
 
@@ -77,52 +78,89 @@ impl Burst {
     }
 }
 
-/// One entry per slot in the two bursts. A clear ray keeps the precise
-/// original float3. On a hit, round toward the blast with a resolution
-/// better than 0.13 mm over the longest ray.
+/// A clear path keeps the precise original float3. A blocked one rounds
+/// toward the start of the final segment with a resolution under 0.13 mm.
 #[derive(Clone, Copy)]
-pub(crate) struct Layout([u16; CARDS]);
+pub(crate) struct Layout {
+    scale: [u16; CARDS],
+    raised: u64,
+}
 
 const CENTRE: usize = 5;
 const BODY: usize = 50;
 const CARDS: usize = CENTRE + BODY;
 const FULL: u16 = u16::MAX;
 const CLEARANCE: f32 = 0.08;
+// Let smoke climb out of a rut without moving the blast or the target.
+const RISE: f32 = 0.5;
+
+enum Path {
+    Clear,
+    Blocked { contact: f32, stop: f32 },
+    Invalid,
+}
+
+fn trace_segment(start: Vec3, span: Vec3, hit: &mut impl FnMut([f32; 3], [f32; 3], f32) -> Option<[f32; 3]>) -> Path {
+    let length = span.length();
+    let Some(dir) = span.direction() else { return Path::Invalid };
+    let Some([x, y, z]) = hit([start.x, start.y, start.z], [dir.x, dir.y, dir.z], length) else {
+        return Path::Clear;
+    };
+    let distance = (Vec3::new(x, y, z) - start).dot(dir);
+    if !(0.0..=length + 0.001).contains(&distance) {
+        return Path::Invalid;
+    }
+    Path::Blocked { contact: distance / length, stop: clamp((distance - CLEARANCE) / length, 0.0, 1.0) }
+}
 
 impl Layout {
     /// Only the game's thread traces rays. Pass the particle thread a
     /// value, independent of the lifetimes of the player and the world.
-    pub(crate) fn trace(origin: [f32; 3], mut hit: impl FnMut([f32; 3], f32) -> Option<[f32; 3]>) -> Option<Self> {
-        use ragdoll::math::{Vec3, clamp};
-
+    pub(crate) fn trace(origin: [f32; 3], mut hit: impl FnMut([f32; 3], [f32; 3], f32) -> Option<[f32; 3]>) -> Option<Self> {
         let vec = |[x, y, z]: [f32; 3]| Vec3::new(x, y, z);
         let from = vec(origin);
         if !from.is_finite() {
             return None;
         }
-        let mut layout = Self([FULL; CARDS]);
+        let mut layout = Self { scale: [FULL; CARDS], raised: 0 };
+        let mut headroom = None;
+        let rise = Vec3::Y * RISE;
         for burst in [Burst::Centre, Burst::Body] {
             for i in 0..burst.count() {
                 let card = burst.card(i)?;
                 let target = vec(card.centre);
-                let length = target.length();
-                let direction = target.direction()?;
-                let Some(point) = hit([direction.x, direction.y, direction.z], length) else { continue };
-                let distance = (vec(point) - from).dot(direction);
-                if (0.0..=length + 0.001).contains(&distance) {
-                    let allowed = clamp((distance - CLEARANCE) / length, 0.0, 1.0);
-                    layout.0[card.index] = (allowed * f32::from(FULL)) as u16;
+                let Path::Blocked { contact, mut stop } = trace_segment(from, target, &mut hit) else { continue };
+                // Only low hits on the spreading burst need a second route.
+                // Check the shared upward leg once, including head clearance.
+                if matches!(burst, Burst::Body) && target.y * contact <= RISE
+                    && *headroom.get_or_insert_with(|| hit(origin, [0., 1., 0.], RISE + CLEARANCE).is_none())
+                {
+                    // Both routes end at the same card. Their fractions measure
+                    // the same horizontal progress. Keep the direct stop unless
+                    // we can get past the first obstruction with clearance.
+                    match trace_segment(from + rise, target - rise, &mut hit) {
+                        Path::Clear => continue,
+                        Path::Blocked { stop: farther, .. } if farther > contact => {
+                            layout.raised |= 1 << card.index;
+                            stop = farther;
+                        }
+                        _ => {}
+                    }
                 }
+                layout.scale[card.index] = (stop * f32::from(FULL)) as u16;
             }
         }
-        layout.0.iter().any(|&v| v < FULL).then_some(layout)
+        layout.scale.iter().any(|&v| v < FULL).then_some(layout)
     }
 
     fn apply(&self, card: &mut Card) {
-        let scale = self.0[card.index];
+        let scale = self.scale[card.index];
         if scale != FULL {
             let fraction = f32::from(scale) / f32::from(FULL);
             card.centre = card.centre.map(|v| v * fraction);
+            if self.raised & (1 << card.index) != 0 {
+                card.centre[1] += RISE * (1.0 - fraction);
+            }
         }
     }
 }
@@ -200,17 +238,56 @@ mod tests {
     }
 
     #[test]
+    fn a_shallow_rut_recovers_the_outer_ring_only_with_headroom() {
+        // Two 20 cm high lips at x = ±35 cm, with an optional low overhang
+        // directly above the grenade. All 16 affected body cards share one
+        // headroom check. An invalid reply on the raised leg must fail closed.
+        for (roof, bad_hit) in [(false, false), (true, false), (false, true)] {
+            let mut up = 0;
+            let mut retries = 0;
+            let layout = Layout::trace([0.; 3], |start, dir, len| {
+                if dir == [0., 1., 0.] {
+                    up += 1;
+                    return roof.then_some([0., 0.3, 0.]);
+                }
+                if start[1] > 0. {
+                    retries += 1;
+                    return bad_hit.then_some([f32::NAN; 3]);
+                }
+                let distance = 0.35 / dir[0].abs();
+                (distance <= len && dir[1] * distance <= 0.2).then(|| dir.map(|x| x * distance))
+            });
+            assert_eq!(up, 1);
+            assert_eq!(retries, if roof { 0 } else { 16 });
+            let mut beyond_four = 0;
+            for slot in 0..Burst::Body.count() {
+                let mut card = Burst::Body.card(slot).unwrap();
+                let original = card;
+                if let Some(layout) = layout {
+                    layout.apply(&mut card);
+                }
+                if !roof && !bad_hit {
+                    assert_eq!(card, original);
+                }
+                let [x, _, z] = card.centre;
+                beyond_four += usize::from(x * x + z * z > 16.0);
+            }
+            assert_eq!(beyond_four, if roof || bad_hit { 12 } else { 28 });
+        }
+    }
+
+    #[test]
     fn clear_and_blocked_rays_and_reused_instances() {
         let mut layouts = Layouts::new();
-        assert!(Layout::trace([0.; 3], |_, _| None).is_none());
-        assert!(Layout::trace([f32::NAN; 3], |_, _| unreachable!()).is_none());
+        assert!(Layout::trace([0.; 3], |_, _, _| None).is_none());
+        assert!(Layout::trace([f32::NAN; 3], |_, _, _| unreachable!()).is_none());
         let mut n = 0;
-        let half = Layout::trace([0.; 3], |dir, len| {
+        let half = Layout::trace([0.; 3], |_, dir, len| {
             n += 1;
             Some(dir.map(|c| c * len * 0.5))
         });
         assert_eq!(n, CARDS);
-        let close = Layout::trace([0.; 3], |_, _| Some([0.; 3]));
+        let close = Layout::trace([0.; 3], |_, _, _| Some([0.; 3]));
         let original = Burst::Body.card(6).unwrap();
         let card = |layouts: &Layouts<u8>, id| {
             let mut c = original;

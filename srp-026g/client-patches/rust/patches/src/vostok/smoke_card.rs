@@ -19,7 +19,7 @@ static LAYOUTS: Lock<Layouts<Instance>> = Lock::new(Layouts::new());
 pub(super) fn prepare(ctx: &Context<'_>, system: raw::ParticleSystemInstance, owner: Option<raw::Player>, origin: [f32; 3]) {
     let layout = Player::of(ctx, owner).and_then(|player| {
         let physics = player.physics_world()?;
-        Layout::trace(origin, |dir, len| physics.ray_test(origin, dir, len, 0x24, 2).map(|hit| hit.point))
+        Layout::trace(origin, |start, dir, len| physics.ray_test(start, dir, len, 0x24, 2).map(|hit| hit.point))
     });
     let key = Instance(system.address());
     LAYOUTS.with(ctx.thread(), |all| all.replace(key, layout));
