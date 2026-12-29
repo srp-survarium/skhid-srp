@@ -57,8 +57,10 @@ One entry each, and nothing is kept from one frame to the next:
 - `hand_ik.placed` (patch 570) and `finger_ik.corrected` (571; a figure's is `finger_ik.placed`) are functions of the pose, the
   gun's bones, the moment and what the clips have told. The marks of the clips are told by the animation's tick, not by the
   draw, so they arrive whether a body is drawn or not.
-- **A frame without the hands** leaves both arms as the clips have them: the hands are near the gun, not on it.
-- **A frame without the fingers** leaves them as the clips have them, mostly open. A held gun's clips move them little.
+- **A frame without the hands** leaves both arms as the clips have them. Rifles share the AK's clips: with an AK-74 in hand the
+  hands are 1 mm from where the gun has them, with an A-545 6 and 21 mm, an ASh-12 68 and 13, an AEK-919K 33 and 130 (the left
+  and the right, over 243 moments of the AK's clips).
+- **A frame without the fingers** leaves them as the clips have them.
 - The next frame with them is the same as if none had been left out, in the middle of a change too.
 - Either can go without the other. The gun does not move by them.
 
