@@ -3,7 +3,15 @@
 //! handle is made, so no operation is looked up or refused at run time.
 //! A screen keeps handles only to nodes still in the tree.
 use super::*;
-use swf::{Fixed8, Fixed16, GlowFilterFlags};
+use crate::ui::text::{Edited, Face, Height, Lines, Selection};
+use swf::{DropShadowFilterFlags, Fixed8, Fixed16, GlowFilterFlags};
+
+mod game;
+mod input;
+mod layout;
+mod text;
+mod timeline;
+pub(crate) use input::Point;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Item(Id);
@@ -188,6 +196,13 @@ impl Scene<'_> {
         self.adopt(parent, bitmap, name)
     }
 
+    /// Whether a picture's pixels are blended when it is scaled.
+    pub fn smooth(&self, picture: Item, smooth: bool) -> Reply<()> {
+        self.0
+            .write_field(Object(picture.0), "smoothing", Flag(smooth))?;
+        self.0.update(picture.0, |_| ())
+    }
+
     pub fn remove(&self, node: impl Into<Item>) -> Reply<()> {
         let node = node.into();
         let parent = self.0.parent(node.0).ok_or(Fault::Target)?;
@@ -282,6 +297,23 @@ impl Scene<'_> {
         })
     }
 
+    /// A black shadow straight below the node.
+    pub fn shadow(&self, node: impl Into<Item>, distance: f64, blur: f64) -> Reply<()> {
+        let blur = Fixed16::from_f64(blur);
+        let shadow = swf::DropShadowFilter {
+            color: swf::Color::BLACK,
+            blur_x: blur,
+            blur_y: blur,
+            angle: Fixed16::from_f64(90f64.to_radians()),
+            distance: Fixed16::from_f64(distance),
+            strength: Fixed8::ONE,
+            flags: DropShadowFilterFlags::from_passes(1) | DropShadowFilterFlags::COMPOSITE_SOURCE,
+        };
+        self.0.update(node.into().0, |d| {
+            d.filters = vec![Filter::DropShadowFilter(Box::new(shadow))];
+        })
+    }
+
     /// The node's box in another node's space, hidden or not.
     pub fn area_in(&self, node: impl Into<Item>, space: impl Into<Item>) -> Area {
         let r = self.0.control_bounds(node.into().0, Some(space.into().0));
@@ -357,7 +389,7 @@ impl View {
                     _ => None,
                 },
                 text: d.field().map(|f| f.shown_text().to_owned()),
-                text_color: d.field().map(text::Field::color),
+                text_color: d.field().map(crate::ui::text::Field::color),
                 children: d.children.len(),
             }
         })

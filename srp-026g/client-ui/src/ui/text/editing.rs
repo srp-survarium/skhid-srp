@@ -73,6 +73,16 @@ fn step(text: &str, offset: usize, right: bool, word: bool) -> usize {
     cursor
 }
 
+/// What a typed character or an editing command did to a field.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Edited {
+    /// The field does not take it.
+    Refused,
+    /// The text stands: the caret moved, or what was typed was filtered out.
+    Kept,
+    Changed,
+}
+
 impl Field {
     pub(in crate::ui) fn selection(&self) -> Selection {
         self.selection
@@ -183,16 +193,33 @@ impl View {
         if !self.emit(id, event)? {
             return Ok(true);
         }
-        let Some((range, accepted)) =
-            self.with_field(id, |f| (f.selection.range(), f.filter_input(&text)))
-        else {
-            return Ok(false);
-        };
-        if !accepted.is_empty() {
-            self.replace_text(id, range, &accepted)?;
+        self.edited(id, self.insert_text(id, &text)?)
+    }
+
+    fn edited(&self, id: Id, edited: Edited) -> Reply<bool> {
+        if edited == Edited::Changed {
             self.notify(id, "change", true)?;
         }
-        Ok(true)
+        Ok(edited != Edited::Refused)
+    }
+
+    /// Types over the selection what the field's limits let through.
+    pub(in crate::ui) fn insert_text(&self, id: Id, text: &str) -> Reply<Edited> {
+        let text = text.replace("\r\n", "\r").replace('\n', "\r");
+        let Some((range, accepted)) = self
+            .with_field(id, |f| {
+                f.accepts_input()
+                    .then(|| (f.selection.range(), f.filter_input(&text)))
+            })
+            .flatten()
+        else {
+            return Ok(Edited::Refused);
+        };
+        if accepted.is_empty() {
+            return Ok(Edited::Kept);
+        }
+        self.replace_text(id, range, &accepted)?;
+        Ok(Edited::Changed)
     }
 
     pub(in crate::ui) fn edit_text(
@@ -201,6 +228,23 @@ impl View {
         code: Edit,
         clipboard: &Clipboard,
     ) -> Reply<bool> {
+        let typed = match code {
+            Edit::Paste => clipboard.text(),
+            Edit::Enter => "\r".to_owned(),
+            _ => {
+                let edited = self.command_text(id, code, clipboard)?;
+                return self.edited(id, edited);
+            }
+        };
+        self.type_text(id, &typed)
+    }
+
+    pub(in crate::ui) fn command_text(
+        &self,
+        id: Id,
+        code: Edit,
+        clipboard: &Clipboard,
+    ) -> Reply<Edited> {
         use Edit::*;
         let Some((selected, text, editable, masked)) = self.with_field(id, |field| {
             (
@@ -210,7 +254,7 @@ impl View {
                 field.masked,
             )
         }) else {
-            return Ok(false);
+            return Ok(Edited::Refused);
         };
         let caret = selected.caret;
         let range = selected.range();
@@ -233,16 +277,16 @@ impl View {
             )?,
             Copy | Cut => {
                 if masked || range.is_empty() {
-                    return Ok(false);
+                    return Ok(Edited::Refused);
                 }
                 clipboard.set(strings::range(&text, range.start, range.end));
                 if code == Cut && editable {
                     self.replace_text(id, range, "")?;
-                    self.notify(id, "change", true)?;
+                    return Ok(Edited::Changed);
                 }
             }
-            Paste if editable => return self.type_text(id, &clipboard.text()),
-            Enter if editable => return self.type_text(id, "\r"),
+            Paste => return self.insert_text(id, &clipboard.text()),
+            Enter => return self.insert_text(id, "\r"),
             Backspace | BackspaceWord | Delete | DeleteWord if editable => {
                 let range = if range.is_empty() {
                     let right = matches!(code, Delete | DeleteWord);
@@ -258,7 +302,7 @@ impl View {
                 };
                 if !range.is_empty() {
                     self.replace_text(id, range, "")?;
-                    self.notify(id, "change", true)?;
+                    return Ok(Edited::Changed);
                 }
             }
             MoveLeft | MoveRight | SelectLeft | SelectRight | MoveLeftWord | MoveRightWord
@@ -306,9 +350,9 @@ impl View {
                     .ok_or(Fault::Target)?;
                 move_to(next, matches!(code, SelectLeftLine | SelectRightLine))?;
             }
-            _ => return Ok(false),
+            _ => return Ok(Edited::Refused),
         }
-        Ok(true)
+        Ok(Edited::Kept)
     }
 }
 

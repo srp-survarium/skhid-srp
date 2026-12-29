@@ -5,7 +5,10 @@
 #![forbid(unsafe_code)]
 #![allow(dead_code, reason = "each test uses a part of it")]
 use crate::support::{live_movies, shot};
-use skhid_ui::{Callbacks, Movie, Stage, Value, Viewport, events::PlayerEvent};
+use skhid_ui::{
+    Callbacks, Movie, Stage, Value, Viewport,
+    events::{PlayerEvent, TextControlCode},
+};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 pub enum Step {
@@ -14,7 +17,18 @@ pub enum Step {
     /// Milliseconds of the game's clock.
     Advance(u64),
     Input(PlayerEvent),
+    /// An editing command, with this in the clipboard. What it copied is
+    /// part of the answer.
+    Edit(TextControlCode, &'static str),
     Resize(u32, u32),
+    /// Steps the game sends at once, with no picture between them: a key
+    /// and the editing command it stands for.
+    Together(Vec<Step>),
+    /// A step after which the two are known to look different, for the
+    /// reason given here and in the plan's Differences. What they answer
+    /// and ask is still compared, and equal pictures fail: the reason is
+    /// gone then.
+    Differs(&'static str, Box<Step>),
 }
 
 /// The game's side: its answer to a call of the movie.
@@ -26,12 +40,23 @@ pub fn silent(_: &str, _: &[Value]) -> Value {
 
 type Asked = Rc<RefCell<Vec<(String, Vec<Value>)>>>;
 
-struct Recorded(Asked, Game);
+struct Recorded {
+    asked: Asked,
+    game: Game,
+    /// Calls of the panels the game has no handler for in this movie, so
+    /// the screen does not make them.
+    unheard: &'static [&'static str],
+}
 
 impl Callbacks for Recorded {
     fn call(&self, name: &str, args: &[Value]) -> Value {
-        self.0.borrow_mut().push((name.to_owned(), args.to_vec()));
-        (self.1)(name, args)
+        if self.unheard.contains(&name) {
+            return Value::Undefined;
+        }
+        self.asked
+            .borrow_mut()
+            .push((name.to_owned(), args.to_vec()));
+        (self.game)(name, args)
     }
 }
 
@@ -45,9 +70,20 @@ struct Side {
 }
 
 impl Side {
-    fn open(kind: Movie, bytes: &[u8], (w, h): (u32, u32), game: Game, in_work: bool) -> Self {
+    fn open(
+        kind: Movie,
+        bytes: &[u8],
+        (w, h): (u32, u32),
+        game: Game,
+        unheard: &'static [&'static str],
+        in_work: bool,
+    ) -> Self {
         let asked = Asked::default();
-        let callbacks = Recorded(asked.clone(), game);
+        let callbacks = Recorded {
+            asked: asked.clone(),
+            game,
+            unheard,
+        };
         let viewport = Viewport::new(w, h).unwrap();
         let stage = if in_work {
             Stage::open_in_work(kind, bytes, viewport, callbacks)
@@ -68,10 +104,17 @@ impl Side {
                 String::new()
             }
             Step::Input(event) => format!("{:?}", self.stage.input(*event).ok()),
+            Step::Edit(code, clipboard) => {
+                format!("{:?}", self.stage.edit(*code, clipboard).ok())
+            }
             Step::Resize(w, h) => {
                 self.stage.resize(Viewport::new(*w, *h).unwrap()).unwrap();
                 String::new()
             }
+            Step::Together(steps) => {
+                return steps.iter().map(|step| self.step(step)).collect();
+            }
+            Step::Differs(_, step) => return self.step(step),
         };
         format!("{answer} asked {:?}", self.asked.take())
     }
@@ -83,7 +126,13 @@ fn describe(step: &Step) -> String {
         Step::Set(path, _) => format!("set {path}"),
         Step::Advance(ms) => format!("advance {ms} ms"),
         Step::Input(event) => format!("input {event:?}"),
+        Step::Edit(code, _) => format!("edit {code:?}"),
         Step::Resize(w, h) => format!("resize {w}x{h}"),
+        Step::Together(steps) => {
+            let steps: Vec<_> = steps.iter().map(describe).collect();
+            steps.join(", ")
+        }
+        Step::Differs(why, step) => format!("{}, known to differ: {why}", describe(step)),
     }
 }
 
@@ -114,14 +163,26 @@ pub fn against_panels(
     game: Game,
     script: impl Fn() -> Vec<Step>,
 ) -> Outcome {
+    against_panels_except(kind, sizes, region, game, &[], script)
+}
+
+/// The same, without the panels' calls the game would not have heard.
+pub fn against_panels_except(
+    kind: Movie,
+    sizes: &[(u32, u32)],
+    region: Option<Region>,
+    game: Game,
+    unheard: &'static [&'static str],
+    script: impl Fn() -> Vec<Step>,
+) -> Outcome {
     let movies = live_movies(&[kind]);
     let mut outcome = Outcome {
         frames: 0,
         drawn: 0,
     };
     for &size in sizes {
-        let mut panels = Side::open(kind, &movies[&kind], size, game, false);
-        let mut screen = Side::open(kind, &movies[&kind], size, game, true);
+        let open = |in_work| Side::open(kind, &movies[&kind], size, game, unheard, in_work);
+        let (mut panels, mut screen) = (open(false), open(true));
         for (i, step) in script().iter().enumerate() {
             let at = format!("step {i} ({}) at {}x{}", describe(step), size.0, size.1);
             assert_eq!(screen.step(step), panels.step(step), "{at}: answers");
@@ -129,6 +190,10 @@ pub fn against_panels(
             let new = screen.stage.render().unwrap();
             assert_eq!(new.dimensions(), old.dimensions(), "{at}");
             let (a, b) = (pixels(&old, region), pixels(&new, region));
+            if let Step::Differs(..) = step {
+                assert!(a != b, "{at}: they do not differ");
+                continue;
+            }
             if a != b {
                 shot(&format!("{kind:?}-{}-{i}-panels", size.0), &old);
                 shot(&format!("{kind:?}-{}-{i}-screen", size.0), &new);
@@ -153,7 +218,7 @@ pub fn against_panels(
 /// number, kept beside the script. It changes only when the picture does.
 pub fn digest(kind: Movie, size: (u32, u32), game: Game, script: Vec<Step>) -> u64 {
     let movies = live_movies(&[kind]);
-    let mut screen = Side::open(kind, &movies[&kind], size, game, false);
+    let mut screen = Side::open(kind, &movies[&kind], size, game, &[], false);
     let mut hash = 0xcbf2_9ce4_8422_2325u64;
     let mut fold = |bytes: &[u8]| {
         for &byte in bytes {

@@ -204,10 +204,8 @@ impl View {
             }
             "width" | "height" => {
                 let n = self.number(value);
-                if n.is_finite()
-                    && let Some(local) = self.bounds(id)
-                {
-                    self.update(id, |d| d.pose.resize(key == "width", local, n))?;
+                if n.is_finite() {
+                    self.resize_node(id, key == "width", n)?;
                 }
             }
             "scrollRect" => {
@@ -251,6 +249,15 @@ impl View {
             _ => return Ok(false),
         }
         Ok(true)
+    }
+
+    /// Scales a node until it covers this width or height in its parent.
+    /// One with nothing in it has no size to change.
+    pub(super) fn resize_node(&self, id: Id, horizontal: bool, pixels: f64) -> Reply<()> {
+        match self.bounds(id) {
+            Some(local) => self.update(id, |d| d.pose.resize(horizontal, local, pixels)),
+            None => Ok(()),
+        }
     }
 
     fn transform_owner(&self, obj: V) -> Reply<Id> {

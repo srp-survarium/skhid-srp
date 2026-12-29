@@ -304,7 +304,10 @@ impl View {
                     height,
                     scale_factor: 1.,
                 });
-            self.notify(self.stage, "resize", false)?;
+            match self.screen(|screen, scene| screen.resize(scene)) {
+                Some(resized) => resized?,
+                None => self.notify(self.stage, "resize", false)?,
+            }
             self.read_scale()?;
         }
         Ok(())
@@ -332,7 +335,10 @@ impl View {
             tick?;
         }
         if due {
-            self.retarget()?;
+            match self.screen(|screen, scene| screen.settle(scene)) {
+                Some(settled) => settled?,
+                None => self.retarget()?,
+            }
         }
         Ok(())
     }

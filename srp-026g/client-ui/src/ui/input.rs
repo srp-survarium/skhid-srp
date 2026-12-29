@@ -14,6 +14,8 @@ use ui_abi::LoginCursor;
 
 mod focus;
 mod pointer;
+mod screen;
+pub(crate) use screen::{Act, Input, Stroke, Touch};
 
 #[derive(Clone, Copy)]
 struct Pointer {
@@ -45,6 +47,7 @@ pub(super) struct State {
     previous: Cell<Option<(Id, Duration)>>,
     focus: Cell<Option<Id>>,
     modifiers: Cell<u8>,
+    held: screen::Held,
 }
 
 impl State {
@@ -90,6 +93,12 @@ impl View {
 
     pub fn handle(&self, event: PlayerEvent, clipboard: &Clipboard) -> Reply<bool> {
         use PlayerEvent::*;
+        if let Some(taken) = self.screen(|screen, scene| {
+            self.screen_input(event, clipboard)
+                .map_or(Ok(false), |input| screen.input(scene, input))
+        }) {
+            return taken;
+        }
         match event {
             KeyDown { key } => self.keyboard(key, true),
             KeyUp { key } => self.keyboard(key, false),

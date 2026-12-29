@@ -41,7 +41,10 @@ pub(crate) use geometry::PointerPixel;
 use graphics::Image;
 use library::{Library, Scope};
 pub use native::NodeView;
-pub(crate) use native::{Canvas, Clip, Item, Label, Pen, Run, Scene, Screen, Symbol, Tint};
+pub(crate) use native::{
+    Act, Canvas, Clip, Edited, Face, Height, Input, Item, Label, Lines, Pen, Point, Run, Scene,
+    Screen, Selection, Stroke, Symbol, Tint, Told, Touch,
+};
 use store::{Body, Callback, Node, Replace, Store};
 
 pub(crate) const HAS_GAME_DATA: bool = data::MOUNTED;
