@@ -512,6 +512,10 @@ impl web_server::LobbyLink for WebLink {
     fn admin_text(&self) -> Option<(String, String)> {
         self.inbox.admin_text()
     }
+
+    fn game_night(&self, night: Option<session::v026g::game_night::GameNight>) {
+        self.inbox.tell_game_night(night, std::time::Instant::now());
+    }
 }
 
 /// What the stack is started with.
@@ -941,6 +945,8 @@ impl Stack {
                 offered_game(),
                 Some(session::persist::data_dir().join(MIRRORS_FILE)),
             )),
+            // The page's own (`web_server::run_026g`, from the environment).
+            game_night_token: None,
             min_patch_revision: self.min_patch_revision,
             replays: Some(self.replays.clone()),
             ranges: Some(self.ranges.clone()),
