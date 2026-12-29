@@ -357,7 +357,7 @@ impl<M: Copy> Contacts<M> {
     fn between(&mut self, thing: &Thing, other: &Thing, met: M) {
         let (shape, margin) = other.make.shape.solid();
         let friction = thing.make.friction * other.make.friction;
-        meet(thing, &shape, margin, &other.place, self.near, |normal, at, distance| {
+        meet(thing, &shape, margin, &other.place, self.near, Manifold::Support, |normal, at, distance| {
             self.offer(Contact { normal, at, distance, friction, met });
         });
     }
@@ -367,25 +367,47 @@ impl<M: Copy> Contacts<M> {
 fn contacts<S: Scene>(scene: &S, which: usize, body: &Thing) -> Contacts<Met<S::Stands>> {
     let near = body.near();
     let mut contacts = Contacts::new(near);
+    let manifold = Manifold::against_scenery(body);
     scene.standing(which, &body.reach(), |standing| {
         let friction = body.make.friction * standing.friction;
-        meet(body, &standing.shape, standing.margin, &standing.place, near, |normal, at, distance| {
+        meet(body, &standing.shape, standing.margin, &standing.place, near, manifold, |normal, at, distance| {
             contacts.offer(Contact { normal, at, distance, friction, met: Met::Standing(standing.met) });
         });
     });
     contacts
 }
 
+/// A fast impact on a fixed shape has one contact, as on Bullet's first visit to the pair. Applying impulses at
+/// every corner right away can arrest a glancing throw. Slow bodies need their support points to settle without
+/// a contact cache. Keep the full set between two moving bodies, irrespective of which one is visited first.
+#[derive(Clone, Copy)]
+enum Manifold {
+    Impact,
+    Support,
+}
+
+impl Manifold {
+    fn against_scenery(body: &Thing) -> Self {
+        // Use the body's sweep threshold in metres per whole step, independent of how a tick was split.
+        let speed = Vec3::from_array(body.motion.linear);
+        if speed.dot(speed) * (WHOLE_STEP_S * WHOLE_STEP_S) > body.make.far * body.make.far {
+            Self::Impact
+        } else {
+            Self::Support
+        }
+    }
+}
+
 /// Finds where a body touches a shape: `touched` gets each place's normal, the point on the body and the distance.
 ///
-/// The nearest points of the two are one place, as the original finds in a step. A body lies on more than one: so each
-/// of its ends (a capsule's two, a box's eight corners) that is near enough is another.
+/// For support, add each end (a capsule's two, a box's eight corners) that is near enough to the nearest point.
 fn meet(
     body: &Thing,
     shape: &WorldShape,
     margin: f32,
     place: &Transform,
     near: f32,
+    manifold: Manifold,
     mut touched: impl FnMut(Vec3, Vec3, f32),
 ) {
     let (own, own_margin) = body.make.shape.solid();
@@ -393,6 +415,9 @@ fn meet(
     let Some(main) = nearest(Held { shape: &own, margin: own_margin, place: &body.place }, other, near) else { return };
     let (normal, on_other) = (Vec3::from_array(main.normal_on_b), Vec3::from_array(main.point_on_b));
     touched(normal, on_other + normal * main.distance, main.distance);
+    if matches!(manifold, Manifold::Impact) {
+        return;
+    }
     let WorldShape::Triangle(triangle) = shape else {
         for (end, round) in ends(&own, own_margin) {
             let at = Transform { basis: body.place.basis, origin: body.place.apply(end) };
@@ -767,6 +792,23 @@ mod tests {
             let (count, dt) = steps(ms);
             assert!(dt <= WHOLE_STEP_S * 1.000_001, "{ms} ms: {count} steps of {dt}");
             assert!((count as f32 * dt - ms as f32 / 1000.0).abs() < 1e-6, "{ms} ms are not all stepped");
+        }
+    }
+
+    #[test]
+    fn a_fast_impact_has_one_contact_per_face_and_a_slow_box_has_support() {
+        // Clear of the diagonal that cuts the floor into two triangles.
+        let mut box_on_floor = battery([2.0, 0.139, -2.0]);
+        let yard = yard(vec![box_on_floor]);
+        for velocity in [[0.0, -4.0, 0.0], [1.0, -0.1, 0.0]] {
+            box_on_floor.motion.linear = velocity;
+            let hit = contacts(&yard, 0, &box_on_floor);
+            assert_eq!(hit.count, 1);
+            assert!(hit.iter().all(|c| c.normal.y > 0.99 && c.distance < 0.0));
+        }
+        for velocity in [[0.0; 3], [0.2, -0.1, 0.0]] {
+            box_on_floor.motion.linear = velocity;
+            assert!(contacts(&yard, 0, &box_on_floor).count >= 4);
         }
     }
 

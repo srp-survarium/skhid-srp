@@ -18,6 +18,8 @@ second thing in the way in some. 80 ticks. What must hold:
 - after that the two part, because contacts are found otherwise (docs/PLAN-RUST-ENGINE.md, Differences). So the ends are
   compared as crowds: how many stop dead, how many are lost under the ground, how far from the first touch they lie, how fast they still are,
   how many batteries sleep, whether a touch was told, and when.
+- in the built game, replaying the cases in reverse order must give the same motion, activation and contact notices on
+  every tick, including after a hit. No order of earlier worlds may affect the next one.
 
 Enemies: two to four controllers walk at and past each other over flat ground. Bit for bit, every tick: a pair of one
 side walks through, a pair of two sides goes back to where it stood and stands still."""
@@ -30,7 +32,7 @@ import sys
 import tempfile
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import check_closest_points_026g as shapes
@@ -725,10 +727,14 @@ class After:
     def notice(self):
         return struct.unpack_from("<2I6f4I", self.raw, TOLD + 4)
 
-    def moves(self):
-        """What the tick decides of it: its place, its velocities; without the vectors' unused fourth floats."""
+    def moves(self, unit="I"):
+        """Basis, position and both velocities without the vectors' unused fourth floats. Default to exact bits."""
         return [v for at in (*range(0, 0x40, 0x10), BODY[1] + STATE[1] + 0x30, BODY[1] + STATE[1] + 0x40)
-                for v in struct.unpack_from("<3I", self.raw, at)]
+                for v in struct.unpack_from(f"<3{unit}", self.raw, at)]
+
+    def outcome(self):
+        """Motion, activation and deactivation timer, and the listener's count and last notice. Compare float bits."""
+        return self.moves(), self.raw[BODY[1]:BODY[1] + STATE[1]], self.raw[TOLD:]
 
 
 def by_crate(program, cases, was):
@@ -788,6 +794,22 @@ def first_touch(life, thrown):
     return len(life)
 
 
+def in_both_orders(runner, built, job, cases, seed, group):
+    """Run the same worlds with different predecessors, keeping the shapes and the heap at the same addresses."""
+    forward = runner.run(built, job)
+    backward = runner.run(built, replace(job, frames=job.frames[::-1]))
+    for n, (case, (a, _), (b, kept)) in enumerate(zip(cases, forward, reversed(backward), strict=True)):
+        assert native.keeps(kept, 0), (seed, group, n, kept)
+        if a == b:
+            continue
+        for which in range(len(case.kinds)):
+            for tick, (x, y) in enumerate(zip(lives(a, THROWN, which), lives(b, THROWN, which), strict=True)):
+                if x.outcome() != y.outcome():
+                    raise AssertionError(f"seed {seed}, case {group}/{n}, body {which}, tick {tick}: "
+                                         f"{case.what} on {case.yard.what} depends on the order of earlier worlds")
+    return forward
+
+
 def check_thrown(seed, group, original, built, program=None):
     cases, job = make(seed, group, THROWN)
     runner, rows, lines = native.Runner(original=original), [], []
@@ -795,11 +817,14 @@ def check_thrown(seed, group, original, built, program=None):
     if program:
         other = [(frame, one[0][1]) for frame in by_crate(program, cases, [frame for frame, _ in one])]
     else:
-        other = runner.run(built, job(built))
-    for n, (case, (a, left_a), (b, left_b)) in enumerate(zip(cases, one, other)):
+        other = in_both_orders(runner, built, job(built), cases, seed, group)
+    for n, (case, (a, left_a), (b, left_b)) in enumerate(zip(cases, one, other, strict=True)):
         assert native.keeps(left_a, 0) and native.keeps(left_b, 0), (case.what, left_a, left_b)
         for which, kind in enumerate(case.kinds):
             was, now = lives(a, THROWN, which), lives(b, THROWN, which)
+            for tick, after in enumerate(now):
+                if not all(map(math.isfinite, after.moves("f"))):
+                    raise AssertionError(f"seed {seed}, case {group}/{n}, body {which}, tick {tick}: nonfinite motion")
             thrown = struct.unpack_from("<8f", case.frame, THROWN.thing + which * THING_SIZE + 0x60)
             whole = case.frame[THROWN.lengths:THROWN.left] == struct.pack("<I", 50) * THROWN.ticks
             touches = [first_touch(life, thrown) for life in (was, now)]
@@ -819,7 +844,8 @@ def check_thrown(seed, group, original, built, program=None):
                     here=here, under=under, dead=math.hypot(*then) < 0.35 * math.hypot(*came), far=math.dist(start, end.place), speed=math.hypot(*end.linear),
                     asleep=next((t for t, after in enumerate(life) if after.activation == 2), None),
                     told=next((t for t, after in enumerate(life) if after.told), None)))
-            rows.append(dict(what=case.what, kind=kind, yard=case.yard.what, touched=touched, touches=touches, free=free is None, was=ends[0],
+            rows.append(dict(case=f"{group}/{n}/{which}", whole=whole, what=case.what, kind=kind, yard=case.yard.what,
+                             touched=touched, touches=touches, free=free is None, was=ends[0],
                              now=ends[1], apart=math.dist(was[-1].place, now[-1].place)))
     return rows, lines
 
@@ -902,8 +928,16 @@ def main():
     for lines in [one[-1] for one in thrown + met if one[-1]][:6]:
         print("\n".join(lines))
     print(f"{len(rows)} things; ticks in free flight compared: {sum(r['touched'] for r in rows)}")
+    if not args.crate:
+        print(f"same motion, activation and notices in reverse case order: {len(rows) * THROWN.ticks} body ticks")
     if not all(r["free"] for r in rows):
         wrong.append(f"{sum(not r['free'] for r in rows)} part in free flight")
+    for side in ("was", "now"):
+        print(f"{side}: {sum(not r[side]['here'] for r in rows)} outside the yard, "
+              f"{sum(r[side]['under'] for r in rows)} under the ground inside it")
+    lost = [r for r in rows if r["now"]["under"] and not r["was"]["under"]]
+    if lost:
+        wrong.append(f"{len(lost)} newly under the ground, first at seed {args.seed}, case {lost[0]['case']}")
     rows = [r for r in rows if r["was"]["here"] and r["now"]["here"] and max(r["touches"]) < THROWN.ticks]
     print("median, 90 %, most                n   far from the first touch, m             speed at the end, m/s"
           "                 apart, m")
@@ -912,16 +946,19 @@ def main():
         far, speed = ([crowd([r[side][key] for r in own]) for side in ("was", "now")] for key in ("far", "speed"))
         print(f"  {' '.join(what):16} {len(own):15} | {far[0]:>17} -> {far[1]:>17} | {speed[0]:>17} -> {speed[1]:>17} | "
               f"{crowd([r['apart'] for r in own])}")
+        for whole, label in ((True, "50 ms"), (False, "mixed")):
+            some = [r for r in own if r["whole"] == whole]
+            if some:
+                worst = max(some, key=lambda r: r["apart"])
+                print(f"    {label} ({len(some)}): apart {crowd([r['apart'] for r in some])} m, "
+                      f"worst at seed {args.seed}, case {worst['case']} ({worst['yard']})")
     wrong += feels_otherwise(rows)
-    print(f"under the ground: {sum(r['was']['under'] for r in rows)} -> {sum(r['now']['under'] for r in rows)}")
     batteries = [r for r in rows if r["kind"] == BATTERY]
     slept = [[r[side]["asleep"] for r in batteries if r[side]["asleep"] is not None] for side in ("was", "now")]
     print(f"batteries asleep: {len(slept[0])} -> {len(slept[1])} of {len(batteries)}, after ticks "
           f"{' -> '.join(crowd(s) for s in slept if s)}")
     sooner = Counter(r["touches"][1] - r["touches"][0] for r in rows)
     print(f"the first touch, ticks later than the original's: {dict(sooner.most_common(9))}")
-    if sum(r["now"]["under"] for r in rows) > sum(r["was"]["under"] for r in rows):
-        wrong.append("more things under the ground than the original loses")
     late = Counter(None if None in (r["was"]["told"], r["now"]["told"]) else r["now"]["told"] - r["was"]["told"] for r in rows)
     print(f"the first notice, ticks later than the original's: {dict(late.most_common(9))}")
     seen = sum((one[0] for one in met), Counter())
@@ -930,7 +967,7 @@ def main():
         wrong.append(f"{seen['cases that part']} crowds of enemies part")
     if wrong:
         sys.exit("FAIL: " + "; ".join(wrong))
-    print("ok: things fly as in the original to the bit and land as its do, and enemies part as in the original")
+    print("ok: bit-exact free flight on whole ticks, landing distributions within bounds, enemies part as in the original")
 
 
 if __name__ == "__main__":

@@ -11,6 +11,12 @@ is built from Rust source.
 - Networking in detail (T0 to T8): [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md).
 - Hooks and layers: [rust_patches.md](notes/rust_patches.md).
 
+## Physics and collision in #5104
+
+Draft #5104 combines parts 1a through 1h on top of main. They share one pending replay boundary.
+The branch is under test. It has not merged or shipped. The owner's playtest is still open.
+See [the integration log](RUST-CLIENT-WORK.md#physics-and-collision-in-5104) for current evidence.
+
 ## Roadmap
 
 Each row is swapped inside the running game and comes in a normal release. Update the status in
@@ -19,14 +25,14 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | # | Part | Status |
 |---|---|---|
 | 0 | Ground: compare two builds tick by tick on replays; how Rust gets into the game (arena or DLL) | open |
-| 1a | Physics: closest points of two shapes (GJK, EPA) | **built**: patch 470, the original's bits on 480,000 calls, about a quarter fewer cycles. Not played, not on main |
-| 1b | Physics: sweeps and rays through the world | **built**: a sweep at one object (patch 471) and a ray at one object (patch 472), whole, with everything behind them. The original's bits on 432,000 queries. Not played, not on main |
-| 1c | Physics: the character controller | **built**: the whole step (patch 473), by the code the bots walk by. The original's bits over 64,000 lives of a body, 2 million steps. Not played, not on main |
-| 1d | Physics: thrown and dropped things | **built**, not played: the physics world's whole tick (patch 474), with a rigid body step of our own. In a built exe things fly as in the original to the bit and enemies part alike; after a touch throws end in the same spread |
-| 1e | Physics: what the match asks its world | **built**, not played: rays, blasts, traps that are put down and sensors (patch 475). Compared in real worlds: 312,000 rays the original's bits, sensors and blasts the same but for 1 in 5,000 |
-| 1f | Physics: what is in its world | **built**, not played: who joins, leaves and moves, and what each sensor's box meets (patch 476), in a world of our own. In a built exe 192,000 such steps leave the same lists, rays and bodies as the original |
-| 1g | Physics: shapes, bodies and their constructors. **Bullet is gone** | **built**, not played: 29 functions that make, change and end them (patch 477), the original's bits over 20,000 lives. Nothing gets to Bullet any more, so the build writes `int3` over it: 384 KB, 4.5 % of the game's code |
-| 1h | Physics: a walker between its steps: made, started anew, put somewhere, saved and loaded | **built**, not played (patch 478), the original's bits over random lives. With it the physics are Rust; what is left of the layer around them goes with the parts that use it |
+| 1a | Physics, closest points of two shapes (GJK, EPA) | **built** in #5104. Patch 470 matched 480,000 calls in the original comparison. |
+| 1b | Physics, sweeps and rays | **built** in #5104. Patches 471 and 472 matched 432,000 single-object queries in the original comparison. |
+| 1c | Physics, character controller | **built** in #5104. Patch 473 shares the bots’ step. 256,000 steps matched on the combined build. |
+| 1d | Physics, thrown and dropped things | **built** in #5104. Patch 474 matched free flight on whole ticks. See [Differences](#differences) for impacts and split ticks. |
+| 1e | Physics, world queries | **built** in #5104. Patch 475 answers rays, blasts, traps and sensors. See [Differences](#differences) for ordering and penetration. |
+| 1f | Physics, contents of the world | **built** in #5104. Patch 476 owns membership, motion and sensor overlaps. The map overlay uses the same world. |
+| 1g | Physics, shapes, bodies and their lifetime | **built** in #5104. Patch 477 keeps the engine’s aligned deallocation. The combined build traps 398,870 bytes across 850 retired functions. |
+| 1h | Physics, walker lifetime and saved state | **built** in #5104. Patch 478 keeps the 67-byte record. Cross-load, re-save and cursor checks pass. |
 | 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -236,9 +242,10 @@ differences says, and Bullet's native code is unreachable.
 - **Contacts are found anew in every step.** The original keeps up to four of a pair from step to step. They are in no
   saved world and in no game's own history (`outside_a_world.md`), so after a rollback a game has the contacts of the
   future it left. Without them a thing's next step hangs on the saved world alone.
-- A step asks the world for the parts near the body: a triangle or a primitive gives its nearest point, and each end of the
-  body (a capsule's two, a box's eight corners) that is near enough gives one more. Bullet's rows and its two rounds then
-  push, one body at a time, and two bodies that touch are pushed apart after that.
+- For a fast impact against a fixed shape, use the nearest point per primitive or triangle, as on Bullet's first visit.
+  Impulses at every corner at once could arrest a glancing throw. The speed threshold is the body's existing sweep
+  distance per sixtieth of a second. Slower bodies also use each end or corner close enough to support them.
+  Between moving bodies both get full support regardless of which comes first. No contact cache survives a step.
 - Why not Rapier: it wants its own copy of a map's meshes in a 32-bit process that is short of room, and an allocator, which
   the arena has not; and its contacts are kept between steps too.
 - A mesh is asked for its triangles as Bullet asks: by a box without the mesh's margin. So the swept ball sees a floor only
@@ -302,6 +309,10 @@ differences says, and Bullet's native code is unreachable.
   Without the traps the first would have called through memory nobody writes any more. Both are Rust now, and with the second
   the rule that thrown things leave the bounds alone (bullet_bounds.md). Then every indirect call in the physics layer that is
   left was read, and the whole exe searched for calls through a shape's table: there is no other.
+- A body and a sensor come from the aligned allocator. Their deleting destructors keep the original flag test,
+  indirect free and return value. The hooks at 0x8B2A3 and 0xA6763 skip only the inner cleanup of data Rust never
+  made. Calling the underlying free directly at lobby teardown crashed on a body eight bytes into its allocation.
+  The aligned free reads the original block from the header. The native test checks both paths with offset blocks.
 - Proof: `check_world_things_026g.py`. Both exes make, change, push and end things at random with their own functions, and
   every word of them that is not a side's own is compared; each sum and product of the original's, turned the other way, is
   told. `check_gone_026g.py`: nothing gets to what is gone. What a check itself asks of Bullet it asks of a copy of the
@@ -516,7 +527,7 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1b | A shape that turns on its way (`object_query`, `adjust_foot_transform`): its turn | The last bit of a sine, a cosine or an arccosine, for about one input in a million | Our own functions, the same on every player's machine. The original's come from the processor and the C library | patch 471 |
 | 1a, 1b | Answers while the x87 runs at 53 or 64 bits | Last bits of a float | The original rounds later there. The engine sets 24 bits on every thread, where both agree | patches 470 to 472 |
 | 1c | A walk past a door, a box or another thing that moved: the body may stop or stand differently | The original could answer from one of a body's last 257 sweeps of a kind, if one had started and ended at the very same place; Rust asks the world | The original's caches are not emptied when things move. The cause is read in the code, not measured | patch 473 |
-| 1d | Where a grenade, the Sponge or a battery goes after it first touches something | One throw: a median 0.2 m elsewhere after 4 s, now and then it stops where the original rolls on (1 to 2 % of throws). All throws: the same spread. From the first touch a throw ends a median 2.4 m away in both, a lob 1.7 in both, a dropped battery 0.5 m (0.7). The flight before is the original's to the bit | Contacts are found in every step and not kept, and more of them at once: a body's ends, not one new point a step | patch 474 |
+| 1d | Where a grenade, the Sponge or a battery goes after contact | 969 ordinary throws within the test area in both builds, after 4 s on whole ticks. Median separation 0.116 m, p90 0.886 m, worst 36.604 m on a thin floor. Twelve disagreed about stopping immediately. | Contacts are rebuilt from saved state each step. Fast impacts use one point per fixed shape, slow objects keep support points. The separate thin-floor difference below remains. | patch 474, #5104 |
 | 1d | A step that is no whole number of sixtieths of a second (a part of a tick) | The original drops the rest of the time, up to 16 ms; Rust flies all of it, in steps no longer than a sixtieth. A whole tick is the same three steps | A thing's flight must not hang on how a tick was cut | patch 474 |
 | 1d | What a moving thing is stopped by | The original finds it by a box that is brought up to date once a tick; Rust asks where the thing is, every step. Of 4,300 things the original lost one through a thin floor, Rust none | A fast thing left its box within the tick | patch 474 |
 | 1d | The notice of a contact | One a tick, of the deepest place, where the thing is after the tick. The original gives one for each thing it touches, from where it was before the last step | Contacts are not kept. The game's listeners remember one contact alone | patch 474 |

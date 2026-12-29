@@ -3,6 +3,47 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## Physics and collision in #5104
+
+2026-12-29. Integrated the eight parts of the Rust physics world on
+0193455d17 after #5101 and #5102. The private-room map overlay now reads
+the same Rust world as the game. One pending replay change covers armour
+and physics. The branch is under test, off main and unreleased.
+
+The first Wine bot match aborted while destroying the lobby character.
+The caller at 0x71727 passed a body to its deleting destructor at 0x8B2A0.
+The draft freed the aligned pointer, eight bytes past the raw allocation in
+this dump, and skipped the return value. Keep the engine's flag, aligned
+free and return paths on both body and sensor. Skip the retired inner
+destructors only. Against that draft, the new allocator check found 46
+body and five sensor frees with the wrong block in 500 cases. It also
+caught the wrong return value. The fixed client loaded the match and
+returned to the lobby.
+
+Native checks on the combined build ran through `tools/check`. The client
+matched 120,000 closest-point calls, 256,000 walk steps and 41,408
+whole-tick free-flight comparisons. `physics-tick` also compared 433,200 body
+ticks with the cases reversed, including activation and contact notices.
+`world-things` ran 20,000 lifetimes including 2,695 walkers. The walker
+check compares the 67 bytes, the cursor, a load into another walker and
+its next save. A changed payload, padding, re-save, length or read position
+was caught. `gone-code` found no route to the 850 trapped functions.
+`hook-entry` checks the single exit of a whole replacement directly.
+
+For the impact check, use one point per fixed primitive or triangle at
+sweep speed. Using every corner straight away could stop a sliding throw.
+Keep full support for slower bodies and between moving bodies. With all
+80 ticks at 50 ms and seed 0, the same 969 ordinary throws stayed in the
+test area and hit something on both versions. Median and p90 separation
+from the previous client at four seconds fell from 0.185 and 1.425 m to
+0.116 and 0.886 m. The worst was 36.604 m. Of the 4,800 cases, the
+previous client lost two batteries through thin floors and Rust lost
+none. Holding out seed 5104 gave 868 paired ordinary throws on whole
+ticks, with median and p90 of 0.117 and 0.889 m, worst 31.926 m.
+The 106 mixed-step throws were farther apart at 1.732, 9.793 and
+27.143 m respectively. The old step discards fractional time.
+See [Differences](PLAN-RUST-ENGINE.md#differences).
+
 ## 2026-12-29 — Client performance and map points
 
 Integrated `perf/dense-client` (8f22623e5a) and `feat/collision-map-points`
