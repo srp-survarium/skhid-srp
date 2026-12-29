@@ -236,9 +236,10 @@ impl Fonts {
                 let Some(outline) = face.glyphs.get(index) else {
                     return;
                 };
-                if outline.source.shape_records.is_empty() {
-                    return;
-                }
+                // Empty embedded glyphs carry placement information. For
+                // example, the leading space in the Friends count keeps
+                // that filtered texture pixel-aligned at 1920x1080.
+                // The visibility pass discards the empty ink after layout.
                 let handle = outline.handle.get_or_init(|| {
                     let shape = swf_glyph_to_shape(outline.source.clone());
                     paint.raster.register_shape((&shape).into(), &Outlines)
@@ -334,5 +335,50 @@ impl View {
                 })
                 .collect(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::Output;
+
+    #[test]
+    fn embedded_space_reaches_filter_placement() {
+        let mut fonts = Fonts::default();
+        fonts.add(swf::Font {
+            version: 2,
+            id: 21,
+            name: swf::SwfStr::from_utf8_str("Label"),
+            language: swf::Language::Latin,
+            flags: FontFlag::empty(),
+            layout: None,
+            glyphs: vec![swf::Glyph {
+                code: 32,
+                advance: 256,
+                bounds: None,
+                shape_records: vec![],
+            }],
+        });
+        let style = Style::default();
+        let (space, width) = fonts.glyph(Some(0), &style, ' ', Some('0'));
+        assert_eq!(width, 3.);
+        let mut raster = Raster::new(
+            Viewport::new(32, 32).unwrap(),
+            Output::Stage(Movie::LobbyMenu),
+            Default::default(),
+        );
+        let mut list = CommandList::new();
+        fonts.draw(
+            space.unwrap(),
+            &style,
+            (0., 0.),
+            &mut Paint {
+                list: &mut list,
+                raster: &mut raster,
+                transform: Default::default(),
+            },
+        );
+        assert_eq!(list.commands.len(), 1);
     }
 }

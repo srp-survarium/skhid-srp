@@ -4,6 +4,28 @@ use super::*;
 use ruffle_render::matrix::Matrix;
 use swf::{ColorTransform, Fixed8, Twips};
 
+/// The displayed cursor and a control's mouseX/mouseY share the same
+/// integer device point. Keep raw pointer movement for drag and hit tests.
+pub(crate) struct PointerPixel(swf::Point<Twips>);
+
+impl PointerPixel {
+    pub(crate) fn at(x: f64, y: f64) -> Self {
+        Self(Matrix::TWIPS_TO_PIXELS * swf::Point::from_pixels(x, y))
+    }
+
+    pub(crate) fn coordinates(self) -> (i32, i32) {
+        (self.0.x.get(), self.0.y.get())
+    }
+
+    pub(super) fn local(self, world: Matrix) -> (f64, f64) {
+        let Some(inverse) = (Matrix::TWIPS_TO_PIXELS * world).inverse() else {
+            return (0., 0.);
+        };
+        let local = inverse * self.0;
+        (local.x.to_pixels(), local.y.to_pixels())
+    }
+}
+
 #[derive(Default, Debug, Clone, Copy, PartialEq)]
 pub(super) struct Rect {
     pub x: f64,

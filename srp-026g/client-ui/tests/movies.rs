@@ -556,6 +556,27 @@ fn cursor_layers(bytes: &[u8], stage: &mut Stage, viewport: Viewport) {
         layers.draw(second, viewport).unwrap().origin,
         initial.origin
     );
+    // The full stage and small atlas consume the same fractional device
+    // position. At half pixels the even pixel wins, including after reuse.
+    for (x, y, px, py) in [
+        (436.5, 170.5, 436., 170.),
+        (437.5, 171.5, 438., 172.),
+        (435.25, 169.75, 435., 170.),
+    ] {
+        assert!(layers.pointer(id, x, y));
+        stage
+            .input(PlayerEvent::MouseMove {
+                x: x.into(),
+                y: y.into(),
+            })
+            .unwrap();
+        assert_eq!(stage.get("root.mouse_mc.x").unwrap(), Value::Number(px));
+        assert_eq!(stage.get("root.mouse_mc.y").unwrap(), Value::Number(py));
+        assert_tile(
+            &stage.render().unwrap(),
+            &layers.draw(id, viewport).unwrap(),
+        );
+    }
     layers.select(id, 0);
     assert!(layers.draw(id, viewport).is_none());
     layers.select(id, 2);

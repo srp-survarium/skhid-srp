@@ -35,6 +35,7 @@ use display::Display;
 use events::Listener;
 pub use events::unhandled_errors;
 pub(crate) use exchange::{ControlPath, Element, Request};
+pub(crate) use geometry::PointerPixel;
 use graphics::Image;
 use library::{Library, Scope};
 use store::{Body, Callback, Node, Replace, Store};

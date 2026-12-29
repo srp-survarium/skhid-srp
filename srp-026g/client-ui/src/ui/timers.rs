@@ -40,6 +40,14 @@ impl Clock {
         }
     }
 
+    fn advance(&mut self, elapsed: Duration) {
+        // The timer queue advances by whole microseconds per game call.
+        // Nanoseconds left by 1/60 s must not make a 500 ms player name
+        // appear on frame 30 instead of frame 31.
+        let step = Duration::new(elapsed.as_secs(), elapsed.subsec_micros() * 1_000);
+        self.now = self.now.saturating_add(step);
+    }
+
     fn schedule(&mut self, delay: f64, action: Action) -> Token {
         self.tokens = self.tokens.wrapping_add(1);
         let token = Token(self.tokens);
@@ -155,8 +163,7 @@ impl View {
     }
 
     pub(in crate::ui) fn tick_timers(&self, elapsed: Duration) -> Reply<()> {
-        let now = self.elapsed().saturating_add(elapsed);
-        self.timers.borrow_mut().now = now;
+        self.timers.borrow_mut().advance(elapsed);
         // A long pause must not starve the next input. Bound overdue work
         // and preserve the original deadlines of tasks still waiting.
         for _ in 0..1024 {
@@ -177,6 +184,20 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn name_delay_at_sixty_hz() {
+        let mut clock = Clock::default();
+        let pending = clock.schedule(500., Action::Timeout(Null, vec![]));
+        let dt = Duration::from_secs_f64(1. / 60.);
+        for _ in 0..30 {
+            clock.advance(dt);
+            assert!(clock.due().is_none());
+        }
+        clock.advance(dt);
+        assert_eq!(clock.due().unwrap().0, pending);
+        assert!(clock.due().is_none());
+    }
+
     #[test]
     fn zero_delay_waits_and_intervals_keep_fractional_progress() {
         let mut clock = Clock::default();

@@ -83,7 +83,7 @@ impl View {
             }
             "mouseX" | "mouseY" => {
                 let (x, y) = self.pointer();
-                let (x, y) = self.local_point(id, x, y);
+                let (x, y) = PointerPixel::at(x, y).local(self.world(id));
                 Number(if key == "mouseX" { x } else { y })
             }
             "graphics" => self.bound_handle(id, "Graphics", Body::Graphics(id), "graphics")?,

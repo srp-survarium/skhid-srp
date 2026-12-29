@@ -98,12 +98,12 @@ impl CursorAtlas {
         let frame = self.frames.get(number.checked_sub(1)? as usize)?;
         // Keep the viewport within the D3D11 coordinate range. Offscreen
         // motion is valid while dragging a menu past the edge of the game.
-        let coordinate = |v: f32| {
-            (-16384.0..=16384.0)
-                .contains(&v)
-                .then(|| v.round() as i32 - self.anchor)
-        };
-        Some((frame, (coordinate(x)?, coordinate(y)?)))
+        let allowed = -16384.0..=16384.0;
+        if !allowed.contains(&x) || !allowed.contains(&y) {
+            return None;
+        }
+        let (x, y) = crate::ui::PointerPixel::at(x.into(), y.into()).coordinates();
+        Some((frame, (x - self.anchor, y - self.anchor)))
     }
 }
 

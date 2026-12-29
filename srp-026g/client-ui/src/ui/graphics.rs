@@ -424,6 +424,30 @@ mod tests {
     }
 
     #[test]
+    fn moving_to_the_rooms_sidebar_leaves_no_stroke_at_the_window_origin() {
+        let mut drawing = Drawing {
+            line: Some(LineStyle::new().with_width(Twips::from_pixels(1.))),
+            fill: Some(Fill::Paint(FillStyle::Color(Color::BLACK))),
+            ..Drawing::default()
+        };
+        drawing.rectangle(
+            Rect {
+                x: 793.,
+                y: 52.,
+                width: 330.,
+                height: 494.,
+            },
+            0.,
+            0.,
+        );
+        let bounds = drawing.bounds().unwrap();
+        assert_eq!((bounds.x, bounds.y), (792.5, 51.5));
+        assert_eq!(drawing.paths.len(), 1);
+        assert!(drawing.hit(800., 56., Matrix::IDENTITY));
+        assert!(!drawing.hit(0., 0., Matrix::IDENTITY));
+    }
+
+    #[test]
     fn texture_scale_has_sixteen_fractional_bits_before_twip_conversion() {
         let mapping = bitmap_mapping(Matrix::scale(0.5434782, 0.6097561));
         assert_eq!(mapping.a.get(), 712_340);
