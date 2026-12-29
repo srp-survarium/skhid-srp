@@ -7,8 +7,6 @@ pub mod player;
 #[path = "lexeme_target.rs"]
 pub mod target;
 
-pub use listeners::{ends, tell};
-
 use alloc::vec::Vec;
 use core::ffi::c_void;
 use core::iter::successors;

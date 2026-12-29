@@ -4,15 +4,7 @@
 name = "lexeme_target"
 patch = 566
 
-# a player goes on to a time, is given a mix, and goes on
 [[hook]]
 site = "lexeme_target.set"
 handler = "on_set"
-replaces = true
-
-# the second step alone, which nothing of the game calls any more: check_lexeme_target_026g.py looks at the tree before it
-# goes on
-[[hook]]
-site = "lexeme_target.give"
-handler = "on_give"
 replaces = true

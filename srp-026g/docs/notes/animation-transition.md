@@ -30,8 +30,11 @@ another tree lets it go on to the same time.
 
 The conversion of the expression stays the game's until part A5a is Rust: the converter's constructor 0x397EC0,
 `create_tree` 0x399410 and its end 0x398030. So does what writes a lexeme's record from its start, 0x3B0F70
-(with 0x3B1740). No hook of ours was inside any of the functions above; `lexemes.ends`, `lexemes.tell`,
-`lexemes.build`, `lexemes.sort`, `lexemes.compare`, `lexemes.set` and `pose.stands` were called by them.
+(with 0x3B1740).
+
+No hook of ours was inside any of the functions above. They called Rust at `lexemes.build`, `lexemes.sort`,
+`lexemes.compare`, `lexemes.set` and `pose.stands`, which other native code still does, and at `lexemes.ends` 0x3A1830
+and `lexemes.tell` 0x3A0FE0, which nothing else called: those two hooks went with this part.
 
 ## In what order
 

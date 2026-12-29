@@ -14,7 +14,7 @@ use animation::speed;
 use animation::tree::{Moment, ObjectId, Said, Tree as _};
 use engine_math::GameTime;
 
-use super::{Context, Heard, Node, PinnedClip, Rank, Reg, Tree, raw, read, site};
+use super::{Context, Heard, PinnedClip, Rank, Tree, raw, read};
 
 /// Read the head again for every pass. Only the player can change it.
 struct Subscriptions<'t, E> {
@@ -193,45 +193,24 @@ impl<'t> Listeners<'t> {
     }
 }
 
-/// Linked list from a change of target. The caller releases its references.
-pub fn tell(ctx: &mut Context<'_>) {
-    use site::lexemes_tell as at;
-    // SAFETY: 0x391561 holds the list and defers channel compaction.
-    let (listeners, mut cursor, now) = unsafe {
-        let args = at::arguments(ctx).expect("dispatch arguments");
-        let listeners = Listeners::new(ctx, args.channels().expect("channel head"), args.actual());
-        (listeners, at::first(ctx), GameTime(read(args.time())))
-    };
-    let mut stopped = false;
-    while let Some(heard) = cursor {
-        stopped |= listeners.dispatch(heard, now);
-        // SAFETY: list storage belongs to the calling dispatch.
-        cursor = unsafe { heard.next() };
-    }
-    ctx.set_reg(Reg::Eax, u32::from(stopped));
-}
-
-/// The lexemes of an old tree that a new target ends before their time, and what there is to hear of each. The new tree
-/// need only have initialized metadata.
-fn ended<'a, 't>(
-    old: &'a Tree<'t>,
-    new: &'a Tree<'t>,
+/// What there is to hear when a player goes over from one tree to another: of each lexeme that the new one has not, and
+/// that somebody listens to, that it ends before its time (0x3A1830). The new tree need only have initialized metadata.
+///
+/// # Safety
+/// The channels are the player's, on its thread, and stay where they are meanwhile.
+pub(super) unsafe fn interrupted(
+    old: &Tree<'_>,
+    new: &Tree<'_>,
     now: GameTime,
-    rank: &'a Rank<'_>,
-    first: Option<raw::SubscribedChannel>,
-) -> impl Iterator<Item = (Node<'t>, Said)> + use<'a, 't> {
-    let mut head = raw::ChannelHeadStorage::zeroed();
-    old.lexemes().filter_map(move |node| {
-        if !listen::interrupted(node, new.lexemes(), |id| rank.get(id)) {
-            return None;
-        }
+    rank: &Rank<'_>,
+    channels: raw::ChannelHead,
+) -> Vec<Heard> {
+    let channels = Subscriptions { head: channels, event: (), owner: PhantomData };
+    let ended = old.lexemes().filter(|&node| listen::interrupted(node, new.lexemes(), |id| rank.get(id)));
+    let heard = ended.filter_map(|node| {
         let record = node.record();
-        // SAFETY: the head is ours. This node is still playing and holds its current interval.
-        let (clip, channels) = unsafe {
-            head.handle().set_first(first);
-            let channels = Subscriptions { head: head.handle(), event: (), owner: PhantomData };
-            (node.raw_interval(record.interval).clip().expect("a playing clip"), channels)
-        };
+        // SAFETY: this node is still playing and holds its current interval.
+        let clip = unsafe { node.raw_interval(record.interval).clip() }.expect("a playing clip");
         if !listen::wants_end(&channels, Source { clip, object: node.object() }) {
             return None;
         }
@@ -246,55 +225,7 @@ fn ended<'a, 't>(
             speed: speed::of(node, now),
             lists: 0,
         };
-        Some((node, end))
-    })
-}
-
-/// What there is to hear when a player goes over from one tree to another.
-///
-/// # Safety
-/// The channels are the player's, on its thread, and stay where they are meanwhile.
-pub(super) unsafe fn interrupted(
-    old: &Tree<'_>,
-    new: &Tree<'_>,
-    now: GameTime,
-    rank: &Rank<'_>,
-    first: Option<raw::SubscribedChannel>,
-) -> Vec<Heard> {
-    ended(old, new, now, rank, first).map(|(node, end)| old.hear(node, end)).collect()
-}
-
-/// Fill the caller's interruption list without allocating. No callback runs during this walk.
-pub fn ends(ctx: &mut Context<'_>) {
-    use site::lexemes_ends as at;
-    // SAFETY: 0x3914DA holds both trees and provides a buffer large enough
-    // for one notification for each node of the old tree.
-    let (old, new, now, rank, first, channels) = unsafe {
-        let args = at::arguments(ctx).expect("target arguments");
-        (
-            Tree::of(ctx, at::tree(ctx).expect("old tree")),
-            Tree::of(ctx, args.target().expect("replacement tree")),
-            GameTime(read(args.time())),
-            Rank::of(args.order()),
-            args.buffer(),
-            args.channels(),
-        )
-    };
-    let mut previous: Option<raw::HeardEvent> = None;
-    let mut count = 0;
-    for (node, end) in ended(&old, &new, now, &rank, channels) {
-        // SAFETY: at most one entry per old node, written once. The
-        // caller releases these references after dispatch at 0x391595.
-        unsafe {
-            let event = first.expect("interruption buffer").at(count);
-            node.write_heard(event, end);
-            if let Some(last) = previous {
-                last.set_next(Some(event));
-            }
-            previous = Some(event);
-        }
-        count += 1;
-    }
-    let result = if count == 0 { 0 } else { first.expect("interruption buffer").address() };
-    ctx.set_reg(Reg::Eax, result);
+        Some(old.hear(node, end))
+    });
+    heard.collect()
 }

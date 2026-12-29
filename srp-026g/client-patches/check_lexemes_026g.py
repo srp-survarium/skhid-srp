@@ -8,8 +8,10 @@ weights, synchronization groups and external drivers. Compare initial
 movement, both linked orders, the event queue, weights, positions and
 listener calls at each requested millisecond, including repeated times.
 Query every object's transform through the public pose entry. Also exercise
-node identity, interrupted clips, callback replies, forgetting an object,
-direction changes, and two non-progressing states on the port alone.
+node identity, callback replies, forgetting an object, direction changes, and
+two non-progressing states on the port alone. What a change of target ends is
+check_lexeme_target_026g.py's: nothing else asks for it (0x3A1830), and what
+is told of a moment (0x3A0FE0) has no other caller left than the tick.
 
 The trees are those the game's builder can make, with every number as wide
 as it goes: marks and cuts on and off the frame grid, intervals that go past
@@ -57,7 +59,7 @@ from check_bullet_flight_026g import Thing, f32
 
 BUILD, TICK, SET, STANDS, SORT = 0x39EC60, 0x3A19F0, 0x39F690, 0x39F360, 0x3A1BA0
 COMPARE, FORGET = 0x39C5F0, 0x3A1BF0
-TELL, ENDS = 0x3A0FE0, 0x3A1830
+TELL = 0x3A0FE0
 ADVANCE, REMOVE, RESET = 0x3917D0, 0x3919E0, 0x391BE0
 ASK, TIME, SHIFT, DESTROY = 0x392300, 0x392370, 0x3A6CB0, 0x39ED10
 SUBSCRIBE, UNSUBSCRIBE = 0x391C40, 0x3921A0
@@ -539,77 +541,6 @@ def player(rng):
     return p
 
 
-def interrupted(rng):
-    """Call the transition side of dispatch, including retained lexemes."""
-    p = Program("a change of target")
-    old = Tree(rng, p)
-    new = Tree(rng, p)
-    log = heard_in(p)
-    # Force all old identities to differ. The other cases share the
-    # whole old mix to check that no interrupted event is fabricated.
-    for node in new.nodes:
-        p.write(node["at"] + 0x5C, 0xFFFF0080)
-    wildcard = p.put(listener(rng, old, 0, 0))
-    p.write(wildcard + 0x20, 0)
-    p.write(wildcard + 0x24, 0)
-    second = p.put(listener(rng, old, 1, wildcard))
-    channel = p.put(Thing(12, _0=p.put(b"\3\0"), _8=second))
-    head = p.put(struct.pack("<I", channel))
-    actual = p.put(struct.pack("<I", 1))
-    output = p.put(b"\xCD" * (old.count * 0x24 + 16))
-    for target, channels in ((old.at, channel), (new.at, 0), (new.at, channel)):
-        result = p.call(ENDS, old.start, old.order, target, output, channels, ecx=old.at)
-        p.gives(result, "first interruption")
-    p.gives(p.call(TELL, head, old.start, actual, eax=output), "stop on interruption", calls.BYTE)
-    p.keep("interrupted", "all emitted notices and guard", output, old.count * 0x24 + 16)
-    p.keep("listener", "first subscription", second, 0x34)
-    p.keep("listener", "wildcard subscription", wildcard, 0x34)
-    p.keep("listener", "clean flag", actual, 4)
-    heard(p, log, "interruptions")
-    for clip in old.clips:
-        p.keep("a clip", "references in the pending list", clip.at, 0xE0)
-    return p
-
-
-def callbacks(rng):
-    """An end and named marks at the same instant, in either channel order.
-    Callbacks can unsubscribe during the walk, suppress marks, or interrupt."""
-    p = Program("callbacks in flight")
-    clip = Clip(rng, p)
-    while not clip.lists:
-        clip = Clip(rng, p)
-    log = heard_in(p)
-    channels = 0
-    for i, name in enumerate(rng.sample((b"\1", b"\2", b"\3", *LISTS), 6)):
-        first = 0
-        for n in range(2):
-            # Leave on bit zero. Bit 0 in the next word allows marks and
-            # bit 21 asks to stop. +18h can disable a listener immediately.
-            choices = rng.getrandbits(32) | rng.choice((0, 1, 1, 1, 1))
-            who = p.put(struct.pack("<8I", MANAGER | 1, 0, 2 * i + n, rng.randrange(3), choices, 0, 0, 0)
-                        + struct.pack("<3I4x2B2x", rng.choice((0, clip.at)), rng.choice((0, OBJECTS[0])), first,
-                                      rng.choice((NO_MARK, NO_MARK, 0, 1, 2, 3)), 1))
-            if n:
-                p.write(who + 0x18, rng.choice((0, 0, who, first)))
-            first = who
-            p.keep("listener", "listener counters and flags", who, 0x34)
-        channels = p.put(Thing(12, _0=p.put(name + b"\0"), _4=channels, _8=first))
-    head = p.put(struct.pack("<I", channels))
-    actual = p.put(struct.pack("<I", rng.choice((0, 1))))
-    next_event = 0
-    for flags in (0x20, rng.choice((0x22, 0x24, 0x28, 0x30, 0x3E))):
-        next_event = p.put(Thing(0x24, _0=clip.at, _4=OBJECTS[0], _8=next_event, _C=42,
-                                 _10=rng.choice((0., clip.length, single(clip.length * rng.random()))),
-                                 _14=1., _18=0.25, _1C=flags | 0xFF0000 | (1 << 24), _20=1))
-    for event in (0, next_event):
-        p.gives(p.call(TELL, head, 12345, actual, eax=event), "stop during dispatch", calls.BYTE)
-    p.keep("listener", "clean flag", actual, 4)
-    heard(p, log, "coincident events")
-    p.keep("a clip", "resource", clip.at, 0xE0)
-    p.keep("a clip", "pin", clip.pins, 0x34)
-    return p
-
-
 def ordering(rng):
     """Probe each successive tie-break with all earlier fields equal."""
     p = Program("order lexemes")
@@ -634,16 +565,16 @@ def ordering(rng):
 
 
 CHECK = Playback(
-    kinds=((goes_on, 0.58), (player, 0.16), (edge, 0.04), (ordering, 0.06), (callbacks, 0.08), (interrupted, 0.08)),
+    kinds=((goes_on, 0.7), (player, 0.2), (edge, 0.04), (ordering, 0.06)),
     # Destroyed operands have their base-class vtable. During removal
     # the stock player unlinks in mix order, Rust in one time-order pass.
     # A pointer left at +38h in a dead node is no longer a list link.
     own={"an operand": (0,), "a lexeme": (0x38,)},
     ported=((0x3915F0, 0x3916E7), (ADVANCE, 0x391860), (REMOVE, 0x391A1F), (RESET, 0x391C3B), (ASK, 0x392361),
             (TIME, 0x3923BE), (0x3923C0, 0x392412), (DESTROY, 0x39EDDB), (0x3A6C40, 0x3A6C4D), (0x3A6C50, 0x3A6C7D),
-            (0x3A6C80, 0x3A6CA9), (SHIFT, 0x3A6D19), (0x397960, 0x397A2F), (0x39C4A0, 0x39C4E6), (0x39C4F0, 0x39C5BE), (COMPARE, 0x39C786), (0x39EBD0, 0x39EC60), (BUILD, 0x39ED0F), (0x39F450, 0x39F68F), (0x39F690, 0x39F6E4), (0x39F860, 0x39FCF9), (0x39FD00, 0x39FD6D), (0x39FD70, 0x39FFC5),
+            (0x3A6C80, 0x3A6CA9), (SHIFT, 0x3A6D19), (0x397960, 0x397A2F), (0x39C4F0, 0x39C5BE), (COMPARE, 0x39C786), (0x39EBD0, 0x39EC60), (BUILD, 0x39ED0F), (0x39F450, 0x39F68F), (0x39F690, 0x39F6E4), (0x39F860, 0x39FCF9), (0x39FD00, 0x39FD6D), (0x39FD70, 0x39FFC5),
             (0x39FFD0, 0x3A00BE), (0x3A00C0, 0x3A0184), (0x3A0190, 0x3A0228), (0x3A0230, 0x3A025B), (0x3A0260, 0x3A02C3), (0x3A02D0, 0x3A0352),
-            (0x3A0360, 0x3A0DE2), (0x3A0DF0, 0x3A0EF1), (0x3A0F00, 0x3A0FDF), (TELL, 0x3A15C4), (0x3A15D0, 0x3A1686), (0x3A1690, 0x3A182C), (ENDS, 0x3A19E4), (0x3A19F0, 0x3A1B9F),
+            (0x3A0360, 0x3A0DE2), (0x3A0DF0, 0x3A0EF1), (0x3A0F00, 0x3A0FDF), (TELL, 0x3A15C4), (0x3A15D0, 0x3A1686), (0x3A1690, 0x3A182C), (0x3A19F0, 0x3A1B9F),
             (SORT, 0x3A1BE2), (FORGET, 0x3A1E3E), (0x3A1E40, 0x3A20AD), (0x3A20B0, 0x3A2106), (0x3A2110, 0x3A218E), (0x3A2190, 0x3A221F), (0x3A2220, 0x3A2290), (0x3A2290, 0x3A22E2), (0x3B0B00, 0x3B0BD9), (0x3B0BE0, 0x3B0CCC), (0x3B0CD0, 0x3B0DD2), (0x3B0DE0, 0x3B0E22), (0x3B0E30, 0x3B0E8E),
             (0x3B0E90, 0x3B0EFF), (0x3B0F00, 0x3B0F70), (0x3B1300, 0x3B1441), (0x3B1450, 0x3B1571), (0x3B1720, 0x3B173F), (0x3B17E0, 0x3B187E), (0x3B1880, 0x3B190A),
             (0x3B3180, 0x3B31FF), (0x3B3340, 0x3B33AD), (0x3B3820, 0x3B3892),

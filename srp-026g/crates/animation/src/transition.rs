@@ -925,3 +925,78 @@ fn join<R: Room, W: Weight + Goal>(room: &mut R, join: Join, count: usize, part:
     }
     joined
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SHORT: Blend = Blend::Linear { seconds: 0.1 };
+    const LONG: Blend = Blend::Linear { seconds: 0.3 };
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Held {
+        Steady(f32, Blend),
+        Changing(&'static Held, &'static Held),
+        Product(&'static [Held]),
+    }
+
+    impl Weight for Held {
+        fn kind(self) -> weight::Kind<Self> {
+            match self {
+                Self::Steady(weight, _) => weight::Kind::Steady(weight),
+                Self::Changing(&from, &to) => {
+                    weight::Kind::Changing(Change { from, to, blend: LONG, starts: GameTime(0) })
+                }
+                Self::Product(_) => weight::Kind::Joined(Join::Product),
+            }
+        }
+
+        fn set_from(self, _: Self) {
+            unreachable!()
+        }
+
+        fn joined(self) -> usize {
+            let Self::Product(of) = self else { unreachable!() };
+            of.len()
+        }
+
+        fn part(self, at: usize) -> Self {
+            let Self::Product(of) = self else { unreachable!() };
+            of[at]
+        }
+
+        fn set_part(self, _: usize, _: Self) {
+            unreachable!()
+        }
+    }
+
+    impl Goal for Held {
+        fn blend(self) -> Blend {
+            let Self::Steady(_, blend) = self else { unreachable!() };
+            blend
+        }
+    }
+
+    #[test]
+    fn weights_go_by_blend_before_how_much_and_a_change_is_what_it_goes_to() {
+        const HALF: Held = Held::Steady(0.5, SHORT);
+        const ONE: Held = Held::Steady(1.0, SHORT);
+        const LATE: Held = Held::Steady(0.1, LONG);
+        let up = Held::Changing(&HALF, &ONE);
+        let order = [HALF, ONE, LATE, Held::Product(&[HALF]), Held::Product(&[HALF, ONE]), Held::Product(&[ONE])];
+        for (at, &one) in order.iter().enumerate() {
+            for (with, &other) in order.iter().enumerate() {
+                assert!(by_weight(one, other) == at.cmp(&with), "{at} and {with}");
+            }
+        }
+        assert!(by_weight(up, ONE).is_eq() && by_weight(ONE, up).is_eq() && by_weight(HALF, up).is_lt());
+        // two changes are the same only when they come from the same too
+        assert!(by_weight(up, Held::Changing(&LATE, &ONE)).is_lt() && by_weight(up, up).is_eq());
+    }
+
+    #[test]
+    fn a_change_to_a_joined_weight_takes_its_time_from_who_asks() {
+        assert_eq!(blend_to(Held::Changing(&Held::Steady(1.0, LONG), &Held::Steady(0.0, SHORT))), Some(SHORT));
+        assert_eq!(blend_to(Held::Product(&[])), None);
+    }
+}

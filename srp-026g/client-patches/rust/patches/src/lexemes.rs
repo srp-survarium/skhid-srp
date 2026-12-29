@@ -18,14 +18,6 @@ pub fn on_forget(ctx: &mut Context<'_>) {
     lexemes::forget(ctx);
 }
 
-pub fn on_tell(ctx: &mut Context<'_>) {
-    lexemes::tell(ctx);
-}
-
-pub fn on_ends(ctx: &mut Context<'_>) {
-    lexemes::ends(ctx);
-}
-
 /// Take ownership of the new tree's storage and set initial movement origins.
 pub fn on_build(ctx: &mut Context<'_>) {
     lexemes::build(ctx);

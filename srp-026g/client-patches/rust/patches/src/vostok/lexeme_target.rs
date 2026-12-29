@@ -20,7 +20,7 @@ use super::{Context, Holder, Node, Parts, Rank, Reg, SpeedNode, Tree, WeightNode
 use crate::raw::TreeBlock;
 
 /// What a block's first word says while its tree lives.
-const LIVE: u32 = 0xB19B_00B5;
+const LIVE: u32 = u32::from_le_bytes([0xB5, 0x00, 0x9B, 0xB1]);
 /// A copy of a tree takes this many bytes more than the tree.
 const TO_SPARE: usize = 0x7C;
 /// Everything before a tree's blends: its block's two words, and its own.
@@ -700,7 +700,7 @@ unsafe fn go_over(ctx: &Context<'_>, player: raw::EventChannels, mix: u32, now: 
     };
     // SAFETY: the new tree is whole and nobody else's. The player's subscriptions stay where they are meanwhile.
     let heard = unsafe {
-        listeners::interrupted(playing.tree(), &Tree::of(ctx, new), now, &rank, player.subscriptions().first())
+        listeners::interrupted(playing.tree(), &Tree::of(ctx, new), now, &rank, player.subscriptions())
     };
     // SAFETY: the new tree is whole, and the player's reference is its first. The old one goes before anybody hears of
     // it, unless a listener set this target.
@@ -718,7 +718,7 @@ unsafe fn go_over(ctx: &Context<'_>, player: raw::EventChannels, mix: u32, now: 
     true
 }
 
-/// 0x391860
+/// A player goes on to a time, is given a mix, and goes on when that is another tree (0x391860).
 pub fn set(ctx: &mut Context<'_>) {
     use site::lexeme_target_set as at;
     // SAFETY: at the function's start: a live player on its thread, with its arguments.
@@ -737,19 +737,6 @@ pub fn set(ctx: &mut Context<'_>) {
             Dispatch::enter(ctx, player).run(now);
         }
         another
-    };
-    ctx.set_reg(Reg::Eax, u32::from(another));
-}
-
-/// 0x391160
-pub fn give(ctx: &mut Context<'_>) {
-    use site::lexeme_target_give as at;
-    // SAFETY: at the function's start: a live player on its thread, with its arguments, which has gone on to that time.
-    let another = unsafe {
-        let told = at::arguments(ctx).expect("lexeme target: the arguments");
-        let player = told.player().expect("lexeme target: a player");
-        let places = Places(told.place().expect("lexeme target: who says where an object stands"));
-        go_over(ctx, player, read(told.mix()), GameTime(read(told.time())), places)
     };
     ctx.set_reg(Reg::Eax, u32::from(another));
 }

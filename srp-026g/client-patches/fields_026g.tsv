@@ -4330,14 +4330,6 @@ vostok::animation::animation_node	weight_driver	0x20	ptr<vostok::animation::anim
 vostok::animation::animation_node	weight_group	0x44	u32	group ordered before the time group, all bits set for none (0x39C5FD)
 vostok::animation::animation_node	unique_id	0x5C	u8	the unique animation id (0x39C6E3)
 vostok::animation::animation_node	overrides	0x61	u8	override an existing animation (0x39C75E)
-vostok::animation::tell_arguments	channels	0x4	ptr<vostok::animation::channel_head>	pointer to the subscribed channel list head (0x3A1009)
-vostok::animation::tell_arguments	time	0x8	u32	the moment in milliseconds (0x3A10AD)
-vostok::animation::tell_arguments	actual	0xC	ptr<u8>	cleared after a listener disables itself (0x3A112D)
-vostok::animation::end_arguments	time	0x4	u32	moment of the change of target (0x3A1910)
-vostok::animation::end_arguments	order	0x8	ptr<vostok::animation::event_functor>	rank of animated objects (0x3A1857)
-vostok::animation::end_arguments	target	0xC	ptr<vostok::animation::n_ary_tree>	replacement tree (0x3A1850)
-vostok::animation::end_arguments	buffer	0x10	ptr<vostok::animation::heard_event>	room for one end notice per old node (0x3A18D6)
-vostok::animation::end_arguments	channels	0x14	ptr<vostok::animation::subscribed_channel>	first subscribed channel (0x3A186E)
 vostok::animation::channel_head	first	0x0	ptr<vostok::animation::subscribed_channel>	re-read before dispatching marks (0x3A123B)
 vostok::animation::channel_head	size	0x4	size	the subscribed channel list head
 vostok::animation::subscribed_channel	name	0x0	ptr<u8>	zero-terminated channel name, or one of codes 1 through 3 (0x3A1020)
@@ -4561,7 +4553,3 @@ vostok::animation::animation_node	user_data	0x3C	u32	of who made the expression 
 vostok::animation::animation_node	forwards	0x62	u8	the way its events come in (0x397D10)
 vostok::animation::mix_converter	bytes	0x94	u32	how large the tree will be (set_target reads it at 0x3911A0)
 vostok::animation::tree_block	word	0x0	obj<vostok::animation::tree_word>	its first word
-vostok::animation::give_arguments	player	0x4	ptr<vostok::animation::event_channels>	by ESP at set_target's start 0x391160: whose (0x39116A)
-vostok::animation::give_arguments	mix	0x8	u32	the expression of what is to play (0x391184)
-vostok::animation::give_arguments	time	0xC	u32	now, in milliseconds (0x3911D1)
-vostok::animation::give_arguments	place	0x10	ptr<vostok::animation::event_functor>	says where an object stands that nobody has moved yet (0x39129B)

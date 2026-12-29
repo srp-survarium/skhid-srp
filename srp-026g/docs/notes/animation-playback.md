@@ -54,6 +54,9 @@ The nearest key wraps with the clip duration in frames and ties go to the
 earlier mark. Unlike event scheduling, dispatch reads the actual kind byte
 even for named lists. These entries have no earlier hooks inside.
 
+Since part A5b both of the last calls are made in Rust (`animation-transition.md`): 0x3A0FE0 and 0x3A1830 have no
+hook any more, because no native code calls them.
+
 ### Player ownership and clocks
 
 At 0x3917D0 the animation player in ESI takes one time in milliseconds
