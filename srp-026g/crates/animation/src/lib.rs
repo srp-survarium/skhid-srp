@@ -10,7 +10,8 @@
 //! - [`matrix`]: a place and a turn as the engine's row-vector 4x4;
 //! - [`skeleton`]: whose child a bone is, and which clips' bones it takes;
 //! - [`pose`]: the clips that play mixed bone by bone, layer over layer;
-//! - [`movement`]: their weighted displacement from the last object transform.
+//! - [`movement`]: their weighted displacement from the last object transform;
+//! - [`detail`]: how much of a far player's pose is worked out on a frame.
 //!
 //! What plays is a tree of lexemes, and it goes on in time:
 //!
@@ -30,6 +31,7 @@ extern crate alloc;
 pub mod blend;
 pub mod clip;
 pub mod cook;
+pub mod detail;
 pub mod events;
 pub mod lexeme;
 pub mod listen;
