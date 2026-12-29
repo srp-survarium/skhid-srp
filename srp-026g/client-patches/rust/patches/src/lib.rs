@@ -192,6 +192,10 @@ pub mod pose;
 pub mod pose_rates;
 // patch 561: what plays goes on in time (part A2 of docs/PLAN-RUST-ENGINE.md)
 pub mod lexemes;
+// patch 568: a player's tree in a world
+pub mod lexeme_world;
+// patch 569: the trees of the past a game keeps
+pub mod lexeme_copies;
 // patch 562: the clip cook (A3)
 pub mod clip_cook;
 // patch 573: a skeleton is made of its config (A8)

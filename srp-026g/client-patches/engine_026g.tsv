@@ -828,6 +828,8 @@ engine_tree_end	0x39ed10	ESP+4:tree	void engine_tree_end(struct n_ary_tree *tree
 engine_resolve_clip	0x395d70	EAX:resolver ESP+4:out ESP+8:id	void *engine_resolve_clip(struct event_functor *resolver, void *out, unsigned int id)	thunk	
 engine_ask_time_driver	-	-	float engine_ask_time_driver(void *object, float length, float seconds, unsigned int since, unsigned int now, unsigned int to, float speed)	method
 engine_ask_weight_driver	-	-	float engine_ask_weight_driver(void *object, unsigned int now)	method
+engine_role_object	-	-	unsigned int engine_role_object(void *bound, unsigned int role)	invoker
+engine_role_driver	-	-	struct driver_functor *engine_role_driver(struct driver_functor *made, void *bound, unsigned int role)	invoker
 engine_listener_copy	0x28f040	ESI:destination ECX:source	void engine_listener_copy(struct event_functor *destination, struct event_functor *source)	thunk
 engine_listener_move	0x1ee910	EAX:destination EDI:source	void engine_listener_move(struct event_functor *destination, struct event_functor *source)	thunk
 engine_listener_clear	0x011140	ESI:event	void engine_listener_clear(struct event_functor *event)	thunk

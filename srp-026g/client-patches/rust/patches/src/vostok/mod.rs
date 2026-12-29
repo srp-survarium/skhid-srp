@@ -328,6 +328,7 @@ pub mod pose;
 pub mod lexemes;
 pub mod animation_resources;
 pub mod tracks;
+pub mod lexeme_world;
 pub mod protection;
 pub mod duplet;
 mod artefact;

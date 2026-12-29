@@ -21,7 +21,8 @@
 //! - [`events`]: what it comes to and when;
 //! - [`listen`] delivers completions and named clip events in subscription order.
 //! - [`order`] compares nodes and manages the event queue.
-//! - [`tree`]: all of them together, from one event to the next, and where they bring their objects.
+//! - [`tree`]: all of them together, from one event to the next, and where they bring their objects;
+//! - [`saved`]: what a world has of them, and what a game makes of that.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -40,6 +41,7 @@ pub mod movement;
 pub mod order;
 pub mod pose;
 pub mod quaternion;
+pub mod saved;
 pub mod skeleton;
 pub mod speed;
 pub mod spline;

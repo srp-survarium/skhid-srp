@@ -1,0 +1,16 @@
+# Patch 568: the tree of a player's clips is written to a world's bytes and read from them in Rust (lexeme_world.rs over
+# crates/world-frame), in place of the game's n_ary_tree_serializer and its decoder. Part A6 of docs/PLAN-RUST-ENGINE.md.
+name = "lexeme_world"
+patch = 568
+
+# a world has the bytes of a player's tree
+[[hook]]
+site = "lexeme_world.save"
+handler = "on_save"
+replaces = true
+
+# and a tree of those bytes
+[[hook]]
+site = "lexeme_world.load"
+handler = "on_load"
+replaces = true

@@ -4486,12 +4486,47 @@ survarium::image	weights_added	0xA24D5C	u32	the vtable of a sum of weights
 survarium::image	blend_at_once	0xA17130	u32	the vtable of instant_interpolator
 survarium::image	blend_even	0xA0B528	u32	the vtable of linear_interpolator
 survarium::image	blend_soft	0xA23DD8	u32	the vtable of fermi_interpolator (0x397960)
+survarium::image	lexeme	0xA23EEC	u32	the vtable of n_ary_tree_animation_node
+survarium::image	jump_settings	0xA6FB48	obj<survarium::jump_settings>	two settings a world tells blends by (0x396321, 0x396345)
 vostok::animation::animation_state	bytes	0x0	u8	the whole record, B0h of them, which move with it when one before it is taken out (0x3A20B0)
 vostok::animation::animated_object_holder	bytes	0x0	u8	the whole holder, 88h of them, which move with it when one before it is dropped (0x3A2081)
 survarium::world_pose_frame	step	0x8	u32	game_world::tick frame duration in ms (0x1F77EF)
 survarium::world_pose_frame	paused	0x10	u8	game_world::tick pause flag, entry ESP+0Ch (0x1F77EC)
 vostok::animation::local_bones_arguments	return_to	0x0	u32	return address of compute_bones_local_matrices
 vostok::animation::local_bones_arguments	user	0x4	ptr<survarium::player>	only on the mt_draw user pass (ECX pushed at 0x2FF6EE)
+vostok::animation::n_ary_tree	size	0x34	size	the tree itself, before all it is made of (0x3A9A57)
+vostok::animation::n_ary_tree	block_size	-0x4	u32	how many bytes the whole block takes, which starts 8 before the tree (clone_tree 0x39243B, set by the reader at 0x3A9FAA)
+vostok::animation::n_ary_tree	blends	0xC	ptr<vostok::animation::animation_blend_slot>	its interpolators, each once (0x3A9AB0, looked up as one is saved 0x3963C2)
+vostok::animation::animation_blend_slot	blend	0x0	ptr<vostok::animation::animation_blend>	one of a tree's
+vostok::animation::animation_blend_slot	size	0x4	size	a pointer
+vostok::animation::animation_node	class	0x0	u32	its vtable (0x397C44)
+vostok::animation::animation_node	size	0x68	size	a lexeme before its operands' addresses (0x3A92EC)
+vostok::animation::animation_node	weight_blend	0x28	ptr<vostok::animation::animation_blend>	how its weights change (m_weight_interpolator, saved at 0x3969D2; one with a weight driver has that one's, 0x397D81)
+vostok::animation::animation_node	speed_blend	0x2C	ptr<vostok::animation::animation_blend>	how its speed changes (saved at 0x3969E8)
+vostok::animation::animation_node	user_data	0x3C	u32	a tree's caller's: -1 after a load (0x3A9511)
+vostok::animation::animation_node	forwards	0x62	u8	1 (m_is_positive_event_direction, 0x397D10)
+vostok::animation::animation_operand	own_blend	0x4	ptr<vostok::animation::animation_blend>	a steady one's: how a change from it goes (saved at 0x396B0F, 0x396B90)
+vostok::animation::tree_room	cursor	0x0	u32	where the next thing a loaded tree is made of goes (0x3A9A19)
+vostok::animation::tree_room	left	0x4	u32	how many bytes are left from there (0x3A9A32)
+vostok::animation::event_channels	object_order	0xE060	obj<vostok::animation::event_functor>	the order its trees' objects are put in (0x395C3C)
+vostok::animation::event_channels	clip_of_id	0xE080	obj<vostok::animation::event_functor>	makes a clip of its number (0x39590F)
+vostok::animation::event_channels	time_drivers	0xE0A0	obj<vostok::animation::event_functor>	gives a role's time driver (0x395805)
+vostok::animation::event_channels	weight_drivers	0xE0C0	obj<vostok::animation::event_functor>	gives a role's weight driver (0x395860)
+vostok::animation::event_channels	object_of_role	0xE0E0	obj<vostok::animation::event_functor>	gives the object of a role (0x3956E7)
+vostok::animation::event_channels	first_room	0x0	u8	room for a tree, 7000h bytes (0x395B7E)
+vostok::animation::event_channels	second_room	0x7000	u8	and for another, 7000h bytes (0x395B7E)
+vostok::animation::event_channels	tree_at	0xE104	ptr<u8>	which of the two the tree is in (0x395B84)
+vostok::animation::driver_functor	object	0x0	u32	whose method it is, 0 for none (0x3958A9)
+vostok::animation::driver_functor	method	0x4	u32	the method (0x3958A6)
+vostok::animation::driver_functor	size	0x8	size	a delegate that is given back by value (0x3958A3)
+vostok::animation::tree_save_arguments	kept	0x4	ptr<vostok::animation::tree_slot>	by ESP at serialize_state_and_compress' start 0x395CA0: the tree a world has of a player (player_history_item+2050h, 0x33FE2E)
+vostok::animation::tree_load_arguments	room	0x4	ptr<vostok::animation::tree_room>	by ESP at deserialize_compressed_state's start 0x395D00: where the tree goes (player_history_item+2054h, 0x33FF2A)
+vostok::animation::tree_copy_arguments	copy	0x4	ptr<vostok::animation::tree_slot>	by ESP at 0x395AF0: who is to have the copy
+vostok::animation::tree_restore_arguments	kept	0x4	ptr<vostok::animation::tree_slot>	by ESP at deserialize_state's start 0x395B50: the tree a world has
+vostok::animation::tree_restore_arguments	now	0x8	u32	the time it was kept at
+vostok::animation::tree_bind_arguments	player	0x4	ptr<vostok::animation::event_channels>	by ESP at resolve_links' start 0x395690: whose tree it is
+survarium::jump_settings	prepare	0x0	f32	jump_prepare_interval_length: how long the clips before a sprint jump take to come in, 0.040 in startup.cfg, 0.1 in the exe (0x3426A2)
+survarium::jump_settings	short	0x4	f32	short_jump_transition_time: how long a short jump's do, 0.1 (0x341160)
 survarium::user_bones_frame	parent	0x0	ptr<survarium::item_bones_frame>	caller EBP saved by update_bones_matrices at 0x2FF600
 survarium::user_bones_frame	return_to	0x4	u32	0x295723 when called from portable_interactive_object::compute_bones_matrices
 survarium::user_bones_frame	count	0x10	u32	user matrix count, entry ESP+0Ch at 0x2FF600

@@ -50,7 +50,7 @@ pub fn destroy(ctx: &Context<'_>) {
 }
 
 /// A reference to a tree from the player's arena, never a saved copy.
-struct Held<'t>(Tree<'t>);
+pub(in crate::vostok) struct Held<'t>(Tree<'t>);
 
 impl<'t> Held<'t> {
     /// # Safety
@@ -68,7 +68,7 @@ impl<'t> Held<'t> {
 
     /// # Safety
     /// As for retain. Transfer the player's own reference to this guard.
-    unsafe fn detach(ctx: &'t Context<'_>, player: raw::EventChannels) -> Option<Self> {
+    pub(in crate::vostok) unsafe fn detach(ctx: &'t Context<'_>, player: raw::EventChannels) -> Option<Self> {
         // SAFETY: remove the published pointer before any release can run.
         unsafe {
             let tree = player.tree()?;
@@ -243,7 +243,7 @@ unsafe fn shift_time(clock: *mut u32, elapsed: u32) {
 }
 
 impl Node<'_> {
-    fn shift(self, elapsed: u32) {
+    pub(in crate::vostok) fn shift(self, elapsed: u32) {
         for i in 0..self.operands() {
             // SAFETY: visit the operands owned by this live node.
             unsafe { shift_operand(self.operand(i), elapsed) };
