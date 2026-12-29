@@ -174,11 +174,9 @@ enum Notice {
 
 fn present(u: &dyn Ui, this: Value, notice: Notice) -> Reply<()> {
     drop_dialog(u, this)?;
-    let language = u.class("survarium.data.LocalizationData")?;
-    let translate = |key| u.send(language, "getName", &[u.text(key)]);
     let (text, close) = match notice {
-        Notice::Preparing => (translate("st_srp_range_preparing")?, Null),
-        Notice::Explanation(key) => (translate(key)?, translate("close")?),
+        Notice::Preparing => (u.word("st_srp_range_preparing"), Null),
+        Notice::Explanation(key) => (u.word(key), u.word("close")),
     };
     let dismiss = u.bind(this, cancel);
     let data = u.record(&[

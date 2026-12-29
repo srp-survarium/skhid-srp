@@ -3204,14 +3204,10 @@ pub mod hud {
             u.set(
                 u.path(this, &["contextInfo", "contextText"])?,
                 "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "format",
-                    &[
-                        u.get(this, "_artefactOfferKey")?,
-                        u.get(this, "_artefactOfferValue")?,
-                    ],
-                )?,
+                u.formatted(&[
+                    u.get(this, "_artefactOfferKey")?,
+                    u.get(this, "_artefactOfferValue")?,
+                ])?,
             )?;
         } else {
             u.set(
@@ -4556,11 +4552,7 @@ pub mod hud {
 
     fn set_localization_data(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let value = Value::arg(args, 0);
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "setData",
-            &[value],
-        )?;
+        u.install_translations(value)?;
         u.send(this, "refresh_context", &[])?;
         u.send(this, "set_pregame", &[u.get(this, "_pregameText")?])?;
         Ok(Undefined)
@@ -6765,11 +6757,7 @@ pub mod hud {
         } else if u.equals(status, Number(8.0)) {
             u.coerce(
                 u.add(&[
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("st_final_countdown")],
-                    )?,
+                    u.word("st_final_countdown"),
                     u.text(" "),
                     u.send(
                         u.class("survarium.modes.ArtefactHuntLook")?,
@@ -6781,27 +6769,19 @@ pub mod hud {
             )
         } else if u.truth(is_frozen) {
             u.coerce(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "format",
-                    &[
-                        u.text("st_srp_hud_freeze_frozen"),
-                        u.send(u.class("HUD")?, "freezeClock", &[thaws_in])?,
-                    ],
-                )?,
+                u.formatted(&[
+                    u.text("st_srp_hud_freeze_frozen"),
+                    u.send(u.class("HUD")?, "freezeClock", &[thaws_in])?,
+                ])?,
                 Kind::String,
             )
         } else {
             u.coerce(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[if u.compare(progress, Number(0.0), Comparison::Greater) {
-                        u.text("st_srp_hud_freeze_thawing")
-                    } else {
-                        u.text("st_srp_hud_freeze_help")
-                    }],
-                )?,
+                u.translated(if u.compare(progress, Number(0.0), Comparison::Greater) {
+                    u.text("st_srp_hud_freeze_thawing")
+                } else {
+                    u.text("st_srp_hud_freeze_help")
+                }),
                 Kind::String,
             )
         };
@@ -6846,45 +6826,37 @@ pub mod hud {
             && (u.compare(status, Number(3.0), Comparison::LessEqual))
         {
             text = u.coerce(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[if u.equals(status, Number(1.0)) {
-                        u.text("st_srp_hud_freeze_win")
+                u.translated(if u.equals(status, Number(1.0)) {
+                    u.text("st_srp_hud_freeze_win")
+                } else {
+                    if u.equals(status, Number(2.0)) {
+                        u.text("st_srp_hud_freeze_lose")
                     } else {
-                        if u.equals(status, Number(2.0)) {
-                            u.text("st_srp_hud_freeze_lose")
-                        } else {
-                            u.text("st_srp_hud_freeze_draw")
-                        }
-                    }],
-                )?,
+                        u.text("st_srp_hud_freeze_draw")
+                    }
+                }),
                 Kind::String,
             );
         } else if (u.compare(status, Number(4.0), Comparison::GreaterEqual))
             && (u.compare(status, Number(6.0), Comparison::LessEqual))
         {
             text = u.coerce(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "format",
-                    &[
-                        if u.equals(status, Number(4.0)) {
-                            u.text("st_srp_hud_freeze_round_win")
+                u.formatted(&[
+                    if u.equals(status, Number(4.0)) {
+                        u.text("st_srp_hud_freeze_round_win")
+                    } else {
+                        if u.equals(status, Number(5.0)) {
+                            u.text("st_srp_hud_freeze_round_lose")
                         } else {
-                            if u.equals(status, Number(5.0)) {
-                                u.text("st_srp_hud_freeze_round_lose")
-                            } else {
-                                u.text("st_srp_hud_freeze_round_draw")
-                            }
-                        },
-                        u.string(u.send(
-                            u.class("Math")?,
-                            "ceil",
-                            &[Number((u.number(remaining)) / (1000.0))],
-                        )?),
-                    ],
-                )?,
+                            u.text("st_srp_hud_freeze_round_draw")
+                        }
+                    },
+                    u.string(u.send(
+                        u.class("Math")?,
+                        "ceil",
+                        &[Number((u.number(remaining)) / (1000.0))],
+                    )?),
+                ])?,
                 Kind::String,
             );
         }

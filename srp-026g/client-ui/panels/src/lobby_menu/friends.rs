@@ -97,14 +97,7 @@ pub mod chat_mute {
         ]);
         let key = u.coerce(Value::arg(args, 2), Kind::String);
         Ok(u.record(&[
-            (
-                "name",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[key],
-                )?,
-            ),
+            ("name", u.translated(key)),
             ("click_function", u.bind(scope, option_callback)),
         ]))
     }
@@ -482,15 +475,11 @@ pub mod friend_list_render {
             "addEventListener",
             &[u.text("buttonClick"), u.get(this, "showContextMenu")?],
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addButton",
-            &[u.get(this, "btn_acccept")?, u.text("add")],
-        )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addButton",
-            &[u.get(this, "btn_cancel")?, u.text("cancel")],
+        u.watch_caption(u.get(this, "btn_acccept")?, u.text("add"), Caption::Button)?;
+        u.watch_caption(
+            u.get(this, "btn_cancel")?,
+            u.text("cancel"),
+            Caption::Button,
         )?;
         u.set(this, "selectable", Flag(false))?;
         Ok(Undefined)
@@ -581,14 +570,7 @@ pub mod friend_list_render {
                         menu_items,
                         "push",
                         &[u.record(&[
-                            (
-                                "name",
-                                u.send(
-                                    u.class("survarium.data.LocalizationData")?,
-                                    "getName",
-                                    &[u.text("add_to_friends")],
-                                )?,
-                            ),
+                            ("name", u.word("add_to_friends")),
                             ("click_function", u.get(this, "addToFriends")?),
                         ])],
                     )?;
@@ -598,14 +580,7 @@ pub mod friend_list_render {
                         menu_items,
                         "push",
                         &[u.record(&[
-                            (
-                                "name",
-                                u.send(
-                                    u.class("survarium.data.LocalizationData")?,
-                                    "getName",
-                                    &[u.text("add_to_ignore")],
-                                )?,
-                            ),
+                            ("name", u.word("add_to_ignore")),
                             ("click_function", u.get(this, "addToIgnore")?),
                         ])],
                     )?;
@@ -616,14 +591,7 @@ pub mod friend_list_render {
                     menu_items,
                     "push",
                     &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("send_message")],
-                            )?,
-                        ),
+                        ("name", u.word("send_message")),
                         ("click_function", u.get(this, "sendMessage")?),
                     ])],
                 )?;
@@ -633,14 +601,7 @@ pub mod friend_list_render {
                     menu_items,
                     "push",
                     &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("remove_from_friends")],
-                            )?,
-                        ),
+                        ("name", u.word("remove_from_friends")),
                         ("click_function", u.get(this, "removeFriend")?),
                     ])],
                 )?;
@@ -649,14 +610,7 @@ pub mod friend_list_render {
                         menu_items,
                         "push",
                         &[u.record(&[
-                            (
-                                "name",
-                                u.send(
-                                    u.class("survarium.data.LocalizationData")?,
-                                    "getName",
-                                    &[u.text("add_to_ignore")],
-                                )?,
-                            ),
+                            ("name", u.word("add_to_ignore")),
                             ("click_function", u.get(this, "addToIgnore")?),
                         ])],
                     )?;
@@ -666,14 +620,7 @@ pub mod friend_list_render {
                     claim_options,
                     "push",
                     &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("bot_or_cheater_claim")],
-                            )?,
-                        ),
+                        ("name", u.word("bot_or_cheater_claim")),
                         ("click_function", u.get(this, "flagPlayer")?),
                         ("callBack", Flag(true)),
                         ("index", Number(1.0)),
@@ -684,14 +631,7 @@ pub mod friend_list_render {
                     claim_options,
                     "push",
                     &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("swearing_claim")],
-                            )?,
-                        ),
+                        ("name", u.word("swearing_claim")),
                         ("click_function", u.get(this, "flagPlayer")?),
                         ("callBack", Flag(true)),
                         ("index", Number(1.0)),
@@ -702,14 +642,7 @@ pub mod friend_list_render {
                     claim_options,
                     "push",
                     &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("non_sport_behavior_claim")],
-                            )?,
-                        ),
+                        ("name", u.word("non_sport_behavior_claim")),
                         ("click_function", u.get(this, "flagPlayer")?),
                         ("callBack", Flag(true)),
                         ("index", Number(1.0)),
@@ -720,14 +653,7 @@ pub mod friend_list_render {
                     claim_options,
                     "push",
                     &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("account_trading_claim")],
-                            )?,
-                        ),
+                        ("name", u.word("account_trading_claim")),
                         ("click_function", u.get(this, "flagPlayer")?),
                         ("callBack", Flag(true)),
                         ("index", Number(1.0)),
@@ -737,17 +663,7 @@ pub mod friend_list_render {
                 u.send(
                     menu_items,
                     "push",
-                    &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("claim_player")],
-                            )?,
-                        ),
-                        ("options", claim_options),
-                    ])],
+                    &[u.record(&[("name", u.word("claim_player")), ("options", claim_options)])],
                 )?;
             }
             if (((u.truth(u.get(u.class("survarium.controls.PlayerInfo")?, "commander")?))
@@ -763,14 +679,7 @@ pub mod friend_list_render {
                     menu_items,
                     "push",
                     &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("invite_to_squad")],
-                            )?,
-                        ),
+                        ("name", u.word("invite_to_squad")),
                         ("click_function", u.get(this, "askToJoinSquad")?),
                     ])],
                 )?;
@@ -787,14 +696,7 @@ pub mod friend_list_render {
                     menu_items,
                     "push",
                     &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("invite_to_clan")],
-                            )?,
-                        ),
+                        ("name", u.word("invite_to_clan")),
                         ("click_function", u.get(this, "askToJoinClan")?),
                     ])],
                 )?;
@@ -825,14 +727,7 @@ pub mod friend_list_render {
                 "show",
                 &[
                     u.list(&[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("remove_from_ignore")],
-                            )?,
-                        ),
+                        ("name", u.word("remove_from_ignore")),
                         ("click_function", u.get(this, "removeIgnored")?),
                     ])]),
                     Number(0.0),
@@ -1027,15 +922,11 @@ pub mod friend_list_render {
                     u.record(&[
                         (
                             "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[if u.truth(full) {
-                                    u.text("st_srp_rooms_queue_room")
-                                } else {
-                                    u.text("st_srp_rooms_join_room")
-                                }],
-                            )?,
+                            u.translated(if u.truth(full) {
+                                u.text("st_srp_rooms_queue_room")
+                            } else {
+                                u.text("st_srp_rooms_join_room")
+                            }),
                         ),
                         ("click_function", u.get(this, "joinFriendRoom")?),
                     ]),
@@ -1257,11 +1148,7 @@ pub mod friends_menu {
         if u.truth(u.at(u.get(this, "_statusMap")?, status)?) {
             return Ok(u.coerce(
                 u.send(
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.at(u.get(this, "_statusMap")?, status)?],
-                    )?,
+                    u.translated(u.at(u.get(this, "_statusMap")?, status)?),
                     "toUpperCase",
                     &[],
                 )?,
@@ -1829,11 +1716,7 @@ pub mod friends_menu {
         u.set(
             u.get(this, "text_inpput")?,
             "defaultText",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("players_list_filter_text")],
-            )?,
+            u.word("players_list_filter_text"),
         )?;
         u.set(
             u.get(this, "btnFilter")?,
@@ -1848,35 +1731,17 @@ pub mod friends_menu {
         u.set(
             u.get(this, "btnFilter")?,
             "data",
-            u.record(&[(
-                "name",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("checkbox_show_offline_players")],
-                )?,
-            )]),
+            u.record(&[("name", u.word("checkbox_show_offline_players"))]),
         )?;
         u.set(
             u.get(this, "btnIgnore")?,
             "data",
-            u.record(&[(
-                "name",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("ignored")],
-                )?,
-            )]),
+            u.record(&[("name", u.word("ignored"))]),
         )?;
         u.set(
             u.path(this, &["hintContainer", "textField"])?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("friend_search_hint")],
-            )?,
+            u.word("friend_search_hint"),
         )?;
         Ok(Undefined)
     }
@@ -2352,13 +2217,10 @@ pub mod friends_menu {
                 u.get(this, "requestPlayersList")?,
             ],
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[
-                u.get(this, "onLocalization")?,
-                u.text("enter_search_player_name"),
-            ],
+        u.watch_caption(
+            u.get(this, "onLocalization")?,
+            u.text("enter_search_player_name"),
+            Caption::Callback,
         )?;
         u.send(
             u.get(this, "loadingIndicator")?,
@@ -2760,14 +2622,7 @@ pub mod squad_list {
             u.set(
                 u.get(this, "htntArea")?,
                 "tipData",
-                u.record(&[(
-                    "name",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("squad_list_locked_hint")],
-                    )?,
-                )]),
+                u.record(&[("name", u.word("squad_list_locked_hint"))]),
             )?;
         }
         Ok(Undefined)
@@ -2955,10 +2810,10 @@ pub mod squad_list {
             "defaultTextFormat",
             u.send(u.get(this, "textFieldLabel")?, "getTextFormat", &[])?,
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addTextField",
-            &[u.get(this, "textFieldLabel")?, u.text("squad")],
+        u.watch_caption(
+            u.get(this, "textFieldLabel")?,
+            u.text("squad"),
+            Caption::Text,
         )?;
         u.send(
             u.get(this, "list")?,
@@ -2966,13 +2821,10 @@ pub mod squad_list {
             &[u.text("itemClick"), u.get(this, "onItemClick")?],
         )?;
         u.set(u.get(this, "searchComponent")?, "visible", Flag(false))?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[
-                u.get(this, "onLocalization")?,
-                u.text("enter_search_player_name"),
-            ],
+        u.watch_caption(
+            u.get(this, "onLocalization")?,
+            u.text("enter_search_player_name"),
+            Caption::Callback,
         )?;
         u.send(this, "updateSize", &[])?;
         u.send(
@@ -3050,15 +2902,11 @@ pub mod squad_list {
             "data",
             u.record(&[(
                 "name",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[if u.truth(u.get(this, "_hidden")?) {
-                        u.text("show_squad_list")
-                    } else {
-                        u.text("hide_squad_list")
-                    }],
-                )?,
+                u.translated(if u.truth(u.get(this, "_hidden")?) {
+                    u.text("show_squad_list")
+                } else {
+                    u.text("hide_squad_list")
+                }),
             )]),
         )?;
         Ok(Undefined)
@@ -3522,17 +3370,9 @@ pub mod squad_list_render {
             u.get(this, "readyText")?,
             "text",
             if u.truth(u.path(this, &["_data", "ready"])?) {
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("ready")],
-                )?
+                u.word("ready")
             } else {
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("not_ready")],
-                )?
+                u.word("not_ready")
             },
         )?;
         if (u.truth(u.path(this, &["_data", "ready"])?))
@@ -3648,14 +3488,7 @@ pub mod squad_list_render {
                     menu_items,
                     "push",
                     &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("send_message")],
-                            )?,
-                        ),
+                        ("name", u.word("send_message")),
                         ("click_function", u.get(this, "sendMessage")?),
                     ])],
                 )?;
@@ -3665,14 +3498,7 @@ pub mod squad_list_render {
                     menu_items,
                     "push",
                     &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("disband_squad")],
-                            )?,
-                        ),
+                        ("name", u.word("disband_squad")),
                         ("click_function", u.get(this, "disbandSquad")?),
                     ])],
                 )?;
@@ -3681,14 +3507,7 @@ pub mod squad_list_render {
                         menu_items,
                         "push",
                         &[u.record(&[
-                            (
-                                "name",
-                                u.send(
-                                    u.class("survarium.data.LocalizationData")?,
-                                    "getName",
-                                    &[u.text("remove_from_squad")],
-                                )?,
-                            ),
+                            ("name", u.word("remove_from_squad")),
                             ("click_function", u.get(this, "removeFromSquad")?),
                         ])],
                     )?;
@@ -3703,14 +3522,7 @@ pub mod squad_list_render {
                     menu_items,
                     "push",
                     &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("leave_squad")],
-                            )?,
-                        ),
+                        ("name", u.word("leave_squad")),
                         ("click_function", u.get(this, "leaveSquad")?),
                     ])],
                 )?;

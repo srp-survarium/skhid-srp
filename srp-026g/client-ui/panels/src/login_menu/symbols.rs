@@ -307,40 +307,12 @@ pub mod login_menu {
             &[
                 u.text("eula"),
                 u.record(&[
-                    (
-                        "label_window",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("EULA_label")],
-                        )?,
-                    ),
-                    (
-                        "text",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("EULA")],
-                        )?,
-                    ),
+                    ("label_window", u.word("EULA_label")),
+                    ("text", u.word("EULA")),
                     ("onYes", u.get(this, "agree_eula")?),
                     ("onNo", u.get(this, "disagree_eula")?),
-                    (
-                        "label_ok",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("accept")],
-                        )?,
-                    ),
-                    (
-                        "label_ok",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("label_cancel")],
-                        )?,
-                    ),
+                    ("label_ok", u.word("accept")),
+                    ("label_ok", u.word("label_cancel")),
                 ]),
             ],
         )?;
@@ -349,28 +321,16 @@ pub mod login_menu {
 
     fn set_localization_data(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let value = Value::arg(args, 0);
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "setData",
-            &[value],
-        )?;
+        u.install_translations(value)?;
         u.set(
             u.get(this, "login_input")?,
             "defaultText",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("login_default_text")],
-            )?,
+            u.word("login_default_text"),
         )?;
         u.set(
             u.get(this, "password_input")?,
             "defaultText",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("password_default_text")],
-            )?,
+            u.word("password_default_text"),
         )?;
         u.send(u.class("SrpLoginHint")?, "apply", &[this])?;
         Ok(Undefined)
@@ -618,31 +578,10 @@ pub mod login_menu {
             &[
                 u.text("ask"),
                 u.record(&[
-                    (
-                        "text",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("exit_game_confirm_text")],
-                        )?,
-                    ),
+                    ("text", u.word("exit_game_confirm_text")),
                     ("onYes", u.get(outer, "callExit")?),
-                    (
-                        "label_ok",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("exit_game_confirm_accept")],
-                        )?,
-                    ),
-                    (
-                        "label_cancel",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("exit_game_confirm_cancel")],
-                        )?,
-                    ),
+                    ("label_ok", u.word("exit_game_confirm_accept")),
+                    ("label_cancel", u.word("exit_game_confirm_cancel")),
                 ]),
             ],
         )?;
@@ -909,25 +848,21 @@ pub mod login_menu {
                 try_enter_pass,
             ],
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[u.get(this, "onLocal")?, u.text("login_label")],
+        u.watch_caption(
+            u.get(this, "onLocal")?,
+            u.text("login_label"),
+            Caption::Callback,
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addButton",
-            &[u.get(this, "exit_btn")?, u.text("exit")],
+        u.watch_caption(u.get(this, "exit_btn")?, u.text("exit"), Caption::Button)?;
+        u.watch_caption(
+            u.get(this, "register_btn")?,
+            u.text("registration_str"),
+            Caption::Button,
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addButton",
-            &[u.get(this, "register_btn")?, u.text("registration_str")],
-        )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addButton",
-            &[u.get(this, "save_checkbox")?, u.text("save_password_str")],
+        u.watch_caption(
+            u.get(this, "save_checkbox")?,
+            u.text("save_password_str"),
+            Caption::Button,
         )?;
         u.set(
             spr,
@@ -1177,11 +1112,7 @@ pub mod srp_login_hint {
             )?;
             u.send(u.get(menu, "panelContainer")?, "addChild", &[hint])?;
         }
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addTextField",
-            &[hint, u.text("st_srp_login_account_hint")],
-        )?;
+        u.watch_caption(hint, u.text("st_srp_login_account_hint"), Caption::Text)?;
         Ok(Undefined)
     }
 }

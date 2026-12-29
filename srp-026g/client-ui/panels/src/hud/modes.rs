@@ -364,11 +364,7 @@ pub mod artefact_hunt_row {
             &[
                 u.get(this, "_sudden")?,
                 if !u.equals(u.get(s, "sudden")?, Number(0.0)) {
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("st_srp_hud_artefact_hunt_sudden_death")],
-                    )?
+                    u.word("st_srp_hud_artefact_hunt_sudden_death")
                 } else {
                     u.text("")
                 },
@@ -534,14 +530,7 @@ pub mod artefact_hunt_row {
         let s = Value::arg(args, 0);
         let now = Number(f64::from(u.int(Value::arg(args, 1))));
         if u.truth(u.get(s, "viewerCarries")?) {
-            return Ok(u.coerce(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("st_srp_hud_artefact_hunt_carrying")],
-                )?,
-                Kind::String,
-            ));
+            return Ok(u.coerce(u.word("st_srp_hud_artefact_hunt_carrying"), Kind::String));
         }
         if (u.equals(u.get(s, "artefact")?, Number(1.0)))
             && (u.compare(u.get(s, "phaseWhole")?, Number(0.0), Comparison::Greater))
@@ -575,11 +564,7 @@ pub mod artefact_hunt_row {
         if u.truth(u.get(s, "restarting")?) {
             return Ok(u.coerce(
                 u.add(&[
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("st_round_restart_in")],
-                    )?,
+                    u.word("st_round_restart_in"),
                     u.text(" "),
                     u.send(
                         u.class("survarium.modes.ArtefactHuntLook")?,
@@ -593,11 +578,7 @@ pub mod artefact_hunt_row {
         if u.truth(u.get(s, "frozen")?) {
             return Ok(u.coerce(
                 u.add(&[
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("st_final_countdown")],
-                    )?,
+                    u.word("st_final_countdown"),
                     u.text(" "),
                     u.send(
                         u.class("survarium.modes.ArtefactHuntLook")?,
@@ -2459,11 +2440,7 @@ pub mod mode_intro_text {
         let mode = u.coerce(Value::arg(args, 0), Kind::String);
         Ok(u.coerce(
             if u.equals(mode, u.text("blackout")) {
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("st_srp_hud_blackout_intro")],
-                )?
+                u.word("st_srp_hud_blackout_intro")
             } else {
                 u.text("")
             },
@@ -2477,11 +2454,7 @@ pub mod mode_intro_text {
             if (!mode.missing())
                 && (u.truth(u.send(u.get(this, "START")?, "hasOwnProperty", &[mode])?))
             {
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.at(u.get(this, "START")?, mode)?],
-                )?
+                u.translated(u.at(u.get(this, "START")?, mode)?)
             } else {
                 u.text("")
             },
@@ -3160,50 +3133,42 @@ pub mod reveal_notice {
         let left = Number(f64::from(u.int(Value::arg(args, 1)) as u32));
         if u.compare(left, Number(0.0), Comparison::Greater) {
             return Ok(u.coerce(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "format",
-                    &[
-                        if u.equals(who, u.get(this, "VIEWER")?) {
-                            u.text("st_srp_hud_freeze_reveal_self")
+                u.formatted(&[
+                    if u.equals(who, u.get(this, "VIEWER")?) {
+                        u.text("st_srp_hud_freeze_reveal_self")
+                    } else {
+                        if u.equals(who, u.get(this, "TEAMMATE")?) {
+                            u.text("st_srp_hud_freeze_reveal_teammate")
                         } else {
-                            if u.equals(who, u.get(this, "TEAMMATE")?) {
-                                u.text("st_srp_hud_freeze_reveal_teammate")
-                            } else {
-                                u.text("st_srp_hud_freeze_reveal_enemy")
-                            }
-                        },
-                        u.string(u.send(
-                            u.class("Math")?,
-                            "max",
-                            &[
-                                Number(1.0),
-                                u.send(
-                                    u.class("Math")?,
-                                    "round",
-                                    &[Number((u.number(left)) / (1000.0))],
-                                )?,
-                            ],
-                        )?),
-                    ],
-                )?,
+                            u.text("st_srp_hud_freeze_reveal_enemy")
+                        }
+                    },
+                    u.string(u.send(
+                        u.class("Math")?,
+                        "max",
+                        &[
+                            Number(1.0),
+                            u.send(
+                                u.class("Math")?,
+                                "round",
+                                &[Number((u.number(left)) / (1000.0))],
+                            )?,
+                        ],
+                    )?),
+                ])?,
                 Kind::String,
             ));
         }
         Ok(u.coerce(
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[if u.equals(who, u.get(this, "VIEWER")?) {
-                    u.text("st_srp_hud_freeze_revealed_self")
+            u.translated(if u.equals(who, u.get(this, "VIEWER")?) {
+                u.text("st_srp_hud_freeze_revealed_self")
+            } else {
+                if u.equals(who, u.get(this, "TEAMMATE")?) {
+                    u.text("st_srp_hud_freeze_revealed_teammate")
                 } else {
-                    if u.equals(who, u.get(this, "TEAMMATE")?) {
-                        u.text("st_srp_hud_freeze_revealed_teammate")
-                    } else {
-                        u.text("st_srp_hud_freeze_revealed_enemy")
-                    }
-                }],
-            )?,
+                    u.text("st_srp_hud_freeze_revealed_enemy")
+                }
+            }),
             Kind::String,
         ))
     }
@@ -3481,11 +3446,7 @@ pub mod war_faction {
     fn name(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let faction = Number(f64::from(u.int(Value::arg(args, 0))));
         Ok(u.coerce(
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.at(u.get(this, "KEYS")?, faction)?],
-            )?,
+            u.translated(u.at(u.get(this, "KEYS")?, faction)?),
             Kind::String,
         ))
     }

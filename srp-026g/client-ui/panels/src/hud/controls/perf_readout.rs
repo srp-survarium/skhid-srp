@@ -97,11 +97,10 @@ pub(crate) fn receive(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
     };
     let field = u.get(this, "_field")?;
     let graph = u.get(this, "_graph")?;
-    let data = u.class("survarium.data.LocalizationData")?;
-    write(u, data, field, &chart)?;
+    write(u, field, &chart)?;
     let y = PADDING + u.number(u.get(field, "height")?) + 2.;
     u.set(graph, "y", Number(y))?;
-    draw(u, data, graph, &chart)?;
+    draw(u, graph, &chart)?;
     let width = u
         .number(u.get(field, "width")?)
         .max(u.number(u.get(graph, "width")?));
@@ -149,15 +148,12 @@ fn gigabytes(mib: u32) -> String {
     tenths((u64::from(mib) * 10 + 512) / 1024)
 }
 
-fn write(u: &dyn Ui, data: Value, field: Value, chart: &Chart) -> Reply<()> {
+fn write(u: &dyn Ui, field: Value, chart: &Chart) -> Reply<()> {
     let live = chart.live;
     let worst = chart.worst;
     let n = |x: u32| Number(x.into());
-    let line = |args: &[Value]| u.send(data, "format", args).map(|v| u.label(v));
-    let limit = |cause| {
-        u.send(data, "getName", &[u.text(limit_key(cause))])
-            .map(|v| u.label(v))
-    };
+    let line = |args: &[Value]| u.formatted(args).map(|v| u.label(v));
+    let limit = |cause| u.label(u.word(limit_key(cause)));
     let mut lines = String::new();
     for row in [
         line(&[
@@ -184,7 +180,7 @@ fn write(u: &dyn Ui, data: Value, field: Value, chart: &Chart) -> Reply<()> {
         ])?);
         lines.push('\n');
     }
-    let cause = limit(live.sample.limit)?;
+    let cause = limit(live.sample.limit);
     let start = lines.encode_utf16().count();
     let end = start + cause.encode_utf16().count();
     lines.push_str(&cause);
@@ -196,7 +192,7 @@ fn write(u: &dyn Ui, data: Value, field: Value, chart: &Chart) -> Reply<()> {
         Number(SECONDS as f64),
     ])?);
     lines.push('\n');
-    lines.push_str(&limit(worst.limit)?);
+    lines.push_str(&limit(worst.limit));
     u.set(field, "text", u.text(&lines))?;
     for (from, to, color) in [
         (start, end, 0xffd24d),
@@ -217,7 +213,7 @@ fn fill(u: &dyn Ui, g: Value, color: u32, opacity: f64, rect: [f64; 4]) -> Reply
     Ok(())
 }
 
-fn draw(u: &dyn Ui, data: Value, graph: Value, chart: &Chart) -> Reply<()> {
+fn draw(u: &dyn Ui, graph: Value, chart: &Chart) -> Reply<()> {
     let g = u.get(graph, "graphics")?;
     u.send(g, "clear", &[])?;
     fill(u, g, 0, 0.35, [0., 0., WIDTH, SCALE])?;
@@ -240,11 +236,7 @@ fn draw(u: &dyn Ui, data: Value, graph: Value, chart: &Chart) -> Reply<()> {
         let y = SCALE - ms;
         fill(u, g, WHITE, 0.45, [0., y, WIDTH, 1.])?;
         let axis = u.send(graph, "getChildAt", &[Number(i as f64)])?;
-        let line = u.send(
-            data,
-            "format",
-            &[u.text("st_srp_hud_perf_ms"), u.text(label)],
-        )?;
+        let line = u.formatted(&[u.text("st_srp_hud_perf_ms"), u.text(label)])?;
         u.set(axis, "text", line)?;
         u.set(axis, "y", Number(y - u.number(u.get(axis, "height")?) / 2.))?;
     }

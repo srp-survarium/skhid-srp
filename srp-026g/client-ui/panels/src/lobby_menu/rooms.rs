@@ -1921,14 +1921,10 @@ pub mod rooms_create {
                 "textBeside",
                 &[
                     name,
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "format",
-                        &[
-                            u.text("st_srp_pvb_players"),
-                            u.path(this, &["win", "_ffaPlayers"])?,
-                        ],
-                    )?,
+                    u.formatted(&[
+                        u.text("st_srp_pvb_players"),
+                        u.path(this, &["win", "_ffaPlayers"])?,
+                    ])?,
                     u.add(&[Number(28.0), u.get(name, "textWidth")?, Number(14.0)]),
                     Number(140.0),
                     Number(14.0),
@@ -4482,11 +4478,7 @@ pub mod rooms_list {
                         &[u.text("st_srp_rooms_next_match")],
                     )?
                 } else {
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "format",
-                        &[u.text("st_srp_rooms_open_slots"), u.get(room, "open")?],
-                    )?
+                    u.formatted(&[u.text("st_srp_rooms_open_slots"), u.get(room, "open")?])?
                 },
                 if u.truth(u.get(room, "waits")?) {
                     Number(14722638.0)
@@ -4669,11 +4661,7 @@ pub mod rooms_list {
             Comparison::Greater,
         ) {
             return Ok(u.coerce(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "format",
-                    &[u.text("st_srp_pvb_players"), u.get(room, "ownPlayers")?],
-                )?,
+                u.formatted(&[u.text("st_srp_pvb_players"), u.get(room, "ownPlayers")?])?,
                 Kind::String,
             ));
         }
@@ -4687,11 +4675,7 @@ pub mod rooms_list {
             &[u.get(room, "kind")?],
         )?))) {
             return Ok(u.coerce(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "format",
-                    &[u.text("st_srp_rooms_up_to"), Number(20.0)],
-                )?,
+                u.formatted(&[u.text("st_srp_rooms_up_to"), Number(20.0)])?,
                 Kind::String,
             ));
         }
@@ -7932,11 +7916,7 @@ pub mod rooms_room {
         ));
         let count = u.coerce(
             if u.compare(own, Number(0.0), Comparison::Greater) {
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "format",
-                    &[u.text("st_srp_pvb_players"), own],
-                )?
+                u.formatted(&[u.text("st_srp_pvb_players"), own])?
             } else {
                 if u.truth(u.send(
                     u.class("survarium.constants.RoomKind")?,
@@ -8416,14 +8396,10 @@ pub mod rooms_room {
                         "rowText",
                         &[
                             inner,
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "format",
-                                &[
-                                    u.text("st_srp_rooms_open_slots"),
-                                    Number((u.number(per_team)) - (u.number(k))),
-                                ],
-                            )?,
+                            u.formatted(&[
+                                u.text("st_srp_rooms_open_slots"),
+                                Number((u.number(per_team)) - (u.number(k))),
+                            ])?,
                             u.plus(
                                 Number(
                                     (u.number(u.plus(
@@ -8553,18 +8529,14 @@ pub mod rooms_room {
                     "text",
                     &[
                         u.path(this, &["look", "_content"])?,
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "format",
-                            &[
-                                u.text("st_srp_rooms_switch_why"),
-                                u.send(
-                                    u.class("survarium.Util")?,
-                                    "equipmentLevel",
-                                    &[u.get(to, "max")?],
-                                )?,
-                            ],
-                        )?,
+                        u.formatted(&[
+                            u.text("st_srp_rooms_switch_why"),
+                            u.send(
+                                u.class("survarium.Util")?,
+                                "equipmentLevel",
+                                &[u.get(to, "max")?],
+                            )?,
+                        ])?,
                         Number(16.0),
                         u.plus(fy, Number(5.0)),
                         room_w,
@@ -8577,19 +8549,15 @@ pub mod rooms_room {
                     "text",
                     &[
                         u.path(this, &["look", "_content"])?,
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "format",
-                            &[
-                                u.text("st_srp_rooms_switch_who"),
-                                u.get(to, "name")?,
-                                u.add(&[
-                                    u.get(to, "players")?,
-                                    u.text(" / "),
-                                    Number((u.number(u.get(to, "size")?)) * (2.0)),
-                                ]),
-                            ],
-                        )?,
+                        u.formatted(&[
+                            u.text("st_srp_rooms_switch_who"),
+                            u.get(to, "name")?,
+                            u.add(&[
+                                u.get(to, "players")?,
+                                u.text(" / "),
+                                Number((u.number(u.get(to, "size")?)) * (2.0)),
+                            ]),
+                        ])?,
                         Number(16.0),
                         u.plus(fy, Number(24.0)),
                         room_w,
@@ -9323,24 +9291,20 @@ pub mod rooms_room {
                     Number(0.0),
                     Comparison::GreaterEqual,
                 ) {
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "format",
-                        &[
-                            u.text("st_srp_rooms_join_in"),
-                            u.send(
-                                u.class("Math")?,
-                                "max",
-                                &[
-                                    Number(0.0),
-                                    Number(
-                                        (u.number(u.path(this, &["win", "_room", "joinIn"])?))
-                                            - (u.number(passed)),
-                                    ),
-                                ],
-                            )?,
-                        ],
-                    )?
+                    u.formatted(&[
+                        u.text("st_srp_rooms_join_in"),
+                        u.send(
+                            u.class("Math")?,
+                            "max",
+                            &[
+                                Number(0.0),
+                                Number(
+                                    (u.number(u.path(this, &["win", "_room", "joinIn"])?))
+                                        - (u.number(passed)),
+                                ),
+                            ],
+                        )?,
+                    ])?
                 } else {
                     if !u.equals(why, u.text("")) {
                         why
@@ -10640,21 +10604,9 @@ pub mod rooms_text {
         let key = u.coerce(u.send(this, "levelKey", &[level])?, Kind::String);
         Ok(u.coerce(
             if !key.missing() {
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[key],
-                )?
+                u.translated(key)
             } else {
-                u.add(&[
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("st_srp_rooms_level")],
-                    )?,
-                    u.text(" "),
-                    level,
-                ])
+                u.add(&[u.word("st_srp_rooms_level"), u.text(" "), level])
             },
             Kind::String,
         ))
@@ -10672,11 +10624,7 @@ pub mod rooms_text {
         );
         Ok(u.coerce(
             if !key.missing() {
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[key],
-                )?
+                u.translated(key)
             } else {
                 u.text("")
             },
@@ -10690,11 +10638,7 @@ pub mod rooms_text {
         let row = u.send(this, "modeRow", &[mode])?;
         Ok(u.coerce(
             if !row.missing() {
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.get(row, "name")?],
-                )?
+                u.translated(u.get(row, "name")?)
             } else {
                 u.text("")
             },
@@ -10705,11 +10649,7 @@ pub mod rooms_text {
     fn team_size(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
         let size = Number(f64::from(u.int(Value::arg(args, 0))));
         Ok(u.coerce(
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "format",
-                &[u.text("st_srp_pvb_team_size"), size, size],
-            )?,
+            u.formatted(&[u.text("st_srp_pvb_team_size"), size, size])?,
             Kind::String,
         ))
     }
@@ -10765,17 +10705,9 @@ pub mod rooms_text {
         }
         Ok(u.coerce(
             if u.equals(code, Number(20.0)) {
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "format",
-                    &[key, u.send(this, "clock", &[a])?],
-                )?
+                u.formatted(&[key, u.send(this, "clock", &[a])?])?
             } else {
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "format",
-                    &[key, a, b],
-                )?
+                u.formatted(&[key, a, b])?
             },
             Kind::String,
         ))
@@ -10793,11 +10725,7 @@ pub mod rooms_text {
         );
         Ok(u.coerce(
             if !key.missing() {
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[key],
-                )?
+                u.translated(key)
             } else {
                 u.text("")
             },
@@ -11658,14 +11586,7 @@ pub mod rooms_window {
 
     fn say(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
         let key = u.coerce(Value::arg(args, 0), Kind::String);
-        Ok(u.coerce(
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[key],
-            )?,
-            Kind::String,
-        ))
+        Ok(u.coerce(u.translated(key), Kind::String))
     }
 
     fn level_name(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
@@ -13939,11 +13860,41 @@ pub mod rooms_window {
         u.send(u.path(this, &["look", "_content"])?, "addChild", &[box_])?;
         let text = u.coerce(
             if u.equals(u.path(this, &["_offer", "kind"])?, Number(4.0)) {
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "format",
-                    &[
-                        u.text("st_srp_rooms_offer_manual"),
+                u.formatted(&[
+                    u.text("st_srp_rooms_offer_manual"),
+                    u.send(
+                        u.class("survarium.Util")?,
+                        "equipmentLevel",
+                        &[u.path(this, &["_offer", "max"])?],
+                    )?,
+                    u.send(
+                        u.class("survarium.Util")?,
+                        "equipmentLevel",
+                        &[u.path(this, &["_offer", "gear"])?],
+                    )?,
+                ])?
+            } else {
+                if u.equals(u.path(this, &["_offer", "kind"])?, Number(3.0)) {
+                    u.formatted(&[
+                        u.text("st_srp_rooms_offer_unfit"),
+                        u.send(
+                            u.class("survarium.player.LocalPlayerProfile")?,
+                            "loadoutName",
+                            &[u.path(this, &["_offer", "preset"])?],
+                        )?,
+                        u.send(
+                            u.class("survarium.Util")?,
+                            "equipmentLevel",
+                            &[u.path(this, &["_offer", "level"])?],
+                        )?,
+                    ])?
+                } else {
+                    u.formatted(&[
+                        if u.equals(u.path(this, &["_offer", "kind"])?, Number(1.0)) {
+                            u.text("st_srp_rooms_offer_higher")
+                        } else {
+                            u.text("st_srp_rooms_offer_fits")
+                        },
                         u.send(
                             u.class("survarium.Util")?,
                             "equipmentLevel",
@@ -13954,59 +13905,17 @@ pub mod rooms_window {
                             "equipmentLevel",
                             &[u.path(this, &["_offer", "gear"])?],
                         )?,
-                    ],
-                )?
-            } else {
-                if u.equals(u.path(this, &["_offer", "kind"])?, Number(3.0)) {
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "format",
-                        &[
-                            u.text("st_srp_rooms_offer_unfit"),
-                            u.send(
-                                u.class("survarium.player.LocalPlayerProfile")?,
-                                "loadoutName",
-                                &[u.path(this, &["_offer", "preset"])?],
-                            )?,
-                            u.send(
-                                u.class("survarium.Util")?,
-                                "equipmentLevel",
-                                &[u.path(this, &["_offer", "level"])?],
-                            )?,
-                        ],
-                    )?
-                } else {
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "format",
-                        &[
-                            if u.equals(u.path(this, &["_offer", "kind"])?, Number(1.0)) {
-                                u.text("st_srp_rooms_offer_higher")
-                            } else {
-                                u.text("st_srp_rooms_offer_fits")
-                            },
-                            u.send(
-                                u.class("survarium.Util")?,
-                                "equipmentLevel",
-                                &[u.path(this, &["_offer", "max"])?],
-                            )?,
-                            u.send(
-                                u.class("survarium.Util")?,
-                                "equipmentLevel",
-                                &[u.path(this, &["_offer", "gear"])?],
-                            )?,
-                            u.send(
-                                u.class("survarium.player.LocalPlayerProfile")?,
-                                "loadoutName",
-                                &[u.path(this, &["_offer", "preset"])?],
-                            )?,
-                            u.send(
-                                u.class("survarium.Util")?,
-                                "equipmentLevel",
-                                &[u.path(this, &["_offer", "level"])?],
-                            )?,
-                        ],
-                    )?
+                        u.send(
+                            u.class("survarium.player.LocalPlayerProfile")?,
+                            "loadoutName",
+                            &[u.path(this, &["_offer", "preset"])?],
+                        )?,
+                        u.send(
+                            u.class("survarium.Util")?,
+                            "equipmentLevel",
+                            &[u.path(this, &["_offer", "level"])?],
+                        )?,
+                    ])?
                 }
             },
             Kind::String,

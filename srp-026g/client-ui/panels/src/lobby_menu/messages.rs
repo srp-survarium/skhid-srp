@@ -125,11 +125,7 @@ pub mod message_announce {
             u.get(u.class("TextFieldAutoSize")?, "LEFT")?,
         )?;
         u.set(u.get(this, "textField")?, "wordWrap", Flag(false))?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addButton",
-            &[u.get(this, "btnAccept")?, u.text("ok")],
-        )?;
+        u.watch_caption(u.get(this, "btnAccept")?, u.text("ok"), Caption::Button)?;
         u.set(this, "tabEnabled", Flag(true))?;
         Ok(Undefined)
     }
@@ -746,11 +742,7 @@ pub mod message_ask {
             u.set(
                 u.get(this, "_CountLabel")?,
                 "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("item_piece_postfix")],
-                )?,
+                u.word("item_piece_postfix"),
             )?;
         }
         u.set(u.get(this, "_CountLabel")?, "visible", Flag(false))?;
@@ -785,40 +777,17 @@ pub mod message_ask {
 
         let total_w: Value;
         u.base_send(this, "survarium.messages.MessageAccept", "configUI", &[])?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addButton",
-            &[u.get(this, "btnAccept")?, u.text("accept")],
-        )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addTextField",
-            &[u.get(this, "_windowLabel")?, u.text("buy")],
-        )?;
+        u.watch_caption(u.get(this, "btnAccept")?, u.text("accept"), Caption::Button)?;
+        u.watch_caption(u.get(this, "_windowLabel")?, u.text("buy"), Caption::Text)?;
         u.set(
             u.get(this, "btnAccept")?,
             "label",
-            u.send(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("buy")],
-                )?,
-                "toUpperCase",
-                &[],
-            )?,
+            u.send(u.word("buy"), "toUpperCase", &[])?,
         )?;
         u.set(
             u.get(this, "_costLabel")?,
             "text",
-            u.plus(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("cost")],
-                )?,
-                u.text(":"),
-            ),
+            u.plus(u.word("cost"), u.text(":")),
         )?;
         u.send(
             u.get(this, "slider")?,
@@ -1794,16 +1763,12 @@ pub mod message_ask_invite {
 
     fn config_ui(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         u.base_send(this, "survarium.messages.MessageAccept", "configUI", &[])?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addButton",
-            &[u.get(this, "btnAccept")?, u.text("confirm")],
+        u.watch_caption(
+            u.get(this, "btnAccept")?,
+            u.text("confirm"),
+            Caption::Button,
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addButton",
-            &[u.get(this, "btnCancel")?, u.text("cancel")],
-        )?;
+        u.watch_caption(u.get(this, "btnCancel")?, u.text("cancel"), Caption::Button)?;
         u.send(
             u.get(this, "btnHide")?,
             "addEventListener",
@@ -1870,10 +1835,10 @@ pub mod message_ask_relocate {
 
     fn config_ui(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         u.base_send(this, "survarium.messages.MessageAsk", "configUI", &[])?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addButton",
-            &[u.get(this, "btnAccept")?, u.text("relocate")],
+        u.watch_caption(
+            u.get(this, "btnAccept")?,
+            u.text("relocate"),
+            Caption::Button,
         )?;
         Ok(Undefined)
     }
@@ -1981,11 +1946,7 @@ pub mod message_ask_sell {
                         ((u.number(pos_2)) * (u.number(u.get(this, "_step")?)))
                             - ((u.number(sliderpos)) * (u.number(u.get(this, "_step")?))),
                     )))),
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("item_piece_postfix")],
-                    )?,
+                    u.word("item_piece_postfix"),
                 ]),
                 Kind::String,
             );
@@ -2003,11 +1964,7 @@ pub mod message_ask_sell {
                 "text",
                 u.plus(
                     u.send(sliderpos, "toString", &[])?,
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("item_piece_postfix")],
-                    )?,
+                    u.word("item_piece_postfix"),
                 ),
             )?;
         }
@@ -2024,23 +1981,11 @@ pub mod message_ask_sell {
 
     fn config_ui(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         u.base_send(this, "survarium.messages.MessageAsk", "configUI", &[])?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addTextField",
-            &[u.get(this, "_windowLabel")?, u.text("sell")],
-        )?;
+        u.watch_caption(u.get(this, "_windowLabel")?, u.text("sell"), Caption::Text)?;
         u.set(
             u.get(this, "btnAccept")?,
             "label",
-            u.send(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("sell")],
-                )?,
-                "toUpperCase",
-                &[],
-            )?,
+            u.send(u.word("sell"), "toUpperCase", &[])?,
         )?;
         u.set(u.get(this, "_CountLabel2")?, "visible", Flag(false))?;
         Ok(Undefined)
@@ -2619,14 +2564,7 @@ pub mod message_craft_item {
                 u.send(
                     u.class("survarium.controls.Message")?,
                     "showMessage",
-                    &[
-                        u.text("ok"),
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("craft_message_equipped_item")],
-                        )?,
-                    ],
+                    &[u.text("ok"), u.word("craft_message_equipped_item")],
                 )?;
             }
             u.send(this, "hideSlotted", &[])?;
@@ -2644,15 +2582,7 @@ pub mod message_craft_item {
 
     fn config_ui(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         u.base_send(this, "survarium.messages.MessageAccept", "configUI", &[])?;
-        u.set(
-            u.get(this, "btnAccept")?,
-            "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("btn_item_craft")],
-            )?,
-        )?;
+        u.set(u.get(this, "btnAccept")?, "label", u.word("btn_item_craft"))?;
         u.set(u.get(this, "background")?, "height", Number(415.0))?;
         {
             let target_obj = u.get(this, "rerollContainer")?;
@@ -2700,33 +2630,21 @@ pub mod message_craft_item {
                 u.set(
                     u.get(this, "dragItemSlot1")?,
                     "label",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("item_craft_main_slot")],
-                    )?,
+                    u.word("item_craft_main_slot"),
                 )?;
             }
             if u.truth(u.get(this, "dragItemSlot2")?) {
                 u.set(
                     u.get(this, "dragItemSlot2")?,
                     "label",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("item_craft_donor_slot")],
-                    )?,
+                    u.word("item_craft_donor_slot"),
                 )?;
             }
             u.set(u.get(this, "dragItemSlot1")?, "dragEnabled", Flag(true))?;
             u.set(
                 u.get(this, "labelText")?,
                 "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("item_craft_label")],
-                )?,
+                u.word("item_craft_label"),
             )?;
             u.set(u.get(this, "labelGoldMoney")?, "visible", Flag(false))?;
             u.set(u.get(this, "successChanceGold")?, "visible", Flag(false))?;
@@ -2942,14 +2860,7 @@ pub mod message_craft_item {
                 u.send(
                     u.class("survarium.controls.Message")?,
                     "showMessage",
-                    &[
-                        u.text("ok"),
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("craft_message_equipped_item")],
-                        )?,
-                    ],
+                    &[u.text("ok"), u.word("craft_message_equipped_item")],
                 )?;
                 u.set(u.get(event, "target")?, "data", Null)?;
             } else if u.compare(
@@ -2960,14 +2871,7 @@ pub mod message_craft_item {
                 u.send(
                     u.class("survarium.controls.Message")?,
                     "showMessage",
-                    &[
-                        u.text("ok"),
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("craft_message_modifers_count")],
-                        )?,
-                    ],
+                    &[u.text("ok"), u.word("craft_message_modifers_count")],
                 )?;
                 u.set(u.get(event, "target")?, "data", Null)?;
             }
@@ -2995,14 +2899,7 @@ pub mod message_craft_item {
                 u.send(
                     u.class("survarium.controls.Message")?,
                     "showMessage",
-                    &[
-                        u.text("ok"),
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("cannot_craft_item")],
-                        )?,
-                    ],
+                    &[u.text("ok"), u.word("cannot_craft_item")],
                 )?;
                 u.set(u.get(this, "dragItemSlot2")?, "data", Null)?;
             }
@@ -3173,11 +3070,7 @@ pub mod message_craft_item {
         u.set(
             u.get(this, "labelNewModifier")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("new_modifier")],
-            )?,
+            u.word("new_modifier"),
         )?;
         u.set(
             u.get(this, "labelNewModifier")?,
@@ -3205,11 +3098,7 @@ pub mod message_craft_item {
         u.set(
             u.get(this, "btnAccept")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("btn_craft_accept")],
-            )?,
+            u.word("btn_craft_accept"),
         )?;
         let up = Number(u.number(if u.truth(already_shown) {
             Number((341.0) - (u.number(u.path(this, &["background", "height"])?)))
@@ -3261,14 +3150,7 @@ pub mod message_craft_item {
             u.send(
                 u.class("survarium.controls.Message")?,
                 "showMessage",
-                &[
-                    u.text("ok"),
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("cannot_craft_item")],
-                    )?,
-                ],
+                &[u.text("ok"), u.word("cannot_craft_item")],
             )?;
             u.send(
                 this,
@@ -3309,32 +3191,11 @@ pub mod message_craft_item {
 
     fn on_wrong_modifiers(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         let message_data = u.record(&[
-            (
-                "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("craft_message_modifiers_difference")],
-                )?,
-            ),
+            ("text", u.word("craft_message_modifiers_difference")),
             ("onYes", u.get(this, "swapItems")?),
             ("onNo", u.get(this, "dropItem")?),
-            (
-                "label_ok",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("ok")],
-                )?,
-            ),
-            (
-                "label_cancel",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("cancel")],
-                )?,
-            ),
+            ("label_ok", u.word("ok")),
+            ("label_cancel", u.word("cancel")),
         ]);
         u.send(
             u.class("survarium.controls.Message")?,
@@ -3451,23 +3312,11 @@ pub mod message_craft_item {
     }
 
     fn offer_continue(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(
-            u.get(this, "btnCancel")?,
-            "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("btn_exit_label")],
-            )?,
-        )?;
+        u.set(u.get(this, "btnCancel")?, "label", u.word("btn_exit_label"))?;
         u.set(
             u.get(this, "btnAccept")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("btn_go_to_online_store")],
-            )?,
+            u.word("btn_go_to_online_store"),
         )?;
         u.set(u.get(this, "btnCancel")?, "visible", Flag(true))?;
         u.set(u.get(this, "btnAccept")?, "enabled", Flag(true))?;
@@ -4255,11 +4104,7 @@ pub mod message_daily_reward {
             u.get(this, "textFieldLabel")?,
             "text",
             u.add(&[
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("daily_bonus_label")],
-                )?,
+                u.word("daily_bonus_label"),
                 u.text(", "),
                 u.send(
                     u.class("survarium.Util")?,
@@ -4279,11 +4124,7 @@ pub mod message_daily_reward {
         u.set(
             u.get(this, "textFieldDescr")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("daily_bonus_description")],
-            )?,
+            u.word("daily_bonus_description"),
         )?;
         u.send(this, "closeUpRight", &[])?;
         Ok(Undefined)
@@ -4514,32 +4355,12 @@ pub mod message_enter_name {
     }
 
     fn config_ui(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(
-            u.get(this, "btnAccept")?,
-            "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("change")],
-            )?,
-        )?;
-        u.set(
-            u.get(this, "btnCancel")?,
-            "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("cancel")],
-            )?,
-        )?;
+        u.set(u.get(this, "btnAccept")?, "label", u.word("change"))?;
+        u.set(u.get(this, "btnCancel")?, "label", u.word("cancel"))?;
         u.set(
             u.get(this, "textFieldLabel")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("change_name_label")],
-            )?,
+            u.word("change_name_label"),
         )?;
         u.base_send(this, "survarium.messages.MessageBase", "configUI", &[])?;
         u.send(
@@ -5136,24 +4957,8 @@ pub mod message_faction_rank {
     fn config_ui(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         let new_items: Value;
         u.base_send(this, "survarium.messages.MessageAccept", "configUI", &[])?;
-        u.set(
-            u.get(this, "btnAccept")?,
-            "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("goto_shop")],
-            )?,
-        )?;
-        u.set(
-            u.get(this, "btnCancel")?,
-            "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("close")],
-            )?,
-        )?;
+        u.set(u.get(this, "btnAccept")?, "label", u.word("goto_shop"))?;
+        u.set(u.get(this, "btnCancel")?, "label", u.word("close"))?;
         u.send(
             u.get(this, "btnPrev")?,
             "addEventListener",
@@ -5188,11 +4993,7 @@ pub mod message_faction_rank {
                 u.add(&[
                     u.string(u.get(new_items, "length")?),
                     u.text(" "),
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("new_items_unlocked")],
-                    )?,
+                    u.word("new_items_unlocked"),
                 ]),
             )?;
             u.set(
@@ -5446,11 +5247,7 @@ pub mod message_faction_unlock {
             )?,
         )?;
         u.base_send(this, "survarium.messages.MessageInfoBase", "configUI", &[])?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addButton",
-            &[u.get(this, "btnAccept")?, u.text("ok")],
-        )?;
+        u.watch_caption(u.get(this, "btnAccept")?, u.text("ok"), Caption::Button)?;
         u.send(
             u.get(this, "iconLeft")?,
             "gotoAndStop",
@@ -5539,20 +5336,12 @@ pub mod message_info_accept {
         u.set(
             u.get(this, "btnAccept")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("no_faction_button_label")],
-            )?,
+            u.word("no_faction_button_label"),
         )?;
         u.set(
             u.get(this, "textFieldLabel")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("no_faction_message_label")],
-            )?,
+            u.word("no_faction_message_label"),
         )?;
         u.base_send(this, "survarium.messages.MessageInfoBase", "configUI", &[])?;
         u.send(
@@ -5569,11 +5358,7 @@ pub mod message_info_accept {
         u.set(
             u.get(this, "textField")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("no_faction_message_text")],
-            )?,
+            u.word("no_faction_message_text"),
         )?;
         Ok(Undefined)
     }
@@ -5924,23 +5709,11 @@ pub mod message_player_info {
         )?;
         u.set(u.get(this, "profileSelector")?, "x", Number(9.0))?;
         u.set(u.get(this, "profileSelector")?, "y", Number(42.0))?;
-        u.set(
-            u.get(this, "btnAccept")?,
-            "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("close")],
-            )?,
-        )?;
+        u.set(u.get(this, "btnAccept")?, "label", u.word("close"))?;
         u.set(
             u.get(this, "textFieldLabel")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("player_info_label")],
-            )?,
+            u.word("player_info_label"),
         )?;
         u.send(
             u.get(this, "btnAccept")?,
@@ -6016,15 +5789,7 @@ pub mod message_player_info {
             )?,
         )?;
         u.set(u.get(this, "_btnSkills")?, "name", u.text("btnSkills"))?;
-        u.set(
-            u.get(this, "_btnSkills")?,
-            "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("st_srp_skills")],
-            )?,
-        )?;
+        u.set(u.get(this, "_btnSkills")?, "label", u.word("st_srp_skills"))?;
         u.set(
             u.get(this, "_btnSkills")?,
             "width",
@@ -6197,42 +5962,22 @@ pub mod message_player_rank {
             "label",
             u.send(
                 u.string(u.add(&[
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("open")],
-                    )?,
+                    u.word("open"),
                     u.text(" «"),
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("character")],
-                    )?,
+                    u.word("character"),
                     u.text("»"),
                 ])),
                 "toUpperCase",
                 &[],
             )?,
         )?;
-        u.set(
-            u.get(this, "btnCancel")?,
-            "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("close")],
-            )?,
-        )?;
+        u.set(u.get(this, "btnCancel")?, "label", u.word("close"))?;
         if u.truth(u.get(this, "_data")?) {
             u.send(u.get(this, "icon")?, "gotoAndStop", &[Number(1.0)])?;
             u.set(
                 u.get(this, "textFieldLabel")?,
                 "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("new_level_reached")],
-                )?,
+                u.word("new_level_reached"),
             )?;
             u.set(
                 u.get(this, "textFieldLabelGold")?,
@@ -6240,11 +5985,7 @@ pub mod message_player_rank {
                 u.add(&[
                     u.path(this, &["_data", "reward_amount"])?,
                     u.text(" "),
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("regular_money")],
-                    )?,
+                    u.word("regular_money"),
                 ]),
             )?;
             u.set(
@@ -6268,15 +6009,7 @@ pub mod message_player_rank {
             u.set(
                 u.get(this, "textFieldLabelPoints")?,
                 "text",
-                u.add(&[
-                    u.text("+1"),
-                    u.text(" "),
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("point")],
-                    )?,
-                ]),
+                u.add(&[u.text("+1"), u.text(" "), u.word("point")]),
             )?;
         }
         Ok(Undefined)
@@ -6872,15 +6605,7 @@ pub mod message_reroll_item {
         )?;
         u.base_send(this, "survarium.messages.MessageAccept", "configUI", &[])?;
         u.send(u.get(this, "modifiersList")?, "setMaxFit", &[Flag(true)])?;
-        u.set(
-            u.get(this, "btnAccept")?,
-            "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("reroll")],
-            )?,
-        )?;
+        u.set(u.get(this, "btnAccept")?, "label", u.word("reroll"))?;
         u.set(u.get(this, "lockedHint")?, "visible", Flag(false))?;
         u.set(this, "tabEnabled", Flag(true))?;
         u.set(u.get(this, "btnAccept")?, "enabled", Flag(false))?;
@@ -6899,39 +6624,23 @@ pub mod message_reroll_item {
             u.set(
                 u.get(this, "labelText")?,
                 "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("item_modification")],
-                )?,
+                u.word("item_modification"),
             )?;
             u.set(
                 u.get(this, "labelChooseModifier")?,
                 "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("choose_modifier")],
-                )?,
+                u.word("choose_modifier"),
             )?;
             u.set(
                 u.get(this, "decriptionLabel")?,
                 "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("st_srp_reroll_description")],
-                )?,
+                u.word("st_srp_reroll_description"),
             )?;
             u.set(u.get(this, "decriptionTimerLabel")?, "visible", Flag(false))?;
             u.set(
                 u.get(this, "labelChooseModifier2")?,
                 "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("choose_modifier")],
-                )?,
+                u.word("choose_modifier"),
             )?;
             u.send(this, "fitDescription", &[])?;
             u.set(
@@ -7536,15 +7245,11 @@ pub mod message_reroll_item {
         u.set(
             u.get(this, "btnAccept")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[if !(u.truth(choosing)) {
-                    u.text("btn_reroll_change_label")
-                } else {
-                    u.text("btn_reroll_choose_label")
-                }],
-            )?,
+            u.translated(if !(u.truth(choosing)) {
+                u.text("btn_reroll_change_label")
+            } else {
+                u.text("btn_reroll_choose_label")
+            }),
         )?;
         u.set(
             u.get(this, "btnClose")?,

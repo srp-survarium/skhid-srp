@@ -12761,10 +12761,10 @@ pub mod lobby_menu {
             "tooltipRendererName",
             u.text("SrvProfileTipRenderer"),
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[u.get(this, "updateButtonsLocal")?, u.text("btn_friends")],
+        u.watch_caption(
+            u.get(this, "updateButtonsLocal")?,
+            u.text("btn_friends"),
+            Caption::Callback,
         )?;
         u.send(
             u.path(this, &["bottom_panel", "btnFriends"])?,
@@ -13206,14 +13206,7 @@ pub mod lobby_menu {
                 options,
                 "push",
                 &[u.record(&[
-                    (
-                        "name",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("profile_rename")],
-                        )?,
-                    ),
+                    ("name", u.word("profile_rename")),
                     ("profileId", u.path(e, &["target", "data", "index"])?),
                     ("profileName", u.path(e, &["target", "data", "name"])?),
                     ("click_function", u.get(this, "showProfileRename")?),
@@ -13242,38 +13235,10 @@ pub mod lobby_menu {
             &[
                 u.text("rename"),
                 u.record(&[
-                    (
-                        "windowLabel",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("profile_rename_label")],
-                        )?,
-                    ),
-                    (
-                        "acceptLabel",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("ok")],
-                        )?,
-                    ),
-                    (
-                        "cancelLabel",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("cancel")],
-                        )?,
-                    ),
-                    (
-                        "defaultText",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("enter_profile_name")],
-                        )?,
-                    ),
+                    ("windowLabel", u.word("profile_rename_label")),
+                    ("acceptLabel", u.word("ok")),
+                    ("cancelLabel", u.word("cancel")),
+                    ("defaultText", u.word("enter_profile_name")),
                     ("currentName", u.get(value, "profileName")?),
                     ("externalInterface", u.text("profile_rename")),
                     ("externalData", u.get(value, "profileId")?),
@@ -15305,11 +15270,7 @@ pub mod lobby_menu {
             ))
             && !u.equals(
                 u.path(this, &["craftWindow", "btnAccept", "label"])?,
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("btn_craft_accept")],
-                )?,
+                u.word("btn_craft_accept"),
             )
         {
             return Ok(Undefined);
@@ -16269,15 +16230,7 @@ pub mod lobby_menu {
             && (!u.equals(source_slot, Number(300.0))))
             && (u.truth(u.send(u.get(this, "inventory_list")?, "hasItem", &[dict_uid])?))
         {
-            u.set(
-                v_obj,
-                "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("already_in_inventory")],
-                )?,
-            )?;
+            u.set(v_obj, "text", u.word("already_in_inventory"))?;
             u.set(v_obj, "onYes", u.get(this, "show_buy_message")?)?;
             u.set(v_obj, "onComplete", on_complete)?;
             u.send(
@@ -16407,11 +16360,7 @@ pub mod lobby_menu {
 
     fn set_localization_data(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
         let value = Value::arg(args, 0);
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "setData",
-            &[value],
-        )?;
+        u.install_translations(value)?;
         Ok(Undefined)
     }
 
@@ -17459,11 +17408,7 @@ pub mod lobby_menu {
                 day_data,
                 "dayLabel",
                 u.add(&[
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("day")],
-                    )?,
+                    u.word("day"),
                     u.text(" "),
                     u.send(day_index, "toString", &[])?,
                 ]),
@@ -17987,15 +17932,7 @@ pub mod lobby_menu {
         u.set(
             u.path(this, &["statusPanel", "playBtn"])?,
             "label",
-            u.send(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[label],
-                )?,
-                "toUpperCase",
-                &[],
-            )?,
+            u.send(u.translated(label), "toUpperCase", &[])?,
         )?;
         Ok(Undefined)
     }
@@ -18383,11 +18320,7 @@ pub mod lobby_menu {
                         ],
                     )?,
                     u.text("\x0a"),
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("reach_level")],
-                    )?,
+                    u.word("reach_level"),
                     u.text(" "),
                     u.send(
                         u.class("survarium.Util")?,
@@ -18409,11 +18342,7 @@ pub mod lobby_menu {
                         "styledChar",
                         &[
                             u.add(&[
-                                u.send(
-                                    u.class("survarium.data.LocalizationData")?,
-                                    "getName",
-                                    &[u.text("level")],
-                                )?,
+                                u.word("level"),
                                 u.text(" "),
                                 u.get(value, "skill_level")?,
                                 u.text(" "),
@@ -18421,11 +18350,7 @@ pub mod lobby_menu {
                             u.text("highlight"),
                         ],
                     )?,
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("achieved")],
-                    )?,
+                    u.word("achieved"),
                 ),
             )?;
             u.set(value, "hideTimer", Number(15000.0))?;
@@ -19374,13 +19299,9 @@ pub mod lobby_menu {
                         u.class("survarium.Util")?,
                         "styledChar",
                         &[
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.string(
-                                    u.plus(u.text("quest_status_"), u.get(data, "status")?),
-                                )],
-                            )?,
+                            u.translated(
+                                u.string(u.plus(u.text("quest_status_"), u.get(data, "status")?)),
+                            ),
                             if u.equals(u.get(data, "status")?, Number(3.0)) {
                                 u.text("red")
                             } else {
@@ -20845,39 +20766,17 @@ pub mod lobby_menu {
         u.set(
             u.path(this, &["bottom_panel", "btnFriends"])?,
             "data",
-            u.record(&[(
-                "name",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("btn_friends")],
-                )?,
-            )]),
+            u.record(&[("name", u.word("btn_friends"))]),
         )?;
         u.set(
             u.path(this, &["bottom_panel", "btnShowLogList"])?,
             "data",
-            u.record(&[(
-                "name",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("btn_show_log_list_hint")],
-                )?,
-            )]),
+            u.record(&[("name", u.word("btn_show_log_list_hint"))]),
         )?;
         u.set(
             u.path(this, &["bottom_panel", "btnShowLogList"])?,
             "label",
-            u.send(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("btn_show_log_list")],
-                )?,
-                "toUpperCase",
-                &[],
-            )?,
+            u.send(u.word("btn_show_log_list"), "toUpperCase", &[])?,
         )?;
         Ok(Undefined)
     }
@@ -21227,14 +21126,7 @@ pub mod lobby_menu {
             return Ok(Undefined);
         }
         let mut options = u.list(&[u.record(&[
-            (
-                "name",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("show_player_info_button_hint")],
-                )?,
-            ),
+            ("name", u.word("show_player_info_button_hint")),
             (
                 "click_function",
                 u.bind(scope, show_player_info_menu_callback),
@@ -21259,15 +21151,11 @@ pub mod lobby_menu {
                 &[u.record(&[
                     (
                         "name",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[if !u.get(scope, "friend")?.missing() {
-                                u.text("remove_from_friends")
-                            } else {
-                                u.text("add_to_friends")
-                            }],
-                        )?,
+                        u.translated(if !u.get(scope, "friend")?.missing() {
+                            u.text("remove_from_friends")
+                        } else {
+                            u.text("add_to_friends")
+                        }),
                     ),
                     (
                         "click_function",
@@ -21288,14 +21176,7 @@ pub mod lobby_menu {
                 options,
                 "push",
                 &[u.record(&[
-                    (
-                        "name",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("send_message")],
-                        )?,
-                    ),
+                    ("name", u.word("send_message")),
                     (
                         "click_function",
                         u.bind(scope, show_player_info_menu_callback_3),
@@ -21314,14 +21195,7 @@ pub mod lobby_menu {
                     options,
                     "push",
                     &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("invite_to_squad")],
-                            )?,
-                        ),
+                        ("name", u.word("invite_to_squad")),
                         (
                             "click_function",
                             u.bind(scope, show_player_info_menu_callback_4),
@@ -32020,14 +31894,7 @@ pub mod srv_item_renderer_v {
                 ))],
             )?))
         {
-            return Ok(u.coerce(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("st_srp_drop_skin")],
-                )?,
-                Kind::String,
-            ));
+            return Ok(u.coerce(u.word("st_srp_drop_skin"), Kind::String));
         }
         Ok(Null)
     }

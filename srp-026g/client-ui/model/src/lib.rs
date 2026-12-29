@@ -159,6 +159,15 @@ pub enum Builtin {
     CancelInterval,
 }
 
+/// How a control consumes translated text. The view drops the
+/// registration as soon as the receiver is no longer reachable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Caption {
+    Text,
+    Button,
+    Callback,
+}
+
 /// The view's operations for a compiled panel. Names used for linkage
 /// are fixed at build time. An index can be a string, integer, or an
 /// object identity for dictionaries. A property call observes inherited
@@ -166,6 +175,15 @@ pub enum Builtin {
 pub trait Ui {
     /// A controller is shared only by handlers on this display object.
     fn controller(&self, owner: Value) -> Reply<std::rc::Rc<Controller>>;
+    fn install_translations(&self, dictionary: Value) -> Reply;
+    fn watch_caption(&self, destination: Value, key: Value, kind: Caption) -> Reply;
+    fn translated(&self, key: Value) -> Value;
+    fn word(&self, key: &str) -> Value {
+        self.translated(self.text(key))
+    }
+    /// The first field is the translation key. The remaining fields
+    /// replace its numbered placeholders, in any display order.
+    fn formatted(&self, fields: &[Value]) -> Reply;
     fn lobby(&self) -> Reply<&Lobby>;
     /// Elapsed time in this view. This clock only moves on game ticks.
     fn elapsed(&self) -> std::time::Duration;

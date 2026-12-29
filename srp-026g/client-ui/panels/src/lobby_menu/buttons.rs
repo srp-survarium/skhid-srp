@@ -1249,15 +1249,7 @@ pub mod button_notification_invited {
                 "mouseEnabled",
                 u.set(u.get(this, "textFieldReward")?, "mouseEnabled", Flag(false))?,
             )?;
-            u.set(
-                u.get(this, "textFieldReward")?,
-                "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("reward")],
-                )?,
-            )?;
+            u.set(u.get(this, "textFieldReward")?, "text", u.word("reward"))?;
             u.set(
                 u.get(this, "labelCost")?,
                 "x",
@@ -1303,15 +1295,7 @@ pub mod button_notification_level_log {
             &[],
         )?;
         if u.truth(u.get(this, "_data")?) {
-            u.set(
-                u.get(this, "rewardField")?,
-                "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("reward")],
-                )?,
-            )?;
+            u.set(u.get(this, "rewardField")?, "text", u.word("reward"))?;
             u.set(u.get(this, "rewardBar")?, "spacing", Number(5.0))?;
             rewards = u.cast(u.path(this, &["_data", "reward"])?, u.class("Array")?);
             if u.truth(rewards) {
@@ -1688,21 +1672,17 @@ pub mod button_notification_match_log {
             u.set(
                 u.get(this, "textField")?,
                 "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[
-                        if u.compare(
-                            u.path(this, &["_data", "match_result"])?,
-                            Number(2.0),
-                            Comparison::Greater,
-                        ) {
-                            u.text("victory")
-                        } else {
-                            u.text("defeat")
-                        },
-                    ],
-                )?,
+                u.translated(
+                    if u.compare(
+                        u.path(this, &["_data", "match_result"])?,
+                        Number(2.0),
+                        Comparison::Greater,
+                    ) {
+                        u.text("victory")
+                    } else {
+                        u.text("defeat")
+                    },
+                ),
             )?;
             u.set(
                 u.get(this, "textField")?,
@@ -1788,15 +1768,7 @@ pub mod button_notification_quest_log {
                 "gotoAndStop",
                 &[u.path(this, &["_data", "icon"])?],
             )?;
-            u.set(
-                u.get(this, "rewardField")?,
-                "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("reward")],
-                )?,
-            )?;
+            u.set(u.get(this, "rewardField")?, "text", u.word("reward"))?;
             u.set(u.get(this, "rewardBar")?, "spacing", Number(5.0))?;
             rewards = u.cast(u.path(this, &["_data", "reward"])?, u.class("Array")?);
             if u.truth(rewards) {
@@ -2932,20 +2904,16 @@ pub mod clan_invite_renderer {
             u.set(
                 u.get(this, "textFieldStatus")?,
                 "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.get(
-                        u.at(
-                            u.get(
-                                u.class("survarium.buttons.ClanInviteRenderer")?,
-                                "statusMap",
-                            )?,
-                            u.path(this, &["_data", "status"])?,
+                u.translated(u.get(
+                    u.at(
+                        u.get(
+                            u.class("survarium.buttons.ClanInviteRenderer")?,
+                            "statusMap",
                         )?,
-                        "label",
-                    )?],
-                )?,
+                        u.path(this, &["_data", "status"])?,
+                    )?,
+                    "label",
+                )?),
             )?;
             u.set(
                 u.get(this, "textFieldStatus")?,
@@ -3141,11 +3109,7 @@ pub mod daily_drop_renderer {
                 u.get(this, "_data")?,
                 "name",
                 u.add(&[
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("daily_bonus_progress")],
-                    )?,
+                    u.word("daily_bonus_progress"),
                     u.text("\x0a"),
                     u.send(
                         u.class("survarium.Util")?,
@@ -3162,11 +3126,7 @@ pub mod daily_drop_renderer {
                         ],
                     )?,
                     u.text(" "),
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("daily_bonus_victories")],
-                    )?,
+                    u.word("daily_bonus_victories"),
                 ]),
             )?;
             u.set(

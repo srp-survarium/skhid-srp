@@ -49,10 +49,10 @@ pub mod face_button {
                 u.get(this, "onChoice")?,
             ],
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[u.get(this, "onLabel")?, u.text("st_srp_face")],
+        u.watch_caption(
+            u.get(this, "onLabel")?,
+            u.text("st_srp_face"),
+            Caption::Callback,
         )?;
         u.send(this, "onChoice", &[Null])?;
         Ok(Undefined)
@@ -404,15 +404,7 @@ pub mod face_window {
                 )?,
             ],
         )?;
-        u.send(
-            this,
-            "labels",
-            &[u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("st_srp_face")],
-            )?],
-        )?;
+        u.send(this, "labels", &[u.word("st_srp_face")])?;
         u.send(this, "mark", &[u.path(this, &["_choice", "shown"])?])?;
         Ok(Undefined)
     }
@@ -429,11 +421,7 @@ pub mod face_window {
                 "setLabel",
                 &[
                     i,
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "format",
-                        &[u.text("st_srp_face_card"), u.plus(i, Number(1.0))],
-                    )?,
+                    u.formatted(&[u.text("st_srp_face_card"), u.plus(i, Number(1.0))])?,
                 ],
             )?;
             i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
@@ -604,10 +592,10 @@ pub mod face_window {
             ],
         )?;
         u.send(this, "rebuild", &[])?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[u.get(this, "labels")?, u.text("st_srp_face")],
+        u.watch_caption(
+            u.get(this, "labels")?,
+            u.text("st_srp_face"),
+            Caption::Callback,
         )?;
         Ok(Undefined)
     }

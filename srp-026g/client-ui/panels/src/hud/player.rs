@@ -190,11 +190,7 @@ pub mod profile_selector {
                 u.set(
                     u.at(u.get(this, "_profiles")?, i)?,
                     "tipText",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("premium_profile_hint")],
-                    )?,
+                    u.word("premium_profile_hint"),
                 )?;
             } else {
                 side = u.coerce(
@@ -214,15 +210,11 @@ pub mod profile_selector {
                         u.text(""),
                     )?;
                     profile_name = u.coerce(
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[if u.equals(i, Number(0.0)) {
-                                u.text("st_srp_hud_faction_wars_attack")
-                            } else {
-                                u.text("st_srp_hud_faction_wars_support")
-                            }],
-                        )?,
+                        u.translated(if u.equals(i, Number(0.0)) {
+                            u.text("st_srp_hud_faction_wars_attack")
+                        } else {
+                            u.text("st_srp_hud_faction_wars_support")
+                        }),
                         Kind::String,
                     );
                 } else {
@@ -236,11 +228,7 @@ pub mod profile_selector {
                             u.text("")
                         } else {
                             u.add(&[
-                                u.send(
-                                    u.class("survarium.data.LocalizationData")?,
-                                    "getName",
-                                    &[u.text("clan_players_level_label")],
-                                )?,
+                                u.word("clan_players_level_label"),
                                 u.text(" "),
                                 u.send(
                                     u.send(
@@ -294,11 +282,7 @@ pub mod profile_selector {
                                 "styledChar",
                                 &[
                                     u.add(&[
-                                        u.send(
-                                            u.class("survarium.data.LocalizationData")?,
-                                            "getName",
-                                            &[u.text("player_equipment_level")],
-                                        )?,
+                                        u.word("player_equipment_level"),
                                         u.text(" "),
                                         u.send(
                                             u.send(

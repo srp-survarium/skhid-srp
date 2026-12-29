@@ -1104,15 +1104,7 @@ pub mod item_factory {
                 u.set(item_data, "name", u.text(""))?;
                 u.set(item_data, "isStack", Flag(true))?;
                 u.set(item_data, "superCategory", Number(5.0))?;
-                u.set(
-                    item_data,
-                    "tipText",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("experience")],
-                    )?,
-                )?;
+                u.set(item_data, "tipText", u.word("experience"))?;
                 u.set(reward, "data", item_data)?;
             }
             i = Number(f64::from(u.int(Number((u.number(i)) + 1.0)) as u32));
@@ -1130,11 +1122,7 @@ pub mod item_factory {
                     "styledChar",
                     &[
                         u.add(&[
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("equipment_level")],
-                            )?,
+                            u.word("equipment_level"),
                             u.text(" - "),
                             u.send(u.get(item, "equipmentLevel")?, "toString", &[])?,
                         ]),
@@ -1158,31 +1146,13 @@ pub mod item_factory {
                     u.send(
                         u.class("survarium.Util")?,
                         "styledChar",
-                        &[
-                            u.plus(
-                                u.send(
-                                    u.class("survarium.data.LocalizationData")?,
-                                    "getName",
-                                    &[u.text("modified")],
-                                )?,
-                                u.text("\x0a"),
-                            ),
-                            u.text("green"),
-                        ],
+                        &[u.plus(u.word("modified"), u.text("\x0a")), u.text("green")],
                     )?
                 } else {
                     u.text("")
                 },
                 if u.truth(u.get(item, "ammoText")?) {
-                    u.add(&[
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("ammo")],
-                        )?,
-                        u.text(":\x0a"),
-                        u.get(item, "ammoText")?,
-                    ])
+                    u.add(&[u.word("ammo"), u.text(":\x0a"), u.get(item, "ammoText")?])
                 } else {
                     u.text("")
                 },

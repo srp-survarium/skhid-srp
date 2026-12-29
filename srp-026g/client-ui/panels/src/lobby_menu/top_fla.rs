@@ -612,10 +612,10 @@ pub mod top_panel_left_container_56 {
         )?;
         u.send(this, "removeChild", &[slot])?;
         u.set(this, "btn_lobby", button)?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[u.get(this, "lobbyLabel")?, u.text("st_srp_lobby_title")],
+        u.watch_caption(
+            u.get(this, "lobbyLabel")?,
+            u.text("st_srp_lobby_title"),
+            Caption::Callback,
         )?;
         Ok(Undefined)
     }

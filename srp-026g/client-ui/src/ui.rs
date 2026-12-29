@@ -14,6 +14,7 @@ mod exchange;
 mod geometry;
 mod graphics;
 mod input;
+mod labels;
 mod library;
 mod store;
 mod strings;
@@ -152,6 +153,22 @@ impl Ui for View {
         self.store
             .borrow_mut()
             .controller(owner.id().ok_or(Fault::Target)?, &self.library)
+    }
+
+    fn install_translations(&self, dictionary: V) -> Reply {
+        self.set_language(dictionary)
+    }
+
+    fn watch_caption(&self, target: V, key: V, destination: ui_model::Caption) -> Reply {
+        self.watch(target, key, destination)
+    }
+
+    fn translated(&self, key: V) -> V {
+        self.translation(key)
+    }
+
+    fn formatted(&self, args: &[V]) -> Reply {
+        self.translate_args(args)
     }
 
     fn lobby(&self) -> Reply<&ui_model::Lobby> {

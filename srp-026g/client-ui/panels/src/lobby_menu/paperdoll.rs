@@ -1439,15 +1439,7 @@ pub mod paper_doll_base {
             for key_of in u.keys(iteration_values)? {
                 u.iteration()?;
                 key = u.coerce(u.at(iteration_values, key_of)?, Kind::String);
-                u.send(
-                    names,
-                    "push",
-                    &[u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[key],
-                    )?],
-                )?;
+                u.send(names, "push", &[u.translated(key)])?;
             }
         }
         let own = Number(f64::from(u.int(u.send(
@@ -1466,11 +1458,7 @@ pub mod paper_doll_base {
             u.construct(
                 u.class("survarium.paperdoll.QuickKeyPicker")?,
                 &[
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("st_srp_quick_key_pick")],
-                    )?,
+                    u.word("st_srp_quick_key_pick"),
                     names,
                     own,
                     u.bind(scope, on_quick_key_click_callback),
@@ -1560,14 +1548,10 @@ pub mod paper_doll_base {
                 u.put(
                     texts,
                     u.at(keys, k)?,
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.at(
-                            u.get(u.class("survarium.paperdoll.PaperDollBase")?, "QUICK_KEYS")?,
-                            k,
-                        )?],
-                    )?,
+                    u.translated(u.at(
+                        u.get(u.class("survarium.paperdoll.PaperDollBase")?, "QUICK_KEYS")?,
+                        k,
+                    )?),
                 )?;
             }
             k = Number(f64::from(u.int(Number((u.number(k)) + 1.0))));
@@ -1633,11 +1617,7 @@ pub mod paper_doll_base {
             u.set(
                 slot,
                 "label",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.at(u.get(this, "_slotLabels")?, i)?],
-                )?,
+                u.translated(u.at(u.get(this, "_slotLabels")?, i)?),
             )?;
             i = Number(f64::from(u.int(Number((u.number(i)) + 1.0)) as u32));
         }
@@ -1684,10 +1664,10 @@ pub mod paper_doll_base {
     fn config_ui(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         let mut slot: Value;
         u.base_send(this, "scaleform.clik.core.UIComponent", "configUI", &[])?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[u.get(this, "updateSlotLabels")?, u.text("sell")],
+        u.watch_caption(
+            u.get(this, "updateSlotLabels")?,
+            u.text("sell"),
+            Caption::Callback,
         )?;
         u.send(
             this,
@@ -1726,11 +1706,7 @@ pub mod paper_doll_base {
             u.set(
                 slot,
                 "label",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.at(u.get(this, "_slotLabels")?, i)?],
-                )?,
+                u.translated(u.at(u.get(this, "_slotLabels")?, i)?),
             )?;
             u.put(u.get(this, "_slots")?, i, slot)?;
             u.send(this, "handleSlotListeners", &[slot])?;
@@ -1956,15 +1932,7 @@ pub mod paper_doll_base {
                     Flag(u.compare(i, u.get(this, "_slotsN")?, Comparison::Less)),
                 )?,
             )?;
-            u.put(
-                labels,
-                i,
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("filter_items")],
-                )?,
-            )?;
+            u.put(labels, i, u.word("filter_items"))?;
             if (u.compare(i, u.get(this, "_slotsN")?, Comparison::GreaterEqual))
                 && (!u.get(slot, "data")?.missing())
             {
@@ -2026,15 +1994,7 @@ pub mod paper_doll_base {
             ) {
                 u.set(this, "_firstContainer", i)?;
             }
-            u.put(
-                labels,
-                i,
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("pd_artifact")],
-                )?,
-            )?;
+            u.put(labels, i, u.word("pd_artifact"))?;
             u.set(slot, "artifact", Flag(true))?;
             u.send(
                 u.get(this, "_present")?,

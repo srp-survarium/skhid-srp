@@ -504,11 +504,7 @@ pub mod preview_hint {
             "fit",
             &[
                 u.get(this, "caption")?,
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("st_srp_reticle_preview_hint")],
-                )?,
+                u.word("st_srp_reticle_preview_hint"),
                 Number(14674157.0),
                 Number(20.0),
             ],
@@ -616,15 +612,7 @@ pub mod range_strip {
         let rounds = Number(f64::from(u.int(Value::arg(args, 1))));
         u.set(this, "visible", Flag(true))?;
         u.send(u.get(this, "picker")?, "show", &[round, rounds])?;
-        u.set(
-            u.get(this, "goButton")?,
-            "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("st_srp_range_go")],
-            )?,
-        )?;
+        u.set(u.get(this, "goButton")?, "text", u.word("st_srp_range_go"))?;
         u.set(u.get(this, "goButton")?, "enabled", Flag(true))?;
         Ok(Undefined)
     }
@@ -1044,14 +1032,10 @@ pub mod reticle_choice {
             u.get(u.class("survarium.upgrade.ReticleChoice")?, "PATTERN")?,
         ) {
             return Ok(u.coerce(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.plus(
-                        u.get(u.class("survarium.upgrade.ReticleChoice")?, "PATTERN_TEXT")?,
-                        u.get(this, "patternName")?,
-                    )],
-                )?,
+                u.translated(u.plus(
+                    u.get(u.class("survarium.upgrade.ReticleChoice")?, "PATTERN_TEXT")?,
+                    u.get(this, "patternName")?,
+                )),
                 Kind::String,
             ));
         }
@@ -1060,14 +1044,10 @@ pub mod reticle_choice {
             u.get(u.class("survarium.upgrade.ReticleChoice")?, "COLOUR")?,
         ) {
             return Ok(u.coerce(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.plus(
-                        u.get(u.class("survarium.upgrade.ReticleChoice")?, "COLOUR_TEXT")?,
-                        u.get(this, "colourName")?,
-                    )],
-                )?,
+                u.translated(u.plus(
+                    u.get(u.class("survarium.upgrade.ReticleChoice")?, "COLOUR_TEXT")?,
+                    u.get(this, "colourName")?,
+                )),
                 Kind::String,
             ));
         }
@@ -1927,15 +1907,11 @@ pub mod reticle_panel {
             u.set(
                 slot,
                 "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[if u.equals(i, Number(0.0)) {
-                        u.text("st_srp_scope_slot")
-                    } else {
-                        u.text("st_srp_second_sight")
-                    }],
-                )?,
+                u.translated(if u.equals(i, Number(0.0)) {
+                    u.text("st_srp_scope_slot")
+                } else {
+                    u.text("st_srp_second_sight")
+                }),
             )?;
             u.set(slot, "chosen", Flag(item == u.get(this, "_current")?))?;
             u.send(
@@ -1970,11 +1946,7 @@ pub mod reticle_panel {
                 u.get(this, "buyButton")?,
                 "text",
                 u.add(&[
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("buy")],
-                    )?,
+                    u.word("buy"),
                     u.text("   "),
                     u.path(this, &["_current", "cost"])?,
                 ]),
@@ -2089,15 +2061,11 @@ pub mod reticle_panel {
                     "fit",
                     &[
                         u.at(u.get(this, "labels")?, field)?,
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.send(
-                                u.class("survarium.upgrade.ReticleChoice")?,
-                                "labelKey",
-                                &[field],
-                            )?],
-                        )?,
+                        u.translated(u.send(
+                            u.class("survarium.upgrade.ReticleChoice")?,
+                            "labelKey",
+                            &[field],
+                        )?),
                         Number(11845831.0),
                         Number(21.0),
                         u.text("left"),
@@ -2980,16 +2948,13 @@ pub mod reticle_panel {
                         u.text("right"),
                     ],
                 )?;
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "addTextField",
-                    &[
-                        shortcut,
-                        u.at(
-                            u.get(u.class("survarium.upgrade.ReticlePanel")?, "KEYS")?,
-                            field,
-                        )?,
-                    ],
+                u.watch_caption(
+                    shortcut,
+                    u.at(
+                        u.get(u.class("survarium.upgrade.ReticlePanel")?, "KEYS")?,
+                        field,
+                    )?,
+                    Caption::Text,
                 )?;
             }
         }
@@ -3506,11 +3471,7 @@ pub mod round_picker {
             "fit",
             &[
                 u.get(this, "ammoLabel")?,
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("st_srp_range_ammo")],
-                )?,
+                u.word("st_srp_range_ammo"),
                 Number(14476004.0),
                 Number(20.0),
             ],
@@ -3664,24 +3625,16 @@ pub mod sandbox_panel {
         u.set(
             u.get(this, "resetButton")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("st_srp_range_reset")],
-            )?,
+            u.word("st_srp_range_reset"),
         )?;
         u.set(
             u.get(this, "goButton")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[if u.truth(desk) {
-                    u.text("st_srp_desk_take")
-                } else {
-                    u.text("st_srp_range_go")
-                }],
-            )?,
+            u.translated(if u.truth(desk) {
+                u.text("st_srp_desk_take")
+            } else {
+                u.text("st_srp_range_go")
+            }),
         )?;
         u.set(u.get(this, "goButton")?, "enabled", can_go)?;
         Ok(Undefined)
@@ -3788,11 +3741,7 @@ pub mod second_sight_panel {
             "fit",
             &[
                 u.get(this, "sideLabel")?,
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("st_srp_second_sight")],
-                )?,
+                u.word("st_srp_second_sight"),
                 Number(14476004.0),
                 Number(20.0),
             ],
@@ -3802,11 +3751,7 @@ pub mod second_sight_panel {
             "fit",
             &[
                 u.get(this, "hint")?,
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("st_srp_reticle_switch")],
-                )?,
+                u.word("st_srp_reticle_switch"),
                 Number(11845831.0),
                 Number(19.0),
                 u.text("right"),
@@ -3837,15 +3782,11 @@ pub mod second_sight_panel {
                 u.set(
                     button,
                     "text",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.send(
-                            u.class("survarium.upgrade.SightPlace")?,
-                            "labelKey",
-                            &[index],
-                        )?],
-                    )?,
+                    u.translated(u.send(
+                        u.class("survarium.upgrade.SightPlace")?,
+                        "labelKey",
+                        &[index],
+                    )?),
                 )?;
             }
         }
@@ -5559,14 +5500,7 @@ pub mod upgrade_window {
                 "kitsLocked",
             )?))
         {
-            return Ok(u.coerce(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("st_srp_parts_locked")],
-                )?,
-                Kind::String,
-            ));
+            return Ok(u.coerce(u.word("st_srp_parts_locked"), Kind::String));
         }
         {
             let iteration_values = u.send(
@@ -5594,22 +5528,18 @@ pub mod upgrade_window {
                         && (u.truth(held))
                     {
                         return Ok(u.coerce(
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "format",
-                                &[
-                                    if u.equals(dict_id, Number(0.0)) {
-                                        u.text("st_srp_stays_with")
-                                    } else {
-                                        u.text("st_srp_not_with")
-                                    },
-                                    u.send(
-                                        u.class("survarium.upgrade.UpgradeWindow")?,
-                                        "itemName",
-                                        &[u.get(block, "thing")?],
-                                    )?,
-                                ],
-                            )?,
+                            u.formatted(&[
+                                if u.equals(dict_id, Number(0.0)) {
+                                    u.text("st_srp_stays_with")
+                                } else {
+                                    u.text("st_srp_not_with")
+                                },
+                                u.send(
+                                    u.class("survarium.upgrade.UpgradeWindow")?,
+                                    "itemName",
+                                    &[u.get(block, "thing")?],
+                                )?,
+                            ])?,
                             Kind::String,
                         ));
                     }
@@ -5619,18 +5549,14 @@ pub mod upgrade_window {
                     && (u.truth(held))
                 {
                     return Ok(u.coerce(
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "format",
-                            &[
-                                u.text("st_srp_not_with"),
-                                u.send(
-                                    u.class("survarium.upgrade.UpgradeWindow")?,
-                                    "itemName",
-                                    &[u.get(block, "thing")?],
-                                )?,
-                            ],
-                        )?,
+                        u.formatted(&[
+                            u.text("st_srp_not_with"),
+                            u.send(
+                                u.class("survarium.upgrade.UpgradeWindow")?,
+                                "itemName",
+                                &[u.get(block, "thing")?],
+                            )?,
+                        ])?,
                         Kind::String,
                     ));
                 } else if ((u.equals(dict_id, u.get(block, "thing")?))
@@ -5638,18 +5564,14 @@ pub mod upgrade_window {
                     && (u.truth(worn))
                 {
                     return Ok(u.coerce(
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "format",
-                            &[
-                                u.text("st_srp_not_with"),
-                                u.send(
-                                    u.class("survarium.upgrade.UpgradeWindow")?,
-                                    "itemName",
-                                    &[u.get(block, "part")?],
-                                )?,
-                            ],
-                        )?,
+                        u.formatted(&[
+                            u.text("st_srp_not_with"),
+                            u.send(
+                                u.class("survarium.upgrade.UpgradeWindow")?,
+                                "itemName",
+                                &[u.get(block, "part")?],
+                            )?,
+                        ])?,
                         Kind::String,
                     ));
                 }
@@ -7262,10 +7184,10 @@ pub mod upgrade_window {
             "addEventListener",
             &[u.text("buttonClick"), u.get(this, "acceptChanges")?],
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addButton",
-            &[u.get(this, "btnAccept")?, u.text("confirm")],
+        u.watch_caption(
+            u.get(this, "btnAccept")?,
+            u.text("confirm"),
+            Caption::Button,
         )?;
         Ok(Undefined)
     }
@@ -7657,56 +7579,28 @@ pub mod upgrade_window {
                         u.get(u.class("survarium.upgrade.UpgradeWindow")?, "stockScopes")?,
                         u.get(u.class("survarium.upgrade.UpgradeWindow")?, "hostDictId")?,
                     )?) {
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("default_scope")],
-                        )?
+                        u.word("default_scope")
                     } else {
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("st_srp_scope_slot")],
-                        )?
+                        u.word("st_srp_scope_slot")
                     },
                 )?;
                 u.set(
                     u.get(this, "muzzleSlot")?,
                     "label",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("st_srp_muzzle_slot")],
-                    )?,
+                    u.word("st_srp_muzzle_slot"),
                 )?;
                 u.set(
                     u.get(this, "gripSlot")?,
                     "label",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("st_srp_grip_slot")],
-                    )?,
+                    u.word("st_srp_grip_slot"),
                 )?;
                 u.set(
                     u.get(this, "secondSightSlot")?,
                     "label",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("st_srp_second_sight")],
-                    )?,
+                    u.word("st_srp_second_sight"),
                 )?;
                 u.send(this, "labelPartSlots", &[])?;
-                u.set(
-                    u.get(this, "decalSlot2")?,
-                    "label",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("camo_slot")],
-                    )?,
-                )?;
+                u.set(u.get(this, "decalSlot2")?, "label", u.word("camo_slot"))?;
                 u.set(
                     u.path(this, &["decalSlot2", "contentCanvas"])?,
                     "scaleX",
@@ -7778,14 +7672,7 @@ pub mod upgrade_window {
                 u.send(
                     this,
                     "showTitle",
-                    &[
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("btn_upgrade_label")],
-                        )?,
-                        Flag(false),
-                    ],
+                    &[u.word("btn_upgrade_label"), Flag(false)],
                 )?;
                 u.send(this, "onLocal", &[Null])?;
                 u.set(
@@ -8097,11 +7984,7 @@ pub mod upgrade_window {
                     slot,
                     "label",
                     if u.truth(label) {
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[label],
-                        )?
+                        u.translated(label)
                     } else {
                         u.text("")
                     },
@@ -9056,15 +8939,11 @@ pub mod upgrade_window {
             this,
             "showTitle",
             &[
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[if u.truth(attachments) {
-                        u.text("scope_window_title")
-                    } else {
-                        u.text("btn_upgrade_label")
-                    }],
-                )?,
+                u.translated(if u.truth(attachments) {
+                    u.text("scope_window_title")
+                } else {
+                    u.text("btn_upgrade_label")
+                }),
                 {
                     let test = has_attachments;
                     if !u.truth(test) {
@@ -9750,13 +9629,10 @@ pub mod upgrade_window {
             &[u.text("buttonClick"), u.get(this, "onRangeRound")?],
         )?;
         u.send(this, "addChild", &[u.get(this, "rangeStrip")?])?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addTextField",
-            &[
-                u.path(this, &["container", "textField"])?,
-                u.text("btn_upgrade_label"),
-            ],
+        u.watch_caption(
+            u.path(this, &["container", "textField"])?,
+            u.text("btn_upgrade_label"),
+            Caption::Text,
         )?;
         u.set(u.get(this, "infoContainer")?, "visible", Flag(false))?;
         u.set(u.get(this, "btnCancel")?, "enabled", Flag(true))?;
@@ -9777,11 +9653,7 @@ pub mod upgrade_window {
                 &[u.text("camo_big")],
             )?,
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[u.get(this, "onLocal")?, u.text("accept")],
-        )?;
+        u.watch_caption(u.get(this, "onLocal")?, u.text("accept"), Caption::Callback)?;
         u.send(
             u.get(this, "camoSlot")?,
             "setTransitionSize",
@@ -9971,10 +9843,10 @@ pub mod upgrade_window {
             "addEventListener",
             &[u.text("buttonClick"), u.get(this, "onSandboxGo")?],
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addButton",
-            &[u.get(this, "deskTake")?, u.text("st_srp_desk_take_short")],
+        u.watch_caption(
+            u.get(this, "deskTake")?,
+            u.text("st_srp_desk_take_short"),
+            Caption::Button,
         )?;
         u.send(
             u.get(this, "container")?,
@@ -10100,13 +9972,10 @@ pub mod upgrade_window {
                 "addEventListener",
                 &[u.text("buttonClick"), u.get(this, "onCancelDecalPosition")?],
             )?;
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "addButton",
-                &[
-                    u.get(this, "cancelDecalPosition")?,
-                    u.text("btn_cancel_decal_edit"),
-                ],
+            u.watch_caption(
+                u.get(this, "cancelDecalPosition")?,
+                u.text("btn_cancel_decal_edit"),
+                Caption::Button,
             )?;
         }
         u.set(
@@ -10129,29 +9998,20 @@ pub mod upgrade_window {
         }
         u.set(u.get(this, "decalControl")?, "visible", Flag(false))?;
         u.set(u.get(this, "infoContainer")?, "visible", Flag(false))?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addTextField",
-            &[
-                u.path(this, &["decalControl", "decalLabel"])?,
-                u.text("decal_editor_label"),
-            ],
+        u.watch_caption(
+            u.path(this, &["decalControl", "decalLabel"])?,
+            u.text("decal_editor_label"),
+            Caption::Text,
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addTextField",
-            &[
-                u.path(this, &["decalControl", "decalDescr"])?,
-                u.text("decal_editor_description"),
-            ],
+        u.watch_caption(
+            u.path(this, &["decalControl", "decalDescr"])?,
+            u.text("decal_editor_description"),
+            Caption::Text,
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addButton",
-            &[
-                u.get(this, "acceptDecalPosition")?,
-                u.text("btn_accept_decal_edit"),
-            ],
+        u.watch_caption(
+            u.get(this, "acceptDecalPosition")?,
+            u.text("btn_accept_decal_edit"),
+            Caption::Button,
         )?;
         u.set(u.get(this, "acceptDecalPosition")?, "visible", Flag(false))?;
         u.set(
@@ -10549,78 +10409,38 @@ pub mod upgrade_window {
     }
 
     fn on_local(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(
-            u.get(this, "decalSlot")?,
-            "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("decal_slot")],
-            )?,
-        )?;
-        u.set(
-            u.get(this, "decalSlot1")?,
-            "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("decal_slot")],
-            )?,
-        )?;
+        u.set(u.get(this, "decalSlot")?, "label", u.word("decal_slot"))?;
+        u.set(u.get(this, "decalSlot1")?, "label", u.word("decal_slot"))?;
         u.set(
             u.get(this, "decalSlot2")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[
-                    if u.compare(
-                        u.get(u.class("survarium.upgrade.UpgradeWindow")?, "hostDictId")?,
-                        Number(0.0),
-                        Comparison::GreaterEqual,
-                    ) {
-                        u.text("camo_slot")
-                    } else {
-                        u.text("decal_slot")
-                    },
-                ],
-            )?,
+            u.translated(
+                if u.compare(
+                    u.get(u.class("survarium.upgrade.UpgradeWindow")?, "hostDictId")?,
+                    Number(0.0),
+                    Comparison::GreaterEqual,
+                ) {
+                    u.text("camo_slot")
+                } else {
+                    u.text("decal_slot")
+                },
+            ),
         )?;
-        u.set(
-            u.get(this, "camoSlot")?,
-            "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("camo_slot")],
-            )?,
-        )?;
+        u.set(u.get(this, "camoSlot")?, "label", u.word("camo_slot"))?;
         u.set(
             u.get(this, "muzzleSlot")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("st_srp_muzzle_slot")],
-            )?,
+            u.word("st_srp_muzzle_slot"),
         )?;
         u.set(
             u.get(this, "gripSlot")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("st_srp_grip_slot")],
-            )?,
+            u.word("st_srp_grip_slot"),
         )?;
         u.set(
             u.get(this, "secondSightSlot")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("st_srp_second_sight")],
-            )?,
+            u.word("st_srp_second_sight"),
         )?;
         u.send(this, "labelPartSlots", &[])?;
         if (u.truth(u.get(this, "_data")?))
@@ -10637,17 +10457,9 @@ pub mod upgrade_window {
             u.path(this, &["infoContainer", "infoDescr"])?,
             "text",
             u.add(&[
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("modification_screen_hint")],
-                )?,
+                u.word("modification_screen_hint"),
                 u.text("\x0a"),
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("modification_screen_edit_decal_hint")],
-                )?,
+                u.word("modification_screen_edit_decal_hint"),
             ]),
         )?;
         u.set(
@@ -11050,17 +10862,13 @@ pub mod upgrade_window {
         u.set(
             u.get(this, "btnAccept")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[
-                    if u.truth(u.get(u.class("survarium.range.DeskMode")?, "on")?) {
-                        u.text("st_srp_rooms_back")
-                    } else {
-                        u.text("close")
-                    },
-                ],
-            )?,
+            u.translated(
+                if u.truth(u.get(u.class("survarium.range.DeskMode")?, "on")?) {
+                    u.text("st_srp_rooms_back")
+                } else {
+                    u.text("close")
+                },
+            ),
         )?;
         let shown = if u.truth(u.path(this, &["_sandbox", "owned"])?) {
             u.cast(
@@ -11238,15 +11046,7 @@ pub mod upgrade_window {
         u.send(ended, "end", &[])?;
         u.set(u.get(this, "sandboxPanel")?, "visible", Flag(false))?;
         u.set(u.get(this, "_nothingFits")?, "visible", Flag(false))?;
-        u.set(
-            u.get(this, "btnAccept")?,
-            "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("confirm")],
-            )?,
-        )?;
+        u.set(u.get(this, "btnAccept")?, "label", u.word("confirm"))?;
         Ok(Undefined)
     }
 
@@ -11993,11 +11793,7 @@ pub mod upgrade_window {
             u.set(
                 u.get(this, "_nothingFits")?,
                 "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("st_srp_range_nothing_fits")],
-                )?,
+                u.word("st_srp_range_nothing_fits"),
             )?;
         }
         Ok(Undefined)

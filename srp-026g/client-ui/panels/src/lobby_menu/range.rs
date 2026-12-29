@@ -556,14 +556,7 @@ pub mod desk_mode {
             u.send(
                 u.class("survarium.controls.Message")?,
                 "showMessage",
-                &[
-                    u.text("ok"),
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("st_srp_desk_refused")],
-                    )?,
-                ],
+                &[u.text("ok"), u.word("st_srp_desk_refused")],
             )?;
         }
         Ok(Undefined)

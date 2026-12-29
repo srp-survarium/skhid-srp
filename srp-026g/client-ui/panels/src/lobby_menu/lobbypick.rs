@@ -47,14 +47,10 @@ pub mod lobby_window {
                 "setLabel",
                 &[
                     i,
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.at(
-                            u.get(u.class("survarium.lobbypick.LobbyWindow")?, "NAMES")?,
-                            i,
-                        )?],
-                    )?,
+                    u.translated(u.at(
+                        u.get(u.class("survarium.lobbypick.LobbyWindow")?, "NAMES")?,
+                        i,
+                    )?),
                 ],
             )?;
             i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
@@ -188,10 +184,10 @@ pub mod lobby_window {
             }
         }
         u.send(this, "build", &[pictures, Number(3.0)])?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[u.get(this, "labels")?, u.text("st_srp_lobby_title")],
+        u.watch_caption(
+            u.get(this, "labels")?,
+            u.text("st_srp_lobby_title"),
+            Caption::Callback,
         )?;
         u.send(this, "redraw", &[])?;
         Ok(Undefined)

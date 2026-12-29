@@ -223,6 +223,7 @@ pub(super) enum Pass {
 
 #[derive(Default)]
 pub(super) struct Store {
+    pub labels: labels::Labels,
     objects: Slots<Box<Node>>,
     strings: Slots<Rc<str>>,
     symbols: FxHashMap<Rc<str>, Text>,
@@ -352,6 +353,7 @@ impl Store {
                     .trace(&mut pending, &objects, &mut waiters);
             }
         }
+        self.labels.trace(&mut pending);
         pending.extend(self.classes.values());
         pending.extend(self.patterns.values());
         while let Some(value) = pending.pop() {
@@ -372,6 +374,7 @@ impl Store {
                 _ => {}
             }
         }
+        self.labels.sweep(&objects, &mut strings);
         self.objects.sweep(pass, &objects, drop);
 
         // Remove weak callbacks and keys before the slot can be reused.

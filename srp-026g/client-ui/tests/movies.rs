@@ -1723,6 +1723,44 @@ fn login_keyboard() {
     // Obtain the text control's position from the actual layout.
     let mut preview = Stage::open(Movie::LoginMenu, bytes, size, Sink::default()).unwrap();
     tick(&mut preview);
+    // Language dictionaries may be replayed after controls have focus.
+    // The sign-in caption uses a callback, Exit a direct label binding.
+    let login = "root.login_input.text";
+    let name = "Гравець %2$s";
+    preview.set(login, name.into()).unwrap();
+    for (enter, exit, placeholder) in [
+        ("Play", "Exit", "Name"),
+        ("Play", "Exit", "Name"),
+        ("Wejdź", "Wyjdź", "Nazwa"),
+    ] {
+        let labels = [
+            ("login_label", enter),
+            ("exit", exit),
+            ("login_default_text", placeholder),
+            ("password_default_text", "Password"),
+        ];
+        preview
+            .invoke(
+                "root.set_localization_data",
+                vec![Value::Object(
+                    labels
+                        .into_iter()
+                        .map(|(key, value)| (key.into(), value.into()))
+                        .collect(),
+                )],
+            )
+            .unwrap();
+        tick(&mut preview);
+        assert_eq!(
+            preview.get("root.sign_in_btn.label").unwrap(),
+            Value::from(enter.to_uppercase())
+        );
+        assert_eq!(
+            preview.get("root.exit_btn.label").unwrap(),
+            Value::from(exit)
+        );
+        assert_eq!(preview.get(login).unwrap(), Value::from(name));
+    }
     let (x, y) = point_at_login(&mut preview, "login_input");
     let (x, y) = (x as f32, y as f32);
     drop(preview);

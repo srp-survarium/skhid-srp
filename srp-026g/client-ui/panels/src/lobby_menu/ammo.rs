@@ -373,11 +373,7 @@ pub mod ammo_share_element {
                         u.record(&[(
                             "name",
                             u.add(&[
-                                u.send(
-                                    u.class("survarium.data.LocalizationData")?,
-                                    "getName",
-                                    &[u.get(item, "lockText")?],
-                                )?,
+                                u.translated(u.get(item, "lockText")?),
                                 u.text(" \""),
                                 u.send(
                                     this,
@@ -692,24 +688,12 @@ pub mod ammo_share_element {
             Flag(!u.get(this, "_data")?.missing()),
         )?;
         if u.truth(u.get(this, "background_tx")?) {
-            u.set(
-                u.get(this, "background_tx")?,
-                "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("ammo_label")],
-                )?,
-            )?;
+            u.set(u.get(this, "background_tx")?, "text", u.word("ammo_label"))?;
         }
         u.set(
             u.get(this, "textFieldEquipped")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("ammo_equipped_label")],
-            )?,
+            u.word("ammo_equipped_label"),
         )?;
         u.set(
             u.get(this, "lock")?,
@@ -2901,15 +2885,11 @@ pub mod ammo_slider {
                 "data",
                 u.record(&[(
                     "name",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[if u.equals(cursor_id, Number(10.0)) {
-                            u.text("add")
-                        } else {
-                            u.text("remove")
-                        }],
-                    )?,
+                    u.translated(if u.equals(cursor_id, Number(10.0)) {
+                        u.text("add")
+                    } else {
+                        u.text("remove")
+                    }),
                 )]),
             )?;
             u.send(u.get(this, "track")?, "invalidateData", &[])?;

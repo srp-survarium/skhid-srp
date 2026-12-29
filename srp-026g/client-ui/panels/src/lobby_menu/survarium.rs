@@ -263,11 +263,7 @@ pub mod util {
                         u.text("+")
                     }
                 },
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "format",
-                    &[unit, text],
-                )?,
+                u.formatted(&[unit, text])?,
             ),
             Kind::String,
         ))

@@ -652,11 +652,7 @@ pub mod paper_doll_base {
             u.set(
                 slot,
                 "label",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.at(u.get(this, "_slotLabels")?, i)?],
-                )?,
+                u.translated(u.at(u.get(this, "_slotLabels")?, i)?),
             )?;
             i = Number(f64::from(u.int(Number((u.number(i)) + 1.0)) as u32));
         }
@@ -702,10 +698,10 @@ pub mod paper_doll_base {
     fn config_ui(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         let mut slot: Value;
         u.base_send(this, "scaleform.clik.core.UIComponent", "configUI", &[])?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[u.get(this, "updateSlotLabels")?, u.text("sell")],
+        u.watch_caption(
+            u.get(this, "updateSlotLabels")?,
+            u.text("sell"),
+            Caption::Callback,
         )?;
         let mut i = Number(0.0);
 
@@ -739,11 +735,7 @@ pub mod paper_doll_base {
             u.set(
                 slot,
                 "label",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.at(u.get(this, "_slotLabels")?, i)?],
-                )?,
+                u.translated(u.at(u.get(this, "_slotLabels")?, i)?),
             )?;
             u.put(u.get(this, "_slots")?, i, slot)?;
             u.send(this, "handleSlotListeners", &[slot])?;
@@ -904,30 +896,14 @@ pub mod paper_doll_base {
             } else {
                 u.set(slot_renderer, "visible", Flag(true))?;
                 if u.compare(i, u.get(this, "_slotsN")?, Comparison::Greater) {
-                    u.set(
-                        slot_renderer,
-                        "label",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("pd_artifact")],
-                        )?,
-                    )?;
+                    u.set(slot_renderer, "label", u.word("pd_artifact"))?;
                     u.set(slot_renderer, "artifact", Flag(true))?;
                     if u.truth(u.get(slot_renderer, "data")?) {
                         u.send(slot_renderer, "dropSlot", &[])?;
                     }
                     u.set(slot_renderer, "enabled", Flag(false))?;
                 } else {
-                    u.set(
-                        slot_renderer,
-                        "label",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("filter_items")],
-                        )?,
-                    )?;
+                    u.set(slot_renderer, "label", u.word("filter_items"))?;
                     u.set(slot_renderer, "artifact", Flag(false))?;
                     u.set(slot_renderer, "enabled", Flag(true))?;
                 }

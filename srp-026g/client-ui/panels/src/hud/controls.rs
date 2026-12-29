@@ -7467,15 +7467,7 @@ pub mod player_row_menu {
                     "autoSize",
                     u.get(u.class("TextFieldAutoSize")?, "LEFT")?,
                 )?;
-                u.set(
-                    field,
-                    "text",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.get(entry, "key")?],
-                    )?,
-                )?;
+                u.set(field, "text", u.translated(u.get(entry, "key")?))?;
                 width = Number(u.number(u.send(
                     u.class("Math")?,
                     "max",

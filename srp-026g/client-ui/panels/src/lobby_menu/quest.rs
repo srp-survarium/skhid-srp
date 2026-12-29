@@ -43,16 +43,12 @@ pub mod quest_list {
             "defaultTextFormat",
             u.send(u.get(this, "textFieldLabel")?, "getTextFormat", &[])?,
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addTextField",
-            &[u.get(this, "textFieldLabel")?, u.text("quests")],
+        u.watch_caption(
+            u.get(this, "textFieldLabel")?,
+            u.text("quests"),
+            Caption::Text,
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[u.get(this, "onLocal")?, u.text("quests")],
-        )?;
+        u.watch_caption(u.get(this, "onLocal")?, u.text("quests"), Caption::Callback)?;
         u.set(u.get(this, "arrow")?, "mouseEnabled", Flag(false))?;
         u.send(
             u.get(this, "border")?,
@@ -98,15 +94,11 @@ pub mod quest_list {
             "data",
             u.record(&[(
                 "name",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[if u.truth(u.get(this, "_hidden")?) {
-                        u.text("show_quest_list")
-                    } else {
-                        u.text("hide_quest_list")
-                    }],
-                )?,
+                u.translated(if u.truth(u.get(this, "_hidden")?) {
+                    u.text("show_quest_list")
+                } else {
+                    u.text("hide_quest_list")
+                }),
             )]),
         )?;
         Ok(Undefined)

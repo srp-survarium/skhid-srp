@@ -2881,14 +2881,7 @@ pub mod lobby_chat {
                         menu_items,
                         "push",
                         &[u.record(&[
-                            (
-                                "name",
-                                u.send(
-                                    u.class("survarium.data.LocalizationData")?,
-                                    "getName",
-                                    &[u.text("add_to_friends")],
-                                )?,
-                            ),
+                            ("name", u.word("add_to_friends")),
                             ("click_function", u.get(this, "addToFriend")?),
                         ])],
                     )?;
@@ -2897,14 +2890,7 @@ pub mod lobby_chat {
                     menu_items,
                     "push",
                     &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("add_to_ignore")],
-                            )?,
-                        ),
+                        ("name", u.word("add_to_ignore")),
                         ("click_function", u.get(this, "addToIgnore")?),
                     ])],
                 )?;
@@ -2927,14 +2913,7 @@ pub mod lobby_chat {
                         menu_items,
                         "push",
                         &[u.record(&[
-                            (
-                                "name",
-                                u.send(
-                                    u.class("survarium.data.LocalizationData")?,
-                                    "getName",
-                                    &[u.text("send_message")],
-                                )?,
-                            ),
+                            ("name", u.word("send_message")),
                             ("click_function", u.get(this, "privateMessage")?),
                         ])],
                     )?;
@@ -2952,14 +2931,7 @@ pub mod lobby_chat {
                         menu_items,
                         "push",
                         &[u.record(&[
-                            (
-                                "name",
-                                u.send(
-                                    u.class("survarium.data.LocalizationData")?,
-                                    "getName",
-                                    &[u.text("invite_to_squad")],
-                                )?,
-                            ),
+                            ("name", u.word("invite_to_squad")),
                             ("click_function", u.get(this, "addToSquad")?),
                         ])],
                     )?;
@@ -2980,14 +2952,7 @@ pub mod lobby_chat {
                     claim_options,
                     "push",
                     &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("bot_or_cheater_claim")],
-                            )?,
-                        ),
+                        ("name", u.word("bot_or_cheater_claim")),
                         ("nickname", u.get(this, "_lastName")?),
                         ("click_function", u.get(this, "flagPlayer")?),
                         ("callBack", Flag(true)),
@@ -2999,14 +2964,7 @@ pub mod lobby_chat {
                     claim_options,
                     "push",
                     &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("swearing_claim")],
-                            )?,
-                        ),
+                        ("name", u.word("swearing_claim")),
                         ("nickname", u.get(this, "_lastName")?),
                         ("click_function", u.get(this, "flagPlayer")?),
                         ("callBack", Flag(true)),
@@ -3018,14 +2976,7 @@ pub mod lobby_chat {
                     claim_options,
                     "push",
                     &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("non_sport_behavior_claim")],
-                            )?,
-                        ),
+                        ("name", u.word("non_sport_behavior_claim")),
                         ("nickname", u.get(this, "_lastName")?),
                         ("click_function", u.get(this, "flagPlayer")?),
                         ("callBack", Flag(true)),
@@ -3037,14 +2988,7 @@ pub mod lobby_chat {
                     claim_options,
                     "push",
                     &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("account_trading_claim")],
-                            )?,
-                        ),
+                        ("name", u.word("account_trading_claim")),
                         ("nickname", u.get(this, "_lastName")?),
                         ("click_function", u.get(this, "flagPlayer")?),
                         ("callBack", Flag(true)),
@@ -3055,17 +2999,7 @@ pub mod lobby_chat {
                 u.send(
                     menu_items,
                     "push",
-                    &[u.record(&[
-                        (
-                            "name",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("claim_player")],
-                            )?,
-                        ),
-                        ("options", claim_options),
-                    ])],
+                    &[u.record(&[("name", u.word("claim_player")), ("options", claim_options)])],
                 )?;
                 u.send(
                     u.class("survarium.controls.SrvContextMenu")?,
@@ -4127,10 +4061,10 @@ pub mod lobby_chat_tab {
         u.base_send(this, "scaleform.clik.core.UIComponent", "configUI", &[])?;
         u.set(this, "focusable", Flag(true))?;
         u.set(u.get(this, "back")?, "focusTarget", this)?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[u.get(this, "onLocal")?, u.text("enter_chat_message")],
+        u.watch_caption(
+            u.get(this, "onLocal")?,
+            u.text("enter_chat_message"),
+            Caption::Callback,
         )?;
         u.set(this, "layoutData", Null)?;
         if u.truth(u.get(this, "labelTextField")?) {

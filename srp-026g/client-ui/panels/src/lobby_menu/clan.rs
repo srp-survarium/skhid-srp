@@ -123,16 +123,7 @@ pub mod clan_window {
         u.set(
             u.path(this, &["manageClanRenderer", "textFieldLabel"])?,
             "text",
-            u.add(&[
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("clan")],
-                )?,
-                u.text(" ["),
-                abbreviation,
-                u.text("]"),
-            ]),
+            u.add(&[u.word("clan"), u.text(" ["), abbreviation, u.text("]")]),
         )?;
         u.send(
             u.get(this, "createClanRenderer")?,
@@ -294,11 +285,7 @@ pub mod create_clan_window {
             u.get(this, "textFieldStatus")?,
             "text",
             u.add(&[
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("clan_players_ready")],
-                )?,
+                u.word("clan_players_ready"),
                 u.send(value, "toString", &[])?,
                 u.text("/"),
                 u.send(u.get(this, "_playersRequired")?, "toString", &[])?,
@@ -457,15 +444,11 @@ pub mod create_clan_window {
         u.set(
             u.get(this, "btnPayRegistration")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[if u.truth(u.path(this, &["textFieldPaid", "visible"])?) {
-                    u.text("clan_registration_paid")
-                } else {
-                    u.text("clan_buy_registration_button_label")
-                }],
-            )?,
+            u.translated(if u.truth(u.path(this, &["textFieldPaid", "visible"])?) {
+                u.text("clan_registration_paid")
+            } else {
+                u.text("clan_buy_registration_button_label")
+            }),
         )?;
         u.set(
             u.get(this, "textFieldCostValue")?,
@@ -727,10 +710,10 @@ pub mod create_clan_window {
                 Number((u.number(u.get(target_obj, "y")?)) - (1.0)),
             )?
         };
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[u.get(this, "onLocalization")?, u.text("clan_window_label")],
+        u.watch_caption(
+            u.get(this, "onLocalization")?,
+            u.text("clan_window_label"),
+            Caption::Callback,
         )?;
         u.send(
             u.get(this, "btnPayRegistration")?,
@@ -1171,57 +1154,33 @@ pub mod create_clan_window {
         u.set(
             u.get(this, "btnCancel")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_cancel_button_label")],
-            )?,
+            u.word("clan_cancel_button_label"),
         )?;
         u.set(
             u.get(this, "btnLeave")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_leave_button_label")],
-            )?,
+            u.word("clan_leave_button_label"),
         )?;
         u.set(
             u.get(this, "btnReserveClanName")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_reserve_name_button_label")],
-            )?,
+            u.word("clan_reserve_name_button_label"),
         )?;
         u.set(u.get(this, "textFieldLabel")?, "text", value)?;
         u.set(
             u.get(this, "textFieldClanName")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_name")],
-            )?,
+            u.word("clan_name"),
         )?;
         u.set(
             u.get(this, "textFieldAbbreviation")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_abbreviation")],
-            )?,
+            u.word("clan_abbreviation"),
         )?;
         u.set(
             u.get(this, "textFieldAbbreviationInfo")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_abbreviation_info")],
-            )?,
+            u.word("clan_abbreviation_info"),
         )?;
         u.set(u.get(this, "textFieldRegister")?, "multiline", Flag(true))?;
         u.send(
@@ -1232,74 +1191,42 @@ pub mod create_clan_window {
         u.set(
             u.get(this, "textFieldRegister")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_registration_cost")],
-            )?,
+            u.word("clan_registration_cost"),
         )?;
         u.set(
             u.get(this, "textFieldInfo1")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_creation_info_label")],
-            )?,
+            u.word("clan_creation_info_label"),
         )?;
         u.set(
             u.get(this, "textFieldInfo2")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_creation_info_description")],
-            )?,
+            u.word("clan_creation_info_description"),
         )?;
         u.set(
             u.get(this, "btnInvitePlayer")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_invite_player_button_label")],
-            )?,
+            u.word("clan_invite_player_button_label"),
         )?;
         u.set(
             u.get(this, "textInputClanName")?,
             "defaultText",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_name_default_text")],
-            )?,
+            u.word("clan_name_default_text"),
         )?;
         u.set(
             u.get(this, "textInputClanAbbreviation")?,
             "defaultText",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_abbreviation_default_text")],
-            )?,
+            u.word("clan_abbreviation_default_text"),
         )?;
         u.set(
             u.get(this, "btnAccept")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_accept_button_label")],
-            )?,
+            u.word("clan_accept_button_label"),
         )?;
         u.set(
             u.get(this, "btnCancel")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_cancel_button_label")],
-            )?,
+            u.word("clan_cancel_button_label"),
         )?;
         Ok(Undefined)
     }
@@ -1448,20 +1375,12 @@ pub mod manage_clan_window {
             u.path(this, &["clanManage", "textFieldPlayers"])?,
             "text",
             u.add(&[
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("clan_players_list_availabe_prefix")],
-                )?,
+                u.word("clan_players_list_availabe_prefix"),
                 u.string(players_l),
                 u.text("/"),
                 u.string(players),
                 u.text(" "),
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("clan_players_list_availabe_postfix")],
-                )?,
+                u.word("clan_players_list_availabe_postfix"),
             ]),
         )?;
         Ok(Undefined)
@@ -1481,17 +1400,9 @@ pub mod manage_clan_window {
             u.path(this, &["clanManage", "btnLeaveClan"])?,
             "label",
             if u.truth(is_admin) {
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("btn_disband_clan_label")],
-                )?
+                u.word("btn_disband_clan_label")
             } else {
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("btn_leave_clan_label")],
-                )?
+                u.word("btn_leave_clan_label")
             },
         )?;
         if u.truth(u.send(
@@ -1633,11 +1544,7 @@ pub mod manage_clan_window {
                 u.set(
                     rank_data,
                     "name",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.plus(u.text("clan_rank_"), u.get(rank_data, "name")?)],
-                    )?,
+                    u.translated(u.plus(u.text("clan_rank_"), u.get(rank_data, "name")?)),
                 )?;
             }
             i = Number(f64::from(u.int(Number((u.number(i)) + 1.0)) as u32));
@@ -1737,10 +1644,10 @@ pub mod manage_clan_window {
     fn config_ui(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         u.base_send(this, "scaleform.clik.core.UIComponent", "configUI", &[])?;
         u.set(u.get(this, "clanSettings")?, "visible", Flag(false))?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[u.get(this, "onLocalization")?, u.text("clan_manage_label")],
+        u.watch_caption(
+            u.get(this, "onLocalization")?,
+            u.text("clan_manage_label"),
+            Caption::Callback,
         )?;
         u.set(
             u.path(this, &["clanSettings", "rankName"])?,
@@ -2357,15 +2264,7 @@ pub mod manage_clan_window {
         u.set(rank_name, "enabled", Flag(true))?;
         u.send(rank_name, "validateNow", &[])?;
         u.set(u.get(this, "stage")?, "focus", rank_name)?;
-        u.set(
-            rank_name,
-            "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("enter_rank_name")],
-            )?,
-        )?;
+        u.set(rank_name, "text", u.word("enter_rank_name"))?;
         u.send(rank_name, "validateNow", &[])?;
         u.send(this, "onRankNameChange", &[])?;
         u.send(
@@ -2475,14 +2374,7 @@ pub mod manage_clan_window {
             if u.truth(test) {
                 test
             } else {
-                Flag(u.equals(
-                    new_rank_name,
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("enter_rank_name")],
-                    )?,
-                ))
+                Flag(u.equals(new_rank_name, u.word("enter_rank_name")))
             }
         }));
         if u.truth(failed_rank_name) {
@@ -2545,155 +2437,87 @@ pub mod manage_clan_window {
         u.set(
             u.path(this, &["clanManage", "btnRankUp"])?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("btn_rank_up_clan_memeber_label")],
-            )?,
+            u.word("btn_rank_up_clan_memeber_label"),
         )?;
         u.set(
             u.path(this, &["clanManage", "btnRankDown"])?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("btn_rank_down_clan_memeber_label")],
-            )?,
+            u.word("btn_rank_down_clan_memeber_label"),
         )?;
         u.set(
             u.path(this, &["clanManage", "btnKickMember"])?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("btn_kick_clan_memeber_label")],
-            )?,
+            u.word("btn_kick_clan_memeber_label"),
         )?;
         u.set(
             u.path(this, &["clanManage", "btnInviteMember"])?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("btn_invite_clan_memeber_label")],
-            )?,
+            u.word("btn_invite_clan_memeber_label"),
         )?;
         u.set(
             u.get(this, "textFieldClanLevelLabel")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_level_label")],
-            )?,
+            u.word("clan_level_label"),
         )?;
         u.set(
             u.get(this, "textDailyMessage")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("daily_message_label")],
-            )?,
+            u.word("daily_message_label"),
         )?;
         u.set(
             u.path(this, &["clanManage", "textFieldRank"])?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_players_rank_label")],
-            )?,
+            u.word("clan_players_rank_label"),
         )?;
         u.set(
             u.path(this, &["clanManage", "textFieldLevel"])?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_players_level_label")],
-            )?,
+            u.word("clan_players_level_label"),
         )?;
         u.set(
             u.path(this, &["clanManage", "textFieldName"])?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_players_name_label")],
-            )?,
+            u.word("clan_players_name_label"),
         )?;
         u.set(
             u.path(this, &["clanManage", "textFieldStatus"])?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_players_status_label")],
-            )?,
+            u.word("clan_players_status_label"),
         )?;
         u.set(
             u.path(this, &["clanSettings", "btnAddRank"])?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("btn_add_rank_label")],
-            )?,
+            u.word("btn_add_rank_label"),
         )?;
         u.set(
             u.path(this, &["clanSettings", "btnDeleteRank"])?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("btn_remove_rank_label")],
-            )?,
+            u.word("btn_remove_rank_label"),
         )?;
         u.set(
             u.path(this, &["clanSettings", "checkBoxInviteRight"])?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("checkbox_clan_invite_permission")],
-            )?,
+            u.word("checkbox_clan_invite_permission"),
         )?;
         u.set(
             u.path(this, &["clanSettings", "checkBoxKickRight"])?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("checkbox_clan_member_kick_permission")],
-            )?,
+            u.word("checkbox_clan_member_kick_permission"),
         )?;
         u.set(
             u.path(this, &["clanSettings", "checkBoxChangeRankRight"])?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("checkbox_clan_change_rank_permission")],
-            )?,
+            u.word("checkbox_clan_change_rank_permission"),
         )?;
         u.set(
             u.path(this, &["clanSettings", "checkBoxDailyMessageRight"])?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("checkbox_clan_daily_message_permission")],
-            )?,
+            u.word("checkbox_clan_daily_message_permission"),
         )?;
         u.set(
             u.path(this, &["clanSettings", "checkBoxBattleCommanderRight"])?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("checkbox_battle_commander_permission")],
-            )?,
+            u.word("checkbox_battle_commander_permission"),
         )?;
         {
             let target_obj = u.get(this, "mainTabBar")?;
@@ -2708,18 +2532,7 @@ pub mod manage_clan_window {
             "dataProvider",
             u.construct(
                 u.class("scaleform.clik.data.DataProvider")?,
-                &[u.list(&[
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("clan_control_tab")],
-                    )?,
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("clan_options_tab")],
-                    )?,
-                ])],
+                &[u.list(&[u.word("clan_control_tab"), u.word("clan_options_tab")])],
             )?,
         )?;
         u.set(u.get(this, "mainTabBar")?, "selectedIndex", Number(0.0))?;
@@ -2847,17 +2660,9 @@ pub mod tournament_window {
             u.get(this, "btnDisbandTeam")?,
             "label",
             if u.truth(u.get(this, "_isAdmin")?) {
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("btn_disband_clan_team")],
-                )?
+                u.word("btn_disband_clan_team")
             } else {
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("btn_leave_clan_team")],
-                )?
+                u.word("btn_leave_clan_team")
             },
         )?;
         u.send(
@@ -2929,11 +2734,7 @@ pub mod tournament_window {
         u.set(
             u.get(this, "btnBecomeCommander")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("btn_become_commander")],
-            )?,
+            u.word("btn_become_commander"),
         )?;
         u.set(u.get(this, "btnLeaveJoin")?, "enabled", Flag(true))?;
         if u.truth(u.get(u.class("survarium.controls.PlayerInfo")?, "isTeamCommander")?) {
@@ -2941,11 +2742,7 @@ pub mod tournament_window {
                 u.set(
                     u.get(this, "btnLeaveJoin")?,
                     "label",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("btn_create_clan_team")],
-                    )?,
+                    u.word("btn_create_clan_team"),
                 )?;
             } else if !(u.truth(u.get(this, "_inTeam")?)) {
                 u.set(
@@ -2958,21 +2755,13 @@ pub mod tournament_window {
                 u.set(
                     u.get(this, "btnLeaveJoin")?,
                     "label",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("btn_join_team")],
-                    )?,
+                    u.word("btn_join_team"),
                 )?;
             } else {
                 u.set(
                     u.get(this, "btnLeaveJoin")?,
                     "label",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("btn_leave_clan_team")],
-                    )?,
+                    u.word("btn_leave_clan_team"),
                 )?;
             }
         } else if !(u.truth(u.get(this, "_inTeam")?)) {
@@ -2984,21 +2773,13 @@ pub mod tournament_window {
             u.set(
                 u.get(this, "btnLeaveJoin")?,
                 "label",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("btn_join_team")],
-                )?,
+                u.word("btn_join_team"),
             )?;
         } else {
             u.set(
                 u.get(this, "btnLeaveJoin")?,
                 "label",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("btn_leave_clan_team")],
-                )?,
+                u.word("btn_leave_clan_team"),
             )?;
         }
         u.send(u.get(this, "btnLeaveJoin")?, "validateNow", &[])?;
@@ -3121,14 +2902,10 @@ pub mod tournament_window {
                     separator = u.record(&[
                         (
                             "status_text",
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.at(
-                                    u.get(this, "_statusLabels")?,
-                                    u.get(u.at(players, i)?, "status")?,
-                                )?],
-                            )?,
+                            u.translated(u.at(
+                                u.get(this, "_statusLabels")?,
+                                u.get(u.at(players, i)?, "status")?,
+                            )?),
                         ),
                         ("isSeparator", Flag(true)),
                         ("status", Number(-1.0)),
@@ -3215,11 +2992,7 @@ pub mod tournament_window {
         u.set(
             u.get(this, "textFieldLabel")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("clan_team_window_label")],
-            )?,
+            u.word("clan_team_window_label"),
         )?;
         u.set(
             u.get(this, "icon")?,
@@ -3239,13 +3012,10 @@ pub mod tournament_window {
                     - (2.0),
             ),
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addButton",
-            &[
-                u.get(this, "btnAddPlayer")?,
-                u.text("btn_clan_team_invite_memeber"),
-            ],
+        u.watch_caption(
+            u.get(this, "btnAddPlayer")?,
+            u.text("btn_clan_team_invite_memeber"),
+            Caption::Button,
         )?;
         Ok(Undefined)
     }
@@ -3258,21 +3028,13 @@ pub mod tournament_window {
     fn on_btn_leave_join(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         if u.equals(
             u.path(this, &["btnLeaveJoin", "label"])?,
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("btn_create_clan_team")],
-            )?,
+            u.word("btn_create_clan_team"),
         ) {
             u.send(this, "createClanTeam", &[])?;
         }
         if u.equals(
             u.path(this, &["btnLeaveJoin", "label"])?,
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("btn_join_team")],
-            )?,
+            u.word("btn_join_team"),
         ) {
             u.send(
                 u.class("ExternalInterface")?,
@@ -3282,11 +3044,7 @@ pub mod tournament_window {
         }
         if u.equals(
             u.path(this, &["btnLeaveJoin", "label"])?,
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("btn_leave_clan_team")],
-            )?,
+            u.word("btn_leave_clan_team"),
         ) {
             u.send(
                 u.class("ExternalInterface")?,
@@ -3400,14 +3158,7 @@ pub mod tournament_window {
                 menu_items,
                 "push",
                 &[u.record(&[
-                    (
-                        "name",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("oust_commander")],
-                        )?,
-                    ),
+                    ("name", u.word("oust_commander")),
                     ("click_function", u.get(this, "oustCommander")?),
                 ])],
             )?;
@@ -3419,14 +3170,7 @@ pub mod tournament_window {
                 menu_items,
                 "push",
                 &[u.record(&[
-                    (
-                        "name",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("move_to_reserve")],
-                        )?,
-                    ),
+                    ("name", u.word("move_to_reserve")),
                     ("click_function", u.get(this, "moveToReserve")?),
                 ])],
             )?;
@@ -3434,14 +3178,7 @@ pub mod tournament_window {
                 menu_items,
                 "push",
                 &[u.record(&[
-                    (
-                        "name",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("remove_from_team")],
-                        )?,
-                    ),
+                    ("name", u.word("remove_from_team")),
                     ("click_function", u.get(this, "removeFromTeam")?),
                 ])],
             )?;
@@ -3453,14 +3190,7 @@ pub mod tournament_window {
                 menu_items,
                 "push",
                 &[u.record(&[
-                    (
-                        "name",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("move_to_team")],
-                        )?,
-                    ),
+                    ("name", u.word("move_to_team")),
                     ("click_function", u.get(this, "moveToTeam")?),
                 ])],
             )?;
@@ -3468,14 +3198,7 @@ pub mod tournament_window {
                 menu_items,
                 "push",
                 &[u.record(&[
-                    (
-                        "name",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("remove_from_team")],
-                        )?,
-                    ),
+                    ("name", u.word("remove_from_team")),
                     ("click_function", u.get(this, "removeFromTeam")?),
                 ])],
             )?;
@@ -3487,14 +3210,7 @@ pub mod tournament_window {
                 menu_items,
                 "push",
                 &[u.record(&[
-                    (
-                        "name",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("move_to_reserve")],
-                        )?,
-                    ),
+                    ("name", u.word("move_to_reserve")),
                     ("click_function", u.get(this, "moveToReserve")?),
                 ])],
             )?;
@@ -3751,37 +3467,18 @@ pub mod tournament_window {
         let message_data = u.record(&[
             (
                 "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[
-                        if u.truth(
-                            u.get(u.class("survarium.clan.TournamentWindow")?, "_isCommander")?,
-                        ) {
-                            u.text("clan_window_close_message_commander")
-                        } else {
-                            u.text("clan_window_close_message")
-                        },
-                    ],
-                )?,
+                u.translated(
+                    if u.truth(u.get(u.class("survarium.clan.TournamentWindow")?, "_isCommander")?)
+                    {
+                        u.text("clan_window_close_message_commander")
+                    } else {
+                        u.text("clan_window_close_message")
+                    },
+                ),
             ),
             ("onYes", u.get(this, "closeWindow")?),
-            (
-                "label_ok",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("ok")],
-                )?,
-            ),
-            (
-                "label_cancel",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("cancel")],
-                )?,
-            ),
+            ("label_ok", u.word("ok")),
+            ("label_cancel", u.word("cancel")),
         ]);
         u.send(
             u.class("survarium.controls.Message")?,

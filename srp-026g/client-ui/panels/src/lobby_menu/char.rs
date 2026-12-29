@@ -349,28 +349,17 @@ pub mod char_window {
                 )?,
             )?,
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addTextField",
-            &[
-                u.get(this, "point_available")?,
-                if u.truth(u.get(this, "_others")?) {
-                    u.text("st_srp_points_spent")
-                } else {
-                    u.text("points_aviable")
-                },
-            ],
+        u.watch_caption(
+            u.get(this, "point_available")?,
+            if u.truth(u.get(this, "_others")?) {
+                u.text("st_srp_points_spent")
+            } else {
+                u.text("points_aviable")
+            },
+            Caption::Text,
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addTextField",
-            &[u.get(this, "label")?, u.text("abilities")],
-        )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[u.get(this, "onLocal")?, u.text("reroll")],
-        )?;
+        u.watch_caption(u.get(this, "label")?, u.text("abilities"), Caption::Text)?;
+        u.watch_caption(u.get(this, "onLocal")?, u.text("reroll"), Caption::Callback)?;
         u.set(
             u.get(this, "btn_reroll")?,
             "tooltipRendererName",
@@ -535,28 +524,12 @@ pub mod char_window {
         u.set(
             u.get(this, "btn_set")?,
             "label",
-            u.send(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("confirm")],
-                )?,
-                "toUpperCase",
-                &[],
-            )?,
+            u.send(u.word("confirm"), "toUpperCase", &[])?,
         )?;
         u.set(
             u.get(this, "btn_cancel")?,
             "label",
-            u.send(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("cancel")],
-                )?,
-                "toUpperCase",
-                &[],
-            )?,
+            u.send(u.word("cancel"), "toUpperCase", &[])?,
         )?;
         u.send(this, "drawBuildTabs", &[])?;
         u.send(this, "drawSetPoints", &[])?;
@@ -981,15 +954,7 @@ pub mod char_window {
                 u.send(
                     u.send(
                         u.send(
-                            u.send(
-                                u.send(
-                                    u.class("survarium.data.LocalizationData")?,
-                                    "getName",
-                                    &[u.text("st_srp_skill_build_tip")],
-                                )?,
-                                "split",
-                                &[u.text("%1$s")],
-                            )?,
+                            u.send(u.word("st_srp_skill_build_tip"), "split", &[u.text("%1$s")])?,
                             "join",
                             &[u.string(u.plus(i, Number(1.0)))],
                         )?,
@@ -1772,22 +1737,10 @@ pub mod char_window {
             "setTip",
             if !pool.missing() {
                 u.add(&[
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.get(pool, "set")?],
-                    )?,
+                    u.translated(u.get(pool, "set")?),
                     u.text(": "),
                     u.send(
-                        u.send(
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("st_srp_set_points_tip")],
-                            )?,
-                            "split",
-                            &[u.text("%s")],
-                        )?,
+                        u.send(u.word("st_srp_set_points_tip"), "split", &[u.text("%s")])?,
                         "join",
                         &[u.send(u.class("survarium.char.CharWindow")?, "kitsText", &[pool])?],
                     )?,
@@ -1938,14 +1891,7 @@ pub mod char_window {
             u.int(Number(f64::from(u.int(u.get(pool, "kits")?)))),
         ));
         if u.equals(Number(f64::from(u.int(kits) & 7_i32)), Number(7.0)) {
-            return Ok(u.coerce(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("st_srp_set_points_all_kits")],
-                )?,
-                Kind::String,
-            ));
+            return Ok(u.coerce(u.word("st_srp_set_points_all_kits"), Kind::String));
         }
         let numbers = u.list(&[]);
         let mut k = Number(0.0);
@@ -1960,15 +1906,7 @@ pub mod char_window {
         }
         Ok(u.coerce(
             u.send(
-                u.send(
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("st_srp_set_points_kits")],
-                    )?,
-                    "split",
-                    &[u.text("%s")],
-                )?,
+                u.send(u.word("st_srp_set_points_kits"), "split", &[u.text("%s")])?,
                 "join",
                 &[u.send(numbers, "join", &[u.text(", ")])?],
             )?,
@@ -2111,11 +2049,7 @@ pub mod char_window {
         u.set(
             u.get(this, "_setLabel")?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("st_srp_set_points")],
-            )?,
+            u.word("st_srp_set_points"),
         )?;
         let number = u.get(this, "point_available_value")?;
         let words = u.get(this, "point_available")?;
@@ -2268,11 +2202,7 @@ pub mod char_window {
             u.record(&[(
                 "name",
                 u.add(&[
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.get(pool, "set")?],
-                    )?,
+                    u.translated(u.get(pool, "set")?),
                     u.text(": "),
                     u.send(u.class("survarium.char.CharWindow")?, "kitsText", &[pool])?,
                 ]),

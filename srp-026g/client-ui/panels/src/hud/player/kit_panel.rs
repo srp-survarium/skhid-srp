@@ -358,11 +358,7 @@ impl<'a> PanelView<'a> {
 
     fn translated(&self, key: Name) -> Reply {
         let u = self.u;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "getName",
-            &[u.text(key)],
-        )
+        Ok(u.translated(u.text(key)))
     }
 
     fn weapon(&self, cell: Cell, item: Option<Value>) -> Reply<()> {

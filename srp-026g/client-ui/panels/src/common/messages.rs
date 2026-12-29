@@ -21,28 +21,12 @@ pub mod message_accept {
         u.set(
             u.get(this, "btnAccept")?,
             "label",
-            u.send(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("ok")],
-                )?,
-                "toUpperCase",
-                &[],
-            )?,
+            u.send(u.word("ok"), "toUpperCase", &[])?,
         )?;
         u.set(
             u.get(this, "btnCancel")?,
             "label",
-            u.send(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("cancel")],
-                )?,
-                "toUpperCase",
-                &[],
-            )?,
+            u.send(u.word("cancel"), "toUpperCase", &[])?,
         )?;
         u.base_send(
             this,

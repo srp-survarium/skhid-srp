@@ -81,11 +81,7 @@ pub mod ammo_details {
             if unit.missing() {
                 number
             } else {
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "format",
-                    &[unit, number],
-                )?
+                u.formatted(&[unit, number])?
             },
             Kind::String,
         ))
@@ -105,14 +101,7 @@ pub mod ammo_details {
         )?;
         let result = u.list(&[u.record(&[
             ("kind", u.text("heading")),
-            (
-                "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("st_srp_ammo_stats")],
-                )?,
-            ),
+            ("text", u.word("st_srp_ammo_stats")),
         ])]);
         {
             let iteration_values = u.get(u.class("survarium.item.AmmoDetails")?, "ROWS")?;
@@ -2833,15 +2822,7 @@ pub mod item_factory {
                 u.set(item, "name", u.text(""))?;
                 u.set(item, "isStack", Flag(true))?;
                 u.set(item, "superCategory", Number(4.0))?;
-                u.set(
-                    item,
-                    "tipText",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("experience")],
-                    )?,
-                )?;
+                u.set(item, "tipText", u.word("experience"))?;
                 u.set(reward, "data", item)?;
             }
             i = Number(f64::from(u.int(Number((u.number(i)) + 1.0)) as u32));
@@ -2859,11 +2840,7 @@ pub mod item_factory {
                     "styledChar",
                     &[
                         u.add(&[
-                            u.send(
-                                u.class("survarium.data.LocalizationData")?,
-                                "getName",
-                                &[u.text("equipment_level")],
-                            )?,
+                            u.word("equipment_level"),
                             u.text(" - "),
                             u.send(u.get(item, "equipmentLevel")?, "toString", &[])?,
                         ]),
@@ -2887,31 +2864,13 @@ pub mod item_factory {
                     u.send(
                         u.class("survarium.Util")?,
                         "styledChar",
-                        &[
-                            u.plus(
-                                u.send(
-                                    u.class("survarium.data.LocalizationData")?,
-                                    "getName",
-                                    &[u.text("modified")],
-                                )?,
-                                u.text("\x0a"),
-                            ),
-                            u.text("green"),
-                        ],
+                        &[u.plus(u.word("modified"), u.text("\x0a")), u.text("green")],
                     )?
                 } else {
                     u.text("")
                 },
                 if u.truth(u.get(item, "ammoText")?) {
-                    u.add(&[
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("ammo")],
-                        )?,
-                        u.text(":\x0a"),
-                        u.get(item, "ammoText")?,
-                    ])
+                    u.add(&[u.word("ammo"), u.text(":\x0a"), u.get(item, "ammoText")?])
                 } else {
                     u.text("")
                 },
@@ -5232,14 +5191,7 @@ pub mod modification_rolls {
                             u.get(row, "prop")?,
                             Number(f64::from(u.int(u.get(prop, "prop_id")?))),
                         ) {
-                            text = u.coerce(
-                                u.send(
-                                    u.class("survarium.data.LocalizationData")?,
-                                    "getName",
-                                    &[u.get(row, "tip")?],
-                                )?,
-                                Kind::String,
-                            );
+                            text = u.coerce(u.translated(u.get(row, "tip")?), Kind::String);
                             if u.compare(
                                 u.send(texts, "indexOf", &[text])?,
                                 Number(0.0),
@@ -5640,23 +5592,11 @@ pub mod pierce_line {
     fn text(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
         let pierce = Value::arg(args, 0);
         Ok(u.coerce(
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "format",
-                &[
-                    u.text("st_srp_pierce_value"),
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.get(pierce, "key")?],
-                    )?,
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "format",
-                        &[u.text("st_srp_unit_percent"), u.get(pierce, "percent")?],
-                    )?,
-                ],
-            )?,
+            u.formatted(&[
+                u.text("st_srp_pierce_value"),
+                u.translated(u.get(pierce, "key")?),
+                u.formatted(&[u.text("st_srp_unit_percent"), u.get(pierce, "percent")?])?,
+            ])?,
             Kind::String,
         ))
     }
@@ -5927,11 +5867,7 @@ pub mod possible_modifiers {
         u.set(
             u.path(this, &["_heading", "textField"])?,
             "text",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("st_srp_possible_modifiers")],
-            )?,
+            u.word("st_srp_possible_modifiers"),
         )?;
         u.set(this, "alpha", Number(1.0))?;
         u.send(this, "place", &[])?;
@@ -7515,24 +7451,13 @@ pub mod weapon_details {
             &[u.record(&[
                 ("kind", u.text("stat")),
                 ("id", id),
-                (
-                    "label",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[key],
-                    )?,
-                ),
+                ("label", u.translated(key)),
                 (
                     "value",
                     if unit.missing() {
                         text
                     } else {
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "format",
-                            &[unit, text],
-                        )?
+                        u.formatted(&[unit, text])?
                     },
                 ),
                 (
@@ -7566,14 +7491,7 @@ pub mod weapon_details {
         let result = Value::arg(args, 0);
         let other = Value::arg(args, 1);
 
-        let label = u.coerce(
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("st_srp_weapon_chamber")],
-            )?,
-            Kind::String,
-        );
+        let label = u.coerce(u.word("st_srp_weapon_chamber"), Kind::String);
         if !(u.truth(u.send(
             this,
             "has",
@@ -7626,32 +7544,28 @@ pub mod weapon_details {
             )?
         }));
         let value = u.coerce(
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "format",
-                &[
-                    u.text("st_srp_unit_seconds"),
-                    u.send(
-                        this,
-                        "shown",
-                        &[
-                            before,
-                            u.at(
+            u.formatted(&[
+                u.text("st_srp_unit_seconds"),
+                u.send(
+                    this,
+                    "shown",
+                    &[
+                        before,
+                        u.at(
+                            u.get(this, "values")?,
+                            u.get(u.class("survarium.item.WeaponDetails")?, "CHAMBER")?,
+                        )?,
+                        u.send(
+                            u.class("survarium.item.WeaponDetails")?,
+                            "decimals",
+                            &[u.at(
                                 u.get(this, "values")?,
                                 u.get(u.class("survarium.item.WeaponDetails")?, "CHAMBER")?,
-                            )?,
-                            u.send(
-                                u.class("survarium.item.WeaponDetails")?,
-                                "decimals",
-                                &[u.at(
-                                    u.get(this, "values")?,
-                                    u.get(u.class("survarium.item.WeaponDetails")?, "CHAMBER")?,
-                                )?],
-                            )?,
-                        ],
-                    )?,
-                ],
-            )?,
+                            )?],
+                        )?,
+                    ],
+                )?,
+            ])?,
             Kind::String,
         );
         u.send(
@@ -7784,18 +7698,14 @@ pub mod weapon_details {
     fn round_stats_callback_9(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
         let round = Value::arg(args, 0);
         Ok(u.coerce(
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "format",
-                &[
-                    u.text("st_srp_unit_mps"),
-                    u.send(
-                        u.class("survarium.Util")?,
-                        "fixed",
-                        &[u.get(round, "speed")?, Number(0.0)],
-                    )?,
-                ],
-            )?,
+            u.formatted(&[
+                u.text("st_srp_unit_mps"),
+                u.send(
+                    u.class("survarium.Util")?,
+                    "fixed",
+                    &[u.get(round, "speed")?, Number(0.0)],
+                )?,
+            ])?,
             Kind::String,
         ))
     }
@@ -7871,22 +7781,14 @@ pub mod weapon_details {
             ]),
             u.list(&[
                 u.get(u.class("survarium.item.WeaponDetails")?, "SPEED")?,
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("st_srp_inv_bullet_speed")],
-                )?,
+                u.word("st_srp_inv_bullet_speed"),
                 u.bind(scope, round_stats_callback_8),
                 u.bind(scope, round_stats_callback_9),
                 u.bind(scope, round_stats_callback_10),
             ]),
             u.list(&[
                 Number(174.0),
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("st_srp_inv_material_pierce")],
-                )?,
+                u.word("st_srp_inv_material_pierce"),
                 u.bind(scope, round_stats_callback_11),
                 u.bind(scope, round_stats_callback_12),
                 u.bind(scope, round_stats_callback_13),
@@ -7982,14 +7884,10 @@ pub mod weapon_details {
                 ))
             {
                 value = u.coerce(
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "format",
-                        &[
-                            u.text("st_srp_unit_percent"),
-                            u.path(round, &["pierce", "percent"])?,
-                        ],
-                    )?,
+                    u.formatted(&[
+                        u.text("st_srp_unit_percent"),
+                        u.path(round, &["pierce", "percent"])?,
+                    ])?,
                     Kind::String,
                 );
             }
@@ -8134,14 +8032,7 @@ pub mod weapon_details {
             &[
                 result,
                 u.plus(u.at(stat, Number(0.0))?, u.text("/buckshot")),
-                u.plus(
-                    u.text("• "),
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("st_srp_ammo_buckshot")],
-                    )?,
-                ),
+                u.plus(u.text("• "), u.word("st_srp_ammo_buckshot")),
                 stat,
                 u.send(
                     u.class("survarium.item.WeaponDetails")?,
@@ -8166,14 +8057,7 @@ pub mod weapon_details {
             &[
                 result,
                 u.plus(u.at(stat, Number(0.0))?, u.text("/slug")),
-                u.plus(
-                    u.text("• "),
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("st_srp_ammo_slug")],
-                    )?,
-                ),
+                u.plus(u.text("• "), u.word("st_srp_ammo_slug")),
                 stat,
                 u.send(
                     u.class("survarium.item.WeaponDetails")?,
@@ -8246,14 +8130,7 @@ pub mod weapon_details {
         let result = Value::arg(args, 0);
         let other = Value::arg(args, 1);
 
-        let label = u.coerce(
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("st_srp_weapon_shot_clear")],
-            )?,
-            Kind::String,
-        );
+        let label = u.coerce(u.word("st_srp_weapon_shot_clear"), Kind::String);
         if u.truth(u.builtin(Builtin::IsNan, &[u.get(this, "heard")?])?) {
             if (!other.missing())
                 && (!(u.truth(u.builtin(Builtin::IsNan, &[u.get(other, "heard")?])?)))
@@ -8287,18 +8164,14 @@ pub mod weapon_details {
                 ("label", label),
                 (
                     "value",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "format",
-                        &[
-                            u.text("st_srp_unit_meters"),
-                            u.send(
-                                this,
-                                "shown",
-                                &[u.get(this, "ownHeard")?, u.get(this, "heard")?, Number(0.0)],
-                            )?,
-                        ],
-                    )?,
+                    u.formatted(&[
+                        u.text("st_srp_unit_meters"),
+                        u.send(
+                            this,
+                            "shown",
+                            &[u.get(this, "ownHeard")?, u.get(this, "heard")?, Number(0.0)],
+                        )?,
+                    ])?,
                 ),
                 (
                     "verdict",
@@ -8356,14 +8229,7 @@ pub mod weapon_details {
                         "id",
                         u.get(u.class("survarium.item.WeaponDetails")?, "TACTICAL")?,
                     ),
-                    (
-                        "label",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("st_srp_weapon_reload_tactical")],
-                        )?,
-                    ),
+                    ("label", u.word("st_srp_weapon_reload_tactical")),
                     ("value", u.text("-")),
                     ("comparison", u.record(&[("kind", u.text("neutral"))])),
                 ])],
@@ -8489,14 +8355,7 @@ pub mod weapon_details {
             &[u.record(&[
                 ("kind", u.text("stat")),
                 ("id", id),
-                (
-                    "label",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[key],
-                    )?,
-                ),
+                ("label", u.translated(key)),
                 ("value", value),
                 ("verdict", verdict),
                 ("comparison", comparison),
@@ -8519,14 +8378,7 @@ pub mod weapon_details {
             &[u.record(&[
                 ("kind", u.text("stat")),
                 ("id", id),
-                (
-                    "label",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[key],
-                    )?,
-                ),
+                ("label", u.translated(key)),
                 (
                     "value",
                     u.send(
@@ -8754,14 +8606,7 @@ pub mod weapon_details {
 
         let result = u.list(&[u.record(&[
             ("kind", u.text("heading")),
-            (
-                "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("st_srp_weapon_stats")],
-                )?,
-            ),
+            ("text", u.word("st_srp_weapon_stats")),
         ])]);
         u.send(
             this,
@@ -8851,14 +8696,7 @@ pub mod weapon_details {
                 "push",
                 &[u.record(&[
                     ("kind", u.text("hint")),
-                    (
-                        "text",
-                        u.send(
-                            u.class("survarium.data.LocalizationData")?,
-                            "getName",
-                            &[u.text("st_srp_weapon_shift_hint")],
-                        )?,
-                    ),
+                    ("text", u.word("st_srp_weapon_shift_hint")),
                 ])],
             )?;
             return Ok(result);
@@ -8933,14 +8771,7 @@ pub mod weapon_details {
             "push",
             &[u.record(&[
                 ("kind", u.text("heading")),
-                (
-                    "text",
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("st_srp_weapon_recoil_heading")],
-                    )?,
-                ),
+                ("text", u.word("st_srp_weapon_recoil_heading")),
             ])],
         )?;
         u.send(this, "recoil", &[result])?;

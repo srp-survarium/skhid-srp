@@ -68,10 +68,10 @@ pub mod lobby_game_load {
     }
 
     fn init_local(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addTextField",
-            &[u.get(this, "label_status")?, u.text("label_status")],
+        u.watch_caption(
+            u.get(this, "label_status")?,
+            u.text("label_status"),
+            Caption::Text,
         )?;
         Ok(Undefined)
     }
@@ -482,10 +482,10 @@ pub mod lobby_game_load {
             "smoothing",
             u.set(u.get(this, "_frontBottomImage")?, "smoothing", Flag(true))?,
         )?;
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[u.get(this, "initLocal")?, u.text("label_status")],
+        u.watch_caption(
+            u.get(this, "initLocal")?,
+            u.text("label_status"),
+            Caption::Callback,
         )?;
         u.send(
             this,
@@ -581,14 +581,7 @@ pub mod lobby_game_search {
         u.set(
             u.get(this, "textSearchLabel")?,
             "text",
-            u.plus(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("search_label")],
-                )?,
-                u.get(this, "_dots")?,
-            ),
+            u.plus(u.word("search_label"), u.get(this, "_dots")?),
         )?;
         if u.equals(u.path(this, &["_dots", "length"])?, Number(3.0)) {
             u.set(this, "_dots", u.text(""))?;
@@ -659,11 +652,7 @@ pub mod lobby_game_search {
                 u.get(this, "rangeLabel")?,
                 "text",
                 u.add(&[
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("search_range")],
-                    )?,
+                    u.word("search_range"),
                     u.text(":"),
                     u.send(min_level, "toString", &[])?,
                 ]),
@@ -687,11 +676,7 @@ pub mod lobby_game_search {
                 u.get(this, "rangeLabel")?,
                 "text",
                 u.add(&[
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("search_range")],
-                    )?,
+                    u.word("search_range"),
                     u.text(":"),
                     u.send(min_level, "toString", &[])?,
                     u.text("–"),
@@ -1298,10 +1283,10 @@ pub mod match_making_settings {
         u.send(this, "addBots", &[])?;
         // A newly opened menu may already have its dictionary. Registration
         // then calls initLocal immediately, so bind the children first.
-        u.send(
-            u.class("survarium.data.LocalizationData")?,
-            "addCallback",
-            &[u.get(this, "initLocal")?, u.text("label_status")],
+        u.watch_caption(
+            u.get(this, "initLocal")?,
+            u.text("label_status"),
+            Caption::Callback,
         )?;
         u.send(this, "updateLayout", &[])?;
         Ok(Undefined)
@@ -1494,51 +1479,23 @@ pub mod match_making_settings {
         u.set(
             u.get(this, "checkBoxPVP")?,
             "label",
-            u.send(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("match_settings_checkbox_PVP")],
-                )?,
-                "toUpperCase",
-                &[],
-            )?,
+            u.send(u.word("match_settings_checkbox_PVP"), "toUpperCase", &[])?,
         )?;
         u.set(
             u.get(this, "checkBoxClan")?,
             "label",
-            u.send(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("match_settings_clan_match")],
-                )?,
-                "toUpperCase",
-                &[],
-            )?,
+            u.send(u.word("match_settings_clan_match"), "toUpperCase", &[])?,
         )?;
         u.set(
             u.get(this, "checkBoxPVE")?,
             "label",
-            u.send(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("match_settings_checkbox_PVE")],
-                )?,
-                "toUpperCase",
-                &[],
-            )?,
+            u.send(u.word("match_settings_checkbox_PVE"), "toUpperCase", &[])?,
         )?;
         u.set(
             u.get(this, "checkBoxTrainingBattle")?,
             "label",
             u.send(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("match_settings_checkbox_training_match")],
-                )?,
+                u.word("match_settings_checkbox_training_match"),
                 "toUpperCase",
                 &[],
             )?,
@@ -1546,38 +1503,22 @@ pub mod match_making_settings {
         u.set(
             u.get(this, "checkBoxTournamentBattle")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("match_settings_checkbox_tournament_match")],
-            )?,
+            u.word("match_settings_checkbox_tournament_match"),
         )?;
         u.set(
             u.get(this, "checkBoxCharging")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("match_settings_checkbox_battery_charge")],
-            )?,
+            u.word("match_settings_checkbox_battery_charge"),
         )?;
         u.set(
             u.get(this, "checkBoxTeam")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("match_settings_checkbox_team_match")],
-            )?,
+            u.word("match_settings_checkbox_team_match"),
         )?;
         u.set(
             u.get(this, "checkBoxRankBattle")?,
             "label",
-            u.send(
-                u.class("survarium.data.LocalizationData")?,
-                "getName",
-                &[u.text("match_settings_checkbox_rank_match")],
-            )?,
+            u.word("match_settings_checkbox_rank_match"),
         )?;
         u.set(
             u.get(this, "checkBoxTrainingBattle")?,
@@ -1646,85 +1587,42 @@ pub mod match_making_settings {
         u.set(
             u.get(this, "checkBoxPVP")?,
             "data",
-            u.record(&[(
-                "name",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("match_settings_checkbox_PVP_hint")],
-                )?,
-            )]),
+            u.record(&[("name", u.word("match_settings_checkbox_PVP_hint"))]),
         )?;
         u.set(
             u.get(this, "checkBoxCharging")?,
             "data",
             u.record(&[(
                 "name",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("match_settings_checkbox_battery_charge_hint")],
-                )?,
+                u.word("match_settings_checkbox_battery_charge_hint"),
             )]),
         )?;
         u.set(
             u.get(this, "checkBoxTeam")?,
             "data",
-            u.record(&[(
-                "name",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("match_settings_checkbox_team_match_hint")],
-                )?,
-            )]),
+            u.record(&[("name", u.word("match_settings_checkbox_team_match_hint"))]),
         )?;
         u.set(
             u.get(this, "checkBoxPVE")?,
             "data",
-            u.record(&[(
-                "name",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("match_settings_checkbox_PVE_hint")],
-                )?,
-            )]),
+            u.record(&[("name", u.word("match_settings_checkbox_PVE_hint"))]),
         )?;
         u.set(
             u.get(this, "checkBoxClan")?,
             "data",
-            u.record(&[(
-                "name",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("match_settings_checkbox_clan_match_hint")],
-                )?,
-            )]),
+            u.record(&[("name", u.word("match_settings_checkbox_clan_match_hint"))]),
         )?;
         u.set(
             u.get(this, "checkBoxRankBattle")?,
             "data",
-            u.record(&[(
-                "name",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("match_settings_checkbox_rank_match_hint")],
-                )?,
-            )]),
+            u.record(&[("name", u.word("match_settings_checkbox_rank_match_hint"))]),
         )?;
         u.set(
             u.get(this, "checkBoxTournamentBattle")?,
             "data",
             u.record(&[(
                 "name",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("match_settings_checkbox_tournament_match_hint")],
-                )?,
+                u.word("match_settings_checkbox_tournament_match_hint"),
             )]),
         )?;
         u.set(
@@ -1732,11 +1630,7 @@ pub mod match_making_settings {
             "data",
             u.record(&[(
                 "name",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("match_settings_checkbox_training_match_hint")],
-                )?,
+                u.word("match_settings_checkbox_training_match_hint"),
             )]),
         )?;
         u.send(this, "updateBots", &[])?;
@@ -1765,36 +1659,17 @@ pub mod match_making_settings {
         let message_data = u.record(&[
             (
                 "text",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[
-                        if u.truth(u.get(u.class("survarium.controls.PlayerInfo")?, "isCommander")?)
-                        {
-                            u.text("clan_window_close_message_commander")
-                        } else {
-                            u.text("clan_window_close_message")
-                        },
-                    ],
-                )?,
+                u.translated(
+                    if u.truth(u.get(u.class("survarium.controls.PlayerInfo")?, "isCommander")?) {
+                        u.text("clan_window_close_message_commander")
+                    } else {
+                        u.text("clan_window_close_message")
+                    },
+                ),
             ),
             ("onYes", u.get(this, "closeWindow")?),
-            (
-                "label_ok",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("ok")],
-                )?,
-            ),
-            (
-                "label_cancel",
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("cancel")],
-                )?,
-            ),
+            ("label_ok", u.word("ok")),
+            ("label_cancel", u.word("cancel")),
         ]);
         u.send(
             u.class("survarium.controls.Message")?,
@@ -1932,27 +1807,12 @@ pub mod match_making_settings {
             )?))
         {
             allowed = Flag(false);
-            why = u.coerce(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("st_srp_pvb_off")],
-                )?,
-                Kind::String,
-            );
+            why = u.coerce(u.word("st_srp_pvb_off"), Kind::String);
         }
         u.set(
             u.get(this, "checkBoxBots")?,
             "label",
-            u.send(
-                u.send(
-                    u.class("survarium.data.LocalizationData")?,
-                    "getName",
-                    &[u.text("st_srp_pvb_title")],
-                )?,
-                "toUpperCase",
-                &[],
-            )?,
+            u.send(u.word("st_srp_pvb_title"), "toUpperCase", &[])?,
         )?;
         u.set(
             u.get(this, "checkBoxBots")?,
@@ -1962,11 +1822,7 @@ pub mod match_making_settings {
                 if !u.equals(why, u.text("")) {
                     why
                 } else {
-                    u.send(
-                        u.class("survarium.data.LocalizationData")?,
-                        "getName",
-                        &[u.text("st_srp_pvb_hint")],
-                    )?
+                    u.word("st_srp_pvb_hint")
                 },
             )]),
         )?;
