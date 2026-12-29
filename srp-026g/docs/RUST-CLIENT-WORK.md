@@ -21,7 +21,24 @@ what differs; the plan has the three Differences rows and the owner's word for t
 
 ### Checks
 
-CHECKS-OWN
+On f3bee7b233, each by `tools/check <name>`:
+
+- `patches-crate` passed (the patches' tests and Clippy for the game's i686).
+- `model-culling` passed (Unicorn, the original executable against the build):
+  - 780 queries through `select_models` in five scenes of 4 to 800 models, none differing; every
+    object's box and moved byte the same after every step but for the build's two differences,
+    which the check lets through only when the original took that path in that step: 40 moves out
+    of the tree's cube marked, 23 marks of a tree built again not made. It fails unless both were met.
+  - The game's own tree without a root and never initialized after each scene.
+  - One slot short of a full result vector: the vector filled, nothing written past it.
+  - An object that is not a render model's: the tree given back, the game's tree built from the
+    index's objects, 94 queries the game's, none differing.
+  - With the check on (the game's tree beside the index), 5,000 objects: no difference at all.
+- Instructions of the scene's own calls, original against build: 5.19 M and 2.31 M (40 models),
+  17.5 M and 5.39 M (300), 14.7 M and 4.71 M (800). In the two smallest scenes the build takes
+  more: 2.77 M and 3.20 M (9 models), 1.99 M and 2.17 M (4 models). An index of a few objects has
+  more to set up a query than the game's walk has to walk.
+- Not run: the other checks an executable change selects; a game.
 
 ### Handoff
 
