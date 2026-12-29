@@ -38,7 +38,8 @@ from	to	functions	what
 0x8a620	0x8a6eb	0	-
 0x8a6f0	0x8a763	0	-
 0x8a770	0x8b299	7	btCompoundShape::getAabb; btRigidBody::~btRigidBody
-0x8b2a0	0x8ba87	2	btTransformUtil::integrateTransform
+0x8b2a3	0x8b2a8	0	-
+0x8b2d0	0x8ba87	2	btTransformUtil::integrateTransform
 0x8ba90	0x8c687	6	btRigidBody::setGravity; btRigidBody::setDamping; btRigidBody::setMassProps
 0x8c690	0x8e400	14	btRigidBody::integrateVelocities; btRigidBody::setCenterOfMassTransform; convexHullSupport; 4 more named
 0x8e5d0	0x8e7c0	1	-
@@ -53,7 +54,8 @@ from	to	functions	what
 0xa1060	0xa5db0	34	LocalInfoAdder2::addSingleResult; RayTester::Process; vostok::physics::closest_ray_result_callback::`scalar deleting destructor'; 16 more named
 0xa5dc0	0xa5e89	1	-
 0xa5e90	0xa674c	7	btCapsuleShape::localGetSupportingVertexWithoutMargin; btGhostObject::~btGhostObject
-0xa6760	0xa6c50	7	btSphereShape::getAabb
+0xa6763	0xa6798	0	-
+0xa67c0	0xa6c50	7	btSphereShape::getAabb
 0xa7940	0xa7993	1	-
 0xa79a0	0xa79c0	1	-
 0xa7ff0	0xa8020	1	-

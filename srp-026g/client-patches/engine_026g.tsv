@@ -738,7 +738,6 @@ engine_wake_around	0x075130	ECX:world ESP+4:object	void engine_wake_around(struc
 engine_count_triangles	0x0784f0	ECX:world	unsigned int engine_count_triangles(struct bullet_physics_world *world)	thiscall	world: TickedWorld -> u32
 engine_put_in	0x09fdd0	ECX:world ESP+4:object ESP+8:group ESP+12:mask	void engine_put_in(struct bt_collision_world *world, struct bt_collision_object *object, unsigned int group, unsigned int mask)	thiscall	world: QueriedWorld, object: QueriedObject, group: u32, mask: u32
 engine_take_out	0x0a0270	ECX:world ESP+4:object	void engine_take_out(struct bt_collision_world *world, struct bt_collision_object *object)	thiscall	world: QueriedWorld, object: QueriedObject
-engine_free_physics	0x074440	ESP+4:allocation	void engine_free_physics(void *allocation)	cdecl
 engine_cylinder_radius	0x0a9bc0	ECX:cylinder	float engine_cylinder_radius(struct bt_collision_shape *cylinder)	thiscall	cylinder: QueriedShape -> f32
 engine_scale_shape	0x0a9be0	ECX:shape ESP+4:scaling	void engine_scale_shape(struct bt_collision_shape *shape, struct bt_vector3 *scaling)	thiscall	shape: QueriedShape, scaling: QueriedPoint
 engine_scale_ball	0x08def0	ECX:shape ESP+4:scaling	void engine_scale_ball(struct bt_collision_shape *shape, struct bt_vector3 *scaling)	thiscall	shape: QueriedShape, scaling: QueriedPoint
@@ -747,6 +746,4 @@ engine_weigh_compound	0x08ac50	ECX:compound ESP+4:mass ESP+8:inertia	void engine
 engine_end_convex	0x0a5d80	ECX:shape ESP+4:flags	void engine_end_convex(struct bt_collision_shape *shape, unsigned int flags)	thiscall	shape: QueriedShape, flags: u32
 engine_end_box	0x0907a0	ECX:shape ESP+4:flags	void engine_end_box(struct bt_collision_shape *shape, unsigned int flags)	thiscall	shape: QueriedShape, flags: u32
 engine_end_compound	0x08a300	ECX:compound ESP+4:flags	void engine_end_compound(struct bt_collision_shape *compound, unsigned int flags)	thiscall	compound: QueriedShape, flags: u32
-engine_end_body	0x08b2a0	ECX:body ESP+4:flags	void engine_end_body(struct bt_collision_object *body, unsigned int flags)	thiscall	body: QueriedObject, flags: u32
-engine_end_sensor	0x0a6760	ECX:sensor ESP+4:flags	void engine_end_sensor(struct bt_collision_object *sensor, unsigned int flags)	thiscall	sensor: QueriedObject, flags: u32
 engine_make_loose_ptr	0x070b20	EDI:loose_ptr_base ESI:allocator	void engine_make_loose_ptr(struct loose_ptr_base *base, struct pthreads3_allocator *allocator)	thunk

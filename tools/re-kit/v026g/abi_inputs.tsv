@@ -7849,7 +7849,8 @@ va	name	location	role	basis
 0x000660c0	vostok::sound::ogg_utils::decompress	entry ESP+0Ch	PCM position pointer, read before seek and updated after tell	observed
 0x000660c0	vostok::sound::ogg_utils::decompress	entry ESP+10h	requested bytes	observed
 0x00074410	bullet_alloc	entry ESP+4	allocation size in bytes	observed
-0x00074440	bullet_free	entry ESP+4	physics allocation to free, null accepted	observed
+0x00071710	vostok::physics::bt_animated_rigid_body::~bt_animated_rigid_body	ECX	the animated body wrapper (0x71711)	observed
+0x00074440	bullet_free	entry ESP+4	original raw allocation from bullet_alloc (0x74410), null accepted	observed
 0x00155fe0	vostok::buffer_vector<vostok::render::requested_streamable_texture>::erase	entry ESP+4	requested-texture vector	observed
 0x00155fe0	vostok::buffer_vector<vostok::render::requested_streamable_texture>::erase	entry ESP+8	pointer to first iterator	observed
 0x00155fe0	vostok::buffer_vector<vostok::render::requested_streamable_texture>::erase	entry ESP+0Ch	pointer to past-last iterator	observed
@@ -7898,7 +7899,7 @@ va	name	location	role	basis
 0x00156d10	vostok::render::streaming_ready_texture::streaming_ready_texture	EDI	source ready entry	observed
 0x0008a130	btAlignedAllocDefault	entry ESP+4	allocation size before alignment overhead	observed
 0x0008a130	btAlignedAllocDefault	entry ESP+8	alignment used to round the result	observed
-0x0008a170	btAlignedFreeDefault	entry ESP+4	the block	observed
+0x0008a170	btAlignedFreeDefault	entry ESP+4	aligned result of btAlignedAllocDefault (0x8A130), null accepted	observed
 0x0008d680	btConvexShape::localGetSupportVertexWithoutMarginNonVirtual	ECX	the convex shape	observed
 0x0008d680	btConvexShape::localGetSupportVertexWithoutMarginNonVirtual	entry ESP+4	the result's btVector3, returned in EAX	observed
 0x0008d680	btConvexShape::localGetSupportVertexWithoutMarginNonVirtual	entry ESP+8	the direction's btVector3	observed

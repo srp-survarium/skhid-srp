@@ -8,7 +8,7 @@ use physics::pair_detector::Vec3;
 use super::closest_points::transform;
 use super::context::{Context, Reg};
 use super::physics_world::write_rows;
-use super::shapes::{QueriedObject, QueriedShape};
+use super::shapes::QueriedShape;
 use super::world::{floats, read, write_floats};
 use crate::raw::{self, site};
 
@@ -166,13 +166,5 @@ pub(super) unsafe fn sensor(ghost: raw::BtGhost) {
         ghost.found_room().write(0);
         ghost.set_found(core::ptr::null_mut());
         ghost.found_owned().write(0);
-    }
-}
-
-/// A body's or a sensor's end: it holds nothing but itself, whose memory goes when the game says so.
-pub fn end(object: &mut QueriedObject<'_>, flags: u32) {
-    if flags & 1 != 0 {
-        // SAFETY: an object the game deletes, whose memory its physics allocator gave (0x357242, 0x71550).
-        unsafe { raw::engine_free_physics(object.raw().address() as usize as *mut core::ffi::c_void) }
     }
 }

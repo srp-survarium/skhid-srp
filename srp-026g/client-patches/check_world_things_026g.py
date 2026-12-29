@@ -7,9 +7,10 @@ made, changed and ended, of the original exe and of the built one, on this machi
 Each case is a row of calls into the exe: the constructors and what the game calls on what they made, with the same
 numbers for both. Primitives of every size, also thinner than their margins, scaled, asked for their radius, and given to
 the game's own makers of bodies (0x357100, 0x356D60), which ask them how hard they are to turn. Compounds that get
-children, lose, move and scale them. Meshes. Bodies from plans of every kind, put at places, turned and pushed. Sensors.
+children, lose, move and scale them. Meshes. Bodies from plans of every kind, put at places, turned and pushed. Bodies
+and sensors made in aligned blocks. Both paths of their deleting destructors, down to which allocation is freed.
 Walkers of any size, started anew, put at places and asked where they are, on ground and in jumps, saved and loaded by
-another. Then all of them are ended.
+another, which saves the record again before it moves. Then all of them are ended.
 
 Compared, bit for bit, is the memory of each before it is ended, but for the words in OWN: where each exe keeps what only
 it reads. A word the original left as it was is not compared: nobody can have read it.
@@ -87,8 +88,11 @@ frame equ {FRAME}
     push esi
     push edi
     mov dword [{queries.SSE2_FLAG}], 1
-    mov dword [0xA7AAF0], take
-    mov dword [0xA7AAF4], give
+    ; Use the same two layers as the game. A free of an interior pointer must not look like a free of the block.
+    mov dword [0xA7AAE8], 0x74410
+    mov dword [0xA7AAEC], 0x74440
+    mov dword [0xA7AAF0], 0x8A130
+    mov dword [0xA7AAF4], 0x8A170
     mov dword [{laid.HEAP_ALLOC}], heap_alloc
     mov dword [{laid.PROCESS_HEAP}], nothing
     mov dword [{laid.HEAP_FREE}], heap_free
@@ -156,8 +160,6 @@ called:
     call [ebp + 4]
     mov esp, [stack]
     ret
-take:                                   ; Bullet's allocator: (bytes, alignment)
-    mov ecx, [esp + 4]
 bump:
     mov eax, [top]
     add ecx, 15
@@ -204,7 +206,9 @@ allocator: dd .class
     dd .give
 .take:
     mov ecx, [esp + 4]
+    add ecx, 8
     call bump
+    add eax, 8                          ; the underlying allocator hands out a block 8 past 16
     ret 20
 .give:
     push dword [esp + 4]
@@ -219,6 +223,7 @@ class Program:
 
     def __init__(self, what):
         self.what, self.ops, self.things, self.left, self.compared = what, [], b"", 0, []
+        self.records = []
 
     def put(self, made, size=0):
         """Room for a thing, with what it holds at first."""
@@ -383,9 +388,23 @@ def of_a_mesh(rng):
     return program
 
 
+def aligned(program, size):
+    """First allocation. The raw block starts at ROOM + 8, its aligned object at ROOM + 16."""
+    program.gives(program.call(0x8A130, size, 16), "an aligned allocation")
+    return ROOM + 16
+
+
+def delete(program, destructor, at, flags):
+    # btAlignedAllocDefault kept the block address at at-4. The allocator overwrites that word only when
+    # this block goes back to it. An incorrect free of the aligned address would overwrite at+4 instead.
+    result = program.call(destructor, flags, ecx=at)
+    program.dump("vector", "the aligned allocation's header after deletion", 4, esi=at - 4)
+    program.gives(result, "the deleted object")
+
+
 def of_a_body(rng):
     program = Program("a body")
-    body = program.put(b"", 0x290)
+    body = aligned(program, 0x290)
     program.call(MAKE_OBJECT, eax=body)
     program.dump("object", "an object", 0x110, esi=body)
     if rng.random() < 0.1:
@@ -412,19 +431,51 @@ def of_a_body(rng):
         else:
             program.call(PUSH, ecx=way(50), esi=way(1), edx=body)
     program.dump("body", "a body", 0x290, esi=body)
-    program.call(END_BODY, rng.choice((0, 1)), ecx=body)
-    program.dump("vector", "whether a body's memory was given back", 4, esi=body + 4)
+    delete(program, END_BODY, body, rng.choice((0, 1)))
     return program
 
 
 def of_a_sensor(rng):
     program = Program("a sensor")
-    sensor = program.put(b"", 0x140)
+    sensor = aligned(program, 0x140)
     program.gives(program.call(MAKE_SENSOR, esi=sensor), "a sensor")
     program.dump("sensor", "a sensor", 0x134, esi=sensor)
-    program.call(END_SENSOR, rng.choice((0, 1)), ecx=sensor)
-    program.dump("vector", "whether a sensor's memory was given back", 4, esi=sensor + 4)
+    delete(program, END_SENSOR, sensor, rng.choice((0, 1)))
     return program
+
+
+WALKER_BYTES = 67
+
+
+@dataclass(frozen=True)
+class WalkerRecord:
+    """Offsets in a finished frame. The first save was copied before any flags were changed."""
+    first: int
+    reader: int
+    start: int
+    again: int
+    lengths: tuple
+    changed_flags: bool
+
+    def difference(self, stock, built):
+        # Wire bytes are never pointers or uninitialised words. Compare even the spare room on both saves.
+        original = stock[self.first:self.first + WALKER_BYTES]
+        canonical = original[:12] + b"\xff" * 4 + original[16:] if self.changed_flags else original
+        tail = b"\xab" * (0x60 - WALKER_BYTES)
+        for label, frame in (("stock", stock), ("built", built)):
+            for at in self.lengths:
+                size, = struct.unpack_from("<I", frame, at)
+                if size != WALKER_BYTES:
+                    return f"{label} walker size", at, WALKER_BYTES, size
+            cursor, = struct.unpack_from("<I", frame, self.reader)
+            if cursor != self.start + WALKER_BYTES:
+                return f"{label} walker cursor", self.reader, self.start + WALKER_BYTES, cursor
+            for at, record, action in ((self.first, original, "save"), (self.again, canonical, "load then save")):
+                expected, actual = record + tail, frame[at:at + 0x60]
+                if expected != actual:
+                    k = next(i for i, v in enumerate(expected) if actual[i] != v)
+                    return f"{label} walker {action}", k, expected[k], actual[k]
+        return None
 
 
 def of_a_walker(rng):
@@ -471,21 +522,28 @@ def of_a_walker(rng):
     program.gives(program.call(WHERE_WALKER, esi=at, ecx=answer), "a walker's place")
     program.dump("vector", "where a walker is", 0x40, esi=answer)
 
-    saved = program.put(b"", 0x60)                                         # room for more than it writes
-    packet = program.put(struct.pack("<4I", 0, saved, 0x60, 0))
-    writer = program.put(struct.pack("<6I", 0, 0, 0, 0, 0, packet))
-    program.call(SAVE_WALKER, esi=at, edi=writer)
-    program.dump("vector", "a saved walker", 0x60, esi=saved)
-    program.dump("vector", "how long a saved walker is", 4, esi=packet + 12)
-    if rng.random() < 0.3:                                                 # any byte but 0 is a yes
+    def save(who):
+        saved = program.put(b"", 0x60)
+        packet = program.put(struct.pack("<4I", 0, saved, 0x60, 0))
+        writer = program.put(struct.pack("<6I", 0, 0, 0, 0, 0, packet))
+        program.call(SAVE_WALKER, esi=who, edi=writer)
+        return saved, packet + 12 - FRAME
+
+    saved, length = save(at)
+    first = program.put(b"", 0x60)
+    program.op(COPY, ecx=0x60 // 4, esi=saved, edi=first)
+    changed = rng.random() < 0.3                                           # any byte but 0 is a yes
+    if changed:
         write(saved + 12, 0x01010101 * rng.choice((0x7F, 1, 0x80)))
     made(other)
     program.call(START_WALKER, places[2], eax=other)
-    reader = program.put(struct.pack("<3I", saved, saved, 67))
+    reader = program.put(struct.pack("<3I", saved, saved, WALKER_BYTES))
     program.call(LOAD_WALKER, eax=other, ecx=reader)
+    again, second_length = save(other)
+    program.records.append(WalkerRecord(first - FRAME, reader + 4 - FRAME, saved, again - FRAME,
+                                        (length, second_length), changed))
     program.call(PUT_WALKER, other, eax=places[1])
     dump(other, "a loaded walker")
-    program.dump("vector", "how much a walker reads", 4, esi=reader + 4)
     for who in (at, other):
         program.call(END_WALKER, 0, ecx=who)
     return program
@@ -510,6 +568,10 @@ def words(program, frame):
 
 def difference(program, one, other):
     """The first word that differs: (what, where, the original's, the built one's)."""
+    for record in program.records:
+        found = record.difference(one, other)
+        if found:
+            return found
     ours = words(program, other)
     for (n, what, at), value in words(program, one).items():
         # an address in the memory each exe hands out is another in each

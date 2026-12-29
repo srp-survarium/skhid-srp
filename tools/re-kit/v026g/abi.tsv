@@ -3315,7 +3315,8 @@ va	name	source	ret_cleanup	result
 0x000199a0	sound_thread_loop [descriptive]	manual	0	thread loop with a 10 ms sleep (0x19A77)
 0x000660c0	vostok::sound::ogg_utils::decompress	manual	0	EAX: total decoded bytes
 0x00074410	bullet_alloc	manual	0	EAX: physics allocator result, return at 0x74433
-0x00074440	bullet_free	manual	0	none
+0x00071710	vostok::physics::bt_animated_rigid_body::~bt_animated_rigid_body	manual	0	none, deletes the aligned body at +30h through its second vtable slot with flag 1 (0x71727), then drops the delegate and base
+0x00074440	bullet_free	manual	0	none, raw allocator free via [0x1F1D384] slot +18h (0x74460)
 0x00155fe0	vostok::buffer_vector<vostok::render::requested_streamable_texture>::erase	manual	12	none, moves the tail down in 118h-byte steps then destroys the old tail
 0x00156690	vostok::buffer_vector<vostok::render::streaming_ready_texture>::erase	manual	12	none, moves the tail down in 124h-byte steps then destroys the old tail
 0x00402b60	ov_pcm_seek	manual	0	EAX: seek status
@@ -3332,7 +3333,7 @@ va	name	source	ret_cleanup	result
 0x00156930	vostok::render::find_requested_streamable_texture [descriptive]	manual	0	EAX: first record whose +110h texture matches, or end
 0x00156d10	vostok::render::streaming_ready_texture::streaming_ready_texture	manual	0	EAX: destination after copying the path, retaining the references and copying the remaining fields
 0x0008a130	btAlignedAllocDefault	manual	0	EAX: the block (cdecl: size, alignment); malloc through [0xA7AAE8] of size + alignment + 3 and an aligned pointer inside it. [0xA7AAF0] holds this function's address (Bullet's sAlignedAllocFunc); in an emulator it must be replaced: malloc leads into the engine's start-up code and its imports
-0x0008a170	btAlignedFreeDefault	manual	0	none (cdecl: the block); [0xA7AAF4] holds this function's address (sAlignedFreeFunc)
+0x0008a170	btAlignedFreeDefault	manual	0	none (cdecl: the aligned block), [0xA7AAF4] holds this function (sAlignedFreeFunc). Reads [block-4] at 0x8A178 and tail-calls the raw free [0xA7AAEC].
 0x0008b2d0	btTransformUtil::integrateTransform	manual		none; ECX = the transform, EAX = the linear velocity, EDI = the angular velocity, stack: the step, the result: origin + velocity * step, then the rotation by a quaternion (exact for an identity basis and no angular velocity: every recorded cast of the controller)
 0x0008d4c0	convexHullSupport	manual		the out vector (cdecl stack: out, the points, their count); ECX = the local scaling, EDX = the direction: the point with the largest dot ((x + z) + y, first best -1e18) times the scaling. 0x8D680's cases 4 (points +8Ch, count +84h) and 5 (points +80h, count +84h) go here; neither occurs in the controller's recorded casts
 0x0008d680	btConvexShape::localGetSupportVertexWithoutMarginNonVirtual	manual	8	EAX = the result (every case; the caller 0x8DE91 reads it); ECX = the shape, stack: the result, the direction. By the shape's type +4 (index bytes 0x8DD28, targets 0x8DD08): 0 box 0x8D6CA, 1 triangle 0x8D72C (corners +50h, +60h, +70h; dots (y + z) + x), 8 sphere 0x8D6A8 (zero), 10 capsule 0x8D9BB (radius = dims[(up+2)%3] of +20h, the index by idiv 3 at 0x8D9D8, half height dims[up], scaling +10h, margin +30h, up +40h; lenSqr (x*x + z*z) + y*y under 0.0001 (0xA2D840) the direction (1, 0, 0), else made unit in the x87 at 0x8DA76: vostok::math::sqrt 0x38960, fld1 / fdivrp, three fmul each stored and read back; the two ends from 0x8DAC1, each end ((s*v)*r + pos) - v*margin; patch 401 replaces 0x8D9BB..0x8DAC1), 13 cylinder 0x8D816 (radius and half height of +20h, up +40h; neither margin nor scaling), else the virtual call at vtable +3Ch

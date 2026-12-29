@@ -4,7 +4,7 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::shapes::{QueriedObject, QueriedPoint, QueriedShape};
+use crate::vostok::shapes::{QueriedPoint, QueriedShape};
 use crate::vostok::{Context, bodies, making};
 
 pub fn on_make_box(ctx: &mut Context<'_>) {
@@ -100,14 +100,13 @@ pub fn on_push_body(ctx: &mut Context<'_>) {
     bodies::push(ctx);
 }
 
-pub fn on_end_body(body: &mut QueriedObject<'_>, flags: u32) {
-    bodies::end(body, flags);
-}
+/// No constraint array. Leave the allocation to the deleting destructor. Bodies made at 0x71550 and 0x357242
+/// are aligned by [0xA7AAF0]. Only its paired free [0xA7AAF4] recovers the original block from the header.
+pub fn on_end_body(_ctx: &mut Context<'_>) {}
 
 pub fn on_make_sensor(ctx: &mut Context<'_>) {
     bodies::make_sensor(ctx);
 }
 
-pub fn on_end_sensor(sensor: &mut QueriedObject<'_>, flags: u32) {
-    bodies::end(sensor, flags);
-}
+/// Our sensor borrows its results and has no pair cache. The same allocation rule as a body's applies.
+pub fn on_end_sensor(_ctx: &mut Context<'_>) {}

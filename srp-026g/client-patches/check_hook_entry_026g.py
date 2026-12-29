@@ -12,7 +12,7 @@ by the case, writes through the Context (a register, the flags, xmm0 and
 xmm3), clobbers xmm0..7 and raises MXCSR flags, works the x87 stack (balanced,
 or leaving a value), clears its flags, loads other control words; and returns
 each Flow its site has (Continue, Skip, each exit), behind each gate, `only`
-and filter state.
+and filter state. A whole replacement goes directly to its single exit.
 
 Where the entry leaves (the replay's first byte, past the span, an exit, the
 entry's caller), everything the game can observe must be equal: the general
@@ -355,6 +355,10 @@ def ways(h, entered):
     site has; an `entry` returns to its caller."""
     if h["kind"] == "entry":
         return [(0, "Continue", lambda m: m.symbols["caller_return"])]
+    if h.get("replaces"):
+        # The reference stub returns the first named exit. The generated entry jumps there unconditionally.
+        ((name, address),) = h["exits"]
+        return [(2, name, lambda m: address)]
     past = h["site"] + len(h["original"])
     return [(0, "Continue", entered), (1, "Skip", lambda m: past)] + [
         (2 + i, name, lambda m, a=address: a) for i, (name, address) in enumerate(h["exits"])]
@@ -409,8 +413,10 @@ def main():
     for n, h in enumerate(hs):
         e = h["entry"]
         replayed = lambda m, e=e: m.symbols[f"{e}_replay"]
+        if h.get("replaces") and f"{e}_replay" in new.symbols:
+            failures.append(f"{e}: the replacement still has a replay of retired code")
         for m in (old, new):
-            if h["kind"] == "lohook":                # the replay: the span, then a jump past it
+            if h["kind"] == "lohook" and not h.get("replaces"):
                 at, span = replayed(m), h["original"]
                 tail = bytes(m.uc.mem_read(at + len(span), 5))
                 if (bytes(m.uc.mem_read(at, len(span))) != span or tail[0] != 0xE9
