@@ -24,7 +24,9 @@ one inside another four deep. The rules they keep, and why:
    asking what it is.
 2. A change is not over before the tree's time, so none takes no time: the
    tick that passes its end takes it out (0x3B0BE0, 0x3B1300), and the
-   builder makes a plain weight for a blend of no length.
+   builder makes a plain weight for a blend of no length. Nor does one
+   begin after the tree's time: the builder writes the one time it has
+   into both (0x3A369D, 0x3A60E1), and a long gap moves both (0x3916BC).
 3. Joined weights hold plain weights, unless they are what a change goes
    from: there the builder multiplies the weights a lexeme had. No lexeme of
    two recorded matches has joined weights at all (0 of 32,169).
@@ -35,6 +37,9 @@ one inside another four deep. The rules they keep, and why:
    a steady one it cannot have: the original looks for what comes next only
    ahead, whichever way a lexeme plays (0x3B4330 hands on the interval's
    length), and never comes back. It comes back where the speed turns.
+6. No record holds a clip (+50h). Only a question for a pose fills that
+   (0x3B1A1A), and each of the five that ask one empties it again before
+   it answers (0x3B1AF7).
 
 The original does not come back from about a quarter of these rows: it
 looks for the next event for ever (0x3B17E0, 0x3B4800, 0x3B6C90). Those
@@ -71,7 +76,9 @@ MANAGER, LOG, TIME_DRIVER, WEIGHT_DRIVER, WALK = range(calls.EXTRA, calls.EXTRA 
 RANK, CHANGE, SHIFT_LIVE = calls.EXTRA + 8, calls.EXTRA + 0x50, calls.EXTRA + 0x58
 HEAP_SIZE, LOG_SIZE, WALKED = 0x40000, 0x3800, 0x500
 NEVER, NO_SECONDS, NO_MARK = 0xFFFFFFFF, 0xFDFDCDCD, 0xFF
-OBJECTS, MATRIX, STATE, LISTS = (0x1111, 0x2222), 0x40, 0xB0, (b"step", b"part of it", b"shot")
+OBJECTS, MATRIX, STATE = (0x1111, 0x2222), 0x40, 0xB0
+#: the most lists of marks a clip of the game has is five, and the most lexemes a recorded tree has is twenty
+LISTS, MOST = (b"step", b"part of it", b"shot", b"hand", b"sound"), 20
 SECONDS_A_FRAME = struct.unpack("<f", struct.pack("<f", 1 / 30))[0]
 
 
@@ -88,10 +95,10 @@ class Clip:
 
     def __init__(self, rng, program, *, frames=None, mark=None):
         plain = frames is not None
-        self.frames = frames = frames if plain else rng.choice((3, 6, 10, 20, 31, 50))
-        first = rng.choice((0.0, 0.0, 0.0, 2.0))
+        self.frames = frames = frames if plain else rng.choice((3, 6, 10, 20, 31, 50, 75))
+        first = rng.choice((0.0, 2.0))
         self.length = single(single(frames) * SECONDS_A_FRAME)
-        lists = LISTS[:mark is not None] if plain else rng.sample(LISTS, rng.choice((0, 0, 1, 2, 3)))
+        lists = LISTS[:mark is not None] if plain else rng.sample(LISTS, rng.choice((0, 0, 1, 2, 3, 5)))
         self.lists = lists
         marks_at, bones_at = 0x20, 0x20 + 0x2C * len(lists)
         heads, rows, records, marks = b"", b"", b"", b""
@@ -115,7 +122,11 @@ class Clip:
             marks += bytes(rng.randrange(4) for _ in range(count)) + f32(*at)
         words = struct.pack("<8I", 0, 0, len(lists), marks_at - 8, 0, bones_at, rng.choice((0, 0, 0, 1)), 0)
         made = words + records + heads + rows + marks
-        self.pins = program.put(bytes(0x34) + made)
+        # how many others hold its bytes where they are, and the allocator that is told when the last one lets go
+        waits = 0 if plain or rng.random() < 0.7 else program.put(bytes(0x30))
+        if waits:
+            program.keep("a clip", "who waits for its bytes", waits, 0x30)
+        self.pins = program.put(Thing(0x34, _10=waits, _2C=0 if plain else rng.choice((0, 0, 1, 2))) + made)
         self.at = program.put(Thing(0xE0, _5C=len(made), _D4=self.pins, _DC=100))
 
 
@@ -128,12 +139,19 @@ class Tree:
         self.start = rng.choice((5000, rng.randrange(1000, 1 << 20)))
         self.clips = [Clip(rng, program) for _ in range(rng.choice((1, 2, 3)))]
         self.operands, self.nodes, records = [], [], []
-        self.count = count or rng.choice((1, 1, 2, 2, 3, 3, 4, 5))
+        #: when the last change of target was: what it began is over all at once
+        self.since = rng.choice((0, 0, 13, 100, 250))
+        self.common = self.blend(self.since)
+        #: some trees are of one thing. "fades": what that change began is all that happens; one lexeme comes, the others leave,
+        #: and their clips stand still. "stays": all go in step, and each stays at its end, a millisecond apart where their
+        #: lengths round so; who does leaves the one it goes in step with, and the order they go on in is made anew.
+        self.only = None if self.turns else rng.choices((None, "fades", "stays"), (8, 1, 1))[0]
+        self.count = count or rng.choice((3, 4, 5) if self.only == "stays" else (1, 1, 2, 2, 3, 3, 4, 5))
         at = program.put(b"\xCD" * 0x44) + 0x10
         self.at, self.records = at, program.put(bytes(STATE * self.count))
         leaders = {}
         for n in range(self.count):
-            group = rng.choice((None, None, 0, 1))
+            group = {"fades": None, "stays": 0}.get(self.only, rng.choice((None, None, 0, 1)))
             node, record = self.lexeme(n, group, leaders.get(group))
             if group is not None:
                 leaders.setdefault(group, node)
@@ -147,8 +165,9 @@ class Tree:
         self.holders = program.put(b"".join(bytes(Thing(0x88, _0=self.stood(), _40=self.stood(), _80=one)) for one in self.whose))
         self.queue = program.put(struct.pack(f"<{self.count}I", *(self.records + STATE * n for n in range(self.count))))
         self.order = program.put(Thing(0x20, _0=RANK | 1 if rng.getrandbits(1) else 0))
-        result = program.call(BUILD, self.nodes[0]["at"], self.in_time[0]["at"], 0, self.queue, self.holders,
-                              len(self.whose), 0, self.start, eax=self.count, ecx=self.records, esi=at)
+        blends = [self.common, *(self.blend(0) for _ in range(rng.choice((1, 2))))]
+        result = program.call(BUILD, self.nodes[0]["at"], self.in_time[0]["at"], program.put(struct.pack(f"<{len(blends)}I", *blends)),
+                              self.queue, self.holders, len(self.whose), len(blends), self.start, eax=self.count, ecx=self.records, esi=at)
         program.gives(result, "the constructed tree")
         program.dump("the header", "tree before its first reference", 0x34, esi=at)
         program.dump("all records", "initial root transforms", self.count * STATE, esi=self.records)
@@ -176,8 +195,11 @@ class Tree:
             struct.pack("<I2f", SOFT, seconds, self.rng.choice((0.001, 0.01, 0.1))))))
 
     def change(self, kind, one, other):
-        since = self.rng.choice((0, 0, 0, 13, 100, 250, self.rng.randrange(250)))
-        return self.operand(struct.pack("<5I", kind, one, other, self.blend(since), self.start - since))
+        if self.only == "fades" or self.rng.random() < 0.5:
+            since, blend = self.since, self.common
+        else:
+            blend = self.blend(since := self.rng.choice((0, 0, 0, 13, 100, 250, self.rng.randrange(250))))
+        return self.operand(struct.pack("<5I", kind, one, other, blend, self.start - since))
 
     def speed(self, seconds):
         """A steady speed or a change; in a tree that `turns` most change across nought (rule 5)."""
@@ -212,16 +234,17 @@ class Tree:
         def product(of):
             return self.operand(struct.pack(f"<2I{len(of)}I", PRODUCT, len(of), *of))
 
-        if lasts and joins and rng.random() < 0.2:
+        if lasts and joins and self.only != "fades" and rng.random() < 0.2:
             parts = [steady(positive()) for _ in range(rng.choice((2, 3)))]
             words = struct.pack(f"<2I{len(parts)}I", rng.choice((PRODUCT, DIFFERENCE, SUM)), len(parts), *parts)
             return self.operand(words), False
-        depth = rng.choice((0, 0, 1, 1, 2, 3)) if lasts else 1
+        depth = rng.choice((0, 0, 1, 1, 2, 3)) if lasts and self.only != "fades" else 1
         made = steady(on_the_way() if depth else positive())
         for level in range(depth):
             # what a change goes from may be the weights the lexeme had, multiplied (rule 3)
             if rng.random() < 0.3:
-                made = product([made, *(steady(positive()) for _ in range(rng.choice((1, 2))))])
+                parts = [made, *(steady(positive()) for _ in range(rng.choice((1, 2))))]
+                made = product(rng.sample(parts, len(parts)))
             last = level == depth - 1
             made = self.change(CHANGING_WEIGHT, made, steady((positive() if last else on_the_way()) if lasts else 0.0))
         return made, depth > 0
@@ -246,10 +269,12 @@ class Tree:
         else:
             seconds = rng.choice((0.0, 0.0, 0.0, length, single(length * rng.random())))
         operands, changes = [], False
-        if not leader and rng.random() < 0.7:
+        if self.only == "fades":
+            operands.append(self.operand(struct.pack("<2I2fI", STEADY_SPEED, 0, 0.0, seconds, self.start)))
+        elif not leader and rng.random() < 0.7:
             operands.append(self.speed(seconds))
-        leaves = n > 0 and group is None and rng.random() < 0.2
-        count = 1 if leaves else rng.choice((0, 1, 1, 2, 3))
+        leaves = n > 0 and group is None and (self.only == "fades" or rng.random() < 0.3)
+        count = 1 if leaves or self.only == "fades" else rng.choice((0, 1, 1, 2, 3))
         for _ in range(count):
             weight, one_changes = self.weight(lasts=not leaves, joins=count == 1)
             operands.append(weight)
@@ -258,7 +283,7 @@ class Tree:
         a_driver = program.put(f32(rng.random(), rng.uniform(0.1, 1), rng.uniform(0.1, 1)))
         weighed = rng.random() < 0.15
         # one that others go in step with does not end before them (rule 4)
-        playback = leader["playback"] if leader else rng.choice((0, 0, 1, 2) if group is None else (0, 1))
+        playback = leader["playback"] if leader else 1 if self.only == "stays" else rng.choice((0, 0, 1, 2) if group is None else (0, 1))
         node = dict(intervals=at_intervals, count=len(intervals), interval=playing, length=length, seconds=seconds, playback=playback, object=whose,
                     group=NEVER if group is None else group, leads=not leader, driver=leader["at"] if leader else 0,
                     operands=len(operands))
@@ -371,14 +396,14 @@ CHANGES = {
 def edge(rng, mode=None):
     """Pending boundary events after a seek or a direction change. The cases
     the original hangs in are called only in the port (Playback.exes)."""
-    mode = mode or rng.choice(("turn", "back", "hold", "wrap", "zero", "late", "origin", "replace", *CHANGES))
+    mode = mode or rng.choice(("turn", "back", "hold", "wrap", "zero", "late", "origin", "over", "replace", *CHANGES))
     p = Program(f"one boundary ({mode})")
     now = 0 if mode == "origin" else 5000
     clip = Clip(rng, p, frames=31, mark=15.0 if mode == "overtaken" else None)
     cut, length, seconds = 0., clip.length, 0.
     speed, since = 1., now
     what = {"pivot": 1, "stale": 1, "release": 1, "turn": 0x40, "back": 0x10, "hold": 0x10, "wrap": 0x04, "zero": 0x01,
-            "late": 0x01, "origin": 0x0C, "replace": 0x08, "reverse": 0x01, "instant": 0x81, "seam": 1}.get(mode, 0x40)
+            "late": 0x01, "origin": 0x0C, "over": 0x08, "replace": 0x08, "reverse": 0x01, "instant": 0x81, "seam": 1}.get(mode, 0x40)
     if mode == "reverse":
         cut = single(0.86310428)
         seconds = length = single(clip.length - cut)
@@ -389,6 +414,9 @@ def edge(rng, mode=None):
         seconds = 0.5
     elif mode == "wrap":
         cut = seconds = single(clip.length * 0.75)
+    elif mode == "over":                                      # past its clip's end, and on from its start
+        cut = single(clip.length * 0.75)
+        seconds, length = single(clip.length - cut), single(clip.length * 0.5)
     elif mode == "zero":
         speed = 0.
     elif mode == "late":
@@ -539,14 +567,8 @@ def player(rng):
         p.dump("player", "current channels and nesting", 0xB20, esi=state)
         if i == 2 and nested:
             p.write(state + 0x14, 0)
-    # Include record pins and the interval's second resource, each
-    # backed by its own high reference count in this fixture.
-    clip = tree.clips[0]
-    p.write(clip.pins + 0x2C, 1)
-    p.write(tree.records + 0x50, clip.at)
-    p.write(tree.records + 0x54, clip.pins + 0x34)
-    p.write(tree.records + 0x58, 0x100)
-    p.write(tree.nodes[0]["intervals"] + 4, clip.at)
+    # the interval's second resource, which only the end of its lexeme lets go
+    p.write(tree.nodes[0]["intervals"] + 4, tree.clips[0].at)
     if rng.getrandbits(1):
         for obj in tree.whose:
             p.call(REMOVE, eax=owner, edx=obj)
@@ -588,21 +610,28 @@ def interrupted(rng):
     # whole old mix to check that no interrupted event is fabricated.
     for node in new.nodes:
         p.write(node["at"] + 0x5C, 0xFFFF0080)
-    wildcard = p.put(listener(rng, old, 0, 0))
-    p.write(wildcard + 0x20, 0)
-    p.write(wildcard + 0x24, 0)
-    second = p.put(listener(rng, old, 1, wildcard))
-    channel = p.put(Thing(12, _0=p.put(b"\3\0"), _8=second))
-    head = p.put(struct.pack("<I", channel))
+    # Who listens to an end is behind other channels, and may hear of one clip or one object only. What is found is told on
+    # only where one hears of all, so that there is something to tell; elsewhere one hears of one clip.
+    channels, listeners, to_all = 0, [], rng.getrandbits(1)
+    for name in rng.sample((b"\1", b"\2", *LISTS[:2]), rng.choice((0, 1, 2))) + [b"\3"] + rng.sample((b"\1", b"\2"), rng.choice((0, 1))):
+        first = 0
+        for n in range(rng.choice((1, 2, 2))):
+            first = p.put(listener(rng, old, len(listeners) % 3, first))
+            if n == 0:
+                p.fill(first + 0x20, bytes(8) if to_all else struct.pack("<2I", rng.choice(old.clips).at, 0))
+            listeners.append(first)
+        channels = p.put(struct.pack("<3I", p.put(name + b"\0"), channels, first))
+    head = p.put(struct.pack("<I", channels))
     actual = p.put(struct.pack("<I", 1))
     output = p.put(b"\xCD" * (old.count * 0x24 + 16))
-    for target, channels in ((old.at, channel), (new.at, 0), (new.at, channel)):
-        result = p.call(ENDS, old.start, old.order, target, output, channels, ecx=old.at)
+    for target, told in ((old.at, channels), (new.at, 0), (new.at, channels)):
+        result = p.call(ENDS, old.start, old.order, target, output, told, ecx=old.at)
         p.gives(result, "first interruption")
-    p.gives(p.call(TELL, head, old.start, actual, eax=output), "stop on interruption", calls.BYTE)
+    if to_all:
+        p.gives(p.call(TELL, head, old.start, actual, eax=output), "stop on interruption", calls.BYTE)
     p.keep("interrupted", "all emitted notices and guard", output, old.count * 0x24 + 16)
-    p.keep("listener", "first subscription", second, 0x34)
-    p.keep("listener", "wildcard subscription", wildcard, 0x34)
+    for one in listeners:
+        p.keep("listener", "a subscription", one, 0x34)
     p.keep("listener", "clean flag", actual, 4)
     heard(p, log, "interruptions")
     for clip in old.clips:
@@ -672,8 +701,33 @@ def ordering(rng):
     return p
 
 
+def queue(rng):
+    """The queue of a tree of up to twenty lexemes put in order. Some come to something at the same time, and some are alike in all
+    but what drives their weight, which tells lexemes apart for a change of target (0x39E520) and not for the queue (0x3B18B5)."""
+    p = Program("order a queue")
+    count = rng.choice((1, 2, 5, 12, 16, 17, 18, 19, 19, MOST, MOST))
+    alike = [dict(_0=LEXEME, _18=p.put(struct.pack("<3I2f", 0, 0, rng.randrange(3), 0.0, 1.0)), _30=rng.choice(OBJECTS),
+                  _40=rng.choice((NEVER, NEVER, 0, 1)), _44=rng.choice((NEVER, 0)), _48=1) for _ in range(rng.choice((1, 2, 5)))]
+    times = [5000 + rng.randrange(rng.choice((3, 1000))) for _ in range(count)]
+    if count > 18 and rng.getrandbits(1):
+        # the latest at the start and in the middle, so that the sort's first cut leaves more than sixteen before it
+        times.sort(reverse=True)
+        times[1:count // 2 + 1] = rng.sample(times[2:count // 2 + 1], count // 2 - 1) + [times[1]]
+        times.insert(16, times.pop())
+    first = p.put(bytes(STATE * count))
+    for n, time in enumerate(times):
+        time = rng.choice((time,) * 9 + (NEVER,))
+        what = 0 if time == NEVER else rng.choice((0x01, 0x04, 0x20, 0x80, 0x81, 0x102))
+        node = p.put(Thing(0x68, _24=first + STATE * n, **rng.choice(alike)))
+        p.fill(first + STATE * n, Thing(STATE, _A0=time, _A4=what, _A8=node))
+    slots = p.put(bytes(16) + struct.pack(f"<{count}I", *(first + STATE * n for n in range(count)))) + 16
+    p.call(SORT, p.put(Thing(0x20, _0=rng.choice((0, RANK | 1)))), esi=slots, eax=slots + 4 * count)
+    p.keep("the queue", "its order", slots, 4 * count)
+    return p
+
+
 CHECK = Playback(
-    kinds=((goes_on, 0.45), (turning, 0.10), (player, 0.16), (edge, 0.07), (ordering, 0.06), (callbacks, 0.08), (interrupted, 0.08)),
+    kinds=((goes_on, 0.45), (turning, 0.10), (player, 0.15), (edge, 0.08), (ordering, 0.04), (queue, 0.03), (callbacks, 0.07), (interrupted, 0.08)),
     # Destroyed operands have their base-class vtable. During removal
     # the stock player unlinks in mix order, Rust in one time-order pass.
     # A pointer left at +38h in a dead node is no longer a list link.
@@ -689,20 +743,49 @@ CHECK = Playback(
             (0x3B38A0, 0x3B38FD), (0x3B3900, 0x3B3A6F), (0x3B3A70, 0x3B3B15), (0x3B42F0, 0x3B43F3), (0x3B4400, 0x3B47F1), (0x3B4800, 0x3B4C80),
             (0x3B6960, 0x3B6A90), (0x3B6A90, 0x3B6B1D), (0x3B6B20, 0x3B6B2D), (0x3B6C00, 0x3B6C88), (0x3B6C90, 0x3B6F51), (0x3B6F60, 0x3B7003)),
     entry=TICK,
-    # Not every one yet: 706 of the 809 that can be told (2026-12-29). The others are named in the plan's A2 by function
-    # (what a lexeme comes to at 0x3A0360, the turns of a changing speed at 0x3B6C90, and under ten each in twenty more).
-    told=0.87,
-    # 0x39F860 from 0x39FA20 on: the turn and the scale of a lexeme's gathered movement, which nobody reads
+    told=1.0,
     untold=frozenset((
+        # 0x39F860 from 0x39FA20 on: the turn and the scale of a lexeme's gathered movement, which nobody reads
         0x39FA5D, 0x39FA64, 0x39FA68, 0x39FA72, 0x39FA76, 0x39FA80, 0x39FA84, 0x39FA88, 0x39FA95, 0x39FA99, 0x39FA9D, 0x39FAA7,
         0x39FAB7, 0x39FAC1, 0x39FAC5, 0x39FAC9, 0x39FAD0, 0x39FAD6, 0x39FADA, 0x39FAE4, 0x39FAEE, 0x39FAF2, 0x39FAFC, 0x39FB06,
         0x39FB15, 0x39FB19, 0x39FB23, 0x39FB27, 0x39FB2B, 0x39FB4A, 0x39FB4E, 0x39FB58, 0x39FB5C, 0x39FB63, 0x39FB67, 0x39FB77,
         0x39FB7E, 0x39FB82, 0x39FB89, 0x39FB8D, 0x39FB97, 0x39FB9B, 0x39FBAB, 0x39FBB2, 0x39FBBC, 0x39FBC0, 0x39FBCA, 0x39FBCE,
         0x39FBD8, 0x39FBDC, 0x39FBE3, 0x39FBE7, 0x39FBEB, 0x39FBEF, 0x39FBFF, 0x39FC03, 0x39FC37, 0x39FC3C, 0x39FC48, 0x39FC4D,
         0x39FC54, 0x39FC63,
-        # the search is only ever asked on with (0, FFh): whatever comes next, and no mark of this very moment again
+        # What a lexeme has moved its object by when its weights begin to change (0x3A0886) or come to rest (0x3A0B3E), +28h to
+        # +4Ch of its record. The tick has asked where the object stands before (0x3A1A87), and sets it there right after
+        # (0x3A1AE6): 0x39F450 writes the same words again, from the clip.
+        0x3A090B, 0x3A093B, 0x3A094C, 0x3A095D, 0x3A09F9, 0x3A0A00, 0x3A0A09, 0x3A0A10, 0x3A0A19, 0x3A0A20, 0x3A0A24, 0x3A0A35,
+        0x3A0A3C, 0x3A0A43, 0x3A0A47, 0x3A0A4B, 0x3A0A57, 0x3A0A5B, 0x3A0A6B, 0x3A0A74, 0x3A0A7C, 0x3A0A83, 0x3A0A87, 0x3A0A8E,
+        0x3A0A92, 0x3A0AA1, 0x3A0AAA, 0x3A0AAE, 0x3A0ABD, 0x3A0AC1, 0x3A0AC5, 0x3A0AC9, 0x3A0AE7, 0x3A0AFB, 0x3A0B0F, 0x3A0BCB,
+        # Since when a weight is nought, and whether it is (+18h and +20h of who works it out): none of the three that work out a
+        # lexeme's weight reads them (0x39F8BC, 0x3A0104, 0x3A0CF5).
+        0x3B0BFA, 0x3B0C0A, 0x3B0E01,
+        # What a change that is over leaves in its place in the lexeme: 0x3B0B8D writes the same there again
+        0x3B0CB6,
+        # A lexeme that leaves is taken out of the queue; then all of the queue is written anew from the records (0x3A1D10, 0x3A1F80)
+        0x3A1C6C, 0x3A1C78, 0x3A1ED4, 0x3A1EE0,
+        # How often a sort may cut before it goes on as a heap sort, and whether it does. Neither order has ties (the last word is
+        # the lexemes' addresses': 0x3B18EF, 0x39B3D8), so both ways give the same.
+        0x3A0E8E, 0x3A1BBA, 0x3A1D46, 0x3A1FB6, 0x3A21B7,
+        # Whether a lexeme has left who it went in step with. Turned, the lexemes are put in the order they go on in when none has:
+        # they are in it, from who built the tree (0x39A1B4, 0x3A5D8B, 0x3A9EB5) or from the last that left (0x3A0E9B).
+        0x3A0E39,
+        # The clip a record holds, when its lexeme or its tree goes (rule 6)
+        0x39ED81, 0x39ED92, 0x39EDAB, 0x39EDB1, 0x3A1D77, 0x3A1D8F, 0x3A1D95, 0x3A1FE6, 0x3A1FFE, 0x3A2004,
+        # The end of each blend of a tree that goes: the destructor (0x340E60) of all three does nothing when it is not to free
+        0x39ED6F,
+        # What else happens at the time of an event that is known, and in which lists: both that ask in a tick (0x3A0D23,
+        # 0x3A0F33) know of none (0) and ask for all eight lists (FFh). A clip of the game has five at most.
         0x3B43A9, 0x3B4675, 0x3B4BEA, 0x3B4BFE,
-        # since when the first speed counts, which only a calculator that takes changes out of a lexeme reads (0x3B1304)
+        # A time of 2^31 ms or more, which `fild` takes for one below nought. How long 0x39FD00 is asked for, and how long a change of
+        # speed has been over, are within a step of 10 ms (0x39FDF6, 0x3B394A).
+        0x39FD1E, 0x3B1377,
+        # The same of how long ago a change began, which is never later (rule 2). A weight's is no longer ago than the change takes:
+        # its end is an event (0x3B6960). A speed's stays past its end only where a lexeme stands at its clip's end and no longer
+        # goes on (0x3A0117), and 2^31 ms are 24 days.
+        0x3B0CF4, 0x3B147E,
+        # Since when the first speed of a change's steps counts, which only who takes changes out of a lexeme reads (0x3B1304)
         0x3B6CE5)),
     endless=True,
     # Silence the engine log at the end of skip_time_if_needed.
