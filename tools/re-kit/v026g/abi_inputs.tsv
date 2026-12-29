@@ -7617,7 +7617,7 @@ va	name	location	role	basis
 0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+20	cast AABB max, included in the quantized query and subtracted from the unquantized node min	observed
 0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+24	end node index, compared against the traversal index at 0xC37B2	observed
 0x0023a660	survarium::game_world_ui::set_replay_position [descriptive]	EAX, EDX	position in milliseconds (GFx value type 4) and UI receiver; [[ui+14h]+108h]+4 receives root.set_position at 0x23A691	observed
-0x0023a6c0	survarium::game_world_ui::set_replay_play_state [descriptive]	AL, EDX	playing flag (GFx value type 2) and UI receiver; [[ui+14h]+108h]+4 receives root.set_play_state at 0x23A6F1	observed
+0x0023a6c0	survarium::game_world_ui::set_replay_play_state [descriptive]	AL, EDX	paused flag (GFx value type 2, the pause word 0x1F1DA3C is not 0 at 0x1ECC05) and UI receiver; [[ui+14h]+108h]+4 receives root.set_play_state at 0x23A6F1	observed
 0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	EAX	the ray end in the compound's local frame (rayTestSingle at 0xA0DA2), the direction uses end minus start (0xA54BD..0xA54D5)	observed
 0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+4	compound DBVT root, null for an empty tree	observed
 0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+8	the ray start in the compound's local frame	observed
