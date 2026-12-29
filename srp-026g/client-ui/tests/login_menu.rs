@@ -3,6 +3,8 @@
 //! and calls were equal to the converted panels' before those were deleted
 //! (the work log, 2026-12-29), but for the steps marked as differing. The
 //! digests hold the picture still while the view under the screens changes.
+//! They changed once: since the painter fades a picture at its cut edges too
+//! (`Target::fade`). Without that alone the old one returns.
 #![forbid(unsafe_code)]
 #[path = "support/compare.rs"]
 mod compare;
@@ -664,5 +666,5 @@ fn the_login_script_draws_what_it_drew() {
     let size = (640, 360);
     assert_eq!(script(size).len(), 886);
     let digest = compare::digest(Movie::LoginMenu, size, compare::silent, script(size));
-    assert_eq!(digest, 0x58f7_ae2a_659e_f651, "{digest:#018x}");
+    assert_eq!(digest, 0xc398_58ff_392d_576f, "{digest:#018x}");
 }
