@@ -10,6 +10,8 @@ mod lobby;
 mod menu;
 #[cfg(any(test, windows))]
 pub(crate) mod registration;
+#[cfg(test)]
+pub(crate) use lobby::names as lobby_names;
 pub use lobby::{Move, Row};
 pub use menu::Selection;
 use std::{

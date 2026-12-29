@@ -48,6 +48,11 @@ impl Pin {
         }
         Some(Self(digits.parse().ok()?))
     }
+
+    /// As it is typed and sent.
+    pub fn digits(self) -> String {
+        format!("{:04}", self.0)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -215,7 +220,7 @@ pub enum Event {
 }
 
 /// A bits receipt (B) has no connection to a PIN receipt (K).
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct PinReceipt(());
 
 impl PinReceipt {
