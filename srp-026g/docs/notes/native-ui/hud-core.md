@@ -873,8 +873,9 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
    open and the next match in the other team. Every map's picture in its frame
    at 1920 x 1080. Six breaks were each caught: an object past the edge, dots
    that turn with the ground, a map that does not catch up, objects left by a
-   match, one map a metre off, an enemy's name in white. Not proven: anything in
-   a game.
+   match, one map a metre off, an enemy's name in white. Not compared: the part
+   of the Tab map under the prompt's box, until HC10. Not proven: anything in a
+   game.
    For HM5: a mode's own list is one more `Crowd` in `Map`, settled beside the
    objects (`Pixel::kept_inside` is the edge rule). Who has a dot, and as what,
    is `Seen::dots` and `Dot::of` alone: Faction Wars filters there. A ring or a
