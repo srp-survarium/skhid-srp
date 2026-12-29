@@ -16,15 +16,10 @@ use skhid_ui::{Movie, Value};
 
 const SIZE: (u32, u32) = (1920, 1080);
 
-/// Kept off the movie's picture. The use prompt lies over the Tab map and is
-/// not written yet. The rest is the dot of the player whose view it is, which
+/// Kept off the movie's picture: the dot of the player whose view it is, which
 /// has no picture but the artefact's ring, drawn there a second time 4 units
 /// beside the one on the arrow. The screen draws one.
-const UNSEEN: [&str; 3] = [
-    "contextInfo",
-    "minimap._objects.5",
-    "player_list.minimap._objects.5",
-];
+const UNSEEN: [&str; 2] = ["minimap._objects.5", "player_list.minimap._objects.5"];
 
 fn row(fields: &[(&str, Value)]) -> Value {
     Value::Object(
