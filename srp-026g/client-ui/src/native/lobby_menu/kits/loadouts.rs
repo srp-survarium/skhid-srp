@@ -27,6 +27,11 @@ macro_rules! of_five {
                 pub fn number(self) -> u8 {
                     self.0
                 }
+
+                /// Its place in a list of the five.
+                pub fn index(self) -> usize {
+                    usize::from(self.0 - 1)
+                }
             }
         )+
     };
@@ -233,6 +238,8 @@ impl Use {
     }
 }
 
+/// Of the five loadouts and the five builds there is always one each: the
+/// server writes a row for an empty one too.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct Loadouts {
     /// `None` when only the list was asked.
@@ -241,10 +248,10 @@ pub(crate) struct Loadouts {
     pub blocks: Blocks,
     /// Minutes to a planned maintenance.
     pub maintenance: Option<u32>,
-    pub saved: Vec<Saved>,
+    pub saved: [Saved; 5],
     pub perks: Vec<KitPerks>,
     pub quick_keys: Vec<(KitId, QuickKeys)>,
-    pub builds: Vec<BuildRanks>,
+    pub builds: [BuildRanks; 5],
     pub set_points: Vec<SetPoints>,
     pub uses: Vec<Use>,
 }
@@ -304,10 +311,10 @@ impl Loadouts {
             blocks: Blocks::of_bits(line.number()?).ok_or(Fault::Argument)?,
             // Left out by the shortest header, of none planned.
             maintenance: line.more().map(or_none).transpose()?.flatten(),
-            saved: Vec::new(),
+            saved: Loadout::ALL.map(Saved::empty),
             perks: Vec::new(),
             quick_keys: Vec::new(),
-            builds: Vec::new(),
+            builds: Build::ALL.map(BuildRanks::empty),
             set_points: Vec::new(),
             uses: Vec::new(),
         };
@@ -334,13 +341,7 @@ impl Loadouts {
                 let (build, ranks_) = rest.split_once(';').ok_or(Fault::Argument)?;
                 let build = Build::numbered(digits(build)?).ok_or(Fault::Argument)?;
                 let more = entries(ranks_, ranks)?;
-                // Its own `S` row came before.
-                self.builds
-                    .iter_mut()
-                    .find(|row| row.build == build)
-                    .ok_or(Fault::Argument)?
-                    .set_ranks
-                    .extend(more);
+                self.builds[build.index()].set_ranks.extend(more);
             }
             "P" => self.set_points.push(SetPoints::read(rest)?),
             "U" => self.uses.extend(entries(rest, |entry| {
@@ -351,7 +352,10 @@ impl Loadouts {
                     uses: digits(uses)?,
                 })
             })?),
-            _ => self.saved.push(Saved::read(text)?),
+            _ => {
+                let saved = Saved::read(text)?;
+                self.saved[saved.loadout.index()] = saved;
+            }
         }
         Ok(())
     }
@@ -360,25 +364,41 @@ impl Loadouts {
     fn build(&mut self, rest: &str) -> Reply<()> {
         let mut line = Line::of(rest);
         let build = Build::numbered(line.number()?).ok_or(Fault::Argument)?;
-        let icon = Some(line.number()?)
+        let row = &mut self.builds[build.index()];
+        row.icon = Some(line.number()?)
             .filter(|&skill| skill != 0)
             .map(SkillId);
-        let more = entries(line.word()?, ranks)?;
-        line.end()?;
-        match self.builds.iter_mut().find(|row| row.build == build) {
-            Some(row) => row.ranks.extend(more),
-            None => self.builds.push(BuildRanks {
-                build,
-                icon,
-                ranks: more,
-                set_ranks: Vec::new(),
-            }),
+        row.ranks.extend(entries(line.word()?, ranks)?);
+        line.end()
+    }
+
+    /// The build of the loadout worn.
+    pub fn worn(&self) -> Build {
+        self.saved[self.active.index()].build
+    }
+}
+
+impl BuildRanks {
+    fn empty(build: Build) -> Self {
+        Self {
+            build,
+            icon: None,
+            ranks: Vec::new(),
+            set_ranks: Vec::new(),
         }
-        Ok(())
     }
 }
 
 impl Saved {
+    fn empty(loadout: Loadout) -> Self {
+        Self {
+            loadout,
+            filled: false,
+            level: None,
+            build: Build(1),
+        }
+    }
+
     fn read(text: &str) -> Reply<Self> {
         let mut line = Line::of(text);
         let saved = Self {
@@ -419,8 +439,12 @@ impl KitPerks {
 impl SetPoints {
     fn read(rest: &str) -> Reply<Self> {
         match rest.splitn(4, ':').collect::<Vec<_>>()[..] {
-            [branch, points, kits, set] => Ok(Self {
-                branch: BranchId(digits(branch)?),
+            [tree, points, kits, set] => Ok(Self {
+                // A skill's hundreds: from 1, where the game counts from 0.
+                branch: digits::<u32>(tree)?
+                    .checked_sub(1)
+                    .map(BranchId)
+                    .ok_or(Fault::Argument)?,
                 points: digits(points)?,
                 kits: digits(kits)?,
                 set: set.to_owned(),
@@ -465,8 +489,8 @@ mod tests {
             })
         );
         assert_eq!((list.active, list.maintenance), (first, None));
+        assert_eq!(list.worn().number(), 3);
         assert!(list.blocks.none());
-        assert_eq!(list.saved.len(), 5);
         assert_eq!(list.saved[0].level, Some(Level(7)));
         assert_eq!(list.saved[1].level, None);
         assert_eq!(
@@ -494,16 +518,24 @@ mod tests {
             "S;3;301;301.1,302.2",
             "S;3;301;303.4",
             "T;3;301.1",
-            "P;2:3:1:st_set_name",
+            "P;3:5:1:st_srp_set_pathfinder",
         ])
         .unwrap();
-        assert_eq!(list.builds.len(), 3);
         assert_eq!(list.builds[0].ranks, [(SkillId(101), 5), (SkillId(203), 2)]);
         assert_eq!((list.builds[1].icon, list.builds[1].ranks.len()), (None, 0));
         assert_eq!(list.builds[2].icon, Some(SkillId(301)));
         assert_eq!(list.builds[2].ranks.len(), 3);
         assert_eq!(list.builds[2].set_ranks, [(SkillId(301), 1)]);
-        assert_eq!(list.set_points[0].set, "st_set_name");
+        assert_eq!(list.builds[4].ranks, []);
+        assert_eq!(
+            list.set_points,
+            [SetPoints {
+                branch: BranchId(2),
+                points: 5,
+                kits: 1,
+                set: "st_srp_set_pathfinder".to_owned(),
+            }]
+        );
     }
 
     #[test]
@@ -565,7 +597,9 @@ mod tests {
             "K;1:3:0",
             "Q;1:7529536",
             "U;0:1",
-            "T;1;101.1",
+            "S;6;0;",
+            "T;6;101.1",
+            "P;0:5:1:st_srp_set_pathfinder",
             "",
         ] {
             assert!(read(&["P2;L;0;0;1;0;-1", bad]).is_err(), "{bad}");

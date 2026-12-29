@@ -55,10 +55,10 @@ movie reads and nobody sends is listed at the end of this section.
 | `set_quick_slot_size` | uint | the same two | units in a pocket |
 | `set_account_money` | `{generic_money, premium_money}`; the second is unused | stock 0x223840 | silver |
 | `set_account_name` | string | the same function | starts a new account: "Hide owned" is asked again |
-| `enable_second_weapon`, `allow_use_two_double_handed_weapons` | bool | stock, `fill_character_data` 0x224420 and while skills are changed (0x2A57C5, 0x2A5793) | the second weapon's slot and its lock |
-| `fill_skills` | `[{id, value}]` | stock, `fill_character_data` | the build's own ranks; the pockets' rules follow them |
-| `fill_skills_progress` | `[{id, points, total_points, name}]`, one a branch | the same | the branch bar and tab names |
-| `fill_char_info` | `{points_available, points_unlocked, experience_current, experience_next_level, nickname}` | the same | free skill points; the rest is the top bar's |
+| `enable_second_weapon`, `allow_use_two_double_handed_weapons` | bool | stock, `fill_character_data` 0x224420, just before `fill_skills`, and on Reset of the first tree (`reroll_ok_clicked` 0x2A5740, before its answer) | the second weapon's slot and its lock |
+| `fill_skills` | `[{id, value}]`, every skill of the trees in their order, 0 for one without ranks | stock, `fill_character_data`, on each `8C`: at the start, and as the answer to Confirm, Reset and a build or loadout chosen, taken or refused | the ranks of the build worn that its own points bought, never a set's; the pockets' rules follow them |
+| `fill_skills_progress` | `[{id, points, total_points, name}]`, always five, `id` from 0; `points` is the sum of the ranks just sent | the same, right after | the branch bar and tab names |
+| `fill_char_info` | `{points_available, points_unlocked, experience_current, experience_next_level, nickname}` | the same, last | free skill points: `points_available` is `points_unlocked`, the level, less the ranks sent; the rest is the top bar's |
 | `setup_player_progress` | `(seller, level, progress, text)`, `text` optional | stock, `on_player_reputations_arrived` 0x225AB0 | unlocks the seller's entries up to `level`, marks the new ones |
 | `player_profile._relocateFunction` | set to a function of the game | stock, `on_render_scenes_ready`; the host's `Connection::Relocate` | moves of kit items. In a screen this is an action, not a stored function |
 
@@ -97,7 +97,7 @@ list to the first taker of its first row's `place`. The text is in
 
 | `place` | text | taken by | meaning |
 | --- | --- | --- | --- |
-| 2090000000..2090000099 | `P2;L;<done>;<preset>;<active>;<blocks>;<minutes>`, then rows `<preset>;<saved>;<level>;<build>`, `K;<kit>:<container>:<weapon>,..`, `Q;<kit>:<code>,..`, `S;<build>;<icon>;<skill>.<points>,..`, `T;..`, `P;..`, `U;<item>:<bits>,..` | `LocalPlayerProfile.takePresets` (`:2712`), `SkillBuilds.parseRows` (`:241`) | loadouts, why no match may be entered, perk slots, quick keys, skill builds, armour sets' skill points, which loadouts and kits use an item |
+| 2090000000..2090000099 | `P2;L;<done>;<preset>;<active>;<blocks>;<minutes>`, then rows `<preset>;<saved>;<level>;<build>`, `K;<kit>:<container>:<weapon>,..`, `Q;<kit>:<code>,..`, `S;<build>;<icon>;<skill>.<points>,..`, `T;..`, `P;..`, `U;<item>:<bits>,..` | `LocalPlayerProfile.takePresets` (`:2712`), `SkillBuilds.parseRows` (`:241`) | `P` numbers the trees from 1, `fill_skills_properties` from 0; loadouts, why no match may be entered, perk slots, quick keys, skill builds, armour sets' skill points, which loadouts and kits use an item |
 | 2097500000 | `K1;1` or `K1;0` | `LocalPlayerProfile.answerTake` (`:1550`) | the oldest guess is answered; 0: none will be |
 | 2097500001 | `S2` or `W2`, 24 hex digits (item, seed, cost), then 0 or 1 | `RerollPreview.take` (`:15`) | an item's next modifications; `W2` also names the item the next result is for |
 | 2094000000 / 2094000002 | `N1;<kind>;<page>;<pages>` / `N3;..`, then rows id and name | `ItemNames.take` (`:70`) | the account's names of items / of loadouts |
@@ -171,8 +171,8 @@ or dropped. No such id may leave the screen.
 | `reroll_item_modifier` | item, modifier, 0 | the change is paid. `modifier` is `0x80000000 \| id`, or the row when no id is known |
 | `modifier_choosed` | item, modifier, choice | an offer chosen; 3 keeps the old one |
 | `craft_item` | item, donor, 0, shown | the upgrade; `shown` 1 when the result is on the screen already |
-| `apply_skills` | `[{id, value}]`, ranks bought with set points under 1000 + id | the skills window's Confirm, the build's whole set |
-| `reroll_ok_clicked` | branch, 0 | Reset of a branch, no question asked |
+| `apply_skills` | `[{id, value}]`, ranks bought with set points under 1000 + id; at most 255 | the skills window's Confirm, the build's whole set: the skills in the trees' order (not that of their ids), own before set; then the set ranks of trees no set worn gives points to. Empty when all is taken back |
+| `reroll_ok_clicked` | branch, 0 | Reset of a branch, no question asked. The server refuses it without own points in the branch |
 | `request_players_range` | start, 1 | the requests below |
 | `find_players` | `SR1;<weapon>;<item>;<scope>;<muzzle>;<grip>;<second>;<side>;<round>;<parts>` | Go to shooting range |
 | `video_tutorial_link_clicked` | none | once a launch, on `R1;prepare` |
@@ -611,11 +611,14 @@ one scale for both axes, child order, actions to the game.
 | `kit.rs` (250) | the match's kit preview; the kit index 0..2 is the same |
 | `rooms.rs`, `rooms/` | Rooms; reads "why no match may be entered" from part 7 |
 
+In `client-ui/src/native/lobby_menu`, without a picture: `skills/`, the
+trees and the builds (`state.rs`, `board.rs`).
+
 `client-ui/src/game/lobby.rs` types the calls out: `Move`, `Row` and the
 argument kinds of each name. A screen should make these values directly.
 
 Nothing yet owns: the guesses, the catalogue, the item, the kit, the
-workshop, skills, loadouts, names.
+workshop, loadouts, names.
 
 ## Tests that exist
 
@@ -677,7 +680,7 @@ write, tests included.
 | shop-range | sandbox, range strip, launch box, desk | 1,900 | 1,000 | shop-view, items-search |
 | shop-upgrade | the donor window, possible modifications | 1,300 | 800 | items-card, dialog, drag |
 | shop-reroll | the modification window | 900 | 600 | shop-upgrade |
-| skills-state | builds, ranks, own and set points, take back, conflicts, Confirm's list | 1,400 | 900 | items-wire |
+| skills-state | done: builds, ranks, own and set points, take back, conflicts, Confirm's list (`skills/state.rs`); its comparison is owed, below | | | items-wire |
 | skills-view | the window, tree, picker, bar, tips; another player's | 1,900 | 1,100 | skills-state, tabs, transient, tip |
 | items-join | opening and closing windows against each other, linked hovers, Esc and pointer answers; the panels deleted | 1,100 | 600 | all |
 
@@ -743,9 +746,30 @@ How each is compared with the panels, and what could go wrong:
 - **shop-upgrade**, **shop-reroll**: with and without a known roll state,
   refused, repeated. Traps: an answer after Continue belongs to the
   earlier upgrade; the window that must not close.
-- **skills-state**, **skills-view**: a tree, five builds, set points;
-  clicks and right clicks. Traps: a point back that strands a row is
-  refused; set ranks of a tree with no set now are kept in Confirm's list.
+- **skills-state**: written, with a test of each state, transition and
+  refusal (`skills/tests.rs`, on the trees players have). Owed: the
+  comparison with the panels' calls out. Its script, on the account of
+  those tests (level 32, 22 points spent, a set for each of three trees)
+  with the first and the second build in the list:
+  1. the technical tree: left click 411, 413, then 414, which 413 locks;
+  2. right click 404 twice: the second is refused, for 411 and 413 hang on
+     it;
+  3. the survival tree: right click 324, a point of the set's back;
+  4. Confirm: one `apply_skills`, its rows in this order: 201 x 3, 204 x 3,
+     208 x 5, 209 x 4, 1302 x 2, 1324 x 2, 342 x 1, 1501 x 3, 502 x 5,
+     512 x 1, 1513 x 1, 1534 x 1, 1401 x 3, 1404 x 1, 411 x 1, 413 x 1;
+  5. `fill_skills`, `fill_skills_progress`, `fill_char_info` with those
+     ranks, then the list with the new `T` row;
+  6. left click 412, Cancel, Confirm: nothing goes out;
+  7. the second build's button: `request_players_range(2090000052, 1)`,
+     its answer (`8C`, then the list `7;2`), then a left click on 201 and
+     Confirm: 101 x 2, 102 x 3, 104 x 1, 201 x 1.
+- **skills-view**: a tree, five builds, set points; clicks and right
+  clicks. The window reads `Skills::board`, `buttons`, `refusal`, `names`
+  and sends `event::Input`. Traps: a skill's red lock is `Lock::Excluded`,
+  `Refusal::holds`, or the pointer over the skill it excludes; every way of
+  closing the window is `Cancel`; the bar's marks are the rows' points
+  (`CharWindow.indicatorPoints`), not five apart.
 - **items-join**: open and close every pair of windows, Esc at each step,
   each `Query`. Traps: the list's shop mode after the workshop closes; the
   model takes the mouse only where no part is.
