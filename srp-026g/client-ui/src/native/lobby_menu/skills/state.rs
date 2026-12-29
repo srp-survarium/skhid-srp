@@ -324,7 +324,7 @@ impl Skills {
         let Builds::Listed(list) = &mut self.builds else {
             return None;
         };
-        let skill = Some(skill).filter(|_| list.icon(build) != Some(skill));
+        let skill = (list.icon(build) != Some(skill)).then_some(skill);
         list.named = Some(Pending {
             what: Icon { build, skill },
             since: now,
