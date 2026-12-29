@@ -9,7 +9,8 @@
 //! - [`quaternion`]: turns, and turns mixed by weight;
 //! - [`matrix`]: a place and a turn as the engine's row-vector 4x4;
 //! - [`skeleton`]: whose child a bone is, and which clips' bones it takes;
-//! - [`pose`]: the clips that play mixed bone by bone, layer over layer;
+//! - [`pose`]: the clips that play mixed bone by bone, layer over layer, as a bullet meets them; `shown` is the same for the
+//!   picture, faster and to a hundredth of a millimetre;
 //! - [`movement`]: their weighted displacement from the last object transform;
 //! - [`detail`]: how much of a far player's pose is worked out on a frame.
 //!
@@ -24,7 +25,7 @@
 
 #![no_std]
 #![forbid(unsafe_code)]
-#![feature(core_float_math)]
+#![feature(core_float_math, optimize_attribute, portable_simd)]
 
 extern crate alloc;
 
@@ -34,15 +35,18 @@ pub mod cook;
 pub mod detail;
 pub mod events;
 pub mod lexeme;
+mod lanes;
 pub mod listen;
 pub mod matrix;
 pub mod movement;
 pub mod order;
 pub mod pose;
 pub mod quaternion;
+mod shown;
 pub mod skeleton;
 pub mod speed;
 pub mod tree;
+mod turns;
 pub mod weight;
 
 /// The square root, correctly rounded: the executable's `fsqrt` at 24-bit precision.

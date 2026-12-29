@@ -1,12 +1,11 @@
 //! A skeleton as a pose walks it.
 
+use alloc::vec::Vec;
 use core::ops::Range;
 
 /// One bone of a skeleton.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bone {
-    /// The bone it hangs on. The root's children hang on the object's own place, and the root on nothing.
-    pub parent: Option<usize>,
     /// Its children, side by side.
     pub children: Range<usize>,
     /// The parts of the body it is in; a clip plays on some of them.
@@ -22,6 +21,9 @@ pub struct Bone {
 pub struct Readers(pub u8);
 
 impl Readers {
+    /// What is drawn, and nothing a match computes with.
+    pub const PICTURE: Self = Self(1);
+
     pub fn any_of(self, others: Readers) -> bool {
         self.0 & others.0 != 0
     }
@@ -31,4 +33,46 @@ impl Readers {
 /// first child is bone 1, and bone `n`'s matrix is the `n - 1`th of a pose.
 pub trait Skeleton {
     fn bone(&self, index: usize) -> Bone;
+    /// The bone it hangs on. The root's children hang on the object's own place, and the root on nothing.
+    fn parent(&self, index: usize) -> Option<usize>;
+}
+
+/// What is told of a bone to those who ask the clips for it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Sought {
+    /// Its number in the skeleton.
+    pub(crate) index: usize,
+    pub(crate) track: u32,
+    pub(crate) parts: u32,
+}
+
+/// A bone that a question asks for.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Asked {
+    pub(crate) bone: Sought,
+    /// Where among those asked the bone it hangs on is; none for one that hangs on the object.
+    pub(crate) parent: Option<usize>,
+    /// Its children in the skeleton: from which on, and which is none of them any more.
+    children: (usize, usize),
+}
+
+/// The bones a question asks for, parent before child, each of the skeleton's bones read once: a bone nobody reads is left out
+/// with all that hangs on it. The list is the queue of the walk too.
+pub(crate) fn ask(skeleton: &impl Skeleton, readers: Readers, asked: &mut Vec<Asked>) {
+    asked.clear();
+    let hang = |children: Range<usize>, parent, asked: &mut Vec<Asked>| {
+        for index in children {
+            let Bone { children, parts, track, computed_for } = skeleton.bone(index);
+            if computed_for.any_of(readers) {
+                let bone = Sought { index, track, parts };
+                asked.push(Asked { bone, parent, children: (children.start, children.end) });
+            }
+        }
+    };
+    hang(skeleton.bone(0).children, None, asked);
+    let mut parent = 0;
+    while let Some(&Asked { children: (first, end), .. }) = asked.get(parent) {
+        hang(first..end, Some(parent), asked);
+        parent += 1;
+    }
 }

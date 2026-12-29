@@ -289,6 +289,10 @@ impl<S: Skeleton> Skeleton for Without<'_, S> {
         let bone = self.0.bone(index);
         if self.1.has(index) { Bone { computed_for: Readers(0), ..bone } } else { bone }
     }
+
+    fn parent(&self, index: usize) -> Option<usize> {
+        self.0.parent(index)
+    }
 }
 
 /// A bone against its parent, as large as it is.

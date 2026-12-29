@@ -10,9 +10,10 @@ picture on another thread than the one that draws it, what a bullet hits (reader
 another object's, and the picture a second time.
 The camera, the world's frame, the start and the end of a match reach our handlers as their sites call them.
 
-The original answers all of them as they are. The built exe answers the same bits with the option off, and with it on for every
+The original answers all of them as they are. The built exe answers the same with the option off, and with it on for every
 question but the picture, and for the picture of whoever is posed whole: the near, the one aimed at, this game's own player, the
-one its camera follows, the dead and a body of no match. The others' pictures are compared with the rule, written here a second
+one its camera follows, the dead and a body of no match. The same is the same bits for what a bullet hits, and what patch 560
+allows a drawn bone (check_poses_026g.PICTURE) for the others. The others' pictures are compared with the rule, written here a second
 time (Rule): it says which frames a body is shown of and how far between them, and the matrices are mixed of the original's of
 those frames, to NEAR."""
 import argparse
@@ -453,20 +454,26 @@ def compare(frames, original, built, most):
     rule, exact, ruled, mixed, worst, levels = Rule(most), {}, 0, 0, 0.0, set()
     answer = lambda answers, at, question: answers[at - OUT + question * ANSWER:at - OUT + (question + 1) * ANSWER]
     bone = lambda pose, n: pose[n * 0x40:(n + 1) * 0x40]
+    apart = lambda one, other: max(abs(x - y) for x, y in zip(struct.unpack("<16f", one), other))
+    # a drawn bone; one that nobody wrote is nobody's in both
+    drawn = lambda ours, theirs: ours == theirs or UNWRITTEN not in (ours, theirs) \
+        and apart(ours, struct.unpack("<16f", theirs)) <= poses.PICTURE
+    drawn_all = lambda ours, theirs: all(drawn(bone(ours, n), bone(theirs, n)) for n in range(MATRICES))
     for frame in frames:
         rule.begin(frame["number"], frame["step"], frame["paused"], frame["focal"])
         for player, was, at in frame["drawn"]:
             what = f"frame {frame['number']}, {player.what}"
             for question, name in enumerate(QUESTIONS):
                 if name != "the picture":
-                    assert answer(built, at, question) == answer(original, at, question), f"{what}: {name}"
+                    same = bytes.__eq__ if name.startswith("what a bullet hits") else drawn_all
+                    assert same(answer(built, at, question), answer(original, at, question)), f"{what}: {name}"
             picture, whole = answer(built, at, ASKED_FOR), answer(original, at, ASKED_FOR)
             assert {n for n in range(MATRICES) if bone(whole, n) != UNWRITTEN} == PICTURE
             exact[player.place, frame["number"]] = whole
             player.life, player.gun, player.feet = was["life"], was["gun"], was["feet"]
             shows = most and rule.draw(player, frame["now"])
             if not shows:
-                assert picture == whole, f"{what}: the picture"
+                assert drawn_all(picture, whole), f"{what}: the picture"
                 continue
             held, older, newer, part = shows
             ruled += 1
@@ -476,12 +483,12 @@ def compare(frames, original, built, most):
                 if n not in PICTURE:
                     assert bone(picture, n) == UNWRITTEN, f"{what}: bone {n} is written"
                 elif n in SMALL:
-                    assert bone(picture, n) == of(held), f"{what}: small bone {n}"
+                    assert drawn(bone(picture, n), of(held)), f"{what}: small bone {n}"
                 elif part == 1.0:
-                    assert bone(picture, n) == of(newer), f"{what}: bone {n}"
+                    assert drawn(bone(picture, n), of(newer)), f"{what}: bone {n}"
                 else:
                     mixed += 1
-                    off = max(abs(x - y) for x, y in zip(struct.unpack("<16f", bone(picture, n)), between(of(older), of(newer), part)))
+                    off = apart(bone(picture, n), between(of(older), of(newer), part))
                     worst = max(worst, off)
                     assert off <= NEAR, f"{what}: bone {n}, {part:.3f} between frames {older} and {newer}, is {off:.2g} off"
     assert levels == set(range(1, most + 1)), levels

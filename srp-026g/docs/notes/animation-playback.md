@@ -188,5 +188,6 @@ place for it is a row beside Distance detail (`docs/notes/graphics-options.md`),
 
 **Proof.** `cargo test -p animation detail`: levels and their edges, uneven frames, 1 to 16 players on even places in any
 order, all that makes a body begin anew. `check_pose_rates_026g.py`: eleven players through mt_draw's own code in the original
-and in the built exe, off and at each level, each matrix against the original's or against the rule, which it has a second
+and in the built exe, off and at each level, each matrix against the original's (a drawn bone's to 1e-5, which patch 560 allows
+it; what a bullet hits to the bit) or against the rule, which it has a second
 time. Not seen in the game.

@@ -10,7 +10,9 @@ same; clips the tree has itself and clips made of their numbers, as a loaded wor
 every bone against its object (compute_bones_matrices 0x39F750) with the clips' scales and without, every bone against its
 parent (0x39F7A0) and those joined (0x39F7F0), single bones (compute_bone_matrix 0x391A20), and where the clips have brought
 the object (get_object_transform 0x39F360). Compared are all their matrices, and every record, clip and reference count after
-them. Not compared: who holds a clip in the middle of a question."""
+them. The bones against their parents that only the picture asks for (reader 1, without scales) are ours to work out faster: no
+number of their matrices may be further than PICTURE from the original's. Not compared: who holds a clip in the middle of a
+question."""
 import math
 import struct
 
@@ -25,6 +27,8 @@ OBJECT_MATRICES, PARENT_MATRICES, JOIN, ONE_BONE, STANDS = 0x39F750, 0x39F7A0, 0
 MANAGER, KNOWN = calls.EXTRA, calls.EXTRA + 0x100
 HEAP_SIZE = 0x40000
 CLIPS, OBJECTS, MATRIX = 8, (0x1111, 0x2222), 0x40
+#: how far a drawn bone may be from the original's: a hundredth of a millimetre at a metre
+PICTURE = 1e-5
 
 
 class Body:
@@ -155,8 +159,11 @@ def of_a_body(rng):
         out = room()
         program.call(OBJECT_MATRICES, OBJECTS[0], body.at, out, rng.choice(asked), rng.choice((1, 2, 3)), ecx=tree.at, eax=scaled)
         every(f"against the object, scaled: {scaled}", out)
-    out, readers = room(), rng.choice((1, 2, 3))
-    program.call(PARENT_MATRICES, OBJECTS[0], body.at, out, readers, rng.choice((0, 1)), ecx=tree.at, eax=rng.choice(asked))
+    out = room()
+    program.call(PARENT_MATRICES, OBJECTS[0], body.at, out, 1, 0, ecx=tree.at, eax=rng.choice(asked))
+    program.keep("the picture", "the bones the picture draws, against their parents", out, size)
+    out, (readers, scaled) = room(), rng.choice(((1, 1), (2, 0), (2, 1), (3, 0), (3, 1)))
+    program.call(PARENT_MATRICES, OBJECTS[0], body.at, out, readers, scaled, ecx=tree.at, eax=rng.choice(asked))
     program.dump("a pose", "the bones against their parents", size, esi=out)
     program.call(JOIN, OBJECTS[0], body.at, out, ecx=tree.at, eax=readers)
     every("joined", out)
@@ -196,8 +203,10 @@ CHECK = Check(
         0x39F40F,  # an empty resolver is let go: nothing to let go, either way
         # whether a layer's weights were more than a whole, which nobody reads (the computer's +14h)
         0x3B22BD, 0x3B22C8, 0x3B22D1, 0x3B22DA, 0x3B22DF, 0x3B2300)),
-    # the C library's powers and angles are SSE2's, as on every machine that runs the game; ours asks the process's heap
-    setup=f"    mov dword [{queries.SSE2_FLAG}], 1\n    call heap_anew\n",
+    near={"the picture": PICTURE},
+    # the C library's powers and angles are SSE2's, as on every machine that runs the game; ours asks the process's heap, and
+    # keeps what it has of it from one case to the next
+    setup=f"    mov dword [{queries.SSE2_FLAG}], 1\n    call heap_once\n",
     room=HEAP_SIZE,
     extra=f"""
     dd 0, resolved                      ; the functor of a loaded world's clips: its manager (never asked), its invoker
