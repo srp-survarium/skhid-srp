@@ -44,7 +44,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2o | The match: what a player has: the slots of a kit, its weight, its keys, what comes of it from the profile and goes back, a crate's fill | **written**, not run (patches 517, 518) |
 | 2p | The match: a player's life: they come into the world, die and go out of it, what a world has of them, and what a match is told of a hit, a kill and a shot | **written** (patches 519 to 521) |
 | A1 | Animation: the pose the clips make, and where they bring their object | **written**, not run (patch 560) |
-| A2 | Animation: what plays goes on in time: a tree's lexemes with their speeds, weights and events, who hears of them, and the player that owns the tree | **built**, not played (patch 561): the original's bits wherever the original comes back, see "A2: how" |
+| A2 | Animation: what plays goes on in time: a tree's lexemes with their speeds, weights and events, who hears of them, and the player that owns the tree | **built**, not played (patch 561): the original's bits wherever the original comes back (15,000 rows, all 739 changes of the original that can be told are told), see "A2: how" |
 | A3 | Animation: a clip is cooked from its splines | **built**, not played (patch 562) |
 | A4 | Animation, an option that is off: small players far from the aim are posed every other frame | **built**, not played (patch 563, `SKHID_DISTANT_POSES=on`) |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
@@ -677,14 +677,40 @@ In this order, because each uses the ones before:
   steps of 10 ms, which belong to the mixer (rule 7).
 - Proof: `check_lexemes_026g.py`. Its trees are what the game's builder can make, every number wide; its docstring has the
   five rules and where each comes from. The first version of it had been narrowed until the port passed (2026-12-29); widened
-  again, the port needed no change: over 15,000 rows no word differs in the 11,546 the original comes back from, and the built
-  exe comes back from all 15,000. What the rows do not hold is in the "Differences" below.
-- **The proof is not closed.** Of the original's 871 sums, products and branches of these functions, turned one at a time,
-  62 cannot be told (the turn and the scale of a gathered movement, which nobody reads) and 706 of the other 809 are; the
-  check had asked for none (`told=0.0`) and asks for that share now. The 103 that no row tells: 37 in what a lexeme comes to
-  (0x3A0360), 11 in the search of a changing speed (0x3B6C90, the turns that rule 5 keeps out), 7 each in the next event
-  (0x3B4800) and in taking lexemes out (0x3A1E40), 5 in a tree's end (0x39ED10), and 36 in twenty more functions. Each is to
-  be told by a row or named in `untold` with its reason, as in the other parts' checks.
+  again, the port needed no change for playing forwards: over 15,000 rows, one tree in five with a speed below nought or a
+  turn, no word differs in the 12,180 the original comes back from, and the built exe comes back from all 15,000. What the rows do not hold is in the "Differences" below.
+- Of the original's 871 sums, products and branches of these functions, turned one at a time, 132 cannot be told, each named in
+  the check's `untold` with its place in the original: what is written over before anybody reads it (the gathered movement of a
+  lexeme whose weights begin to change or come to rest, 36; the queue while a lexeme leaves it, 4; the slot of a change that is
+  over, 1), what nobody reads (the turn and the scale of a gathered movement, 62; since when a weight is nought, 3), how deep a
+  sort without ties cuts before it goes on as a heap sort (5), a sort of what is in order (1), the clip a record holds only while
+  a pose is computed (10), destructors that do nothing (1), an event search asked only one way (4), spans of 2^31 ms (4), and
+  since when a changing speed counts where only its sign is asked (1). The other 739 are all told.
+- What closing it needed was rows the game makes and the check had not: the two or three blends every tree is built with; changes
+  that one change of target begins together and that end together; groups whose lexemes come to their ends a millisecond apart and
+  stay there; the clip's end inside an interval; trees of up to twenty lexemes (the most of the recorded ones) in the sort of the
+  queue; lexemes that are alike but for their drivers; clips that others hold, and that the allocator waits for; up to five lists
+  of marks (the most of the 2,613 clips); ends that nobody, or only one clip's or one object's listener, hears. The port needed no
+  change for any of them.
+- One state had been in the check that the game cannot make: a record that holds a clip (+50h) when its lexeme leaves. Only a
+  question for a pose fills that word, and it empties it before it answers. The rows no longer have it.
+- **Backwards and turning speeds** (2026-12-29). The original looks for what comes next only ahead of a lexeme, whichever way
+  it plays: 0x3B42F0 hands the interval's own length to 0x3B4400 as the limit (0x3B4330), so 0x3B4400's search towards the
+  start is never entered. A lexeme with a steady speed below nought therefore hangs the original at its first search, unless
+  something else moves it, it stays at its end already, or the match is younger than the way back (the time wraps and is taken
+  for one far ahead). One whose speed is on its way to nought and above comes to its turn, and the original returns.
+  `events.rs` does that search first (`Looks::Ahead`) and gives its bits. Where it never ends, and only there, ours is made
+  (`Looks::Along`): marks, the clip's start and the interval's start behind the lexeme, and a turn whose moment is behind
+  already at the end of its 10 ms step.
+- What says that the original's search never ends (`Endless`):
+  1. `follow`: the change is over, and the lexeme stands still or goes away from the place.
+  2. `search`: a turn whose moment is behind already, playing forwards. The original goes half a step back a round, at the same
+     millisecond and the same speeds.
+  3. `creep`: the same playing backwards goes there. More than 524,288 rounds (80 ms of the original's time), or steps too small
+     for an `f32`, count as never. Fewer are done as the original does them.
+  4. `Rounds`: the search comes to an interval, a place and an origin it had in the same millisecond.
+  Proof: an exe in which each stops the program was run on 4,000 rows; it stopped in none of the 2,749 the original returns from.
+  (The older device for a weight that comes to rest at the same moment again, in `after_next`, is as it was.)
 - A held weapon's activation compacts its player's subscriptions at every world load. Ours leaves what already is in its
   place and moves the rest once: 333, 1,408 and 2,062 instructions for a player of 4, 9 and 12 channels, where the game's took
   1,744, 4,506 and 6,684 and patch 408's assembly 607, 1,557 and 2,375. With the unsubscribe that leads to it: 583, 1,698 and
@@ -849,7 +875,7 @@ until its simulation passes the same replays.
 | 2026-12-25 | The skeleton and the clips stay in the game's memory in its layout. The crate reads them through one type each, so where they come from can change later | mine |
 | 2026-12-29 | A check's rows are what the game can make, not what the port passes. The rules that bound them are written in the check with the place in the original or its source each comes from, and the numbers inside them are as wide as they go | mine, after the lexemes' check had been narrowed |
 | 2026-12-29 | Where the original never comes back, ours does. Such rows are counted by the check and the built exe must come back from each | mine |
-| 2026-12-29 | A lexeme that plays backwards, or whose speed changes its direction on the way, is not held to the original's bits: nothing recorded does either, and the original hangs on one such tree in ten. Steady backwards play is the original's where one interval plays | mine; the owner, 2026-12-29: "we don't need 100% matching of original and we can improve it significantly" |
+| 2026-12-29 | A lexeme that plays backwards: the original's search first, ours only where that never ends. The original's bits where it has an answer, a game that plays on where it has none | mine (lane a2-back); the owner: "we don't need 100% matching of original and we can improve it significantly" |
 | 2026-12-29 | The compaction of the subscriptions (0x391E10) is entered as a function, not as a detour: only a change of target calls it from the game's code (0x391586), which keeps nothing in a volatile register there. What is in its place in the buffer stays unwritten; a list with a function that has a manager of its own makes the game's round trip | mine (lane subs-speed) |
 | 2026-12-29 | Animation needs no 50 ms: a tree goes on to any millisecond it is asked for. The match's own clock stays the tick until the match's parts are all Rust (rule 7) | the owner asked whether the tick can go; the way is mine |
 
@@ -963,9 +989,8 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | A1 | A bone's turn, and its scale | A sine, a cosine, an arc tangent, an arc cosine or a power in a million may differ by its last bit; in 40,000 trees of clips none did | Our own functions, the same on every player's machine | patch 560 |
 | A1 | A clip with fewer than two knots in a channel, with knots that go down, or shorter than its own offsets say | The game stops with a report. The original reads whatever is behind it, or looks for ever | No clip of the game is so: all 1,214,721 channels of the 2,645 clips in its files and patches have two knots or more, in order | patch 560 |
 | A1 | A bone's scale of less than nothing at a weight that is no whole number | It is no number, as in the original, without the C library's report of it | A clip that shrinks a bone to less than nothing would be a broken one | patch 560 |
-| A2 | A tree the original never comes back from: an event that keeps coming at the same millisecond (a turn of speed in the middle of a step, a mark the speed's change never reaches, an end met again backwards) | Ours comes back: the turn is put at the step's end, a place that cannot be reached has no event, and a search that comes round to where it was ends (`events.rs`) | A game that met one would hang. 3,454 of the check's 15,000 made-up rows are such | patch 561 |
-| A2 | A lexeme of several intervals plays backwards | Which mark or interval comes next differs in 5 of 1,976 made-up rows the original comes back from | Nothing recorded plays backwards (0 of 9,878 speeds) | patch 561 |
-| A2 | A speed changes its direction on the way | Where the lexeme is said to be at the turn differs in 27 of 825 made-up rows the original comes back from | As above; the original hangs on most of the others | patch 561 |
+| A2 | A tree the original never comes back from: a speed that stays below nought, a turn whose moment is behind already, a place the speed's change never reaches, a round of intervals or a weight's rest that takes no time | Ours comes back: a lexeme that plays backwards comes to the marks and ends behind it, a turn is at its step's end, and a place that is never reached and a round without time have no event (`events.rs`) | A game that met one would hang. 2,923 of the check's 15,000 made-up rows are such | patch 561 |
+| A2 | A lexeme that plays backwards into its turn by less than 1/524,288 of what is left a round | As above. The original comes back after 80 ms or more of one search | Longer than a frame; no recorded speed is below nought (0 of 9,878) | patch 561 |
 | A2 | A change of weights that goes to joined weights | Ours takes the weight the change comes from for what it rests at. The original takes the address of the first joined weight for a weight (0x3B6ADD) | The builder never makes one where a lexeme has one weight, and no recorded lexeme has more or any joined weight (0 of 32,169) | patch 561 |
 | A2 | A change right among a lexeme's joined weights, in no other change | Ours puts what the change goes to in its place. The original also takes the lexeme's last weight away (0x3B0C7D finds the change in no slot and counts one less) | The builder puts a change only in a lexeme's own slot, or under another change | patch 561 |
 | A2 | A lexeme whose leader left the tree before it | The game stops with a report. The original goes on reading the leader's node and a record that is another's by then | The builder takes a group out whole | patch 561 |
