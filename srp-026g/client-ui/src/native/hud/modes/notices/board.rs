@@ -55,11 +55,12 @@ impl Board {
     ) -> Reply<f64> {
         let (_, height) = frame.metrics().whole_units();
         let line = scene.line_height(self.words)?;
-        let top = height / 100. * f64::from(percent) - line;
+        // In whole units, as the movie's layout had them.
+        let top = (height / 100. * f64::from(percent) - line).trunc();
         self.hang(scene, frame, top)?;
         let words = frame.area(scene, self.words);
         let lower = from.map_or(0., |from| (from - words.y).max(0.));
-        self.hang(scene, frame, top + lower)?;
+        self.hang(scene, frame, (top + lower).trunc())?;
         Ok(words.y + words.height + lower)
     }
 

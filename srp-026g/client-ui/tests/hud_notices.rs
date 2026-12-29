@@ -116,7 +116,12 @@ fn start(game_type: f64, forced: bool, countdown: bool) -> Step {
     } else {
         line("root.set_match_time", "12:34")
     });
-    steps.push(numbers("root.set_game_progress", &[1., 2.]));
+    let points = if game_type == 4. {
+        [150., 149.]
+    } else {
+        [1., 2.]
+    };
+    steps.push(numbers("root.set_game_progress", &points));
     steps.push(Advance(37));
     AtOnce(steps)
 }
@@ -128,6 +133,8 @@ fn play() -> Step {
     ])
 }
 
+/// The movie's frame comes before the clock of its step moves: what ends by
+/// then goes with the next step.
 fn seconds(count: usize) -> Step {
     AtOnce((0..count).map(|_| Advance(1000)).collect())
 }
@@ -161,7 +168,7 @@ fn smoke() -> Vec<Step> {
         Resize(1920, 1080),
         Advance(37),
         // The game's is over, and Freeze Tag's keeps its place.
-        seconds(3),
+        seconds(4),
         // A round's verdict with its seconds.
         freeze(0., 4., 3000., 3000.),
         Advance(518),
@@ -184,12 +191,12 @@ fn smoke() -> Vec<Step> {
         // The next match has the game's message still, and nothing of
         // Freeze Tag's.
         start(4., false, false),
-        seconds(2),
+        seconds(3),
         // Joined late, with the interface held and the paragraph over it.
         start(2., true, false),
         say("The battery is charged!", 33, 20, 3000),
         Advance(518),
-        seconds(10),
+        seconds(11),
     ]
 }
 
