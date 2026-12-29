@@ -30,16 +30,10 @@ impl Message {
 /// Where the warning is on its way in and out.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Life {
-    /// Not told yet. The slot hangs by the art's own words.
-    Untold,
-    Coming {
-        until: Duration,
-    },
-    Up {
-        until: Duration,
-    },
+    Away,
+    Coming { until: Duration },
+    Up { until: Duration },
     Going,
-    Gone,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -74,7 +68,7 @@ impl Life {
     fn on(self, event: Event) -> (Self, Option<Act>) {
         use Event::*;
         match (self, event) {
-            (_, Told { until, anew: true }) | (Self::Untold | Self::Gone, Told { until, .. }) => {
+            (_, Told { until, anew: true }) | (Self::Away, Told { until, .. }) => {
                 (Self::Coming { until }, Some(Act::Enter))
             }
             (Self::Coming { .. }, Told { until, .. }) => (Self::Coming { until }, None),
@@ -84,13 +78,13 @@ impl Life {
             (Self::Coming { until }, Frame(Self::IN)) => (Self::Up { until }, Some(Act::Stand)),
             // The step after this would bring the last frame.
             (Self::Going, Frame(frame)) if frame + 1 == Self::OUT => {
-                (Self::Gone, Some(Act::Vanish))
+                (Self::Away, Some(Act::Vanish))
             }
             (Self::Coming { until } | Self::Up { until }, Clock(now)) if now > until => {
                 (Self::Going, Some(Act::Leave))
             }
             (Self::Coming { .. } | Self::Up { .. } | Self::Going, NewMatch) => {
-                (Self::Gone, Some(Act::Vanish))
+                (Self::Away, Some(Act::Vanish))
             }
             (_, Frame(_) | Clock(_) | NewMatch) => (self, None),
         }
@@ -130,7 +124,7 @@ impl Warning {
         let (width, _) = scene.size(board);
         let (left, _) = scene.position(words)?;
         let warning = Self {
-            life: Life::Untold,
+            life: Life::Away,
             clip,
             leaves: scene.frame_named(clip, "hide").ok_or(Fault::Artwork)?,
             board,
@@ -146,11 +140,6 @@ impl Warning {
 
     pub fn handle(&mut self, scene: &Scene<'_>, frame: &Frame, message: &Message) -> Reply<()> {
         frame.raise(scene, Slot::Warning)?;
-        if self.life == Life::Gone {
-            // The movie had taken it off the screen, and lays everything
-            // out again for what comes onto it.
-            frame.reflow(scene)?;
-        }
         let anew = scene.rewrite(self.words, &message.text)?;
         if anew {
             self.fit(scene)?;
@@ -160,6 +149,8 @@ impl Warning {
     }
 
     /// Stretches the ground to its text. What stands on it keeps its shape.
+    /// The slot is not hung again: like the movie's, the warning goes into
+    /// the middle by its new width at the next layout only.
     fn fit(&self, scene: &Scene<'_>) -> Reply<()> {
         let width = (scene.text_width(self.words)? + Self::BORDER).trunc();
         let stretch = width / self.width;
@@ -238,16 +229,16 @@ mod tests {
     fn it_stays_as_long_as_it_is_told() {
         use Event::{Clock, Frame};
         let (up, acts) = after(
-            Life::Untold,
+            Life::Away,
             &[told(0), Frame(0), told(40), Frame(7), Frame(8), told(900)],
         );
         assert_eq!(up, Life::Up { until: at(1900) });
         assert_eq!(acts, [Act::Enter, Act::Stand]);
         // Not at the time itself, only past it.
         assert_eq!(after(up, &[Clock(at(1900))]), (up, vec![]));
-        let (gone, acts) = after(up, &[Clock(at(1901)), Frame(9), Frame(14), Frame(15)]);
-        assert_eq!((gone, acts), (Life::Gone, vec![Act::Leave, Act::Vanish]));
-        assert_eq!(after(gone, &[told(3000)]).1, [Act::Enter]);
+        let (away, acts) = after(up, &[Clock(at(1901)), Frame(9), Frame(14), Frame(15)]);
+        assert_eq!((away, acts), (Life::Away, vec![Act::Leave, Act::Vanish]));
+        assert_eq!(after(away, &[told(3000)]).1, [Act::Enter]);
     }
 
     #[test]
@@ -273,8 +264,8 @@ mod tests {
     #[test]
     fn a_new_match_begins_without_it() {
         let up = Life::Up { until: at(1000) };
-        assert_eq!(after(up, &[Event::NewMatch]).0, Life::Gone);
-        let never = after(Life::Untold, &[Event::NewMatch]);
-        assert_eq!(never, (Life::Untold, vec![]));
+        let away = after(up, &[Event::NewMatch]);
+        assert_eq!(away, (Life::Away, vec![Act::Vanish]));
+        assert_eq!(after(Life::Away, &[Event::NewMatch]).1, []);
     }
 }
