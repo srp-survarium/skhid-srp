@@ -4494,15 +4494,6 @@ vostok::animation::animation_state	bytes	0x0	u8	the whole record, B0h of them, w
 vostok::animation::animated_object_holder	bytes	0x0	u8	the whole holder, 88h of them, which move with it when one before it is dropped (0x3A2081)
 survarium::world_pose_frame	step	0x8	u32	game_world::tick frame duration in ms (0x1F77EF)
 survarium::world_pose_frame	paused	0x10	u8	game_world::tick pause flag, entry ESP+0Ch (0x1F77EC)
-vostok::animation::local_bones_arguments	return_to	0x0	u32	return address of compute_bones_local_matrices
-vostok::animation::local_bones_arguments	user	0x4	ptr<survarium::player>	only on the mt_draw user pass (ECX pushed at 0x2FF6EE)
-survarium::user_bones_frame	parent	0x0	ptr<survarium::item_bones_frame>	caller EBP saved by update_bones_matrices at 0x2FF600
-survarium::user_bones_frame	return_to	0x4	u32	0x295723 when called from portable_interactive_object::compute_bones_matrices
-survarium::user_bones_frame	count	0x10	u32	user matrix count, entry ESP+0Ch at 0x2FF600
-survarium::item_bones_frame	return_to	0x4	u32	return address of the vtable+44h call to compute_bones_matrices (EBP set at 0x2956E1)
-survarium::image	local_bones_return	0x2FF6F6	u8	return from the user local pose call at 0x2FF6F1
-survarium::image	user_bones_return	0x295723	u8	return from update_bones_matrices at 0x29571E
-survarium::image	item_bones_return	0x2476AD	u8	mt_draw returns from the item controller at 0x2476AB
 vostok::engine_cfg	name	0x8	ptr<u8>	the key of a named value, a C string; 0 for the root and an array's value (relocated at 0xF6D0E)
 vostok::resources::queries_result	succeeded	0x40	u32	1: every file of the request is there (0x3ACFCA)
 vostok::resources::query_result_for_cook	short_of	0x144	u32	which memory a cook had too little of, the address of its description (0x3AD086)
