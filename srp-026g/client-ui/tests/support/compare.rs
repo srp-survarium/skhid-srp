@@ -1,0 +1,170 @@
+//! One script of game calls, clock steps and input, run on a movie's
+//! converted panels and on its screen in work, compared after every step:
+//! the call's answer, what each asked of the game, and the picture.
+//! A finished screen keeps its script with a digest of its frames instead.
+#![forbid(unsafe_code)]
+#![allow(dead_code, reason = "each test uses a part of it")]
+use crate::support::{live_movies, shot};
+use skhid_ui::{Callbacks, Movie, Stage, Value, Viewport, events::PlayerEvent};
+use std::{cell::RefCell, rc::Rc, time::Duration};
+
+pub enum Step {
+    Call(&'static str, Vec<Value>),
+    Set(&'static str, Value),
+    /// Milliseconds of the game's clock.
+    Advance(u64),
+    Input(PlayerEvent),
+    Resize(u32, u32),
+}
+
+/// The game's side: its answer to a call of the movie.
+pub type Game = fn(&str, &[Value]) -> Value;
+
+pub fn silent(_: &str, _: &[Value]) -> Value {
+    Value::Undefined
+}
+
+type Asked = Rc<RefCell<Vec<(String, Vec<Value>)>>>;
+
+struct Recorded(Asked, Game);
+
+impl Callbacks for Recorded {
+    fn call(&self, name: &str, args: &[Value]) -> Value {
+        self.0.borrow_mut().push((name.to_owned(), args.to_vec()));
+        (self.1)(name, args)
+    }
+}
+
+/// Left, top, width and height of the pixels compared. A part of a movie
+/// is compared before the parts around it exist.
+pub type Region = [u32; 4];
+
+struct Side {
+    stage: Stage,
+    asked: Asked,
+}
+
+impl Side {
+    fn open(kind: Movie, bytes: &[u8], (w, h): (u32, u32), game: Game, in_work: bool) -> Self {
+        let asked = Asked::default();
+        let callbacks = Recorded(asked.clone(), game);
+        let viewport = Viewport::new(w, h).unwrap();
+        let stage = if in_work {
+            Stage::open_in_work(kind, bytes, viewport, callbacks)
+        } else {
+            Stage::open(kind, bytes, viewport, callbacks)
+        }
+        .unwrap();
+        Self { stage, asked }
+    }
+
+    /// The step's own answer, reduced to what both sides must agree on.
+    fn step(&mut self, step: &Step) -> String {
+        let answer = match step {
+            Step::Call(path, args) => format!("{:?}", self.stage.invoke(path, args.clone()).ok()),
+            Step::Set(path, value) => format!("{:?}", self.stage.set(path, value.clone()).ok()),
+            Step::Advance(ms) => {
+                self.stage.advance(Duration::from_millis(*ms)).unwrap();
+                String::new()
+            }
+            Step::Input(event) => format!("{:?}", self.stage.input(*event).ok()),
+            Step::Resize(w, h) => {
+                self.stage.resize(Viewport::new(*w, *h).unwrap()).unwrap();
+                String::new()
+            }
+        };
+        format!("{answer} asked {:?}", self.asked.take())
+    }
+}
+
+fn describe(step: &Step) -> String {
+    match step {
+        Step::Call(path, _) => format!("call {path}"),
+        Step::Set(path, _) => format!("set {path}"),
+        Step::Advance(ms) => format!("advance {ms} ms"),
+        Step::Input(event) => format!("input {event:?}"),
+        Step::Resize(w, h) => format!("resize {w}x{h}"),
+    }
+}
+
+fn pixels(frame: &skhid_ui::Frame, region: Option<Region>) -> Vec<u8> {
+    let (width, height) = frame.dimensions();
+    let [x, y, w, h] = region.unwrap_or([0, 0, width, height]);
+    let (right, bottom) = ((x + w).min(width), (y + h).min(height));
+    let mut out = Vec::new();
+    for row in y.min(bottom)..bottom {
+        let at = |column: u32| ((row * width + column) * 4) as usize;
+        out.extend_from_slice(&frame.rgba()[at(x.min(right))..at(right)]);
+    }
+    out
+}
+
+pub struct Outcome {
+    pub frames: usize,
+    /// Frames with anything drawn in the compared region.
+    pub drawn: usize,
+}
+
+/// Panics at the first step where the two differ, naming it. With
+/// `SKHID_UI_SHOTS` set, both pictures of that step are written there.
+pub fn against_panels(
+    kind: Movie,
+    sizes: &[(u32, u32)],
+    region: Option<Region>,
+    game: Game,
+    script: impl Fn() -> Vec<Step>,
+) -> Outcome {
+    let movies = live_movies(&[kind]);
+    let mut outcome = Outcome {
+        frames: 0,
+        drawn: 0,
+    };
+    for &size in sizes {
+        let mut panels = Side::open(kind, &movies[&kind], size, game, false);
+        let mut screen = Side::open(kind, &movies[&kind], size, game, true);
+        for (i, step) in script().iter().enumerate() {
+            let at = format!("step {i} ({}) at {}x{}", describe(step), size.0, size.1);
+            assert_eq!(screen.step(step), panels.step(step), "{at}: answers");
+            let old = panels.stage.render().unwrap();
+            let new = screen.stage.render().unwrap();
+            assert_eq!(new.dimensions(), old.dimensions(), "{at}");
+            let (a, b) = (pixels(&old, region), pixels(&new, region));
+            if a != b {
+                shot(&format!("{kind:?}-{}-{i}-panels", size.0), &old);
+                shot(&format!("{kind:?}-{}-{i}-screen", size.0), &new);
+                let differ = a
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip(b.as_chunks::<4>().0)
+                    .filter(|(x, y)| x != y)
+                    .count();
+                panic!("{at}: {differ} pixels differ");
+            }
+            outcome.frames += 1;
+            outcome.drawn += usize::from(a.as_chunks::<4>().0.iter().any(|p| p[3] != 0));
+        }
+    }
+    assert_eq!(skhid_ui::unhandled_errors(), 0);
+    outcome
+}
+
+/// A finished screen's script: every frame and answer folded into one
+/// number, kept beside the script. It changes only when the picture does.
+pub fn digest(kind: Movie, size: (u32, u32), game: Game, script: Vec<Step>) -> u64 {
+    let movies = live_movies(&[kind]);
+    let mut screen = Side::open(kind, &movies[&kind], size, game, false);
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    let mut fold = |bytes: &[u8]| {
+        for &byte in bytes {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    };
+    for step in &script {
+        fold(screen.step(step).as_bytes());
+        let frame = screen.stage.render().unwrap();
+        fold(frame.rgba());
+    }
+    assert_eq!(skhid_ui::unhandled_errors(), 0);
+    hash
+}

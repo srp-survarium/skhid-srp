@@ -85,11 +85,16 @@ impl Scope {
 }
 
 impl Library {
+    /// The panels players get for this movie: none once it has a screen.
+    #[cfg(test)]
     pub fn new(movie: Movie) -> Self {
-        let panels = match native::program(movie) {
-            native::Program::Panels(panels) => panels,
-            native::Program::Screen(_) => &[],
-        };
+        match native::program(movie).choose(native::Run::Shipped) {
+            Some(native::Chosen::Panels(panels)) => Self::of(panels),
+            _ => Self::of(&[]),
+        }
+    }
+
+    pub fn of(panels: &'static [Panel]) -> Self {
         Self(
             panels
                 .iter()

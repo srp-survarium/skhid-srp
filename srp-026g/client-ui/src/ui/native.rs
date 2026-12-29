@@ -18,9 +18,43 @@ pub(crate) trait Screen {
     fn tick(&mut self, scene: &Scene<'_>) -> Reply<()>;
 }
 
+pub(crate) type Open = fn(&Scene<'_>) -> Reply<Box<dyn Screen>>;
+
+/// What a movie runs.
 pub(super) enum Program {
     Panels(&'static [Panel]),
-    Screen(fn(&Scene<'_>) -> Reply<Box<dyn Screen>>),
+    /// A screen being written. Players still get the panels, and tests
+    /// open both to compare them. Its last change deletes the panels.
+    #[expect(dead_code, reason = "no movie is between the two right now")]
+    InWork(&'static [Panel], Open),
+    Screen(Open),
+}
+
+/// Which of a movie's programs a view opens.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Run {
+    Shipped,
+    InWork,
+}
+
+pub(super) enum Chosen {
+    Panels(&'static [Panel]),
+    Screen(Open),
+}
+
+impl Program {
+    /// `None` when the movie has no screen to open yet.
+    pub(super) fn choose(self, run: Run) -> Option<Chosen> {
+        match (self, run) {
+            (Self::Panels(panels) | Self::InWork(panels, _), Run::Shipped) => {
+                Some(Chosen::Panels(panels))
+            }
+            (Self::InWork(_, open), Run::InWork) | (Self::Screen(open), _) => {
+                Some(Chosen::Screen(open))
+            }
+            (Self::Panels(_), Run::InWork) => None,
+        }
+    }
 }
 
 pub(super) fn program(movie: Movie) -> Program {

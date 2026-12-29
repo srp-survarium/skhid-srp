@@ -201,6 +201,7 @@ impl View {
         artwork: crate::movie::Artwork,
         viewport: Viewport,
         callbacks: Driver,
+        run: native::Run,
     ) -> crate::Result<Self> {
         let movie = artwork.kind;
         if movie == Movie::LobbyMenu && !HAS_GAME_DATA {
@@ -213,10 +214,12 @@ impl View {
             .add(Node::new("Stage", Body::Display(Box::new(stage_node))))
             .id()
             .unwrap();
-        let program = native::program(movie);
-        let class = match program {
-            native::Program::Panels(_) => movie.identity().1,
-            native::Program::Screen(_) => "MovieClip",
+        let chosen = native::program(movie)
+            .choose(run)
+            .ok_or(crate::Error::Movie("no screen in work"))?;
+        let (class, panels): (_, &[Panel]) = match chosen {
+            native::Chosen::Panels(panels) => (movie.identity().1, panels),
+            native::Chosen::Screen(_) => ("MovieClip", &[]),
         };
         let mut root_node = Display::new(Display::clip(Some(0)), "root1".into());
         root_node.parent = Some(stage);
@@ -227,7 +230,7 @@ impl View {
         store.visual_mut(stage)?.children.push(root);
         let mut view = Self {
             movie,
-            library: Library::new(movie),
+            library: Library::of(panels),
             lobby: (movie == Movie::LobbyMenu).then(ui_model::Lobby::default),
             screen: RefCell::default(),
             store: RefCell::new(store),
@@ -253,7 +256,7 @@ impl View {
         };
         view.class(class)?;
         view.populate(root, Some(0), 0)?;
-        if let native::Program::Screen(open) = program {
+        if let native::Chosen::Screen(open) = chosen {
             let screen = open(&Scene(&view))?;
             view.timeline.constructed();
             view.screen = RefCell::new(Some(screen));

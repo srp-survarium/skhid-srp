@@ -211,13 +211,39 @@ impl Stage {
         Self::attach(kind.load(bytes)?, viewport, Driver::local(callbacks))
     }
 
+    /// The screen being written for a movie that still ships its
+    /// converted panels, to compare the two. An error without one.
+    #[doc(hidden)]
+    pub fn open_in_work(
+        kind: Movie,
+        bytes: &[u8],
+        viewport: Viewport,
+        callbacks: impl Callbacks + 'static,
+    ) -> Result<Self> {
+        Self::run(
+            kind.load(bytes)?,
+            viewport,
+            Driver::local(callbacks),
+            crate::ui::Run::InWork,
+        )
+    }
+
     pub(crate) fn attach(
         artwork: crate::movie::Artwork,
         viewport: Viewport,
         callbacks: Driver,
     ) -> Result<Self> {
+        Self::run(artwork, viewport, callbacks, crate::ui::Run::Shipped)
+    }
+
+    fn run(
+        artwork: crate::movie::Artwork,
+        viewport: Viewport,
+        callbacks: Driver,
+        run: crate::ui::Run,
+    ) -> Result<Self> {
         let kind = artwork.kind;
-        let view = View::open(artwork, viewport, callbacks)?;
+        let view = View::open(artwork, viewport, callbacks, run)?;
         Ok(Self {
             kind,
             timeline: timeline::Timeline::default(),
