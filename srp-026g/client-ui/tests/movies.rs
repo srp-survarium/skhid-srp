@@ -22,6 +22,7 @@ struct Sink {
     binding: Rc<std::cell::RefCell<Vec<Value>>>,
     tabs: Rc<std::cell::RefCell<Vec<Value>>>,
     kits: Rc<std::cell::RefCell<Vec<Value>>>,
+    effects: Rc<std::cell::RefCell<Vec<String>>>,
     setting: Rc<std::cell::RefCell<Vec<(u32, bool)>>>,
     applied: Rc<std::cell::RefCell<Vec<Value>>>,
     languages: Rc<std::cell::RefCell<Vec<Value>>>,
@@ -65,6 +66,16 @@ impl Callbacks for Sink {
         }
         if name == "accept_changes" {
             self.applied.borrow_mut().extend_from_slice(args);
+        }
+        if ui_panels::VIDEO_EFFECTS
+            .iter()
+            .any(|id| id.to_bytes() == name.as_bytes())
+        {
+            assert!(
+                args.is_empty(),
+                "reading or canceling effects must not save"
+            );
+            self.effects.borrow_mut().push(name.to_owned());
         }
         if name == "srp_language" {
             self.languages.borrow_mut().extend_from_slice(args);
@@ -1850,6 +1861,73 @@ fn key_bindings(stage: &mut Stage, sink: &Sink) {
     click(stage, Control::CloseBindings);
 }
 
+// The video tab asks once, with a choice list for tone mapping and
+// HDR. A non-HDR monitor explicitly withdraws that last choice.
+fn video_effects(stage: &mut Stage, sink: &Sink) {
+    use skhid_ui::Control;
+    let labels: Vec<_> = (0..56).map(|i| Value::from(format!("Label {i}"))).collect();
+    stage.invoke("root.srp_hud_texts", labels.clone()).unwrap();
+    let names = [
+        "srp_sun_contact",
+        "srp_specular_aa",
+        "srp_wide_bloom",
+        "srp_smooth_reflections",
+        "srp_tone_mapping",
+        "srp_hdr_output",
+    ];
+    assert_eq!(sink.effects.take(), names);
+    for name in &names[..4] {
+        stage
+            .invoke(
+                "root.srp_check_option",
+                vec![(*name).into(), "Effect".into(), "1".into()],
+            )
+            .unwrap();
+    }
+    for (name, label) in [
+        ("srp_tone_mapping", "Tone mapping"),
+        ("srp_hdr_output", "HDR"),
+    ] {
+        stage
+            .invoke(
+                "root.srp_check_option",
+                vec![
+                    name.into(),
+                    label.into(),
+                    "0".into(),
+                    "0".into(),
+                    "Choice one".into(),
+                    "Choice two".into(),
+                ],
+            )
+            .unwrap();
+    }
+    stage.invoke("root.srp_hud_texts", labels).unwrap();
+    tick(stage);
+    click(stage, Control::ExtraEffects);
+    let shown = |stage: &mut Stage, control| {
+        stage
+            .controls()
+            .unwrap()
+            .iter()
+            .any(|p| p.control == control)
+    };
+    assert!(shown(stage, Control::ToneMapping));
+    assert!(shown(stage, Control::HdrOutput));
+    stage
+        .invoke(
+            "root.srp_check_option",
+            vec!["srp_hdr_output".into(), "".into(), "0".into(), "0".into()],
+        )
+        .unwrap();
+    tick(stage);
+    assert!(shown(stage, Control::ToneMapping));
+    assert!(!shown(stage, Control::HdrOutput));
+    click(stage, Control::ExtraEffects);
+    assert!(!shown(stage, Control::ToneMapping));
+    assert!(sink.effects.borrow().is_empty());
+}
+
 #[test]
 fn confirmation_dialogs() {
     use skhid_ui::Control;
@@ -1938,6 +2016,7 @@ fn confirmation_dialogs() {
                 Value::Bool(false),
                 "the gamma adjustment overlay starts hidden"
             );
+            video_effects(&mut stage, &sink);
         }
     }
 

@@ -228,8 +228,6 @@ pub mod inspection {
         let mut c: Value;
         let mut glyph: Value;
         let mut name: Value;
-        let match_: Value;
-        let bots: Value;
         let inventory: Value;
         let desk: Value;
         let drag: Value;
@@ -732,6 +730,24 @@ pub mod inspection {
                 if ((u.truth(content)) && (u.equals(u.get(content, "currentFrame")?, Number(3.0))))
                     && (u.has(u.text("_fscr_resolution"), content))
                 {
+                    let effects = u.path(settings, &["_renderer", "effects"])?;
+                    if !effects.missing() {
+                        u.send(
+                            scope,
+                            "add",
+                            &[u.text("ExtraEffects"), u.get(effects, "button")?],
+                        )?;
+                        for (name, row) in [
+                            ("ToneMapping", "srp_tone_mapping_row"),
+                            ("HdrOutput", "srp_hdr_output_row"),
+                        ] {
+                            let item =
+                                u.send(u.get(effects, "panel")?, "getChildByName", &[u.text(row)])?;
+                            if !item.missing() && u.truth(u.get(item, "ready")?) {
+                                u.send(scope, "add", &[u.text(name), u.get(item, "picker")?])?;
+                            }
+                        }
+                    }
                     resolution = u.get(content, "_fscr_resolution")?;
                     if (u.truth(resolution)) && (u.truth(u.get(resolution, "enabled")?)) {
                         if (u.truth(u.get(resolution, "prevBtn")?))
@@ -1166,29 +1182,14 @@ pub mod inspection {
                 "add",
                 &[u.text("MatchSettings"), u.get(panel, "dropDownButton")?],
             )?;
-            match_ = u.get(panel, "matchSettings")?;
-            bots = if u.truth(match_) {
-                u.send(match_, "getChildByName", &[u.text("pvbGame")])?
-            } else {
-                Null
-            };
-            if ((u.truth(bots)) && (u.truth(u.get(bots, "checkBoxTrainingBattle")?)))
-                && (u.truth(u.path(bots, &["checkBoxTrainingBattle", "enabled"])?))
-            {
-                if (u.truth(u.path(bots, &["checkBoxTrainingBattle", "selected"])?))
-                    && (u.truth(u.path(panel, &["playBtn", "enabled"])?))
-                {
-                    u.send(
-                        scope,
-                        "add",
-                        &[u.text("PlayBots"), u.get(panel, "playBtn")?],
-                    )?;
+            // Revision 116 opens a bot room from this button. Its
+            // selected flag is always false, including while creating.
+            let settings = u.get(panel, "matchSettings")?;
+            if !settings.missing() {
+                let bots = u.get(settings, "checkBoxBots")?;
+                if !bots.missing() && u.truth(u.get(bots, "enabled")?) {
+                    u.send(scope, "add", &[u.text("VersusBots"), bots])?;
                 }
-                u.send(
-                    scope,
-                    "add",
-                    &[u.text("VersusBots"), u.get(bots, "checkBoxTrainingBattle")?],
-                )?;
             }
             inventory = u.path(scope, &["document", "inventory_list"])?;
             desk = if u.truth(u.send(

@@ -21,6 +21,8 @@ mod replay_player;
 mod shared;
 mod tooltip;
 
+pub use main_menu::VIDEO_EFFECTS;
+
 pub static CURSOR: &[Panel] = &[
     cursor::cursor_fla::main_timeline::MAIN_TIMELINE,
     cursor::symbols::mouse_symbol::MOUSE_SYMBOL,

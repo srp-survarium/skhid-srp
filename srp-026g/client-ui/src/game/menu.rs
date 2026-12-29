@@ -110,6 +110,7 @@ pub(super) fn parse(name: &str, values: &[Value]) -> Option<Action> {
         _ => {
             let method = *OPTIONS
                 .iter()
+                .chain(&ui_panels::VIDEO_EFFECTS)
                 .find(|method| method.to_bytes() == name.as_bytes())?;
             // SrpExe.call sends either no arguments (read) or one
             // string (change). Each option's existing game-side parser
@@ -134,7 +135,7 @@ mod tests {
 
     #[test]
     fn only_known_actions_and_their_exact_representations() {
-        for option in OPTIONS {
+        for option in OPTIONS.iter().chain(&ui_panels::VIDEO_EFFECTS) {
             let name = option.to_str().unwrap();
             assert!(parse(name, &[]).is_some());
             assert!(parse(name, &["1".into()]).is_some());

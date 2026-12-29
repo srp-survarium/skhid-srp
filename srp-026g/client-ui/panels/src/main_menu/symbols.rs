@@ -5032,20 +5032,10 @@ pub mod srp_extra_effects {
     }
 
     fn init_shared(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "TONE", u.text("srp_tone_mapping"))?;
-        u.set(this, "HDR", u.text("srp_hdr_output"))?;
-        u.set(
-            this,
-            "NAMES",
-            u.list(&[
-                u.text("srp_sun_contact"),
-                u.text("srp_specular_aa"),
-                u.text("srp_wide_bloom"),
-                u.text("srp_smooth_reflections"),
-                u.get(this, "TONE")?,
-                u.get(this, "HDR")?,
-            ]),
-        )?;
+        let text = |name: &std::ffi::CStr| u.text(&name.to_string_lossy());
+        u.set(this, "TONE", text(TONE_MAPPING))?;
+        u.set(this, "HDR", text(HDR_OUTPUT))?;
+        u.set(this, "NAMES", u.list(&VIDEO_EFFECTS.map(text)))?;
         u.set(this, "LABEL", Number(14015960.0))?;
         u.set(this, "BODY", Number(12174529.0))?;
         u.set(this, "PLUS", Number(12309140.0))?;
