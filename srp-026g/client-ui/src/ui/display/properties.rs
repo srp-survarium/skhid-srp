@@ -88,13 +88,23 @@ impl View {
             }
             "graphics" => self.bound_handle(id, "Graphics", Body::Graphics(id), "graphics")?,
             "transform" => self.bound_handle(id, "Transform", Body::Transform(id), "transform")?,
-            "filters" => self.list(&[]),
+            "filters" => {
+                let filters = self
+                    .visual(id, |n| n.filters.clone())
+                    .ok_or(Fault::Target)?;
+                self.describe_filters(&filters)?
+            }
             "mask" => self.visual(id, |n| n.mask).flatten().map_or(Null, Object),
             "scrollRect" => self
                 .visual(id, |n| n.scroll)
                 .flatten()
                 .map_or(Null, |r| self.rectangle(r)),
-            "blendMode" => self.text("normal"),
+            "blendMode" => self.text(
+                &self
+                    .visual(id, |n| n.blend)
+                    .ok_or(Fault::Target)?
+                    .to_string(),
+            ),
             "enabled" if self.is_class(obj, "MovieClip") => Flag(true),
             "mouseEnabled" | "mouseChildren" | "tabChildren" => Flag(true),
             "tabEnabled" | "buttonMode" | "doubleClickEnabled" | "cacheAsBitmap"
@@ -218,24 +228,13 @@ impl View {
             "filters" => {
                 let filters = self.filters(value)?;
                 self.update(id, |d| d.filters = filters)?;
-                return Ok(false);
             }
             "blendMode" => {
-                let blend = match self.describe(value).as_ref() {
-                    "multiply" => BlendMode::Multiply,
-                    "screen" => BlendMode::Screen,
-                    "add" => BlendMode::Add,
-                    "subtract" => BlendMode::Subtract,
-                    "overlay" => BlendMode::Overlay,
-                    "erase" => BlendMode::Erase,
-                    "lighten" => BlendMode::Lighten,
-                    "darken" => BlendMode::Darken,
-                    "alpha" => BlendMode::Alpha,
-                    "layer" => BlendMode::Layer,
-                    _ => BlendMode::Normal,
-                };
+                let blend = self
+                    .describe(value)
+                    .parse::<BlendMode>()
+                    .map_err(|_| Fault::Argument)?;
                 self.update(id, |d| d.blend = blend)?;
-                return Ok(false);
             }
             _ => return Ok(false),
         }

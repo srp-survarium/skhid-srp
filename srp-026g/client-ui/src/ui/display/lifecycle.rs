@@ -104,7 +104,7 @@ impl View {
             && let Ok(sprite) = self.art.sprite(symbol)
             && sprite.frames() > 1
         {
-            self.timeline.clips.borrow_mut().push(id);
+            self.timeline.staged.borrow_mut().push(id);
         }
         Ok(id)
     }

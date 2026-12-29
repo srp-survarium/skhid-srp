@@ -135,6 +135,7 @@ pub(super) struct Timeline {
     // Only multi-frame clips participate in advancement. These are weak
     // handles. Detached, referenced clips can be added back later.
     clips: RefCell<Vec<Id>>,
+    staged: RefCell<Vec<Id>>,
     pending: RefCell<indexmap::IndexSet<Id, rustc_hash::FxBuildHasher>>,
 }
 
@@ -142,8 +143,18 @@ impl Timeline {
     pub(in crate::ui) fn trace(&self, pending: &mut Vec<V>) {
         pending.extend(self.pending.borrow().iter().copied().map(Object));
     }
+    // A clip constructed between ticks has to display its first frame
+    // and run that frame's callback before it may advance. The callback
+    // often stops the clip (for instance the battery marker).
+    fn constructed(&self) {
+        self.clips
+            .borrow_mut()
+            .append(&mut self.staged.borrow_mut());
+    }
+
     pub(in crate::ui) fn retain(&self, live: impl Fn(Id) -> bool) {
         self.clips.borrow_mut().retain(|&id| live(id));
+        self.staged.borrow_mut().retain(|&id| live(id));
     }
 }
 
@@ -224,6 +235,7 @@ impl View {
         view.create(Object(root), class, &[])?;
         view.notify(root, "added", true)?;
         view.notify(root, "addedToStage", false)?;
+        view.timeline.constructed();
         view.broadcast("frameConstructed")?;
         view.flush_frames()?;
         view.broadcast("exitFrame")?;
@@ -275,6 +287,7 @@ impl View {
         if due {
             self.broadcast("enterFrame")?;
             self.next_frames()?;
+            self.timeline.constructed();
             self.broadcast("frameConstructed")?;
             self.flush_frames()?;
             self.broadcast("exitFrame")?;

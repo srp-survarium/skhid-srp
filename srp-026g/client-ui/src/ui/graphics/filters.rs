@@ -18,6 +18,69 @@ impl View {
             .collect()
     }
 
+    /// Each read returns independent descriptions. The player name
+    /// control inspects the shadow authored on its text field. Mutating a
+    /// returned filter only affects the pixels after installing the list.
+    pub(in crate::ui) fn describe_filters(&self, filters: &[Filter]) -> Reply {
+        let values = filters
+            .iter()
+            .map(|filter| self.describe_filter(filter))
+            .collect::<Reply<_>>()?;
+        Ok(self.array(values))
+    }
+
+    fn describe_filter(&self, filter: &Filter) -> Reply {
+        let rgb = |c: Color| Number(c.to_rgb().into());
+        let alpha = |c: Color| Number(f64::from(c.a) / 255.);
+        Ok(match filter {
+            Filter::ColorMatrixFilter(f) => self.row(
+                "ColorMatrixFilter",
+                &[(
+                    "matrix",
+                    self.array(f.matrix.iter().map(|&v| Number(v.into())).collect()),
+                )],
+            ),
+            Filter::BlurFilter(f) => self.row(
+                "BlurFilter",
+                &[
+                    ("blurX", Number(f.blur_x.to_f64())),
+                    ("blurY", Number(f.blur_y.to_f64())),
+                    ("quality", Number(f.num_passes().into())),
+                ],
+            ),
+            Filter::GlowFilter(f) => self.row(
+                "GlowFilter",
+                &[
+                    ("color", rgb(f.color)),
+                    ("alpha", alpha(f.color)),
+                    ("blurX", Number(f.blur_x.to_f64())),
+                    ("blurY", Number(f.blur_y.to_f64())),
+                    ("strength", Number(f.strength.to_f64())),
+                    ("quality", Number(f.num_passes().into())),
+                    ("inner", Flag(f.is_inner())),
+                    ("knockout", Flag(f.is_knockout())),
+                ],
+            ),
+            Filter::DropShadowFilter(f) => self.row(
+                "DropShadowFilter",
+                &[
+                    ("color", rgb(f.color)),
+                    ("alpha", alpha(f.color)),
+                    ("angle", Number(f.angle.to_f64().to_degrees())),
+                    ("distance", Number(f.distance.to_f64())),
+                    ("blurX", Number(f.blur_x.to_f64())),
+                    ("blurY", Number(f.blur_y.to_f64())),
+                    ("strength", Number(f.strength.to_f64())),
+                    ("quality", Number(f.num_passes().into())),
+                    ("inner", Flag(f.is_inner())),
+                    ("knockout", Flag(f.is_knockout())),
+                    ("hideObject", Flag(f.hide_object())),
+                ],
+            ),
+            _ => return Err(Fault::Artwork),
+        })
+    }
+
     pub(super) fn filter(&self, value: V) -> Option<Filter> {
         let n = |key| self.num(value, key);
         let b = |key| self.field(value, key).is_some_and(|v| self.truth(v));

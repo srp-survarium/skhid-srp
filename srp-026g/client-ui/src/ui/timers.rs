@@ -43,7 +43,9 @@ impl Clock {
     fn schedule(&mut self, delay: f64, action: Action) -> Token {
         self.tokens = self.tokens.wrapping_add(1);
         let token = Token(self.tokens);
-        let period = Duration::from_secs_f64(delay.max(1.).min(u32::MAX as f64) / 1000.);
+        // Zero-delay work waits for a tick. The mounted controls use the
+        // timer queue's minimum interval of ten milliseconds.
+        let period = Duration::from_secs_f64(delay.max(10.).min(u32::MAX as f64) / 1000.);
         self.tasks.insert(
             token,
             Task {
@@ -67,7 +69,7 @@ impl Clock {
         let (&token, _) = self
             .tasks
             .iter()
-            .filter(|(_, t)| t.deadline <= self.now)
+            .filter(|(_, t)| t.deadline < self.now)
             .min_by_key(|(_, t)| t.deadline)?;
         let task = self.tasks.get_mut(&token)?;
         let action = task.action.clone();
@@ -181,11 +183,15 @@ mod tests {
         let first = clock.schedule(0., Action::Timeout(Null, vec![]));
         let next = clock.schedule(12.5, Action::Interval(Null, vec![]));
         assert!(clock.due().is_none());
+        clock.now = Duration::from_millis(10);
+        assert!(clock.due().is_none());
         clock.now = Duration::from_millis(24);
         assert_eq!(clock.due().unwrap().0, first);
         assert_eq!(clock.due().unwrap().0, next);
         assert!(clock.due().is_none());
         clock.now = Duration::from_millis(25);
+        assert!(clock.due().is_none());
+        clock.now += Duration::from_micros(1);
         assert_eq!(clock.due().unwrap().0, next);
         clock.tasks.remove(&next);
         assert!(clock.tasks.is_empty());

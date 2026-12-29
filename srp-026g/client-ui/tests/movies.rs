@@ -2952,3 +2952,153 @@ fn room_pin_press() {
     );
     assert_eq!(skhid_ui::unhandled_errors(), 0);
 }
+
+#[test]
+fn populated_player_icons() {
+    // The game sends a single batch. A failed color update on the first
+    // player would leave the rest of the screen empty.
+    let kind = Movie::PlayerIcons;
+    let movies = support::live_movies(&[kind]);
+    let mut stage = Stage::open(
+        kind,
+        &movies[&kind],
+        Viewport::new(1280, 720).unwrap(),
+        Sink::default(),
+    )
+    .unwrap();
+    tick(&mut stage);
+    stage
+        .invoke(
+            "root.set_enemy_icon_ids",
+            vec![Value::List(vec![2u32.into()])],
+        )
+        .unwrap();
+    for (id, kind, scale, name) in [
+        (0u32, 0u32, 1., "Viktor"),
+        (1, 0, 1., "Команда"),
+        (2, 0, 1., "Player 3"),
+        (40, 1, 0.5, ""),
+    ] {
+        stage
+            .invoke(
+                "root.create_player_icon",
+                vec![id.into(), kind.into(), scale.into()],
+            )
+            .unwrap();
+        if kind == 0 {
+            stage
+                .invoke("root.set_player_icon_name", vec![id.into(), name.into()])
+                .unwrap();
+        }
+    }
+    let marker = |stage: &mut Stage, id: u32, field: &str| {
+        stage
+            .get(&format!("root.iconControl.markersById.{id}.{field}"))
+            .unwrap()
+    };
+    let update = |stage: &mut Stage| {
+        let rows = [0u32, 1, 2, 40]
+            .into_iter()
+            .enumerate()
+            .map(|(i, id)| {
+                Value::Object(
+                    [
+                        ("id".into(), id.into()),
+                        ("visible".into(), true.into()),
+                        ("x".into(), (116.25 + i as f64 * 200.).into()),
+                        ("y".into(), (186.5 + 35. * i as f64).into()),
+                        ("z".into(), 0.9375.into()),
+                        ("a".into(), 240u32.into()),
+                        ("rgb".into(), 0xffffffu32.into()),
+                        ("name_visible".into(), true.into()),
+                        ("modifier_visible".into(), (id == 1).into()),
+                    ]
+                    .into(),
+                )
+            })
+            .collect();
+        stage
+            .invoke("root.set_player_icons_props", vec![Value::List(rows)])
+            .unwrap();
+        tick(stage);
+    };
+    update(&mut stage);
+    assert_eq!(
+        marker(&mut stage, 0, "textField.text"),
+        Value::from("Viktor")
+    );
+    assert_eq!(
+        marker(&mut stage, 0, "textField.filters.length"),
+        Value::Number(1.)
+    );
+    assert_eq!(
+        marker(&mut stage, 0, "textField.filters.0.color"),
+        Value::Number(0.)
+    );
+    assert_eq!(
+        marker(&mut stage, 1, "textField.text"),
+        Value::from("Команда")
+    );
+    assert_eq!(marker(&mut stage, 1, "visible"), Value::Bool(true));
+    assert_eq!(marker(&mut stage, 2, "visible"), Value::Bool(false));
+    assert_eq!(marker(&mut stage, 40, "visible"), Value::Bool(true));
+    assert_eq!(marker(&mut stage, 40, "x"), Value::Number(716.25));
+    assert_eq!(marker(&mut stage, 40, "scaleX"), Value::Number(0.46875));
+    // A runtime-created player arrow starts on its first frame. The
+    // objective clip stops there, and names wait for the full 500 ms.
+    for (frame, name_visible) in [
+        (1, false),
+        (2, false),
+        (3, false),
+        (4, false),
+        (5, false),
+        (6, true),
+    ] {
+        assert_eq!(
+            marker(&mut stage, 0, "icon.currentFrame"),
+            Value::Number(f64::from(frame))
+        );
+        assert_eq!(
+            marker(&mut stage, 40, "icon.currentFrame"),
+            Value::Number(1.)
+        );
+        assert_eq!(
+            marker(&mut stage, 0, "textField.visible"),
+            Value::Bool(name_visible)
+        );
+        tick(&mut stage);
+    }
+    stage
+        .invoke("root.srp_show_enemies", vec![true.into()])
+        .unwrap();
+    update(&mut stage);
+    assert_eq!(marker(&mut stage, 2, "visible"), Value::Bool(true));
+    assert_eq!(
+        marker(&mut stage, 2, "textField.textColor"),
+        Value::from(0xff0000u32)
+    );
+    stage
+        .invoke("root.freeze_tag_markers", vec![2u32.into()])
+        .unwrap();
+    stage
+        .invoke("root.srp_show_carriers", vec![true.into()])
+        .unwrap();
+    tick(&mut stage);
+    assert_eq!(
+        marker(&mut stage, 1, "textField.textColor"),
+        Value::from(0x66c2ffu32)
+    );
+    for (forced, faction_wars) in [(true, false), (true, true), (false, false)] {
+        stage
+            .invoke(
+                "root.force_interface_hidden",
+                vec![forced.into(), faction_wars.into()],
+            )
+            .unwrap();
+        update(&mut stage);
+        assert_eq!(marker(&mut stage, 40, "visible"), Value::Bool(!forced));
+        assert_eq!(marker(&mut stage, 0, "visible"), Value::Bool(true));
+        let frame = stage.render().unwrap();
+        assert_eq!(coverage(&frame) > 0, !faction_wars);
+    }
+}
