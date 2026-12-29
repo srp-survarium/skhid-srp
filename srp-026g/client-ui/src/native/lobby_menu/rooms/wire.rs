@@ -2,7 +2,7 @@
 //! start in the rooms' range. Its answer comes with the players' pages, told
 //! apart by its first row's place (`docs/notes/lobby.md` 2.16.3).
 use super::form::LastRoom;
-use super::list::{FriendRoom, Rooms};
+use super::list::{FriendRoom, Listing};
 use super::members::{Members, Place};
 use super::own::{CardPlace, Serial, Standing};
 use super::pool::Page;
@@ -37,7 +37,7 @@ impl Row<'_> {
 /// to the pool bits only older movies sent.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Answer {
-    List(Rooms),
+    List(Listing),
     Standing(Standing),
     Pool(Page),
     LastRoom(LastRoom),
@@ -69,7 +69,7 @@ impl Answer {
             .strip_prefix("S1;")
             .and_then(|rest| rest.split(';').next());
         match (kind, place, rest) {
-            (Some("L"), FIRST, _) => Rooms::parse(head, rest).map(Self::List),
+            (Some("L"), FIRST, _) => Listing::parse(head, rest).map(Self::List),
             (Some("N" | "R"), STATE, _) => Standing::parse(head, rest).map(Self::Standing),
             (Some("M"), POOL..CHAT, _) => Page::parse(place - POOL, head, rest).map(Self::Pool),
             (Some("F"), FORM, _) => LastRoom::parse(head, rest).map(Self::LastRoom),

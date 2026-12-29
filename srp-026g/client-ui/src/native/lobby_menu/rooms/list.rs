@@ -98,13 +98,13 @@ impl Room {
 
 /// The rooms, part by part as the table shows them.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
-pub(crate) struct Rooms {
+pub(crate) struct Listing {
     /// All there are. The server lists 31 at most.
     pub total: u32,
     rooms: Vec<Room>,
 }
 
-impl Rooms {
+impl Listing {
     /// `S1;L;<total>;<own room or 0>`, then a row a room.
     pub(super) fn parse(head: &str, rows: &[Row<'_>]) -> Reply<Self> {
         let total = read(head, "S1;L;", |f| {
@@ -272,7 +272,7 @@ mod tests {
         assert_eq!((step(9, Step::Up), step(13, Step::Down)), (None, None));
         // The chosen room is gone.
         assert_eq!(step(77, Step::Up), Some(9));
-        assert_eq!(Rooms::default().step(None, Step::Down), None);
+        assert_eq!(Listing::default().step(None, Step::Down), None);
     }
 
     #[test]

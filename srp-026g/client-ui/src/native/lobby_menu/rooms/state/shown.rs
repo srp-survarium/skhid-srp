@@ -1,7 +1,7 @@
 //! What the picture shows, read from the state.
 use super::super::event::{Loadouts, Squad};
 use super::super::form::{Digits, Form, Missing};
-use super::super::list::{self, Rooms as Listing};
+use super::super::list::{self, Listing};
 use super::super::members::Members;
 use super::super::own::{Door, Hold, Queue, Room, WayIn};
 use super::super::pool::Entry;

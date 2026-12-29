@@ -3,7 +3,7 @@
 //! does, and what it asks for then.
 use super::event::{Action, Event, Loadouts, Lobby, Scroll, Squad};
 use super::form::{Digits, Form, LastRoom, Settings};
-use super::list::{self, Rooms as Listing, Step};
+use super::list::{self, Listing, Step};
 use super::members::Members;
 use super::own::{Queue, Room, Standing};
 use super::pool::{Loaded, Loading, Page as PoolPage, Pool};
