@@ -7160,17 +7160,31 @@ PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half
 
 After spawning in first person, enter `demorecord` or `demo_record` in the
 console and close it. The command toggles the camera. Either spelling accepts
-`on` or `1` and `off` or `0`. Esc returns to the player. See
-[Rooms](rooms.md) for the controls. This only changes the local view and
-input. It writes no demo, moves no character and grants no protection from
-damage or inactivity rules.
+`on` or `1` and `off` or `0`. Esc returns to the player. `demo_play` replays
+the camera's last flight in the same live match. See [Rooms](rooms.md)
+for the controls. The camera path stays in local memory. The character
+remains in place and subject to damage and inactivity rules.
 
 - Patch 156 already reads the server's PIN-room entry in the static options.
   The two views share that read. A live match needs a complete `SRPX` block
   with exactly one tag 8 of length 1 and value 1. Bots make no difference.
   Replays keep their collision view and have no flight permission. Each
   options read, match finish, scene deactivation and match close ends a
-  previous flight or request.
+  previous flight or request and releases the path.
+- The game registers `demo_play` at 0x1E9804 (object 0xA2B3E08, kind 1).
+  The console uses mask 2. At 0xEBAA4 patch 441 handles this object's
+  mask-2 requests in PIN matches and returns at 0xEBB9A. The original
+  startup command, its arguments and other commands follow native dispatch.
+  There is no second alias or duplicate console entry.
+- The free camera's transform at +44h supplies a pose after input. Each
+  sample uses the frame clock at game+584Ch in milliseconds. One MiB
+  holds 32,768 poses and times. A long flight thins older samples, and
+  pauses retain their endpoints. Starting another flight reuses that
+  space. If the allocation fails the player can still fly.
+  Playback interpolates position linearly and rotation with shortest-arc
+  normalized quaternion interpolation. It writes that same transform
+  before the director reads it. One final frame is shown before the next
+  tick returns input. A native camera switch takes priority throughout.
 - The command and the game world's Esc handler request a switch. At
   `demorecord.tick` (0x1F780C), the active camera has consumed its input
   in `base_game_scene::tick` (0x23DCD1). Dispatch is over. A live local

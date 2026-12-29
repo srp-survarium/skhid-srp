@@ -36,6 +36,8 @@ LEFT, RIGHT = 0x151, 0x152
 W, A, S, D, CTRL, SHIFT, ALT = 0x11, 0x1E, 0x1F, 0x20, 0x1D, 0x2A, 0x38
 TRACK, EFFECT, PRESENTER, DETACH = (FREE + i for i in (0x400, 0x500, 0x600, 0x700))
 EMIT, PLAY, STOP = 0x299FF0, 0x2DE090, 0x2DE7F0
+DEMO_PLAY = 0xA2B3E08
+VIRTUAL_FREE, FREE_STUB = 0x870160, collision.STUB + 0x120
 
 
 class Run(collision.Run):
@@ -45,6 +47,33 @@ class Run(collision.Run):
         for entry in (ADD, REMOVE):
             self.emu.hook_add(UC_HOOK_CODE, self.input_handler, begin=entry, end=entry)
         self.emu.hook_add(UC_HOOK_CODE, self.submit, begin=0x1EEDE0, end=0x1EEDE0)
+        self.word(VIRTUAL_FREE, FREE_STUB)
+        self.emu.mem_write(FREE_STUB, b"\xb8\x01\0\0\0\xc2\x0c\0")
+        self.emu.hook_add(UC_HOOK_CODE, self.release, begin=FREE_STUB, end=FREE_STUB)
+        self.freed = []
+
+    def release(self, emu, *_):
+        address, size, mode = struct.unpack("<3I", self.read(emu.reg_read(UC_X86_REG_ESP) + 4, 12))
+        assert size == 0 and mode == 0x8000
+        self.freed.append(address)
+        # Reuse the released pages on the next VirtualAlloc in this fixture.
+        if address + 0x100000 == self.room:
+            self.room = address
+
+    def register_play(self):
+        # The console fixture starts at configs.start, after the game's
+        # built-in commands. Run demo_play's real registration, with an
+        # empty file delegate. Startup dispatch stops at the virtual call.
+        self.emu.mem_write(FREE + 0x800, bytes(32))
+        self.run(0x1E97F3, (0x1E9809,), SP, {**hide.GAME, UC_X86_REG_EDI: FREE + 0x800})
+        assert self.stopped == 0x1E9809 and self.commands()["demo_play"] == DEMO_PLAY
+        assert self.read(DEMO_PLAY + 0x14) == 1
+
+    def startup_play(self):
+        self.emu.mem_write(where.TEXT, b"demo_play scene\0")
+        self.emu.mem_write(SP, struct.pack("<4I", hide.SENTINEL, where.TEXT, 2, 1))
+        regs, _ = self.run(where.EXECUTE, (0xEBB90, hide.SENTINEL), SP, hide.GAME)
+        assert self.stopped == 0xEBB90 and regs[UC_X86_REG_EAX] == DEMO_PLAY
 
     def submit(self, emu, *_):
         # game_world::change_local_input. Capture the turn and actions at
@@ -167,10 +196,10 @@ class Run(collision.Run):
         return (self.read(DIRECTOR + 0x84) == PLAYER_CAMERA and self.read(HANDLER + 0x358) == 0
                 and self.read(HANDLERS + 4) == HANDLER)
 
-    def advance(self):
+    def advance(self, ms=20):
         """One frame up to the world simulation, then update the view."""
         self.writes, self.submitted = [], []
-        self.word(GAME + 0x584C, self.read(GAME + 0x584C) + 20)
+        self.word(GAME + 0x584C, (self.read(GAME + 0x584C) + ms) & 0xFFFFFFFF)
         self.emu.mem_write(SP, bytes(16))
         self.run(0x1F77E0, (0x1F794A,), SP, {**hide.GAME, UC_X86_REG_ECX: WORLD})
         assert self.stopped == 0x1F794A
@@ -360,6 +389,65 @@ def check_track(old, new):
     print("The native project's track plays once with its own clock, stops on return and leaves the player attached")
 
 
+def check_path(new):
+    """A take and playback with native input, console and director. The local body stays put."""
+    new.setup()
+    new.register_play()
+    new.options_read(b"")
+    assert not new.said("demo_play") and new.player_view()
+    new.options_read(PIN)
+    new.startup_play()
+    assert "Record a path" in new.said("demo_play")[0]
+    assert "no arguments" in new.said("demo_play scene")[0]
+    assert "demoplay" not in new.commands()
+    new.emu.mem_write(DIRECTOR + 4, where.transform(0, 0, EYE))
+    before = len(new.allocations)
+    new.said("demorecord")
+    new.advance()
+    start = new.read(DIRECTOR + 4, 64)
+    first = new.move([W])
+    last = new.move(buttons=[LEFT], mouse=(20, 30))
+    assert new.key_taken(1, 1)
+    new.advance()
+    assert new.player_view() and len(new.allocations) == before + 1
+    assert not new.said("demo_play") and new.player_view()
+    assert "Playing camera path" in new.advance()[0] and new.flight()
+    near(struct.unpack("<16f", new.read(DIRECTOR + 4, 64)), struct.unpack("<16f", start))
+    new.advance(10)
+    near(struct.unpack("<16f", new.read(DIRECTOR + 4, 64))[12:15], (5, 50.06, 100))
+    new.advance(10)
+    near(struct.unpack("<16f", new.read(DIRECTOR + 4, 64)), first)
+    # Live input during playback must not affect the pose or the player's actions.
+    near(new.move([A], mouse=(-45, 98)), last)
+    new.advance()
+    assert new.player_view() and not new.submitted
+    assert new.read(PLAYER + 0x40C, 64) == where.transform(0, 0, (1, 2, 3))
+    # Start it again, interrupt, then replace the recording and play it
+    # straight from free flight without a second camera transfer.
+    new.said("demo_play")
+    new.advance()
+    assert new.flight() and new.key_taken(1, 1)
+    new.advance()
+    assert new.player_view()
+    new.said("demo_record 1")
+    new.advance()
+    second = new.move([D])
+    transfers = new.transfers.copy()
+    new.said("demo_play")
+    new.advance()
+    assert new.flight() and new.transfers == transfers
+    near(new.move(), second)
+    new.advance()
+    assert new.player_view() and len(new.allocations) == before + 1
+    new.said("demo_play")
+    new.advance()
+    released = len(new.freed)
+    new.options_read(PIN)
+    assert new.player_view() and len(new.freed) == released + 1
+    assert "Record a path" in new.said("demo_play")[0]
+    print("demo_play preserves startup, plays the path at the recorded speed, stops, rewinds and forgets on exit")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -378,6 +466,7 @@ def main():
     print("demorecord and demo_record through console_commands::execute, registered once and denied before any match")
     check(new)
     check_track(old, new)
+    check_path(new)
 
 
 if __name__ == "__main__":

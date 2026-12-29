@@ -233,6 +233,12 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     Look with the mouse. Hold the left or right mouse button to fly forward or backward,
     A/D to strafe and W/S to climb or descend. Hold Ctrl for speed, Shift for slow movement
     or Alt for fine aim. Esc returns to the player. F9 toggles the interface independently.
+  - **Playing back a flight.** Each new flight records its camera movement in memory.
+    Enter `demo_play` with no arguments to replay the latest path at its original speed.
+    You can do this during the flight or after returning to your player. Press Esc to
+    interrupt playback. At the end you return to your player automatically. You can
+    replay the same path again until you record a new one or leave the match.
+    Only the camera moves during playback. The live match continues.
     The character stays in the match and can be killed. Flying gives the character no input,
     so the [bot match inactivity limits](anti-afk.md) still apply.
 - **Play:** follows the bracket and scaling rules above, with no old search screen.
