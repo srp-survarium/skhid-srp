@@ -42,7 +42,7 @@ pub(crate) enum Action {
     Promote(AccountId),
     Demote(AccountId),
     AddRank(String),
-    /// By its place in the list, not by its id.
+    /// By its place in the list, which is its id too.
     RemoveRank(u32),
     Grant {
         rank: RankId,
