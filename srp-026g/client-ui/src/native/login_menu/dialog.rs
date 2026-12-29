@@ -136,8 +136,8 @@ impl Terms {
 }
 
 enum Kind {
-    Exit(Confirm),
-    Terms(Terms),
+    Exit(Box<Confirm>),
+    Terms(Box<Terms>),
 }
 
 /// What accepting a dialog means.
@@ -160,14 +160,20 @@ impl Dialog {
             cancel: words.say("exit_game_confirm_cancel"),
         };
         Ok(Self {
-            kind: Kind::Exit(Confirm::new(scene, layer, "exit", &art.confirm, words)?),
+            kind: Kind::Exit(Box::new(Confirm::new(
+                scene,
+                layer,
+                "exit",
+                &art.confirm,
+                words,
+            )?)),
             focus: Focus::Page,
         })
     }
 
     pub fn terms(scene: &Scene<'_>, layer: Item, art: &Art, words: &Words) -> Reply<Self> {
         Ok(Self {
-            kind: Kind::Terms(Terms::new(scene, layer, art, words)?),
+            kind: Kind::Terms(Box::new(Terms::new(scene, layer, art, words)?)),
             focus: Focus::Page,
         })
     }

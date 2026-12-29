@@ -27,10 +27,27 @@ impl<T: Copy> Focus<T> {
 pub(super) enum Step {
     Next,
     Previous,
+    Toward(Arrow),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Arrow {
     Up,
     Down,
     Left,
     Right,
+}
+
+impl Arrow {
+    /// How far a way across and down the page goes ahead, and aside.
+    fn split(self, dx: f64, dy: f64) -> (f64, f64) {
+        match self {
+            Self::Up => (-dy, dx),
+            Self::Down => (dy, dx),
+            Self::Left => (-dx, dy),
+            Self::Right => (dx, dy),
+        }
+    }
 }
 
 impl Step {
@@ -42,10 +59,10 @@ impl Step {
         Some(match stroke.key {
             PhysicalKey::Tab if stroke.shift => Self::Previous,
             PhysicalKey::Tab => Self::Next,
-            PhysicalKey::ArrowUp => Self::Up,
-            PhysicalKey::ArrowDown => Self::Down,
-            PhysicalKey::ArrowLeft => Self::Left,
-            PhysicalKey::ArrowRight => Self::Right,
+            PhysicalKey::ArrowUp => Self::Toward(Arrow::Up),
+            PhysicalKey::ArrowDown => Self::Toward(Arrow::Down),
+            PhysicalKey::ArrowLeft => Self::Toward(Arrow::Left),
+            PhysicalKey::ArrowRight => Self::Toward(Arrow::Right),
             _ => return None,
         })
     }
@@ -90,28 +107,22 @@ fn next<T: Copy + PartialEq>(mut stops: Vec<Stop<T>>, from: Option<T>, step: Ste
     let Some(current) = current else {
         return Some(if step == Step::Previous { last } else { first });
     };
-    let (along, across): (fn(f64, f64) -> f64, fn(f64, f64) -> f64) = match step {
-        Step::Next => {
-            return Some(stops.get(current + 1).map_or(first, |stop| stop.place));
-        }
+    let arrow = match step {
+        Step::Next => return Some(stops.get(current + 1).map_or(first, |stop| stop.place)),
         Step::Previous => {
             return Some(match current.checked_sub(1) {
                 Some(before) => stops[before].place,
                 None => last,
             });
         }
-        Step::Up => (|_, dy| -dy, |dx, _| dx),
-        Step::Down => (|_, dy| dy, |dx, _| dx),
-        Step::Left => (|dx, _| -dx, |_, dy| dy),
-        Step::Right => (|dx, _| dx, |_, dy| dy),
+        Step::Toward(arrow) => arrow,
     };
     let here = stops[current];
     stops
         .iter()
         .filter_map(|stop| {
-            let (dx, dy) = (stop.x - here.x, stop.y - here.y);
-            let ahead = along(dx, dy);
-            (ahead > 0.).then(|| (stop.place, ahead + 2. * across(dx, dy).abs()))
+            let (ahead, aside) = arrow.split(stop.x - here.x, stop.y - here.y);
+            (ahead > 0.).then(|| (stop.place, ahead + 2. * aside.abs()))
         })
         // The first of two as near, as they stand on the page.
         .reduce(|best, other| if other.1 < best.1 { other } else { best })
@@ -148,11 +159,11 @@ mod tests {
 
     #[test]
     fn an_arrow_takes_the_nearest_that_way_and_stops_at_an_edge() {
-        let arrow = |from, step| next(form(), Some(from), step);
-        assert_eq!(arrow('a', Step::Down), Some('b'));
-        assert_eq!(arrow('b', Step::Right), Some('c'));
-        assert_eq!(arrow('c', Step::Left), Some('b'));
-        assert_eq!(arrow('a', Step::Up), None);
-        assert_eq!(arrow('a', Step::Left), None);
+        let arrow = |from, arrow| next(form(), Some(from), Step::Toward(arrow));
+        assert_eq!(arrow('a', Arrow::Down), Some('b'));
+        assert_eq!(arrow('b', Arrow::Right), Some('c'));
+        assert_eq!(arrow('c', Arrow::Left), Some('b'));
+        assert_eq!(arrow('a', Arrow::Up), None);
+        assert_eq!(arrow('a', Arrow::Left), None);
     }
 }
