@@ -881,11 +881,12 @@ was started (`try_buy_item`'s `origin`, a `BuyOrigin`: `SHOP`, `OWN`,
 `UPGRADE`) and only a buy started in the shop asks, camouflages included, a
 bundle never (`docs/notes/items.md` §6).
 
-## The craft window: Buy and Sell, Continue and Exit
+## Choosing items in the craft window
 
-`InventoryList` and `MessageCraftItem` (`../flash/lobby_menu/src/survarium`): right-click on an item in
-the craft window's list ("Upgrade") gives Buy and Sell only, and its result offers Continue and Exit (the
-rules: `docs/notes/craft-menu.md`). The window locks the inventory list (`lockControls(true)`), and
+Right-click a spare in Upgrade and choose Donor, or double-click to fill the main slot first
+and then choose a donor. Both shortcuts use the slot's normal drop handling. The list also
+offers Buy and Sell, and the result offers Continue and Exit. See
+[the craft menu](../docs/notes/craft-menu.md). The window locks the inventory list (`lockControls(true)`), and
 `InventoryList.showContextMenu` ended at once on a locked list. While a `MessageCraftItem` is on the
 lobby (`findCraftWindow`; or an `UpgradeWindow`, `findUpgradeWindow`) it now calls
 `showWindowMenu(activeItem, craft, upgrade)` first, whatever the lock, which shows the window's menu
