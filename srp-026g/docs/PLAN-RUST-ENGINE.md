@@ -685,6 +685,10 @@ In this order, because each uses the ones before:
   (0x3A0360), 11 in the search of a changing speed (0x3B6C90, the turns that rule 5 keeps out), 7 each in the next event
   (0x3B4800) and in taking lexemes out (0x3A1E40), 5 in a tree's end (0x39ED10), and 36 in twenty more functions. Each is to
   be told by a row or named in `untold` with its reason, as in the other parts' checks.
+- **Slower where patch 408 was faster.** A held weapon's activation compacts its player's subscriptions at every world load.
+  Patch 408 had made that cheaper than the game's own; the Rust compaction that took its place runs 4,233 instructions for a
+  player of 4 channels where the game's ran 1,744 (9,381 against 6,684 for 12 channels; `check_weapon_activate_026g.py`). To be
+  made up before this part ships.
 - Not run in a game. Recorded trees of two local matches (3,901 trees, 32,169 lexemes) say what the game makes: chains of
   changes up to six deep, each to a plain number, blends of 0.3 and 0.1 s, speeds from nought up, no joined weight.
 
