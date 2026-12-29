@@ -9,6 +9,7 @@ use crate::{
     callbacks::Driver,
     desktop::{SystemText, TextExchange},
     input::{Input, Keyboard},
+    movie::Artwork,
 };
 use std::sync::{
     Arc, Mutex,
@@ -337,19 +338,57 @@ impl Drop for Publisher {
     }
 }
 
-enum Player {
-    Waiting {
-        kind: Movie,
-        bytes: Box<[u8]>,
-        pending: Vec<Queued>,
-    },
-    Playing {
-        stage: Box<Stage>,
-        lifetime: Lifetime,
-        driver: Driver,
-        keyboard: Keyboard,
-        size: Viewport,
-    },
+// A comparison view is created asynchronously, so the pinned bytes
+// must be copied before the cook returns. The independent factory
+// already waits for the first paint. Read the tags directly from its
+// borrow and send only owned data across the thread boundary.
+enum Mount {
+    Ready(Artwork),
+    Deferred { kind: Movie, bytes: Box<[u8]> },
+}
+
+impl Mount {
+    fn copy(kind: Movie, bytes: &[u8]) -> Result<Self> {
+        let mut owned = Vec::new();
+        owned
+            .try_reserve_exact(bytes.len())
+            .map_err(|_| Error::Memory)?;
+        owned.extend_from_slice(bytes);
+        Ok(Self::Deferred {
+            kind,
+            bytes: owned.into_boxed_slice(),
+        })
+    }
+
+    fn kind(&self) -> Movie {
+        match self {
+            Self::Ready(art) => art.kind,
+            Self::Deferred { kind, .. } => *kind,
+        }
+    }
+
+    fn resolve(self) -> Result<(Artwork, Lifetime)> {
+        match self {
+            Self::Ready(art) => Ok((art, Lifetime::Once)),
+            Self::Deferred { kind, bytes } => {
+                let artwork = kind.load(&bytes)?;
+                let lifetime = if kind == Movie::PlayerIcons {
+                    Lifetime::Icons(bytes)
+                } else {
+                    Lifetime::Once
+                };
+                Ok((artwork, lifetime))
+            }
+        }
+    }
+}
+
+struct Player {
+    stage: Stage,
+    lifetime: Lifetime,
+    driver: Driver,
+    keyboard: Keyboard,
+    size: Viewport,
 }
 
 /// GFx answers a call the movie cannot take (no such member, an error
@@ -378,144 +417,129 @@ impl Player {
         output: &Publisher,
         exchange: Option<&dyn TextExchange>,
     ) -> Result<()> {
-        match self {
-            Self::Waiting {
-                kind,
-                bytes,
-                pending,
-            } => {
-                let Command::Resize(size) = queued.command else {
-                    if pending.len() >= 4096 {
-                        return Err(Error::Unavailable);
-                    }
-                    pending.push(queued);
-                    return Ok(());
-                };
-                let driver = Driver::default();
-                let stage = Stage::attach(*kind, bytes, size, driver.clone())?;
-                let lifetime = if *kind == Movie::PlayerIcons {
-                    Lifetime::Icons(std::mem::take(bytes))
-                } else {
-                    Lifetime::Once
-                };
-                let pending = std::mem::take(pending);
-                *self = Self::Playing {
-                    stage: Box::new(stage),
-                    lifetime,
-                    driver,
-                    keyboard: Keyboard::default(),
-                    size,
-                };
-                for command in pending {
-                    // This input predates the first viewport. It has no
-                    // access to the clipboard of any later input batch.
-                    self.apply(command, output, None)?;
-                }
+        let Self {
+            stage,
+            lifetime,
+            driver,
+            keyboard,
+            size,
+        } = self;
+        match queued.command {
+            Command::Present => (),
+            Command::Query(query, reply) => {
+                let _ = reply.send(Pulse::Answer(query.run(stage).ok()));
             }
-            Self::Playing {
-                stage,
-                lifetime,
-                driver,
-                keyboard,
-                size,
-            } => {
-                match queued.command {
-                    Command::Present => (),
-                    Command::Query(query, reply) => {
-                        let _ = reply.send(Pulse::Answer(query.run(stage).ok()));
-                    }
-                    Command::Prepare(reply) => {
-                        // Keep the original loader available until the
-                        // first full frame has rendered successfully.
-                        let frame = stage.render()?;
-                        *output.0.lock().map_err(|_| Error::Unavailable)? = Image::Ready(frame);
-                        let _ = reply.try_send(());
-                    }
-                    Command::RestartIcons => {
-                        let Lifetime::Icons(bytes) = lifetime else {
-                            return Err(Error::Unavailable);
-                        };
-                        *output.0.lock().map_err(|_| Error::Unavailable)? = Image::Loading;
-                        *keyboard = Keyboard::default();
-                        **stage = Stage::attach(Movie::PlayerIcons, bytes, *size, driver.clone())?;
-                    }
-                    Command::ActivateLogin(sender) => driver.activate_login(sender),
-                    Command::ActivateReplay(sender) => driver.activate_replay(sender),
-                    Command::ActivateGame(game) => driver.activate_game(game),
-                    Command::ReadSave(reply) => {
-                        let selected = match stage.get("root.save_checkbox.selected") {
-                            Ok(Value::Bool(value)) => Some(value),
-                            _ => None,
-                        };
-                        let _ = reply.try_send(selected);
-                    }
-                    Command::Replay(request) => {
-                        let (name, args) = match request {
-                            ReplayRequest::Key(key) => ("root.srp_key", vec![Value::String(key)]),
-                            ReplayRequest::Places(places) => (
-                                "root.srp_places",
-                                places.into_iter().map(Value::Bool).collect(),
-                            ),
-                        };
-                        refused(stage.invoke(name, args))?;
-                    }
-                    Command::Connect(binding) => refused(if driver.independent() {
-                        stage.connect_game(binding)
-                    } else {
-                        stage.connect(binding)
-                    })?,
-                    Command::Element(action, target) => refused(stage.element(action, target))?,
-                    Command::Input(input) => {
-                        let mut status = Ok(());
-                        keyboard.translate(input, |event| {
-                            if status.is_ok() {
-                                status =
-                                    if let Some(text) = exchange.filter(|_| driver.owns_text()) {
-                                        stage.owned_input(event, text)
-                                    } else {
-                                        stage.input(event)
-                                    }
-                                    .map(drop);
-                            }
-                        });
-                        status?;
-                    }
-                    Command::Set(path, value) => {
-                        refused(driver.mirror(|| stage.set_payload(&path, value)))?
-                    }
-                    Command::Invoke(method, args) => {
-                        refused(driver.mirror(|| stage.invoke_payload(&method, args)))?;
-                    }
-                    Command::Resize(next) => {
-                        if *size != next {
-                            stage.resize(next)?;
-                            *size = next;
+            Command::Prepare(reply) => {
+                // Keep the original loader available until the
+                // first full frame has rendered successfully.
+                let frame = stage.render()?;
+                *output.0.lock().map_err(|_| Error::Unavailable)? = Image::Ready(frame);
+                let _ = reply.try_send(());
+            }
+            Command::RestartIcons => {
+                let Lifetime::Icons(bytes) = lifetime else {
+                    return Err(Error::Unavailable);
+                };
+                *output.0.lock().map_err(|_| Error::Unavailable)? = Image::Loading;
+                *keyboard = Keyboard::default();
+                *stage = Stage::attach(Movie::PlayerIcons.load(bytes)?, *size, driver.clone())?;
+            }
+            Command::ActivateLogin(sender) => driver.activate_login(sender),
+            Command::ActivateReplay(sender) => driver.activate_replay(sender),
+            Command::ActivateGame(game) => driver.activate_game(game),
+            Command::ReadSave(reply) => {
+                let selected = match stage.get("root.save_checkbox.selected") {
+                    Ok(Value::Bool(value)) => Some(value),
+                    _ => None,
+                };
+                let _ = reply.try_send(selected);
+            }
+            Command::Replay(request) => {
+                let (name, args) = match request {
+                    ReplayRequest::Key(key) => ("root.srp_key", vec![Value::String(key)]),
+                    ReplayRequest::Places(places) => (
+                        "root.srp_places",
+                        places.into_iter().map(Value::Bool).collect(),
+                    ),
+                };
+                refused(stage.invoke(name, args))?;
+            }
+            Command::Connect(binding) => refused(if driver.independent() {
+                stage.connect_game(binding)
+            } else {
+                stage.connect(binding)
+            })?,
+            Command::Element(action, target) => refused(stage.element(action, target))?,
+            Command::Input(input) => {
+                let mut status = Ok(());
+                keyboard.translate(input, |event| {
+                    if status.is_ok() {
+                        status = if let Some(text) = exchange.filter(|_| driver.owns_text()) {
+                            stage.owned_input(event, text)
+                        } else {
+                            stage.input(event)
                         }
+                        .map(drop);
                     }
-                    Command::Advance(time) => stage.advance(time)?,
-                }
-                driver.flush(stage)?;
+                });
+                status?;
             }
+            Command::Set(path, value) => {
+                refused(driver.mirror(|| stage.set_payload(&path, value)))?
+            }
+            Command::Invoke(method, args) => {
+                refused(driver.mirror(|| stage.invoke_payload(&method, args)))?;
+            }
+            Command::Resize(next) => {
+                if *size != next {
+                    stage.resize(next)?;
+                    *size = next;
+                }
+            }
+            Command::Advance(time) => stage.advance(time)?,
         }
-        Ok(())
+        driver.flush(stage)
     }
 
-    fn run(
-        kind: Movie,
-        bytes: Box<[u8]>,
-        receiver: Receiver<Queued>,
-        output: Publisher,
-    ) -> Result<()> {
-        let mut player = Self::Waiting {
-            kind,
-            bytes,
-            pending: Vec::new(),
-        };
+    fn run(mount: Mount, receiver: Receiver<Queued>, output: Publisher) -> Result<()> {
+        #[cfg(windows)]
+        let kind = mount.kind();
         #[cfg(windows)]
         let mut meter = crate::trace::Meter::new(kind);
         #[cfg(windows)]
         let mut requests = crate::trace::timing::Requests::default();
-        while let Ok(command) = receiver.recv() {
+
+        // No tree exists before the first viewport. Hold earlier commands
+        // in order, and keep the accounting charge of every owned value.
+        let mut pending = Vec::new();
+        let (size, first) = loop {
+            let Ok(command) = receiver.recv() else {
+                return Ok(());
+            };
+            if let Command::Resize(size) = command.command {
+                break (size, command);
+            }
+            if pending.len() >= 4096 {
+                return Err(Error::Unavailable);
+            }
+            #[cfg(windows)]
+            requests.receive(&command.sample, kind);
+            pending.push(command);
+        };
+        let (artwork, lifetime) = mount.resolve()?;
+        let driver = Driver::default();
+        let mut player = Self {
+            stage: Stage::attach(artwork, size, driver.clone())?,
+            lifetime,
+            driver,
+            keyboard: Keyboard::default(),
+            size,
+        };
+        for command in pending {
+            // Earlier events cannot access a later batch's clipboard.
+            player.apply(command, &output, None)?;
+        }
+        for command in std::iter::once(first).chain(receiver.iter()) {
             #[cfg(windows)]
             requests.receive(&command.sample, kind);
             let mut present = matches!(command.command, Command::Present);
@@ -555,27 +579,26 @@ impl Player {
         #[cfg(windows)] through: response::Through,
         #[cfg(windows)] meter: &mut Option<crate::trace::Meter>,
     ) -> Result<()> {
-        if let Self::Playing { stage, driver, .. } = self {
-            // A hidden menu can receive hundreds of settings and
-            // queries before its first draw. Keep servicing those
-            // immediately without rasterizing between game calls.
-            if driver.independent() && !present {
-                return Ok(());
-            }
-            #[cfg(windows)]
-            let begin = meter.as_ref().map(|_| std::time::Instant::now());
-            let frame = stage.render()?;
-            #[cfg(windows)]
-            if let (Some(meter), Some(start)) = (meter, begin) {
-                meter.frame(stage, start);
-            }
-            driver.flush(stage)?;
-            #[cfg(windows)]
-            let frame = frame.with_inputs(through);
-            *output.0.lock().map_err(|_| Error::Unavailable)? = Image::Ready(frame);
-            #[cfg(windows)]
-            crate::trace::RASTER.record();
+        let Self { stage, driver, .. } = self;
+        // A hidden menu can receive hundreds of settings and
+        // queries before its first draw. Keep servicing those
+        // immediately without rasterizing between game calls.
+        if driver.independent() && !present {
+            return Ok(());
         }
+        #[cfg(windows)]
+        let begin = meter.as_ref().map(|_| std::time::Instant::now());
+        let frame = stage.render()?;
+        #[cfg(windows)]
+        if let (Some(meter), Some(start)) = (meter, begin) {
+            meter.frame(stage, start);
+        }
+        driver.flush(stage)?;
+        #[cfg(windows)]
+        let frame = frame.with_inputs(through);
+        *output.0.lock().map_err(|_| Error::Unavailable)? = Image::Ready(frame);
+        #[cfg(windows)]
+        crate::trace::RASTER.record();
         Ok(())
     }
 }
@@ -759,28 +782,40 @@ pub struct Screen {
 
 impl Screen {
     pub fn spawn(kind: Movie, bytes: &[u8]) -> Result<Self> {
-        Self::start(kind, bytes, Control::Observe)
+        Self::start(Mount::copy(kind, bytes)?, Control::Observe)
     }
 
     pub fn login(bytes: &[u8]) -> Result<Self> {
-        Self::start(Movie::LoginMenu, bytes, Control::AwaitingLogin)
+        Self::start(
+            Mount::copy(Movie::LoginMenu, bytes)?,
+            Control::AwaitingLogin,
+        )
     }
 
     pub fn replay(bytes: &[u8]) -> Result<Self> {
-        Self::start(Movie::ReplayPlayer, bytes, Control::AwaitingReplay)
+        Self::start(
+            Mount::copy(Movie::ReplayPlayer, bytes)?,
+            Control::AwaitingReplay,
+        )
     }
 
     pub fn create(kind: Movie, bytes: &[u8], size: Viewport) -> Result<Self> {
-        let screen = match kind {
-            Movie::LoginMenu => Self::login(bytes)?,
-            Movie::ReplayPlayer => Self::replay(bytes)?,
+        let control = match kind {
+            Movie::LoginMenu => Control::AwaitingLogin,
+            Movie::ReplayPlayer => Control::AwaitingReplay,
+            Movie::Cursor => return Err(Error::Unavailable),
             Movie::PlayerIcons
             | Movie::DebugAnimations
             | Movie::Hud
             | Movie::MainMenu
-            | Movie::LobbyMenu => Self::spawn(kind, bytes)?,
-            _ => return Err(Error::Unavailable),
+            | Movie::LobbyMenu => Control::Observe,
         };
+        let mount = if kind == Movie::PlayerIcons {
+            Mount::copy(kind, bytes)?
+        } else {
+            Mount::Ready(kind.load(bytes)?)
+        };
+        let screen = Self::start(mount, control)?;
         screen.update(Update::Resize(size))?;
         let (reply, result) = mpsc::sync_channel(1);
         screen
@@ -839,18 +874,12 @@ impl Screen {
         Ok(())
     }
 
-    fn start(kind: Movie, bytes: &[u8], control: Control) -> Result<Self> {
+    fn start(mount: Mount, control: Control) -> Result<Self> {
+        let kind = mount.kind();
         let (channel, receiver) = mpsc::sync_channel(4096);
         let output = Arc::new(Mutex::new(Image::Loading));
         let publisher = Publisher(output.clone());
-        let mut owned = Vec::new();
-        owned
-            .try_reserve_exact(bytes.len())
-            .map_err(|_| Error::Memory)?;
-        owned.extend_from_slice(bytes);
-        let bytes = owned.into_boxed_slice();
-        // Only move the input bytes to the worker. Construct the non-Send
-        // player and all of its objects there.
+        // Construct, use and retire the entire live tree on this thread.
         std::thread::Builder::new()
             .name(format!("ui-{}", kind.name()))
             .stack_size(if cfg!(debug_assertions) {
@@ -859,7 +888,7 @@ impl Screen {
                 4 << 20
             })
             .spawn(move || {
-                let result = Player::run(kind, bytes, receiver, publisher);
+                let result = Player::run(mount, receiver, publisher);
                 if let Err(error) = result {
                     #[cfg(windows)]
                     crate::trace::failed(kind, &error);

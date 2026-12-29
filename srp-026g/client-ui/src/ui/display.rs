@@ -186,15 +186,15 @@ impl Store {
 
 impl View {
     pub fn open(
-        movie: Movie,
-        bytes: &[u8],
+        artwork: crate::movie::Artwork,
         viewport: Viewport,
         callbacks: Driver,
     ) -> crate::Result<Self> {
+        let movie = artwork.kind;
         if movie == Movie::LobbyMenu && !HAS_GAME_DATA {
             return Err(crate::Error::Movie("lobby game data unavailable"));
         }
-        let (art, guides) = art::Art::load(movie, bytes)?;
+        let (art, guides) = art::Art::load(artwork)?;
         let mut store = Store::default();
         let stage_node = Display::new(Visual::Group, "stage".into());
         let stage = store

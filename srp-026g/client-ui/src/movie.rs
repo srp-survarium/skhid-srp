@@ -81,6 +81,7 @@ impl Movie {
 /// A checked, data-only view of the current mount. No executable tags
 /// enter the artwork library, even inside sprite timelines.
 pub(crate) struct Artwork {
+    pub kind: Movie,
     pub version: u8,
     pub rate: f64,
     pub stream: Vec<u8>,
@@ -201,6 +202,7 @@ fn prepare(kind: Movie, bytes: &[u8]) -> Result<Artwork> {
         return Err(Error::Movie("oversized artwork"));
     }
     Ok(Artwork {
+        kind,
         version,
         rate,
         guides: guides::read(&output, version)?,

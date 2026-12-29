@@ -48,7 +48,7 @@ impl CursorAtlas {
     /// Each frame of the movie's `mouse_mc`, its origin at the hot spot.
     pub fn bake(bytes: &[u8], viewport: Viewport) -> Result<Self> {
         let (tile, margin) = tile(viewport)?;
-        let (art, guides) = Art::load(Movie::Cursor, bytes)?;
+        let (art, guides) = Art::load(Movie::Cursor.load(bytes)?)?;
         let mut raster = Raster::new(viewport, Output::Tile(tile), guides);
         let pointer = art
             .root()

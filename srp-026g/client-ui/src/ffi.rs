@@ -75,8 +75,9 @@ pub(crate) fn space() -> (usize, usize) {
     (free, largest)
 }
 
-// The largest stage needs contiguous address space for the compressed
-// archive and its private tag stream while the view is being built.
+// Keep headroom for the largest view and its render targets in the
+// 32-bit process. The independent lobby now streams the pinned input.
+// Retain the conservative margin until measured on a full game swap.
 fn room(kind: Movie) -> bool {
     if kind != Movie::LobbyMenu && !trace::enabled() {
         return true;

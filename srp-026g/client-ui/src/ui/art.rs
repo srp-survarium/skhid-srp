@@ -8,6 +8,7 @@ use ruffle_render::{
     bitmap::{BitmapHandle, BitmapSize, BitmapSource},
     commands::{CommandHandler, CommandList},
     matrix::Matrix,
+    shape_utils::DistilledShape,
     transform::Transform,
     utils,
 };
@@ -24,7 +25,10 @@ use super::{
     geometry::Rect,
     text::{Field, Fonts},
 };
-use crate::{Error, Movie, Result, movie::Encoded};
+use crate::{
+    Error, Result,
+    movie::{Artwork, Encoded, Guides},
+};
 
 mod morph;
 
@@ -232,14 +236,52 @@ impl Bitmaps {
         *data = PictureData::Ready(handle.clone());
         Ok(handle)
     }
-}
 
-impl BitmapSource for Bitmaps {
-    fn bitmap_size(&self, id: u16) -> Option<BitmapSize> {
+    fn size(&self, id: u16) -> Option<BitmapSize> {
         self.0.get(&id).map(|p| p.size)
     }
+
+    fn register(
+        &self,
+        shape: DistilledShape<'_>,
+        renderer: &mut dyn RenderBackend,
+    ) -> Result<ShapeHandle> {
+        let source = Fills {
+            bitmaps: self,
+            failure: OnceCell::new(),
+        };
+        let handle = renderer.register_shape(shape, &source);
+        match source.failure.into_inner() {
+            Some(error) => Err(error),
+            None => Ok(handle),
+        }
+    }
+}
+
+// BitmapSource has only an Option for a missing texture. Keep the
+// underlying failure with this registration so a partial shape cannot
+// enter either cache or make a failed first paint look successful.
+struct Fills<'a> {
+    bitmaps: &'a Bitmaps,
+    failure: OnceCell<Error>,
+}
+
+impl BitmapSource for Fills<'_> {
+    fn bitmap_size(&self, id: u16) -> Option<BitmapSize> {
+        self.bitmaps.size(id)
+    }
+
     fn bitmap_handle(&self, id: u16, renderer: &mut dyn RenderBackend) -> Option<BitmapHandle> {
-        self.image(id, renderer).ok()
+        if self.failure.get().is_some() {
+            return None;
+        }
+        match self.bitmaps.image(id, renderer) {
+            Ok(handle) => Some(handle),
+            Err(error) => {
+                let _ = self.failure.set(error);
+                None
+            }
+        }
     }
 }
 
@@ -253,15 +295,16 @@ pub(crate) struct Art {
 }
 
 impl Art {
-    pub fn load(kind: Movie, bytes: &[u8]) -> Result<(Self, crate::movie::Guides)> {
-        let crate::movie::Artwork {
+    pub fn load(artwork: Artwork) -> Result<(Self, Guides)> {
+        let Artwork {
+            kind: _,
             version,
             stream,
             rate,
             guides,
             symbols,
             pictures,
-        } = kind.load(bytes)?;
+        } = artwork;
         let mut characters = BTreeMap::new();
         let mut fonts = Fonts::default();
         let mut bitmaps = Bitmaps::default();
@@ -362,7 +405,7 @@ impl Art {
             Character::Shape(s, _) => Some(Rect::from_swf(&s.shape_bounds)),
             Character::Bitmap => self
                 .bitmaps
-                .bitmap_size(id)
+                .size(id)
                 .map(|size| Rect::size(size.width.into(), size.height.into())),
             Character::Morph(m, _) => Some(morph::bounds(m, ratio)),
             Character::Static(text) => Some(Rect::from_swf(&text.bounds)),
@@ -387,15 +430,20 @@ impl Art {
         renderer: &mut dyn RenderBackend,
     ) -> Result<ShapeHandle> {
         match self.characters.get(&id) {
-            Some(Character::Shape(shape, cell)) => Ok(cell
-                .get_or_init(|| renderer.register_shape(shape.into(), &self.bitmaps))
-                .clone()),
+            Some(Character::Shape(shape, cell)) => {
+                if let Some(handle) = cell.get() {
+                    return Ok(handle.clone());
+                }
+                let handle = self.bitmaps.register(shape.into(), renderer)?;
+                let _ = cell.set(handle.clone());
+                Ok(handle)
+            }
             Some(Character::Morph(m, cache)) => {
                 if let Some(shape) = cache.borrow().get(&ratio) {
                     return Ok(shape.clone());
                 }
                 let s = morph::at(m, ratio);
-                let handle = renderer.register_shape((&s).into(), &self.bitmaps);
+                let handle = self.bitmaps.register((&s).into(), renderer)?;
                 cache.borrow_mut().insert(ratio, handle.clone());
                 Ok(handle)
             }
@@ -425,5 +473,50 @@ impl Art {
             commands.render_shape(self.shape(placed.character, placed.ratio, renderer)?, inner);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        Movie, Viewport,
+        render::{Output, Raster},
+    };
+    use ruffle_render::shape_utils::{DrawCommand, DrawPath, FillRule};
+    use swf::Point;
+
+    #[test]
+    fn missing_fill_rejects_the_whole_shape() {
+        let mut raster = Raster::new(
+            Viewport::new(32, 32).unwrap(),
+            Output::Stage(Movie::LobbyMenu),
+            Guides::default(),
+        );
+        let style = swf::FillStyle::Bitmap {
+            id: 19,
+            matrix: swf::Matrix::IDENTITY,
+            is_smoothed: false,
+            is_repeating: false,
+        };
+        let path = DrawPath::Fill {
+            style: &style,
+            winding_rule: FillRule::EvenOdd,
+            commands: vec![
+                DrawCommand::MoveTo(Point::from_pixels(0., 0.)),
+                DrawCommand::LineTo(Point::from_pixels(8., 0.)),
+                DrawCommand::LineTo(Point::from_pixels(8., 8.)),
+            ],
+        };
+        let shape = DistilledShape {
+            paths: vec![path],
+            shape_bounds: Default::default(),
+            edge_bounds: Default::default(),
+            id: 12,
+        };
+        assert!(matches!(
+            Bitmaps::default().register(shape, &mut raster),
+            Err(Error::Movie("no such bitmap"))
+        ));
     }
 }

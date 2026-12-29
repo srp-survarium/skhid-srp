@@ -1881,20 +1881,24 @@ fn mounted_movies() {
                 assert!(stage.invoke("root.missing", vec![]).is_err());
             }
             Movie::LoginMenu => {
-                // The first render starts a 500 ms delay and an 800 ms fade.
-                // TweenLite uses flash.utils.getTimer (wall time), so merely
-                // ticking through the frames cannot finish this animation.
-                for _ in 0..60 {
-                    if stage.get("root.panelContainer.alpha").unwrap() == Value::Number(1.) {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(40));
-                    stage.advance(Duration::from_millis(40)).unwrap();
+                // The fade reads the game clock on enterFrame, before
+                // the step is added to it. We have already advanced 100 ms.
+                // Check the 500 ms delay, midpoint of the 800 ms ease-out
+                // and end without relying on the host's scheduling.
+                for step in 1..=13 {
+                    stage.advance(Duration::from_millis(100)).unwrap();
+                    let expected = match step {
+                        1..=5 => 0.,
+                        9 => 0.75,
+                        13 => 1.,
+                        _ => continue,
+                    };
+                    assert_eq!(
+                        stage.get("root.panelContainer.alpha").unwrap(),
+                        Value::Number(expected),
+                        "login fade at {step}00 ms",
+                    );
                 }
-                assert_eq!(
-                    stage.get("root.panelContainer.alpha").unwrap(),
-                    Value::Number(1.)
-                );
                 let ready = stage.render().unwrap();
                 stage
                     .invoke("root.set_status", vec!["Перевірка ą".into()])

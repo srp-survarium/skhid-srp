@@ -203,16 +203,16 @@ impl Stage {
         viewport: Viewport,
         callbacks: impl Callbacks + 'static,
     ) -> Result<Self> {
-        Self::attach(kind, bytes, viewport, Driver::local(callbacks))
+        Self::attach(kind.load(bytes)?, viewport, Driver::local(callbacks))
     }
 
     pub(crate) fn attach(
-        kind: Movie,
-        bytes: &[u8],
+        artwork: crate::movie::Artwork,
         viewport: Viewport,
         callbacks: Driver,
     ) -> Result<Self> {
-        let view = View::open(kind, bytes, viewport, callbacks)?;
+        let kind = artwork.kind;
+        let view = View::open(artwork, viewport, callbacks)?;
         Ok(Self {
             kind,
             timeline: timeline::Timeline::default(),
