@@ -851,7 +851,9 @@ def test_writes(original, data, applied, what):
           f"{what}: {len(turned_off)} base relocations turned off, each under a changed byte; those left on under "
           "one name an address of the image; the rest of the table the original's" + "".join(f"; {b}" for b in bad[:6]))
     text_end = P.TEXT_VA + P.TEXT_VSIZE
-    hits = [f"{h:#x} -> ({lo:#x}, {hi:#x})" for (lo, hi), own in runs if P.TEXT_VA <= lo < text_end
+    # what is gone is asked about by check_gone_026g.py: what still names it is gone too, or a table nobody calls by
+    gone = {(a.va, a.va + len(a.new)) for a in writes if a.owner == P.GONE}
+    hits = [f"{h:#x} -> ({lo:#x}, {hi:#x})" for (lo, hi), own in runs if P.TEXT_VA <= lo < text_end and own not in gone
             for h in aimed_into(original, lo, hi, own)]
     check(not hits, f"{what}: nothing of the original (a branch, a relocated value) aims inside the bytes a write "
           "changed in .text" + "".join(f"; {h}" for h in hits[:8]))

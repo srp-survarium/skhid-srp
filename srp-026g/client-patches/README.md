@@ -230,7 +230,6 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/battery_hit.rs`, `src/battery_hit.toml`, `src/vostok/battery.rs`, `check_battery_hit_026g.py` | Patch 143: a battery's carrier hits with it, two strikes in turn (the ram, the shove): five states appended to the battery's machine (each strike's swing and recovery: take states over the content's authored clips, 0.2 s and 0.35 s; the shove's own carry before them, so the carry the machine stands in is the strike that comes next) entered from a carry by the melee key, fsm::tick leaving a swing striking with the gun-stock hit's bullet (the impact; a battery put away never strikes); two lohooks (the cook's callback after initialize_logic, fsm::tick's taken transition), a runtime callback (carry -> swing's predicate), a runtime vtable copy (the swing's may-be-put-away) and four filtered lohooks where a bullet reads its deactivated gun's user or posture (the gun's player and its battery's posture instead); a lohook giving a strike's kill the kill feed's battery icon (200); and the battery cook's request buffer given room for 64 (three displacements of process_loading_victory_item_core 0x2FA050, BATTERY_COOK_REQUESTS in patch_026g.py: the stock room of 20 takes three states); its check runs them inside initialize_logic, fsm::tick, emit_bullet, bullet::tick, deactivate and a save and load (needs Unicorn) |
 | `rust/patches/src/artefact_skills.rs`, `src/artefact_skills.toml`, `src/vostok/artefact_skills.rs`, `check_artefact_skills_026g.py`, `src/artefact_keeper.rs`, `src/artefact_keeper.toml`, `src/vostok/keeper.rs`, `check_artefact_keeper_026g.py`, `src/artefact_courier.rs`, `src/artefact_courier.toml`, `src/vostok/courier.rs`, `check_artefact_courier_026g.py` | Patch 109: the artefact tree's skills the exe computes (`../docs/notes/artefact-skills.md`), their ranks packed in kit modifier 40; Resistance (+0.05 armour a rank against the anomalous hit types, 0x32A083), Onyx II (the landing 0x2D8220), Larkspur II (the activation 0x313333), Spring II (patch 54's reload nodes, its entry), Resonance and Cascade (the aura at the getters 0x2D5AE6 / 0x2D5C18, the protectors 0x32A020, the regeneration 0x32A53F), Keeper of the Artifacts (a Keeper gets a dormant artefact of the match's kind from the map's hidden pool at the match's start, into its first empty container, once a match: register_artefacts 0x31B8E0, the player's tick 0x2DAAD3), Courier (a respawn into another kit takes the dead kit's artefacts into the new kit's empty containers: the respawn rule's spawn 0x316DDA / 0x316EAB); their checks run the game's code for each (needs Unicorn) |
 | `rust/patches/src/forest_glow.rs`, `src/forest_glow.toml`, `src/vostok/effect.rs`, `check_forest_glow_026g.py` | Patch 111: Forest Protection's grey glow on the arms while it protects a player (inside a damage zone, a rank of modifier 41 in its kit), seen by everyone; and the leg quarters, each passive artefact copy counting for a player (own and Resonance's shared, at most 4 a kind) lighting a quarter of its legs in its kind's colour, shown only by a game whose local player's current kit has Artifact Sight (513, modifier 40 bit 12) or that has no local player (pack artefact-glow@13); a place's third-person presenter given back to its current kit's object (the stock game left it on another kit's after a respawn, so other games showed none of that player's effects); played from the player's simulation tick with its own calculator, which ends each when the game no longer shows it; its check runs the tick, the effects' query and callback, the clock and the cook in the built exe (needs Unicorn) |
-| `rust/patches/src/controller_position.rs`, `src/controller_position.toml`, `src/vostok/controller.rs`, `check_controller_position_026g.py` | Patch 118: a character controller's step never leaves its position non-finite: at player_step's epilogue (0x7C7D7) a position with an infinity or a NaN goes back to m_last_pos, where the step began; one lohook; a simulation change (`../docs/notes/client_patch.md` section 3.71) |
 | `rust/patches/src/unplayed_match.rs`, `src/unplayed_match.toml`, `src/vostok/match_close.rs`, `check_unplayed_match_026g.py` | Patch 120: a match its game never played (the time rule's state 0: the handshake, a level loading, a level loaded before its first world) closes too, kicked, timed out, cut off or given its farewell: five lohooks (connect_to_match's connect, the logoff, close_current_match's guard, on_project_loaded's abort test, on_match_ready's end); its check runs each from the game's code on a made-up network client, the original beside (needs Unicorn; `../docs/notes/client_patch.md` section 3.74) |
 | `rust/patches/src/faces.rs`, `src/faces.toml`, `src/vostok/skin_cook.rs`, `check_faces_026g.py` | Patch 123: every player drawn with srp's face of the account (`../docs/notes/face-choice.md`): the faces srp gives: the account's and its squad's by name (0x87's and 0x88's byte), a match's or replay's by place (its options' entry 5) until its scene is left; the character cook's head made from `body_parts.heads[face]`, its mask or helmet variant by the kit's models, its hair, `f<face>_` in the skin's name; a worn helmet's or mask's `data_head_<face>` entry when its config has one; a late joiner's face from srp's block after its proposal's profile; eight lohooks; its check runs each site, the head beside the original's (needs Unicorn; `../docs/notes/client_patch.md` section 3.87) |
 | `rust/patches/src/geometry_share.rs`, `src/geometry_share.toml`, `src/vostok/memory.rs`, `check_geometry_share_026g.py` | Patch 164: a pooled vertex or index buffer with the same bytes, stride and pool as a live one (8 KiB or more) takes that one's range of the render's geometry pool, not a copy: each character skin makes every part's mesh again (skeleton_combined_model_cook), so two skins with a part in common held it twice, and faces make more skins (`../docs/notes/client_patch.md` section 3.88). Three lohooks: hw_buffer_pool::allocate's start (bytes a kept range holds: that range, `ret 14h` with 1), untyped_buffer's pooled path (its new range kept, SipHash-2-4 twice over its bytes), hw_buffer_pool::deallocate's start (a range another buffer holds stays); a table of 2048 ranges under a lock. The memory profile tells the pools and the sharing (`pool` lines). Drawn the same; nothing a match computes; `check_geometry_share_026g.py` runs the three sites over a made-up pool in both exes (Unicorn) |
@@ -238,21 +237,25 @@ release's. The "Result" row is the build of the revision named in it.
 | `check_kick_lobby_026g.py` | Patch 119 (`KICK_TO_LOBBY` in `patch_026g.py`): a game the match server kicks (0xFD) goes back to the lobby as one whose link was lost does: close_current_match's jump table sends reason 4 to reason 1's `31` and world end; its check runs on_match_disconnected in both exes for every reason and state (needs Unicorn; `../docs/notes/client_patch.md` section 3.72) |
 | `rust/patches/src/memory_report.rs`, `src/memory_report.toml`, `src/vostok/memory.rs` | Patch 126: the game tells the match server how much memory it has left: each registered arena's size, use and largest free block, the address space and the video budget, when a match connection's first world is in and when the match closes on it; to `srp_patches.log` too, and in the generic client-report carrier (`srp_validate::report`); two lohooks on sites patch 97 has (`../docs/notes/memory-report.md`, `../docs/notes/client_patch.md` section 3.76) |
 | `check_memory_defaults_026g.py` | Patch 37 (`MEMORY_DEFAULTS`), patch 124 (`ARENA_DEFAULTS`), patch 128 (`THREAD_STACKS`) and patch 129 (`MT_ARENA` in `patch_026g.py`): the resource floor (768 MiB), the resources helper (32 MiB) and render (320 MiB) arenas' defaults, a command-line value still taking over, an engine thread's stack (2 MiB), the multithreaded arena's floor (1024 MiB, with or without its key) and allocate_arenas' stack term; its check runs the native option reads, the registrations' sizes, threading::spawn to CreateThread and the stack term's sum in both exes (needs Unicorn; `../docs/notes/client_patch.md` sections 3.75, 3.77 and 3.78) |
-| `rust/patches/src/animation_math.rs`, `src/animation_math.toml`, `src/vostok/trig.rs`, `animation_math_026g.asm`, `check_animation_math_026g.py` | Patch 136: the animation's sines, cosines and atan2 (nine calls of the x87's fsin, fcos, fpatan whose results are stored as floats at once) computed with SSE2 doubles where the float is provably the x87's, the game's own function otherwise; time_channel::domain's knot search without a `div` per try, four knots a try. The same floats; the check runs the game's functions in both exes (needs Unicorn), the crate's ignored test every float against the CPU's x87 (`../docs/notes/client_patch.md` section 3.80) |
-| `rust/patches/src/animation_math.rs`, `src/animation_math.toml`, `src/vostok/trig.rs`, `animation_math_026g.asm`, `check_animation_math_026g.py` | Patch 136: the animation's sines, cosines and atan2 (nine calls of the x87's fsin, fcos, fpatan whose results are stored as floats at once) computed with SSE2 doubles where the float is provably the x87's, the game's own function otherwise; time_channel::domain's knot search without a `div` per try. The same floats; the check runs the game's functions in both exes (needs Unicorn), the crate's ignored test every float against the CPU's x87 (`../docs/notes/client_patch.md` section 3.80) |
+| `rust/patches/src/animation_math.rs`, `src/animation_math.toml`, `srp-026g/crates/engine-math` (`trig.rs`), `animation_math_026g.asm`, `check_animation_math_026g.py` | Patch 136: the animation's sines, cosines and atan2 (nine calls of the x87's fsin, fcos, fpatan whose results are stored as floats at once) computed with SSE2 doubles where the float is provably the x87's, the game's own function otherwise; time_channel::domain's knot search without a `div` per try, four knots a try. The same floats; the check runs the game's functions in both exes (needs Unicorn), the crate's ignored test every float against the CPU's x87 (`../docs/notes/client_patch.md` section 3.80) |
+| `rust/patches/src/animation_math.rs`, `src/animation_math.toml`, `srp-026g/crates/engine-math` (`trig.rs`), `animation_math_026g.asm`, `check_animation_math_026g.py` | Patch 136: the animation's sines, cosines and atan2 (nine calls of the x87's fsin, fcos, fpatan whose results are stored as floats at once) computed with SSE2 doubles where the float is provably the x87's, the game's own function otherwise; time_channel::domain's knot search without a `div` per try. The same floats; the check runs the game's functions in both exes (needs Unicorn), the crate's ignored test every float against the CPU's x87 (`../docs/notes/client_patch.md` section 3.80) |
 | `rust/patches/src/locator_names.toml`, `locator_names_026g.asm`, `check_locator_names_026g.py` | Patch 226: fixed_string<32>::createf (0x20B410), the sixteen names hand_to_weapon_ik_solver::set_weapon_locators makes at each weapon activation of a world's restore, written directly for a "%s" and text of at most 31 bytes, the original (vsnprintf) for anything else: the same strings; its check runs createf on the game's names and 3000 made-up formats, and set_weapon_locators whole, in both exes (needs Unicorn) |
 | `rust/patches/src/weapon_activate.toml`, `weapon_activate_026g.asm`, `sites_026g.tsv` (`ik_solver.set_weapon_locators`, `event_channels.compact`), `check_weapon_activate_026g.py` | Patch 408: the two costly parts of a held weapon's activation at every world load, each whole and leaving the bytes the game's leaves ("A held weapon's activation for less work" below): hand_to_weapon_ik_solver::set_weapon_locators (0x392AE0) with one scan of the model's locators a hand instead of sixteen strcmp scans, and the event channels' compact_callbacks (0x391E10) rewriting the records from one copy of the buffer instead of a round trip through the stack; its check runs both in both exes (needs Unicorn) |
-| `rust/patches/src/mesh_ray_bounds.toml`, `mesh_ray_bounds_026g.asm`, `check_mesh_ray_bounds_026g.py` | Patch 262 expands a quantized triangle mesh node's bounds in SSE2 before Bullet's scalar ray slab test. |
-| `rust/patches/src/capsule_support.toml`, `capsule_support_026g.asm`, `check_capsule_support_026g.py` | Patch 401: a capsule's support point in GJK (0x8D680's capsule case) without its `idiv` and its x87 square root, division and round trips, the same floats (a `code` hook); its check runs the function in both exes on capsules and directions of every float kind under the engine's control words (needs Unicorn) |
+| `rust/patches/src/closest_points.rs`, `src/closest_points.toml`, `src/vostok/closest_points.rs`, `srp-026g/crates/physics`, `sites_026g.tsv` (`physics.closest_points`), `check_closest_points_026g.py`, `native_run_026g.{py,c}` | Patch 470: the closest points of two convex shapes (btGjkPairDetector::getClosestPointsNonVirtual with its simplex solver, support function and penetration solver) in safe Rust, the crate the bots walk by, in place of Bullet's; its check runs both on this machine's CPU, bit for bit ("The closest points of two shapes in Rust" below) |
+| `rust/patches/src/convex_cast.rs`, `src/convex_cast.toml`, `src/vostok/convex_cast.rs`, `src/vostok/shapes.rs`, `srp-026g/crates/physics` (`cast.rs`, `motion.rs`, `trees.rs`), `sites_026g.tsv` (`physics.sweep_world`), `check_object_queries_026g.py` | Patch 471: a shape moving through the world (btCollisionWorld::convexSweepTest), whole, in safe Rust in place of Bullet's and of patches 225, 262, 268, 403 and 404; its check runs both on this machine's CPU, bit for bit ("Rays and sweeps, in Rust" below) |
+| `rust/patches/src/ray_cast.rs`, `src/ray_cast.toml`, `src/vostok/ray_cast.rs`, `src/vostok/shapes.rs`, `srp-026g/crates/physics` (`ray.rs`, `trees.rs`), `sites_026g.tsv` (`physics.ray_test_world`, `physics.ray_test_single`), `check_object_queries_026g.py` | Patch 472: a ray through the world and a ray at one object (btCollisionWorld::rayTest and rayTestSingle), whole, in safe Rust in place of Bullet's and of patches 225, 262 and 264; the same check and section |
+| `rust/patches/src/walk_step.rs`, `src/walk_step.toml`, `src/vostok/controller.rs` (`SteppedController`), `src/vostok/shapes.rs` (`Met`), `srp-026g/crates/physics` (`controller/`), `sites_026g.tsv` (`controller.step`), `check_walk_step_026g.py` | Patch 473: a body's walk step (`bullet_character_controller::updateAction` 0x7B730, whole) is Rust, the code the bots walk by, in the game's own world. It took in patches 72, 118, 166, 409 and the walk's half of 168; a simulation change only by its caches being gone. See "A body's walk step, in Rust (patch 473)"; checked by `tools/check walk-step` |
+| `rust/patches/src/world_tick.rs`, `src/world_tick.toml`, `src/parts.rs`, `srp-026g/crates/physics` (`thrown.rs`, `overlap.rs`), `sites_026g.tsv` (`physics.tick`), `check_physics_tick_026g.py` | Patch 474: a tick of the physics world (`bullet_physics_world::tick` 0x75550, whole) is Rust: how a grenade, the Sponge and a battery fly, bounce and come to rest, the notices of their contacts, and two enemies who walk into each other. A simulation change. See "What moves by itself, and what the match asks (patches 474 and 475)"; checked by `tools/check physics-tick` |
+| `rust/patches/src/world_questions.rs`, `src/world_questions.toml`, `src/parts.rs`, `src/frame.rs`, `src/vostok/questions.rs`, `srp-026g/crates/physics` (`overlap.rs`, `ray.rs`), `sites_026g.tsv` (`physics.ray_test`, `.ray_query`, `.objects_in_radius`, `.recover`, `.sensor_touched`), `check_world_questions_026g.py` | Patch 475: what the match asks its physics world is Rust: a ray's first hit and all its hits, whom a blast reaches, how a trap gets out of a wall, who is in a sensor. A simulation change. The same section; checked by `tools/check world-questions` |
+| `rust/patches/src/world_contents.rs`, `src/world_contents.toml`, `src/vostok/contents.rs`, `srp-026g/crates/physics` (`space.rs`, `box_tree.rs`), `sites_026g.tsv` (`physics.make` to `physics.sensor_asks_anew`, `physics.bounds`), `laid_world_026g.py`, `check_world_contents_026g.py` | Patch 476: what is in the physics world is kept by Rust, in place of Bullet's collision world: who joins, leaves and moves, and what a sensor's box meets; and how far the level reaches, past which a bullet ends (docs/notes/bullet_bounds.md). A simulation change. The same section; checked by `tools/check world-contents` |
+| `rust/patches/src/world_things.rs`, `src/world_things.toml`, `src/vostok/making.rs`, `src/vostok/bodies.rs`, `srp-026g/crates/physics` (`primitive.rs`, `compound.rs`, `mesh_tree.rs`, `body.rs`), `sites_026g.tsv` (`physics.make_box` to `physics.end_sensor`), `made_shapes_026g.py`, `check_world_things_026g.py` | Patch 477: shapes, bodies and sensors are made, changed and ended by Rust, in place of Bullet's constructors, their trees and its math behind them. The same section; checked by `tools/check world-things` |
+| `rust/patches/src/walker.rs`, `src/walker.toml`, `src/vostok/walker.rs`, `src/vostok/controller.rs`, `srp-026g/crates/physics` (`controller.rs`), `sites_026g.tsv` (`walker.*`) | Patch 478: a player's or a bot's controller between its steps is Rust: made, started anew, put in the world and in its place, asked where it is and whether it stands on ground, saved and loaded. The same section; checked by `tools/check world-things` and `tools/check physics-tick` |
+| `gone_026g.tsv`, `gone_026g.py`, `check_gone_026g.py` | The game's code that nothing gets to any more, because Rust does its work: the build writes `int3` over it. `python gone_026g.py <original> --write` lists it anew after a hook got `replaces = true`; checked by `tools/check gone-code` |
 | `rust/patches/src/bullet_motion.toml`, `bullet_motion_026g.asm`, `check_bullet_motion_026g.py` | Patch 263 evaluates the X, Y and Z components of moving projectile segments together, preserving their scalar operation order and the engine's near-vertical branch. |
-| `rust/patches/src/compound_ray_stack.toml`, `compound_ray_stack_026g.asm`, `check_compound_ray_stack_026g.py` | Patch 264 starts each compound-child ray traversal with 128 pending-node pointers in its frame. |
 | `rust/patches/src/scaleform_thread_command.toml`, `scaleform_thread_command_026g.asm`, `check_scaleform_thread_command_026g.py` | Patch 265 holds a reference to each queued Scaleform thread command until its callback is destroyed. |
 | `rust/patches/src/scaleform_drawing_update.toml`, `scaleform_drawing_update_026g.asm`, `check_scaleform_drawing_update_026g.py` | Patch 454 holds a reference to a Scaleform movie's drawing while the movie updates it ("A drawing collected in its own update" below). |
-| `rust/patches/src/sweep_toi.toml`, `sweep_toi_026g.asm`, `sites_026g.tsv` (`triangle_cast.time_of_impact`), `check_sweep_toi_026g.py` | Patch 403: a triangle's time of impact for a sweep whose four bases are the identity's, without calculateVelocity, the triangle's angular motion disc and integrateTransform's rotation ("A triangle's time of impact without the rotation math" below); and patch 404: no rounds past the fraction the callback and its result callback take ("No rounds past a fraction nobody takes" below); the same hits; its check runs processTriangle in both exes (Unicorn; `tools/check sweep-toi`) |
-| `rust/patches/src/compound_sweep_stack.toml`, `compound_sweep_stack_026g.asm`, `check_compound_sweep_stack_026g.py` | Patch 268 gives compound convex sweeps 64 frame-local pending-node slots and retains heap growth. |
 | `rust/patches/src/sprint_recoil.rs`, `src/sprint_recoil.toml`, `src/vostok/weapon_animations.rs` | Patch 273: the recoil animations (recoil_horiz, recoil_vert, camerashake_v2) stay on in the stand state's sprint and jump. weapon_core::selected_animations (0x2E10B0) left them out there, and with no weight interpolator the mixer dropped and re-added them whole in one tick, so the eye (bone Item, player+44Ch) jumped 0.44 degrees in pitch and 0.11 in yaw in one frame at every sprint press and release. A lohook at its stand-state test (`weapon_animations.recoil_test`, 0x2E113F) takes the recoil path (0x2E114D) for movement ids 3 and 4. Neither state can fire (fire_pred 0x2E3CB0). Simulation change. |
 | `rust/patches/src/recoil.rs`, `src/recoil.toml`, `src/vostok/recoil.rs`, `../crates/recoil`, `check_recoil_026g.py` | Patch 274: the recoil calculator's shot (0x331C50) and tick (0x331A50) are the `recoil` crate's rule, their whole bodies (lohooks at their starts, out by their own `ret` and `ret 4`). A kick arrives whole whatever the rate of fire (the game lost up to a tick of each), and the controller's way back starts once the weapon could have fired again and `compensation_delay` more, not between the shots of a held trigger. A weapon's `recoil` config may say `compensation_delay`, `kick_time`, `recoil_limit`, `side_recoil_limit`, `shake_recoil_limit` (a limit of 0: none, every kick whole), `first_shot_recoil_scale`, `first_shot_reset_time`, `top_`, `left_` and `right_recoil_growth` and their `_limit` (a run's ramp of each drawn kick from the first shot's scale), `aimed_recoil_scale` and `crouch_recoil_scale`: read at weapon_core's constructor after the game's recoil loader (`recoil.loaded`, 0x2DF2AF), kept by the weapon until its destructor (`sights.destroyed`, after patch 206's). A world saves, after a shot's recoil fields, a byte more: where in its run the last shot was, written at serialize's end (`recoil.saved`, 0x3320AB) and read after deserialize's shot fields (`recoil.world_loaded`, 0x332135); srp-validate's `Shot` reads it. The match server's bots run the same crate. Its check runs every tick and shot of made-up weapons in the patched exe against the rule, and saves and loads the streak (needs Unicorn; `../docs/notes/recoil.md`). Simulation change. |
-| `rust/patches/src/dbvt_ray.toml`, `dbvt_ray_026g.asm`, `check_dbvt_ray_026g.py` | Patch 225: btDbvt::rayTestInternal (0xB5CA0), the broadphase walk of every ray test and convex sweep, with its stack on the stack (no btAlignedAlloc, zeroing and free a call) and the boxes in registers: the same leaves to the callback in the same order; its check runs btDbvtBroadphase::rayTest whole in both exes on 3000 made-up trees and rays and 340 deep trees, the patch made to recurse (needs Unicorn) |
 | `rust/patches/src/v021d_render.rs`, `src/v021d_render.toml`, `src/vostok/render_stage.rs`, `src/vostok/effect_compile.rs`, `check_rain_v021d_026g.py` | Patch 130: the ported 0.21 maps render the 0.21 way: effect_wet_surface and effect_rain compile 0.21 twins of their techniques after their own (the wet pass with `wet_surface_v021d.ps`, the drops with `ported/v021d/engine/rain_drop`), effect_wet_surface 0.11e's too (`wet_sufrace_normal_modify_v011w.ps` and 0.11e's three textures, drawn on a 0.11 weather's scene), and on the scene of a project whose config says `srp_renderer_v021d` the wet pass runs at any shading quality with its twin, the drops with theirs and 0.21d's half-float rain_drops_parameters1.zw; a material with `srp_grass_v021d` takes the 0.21 grass vertex shaders, one with `srp_water_v021d` the 0.21 wave normals; the sky stage's god-rays pass is skipped on that scene; fifteen lohooks; its check runs both compiles whole, the map's sites, the god-rays pass's entry, compile_begin and the water's compile in both exes, 0.21d's drop parameters in its own (needs Unicorn; `../docs/notes/client_patch.md` section 3.82) |
 | `rust/patches/src/material_shaders.rs`, `src/material_shaders.toml`, `src/vostok/names.rs`, `src/vostok/effect_compile.rs`, `check_material_shaders_026g.py` | Patch 221: a material draws with the shaders, textures and constants its own config names: `srp_pixel_shader = { from, to }` swaps the PS family at compile_begin's begin_pass (every material effect), `srp_constants` (float4s by name) are sent at compile_begin's end, `srp_textures` (`{ slot, texture_path }`) bound at an effect class's texture site (the forward water's t_normal_map, in a chain with patch 130's); names a config gives are kept in an arena pool; a material without the keys compiles as before. Ported 0.69d water draws with resource-porter's `forward_water_069d.ps` (pack `water-069d`). Three lohooks; its check runs compile_begin whole and the water's compile to its t_normal_map in both exes (needs Unicorn; `../docs/notes/client_patch.md` section 3.116) |
 | `rust/patches/src/memory_profile.rs`, `src/memory_profile.toml`, `src/vostok/memory_profile.rs`, `memory_profile_026g.asm`, `check_memory_profile_026g.py`, `../scripts/memory-profile/analyze.py` | Patch 127: a memory profiler of the engine's arenas for the owner and for workers' local tests, never players: on with `SKHID_MEMORY_PROFILE=on` in the game's environment. Off, the exe keeps the game's allocator bytes: its five gates (dlmalloc's three entries, ptmalloc3's two frees of mapped blocks) and the out-of-memory hook are installed on demand (`install = "on_demand"`, written at the start only when on). On, each block is counted to its arena and the call site that asked; snapshots (each arena's use, holes and sites; the address space) go to `srp_memory_profile.txt` in the user data folder at a world in, a match closing, a full arena and Scroll Lock; `analyze.py` prints the report; its check runs dlmalloc on a made-up arena in both exes and reads the snapshot (needs Unicorn; `../docs/notes/memory-profile.md`) |
@@ -275,11 +278,10 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/first_person_emission.rs`, `src/first_person_emission.toml`, `src/vostok/emission.rs`, `first_person_emission_026g.asm` | Patch 385: what is held in first person glows where it is drawn (`../docs/notes/renderer-026g.md` 6.2, `../docs/notes/client_patch.md` 3.147): the opaque forward stage drew every surface's emission (render_opaque_models 0x1AB5A0) before its `foreground_begin`, so a held gun's glow (the paints' emission maps: the VSS "Firebird", The Ferryman's Toll, the Rem 700 "Soot" and the other glowing paints) came out at the world's projection, off the gun or under it; a lohook after the stage's `foreground_begin` (`emission.first_person` 0x1ABD96) calls it again (`engine_render_opaque_models`), at the first person's projection and depth range, with `EMISSION_PASS` 1, and NASM at the top of its loop (`emission.surface` 0x1AB685, `first_person_emission_026g.asm`) leaves each surface to its own pass's call (to 0x1AB727): a first-person surface to that one, any other to the stage's own. The loop runs for every opaque surface of the frame in both calls, so the test is a few instructions with every register kept, no Rust entry (until 2026-12-17 a Rust lohook a surface a call: 52 to 55 instructions with an `fxsave` and an `fxrstor`, now 13 to 15; check_first_person_emission_026g.py); third person and the lobby as before; rendering only |
 | `rust/patches/src/simd_dispatch.rs`, `src/simd_dispatch.toml`, `src/vostok/cpu.rs`, `hooks_026g.py` (`variants`), `check_simd_variants_026g.py`, `check_simd_variants_026g.rs` | Patch 293: the processor's instruction sets read once at the start (`memory.arenas_ready`, order 0: CPUID, XGETBV for the OS's YMM state); a code hook's `variants` (SSE4.1, AVX2) installed there by pointing the build's jump at the best one the processor runs, nothing checked per call; `SKHID_SIMD=sse2` keeps every baseline; the CRC's carry-less fold takes the same read; the check runs every variant against its baseline natively |
 | `rust/patches/src/taa_accumulate.rs`, `src/taa_accumulate.toml`, `src/vostok/render_stage.rs` | Patch 347: the temporal anti-aliasing accumulates (`../docs/notes/renderer-026g.md` 10.1, "Accumulating resolve"): the history copied from the resolve's picture (`postprocess.history_source` 0x1B2F4A, ECX 34h for get_t instead of 0Dh), the projection's jitter through eight Halton (2, 3) places, one a frame (`taa.jitter_offsets` 0x1BE560, both of push_jittering's pairs written), the place and input validity flags handed to the resolve as `frame_index` (`postprocess.taa_frame_index` 0x1B2F19), the object motion read only for the frame the stage drew it for (`motion_vectors.accumulate` 0x1B1B50); with the resolve from `../shaders/taa_pack.py`; rendering only |
-| `rust/patches/src/particle_turbulence.rs`, `src/particle_turbulence.toml`, `src/vostok/particle.rs`, `src/vostok/trig.rs`, `check_particle_turbulence_026g.py` | Patch 297: particle_action_turbulence::update 0x36B5D0 in Rust, the game's floats ("The particles' turbulence in Rust" below): a copy of the action's vtable (`particle.turbulence_update`, slot 4) that each turbulence takes as it is made (`particle.turbulence_made_config` 0x365776, `particle.turbulence_made_binary` 0x3728D8); the noise, its floor and the fractal sums as SSE floats in the game's order, the sine times its ratio from vostok::trig (`sin_times`) and the normalize's x87 inverse root as SSE floats (the render thread's x87 runs at precision 24); the game's own update for a real domain, a refused sine, other float modes or noise not made yet; rendering only; its check runs the update in both exes (Unicorn; `tools/check particle-turbulence`) |
+| `rust/patches/src/particle_turbulence.rs`, `src/particle_turbulence.toml`, `src/vostok/particle.rs`, `srp-026g/crates/engine-math` (`trig.rs`), `check_particle_turbulence_026g.py` | Patch 297: particle_action_turbulence::update 0x36B5D0 in Rust, the game's floats ("The particles' turbulence in Rust" below): a copy of the action's vtable (`particle.turbulence_update`, slot 4) that each turbulence takes as it is made (`particle.turbulence_made_config` 0x365776, `particle.turbulence_made_binary` 0x3728D8); the noise, its floor and the fractal sums as SSE floats in the game's order, the sine times its ratio from vostok::trig (`sin_times`) and the normalize's x87 inverse root as SSE floats (the render thread's x87 runs at precision 24); the game's own update for a real domain, a refused sine, other float modes or noise not made yet; rendering only; its check runs the update in both exes (Unicorn; `tools/check particle-turbulence`) |
 | `particle_bounds_026g.asm`, `rust/patches/src/particle_bounds.toml`, `check_particle_bounds_026g.py` | Patch 298: particle_emitter_instance::tick's growth of the instance's box by each live particle (`particle.tick_bounds` 0x36015A..0x3606C5: the render position and it plus and minus half the size's x, twice) as minps / maxps in SSE lanes instead of 30 compares and branches and ten unforwardable stack reads ("The particle emitter's box in SSE lanes" below); the same floats; rendering only; its check runs the block in both exes (Unicorn; `tools/check particle-bounds`) |
 | `particle_actions_026g.asm`, `rust/patches/src/particle_actions.toml`, `check_particle_actions_026g.py` | Patch 406 batches the active particle methods once per emitter tick. It checks visibility at each call and integrates motion in SSE lanes. `tools/check particle-actions` compares the tick with the original through its return. |
 | `streaming_factor_rank_026g.asm`, `streaming_factor_rank_026g.c`, `patch_026g.py` (`STREAMING_FACTOR_RANK_HOOKS`), `check_streaming_factor_rank_026g.py` | Patch 357: calculate_streaming_texture_factor (0x1C83B0) finds the ratio at floor(3n/4) by selection instead of sorting all of them, when every ratio is +0 or a positive normal float ("The streaming factor's ratio found without sorting them all" below); the same ratio; its check runs the function's tail in both exes (Unicorn; `tools/check streaming-factor-rank`) |
-| `patch_026g.py` (`SWEEP_CACHE_STEPS`), `check_sweep_cache_026g.py` | Patch 409: the character controllers' sweep caches (rings of 257 slots; find 0x85310, 0x86E80, 0x87640, 0x87D50, 0x88830, 0x88F20) step from slot to slot with inc / cmp / jne instead of a div, 36 steps rewritten in place in their six find_ifs ("The controllers' sweep caches without a division" below); the same slots, compares and answer; its check runs the six finds in both exes (Unicorn; `tools/check sweep-cache`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the kit's srp crouch-walk speed and a backward state's by 1 + its srp backpedal speed (patch 229: the trousers' rolls), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the fraction of the kit's modifier 37 (`use_artefact`, unread by 0.26g; its whole units the Artifact-master's mark, `kit_marks.rs`: the trousers' crouch-walk speed), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/ao_contact.rs`, `src/ao_contact.toml`, `src/vostok/ssao.rs`, `check_ao_contact_026g.py`, `../shaders/sm_4_0/ssao_contact.ps`, `../shaders/ao.sh` | Patch 240 keeps 0.26g's original SSAO and supports patch 446's baked draws (`../docs/notes/renderer-026g.md` 5.6): three lohooks in effect_ssao_accumulation::compile 0x1CE5D0 (`ssao_accumulation.begin_pass0/1`, `.compiled`) compile its two techniques once more with `ssao_contact` and `ssao_contact_hq` (techniques 2 and 3, patch 203's way), `ssao.technique` (0x17DA44) keeps technique 0 for SSAO and applies 3 at higher settings on a map whose ao_radius is 0 or more during a screen search, `ssao.parameters` (0x17DA8B) sends the radius's magnitude (below 0: the map keeps 0.26g's programs, the per-map switch), `ssao.decode_position` (0x17D92B) leaves out the stage's first pass (the half-resolution position, render target 1) unless a shader of an SSAO technique, or of the SSDO pass in a frame with SSDO, declares its texture (the game's own use_texture, asked of the compiled passes: with the players' programs, none); rendering only; its check runs the three pass steps in both exes (Unicorn; `tools/check ao-contact`) |
@@ -401,14 +403,13 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/screenshot.rs`, `src/screenshot.toml`, `src/screenshot/png.rs`, `src/vostok/back_buffer.rs` | Patch 152: two keys save a screenshot as a PNG, F11 the screen and F12 the frame without the interface (`../docs/notes/screenshots.md`): three named lohooks (the keyboard's poll, `render.flash_ui`, the Present), the back buffer read back through Direct3D, the patch's own PNG encoder; `cargo test` in `rust/` checks the encoder (a decoder of its own in the tests) and the request's steps; the two actions' names, keys and Controls rows are patch 62's table (`hide_ui_026g.asm`, `check_hide_ui_026g.py`) |
 | `hide_ui_026g.asm`, `check_hide_ui_026g.py` | Patch 62: one key (F9 since patch 152, F11 before; the game's `toggle_replay_ui`, named `hide_interface`) hides the whole interface and shows it again, in a match and in the lobby (the arena's blocks `hide_ui.code` and `hide_ui.state`); and the options' 41st controls row (`hide_ui.data`); its check runs the three entries from the game's sites with the game's own show_ui and get_binded_action, and the options' key list, a key set, the accept and the binder's bind and save, on made-up objects (needs Unicorn) |
 | `kill_feed_026g.asm`, `check_kill_feed_026g.py` | Patch 67: the kill feed's wall, ricochet and pain flags (the arena's block `kill_feed.code`): the kill event's byte +5 from the bullet's pierces and the victim's pools, passed to the hud movie as `penetration_icon`, `ricochet_icon` and `pain_icon`; its check runs the event, the hud's handler and the row from the game's sites on made-up victims, bullets and descriptions, with the game's own part lookup (needs Unicorn) |
-| `check_fall_gravity_026g.py` | Patch 72: free fall takes gravity for the step's dt (`FALL_GRAVITY`, two sites rewritten in place in step_down, 0x7E6E6 and 0x7E720): a tick the world steps in parts (each precise input) no longer gives a falling player a whole tick of speed at every part; its check runs step_down's free fall on a made-up controller: whole ticks bit for bit the original's, a tick in 2, 5 or 2 uneven parts one tick of gravity in all (needs Unicorn) |
-| `check_step_parts_026g.py` | Patches 166 and 168: patch 166, a part of a tick moves a body at rest (`STEP_PARTS`, one branch of updateAction, 0x7B76B): updateAction and player_step under Unicorn on open ground, whole ticks and moving bodies bit for bit the original's, a body from rest at the sum of its parts' displacements under one cut, a burst's cuts, 50 cuts a second and 1 ms parts, never ahead of whole ticks; a body asked nothing untouched. Patch 168: every part of a walking body made however short, a body from rest at whole ticks' place under every cut, a body creeping under 63 mm/s at rest in parts as in ticks; the speed store kept in a part and written by the step that ends a tick, the registers, stack and x87 stack as the original's. See "A part of a tick moves a body at rest (patch 166)" and "A part of a tick: its least walk and the speed read from it (patch 168)". |
+| `check_measured_speed_026g.py` | Patch 168: the speed store kept in a part and written by the step that ends a tick, the registers, stack and x87 stack as the original's (Unicorn; `tools/check measured-speed`). See "A part of a tick: its least walk and the speed read from it (patch 168)". |
 | `rust/patches/src/hit_marker_walls.rs`, `src/hit_marker_walls.toml`, `src/vostok/hit_marker.rs`, `check_hit_marker_walls_026g.py` | Patch 167: no white hit marker for a hit through a wall (`../docs/notes/hit-marker-walls.md`): three lohooks, check_collision once try_pierce let a bullet through (`bullet.pierced`, 0x32D88A: a round through a surface whose material's armor is not 0 is noted by its id; glass, foliage, cloth and paper have 0), player::generate_hit_event's store of the shooter's collector (`damage_collector.hit`, 0x1F3D76: the shooter's mark, walled or clear) and draw_damage_collector once it took its copy (`damage_collector.draw`, 0x238272: no invoke while the collector shows a walled hit); the kill's marker is another call, left as it is; its check runs the three sites in both exes on made-up bullets, players and a hud (needs Unicorn) |
 | `rust/patches/src/kill_cross.rs`, `src/kill_cross.toml`, `src/vostok/world_event.rs`, `check_hit_marker_walls_026g.py` | Patch 191: a kill first simulated in a re-simulation keeps its kill marker (`../docs/notes/kill-marker.md`): one lohook (`sites_026g.tsv` `kill_cross.walked`, in on_kill_cross_event 0x233770) lets only a kill (world event type 0) move the kill marker walk's last time (game_world+564h); its check walks event lists as a world load leaves them through the game's walker in the patched exe beside the original (needs Unicorn) |
 | `rust/patches/src/kill_feed_once.rs`, `src/kill_feed_once.toml`, `src/vostok/world_event.rs` (`note_life`, `line_death`), `check_kill_feed_once_026g.py` | Patch 281: one kill feed line a death (`../docs/notes/kill-feed-icons.md`, "One line a death"): three lohooks (`sites_026g.tsv` `kill_feed.weapon_icon`, the victim's life written into the kill event; `kill_feed.line`, on_player_killed's start, a death of a place and life already shown leaves through `quiet`; `hud.initialize_match`, a new match shows anew); the hud alone; checked with Unicorn (`tools/check kill-feed-once`) |
 | `check_pierce_distance_026g.py` | Patch 173: a bullet's armour penetration does not fall with distance (`PIERCE_DISTANCE`, update_bullet_position's store of the piercing, 0x32F174): update_bullet_position in a level's bounds for five weapon/round floors, damage bit for bit the original's, piercing kept where the original lowers it (needs Unicorn) |
 | `check_pierce_walls_026g.py` | Patch 175: every wall costs a bullet something (`PIERCE_WALLS`, try_pierce's k in place, 0x32D99E): try_pierce against static geometry for nine walls by fourteen piercings, the original's k = 1 - (1 - clamp((P - A) / A, 0, 1))^2 and the build's 1 - q^3 (2 - q), q = A / P, damage and piercing x k, the same bullets stopped (needs Unicorn) |
-| `rust/patches/src/tick_parts.rs`, `src/tick_parts.toml`, `src/vostok/controller.rs` (`Step`, `IdleTest`, `SpeedMeasure`) | Patch 168: a part of a tick walks, and says a player's speed, as a whole tick does (`../docs/notes/fall_damage.md`, "A part of a tick: its least walk and the speed read from it"): two lohooks, can_skeep_player_step's least walk asked of a part at its tick's worth (`controller.idle_walk`, 0x7C823: a part's walk squared over (dt / 0.05) squared, so no part of a walking body is skipped) and assign_physics_transform's store of m_linear_horizontal_speed skipped unless the step ends a tick (`player.speed_measured`, 0x2D9541: a jump begun in a cut tick reads what an uncut one reads); whole ticks bit for bit; a simulation change (`../docs/notes/client_patch.md` section 3.93); checked by `check_step_parts_026g.py` |
+| `rust/patches/src/tick_parts.rs`, `src/tick_parts.toml`, `src/vostok/controller.rs` (`SpeedMeasure`) | Patch 168: a part of a tick says a player's speed as a whole tick does (`../docs/notes/fall_damage.md`, "A part of a tick: its least walk and the speed read from it"): a lohook skips assign_physics_transform's store of m_linear_horizontal_speed unless the step ends a tick (`player.speed_measured`, 0x2D9541: a jump begun in a cut tick reads what an uncut one reads); whole ticks bit for bit; a simulation change (`../docs/notes/client_patch.md` section 3.93); checked by `check_measured_speed_026g.py`. Its other half, the least walk, is in patch 473 |
 | `rust/patches/src/forward_effects.rs`, `src/forward_effects.toml`, `src/vostok/effect_compile.rs` (`CompileBegin`, `Switches0d`, `send_tile_uv`), `check_forward_effects_026g.py` | Patch 169: the forward effects draw as 0.44a5's (`../docs/notes/client_patch.md` section 3.91): three lohooks in two effect compiles, forward_default's and particle_lighting's pushes for compile_begin (`forward.compile_begin` 0x1D910D, `particle_lighting.compile_begin` 0x1DB34B: the shader configuration's byte 0Dh, CONFIG_USE_OLTA for a DXT1 transparency map, CONFIG_USE_DISPLACEMENT for tiled maps, CONFIG_USE_FUZZINESS for the distortion of the emissive map alone) and forward_default's solid_color_specular, before its constant_tile_uv block (`forward.tile_uv` 0x1D964D: a tiled material's four factors as a float4, which stands: a set_constant keeps a name's first value); stage_lights' constructor and particle pass (`stage_lights.constructed` 0x19015D, `stage_lights.particle_probe` 0x19834B: probe_diffuse_mult registered and set); rendering only; the programs come with content pack forward-effects; its check runs both compiles in both exes on made-up materials (needs Unicorn) |
 | `rust/patches/src/parallax_uv.rs`, `src/parallax_uv.toml`, `src/vostok/effect_compile.rs` (`GstageParallax`) | Patch 183: the g-buffer's parallax constants as 0.44a5 sets them (`../docs/notes/client_patch.md` section 3.100): one lohook in effect_gstage_default_materials::compile's parallax block (`gstage.parallax` 0x1DFF85, before t_height_map's set_texture), `parallax_uv_scrolling_factors` and `parallax_uv_scale_factors` from the material's own fields by set_constant<float2> (0x1D9740, a new engine_026g.tsv row); rendering only; the programs come with the London packs |
 | `rust/patches/src/freeze_tag.rs`, `src/freeze_tag.toml`, `src/vostok/freeze.rs`, `../crates/srp-validate/src/world/freeze.rs`, `check_freeze_tag_026g.py` | Patch 160: Freeze Tag, mode 12 (`../docs/notes/freeze-tag.md`): a lethal hit freezes, a teammate thaws in 4 s within 2 m, a body by itself after 120 s, a team's last one fighting on the other's maps 15 s after his team was down to him (`minimap.enemy_spotted`, order 3; the hud told `root.freeze_tag_revealed` and the reveal `root.freeze_tag_reveal`, which it pops up for a few seconds), first to five rounds; the rule saved after the respawn rule's (version 4, 201 bytes; the game reads it by its version byte); `respawn.tick` (order 0, Artifact Hunt's 1) and `carry.input` (order 0, patch 78's 1, exit `held`) shared, each handler acting in its own mode. Unicorn: `tools/check freeze-native`. Not run in a game. |
@@ -5252,8 +5253,7 @@ surface. 0.69d steps on the material its character controller stands on when the
 
 **The patch** (the Rust patch `step_ground`, one lohook, `step.ground` at 0x248B5A, after the
 ray): a hit goes on as the game's. A miss steps as 0.69d: on what the player's character
-controller touched at its last step-down sweep (four read-only hooks in its callback 0x84420 and
-the sweep 0x84FE0: `step_down.first`, `.second`, `.result`, `.cached`; footsteps.md, "The
+controller stood on in its last walk step (patch 473 hands it over; footsteps.md, "The
 contact"), a face without a material taking the named hittable surface near the touch (from 10 cm
 over it to 30 cm under it, under it and then on rings to 30 cm across: its model's own metal),
 else `default`; nothing touched (in the air): silent as before. A found ground goes on at
@@ -5384,9 +5384,8 @@ lamps share) tests each player near the ray where he stood at the ms the bullet 
 game's own hit time of the ray's point nearest him, and back along his character controller's last
 step (`m_last_pos` to its position, world state) by the share of the step since then, at most the
 step's whole move. A ray whose closest hit the game gave is a hit model is traced again for the
-level alone (the game's ray_test, mask 8), then each body near the ray is tested by Bullet's
-rayTestSingle (0xA02D0) through the game's own closest-ray callback (0x75B40, its filter and its
-hit model delegate) at a copy of its transform: nothing of the physics world moves. With no player
+level alone (mask 8), then each body near the ray is tested at a copy of its transform, with the filter and
+the hit model delegate of the game's ray test, all by patch 475's code: nothing of the physics world moves. With no player
 moving near the ray the game's result is left as it is. The rules: `../docs/notes/subtick_bullet_hits.md`;
 the evidence: `../docs/notes/client_patch.md` 3.67.
 
@@ -5395,7 +5394,7 @@ It changes what a match computes: a row `next` in `../crates/session/src/v026g/s
 Checked: `cargo test` (the crossing time, the share, the clamps, a split step, a bullet spawned in
 the step, a ray of no length, the clock's wrap, the controller's move in the game's frame); `check_subtick_hits_026g.py` (and under
 `align_probe_026g.py`): check_collision's ray test from 0x32D5E5 to 0x32D631 in both exes on
-made-up spheres, the game's own Bullet code end to end; a still target byte for byte the
+made-up spheres; a still target byte for byte the
 original's, also with players moving far from and near the ray; a target moving across the ray
 that the original misses is hit as the original hits him standing where he stood; walls in front
 and behind, the shooter's own body, a target spawned in the step or dead, a step in parts, a move
@@ -6054,25 +6053,6 @@ to a world: a moved artefact's owner and slot are a pickup's. Checked with
 `check_artefact_courier_026g.py` (the owner's two runs, the dead kit unloaded by the game's own
 unload_to_profile before each spawn, the passive unlinked once and linked once) and the patch's
 `artefact_courier` tests; the fix not run in a game.
-
-## A character controller's position stays finite (patch 118, unreleased)
-
-In live match `rec026g_20261106-211841_03439962` (revision 50) a server bot's body went NaN in
-one step, around 539 850 ms, after it stood up under a ceiling and walked. It stayed NaN for the
-rest of the match in the one game that simulated it, falling ever faster. Its speed, its
-`m_last_pos`, its bullets' origins and its animation stream followed (`../docs/notes/snapshot_rules.md`
-7.2.1). A 0 ms step is not the cause: the game never steps 0 ms (`tick_events` 0x2D22DE).
-
-**The patch** (the Rust patch `controller_position`, one lohook, `sites_026g.tsv`):
-`controller.step_end` (0x7C7D7, bullet_character_controller::player_step's epilogue, which every
-path joins). When the controller's position (+0B0h, the ghost object's transform) has an infinity or
-a NaN in any float, it is put back to `m_last_pos` (+50h), where the step began, bit for bit. Any
-other step is the game's. Nothing reads the position between the step's end and the epilogue, and
-the ghost's AABB is next updated from it after the step, so no NaN reaches the broadphase.
-
-A simulation change (`simulation_changes.tsv`'s `next` row). Checked with
-`check_controller_position_026g.py` (finite steps byte for byte the original's; NaN and infinities
-restored; the original fails) and the patch crate's tests. Not run in a game.
 
 ## A kicked game goes back to the lobby (patch 119, unreleased)
 
@@ -6788,7 +6768,7 @@ every frame each bone of each animation turns its Euler angles into a quaternion
 cosine of each half angle) and a weighted one goes through an axis and an angle (profile of the
 live game, 2026-11-09).
 
-- **Sines, cosines, atan2** (`animation_math.rs`, `vostok/trig.rs`): Rust `call` hooks on the nine
+- **Sines, cosines, atan2** (`animation_math.rs`, `crates/engine-math/src/trig.rs`): Rust `call` hooks on the nine
   calls in quaternion::quaternion (0xED2E0, 0x74290) and get_axis_and_angle (0x74300), each of which
   stores the result as a float at once. A double-precision kernel (fdlibm's) gives that float when it
   is provably the one the x87's result rounds to (|x| <= 64; not near a zero of a reduced argument;
@@ -7384,20 +7364,6 @@ configs were within 5 entries of what 16 KB holds.
 
 Linked; `check_attachments_026g.py` (`tools/check attachments`) runs
 every site in the build and the original. Nothing a match computes changes by the patch alone.
-## A part of a tick moves a body at rest (patch 166, unreleased)
-The world steps to the time of each precise input inside a tick, and the character controller ran its
-step for a part of a tick only when the body had moved in its step before: a body at rest took none of
-its player's keys until a whole tick. In a fight, or through a burst of precise inputs, players stood
-still with their keys held, in every game alike. `STEP_PARTS` (0x7B76B, one branch of
-`bullet_character_controller::updateAction`) runs `player_step` for every step; it moves a body by
-dt / 0.05 of the tick's step and returns at once for one with nothing to do, so a part moves a body by
-its own share and nobody goes faster. A simulation change. The rule and the numbers:
-`docs/notes/fall_damage.md`, "A part of a tick moves a body at rest"; the code: `client_patch.md`
-section 3.89. Checked with `check_step_parts_026g.py` (Unicorn; `tools/check step-parts`). Not run in
-a game.
-section 3.89. Checked with `check_step_parts_026g.py` (Unicorn; `tools/check step-parts`), and in a
-game on revision 68 (a scripted walker, ticks cut and uncut: the figures are on PR #2325).
-
 ## No white hit marker through walls (patch 167, unreleased)
 
 A hit through a wall gives the shooter no white hit marker; glass, foliage, cloth and paper (armor 0)
@@ -7471,17 +7437,16 @@ Checked with `check_technical_skills_026g.py` and `check_technical_smoke_026g.py
 
 ## A part of a tick: its least walk and the speed read from it (patch 168, unreleased)
 
-With patch 166 every part of a tick is stepped, but a part still differed from a whole tick in two
-places. A part asked a walk under 3.2 mm (1 ms of a walk, 1 or 2 ms of a slow walk) was skipped as a
-body with nothing to do: the original stood still until a whole tick, patch 166 lost that part's ground.
-And a player's measured speed, which a jump reads as it begins (its forward speed and its animation),
-was the last step's: a part of a tick reads the speed ramp further on than its tick, so a jump begun in
-a cut tick flew faster. The Rust patch `tick_parts` asks the least walk's test of a part what its tick
-would be asked at the part's pace, and lets only the step that ends a tick write the measured speed.
-Whole ticks are the original's bit for bit. A simulation change. The rule and the numbers:
-`docs/notes/fall_damage.md`, "A part of a tick: its least walk and the speed read from it"; the code:
-`client_patch.md` section 3.93. Checked with `check_step_parts_026g.py` (Unicorn; `tools/check
-step-parts`) and in a game (revision 68 with patches 166 and 168, a scripted walker, cut against uncut).
+The world steps to the time of each precise input inside a tick. A part of a tick differed from a whole one in two
+places. One asked a walk under 3.2 mm (1 ms of a walk, 1 or 2 ms of a slow walk) was skipped as a body with nothing to do,
+and its ground was lost: the walk step asks what the tick would be asked at the part's pace (patch 473). And a player's
+measured speed, which a jump reads as it begins (its forward speed and its animation), was the last step's: a part reads the
+speed ramp further on than its tick, so a jump begun in a cut tick flew faster. The Rust patch `tick_parts` lets only the
+step that ends a tick write the measured speed. Whole ticks are the original's bit for bit. A simulation change. The rule and
+the numbers: `docs/notes/fall_damage.md`, "A part of a tick: its least walk and the speed read from it"; the code:
+`client_patch.md` section 3.93. Checked with `check_measured_speed_026g.py` (Unicorn; `tools/check measured-speed`) and in a
+game (revision 68 with patches 166 and 168, a scripted walker, cut against uncut).
+
 ## The forward effects of 0.44a5 (patch 169, unreleased)
 The transparent effects of the ported Londons (0.32a4's and 0.44a5's: blowing sand, fires, the sky's
 clouds) draw as their donors draw them, not as blank quads (the owner, 2026-11-21: "we do proper
@@ -8369,28 +8334,6 @@ drops the emptied channel and weapon::activate's subscribe makes it again at the
 order dispatch follows; keeping that order needs the compaction there anyway. The two subscribes of
 an activation stay the game's.
 
-## The broadphase's ray walk with its stack on the stack (patch 225, unreleased)
-
-Every ray test and convex sweep of the physics world walks the broadphase's two trees with
-btDbvt::rayTestInternal (0xB5CA0): the character controllers above all (step_down, step_forward and
-can_straighten sweep each player's capsule several times a step, again at every re-simulation and
-partial step). In the 16-player replay of match 4424 (revision 75) it held 14 % of the simulation
-thread's samples, half of them in the allocator: its stack is a btAlignedObjectArray of 128
-pointers, allocated, zeroed and freed on every call, and each node's two boxes are stored as floats
-and read back as 16 bytes (a store-forwarding stall each).
-
-The patch (`dbvt_ray_026g.asm`, a `code` hook of the Rust patch dbvt_ray at the function's start)
-keeps 256 pending pointers in its own frame. It computes the X and Y slab endpoints with
-SSE2 before testing Z, preserves the scalar comparison order and prefetches both ends
-of each child as it goes on the stack. A subtree that no longer fits runs in a fresh
-call. The same leaves reach the callback in the same order.
-
-`tools/check dbvt-ray` compares the original and the build under Unicorn on 3,000
-generated queries, 340 deep trees and 200 special cases. In a separate native test on
-6,144 queries from the 16-player interval of a replay, the packed walk with prefetch
-took 18.09% less time warm and 25.35% less with flushed nodes than revision 95.
-See [the patch notes](../docs/notes/client_patch.md) §3.117 for the comparison rules.
-
 ## The god rays once a frame (patch 223, unreleased)
 
 stage_atmosphere::execute ends with the god-rays pass (0x1A5520) in both of the renderer's
@@ -9013,93 +8956,179 @@ In the native full-tick harness with a no-hit world and tracer rendering disable
 inputs took 9.4% fewer ticks. The entire updated 140-byte bullet record matched in every
 case. The game replay procedure and measurements are in [Bullet throughput](../docs/notes/bullet-throughput.md).
 
-## Quantized mesh ray bounds (patch 262, unreleased)
+## The closest points of two shapes in Rust (patch 470, unreleased)
 
-A ray or convex cast through a triangle mesh first tests the node's quantized
-box. When that test passes, Bullet expands both corners into floats and runs
-its exact slab test. The simulation thread spent 384 of its sampled instruction
-pointers in this walker in the three-minute m4424 replay with the optimized
-broadphase. Of these, 154 fell in the corner expansion.
+The first native subsystem replaced whole (`docs/PLAN-RUST-ENGINE.md`, part 1a). Every sweep of a
+character's controller, of a grenade or of a dropped thing, and every contact of two convex bodies,
+asks Bullet's `btGjkPairDetector::getClosestPointsNonVirtual` (0xD6CD0) for the closest points of
+two shapes. The splice hook at its start answers with `crates/physics`: the detector's loop, the
+Voronoi simplex solver, the support function (0x8D680) and, for shapes inside each other, gjkepa2
+(0xB7EE0). The bots walked by this code already; it moved out of `mapdata` and both use one copy.
 
-The code hook at 0xC3510 expands XYZ together with SSE2. It preserves each
-axis's division, multiplication, addition and subtraction in stock order and
-resumes at the stock slab test (0xC3676). The unused vector lane duplicates Z.
-The original comparison, subtree skips, triangle callback and traversal order
-remain in the engine. `check_mesh_ray_bounds_026g.py` compares the two boxes'
-XYZ bits and live slab inputs with the original, including float edge cases,
-four rounding modes and inputs at page boundaries.
+`vostok::closest_points` reads the two shapes, the detector's settings and the input once into
+typed values, writes back the five fields the function leaves in the detector, and reports the
+contact through the result's own `addContactPoint`. The game's function still answers for a shape
+the crate does not know (only a triangle, a box, a sphere, a cylinder and a capsule are made in the
+game) and for a penetration solver other than Bullet's EPA.
 
-In a native i386 benchmark of the whole walker on 24 shooting-range mesh assets,
-3,072 constructed casts ran eight times per batch. On a Ryzen 9 5900X, median
-time across 24 batches per build went from 79.82M to 50.89M TSC ticks (36.3%).
-Every batch offered the same 75,368 triangle callbacks and order hash. These
-timings cover the mesh query with a counting callback.
+It gives the original's bits at the engine's floating-point modes, on every input tried but one
+kind. Where the original stops before its first point (a largest distance under a billionth of the
+distance; no caller asks for that), it reports what the call before left in the native simplex
+solver; the port reports the one a new solver gives. The native solver is no longer written: every
+user resets it first and none reads it after the call. The port computes in SSE floats alone, so
+its answers are the same in any x87 mode; the original's change if something sets the x87 to 53 or
+64 bits.
 
-## A capsule's support point without a division and the x87 (patch 401, unreleased)
+Patch 401 (a capsule's support point without `idiv` and the x87) is gone with its check: both of
+the function's users, the detector and gjkepa2, are behind this patch.
 
-GJK asks `btConvexShape::localGetSupportVertexWithoutMarginNonVirtual` (0x8D680) once per iteration
-for the character controller's capsule. It was the simulation thread's top engine leaf in the
-16-player replay of rev87: 143 samples, 14 more in the square root it calls (#3692). The capsule
-case (0x8D9BB) took the radius's index `(up + 2) % 3` with `idiv`, and made the direction unit in
-the x87: a call of vostok::math::sqrt (0x38960), `fld1 / fdivrp` and three `fmul`, each stored to a
-float and read back.
+`tools/check closest-points` runs both exes' function natively (`native_run_026g.py`), 120,000 calls
+with a seed: a character's capsule or cylinder at a triangle where the maps are, any two shapes
+turned any way from 3 cm to 10 m, contacts that meet exactly on a grid, degenerate, huge and broken
+ones.
+It compares the contact, the detector, the input, the registers, the stack and the modes. Four
+seeds, 480,000 calls: the same. Of the original's code (0xD6CD0, the simplex solver, gjkepa2) the
+cases enter every block but these: 2D shapes, a convex hull's support, the simplex solver's loop
+for a full simplex and its exit 13, a triangle corner case only rounding can reach (0xD24A7), and
+in gjkepa2 the enclosing of a single point (its caller asks for two or more), the unlinking of
+faces from an older run, and the failures 2, 3 and "out of vertices". A cycle count per call, on a busy Ryzen 9 5900X: at a triangle 7,100
+to 7,800 without the patch, 5,500 to 5,800 with it; any two shapes 8,700 to 9,300 and 6,800 to
+7,200. Not yet run in the game.
 
-The code hook at 0x8D9BB takes the index from a table and makes the direction unit with `sqrtss`,
-`divss` and three `mulss`, then goes on at the game's two ends (0x8DAC1). The engine's threads run
-the x87 at 24-bit precision (control word 0x007F), so each of those operations rounds to the
-float the SSE gives while its inputs and result are normal floats. The SSE (MXCSR 0x9FC0) differs
-only below 2^-126, so the patch takes a direction only when nothing can fall there: a finite
-squared length (at least 0.0001: the root is in [0.01, 2^64]) and every component 0 or at least
-2^-60 in size (each product is then 0 or at least 2^-124). Any other direction, NaN and infinite
-ones among them, runs the game's own case from 0x8D9C3. The registers and the result are the
-original's bit for bit, ECX and EDX too; only the sticky status flags differ (the x87's set by the
-original, the SSE's by the patch). Every caller reaches the function's start: GJK (0xD70C6,
-0xD70DB), the support with margin (0x8DE8C) and gjkepa2's MinkowskiDiff (its pointer, stored at
-0xD6267). `btCapsuleShape::localGetSupportingVertexWithoutMargin` (0xA5E90, the virtual one) does
-the same work and is not changed.
+## Rays and sweeps, in Rust (patches 471 and 472, unreleased)
 
-The patch assumes the x87's 24-bit precision and does not test the control word. That precision
-is the engine's: `vostok::setup_floating_point_control` (0xFE5E0) sets `_PC_24` and round to
-nearest at the start of every thread the engine spawns and of the main thread, and on the running
-game every sample in GJK was at 0x007F / 0x9FC0 (`docs/notes/collision_world.md` section 6). At 53
-or 64 bits (0x027F, 0x037F) the original keeps more bits before it stores each float. Natively,
-0 of 166 million directions that the patch takes differ at 0x007F / 0x9FC0, and 8.6 of 16.6
-million differ at 0x027F or 0x037F. `check_sweep_toi_026g.py` runs capsules at those precisions
-too, and compares those runs with the built exe's own call of calcTimeOfImpact, not with the
-original.
+Parts 1b and 1c of `docs/PLAN-RUST-ENGINE.md`. Every sweep of the game (the character controller's, `object_query`,
+`adjust_foot_transform`) goes through `btCollisionWorld::convexSweepTest` (0xA36E0), every ray (bullets, `ray_test`)
+through `rayTest` (0xA33A0), save the controller's looks at one object and patch 85's rays, which call `rayTestSingle`
+(0xA02D0). A splice hook at each start answers for the whole function, with everything it used to call, in
+`crates/physics`:
 
-`tools/check capsule-support` runs the function whole in both exes on 76,000 capsules and
-directions (random ones from 2^-70 to 2^70, squared lengths at 0.0001, denormal and tiny
-components beside large ones, infinities, NaNs and overflowing ones), each under MXCSR 0x9FC0 and
-0x1FC0 with the x87 at 0x007F, and compares the result, the registers (XMM0..7 whole) and the x87's
-stack, and which way each took. Unicorn 2.1.4 applies MXCSR's flush to zero to the x87 instead of
-the SSE; the second MXCSR runs its x87 as the CPU does. Not measured in the game.
+- `trees.rs`: which of the world's objects, which triangles of a mesh and which children of a compound are asked, in the
+  original's order. The order matters: of two equally near hits, the first one counts. The original keeps the waiting
+  nodes of the world's and a compound's trees in an array from the heap, which patches 225, 264 and 268 moved to the
+  stack. Every node knows its parent, so the port goes back up instead: no array, and no deepest tree.
+- `ray.rs`: where a ray meets a shape or a triangle. Bullet's subsimplex cast of a point, and this build's addition, the
+  cast back from the ray's end when it starts inside the shape's box.
+- `cast.rs` and `motion.rs`: when a moving shape first touches a standing one. Bullet's conservative advancement, which moves
+  the shape by the distance left until it is under 1 mm, with the closest points of patch 470 called directly. Shapes may
+  turn on the way: a controller's never does, but the other callers can ask for it. The arccosine is the C library's double one, which the
+  game picks at its start on every CPU with SSE2.
 
-## Compound collision ray traversal (patch 264, unreleased)
+The world keeps its objects in a `btAxisSweep3`, which hands rays to two trees beside its axes: the objects moved lately,
+then the others. An object whose box the way goes through is asked for only if the game's callback wants it
+(`needsCollision`), and none is once a hit is at the very start. A shape that turns on its way has its box made larger by
+what the turn can add (`calculateTemporalAabb` 0x8E5D0).
 
-A fired bullet reaches the compound DBVT walker at 0xA54A0 through
-`bullet::check_collision` and `btCollisionWorld::rayTestSingle`. Each
-nonempty compound ray used to allocate and clear 128 node pointers before
-testing the root. The walker now keeps those 512 bytes in its own aligned
-frame. Only pending nodes are read. A deeper walk spills onto the heap and
-releases each replaced heap block. A leaf callback can start another walk
-while the outer walk owns its pending nodes.
+A hit goes to the game's callback (`addSingleResult`). While a child of a compound is reported, the object holds
+that child's shape, as in the original: callbacks read it.
 
-The original scalar hit tests, subtree order and child callback run in the
-game. The cold final-release detour displaces an absolute free-counter operand
-at 0xA58D2. The builder checks and removes its PE relocation. The detour
-updates the counter relative to its instruction pointer when freeing a heap
-block. `tools/check compound-ray-stack` checks ordered callbacks, nesting,
-depths on both sides of the 128-pointer limit, multiple spills and the
-cleanup at another image base.
+**No way back to Bullet's code.** The game makes a box, a sphere, an upright cylinder, a capsule, a mesh of one part
+(`create_btBvhTriangleMeshShape` 0x7A6E0) with its triangles, and a compound of any of these: a model's primitives with its
+mesh as the last child (the collision cook, 0x832E5..0x834B1; 76 to 387 placed objects on each of the 12 maps counted). Any other shape stops the
+game with a message that names its type. A compound's child is asked like a whole object, as the original does by calling
+itself, so a compound in a compound works too, though the game makes none. A few of the maps' cylinders are not round:
+their contacts are a round one's in the original too, only their box is not.
 
-In a native i386 benchmark, 11 fired-bullet rays and sampled boxes from the
-game drove constructed trees. With a counting child callback and a 16-byte
-aligned heap allocator, the median time for 2,200 queries fell by 69% on
-one-node trees, 43% on 31-node trees and 7% on 1,023-node trees. All 16
-batches per size and build had matching ordered callback hashes. The 67 live
-samples in this walker with the fired-bullet return address on their stack
-had at least 2,083,568 bytes of writable stack below ESP.
+Patches 225, 262, 264, 268, 403 and 404 are gone with their checks. What they saved is plain code now: a mesh node's box in
+SSE2, no allocation, no rotation where nothing turns, and a triangle's cast that ends once it is past the closest hit.
+Two statistics of Bullet's that nothing reads are no longer kept: the longest mesh walk (0x1F1D3C8) and the count
+of allocations.
+
+`tools/check object-queries` runs the three functions of both exes natively: rays and sweeps at each primitive, at a mesh
+of one triangle (a character's capsule or cylinder where the maps are), at meshes and compounds of up to 300 leaves whose
+triangles are far larger than their boxes, so that every leaf that is asked shows as a hit, and through worlds of up to
+250 such objects. Each once with every hit
+taken, once with the bound at the first hit's own fraction, one bit over and one under. A tenth of a compound's children
+are meshes, half of the last ones, and one in twenty is a compound. It compares every object the callback is asked about and every hit handed on, in
+order, the callback, the object, the inputs, the registers, the stack and the modes. Then it changes the original's own code
+in 38 places, one at a time (mostly "past" into "past or at"), and must tell each of those from the original.
+Five seeds, 432,000 rays and sweeps were the same while patches 471 and 472 stood one call lower (`objectQuerySingle` and
+`rayTestSingle`); the walk through the world's own trees has not run in a built exe yet.
+
+## A body's walk step, in Rust (patch 473, unreleased)
+
+Part 1c of `docs/PLAN-RUST-ENGINE.md`. The physics world asks every player and bot for its step
+(`bullet_character_controller::updateAction` 0x7B730, by its slot in the controllers' vtable 0x9E3BA0). A splice hook
+there answers for the whole step with what it used to call: the crouch, the steps up, forward and down, the slides along
+walls and slopes, the jump, the push out from under a ceiling, and the nine kinds of sweep with their callbacks and caches.
+
+The step is `crates/physics` (`controller/`), the same code the match server's bots walk by. It asks its world through one
+trait (`World`): the closest contact on a sweep, the ground under a sweep, a short look at one object, what a face says about
+walking on it. The bots answer from the map's files, the game from its own Bullet world (`walk_step.rs`, over patches 471 and
+472), in the original's order of objects. The body is read once into a typed value (`SteppedController::body`) and put back
+once (`finish`), so the match still saves, loads and rolls it back with the game's code. Three engine functions are still
+called: at a new stance the capsule's size is set by 0x7F100 (its object is given the shape again and its pairs start over),
+a landing is told through the owner's delegate (0x803D0: fall damage), and an object of the game says a face's material and how it is walked.
+
+**What it took in.** Four changes to the original's step are now part of the code, and their patches are gone:
+
+- a fall gains the speed of the step's own time, not of a whole tick (patch 72, `docs/notes/fall_damage.md`, "Split ticks");
+- a part of a tick moves a body at rest (patch 166, the same file, "A part of a tick moves a body at rest"), and is idle only
+  if its tick would be (patch 168);
+- a step that would end at a place that is not a number ends where it began (patch 118, `client_patch.md` section 3.71).
+
+Patch 409 (the caches' division) went with the caches, patch 153's four hooks in the down sweep with the sweep: the step hands
+over what it stands on.
+
+**What is different.** The nine caches (257 answers each, about 180 KB a body) are not kept. A key held where the sweep starts
+and ends, not what stood there, and a cache was emptied only when its body went, so after a door or a box had moved the
+original could walk on an answer from before. The step's settings are the `cc_` console variables as the
+game's `startup.cfg` sets them, fixed: changing one in a console does nothing now.
+
+`tools/check walk-step` runs the whole step of both exes natively: bodies made by the game's own constructor, in made-up
+yards of slopes, stairs, walls, corners, low ceilings, round things, piles and meshes, 32 steps each, walking, sprinting,
+crouching, jumping, falling and landing, in whole ticks and in parts of 1 ms and up. After every step the whole controller must
+be the original's, bit for bit, and every landing told with the same speed and the same body. `--turns` checks the check: each
+conditional jump of the original's step is turned the other way, one at a time, and must be told. On eight seeds, 64,000 lives
+and 2 million steps, every one is the original's, bit for bit.
+
+One difference, only with broken numbers: for a sweep that starts or ends 10^19 m away, the original can report a point
+that its call before left in the simplex solver. The check compares with the original made to clear that memory before
+each call, and fails if that changes the answer of any other query. Not yet run in the game; its speed is not measured.
+
+## The physics world: what moves in it, what the match asks, what is in it (patches 474 to 476, unreleased)
+
+Parts 1d to 1f of `docs/PLAN-RUST-ENGINE.md`: with them nothing in the game asks Bullet's narrowphase for a contact any more.
+
+**The tick** (474). `bullet_physics_world::tick` (0x75550) whole: `thrown.rs` steps each grenade, Sponge and battery, and
+`world_tick.rs` tells the game of their contacts and puts two enemies who walked into each other back where they stood. How and
+why: the plan, "1d: how". `tools/check physics-tick` makes real physics worlds with the game's own functions in both exes: the
+flight before the first touch and the enemies must be the original's bit for bit, and the ends of thousands of throws must
+spread as the original's do.
+
+**The questions** (475), each by its function's start:
+
+- `ray_test` 0x75E20, the first thing a ray meets: a bullet, a step's sound, a trap's place, the lobby's camera. A hit model is
+  posed for its player's time before it is tried (the delegate of `needsCollision` 0x75BD0). The original went through the world a
+  second time when one was, because the pose came in the middle of its test; one pass gives the same answer.
+- `ray_query` 0x77560, everything a ray meets, the nearest first: what a player can use, what a blast goes through.
+- `get_all_objects_in_radius` 0x760C0: whom a blast reaches. The nearest first, where the original had the order of its box tree.
+- `recover_from_penetrations` 0x763D0: a trap that is put down moves out of what it stands in, in three pushes at most.
+- the test inside `ghost_object_contact_test` 0x357C20: who is in an anomaly, a trap's or a mode's zone.
+
+`overlap.rs` says how far two shapes are in each other, `parts.rs` asks it for each primitive, child and triangle within
+reach. Patch 103 (`subtick_hits`) traces its rays with the same code.
+
+`tools/check world-questions` makes worlds with the game's own functions in both exes (a ground, walls, objects of many
+parts, controllers, hit models that are posed when first asked for) and asks both the same. Rays must be the same to the
+last bit, lists must name the same, and pushes may part as the plan's Differences say. It then leaves one step out of the
+original's code, six times, and must tell each. Over five seeds of 1,200 worlds: all 240,000 rays and 72,000 rays through
+everything the same, 1 to 5 of 28,800 sensors and 2 to 9 of 21,000 objects in a blast not.
+
+**What is in it** (476). What `bullet_physics_world` points to at +3Ch is a world of ours (`vostok/contents.rs`), made and
+ended where the game made and ended Bullet's (0x74B20, 0x74F20). The game calls its methods as before, by the table at its
+start: a thing joins (+1Ch, a body +4Ch, a controller +38h) and leaves (+20h, +54h, +3Ch). A slot the game was never seen to
+call is 0. An object's proxy at +C8h is our entry, with the object, its group (+4) and its mask (+6) where the game reads them.
+
+- `update_single_aabb` 0x750F0, and 0x9FF40 inside a controller's `set_transform`: a thing was moved.
+- 0x75130: wakes the bodies around a thing that leaves.
+- `query_overlapping_objects` 0x3078D0 and `requery_overlapping_objects` 0x308220, before they read their ghosts' lists: the
+  lists are made there, of what each box meets now.
+
+`tools/check world-contents` does all of that at random in both exes, 4,000 rows of 48 steps, and compares every list, body
+and count after each step, and a ray. The checks that lay a Bullet world by hand (object-queries, walk-step, footsteps,
+subtick-hits, collision-view) put the same objects into the built exe's own world (`laid_world_026g.py`). The tools of
+`scripts/collision-world` read Bullet's world and so need an exe without this patch.
 
 ## Catch the Battery (patch 270, unreleased)
 
@@ -9239,114 +9268,6 @@ ending at 0xffff0000 before the arena allocator relies on it. Wine 11.23
 can reject reservations touching that block. The client can then use the
 rest of the range with its normal memory settings.
 [Allocation trace and regression check](../docs/notes/startup_memory.md)
-
-## Compound convex sweeps (patch 268)
-
-The compound-shape specialization of Bullet's `btDbvt::collideTV` (0xA58F0)
-starts with 64 pending-node pointers in its own aligned frame. The game
-tests the query box, pushes the two children and invokes `VolumeTester::Process`
-in their original order. Popping a node makes one slot available, so only
-the second child can require growth. The game copies the pending nodes and
-takes ownership of the larger heap block. The two cleanup hooks distinguish
-the frame array by its address, including when a callback starts another sweep.
-The final detour displaces the relocation at 0xA5AEC.
-
-`tools/check compound-sweep-stack` runs the original and linked walker on the
-same trees. It checks ordered callbacks, register and stack restoration,
-allocation counters, nested sweeps, repeated growth and rebased cleanup.
-
-## A triangle's time of impact without the rotation math (patch 403, unreleased)
-
-Every convex sweep against a triangle mesh (the character controllers' step down, forward and
-stand tests above all) runs btTriangleConvexcastCallback::processTriangle (0xB8670) on each
-triangle its box meets, and that runs btContinuousConvexCollision::calcTimeOfImpact (0xB9320).
-Before its first closest points the function makes both shapes' velocities (calculateVelocity
-0x72EB0 twice: a 3x3 inverse, getRotation, sqrt and acos) and angular motion discs
-(getAngularMotionDisc 0x8E570; the triangle's through getAabbSlow's six support calls), and every
-round it integrates both transforms with their rotation (integrateTransform 0x8B2D0): 169 samples
-of the logic thread in a 16-player replay of revision 87 (#3624).
-
-The sweeps cast with the identity's basis at both ends, and most meshes' world transforms have it.
-Patch 403 (`sweep_toi_026g.asm`, a `code` hook of the Rust patch sweep_toi) takes processTriangle's
-call (0xB876D, the function's only direct caller). When all four bases are the identity's bits,
-the triangle's corners and margin are within 2^58 and the cast result has no debug drawer, it runs
-the game's function, in its frame, with three parts replaced:
-- the linear velocities are the same subtractions and products by 1 / 1.0; the angular ones +0
-  (calculateDiffAxisAngle reads only the bases, and on the identity's its angle is +0);
-- maxAngularProjectedVelocity, |angA| rA + |angB| rB, is +0. In the game it is +0 or -0 whenever
-  both radii are finite, and it is only added to a length compared with 0 or a projection compared
-  with FLT_EPSILON and then divided by: the two zeros give the same bits. Shape A's radius is still
-  the game's call, checked finite; the triangle's is finite under the bound (its box under the
-  identity within 2^60), so it is not made;
-- for a lambda in (0, 1], every ordered one past the loop's exits, the interpolated transforms are
-  what integrateTransform leaves: the identity's rows with +0 w, and the origin from + v lambda by
-  the same operations. A NaN lambda never gets there: it is past patch 404's fractions (below).
-Everything else is the game's code operation for operation: the same closest points on the same
-transforms, the same result. Any other input (a basis not the identity's, a shape past the bound, a
-drawer, a cast result or a callback of another class, a radius of shape A that is not finite) goes
-to the game's function. No arithmetic moves between the x87 and SSE: the replaced values are exact
-constants. calcTimeOfImpact's other callers, in objectQuerySingle's convex branch (0xA15D2,
-0xA1C4A), keep the game's function.
-
-The same sweeps: no `simulation_changes.tsv` row. `check_sweep_toi_026g.py` (Unicorn, both exes;
-`tools/check sweep-toi`) runs processTriangle on 1,064 sweeps (the standing and crouched capsule,
-the move test's cylinder, a sphere; floors, steps, slopes, walls, edges, points, segments, needles,
-far and tiny triangles, starting clear, touching and inside, zero-length, grazing, 64 rounds, NaN
-and infinite ways; rotated meshes and casts, bases one bit or a sign off the identity's, corners
-and margins past the bound, shape A's radius overflowing; patch 404's below; 400 random) in six
-x87 and MXCSR modes, a sweep's triangles on the stack the one before left: every hit reported, the
-answer, the cast result and the simplex solver where calcTimeOfImpact returns, the registers, the
-x87 stack and the modes, the same with the stack below holding other bytes, and which path each
-took. On the game's own functions it checks integrateTransform's identity basis on 2,352 lambdas in
-(0, 1] and the triangle's radius finite at the bound with every sign, in each mode. A capsule's
-support at an x87 precision of 53 or 64 bits is patch 401's SSE floats in the built exe, the x87's
-only at the engine's 24 bits (`capsule_support_026g.asm`): those runs are compared with the built
-exe whose site calls the game's calcTimeOfImpact, every other run with the original.
-
-Patch 403 alone, natively on a Ryzen 9 5900X (a reserved core), the built exe's processTriangle with
-its call toggled, on 9,600 controller-like sweeps (step down, forward, step up, the move test's
-cylinder) from 300 random floor points of each stock map 01 to 08 against the walker meshes'
-triangles their boxes meet (68,039 triangles, 78 % of them under an identity basis): the same 9,424
-hits, median of 12 batches 12,264 -> 10,959 TSC ticks a triangle (10.6 % less).
-
-## No rounds past a fraction nobody takes (patch 404, unreleased)
-
-calcTimeOfImpact's conservative advancement makes closest points (a GJK query, computeClosestPoints
-0xB8900) at the start and on every round, up to 64, until the gap is within the band or lambda
-passes an exit. processTriangle reports a hit only under its callback's hitFraction (+0D0h, 0xB87C2:
-the result callback's closest when this object's query began), and both
-BridgeTriangleConvexcastCallbacks (0x9E4820, 0x9E4830, the only classes with this processTriangle)
-hand it on only at or under the result callback's closest fraction at that time (+0E0h, then +4;
-0xA2A6C, 0xA2B5C), which nothing changes while calcTimeOfImpact runs. Lambda starts at +0 and only
-grows (a NaN stays NaN), and a hit's fraction is the last lambda: once lambda is not under
-hitFraction, or is over the closest, nothing the call answers is reported, yet the game goes on with
-its rounds (#3691; the GJK leaves were about 450 samples of the logic thread in the rev87 replay).
-
-Patch 404, in patch 403's code (the callback is processTriangle's EDI): at the start, when the two
-fractions do not allow even +0, it answers no hit with no closest points at all, whatever the bases
-(a step down that met the floor at its start: the rest of the sweep's objects); on patch 403's path,
-as soon as a round's lambda is past either fraction, it answers no hit. What the skipped rounds
-would have done is not seen: the cast result's DebugDraw and reportFailure are rets (its class,
-0x9E47D8, and the callback's are checked at the entry), the cast result and the simplex solver are
-processTriangle's own, and of the solver the next call reads only bits 4 to 15 of its used-vertices
-word (0xB8696), which every reader carries through unchanged (0xD11F2, 0xD288C, ...) or drops
-(closestPtPointTetrahedron's `movzx` at 0xD2B50 ends in the AH its caller does not read, 0xD1942).
-Every hit and their order are the game's. Not done: the cut on rotated meshes, which keep the
-game's function, and #3691's second step, the same cutoff as the BVH walk's lambda_max.
-
-The same hits: no `simulation_changes.tsv` row. `check_sweep_toi_026g.py` adds sweeps of many
-triangles and objects with the closest hit first, last and between (each object under its own
-bridge, its hitFraction the closest when it starts; some rotated; starting on the top floor; the
-concave shapes' bridge too) and compares call by call: the same answer, cast result and solver unless
-the built exe answered no hit where the original's answer was not reported (3,142 such answers), and
-after a cut what each call wrote; the entry's refusal for every basis and its checks of the classes;
-a round finding no closest points (the same stand-in in both exes); and that each processTriangle
-call of the built exe reads no stack byte it did not write itself but that word (2,052 triangles).
-On the map sweeps above (Unicorn, the game's modes) the closest points made go 83,878 -> 70,856 with
-the same 9,424 hits, and the game's function runs for 12,478 of the 68,039 triangles.
-Natively as for patch 403, the exe with both patches against the original's calcTimeOfImpact: the
-same 9,424 hits, median of 12 batches 12,812 -> 9,774 TSC ticks a triangle (23.7 % less; patch 403
-alone, 10.6 %).
 
 ## An aim held into a round-by-round reload (patch 272, unreleased)
 
@@ -10835,59 +10756,6 @@ hand IK): the first-person player's Weapon bone is moved in the eye's axes by it
 none fully aimed; the IK puts the hands on the gun there. Drawing only: no `simulation_changes.tsv` row.
 Checked with Unicorn (`check_attachments_026g.py`, `tools/check attachments`). Not run in a game. The
 reasoning: `../docs/notes/client_patch.md` 3.150, `../docs/notes/attachments-scopes.md`.
-
-## The controllers' sweep caches without a division (patch 409, unreleased)
-
-A character controller keeps nine caches of its sweeps (its constructor 0x7B150 makes them at +210h
-to +26670h): rings of 257 slots, head +0, tail +4, the slots from +8, each a key of four to nine
-floats and the sweep's result. A sweep first looks its key up (find 0x85310 step down, 0x86E80 up,
-0x87640 stand up, 0x87D50 and 0x88830 the jumps, 0x88F20 the moves and the slide). STLport's find_if
-(0x854A0, 0x86FB0, 0x87770, 0x87DA0, 0x888F0, 0x88FF0) walks from the tail, the oldest slot, to the
-head and answers the first slot whose key floats all compare equal by `ucomiss` (+0 equals -0, a NaN
-equals nothing). Insert (0x85360, 0x86760, 0x86ED0, 0x87690) writes at the head and takes the oldest
-slot when the ring is full; nothing else writes a ring but the constructor and the destructor's
-clear (0x80420). Each step to the next slot was `(index + 1) % 257` by `div`, and the next slot's
-address waited on it: a miss of a full ring is 256 divisions in a row. Re-simulated ticks look every
-sweep up again. In the 16-player replay of rev87 the walks had 1.3 % of the logic thread, 0.054 ms a
-frame (#3626).
-
-The patch (`SWEEP_CACHE_STEPS`, no arena code) rewrites the 36 steps in place: `inc edx / cmp
-edx,101h / jne / xor edx,edx`. One step of 0x88FF0 (0x8924D, from EDI) has no room for the branch:
-`lea eax,[edi+1] / cmp eax,101h / sbb edx,edx / and edx,eax`. A ring's indices are 0 to 256 (the
-constructor stores 0, the inserts and the clear store only `% 257` results), and for those the new
-step gives the same index; what the `div` also left (the quotient in EAX, 101h in ESI or ECX) is
-overwritten before any read on every path. The slots, the compares and their order are the
-original's, and so are the answer, the registers, MXCSR and the flags at find's return. The patch
-keeps nothing beside the rings, so nothing has to follow them through a world load or a rollback.
-No `simulation_changes.tsv` row.
-
-`tools/check sweep-cache` (`check_sweep_cache_026g.py`) runs the six finds whole in the original
-and the build: 21,364 rings and keys, each under MXCSR 0x9FC0 and 0x1FC0. They cover every count from
-0 to 256, empty, wrapped and full rings at the tails 0, 1, 2, 127, 254, 255 and 256, hits at the
-tail, at each step of the unrolled loop, at the head and between, keys held by several slots (the
-oldest answers), and +0 against -0, denormals, infinities and NaNs at each position of the key and
-of a slot. In every run the answer, EAX to EBP and ESP, the flags, XMM0..7, MXCSR, the x87 words,
-the stack from 200h below the call and the ring are the original's, and every answer is a model's
-of the scan. A lookup's instructions barely change (a full ring's miss in the step down: 4,759 with
-256 divisions -> 4,505 with none). With the step wrapping at 100h instead, 644 of the step down's
-runs differ.
-
-Native i386 timing (the exe's own bytes at their addresses, the measure queue's Ryzen 9 5900X core,
-median TSC ticks a lookup over 201 alternating trials; a ring of 256 keys whose first compared float
-is common to all, as the vectors' w is; one ring, or 144 in turn as a match of 16 has):
-
-| A lookup in the six finds | Original | Patched |
-| --- | ---: | ---: |
-| full ring, miss | 2,331 to 2,483 | 883 to 1,135 |
-| full ring, hit at the 3rd newest | 2,357 to 2,471 | 887 to 1,155 |
-| 32 slots, miss | 298 to 349 | 113 to 164 |
-| full ring, hit at the 2nd oldest | 14 to 21 | 14 to 19 |
-
-A tighter rewritten scan (an assembly prototype of the step down's) took 870 to 946 ticks on the full
-miss, about the patch's. A hash index beside each ring (a C prototype of its lookup) answers in 22 to
-59 ticks, but needs a table beside each of a match's 144 rings, hooks in the four inserts and the
-clear, and the compare's equality (a denormal as 0 under DAZ) in its hash; not done. The frame-time
-gain is not measured in a game. Not run in a game.
 
 ## A shown match's resources on a budget (patch 411, unreleased)
 

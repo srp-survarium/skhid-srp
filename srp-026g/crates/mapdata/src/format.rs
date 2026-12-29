@@ -110,7 +110,7 @@ use std::ops::Range;
 use std::path::Path;
 
 use crate::bullet::{self, BulletWorld};
-use crate::controller::exe_gjk::{Axis, Transform};
+use physics::pair_detector::{Axis, Transform};
 
 use crate::library::{Face, Library, Surface, WalkerBehaviour};
 use crate::pierce::FaceArmor;

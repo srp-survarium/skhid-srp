@@ -1,0 +1,59 @@
+# Patch 478: what the game does with a player's or a bot's controller between its steps is Rust (walker.rs over
+# crates/physics). Part 1h of docs/PLAN-RUST-ENGINE.md.
+name = "walker"
+patch = 478
+
+[[hook]]
+site = "walker.make"
+handler = "on_make"
+replaces = true
+
+[[hook]]
+site = "walker.end"
+handler = "on_end"
+replaces = true
+
+[[hook]]
+site = "walker.start"
+handler = "on_start"
+replaces = true
+
+[[hook]]
+site = "walker.join"
+handler = "on_join"
+replaces = true
+
+[[hook]]
+site = "walker.leave"
+handler = "on_leave"
+replaces = true
+
+[[hook]]
+site = "walker.place"
+handler = "on_place"
+replaces = true
+
+[[hook]]
+site = "walker.put"
+handler = "on_put"
+replaces = true
+
+[[hook]]
+site = "walker.on_ground"
+handler = "on_ground"
+replaces = true
+
+[[hook]]
+site = "walker.end_jump"
+handler = "on_end_jump"
+replaces = true
+
+[[hook]]
+site = "walker.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "walker.load"
+handler = "on_load"
+replaces = true

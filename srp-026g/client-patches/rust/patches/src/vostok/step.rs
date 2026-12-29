@@ -131,7 +131,7 @@ pub struct Body {
     /// Its velocity's y (+2C774h).
     pub rising: f32,
     /// Its +203h (on_ground answers false while set).
-    pub jump_flag: bool,
+    pub crouched: bool,
     /// What its step-down sweep last touched ([`super::contact`]).
     pub touch: Option<Touch>,
 }
@@ -140,7 +140,7 @@ impl Body {
     /// on_ground (0x7EF90): no jump flag, |velocity y| < 4, support y at
     /// least cos 50 deg.
     pub fn on_ground(&self) -> bool {
-        !self.jump_flag && self.rising.abs() < 4.0 && self.support[1] >= 0.642_787_6
+        !self.crouched && self.rising.abs() < 4.0 && self.support[1] >= 0.642_787_6
     }
 }
 
@@ -308,7 +308,7 @@ impl OnStep {
                 root: floats(player.feet()),
                 support: floats(controller.support_normal()),
                 rising: velocity[1],
-                jump_flag: read(controller.jump_flag()) != 0,
+                crouched: read(controller.crouched()) != 0,
                 touch: contact::of(thread, controller),
             })
         }

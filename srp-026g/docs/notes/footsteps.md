@@ -210,17 +210,13 @@ ground (`on_ground`, support normal y 0.88 to 0.95), the foot 10 to 25 cm from t
   0x842E0 with the controller's filter, group 4 / mask 2), sees each hit's LocalConvexResult: its
   collision object (+0; its +0F8h the game's object, whose get_triangle_material 0x3570A0 gives the
   material), its shape info (+4: the triangle +4, the primitive flag +8) and point (+20h, Bullet
-  frame). Hooks note the hit it takes as its first (`step_down.first` 0x846A1) and its second
-  (`step_down.second` 0x845A8); the sweep (0x84FE0) answers with the second when it is taken and
-  not further than the first, else the first when one was taken (0x85212..0x85269), and
-  `step_down.result` (0x852EF) keeps that hit's material and point for the controller (keyed by its
-  helper, controller +210h), or nothing; `step_down.cached` (0x85083) clears it on a cached miss
-  (a cached hit keeps it). A step whose ray met nothing steps on it: a named one as it is, an
+  frame). It keeps
+  the closest hit, and a second one of the same sweep that is no further (0x85212..0x85269). The walk step is Rust
+  now (patch 473): its last look down ends on the same contact, and it keeps that one's material and point for the
+  controller, or nothing (`vostok/contact.rs`). A step whose ray met nothing steps on it: a named one as it is, an
   unnamed one by the look under the touch. 0.69d's own order (its controller's material, the ray's
-  hit replacing it, silent with neither). **Read only:** the hooks read the callback, the hit and
-  the shape's material table; the sweep, the callback and the controller are as the game leaves
-  them (`check_step_ground_026g.py` runs each site in both exes and compares the callback, its
-  frame, the controller and the registers). No `simulation_changes.tsv` row.
+  hit replacing it, silent with neither). **Read only:** the
+  step writes nothing for it (`check_step_ground_026g.py` runs the whole walk step, then `on_step`). No `simulation_changes.tsv` row.
 - **The review's findings are gone by construction:** a handrail or a crate top beside the feet is
   not what the capsule's sweep touches under it, and in the air the sweep touches nothing, so a
   foot event there is silent as before.

@@ -113,6 +113,16 @@ pub mod file_tables;
 pub mod memory_profile;
 pub mod models_tree;
 pub mod model_sort;
+pub mod closest_points;
+pub mod convex_cast;
+pub mod ray_cast;
+pub mod bodies;
+pub mod contents;
+pub mod making;
+pub mod walker;
+pub mod physics_world;
+pub mod questions;
+pub mod shapes;
 pub mod grass_tree;
 pub mod particle;
 pub(crate) mod particle_draw;
@@ -180,7 +190,7 @@ pub mod settings;
 mod sync;
 pub mod trace;
 pub mod trap;
-pub mod trig;
+pub use engine_math::trig;
 pub mod types;
 mod upgrades;
 pub mod world;
@@ -214,8 +224,6 @@ mod generated {
     #[allow(unused_imports)]
     use super::battery::{BatteryState, PredicateBuffer};
     #[allow(unused_imports)]
-    use super::shape::{Triangle, TriangleSink};
-    #[allow(unused_imports)]
     use super::artefact_hunt::{HudState, HuntCook, HuntRule, RuleCore, RuleEvent, RuleQuery, RuleReader, RuleWriter, TickRule};
     #[allow(unused_imports)]
     use super::catch_battery::{CtbCook, CtbRule, CtbTickRule};
@@ -224,6 +232,22 @@ mod generated {
     use super::models_tree::{OctTree, TreeCallback, TreeCuboid, TreeObject, TreeResults, TreeTransform};
     #[allow(unused_imports)]
     use super::model_sort::ModelList;
+    #[allow(unused_imports)]
+    use super::closest_points::{DetectorInput, DetectorResult, PairDetector};
+    #[allow(unused_imports)]
+    use super::convex_cast::SweepHits;
+    #[allow(unused_imports)]
+    use super::ray_cast::RayHits;
+    #[allow(unused_imports)]
+    use super::controller::SteppedController;
+    #[allow(unused_imports)]
+    use super::physics_world::TickedWorld;
+    #[allow(unused_imports)]
+    use super::questions::{
+        Answered, AskedWorld, FoundList, GamePlace, GamePoint, HeldShape, HitList, PlaceAnswer, RayAnswer, Requester,
+    };
+    #[allow(unused_imports)]
+    use super::shapes::{Place, QueriedObject, QueriedPoint, QueriedShape, QueriedWorld};
     #[allow(unused_imports)]
     use super::reload::{AnimationEvent, ReloadEventState};
     #[allow(unused_imports)]

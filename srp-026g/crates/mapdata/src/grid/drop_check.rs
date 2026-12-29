@@ -167,8 +167,8 @@ pub fn walk_drop_as(world: &Collision, s: &Settings, start: WalkStart, stance: S
             crouch: CrouchInput::Tested { key, legs_broken: false },
             sprinting: false,
         });
-        if let Some(ground) = notes.landing {
-            landed = landed.and(ground, falling);
+        if let Some(landing) = notes.landing {
+            landed = landed.and(landing.on, falling);
         }
         let feet = c.feet();
         moved = moved.max(flat(feet, first));
@@ -236,8 +236,8 @@ pub fn walk_off_rest(world: &Collision, s: &Settings, start: WalkStart, stance: 
             None => Vec3::new((to.x - feet.x) / d, 0.0, (to.z - feet.z) / d) * (speed * LAND_DT).min(d),
         };
         let notes = c.tick(world, LAND_DT, s, TickInput { walk, air_control: Vec3::ZERO, crouch: CrouchInput::Tested { key, legs_broken: false }, sprinting: false });
-        if let Some(ground) = notes.landing {
-            landed = landed.and(ground, falling);
+        if let Some(landing) = notes.landing {
+            landed = landed.and(landing.on, falling);
         }
         let feet = c.feet();
         moved = moved.max(flat(feet, first));

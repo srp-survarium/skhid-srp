@@ -55,9 +55,12 @@ import sys
 
 from unicorn import Uc, UC_ARCH_X86, UC_HOOK_BLOCK, UC_MODE_32, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
-                               UC_X86_REG_EDX, UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
+                               UC_X86_REG_EDX, UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP,
+                               UC_X86_REG_FPCW, UC_X86_REG_MXCSR)
 
+import laid_world_026g as laid
 import patch_026g as base
+from native_run_026g import FPCW, MXCSR
 
 START, STOP, SITE = 0x32D5E5, 0x32D631, 0x32D627
 FROM_VOSTOK = 0x74470
@@ -70,6 +73,7 @@ STUBS, STACK = 0x48000000, 0x48200000
 RET = STUBS + 0xF00                              # a return address: the stop of a function run
 # made-up memory
 PW, CW, CW_VT, BP, BP_VT, LIST = (HEAP + 0x100 * i for i in range(6))
+LAID, LAID_LIST, SEATS = HEAP + 0x3000, HEAP + 0x3010, HEAP + 0x3100  # what the patched exe's own world is made of
 BULLET, MANAGER, TIMES, MATRIX = HEAP + 0x1000, HEAP + 0x1200, HEAP + 0x1400, HEAP + 0x1500
 CORE = HEAP + 0x10000                            # +18458h places .. +18FD8h mask: 0x19000 bytes
 PLACES = HEAP + 0x40000
@@ -95,6 +99,9 @@ class World:
 
     def __init__(self, data):
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
+        # every engine thread's floating-point modes (0xFE5E0): the x87 at 24 bits, denormals zero
+        emu.reg_write(UC_X86_REG_FPCW, FPCW)
+        emu.reg_write(UC_X86_REG_MXCSR, MXCSR)
         for _, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
@@ -137,6 +144,7 @@ class World:
         self.u32(CORE + 0x1845C, PLACES + 20 * 0x30)
         self.u32(MANAGER + 0x98, PW)
         self.objects, self.players = 0, 0
+        self.laid = laid.InUnicorn(emu)
 
     # -- memory -----------------------------------------------------------
     def u32(self, at, value=None):
@@ -218,6 +226,19 @@ class World:
         self.u32(CORE + 0x18FD8, self.u32(CORE + 0x18FD8) | 1 << place)
         return {**body, "player": p}
 
+    def world_asked(self):
+        """The world of the exe with the objects of now in it (laid_world_026g.py): each box as wide as the world, so
+        that each object is tried, as by the broadphase's stub."""
+        for n in range(self.objects):
+            proxy, seat = self.u32(LIST + 4 * n), SEATS + 0x20 * n
+            self.floats(seat, [0] * 4 + [1e3] * 3 + [0])
+            self.u32(self.u32(proxy) + laid.SEAT, seat)
+            self.u32(LAID_LIST + 4 + 4 * n, self.u32(proxy))
+        self.u32(LAID_LIST, self.objects)
+        self.u32(LAID + laid.LIST, LAID_LIST)
+        world = self.laid.asked(LAID)
+        self.u32(PW + 0x3C, CW if world == LAID else world)
+
     def wall(self, position, radius):
         return self.body(position, radius, 0x08, 0x10, user=0x12340000)    # a vtable no hit model has
 
@@ -226,6 +247,7 @@ class World:
         result (28h bytes), the registers, the frame, the world's bytes
         before and after."""
         emu = self.emu
+        self.world_asked()
         self.u32(BULLET + 8, shooter + 0x110)
         self.u32(BULLET + 0x44, MANAGER)
         self.u32(BULLET + 0x60, G)
@@ -256,10 +278,14 @@ class World:
         assert emu.reg_read(UC_X86_REG_EIP) == STOP
         assert emu.reg_read(UC_X86_REG_ESP) == esp, "the stack is balanced"
         after = bytes(emu.mem_read(HEAP, WORLD_END - HEAP))
-        out = {r: emu.reg_read(r) for r in (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX,
-                                             UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP)}
-        result = bytes(emu.mem_read(out[UC_X86_REG_EAX], 0x28))
-        return {"result": result, "regs": out, "frame": bytes(emu.mem_read(esp, 0xC0)), "same": before == after}
+        # the ray test is a call: ECX and EDX are whatever it left, and nothing reads them
+        out = {r: emu.reg_read(r) for r in (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI,
+                                             UC_X86_REG_EBP)}
+        # what follows its last byte is nobody's, here and in its copy at the frame's +60h
+        result = bytes(emu.mem_read(out[UC_X86_REG_EAX], 0x25)).ljust(0x28, b"\0")
+        frame = bytearray(emu.mem_read(esp, 0xC0))
+        frame[0x85:0x88] = bytes(3)
+        return {"result": result, "regs": out, "frame": bytes(frame), "same": before == after}
 
 
 def hit(shot):

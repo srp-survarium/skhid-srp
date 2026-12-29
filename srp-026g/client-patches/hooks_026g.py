@@ -166,20 +166,6 @@ TYPES["ConsoleArguments"] = {
     "orig_type": "&ConsoleArguments", "orig_raw": "{n}.raw()", "pass": "&{n}", "null": "{a}",
 }
 
-# Patch 156's triangle callback (vostok::shape): our copy of a
-# btTriangleCallback's vtable, the triangle the BVH found (three btVector3)
-# and its part and index.
-TYPES["TriangleSink"] = {
-    "raw": "Option<TriangleCallback>", "fallible": True,
-    "build": "TriangleSink::from_raw(&thread, {a})",
-    "orig_type": "&mut TriangleSink", "orig_raw": "Some({n}.raw())",
-    "pass": "&mut {n}", "null": "{a}",
-}
-TYPES["Triangle"] = {
-    "raw": "*const f32",
-    "binding": "let {n} = unsafe {{ Triangle::from_raw(&thread, {a}) }};",
-    "orig_type": "&Triangle", "orig_raw": "{n}.raw()", "pass": "&{n}", "null": "{a}",
-}
 # Patch 59's objects (vostok::sponge): a sponge (an artefact with the Sponge's
 # vtable), its drawable and hit inflictor, the world's writer and reader its
 # slots get, its query's results.
@@ -292,6 +278,37 @@ TYPES["ModelList"] = {
     "orig_type": "&mut ModelList", "orig_raw": "Some({n}.raw())",
     "pass": "&mut {n}", "null": "{a}",
 }
+# Patch 470's closest points (vostok::closest_points): the detector, its input, what it reports to; and patches 471's
+# and 472's queries: the world, the object, its shape and its place (vostok::shapes), and what a sweep's (vostok::convex_cast) and
+# a ray's (vostok::ray_cast) hits go to; patch 473's controller (vostok::controller) and patch 474's world
+# (vostok::physics_world); patch 475's questions: the world, the shape somebody holds, and where the answers go
+# (vostok::questions).
+for _view, _raw in (("PairDetector", "BtGjkPairDetector"), ("DetectorInput", "BtClosestPointInput"),
+                    ("DetectorResult", "BtDetectorResult"), ("QueriedObject", "BtCollisionObject"),
+                    ("QueriedShape", "BtCollisionShape"), ("Place", "BtTransform"),
+                    ("QueriedWorld", "BtCollisionWorld"), ("QueriedPoint", "BtVector3"),
+                    ("SweepHits", "BtConvexResultCallback"), ("RayHits", "ClosestRayResultCallback"),
+                    ("SteppedController", "BulletCharacterController"),
+                    ("TickedWorld", "BulletPhysicsWorld"), ("AskedWorld", "BulletPhysicsWorld"),
+                    ("RayAnswer", "RayResult"), ("HeldShape", "CollisionShape"), ("HitList", "RayHits"),
+                    ("FoundList", "FoundObjects")):
+    TYPES[_view] = {
+        "raw": f"Option<{_raw}>", "fallible": True,
+        "build": f"{_view}::from_raw(&thread, {{a}})",
+        "orig_type": f"&mut {_view}", "orig_raw": "Some({n}.raw())",
+        "pass": "&mut {n}", "null": "{a}",
+    }
+for _view, _raw, _how in (("GamePoint", "*const f32", "&"), ("GamePlace", "*const f32", "&"),
+                          ("PlaceAnswer", "*mut f32", "&mut ")):
+    TYPES[_view] = {
+        "raw": _raw,
+        "binding": f"let {'mut ' if _how == '&mut ' else ''}{{n}} = unsafe {{{{ {_view}::from_raw(&thread, {{a}}) }}}};",
+        "orig_type": f"{_how}{_view}", "orig_raw": "{n}.raw()", "pass": f"{_how}{{n}}", "null": "{a}",
+    }
+TYPES["Requester"] = {
+    "raw": "*const c_void", "binding": "let {n} = Requester::from_raw({a});",
+    "orig_type": "Requester", "orig_raw": "{n}.raw()", "pass": "{n}", "null": "{a}",
+}
 TYPES["TreeTransform"] = {
     "raw": "*const f32",
     "binding": "let {n} = unsafe {{ TreeTransform::from_raw(&thread, {a}) }};",
@@ -308,6 +325,8 @@ RESULTS = {
     "bool": {"raw": ("AL", "EAX"), "type": "bool", "from_raw": "{x} != 0", "to_u32": "u32::from({v})"},
     "u32": {"raw": ("EAX",), "type": "u32", "from_raw": "{x}", "to_u32": "{v}"},
     "f32": {"raw": ("ST0",), "type": "f32", "from_raw": "{x}", "to_u32": "{v}", "shim": "f32"},
+    # patch 475's ray: the address of the result it wrote (vostok::questions)
+    "Answered": {"raw": ("EAX",), "type": "Answered", "from_raw": "Answered::of({x})", "to_u32": "{v}.address()"},
 }
 
 
@@ -485,11 +504,25 @@ def convention_hook(patch, row, sites, functions, kind, exe=None):
     return h
 
 
+def replaces_of(name, row):
+    """Whether the hook stands in place of the game's own code (`replaces =
+    true`): there is no way back into it, so nothing of it is relocated or
+    replayed and its first instructions may be anything. A splice is the whole
+    function, and its handler gets no `Original`; a lohook is everything from
+    its site to the site's one exit (of a whole function: its `ret`), and its
+    handler returns nothing."""
+    replaces = row.get("replaces", False)
+    if not isinstance(replaces, bool):
+        raise Bad(f"{name}: a [[hook]]'s `replaces` is true or left out")
+    return replaces
+
+
 def splice_hook(patch, row, sites, functions, exe=None):
     """A `[[splice]]`: the function start jumps to our entry (the game calls
     it in the function's convention), and the `Original` is a trampoline --
     the relocated prologue then a jump past it. The prologue is the site's
-    span, read from the exe and checked branch-free."""
+    span, read from the exe and checked branch-free. With `replaces` there is
+    neither."""
     name = patch["name"]
     site = site_of(name, "splice", row, sites)
     f = engine_row(site["callee"], functions)
@@ -497,7 +530,11 @@ def splice_hook(patch, row, sites, functions, exe=None):
     if convention not in ("stdcall", "cdecl", "thiscall"):
         raise Bad(f"{name}: {site['callee']} is {convention}; a splice needs stdcall, cdecl or thiscall")
     prologue = span_bytes(name, site, exe)
-    _branch_free(prologue, f"{name} splice at {site['va']:#x}")
+    if len(prologue) < 5:
+        raise Bad(f"{name}: the splice span at {site['va']:#x} is {len(prologue)} bytes; a jump needs 5")
+    replaces = replaces_of(name, row)
+    if not replaces:
+        _branch_free(prologue, f"{name} splice at {site['va']:#x}")
     args, h = _typed(name, patch["patch"], "splice", site, row["handler"], f)
     this = convention == "thiscall"
     nargs = len(args) - (1 if this else 0)
@@ -506,10 +543,11 @@ def splice_hook(patch, row, sites, functions, exe=None):
     macro = {"stdcall": ("RUST_CALL", nargs, f["cleanup"]), "cdecl": ("RUST_CDECL", nargs),
              "thiscall": ("RUST_THISCALL", nargs)}[convention]
     h.update(original=prologue, convention=convention, this=this, entry_macro=macro, install=("splice", 0xE9),
-             orig_kind="trampoline", trampoline=(prologue, site["va"] + len(prologue)))
+             orig_kind="trampoline", trampoline=None if replaces else (prologue, site["va"] + len(prologue)),
+             replaces=replaces)
     # A splice's Original must call this entry's trampoline, not the direct
     # function (which now detours) or another hook's trampoline.
-    h["orig"] += "For" + camel(name) + "_" + camel(row["handler"])
+    h["orig"] += "For" + camel(name) + camel(row["handler"])
     return h
 
 
@@ -781,13 +819,17 @@ def lohook_hook(patch, row, sites, exe=None):
     span = span_bytes(name, site, exe)
     if len(span) < 5:
         raise Bad(f"{name}: the lohook span at {site['va']:#x} is {len(span)} bytes; a jump needs 5")
-    _branch_free(span, f"{name} lohook at {site['va']:#x}")
+    replaces = replaces_of(name, row)
+    if not replaces:
+        _branch_free(span, f"{name} lohook at {site['va']:#x}")
+    elif len(site["exits"]) != 1 or any(key in row for key in ("order", "only", "gate", "filter", "install")):
+        raise Bad(f"{name}: a lohook that replaces code has the site's one exit and nothing else")
     full = x87_room(exe or default_exe(), site["va"])
     return {"patch": name, "patch_no": patch["patch"], "kind": "lohook", "site": site["va"],
             "site_name": site["site"], "original": span, "handler": row["handler"], "what": site["what"],
             "exits": site["exits"], "order": row.get("order"), "install": ("lohook", 0xE9),
             "entry": f"{name}_{row['handler']}", "shim": f"hook_{name}_{row['handler']}",
-            "only": only_of(name, row, site), "save": SAVE if full is None else SAVE_FULL, "full_save_why": full}
+            "replaces": replaces, "only": only_of(name, row, site), "save": SAVE if full is None else SAVE_FULL, "full_save_why": full}
 
 
 class ElementIndex(NamedTuple):
@@ -893,6 +935,9 @@ def lohook_entry(h):
     a jump from the site."""
     e, past = h["entry"], h["site"] + len(h["original"])
     lines = [f"global {e}", f"extern {h['shim']}", f"{e}:"]
+    if h.get("replaces"):                               # all up to the one exit
+        (_, out), = h["exits"]
+        return [*lines, "    lea esp, [esp - 4]", "    pushfd", *saved(h["save"], h["shim"]), *LEAVE, f"    jmp {out:#x}"]
     if h.get("gate"):
         # The first byte of Gated<T> is the published state. MOV/LEA in
         # the replay can leave live flags, so preserve them on both paths.
@@ -1194,6 +1239,18 @@ def rs_text(hs, tables=()):
         if h["kind"] in ("lohook", "entry"):
             lines += ["", f"// ---- {h['patch']} (patch {h['patch_no']}) ----", ""]
             arms = ["        Flow::Continue => 0,", "        Flow::Skip => 1,"]
+            if h.get("replaces"):
+                lines += [
+                    f"/// The entry `{h['entry']}` ({h['site']:#x}, {h['what']}) calls this with the saved machine.",
+                    "#[unsafe(no_mangle)]",
+                    f"pub extern \"C\" fn {h['shim']}(frame: &mut Frame) {{",
+                    f"    // SAFETY: only the entry `{h['entry']}` calls this, from the game's call at {h['site']:#x},",
+                    "    // on the game's thread; `frame` is its saved registers and xmm0..7.",
+                    "    let mut ctx = unsafe { Context::new(frame) };",
+                    f"    crate::{h['patch']}::{h['handler']}(&mut ctx);",
+                    "}",
+                ]
+                continue
             if h["exits"]:
                 camel = lambda s: "".join(w.title() for w in s.split("_"))
                 enum = camel(h["patch"]) + camel(h["handler"]) + "Exit"
@@ -1282,17 +1339,17 @@ def rs_text(hs, tables=()):
         orig_body = result["from_raw"].format(x=raw_call)
         orig_params = ", ".join(f"{n}: {TYPES[v]['orig_type']}" for n, v in h["args"])
         lines += ["", f"// ---- {h['patch']} (patch {h['patch_no']}) ----", ""]
-        if h["orig_kind"] == "trampoline":
+        if h.get("trampoline"):
             ret = "" if h["raw_ret"] is None else f" -> {h['raw_ret']}"
-            lines += [f"/// The splice trampoline for {h['function']} ({h['target']:#x}): its relocated prologue,",
-                      "/// then a jump past the start our entry replaced (hook_entries_026g.asm).",
+            lines += [f"// The splice trampoline for {h['function']} ({h['target']:#x}): its relocated prologue,",
+                      "// then a jump past the start our entry replaced (hook_entries_026g.asm).",
                       f'unsafe extern "{abi}" {{ fn {h["entry"]}_tramp('
                       + ", ".join(f"a{i}: {t}" for i, t in enumerate(h["raw_params"])) + f"){ret}; }}",
                       ""]
         original_key = (target_fn, abi, orig_params, result["type"])
         if h["orig"] in originals and originals[h["orig"]] != original_key:
             raise Bad(f"{h['orig']}: two different Originals have the same generated type name")
-        if h["orig"] not in originals:
+        if h["orig"] not in originals and not h.get("replaces"):
             originals[h["orig"]] = original_key
             lines += [
                 f"/// {h['function']} ({h['target']:#x}), as the {h['kind']} hook at {h['site']:#x} wraps it.",
@@ -1330,7 +1387,13 @@ def rs_text(hs, tables=()):
         null_ret = result["to_u32"].format(v=result["from_raw"].format(x=null))
         for i, (n, v) in enumerate(h["args"]):
             t = TYPES[v]
-            if t.get("fallible"):
+            if t.get("fallible") and h.get("replaces"):
+                lines += [
+                    f"    let Some({'mut ' if '&mut' in t['pass'] else ''}{n}) = (unsafe {{ {t['build'].format(a=f'a{i}')} }}) else {{",
+                    f"        panic!(\"{h['function']}: no {n}\");",
+                    "    };",
+                ]
+            elif t.get("fallible"):
                 lines += [
                     f"    let Some({'mut ' if '&mut' in t['pass'] else ''}{n}) = (unsafe {{ {t['build'].format(a=f'a{i}')} }}) else {{",
                     f"        // a null {v} never happens at this site; take the unpatched path.",
@@ -1339,10 +1402,10 @@ def rs_text(hs, tables=()):
                 ]
             else:
                 lines.append("    " + t["binding"].format(n=n, a=f"a{i}"))
-        passed = ", ".join(["&orig"] + [TYPES[v]["pass"].format(n=n) for n, v in h["args"]])
+        passed = ", ".join(([] if h.get("replaces") else ["&orig"]) + [TYPES[v]["pass"].format(n=n) for n, v in h["args"]])
         call = f"crate::{h['patch']}::{h['handler']}({passed})"
         lines += [
-            f"    let orig = {h['orig']};",
+            *([] if h.get("replaces") else [f"    let orig = {h['orig']};"]),
             "    " + result["to_u32"].format(v=call),
             "}",
         ]
@@ -1520,6 +1583,23 @@ def installs(exe=None, tomls=None, functions=None, sites=None):
                       "integrate its install before it can ship")
         out.append((h["site"], h["original"], h["entry"], opcode, h["patch"]))
     return out
+
+
+def replaced_code(exe=None):
+    """The addresses where a hook stands in place of the game's own code (`replaces = true`): what is under it
+    never runs again, so its base relocations go with it."""
+    return frozenset(h["site"] for h in hooks(exe=exe) if h.get("replaces"))
+
+
+def replaced_spans(exe=None):
+    """[(from, to)] of the game's code a hook stands in place of: a splice's whole function (`to` None: its end is the
+    function's), a lohook's from its site to its one exit."""
+    sites, out = read_sites(), []
+    for hook in hooks(exe=exe):
+        if hook.get("replaces"):
+            exits = list(dict(sites[hook["site_name"]]["exits"]).values())
+            out.append((hook["site"], exits[0] if hook["kind"] == "lohook" else None))
+    return sorted(out)
 
 
 def arena_sources(tomls=None, functions=None, sites=None, exe=None):

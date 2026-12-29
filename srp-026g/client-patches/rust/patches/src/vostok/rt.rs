@@ -9,6 +9,9 @@
 //! in the log beside its dump. A loud stop, never a world computed wrong and
 //! never undefined behaviour; nothing goes on with a half-done change.
 //!
+//! **Memory** for `alloc`'s boxes and vectors comes from the process's heap, not from one of the game's arenas: those
+//! have a size each, set for what the game keeps in them, and any thread may ask here.
+//!
 //! **memcpy, memmove, memset, memcmp and bcmp**: LLVM calls them for a large copy, move
 //! or fill, or a comparison, and the game gives none to the arena (one crate: one copy); `rep
 //! movsb` (backward for a move onto its own tail) and `rep stosb`, which
@@ -28,7 +31,10 @@ pub fn c_u32(value: f32) -> u32 {
 
 #[cfg(not(test))]
 mod game {
+    use core::alloc::{GlobalAlloc, Layout};
     use core::ffi::c_void;
+
+    use crate::raw;
 
     /// # Safety
     /// As C's: `to` and `from` valid for `size` bytes, not overlapping.
@@ -103,6 +109,42 @@ mod game {
     pub unsafe extern "C" fn bcmp(a: *const c_void, b: *const c_void, size: usize) -> i32 {
         // SAFETY: the caller's contract is memcmp's.
         unsafe { memcmp(a, b, size) }
+    }
+
+    struct ProcessHeap;
+
+    #[global_allocator]
+    static HEAP: ProcessHeap = ProcessHeap;
+
+    /// What HeapAlloc's blocks are aligned to in a 32-bit process.
+    const ALIGNED: usize = 8;
+
+    // SAFETY: HeapAlloc gives a block of its own of at least the size asked for, aligned to ALIGNED, or 0; it stays
+    // until HeapFree. What is to be aligned to more begins further on in a bigger block, whose address is before it: at
+    // least ALIGNED bytes are free there. Any thread may call both.
+    unsafe impl GlobalAlloc for ProcessHeap {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            let more = if layout.align() > ALIGNED { layout.align() } else { 0 };
+            // SAFETY: the heap every process has; `more` bytes on, at most, are still in the block.
+            unsafe {
+                let size = (layout.size() + more) as u32;
+                let block: *mut u8 = (raw::engine_heap_alloc)((raw::engine_get_process_heap)(), 0, size).cast();
+                if more == 0 || block.is_null() {
+                    return block;
+                }
+                let given = block.add(more - block as usize % more);
+                given.cast::<*mut u8>().sub(1).write(block);
+                given
+            }
+        }
+
+        unsafe fn dealloc(&self, given: *mut u8, layout: Layout) {
+            // SAFETY: the caller's: what `alloc` gave for the same layout, not given back yet.
+            unsafe {
+                let block = if layout.align() > ALIGNED { given.cast::<*mut u8>().sub(1).read() } else { given };
+                (raw::engine_heap_free)((raw::engine_get_process_heap)(), 0, block.cast());
+            }
+        }
     }
 
     #[panic_handler]

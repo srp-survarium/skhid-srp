@@ -25,7 +25,7 @@ use std::process::ExitCode;
 use clap::Parser;
 use mapdata::MapData;
 use mapdata::bullet::{Convex, Mesh, Part, Shape};
-use mapdata::controller::exe_gjk::Transform;
+use physics::pair_detector::Transform;
 
 #[derive(Parser)]
 #[command(
