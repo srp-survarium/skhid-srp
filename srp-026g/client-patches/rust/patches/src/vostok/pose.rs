@@ -8,63 +8,79 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use animation::clip::{Clip, Kind};
 use animation::matrix::Matrix;
 use animation::movement::{Moved, together};
-use animation::pose::{Playing, Pose, Scales};
+use animation::pose::{Playing, Pose, Room, Scales};
 use animation::skeleton::{self, Bone, Readers};
 use engine_math::Vec3;
 
 use super::context::{Context, Reg};
+use super::hook::Thread;
+use super::sync::Lock;
 use super::types::{GameTime, Place};
 use super::world::{GameWorld, ItemId, MatchId, Player, PlayerId, Skeleton, SkeletonId, floats, read};
 use crate::raw::{self, site};
 
+/// The rooms no pose is worked out in at this moment: in the end one for each thread that asks for poses.
+static ROOMS: Lock<Vec<Room>> = Lock::new(Vec::new());
+
+/// Answers a question of poses with a room of its own, which others have after it.
+pub fn in_a_room<R>(thread: &Thread, answer: impl FnOnce(&mut Room) -> R) -> R {
+    let mut room = ROOMS.with(thread, Vec::pop).unwrap_or_default();
+    let answered = answer(&mut room);
+    ROOMS.with(thread, |rooms| rooms.push(room));
+    answered
+}
+
 /// A clip whose bytes stay where they are while this lives.
 pub struct PinnedClip {
-    pinned: raw::PinnedResourceStorage,
-    bytes: *const u8,
+    /// The memory its bytes lie in, which counts who keeps it in its place.
+    node: raw::ManagedNode,
     count: usize,
+    /// The clip, where this has a reference of it.
+    owned: Option<raw::ManagedResource>,
 }
 
 impl PinnedClip {
     /// The clip an interval plays: its own, or for one that a world brought what `resolver` makes of its number.
     ///
     /// # Safety
-    /// The interval is one of a live tree and the resolver one its asker gave, on the asker's thread.
+    /// The interval is one of a live tree, which goes on for as long as this lives, and the resolver one its asker gave, on
+    /// the asker's thread.
     pub(super) unsafe fn of(interval: raw::AnimationInterval, resolver: Option<raw::EventFunctor>) -> PinnedClip {
-        // SAFETY: the caller's. Either way the resource comes with a reference that the pinned pointer takes.
-        let resource = unsafe {
+        // SAFETY: the caller's. The interval has a reference of its own clip, and what is resolved comes with one.
+        unsafe {
             match resolver.filter(|resolver| read(resolver.manager()) != 0) {
                 Some(resolver) => {
                     let mut made = None::<raw::ManagedResource>;
                     raw::engine_resolve_clip(Some(resolver), (&raw mut made).cast(), read(interval.id()));
-                    made.expect("pose: the clip of its number")
+                    let made = made.expect("pose: the clip of its number");
+                    Self::pin(made, Some(made))
                 }
-                None => return Self::from_clip(interval.clip().expect("pose: the clip of an interval")),
+                None => Self::pin(interval.clip().expect("pose: the clip of an interval"), None),
             }
-        };
-        // SAFETY: the resolver returned a clip with its own reference.
-        unsafe { Self::take(resource) }
+        }
     }
 
     /// # Safety
     /// The clip is held by a live interval or a notification.
     pub(super) unsafe fn from_clip(resource: raw::ManagedResource) -> Self {
-        // SAFETY: acquire an independent reference for the pin.
-        unsafe { AtomicU32::from_ptr(resource.references()).fetch_add(1, Ordering::AcqRel) };
-        // SAFETY: the reference just acquired goes into this pin.
-        unsafe { Self::take(resource) }
+        // SAFETY: a reference of its own, which goes into this pin.
+        unsafe {
+            AtomicU32::from_ptr(resource.references()).fetch_add(1, Ordering::AcqRel);
+            Self::pin(resource, Some(resource))
+        }
     }
 
+    /// As the engine's pinned pointer (0x3DD9E0), without the references it takes and gives back on the way.
+    ///
     /// # Safety
-    /// Transfers one live reference into the engine's pinned pointer.
-    unsafe fn take(resource: raw::ManagedResource) -> Self {
-        let mut pinned = raw::PinnedResourceStorage::zeroed();
-        let handle = pinned.handle();
-        // SAFETY: a live resource with a reference for the pinned pointer, which is ours.
-        let (bytes, count) = unsafe {
-            raw::engine_pin_resource(Some(handle), Some(resource));
-            (handle.bytes(), read(handle.count()))
-        };
-        PinnedClip { pinned, bytes, count: count as usize }
+    /// Somebody has a reference of the clip for as long as this lives: `owned`, if it is there.
+    unsafe fn pin(clip: raw::ManagedResource, owned: Option<raw::ManagedResource>) -> Self {
+        // SAFETY: a live clip's memory, whose count of pins is changed by whole operations alone.
+        unsafe {
+            let node = clip.node().expect("pose: a clip's memory");
+            AtomicU32::from_ptr(node.pins()).fetch_add(1, Ordering::AcqRel);
+            PinnedClip { node, count: read(clip.bytes()) as usize, owned }
+        }
     }
 
     fn clip(&self) -> Clip<'_> {
@@ -74,16 +90,29 @@ impl PinnedClip {
 
 impl AsRef<[u8]> for PinnedClip {
     fn as_ref(&self) -> &[u8] {
-        // SAFETY: the pin keeps exactly this many bytes stable for the borrow.
+        // SAFETY: the pin keeps exactly this many bytes behind the node's head stable for the borrow.
         // Event frames can end partway through a word.
-        unsafe { core::slice::from_raw_parts(self.bytes, self.count) }
+        unsafe { core::slice::from_raw_parts(self.node.at(1).address() as *const u8, self.count) }
     }
 }
 
 impl Drop for PinnedClip {
     fn drop(&mut self) {
-        // SAFETY: filled by `of`, let go once.
-        unsafe { raw::engine_unpin_resource(Some(self.pinned.handle())) };
+        // SAFETY: the pin of `pin`, given back once, as 0x3C1020 does: the last one tells who waits for the memory. Then the
+        // clip's reference, if it is this one's.
+        unsafe {
+            let pins = AtomicU32::from_ptr(self.node.pins());
+            pins.fetch_sub(1, Ordering::AcqRel);
+            if let Some(waits) = self.node.waits()
+                && pins.load(Ordering::Acquire) == 0
+            {
+                AtomicU32::from_ptr(waits.freed()).fetch_add(1, Ordering::AcqRel);
+                self.node.set_waits(None);
+            }
+            if let Some(mut owned) = self.owned {
+                raw::engine_managed_release((&raw mut owned).cast());
+            }
+        }
     }
 }
 
@@ -119,8 +148,9 @@ impl Clips {
     /// As [`states`]' and [`PinnedClip::of`]'s.
     unsafe fn of(tree: raw::NAryTree, object: u32, resolver: Option<raw::EventFunctor>) -> Clips {
         // SAFETY: the caller's; a record's interval is one of its node's.
-        let clips = unsafe {
-            states(tree).filter(|(_, node)| read(node.animated_object()) == object).map(|(state, node)| {
+        let (most, clips) = unsafe {
+            let most = read(tree.animation_count()) as usize;
+            let clips = states(tree).filter(|(_, node)| read(node.animated_object()) == object).map(|(state, node)| {
                 let intervals = node.intervals().expect("pose: a node's intervals");
                 Held {
                     clip: PinnedClip::of(intervals.at(read(state.interval()) as usize), resolver),
@@ -129,12 +159,15 @@ impl Clips {
                     layer: read(node.layer()),
                     parts: read(node.parts()),
                 }
-            })
+            });
+            (most, clips)
         };
-        Clips(clips.collect())
+        let mut held = Vec::with_capacity(most);
+        held.extend(clips);
+        Clips(held)
     }
 
-    pub fn pose(&self, scales: Scales) -> Pose<'_> {
+    pub fn pose<'r>(&self, scales: Scales, room: &'r mut Room) -> Pose<'r, '_> {
         let playing = self.0.iter().map(|held| Playing {
             clip: held.clip.clip(),
             seconds: held.seconds,
@@ -142,21 +175,18 @@ impl Clips {
             layer: held.layer,
             parts: held.parts,
         });
-        Pose::new(playing, scales)
+        Pose::new(playing, scales, room)
     }
 }
 
 impl skeleton::Skeleton for Skeleton<'_> {
     fn bone(&self, index: usize) -> Bone {
         let bone = self.record(index as u32).expect("pose: a bone of the skeleton");
-        let root = self.record(0).expect("pose: a skeleton's root");
-        let number = |of: raw::SkeletonBone| of.index_from(root).expect("pose: a bone of the same skeleton");
         // SAFETY: a record of a live skeleton, which nothing changes after it is made (add_bone 0x3ACDA0).
         unsafe {
             Bone {
-                parent: bone.parent().map(number),
                 children: match (bone.children(), bone.children_end()) {
-                    (Some(first), Some(end)) => number(first)..number(end),
+                    (Some(first), Some(end)) => self.number(first)..self.number(end),
                     _ => Range::default(),
                 },
                 parts: read(bone.parts()),
@@ -164,6 +194,18 @@ impl skeleton::Skeleton for Skeleton<'_> {
                 computed_for: Readers(read(bone.computed_layers())),
             }
         }
+    }
+
+    fn parent(&self, index: usize) -> Option<usize> {
+        // SAFETY: as in `bone`.
+        unsafe { self.record(index as u32).expect("pose: a bone of the skeleton").parent() }.map(|bone| self.number(bone))
+    }
+}
+
+impl Skeleton<'_> {
+    fn number(&self, of: raw::SkeletonBone) -> usize {
+        let root = self.record(0).expect("pose: a skeleton's root");
+        of.index_from(root).expect("pose: a bone of the same skeleton")
     }
 }
 
@@ -221,9 +263,12 @@ pub struct LocalMatrices<'t> {
 impl LocalMatrices<'_> {
     pub fn write(&mut self, index: usize, matrix: Matrix) {
         assert!(index < self.count);
-        // SAFETY: the caller provided count matrices exclusively for this
-        // query. Write only the entry the traversal requested.
-        unsafe { self.first.add(index).write_unaligned(matrix) };
+        for (at, row) in matrix.0.into_iter().enumerate() {
+            // SAFETY: the caller provided count matrices exclusively for this
+            // query. Write only the entry the traversal requested. By rows it
+            // is four moves; the whole would be a call to copy so many bytes.
+            unsafe { self.first.add(index).cast::<[f32; 4]>().add(at).write_unaligned(row) };
+        }
     }
 }
 
@@ -270,12 +315,20 @@ impl<'t> LocalBones<'t> {
         unsafe { Clips::of(self.tree, read(self.arguments.object()), self.resolver) }
     }
 
-    /// Resolve once and write each requested local matrix only once.
+    /// Resolve once and write each requested local matrix only once. The picture's bones are worked out the faster way.
     pub fn mix(&mut self, mut record: impl FnMut(usize, Matrix)) {
         let clips = self.clips();
-        clips.pose(self.scales).for_each_local(&self.skeleton, self.readers, |at, matrix| {
+        let write = |at, matrix| {
             self.out.write(at, matrix);
             record(at, matrix);
+        };
+        in_a_room(self.ctx.thread(), |room| {
+            let mut pose = clips.pose(self.scales, room);
+            if self.readers == Readers::PICTURE {
+                pose.for_each_shown(&self.skeleton, self.readers, write);
+            } else {
+                pose.for_each_local(&self.skeleton, self.readers, write);
+            }
         });
     }
 
@@ -287,7 +340,7 @@ impl<'t> LocalBones<'t> {
     /// chain before interpreting the generic animated object as a player.
     pub fn drawing(&self) -> Option<Draw> {
         let ctx = self.ctx;
-        if self.readers != Readers(1) || self.scales != Scales::Left {
+        if self.readers != Readers::PICTURE || self.scales != Scales::Left {
             return None;
         }
         // SAFETY: ESP points to this function's return address. Each check
