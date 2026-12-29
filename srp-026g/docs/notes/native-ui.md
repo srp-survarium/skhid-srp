@@ -23,7 +23,7 @@ replaced them is of two kinds, and only one of them is the goal.
 | debug_animations | converted panels | 2,752 |
 | replay_player | converted panels | 8,426 |
 | main_menu | converted panels | 27,205 |
-| hud | converted panels | 45,931 |
+| hud | converted panels; [its screen is in work](native-ui/hud-core.md#building-a-part-into-the-frame) | 45,931 |
 | lobby_menu | converted panels | 195,506 |
 
 Shared by the converted movies: 33,344 lines of converted CLIK controls

@@ -5,7 +5,8 @@ the quick slots, the two maps, the Tab list, the chat, the kill feed, the
 prompts, the kits, the tasks, the death view and the screen effects. Read
 2026-12-29 from the ActionScript, the converted panels, the 0.26g executable
 (addresses are its VAs, base 0x10000), the patches and the art of
-`flash_movies/hud.swf` in revision 116. Nothing was run.
+`flash_movies/hud.swf` in revision 116. Nothing was run then. HC1 and HC2 are
+written since, and what they found is corrected here.
 
 **The boundary.** [hud-modes](hud-modes.md) has what depends on the game mode:
 the match bar with its time and respawn line, the pre-match countdown, the
@@ -36,11 +37,11 @@ every 40 ms. Types are the sender's own: UInt, Int, Number, Bool, String.
 | `root.reset` | none | `initialize_match`, 0x234AE8. Patch 62 wraps this call | Every part back to a match's start. The movie lives on from match to match |
 | `root.set_localization_data` | Object, key to String: the dictionary `hud_strings` | 0x2346E0, once when the hud's resources are ready; again after a key is rebound (patch 212) | All texts by key. A shown offer and the countdown are written again |
 | `root.itemDescriptor.setItemsDictionary` | Array of item rows | `fill_items_dictionary_impl`, 0x286410, from `initialize_match` | The kit panel's items. Used of a row: `dictId`, `name`, `category`, `icon_row`, `icon_column`, `is_stack`, `additional_slots` |
-| `root.set_game_stats` | UInt state (1..), UInt fps, UInt ping, Bool low fps, Bool low ping | 0x23D070, each tick when a value changed | The line at the top left. The state is the icon's frame |
+| `root.set_game_stats` | UInt state 1..3, UInt fps, UInt ping, Bool, Bool, both always false | 0x23D070, each tick when a value changed | The line at the top left. The state is the icon's frame: 1 while the network client counted nothing in the last second (0x3521E0), 2 for one or two, 3 from three on. The flags were for a red number: the game never sets them (0x23D22F, 0x23D270) |
 | `root.show_warning_indicator` | none | `game_world::on_resync`, 0x1F97EA | The two resync clips play once from frame 1 |
 | `root.show_tutorial_slide` | Bool, UInt | 0x23D2D0, `on_match_ready` and 0x248FE0 | None: the function is empty |
 | `root.damage_fill_names` | Array of Object `index`, `name` | `initialize_resources`, 0x23468C | None to see: the panel it fills is never shown |
-| `root.hide_interface` | Bool | patch 62, the hide key; `false` after `root.reset` | The interface hides or shows. Ignored while a mode forces it |
+| `root.hide_interface` | Bool | patch 62, the hide key; `false` after `root.reset` | The interface hides or shows. Ignored while a mode forces it, and undone by a mode's word that it does not |
 | `root.interface_hidden` | none, answers Bool | patch 62, on the key. The host asks by `Query::Hidden` | Whether it is hidden |
 | `root.srp_hud_options` | 5 UInt: hit markers (0 all, 1 kills, 2 none), hide scores, hide crosshair, map names, minimap names | patch 83, at a change and to a new movie | Those five settings |
 | `root.srp_perf_readout` | 8 UInt, 10 with video memory, or none | patch 285, each second while on; none once turned off | The readout: fps, frame time in tenths of a ms, worst frame ms, render %, game %, GPU wait %, Present %, limit code, memory used and its budget in MiB |
@@ -51,7 +52,7 @@ every 40 ms. Types are the sender's own: UInt, Int, Number, Bool, String.
 | --- | --- | --- | --- |
 | `root.set_body_part_hp` | UInt part 1..6, Number health 0..1, Number break point | 0x2370E0, each tick for a changed part | The part's colour on the body |
 | `root.reset_damage_indicator` | none | `on_player_killed` 0x237D28, `clear_player` 0x23B59D | The hit marks go. The body keeps its colours |
-| `root.hit_player` | Number direction in radians, Number amount | 0x2372F0, on a hit's world event | A red mark round the centre, from that side. The amount is not used |
+| `root.hit_player` | Number direction in radians, Number amount | 0x2372F0, on a hit's world event | A red mark round the centre, from that side. The amount is a constant and not used |
 | `root.show_stamina` | Bool | 0x23A1A0, with `show_slots` | The stamina bar |
 | `root.set_stamina` | Number 0..1 | 0x23C340 | Its length. It flashes when it falls |
 | `root.update_current_player_weapon_stats` | Array of Object `icon` UInt, `name` String, `count` UInt; UInt active ammo; UInt fire mode frame; Bool shown; UInt rounds; Bool crosshair shown; Number crosshair size; UInt selected ammo | 0x23B820, each tick when any of it changed, so every tick while the crosshair moves | Ammunition and crosshair together |
@@ -72,7 +73,7 @@ every 40 ms. Types are the sender's own: UInt, Int, Number, Bool, String.
 | `root.set_context` | String, Int percent, Int ms | 0x23A430 (progress, 500), 0x23A560 (a hint, 0, 1000; also an empty text) | The use prompt. The third is not used |
 | `root.show_artefact_offer` | String key, or String key and String value; an empty key for none | patches 78, 85, 180 and the range desk through `artefact_carry.rs`, 171, 270 | A pickup's prompt, over the use prompt |
 | `root.set_warning_message` | String, Int ms (1000) | 0x23A720, `network_client::tick` without an answer | "Connection lost", again and again |
-| `root.add_log_message` | Object: `action_id` 1..5, `who_name`, `who_team` 0..2, `victim_name`, `victim_team`, `object_icon`, `extra_icon`, `mastery_icon`; a death also `penetration_icon`, `ricochet_icon`, `pain_icon` (0, 1) | 0x2381A5 (1 a kill, 2 a suicide), 0x237BE2 (3 to 5, a battery). Patch 67 adds the last three | A row of the kill feed |
+| `root.add_log_message` | Object: `action_id` 1..5, `who_name`, `who_team` 0..2, `victim_name`, `victim_team`, `object_icon`, `extra_icon`, `mastery_icon` (always 0); a death also `penetration_icon`, `ricochet_icon`, `pain_icon` (0, 1). A team is 0 an ally's, 1 an enemy's, 2 the player's own name | 0x2381A5 (1 a kill, 2 a suicide), 0x237BE2 (3 to 5, a battery). Patch 67 adds the last three | A row of the kill feed |
 | `root.srp_voice_talking` | 0 to 40 String, a name and `"mate"` or `"opponent"` in turn | patch 66, at a change | Who is speaking |
 | `root.show_quests_progress` | Bool | 0x233C50, twice a match start | The tasks, a setting |
 | `root.set_quests_alpha` | Number | 0x233CC0, the same | Their alpha, a setting |
@@ -85,7 +86,7 @@ every 40 ms. Types are the sender's own: UInt, Int, Number, Bool, String.
 | `root.set_minimap_position` | UInt: 0 top, 1 bottom, 2 hidden | 0x233BE0 | Where the corner map is |
 | `root.set_minimap_props` | Object `map` String, the project's name | 0x2392B0 | Loads a map's picture on both maps |
 | `root.set_rotable` | Bool | 0x239BF0, at a map and when the setting changed | Whether the corner map turns |
-| `root.update_local_player` | Number x, Number y, Number radians, UInt team | 0x239A30, each tick | The arrow, the corner map's ground, the hit marks' turn |
+| `root.update_local_player` | Number x, Number y, Number radians, UInt team | 0x239A30, each tick | The arrow, the corner map's ground, the hit marks' turn. The team is 0, 1, or 2 for a viewer without a player |
 | `root.update_players` | Array of Object `player_id` UInt, `team` UInt, `player_pos_x`, `player_pos_y`, `player_rotation_in_rad` Number, `is_local_player`, `is_carrying_item`, `is_squad_player` Bool | 0x239420, each tick | The players' dots, only those listed |
 | `root.update_objects` | Array of Object `id` UInt, `type` String, `pos_x`, `pos_y` Number | 0x238530 | The objects: `base`, `base_highlighted`, `base_enemy`, `artifact`, `battery_spawn`, `resupply` |
 | `root.show_map_names` | Bool | patch 82, at each change of Alt | Names on the Tab map |
@@ -96,8 +97,8 @@ every 40 ms. Types are the sender's own: UInt, Int, Number, Bool, String.
 | --- | --- | --- | --- |
 | `root.player_list.players.team1.text`, `.team2.text` | a field set to a String | `initialize_match`, by `SetVariable` 0x511590 | The team names |
 | `root.player_list.players.team2.textColor` | a field set to a UInt | 0x234CF5 | The second name's colour |
-| `root.list_set_players` | Array of Object `id`, `team` (1 ally, 2 enemy), `ping`, `rank`, `artifacts` Int, `name` String, `squad_state` (0..2), `squad_id` UInt | 0x23540B, and again after a late join | All rows, and the names on both maps |
-| `root.list_update_player` | Object `id`, `kills`, `deaths`, `ping`, `rank`, `artifacts` | 0x236D30, a tick with new scores, each place | One row |
+| `root.list_set_players` | Array of Object `id`, `team` (1 ally, 2 enemy), `ping` (always 66), `rank`, `artifacts` (always 0) Int, `name` String, `squad_id` (0 none, up to 255), `squad_state` (1 with a squad, else 0) UInt | 0x23540B, and again after a late join | All rows, and the names on both maps |
+| `root.list_update_player` | Object `id`, `kills`, `deaths`, `rank` (the points, 16 bits signed: they fall below 0), `ping` (always 66), `artifacts` (always 0) | 0x236D30, a tick with new scores, each place | One row |
 | `root.set_online_player` | String name with its tag, Bool | 0x23A7F0, the same | A player who left is grey |
 | `root.show_player_list` | Bool | 0x2384C0, when Tab goes down or up | The list with its map, and the task texts |
 | `root.srp_player_menu` | 4 UInt: place, may befriend, may mute, muted (0 no, 1 hidden, 2 masked) | patch 86, the answer to `srp_player_menu` | Opens the row's menu |
@@ -110,7 +111,7 @@ every 40 ms. Types are the sender's own: UInt, Int, Number, Bool, String.
 
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
-| `root.setup_player_profiles` | Array, up to 3, of Object `name` String, `level`, `state` (0 ready, 1 not, 2 premium), `item_slots`, `artifact_slots`, `items`: Array of Object `dictId`, `slotId` Int, `condition_or_stack`, `enabled` Bool on some | 0x2362E4, `initialize_match` | The tabs |
+| `root.setup_player_profiles` | Array, up to 3, of Object `name` String, `level`, `state` (0 ready, 1 not, 2 premium), `item_slots`, `artifact_slots`, `items`: Array of Object `dictId`, `slotId` Int, `condition_or_stack`, `enabled` on some and then always true | 0x2362E4, `initialize_match` | The tabs |
 | `root.select_player_profile` | UInt | 0x238427, just before the next | The chosen tab, without an echo |
 | `root.show_profiles_selector` | Bool | 0x2383B0: `true` when dead or before the start, `false` when a kit is chosen or the player lives | The kits |
 | `root.select_kit_key` | UInt 0..2 | patch 58, keys 1 to 3 after the kits were up 1 s | As a click on that tab, unless the chat is typed in |
@@ -596,7 +597,7 @@ One corner map and one in the Tab list, the same class.
 - **Art:** `GameInfo` (`container` with `textFieldFps` and `textFieldPing`,
   `icon` with 4 frames, `syncIcon` with 58 and its `arrowsContainer` with
   25); the readout only the font of `DefaultLabel3`.
-- **Behaviour:** a low number is red. The readout is five or six lines, then
+- **Behaviour:** the resync mark's last frame is never seen. The readout is five or six lines, then
   the worst of the last 60 seconds, then a bar a second up to 50 ms with lines
   at 16.7 and 33.3.
 
@@ -655,26 +656,81 @@ movie does not have (`src/movie.rs` lets them pass).
 | Layout | 11 parts here, 4 in hud-modes | The table in "The frame"; a part measured by its box; again at a resize |
 | Clock | all | The view's own, in ms |
 
-What `ui::Scene` and `ui::Screen` do not have yet and these parts need:
+What `ui::Scene` and `ui::Screen` have had since HC2: the screen's size and a
+call when it changes (`Scene::window_size`, `Screen::resize`), a field written by
+the game (`Screen::set`), a node's measured size, two scales, order among its
+siblings, a clip played from a frame and its frame now
+(`ui/display/scene/measure.rs`, `order.rs`, `playback.rs`). The queries are
+calls that answer.
+
+What they do not have yet and these parts need:
 
 - the pointer (enter, leave, press and release with its button, the place) and
   characters and editing keys, by typed targets;
-- the screen's size at the opening and at each change;
-- a call to set a field (three paths), the chat's binding, the two queries'
-  answers: `View::dispatch` gives a screen only `Request::Invoke` today and
-  refuses the rest;
+- the chat's binding: `View::dispatch` refuses `Request::Connect` and
+  `Request::Observe` to a screen;
 - actions for the game, one of which waits for an answer (`skhidChat`), and
   the answer as a message;
 - `Stage::controls` for the tests: today a class of the panels finds the
   points to click;
-- blend groups; a node's stacking; its two scales, width and height apart; its
-  rotation; several filters; colour multiplied, not only replaced;
-- playing a clip from a frame or a label, its current frame, its end;
+- blend groups; a node's rotation; several filters; colour multiplied, not only
+  replaced;
+- playing a clip from a label;
 - a text's measured size, line count and line breaks; size, alignment,
   colour and leading; runs of styles; a text made in an art label's font;
 - a part of a bitmap, a bitmap's own size, a grey copy, the box of its pixels
   that are not black;
 - gradients in `Pen`, and the text input itself.
+
+## Building a part into the frame
+
+Since HC1 and HC2 the screen exists beside the panels
+(`client-ui/src/native/hud.rs`, `Program::InWork`): players see the panels, a
+test opens both. It parses every call of this note, draws the corner shades and
+the fps line, and has a place for every part. `hud/unwritten.rs` lists what is
+missing.
+
+- **Its file** is there with its messages: `hud/<part>.rs` (`player`, `weapon`,
+  `crosshair`, `effects`, `quick_slots`, `maps`, `tab_list`, `row_menu`,
+  `speakers`, `chat`, `feed`, `prompt`, `warning`, `readout`, `kits`, `tasks`).
+  The part's struct goes into the same file, or into a folder beside it:
+  `new(scene, &Frame) -> Reply<Self>`, `handle(scene, &mut Frame, Message)`, and
+  `resize`, `frame`, `tick`, `new_match` where it needs them.
+- **Its place** is a slot (`hud/frame/slots.rs`): a group the frame has made, put
+  in order, hung and hidden. The part draws into `frame.slot(Slot::X)` and never
+  moves or hides that group. What it hides for itself is inside.
+- **Its lines** in `hud.rs`: a field in `Hud`; its `new` in `open`; its arm in
+  `handle`, where `Unwritten::X.take(message)` stands now. The other
+  `Unwritten::X.take(..)` lines are the calls of other parts it reacts to (a
+  charge on a quick cell, the maps' turn for the hit marks). Then its row in
+  `unwritten.rs` goes.
+- **What the frame gives:** `metrics()` (the screen, the HUD's unit),
+  `texts()`, `interface()` (typing, the kits, a mode's hold),
+  `reflow(scene)` after a change of its box that must move it, `hang(scene,
+  slot, Hang)` for another place (the corner map's setting, the feed under the
+  tasks), `raise(scene, slot)` for the warning and the short message.
+- **The box:** the frame measures the slot's group, hidden children counted, as
+  the movie measured the part. A part whose class said another width than it
+  draws (`CombatLogList.as`, `Minimap.as`, `Chat.as` override it) puts an empty
+  box of that size in its group or hangs itself.
+- **When the movie moves things:** its layout places every part again at each
+  reflow, whoever asked, and nothing between. Ask where the movie asked, or a
+  part that grew jumps a frame early.
+- **Its region:** `compare::against_panels_in` with `compare::hud_area`: a
+  rectangle in HUD units from an edge or the middle, right at every size:
+  `|screen| vec![hud_area(screen, (End(-380.), 380.), (End(-360.), 360.))]`.
+  `compare::around(screen, &holes)` is the whole screen but the boxes of parts
+  not written. Start the script with an `Advance`: the movie lays its parts out
+  at its first frame only, and the screen at once.
+- **What is never empty:** the art of the feed, the chat and the use prompt
+  fills their boxes with a black of hardly any alpha, also without a word in
+  them. Spawn the art's symbol, or every pixel there is one level off. The boxes
+  are the holes in `tests/hud_frame.rs` (`never_empty`): take a part's out when
+  it is written.
+- **What `tests/hud_frame.rs` already holds:** where every slot hangs
+  (`every_part_hangs_where_the_movie_hung_it`) and when it shows
+  (`the_player_sees_the_parts_the_movie_showed`), read off the live movie at
+  each size and in each state, for the unwritten parts too.
 
 ## Typed state that exists
 
@@ -733,7 +789,11 @@ packages are those of hud-modes. Regions are x, y, width, height at
 outward, not measured in a picture. Compare each at 1280 x 720 and
 1920 x 1080, and once at 2560 x 1080.
 
-1. **HC1, the messages.** 1,200 / 900. One closed enum for the 94 calls, the
+1. **HC1, the messages.** Written: `client-ui/src/native/hud/message.rs` and
+   each part's file, 65 calls and the three fields, with unit tests of every
+   call, every field of every row and every kind of refusal. The modes' 25 calls
+   are HM1's and join at one marked place. Not the chat's binding: it is no call.
+   Planned as 1,200 / 900. One closed enum for the 94 calls, the
    modes' as one nested enum that HM1 fills, with typed ids (place, part, cell,
    kit, item, tab, channel) and unit tests on the shapes above. Depends on
    nothing. Compare: none. Could go wrong: a domain too strict. A refused call
@@ -741,7 +801,18 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
    `count` and `rank` may be large; `selected ammo` and the parts' arrays may
    not agree for a tick; `hotkey` and `tab_id` may be missing; a name may be
    empty or hold any character.
-2. **HC2, the frame.** 1,300 / 700. The opening, the layers in their order,
+2. **HC2, the frame.** Written: `hud/frame.rs` with `slots`, `layout`,
+   `interface` and `texts`, `hud/shades.rs`, `hud/status.rs`. Proof
+   ([hud_frame.rs](../../../client-ui/tests/hud_frame.rs), 2026-12-29): 642
+   frames equal to the panels' byte for byte at 1280 x 720, 1920 x 1080 and
+   2560 x 1080, over the whole screen but the three boxes named above and, while
+   they are open, the Tab list's and the kits', through the opening, eleven
+   resizes, the numbers, the resync mark, the hide key and a match's start; the
+   places of 15 slots at five sizes; what shows in every
+   state of the key, Tab, the kits and typing. The forced interface's states were
+   equal too, with its call parsed for the run only: two tests wait, ignored, for
+   the modes' messages. Six breaks were each caught. Not proven: anything in a
+   game. Planned as 1,300 / 700. The opening, the layers in their order,
    the scale, the anchors, one function from the interface's state to what
    shows, `reset`, the texts, the corner shades, the fps line and the resync
    mark. Depends on HC1, layout, the size event, the queries, the set fields.

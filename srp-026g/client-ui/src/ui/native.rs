@@ -12,6 +12,14 @@ pub(crate) trait Screen {
     /// does not have is refused, as the movie refused a missing function.
     fn call(&mut self, scene: &Scene<'_>, path: &str, args: &[crate::Value])
     -> Reply<crate::Value>;
+    /// A value the game writes into the movie, by its path under the root.
+    fn set(&mut self, _: &Scene<'_>, _path: &str, _: &crate::Value) -> Reply<()> {
+        Err(Fault::Target)
+    }
+    /// The window has another size.
+    fn resize(&mut self, _: &Scene<'_>) -> Reply<()> {
+        Ok(())
+    }
     /// A frame of the movie is due, before its authored clips step.
     fn frame(&mut self, scene: &Scene<'_>) -> Reply<()>;
     /// The view's clock moved.
@@ -25,7 +33,6 @@ pub(super) enum Program {
     Panels(&'static [Panel]),
     /// A screen being written. Players still get the panels, and tests
     /// open both to compare them. Its last change deletes the panels.
-    #[expect(dead_code, reason = "no movie is between the two right now")]
     InWork(&'static [Panel], Open),
     Screen(Open),
 }
@@ -62,7 +69,7 @@ pub(super) fn program(movie: Movie) -> Program {
     match movie {
         Movie::PlayerIcons => Program::Screen(crate::native::player_icons::open),
         Movie::Cursor => Panels(ui_panels::CURSOR),
-        Movie::Hud => Panels(ui_panels::HUD),
+        Movie::Hud => Program::InWork(ui_panels::HUD, crate::native::hud::open),
         Movie::LobbyMenu => Panels(ui_panels::LOBBY_MENU),
         Movie::LoginMenu => Panels(ui_panels::LOGIN_MENU),
         Movie::MainMenu => Panels(ui_panels::MAIN_MENU),

@@ -68,6 +68,8 @@ pub(crate) struct View {
     viewport: Cell<Viewport>,
     stage: Id,
     root: Id,
+    /// The node whose scale is the size of the art's unit on the screen.
+    art_space: Cell<Id>,
     callbacks: Driver,
     timers: RefCell<timers::Clock>,
     broadcasts: events::Broadcasts,
@@ -100,7 +102,9 @@ impl View {
     }
 
     fn collect(&mut self, pass: store::Pass) {
-        let mut roots = vec![Object(self.stage), Object(self.root)];
+        let mut roots = [self.stage, self.root, self.art_space.get()]
+            .map(Object)
+            .to_vec();
         self.timers.get_mut().trace(&mut roots);
         self.timeline.trace(&mut roots);
         self.input.trace(&mut roots);
