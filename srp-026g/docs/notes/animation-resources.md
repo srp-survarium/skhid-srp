@@ -63,9 +63,56 @@ file keeps free for addresses, a list's with its numbers behind the first 8 (mar
 the curves one after the other (a count, then a frame and a value for each control point), and the lists (the marks' frames,
 their kinds, the name, filled up to a whole word). The original wrote the addresses into the slots (0x3B4EA0). `spline` reads
 the parts one behind the other and never looks at the slots: all 2,613 files the game has are whole that way, to the last
-byte. Every field is little-endian; nothing in the file is an offset.
+byte. Every field is little-endian; nothing in the file is an offset. A file with a curve that takes no time or goes back in
+it stops the game with a report when it is read; none does.
 
-A cooked clip is what `clip` reads: `docs/notes/animation-playback.md`, "A3 boundary".
+## What a cooked clip is
+
+A layout of our own (since 2026-12-29; the original's is told in `docs/notes/animation-playback.md`, "A3 boundary"). `cook`
+writes it when a clip is loaded and `clip` is the only reader but for the native code named below. It is on no disk and in no
+world: see "Where a cooked clip goes".
+
+A pose wants six or nine channels of every bone at one moment. Of the 420 drawn channels of a body's clip (1,754 clips of 70
+bones) 308 never change, 37 are one cubic and 75 are more, 64 each on average, at any time and not on whole frames. So a channel
+is kept in one of three ways, and what is asked together lies together:
+
+- **still**: one number. The original kept it as a cubic, a spare cubic and two knots, 48 bytes with its head.
+- **lone**: one cubic, from the clip's first frame on. Four of them share a line of 64 bytes, coefficient by coefficient, and
+  are worked out four at a time without turning anything over.
+- **more**: records of a knot and the cubic from there on, 20 bytes. A guide says for each slot of time which record of each
+  channel holds, so nobody searches a list. The channels are in the order of how many cubics they have.
+
+A bone's row is its place in the order of its clip's tracks, the number its skeleton keeps for it (+14h), so no table leads
+from the one to the other any more. Rows and channels are filled up to fours.
+
+| From | What |
+|---|---|
+| +00h | the head, 19 words (`clip::head`). +08h and +0Ch (the lists), +14h and +18h (the kind) are the original's words for the readers below; +14h leads to +1Ch, where two knots, the clip's first frame and its last, stand as in the original's first channel, with our own numbers in the room of its cubics |
+| +4Ch | drawn channels: the lone ones, 64 bytes a four; the still, 96 bytes for each four bones: x of all four, then y, z and the three angles. A channel that moves has no number there (7FC00000h) but which lone one it is, or with 10000h which of those of more cubics: who asks for one bone goes this way |
+| | the scales: the same two, the still in 48 bytes |
+| | two bytes for each lone channel and each of more cubics: which place among the still it has, where its number goes when all are read. The drawn ones' first |
+| | the guide: a row for each slot, two bytes for each channel of more cubics: the last record that holds before any frame of the slot. One row more behind them |
+| | the records, one channel's behind the other's |
+| where +0Ch leads | the lists of marks, as the original has them |
+
+The game gives a clip room at 34h bytes behind a multiple of 80h (`managed_allocator_base::allocate` 0x10A240, the granularity
+is set at 0xFCEE7), so +4Ch is on a line of 64 and every array of vectors on 16.
+
+**How it was chosen.** Counted over the 1,754 clips of the body at 4 random moments each, six channels a bone:
+
+| | The original's | Ours |
+|---|---|---|
+| Lines of 64 bytes a pose and clip | 710 (half of them 718 or more) | 148 (136): the head 2, lone 12, still 27, places and guide 8, records 99 |
+| Bytes of all these clips | 228,085,488 | 192,087,064, that is 0.842 |
+| Bytes of all 2,613 installed clips | 258,209,968 | 220,303,000, that is 0.853. 107 clips grow, the most by 70 KB: nearly every channel of theirs moves |
+
+- A slot is as short as the guide may be large: 1, 1/2, 1/4 ... slots a frame, the first with which the guide takes an eighth of
+  what the records take. For a body that is mostly two frames. A slot of one frame would save 6 lines of 100 and 25 looks at a
+  next record of 57, for 8 in 100 bytes more; of four, 14 lines and 50 looks more for 4 in 100 bytes less.
+- The records of all channels in the order of time would be some 80 lines for 100, but each would have to know where its channel
+  goes on: a fifth more bytes of records. Three records and the next knot in a line of 64 would be some 85 (an estimate), for a
+  fourteenth more. Not taken: the process is short of addresses, not of time.
+- A number that is nought below nought is no still one: the original's sums make either nought of it, by the moment.
 
 ## Never asked for
 
@@ -148,21 +195,43 @@ Nobody native reads a bone's parts (+10h), its track (+14h) or the end of its ch
 
 In Rust, `animation::clip::Clip` is the only reader, on bytes that `pose::PinnedClip` pins, and `animation::cook` the only
 writer. "Its length" is the last knot's frame less the first's in the first channel of the first bone (+14h to the channels'
-heads, there the count and the offset), over 30.
+heads, there the count and the offset, 20 bytes a knot, the knots behind the cubics), over 30.
 
 | Code | Reads | What for |
 |---|---|---|
 | 0x244324, 0x244934 `weapon` (a shot's particles) | its length | when in the clip the event is |
 | 0x297D6E `weapon_sound_effect::on_sound_event` | its length | the same for a sound |
 | 0x30D783, 0x30E5F3, 0x30EE73 `computed_..._animation_time_scale` | its length | how fast a reload, a shot, a shotgun's reload plays |
+| 0x33048D `register_recoil_animations` | its length | how many ms each of a weapon's eight recoil clips takes |
 | 0x394E76 `create_animation_intervals`, 0x39513E `create_animation_interval` | its length; the list `anim_intervals`: its count +20h, its offset +24h, its frames | a clip cut into parts by its marks |
 | 0x3950A3 `animation_intervals_count` | the list `anim_intervals`: its count | how many parts |
 | 0x3A85C0 `get_channel_id`, 0x3A86C0 `find` | the lists' count +08h and place +0Ch, their names, 2Ch each | a list by its name, for the three above and 0x3A5915 |
 | 0x3A0028 `update_clip_time` | its length | the builder's own time of a clip |
+| 0x3959CD `resolve_links` | its length | a saved tree gets a clip's end back (state +70h) |
 | 0x3A5865 `change_animation` | the lists of two clips, by their names | which lists both have |
 | 0x3B102D `n_ary_tree_weight_calculator` | its length | where a clip starts that is led by another |
 | 0x3B446A `next_event_in_interval` | its length; the lists' count and place, their counts, kinds +28h and frames | the next event of a clip the builder just made |
+| 0x3B54F5, a node of a scene of clips | the clip's kind, whether +18h is 1 | whether what it plays is laid over others |
 
-0x3964F4 (`write_animation_state`), 0x3A68F1 and 0x3B0F8A pin a clip and read none of it. All but the first six are the tree's
-builder, its change of target and what they call. The bones' tracks (+00h, +04h), the cubics and the kind of the clip (+18h)
-have no native reader left.
+0x39EE87 (`dump_animation_states`), 0x3964F4 (`write_animation_state`), 0x3A68F1, 0x3A8C51 (a saved tree's states) and 0x3B0F8A
+pin a clip and read none of it. All but the first seven, `resolve_links` and the scene's node are the tree's builder, its
+change of target and what they call. The bones' tracks (+00h, +04h), the bones' count (+10h) and the cubics have no native reader left.
+
+The list is whole for this reason: a managed resource's bytes are had through its node ([resource + D4h] + 34h) and nowhere else,
+and only five functions of the original add those two up (of the 209 places that load a +D4h): the three that make a
+pinned pointer (0x3DD9E0, which 0x3DD990 calls, 0x3AAE50 and 0x1EE830) and two of the resource manager's (0xF0140, 0xF0220),
+which hand a query's bytes to its cook. All 71 calls of those three and of 0x3DD990 were followed to what they do with the bytes: those
+named here are all that have a clip and are not gone. None of our own C or assembly reads one.
+
+## Where a cooked clip goes
+
+Into the memory of this one process, and out of it with it.
+
+- **A world has numbers.** An interval of a saved tree is a clip's id, ten bits, an index into the ids that the match has
+  registered (`animation-ids.md`); each game takes its own clip for it (the resolver, 0x2D7C50). `write_animation_state`
+  (0x396410) pins a clip and writes nothing of it. The world's parser bounds the id and there is no field of a clip's bytes, so
+  another layout changes no byte of a world.
+- **No disk.** The resource manager writes a resource only for a query that has something to save at its +E0h
+  (`save_generated_resource` 0xF8500, `process_write_query` 0x10FB30). The clip's cooks, the original's and ours, finish theirs
+  without it, and a clip's file is always there, so none is "generated". What is cached on the disk is the file.
+- What compares cooked clips compares those of one process: the lobby's idle (`lobby-dress.md`, "A clip is its curves").

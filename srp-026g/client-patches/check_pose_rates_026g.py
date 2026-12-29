@@ -23,6 +23,7 @@ import struct
 from pathlib import Path
 
 import calls_026g as calls
+import check_clip_cook_026g as cook
 import check_poses_026g as poses
 import laid_world_026g as laid
 import native_run_026g as native
@@ -237,13 +238,13 @@ class Memory:
 
 
 class Player:
-    def __init__(self, rng, memory, held, model, handler, number):
+    def __init__(self, clips, memory, held, model, handler, number):
         self.what, self.place, self.feet, fields = WHO[number]
         self.at, self.life, self.gun = PLAYERS + number * PLAYER_SIZE, 1000 + number, 0
         self.guns = [memory.put(Thing(0x20, _0=held, _8=self.at)) for _ in range(2)]
         states, self.resources = b"", []
         for whose, weight in ((self.at, 0.4), (self.at, 0.6), (calls.EXTRA, 1.0)):
-            clip = poses.clip(rng, MATRICES, MATRICES)
+            clip = next(clips)
             self.resources.append(memory.put(Thing(0xE0, _5C=len(clip), _D4=memory.put(bytes(0x34) + clip), _DC=1)))
             node = memory.put(Thing(0x68, _18=memory.put(Thing(0x14, _0=self.resources[-1])), _30=whose, _48=1, _58=0xFFFFFFFF))
             states += bytes(Thing(0xB0, _68=weight, _A8=node))
@@ -409,7 +410,12 @@ places: dd play, held, drawn
     registers = memory.put(Thing(36, _8=clock, _10=0, _14=director))
     match = dict(clock=clock, director=director, saved=memory.put(Thing(8, _0=registers, _4=memory.put(bytes(128)))))
     handler = memory.put(bytes(0x400))
-    players = [Player(rng, memory, held, model, handler, number) for number in range(len(WHO))]
+    called, clips = [f"bone {n}".encode() for n in range(MATRICES)], []
+    for _ in range(3 * len(WHO)):
+        curves = poses.curves(rng, MATRICES, 0.0, 120.0)
+        clips.append((cook.file(0, curves)[0], cook.largest(curves), called))
+    clips = iter(cook.cooked(exe, clips))
+    players = [Player(clips, memory, held, model, handler, number) for number in range(len(WHO))]
     script, frames, size = story(rng, memory, players, symbols, match)
     assert len(script) <= SCRIPT_SIZE
     memory.write(SCRIPT, script)

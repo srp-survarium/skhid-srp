@@ -7,7 +7,7 @@ use core::simd::num::SimdFloat;
 use core::simd::{Select, f32x4, u32x4};
 
 use crate::lanes::{Four, LANES, Lanes, ONE, Which, ZERO, put, turned_over};
-use crate::pose::{Clips, Voice};
+use crate::pose::{Clips, Numbers, Voice};
 use crate::quaternion::{LEAST, NEAR_IN_A_LINE, Weights};
 use crate::turns::Turns;
 
@@ -163,7 +163,7 @@ impl Locals {
 
 /// One layer of four bones; none that no clip of it plays on. The places have the other way's bits.
 #[optimize(speed)]
-fn mixed(layer: &[Voice<'_>], four: &Four<'_>, weights: Weights, doubtful: &mut Which) -> Option<Locals> {
+fn mixed(numbers: &Numbers, layer: &[Voice<'_>], four: &Four, weights: Weights, doubtful: &mut Which) -> Option<Locals> {
     let share = match weights {
         Weights::Amounts => ONE,
         Weights::Shares => {
@@ -180,9 +180,8 @@ fn mixed(layer: &[Voice<'_>], four: &Four<'_>, weights: Weights, doubtful: &mut 
     let mut plays = false;
     for clip in layer {
         let played = four.played(clip.parts);
-        let Some(tracks) = four.tracks(played) else { continue };
+        let Some([px, py, pz, ax, ay, az]) = four.told(numbers.drawn(clip), played) else { continue };
         plays = true;
-        let [px, py, pz, ax, ay, az] = clip.sampler.four(tracks);
         let weight = Lanes::splat(clip.weight);
         for (sum, at) in place.iter_mut().zip([px, py, pz]) {
             put(played, *sum + at * (weight * share), sum);
@@ -223,10 +222,10 @@ fn mixed(layer: &[Voice<'_>], four: &Four<'_>, weights: Weights, doubtful: &mut 
 impl Clips<'_> {
     /// Four bones against their parents, without the clips' scales, and which of them are to be worked out the other way.
     #[optimize(speed)]
-    pub(crate) fn shown(&self, four: &Four<'_>) -> (Locals, Which) {
+    pub(crate) fn shown(&self, numbers: &Numbers, four: &Four) -> (Locals, Which) {
         let (mut locals, mut doubtful) = (None::<Locals>, NONE);
         for (weights, clips) in self.layers() {
-            if let Some(on) = mixed(clips, four, weights, &mut doubtful) {
+            if let Some(on) = mixed(numbers, clips, four, weights, &mut doubtful) {
                 locals = Some(locals.map_or(on, |below| below.under(on)));
             }
         }
@@ -238,13 +237,14 @@ impl Clips<'_> {
 mod tests {
     extern crate std;
 
-    use std::vec::Vec;
     use std::println;
+    use std::vec::Vec;
 
     use engine_math::Vec3;
 
     use super::*;
     use crate::clip::Clip;
+    use crate::cook::tests::standing_at;
     use crate::matrix::Matrix;
     use crate::pose::tests::{Body, Numbers, clips};
     use crate::pose::{Playing, Pose, Room, Scales};
@@ -296,26 +296,6 @@ mod tests {
         assert!(half_waves(Lanes::from_array([201.0, -1.0e9, f32::NAN, f32::NEG_INFINITY])).2.all());
     }
 
-    /// A cooked clip that turns one bone by these angles all the time.
-    fn turned_by(angles: [f32; 3]) -> Vec<u8> {
-        const HEAD: usize = 28;
-        const RECORD: usize = 72;
-        let words = |words: &[u32]| words.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<u8>>();
-        let mut clip = words(&[HEAD as u32, 0, 0, 0, 0, (HEAD + RECORD) as u32, 0]);
-        // the skeleton's bone is the clip's first
-        clip.resize(HEAD + RECORD, 0);
-        let [x, y, z] = angles;
-        let channels = [0.0, 0.0, 0.0, x, y, z, 1.0, 1.0, 1.0];
-        for at in 0..channels.len() {
-            // two knots, and where they are from this word on: behind the nine heads, 40 bytes a channel
-            clip.extend(words(&[2, (72 - 8 * at + 40 * at) as u32]));
-        }
-        for value in channels {
-            clip.extend([value, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 30.0].iter().flat_map(|word: &f32| word.to_le_bytes()));
-        }
-        clip
-    }
-
     /// Two clips half a turn apart, and one of half a turn that is laid on by a part: which way round that goes hangs on a last
     /// bit, and the picture goes the way a bullet meets.
     #[test]
@@ -334,7 +314,8 @@ mod tests {
             };
             let nought = 2.0 * (-near(0.0) / near(core::f32::consts::PI)).atan();
             for step in -6..=6 {
-                let clips = [turned_by([ax, ay, az]), turned_by([bx, by, nought + step as f32 * 6.0e-8])];
+                let turned = |x, y, z| standing_at([0.0, 0.0, 0.0, x, y, z, 1.0, 1.0, 1.0]);
+                let clips = [turned(ax, ay, az), turned(bx, by, nought + step as f32 * 6.0e-8)];
                 let weights = if layer == 0 { [0.4, 0.6] } else { [1.0, 0.5] };
                 let playing = [0, 1].map(|n| Playing {
                     clip: Clip::new(&clips[n]),

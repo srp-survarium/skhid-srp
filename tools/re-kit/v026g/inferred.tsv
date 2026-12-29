@@ -4265,3 +4265,7 @@ va	status	ref_021d	name
 0x003a7cb0	inferred-high		vostok::animation::engineHermiteCreate
 0x003a7d90	inferred-high		vostok::animation::find [descriptive]
 0x003a7e10	inferred-high		vostok::animation::evaluateInfinities [descriptive]
+0x003aae50	inferred-high		vostok::resources::pinned_ptr<unsigned char>::pinned_ptr [descriptive]
+0x001ee830	inferred-high		vostok::resources::pinned_ptr_const<unsigned char>::operator= [descriptive]
+0x000f0140	inferred-medium		vostok::resources::query_result_for_cook::pin_managed_resource [descriptive]
+0x000f0220	inferred-medium		vostok::resources::query_result_for_cook::pin_raw_managed_resource [descriptive]

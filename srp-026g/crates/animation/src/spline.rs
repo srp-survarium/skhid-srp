@@ -13,30 +13,30 @@ const HEAD: usize = 4;
 /// What the file keeps free for a curve's address, and for a list's; a list's has its numbers behind that.
 const CURVE_SLOT: usize = 8;
 const LIST_SLOT: usize = 16;
+/// Two frames nearer than this are one knot.
+const KNOT_EPSILON: f32 = 1.0e-7;
 
 /// The control points of one channel.
 #[derive(Clone, Copy, Debug)]
 pub struct Points<'a>(&'a [PointBytes]);
 
 impl<'a> Points<'a> {
-    pub fn len(self) -> usize {
+    pub(crate) fn len(self) -> usize {
         self.0.len()
     }
 
-    pub fn is_empty(self) -> bool {
-        self.0.is_empty()
-    }
-
-    pub fn frame(self, at: usize) -> f32 {
+    pub(crate) fn frame(self, at: usize) -> f32 {
         f32::from_le_bytes(self.0[at][0])
     }
 
-    pub fn value(self, at: usize) -> f32 {
+    pub(crate) fn value(self, at: usize) -> f32 {
         f32::from_le_bytes(self.0[at][1])
     }
 
-    pub fn frames(self) -> impl DoubleEndedIterator<Item = f32> + ExactSizeIterator + Clone + 'a {
-        self.0.iter().map(|point| f32::from_le_bytes(point[0]))
+    /// The points at which a cubic begins that lasts until the next. The game's reader starts at the fourth. Repeated knots
+    /// still contribute control points to later spans, so they cannot be removed from the input.
+    pub(crate) fn spans(self) -> impl Iterator<Item = usize> {
+        (3..self.len().saturating_sub(1)).filter(move |&at| self.frame(at + 1) - self.frame(at) >= KNOT_EPSILON)
     }
 }
 
@@ -60,8 +60,10 @@ pub struct Marks<'a> {
 pub enum Broken {
     /// It ends before all it says it has.
     Short,
-    /// A curve without a control point.
-    NoPoints,
+    /// A curve that takes no time, and so has no cubic.
+    NoTime,
+    /// A curve whose control points go back in time.
+    GoesBack,
     /// A list with fewer kinds than marks.
     NoKind,
     /// More behind the last list.
@@ -87,9 +89,11 @@ impl<'a> Spline<'a> {
         let lists = take(&mut rest, lists * LIST_SLOT)?.as_chunks().0;
         let curves = rest;
         for _ in 0..usize::from(bones) * CHANNELS {
-            if curve(&mut rest)?.is_empty() {
-                return Err(Broken::NoPoints);
+            let curve = curve(&mut rest)?;
+            if !(1..curve.len()).all(|at| curve.frame(at - 1) <= curve.frame(at)) {
+                return Err(Broken::GoesBack);
             }
+            curve.spans().next().ok_or(Broken::NoTime)?;
         }
         let marks = rest;
         for slot in lists {
@@ -142,15 +146,17 @@ mod tests {
 
     use super::*;
 
-    /// One bone of nine curves with one point each, and a list `step` of two marks.
+    /// One bone of nine curves with five points each, and a list `step` of two marks.
     fn file() -> Vec<u8> {
         let mut file = Vec::from([1, 0, 1, 2]);
         file.extend([0xEE; CHANNELS * CURVE_SLOT]);
         file.extend([0xEE; 8]);
         file.extend([2, 0, 2, 1, 0xEE, 0xEE, 0xEE, 0xEE]);
         for channel in 0..CHANNELS {
-            file.extend(1u32.to_le_bytes());
-            file.extend([1.5, channel as f32].map(f32::to_le_bytes).as_flattened());
+            file.extend(5u32.to_le_bytes());
+            for frame in [1.5, 1.5, 1.5, 1.5, 2.5] {
+                file.extend([frame, channel as f32].map(f32::to_le_bytes).as_flattened());
+            }
         }
         file.extend([3.0f32, 4.0].map(f32::to_le_bytes).as_flattened());
         file.extend(b"\x07\x08step\0\xEE");
@@ -163,7 +169,7 @@ mod tests {
         let clip = Spline::read(&file).unwrap();
         assert_eq!((clip.bones, clip.kind), (1, 2));
         let values: Vec<_> = clip.curves().map(|points| (points.len(), points.frame(0), points.value(0))).collect();
-        assert_eq!(values, core::array::from_fn::<_, CHANNELS, _>(|channel| (1, 1.5, channel as f32)));
+        assert_eq!(values, core::array::from_fn::<_, CHANNELS, _>(|channel| (5, 1.5, channel as f32)));
         let frames = [3.0f32, 4.0].map(f32::to_le_bytes);
         let lists: Vec<_> = clip.lists().collect();
         assert_eq!(lists, [Marks { frames: frames.as_flattened(), kinds: &[7, 8], name: b"step", kind: 1 }]);
@@ -181,10 +187,16 @@ mod tests {
         file.pop();
         file[HEAD + CHANNELS * CURVE_SLOT + 10] = 1;
         assert_eq!(Spline::read(&file).unwrap_err(), Broken::NoKind);
+        // the first curve's last point is before the others
+        let frame = HEAD + CHANNELS * CURVE_SLOT + LIST_SLOT + 4 + 4 * 8;
+        let was = file[frame..frame + 4].to_vec();
+        file[frame..frame + 4].copy_from_slice(&1.0f32.to_le_bytes());
+        assert_eq!(Spline::read(&file).unwrap_err(), Broken::GoesBack);
+        file[frame..frame + 4].copy_from_slice(&was);
         // a curve that says it has more points than there are bytes
         file[HEAD + CHANNELS * CURVE_SLOT + LIST_SLOT..][..4].fill(0xFF);
         assert_eq!(Spline::read(&file).unwrap_err(), Broken::Short);
         file[HEAD + CHANNELS * CURVE_SLOT + LIST_SLOT..][..4].fill(0);
-        assert_eq!(Spline::read(&file).unwrap_err(), Broken::NoPoints);
+        assert_eq!(Spline::read(&file).unwrap_err(), Broken::NoTime);
     }
 }

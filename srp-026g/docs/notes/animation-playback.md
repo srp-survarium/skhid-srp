@@ -102,7 +102,8 @@ the live object, retaining exact addresses for non-stack arguments.
 ## A3 boundary
 
 Since part A8 the whole cook is Rust, the calls below are inside of it, and the file is read as it
-lies on the disk (`animation-resources.md`). The layout of a cooked clip is still this one.
+lies on the disk (`animation-resources.md`). The layout below is the original's: ours is another
+since 2026-12-29 (there, "What a cooked clip is"), with the same knots and cubics in it.
 
 A cook runs on a resource thread. It calculates the allocation at 0x3AACF5
 and fills the same allocation at 0x3AAD55. The 0.26g contract covers all
