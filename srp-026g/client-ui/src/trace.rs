@@ -112,7 +112,7 @@ pub fn replay(action: ui_abi::ReplayAction) {
 }
 pub static RASTER: Event = Event::new("Screen rasterized");
 pub static REJECTED: Event = Event::new("Update rejected");
-pub static UNKNOWN: Event = Event::new("Unrecognized movie");
+pub static UNKNOWN: Event = Event::new("Movie refused, it has no Rust view");
 pub static NO_SAMPLE: Event = Event::new("Comparison unavailable");
 pub static REPAINT_MISMATCH: Event = Event::new("Partial redraw mismatch");
 pub static REDRAWS: Event = Event::new("Partial redraw matched fresh frame");

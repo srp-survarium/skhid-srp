@@ -116,7 +116,11 @@ pub(super) unsafe extern "C" fn create(
         let engine = *unsafe { engine.as_ref() }?;
         // SAFETY: name_len bytes in the original cook's resource name.
         let path = unsafe { std::slice::from_raw_parts(name, name_len as usize) };
-        let kind = Movie::from_path(path)?;
+        // An exclusive start ends here, any other loads the original movie.
+        let Some(kind) = Movie::from_path(path) else {
+            trace::UNKNOWN.record();
+            return None;
+        };
         if !super::room(kind) {
             return None;
         }
@@ -127,8 +131,7 @@ pub(super) unsafe extern "C" fn create(
             | Movie::Hud
             | Movie::MainMenu
             | Movie::ReplayPlayer
-            | Movie::PlayerIcons
-            | Movie::DebugAnimations => 2,
+            | Movie::PlayerIcons => 2,
         };
         // SAFETY: the length belongs to the pinned file of this name.
         let bytes = unsafe { std::slice::from_raw_parts(data, len as usize) };

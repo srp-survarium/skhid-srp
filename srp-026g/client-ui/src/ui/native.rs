@@ -73,7 +73,6 @@ pub(super) fn program(movie: Movie) -> Program {
         Movie::LobbyMenu => Panels(ui_panels::LOBBY_MENU),
         Movie::LoginMenu => Panels(ui_panels::LOGIN_MENU),
         Movie::MainMenu => Panels(ui_panels::MAIN_MENU),
-        Movie::DebugAnimations => Panels(ui_panels::DEBUG_ANIMATIONS),
         Movie::ReplayPlayer => Panels(ui_panels::REPLAY_PLAYER),
     }
 }

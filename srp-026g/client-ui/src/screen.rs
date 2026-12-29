@@ -813,11 +813,9 @@ impl Screen {
             Movie::LoginMenu => Control::AwaitingLogin,
             Movie::ReplayPlayer => Control::AwaitingReplay,
             Movie::Cursor => return Err(Error::Unavailable),
-            Movie::PlayerIcons
-            | Movie::DebugAnimations
-            | Movie::Hud
-            | Movie::MainMenu
-            | Movie::LobbyMenu => Control::Observe,
+            Movie::PlayerIcons | Movie::Hud | Movie::MainMenu | Movie::LobbyMenu => {
+                Control::Observe
+            }
         };
         let mount = if kind == Movie::PlayerIcons {
             Mount::copy(kind, bytes)?

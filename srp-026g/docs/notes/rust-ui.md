@@ -223,8 +223,8 @@ one of the modes in the local client's environment **before starting it**.
 | `all` | Try all supported layers, with the original handling game actions. |
 | `compare` | The original draws. Sample the same target with Rust in a private copy and compare RGB after each sampled original draw. |
 | `interactive` | Rust draws both cursors, login and replay controls. Each successfully displayed screen takes its own input and passes typed actions to the game. |
-| `standalone` | Try independent Rust instances for all eight movies. A refusal during loading leaves that movie with the original factory. Use on a disposable test client. |
-| `exclusive` | Start without the Scaleform system, heap, loader or D3D renderer. Every movie must open with Rust. Use only in an isolated test client. |
+| `standalone` | Try an independent Rust instance for every movie that has a Rust view. A refusal during loading leaves that movie with the original factory. Use on a disposable test client. |
+| `exclusive` | Start without the Scaleform system, heap, loader or D3D renderer. Every movie must open with Rust, so `-net_stats`, whose movie [has no view](native-ui/small-movies.md#debug_animations), ends the start. Use only in an isolated test client. |
 
 Set `SKHID_RUST_UI_TRACE=1` for `game/user/skhid-ui.log`. It counts lifecycle
 events at powers of two. An unsuccessful movie call can identify a public

@@ -335,6 +335,7 @@ until its simulation passes the same replays.
 | 2026-12-29 | The interface keeps its familiar look; how it works is made new | owner |
 | 2026-12-29 | A movie's screen takes only the calls the executable and our patches make. A function of the old movie that nothing calls is not ported | mine |
 | 2026-12-29 | A screen is proven against its converted panels frame by frame before they are deleted. Against Scaleform it is proven in the game, separately | mine |
+| 2026-12-29 | `debug_animations`, the tables of `-net_stats`, gets no screen and its panels are deleted. The one function that shows them needs 5.7 MiB of stack on a thread that has 2 MiB, so the game dies before a table is drawn ([evidence](notes/native-ui/small-movies.md#debug_animations)) | mine |
 
 ## Open decisions
 
