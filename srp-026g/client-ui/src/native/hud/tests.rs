@@ -5,9 +5,7 @@ use super::modes::tests::calls;
 use super::read::testing::numbers;
 use super::unwritten::{Unwritten, told};
 use crate::{Callbacks, Movie, Stage, Value, Viewport};
-use Unwritten::{
-    Chat, HeldParts, ModeLine, ModeMarks, ModeRows, ModeTabList, Notices, Requests,
-};
+use Unwritten::{Chat, HeldParts, ModeLine, ModeMarks, ModeRows, ModeTabList, Notices, Requests};
 use std::time::Duration;
 
 #[path = "../../../tests/support/mod.rs"]
@@ -114,14 +112,7 @@ fn another_match_ends_the_last_ones_mode_and_draws_every_part() {
     game.start(12.);
     let rows = || numbers(&[5.]);
     assert!(game.call("freeze_tag_rows", rows()).is_ok());
-    let every = [
-        ModeRows,
-        ModeMarks,
-        ModeTabList,
-        ModeLine,
-        Notices,
-        Chat,
-    ];
+    let every = [ModeRows, ModeMarks, ModeTabList, ModeLine, Notices, Chat];
     let reset = game.tell("reset", vec![]);
     assert!(game.call("freeze_tag_rows", rows()).is_err());
     for told in [reset, game.tell("set_game_type", numbers(&[12.]))] {
