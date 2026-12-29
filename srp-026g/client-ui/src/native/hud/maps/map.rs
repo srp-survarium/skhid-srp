@@ -53,8 +53,8 @@ impl Map {
         let part = |parent, name| scene.clip(parent, name).ok_or(Fault::Artwork);
         let field = part(art, "minimap")?;
         let ground = part(field, "map_ground")?;
-        // The art has it at some old map's place.
-        scene.place(ground, 0., 0.)?;
+        // Where a first match's ground lies until its first tick.
+        scene.place_y(ground, 0.)?;
         let room = part(field, "_players")?;
         // The art's own frames of it are an empty glow.
         scene.stop(room)?;

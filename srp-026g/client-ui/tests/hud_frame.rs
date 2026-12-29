@@ -219,13 +219,13 @@ impl Held {
 
 /// The frame's places read off the live movie, not off a picture: the
 /// parts that are not written yet have a place already, and their writers
-/// rely on it. A slot without its part has an empty box there.
+/// rely on it. A slot without its part has an empty box there. The corner
+/// map hangs by its round frame and draws further: `hud_map.rs` has it.
 #[test]
 fn every_part_hangs_where_the_movie_hung_it() {
     use Held::{Far, Middle, Near};
     let parts = [
         ("interface.shades", "hud_overlay", Near, Near),
-        ("interface.map", "minimap", Near, Far),
         ("interface.quick_slots", "quick_slots", Middle, Far),
         ("interface.player", "playerInfo", Far, Far),
         ("interface.tasks", "questList", Far, Near),

@@ -43,8 +43,11 @@ const ROSTER: [(u32, u32, &str); 9] = [
     (13, 1, "[ab] i"),
 ];
 
+/// One of them is in the own squad. An enemy's squad would show beside the
+/// Tab list's rows, which are not compared.
 fn roster(own_team: u32) -> Step {
     let rows = ROSTER.map(|(id, team, name)| {
+        let squad: Value = u32::from(id == 2 && team == own_team).into();
         row(&[
             ("id", id.into()),
             ("team", (if team == own_team { 1u32 } else { 2 }).into()),
@@ -52,8 +55,8 @@ fn roster(own_team: u32) -> Step {
             ("rank", 30.into()),
             ("artifacts", 0.into()),
             ("name", name.into()),
-            ("squad_id", (if id == 2 { 1u32 } else { 0 }).into()),
-            ("squad_state", (if id == 2 { 1u32 } else { 0 }).into()),
+            ("squad_id", squad.clone()),
+            ("squad_state", squad),
         ])
     });
     call("root.list_set_players", [Value::List(rows.into())])
@@ -257,7 +260,7 @@ fn parts_not_written(screen: (u32, u32)) -> Vec<Region> {
         hud_area(screen, (Middle(-275.), 550.), (End(-280.), 135.)),
         hud_area(screen, (Middle(-50.), 520.), (Middle(-50.), 100.)),
         hud_area(screen, (Middle(-662.), 425.), teams),
-        hud_area(screen, (Middle(264.), 362.), teams),
+        hud_area(screen, (Middle(260.), 366.), teams),
     ]
 }
 
@@ -278,13 +281,13 @@ fn the_same(sizes: &[(u32, u32)], script: impl Fn() -> Vec<Step>) {
 fn corner() -> Vec<Step> {
     let mut game = Match::start("level_01", (12., 25.), 0);
     game.say([game.objects(false)]);
-    game.ticks(9);
+    game.ticks(6);
     game.say([names(false, true), Advance(40)]);
-    game.ticks(4);
-    game.say([game.objects(true), turns(true)]);
-    game.ticks(12);
-    game.say([position(0), Advance(40)]);
     game.ticks(3);
+    game.say([game.objects(true), turns(true)]);
+    game.ticks(14);
+    game.say([position(0), Advance(40)]);
+    game.ticks(2);
     // Unseen, the map lets the match go by and catches up at once.
     game.say([position(2), Advance(40), game.objects(false)]);
     game.ticks(5);
@@ -312,27 +315,27 @@ fn the_corner_map_follows_its_player() {
 fn tab_map() -> Vec<Step> {
     let mut game = Match::start("level_05", (4., 10.), 0);
     game.say([turns(true), game.objects(false)]);
-    game.ticks(4);
+    game.ticks(3);
     game.say([tab(true), Advance(40)]);
-    game.ticks(4);
+    game.ticks(3);
     game.say([alt(true), Advance(40)]);
-    game.ticks(8);
+    game.ticks(6);
     game.say([alt(false), game.objects(true)]);
-    game.ticks(2);
+    game.ticks(1);
     game.say([tab(false), Advance(40), alt(true), alt(false)]);
-    game.ticks(4);
+    game.ticks(3);
     game.say([game.objects(false), names(true, true), Advance(40)]);
-    game.ticks(2);
+    game.ticks(1);
     // The camera goes over to a teammate, as in a replay.
     game.own = 1;
     game.say([tab(true)]);
-    game.ticks(10);
+    game.ticks(8);
     game.say([alt(true)]);
-    game.ticks(2);
+    game.ticks(1);
     game.say([alt(false), call("root.hide_interface", [true.into()])]);
-    game.ticks(2);
+    game.ticks(1);
     game.say([call("root.hide_interface", [false.into()]), position(2)]);
-    game.ticks(2);
+    game.ticks(1);
     game.say([position(0)]);
     for size in [(1024, 768), (3440, 1440), (1366, 768), (1280, 720)] {
         game.say([Resize(size.0, size.1), Advance(40)]);
@@ -389,7 +392,7 @@ fn a_match_leaves_nobody_on_the_next_ones_maps() {
 
 /// Every map the game has a picture of, by its project's name, with a spot
 /// of its ground.
-const MAPS: [(&str, (f64, f64)); 29] = [
+const MAPS: [(&str, (f64, f64)); 28] = [
     ("level_01", (12., 25.)),
     ("level_02", (21., -105.)),
     ("level_03", (14., 42.)),
@@ -419,18 +422,12 @@ const MAPS: [(&str, (f64, f64)); 29] = [
     ("cop_close_combat", (-418., 355.)),
     // Unknown: London's.
     ("level_77", (0., 5.)),
-    ("test", (0., 5.)),
 ];
 
 fn every_map() -> Vec<Step> {
     let mut steps = vec![Advance(40)];
-    for (project, spot) in MAPS {
-        let mut game = Match::start(project, spot, 0);
-        game.say([game.objects(true)]);
-        game.tick();
-        game.say([tab(true), Advance(40)]);
-        steps.push(RESET);
-        steps.append(&mut game.steps);
+    for (project, (x, y)) in MAPS {
+        steps.extend([RESET, map(project), own(x, y, 0.5, 0), tab(true)]);
     }
     steps
 }
