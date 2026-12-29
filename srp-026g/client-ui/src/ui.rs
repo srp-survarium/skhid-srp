@@ -45,8 +45,9 @@ pub use native::NodeView;
 #[cfg(test)]
 pub(crate) use native::Open;
 pub(crate) use native::{
-    Act, Canvas, Clip, Edited, Face, Height, Input, Item, Label, Lines, Moment, Pen, Point, Run,
-    Scene, Screen, Section, Selection, Stroke, Symbol, Then, Tint, Told, Touch, TweenStart,
+    Act, Canvas, Clip, Edited, Face, Glow, Height, Input, Item, Label, Letters, Lines, Moment, Pen,
+    Point, Run, Scene, Screen, Section, Selection, Stroke, Symbol, Then, Tint, Told, Touch,
+    TweenStart,
 };
 use store::{Body, Callback, Node, Replace, Store};
 

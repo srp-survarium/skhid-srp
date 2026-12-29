@@ -7,12 +7,18 @@ use crate::ui::text::{Edited, Face, Height, Lines, Selection};
 use swf::{DropShadowFilterFlags, Fixed8, Fixed16, GlowFilterFlags};
 
 mod art_space;
+mod bitmaps;
+mod captions;
 mod game;
+mod glow;
 mod input;
 mod layout;
 mod order;
+mod siblings;
 mod text;
 mod timeline;
+mod turn;
+pub(crate) use glow::Glow;
 pub(crate) use input::Point;
 pub(in crate::ui) use timeline::{FrameClock, Playing};
 pub(crate) use timeline::{Moment, Section, Then, TweenStart};
@@ -53,6 +59,17 @@ pub(crate) struct Area {
     pub y: f64,
     pub width: f64,
     pub height: f64,
+}
+
+impl From<Rect> for Area {
+    fn from(r: Rect) -> Self {
+        Self {
+            x: r.x,
+            y: r.y,
+            width: r.width,
+            height: r.height,
+        }
+    }
 }
 
 /// A node's own colour: the art's, or one colour over every pixel of it.
@@ -198,11 +215,7 @@ impl Scene<'_> {
 
     /// A bitmap symbol, smoothed when scaled.
     pub fn picture(&self, parent: Item, symbol: Symbol, name: &str) -> Reply<Item> {
-        let image = self.0.linked_image(symbol.0)?;
-        let bitmap = self
-            .0
-            .new_visual("Bitmap", &[image, self.0.text("auto"), Flag(true)])?;
-        self.adopt(parent, bitmap, name)
+        self.bitmap(parent, symbol, name, true)
     }
 
     /// Whether a picture's pixels are blended when it is scaled.
@@ -293,17 +306,13 @@ impl Scene<'_> {
 
     /// A soft light of one colour around the node.
     pub fn glow(&self, node: impl Into<Item>, rgb: u32, alpha: f64, blur: f64) -> Reply<()> {
-        let blur = Fixed16::from_f64(blur);
-        let glow = swf::GlowFilter {
-            color: swf::Color::from_rgb(rgb, (alpha * 255.) as u8),
-            blur_x: blur,
-            blur_y: blur,
-            strength: Fixed8::from_f64(2.),
-            flags: GlowFilterFlags::from_passes(1) | GlowFilterFlags::COMPOSITE_SOURCE,
+        let glow = Glow {
+            rgb,
+            alpha,
+            blur,
+            strength: 2.,
         };
-        self.0.update(node.into().0, |d| {
-            d.filters = vec![Filter::GlowFilter(Box::new(glow))];
-        })
+        self.surround(node, glow)
     }
 
     /// A black shadow straight below the node.
@@ -325,13 +334,9 @@ impl Scene<'_> {
 
     /// The node's box in another node's space, hidden or not.
     pub fn area_in(&self, node: impl Into<Item>, space: impl Into<Item>) -> Area {
-        let r = self.0.control_bounds(node.into().0, Some(space.into().0));
-        Area {
-            x: r.x,
-            y: r.y,
-            width: r.width,
-            height: r.height,
-        }
+        self.0
+            .control_bounds(node.into().0, Some(space.into().0))
+            .into()
     }
 
     pub fn stop(&self, clip: Clip) -> Reply<()> {

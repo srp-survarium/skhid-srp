@@ -43,6 +43,13 @@ pub(in crate::native::hud) enum Hang {
     /// By its measured box, hidden children counted. Placed again when the
     /// screen changes and at `Frame::reflow`, not when the box changes.
     Box { across: Align, down: Align },
+    /// As `Box`, by a size the part tells: it draws further than the box it
+    /// hangs by.
+    Sized {
+        across: Align,
+        down: Align,
+        size: (f64, f64),
+    },
     /// On the middle of the screen's middle pixel, drawn in screen pixels.
     MiddlePixel,
     /// The row of kits over the bottom edge.
@@ -70,6 +77,9 @@ impl Hang {
             Self::Screen => plain((0., 0.)),
             Self::Box { across, down } => {
                 plain((across.place(room.0, size.0), down.place(room.1, size.1)))
+            }
+            Self::Sized { across, down, size } => {
+                Self::Box { across, down }.pose(metrics, room, size)
             }
             Self::MiddlePixel => {
                 let middle = |pixels: f64| ((pixels / 2.).trunc() + 0.5) / metrics.scale;

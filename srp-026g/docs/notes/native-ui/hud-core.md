@@ -86,10 +86,14 @@ every 40 ms. Types are the sender's own: UInt, Int, Number, Bool, String.
 | `root.set_minimap_position` | UInt: 0 top, 1 bottom, 2 hidden | 0x233BE0 | Where the corner map is |
 | `root.set_minimap_props` | Object `map` String, the project's name | 0x2392B0 | Loads a map's picture on both maps |
 | `root.set_rotable` | Bool | 0x239BF0, at a map and when the setting changed | Whether the corner map turns |
-| `root.update_local_player` | Number x, Number y, Number radians, UInt team | 0x239A30, each tick | The arrow, the corner map's ground, the hit marks' turn. The team is 0, 1, or 2 for a viewer without a player |
+| `root.update_local_player` | Number x, Number y, Number radians, UInt team | 0x239A30, each tick | The arrow, the corner map's ground, the hit marks' turn. The team is 0 or 1. The code has a 2 for no player, but returns before it without one (0x239A59) |
 | `root.update_players` | Array of Object `player_id` UInt, `team` UInt, `player_pos_x`, `player_pos_y`, `player_rotation_in_rad` Number, `is_local_player`, `is_carrying_item`, `is_squad_player` Bool | 0x239420, each tick | The players' dots, only those listed |
-| `root.update_objects` | Array of Object `id` UInt, `type` String, `pos_x`, `pos_y` Number | 0x238530 | The objects: `base`, `base_highlighted`, `base_enemy`, `artifact`, `battery_spawn`, `resupply` |
+| `root.update_objects` | Array of Object `id` UInt, `type` String, `pos_x`, `pos_y` Number | 0x238530, when the hud's state changed | The objects: `base`, `base_highlighted`, `base_enemy`, `artifact`, `battery_spawn`, `resupply` |
 | `root.show_map_names` | Bool | patch 82, at each change of Alt | Names on the Tab map |
+
+In one tick (0x23B477 to 0x23B49F) the game sends the objects, `set_rotable`, the
+own player, then the players. Before the own player is in the world (a late
+join) only the players come.
 
 ### The Tab list and its menu
 
@@ -422,6 +426,11 @@ One corner map and one in the Tab list, the same class.
   square of 460 by the picture's part that is not black. Names are 13 points,
   white, an enemy's red, with a dark edge. A map that is not shown keeps only
   the last players and the last own place and draws them when it shows.
+- **What the art hides:** `sizeBitmap` is a black of alpha 1/255 that the script
+  stretches to 1725 units, so with a map loaded it lies over most of the
+  screen's left half. `compass_border` and `PlayerLocal` have no picture, nor
+  has the glow in `_players`. The Tab map has no `sizeBitmap`. The map's bitmap
+  is drawn without smoothing.
 - **Dead:** the types `flag` and `container`; a player's `type` (the game
   never sends it, so the class icons' other frames never show); the player's
   own direction; `playerX`, `playerY`, `changeObject`, `angle_diff`.
@@ -661,7 +670,10 @@ call when it changes (`Scene::window_size`, `Screen::resize`), a field written b
 the game (`Screen::set`), a node's measured size, two scales, order among its
 siblings, a clip played from a frame and its frame now
 (`ui/display/scene/layout.rs`, `order.rs`, `timeline.rs`). The queries are
-calls that answer. Tweens, waits, anchors and a clip that plays a label's
+calls that answer. Since HC6: a node's turn, a bitmap's size and the box of its
+pixels that are not black, a bitmap without smoothing, a text in the letters of
+an art label, a glow of any strength, the box of a node's siblings (`turn.rs`,
+`bitmaps.rs`, `captions.rs`, `glow.rs`, `siblings.rs`). Tweens, waits, anchors and a clip that plays a label's
 frames to their end are shared by all screens
 ([how to use them](../native-ui.md#motion-waiting-and-layout)).
 
@@ -678,11 +690,9 @@ What they do not have yet and these parts need:
 
 - the chat's binding: `View::dispatch` refuses `Request::Connect` and
   `Request::Observe` to a screen;
-- blend groups; a node's rotation; several filters; colour multiplied, not only
-  replaced;
-- a text's line breaks; size, alignment and leading; runs of styles; a text made in an art label's font;
-- a part of a bitmap, a bitmap's own size, a grey copy, the box of its pixels
-  that are not black;
+- blend groups; several filters; colour multiplied, not only replaced;
+- a text's line breaks; size, alignment and leading; runs of styles;
+- a part of a bitmap, a grey copy;
 - gradients in `Pen`.
 
 ## Building a part into the frame
@@ -690,8 +700,8 @@ What they do not have yet and these parts need:
 Since HC1 and HC2 the screen exists beside the panels
 (`client-ui/src/native/hud.rs`, `Program::InWork`): players see the panels, a
 test opens both. It parses every call of this note and of the modes', keeps the
-state of the match's mode, draws the corner shades and the fps line, and has a
-place for every part. `hud/unwritten.rs` lists what is missing.
+state of the match's mode, draws the corner shades, the fps line and the two
+maps, and has a place for every part. `hud/unwritten.rs` lists what is missing.
 
 - **Its file** is there with its messages: `hud/<part>.rs` (`player`, `weapon`,
   `crosshair`, `effects`, `quick_slots`, `maps`, `tab_list`, `row_menu`,
@@ -736,8 +746,12 @@ place for every part. `hud/unwritten.rs` lists what is missing.
   tasks), `raise(scene, slot)` for the warning and the short message.
 - **The box:** the frame measures the slot's group, hidden children counted, as
   the movie measured the part. A part whose class said another width than it
-  draws (`CombatLogList.as`, `Minimap.as`, `Chat.as` override it) puts an empty
-  box of that size in its group or hangs itself.
+  draws (`CombatLogList.as`, `Minimap.as`, `Chat.as` override it) hangs its slot
+  with `Hang::Sized`, as the corner map does.
+- **The Tab slot** has three parts. Its art, `SrvPlayerList`, is made once
+  (`tab_list::Art`): the map's clip goes to `maps.rs`, the teams' is hidden until
+  HC7 and counts in the box. Its transparent ground (character 802) is larger
+  than both, so the slot does not move with what they draw.
 - **When the movie moves things:** its layout places every part again at each
   reflow, whoever asked, and nothing between. Ask where the movie asked, or a
   part that grew jumps a frame early.
@@ -877,14 +891,29 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
    the order; `is_artefact` is a number; a cell's glow plays only for the same
    item; the grey icon stays in some states after the cooldown for the ids
    named in `QuickItemRenderer.as` 385.
-6. **HC6, the maps.** 1,600 / 900. One map type, corner or Tab, with a typed
-   list of marks that HM5 adds to. Map pictures and frames as one table.
-   Depends on HC2, a bitmap's box. Compare: three maps, the corner map at its
-   three places, turning, players of all kinds with and without names, a held
-   map; region 40, 0, 280, 1080 and the Tab map inside 280, 90, 1360, 800.
-   Could go wrong: the turn is cut to whole degrees; an object is placed
-   before and after the edge rule; a picture's part that is not black must be
-   found once, not each frame; the picture must be shared by the two maps.
+6. **HC6, the maps.** Written: `hud/maps.rs` with `ground` (metres, pixels, the
+   table of pictures and frames), `map` (one map, corner or Tab), `player` (the
+   dots and names) and `crowd` (what stands on a map by the game's last list).
+   Planned as 1,600 / 900. Proof
+   ([hud_map.rs](../../../client-ui/tests/hud_map.rs), 2026-12-29): 1,229 frames
+   equal to the panels' byte for byte, over the whole screen but the boxes of
+   the feed, the chat, the prompt and the Tab list's two columns, at 1280 x 720,
+   1920 x 1080 and 2560 x 1080: a match on the corner map, still and turning
+   once round, at its three places, with names, under the hide key; the Tab map
+   let go by and caught up, names by the setting and by Alt, the view going over
+   to a teammate, eight resizes; a match joined late, a reset with everything
+   open and the next match in the other team. Every map's picture in its frame
+   at 1920 x 1080. Six breaks were each caught: an object past the edge, dots
+   that turn with the ground, a map that does not catch up, objects left by a
+   match, one map a metre off, an enemy's name in white. Not compared: the part
+   of the Tab map under the prompt's box, until HC10. Not proven: anything in a
+   game.
+   For HM5: a mode's own list is one more `Crowd` in `Map`, settled beside the
+   objects (`Pixel::kept_inside` is the edge rule). Who has a dot, and as what,
+   is `Seen::dots` and `Dot::of` alone: Faction Wars filters there. A ring or a
+   red mark goes into an `Icon`'s node, and the name stands over it when it is
+   written anew (`Scene::area_beside`). The own player has no icon: their ring
+   goes on `Map::arrow`. For HC7: `tab_list::Art::teams`.
 7. **HC7, the Tab list.** 1,350 / 800. Rows, order, squads, names only, the
    team names, the pointer on a row. HM6 adds the rankings. Depends on HC2,
    HC6 (its map), the fixed list, cut text. Compare: twenty players,

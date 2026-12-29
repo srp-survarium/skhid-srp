@@ -1,8 +1,10 @@
 //! The Tab list. Not written: HC7.
 #![forbid(unsafe_code)]
+use super::frame::{Frame, Slot};
 use super::ids::{Place, Side};
 use super::read::{Row as Fields, byte, exactly, flag, int, list, text, uint};
 use crate::Value;
+use crate::ui::{Clip, Scene};
 use std::num::NonZeroU8;
 use ui_model::{Fault, Reply};
 
@@ -38,6 +40,28 @@ pub(super) enum Message {
     },
     /// Tab went down or up. The frame shows and hides the list.
     Show(bool),
+}
+
+/// The art of what Tab shows: the teams' rows and the map between them,
+/// which is `maps.rs`'s.
+pub(super) struct Art {
+    pub teams: Clip,
+    pub map: Clip,
+}
+
+impl Art {
+    pub fn new(scene: &Scene<'_>, frame: &Frame) -> Reply<Self> {
+        let symbol = scene.symbol("SrvPlayerList")?;
+        let art = scene.spawn(frame.slot(Slot::TabList), symbol, "art")?;
+        let part = |name| scene.clip(art, name).ok_or(Fault::Artwork);
+        let art = Self {
+            teams: part("players")?,
+            map: part("minimap")?,
+        };
+        // Hidden, it still counts in the box the slot hangs by.
+        scene.show(art.teams, false)?;
+        Ok(art)
+    }
 }
 
 fn player(value: &Value) -> Reply<Player> {
