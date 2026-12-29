@@ -19,6 +19,10 @@ impl Moment {
         self.0.saturating_sub(earlier.0)
     }
 
+    pub fn after(self, millis: u64) -> Self {
+        Self(self.0.saturating_add(millis))
+    }
+
     pub fn millis(self) -> f64 {
         self.0 as f64
     }

@@ -1,11 +1,13 @@
 //! Research: the units both teams take.
-use super::values::{Goal, Millis, Moment, goal};
+use super::values::{Goal, Millis, goal};
 use crate::Value;
 use crate::native::hud::{
     ids::Team,
     maps::Spot,
     read::{at_most, bit, number, uint},
 };
+use crate::native::motion::Pulse;
+use crate::ui::Moment;
 use ui_model::{Fault, Reply};
 
 const MOST_UNITS: usize = 3;
@@ -151,14 +153,13 @@ pub(crate) enum Alarm {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Alert {
     pub alarm: Alarm,
-    since: Moment,
+    pulse: Pulse,
 }
 
 impl Alert {
     /// 1 at its start, 0 half a pulse later.
     pub fn alpha(self, now: Moment) -> f64 {
-        let phase = f64::from(now.since(self.since).get() % PULSE) / f64::from(PULSE);
-        (1. - phase * 2.).abs()
+        self.pulse.alpha(now)
     }
 }
 
@@ -182,7 +183,10 @@ impl Research {
                 Some(
                     running(i)
                         .filter(|alert| alert.alarm == alarm)
-                        .unwrap_or(Alert { alarm, since: now }),
+                        .unwrap_or(Alert {
+                            alarm,
+                            pulse: Pulse::new(now, PULSE),
+                        }),
                 )
             })
             .collect();

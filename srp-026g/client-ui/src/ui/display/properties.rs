@@ -18,6 +18,7 @@ impl Display {
 }
 
 impl Display {
+    /// Its place in its parent, a text field's by the corner of its box.
     pub(super) fn position(&self, fonts: &text::Fonts) -> (f64, f64) {
         let (x, y) = self.field_origin(fonts);
         let m = self.pose.matrix();
@@ -82,13 +83,15 @@ impl View {
                 self.visual(id, |n| n.color.a_multiply.to_f64())
                     .unwrap_or_default(),
             ),
-            "x" | "y" | "scaleX" | "scaleY" | "rotation" => {
-                let (pose, (x, y)) = self
-                    .visual(id, |n| (n.pose, n.position(&self.art.fonts)))
+            "x" | "y" => {
+                let (x, y) = self
+                    .visual(id, |n| n.position(&self.art.fonts))
                     .ok_or(Fault::Target)?;
+                Number(if key == "x" { x } else { y })
+            }
+            "scaleX" | "scaleY" | "rotation" => {
+                let pose = self.visual(id, |n| n.pose).ok_or(Fault::Target)?;
                 Number(match key {
-                    "x" => x,
-                    "y" => y,
                     "scaleX" => pose.scale().0,
                     "scaleY" => pose.scale().1,
                     _ => pose.degrees(),

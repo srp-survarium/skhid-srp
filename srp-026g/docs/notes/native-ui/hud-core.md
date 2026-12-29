@@ -5,7 +5,7 @@ the quick slots, the two maps, the Tab list, the chat, the kill feed, the
 prompts, the kits, the tasks, the death view and the screen effects. Read
 2026-12-29 from the ActionScript, the converted panels, the 0.26g executable
 (addresses are its VAs, base 0x10000), the patches and the art of
-`flash_movies/hud.swf` in revision 116. Nothing was run then. HC1 and HC2 are
+`flash_movies/hud.swf` in revision 116. Nothing was run then. HC1, HC2 and HC4 are
 written since, and what they found is corrected here.
 
 **The boundary.** [hud-modes](hud-modes.md) has what depends on the game mode:
@@ -50,16 +50,16 @@ every 40 ms. Types are the sender's own: UInt, Int, Number, Bool, String.
 
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
-| `root.set_body_part_hp` | UInt part 1..6, Number health 0..1, Number break point | 0x2370E0, each tick for a changed part | The part's colour on the body |
+| `root.set_body_part_hp` | UInt part 1..6, Number health 0..1, Number break point | 0x2370E0: all six at first, then each tick a part whose share or break point changed by more than a hundredth | The part's colour on the body |
 | `root.reset_damage_indicator` | none | `on_player_killed` 0x237D28, `clear_player` 0x23B59D | The hit marks go. The body keeps its colours |
 | `root.hit_player` | Number direction in radians, Number amount | 0x2372F0, on a hit's world event | A red mark round the centre, from that side. The amount is a constant and not used |
 | `root.show_stamina` | Bool | 0x23A1A0, with `show_slots` | The stamina bar |
-| `root.set_stamina` | Number 0..1 | 0x23C340 | Its length. It flashes when it falls |
-| `root.update_current_player_weapon_stats` | Array of Object `icon` UInt, `name` String, `count` UInt; UInt active ammo; UInt fire mode frame; Bool shown; UInt rounds; Bool crosshair shown; Number crosshair size; UInt selected ammo | 0x23B820, each tick when any of it changed, so every tick while the crosshair moves | Ammunition and crosshair together |
+| `root.set_stamina` | Number 0..1 | 0x23C340, at each change | Its length. It flashes when it falls |
+| `root.update_current_player_weapon_stats` | Array of Object `icon` UInt, `name` String, `count` UInt; UInt active ammo; UInt fire mode; Bool shown; UInt rounds; Bool crosshair shown; Number crosshair size; UInt selected ammo | 0x23B820, each tick when any of it changed, so every tick while the crosshair moves. `weapon::draw` fills it (0x245022): at most 16 kinds; the fire mode is the entry of `fire_queue_types` as a byte, so 255 for automatic, and 0 without a weapon; the rounds are 0 while the active kind is not the selected one; shown is the player alive | Ammunition and crosshair together |
 | `root.crosshair_enemy_hit` | Number 0..1, UInt ms (200), Bool killed, Bool debug (always false) | `draw_damage_collector` 0x23838C, `crosshair_enemy_hit_killed` 0x23D032 (value 1). Patches 167 and 191 decide when | The hit marker |
-| `root.srp_hold_charge` | 2 UInt: cell 0..5 or 6 for the crosshair; 0 none, 1..999 filling, 1000 fired | patch 258, while a key with a hold is down | The charge on a quick cell or round the crosshair |
-| `root.add_effect` | UInt effect 0..4, UInt priority | 0x23C100, the hud effect presenter | 0 pain, 1 to 3 blood drips, 4 grenade |
-| `root.update_effect` | UInt effect, Number | 0x23C1F0 | Strength 0..1 for 0 and 4, a frame number for 1 to 3 |
+| `root.srp_hold_charge` | 2 UInt: cell 0..5 or 6 for the crosshair; 0 none, 1..999 filling, 1000 fired | patch 258, while a key with a hold is down | The charge on a quick cell, or round the crosshair, also for a cell without an item |
+| `root.add_effect` | UInt effect 0..4, UInt priority, a byte: 2 the grenade, 1 blood, 0 pain in the game's data | 0x23C100, the hud effect presenter: at an effect's start (0x2A98DA), with `update_effect` 0 after it, and for one a corrected world brings back (0x2A9A86), without | 0 pain, 1 to 3 blood drips, 4 grenade. A start comes also while the effect runs |
+| `root.update_effect` | UInt effect, Number | 0x23C1F0, each tick of the world while it runs | Strength 0..1 for 0 and 4, a frame number with a fraction, 0 to 110, for 1 to 3 |
 | `root.remove_effect` | UInt effect | 0x23C2E0 | |
 | `root.set_dead_black` | Bool | patch 196, at a change | The view black while dead |
 
@@ -295,10 +295,12 @@ and a short message come above the kits each time they are told.
   40 frames); `DirectionHitMark`, 49 frames.
 - **Behaviour:** a part is one colour, red 255, green min(180, 180 x health /
   break point), alpha 0.5 below the break point and 0.5 x (1 - health) / (1 -
-  break point) above. The body shows while any part is below 1. A hit mark
+  break point) above. The body shows while any part is below 1. The flash
+  starts at its second frame and is over before its last. A hit mark
   sits 230 units from the centre at its direction, turned to it, and moves
   round as the player turns: its place is the direction at the hit, plus the
-  turn at the hit, less the turn now. It ends after its 49 frames.
+  turn at the hit, less the turn now. It ends before its 49th frame, which is
+  empty. A resize does not move it, the next turn does.
 - **Dead:** `radInd`, `toxInd`, `bleedInd`, `tempTx`; `crit`, `heal`,
   `showCrit`, `hideCrit`; the whole picture of `SrvDamageIndicator` (its
   `BloodEffect` is hidden at the start and stays so), so only the marks and
@@ -318,9 +320,15 @@ and a short message come above the kits each time they are told.
   alpha 0.4 before it; a tab an ammunition kind, laid out from x 234 leftward
   2 apart. The chosen kind opens in 200 ms then 300 ms (width 15, then the
   text's width + 37), the others close in 300 ms then 200 ms (to 15 x 23, the
-  icon at 0.8), both easing out by a square. The tabs' places follow their
-  widths only when the game sends the state again. The fire mode is a frame;
-  frame 2, two rounds, is drawn by code.
+  icon at 0.8), both easing out by a square, each from where the tab is. A
+  chosen kind with another name opens again. The tabs' places follow their
+  widths only when the game sends the state again. The fire mode is a frame:
+  1, 2, 3 or 4 rounds, and the fifth for any more, which is what automatic
+  fire's 255 comes to; frame 2, two rounds, is drawn by code. The mark stands
+  left of the tabs by the longest name. Every motion counts from the movie's
+  frame before the call, but the movie's very first tween from the call.
+- **In the art:** `ResAmmo` has two fields named `textField` in one place. One
+  stays a space.
 - **Dead:** `primIndicator`, `setIndicator`, `secIndicator`,
   `statminaProgress` here (never placed by the art).
 
@@ -339,11 +347,14 @@ and a short message come above the kits each time they are told.
   frames).
 - **Behaviour:** the spread's frame is ceil(500 x min(size, m) / m), m =
   25.390625. A hit shows ceil(3 x value) parts for the given time, then fades
-  over 20 frames. A kill's outermost part is on its second frame, and hits
-  after it show nothing until the fade ends or another kill. The setting may
-  keep kills only, or none; a change of it clears the marker. A held key fills
-  a cell's frame and top bar, or a ring of radius 15, from 30 % to full; a
-  fired one flashes 12 frames.
+  over 20 frames; a value above 1 shows three. A kill's outermost part is on its
+  second frame, and hits after it show nothing until the fade ends or another
+  kill; a match's start leaves it too. The setting may keep kills only, or none;
+  a change of it clears the marker, a kill's too. A held key fills a cell's frame
+  and top bar, or a ring of radius 15, from 30 % to full; a fired one flashes 12
+  frames, which a word of no charge does not end. A cell without an item leaves
+  its charge to the ring; one with an item keeps it also while the quick slots
+  are hidden.
 - **Dead:** `hitEnemy`, `resetVideoOptions`, the debug number (`HitText`):
   the game always sends debug false.
 
@@ -361,14 +372,19 @@ and a short message come above the kits each time they are told.
 - **Behaviour:** ordered by priority, the highest at the back. Pain and drips
   multiply the scene; the grenade's mud multiplies and its flare adds (the
   art's own blend modes). The four pain layers come in one after another as
-  the strength passes 0, 0.25, 0.5 and 0.75. The death view runs over the
+  the strength passes 0, 0.25, 0.5 and 0.75. Until its first value an effect is
+  as the art has it: at full strength, a drop running by itself. A match's start
+  leaves the effects. The death view runs over the
   countdown's text: a wash of 0x161616 to 0.6, a vignette that narrows, three
   dims; it waits when a second's tick is late by 1100 ms.
   `set_dead_black` is opaque black over it.
 - **What the host needs:** `client-ui/src/render/effects.rs` takes the effects
   out of the frame as planes of the scene. They must be the first things
   drawn, each in a multiply or add group; a bitmap with only an alpha keeps
-  its own small plane, anything else is drawn to one of the whole screen.
+  its own small plane, anything else is drawn to one of the whole screen. The
+  screen gives it the same: `Slot::Effects` is the bottom of the first layer,
+  the root has nothing under its layers, and `Scene::multiply` makes a node such
+  a group.
 
 ### Quick slots
 
@@ -673,8 +689,12 @@ siblings, a clip played from a frame and its frame now
 calls that answer. Since HC6: a node's turn, a bitmap's size and the box of its
 pixels that are not black, a bitmap without smoothing, a text in the letters of
 an art label, a glow of any strength, the box of a node's siblings (`turn.rs`,
-`bitmaps.rs`, `captions.rs`, `glow.rs`, `siblings.rs`). Tweens, waits, anchors and a clip that plays a label's
-frames to their end are shared by all screens
+`bitmaps.rs`, `captions.rs`, `glow.rs`, `siblings.rs`). Since HC3: the window's
+middle in a node's units (`layout.rs`), the art's unnamed pieces on a frame
+(`pieces.rs`), an art label's look kept for later text (`captions.rs`). Since
+HC4: a node that multiplies what is under it, and in `Pen` a rectangle and two
+gradients (`blend.rs`, `fills.rs`). Tweens, waits, anchors and a clip that plays
+a label's frames to their end are shared by all screens
 ([how to use them](../native-ui.md#motion-waiting-and-layout)).
 
 Since the login they have the pointer over typed targets, keys, letters and
@@ -682,26 +702,23 @@ editing commands (`Screen::input`, `Scene::pick`), actions for the game with
 their answer and what it told meanwhile (`Scene::ask`), the places for
 `Stage::controls` (`Screen::controls`), a text's measured size and lines
 (`Scene::text_size`, `Scene::lines`) and the text input
-([the parts](../native-ui.md#the-screens-parts)). `hud/request.rs` was written
-before them: it is to go with `Unwritten::Requests`, and its sound into
-`native/game.rs`.
+([the parts](../native-ui.md#the-screens-parts)).
 
 What they do not have yet and these parts need:
 
 - the chat's binding: `View::dispatch` refuses `Request::Connect` and
   `Request::Observe` to a screen;
-- blend groups; several filters; colour multiplied, not only replaced;
+- several filters; colour multiplied, not only replaced;
 - a text's line breaks; size, alignment and leading; runs of styles;
-- a part of a bitmap, a grey copy;
-- gradients in `Pen`.
+- a part of a bitmap, a grey copy.
 
 ## Building a part into the frame
 
 Since HC1 and HC2 the screen exists beside the panels
 (`client-ui/src/native/hud.rs`, `Program::InWork`): players see the panels, a
 test opens both. It parses every call of this note and of the modes', keeps the
-state of the match's mode, draws the corner shades, the fps line and the two
-maps, and has a place for every part. `hud/unwritten.rs` lists what is missing.
+state of the match's mode, draws what is written, and has a
+place for every part. `hud/unwritten.rs` lists what is missing.
 
 - **Its file** is there with its messages: `hud/<part>.rs` (`player`, `weapon`,
   `crosshair`, `effects`, `quick_slots`, `maps`, `tab_list`, `row_menu`,
@@ -716,7 +733,8 @@ maps, and has a place for every part. `hud/unwritten.rs` lists what is missing.
   `handle`, where `Unwritten::X.take(message)` stands now. The other
   `Unwritten::X.take(..)` lines are the calls of other parts it reacts to (a
   charge on a quick cell, the maps' turn for the hit marks). Then its row in
-  `unwritten.rs` goes.
+  `unwritten.rs` goes. `open` hangs every slot again once the parts are in:
+  the frame hung them empty.
 - **What a mode shows of it:** the screen owns the modes' state (`Modes`,
   `hud/modes.rs`), and `Hud::step` alone changes it: at `root.reset`, at each of
   the modes' calls, when the texts came, and at each frame of the movie before
@@ -760,7 +778,16 @@ maps, and has a place for every part. `hud/unwritten.rs` lists what is missing.
   `|screen| vec![hud_area(screen, (End(-380.), 380.), (End(-360.), 360.))]`.
   `compare::around(screen, &holes)` is the whole screen but the boxes of parts
   not written. Start the script with an `Advance`: the movie lays its parts out
-  at its first frame only, and the screen at once.
+  at its first frame only, and the screen at once. The planes for the scene
+  (`Frame::effects`) are compared at every step, whatever the region.
+- **What lies over it:** the use prompt covers the middle of the screen, the chat
+  and the feed their boxes. Where a part is compared there and they are not
+  written, `compare::against_panels_without(.., &["contextInfo"], ..)` keeps such
+  panels off the movie's picture.
+- **Its test's clock:** the movie's tweens subtract seconds in floating point,
+  so a motion caught at exactly half can be a twentieth of a unit off. Step by
+  37 ms, not 40, and let a tween outside the region be the movie's first
+  (`tests/hud_body.rs`, `opened`).
 - **What is never empty:** the art of the feed, the chat and the use prompt
   fills their boxes with a black of hardly any alpha, also without a word in
   them. Spawn the art's symbol, or every pixel there is one level off. The boxes
@@ -866,25 +893,61 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
    corners with nothing else shown. Could go wrong: a part's box counts hidden
    children and children off its picture; the fps line is in screen pixels
    while its parent is scaled.
-3. **HC3, body, stamina, hits, ammunition.** 1,050 / 750. Depends on HC2, the
-   tween, a colour with alpha, clip playback. Compare: each part of the body
-   over its range, hits while turning, three ammunition kinds switched in the
-   middle of a tween, the fire modes; region 1540, 720, 380, 360 and, for
-   hits, 540, 120, 840, 840. Could go wrong: a break point of 1 divides by
-   zero in the movie; the tabs move only when the state is sent again; the
-   whole block is placed by its box, which the tabs' widths change.
-4. **HC4, crosshair, held keys, effects, the death view.** 1,000 / 750.
-   Depends on HC2, blend groups, gradients, clip playback. Compare: spread
-   over its range, hits, a kill then hits, each marker setting, the ring; the
-   effects through `scene_effects`' script and `Frame::effects`; the death
-   view with ticks on time, late and gone; region 860, 440, 200, 200, and the
-   whole screen. Could go wrong: an effect that is not drawn first stays in
-   the interface's picture, and one that is not a plain bitmap costs a plane
-   of the whole screen; the crosshair stands on the middle of a pixel; the
-   kill's hold ends with the fade's last frame.
+3. **HC3, body, stamina, hits, ammunition.** Written: `hud/player.rs` with
+   `body`, `stamina` and `hits`, `hud/weapon.rs` with `tabs`. One symbol of the
+   art holds the body, the stamina and the ammunition: the player's part makes
+   it, the ammunition takes its clip of it. Proof
+   ([hud_body.rs](../../../client-ui/tests/hud_body.rs), 2026-12-29): 3,354
+   frames equal to the panels' byte for byte at 1280 x 720, 1920 x 1080 and
+   2560 x 1080, 3,141 of them with something drawn, over the block at the
+   bottom right and the ring of the marks without the boxes of the prompt and
+   the chat: every part of the body over its range, falls that flash to their
+   end and falls in the middle of a flash, hits from every side to their end
+   while the player turns, tabs chosen in the middle of a motion, with the
+   game's word each other frame and without one, every fire mode, other weapons
+   with fewer and more kinds, the hide key, a death, a match's start and
+   resizes in the middle of all of them. Seven breaks were each caught. Not
+   proven: anything in a game, and what the frames leave out: the four
+   differences in the [engine plan](../../PLAN-RUST-ENGINE.md#differences).
+   Planned as 1,050 / 750. Went otherwise than planned: a break point of 1
+   divides by zero in the movie only for a whole part, which shows nothing
+   either way; the block's box is the art's own unless the tabs are wider than
+   234 together, which with three kinds takes a name wider than 163.
+4. **HC4, crosshair, held keys, effects, the death view.** Written:
+   `hud/crosshair.rs` with `marker.rs` and `charge.rs`, `hud/effects.rs` with
+   `overlay.rs` and `death_view.rs`. The marker is clear, held or fading, a hit's
+   or a kill's; a charge is none, filling or a flash; an effect lives from its
+   start to its end as one overlay, bottom to top; the death view is a countdown
+   with its last number, and the black over it. Proof
+   ([hud_sight.rs](../../../client-ui/tests/hud_sight.rs), 2026-12-29): 6,291
+   frames equal to the panels' byte for byte at 1280 x 720, 1920 x 1080 and
+   2560 x 1080, and all 6,378 planes they hand to the scene: 13 spreads, a
+   marker's whole life at seven strengths, hits and kills over each other, each
+   change of the setting, the ring filling, let go and flashing, every effect by
+   its key frames, all five in three orders, effects without a value, two deaths,
+   a late number, the black, the hide key, a mode's hold, resizes and matches'
+   starts. Breaks, each caught by its own test: hits written
+   over a kill, the priorities turned round, a flash ended by a word of no charge, a
+   spread cut instead of rounded up, a drop a frame on, 200 ms more patience.
+   Not proven: anything in a game; a charge on a cell, which is HC5's.
+   Found on the way: a hit left the outline of its marker on the screen, because
+   the painter forgot a picture's fading at edges that cut a pixel
+   (`Target::fade`, `render/target.rs`).
+   Planned as 1,000 / 750. Depends on HC2, blend groups, gradients, clip playback.
+   Compare: spread over its range, hits, a kill then hits, each marker setting,
+   the ring; the effects through `scene_effects`' script and `Frame::effects`; the
+   death view with ticks on time, late and gone; the lines reach 270 screen
+   pixels from the middle, and the whole screen. Could go wrong: an effect that is
+   not drawn first stays in the interface's picture, and one that is not a plain
+   bitmap costs a plane of the whole screen; the crosshair stands on the middle of
+   a pixel; the kill's hold ends with the fade's last frame.
 5. **HC5, quick slots.** 1,450 / 900. The cell, its state from the game's row
    and the activity as one enum, the icon table and sheet, the pie, the hold
-   on a cell. Depends on HC2, icon sheet, fit a text, multiplied colour.
+   on a cell. The hold's state is written: `crosshair::charge::Fill`, told
+   `charge.on(Spot::Cell(cell))`, with what to draw in `look()`. `Hud::handle`
+   asks the quick slots whether they have the cell, where
+   `Unwritten::QuickSlots.has(cell)` stands now. Depends on HC2, icon sheet, fit
+   a text, multiplied colour.
    Compare: `fill_slot` and `set_quick_slot_activity` in both orders, every
    phase, a worn artefact's switch, seven cells, "Hold <key>"; region 600, 940,
    720, 140. Could go wrong: a cell's place is the game's slot, its position

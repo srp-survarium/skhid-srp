@@ -6,7 +6,7 @@ use crate::Value;
 use crate::native::hud::{ids::Place, read::testing::numbers};
 
 pub(super) fn ms(at: u64) -> Moment {
-    Moment::at(Duration::from_millis(at))
+    Moment::at(at)
 }
 
 const PLAY: [f64; 7] = [0., 0., 0., 0., 4000., 0., 0.];
@@ -33,7 +33,7 @@ impl Game {
     }
 
     fn step(&mut self, event: Event) -> Reply<Vec<Effect>> {
-        self.modes.step(event, Duration::from_millis(self.at))
+        self.modes.step(event, ms(self.at))
     }
 
     fn call(&mut self, path: &str, args: &[Value]) -> Reply<Vec<Effect>> {
@@ -151,7 +151,7 @@ fn nothing_of_a_mode_is_left_in_the_next_match_of_it() {
             "{mode}"
         );
         assert_eq!((game.modes.mode(), game.modes.bar()), (None, None));
-        assert_eq!(game.modes.black(Duration::ZERO), 0.);
+        assert_eq!(game.modes.black(ms(0)), 0.);
         game.start(mode);
         assert_eq!(game.modes.mode(), fresh.modes.mode(), "{mode}");
     }
@@ -282,24 +282,23 @@ fn a_solo_mode_has_the_time_alone_and_one_ranking() {
 
 #[test]
 fn the_rounds_black_runs_by_the_clock_only_where_the_game_tells_it_seldom() {
-    let at = Duration::from_millis;
     let mut game = Game::new();
     game.start(13);
     let fade = [(4, 7.), (5, 1000.), (6, 1000.), (21, 0.), (22, 0.)];
     game.tell("artefact_hunt_update", &hunt(&fade));
-    assert_eq!(game.modes.black(at(500)), 0.5);
+    assert_eq!(game.modes.black(ms(500)), 0.5);
 
     game.start(12);
     let fade = [0., 0., 7., 1000., 4000., 0., 1000.];
     // Another line, message or black: none yet.
     assert_eq!(game.tell("freeze_tag_update", &fade), []);
-    assert_eq!(game.modes.black(at(500)), 0.);
+    assert_eq!(game.modes.black(ms(500)), 0.);
     let half = [0., 0., 7., 500., 4000., 0., 1000.];
     assert_eq!(
         game.tell("freeze_tag_update", &half),
         [Effect::Draw(Part::Black)]
     );
-    assert_eq!(game.modes.black(at(500)), 0.5);
+    assert_eq!(game.modes.black(ms(500)), 0.5);
 }
 
 #[test]

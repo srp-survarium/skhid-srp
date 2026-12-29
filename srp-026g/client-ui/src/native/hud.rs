@@ -2,9 +2,11 @@
 //!
 //! Written so far: the game's calls into it (`message.rs` and each part's
 //! own), the frame the parts are built into (`frame.rs`), the state of the
-//! match's mode (`modes.rs`), the corner shades, the fps line and the two
-//! maps. The rest is listed in `unwritten.rs`, and players see the converted
-//! panels until that list is empty.
+//! match's mode (`modes.rs`), the corner shades, the fps line, the two maps,
+//! the player's body, stamina and hits, the ammunition, the crosshair with
+//! its marker and a held key's charge, and the effects over the scene with
+//! the death view. The rest is listed in `unwritten.rs`, and players see the
+//! converted panels until that list is empty.
 #![forbid(unsafe_code)]
 #![allow(
     dead_code,
@@ -40,10 +42,13 @@ mod weapon;
 
 use crate::Value;
 use crate::ui::{Scene, Screen};
+use crosshair::Crosshair;
+use effects::Effects;
 use frame::{Frame, Interface, Look};
 use maps::Maps;
 use message::Message;
 use modes::{Effect, Event, Modes, Part};
+use player::Player;
 use request::{Request, Sound};
 use shades::Shades;
 use status::Status;
@@ -60,21 +65,33 @@ pub(crate) struct Hud {
     frame: Frame,
     shades: Shades,
     status: Status,
+    crosshair: Crosshair,
+    effects: Effects,
     /// The match's mode. Several parts draw from it.
     modes: Modes,
     maps: Maps,
+    player: Player,
+    ammunition: weapon::Panel,
 }
 
 pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
     let mut frame = Frame::new(scene)?;
     let tab = tab_list::Art::new(scene, &frame)?;
-    Ok(Box::new(Hud {
+    let player = Player::new(scene, &frame)?;
+    let hud = Hud {
         shades: Shades::new(scene, &frame)?,
         status: Status::new(scene, &frame)?,
+        crosshair: Crosshair::new(scene, &frame)?,
+        effects: Effects::new(scene, &frame)?,
         modes: Modes::new(),
         maps: Maps::new(scene, &mut frame, tab.map)?,
+        ammunition: weapon::Panel::new(scene, player.block())?,
+        player,
         frame,
-    }))
+    };
+    // The slots were empty when the frame hung them.
+    hud.frame.reflow(scene)?;
+    Ok(Box::new(hud))
 }
 
 impl Hud {
@@ -90,7 +107,7 @@ impl Hud {
     /// The modes' state changes here alone, and all that follows from it
     /// happens here.
     fn step(&mut self, scene: &Scene<'_>, event: Event) -> Reply<()> {
-        for effect in self.modes.step(event, scene.now())? {
+        for effect in self.modes.step(event, scene.moment())? {
             match effect {
                 Effect::Draw(part) => self.draw_mode(scene, part)?,
                 Effect::Force(forced) => {
@@ -119,14 +136,13 @@ impl Hud {
             Part::Bar => Unwritten::MatchBar.take(modes.bar()),
             Part::Times => {
                 Unwritten::MatchBar.take(modes.times())?;
-                // The death view's.
-                Unwritten::Effects.take(&modes.times().respawn)
+                self.effects.respawn(scene, &modes.times().respawn)
             }
             Part::Row => Unwritten::ModeRows.take(modes.mode()),
             Part::Marks => Unwritten::ModeMarks.take((modes.mode(), modes.forced())),
             Part::TabList => Unwritten::ModeTabList.take((modes.mode(), modes.forced())),
             Part::Prompt => Unwritten::Prompt.take(modes.mode()),
-            Part::Black => Unwritten::Notices.take(modes.black(scene.now())),
+            Part::Black => Unwritten::Notices.take(modes.black(scene.moment())),
             Part::Notice => Unwritten::Notices.take(modes.notice()),
             Part::Said => Unwritten::Notices.take(modes.said()),
             Part::FreezeMessage => Unwritten::Notices.take(modes.mode()),
@@ -137,23 +153,26 @@ impl Hud {
         match message {
             Message::Frame(message) => return self.whole(scene, message),
             Message::Status(message) => self.status.handle(scene, message)?,
-            Message::Player(message) => Unwritten::Player.take(message)?,
+            Message::Player(message) => self.player.handle(scene, message)?,
             Message::Weapon(message) => {
-                Unwritten::Ammunition.take(message.ammunition)?;
-                Unwritten::Crosshair.take(message.aim)?;
+                self.ammunition.handle(scene, &message.ammunition)?;
+                self.crosshair.aim(scene, message.aim)?;
             }
-            Message::Crosshair(message) => {
-                if let crosshair::Message::Charge(charge) = message {
-                    Unwritten::QuickSlots.take(charge)?;
-                }
-                Unwritten::Crosshair.take(message)?;
+            Message::Crosshair(crosshair::Message::Charge(charge)) => {
+                // A charge is on the cell of what the key will use, or round
+                // the crosshair when the quick slots do not have that cell.
+                let charge = charge.placed(|cell| Unwritten::QuickSlots.has(cell));
+                Unwritten::QuickSlots.take(charge)?;
+                self.crosshair
+                    .handle(scene, crosshair::Message::Charge(charge))?;
             }
-            Message::Effects(message) => Unwritten::Effects.take(message)?,
+            Message::Crosshair(message) => self.crosshair.handle(scene, message)?,
+            Message::Effects(message) => self.effects.handle(scene, message)?,
             Message::QuickSlots(message) => Unwritten::QuickSlots.take(message)?,
             Message::Maps(message) => {
                 if let maps::Message::Own(own) = message {
                     // The marks of hits turn with the player.
-                    Unwritten::Player.take(own.turn)?;
+                    self.player.turn(scene, own.turn)?;
                 }
                 self.maps.handle(scene, &mut self.frame, message)?;
             }
@@ -223,7 +242,7 @@ impl Hud {
             frame::Message::Key { hidden } => self.change(scene, interface.key(hidden))?,
             frame::Message::AskHidden => return Ok(interface.hidden().into()),
             frame::Message::Options(options) => {
-                Unwritten::Crosshair.take(options)?;
+                self.crosshair.set(scene, options)?;
                 Unwritten::TabList.take(options)?;
                 self.maps.options(scene, &options)?;
             }
@@ -240,8 +259,12 @@ impl Hud {
     /// `new_match` here. What the game sends only once stays: the texts, the
     /// settings, the items, the fps line.
     fn new_match(&mut self, scene: &Scene<'_>) -> Reply<()> {
+        self.player.new_match(scene)?;
+        self.ammunition.new_match(scene)?;
         self.change(scene, self.frame.interface().new_match())?;
         self.maps.new_match(scene)?;
+        self.crosshair.new_match(scene)?;
+        self.effects.new_match(scene)?;
         self.step(scene, Event::Reset)
     }
 }
@@ -258,15 +281,21 @@ impl Screen for Hud {
 
     fn resize(&mut self, scene: &Scene<'_>) -> Reply<()> {
         self.frame.resize(scene)?;
-        self.shades.resize(scene, &self.frame)
+        self.shades.resize(scene, &self.frame)?;
+        self.effects.resize(scene)
     }
 
     fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        self.step(scene, Event::Frame)
+        self.step(scene, Event::Frame)?;
+        self.ammunition.frame(scene)?;
+        self.crosshair.frame(scene)?;
+        self.effects.frame(scene)
     }
 
     fn tick(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        self.status.tick(scene)
+        self.status.tick(scene)?;
+        self.player.tick(scene)?;
+        self.crosshair.tick(scene)
     }
 }
 

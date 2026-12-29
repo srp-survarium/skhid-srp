@@ -3,8 +3,8 @@
 use super::*;
 pub use display::scene::NodeView;
 pub(crate) use display::scene::{
-    Canvas, Clip, Glow, Item, Label, Moment, Pen, Point, Scene, Section, Symbol, Then, Tint,
-    TweenStart,
+    Area, Canvas, Clip, Glow, Item, Label, Moment, Pen, Point, Scene, Section, Stop, Symbol, Then,
+    Tint, TweenStart,
 };
 pub(crate) use input::{Act, Input, Stroke, Touch};
 pub(crate) use text::{Edited, Face, Height, Letters, Lines, Selection};

@@ -2669,6 +2669,7 @@ va	name	location	role	basis
 0x00244e10	survarium::weapon::draw	entry ESP+8	weapon model-local bone matrix array enqueued at244F5A; matrix i is the render model's bind_pose bone i (the skinning pairs it with inverse bind i, render model +140h, 0x15A7DC; load_bind_pose 0x15A000 keeps the file's order); mt_draw passes its [ebp-0Ch], made by the item's vtable+44h (weapon_core::compute_bones_matrices 0x2E2F50) at 0x2476AB	observed
 0x00244e10	survarium::weapon::draw	entry ESP+C	weapon bone count	observed
 0x00244e10	survarium::weapon::draw	entry ESP+10	optional first-person UI state, zero for remote players	observed
+0x00244e10	survarium::weapon::draw	at 0x245022..0x24516D	the first-person UI state it fills, the hud's +2E4h (0x247785), sent by 0x23B820: +0 up to 16 kinds of ammunition, count u16 and item id u16 each, ended by id 0; +40h the fire_queue_types entry in use, a byte (255 automatic); +44h rounds, 0 while +4Ch != +4Dh; +4Ch the kind loaded, +4Dh the kind chosen; +54h the player alive; +55h the crosshair shown	observed
 0x00245250		ECX		auto
 0x002474a0	survarium::player::mt_draw	ECX	the player	observed
 0x002474a0	survarium::player::mt_draw	byte [EBX+0F4E2h] at 0x24757C	the player's model not seen the last frame (0x247519, setb); `je 0x247592` draws, then `cmp dword [ebx+12Ch],0 / jne 0x247811` culls; EAX = [player+F290h] live into 0x247592	observed
@@ -9342,3 +9343,16 @@ va	name	location	role	basis
 0x002151a0	survarium::network_stats_lobby_received_messages::show_movie [descriptive]	entry ESP+4	the table	observed
 0x00215f20	survarium::network_stats_lobby_sent_messages::show_movie [descriptive]	EDI	the scene the movies are shown over	observed
 0x00215f20	survarium::network_stats_lobby_sent_messages::show_movie [descriptive]	entry ESP+4	the table	observed
+0x002a9710	survarium::hud_game_effect_presenter::on_event	ECX	the event: +4h its kind (0 start, 1 end, other a tick at the time +14h)	observed
+0x002a9710	survarium::hud_game_effect_presenter::on_event	entry ESP+4	the presenter: +4h the game_world_ui, from +8h five places of 14h each ({+0 a loose pointer to the effect, +4 its emitter, 0 when empty, +8 its +2Ch, +0Ch its priority, +10h its value})	observed
+0x002a9710	survarium::hud_game_effect_presenter::on_event	entry ESP+8	the hud_game_effect: +20h its start, +24h its duration, +30h its hud_effect_type, +34h its priority (a byte), +38h its key frames	observed
+0x002a99c0	survarium::hud_game_effect_presenter::deserialize	ECX	the presenter	observed
+0x002a99c0	survarium::hud_game_effect_presenter::deserialize	entry ESP+8	the reader (+4h its place in the bytes)	observed
+0x0023c100	survarium::game_world_ui::add_effect	entry ESP+4	the game_world_ui	observed
+0x0023c100	survarium::game_world_ui::add_effect	entry ESP+8	the effect, 0..4	observed
+0x0023c100	survarium::game_world_ui::add_effect	entry ESP+0Ch	its priority, a byte	observed
+0x0023c1f0	survarium::game_world_ui::update_effect	entry ESP+4	the game_world_ui	observed
+0x0023c1f0	survarium::game_world_ui::update_effect	entry ESP+8	the effect, 0..4	observed
+0x0023c1f0	survarium::game_world_ui::update_effect	entry ESP+0Ch	the value, an f32	observed
+0x0023c2e0	survarium::game_world_ui::remove_effect	EDX	the game_world_ui	observed
+0x0023c2e0	survarium::game_world_ui::remove_effect	EAX	the effect, 0..4	observed

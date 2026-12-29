@@ -34,6 +34,38 @@ impl Fill {
     }
 }
 
+/// How a gradient's colours run over its box.
+#[derive(Clone, Copy)]
+pub(super) enum Gradient {
+    /// From side to side.
+    Linear,
+    /// From the middle out.
+    Radial,
+}
+
+/// A colour of a gradient, at 0 (its start) to 255.
+pub(super) fn gradient_stop(at: f64, rgb: i32, alpha: f64) -> swf::GradientRecord {
+    swf::GradientRecord {
+        ratio: at as u8,
+        color: color(rgb, alpha),
+    }
+}
+
+impl Gradient {
+    fn fill(self, matrix: Matrix, records: Vec<swf::GradientRecord>) -> Fill {
+        let gradient = swf::Gradient {
+            records,
+            matrix: matrix.into(),
+            spread: swf::GradientSpread::Pad,
+            interpolation: swf::GradientInterpolation::Rgb,
+        };
+        Fill::Paint(match self {
+            Self::Linear => FillStyle::LinearGradient(gradient),
+            Self::Radial => FillStyle::RadialGradient(gradient),
+        })
+    }
+}
+
 struct Path {
     fill: Option<Fill>,
     line: Option<LineStyle>,
@@ -163,6 +195,17 @@ impl Drawing {
         )))));
     }
 
+    /// `matrix` maps the gradient's own square to the drawing
+    /// (`geometry::gradient_box`).
+    pub(in crate::ui) fn begin_gradient(
+        &mut self,
+        gradient: Gradient,
+        matrix: Matrix,
+        stops: Vec<swf::GradientRecord>,
+    ) {
+        self.paint(Some(gradient.fill(matrix, stops)));
+    }
+
     pub(in crate::ui) fn end_fill(&mut self) {
         self.paint(None);
     }
@@ -243,7 +286,7 @@ impl Drawing {
         path.points.push(cmd);
     }
 
-    fn rectangle(&mut self, r: Rect, rx: f64, ry: f64) {
+    pub(in crate::ui) fn rectangle(&mut self, r: Rect, rx: f64, ry: f64) {
         use DrawCommand::{LineTo, MoveTo, QuadraticCurveTo};
         let p = Position::from_pixels;
         let (x, y, right, bottom) = (r.x, r.y, r.right(), r.bottom());
@@ -326,27 +369,21 @@ impl View {
                 let alphas = self.items(arg(args, 2)).unwrap_or_default();
                 let ratios = self.items(arg(args, 3)).unwrap_or_default();
                 for ((rgb, alpha), ratio) in colors.into_iter().zip(alphas).zip(ratios).take(15) {
-                    records.push(swf::GradientRecord {
-                        ratio: self.number(ratio) as u8,
-                        color: color(self.int(rgb), self.number(alpha)),
-                    });
+                    records.push(gradient_stop(
+                        self.number(ratio),
+                        self.int(rgb),
+                        self.number(alpha),
+                    ));
                 }
                 if records.is_empty() {
                     return Ok(None);
                 }
-                let g = swf::Gradient {
-                    records,
-                    matrix: self.matrix(arg(args, 4)).into(),
-                    spread: swf::GradientSpread::Pad,
-                    interpolation: swf::GradientInterpolation::Rgb,
+                let gradient = if self.describe(first).as_ref() == "radial" {
+                    Gradient::Radial
+                } else {
+                    Gradient::Linear
                 };
-                Ok(Some(Fill::Paint(
-                    if self.describe(first).as_ref() == "radial" {
-                        FillStyle::RadialGradient(g)
-                    } else {
-                        FillStyle::LinearGradient(g)
-                    },
-                )))
+                Ok(Some(gradient.fill(self.matrix(arg(args, 4)), records)))
             }
             "beginFill" => Ok(Some(Fill::Paint(FillStyle::Color(color(
                 self.int(first),

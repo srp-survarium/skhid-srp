@@ -3472,3 +3472,5 @@ va	status	ref_021d	name
 0x00214820	observed		survarium::network_stats_match_sent_messages::show_movie [descriptive]
 0x002151a0	observed		survarium::network_stats_lobby_received_messages::show_movie [descriptive]
 0x00215f20	observed		survarium::network_stats_lobby_sent_messages::show_movie [descriptive]
+0x002a9710	observed		survarium::hud_game_effect_presenter::on_event
+0x002a99c0	observed		survarium::hud_game_effect_presenter::deserialize

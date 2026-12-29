@@ -1,6 +1,7 @@
 //! The paragraph under the match time that says what a mode is about, in an
 //! account's first matches of it. One a match at most.
-use super::values::{Millis, Moment};
+use super::values::Millis;
+use crate::ui::Moment;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Subject {
@@ -136,7 +137,7 @@ impl Notice {
     pub(super) fn time_told(self, countdown: bool, now: Moment) -> Self {
         let read = |subject: Subject| Stage::Reading {
             subject,
-            until: now.after(subject.reading()),
+            until: subject.reading().past(now),
         };
         let stage = match self.stage {
             Stage::Waiting(subject) if self.texts && self.word == Some(Word::Show) => {

@@ -113,9 +113,11 @@ cursor's two panels go when its movie no longer needs a view.
 - **Scene** (`ui/display/scene.rs`, by topic in `scene/`): makes a node
   from an exported symbol, an empty group, a canvas, a bitmap or a
   paragraph the art has no field for; finds authored children by name;
-  place, scale, alpha, visibility, order, tint, a glow, a shadow; a canvas's
-  drawing (`Pen`: fills, strokes, lines, curves, circles). `window` is
-  above the movie's root and its scale, for what is laid out in pixels.
+  place, scale, alpha, visibility, order, tint, a glow, a shadow,
+  multiplying what is under it (under all else that is the game's picture:
+  `Frame::effects`); a canvas's drawing (`Pen`: fills, gradients, strokes,
+  lines, curves, circles, rectangles). `window` is above the movie's root
+  and its scale, for what is laid out in pixels.
 - **Sizes and places** (`scene/layout.rs`): the window's size; a node's
   `position`, `size` and `scales`; `place_x`, `place_y`, `stretch`, and
   `widen` and `heighten`, which scale art and give a text another box. Over

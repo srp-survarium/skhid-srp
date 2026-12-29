@@ -18,16 +18,16 @@ pub(crate) mod values;
 pub(crate) use message::{GameType, Message, Said};
 
 use super::frame;
+use crate::ui::Moment;
 use forced::Forced;
 use freeze::FreezeTag;
 use hunt::Hunt;
 use notice::{Notice, Subject};
 use research::Research;
 use solo::{Field, Held, Ladder};
-use std::time::Duration;
 use timed::Timed;
 use ui_model::{Fault, Reply};
-use values::{Goal, Heads, Moment, Points, Standing};
+use values::{Goal, Heads, Points, Standing};
 
 /// The match's mode. What a mode is told at its first frame is `None` until
 /// then.
@@ -208,8 +208,7 @@ impl Modes {
     /// The one way the state changes. A mode's call in a match of another
     /// mode is refused with `Fault::Target` and changes nothing: the game
     /// always tells the mode first.
-    pub fn step(&mut self, event: Event, now: Duration) -> Reply<Vec<Effect>> {
-        let now = Moment::at(now);
+    pub fn step(&mut self, event: Event, now: Moment) -> Reply<Vec<Effect>> {
         match event {
             Event::Reset => {
                 self.mode = None;
@@ -482,9 +481,9 @@ impl Modes {
     }
 
     /// How black the screen is under the HUD, 0 to 1.
-    pub fn black(&self, now: Duration) -> f64 {
+    pub fn black(&self, now: Moment) -> f64 {
         match &self.mode {
-            Some(Mode::ArtifactHunt(Some(hunt))) => hunt.black(Moment::at(now)),
+            Some(Mode::ArtifactHunt(Some(hunt))) => hunt.black(now),
             Some(Mode::FreezeTag(freeze)) => freeze.black(),
             _ => 0.,
         }

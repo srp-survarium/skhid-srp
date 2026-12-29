@@ -5,8 +5,8 @@ use crate::native::hud::{
     ids::Place,
     read::{at_most, uint},
 };
+use crate::ui::Moment;
 use std::num::NonZeroU32;
-use std::time::Duration;
 use ui_model::{Fault, Reply};
 
 /// What a match is played to: points, tickets, round wins.
@@ -65,26 +65,6 @@ pub(crate) struct Standing {
     pub enemy: Heads,
 }
 
-/// A moment of the view's clock, in the whole milliseconds the old movie's
-/// timer counted.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub(crate) struct Moment(u64);
-
-impl Moment {
-    pub fn at(now: Duration) -> Self {
-        Self(now.as_secs() * 1000 + u64::from(now.subsec_millis()))
-    }
-
-    /// None of it when `earlier` is later.
-    pub fn since(self, earlier: Self) -> Millis {
-        Millis(u32::try_from(self.0.saturating_sub(earlier.0)).unwrap_or(u32::MAX))
-    }
-
-    pub(super) fn after(self, time: Millis) -> Self {
-        Self(self.0 + u64::from(time.0))
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Debug)]
 pub(crate) struct Millis(u32);
 
@@ -93,12 +73,22 @@ impl Millis {
         Self(ms)
     }
 
+    /// None of it when `earlier` is later.
+    pub fn between(earlier: Moment, now: Moment) -> Self {
+        Self(u32::try_from(now.since(earlier)).unwrap_or(u32::MAX))
+    }
+
     pub(super) fn parse(value: &Value) -> Reply<Self> {
         uint(value).map(Self)
     }
 
     pub fn get(self) -> u32 {
         self.0
+    }
+
+    /// The moment so much later.
+    pub(super) fn past(self, now: Moment) -> Moment {
+        now.after(self.0.into())
     }
 
     /// A time left shows 0 only once it is over.

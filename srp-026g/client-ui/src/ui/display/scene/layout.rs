@@ -24,6 +24,14 @@ impl Scene<'_> {
         Ok(Point { x, y })
     }
 
+    /// The middle of the window in the node's own units.
+    pub fn window_centre(&self, node: impl Into<Item>) -> Point {
+        let (width, height) = self.window_size();
+        let middle = (f64::from(width) / 2., f64::from(height) / 2.);
+        let (x, y) = self.0.local_point(node.into().0, middle.0, middle.1);
+        Point { x, y }
+    }
+
     /// What a node covers in its parent, hidden parts included.
     pub fn size(&self, node: impl Into<Item>) -> (f64, f64) {
         let id = node.into().0;

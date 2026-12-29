@@ -9,6 +9,12 @@ pub(crate) struct Point {
     pub y: f64,
 }
 
+impl From<Point> for (f64, f64) {
+    fn from(at: Point) -> Self {
+        (at.x, at.y)
+    }
+}
+
 impl Scene<'_> {
     /// The frontmost of these nodes with anything drawn under a point of
     /// the window, as the meaning the screen gives it. A node hidden, or

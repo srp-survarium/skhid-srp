@@ -1,7 +1,9 @@
 //! The player markers' whole interface in one script. Its frames were equal
 //! to the converted panels' before those were deleted (the work log,
 //! 2026-12-29). The digests hold the picture still while the view under
-//! the screens changes.
+//! the screens changes. They changed once: since the painter fades a picture
+//! at its cut edges too (`Target::fade`), the edges of faded markers differ
+//! by 2 of 255 at most.
 #![forbid(unsafe_code)]
 #[path = "support/compare.rs"]
 mod compare;
@@ -278,8 +280,8 @@ fn script() -> Vec<Step> {
 fn the_markers_script_draws_what_it_drew() {
     assert_eq!(script().len(), 262);
     for (size, expected) in [
-        ((1280, 720), 0x4e74_4ec7_89a0_5263u64),
-        ((1920, 1080), 0x4e77_ad6e_eb1a_3a63u64),
+        ((1280, 720), 0x05cf_329a_c45a_68fbu64),
+        ((1920, 1080), 0x45c8_934b_765b_68fbu64),
     ] {
         let digest = compare::digest(Movie::PlayerIcons, size, compare::silent, script());
         assert_eq!(digest, expected, "{size:?}: {digest:#018x}");

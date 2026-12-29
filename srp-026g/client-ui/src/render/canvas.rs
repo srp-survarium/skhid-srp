@@ -123,8 +123,14 @@ impl Canvas<'_> {
             mask,
             damage: self.damage,
         };
-        if !brush.try_rect(&mut target, rect, transform) {
-            target.rect(rect, &brush.paint(), transform);
+        if brush.try_rect(&mut target, rect, transform) {
+            return;
+        }
+        let path = sk::PathBuilder::from_rect(rect);
+        match target.fade(&path, &brush, sk::FillRule::Winding, transform) {
+            Ok(true) => {}
+            Ok(false) => target.rect(rect, &brush.paint(), transform),
+            Err(error) => self.result = Err(error),
         }
     }
 
@@ -299,6 +305,16 @@ impl CommandHandler for Canvas<'_> {
                     Some(Skin::Bitmap(grid)) => brush.center(grid),
                     _ => None,
                 };
+                if let (None, Geometry::Area(rule)) = (shape.grid, &part.geometry) {
+                    match target.fade(path, &brush, *rule, matrix) {
+                        Ok(true) => return,
+                        Ok(false) => {}
+                        Err(error) => {
+                            self.result = Err(error);
+                            return;
+                        }
+                    }
+                }
                 let paint = brush.paint();
                 if let Some(Skin::Bitmap(grid)) = shape.grid
                     && grid::paint(

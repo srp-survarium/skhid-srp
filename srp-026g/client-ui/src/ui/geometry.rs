@@ -58,6 +58,18 @@ pub(super) fn translate(x: f64, y: f64) -> Matrix {
     Matrix::translate(Twips::from_pixels(x), Twips::from_pixels(y))
 }
 
+/// Maps the square a gradient is defined in to a box, turned clockwise
+/// around the box's middle by so many radians.
+pub(super) fn gradient_box(area: Rect, turn: f64) -> Matrix {
+    Matrix::create_gradient_box(
+        area.width as f32,
+        area.height as f32,
+        turn as f32,
+        Twips::from_pixels(area.x),
+        Twips::from_pixels(area.y),
+    )
+}
+
 // A measured position is already on the twip grid. Preserve the
 // endpoint if addition in pixel units puts it just below a whole twip.
 // User-assigned values at the boundary still use truncation.
@@ -406,12 +418,14 @@ impl View {
                     "rotate" => Matrix::rotate(x as f32) * m,
                     "translate" => translate(x, y) * m,
                     "concat" => self.matrix(a) * m,
-                    "createGradientBox" => Matrix::create_gradient_box(
-                        x as f32,
-                        y as f32,
-                        n(2) as f32,
-                        Twips::from_pixels(n(3)),
-                        Twips::from_pixels(n(4)),
+                    "createGradientBox" => gradient_box(
+                        Rect {
+                            x: n(3),
+                            y: n(4),
+                            width: x,
+                            height: y,
+                        },
+                        n(2),
                     ),
                     "createBox" => Matrix::create_box_with_rotation(
                         x as f32,
