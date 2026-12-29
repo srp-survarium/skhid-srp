@@ -45,7 +45,6 @@ unwritten! {
     MatchBar "HM2" in MatchBar Countdown;
     ModeRows "HM3" in Rows;
     Notices "HM4" in ModeNotice Announcement FreezeResult Black;
-    ModeMarks "HM5" in Map TabList;
     ModeTabList "HM6" in TabList;
     // Of the parts a mode's hold keeps, the bar shows the time alone and
     // the chat holds its lines.

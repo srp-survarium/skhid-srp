@@ -5,9 +5,7 @@ use super::modes::tests::calls;
 use super::read::testing::numbers;
 use super::unwritten::{Unwritten, told};
 use crate::{Callbacks, Movie, Stage, Value, Viewport};
-use Unwritten::{
-    Chat, HeldParts, MatchBar, ModeMarks, ModeRows, ModeTabList, Notices, Prompt, Requests,
-};
+use Unwritten::{Chat, HeldParts, MatchBar, ModeRows, ModeTabList, Notices, Prompt, Requests};
 use std::time::Duration;
 
 #[path = "../../../tests/support/mod.rs"]
@@ -71,25 +69,20 @@ fn what_a_mode_changes_reaches_the_parts_that_show_it() {
         (4., "set_match_time", &[MatchBar], "14:59"),
         (4., "set_respawn_time", &[MatchBar], "00:03"),
         (4., "set_parameterized_message", &[Notices], "Welcome"),
-        (
-            5.,
-            "research_update",
-            &[MatchBar, ModeRows, ModeMarks],
-            "units",
-        ),
+        (5., "research_update", &[MatchBar, ModeRows], "units"),
         (
             13.,
             "artefact_hunt_update",
-            &[MatchBar, ModeRows, ModeMarks, Notices],
+            &[MatchBar, ModeRows, Notices],
             "Waves",
         ),
         (19., "catch_battery_held", &[ModeTabList], "Seconds(9)"),
-        (12., "freeze_tag_rows", &[ModeTabList, ModeMarks], "Places"),
+        (12., "freeze_tag_rows", &[ModeTabList], "Places"),
         (12., "freeze_tag_reveal", &[Notices], "Enemy"),
         (
             2.,
             "force_interface_hidden",
-            &[HeldParts, ModeMarks, ModeTabList, MatchBar, Notices],
+            &[HeldParts, ModeTabList, MatchBar, Notices],
             "Mode(Blackout)",
         ),
     ] {
@@ -122,15 +115,7 @@ fn another_match_ends_the_last_ones_mode_and_draws_every_part() {
     game.start(12.);
     let rows = || numbers(&[5.]);
     assert!(game.call("freeze_tag_rows", rows()).is_ok());
-    let every = [
-        MatchBar,
-        ModeRows,
-        ModeMarks,
-        ModeTabList,
-        Prompt,
-        Notices,
-        Chat,
-    ];
+    let every = [MatchBar, ModeRows, ModeTabList, Prompt, Notices, Chat];
     let reset = game.tell("reset", vec![]);
     assert!(game.call("freeze_tag_rows", rows()).is_err());
     for told in [reset, game.tell("set_game_type", numbers(&[12.]))] {

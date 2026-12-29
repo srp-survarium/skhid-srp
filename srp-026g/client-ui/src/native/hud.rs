@@ -139,7 +139,7 @@ impl Hud {
                 self.effects.respawn(scene, &modes.times().respawn)
             }
             Part::Row => Unwritten::ModeRows.take(modes.mode()),
-            Part::Marks => Unwritten::ModeMarks.take((modes.mode(), modes.forced())),
+            Part::Marks => self.maps.mark(scene, modes),
             Part::TabList => Unwritten::ModeTabList.take((modes.mode(), modes.forced())),
             Part::Prompt => Unwritten::Prompt.take(modes.mode()),
             Part::Black => Unwritten::Notices.take(modes.black(scene.now())),
@@ -174,13 +174,14 @@ impl Hud {
                     // The marks of hits turn with the player.
                     self.player.turn(scene, own.turn)?;
                 }
-                self.maps.handle(scene, &mut self.frame, message)?;
+                self.maps
+                    .handle(scene, &mut self.frame, &self.modes, message)?;
             }
             Message::TabList(message) => {
                 match &message {
                     tab_list::Message::Show(shown) => {
                         self.look(scene, Look::List(*shown))?;
-                        self.maps.open(scene, *shown)?;
+                        self.maps.open(scene, &self.modes, *shown)?;
                         Unwritten::RowMenu.take(*shown)?;
                     }
                     // Both maps name their players by these.
@@ -262,7 +263,7 @@ impl Hud {
         self.player.new_match(scene)?;
         self.ammunition.new_match(scene)?;
         self.change(scene, self.frame.interface().new_match())?;
-        self.maps.new_match(scene)?;
+        self.maps.new_match(scene, &self.modes)?;
         self.crosshair.new_match(scene)?;
         self.effects.new_match(scene)?;
         self.step(scene, Event::Reset)
