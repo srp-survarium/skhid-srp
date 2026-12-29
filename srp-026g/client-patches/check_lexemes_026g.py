@@ -8,8 +8,8 @@ weights, synchronization groups and external drivers. Compare initial
 movement, both linked orders, the event queue, weights, positions and
 listener calls at each requested millisecond, including repeated times.
 Query every object's transform through the public pose entry. Also exercise
-node identity, callback replies, forgetting an object, direction changes, and
-two non-progressing states on the port alone. What a change of target ends is
+callback replies, forgetting an object, direction changes, and two
+non-progressing states on the port alone. What a change of target ends is
 check_lexeme_target_026g.py's: nothing else asks for it (0x3A1830), and what
 is told of a moment (0x3A0FE0) has no other caller left than the tick.
 
@@ -61,7 +61,7 @@ from calls_026g import Check, Program
 from check_bullet_flight_026g import Thing, f32
 
 BUILD, TICK, SET, STANDS, SORT = 0x39EC60, 0x3A19F0, 0x39F690, 0x39F360, 0x3A1BA0
-COMPARE, FORGET = 0x39C5F0, 0x3A1BF0
+FORGET = 0x3A1BF0
 TELL = 0x3A0FE0
 ADVANCE, REMOVE, RESET = 0x3917D0, 0x3919E0, 0x391BE0
 ASK, TIME, SHIFT, DESTROY = 0x392300, 0x392370, 0x3A6CB0, 0x39ED10
@@ -544,38 +544,15 @@ def player(rng):
     return p
 
 
-def ordering(rng):
-    """Probe each successive tie-break with all earlier fields equal."""
-    p = Program("order lexemes")
-    order = p.put(Thing(0x20, _0=rng.choice((0, RANK | 1))))
-    grouped, overrides = rng.randrange(2), rng.randrange(2)
-    modes = p.put(Thing(8, _0=order, _4=grouped | overrides << 8))
-
-    # Counts, repeat points, clip number and bounds all decide interval order.
-    left = struct.pack("<3I2f", 0, 0, 4, 0.5, 1.0)
-    right = struct.pack("<3I2f", 0, 0, rng.choice((4, 4, 5)), rng.choice((0.5, 0.5, 0.0)), rng.choice((1., 1.5)))
-    one = p.put(left * 3)
-    other = p.put(left + right + left)
-    base = dict(_0=LEXEME, _18=one, _30=OBJECTS[0], _40=7, _44=3, _48=2, _58=4)
-    for name, value in (("_44", NEVER), ("_40", 0), ("_64", 0xFF00), ("_50", 2), ("_30", OBJECTS[1]),
-                        ("_58", 1), ("_20", p.put(Thing(0x68, **(base | {"_30": OBJECTS[1]})))),
-                        ("_5C", 130), ("_60", 1 << 24), ("_64", 0xFF), ("_48", 3), ("_4C", 1),
-                        ("_18", other), ("_60", 1 << 8), ("_58", 4)):
-        first, second = p.put(Thing(0x68, **base)), p.put(Thing(0x68, **(base | {name: value})))
-        for a, b in ((first, second), (second, first)):
-            p.gives(p.call(COMPARE, a, b, ecx=modes), f"node order at {name}")
-    return p
-
-
 CHECK = Playback(
-    kinds=((goes_on, 0.7), (player, 0.2), (edge, 0.04), (ordering, 0.06)),
+    kinds=((goes_on, 0.7), (player, 0.26), (edge, 0.04)),
     # Destroyed operands have their base-class vtable. During removal
     # the stock player unlinks in mix order, Rust in one time-order pass.
     # A pointer left at +38h in a dead node is no longer a list link.
     own={"an operand": (0,), "a lexeme": (0x38,)},
     ported=((0x3915F0, 0x3916E7), (ADVANCE, 0x391860), (REMOVE, 0x391A1F), (RESET, 0x391C3B), (ASK, 0x392361),
             (TIME, 0x3923BE), (0x3923C0, 0x392412), (DESTROY, 0x39EDDB), (0x3A6C40, 0x3A6C4D), (0x3A6C50, 0x3A6C7D),
-            (0x3A6C80, 0x3A6CA9), (SHIFT, 0x3A6D19), (0x397960, 0x397A2F), (0x39C4F0, 0x39C5BE), (COMPARE, 0x39C786), (0x39EBD0, 0x39EC60), (BUILD, 0x39ED0F), (0x39F450, 0x39F68F), (0x39F690, 0x39F6E4), (0x39F860, 0x39FCF9), (0x39FD00, 0x39FD6D), (0x39FD70, 0x39FFC5),
+            (0x3A6C80, 0x3A6CA9), (SHIFT, 0x3A6D19), (0x397960, 0x397A2F), (0x39EBD0, 0x39EC60), (BUILD, 0x39ED0F), (0x39F450, 0x39F68F), (0x39F690, 0x39F6E4), (0x39F860, 0x39FCF9), (0x39FD00, 0x39FD6D), (0x39FD70, 0x39FFC5),
             (0x39FFD0, 0x3A00BE), (0x3A00C0, 0x3A0184), (0x3A0190, 0x3A0228), (0x3A0230, 0x3A025B), (0x3A0260, 0x3A02C3), (0x3A02D0, 0x3A0352),
             (0x3A0360, 0x3A0DE2), (0x3A0DF0, 0x3A0EF1), (0x3A0F00, 0x3A0FDF), (TELL, 0x3A15C4), (0x3A15D0, 0x3A1686), (0x3A1690, 0x3A182C), (0x3A19F0, 0x3A1B9F),
             (SORT, 0x3A1BE2), (FORGET, 0x3A1E3E), (0x3A1E40, 0x3A20AD), (0x3A20B0, 0x3A2106), (0x3A2110, 0x3A218E), (0x3A2190, 0x3A221F), (0x3A2220, 0x3A2290), (0x3A2290, 0x3A22E2), (0x3B0B00, 0x3B0BD9), (0x3B0BE0, 0x3B0CCC), (0x3B0CD0, 0x3B0DD2), (0x3B0DE0, 0x3B0E22), (0x3B0E30, 0x3B0E8E),

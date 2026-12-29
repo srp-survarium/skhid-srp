@@ -1166,7 +1166,6 @@ lexemes.next	0x392300	lohook	-	8	asked@0x392360	player=ECX:vostok::animation::ev
 lexemes.time	0x392370	lohook	-	8	asked@0x3923BD	player=ECX:vostok::animation::event_channels	tree's actual time in EAX, zero without a tree
 lexemes.destroy	0x39ED10	lohook	-	5	destroyed@0x39EDD8	arguments=ESP:vostok::animation::destroy_arguments	destroy a tree in place, ret 4
 lexemes.shift	0x3A6CB0	lohook	-	8	shifted@0x3A6D18	arguments=ESP:vostok::animation::shift_arguments	rebase all origins and live event times by the elapsed milliseconds, caller pops
-lexemes.compare	0x39C5F0	lohook	-	8	compared@0x39C783	comparer=ECX:vostok::animation::animation_comparer arguments=ESP:vostok::animation::compare_arguments	compare two nodes before or during playback, returning equal, less or greater in EAX through ret 8
 lexemes.sort	0x3A1BA0	lohook	-	6	sorted@0x3A1BE1	first=ESI:vostok::animation::animation_state_slot end=EAX:vostok::animation::animation_state_slot arguments=ESP:vostok::animation::sort_arguments	order the event queue on conversion, transition and restore, caller pops
 lexemes.forget	0x3A1BF0	lohook	-	6	forgotten@0x3A1E3B	arguments=ESP:vostok::animation::forget_arguments	remove all animations of an active item, ret 8
 lexemes.build	0x39EC60	lohook	-	5	built@0x39ED0C	tree=ESI:vostok::animation::n_ary_tree records=ECX:vostok::animation::animation_state arguments=ESP:vostok::animation::tree_arguments	n_ary_tree constructor, EAX the count on entry and the tree on return through the original ret 20h

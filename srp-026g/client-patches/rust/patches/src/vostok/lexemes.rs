@@ -19,7 +19,7 @@ use animation::clip::Marks;
 use animation::events::{Due, Event, Events, Happens, Next};
 use animation::lexeme::{Asked, Begins, Interval, Lexeme, Movement, Playback, Record};
 use animation::matrix::Matrix;
-use animation::order::{self, Comparison, Identity, Queue};
+use animation::order::{self, Identity, Queue};
 use animation::speed::{self, Speed, Steady};
 use animation::tree::{self, Object, ObjectId, Removal, Said};
 use animation::weight::{self, Join, Weight};
@@ -1034,29 +1034,6 @@ impl Rank<'_> {
             None => object.0,
         }
     }
-}
-
-pub fn compare(ctx: &mut Context<'_>) {
-    use site::lexemes_compare as at;
-    // SAFETY: 0x39C5F0 takes a comparer and two initialized nodes. Neither
-    // their playback records nor any clip resource is needed to compare.
-    let (mode, rank, one, other) = unsafe {
-        let comparer = at::comparer(ctx).expect("animation comparer");
-        let mode = Comparison {
-            include_drivers: read(comparer.drivers()) != 0,
-            include_overrides: read(comparer.overrides()) != 0,
-        };
-        let args = at::arguments(ctx).expect("two nodes");
-        let a = Node(args.first().expect("first node"), PhantomData);
-        let b = Node(args.second().expect("second node"), PhantomData);
-        (mode, Rank::of(comparer.order()), a, b)
-    };
-    let value = match mode.compare(one, other, &|id| rank.get(id)) {
-        core::cmp::Ordering::Equal => 0,
-        core::cmp::Ordering::Less => 1,
-        core::cmp::Ordering::Greater => 2,
-    };
-    ctx.set_reg(Reg::Eax, value);
 }
 
 struct Slots<'t> {

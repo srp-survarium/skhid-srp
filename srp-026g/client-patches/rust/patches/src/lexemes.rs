@@ -6,10 +6,6 @@
 use crate::vostok::Context;
 use crate::vostok::lexemes;
 
-pub fn on_compare(ctx: &mut Context<'_>) {
-    lexemes::compare(ctx);
-}
-
 pub fn on_sort(ctx: &mut Context<'_>) {
     lexemes::sort(ctx);
 }

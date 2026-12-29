@@ -54,8 +54,8 @@ The nearest key wraps with the clip duration in frames and ties go to the
 earlier mark. Unlike event scheduling, dispatch reads the actual kind byte
 even for named lists. These entries have no earlier hooks inside.
 
-Since part A5b both of the last calls are made in Rust (`animation-transition.md`): 0x3A0FE0 and 0x3A1830 have no
-hook any more, because no native code calls them.
+Since part A5b (`animation-transition.md`) nothing native calls 0x3A0FE0, 0x3A1830 or the node comparison 0x39C5F0,
+and they have no hook any more.
 
 ### Player ownership and clocks
 

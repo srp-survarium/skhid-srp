@@ -32,8 +32,8 @@ The conversion of the expression into the target (0x397EC0, 0x399410, 0x398030) 
 its start (0x3B0F70, with 0x3B1740) are part A5a's: `animation-builder.md`.
 
 No hook of ours was inside any of the functions above. They called Rust at `lexemes.build`, `lexemes.sort`,
-`lexemes.compare`, `lexemes.set` and `pose.stands`, which other native code still does, and at `lexemes.ends` 0x3A1830
-and `lexemes.tell` 0x3A0FE0, which nothing else called: those two hooks went with this part.
+`lexemes.set` and `pose.stands`, which other native code still does, and at `lexemes.compare` 0x39C5F0, `lexemes.ends`
+0x3A1830 and `lexemes.tell` 0x3A0FE0, which nothing else called: those three hooks went with this part.
 
 ## In what order
 
