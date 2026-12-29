@@ -119,6 +119,7 @@ va	status	ref_021d	name
 0x00038730	inferred-medium	0x00029770	vostok::buffer_vector<vostok::collision::ray_triangle_result>::push_back
 0x000387b0	inferred-medium	0x000297e5	vostok::buffer_vector<float>::push_back
 0x000393b0	inferred-medium	0x0002a0cb	vostok::collision::loose_oct_tree::loose_oct_tree
+0x000396f0	inferred-medium		vostok::collision::loose_oct_tree::update_bounds
 0x00039420	inferred-high	0x0002a129	vostok::collision::loose_oct_tree::`scalar deleting destructor'
 0x00039450	inferred-medium	0x0002a153	vostok::collision::loose_oct_tree::remove_nodes
 0x0003a540	inferred-medium	0x0002af41	vostok::collision::loose_oct_tree::for_each

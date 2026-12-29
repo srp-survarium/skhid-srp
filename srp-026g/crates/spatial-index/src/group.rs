@@ -49,7 +49,7 @@ pub const LANES: usize = 4;
 pub const GROUP_SLOTS: usize = 32;
 /// The groups one [`Top`] sums up.
 pub const TOP: usize = LANES;
-const _: () = assert!(GROUP_SLOTS == u32::BITS as usize && GROUP_SLOTS % LANES == 0);
+const _: () = assert!(GROUP_SLOTS == u32::BITS as usize && GROUP_SLOTS.is_multiple_of(LANES));
 
 /// Every plane, as a mask of planes.
 pub(crate) const ALL_PLANES: u8 = (1 << PLANES) - 1;
@@ -162,7 +162,7 @@ impl<T: Copy> Members<T> {
             let (mut lo, mut hi, mut disordered) = (f32::INFINITY, f32::NEG_INFINITY, false);
             for slot in 0..held {
                 // not `min > max`: one that is not a number is disordered too
-                disordered |= !(min[slot] <= max[slot]);
+                disordered |= min[slot].partial_cmp(&max[slot]).is_none_or(|order| order == core::cmp::Ordering::Greater);
                 lo = if min[slot] < lo { min[slot] } else { lo };
                 hi = if max[slot] > hi { max[slot] } else { hi };
             }

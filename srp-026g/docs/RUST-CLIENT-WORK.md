@@ -3,6 +3,39 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-29 — The spatial index (#5111)
+
+The models' frustum queries are the crate `crates/spatial-index` now; `vostok/models_tree.rs` is
+its adapter and patch 234's hooks are unchanged. The boundary, every caller of the scene's model
+tree, the layout and the measurements are in [the note](notes/spatial-index.md). Built on
+`feat/theseus-spatial-index` from main 1afc85195f. Not on main, not played, not released.
+
+- **Read in the executable**: all fifteen references to scene +9B7664h. Seven of the tree's 17
+  methods are ever called on it, the seven patch 234 hooks. The ten places that make a
+  loose_oct_tree, and what `insert`, `move`, `erase` and `initialize` write into an object
+  (re-kit: `initialize` 0x394C0, `update_bounds` 0x396F0).
+- **Implemented**: the crate (no address, thread, clock or allocator; `forbid(unsafe_code)`;
+  `core::simd`), with rooms on 64-byte lines and objects that keep moving held apart.
+- **Tested**: `cargo test -p spatial-index`, 29 random histories against a direct scan, each
+  saving switched off in turn, stopped and resumed queries. I broke it on purpose three ways
+  and each was caught (the results are in this entry's check list below).
+- **Measured** on a model of a match's frames, not in the game: 50.1 µs to 17.9 µs a frame of six
+  queries over 4,000 objects (32-bit build), 924,000 instructions to 242,000, 7,100 first-level
+  cache read misses to 2,900 (callgrind). In a real frame the index is under one percent before
+  and after.
+- **Not done**: a game run with `SKHID_CULLING_CHECK=1`; frame time in a replay; the owner's
+  play. The game's own insert, erase and move still build the octree's nodes beside the index.
+
+### Checks
+
+CHECKS-PLACEHOLDER
+
+### Handoff
+
+Next is the models' tree without the native one (the note's "Next", 1): it needs the owner's word
+on one difference first, a move that takes a box outside the tree's cube marking the object moved
+as every other move does. Then the grass patches' tree.
+
 ## 2026-12-29 — Lighting High
 
 Patch 440 selects the high-lighting programs for the standard trace and

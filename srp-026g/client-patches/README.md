@@ -8886,24 +8886,25 @@ testing each node's box and then each object's (cuboid::test_inexact, six aabb_p
 objects scattered in memory; renderer::render then walks every node once more to clear the moved
 bytes (unmove_all).
 
-The mirror (`vostok/models_tree.rs`) maps each native object to a dense `Slot`. An insertion
-uses the bucket found on the first lookup. Each four slots share six rows of floats holding
-the min and max corners as the query tests them (centre ± extents, 0x3C92C), with type bits
-and native objects alongside. Each group of 32 slots has a movement mask and a bounding box.
-After a change the first query to need the box rebuilds it from the four-lane rows.
+The mirror (`vostok/models_tree.rs`) keeps each native object's key in an index of the crate
+`spatial-index` ([its note](../docs/notes/spatial-index.md) has the layout, every caller of the
+tree and the measurements): the objects' boxes as the query tests them (centre ± extents, 0x3C92C),
+their type bits and their moved marks, in rooms laid out on cache lines. The adapter holds only
+what is the game's: its objects, cuboids, result vectors and callbacks.
 
 The scene installs a copy of loose_oct_tree's vtable while the tree is empty
 (`scene.models_tree_made` 0x14F95E). The mirror follows insert, move and erase, including a
 move's own erase and insert when a box leaves the tree's bounds. Both object queries (+14h a
-callback, +18h a vector) skip a group whose far corner fails any plane. When the near corner passes all six,
-only the type and movement masks remain. A crossing group is tested a block at a time,
-the distance ((nx x + nz z) + ny y) + d summed as aabb_plane::test sums it, packed (mulps,
-addps, cmpltps: each lane rounds as the scalar instruction does). An object is found when no plane
+callback, +18h a vector) are answered by the index: the boxes around groups of 32 objects first,
+four groups a test, then the objects of a group whose box a plane crosses, against those planes
+only, the distance ((nx x + nz z) + ny y) + d summed as aabb_plane::test sums it, four objects an
+instruction (each lane rounds as the scalar instruction does). An object is found when no plane
 has it outside, as the game decides for it; the octree also takes objects in a node it found
 inside without testing them, and a box inside another never has its far corner farther out, so
-the set is the same. Its order is the mirror's (space order, by the boxes' centres on a Morton
-curve, made again when a quarter of the objects are new): the stages sort what they draw. A
-callback query gathers 256 objects at a time and hands them out with the mirror's lock let go.
+the set is the same. Its order is the index's (space order, by the boxes' centres on a Morton
+curve, made again when a quarter of the objects are new or enough of them started or stopped
+moving): the stages sort what they draw. A callback query gathers 256 objects at a time and
+hands them out with the mirror's lock let go.
 
 The vector query fills the unused part of the caller's fixed buffer in that same order.
 The normal path through `buffer_vector::push_back` (0x3C4E0) only stores the pointer and
@@ -8911,12 +8912,13 @@ advances the end. The mirror stores all the matches and updates the end once. If
 would exceed capacity, the end still has its original value for the native query and
 its capacity check. The Unicorn test stops that case at the native entry.
 
-Each group's bits follow its objects through moves, swaps on erase, growth and spatial sorting.
+Each object's moved mark follows it through moves, swaps on erase, growth and ordering.
 Insert and move read the object's moved byte after the native call. Only select_models' bound
-`check_object` (manager 0x9F07C8 with tag 1, member 0x150220) skips stationary groups, blocks
-and lanes. A query never consumes those bits. At frame end `unmove_all` clears each marked
-object once, including off-screen objects. The destructor releases the mirror. Triangle, box
-and ray queries still walk the native tree.
+`check_object` (manager 0x9F07C8 with tag 1, member 0x150220) skips stationary groups and
+objects. A query never consumes those bits. At frame end `unmove_all` clears each marked
+object once, including off-screen objects. The destructor releases the mirror. The tree's
+triangle, box and ray queries are never asked of the scene's tree (the note lists every caller);
+the game's own insert, erase and move still build its nodes beside the index.
 
 The game answers a query when the frustum's far corners disagree with the normal's signs.
 Running out of room for objects or encountering an object of another type returns the tree

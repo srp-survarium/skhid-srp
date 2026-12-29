@@ -144,7 +144,7 @@ impl Frustum {
     /// index must agree with.
     pub fn takes(&self, corners: &Corners) -> bool {
         // not `>= 0.0`: a sum that is not a number is not outside
-        self.planes.iter().all(|plane| !(plane.far_distance(corners) < 0.0))
+        self.planes.iter().all(|plane| plane.far_distance(corners).partial_cmp(&0.0) != Some(core::cmp::Ordering::Less))
     }
 
     /// How far inside the box is by the plane that decides it (below 0: outside).
