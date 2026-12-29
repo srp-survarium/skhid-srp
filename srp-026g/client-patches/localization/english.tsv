@@ -4135,6 +4135,7 @@ st_srp_bonus_tip_stamina_regen	How fast stamina comes back
 st_srp_bonus_tip_stopping_power	How much your hits slow the target
 st_srp_bonus_tip_sway	Sway of your sights while aiming
 st_srp_bonus_tip_wall_pierce	How well bullets get through walls
+st_srp_bonus_tip_weapon_switch	How fast you draw and holster weapons
 st_srp_bonus_tip_weight	How heavy the item is
 st_srp_bonus_tip_weight_limit	Weight you carry before slowing down
 st_srp_borderless_hint	Fills the screen with a borderless window.\n+ Alt+Tab switches apps without minimizing the game\n- Turn on Fullscreen and restart the game to use it
@@ -5209,6 +5210,7 @@ st_srp_weapon_stats	Weapon stats
 st_srp_weapon_sway_cycle	Sway cycle
 st_srp_weapon_sway_horizontal	Horizontal sway
 st_srp_weapon_sway_vertical	Vertical sway
+st_srp_weapon_switch_speed	Weapon switch speed
 st_srp_weapon_view_heading	Weapon view
 st_srp_weapon_view_hip	Hip
 st_srp_weapon_view_iron	Iron sights

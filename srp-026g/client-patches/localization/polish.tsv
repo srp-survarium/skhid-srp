@@ -4135,6 +4135,7 @@ st_srp_bonus_tip_stamina_regen	Jak szybko wraca kondycja
 st_srp_bonus_tip_stopping_power	Jak bardzo twoje trafienia spowalniają cel
 st_srp_bonus_tip_sway	Kołysanie celownika podczas celowania
 st_srp_bonus_tip_wall_pierce	Jak dobrze kule przebijają ściany
+st_srp_bonus_tip_weapon_switch	Jak szybko wyciągasz i chowasz broń
 st_srp_bonus_tip_weight	Ile waży przedmiot
 st_srp_bonus_tip_weight_limit	Ciężar, który niesiesz bez spowolnienia
 st_srp_borderless_hint	Okno gry bez ramki zajmuje cały ekran.\n+ Alt+Tab przełącza okna bez minimalizowania gry\n- Włącz pełny ekran i uruchom grę ponownie
@@ -5209,6 +5210,7 @@ st_srp_weapon_stats	Statystyki broni
 st_srp_weapon_sway_cycle	Cykl kołysania
 st_srp_weapon_sway_horizontal	Kołysanie poziome
 st_srp_weapon_sway_vertical	Kołysanie pionowe
+st_srp_weapon_switch_speed	Szybkość zmiany broni
 st_srp_weapon_view_heading	Widok broni
 st_srp_weapon_view_hip	Z biodra
 st_srp_weapon_view_iron	Przyrządy

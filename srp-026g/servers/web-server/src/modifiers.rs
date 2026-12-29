@@ -343,6 +343,10 @@ pub(crate) fn with_unit(value: &str, unit: &str) -> String {
 /// One strength as the lobby prints it: a signed percentage for a change
 /// that multiplies, a signed amount with its unit for one that adds.
 pub(crate) fn strength(lang: Lang, property: &UiProperty, value: f32) -> String {
+    // As in the lobby's KitSetBonus, the Reliquary flag describes a rule.
+    if property.id == 206 {
+        return text(lang, "st_srp_green_medkit_result");
+    }
     let sign = if value > 0.0 { "+" } else { "" };
     match property.change {
         Change::Multiplies => format!("{sign}{}%", number(value * 100.0)),
@@ -966,6 +970,11 @@ mod tests {
         );
         let damage = kind_shown_as(1);
         assert_eq!(strength(Lang::En, damage.property, -0.15), "-15%");
+        let rule = UiProperty {
+            id: 206,
+            ..weight_limit.property.clone()
+        };
+        assert_eq!(strength(Lang::En, &rule, 1.0), text(Lang::En, "st_srp_green_medkit_result"));
     }
 
     #[test]

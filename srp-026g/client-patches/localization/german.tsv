@@ -4135,6 +4135,7 @@ st_srp_bonus_tip_stamina_regen	Wie schnell die Energie zurückkehrt
 st_srp_bonus_tip_stopping_power	Wie stark deine Treffer das Ziel verlangsamen
 st_srp_bonus_tip_sway	Verwackeln der Visierung beim Zielen
 st_srp_bonus_tip_wall_pierce	Wie gut Kugeln Wände durchschlagen
+st_srp_bonus_tip_weapon_switch	Wie schnell du Waffen ziehst und wegsteckst
 st_srp_bonus_tip_weight	Wie schwer der Gegenstand ist
 st_srp_bonus_tip_weight_limit	Gewicht, das du ohne Verlangsamung trägst
 st_srp_borderless_hint	Das Spielfenster füllt den Bildschirm ohne Rahmen.\n+ Mit Alt+Tab wechselst du das Fenster, ohne das Spiel zu minimieren\n- Aktiviere den Vollbildmodus und starte das Spiel neu
@@ -5209,6 +5210,7 @@ st_srp_weapon_stats	Waffenwerte
 st_srp_weapon_sway_cycle	Verwackelperiode
 st_srp_weapon_sway_horizontal	Horizontales Verwackeln
 st_srp_weapon_sway_vertical	Vertikales Verwackeln
+st_srp_weapon_switch_speed	Waffenwechseltempo
 st_srp_weapon_view_heading	Waffenansicht
 st_srp_weapon_view_hip	Hüfte
 st_srp_weapon_view_iron	Kimme

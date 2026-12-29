@@ -4135,6 +4135,7 @@ st_srp_bonus_tip_stamina_regen	Milyen gyorsan tér vissza az állóképesség
 st_srp_bonus_tip_stopping_power	Mennyire lassítják találataid a célpontot
 st_srp_bonus_tip_sway	Az irányzék kilengése célzáskor
 st_srp_bonus_tip_wall_pierce	Mennyire ütik át a golyók a falakat
+st_srp_bonus_tip_weapon_switch	Milyen gyorsan veszed elő és teszed el a fegyvert
 st_srp_bonus_tip_weight	Milyen nehéz a tárgy
 st_srp_bonus_tip_weight_limit	Súly, amit lassulás nélkül viszel
 st_srp_borderless_hint	A keret nélküli játékablak kitölti a képernyőt.\n+ Az Alt+Tab úgy vált ablakot, hogy a játék nyitva marad\n- Kapcsold be a teljes képernyős módot, és indítsd újra a játékot
@@ -5209,6 +5210,7 @@ st_srp_weapon_stats	A fegyver statisztikái
 st_srp_weapon_sway_cycle	Kilengési ciklus
 st_srp_weapon_sway_horizontal	Vízszintes kilengés
 st_srp_weapon_sway_vertical	Függőleges kilengés
+st_srp_weapon_switch_speed	Fegyverváltás sebessége
 st_srp_weapon_view_heading	Fegyvernézet
 st_srp_weapon_view_hip	Csípőből
 st_srp_weapon_view_iron	Irányzék
