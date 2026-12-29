@@ -287,12 +287,6 @@ fn a_call_with_other_arguments_is_the_senders_fault() {
             other[at] = Value::Undefined;
             wrong.push(other);
         }
-        match name {
-            // Fewer are another good call: the readout without memory, one
-            // offer without a value.
-            "srp_perf_readout" => drop(wrong.remove(1)),
-            _ => {}
-        }
         refused(Message::parse, name, &wrong);
     }
 }

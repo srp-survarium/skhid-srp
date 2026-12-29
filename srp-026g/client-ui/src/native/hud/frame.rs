@@ -98,15 +98,16 @@ impl Message {
             }
             "show_tutorial_slide" => {
                 let [shown, slide] = exactly(args)?;
-                (flag(shown)?, uint(slide)?);
+                flag(shown)?;
+                uint(slide)?;
                 Ok(Self::Unseen)
             }
             "damage_fill_names" => {
                 let [names] = exactly(args)?;
                 list(names, |row| {
                     let row = Row::of(row)?;
-                    (uint(row.get("index")?)?, text(row.get("name")?)?);
-                    Ok(())
+                    uint(row.get("index")?)?;
+                    text(row.get("name")?)
                 })?;
                 Ok(Self::Unseen)
             }
