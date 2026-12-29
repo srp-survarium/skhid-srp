@@ -30,8 +30,6 @@ macro_rules! unwritten {
 }
 
 unwritten! {
-    Player "HC3" in Player HitMarks;
-    Ammunition "HC3" in Player;
     Crosshair "HC4" in Crosshair;
     Effects "HC4" in Effects DeathView;
     QuickSlots "HC5" in QuickSlots;
@@ -99,7 +97,13 @@ mod tests {
 
     #[test]
     fn every_slot_has_its_part_or_is_missing_here() {
-        let written = [Slot::Shades, Slot::Status, Slot::Map];
+        let written = [
+            Slot::Shades,
+            Slot::Status,
+            Slot::Map,
+            Slot::Player,
+            Slot::HitMarks,
+        ];
         for slot in Slot::ALL {
             let missing = Unwritten::ALL
                 .iter()

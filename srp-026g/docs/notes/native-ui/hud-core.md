@@ -50,12 +50,12 @@ every 40 ms. Types are the sender's own: UInt, Int, Number, Bool, String.
 
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
-| `root.set_body_part_hp` | UInt part 1..6, Number health 0..1, Number break point | 0x2370E0, each tick for a changed part | The part's colour on the body |
+| `root.set_body_part_hp` | UInt part 1..6, Number health 0..1, Number break point | 0x2370E0: all six at first, then each tick a part whose share or break point changed by more than a hundredth | The part's colour on the body |
 | `root.reset_damage_indicator` | none | `on_player_killed` 0x237D28, `clear_player` 0x23B59D | The hit marks go. The body keeps its colours |
 | `root.hit_player` | Number direction in radians, Number amount | 0x2372F0, on a hit's world event | A red mark round the centre, from that side. The amount is a constant and not used |
 | `root.show_stamina` | Bool | 0x23A1A0, with `show_slots` | The stamina bar |
-| `root.set_stamina` | Number 0..1 | 0x23C340 | Its length. It flashes when it falls |
-| `root.update_current_player_weapon_stats` | Array of Object `icon` UInt, `name` String, `count` UInt; UInt active ammo; UInt fire mode frame; Bool shown; UInt rounds; Bool crosshair shown; Number crosshair size; UInt selected ammo | 0x23B820, each tick when any of it changed, so every tick while the crosshair moves | Ammunition and crosshair together |
+| `root.set_stamina` | Number 0..1 | 0x23C340, at each change | Its length. It flashes when it falls |
+| `root.update_current_player_weapon_stats` | Array of Object `icon` UInt, `name` String, `count` UInt; UInt active ammo; UInt fire mode; Bool shown; UInt rounds; Bool crosshair shown; Number crosshair size; UInt selected ammo | 0x23B820, each tick when any of it changed, so every tick while the crosshair moves. `weapon::draw` fills it (0x245022): at most 16 kinds; the fire mode is the entry of `fire_queue_types` as a byte, so 255 for automatic, and 0 without a weapon; the rounds are 0 while the active kind is not the selected one; shown is the player alive | Ammunition and crosshair together |
 | `root.crosshair_enemy_hit` | Number 0..1, UInt ms (200), Bool killed, Bool debug (always false) | `draw_damage_collector` 0x23838C, `crosshair_enemy_hit_killed` 0x23D032 (value 1). Patches 167 and 191 decide when | The hit marker |
 | `root.srp_hold_charge` | 2 UInt: cell 0..5 or 6 for the crosshair; 0 none, 1..999 filling, 1000 fired | patch 258, while a key with a hold is down | The charge on a quick cell or round the crosshair |
 | `root.add_effect` | UInt effect 0..4, UInt priority | 0x23C100, the hud effect presenter | 0 pain, 1 to 3 blood drips, 4 grenade |
@@ -295,10 +295,12 @@ and a short message come above the kits each time they are told.
   40 frames); `DirectionHitMark`, 49 frames.
 - **Behaviour:** a part is one colour, red 255, green min(180, 180 x health /
   break point), alpha 0.5 below the break point and 0.5 x (1 - health) / (1 -
-  break point) above. The body shows while any part is below 1. A hit mark
+  break point) above. The body shows while any part is below 1. The flash
+  starts at its second frame and is over before its last. A hit mark
   sits 230 units from the centre at its direction, turned to it, and moves
   round as the player turns: its place is the direction at the hit, plus the
-  turn at the hit, less the turn now. It ends after its 49 frames.
+  turn at the hit, less the turn now. It ends before its 49th frame, which is
+  empty. A resize does not move it, the next turn does.
 - **Dead:** `radInd`, `toxInd`, `bleedInd`, `tempTx`; `crit`, `heal`,
   `showCrit`, `hideCrit`; the whole picture of `SrvDamageIndicator` (its
   `BloodEffect` is hidden at the start and stays so), so only the marks and
@@ -318,9 +320,15 @@ and a short message come above the kits each time they are told.
   alpha 0.4 before it; a tab an ammunition kind, laid out from x 234 leftward
   2 apart. The chosen kind opens in 200 ms then 300 ms (width 15, then the
   text's width + 37), the others close in 300 ms then 200 ms (to 15 x 23, the
-  icon at 0.8), both easing out by a square. The tabs' places follow their
-  widths only when the game sends the state again. The fire mode is a frame;
-  frame 2, two rounds, is drawn by code.
+  icon at 0.8), both easing out by a square, each from where the tab is. A
+  chosen kind with another name opens again. The tabs' places follow their
+  widths only when the game sends the state again. The fire mode is a frame:
+  1, 2, 3 or 4 rounds, and the fifth for any more, which is what automatic
+  fire's 255 comes to; frame 2, two rounds, is drawn by code. The mark stands
+  left of the tabs by the longest name. Every motion counts from the movie's
+  frame before the call, but the movie's very first tween from the call.
+- **In the art:** `ResAmmo` has two fields named `textField` in one place. One
+  stays a space.
 - **Dead:** `primIndicator`, `setIndicator`, `secIndicator`,
   `statminaProgress` here (never placed by the art).
 
@@ -673,7 +681,11 @@ siblings, a clip played from a frame and its frame now
 calls that answer. Since HC6: a node's turn, a bitmap's size and the box of its
 pixels that are not black, a bitmap without smoothing, a text in the letters of
 an art label, a glow of any strength, the box of a node's siblings (`turn.rs`,
-`bitmaps.rs`, `captions.rs`, `glow.rs`, `siblings.rs`).
+`bitmaps.rs`, `captions.rs`, `glow.rs`, `siblings.rs`). Since HC3: a node's
+place, scale and turn (`pose.rs`), a width or height of its own (`extent.rs`),
+the window's middle in a node's units (`centre.rs`), the art's unnamed pieces
+on a frame (`pieces.rs`), and a text's width, its field's width and its
+authored look kept for later text (`writing.rs`).
 
 What they do not have yet and these parts need:
 
@@ -687,7 +699,7 @@ What they do not have yet and these parts need:
   points to click;
 - blend groups; several filters; colour multiplied, not only replaced;
 - playing a clip from a label;
-- a text's measured size, line count and line breaks; size, alignment,
+- a text's measured height, line count and line breaks; size, alignment,
   colour and leading; runs of styles;
 - a part of a bitmap, a grey copy;
 - gradients in `Pen`, and the text input itself.
@@ -713,7 +725,8 @@ maps, and has a place for every part. `hud/unwritten.rs` lists what is missing.
   `handle`, where `Unwritten::X.take(message)` stands now. The other
   `Unwritten::X.take(..)` lines are the calls of other parts it reacts to (a
   charge on a quick cell, the maps' turn for the hit marks). Then its row in
-  `unwritten.rs` goes.
+  `unwritten.rs` goes. `open` hangs every slot again once the parts are in:
+  the frame hung them empty.
 - **What a mode shows of it:** the screen owns the modes' state (`Modes`,
   `hud/modes.rs`), and `Hud::step` alone changes it: at `root.reset`, at each of
   the modes' calls, when the texts came, and at each frame of the movie before
@@ -758,6 +771,10 @@ maps, and has a place for every part. `hud/unwritten.rs` lists what is missing.
   `compare::around(screen, &holes)` is the whole screen but the boxes of parts
   not written. Start the script with an `Advance`: the movie lays its parts out
   at its first frame only, and the screen at once.
+- **Its test's clock:** the movie's tweens subtract seconds in floating point,
+  so a motion caught at exactly half can be a twentieth of a unit off. Step by
+  37 ms, not 40, and let a tween outside the region be the movie's first
+  (`tests/hud_body.rs`, `opened`).
 - **What is never empty:** the art of the feed, the chat and the use prompt
   fills their boxes with a black of hardly any alpha, also without a word in
   them. Spawn the art's symbol, or every pixel there is one level off. The boxes
@@ -863,13 +880,26 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
    corners with nothing else shown. Could go wrong: a part's box counts hidden
    children and children off its picture; the fps line is in screen pixels
    while its parent is scaled.
-3. **HC3, body, stamina, hits, ammunition.** 1,050 / 750. Depends on HC2, the
-   tween, a colour with alpha, clip playback. Compare: each part of the body
-   over its range, hits while turning, three ammunition kinds switched in the
-   middle of a tween, the fire modes; region 1540, 720, 380, 360 and, for
-   hits, 540, 120, 840, 840. Could go wrong: a break point of 1 divides by
-   zero in the movie; the tabs move only when the state is sent again; the
-   whole block is placed by its box, which the tabs' widths change.
+3. **HC3, body, stamina, hits, ammunition.** Written: `hud/player.rs` with
+   `body`, `stamina` and `hits`, `hud/weapon.rs` with `tabs`. One symbol of the
+   art holds the body, the stamina and the ammunition: the player's part makes
+   it, the ammunition takes its clip of it. Proof
+   ([hud_body.rs](../../../client-ui/tests/hud_body.rs), 2026-12-29): 3,354
+   frames equal to the panels' byte for byte at 1280 x 720, 1920 x 1080 and
+   2560 x 1080, 3,141 of them with something drawn, over the block at the
+   bottom right and the ring of the marks without the boxes of the prompt and
+   the chat: every part of the body over its range, falls that flash to their
+   end and falls in the middle of a flash, hits from every side to their end
+   while the player turns, tabs chosen in the middle of a motion, with the
+   game's word each other frame and without one, every fire mode, other weapons
+   with fewer and more kinds, the hide key, a death, a match's start and
+   resizes in the middle of all of them. Seven breaks were each caught. Not
+   proven: anything in a game, and what the frames leave out: the four
+   differences in the [engine plan](../../PLAN-RUST-ENGINE.md#differences).
+   Planned as 1,050 / 750. Went otherwise than planned: a break point of 1
+   divides by zero in the movie only for a whole part, which shows nothing
+   either way; the block's box is the art's own unless the tabs are wider than
+   234 together, which with three kinds takes a name wider than 163.
 4. **HC4, crosshair, held keys, effects, the death view.** 1,000 / 750.
    Depends on HC2, blend groups, gradients, clip playback. Compare: spread
    over its range, hits, a kill then hits, each marker setting, the ring; the

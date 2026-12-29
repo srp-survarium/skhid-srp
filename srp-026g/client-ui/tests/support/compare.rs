@@ -152,6 +152,22 @@ pub fn around((width, height): (u32, u32), holes: &[Region]) -> Vec<Region> {
     regions
 }
 
+/// What of these rectangles lies in one of them.
+pub fn within([x, y, w, h]: Region, regions: &[Region]) -> Vec<Region> {
+    let cut = |from: u32, size: u32, near: u32, room: u32| {
+        let (first, last) = (from.max(near), (from + size).min(near + room));
+        (first, last.saturating_sub(first))
+    };
+    regions
+        .iter()
+        .map(|&[left, top, width, height]| {
+            let ((left, width), (top, height)) = (cut(left, width, x, w), cut(top, height, y, h));
+            [left, top, width, height]
+        })
+        .filter(|&[_, _, width, height]| width > 0 && height > 0)
+        .collect()
+}
+
 fn describe(step: &Step) -> String {
     match step {
         Step::Call(path, _) => format!("call {path}"),

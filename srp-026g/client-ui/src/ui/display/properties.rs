@@ -15,6 +15,13 @@ impl Display {
             (Twips::ZERO, Twips::ZERO)
         }
     }
+
+    /// Its place in its parent, a text field's by the corner of its box.
+    pub(super) fn origin(&self, fonts: &text::Fonts) -> (f64, f64) {
+        let (x, y) = self.field_origin(fonts);
+        let m = self.pose.matrix();
+        ((m.tx + x).to_pixels(), (m.ty + y).to_pixels())
+    }
 }
 
 impl Display {
@@ -76,14 +83,15 @@ impl View {
                 self.visual(id, |n| n.color.a_multiply.to_f64())
                     .unwrap_or_default(),
             ),
-            "x" | "y" | "scaleX" | "scaleY" | "rotation" => {
-                let (pose, (x, y)) = self
-                    .visual(id, |n| (n.pose, n.field_origin(&self.art.fonts)))
+            "x" | "y" => {
+                let (x, y) = self
+                    .visual(id, |n| n.origin(&self.art.fonts))
                     .ok_or(Fault::Target)?;
-                let m = pose.matrix();
+                Number(if key == "x" { x } else { y })
+            }
+            "scaleX" | "scaleY" | "rotation" => {
+                let pose = self.visual(id, |n| n.pose).ok_or(Fault::Target)?;
                 Number(match key {
-                    "x" => (m.tx + x).to_pixels(),
-                    "y" => (m.ty + y).to_pixels(),
                     "scaleX" => pose.scale().0,
                     "scaleY" => pose.scale().1,
                     _ => pose.degrees(),
@@ -174,6 +182,15 @@ impl View {
         Ok(Some(value))
     }
 
+    /// Stretches a node to this width or height in its parent. One that
+    /// covers nothing keeps its scale.
+    pub(super) fn set_extent(&self, id: Id, horizontal: bool, extent: f64) -> Reply<()> {
+        match self.bounds(id) {
+            Some(local) => self.update(id, |d| d.pose.resize(horizontal, local, extent)),
+            None => Ok(()),
+        }
+    }
+
     pub(in crate::ui) fn display_write(&self, id: Id, key: &str, value: V) -> Reply<bool> {
         if self.is_class(Object(id), "TextField") && self.field_write(id, key, value)? {
             return Ok(true);
@@ -204,10 +221,8 @@ impl View {
             }
             "width" | "height" => {
                 let n = self.number(value);
-                if n.is_finite()
-                    && let Some(local) = self.bounds(id)
-                {
-                    self.update(id, |d| d.pose.resize(key == "width", local, n))?;
+                if n.is_finite() {
+                    self.set_extent(id, key == "width", n)?;
                 }
             }
             "scrollRect" => {

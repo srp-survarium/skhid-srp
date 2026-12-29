@@ -2,8 +2,9 @@
 //!
 //! Written so far: the game's calls into it (`message.rs` and each part's
 //! own), the frame the parts are built into (`frame.rs`), the state of the
-//! match's mode (`modes.rs`), the corner shades, the fps line and the two
-//! maps. The rest is listed in `unwritten.rs`, and players see the converted
+//! match's mode (`modes.rs`), the corner shades, the fps line, the two maps,
+//! the player's body, stamina and hits, and the ammunition. The rest is
+//! listed in `unwritten.rs`, and players see the converted
 //! panels until that list is empty.
 #![forbid(unsafe_code)]
 #![allow(
@@ -44,6 +45,7 @@ use frame::{Frame, Interface, Look};
 use maps::Maps;
 use message::Message;
 use modes::{Effect, Event, Modes, Part};
+use player::Player;
 use request::{Request, Sound};
 use shades::Shades;
 use status::Status;
@@ -63,18 +65,26 @@ pub(crate) struct Hud {
     /// The match's mode. Several parts draw from it.
     modes: Modes,
     maps: Maps,
+    player: Player,
+    ammunition: weapon::Panel,
 }
 
 pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
     let mut frame = Frame::new(scene)?;
     let tab = tab_list::Art::new(scene, &frame)?;
-    Ok(Box::new(Hud {
+    let player = Player::new(scene, &frame)?;
+    let hud = Hud {
         shades: Shades::new(scene, &frame)?,
         status: Status::new(scene, &frame)?,
         modes: Modes::new(),
         maps: Maps::new(scene, &mut frame, tab.map)?,
+        ammunition: weapon::Panel::new(scene, player.block())?,
+        player,
         frame,
-    }))
+    };
+    // The slots were empty when the frame hung them.
+    hud.frame.reflow(scene)?;
+    Ok(Box::new(hud))
 }
 
 impl Hud {
@@ -137,9 +147,9 @@ impl Hud {
         match message {
             Message::Frame(message) => return self.whole(scene, message),
             Message::Status(message) => self.status.handle(scene, message)?,
-            Message::Player(message) => Unwritten::Player.take(message)?,
+            Message::Player(message) => self.player.handle(scene, message)?,
             Message::Weapon(message) => {
-                Unwritten::Ammunition.take(message.ammunition)?;
+                self.ammunition.handle(scene, &message.ammunition)?;
                 Unwritten::Crosshair.take(message.aim)?;
             }
             Message::Crosshair(message) => {
@@ -153,7 +163,7 @@ impl Hud {
             Message::Maps(message) => {
                 if let maps::Message::Own(own) = message {
                     // The marks of hits turn with the player.
-                    Unwritten::Player.take(own.turn)?;
+                    self.player.turn(scene, own.turn)?;
                 }
                 self.maps.handle(scene, &mut self.frame, message)?;
             }
@@ -240,6 +250,8 @@ impl Hud {
     /// `new_match` here. What the game sends only once stays: the texts, the
     /// settings, the items, the fps line.
     fn new_match(&mut self, scene: &Scene<'_>) -> Reply<()> {
+        self.player.new_match(scene)?;
+        self.ammunition.new_match(scene)?;
         self.change(scene, self.frame.interface().new_match())?;
         self.maps.new_match(scene)?;
         self.step(scene, Event::Reset)
@@ -263,7 +275,9 @@ impl Screen for Hud {
 
     fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
         self.step(scene, Event::Frame)?;
-        self.status.frame(scene)
+        self.status.frame(scene)?;
+        self.player.frame(scene)?;
+        self.ammunition.frame(scene)
     }
 
     fn tick(&mut self, _: &Scene<'_>) -> Reply<()> {
