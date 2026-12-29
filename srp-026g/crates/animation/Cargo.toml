@@ -8,3 +8,5 @@ workspace = true
 
 [dependencies]
 engine-math = { path = "../engine-math" }
+# how a world says a tree
+world-frame = { path = "../world-frame" }

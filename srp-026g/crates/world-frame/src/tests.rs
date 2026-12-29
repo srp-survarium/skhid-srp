@@ -2,6 +2,7 @@ use std::format;
 use std::vec;
 use std::vec::Vec;
 
+use super::animation::{Bits, CLIP_ID_BITS, finite_floats};
 use super::*;
 
 /// A body of `blocks` (a slot and its state, not animated) and `sections`.
@@ -451,12 +452,12 @@ fn animation_validate_rejects_runaway_recursion() {
     for _ in 0..70_000 {
         w.put(2, 2); // op 2: two children, forever -- past the node cap
     }
-    assert_eq!(animation_validate(w.bytes()), Err(AnimFault::Recursion));
+    assert_eq!(animation_validate(w.bytes()), Err(AnimFault::TooLarge));
 }
 
 /// A tree of one node, one channel and no operand whose intervals are the
 /// clips `ids`, behind its exact length, and the tables it pops: the
-/// duration time, the node's two base floats and the matrix's 12.
+/// duration time, the node's two base floats, the matrix's 12 and where the node's clip stood.
 fn one_node_tree(ids: &[u32]) -> Vec<u8> {
     let mut tree = BitW::new();
     tree.put(1, 6).put(0, 1).put(0b0001, 4); // one node, one matrix, one channel
@@ -477,8 +478,8 @@ fn one_node_tree(ids: &[u32]) -> Vec<u8> {
         w.put(u32::from(tree.bytes[i / 8] >> (7 - i % 8) & 1), 1);
     }
     w.put(1, 10).put(0, 1).put(0, 32); // times: count 1, the duration time
-    w.put(0, 1).put(14, 10); // floats: not indexed, 14 of them
-    for _ in 0..14 {
+    w.put(0, 1).put(17, 10); // floats: not indexed, 17 of them
+    for _ in 0..17 {
         w.put(0, 32);
     }
     w.bytes
@@ -598,4 +599,320 @@ fn animation_validate_accepts_the_world_check_fixture() {
     let mut old = std::vec![0x00, 0x0b, 0x00, 0x00, 0x00, 0x0c];
     old.extend_from_slice(&[0; 48]);
     assert_eq!(animation_validate(&old), Err(AnimFault::TableUnderrun));
+}
+
+/// A tree's parts.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Kept {
+    head: animation::Head,
+    states: Vec<animation::State>,
+    events: Vec<animation::Events>,
+    stands: [f32; 12],
+    nodes: Vec<animation::Node>,
+    operands: Vec<animation::Operand>,
+    moved: Vec<[f32; 3]>,
+}
+
+/// Told by a reader.
+impl animation::Parted for Kept {
+    fn set_head(&mut self, head: animation::Head) {
+        self.head = head;
+    }
+    fn set_state(&mut self, _: usize, state: animation::State) {
+        self.states.push(state);
+    }
+    fn set_events(&mut self, _: usize, events: animation::Events) {
+        self.events.push(events);
+    }
+    fn set_stands(&mut self, stands: [f32; 12]) {
+        self.stands = stands;
+    }
+    fn set_node(&mut self, _: usize, node: animation::Node) {
+        self.nodes.push(node);
+    }
+    fn set_operand(&mut self, operand: animation::Operand) {
+        self.operands.push(operand);
+    }
+    fn set_moved(&mut self, _: usize, moved: [f32; 3]) {
+        self.moved.push(moved);
+    }
+}
+
+/// Said to a writer.
+struct Said<'a> {
+    tree: &'a Kept,
+    operands: std::slice::Iter<'a, animation::Operand>,
+}
+
+impl animation::Parted for Said<'_> {
+    fn head(&mut self) -> animation::Head {
+        self.tree.head
+    }
+    fn state(&mut self, lexeme: usize) -> animation::State {
+        self.tree.states[lexeme]
+    }
+    fn events(&mut self, lexeme: usize) -> animation::Events {
+        self.tree.events[lexeme]
+    }
+    fn stands(&mut self) -> [f32; 12] {
+        self.tree.stands
+    }
+    fn node(&mut self, lexeme: usize) -> animation::Node {
+        self.tree.nodes[lexeme]
+    }
+    fn operand(&mut self) -> animation::Operand {
+        *self.operands.next().unwrap()
+    }
+    fn moved(&mut self, lexeme: usize) -> [f32; 3] {
+        self.tree.moved[lexeme]
+    }
+}
+
+fn written(tree: &Kept) -> Result<Vec<u8>, AnimFault> {
+    let mut bytes = std::vec![0xEE; animation::MAX_BYTES];
+    let len = animation::write(&mut Said { tree, operands: tree.operands.iter() }, &mut bytes)?;
+    bytes.truncate(len);
+    Ok(bytes)
+}
+
+/// Numbers that come out the same in every run.
+struct Numbers(u32);
+
+impl Numbers {
+    fn next(&mut self, below: u32) -> u32 {
+        self.0 = self.0.wrapping_mul(0x915F_77F5).wrapping_add(0x1234_5677);
+        ((u64::from(self.0) * u64::from(below)) >> 32) as u32
+    }
+
+    fn is(&mut self) -> bool {
+        self.next(2) != 0
+    }
+
+    /// Few different ones or many, so that both kinds of table come up.
+    fn float(&mut self) -> f32 {
+        if self.is() { self.next(3) as f32 } else { self.next(1 << 24) as f32 / 999.0 - 8000.0 }
+    }
+
+    fn time(&mut self) -> u32 {
+        1_000_000_000 - if self.is() { self.next(3) } else { self.next(1 << 22) }
+    }
+
+    fn operand(&mut self, fades: &[animation::Fade], of_speed: bool, depth: u32, out: &mut Vec<animation::Operand>) {
+        use animation::Operand;
+        let fade = fades[self.next(fades.len() as u32) as usize];
+        if depth > 0 && self.is() {
+            let starts = self.time();
+            out.push(if of_speed { Operand::SpeedChange { fade, starts } } else { Operand::WeightChange { fade, starts } });
+            self.operand(fades, of_speed, depth - 1, out);
+            self.operand(fades, of_speed, depth - 1, out);
+        } else if of_speed {
+            out.push(Operand::Speed { fade, speed: self.float(), at: self.float(), since: self.time() });
+        } else {
+            out.push(Operand::Weight { fade, weight: self.float() });
+        }
+    }
+
+    fn tree(&mut self) -> Kept {
+        use animation::{ClipEvent, Events, Fade, Head, Interval, Node, Optional, Parts, Small, State, WeightEvent};
+        let of = |number: &mut Self| {
+            let all = [Fade::AtOnce, Fade::Tenth, Fade::SameTenth, Fade::Slow];
+            let mut fades: Vec<_> = all.into_iter().filter(|_| number.is()).collect();
+            if fades.is_empty() {
+                fades.push(all[number.next(4) as usize]);
+            }
+            fades
+        };
+        let fades = of(self);
+        let count = self.next(18);
+        let mut tree = Kept {
+            head: Head {
+                clock: self.time(),
+                lexemes: Small::low(count),
+                second_object: self.is(),
+                fades: fades.iter().fold(Default::default(), |all: animation::Fades, &fade| all.with(fade)),
+            },
+            stands: std::array::from_fn(|_| self.float()),
+            ..Kept::default()
+        };
+        for _ in 0..count {
+            let second = self.is();
+            let which = |number: &mut Self| Small::low(if second { number.next(2) } else { 0 });
+            tree.states.push(State {
+                interval: which(self),
+                before: which(self),
+                seconds: self.float(),
+                weight: self.float(),
+                past: self.is(),
+                stays: self.is(),
+            });
+            let clips = self.is().then(|| ClipEvent {
+                what: Small::low(1 + self.next(63)),
+                time: self.time(),
+                interval: which(self),
+                seconds: self.float(),
+                lists: Small::low(self.next(256)),
+                mark: Optional::low(Some(self.next(16))),
+            });
+            let weights = [(true, false), (true, true), (false, true)][self.next(3) as usize];
+            let weights = self.is().then(|| WeightEvent { time: self.time(), rests: weights.0, ends: weights.1 });
+            tree.events.push(Events { clips, weights });
+            tree.moved.push(std::array::from_fn(|_| self.float()));
+            let interval = |number: &mut Self| Interval { clip: Small::low(number.next(1024)), nth: Small::low(number.next(2)) };
+            let operands = self.next(4);
+            let speed_first = self.is();
+            for nth in 0..operands {
+                self.operand(&fades, speed_first && nth == 0, 3, &mut tree.operands);
+            }
+            tree.nodes.push(Node {
+                time_driver: Small::low(self.next(16)),
+                weight_driver: Small::low(self.next(2)),
+                first: interval(self),
+                second: second.then(|| interval(self)),
+                leads: self.is(),
+                weight_fade: fades[self.next(fades.len() as u32) as usize],
+                speed_fade: fades[self.next(fades.len() as u32) as usize],
+                of_second_object: tree.head.second_object && self.is(),
+                group: Optional::low(Some(self.next(32))),
+                weight_group: Optional::low(Some(self.next(4))),
+                stays_at_end: self.is(),
+                layer: Small::low(self.next(8)),
+                parts: [Parts::All, Parts::Second, Parts::AllButSecond, Parts::FirstTwo, Parts::Third][self.next(5) as usize],
+                unique_id: Optional::low(Some(self.next(4))),
+                is_heard: self.is(),
+                moves_object: self.is(),
+                operands: Small::low(operands),
+            });
+        }
+        tree
+    }
+}
+
+#[test]
+fn a_tree_that_is_written_is_read_again() {
+    let mut numbers = Numbers(7);
+    let (mut plain, mut picked) = (0, 0);
+    for _ in 0..2000 {
+        let tree = numbers.tree();
+        let bytes = written(&tree).unwrap();
+        assert_eq!(animation_len(&bytes), Some(bytes.len()));
+        let highest_clip = tree.nodes.iter().flat_map(|node| node.intervals()).map(|one| one.clip.get() as u16).max();
+        assert_eq!(animation_validate(&bytes), Ok(Tree { highest_clip }));
+        let mut read = Kept::default();
+        assert_eq!(animation::read(&bytes, &mut read), Ok(bytes.len()));
+        assert_eq!(read, tree);
+        // the bit after the tree's end and its times' count says which kind of table they are
+        let at = 16 + usize::from(u16::from_be_bytes([bytes[0], bytes[1]])) + 10;
+        if bytes[at / 8] >> (7 - at % 8) & 1 == 0 { plain += 1 } else { picked += 1 }
+    }
+    assert!(plain > 100 && picked > 100, "{plain} {picked}");
+}
+
+/// A tree of one lexeme that has these operands.
+fn one_lexeme(operands: u32, all: &[animation::Operand]) -> Kept {
+    Kept {
+        head: animation::Head {
+            lexemes: animation::Small::low(1),
+            fades: animation::Fades::default().with(animation::Fade::AtOnce),
+            ..Default::default()
+        },
+        states: std::vec![Default::default()],
+        events: std::vec![Default::default()],
+        nodes: std::vec![animation::Node { operands: animation::Small::low(operands), ..Default::default() }],
+        operands: all.to_vec(),
+        moved: std::vec![[0.0; 3]],
+        ..Kept::default()
+    }
+}
+
+#[test]
+fn a_lexemes_operands_are_a_speed_and_then_weights() {
+    use animation::{Fade::AtOnce as fade, Operand::*};
+    let (speed, weight) = (Speed { fade, speed: 1.0, at: 0.0, since: 0 }, Weight { fade, weight: 1.0 });
+    let (speeds, weights) = (SpeedChange { fade, starts: 0 }, WeightChange { fade, starts: 0 });
+    for (count, fine) in [
+        (2, &[speed, weight][..]),
+        (2, &[weight, weight]),
+        (2, &[speeds, speeds, speed, speed, speed, weights, weight, weight]),
+        (0, &[]),
+    ] {
+        assert_eq!(written(&one_lexeme(count, fine)).err(), None);
+    }
+    for (count, wrong) in [
+        (2, &[weight, speed][..]),
+        (2, &[speed, speed]),
+        (1, &[weights, speed, weight]),
+        (1, &[speeds, speed, weight]),
+        (1, &[speeds, speeds, speed, weight, speed]),
+    ] {
+        assert_eq!(written(&one_lexeme(count, wrong)).err(), Some(AnimFault::OperandKind));
+    }
+}
+
+#[test]
+fn a_lexeme_names_only_intervals_it_has() {
+    use animation::{ClipEvent, Interval, Small};
+    let named = |name: fn(&mut Kept)| {
+        let mut tree = one_lexeme(0, &[]);
+        name(&mut tree);
+        assert_eq!(written(&tree).err(), Some(AnimFault::Interval));
+        tree.nodes[0].second = Some(Interval::default());
+        assert_eq!(written(&tree).err(), None);
+    };
+    named(|tree| tree.states[0].interval = Small::low(1));
+    named(|tree| tree.states[0].before = Small::low(1));
+    named(|tree| {
+        tree.events[0].clips = Some(ClipEvent { what: Small::low(2), interval: Small::low(1), ..Default::default() });
+    });
+}
+
+#[test]
+fn a_tree_takes_no_more_than_a_game_has_for_it() {
+    use animation::{Fade::AtOnce as fade, Operand};
+    // a chain of changes from a change, each with what it goes to
+    let chain = |changes: usize| {
+        let mut all = std::vec![Operand::WeightChange { fade, starts: 0 }; changes];
+        all.extend(std::vec![Operand::Weight { fade, weight: 0.0 }; changes + 1]);
+        written(&one_lexeme(1, &all))
+    };
+    let own = 8 + 0x34 + 8 + 0xB0 + 4 + 0x68 + 0x88 + 0x14 + 4 + 0xC;
+    let most = (0x7000 - own) / (0x14 + 0xC);
+    assert_eq!(chain(most).err(), None);
+    assert_eq!(chain(most + 1).err(), Some(AnimFault::TooLarge));
+}
+
+#[test]
+fn a_tree_has_where_its_clips_stood_in_its_table() {
+    // one float too few: the last lexeme's place, which is the last the reader asks for
+    let mut w = BitW::new();
+    let bytes = one_node_tree(&[5]);
+    assert!(animation_validate(&bytes).is_ok());
+    let tree = 16 + usize::from(u16::from_be_bytes([bytes[0], bytes[1]]));
+    let at = tree + 10 + 1 + 32 + 1;
+    let mut bits = Bits { bytes: &bytes, at: 0 };
+    for bit in 0..bytes.len() * 8 {
+        let value = bits.read(1).unwrap();
+        if bit == at {
+            w.put(16, 10);
+        }
+        if !(at..at + 10).contains(&bit) {
+            w.put(value, 1);
+        }
+    }
+    assert_eq!(animation_validate(w.bytes()), Err(AnimFault::TableUnderrun));
+}
+
+/// Every tree in the folder TREES names is written again as it was.
+#[test]
+#[ignore]
+fn kept_trees_are_written_as_they_were() {
+    let mut count = 0;
+    for path in std::fs::read_dir(std::env::var("TREES").unwrap()).unwrap() {
+        let bytes = std::fs::read(path.unwrap().path()).unwrap();
+        assert!(animation_validate(&bytes).is_ok());
+        let mut tree = Kept::default();
+        assert_eq!(animation::read(&bytes, &mut tree), Ok(bytes.len()));
+        assert_eq!(written(&tree).unwrap(), bytes);
+        count += 1;
+    }
+    std::println!("{count} trees");
 }

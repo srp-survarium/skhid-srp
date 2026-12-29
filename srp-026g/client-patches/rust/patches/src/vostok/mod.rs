@@ -324,6 +324,7 @@ pub mod player_life;
 pub mod player_state;
 pub mod pose;
 pub mod lexemes;
+pub mod lexeme_world;
 pub mod clip_cook;
 pub mod protection;
 pub mod duplet;

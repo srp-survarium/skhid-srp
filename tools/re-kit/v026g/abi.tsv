@@ -4098,3 +4098,16 @@ va	name	source	ret_cleanup	result
 0x003a6c80	vostok::animation::mixing::time_shifter::visit_transition [descriptive]	manual	4	void, add the shift to every clock in the operand
 0x00390dc0	vostok::animation::animation_player::subscription::subscription [descriptive]	manual	16	EAX: the initialized 38h-byte subscription, including reference to optional managed resource
 0x001ee910	boost::function_base::move_from [descriptive]	manual	0	void, initialize the destination from the source, then clear the source manager (0x39224D)
+0x00396300	vostok::animation::mixing::n_ary_tree_serializer::interpolators_mask::visit_instant [descriptive]	manual	4	none; bit 0 of the mask at ECX+4
+0x00396380	vostok::animation::mixing::n_ary_tree_serializer::write_instant_interpolator [descriptive]	manual	4	none; an instant interpolator is a tree's first: nought in no bit, one or two, by how many it has (tree +28h)
+0x003963b0	vostok::animation::mixing::n_ary_tree_serializer::write_linear_interpolator [descriptive]	manual	4	none; which of the tree's interpolators (+0Ch) this one is, in no bit, one or two
+0x00396af0	vostok::animation::mixing::n_ary_tree_serializer::visit_weight [descriptive]	manual	4	none; kind 1, its interpolator, its float
+0x00396c10	vostok::animation::mixing::n_ary_tree_serializer::visit_weight_transition [descriptive]	manual	4	none; kind 2, its interpolator, its start, then what it goes from and what to
+0x00396c70	vostok::animation::mixing::n_ary_tree_serializer::visit_time_scale_transition [descriptive]	manual	4	none; kind 3, as 0x396C10
+0x00396cd0	vostok::animation::mixing::n_ary_tree_serializer::write_tree_length [descriptive]	manual	0	none; the bits written since ESI less 16, into the first 16 (EAX the serializer)
+0x00397d30	vostok::animation::mixing::n_ary_tree_animation_node::n_ary_tree_animation_node (weight driven) [descriptive]	manual	84	ECX; the node +20h follows is in EAX: its interpolators (+28h, +2Ch) and weight group (+44h) are that one's
+0x003a2750	vostok::animation::mixing::n_ary_tree_time_scale_transition_node::n_ary_tree_time_scale_transition_node [descriptive]	manual	8	EAX = ESI, the node: EAX from, ECX to, entry ESP+4 the interpolator, +8 the start
+0x003a68e0	vostok::animation::mixing::animation_state::fixup [descriptive]	manual	0	none; ESI a copied record: no clip pinned (+50h), its nodes (+88h, +8Ch, +0A8h) EDI further on
+0x003a6940	vostok::animation::mixing::n_ary_tree_steady_node::fixup [descriptive]	manual	4	none; its interpolator (+4)
+0x003a6a00	vostok::animation::mixing::n_ary_tree_n_ary_operation_node::fixup_operands [descriptive]	manual	4	none; jumps into 0x3A69C0 with its operands at +8
+0x003a6a10	vostok::animation::mixing::n_ary_tree_animation_node::fixup [descriptive]	manual	4	none; a copied node: every address the argument further on, a reference more to each clip, the intervals' second resource gone, its record 0x3A68E0, its operands' own

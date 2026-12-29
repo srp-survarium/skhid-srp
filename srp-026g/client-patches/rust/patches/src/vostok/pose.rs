@@ -48,10 +48,19 @@ impl PinnedClip {
     /// # Safety
     /// The clip is held by a live interval or a notification.
     pub(super) unsafe fn from_clip(resource: raw::ManagedResource) -> Self {
-        // SAFETY: acquire an independent reference for the pin.
-        unsafe { AtomicU32::from_ptr(resource.references()).fetch_add(1, Ordering::AcqRel) };
+        // SAFETY: the caller's; the reference is for the pin.
+        unsafe { Self::keep(resource) };
         // SAFETY: the reference just acquired goes into this pin.
         unsafe { Self::take(resource) }
+    }
+
+    /// One more has a clip.
+    ///
+    /// # Safety
+    /// Somebody has it now, and who has it then lets go of it once.
+    pub(super) unsafe fn keep(resource: raw::ManagedResource) {
+        // SAFETY: the caller's: a live resource.
+        unsafe { AtomicU32::from_ptr(resource.references()).fetch_add(1, Ordering::AcqRel) };
     }
 
     /// # Safety

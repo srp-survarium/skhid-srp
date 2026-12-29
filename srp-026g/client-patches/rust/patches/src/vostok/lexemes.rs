@@ -33,34 +33,33 @@ use listeners::Listeners;
 
 /// A tree of lexemes on its thread. What is found through it is a part of it, and lives as long: the tree's memory goes
 /// all at once, with the tree.
-struct Tree<'t> {
-    tree: raw::NAryTree,
+pub(super) struct Tree<'t> {
+    pub(super) tree: raw::NAryTree,
     thread: PhantomData<&'t ()>,
 }
 
 /// A lexeme of a live tree.
 #[derive(Clone, Copy, PartialEq)]
-struct Node<'t>(raw::AnimationNode, PhantomData<&'t ()>);
+pub(super) struct Node<'t>(pub(super) raw::AnimationNode, pub(super) PhantomData<&'t ()>);
 
 /// A speed or a weight of a live tree, a change of one, or weights joined.
 #[derive(Clone, Copy, PartialEq)]
-struct SpeedNode<'t>(raw::AnimationOperand, PhantomData<&'t ()>);
+pub(super) struct SpeedNode<'t>(raw::AnimationOperand, PhantomData<&'t ()>);
 
 #[derive(Clone, Copy, PartialEq)]
-struct WeightNode<'t>(raw::AnimationOperand, PhantomData<&'t ()>);
+pub(super) struct WeightNode<'t>(raw::AnimationOperand, PhantomData<&'t ()>);
 
 /// An object of a live tree.
 #[derive(Clone, Copy)]
-struct Holder<'t>(raw::AnimatedObjectHolder, PhantomData<&'t ()>);
+pub(super) struct Holder<'t>(pub(super) raw::AnimatedObjectHolder, PhantomData<&'t ()>);
 
 /// How a change goes.
 ///
 /// # Safety
-/// `operand` is a change of a live tree.
-unsafe fn blend(operand: raw::AnimationOperand) -> Blend {
-    // SAFETY: the caller's; a change has its blend, whose fields are its class's.
+/// `blend` is one of a live tree.
+pub(super) unsafe fn blend(blend: raw::AnimationBlend) -> Blend {
+    // SAFETY: the caller's; its fields are its class's.
     unsafe {
-        let blend = operand.blend().expect("lexemes: a change's blend");
         match read(blend.class()) {
             image::BLEND_AT_ONCE => Blend::Instant,
             image::BLEND_EVEN => Blend::Linear { seconds: read(blend.seconds()) },
@@ -73,14 +72,14 @@ unsafe fn blend(operand: raw::AnimationOperand) -> Blend {
 /// A change's two ends, as `of` takes them, how it goes and since when.
 ///
 /// # Safety
-/// As [`blend`]'s.
+/// `operand` is a change of a live tree.
 unsafe fn change<T>(operand: raw::AnimationOperand, of: impl Fn(raw::AnimationOperand) -> T) -> Change<T> {
-    // SAFETY: the caller's; a change has both its ends.
+    // SAFETY: the caller's; a change has both its ends and its blend.
     unsafe {
         Change {
             from: of(operand.from().expect("lexemes: what a change goes from")),
             to: of(operand.to().expect("lexemes: what a change goes to")),
-            blend: blend(operand),
+            blend: blend(operand.blend().expect("lexemes: a change's blend")),
             starts: GameTime(read(operand.starts())),
         }
     }
@@ -211,12 +210,12 @@ unsafe fn write_event(at: raw::AnimationEvent, event: Event) {
 }
 
 impl<'t> Node<'t> {
-    fn state(self) -> raw::AnimationState {
+    pub(super) fn state(self) -> raw::AnimationState {
         // SAFETY: a lexeme of a live tree has its record.
         unsafe { self.0.state() }.expect("lexemes: a lexeme's record")
     }
 
-    fn operands(self) -> usize {
+    pub(super) fn operands(self) -> usize {
         // SAFETY: a lexeme of a live tree.
         unsafe { read(self.0.operand_count()) as usize }
     }
@@ -227,7 +226,7 @@ impl<'t> Node<'t> {
         unsafe { self.0.operands().at(at) }
     }
 
-    fn operand(self, at: usize) -> raw::AnimationOperand {
+    pub(super) fn operand(self, at: usize) -> raw::AnimationOperand {
         // SAFETY: `slot`'s, filled.
         unsafe { self.slot(at).operand() }.expect("lexemes: an operand")
     }
@@ -253,7 +252,7 @@ impl<'t> Node<'t> {
         usize::from(self.speed().is_some())
     }
 
-    fn raw_interval(self, at: u32) -> raw::AnimationInterval {
+    pub(super) fn raw_interval(self, at: u32) -> raw::AnimationInterval {
         assert!(at < self.intervals(), "lexemes: one of a lexeme's intervals");
         // SAFETY: a lexeme of a live tree has its intervals side by side.
         unsafe { self.0.intervals().expect("lexemes: a lexeme's intervals").at(at as usize) }
@@ -619,7 +618,7 @@ impl Node<'_> {
 }
 
 /// What somebody may hear of a lexeme, with the clip it is of.
-struct Heard(raw::HeardEventStorage);
+pub(super) struct Heard(raw::HeardEventStorage);
 
 impl Drop for Heard {
     fn drop(&mut self) {
@@ -631,16 +630,16 @@ impl Drop for Heard {
 impl<'t> Tree<'t> {
     /// # Safety
     /// The tree is alive, and nobody else's to change, while the context is.
-    unsafe fn of(_: &'t Context<'_>, tree: raw::NAryTree) -> Tree<'t> {
+    pub(super) unsafe fn of(_: &'t Context<'_>, tree: raw::NAryTree) -> Tree<'t> {
         Tree { tree, thread: PhantomData }
     }
 
-    fn holder(&self, at: usize) -> Holder<'t> {
+    pub(super) fn holder(&self, at: usize) -> Holder<'t> {
         // SAFETY: a live tree has its objects side by side; who asks counts.
         Holder(unsafe { self.tree.objects().expect("lexemes: a tree's objects").at(at) }, PhantomData)
     }
 
-    fn holders(&self) -> usize {
+    pub(super) fn holders(&self) -> usize {
         // SAFETY: a live tree.
         unsafe { read(self.tree.object_count()) as usize }
     }

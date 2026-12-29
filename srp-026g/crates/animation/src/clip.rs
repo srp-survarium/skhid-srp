@@ -2,6 +2,8 @@
 
 use engine_math::Vec3;
 
+use crate::lexeme::Interval;
+
 /// A clip's time is in frames; the engine asks in seconds.
 pub const FRAMES_A_SECOND: f32 = 30.0;
 pub const SECONDS_A_FRAME: f32 = 1.0 / FRAMES_A_SECOND;
@@ -75,6 +77,18 @@ impl<'a> Clip<'a> {
     fn frames(self) -> f32 {
         let knots = self.root().channel(0).knots;
         f32::from_le_bytes(knots[knots.len() - 1]) - f32::from_le_bytes(knots[0])
+    }
+
+    /// One of the intervals it is made of (0x395100): each goes from its mark in the list of them to the next one, the last
+    /// past the clip's end on to the first. One without such marks is a single interval, whole. A clip that has fewer than
+    /// is asked for gives its last.
+    pub fn interval(self, nth: u32) -> Interval {
+        let list = self.marks().find(|list| list.name() == b"anim_intervals").filter(|list| !list.frames.is_empty());
+        let Some(list) = list else { return Interval { start: 0.0, length: self.seconds() } };
+        let mark = |at: usize| f32::from_le_bytes(list.frames[at]) * SECONDS_A_FRAME;
+        let at = (nth as usize).min(list.frames.len() - 1);
+        let end = if at + 1 < list.frames.len() { mark(at + 1) } else { mark(0) + self.seconds() };
+        Interval { start: mark(at), length: end - mark(at) }
     }
 
     /// The kind byte of the closest mark on the named channel, when
