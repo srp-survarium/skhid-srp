@@ -167,7 +167,8 @@ cursor's two panels go when its movie no longer needs a view.
   frame, text). `Stage::open_trial` (unit tests only) opens a test's own
   screen over a movie's art. `tests/support/compare.rs` runs a script on a
   movie's panels and on its screen in work, over the whole picture or over
-  a part's region, and keeps a finished one as a digest. What of the two
+  a part's region, and `tests/finished.rs`
+  keeps one frame of each finished one as a number. What of the two
   may differ is said in one place each: a step's picture by
   `Step::Differs` in the script, a call only the panels make by `dropped`.
 - Not there yet, built when a movie needs them: lists, tabs, sliders,
@@ -329,8 +330,8 @@ Proof, 2026-12-29:
   1600 x 1200. At each size 878 frames equal byte for byte, with the same
   answers and calls. At the other 8 the two are known to differ (below),
   and the comparison fails if they do not.
-- What is kept of it: the script with one digest of every frame, answer
-  and call at 640 x 360, where they were equal too.
+- What is kept of it: one frame (`tests/finished.rs`), the unit tests, and
+  `login_dialogs` and `login_keyboard` of `tests/movies.rs`.
 - Broken on purpose in eight ways, each caught: see the
   [work log](../RUST-CLIENT-WORK.md).
 - Not proven: against Scaleform itself in the game (`compare`), input

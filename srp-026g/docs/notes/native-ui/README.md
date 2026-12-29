@@ -88,7 +88,8 @@ So that many hands can work on one movie without meeting in one file:
 - The movie's last package runs whole sessions through both, switches
   the table to the screen and deletes the panels. The unit tests of the
   state and the messages stay; of the pictures one digest of one frame a
-  movie stays, as a smoke test, and the scripts go with the panels.
+  movie stays, as a smoke test (`tests/finished.rs`), and the scripts go
+  with the panels.
 - In a game, against Scaleform, and by the owner: a played session for
   each finished movie, also at 1280 x 720 and at an ultrawide size. It is
   the acceptance: the comparison above cannot see what the panels

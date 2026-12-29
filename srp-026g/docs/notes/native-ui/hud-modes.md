@@ -493,8 +493,8 @@ call in another mode, and `hud-rewrites`' Artifact Hunt without a wave.
 | `scripts/blackout-kits/KitsHarness.as` (594) | `blackout-ui` | The forced interface, Tab, the kits, the chat |
 
 `client-ui/tests/support/compare.rs` (`against_panels`) runs one script on the
-panels and on a screen in work and compares a region of every frame. `client-ui/tests/player_icons.rs` is the
-model of such a script.
+panels and on a screen in work and compares a region of every frame.
+`client-ui/tests/hud_feed.rs` is the model of a short one.
 
 ## Work packages
 
