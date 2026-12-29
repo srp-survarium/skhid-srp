@@ -14,7 +14,9 @@
 use crate::ui::{Moment, TweenStart};
 
 mod timers;
-pub(crate) use timers::{Deadline, HeldRepeat, Interval};
+pub(crate) use timers::Deadline;
+#[allow(unused_imports, reason = "for the screens in work")]
+pub(crate) use timers::{HeldRepeat, Interval};
 
 #[cfg(test)]
 mod compared;
