@@ -930,7 +930,7 @@ panels and mounted only when all three sides are in: a movie has one program.
 | `F-P7` | results | 2,850 | 1,500 | `F-S2`, `F-C4`, `F-C7`, `F-P5` (a card bought), `F-P10` |
 | `F-P8` | missions | 1,500 | 900 | `F-S2`, `F-C4`, `F-C5`, `F-D1` |
 | `F-P9` | Players window | 700 | 600 | `F-S1`, `F-C4`, `F-C5`, `F-P10` |
-| `F-P10` | right-click menu, and the menu on a player | 550 | 500 | `F-S2`, `F-C1` |
+| `F-P10` | right-click menu, and the menu on a player (its entries are done: `lobby-social.md`, SO8) | 550 | 500 | `F-S2`, `F-C1` |
 | `F-P11` | loading screen | 450 | 350 | `F-S2` |
 | `F-P12` | lobby and face windows | 650 | 450 | `F-S2`; the look of rooms (social) |
 | `F-P13` | item card: frame, bonuses, comparison, placing and timing | 2,700 | 1,500 | `F-D1`, `F-C2`, `F-C3`, `F-C5` |

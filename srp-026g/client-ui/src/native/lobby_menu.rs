@@ -40,6 +40,7 @@ mod matchmaking;
 mod missions;
 mod notifications;
 mod player_info;
+mod player_menu;
 mod players;
 mod range;
 mod results;
