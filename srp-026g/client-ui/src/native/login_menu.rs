@@ -14,6 +14,7 @@ use crate::events::{MouseButton, PhysicalKey};
 use crate::native::controls::{DialogId, Dialogs, Event, Grip, Happened, Heard, Typing};
 use crate::native::focus::Focus;
 use crate::native::game::{Cursor, Sound};
+use crate::native::layout::{Fit, Room, Size};
 use crate::native::pointer::{Crossing, Pointer};
 use crate::native::words::Words;
 use crate::ui::{Act, Input, Item, Point, Scene, Screen, Stroke, Told, Touch};
@@ -21,9 +22,6 @@ use dialog::{Accepted, Choice, Dialog};
 use form::{Did, Field, Form};
 use message::{Account, KEEP_PASSWORD, Message, Request};
 use ui_model::{Fault, Reply};
-
-/// The window's height the movie is drawn for.
-const HEIGHT: f64 = 1080.;
 
 /// What the pointer can be over.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -60,12 +58,13 @@ enum Drag {
 /// one it grows from its top left corner.
 struct Background {
     picture: Item,
-    size: (f64, f64),
+    size: Size,
 }
 
 impl Background {
-    fn cover(&self, scene: &Scene<'_>, (width, height): (f64, f64)) -> Reply<()> {
-        let cover = (width / self.size.0).max(height / self.size.1).max(1.);
+    fn cover(&self, scene: &Scene<'_>, room: Size) -> Reply<()> {
+        let (across, down) = (room.width / self.size.width, room.height / self.size.height);
+        let cover = across.max(down).max(1.);
         scene.smooth(self.picture, cover > 1.)?;
         scene.scale(self.picture, cover)
     }
@@ -91,7 +90,7 @@ pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
     let panel = scene.spawn(scene.root(), scene.symbol("PanelContainer")?, "panel")?;
     let mut login = Login {
         background: Background {
-            size: scene.size(picture),
+            size: scene.size(picture).into(),
             picture,
         },
         form: Form::new(scene, panel, &mut words)?,
@@ -109,15 +108,11 @@ pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
 
 impl Login {
     fn arrange(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        let (width, height) = scene.window_size();
-        let (width, height) = (f64::from(width), f64::from(height));
-        // By whole hundredths.
-        let scale = (height / HEIGHT / 0.01).trunc() * 0.01;
-        scene.scale(scene.root(), scale)?;
-        self.background
-            .cover(scene, (width / scale, height / scale))?;
-        self.form.place(scene, width / scale)?;
-        self.dialogs.resize(scene, scale)
+        let room = Room::of(scene, Fit::Height);
+        scene.scale(scene.root(), room.scale)?;
+        self.background.cover(scene, room.size)?;
+        self.form.place(scene, room.size)?;
+        self.dialogs.resize(scene, room.scale)
     }
 
     /// Asks the game, and applies what it tells the movie meanwhile.

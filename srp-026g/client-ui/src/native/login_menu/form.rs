@@ -5,6 +5,7 @@ use crate::desktop::Clipboard;
 use crate::events::{PhysicalKey, TextControlCode};
 use crate::native::controls::{Button, CheckBox, Event, Happened, Heard, TextInput, Typing};
 use crate::native::focus::{self, Focus, Step};
+use crate::native::layout::{Align, Anchor, Size};
 use crate::native::motion::{Ease, Span, Tween, step};
 use crate::native::words::Words;
 use crate::ui::{Act, Canvas, Clip, Face, Height, Item, Label, Point, Scene, Stroke};
@@ -14,8 +15,7 @@ use ui_model::{Fault, Reply};
 const LONGEST: usize = 120;
 /// The line under the button, before the first sign-in.
 const QUIET: f64 = 0.2;
-/// From the window's right edge, in the movie's units.
-const EDGE: f64 = 40.;
+const PLACE: Anchor = Anchor::new(Align::End(-40.), Align::Start(0.));
 
 const HINT: Face = Face {
     family: "Calibri",
@@ -148,9 +148,8 @@ impl Form {
         scene.fade(self.status, 1.)
     }
 
-    /// At the right edge of a window this many of the movie's units wide.
-    pub fn place(&self, scene: &Scene<'_>, width: f64) -> Reply<()> {
-        scene.place(self.panel, width - scene.size(self.panel).0 - EDGE, 0.)
+    pub fn place(&self, scene: &Scene<'_>, room: Size) -> Reply<()> {
+        PLACE.apply(scene, self.panel, room)
     }
 
     pub fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {

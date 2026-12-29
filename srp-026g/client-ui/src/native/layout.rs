@@ -147,14 +147,37 @@ pub(crate) enum Resizing {
     Reflowed,
 }
 
-/// Along one axis, the edges of a box a part keeps its distance to. The
-/// distances are the art's, in the box's own units.
+/// Along one axis, the art's distances of a part to both edges of its box,
+/// in the box's own units.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Margins {
+    pub start: f64,
+    pub end: f64,
+}
+
+impl Margins {
+    pub fn new(place: f64, size: f64, room: f64) -> Self {
+        Self {
+            start: place,
+            end: room - (place + size),
+        }
+    }
+
+    /// What they leave of a room.
+    pub fn between(self, room: f64) -> f64 {
+        room - self.start - self.end
+    }
+}
+
+/// Along one axis, the edges of a box a part keeps its distance to. A
+/// control's label is held by its `Skin`; this is for anything else in a
+/// box.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Held {
     Start(f64),
     End(f64),
     /// Stretched between the two.
-    Both(f64, f64),
+    Both(Margins),
     Centre,
 }
 
@@ -179,11 +202,11 @@ impl Resizing {
 
 impl Held {
     pub fn to_end(place: f64, size: f64, room: f64) -> Self {
-        Self::End(room - (place + size))
+        Self::End(Margins::new(place, size, room).end)
     }
 
     pub fn to_both(place: f64, size: f64, room: f64) -> Self {
-        Self::Both(place, room - (place + size))
+        Self::Both(Margins::new(place, size, room))
     }
 
     /// `size` is what the part covers now, after it was scaled back.
@@ -191,13 +214,15 @@ impl Held {
         let back = resizing.back();
         let scaled = matches!(resizing, Resizing::Scaled(_));
         let place = match self {
-            Self::Start(start) | Self::Both(start, _) => scaled.then_some(start * back),
+            Self::Start(start) | Self::Both(Margins { start, .. }) => {
+                scaled.then_some(start * back)
+            }
             Self::End(end) if scaled => Some((room - end) * back - size),
             Self::End(end) => Some(room - size - end),
             Self::Centre => Some(room * 0.5 * back - size * 0.5),
         };
         let size = match self {
-            Self::Both(start, end) => Some(room - start - end),
+            Self::Both(margins) => Some(margins.between(room)),
             _ => None,
         };
         Fitted { place, size }
@@ -246,7 +271,13 @@ mod tests {
     #[test]
     fn a_held_part_keeps_its_margins_in_both_kinds_of_box() {
         let text = Held::to_both(10., 170., 200.);
-        assert_eq!(text, Held::Both(10., 20.));
+        assert_eq!(
+            text,
+            Held::Both(Margins {
+                start: 10.,
+                end: 20.
+            })
+        );
         let scaled = Resizing::Scaled(1.5);
         assert_eq!(
             text.fit(300., 170., scaled),
