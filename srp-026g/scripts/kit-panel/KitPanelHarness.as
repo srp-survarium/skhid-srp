@@ -1,8 +1,10 @@
 package
 {
+   import flash.display.Bitmap;
    import flash.display.DisplayObject;
    import flash.display.Loader;
    import flash.display.MovieClip;
+   import flash.display.Shape;
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.UncaughtErrorEvent;
@@ -12,6 +14,7 @@ package
    import flash.system.LoaderContext;
    import flash.system.fscommand;
    import flash.text.TextField;
+   import flash.text.TextFormat;
 
    // The kit screen's panel (docs/notes/kit-panel.md) with the hud movie's own classes, the hud's root's
    // part of it in a stand-in (the root does not run outside the game): the tabs (HUDProfileSelector) and
@@ -230,24 +233,49 @@ package
             this.panel.show(i,this.kits[i]);
             this.panel.preview((i + 1) % 3,6,6,6,[760,760,760,760,760,760]);
             var pictures:int = 0;
+            var frames:int = 0;
             var courier:int = 0;
+            var kit:Object = KITS[i];
+            var where:String = language + ", kit " + kit.name;
             for(var at:int = 0; at < this.panel.numChildren; at++)
             {
                var child:DisplayObject = this.panel.getChildAt(at);
-               if(!(child is TextField))
+               if(child is Bitmap)
                {
                   pictures++;
                }
-               else if(TextField(child).text == text(language,"st_srp_hud_courier"))
+               else if(child is Shape)
                {
-                  courier++;
+                  frames++;
+                  if(child.x <= 0 || child.y <= 0 || Math.abs(child.getRect(child).x) > 1 || Math.abs(child.getRect(child).y) > 1)
+                  {
+                     this.failures.push(where + ": slot border drawn away from its own origin");
+                  }
+               }
+               else if(child is TextField)
+               {
+                  var field:TextField = TextField(child);
+                  var format:TextFormat = field.getTextFormat();
+                  if(!field.embedFonts || format.font != "Open Sans Condensed" || !format.bold || format.italic)
+                  {
+                     this.failures.push(where + ": expected embedded Open Sans Condensed Bold for " + field.text);
+                  }
+                  if(field.text == text(language,"st_srp_hud_courier"))
+                  {
+                     courier++;
+                  }
                }
             }
-            if(pictures != KITS[i].pictures || courier != KITS[i].courier)
+            // Two weapons, eight ammunition slots, seven clothes, then the actual pockets and containers.
+            if(frames != 2 + 8 + 7 + kit.answer[0] + kit.answer[1])
             {
-               this.failures.push(language + ", kit " + KITS[i].name + ": " + pictures + " icons, " + courier + " by courier");
+               this.failures.push(where + ": " + frames + " separate slot borders");
             }
-            this.checkTexts(language + ", kit " + KITS[i].name);
+            if(pictures != kit.pictures || courier != kit.courier)
+            {
+               this.failures.push(where + ": " + pictures + " icons, " + courier + " by courier");
+            }
+            this.checkTexts(where);
          }
       }
 
