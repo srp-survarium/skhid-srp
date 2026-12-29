@@ -26,9 +26,10 @@ So that many hands can work on one movie without meeting in one file:
   routes messages to them. `client-ui/src/native/<movie>/` holds one file
   (or folder) a part.
 - `message.rs` is the movie's closed set of calls in, parsed once with
-  their real types (`Message::parse(path, args) -> Reply<Message>`,
-  `Fault::UnknownMethod` for a name the game never calls,
-  `Fault::Argument` for a known one with other arguments). In a large
+  their real types: `Message::parse(told: Told<'_>) -> Reply<Message>`,
+  where `Told` is a call or a value the game writes (`login_menu/message.rs`).
+  `Fault::UnknownMethod` is for a name the game never calls,
+  `Fault::Argument` for a known one with other arguments. In a large
   movie each part has its own message type and parser in its own file,
   and the movie's enum has one variant a part: a new part adds one
   variant and one line to the router.
@@ -39,6 +40,9 @@ So that many hands can work on one movie without meeting in one file:
   art (`new(scene, ..) -> Reply<Self>`: a missing symbol or child is
   `Fault::Artwork` there and never later), with `handle` for its
   messages and, where it needs them, `frame`, `tick` and input.
+- What several screens need is used, not written again: tweens and waits
+  (`native/motion.rs`), scales, anchors and margins (`native/layout.rs`),
+  focus, the pointer, words, sounds and cursors (`native/`).
 - Shared controls are in `client-ui/src/native/controls/`, one file a
   control: a struct with a state enum and one function from (state,
   input) to (state, what happened). A control a part needs and nobody
@@ -48,8 +52,9 @@ So that many hands can work on one movie without meeting in one file:
   one file a topic. Where the view has only a string-keyed function, the
   typed one is extracted and the string layer calls it: one implementation.
 - What a part asks of the game is a typed action that its `handle` or
-  input returns. The screen sends it and applies the game's synchronous
-  replies as messages. Nothing re-enters a screen while it runs.
+  input returns. The screen sends it with `Scene::ask`, parses what the game
+  told the movie meanwhile (`Answer::told`) as it parses its calls, and
+  applies it. Nothing re-enters a screen while it runs.
 
 ## How a package is proven
 
@@ -67,5 +72,5 @@ So that many hands can work on one movie without meeting in one file:
   of the script.
 - The movie's last package runs whole sessions through both, switches
   the table to the screen, deletes the panels and keeps the scripts with
-  digests (`tests/player_icons.rs` is the model).
+  digests (`tests/player_icons.rs` and `tests/login_menu.rs` are the models).
 - In a game, against Scaleform, and by the owner: separately, after.

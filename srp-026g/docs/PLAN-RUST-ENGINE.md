@@ -117,7 +117,7 @@ So about 60 % is other people's libraries, and one of those is 40 % of the whole
 | Ragdolls | Our own solver, live |
 | World format | Parsed whole by `world-frame` and `srp-validate` |
 | Networking T1 to T3 | **Not on main.** Snapshot commit `50defd1f46`, a later subset on `feat/direct-paths-exe`; both local, not pushed |
-| Native interface | `feat/scaleform-rust` (not on main): the game runs without Scaleform and without scripts. The player markers and the login are typed screens; six movies run their scripts converted line by line to Rust (`docs/notes/native-ui.md`) |
+| Native interface | `feat/scaleform-rust` (not on main): the game runs without Scaleform and without scripts. The player markers and the login are typed screens; six movies run their scripts converted line by line to Rust, the HUD with its screen in work beside them (`docs/notes/native-ui.md`) |
 | Shader source | `feat/shader-sources`: 14,505 of 14,745 stock programs rebuild byte for byte |
 
 ## Physics

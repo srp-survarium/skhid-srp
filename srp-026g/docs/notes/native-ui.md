@@ -15,21 +15,21 @@ No script runs any more. The script player, its ActionScript port and
 the lobby's helper process are gone from the build (2026-12-29). What
 replaced them is of two kinds, and only one of them is the goal.
 
-| Movie | State | Rust |
-| --- | --- | ---: |
-| player_icons | **screen** (below) | 1,297 lines |
-| login_menu | **screen** (below) | 1,446 |
-| cursor | converted panels; its tiles are drawn by `cursor.rs` | 119 |
-| debug_animations | converted panels | 2,752 |
-| replay_player | converted panels | 8,426 |
-| main_menu | converted panels | 27,205 |
-| hud | converted panels; [its screen is in work](native-ui/hud-core.md#building-a-part-into-the-frame) | 45,931 |
-| lobby_menu | converted panels | 195,506 |
+| Movie | Players get | Its panels | Its screen |
+| --- | --- | ---: | --- |
+| player_icons | **screen** | deleted | 1,428 lines, [below](#player-markers) |
+| login_menu | **screen** | deleted | 1,426, [below](#login) |
+| cursor | converted panels; its tiles are drawn by `cursor.rs` | 119 | none needed |
+| debug_animations | converted panels | 2,752 | none yet |
+| replay_player | converted panels | 8,426 | its messages, state and actions, no picture: 1,589 |
+| main_menu | converted panels | 27,205 | its messages and calls, the settings and key bindings, no picture: 7,524 |
+| hud | converted panels | 45,931 | in work beside them: 65 calls, [the frame its parts go into](native-ui/hud-core.md#building-a-part-into-the-frame): 3,690 |
+| lobby_menu | converted panels | 195,506 | the Rooms window's rows, state and form, no picture: 5,866 |
 
 Shared by the converted movies: 33,344 lines of converted CLIK controls
 (`panels/src/common`) and 1,444 of our own (`panels/src/shared`). Shared by
-the screens: 1,467 lines of controls (`src/native/controls`) and 556 for
-focus, the pointer, motions, words and the common calls.
+the screens: 1,406 lines of controls (`src/native/controls`) and 1,176 for
+focus, the pointer, motion, layout, words and the common calls.
 
 **A screen** is what the rules below ask for: typed state, the game's
 calls parsed once into a closed set of messages, drawing through typed
@@ -74,8 +74,8 @@ adapters. They carry over to the movie's screen unchanged.
   fixed kind (`Clip`, `Label`, `Canvas`) made once from the art's names,
   a missing name being a failure when the screen opens. A screen keeps
   handles only to nodes still in the picture.
-- A screen never calls into the view's dispatch. What it wants of the
-  game it returns, and a reply is a message like any other.
+- A screen never calls into the view's dispatch. It asks the game by a
+  typed action (`Scene::ask`), and a reply is a message like any other.
 - A movie has a screen or panels by one table in code
   (`ui/native.rs`, `program`), never by a switch a player can find.
   `SKHID_RUST_UI` stays the owner's handle until the default changes.
@@ -103,7 +103,7 @@ When the last movie has its screen, `panels`, the dynamic values, the
 class library and the collector are deleted, and the view is the scene,
 the text and the painter.
 
-Order, smallest first, the lobby panel by panel: debug_animations,
+Order of what is left, the lobby panel by panel: debug_animations,
 replay_player, main_menu, hud, lobby_menu (top bar and
 status, chat, rooms, players, inventory with shop and workshop,
 character, clan, missions, results). The cursor's two panels go when
@@ -222,12 +222,13 @@ says which of the old clocks its tween ran on.
 Proof, 2026-12-29 (`native/motion/compared.rs`, on the published movies):
 small screens moved the same art beside the converted panels, equal on
 every frame but one: a chat line's end, a [difference](../PLAN-RUST-ENGINE.md#differences)
-made on purpose. The sign-in form's fade (`TweenLite` with a delay), an
+made on purpose. The sign-in form's fade (`TweenLite` with a delay; it
+went with the login's panels, whose screen uses that tween), an
 ammunition tab opened, closed and turned round half way (six tweens, three
 of them after another), a chat line coming in, waiting seven seconds and
 going (CLIK's tween, an interval), "Connection lost" (clip frames, a
 deadline, an anchor through four resizes), and the scale of five movies at
-six sizes. Eight faults put in on purpose were each caught: a tween begun
+six sizes (four since the login has its screen). Eight faults put in on purpose were each caught: a tween begun
 at the call and not at the frame, seconds counted from zero, a clip's end
 one frame early, a timer that fires at its very time, a middle rounded to
 a pixel, and `p * (2 - p)` for `1 - (1 - p)^2`, among them. Not proven:
