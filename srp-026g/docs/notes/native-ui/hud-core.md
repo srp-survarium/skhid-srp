@@ -800,7 +800,9 @@ every part. `hud/unwritten.rs` lists what is missing.
   fills their boxes with a black of hardly any alpha, also without a word in
   them. Spawn the art's symbol, or every pixel there is one level off. The
   chat's box is still a hole in `tests/hud_frame.rs` (`never_empty`),
-  `hud_map.rs` and `hud_body.rs`: take it out when the chat is written.
+  `hud_map.rs` and `hud_body.rs`: take it out when the chat is written. The
+  prompt's stays one in `hud_body.rs`, whose scripts speak before the movie's
+  first frame, when it has not laid out anything.
 - **What `tests/hud_frame.rs` already holds:** where every slot hangs
   (`every_part_hangs_where_the_movie_hung_it`) and when it shows
   (`the_player_sees_the_parts_the_movie_showed`,
