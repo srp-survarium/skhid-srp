@@ -25,6 +25,7 @@ import struct
 from dataclasses import dataclass
 
 import calls_026g as calls
+import check_clip_cook_026g as cook
 import resource_cooks_026g as cooks
 from calls_026g import Program, main
 from check_bullet_flight_026g import Thing, f32
@@ -41,7 +42,7 @@ TAKES, TAKES_ANEW, GIVES, ASKS, LETS_GO, ENDS = (calls.EXTRA + 0x808 + 5 * n for
 #: how much room a row has for the pieces, and for each expression: where it is told, then its buffer
 PIECES, SAID, BUFFER = 0x2000, 0x10, 0x1C00
 # a row makes a dozen calls and keeps nothing by `dump`: its frame is its things, or 500 of them would take twice the memory
-calls.OPS, calls.LEFT_SIZE, calls.THINGS_SIZE = 32, 0, 0x18000
+calls.OPS, calls.LEFT_SIZE, calls.THINGS_SIZE = 32, 0, 0x1C000
 calls.LEFT = calls.THINGS = calls.OPS * calls.OP_SIZE
 calls.FRAME_SIZE = calls.THINGS + calls.THINGS_SIZE
 #: the scene of the query it was given to (0xF00B0), and in that the table of its targets (0x29222A)
@@ -131,30 +132,19 @@ def blend(rng, program, key):
 
 
 class Film:
-    """A clip a scene asked for: cooked, a managed resource, and how long its intervals are."""
+    """A clip a scene asked for: a managed resource, which each exe cooks itself, and how long its intervals are."""
 
     def __init__(self, rng, program, cuts):
-        # the first channel says how long it is, of which more than one frame: its intervals start in it
+        # its intervals start in it, and it is longer than a frame
         frames = rng.choice((30.0, 60.0, 45.5, rng.uniform(5, 90)))
         first = rng.choice((0.0, 0.0, 2.0))
         marks = sorted(rng.uniform(0, frames) for _ in range(cuts)) if cuts else []
-        head, lists = 0x20, 0x2C if cuts else 0
-        channels = head + lists
-        rows = 2 * 0x10 + 8
-        kind = rng.randrange(2)
-        made = struct.pack("<8I", 0, 0, 1 if cuts else 0, head - 8, 0, channels, kind, 0)
-        if cuts:
-            # behind the channels: a byte for each mark, then their frames
-            at = channels + 72 + rows
-            made += b"anim_intervals".ljust(0x20, b"\0") + struct.pack("<3I", cuts, at - (head + 0x20), 1)
-        made += struct.pack("<2I", 2, 72) + b"\0" * 64 + b"\0" * (rows - 8) + f32(first, first + frames)
-        if cuts:
-            made += bytes(cuts) + f32(*marks)
         length = frames / 30
         starts = [mark / 30 for mark in marks]
         self.lengths = [b - a for a, b in zip(starts, starts[1:])] + [starts[0] + length - starts[-1]] if cuts else [length]
-        pins = program.put(bytes(0x34) + made)
-        self.at = program.put(Thing(0xE0, _5C=len(made), _D4=pins, _DC=rng.choice((1, 2, 5))))
+        curves = [[(frame, 0.0) for frame in (*(first,) * 4, first + frames)]] * cook.CHANNELS
+        lists = [(b"anim_intervals", 1, marks, bytes(cuts))] if cuts else []
+        self.at, _ = cook.hold(program, [b"object_movement"], curves, rng.randrange(2), lists, references=rng.choice((1, 2, 5)))
 
 
 def clip(rng, program, films):
@@ -258,7 +248,9 @@ def life(program, root, films, numbers, shares=0, found=1):
             program.call(LETS_GO, room)
         program.call(ENDS, query)
         program.scene = Life(query + RESOURCE, here, size, kept, said, shares)
-    cooks.everything(program, but=[(here, size), (kept, size)])
+    # a clip's bytes, and how many they are, are an exe's own
+    clips = [one for resource, around, (_, room, _) in program.clips for one in ((resource + 0x5C, 4), (around + cook.NODE, room))]
+    cooks.everything(program, but=[(here, size), (kept, size), *clips])
     return program
 
 
@@ -404,7 +396,7 @@ class Reader:
         return self.says
 
 
-class Scenes(cooks.Cooks):
+class Scenes(cook.HoldsClips, cooks.Cooks):
     def exes(self, original, built):
         out = []
         for exe in super().exes(original, built):

@@ -185,17 +185,19 @@ times {EXTRA - DATA} - ($ - $$) db 0
 
 
 class Program:
-    """The calls of one case, and the things they are about."""
+    """The calls of one case, and the things they are about. `most`: how much room these have, if not as in all others."""
 
-    def __init__(self, what):
+    def __init__(self, what, most=None):
         self.what, self.ops, self.things, self.left, self.compared = what, [], b"", 0, []
+        self.most = most or THINGS_SIZE
+        assert FRAME + THINGS + self.most <= ROOM, self.most
 
     def put(self, made, size=0):
         """Room for a thing, with what it holds at first."""
         at = FRAME + THINGS + len(self.things)
         self.things += made + struct.pack("<I", UNTOUCHED) * (max(size - len(made), 0) // 4)
         self.things += b"\xAB" * (-len(self.things) % 16)
-        assert len(self.things) <= THINGS_SIZE, len(self.things)
+        assert len(self.things) <= self.most, len(self.things)
         return at
 
     def fill(self, at, made):
@@ -237,14 +239,14 @@ class Program:
 
     def keep(self, of, what, at, size):
         """Compares a thing as the calls leave it. For one that was put no room is taken."""
-        if FRAME + THINGS <= at and at + size <= FRAME + FRAME_SIZE:
+        if FRAME + THINGS <= at and at + size <= FRAME + THINGS + self.most:
             self.compared.append((at - FRAME, size, of, what))
         else:
             self.dump(of, what, size, esi=at)
 
     def frame(self):
         made = b"".join(self.ops).ljust(LEFT, b"\0") + struct.pack("<I", UNTOUCHED) * (LEFT_SIZE // 4)
-        return made + self.things.ljust(THINGS_SIZE, b"\0")
+        return made + self.things.ljust(self.most, b"\0")
 
 
 @dataclass
@@ -324,12 +326,17 @@ class Check:
         memory = made.ljust(ROOM + ROOM_SIZE + self.room - DATA, b"\0")
         return programs, native.Job(DATA, (), DATA, memory, FRAME, [p.frame() for p in programs])
 
+    def given(self, exe, programs, job):
+        """The job as an exe is to find it: a check whose things are of an exe's own making puts them in here."""
+        return job
+
     def group(self, seed, group, original, built):
         """What a group of rows was of, and those that differ."""
         programs, job = self.make(seed, group)
         runner, lines, seen = native.Runner(), [], {}
         run = runner.each if self.endless else runner.run
-        for n, (program, one, other) in enumerate(zip(programs, run(original, job), run(built, job))):
+        both = (run(exe, self.given(exe, programs, job)) for exe in (original, built))
+        for n, (program, one, other) in enumerate(zip(programs, *both)):
             seen[program.what] = seen.get(program.what, 0) + 1
             if isinstance(other, native.Stopped):
                 lines.append(f"  FAIL case {group}/{n}, {program.what}: the built exe: {other}")
@@ -390,6 +397,7 @@ class Check:
 
     def told_by(self, made, original, some):
         programs, job = made
+        job = self.given(original, programs, job)
         if self.endless:
             # only the rows the original comes back from; a turn that keeps it from one of them is told. In a quarter of the
             # time, so that no row is over the limit only because the machine is busy.

@@ -585,7 +585,8 @@ there: text in the AK's file, 3 and 0 in the PPSh's) and the events, which are e
 two other files of the 18 have the same curves. So a clip is its channels' length and 64-bit hash
 (`Clip`, `animation::clip::Clip::motion` of the pinned resource; the hash only when the length is
 the same): the same motion in any file, and never two motions. The resource is the cooked clip, not
-the file: its channels are made of the curves alone, so equal curves give equal channels. (Until
+the file: how long it is and its channels, which are made of the curves alone and lie in the order of the bones' names, so
+equal curves of the same bones give equal bytes. (Until
 2026-12-29 the patch looked for the file's layout in the cooked clip, found no curves there, and
 took each resource for a clip of its own, so a copy in another folder did start anew.) The carried idle plays
 the new weapon's own file, so its hands' events after its start are the new weapon's (those before it:

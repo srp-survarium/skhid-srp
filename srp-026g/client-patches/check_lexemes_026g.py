@@ -57,6 +57,7 @@ import native_run_026g as native
 import patch_026g as patch
 
 import calls_026g as calls
+import check_clip_cook_026g as cook
 import check_object_queries_026g as queries
 import laid_world_026g as laid
 from calls_026g import Check, Program
@@ -91,7 +92,7 @@ def bits(x):
 
 
 class Clip:
-    """A clip as its cook makes it, of one bone that moves, with its lists of marks."""
+    """A clip of one bone that moves, with its lists of marks. Each exe cooks its own of it."""
 
     def __init__(self, rng, program, *, frames=None, mark=None):
         plain = frames is not None
@@ -102,34 +103,25 @@ class Clip:
         self.length = single(single(frames) * SECONDS_A_FRAME)
         lists = LISTS[:mark is not None] if plain else rng.sample(LISTS, rng.choice((0, 0, 1, 2, 3, 5)))
         self.lists = lists
-        marks_at, bones_at = 0x20, 0x20 + 0x2C * len(lists)
-        heads, rows, records, marks = b"", b"", b"", b""
-        for number in range(9):
-            count = rng.choice((2, 2, 3, 4))
-            inner = sorted(rng.uniform(0, frames) for _ in range(count - 2))
-            knots = [first, *(first + one for one in inner), first + frames]
-            size = (3, 1, 0.01)[number // 3]
-            cubics = [f32(*(rng.uniform(-size, size) / 20 ** power for power in range(4))) for _ in range(count)]
-            if number >= 6:
-                cubics = [f32(1, 0, 0, 0)] * count
-            heads += struct.pack("<2I", count, 0x48 - 8 * number + len(rows))
-            rows += b"".join(cubics) + f32(*knots)
-        marks_from = bones_at + 0x48 + len(rows)
-        for n, name in enumerate(lists):
-            count = 1 if plain else rng.choice((1, 1, 2, 3))
+
+        def curve(number):
+            size = (3, 1, 0)[number // 3]
+            knots = sorted(first + rng.uniform(0, frames) for _ in range(rng.choice((0, 0, 1, 2))))
+            return [(at, number // 6 + rng.uniform(-size, size)) for at in (*(first,) * 4, *knots, *(first + frames,) * 2)]
+
+        def marks():
             at = [mark] if plain else sorted(rng.choice((0.0, single(frames), rng.randrange(frames + 1), rng.uniform(0, frames)))
-                                             for _ in range(count))
-            here = marks_at + 0x2C * n + 0x20
-            records += name.ljust(0x20, b"\0") + struct.pack("<3I", count, marks_from + len(marks) - here, rng.choice((0, 1, 2)))
-            marks += bytes(rng.randrange(4) for _ in range(count)) + f32(*at)
-        words = struct.pack("<8I", 0, 0, len(lists), marks_at - 8, 0, bones_at, rng.choice((0, 0, 0, 1)), 0)
-        made = words + records + heads + rows + marks
+                                             for _ in range(rng.choice((1, 1, 2, 3))))
+            return at, bytes(rng.randrange(4) for _ in at)
+
+        curves = [curve(number) for number in range(cook.CHANNELS)]
+        listed = [(name, rng.choice((0, 1, 2)), *marks()) for name in lists]
         # how many others hold its bytes where they are, and the allocator that is told when the last one lets go
         waits = 0 if plain or rng.random() < 0.7 else program.put(bytes(0x30))
         if waits:
             program.keep("a clip", "who waits for its bytes", waits, 0x30)
-        self.pins = program.put(Thing(0x34, _10=waits, _2C=0 if plain else rng.choice((0, 0, 1, 2))) + made)
-        self.at = program.put(Thing(0xE0, _5C=len(made), _D4=self.pins, _DC=100))
+        self.at, self.pins = cook.hold(program, [b"object_movement"], curves, rng.choice((0, 0, 0, 1)), listed, references=100,
+                                       waits=waits, pins=0 if plain else rng.choice((0, 0, 1, 2)))
 
 
 class Tree:
@@ -497,7 +489,7 @@ def edge(rng, mode=None):
     return p
 
 
-class Playback(Check):
+class Playback(cook.HoldsClips, Check):
     def exes(self, original, built):
         original, built = super().exes(original, built)
         if built[patch.file_offset(TICK)] != 0xE9:
@@ -512,7 +504,7 @@ class Playback(Check):
         code = calls.assembled(calls.code(self.setup, self.extra))
         mem = code.ljust(calls.BEYOND + self.room - calls.DATA, b"\0")
         job = native.Job(calls.DATA, (), calls.DATA, mem, calls.FRAME, [p.frame() for p in programs])
-        for p, (frame, left) in zip(programs, native.Runner(seconds=2).run(built, job), strict=True):
+        for p, (frame, left) in zip(programs, native.Runner(seconds=2).run(built, self.given(built, programs, job)), strict=True):
             assert native.keeps(left, 0), p.what
             if p is empty:
                 assert frame[stop - calls.FRAME] == 0
@@ -740,7 +732,8 @@ CHECK = Playback(
     # Destroyed operands have their base-class vtable. During removal
     # the stock player unlinks in mix order, Rust in one time-order pass.
     # A pointer left at +38h in a dead node is no longer a list link.
-    own={"an operand": (0,), "a lexeme": (0x38,)},
+    # A clip is as large as its own exe cooked it.
+    own={"an operand": (0,), "a lexeme": (0x38,), "a clip": (0x5C,)},
     ported=((0x3915F0, 0x3916E7), (ADVANCE, 0x391860), (REMOVE, 0x391A1F), (RESET, 0x391C3B), (ASK, 0x392361),
             (TIME, 0x3923BE), (0x3923C0, 0x392412), (DESTROY, 0x39EDDB), (0x3A6C40, 0x3A6C4D), (0x3A6C50, 0x3A6C7D),
             (0x3A6C80, 0x3A6CA9), (SHIFT, 0x3A6D19), (0x397960, 0x397A2F), (0x39C4A0, 0x39C4E6), (0x39C4F0, 0x39C5BE), (COMPARE, 0x39C786), (0x39EBD0, 0x39EC60), (BUILD, 0x39ED0F), (0x39F450, 0x39F68F), (0x39F690, 0x39F6E4), (0x39F860, 0x39FCF9), (0x39FD00, 0x39FD6D), (0x39FD70, 0x39FFC5),

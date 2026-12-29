@@ -40,7 +40,7 @@ pub enum Movement {
 impl Movement {
     /// Initial origin and every later reset use exactly the same clip sample.
     pub fn origin(clip: Clip<'_>, seconds: f32, gathers: bool) -> Self {
-        let place = clip.root().place(seconds * FRAMES_A_SECOND);
+        let place = clip.place(seconds * FRAMES_A_SECOND);
         if gathers { Self::Gathered { last: place, sum: Vec3::ZERO } } else { Self::From(place) }
     }
 }
@@ -137,7 +137,7 @@ pub trait Lexeme: Identity + PartialEq {
 
 /// Where the first bone of a lexeme's clip is.
 fn root<L: Lexeme>(lexeme: L, record: &Record) -> Vec3 {
-    Clip::new(lexeme.clip(record.interval).as_ref()).root().place(record.clip_seconds * FRAMES_A_SECOND)
+    Clip::new(lexeme.clip(record.interval).as_ref()).place(record.clip_seconds * FRAMES_A_SECOND)
 }
 
 impl Record {
@@ -237,7 +237,7 @@ fn gather<L: Lexeme>(lexeme: L, now: GameTime, seconds: f32) {
         record.find_in_clip(lexeme.interval(record.interval).start, clip.seconds());
     }
     if let Movement::Gathered { last, sum } = record.movement {
-        let place = clip.root().place(record.clip_seconds * FRAMES_A_SECOND);
+        let place = clip.place(record.clip_seconds * FRAMES_A_SECOND);
         record.movement = Movement::Gathered { last: place, sum: sum + (place - last) };
     }
     lexeme.set_record(record);

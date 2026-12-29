@@ -78,11 +78,17 @@ const MARGIN: i64 = 1 << 18;
 /// A number a kernel is worked out in: one, or four side by side with the same bits each.
 trait Real: Copy + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> {
     fn of(constant: f64) -> Self;
+    /// This number's size with another's sign.
+    fn signed_as(self, other: Self) -> Self;
 }
 
 impl Real for f64 {
     fn of(constant: f64) -> Self {
         constant
+    }
+
+    fn signed_as(self, other: Self) -> Self {
+        self.copysign(other)
     }
 }
 
@@ -90,13 +96,18 @@ impl Real for f64x4 {
     fn of(constant: f64) -> Self {
         f64x4::splat(constant)
     }
+
+    fn signed_as(self, other: Self) -> Self {
+        self.copysign(other)
+    }
 }
 
+/// Up to a quarter of pi, where a sine has its angle's sign: for a nought too, as `fsin` has it, which the sum would lose.
 fn kernel_sin<R: Real>(r: R) -> R {
     let z = r * r;
     let v = z * r;
     let p = R::of(S2) + z * (R::of(S3) + z * (R::of(S4) + z * (R::of(S5) + z * R::of(S6))));
-    r + v * (R::of(S1) + z * p)
+    (r + v * (R::of(S1) + z * p)).signed_as(r)
 }
 
 fn kernel_cos<R: Real>(r: R) -> R {
@@ -439,6 +450,16 @@ mod tests {
             assert!(near(ln(x), x.ln()) && near(ln(x * 700.0), (x * 700.0).ln()), "{x}");
         }
         assert_eq!(ln(1.0), 0.0);
+    }
+
+    #[test]
+    fn a_nought_keeps_its_sign_in_a_sine() {
+        for nought in [0.0_f32, -0.0] {
+            let four = sine_cosine_four(f32x4::splat(nought)).0;
+            for sine in [sine(nought), sine_cosine(nought).0, four[0], four[3]] {
+                assert_eq!((sine as f32).to_bits(), x87(nought, 0).to_bits());
+            }
+        }
     }
 
     #[test]

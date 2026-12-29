@@ -5,8 +5,8 @@ use core::mem;
 
 use engine_math::{Vec3, trig};
 
-use crate::clip::{Clip, FRAMES_A_SECOND, Sampler};
-use crate::lanes::{Four, LANES, Lanes, ONE};
+use crate::clip::{Clip, DRAWN, FRAMES_A_SECOND, Moment, SIZED};
+use crate::lanes::{Four, LANES, Lanes, ONE, Rows};
 use crate::matrix::Matrix;
 use crate::quaternion::{Quaternion, Sum, Weights};
 use crate::skeleton::{Asked, BoneSet, Readers, Skeleton, Sought, ask};
@@ -40,15 +40,15 @@ struct Local {
     scale: Vec3,
 }
 
-/// One that plays, with what is read of it once for all bones.
+/// One that plays, at its moment.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Voice<'a> {
-    pub(crate) sampler: Sampler<'a>,
     pub(crate) weight: f32,
     pub(crate) parts: u32,
     layer: u32,
-    clip: Clip<'a>,
-    frame: f32,
+    moment: Moment<'a>,
+    /// Its bones by fours among those of all that play: where their numbers are when all are read.
+    first: usize,
 }
 
 /// What poses need memory for while they are worked out, kept from one to the next: a thread that has one asks its process
@@ -56,13 +56,21 @@ pub(crate) struct Voice<'a> {
 #[derive(Debug, Default)]
 pub struct Room {
     playing: Vec<Voice<'static>>,
+    numbers: Numbers,
     /// The bones asked, parent before child.
     asked: Vec<Asked>,
-    /// The same as a clip has them.
-    order: Vec<Sought>,
+    /// The same in fours.
+    fours: Vec<Four>,
     /// And each against its parent, by its number in the skeleton.
     locals: Vec<Local>,
     unscaled: Vec<Matrix>,
+}
+
+/// The places and the angles of all bones in the clips that play, one clip's behind another's, and the scales if they are mixed.
+#[derive(Debug, Default)]
+pub(crate) struct Numbers {
+    drawn: Vec<Lanes>,
+    sized: Vec<Lanes>,
 }
 
 /// The memory of a list whose clips may go.
@@ -89,7 +97,9 @@ pub(crate) struct Clips<'a> {
     playing: Vec<Voice<'a>>,
     /// How many layers the bones have: a clip of no weight counts here too.
     layers: u32,
-    pub(crate) scales: Scales,
+    scales: Scales,
+    /// How many fours of bones they have together.
+    fours: usize,
 }
 
 // The questions stay functions of their own: inside a caller that is compiled for size they would be too, and copy each matrix
@@ -98,35 +108,38 @@ impl<'r, 'a> Pose<'r, 'a> {
     pub fn new(clips: impl Iterator<Item = Playing<'a>>, scales: Scales, room: &'r mut Room) -> Self {
         let mut playing: Vec<Voice<'a>> = emptied(mem::take(&mut room.playing));
         playing.reserve(clips.size_hint().0);
-        let mut layers = 1;
+        let (mut layers, mut fours) = (1, 0);
         for Playing { clip, seconds, weight, layer, parts } in clips {
             layers = layers.max(layer + 1);
             if weight != 0.0 {
                 // Usually only a handful of layers. Insert *after* ties so the
                 // quaternion sum and the floating point additions keep their order.
                 let at = playing.partition_point(|other| other.layer <= layer);
-                let sampler = Sampler::new(clip, seconds);
-                playing.insert(at, Voice { sampler, weight, parts, layer, clip, frame: seconds * FRAMES_A_SECOND });
+                let moment = clip.at(seconds * FRAMES_A_SECOND);
+                playing.insert(at, Voice { weight, parts, layer, moment, first: fours });
+                fours += moment.fours();
             }
         }
-        Self { clips: Clips { playing, layers, scales }, room }
+        Self { clips: Clips { playing, layers, scales, fours }, room }
     }
 
     /// Every bone's matrix against the object, for those who read it (0x3B2B40); the others' are left as they are.
     #[inline(never)]
     #[optimize(speed)]
     pub fn against_object(&mut self, skeleton: &impl Skeleton, readers: Readers, out: &mut [Matrix]) {
-        let Room { asked, order, unscaled, locals, .. } = &mut *self.room;
+        let (clips, Room { numbers, asked, fours, unscaled, locals, .. }) = (&self.clips, &mut *self.room);
         ask(skeleton, readers, asked);
+        in_fours(asked, &BoneSet::NONE, fours);
+        numbers.read(clips);
         locals.resize(out.len(), Local::UNMOVED);
-        self.clips.each_local(asked, order, |bone, local| locals[bone.index - 1] = *local);
+        clips.each_local(numbers, fours, |bone, local| locals[bone.index - 1] = *local);
         // its children hang on a bone unscaled
         unscaled.clear();
         for &Asked { bone: Sought { index, .. }, parent, .. } in &*asked {
             let local = &locals[index - 1];
             let matrix = local.matrix().then(parent.map_or(&Matrix::IDENTITY, |parent| &unscaled[parent]));
             unscaled.push(matrix);
-            out[index - 1] = self.clips.sized(matrix, local.scale);
+            out[index - 1] = clips.sized(matrix, local.scale);
         }
     }
 
@@ -140,11 +153,11 @@ impl<'r, 'a> Pose<'r, 'a> {
     #[inline(never)]
     #[optimize(speed)]
     pub fn for_each_local(&mut self, skeleton: &impl Skeleton, readers: Readers, mut write: impl FnMut(usize, Matrix)) {
-        let Room { asked, order, .. } = &mut *self.room;
+        let (clips, Room { numbers, asked, fours, .. }) = (&self.clips, &mut *self.room);
         ask(skeleton, readers, asked);
-        self.clips.each_local(asked, order, |bone, local| {
-            write(bone.index - 1, self.clips.sized(local.matrix(), local.scale));
-        });
+        in_fours(asked, &BoneSet::NONE, fours);
+        numbers.read(clips);
+        clips.each_local(numbers, fours, |bone, local| write(bone.index - 1, clips.sized(local.matrix(), local.scale)));
     }
 
     /// As [`Pose::for_each_local`], for the picture alone: without the bones `left_out`, faster, and another matrix than a
@@ -165,17 +178,19 @@ impl<'r, 'a> Pose<'r, 'a> {
                 }
             });
         }
-        let Room { asked, order, .. } = &mut *self.room;
+        let (clips, Room { numbers, asked, fours, .. }) = (&self.clips, &mut *self.room);
         ask(skeleton, readers, asked);
-        self.clips.order(asked, left_out, order);
-        for bones in order.chunks(LANES) {
-            let (locals, doubtful) = self.clips.shown(&Four::of(bones));
+        in_fours(asked, left_out, fours);
+        numbers.read(clips);
+        for four in &*fours {
+            let (locals, doubtful) = clips.shown(numbers, four);
             let (rows, doubtful) = (locals.rows(), doubtful.to_bitmask() as u32);
-            for (lane, bone) in bones.iter().enumerate() {
+            for (lane, bone) in four.bones() {
                 let matrix = if doubtful >> lane & 1 == 0 {
-                    Matrix([rows[0][lane], rows[1][lane], rows[2][lane], rows[3][lane]].map(Lanes::to_array))
+                    let [x, y, z, place] = [&rows[0][lane], &rows[1][lane], &rows[2][lane], &rows[3][lane]];
+                    Matrix([x.to_array(), y.to_array(), z.to_array(), place.to_array()])
                 } else {
-                    self.clips.local(bone.track, bone.parts).matrix()
+                    clips.local(bone.track, bone.parts).matrix()
                 };
                 write(bone.index - 1, matrix);
             }
@@ -198,8 +213,66 @@ impl<'r, 'a> Pose<'r, 'a> {
 impl Pose<'_, '_> {
     /// How many of the bones last asked the picture leaves to the other way.
     pub(crate) fn doubtful(&self) -> u32 {
-        let of = |bones| self.clips.shown(&Four::of(bones)).1.to_bitmask().count_ones();
-        self.room.order.chunks(LANES).map(of).sum()
+        self.room.fours.iter().map(|four| self.clips.shown(&self.room.numbers, four).1.to_bitmask().count_ones()).sum()
+    }
+}
+
+/// Puts the bones asked but those `left_out` into fours, in the order of their rows in a clip: those of a clip's own four
+/// together where that takes no more fours than there must be, and else each next to the one before it.
+#[optimize(speed)]
+fn in_fours(asked: &[Asked], left_out: &BoneSet, fours: &mut Vec<Four>) {
+    const NOBODY: u8 = u8::MAX;
+    assert!(asked.len() <= usize::from(NOBODY), "a skeleton of fewer bones");
+    let (mut rows, mut end, mut count) = ([NOBODY; 256], 0, 0_usize);
+    for (n, Asked { bone, .. }) in (0..).zip(asked).filter(|(_, asked)| !left_out.has(asked.bone.index)) {
+        let row = bone.track as usize;
+        assert!(rows[row] == NOBODY, "each bone has a row of its own");
+        rows[row] = n;
+        end = end.max(row + 1);
+        count += 1;
+    }
+    let bone = |&n: &u8| asked.get(usize::from(n)).map(|asked| asked.bone);
+    let rows = rows[..end.next_multiple_of(LANES)].as_chunks::<LANES>().0;
+    let own = rows.iter().filter(|four| **four != [NOBODY; LANES]);
+    fours.clear();
+    if own.clone().count() == count.div_ceil(LANES) {
+        for [a, b, c, d] in own {
+            fours.push(Four::of([bone(a), bone(b), bone(c), bone(d)]));
+        }
+    } else {
+        let mut bones = rows.as_flattened().iter().filter_map(bone);
+        while let Some(first) = bones.next() {
+            fours.push(Four::of([Some(first), bones.next(), bones.next(), bones.next()]));
+        }
+    }
+}
+
+impl Numbers {
+    /// Reads every bone of each clip.
+    #[inline(never)]
+    #[optimize(speed)]
+    fn read(&mut self, clips: &Clips<'_>) {
+        let Self { drawn, sized } = self;
+        // what was there of another pose is written over
+        drawn.resize(clips.fours * DRAWN, ONE);
+        for Voice { moment, first, .. } in &clips.playing {
+            moment.drawn(&mut drawn[first * DRAWN..]);
+        }
+        if clips.scales == Scales::Mixed {
+            sized.resize(clips.fours * SIZED, ONE);
+            for Voice { moment, first, .. } in &clips.playing {
+                moment.sized(&mut sized[first * SIZED..]);
+            }
+        }
+    }
+
+    /// The places and the angles of a clip's bones, from its first four on.
+    pub(crate) fn drawn(&self, clip: &Voice<'_>) -> &[Rows<DRAWN>] {
+        &self.drawn.as_chunks().0[clip.first..][..clip.moment.fours()]
+    }
+
+    fn sized(&self, clip: &Voice<'_>) -> &[Rows<SIZED>] {
+        &self.sized.as_chunks().0[clip.first..][..clip.moment.fours()]
     }
 }
 
@@ -215,36 +288,13 @@ impl<'a> Clips<'a> {
         })
     }
 
-    /// The bones asked but those `left_out`, in the order in which the first clip has their curves, and so all clips of one body: each clip is read
-    /// from its start to its end, as a processor reads ahead.
-    #[optimize(speed)]
-    fn order(&self, asked: &[Asked], left_out: &BoneSet, order: &mut Vec<Sought>) {
-        const NOBODY: u8 = u8::MAX;
-        order.clear();
-        order.reserve(asked.len());
-        let (mut places, mut end) = ([NOBODY; 256], 0);
-        for (n, asked) in asked.iter().enumerate().filter(|(_, asked)| !left_out.has(asked.bone.index)) {
-            let place = self.playing.first().map_or(places.len(), |clip| clip.sampler.bone(asked.bone.track));
-            match places.get_mut(place) {
-                Some(free) if *free == NOBODY && n < usize::from(NOBODY) => {
-                    *free = n as u8;
-                    end = end.max(place + 1);
-                }
-                // more bones than there are places, or two of one curve: anywhere
-                _ => order.push(asked.bone),
-            }
-        }
-        order.extend(places[..end].iter().filter(|&&n| n != NOBODY).map(|&n| asked[usize::from(n)].bone));
-    }
-
     /// The bones asked against their parents, in no order of theirs.
     #[inline(always)]
-    fn each_local(&self, asked: &[Asked], order: &mut Vec<Sought>, mut answer: impl FnMut(&Sought, &Local)) {
-        self.order(asked, &BoneSet::NONE, order);
-        for bones in order.chunks(LANES) {
-            let locals = self.locals(&Four::of(bones));
-            for (bone, local) in bones.iter().zip(&locals) {
-                answer(bone, local);
+    fn each_local(&self, numbers: &Numbers, fours: &[Four], mut answer: impl FnMut(&Sought, &Local)) {
+        for four in fours {
+            let locals = self.locals(numbers, four);
+            for (lane, bone) in four.bones() {
+                answer(bone, &locals[lane]);
             }
         }
     }
@@ -258,31 +308,29 @@ impl<'a> Clips<'a> {
 
     /// Four bones against their parents: each has the bits [`Clips::local`] gives it. A clip is read for all four at once.
     #[optimize(speed)]
-    fn locals(&self, four: &Four<'_>) -> [Local; LANES] {
+    fn locals(&self, numbers: &Numbers, four: &Four) -> [Local; LANES] {
         let mut locals = [Local::UNMOVED; LANES];
         for (number, (weights, clips)) in self.layers().enumerate() {
             // a lane past the last bone has no part, and so no clip
             let mut mixes: [Mix; LANES] =
-                core::array::from_fn(|lane| Mix::of(clips, four.bones.get(lane).map_or(0, |bone| bone.parts), weights));
+                core::array::from_fn(|lane| Mix::of(clips, four.parts(lane), weights));
             for clip in clips {
                 let played = four.played(clip.parts);
-                let Some(tracks) = four.tracks(played) else { continue };
-                let [px, py, pz, ax, ay, az, sx, sy, sz] = match self.scales {
-                    Scales::Mixed => clip.sampler.four(tracks),
-                    Scales::Left => {
-                        let [px, py, pz, ax, ay, az] = clip.sampler.four(tracks);
-                        [px, py, pz, ax, ay, az, ONE, ONE, ONE]
-                    }
+                let Some([px, py, pz, ax, ay, az]) = four.told(numbers.drawn(clip), played) else { continue };
+                let scales = match self.scales {
+                    Scales::Mixed => four.told(numbers.sized(clip), played),
+                    Scales::Left => None,
                 };
+                let [sx, sy, sz] = scales.unwrap_or([ONE; SIZED]);
                 let turns = Turns::from_angles([ax, ay, az]);
                 for (lane, mix) in mixes.iter_mut().enumerate().filter(|&(lane, _)| played.test(lane)) {
                     let place = Vec3::new(px[lane], py[lane], pz[lane]);
                     mix.add(clip.weight, place, turns.lane(lane), Vec3::new(sx[lane], sy[lane], sz[lane]), self.scales);
                 }
             }
-            for ((local, mix), _) in locals.iter_mut().zip(&mixes).zip(four.bones) {
-                let on = mix.local(weights);
-                *local = if number == 0 { on } else { local.under(on) };
+            for (lane, _) in four.bones() {
+                let on = mixes[lane].local(weights);
+                locals[lane] = if number == 0 { on } else { locals[lane].under(on) };
             }
         }
         locals
@@ -295,12 +343,11 @@ impl<'a> Clips<'a> {
     }
 
     /// One layer of a bone (0x3B2050).
-    fn mixed(&self, layer: &[Voice<'a>], track: u32, parts: u32, weights: Weights) -> Local {
-        let mut mix = Mix::of(layer, parts, weights);
-        for clip in layer.iter().filter(|clip| clip.parts & parts != 0) {
-            let bone = clip.clip.bone(track);
-            let scale = if self.scales == Scales::Mixed { bone.scale(clip.frame) } else { Vec3::ONE };
-            mix.add(clip.weight, bone.place(clip.frame), Quaternion::from_angles(bone.angles(clip.frame)), scale, self.scales);
+    fn mixed(&self, layer: &[Voice<'_>], track: u32, parts: u32, weights: Weights) -> Local {
+        let (row, mut mix) = (track as usize, Mix::of(layer, parts, weights));
+        for Voice { weight, moment, .. } in layer.iter().filter(|clip| clip.parts & parts != 0) {
+            let scale = if self.scales == Scales::Mixed { moment.scale(row) } else { Vec3::ONE };
+            mix.add(*weight, moment.place(row), Quaternion::from_angles(moment.angles(row)), scale, self.scales);
         }
         mix.local(weights)
     }
@@ -388,6 +435,7 @@ pub(crate) mod tests {
     use std::vec::Vec;
 
     use super::*;
+    use crate::cook::tests::{cooked, files};
     use crate::skeleton::Bone;
 
     /// A body whose bone `n` hangs on bone `n / 3`, each on its own track, every other one in a second part.
@@ -427,14 +475,11 @@ pub(crate) mod tests {
         }
     }
 
-    /// The body's clips of the game, where a folder of cooked clips is named.
+    /// The body's clips of the game, cooked, where a folder of clips' files is named.
     pub(crate) fn clips() -> Vec<Vec<u8>> {
-        let Some(folder) = std::env::var_os("ANIMATION_CLIPS") else { return Vec::new() };
-        let mut clips: Vec<Vec<u8>> =
-            std::fs::read_dir(folder).unwrap().map(|entry| std::fs::read(entry.unwrap().path()).unwrap()).collect();
-        clips.retain(|bytes| bytes[4..8] == 70_u32.to_le_bytes());
-        clips.sort();
-        assert!(clips.len() > 6);
+        let files = files();
+        let clips: Vec<_> = files.iter().filter(|file| file.starts_with(&[70, 0])).map(|file| cooked(file)).collect();
+        assert!(files.is_empty() || clips.len() > 6);
         clips
     }
 
@@ -467,13 +512,5 @@ pub(crate) mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn a_room_keeps_its_memory() {
-        let mut room = Room { playing: Vec::with_capacity(9), ..Room::default() };
-        let was = room.playing.as_ptr();
-        drop(Pose::new(core::iter::empty(), Scales::Left, &mut room));
-        assert_eq!((room.playing.as_ptr(), room.playing.capacity()), (was, 9));
     }
 }

@@ -4,9 +4,9 @@ the built one, on this machine's CPU (calls_026g.py):
 
     python check_poses_026g.py <original survarium.exe> [--patched <built exe>] [--cases <n>] [--seed <n>]
 
-A case is a tree of a few clips as the game has it: random clips of random bones on a random skeleton, in layers, on parts of
-the body, with weights that make a whole or do not, at times within their clips, at their knots and past their ends; two that are nearly the
-same; clips the tree has itself and clips made of their numbers, as a loaded world asks. All five questions are asked of it:
+A case is a tree of a few clips as the game has it: random clips on a random skeleton, each cooked by the exe that reads it, in
+layers, on parts of the body, with weights that make a whole or do not, at times within their clips, at their knots and past their
+ends; two that are nearly the same; clips the tree has itself and clips made of their numbers, as a loaded world asks. All five questions are asked of it:
 every bone against its object (compute_bones_matrices 0x39F750) with the clips' scales and without, every bone against its
 parent (0x39F7A0) and those joined (0x39F7F0), single bones (compute_bone_matrix 0x391A20), and where the clips have brought
 the object (get_object_transform 0x39F360). Compared are all their matrices, and every record, clip and reference count after
@@ -17,6 +17,7 @@ import math
 import struct
 
 import calls_026g as calls
+import check_clip_cook_026g as cook
 import check_object_queries_026g as queries
 import laid_world_026g as laid
 from calls_026g import Check, Program
@@ -45,60 +46,53 @@ class Body:
         made = bytearray(Thing(0x110, _108=self.count))
         at = program.put(bytes(0x110 + 0x1C * self.count))
         self.bone = lambda n: at + 0x110 + 0x1C * n
-        order = list(range(self.count - 1))
+        # which of a clip's tracks each bone has, the root too
+        order = list(range(self.count))
         rng.shuffle(order)
         for n in range(self.count):
             mine = children.get(n)
             parts = rng.choice((0xFFFFFFFF, 0xFFFFFFFF, 1, 2, 3, 6))
             layers = rng.choice((3, 3, 3, 3, 1, 2, 0))
-            hangs_on, track = (self.bone(parents[n]), order[n - 1]) if n else (0, 0)
+            hangs_on = self.bone(parents[n]) if n else 0
             first, end = (self.bone(mine[0]), self.bone(mine[-1] + 1)) if mine else (0, 0)
-            made += struct.pack("<7I", 0, hangs_on, first, end, parts, track, layers)
+            made += struct.pack("<7I", 0, hangs_on, first, end, parts, order[n], layers)
         program.fill(at, bytes(made))
         self.at = at
 
 
-def channel(rng, constant, spread, least=-1):
-    """One number over time: its knots and a cubic for each, by its rows; `least` 0: it never goes under half its constant."""
+def curve(rng, first, last, constant, spread):
+    """A channel's control points: one number all the time, or some about it. It stays between them within its clip, and does not
+    go far from them just before and behind it."""
+    points = lambda frames, value: [(frame, value()) for frame in (*(first,) * 4, *sorted(frames), *(last,) * rng.randint(1, 3))]
     if constant is not None and rng.random() < 0.7:
-        return f32(constant, 0, 0, 0, constant, 0, 0, 0, 0.0, rng.choice((30.0, 60.0))), 2
-    count = rng.choice((2, 2, 3, 4, 6))
-    knots, at = [rng.choice((0.0, 0.0, rng.uniform(0, 5)))], 0.0
-    for _ in range(count - 1):
-        knots.append(knots[-1] + rng.choice((1.0, 2.0, 0.0, *(rng.uniform(0.5, 25) for _ in range(5)))))
-    cubics = [(rng.uniform(-spread, spread) + (constant or 0.0),
-               *(rng.uniform(least * spread, spread) / 30 ** power for power in (1, 2, 3))) for _ in range(count)]
-    return b"".join(f32(*cubic) for cubic in cubics) + f32(*knots), count
+        return points((), lambda: constant)
+    inner = [rng.uniform(first + 1, last - 1) for _ in range(rng.choice((0, 0, 1, 2, 5, 9)))] if last - first > 2 else []
+    inner = [rng.choice((frame, float(math.ceil(frame)))) for frame in inner]
+    return points(inner * rng.choice((1, 1, 1, 2)), lambda: (constant or 0.0) + rng.uniform(-spread, spread))
 
 
-def cooked(tracks, bones, kind):
-    """A clip as its cook makes it: a head, which of its bones each track is, and nine channels a bone."""
-    head = 0x20
-    channels = head + 0x48 * len(tracks)
-    memory = channels + 0x48 * len(bones)
-    records = b"".join(bytes(0x44) + struct.pack("<I", bone) for bone in tracks)
-    heads, rows = b"", b""
-    for made, count in (one for bone in bones for one in bone):
-        heads += struct.pack("<2I", count, memory + len(rows) - (channels + len(heads)))
-        rows += made
-    return struct.pack("<8I", head, 0, 0, 0, 0, channels, kind, 0) + records + heads + rows
-
-
-def clip(rng, bones, tracks):
-    of = [rng.randrange(bones) for _ in range(tracks)]
-    turned = lambda: rng.choice((None, None, 0.0, rng.uniform(-math.pi, math.pi)))
-    made = [[channel(rng, *((0.0, 0.5), (turned(), math.pi), (1.0, 0.15, 0))[number // 3]) for number in range(9)]
-            for _ in range(bones)]
-    return cooked(of, made, rng.choice((0, 0, 0, 1, 2)))
+def curves(rng, bones, first, last):
+    """Those of a clip, nine a bone, which begin and end together."""
+    # 34 of the game's 2,613 clips have an angle of nought below nought, and its sine has that sign
+    turned = lambda: rng.choice((None, None, 0.0, -0.0, rng.uniform(-math.pi, math.pi)))
+    return [curve(rng, first, last, *((0.0, 0.5), (turned(), math.pi), (1.0, 0.15))[number // 3])
+            for _ in range(bones) for number in range(cook.CHANNELS)]
 
 
 class Tree:
     """The tree of what plays, as the game's own lies in memory."""
 
     def __init__(self, rng, program, body):
-        self.program, self.pins, self.waiting = program, [], []
-        bones = rng.choice((1, 2, body.count))
-        self.clips = [self.resource(clip(rng, bones, body.count)) for _ in range(rng.choice((1, 2, 2, 3)))]
+        self.rng, self.program, self.pins, self.waiting = rng, program, [], []
+        called = [f"bone {n}".encode() for n in range(body.count)]
+        rng.shuffle(called)
+        self.clips, ends = [], []
+        for _ in range(rng.choice((1, 2, 2, 3))):
+            # all of the game's begin at nought
+            first = rng.choice((0.0, 0.0, 0.0, rng.uniform(0, 5)))
+            last = first + rng.choice((30.0, 60.0, 0.5, rng.uniform(1, 40)))
+            ends.append((first / 30, last / 30))
+            self.clips.append(self.resource(called, curves(rng, body.count, first, last)))
         # a number's low word is the clip
         numbers = [2 * n + rng.randrange(2) | rng.choice((0, 0x30000)) for n in range(len(self.clips))]
         self.known = list(zip((number & 0xFFFF for number in numbers), self.clips))
@@ -112,8 +106,12 @@ class Tree:
             weight = share / whole if exact or layer else share
             if rng.random() < 0.3:
                 weight = rng.choice((1.0, 0.0, 1e-6, share))
-            seconds = rng.choice((rng.uniform(0, 2), rng.uniform(0, 2), 0.0, rng.randrange(12) / 30, rng.uniform(-0.2, 9)))
             which = rng.randrange(len(self.clips))
+            # the game keeps a moment within its clip (0x39FFD0); some are just before or behind it here. Further off a scale may
+            # go under nought, whose power is an error of the C library's
+            first, last = ends[which]
+            seconds = rng.choice((rng.uniform(first, last), rng.uniform(first, last), first, last,
+                                  first + rng.randrange(12) / 30 % (last - first), rng.choice((first, last)) + rng.uniform(-0.002, 0.002)))
             if twin and rng.random() < 0.3:
                 which, seconds = twin[0], twin[1] + rng.choice((0.0, 1e-4))
             twin = which, seconds
@@ -141,9 +139,10 @@ class Tree:
         turn = rng.choice(((1.0, 0.0), (math.cos(angle), math.sin(angle)), (math.cos(angle), math.sin(angle))))
         return f32(turn[0], 0, -turn[1], 0, 0, 1, 0, 0, turn[1], 0, turn[0], 0, *(rng.uniform(-200, 200) for _ in range(3)), 1)
 
-    def resource(self, made):
-        self.pins.append(node := self.program.put(bytes(0x34) + made))
-        return self.program.put(Thing(0xE0, _5C=len(made), _D4=node, _DC=1))
+    def resource(self, called, made):
+        resource, pins = cook.hold(self.program, called, made, self.rng.choice((0, 0, 0, 1, 2)))
+        self.pins.append(pins)
+        return resource
 
 
 def of_a_body(rng):
@@ -192,9 +191,13 @@ def of_a_body(rng):
     return program
 
 
-CHECK = Check(
+class Poses(cook.HoldsClips, Check):
+    pass
+
+
+CHECK = Poses(
     kinds=((of_a_body, 1.0),),
-    own={},
+    own={"a clip": {0x5C}},                                                # how large it is
     ported=((0x391A20, 0x391AE2), (0x39F360, 0x39F44C), (0x39F750, 0x39F796), (0x39F7A0, 0x39F7E6), (0x39F7F0, 0x39F85E),
             (0x3B1910, 0x3B1AAA), (0x3B1B60, 0x3B1C04), (0x3B1C10, 0x3B1FAA), (0x3B1FB0, 0x3B2044), (0x3B2050, 0x3B2320),
             (0x3B23A0, 0x3B277B), (0x3B2780, 0x3B28CC), (0x3B28D0, 0x3B298E), (0x3B2990, 0x3B2A9A), (0x3B2AA0, 0x3B2B32),

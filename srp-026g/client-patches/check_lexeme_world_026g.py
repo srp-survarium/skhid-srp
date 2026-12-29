@@ -35,6 +35,7 @@ from functools import cache
 from pathlib import Path
 
 import calls_026g as calls
+import check_clip_cook_026g as cook
 import check_object_queries_026g as queries
 import laid_world_026g as laid
 from calls_026g import Check, Program
@@ -68,7 +69,8 @@ def recorded():
 
 
 class Clip:
-    """A clip's resource: how long it is and its lists of marks, among them, if it has them, those of its intervals."""
+    """A clip's resource: how long it is and its lists of marks, among them, if it has them, those of its intervals. Each exe
+    cooks its own of it."""
 
     def __init__(self, rng, program, intervals=None):
         self.frames = rng.choice((3, 10, 18, 30, 31, 50))
@@ -80,22 +82,14 @@ class Clip:
         lists = [(b"anim_intervals", marks)] * (count > 0 or rng.random() < 0.2)
         if rng.random() < 0.5:
             lists.insert(rng.randrange(len(lists) + 1), (b"step", [1.0, 2.0]))
-        heads, rows = b"", b""
-        for n, (name, at) in enumerate(lists):
-            here = 0x20 + 0x2C * n + 0x20
-            heads += name.ljust(0x20, b"\0") + struct.pack("<3I", len(at), 0x20 + 0x2C * len(lists) + 0x48 + 40 + len(rows) - here, 0)
-            rows += bytes(len(at)) + f32(*at)
-        bones = 0x20 + 0x2C * len(lists)
-        words = struct.pack("<8I", 0, 0, len(lists), 0x20 - 8, 0, bones, 0, 0)
-        # the nine channels of its only bone share the cubics and the two knots of one that stays where it is
-        channels = b"".join(struct.pack("<2I", 2, 0x48 - 8 * n) for n in range(9))
-        made = words + heads + channels + bytes(32) + f32(first, first + self.frames) + rows
         # somebody may wait for its memory, and another may still read it (0x395A36)
         waits = program.put(bytes(0x30)) if rng.random() < 0.3 else 0
         if waits:
             program.keep("a clip", "who waits for its memory", waits, 0x30)
-        self.pins = program.put(bytes(Thing(0x34, _10=waits, _2C=rng.randrange(2))) + made)
-        self.at = program.put(Thing(0xE0, _5C=len(made), _D4=self.pins, _DC=100))
+        # its only bone stays where it is
+        curves = [[(frame, 0.0) for frame in (*(first,) * 4, first + self.frames)]] * cook.CHANNELS
+        self.at, self.pins = cook.hold(program, [b"object_movement"], curves, 0, [(name, 0, at, bytes(len(at))) for name, at in lists],
+                                       references=100, waits=waits, pins=rng.randrange(2))
         knots = [single(mark * SECONDS_A_FRAME) for mark in marks]
         ends = knots[1:] + [single(knots[0] + self.length)] if knots else [self.length]
         self.intervals = [(start, single(end - start)) for start, end in zip(knots or [0.0], ends)]
@@ -369,9 +363,13 @@ def kept_past(rng):
     return program
 
 
-CHECK = Check(
+class Trees(cook.HoldsClips, Check):
+    pass
+
+
+CHECK = Trees(
     kinds=((into_a_world, 0.6), (kept_past, 0.4)) + ((out_of_a_recorded_world, 0.5),) * bool(FROM_WORLDS),
-    own={},
+    own={"a clip": (0x5C,)},                                               # how large it is
     ported=((BIND, 0x395A84), (0x395A90, 0x395AEB), (COPY, 0x395B4F), (RESTORE, 0x395C99), (SAVE, 0x395CF6), (LOAD, 0x395D6E),
             (0x392420, 0x3924B7), (0x396120, 0x396174), (0x396180, 0x3962F9), (0x396300, 0x396307), (0x396310, 0x396374),
             (0x396380, 0x3963AC), (0x3963B0, 0x396405), (0x396410, 0x39652B), (0x396530, 0x3966A2), (0x3966B0, 0x3968B1),

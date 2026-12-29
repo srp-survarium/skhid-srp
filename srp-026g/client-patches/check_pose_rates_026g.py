@@ -32,9 +32,11 @@ import argparse
 import math
 import random
 import struct
+import zlib
 from pathlib import Path
 
 import calls_026g as calls
+import check_clip_cook_026g as cook
 import check_finger_ik_026g as finger_ik
 import check_hand_ik_026g as hand_ik
 import check_poses_026g as poses
@@ -50,6 +52,8 @@ FINGERS, BEHIND_AN_ARM, JOINED = 3e-5, 4e-3, 5e-5
 #: how far a hand may be from where its gun leads it
 ON_THE_GUN = 2e-4
 FRAMES = 230
+#: how long a clip is: what is played of it stays within it
+CLIP_FRAMES = 120.0
 #: mt_draw where our two sites are, and where the check goes on after them
 ASKS, ASKED = 0x247655, 0x2476F8
 #: update_bones_matrices, which what is held asks for its user's bones
@@ -374,10 +378,10 @@ class Memory:
         at = self.put(bytes(0x110 + 0x1C * len(bones)))
         bone = lambda n: at + 0x110 + 0x1C * n
         self.write(at, Thing(0x110, _108=len(bones)))
-        for n, (_, parent, readers) in enumerate(bones):
+        for n, ((_, parent, readers), track) in enumerate(zip(bones, tracks(bones))):
             children = [child for child, (_, on, _) in enumerate(bones) if on == n]
             first, end = (bone(children[0]), bone(children[-1] + 1)) if children else (0, 0)
-            self.write(bone(n), struct.pack("<7I", names[n], bone(parent) if n else 0, first, end, 0xFFFFFFFF, max(n - 1, 0), readers))
+            self.write(bone(n), struct.pack("<7I", names[n], bone(parent) if n else 0, first, end, 0xFFFFFFFF, track, readers))
         return at
 
     def write(self, at, made):
@@ -385,30 +389,39 @@ class Memory:
         self.made[at - calls.DATA:at - calls.DATA + len(made)] = made
 
 
+def tracks(bones):
+    """Which of a clip's tracks each bone has: its place among all of them by their names' checksums (0x3ACFB0)."""
+    names = [name.encode() for name, _, _ in bones]
+    in_order = sorted(range(len(names)), key=lambda n: (zlib.crc32(names[n]), names[n]))
+    return [in_order.index(n) for n in range(len(names))]
+
+
 def moves(rng, place, turn, spread):
     """What a clip has for a bone that is about there."""
-    of = [(value, spread / 10) for value in place] + [(value, spread) for value in turn] + [(1.0, 0.1, 0)] * 3
-    return [poses.channel(rng, *one) for one in of]
+    of = [(value, spread / 10) for value in place] + [(value, spread) for value in turn] + [(1.0, 0.1)] * 3
+    return [poses.curve(rng, 0.0, CLIP_FRAMES, *one) for one in of]
+
+
+def clip(rng, made):
+    """A clip's file of what it has for each bone, the bones in any order, room for what it becomes and the bones' names, as an
+    exe is given it to cook."""
+    names = rng.sample(list(made), len(made))
+    curves = [curve for name in names for curve in made[name]]
+    return cook.file(1, curves)[0], cook.largest(curves), [name.encode() for name in names]
 
 
 def body_clip(rng):
-    """One of the game's moments of a body, moving about; its curves in any order."""
+    """One of the game's moments of a body, moving about."""
     hip, gun, angles = rng.choice(held.POSES)
     turns, places = dict(zip(held.BONES[1:], angles)), {**held.PLACES, "Hip": hip, "Weapon": gun}
-    order = list(range(MATRICES))
-    rng.shuffle(order)
-    made = [None] * MATRICES
-    for (name, _, _), at in zip(BONES[1:], order):
-        turn = turns.get(name) or held.near(rng, (0, 0, -0.4), 0.6)
-        made[at] = moves(rng, places.get(name, (0.04, 0, 0)), turn, 0.15)
-    return poses.cooked(order, made, 1)
+    return clip(rng, {name: moves(rng, places.get(name, (0.04, 0, 0)), turns.get(name) or held.near(rng, (0, 0, -0.4), 0.6), 0.15)
+                      for name, _, _ in BONES})
 
 
 def gun_clip(rng):
     places = held.GUNS[0]
     leads = {f"{side.lower()}_hand_cont": places[f"{side}Hand_idle"] for side in SIDES}
-    made = [moves(rng, *leads.get(name, ((0, 0.02, 0.1), (0, 0, 0))), 0.1) for name, _, _ in GUN_BONES[1:]]
-    return poses.cooked(range(len(made)), made, 1)
+    return clip(rng, {name: moves(rng, *leads.get(name, ((0, 0.02, 0.1), (0, 0, 0))), 0.1) for name, _, _ in GUN_BONES})
 
 
 class Grip:
@@ -467,7 +480,7 @@ def by_the_clips(stage):
 
 
 class Player:
-    def __init__(self, rng, memory, item, model, handler, number):
+    def __init__(self, rng, clips, memory, item, model, handler, number):
         self.what, self.place, self.feet, fields, holds = WHO[number]
         self.at, self.life, self.gun = PLAYERS + number * PLAYER_SIZE, 1000 + number, 0
         self.grips = [Grip(rng, memory, self.at, holds) for _ in range(2)] if holds else None
@@ -476,7 +489,7 @@ class Player:
         states, self.resources = b"", []
         self.playing = [(self.at, 0.4), (self.at, 0.6), (calls.EXTRA, 1.0), *((gun, 1.0) for gun in self.guns)]
         for whose, weight in self.playing:
-            clip = gun_clip(rng) if whose in self.guns else body_clip(rng)
+            clip = next(clips)
             self.resources.append(memory.put(Thing(0xE0, _5C=len(clip), _D4=memory.put(bytes(0x34) + clip), _DC=1)))
             node = memory.put(Thing(0x68, _18=memory.put(Thing(0x14, _0=self.resources[-1])), _30=whose, _48=1, _58=0xFFFFFFFF))
             states += bytes(Thing(0xB0, _68=weight, _A8=node))
@@ -654,7 +667,10 @@ places: dd play, held, drawn, prepare
     match = dict(clock=clock, director=director, prepare=prepare, skeleton=skeleton, gun_skeleton=gun_skeleton,
                  saved=memory.put(Thing(8, _0=registers, _4=memory.put(bytes(128)))))
     handler = memory.put(bytes(0x400))
-    players = [Player(rng, memory, item, model, handler, number) for number in range(len(WHO))]
+    # as many of each as a player has playing
+    clips = [made(rng) for _ in WHO for made in (body_clip, body_clip, body_clip, gun_clip, gun_clip)]
+    clips = iter(cook.cooked(exe, clips))
+    players = [Player(rng, clips, memory, item, model, handler, number) for number in range(len(WHO))]
     script, frames, size = story(rng, memory, players, symbols, match)
     assert len(script) <= SCRIPT_SIZE
     memory.write(SCRIPT, script)
