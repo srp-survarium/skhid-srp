@@ -193,6 +193,17 @@ fn parse(movie: Movie, name: &str, values: &[Value]) -> Option<Action> {
                 vec![place(row)?, Parameter::Text(choice.to_owned())],
             )
         }
+        (Hud, "srp_kit_preview", [String(index)]) => {
+            // Patch 530 reads a text argument. A later hover can change the
+            // selected preview before the pockets and artefacts come back.
+            let index = match index.as_str() {
+                "0" => c"0",
+                "1" => c"1",
+                "2" => c"2",
+                _ => return None,
+            };
+            (c"srp_kit_preview", vec![Parameter::Text(index.to_owned())])
+        }
         (Hud, "profile_changed", [Number(index)]) => {
             // game_world::select_profile uses the low byte. The match
             // static_info and lobby both allow at most three kits.
@@ -331,6 +342,38 @@ mod tests {
                 assert_eq!(note.args[0], Parameter::Text(c"19".to_owned()));
                 Value::Undefined
             });
+        }
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn hovering_kits_asks_the_game_for_a_preview_using_one_ascii_digit() {
+        let (tx, rx) = mpsc::sync_channel(3);
+        let game = Game::new(Movie::Hud, tx, Capture::default());
+        for index in ["", "+1", "3", "10", "0.", "x", "2\0"] {
+            assert_eq!(parse(Movie::Hud, "srp_kit_preview", &[index.into()]), None);
+        }
+        assert_eq!(parse(Movie::Hud, "srp_kit_preview", &[Number(2.)]), None);
+        assert_eq!(
+            parse(Movie::Hud, "srp_kit_preview", &["2".into(), "1".into()]),
+            None
+        );
+        for index in ["0", "2", "1"] {
+            game.call("srp_kit_preview", &[index.into()]).unwrap();
+        }
+        for index in [c"0", c"2", c"1"] {
+            rx.try_recv()
+                .expect("a preview request for each hover")
+                .dispatch(|action| {
+                    assert_eq!(
+                        action,
+                        Action::Notify(Notification {
+                            name: c"srp_kit_preview",
+                            args: vec![Parameter::Text(index.to_owned())],
+                        })
+                    );
+                    Value::Undefined
+                });
         }
         assert!(rx.try_recv().is_err());
     }

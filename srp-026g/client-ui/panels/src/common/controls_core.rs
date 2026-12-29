@@ -1167,11 +1167,7 @@ pub mod ui_component {
         Ok(Undefined)
     }
 
-    fn validate_now(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        if !(u.truth(u.get(this, "initialized")?)) {
-            u.set(this, "initialized", Flag(true))?;
-            u.send(this, "configUI", &[])?;
-        }
+    fn stop_validation(u: &dyn Ui, this: Value) -> Reply<()> {
         u.send(
             this,
             "removeEventListener",
@@ -1190,6 +1186,30 @@ pub mod ui_component {
                 Flag(false),
             ],
         )?;
+        Ok(())
+    }
+
+    /// A discarded control may have been queued for layout while it was
+    /// on the stage. Its final owner must detach these callbacks before
+    /// releasing the data its draw method needs.
+    pub(crate) fn cancel_validation(u: &dyn Ui, this: Value) -> Reply<()> {
+        stop_validation(u, this)?;
+        u.send(
+            this,
+            "removeEventListener",
+            &[u.text("addedToStage"), u.get(this, "handleStageChange")?],
+        )?;
+        u.set(this, "_invalidHash", u.record(&[]))?;
+        u.set(this, "_invalid", Flag(false))?;
+        Ok(())
+    }
+
+    fn validate_now(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
+        if !(u.truth(u.get(this, "initialized")?)) {
+            u.set(this, "initialized", Flag(true))?;
+            u.send(this, "configUI", &[])?;
+        }
+        stop_validation(u, this)?;
         if !(u.truth(u.get(this, "_invalid")?)) {
             return Ok(Undefined);
         }

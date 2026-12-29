@@ -29,6 +29,7 @@ struct Sink {
     menu: Rc<std::cell::RefCell<Vec<Value>>>,
     exits: Rc<Cell<usize>>,
     closed_results: Rc<Cell<usize>>,
+    previews: Rc<std::cell::RefCell<Vec<Value>>>,
     room_requests: Rc<std::cell::RefCell<Vec<Value>>>,
     ranges: Rc<std::cell::RefCell<Vec<Vec<Value>>>>,
     camera: Rc<std::cell::RefCell<Vec<Vec<Value>>>>,
@@ -53,6 +54,9 @@ impl Callbacks for Sink {
         }
         if name == "options_tab_changed" {
             self.tabs.borrow_mut().extend_from_slice(args);
+        }
+        if name == "srp_kit_preview" {
+            self.previews.borrow_mut().extend_from_slice(args);
         }
         if name == "profile_changed" {
             self.kits.borrow_mut().extend_from_slice(args);
@@ -1288,6 +1292,16 @@ fn scrolling_chat(stage: &mut Stage) {
         .into(),
     );
     stage.invoke("root.show_chat", vec![true.into()]).unwrap();
+    // On return from a match the game replaces the lobby channels in
+    // one callback batch. The old tab can still have a validation due.
+    stage.invoke("root.add_tab", vec![tab.clone()]).unwrap();
+    tick(stage);
+    stage
+        .invoke("root.chat._tabs.1.invalidateData", vec![])
+        .unwrap();
+    stage.invoke("root.remove_tab", vec![id.into()]).unwrap();
+    tick(stage);
+    assert_eq!(skhid_ui::unhandled_errors(), 0);
     stage.invoke("root.add_tab", vec![tab]).unwrap();
     tick(stage);
     let add = |stage: &mut Stage, n: u32| {
@@ -3165,6 +3179,9 @@ fn match_controls() {
                     ("name".into(), name.into()),
                     ("level".into(), 1u32.into()),
                     ("state".into(), u32::from(index == 2).into()),
+                    ("items".into(), Value::List(Vec::new())),
+                    ("item_slots".into(), 1u32.into()),
+                    ("artifact_slots".into(), 0u32.into()),
                 ]
                 .into(),
             )
@@ -3183,6 +3200,48 @@ fn match_controls() {
     toggle(&mut stage, "root.show_profiles_selector", true);
     assert!(shown(&mut stage, Control::KitSelector));
     assert!(!shown(&mut stage, Control::DeskPrompt));
+    // The preview and the equipped kit are independent. The game answers
+    // asynchronously, so a response for a tab we left must be harmless.
+    let hover = |stage: &mut Stage, control| {
+        let (x, y) = stage
+            .controls()
+            .unwrap()
+            .into_iter()
+            .find(|p| p.control == control)
+            .unwrap()
+            .centre;
+        stage
+            .input(PlayerEvent::MouseMove {
+                x: f64::from(x),
+                y: f64::from(y),
+            })
+            .unwrap();
+        tick(stage);
+    };
+    hover(&mut stage, Control::SecondKit);
+    hover(&mut stage, Control::FirstKit);
+    assert_eq!(sink.previews.take(), [Value::from("1"), Value::from("0")]);
+    let preview = |stage: &mut Stage, kit: u32, pockets: u32| {
+        let args = [kit, pockets, 1, 0, 0, 0, 0, 0, 0, 0]
+            .into_iter()
+            .map(Value::from)
+            .collect();
+        stage.invoke("root.srp_kit_preview", args).unwrap();
+        tick(stage);
+    };
+    preview(&mut stage, 0, 3);
+    preview(&mut stage, 1, 2);
+    assert_eq!(stage.get("root._kitPanel._pockets").unwrap(), 3u32.into());
+    assert_eq!(
+        stage.get("root._kitPanel._containers").unwrap(),
+        1u32.into()
+    );
+    assert!(sink.kits.take().is_empty());
+    stage
+        .input(PlayerEvent::MouseMove { x: 0., y: 0. })
+        .unwrap();
+    tick(&mut stage);
+    assert_eq!(stage.get("root._kitPanel.visible").unwrap(), false.into());
     for kit in [0u32, 2, 1, 1] {
         stage
             .invoke("root.select_kit_key", vec![kit.into()])

@@ -3513,129 +3513,54 @@ pub mod lobby_chat_tab {
     }
 
     fn clear(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
+        // The game can remove a channel between invalidateData and
+        // ENTER_FRAME, or while the player is moving its window.
+        crate::common::controls_core::ui_component::cancel_validation(u, this)?;
+        let off = |target, event: Name, handler: Name| -> Reply<()> {
+            u.send(
+                target,
+                "removeEventListener",
+                &[u.text(event), u.get(this, handler)?],
+            )?;
+            Ok(())
+        };
+        let stage = u.get(this, "stage")?;
+        if !stage.missing() {
+            off(stage, "mouseMove", "chMove")?;
+            off(stage, "mouseMove", "chResize")?;
+            off(stage, "mouseUp", "stopMove")?;
+            off(stage, "mouseUp", "stopResize")?;
+        }
+        let input = u.get(this, "text_inpput")?;
+        let chat = u.get(this, "text_chat")?;
+        let field = u.get(input, "textField")?;
+        let history = u.get(chat, "textField")?;
+        off(input, "render", "onRenderFocus")?;
+        off(input, "render", "onRender")?;
+        off(chat, "render", "checkChat")?;
+        off(input, "keyUp", "checkInputKeyForSubmit")?;
+        off(field, "focusOut", "stop_enter_text")?;
+        off(field, "focusIn", "start_enter_text")?;
+        off(history, "focusOut", "stop_enter_text_area")?;
+        off(history, "focusIn", "start_enter_text_area")?;
+        off(u.get(this, "btn_close")?, "buttonClick", "onClose")?;
+        off(u.get(this, "btn_hide")?, "buttonClick", "onHide")?;
+        off(this, "rollOut", "onMouseLeave")?;
+        off(this, "rollOver", "onMouseIN")?;
+        off(this, "mouseMove", "onMouseMove")?;
+        off(this, "focusIn", "handleFocusIn")?;
+        off(u.get(this, "back")?, "mouseDown", "startMoveTop")?;
+        for (part, handler) in [
+            ("dragger0", "startMove"),
+            ("dragger1", "startMove"),
+            ("dragger2", "startResize"),
+            ("dragger3", "startResize"),
+        ] {
+            off(u.get(this, part)?, "mouseDown", handler)?;
+        }
         u.set(this, "_data", Null)?;
-        u.send(
-            u.get(this, "btn_close")?,
-            "removeEventListener",
-            &[u.text("buttonClick"), u.get(this, "onClose")?],
-        )?;
-        u.send(
-            u.get(this, "btn_hide")?,
-            "removeEventListener",
-            &[u.text("buttonClick"), u.get(this, "onHide")?],
-        )?;
-        u.send(
-            u.get(this, "text_inpput")?,
-            "removeEventListener",
-            &[
-                u.get(u.class("KeyboardEvent")?, "KEY_UP")?,
-                u.get(this, "checkInputKeyForSubmit")?,
-            ],
-        )?;
-        u.send(
-            u.path(this, &["text_inpput", "textField"])?,
-            "removeEventListener",
-            &[
-                u.get(u.class("FocusEvent")?, "FOCUS_OUT")?,
-                u.get(this, "stop_enter_text")?,
-            ],
-        )?;
-        u.send(
-            u.path(this, &["text_inpput", "textField"])?,
-            "removeEventListener",
-            &[
-                u.get(u.class("FocusEvent")?, "FOCUS_IN")?,
-                u.get(this, "start_enter_text")?,
-            ],
-        )?;
-        u.send(
-            u.path(this, &["text_chat", "textField"])?,
-            "removeEventListener",
-            &[
-                u.get(u.class("FocusEvent")?, "FOCUS_OUT")?,
-                u.get(this, "stop_enter_text_area")?,
-            ],
-        )?;
-        u.send(
-            u.path(this, &["text_chat", "textField"])?,
-            "removeEventListener",
-            &[
-                u.get(u.class("FocusEvent")?, "FOCUS_IN")?,
-                u.get(this, "start_enter_text_area")?,
-            ],
-        )?;
-        u.send(
-            u.get(this, "dragger2")?,
-            "removeEventListener",
-            &[
-                u.get(u.class("MouseEvent")?, "MOUSE_DOWN")?,
-                u.get(this, "startResize")?,
-            ],
-        )?;
-        u.send(
-            u.get(this, "dragger3")?,
-            "removeEventListener",
-            &[
-                u.get(u.class("MouseEvent")?, "MOUSE_DOWN")?,
-                u.get(this, "startResize")?,
-            ],
-        )?;
-        u.send(
-            this,
-            "removeEventListener",
-            &[
-                u.get(u.class("MouseEvent")?, "ROLL_OUT")?,
-                u.get(this, "onMouseLeave")?,
-            ],
-        )?;
-        u.send(
-            this,
-            "removeEventListener",
-            &[
-                u.get(u.class("MouseEvent")?, "ROLL_OVER")?,
-                u.get(this, "onMouseIN")?,
-            ],
-        )?;
-        u.send(
-            this,
-            "removeEventListener",
-            &[
-                u.get(u.class("MouseEvent")?, "MOUSE_MOVE")?,
-                u.get(this, "onMouseMove")?,
-            ],
-        )?;
-        u.send(
-            this,
-            "removeEventListener",
-            &[
-                u.get(u.class("FocusEvent")?, "FOCUS_IN")?,
-                u.get(this, "handleFocusIn")?,
-            ],
-        )?;
-        u.send(
-            u.get(this, "back")?,
-            "removeEventListener",
-            &[
-                u.get(u.class("MouseEvent")?, "MOUSE_DOWN")?,
-                u.get(this, "startMoveTop")?,
-            ],
-        )?;
-        u.send(
-            u.get(this, "dragger0")?,
-            "removeEventListener",
-            &[
-                u.get(u.class("MouseEvent")?, "MOUSE_DOWN")?,
-                u.get(this, "startMove")?,
-            ],
-        )?;
-        u.send(
-            u.get(this, "dragger1")?,
-            "removeEventListener",
-            &[
-                u.get(u.class("MouseEvent")?, "MOUSE_DOWN")?,
-                u.get(this, "startMove")?,
-            ],
-        )?;
+        u.set(this, "_owner", Null)?;
+        u.set(this, "send_function", Null)?;
         Ok(Undefined)
     }
 
