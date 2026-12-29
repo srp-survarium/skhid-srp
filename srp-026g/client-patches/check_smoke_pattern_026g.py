@@ -127,7 +127,7 @@ def append(m, name, count, life, seed, *, world=1, bursts=1, variance=0, limit=N
 def check_walls(m, toxic, lit):
     """Run the play, two native append loops and the destructor.
 
-    Level geometry is a wall and a low ceiling. Only the ray query is
+    Level geometry is a wall, a low ceiling or a shallow rut. Only the ray query is
     stubbed. Put the simulation position at a deliberately different point.
     """
     base = rig.HEAP + 0x500000
@@ -153,21 +153,39 @@ def check_walls(m, toxic, lit):
     def vec(ptr):
         return struct.unpack("<3f", m.emu.mem_read(ptr, 12))
 
-    def play(limits):
+    def play(limits, rut=False):
         rays = []
+        upward = retries = 0
 
         def ray(sp):
+            nonlocal upward, retries
             result, origin, direction, length, group, mask, delegate, flipped = struct.unpack(
                 "<IIIfIIII", m.emu.mem_read(sp + 4, 32))
             assert m.emu.reg_read(ECX) == physics
-            assert vec(origin) == ORIGIN and (group, mask, delegate, flipped) == (0x24, 2, 0, 0)
+            assert (group, mask, delegate, flipped) == (0x24, 2, 0, 0)
+            start = vec(origin)
+            rise = start[1] - ORIGIN[1]
+            assert start == (ORIGIN[0], ORIGIN[1] + rise, ORIGIN[2]) and rise in (0., 0.5)
             d = vec(direction)
             assert abs(sum(v*v for v in d) - 1.) < 1.e-5 and 0 < length < 9
-            rays.append(tuple(v * length for v in d))
-            candidates = [limit / d[i] for i, limit in limits if d[i] > 0]
+            if d == (0., 1., 0.):
+                upward += 1
+                assert rise == 0 and upward == 1 and abs(length - 0.58) < 1.e-5
+            elif rise:
+                retries += 1
+                assert upward == 1 and len(rays) > 5
+                end = (d[0] * length, rise + d[1] * length, d[2] * length)
+                assert math.dist(end, rays[-1]) < 2.e-5
+            else:
+                rays.append(tuple(v * length for v in d))
+            candidates = [(ORIGIN[i] + limit - start[i]) / d[i] for i, limit in limits if d[i] > 0]
+            if rut and d[0]:
+                edge = 0.35 / abs(d[0])
+                if rise + edge * d[1] <= 0.20:
+                    candidates.append(edge)
             m.emu.mem_write(result, bytes(0x28))
             if candidates and min(candidates) <= length:
-                point = [v + w * min(candidates) for v, w in zip(ORIGIN, d)]
+                point = [v + w * min(candidates) for v, w in zip(start, d)]
                 m.emu.mem_write(result, struct.pack('<3f', *point))
                 m.w(result + 0x1C, physics + 0x100)
             m.emu.reg_write(EAX, result)
@@ -176,6 +194,10 @@ def check_walls(m, toxic, lit):
         m.stubs = {0x75E20: ray}
         m.run(0x248908, {0x24890E}, {ESI: grenade})
         assert m.emu.reg_read(EAX) == system
+        if rut:
+            assert upward == 1 and retries == 16
+        elif not limits:
+            assert not upward and not retries
         return rays
 
     def cards(key):
@@ -207,6 +229,25 @@ def check_walls(m, toxic, lit):
             position = struct.unpack_from("<3f", new, 0x2C)
             assert all(position[a] < ORIGIN[a] + v for a, v in limits)
     assert i == 55 and 0 < changed < 55
+    # A lip alone keeps the full spread. With a wall behind it, the
+    # second leg stops 8 cm before that wall at the raised path's height.
+    assert len(play([], rut=True)) == 55 and cards(system) == reference
+    assert len(play([(0, 3.0)], rut=True)) == 55
+    across = cards(system)
+    assert across[0] == reference[0] and across[1][0] == reference[1][0]
+    raised = 0
+    for old, new in zip(reference[1][1], across[1][1]):
+        x, y, z = struct.unpack_from("<3f", old, 0x38)
+        if x <= 3:
+            assert old == new
+            continue
+        lift = 0.5 if 0.35 * y / x <= 0.20 else 0.
+        raised += int(lift > 0)
+        t = 3. / x - 0.08 / math.hypot(x, y - lift, z)
+        expected = (x*t, lift + (y-lift)*t, z*t)
+        assert math.dist(struct.unpack_from("<3f", new, 0x38), expected) < 0.00015
+        assert new[0x38:0x44] == new[0x44:0x50]
+    assert raised > 0
     assert len(play([])) == 55 and cards(system) == reference
     assert len(play(limits)) == 55 and cards(system) == obstructed
     m.w(player + 0x350, 0)
@@ -216,7 +257,8 @@ def check_walls(m, toxic, lit):
     m.stubs = {}
     m.run(0x2483F0, {0x2483F9}, {ECX: grenade})
     assert cards(system) == reference
-    print(material, "wall and ceiling shortened", changed, "of", i, "rays, reuse and destruction OK")
+    print(material, "wall and ceiling shortened", changed, "of", i, "rays, rut cleared,",
+          raised, "raised to next wall, reuse and destruction OK")
 
 
 def main():

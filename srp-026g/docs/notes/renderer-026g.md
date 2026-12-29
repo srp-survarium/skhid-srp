@@ -4224,7 +4224,7 @@ with several active lights to judge the trade.
 
 ### Stop the smoke centres at the level (#4336, patch 432)
 
-Trace the 55 candidate centres once per play. At 0x248908 in
+Compute the 55 candidate centres once per play. At 0x248908 in
 `grenade::explode`, the renderer has built a translation from the grenade's
 float3 at +200h (0x2488E4..0x2488EA). This is the origin of the rays. The
 centre used for simulation is a different field at +1C0h. The existing
@@ -4232,13 +4232,26 @@ smoke code selects the ordinary or Toxic Smoke system before queuing play.
 
 Only the game thread queries the level. It uses the thrower's physics world
 and the static movement test of Return to Sender (0x75E20, group 0x24,
-mask 2). A clear ray leaves the original centre bit exact. A hit moves the
-centre back along the ray to 8 cm short of the contact, at most back to the
-blast. The fraction rounds toward the blast with less than 0.13 mm between
-steps on the longest ray. This changes neither damage nor the saved world.
+mask 2). A clear ray leaves the original centre bit exact. By default a
+hit stops the centre 8 cm before contact, at most back to the blast.
 
-The particle thread sees only an array of 55 fractions, keyed by the
-playing system. EBX at 0x35ECD6 is the emitter instance. Its +1D0h is the
+On uneven ground, a lip next to the grenade used to pull the outer ring
+into the ground. For the 50 body cards, if the first hit is within 50 cm
+of the blast height, try rising 50 cm straight up and tracing to the same
+destination. Check the vertical path once per cloud, including 8 cm of
+clearance. If blocked, keep the direct stop. If the second leg is clear,
+use the original centre. A wall beyond the lip stops the raised path
+8 cm short as usual. Use that stop only if it gets past the original
+contact horizontally. This keeps the original stop at a tall wall.
+The five core cards always follow their direct rays. The game makes 55
+queries in the open and at most 106 on obstructed ground, all at detonation.
+The rise describes the route to a card at birth. It adds no animation time
+and leaves damage, duration, the bot model and the saved world unchanged.
+
+The particle thread sees an array of 55 fractions and a bit mask identifying
+raised stops, keyed by the playing system. A fraction rounds toward the
+start of its final leg with less than 0.13 mm between steps on the longest
+ray. EBX at 0x35ECD6 is the emitter instance. Its +1D0h is the
 system that the tick reads at 0x35EECE. The lock protects only the table.
 No physics call, allocation or engine pointer dereference takes place in it.
 A new play replaces any old layout for the system. No world, a clear layout
@@ -4248,8 +4261,11 @@ that fills, a displaced cloud uses its normal pattern for remaining cards.
 `tools/check smoke-pattern` passes two different origins to the executable
 and supplies a wall 45 cm along X and a ceiling 1.25 m along Y. For each
 material 50 of 55 centres move. The five clear cards and an unrelated system
-stay exact. The same check covers replaying an instance, losing physics,
-destruction, both random streams and the rest of each particle record.
+stay exact. A second case puts 20 cm high lips at X = ±35 cm. All 16
+intercepted body rays recover their original centres in the open. With a
+wall 3 m away the check also verifies the raised stops at the wall. The
+same check covers replaying an instance, losing physics, destruction, both
+random streams and the rest of each particle record.
 
 Only the initial centres are constrained. A wide billboard can still extend
 through a wall. Movement collision can differ from visible geometry, and
