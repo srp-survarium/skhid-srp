@@ -585,8 +585,7 @@ fn holds() -> Vec<Step> {
 fn a_held_key_charges_on_the_cell_it_will_use() {
     let outcome = compare::against_panels_without(
         Movie::Hud,
-        // The use prompt, not written yet, lies over the crosshair.
-        &["contextInfo"],
+        &[],
         &SIZES,
         strip_and_crosshair,
         compare::silent,
