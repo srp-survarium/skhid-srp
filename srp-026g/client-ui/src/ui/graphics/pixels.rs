@@ -175,15 +175,14 @@ impl View {
         size: BitmapSize,
     ) -> Reply<Image> {
         let cut = self.clear_image(size)?;
-        if let (Some(source), Some(target)) = (self.pixels_of(source)?, self.pixels_of(&cut)?) {
-            let mut commands = CommandList::new();
-            let transform = Transform {
-                matrix: geometry::translate(-f64::from(x), -f64::from(y)),
-                ..Default::default()
-            };
-            commands.render_bitmap(source, transform, false, PixelSnapping::Never);
-            self.render_into(target, size, commands)?;
-        }
+        let handle = |image: &Image| self.pixels_of(image)?.ok_or(Fault::Argument);
+        let transform = Transform {
+            matrix: geometry::translate(-f64::from(x), -f64::from(y)),
+            ..Default::default()
+        };
+        let mut commands = CommandList::new();
+        commands.render_bitmap(handle(source)?, transform, false, PixelSnapping::Never);
+        self.render_into(handle(&cut)?, size, commands)?;
         Ok(cut)
     }
 

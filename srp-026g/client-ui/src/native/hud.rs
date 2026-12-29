@@ -172,7 +172,7 @@ impl Hud {
             Message::Crosshair(message) => self.crosshair.handle(scene, message)?,
             Message::Effects(message) => self.effects.handle(scene, message)?,
             Message::QuickSlots(message) => {
-                self.quick_slots.handle(scene, &mut self.frame, message)?;
+                self.quick_slots.handle(scene, &self.frame, message)?;
             }
             Message::Maps(message) => {
                 if let maps::Message::Own(own) = message {

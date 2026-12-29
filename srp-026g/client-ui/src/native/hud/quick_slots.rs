@@ -10,16 +10,18 @@ mod cell;
 mod hold;
 mod icons;
 mod line;
+mod list;
 mod state;
 
 use super::crosshair::Charge;
-use super::frame::{Align, Frame, Hang, Slot};
+use super::frame::{Frame, Slot};
 use super::ids::{Cell, Icon};
 use super::read::{Row, bit, exactly, flag, text, uint};
 use crate::Value;
 use crate::ui::{Item as Node, Scene};
 use cell::{Art, Picture};
 use hold::Hold;
+use list::List;
 use state::Contents;
 use std::{num::NonZeroU32, time::Duration};
 use ui_model::{Fault, Reply};
@@ -213,39 +215,34 @@ struct Seat {
 pub(super) struct QuickSlots {
     art: Art,
     /// Hidden while the player has no body.
-    row: Node,
+    list: List,
     seats: [Seat; Cell::COUNT],
     hold: Hold,
 }
 
 impl QuickSlots {
-    /// From the row's corner to its first cell.
-    const MARGIN: f64 = 4.;
-    /// From one cell to the next.
-    const STEP: f64 = 85.;
-
     pub fn new(scene: &Scene<'_>, frame: &Frame) -> Reply<Self> {
-        let row = scene.group(frame.slot(Slot::QuickSlots), "row")?;
+        let list = List::new(scene, frame.slot(Slot::QuickSlots))?;
         let mut seats = Vec::with_capacity(Cell::COUNT);
         for cell in Cell::ALL {
             seats.push(Seat {
-                node: scene.group(row, &format!("cell{}", cell.get()))?,
+                node: scene.group(list.cells(), &format!("cell{}", cell.get()))?,
                 contents: Contents::default(),
                 picture: None,
             });
         }
-        scene.show(row, false)?;
+        list.show(scene, false)?;
         Ok(Self {
-            art: Art::new(scene, row)?,
-            row,
+            art: Art::new(scene, list.cells())?,
+            hold: Hold::new(scene, (&list).into())?,
+            list,
             seats: seats.try_into().map_err(|_| Fault::Limit)?,
-            hold: Hold::new(scene, row)?,
         })
     }
 
-    pub fn handle(&mut self, scene: &Scene<'_>, frame: &mut Frame, message: Message) -> Reply<()> {
+    pub fn handle(&mut self, scene: &Scene<'_>, frame: &Frame, message: Message) -> Reply<()> {
         match message {
-            Message::Show(shown) => scene.show(self.row, shown),
+            Message::Show(shown) => self.list.show(scene, shown),
             Message::Fill(cell, item) => {
                 self.seat(cell).contents.fill(item);
                 self.draw(scene, frame, cell)
@@ -269,7 +266,7 @@ impl QuickSlots {
         self.seats[usize::from(cell.get())].picture.is_some()
     }
 
-    fn draw(&mut self, scene: &Scene<'_>, frame: &mut Frame, cell: Cell) -> Reply<()> {
+    fn draw(&mut self, scene: &Scene<'_>, frame: &Frame, cell: Cell) -> Reply<()> {
         let had = self.has(cell);
         let seat = &mut self.seats[usize::from(cell.get())];
         match (seat.contents.face(), seat.picture.take()) {
@@ -286,24 +283,8 @@ impl QuickSlots {
         if self.has(cell) == had {
             return Ok(());
         }
-        self.line_up(scene, frame)
-    }
-
-    /// The cells that show stand side by side, in the middle of the screen.
-    fn line_up(&self, scene: &Scene<'_>, frame: &mut Frame) -> Reply<()> {
         let shown = self.seats.iter().filter(|seat| seat.picture.is_some());
-        let mut across = Self::MARGIN;
-        for seat in shown {
-            scene.place(seat.node, across, Self::MARGIN)?;
-            across += Self::STEP;
-        }
-        let (width, height) = scene.size(self.row);
-        let hang = Hang::Sized {
-            across: Align::Centre(0.),
-            down: Align::End(-15.),
-            size: (width, Self::MARGIN + height),
-        };
-        frame.hang(scene, Slot::QuickSlots, hang)?;
+        self.list.line_up(scene, shown.map(|seat| seat.node))?;
         frame.reflow(scene)
     }
 
@@ -313,13 +294,13 @@ impl QuickSlots {
         let seats = &self.seats;
         self.hold.tell(scene, charge, |cell| {
             let picture = seats[usize::from(cell.get())].picture.as_ref();
-            picture.map(|picture| picture.area_in(scene, self.row))
+            picture.map(|picture| picture.area_in(scene, (&self.list).into()))
         })
     }
 
     /// The game fills the cells anew when the player is in the match.
     pub fn new_match(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        scene.show(self.row, false)?;
+        self.list.show(scene, false)?;
         self.hold.end(scene)?;
         for seat in &mut self.seats {
             seat.contents = Contents::default();

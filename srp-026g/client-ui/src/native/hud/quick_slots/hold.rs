@@ -20,9 +20,9 @@ pub(super) struct Hold {
 }
 
 impl Hold {
-    pub fn new(scene: &Scene<'_>, row: Item) -> Reply<Self> {
+    pub fn new(scene: &Scene<'_>, list: Item) -> Reply<Self> {
         Ok(Self {
-            canvas: scene.canvas(row, "hold")?,
+            canvas: scene.canvas(list, "hold")?,
             lit: None,
         })
     }

@@ -2,8 +2,9 @@
 #![forbid(unsafe_code)]
 use super::icons::{Icons, Look};
 use super::line::{Line, Side};
+use super::list::List;
 use super::state::{Face, Mood};
-use super::{Icon, Kind, QuickSlots, Seconds, Share};
+use super::{Icon, Kind, Seconds, Share};
 use crate::ui::{Area, Canvas, Clip, Glow, Item, Label, Scene, Section, Shadows, Symbol};
 use std::f64::consts::PI;
 use ui_model::{Fault, Reply};
@@ -92,7 +93,7 @@ impl Art {
         let art = Self {
             symbol,
             icons: Icons::new(scene)?,
-            zoom: fit / (QuickSlots::STEP / drawn),
+            zoom: fit / (List::STEP / drawn),
             cooldown,
             count: section(parts.lamp, "glow")?,
             second: section(parts.lamp, "glow_container")?,

@@ -1,6 +1,6 @@
 //! A text of a cell on one line, whatever its length: a key's name, a count.
 #![forbid(unsafe_code)]
-use super::QuickSlots;
+use super::list::List;
 use crate::ui::{Label, Scene};
 use ui_model::Reply;
 
@@ -24,7 +24,7 @@ pub(super) struct Line {
 
 impl Line {
     /// The next cell begins two units after it.
-    const ROOM: f64 = QuickSlots::STEP - 2.;
+    const ROOM: f64 = List::STEP - 2.;
     const SMALLEST: f64 = 8.;
     /// What a box has around its text.
     const EDGES: f64 = 4.;
