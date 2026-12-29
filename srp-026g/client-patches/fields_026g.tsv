@@ -4485,6 +4485,7 @@ survarium::image	blend_at_once	0xA17130	u32	the vtable of instant_interpolator
 survarium::image	blend_even	0xA0B528	u32	the vtable of linear_interpolator
 survarium::image	blend_soft	0xA23DD8	u32	the vtable of fermi_interpolator (0x397960)
 survarium::image	lexeme	0xA23EEC	u32	the vtable of n_ary_tree_animation_node
+survarium::image	jump_settings	0xA6FB48	obj<survarium::jump_settings>	two settings a world tells blends by (0x396321, 0x396345)
 vostok::animation::animation_state	bytes	0x0	u8	the whole record, B0h of them, which move with it when one before it is taken out (0x3A20B0)
 vostok::animation::animated_object_holder	bytes	0x0	u8	the whole holder, 88h of them, which move with it when one before it is dropped (0x3A2081)
 vostok::animation::clip_size_arguments	source	0x4	ptr<vostok::animation::spline_clip>	resource after pointer fixup (0x3B50D3)
@@ -4538,6 +4539,8 @@ vostok::animation::tree_copy_arguments	copy	0x4	ptr<vostok::animation::tree_slot
 vostok::animation::tree_restore_arguments	kept	0x4	ptr<vostok::animation::tree_slot>	by ESP at deserialize_state's start 0x395B50: the tree a world has
 vostok::animation::tree_restore_arguments	now	0x8	u32	the time it was kept at
 vostok::animation::tree_bind_arguments	player	0x4	ptr<vostok::animation::event_channels>	by ESP at resolve_links' start 0x395690: whose tree it is
+survarium::jump_settings	prepare	0x0	f32	jump_prepare_interval_length: how long the clips before a sprint jump take to come in, 0.040 in startup.cfg, 0.1 in the exe (0x3426A2)
+survarium::jump_settings	short	0x4	f32	short_jump_transition_time: how long a short jump's do, 0.1 (0x341160)
 survarium::user_bones_frame	parent	0x0	ptr<survarium::item_bones_frame>	caller EBP saved by update_bones_matrices at 0x2FF600
 survarium::user_bones_frame	return_to	0x4	u32	0x295723 when called from portable_interactive_object::compute_bones_matrices
 survarium::user_bones_frame	count	0x10	u32	user matrix count, entry ESP+0Ch at 0x2FF600

@@ -16,13 +16,38 @@ use crate::weight::{Kind, Weight};
 /// The moment a kept tree's times count from (0x395AAA, 0x395B9C): how old it is says nothing of the match's time.
 pub const CLOCK: GameTime = GameTime(1_000_000_000);
 
-/// How a change goes, as a world tells it; none for one that is slow at both ends. The game has no word for those and
-/// calls what is not there (0xA23DC4).
-pub fn fade(blend: Blend) -> Option<Fade> {
-    match blend {
-        Blend::Instant => Some(Fade::AtOnce),
-        Blend::Linear { seconds } => Some(Fade::even(seconds)),
-        Blend::Soft { .. } => None,
+/// How long the changes take that a world tells by what they are for: settings of the game's, the same in every game of a
+/// match. All others take [`SLOW`].
+#[derive(Clone, Copy, Debug)]
+pub struct Lengths {
+    pub jump_prepares: f32,
+    pub short_jump: f32,
+}
+
+/// 0x921804
+pub const SLOW: f32 = 0.3;
+
+impl Lengths {
+    /// How a change goes, as a world tells it (0x396310); none for one that is slow at both ends. The game has no word for
+    /// those and calls what is not there (0xA23DC4).
+    pub fn fade(self, blend: Blend) -> Option<Fade> {
+        match blend {
+            Blend::Instant => Some(Fade::AtOnce),
+            Blend::Linear { seconds } if seconds == self.jump_prepares => Some(Fade::JumpPrepares),
+            Blend::Linear { seconds } if seconds == self.short_jump => Some(Fade::ShortJump),
+            Blend::Linear { .. } => Some(Fade::Slow),
+            Blend::Soft { .. } => None,
+        }
+    }
+
+    /// And as it goes again (0x3A8A00): how long it takes, none for one at once.
+    pub fn seconds(self, fade: Fade) -> Option<f32> {
+        match fade {
+            Fade::AtOnce => None,
+            Fade::JumpPrepares => Some(self.jump_prepares),
+            Fade::ShortJump => Some(self.short_jump),
+            Fade::Slow => Some(SLOW),
+        }
     }
 }
 

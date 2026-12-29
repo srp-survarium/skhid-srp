@@ -15,8 +15,10 @@ Every other tree is made up. The rules they keep, and where each comes from:
    joined weights stand only where a change goes from or as a lexeme's own.
 2. A tree that goes into a world has no joined weight and no blend that is slow at both ends: the writer calls what is not
    there for them (0xA23D88, 0xA23DC4: 0x0FDA90 is "pure virtual function call"). Copies have both.
-3. It has the blends the game asks for: at once, a tenth of a second (0xA6FB48) and 0.3 s (0x921804), each once and in
-   that order. Every other time would be written as 0.3 (0x396357). All of 3,901 recorded trees have them so.
+3. It has the blends the game asks for: at once, for a sprint jump's prepare (0xA6FB48), for a short jump (0xA6FB4C) and
+   0.3 s (0x921804), each once and in that order. Every other time would be written as 0.3 (0x396357). The two are
+   settings, `jump_prepare_interval_length` and `short_jump_transition_time`: 0.040 and 0.1 s in a running game, as
+   startup.cfg sets them, both 0.1 in the exe alone, and from 0.01 to 0.3 s (0x859A90, 0x859B00).
 4. A lexeme has one or two intervals, each one of its clip's own (create_animation_interval 0x3952A0): the writer looks for
    it among them, and writes nothing where it finds none (0x396986).
 5. Nobody waits for a start (bit 1): a world is saved after its tick, which starts what waits (0x3A0360).
@@ -43,6 +45,7 @@ from check_lexemes_026g import (AT_ONCE, CHANGING_SPEED, CHANGING_WEIGHT, DESTRO
 SAVE, LOAD, COPY, RESTORE, BIND = 0x395CA0, 0x395D00, 0x395AF0, 0x395B50, 0x395690
 CLOCK, ROOM = 1_000_000_000, 0x7000
 HOLDER, NODE = 0x88, 0x68
+JUMPS = 0xA6FB48, 0xA6FB4C
 #: what the check lays out itself behind the heap: a player's animations, whose first two rooms are for trees; a room for
 #: a copy, and one for a tree out of a world
 HEAP_SIZE = 0x4000
@@ -87,9 +90,11 @@ class Clip:
         # the nine channels of its only bone share the cubics and the two knots of one that stays where it is
         channels = b"".join(struct.pack("<2I", 2, 0x48 - 8 * n) for n in range(9))
         made = words + heads + channels + bytes(32) + f32(first, first + self.frames) + rows
-        # somebody waits for its memory while another still reads it (0x395A36)
+        # somebody may wait for its memory, and another may still read it (0x395A36)
         waits = program.put(bytes(0x30)) if rng.random() < 0.3 else 0
-        self.pins = program.put(bytes(Thing(0x34, _10=waits, _2C=1)) + made)
+        if waits:
+            program.keep("a clip", "who waits for its memory", waits, 0x30)
+        self.pins = program.put(bytes(Thing(0x34, _10=waits, _2C=rng.randrange(2))) + made)
         self.at = program.put(Thing(0xE0, _5C=len(made), _D4=self.pins, _DC=100))
         knots = [single(mark * SECONDS_A_FRAME) for mark in marks]
         ends = knots[1:] + [single(knots[0] + self.length)] if knots else [self.length]
@@ -108,13 +113,16 @@ class Block:
         count = min(rng.choice((1, 1, 2, 3, 4, 6, 8, 8, 11, 14)), largest)
         self.count, objects = count, rng.choice((1, 2, 2))
         self.repeats = rng.random() < 0.85
-        chosen = [n for n in range(3) if rng.random() < 0.7] or [rng.randrange(3)]
+        lengths = rng.choice(((0.04, 0.1), (0.04, 0.1), (0.1, 0.1), (rng.uniform(0.01, 0.29), rng.uniform(0.01, 0.29))))
+        for at, length in zip(JUMPS, lengths):
+            program.write(at, struct.unpack("<I", f32(length))[0])
+        times = [0.0, *lengths, 0.3]
+        chosen = [n for n in range(4) if rng.random() < 0.6 and times.index(times[n]) == n] or [rng.choice((0, 3))]
         self.take(struct.pack("<2I", 0xB19B00B5, 0))
         tree = self.take(bytes(0x34))
         blends = self.take(bytes(4 * len(chosen)))
-        self.blends = [self.take((struct.pack("<I", AT_ONCE), struct.pack("<If", EVEN, 0.1), struct.pack("<If", EVEN, 0.3))[n])
-                       for n in chosen]
-        self.seconds = [(0.0, 0.1, 0.3)[n] for n in chosen]
+        self.blends = [self.take(struct.pack("<If", EVEN, times[n]) if n else struct.pack("<I", AT_ONCE)) for n in chosen]
+        self.seconds = [times[n] for n in chosen]
         self.fill(blends, struct.pack(f"<{len(chosen)}I", *self.blends))
         self.records = self.take(bytes(STATE * count))
         queue = self.take(bytes(4 * count))
@@ -324,6 +332,9 @@ def out_of_a_recorded_world(rng):
     program = Program("a recorded tree out of its world and into one")
     clips = [Clip(rng, program, intervals=2) for _ in range(5)]
     player(rng, program, clips)
+    # as in the game it is of (rule 3)
+    program.write(JUMPS[0], struct.unpack("<I", f32(0.04))[0])
+    program.write(JUMPS[1], struct.unpack("<I", f32(0.1))[0])
     first, again = (program.put(made.ljust(BYTES, b"\0")) for made in (path.read_bytes(), b""))
     kept = read(program, path.name, first, 0, 0x2400)
     written(rng, program, path.name, kept, again, 0)
@@ -382,7 +393,6 @@ CHECK = Check(
         0x39718A, 0x3A9750,                 # no float at all: twelve say where the first object stands
         0x397751, 0x39775F,                 # both lists walked to their ends for nothing
         0x3A68E6,                           # whether a record is 50h bytes before nought
-        0x3A8A87,                           # the second tenth of a second, which is never written (0x39634D)
         0x3A9EA8)),                         # how deep a sort may go before it takes another way: never, of 63
     # has_passed_filters: no line of the log is asked for
     both=((0x111860, b"\x31\xC0\xC3"),),

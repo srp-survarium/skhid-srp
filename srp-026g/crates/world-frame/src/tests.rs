@@ -715,7 +715,7 @@ impl Numbers {
     fn tree(&mut self) -> Kept {
         use animation::{ClipEvent, Events, Fade, Head, Interval, Node, Optional, Parts, Small, State, WeightEvent};
         let of = |number: &mut Self| {
-            let all = [Fade::AtOnce, Fade::Tenth, Fade::SameTenth, Fade::Slow];
+            let all = [Fade::AtOnce, Fade::JumpPrepares, Fade::ShortJump, Fade::Slow];
             let mut fades: Vec<_> = all.into_iter().filter(|_| number.is()).collect();
             if fades.is_empty() {
                 fades.push(all[number.next(4) as usize]);

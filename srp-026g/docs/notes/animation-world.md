@@ -56,7 +56,11 @@ parts, in the order of the bytes, with the memory each is of:
 | `Operand`, each lexeme's in turn, a change before its ends | 2 kind, a blend | since, or starts | speed and at, or weight | +4, +8, +0Ch, +10h |
 | where each clip's first bone was | | | 3 | record +10h while weights change, else +38h |
 
-A blend takes no bit where the tree has one, one where it has two, else two. The
+A blend is one of four: at once, a sprint jump's prepare, a short jump's, and 0.3 s for
+all others. How long the two of the jumps take a world does not say: they are the
+settings `jump_prepare_interval_length` (0xA6FB48, 0.040 in `startup.cfg`, 0.1 in the
+exe) and `short_jump_transition_time` (0xA6FB4C, 0.1), and a blend is the first whose
+time it has (0x396310). It takes no bit where the tree has one, one where it has two, else two. The
 times and floats stand behind the tree in two tables, each value for itself or the
 different ones once with an index each, whichever is shorter (0x396F24, 0x39714C).
 

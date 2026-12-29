@@ -122,33 +122,22 @@ impl<const W: usize> Field for Optional<W> {
     }
 }
 
-/// How a change goes from one number to another, of the ways a world tells apart: at once or evenly. The game has a place
-/// for a second one of a tenth of a second (0x39634D) and never writes it, for the first is asked for before it.
+/// How a change goes from one number to another, of the ways a world tells apart: at once, or evenly. An even one is told
+/// by what it is for: how long those take is a setting of the game's (`startup.cfg`), which a world does not say.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Fade {
     #[default]
     AtOnce,
-    Tenth,
-    SameTenth,
+    /// The clips before a sprint jump come in (`jump_prepare_interval_length`, 0x396333).
+    JumpPrepares,
+    /// A short jump's do (`short_jump_transition_time`, 0x396357).
+    ShortJump,
+    /// All others.
     Slow,
 }
 
 impl Fade {
-    const ALL: [Fade; 4] = [Fade::AtOnce, Fade::Tenth, Fade::SameTenth, Fade::Slow];
-
-    /// An even one of so many seconds. A world has none but a tenth (0x396310); the rest are the slow one's.
-    pub fn even(seconds: f32) -> Self {
-        if seconds == 0.1 { Self::Tenth } else { Self::Slow }
-    }
-
-    /// How long an even one takes, none for one at once.
-    pub const fn seconds(self) -> Option<f32> {
-        match self {
-            Self::AtOnce => None,
-            Self::Tenth | Self::SameTenth => Some(0.1),
-            Self::Slow => Some(0.3),
-        }
-    }
+    const ALL: [Fade; 4] = [Fade::AtOnce, Fade::JumpPrepares, Fade::ShortJump, Fade::Slow];
 
     const fn bit(self) -> u32 {
         1u32.wrapping_shl(self as u32)
@@ -156,7 +145,7 @@ impl Fade {
 
     /// What it takes of a game's memory: its vtable, and its seconds if it has any.
     pub const fn room(self) -> usize {
-        if self.seconds().is_some() { 8 } else { 4 }
+        if matches!(self, Self::AtOnce) { 4 } else { 8 }
     }
 }
 

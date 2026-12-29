@@ -13,7 +13,7 @@ use animation::clip::Clip;
 use animation::lexeme::{Lexeme, Movement, Playback};
 use animation::matrix::Matrix;
 use animation::order::{self, Identity};
-use animation::saved::{self, CLOCK};
+use animation::saved::{self, CLOCK, Lengths};
 use animation::tree::{Object, Tree as _};
 use engine_math::GameTime;
 use world_frame::animation::{
@@ -52,22 +52,30 @@ const NO_DRIVER: u8 = 0xFF;
 /// A tree that goes into a world, part by part.
 struct Saving<'t> {
     tree: Tree<'t>,
+    lengths: Lengths,
     fades: raw::AnimationBlendSlot,
     /// The operands still to be said of the lexeme that is at hand, the next one last.
     to_say: Vec<raw::AnimationOperand>,
 }
 
-/// How a change goes, as a world tells it.
-///
-/// # Safety
-/// The blend is one of a live tree.
-unsafe fn fade(of: Option<raw::AnimationBlend>) -> Fade {
-    // SAFETY: the caller's.
-    let blend = unsafe { blend(of.expect("lexeme_world: a blend")) };
-    saved::fade(blend).expect("lexeme_world: a blend that a world can say")
+/// The game's settings of how long a jump's clips take to come in, on its thread.
+fn lengths(_: &Context<'_>) -> Lengths {
+    let jumps = image::jump_settings();
+    // SAFETY: two numbers of the exe's data, which its console sets on this thread.
+    unsafe { Lengths { jump_prepares: read(jumps.prepare()), short_jump: read(jumps.short()) } }
 }
 
 impl<'t> Saving<'t> {
+    /// How a change goes, as a world tells it.
+    ///
+    /// # Safety
+    /// The blend is one of the tree's.
+    unsafe fn fade(&self, of: Option<raw::AnimationBlend>) -> Fade {
+        // SAFETY: the caller's.
+        let blend = unsafe { blend(of.expect("lexeme_world: a blend")) };
+        self.lengths.fade(blend).expect("lexeme_world: a blend that a world can say")
+    }
+
     /// A lexeme by its place in the mix, which its record has too.
     fn lexeme(&self, at: usize) -> Node<'t> {
         assert!(at < self.tree.queued());
@@ -92,7 +100,7 @@ impl Parted for Saving<'_> {
         // SAFETY: a live tree has each of its blends once, side by side.
         let fades = unsafe {
             let count = read(self.tree.tree.interpolator_count()) as usize;
-            (0..count).fold(Fades::default(), |all, at| all.with(fade(self.fades.at(at).blend())))
+            (0..count).fold(Fades::default(), |all, at| all.with(self.fade(self.fades.at(at).blend())))
         };
         Head {
             clock: self.tree.time().0,
@@ -132,8 +140,8 @@ impl Parted for Saving<'_> {
                 first: Self::interval(lexeme, 0),
                 second: (lexeme.intervals() > 1).then(|| Self::interval(lexeme, 1)),
                 leads: lexeme.leads(),
-                weight_fade: fade(node.weight_blend()),
-                speed_fade: fade(node.speed_blend()),
+                weight_fade: self.fade(node.weight_blend()),
+                speed_fade: self.fade(node.speed_blend()),
                 of_second_object: lexeme.object() != self.tree.holder(0).id(),
                 group: Optional::low(lexeme.group()),
                 weight_group: Optional::low(lexeme.weight_group()),
@@ -160,18 +168,18 @@ impl Parted for Saving<'_> {
         unsafe {
             match read(operand.class()) {
                 image::STEADY_SPEED => Operand::Speed {
-                    fade: fade(operand.own_blend()),
+                    fade: self.fade(operand.own_blend()),
                     speed: read(operand.value()),
                     at: read(operand.at()),
                     since: read(operand.since()),
                 },
                 image::STEADY_WEIGHT => {
-                    Operand::Weight { fade: fade(operand.own_blend()), weight: read(operand.value()) }
+                    Operand::Weight { fade: self.fade(operand.own_blend()), weight: read(operand.value()) }
                 }
                 class @ (image::CHANGING_WEIGHT | image::CHANGING_SPEED) => {
                     self.to_say.push(operand.to().expect("lexeme_world: what a change goes to"));
                     self.to_say.push(operand.from().expect("lexeme_world: what a change goes from"));
-                    let (fade, starts) = (fade(operand.blend()), read(operand.starts()));
+                    let (fade, starts) = (self.fade(operand.blend()), read(operand.starts()));
                     if class == image::CHANGING_WEIGHT {
                         Operand::WeightChange { fade, starts }
                     } else {
@@ -241,7 +249,7 @@ pub fn save(ctx: &Context<'_>) {
     // SAFETY: the kept tree lives as long as who has it, and is nobody else's meanwhile.
     let mut saving = unsafe {
         let fades = tree.blends().expect("lexeme_world: a tree's blends");
-        Saving { tree: Tree::of(ctx, tree), fades, to_say: Vec::new() }
+        Saving { tree: Tree::of(ctx, tree), lengths: lengths(ctx), fades, to_say: Vec::new() }
     };
     let count = world::write(&mut saving, &mut bytes)
         .unwrap_or_else(|fault| panic!("lexeme_world: a tree that no world can say: {fault:?}"));
@@ -302,7 +310,7 @@ struct Loading<'t> {
     room: Room,
     block: u32,
     tree: Tree<'t>,
-    fades: Fades,
+    lengths: Lengths,
     fade_at: [Option<raw::AnimationBlend>; 4],
     said: Vec<Lexemes>,
     places: Vec<Place>,
@@ -324,7 +332,7 @@ impl<'t> Loading<'t> {
                 room,
                 block,
                 tree: Tree::of(ctx, tree),
-                fades: Fades::default(),
+                lengths: lengths(ctx),
                 fade_at: [None; 4],
                 said: Vec::new(),
                 places: Vec::new(),
@@ -405,7 +413,6 @@ impl<'t> Loading<'t> {
 impl Parted for Loading<'_> {
     fn set_head(&mut self, head: Head) {
         let (lexemes, objects) = (head.lexemes.get() as usize, head.objects());
-        self.fades = head.fades;
         self.said = Vec::with_capacity(lexemes);
         self.said.resize(lexemes, Lexemes::default());
         let tree = self.tree.tree;
@@ -413,7 +420,7 @@ impl Parted for Loading<'_> {
         // SAFETY: each thing's room is just taken, and nobody knows of the tree yet.
         unsafe {
             for (at, fade) in head.fades.iter().enumerate() {
-                let seconds = fade.seconds();
+                let seconds = self.lengths.seconds(fade);
                 let blend = raw::AnimationBlend::at_address(self.room.take(fade.room()));
                 let laid = blend.expect("lexeme_world: room for a blend");
                 laid.class().write(if seconds.is_some() { image::BLEND_EVEN } else { image::BLEND_AT_ONCE });
