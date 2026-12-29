@@ -6,7 +6,7 @@ use core::array;
 
 use animation::ik::fingers::{self, JOINTS, Set};
 use animation::ik::hands::{self, OnGun, Reach};
-use animation::ik::{Change, Grip, Hold, Name, Pace, Part, Stage, Target};
+use animation::ik::{Change, Grip, Hold, Name, Pace, Part, Target};
 use animation::matrix::Matrix;
 use engine_math::GameTime;
 
