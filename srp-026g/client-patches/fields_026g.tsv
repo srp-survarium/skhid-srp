@@ -4409,7 +4409,7 @@ vostok::animation::animation_state_slot	size	0x4	size	a pointer
 vostok::animation::animated_object_holder	moved_to	0x40	f32	where the object is set to at this moment, a 4x4 (0x3A1A92)
 vostok::animation::animated_object_holder	is_moved	0x85	u8	not 0 while something happens that sets it anew (0x3A0260, 0x3A1A71)
 vostok::animation::animation_state	last	0x10	f32	while weights change: where the clip's first bone was the last time, three floats (0x39F8F6)
-vostok::animation::animation_state	pinned	0x50	obj<vostok::resources::pinned_resource>	a clip it holds (moved with it, 0x3A2180, let go at 0x3A1FD6)
+vostok::animation::animation_state	pinned	0x50	obj<vostok::resources::pinned_resource>	the clip a question for a pose holds while it computes (0x3B1A1A), emptied before it answers (0x3B1AF7); let go with its record all the same (0x3A1FD6)
 vostok::animation::animation_state	before	0x60	u32	the interval that played before this one (0x3A0360, what is heard of an interval's end 0x3A173D)
 vostok::animation::animation_state	past	0x70	f32	0, or the clip's length once the interval has gone past its end (0x39FFD0)
 vostok::animation::animation_state	stays	0x75	u8	not 0: it has come to its end and stays there (0x3A00C0)

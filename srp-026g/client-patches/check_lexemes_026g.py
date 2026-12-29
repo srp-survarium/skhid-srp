@@ -24,7 +24,9 @@ one inside another four deep. The rules they keep, and why:
    asking what it is.
 2. A change is not over before the tree's time, so none takes no time: the
    tick that passes its end takes it out (0x3B0BE0, 0x3B1300), and the
-   builder makes a plain weight for a blend of no length.
+   builder makes a plain weight for a blend of no length. Nor does one
+   begin after the tree's time: the builder writes the one time it has
+   into both (0x3A369D, 0x3A60E1), and a long gap moves both (0x3916BC).
 3. Joined weights hold plain weights, unless they are what a change goes
    from: there the builder multiplies the weights a lexeme had. No lexeme of
    two recorded matches has joined weights at all (0 of 32,169).
@@ -33,6 +35,9 @@ one inside another four deep. The rules they keep, and why:
 5. No speed is below nought. Nothing recorded plays backwards (0 of 9,878
    speeds), and the original never comes back from one such tree in ten.
    Only the single-lexeme boundary rows play backwards, and turn.
+6. No record holds a clip (+50h). Only a question for a pose fills that
+   (0x3B1A1A), and each of the five that ask one empties it again before
+   it answers (0x3B1AF7).
 
 The original does not come back from about a quarter of these rows: it
 looks for the next event for ever (0x3B17E0, 0x3B4800, 0x3B6C90). Those
@@ -133,12 +138,14 @@ class Tree:
         #: when the last change of target was: what it began is over all at once
         self.since = rng.choice((0, 0, 13, 100, 250))
         self.common = self.blend(self.since)
+        #: whether that is all that happens: one lexeme comes, the others leave, and their clips stand still
+        self.fades = rng.random() < 0.1
         self.count = rng.choice((1, 1, 2, 2, 3, 3, 4, 5))
         at = program.put(b"\xCD" * 0x44) + 0x10
         self.at, self.records = at, program.put(bytes(STATE * self.count))
         leaders = {}
         for n in range(self.count):
-            group = rng.choice((None, None, 0, 1))
+            group = None if self.fades else rng.choice((None, None, 0, 1))
             node, record = self.lexeme(n, group, leaders.get(group))
             if group is not None:
                 leaders.setdefault(group, node)
@@ -182,7 +189,7 @@ class Tree:
             struct.pack("<I2f", SOFT, seconds, self.rng.choice((0.001, 0.01, 0.1))))))
 
     def change(self, kind, one, other):
-        if self.rng.random() < 0.5:
+        if self.fades or self.rng.random() < 0.5:
             since, blend = self.since, self.common
         else:
             blend = self.blend(since := self.rng.choice((0, 0, 0, 13, 100, 250)))
@@ -215,11 +222,11 @@ class Tree:
         def product(of):
             return self.operand(struct.pack(f"<2I{len(of)}I", PRODUCT, len(of), *of))
 
-        if lasts and joins and rng.random() < 0.2:
+        if lasts and joins and not self.fades and rng.random() < 0.2:
             parts = [steady(positive()) for _ in range(rng.choice((2, 3)))]
             words = struct.pack(f"<2I{len(parts)}I", rng.choice((PRODUCT, DIFFERENCE, SUM)), len(parts), *parts)
             return self.operand(words), False
-        depth = rng.choice((0, 0, 1, 1, 2, 3)) if lasts else 1
+        depth = rng.choice((0, 0, 1, 1, 2, 3)) if lasts and not self.fades else 1
         made = steady(on_the_way() if depth else positive())
         for level in range(depth):
             # what a change goes from may be the weights the lexeme had, multiplied (rule 3)
@@ -250,10 +257,12 @@ class Tree:
         else:
             seconds = rng.choice((0.0, 0.0, 0.0, length, single(length * rng.random())))
         operands, changes = [], False
-        if not leader and rng.random() < 0.7:
+        if self.fades:
+            operands.append(self.speed(seconds, 0.0))
+        elif not leader and rng.random() < 0.7:
             operands.append(self.speed(seconds))
-        leaves = n > 0 and group is None and rng.random() < 0.3
-        count = 1 if leaves else rng.choice((0, 1, 1, 2, 3))
+        leaves = n > 0 and group is None and (self.fades or rng.random() < 0.3)
+        count = 1 if leaves or self.fades else rng.choice((0, 1, 1, 2, 3))
         for _ in range(count):
             weight, one_changes = self.weight(lasts=not leaves, joins=count == 1)
             operands.append(weight)
@@ -649,8 +658,8 @@ def ordering(rng):
 
 
 def queue(rng):
-    """The queue of a tree of up to twenty lexemes put in order. Some of them are alike, as one that leaves and the one that takes
-    its place are when only their drivers differ, and some come to something at the same time."""
+    """The queue of a tree of up to twenty lexemes put in order. Some come to something at the same time, and some are alike in all
+    but what drives their weight, which tells lexemes apart for a change of target (0x39E520) and not for the queue (0x3B18B5)."""
     p = Program("order a queue")
     count = rng.choice((1, 2, 5, 12, 16, 17, 18, 19, 19, MOST, MOST))
     alike = [dict(_0=LEXEME, _18=p.put(struct.pack("<3I2f", 0, 0, rng.randrange(3), 0.0, 1.0)), _30=rng.choice(OBJECTS),
@@ -690,17 +699,48 @@ CHECK = Playback(
             (0x3B38A0, 0x3B38FD), (0x3B3900, 0x3B3A6F), (0x3B3A70, 0x3B3B15), (0x3B42F0, 0x3B43F3), (0x3B4400, 0x3B47F1), (0x3B4800, 0x3B4C80),
             (0x3B6960, 0x3B6A90), (0x3B6A90, 0x3B6B1D), (0x3B6B20, 0x3B6B2D), (0x3B6C00, 0x3B6C88), (0x3B6C90, 0x3B6F51), (0x3B6F60, 0x3B7003)),
     entry=TICK,
-    # Not every one yet: 706 of the 809 that can be told (2026-12-29). The others are named in the plan's A2 by function
-    # (what a lexeme comes to at 0x3A0360, the turns of a changing speed at 0x3B6C90, and under ten each in twenty more).
-    told=0.87,
-    # 0x39F860 from 0x39FA20 on: the turn and the scale of a lexeme's gathered movement, which nobody reads
+    # All but the nineteen that only backwards play or a speed that turns round reaches: 0x3B6C00, 0x3B6C90, the backwards
+    # branches of 0x3B4800, and 0x3A0404 (a lexeme that starts backwards).
+    told=0.974,
     untold=frozenset((
+        # 0x39F860 from 0x39FA20 on: the turn and the scale of a lexeme's gathered movement, which nobody reads
         0x39FA5D, 0x39FA64, 0x39FA68, 0x39FA72, 0x39FA76, 0x39FA80, 0x39FA84, 0x39FA88, 0x39FA95, 0x39FA99, 0x39FA9D, 0x39FAA7,
         0x39FAB7, 0x39FAC1, 0x39FAC5, 0x39FAC9, 0x39FAD0, 0x39FAD6, 0x39FADA, 0x39FAE4, 0x39FAEE, 0x39FAF2, 0x39FAFC, 0x39FB06,
         0x39FB15, 0x39FB19, 0x39FB23, 0x39FB27, 0x39FB2B, 0x39FB4A, 0x39FB4E, 0x39FB58, 0x39FB5C, 0x39FB63, 0x39FB67, 0x39FB77,
         0x39FB7E, 0x39FB82, 0x39FB89, 0x39FB8D, 0x39FB97, 0x39FB9B, 0x39FBAB, 0x39FBB2, 0x39FBBC, 0x39FBC0, 0x39FBCA, 0x39FBCE,
         0x39FBD8, 0x39FBDC, 0x39FBE3, 0x39FBE7, 0x39FBEB, 0x39FBEF, 0x39FBFF, 0x39FC03, 0x39FC37, 0x39FC3C, 0x39FC48, 0x39FC4D,
-        0x39FC54, 0x39FC63)),
+        0x39FC54, 0x39FC63,
+        # What a lexeme has moved its object by when its weights begin to change (0x3A0886) or come to rest (0x3A0B3E), +28h to
+        # +4Ch of its record. The tick has asked where the object stands before (0x3A1A87), and sets it there right after
+        # (0x3A1AE6): 0x39F450 writes the same words again, from the clip.
+        0x3A090B, 0x3A093B, 0x3A094C, 0x3A095D, 0x3A09F9, 0x3A0A00, 0x3A0A09, 0x3A0A10, 0x3A0A19, 0x3A0A20, 0x3A0A24, 0x3A0A35,
+        0x3A0A3C, 0x3A0A43, 0x3A0A47, 0x3A0A4B, 0x3A0A57, 0x3A0A5B, 0x3A0A6B, 0x3A0A74, 0x3A0A7C, 0x3A0A83, 0x3A0A87, 0x3A0A8E,
+        0x3A0A92, 0x3A0AA1, 0x3A0AAA, 0x3A0AAE, 0x3A0ABD, 0x3A0AC1, 0x3A0AC5, 0x3A0AC9, 0x3A0AE7, 0x3A0AFB, 0x3A0B0F, 0x3A0BCB,
+        # Since when a weight is nought, and whether it is (+18h and +20h of who works it out): none of the three that work out a
+        # lexeme's weight reads them (0x39F8BC, 0x3A0104, 0x3A0CF5).
+        0x3B0BFA, 0x3B0C0A, 0x3B0E01,
+        # What a change that is over leaves in its place in the lexeme: 0x3B0B8D writes the same there again
+        0x3B0CB6,
+        # A lexeme that leaves is taken out of the queue; then all of the queue is written anew from the records (0x3A1D10, 0x3A1F80)
+        0x3A1C6C, 0x3A1C78, 0x3A1ED4, 0x3A1EE0,
+        # How often a sort may cut before it goes on as a heap sort, and whether it does. Neither order has ties (the last word is
+        # the lexemes' addresses': 0x3B18EF, 0x39B3D8), so both ways give the same.
+        0x3A0E8E, 0x3A1BBA, 0x3A1D46, 0x3A1FB6, 0x3A21B7,
+        # Whether a lexeme has left who it went in step with. Turned, the lexemes are put in the order they go on in when none has:
+        # they are in it, from who built the tree (0x39A1B4, 0x3A5D8B, 0x3A9EB5) or from the last that left (0x3A0E9B).
+        0x3A0E39,
+        # The clip a record holds, when its lexeme or its tree goes (rule 6)
+        0x39ED81, 0x39ED92, 0x39EDAB, 0x39EDB1, 0x3A1D77, 0x3A1D8F, 0x3A1D95, 0x3A1FE6, 0x3A1FFE, 0x3A2004,
+        # The end of each blend of a tree that goes: the destructor (0x340E60) of all three does nothing when it is not to free
+        0x39ED6F,
+        # What else happens at the time of an event that is known, and in which lists: both that ask in a tick (0x3A0D23,
+        # 0x3A0F33) know of none (0) and ask for all eight lists (FFh). A clip of the game has five at most.
+        0x3B43A9, 0x3B4675, 0x3B4BEA, 0x3B4BFE,
+        # A time of 2^31 ms or more, which `fild` takes for one below nought. How long 0x39FD00 is asked for, and for how long a
+        # change of speed has been over, is within a step of 10 ms (0x39FDF6, 0x3B394A),
+        0x39FD1E, 0x3B1377,
+        # and since a change began (rule 2) it would be 24 days of one tree.
+        0x3B0CF4, 0x3B147E)),
     endless=True,
     # Silence the engine log at the end of skip_time_if_needed.
     both=((0x111860, b"\x31\xC0\xC3"),),
