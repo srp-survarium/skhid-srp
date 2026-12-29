@@ -23,6 +23,7 @@ struct Sink {
     tabs: Rc<std::cell::RefCell<Vec<Value>>>,
     kits: Rc<std::cell::RefCell<Vec<Value>>>,
     marker_saves: Rc<std::cell::RefCell<Vec<Value>>>,
+    video_writes: Rc<std::cell::RefCell<Vec<(String, Value)>>>,
     effects: Rc<std::cell::RefCell<Vec<String>>>,
     setting: Rc<std::cell::RefCell<Vec<(u32, bool)>>>,
     applied: Rc<std::cell::RefCell<Vec<Value>>>,
@@ -72,6 +73,17 @@ impl Callbacks for Sink {
         }
         if name == "accept_changes" {
             self.applied.borrow_mut().extend_from_slice(args);
+        }
+        if let [value] = args
+            && (name.starts_with("srp_dxvk")
+                || matches!(
+                    name,
+                    "srp_render_scale" | "srp_borderless" | "srp_occlusion"
+                ))
+        {
+            self.video_writes
+                .borrow_mut()
+                .push((name.to_owned(), value.clone()));
         }
         if ui_panels::VIDEO_EFFECTS
             .iter()
@@ -1953,6 +1965,206 @@ fn video_effects(stage: &mut Stage, sink: &Sink) {
     click(stage, Control::ExtraEffects);
     assert!(!shown(stage, Control::ToneMapping));
     assert!(sink.effects.borrow().is_empty());
+}
+
+#[test]
+fn graphics_choices() {
+    use skhid_ui::Control;
+    let sink = Sink::default();
+    let movies = support::live_movies(&[Movie::MainMenu]);
+    let mut stage = Stage::open(
+        Movie::MainMenu,
+        &movies[&Movie::MainMenu],
+        Viewport::new(1280, 720).unwrap(),
+        sink.clone(),
+    )
+    .unwrap();
+    tick(&mut stage);
+    stage
+        .invoke("root.show_settings", vec![true.into()])
+        .unwrap();
+    stage
+        .invoke("root.settings_window.selectIndex", vec![2u32.into()])
+        .unwrap();
+    const R: &str = "root.settings_window._renderer";
+    let get = |stage: &mut Stage, path: &str| stage.get(&format!("{R}.{path}")).unwrap();
+    let answer = |stage: &mut Stage, args: &[&str]| {
+        stage
+            .invoke(
+                "root.srp_check_option",
+                args.iter().copied().map(Value::from).collect(),
+            )
+            .unwrap();
+    };
+    let choose = |stage: &mut Stage, menu: &str, index: u32| {
+        let path = format!("{R}.{menu}");
+        stage.invoke(&format!("{path}.open"), vec![]).unwrap();
+        stage
+            .set(&format!("{path}.selectedIndex"), index.into())
+            .unwrap();
+        stage.invoke(&format!("{path}.close"), vec![]).unwrap();
+        tick(stage);
+    };
+    let renderer = ["srp_dxvk", "Renderer", "0", "0"];
+    let limit = [
+        "srp_dxvk_frame_limit",
+        "Frame limit",
+        "0",
+        "0",
+        "Off",
+        "60",
+        "120",
+    ];
+    let overlay = [
+        "srp_dxvk_overlay",
+        "Overlay",
+        "0",
+        "0",
+        "Off",
+        "FPS",
+        "Full",
+    ];
+    let tear_free = ["srp_dxvk_tear_free", "Tear free", "0", "0"];
+    let gpu = ["srp_dxvk_dedicated_gpu", "Prefer dedicated GPU", "1", "1"];
+    // The game can answer before captions or in the middle of rebinding them.
+    answer(&mut stage, &["srp_sun_contact", "Shadows", "1"]);
+    assert_eq!(get(&mut stage, "effects.rows.0.ready"), false.into());
+    answer(&mut stage, &limit);
+    answer(&mut stage, &renderer);
+    answer(&mut stage, &overlay);
+    assert_eq!(get(&mut stage, "menu.visible"), false.into());
+    let captions = || {
+        (0..56)
+            .map(|i| Value::from(format!("Label {i}")))
+            .collect::<Vec<_>>()
+    };
+    stage.invoke("root.srp_hud_texts", captions()).unwrap();
+    tick(&mut stage);
+    assert_eq!(get(&mut stage, "effects.rows.0.ready"), true.into());
+    assert_eq!(
+        get(&mut stage, "effects.rows.0.picker.selectedIndex"),
+        1.into()
+    );
+    assert_eq!(
+        stage
+            .get("root.settings_window.settings_content._slider_fov.visible")
+            .unwrap(),
+        false.into()
+    );
+    assert_eq!(get(&mut stage, "menu.visible"), true.into());
+    assert_eq!(get(&mut stage, "limit.menu.visible"), true.into());
+    assert_eq!(get(&mut stage, "vulkan.button.visible"), false.into());
+    answer(&mut stage, &gpu);
+    answer(&mut stage, &tear_free);
+    tick(&mut stage);
+    assert_eq!(get(&mut stage, "vulkan.button.visible"), true.into());
+    assert_eq!(get(&mut stage, "vulkan.button.enabled"), false.into());
+    assert_eq!(get(&mut stage, "pending"), false.into());
+    assert_eq!(get(&mut stage, "restart"), false.into());
+    choose(&mut stage, "menu", 1);
+    assert_eq!(get(&mut stage, "vulkan.button.enabled"), true.into());
+    assert_eq!(get(&mut stage, "pending"), true.into());
+    answer(&mut stage, &renderer);
+    stage.invoke("root.srp_hud_texts", captions()).unwrap();
+    tick(&mut stage);
+    assert_eq!(
+        get(&mut stage, "menu.selectedIndex"),
+        1.into(),
+        "a duplicate must not revert the selected renderer"
+    );
+    // Refreshing tab labels must neither reset the selection nor replace
+    // the in-progress change with a different tab's controls.
+    let labels: Vec<_> = [
+        ("gameplay_options_type", "Gameplay"),
+        ("controllers_options_type", "Controls"),
+        ("video_options_type", "Graphics"),
+        ("sound_options_type", "Sound"),
+        ("button_cancel", "Cancel"),
+        ("button_exit", "Exit"),
+        ("graphic", "Graphics settings"),
+    ]
+    .into_iter()
+    .map(|(key, caption)| {
+        Value::Object(
+            [
+                ("name".into(), key.into()),
+                ("label".into(), caption.into()),
+            ]
+            .into(),
+        )
+    })
+    .collect();
+    for _ in 0..2 {
+        stage
+            .invoke("root.set_labels", vec![Value::List(labels.clone())])
+            .unwrap();
+        tick(&mut stage);
+        assert_eq!(
+            stage
+                .get("root.settings_window.tabs.selectedIndex")
+                .unwrap(),
+            2.into()
+        );
+        assert_eq!(get(&mut stage, "menu.selectedIndex"), 1.into());
+        assert_eq!(
+            stage.get("root.settings_window.btn_cancel.label").unwrap(),
+            "Cancel".into()
+        );
+    }
+    const CHECK: &str = "vulkan.controls.srp_dxvk_tear_free.selected";
+    stage.set(&format!("{R}.{CHECK}"), true.into()).unwrap();
+    answer(&mut stage, &tear_free);
+    assert_eq!(get(&mut stage, CHECK), true.into());
+    choose(&mut stage, "limit.menu", 2);
+    answer(&mut stage, &limit);
+    // No field of a malformed report can replace the active provider.
+    answer(
+        &mut stage,
+        &["srp_dxvk_frame_limit", "Bad", "4", "0", "Off", "60"],
+    );
+    assert_eq!(
+        get(&mut stage, "limit.menu.textFieldLabel.text"),
+        "Frame limit".into()
+    );
+    tick(&mut stage);
+    assert_eq!(get(&mut stage, "limit.menu.selectedIndex"), 2.into());
+    click(&mut stage, Control::CancelSettings);
+    assert_eq!(get(&mut stage, CHECK), false.into());
+    assert_eq!(get(&mut stage, "limit.menu.selectedIndex"), 0.into());
+    assert_eq!(get(&mut stage, "menu.selectedIndex"), 0.into());
+    assert_eq!(get(&mut stage, "pending"), false.into());
+    assert!(sink.video_writes.borrow().is_empty());
+    choose(&mut stage, "menu", 1);
+    choose(&mut stage, "limit.menu", 1);
+    stage.set(&format!("{R}.{CHECK}"), true.into()).unwrap();
+    click(&mut stage, Control::ApplySettings);
+    assert_eq!(
+        sink.video_writes.take(),
+        [
+            ("srp_dxvk_tear_free".into(), "1".into()),
+            ("srp_dxvk_frame_limit".into(), "1".into()),
+            ("srp_dxvk".into(), "1".into()),
+        ]
+    );
+    assert_eq!(get(&mut stage, "pending"), false.into());
+    assert_eq!(get(&mut stage, "restart"), true.into());
+    answer(&mut stage, &["srp_dxvk", "Renderer", "1", "1"]);
+    answer(&mut stage, &["srp_dxvk_tear_free", "Tear free", "1", "1"]);
+    answer(
+        &mut stage,
+        &[
+            "srp_dxvk_frame_limit",
+            "Frame limit",
+            "1",
+            "1",
+            "Off",
+            "60",
+            "120",
+        ],
+    );
+    assert_eq!(get(&mut stage, "restart"), false.into());
+    assert!(sink.video_writes.borrow().is_empty());
+    assert_eq!(skhid_ui::unhandled_errors(), 0);
 }
 
 #[test]

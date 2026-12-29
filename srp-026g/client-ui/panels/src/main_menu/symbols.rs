@@ -2771,6 +2771,7 @@ pub mod srp_accel {
 
 pub mod srp_borderless {
     use super::*;
+    use video::Binding;
     pub const SRP_BORDERLESS: Panel = Panel {
         name: "SrpBorderless",
         base: "Object",
@@ -2778,19 +2779,16 @@ pub mod srp_borderless {
         shared: &[Field("NAME", Kind::String), Field("GAP", Kind::Number)],
         instance: &[
             Field("box", Kind::Reference),
-            Field("saved", Kind::String),
-            Field("running", Kind::String),
             Field("fullscreen", Kind::Reference),
             Method("listen", listen),
-            Method("answer", answer),
-            Read("ready", get_ready),
-            Read("pending", get_pending),
-            Read("restart", get_restart),
-            Method("save", save),
-            Method("revert", revert),
+            Method("answer", video::answer_borderless),
+            Read("ready", video::ready),
+            Read("pending", video::Borderless::pending),
+            Read("restart", video::restart),
+            Method("save", video::Borderless::save),
+            Method("revert", video::Borderless::revert),
             Method("layout", layout),
             Method("onFullscreen", on_fullscreen),
-            Method("state", state),
         ],
         start: Some(init_shared),
         create: Some(build),
@@ -2803,74 +2801,6 @@ pub mod srp_borderless {
             "addEventListener",
             &[u.get(u.class("Event")?, "SELECT")?, handler],
         )?;
-        Ok(Undefined)
-    }
-
-    fn answer(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let values = Value::arg(args, 0);
-        if ((u.compare(u.get(values, "length")?, Number(4.0), Comparison::Less))
-            || ((!u.equals(u.at(values, Number(2.0))?, u.text("1")))
-                && (!u.equals(u.at(values, Number(2.0))?, u.text("0")))))
-            || ((!u.equals(u.at(values, Number(3.0))?, u.text("1")))
-                && (!u.equals(u.at(values, Number(3.0))?, u.text("0"))))
-        {
-            return Ok(Undefined);
-        }
-        u.set(u.get(this, "box")?, "label", u.at(values, Number(1.0))?)?;
-        u.set(this, "saved", u.at(values, Number(2.0))?)?;
-        u.set(this, "running", u.at(values, Number(3.0))?)?;
-        u.set(
-            u.get(this, "box")?,
-            "selected",
-            Flag(u.equals(u.get(this, "saved")?, u.text("1"))),
-        )?;
-        Ok(Undefined)
-    }
-
-    fn get_ready(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(Flag(!u.equals(u.get(this, "saved")?, u.text(""))))
-    }
-
-    fn get_pending(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(Flag(u.truth({
-            let test = Flag(!u.equals(u.get(this, "saved")?, u.text("")));
-            if !u.truth(test) {
-                test
-            } else {
-                Flag(!u.equals(u.send(this, "state", &[])?, u.get(this, "saved")?))
-            }
-        })))
-    }
-
-    fn get_restart(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(Flag(
-            !u.equals(u.get(this, "saved")?, u.get(this, "running")?),
-        ))
-    }
-
-    fn save(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        if u.truth(u.get(this, "pending")?) {
-            u.set(this, "saved", u.send(this, "state", &[])?)?;
-            u.send(
-                u.class("SrpExe")?,
-                "call",
-                &[
-                    u.get(u.class("SrpBorderless")?, "NAME")?,
-                    u.get(this, "saved")?,
-                ],
-            )?;
-        }
-        Ok(Undefined)
-    }
-
-    fn revert(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        if !u.equals(u.get(this, "saved")?, u.text("")) {
-            u.set(
-                u.get(this, "box")?,
-                "selected",
-                Flag(u.equals(u.get(this, "saved")?, u.text("1"))),
-            )?;
-        }
         Ok(Undefined)
     }
 
@@ -2949,27 +2879,14 @@ pub mod srp_borderless {
         Ok(Undefined)
     }
 
-    fn state(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(u.coerce(
-            if u.truth(u.path(this, &["box", "selected"])?) {
-                u.text("1")
-            } else {
-                u.text("0")
-            },
-            Kind::String,
-        ))
-    }
-
     fn init_shared(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "NAME", u.text("srp_borderless"))?;
+        u.set(this, "NAME", u.text(video::BORDERLESS))?;
         u.set(this, "GAP", Number(16.0))?;
         Ok(Undefined)
     }
 
     fn build(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let content = Value::arg(args, 0);
-        u.set(this, "saved", u.text(""))?;
-        u.set(this, "running", u.text(""))?;
         u.base_init(this, "Object", &[])?;
         u.set(this, "box", u.construct(u.class("CheckBoxSkinned")?, &[])?)?;
         u.set(
@@ -3128,11 +3045,12 @@ pub mod srp_distance_detail {
 
 pub mod srp_effect_choice {
     use super::*;
+    use video::Binding;
     pub const SRP_EFFECT_CHOICE: Panel = Panel {
         name: "SrpEffectChoice",
         base: "Sprite",
         interfaces: &[],
-        shared: &[Method("indexIn", index_in), Method("fit", fit)],
+        shared: &[Method("fit", fit)],
         instance: &[
             Field("picker", Kind::Reference),
             Field("command", Kind::String),
@@ -3140,20 +3058,18 @@ pub mod srp_effect_choice {
             Field("focusRow", Kind::Reference),
             Field("changed", Kind::Reference),
             Field("labels", Kind::Reference),
-            Field("saved", Kind::String),
-            Field("running", Kind::String),
             Field("_need", Kind::String),
             Read("need", get_need),
             Write("need", set_need),
-            Read("ready", get_ready),
-            Read("pending", get_pending),
-            Read("restart", get_restart),
-            Method("answer", answer),
-            Method("revert", revert),
+            Read("ready", video::ready),
+            Read("pending", video::Effect::pending),
+            Read("restart", video::restart),
+            Method("answer", video::answer_effect),
+            Method("revert", video::Effect::revert),
             Method("cycle", cycle),
             Method("select", select),
             Method("focus", focus),
-            Method("save", save),
+            Method("save", video::Effect::save),
         ],
         start: None,
         create: Some(build),
@@ -3175,144 +3091,6 @@ pub mod srp_effect_choice {
             } else {
                 Number(0.5)
             },
-        )?;
-        Ok(Undefined)
-    }
-
-    fn get_ready(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(Flag(!u.get(this, "saved")?.missing()))
-    }
-
-    fn get_pending(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(Flag(u.truth({
-            let test = u.get(this, "ready")?;
-            if !u.truth(test) {
-                test
-            } else {
-                Flag(!u.equals(
-                    u.string(u.path(this, &["picker", "selectedIndex"])?),
-                    u.get(this, "saved")?,
-                ))
-            }
-        })))
-    }
-
-    fn get_restart(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(Flag(u.truth({
-            let test = u.get(this, "ready")?;
-            if !u.truth(test) {
-                test
-            } else {
-                Flag(!u.equals(u.get(this, "saved")?, u.get(this, "running")?))
-            }
-        })))
-    }
-
-    fn answer(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let values = Value::arg(args, 0);
-        let choices = Value::arg(args, 1);
-        if ((u.compare(u.get(choices, "length")?, Number(2.0), Comparison::Less))
-            || (u.compare(u.get(values, "length")?, Number(3.0), Comparison::Less)))
-            || (!(u.truth(u.at(values, Number(1.0))?)))
-        {
-            u.set(this, "saved", u.set(this, "running", Null)?)?;
-            u.set(this, "visible", Flag(false))?;
-            return Ok(Undefined);
-        }
-        if (!(u.truth(u.send(
-            u.class("SrpEffectChoice")?,
-            "indexIn",
-            &[u.at(values, Number(2.0))?, choices],
-        )?)))
-            || ((u.compare(u.get(values, "length")?, Number(3.0), Comparison::Greater))
-                && (!(u.truth(u.send(
-                    u.class("SrpEffectChoice")?,
-                    "indexIn",
-                    &[u.at(values, Number(3.0))?, choices],
-                )?))))
-        {
-            return Ok(Undefined);
-        }
-        u.set(this, "labels", choices)?;
-        u.set(this, "saved", u.at(values, Number(2.0))?)?;
-        if u.compare(u.get(values, "length")?, Number(3.0), Comparison::Greater) {
-            u.set(this, "running", u.at(values, Number(3.0))?)?;
-        } else if (u.get(this, "running")?.missing())
-            || (u.equals(u.get(this, "command")?, u.text("srp_sun_contact")))
-        {
-            u.set(this, "running", u.get(this, "saved")?)?;
-        }
-        u.set(u.get(this, "picker")?, "label", u.at(values, Number(1.0))?)?;
-        u.set(
-            u.get(this, "picker")?,
-            "dataProvider",
-            u.construct(
-                u.class("scaleform.clik.data.DataProvider")?,
-                &[u.get(this, "labels")?],
-            )?,
-        )?;
-        u.send(this, "revert", &[])?;
-        Ok(Undefined)
-    }
-
-    fn index_in(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
-        let value = u.coerce(Value::arg(args, 0), Kind::String);
-        let choices = Value::arg(args, 1);
-        Ok(Flag(u.truth({
-            let test = {
-                let test = Flag(u.equals(u.string(Number(f64::from(u.int(value)))), value));
-                if !u.truth(test) {
-                    test
-                } else {
-                    Flag(u.compare(
-                        Number(f64::from(u.int(value))),
-                        Number(0.0),
-                        Comparison::GreaterEqual,
-                    ))
-                }
-            };
-            if !u.truth(test) {
-                test
-            } else {
-                Flag(u.compare(
-                    Number(f64::from(u.int(value))),
-                    u.get(choices, "length")?,
-                    Comparison::Less,
-                ))
-            }
-        })))
-    }
-
-    fn revert(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        if !(u.truth(u.get(this, "ready")?)) {
-            return Ok(Undefined);
-        }
-        u.send(
-            u.get(this, "picker")?,
-            "removeEventListener",
-            &[u.text("clikIndexChange"), u.get(this, "select")?],
-        )?;
-        u.set(
-            u.get(this, "picker")?,
-            "selectedIndex",
-            Number(f64::from(u.int(u.get(this, "saved")?))),
-        )?;
-        u.send(u.get(this, "picker")?, "invalidateSelectedIndex", &[])?;
-        u.send(u.get(this, "picker")?, "validateNow", &[])?;
-        u.send(
-            u.class("SrpEffectChoice")?,
-            "fit",
-            &[u.path(this, &["picker", "textField"])?, Number(160.0)],
-        )?;
-        u.send(
-            u.class("SrpEffectChoice")?,
-            "fit",
-            &[u.path(this, &["picker", "textField2"])?, Number(88.0)],
-        )?;
-        u.send(
-            u.get(this, "picker")?,
-            "addEventListener",
-            &[u.text("clikIndexChange"), u.get(this, "select")?],
         )?;
         Ok(Undefined)
     }
@@ -3402,23 +3180,6 @@ pub mod srp_effect_choice {
         if (u.truth(u.get(this, "ready")?)) && (u.truth(u.get(this, "visible")?)) {
             u.send(this, "focusRow", &[this])?;
         }
-        Ok(Undefined)
-    }
-
-    fn save(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        if !(u.truth(u.get(this, "pending")?)) {
-            return Ok(Undefined);
-        }
-        u.set(
-            this,
-            "saved",
-            u.string(u.path(this, &["picker", "selectedIndex"])?),
-        )?;
-        u.send(
-            u.class("SrpExe")?,
-            "call",
-            &[u.get(this, "command")?, u.get(this, "saved")?],
-        )?;
         Ok(Undefined)
     }
 
@@ -3611,262 +3372,136 @@ pub mod srp_extra_effects {
         Ok(text)
     }
 
-    fn named(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let name = u.coerce(Value::arg(args, 0), Kind::String);
-        Ok(Flag(u.compare(
-            u.send(u.get(this, "NAMES")?, "indexOf", &[name])?,
-            Number(0.0),
-            Comparison::GreaterEqual,
-        )))
+    fn effect_index(u: &dyn Ui, name: Value) -> Option<usize> {
+        let wire = u.label(name);
+        VIDEO_EFFECTS
+            .iter()
+            .position(|id| id.to_bytes() == wire.as_bytes())
+    }
+
+    fn own_choices(name: &std::ffi::CStr) -> bool {
+        name == TONE_MAPPING || name == HDR_OUTPUT
+    }
+
+    fn named(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
+        Ok(Flag(effect_index(u, Value::arg(args, 0)).is_some()))
     }
 
     fn listen(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let handler = Value::arg(args, 0);
-        let mut row: Value;
-        {
-            let iteration_values = u.get(this, "rows")?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                row = u.at(iteration_values, key_of)?;
-                u.set(row, "changed", handler)?;
-            }
+        for row in u.elements(u.get(this, "rows")?)? {
+            u.set(row, "changed", handler)?;
         }
         Ok(Undefined)
     }
 
     fn place(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         u.send(this, "close", &[])?;
-        u.set(
-            u.get(this, "panel")?,
-            "visible",
-            u.set(u.get(this, "button")?, "visible", Flag(false))?,
-        )?;
         u.set(this, "navigation", u.list(&[]))?;
         u.set(this, "current", Null)?;
-        u.send(
-            u.get(this, "content")?,
-            "setChildIndex",
-            &[
-                u.get(this, "panel")?,
-                Number((u.number(u.path(this, &["content", "numChildren"])?)) - (1.0)),
-            ],
-        )?;
-        u.send(
-            u.get(this, "content")?,
-            "setChildIndex",
-            &[
-                u.get(this, "button")?,
-                Number((u.number(u.path(this, &["content", "numChildren"])?)) - (1.0)),
-            ],
-        )?;
+        let content = u.get(this, "content")?;
+        let top = u.number(u.get(content, "numChildren")?) - 1.;
+        for name in ["panel", "button"] {
+            let item = u.get(this, name)?;
+            u.set(item, "visible", Flag(false))?;
+            u.send(content, "setChildIndex", &[item, Number(top)])?;
+        }
         Ok(Undefined)
     }
 
     fn texts(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let values = Value::arg(args, 0);
-
-        let mut row: Value;
-        if u.compare(
-            u.get(values, "length")?,
-            u.plus(
-                Number(
-                    (2.0) * (u.number(u.path(u.class("SrpExtraEffects")?, &["NAMES", "length"])?)),
-                ),
-                Number(4.0),
-            ),
-            Comparison::Less,
-        ) {
+        const COUNT: usize = VIDEO_EFFECTS.len();
+        let data = u.elements(Value::arg(args, 0))?;
+        let Some(data) = data.get(..2 * COUNT + 4) else {
             return Ok(Undefined);
-        }
-        let ask = Flag(u.equals(u.path(this, &["navigation", "length"])?, Number(0.0)));
-        u.set(
-            this,
-            "navigation",
-            u.send(
-                values,
-                "slice",
-                &[
-                    u.path(u.class("SrpExtraEffects")?, &["NAMES", "length"])?,
-                    u.plus(
-                        u.path(u.class("SrpExtraEffects")?, &["NAMES", "length"])?,
-                        Number(2.0),
-                    ),
-                ],
-            )?,
-        )?;
-        u.set(
-            this,
-            "choices",
-            u.send(
-                values,
-                "slice",
-                &[
-                    u.plus(
-                        u.path(u.class("SrpExtraEffects")?, &["NAMES", "length"])?,
-                        Number(2.0),
-                    ),
-                    u.plus(
-                        u.path(u.class("SrpExtraEffects")?, &["NAMES", "length"])?,
-                        Number(4.0),
-                    ),
-                ],
-            )?,
-        )?;
-        u.set(
-            this,
-            "notices",
-            u.send(
-                values,
-                "slice",
-                &[
-                    u.plus(
-                        u.path(u.class("SrpExtraEffects")?, &["NAMES", "length"])?,
-                        Number(4.0),
-                    ),
-                    u.plus(
-                        Number(
-                            (2.0)
-                                * (u.number(
-                                    u.path(u.class("SrpExtraEffects")?, &["NAMES", "length"])?,
-                                )),
-                        ),
-                        Number(4.0),
-                    ),
-                ],
-            )?,
-        )?;
-        u.set(
-            u.get(this, "heading")?,
-            "text",
-            u.at(u.get(this, "navigation")?, Number(0.0))?,
-        )?;
-        let mut i = Number(0.0);
-        while u.compare(i, u.path(this, &["rows", "length"])?, Comparison::Less) {
-            u.iteration()?;
-            u.set(u.at(u.get(this, "rows")?, i)?, "hint", u.at(values, i)?)?;
-            i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
-        }
-        if u.truth(ask) {
-            {
-                let iteration_values = u.get(this, "rows")?;
-                for key_of in u.keys(iteration_values)? {
-                    u.iteration()?;
-                    row = u.at(iteration_values, key_of)?;
-                    u.send(u.class("SrpExe")?, "call", &[u.get(row, "command")?, Null])?;
-                }
+        };
+        let (hints, rest) = data.split_at(COUNT);
+        let (navigation, rest) = rest.split_at(2);
+        let (choices, notices) = rest.split_at(2);
+        let ask = u.elements(u.get(this, "navigation")?)?.is_empty();
+        let changed = u.elements(u.get(this, "choices")?)? != choices;
+        u.set(this, "navigation", u.list(navigation))?;
+        u.set(this, "choices", u.list(choices))?;
+        u.set(this, "notices", u.list(notices))?;
+        u.set(u.get(this, "heading")?, "text", navigation[0])?;
+        let rows = u.elements(u.get(this, "rows")?)?;
+        for ((&row, &hint), name) in rows.iter().zip(hints).zip(VIDEO_EFFECTS) {
+            u.set(row, "hint", hint)?;
+            if changed && !own_choices(name) {
+                video::switch_captions(u, row, choices)?;
             }
         }
-        u.send(this, "refresh", &[])?;
-        Ok(Undefined)
+        // Announce readiness before calling the game. It can re-enter
+        // this handler with both captions and values in the same frame.
+        if ask {
+            for row in rows {
+                options::request(u, u.get(row, "command")?, Null)?;
+            }
+        }
+        refresh(u, this, &[])
     }
 
     fn answer(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let values = Value::arg(args, 0);
-
-        let name = u.coerce(u.at(values, Number(0.0))?, Kind::String);
-        let row = u.at(
-            u.get(this, "rows")?,
-            u.send(
-                u.get(u.class("SrpExtraEffects")?, "NAMES")?,
-                "indexOf",
-                &[name],
-            )?,
-        )?;
-        if (u.equals(name, u.get(u.class("SrpExtraEffects")?, "TONE")?))
-            || (u.equals(name, u.get(u.class("SrpExtraEffects")?, "HDR")?))
-        {
-            u.send(
-                row,
-                "answer",
-                &[values, u.send(values, "slice", &[Number(4.0)])?],
-            )?;
+        let Some(key) = effect_index(u, u.at(values, Number(0.))?) else {
+            return Ok(Undefined);
+        };
+        let row = u.at(u.get(this, "rows")?, Number(key as f64))?;
+        let choices = if own_choices(VIDEO_EFFECTS[key]) {
+            u.send(values, "slice", &[Number(4.)])?
         } else {
-            u.send(row, "answer", &[values, u.get(this, "choices")?])?;
-        }
-        u.send(this, "refresh", &[])?;
-        Ok(Undefined)
+            u.get(this, "choices")?
+        };
+        u.send(row, "answer", &[values, choices])?;
+        refresh(u, this, &[])
     }
 
     fn need(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let command = u.coerce(Value::arg(args, 0), Kind::String);
-        let line = u.coerce(Value::arg(args, 1), Kind::String);
-
-        let row = u.at(
-            u.get(this, "rows")?,
-            u.send(
-                u.get(u.class("SrpExtraEffects")?, "NAMES")?,
-                "indexOf",
-                &[command],
-            )?,
-        )?;
-        if u.equals(u.get(row, "need")?, line) {
+        let Some(key) = effect_index(u, Value::arg(args, 0)) else {
             return Ok(Undefined);
-        }
-        u.set(row, "need", line)?;
-        if u.truth(u.path(this, &["panel", "visible"])?) {
-            u.send(this, "explain", &[u.get(this, "current")?])?;
+        };
+        let row = u.at(u.get(this, "rows")?, Number(key as f64))?;
+        let line = u.coerce(Value::arg(args, 1), Kind::String);
+        if u.get(row, "need")? != line {
+            u.set(row, "need", line)?;
+            if u.truth(u.path(this, &["panel", "visible"])?) {
+                u.send(this, "explain", &[u.get(this, "current")?])?;
+            }
         }
         Ok(Undefined)
     }
 
     fn get_pending(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        let mut row: Value;
-        {
-            let iteration_values = u.get(this, "rows")?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                row = u.at(iteration_values, key_of)?;
-                if u.truth(u.get(row, "pending")?) {
-                    return Ok(Flag(true));
-                }
+        for row in u.elements(u.get(this, "rows")?)? {
+            if u.truth(u.get(row, "pending")?) {
+                return Ok(Flag(true));
             }
         }
         Ok(Flag(false))
     }
 
     fn get_restart(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        let mut row: Value;
-        {
-            let iteration_values = u.get(this, "rows")?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                row = u.at(iteration_values, key_of)?;
-                if u.truth(u.get(row, "restart")?) {
-                    return Ok(Flag(true));
-                }
+        for row in u.elements(u.get(this, "rows")?)? {
+            if u.truth(u.get(row, "restart")?) {
+                return Ok(Flag(true));
             }
         }
         Ok(Flag(false))
     }
 
     fn save(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        let mut row: Value;
-        {
-            let iteration_values = u.get(this, "rows")?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                row = u.at(iteration_values, key_of)?;
-                u.send(row, "save", &[])?;
-            }
+        for row in u.elements(u.get(this, "rows")?)? {
+            u.send(row, "save", &[])?;
         }
-        u.send(this, "refresh", &[])?;
-        Ok(Undefined)
+        refresh(u, this, &[])
     }
 
     fn revert(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        let mut row: Value;
-        {
-            let iteration_values = u.get(this, "rows")?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                row = u.at(iteration_values, key_of)?;
-                u.send(row, "revert", &[])?;
-            }
+        for row in u.elements(u.get(this, "rows")?)? {
+            u.send(row, "revert", &[])?;
         }
-        u.send(this, "refresh", &[])?;
-        Ok(Undefined)
+        refresh(u, this, &[])
     }
-
     fn toggle(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         if (u.truth(u.send(this, "close", &[])?))
             || (!(u.truth(u.path(this, &["button", "visible"])?)))
@@ -4782,7 +4417,7 @@ pub mod srp_frame_limit {
     };
 
     fn init_shared(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "NAME", u.text("srp_dxvk_frame_limit"))?;
+        u.set(this, "NAME", u.text(video::LIMIT))?;
         Ok(Undefined)
     }
 
@@ -4803,6 +4438,7 @@ pub mod srp_frame_limit {
 
 pub mod srp_graphics_list {
     use super::*;
+    use video::Binding;
     pub const SRP_GRAPHICS_LIST: Panel = Panel {
         name: "SrpGraphicsList",
         base: "Object",
@@ -4811,16 +4447,14 @@ pub mod srp_graphics_list {
         instance: &[
             Field("command", Kind::String),
             Field("menu", Kind::Reference),
-            Field("saved", Kind::String),
-            Field("running", Kind::String),
             Method("listen", listen),
-            Method("answer", answer),
-            Method("unavailable", unavailable),
-            Read("ready", get_ready),
-            Read("pending", get_pending),
-            Read("restart", get_restart),
-            Method("save", save),
-            Method("revert", revert),
+            Method("answer", video::answer_list),
+            Method("unavailable", video::unavailable),
+            Read("ready", video::ready),
+            Read("pending", video::List::pending),
+            Read("restart", video::restart),
+            Method("save", video::List::save),
+            Method("revert", video::List::revert),
             Method("layout", layout),
         ],
         start: None,
@@ -4837,92 +4471,6 @@ pub mod srp_graphics_list {
         Ok(Undefined)
     }
 
-    fn answer(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let values = Value::arg(args, 0);
-        if u.compare(u.get(values, "length")?, Number(5.0), Comparison::Less) {
-            return Ok(Undefined);
-        }
-        u.set(
-            u.get(this, "menu")?,
-            "dataProvider",
-            u.construct(
-                u.class("scaleform.clik.data.DataProvider")?,
-                &[u.send(values, "slice", &[Number(4.0)])?],
-            )?,
-        )?;
-        u.set(
-            u.get(this, "menu")?,
-            "menuRowCount",
-            Number((u.number(u.get(values, "length")?)) - (4.0)),
-        )?;
-        u.set(u.get(this, "menu")?, "label", u.at(values, Number(1.0))?)?;
-        u.set(this, "saved", u.at(values, Number(2.0))?)?;
-        u.set(this, "running", u.at(values, Number(3.0))?)?;
-        u.set(
-            u.get(this, "menu")?,
-            "selectedIndex",
-            Number(f64::from(u.int(u.get(this, "saved")?))),
-        )?;
-        Ok(Undefined)
-    }
-
-    fn unavailable(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "saved", u.set(this, "running", u.text(""))?)?;
-        u.set(u.get(this, "menu")?, "visible", Flag(false))?;
-        Ok(Undefined)
-    }
-
-    fn get_ready(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(Flag(!u.equals(u.get(this, "saved")?, u.text(""))))
-    }
-
-    fn get_pending(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(Flag(u.truth({
-            let test = Flag(!u.equals(u.get(this, "saved")?, u.text("")));
-            if !u.truth(test) {
-                test
-            } else {
-                Flag(!u.equals(
-                    u.string(u.path(this, &["menu", "selectedIndex"])?),
-                    u.get(this, "saved")?,
-                ))
-            }
-        })))
-    }
-
-    fn get_restart(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(Flag(
-            !u.equals(u.get(this, "saved")?, u.get(this, "running")?),
-        ))
-    }
-
-    fn save(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        if u.truth(u.get(this, "pending")?) {
-            u.set(
-                this,
-                "saved",
-                u.string(u.path(this, &["menu", "selectedIndex"])?),
-            )?;
-            u.send(
-                u.class("SrpExe")?,
-                "call",
-                &[u.get(this, "command")?, u.get(this, "saved")?],
-            )?;
-        }
-        Ok(Undefined)
-    }
-
-    fn revert(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        if !u.equals(u.get(this, "saved")?, u.text("")) {
-            u.set(
-                u.get(this, "menu")?,
-                "selectedIndex",
-                Number(f64::from(u.int(u.get(this, "saved")?))),
-            )?;
-        }
-        Ok(Undefined)
-    }
-
     fn layout(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let row = Value::arg(args, 0);
         let y = Number(u.number(Value::arg(args, 1)));
@@ -4936,8 +4484,6 @@ pub mod srp_graphics_list {
         let content = Value::arg(args, 0);
         let command = u.coerce(Value::arg(args, 1), Kind::String);
         let instance_name = u.coerce(Value::arg(args, 2), Kind::String);
-        u.set(this, "saved", u.text(""))?;
-        u.set(this, "running", u.text(""))?;
         u.base_init(this, "Object", &[])?;
         u.set(
             this,
@@ -11051,6 +10597,7 @@ pub mod srp_needs {
 
 pub mod srp_occlusion {
     use super::*;
+    use video::Binding;
     pub const SRP_OCCLUSION: Panel = Panel {
         name: "SrpOcclusion",
         base: "Object",
@@ -11068,114 +10615,17 @@ pub mod srp_occlusion {
             Field("picker", Kind::Reference),
             Field("changed", Kind::Reference),
             Field("content", Kind::Reference),
-            Field("saved", Kind::String),
-            Method("answer", answer),
-            Read("ready", get_ready),
-            Method("state", state),
-            Read("pending", get_pending),
-            Method("save", save),
-            Method("revert", revert),
+            Method("answer", video::answer_occlusion),
+            Read("ready", video::ready),
+            Read("pending", video::Occlusion::pending),
+            Method("save", video::Occlusion::save),
+            Method("revert", video::Occlusion::revert),
             Method("applyPreset", apply_preset),
             Method("onPick", on_pick),
         ],
         start: Some(init_shared),
         create: Some(build),
     };
-
-    fn answer(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let values = Value::arg(args, 0);
-        if (!u.equals(u.get(values, "length")?, Number(6.0)))
-            || ((!u.equals(u.at(values, Number(2.0))?, u.text("0")))
-                && (!u.equals(u.at(values, Number(2.0))?, u.text("1"))))
-        {
-            return Ok(Undefined);
-        }
-        u.set(u.get(this, "picker")?, "label", u.at(values, Number(1.0))?)?;
-        u.set(
-            u.get(this, "picker")?,
-            "dataProvider",
-            u.construct(
-                u.class("scaleform.clik.data.DataProvider")?,
-                &[u.list(&[u.at(values, Number(5.0))?, u.at(values, Number(4.0))?])],
-            )?,
-        )?;
-        u.set(this, "saved", u.at(values, Number(2.0))?)?;
-        u.send(this, "revert", &[])?;
-        Ok(Undefined)
-    }
-
-    fn get_ready(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(Flag(!u.get(this, "saved")?.missing()))
-    }
-
-    fn state(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(u.coerce(
-            if u.equals(
-                u.path(this, &["picker", "selectedIndex"])?,
-                u.get(u.class("SrpOcclusion")?, "ACCURATE")?,
-            ) {
-                u.text("0")
-            } else {
-                u.text("1")
-            },
-            Kind::String,
-        ))
-    }
-
-    fn get_pending(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(Flag(u.truth({
-            let test = u.get(this, "ready")?;
-            if !u.truth(test) {
-                test
-            } else {
-                Flag(!u.equals(u.send(this, "state", &[])?, u.get(this, "saved")?))
-            }
-        })))
-    }
-
-    fn save(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        if !(u.truth(u.get(this, "pending")?)) {
-            return Ok(Undefined);
-        }
-        u.set(this, "saved", u.send(this, "state", &[])?)?;
-        u.send(
-            u.class("SrpExe")?,
-            "call",
-            &[
-                u.get(u.class("SrpOcclusion")?, "NAME")?,
-                u.get(this, "saved")?,
-            ],
-        )?;
-        Ok(Undefined)
-    }
-
-    fn revert(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        if !(u.truth(u.get(this, "ready")?)) {
-            return Ok(Undefined);
-        }
-        u.send(
-            u.get(this, "picker")?,
-            "removeEventListener",
-            &[u.text("clikIndexChange"), u.get(this, "onPick")?],
-        )?;
-        u.set(
-            u.get(this, "picker")?,
-            "selectedIndex",
-            if u.equals(u.get(this, "saved")?, u.text("0")) {
-                u.get(u.class("SrpOcclusion")?, "ACCURATE")?
-            } else {
-                u.get(u.class("SrpOcclusion")?, "FAST")?
-            },
-        )?;
-        u.send(u.get(this, "picker")?, "invalidateSelectedIndex", &[])?;
-        u.send(u.get(this, "picker")?, "validateNow", &[])?;
-        u.send(
-            u.get(this, "picker")?,
-            "addEventListener",
-            &[u.text("clikIndexChange"), u.get(this, "onPick")?],
-        )?;
-        Ok(Undefined)
-    }
 
     fn requires_accurate(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let preset = Number(f64::from(u.int(Value::arg(args, 0))));
@@ -11234,7 +10684,7 @@ pub mod srp_occlusion {
     }
 
     fn init_shared(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "NAME", u.text("srp_occlusion"))?;
+        u.set(this, "NAME", u.text(video::OCCLUSION))?;
         u.set(this, "ACCURATE", Number(1.0))?;
         u.set(this, "HIGH", Number(3.0))?;
         u.set(this, "ULTRA", Number(4.0))?;
@@ -11280,7 +10730,7 @@ pub mod srp_renderer_choice {
             Field("MENU_LEFT", Kind::Number),
             Method("style", style),
             Method("hint", hint),
-            Method("named", named),
+            Method("named", video::renderer_named),
         ],
         instance: &[
             Field("menu", Kind::Reference),
@@ -11293,21 +10743,18 @@ pub mod srp_renderer_choice {
             Field("borderless", Kind::Reference),
             Field("lowLatency", Kind::Reference),
             Field("content", Kind::Reference),
-            Field("saved", Kind::String),
-            Field("running", Kind::String),
             Method("listen", listen),
             Method("texts", texts),
             Method("place", place),
             Method("layout", layout),
-            Method("answer", answer),
-            Read("pending", get_pending),
-            Read("restart", get_restart),
-            Method("save", save),
-            Method("revert", revert),
+            Method("answer", video::renderer_answer),
+            Read("pending", video::renderer_pending),
+            Read("restart", video::renderer_restart),
+            Method("save", video::renderer_save),
+            Method("revert", video::renderer_revert),
             Method("close", close),
             Method("onPick", on_pick),
-            Method("state", state),
-            Method("show", show),
+            Method("show", video::show),
         ],
         start: Some(init_shared),
         create: Some(build),
@@ -11388,16 +10835,16 @@ pub mod srp_renderer_choice {
         let options = u.coerce(Value::arg(args, 2), Kind::String);
         let hints = Value::arg(args, 3);
 
-        let index = Number(f64::from(u.int(u.path(this, &["menu", "selectedIndex"])?)));
-        u.set(
-            u.get(this, "menu")?,
-            "dataProvider",
-            u.construct(
+        let menu = u.get(this, "menu")?;
+        if video::different(u, menu, &[directx, dxvk])? {
+            let index = u.get(menu, "selectedIndex")?;
+            let provider = u.construct(
                 u.class("scaleform.clik.data.DataProvider")?,
                 &[u.list(&[directx, dxvk])],
-            )?,
-        )?;
-        u.set(u.get(this, "menu")?, "selectedIndex", index)?;
+            )?;
+            u.set(menu, "dataProvider", provider)?;
+            u.set(menu, "selectedIndex", index)?;
+        }
         u.send(
             u.class("SrpRendererChoice")?,
             "hint",
@@ -11497,21 +10944,21 @@ pub mod srp_renderer_choice {
                 &[u.get(u.class("SrpRendererChoice")?, "NAME")?, Null],
             )?;
             u.send(u.get(this, "vulkan")?, "ask", &[])?;
-            u.send(
-                u.class("SrpExe")?,
-                "call",
-                &[u.text("srp_dxvk_frame_limit"), Null],
-            )?;
+            u.send(u.class("SrpExe")?, "call", &[u.text(video::LIMIT), Null])?;
             u.send(
                 u.class("SrpExe")?,
                 "call",
                 &[u.get(u.class("SrpRendererChoice")?, "RENDER_SCALE")?, Null],
             )?;
-            u.send(u.class("SrpExe")?, "call", &[u.text("srp_occlusion"), Null])?;
             u.send(
                 u.class("SrpExe")?,
                 "call",
-                &[u.text("srp_borderless"), Null],
+                &[u.text(video::OCCLUSION), Null],
+            )?;
+            u.send(
+                u.class("SrpExe")?,
+                "call",
+                &[u.text(video::BORDERLESS), Null],
             )?;
             u.send(u.class("SrpExe")?, "call", &[u.text("srp_hud_texts"), Null])?;
         }
@@ -11548,288 +10995,6 @@ pub mod srp_renderer_choice {
         Ok(Undefined)
     }
 
-    fn answer(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let values = Value::arg(args, 0);
-        if u.truth(u.send(
-            u.class("SrpExtraEffects")?,
-            "named",
-            &[u.at(values, Number(0.0))?],
-        )?) {
-            u.send(u.get(this, "effects")?, "answer", &[values])?;
-            u.send(this, "show", &[])?;
-            return Ok(Undefined);
-        }
-        if u.equals(
-            u.at(values, Number(0.0))?,
-            u.get(u.class("SrpRendererChoice")?, "RENDER_SCALE")?,
-        ) {
-            u.send(u.get(this, "renderScale")?, "answer", &[values])?;
-            u.send(this, "show", &[])?;
-            return Ok(Undefined);
-        }
-        if u.equals(u.at(values, Number(0.0))?, u.text("srp_occlusion")) {
-            u.send(u.get(this, "occlusion")?, "answer", &[values])?;
-            u.send(this, "show", &[])?;
-            return Ok(Undefined);
-        }
-        if u.equals(u.at(values, Number(0.0))?, u.text("srp_dxvk_frame_limit")) {
-            u.send(u.get(this, "limit")?, "answer", &[values])?;
-            u.send(this, "show", &[])?;
-            return Ok(Undefined);
-        }
-        if u.equals(u.at(values, Number(0.0))?, u.text("srp_borderless")) {
-            u.send(u.get(this, "borderless")?, "answer", &[values])?;
-            u.send(this, "show", &[])?;
-            return Ok(Undefined);
-        }
-        if u.equals(
-            u.at(values, Number(0.0))?,
-            u.get(u.class("SrpRendererChoice")?, "LOW_LATENCY")?,
-        ) {
-            u.send(
-                u.get(this, "lowLatency")?,
-                "answer",
-                &[u.send(values, "slice", &[Number(1.0), Number(3.0)])?],
-            )?;
-            u.send(this, "show", &[])?;
-            return Ok(Undefined);
-        }
-        if !u.equals(
-            u.at(values, Number(0.0))?,
-            u.get(u.class("SrpRendererChoice")?, "NAME")?,
-        ) {
-            u.send(u.get(this, "vulkan")?, "answer", &[values])?;
-            u.send(this, "show", &[])?;
-            return Ok(Undefined);
-        }
-        if ((u.compare(u.get(values, "length")?, Number(4.0), Comparison::Less))
-            || ((!u.equals(u.at(values, Number(2.0))?, u.text("1")))
-                && (!u.equals(u.at(values, Number(2.0))?, u.text("0")))))
-            || ((!u.equals(u.at(values, Number(3.0))?, u.text("1")))
-                && (!u.equals(u.at(values, Number(3.0))?, u.text("0"))))
-        {
-            return Ok(Undefined);
-        }
-        u.set(u.get(this, "menu")?, "label", u.at(values, Number(1.0))?)?;
-        u.set(this, "saved", u.at(values, Number(2.0))?)?;
-        u.set(this, "running", u.at(values, Number(3.0))?)?;
-        u.set(
-            u.get(this, "menu")?,
-            "selectedIndex",
-            if u.equals(u.get(this, "saved")?, u.text("1")) {
-                u.get(u.class("SrpRendererChoice")?, "DXVK")?
-            } else {
-                u.get(u.class("SrpRendererChoice")?, "DIRECTX")?
-            },
-        )?;
-        u.send(this, "show", &[])?;
-        Ok(Undefined)
-    }
-
-    fn named(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let name = u.coerce(Value::arg(args, 0), Kind::String);
-        Ok(Flag(u.truth({
-            let test = {
-                let test = {
-                    let test = {
-                        let test = {
-                            let test = {
-                                let test = {
-                                    let test = Flag(u.equals(name, u.get(this, "NAME")?));
-                                    if u.truth(test) {
-                                        test
-                                    } else {
-                                        Flag(u.equals(name, u.get(this, "RENDER_SCALE")?))
-                                    }
-                                };
-                                if u.truth(test) {
-                                    test
-                                } else {
-                                    Flag(u.equals(name, u.text("srp_occlusion")))
-                                }
-                            };
-                            if u.truth(test) {
-                                test
-                            } else {
-                                Flag(u.equals(name, u.text("srp_dxvk_frame_limit")))
-                            }
-                        };
-                        if u.truth(test) {
-                            test
-                        } else {
-                            Flag(u.equals(name, u.text("srp_borderless")))
-                        }
-                    };
-                    if u.truth(test) {
-                        test
-                    } else {
-                        Flag(u.equals(name, u.get(this, "LOW_LATENCY")?))
-                    }
-                };
-                if u.truth(test) {
-                    test
-                } else {
-                    u.send(u.class("SrpVulkanOptions")?, "named", &[name])?
-                }
-            };
-            if u.truth(test) {
-                test
-            } else {
-                u.send(u.class("SrpExtraEffects")?, "named", &[name])?
-            }
-        })))
-    }
-
-    fn get_pending(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(Flag(u.truth({
-            let test = {
-                let test = {
-                    let test = {
-                        let test = {
-                            let test = {
-                                let test = {
-                                    let test = {
-                                        let test =
-                                            Flag(!u.equals(u.get(this, "saved")?, u.text("")));
-                                        if !u.truth(test) {
-                                            test
-                                        } else {
-                                            Flag(!u.equals(
-                                                u.send(this, "state", &[])?,
-                                                u.get(this, "saved")?,
-                                            ))
-                                        }
-                                    };
-                                    if u.truth(test) {
-                                        test
-                                    } else {
-                                        u.path(this, &["vulkan", "pending"])?
-                                    }
-                                };
-                                if u.truth(test) {
-                                    test
-                                } else {
-                                    u.path(this, &["effects", "pending"])?
-                                }
-                            };
-                            if u.truth(test) {
-                                test
-                            } else {
-                                u.path(this, &["renderScale", "pending"])?
-                            }
-                        };
-                        if u.truth(test) {
-                            test
-                        } else {
-                            u.path(this, &["occlusion", "pending"])?
-                        }
-                    };
-                    if u.truth(test) {
-                        test
-                    } else {
-                        u.path(this, &["limit", "pending"])?
-                    }
-                };
-                if u.truth(test) {
-                    test
-                } else {
-                    u.path(this, &["borderless", "pending"])?
-                }
-            };
-            if u.truth(test) {
-                test
-            } else {
-                u.path(this, &["lowLatency", "pending"])?
-            }
-        })))
-    }
-
-    fn get_restart(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(Flag(u.truth({
-            let test = {
-                let test = {
-                    let test = {
-                        let test = {
-                            let test =
-                                Flag(!u.equals(u.get(this, "saved")?, u.get(this, "running")?));
-                            if u.truth(test) {
-                                test
-                            } else {
-                                u.path(this, &["vulkan", "restart"])?
-                            }
-                        };
-                        if u.truth(test) {
-                            test
-                        } else {
-                            u.path(this, &["effects", "restart"])?
-                        }
-                    };
-                    if u.truth(test) {
-                        test
-                    } else {
-                        u.path(this, &["renderScale", "restart"])?
-                    }
-                };
-                if u.truth(test) {
-                    test
-                } else {
-                    u.path(this, &["limit", "restart"])?
-                }
-            };
-            if u.truth(test) {
-                test
-            } else {
-                u.path(this, &["borderless", "restart"])?
-            }
-        })))
-    }
-
-    fn save(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.send(u.get(this, "vulkan")?, "save", &[])?;
-        u.send(u.get(this, "effects")?, "save", &[])?;
-        u.send(u.get(this, "limit")?, "save", &[])?;
-        u.send(u.get(this, "renderScale")?, "save", &[])?;
-        u.send(u.get(this, "occlusion")?, "save", &[])?;
-        u.send(u.get(this, "borderless")?, "save", &[])?;
-        u.send(u.get(this, "lowLatency")?, "save", &[])?;
-        if (!u.equals(u.get(this, "saved")?, u.text("")))
-            && (!u.equals(u.send(this, "state", &[])?, u.get(this, "saved")?))
-        {
-            u.set(this, "saved", u.send(this, "state", &[])?)?;
-            u.send(
-                u.class("SrpExe")?,
-                "call",
-                &[
-                    u.get(u.class("SrpRendererChoice")?, "NAME")?,
-                    u.get(this, "saved")?,
-                ],
-            )?;
-        }
-        u.send(this, "show", &[])?;
-        Ok(Undefined)
-    }
-
-    fn revert(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(
-            u.get(this, "menu")?,
-            "selectedIndex",
-            if u.equals(u.get(this, "saved")?, u.text("1")) {
-                u.get(u.class("SrpRendererChoice")?, "DXVK")?
-            } else {
-                u.get(u.class("SrpRendererChoice")?, "DIRECTX")?
-            },
-        )?;
-        u.send(u.get(this, "vulkan")?, "revert", &[])?;
-        u.send(u.get(this, "effects")?, "revert", &[])?;
-        u.send(u.get(this, "limit")?, "revert", &[])?;
-        u.send(u.get(this, "renderScale")?, "revert", &[])?;
-        u.send(u.get(this, "occlusion")?, "revert", &[])?;
-        u.send(u.get(this, "borderless")?, "revert", &[])?;
-        u.send(u.get(this, "lowLatency")?, "revert", &[])?;
-        u.send(this, "show", &[])?;
-        Ok(Undefined)
-    }
-
     fn close(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         Ok(Flag(u.truth({
             let test = u.send(u.get(this, "vulkan")?, "close", &[])?;
@@ -11846,111 +11011,12 @@ pub mod srp_renderer_choice {
         Ok(Undefined)
     }
 
-    fn state(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(u.coerce(
-            if u.equals(
-                u.path(this, &["menu", "selectedIndex"])?,
-                u.get(u.class("SrpRendererChoice")?, "DXVK")?,
-            ) {
-                u.text("1")
-            } else {
-                u.text("0")
-            },
-            Kind::String,
-        ))
-    }
-
-    fn show(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(u.get(this, "menu")?, "visible", {
-            let test = {
-                let test = {
-                    let test = Flag(u.equals(
-                        u.path(this, &["content", "currentFrame"])?,
-                        u.get(u.class("SrpRendererChoice")?, "VIDEO_FRAME")?,
-                    ));
-                    if !u.truth(test) {
-                        test
-                    } else {
-                        Flag(!u.equals(u.get(this, "saved")?, u.text("")))
-                    }
-                };
-                if !u.truth(test) {
-                    test
-                } else {
-                    Flag(!u.path(this, &["menu", "dataProvider"])?.missing())
-                }
-            };
-            if !u.truth(test) {
-                test
-            } else {
-                Flag(u.equals(
-                    u.path(this, &["menu", "dataProvider", "length"])?,
-                    Number(2.0),
-                ))
-            }
-        })?;
-        u.send(
-            u.get(this, "vulkan")?,
-            "show",
-            &[
-                u.path(this, &["menu", "visible"])?,
-                Flag(u.equals(
-                    u.path(this, &["menu", "selectedIndex"])?,
-                    u.get(u.class("SrpRendererChoice")?, "DXVK")?,
-                )),
-            ],
-        )?;
-        u.set(u.path(this, &["limit", "menu"])?, "visible", {
-            let test = u.path(this, &["menu", "visible"])?;
-            if !u.truth(test) {
-                test
-            } else {
-                u.path(this, &["limit", "ready"])?
-            }
-        })?;
-        u.set(u.path(this, &["renderScale", "menu"])?, "visible", {
-            let test = u.path(this, &["menu", "visible"])?;
-            if !u.truth(test) {
-                test
-            } else {
-                u.path(this, &["renderScale", "ready"])?
-            }
-        })?;
-        u.set(u.path(this, &["occlusion", "picker"])?, "visible", {
-            let test = u.path(this, &["menu", "visible"])?;
-            if !u.truth(test) {
-                test
-            } else {
-                u.path(this, &["occlusion", "ready"])?
-            }
-        })?;
-        u.set(u.path(this, &["borderless", "box"])?, "visible", {
-            let test = u.path(this, &["menu", "visible"])?;
-            if !u.truth(test) {
-                test
-            } else {
-                u.path(this, &["borderless", "ready"])?
-            }
-        })?;
-        u.set(u.path(this, &["lowLatency", "box"])?, "visible", {
-            let test = u.path(this, &["menu", "visible"])?;
-            if !u.truth(test) {
-                test
-            } else {
-                u.path(this, &["lowLatency", "ready"])?
-            }
-        })?;
-        u.send(u.get(this, "needs")?, "update", &[])?;
-        u.send(u.get(this, "effects")?, "refresh", &[])?;
-        Ok(Undefined)
-    }
-
     fn init_shared(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "NAME", u.text("srp_dxvk"))?;
-        u.set(this, "LOW_LATENCY", u.text("srp_dxvk_low_latency"))?;
+        u.set(this, "NAME", u.text(video::RENDERER))?;
+        u.set(this, "LOW_LATENCY", u.text(video::LOW_LATENCY))?;
         u.set(this, "VIDEO_FRAME", Number(3.0))?;
         u.set(this, "DXVK", Number(1.0))?;
-        u.set(this, "RENDER_SCALE", u.text("srp_render_scale"))?;
+        u.set(this, "RENDER_SCALE", u.text(video::SCALE))?;
         u.set(this, "MENU_LEFT", Number(162.0))?;
         Ok(Undefined)
     }
@@ -11958,8 +11024,6 @@ pub mod srp_renderer_choice {
     fn build(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let content = Value::arg(args, 0);
 
-        u.set(this, "saved", u.text(""))?;
-        u.set(this, "running", u.text(""))?;
         u.base_init(this, "Object", &[])?;
         u.set(this, "content", content)?;
         u.set(
@@ -12375,7 +11439,7 @@ pub mod srp_vulkan_options {
             Field("SHADE", Kind::Int),
             Field("SHADE_DOWN", Kind::Int),
             Field("SHADE_ALPHA", Kind::Number),
-            Method("named", named),
+            Method("named", video::vulkan_named),
             Method("band", band),
             Method("surface", surface),
         ],
@@ -12396,17 +11460,15 @@ pub mod srp_vulkan_options {
             Field("panelWidth", Kind::Number),
             Field("panelHeight", Kind::Number),
             Field("controls", Kind::Reference),
-            Field("saved", Kind::Reference),
-            Field("running", Kind::Reference),
             Field("changed", Kind::Reference),
-            Method("texts", texts),
-            Read("ready", get_ready),
-            Method("answer", answer),
-            Method("ask", ask),
-            Read("pending", get_pending),
-            Read("restart", get_restart),
-            Method("save", save),
-            Method("revert", revert),
+            Method("texts", video::vulkan_texts),
+            Read("ready", video::vulkan_ready),
+            Method("answer", video::vulkan_answer),
+            Method("ask", video::vulkan_ask),
+            Read("pending", video::vulkan_pending),
+            Read("restart", video::vulkan_restart),
+            Method("save", video::vulkan_save),
+            Method("revert", video::vulkan_revert),
             Method("listen", listen),
             Read("open", get_open),
             Method("close", close),
@@ -12425,199 +11487,11 @@ pub mod srp_vulkan_options {
             Method("draw", draw),
             Method("shade", shade),
             Method("show", show),
-            Method("value", value),
-            Method("put", put),
             Method("onChange", on_change),
         ],
         start: Some(init_shared),
         create: Some(build),
     };
-
-    fn texts(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let label = u.coerce(Value::arg(args, 0), Kind::String);
-        let hints = Value::arg(args, 1);
-
-        u.set(u.get(this, "button")?, "label", label)?;
-        u.send(this, "size", &[])?;
-        let mut i = Number(0.0);
-        while (u.compare(
-            i,
-            u.path(u.class("SrpVulkanOptions")?, &["NAMES", "length"])?,
-            Comparison::Less,
-        )) && (u.compare(i, u.get(hints, "length")?, Comparison::Less))
-        {
-            u.iteration()?;
-            u.send(
-                u.class("SrpRendererChoice")?,
-                "hint",
-                &[
-                    u.at(
-                        u.get(this, "controls")?,
-                        u.at(u.get(u.class("SrpVulkanOptions")?, "NAMES")?, i)?,
-                    )?,
-                    u.at(hints, i)?,
-                ],
-            )?;
-            i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
-        }
-        Ok(Undefined)
-    }
-
-    fn get_ready(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        let mut name: Value;
-        if (u.path(this, &["button", "label"])?.missing())
-            || (u.equals(u.path(this, &["button", "label"])?, u.text("")))
-        {
-            return Ok(Flag(false));
-        }
-        {
-            let iteration_values = u.get(u.class("SrpVulkanOptions")?, "NAMES")?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                name = u.coerce(u.at(iteration_values, key_of)?, Kind::String);
-                if u.equals(u.at(u.get(this, "saved")?, name)?, u.text("")) {
-                    return Ok(Flag(false));
-                }
-            }
-        }
-        Ok(Flag(true))
-    }
-
-    fn named(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let name = u.coerce(Value::arg(args, 0), Kind::String);
-        Ok(Flag(!u.equals(
-            u.send(u.get(this, "NAMES")?, "indexOf", &[name])?,
-            Number(-1.0),
-        )))
-    }
-
-    fn answer(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let values = Value::arg(args, 0);
-
-        let name = u.coerce(u.at(values, Number(0.0))?, Kind::String);
-        let control = u.at(u.get(this, "controls")?, name)?;
-        let list = u.cast(control, u.class("scaleform.clik.controls.DropdownMenu")?);
-        if ((control.missing())
-            || (u.compare(u.get(values, "length")?, Number(4.0), Comparison::Less)))
-            || ((!list.missing())
-                && (u.compare(u.get(values, "length")?, Number(5.0), Comparison::Less)))
-        {
-            return Ok(Undefined);
-        }
-        if !list.missing() {
-            u.set(
-                list,
-                "dataProvider",
-                u.construct(
-                    u.class("scaleform.clik.data.DataProvider")?,
-                    &[u.send(values, "slice", &[Number(4.0)])?],
-                )?,
-            )?;
-            u.set(
-                list,
-                "menuRowCount",
-                Number((u.number(u.get(values, "length")?)) - (4.0)),
-            )?;
-            u.set(list, "label", u.at(values, Number(1.0))?)?;
-        } else {
-            u.set(control, "label", u.at(values, Number(1.0))?)?;
-        }
-        u.put(u.get(this, "saved")?, name, u.at(values, Number(2.0))?)?;
-        u.put(u.get(this, "running")?, name, u.at(values, Number(3.0))?)?;
-        u.send(this, "put", &[name, u.at(u.get(this, "saved")?, name)?])?;
-        Ok(Undefined)
-    }
-
-    fn ask(u: &dyn Ui, _: Value, _: &[Value]) -> Reply {
-        let mut name: Value;
-        {
-            let iteration_values = u.get(u.class("SrpVulkanOptions")?, "NAMES")?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                name = u.coerce(u.at(iteration_values, key_of)?, Kind::String);
-                u.send(u.class("SrpExe")?, "call", &[name, Null])?;
-            }
-        }
-        Ok(Undefined)
-    }
-
-    fn get_pending(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        let mut name: Value;
-        {
-            let iteration_values = u.get(u.class("SrpVulkanOptions")?, "NAMES")?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                name = u.coerce(u.at(iteration_values, key_of)?, Kind::String);
-                if (!u.equals(u.at(u.get(this, "saved")?, name)?, u.text("")))
-                    && (!u.equals(
-                        u.send(this, "value", &[name])?,
-                        u.at(u.get(this, "saved")?, name)?,
-                    ))
-                {
-                    return Ok(Flag(true));
-                }
-            }
-        }
-        Ok(Flag(false))
-    }
-
-    fn get_restart(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        let mut name: Value;
-        {
-            let iteration_values = u.get(u.class("SrpVulkanOptions")?, "NAMES")?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                name = u.coerce(u.at(iteration_values, key_of)?, Kind::String);
-                if !u.equals(
-                    u.at(u.get(this, "saved")?, name)?,
-                    u.at(u.get(this, "running")?, name)?,
-                ) {
-                    return Ok(Flag(true));
-                }
-            }
-        }
-        Ok(Flag(false))
-    }
-
-    fn save(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        let mut name: Value;
-        {
-            let iteration_values = u.get(u.class("SrpVulkanOptions")?, "NAMES")?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                name = u.coerce(u.at(iteration_values, key_of)?, Kind::String);
-                if (!u.equals(u.at(u.get(this, "saved")?, name)?, u.text("")))
-                    && (!u.equals(
-                        u.send(this, "value", &[name])?,
-                        u.at(u.get(this, "saved")?, name)?,
-                    ))
-                {
-                    u.put(u.get(this, "saved")?, name, u.send(this, "value", &[name])?)?;
-                    u.send(
-                        u.class("SrpExe")?,
-                        "call",
-                        &[name, u.at(u.get(this, "saved")?, name)?],
-                    )?;
-                }
-            }
-        }
-        Ok(Undefined)
-    }
-
-    fn revert(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        let mut name: Value;
-        {
-            let iteration_values = u.get(u.class("SrpVulkanOptions")?, "NAMES")?;
-            for key_of in u.keys(iteration_values)? {
-                u.iteration()?;
-                name = u.coerce(u.at(iteration_values, key_of)?, Kind::String);
-                if !u.equals(u.at(u.get(this, "saved")?, name)?, u.text("")) {
-                    u.send(this, "put", &[name, u.at(u.get(this, "saved")?, name)?])?;
-                }
-            }
-        }
-        Ok(Undefined)
-    }
 
     fn listen(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let handler = Value::arg(args, 0);
@@ -13582,37 +12456,6 @@ pub mod srp_vulkan_options {
         Ok(Undefined)
     }
 
-    fn value(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let name = u.coerce(Value::arg(args, 0), Kind::String);
-
-        let control = u.at(u.get(this, "controls")?, name)?;
-        Ok(u.coerce(
-            if u.is(control, u.class("scaleform.clik.controls.DropdownMenu")?) {
-                u.string(u.get(control, "selectedIndex")?)
-            } else {
-                if u.truth(u.get(control, "selected")?) {
-                    u.text("1")
-                } else {
-                    u.text("0")
-                }
-            },
-            Kind::String,
-        ))
-    }
-
-    fn put(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let name = u.coerce(Value::arg(args, 0), Kind::String);
-        let state = u.coerce(Value::arg(args, 1), Kind::String);
-
-        let control = u.at(u.get(this, "controls")?, name)?;
-        if u.is(control, u.class("scaleform.clik.controls.DropdownMenu")?) {
-            u.set(control, "selectedIndex", Number(f64::from(u.int(state))))?;
-        } else {
-            u.set(control, "selected", Flag(u.equals(state, u.text("1"))))?;
-        }
-        Ok(Undefined)
-    }
-
     fn on_change(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let event = Value::arg(args, 0);
         if !u.get(this, "changed")?.missing() {
@@ -13622,18 +12465,15 @@ pub mod srp_vulkan_options {
     }
 
     fn init_shared(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "OVERLAY", u.text("srp_dxvk_overlay"))?;
-        u.set(this, "TEAR_FREE", u.text("srp_dxvk_tear_free"))?;
-        u.set(this, "DEDICATED_GPU", u.text("srp_dxvk_dedicated_gpu"))?;
-        u.set(
-            this,
-            "NAMES",
-            u.list(&[
-                u.get(this, "OVERLAY")?,
-                u.get(this, "TEAR_FREE")?,
-                u.get(this, "DEDICATED_GPU")?,
-            ]),
-        )?;
+        use ui_model::video::Vulkan;
+        for (field, key) in [
+            ("OVERLAY", Vulkan::Overlay),
+            ("TEAR_FREE", Vulkan::TearFree),
+            ("DEDICATED_GPU", Vulkan::DedicatedGpu),
+        ] {
+            u.set(this, field, u.text(key.name()))?;
+        }
+        u.set(this, "NAMES", video::vulkan_names(u))?;
         u.set(this, "LISTS", Number(1.0))?;
         u.set(this, "PADDING", Number(8.0))?;
         u.set(this, "MARGIN", Number(6.0))?;
@@ -13674,8 +12514,6 @@ pub mod srp_vulkan_options {
         u.set(this, "panelWidth", Number(0.0))?;
         u.set(this, "panelHeight", Number(0.0))?;
         u.set(this, "controls", u.record(&[]))?;
-        u.set(this, "saved", u.record(&[]))?;
-        u.set(this, "running", u.record(&[]))?;
         u.set(this, "panelX", Number(0.0))?;
         u.base_init(this, "Object", &[])?;
         u.set(this, "content", content)?;
@@ -13773,11 +12611,6 @@ pub mod srp_vulkan_options {
             u.set(control, "alpha", Number(1.0))?;
             u.send(u.get(this, "body")?, "addChild", &[control])?;
             u.put(u.get(this, "controls")?, name, control)?;
-            u.put(
-                u.get(this, "saved")?,
-                name,
-                u.put(u.get(this, "running")?, name, u.text(""))?,
-            )?;
             i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
         }
         Ok(Undefined)

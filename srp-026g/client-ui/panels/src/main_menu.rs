@@ -9,6 +9,7 @@ pub mod menu;
 pub mod messages;
 pub mod options;
 pub mod symbols;
+mod video;
 
 // The game sends the hints and application notices in this order.
 // Use exactly the same commands for the controls and the callback filter.

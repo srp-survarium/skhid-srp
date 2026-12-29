@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 
 use crate::settings::Settings;
-use crate::{Fault, Name, Reply, Value, kit, performance};
+use crate::{Fault, Name, Reply, Value, kit, performance, video};
 use crate::{
     choice::{Choice, Markers},
     languages::Languages,
@@ -16,6 +16,8 @@ pub struct Controller(State);
 
 enum State {
     Settings(Settings),
+    Video(video::Row),
+    Vulkan(video::Options),
     Switch(Choice<bool>),
     Markers(Choice<Markers>),
     Languages(Languages),
@@ -25,6 +27,12 @@ enum State {
 
 impl Controller {
     pub const SETTINGS: Name = "survarium.menu.Settings";
+    pub const RENDERER: Name = "SrpRendererChoice";
+    pub const GRAPHICS_LIST: Name = "SrpGraphicsList";
+    pub const BORDERLESS: Name = "SrpBorderless";
+    pub const OCCLUSION: Name = "SrpOcclusion";
+    pub const EFFECT: Name = "SrpEffectChoice";
+    pub const VULKAN: Name = "SrpVulkanOptions";
     pub const CHECK: Name = "SrpCheckOption";
     pub const MARKERS: Name = "SrpHitMarkerChoice";
     pub const CROSSHAIR: Name = "SrpCrosshairChoice";
@@ -34,6 +42,12 @@ impl Controller {
 
     pub fn attach(class: Name) -> Option<Rc<Self>> {
         Some(Rc::new(Self(match class {
+            Self::RENDERER
+            | Self::GRAPHICS_LIST
+            | Self::BORDERLESS
+            | Self::OCCLUSION
+            | Self::EFFECT => State::Video(video::Row::default()),
+            Self::VULKAN => State::Vulkan(video::Options::default()),
             Self::SETTINGS => State::Settings(Settings::default()),
             Self::CHECK | Self::CROSSHAIR => State::Switch(Choice::default()),
             Self::MARKERS => State::Markers(Choice::default()),
@@ -48,13 +62,32 @@ impl Controller {
         match &self.0 {
             State::Settings(tab) => tab.trace(pending),
             State::Kit(preview) => pending.extend(preview.borrow().items().map(Value::Object)),
-            State::Switch(_) | State::Markers(_) | State::Languages(_) | State::Performance(_) => {}
+            State::Video(_)
+            | State::Vulkan(_)
+            | State::Switch(_)
+            | State::Markers(_)
+            | State::Languages(_)
+            | State::Performance(_) => {}
         }
     }
 
     pub fn settings(&self) -> Reply<&Settings> {
         match &self.0 {
             State::Settings(settings) => Ok(settings),
+            _ => Err(Fault::Target),
+        }
+    }
+
+    pub fn video(&self) -> Reply<&video::Row> {
+        match &self.0 {
+            State::Video(row) => Ok(row),
+            _ => Err(Fault::Target),
+        }
+    }
+
+    pub fn vulkan(&self) -> Reply<&video::Options> {
+        match &self.0 {
+            State::Vulkan(rows) => Ok(rows),
             _ => Err(Fault::Target),
         }
     }

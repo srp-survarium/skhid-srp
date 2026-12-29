@@ -1373,9 +1373,6 @@ pub mod settings {
             Field("_setters", Kind::Reference),
             Field("_keys", Kind::Reference),
             Field("_content", Kind::Reference),
-            Field("_labels", Kind::Reference),
-            Field("_labels_map", Kind::Reference),
-            Field("_tabs_map", Kind::Reference),
             Field("tabs", Kind::Reference),
             Field("textFieldLabel", Kind::Reference),
             Field("settings_content", Kind::Reference),
@@ -1476,11 +1473,13 @@ pub mod settings {
     };
 
     fn get_label(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let key = u.coerce(Value::arg(args, 0), Kind::String);
-        if !(u.truth(u.at(u.get(this, "_labels_dict")?, key)?)) {
-            return Ok(u.coerce(u.plus(u.text("#"), key), Kind::String));
-        }
-        Ok(u.coerce(u.at(u.get(this, "_labels_dict")?, key)?, Kind::String))
+        let key = Value::arg(args, 0);
+        let label = u.at(u.get(this, "_labels_dict")?, key)?;
+        Ok(if u.truth(label) {
+            u.string(label)
+        } else {
+            u.plus(u.text("#"), key)
+        })
     }
 
     fn set_x(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
@@ -2120,139 +2119,78 @@ pub mod settings {
     }
 
     fn set_labels(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let label_list = Value::arg(args, 0);
-
-        let mut tab_index: Value;
-        u.set(
-            u.class("survarium.menu.Settings")?,
-            "_labels_dict",
-            u.construct(u.class("Dictionary")?, &[])?,
-        )?;
-        u.set(this, "_labels", label_list)?;
-        let tab_labels = u.construct(u.class("Array")?, &[])?;
-        let mut tab_count = Number(f64::from(u.int(Number(1.0))));
-        let mut i = Number(0.0);
-
-        while u.compare(i, u.get(label_list, "length")?, Comparison::Less) {
+        let labels = u.construct(u.class("Dictionary")?, &[])?;
+        for row in u.elements(Value::arg(args, 0))? {
             u.iteration()?;
-            u.put(
-                u.get(u.class("survarium.menu.Settings")?, "_labels_dict")?,
-                u.get(u.at(label_list, i)?, "name")?,
-                u.get(u.at(label_list, i)?, "label")?,
-            )?;
-            if u.equals(
-                u.get(u.at(label_list, i)?, "name")?,
-                u.text("settings_label"),
-            ) {
-                u.set(
-                    u.get(this, "textFieldLabel")?,
-                    "text",
-                    u.get(u.at(label_list, i)?, "label")?,
-                )?;
-            } else if u.equals(u.get(u.at(label_list, i)?, "name")?, u.text("button_apply")) {
-                u.set(
-                    u.get(this, "btn_accept")?,
-                    "label",
-                    u.get(u.at(label_list, i)?, "label")?,
-                )?;
-            } else if u.equals(u.get(u.at(label_list, i)?, "name")?, u.text("button_exit")) {
-                u.set(this, "_exitLabel", u.get(u.at(label_list, i)?, "label")?)?;
-                u.set(
-                    u.get(this, "btn_cancel")?,
-                    "label",
-                    u.get(u.at(label_list, i)?, "label")?,
-                )?;
-            } else if u.equals(
-                u.get(u.at(label_list, i)?, "name")?,
-                u.text("button_cancel"),
-            ) {
-                u.set(this, "_cancelLabel", u.get(u.at(label_list, i)?, "label")?)?;
-                u.set(
-                    u.get(this, "btn_cancel")?,
-                    "label",
-                    u.get(u.at(label_list, i)?, "label")?,
-                )?;
-            } else {
-                tab_index = Number(f64::from(u.int(u.send(
-                    u.get(this, "_tabs_map")?,
-                    "indexOf",
-                    &[u.get(u.at(label_list, i)?, "name")?],
-                )?)));
-                if !u.equals(tab_index, Number(-1.0)) {
-                    u.put(tab_labels, tab_index, u.get(u.at(label_list, i)?, "label")?)?;
-                    tab_count = Number(f64::from(u.int(u.plus(tab_count, Number(1.0)))));
-                }
+            let key = u.get(row, "name")?;
+            let value = u.get(row, "label")?;
+            if !key.missing() && !value.missing() {
+                u.put(labels, key, value)?;
             }
-            i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
         }
-        u.set(
-            u.get(this, "tabs")?,
-            "dataProvider",
-            u.construct(u.class("scaleform.clik.data.DataProvider")?, &[tab_labels])?,
-        )?;
-        u.set(u.get(this, "tabs")?, "selectedIndex", Number(0.0))?;
-        u.send(
-            this,
-            "create_labels",
-            &[
-                if u.equals(u.path(this, &["tabs", "selectedIndex"])?, Number(-1.0)) {
-                    Number(0.0)
-                } else {
-                    u.path(this, &["tabs", "selectedIndex"])?
-                },
-            ],
-        )?;
-        Ok(Undefined)
+        let shared = u.class(Controller::SETTINGS)?;
+        let previous = u.get(shared, "_labels_dict")?;
+        u.set(shared, "_labels_dict", labels)?;
+        for (key, child, field) in [
+            ("settings_label", "textFieldLabel", "text"),
+            ("button_apply", "btn_accept", "label"),
+        ] {
+            let caption = u.get(labels, key)?;
+            if !caption.missing() {
+                u.set(u.get(this, child)?, field, caption)?;
+            }
+        }
+        for (key, field) in [
+            ("button_exit", "_exitLabel"),
+            ("button_cancel", "_cancelLabel"),
+        ] {
+            let caption = u.get(labels, key)?;
+            if !caption.missing() {
+                u.set(this, field, caption)?;
+            }
+        }
+        // Labels can arrive after selection, even while the player is editing.
+        // Replacing an identical provider rebuilds the tabs and triggers callbacks.
+        let tabs = u.get(this, "tabs")?;
+        let current = selected_tab(u, this)?.unwrap_or(Tab::Gameplay);
+        let mut titles = [Undefined; Tab::ALL.len()];
+        let mut changed = false;
+        for page in Tab::ALL {
+            let title = u.get(labels, page.title())?;
+            titles[page as usize] = title;
+            changed |= title != u.get(previous, page.title())?;
+        }
+        if changed {
+            let provider = u.construct(
+                u.class("scaleform.clik.data.DataProvider")?,
+                &[u.list(&titles)],
+            )?;
+            u.set(tabs, "dataProvider", provider)?;
+        }
+        if selected_tab(u, this)? != Some(current) {
+            u.set(tabs, "selectedIndex", current.value())?;
+        }
+        create_labels(u, this, &[current.value()])?;
+        check_buttons(u, this, &[])
     }
 
     fn create_labels(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let tab_index = Number(f64::from(u.int(Value::arg(args, 0)) as u32));
-
-        let mut j: Value;
-        let mut target: Value;
-        if !(u.truth(u.at(u.get(this, "_labels_map")?, tab_index)?)) {
+        let Some(page) = tab(u, Value::arg(args, 0)) else {
             return Ok(Undefined);
-        }
-        let mut i = Number(0.0);
-
-        while u.compare(
-            i,
-            u.get(u.at(u.get(this, "_labels_map")?, tab_index)?, "length")?,
-            Comparison::Less,
-        ) {
-            u.iteration()?;
-            j = Number(0.0);
-            while u.compare(j, u.path(this, &["_labels", "length"])?, Comparison::Less) {
-                u.iteration()?;
-                if u.equals(
-                    u.get(u.at(u.get(this, "_labels")?, j)?, "name")?,
-                    u.at(u.at(u.get(this, "_labels_map")?, tab_index)?, i)?,
-                ) {
-                    target = u.at(
-                        u.get(this, "settings_content")?,
-                        u.at(u.at(u.get(this, "_labels_map")?, tab_index)?, i)?,
-                    )?;
-                    if !(u.truth(target)) {
-                        j = Number(f64::from(u.int(Number((u.number(j)) + 1.0))));
-                        continue;
-                    }
-                    if u.is(target, u.class("TextField")?) {
-                        u.set(
-                            target,
-                            "text",
-                            u.get(u.at(u.get(this, "_labels")?, j)?, "label")?,
-                        )?;
-                    } else if u.is(target, u.class("scaleform.clik.controls.Button")?) {
-                        u.set(
-                            target,
-                            "label",
-                            u.get(u.at(u.get(this, "_labels")?, j)?, "label")?,
-                        )?;
-                    }
-                }
-                j = Number(f64::from(u.int(Number((u.number(j)) + 1.0))));
+        };
+        let labels = u.get(u.class(Controller::SETTINGS)?, "_labels_dict")?;
+        let content = u.get(this, "settings_content")?;
+        for &name in page.labels() {
+            let label = u.get(labels, name)?;
+            if label.missing() {
+                continue;
             }
-            i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
+            let target = u.get(content, name)?;
+            if u.is(target, u.class("TextField")?) {
+                u.set(target, "text", label)?;
+            } else if u.is(target, u.class("scaleform.clik.controls.Button")?) {
+                u.set(target, "label", label)?;
+            }
         }
         Ok(Undefined)
     }
@@ -2548,43 +2486,6 @@ pub mod settings {
             u.path(this, &["bottomContainer", "tiledSprite"])?,
             "setTile",
             &[u.construct(u.class("HintLinePattern")?, &[])?],
-        )?;
-        u.put(
-            u.get(this, "_labels_map")?,
-            Number(0.0),
-            u.list(&[
-                u.text("s_friends"),
-                u.text("s_cross"),
-                u.text("s_chat"),
-                u.text("s_minimap"),
-                u.text("s_minimap_position"),
-                u.text("s_quest_propgress"),
-            ]),
-        )?;
-        u.put(
-            u.get(this, "_labels_map")?,
-            Number(1.0),
-            u.list(&[
-                u.text("s_lobby"),
-                u.text("s_chat_keys"),
-                u.text("s_game"),
-                u.text("button_default_controls"),
-            ]),
-        )?;
-        u.put(
-            u.get(this, "_labels_map")?,
-            Number(2.0),
-            u.list(&[
-                u.text("graphic"),
-                u.text("button_default_video"),
-                u.text("button_optimal_video"),
-                u.text("adjust_gamma"),
-            ]),
-        )?;
-        u.put(
-            u.get(this, "_labels_map")?,
-            Number(3.0),
-            u.list(&[u.text("s_sound_volume"), u.text("s_voice_chat")]),
         )?;
         u.send(
             u.get(this, "btn_close")?,
@@ -4426,6 +4327,11 @@ pub mod settings {
     }
 
     fn init_shared(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
+        u.set(
+            this,
+            "_labels_dict",
+            u.construct(u.class("Dictionary")?, &[])?,
+        )?;
         u.set(this, "KEYS_TAB", Number(1.0))?;
         u.set(
             this,
@@ -4454,17 +4360,6 @@ pub mod settings {
         u.set(this, "_elements", u.construct(u.class("Dictionary")?, &[])?)?;
         u.set(this, "_setters", u.construct(u.class("Dictionary")?, &[])?)?;
         u.set(this, "_content", u.construct(u.class("Array")?, &[])?)?;
-        u.set(this, "_labels_map", u.construct(u.class("Array")?, &[])?)?;
-        u.set(
-            this,
-            "_tabs_map",
-            u.list(&[
-                u.text("gameplay_options_type"),
-                u.text("controllers_options_type"),
-                u.text("video_options_type"),
-                u.text("sound_options_type"),
-            ]),
-        )?;
         u.set(this, "_exitLabel", u.text("_exitLabel"))?;
         u.set(this, "_cancelLabel", u.text("_cancelLabel"))?;
         u.base_init(this, "scaleform.clik.core.UIComponent", &[])?;

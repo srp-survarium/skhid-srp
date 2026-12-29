@@ -101,6 +101,41 @@ impl Tab {
         Value::Number(self as u8 as f64)
     }
 
+    pub const fn title(self) -> Name {
+        match self {
+            Self::Gameplay => "gameplay_options_type",
+            Self::Controls => "controllers_options_type",
+            Self::Video => "video_options_type",
+            Self::Sound => "sound_options_type",
+        }
+    }
+
+    pub const fn labels(self) -> &'static [Name] {
+        match self {
+            Self::Gameplay => &[
+                "s_friends",
+                "s_cross",
+                "s_chat",
+                "s_minimap",
+                "s_minimap_position",
+                "s_quest_propgress",
+            ],
+            Self::Controls => &[
+                "s_lobby",
+                "s_chat_keys",
+                "s_game",
+                "button_default_controls",
+            ],
+            Self::Video => &[
+                "graphic",
+                "button_default_video",
+                "button_optimal_video",
+                "adjust_gamma",
+            ],
+            Self::Sound => &["s_sound_volume", "s_voice_chat"],
+        }
+    }
+
     fn names(self) -> &'static [Option<Name>] {
         match self {
             Self::Gameplay => GAMEPLAY,

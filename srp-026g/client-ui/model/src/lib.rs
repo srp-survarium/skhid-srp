@@ -16,6 +16,7 @@ pub mod performance;
 pub mod range;
 pub mod settings;
 pub mod slots;
+pub mod video;
 
 /// Per-lobby controllers own the state that outlives a particular
 /// button, dialog or timeline frame. No game memory is stored here.

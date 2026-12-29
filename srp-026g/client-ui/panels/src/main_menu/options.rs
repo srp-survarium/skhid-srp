@@ -181,7 +181,7 @@ fn place_check(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
     Ok(Undefined)
 }
 
-fn request(u: &dyn Ui, name: Value, value: Value) -> Reply<()> {
+pub(super) fn request(u: &dyn Ui, name: Value, value: Value) -> Reply<()> {
     u.send(u.class("SrpExe")?, "call", &[name, value])?;
     Ok(())
 }
