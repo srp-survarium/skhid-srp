@@ -171,7 +171,7 @@ impl skeleton::Skeleton for Skeleton<'_> {
 ///
 /// # Safety
 /// `matrices` has room for them, nobody else's while the question is answered.
-unsafe fn room<'t>(matrices: *mut f32, skeleton: &Skeleton<'t>) -> &'t mut [Matrix] {
+pub(super) unsafe fn room<'t>(matrices: *mut f32, skeleton: &Skeleton<'t>) -> &'t mut [Matrix] {
     let count = skeleton.bone_count() as usize - 1;
     // SAFETY: the caller's; a matrix is sixteen floats.
     unsafe { core::slice::from_raw_parts_mut(matrices.cast(), count) }

@@ -28,7 +28,7 @@ impl Blend {
     }
 
     /// How much of the way is behind after `into` seconds, fewer than it takes.
-    fn part(self, into: f32) -> f32 {
+    pub(crate) fn part(self, into: f32) -> f32 {
         match self {
             Self::Instant => 1.0,
             Self::Linear { seconds } => into / seconds,

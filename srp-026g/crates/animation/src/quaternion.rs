@@ -4,6 +4,7 @@
 
 use engine_math::{Vec3, trig};
 
+use crate::matrix::Matrix;
 use crate::sqrt;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -39,6 +40,24 @@ impl Quaternion {
     pub fn about(axis: Vec3, angle: f32) -> Self {
         let (sine, w) = half_wave(angle);
         Self { x: axis.x * sine, y: axis.y * sine, z: axis.z * sine, w }
+    }
+
+    /// The turn of a matrix that only turns and moves (its rows as [`Matrix::turned`] has them).
+    pub fn of(&Matrix([i, j, k, _]): &Matrix) -> Self {
+        // four times the square of each, less one: the largest is taken, and the others from what they are with it
+        let squares = [i[0] - j[1] - k[2], j[1] - i[0] - k[2], k[2] - i[0] - j[1], i[0] + j[1] + k[2]];
+        let largest = (1..4).fold(0, |best, at| if squares[at] > squares[best] { at } else { best });
+        let twice = sqrt((squares[largest] + 1.0).max(0.0));
+        let by = 0.5 / twice;
+        let (xy, xz, yz) = (i[1] + j[0], i[2] + k[0], j[2] + k[1]);
+        let (wx, wy, wz) = (k[1] - j[2], i[2] - k[0], j[0] - i[1]);
+        let [x, y, z, w] = match largest {
+            0 => [twice * 0.5, xy * by, xz * by, wx * by],
+            1 => [xy * by, twice * 0.5, yz * by, wy * by],
+            2 => [xz * by, yz * by, twice * 0.5, wz * by],
+            _ => [wx * by, wy * by, wz * by, twice * 0.5],
+        };
+        Self { x, y, z, w }
     }
 
     /// The axis it turns about and how far, nought about z for a turn of nothing (`get_axis_and_angle` 0x74300).
