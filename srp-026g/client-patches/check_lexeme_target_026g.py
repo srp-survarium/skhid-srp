@@ -29,8 +29,8 @@ The original does not come back from a row now and then: it looks for the next e
 check_lexemes_026g.py. Those are counted, not compared, and the built exe must come back from each.
 
 Before a target and before the sums, what nobody reads of a record is cleared, because patch 561 leaves other bytes there
-(the plan's "Differences", A2): the turn and the scale of what it has gathered, and the place too while nothing is
-gathered. The first tree goes into a block of noughts: ours writes nought where the original leaves what there was.
+(the plan's "Differences", A2): the turn and the scale of what it has gathered, the place too while nothing is gathered,
+and all of a record whose lexeme has left. The first tree goes into a block of noughts: ours writes nought where the original leaves what there was.
 """
 import struct
 
@@ -553,7 +553,7 @@ unread:                                 ; what nobody reads in the records of th
     mov edx, [edx + 10h]
 .record:
     dec ebx
-    js .done
+    js .gone
     xor eax, eax
     mov edi, edx                        ; the turn it had last
     mov ecx, 4
@@ -572,6 +572,14 @@ unread:                                 ; what nobody reads in the records of th
 .next:
     add edx, {STATE:#x}
     jmp .record
+.gone:                                  ; and the records of those that left, up to the queue
+    mov edi, edx
+    mov ecx, [{PLAYER + 0xE100}]
+    mov ecx, [ecx + 14h]
+    sub ecx, edi
+    shr ecx, 2
+    xor eax, eax
+    rep stosd
 .done:
     pop ebx
     pop edi
