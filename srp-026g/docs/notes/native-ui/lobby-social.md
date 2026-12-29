@@ -34,12 +34,12 @@ the same code. Its byte +0Dh is 0 while the movie is the lobby's.
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
 | `root.chat` (read), then its member `send_function` (set) | a function object | 0x209493, `chat_handler::set_mode` | Binds sending. The host answers the read and turns the set into `Connection::Chat`; the movie then calls `skhidChat` |
-| `root.set_channels` | Array of 10 `{id: uint, color: String}` | 0x208313 | The colour style of each channel: 2 `Red`, 8 `Green`, all others `White` |
+| `root.set_channels` | Array of 10 `{id: uint, color: String}` | 0x208313 | The colour style of each channel: 2 `Red`, 8 `Green`, all others `White`. The first is id 0, no channel |
 | `root.add_tab` | `{name: String, closable: Bool, channel_to_send: uint, id: uint, save_history: Bool, icon: uint, channels: Array of uint}` | 0x209A39, `add_new_tab` | A chat window (hidden) and its tab in the bottom bar. `icon` is not read. A known id is ignored |
 | `root.remove_tab` | uint id | 0x209FC3 private, 0x20A09A squad, 0x20A171 clan, 0x20A241 clan team (0x209529 and 0x20957A are the HUD's) | Removes window and tab |
 | `root.focus_tab` | uint id | 0x209D0E, 0x209E6E: a private talk is opened or found | Selects the tab, shows its window |
 | `root.focus_chat` | Bool | 0x209B91 with `false`. The `true` calls (0x209D6A, 0x209EC9, 0x28C0C7, 0x28C889) are skipped while the movie is the lobby's | Takes the keys from the chat |
-| `root.add_chat_message` | `{name, abbr, type: uint, color: String, tab_id: uint, text}`; `color` only for some lines, `tab_id` only on channel 4 | 0x2091AC, `add_message` | One line |
+| `root.add_chat_message` | `{name, abbr, type: uint, color: String, tab_id: uint, text}`; `color` only for some lines, `tab_id` only on channel 4, `name` left out for the game's own lines | 0x2091AC, `add_message` | One line |
 | `root.set_local_player` | String | 0x209AFA | The own name, whose lines are gold |
 | `root.finish_typing_message` | none | 0x208940: Enter (binding 45h) or keypad Enter while the chat has the keys | Sends the active window's input |
 | `root.next_tab`, `root.previous_tab` | none | 0x20890D, 0x2088E5: binding 46h (Tab), with left Shift back, not with left Alt | The next or previous tab, wrapping |
@@ -132,8 +132,8 @@ The rows of `ranking_set_data` by the first row's `place`:
 | 2,096,000,000 | "Hide owned" | another lane |
 | 2,097,000,000 to 2,097,000,099 | Faces | another lane |
 | 2,097,500,000 and 2,097,500,001 | Answers to a shown guess, reroll previews | another lane |
-| any, `nickname` starting `R1;` | A replay's download | another lane |
-| 2,000,000,000 and up, or `M1;`, `M2;`, `J1;` | The removed "matches now" window | nobody, dropped |
+| 2,200,000,000 | A replay's download, `R1;` | another lane |
+| anywhere else from 2,000,000,000 | Nothing: the server answers no other address | nobody |
 | below | A page of players | this lane |
 
 An empty Array is a page too: the answer to a range past the end.
@@ -148,7 +148,7 @@ The rooms' rows, `S1;<kind>;...` split at `;` (the contract is `lobby.md`
 | `N` | `X` | the state, in no room |
 | `M` | one per map of the pool, 8 fields | a pool page |
 | `F` | `E;<chunk>;<bits>` | the last room made |
-| `G` | two per member | who is in a room |
+| `G` | two per member | who is in a room; at 2,060,300,000 whichever room was asked |
 | `O` | none | whether a loadout is offered |
 | `K`, `B` | none | a PIN was taken; map bits were taken (only older movies ask) |
 | `Y` | one per friend in a room | the friends' rooms |
@@ -207,7 +207,7 @@ an answer.
 | `add_ignore`, `remove_ignored` | uint id | Friend's or found player's row; ignored row |
 | `add_ignore_name` | String | Chat's menu |
 | `find_players` | String | A name of 3 letters or more in a search box; `S1C;...` makes a room |
-| `comment_about_user` | String name, uint kind, uint value | A claim: kind 1, value 1 to 4. Mute: kind 254, value 0 off, 1 hidden, 2 placeholder |
+| `comment_about_user` | String name, uint kind, uint value | A claim: kind 1, value 1 to 4. A compliment, from the results: kind 2, value 1 to 3. Mute: kind 254, value 0 off, 1 hidden, 2 placeholder |
 | `invite_to_squad` | String name | Menus and the squad's search |
 | `remove_from_squad` | uint id | Squad row, commander only |
 | `leave_squad`, `disband_squad` | none | Squad row |
@@ -780,7 +780,7 @@ Each package ends with its script equal to the panels in its region.
 | Id | Covers | Depends on | AS | Rust |
 | --- | --- | --- | ---: | ---: |
 | SO1 | Rooms model: rows to types, state, refusals, form, pool | none | 1,000 | 1,000 |
-| SO2 | The answers of `ranking_set_data` as one closed set | SO1; the other lanes' kinds | 200 | 250 |
+| SO2 | Done with `F-S1`: `native/lobby_menu/ranking.rs` and `rooms/message.rs`. Left: `SO1`'s types in place of `Sheet` | SO1 | | 50 |
 | SO3 | Rooms look: rows of text, footer, scrolled box, PIN, map pictures, presses | button, digits input, scene text and pictures | 1,000 | 900 |
 | SO4 | Rooms window and list, offer, tab and Play states | SO1, SO3, window order | 1,900 | 1,300 |
 | SO5 | A room: banner, vote, players, teams | SO3, SO4 | 700 | 800 |
@@ -805,8 +805,8 @@ How to compare, and what can go wrong:
   and `room_pin_press`. A list row of 13 fields is an older server's. Fields of
   a name may hold `;`: the name is the rest of the row in `P` and `W`, the last
   but four in `L`. Pool pages come in any order and count only together.
-- **SO2.** Feed each kind once and a plain page. The order of the takers matters
-  only for `R1;` and for an empty Array.
+- **SO2.** Every kind is fed once, from the server's own rows, by the unit tests
+  of the router. Each has its own address, so no order matters.
 - **SO3.** Compare through SO4. The text's baseline rule (`Letters`) uses Calibri
   Bold's numbers. The fitting loop changes the font size a point at a time with
   5 percent to spare; a different measure moves whole columns.

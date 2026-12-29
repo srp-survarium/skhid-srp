@@ -27,7 +27,7 @@ movie reads and nobody sends is listed at the end of this section.
 
 | path | arguments | sent by | effect |
 | --- | --- | --- | --- |
-| `_itemDescriptor.setItemsDictionary` | `[item]`: `dictId`, `name`, `descr`, `icon` or `icon_row` + `icon_column` (from 1), `category`, `level`, `match_making_level`, `cost`, `double_handed`, `voucher_type`, `clip_size`, `clip_weight`, `required_bags`, `fills_whole_pocket`, `weight`, `is_stack`, `is_premium`, `repair_cost_ratio`, `rarity_level`, `item_properties: [{prop_id, prop_value}]`, `modifiers: [modifier]`, `camo_available`, `decal_available`, `additional_slots: [slot]` | stock, `fill_items_dictionary_impl` 0x286410 | the item dictionary. The same function calls `root.itemDescriptor.setItemsDictionary`, the HUD's name, on every movie: the lobby has no such member and must refuse it quietly |
+| `_itemDescriptor.setItemsDictionary` | `[item]`: `dictId`, `name`, `descr`, `icon` or `icon_row` + `icon_column` (from 1), `category`, `level`, `match_making_level`, `cost`, `weight`, `is_stack`, `is_premium`, `repair_cost_ratio`, `rarity_level`, `item_properties: [{prop_id, prop_value}]`, `modifiers: [{icon, name, props}]`, `camo_available`, `decal_available`, `additional_slots: [slot]`; of weapons only `double_handed`, of rounds `clip_size` and `required_bags`, of vouchers `voucher_type`, of others at times `fills_whole_pocket` | stock, `fill_items_dictionary_impl` 0x286410 | the item dictionary. The same function calls `root.itemDescriptor.setItemsDictionary`, the HUD's name, on every movie: the lobby has no such member and must refuse it quietly |
 | `set_props_data` | `[{prop_id, prop_name, description, postfix, prop_icon, max_value, min_value, comparable, direction, mod_type or modifier_type}]` | stock, `on_render_scenes_ready` 0x220B20 | names, units and limits of the item properties: cards, bonus lines, skills |
 | `set_items_compatibility` | `[{first_item_dict_id, second_item_dict_id}]` | stock, `fill_compatibilities_and_restrictions` 0x288730 | which round, sight, muzzle device, grip or camouflage goes with which item |
 | `set_profile_slots_restrictions` | `[{slot_id, category_id}]` | the same function | which category each kit slot takes |
@@ -43,7 +43,7 @@ movie reads and nobody sends is listed at the end of this section.
 
 | path | arguments | sent by | effect |
 | --- | --- | --- | --- |
-| `setup_inventory_data` | `[row]`: `id`, `dictId`, `faction_id`, `condition_or_stack`, `repair_time`, `reroll_time`, `is_attached_to` (host item id or 0), `upgrades: [{id, param}]` (`param` the slot), `modifiers: [modifier]`, `rarity_level`, and ours: `srp_second_item`, `srp_reticle: {pattern, size, colour, brightness, patterns: [name], sizes, colours: [name]}`, `srp_reticle_offers: [srp_reticle + dictId]` on the first row that can have it | stock, `fill_inventory_contents` 0x288520, each row made by 0x287E30; the `srp_` members by patch 396 | the whole inventory. Goes through the guesses, then the list |
+| `setup_inventory_data` | `[row]`: `id`, `dictId`, `faction_id`, `condition_or_stack`, `repair_time`, `reroll_time`, `is_attached_to` (host item id or 0), `upgrades: [{id, param}]` (`param` the slot; a weapon's kit record has `kit_own`, `kit_camo`, `kit_muzzle`, `kit_grip`, `kit_second`, `kit_side` too, patch 68), `modifiers: [modifier]`, `rarity_level`, and ours: `srp_second_item`, `srp_reticle: {pattern, size, colour, brightness, patterns: [name], sizes, colours: [name]}`, `srp_reticle_offers: [srp_reticle + dictId]` on the first row that can have it | stock, `fill_inventory_contents` 0x288520, each row made by 0x287E30; the `srp_` members by patch 396 | the whole inventory. Goes through the guesses, then the list |
 | `update_inventory_item` | the same row, never with the `srp_` members: the item keeps the ones it has | stock, 0x287CC0, by the same 0x287E30; patch 294 sends it in place of the whole inventory after a modification is chosen | one item |
 | `fill_player_profile_items` | `{profileId, name, icon, items: [{itemId, slotId, condition_or_stack, enabled}], item_slots, artifact_slots}` | stock, `on_profile_changed` 0x222330. Patch 199 drops this call and makes it again, with the two counts in the object, where the stock code calls `update_profile_slots_count` | the kit shown |
 | `update_profile_slots_count` | `(artifact_slots, item_slots)` uint | stock, only when patch 199 could not put the counts in the kit | pockets and containers |
@@ -64,7 +64,9 @@ movie reads and nobody sends is listed at the end of this section.
 
 A `modifier` is `{id, state, fix_cost_gold, fix_cost_general,
 fix_time_general, icon, name, props: [{prop_id, prop_value}]}`
-(`build_modifier_object` 0x229A40). `state` 0 is a modification. A
+(`build_modifier_object` 0x229A40), the `id` by our patch
+(`item_roll.describe`). `state` is a Boolean: false is a modification, true
+a defect, and the three `fix_` members come only with a defect. A
 weapon's fitted parts come in the same list: `PartMods` tells them apart
 by gun and modification id (`item/WeaponParts.as:137`).
 
@@ -74,7 +76,7 @@ by gun and modification id (`item/WeaponParts.as:137`).
 | --- | --- | --- | --- |
 | `fill_item_reroll_data` | `{reroll_time, regular_cost, premium_cost, modifiers: [modifier]}` | stock, near 0x29F5FB | fills the modification window |
 | `fill_item_reroll_options` | `[modifier]` | stock, near 0x29F734 | the offered modifications |
-| `fill_crafted_item` | `{result, dict_id, rarity_level, new_modifier: modifier}`; `result` -2 failed | stock, near 0x29F922 | the upgrade's result |
+| `fill_crafted_item` | `{result, dict_id, rarity_level}`, `new_modifier: modifier` when it gained one; `result` -2 failed | stock, near 0x29F922 | the upgrade's result |
 | `on_item_sold` | uint item id | stock, near 0x229020 | an attached item was sold: the movie answers with `drop_upgrade_item` |
 | `exit_decal_edit` | none | stock, `on_decals_baked` 0x2648E0, and `weapon_decals_026g.asm` when an edit is refused | the decal editor ends. The click that accepts a place is on the 3D scene, never in the movie |
 | `set_ui_element_lock_state` | `(element, locked, slot)`: 0 paper doll (`slot`, 0xFF for all), 1 shop, 2 inventory, 3 the character's model, 4 skills | stock 0x229400 | a panel waits for the server's answer |
@@ -654,7 +656,7 @@ write, tests included.
 
 | id | covers | AS | Rust | depends on |
 | --- | --- | ---: | ---: | --- |
-| items-wire | the calls in as messages; ranking pages by place; calls out as actions | 1,900 | 1,100 | the frame's message enum |
+| items-wire | done with `F-S1` (`catalogue`, `inventory`, `shop`, `kits`, `workshop`, `skills` and `player_info` of `native/lobby_menu/`) | | | the frame's message enum |
 | items-catalogue | dictionary, properties, categories, sheets and icon ids, fit rules, tables as typed statics, item from a row | 2,600 | 1,400 | items-wire |
 | items-account | server state, guesses, marks, held calls, names, roll states | 2,500 | 1,400 | items-catalogue |
 | items-numbers | bonuses, shots, sets, match effects as rows of text and verdicts | 2,300 | 1,500 | items-catalogue |
