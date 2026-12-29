@@ -37,8 +37,6 @@ unwritten! {
     Kits "HC11" in Kits;
     Tasks "HC12" in Tasks TaskTexts;
     // The modes' (`Hud::draw_mode`).
-    // Under its row also the countdown and the respawn line.
-    ModeRows "HM3" in Rows;
     // Freeze Tag's own, in the use prompt (`Prompt::mode`).
     ModeLine "HM4" in Prompt;
     Notices "HM4" in ModeNotice Announcement FreezeResult Black;
@@ -98,6 +96,7 @@ mod tests {
             Slot::Crosshair,
             Slot::Status,
             Slot::MatchBar,
+            Slot::Rows,
             Slot::Countdown,
             Slot::Map,
             Slot::Player,

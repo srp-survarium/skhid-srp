@@ -1,7 +1,7 @@
 //! A label of the art's as its control laid it out: the bar stretches some
 //! of them, and the letters keep their shape.
 #![forbid(unsafe_code)]
-use crate::ui::{Clip, Label, Scene};
+use crate::ui::{Clip, Item, Label, Scene};
 use ui_model::{Fault, Reply};
 
 /// Where the words lie in their label, by the art.
@@ -93,6 +93,25 @@ impl Caption {
 
     pub fn words(&self) -> Label {
         self.words
+    }
+
+    /// Where the words end and the line they stand on, in another node's
+    /// units. The art has them in the middle of their box. `None` without a
+    /// word.
+    pub fn end_in(&self, scene: &Scene<'_>, space: Item) -> Reply<Option<(f64, f64)>> {
+        /// Round the letters in a text's box.
+        const GUTTER: f64 = 2.;
+        let letters = scene.text_width(self.words)?;
+        if letters == 0. {
+            return Ok(None);
+        }
+        let area = scene.area_in(self.words, space);
+        let unit = area.width / scene.size(self.words).0;
+        let width = (letters + 2. * GUTTER) * unit;
+        Ok(Some((
+            area.x + (area.width - width) / 2. + width,
+            area.y + (GUTTER + scene.ascent(self.words)?) * unit,
+        )))
     }
 
     pub fn tell(&mut self, scene: &Scene<'_>, text: &str) -> Reply<()> {

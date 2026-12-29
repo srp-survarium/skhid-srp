@@ -15,6 +15,12 @@ impl Scene<'_> {
         Ok(Label(caption))
     }
 
+    /// These letters in place of the label's own: for the text it shows and
+    /// for all it is given later.
+    pub fn write_in(&self, label: Label, letters: &Letters) -> Reply<()> {
+        self.0.write_in(label.0.0, letters)
+    }
+
     /// Whether this is another text than the label had.
     pub fn rewrite(&self, label: Label, text: &str) -> Reply<bool> {
         let same = self

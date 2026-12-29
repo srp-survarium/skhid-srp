@@ -269,6 +269,11 @@ impl View {
         self.inspect(id, |f| f.lines(&self.art.fonts).width)
     }
 
+    /// Of the first line, which an empty text has too.
+    pub(in crate::ui) fn ascent(&self, id: Id) -> Reply<f64> {
+        self.inspect(id, |f| f.lines(&self.art.fonts).lines[0].metrics.ascent)
+    }
+
     pub(in crate::ui) fn text_color(&self, id: Id) -> Reply<u32> {
         self.inspect(id, text::Field::color)
     }

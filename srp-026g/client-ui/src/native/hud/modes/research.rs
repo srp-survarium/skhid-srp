@@ -1,7 +1,7 @@
 //! Research: the units both teams take.
 use super::values::{Goal, Millis, Moment, goal};
 use crate::Value;
-use crate::native::glyphs::Letter;
+use crate::native::glyphs::{Alarm, Face, Letter, colour};
 use crate::native::hud::{
     ids::Team,
     maps::Spot,
@@ -10,8 +10,6 @@ use crate::native::hud::{
 use ui_model::{Fault, Reply};
 
 const MOST_UNITS: usize = 3;
-/// The alert fades out and in again once in this time.
-const PULSE: u32 = 2000;
 
 /// Whose capture of a unit has come how far. During a neutralisation it is
 /// still the team that loses the unit.
@@ -55,6 +53,18 @@ impl Unit {
         self.capture.filter(|capture| {
             capture.part > 0. && (self.owner != Some(capture.team) || capture.part < 1.)
         })
+    }
+
+    /// As the viewer of this team sees it.
+    pub fn face(&self, own: Team) -> Face {
+        let colour = |team| colour(team, Some(own));
+        Face {
+            letter: self.letter(),
+            colour: colour(self.owner),
+            ring: self
+                .ring()
+                .map(|capture| (capture.part, colour(Some(capture.team)))),
+        }
     }
 
     fn alarm(&self, own: Team) -> Option<Alarm> {
@@ -132,13 +142,6 @@ fn unit(row: &[Value; 9], left: &Value) -> Reply<Unit> {
 
 /// What pulses over a unit, one at a time.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Alarm {
-    Contested,
-    /// The enemy alone is inside and takes it, from us or from nobody.
-    EnemyTakes,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Alert {
     pub alarm: Alarm,
     since: Moment,
@@ -147,8 +150,7 @@ pub(crate) struct Alert {
 impl Alert {
     /// 1 at its start, 0 half a pulse later.
     pub fn alpha(self, now: Moment) -> f64 {
-        let phase = f64::from(now.since(self.since).get() % PULSE) / f64::from(PULSE);
-        (1. - phase * 2.).abs()
+        Alarm::pulse(now.since(self.since).get())
     }
 }
 

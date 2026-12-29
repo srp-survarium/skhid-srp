@@ -129,7 +129,7 @@ impl Slot {
     /// Where the slot hangs until its part says otherwise (`Frame::hang`):
     /// the map with its setting, the feed under the tasks, and all that a
     /// mode moves.
-    pub(super) fn hangs(self) -> Hang {
+    pub(in crate::native::hud) fn hangs(self) -> Hang {
         let boxed = |across, down| Hang::Box { across, down };
         match self {
             Self::Map => boxed(Start(78.), End(-36.)),
