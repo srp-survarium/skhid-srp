@@ -41,6 +41,19 @@ pub(super) fn project(m: Matrix, x: f64, y: f64) -> (f64, f64) {
     )
 }
 
+/// A forwarded mouse event carries a point relative to the dispatch
+/// target. The target's transform already includes every outer holder.
+pub(super) fn stage_position(world: Option<Matrix>, x: f64, y: f64) -> (f64, f64) {
+    if x.is_nan() || y.is_nan() {
+        return (x, y);
+    }
+    let Some(world) = world else {
+        return (0., 0.);
+    };
+    let p = world * swf::Point::from_pixels(x, y);
+    (p.x.to_pixels(), p.y.to_pixels())
+}
+
 pub(super) fn translate(x: f64, y: f64) -> Matrix {
     Matrix::translate(Twips::from_pixels(x), Twips::from_pixels(y))
 }
@@ -401,6 +414,24 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn forwarded_presses_follow_the_targets_transform() {
+        let holder = translate(680., 90.) * Matrix::scale(0.75, 0.75);
+        let panel = translate(5., 5.);
+        assert_eq!(
+            stage_position(Some(holder * panel), 40., 15.),
+            (713.75, 105.)
+        );
+        assert_eq!(
+            stage_position(Some(Matrix::rotate(std::f32::consts::FRAC_PI_2)), 40., 15.),
+            (-15., 40.)
+        );
+        assert_eq!(stage_position(None, 40., 15.), (0., 0.));
+        let (x, y) = stage_position(Some(holder), f64::NAN, 2.);
+        assert!(x.is_nan());
+        assert_eq!(y, 2.);
+    }
+
     #[test]
     fn flipped_and_rotated_bounds_use_all_corners() {
         let r = Rect::size(50., 25.).transformed(translate(70., 2.) * Matrix::scale(-1., 2.));

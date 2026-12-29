@@ -493,6 +493,19 @@ impl View {
             return Ok(None);
         }
         let result = match (class, key) {
+            // Device events already carry the sampled coordinates. A
+            // control forwarding a press (e.g. the presets popup) supplies
+            // only the local point, even when a parent handles the event.
+            ("MouseEvent", "stageX" | "stageY") => {
+                let world = self
+                    .field(target, "target")
+                    .and_then(V::id)
+                    .filter(|id| self.store.borrow().visual(*id).is_some())
+                    .map(|id| self.world(id));
+                let local = |name| self.number(self.field(target, name).unwrap_or_default());
+                let (x, y) = geometry::stage_position(world, local("localX"), local("localY"));
+                Some(Number(if key == "stageX" { x } else { y }))
+            }
             ("String", "length") => Some(Number(strings::len(&self.describe(target)) as f64)),
             ("String", _) if let Ok(i) = key.parse::<usize>() => {
                 let text = self.describe(target);
