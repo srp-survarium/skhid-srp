@@ -2,7 +2,11 @@
 //! The others still run the panels converted from their scripts.
 use super::*;
 pub use display::scene::NodeView;
-pub(crate) use display::scene::{Canvas, Clip, Item, Label, Pen, Scene, Symbol, Tint};
+pub(crate) use display::scene::{
+    Canvas, Clip, Item, Label, Moment, Pen, Scene, Symbol, Tint, TweenStart,
+};
+#[allow(unused_imports, reason = "for the screens in work")]
+pub(crate) use display::scene::{Section, Then};
 
 /// A movie's screen. It owns its state, and the view calls it for each
 /// thing that can change that state. It never calls into the view's
@@ -38,10 +42,13 @@ pub(super) enum Program {
 }
 
 /// Which of a movie's programs a view opens.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum Run {
     Shipped,
     InWork,
+    /// A test's own screen over the movie's art.
+    #[cfg(test)]
+    Trial(Open),
 }
 
 pub(super) enum Chosen {
@@ -56,6 +63,8 @@ impl Program {
             (Self::Panels(panels) | Self::InWork(panels, _), Run::Shipped) => {
                 Some(Chosen::Panels(panels))
             }
+            #[cfg(test)]
+            (_, Run::Trial(open)) => Some(Chosen::Screen(open)),
             (Self::InWork(_, open), Run::InWork) | (Self::Screen(open), _) => {
                 Some(Chosen::Screen(open))
             }

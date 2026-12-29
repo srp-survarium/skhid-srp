@@ -216,6 +216,18 @@ impl View {
         })
     }
 
+    pub(in crate::ui) fn resize_field(&self, id: Id, horizontal: bool, pixels: f64) -> Reply<()> {
+        let n = swf::Twips::from_pixels(pixels.max(0.)).to_pixels();
+        self.edit_field(id, |f| {
+            if horizontal {
+                f.area.width = n;
+            } else {
+                f.area.height = n;
+            }
+            f.layout.take();
+        })
+    }
+
     pub(in crate::ui) fn field_write(&self, id: Id, key: &str, value: V) -> Reply<bool> {
         match key {
             "text" | "htmlText" => {
@@ -266,17 +278,7 @@ impl View {
                     self.notify(id, "scroll", true)?;
                 }
             }
-            "width" | "height" => {
-                let n = swf::Twips::from_pixels(self.number(value).max(0.)).to_pixels();
-                self.edit_field(id, |f| {
-                    if key == "width" {
-                        f.area.width = n;
-                    } else {
-                        f.area.height = n;
-                    }
-                    f.layout.take();
-                })?;
-            }
+            "width" | "height" => self.resize_field(id, key == "width", self.number(value))?,
             "type" | "autoSize" | "verticalAlign" | "restrict" => {
                 let s = self.describe(value);
                 self.edit_field(id, |field| {

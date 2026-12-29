@@ -10,6 +10,7 @@ mod marks;
 mod message;
 mod research;
 
+use super::motion::Deadline;
 use crate::Value;
 use crate::ui::{Canvas, Clip, Label, Scene, Screen, Symbol, Tint};
 use message::{IconId, Kind, Message, Row};
@@ -27,9 +28,9 @@ const FROZEN: u32 = 0x66C2FF;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Name {
     Hidden,
-    Appearing(Duration),
+    Appearing(Deadline),
     Shown,
-    Disappearing(Duration),
+    Disappearing(Deadline),
 }
 
 impl Name {
@@ -37,9 +38,9 @@ impl Name {
 
     fn ask(self, shown: bool, now: Duration) -> Self {
         match (self, shown) {
-            (Self::Hidden, true) => Self::Appearing(now + Self::DELAY),
+            (Self::Hidden, true) => Self::Appearing(Deadline::after(now, Self::DELAY)),
             (Self::Disappearing(_), true) => Self::Shown,
-            (Self::Shown, false) => Self::Disappearing(now + Self::DELAY),
+            (Self::Shown, false) => Self::Disappearing(Deadline::after(now, Self::DELAY)),
             (Self::Appearing(_), false) => Self::Hidden,
             (state, _) => state,
         }
@@ -47,8 +48,8 @@ impl Name {
 
     fn at(self, now: Duration) -> Self {
         match self {
-            Self::Appearing(due) if due < now => Self::Shown,
-            Self::Disappearing(due) if due < now => Self::Hidden,
+            Self::Appearing(due) if due.passed(now) => Self::Shown,
+            Self::Disappearing(due) if due.passed(now) => Self::Hidden,
             state => state,
         }
     }
@@ -452,7 +453,6 @@ mod tests {
     fn a_name_waits_half_a_second_and_a_reversal_cancels_the_wait() {
         let ms = Duration::from_millis;
         let appearing = Name::Hidden.ask(true, ms(100));
-        assert_eq!(appearing, Name::Appearing(ms(600)));
         assert_eq!(appearing.ask(true, ms(300)), appearing);
         assert_eq!(appearing.at(ms(600)), appearing);
         assert_eq!(appearing.at(ms(601)), Name::Shown);

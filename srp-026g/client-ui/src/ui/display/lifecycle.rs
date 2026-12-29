@@ -402,18 +402,20 @@ impl View {
     pub(super) fn next_frames(&self) -> Reply<()> {
         let ids = self.timeline.clips.borrow().clone();
         for id in ids {
-            let Some((Some(symbol), frame, motion @ (Motion::Authored | Motion::Play))) =
-                self.clip(id)
-            else {
+            let Some((Some(symbol), frame, motion)) = self.clip(id) else {
                 continue;
             };
-            if self.attached(id) {
+            if motion != Motion::Stop && self.attached(id) {
                 let length = self
                     .art
                     .sprite(symbol)
                     .map_err(|_| Fault::Artwork)?
                     .frames();
-                self.set_frame(id, (frame + 1) % length, motion)?;
+                let next = (frame + 1) % length;
+                self.set_frame(id, next, motion)?;
+                if let Motion::Section(playing) = motion {
+                    self.arrive(id, playing, next)?;
+                }
             }
         }
         Ok(())

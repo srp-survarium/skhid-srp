@@ -18,6 +18,12 @@ impl Display {
 }
 
 impl Display {
+    pub(super) fn position(&self, fonts: &text::Fonts) -> (f64, f64) {
+        let (x, y) = self.field_origin(fonts);
+        let m = self.pose.matrix();
+        ((m.tx + x).to_pixels(), (m.ty + y).to_pixels())
+    }
+
     pub(super) fn set_x(&mut self, x: f64, fonts: &text::Fonts) {
         self.pose
             .set_x(Twips::from_pixels(x) - self.field_origin(fonts).0);
@@ -78,12 +84,11 @@ impl View {
             ),
             "x" | "y" | "scaleX" | "scaleY" | "rotation" => {
                 let (pose, (x, y)) = self
-                    .visual(id, |n| (n.pose, n.field_origin(&self.art.fonts)))
+                    .visual(id, |n| (n.pose, n.position(&self.art.fonts)))
                     .ok_or(Fault::Target)?;
-                let m = pose.matrix();
                 Number(match key {
-                    "x" => (m.tx + x).to_pixels(),
-                    "y" => (m.ty + y).to_pixels(),
+                    "x" => x,
+                    "y" => y,
                     "scaleX" => pose.scale().0,
                     "scaleY" => pose.scale().1,
                     _ => pose.degrees(),
@@ -204,10 +209,8 @@ impl View {
             }
             "width" | "height" => {
                 let n = self.number(value);
-                if n.is_finite()
-                    && let Some(local) = self.bounds(id)
-                {
-                    self.update(id, |d| d.pose.resize(key == "width", local, n))?;
+                if n.is_finite() {
+                    self.resize_node(id, key == "width", n)?;
                 }
             }
             "scrollRect" => {
@@ -251,6 +254,18 @@ impl View {
             _ => return Ok(false),
         }
         Ok(true)
+    }
+
+    /// Makes a node this wide or high in its parent. A text changes its
+    /// box, anything else its scale, and what has nothing in it stays.
+    pub(super) fn resize_node(&self, id: Id, horizontal: bool, pixels: f64) -> Reply<()> {
+        if self.visual(id, |d| matches!(d.visual, Visual::Text(_))) == Some(true) {
+            return self.resize_field(id, horizontal, pixels);
+        }
+        match self.bounds(id) {
+            Some(local) => self.update(id, |d| d.pose.resize(horizontal, local, pixels)),
+            None => Ok(()),
+        }
     }
 
     fn transform_owner(&self, obj: V) -> Reply<Id> {

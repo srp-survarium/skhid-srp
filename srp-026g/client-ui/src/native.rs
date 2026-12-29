@@ -4,7 +4,9 @@
 #![forbid(unsafe_code)]
 
 pub(crate) mod hud;
+pub(crate) mod layout;
 pub(crate) mod lobby_menu;
 pub(crate) mod main_menu;
+pub(crate) mod motion;
 pub(crate) mod player_icons;
 pub(crate) mod replay_player;

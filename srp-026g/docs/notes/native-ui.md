@@ -115,17 +115,84 @@ its movie no longer needs a view.
   label's text and colour; a canvas's drawing (`Pen`: fills, strokes,
   lines, curves, circles). Authored clips play their frames by the
   movie's clock unless stopped.
-- **Screen** (`ui/native.rs`): `call` for a game call, `frame` for each
-  frame of the movie, `tick` when the view's clock moved.
+- **Screen** (`ui/native.rs`): `call` for a game call, `resize` when the
+  window has another size, `frame` for each frame of the movie, `tick`
+  when the view's clock moved.
+- **Motion and waiting** (`native/motion.rs`): a `Tween` or a `Deadline`
+  is a value the part owns and asks. [Below](#motion-waiting-and-layout).
+- **Clips that play a part of their frames** (`ui/display/scene/timeline.rs`):
+  `section` finds a label's frames, `play` runs them once, back to the
+  first frame or round, `playing` says whether they are over.
+- **Layout** (`native/layout.rs`, `ui/display/scene/layout.rs`): the
+  movies' scale rules, places by anchors, parts held to a box's edges.
 - **For tests and traces**: `Stage::node(path)` reads a node by its
-  names from the root (place, scale, alpha, frame, text).
+  names from the root (place, size, scale, alpha, frame, text).
+  `Stage::open_trial` (unit tests only) opens a test's own screen over a
+  movie's art.
 - Not there yet, built when a movie needs them: pointer and keys, focus,
-  text input, lists and scrolling, layout by anchors, what a screen asks
-  of the game (typed actions and their replies), translations.
+  text input, lists and scrolling, what a screen asks of the game (typed
+  actions and their replies), translations.
 
 The scene still sits on the converted movies' view, and makes its nodes
 through that view's constructors. Its own operations are typed; the
 string-keyed ones stay behind it until the view is cut down.
+
+## Motion, waiting and layout
+
+The numbers are the old movies' to the last bit, since the picture cuts
+an alpha to 1/256 and a place to 1/20 pixel: at the round times a test
+steps by, an error in the sixteenth digit is a visible step. So a part
+says which of the old clocks its tween ran on.
+
+| In the movie | In a screen | Asked in |
+| --- | --- | --- |
+| `TweenLite.to(x, 0.2, {delay: 0.5, ..})` | `Tween::new(Span::seconds(scene.tween_start(), 0.2).after(0.5), Ease::OutSquare, from, to)` | `frame` |
+| `TweenLite.delayedCall(0.3, f)` | `Span::seconds(scene.tween_start(), 0.).after(0.3)`, `over` | `frame` |
+| CLIK's `new Tween(500, ..)` | `Span::millis(scene.last_frame(), 500.)`, without an ease `Ease::Linear` | `frame` |
+| Its own, from `getTimer()` | `Span::millis(scene.moment(), ..)`, `Pulse`, `Moment::since` | `frame` |
+| `setTimeout`, `Timer(ms, 1)` | `Deadline::after(scene.now(), ..)` | `tick` |
+| `setInterval`, `Timer(ms)` | `Interval::every(scene.now(), ..)` | `tick` |
+| A button's `autoRepeat` | `HeldRepeat::pressed(scene.now())` | `tick` |
+| `gotoAndPlay("over")`, a script's `stop()` | `scene.play(clip, section, Then::Stay)`, its end by `playing` | `tick` |
+
+- Both libraries' tweens begin at the last frame of the movie, not at the
+  call. Only the first `TweenLite` of a movie begins at the call, and the
+  seconds of all later ones count from it (`Scene::tween_start`). A
+  part compared before the parts around it exist can have another first
+  tween than the movie, and then its last bits differ: step its script by
+  times that are not round.
+- A tween starts from what its node has. Read it from the scene (`alpha`,
+  `position`, `size`), not from what was asked for last. A delayed
+  `TweenLite` read it when the delay was over, and until then an older
+  tween of the same thing went on: a part that has both keeps two slots.
+- A value put in a slot replaces the running one, as `killTweensOf` did.
+- A label's section ends where the next label begins. That is where the
+  old scripts stopped in 1,416 of the 1,459 labelled runs of the six
+  movies. Of the rest, those a screen may meet: `ButtonChatTabBottom`'s
+  `blink` runs over the next label (frames 80 to 101, `Section::new`);
+  `SrvBindKeyListRender`'s `selected_disabled` ends at 79; seven states of
+  three check boxes and `SrvModifierLabeledRendererSlectable` stand at their
+  first frame (`stop_at`); the kill row, the short messages and the warning
+  have no stop, their script took them away.
+- After a long frame an `Interval` says how many times it was due. The old
+  timers fired them all at once; a part decides.
+- `Anchor` places a part by what it covers, hidden children included, and
+  is applied again when the window or the part changed. `Held` is CLIK's
+  `Constraints`, along one axis.
+
+Proof, 2026-12-29 (`native/motion/compared.rs`, on the published movies):
+small screens moved the same art beside the converted panels, equal on
+every frame but one: a chat line's end, a [difference](../PLAN-RUST-ENGINE.md#differences)
+made on purpose. The sign-in form's fade (`TweenLite` with a delay), an
+ammunition tab opened, closed and turned round half way (six tweens, three
+of them after another), a chat line coming in, waiting seven seconds and
+going (CLIK's tween, an interval), "Connection lost" (clip frames, a
+deadline, an anchor through four resizes), and the scale of five movies at
+six sizes. Eight faults put in on purpose were each caught: a tween begun
+at the call and not at the frame, seconds counted from zero, a clip's end
+one frame early, a timer that fires at its very time, a middle rounded to
+a pixel, and `p * (2 - p)` for `1 - (1 - p)^2`, among them. Not proven:
+anything in a game, and no lobby part.
 
 ## Player markers
 

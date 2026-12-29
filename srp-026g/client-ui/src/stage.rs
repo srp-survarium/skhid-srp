@@ -228,6 +228,28 @@ impl Stage {
         )
     }
 
+    /// A test's own screen over a movie's art, whatever the movie runs.
+    #[cfg(test)]
+    pub(crate) fn open_trial(
+        kind: Movie,
+        bytes: &[u8],
+        viewport: Viewport,
+        open: crate::ui::Open,
+    ) -> Result<Self> {
+        struct Silent;
+        impl Callbacks for Silent {
+            fn call(&self, _: &str, _: &[Value]) -> Value {
+                Value::Undefined
+            }
+        }
+        Self::run(
+            kind.load(bytes)?,
+            viewport,
+            Driver::local(Silent),
+            crate::ui::Run::Trial(open),
+        )
+    }
+
     pub(crate) fn attach(
         artwork: crate::movie::Artwork,
         viewport: Viewport,
