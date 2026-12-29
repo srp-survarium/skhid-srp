@@ -565,11 +565,21 @@ One corner map and one in the Tab list, the same class.
   `CombatLogWeapon<n>` past icon 52, `CombatLogBatteryIcon` for icon 200,
   `CombatLogWallIcon`, `CombatLogRicochetIcon`, `CombatLogPainIcon`; the
   Sponge's 29 x 21 picture is written in code.
-- **Behaviour:** rows of 30 units, new ones at the bottom, ten at most, 4 s
-  each. In a row, 5 units apart: name, weapon, wall, ricochet, pain, cause,
-  victim, mastery; the row ends at x 190. Names white, red for an enemy,
-  yellow for the player.
-- **Dead:** nothing found.
+- **Behaviour:** rows of 30 units from the top, a new one under the others,
+  ten at most: the eleventh takes the first away. A row lasts its clip's 120
+  frames, 4 s, and all last the same, so it is always the first that ends. In a
+  row, 5 units apart and each at a whole unit: name, weapon, wall, ricochet,
+  pain, cause, victim; the row ends at x 190, and a long one goes out of the
+  list's box to the left. Names white, red for an enemy, yellow for the player.
+  A mark stands in the middle of the weapon, not above the row; in a suicide's
+  row, which has no weapon, of the cause. A battery's row is the name and the
+  art's own picture of what became of it. The game sends 0 for its weapon and
+  its cause (0x237AFB, 0x237B56).
+- **What the art hides:** a weapon with a bitmap of its own hides the clip on
+  its last frame, and that frame still counts in the row's width. A number past
+  the clip without a bitmap shows the last frame. `mastery_icon` plays its seven
+  cups by itself unless it is stopped.
+- **Dead:** the mastery: the game always sends 0.
 
 ### Who is speaking
 
@@ -597,10 +607,14 @@ One corner map and one in the Tab list, the same class.
   `mc_text.mc_text_w` is `SrvTextWarning`: `contextText`, `icon`).
 - **Behaviour:** one owner decides what the prompt says: Freeze Tag's line,
   else an offer, else the game's own text, which is kept while covered. An
-  offer waits while the kits are up or the chat is typed in. A percent shows a
-  bar as long as the text. The warning fades in over 9 frames, holds until
-  1 s after it was last told, fades out over 8; its box is as wide as its
-  text.
+  offer waits while the kits are up or the chat is typed in; the game's own text
+  does not. Without a word the prompt still shows its ground. A percent shows a
+  bar 10 longer than the text; the game never sends 0 of a use (0x23A43C). The
+  warning fades in over 9 frames, holds until 1 s after it was last told, fades
+  out over 8. Told while it goes, it goes to its end and comes back at the next
+  word. Its box is 40 wider than its text, and it hangs by the width it had when
+  the parts were last laid out: a game's first warning by that of the art's
+  sample, so left of the middle. Each word brings it over the kits.
 - **Dead:** `textPoints` and its timer.
 
 ### Fps line, resync mark, performance readout
@@ -614,9 +628,12 @@ One corner map and one in the Tab list, the same class.
 - **Art:** `GameInfo` (`container` with `textFieldFps` and `textFieldPing`,
   `icon` with 4 frames, `syncIcon` with 58 and its `arrowsContainer` with
   25); the readout only the font of `DefaultLabel3`.
-- **Behaviour:** the resync mark's last frame is never seen. The readout is five or six lines, then
-  the worst of the last 60 seconds, then a bar a second up to 50 ms with lines
-  at 16.7 and 33.3.
+- **Behaviour:** the resync mark's last frame is never seen. The readout is four
+  or five lines, the last of them what limits the frame rate, then two of the
+  worst of the last 60 seconds, then a bar a second up to 50 ms with lines at
+  16.7 and 33.3. It stands 4 pixels under the fps line's box at that second,
+  which the arrows of a resync make higher while they turn. A match's start
+  leaves it, with its seconds.
 
 ### Tasks
 
@@ -685,7 +702,12 @@ an art label, a glow of any strength, the box of a node's siblings (`turn.rs`,
 place, scale and turn (`pose.rs`), a width or height of its own (`extent.rs`),
 the window's middle in a node's units (`centre.rs`), the art's unnamed pieces
 on a frame (`pieces.rs`), and a text's width, its field's width and its
-authored look kept for later text (`writing.rs`).
+authored look kept for later text (`writing.rs`). Since HC10: the frame a label
+names (`labels.rs`), a field that grows to the right with its text (`room.rs`),
+runs of colour in one text (`runs.rs`), the symbols that a word and a number
+name (`series.rs`), a bitmap on whole pixels and one whose pixels are in the
+code (`stamps.rs`), a rectangle in `Pen` (`fills.rs`), and the room between
+lines of a caption (`Letters::spaced`).
 
 What they do not have yet and these parts need:
 
@@ -698,7 +720,6 @@ What they do not have yet and these parts need:
 - `Stage::controls` for the tests: today a class of the panels finds the
   points to click;
 - blend groups; several filters; colour multiplied, not only replaced;
-- playing a clip from a label;
 - a text's measured height, line count and line breaks; size, alignment,
   colour and leading; runs of styles;
 - a part of a bitmap, a grey copy;
@@ -709,8 +730,8 @@ What they do not have yet and these parts need:
 Since HC1 and HC2 the screen exists beside the panels
 (`client-ui/src/native/hud.rs`, `Program::InWork`): players see the panels, a
 test opens both. It parses every call of this note and of the modes', keeps the
-state of the match's mode, draws the corner shades, the fps line and the two
-maps, and has a place for every part. `hud/unwritten.rs` lists what is missing.
+state of the match's mode, draws the parts that are written, and has a place for
+every part. `hud/unwritten.rs` lists what is missing.
 
 - **Its file** is there with its messages: `hud/<part>.rs` (`player`, `weapon`,
   `crosshair`, `effects`, `quick_slots`, `maps`, `tab_list`, `row_menu`,
@@ -777,9 +798,9 @@ maps, and has a place for every part. `hud/unwritten.rs` lists what is missing.
   (`tests/hud_body.rs`, `opened`).
 - **What is never empty:** the art of the feed, the chat and the use prompt
   fills their boxes with a black of hardly any alpha, also without a word in
-  them. Spawn the art's symbol, or every pixel there is one level off. The boxes
-  are the holes in `tests/hud_frame.rs` (`never_empty`): take a part's out when
-  it is written.
+  them. Spawn the art's symbol, or every pixel there is one level off. The
+  chat's box is still a hole in `tests/hud_frame.rs` (`never_empty`),
+  `hud_map.rs` and `hud_body.rs`: take it out when the chat is written.
 - **What `tests/hud_frame.rs` already holds:** where every slot hangs
   (`every_part_hangs_where_the_movie_hung_it`) and when it shows
   (`the_player_sees_the_parts_the_movie_showed`,
@@ -964,15 +985,38 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
    part, so the comparison must allow it; the input is drawn from the opening
    until the chat first closes, in the movie by accident; a removed tab leaves
    the choice on another or on none.
-10. **HC10, feed, prompt, warning, readout.** 1,150 / 900. Depends on HC2,
-    clip playback, a text's size, several colours. Compare: every action of the
-    feed with each extra icon, eleven rows, icons 52, 53, 200 and 17; the
-    prompt with an offer, the kits and the chat; the warning told again before
-    its end; the readout's 61 seconds; regions 1280, 100, 640, 340; 720, 470,
-    720, 140; 480, 130, 960, 130; 0, 0, 480, 320 (screen pixels). Could go
-    wrong: a row that ends takes the first row away, whichever ended; a
-    suicide's row has no weapon to centre on; the prompt keeps the game's text
-    while covered. The prompt's owner needs Freeze Tag's line from HM4.
+10. **HC10, feed, prompt, warning, readout.** Written: `hud/feed.rs` with `row`
+    and `sponge` (the picture the art lacks), `hud/prompt.rs`,
+    `hud/warning.rs`, `hud/readout.rs` with `words`. Planned as 1,150 / 900.
+    A row's life is its clip's frame and nothing beside it. What is told of the
+    prompt is kept, and one function picks the line that shows. The warning is
+    four states with one transition function. The readout is
+    `ui_model::performance::History` drawn.
+    Proof ([hud_feed.rs](../../../client-ui/tests/hud_feed.rs), 2026-12-29):
+    the test keeps a smoke script of 30 steps at 1920 x 1080, every message of
+    the four once and one resize, equal to the panels. Longer scripts, not kept,
+    ran once at 1280 x 720, 1920 x 1080 and 2560 x 1080, 3,111 frames equal byte
+    for byte: the feed's every weapon from 0 to 119, every mark with every
+    cause, suicides, batteries, eleven rows, rows to their end alone and
+    together, a match's start (2,205); the prompt through each of its states, a
+    use, offers with and without a value or a text, the kits, the chat, keys
+    bound anew, a mode's hold (423); the readout through 75 seconds, off and on,
+    under a resync mark (483). Each part also under the hide key and at other
+    sizes on the way.
+    The warning differed there at its second coming, where the screen hung it
+    anew and the movie does not. Corrected, 132 frames at 1920 x 1080 were equal:
+    told while it comes, is up and goes, back from its end, in other words, a
+    resize and a match's start.
+    Owed: the comparison of the four in one match, with the Tab list held over
+    the prompt once HC7 is in, and two breaks on purpose. Not proven: anything in
+    a game.
+    For HM4: `Prompt::mode(scene, frame, Some(line))` puts a mode's line over
+    the game's and an offer, with a bar of 120, and `None` takes it back; it
+    waits while a line is typed and not under the kits. Call it where
+    `Unwritten::ModeLine` stands in `Hud::draw_mode`. A match's start leaves the
+    mode's line to the mode. For HC12: `Feed::hang(scene, frame, top)` moves the
+    feed, by its own box and not by what it draws; the movie's `top` is 25 + the
+    tasks' height + 20, and it stays from match to match.
 11. **HC11, the kits.** 1,500 / 950. The tab bar, the panel on
     `model/src/kit.rs`, the items' table, the kit keys. Depends on HC2, tab
     bar, icon sheet, fit a text, actions out. Compare: `match_controls`'
