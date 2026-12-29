@@ -843,11 +843,12 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
    pictures and the rest by `hud/tests.rs`. Not proven: anything in a game.
    Planned as 1,300 / 700. The opening, the layers in their order, the scale,
    the anchors, one function from the interface's state to what shows, `reset`,
-   the texts, the corner shades, the fps line and the resync mark. Depends on HC1, layout, the size event, the queries, the set fields.
-   Compare: opening, resizes, the hide key, `set_game_stats`; region 0, 0,
-   1920, 60 and the four corners with nothing else shown. Could go wrong: a
-   part's box counts hidden children and children off its picture; the fps
-   line is in screen pixels while its parent is scaled.
+   the texts, the corner shades, the fps line and the resync mark. Depends on
+   HC1, layout, the size event, the queries, the set fields. Compare: opening,
+   resizes, the hide key, `set_game_stats`; region 0, 0, 1920, 60 and the four
+   corners with nothing else shown. Could go wrong: a part's box counts hidden
+   children and children off its picture; the fps line is in screen pixels
+   while its parent is scaled.
 3. **HC3, body, stamina, hits, ammunition.** 1,050 / 750. Depends on HC2, the
    tween, a colour with alpha, clip playback. Compare: each part of the body
    over its range, hits while turning, three ammunition kinds switched in the
