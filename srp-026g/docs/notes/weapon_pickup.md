@@ -966,7 +966,7 @@ read copies 64 bytes from there (the live 0x648efcd0, read of 0 at 0x3B19B2, `ar
   at 0x2DB882) when its fifth argument is set, which is the history item's +C0BB9h, set by
   game_state_history_item::deserialize (0x325134) and cleared by clear_buffers (0x324BCB): an item
   read from a world. resolve_links binds every holder (+80h, by its role +84h), every node's posed
-  object (+30h, by +5Dh) and its weight and time drivers (+8h/+0Ch by +5Eh, +10h/+14h by +5Fh)
+  object (+30h, by +5Dh) and its time and weight drivers (+8h/+0Ch by +5Eh, +10h/+14h by +5Fh)
   through base_player's resolvers: role 0 the player, else the held object (0x2D7D90), the drivers
   from the held object's vtable +8Ch and +90h (0x2D7D00, 0x2D7D40). It also re-resolves the clips,
   thresholds and clip times, which a local tree does not need.
@@ -985,7 +985,7 @@ read copies 64 bytes from there (the live 0x648efcd0, read of 0 at 0x3B19B2, `ar
   - the held object is one of its holders (or nothing is held and it names nothing): untouched;
   - another object, or 0, in its holders of the hands' role: bound as resolve_links binds a world's,
     by role: every holder of the hands' role and every node posing the hands (+30h) set to the held
-    object, every weight and time driver (+8h/+0Ch, +10h/+14h; FFh none) to what the held object's
+    object, every time and weight driver (+8h/+0Ch, +10h/+14h; FFh none) to what the held object's
     vtable +8Ch and +90h give for its role ({0, 0} for role 0), as base_player's resolvers call them
     (the weapon's 0x2E4300: role 1 its core's user, 2 and 3 the gun's recoil drivers, 4 and up a part
     of its core, +278h + 18h x role, 0x340BC0; 0x2E4380: the gun's shake). No clip, threshold or

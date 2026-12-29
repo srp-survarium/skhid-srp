@@ -10,9 +10,8 @@
 //! fcos, about 100 cycles each; every one of these sites stores
 //! the result as a float at once. `vostok::trig` gives that float with SSE2
 //! doubles where it is provably the same, the game's own function otherwise
-//! (the proof and its tests are there). The knot search (time_channel::domain
-//! 0x3B3340) is animation_math_026g.asm: the same tries without a division
-//! each.
+//! (the proof and its tests are there). Patches 560 and 561 now sample
+//! all animation channels in Rust.
 
 #![forbid(unsafe_code)]
 

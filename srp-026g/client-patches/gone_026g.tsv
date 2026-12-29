@@ -543,12 +543,44 @@ from	to	functions	what
 0x3440e0	0x344440	8	survarium::jump_logic_state_landing::initialize; survarium::jump_logic_state_landing::finalize; survarium::jump_logic_state_landing::on_interval_end; 3 more named
 0x3446b0	0x344f60	17	survarium::jump_logic_base_state::serialize; survarium::jump_logic_base_state::deserialize; survarium::victory_item_core_animation_end_aware_state::initialize; 11 more named
 0x357159	0x357176	0	-
+0x390dc0	0x390e30	1	vostok::animation::animation_player::subscription::subscription
+0x3915f0	0x39185d	1	vostok::animation::animation_player::skip_time_if_needed
+0x3919e0	0x391a1e	0	-
 0x391a20	0x391adf	0	-
+0x391be0	0x391c3a	0	-
+0x391c40	0x391d9f	0	-
+0x391db0	0x391e07	0	-
+0x391e10	0x392193	0	-
+0x3921a0	0x3922f0	0	-
+0x392300	0x392360	0	-
+0x392370	0x3923bd	0	-
+0x3923c0	0x392420	1	vostok::animation::animation_player::has_animations
+0x39c4f0	0x39c5c0	1	vostok::animation::mixing::n_ary_tree_animation_node_comparer::compare_intervals
+0x39c5f0	0x39c783	0	-
+0x39eb40	0x39ed0c	2	vostok::animation::mixing::n_ary_tree::heard_event::heard_event; vostok::animation::animation_callback_params::animation_callback_params
+0x39ed10	0x39edd8	0	-
 0x39f360	0x39f449	0	-
+0x39f450	0x39f6e1	1	vostok::animation::mixing::n_ary_tree::set_object_transform
 0x39f750	0x39f793	0	-
 0x39f7a0	0x39f7e3	0	-
 0x39f7f0	0x39f85b	0	-
-0x3b1910	0x3b3050	19	vostok::animation::bone_matrices_computer::bone_matrices_computer; vostok::animation::bone_matrices_computer::~bone_matrices_computer; vostok::animation::mix_translations; 14 more named
+0x39f860	0x39ffd0	3	vostok::animation::mixing::n_ary_tree::accumulate_object_movement; vostok::animation::mixing::n_ary_tree::computed_animation_time; vostok::animation::mixing::n_ary_tree::update_synchronization_group_using_integration
+0x3a00c0	0x3a15c3	10	vostok::animation::mixing::n_ary_tree::update_animation_state; vostok::animation::mixing::n_ary_tree::update_time_synchronization_group; vostok::animation::mixing::n_ary_tree::update_animation_states; 5 more named
+0x3a15d0	0x3a19e3	2	vostok::animation::mixing::n_ary_tree::computed_time_scale; vostok::animation::mixing::n_ary_tree::tick_events
+0x3a19f0	0x3a1b9c	0	-
+0x3a1ba0	0x3a1be1	0	-
+0x3a1bf0	0x3a1e3b	0	-
+0x3a1e40	0x3a2110	2	vostok::animation::mixing::n_ary_tree::remove_ended_animations; vostok::animation::mixing::animation_state::assign
+0x3a2190	0x3a2750	15	vostok::animation::mixing::n_ary_tree::partition_event_queue; vostok::animation::mixing::n_ary_tree::finish_sort_event_queue; vostok::animation::mixing::n_ary_tree::event_lower_bound; 4 more named
+0x3a6c40	0x3a6d18	3	vostok::animation::mixing::time_shifter::visit_time_scale; vostok::animation::mixing::time_shifter::visit_operation; vostok::animation::mixing::time_shifter::visit_transition
+0x3a84a0	0x3a85c0	1	vostok::animation::event_channel::create_in_place_internals
+0x3a8620	0x3a86c0	1	vostok::animation::animation_event_channels::create_in_place_internals
+0x3b1720	0x3b1740	1	vostok::animation::mixing::n_ary_tree_event::less
+0x3b1880	0x3b3b40	32	vostok::animation::mixing::n_ary_tree_event_iterator::less; vostok::animation::bone_matrices_computer::bone_matrices_computer; vostok::animation::bone_matrices_computer::~bone_matrices_computer; 25 more named
+0x3b4f40	0x3b50c8	0	-
+0x3b50d0	0x3b5193	0	-
+0x3b6bb0	0x3b6c00	1	vostok::animation::mixing::n_ary_tree_weight_event_iterator::operator++
+0x3b7010	0x3b7b30	23	vostok::animation::bone_names::initialize; vostok::animation::bone_names::create_in_place
 0x868610	0x86861b	1	-
 0x868e10	0x868e1b	1	-
 0x868e20	0x868e2a	1	-

@@ -1,0 +1,13 @@
+# Cook all nine curves per bone, the track lookup and event lists directly in the animation resource.
+name = "clip_cook"
+patch = 562
+
+[[hook]]
+site = "clip_size.count"
+handler = "on_size"
+replaces = true
+
+[[hook]]
+site = "clip_cook.pack"
+handler = "on_pack"
+replaces = true

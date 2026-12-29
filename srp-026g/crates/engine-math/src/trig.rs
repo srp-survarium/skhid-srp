@@ -304,7 +304,7 @@ pub fn power(base: f32, exponent: f32) -> f64 {
 
 /// e to the power of `x`, within a unit of a double's last place where a float can hold it (fdlibm's `e_exp`); past a
 /// float's range nought or infinity.
-fn exp(x: f64) -> f64 {
+pub fn exp(x: f64) -> f64 {
     const P: [f64; 5] = [
         1.666_666_666_666_660_2e-1, -2.777_777_777_701_559_3e-3, 6.613_756_321_437_934e-5, -1.653_390_220_546_525_2e-6,
         4.138_136_797_057_238_5e-8,
@@ -326,7 +326,7 @@ fn exp(x: f64) -> f64 {
 }
 
 /// ln 2's first 33 bits, and the rest (fdlibm).
-const LN2_HI: f64 = 6.931_471_803_691_238_2e-1;
+const LN2_HI: f64 = 6.931_471_803_691_238e-1;
 const LN2_LO: f64 = 1.908_214_929_270_587_7e-10;
 
 /// The natural logarithm of a normal number above 0, within a unit of a double's last place (fdlibm's `e_log`).

@@ -6721,28 +6721,16 @@ live game, 2026-11-09).
   not within 2^-34 of a midpoint between two floats), and the game's own function otherwise (0.1 %
   of the floats up to 64). Every float of sin and cos and 2.4 billion atan2 pairs match this CPU's
   x87 bit for bit (`cargo test -- --ignored`). About 9 ns a call instead of 25.
-- **The knot search** (`animation_math_026g.asm`, a code hook at time_channel::domain 0x3B3340): the
-  same tries in the same order, (current + i) mod n, counted up instead of divided. From a current
-  under n the tries up to the last knot but one are made four at a time (both ordered compares in
-  SSE lanes, the first lane that holds is the first try that does), reading only the channel's
-  knots. computed_local_bone_transform passes a current of 0 for every channel of every bone of
-  every animation, so the search walks each channel's knots from its first.
-
-- **Two-knot channels.** At 0x3B31A0, evaluate_frame can select interval zero directly if the
-  current is zero and the two knots are ordered. The clamp puts every time in this interval.
-  The game's own cubic still uses the original time, including for extrapolation. Other
-  channels take the existing search. In three captured replays 171 of 233 samples in the domain
-  search were processing two-knot channels (the saved ESI matched a captured clip's channel).
-  A native 32-bit run over all bones of 59 captured clips at 45 timestamps took a median 288
-  TSC ticks per bone before and 219 after on a Ryzen 9 5900X, nine passes each. This times
-  the nine-channel evaluator, including its input setup and output checksum.
+- Patches 560 and 561 now sample all the channels in Rust, including the
+  two-knot case. This retires the assembly search at 0x3B3340 and the
+  shortcut in `evaluate_frame` at 0x3B31A0.
 
 The framework learnt an `f32` argument and result for `call` hooks (returned in ST0, as C and the
 game's x87 functions return it) and engine rows called directly with an ST0 result.
 
-Every float the game computes is the same: nothing a match computes changes, no row in
-`simulation_changes.tsv`. Checked with `check_animation_math_026g.py` (Unicorn: the game's own
-functions in both exes, 0 of 62000 cases differ) and the crate's tests. Not run in a game.
+The current `check_animation_math_026g.py` compares the two quaternion
+constructors in Unicorn. The animation comparisons cover the sampler
+through pose, movement and tree initialization.
 
 ## The sign-in's password through srp's own cipher (patch 139, unreleased)
 

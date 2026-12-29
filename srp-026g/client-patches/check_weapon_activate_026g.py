@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Run patch 408 (the Rust patch `weapon_activate`, weapon_activate_026g.asm)
-beside the original: the two parts of a held weapon's activation it rewrites.
+"""Compare weapon locator selection and animation subscriptions in patches 408 and 561.
 
     python check_weapon_activate_026g.py <original survarium.exe> [--patched <built exe>] [--models <folder>]
 
 Requires Python `unicorn`. The exe's sections are loaded as they are, the
 original's and the built one's (made here unless --patched names it), and both
-run the game's own code; the built one enters the patch at its two sites.
+run the game's own code. The built one enters the locator and subscription patches.
 
 - hand_to_weapon_ik_solver::set_weapon_locators (0x392AE0, `ret 8`), whole,
   through the game's own get_locator (render_model::get_locator 0x1585B0
@@ -20,25 +19,20 @@ run the game's own code; the built one enters the patch at its two sites.
   take the game's function. The CRT's _vsnprintf_s (0x420EF7, the original's
   createf) is a model of "%s". With --models, every *.skinned_model's
   render/export_properties locators under the folder too.
-- the animation event channels' compact_callbacks (0x391E10, `ret 4`) on 400
-  made-up channel sets built by the game's own subscribe (0x391C40) and
-  unsubscribe (0x3921A0): channels of the game's names, trivially copied,
-  empty and (in some sets) cloned functions, resources held by one or several
-  subscriptions, some by them alone (destroyed at a compaction), unsubscribes
-  inside a dispatch (+E114h set, so garbage stays) and outside (the game's
-  compaction), direct compactions; a cursor past the buffer, before it or off
-  four bytes, which must take the game's function. Also a player's channels
-  at weapon::activate's unsubscribe (0x2447B1): weapon_core::activate's
-  subscription on "shell_extraction" disabled, the others kept.
+- Subscription, unsubscription and compaction (patch 561, 0x391C40,
+  0x3921A0 and 0x391E10) on 400 sequences with tagged, empty and
+  managed functions. Compare resource ownership, callbacks removed
+  within nested dispatch, known and missing subscribers, a stale
+  cursor and a real weapon activation pattern. Check the capacity
+  limit on the Rust player separately.
 
 Every case compares the whole state the function can write: the solver's or
 the channel object's bytes (256 KiB around it), the locators, the resources'
 counts, the resources destroyed (0xE01B0, in order), the cloned functions'
-manager calls, EBX ESI EDI EBP ESP. The stack below ESP holds other bytes in
-each exe and is not compared. Prints which path each case took and the
-instructions of the game's function in the built exe (main's: patch 226's
-createf) and of the patch's on the same inputs; Unicorn counts each iteration
-of a `rep movsd`, the game's and the patch's.
+manager calls, EBX ESI EDI EBP ESP. Identify temporary delegates by
+their lifetime on the stack, compare real addresses outside it and
+compare all 24 bytes passed to each manager. Measure instructions in the
+original and the patch on the same inputs.
 """
 import argparse
 import collections
@@ -60,7 +54,7 @@ SKELETON_INSTANCE, STATIC_INSTANCE = 0x9F0F24, 0x9F2B24          # +24h: 0x15A9C
 MODEL_VTABLES = (0x9F0E38, 0x9F0F90, 0x9F27A8, 0x9F27DC)          # +28h: render_model::get_locator
 TRIVIAL_MANAGER = 0xA0B3B0 | 1                                    # weapon_core::activate's functor's
 STUBS, OBJ, LOCATORS, RES, STACK = 0x2FF00000, 0x30000000, 0x31000000, 0x32000000, 0x37000000
-RETURN, MAIN_LOCATORS, MAIN_COMPACT, NOT_FOUND, MANAGER = (STUBS + i * 0x20 for i in range(5))
+RETURN, MAIN_LOCATORS, NOT_FOUND, MANAGER = (STUBS + i * 0x20 for i in range(4))
 SOLVER, INSTANCE, MODEL, OWN_VTABLE = OBJ, OBJ + 0x1000, OBJ + 0x8000, OBJ + 0x9000
 CHANNELS, FUNCTORS = OBJ + 0x10000, OBJ + 0x20000
 RECORD, HAND = 0x64, 0x33C
@@ -94,9 +88,9 @@ class Machine:
         # The game's own function in the built exe: its first instructions, then its body.
         emu.mem_write(MAIN_LOCATORS, b"\x81\xec\x94\x00\x00\x00\xe9" +
                       struct.pack("<i", SET_LOCATORS_BODY - (MAIN_LOCATORS + 11)))
-        emu.mem_write(MAIN_COMPACT, b"\x55\x8b\xec\x83\xec\x20\xe9" + struct.pack("<i", COMPACT_BODY - (MAIN_COMPACT + 11)))
         assert not built or bytes(emu.mem_read(SET_LOCATORS, 1)) == b"\xe9", "the built exe has no hook at 0x392AE0"
-        assert not built or bytes(emu.mem_read(COMPACT, 1)) == b"\xe9", "the built exe has no hook at 0x391E10"
+        for entry in (SUBSCRIBE, UNSUBSCRIBE, COMPACT):
+            assert not built or bytes(emu.mem_read(entry, 1)) == b"\xe9", f"missing hook at {entry:#x}"
         emu.hook_add(UC_HOOK_CODE, self.vsnprintf, begin=VSNPRINTF_S, end=VSNPRINTF_S)
         emu.hook_add(UC_HOOK_CODE, self.destroy, begin=RESOURCE_DESTROY, end=RESOURCE_DESTROY)
         emu.hook_add(UC_HOOK_CODE, self.manager, begin=MANAGER, end=MANAGER)
@@ -147,7 +141,13 @@ class Machine:
     def manager(self, emu, _address, _size, _data):      # a cloned function's manager (source, target, operation)
         sp = emu.reg_read(UC_X86_REG_ESP)
         source, target, operation = (self.read(sp + 4 + 4 * i) for i in range(3))
-        self.managed.append((source, target, operation))
+        def where(address):
+            if STACK <= address < STACK + 0x100000:
+                return "temporary", self.temporary.setdefault(address, len(self.temporary))
+            return address
+        assert operation in (0, 1, 2)
+        assert operation != 2 or source == target
+        self.managed.append((where(source), where(target), operation, bytes(emu.mem_read(source, 24))))
         if operation in (0, 1):
             emu.mem_write(target, bytes(emu.mem_read(source, 24)))
         self.ret(emu, sp)
@@ -161,6 +161,7 @@ class Machine:
             self.emu.reg_write(reg, value)
         self.emu.reg_write(UC_X86_REG_ESP, sp)
         self.steps = self.bodies = self.compactions = 0
+        self.temporary = {}
         self.emu.emu_start(at, RETURN, count=10_000_000)
         assert self.emu.reg_read(UC_X86_REG_EIP) == RETURN, "did not return"
         return tuple(self.emu.reg_read(r) for r in KEPT)
@@ -369,7 +370,8 @@ def check_compaction(original, built, rng):
                 regs = [m.call(COMPACT, (CHANNELS,)) for m in sets.machines]
             assert original.compactions == built.compactions
             if built.compactions:
-                paths["game" if built.bodies else "patch"] += 1
+                assert not built.bodies, "reached the retired compactor"
+                paths["patch"] += 1
             a, b = (sets.state(m, r) for m, r in zip(sets.machines, regs))
             if a != b:
                 diff = [hex(i) for i in range(len(a[0])) if a[0][i] != b[0][i]][:8]
@@ -379,7 +381,7 @@ def check_compaction(original, built, rng):
         paths["functions cloned"] += sum(1 for c in original.managed if c[2] == 0)
     players = [player_channels(original, built, rng, sizes) for sizes in ((4, 0), (9, 3), (12, 8))]
     bad += [("a player's channels", line) for same, line in players if not same]
-    # a cursor past the buffer, before it, off four bytes: the game's function
+    # A full rebuild must work even when the previous cursor was stale.
     for cursor in (0xA04, -4, 0x1FE):
         sets = Channels((original, built), rng)
         for i in range(8):
@@ -387,13 +389,22 @@ def check_compaction(original, built, rng):
         for m in sets.machines:
             m.word(CHANNELS + 0xE10C, CHANNELS + 0xE118 + cursor)
         regs = [m.call(COMPACT, (CHANNELS,)) for m in sets.machines]
-        if sets.state(original, regs[0]) != sets.state(built, regs[1]) or not built.bodies:
+        if sets.state(original, regs[0]) != sets.state(built, regs[1]) or built.bodies:
             bad.append(("cursor", cursor))
-    ok = not bad and all(paths[k] > 0 for k in ("game", "resources destroyed", "functions cloned"))
-    print(f"  {'ok' if ok else 'FAIL'}  compact_callbacks: 400 channel sets, {len(bad)} differ; "
-          f"{paths['patch']} compactions on the patch's path, {paths['game']} "
-          f"on the game's (a cloned function, a cursor outside the buffer); {paths['resources destroyed']} resources "
-          f"destroyed, {paths['functions cloned']} function clones, in the same order")
+    # No room for a new channel, nor for a new listener on an existing
+    # channel. Neither failure may publish a partial entry or take a ref.
+    sets = Channels((built,), rng)
+    for i in range(45):
+        sets.subscribe("shoot", "trivial", 200 + i, 0, 0, i)
+    assert 0 < 0xA00 - sets.used() < 0x38
+    before = bytes(built.emu.mem_read(CHANNELS, 0x10000)), built.read(RES + 0xDC)
+    for name in ("shoot", "jump"):
+        sets.subscribe(name, "trivial", 700, RES, 0, 700)
+        assert before == (bytes(built.emu.mem_read(CHANNELS, 0x10000)), built.read(RES + 0xDC))
+    ok = not bad and all(paths[k] > 0 for k in ("patch", "resources destroyed", "functions cloned"))
+    print(f"  {'ok' if ok else 'FAIL'}  animation subscriptions: 400 channel sets, {len(bad)} differ, "
+          f"{paths['patch']} compactions, {paths['resources destroyed']} resources "
+          f"destroyed, {paths['functions cloned']} function clones in the same order, capacity checked")
     for _, line in players:
         print(line)
     for b in bad[:5]:
@@ -406,22 +417,19 @@ def player_channels(original, built, rng, sizes):
     "shell_extraction" (0x2E2D2D) disabled, the others kept (some added to their channel later). The original's
     compaction and the built one's own and the patch's on the same channels; their instructions."""
     channels, later = sizes
-    runs = []
-    for at in (MAIN_COMPACT, COMPACT):
-        sets = Channels((original, built), rng)
-        names = [n for n in CHANNEL_NAMES if n != "shell_extraction"][:channels - 1]
-        for i, name in enumerate(names + names[:later]):
-            sets.subscribe(name, "trivial", 0x40000000 + i, 0, 0, i)
-        sets.subscribe("shell_extraction", "trivial", 0x41000000, 0, 0, 99)
-        sets.depth(1)
-        sets.unsubscribe("shell_extraction", 0x41000000)        # disabled; inside a dispatch, not compacted
-        sets.depth(0)
-        regs = (original.call(COMPACT, (CHANNELS,)), built.call(at, (CHANNELS,)))
-        runs.append((built.steps, sets.state(original, regs[0]) == sets.state(built, regs[1])))
-    (main, same_main), (mine, same) = runs
-    return same_main and same, (f"        a player's {channels} channels, {channels + later} subscriptions, "
-                                f"weapon_core::activate's disabled: {main} instructions in the game's compaction, "
-                                f"{mine} in the patch's")
+    sets = Channels((original, built), rng)
+    names = [name for name in CHANNEL_NAMES if name != "shell_extraction"][:channels - 1]
+    for i, name in enumerate(names + names[:later]):
+        sets.subscribe(name, "trivial", 0x40000000 + i, 0, 0, i)
+    sets.subscribe("shell_extraction", "trivial", 0x41000000, 0, 0, 99)
+    sets.depth(1)
+    sets.unsubscribe("shell_extraction", 0x41000000)
+    sets.depth(0)
+    regs = (original.call(COMPACT, (CHANNELS,)), built.call(COMPACT, (CHANNELS,)))
+    same = sets.state(original, regs[0]) == sets.state(built, regs[1])
+    return same, (f"        a player's {channels} channels, {channels + later} subscriptions, "
+                  f"weapon_core::activate disabled, {original.steps} instructions in the game and "
+                  f"{built.steps} in Rust")
 
 
 def main():

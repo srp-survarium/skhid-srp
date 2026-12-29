@@ -428,6 +428,11 @@ impl ItemId {
 pub struct MatchId(u32);
 
 impl MatchId {
+    #[cfg(test)]
+    pub(crate) fn for_test(id: u32) -> Self {
+        Self(id)
+    }
+
     /// Its value, for the log.
     pub fn get(self) -> u32 {
         self.0
@@ -464,6 +469,13 @@ impl WorldKey {
 /// A model's skeleton, kept between hooks (a cache's key).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SkeletonId(u32);
+
+#[cfg(test)]
+impl SkeletonId {
+    pub(in crate::vostok) fn for_test(id: u32) -> Self {
+        Self(id)
+    }
+}
 
 /// A body in the physics world (a hit model's), kept between hooks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

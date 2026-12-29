@@ -500,8 +500,8 @@ engine_dxgi_device_get_adapter	IDXGIDevice+0x1c	-	unsigned int engine_dxgi_devic
 engine_adapter3_query_video_memory_info	IDXGIAdapter3+0x38	-	unsigned int engine_adapter3_query_video_memory_info(void *adapter, unsigned int node, unsigned int group, void *info)	com	
 engine_dxgi_release	IUnknown+0x8	-	unsigned int engine_dxgi_release(void *object)	com	
 engine_dxgi_get_parent	IDXGIObject+0x18	-	unsigned int engine_dxgi_get_parent(struct swap_chain *object, const void *iid, void **parent)	com	
-engine_item_weight_driver	survarium::item+0x8c	ECX:item ESP+4:out ESP+8:index	unsigned int *engine_item_weight_driver(struct item *item, unsigned int *out, unsigned int index)	virtual	
-engine_item_time_driver	survarium::item+0x90	ECX:item ESP+4:out ESP+8:index	unsigned int *engine_item_time_driver(struct item *item, unsigned int *out, unsigned int index)	virtual	
+engine_item_time_driver	survarium::item+0x8c	ECX:item ESP+4:out ESP+8:index	unsigned int *engine_item_time_driver(struct item *item, unsigned int *out, unsigned int index)	virtual
+engine_item_weight_driver	survarium::item+0x90	ECX:item ESP+4:out ESP+8:index	unsigned int *engine_item_weight_driver(struct item *item, unsigned int *out, unsigned int index)	virtual
 engine_player_remove_models	0x1f24c0	ECX:player	void engine_player_remove_models(struct player *player)	thiscall	
 engine_append_model_material	0x24fe0	ESP+4:receiver ESP+8:model ESP+12:material ESP+16:index	void engine_append_model_material(struct scene_renderer *renderer, struct scene_model_ref *model, struct model_material_slot *material, unsigned int pass)	thunk	
 engine_assign_item_record	0x270390	EDI:destination EAX:source	struct item_record *engine_assign_item_record(struct item_record *destination, const struct item_record *source)	thunk	
@@ -826,3 +826,11 @@ engine_animation_resolve	0x395690	ECX:tree ESP+4:animation	void engine_animation
 engine_listeners_end	0x391db0	EAX:channel	void engine_listeners_end(unsigned int channel)	thunk	
 engine_tree_end	0x39ed10	ESP+4:tree	void engine_tree_end(struct n_ary_tree *tree)	stdcall	
 engine_resolve_clip	0x395d70	EAX:resolver ESP+4:out ESP+8:id	void *engine_resolve_clip(struct event_functor *resolver, void *out, unsigned int id)	thunk	
+engine_ask_time_driver	-	-	float engine_ask_time_driver(void *object, float length, float seconds, unsigned int since, unsigned int now, unsigned int to, float speed)	method
+engine_ask_weight_driver	-	-	float engine_ask_weight_driver(void *object, unsigned int now)	method
+engine_listener_copy	0x28f040	ESI:destination ECX:source	void engine_listener_copy(struct event_functor *destination, struct event_functor *source)	thunk
+engine_listener_move	0x1ee910	EAX:destination EDI:source	void engine_listener_move(struct event_functor *destination, struct event_functor *source)	thunk
+engine_listener_clear	0x011140	ESI:event	void engine_listener_clear(struct event_functor *event)	thunk
+engine_animation_compact	0x391e10	ESP+4:channels	void engine_animation_compact(struct event_channels *channels)	stdcall
+engine_animation_invoke	0x10e2a0	EAX:function ESP+4:object	unsigned int engine_animation_invoke(struct event_functor *function, struct animation_callback_params *object)	thunk
+engine_animation_rank	0x10e2a0	EAX:function ESP+4:object	unsigned char engine_animation_rank(struct event_functor *function, unsigned int object)	thunk

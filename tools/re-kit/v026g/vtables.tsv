@@ -323,8 +323,8 @@ vtable	slot	va	class	base	basis
 0x00a0437c	0x3c	0x003007e0	survarium::victory_item	survarium::usable_object	observed: use_initialize: the user node linked into +30h..+34h (+28h counted), node +4 the usable, +8 the second argument, then the player's set_new_active_item (+108h vfn +4) with the battery: the battery pending
 0x00a0437c	0x40	0x002f85b0	survarium::victory_item	survarium::usable_object	observed: the use's end (usable_object::use_finalize): node +4..+24h zeroed, unlinked; the pending object left as it is
 0x009de2cc	0x10	0x0003ab50	vostok::collision::collision_object	vostok::collision::object	observed: grass_patch::init_collision makes it (0x1CC434, its patch at +24h, its box instance at +30h); cuboid_object::query calls +10h (0x3CA1A)
-0x00a04174	0x8c	0x002e4300	survarium::weapon	survarium::item	observed: the held object's weight driver n (out, n; ret 8): base_player's resolver 0x2D7D24 calls [held]+8Ch with role - 1 for resolve_links; n 0 the core's user (+278h->+4Ch), 1 the gun and 0x2E3840, 2 the gun and 0x2E3900, 3 and up the core + 18h x (n + 1) and 0x340BC0
-0x00a04174	0x90	0x002e4380	survarium::weapon	survarium::item	observed: the held object's time driver (out, n; ret 8): base_player's resolver 0x2D7D64 calls [held]+90h; the gun and 0x2E39B0
+0x00a04174	0x8c	0x002e4300	survarium::weapon	survarium::item	observed: the held object's time driver n (out, n; ret 8): base_player's resolver 0x2D7D24 calls [held]+8Ch with role - 1 for resolve_links; n 0 the core's user (+278h->+4Ch), 1 the gun and 0x2E3840, 2 the gun and 0x2E3900, 3 and up the core + 18h x (n + 1) and 0x340BC0
+0x00a04174	0x90	0x002e4380	survarium::weapon	survarium::item	observed: the held object's weight driver (out, n; ret 8): base_player's resolver 0x2D7D64 calls [held]+90h; the gun and 0x2E39B0
 0x009de06c	0x34	0x00301ca0	vostok::collision::box_geometry_instance	vostok::collision::geometry_instance	observed: RTTI (the locator at -4 names vostok::collision::box_geometry_instance); cuboid_test, answers 1 (ret 4): a grass patch's collision_object +30h (grass_patch::init_collision 0x1CC434)
 0x009de16c	0x34	0x00301ca0	vostok::collision::sphere_geometry_instance	vostok::collision::geometry_instance	observed: RTTI (the locator at -4 names vostok::collision::sphere_geometry_instance); cuboid_test, answers 1 (ret 4)
 0x00a09eb4	0x08	0x00283d10	survarium::lobby_camera	vostok::input::handler	observed: on_mouse_key_action: asks the lobby menu's is_mouse_over_ui (0x225220, root.get_mouse_over on two movies) and answers 0, so every button goes on to the lobby menu's handler
@@ -918,3 +918,10 @@ vtable	slot	va	class	base	basis
 0x00a0b5e4	0x0c	0x002974c0	survarium::first_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; its presenters from what a game kept, or cleared without
 0x00a0b620	0x0c	0x002976f0	survarium::third_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; its presenters from what a game kept, or cleared without
 0x00a187d0	0x0c	0x0033ffd0	survarium::player_game_core_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; handed on to the presenter in it (+4)
+0x00a245ec	0x00	0x003a6c50	vostok::animation::mixing::time_shifter	vostok::animation::mixing::n_ary_tree_visitor	observed: 0x3A6CC8, operation
+0x00a245ec	0x04	0x003a6c50	vostok::animation::mixing::time_shifter	vostok::animation::mixing::n_ary_tree_visitor	observed: 0x3A6CC8, operation
+0x00a245ec	0x08	0x003a6c50	vostok::animation::mixing::time_shifter	vostok::animation::mixing::n_ary_tree_visitor	observed: 0x3A6CC8, operation
+0x00a245ec	0x0c	0x003a6c40	vostok::animation::mixing::time_shifter	vostok::animation::mixing::n_ary_tree_visitor	observed: 0x3A6CC8, speed
+0x00a245ec	0x10	0x00075af0	vostok::animation::mixing::time_shifter	vostok::animation::mixing::n_ary_tree_visitor	observed: 0x3A6CC8, weight, no action
+0x00a245ec	0x14	0x003a6c80	vostok::animation::mixing::time_shifter	vostok::animation::mixing::n_ary_tree_visitor	observed: 0x3A6CC8, transition
+0x00a245ec	0x18	0x003a6c80	vostok::animation::mixing::time_shifter	vostok::animation::mixing::n_ary_tree_visitor	observed: 0x3A6CC8, transition

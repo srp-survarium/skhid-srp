@@ -14,7 +14,7 @@ pub enum Moved<'a> {
 }
 
 impl Moved<'_> {
-    fn place(self) -> Vec3 {
+    pub fn place(self) -> Vec3 {
         match self {
             Self::Gathered(place) => place,
             Self::Since { clip, seconds, start } => clip.root().place(seconds * FRAMES_A_SECOND) - start,
@@ -23,6 +23,6 @@ impl Moved<'_> {
 }
 
 /// How far several clips have moved it together, each by its weight (0x3B2D20).
-pub fn together<'a>(clips: impl Iterator<Item = (Moved<'a>, f32)>) -> Vec3 {
-    clips.fold(Vec3::ZERO, |sum, (moved, weight)| sum + moved.place() * weight)
+pub fn together(clips: impl Iterator<Item = (Vec3, f32)>) -> Vec3 {
+    clips.fold(Vec3::ZERO, |sum, (moved, weight)| sum + moved * weight)
 }

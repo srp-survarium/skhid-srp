@@ -323,6 +323,8 @@ pub mod player_events;
 pub mod player_life;
 pub mod player_state;
 pub mod pose;
+pub mod lexemes;
+pub mod clip_cook;
 pub mod protection;
 pub mod duplet;
 mod artefact;

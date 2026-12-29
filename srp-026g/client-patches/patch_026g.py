@@ -3212,7 +3212,7 @@ INSTALLS[0x3246C0] = (JUMP, "game_state_history_item::construct's last store: th
 
 # Patch 136 (the Rust patch animation_math, client_patch.md section 3.80): the
 # animation's sines, cosines and atan2 (calls of vostok::math's x87 functions
-# whose results are stored as floats at once) and its knot search.
+# whose results are stored as floats at once). Patches 560 and 561 now sample the knots.
 # Patch 299 (quaternion_angles' code hook, quaternion_angles_026g.asm): quaternion(float3 angles)'s
 # six sines and cosines, patch 136's floats two angles at a time.
 INSTALLS[0xED2E0] = (ENTRY, "quaternion::quaternion(float3 angles): quaternion_half_angles, the game's halves, "
@@ -3222,10 +3222,6 @@ INSTALLS[0x742B5] = (CALLEE, "quaternion::quaternion(axis, angle)'s cos: animati
 INSTALLS[0x298664] = (CALLEE, "correct_fingers' set_weapon_model 0x390620 (stdcall, the corrector, the instance, the "
                               "view; `ret 0Ch`) at a change of view: attachments (Rust `call` hook), the function, "
                               "then a grip's finger sets", None, None)
-INSTALLS[0x3B31A0] = (JUMP, "evaluate_frame: select interval zero for a two-knot channel, then its cubic at "
-                            "0x3B31BE, otherwise the domain search at 0x3B31A6", None, None)
-INSTALLS[0x3B3340] = (ENTRY, "time_channel::domain: animation_math_domain, the same search without a division "
-                             "per step", None, None)
 
 # Patch 360 (the Rust patch model_sort, README "renderer::sort_models in the same order"): the two calls of
 # renderer::sort_models (stdcall, the list, the stage, the LOD flag; `ret 0Ch`)
@@ -3325,12 +3321,9 @@ INSTALLS[0x660D8] = (JUMP, "ogg_utils::decompress: continue from a matching init
 # Patch 226 (the Rust patch locator_names, client_patch.md section 3.118): the IK solver's locator names
 INSTALLS[0x20B410] = (ENTRY, "fixed_string<32>::createf: locator_names_createf, \"%s\" and text without vsnprintf, "
                              "any other format the original's", None, None)
-# Patch 408 (the Rust patch weapon_activate's code hooks, weapon_activate_026g.asm): a held weapon's activation
+# Patch 408 (the Rust patch weapon_activate's locator hook, weapon_activate_026g.asm): a held weapon's activation
 INSTALLS[0x392AE0] = (ENTRY, "hand_to_weapon_ik_solver::set_weapon_locators: weapon_activate_locators, one scan of "
                              "render_model's locators a hand, the same records; any other model the original's",
-                      None, None)
-INSTALLS[0x391E10] = (ENTRY, "the event channels' compact_callbacks: weapon_activate_compact, the same records from "
-                             "one copy of the buffer; a cloned function or a cursor outside the buffer the original's",
                       None, None)
 # Patch 387, the signed output loop in ov_read_filter.
 INSTALLS[0x403BD2] = (JUMP, "ov_read_filter: pack signed 16-bit mono and stereo samples with SSE2", None, None)

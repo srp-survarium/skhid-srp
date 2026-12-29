@@ -2824,7 +2824,10 @@ va	status	ref_021d	name
 0x003a0fe0	inferred-medium		vostok::animation::mixing::n_ary_tree::call_callbacks [descriptive]
 0x003a1690	inferred-medium		vostok::animation::mixing::n_ary_tree::tick_events
 0x003a19f0	inferred-high	0x00255304	vostok::animation::mixing::n_ary_tree::tick
+0x003a1ba0	inferred-high		vostok::animation::mixing::n_ary_tree::sort_event_queue [descriptive]
 0x003a1e40	inferred-medium		vostok::animation::mixing::n_ary_tree::remove_ended_animations
+0x003a2220	inferred-high		vostok::animation::mixing::n_ary_tree::finish_sort_event_queue [descriptive]
+0x003a2290	inferred-high		vostok::animation::mixing::n_ary_tree::event_lower_bound [descriptive]
 0x003a2790	inferred-medium	0x00255899	vostok::animation::mixing::n_ary_tree_transition_tree_constructor::add_animation_node
 0x003a28d0	inferred-medium	0x002559ba	vostok::animation::mixing::n_ary_tree_transition_tree_constructor::new_time_scale
 0x003a2ce0	inferred-medium	0x00255cad	vostok::animation::mixing::n_ary_tree_transition_tree_constructor::new_animation
@@ -2848,9 +2851,9 @@ va	status	ref_021d	name
 0x003a69c0	inferred-medium	0x00258729	vostok::animation::mixing::n_ary_tree_n_ary_operation_node::fixup
 0x003a6b70	inferred-medium	0x00258895	vostok::animation::mixing::n_ary_tree::fixup_impl
 0x003a80b0	inferred-medium	0x00259b11	vostok::animation::engineAnimEvaluate
-0x003a84a0	inferred-medium	0x0024ca39	vostok::animation::event_channel::create_in_place_internals
+0x003a84a0	inferred-high	0x0024ca39	vostok::animation::event_channel::create_in_place_internals
 0x003a85c0	inferred-medium	0x0024cab9	vostok::animation::animation_event_channels::get_channel_id
-0x003a8620	inferred-medium	0x0024caf9	vostok::animation::animation_event_channels::create_in_place_internals
+0x003a8620	inferred-high	0x0024caf9	vostok::animation::animation_event_channels::create_in_place_internals
 0x003aaa40	inferred-medium	0x0025a47b	boost::detail::function::functor_manager<boost::_bi::bind_t<void,void (__cdecl*)(vostok::resources::queries_result &,vostok::resources::query_result_for_cook *),boost::_bi::list2<boost::arg<1>,boost::_bi::value<vostok::resources::query_result_for_cook *> > > >::manager
 0x003aaed0	inferred-medium	0x0025a71f	vostok::animation::make_interpolator
 0x003aafc0	inferred-medium	0x0025a7ae	vostok::animation::skeleton_animation_scene_cook::on_animation_loaded
@@ -3981,10 +3984,10 @@ va	status	ref_021d	name
 0x001191a0	inferred-medium		vostok::intrusive_ptr<vostok::render::res_texture>::release [descriptive]
 0x003a1830	inferred-medium		vostok::animation::mixing::n_ary_tree::emit_lexeme_ended_events [descriptive]
 0x002d7d90	inferred-high		survarium::base_player::resolve_animated_object [descriptive]
-0x002d7d00	inferred-high		survarium::base_player::resolve_weight_driver [descriptive]
-0x002d7d40	inferred-high		survarium::base_player::resolve_time_driver [descriptive]
-0x002e4300	inferred-high		survarium::weapon::weight_driver [descriptive]
-0x002e4380	inferred-high		survarium::weapon::time_driver [descriptive]
+0x002d7d00	inferred-high		survarium::base_player::resolve_time_driver [descriptive]
+0x002d7d40	inferred-high		survarium::base_player::resolve_weight_driver [descriptive]
+0x002e4300	inferred-high		survarium::weapon::time_driver [descriptive]
+0x002e4380	inferred-high		survarium::weapon::weight_driver [descriptive]
 0x00367890	inferred-high	0x0023382c	vostok::particle::initNoise
 0x003678f0	inferred-high	0x00233877	vostok::particle::noise1
 0x003679a0	inferred-high	0x002338bf	vostok::particle::fractalsum1
@@ -4208,3 +4211,41 @@ va	status	ref_021d	name
 0x002976f0	inferred-high		survarium::third_person_game_effects_presenter::deserialize
 0x0033ffb0	inferred-high		survarium::player_game_core_game_effects_presenter::clear
 0x0039ed10	inferred-high		vostok::animation::mixing::n_ary_tree::~n_ary_tree
+0x003b1880	inferred-high		vostok::animation::mixing::n_ary_tree_event_iterator::less [descriptive]
+0x003b1720	inferred-high		vostok::animation::mixing::n_ary_tree_event::less [descriptive]
+0x0039c5f0	inferred-high		vostok::animation::mixing::n_ary_tree_animation_node_comparer::compare [descriptive]
+0x003a15d0	inferred-high		vostok::animation::mixing::n_ary_tree::computed_time_scale [descriptive]
+0x0039eb40	inferred-high		vostok::animation::mixing::n_ary_tree::heard_event::heard_event [descriptive]
+0x003a02d0	inferred-high		vostok::animation::mixing::n_ary_tree::remove_animation [descriptive]
+0x003b3b40	inferred-high		vostok::animation::mixing::n_ary_tree_destroyer::visit_animation_node [descriptive]
+0x003b3820	inferred-high		vostok::animation::mixing::n_ary_tree_animation_time_calculator::computed_time [descriptive]
+0x003b38a0	inferred-high		vostok::animation::mixing::n_ary_tree_animation_time_calculator::visit_steady_time_scale [descriptive]
+0x003b3900	inferred-high		vostok::animation::mixing::n_ary_tree_animation_time_calculator::visit_time_scale_transition [descriptive]
+0x003b6b20	inferred-high		vostok::animation::mixing::n_ary_tree_weight_transition_end_time_calculator::visit_steady_weight [descriptive]
+0x003b6b30	inferred-high		vostok::animation::mixing::n_ary_tree_weight_event_iterator::n_ary_tree_weight_event_iterator [descriptive]
+0x00397960	inferred-high		vostok::animation::fermi_interpolator::interpolated_value [descriptive]
+0x0039ebd0	inferred-high		vostok::animation::animation_callback_params::animation_callback_params
+0x000ef8a0	inferred-high		vostok::math::is_relatively_similar [descriptive]
+0x003b7050	inferred-high		vostok::animation::bone_names::initialize [descriptive]
+0x003b7090	inferred-high		vostok::animation::bone_names::create_in_place [descriptive]
+0x0039ec60	inferred-high		vostok::animation::mixing::n_ary_tree::n_ary_tree
+0x0039c4f0	inferred-high		vostok::animation::mixing::n_ary_tree_animation_node_comparer::compare_intervals [descriptive]
+0x003a1bf0	inferred-high		vostok::animation::mixing::n_ary_tree::forget_object [descriptive]
+0x003a20b0	inferred-high		vostok::animation::mixing::animation_state::assign [descriptive]
+0x003a2110	inferred-high		vostok::animation::mixing::animation_state::assign_movement [descriptive]
+0x003a2190	inferred-high		vostok::animation::mixing::n_ary_tree::partition_event_queue [descriptive]
+0x003b3bc0	inferred-high		vostok::animation::mixing::n_ary_tree_destroyer::visit_operands [descriptive]
+0x0039c4a0	inferred-high		vostok::animation::mixing::n_ary_tree::find_matching_animation [descriptive]
+0x003a86c0	inferred-high		vostok::animation::animation_event_channels::find [descriptive]
+0x003a22f0	inferred-high		vostok::animation::mixing::n_ary_tree::event_pivot [descriptive]
+0x003a2390	inferred-high		vostok::animation::mixing::n_ary_tree::partition_around_event [descriptive]
+0x003a2430	inferred-high		vostok::animation::mixing::n_ary_tree::insert_events [descriptive]
+0x003a24c0	inferred-high		vostok::animation::mixing::n_ary_tree::heap_sort_events [descriptive]
+0x00391be0	inferred-high		vostok::animation::animation_player::reset
+0x00392370	inferred-high		vostok::animation::animation_player::tree_actual_time
+0x003923c0	inferred-high		vostok::animation::animation_player::has_animations
+0x003a6c40	inferred-high		vostok::animation::mixing::time_shifter::visit_time_scale [descriptive]
+0x003a6c50	inferred-high		vostok::animation::mixing::time_shifter::visit_operation [descriptive]
+0x003a6c80	inferred-high		vostok::animation::mixing::time_shifter::visit_transition [descriptive]
+0x00390dc0	inferred-high		vostok::animation::animation_player::subscription::subscription [descriptive]
+0x001ee910	inferred-high		boost::function_base::move_from [descriptive]

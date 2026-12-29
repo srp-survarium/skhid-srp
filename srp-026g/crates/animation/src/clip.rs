@@ -4,6 +4,7 @@ use engine_math::Vec3;
 
 /// A clip's time is in frames; the engine asks in seconds.
 pub const FRAMES_A_SECOND: f32 = 30.0;
+pub const SECONDS_A_FRAME: f32 = 1.0 / FRAMES_A_SECOND;
 
 /// A bone of a clip has nine channels: its place, its turn (Euler angles) and its scale.
 const CHANNELS: usize = 9;
@@ -13,16 +14,25 @@ const CHANNEL_WORDS: usize = 2;
 const TRACK_WORDS: usize = 18;
 const TRACK_BONE: usize = 17;
 
-/// Where the clip's tracks start, in bytes from its first; where its bones' channels start; whether it moves its object.
+/// Where the clip's tracks start, in bytes from its first; how many lists of marks it has, and where they are from this
+/// word on; where its bones' channels start; whether it moves its object.
 const TRACKS: usize = 0;
+const LISTS: usize = 2;
 const BONES: usize = 5;
 const KIND: usize = 6;
 
-/// A clip as the game's cook makes it, its bytes as words. An offset past its end is a broken clip: a panic.
+/// A list of marks: 2Ch bytes, its name first; how many marks, where they are from that word on, and what they are.
+const LIST_WORDS: usize = 11;
+const MARKS: usize = 8;
+
+/// Only the headers and curves are whole words. Mark lists end on arbitrary
+/// byte boundaries, even when the last mark is the last byte of the resource.
 #[derive(Clone, Copy, Debug)]
 pub struct Clip<'a> {
-    words: &'a [u32],
+    bytes: &'a [u8],
 }
+
+type Word = [u8; 4];
 
 /// What a clip does with its object's place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,18 +44,22 @@ pub enum Kind {
 }
 
 impl<'a> Clip<'a> {
-    pub fn new(words: &'a [u32]) -> Self {
-        Self { words }
+    pub fn new(bytes: &'a [u8]) -> Self {
+        Self { bytes }
+    }
+
+    fn word(self, at: usize) -> u32 {
+        u32::from_le_bytes(self.bytes.as_chunks::<4>().0[at])
     }
 
     pub fn kind(self) -> Kind {
-        if self.words[KIND] == 0 { Kind::Moves } else { Kind::Stays }
+        if self.word(KIND) == 0 { Kind::Moves } else { Kind::Stays }
     }
 
     /// The channels of what the skeleton's bone `track` is in this clip.
     pub fn bone(self, track: u32) -> Bone<'a> {
-        let record = self.words[TRACKS] as usize / 4 + track as usize * TRACK_WORDS;
-        self.channels(self.words[record + TRACK_BONE] as usize)
+        let record = self.word(TRACKS) as usize / 4 + track as usize * TRACK_WORDS;
+        self.channels(self.word(record + TRACK_BONE) as usize)
     }
 
     /// The channels of the clip's first bone, which moves its object.
@@ -53,26 +67,60 @@ impl<'a> Clip<'a> {
         self.channels(0)
     }
 
+    /// How long it is, by the first of its channels.
+    pub fn seconds(self) -> f32 {
+        self.frames() * SECONDS_A_FRAME
+    }
+
+    fn frames(self) -> f32 {
+        let knots = self.root().channel(0).knots;
+        f32::from_le_bytes(knots[knots.len() - 1]) - f32::from_le_bytes(knots[0])
+    }
+
+    /// The kind byte of the closest mark on the named channel, when
+    /// that list contributed to the pending event.
+    pub fn domain(self, name: &[u8], lists: u8, seconds: f32) -> Option<u8> {
+        let (index, list) = self.marks().enumerate().find(|(_, list)| list.name() == name)?;
+        let bit = 1u8.checked_shl(index as u32)?;
+        if lists & bit == 0 {
+            return None;
+        }
+        list.nearest(seconds * FRAMES_A_SECOND, self.frames())
+    }
+
+    /// Its lists of marks, eight at most.
+    pub fn marks(self) -> impl Iterator<Item = Marks<'a>> {
+        let lists = LISTS + self.word(LISTS + 1) as usize / 4;
+        (0..self.word(LISTS) as usize).map(move |list| {
+            let head = lists + list * LIST_WORDS + MARKS;
+            let count = self.word(head) as usize;
+            let first = head * 4 + self.word(head + 1) as usize;
+            let (kinds, frames) = self.bytes[first..first + 5 * count].split_at(count);
+            let label = &self.bytes[(head - MARKS) * 4..head * 4];
+            Marks { label, kinds, frames: frames.as_chunks::<4>().0, named: self.word(head + 2) as i32 > 1 }
+        })
+    }
+
     fn channels(self, bone: usize) -> Bone<'a> {
-        let first = self.words[BONES] as usize / 4 + bone * CHANNELS * CHANNEL_WORDS;
-        Bone { clip: self.words, first }
+        let first = self.word(BONES) as usize / 4 + bone * CHANNELS * CHANNEL_WORDS;
+        Bone { clip: self.bytes.as_chunks::<4>().0, first }
     }
 }
 
 /// One bone's nine channels.
 #[derive(Clone, Copy, Debug)]
 pub struct Bone<'a> {
-    clip: &'a [u32],
+    clip: &'a [Word],
     first: usize,
 }
 
 impl<'a> Bone<'a> {
     fn channel(self, index: usize) -> Channel<'a> {
         let head = self.first + index * CHANNEL_WORDS;
-        let count = self.clip[head] as usize;
-        let memory = head + self.clip[head + 1] as usize / 4;
+        let count = u32::from_le_bytes(self.clip[head]) as usize;
+        let memory = head + u32::from_le_bytes(self.clip[head + 1]) as usize / 4;
         let (cubics, knots) = self.clip[memory..memory + 5 * count].split_at(4 * count);
-        Channel { cubics, knots }
+        Channel { cubics: cubics.as_chunks::<4>().0, knots }
     }
 
     fn three(self, first: usize, frame: f32) -> Vec3 {
@@ -94,11 +142,58 @@ impl<'a> Bone<'a> {
     }
 }
 
+/// Moments of a clip that somebody may wait for: footsteps, the parts of a reload.
+#[derive(Clone, Copy, Debug)]
+pub struct Marks<'a> {
+    label: &'a [u8],
+    kinds: &'a [u8],
+    frames: &'a [Word],
+    /// The list is told by its name alone.
+    named: bool,
+}
+
+impl<'a> Marks<'a> {
+    /// What a mark is when its list's name says it all.
+    pub const NONE: u8 = 0xFF;
+
+    /// One packed byte per mark precedes the frames, which may be unaligned.
+    pub fn frames(self) -> impl Iterator<Item = f32> + 'a {
+        self.frames.iter().copied().map(f32::from_le_bytes)
+    }
+
+    fn name(self) -> &'a [u8] {
+        &self.label[..self.label.iter().position(|&b| b == 0).unwrap_or(self.label.len())]
+    }
+
+    /// 0x3A1310. The keys on either side of the wrap are neighbours.
+    /// Ties belong to the preceding key. Dispatch uses the stored kind
+    /// even when the name alone is enough for the scheduling iterator.
+    fn nearest(self, frame: f32, period: f32) -> Option<u8> {
+        let count = self.frames.len();
+        if count == 0 {
+            return None;
+        }
+        let at = self.frames.partition_point(|&key| f32::from_le_bytes(key) < frame);
+        let hi = if at == count { 0 } else { at };
+        let lo = if hi == 0 { count - 1 } else { hi - 1 };
+        let lower = f32::from_le_bytes(self.frames[lo]);
+        let upper = f32::from_le_bytes(self.frames[hi]);
+        let lower = if frame >= lower { lower } else { lower - period };
+        let upper = if upper >= frame { upper } else { upper + period };
+        let frame = if upper > frame { frame } else { upper };
+        Some(self.kinds[if frame - lower > upper - frame { hi } else { lo }])
+    }
+
+    pub fn mark(self, at: usize) -> u8 {
+        if self.named { Self::NONE } else { self.kinds[at] }
+    }
+}
+
 /// One number over the clip's time: at each knot a cubic (its constant first) that holds until the next.
 #[derive(Clone, Copy, Debug)]
 pub struct Channel<'a> {
-    cubics: &'a [u32],
-    knots: &'a [u32],
+    cubics: &'a [[Word; 4]],
+    knots: &'a [Word],
 }
 
 impl Channel<'_> {
@@ -106,23 +201,85 @@ impl Channel<'_> {
     /// cubic itself is asked at the frame as it is, so past the last knot it goes on.
     pub fn at(self, frame: f32) -> f32 {
         let from = self.span(frame);
-        let cubic: [f32; 4] = core::array::from_fn(|power| f32::from_bits(self.cubics[from * 4 + power]));
-        let into = frame - f32::from_bits(self.knots[from]);
+        let cubic = self.cubics[from].map(f32::from_le_bytes);
+        let into = frame - f32::from_le_bytes(self.knots[from]);
         ((cubic[3] * into + cubic[2]) * into + cubic[1]) * into + cubic[0]
     }
 
     /// The first knot whose span has the frame (`time_channel::domain` 0x3B3340).
     fn span(self, frame: f32) -> usize {
-        let knot = |at: usize| f32::from_bits(self.knots[at]);
-        let last = knot(self.knots.len() - 1);
-        let within = if frame <= knot(0) {
-            knot(0)
-        } else if frame <= last {
-            frame
-        } else {
-            last
-        };
-        // the knots go up, so the first span that ends at the frame or after it is the one
-        self.knots[1..].iter().position(|&end| within <= f32::from_bits(end)).expect("a clip's knots go up")
+        let [first, ends @ .., last] = self.knots else { panic!("a channel needs at least two knots") };
+        // Most channels have a single span. The last knot has no cubic
+        // of its own. Equality at a boundary belongs to the earlier span.
+        if ends.is_empty() {
+            assert!(f32::from_le_bytes(*first) <= f32::from_le_bytes(*last), "a clip's knots go up");
+            return 0;
+        }
+        let last = f32::from_le_bytes(*last);
+        let within = if frame <= last { frame } else { last };
+        ends.partition_point(|&end| f32::from_le_bytes(end) < within)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec;
+
+    use super::*;
+
+    #[test]
+    fn sample_extrapolates_the_boundary_cubic_at_the_original_time() {
+        let cubics = [[1., 2., 0., 0.], [10., 0., 1., 0.]].map(|c| c.map(f32::to_le_bytes));
+        let knots = [2., 5., 8.].map(f32::to_le_bytes);
+        let channel = Channel { cubics: &cubics, knots: &knots };
+        assert_eq!(channel.at(-1.), -5.);
+        assert_eq!(channel.at(5.), 7.);
+        assert_eq!(channel.at(6.), 11.);
+        assert_eq!(channel.at(10.), 35.);
+    }
+
+    #[test]
+    fn span_picks_the_first_inclusive_end_even_at_repeated_knots() {
+        for count in [2, 3, 4, 17, 100, 945] {
+            let knots: alloc::vec::Vec<_> = (0..count).map(|i| ((i / 3) as f32).to_le_bytes()).collect();
+            let channel = Channel { cubics: &[], knots: &knots };
+            for step in -2..2 * count as i32 {
+                let frame = step as f32 * 0.5;
+                let within = frame.min(f32::from_le_bytes(knots[count - 1]));
+                let expected = knots[1..].iter().position(|&end| f32::from_le_bytes(end) >= within).unwrap();
+                assert_eq!(channel.span(frame), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn nearest_mark_wraps_and_breaks_ties_towards_the_previous_key() {
+        let frames = [2., 4., 8.].map(f32::to_le_bytes);
+        let marks = Marks { label: b"feet\0padding", kinds: &[1, 2, 3], frames: &frames, named: true };
+        assert_eq!(marks.name(), b"feet");
+        assert_eq!(marks.mark(1), Marks::NONE);
+        for (frame, kind) in [(0., 3), (0.25, 1), (2., 1), (3., 1), (4., 2), (6.25, 3), (9., 3), (10., 3)] {
+            assert_eq!(marks.nearest(frame, 10.), Some(kind));
+        }
+    }
+
+    #[test]
+    fn final_event_frame_can_end_at_any_byte() {
+        for count in 1..=4 {
+            let first = 28 + 44;
+            let mut bytes = vec![0; first + 5 * count];
+            bytes[8..12].copy_from_slice(&1u32.to_le_bytes());
+            bytes[12..16].copy_from_slice(&20u32.to_le_bytes());
+            bytes[60..64].copy_from_slice(&(count as u32).to_le_bytes());
+            bytes[64..68].copy_from_slice(&12u32.to_le_bytes());
+            for i in 0..count {
+                bytes[first + i] = 3 + i as u8;
+                let start = first + count + i * 4;
+                bytes[start..start + 4].copy_from_slice(&(i as f32 + 0.5).to_le_bytes());
+            }
+            let marks = Clip::new(&bytes).marks().next().unwrap();
+            assert_eq!(marks.mark(count - 1), 2 + count as u8);
+            assert_eq!(marks.frames().last(), Some(count as f32 - 0.5));
+        }
     }
 }

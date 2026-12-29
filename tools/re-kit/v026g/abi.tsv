@@ -3218,7 +3218,7 @@ va	name	source	ret_cleanup	result
 0x000396c0	vostok::collision::loose_oct_tree::unmove_all	manual	0	void
 0x0003c4e0	vostok::buffer_vector<vostok::collision::object const *>::push_back	manual	4	void
 0x0003e300	vostok::math::segments_closer_than	manual	0	AL: two segments (the four ends: EAX, ECX, [esp+4], [esp+8]) come closer than xmm0 (squared, strict). Parallel (every cross component under 1e-5): the end tests; else the lines' closest points (0x3E0F0) farther than xmm0: 0; both parameters in (0, 1): 1; else four end-to-segment distances (two inline, two by 0x3E010) under xmm0 squared: 1, else 0
-0x0010e2a0	boost::function1<void,vostok::collision::object const &>::operator() [descriptive]	manual	4	void
+0x0010e2a0	boost::function1<void,vostok::collision::object const &>::operator() [descriptive]	manual	4	EAX: callback-defined result, full word for animation listeners at 0x3A0FE0, AL object rank at 0x39C662 and 0x39C670, unused for void invokers
 0x00058b70	vostok::math::transpose	manual	0	EAX = the result (the source transposed, built a row at a time through the stack); only XMM0 changed (the last 8 bytes written, upper half 0)
 0x000eea10	vostok::math::mul4x4	manual	0	EAX = the out matrix = EDX * ECX (4x4; each element ((l0 r0 + l1 r1) + l2 r2) + l3 r3); caller pops; XMM0..7 changed
 0x000ee040	vostok::math::float4x4::try_invert	manual	4	AL 1 with the inverse written to ESP+4 (4x3 invert, through a stack copy), else 0 with it left as it was; the source may be the result (set_w 0x149D8F)
@@ -3372,10 +3372,10 @@ va	name	source	ret_cleanup	result
 0x0003c5e0	vostok::collision::colliders::cuboid_object::intersects_aabb	manual	4	EAX: test_inexact of the box center - extents, center + extents (0x3C678)
 0x00395690	vostok::animation::animation_player::resolve_links	manual	4	none; binds the tree's holders (+80h from the role +84h), its nodes' posed object (+30h from +5Dh), weight and time drivers (+8h/+0Ch from +5Eh, +10h/+14h from +5Fh, FFh none) through the animation player's resolvers (+E0E0h, +E0A0h, +E0C0h), then its intervals' clips (+E080h), thresholds (+70h) and clip times (0x39FFD0); base_player::deserialize calls it only for a world read from the network (0x2DB866)
 0x002d7d90	survarium::base_player::resolve_animated_object	manual	4	EAX the player (ECX) for role 0, else its held object (+128h)
-0x002d7d00	survarium::base_player::resolve_weight_driver	manual	8	the functor at entry ESP+4: {0, 0} for role 0, else the held object's vtable +8Ch (role - 1)
-0x002d7d40	survarium::base_player::resolve_time_driver	manual	8	the functor at entry ESP+4: {0, 0} for role 0, else the held object's vtable +90h (role - 1)
-0x002e4300	survarium::weapon::weight_driver	manual	8	EAX the out pair (entry ESP+4) holding {object, method}
-0x002e4380	survarium::weapon::time_driver	manual	8	EAX the out pair (entry ESP+4) holding {object, method}
+0x002d7d00	survarium::base_player::resolve_time_driver	manual	8	the functor at entry ESP+4: {0, 0} for role 0, else the held object's vtable +8Ch (role - 1)
+0x002d7d40	survarium::base_player::resolve_weight_driver	manual	8	the functor at entry ESP+4: {0, 0} for role 0, else the held object's vtable +90h (role - 1)
+0x002e4300	survarium::weapon::time_driver	manual	8	EAX the out pair (entry ESP+4) holding {object, method}
+0x002e4380	survarium::weapon::weight_driver	manual	8	EAX the out pair (entry ESP+4) holding {object, method}
 0x001f24c0	survarium::player::remove_models_from_scene	manual	0	none; scene_renderer::remove_model (0x21F40) of the model's render reference (+F290h, +108h) from the player's world's scene ([+F474h]+4); the material (+F294h) and the material parameters stay (the destructor takes the material off, 0x1F2179). Callers: player remove (0x1F3680, vtable +24h with 1)
 0x002706f0	survarium::lobby_client::move_item	manual	8	none; 46 00 enqueued (0x379640, a tail jump) unless the client is in a match ([EAX+1E57A4h] not FFFFFFFFh: nothing sent): the kit id (u32), the moves' count (u8), each move by 0x26E3A0 (id u32, dict id u16, source u8, target u8, count u32, count in the inventory u32)
 0x00205bf0	vostok::type_to_int<survarium::profile_skin_cook_data> [descriptive]	manual	0	EAX: process-local variant type id of the combined skin request's user data (player_cook::on_config_loaded 0x2026D3, its vtable 0x9FD7F4)
@@ -4059,3 +4059,42 @@ va	name	source	ret_cleanup	result
 0x0039f750	vostok::animation::mixing::n_ary_tree::compute_bones_matrices	manual	20	none: a 4x4 against its object for each bone its readers read (0x3B2B40)
 0x0039f7a0	vostok::animation::mixing::n_ary_tree::compute_bones_local_matrices	manual	20	none: a 4x4 against its parent for each bone its readers read (0x3B2BF0)
 0x0039f7f0	vostok::animation::mixing::n_ary_tree::convert_to_object_matrices	manual	12	none: the matrices against their parents made matrices against the object (0x3B2C90); of the tree it only holds the clips
+0x003a0fe0	vostok::animation::mixing::n_ary_tree::call_callbacks [descriptive]	manual	0	AL: a callback asked to stop
+0x003b1880	vostok::animation::mixing::n_ary_tree_event_iterator::less [descriptive]	manual	8	AL: 1 when what comes to the first is sooner: by time, then by their lexemes (0x39C5F0), what happens and their addresses; never both ways
+0x003b3200	vostok::animation::bone_animation::create_in_place	manual	4	nine consecutive time channels (0x3B3217, 0x3B322B), 20 bytes per retained knot
+0x003b33b0	vostok::animation::bspline_span_to_polynomial	manual	0	four floats from constant through cubic at the supplied output (0x3B32B4, 0x3B32C7)
+0x003b4f40	vostok::animation::skeleton_animation_data::create_in_place	manual	4	EAX the cooked animation (ESI on entry), bone remapping then curves then event lists
+0x003a1ba0	vostok::animation::mixing::n_ary_tree::sort_event_queue [descriptive]	manual	0	orders the range by time, node, event, address (0x395C4C, 0x39A237, 0x3A6128)
+0x003a2220	vostok::animation::mixing::n_ary_tree::finish_sort_event_queue [descriptive]	manual	0	insertion sort of the first 16 entries, then insert the rest (0x3A1BD7, 0x3A1FCB)
+0x003a2290	vostok::animation::mixing::n_ary_tree::event_lower_bound [descriptive]	manual	0	EAX the insertion position for the updated event at the head (0x3A0F9F, 0x3A22BF)
+0x003b7050	vostok::animation::bone_names::initialize	manual	4	bone name array at a relative offset
+0x003b7090	vostok::animation::bone_names::create_in_place	manual	8	write tracks sorted by CRC then name
+0x003a84a0	vostok::animation::event_channel::create_in_place_internals	manual	8	packed kinds and frames after a run of 2Ch-byte headers
+0x003a8620	vostok::animation::animation_event_channels::create_in_place_internals	manual	8	events of the clip at the end of its allocation
+0x0039ec60	vostok::animation::mixing::n_ary_tree::n_ary_tree	manual	32	EAX the constructed tree (ESI on entry)
+0x0039f450	vostok::animation::mixing::n_ary_tree::set_object_transform	manual	0	void, reset the root transform for this node
+0x0039c4f0	vostok::animation::mixing::n_ary_tree_animation_node_comparer::compare_intervals [descriptive]	manual	0	EAX: 0 equal, 1 less, 2 greater, by count, repeat point, clip id, start and length
+0x0039c5f0	vostok::animation::mixing::n_ary_tree_animation_node_comparer::compare [descriptive]	manual	8	EAX: 0 equal, 1 less, 2 greater, during transition and in event order at 0x3B18BF
+0x003a1bf0	vostok::animation::mixing::n_ary_tree::forget_object [descriptive]	manual	8	void, remove the object's nodes and unused holders, reorder the event queue
+0x003a02d0	vostok::animation::mixing::n_ary_tree::remove_animation [descriptive]	manual	8	void, unlink from the time and mix lists before destroying the node
+0x003a20b0	vostok::animation::mixing::animation_state::assign [descriptive]	manual	4	EAX: destination state with movement, pin, interval, time, weight, flags and events
+0x003a2110	vostok::animation::mixing::animation_state::assign_movement [descriptive]	manual	4	EAX: destination state, first 50h bytes and pin assigned (0x1EE830)
+0x003b1720	vostok::animation::mixing::n_ary_tree_event::less [descriptive]	manual	0	AL: unsigned time, then unsigned 16-bit event flags, ascending
+0x003a2190	vostok::animation::mixing::n_ary_tree::partition_event_queue [descriptive]	manual	0	void, partition spans longer than 16 pointers before insertion sort
+0x003b3bc0	vostok::animation::mixing::n_ary_tree_destroyer::visit_operands [descriptive]	manual	8	void, destroy each operand, then call slot 0 with zero to keep the node's storage
+0x003b3b40	vostok::animation::mixing::n_ary_tree_destroyer::visit_animation_node [descriptive]	manual	4	void, destroy operands, then release both resources of each interval
+0x0039c4a0	vostok::animation::mixing::n_ary_tree::find_matching_animation [descriptive]	manual	0	EAX: first equal node ignoring overrides and drivers, zero if absent
+0x0039ebd0	vostok::animation::animation_callback_params::animation_callback_params	manual	40	EAX: the initialized 28h-byte callback parameter block with its own resource reference
+0x003a1830	vostok::animation::mixing::n_ary_tree::emit_lexeme_ended_events [descriptive]	manual	0	EAX: list of ends in old mix order, zero when empty
+0x003a15d0	vostok::animation::mixing::n_ary_tree::computed_time_scale [descriptive]	manual	0	ST0: effective speed scaled to this interval
+0x003a86c0	vostok::animation::animation_event_channels::find [descriptive]	manual	0	EAX: first 2Ch-byte channel with matching name or range end
+0x003a22f0	vostok::animation::mixing::n_ary_tree::event_pivot [descriptive]	manual	0	EAX: slot of the median of three events for the next partition
+0x003a2390	vostok::animation::mixing::n_ary_tree::partition_around_event [descriptive]	manual	0	EAX: next range boundary after partitioning
+0x003a2430	vostok::animation::mixing::n_ary_tree::insert_events [descriptive]	manual	0	void, insertion sort event slots
+0x003a24c0	vostok::animation::mixing::n_ary_tree::heap_sort_events [descriptive]	manual	0	void, partial sort at the depth limit, middle equals end
+0x003915f0	vostok::animation::animation_player::skip_time_if_needed	manual	8	void, shift origins and active events without advancing playback at the gap deadline (0x39163D, 0x3916C5)
+0x003a6c40	vostok::animation::mixing::time_shifter::visit_time_scale [descriptive]	manual	4	void, add the shift to every clock in the operand
+0x003a6c50	vostok::animation::mixing::time_shifter::visit_operation [descriptive]	manual	4	void, add the shift to every clock in the operand
+0x003a6c80	vostok::animation::mixing::time_shifter::visit_transition [descriptive]	manual	4	void, add the shift to every clock in the operand
+0x00390dc0	vostok::animation::animation_player::subscription::subscription [descriptive]	manual	16	EAX: the initialized 38h-byte subscription, including reference to optional managed resource
+0x001ee910	boost::function_base::move_from [descriptive]	manual	0	void, initialize the destination from the source, then clear the source manager (0x39224D)

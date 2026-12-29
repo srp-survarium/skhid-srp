@@ -93,6 +93,7 @@ CONVENTIONS = {
 
 #: parts of a tick that has them in Rust, where the game's own gets to them no more: a check still calls each for itself
 PROVED_ALONE = {
+    0x3A19F0: "animation playback on a tree without a player", 0x3A1BF0: "forget an object in a tree",
     0x7F5C0: "where a controller stands", 0x2DC010: "how far a second's steps go", 0x2DBCD0: "what the last hits do",
     0x2FB980: "a tick of how a player stands and moves", 0x2E5040: "a tick of a body", 0x329790: "a tick of a player's stamina",
     0x329B20: "what a player's burden costs them",
