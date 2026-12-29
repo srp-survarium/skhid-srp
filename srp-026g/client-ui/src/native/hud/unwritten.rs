@@ -32,8 +32,6 @@ macro_rules! unwritten {
 unwritten! {
     Player "HC3" in Player HitMarks;
     Ammunition "HC3" in Player;
-    Crosshair "HC4" in Crosshair;
-    Effects "HC4" in Effects DeathView;
     QuickSlots "HC5" in QuickSlots;
     Maps "HC6" in Map TabList;
     TabList "HC7" in TabList;
@@ -68,6 +66,11 @@ impl Unwritten {
         Ok(())
     }
 
+    /// Whether a missing part has this: it has nothing.
+    pub fn has<T>(self, _: T) -> bool {
+        false
+    }
+
     /// A question the part would answer. No answer is made up for it.
     pub fn ask<T>(self) -> Reply<T> {
         Err(Fault::Target)
@@ -100,7 +103,13 @@ mod tests {
 
     #[test]
     fn every_slot_has_its_part_or_is_missing_here() {
-        let written = [Slot::Shades, Slot::Status];
+        let written = [
+            Slot::Effects,
+            Slot::DeathView,
+            Slot::Shades,
+            Slot::Crosshair,
+            Slot::Status,
+        ];
         for slot in Slot::ALL {
             let missing = Unwritten::ALL
                 .iter()
