@@ -116,12 +116,14 @@ fn players_of(staged: &Staged) -> impl Iterator<Item = &Name> {
     staged.actors.iter().chain(staged.roles.keys())
 }
 
-/// Whether a fight threatens one who plays in it, or a player who is near enough to hear them.
+/// Whether a fight threatens one who plays in it, an actor in it is already suspicious/alerted, or a player is near enough to hear them.
 fn is_threatened(staged: &Staged, scene: &Scene) -> bool {
     let threatened = &scene.sight.threatened;
+    let alerted = &scene.sight.alerted;
     let mut its_own = players_of(staged).filter_map(|name| scene.around.place_of(name));
     let mut hearers = threatened.iter().filter(|place| scene.sight.players.contains_key(place));
-    its_own.any(|place| threatened.contains(&place)) || hearers.any(|&place| is_within(staged, place, HEARD_WITHIN, scene))
+    its_own.any(|place| threatened.contains(&place) || alerted.contains(&place))
+        || hearers.any(|&place| is_within(staged, place, HEARD_WITHIN, scene))
 }
 
 fn is_within(staged: &Staged, place: usize, metres: f64, scene: &Scene) -> bool {

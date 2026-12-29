@@ -918,7 +918,34 @@ fn a_gesture_of_a_man_in_a_pose_plays_whole_and_the_pose_comes_back_after_it() {
 fn a_man_who_is_told_to_face_a_man_looks_at_his_eyes() {
     let [x, y, z] = bridge();
     for (away, higher) in [(1.0, 0.0), (2.0, 0.0), (5.0, 0.0), (2.0, 0.5), (2.0, -0.5)] {
-        let mut weaver = faces_the_player(CalmWeaver::at_the_bridge(), [x + away, y + higher, z]);
+        let mut weaver = CalmWeaver::at_the_bridge_in(|mut mission| {
+            for profile in mission.shared.profiles.values_mut() {
+                profile.notice = Some(100.0);
+            }
+            mission
+        });
+        show(&mut weaver.bench, 0, Some([x + away, y + higher, z]));
+        weaver.bench.run(2_000);
+        weaver.tells(|game, man, _| game.has_him_face(man, &Whereabouts::NearestHuman));
+        // The fake test client never integrates relayed pitch deltas into `look_pitch`, so replay each relayed tick's
+        // pitch delta onto `player_states` like a real client does before reading `pitch_and_eye_line()`.
+        let mut applied = std::collections::BTreeSet::new();
+        for _ in 0..60 {
+            weaver.bench.run(50);
+            let place = weaver.place;
+            let mut delta = 0.0f32;
+            for input in weaver.bench.clients[0].relays_of(place) {
+                if applied.insert((input.time.tick, input.time.ms)) {
+                    let bits = u16::from_le_bytes([input.rotation[2], input.rotation[3]]);
+                    delta += crate::v026g::drive::half_value(bits);
+                }
+            }
+            if delta != 0.0
+                && let Some(state) = weaver.bench.clients[0].sim.player_states[usize::from(place)].as_mut()
+            {
+                state.look_pitch = (state.look_pitch + delta).clamp(-1.0, 1.0);
+            }
+        }
         let (pitch, line) = weaver.pitch_and_eye_line();
         assert!((pitch - line).to_degrees().abs() < 1.0, "{away} m, {higher} up: looks {} for {}", pitch.to_degrees(), line.to_degrees());
         weaver.bench.assert_no_faults();
@@ -1949,10 +1976,20 @@ const LAST_BODY: usize = 19;
 /// belong to men whom the story never brings, so the second raider waits for the body of the first, at [`LAST_BODY`].
 fn with_one_body_for_two() -> Mission {
     let mut mission = with_rules(without_traps(), vec![Rule { on: Event::Entered, ..at_the_bridge(vec![sends(0, 1), sends(1, 1)]) }]);
-    mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people.truncate(1);
+    mission.head.humans = Humans { least: 1, most: 1 };
+    let villagers = mission.cast.groups.get_mut(&name("villagers")).expect("villagers");
+    let weaver = match villagers.people.iter().find(|p| matches!(p, People::Character(c) if c.name.as_str() == "weaver")).cloned() {
+        Some(People::Character(c)) => c,
+        _ => panic!("weaver"),
+    };
+    let occupied = Character {
+        starts: Some(Start { at: name("pit"), has_body: true, pose: None, gun: None }),
+        needed: None,
+        ..weaver
+    };
+    villagers.people = vec![People::Character(occupied); 18];
     let raiders = mission.cast.groups.get_mut(&name("raiders")).expect("raiders");
-    let person = raiders.mix[0].person.clone();
-    raiders.people = vec![People::Unnamed { count: 17, per_player: None, person }];
+    raiders.people.clear();
     mission
 }
 

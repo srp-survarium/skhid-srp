@@ -79,6 +79,15 @@ pub(crate) use rounds::{NextRound, PlayNow, RestartShown, RestartStep, RoundCloc
 pub(crate) use sounds::{Blasts, Heard, QuietShot, Recent, Sounds};
 pub(crate) use things::{SparedThing, ThingStrike};
 
+/// A newly darkened lamp or opened closed-by-default mission door (`S-28`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct EnvChange {
+    pub(super) id: u32,
+    pub(super) at: Vec3,
+    /// Side that caused the change, if known (allies of that side ignore their own change).
+    pub(super) by_side: Option<Side>,
+}
+
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;
 
@@ -365,6 +374,10 @@ pub(super) struct Tracker {
     lamps: Vec<MapLight>,
     /// Map lamps shot out by players or bots in this match.
     shot_lamps: Vec<mission_rule::LightSource>,
+    /// Environmental signs (shot/switched-off lamps, opened closed-by-default doors) for unalarmed guards (`S-28`).
+    env_changes: Vec<EnvChange>,
+    /// Previously burning mission lamps so switched-off lamps are detected once (`S-28`).
+    prev_burning_lamps: Vec<(u32, Vec3)>,
     /// [smoke.bodies] The clouds the arc placed for a thrown grenade, until a world shows it ([`super::smoke::Flown`]).
     flown: Vec<Flown>,
     /// [smoke.bodies] A human's frags gone from the list ([`LiveGrenade::live_at`]) within [`super::smoke::LATE_BLAST_MS`]
@@ -476,6 +489,8 @@ impl Tracker {
             night: None,
             lamps: Vec::new(),
             shot_lamps: Vec::new(),
+            env_changes: Vec::new(),
+            prev_burning_lamps: Vec::new(),
             flown: Vec::new(),
             spent_frags: Vec::new(),
             bodies_read: false,
@@ -525,7 +540,58 @@ impl Tracker {
 
     pub(super) fn set_lamps(&mut self, lamps: Vec<MapLight>) {
         self.lamps = lamps;
+        self.clear_shot_lamps();
+    }
+
+    pub(super) fn clear_shot_lamps(&mut self) {
         self.shot_lamps.clear();
+        self.env_changes.clear();
+        self.prev_burning_lamps.clear();
+    }
+
+    pub(super) fn record_env_change(&mut self, change: EnvChange) {
+        if !self.env_changes.iter().any(|existing| existing.id == change.id) {
+            self.env_changes.push(change);
+        }
+    }
+
+    pub(super) fn env_changes(&self) -> &[EnvChange] {
+        &self.env_changes
+    }
+
+    /// Compares currently burning mission lamps against the previous snapshot and records newly darkened ones (`S-28`).
+    pub(super) fn sync_burning_lamps(&mut self, now_burning: Vec<(u32, Vec3)>) {
+        if !self.prev_burning_lamps.is_empty() {
+            let gone: Vec<(u32, Vec3)> = self
+                .prev_burning_lamps
+                .iter()
+                .copied()
+                .filter(|(id, _)| !now_burning.iter().any(|(cur, _)| cur == id))
+                .collect();
+            for (id, at) in gone {
+                self.record_env_change(EnvChange { id: 0x1000_0000 | id, at, by_side: None });
+            }
+        }
+        self.prev_burning_lamps = now_burning;
+    }
+
+    /// Records a newly opened mission door as a `SoundKind::Door` (`S-14`) and, if closed by default, an `EnvChange` (`S-28`).
+    pub(super) fn door_opened(
+        &mut self,
+        row: mission_rule::DoorRow,
+        at: Vec3,
+        starts_open: bool,
+        by_place: Option<Place>,
+        time: u32,
+    ) {
+        let who = by_place.or_else(|| self.nearest_human(at, 4.0).map(|(place, _)| place));
+        let by_side = who.and_then(|place| self.places.get(place).map(|state| state.side));
+        if let Some(from) = who {
+            self.sounds.push(Sound { from, kind: SoundKind::Door, at, time, reach_m: None });
+        }
+        if !starts_open {
+            self.record_env_change(EnvChange { id: 0x2000_0000 | u32::from(row.get()), at, by_side });
+        }
     }
 
     pub(super) fn lamps(&self) -> &[MapLight] {
@@ -990,7 +1056,9 @@ impl Tracker {
             heard(SoundKind::Shot);
             state.last_shot = Some(time);
             self.quiet_shots.extend(quiet_shot(place, time, reach_m, &estimate, keys));
-            if let Some(world) = world {
+            if state.alive
+                && let Some(world) = world
+            {
                 let pitch = estimate.view_pitch();
                 let speed = estimate.velocity[0].hypot(estimate.velocity[1]);
                 let up = eye_height(keys & key::CROUCH != 0, speed, pitch);
@@ -998,7 +1066,25 @@ impl Tracker {
                 let [fx, fz] = super::kin::forward(estimate.yaw);
                 let (sin, cos) = pitch.sin_cos();
                 let dir = Vec3::new(fx * cos, sin, fz * cos);
+                let before = self.shot_lamps.len();
                 mark_shot_lamps(&world.sight, eye, dir, &self.lamps, &mut self.shot_lamps);
+                let side = state.side;
+                let new_lamps: Vec<(u32, Vec3)> = self.shot_lamps[before..]
+                    .iter()
+                    .filter_map(|source| match *source {
+                        mission_rule::LightSource::Lamp(id) => {
+                            let lamp = self.lamps.iter().find(|l| l.source == *source)?;
+                            Some((id as u32, Vec3::from_array(lamp.at)))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                for (id, lamp_at) in new_lamps {
+                    let change_id = 0x1000_0000 | id;
+                    if !self.env_changes.iter().any(|existing| existing.id == change_id) {
+                        self.env_changes.push(EnvChange { id: change_id, at: lamp_at, by_side: Some(side) });
+                    }
+                }
             }
         }
         if pressed & key::RELOAD != 0 {
@@ -1817,11 +1903,11 @@ pub(super) fn mark_shot_lamps(
             continue;
         }
         let perp = to_lamp - dir * along;
-        if perp.dot(perp) > 0.45 * 0.45 {
+        if perp.dot(perp) > 0.25 * 0.25 {
             continue;
         }
-        let approach = if along > 0.45 {
-            target - dir * 0.35
+        let approach = if along > 0.25 {
+            target - dir * 0.20
         } else {
             target
         };

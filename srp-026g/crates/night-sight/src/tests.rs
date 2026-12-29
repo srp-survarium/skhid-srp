@@ -23,14 +23,14 @@ fn seen(lit: Lit, eyes: Eyes, way: Way) -> Option<f32> {
 #[test]
 fn a_bare_eye_sees_by_the_hour_and_the_way_he_goes() {
     for (level, metres) in [
-        (DEEP, [6.0, 4.0, 5.0, 8.0, 11.0]),
-        (CAMP, [12.0, 8.0, 9.0, 15.0, 22.0]),
-        (START, [14.0, 10.0, 12.0, 18.0, 28.0]),
+        (DEEP, [7.0, 5.0, 6.0, 9.0, 14.0]),
+        (CAMP, [14.0, 10.0, 12.0, 19.0, 28.0]),
+        (START, [16.0, 12.0, 14.0, 22.0, 32.0]),
     ] {
         assert_eq!(WAYS.map(|way| hour_m(level, way)), metres, "{level}");
     }
     // Darker than the darkest is no darker, and between two hours it goes on evenly.
-    assert_eq!(hour_m(0.001, Way::Still), 6.0);
+    assert_eq!(hour_m(0.001, Way::Still), 7.0);
     let dusk = hour_m(0.1, Way::Still);
     assert!(30.0 < dusk && dusk < 45.0, "{dusk}");
 }
@@ -43,7 +43,7 @@ fn by_day_there_is_nothing_of_it() {
 
 #[test]
 fn by_a_fire_he_is_seen_almost_as_by_day_and_at_its_end_as_the_hour_has_it() {
-    for (away_m, metres) in [(0.5, 63.0), (3.0, 63.0), (4.4, 36.0), (6.0, 6.0), (9.0, 6.0)] {
+    for (away_m, metres) in [(0.5, 40.0), (3.0, 40.0), (4.4, 25.0), (6.0, 7.0), (9.0, 7.0)] {
         let lit = lit(DEEP, Flash::None, &[FIRE], [away_m, 0.0, 0.0]);
         assert_eq!(lit.seen_within_m(Eyes::Bare, Way::Still, [away_m, 30.0], [away_m, 0.0]).map(f32::round), Some(metres), "{away_m}");
     }
@@ -53,10 +53,10 @@ fn by_a_fire_he_is_seen_almost_as_by_day_and_at_its_end_as_the_hour_has_it() {
 fn a_fire_behind_him_makes_a_shape_of_him() {
     let lit = lit(DEEP, Flash::None, &[FIRE], [0.0, 0.0, 10.0]);
     // He stands 10 m before the fire.
-    assert_eq!(seen(lit, Eyes::Bare, Way::CrouchedStill), Some(42.0));
+    assert_eq!(seen(lit, Eyes::Bare, Way::CrouchedStill), Some(30.0));
     // Looked at from beside, or with the fire at the looker's back, nothing stands behind him.
     for from in [[20.0, 10.0], [0.0, -10.0]] {
-        assert_eq!(lit.seen_within_m(Eyes::Bare, Way::CrouchedStill, from, [0.0, 10.0]).map(f32::round), Some(4.0), "{from:?}");
+        assert_eq!(lit.seen_within_m(Eyes::Bare, Way::CrouchedStill, from, [0.0, 10.0]).map(f32::round), Some(5.0), "{from:?}");
     }
 }
 
@@ -64,7 +64,7 @@ fn a_fire_behind_him_makes_a_shape_of_him() {
 fn a_shot_gives_him_away_and_a_silenced_one_only_so_far() {
     let shot = |flash| lit(DEEP, flash, &[], [0.0, 0.0, 10.0]);
     assert_eq!(seen(shot(Flash::Loud), Eyes::Bare, Way::Still), None);
-    assert_eq!(seen(shot(Flash::Silenced), Eyes::Bare, Way::Still), Some(35.0));
+    assert_eq!(seen(shot(Flash::Silenced), Eyes::Bare, Way::Still), Some(20.0));
     assert_eq!(seen(shot(Flash::Silenced), Eyes::NightGlass, Way::Still), Some(63.0));
 }
 
@@ -81,5 +81,5 @@ fn through_night_vision_nine_tenths_of_the_day_whatever_the_hour_and_the_way() {
 fn a_lamp_far_above_chest_height_does_not_silhouette_horizontally() {
     let high_lamp = MapLight { at: [0.0, 6.0, 0.0], reach_m: 6.0, source: LightSource::Lamp(0) };
     let l = lit(DEEP, Flash::None, &[high_lamp], [0.0, 0.0, 10.0]);
-    assert_eq!(seen(l, Eyes::Bare, Way::CrouchedStill), Some(4.0));
+    assert_eq!(seen(l, Eyes::Bare, Way::CrouchedStill), Some(5.0));
 }

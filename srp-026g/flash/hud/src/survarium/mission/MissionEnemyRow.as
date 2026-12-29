@@ -11,13 +11,11 @@ package survarium.mission
    public class MissionEnemyRow extends Sprite
    {
       private static const ENEMY_COLOUR:uint = 0xF0505A;
-      private static const LARGE_SIZE:Number = 32;
-      private static const SMALL_SIZE:Number = 27;
+      private static const TEXT_SIZE:Number = 27;
       // The dart's place before the name, and its half length.
       private static const DART_ROOM:Number = 36;
       private static const DART_AT:Number = 12;
-      private static const LARGE_DART:Number = 15;
-      private static const SMALL_DART:Number = 12.5;
+      private static const DART_HALF:Number = 12.5;
       // The mark of a floor above or below, before the dart.
       private static const MARK_HALF:Number = 7;
       private static const MARK_ROOM:Number = 20;
@@ -56,14 +54,13 @@ package survarium.mission
          {
             return mate.name;
          })) : [[claim.name,ENEMY_COLOUR],[claim.words.length > 0 ? claim.words : ownWords(claim.kind),MissionLetters.WHITE]];
-         var large:Boolean = down || MissionRanks.large(claim.kind);
-         var said:String = [parts.join("|"),large,claim.height,_at == null].join("|");
+         var said:String = [parts.join("|"),claim.height,_at == null].join("|");
          if(said == _said)
          {
             return;
          }
          _said = said;
-         build(parts,large,down ? MissionFallen.COLOUR : ENEMY_COLOUR,claim.height);
+         build(parts,down ? MissionFallen.COLOUR : ENEMY_COLOUR,claim.height);
       }
 
       private static function shadow() : DropShadowFilter
@@ -101,10 +98,10 @@ package survarium.mission
 
       private function cutName(name:String, index:int, all:Array) : String
       {
-         return _letters.cut(name,LARGE_SIZE,NAME_WIDEST);
+         return _letters.cut(name,TEXT_SIZE,NAME_WIDEST);
       }
 
-      private function build(parts:Array, large:Boolean, dartColour:uint, height:int) : void
+      private function build(parts:Array, dartColour:uint, height:int) : void
       {
          while(numChildren > 0)
          {
@@ -112,13 +109,12 @@ package survarium.mission
          }
          addChild(_ground);
          _texts = [];
-         var size:Number = large ? LARGE_SIZE : SMALL_SIZE;
          for each(var part:Array in parts)
          {
             var text:String = String(part[0]).replace(/^ +| +$/g,"");
             if(text.length > 0)
             {
-               var field:TextField = _letters.field(size,part[1]);
+               var field:TextField = _letters.field(TEXT_SIZE,part[1]);
                field.text = text;
                _texts.push(field);
                addChild(field);
@@ -143,13 +139,12 @@ package survarium.mission
          }
          if(_at != null)
          {
-            var half:Number = large ? LARGE_DART : SMALL_DART;
             _dart.graphics.clear();
             _dart.graphics.beginFill(dartColour);
-            _dart.graphics.moveTo(0,-half);
-            _dart.graphics.lineTo(half * 0.8,half);
-            _dart.graphics.lineTo(0,half * 0.44);
-            _dart.graphics.lineTo(-half * 0.8,half);
+            _dart.graphics.moveTo(0,-DART_HALF);
+            _dart.graphics.lineTo(DART_HALF * 0.8,DART_HALF);
+            _dart.graphics.lineTo(0,DART_HALF * 0.44);
+            _dart.graphics.lineTo(-DART_HALF * 0.8,DART_HALF);
             _dart.graphics.endFill();
             addChild(_dart);
          }

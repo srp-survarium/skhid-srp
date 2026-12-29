@@ -17,19 +17,19 @@ const DAY_M: f32 = 70.0;
 /// the level's logarithm. The levels are those of the Courier's three lights, and they move when those lights do.
 const HOURS: [(f32, [f32; 5]); 4] = [
     // The moon gone ("dark").
-    (0.018, [6.0, 4.0, 5.0, 8.0, 11.0]),
+    (0.018, [7.0, 5.0, 6.0, 9.0, 14.0]),
     // The camp's hour ("camp").
-    (0.0266, [12.0, 8.0, 9.0, 15.0, 22.0]),
+    (0.0266, [14.0, 10.0, 12.0, 19.0, 28.0]),
     // The start, by moonlight ("moonlit").
-    (0.0308, [14.0, 10.0, 12.0, 18.0, 28.0]),
+    (0.0308, [16.0, 12.0, 14.0, 22.0, 32.0]),
     (DAY_LEVEL, [DAY_M; 5]),
 ];
 /// Beside a fire or a lamp that burns, whatever the hour and the way: full to half its reach, none at its end.
-const BY_FIRE_M: f32 = 63.0;
+const BY_FIRE_M: f32 = 40.0;
 /// With a fire or lamp behind him, somebody stands as a shape against it.
-const SHAPE_M: f32 = 42.0;
+const SHAPE_M: f32 = 30.0;
 /// The flash of a shot whose gun has a silencer. A loud shot's is seen as by day.
-const QUIET_FLASH_M: f32 = 35.0;
+const QUIET_FLASH_M: f32 = 20.0;
 /// Through night vision, at every hour of the night.
 const NIGHT_GLASS_M: f32 = 63.0;
 

@@ -67,8 +67,12 @@ pub(crate) enum Event {
     /// Nothing new: only time has passed.
     Quiet,
     Sign(Sign),
-    /// He is sure of an enemy, who is there; or he was hit, from that way.
+    /// He is sure of an enemy in front of him, who is there.
     Enemy(Where),
+    /// He felt an enemy within touch range from behind: keeps the full forgiveness startle window (STEALTH.md).
+    EnemyBehind(Where),
+    /// He was hit by an enemy from that way: caps startle hard (<= 0.35 s) and breaks it on a second hit.
+    EnemyHit(Where),
     /// A mate's call that reached him.
     Heard { by: Place, call: Call },
     /// The missed mate whom he is after is there again: what that changes is the man's to say ([`super::Man`]).
@@ -174,6 +178,8 @@ impl Awareness {
             Event::Quiet | Event::Dead(_) | Event::Silent { .. } | Event::MateSent { .. } | Event::Back(_) => man,
             Event::Sign(sign) => step.senses(man, sign),
             Event::Enemy(at) => step.makes_out(man, at),
+            Event::EnemyBehind(at) => step.makes_out_behind(man, at),
+            Event::EnemyHit(at) => step.is_hit_from(man, at),
             Event::Heard { call, .. } => step.hears(man, call),
             Event::Bell(at) => step.alarmed(man, at),
             Event::Group(guard) => man.at_least(guard),
@@ -336,7 +342,13 @@ impl Step<'_> {
         let contact = self.now;
         let known = Trouble { news: News::Enemy, at };
         match man {
-            Awareness::AtPost { .. } | Awareness::Suspicious { .. } | Awareness::Looking { .. } => {
+            Awareness::AtPost { ease } if matches!(ease.guard, Guard::Wary { .. }) => {
+                Awareness::Fighting { enemy: at, contact, tell: self.startled_for(contact, known, self.numbers.startle.mul_f32(0.65)) }
+            }
+            Awareness::Looking { .. } => {
+                Awareness::Fighting { enemy: at, contact, tell: self.startled_for(contact, known, self.numbers.startle.mul_f32(0.65)) }
+            }
+            Awareness::AtPost { .. } | Awareness::Suspicious { .. } => {
                 Awareness::Fighting { enemy: at, contact, tell: self.startled(contact, known) }
             }
             Awareness::Searching { tell, .. } => Awareness::Fighting { enemy: at, contact, tell: self.has_more_to_tell(tell, known) },
@@ -347,8 +359,52 @@ impl Step<'_> {
         }
     }
 
+    /// Felt from behind within `touch_m`: keeps the long forgiveness window so closing to melee remains playable.
+    fn makes_out_behind(&mut self, man: Awareness, at: Where) -> Awareness {
+        let contact = self.now;
+        let known = Trouble { news: News::Enemy, at };
+        match man {
+            Awareness::AtPost { .. } | Awareness::Suspicious { .. } | Awareness::Looking { .. } => {
+                let forgive = self.numbers.startle.mul_f32(1.4).max(std::time::Duration::from_millis(1_400));
+                Awareness::Fighting { enemy: at, contact, tell: self.startled_for(contact, known, forgive) }
+            }
+            Awareness::Searching { tell, .. } => Awareness::Fighting { enemy: at, contact, tell: self.has_more_to_tell(tell, known) },
+            Awareness::Fighting { enemy, tell, .. } => {
+                let enemy = enemy.then(at);
+                Awareness::Fighting { enemy, contact, tell: tell.with(Trouble { at: enemy, ..known }) }
+            }
+        }
+    }
+
+    /// Shot/damaged while calm or startled: caps startle to a brief flinch (0.35 s) and breaks it immediately on a second hit.
+    fn is_hit_from(&mut self, man: Awareness, at: Where) -> Awareness {
+        let contact = self.now;
+        let known = Trouble { news: News::Enemy, at };
+        let flinch = std::time::Duration::from_millis(350);
+        match man {
+            Awareness::AtPost { .. } | Awareness::Suspicious { .. } | Awareness::Looking { .. } => {
+                Awareness::Fighting { enemy: at, contact, tell: self.startled_for(contact, known, flinch) }
+            }
+            Awareness::Searching { tell: Tell::Startled { troubles, .. }, .. }
+            | Awareness::Fighting { tell: Tell::Startled { troubles, .. }, .. } => {
+                self.calls.extend(called(&troubles));
+                self.calls.push(Call::Trouble(known));
+                Awareness::Fighting { enemy: at, contact, tell: Tell::Told }
+            }
+            Awareness::Searching { tell, .. } => Awareness::Fighting { enemy: at, contact, tell: self.has_more_to_tell(tell, known) },
+            Awareness::Fighting { enemy, tell, .. } => {
+                let enemy = enemy.then(at);
+                Awareness::Fighting { enemy, contact, tell: tell.with(Trouble { at: enemy, ..known }) }
+            }
+        }
+    }
+
     fn startled(&self, since: Time, trouble: Trouble) -> Tell {
-        Tell::Startled { until: since.after(self.numbers.startle), troubles: vec![trouble] }
+        self.startled_for(since, trouble, self.numbers.startle)
+    }
+
+    fn startled_for(&self, since: Time, trouble: Trouble, span: std::time::Duration) -> Tell {
+        Tell::Startled { until: since.after(span), troubles: vec![trouble] }
     }
 
     /// Who has told already says the next thing at once.
@@ -384,7 +440,7 @@ impl Step<'_> {
 
     fn hears(&mut self, man: Awareness, call: Call) -> Awareness {
         match call {
-            Call::Look(_) => self.lets_a_mate_go(man),
+            Call::Look(sign) => self.lets_a_mate_go(man, sign),
             Call::Goes { .. } | Call::Nothing(_) | Call::BreaksOff => man,
             Call::Trouble(trouble) => match (trouble.news, man) {
                 (News::Missed(_), man @ (Awareness::Searching { .. } | Awareness::Fighting { .. })) => man,
@@ -393,11 +449,17 @@ impl Step<'_> {
         }
     }
 
-    /// Whoever is not on his own way to something stays at his post for it.
-    fn lets_a_mate_go(&self, man: Awareness) -> Awareness {
+    /// Whoever is not on his own way to something stays wary facing the sign (overwatch) instead of turning his back.
+    fn lets_a_mate_go(&self, man: Awareness, sign: Sign) -> Awareness {
         match man {
-            Awareness::Suspicious { since, ease, .. } => Awareness::AtPost { ease: Ease { stirred: Some(since), ..ease } },
-            Awareness::Looking { phase: LookPhase::Facing, ease, .. } => Awareness::AtPost { ease },
+            Awareness::Suspicious { since, ease, .. } => {
+                let ease = Ease { stirred: Some(since), ..ease }.at_least(self.numbers.wary_from(self.now));
+                Awareness::Looking { into: sign, phase: LookPhase::Facing, since: self.now, ease }
+            }
+            Awareness::Looking { phase: LookPhase::Facing, ease, .. } => {
+                let ease = ease.at_least(self.numbers.wary_from(self.now));
+                Awareness::Looking { into: sign, phase: LookPhase::Facing, since: self.now, ease }
+            }
             Awareness::AtPost { .. }
             | Awareness::Looking { phase: LookPhase::Going { .. } | LookPhase::There { .. }, .. }
             | Awareness::Searching { .. }

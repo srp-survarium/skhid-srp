@@ -37,6 +37,9 @@ pub struct Lending {
 pub struct Fallen<'a> {
     /// Whether a mate of his can still find him or miss him.
     pub is_missed: &'a dyn Fn(usize) -> bool,
+    /// When `is_missed` is true and no other body slot is free, distance (m) to the nearest living mate who could still
+    /// find him (`S-06`). `None` protects the body from fallback lending.
+    pub missed_dist: &'a dyn Fn(usize) -> Option<f64>,
     /// Where he fell. The worlds come seconds apart, and he may have run on since the last that showed him alive.
     pub fell_at: &'a dyn Fn(usize) -> Option<Position>,
     /// So long after his death a dead man may go here even in sight. None: never while he is seen.
@@ -85,8 +88,20 @@ impl Lending {
             let has_faded = || fallen.fades_after.is_some_and(|time| has_lain(millis(time)));
             (!is_seen || has_faded()).then_some((is_seen, since, place))
         };
+        let may_go_missed = |(since, place, at): (StoryTime, usize, Position)| {
+            let has_lain = |time: u32| since.saturating_add(time) <= now;
+            if !has_lain(LIES_FOR) || self.vacant.contains_key(&place) || !(fallen.is_missed)(place) {
+                return None;
+            }
+            let dist = (fallen.missed_dist)(place)?;
+            let is_seen = !is_unwatched((fallen.fell_at)(place).unwrap_or(at), field, look_on);
+            let has_faded = || fallen.fades_after.is_some_and(|time| has_lain(millis(time)));
+            (!is_seen || has_faded()).then_some((dist, is_seen, since, place))
+        };
         let mut dead: Vec<(bool, StoryTime, usize)> = self.dead(men).filter_map(may_go).collect();
         dead.sort_unstable();
+        let mut missed_dead: Vec<(f64, bool, StoryTime, usize)> = self.dead(men).filter_map(may_go_missed).collect();
+        missed_dead.sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)).then_with(|| a.2.cmp(&b.2)));
         let mut free: Vec<usize> = self.vacant.keys().chain(going).copied().collect();
         let mut goes = Vec::new();
         for &man in waiting {
@@ -95,6 +110,8 @@ impl Lending {
                 free.swap_remove(at);
             } else if let Some(at) = dead.iter().position(|&(.., place)| can_have(place)) {
                 goes.push(dead.remove(at).2);
+            } else if let Some(at) = missed_dead.iter().position(|&(.., place)| can_have(place)) {
+                goes.push(missed_dead.remove(at).3);
             } else {
                 let can_give = |other: usize| men.place_of(other).is_some_and(can_have);
                 goes.extend(spare.take(can_give).and_then(|other| men.place_of(other)));
@@ -222,7 +239,7 @@ mod tests {
                 men: Vec::new(),
             };
             let fell_at = |place| self.ran_to.filter(|&(who, _)| who == place).map(|(_, at)| at);
-            let fallen = Fallen { is_missed, fell_at: &fell_at, fades_after: self.fades_after };
+            let fallen = Fallen { is_missed, missed_dist: &|_| None, fell_at: &fell_at, fades_after: self.fades_after };
             self.lending.takes_away(&WAITING[..waiting], &[], &self.men, &mut Spare::default(), &fallen, &field, &self.look_on, StoryTime(time))
         }
     }
@@ -334,7 +351,7 @@ mod tests {
         let spare = || far.spare(StoryTime(60_000), |_| Some(&group), |_| true);
         let map = kept_mission().map;
         let field = Field { map: &map, players: Vec::new(), sees: &|_, _| false, men: Vec::new() };
-        let fallen = Fallen { is_missed: ALONE, fell_at: &|_| None, fades_after: None };
+        let fallen = Fallen { is_missed: ALONE, missed_dist: &|_| None, fell_at: &|_| None, fades_after: None };
         let goes = |waiting: usize, spare: &mut Spare| {
             game.lending.takes_away(&WAITING[..waiting], &[], &game.men, spare, &fallen, &field, &[], StoryTime(60_000))
         };
@@ -427,5 +444,26 @@ mod tests {
         lending.leaves(own_place, now);
         let offers = lending.offers(&[actor, owner], &men);
         assert_eq!(offers.first().copied(), Some((owner, own_place, now)));
+    }
+
+    #[test]
+    fn unfound_body_fallback_picks_the_one_farthest_from_living_mates() {
+        let mut game = Match::begin();
+        game.kill(5, 10_000);
+        game.kill(7, 10_500);
+        let map = kept_mission().map;
+        let field = Field { map: &map, players: Vec::new(), sees: &|_, _| false, men: Vec::new() };
+        let fallen = Fallen {
+            is_missed: &|place| place == 5 || place == 7,
+            missed_dist: &|place| match place {
+                5 => Some(6.0),
+                7 => Some(42.0),
+                _ => None,
+            },
+            fell_at: &|_| None,
+            fades_after: None,
+        };
+        let goes = game.lending.takes_away(&WAITING[..1], &[], &game.men, &mut Spare::default(), &fallen, &field, &[], StoryTime(60_000));
+        assert_eq!(goes, [7], "must lend the unfound body farthest from living groupmates");
     }
 }

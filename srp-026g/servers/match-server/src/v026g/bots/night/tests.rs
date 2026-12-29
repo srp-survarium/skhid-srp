@@ -183,4 +183,12 @@ fn firing_at_a_visible_lamp_marks_it_shot_out() {
     // Clear shot hits and marks lamp shot out.
     mark_shot_lamps(&open, eye, dir, &[lamp], &mut shot);
     assert_eq!(shot, vec![LightSource::Lamp(42)]);
+
+    // Tightened 0.25 m hit radius (`S-26`): aiming 0.35 m aside misses now (previously hit at 0.45 m).
+    let mut missed = Vec::new();
+    let off = Vec3::new(0.35, 0.5, 10.0);
+    let off_len = off.length();
+    let off_dir = Vec3::new(off.x / off_len, off.y / off_len, off.z / off_len);
+    mark_shot_lamps(&open, eye, off_dir, &[lamp], &mut missed);
+    assert!(missed.is_empty(), "0.35 m miss must not shoot out lamp under 0.25 m radius");
 }

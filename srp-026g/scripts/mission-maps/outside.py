@@ -33,8 +33,8 @@ AMMO_CRATE_HIGH = 0.27 * AMMO_CRATE_SCALE
 BANK_STACK = (-36.3, -41.59)
 BANK_STACK_TOP = 16.27
 BANK_STACK_CRATES = 3
-# The top of the barrel's mouth, where the fire and its light are.
-FIRE = (32.0, 21.6, -69.0)
+# Hearth light position: +0.16 m above the barrel rim (20.74 + 0.896 = 21.636 m), matching camp_fire above bonefire_01 logs.
+FIRE = (32.0, 21.8, -69.0)
 # The top of the crate under the note and of the one under the radio is on the middle of each one's tallest part, which
 # is this far from the model's origin, along x and z.
 CRATE_TOP = (-0.2, -0.22)

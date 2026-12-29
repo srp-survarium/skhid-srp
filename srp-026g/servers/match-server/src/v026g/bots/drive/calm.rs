@@ -5,8 +5,8 @@ use super::{Bot, Decision, Pace, Vec3, key};
 use super::super::alert::Time;
 use super::super::plays::Then;
 
-/// The time constant of a calm man's turns, seconds: a quarter turn takes him about one.
-const TURN_TIME_S: f32 = 0.33;
+/// The time constant of a calm man's turns, seconds: snappy enough that alerted guards face threats cleanly.
+const TURN_TIME_S: f32 = 0.24;
 
 /// The time constant of a man whose turn takes `turn_s` seconds (none: one second), as [`TURN_TIME_S`] is for one of one second.
 pub(in crate::v026g::bots) fn turn_time_s(turn_s: Option<f32>) -> f32 {

@@ -19,6 +19,11 @@ const BEFORE_WALL_M: f32 = 0.5;
 /// The floor under a strike is looked for so far down, metres.
 const FLOOR_WITHIN_M: f32 = 20.0;
 
+/// A bullet that hits a living mate within this distance of the listener is heard as a body-hit thud (`S-15`).
+const BODY_HIT_THUD_M: f32 = 5.5;
+/// Lateral hit radius for checking whether a silenced bullet struck a nearby mate's torso, metres.
+const BODY_HIT_RADIUS_M: f32 = 0.5;
+
 /// The signs of the shots that came since `taken`, each with him who fired. `percepts`: what he has sensed in this think; `overlooked`:
 /// whose shots he makes nothing of.
 pub(super) fn signs(due: &Due, taken: &mut Heard, percepts: &[Percept], overlooked: &[Place]) -> Vec<(Place, Sign)> {
@@ -27,14 +32,34 @@ pub(super) fn signs(due: &Due, taken: &mut Heard, percepts: &[Percept], overlook
     let sign_of = |shot: &QuietShot| {
         let (kind, at) = if passes_close(shot, due.me.chest(), &due.tuning.alert.hears, &due.tactics.world.sight) {
             (SignKind::ShotAt, Where::Towards(Bearing(yaw_to(due.me.feet, shot.eye))))
-        } else if is_sensed(shot, percepts) {
-            return None;
+        } else if let Some(hit_at) = struck_mate(due, shot) {
+            (SignKind::Heard(Noise::BulletStrike), Where::At(hit_at))
         } else {
-            (SignKind::Heard(Noise::BulletStrike), Where::At(strikes(due, shot)?))
+            let strike = strikes(due, shot)?;
+            let closer_than_shooter = (due.me.eye() - strike).length() < (due.me.eye() - shot.eye).length();
+            if is_sensed(shot, percepts) && !closer_than_shooter {
+                return None;
+            }
+            (SignKind::Heard(Noise::BulletStrike), Where::At(strike))
         };
         Some((shot.by, Sign { kind, at, time: Time::of_clock(due.now) }))
     };
     shots.filter_map(sign_of).collect()
+}
+
+/// Whether `shot` struck a living mate within `BODY_HIT_THUD_M` of `due.me`, returning that mate's feet.
+fn struck_mate(due: &Due, shot: &QuietShot) -> Option<Vec3> {
+    let sight = &due.tactics.world.sight;
+    let mate = due.view.mates_of(due.me.scope()).find(|mate| {
+        mate.place != due.me.place
+            && due.me.feet.distance_xz(mate.feet) <= BODY_HIT_THUD_M
+            && {
+                let chest = mate.chest();
+                let nearest = shot.nearest_to(chest);
+                (chest - nearest).length() <= BODY_HIT_RADIUS_M && rays::visible(sight, shot.eye, nearest)
+            }
+    })?;
+    Some(mate.feet)
 }
 
 /// The signs of the things near him that his foes' fire has reached since `taken`.
@@ -88,9 +113,9 @@ mod tests {
         let stands = Vec3::new(33.0, 0.0, 12.0);
         let from = Vec3::new(10.0, 0.0, 12.0);
         for (aims_at, senses_shot, kind) in [
-            // Past him by 4 m into the wall: he hears the strike, unless he heard the gun.
+            // Past him by 4 m into the wall: strike (8.2 m) is closer than shooter (23 m), so BulletStrike is NOT suppressed (`S-15`).
             (Vec3::new(40.0, 0.0, 17.0), false, Some(SignKind::Heard(Noise::BulletStrike))),
-            (Vec3::new(40.0, 0.0, 17.0), true, None),
+            (Vec3::new(40.0, 0.0, 17.0), true, Some(SignKind::Heard(Noise::BulletStrike))),
             // Past him by 1 m.
             (Vec3::new(33.0, 0.0, 13.0), false, Some(SignKind::ShotAt)),
             (Vec3::new(33.0, 0.0, 13.0), true, Some(SignKind::ShotAt)),

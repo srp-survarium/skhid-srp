@@ -145,7 +145,7 @@ impl Man {
                 Strength::Strong | Strength::Alarm => None,
             },
             Event::Heard { call: Call::Trouble(Trouble { news, .. }), .. } => Some(news),
-            Event::Enemy(_) | Event::Bell(_) | Event::Order(Order::Against(_)) => None,
+            Event::Enemy(_) | Event::EnemyBehind(_) | Event::EnemyHit(_) | Event::Bell(_) | Event::Order(Order::Against(_)) => None,
             _ => return self.forgets_when_at_ease(was),
         };
         match news {
@@ -227,6 +227,8 @@ impl Man {
             Event::Quiet
             | Event::Back(_)
             | Event::Enemy(_)
+            | Event::EnemyBehind(_)
+            | Event::EnemyHit(_)
             | Event::Bell(_)
             | Event::Group(_)
             | Event::Sent(_)

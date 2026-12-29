@@ -106,6 +106,7 @@ struct Round {
     of: Vec3,
     spots: Vec<Vec3>,
     next: usize,
+    pause_until: Option<u32>,
 }
 
 pub(super) fn start(_target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> State {
@@ -117,6 +118,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
         return Step::Done("nothing to look into any more");
     };
     Step::Continue(match errand {
+        Errand::Faces(at @ Where::Towards(_)) => Intent::stay().crouched().looking(Look::At(place_of(at, cx))),
         Errand::Faces(at) => Intent::stay().looking(Look::At(place_of(at, cx))),
         Errand::GoesTo(at) => goes(at, cx),
         Errand::LooksRound(at) => looks_round(place_of(at, cx), cx),
@@ -167,28 +169,56 @@ fn stands_to(at: Vec3, cx: &Ctx) -> Intent {
     off_it.map_or(Intent::stay(), |post| Intent::to(post.at, Pace::Walk).within(THERE_M)).looking(Look::At(at))
 }
 
-/// He sees nothing at his own feet.
+/// He sees nothing at his own feet; if blocked short of the mark he creeps forward slightly to peek (`S-18`).
 fn looks_round(at: Vec3, cx: &Ctx) -> Intent {
-    let look = if cx.me.feet.distance_xz(at) <= THERE_M { Look::Around } else { Look::At(at) };
-    Intent::stay().looking(look)
+    let dist = cx.me.feet.distance_xz(at);
+    if dist <= THERE_M {
+        return Intent::stay().looking(Look::Around);
+    }
+    let blocked = !rays::visible(&cx.tactics.world.sight, cx.me.eye(), at + Vec3::new(0.0, BODY_M, 0.0));
+    if blocked && dist > 1.5 {
+        let dir = Vec3::new(at.x - cx.me.feet.x, 0.0, at.z - cx.me.feet.z);
+        let len = dir.length();
+        if len > 0.1 {
+            let peek = cx.me.feet + dir * (1.5 / len);
+            if cx.tactics.clear_step_for(cx.me.feet, peek, cx.now, cx.bot.map_side, false) {
+                return Intent::to(peek, Pace::Walk).within(0.6).looking(Look::At(at));
+            }
+        }
+    }
+    Intent::stay().looking(Look::At(at))
 }
 
+/// How long a searching guard pauses to scan each reached search spot, ms (`S-18`).
+const SEARCH_SCAN_MS: u32 = 1_800;
+
 impl State {
-    /// He goes from one spot to the next, and once more when he has been to all of them. Where there is none to go to he looks about.
+    /// He goes from one spot to the next, pausing briefly to scan each reached spot, and once more when he has been to all of them.
     fn searches(&mut self, of: Vec3, cx: &Ctx) -> Intent {
         let is_his = |spot: &Vec3| cx.bot.ground.is_none_or(|ground| ground.has(*spot));
         let spots = || search_spots(cx, of, cx.num(n::ROUND_M)).into_iter().filter(is_his).collect();
-        let begins = || Round { of, spots: spots(), next: 0 };
+        let begins = || Round { of, spots: spots(), next: 0, pause_until: None };
         let round = match &mut self.round {
             Some(round) if round.of == of => round,
             other => other.insert(begins()),
         };
+        if let Some(until) = round.pause_until {
+            if cx.now < until {
+                return Intent::stay().looking(Look::Around);
+            }
+            round.pause_until = None;
+        }
+        let before = round.next;
         let next = next_spot(cx, &round.spots, &mut round.next).or_else(|| {
             *round = begins();
             next_spot(cx, &round.spots, &mut round.next)
         });
+        if round.next > before && next.is_some() {
+            round.pause_until = Some(cx.now.saturating_add(SEARCH_SCAN_MS));
+            return Intent::stay().looking(Look::Around);
+        }
         let pace = if cx.me.feet.distance_xz(of) <= cx.num(n::ROUND_M) { Pace::Walk } else { Pace::Cruise };
-        next.map_or(Intent::stay(), |spot| Intent::to(spot, pace).within(THERE_M))
+        next.map_or(Intent::stay().looking(Look::Around), |spot| Intent::to(spot, pace).within(THERE_M))
     }
 
     /// One stretch of the way to safety in his turn; else, and where no way is covered, he holds where he is.
@@ -420,13 +450,22 @@ mod tests {
         for of in [THING, Vec3::new(60.0, 0.0, 15.0)] {
             s.errand = Some(Errand::Searches(of));
             let mut spots: Vec<Vec3> = Vec::new();
+            let mut paused = false;
             for intent in does(&mut s, 600) {
-                let Go::To { at, .. } = intent.go else { panic!("he stands") };
-                assert!(at.distance_xz(of) <= 15.0 + THERE_M, "{at:?} is far from {of:?}");
-                if spots.last() != Some(&at) {
-                    spots.push(at);
+                match intent.go {
+                    Go::To { at, .. } => {
+                        assert!(at.distance_xz(of) <= 15.0 + THERE_M, "{at:?} is far from {of:?}");
+                        if spots.last() != Some(&at) {
+                            spots.push(at);
+                        }
+                    }
+                    Go::Stay => {
+                        assert_eq!(intent.look, Look::Around);
+                        paused = true;
+                    }
                 }
             }
+            assert!(paused, "searching guard must pause to scan reached spots");
             assert!(spots.len() > 4, "{spots:?}");
         }
     }

@@ -142,7 +142,7 @@ impl Watched {
             characters: BTreeMap::from([(name("baker"), self.baker)]),
             friends: BTreeMap::from([(name("baker"), Friend { offers: self.word, last: None })]),
             groups_call: std::mem::take(&mut self.groups_call),
-            threatened: self.threatened.clone(),
+            threatened: self.threatened.clone(), alerted: Default::default(),
             threatened_men: self.threatened_men.clone(),
             shots: std::mem::take(&mut self.shots),
             blasts: std::mem::take(&mut self.blasts),

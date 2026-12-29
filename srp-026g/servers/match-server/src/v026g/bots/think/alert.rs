@@ -393,6 +393,8 @@ pub(crate) struct Watch {
     tasks: Vec<Task>,
     /// What the plan has the group do with its ground, if anything.
     course: Option<Course>,
+    /// Environmental changes (`S-28`) already spotted and acknowledged by a guard in this group.
+    seen_changes: BTreeSet<u32>,
     /// What a man of it has yet to say of a change of that.
     to_say: Option<Bark>,
     /// The match's stream for its men's own times.
@@ -1437,7 +1439,7 @@ impl Watch {
     /// Of a group with these men, calm.
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers, draws: Rng) -> Self {
         let group = Group::new(men, Guard::Calm);
-        Self { group, numbers, passed_on: 0, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, camp: None, order: None, ordered: None, shouted: Vec::new(), keeps_in: None, home: None, own_fight: OwnFight::default(), called: None, unanswered: None, awaited: None, tasks: Vec::new(), course: None, to_say: None, turns: BTreeMap::new(), wrecked: Vec::new(), found: BTreeSet::new(), draws }
+        Self { group, numbers, passed_on: 0, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, camp: None, order: None, ordered: None, shouted: Vec::new(), keeps_in: None, home: None, own_fight: OwnFight::default(), called: None, unanswered: None, awaited: None, tasks: Vec::new(), course: None, to_say: None, turns: BTreeMap::new(), wrecked: Vec::new(), found: BTreeSet::new(), seen_changes: BTreeSet::new(), draws }
     }
 
     pub(crate) fn as_kept(&self, now: Time) -> KeptWatch {
@@ -1703,7 +1705,7 @@ const KEEP_AWAY_M: f32 = 4.0;
 
 /// What has happened to the bot since its last think, and what it makes of that. `percepts`: what it has sensed itself. Nothing for a bot
 /// that is no man of a group.
-pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &[Percept]) {
+pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &[Percept], env_changes: &[super::super::view::EnvChange]) {
     let Due { now, view, me, tuning, .. } = *due;
     let eyes = eyes(bot, state, &tuning.alert);
     let overlooked = overlooked(bot, view);
@@ -1745,11 +1747,21 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     if let Some(hit) = bot.hits.fight_hit_ms.filter(|_| bot.features.alert.felt != bot.hits.fight_hit_ms) {
         bot.features.alert.felt = Some(hit);
         felt_from = Some(hit_from(bot, me));
-        events.push(Event::Enemy(hit_from(bot, me)));
+        events.push(Event::EnemyHit(hit_from(bot, me)));
     }
     watch.hears_fire(due, percepts, felt_from);
     let sure_of = |percept: &&Percept| percept.source == Source::Seen && bot.memory.seen(percept.who, now, view.clock).is_some();
-    let seen: Vec<Event> = percepts.iter().filter(sure_of).map(|percept| Event::Enemy(Where::At(percept.at))).collect();
+    let touch_m = tuning.sense.touch_m;
+    let cone_deg = tuning.alert.eyes.cone_deg.get();
+    let seen: Vec<Event> = percepts
+        .iter()
+        .filter(sure_of)
+        .map(|percept| {
+            let behind_touch = me.feet.distance_xz(percept.at) <= touch_m
+                && !super::super::sense::in_view(me.feet, me.yaw, percept.at, cone_deg);
+            if behind_touch { Event::EnemyBehind(Where::At(percept.at)) } else { Event::Enemy(Where::At(percept.at)) }
+        })
+        .collect();
     let sees_an_enemy = !seen.is_empty();
     events.extend(seen);
     let heard = percepts.iter().filter(|percept| percept.source == Source::Heard);
@@ -1761,12 +1773,14 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let thrown_by = blasts.iter().rev().filter(|blast| sign_of_blast(due, blast).is_some()).find_map(|blast| blast.by.filter(is_foe));
     let mut things = bullets::thing_signs(due, &mut bot.features.alert.thing_strikes);
     // A group that keeps to its ground takes a noise from off it as one from far away: it is wary, and faces it.
+    // Close sprints (<= 7 m) are exempt so a player sprinting right behind a fence still triggers Looking.
     let keeps_in = watch.keeps_in.clone().filter(|_| !sees_an_enemy && felt_from.is_none() && !watch.is_raised(now));
     let mut is_noise_afar = false;
     if let Some(ground) = keeps_in {
         for sign in heard.iter_mut().chain(&mut things) {
             if let Where::At(place) = sign.at
                 && sign.kind.is_only_a_noise()
+                && !(sign.kind == SignKind::Heard(Noise::Run) && me.feet.distance_xz(place) <= CLOSE_RUN_EXEMPT_M)
                 && !ground.has(place)
             {
                 sign.kind = SignKind::FarBang;
@@ -1777,6 +1791,27 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     }
     let bang = heard.iter().find(|sign| sign.kind == SignKind::NearBang).map(|sign| sign.at);
     events.extend(heard.into_iter().map(Event::Sign));
+    // First unalarmed guard to see a newly darkened lamp or opened closed-by-default door investigates once (`S-28`).
+    if eyes.is_some() && !env_changes.is_empty() {
+        let veil = view.smoke.veil(view.clock, &tuning.smoke);
+        for change in env_changes {
+            if watch.seen_changes.contains(&change.id) {
+                continue;
+            }
+            if change.by_side.is_some_and(|side| view.relations.are_allies(bot.side, side)) {
+                continue;
+            }
+            let target = change.at + Vec3::new(0.0, 0.5, 0.0);
+            if me.feet.distance_xz(change.at) <= 25.0
+                && super::super::sense::in_view(me.feet, me.yaw, change.at, cone_deg)
+                && !veil.hides(me.eye(), target)
+                && due.tactics.world.sight.visible(me.eye(), target)
+            {
+                watch.seen_changes.insert(change.id);
+                events.push(Event::Sign(Sign { kind: SignKind::Heard(Noise::Changed), at: Where::At(change.at), time }));
+            }
+        }
+    }
     let bullets = bullets::signs(due, &mut bot.features.alert.bullets, percepts, &overlooked);
     let fired = bullets.last().map(|(by, _)| *by);
     events.extend(bullets.into_iter().map(|(_, sign)| Event::Sign(sign)));
@@ -1890,6 +1925,8 @@ fn sign_of(due: &Due, percept: &Percept) -> Sign {
 const BLAST_HEAR_M: f32 = 75.0;
 /// Wall-occlusion hearing multiplier for blasts behind geometry (~48.75 m max, ~39 m NearBang).
 const BLAST_WALL_SCALE: f32 = 0.65;
+/// Close sprints within this distance are never downgraded to `FarBang` by `keeps_in`.
+const CLOSE_RUN_EXEMPT_M: f32 = 7.0;
 
 /// What has gone off near or far is to him a loud gun with no bullet, capped and attenuated by geometry.
 fn sign_of_blast(due: &Due, blast: &Blast) -> Option<Sign> {
@@ -1909,13 +1946,16 @@ fn heard(due: &Due, percept: &Percept) -> SignKind {
     let sound = view.sounds.iter().find(|sound| sound.from == percept.who && sound.time == percept.time);
     if let Some(bang) = sound.filter(|sound| sound.kind == SoundKind::Shot && !sound.is_quiet_shot()) {
         let passes = view.place(percept.who).and_then(|shooter| passes(due, shooter));
+        let raw_m = (bang.at - me.feet).length();
         // By where the gun is and not by where he takes it to be: a player learns how near is near.
-        return SignKind::of_bang(Metres::of((bang.at - me.feet).length()), passes, &tuning.alert.hears);
+        // Max loud-shot hearing behind walls is attenuated in `sense.rs` (120 -> 90 m); keep `NearBang` (60 m) whole.
+        return SignKind::of_bang(Metres::of(raw_m), passes, &tuning.alert.hears);
     }
     SignKind::Heard(match sound.map(|sound| sound.kind) {
         Some(SoundKind::Shot) => Noise::QuietShot,
         Some(SoundKind::Reload | SoundKind::Switch | SoundKind::PinPull) => Noise::Handling,
         Some(SoundKind::Use) => Noise::Use,
+        Some(SoundKind::Door) => Noise::Door,
         Some(SoundKind::StockBlow) => Noise::StockBlow,
         Some(SoundKind::Sprint | SoundKind::Jump) => Noise::Run,
         Some(SoundKind::Trap) => Noise::TrapSnap,
@@ -2028,7 +2068,7 @@ mod tests {
     /// The other man has called from afar, and he goes to help him.
     #[test]
     fn a_helper_who_sees_an_enemy_at_the_camp_calls_everybody() {
-        for (away_m, goes) in [(24.0, Goes::ToTheTrouble), (26.0, Goes::ToHimWhoCalled { reach_m: 60.0 })] {
+        for (away_m, goes) in [(33.0, Goes::ToTheTrouble), (35.0, Goes::ToHimWhoCalled { reach_m: 60.0 })] {
             let mut pair = Pair::on_guard();
             let call = Call::Trouble(Trouble { news: News::Enemy, at: Where::At(Vec3::new(60.0, 0.0, 0.0)) });
             let called = GroupEvent::CalledFromAfar { by: 1, reach_m: 60.0, call };
@@ -2057,7 +2097,7 @@ mod tests {
         pair.gets(0, 30.0, vec![]);
         assert_eq!(pair.hears(1), [0, 0], "he goes, and has found nothing");
         pair.men[0].0.post = Some(place);
-        for (away_m, is_out) in [(40.0, true), (26.0, true), (24.0, false)] {
+        for (away_m, is_out) in [(40.0, true), (35.0, true), (33.0, false)] {
             pair.men[0].1.feet = Vec3::new(away_m, 0.0, 0.0);
             pair.gets(0, 31.0, vec![]);
             assert_eq!(pair.men[0].0.road.is_some(), is_out, "{away_m} m from the post that he left");
@@ -2100,10 +2140,10 @@ mod tests {
         assert!(pair.hears(1).is_empty());
         pair.gets(0, 2.0, vec![ENEMY]);
         pair.gets(0, 4.0, vec![]);
-        pair.watch.falls(Fallen { whose: Whose::ItsOwn, man: 0, at: Vec3::ZERO, by: None, quiet: true }, 5_000, Shot::Quiet);
+        pair.watch.falls(Fallen { whose: Whose::ItsOwn, man: 0, at: Vec3::ZERO, by: None, quiet: fallen::QuietKind::Melee }, 5_000, Shot::Quiet);
         pair.men[1].0.new_life(&Life { kit: 0 });
         assert_eq!(pair.men[1].0.catches_up(&pair.watch, &Blasts::default()), CaughtUp { calls: 1, fallen: 1, bell: false, blasts: Heard::default() });
-        pair.watch.falls(Fallen { whose: Whose::ItsOwn, man: 0, at: Vec3::ZERO, by: None, quiet: true }, 6_000, Shot::Quiet);
+        pair.watch.falls(Fallen { whose: Whose::ItsOwn, man: 0, at: Vec3::ZERO, by: None, quiet: fallen::QuietKind::Melee }, 6_000, Shot::Quiet);
         assert_eq!(pair.men[1].0.catches_up(&pair.watch, &Blasts::default()), CaughtUp { calls: 1, fallen: 1, bell: false, blasts: Heard::default() });
         assert_eq!(pair.men[1].0.catches_up(&pair.watch, &Blasts::default()), CaughtUp { calls: 1, fallen: 2, bell: false, blasts: Heard::default() });
     }
@@ -2199,5 +2239,36 @@ mod tests {
                 Where::At(at) => assert!(kind != SignKind::ShotAt && at == made_out),
             }
         }
+    }
+
+    #[test]
+    fn env_change_is_checked_once_by_first_unalarmed_guard_and_allies_ignored() {
+        let mut s = Scenario::field(Mode::Mission);
+        let me = s.bot(0, 0, Vec3::ZERO);
+        me.yaw = 0.0;
+        let foe_side = Side::party(1);
+        let scope = me.scope();
+        let own_side = me.side;
+        let tuning = Tuning::default();
+        let mut states = crate::v026g::bots::side_states::SideStates::new(
+            &[(scope, true)],
+            crate::v026g::bots::tuning::CrewTunings::new(Arc::new(tuning.clone())),
+        );
+        let state = states.of_mut(scope);
+        state.features.alert = Some(Watch::for_test([0, 1]));
+        let mut bot = Bot::new(0, 0, own_side, None, &tuning);
+        bot.features.alert.stands_guard();
+        let due = Due { now: 1_000, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, tuning: &tuning };
+        let lamp_change = super::super::super::view::EnvChange { id: 0x1000_0001, at: Vec3::new(0.0, 1.5, 10.0), by_side: Some(foe_side) };
+        let own_change = super::super::super::view::EnvChange { id: 0x1000_0002, at: Vec3::new(0.0, 1.5, 8.0), by_side: Some(own_side) };
+        stage(&due, &mut bot, state, &[], &[own_change, lamp_change]);
+        assert_eq!(bot.features.alert.level(), Some(Alert::Looking), "first guard seeing darkened lamp must investigate");
+        assert!(state.features.alert.as_ref().unwrap().seen_changes.contains(&lamp_change.id));
+        assert!(!state.features.alert.as_ref().unwrap().seen_changes.contains(&own_change.id), "allied change ignored");
+        // Second guard seeing the same acknowledged change stays Calm.
+        let mut bot2 = Bot::new(1, 0, own_side, None, &tuning);
+        bot2.features.alert.stands_guard();
+        stage(&due, &mut bot2, state, &[], &[lamp_change]);
+        assert_eq!(bot2.features.alert.level(), Some(Alert::Calm), "already-acknowledged change must not re-alert");
     }
 }

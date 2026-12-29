@@ -35,6 +35,8 @@ pub(super) const CHEST_M: f32 = 1.2;
 
 /// The lines to a body: where each ends, by the body's height, and the share of him it stands for.
 const LINES: [(f32, f32); 3] = [(0.25, 0.40), (0.60, 0.35), (0.92, 0.25)];
+/// The lines for unalarmed mission guards, who only inspect chest and head (down-weights ankle/knee-high grass).
+const UPPER_LINES: [(f32, f32); 3] = [(0.25, 0.10), (0.60, 0.50), (0.92, 0.40)];
 
 /// A body's height, metres, standing and crouched (the hit model's head: 1.68 and 1.22).
 const STANDING_M: f32 = 1.7;
@@ -133,12 +135,21 @@ impl Leaves {
     /// The share of the body standing (or crouched) at `feet` that leaves and grass hide from `eye`: 0 nothing, 1 all of him.
     /// Walls and smoke are not asked.
     pub(super) fn hidden(&self, eye: Vec3, feet: Vec3, crouched: bool) -> f32 {
+        self.hidden_with(eye, feet, crouched, &LINES)
+    }
+
+    /// Like [`Self::hidden`], but down-weights the thigh/leg ray for unalarmed mission guards who check chest and head only.
+    pub(super) fn hidden_upper(&self, eye: Vec3, feet: Vec3, crouched: bool) -> f32 {
+        self.hidden_with(eye, feet, crouched, &UPPER_LINES)
+    }
+
+    fn hidden_with(&self, eye: Vec3, feet: Vec3, crouched: bool, lines: &[(f32, f32); 3]) -> f32 {
         #[cfg(test)]
         if let Some(share) = self.told {
             return share;
         }
         let tall = if crouched { CROUCHED_M } else { STANDING_M };
-        LINES
+        lines
             .iter()
             .map(|&(height, share)| {
                 let to = feet + Vec3::new(0.0, height * tall, 0.0);

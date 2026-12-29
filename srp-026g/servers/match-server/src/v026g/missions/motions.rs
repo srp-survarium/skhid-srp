@@ -450,12 +450,20 @@ fn unshown(motions: &Motions, props: &Props, pose: Option<&Name>, gun: Option<Gu
 /// the game has no clip for such a rest.
 pub(crate) fn seat_row(motions: &Motions, pose: &str, seat: Seat) -> Option<(MotionRow, Duration)> {
     // A row that puts the weapon out of sight is none of the game's: it cannot.
-    let fits = |of: &Pose| {
+    let fits = |name: &Name, of: &Pose, direct: bool| {
         let is_high = of.height.is_some_and(|span| span.low <= seat.height.0 && seat.height.0 <= span.high);
-        let is_his = of.stands_for.as_ref().is_some_and(|stands| stands.as_str() == pose);
+        let is_his = if direct {
+            name.as_str() == pose && of.stands_for.is_none()
+        } else {
+            of.stands_for.as_ref().is_some_and(|stands| stands.as_str() == pose)
+        };
         is_his && of.on == Some(seat.kind) && of.gun != Some(Gun::Hidden) && is_high
     };
-    let (name, of) = motions.poses.iter().find(|(_, of)| fits(of) && holds(motions, of).is_some())?;
+    let (name, of) = motions
+        .poses
+        .iter()
+        .find(|(name, of)| fits(name, of, false) && holds(motions, of).is_some())
+        .or_else(|| motions.poses.iter().find(|(name, of)| fits(name, of, true) && holds(motions, of).is_some()))?;
     let Played::Held { out, .. } = holds(motions, of)?.played else {
         return None;
     };

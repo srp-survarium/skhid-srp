@@ -69,6 +69,9 @@ pub struct Sight<'a> {
     pub groups_call: Vec<Happening>,
     /// The places of the match whose bodies a foe sees now, or by whom a shot has just fallen.
     pub threatened: BTreeSet<usize>,
+    /// The places of the match whose own bots are at `Alert::Suspicious` or higher (breaks ambient world scenes without
+    /// mutating `threatened`).
+    pub alerted: BTreeSet<usize>,
     pub things: Things,
     /// How each of the mission's doors stands.
     pub doors: BTreeMap<Name, DoorNow>,

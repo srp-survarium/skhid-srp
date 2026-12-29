@@ -84,6 +84,8 @@ pub(crate) enum SoundKind {
     /// A bear trap went off under a body (`Tracker::snap`): the sound is the
     /// body's, heard at the loudness of its steps.
     Trap,
+    /// A mission door was opened (`game/story.rs`): heard farther than a quiet item pickup.
+    Door,
 }
 
 /// A sound a player made.
@@ -291,7 +293,7 @@ impl PlaceView {
 
     pub(crate) fn chest(&self) -> Vec3 {
         let up = if self.crouched() { CHEST * 0.6 } else { CHEST };
-        self.feet + Vec3::new(0.0, up, 0.0)
+        self.drawn_at(self.feet) + Vec3::new(0.0, up, 0.0)
     }
 
     pub(crate) fn speed(&self) -> f32 {

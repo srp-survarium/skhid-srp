@@ -159,6 +159,7 @@ impl Match {
     fn enters(&mut self, place: Place, stands: [f32; 2]) {
         let feet = at(stands);
         self.comes_in(place, feet);
+        self.game.bodies[place].yaw = yaw_to(feet, at(LOOKS[place]));
         self.bots.give_duty(place, Some(Duty::Post(Post { at: feet, looks: vec![at(LOOKS[place])], pace: None, pose: None, seat: None })));
     }
 
@@ -1558,9 +1559,9 @@ fn a_man_who_dies_unnoticed_is_missed_by_the_mate_he_was_with() {
     game.until(2_000);
     game.kills(MATE, STANDS[MATE], Shot::Quiet);
     let died = game.clock;
-    game.until(died + 4_900);
+    game.until(died + 2_900);
     assert_eq!((game.level(GUARD), game.known(MATE)), (Alert::Calm, Some(Known::Present)));
-    game.until(died + 6_500);
+    game.until(died + 4_500);
     assert_eq!((game.level(GUARD), game.known(MATE)), (Alert::Searching, Some(Known::Present)), "he has not told yet");
     while game.known(MATE) == Some(Known::Present) {
         game.step(GUARD);
@@ -1675,9 +1676,9 @@ fn a_man_who_is_hit_tells_it_after_his_two_seconds() {
     }
     let hit = game.clock;
     let others = |game: &Match| [GUARD, FAR].map(|man| game.level(man));
-    game.until(hit + STARTLE_MS - 50);
+    game.until(hit + 300);
     assert_eq!(others(&game), [Alert::Calm; 2]);
-    game.until(hit + STARTLE_MS + 1_000);
+    game.until(hit + 1_350);
     assert_eq!(others(&game), [Alert::Searching, Alert::Wary]);
 }
 

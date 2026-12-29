@@ -71,8 +71,8 @@ super::num::numbers! { Sentry {
     /// On a seat he has to be this near, or he sits beside it, metres.
     SEAT_AT_M = 0.2,
     /// He looks at one thing for a time between these two, seconds.
-    LOOK_MIN_S = 3.0,
-    LOOK_MAX_S = 8.0,
+    LOOK_MIN_S = 2.0,
+    LOOK_MAX_S = 5.0,
     /// Who has nothing to see turns to a side at most this far from the one before, radians.
     TURNS_BY = 1.1,
 }}
@@ -258,7 +258,7 @@ mod tests {
             assert_eq!(Some(pair[1].0), next(pair[0].0));
         }
         for (look, tenths) in &turns[1..turns.len() - 1] {
-            assert!((30..=81).contains(tenths), "{look:?} for {tenths}");
+            assert!((20..=51).contains(tenths), "{look:?} for {tenths}");
         }
     }
 

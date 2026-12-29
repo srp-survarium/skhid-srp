@@ -40,6 +40,7 @@ impl Bots {
             }
         }
         self.tracker.forget_grenades();
+        self.tracker.clear_shot_lamps();
         self.heard_shouts.clear();
         self.orders_back_given.clear();
     }

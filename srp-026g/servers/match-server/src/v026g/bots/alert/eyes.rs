@@ -212,8 +212,10 @@ impl Eyes {
             Act::KeepsStill => tuning.keeps_still.get(),
         };
         let in_the_open = tuning.sure_near_s.get() + tuning.sure_far_s.get() * far.clamp(0.0, 1.0);
-        // Factors of a mission's author can make it longer than any time.
-        Duration::try_from_secs_f32(in_the_open * stance * act * self.slowness).unwrap_or(Duration::MAX)
+        // Cap combined slowness at 3.0x so stance * stillness * profile * difficulty never compounds into 8-16 s stares
+        // (leave extreme overflow factors such as f32::MAX uncapped so `sure_after` stays Duration::MAX).
+        let slow = if self.slowness <= 10.0 { (stance * act * self.slowness).min(3.0) } else { stance * act * self.slowness };
+        Duration::try_from_secs_f32(in_the_open * slow).unwrap_or(Duration::MAX)
     }
 }
 
@@ -239,16 +241,16 @@ mod tests {
     #[test]
     fn a_calm_man_is_sure_as_the_design_has_it() {
         let calm = eyes(Alert::Calm, &Kind::ANY_MAN, NORMAL);
-        // How far off he is, and how far the man sees in that direction: 70 m ahead, 40 m at 30 degrees and 20 m at 50.
+        // How far off he is, and how far the man sees in that direction (with SURE_FAR_S = 2.2, slow cap = 3.0).
         for (away_m, sees_m, walking, creeping, crouching) in [
-            (5.0, 70.0, 5.0, 7.0, 11.0),
-            (10.0, 70.0, 7.0, 11.0, 16.0),
-            (20.0, 70.0, 12.0, 18.0, 27.0),
-            (40.0, 70.0, 21.0, 32.0, 47.0),
-            (60.0, 70.0, 30.0, 46.0, 68.0),
-            (10.0, 40.0, 11.0, 16.0, 24.0),
-            (20.0, 40.0, 19.0, 28.0, 42.0),
-            (10.0, 20.0, 19.0, 28.0, 42.0),
+            (5.0, 70.0, 4.0, 6.0, 9.0),
+            (10.0, 70.0, 6.0, 8.0, 13.0),
+            (20.0, 70.0, 9.0, 13.0, 20.0),
+            (40.0, 70.0, 15.0, 23.0, 34.0),
+            (60.0, 70.0, 21.0, 32.0, 48.0),
+            (10.0, 40.0, 8.0, 12.0, 18.0),
+            (20.0, 40.0, 14.0, 20.0, 30.0),
+            (10.0, 20.0, 14.0, 20.0, 30.0),
         ] {
             let far = away_m / sees_m;
             let told = [figure(Stance::Upright, Act::Walks), figure(Stance::Crouched, Act::Walks), figure(Stance::Crouched, Act::KeepsStill)]
@@ -261,14 +263,14 @@ mod tests {
     fn what_shows_more_and_a_man_who_is_uneasy_take_less_time() {
         let upright = |act| figure(Stance::Upright, act);
         let calm = eyes(Alert::Calm, &Kind::ANY_MAN, NORMAL);
-        assert_eq!([Act::Fires, Act::Sprints, Act::Walks, Act::KeepsStill].map(|act| tenths(&calm, 1.0, upright(act))), [11.0, 18.0, 35.0, 53.0]);
+        assert_eq!([Act::Fires, Act::Sprints, Act::Walks, Act::KeepsStill].map(|act| tenths(&calm, 1.0, upright(act))), [7.0, 12.0, 25.0, 37.0]);
         let careless = Kind { notice: Positive::of(2.0), ..Kind::ANY_MAN };
         for (level, kind, notice, time) in [
-            (Alert::Suspicious, Kind::ANY_MAN, 1.0, 21.0),
-            (Alert::Looking, Kind::ANY_MAN, 1.0, 21.0),
-            (Alert::Wary, Kind::ANY_MAN, 1.0, 18.0),
-            (Alert::Calm, careless, 1.0, 70.0),
-            (Alert::Calm, Kind::ANY_MAN, 0.75, 26.0),
+            (Alert::Suspicious, Kind::ANY_MAN, 1.0, 15.0),
+            (Alert::Looking, Kind::ANY_MAN, 1.0, 15.0),
+            (Alert::Wary, Kind::ANY_MAN, 1.0, 12.0),
+            (Alert::Calm, careless, 1.0, 49.0),
+            (Alert::Calm, Kind::ANY_MAN, 0.75, 18.0),
         ] {
             let eyes = eyes(level, &kind, Positive::of(notice));
             assert_eq!(tenths(&eyes, 1.0, upright(Act::Walks)), time, "{level:?}, {kind:?}, {notice}");

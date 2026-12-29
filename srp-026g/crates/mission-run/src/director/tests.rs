@@ -59,7 +59,7 @@ impl Fight {
             under_fire: self.under_fire.clone(),
             shots: Vec::new(),
             blasts: Vec::new(),
-            threatened: Default::default(),
+            threatened: Default::default(), alerted: Default::default(),
             threatened_men: Default::default(),
             speaking: Default::default(),
             characters: BTreeMap::new(),

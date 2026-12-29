@@ -10,7 +10,7 @@ use crate::v026g::missions::{held_row, pose_row};
 
 /// The men of the lodge have their pastime standing as this says.
 fn at_a_pastime(gun: Gun, holding: Option<&str>) -> (Bench, Mission) {
-    let mut mission = with_calm_men(mission(Humans { least: 1, most: 1 }, 2));
+    let (mut mission, first) = with_two_at_the_lodge();
     // a pose of its own for those who only stand, without a clip: the game's own stance
     let clip = holding.map(|_| "srp_talk_long".to_owned());
     let lean = Pose { clip, base: Base::Stand, stands_for: None, on: None, gun: None, height: None, room: None, into: None, out: None, alarm: None };
@@ -24,8 +24,14 @@ fn at_a_pastime(gun: Gun, holding: Option<&str>) -> (Bench, Mission) {
     }
     let setup = roster(&mission, 1);
     let mut bench = patrol_bench_of(mission.clone(), setup, open_floor());
+    let [door, fire] = [first + 1, first + 2].map(|place| u8::try_from(place).expect("a place"));
     show(&mut bench, 0, None);
-    assert!(bench.until(3_000, |bench| !bench.clients[0].entered().is_empty() && plays(bench)));
+    assert!(bench.until(3_000, |bench| [door, fire].iter().all(|p| bench.clients[0].entered().contains(p)) && plays(bench)));
+    for place in [door, fire] {
+        if let Some(post) = bench.game().duty_point_of(usize::from(place)) {
+            show(&mut bench, usize::from(place), Some([post.x, post.y, post.z]));
+        }
+    }
     (bench, mission)
 }
 

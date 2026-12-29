@@ -134,7 +134,7 @@ impl Show {
                 characters: BTreeMap::new(),
                 friends: BTreeMap::new(),
                 groups_call: Vec::new(),
-                threatened: now.is_fought.then_some(SPEAKER).into_iter().collect::<BTreeSet<_>>(),
+                threatened: now.is_fought.then_some(SPEAKER).into_iter().collect::<BTreeSet<_>>(), alerted: Default::default(),
                 threatened_men: Default::default(),
                 things: BTreeMap::new(),
                 is_clear: &|_, _| true,

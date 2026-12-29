@@ -235,7 +235,7 @@ fn scene<T>(
             shots: Vec::new(),
             blasts: Vec::new(),
             groups_call: Vec::new(),
-            threatened: threatened.clone(),
+            threatened: threatened.clone(), alerted: Default::default(),
             threatened_men: Default::default(),
             things: BTreeMap::new(),
             doors: Default::default(),

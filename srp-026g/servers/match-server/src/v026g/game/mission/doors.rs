@@ -136,6 +136,8 @@ pub(super) struct Doors {
     hands: Vec<Hand>,
     /// Men whom another has taken their door from, or whom a restart or a teleport has: they let it go at the next look.
     dropped: Vec<usize>,
+    /// Doors that transitioned from shut to open since the last drain (`S-14` / `S-28`): `(row, at, starts_open, by_man)`.
+    newly_opened: Vec<(DoorRow, Position, bool, Option<usize>)>,
 }
 
 /// The story's word as the match's rule has it.
@@ -183,6 +185,7 @@ impl Doors {
             is_laid: false,
             hands: Vec::new(),
             dropped: Vec::new(),
+            newly_opened: Vec::new(),
         }
     }
 
@@ -213,6 +216,7 @@ impl Doors {
     pub(super) fn put_back(&mut self, kept: &BTreeMap<Name, DoorNow>) -> Vec<Command> {
         self.dropped.extend(self.hands.drain(..).map(|hand| hand.man));
         self.told.clear();
+        self.newly_opened.clear();
         self.is_laid = true;
         for (name, door) in &mut self.doors {
             if let Some(stands) = self.tables.as_ref().and_then(|tables| tables.door(door.row)) {
@@ -257,6 +261,20 @@ impl Doors {
         self.doors.iter().find(|(_, door)| door.row == row).map(|(name, _)| name)
     }
 
+    /// Drains doors that transitioned from shut to open since the last call (`S-14` / `S-28`).
+    pub(super) fn take_newly_opened(&mut self) -> Vec<(DoorRow, Position, bool, Option<usize>)> {
+        std::mem::take(&mut self.newly_opened)
+    }
+
+    /// Records that `man` triggered `door` to open (`S-14` / `S-28`).
+    pub(super) fn note_opened_by(&mut self, door: &Name, man: usize) {
+        if let Some(info) = self.doors.get(door)
+            && !info.is_open
+        {
+            self.newly_opened.push((info.row, info.at, info.starts_open, Some(man)));
+        }
+    }
+
     /// Takes what a trusted world shows of the doors.
     pub(super) fn seen(&mut self, rule: &State) {
         let Some(tables) = &self.tables else { return };
@@ -265,8 +283,12 @@ impl Doors {
         for (name, door) in &mut self.doors {
             let shown = rule.door_open(tables, door.row).zip(rule.door_locked(tables, door.row));
             let Some((open, locked)) = shown else { continue };
+            let was_open = door.is_open;
             if let Some(leaves) = rule.door_leaves(tables, door.row) {
                 (door.leaves, door.is_open) = (leaves.collect(), open);
+            }
+            if !was_open && open {
+                self.newly_opened.push((door.row, door.at, door.starts_open, None));
             }
             let mut now = DoorNow { open, locked };
             let told = self.told.iter().filter(|(told, _)| told == name);

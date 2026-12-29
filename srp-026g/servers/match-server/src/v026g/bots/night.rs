@@ -105,13 +105,22 @@ impl Bots {
             let night_glass = self.bots.iter().enumerate();
             let night_glass = night_glass.filter(|(_, bot)| bot.as_ref().is_some_and(|bot| bot.features.alert.kind().night_vision));
             let shot = self.tracker.shot_lamps();
+            let burning: Vec<MapLight> = state
+                .burning(tables, self.tracker.lamps())
+                .filter(|light| !shot.contains(&light.source))
+                .copied()
+                .collect();
+            let lamp_ids: Vec<(u32, mapdata::Vec3)> = burning
+                .iter()
+                .filter_map(|light| match light.source {
+                    LightSource::Lamp(id) => Some((id as u32, mapdata::Vec3::from_array(light.at))),
+                    _ => None,
+                })
+                .collect();
+            self.tracker.sync_burning_lamps(lamp_ids);
             Night {
                 level,
-                burning: state
-                    .burning(tables, self.tracker.lamps())
-                    .filter(|light| !shot.contains(&light.source))
-                    .copied()
-                    .collect(),
+                burning,
                 night_glass: night_glass.map(|(place, _)| place).collect(),
             }
         });

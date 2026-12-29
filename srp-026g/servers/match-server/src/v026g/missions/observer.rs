@@ -236,8 +236,14 @@ impl Observer {
         };
         let cast = mission.cast.men();
         let mut watches = BTreeMap::new();
+        let mut alerted = BTreeSet::new();
         for (man, someone) in cast.iter().enumerate() {
             if let Some(watch) = watch(man) {
+                if watch.0 >= Alert::Suspicious
+                    && let Some(place) = places.place_of(man)
+                {
+                    alerted.insert(place);
+                }
                 watches.entry(someone.group.clone()).or_insert(watch);
             }
         }
@@ -276,6 +282,7 @@ impl Observer {
             watches,
             groups_call,
             threatened: threatened.clone(),
+            alerted,
             shots: shots.to_vec(),
             blasts: blasts.to_vec(),
             threatened_men: threatened_men.collect(),
@@ -339,6 +346,7 @@ pub struct Look<'m> {
     /// The groups of which a man has just told of a player that he saw him, a name for each who told.
     groups_call: Vec<Happening>,
     threatened: BTreeSet<usize>,
+    alerted: BTreeSet<usize>,
     shots: Vec<Position>,
     blasts: Vec<Position>,
     threatened_men: BTreeSet<Name>,
@@ -391,6 +399,7 @@ impl Look<'_> {
                 blasts: self.blasts.clone(),
                 groups_call: self.groups_call.clone(),
                 threatened: self.threatened.clone(),
+                alerted: self.alerted.clone(),
                 threatened_men: self.threatened_men.clone(),
                 things: self.things.clone(),
                 doors: self.doors.clone(),

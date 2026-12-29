@@ -343,7 +343,7 @@ impl Reflex {
                 self.engage.since = now;
                 // A fresh target: the aim starts well off and settles.
                 let class = aim.combat.fire.class_of(self.hands().held().gun);
-                let error = (aim.angle(aim.error_deg, skill, class) * self.aim_spread()).to_radians() * 3.0;
+                let error = (aim.angle(aim.error_deg, skill, class) * self.aim_spread_at(now)).to_radians() * 3.0;
                 self.aim.error = (rng.range(-error, error), rng.range(-error, error) * 0.5);
                 // The first shot a reaction after noticing.
                 let t = track.track();

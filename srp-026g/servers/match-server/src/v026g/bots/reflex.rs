@@ -736,8 +736,18 @@ impl Reflex {
         self.aim.spread = Some(spread);
     }
 
-    pub(super) fn aim_spread(&self) -> f32 {
-        self.aim.spread.map_or(1.0, super::tuning::Positive::get)
+    /// Aim spread including a brief first-shot panic bloom (`1.45x` for 1.2 s after taking a hit) for mission enemies
+    /// only (`self.aim.spread.is_some()` — PvP bots keep `None` and stay bit-for-bit untouched).
+    pub(super) fn aim_spread_at(&self, now: u32) -> f32 {
+        let Some(base) = self.aim.spread else {
+            return 1.0;
+        };
+        let panicked = |t: Option<u32>| t.is_some_and(|at| now >= at && now.saturating_sub(at) <= 1_200);
+        if panicked(self.hits.hit_at) || panicked(self.hits.bullet_hit_at) {
+            base.get() * 1.45
+        } else {
+            base.get()
+        }
     }
 
     /// A new life: the per-life counts start again; what it carries stays,
@@ -827,7 +837,7 @@ impl Reflex {
         let settle_s = mix(aim.settle_s, skill).max(0.05);
         // [A243] The gun's class takes its own factors on the aim's angles.
         let class = c.fire.class_of(self.hands().held().gun);
-        let spread = self.aim_spread();
+        let spread = self.aim_spread_at(now);
         let floor = (aim.angle(aim.error_deg, skill, class) * spread).to_radians();
         // Play 20: a throw under way has the look and the hands.
         if let Some(throw) = self.grenades.throw

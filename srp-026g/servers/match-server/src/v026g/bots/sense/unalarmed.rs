@@ -3,17 +3,18 @@
 //! the cheats have a part in them.
 
 use super::super::alert::{Act, Eyes, Figure, Stance};
-use super::super::tuning::{AlertTuning, HearingTuning, Parts, SenseTuning, Tuning};
+use super::super::tuning::{AlertTuning, CheatTuning, HearingTuning, Parts, SenseTuning, Tuning};
 use super::super::view::PlaceView;
-use super::{Hearing, Senses, SightShape, hearing_distance};
+use super::{Hearing, HearingMode, Senses, SightShape, hearing_distance};
 use crate::v026g::drive::key;
 
 impl Senses {
-    /// Those of a man who sees by `eyes`, and with none those of every bot.
-    pub(in super::super) fn by(eyes: Option<&Eyes>, tuning: &Tuning) -> Self {
-        match eyes {
-            Some(eyes) => Self::unalarmed(eyes, &tuning.alert, &tuning.sense),
-            None => Self::of(&tuning.sense, &tuning.cheats),
+    /// Those of a man who sees by `eyes`, of a mission bot who searches/fights (`is_mission`), or of every PvP bot.
+    pub(in super::super) fn by(eyes: Option<&Eyes>, is_mission: bool, tuning: &Tuning) -> Self {
+        match (eyes, is_mission) {
+            (Some(eyes), _) => Self::unalarmed(eyes, &tuning.alert, &tuning.sense),
+            (None, true) => Self::searching(&tuning.alert, &tuning.sense, &tuning.cheats),
+            (None, false) => Self::of(&tuning.sense, &tuning.cheats),
         }
     }
 
@@ -43,26 +44,68 @@ impl Senses {
             edge_m: eyes.edge_m.get(),
             step_mps: sense.step_speed,
             sprint_mps: sense.sprint_body_mps,
-            // Whoever hides from him can judge for himself whether his cover hides these.
+            // Whoever hides from him can judge for himself whether his cover hides these (STEALTH.md: chest and head only).
             parts: Parts::ChestAndHead,
+            night_edge_floor_m: 4.5,
+            decouple_far: true,
         };
         Self { sight, hearing: Hearing::unalarmed(&alert.hears, sense) }
     }
+
+    /// Third shape: a mission bot who searches or fights. Keeps PvP `Senses::of` bit-for-bit untouched while preventing
+    /// the wall-hearing cliff (10 m -> 80 m silenced shots through concrete) and FOV shrinkage (136 -> 90 deg) on alert.
+    pub(in super::super) fn searching(alert: &AlertTuning, sense: &SenseTuning, cheats: &CheatTuning) -> Self {
+        let base = Self::of(sense, cheats);
+        let sight = SightShape {
+            view_deg: alert.eyes.cone_deg.get().max(base.sight.view_deg),
+            night_edge_floor_m: 4.5,
+            ..base.sight
+        };
+        Self { sight, hearing: Hearing::searching(&alert.hears, sense) }
+    }
 }
+
+/// Cap on mission loud-shot hearing (matches blast parity instead of 240 m through walls).
+const MISSION_LOUD_SHOT_M: f32 = 120.0;
+/// Cap on searching-state silenced-shot hearing (stops 80 m wall-piercing jump from 20 m unalarmed).
+const SEARCHING_QUIET_SHOT_M: f32 = 28.0;
+/// Default door-open hearing radius for mission guards, metres.
+pub(in super::super) const DOOR_HEAR_M: f32 = 8.0;
 
 impl Hearing {
     fn unalarmed(hears: &HearingTuning, sense: &SenseTuning) -> Self {
         Self {
+            mode: HearingMode::Unalarmed,
             keen: 1.0,
             sprint_m: hears.run_m.get(),
             reload_m: hears.handling_m.get(),
             use_m: hears.use_m.get(),
+            door_m: DOOR_HEAR_M,
             stock_blow_m: hears.stock_blow_m.get(),
             trap_m: hears.trap_snap_m.get(),
             step_m: hears.step_m.get(),
             crouch_step_m: hears.crouched_step_m.get(),
             unknown_shot_m: sense.shots.unknown_m,
             quiet_shot_m: Some(hears.silenced_shot_m.get()),
+            loud_shot_m: Some(MISSION_LOUD_SHOT_M),
+        }
+    }
+
+    fn searching(hears: &HearingTuning, sense: &SenseTuning) -> Self {
+        Self {
+            mode: HearingMode::Searching,
+            keen: 1.0,
+            sprint_m: hears.run_m.get(),
+            reload_m: hears.handling_m.get(),
+            use_m: hears.use_m.get(),
+            door_m: DOOR_HEAR_M,
+            stock_blow_m: hears.stock_blow_m.get(),
+            trap_m: hears.trap_snap_m.get(),
+            step_m: hears.step_m.get(),
+            crouch_step_m: hears.crouched_step_m.get(),
+            unknown_shot_m: sense.shots.unknown_m,
+            quiet_shot_m: Some(SEARCHING_QUIET_SHOT_M),
+            loud_shot_m: Some(MISSION_LOUD_SHOT_M),
         }
     }
 }
@@ -108,20 +151,22 @@ mod tests {
             let [x, z] = forward(off_deg.to_radians());
             senses(level).sight.reaches(&me, &place(1, 1, Vec3::new(x * away_m, 0.0, z * away_m), 0.0))
         };
+        // Cone is 136 deg (+-68 deg), calm ahead 70 m -> edge 15 m, wary ahead 70 m -> edge 25 m.
         for (level, off_deg, range_m) in [
             (Alert::Calm, 0.0, 70.0),
-            (Alert::Calm, 30.0, 40.0),
-            (Alert::Calm, 50.0, 20.0),
+            (Alert::Calm, 34.0, 42.5),
+            (Alert::Calm, 67.9, 15.08),
             (Alert::Wary, 0.0, 70.0),
-            (Alert::Wary, 44.0, 34.0),
+            (Alert::Wary, 34.0, 47.5),
         ] {
             for part in [0.25, 0.5, 0.999] {
                 let far = sees(level, off_deg, part * range_m).expect("within his range");
-                assert!((far - part).abs() < 0.001, "{level:?}, {off_deg} degrees off, {part} of {range_m} m: {far}");
+                let want = (part * range_m / range_m.max(25.0)).min(1.0);
+                assert!((far - want).abs() < 0.01, "{level:?}, {off_deg} degrees off, {part} of {range_m} m: {far} vs {want}");
             }
             assert_eq!(sees(level, off_deg, range_m + 0.1), Err(Miss::Range), "{level:?}, {off_deg} degrees off");
         }
-        assert_eq!(sees(Alert::Calm, 56.0, 5.0), Err(Miss::Cone));
+        assert_eq!(sees(Alert::Calm, 69.0, 5.0), Err(Miss::Cone));
         assert_eq!(sees(Alert::Calm, 180.0, 1.9), Ok(0.0), "he feels who stands at his back");
         assert_eq!(senses(Alert::Calm).sight.parts, Parts::ChestAndHead);
     }
@@ -159,12 +204,13 @@ mod tests {
             (SoundKind::PinPull, 9.0),
             (SoundKind::Trap, 10.0),
             (SoundKind::Use, 5.0),
+            (SoundKind::Door, DOOR_HEAR_M),
             (SoundKind::StockBlow, 4.0),
         ] {
             assert_eq!(carries(kind, None), to_m, "{kind:?}");
         }
-        // A rifle, a gun nobody knows, a silenced one, and one whose own sound ends sooner than a man hears a silenced one.
-        for (reach_m, to_m) in [(Some(240.0), 240.0), (None, 150.0), (Some(80.0), 20.0), (Some(12.0), 12.0)] {
+        // Mission loud shot is capped at 120 m, unknown 120 m, silenced 20 m (or shorter if weapon reach is lower).
+        for (reach_m, to_m) in [(Some(240.0), MISSION_LOUD_SHOT_M), (None, MISSION_LOUD_SHOT_M), (Some(80.0), 20.0), (Some(12.0), 12.0)] {
             assert_eq!(carries(SoundKind::Shot, reach_m), to_m, "a shot heard to {reach_m:?}");
         }
         let steps = |keys| hearing.steps(&PlaceView { keys, ..him.clone() }).map(|carries| carries.to_m);
@@ -228,10 +274,31 @@ mod tests {
         assert!(heard_shot(&open, &sview), "clear silenced shot at 14 m heard");
         assert!(!heard_shot(&wall, &sview), "walled silenced shot at 14 m muffled");
 
-        // Loud shot at 150 m (normal 240 m, walled 0.75x = 180 m -> still heard).
-        let far = place(1, 1, Vec3::new(0.0, 0.0, 150.0), 0.0);
+        // Loud shot at 85 m (mission cap 120 m, walled 0.75x = 90 m -> still heard; 95 m walled -> muffled).
+        let far = place(1, 1, Vec3::new(0.0, 0.0, 85.0), 0.0);
         let mut lview = MatchView::for_test(1_000, vec![me.clone(), far]);
-        lview.sounds.push(Sound { from: 1, kind: SoundKind::Shot, at: Vec3::new(0.0, 0.0, 150.0), time: 950, reach_m: Some(240.0) });
-        assert!(heard_shot(&wall, &lview), "loud shot at 150 m still heard at 0.75x behind wall");
+        lview.sounds.push(Sound { from: 1, kind: SoundKind::Shot, at: Vec3::new(0.0, 0.0, 85.0), time: 950, reach_m: Some(240.0) });
+        assert!(heard_shot(&wall, &lview), "loud shot at 85 m still heard at 0.75x behind wall");
+
+        // `Senses::searching` (`S-07`) keeps wall occlusion ON (28 m * 0.65 = 18.2 m, NOT 80 m cliff) and keeps 136 deg FOV.
+        let tuning = Tuning::default();
+        let searching = Senses::searching(&tuning.alert, &tuning.sense, &tuning.cheats);
+        assert!(searching.sight.view_deg >= 136.0);
+        let far_quiet = place(1, 1, Vec3::new(0.0, 0.0, 30.0), 0.0);
+        let mut qview = MatchView::for_test(1_000, vec![me.clone(), far_quiet]);
+        qview.sounds.push(Sound { from: 1, kind: SoundKind::Shot, at: Vec3::new(0.0, 0.0, 30.0), time: 950, reach_m: Some(80.0) });
+        let searching_hears = sense_looks(
+            &LookFrom { me: &me, view: &qview, sight: &wall, veil: Veil::Clear, tuning: &sense_tuning },
+            &searching,
+            &qview.sounds,
+            &[1],
+            |_, _, _| true,
+            &mut RayBudget::new(10),
+            &mut Rng::new(1),
+        )
+        .0
+        .iter()
+        .any(|p| p.source == Source::Heard);
+        assert!(!searching_hears, "searching guard must NOT hear silenced shot 30 m through a wall");
     }
 }

@@ -75,6 +75,12 @@ pub(crate) enum Noise {
     QuietShot,
     /// The bullet of such a gun strikes something: heard where it strikes.
     BulletStrike,
+    /// A mate's fall thud heard in the outer silent-kill band (3.0-5.5 m clear): guard turns to look without instant camp alarm.
+    FallThud,
+    /// A mission door was opened nearby.
+    Door,
+    /// First sighting of a newly darkened lamp or opened closed-by-default door (`S-28`).
+    Changed,
     /// This mate dies: his cry and his fall.
     Cry(Place),
 }
@@ -100,7 +106,10 @@ impl SignKind {
                 | Noise::Run
                 | Noise::TrapSnap
                 | Noise::QuietShot
-                | Noise::BulletStrike,
+                | Noise::BulletStrike
+                | Noise::FallThud
+                | Noise::Door
+                | Noise::Changed,
             )
             | Self::NoAnswer => Strength::Strong,
             Self::Heard(Noise::Cry(mate)) | Self::MateFell(mate) => Strength::Grave(News::ManDown(mate)),
@@ -115,10 +124,11 @@ impl SignKind {
     /// What a gun with no silencer is to a man `away` from it, whose bullet `passes` him at so many metres. Everybody hears it. A
     /// blast has no bullet.
     pub(crate) fn of_bang(away: Metres, passes: Option<Metres>, hears: &HearingTuning) -> Self {
-        if away <= hears.near_bang_m {
-            Self::NearBang
-        } else if passes.is_some_and(|by| by <= hears.passing_shot_m) {
+        // Check bullet whiz BEFORE near_bang_m so a close loud shot from outside `keeps_in` is never downgraded to FarBang.
+        if passes.is_some_and(|by| by <= hears.passing_shot_m) {
             Self::ShotAt
+        } else if away <= hears.near_bang_m {
+            Self::NearBang
         } else {
             Self::FarBang
         }

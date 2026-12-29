@@ -65,7 +65,8 @@ pub(super) fn by_gun(gun: Gun, over: Override) -> Override {
     match gun {
         Gun::Free => over,
         Gun::ComesUp => {
-            let keys = over.keys & (key::RELOAD | key::AIM);
+            // Keep fire suppressed during the forgiveness window, but allow crouch/aim flinch so the guard does not look like a statue.
+            let keys = over.keys & (key::RELOAD | key::AIM | key::CROUCH);
             Override { fire: false, keys, legs: None, strafe: 0, strafe_away: false, band_m: None, ..over }
         }
         Gun::Down => only_reload(over),

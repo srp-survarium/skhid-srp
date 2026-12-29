@@ -36,6 +36,18 @@ impl Bots {
         }
     }
 
+    /// Records a newly opened mission door for nearby hearing (`S-14`) and unalarmed environmental-sign checks (`S-28`).
+    pub(crate) fn note_door_opened(
+        &mut self,
+        row: mission_rule::DoorRow,
+        at: Vec3,
+        starts_open: bool,
+        by_place: Option<Place>,
+        time: u32,
+    ) {
+        self.tracker.door_opened(row, at, starts_open, by_place, time);
+    }
+
     /// The story sets something off at `at`, at `now` of the match's clock: the men of the groups hear it.
     pub(crate) fn goes_off(&mut self, at: Vec3, now: u32) {
         self.tracker.goes_off(Blast { at, time: now, by: None });
@@ -130,11 +142,19 @@ impl Bots {
 
     /// A man of `scope` is dead at the hands of `killers`: his mates may hear or see it, and the other groups that stand with him may find him.
     pub(in super::super) fn lies_dead(&mut self, death: &Death, scope: Scope, killers: &[Place], view: &MatchView) {
+        let heard_by_group = self.sides.slot(scope).is_some() && {
+            let near_bang_m = self.sides.tuning_of(scope).alert.hears.near_bang_m.get();
+            self.bots.iter().flatten().any(|bot| {
+                bot.scope() == scope
+                    && self.tracker.is_alive(bot.place)
+                    && view.place(bot.place).is_some_and(|me| me.feet.distance_xz(death.at) <= near_bang_m)
+            })
+        };
         for slot in self.sides.slots() {
             let state = self.sides.state_mut(slot);
             let (his, others) = (state.scope == scope, view.relations.are_allies(state.side(), scope.side()));
             match state.features.alert.as_mut() {
-                Some(watch) if his => watch.learns_of(death, killers, view),
+                Some(watch) if his => watch.learns_of(death, killers, view, heard_by_group),
                 Some(watch) if others => watch.has_an_ally_dead(death, killers),
                 Some(_) | None => {}
             }
@@ -154,6 +174,34 @@ impl Bots {
             let lives = |bot: &Bot| bot.scope() == state.scope && self.tracker.is_alive(bot.place);
             state.features.alert.as_ref().is_some_and(|watch| watch.can_still_find(place)) && self.bots.iter().flatten().any(lives)
         })
+    }
+
+    /// Distance (m) from the dead man at `place` to the nearest living mate who can still find or miss him.
+    /// Returns `None` if nobody living can still find him; falls back to `f64::INFINITY` if still unfound but no
+    /// living mate has a world fix yet.
+    pub(crate) fn nearest_finder_dist(&self, place: Place) -> Option<f64> {
+        if !self.is_still_to_be_found(place) {
+            return None;
+        }
+        let Some(fallen_at) = self.fell_at(place) else {
+            return Some(f64::INFINITY);
+        };
+        let dist = self
+            .sides
+            .iter()
+            .filter_map(|state| {
+                if !state.features.alert.as_ref().is_some_and(|watch| watch.can_still_find(place)) {
+                    return None;
+                }
+                self.bots
+                    .iter()
+                    .flatten()
+                    .filter(|bot| bot.scope() == state.scope && self.tracker.is_alive(bot.place))
+                    .filter_map(|bot| self.tracker.body(bot.place)?.last_alive().map(|(_, feet)| f64::from(feet.distance_xz(fallen_at))))
+                    .min_by(f64::total_cmp)
+            })
+            .min_by(f64::total_cmp);
+        Some(dist.unwrap_or(f64::INFINITY))
     }
 
     /// The places at which a living bot has fired in the last [`STILL_SHOT_AT_MS`] before `now` of the match's clock.
@@ -351,8 +399,17 @@ impl Bots {
             }
             self.bots.get(place)?.as_ref()?.features.alert.level()
         };
+        let is_active_threat = |place: Place| {
+            if is_active_dog(place) {
+                return true;
+            }
+            self.bots.get(place).and_then(Option::as_ref).is_some_and(|b| {
+                b.features.alert.level() == Some(Alert::Fighting) && b.features.alert.gun() == super::super::alert::Gun::Free
+            })
+        };
         let foes = view.enemies_of(side).filter_map(|foe| Some((foe, level_of(foe.place)?)));
         let (hunt, unaware): (Vec<_>, Vec<_>) = foes.partition(|(_, level)| *level >= Alert::Searching);
+        let active_threat = hunt.iter().any(|(foe, _)| is_active_threat(foe.place));
         let hunters: Vec<Vec3> = hunt.into_iter().map(|(foe, _)| foe.feet).collect();
         let unaware: Vec<Place> = unaware.into_iter().map(|(foe, _)| foe.place).collect();
 
@@ -367,7 +424,7 @@ impl Bots {
         let hit = squad.filter_map(|one| self.life_hits.get(one.place)?.1.last().copied());
         let lasts = Duration::from_secs_f32(self.sides.tuning_of(scope).alert.squad_fights_s.get());
         let shots = fired.chain(thrown).chain(hit).map(Time::of_clock);
-        self.features.squad_fight.step(Time::of_clock(view.clock), shots, !hunters.is_empty(), lasts);
+        self.features.squad_fight.step(Time::of_clock(view.clock), shots, !hunters.is_empty(), active_threat, lasts);
 
         let fight = self.features.squad_fight.goes_on();
         for bot in self.bots.iter_mut().flatten() {

@@ -1431,6 +1431,7 @@ impl Game {
             let bots = game.walkers.as_ref().map(|walkers| &walkers.bots);
             let fallen = Fallen {
                 is_missed: &|place| bots.is_some_and(|bots| bots.is_still_to_be_found(place)),
+                missed_dist: &|place| bots.and_then(|bots| bots.nearest_finder_dist(place)),
                 fell_at: &|place| bots?.fell_at(place).map(position),
                 fades_after: corpses_fade,
             };
@@ -2324,6 +2325,11 @@ impl Game {
         self.with_people(|game, people| {
             let map = people.map();
             let Some(walkers) = game.walkers.as_mut() else { return };
+            // Notify bots of doors opened since the last tick (`S-14` / `S-28`).
+            for (row, at, starts_open, by_man) in people.doors.take_newly_opened() {
+                let by_place = by_man.and_then(|man| people.men.place_of(man));
+                walkers.bots.note_door_opened(row, on_map(at), starts_open, by_place, time);
+            }
             // Bots that stand at a door ask for it; the hands below open it.
             for (place, row) in walkers.bots.take_door_asks() {
                 if let (Some(man), Some(door)) = (people.men.man_at(place), people.doors.named(row).cloned()) {
@@ -2374,6 +2380,9 @@ impl Game {
                     HandDoes::Moves { man, door, word } => {
                         if let Some(command) = people.doors.turn(&door, word) {
                             log::info!("Match {:#x}: man {man} at the door '{door}': {word:?}", game.id);
+                            if word.is_opening() {
+                                people.doors.note_opened_by(&door, man);
+                            }
                             game.command(people, command, now);
                             let man = &people.mission.cast.men()[man];
                             let who = man.character.map_or_else(

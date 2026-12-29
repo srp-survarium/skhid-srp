@@ -86,14 +86,24 @@ pub(super) struct Carries {
     flat_m: Option<f32>,
 }
 
+/// Which hearing profile a bot uses: PvP (`Senses::of`) stays bit-for-bit untouched; mission bots use `Unalarmed` or `Searching`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum HearingMode {
+    Pvp,
+    Unalarmed,
+    Searching,
+}
+
 /// How far the sounds of others carry to a bot, metres ([`SenseTuning`]'s names).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Hearing {
+    mode: HearingMode,
     /// Every range but a shot's times this.
     keen: f32,
     sprint_m: f32,
     reload_m: f32,
     use_m: f32,
+    door_m: f32,
     /// 0: he does not make it out.
     stock_blow_m: f32,
     trap_m: f32,
@@ -102,32 +112,40 @@ pub(super) struct Hearing {
     unknown_shot_m: f32,
     /// A quiet shot carries no farther than this; none: as far as the gun's own sound.
     quiet_shot_m: Option<f32>,
+    /// A loud shot carries no farther than this in mission modes; none: full weapon reach.
+    loud_shot_m: Option<f32>,
 }
 
 impl Hearing {
     fn of(tuning: &SenseTuning, cheats: &CheatTuning) -> Self {
         Self {
+            mode: HearingMode::Pvp,
             keen: cheats.hearing.max(1.0),
             sprint_m: tuning.sprint_m,
             reload_m: tuning.reload_m,
             use_m: tuning.use_m,
+            door_m: tuning.use_m,
             stock_blow_m: 0.0,
             trap_m: tuning.step_m,
             step_m: tuning.step_m,
             crouch_step_m: tuning.ranges.crouch_step_m,
             unknown_shot_m: tuning.shots.unknown_m,
             quiet_shot_m: None,
+            loud_shot_m: None,
         }
     }
 
     /// How far `sound` of `enemy` carries. A shot by its weapon's reach (never farther: the cheat adds none past the game's); quiet
-    /// steps (mods 1412 to 1414) soften a sprint and a landing only.
+    /// steps (mods 1412 to 1414) soften a sprint and a landing only (floored in mission shapes so close sprints stay audible).
     pub(super) fn sound(&self, sound: &Sound, enemy: &PlaceView) -> Carries {
+        let mission = self.mode != HearingMode::Pvp;
+        let quiet = if mission { enemy.quiet_steps.min(0.35) } else { enemy.quiet_steps };
         let (base, quiet) = match sound.kind {
             SoundKind::Shot => return Carries { to_m: self.shot(sound), flat_m: None },
-            SoundKind::Sprint | SoundKind::Jump => (self.sprint_m, enemy.quiet_steps),
+            SoundKind::Sprint | SoundKind::Jump => (self.sprint_m, quiet),
             SoundKind::Reload | SoundKind::Switch | SoundKind::PinPull => (self.reload_m, 0.0),
             SoundKind::Use => (self.use_m, 0.0),
+            SoundKind::Door => (self.door_m, 0.0),
             SoundKind::StockBlow => (self.stock_blow_m, 0.0),
             SoundKind::Trap => (self.trap_m, 0.0),
         };
@@ -136,16 +154,28 @@ impl Hearing {
 
     fn shot(&self, shot: &Sound) -> f32 {
         let carries = shot.reach_m.unwrap_or(self.unknown_shot_m);
-        match self.quiet_shot_m {
-            Some(most) if shot.is_quiet_shot() => carries.min(most),
-            _ => carries,
+        if shot.is_quiet_shot() {
+            match self.quiet_shot_m {
+                Some(most) => carries.min(most),
+                None => carries,
+            }
+        } else {
+            match self.loud_shot_m {
+                Some(most) => carries.min(most),
+                None => carries,
+            }
         }
     }
 
     /// How far the steps of `enemy` on the move carry, upright or crouched; none: this bot hears no steps.
     fn steps(&self, enemy: &PlaceView) -> Option<Carries> {
         let base = if enemy.crouched() { self.crouch_step_m } else { self.step_m };
-        (self.step_m > 0.0).then(|| self.carries(SoundKind::Sprint, base, enemy.quiet_steps))
+        let quiet = if self.mode != HearingMode::Pvp && !enemy.crouched() {
+            enemy.quiet_steps.min(0.35)
+        } else {
+            enemy.quiet_steps
+        };
+        (self.step_m > 0.0).then(|| self.carries(SoundKind::Sprint, base, quiet))
     }
 
     fn carries(&self, kind: SoundKind, base: f32, quiet: f32) -> Carries {
@@ -285,12 +315,26 @@ pub(super) struct SightShape {
     step_mps: f32,
     sprint_mps: f32,
     parts: Parts,
+    /// Minimum peripheral range at the edge of the view when night-limited, metres (`0.0` = proportional PvP scaling).
+    night_edge_floor_m: f32,
+    /// When true (unalarmed mission eyes), compute `far` against `range.max(25.0)` instead of night-shrunk `range`.
+    decouple_far: bool,
 }
 
 impl SightShape {
     fn of(tuning: &SenseTuning) -> Self {
         let &SenseTuning { view_deg, touch_m, sight_m, edge_m, parts, step_speed, sprint_body_mps, .. } = tuning;
-        Self { view_deg, touch_m, sight_m, edge_m, step_mps: step_speed, sprint_mps: sprint_body_mps, parts }
+        Self {
+            view_deg,
+            touch_m,
+            sight_m,
+            edge_m,
+            step_mps: step_speed,
+            sprint_mps: sprint_body_mps,
+            parts,
+            night_edge_floor_m: 0.0,
+            decouple_far: false,
+        }
     }
 
     /// Whether `enemy` stands where `me` can see a man at the yaw it has now, before any ray. Within `touch_m` he does whatever the yaw.
@@ -308,21 +352,42 @@ impl SightShape {
         let (off, edge) = (off_view(me.feet, me.yaw, enemy.feet), half_view(self.view_deg));
         if off <= edge {
             let range = sight_m + (edge_m - sight_m) * (off / edge);
-            if distance <= range { Ok(distance / range) } else { Err(Miss::Range) }
+            if distance <= range {
+                // For unalarmed mission guards, stop dividing close distance by a night-shrunk cap (prevents 8-16 s stares at 3-8 m).
+                let far = if self.decouple_far {
+                    (distance / range.max(25.0)).min(1.0)
+                } else {
+                    distance / range
+                };
+                Ok(far)
+            } else {
+                Err(Miss::Range)
+            }
         } else {
             Err(Miss::Cone)
         }
     }
 
     /// How far `me` sees `enemy` straight ahead and at the edge of the view: its own ranges, and by a mission's night
-    /// no farther than the light where he stands lets such eyes, the edge in the same share. Never nearer than what is
-    /// felt.
+    /// no farther than the light where he stands lets such eyes. Mission shapes keep a minimum peripheral floor in
+    /// metres (`night_edge_floor_m`) so wide-near stealth still reads cleanly.
     fn ranges(&self, me: &PlaceView, enemy: &PlaceView) -> (f32, f32) {
         let within = me.by_night.eyes.zip(enemy.by_night.lit).and_then(|(eyes, lit)| {
-            lit.seen_within_m(eyes, self.way(enemy), [me.feet.x, me.feet.z], [enemy.feet.x, enemy.feet.z])
+            let base = lit.seen_within_m(eyes, self.way(enemy), [me.feet.x, me.feet.z], [enemy.feet.x, enemy.feet.z])?;
+            // Mission elevated/lookout bonus (`S-21`): PvP keeps `night_edge_floor_m == 0.0`.
+            let elevated = self.night_edge_floor_m > 0.0 && me.feet.y - enemy.feet.y >= 2.5;
+            Some(if elevated { base * 1.3 } else { base })
         });
         match within.map(|within| within.max(self.touch_m)) {
-            Some(within) if within < self.sight_m => (within, self.edge_m * within / self.sight_m),
+            Some(within) if within < self.sight_m => {
+                let scaled = self.edge_m * within / self.sight_m;
+                let edge = if self.night_edge_floor_m > 0.0 {
+                    scaled.max(self.night_edge_floor_m.min(within * 0.65))
+                } else {
+                    scaled
+                };
+                (within, edge.min(within))
+            }
             _ => (self.sight_m, self.edge_m),
         }
     }
@@ -624,14 +689,16 @@ pub(super) fn sense_looks(
                 );
             }
         }
-        let unalarmed = senses.hearing.quiet_shot_m.is_some();
+        let wall_occludes = senses.hearing.mode != HearingMode::Pvp;
         let wall_capped = |base: f32, target: Vec3, loud_shot: bool| {
-            if !unalarmed || sight.visible(me.eye(), target) {
+            // Dual-ray check: low cover (crates, barrels, fenders) lets the upper ray pass with 1.0x hearing;
+            // only solid full-height walls/ceilings blocking both rays attenuate sound.
+            if !wall_occludes || sight.visible(me.eye(), target) || sight.visible(me.eye(), target + Vec3::new(0.0, 1.0, 0.0)) {
                 base
             } else if loud_shot {
                 base * 0.75
             } else {
-                base * 0.5
+                base * 0.65
             }
         };
         let eff_range = wall_capped(range, sound.at + Vec3::new(0.0, 1.0, 0.0), sound.kind == SoundKind::Shot && !sound.is_quiet_shot());
@@ -677,8 +744,15 @@ pub(super) fn sense_looks(
         };
         let distance = hearing_distance(me.feet, enemy.feet);
         let heard = &mut rays.heard;
-        let unalarmed = senses.hearing.quiet_shot_m.is_some();
-        let eff_range = if unalarmed && !sight.visible(me.eye(), enemy.chest()) { range * 0.5 } else { range };
+        let wall_occludes = senses.hearing.mode != HearingMode::Pvp;
+        let eff_range = if wall_occludes
+            && !sight.visible(me.eye(), enemy.chest())
+            && !sight.visible(me.eye(), enemy.chest() + Vec3::new(0.0, 1.0, 0.0))
+        {
+            range * 0.65
+        } else {
+            range
+        };
         if distance > eff_range {
             heard.steps_refused += u64::from(flat_m.is_some_and(|flat_m| me.feet.distance_xz(enemy.feet) <= flat_m));
             continue;

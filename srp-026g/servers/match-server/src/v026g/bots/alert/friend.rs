@@ -30,12 +30,14 @@ impl SquadFight {
         self.last_shot.is_some()
     }
 
-    /// `shots`: what of that has happened lately, up to `now`. It is over when nobody has fired for `lasts` and no enemy is after them
-    /// (`hunted`).
-    pub(crate) fn step(&mut self, now: Time, shots: impl IntoIterator<Item = Time>, hunted: bool, lasts: Duration) {
+    /// `shots`: what of that has happened lately, up to `now`. `active_threat`: an enemy is actively fighting
+    /// (`Fighting { Gun::Free }`) or an aggroed dog is charging, so a companion joins even if the player used a silenced gun.
+    /// It is over when nobody has fired for `lasts`, no active threat remains, and no enemy is after them (`hunted`).
+    pub(crate) fn step(&mut self, now: Time, shots: impl IntoIterator<Item = Time>, hunted: bool, active_threat: bool, lasts: Duration) {
         let is_recent = |shot: &Time| now < shot.after(lasts);
         let kept = self.last_shot.filter(|shot| hunted || is_recent(shot));
-        self.last_shot = shots.into_iter().filter(is_recent).chain(kept).max();
+        let threat_now = active_threat.then_some(now);
+        self.last_shot = shots.into_iter().filter(is_recent).chain(kept).chain(threat_now).max();
     }
 }
 
@@ -58,9 +60,22 @@ mod tests {
             for &(s, fires, hunted, fights) in story {
                 let now = Time::of_clock(s * 1_000);
                 shots.extend(fires.then_some(now));
-                fight.step(now, shots.iter().copied(), hunted, Duration::from_secs(10));
+                fight.step(now, shots.iter().copied(), hunted, false, Duration::from_secs(10));
                 assert_eq!(fight.goes_on(), fights, "at {s} s of {story:?}");
             }
         }
+    }
+
+    #[test]
+    fn an_active_fighter_or_aggroed_dog_starts_the_squad_fight_without_a_loud_shot() {
+        let mut fight = SquadFight::default();
+        fight.step(Time::of_clock(1_000), [], false, false, Duration::from_secs(10));
+        assert!(!fight.goes_on());
+        fight.step(Time::of_clock(2_000), [], true, true, Duration::from_secs(10));
+        assert!(fight.goes_on(), "companion must join against Fighting(Free) / aggroed dog");
+        fight.step(Time::of_clock(11_000), [], false, false, Duration::from_secs(10));
+        assert!(fight.goes_on());
+        fight.step(Time::of_clock(12_000), [], false, false, Duration::from_secs(10));
+        assert!(!fight.goes_on());
     }
 }

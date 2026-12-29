@@ -26,7 +26,7 @@ const ANSWERS_MS: u32 = 1_500;
 /// So long nobody is to notice him where he has come to, ms.
 const AFTER_MS: u32 = 2_000;
 /// A man may be so much sooner or later at what he does than it is reckoned, ms, and so may a player.
-const SLACK_MS: u32 = 1_000;
+const SLACK_MS: u32 = 1_500;
 /// Whoever goes from his place comes to see the way soon if he is this near to it, metres.
 const NEAR_IT_M: f32 = 40.0;
 
@@ -35,21 +35,24 @@ pub(in super::super) struct Goer<'a> {
     him: &'a PlaceView,
     way: Route,
     mps: f32,
+    /// Delay before he starts moving, ms (human players take `ANSWERS_MS`; the guide himself moves right away).
+    starts_ms: u32,
 }
 
 impl<'a> Goer<'a> {
     pub(in super::super) fn new(him: &'a PlaceView, way: Route, kin: &Kinematics) -> Self {
-        Self { him, way, mps: kin.crouch[0] }
+        let starts_ms = if him.bot { 0 } else { ANSWERS_MS };
+        Self { him, way, mps: kin.crouch[0], starts_ms }
     }
 
     /// From now until nobody has noticed him there for a while.
     fn takes_ms(&self) -> u32 {
-        ANSWERS_MS + (self.way.length() / self.mps * 1000.0) as u32 + AFTER_MS
+        self.starts_ms + (self.way.length() / self.mps * 1000.0) as u32 + AFTER_MS
     }
 
     /// He, so long from now.
     fn at(&self, after_ms: u32) -> PlaceView {
-        let gone = |ms: u32| self.way.point_at(self.mps * ms.saturating_sub(ANSWERS_MS) as f32 / 1000.0);
+        let gone = |ms: u32| self.way.point_at(self.mps * ms.saturating_sub(self.starts_ms) as f32 / 1000.0);
         let (feet, next) = (gone(after_ms), gone(after_ms + STEP_MS));
         let per_s = 1000.0 / STEP_MS as f32;
         PlaceView {
@@ -99,7 +102,12 @@ impl Watcher<'_> {
         match &self.will {
             Will::Stand(stands) => {
                 let last = stands.len().saturating_sub(1);
-                [step.saturating_sub(slack), step, step + slack].iter().filter_map(|&at| stands.get(at.min(last))).copied().collect()
+                let half = slack / 2;
+                [step.saturating_sub(slack), step.saturating_sub(half), step, step + half, step + slack]
+                    .iter()
+                    .filter_map(|&at| stands.get(at.min(last)))
+                    .copied()
+                    .collect()
             }
             Will::LookAnywhere | Will::Relief => {
                 let feet = self.man.feet;
@@ -289,7 +297,7 @@ mod tests {
         let eyes = Eyes::of(Alert::Calm, &Kind::ANY_MAN, notice, &s.tuning.alert.eyes).expect("a calm man's");
         let man = &s.view.places[1];
         let stands = vec![Stand { feet: man.feet, yaw: man.yaw }];
-        let watchers = [Watcher { man, senses: Senses::by(Some(&eyes), &s.tuning), eyes, will: Will::Stand(stands) }];
+        let watchers = [Watcher { man, senses: Senses::by(Some(&eyes), true, &s.tuning), eyes, will: Will::Stand(stands) }];
         let goers = vec![Goer::new(&s.view.places[0], Route::new(vec![corner(-4.0), corner(4.0)]), &s.tuning.kin)];
         let (sight, leaves) = (&s.tactics.world.sight, &s.tactics.leaves);
         let passage = Passage { goers, watchers: &watchers, hunters: &[], sight, leaves, tuning: &s.tuning };

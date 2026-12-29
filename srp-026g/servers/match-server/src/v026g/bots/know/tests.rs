@@ -432,7 +432,7 @@ fn a_callout_does_not_wipe_the_bots_own_hearing() {
     assert!(memory.seen(7, 8_560, 8_560).is_none(), "no sight since 8.1 s");
 }
 
-/// What the men of a mission's group know: their shouts carry 25 m.
+/// What the men of a mission's group know: their shouts carry 34 m (`S-17`).
 fn of_a_group() -> TeamKnowledge {
     TeamKnowledge::of(Scope::of_group(Party::numbered(1), 1), &Tuning::default())
 }
@@ -446,7 +446,7 @@ fn men_who_tell_by_voice_hear_a_shout_and_no_callout() {
         team.call_shot_from(shot);
         (team.heard_by(2, ear, 1_000).len(), team.shots_told(2, ear, 1_000).count())
     };
-    let (near, far) = (Vec3::new(29.0, 0.0, 0.0), Vec3::new(31.0, 0.0, 0.0));
+    let (near, far) = (Vec3::new(38.0, 0.0, 0.0), Vec3::new(40.0, 0.0, 0.0));
     assert_eq!([near, far].map(|ear| told(of_a_group(), ear)), [(0, 1), (0, 0)]);
     assert_eq!([near, far].map(|ear| told(TeamKnowledge::default(), ear)), [(1, 1); 2], "a team's radio carries both everywhere");
 }

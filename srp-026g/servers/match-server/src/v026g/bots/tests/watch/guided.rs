@@ -205,6 +205,8 @@ fn he_waits_while_the_guard_near_the_way_is_relieved_and_not_for_one_far_off() {
     for (relieved, waits) in [(GUARD, true), (FAR, false)] {
         let mut squad = Squad::begins(1, PLAYERS_Z[0], quiet([FIRST, NEXT].map(stop).into()));
         squad.posts(GUARD, [16.0, 14.0], [6.0, 14.0]);
+        // Keep the distant guard out of sight range of the crossing (60.8 m > 50 m, and > 40 m relief radius).
+        squad.game.bots.set_kind(FAR, Kind { ahead_m: Some(Metres::of(50.0)), ..Kind::ANY_MAN });
         squad.game.bots.expect_relief(relieved, Some(10_000));
         squad.goes_on(25);
         assert_eq!(squad.first_said(Bark::GuideNow).is_none(), waits, "place {relieved} is relieved: {:?}", squad.said);

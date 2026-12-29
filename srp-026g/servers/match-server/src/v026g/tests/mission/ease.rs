@@ -32,9 +32,9 @@ fn told(steps: Vec<Step>) -> Bench {
     let pull = mission.shared.motions.openings.get_mut(&name("pull")).expect("an opening");
     // he takes this leaf from the side that pulls it: a clip of the game's list, for with one that it lacks the man only
     // stands, gets no job and is not eased
-    (pull.clip, pull.usual) = (Some("doors/door_01_open_front_nowpn".into()), false);
+    (pull.clip, pull.usual) = (Some("doors/door_01_open_front_nowpn".into()), true);
     let push = mission.shared.motions.openings.get_mut(&name("push")).expect("an opening");
-    (push.clip, push.usual, push.way) = (Some("sit_idle".into()), true, Way::Push);
+    (push.clip, push.usual, push.way) = (Some("doors/door_03_open_front".into()), false, Way::Push);
     lays_the_hand_over(&mut mission);
     let mission = with_rules(mission, vec![at_the_bridge(steps)]);
     let setup = roster(&mission, 1);

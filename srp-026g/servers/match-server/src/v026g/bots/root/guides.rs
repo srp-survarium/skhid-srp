@@ -119,7 +119,7 @@ impl Bots {
             } else {
                 stands.map_or(Will::LookAnywhere, Will::Stand)
             };
-            Some(Watcher { man, senses: Senses::by(Some(&eyes), tuning), eyes, will })
+            Some(Watcher { man, senses: Senses::by(Some(&eyes), true, tuning), eyes, will })
         });
         watchers.collect()
     }

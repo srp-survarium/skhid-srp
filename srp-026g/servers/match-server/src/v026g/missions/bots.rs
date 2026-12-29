@@ -146,9 +146,9 @@ fn kind(mission: &Drawn, man: usize) -> Result<bots::Kind, String> {
 /// Leaves friendly mission actors and non-mission bots at `(1.0, 1.0)`.
 fn enemy_shooting(bracket: Bracket) -> (f32, f32) {
     match bracket {
-        Bracket::Low => (2.0, 0.35),
-        Bracket::Mid => (1.7, 0.55),
-        Bracket::High => (1.35, 0.75),
+        Bracket::Low => (2.0, 0.75),
+        Bracket::Mid => (1.7, 0.85),
+        Bracket::High => (1.35, 0.95),
     }
 }
 

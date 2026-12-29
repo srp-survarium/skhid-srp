@@ -52,7 +52,8 @@ impl CommanderPass<'_> {
                 // Of one who died unseen his mates do not know how he is.
                 let health = |man: Place| view.place(man).filter(|him| him.alive).map_or(1.0, |him| him.health);
                 let is_well = |mate: &&Mate| health(mate.man) >= tuning.alert.bell.badly_hurt.get();
-                let hands = mates.iter().filter(is_well).filter_map(|mate| mate.can_ring(&bell, tactics, &tuning.alert.bell));
+                let is_alive = |mate: &&Mate| view.place(mate.man).is_some_and(|him| him.alive);
+                let hands = mates.iter().filter(is_well).filter(is_alive).filter_map(|mate| mate.can_ring(&bell, tactics, &tuning.alert.bell));
                 if bell.needs_a_runner()
                     && let Some(man) = watch.group().sends_to_run(&hands.collect::<Vec<Hand>>())
                 {
@@ -94,10 +95,11 @@ impl CommanderPass<'_> {
                 help.again_at = Some(time.after(HELP_AGAIN_AFTER));
             }
             let ringer = watch.bell().and_then(Signal::runner);
-            // Nobody leaves his post for it who keeps it, and the last man of a group goes nowhere.
+            // Nobody leaves his post for it who keeps it, a dead man never volunteers, and the last man of a group goes nowhere.
+            let is_alive = |mate: &Mate| view.place(mate.man).is_some_and(|him| him.alive);
             let can_go = |mate: &&Mate| {
                 let may = mate.is_free_to_run() && mate.kind.may_leave() && !mate.has_an_order && Some(mate.man) != ringer;
-                may && is_well(mate.man) && mates.len() > 1
+                may && is_well(mate.man) && is_alive(mate) && mates.len() > 1
             };
             let hand = |mate: &Mate| Some(mate.hand(Some(walk_m(tactics, mate.stands, help.signal.hangs_at())?)));
             let hands: Vec<Hand> = mates.iter().filter(can_go).filter_map(hand).collect();

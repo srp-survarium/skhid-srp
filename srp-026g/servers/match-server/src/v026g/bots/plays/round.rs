@@ -377,6 +377,8 @@ impl State {
                 Leaves::After { ms: ms(follows), gap_m, saw_him_go: None }
             }
             (None, Some(wait)) => Leaves::At(cx.now + ms(drawn(wait))),
+            // Brief corner/waypoint scan pause (1.0-1.5 s) when a pass-through stop defines looks (`S-12`).
+            (None, None) if !self.stop.looks.is_empty() => Leaves::At(cx.now + ms(rng.range(1.0, 1.5))),
             (None, None) => Leaves::At(cx.now),
         };
         self.does = Does::Stands { leaves, gaze: Gaze::begins(&self.stop.looks, cx, rng) };

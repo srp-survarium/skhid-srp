@@ -171,13 +171,26 @@ fn hides(hidden: f32) -> bool {
 
 /// What the leaves add to the noticing at `look`, ms, on the scale of `leaves_s` seconds; `known`: how much of it what the bot knows of
 /// him leaves ([`Known::leaves`]).
+/// For unalarmed mission guards (`Open::Unseen`): hold suspicion for this long out of LOS before decaying smoothly.
+const UNSEEN_HOLD_MS: u32 = 500;
+/// Suspicion decay per second after `UNSEEN_HOLD_MS` for `Open::Unseen` (PvP `Open::Delay` keeps `BREAK_MS` untouched).
+const UNSEEN_DECAY_PER_S: f32 = 0.18;
+/// Initial fraction credited on the first think of `Open::Unseen` (ms equivalent, capped below glimpse).
+const UNSEEN_FIRST_LOOK_MS: f32 = 100.0;
+/// Maximum leaves-only extra delay for unalarmed mission guards, ms.
+const UNSEEN_LEAVES_CAP_MS: f32 = 4_000.0;
+
 fn leaves_ms(look: &Look, known: f32, leaves_s: f32) -> f32 {
     let share = match look.given_away {
         GivenAway::Not => known,
         GivenAway::ByAShot => known.min(SHOT_LEAVES),
         GivenAway::Plainly => return 0.0,
     };
-    share * leaves_s * 1_000.0 * leaves_times(look.hidden)
+    let ms = share * leaves_s * 1_000.0 * leaves_times(look.hidden);
+    match look.open {
+        Open::Unseen(_) => ms.min(UNSEEN_LEAVES_CAP_MS),
+        Open::Delay(_) => ms,
+    }
 }
 
 /// Where a bot knew a man to be last, and where he fires from.
@@ -266,17 +279,47 @@ impl Stage {
     /// `leaves`: what the leaves add to the noticing at this look, ms.
     fn after(before: Option<(u32, Self)>, had: bool, look: &Look, leaves: f32) -> Self {
         let gap = before.map_or(0, |(at, _)| look.time.saturating_sub(at));
-        // No look for longer than the thinks are apart: the line was broken.
+        let is_unseen = matches!(look.open, Open::Unseen(_));
+        // For PvP (`Open::Delay`), keep the exact 480-match calibrated BREAK_MS = 1_000 ms leaves gauge untouched.
         let unbroken = gap <= SIGHT_UNTESTED_MS;
-        match before.map(|(_, stage)| stage).filter(|_| gap <= BREAK_MS) {
+        let kept = before.map(|(_, stage)| stage).filter(|_| is_unseen || gap <= BREAK_MS);
+        match kept {
+            Some(Self::Noticed { deep: _ }) if is_unseen && gap > BREAK_MS => {
+                let start = (UNSEEN_FIRST_LOOK_MS / (look.open.ms() as f32 + leaves).max(1.0)).min(0.25);
+                Self::filling((0.0, start), Sight::None, look, leaves)
+            }
             Some(Self::Noticed { deep }) => Self::noticed(deep.filter(|_| unbroken), look, leaves),
             _ if had => Self::noticed(None, look, leaves),
+            Some(Self::Filling { done: before, full_ms, sight }) if is_unseen => {
+                let decayed = if gap > UNSEEN_HOLD_MS {
+                    (before - ((gap - UNSEEN_HOLD_MS) as f32 / 1_000.0) * UNSEEN_DECAY_PER_S).max(0.0)
+                } else {
+                    before
+                };
+                // Only add elapsed time on an unbroken look; after a real break (> SIGHT_UNTESTED_MS) keep decayed
+                // suspicion without awarding phantom sight credit during the absence.
+                let done = if unbroken {
+                    decayed + gap as f32 / full_ms.max(1.0)
+                } else if decayed <= 0.0 {
+                    (UNSEEN_FIRST_LOOK_MS / full_ms.max(1.0)).min(0.25)
+                } else {
+                    decayed
+                };
+                if done >= 1.0 && sight.is_one() {
+                    return Self::noticed(None, look, leaves);
+                }
+                Self::filling((decayed, done), sight, look, leaves)
+            }
             Some(Self::Filling { done: before, full_ms, sight }) => {
                 let done = if unbroken { before + gap as f32 / full_ms.max(1.0) } else { before };
                 if done >= 1.0 && sight.is_one() {
                     return Self::noticed(None, look, leaves);
                 }
                 Self::filling((before, done), sight, look, leaves)
+            }
+            None if is_unseen => {
+                let start = (UNSEEN_FIRST_LOOK_MS / (look.open.ms() as f32 + leaves).max(1.0)).min(0.25);
+                Self::filling((0.0, start), Sight::Plain, look, leaves)
             }
             None => Self::filling((0.0, 0.0), Sight::Plain, look, leaves),
         }
@@ -636,18 +679,22 @@ mod tests {
 
     #[test]
     fn to_a_bot_that_is_not_alarmed_a_man_is_nobody_until_it_is_sure() {
-        assert_eq!(made_out(&mut Noticing::default(), 0, 0.0), (vec![500], 1_000));
-        assert_eq!(made_out(&mut Noticing::default(), 0, 0.5), (vec![1_500], 3_000), "the leaves' two seconds come on top");
+        // First-look credit starts at 100 ms (capped 0.25) inside Open::Unseen (`S-04`).
+        assert_eq!(made_out(&mut Noticing::default(), 0, 0.0), (vec![400], 900));
+        assert_eq!(made_out(&mut Noticing::default(), 0, 0.5), (vec![1_400], 2_900), "the leaves' two seconds come on top");
     }
 
-    /// Who shows himself for a moment again and again gives a glimpse each time.
+    /// Brief loss of sight preserves suspicion via smooth decay (`0.5 s` hold + `-0.18/s`); long loss resets cleanly (`S-04`).
     #[test]
     fn a_man_half_made_out_who_is_gone_for_a_while_is_made_out_anew() {
         let mut noticing = Noticing::default();
         for time in (0..=700).step_by(100) {
             assert!(!noticing.look(&unalarmed(time, 0.0), false, S));
         }
-        assert_eq!(made_out(&mut noticing, 1_800, 0.0), (vec![500], 1_000));
+        let (_, brief_ms) = made_out(&mut noticing.clone(), 1_800, 0.0);
+        assert!(brief_ms < 500, "1.1 s duck behind cover must retain suspicion ({brief_ms} ms)");
+        let (_, long_ms) = made_out(&mut noticing, 7_000, 0.0);
+        assert_eq!(long_ms, 900, "6.3 s absence must decay fully and start fresh");
     }
 
     /// Alarmed in the middle of it, the bot goes on with what it has, by the shorter delay it has now.

@@ -20,13 +20,13 @@ use tick_encode::encode;
 pub(super) mod alert;
 mod smoke_uses;
 mod thrower;
-mod wielder;
 mod tick;
 mod tick_drive;
 mod tick_encode;
 mod tick_gates;
 mod tick_reckon;
 mod tick_track;
+mod wielder;
 
 impl Bots {
     /// A bot's think, when due: senses, memory, reflex, the play's step.
@@ -155,7 +155,7 @@ impl Bots {
             .map(|unit| reflex::Leashed::new(&unit.stands));
         react(&due, bot, state, (&self.features.weapons, &self.features.shots), leashed, notes);
         wielder::fire(bot, due.me, self.tracker.artefact_key(bot.place), now);
-        alert::stage(&due, bot, state, &percepts);
+        alert::stage(&due, bot, state, &percepts, self.tracker.env_changes());
         if let Some(at) = bot.reflex.take_let_go() {
             self.features.holds.grenade(bot.place, at);
             bot.features.alert.has_thrown(bot.place);
@@ -325,7 +325,13 @@ fn look_at(due: &Due, looks: &Looks<'_>, state: &SideState, (enemy, percept, far
         who: enemy.place,
         at: percept.at,
         time: percept.time,
-        hidden: noticing::asked(|| tactics.leaves.hidden(me.eye(), percept.at, enemy.crouched())),
+        hidden: noticing::asked(|| {
+            if looks.eyes.is_some() {
+                tactics.leaves.hidden_upper(me.eye(), percept.at, enemy.crouched())
+            } else {
+                tactics.leaves.hidden(me.eye(), percept.at, enemy.crouched())
+            }
+        }),
         open,
         given_away: match (plainly, shot || killed()) {
             (true, _) => GivenAway::Plainly,
@@ -366,7 +372,7 @@ fn sense(due: &Due, bot: &mut Bot, state: &SideState, rays: &mut RayBudget) -> S
     // Smoke hides what is behind it, as the team's tuning reads it (`smoke.rs`).
     let veil = view.smoke.veil(view.clock, &tuning.smoke);
     let eyes = alert::eyes(bot, state, &tuning.alert);
-    let senses = sense::Senses::by(eyes.as_ref(), tuning);
+    let senses = sense::Senses::by(eyes.as_ref(), state.features.alert.is_some(), tuning);
     // What hides a man is asked once a think for each in a clear line, and never with the leaves off.
     let leaves_s = tuning.sense.leaves_s;
     let (mut percepts, looks) = sense::sense_looks(
@@ -1636,7 +1642,7 @@ mod phase_tests {
             let due = Due { now, view: &view, me, tactics, tuning };
             let sensed = sense(&due, bot, state, &mut RayBudget::new(50));
             remember(&due, bot, &state.knowledge, &sensed.percepts);
-            alert::stage(&due, bot, state, &sensed.percepts);
+            alert::stage(&due, bot, state, &sensed.percepts, &[]);
             assert!(sensed.percepts.iter().all(|p| p.who == 1));
             sensed.percepts.iter().map(|p| p.source).find(|&s| s == Source::Seen).or(sensed.percepts.first().map(|p| p.source))
         }
@@ -1681,7 +1687,7 @@ mod phase_tests {
                     steps.push((after, level));
                 }
             }
-            assert_eq!(steps, [(0, Alert::Calm), (600, Alert::Suspicious), (1_000, Alert::Fighting)], "skill {skill}");
+            assert_eq!(steps, [(0, Alert::Calm), (400, Alert::Suspicious), (700, Alert::Fighting)], "skill {skill}");
         }
     }
 

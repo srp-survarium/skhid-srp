@@ -11,6 +11,14 @@ use super::super::super::view::{Death, MatchView, Place, PlaceView, Sound, Sound
 use super::super::Due;
 use super::Watch;
 
+/// How a mate died, for how far his fall carries through air or walls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum QuietKind {
+    Loud,
+    Melee,
+    Silenced,
+}
+
 /// A man who died, and where he lies: for as long as the match lasts, or until his body is given to another man.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Fallen {
@@ -19,8 +27,8 @@ pub(super) struct Fallen {
     pub(super) at: Vec3,
     /// Who killed him, for the match alone: no man of the group goes by it.
     pub(super) by: Option<Place>,
-    /// True when the death followed no loud gunshot (silent takedown / melee / silenced weapon).
-    pub(super) quiet: bool,
+    /// Whether the death came from a loud gun, melee, or silenced gun (`S-05`).
+    pub(super) quiet: QuietKind,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,33 +41,56 @@ pub(super) enum Whose {
     Gone,
 }
 
-/// In metres over the place where a man died: the middle of him as he falls, and as he lies.
+/// In metres over the place where a man died: the middle of him as he falls, and two heights as he lies (clears low curbs).
 const FALLS_AT: f32 = 1.0;
 const LIES_AT: f32 = 0.3;
+const LIES_CURB_AT: f32 = 0.55;
+/// Above this vertical separation (m), a quiet kill is assumed to be on another floor and is not heard.
+const FLOOR_GAP_M: f32 = 2.5;
+/// Silent-kill cry / fall-thud reaches (`S-05`), metres.
+const MELEE_CRY_CLEAR_M: f32 = 2.0;
+const MELEE_THUD_CLEAR_M: f32 = 3.5;
+const MELEE_THUD_WALLED_M: f32 = 1.5;
+const SILENCED_CRY_CLEAR_M: f32 = 3.0;
+const SILENCED_THUD_CLEAR_M: f32 = 5.5;
+const SILENCED_THUD_WALLED_M: f32 = 2.5;
 
 /// Whoever dies to a gun does so at most this long after its shot, ms.
 const SHOT_KILLS_WITHIN_MS: u32 = 1_000;
 
 /// What everybody could hear of a death at this time at the hands of `killers`.
-fn shot_heard(killers: &[Place], died: u32, view: &MatchView) -> Shot {
+fn shot_heard(killers: &[Place], died: u32, view: &MatchView) -> (Shot, QuietKind) {
     let is_of_it = |sound: &&Sound| {
         sound.kind == SoundKind::Shot && killers.contains(&sound.from) && died.checked_sub(sound.time).is_some_and(|ago| ago <= SHOT_KILLS_WITHIN_MS)
     };
-    if view.sounds.iter().filter(is_of_it).any(|sound| !sound.is_quiet_shot()) { Shot::Loud } else { Shot::Quiet }
+    let mut saw_quiet_shot = false;
+    for sound in view.sounds.iter().filter(is_of_it) {
+        if !sound.is_quiet_shot() {
+            return (Shot::Loud, QuietKind::Loud);
+        }
+        saw_quiet_shot = true;
+    }
+    if saw_quiet_shot {
+        (Shot::Quiet, QuietKind::Silenced)
+    } else {
+        (Shot::Quiet, QuietKind::Melee)
+    }
 }
 
 impl Watch {
     /// The death of one of its men at the hands of `killers`, as the match has it: how loud it was, and where he lies.
-    pub(crate) fn learns_of(&mut self, death: &Death, killers: &[Place], view: &MatchView) {
-        let to = shot_heard(killers, death.time, view);
-        let fallen = Fallen { whose: Whose::ItsOwn, man: death.place, at: death.at, by: killers.first().copied(), quiet: to == Shot::Quiet };
-        self.falls(fallen, death.time, to);
+    /// `group_hears_loud`: whether any living mate of his group is within `near_bang_m` to hear a loud death directly (`S-17`).
+    pub(crate) fn learns_of(&mut self, death: &Death, killers: &[Place], view: &MatchView, group_hears_loud: bool) {
+        let (to, quiet) = shot_heard(killers, death.time, view);
+        let group_to = if to == Shot::Loud && group_hears_loud { Shot::Loud } else { Shot::Quiet };
+        let fallen = Fallen { whose: Whose::ItsOwn, man: death.place, at: death.at, by: killers.first().copied(), quiet };
+        self.falls(fallen, death.time, group_to);
     }
 
     /// The death of a man of another group that stands with this one, at the hands of `killers`.
     pub(crate) fn has_an_ally_dead(&mut self, death: &Death, killers: &[Place]) {
         let whose = Whose::OfItsAllies { is_found: false };
-        self.fallen.push(Fallen { whose, man: death.place, at: death.at, by: killers.first().copied(), quiet: true });
+        self.fallen.push(Fallen { whose, man: death.place, at: death.at, by: killers.first().copied(), quiet: QuietKind::Melee });
     }
 
     /// One of its men has told the others that this man is dead.
@@ -102,6 +133,38 @@ impl Watch {
     }
 }
 
+/// What a nearby guard hears of a mate's death (`S-05`).
+fn death_noise(fallen: &Fallen, listener_feet: Vec3, clear: bool, base_cry: f32) -> Option<Noise> {
+    if (fallen.at.y - listener_feet.y).abs() > FLOOR_GAP_M {
+        return None;
+    }
+    let away = (listener_feet - fallen.at).length();
+    match fallen.quiet {
+        QuietKind::Loud => {
+            let reach = if clear { base_cry } else { base_cry * 0.5 };
+            (away <= reach).then_some(Noise::Cry(fallen.man))
+        }
+        QuietKind::Melee => {
+            if clear && away <= MELEE_CRY_CLEAR_M {
+                Some(Noise::Cry(fallen.man))
+            } else if away <= if clear { MELEE_THUD_CLEAR_M } else { MELEE_THUD_WALLED_M } {
+                Some(Noise::FallThud)
+            } else {
+                None
+            }
+        }
+        QuietKind::Silenced => {
+            if clear && away <= SILENCED_CRY_CLEAR_M {
+                Some(Noise::Cry(fallen.man))
+            } else if away <= if clear { SILENCED_THUD_CLEAR_M } else { SILENCED_THUD_WALLED_M } {
+                Some(Noise::FallThud)
+            } else {
+                None
+            }
+        }
+    }
+}
+
 /// The mates with whom a man walks or sits by the word of his mission.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Company<'a> {
@@ -125,7 +188,7 @@ impl Company<'_> {
 
 /// What a man of the group who sees by `eyes` learns of the dead in this think. `had`: of how many of the dead he had news before.
 pub(super) fn events(due: &Due, eyes: Option<&Eyes>, watch: &Watch, with: Company, had: usize) -> Vec<Event> {
-    let sees = Sees { due, senses: Senses::by(eyes, due.tuning) };
+    let sees = Sees { due, senses: Senses::by(eyes, true, due.tuning) };
     let of_one = |(nth, fallen): (usize, &Fallen)| {
         let is_news = nth >= had;
         if fallen.man == due.me.place {
@@ -140,18 +203,13 @@ pub(super) fn events(due: &Due, eyes: Option<&Eyes>, watch: &Watch, with: Compan
             return Some(Event::Dead(fallen.man));
         }
         let away = due.me.feet.distance_xz(fallen.at);
-        let away_3d = (due.me.feet - fallen.at).length();
         let cry_clear = due.tactics.world.sight.visible(due.me.eye(), fallen.at + Vec3::new(0.0, FALLS_AT, 0.0));
         let base_cry = due.tuning.alert.hears.cry_m.get();
-        let cry_reach = match (fallen.quiet, cry_clear) {
-            (true, true) => base_cry.min(3.0),
-            (true, false) => 0.0,
-            (false, true) => base_cry,
-            (false, false) => base_cry * 0.5,
-        };
-        let hears_him = fallen.whose == Whose::ItsOwn && away_3d <= cry_reach;
-        let kind = if is_news && hears_him {
-            SignKind::Heard(Noise::Cry(fallen.man))
+        let heard_noise = (fallen.whose == Whose::ItsOwn)
+            .then(|| death_noise(fallen, due.me.feet, cry_clear, base_cry))
+            .flatten();
+        let kind = if is_news && let Some(noise) = heard_noise {
+            SignKind::Heard(noise)
         } else if is_news && sees.him_fall(fallen) {
             SignKind::MateFell(fallen.man)
         } else if sees.him_lie(fallen) {
@@ -194,19 +252,20 @@ impl Sees<'_> {
         let Some(him) = self.due.view.place(fallen.man) else {
             return false;
         };
-        let mut by_night = him.by_night;
-        if let Some(lit) = by_night.lit {
-            by_night.lit = Some(lit);
-        }
+        // Avoid stale respawn lighting if `fallen.man` was lent or moved elsewhere after death.
+        let by_night = if him.feet.distance_xz(fallen.at) <= 0.5 { him.by_night } else { me.by_night };
         let lie_body = PlaceView {
             feet: fallen.at,
             velocity: [0.0, 0.0],
-            keys: crate::v026g::drive::key::CROUCH,
+            // Use upright `Way::Still` so night visibility uses the still-body floor (>= 10 m camp / >= 6 m dark) instead of crouched.
+            keys: 0,
+            capsule_crouched: false,
             by_night,
             ..him.clone()
         };
+        let clear = self.in_clear_line(fallen.at, LIES_AT) || self.in_clear_line(fallen.at, LIES_CURB_AT);
         self.senses.reach(me, &lie_body)
-            && self.in_clear_line(fallen.at, LIES_AT)
+            && clear
             && (away <= bodies.seen_in_grass_m.get() || tactics.leaves.hidden(me.eye(), fallen.at, true) < bodies.grass_hides.get())
     }
 
@@ -241,7 +300,7 @@ mod tests {
             s.bot(MATE, 0, lies);
             s.tactics.leaves = Leaves::hiding(hidden);
             let mut watch = Watch::for_test([0, MATE]);
-            watch.falls(Fallen { whose: Whose::ItsOwn, man: MATE, at: lies, by: None, quiet: true }, 0, Shot::Quiet);
+            watch.falls(Fallen { whose: Whose::ItsOwn, man: MATE, at: lies, by: None, quiet: QuietKind::Melee }, 0, Shot::Quiet);
             let due = Due { now: 60_000, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, tuning: &Tuning::default() };
             let found = Sign { kind: SignKind::Body(MATE), at: Where::At(lies), time: Time::of_clock(due.now) };
             let want = if is_found { vec![Event::Sign(found)] } else { vec![] };
@@ -295,7 +354,7 @@ mod tests {
             s.bot(0, 0, stands).yaw = 0.0;
             s.bot(MATE, 0, falls);
             let mut watch = Watch::for_test([0, MATE]);
-            watch.falls(Fallen { whose: Whose::ItsOwn, man: MATE, at: falls, by: None, quiet: true }, 0, Shot::Quiet);
+            watch.falls(Fallen { whose: Whose::ItsOwn, man: MATE, at: falls, by: None, quiet: QuietKind::Melee }, 0, Shot::Quiet);
             if fights {
                 watch.group.step(Time::of_clock(500), GroupEvent::EnemyAbout, &watch.numbers);
             }
@@ -320,7 +379,7 @@ mod tests {
                 [Vec3::new(-4.0, -1.0, z), Vec3::new(4.0, 4.0, z), Vec3::new(-4.0, 4.0, z)],
             ])
         };
-        let check = |at: Vec3, quiet: bool, wall_z: Option<f32>| {
+        let check = |at: Vec3, quiet: QuietKind, wall_z: Option<f32>| {
             let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
             s.bot(0, 0, stands).yaw = std::f32::consts::PI; // facing away so LOS never triggers MateFell
             s.bot(MATE, 0, at);
@@ -337,11 +396,18 @@ mod tests {
             let eyes = Eyes::of(Alert::Calm, &Kind::ANY_MAN, watch.numbers.notice, &tuning.alert.eyes);
             events(&due, eyes.as_ref(), &watch, Company { beside: &[], follows: None }, 0)
         };
-        assert!(check(Vec3::new(0.0, 0.0, 2.5), true, None).iter().any(|e| matches!(e, Event::Sign(Sign { kind: SignKind::Heard(Noise::Cry(_)), .. }))));
-        assert!(check(Vec3::new(0.0, 0.0, 5.0), true, None).is_empty(), "silent kill > 3 m must not cry");
-        assert!(check(Vec3::new(0.0, 0.0, 2.5), true, Some(1.2)).is_empty(), "silent kill behind wall must not cry");
-        assert!(check(Vec3::new(0.0, 3.5, 2.5), true, None).is_empty(), "silent kill on another floor must not cry");
-        assert!(check(Vec3::new(0.0, 0.0, 5.0), false, None).iter().any(|e| matches!(e, Event::Sign(Sign { kind: SignKind::Heard(Noise::Cry(_)), .. }))));
+        let is_cry = |ev: &[Event]| ev.iter().any(|e| matches!(e, Event::Sign(Sign { kind: SignKind::Heard(Noise::Cry(_)), .. })));
+        let is_thud = |ev: &[Event]| ev.iter().any(|e| matches!(e, Event::Sign(Sign { kind: SignKind::Heard(Noise::FallThud), .. })));
+        assert!(is_cry(&check(Vec3::new(0.0, 0.0, 1.8), QuietKind::Melee, None)), "melee <= 2.0 m clear cries");
+        assert!(is_thud(&check(Vec3::new(0.0, 0.0, 3.2), QuietKind::Melee, None)), "melee 2.0..3.5 m clear thuds");
+        assert!(check(Vec3::new(0.0, 0.0, 4.0), QuietKind::Melee, None).is_empty(), "melee > 3.5 m silent");
+        assert!(is_thud(&check(Vec3::new(0.0, 0.0, 1.3), QuietKind::Melee, Some(0.6))), "melee <= 1.5 m walled thuds");
+        assert!(check(Vec3::new(0.0, 0.0, 2.5), QuietKind::Melee, Some(1.2)).is_empty(), "melee > 1.5 m walled silent");
+        assert!(is_cry(&check(Vec3::new(0.0, 0.0, 2.5), QuietKind::Silenced, None)), "silenced <= 3.0 m clear cries");
+        assert!(is_thud(&check(Vec3::new(0.0, 0.0, 5.0), QuietKind::Silenced, None)), "silenced 3.0..5.5 m clear thuds");
+        assert!(is_thud(&check(Vec3::new(0.0, 0.0, 2.2), QuietKind::Silenced, Some(1.0))), "silenced <= 2.5 m walled thuds");
+        assert!(check(Vec3::new(0.0, 3.5, 2.5), QuietKind::Silenced, None).is_empty(), "another floor silent");
+        assert!(is_cry(&check(Vec3::new(0.0, 0.0, 5.0), QuietKind::Loud, None)), "loud kill cries at 5.0 m");
     }
 
     #[test]
@@ -362,7 +428,7 @@ mod tests {
             sight: std::sync::Arc::new(sight),
         });
         let mut watch = Watch::for_test([0, MATE]);
-        watch.falls(Fallen { whose: Whose::ItsOwn, man: MATE, at: lies, by: None, quiet: true }, 0, Shot::Quiet);
+        watch.falls(Fallen { whose: Whose::ItsOwn, man: MATE, at: lies, by: None, quiet: QuietKind::Melee }, 0, Shot::Quiet);
         let due = Due { now: 60_000, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, tuning: &Tuning::default() };
         let found = events(&due, None, &watch, Company { beside: &[], follows: None }, 1);
         assert!(matches!(found.as_slice(), [Event::Sign(Sign { kind: SignKind::Body(MATE), .. })]), "{found:?}");
