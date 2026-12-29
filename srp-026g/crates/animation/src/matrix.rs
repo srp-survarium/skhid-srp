@@ -2,6 +2,7 @@
 
 use engine_math::Vec3;
 
+use crate::lanes::Lanes;
 use crate::quaternion::Quaternion;
 use crate::sqrt;
 
@@ -33,19 +34,16 @@ impl Matrix {
 
     /// This and then `next` (`multiply_affine` 0xEE700). The last column is nought but its one, and is still summed: the
     /// sign of a nought is the executable's too, which takes the third row's from the fourth row's x.
+    #[optimize(speed)]
     pub fn then(&self, next: &Self) -> Self {
         let (a, b) = (&self.0, &next.0);
-        let turned = |row: &[f32; 4]| -> [f32; 4] {
-            core::array::from_fn(|to| row[0] * b[0][to] + row[1] * b[1][to] + row[2] * b[2][to])
-        };
-        let (mut third, mut fourth) = (turned(&a[2]), turned(&a[3]));
+        let [first, second, third, place] = b.map(Lanes::from_array);
+        let turned = |row: &[f32; 4]| Lanes::splat(row[0]) * first + Lanes::splat(row[1]) * second + Lanes::splat(row[2]) * third;
+        let mut rows = [turned(&a[0]), turned(&a[1]), turned(&a[2]), turned(&a[3]) + place].map(Lanes::to_array);
         let odd = a[3][0] * b[0][3];
-        third[3] = a[2][1] * b[1][3] + a[2][2] * b[2][3] + odd;
-        for to in 0..3 {
-            fourth[to] += b[3][to];
-        }
-        fourth[3] = a[3][1] * b[1][3] + a[3][2] * b[2][3] + b[3][3] + odd;
-        Self([turned(&a[0]), turned(&a[1]), third, fourth])
+        rows[2][3] = a[2][1] * b[1][3] + a[2][2] * b[2][3] + odd;
+        rows[3][3] = a[3][1] * b[1][3] + a[3][2] * b[2][3] + b[3][3] + odd;
+        Self(rows)
     }
 
     /// The same turn, its rows as long as `scale` says (`set_scale` 0x727B0).

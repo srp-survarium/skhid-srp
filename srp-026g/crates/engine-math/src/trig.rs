@@ -24,6 +24,10 @@
 //! at all zero differ too on the Ryzen.
 
 use core::f64::consts::{FRAC_2_PI, FRAC_PI_2, FRAC_PI_4, PI};
+use core::ops::{Add, Mul, Sub};
+use core::simd::cmp::SimdPartialOrd;
+use core::simd::num::{SimdFloat, SimdUint};
+use core::simd::{Select, f32x4, f64x4, i64x4, u64x4};
 
 /// pi/2's first 33 bits, and the rest (fdlibm's pio2_1, pio2_1t): k * the
 /// first is exact for |k| < 2^20, and x - it is exact for a float x.
@@ -71,17 +75,34 @@ const LOW: u64 = (1 << 29) - 1;
 const MID: i64 = 1 << 28;
 const MARGIN: i64 = 1 << 18;
 
-fn kernel_sin(r: f64) -> f64 {
-    let z = r * r;
-    let v = z * r;
-    let p = S2 + z * (S3 + z * (S4 + z * (S5 + z * S6)));
-    r + v * (S1 + z * p)
+/// A number a kernel is worked out in: one, or four side by side with the same bits each.
+trait Real: Copy + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> {
+    fn of(constant: f64) -> Self;
 }
 
-fn kernel_cos(r: f64) -> f64 {
+impl Real for f64 {
+    fn of(constant: f64) -> Self {
+        constant
+    }
+}
+
+impl Real for f64x4 {
+    fn of(constant: f64) -> Self {
+        f64x4::splat(constant)
+    }
+}
+
+fn kernel_sin<R: Real>(r: R) -> R {
     let z = r * r;
-    let p = z * (C1 + z * (C2 + z * (C3 + z * (C4 + z * (C5 + z * C6)))));
-    1.0 - (0.5 * z - z * p)
+    let v = z * r;
+    let p = R::of(S2) + z * (R::of(S3) + z * (R::of(S4) + z * (R::of(S5) + z * R::of(S6))));
+    r + v * (R::of(S1) + z * p)
+}
+
+fn kernel_cos<R: Real>(r: R) -> R {
+    let z = r * r;
+    let p = z * (R::of(C1) + z * (R::of(C2) + z * (R::of(C3) + z * (R::of(C4) + z * (R::of(C5) + z * R::of(C6))))));
+    R::of(1.0) - (R::of(0.5) * z - z * p)
 }
 
 /// Vertical focal length of a perspective projection with half-angle in
@@ -264,15 +285,48 @@ pub fn sine_cosine(x: f32) -> (f64, f64) {
     }
 }
 
+/// The sines and the cosines of four angles, each with [`sine_cosine`]'s bits.
+pub fn sine_cosine_four(x: f32x4) -> (f64x4, f64x4) {
+    // past this a quarter's number is not in the last bits of its sum, and no angle is asked for so
+    if !x.abs().simd_le(f32x4::splat(1.0e9)).all() {
+        let (mut sines, mut cosines) = (f64x4::splat(0.0), f64x4::splat(0.0));
+        for lane in 0..f32x4::LEN {
+            (sines[lane], cosines[lane]) = sine_cosine(x[lane]);
+        }
+        return (sines, cosines);
+    }
+    let of = f64x4::splat;
+    let xd: f64x4 = x.cast();
+    let sum = xd * of(FRAC_2_PI) + of(ROUND);
+    let kd = sum - of(ROUND);
+    let r = (xd - kd * of(PIO2_1)) - kd * of(PIO2_1T);
+    let (sine, cosine) = (kernel_sin(r), kernel_cos(r));
+    let quarters = sum.to_bits();
+    let odd = (quarters << u64x4::splat(63)).cast::<i64>().simd_lt(i64x4::splat(0));
+    let signed = |wave: f64x4, quarters: u64x4| {
+        f64x4::from_bits(wave.to_bits() ^ (quarters << u64x4::splat(62)) & u64x4::splat(1 << 63))
+    };
+    let (sine, cosine) = (odd.select(cosine, sine), odd.select(sine, cosine));
+    (signed(sine, quarters), signed(cosine, quarters + u64x4::splat(1)))
+}
+
 /// The angle of the point (`x`, `y`), y above 0: `fpatan`'s but for its last places, always.
 pub fn arctangent(y: f32, x: f32) -> f64 {
+    arctangents(y, x).0
+}
+
+/// The angles of the points (`x`, `y`) and (-`x`, `y`), which are of one quotient, each [`arctangent`]'s.
+pub fn arctangents(y: f32, x: f32) -> (f64, f64) {
     let (yd, xd) = (f64::from(y), f64::from(x));
+    let beyond = |angle: f64| (PI - angle) + PI_LO;
     if x > 0.0 {
-        atan_positive(yd / xd)
+        let angle = atan_positive(yd / xd);
+        (angle, beyond(angle))
     } else if x < 0.0 {
-        (PI - atan_positive(yd / -xd)) + PI_LO
+        let angle = atan_positive(yd / -xd);
+        (beyond(angle), angle)
     } else {
-        FRAC_PI_2
+        (FRAC_PI_2, FRAC_PI_2)
     }
 }
 
@@ -388,6 +442,24 @@ mod tests {
     }
 
     #[test]
+    fn four_waves_have_the_bits_of_one() {
+        let bits = |(sine, cosine): (f64, f64)| (sine.to_bits(), cosine.to_bits());
+        let mut seed = 1_u32;
+        for round in 0..400_000 {
+            let x = f32x4::from_array(core::array::from_fn(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                // any float at all now and then, else angles
+                if round % 4 == 0 { f32::from_bits(seed) } else { (seed as i32 >> 8) as f32 * 1.0e-6 }
+            }));
+            let (sines, cosines) = sine_cosine_four(x);
+            for lane in 0..4 {
+                let one = sine_cosine(x[lane]);
+                assert!(bits((sines[lane], cosines[lane])) == bits(one) || one.0.is_nan() && sines[lane].is_nan(), "{}", x[lane]);
+            }
+        }
+    }
+
+    #[test]
     fn a_wave_an_arctangent_and_a_power_are_true() {
         let near = |ours: f64, theirs: f64| (ours - theirs).abs() <= theirs.abs() * 4.0e-15;
         for i in 1..200_000 {
@@ -395,6 +467,7 @@ mod tests {
             assert_eq!(sine_cosine(x), (sine(x), cosine(x)), "{x}");
             let y = i as f32 * 0.000_01;
             assert!(near(arctangent(y, x), f64::from(y).atan2(f64::from(x))), "{y} {x}");
+            assert_eq!(arctangents(y, x), (arctangent(y, x), arctangent(y, -x)), "{y} {x}");
             let base = i as f32 * 0.000_1;
             for exponent in [0.3_f32, 1.0, -0.7, 2.0, 1.0e-3] {
                 assert!(near(power(base, exponent), f64::from(base).powf(f64::from(exponent))), "{base} {exponent}");
