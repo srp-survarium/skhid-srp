@@ -219,7 +219,7 @@ rain_sprite_drops.ps	ps	1	1752	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21
 rain_sprite_drops.vs	vs	1	3292	close 0+1	none	none	none	-	0.26e:1 0.23h:1	9.2 Other passes, one line each	-
 reflection_mask.ps	ps	1	2584	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 reflection_mask.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-resolve_particles.ps	ps	1	2884	near 0+0 instr 3%	far 0+0 instr 94%	none	none	0.10b	0.26e:1	-	-
+resolve_particles.ps	ps	1	2884	identical 1	far 0+0 instr 94%	none	none	0.10b	0.26e:1	-	-
 resolve_particles3.ps	ps	1	4308	identical 1	none	none	none	-	0.26e:1 0.23h:1	-	-
 resolve_particles_4x_to_2x.ps	ps	1	2336	identical 1	none	none	none	-	0.26e:1	-	-
 resolve_particles_copy.ps	ps	1	684	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-

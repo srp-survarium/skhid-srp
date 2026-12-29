@@ -38,14 +38,17 @@ float4 main( vertex_output_struct input ) : SV_TARGET
 
 	int2	texels[4];
 	float4	depths;
+	int		corner;
 	[unroll]
 	for ( int i = 0; i < 4; ++i)
 	{
-		texels[i]		= texel + texel_offsets[3 - index][i];
+		corner			= (3 - index) & 3;
+		texels[i]		= texel + texel_offsets[corner][i];
 		depths[i]		= t_particle_lighting_depth.Load( int3( texels[i], 0)).x;
 	}
 
-	float4	weights		= 1.f/( abs( depth - depths) + 0.5f)*bilinear_weights[3 - index];
+	float4	weights		= 1.f/( abs( depth - depths) + 0.5f);
+	weights				= bilinear_weights[corner]*weights;
 	float	total		= dot( weights, 1.f);
 
 	float4	result;
