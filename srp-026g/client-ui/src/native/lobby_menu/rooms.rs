@@ -11,11 +11,13 @@
 //! its PIN, the join) is `ui_model::rooms`, shared with the converted
 //! panels while they last.
 
+pub(super) mod action;
 pub(super) mod event;
 mod fields;
 mod form;
 pub(super) mod list;
 mod members;
+pub(super) mod message;
 mod own;
 mod pool;
 mod refusal;

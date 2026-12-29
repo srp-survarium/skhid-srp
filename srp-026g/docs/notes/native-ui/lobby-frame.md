@@ -15,6 +15,11 @@ they start with `scaleform/` or have no folder. Converted files are under
 
 ## Calls in
 
+The whole of this section, and "Calls out", is typed code since package
+`F-S1` ("Typed state that exists"): where the two differ, the code is right.
+It was read again for that at each sender in the executable, and the rows
+below are corrected by it.
+
 Every path starts with `root.`. "Sent by" is the place in the stock
 executable that names the method (preferred base 0x10000, as in the re-kit),
 or the patch. Argument counts were read at each place. Types are the
@@ -43,7 +48,7 @@ document and two bindings that makes 150.
 | `close_slide` | none | stock 0x2A4279, at each sign-in | plays sound 18 |
 | `show_sync` | none | stock 0x221C47, 0x26F985, 0x26F9D5 | black over everything and the connection clip; transient windows close |
 | `close_sync` | none | stock 0x26FA8F | takes them away |
-| `set_ui_element_lock_state` | element: uint, locked: Boolean, arg: uint | stock 0x2294D8 | 0 kit panel, 1 shop list, 2 inventory list, 3 the 3D character (black and a spinner), 4 character window |
+| `set_ui_element_lock_state` | element: uint, locked: Boolean, arg: uint | stock 0x2294D8 | 0 kit panel, 1 shop list, 2 inventory list. The third argument is the kit's slot, a byte: 0xFF for all of it, 100 for the inventory. The movie also has 3, the 3D character (black and a spinner), and 4, the character window: none of the 14 callers names them |
 | `show_system_message` | id: uint, type: String, data | stock, 18 places from 0x21DAE2 to 0x2A2AF4 | only three types are sent: `debug` (text, an OK box), `ask_system_message` (text, yes/no), `quest_message` (object, a notification) |
 | `has_active_window` | none, returns Boolean | stock 0x26CBFA; the shooting range's desk patch; host `Query::ActiveWindow` | whether Esc is the movie's. Also clears the "Esc handled" latch, so it runs once per question |
 | `close_active_window` | none | stock 0x26CC33, 0x26CE33; the desk patch | one Esc press |
@@ -99,16 +104,16 @@ document and two bindings that makes 150.
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
 | `add_notification` | {label} | stock 0x220854 | a plain line in History and as a popup |
-| `add_important_message` | {type, id, sender_name, message_body, ...} by type; reputation: {faction_id, level, reputation, unlock_message}; referral: {nickname, level, reward...}; skill point: {skill_level, reward_id, reward_type, reward_amount} | stock 0x2264AC, 0x226777, 0x226B0E, 0x226D1E, 0x2270B9, 0x2767C3 | type 0 a friend request (social), 1, 3, 4 an invitation (squad, clan, clan team; social), 2 reputation level, 6 referral, 8 skill point: a notification, for 2 and 8 a dialog too. The sixth sender (0x2767C3) names only `type`; the rest of its object was not traced |
+| `add_important_message` | {type, id, sender_name, message_body, ...} by type; reputation: {faction_id, level, reputation, unlock_message}; referral: {nickname, level, reward...}; skill point: {skill_level, reward_id, reward_type, reward_amount} | stock 0x2264AC, 0x226777, 0x226B0E, 0x226D1E, 0x2270B9, 0x2767C3 | type 0 a friend request (social), 1, 3, 4 an invitation (squad, clan, clan team; social), 2 reputation level, 6 referral, 8 skill point: a notification, for 2 and 8 a dialog too. The sixth sender (0x2767C3) writes `type` 7 and nothing else: a premium account began, which the server never causes |
 | `remove_important_message` | id: uint | stock 0x28C616 | drops the invitation or friend request |
-| `set_daily_bonus_data` | {current_day, completed, data: list of {progress, reward_item: {dict_id, condition_or_stack, modifiers}}} | stock 0x2298B2 | kept for the next call |
+| `set_daily_bonus_data` | {current_day, completed, data: list of {progress}, reward_item: {dict_id, condition_or_stack, modifiers}} | stock 0x2298B2 | kept for the next call; the movie reads no `reward_item` |
 | `show_daily_reward_window` | none | stock 0x229A26 | the daily bonus dialog |
 | `show_victory_screen` | none | stock 0x283543, 0x29EDB9 | opens the results, waiting for data |
 | `fill_victory_screen` | the match's report, below | stock 0x29DAB5 | the results; also a notification |
 | `fill_victory_screen_spend_money_detailed` | rounds: list, consumables: list, repair: list | stock 0x2293BE | what the kits cost by kit; the third is always empty |
 | `fill_victory_screen_drop_item` | {dict_id, item_id, condition_or_stack, rarity_level, modifiers} | stock 0x29F3A4 | the item a drop card gave |
-| `fill_victory_screen_player` | list of kits {name, level, state, item_slots, artifact_slots, items: list of {dictId, slotId, condition_or_stack, parameters, modifiers, base_rarity_level, rarity_level}}; patch 308 adds `pocket_size` and three pocket skills | stock 0x29ED17 | another player's kits: opens the player window |
-| `add_quest` | a mission: {id, faction_id, status, proposal, quest_label, text, tasks, reward: list of {type, param, amount}, time_limit, ...} | stock 0x28DEA1 | adds it to the missions window |
+| `fill_victory_screen_player` | list of kits {name, level, state, item_slots, artifact_slots, items: list of {dictId, slotId} with `condition_or_stack` for a stack, `modifiers` and `rarity_level` for anything else}; patch 308 adds `pocket_size`, `additional_medicine`, `heavy_grenades`, `heavy_traps` | stock 0x29ED17 | another player's kits: opens the player window |
+| `add_quest` | a mission: {id, dict_id, faction_id, proposal, quest_label, quest_icon, text, tasks: list of {text}, reward: list of {type, param, amount}, time_limit in minutes}; `status` only in `quest_message` | stock 0x28DEA1 | adds it to the missions window |
 | `clear_quests` | none | stock 0x28DDF0 | empties it |
 | `set_quest_reward_multiplier` | reputation: Number, money: Number | stock 0x222E11 | scales the rewards shown |
 | `setup_level_data` | list of {faction_id, level, name, reputation} | stock 0x2237DF | names and thresholds of reputation ranks (shop and missions) |
@@ -125,20 +130,24 @@ The report of `fill_victory_screen`: `match_id`, `map_name`, `game_mode`,
 experience, reputation, profile_name, profile_play_time), `statistics_score`,
 `statistics_exp`, `statistics_money`, `statistics_reputation` (with
 `faction_id`), `statistics_rating`, `players` (name, color, team, kills,
-deaths, score, rank), `dropped_item` (dict_id, value, description, penalty and
-the item's fields), `allow_drop_card`.
+deaths, score, rank), `dropped_item` (dict_id, value, description,
+`allow_drop_card`, which nothing reads, and the item's fields when one
+dropped). Every number of a score row and of the bonuses is a list of three,
+one a kit. A player's `color` comes only for the own row and the squad's.
+The movie also reads `penalty`, `match_rep` and `loyalty_bonus_rep`, which
+nobody sends.
 
 ### Calls that only feed the items side
 
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
 | `_itemDescriptor.setItemsDictionary` | list of item descriptions | stock 0x287C55 | the item dictionary every part reads. The game sends the same list to `itemDescriptor` too (stock 0x287C35), which only the HUD has: the host drops that one |
-| `set_props_data` | list of {prop_id, prop_name, prop_icon, description, postfix, min_value, max_value, comparable, direction, mod_type, modifier_type} | stock 0x221780 | names and formats of bonuses and stats |
+| `set_props_data` | list of {prop_id, min_value, max_value}, and of prop_name, prop_icon, description, postfix, comparable, direction, modifier_type those its description has | stock 0x221780 | names and formats of bonuses and stats |
 | `set_items_compatibility` | list of {first_item_dict_id, second_item_dict_id} | stock 0x288924 | which round, sight or camouflage fits what |
 | `set_profile_slots_restrictions` | list of {slot_id, category_id} | stock 0x288B00 | what a kit slot takes |
 | `setup_shop_items` | list of {faction_id, level, dictId, cost} | stock 0x223421 | the shop |
 | `setup_bundle_data` | list of bundles | stock 0x228D35 | the shop's bundles |
-| `setup_inventory_data` | list of {id, dictId, faction_id, condition_or_stack, modifiers, parameters, upgrades, param, is_attached_to, rarity_level, base_rarity_level, repair_time, reroll_time}, some with our `srp_` members | stock 0x2886DB | the whole inventory |
+| `setup_inventory_data` | list of {id, dictId, faction_id, condition_or_stack, modifiers, upgrades: list of {id, param}, is_attached_to, rarity_level}, `repair_time` and `reroll_time` only when they run; with our `srp_` and `kit_` members (items) | stock 0x2886DB | the whole inventory |
 | `update_inventory_item` | one such row | stock 0x287DF6; patch 294 | one item |
 | `on_item_sold` | item id: uint | stock 0x229020 | a sold upgrade leaves its item |
 | `setup_player_profiles` | list of {name, level, state, hint_text} | stock 0x222179 | the three kits' tabs (0x2362E0 is the HUD's) |
@@ -153,12 +162,12 @@ the item's fields), `allow_drop_card`.
 | `allow_use_two_double_handed_weapons` | Boolean | stock 0x224767 | two long weapons |
 | `set_equipment_level` | uint | stock 0x228EBB | the make-a-room form's level (social) |
 | `set_player_region` | x, y, x2, y2: uint | stock 0x21E117 | the box over the 3D character that takes a dragged item |
-| `fill_skills_properties` | list of {id, name, branch, row, column, position, icon, max_value, levels_amount, preconditions, antiskills, branch_points, description, skill_descriptions, description_2, postfix} | stock 0x2243D6 | the skill trees |
-| `fill_skills` | list of the points in each skill | stock 0x2247F5 | the player's skills |
-| `fill_skills_progress` | list of {points, total_points, name} | stock 0x224ADF | each branch |
-| `fill_item_reroll_data` | {reroll_time, regular_cost, premium_cost, modifiers} | stock 0x29F5FB | the modification window |
+| `fill_skills_properties` | list of {id, name, branch, row, column, icon, max_value, antiskills, branch_points, description_2: a text a rank} | stock 0x2243D6 | the skill trees |
+| `fill_skills` | list of {id, value} | stock 0x2247F5 | the player's skills |
+| `fill_skills_progress` | list of {id, points, total_points, name}, each an Array with members | stock 0x224ADF | each branch |
+| `fill_item_reroll_data` | {reroll_time, regular_cost, premium_cost, modifiers, each with `reroll_available` and `was_rerolled_before`} | stock 0x29F5FB | the modification window |
 | `fill_item_reroll_options` | list | stock 0x29F734 | its offers |
-| `fill_crafted_item` | {result, dict_id, rarity_level, condition_or_stack, modifiers, new_modifier} | stock 0x29F922 | the upgrade's result |
+| `fill_crafted_item` | {result, dict_id, rarity_level}, `new_modifier` when it gained one; `result` -2 failed | stock 0x29F922 | the upgrade's result |
 | `setup_item_craft_prices_general` | list | stock 0x29FAFF | the upgrade's prices |
 | `exit_decal_edit` | none | stock 0x264946; patch 47 | the decal editor closes |
 
@@ -166,11 +175,11 @@ the item's fields), `allow_drop_card`.
 
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
-| `set_channels` | list of colours | stock 0x208313 | chat |
+| `set_channels` | ten of {id, color}, the first of no channel (id 0) | stock 0x208313 | chat |
 | `set_local_player` | name: String | stock 0x209AFA | chat |
 | `add_tab` | {id, name, channels: list, channel_to_send, closable, save_history, icon} | stock 0x209A39 | a chat tab, its window and its button in the bottom bar |
 | `remove_tab` | id: uint | stock 0x209529, 0x20957A, 0x209FC3, 0x20A09A, 0x20A171, 0x20A241 | takes them away |
-| `add_chat_message` | {tab_id, type, name, abbr, text, color} | stock 0x2091AC | a line |
+| `add_chat_message` | {type, text}, `name` but for the game's own lines, `abbr`, `tab_id` on the private channel, `color` when not the channel's | stock 0x2091AC | a line |
 | `focus_tab` | id: uint | stock 0x209D0E, 0x209E6E | opens a tab |
 | `focus_chat` | Boolean | stock 0x209B91, 0x209D6A, 0x209EC9, 0x28C0C7, 0x28C889 | gives or takes the keys |
 | `next_tab` | none | stock 0x20890D | |
@@ -258,12 +267,13 @@ The server answers our own requests with ranking rows whose `place` is in a
 reserved range; the row's `nickname` is a line of fields split at `;`.
 `PlayerRanking.fillPlayers` (`controls/PlayerRanking.as` 162) offers each batch
 to eleven readers in turn, by the first row's place. For the screen this is
-one typed router at the boundary. The order matters only for `R1;`, which two
-readers use at different places.
+one typed router at the boundary, `lobby_menu/ranking.rs`. The order of the
+readers does not matter there: every answer has an address of its own, also
+the two that start with `R1;`.
 
 | First place | Line | Reader | Part |
 | ---: | --- | --- | --- |
-| 2,000,000,000 and 2,100,000,000 up | `M1;` `M2;` `J1;` | `BottomPanel.matchesTake` | none: the old "Matches" tab, always hidden |
+| 2,000,000,000 and 2,100,000,000 up | `M1;` `M2;` `J1;` | `BottomPanel.matchesTake` | none: the old "Matches" tab, always hidden. The server answers nothing there since 2026-10-17 |
 | 2,060,000,000 to 2,079,999,999 | `S1;...` | `RoomsWindow.take` | social |
 | 2,085,000,000 | `R1;<status>` | `RangeLaunch.take` | items (`ui_model::range`) |
 | 2,090,000,000 to ..099 | `P2;L;...` with `K;` `Q;` `S;` `T;` `P;` `U;` rows | `LocalPlayerProfile.presetsTake` | items |
@@ -275,7 +285,7 @@ readers use at different places.
 | 2,097,500,000 | `K1;1` or `K1;0` | `LocalPlayerProfile.answerTake` | items: the oldest guess is answered |
 | 2,097,500,001 | `S2...` or `W2...`, 27 characters | `RerollPreview.take` | items |
 | 2,097,600,000 | a player's skills | `PlayerSkills.take` | the player window |
-| any (asked at 2,200,000,000) | `R1;<status>;<match in hex>;<size>` | `NotificationListScrollContent.replayTake` | frame (History's replay prompt) |
+| 2,200,000,000 | `R1;<status>;<match in hex>;<size>` | `NotificationListScrollContent.replayTake` | frame (History's replay prompt) |
 | under 2,000,000,000 | a real page | the Players window | frame |
 
 ### In the old movie, never called
@@ -331,7 +341,7 @@ be a whole Uint. `lobby::Row` has the members.
 | Name | Arguments | When |
 | --- | --- | --- |
 | `sound_play` | sound: uint, 0 to 6, 8 to 10, 13 to 18 | 0 click, 1 pointer on a button, 2 and 3 Play pressed and let go, 4 typing, 5 a chat line, 6 an important message, 8 backspace, 9 and 10 the ammunition panel, 13 a dialog opens, 14 a perk moved, 15 match found, 16 the squad panel, 18 sign-in |
-| `set_mouse_cursor` | cursor: uint, 1 to 13 | the pointer's shape changes: 1 arrow, 2 over a control, 6 over an input field; chat 7, 8, 9 at a window's edges; ammunition its own |
+| `set_mouse_cursor` | cursor: uint, 1 to 12 (the host lets 13 pass) | the pointer's shape changes: 1 arrow, 2 over a control, 6 over an input field; chat 7, 8, 9 at a window's edges; ammunition its own |
 | `subsystem_activated` | name: String | a top-menu window opened by the player |
 | `show_settings` | none | the settings button |
 | `power_off_button_click` | none | the exit button, then Yes |
@@ -379,7 +389,7 @@ tournament, and carries two texts of ours: `S1C;...` makes a private room,
 | items | `skhidMove` (1 to 255 rows; answers a Boolean), `apply_profile_items` (rows, at most 241), `profile_changed` (kit: uint under 3), `ammo_container_showed`, `ammo_count_updated` (uint, uint), `handle_drag_start`, `handle_drag_end` (dict id), `start_item_upgrade`, `exit_item_upgrade`, `item_reroll_opened` (item id), `drop_upgrade_item` (host, upgrade), `relocate_upgrade_item` (host, upgrade, slot), `start_decal_edit`, `cancel_decal_edit` (host, decal), `reroll_item_modifier`, `modifier_choosed` (3 uint), `craft_item` (4 uint), `apply_skills` (rows of id and value), `reroll_ok_clicked` (branch, currency) |
 | items, our patches | `srp_near_items`, `srp_near_modules`, `srp_shown_kit` (pairs of uint, the last two after a header), `srp_rename_item`, `srp_rename_loadout` (uint, String), `srp_switch_form` (uint), `srp_set_upgrade_value` (3 uint), `srp_set_reticle` (5 uint), `srp_bench_reticles` (3), `srp_inspect_reticle` (1), `srp_inspect_brightness` (1 or 2), `srp_inspect_offer` (5), `srp_inspect_reset`, `srp_end_inspection`, `srp_range_preview` (8), `srp_range_preview_exit`, `srp_desk_view` (1), `srp_desk_preview`, `srp_desk_pick` (8), `srp_desk_close` |
 | chat | `skhidChat` (text, channel, for channel 4 the tab; answers a Boolean), `chat_enter_start`, `chat_enter_cancel`, `chat_tab_close` (tab) |
-| friends, squad | `add_friend`, `remove_friend`, `add_ignore`, `remove_ignored` (id), `add_friend_name`, `add_ignore_name`, `start_friend_message`, `invite_to_squad` (name), `leave_squad`, `disband_squad`, `remove_from_squad` (id), `comment_about_user` (name, kind, sub-kind; kind 254 is the chat mute), `find_players` |
+| friends, squad | `add_friend`, `remove_friend`, `add_ignore`, `remove_ignored` (id), `add_friend_name`, `add_ignore_name`, `start_friend_message`, `invite_to_squad` (name), `leave_squad`, `disband_squad`, `remove_from_squad` (id), `comment_about_user` (name, kind, sub-kind; kind 1 a claim, 2 a compliment, from the results only, 254 the chat mute), `find_players` |
 | clan | `clan_window_opened`, `clan_members_tab_opened`, `clan_team_window_opened`, `clan_match_closed`, `create_clan`, `create_clan_team`, `leave_clan`, `leave_clan_team`, `disband_clan`, `disband_clan_team`, `oust_commander`, `request_to_join_clan_team`, `cancel_clan_registration`, `buy_clan_registration` (uint), `reserve_clan_name` (2 String), `request_clan_name_validation`, `request_clan_abbreviation_validation`, `invite_player_to_clan`, `invite_player_to_clan_team`, `remove_team_member`, `set_another_clan_team_commander`, `update_daily_message`, `clan_create_rank` (String), `change_status_clan_team_member` (String, uint), `kick_member` (uint, String), `rank_up_member`, `rank_down_member`, `clan_remove_rank` (uint), `update_invite_permission`, `update_kick_permission`, `update_change_rank_permission`, `update_daily_message_permission`, `update_battle_commander_permission` (uint, Boolean) |
 
 ### Nobody reads them
@@ -848,6 +858,14 @@ What one typed control has to do, from what the parts rely on:
 - `slots::Slot`: the kit's slots by number, from `lobby_menu.rs`.
 - In the host: `game/lobby.rs` (`Move`, `Row`, `Kind`, the closed list of
   calls out), `game.rs` (`Channel`, `TabId`), `screen.rs` (`Query`, `Answer`).
+- `client-ui/src/native/lobby_menu/` (package `F-S1`), all that passes between
+  the lobby and the game: `message.rs` with a variant a part and each part's
+  calls in `<part>/message.rs`; `ranking.rs`, whose answer an address is;
+  `question.rs`; `action.rs` with each part's calls out in `<part>/action.rs`;
+  `ids.rs`, `item.rs` and `wire.rs`, which they share. Only the rooms' lists
+  are kept as lines (`rooms::message::Sheet`), for `SO1`. An `enable_element`
+  comes by `shell::message::Message::element`; a `Screen` has no way to get
+  one yet.
 
 Nothing typed exists for the frame itself: windows, Esc, the dialog queue,
 notifications, the replay prompt, results, missions, the ranking pages, the
@@ -900,7 +918,7 @@ panels and mounted only when all three sides are in: a movie has one program.
 | `F-C6` | text input, stepper | 1,300 | 800 | `F-C1`, `F-C2` |
 | `F-C7` | tooltips and their renderers, the reason over a disabled button | 900 | 600 | `F-C1`, `F-C2`, `F-C3` |
 | `F-C8` | tiles (`TileList`, the smooth one of the inventory) | 1,600 | 600 | `F-C4` |
-| `F-S1` | the closed set of messages for the whole movie, parsed; the router of `ranking_set_data`; calls out as a typed enum; queries | 1,500 | 1,400 | this note and the other two |
+| `F-S1` | done: the closed set of messages for the whole movie, parsed; the router of `ranking_set_data`; calls out as a typed enum; queries | | | |
 | `F-S2` | shell: scale, layers, windows, Esc stack, transient windows, keys, hidden interface, sync, scene fade | 1,500 | 1,200 | `F-S1`, `F-C1`, `F-C3` |
 | `F-D1` | shared data: item dictionary, bonus names, icon sheets, the account | 1,600 | 900 | `F-S1` |
 | `F-P1` | top bar with notices | 2,850 | 1,400 | `F-S2`, `F-C5`, `F-C7`, `F-D1` |

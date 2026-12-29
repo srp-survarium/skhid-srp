@@ -325,8 +325,11 @@ impl View {
     pub(crate) fn dispatch(&self, request: Request<'_>) -> crate::Result<Value> {
         use crate::Error;
         let screen = self.screen(|screen, scene| match &request {
-            Request::Invoke(path, payload) => screen.call(scene, path.0, payload.values()),
-            Request::Set(path, payload) => match payload.values() {
+            Request::Invoke(path, payload) => {
+                let args = payload.records().ok_or(Fault::Argument)?;
+                screen.call(scene, path.0, &args)
+            }
+            Request::Set(path, payload) => match &*payload.records().ok_or(Fault::Argument)? {
                 [value] => screen.set(scene, path.0, value).map(|()| Value::Undefined),
                 _ => Err(Fault::Argument),
             },

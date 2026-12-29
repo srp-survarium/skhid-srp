@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 use crate::{Error, Result, Value};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::num::NonZeroU32;
 
@@ -61,6 +62,44 @@ impl Payload {
     pub fn values(&self) -> &[Value] {
         match self {
             Self::Plain(values) | Self::WithMembers(values) => values,
+        }
+    }
+
+    /// The arguments for a screen, where an array the game only gave
+    /// members to is the object it is read as. `None` for an array with
+    /// entries of both kinds, which the game never makes.
+    pub fn records(&self) -> Option<Cow<'_, [Value]>> {
+        fn record(value: &Value) -> Option<Value> {
+            let members = |members: &BTreeMap<String, Value>| {
+                members
+                    .iter()
+                    .map(|(name, value)| Some((name.clone(), record(value)?)))
+                    .collect::<Option<_>>()
+                    .map(Value::Object)
+            };
+            match value {
+                Value::Object(own) => members(own),
+                Value::List(parts) => match parts.as_slice() {
+                    [Value::List(items), Value::Object(named)] if named.is_empty() => items
+                        .iter()
+                        .map(record)
+                        .collect::<Option<_>>()
+                        .map(Value::List),
+                    [Value::List(items), Value::Object(named)] if items.is_empty() => {
+                        members(named)
+                    }
+                    _ => None,
+                },
+                scalar => Some(scalar.clone()),
+            }
+        }
+        match self {
+            Self::Plain(values) => Some(Cow::Borrowed(values)),
+            Self::WithMembers(values) => values
+                .iter()
+                .map(record)
+                .collect::<Option<_>>()
+                .map(Cow::Owned),
         }
     }
 }
@@ -453,6 +492,16 @@ mod tests {
                 Value::List(vec![inner]),
                 Value::Object(BTreeMap::new())
             ])])
+        );
+        // A row that is both is no record. One with members alone is.
+        assert_eq!(args.resolve(&[Array(rows)]).unwrap().records(), None);
+        args.write(Write::Array(row)).unwrap();
+        args.write(Write::Member(row, "points".into(), Argument::Number(12.)))
+            .unwrap();
+        let points = Value::Object(BTreeMap::from([("points".into(), 12u32.into())]));
+        assert_eq!(
+            args.resolve(&[Array(rows)]).unwrap().records().as_deref(),
+            Some([Value::List(vec![points])].as_slice())
         );
         args.write(Write::Array(row)).unwrap();
         assert_eq!(args.remaining.bytes, MAX_STRING_BYTES);
