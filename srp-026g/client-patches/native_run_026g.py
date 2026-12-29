@@ -7,7 +7,7 @@ import signal
 import struct
 import subprocess
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import gone_026g as gone
@@ -44,19 +44,29 @@ class Job:
     frame: int
     frames: list
     ecx: int = 0
+    #: microseconds of the processor's one case may take, 0 for as long as it takes (Runner.each)
+    limit: int = 0
 
     def bytes(self, repeats):
         size = len(self.frames[0])
         assert all(len(f) == size for f in self.frames) and len(self.args) <= 8
         args = tuple(self.args) + (0,) * (8 - len(self.args))
         # the header's order is struct job's
-        head = struct.pack("<2I8I3I2I2I2I", self.entry, self.ecx, *args, len(self.args), MXCSR, FPCW, self.data,
-                           len(self.memory), self.frame, size, len(self.frames), repeats)
+        head = struct.pack("<2I8I3I2I2I2II", self.entry, self.ecx, *args, len(self.args), MXCSR, FPCW, self.data,
+                           len(self.memory), self.frame, size, len(self.frames), repeats, self.limit)
         return head + self.memory + b"".join(self.frames)
 
 
 class Endless(RuntimeError):
     """A run that did not come back."""
+
+
+class Stopped(RuntimeError):
+    """A case that ended in a fault, or took longer than the job's limit (signal 26)."""
+
+    def __init__(self, case, signal, eip, text):
+        super().__init__(text)
+        self.case, self.signal, self.eip = case, signal, eip
 
 
 def _spent():
@@ -98,9 +108,9 @@ class Runner:
         if done.returncode and len(words) > 11 and all(len(w) == 8 for w in words):
             stopped, case, eip, address, *kept = (int(w, 16) for w in words)
             names = ("edi", "esi", "ebp", "esp", "ebx", "edx", "ecx", "eax")
-            raise RuntimeError(f"case {case} stopped by signal {stopped} at {eip:X}, address {address:X}, "
-                               f"{' '.join(f'{n} {v:X}' for n, v in zip(names, kept))}, "
-                               f"called from {' '.join(f'{v:X}' for v in kept[8:])}{says and '; ' + says}")
+            raise Stopped(case, stopped, eip, f"case {case} stopped by signal {stopped} at {eip:X}, address {address:X}, "
+                                              f"{' '.join(f'{n} {v:X}' for n, v in zip(names, kept))}, "
+                                              f"called from {' '.join(f'{v:X}' for v in kept[8:])}{says and '; ' + says}")
         if done.returncode:
             raise RuntimeError(f"native_run ended with {done.returncode}: {done.stderr}")
         return answers.read_bytes()
@@ -111,6 +121,22 @@ class Runner:
         size = len(job.frames[0])
         step = size + LEFT.size
         return [(answers[at:at + size], LEFT.unpack_from(answers, at + size)) for at in range(0, len(answers), step)]
+
+    def each(self, exe, job, limit=20_000):
+        """As `run`, of an exe that does not come back from every case: a case that ends in a fault, or takes more than
+        `limit` microseconds of the processor's, is a `Stopped` in its place, and the cases after it are run on."""
+        size = len(job.frames[0])
+        step, out = size + LEFT.size, []
+        while len(out) < len(job.frames):
+            rest = replace(job, frames=job.frames[len(out):], limit=limit)
+            try:
+                out += self.run(exe, rest)
+            except Stopped as stopped:
+                # the answers of the cases before it are written
+                answers = (self.folder / "answers").read_bytes()[:stopped.case * step]
+                out += [(answers[at:at + size], LEFT.unpack_from(answers, at + size)) for at in range(0, len(answers), step)]
+                out.append(stopped)
+        return out
 
     def cycles(self, exe, job, passes=5):
         """The cycles of one call, on average over the cases, in the fastest of `passes` passes."""

@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import native_run_026g as native
@@ -274,6 +274,9 @@ class Check:
     room: int = 0
     #: what both exes have otherwise: (address, bytes), as a call or an import that is answered at EXTRA
     both: tuple = ()
+    #: the original does not come back from every row (native.Runner.each): those are counted and not compared, and the
+    #: built exe must come back from each of them
+    endless: bool = False
 
     def words(self, program, frame, other=None):
         """{(what, where in it): the word} of what is compared; `other`: only of what is not the same there."""
@@ -315,8 +318,18 @@ class Check:
         """What a group of rows was of, and those that differ."""
         programs, job = self.make(seed, group)
         runner, lines, seen = native.Runner(), [], {}
-        for n, (program, (a, left_a), (b, left_b)) in enumerate(zip(programs, runner.run(original, job), runner.run(built, job))):
+        run = runner.each if self.endless else runner.run
+        for n, (program, one, other) in enumerate(zip(programs, run(original, job), run(built, job))):
             seen[program.what] = seen.get(program.what, 0) + 1
+            if isinstance(other, native.Stopped):
+                lines.append(f"  FAIL case {group}/{n}, {program.what}: the built exe: {other}")
+                continue
+            if isinstance(one, native.Stopped):
+                seen[NO_RETURN] = seen.get(NO_RETURN, 0) + 1
+                if not native.keeps(other[1], 0):
+                    lines.append(f"  FAIL case {group}/{n}, {program.what}: the registers, where the original does not come back")
+                continue
+            (a, left_a), (b, left_b) = one, other
             found = self.difference(program, a, b)
             if not native.keeps(left_a, 0) or not native.keeps(left_b, 0):
                 found = "the registers", 0, 0, 0
@@ -368,6 +381,11 @@ class Check:
 
     def told_by(self, made, original, some):
         programs, job = made
+        if self.endless:
+            # only the rows the original comes back from; a turn that keeps it from one of them is told
+            back = [n for n, one in enumerate(native.Runner().each(original, job)) if not isinstance(one, native.Stopped)]
+            programs = [programs[n] for n in back]
+            job = replace(job, frames=[job.frames[n] for n in back], limit=NO_RETURN_LIMIT)
         expected, out = native.Runner().run(original, job), []
         runner = native.Runner(TURN_SECONDS)
         for va, was, now in some:
@@ -386,6 +404,8 @@ class Check:
 
 
 GROUP, TURN_SECONDS, NOTHING = 500, 20, 1e-12
+#: what the rows the original does not come back from are counted as, and how long a row may take, in microseconds
+NO_RETURN, NO_RETURN_LIMIT = "rows the original never comes back from", 20_000
 TURN_GROUPS = ("turns", "more turns", "still more turns", "the last turns")
 #: how the original lets a functor go: is there one, is it plain bytes, has it a manager. All that a case has are plain bytes, and
 #: letting those go does nothing, so its three branches tell nothing whichever way they turn

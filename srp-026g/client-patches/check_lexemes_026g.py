@@ -39,7 +39,7 @@ PRODUCT, DIFFERENCE, SUM = 0xA2452C, 0xA24D9C, 0xA24D5C
 AT_ONCE, EVEN, SOFT, LEXEME = 0xA17130, 0xA0B528, 0xA23DD8, 0xA23EEC
 #: what stands at EXTRA: the listeners' manager, the log's end now, the two drivers, and who writes down what a tree says
 MANAGER, LOG, TIME_DRIVER, WEIGHT_DRIVER, WALK = range(calls.EXTRA, calls.EXTRA + 0x50, 0x10)
-RANK, CHANGE = calls.EXTRA + 8, calls.EXTRA + 0x50
+RANK, CHANGE, SHIFT_LIVE = calls.EXTRA + 8, calls.EXTRA + 0x50, calls.EXTRA + 0x58
 HEAP_SIZE, LOG_SIZE, WALKED = 0x40000, 0x3800, 0x500
 NEVER, NO_SECONDS, NO_MARK = 0xFFFFFFFF, 0xFDFDCDCD, 0xFF
 OBJECTS, MATRIX, STATE, LISTS = (0x1111, 0x2222), 0x40, 0xB0, (b"step", b"part of it", b"shot")
@@ -79,7 +79,7 @@ class Clip:
         marks_from = bones_at + 0x48 + len(rows)
         for n, name in enumerate(lists):
             count = rng.choice((1, 1, 2, 3))
-            at = sorted(rng.choice((0.0, single(frames), rng.randrange(frames + 1), rng.randrange(frames + 1))) for _ in range(count))
+            at = sorted(rng.choice((0.0, single(frames), rng.randrange(frames + 1), rng.uniform(0, frames))) for _ in range(count))
             here = marks_at + 0x2C * n + 0x20
             records += name.ljust(0x20, b"\0") + struct.pack("<3I", count, marks_from + len(marks) - here, rng.choice((0, 1, 2)))
             marks += bytes(rng.randrange(4) for _ in range(count)) + f32(*at)
@@ -135,20 +135,25 @@ class Tree:
         self.operands.append(at := self.program.put(made, 0x14))
         return at
 
-    def blend(self, instant):
-        seconds = self.rng.choice((0.05, 0.1, 0.2, 0.333, 1.0, 0.016))
+    def blend(self, since):
+        """How a change that began `since` ms before the tree's time goes: it is not over yet (rule 2)."""
+        seconds = 0.0
+        while int(single(seconds) * 1000) <= since:
+            seconds = self.rng.choice((0.05, 0.1, 0.2, 0.333, 1.0, self.rng.uniform(0, 0.5)))
         return self.program.put(self.rng.choice((
-            struct.pack("<I2f", AT_ONCE if instant else EVEN, 0 if instant else seconds, 0), struct.pack("<I2f", EVEN, seconds, 0), struct.pack("<I2f", EVEN, seconds, 0),
+            struct.pack("<I2f", EVEN, seconds, 0), struct.pack("<I2f", EVEN, seconds, 0),
             struct.pack("<I2f", SOFT, seconds, self.rng.choice((0.001, 0.01, 0.1))))))
 
     def change(self, kind, one, other):
-        starts = self.start - self.rng.choice((0, 0, 0, 13))
-        return self.operand(struct.pack("<5I", kind, one, other, self.blend(kind == CHANGING_SPEED), starts))
+        since = self.rng.choice((0, 0, 0, 13, 100, 250))
+        return self.operand(struct.pack("<5I", kind, one, other, self.blend(since), self.start - since))
 
     def speed(self, seconds, value=None):
         rng = self.rng
         depth = rng.choice((0, 0, 1, 1, 2)) if value is None else 0
-        values = [rng.choice((1.0, 1.0, 0.0 if not depth else 0.25, 2.0, 0.5, rng.uniform(0.25, 2))) if value is None else value for _ in range(depth + 1)]
+        values = [rng.choice((1.0, 1.0, 0.0, 2.0, 0.5, 0.5, rng.uniform(0, 3))) if value is None else value for _ in range(depth + 1)]
+        if depth and not any(values):
+            values[0] = 1.0                                   # from nothing to nothing never ends
         steady = [self.operand(struct.pack("<2I2fI", STEADY_SPEED, 0, value, seconds, self.start)) for value in values]
         made = steady[0]
         for other in steady[1:]:
@@ -162,30 +167,38 @@ class Tree:
             return self.operand(struct.pack("<2If", STEADY_WEIGHT, 0, value))
 
         def positive():
-            return rng.choice((1.0, 0.5, rng.uniform(0.1, 1)))
+            return rng.choice((1.0, 1.0, 0.5, rng.uniform(0.01, 1)))
+
+        def on_the_way():
+            return rng.choice((0.0, positive()))
+
+        def product(of):
+            return self.operand(struct.pack(f"<2I{len(of)}I", PRODUCT, len(of), *of))
 
         if lasts and joins and rng.random() < 0.2:
             parts = [steady(positive()) for _ in range(rng.choice((2, 3)))]
             words = struct.pack(f"<2I{len(parts)}I", rng.choice((PRODUCT, DIFFERENCE, SUM)), len(parts), *parts)
             return self.operand(words), False
-        depth = rng.choice((0, 0, 1, 1, 2)) if lasts else 1
-        made = steady(positive())
-        for _ in range(depth):
-            made = self.change(CHANGING_WEIGHT, made, steady(positive() if lasts else 0.0))
+        depth = rng.choice((0, 0, 1, 1, 2, 3)) if lasts else 1
+        made = steady(on_the_way() if depth else positive())
+        for level in range(depth):
+            # what a change goes from may be the weights the lexeme had, multiplied (rule 3)
+            if rng.random() < 0.3:
+                made = product([made, *(steady(positive()) for _ in range(rng.choice((1, 2))))])
+            last = level == depth - 1
+            made = self.change(CHANGING_WEIGHT, made, steady((positive() if last else on_the_way()) if lasts else 0.0))
         return made, depth > 0
 
     def lexeme(self, n, group, leader):
         rng, program = self.rng, self.program
         driven = group is None and rng.random() < 0.15
         clips, intervals = [], []
-        for _ in range(leader["count"] if leader else rng.choice((1, 1, 1, 2))):
+        for _ in range(leader["count"] if leader else rng.choice((1, 1, 1, 2, 3))):
             clips.append(clip := rng.choice(self.clips))
-            cut = single(rng.randint(1, clip.frames - 1) * SECONDS_A_FRAME)
-            if group is not None:
-                intervals.append((0.0, clip.length))
-            else:
-                intervals.append(rng.choice(((0.0, clip.length), (0.0, clip.length), (0.0, cut),
-                                             (cut, single(clip.length - cut)))))
+            cut = rng.choice((single(rng.randint(1, clip.frames - 1) * SECONDS_A_FRAME),
+                              single(clip.length * rng.choice((0.25, 0.5, rng.random())))))
+            intervals.append(rng.choice(((0.0, clip.length), (0.0, clip.length), (0.0, cut), (cut, clip.length),
+                                         (cut, single(clip.length - cut)), (cut, single(clip.length * 0.6)))))
         other = [rng.choice((0, 0, self.clips[0].at)) for _ in clips]
         at_intervals = program.put(b"".join(struct.pack("<3I2f", clip.at, held, rng.randrange(99), *interval)
                                             for clip, held, interval in zip(clips, other, intervals)))
@@ -194,12 +207,12 @@ class Tree:
         if leader:
             seconds = single(single(length / leader["length"]) * leader["seconds"])
         else:
-            seconds = rng.choice((0.0, 0.0, 0.0, single(length * rng.random())))
+            seconds = rng.choice((0.0, 0.0, 0.0, length, single(length * rng.random())))
         operands, changes = [], False
         if not leader and rng.random() < 0.7:
-            operands.append(self.speed(seconds, rng.choice((0.0, 0.5, 1.0, 2.0)) if group is not None else None))
+            operands.append(self.speed(seconds))
         leaves = n > 0 and group is None and rng.random() < 0.2
-        count = 1 if leaves else rng.choice((0, 1, 1, 2))
+        count = 1 if leaves else rng.choice((0, 1, 1, 2, 3))
         for _ in range(count):
             weight, one_changes = self.weight(lasts=not leaves, joins=count == 1)
             operands.append(weight)
@@ -207,8 +220,8 @@ class Tree:
         whose = rng.choice((OBJECTS[0],) * 4 + (OBJECTS[1],))
         a_driver = program.put(f32(rng.random(), rng.uniform(0.1, 1), rng.uniform(0.1, 1)))
         weighed = rng.random() < 0.15
-        # one that others go in step with does not end before them
-        playback = leader["playback"] if leader else rng.choice((0, 0, 1, 2) if group is None and n else (0, 1))
+        # one that others go in step with does not end before them (rule 4)
+        playback = leader["playback"] if leader else rng.choice((0, 0, 1, 2) if group is None else (0, 1))
         node = dict(intervals=at_intervals, count=len(intervals), interval=playing, length=length, seconds=seconds, playback=playback, object=whose,
                     group=NEVER if group is None else group, leads=not leader, driver=leader["at"] if leader else 0,
                     operands=len(operands))
@@ -265,8 +278,6 @@ def goes_on(rng):
         for one in (tree.nodes[0]["object"],):
             if rng.random() < 0.15:
                 program.call(SET, one, program.put(tree.stood()), eax=tree.at)
-    for node in tree.nodes:
-        program.dump("links", "time order before forget", 4, esi=node["at"] + 0x38)
     # No time driver can retain a link to a removed node on a later tick.
     # An absent id, either interleaved object, then the whole tree.
     if rng.random() < 0.6:
@@ -465,8 +476,11 @@ def player(rng):
             p.gives(p.call(ASK, ecx=owner), "next after forget")
             p.dump("player", "tree after forget", 0x34, esi=tree.at)
     else:
-        p.call(SHIFT, tree.nodes[0]["at"], rng.choice((0, 101, 0xFFFFFF00)))
-        p.dump("clock", "record after rebase", 0x38, esi=tree.records + 0x78)
+        # the first lexeme that is still there: one that left has no record of its own any more
+        p.call(SHIFT_LIVE, tree.at, rng.choice((0, 101, 0xFFFFFF00)))
+        out = p.put(b"", WALKED)
+        p.call(WALK, tree.at, out)
+        p.keep("player", "live records after rebase", out, WALKED)
     if rng.getrandbits(1):
         p.write(tree.at, 2)
         p.call(RESET, eax=owner)
@@ -603,6 +617,7 @@ CHECK = Playback(
             (0x3B6960, 0x3B6A90), (0x3B6A90, 0x3B6B1D), (0x3B6B20, 0x3B6B2D), (0x3B6C00, 0x3B6C88), (0x3B6C90, 0x3B6F51), (0x3B6F60, 0x3B7003)),
     entry=TICK,
     told=0.0,
+    endless=True,
     # Silence the engine log at the end of skip_time_if_needed.
     both=((0x111860, b"\x31\xC0\xC3"),),
     setup=f"    mov dword [0x1F1D60C], 1\n    mov dword [{queries.SSE2_FLAG}], 1\n    call heap_anew\n",
@@ -618,6 +633,19 @@ times 0x40 - ($ - $$ - {calls.EXTRA - calls.DATA:#x}) db 0
     jmp walk
 times 0x50 - ($ - $$ - {calls.EXTRA - calls.DATA:#x}) db 0
     dd 0, replace
+    jmp shift_live
+times 0x60 - ($ - $$ - {calls.EXTRA - calls.DATA:#x}) db 0
+shift_live:                             ; (a tree, milliseconds): its first lexeme's clocks go on by that much
+    mov eax, [esp + 4]
+    mov eax, [eax + 4]
+    test eax, eax
+    jz .none
+    push dword [esp + 8]
+    push eax
+    call {SHIFT}
+    add esp, 8
+.none:
+    ret
 replace:                                ; swap the owner's tree during a notification
     push esi
     push edi

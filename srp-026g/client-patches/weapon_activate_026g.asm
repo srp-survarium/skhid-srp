@@ -131,3 +131,24 @@ weapon_activate_locators:
 .original:
     sub esp, 94h
     jmp SET_LOCATORS_BODY
+
+section .rodata
+align 4
+; Each hand: its names' first eight bytes, then each name and its bytes with
+; the NUL (the game's "%s_idle", "%s_reload", "%s_reload_pivot", "%s_lobby" of
+; "LeftHand" and "RightHand", 0xA23544.., 0xA21108, 0xA210FC).
+hands:
+    db "LeftHand"
+    dd left_idle, 14, left_reload, 16, left_pivot, 22, left_lobby, 15
+HAND_NAMES equ $ - hands
+    db "RightHan"
+    dd right_idle, 15, right_reload, 17, right_pivot, 23, right_lobby, 16
+hands_end:
+left_idle:   db "LeftHand_idle", 0
+left_reload: db "LeftHand_reload", 0
+left_pivot:  db "LeftHand_reload_pivot", 0
+left_lobby:  db "LeftHand_lobby", 0
+right_idle:   db "RightHand_idle", 0
+right_reload: db "RightHand_reload", 0
+right_pivot:  db "RightHand_reload_pivot", 0
+right_lobby:  db "RightHand_lobby", 0
