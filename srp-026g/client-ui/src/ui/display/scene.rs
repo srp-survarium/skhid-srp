@@ -9,6 +9,9 @@ mod art_space;
 mod measure;
 mod order;
 mod playback;
+mod sheets;
+
+pub(crate) use sheets::{Cell as SheetCell, Sheet};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Item(Id);

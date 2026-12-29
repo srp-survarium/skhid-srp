@@ -1,12 +1,12 @@
 //! Calls to the match settings and the search panel.
-use super::super::ids::Level;
+use super::super::ids::Grade;
 use super::super::wire::{flag, one, rows, text, uint};
 use crate::Value;
 use ui_model::{Fault, Reply};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Waiting {
-    pub level: Level,
+    pub grade: Grade,
     pub players: u32,
 }
 
@@ -25,12 +25,12 @@ pub(crate) enum Message {
     Searching(bool),
     /// The clock starts again from these seconds.
     Clock(u32),
-    /// Who waits, by level.
+    /// Who waits, by grade.
     Waiting(Vec<Waiting>),
-    /// The levels searched among, both of them in.
+    /// The grades searched among, both of them in.
     Range {
-        from: Level,
-        to: Level,
+        from: Grade,
+        to: Grade,
     },
     Status(Status),
 }
@@ -43,15 +43,15 @@ impl Message {
             "set_mm_current_time" => Ok(Self::Clock(uint(one(args)?)?)),
             "set_mm_search_properties" => rows(one(args)?, |row| {
                 Ok(Waiting {
-                    level: Level(row.uint("level")?),
+                    grade: row.read("level", Grade::read)?,
                     players: row.uint("value")?,
                 })
             })
             .map(Self::Waiting),
             "set_mm_search_range" => match args {
                 [from, to] => Ok(Self::Range {
-                    from: Level(uint(from)?),
-                    to: Level(uint(to)?),
+                    from: Grade::read(from)?,
+                    to: Grade::read(to)?,
                 }),
                 _ => Err(Fault::Argument),
             },
@@ -107,7 +107,7 @@ mod tests {
         assert_eq!(
             parse(&row),
             Ok(Message::Waiting(vec![Waiting {
-                level: Level(20),
+                grade: Grade::new(20),
                 players: 3
             }]))
         );

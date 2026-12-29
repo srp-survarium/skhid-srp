@@ -1,5 +1,5 @@
 //! Another player's kits, and what our lines say of them just before.
-use super::super::ids::{DictId, Level, Rarity, SkillId, slot};
+use super::super::ids::{DictId, Grade, Rarity, SkillId, slot};
 use super::super::item::{self, Modifier};
 use super::super::ranking::Row;
 use super::super::wire::{self, Fields, Line, narrow, one};
@@ -14,7 +14,7 @@ pub(crate) struct PocketSkills {
     pub heavy_traps: bool,
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Worn {
     pub slot: Slot,
     pub dict: DictId,
@@ -23,7 +23,7 @@ pub(crate) struct Worn {
 
 /// A stack has no bonuses and no rarity, and the condition of a piece is
 /// not told.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub(crate) enum Goods {
     Stack(u32),
     Piece {
@@ -32,10 +32,10 @@ pub(crate) enum Goods {
     },
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Kit {
     pub name: String,
-    pub level: Level,
+    pub grade: Grade,
     pub state: State,
     pub pockets: u8,
     pub containers: u8,
@@ -87,7 +87,7 @@ impl Kit {
     fn read(row: &Fields<'_>) -> Reply<Self> {
         Ok(Self {
             name: row.text("name")?,
-            level: Level(row.uint("level")?),
+            grade: row.read("level", Grade::read)?,
             state: row.read("state", State::read)?,
             pockets: row.read("item_slots", narrow)?,
             containers: row.read("artifact_slots", narrow)?,

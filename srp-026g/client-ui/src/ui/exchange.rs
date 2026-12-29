@@ -52,6 +52,16 @@ pub(crate) enum Element<'a> {
     Indexed(ControlPath<'a>, u32),
 }
 
+/// An icon the lobby's panels have.
+#[derive(Clone, Debug)]
+#[doc(hidden)]
+pub enum PanelIcon {
+    /// The one a control or a row keeps, by its path from the root.
+    Kept(String),
+    /// Of a sheet, by its name and the icon's number there.
+    Sheet(&'static str, u32),
+}
+
 /// These requests are shared by immediate calls, queued game commands
 /// and synchronous replies. No operation names travel inside the view.
 pub(crate) enum Request<'a> {
@@ -198,6 +208,35 @@ impl View {
                 Ok(Flag(self.truth(self.external("skhidChat", &values)?)))
             }
         }
+    }
+
+    pub(crate) fn show_icons(&self, icons: &[(PanelIcon, [f64; 2])]) -> Reply<()> {
+        let group = self.new_visual("Sprite", &[])?;
+        for (icon, [x, y]) in icons {
+            let icon = match icon {
+                PanelIcon::Kept(path) => {
+                    let path = ControlPath::parse(path).map_err(|_| Fault::Argument)?;
+                    let (owner, key) = path.resolve(self)?;
+                    self.read_key(owner, key)?
+                }
+                PanelIcon::Sheet(name, icon) => {
+                    let sheets = self.class("survarium.data.IconContainer")?;
+                    let sheet = self.send(sheets, "getInstance", &[self.text(name)])?;
+                    self.send(sheet, "getIcon", &[Number(f64::from(*icon))])?
+                }
+            };
+            self.set(icon, "x", Number(*x))?;
+            self.set(icon, "y", Number(*y))?;
+            self.send(group, "addChild", &[icon])?;
+        }
+        let root = Object(self.root);
+        for side in ["scaleX", "scaleY"] {
+            self.set(group, side, self.get(root, side)?)?;
+        }
+        self.set(root, "visible", Flag(false))?;
+        let group = group.id().ok_or(Fault::Target)?;
+        self.attach(self.stage, group, 1)?;
+        Ok(())
     }
 
     fn binding(&self, binding: Binding) -> V {

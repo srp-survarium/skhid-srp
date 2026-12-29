@@ -1,6 +1,6 @@
 //! `P2;L;...`: the account's loadouts, why no match may be entered, and the
 //! skill builds. The server's writer is `lobby/presets.rs`, `preset_list`.
-use super::super::ids::{BranchId, ItemId, KitId, Level, SkillId};
+use super::super::ids::{BranchId, Grade, ItemId, KitId, SkillId};
 use super::super::player_info::message::ranks;
 use super::super::ranking::Row;
 use super::super::wire::{Line, digits};
@@ -165,7 +165,7 @@ pub(crate) struct Saved {
     /// It holds something.
     pub filled: bool,
     /// `None` when none of its kits can play.
-    pub level: Option<Level>,
+    pub grade: Option<Grade>,
     pub build: Build,
 }
 
@@ -250,7 +250,7 @@ pub(crate) struct Loadouts {
 }
 
 /// The server writes -1 for none here.
-fn or_none(text: &str) -> Reply<Option<u32>> {
+fn or_none<T: std::str::FromStr>(text: &str) -> Reply<Option<T>> {
     if text == "-1" {
         Ok(None)
     } else {
@@ -388,7 +388,7 @@ impl Saved {
                 "1" => true,
                 _ => return Err(Fault::Argument),
             },
-            level: or_none(line.word()?)?.map(Level),
+            grade: or_none(line.word()?)?.map(Grade::new),
             build: Build::numbered(line.number()?).ok_or(Fault::Argument)?,
         };
         line.end()?;
@@ -467,8 +467,8 @@ mod tests {
         assert_eq!((list.active, list.maintenance), (first, None));
         assert!(list.blocks.none());
         assert_eq!(list.saved.len(), 5);
-        assert_eq!(list.saved[0].level, Some(Level(7)));
-        assert_eq!(list.saved[1].level, None);
+        assert_eq!(list.saved[0].grade, Some(Grade::new(7)));
+        assert_eq!(list.saved[1].grade, None);
         assert_eq!(
             list.perks[1],
             KitPerks {

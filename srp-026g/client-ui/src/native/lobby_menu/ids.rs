@@ -2,6 +2,7 @@
 //! an item's id is never taken for its kind or a price for a level.
 use super::wire;
 use crate::Value;
+use std::fmt;
 use std::num::{NonZeroU16, NonZeroU32};
 use ui_model::{Fault, Reply, slots::Slot};
 
@@ -40,8 +41,7 @@ numbered! {
     Silver(u32);
     /// Points with a faction.
     Reputation(u32);
-    /// A level as the server and the item dictionary count it, before the
-    /// movie makes the shown one of it.
+    /// A player's level, or a clan's. A kit's and an item's is its `Grade`.
     Level(u32);
     /// The three levels of a modified item, 0 for a plain one.
     Rarity(u8);
@@ -68,6 +68,49 @@ impl DictId {
 
     pub fn get(self) -> u32 {
         self.0.get().into()
+    }
+}
+
+/// How good an item, a kit or a player's gear is, as the server and the item
+/// dictionary count it. Players see its equipment level.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(crate) struct Grade(u8);
+
+impl Grade {
+    pub fn new(grade: u8) -> Self {
+        Self(grade)
+    }
+
+    pub fn read(value: &Value) -> Reply<Self> {
+        wire::narrow(value).map(Self)
+    }
+
+    /// The upgrade's prices are listed by it.
+    pub fn get(self) -> u8 {
+        self.0
+    }
+
+    /// The movie's `Util.equipmentLevel`.
+    pub fn equipment_level(self) -> EquipmentLevel {
+        match self.0 {
+            0..=6 => EquipmentLevel::First,
+            7..=10 => EquipmentLevel::Second,
+            _ => EquipmentLevel::Third,
+        }
+    }
+}
+
+/// The three levels of equipment there are for players.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(crate) enum EquipmentLevel {
+    First = 1,
+    Second,
+    Third,
+}
+
+impl fmt::Display for EquipmentLevel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", *self as u8)
     }
 }
 
@@ -145,5 +188,13 @@ pub(crate) mod tests {
         assert_eq!(slot(&22u32.into()), Ok(Slot::Ammo8));
         assert_eq!(slot(&23u32.into()), Err(Fault::Argument));
         assert_eq!(kit_tab(&3u32.into()), Err(Fault::Argument));
+    }
+
+    #[test]
+    fn a_grade_shows_as_one_of_three_levels() {
+        let shown = [0, 6, 7, 10, 11, 16].map(|grade| Grade(grade).equipment_level().to_string());
+        assert_eq!(shown, ["1", "1", "2", "2", "3", "3"]);
+        assert_eq!(Grade::read(&10u32.into()), Ok(Grade::new(10)));
+        assert_eq!(Grade::read(&256u32.into()), Err(Fault::Argument));
     }
 }

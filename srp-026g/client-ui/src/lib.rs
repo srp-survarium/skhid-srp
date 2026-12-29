@@ -42,7 +42,7 @@ pub use render::{Effect, Frame, SceneBlend};
 pub use replay::Request as ReplayRequest;
 pub use screen::{Answer, Delivery, Query, Reply, Update};
 pub use stage::{Callbacks, Connection, Control, ControlPoint, ElementTarget, Stage, Viewport};
-pub use ui::{NodeView, unhandled_errors};
+pub use ui::{NodeView, PanelIcon, unhandled_errors};
 pub use ui_abi::ElementAction;
 pub use value::Value;
 

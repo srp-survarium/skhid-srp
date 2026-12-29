@@ -1,5 +1,5 @@
 //! What the shop sells.
-use super::super::catalogue::message::IconCell;
+use super::super::catalogue::entry::IconCell;
 use super::super::ids::{BundleId, DictId, Faction, Silver};
 use super::super::item::Property;
 use super::super::wire::{Line, one, rows};
@@ -16,13 +16,13 @@ pub(crate) struct Goods {
     pub cost: Silver,
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Bundle {
     pub id: BundleId,
     pub name: String,
     pub description: String,
     pub cost: Silver,
-    pub icon: IconCell,
+    pub icon: Option<IconCell>,
     pub properties: Vec<Property>,
     pub items: Vec<(DictId, u32)>,
 }
@@ -54,7 +54,7 @@ impl Message {
                     name: row.text("bundle_name")?,
                     description: row.text("bundle_descr")?,
                     cost: Silver(row.uint("cost")?),
-                    icon: IconCell::read(row)?,
+                    icon: IconCell::or_none(row)?,
                     properties: row.rows("bundle_properties", Property::read)?,
                     items: row.rows("bundle_items", |item| {
                         Ok((item.read("dict_id", DictId::read)?, item.uint("amount")?))

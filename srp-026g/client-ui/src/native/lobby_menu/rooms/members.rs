@@ -1,8 +1,8 @@
 //! Who is in a room.
-use super::super::ids::AccountId;
+use super::super::ids::{AccountId, Grade};
 use super::super::ranking::Row;
 use super::fields::{Fields, read};
-use super::terms::{Fit, Grade, SquadMark};
+use super::terms::{Fit, SquadMark};
 use ui_model::rooms::Key;
 use ui_model::{Fault, Reply};
 

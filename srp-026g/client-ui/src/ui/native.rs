@@ -3,6 +3,7 @@
 use super::*;
 pub use display::scene::NodeView;
 pub(crate) use display::scene::{Canvas, Clip, Item, Label, Pen, Scene, Symbol, Tint};
+pub(crate) use display::scene::{Sheet, SheetCell};
 
 /// A movie's screen. It owns its state, and the view calls it for each
 /// thing that can change that state. It never calls into the view's
@@ -70,7 +71,7 @@ pub(super) fn program(movie: Movie) -> Program {
         Movie::PlayerIcons => Program::Screen(crate::native::player_icons::open),
         Movie::Cursor => Panels(ui_panels::CURSOR),
         Movie::Hud => Program::InWork(ui_panels::HUD, crate::native::hud::open),
-        Movie::LobbyMenu => Panels(ui_panels::LOBBY_MENU),
+        Movie::LobbyMenu => Program::InWork(ui_panels::LOBBY_MENU, crate::native::lobby_menu::open),
         Movie::LoginMenu => Panels(ui_panels::LOGIN_MENU),
         Movie::MainMenu => Panels(ui_panels::MAIN_MENU),
         Movie::DebugAnimations => Panels(ui_panels::DEBUG_ANIMATIONS),

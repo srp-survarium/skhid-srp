@@ -1,5 +1,5 @@
 //! Calls about the kits.
-use super::super::ids::{ItemId, KitId, Level, kit_tab, slot};
+use super::super::ids::{Grade, ItemId, KitId, kit_tab, slot};
 use super::super::inventory::message::Names;
 use super::super::player_info::message::State;
 use super::super::ranking::Row;
@@ -12,7 +12,7 @@ use ui_model::{Fault, Reply, kit::Index, slots::Slot};
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct Tab {
     pub name: String,
-    pub level: Level,
+    pub grade: Grade,
     pub fitness: Fitness,
 }
 
@@ -210,7 +210,7 @@ impl Message {
             "setup_player_profiles" => rows(one(args)?, |row| {
                 Ok(Tab {
                     name: row.text("name")?,
-                    level: Level(row.uint("level")?),
+                    grade: row.read("level", Grade::read)?,
                     fitness: match row.read("state", State::read)? {
                         State::Complete => Fitness::Complete,
                         State::Incomplete => {
