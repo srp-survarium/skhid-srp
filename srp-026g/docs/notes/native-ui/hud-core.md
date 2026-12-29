@@ -5,7 +5,7 @@ the quick slots, the two maps, the Tab list, the chat, the kill feed, the
 prompts, the kits, the tasks, the death view and the screen effects. Read
 2026-12-29 from the ActionScript, the converted panels, the 0.26g executable
 (addresses are its VAs, base 0x10000), the patches and the art of
-`flash_movies/hud.swf` in revision 116. Nothing was run then. HC1 and HC2 are
+`flash_movies/hud.swf` in revision 116. Nothing was run then. HC1, HC2 and HC4 are
 written since, and what they found is corrected here.
 
 **The boundary.** [hud-modes](hud-modes.md) has what depends on the game mode:
