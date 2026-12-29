@@ -35,7 +35,6 @@ unwritten! {
     Speakers "HC8" in Speakers;
     Chat "HC9" in Chat;
     Kits "HC11" in Kits;
-    Tasks "HC12" in Tasks TaskTexts;
     // The modes' (`Hud::draw_mode`).
     // Under its row also the countdown and the respawn line.
     ModeRows "HM3" in Rows;
@@ -107,6 +106,8 @@ mod tests {
             Slot::Warning,
             Slot::Readout,
             Slot::QuickSlots,
+            Slot::Tasks,
+            Slot::TaskTexts,
         ];
         for slot in Slot::ALL {
             let missing = Unwritten::ALL

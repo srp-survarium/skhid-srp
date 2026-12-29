@@ -77,7 +77,7 @@ every 40 ms. Types are the sender's own: UInt, Int, Number, Bool, String.
 | `root.srp_voice_talking` | 0 to 40 String, a name and `"mate"` or `"opponent"` in turn | patch 66, at a change | Who is speaking |
 | `root.show_quests_progress` | Bool | 0x233C50, twice a match start | The tasks, a setting |
 | `root.set_quests_alpha` | Number | 0x233CC0, the same | Their alpha, a setting |
-| `root.set_quests_progress` | Array of Object `faction_id`, `quest_icon` UInt, `current_progress`, `required` Number, `is_ratio` Bool, `tasks` an Array of Object `text` | 0x23C930, `refresh_quest_ui_data` | The tasks. `faction_id` is not used |
+| `root.set_quests_progress` | Array of Object `faction_id`, `quest_icon` UInt, `current_progress`, `required` Number, `is_ratio` Bool, `tasks` an Array of Object `text` | 0x23C930, from `refresh_quest_ui_data` (0x2A2FD0), at most once a second and only when a checksum of the tasks changed. The first list of a session comes also when it is empty (the checksum begins as -1, 0xACFC98). Four fit the game's table (0x2A35E0), a faction gives three. `is_ratio` is set for two kinds of the fourteen: kills a death (1 to 2.5) and the share of shots that hit, in per cent (15 to 45). All others are whole numbers, 1 to 15 asked for. Each of the 369 quests has one text, with its number after it | The tasks. `faction_id` is not used |
 
 ### The maps
 
@@ -666,10 +666,16 @@ One corner map and one in the Tab list, the same class.
 - **Art:** `SrvQustListRenderer` (`questIcon` with 15 frames, `textField`,
   `sectionIndicator` with `track`), `SectionRenderer` (made by code),
   `TaskRenderer` (`textField`, `selectSprite`).
-- **Behaviour:** a task a row of 85 units: its icon, its progress to one
+- **Behaviour:** a task a row of 85 units: its icon, its progress cut to one
   decimal, a percent sign for a share of 10 or more, sections or one bar.
-  With Tab the texts stand left of them, right-aligned and centred on the
-  row, not in a forced interface.
+  A finished task has no look of its own. With Tab the texts stand left of
+  them, right-aligned and centred on the row, not in a forced interface. The
+  alpha is the tasks', not the texts'. The setting that shows them is on unless
+  the player turns it off (0x2338BE).
+- **Before the first list** of a session the movie's list has the four empty
+  rows its art's box has room for: four dark blots beside each other at the top
+  right. The game sends no list before the match's state is 2 (0x2A2FFF), then
+  also an empty one, and they are gone for good. The screen does not draw them.
 
 ### Dead panels
 
@@ -1099,9 +1105,29 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
     panel must keep an earlier answer out; the panel's texts change size by
     whole points and by the same line breaks; `mouseEnabled` stays on for a
     disabled tab.
-12. **HC12, the tasks.** 650 / 350. Depends on HC2. Compare: shares and
-    counts, one to three tasks, alpha, Tab; region 1200, 0, 720, 320. Could go
-    wrong: the kill feed moves under the tasks when they come and stays there.
+12. **HC12, the tasks.** Written: `hud/tasks.rs`. A task is an icon, a goal in
+    words and a progress of one kind: a count (a section of the bar each), a
+    ratio of kills to deaths, or an accuracy in per cent (a length of the bar).
+    None to four of them, drawn anew at each list. `Hud::handle` hangs the feed
+    under them at each list, also an empty one and while they do not show
+    (`Tasks::below`, `Feed::hang`), and it stays there from match to match.
+    Planned as 650 / 350.
+    Proof ([hud_tasks.rs](../../../client-ui/tests/hud_tasks.rs), 2026-12-30):
+    a smoke script of 34 steps at 1920 x 1080 is equal to the panels byte for
+    byte: hidden by the setting, shown, at an alpha, one to three tasks, counts
+    from nothing to all, a ratio and an accuracy under and past what is asked,
+    texts of one and two lines with Tab, the feed under none to three, an empty
+    list, the hide key, a match's start and one resize. The four empty rows
+    before the first list are left out of it (the
+    [engine plan](../../PLAN-RUST-ENGINE.md#differences)).
+    `List::fit` keeps a rounding of the movie's lists, a ten thousandth of their
+    size, for this comparison. It goes with the panels.
+    Owed: the comparison, at 1280 x 720 and 2560 x 1080 too, over the region
+    1200, 0, 720, 480 without the Tab list's columns until HC7 is in: every
+    icon, counts to 15, a ratio and an accuracy from nothing past what is
+    asked, texts of one to four lines, the feed's ten rows under three tasks,
+    Tab over a loaded map and in a forced interface, two matches; and two
+    breaks on purpose. Not proven: anything in a game.
 13. **HC13, whole matches and the end of the panels.** 0 / 700 of tests. The
     game's real order from the resources to the second match's start, for the
     types 2 and 4 here, a late join, a death and a respawn; the tests of

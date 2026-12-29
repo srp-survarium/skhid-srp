@@ -269,6 +269,14 @@ impl View {
         self.inspect(id, |f| f.lines(&self.art.fonts).width)
     }
 
+    /// The width and height of the letters.
+    pub(in crate::ui) fn text_extent(&self, id: Id) -> Option<(f64, f64)> {
+        self.with_field(id, |field| {
+            let lines = field.lines(&self.art.fonts);
+            (lines.width, lines.height)
+        })
+    }
+
     pub(in crate::ui) fn text_color(&self, id: Id) -> Reply<u32> {
         self.inspect(id, text::Field::color)
     }
