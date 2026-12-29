@@ -826,6 +826,8 @@ fn a_member_of_a_listed_room_is_asked_about_by_its_account() {
         name: "a;b".to_owned(),
         asked: AskedBy::Account(AccountId::new(8)),
     });
+    // The answer about the room chosen before comes late.
+    s.answer(MEMBERS, &["S1;G;9;0"]);
     assert_eq!(s.list(ListInput::Member(place)), [menu]);
     // They are not those of the next room chosen.
     s.list(ListInput::Row(key(9)));

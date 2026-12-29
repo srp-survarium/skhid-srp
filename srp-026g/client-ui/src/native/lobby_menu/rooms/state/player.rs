@@ -144,11 +144,15 @@ impl Rooms {
         if !self.is_way_to(&target) || !self.may_enter(target.cap) {
             return;
         }
-        let pin = self.pin.pin();
-        if target.has_pin && pin.is_none() {
-            self.word = Word::PinNotFourDigits;
-            return;
-        }
+        let pin = if target.has_pin {
+            let Some(pin) = self.pin.pin() else {
+                self.word = Word::PinNotFourDigits;
+                return;
+            };
+            Some(pin)
+        } else {
+            None
+        };
         let join = Join {
             key: target.key,
             seat: if target.is_full {
@@ -156,7 +160,7 @@ impl Rooms {
             } else {
                 Seat::Join
             },
-            pin: pin.filter(|_| target.has_pin),
+            pin,
         };
         self.dispatch(request::Event::Join(join), now, out);
     }
