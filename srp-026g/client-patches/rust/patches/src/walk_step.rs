@@ -212,6 +212,11 @@ impl<'t> World for Around<'_, 't> {
         matches!(met.object().shape(), Shape::Primitive(whole) if whole.is_ball())
     }
 
+    fn slide_normal(&self, _: Vec3, wall: Vec3) -> Vec3 {
+        // 0x7D88C, 0x7D8AD: the move test writes the wall normal into the slide's own normal.
+        wall
+    }
+
     fn face_normal(&self, _: Met<'t>) -> Option<Vec3> {
         // only the first stand-in of the bots' map asks (WallNormal::FaceMadeHorizontal)
         None

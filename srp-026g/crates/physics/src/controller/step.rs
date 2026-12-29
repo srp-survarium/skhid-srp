@@ -764,8 +764,8 @@ impl Controller {
         // 0x7D864..0x7D88A: the console's test whatever the sprint byte.
         match self.move_sweep(world, p1, q, self.console_move_test(s), s) {
             Some((f, wall)) => {
-                // 0x7D88C, 0x7D8AD: the test's normal goes where the slide's own is
-                *n = wall;
+                // A step down that finds ground below replaces this normal.
+                *n = world.slide_normal(*n, wall);
                 self.pos = Vec3::new(p1.x * (1.0 - f) + q.x * f, p1.y * (1.0 - f) + q.y * f, p1.z * (1.0 - f) + q.z * f);
             }
             None => self.pos = q,

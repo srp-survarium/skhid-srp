@@ -11,6 +11,8 @@
 //!   fraction it keeps the one it met first;
 //! - of the contacts of a down sweep it judges the closest only, where the game's callback keeps the closest firm one and
 //!   the closest steep one apart ([`physics::controller::GroundContacts`]);
+//! - when a side slide clips a wall on the way off a ledge it keeps the slope for the fall. The published routes were
+//!   walked that way. Using the wall instead changes where drops land and can cut off a whole set of floors;
 //! - it casts the wall's second look at a ball too ([`World::is_ball`]), and its head-on look's two rays in the other
 //!   order: the exe's cross product with z negated turns round.
 
@@ -80,6 +82,10 @@ impl World for Collision {
 
     fn is_ball(&self, _: Met) -> bool {
         false
+    }
+
+    fn slide_normal(&self, slope: Vec3, _: Vec3) -> Vec3 {
+        slope
     }
 
     fn face_normal(&self, met: Met) -> Option<Vec3> {
@@ -157,6 +163,27 @@ mod tests {
             c.step(world, 0.05, &Settings::LIVE);
         }
         c
+    }
+
+    /// The walker brushes a steep bank, slides sideways into the wall and finds no floor. The wall stops the slide,
+    /// but the bank still decides the fall. Replacing it with the wall changed the drop routes on three maps.
+    #[test]
+    fn a_slide_off_a_bank_keeps_the_bank_for_the_fall() {
+        let mut tris = Vec::new();
+        quad(Vec3::new(0.4, -0.4, 0.0), Vec3::new(0.4, -0.4, 1.0), Vec3::new(0.5, 0.4, 1.0), Vec3::new(0.5, 0.4, 0.0), &mut tris);
+        quad(Vec3::new(-1.0, -1.0, 0.46), Vec3::new(1.0, -1.0, 0.46), Vec3::new(1.0, 3.0, 0.46), Vec3::new(-1.0, 3.0, 0.46), &mut tris);
+        let world = Collision::build(&tris);
+        let mut body = Controller::standing_at(Vec3::ZERO);
+        let input = TickInput {
+            walk: Vec3::new(0.131, 0.0, 0.131),
+            air_control: Vec3::ZERO,
+            crouch: CrouchInput::Tested { key: false, legs_broken: false },
+            sprinting: false,
+        };
+        let notes = body.tick(&world, 0.05, &Settings::LIVE, input);
+        assert!(notes.side_slide && body.feet().y < 0.0, "{notes:?}");
+        let n = body.contact_normal;
+        assert!(n.x < -0.9 && n.y > 0.1 && n.z.abs() < 0.01, "{n:?}");
     }
 
     /// The sprint byte picks the forward step's move test only (0x7D33D); the impassable slope's side slide takes the

@@ -43,6 +43,9 @@ pub trait World {
     /// second look at a wall (0x89B9D..0x89BB2).
     fn is_ball(&self, met: Self::Met) -> bool;
 
+    /// The contact to carry off an edge when a sideways slide hits a wall and finds no ground below it.
+    fn slide_normal(&self, slope: Vec3, wall: Vec3) -> Vec3;
+
     /// The normal of the face that was met, if it was a face: read by [`super::WallNormal::FaceMadeHorizontal`] only.
     fn face_normal(&self, met: Self::Met) -> Option<Vec3>;
 }
