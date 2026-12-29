@@ -588,11 +588,6 @@ impl Mix {
             + self.parts.iter().map(Part::words).sum::<usize>()
     }
 
-    /// The clips its tree holds, one for each interval of a lexeme.
-    pub fn clips(&self) -> impl Iterator<Item = u32> + '_ {
-        self.parts.iter().flat_map(|part| &self.cuts[part.cuts.clone()]).map(|cut| cut.clip)
-    }
-
     /// Its tree, all but what its records say (`create_tree`, 0x399410). `order` is what puts objects in order.
     pub fn lay(&self, words: &mut [u32], address: u32, classes: &Classes, order: u32, now: GameTime) {
         let size = 4 * self.words() as u32;

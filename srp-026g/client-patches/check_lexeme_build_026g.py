@@ -334,6 +334,60 @@ def cut(rng):
     return p
 
 
+#: the turns no row can tell, by why
+UNTOLD = {
+    "a node of the expression let go: there always is one, whoever has it as an operand has it still, and nobody asks how many do":
+        "397E35 397E3B 397E4D 397E53 397F51 397F64 398035 39827C 3982BA 398342 398358 398812 398828 3989B4 398A50 "
+        "398A94 398AB5 398C29 398C2F 398C48 398C4E 398CB3 398CB8 398CC9 398CCE 398CE1 398E6C 398EC8 398EE9 39900E "
+        "3990D4 39919C 399212 399228 3992C5 3992DB 3995A3 39962E 3996BE 399FFF 39A020 39A150 39A178 3AF746 3AF808 "
+        "3AF80E 3AF820 3AF826 3AF86F 3AF8B1 3AF8D6 3AF93B 3AF941 3AF951 3AF96A 3AF9D8 3AF9DE 3AFA04 3AFAC9 3AFBBA "
+        "3AFBE1 3AFC2C 3AFCA8 3AFCBF 3AFCD6 3AFCE9 3AFD06 3AFD19 3B007B 3B00A2 3B00ED 3B0169 3B0180 3B01A0 3B01A5 "
+        "3B01B8 3B01BD 3B01D5 3B01E8 3B026C 3B02F2 3B045A 3B0479 3B047F 3B05E5 3B060A ",
+    "which of the pointers a condition has made are let go again":
+        "39820C 398495 39851B 3985B2 398614 398628 398E63 3996B3 399963 399D54 399E00 3AF838 ",
+    "a functor let go: all that ours have are plain bytes (calls_026g.LETS_GO, with an address taken in between)":
+        "398051 39805D 398078 398084 39809E 3980AA ",
+    "what it says when a functor is empty or a list is full: none is, there":
+        "3988B9 398902 398908 39973C 399785 39978B 39A2F0 39A334 39A33B ",
+    "how deep a sort may go":
+        "398AEB 3992FB 399306 399916 399EDB 39A1A6 ",
+    "the sort that takes over when one goes too deep: so few things never do":
+        "39A42D 39A58D 39B47C 39B494 39B4A8 39B4C8 39B4FC 39B514 39B52C 39B54C 39B92E 39B95D 39B9CD 39B9FD 39BD82 "
+        "39BD9A 39BDC5 39BDDC 39BDED 39BDEF 39BE52 39BE6B 39BE95 39BEB0 39BEC1 39BEC3 39C28D 39C2A1 39C2B9 39C2EC "
+        "39C305 39C31D ",
+    "where a sort of more than sixteen divides them: its last pass puts them in order whatever that was":
+        "39AC1A 39AC2B 39AC3F 39AC58 39AC6E 39ACE8 39AD98 39ADA7 39ADBE 39ADD7 39ADF0 ",
+    "a sort of more than sixteen weights of one lexeme, which has one for each way to change":
+        "39A9A6 39A9AD 39AA02 39AA3C 39AA43 39AA5C 39AA62 39AA79 39B0AA 39B0CA 39B0DD 39B10E 39B122 39B16C 39B1A0 "
+        "39B1D4 39B208 39B20C 39B74F 39B767 39B7A1 39B7C5 39BB5C 39BB8F 39C0A0 39C0BA 39C0DB 39C116 39C127 39C129 "
+        "39C3BC 39C3F2 39C40A ",
+    "a subtraction, which nobody says (rule 1)":
+        "3AFDA3 3AFDB0 3AFDBC 3AFDD9 3AFDEF 3AFE03 3AFE14 3AFE1A 3AFE2A 3AFE3B 3AFE41 3AFE6A 3AFE73 3AFE83 3AFE8C "
+        "3AFEB1 3AFED2 3AFEDF 3AFEF1 3AFF02 3AFF08 3AFF19 3AFF1F 3AFF31 3AFF36 3AFF49 3AFF4E 3AFF61 3AFF66 3AFF79 "
+        "3AFF7E ",
+    "joined weights in a tree: a sum of two that change in two ways stops it before (rule 5)":
+        "3B09A7 3B09E7 3B0A27 ",
+    "the end of a clip's last interval, computed and dropped":
+        "395009 ",
+    "the last pin of a clip somebody waits to unload: nobody does":
+        "395038 ",
+    "it asks the first of a weight group who leads it, and drops the answer":
+        "398B1F 398B26 398B47 ",
+    "a weight of 1 that changes as its lexeme does: the ones are gone by then (0x3AF8F0)":
+        "398E16 ",
+    "a weight on the left of a product is only what is left of a lexeme that weighs nothing, never 1":
+        "3AF988 ",
+    "the right of a product, a weight, stays itself":
+        "3B00D4 ",
+    "room in the expression's buffer is never at 0":
+        "3B0292 ",
+    "a lexeme said twice (rule 5)":
+        "3B0228 3B0306 ",
+    "what is read behind a sum or a product that weighs nothing (rule 3)":
+        "3B037C 3B0382 3B051D ",
+}
+
+
 CHECK = Check(
     kinds=((mixed, 0.8), (cut, 0.2)),
     own={},
@@ -343,7 +397,8 @@ CHECK = Check(
             (0x39B460, 0x39B56D), (0x39B730, 0x39B85B), (0x39B920, 0x39BA5F), (0x39BB50, 0x39BC2F), (0x39BD50, 0x39BEEF), (0x39C070, 0x39C15F),
             (0x39C270, 0x39C32F), (0x39C3A0, 0x39C41F), (0x3A85C0, 0x3A8618), (0x3AF730, 0x3B061F), (0x3B08A0, 0x3B0AF2)),
     entry=CONVERT,
-    told=0.0,
+    told=1.0,
+    untold=frozenset(int(at, 16) for ats in UNTOLD.values() for at in ats.split()),
     setup=f"    mov dword [0x1F1D60C], 1\n    mov dword [{queries.SSE2_FLAG}], 1\n    call heap_anew\n",
     room=HEAP_SIZE,
     extra=f"""

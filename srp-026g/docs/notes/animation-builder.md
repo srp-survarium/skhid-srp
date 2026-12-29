@@ -74,8 +74,18 @@ reads afterwards.
 The player has two rooms of 7000h bytes, +0 and +7000h, and +E104h says which
 is in use; a target that is only compared is on the stack. The tree's object
 order (+1Ch) points to the player's functor at +E060h. A tree holds one
-reference of each interval's clip, and a record a reference and a pin of the
-clip it plays.
+reference of each interval's clip. A record holds nothing: where it could pin
+a clip (+50h) it has none, as the original hands 0x3DD990 an empty resource.
+
+## The start of a record
+
+A record starts with an event of its own (`Events::first`, 0x3B0F70): the
+lexeme starts, now. Marks and ends that stand at the very place it starts from
+come with that event (0x3B4800, 0x3B42F0, 0x3B4400), its lists a bit each. The
+last argument of 0x3B0F70 is the lists whose marks of this moment were heard
+already: 0 here, what 0x3A5A00 has found for a lexeme that goes on from the
+tree before. Lexemes with a pace of their own start first, then those in step
+with one, as far into the interval as that one is, by how long the two are.
 
 ## Our hooks inside
 
