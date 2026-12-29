@@ -736,10 +736,12 @@ CHECK = Playback(
         # What else happens at the time of an event that is known, and in which lists: both that ask in a tick (0x3A0D23,
         # 0x3A0F33) know of none (0) and ask for all eight lists (FFh). A clip of the game has five at most.
         0x3B43A9, 0x3B4675, 0x3B4BEA, 0x3B4BFE,
-        # A time of 2^31 ms or more, which `fild` takes for one below nought. How long 0x39FD00 is asked for, and for how long a
-        # change of speed has been over, is within a step of 10 ms (0x39FDF6, 0x3B394A),
+        # A time of 2^31 ms or more, which `fild` takes for one below nought. How long 0x39FD00 is asked for, and how long a change of
+        # speed has been over, are within a step of 10 ms (0x39FDF6, 0x3B394A).
         0x39FD1E, 0x3B1377,
-        # and since a change began (rule 2) it would be 24 days of one tree.
+        # The same of how long ago a change began, which is never later (rule 2). A weight's is no longer ago than the change takes:
+        # its end is an event (0x3B6960). A speed's stays past its end only where a lexeme stands at its clip's end and no longer
+        # goes on (0x3A0117), and 2^31 ms are 24 days.
         0x3B0CF4, 0x3B147E)),
     endless=True,
     # Silence the engine log at the end of skip_time_if_needed.
