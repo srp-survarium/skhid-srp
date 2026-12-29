@@ -23,6 +23,8 @@ use super::options::MapId;
 use super::ui::{Movie, movie_of};
 use crate::raw;
 
+pub mod map_points;
+
 /// Reads a field's place (raw's accessor gives it).
 ///
 /// # Safety

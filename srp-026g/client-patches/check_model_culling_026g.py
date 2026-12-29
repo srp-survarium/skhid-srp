@@ -42,7 +42,7 @@ import random
 import struct
 import sys
 
-from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
+from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, \
     UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EIP
 
@@ -55,6 +55,7 @@ ADD, ADDED = 0x14FE76, 0x14FE99
 UPDATE, UPDATED = 0x14FED0, 0x14FEFC
 REMOVE, REMOVED = 0x150186, 0x15019C
 SELECT_MODELS = 0x150560
+CHECK_MOVED, MEMBER_MANAGER = 0x150220, 0x9F07C8
 UNMOVE, UNMOVED = 0x13DE6B, 0x13DE78
 DESTROY, DESTROYED = 0x14FB23, 0x14FB3C
 FRUSTUM = 0xEF940
@@ -81,6 +82,7 @@ LIMIT = 50_000_000
 
 FOREIGN = STUBS + 0xC00            # a copy of the render model object's vtable: not the model's
 CUBOID, VECTOR, RESULTS, RESULTS_ROOM = DATA + 0x2000, DATA + 0x3000, DATA + 0x10000, 0x2000
+CALLBACK = DATA + 0x4000
 
 
 class Run:
@@ -101,6 +103,8 @@ class Run:
         for slot, name in ((0x4C, "transform"), (0x54, "get_aabb"), (0x58, "get_surfaces")):
             self.stub(STUBS + 0x100 + slot, name)
             self.word(METHODS + slot, STUBS + 0x100 + slot)
+        self.stub(STUBS + 0x200, "accept_all")
+        self.moved_calls = 0
         emu.mem_write(FOREIGN, bytes(emu.mem_read(OBJECT_VTABLE, 0x40)))
         self.word(OPTIONS_SLOT, OPTIONS)
         emu.mem_write(OPTIONS + OPTIONS_DRAW_MODELS, b"\x01")
@@ -120,6 +124,8 @@ class Run:
 
     def step(self, emu, address, size, _):
         self.steps += 1
+        if address == CHECK_MOVED:
+            self.moved_calls += 1
         if address == self.stop:
             emu.emu_stop()
             return
@@ -148,6 +154,9 @@ class Run:
         elif name == "get_surfaces":                 # thiscall, seven arguments: the model found
             self.found.append(ecx)
             pops = 28
+        elif name == "accept_all":                   # same member binding, different predicate
+            self.found.append(self.read(sp + 4) - OBJECT)
+            pops = 4
         emu.reg_write(UC_X86_REG_EAX, result)
         emu.reg_write(UC_X86_REG_ESP, sp + 4 + pops)
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
@@ -202,6 +211,7 @@ class Run:
         self.run(REMOVE, REMOVED, {UC_X86_REG_EBX: SCENE, UC_X86_REG_EBP: frame})
 
     def select(self, matrix, moved_only):
+        self.moved_calls = 0
         self.emu.mem_write(MATRIX, struct.pack("<16f", *matrix))
         self.emu.mem_write(EYE, bytes(12))
         self.word(SURFACES, SURFACES + 0x10)
@@ -211,19 +221,40 @@ class Run:
                  (SCENE, MATRIX, EYE, 1, int(moved_only)))
         return sorted(self.found)
 
+    def all_by_callback(self, matrix):
+        """A generic callback must still receive every visible object in mirror order."""
+        self.frustum(matrix)
+        self.emu.mem_write(CALLBACK, struct.pack("<4I", MEMBER_MANAGER | 1, 0, STUBS + 0x200, VECTOR))
+        self.found = []
+        self.run(self.read(self.read(TREE) + 0x14), SENTINEL, {UC_X86_REG_ECX: TREE}, (0xFFFFFFFF, CUBOID, CALLBACK))
+        return self.found
+
+    def unmove_accesses(self):
+        """Which objects' fields did the renderer actually touch at frame end?"""
+        touched = []
+
+        def record(emu, access, address, size, value, _):
+            touched.append((address - OBJECT - 0x2C, size))
+
+        hook = self.emu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, record,
+                                 begin=MODELS, end=MODELS + 0xFFFFFF)
+        self.unmove()
+        self.emu.hook_del(hook)
+        return sorted(touched)
+
     def frustum(self, matrix):
         """frustum::frustum's cuboid of a view-projection (EAX the matrix, ESI the cuboid)."""
         self.emu.mem_write(MATRIX, struct.pack("<16f", *matrix))
         self.run(FRUSTUM, SENTINEL, {UC_X86_REG_EAX: MATRIX, UC_X86_REG_ESI: CUBOID})
         return bytes(self.emu.mem_read(CUBOID, 0x78))
 
-    def query(self, cuboid):
+    def query(self, cuboid, mask=0xFFFFFFFF):
         """The tree's objects query (its vtable's +18h, whichever methods it has) on `cuboid`,
-        all types, into a vector of ours: the objects, sorted, and AL."""
+        into a vector of ours: the objects of the selected types, sorted, and AL."""
         self.emu.mem_write(CUBOID, cuboid)
         for i, value in enumerate((RESULTS, RESULTS, RESULTS + 4 * RESULTS_ROOM)):
             self.word(VECTOR + 4 * i, value)
-        self.run(self.read(self.read(TREE) + 0x18), SENTINEL, {UC_X86_REG_ECX: TREE}, (0xFFFFFFFF, CUBOID, VECTOR))
+        self.run(self.read(self.read(TREE) + 0x18), SENTINEL, {UC_X86_REG_ECX: TREE}, (mask, CUBOID, VECTOR))
         end = self.read(VECTOR + 4)
         return sorted(struct.unpack(f"<{(end - RESULTS) // 4}I", self.emu.mem_read(RESULTS, end - RESULTS))), \
             self.emu.reg_read(UC_X86_REG_EAX) & 0xFF
@@ -299,8 +330,13 @@ def main():
         tree_methods = [run.read(TREE) for run in runs]
         plan, live = [], set()
         for i in range(count):
+            if big and i == 4094:
+                # Grow with both clean and pending lanes in the old room.
+                plan.append(("unmove", None, None, None))
             plan.append(("add", i, *placement(rng, spread, big)))
             live.add(i)
+        if big:
+            plan.append(("select", None, view_projection(random.Random(seed), spread), True))
         for _ in range(operations):
             pick = rng.random()
             if pick < 0.6 and live:
@@ -389,6 +425,28 @@ def main():
     # More than two callback batches, with a partial final block. Only the models
     # in the unit frustum are expected. Every added model initially counts as moved.
     identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    # A fully covered group and a partial last block. Move one box
+    # from inside to just touching, one float beyond, then back inside.
+    def edge_queries(exe):
+        run = Run(bytes(exe))
+        run.make_tree()
+        view = run.frustum(identity)
+        transform = identity.copy()
+        transform[14] = 0.5
+        box = [-0.125] * 3 + [0.125] * 3
+        for i in range(35):
+            run.add(run.model(i, transform, box))
+        answers = [run.query(view), run.query(view, 2)]
+        for x in (1.125, 1.125 + 2 ** -23, 0.0):
+            transform[12] = x
+            run.update(run.model(31, transform, box))
+            answers.append(run.query(view))
+        run.destroy()
+        return answers
+
+    reference = edge_queries(original)
+    check([len(found) for found, _ in reference] == [35, 0, 35, 34, 35] and edge_queries(built) == reference,
+          "inside and crossing groups retain the type filter and the exact plane boundary after moves")
     visible = [MODELS + i * MODEL_SIZE for i in range(603) if i % 13]
     for exe in (original, built):
         run = Run(bytes(exe))
@@ -398,6 +456,88 @@ def main():
             transform[12:15] = [4 if i % 13 == 0 else (i % 7) / 10, 0, 0.5]
             run.add(run.model(i, transform, [-0.01] * 3 + [0.01] * 3))
         check(run.select(identity, True) == visible, "moved-only query returns every visible model across three batches")
+    # Continue with the built mirror. Mix clean and dirty lanes during a
+    # second spatial sort, include hidden objects, then swap-delete one.
+    run.unmove()
+    check(run.select(identity, True) == [] and run.moved_calls == 0 and not run.unmove_accesses(),
+          "stationary frame: no moved callback or native object access at frame end")
+    for i in range(603, 862):
+        run.add(run.model(i, identity, [-0.01] * 3 + [0.01] * 3))
+    for i in (0, 1, 31, 32, 63, 64, 31, 602):
+        run.update(MODELS + i * MODEL_SIZE)
+    run.remove(MODELS + MODEL_SIZE)
+    all_visible = run.all_by_callback(identity)
+    check(sorted(all_visible) == visible[1:] + [MODELS + i * MODEL_SIZE for i in range(603, 862)],
+          "ordinary member callback still includes stationary models after erase and sort")
+    moved = [MODELS + i * MODEL_SIZE for i in (0, 31, 32, 63, 64, 602, *range(603, 862))]
+    expected = [model for model in all_visible if model in moved]
+    for _ in range(2):
+        run.select(identity, True)
+        check(run.found == expected and run.moved_calls == len(expected),
+              f"only the {len(expected)} moved visible objects reach check_object, in order across batches")
+    check(run.unmove_accesses() == [(model, 1) for model in moved] and not run.unmove_accesses(),
+          "one native clear per moved object including off-screen, none after erase or a second clear")
+    check(run.select(identity, True) == [] and run.select(identity, False) == sorted(all_visible),
+          "ordinary query after clearing still sees all visible models")
+    # select_models gives the query a fixed buffer. Start partway into
+    # one, with room for exactly this answer. A generic callback gives
+    # us the mirror's expected order, including the last partial block.
+    run.frustum(identity)
+    query = run.read(run.read(TREE) + 0x18)
+    native = run.read(ORIGINAL_METHODS + 0x18)
+    prefix = [model + OBJECT for model in all_visible[:3]]
+    expected = [model + OBJECT for model in all_visible]
+    start = RESULTS + 4 * len(prefix)
+    limit = start + 4 * len(expected)
+    run.emu.mem_write(RESULTS, struct.pack("<3I", *prefix))
+    run.emu.mem_write(VECTOR, struct.pack("<3I", RESULTS, start, limit))
+    run.word(limit, 0xDEADF00D)
+    ends = []
+    hook = run.emu.hook_add(UC_HOOK_MEM_WRITE, lambda uc, access, addr, size, value, data: ends.append(value),
+                            begin=VECTOR + 4, end=VECTOR + 7)
+    run.run(query, SENTINEL, {UC_X86_REG_ECX: TREE}, (1, CUBOID, VECTOR))
+    run.emu.hook_del(hook)
+    check(ends == [limit] and run.read(VECTOR + 4) == limit and run.read(limit) == 0xDEADF00D
+          and [run.read(at) for at in range(RESULTS, limit, 4)] == prefix + expected
+          and run.emu.reg_read(UC_X86_REG_EAX) & 0xFF == 1,
+          "an exact fit preserves existing entries, appends in mirror order and publishes the end once")
+    run.run(query, native, {UC_X86_REG_ECX: TREE}, (2, CUBOID, VECTOR))
+    check(run.emu.reg_read(UC_X86_REG_EIP) == SENTINEL and run.emu.reg_read(UC_X86_REG_EAX) & 0xFF == 0
+          and run.read(VECTOR + 4) == limit and run.read(limit) == 0xDEADF00D,
+          "a full vector can still receive an empty answer")
+    # Stop at the original query, before its push_back would assert.
+    run.word(VECTOR + 4, start)
+    run.word(VECTOR + 8, limit - 4)
+    run.word(limit - 4, 0xBAADF00D)
+    run.run(query, native, {UC_X86_REG_ECX: TREE}, (1, CUBOID, VECTOR))
+    check(run.emu.reg_read(UC_X86_REG_EIP) == native and run.read(VECTOR + 4) == start
+          and run.read(limit - 4) == 0xBAADF00D and run.read(limit) == 0xDEADF00D,
+          "one slot short keeps the original end and hands the capacity check back to the game")
+    run.destroy()
+    # These addresses hash to bucket 8188 of 8192. Remove from both
+    # sides of the wrap, move the two objects swapped into the holes
+    # and reuse one of the removed addresses.
+    run = Run(bytes(built))
+    run.make_tree()
+    transform = identity.copy()
+    transform[14] = 0.5
+    collision = [run.model(i, transform, [-0.1] * 3 + [0.1] * 3) for i in range(495, 12 * 1024, 1024)]
+    for model in collision:
+        run.add(model)
+    run.unmove()
+    run.remove(collision[1])
+    run.remove(collision[8])
+    run.update(collision[-1])
+    run.update(collision[-2])
+    check(run.select(identity, True) == collision[-2:] and run.moved_calls == 2,
+          "both moved slots still resolve after deleting across the end of the index")
+    run.unmove()
+    run.add(collision[1])
+    run.update(collision[1])
+    check(run.select(identity, True) == [collision[1]] and run.moved_calls == 1
+          and run.select(identity, False) == collision[:8] + collision[9:],
+          "reusing an address after collision repair yields just one live slot and movement bit")
+    run.destroy()
     print("an object that is not a render model's among them:")
     r = scene(232, 120, 100, 200, 0.2, foreign={40})
     check(r["tree_methods"][1] != ORIGINAL_METHODS and not r["mirrored"] and r["differ"] == 0 and r["same_objects"],
@@ -405,6 +545,7 @@ def main():
           f"{r['differ']} differ")
     print("past the mirror's first room (4096 objects), the tree's objects query straight, the check on:")
     r = scene(233, 5000, 40, 300, 0.1, runs=[Run(original), Run(bytes(built), check=True)], big=True, select=False)
+    check(r["same_objects"], "clean and moved lanes survive growth and unmove_all clears the same objects")
     check(r["mirrored"] and r["differ"] == 0 and r["queries"] > 0 and r["most"] > RESULTS_ROOM // 2,
           f"objects query, also of a frustum whose far corners are not the normal's, with the check's compare: "
           f"{r['queries']} queries, up to {r['most']} objects found, {r['differ']} differ")

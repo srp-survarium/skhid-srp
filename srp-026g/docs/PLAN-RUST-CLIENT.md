@@ -14,6 +14,14 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- The [model mirror](notes/performance-026g.md#model-movement) owns the
+  render thread's dense slot index and pending movement bits. Native tree
+  methods still own object lifetimes. Particle lists and animation tracks
+  are borrowed only for the current tick or bone. The simulation and
+  networking ownership boundaries are unchanged.
+  The [combined checks](RUST-CLIENT-WORK.md#2026-12-29--client-performance-and-map-points)
+  also cover the [map points](notes/collision-view.md#fixed-locations)
+  in PIN rooms and replays.
 - The [range desk](notes/shooting-range-desk.md) owns a local, unregistered
   preview. After Take, input returns to play while the preview finishes.
   The ordered host decision transfers the prepared gun to the pickup code.
@@ -312,6 +320,16 @@ and the startup-memory entry in the work log.
 | T6 | planned | T1, T2, T5 | input/history/rollback decisions | Prove stepping seam, then transfer timeline |
 | T7 | planned | T6 | complete match runtime | Mixed-client acceptance and retirement audit |
 | T8 | planned | T7 | login/lobby networking | Replace connections, then message families |
+
+### Map points in the collision view (2026-12-21)
+
+Patch 156 reads player spawn checks, Research capture volumes and battery
+locations from the current match. The existing camera and debug draw hooks
+show them in PIN rooms and replays. The view changes no simulation, world or
+network data. Tested with Rust and Unicorn and played locally under Wine on
+maps 61, 62, 117 and 145, including an 8v8 with 15 bots. See the
+[controls](notes/collision-view.md#fixed-locations)
+and [work log](RUST-CLIENT-WORK.md) for coverage. Unreleased.
 
 ### Private match free camera (2026-12-20)
 

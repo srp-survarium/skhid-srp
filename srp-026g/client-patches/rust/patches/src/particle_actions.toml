@@ -1,21 +1,40 @@
-# Patch 406: the particle emitter's tick calls no action update that only
-# returns (particle_actions_026g.asm). Only the decisions: the sites and the code.
+# Patch 406: per-emitter action batches and particle motion in SSE lanes.
 name = "particle_actions"
 patch = 406
 
-# once a tick, before the particle loop: does any action have a second update?
+# The two batches live in this invocation's stack frame.
+[[hook]]
+site = "particle.tick_frame"
+source = "particle_actions_026g.asm"
+symbol = "particle_actions_frame"
+limit = 16
+
+# Once a tick, before the particle loop.
 [[hook]]
 site = "particle.tick_scan"
 source = "particle_actions_026g.asm"
 symbol = "particle_actions_scan"
-limit = 64
+limit = 192
 
-# each live particle: the actions' updates (vtable +10h) but 0x31AD50's
+# Per live particle. Run the +10h updates and integrate position and rotation.
 [[hook]]
 site = "particle.tick_update"
 source = "particle_actions_026g.asm"
 symbol = "particle_actions_update"
-limit = 80
+limit = 352
+
+# Local-space emitters transform both positions for rendering.
+[[hook]]
+site = "particle.tick_previous"
+source = "particle_actions_026g.asm"
+symbol = "particle_actions_previous"
+limit = 144
+
+[[hook]]
+site = "particle.tick_current"
+source = "particle_actions_026g.asm"
+symbol = "particle_actions_current"
+limit = 128
 
 # each live particle: the actions' second updates (+14h), none in a tick without one
 [[hook]]
