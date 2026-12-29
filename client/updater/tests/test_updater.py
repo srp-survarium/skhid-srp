@@ -46,7 +46,8 @@ kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
 
 # The launcher's messages and the updater's states (client/updater/logic/src/pipe.rs).
 ABORT = b"\x1b"
-CHECKING, CHECK_FAILED, DOWNLOADING, DOWNLOAD_FAILED, DOWNLOADED = 0x04, 0x05, 0x09, 0x0A, 0x0C
+CHECKING, CHECK_FAILED, CHECKING_FILES = 0x04, 0x05, 0x08
+DOWNLOADING, DOWNLOAD_FAILED, DOWNLOADED = 0x09, 0x0A, 0x0C
 LATEST, ABORTED, INSTALLING, COPIED, ERROR = 0x0E, 0x0F, 0x10, 0x13, 0x01
 
 # The updater's own box (Retry and Cancel: a file blocked or held, a server

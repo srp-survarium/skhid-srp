@@ -6,9 +6,12 @@
 use sha2::Digest as _;
 use std::ffi::OsStr;
 use std::fmt::Write as _;
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::SystemTime;
 
-use super::{foliage, grass, routes};
+use super::{grass, leaves, routes};
 
 /// `sha256:` and the first 12 hex digits of the SHA-256 of `bytes`.
 pub(super) fn bytes_sha(bytes: &[u8]) -> String {
@@ -20,10 +23,29 @@ pub(super) fn bytes_sha(bytes: &[u8]) -> String {
     format!("sha256:{hex}")
 }
 
-/// [`bytes_sha`] of a file, or why it could not be read.
+/// A file's size and time: while both stay, so do its bytes.
+type Stamp = (u64, SystemTime);
+
+/// [`bytes_sha`] of a file, or why it could not be read. Kept while the file's size and time stay: every match asks, on the
+/// thread other matches run on, and the leaves alone are 11 MB.
 fn sha_prefix(path: &Path) -> String {
+    static KEPT: Mutex<BTreeMap<PathBuf, (Stamp, String)>> = Mutex::new(BTreeMap::new());
+    let stamp = std::fs::metadata(path).and_then(|meta| Ok((meta.len(), meta.modified()?))).ok();
+    if let Some(stamp) = stamp
+        && let Ok(kept) = KEPT.lock()
+        && let Some((of, sha)) = kept.get(path)
+        && *of == stamp
+    {
+        return sha.clone();
+    }
     match std::fs::read(path) {
-        Ok(bytes) => bytes_sha(&bytes),
+        Ok(bytes) => {
+            let sha = bytes_sha(&bytes);
+            if let (Some(stamp), Ok(mut kept)) = (stamp, KEPT.lock()) {
+                kept.insert(path.to_owned(), (stamp, sha.clone()));
+            }
+            sha
+        }
         Err(why) => format!("unreadable ({why})"),
     }
 }
@@ -67,13 +89,13 @@ fn mapdata(dir: Option<&Path>) -> String {
     )
 }
 
-/// The line `data files: ...` of a match: the tuning part ([`super::tuning::LoadedTuning::data_line`] for a server), the routes table, the foliage and
+/// The line `data files: ...` of a match: the tuning part ([`super::tuning::LoadedTuning::data_line`] for a server), the routes table, the leaves and
 /// the grass files, and the mapdata folder. The arguments are the variables and the folder the bots read them from
-/// (`SRP_BOT_ROUTES`, `SRP_BOT_FOLIAGE`, `SRP_BOT_GRASS`).
+/// (`SRP_BOT_ROUTES`, `SRP_BOT_LEAVES`, `SRP_BOT_GRASS`).
 pub(crate) fn data_files(
     tuning: &str,
     routes_var: Option<&OsStr>,
-    foliage_var: Option<&OsStr>,
+    leaves_var: Option<&OsStr>,
     grass_var: Option<&OsStr>,
     mapdata_dir: Option<&Path>,
 ) -> String {
@@ -82,15 +104,15 @@ pub(crate) fn data_files(
         routes::Source::Off => file("routes", None, true),
         routes::Source::Missing => file("routes", None, false),
     };
-    let foliage = match foliage::Source::choose(foliage_var, mapdata_dir) {
-        foliage::Source::Set(path) | foliage::Source::Default(path) => file("foliage", Some(&path), false),
-        foliage::Source::None => file("foliage", None, false),
+    let leaves = match leaves::Source::choose(leaves_var, mapdata_dir) {
+        leaves::Source::Set(path) | leaves::Source::Default(path) => file("leaves", Some(&path), false),
+        leaves::Source::None => file("leaves", None, false),
     };
     let grass = match grass::Source::choose_file(grass_var, mapdata_dir, grass::DEFAULT_FILE) {
         grass::Source::Set(path) | grass::Source::Default(path) => file("grass", Some(&path), false),
         grass::Source::None => file("grass", None, false),
     };
-    format!("data files: {tuning}; {routes}; {foliage}; {grass}; {}", mapdata(mapdata_dir))
+    format!("data files: {tuning}; {routes}; {leaves}; {grass}; {}", mapdata(mapdata_dir))
 }
 
 /// The line `env switches: ...`: the switches the lobby and the loadouts read once from the environment. Their reading
@@ -120,15 +142,27 @@ mod tests {
         let line = data_files(&LoadedTuning::default().data_line(), None, None, None, Some(&dir));
         assert!(line.starts_with("data files: tuning=defaults; routes="), "{line}");
         assert!(line.contains("bot-routes.json sha256:"), "{line}");
-        assert!(line.contains("foliage=none; grass=none;"), "{line}");
+        assert!(line.contains("leaves=none; grass=none;"), "{line}");
         assert!(line.contains("(1 files, format unreadablex1, names+sizes sha256:"), "{line}");
         let off = data_files("tuning=defaults", Some(OsStr::new("off")), Some(OsStr::new("off")), None, Some(&dir));
-        assert!(off.contains("routes=off; foliage=none"), "{off}");
+        assert!(off.contains("routes=off; leaves=none"), "{off}");
         let tuning = dir.join("tuning.json");
         std::fs::write(&tuning, b"{}").unwrap();
         let with = data_files(&LoadedTuning::from_file(&tuning).unwrap().data_line(), None, None, None, None);
         assert!(with.contains("tuning=") && with.contains("tuning.json sha256:") && with.contains("mapdata=none"), "{with}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file's hash is kept from match to match, but not past a change of the file.
+    #[test]
+    fn a_changed_file_is_hashed_again() {
+        let path = std::env::temp_dir().join(format!("srp-switch-log-sha-{}", std::process::id()));
+        std::fs::write(&path, b"one").unwrap();
+        assert_eq!((sha_prefix(&path), sha_prefix(&path)), (bytes_sha(b"one"), bytes_sha(b"one")));
+        std::fs::write(&path, b"three").unwrap();
+        assert_eq!(sha_prefix(&path), bytes_sha(b"three"));
+        std::fs::remove_file(&path).unwrap();
+        assert!(sha_prefix(&path).starts_with("unreadable"));
     }
 
     /// The mapdata part names the format of the files, so a run on an old dump shows in the header.

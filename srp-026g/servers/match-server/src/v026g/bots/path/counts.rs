@@ -5,6 +5,9 @@
 use mapdata::Search;
 #[cfg(test)]
 use mapdata::regions::Stage;
+use super::super::side::Side;
+#[cfg(test)]
+use super::super::side::column;
 
 /// The searches of this thread so far, for the tests' counts.
 #[cfg(test)]
@@ -95,7 +98,7 @@ pub(crate) enum NoRoute {
 #[cfg(test)]
 thread_local! {
     static NO_ROUTE: std::cell::Cell<[u64; 6]> = const { std::cell::Cell::new([0; 6]) };
-    static NO_ROUTE_BY_TEAM: std::cell::Cell<[[u64; 6]; 2]> = const { std::cell::Cell::new([[0; 6]; 2]) };
+    static NO_ROUTE_BY_CREW: std::cell::Cell<[[u64; 6]; 2]> = const { std::cell::Cell::new([[0; 6]; 2]) };
     /// The last [`no_route`]'s why, for the bench's measure of a respawn's pause (`life_start`).
     static LAST_NO_ROUTE: std::cell::Cell<Option<NoRoute>> = const { std::cell::Cell::new(None) };
 }
@@ -108,27 +111,27 @@ pub(crate) fn take_last_no_route() -> Option<NoRoute> {
 
 /// A tick of a bot with a goal and no route, counted by why.
 #[cfg(test)]
-pub(crate) fn no_route(team: u8, why: NoRoute) {
+pub(crate) fn no_route(side: Side, why: NoRoute) {
     LAST_NO_ROUTE.with(|c| c.set(Some(why)));
     NO_ROUTE.with(|c| {
         let mut n = c.get();
         n[why as usize] += 1;
         c.set(n);
     });
-    NO_ROUTE_BY_TEAM.with(|c| {
+    NO_ROUTE_BY_CREW.with(|c| {
         let mut n = c.get();
-        n[usize::from(team & 1)][why as usize] += 1;
+        n[column(side)][why as usize] += 1;
         c.set(n);
     });
 }
 
 #[cfg(not(test))]
-pub(crate) fn no_route(_: u8, _: NoRoute) {}
+pub(crate) fn no_route(_: Side, _: NoRoute) {}
 
-/// The ticks counted by [`no_route`] so far, by team and [`NoRoute`] in order.
+/// The ticks counted by [`no_route`] so far, by crew and [`NoRoute`] in order.
 #[cfg(test)]
-pub(crate) fn no_routes_by_team() -> [[u64; 6]; 2] {
-    NO_ROUTE_BY_TEAM.with(|c| c.get())
+pub(crate) fn no_routes_by_crew() -> [[u64; 6]; 2] {
+    NO_ROUTE_BY_CREW.with(|c| c.get())
 }
 
 /// The ticks counted by [`no_route`] so far, by [`NoRoute`] in order.

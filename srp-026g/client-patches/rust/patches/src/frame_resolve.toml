@@ -1,0 +1,44 @@
+# Patch 451: the temporal resolve in the middle of the frame, in HDR, on the
+# opaque surfaces alone; what is drawn over them is drawn after it
+# (renderer-026g.md 10.1, "The temporal resolve"). The sites are
+# sites_026g.tsv's; the logic is frame_resolve.rs; the program temporal-aa's
+# (shaders/taa_pack.py).
+name = "frame_resolve"
+patch = 451
+
+# the program's constants, registered with the G-buffer stage's own
+[[hook]]
+site = "gbuffer.bake_host"
+handler = "on_hosts"
+order = 3
+
+# the opaque frame is lit
+[[hook]]
+site = "frame.opaque_lit"
+handler = "on_opaque_lit"
+
+# the post-process resolves nothing
+[[hook]]
+site = "postprocess.temporal_gate"
+handler = "on_postprocess"
+
+# what reads the light on the opaque frame after the resolve
+[[hook]]
+site = "water.draws"
+handler = "on_water"
+
+[[hook]]
+site = "rain.draws"
+handler = "on_rain"
+
+# below the window's size: the detail of the surfaces' textures, from the
+# G-buffer's draws to the decals'
+[[hook]]
+site = "gbuffer.targets_set"
+handler = "on_surfaces"
+order = 5
+
+[[hook]]
+site = "glass_layer.stage_done"
+handler = "on_stage_done"
+order = 5

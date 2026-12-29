@@ -312,6 +312,14 @@ impl ZoneArmour {
         Self { items, ..Self::default() }
     }
 
+    /// What a body with `profile` wears in its kit `kit`: the armour among that kit's items, and its modifiers ([`Self::of_kit`]).
+    pub(crate) fn of_profile(profile: &survarium::v026g::match_msgs::static_info::MatchProfile, kit: usize) -> Self {
+        let kit = profile.kits.get(kit);
+        let slots = kit.into_iter().flat_map(|kit| kit.slots.iter().flatten());
+        let ids = slots.filter_map(|&(index, _)| profile.items.get(usize::from(index)).map(|item| item.dict_id));
+        Self::of_kit(ids, kit.map_or(&[][..], |kit| &kit.modifiers[..]))
+    }
+
     /// [`Self::of_items`] with the kit's resolved modifiers `modifiers` (`MatchProfile` kit, by
     /// `survarium::v026g::skills::modifier_index`): modifier 8 and Resistance's rank in 40. The client reads the player's
     /// live kit in use; the server takes it from the worlds (`driven.rs`).
@@ -378,6 +386,19 @@ impl ZoneHit {
             parts: damage.part_names.clone(),
             per_part_s: damage.part_rate_per_s(),
             piercing: damage.armor_piercing,
+        }
+    }
+
+    /// The hit of an active `FLM1` napalm ground pool: `total_per_s` raw pre-isolation `"fire"` DPS
+    /// distributed across torso and feet (`front`, `left_foot`, `right_foot`), evaluated against the
+    /// kit's thermal isolation and Resistance skill.
+    pub(super) fn fire_pool(total_per_s: f32) -> Self {
+        const PARTS: [&str; 3] = ["front", "left_foot", "right_foot"];
+        Self::Parts {
+            hit_type: "fire".to_owned(),
+            parts: PARTS.into_iter().map(str::to_owned).collect(),
+            per_part_s: total_per_s / PARTS.len() as f32,
+            piercing: 0.0,
         }
     }
 

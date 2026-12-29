@@ -25,6 +25,7 @@ use std::collections::BTreeMap;
 use std::env::VarError;
 use std::ffi::OsString;
 use std::sync::OnceLock;
+use crate::v026g::bots::side::Side;
 
 /// One setting: its name, what it is when unset, and what it does.
 pub(crate) struct Setting {
@@ -65,16 +66,22 @@ pub(crate) const TUNING_NAMES: [&str; 16] = [
 
 pub(crate) const SETTINGS: &[Setting] = &[
     // What is run.
+    s("SRP_BENCH_ARMS", "one crew: the live room", "two arms in a match of lone players, by place (`tuning::FirstHas`), each a crew with its own tuning, dial, search lane and ground memory: `by-place` (the first arm has the even places) or `by-place-swapped` (the odd ones). The first arm plays `SRP_BENCH_TUNING`, the second `SRP_BENCH_SIDE1_TUNING`; a pair is one seed run both ways. Refused in a match of two teams, and when the two tunings set a match-wide key apart"),
+    s("SRP_BENCH_FACTION_WARS", "off", "`on`: the bots carry a Faction Wars match's issued kits: the roster's profiles armed by the server's own draw and arming (`faction_wars::Teams`; the meeting by the map and the seed) and given by `Bots::with_issued_kits`, on a Batteries map (`run-ab.sh`'s `factions` cells). For decision digests, not for win rates: the stand-in's bullets, armour and stamina still go by the tier's role kit of the gun, or a plain one where no role has the gun"),
     s("SRP_BENCH_MAPS", "6/2, 1/4, 3/3 (level/mode)", "the maps: `level/mode,...`"),
     s("SRP_BENCH_MASKS", "off", "**model** `top`: every bot wears the respirator the top players of its tier wear (`loadouts::Masks`, `BotTier::top_mask`: `ren_mask_3` at 9-10, `edge_resp_3` at 13-15, none at 4-5), as the lobby's `SRP_PVB_MASKS`; changes the kits the bench's bots carry and so their armour against a damage zone"),
+    s("SRP_BENCH_PLACES", "8,10", "the sizes of the matches of lone players (modes 8, 19 and 20), players in all: `n,...`. They spawn by the free-for-all patch's own choice (`crates/ffa-spawn`); its test whether a point is clear is a **model**, no living player within 20 m, and so is when a match's play begins, drawn by the seed (`standin_ffa.rs`)"),
+    s("SRP_BENCH_RACE_KILLS", "0", "an Arms Race begins with so many ladder kills made by everyone (30 is the battery's rung: 29 at most): a short cell of the race's end"),
     s("SRP_BENCH_RUSHER", "control", "the kit the rusher bots of tiers 9-10 and 13-15 wear (`loadouts::RusherKits`, the lobby's `SRP_PVB_RUSHER_KIT`): `control` (the old kit: the SPAS-12 with buckshot; the default), `smg` (`sr2m` / `fn_p90`), `alt` (`ump45` / `kriss_vector`), `slug` or `helmet` (the SPAS-12 with slugs / buckshot and the SMG kit's helmet), `mg` or `pistol` (A267, bench only: `rpd` / `rpk`, `fort_17` / `aps`, for the aim's calibration of those types); one word for both tiers or `9-10=alt,13-15=smg`. A kit whose items the game data lacks is the old kit, said in a line (the built-in test archive has no `fn_p90` or `kriss_vector`: set SRP_GAME_DATA); the rusher's armour and ammo in the stand-in's hits follow it"),
-    s("SRP_BENCH_SECONDS", "240", "the length of a match, s"),
+    s("SRP_BENCH_SECONDS", "240", "the most a match lasts, s (its goal may end it first), or `match`: the mode's own match time (`MapMode::match_time`), for a cell played to its end"),
     s("SRP_BENCH_SEED", "0", "another match of the same map and size (0: the digests' runs)"),
-    s("SRP_BENCH_SIDES", "4,8,10", "the sizes, bots a side: `n,...`"),
+    s("SRP_BENCH_SIDES", "4,8,10", "the sizes of the matches of two teams, bots a side: `n,...`"),
+    s("SRP_BENCH_TICKETS", "60", "a team's tickets at the start of a Team Deathmatch: `map` gives the map's own (`tickets_count`), as live; unset, the bench's 60"),
     s("SRP_BENCH_TIER", "unset: the lowest tier", "every bot's tier, `4-5`, `6`, `9-10` or `13-15`: each bot is the lobby's (its role from `bot_roles`, the tier's kits of `bot_profile`), read back as the match server does (`bench_roster`)"),
+    s("SRP_BENCH_TWIST", "none: plain Free for All", "a kit twist on the maps of mode 8: `cowboy` (Saloon, one of its two variations by the seed), `pistols`, `racket` or `roulette`, drawn and dealt over the lobby's kits by the server's own arming (`twist::draw`, `registry::Equipment`) in a room of the bots' equipment level (`SRP_BENCH_TIER`; the caps 6, 10 and 15). The stand-in's bullets, armour and stamina go by the tier's role kit of the gun, or a plain one where no role has the gun, as in Faction Wars"),
     s("SRP_BOT_FLANK_ROUTES", "unset: the mapdata folder's bot-flank-routes.json, else none", "[A320] the flank-route table round the known camp spots (`camp_flank.rs`; `off`: none)"),
-    s("SRP_BOT_FOLIAGE", "unset: bot-foliage.json of the mapdata folder, if any", "the bushes a sight line crosses (JSON, scripts/foliage-volumes); empty or `off`: none"),
     s("SRP_BOT_GRASS", "unset: bot-grass.json of the mapdata folder, if any", "the grass a sight line crosses (JSON, scripts/foliage-volumes --grass); empty or `off`: none"),
+    s("SRP_BOT_LEAVES", "unset: bot-leaves.bin of the mapdata folder (a run without it is refused)", "the leaves of the map's plants, which hide a man (scripts/foliage-volumes); empty or `off`: none"),
     s("SRP_BOT_ROUTES", "unset: no human routes", "the routes table (JSON)"),
     s("SRP_DECISIONS_OUT", "unset", "a file the run's decisions line is appended to"),
     s("SRP_GAME_DATA", "unset: the run is refused (`real_maps::game_data`; the built-in test archive builds other grids)", "the server's game data (`server-game-data.db`) the run is on, read and checked as srp reads it (`game_data::init`); a file that fails refuses the run"),
@@ -107,10 +114,10 @@ pub(crate) const SETTINGS: &[Setting] = &[
         "[A320] `1`: the writer's short routes (starts 25-45 m out, firing floors 8-18 m, routes of 60 m at most; a human route keeps its last 60 m)",
     ),
     s("SRP_WRITE_FLANK_ROUTES", "off", "[A320] a path: `write_flank_routes` (tests/flank_build.rs) writes the flank-route table there"),
-    s("SRP_WRITE_GOLDEN", "off", "a path: the made-up match test writes its counts there instead of comparing (tallies/owner/golden.rs)"),
+    s("SRP_WRITE_GOLDEN", "off", "a folder: the golden tests write their files there instead of comparing: the made-up match's counts (tallies/owner/golden.rs, to `tallies/owner/golden/`), the Faction Wars arming (kits/faction_arms.rs, to `data/`)"),
     // The bots' side: tuning of the bench's bots.
     s("SRP_BENCH_BATTERY_SIGHT_M", "the tuning's", "SenseTuning::battery_sight_m"),
-    s("SRP_BENCH_CAMPER", "unset", "the place of the stand-in camper"),
+    s("SRP_BENCH_CAMPER", "unset", "the place of the stand-in camper; in a match of Catch the Artifact or Artifact Hunt he is the person who keeps the artefact (`standin_holder.rs`): he goes for it where it lies, takes it to his spot near by, stays there and goes back for it after his death, by his own aim and spot settings; a match of the other lone modes refuses him"),
     s("SRP_BENCH_CAMPER_AIM", "human", "**model** [A302] the stand-in camper's tuning: `human` (unset) the build's defaults with the human aim of `camper_human_aim.json`; `hunter` the hunter's (`standin_hunter::hunter_tuning`: the calibrated pre-aiming aim of the owner's play, A287), for a camping owner (0x60217a42: 9 bots in 26 s from one spot)"),
     s("SRP_BENCH_CAMPER_ARRIVE", "respawn", "**model** with `SRP_BENCH_CAMPER_START=spot` (refused without it): `live` (A239b): after a death his next life starts on his spot after the respawn and a live camper's walk from his spawn to his spot (drawn per death from the live quantiles: p10 11.9 s, p25 18.6, median 28.8, p75 38.5, p90 53.2; 1,471 held runs of human campers against the old bots), out of the match meanwhile; his first life starts on the spot at once; default: at the respawn, on the spot the bots had just killed him on"),
     s("SRP_BENCH_CAMPER_AT", "unset: any route point of his side", "**model** where the camper's spot is chosen, among the route points of his side that see the other side: `battery` within 25 m of a battery lying on the map (the camper by an objective, an-anticamper RC3); `container` within 25 m of his own container; `exit` 20 to 45 m from the other team's nearest spawn (outside their spawn area, which no route enters; where the live spawn campers stood: median 35 m from the victim's spawn place), the one seen from in the narrowest sector (a spawn exit that cannot be flanked: every sight on him comes from one way); `live` (A239) 80 to 100 m from his own team's nearest spawn (the live campers' median 95 m against the old bots), the one that sees the most of the other side's route points 10-25 m off (their kill distance: median 16 m), seen from the fewest; none in that band: the nearest to it; none near: no camper; `table` [A320]: the known camp spots of his side in the flank-route table (`SRP_BOT_FLANK_ROUTES`), the biggest first; none in it: no camper"),
@@ -120,12 +127,14 @@ pub(crate) const SETTINGS: &[Setting] = &[
     s("SRP_BENCH_CAMPER_GUN", "unset", "**model** `long`: the camper carries the long gun (bolt, else marksman rifle) of the bench tier's kits"),
     s("SRP_BENCH_CAMPER_HEAD", "unset", "**model** [A302 calibration] `<share>`: that share of the stand-in camper's targets is aimed at the head first (at most the owner's 0.26, A287); unset: chest first, as the bots"),
     s("SRP_BENCH_CAMPER_HOLD_FIRE", "unset", "**model** [A302 calibration] `1`: a hit does not send the stand-in camper to hide; he answers from his spot, as the owner does (`fx-fights-a302-camper-calibration.md`)"),
+    s("SRP_BENCH_CAMPER_KEEPS", "corner", "**model** what the one who keeps the artefact does with it (`standin_holder.rs`): `corner`: takes it to a corner near by and stays there; `moving`: walks from place to place with it, none nearer to his side's base than where he took it"),
     s("SRP_BENCH_CAMPER_LEAVE", "enemy", "**model** with `SRP_BENCH_CAMPER_MOVE=live` (refused without it): `live` (A239c, the live runs of human campers against the old bots, 7,612 runs): after each kill he leaves his spot with the runs' chance for its rank (38, 33, 27, 23, 20 % after the 1st-5th, 17 % after the 6th and on), 1.3-9.8 s later (median 3.9 s); an enemy within 16 m in the 15 s after a kill still sends him; no leave on a kill count; after a death his next life goes back to the spot he died at 14 % of the time (live: 140 of 1,030), else to another 25 m or more off; default `enemy`: the A239 rule (an enemy near after a kill, or a fourth kill; back to the spot he died at about half the time)"),
     s("SRP_BENCH_CAMPER_MOVE", "unset", "**model** `1`: the camper works an area as a human does (an-anticamper §8.4, `tests/camper_move.rs`): the spot and up to three cover-side points 3-8 m from it, a peek out 0.4-0.45 s every 0.8-1.2 s while an enemy is known, a step to another point 2.5-3.5 m after a kill and 2-2.5 m after a hit, short crouch spells, and he leaves 3-5 s after a stay's second kill with no new one or after the dwell with fewer, to the next best spot 25 m or more away; `live` (A239, the live campers against the old bots, fx-threat-obj's camp spec): he holds within 2-5 m of his spot (floors on its cover side), peeks as `1`, steps 2-5 m after a kill, leaves 1-3 s after an enemy comes within 16 m within 15 s of a kill or 3-5 s after a fourth kill (no dwell clock), and each life starts back on his first spot; off: he stands within 0.7 m of one point all match"),
     s("SRP_BENCH_CAMPER_RETURN", "always", "**model** where the standing camper (no `SRP_BENCH_CAMPER_MOVE`) goes after a death: `always` back to the very point at once, every life (the old stand-in, which a trap on the point catches each time); `live` as the live campers of 6+ player matches (A145, `tests/camper_move.rs` `LiveReturn`): back to the very point 21.5 % of the time and to a point of its area 3-8 m off 28.8 %, each after a wait drawn about the live median (46 s and 40 s from the death) during which he plays as any bot, else at once to another spot 25 m or more away"),
     s("SRP_BENCH_CAMPER_SCOPED", "unset", "**model** [A302 calibration] `1`: the scope the camper holds on his lane (`SRP_BENCH_CAMPER_WATCH=lane`) counts toward his aim-in, as the client counts a held scope"),
     s("SRP_BENCH_CAMPER_SIDE", "given", "**model** `mirror`: the camper stands on the other team, in the same role's place (place + team size, or back); `seed`: on the given place on an even seed, on its mirror on an odd one, so that a run's cells (and both arms of a head to head, which share seeds) split between the teams. Default: the team of the place named, which is team 0 for a place under the team size, so a by-side split of a camper cell is lopsided (only the pooled A+B cancels it)"),
-    s("SRP_BENCH_CAMPER_SPOT", "most", "**model** `hidden`: the camper's spot is one that sees many route points of the other side and is seen from under half of them (else the one that sees the most)"),
+    s("SRP_BENCH_CAMPER_SPOT", "most", "**model** `hidden`: the camper's spot is one that sees many route points of the other side and is seen from under half of them (else the one that sees the most); `nook`: of those that see some, the one seen from the fewest. On a map of lone players the middles of its regions stand in for the route points"),
+    s("SRP_BENCH_CAMPER_SPOT_AT", "unset: by the rule", "**model** `x,y,z`, metres: the camper's spot itself, a replay of a recorded hold. In Catch the Artifact whenever he took the artefact within 53 m of it (the farthest it was carried to a spot live), from farther off by the rule"),
     s("SRP_BENCH_CAMPER_START", "spawn", "**model** `spot`: each life of the stand-in camper starts on his spot (`SRP_BENCH_CAMPER_AT`), so a cell measures what his victims do (a spawn exit held, design-p1c §2), not his walk across the map; default: on a spawn point of his team, as every body"),
     s("SRP_BENCH_CAMPER_WATCH", "around", "**model** `lane`: the camper holds its view on the lane it watches (the stretch of the other side's route points its spot sees where most lie, 30 degree window), scoped, while at rest in its cover hold, as a live sniper does (A182, `tests/standin_watch.rs`); the live snipers already scoped and looking shoot at 44 % of the crossings, the first shot 1.65 s after the enemy shows; `known` [A302 calibration]: as `lane`, but with a bot he knows of near (seen, heard, told) the view goes where it was last placed; `around`: it stands about, unscoped"),
     s("SRP_BENCH_CHEAT", "off", "the battery cheat instead of the fair battery knowledge"),
@@ -137,7 +146,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
     s("SRP_BENCH_FRIEND_NEAR_M", "the tuning's", "FriendlyFireTuning::near_m"),
     s("SRP_BENCH_HUMAN", "unset", "the place the plays take for a human (CG-12)"),
     s("SRP_BENCH_HUMAN_DIAL", "off", "on: the self-balancing (play 23, the skill dial) counts the stand-in human's kills and deaths as a human's, so his enemies' team skill moves inside its tier's bracket as live (A244); off: the tracker takes his place for a bot and the dial never moves on the bench"),
-    s("SRP_BENCH_HUMAN_PLAY", "bot", "**model** [A290] what the stand-in human (`SRP_BENCH_HUMAN`) plays: `bot` (unset) a bot the plays take for a human, on its team's tuning, as ever; `hunter` the pre-aiming stand-in of the owner's play (A287, `standin_hunter.rs`): between fights he goes at the nearest enemy he knows and walks the last 25 m with his sights up on that enemy's place, in a fight he steps aside as live players do, all by his own fixed tuning (the stand-in camper's hooks: not with `SRP_BENCH_CAMPER`); `capture` [Research, design 5.6] a bot the plays take for a human that takes Capture whenever it is a candidate, every unit not ours (the team's plan is the bots'), as a human going for a unit of his own choice"),
+    s("SRP_BENCH_HUMAN_PLAY", "bot", "**model** [A290] what the stand-in human (`SRP_BENCH_HUMAN`) plays: `bot` (unset) a bot the plays take for a human, on its team's tuning, as ever; `hunter` the pre-aiming stand-in of the owner's play (A287, `standin_hunter.rs`): between fights he goes at the nearest enemy he knows and walks the last 25 m with his sights up on that enemy's place, in a fight he steps aside as live players do, all by his own fixed tuning (the stand-in camper's hooks: not with `SRP_BENCH_CAMPER`); `capture` [Research, design 5.6] a bot the plays take for a human that takes Capture whenever it is a candidate, every unit not ours (the team's plan is the bots'), as a human going for a unit of his own choice; `carrier` in Artifact Hunt, a bot the plays take for a human that goes for the artefact whenever it is a candidate and brings it home, by the human aim of `camper_human_aim.json` at every level of the bots (the camper's hooks: not with `SRP_BENCH_CAMPER`)"),
     s("SRP_BENCH_HUMAN_SMOKE", "on", "off: the stand-in human throws no smoke (otherwise at the live rate, standin_smoke.rs)"),
     s("SRP_BENCH_HUMAN_TRAPS", "live", "live: the stand-in human carries a trap in the live share of lives (2.6 %) and puts it down as the live players do (standin_trap_habit.rs); carrier: every life is a carrier's (more traps, the same life); off: none"),
     s("SRP_BENCH_HUMAN_TRAPS_KNOWN", "off", "off (live): a trap the stand-in human puts down is not in his team's trap list; his team learns it the way a live team learns a human mate's trap, once seen (within 8 m, in the cone, a clear line: fx-gear A168; the client draws an armed trap for every team, its model swapped by its state alone with no team test, 0x247EF0, and modifier 47 read nowhere: PROVEN, `thrown_and_placed.md`, the rig's register L45), while he knows it himself and keeps off it as a live placer does (`Bots::bench_placer_knows_trap`, G61); on: it is in the list from the tick it is laid (`Bots::bench_team_knows_trap`), more than a live team has, for a bench of how bots meet a known trap"),
@@ -150,6 +159,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
     s("SRP_BENCH_PING", "unset: none", "a ping for each place, `lo-hi` ms"),
     s("SRP_BENCH_PING_JITTER", "unset: none", "each place's ping off by a bounded random walk within this many ms either way, a step of at most 14 ms a tick (the live p99 of the lateness's change), seeded by the seed; around none with no SRP_BENCH_PING. Not a live model: the ping is the lateness itself (one way, about twice as bad as a live round trip), and a lateness above the relay's reach (425 ms less twice the largest other ping) counts as discarded, no error"),
     s("SRP_BENCH_PROTECTION", "on", "**model** [Gap 8, patch 179] `off`: nobody is protected (the benches before it). Unset or `on`: the map's spawn protection by team and each bot's protected enemies after every world, as the live server gives them (`game/driven.rs`); the stand-in's damage model keeps each body's protection (a spawn's points' time, its team's bases, ended by its gun's shot) and drops or fades the hits on it (`standin_protection.rs`)"),
+    s("SRP_BENCH_SCORE_SKILL", "off", "`on`: the bots' skill follows the score as in a live match (`skill.score`), for both crews: the side behind gets better bots, the side clearly ahead worse aim. Off, for it hides the difference of two arms ([`Tuning::bench`])"),
     s("SRP_BENCH_SEARCH_FLOORS", "the tuning's", "floors a poll's searches expand: a number or `max`"),
     s("SRP_BENCH_SHOT_RULE", "on", "**model** [patch 179] `off`: the bots' fair protection rule keeps an enemy who fired protected (the rule before exe patch 179), for the A/B's before arm; `on`: his first gun shot a bot heard or saw ends his protection for his life"),
     s("SRP_BENCH_SIGHT_HOLD", "unset: the tuning's default", "how long a sight that is not the target's goes on with no test (`CheatTuning`): `think` (450 ms), `0` (none), or a number of ms; held at most that long from the test, to the bot's next think and a tick, capped at the untested bound"),
@@ -206,6 +216,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
     s("SRP_BENCH_HIT_ARMS", "posed", "**diagnosis** (A182) `away`: with `SRP_BENCH_HIT_MODEL=on` the pose the shots are tested against has no forearm or hand shape (13 of the 19), to read how much of the bench's hit rate the arms in front of the chest make (52 % of its hits land on an arm against the live 23 %); `posed`: the table's pose"),
     s("SRP_BENCH_HIT_FLIGHT", "on with the shapes", "**model** (A182) `0` turns it off; else, with `SRP_BENCH_HIT_MODEL` `on`, `boxes` or `scatter=<m>`, a bullet flies the client's path (`bullet::tick` 0x32C180: the muzzle speed, the drag, gravity; ammo_sp5 280 m/s takes 155 ms to 40 m and falls 0.5 m by 80 m) in 10 ms steps and finds each body where its last step carries it by then; `0`: the shot is an instant ray at where the bodies stood at the shot (the old hit model: 26 % of the bots' shots hit against the live 10.5 %) `still`: **diagnosis** the client's path (the flight's time and drop) against the bodies where they stood at the shot, to read what part of the flight's loss is the bodies moving"),
     s("SRP_BENCH_HIT_MODEL", "off", "**model** `on`: the stand-in's hit cut (`standin_hitbox.rs`), all together: a shot is a ray against the 19 hit shapes of the 0.26g player (the shape gives the hit box), a shotgun's ten pellets are rays in the ammunition's cone, and a bot's line starts off its eye by its own-position error at the age of its last world (the drift lab's quantiles by world age, `standin_hitbox::OWN_POSITION_ROWS`; the stand-in human and the stand-in camper fire from their eye, as a client does); `off` (unset): the nearest chest within 0.45 m of the line, a shotgun's centre ray, no scatter (the stand-in before); `boxes`: the shapes and the pellets without the scatter; `scatter=<m>`: a Gaussian of that sigma across the line instead (the scatter before the drift lab's rows was 0.17)"),
+    s("SRP_BENCH_HUNT_START", "unset: a new match", "**model** `<rounds of team 0>,<rounds of team 1>,<seconds played>`: a match of Artifact Hunt that stands so at the stand-in's tick 0 (`standin_hunt.rs`, `Begun`), for the cells of a match's end: `2,2,870` begins level with 30 s to go. The rounds before are played by the rule alone, so it is a state of the game's; a score that no match can have by then refuses the run"),
     s("SRP_BENCH_JUMP_AHEAD_M", "STANDING_JUMP.ahead_m", "**model** how far ahead a standing jump reaches, m"),
     s("SRP_BENCH_JUMP_GATE", "off", "**model** `<ms>`: a flat jump gate, not the client's (the client's is the jump state, 0x2E3CCD: the 24-frame 0.8 s take-off clip, then a short landing done within 50 ms of the first ground step or a sprint jump's 0.4 s `landing_and_run` interval, 200-600 ms counted; rig `notes-jump-state.md` 0; register G16): no shot this long after a jump's press, and the aim-in counted from then (bench_spread.rs)"),
     s("SRP_BENCH_LIP_DUAL", "unset: off", "**cost only** (lip fixpoint) each lip guard stop forecast (`body::stays_up`) also played to its every step and the answers compared, for the bench's line `lip fixpoint dual run: N the same, M not` (doubles the forecasts' cost: not for CPU runs)"),
@@ -234,7 +245,18 @@ pub(crate) const SETTINGS: &[Setting] = &[
 
 /// Settings that shape the stand-in's world or the bots' roster though they are not tagged `**model**`: the line of the
 /// bench's models names them too.
-const WORLD_SETTINGS: [&str; 5] = ["SRP_BENCH_PING", "SRP_BENCH_WEAPONS", "SRP_BENCH_TIER", "SRP_BENCH_RUSHER", "SRP_BENCH_ONE_SIDE"];
+const WORLD_SETTINGS: [&str; 10] = [
+    "SRP_BENCH_ARMS",
+    "SRP_BENCH_RACE_KILLS",
+    "SRP_BENCH_FACTION_WARS",
+    "SRP_BENCH_PING",
+    "SRP_BENCH_WEAPONS",
+    "SRP_BENCH_TICKETS",
+    "SRP_BENCH_TIER",
+    "SRP_BENCH_RUSHER",
+    "SRP_BENCH_ONE_SIDE",
+    "SRP_BENCH_TWIST",
+];
 
 /// The `bench models:` line: every `**model**` setting of [`SETTINGS`] (and [`WORLD_SETTINGS`]) with the value this run
 /// has: the one in the environment, else its default as the table words it. Read from the table, so a setting added
@@ -272,7 +294,7 @@ pub(crate) fn models_line(settings: &BenchSettings) -> String {
 ///   kit (0x331C50, 0x2D5AE0; `ren_gloves_1` -8 % since revision 38); on with `aim.combat.kit_recoil`.
 /// - `SRP_BENCH_PROTECTION`: PROVEN, every spawn at a respawn point protects for the point's time (0x316E72..0x316E96), a
 ///   team's base zone its own bodies inside it (0x31AD03..0x31AD15), a gun's shot ends it (exe patch 179); the live server
-///   gives the bots the points' time (`game/driven.rs`, `set_spawn_protection_ms`).
+///   gives the bots the points' time (`game/driven.rs`, `set_spawn_protection`).
 const LIVE_DEFAULTS: [(&str, &str); 7] = [
     ("SRP_BENCH_WEAPONS", "1"),
     ("SRP_BENCH_BODY_BLOCK_M", "0.76"),
@@ -391,7 +413,7 @@ pub(crate) enum EnemyLanes {
     Both,
     /// The bots of this team only. In Player vs Bots the one human is on team 0, so team 1's bots meet a human and team 0's
     /// meet bots: `team1` is that match; both teams placing traps twice a match was the over-count of an-gear-moves 3.3.
-    OnlyTeam(u8),
+    OnlyTeam(Side),
 }
 
 /// A setting that is a number: unset is none, a value that is not a number is an error.
@@ -408,8 +430,8 @@ impl EnemyLanes {
     pub(crate) fn parse(value: Option<&str>) -> Result<Self, String> {
         match value.map(str::trim) {
             None | Some("off" | "0") => Ok(Self::Off),
-            Some("team0") => Ok(Self::OnlyTeam(0)),
-            Some("team1") => Ok(Self::OnlyTeam(1)),
+            Some("team0") => Ok(Self::OnlyTeam(Side::FIRST)),
+            Some("team1") => Ok(Self::OnlyTeam(Side::SECOND)),
             Some("on" | "1" | "both" | "") => Ok(Self::Both),
             Some(other) => Err(format!("SRP_BENCH_ENEMY_HUMAN_LANES={other:?}: off, team0, team1 or on")),
         }
@@ -419,12 +441,12 @@ impl EnemyLanes {
         Self::parse(bench_settings().var("SRP_BENCH_ENEMY_HUMAN_LANES").ok().as_deref()).unwrap_or_else(|e| panic!("{e}"))
     }
 
-    /// Whether the bots of `team` take every body of the other team for a human.
-    pub(crate) fn applies_to(self, team: u8) -> bool {
+    /// Whether the bots of `side` take every body of the other team for a human.
+    pub(crate) fn applies_to(self, side: Side) -> bool {
         match self {
             Self::Off => false,
             Self::Both => true,
-            Self::OnlyTeam(only) => only & 1 == team & 1,
+            Self::OnlyTeam(only) => only == side,
         }
     }
 }
@@ -497,7 +519,7 @@ mod tests {
         assert!(!zero.is_on("SRP_BENCH_WEAPONS"));
         let own = BenchSettings::from_pairs(&[("SRP_BENCH_BODY_BLOCK_M", "0.5"), ("SRP_BENCH_ENEMY_HUMAN_LANES", "team1")]).with_live_defaults();
         assert_eq!(own.number::<f32>("SRP_BENCH_BODY_BLOCK_M"), Some(0.5));
-        assert_eq!(EnemyLanes::parse(own.var("SRP_BENCH_ENEMY_HUMAN_LANES").ok().as_deref()), Ok(EnemyLanes::OnlyTeam(1)));
+        assert_eq!(EnemyLanes::parse(own.var("SRP_BENCH_ENEMY_HUMAN_LANES").ok().as_deref()), Ok(EnemyLanes::OnlyTeam(Side::SECOND)));
     }
 
     /// The table words each live default as the value the code gives, and the models line shows the value the run has.

@@ -32,7 +32,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         &tuning.traps,
     );
     let trap = if reacts {
-        traps::drive(bot, me, time, trap_calm, intent.crouch, &tuning.traps, Some(tactics.trap_mesh()), over_heard)
+        traps::drive(bot, me, time, trap_calm, intent.crouch, &tuning.traps, Some(tactics.trap_mesh()), &tactics.spawns, over_heard)
     } else {
         None
     };

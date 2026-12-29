@@ -723,6 +723,18 @@ impl Hazards {
         self.allowed_for(node, time, self.pass_ms)
     }
 
+    /// The zones that shut `node` at `time` ([`Self::allowed`]; the live fields apart, [`Self::live_opens`]), each with whether it hurts a
+    /// standing body there or marks the floor as its band alone.
+    pub(super) fn shutting_zones(&self, node: NodeId, time: u32) -> impl Iterator<Item = (&Hazard, bool)> + '_ {
+        let hurts = move |zone: &Hazard| self.zones_of_set(self.marks.hurt_set.get(node as usize)).any(|hurt| hurt.zone == zone.zone);
+        self.zones_at(node).filter(move |zone| !zone.activity.off_for(time, self.pass_ms)).map(move |zone| (zone, hurts(zone)))
+    }
+
+    /// Whether no live field shuts `node` at `time`.
+    pub(super) fn live_opens(&self, node: NodeId, time: u32) -> bool {
+        self.live.allowed_for(node, time, self.pass_ms)
+    }
+
     /// Whether every zone at `node`, baked or live, is off from `time` for `ms`.
     pub(super) fn allowed_for(&self, node: NodeId, time: u32, ms: u32) -> bool {
         self.zones_at(node)

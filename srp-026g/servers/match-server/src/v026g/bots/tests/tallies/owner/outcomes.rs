@@ -72,8 +72,8 @@ const FLIP_M: f32 = 80.0;
 /// bearings from the spot.
 #[derive(Clone, Debug)]
 struct Hold {
-    /// The team the victims were on: the team the hold is filed under.
-    against: u8,
+    /// The victims' crew (their team): the one the hold is filed under.
+    against: Crew,
     spot: Vec3,
     last: u32,
     kills: u32,
@@ -86,8 +86,8 @@ enum HurtSpell {
     /// Not hurt (pain over the line), or dead.
     #[default]
     Calm,
-    /// Hurt since this tick, in the life that spawned then, with a bot of the other team near (the team to file it under) or none.
-    Watching { since: u32, spawned: u32, near: Option<u8> },
+    /// Hurt since this tick, in the life that spawned then, with a bot of the other team near (its crew, to file it under) or none.
+    Watching { since: u32, spawned: u32, near: Option<Crew> },
     /// Still hurt, its spell counted and its window over.
     Spent,
 }
@@ -100,8 +100,8 @@ enum BatteryNow {
     Resting,
     /// In this place's hands.
     Carried(Place),
-    /// Dropped by a carrier of this team at this tick, with a hurt enemy of the dropper within [`RETAKE_NEAR_M`] or none.
-    Dropped { team: u8, at: u32, hurt_near: bool },
+    /// Dropped by a carrier at this tick, with a hurt enemy of the dropper within [`RETAKE_NEAR_M`] or none.
+    Dropped { at: u32, hurt_near: bool },
 }
 
 /// A placer's stance at his last placement.
@@ -238,11 +238,6 @@ impl Counts {
     }
 }
 
-/// A team's index in the per-team counts (the game has two).
-fn side(team: u8) -> usize {
-    usize::from(team.min(1))
-}
-
 #[derive(Default)]
 pub(super) struct OutcomeCounts {
     /// Team 0's and team 1's (see the module docs for what each is filed under).
@@ -294,7 +289,7 @@ impl OutcomeCounts {
             let (Some(s), Some(v)) = (game.bodies.get(shooter), game.bodies.get(victim)) else {
                 continue;
             };
-            if s.team == v.team {
+            if s.side == v.side {
                 continue;
             }
             // A holder with two kills made, killed: while the hold lasts (the last kill within [`HOLD_APART_MS`]) and he is near its
@@ -302,7 +297,7 @@ impl OutcomeCounts {
             if let Some(hold) = self.holds.remove(&victim) {
                 let alive_hold = t <= hold.last + HOLD_APART_MS && v.feet.distance_xz(hold.spot) <= HOLD_M;
                 if alive_hold && hold.kills >= 2 {
-                    let c = &mut self.by[side(s.team)];
+                    let c = &mut self.by[s.crew.index()];
                     c.holders_killed[0] += 1;
                     let from = yaw_of([s.feet.x - hold.spot.x, s.feet.z - hold.spot.z]);
                     let flank = hold.bearings.iter().all(|&w| wrap(w - from).abs().to_degrees() > FLANK_DEG);
@@ -310,9 +305,9 @@ impl OutcomeCounts {
                 }
                 self.close(&hold);
             }
-            self.by[side(v.team)].kills += 1;
+            self.by[v.crew.index()].kills += 1;
             if self.last_by.insert(shooter, t).is_some_and(|before| t.saturating_sub(before) <= QUICK_MS) {
-                self.by[side(v.team)].quick_second += 1;
+                self.by[v.crew.index()].quick_second += 1;
             }
             let bearing = yaw_of([v.feet.x - s.feet.x, v.feet.z - s.feet.z]);
             match self.holds.get_mut(&shooter) {
@@ -325,7 +320,7 @@ impl OutcomeCounts {
                     if let Some(old) = self.holds.remove(&shooter) {
                         self.close(&old);
                     }
-                    self.holds.insert(shooter, Hold { against: v.team, spot: s.feet, last: t, kills: 1, bearings: vec![bearing] });
+                    self.holds.insert(shooter, Hold { against: v.crew, spot: s.feet, last: t, kills: 1, bearings: vec![bearing] });
                 }
             }
         }
@@ -333,7 +328,7 @@ impl OutcomeCounts {
 
     /// A hold is over: the runs that reached two and three kills.
     fn close(&mut self, hold: &Hold) {
-        let c = &mut self.by[side(hold.against)];
+        let c = &mut self.by[hold.against.index()];
         c.hold_runs[0] += u32::from(hold.kills >= 2);
         c.hold_runs[1] += u32::from(hold.kills >= 3);
     }
@@ -347,13 +342,13 @@ impl OutcomeCounts {
             }
             let chest = Game::chest(carrier);
             for enemy in &game.bodies {
-                if !enemy.alive || enemy.team == carrier.team || enemy.feet.distance_xz(carrier.feet) > CARRIER_SIGHT_M {
+                if !enemy.alive || enemy.side == carrier.side || enemy.feet.distance_xz(carrier.feet) > CARRIER_SIGHT_M {
                     continue;
                 }
                 *rays += 1;
                 if sight.visible(still_eye(enemy.feet, enemy.keys & key::CROUCH != 0), chest) {
                     // The enemy's decision: it saw the carrier and did not take him for its target.
-                    let c = &mut self.by[side(enemy.team)];
+                    let c = &mut self.by[enemy.crew.index()];
                     c.carrier_clear_ms += ms;
                     c.carrier_clear_off_ms += ms * u32::from(enemy.target != Some(place));
                 }
@@ -373,10 +368,10 @@ impl OutcomeCounts {
                     let near = game
                         .bodies
                         .iter()
-                        .find(|o| o.alive && o.team != body.team && o.feet.distance_xz(body.feet) <= HURT_NEAR_M)
-                        .map(|o| o.team);
-                    if let Some(team) = near {
-                        self.by[side(team)].hurt_events += 1;
+                        .find(|o| o.alive && o.side != body.side && o.feet.distance_xz(body.feet) <= HURT_NEAR_M)
+                        .map(|o| o.crew);
+                    if let Some(crew) = near {
+                        self.by[crew.index()].hurt_events += 1;
                     }
                     HurtSpell::Watching { since: game.tick, spawned: body.spawned, near }
                 }
@@ -385,8 +380,8 @@ impl OutcomeCounts {
                     HurtSpell::Calm
                 }
                 HurtSpell::Watching { since, near, .. } if game.tick >= since + HURT_LIVES_MS => {
-                    if let Some(team) = near {
-                        self.by[side(team)].hurt_lived += 1;
+                    if let Some(crew) = near {
+                        self.by[crew.index()].hurt_lived += 1;
                     }
                     if hurt_now { HurtSpell::Spent } else { HurtSpell::Calm }
                 }
@@ -403,22 +398,22 @@ impl OutcomeCounts {
         for (i, lying) in game.batteries.iter().enumerate() {
             self.batteries[i] = match (*lying, self.batteries[i]) {
                 (Lying::Free(at, _), BatteryNow::Carried(by)) => {
-                    let team = game.bodies.get(by).map_or(0, |b| b.team);
+                    let side = game.bodies.get(by).map(|b| b.side);
                     let hurt_near = game.bodies.iter().any(|b| {
                         b.alive
-                            && b.team != team
+                            && Some(b.side) != side
                             && b.pools.pain < HURT_PAIN * full
                             && b.feet.distance_xz(at) <= RETAKE_NEAR_M
                             && b.carrying.is_none()
                     });
-                    BatteryNow::Dropped { team, at: game.tick, hurt_near }
+                    BatteryNow::Dropped { at: game.tick, hurt_near }
                 }
                 (Lying::Free(..), state) => state,
                 (Lying::Carried(by), before) => {
                     if before != BatteryNow::Carried(by) {
-                        if let (BatteryNow::Dropped { at, hurt_near, .. }, Some(taker)) = (before, game.bodies.get(by)) {
+                        if let (BatteryNow::Dropped { at, hurt_near }, Some(taker)) = (before, game.bodies.get(by)) {
                             // Filed under the team that takes it again.
-                            let slot = &mut self.by[side(taker.team)].retake[usize::from(hurt_near)];
+                            let slot = &mut self.by[taker.crew.index()].retake[usize::from(hurt_near)];
                             slot.0 += u64::from(game.tick.saturating_sub(at));
                             slot.1 += 1;
                         }
@@ -426,7 +421,7 @@ impl OutcomeCounts {
                             && !matches!(before, BatteryNow::Carried(_))
                             && in_zone(body.feet)
                         {
-                            self.by[side(body.team)].zone_takes += 1;
+                            self.by[body.crew.index()].zone_takes += 1;
                             self.zone_pickups.push(ZonePick { place: by, t: game.tick, at: body.feet, escorts_max: 0, first_escort_ms: None });
                         }
                     }
@@ -477,9 +472,9 @@ impl OutcomeCounts {
             let (place, t) = (pick.place, pick.t);
             let died = game.bodies.get(place).is_some_and(|b| !b.alive);
             if died {
-                by[side(game.bodies[place].team)].zone_take_died += 1;
+                by[game.column(place)].zone_take_died += 1;
                 // The bench's trace of a take that died (A157): who he was, what escorted him, who killed him from where.
-                let team = game.bodies[place].team;
+                let team = game.bodies[place].side.byte();
                 let killer = game.kill_log.iter().rev().find(|k| k.2 == place && k.0 + 1_000 >= t).map(|k| k.1);
                 eprintln!(
                     "ZTAKE team={team} place={place} age_ms={} at=({:.1},{:.1}) died_at=({:.1},{:.1}) escorts_max={} first_escort_ms={:?} refused={} killer={} killer_team={} killer_at={} killer_dist={}",
@@ -492,7 +487,7 @@ impl OutcomeCounts {
                     pick.first_escort_ms,
                     crate::v026g::bots::hazards::damage_zone_fixes::refused_for(team, place as u32, t, tick),
                     killer.map_or("none".to_owned(), |k| k.to_string()),
-                    killer.map_or(-1, |k| i32::from(game.bodies[k].team)),
+                    killer.map_or(-1, |k| i32::from(game.bodies[k].side.byte())),
                     killer.map_or("-".to_owned(), |k| format!("({:.1},{:.1})", game.bodies[k].feet.x, game.bodies[k].feet.z)),
                     killer.map_or(-1.0, |k| game.bodies[k].feet.distance_xz(game.bodies[place].feet)),
                 );
@@ -509,8 +504,7 @@ impl OutcomeCounts {
                 TrapEvent::Placed { place, .. } => {
                     let stance = Stance::of(game.bodies.get(place).is_some_and(|b| b.keys & key::CROUCH != 0));
                     self.stance.insert(place, stance);
-                    let team = game.bodies.get(place).map_or(0, |b| b.team);
-                    self.by[side(team)].placed[stance.index()] += 1;
+                    self.by[game.column(place)].placed[stance.index()] += 1;
                 }
                 TrapEvent::Caught { placer, kind, .. } => {
                     let stance = self.stance.get(&placer).copied().unwrap_or(Stance::Standing);
@@ -519,8 +513,7 @@ impl OutcomeCounts {
                         KillKind::Mate => 1,
                         KillKind::Own => 2,
                     };
-                    let team = game.bodies.get(placer).map_or(0, |b| b.team);
-                    self.by[side(team)].caught[stance.index()][k] += 1;
+                    self.by[game.column(placer)].caught[stance.index()][k] += 1;
                 }
                 _ => {}
             }
@@ -543,7 +536,7 @@ impl OutcomeCounts {
                 .bodies
                 .iter()
                 .enumerate()
-                .filter(|(_, o)| o.alive && o.team != body.team)
+                .filter(|(_, o)| o.alive && o.side != body.side)
                 .map(|(p, o)| (o.feet.distance_xz(body.feet), p))
                 .filter(|(d, _)| *d <= FLIP_M)
                 .collect();
@@ -558,12 +551,12 @@ impl OutcomeCounts {
                     still_eye(my_picture, crouch),
                     their_picture + (Game::chest(o) - o.feet),
                 );
-                let f = &mut flips[side(body.team)];
+                let f = &mut flips[body.crew.index()];
                 f[0] += u32::from(truth);
                 f[1] += u32::from(truth && !seen);
                 f[2] += u32::from(seen);
                 f[3] += u32::from(seen && !truth);
-                pairs[side(body.team)] += 1;
+                pairs[body.crew.index()] += 1;
             }
         }
         for ((c, f), p) in self.by.iter_mut().zip(flips).zip(pairs) {
@@ -597,7 +590,7 @@ impl Topic for OutcomeCounts {
     }
 
     fn note(&mut self, _run: &Run, note: &Note, _kind: &NoteKind<'_>, game: &Game) {
-        let team = side(game.bodies.get(note.place).map_or(0, |b| b.team));
+        let team = game.column(note.place);
         if note.text.starts_with("takes ") {
             if note.text.starts_with("takes Escort ") {
                 self.escort_started.insert(note.place, game.tick);
@@ -634,7 +627,7 @@ impl Topic for OutcomeCounts {
         // The holds still under way count as they stand.
         let mut by = self.by;
         for hold in self.holds.values() {
-            let c = &mut by[side(hold.against)];
+            let c = &mut by[hold.against.index()];
             c.hold_runs[0] += u32::from(hold.kills >= 2);
             c.hold_runs[1] += u32::from(hold.kills >= 3);
         }
@@ -821,7 +814,7 @@ pub(crate) fn a_retaken_battery_is_timed_by_the_hurt_enemy_near_its_drop_and_fil
 #[test]
 pub(crate) fn traps_are_counted_by_the_placers_stance() {
     let (mut game, mut tally) = made_up(&[0, 1]);
-    game.traps.events.push(TrapEvent::Placed { tick: 50, place: 0, team: 0, press_m: 1.0, placer_crouched: true, placer_speed: 0.0 });
+    game.traps.events.push(TrapEvent::Placed { tick: 50, place: 0, seat: game.bodies[0].seat(), press_m: 1.0, placer_crouched: true, placer_speed: 0.0 });
     play(&mut game, &mut tally, 2, |_, game| {
         put(game, 0, 20.0, 35.0, key::CROUCH);
         put(game, 1, 30.0, 36.0, 0);
@@ -837,8 +830,8 @@ pub(crate) fn traps_are_counted_by_the_placers_stance() {
         press_m: 1.0,
         eye_m: 1.04,
         pitch_down: 1.0,
-        placer_team: 0,
-        victim_team: 0,
+        placer_seat: game.bodies[0].seat(),
+        victim_side: game.bodies[0].side,
         placer_speed: 0.0,
     });
     play(&mut game, &mut tally, 1, |_, game| {

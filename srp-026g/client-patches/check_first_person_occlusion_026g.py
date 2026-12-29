@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Also check patch 386: which forward calls select an aimed reticle (check_reticle).
+"""Also check patch 386: which forward calls select a reticle and the Walther lens.
 
 Run patch 213, the first person out of the hi-Z occlusion
 (hiz_answers_026g.asm, also the two constant answers of patch 190,
@@ -10,7 +10,7 @@ Run patch 213, the first person out of the hi-Z occlusion
 Requires Python `unicorn`. stage_visibility::get_results_and_prepare_bounds_models
 (0x1B7A70, the function of the site `hiz.model_answer` 0x1B7AB7) runs whole, from
 its entry to its `ret 8`, in both exes, over a made-up visibility stage, scene
-view and camera list of seven surfaces (each with its render surface's box, an
+view and camera list of eight surfaces (each with its render surface's box, an
 identity world matrix and a model instance), the last query's answers, the
 query's counter and its bounds buffer; every import a failure, GetCurrentThreadId
 1.
@@ -55,6 +55,7 @@ CASES = (
     ("a first-person model's surface answered visible", 1, 0, 4, 1),
     ("a first-person surface never queried", 1, 0, NEVER, None),
     ("a world surface never queried", 0, 0, NEVER, None),
+    ("a surface and its model both first person", 1, 1, 5, 0),
 )
 KEPT = (UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP)
 
@@ -182,15 +183,22 @@ def check_reticle(stock, build, case):
     callers = (0x1ABB13, 0x1ABD8D, 0x1ABB2C, 0x1ABDA5, 0x1AB88F, 0x1AB89D)
     markings = (b"weapons/reticles_069/reticle", b"weapons/modules_069/collimator_glowing_dot_red", b"weapons/loc2/collimator_glowing_dot_red",
                 b"weapons/modules/scopes/scope_aimgrid", b"weapons/loc2/scope_reddot")
-    others = (None, b"weapons/loc2/scope_lense_1p", b"weapons/loc2/scope_reddot_extra", b"weapons/other/paint")
+    walther = (b"weapons/attach/walther_comp2/walther_comp2_glass", b"weapons/attach/walther_comp2/walther_comp2_emissive")
+    others = (None, b"weapons/loc2/scope_lense_1p", b"weapons/loc2/scope_reddot_extra", b"weapons/other/paint",
+              b"weapons/pso_1_lens", walther[0] + b"_extra", walther[1][:-1])
     for model, surface in ((0, 0), (1, 0), (0, 1), (1, 1)):
         foreground = bool(model or surface)
-        for name in markings + others:
+        for name in markings + walther + others:
             before, after = ([visit(run, caller, model, surface, name) for caller in callers] for run in (stock, build))
             expected = [not foreground, foreground, foreground]
+            selected = before
+            if foreground and name in walther:
+                selected = [False] * 4 + [True, True]
+            elif foreground and name in markings:
+                selected = [False] * 6
             case(f"forward model={model}, surface={surface}, {name!r}",
                  before == [v for v in expected for _ in range(2)]
-                 and after == ([False] * 6 if foreground and name in markings else before),
+                 and after == selected,
                  f"{before} -> {after}")
 
 
@@ -233,7 +241,8 @@ def check_bloom(run, case):
     for address in (0x13E0C2, 0x13E0C9):
         emu.hook_add(UC_HOOK_CODE, projection, begin=address, end=address)
     names = [b"weapons/reticles_069/reticle", b"weapons/loc2/scope_reddot",
-             b"weapons/modules/scopes/scope_aimgrid", b"weapons/loc2/scope_lense_1p", None, b"paint"]
+             b"weapons/modules/scopes/scope_aimgrid", b"weapons/loc2/scope_lense_1p", None, b"paint",
+             b"weapons/attach/walther_comp2/walther_comp2_glass", b"weapons/attach/walther_comp2/walther_comp2_emissive"]
     for i, name in enumerate(names):
         material = DATA + 0x28000 + 0x300 * i
         run.word(RENDER_SURFACES + 0x100 * i + 0x1C, material if name else 0)
@@ -271,7 +280,7 @@ def check_bloom(run, case):
         case(f"{label}: both use scene colour, only the mark drops jitter",
              projections == [(55, original), (55, centred)], projections)
         case(f"{label}: only stock marks, stale custom model excluded from both selectors",
-             scene == [3, 4, 5] * 2 and marks == [1, 2] * 2 and not again, (scene, marks, again))
+             scene == [3, 4, 5, 6, 7] * 2 and marks == [1, 2] * 2 and not again, (scene, marks, again))
 
 
 def check_stores(run):
@@ -316,6 +325,64 @@ def check_stores(run):
     print(f"patches 190 and 213: {checked} stores with registers and flags intact")
 
 
+def check_particles(run, patched):
+    """Run get_results_and_prepare_bounds_particles through ret 12. Then
+    run filter_and_sort_particles' actual remove_if, including the native
+    is_occluded at vtable +18h, with the global option both ways."""
+    emu = run.emu
+    start = DATA + 0x28000
+    options = DATA + 0x2D000
+    run.word(0x2260498, options)
+    assert run.read(0x9F258C + 0x18) == 0x164500
+    kept = {reg: i * 0x11111111 for i, reg in enumerate(KEPT, 1)}
+
+    def call(func, *args):
+        emu.mem_write(SP, struct.pack(f"<{1+len(args)}I", RETURN, *args))
+        for reg, value in kept.items():
+            emu.reg_write(reg, value)
+        emu.reg_write(UC_X86_REG_ESP, SP)
+        emu.emu_start(func, RETURN, count=100000)
+        assert not run.forbidden and emu.reg_read(UC_X86_REG_EIP) == RETURN
+        assert all(emu.reg_read(reg) == value for reg, value in kept.items())
+        assert emu.reg_read(UC_X86_REG_ESP) == SP + (16 if func == 0x1B84C0 else 4)
+        return emu.reg_read(UC_X86_REG_EAX)
+
+    snapshots = []
+    emitters = [start + 0x200 * i for i in range(7)]
+    for i, ptr in enumerate(emitters):
+        run.word(ptr, 0x9F258C)  # render_particle_emitter_instance's table at 0x1642E2
+        run.word(ptr + 0x184, [5, 1, NEVER, 9, 2, 5, 4][i])
+        run.word(ptr + 0x188, 0x5D1CA501)
+        emu.mem_write(ptr + 0x9C, struct.pack("<6f", i - 2, -3, 5, i + 2, 3, 11))
+    for frame, subset in enumerate(([], emitters, emitters[::-1], emitters[::2], emitters)):
+        run.word(VIEW + 0x17D00, LIST)
+        run.word(VIEW + 0x17D04, LIST + 4 * len(subset))
+        run.word(BOUNDS_AT, BOUNDS)
+        run.word(COUNTER, COUNTER_START)
+        emu.mem_write(BOUNDS, bytes([0xA7]) * 128)
+        answers = bytes((0, 1, 0, 255)[(i + frame) % 4] for i in range(256))
+        emu.mem_write(RESULTS, answers)
+        old = [run.read(ptr + 0x184) for ptr in subset]
+        for i, ptr in enumerate(subset):
+            run.word(LIST + 4 * i, ptr)
+        call(0x1B84C0, STAGE, BOUNDS_AT, COUNTER)
+        assert run.read(COUNTER) == COUNTER_START + len(subset)
+        assert run.read(BOUNDS_AT) == BOUNDS + 16 * len(subset)
+        snapshots.append(bytes(emu.mem_read(BOUNDS, 128)))
+        expected = []
+        for i, (ptr, index) in enumerate(zip(subset, old)):
+            assert run.read(ptr + 0x184) == COUNTER_START + i
+            hidden = not patched and index != NEVER and answers[index] == 0
+            assert run.read(ptr + 0x188) == 0x5D1CA500 | hidden
+            if not hidden:
+                expected.append(ptr)
+        for enabled in (0, 1):
+            emu.mem_write(options + 0x12D, bytes([enabled]))
+            end = call(0x1B8E00, LIST, LIST + 4 * len(subset), 0)
+            assert [run.read(i) for i in range(LIST, end, 4)] == (expected if enabled else subset)
+    return snapshots
+
+
 def main():
     original = open(sys.argv[1], "rb").read()
     code = open(base.default_bin("section"), "rb").read()
@@ -347,8 +414,10 @@ def main():
     # A fresh mapping keeps the model loop's already translated continuation
     # out of the three isolated store checks.
     check_stores(Run(bytes(built)))
+    case("patch 431 keeps all emitters through the filter, with identical query bounds and indices",
+         check_particles(Run(original), False) == check_particles(Run(bytes(built)), True))
     if failed:
-        raise SystemExit(f"patches 213 and 386: {failed} failed")
+        raise SystemExit(f"patches 213, 386 and 431: {failed} failed")
     print(f"patch 213: {len(CASES)} surfaces through get_results_and_prepare_bounds_models: the first-person ones "
           f"stored visible whatever the hi-Z answered, the world's as the original; indices, spheres, counter, "
           f"registers and stack the original's")

@@ -43,7 +43,10 @@ ENGINE = {0x111860: ("log_passes", None), 0x111ED0: ("log_message", 0x80BAD001),
           0x11140: ("functor_drop", 0x80BAD002), 0x12640: ("functor_manager", 0x80BAD003)}
 # kernel32 slots -> (name, stack arguments)
 IMPORTS = {0x870118: ("GetCurrentThreadId", 0), 0x870048: ("CreateFileA", 7), 0x870108: ("WriteFile", 5),
-           0x870040: ("CloseHandle", 1), 0x87003C: ("GetModuleHandleA", 1), 0x870084: ("GetProcAddress", 2)}
+           0x870040: ("CloseHandle", 1), 0x87003C: ("GetModuleHandleA", 1), 0x870084: ("GetProcAddress", 2),
+           # patch 271's switch SKHID_MOUSE, not set; patch 112's clock of the polls
+           0x8701B4: ("GetEnvironmentVariableA", 3), 0x870158: ("QueryPerformanceCounter", 1),
+           0x870150: ("QueryPerformanceFrequency", 1)}
 DEVICE_SLOTS = {0x1C: ("Acquire", 1), 0x24: ("GetDeviceState", 3)}
 
 OK, S_FALSE = 0, 1
@@ -119,6 +122,12 @@ class Run:
             result, record = 1, False
         elif name == "CloseHandle":
             result, record = 1, False
+        elif name in ("QueryPerformanceCounter", "QueryPerformanceFrequency"):
+            # a clock of 10 MHz, a poll a millisecond
+            emu.mem_write(args[0], struct.pack("<Q", 10_000_000 if name.endswith("Frequency") else 10_000 * self.polls))
+            result, record = 1, False
+        elif name == "GetEnvironmentVariableA":
+            result, record = 0, False
         elif name == "GetModuleHandleA":
             args = [self.string(args[0]).lower()]
             result = USER32 if args == ["user32.dll"] else 0

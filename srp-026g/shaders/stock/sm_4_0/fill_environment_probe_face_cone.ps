@@ -1,0 +1,92 @@
+// 0.26g: a probe's specular cube face at a roughness: 4 x 32 x 32 directions about the face's
+// texel (two reflections of the table's directions), each weighted by a normalised Phong lobe of
+// power 100 - 95 roughness, read along the lerp from the texel's direction by the roughness; the
+// result x 4 in the probes' RGBM
+#include "common.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+
+uniform float4x4	probe_inverted_view_matrix;
+uniform float4		probe_position;
+uniform float		current_roughness;
+uniform float		target_size;
+
+TextureCube			t_probe_texture;
+
+struct v2p_probe_face
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+static const float	pi		= 3.14159265f;
+
+static const float3 directions[32] =
+{
+	float3( -0.556641, -0.037109, -0.654297 ),
+	float3( 0.173828, 0.111328, 0.064453 ),
+	float3( 0.001953, 0.082031, -0.060547 ),
+	float3( 0.220703, -0.359375, -0.062500 ),
+	float3( 0.242188, 0.126953, -0.250000 ),
+	float3( 0.070313, -0.025391, 0.148438 ),
+	float3( -0.078125, 0.013672, -0.314453 ),
+	float3( 0.117188, -0.140625, -0.199219 ),
+	float3( -0.251953, -0.558594, 0.082031 ),
+	float3( 0.308594, 0.193359, 0.324219 ),
+	float3( 0.173828, -0.140625, 0.031250 ),
+	float3( 0.179688, -0.044922, 0.046875 ),
+	float3( -0.146484, -0.201172, -0.029297 ),
+	float3( -0.300781, 0.234375, 0.539063 ),
+	float3( 0.228516, 0.154297, -0.119141 ),
+	float3( -0.119141, -0.003906, -0.066406 ),
+	float3( -0.218750, 0.214844, -0.250000 ),
+	float3( 0.113281, -0.091797, 0.212891 ),
+	float3( 0.105469, -0.039063, -0.019531 ),
+	float3( -0.705078, -0.060547, 0.023438 ),
+	float3( 0.021484, 0.326172, 0.115234 ),
+	float3( 0.353516, 0.208984, -0.294922 ),
+	float3( -0.029297, -0.259766, 0.089844 ),
+	float3( -0.240234, 0.146484, -0.068359 ),
+	float3( -0.296875, 0.410156, -0.291016 ),
+	float3( 0.078125, 0.113281, -0.126953 ),
+	float3( -0.152344, -0.019531, 0.142578 ),
+	float3( -0.214844, -0.175781, 0.191406 ),
+	float3( 0.134766, 0.414063, -0.707031 ),
+	float3( 0.291016, -0.833984, -0.183594 ),
+	float3( -0.058594, -0.111328, 0.457031 ),
+	float3( -0.115234, -0.287109, -0.259766 ),
+};
+
+float3 rgbm( float4 c )
+{
+	c			*= c;
+	return		c.rgb/c.a;
+}
+
+float4 main( v2p_probe_face I ) : SV_Target
+{
+	float3	normal		= normalize( mul( (float3x3)probe_inverted_view_matrix, float3( I.tc*float2( 2.0f, -2.0f ) + float2( -1.0f, 1.0f ), 1.0f ) ) );
+	float	power		= 100.0f - 95.0f*current_roughness;
+
+	float3	sum			= 0.0f;
+	float	count		= 0.0f;
+	for ( int i = 0; i < 32; i += 8 ) {
+		float3	a		= normalize( directions[i] ).zxy;
+		for ( int j = 0; j < 32; j++ ) {
+			float3	b	= normalize( directions[j] ).yzx;
+			for ( int k = 0; k < 32; k++ ) {
+				float3	c		= reflect( reflect( normalize( directions[k] ), b ), a );
+				float	s		= sign( dot( c, normal ) );
+				float3	halfway	= normalize( normal + c*s );
+				float	weight	= pow( saturate( dot( normal, halfway ) ), power )*( power + 2.0f )/pi;
+				float3	sample	= normalize( lerp( normal, c*s, current_roughness ) );
+				sum				+= rgbm( t_probe_texture.SampleLevel( s_linear, sample, 0 ) )*weight*0.25f;
+				count			+= 1.0f;
+			}
+		}
+	}
+
+	float4	color		= float4( sum/count*4.0f, 1.0f );
+	float	brightest	= max( max( color.x, 1.0f), max( color.y, color.z));
+	return	1.0f/rsqrt( color/brightest );
+}

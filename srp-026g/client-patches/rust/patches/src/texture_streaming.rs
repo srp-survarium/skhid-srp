@@ -54,7 +54,13 @@ pub fn on_launch(ctx: &mut Context<'_>) -> Flow<TextureStreamingOnLaunchExit> {
         *last = next;
         frame
     }) {
-        Frame::Game => Flow::Continue,
+        Frame::Game => {
+            // a scene drawn under a match's loading screen: every texture's smallest size
+            if crate::texture_pool::asked(thread) == crate::texture_pool::Asked::Smallest {
+                streaming::seen_from_afar(ctx);
+            }
+            Flow::Continue
+        }
         Frame::Held => Flow::Exit(TextureStreamingOnLaunchExit::Held),
     }
 }
@@ -127,10 +133,19 @@ fn step(last: Option<Launched>, event: Event) -> (Option<Launched>, Frame) {
 
 /// update_streaming_data's start: the whole function on a frame that launches the streaming
 /// worker, the records' one reader; on another frame nothing (the next launch's update rewrites
-/// every record from its proxy first).
+/// every record from its proxy first). A match that starts is streamed for more places than the
+/// frame's eye (patch 499): each object at its distance from the nearest.
 pub fn on_update(ctx: &mut Context<'_>) -> Flow<TextureStreamingOnUpdateExit> {
     if let streaming::Turn::Launch = streaming::turn(ctx) {
-        streaming::update_streaming_data(ctx, record);
+        match crate::match_start::views(ctx.thread(), streaming::updated_scene(ctx)) {
+            None => streaming::update_streaming_data(ctx, record),
+            Some(views) => streaming::update_streaming_data(ctx, |proxy| {
+                let made = record(proxy);
+                let [x, y, z, radius] = made.sphere;
+                let [x, y, z] = views.from_camera([x, y, z]);
+                Record { sphere: [x, y, z, radius], ..made }
+            }),
+        }
     }
     Flow::Exit(TextureStreamingOnUpdateExit::Returned)
 }

@@ -1,0 +1,36 @@
+#include "common.h"
+#include "gbuffer.h"
+
+uniform float4x4	world_to_shadow;
+
+Texture2D	t_rain_drop;
+Texture2D	t_rain_shadow_map;
+
+struct v2p_rain_drops
+{
+	float4	hpos			: SV_Position;
+	float4	color			: TEXCOORD0;
+	float3	world_position	: TEXCOORD1;
+	float2	tc				: TEXCOORD2;
+};
+
+float4 main( v2p_rain_drops I ) : SV_Target
+{
+	float4	shadow_position	= mul( world_to_shadow, float4( I.world_position, 1.0f));
+
+	shadow_position.xyz		/= shadow_position.w;
+
+	float	shadow			= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_position.xy, shadow_position.z + 0.001f);
+	shadow					+= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_position.xy + float2( -1.0f, -1.0f)/256.0f, shadow_position.z + 0.001f);
+	shadow					+= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_position.xy + float2(  1.0f, -1.0f)/256.0f, shadow_position.z + 0.001f);
+	shadow					+= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_position.xy + float2( -1.0f,  1.0f)/256.0f, shadow_position.z + 0.001f);
+	shadow					*= 0.25f;
+
+	if ( shadow_position.x < 0 || shadow_position.y < 0 || shadow_position.x > 1 || shadow_position.y > 1 )
+		shadow				= 0;
+
+	float4	drop			= t_rain_drop.Sample( s_linear, I.tc);
+	drop.w					*= shadow;
+
+	return	drop*I.color;
+}

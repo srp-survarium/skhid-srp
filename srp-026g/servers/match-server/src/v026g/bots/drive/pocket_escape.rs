@@ -27,7 +27,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             &tactics.escapes,
             escape::Body {
                 place: bot.place,
-                team: me.team,
+                side: me.side,
                 feet: me.feet,
                 may_jump: bot.hits.hurt.may_jump(time),
                 grounded: bot.reckoning.footing == super::super::motor::Footing::Ground,

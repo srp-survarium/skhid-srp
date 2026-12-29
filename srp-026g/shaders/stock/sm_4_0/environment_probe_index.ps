@@ -1,0 +1,11 @@
+// 0.26g: the probe's index into the probes' index target, /255
+#include "common_functions.h"
+#include "light_ps_helper.h"
+#include "point_light.h"
+
+uniform int		probe_index;
+
+float4 main( pixel_shader_input input ) : SV_Target
+{
+	return	(float)probe_index/255.0f;
+}

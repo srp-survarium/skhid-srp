@@ -219,7 +219,7 @@ impl RouteTopic for Turns {
         let place = at.place;
         let alive = at.body.alive;
         let fell = at.fall.is_some_and(|fall| !fall.planned);
-        let team = usize::from(run.teams[place].unwrap_or(0).min(1));
+        let team = run.crews[place].unwrap_or(0);
         if fell {
             self.falls[team][usize::from(Kinematics::sprints(at.body.keys))] += 1;
         }

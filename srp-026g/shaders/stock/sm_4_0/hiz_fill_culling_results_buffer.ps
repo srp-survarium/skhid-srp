@@ -1,0 +1,110 @@
+#include "common.h"
+
+uniform float4		rasterize_size;
+uniform float3x4	prev_V;
+uniform float4x4	prev_VP;
+uniform float4x4	prev_P;
+
+uniform sampler		s_hiz_oc;
+
+Texture2D	hiz_depth_texture;
+
+struct	v2p_hiz_culling
+{
+	float4	hpos	: SV_Position;
+	float4	sphere	: TEXCOORD0;
+};
+
+float2	project	( float3 position )
+{
+	float4	projected	= mul( prev_VP, float4( position, 1.f));
+	return	projected.xy/projected.w*float2( 0.5f, -0.5f) + 0.5f;
+}
+
+float	sample_depth	( float2 uv, int level )
+{
+	if ( level < 7)
+		return	hiz_depth_texture.SampleLevel( s_accumulator, uv, level).x;
+
+	return	hiz_depth_texture.SampleLevel( s_hiz_oc, uv, level).x;
+}
+
+bool	grid_visible	( float2 uv0, float2 uv1, float2 uv3, int mip_level, float nearest )
+{
+	int		level		= mip_level - 2;
+	float	dx			= abs( uv1.x - uv0.x)*0.25f;
+	float	dy			= abs( uv3.y - uv1.y)*0.25f;
+	for ( int j = 0; j < 4; ++j)
+	{
+		for ( int i = 0; i < 4; ++i)
+		{
+			float2	uv_00	= uv0 + float2( i*dx, j*dy);
+			float2	uv_10	= uv0 + float2( i*dx + dx, j*dy);
+			float2	uv_01	= uv0 + float2( i*dx, j*dy + dy);
+			float2	uv_11	= uv0 + float2( i*dx + dx, j*dy + dy);
+			float	depth0	= sample_depth( uv_00, level);
+			float	depth1	= sample_depth( uv_10, level);
+			float	depth2	= sample_depth( uv_01, level);
+			float	depth3	= sample_depth( uv_11, level);
+			if ( max( max( depth0, depth1), max( depth2, depth3)) >= nearest)
+				return	true;
+		}
+	}
+	return	false;
+}
+
+float4 	main	( v2p_hiz_culling I ) : SV_TARGET
+{
+	float3	center			= I.sphere.xyz;
+	float	radius			= I.sphere.w;
+
+	float3	view_center		= mul( prev_V, float4( center, 1.f));
+
+	if ( mul( prev_P, float4( view_center, 1.f)).z < 0.f)
+		return	1.f;
+
+	float3	to_eye			= eye_position - center;
+	float	distance		= length( to_eye);
+
+	float3	up				= prev_V[1].xyz;
+	float3	right			= cross( to_eye, up);
+	right					= right*rsqrt( dot( right, right));
+
+	float	extent			= distance*tan( asin( radius/distance));
+
+	float3	top				= up*extent + center;
+	float3	corner0			= top - right*extent;
+	float3	corner1			= top + right*extent;
+
+	float2	uv0				= project( corner0);
+	float2	uv1				= project( corner1);
+
+	float	size			= length( uv0 - uv1)*max( rasterize_size.x, rasterize_size.y);
+	float	mip				= min( max( ceil( log2( size)), 0.f), 10.f);
+	int		mip_level		= (int)mip;
+
+	if ( mip_level > 8)
+		return	1.f;
+
+	float3	bottom			= -up*extent + center;
+	float3	corner2			= bottom - right*extent;
+	float3	corner3			= bottom + right*extent;
+
+	float2	uv3				= project( corner3);
+
+	float	nearest			= view_center.z - view_center.z*rsqrt( dot( view_center, view_center))*radius;
+
+	if ( mip_level > 3)
+		return	grid_visible( uv0, uv1, uv3, mip_level, nearest);
+	else
+	{
+		float2	uv2			= project( corner2);
+
+		float	depth0		= hiz_depth_texture.SampleLevel( s_accumulator, uv0, mip).x;
+		float	depth1		= hiz_depth_texture.SampleLevel( s_accumulator, uv1, mip).x;
+		float	depth2		= hiz_depth_texture.SampleLevel( s_accumulator, uv2, mip).x;
+		float	depth3		= hiz_depth_texture.SampleLevel( s_accumulator, uv3, mip).x;
+
+		return	max( max( depth0, depth1), max( depth2, depth3)) >= nearest;
+	}
+}

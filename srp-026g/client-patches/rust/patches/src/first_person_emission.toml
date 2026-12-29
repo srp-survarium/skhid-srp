@@ -12,6 +12,13 @@ source = "first_person_emission_026g.asm"
 symbol = "emission_surface"
 limit = 64
 
+# of a frame the temporal resolve draws: one-layer glass apart from the rest
+[[hook]]
+site = "emission.material"
+source = "first_person_emission_026g.asm"
+symbol = "emission_material"
+limit = 64
+
 [[hook]]
 site = "emission.first_person"
 handler = "on_first_person"

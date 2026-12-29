@@ -275,7 +275,7 @@ impl SightCounts {
         let target = body.target.filter(|_| body.alive);
         if let (Some(was), None) = (self.target_was[place], target)
             && body.alive
-            && let Some(him) = enemy_of(game, place, body.team, was)
+            && let Some(him) = enemy_of(game, place, body.side, was)
         {
             let cause = if body.feet.distance_xz(him.feet) > self.range_m {
                 1
@@ -299,7 +299,7 @@ impl SightCounts {
         let Some((target, him)) = body
             .target
             .filter(|_| body.alive)
-            .and_then(|t| enemy_of(game, place, body.team, t).map(|him| (t, him)))
+            .and_then(|t| enemy_of(game, place, body.side, t).map(|him| (t, him)))
         else {
             return;
         };

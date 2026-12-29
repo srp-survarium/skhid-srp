@@ -98,8 +98,12 @@ pub fn clear_foot_room(ctx: &Context<'_>, constructor: Constructor) {
         }
     };
     if let Some(proxy) = proxy {
-        // SAFETY: tail padding is ours. Zero means use the native position.
-        unsafe { proxy.foot_room().write(0) };
+        // SAFETY: tail padding is ours. Zero means use the native position, and the native pitch: the proxies come from a
+        // pool, so a loop's pitch would stay for the next sound that takes its block.
+        unsafe {
+            proxy.foot_room().write(0);
+            proxy.pitch_byte().write(0);
+        }
     }
 }
 

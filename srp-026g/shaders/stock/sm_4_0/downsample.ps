@@ -1,0 +1,21 @@
+#include "common.h"
+#include "luminance.h"
+
+uniform float4 downsample_parameters;
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+float4 main( vertex_output_struct input ) : SV_TARGET
+{
+	float4	uv		= input.uv.xyxy + downsample_parameters;
+	float4	color	= t_base.SampleLevel( s_accumulator, uv.xy, 0)
+					+ t_base.SampleLevel( s_accumulator, uv.zw, 0)
+					+ t_base.SampleLevel( s_accumulator, uv.xw, 0)
+					+ t_base.SampleLevel( s_accumulator, uv.zy, 0);
+
+	return	color*0.25f;
+}

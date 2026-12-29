@@ -1,0 +1,36 @@
+// 0.26g: the ambient occlusion and the height-based ambient multiplied into the ambient diffuse
+// (renderer-026g.md 5.5)
+/*	$DEFINES$:
+		CONFIG_LOD_INDEX,		// 0.26g: 1 with the height-based ambient (scene_view+298h)
+*/
+#include "common.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+
+uniform float4	hba_parameters;		// x the low height, y the high one, z the exponent
+uniform float4	hba_low_color;
+uniform float4	hba_high_color;
+uniform float3	s_eye_ray_corner;
+
+Texture2D		t_ssao_accumulator;
+
+struct v2p_apply_ssao
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float4 main	( v2p_apply_ssao I ) : SV_Target
+{
+#if CONFIG_LOD_INDEX
+	float3	eye_ray;
+	eye_ray.xy			= s_eye_ray_corner.xy*( 1.0f - I.tc*2.0f )/s_eye_ray_corner.z;
+	eye_ray.z			= 1.0f;
+	float3 position		= eye_ray*t_position.SampleLevel( s_position, I.tc, 0 ).x;
+	float height		= mul( m_V2W, float4( position, 1.0f ) ).y;
+	float3 ambient		= lerp( hba_low_color.xyz, hba_high_color.xyz, pow( saturate( ( height - hba_parameters.x )/( hba_parameters.y - hba_parameters.x ) ), hba_parameters.z ) );
+	return				float4( ambient*t_ssao_accumulator.SampleLevel( s_linear, I.tc, 0 ).x, 1.0f );
+#else // #if CONFIG_LOD_INDEX
+	return				float4( t_ssao_accumulator.SampleLevel( s_linear, I.tc, 0 ).xxx, 1.0f );
+#endif // #if CONFIG_LOD_INDEX
+}

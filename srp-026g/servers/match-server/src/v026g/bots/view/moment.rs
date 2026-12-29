@@ -4,9 +4,11 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::Place;
+use super::{ArtefactOnMap, HuntShown, LoneShown, Place, PlayNow, PutRule, RoundClock, RoundShown};
+use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
-use super::super::objective::{Mode, ObjectiveMap};
+use super::super::objective::{Mode, ModeRules, ObjectiveMap};
+use super::super::side::{Side, Team};
 use super::super::smoke::Clouds;
 
 /// Where the game's bullet starts, over the feet, metres: the player's head
@@ -110,7 +112,7 @@ pub(crate) enum BatteryState {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PlaceView {
     pub(crate) place: Place,
-    pub(crate) team: u8,
+    pub(crate) side: Side,
     pub(crate) bot: bool,
     /// Entered and not left.
     pub(crate) present: bool,
@@ -130,8 +132,8 @@ pub(crate) struct PlaceView {
     pub(crate) kills: u32,
     pub(crate) deaths: u32,
     pub(crate) streak: u32,
-    /// The number of a battery it carries.
-    pub(crate) carrying: Option<usize>,
+    /// What it has taken up.
+    pub(crate) carried: Carried,
     /// The time of the world (or input) the body was last put right by.
     pub(crate) seen_at: u32,
     /// For a player: how late his inputs reach the server, ms (a running
@@ -294,9 +296,128 @@ impl StationsInPlay {
 pub(crate) struct ContainerView {
     pub(crate) id: u8,
     /// The team it belongs to.
-    pub(crate) team: u8,
+    pub(crate) team: Team,
     pub(crate) at: Vec3,
     pub(crate) batteries: usize,
+}
+
+impl ContainerView {
+    /// Whether it is `side`'s. A lone side has none.
+    pub(crate) fn is_of(&self, side: Side) -> bool {
+        Side::Team(self.team) == side
+    }
+}
+
+/// What the score display shows (`HUD-LEDGER.md`, `ScoreBar`), kept up by the tracker from the worlds' word. Each place's own
+/// kills are its [`PlaceView::kills`] (the Tab list), in every match.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Standing {
+    /// Two teams, by [`Team::index`]: each one's points (the batteries home, the tickets left in Team Deathmatch, Research's
+    /// whole points), and whether its dead may still respawn (Team Deathmatch clears a team's when its tickets are out).
+    Teams { points: [u32; 2], can_respawn: [bool; 2] },
+    /// Every player alone: the score bar shows no team, the Tab list and the minimap show the lone rule's own.
+    Lone(LoneShown),
+}
+
+/// A team's points and its enemy's, as the score bar shows them to it ([`Standing::points`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct TeamPoints {
+    pub(crate) ours: u32,
+    pub(crate) theirs: u32,
+}
+
+impl TeamPoints {
+    /// Ours less theirs.
+    pub(crate) fn gap(self) -> f32 {
+        self.ours as f32 - self.theirs as f32
+    }
+}
+
+impl Standing {
+    /// The standing of a match by `rules` with `places` places before any world: two teams level, both may respawn; every
+    /// player alone, nobody ahead.
+    pub(crate) fn start(rules: &ModeRules, places: usize) -> Self {
+        match *rules {
+            ModeRules::Teams { .. } => Self::Teams { points: [0, 0], can_respawn: [true, true] },
+            ModeRules::Lone { goal, .. } => Self::Lone(LoneShown::start(goal, places)),
+        }
+    }
+
+    /// A world's word on the score: by team as the world keeps it (`WorldFacts::points`, `WorldFacts::can_respawn`), or what a lone
+    /// rule shows (`WorldFacts::lone`). Where it says nothing, its last word stands; the other shape's word means nothing.
+    pub(crate) fn read(&mut self, points: Option<[u32; 2]>, can_respawn: Option<[bool; 2]>, lone: Option<LoneShown>) {
+        match self {
+            Self::Teams { points: kept, can_respawn: kept_respawn } => {
+                if let Some(points) = points {
+                    *kept = points;
+                }
+                if let Some(can_respawn) = can_respawn {
+                    *kept_respawn = can_respawn;
+                }
+            }
+            Self::Lone(kept) => {
+                if let Some(shown) = lone {
+                    *kept = shown;
+                }
+            }
+        }
+    }
+
+    /// `side`'s points and its one enemy's; none for a lone side, which has no one enemy to be ahead of or behind.
+    pub(crate) fn points(&self, side: Side) -> Option<TeamPoints> {
+        match (self, side) {
+            (Self::Teams { points, .. }, Side::Team(team)) => {
+                Some(TeamPoints { ours: points[team.index()], theirs: points[team.other().index()] })
+            }
+            (Self::Lone(_), Side::Lone(_)) => None,
+            (Self::Teams { .. }, Side::Lone(_)) | (Self::Lone(_), Side::Team(_)) => self.other_shape(side),
+        }
+    }
+
+    /// Whether `side`'s dead may still respawn, as the score shows it: a team's until Team Deathmatch's tickets are out; a lone
+    /// side's always (no lone rule ends a life for good).
+    pub(crate) fn may_respawn(&self, side: Side) -> bool {
+        match (self, side) {
+            (Self::Teams { can_respawn, .. }, Side::Team(team)) => can_respawn[team.index()],
+            (Self::Lone(_), Side::Lone(_)) => true,
+            (Self::Teams { .. }, Side::Lone(_)) | (Self::Lone(_), Side::Team(_)) => self.other_shape(side),
+        }
+    }
+
+    /// Whether `place` holds what its lone rule is won with, as the HUD shows everyone: Catch the Artifact's artefact
+    /// ([`ArtefactOnMap::carrier`]), Arms Race's battery ([`LoneShown::battery_in_hands`]). Nobody in the plain free-for-all, nor in
+    /// a team mode, whose carriers are [`PlaceView::carried`]'s.
+    pub(crate) fn holds_the_prize(&self, place: Place) -> bool {
+        match self {
+            Self::Teams { .. } | Self::Lone(LoneShown::Kills { .. }) => false,
+            Self::Lone(LoneShown::Catch { artefact, .. }) => artefact.and_then(ArtefactOnMap::carrier) == Some(place),
+            Self::Lone(shown @ LoneShown::Race { .. }) => shown.battery_in_hands(place),
+        }
+    }
+
+    /// A side of the other shape than the match's: the mode and every side are made from the same map's `Sides`, so this is
+    /// an error of the match's setup, and it stops the match.
+    pub(crate) fn other_shape(&self, side: Side) -> ! {
+        panic!("{side} came to the standing of a match of the other shape: {self:?}")
+    }
+}
+
+/// The tests' score by team, as the worlds would give it.
+#[cfg(test)]
+impl Standing {
+    pub(crate) fn set_points(&mut self, by_team: [u32; 2]) {
+        match self {
+            Self::Teams { points, .. } => *points = by_team,
+            Self::Lone(_) => panic!("a lone match has no team points"),
+        }
+    }
+
+    pub(crate) fn set_can_respawn(&mut self, by_team: [bool; 2]) {
+        match self {
+            Self::Teams { can_respawn, .. } => *can_respawn = by_team,
+            Self::Lone(_) => panic!("a lone match has no team respawns"),
+        }
+    }
 }
 
 /// The match at one moment.
@@ -307,8 +428,8 @@ pub(crate) struct MatchView {
     /// Seconds left in play; the whole play time.
     pub(crate) time_left_s: f32,
     pub(crate) total_s: f32,
-    /// Batteries home, or tickets in Team Deathmatch, by team.
-    pub(crate) points: [u32; 2],
+    /// What the score display shows.
+    pub(crate) standing: Standing,
     pub(crate) places: Vec<PlaceView>,
     pub(crate) batteries: Vec<BatteryState>,
     /// By battery number: the HUD masks that came with the batteries
@@ -321,13 +442,13 @@ pub(crate) struct MatchView {
     pub(crate) deaths: Vec<Death>,
     /// The time of the newest world.
     pub(crate) world_time: u32,
-    /// Whether each team may still respawn.
-    pub(crate) can_respawn: [bool; 2],
     /// Timed batteries: what the HUD and the messages show of the rule; `None` before the rule started.
     pub(crate) battery_clock: Option<BatteryClock>,
     /// Research: what the HUD shows of the units, the same for both teams but for each team's own roster
     /// ([`super::UnitsShown`]); `None` outside Research or before a world said.
     pub(crate) research: Option<super::UnitsShown>,
+    /// Artifact Hunt: the map's numbers, its round and its artefact as both teams' screens show them; `None` in another mode.
+    pub(crate) hunt: Option<HuntShown>,
     /// Timed batteries: the stations in play (the minimap); `None` when the server could not draw them (map data older
     /// than version 9), so every station may be.
     pub(crate) stations_in_play: Option<StationsInPlay>,
@@ -349,20 +470,70 @@ impl MatchView {
         self.mode.objective()
     }
 
-    /// The living players of `team` (or not of it).
-    pub(crate) fn team(&self, team: u8) -> impl Iterator<Item = &PlaceView> {
-        self.places
-            .iter()
-            .filter(move |p| p.present && p.alive && p.team == team)
+    /// What puts the mode's artefact into `team`'s base, which the maps show; none in a mode that brings it to no base.
+    pub(crate) fn put_by(&self, team: Team) -> Option<PutRule> {
+        self.hunt.map(|hunt| hunt.map.put_by(team))
     }
 
-    pub(crate) fn enemies_of(&self, team: u8) -> impl Iterator<Item = &PlaceView> {
-        self.places
-            .iter()
-            .filter(move |p| p.present && p.alive && p.team != team)
+    /// The places where Artifact Hunt's artefact appears; none in another mode.
+    pub(crate) fn hunt_places(&self) -> Vec<Vec3> {
+        self.hunt.map_or_else(Vec::new, |hunt| hunt.map.take_rule().places())
     }
 
-    pub(crate) fn container_of(&self, team: u8) -> Option<&ContainerView> {
+    /// The mode's artefact while everyone's maps show it: Catch the Artifact's or Artifact Hunt's. None in a mode without one, and while
+    /// it is on no map.
+    pub(crate) fn artefact(&self) -> Option<ArtefactOnMap> {
+        match self.standing {
+            Standing::Lone(LoneShown::Catch { artefact, .. }) => artefact,
+            Standing::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) => None,
+            Standing::Teams { .. } => self.hunt.and_then(|hunt| hunt.round.artefact()),
+        }
+    }
+
+    /// Whether the games take the players' input at this moment ([`PlayNow`]). `match_runs`: the game's time rule runs
+    /// ([`super::Clock::match_runs`]).
+    pub(crate) fn play_now(&self, match_runs: bool) -> PlayNow {
+        super::rounds::play_now(match_runs, self.hunt.as_ref().map(|hunt| &hunt.round), self.clock)
+    }
+
+    /// Whether the players are held at `step`, match ms ([`RoundShown::held_at`]). A bot's input is asked about for the step it is made for,
+    /// which lies ahead of the view's moment: one made just before a fade is for a step inside it.
+    pub(crate) fn held_at(&self, step: u32) -> bool {
+        self.hunt.is_some_and(|hunt| hunt.round.held_at(step))
+    }
+
+    /// Whether who falls now, or in the round this countdown counts to, is out for good: sudden death's rule, in a mode of rounds.
+    pub(crate) fn sudden_death(&self) -> bool {
+        self.hunt.is_some_and(|hunt| hunt.round.sudden_death_left_ms(self.clock).is_some())
+    }
+
+    /// The clock of the round that is played; none before the first, between two and after the last, and in a mode without rounds.
+    pub(crate) fn round_clock(&self) -> Option<RoundClock> {
+        match self.hunt?.round {
+            RoundShown::Play { clock, .. } => Some(clock),
+            RoundShown::NotBegun | RoundShown::Restart(_) | RoundShown::Over => None,
+        }
+    }
+
+    /// Who has the mode's artefact ([`Self::artefact`]), if anyone.
+    pub(crate) fn artefact_carrier(&self) -> Option<Place> {
+        self.artefact().and_then(ArtefactOnMap::carrier)
+    }
+
+    /// The living players of `side` ([`Self::enemies_of`]: not of it).
+    pub(crate) fn team(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
+        self.places
+            .iter()
+            .filter(move |p| p.present && p.alive && p.side == side)
+    }
+
+    pub(crate) fn enemies_of(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
+        self.places
+            .iter()
+            .filter(move |p| p.present && p.alive && p.side != side)
+    }
+
+    pub(crate) fn container_of(&self, team: Team) -> Option<&ContainerView> {
         self.containers.iter().find(|c| c.team == team)
     }
 }

@@ -7,7 +7,7 @@ use super::tick::{Reckoned, TickCtx};
 impl TickCtx<'_> {
     /// What the bot does this tick; the motor rests when nothing drives it.
     pub(super) fn drive(&mut self, bot: &mut Bot, time: u32, reckoned: &Reckoned) -> Decision {
-        let Self { team, tuning, clock, view, .. } = *self;
+        let Self { tuning, play, view, .. } = *self;
         let Reckoned { estimate, me, .. } = *reckoned;
         let searching = &mut *self.searching;
         let press = &mut *self.press;
@@ -26,7 +26,8 @@ impl TickCtx<'_> {
                 bot.motor.rest();
                 scripted
             }
-            (None, Some(at), Some(me), Some(tactics)) if clock.playing => {
+            // The input is for the step `time`, ahead of the poll's moment.
+            (None, Some(at), Some(me), Some(tactics)) if bot.may_act(play) && !view.held_at(time) => {
                 // The base pitch: `drive_tick` adds the kick.
                 let me = PlaceView {
                     feet: at.feet,
@@ -47,8 +48,8 @@ impl TickCtx<'_> {
                     let drive_span = super::super::bench_cpu::Span::begin();
                     // [bot traps] A goal the drive's own search failed to reach to the end this tick goes on cool-down.
                     path::mark_ends();
-                    let team_state = &mut self.teams[usize::from(team)];
-                    let mut shared = DriveShared { searching, press, lanes: &mut team_state.features.lanes };
+                    let team_state = &mut *self.state;
+                    let mut shared = DriveShared { searching, crew: team_state.crew, press, lanes: &mut team_state.features.lanes };
                     let tick = DriveTick { me: &me, tactics, tuning, time };
                     let decision = drive_tick(bot, tick, view, &mut shared, &team_state.knowledge.orders.threat);
                     unreachable::after_drive(bot, &me, tactics, path::end_since_mark(), time);

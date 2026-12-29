@@ -35,16 +35,21 @@ pub(crate) enum HumanPlay {
     /// [Research, design 5.6] A bot the plays take for a human that takes Capture whenever it is a candidate (every unit
     /// not ours: the team's plan is the bots'), as a human going for a unit of his own choice.
     Capture,
+    /// Artifact Hunt: the man who carries the artefact home. A bot the plays take for a human that goes for the artefact whenever that is a
+    /// candidate and then brings it, by the camper's human tuning at every level of the bots ([`human_tuning`]): what he comes to against
+    /// two levels is the bots' doing. `scripts/bot-bench/hunt_read.py` holds how he carries to how the people of the recorded matches did.
+    Carrier,
 }
 
 impl HumanPlay {
-    /// Unset: [`Self::Bot`]; `hunter`; `capture`; anything else is refused.
+    /// Unset: [`Self::Bot`]; `hunter`; `capture`; `carrier`; anything else is refused.
     pub(crate) fn parse(value: Option<&str>) -> Result<Self, String> {
         match value {
             None | Some("bot") => Ok(Self::Bot),
             Some("hunter") => Ok(Self::Hunter),
             Some("capture") => Ok(Self::Capture),
-            Some(other) => Err(format!("SRP_BENCH_HUMAN_PLAY={other:?}: bot, hunter or capture")),
+            Some("carrier") => Ok(Self::Carrier),
+            Some(other) => Err(format!("SRP_BENCH_HUMAN_PLAY={other:?}: bot, hunter, capture or carrier")),
         }
     }
 
@@ -164,40 +169,44 @@ pub(crate) struct Hunt {
     pub(crate) playing: u32,
 }
 
+/// Whether he is in a fight: his reflex on a target he sees.
+pub(crate) fn in_fight(bot: &Bot) -> bool {
+    let sees = |who| bot.memory.tracks().iter().any(|t| t.who == who && t.sight_since.is_some());
+    bot.reflex.target().is_some_and(sees)
+}
+
+/// How he goes at an enemy he knows of at `at`, `far_m` off.
+fn go_at(at: Vec3, far_m: f32) -> Intent {
+    let go = Intent { go: Go::To { at, within_m: HUNT_STOP_M }, ..Intent::stay() };
+    if far_m <= HUNT_WALK_M {
+        Intent { pace: Pace::Walk, look: Look::At(at), hold: go.hold | key::AIM, ..go }
+    } else {
+        Intent { pace: Pace::Run, look: Look::Path, ..go }
+    }
+}
+
 impl Hunt {
     /// His think: true when it set his intent (hunting), false when his play and reflex go on (a fight, no enemy known).
     pub(crate) fn drive(&mut self, due: &Due, bot: &mut Bot) -> bool {
         let Due { me, now, .. } = *due;
-        let tracks = bot.memory.tracks();
-        let in_fight = bot
-            .reflex
-            .target()
-            .is_some_and(|target| tracks.iter().any(|t| t.who == target && t.sight_since.is_some()));
-        if in_fight {
+        if in_fight(bot) {
             self.fighting += 1;
             bot.control = Driver::Own;
             return false;
         }
-        let Some(at) = nearest_known(tracks, me.feet, now) else {
+        let Some(at) = nearest_known(bot.memory.tracks(), me.feet, now) else {
             self.playing += 1;
             bot.control = Driver::Own;
             return false;
         };
-        let near = at.distance_xz(me.feet) <= HUNT_WALK_M;
+        let far_m = at.distance_xz(me.feet);
         bot.control = Driver::BenchCamper;
-        let mut intent = Intent {
-            go: Go::To { at, within_m: HUNT_STOP_M },
-            pace: if near { Pace::Walk } else { Pace::Run },
-            look: if near { Look::At(at) } else { Look::Path },
-            ..Intent::stay()
-        };
-        if near {
-            intent.hold |= key::AIM;
+        if far_m <= HUNT_WALK_M {
             self.sights_up += 1;
         } else {
             self.running += 1;
         }
-        bot.set_intent(intent);
+        bot.set_intent(go_at(at, far_m));
         true
     }
 
@@ -219,6 +228,7 @@ mod tests {
         assert_eq!(HumanPlay::parse(Some("bot")), Ok(HumanPlay::Bot));
         assert_eq!(HumanPlay::parse(Some("hunter")), Ok(HumanPlay::Hunter));
         assert_eq!(HumanPlay::parse(Some("capture")), Ok(HumanPlay::Capture));
+        assert_eq!(HumanPlay::parse(Some("carrier")), Ok(HumanPlay::Carrier));
         assert!(HumanPlay::parse(Some("owner")).is_err());
         assert_eq!(HunterAim::parse(None).unwrap().error_deg, HUNTER_AIM.error_deg);
         assert_eq!(HunterAim::parse(Some("0.5,0.4,0,1,0.1,0.5,100")).unwrap().reaction_ms, 100.0);

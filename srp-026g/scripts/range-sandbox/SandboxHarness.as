@@ -410,6 +410,7 @@ package
                require(window.sandbox.round == ROUND_A && window.sandboxPanel.visible,"the round is " + window.sandbox.round + ", the strip shown " + window.sandboxPanel.visible);
                require(String(window.btnAccept.label) == "Close","the footer button says " + window.btnAccept.label);
                require(!window.rangeStrip.visible,"the sandbox shows the owned workshop's range button too");
+               require(!window.deskTake.visible,"the desk's Take shown in the lobby's sandbox");
                require(!window.secondSightSlot.visible,"a rifle without second sights shows its slot");
                // the list: every attachment that fits, owned ones once, the locked grip too, no price
                var listed:Array = rows().map(function(r:*, i:int, a:Array):String
@@ -725,9 +726,24 @@ package
          list.dispatchEvent(new EventType(EventType.ITEM_CLICK,false,true,index,-1,-1,list.getRendererAt(index,0),item));
       }
 
+      // The size the lobby draws the two windows at that the desk borrows: the list's frame, and
+      // the workshop's column of an owned rifle.
+      private function borrowedSizes(when:String) : String
+      {
+         openStock(-1);
+         var sizes:String = "list " + inventory.background.getBounds(lobby) + ", workshop's scale " + window.container.scaleX + " " + window.container.scaleY;
+         window.closePopup();
+         trace("SANDBOX " + when + ": " + sizes);
+         return sizes;
+      }
+
       private function checkDesk() : void
       {
+         openStock(-1);
+         var stockFoot:String = foot();
+         window.closePopup();
          var desk:Object = D("survarium.range.DeskMode");
+         var sizes:String = borrowedSizes("before the desk");
          var start:int = calls().length;
          var held:Object = {};
          held[7] = inventory.listedByDictId(MAGAZINE);
@@ -768,9 +784,29 @@ package
          start = calls().length;
          click(window.sandboxPanel.goButton);
          require(since(start) == "srp_desk_pick " + AK74 + " 0 0 " + GRIP_LOCKED + " 0 0 1 " + ROUND_B,"the desk took [" + since(start) + "]");
+         // the column's own Take over Back: the same order, clear of the slots and inside the frame
+         window.deskTake.validateNow();
+         window.btnAccept.validateNow();
+         var take:* = window.deskTake.getBounds(window.container);
+         var back:* = window.btnAccept.getBounds(window.container);
+         var frame:* = window.container.background.getBounds(window.container);
+         trace("SANDBOX desk column: frame " + frame + ", Take " + take + ", Back " + back);
+         require(window.deskTake.visible && window.deskTake.enabled && window.deskTake.label == english["st_srp_desk_take_short"] && window.btnAccept.label == english["st_srp_rooms_back"],"the column's buttons say " + window.deskTake.label + ", " + window.btnAccept.label);
+         require(take.bottom <= back.top && take.left == back.left && take.width == back.width && back.bottom <= frame.bottom,"Take " + take + " is not right above Back " + back + " in " + frame);
+         var shown:Array = [window.camoSlot,window.muzzleSlot,window.gripSlot].concat(window.partSlots).filter(function(slot:*, n:int, a:Array):Boolean
+         {
+            return slot.visible;
+         }).sortOn("y",Array.NUMERIC);
+         // LABEL_BOTTOM: a slot's label ends 136 under its place
+         require(shown[3].y + 136 <= take.top,"the fourth slot at " + shown[3].y + " reaches Take " + take);
+         start = calls().length;
+         click(window.deskTake);
+         require(since(start) == "srp_desk_pick " + AK74 + " 0 0 " + GRIP_LOCKED + " 0 0 1 " + ROUND_B,"the column's Take sent [" + since(start) + "]");
          desk.end(false);
          require(!desk.on && !window.visible && !window.sandbox && !inventory.visible,"the desk left a window behind");
          require(inventory.x == oldX && inventory.y == oldY && list.dataProvider == oldItems && list.getBounds(lobby).equals(oldRows),"the desk changed the lobby list");
+         var once:String = borrowedSizes("after the desk");
+         inventory.visible = false;
          start = calls().length;
          // Close over a shop row with the very same dictionary entry. Its lobby redraw
          // takes place before the desk releases the account guard.
@@ -793,10 +829,24 @@ package
          require(since(start).indexOf("srp_range_preview") < 0,"the desk reached the lobby bench");
          var returned:* = shopRowOf(PISTOL);
          require(returned.data == savedOffer && returned.lockedText.visible && returned.itemRenderer.labelCost.visible,"lost price or lock after returning to the lobby");
+         // Each visit gives the windows back at the lobby's size, the second one too.
+         var twice:String = borrowedSizes("after the desk again");
+         require(once == sizes && twice == sizes,"the desk left the lobby's windows at another size: " + once + ", then " + twice + ", not " + sizes);
          list.dataProvider = oldItems;
          list.validateNow();
          checkDoors("the desk");
+         // the workshop's own foot again: Confirm alone, where and as wide as it was
+         openStock(-1);
+         require(foot() == stockFoot && !window.deskTake.visible,"the workshop's foot after the desk: " + foot() + ", before " + stockFoot);
+         window.closePopup();
          trace("SANDBOX desk preview, selection, attachments, take, search, back and close");
+      }
+
+      // The window's frame and its footer button, as shown.
+      private function foot() : String
+      {
+         window.btnAccept.validateNow();
+         return window.container.background.getBounds(window.container) + " " + window.btnAccept.getBounds(window.container);
       }
 
       // The owned AK-74's workshop, as LobbyMenu.openModifierWindow opens it, on a page (-1 its own).

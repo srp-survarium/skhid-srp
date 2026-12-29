@@ -516,7 +516,12 @@ pub fn desk_items(builds: &[range_desk::Build]) -> Result<Vec<srp_validate::worl
             Ok(Item {
                 slot: WEAPON_1 as u8,
                 measure: Measure::Condition,
-                body: Body::Weapon(Shape { states: gun.states, chamber: gun.chamber, ammo: Ammo::Picked }),
+                body: Body::Weapon(Shape {
+                    states: gun.states,
+                    chamber: gun.chamber,
+                    mechanism: gun.mechanism,
+                    ammo: Ammo::Picked,
+                }),
             })
         })
         .collect()

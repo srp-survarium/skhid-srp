@@ -1,7 +1,8 @@
 //! The feel of a match for one player (`traces-20261028/an-top-player.md` §5, `an-gang-up.md`): the counters that tell whether the
 //! bots treat a star, or a human, as a live crowd does. Each is worked out the way the live census worked it out, so that a bench
 //! number can be set beside the live one. By team for the team's top bot, for the stand-in human (`SRP_BENCH_HUMAN`) and, for the
-//! rest of the bots, as the baseline they are compared with.
+//! rest of the bots, as the baseline they are compared with. Where every player is alone, a "team" below is the room's crew, or
+//! one of its two (`side::column_names`).
 //!
 //! - **top:** a team's top is whoever the bots' own rule names (`plays::pair_up::TopRule`, the one PairUp calls, with its default
 //!   numbers): kills + 2 x streak at least 8 and 3 over the team's next, read at the last tick (so a death does not hide that he was
@@ -32,6 +33,7 @@
 use super::*;
 use crate::v026g::bots::know::{CheatKind, Source};
 use crate::v026g::bots::plays::{PlayKind, TargetRef, pair_up};
+use crate::v026g::bots::side::column_names;
 
 /// Within this of the dead, m, an enemy is near.
 const NEAR_M: f32 = 30.0;
@@ -125,10 +127,10 @@ impl Aim {
 /// What a player is for these counters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Cat {
-    /// The top bot of team `n`.
-    Top(u8),
-    /// Any other bot of team `n`.
-    Rest(u8),
+    /// The top bot of a crew.
+    Top(Crew),
+    /// Any other bot of a crew.
+    Rest(Crew),
     /// The stand-in human.
     Human,
     /// The stand-in camper.
@@ -136,24 +138,32 @@ enum Cat {
 }
 
 impl Cat {
-    const ALL: [Cat; 6] = [Cat::Top(0), Cat::Top(1), Cat::Rest(0), Cat::Rest(1), Cat::Human, Cat::Camper];
+    const ALL: [Cat; 6] = [
+        Cat::Top(Crew::ALL[0]),
+        Cat::Top(Crew::ALL[1]),
+        Cat::Rest(Crew::ALL[0]),
+        Cat::Rest(Crew::ALL[1]),
+        Cat::Human,
+        Cat::Camper,
+    ];
 
     fn index(self) -> usize {
         match self {
-            Cat::Top(team) => usize::from(team & 1),
-            Cat::Rest(team) => 2 + usize::from(team & 1),
+            Cat::Top(crew) => crew.index(),
+            Cat::Rest(crew) => 2 + crew.index(),
             Cat::Human => 4,
             Cat::Camper => 5,
         }
     }
 
-    fn name(self) -> String {
-        match self {
-            Cat::Top(team) => format!("top of team {team}"),
-            Cat::Rest(team) => format!("other bots of team {team}"),
+    /// Its name in a match whose crews are `crews`, by their index; none for a crew the match has not.
+    fn name(self, crews: &[String]) -> Option<String> {
+        Some(match self {
+            Cat::Top(crew) => format!("top of {}", crews.get(crew.index())?),
+            Cat::Rest(crew) => format!("other bots of {}", crews.get(crew.index())?),
             Cat::Human => "the stand-in human".to_owned(),
             Cat::Camper => "the stand-in camper".to_owned(),
-        }
+        })
     }
 }
 
@@ -242,7 +252,7 @@ pub(super) struct Feel {
     camper: Option<Place>,
     groups: [Group; 6],
     life: Vec<Life>,
-    /// The top of each team at the last tick.
+    /// The top of each crew at the last tick.
     tops: [Option<Place>; 2],
     kills_seen: usize,
     /// By place: what the bot knows (none: not a bot).
@@ -273,32 +283,32 @@ impl Feel {
     }
 
     /// The groups a player is counted in.
-    fn members(&self, place: Place, team: u8) -> Members {
-        let top = (self.tops[usize::from(team & 1)] == Some(place)).then_some(Cat::Top(team));
+    fn members(&self, place: Place, crew: Crew) -> Members {
+        let top = (self.tops[crew.index()] == Some(place)).then_some(Cat::Top(crew));
         if self.human == Some(place) {
             Members { own: Cat::Human, also_top: top }
         } else if self.camper == Some(place) {
             Members { own: Cat::Camper, also_top: top }
         } else {
-            Members { own: top.unwrap_or(Cat::Rest(team)), also_top: None }
+            Members { own: top.unwrap_or(Cat::Rest(crew)), also_top: None }
         }
     }
 
-    /// The team's top by PairUp's own rule (`TopRule`, its default numbers) from the game's kills and streaks, every body of the team
+    /// The crew's top by PairUp's own rule (`TopRule`, its default numbers) from the game's kills and streaks, every body of the crew
     /// ranked, the stand-ins too.
-    pub(super) fn top_of(game: &Game, team: u8) -> Option<Place> {
-        let players = game.bodies.iter().enumerate().filter(|(_, body)| body.team == team).map(|(place, _)| {
+    pub(super) fn top_of(game: &Game, crew: Crew) -> Option<Place> {
+        let players = game.bodies.iter().enumerate().filter(|(_, body)| body.crew == crew).map(|(place, _)| {
             let (kills, _, streak) = game.stats.get(place).copied().unwrap_or_default();
             (place, kills, streak)
         });
         pair_up::TopRule::default_numbers().top(players)
     }
 
-    /// The enemies of `team` near `at` at record `idx` of the run, as a set of places.
-    fn near(run: &Run, game: &Game, team: u8, at: Vec3, idx: usize) -> u64 {
+    /// The enemies of `side` near `at` at record `idx` of the run, as a set of places.
+    fn near(run: &Run, game: &Game, side: Side, at: Vec3, idx: usize) -> u64 {
         let mut set = 0u64;
         for (place, body) in game.bodies.iter().enumerate().take(64) {
-            if body.team == team {
+            if body.side == side {
                 continue;
             }
             if let Some(rec) = run.recs.get(place).and_then(|recs| recs.get(idx))
@@ -314,17 +324,17 @@ impl Feel {
     /// [the smoke topic] Whether the death of `victim` at its last record is crowded by [`Self::deaths_tick`]'s rule (3 or more
     /// distinct enemies within 30 m at some sample of the 10 s before, within the life), and how many are near at the death.
     pub(super) fn crowded_at_death(run: &Run, game: &Game, victim: Place) -> Option<(bool, u32)> {
-        let team = game.bodies.get(victim)?.team;
+        let side = game.bodies.get(victim)?.side;
         let recs = run.recs.get(victim)?;
         let last = recs.len().checked_sub(1)?;
-        let now = Self::near(run, game, team, recs[last].feet, last);
+        let now = Self::near(run, game, side, recs[last].feet, last);
         let mut window = 0u64;
         for back in (0..=WINDOW_TICKS.min(last)).step_by(SAMPLE_TICKS) {
             let idx = last - back;
             if back > 0 && !recs[idx].alive {
                 break;
             }
-            window |= Self::near(run, game, team, recs[idx].feet, idx);
+            window |= Self::near(run, game, side, recs[idx].feet, idx);
         }
         Some((window.count_ones() >= CROWD, now.count_ones()))
     }
@@ -337,27 +347,27 @@ impl Feel {
             let Some(body) = game.bodies.get(victim) else {
                 continue;
             };
-            let team = body.team;
+            let (side, crew) = (body.side, body.crew);
             let Some(recs) = run.recs.get(victim) else {
                 continue;
             };
             let Some(last) = recs.len().checked_sub(1) else {
                 continue;
             };
-            let members = self.members(victim, team);
+            let members = self.members(victim, crew);
             let at = recs[last].feet;
-            let now = Self::near(run, game, team, at, last);
+            let now = Self::near(run, game, side, at, last);
             // The window is sampled as the live worlds are (every 1.25 s back from the death) and starts at the life's spawn.
             let life_ticks = (t.saturating_sub(self.spawned[victim]) / TICK_MS) as usize;
             let mut window = 0u64;
             for back in (0..=WINDOW_TICKS.min(life_ticks).min(last)).step_by(SAMPLE_TICKS) {
                 let idx = last - back;
-                window |= Self::near(run, game, team, recs[idx].feet, idx);
+                window |= Self::near(run, game, side, recs[idx].feet, idx);
             }
             let crowded = window.count_ones() >= CROWD;
             let mut shooters = 0u64;
             for &(hit_t, shooter, target) in run.hits.iter().rev().take_while(|&&(hit_t, ..)| t.saturating_sub(hit_t) <= SHOOTERS_MS) {
-                if target == victim && hit_t <= t && game.bodies.get(shooter).is_some_and(|b| b.team != team) {
+                if target == victim && hit_t <= t && game.bodies.get(shooter).is_some_and(|b| b.side != side) {
                     shooters |= 1 << shooter.min(63);
                 }
             }
@@ -381,7 +391,7 @@ impl Feel {
                 continue;
             };
             let idx = run.recs[place].len() - 1;
-            let members = self.members(place, body.team);
+            let members = self.members(place, body.crew);
             let state = match (self.life[place], rec.alive) {
                 (Life::Dead, true) => {
                     self.spawned[place] = tick;
@@ -403,7 +413,7 @@ impl Feel {
                     self.groups[cat.index()].alive_ticks += 1;
                 }
                 if let Life::Alive { spawned, began } = state
-                    && Self::near(run, game, body.team, rec.feet, idx) != 0
+                    && Self::near(run, game, body.side, rec.feet, idx) != 0
                 {
                     for cat in began.iter() {
                         self.groups[cat.index()].contact_ms.push(tick.saturating_sub(spawned));
@@ -447,38 +457,38 @@ impl Mind {
 impl Feel {
     /// Each tick: the subjects' aimed plays and crowded time, the arrivals within 30 m, and every living bot's density.
     fn subjects_tick(&mut self, run: &Run, game: &Game, tick: u32) {
-        let alive: Vec<(Place, u8, Vec3)> = (0..game.bodies.len())
+        let alive: Vec<(Place, Side, Vec3)> = (0..game.bodies.len())
             .filter_map(|place| {
                 let rec = run.recs.get(place).and_then(|recs| recs.last())?;
-                rec.alive.then_some((place, game.bodies[place].team, rec.feet))
+                rec.alive.then_some((place, game.bodies[place].side, rec.feet))
             })
             .collect();
-        for &(place, team, feet) in &alive {
+        for &(place, side, feet) in &alive {
             let (mates, enemies) = alive.iter().filter(|o| o.0 != place && o.2.distance_xz(feet) <= NEAR_M).fold((0, 0), |(m, e), o| {
-                if o.1 == team { (m + 1, e) } else { (m, e + 1) }
+                if o.1 == side { (m + 1, e) } else { (m, e + 1) }
             });
             let first = *self.first_tick.get_or_insert(tick);
             for (k, after) in [(0, true), (1, tick.saturating_sub(first) >= FIRST_MINUTE_MS)] {
                 if after {
-                    let density = &mut self.density[k][usize::from(team & 1)];
+                    let density = &mut self.density[k][game.column(place)];
                     *density = (density.0 + mates, density.1 + enemies, density.2 + 1);
                 }
             }
         }
         for place in 0..game.bodies.len() {
-            let Some(&(_, team, feet)) = alive.iter().find(|o| o.0 == place) else {
+            let Some(&(_, side, feet)) = alive.iter().find(|o| o.0 == place) else {
                 self.inside[place] = 0;
                 continue;
             };
-            let members = self.members(place, team);
+            let members = self.members(place, game.bodies[place].crew);
             if matches!(members.own, Cat::Rest(_)) {
                 continue;
             }
             let idx = run.recs[place].len() - 1;
-            let near = Self::near(run, game, team, feet, idx);
+            let near = Self::near(run, game, side, feet, idx);
             let aimed = alive
                 .iter()
-                .filter(|o| o.1 != team && self.minds[o.0].aim.is_some_and(|(_, t)| t == TargetRef::Place(place)))
+                .filter(|o| o.1 != side && self.minds[o.0].aim.is_some_and(|(_, t)| t == TargetRef::Place(place)))
                 .count();
             for cat in members.iter() {
                 let group = &mut self.groups[cat.index()];
@@ -555,15 +565,17 @@ impl Topic for Feel {
         self.lives_tick(run, game, game.tick);
         self.subjects_tick(run, game, game.tick);
         self.deaths_tick(run, game);
-        for team in 0..2u8 {
-            self.tops[usize::from(team)] = Self::top_of(game, team);
+        for crew in Crew::ALL {
+            self.tops[crew.index()] = Self::top_of(game, crew);
         }
     }
 
     fn parts(&mut self, _run: &Run, _game: &Game, _scale: &Scale, _shared: &Shared) -> Vec<(&'static str, Part)> {
         let mut json = serde_json::Map::new();
         let mut lines = vec!["owner-test feel (the live census's definitions; live in brackets)".to_owned()];
+        let crews = column_names();
         for cat in Cat::ALL {
+            let Some(name) = cat.name(&crews) else { continue };
             let g = &self.groups[cat.index()];
             let subject = !matches!(cat, Cat::Rest(_));
             let minutes = g.alive_ticks as f64 * f64::from(TICK_MS) / 60_000.0;
@@ -583,8 +595,7 @@ impl Topic for Feel {
             by_source.insert("none", a.no_track);
             let held: BTreeMap<&str, u32> = Via::ALL.iter().map(|via| via.name()).zip(a.held_10s).collect();
             lines.push(format!(
-                "{}: alive {minutes:.1} min, deaths {} = {per_min} a minute (live 1.19 top, 0.81 not), crowded {} = {share} % (live top 41-45, not 27-29), enemies within 30 m at death {} / distinct in 10 s {} (live 1.1), shooters in 5 s {} (3+ {shooters_3} %), spawn to first contact p25/median/p75 s {contact:?} over {} lives, {} lives with none (live 14-15 top, 17-18 not)",
-                cat.name(),
+                "{name}: alive {minutes:.1} min, deaths {} = {per_min} a minute (live 1.19 top, 0.81 not), crowded {} = {share} % (live top 41-45, not 27-29), enemies within 30 m at death {} / distinct in 10 s {} (live 1.1), shooters in 5 s {} (3+ {shooters_3} %), spawn to first contact p25/median/p75 s {contact:?} over {} lives, {} lives with none (live 14-15 top, 17-18 not)",
                 g.deaths,
                 g.crowded,
                 mean(g.near_at_death),
@@ -595,15 +606,14 @@ impl Topic for Feel {
             ));
             if subject {
                 lines.push(format!(
-                    "  gangup {}: plays aimed at him {aimed_mean} a tick, 3+ enemies near {alive_3plus} % of his alive time; {} arrivals: aimed at {by_aim:?}, track of him {by_source:?}, source held in the 10 s before {held:?}, by play {:?}; PairUp aimed at him {} = {pair_up_per_death} a death (guard <= 1)",
-                    cat.name(),
+                    "  gangup {name}: plays aimed at him {aimed_mean} a tick, 3+ enemies near {alive_3plus} % of his alive time; {} arrivals: aimed at {by_aim:?}, track of him {by_source:?}, source held in the 10 s before {held:?}, by play {:?}; PairUp aimed at him {} = {pair_up_per_death} a death (guard <= 1)",
                     a.total,
                     a.by_kind,
                     a.pair_up,
                 ));
             }
             json.insert(
-                cat.name(),
+                name,
                 serde_json::json!({
                     "alive_min": round3(minutes),
                     "deaths": g.deaths,
@@ -650,12 +660,12 @@ mod tests {
         let (mut game, _) = made_up(&[0, 0, 0, 1]);
         game.stats[0] = (6, 0, 2); // 6 + 4 = 10
         game.stats[1] = (6, 0, 0); // 6: lead 4
-        assert_eq!(Feel::top_of(&game, 0), Some(0));
+        assert_eq!(Feel::top_of(&game, Crew::ALL[0]), Some(0));
         game.stats[1] = (8, 0, 0); // lead 2: no top
-        assert_eq!(Feel::top_of(&game, 0), None);
+        assert_eq!(Feel::top_of(&game, Crew::ALL[0]), None);
         game.stats[0] = (3, 0, 2); // 7: under the minimum
         game.stats[1] = (0, 0, 0);
-        assert_eq!(Feel::top_of(&game, 0), None);
+        assert_eq!(Feel::top_of(&game, Crew::ALL[0]), None);
     }
 
     /// Three enemies within 30 m of the dead in the 10 s before make a death crowded; two do not; the first contact is timed from
@@ -714,18 +724,30 @@ mod tests {
         assert_eq!(human["aimed_plays_mean"], 1.0);
     }
 
+    /// The groups are called by the match's crews, and a crew it has not is no group.
+    #[test]
+    fn a_group_is_named_by_its_crew() {
+        let names = |crews: &[&str]| {
+            let crews: Vec<String> = crews.iter().map(|&name| name.to_owned()).collect();
+            Cat::ALL.map(|cat| cat.name(&crews))[..4].to_vec()
+        };
+        let some = |names: [&str; 4]| names.map(|name| Some(name.to_owned())).to_vec();
+        assert_eq!(names(&["team 0", "team 1"]), some(["top of team 0", "top of team 1", "other bots of team 0", "other bots of team 1"]));
+        assert_eq!(names(&["the room"]), [Some("top of the room".to_owned()), None, Some("other bots of the room".to_owned()), None]);
+    }
+
     /// The stand-in human is ranked like a bot: when he leads he is the team's top and is counted in both groups; the camper the same.
     #[test]
     fn the_stand_in_human_can_be_the_top() {
         let (mut game, _) = made_up(&[0, 0, 1]);
         game.stats[0] = (9, 0, 0);
-        assert_eq!(Feel::top_of(&game, 0), Some(0), "the rule names him whoever he is");
+        assert_eq!(Feel::top_of(&game, Crew::ALL[0]), Some(0), "the rule names him whoever he is");
         let mut feel = Feel::default();
         feel.set_human(Some(0), None);
         feel.tops[0] = Some(0);
-        let members = feel.members(0, 0);
-        assert_eq!((members.own, members.also_top), (Cat::Human, Some(Cat::Top(0))));
-        assert!(members.has(Cat::Top(0)) && members.has(Cat::Human));
-        assert_eq!(feel.members(1, 0).own, Cat::Rest(0));
+        let members = feel.members(0, Crew::ALL[0]);
+        assert_eq!((members.own, members.also_top), (Cat::Human, Some(Cat::Top(Crew::ALL[0]))));
+        assert!(members.has(Cat::Top(Crew::ALL[0])) && members.has(Cat::Human));
+        assert_eq!(feel.members(1, Crew::ALL[0]).own, Cat::Rest(Crew::ALL[0]));
     }
 }

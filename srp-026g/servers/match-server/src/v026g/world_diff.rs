@@ -538,6 +538,7 @@ fn section_pieces(kind: Kind, section: Section<'_>, context: &Context<'_>) -> Op
             pieces.push(piece("tail", &statistics.tail()));
             pieces.push(piece("weapons", &statistics.weapons()));
             pieces.push(piece("deaths", &statistics.deaths()));
+            pieces.push(piece("departed", &statistics.departed()));
         }
         Kind::Objects => {
             let objects = GameObjects::read(&section, context.objects?).ok()?;
@@ -701,6 +702,7 @@ mod tests {
                 body: Body::Weapon(Gun {
                     states,
                     chamber: Chamber::NotSaved,
+                    mechanism: srp_validate::world::Mechanism::NotSaved,
                     ammo: Ammo::Kit(1),
                 }),
             });

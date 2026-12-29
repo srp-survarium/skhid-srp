@@ -8,7 +8,7 @@ pub use survarium::v026g::lobby::rooms::Entry;
 pub enum MatchKind {
     /// Players against players, paid as usual: Play's matchmaking (its
     /// public rooms too, which have no PIN) or a clan match. The only kind
-    /// a release waits for with `release.sh --end-bot-and-private-matches`.
+    /// a release waits for with `release/publish`.
     Normal,
     /// A room with a PIN, made without bots: it pays nothing.
     PrivateRoom,
@@ -34,7 +34,7 @@ pub enum BotsFrom {
     /// A room made with bots (`rooms.md`), with a PIN or open to anyone
     /// (since 2026-12-07).
     Room(Entry),
-    /// The lobby's permanent BOT room. New players can replace bots during play.
+    /// The lobby's permanent BOT room.
     Standing,
 }
 
@@ -46,8 +46,11 @@ pub enum PaidAs {
     /// Nothing to anyone in it, and its screen takes no drop card (the
     /// owner's of 2026-10-20; `docs/notes/rooms.md`).
     PrivateRoom,
-    /// Same base payout and item levels. No quest, daily bonus or balance
-    /// rating (a bot in it or none); its screen takes a drop card.
+    /// Same base payout and item levels, quests and daily bonus, all of it
+    /// only for a player who played the match to its own end
+    /// (`rewards::Reward::forfeited`; for quests and the daily bonus a late
+    /// joiner must have been in it for `rewards::COUNTED_STAY_MS` too). No balance rating (a bot in it or
+    /// none); its screen takes a drop card.
     WithBots,
 }
 

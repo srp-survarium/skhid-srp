@@ -1,4 +1,5 @@
 use std::cell::Cell;
+use super::super::side::{Side, column};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Event {
@@ -68,28 +69,28 @@ pub(crate) fn set_role(role: usize) {
     ROLE.with(|r| r.set(role.min(ROLES - 1)));
 }
 
-fn step(team: u8, for_use: super::SmokeUse, step: usize) {
+fn step(side: Side, for_use: super::SmokeUse, step: usize) {
     let role = ROLE.with(Cell::get);
     THROWS.with(|t| {
         let mut throws = t.get();
-        throws[usize::from(team & 1)][role][for_use.index()][step] += 1;
+        throws[column(side)][role][for_use.index()][step] += 1;
         t.set(throws);
     });
 }
 
 /// A smoke throw begun.
-pub(crate) fn begun(team: u8, for_use: super::SmokeUse) {
-    step(team, for_use, 0);
+pub(crate) fn begun(side: Side, for_use: super::SmokeUse) {
+    step(side, for_use, 0);
 }
 
 /// A smoke throw let go (`true`) or given up (`false`).
-pub(crate) fn thrown(team: u8, for_use: super::SmokeUse, done: bool) {
-    step(team, for_use, if done { 1 } else { 2 });
+pub(crate) fn thrown(side: Side, for_use: super::SmokeUse, done: bool) {
+    step(side, for_use, if done { 1 } else { 2 });
 }
 
 /// A smoke throw under way when its thrower's life ended.
-pub(crate) fn died(team: u8, for_use: super::SmokeUse) {
-    step(team, for_use, 3);
+pub(crate) fn died(side: Side, for_use: super::SmokeUse) {
+    step(side, for_use, 3);
 }
 
 /// [A208 `smoke.wait_for_cloud`] What became of the holds for a cloud, and (switch on or off) of each thrown smoke's
@@ -138,10 +139,10 @@ thread_local! {
     static WAIT_COUNTS: Cell<Waits> = const { Cell::new([[[0; WAITS]; super::WaitsFor::COUNT]; 2]) };
 }
 
-pub(crate) fn wait(team: u8, waits_for: super::WaitsFor, what: Wait, n: u64) {
+pub(crate) fn wait(side: Side, waits_for: super::WaitsFor, what: Wait, n: u64) {
     WAIT_COUNTS.with(|c| {
         let mut counts = c.get();
-        counts[usize::from(team & 1)][waits_for.index()][what as usize] += n;
+        counts[column(side)][waits_for.index()][what as usize] += n;
         c.set(counts);
     });
 }
@@ -161,36 +162,36 @@ pub(crate) const SEE_MATES_M: f32 = 80.0;
 /// A plan's thrower is followed this long, ms.
 const LANDING_FOLLOW_MS: u32 = 15_000;
 pub(crate) type Landings = [[[u64; LANDING_SLOTS]; super::SmokeUse::ALL.len()]; 2];
-/// A plan whose thrower is followed: (place, team, use, shooter, begun, the shooter's height to the crossing).
-type Followed = (usize, u8, super::SmokeUse, Option<usize>, u32, super::Height);
+/// A plan whose thrower is followed: (place, side, use, shooter, begun, the shooter's height to the crossing).
+type Followed = (usize, Side, super::SmokeUse, Option<usize>, u32, super::Height);
 
 thread_local! {
     static LANDINGS: Cell<Landings> = const { Cell::new([[[0; LANDING_SLOTS]; super::SmokeUse::ALL.len()]; 2]) };
     static LANDING_OPEN: std::cell::RefCell<Vec<Followed>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-fn landing_add(team: u8, for_use: super::SmokeUse, slot: usize, n: u64) {
+fn landing_add(side: Side, for_use: super::SmokeUse, slot: usize, n: u64) {
     LANDINGS.with(|c| {
         let mut counts = c.get();
-        counts[usize::from(team & 1)][for_use.index()][slot] += n;
+        counts[column(side)][for_use.index()][slot] += n;
         c.set(counts);
     });
 }
 
 /// A smoke plan begun by the bot at `place` against `shooter` (at `height` to the crossing) at `now`, landing so.
-pub(crate) fn landed(place: usize, team: u8, for_use: super::SmokeUse, shooter: Option<usize>, now: u32, landing: super::Landing, height: super::Height) {
-    height_plan(team, height, landing);
+pub(crate) fn landed(place: usize, side: Side, for_use: super::SmokeUse, shooter: Option<usize>, now: u32, landing: super::Landing, height: super::Height) {
+    height_plan(side, height, landing);
     let dm = |m: f32| (m * 10.0).round().max(0.0) as u64;
-    landing_add(team, for_use, 0, 1);
-    landing_add(team, for_use, 1, u64::from(landing.on_shooter));
-    landing_add(team, for_use, 2, dm(landing.shooter_m));
-    landing_add(team, for_use, 3, dm(landing.crossing_m));
-    landing_add(team, for_use, 4, landing.hidden as u64);
-    landing_add(team, for_use, 5, landing.stretch as u64);
+    landing_add(side, for_use, 0, 1);
+    landing_add(side, for_use, 1, u64::from(landing.on_shooter));
+    landing_add(side, for_use, 2, dm(landing.shooter_m));
+    landing_add(side, for_use, 3, dm(landing.crossing_m));
+    landing_add(side, for_use, 4, landing.hidden as u64);
+    landing_add(side, for_use, 5, landing.stretch as u64);
     LANDING_OPEN.with(|o| {
         let mut open = o.borrow_mut();
         open.retain(|&(p, ..)| p != place);
-        open.push((place, team, for_use, shooter, now, height));
+        open.push((place, side, for_use, shooter, now, height));
     });
 }
 
@@ -201,7 +202,7 @@ pub(crate) fn landing_fate(place: usize, tick: u32, died: bool, killer: Option<u
         let Some(i) = open.iter().position(|&(p, ..)| p == place) else {
             return;
         };
-        let (_, team, for_use, shooter, begun, height) = open[i];
+        let (_, side, for_use, shooter, begun, height) = open[i];
         let ran_out = tick.saturating_sub(begun) >= LANDING_FOLLOW_MS;
         if !died && !ran_out {
             return;
@@ -212,28 +213,28 @@ pub(crate) fn landing_fate(place: usize, tick: u32, died: bool, killer: Option<u
             (true, Some(k)) if Some(k) == shooter => 7,
             (true, _) => 8,
         };
-        landing_add(team, for_use, slot, 1);
-        height_add(team, height, slot - 1, 1);
+        landing_add(side, for_use, slot, 1);
+        height_add(side, height, slot - 1, 1);
     });
 }
 
 /// A tick of the followed thrower at `place` alive: hidden by smoke from its shooter's eye or not, and of `mates` of its
 /// team near him, `blocked` with smoke on their line to him.
 pub(crate) fn landing_tick(place: usize, hidden: bool, blocked: usize, mates: usize) {
-    let Some((team, for_use, _, height)) = landing_followed(place) else {
+    let Some((side, for_use, _, height)) = landing_followed(place) else {
         return;
     };
-    landing_add(team, for_use, 9, 1);
-    landing_add(team, for_use, 10, u64::from(hidden));
-    landing_add(team, for_use, 11, blocked as u64);
-    landing_add(team, for_use, 12, mates as u64);
-    height_add(team, height, 8, 1);
-    height_add(team, height, 9, u64::from(hidden));
+    landing_add(side, for_use, 9, 1);
+    landing_add(side, for_use, 10, u64::from(hidden));
+    landing_add(side, for_use, 11, blocked as u64);
+    landing_add(side, for_use, 12, mates as u64);
+    height_add(side, height, 8, 1);
+    height_add(side, height, 9, u64::from(hidden));
 }
 
-/// The followed plan of the thrower at `place`, if any: (team, use, shooter, height).
-pub(crate) fn landing_followed(place: usize) -> Option<(u8, super::SmokeUse, Option<usize>, super::Height)> {
-    LANDING_OPEN.with(|o| o.borrow().iter().find(|&&(p, ..)| p == place).map(|&(_, team, u, shooter, _, h)| (team, u, shooter, h)))
+/// The followed plan of the thrower at `place`, if any: (side, use, shooter, height).
+pub(crate) fn landing_followed(place: usize) -> Option<(Side, super::SmokeUse, Option<usize>, super::Height)> {
+    LANDING_OPEN.with(|o| o.borrow().iter().find(|&&(p, ..)| p == place).map(|&(_, side, u, shooter, _, h)| (side, u, shooter, h)))
 }
 
 pub(crate) fn landings() -> Landings {
@@ -251,25 +252,25 @@ thread_local! {
     static HEIGHTS: Cell<Heights> = const { Cell::new([[[0; HEIGHT_SLOTS]; super::Height::ALL.len()]; 2]) };
 }
 
-fn height_add(team: u8, height: super::Height, slot: usize, n: u64) {
+fn height_add(side: Side, height: super::Height, slot: usize, n: u64) {
     HEIGHTS.with(|c| {
         let mut counts = c.get();
-        counts[usize::from(team & 1)][height.index()][slot] += n;
+        counts[column(side)][height.index()][slot] += n;
         c.set(counts);
     });
 }
 
 /// A plan begun against a shooter at `height` to its crossing, landing so.
-fn height_plan(team: u8, height: super::Height, landing: super::Landing) {
-    height_add(team, height, 0, 1);
-    height_add(team, height, 1, u64::from(landing.on_shooter));
-    height_add(team, height, 2, landing.hidden as u64);
-    height_add(team, height, 3, landing.stretch as u64);
+fn height_plan(side: Side, height: super::Height, landing: super::Landing) {
+    height_add(side, height, 0, 1);
+    height_add(side, height, 1, u64::from(landing.on_shooter));
+    height_add(side, height, 2, landing.hidden as u64);
+    height_add(side, height, 3, landing.stretch as u64);
 }
 
 /// A held lane to smoke whose line no landing covered.
-pub(crate) fn height_no_plan(team: u8, height: super::Height) {
-    height_add(team, height, 4, 1);
+pub(crate) fn height_no_plan(side: Side, height: super::Height) {
+    height_add(side, height, 4, 1);
 }
 
 pub(crate) fn heights() -> Heights {
@@ -282,8 +283,8 @@ pub(crate) fn heights() -> Heights {
 pub(crate) const SHOOTER_SLOTS: usize = 3;
 const SHOOTER_MOVED_M: f32 = 3.0;
 pub(crate) type Shooters = [[[u64; SHOOTER_SLOTS]; 2]; 2];
-/// (shooter, team, on him, begun, where he stood at begun + 5 s, moved).
-type Watched = (usize, u8, bool, u32, Option<super::Vec3>, bool);
+/// (shooter, side, on him, begun, where he stood at begun + 5 s, moved).
+type Watched = (usize, Side, bool, u32, Option<super::Vec3>, bool);
 
 thread_local! {
     static SHOOTERS: Cell<Shooters> = const { Cell::new([[[0; SHOOTER_SLOTS]; 2]; 2]) };
@@ -291,8 +292,8 @@ thread_local! {
 }
 
 /// A plan begun at `now` against `shooter`, its cloud on him or not.
-pub(crate) fn shooter_watch(team: u8, shooter: usize, on_him: bool, now: u32) {
-    SHOOTER_OPEN.with(|o| o.borrow_mut().push((shooter, team, on_him, now, None, false)));
+pub(crate) fn shooter_watch(side: Side, shooter: usize, on_him: bool, now: u32) {
+    SHOOTER_OPEN.with(|o| o.borrow_mut().push((shooter, side, on_him, now, None, false)));
 }
 
 /// The body at `place` alive at `tick` with its feet at `feet`: a watched shooter's stand and move.
@@ -311,14 +312,14 @@ pub(crate) fn shooter_tick(place: usize, tick: u32, feet: super::Vec3) {
 /// At `tick`, the watches 15 s old end: counted with the shooter's kills (`kills`: time, killer, victim) since the plan.
 pub(crate) fn shooter_close(tick: u32, kills: &[(u32, usize, usize)]) {
     SHOOTER_OPEN.with(|o| {
-        o.borrow_mut().retain(|&(shooter, team, on_him, begun, _, moved)| {
+        o.borrow_mut().retain(|&(shooter, side, on_him, begun, _, moved)| {
             if tick < begun.saturating_add(15_000) {
                 return true;
             }
             let his = kills.iter().filter(|&&(t, k, _)| k == shooter && t > begun && t <= begun + 15_000).count() as u64;
             SHOOTERS.with(|c| {
                 let mut counts = c.get();
-                let row = &mut counts[usize::from(team & 1)][usize::from(on_him)];
+                let row = &mut counts[column(side)][usize::from(on_him)];
                 row[0] += 1;
                 row[1] += u64::from(moved);
                 row[2] += his;
@@ -340,10 +341,10 @@ thread_local! {
     static NO_PLANS: Cell<NoPlans> = const { Cell::new([[[0; super::NoPlan::ALL.len()]; super::Height::ALL.len()]; 2]) };
 }
 
-pub(crate) fn no_plan_reason(team: u8, height: super::Height, why: super::NoPlan) {
+pub(crate) fn no_plan_reason(side: Side, height: super::Height, why: super::NoPlan) {
     NO_PLANS.with(|c| {
         let mut counts = c.get();
-        counts[usize::from(team & 1)][height.index()][why.index()] += 1;
+        counts[column(side)][height.index()][why.index()] += 1;
         c.set(counts);
     });
 }
@@ -360,10 +361,10 @@ thread_local! {
     static COUNTS: Cell<[[u64; EVENTS]; 2]> = const { Cell::new([[0; EVENTS]; 2]) };
 }
 
-pub(crate) fn add(team: u8, event: Event) {
+pub(crate) fn add(side: Side, event: Event) {
     COUNTS.with(|c| {
         let mut counts = c.get();
-        counts[usize::from(team & 1)][event as usize] += 1;
+        counts[column(side)][event as usize] += 1;
         c.set(counts);
     });
 }
@@ -429,7 +430,7 @@ pub(crate) fn take_sniper_crossing(place: usize, done: impl FnOnce((usize, u32, 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SniperPlan {
     pub(crate) place: usize,
-    pub(crate) team: u8,
+    pub(crate) side: Side,
     pub(crate) who: usize,
     pub(crate) eye: super::Vec3,
     pub(crate) crossing: super::Vec3,
@@ -464,9 +465,9 @@ pub(crate) fn sniper_candidate(place: usize, who: usize, eye: super::Vec3, cross
 }
 
 /// The bot at `place` began its anti-sniper smoke at `now`: its candidate is a plan.
-pub(crate) fn sniper_begun(place: usize, team: u8, now: u32) {
+pub(crate) fn sniper_begun(place: usize, side: Side, now: u32) {
     if let Some((who, eye, crossing)) = SNIPER_CANDIDATE.with(|s| s.borrow().get(&place).copied()) {
-        SNIPER_PLANS.with(|s| s.borrow_mut().push(SniperPlan { place, team, who, eye, crossing, time: now, route_left: None }));
+        SNIPER_PLANS.with(|s| s.borrow_mut().push(SniperPlan { place, side, who, eye, crossing, time: now, route_left: None }));
     }
 }
 
@@ -504,7 +505,7 @@ thread_local! {
 }
 
 /// The bot at `place` crosses under an existing cloud (`commander::under_cloud`): counted once 10 s apart.
-pub(crate) fn under_cloud(place: usize, team: u8, now: u32) {
+pub(crate) fn under_cloud(place: usize, side: Side, now: u32) {
     let fresh = UNDER_CLOUD.with(|s| {
         let mut s = s.borrow_mut();
         let fresh = s.get(&place).is_none_or(|&t| now.saturating_sub(t) >= 10_000);
@@ -514,7 +515,7 @@ pub(crate) fn under_cloud(place: usize, team: u8, now: u32) {
         fresh
     });
     if fresh {
-        add(team, Event::UnderCloud);
+        add(side, Event::UnderCloud);
     }
 }
 

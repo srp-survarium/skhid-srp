@@ -381,3 +381,67 @@ fn the_timed_core_of_a_world_is_a_field_that_follows_its_states() {
     assert!(hazards.set_fields(&fields(&hazards), &world.grid, 80_000));
     assert!(hazards.allowed(inside, 80_000));
 }
+
+/// Active `FLM1` napalm fire pools parsed from a bullets section mark walk nodes inside the pool as
+/// damaging with thermal fire DPS (`ZoneHit::fire_pool(0.22)`), leave distant nodes clear, and
+/// unmark the nodes once the pool expires.
+#[test]
+fn an_active_flm1_fire_pool_marks_walk_nodes_as_damaging_and_clears_on_expiry() {
+    use srp_validate::world::{Bullets, FlameHistory, Section};
+
+    let world = field_with(|_| {});
+    let mut hazards = Hazards::build(&world, 0.5);
+    let inside = node_at(&world, 20.0, 20.0);
+    let outside = node_at(&world, 30.0, 30.0);
+
+    // Build a valid bullets section carrying 0 bullets + 1 FLM1 FirePool at (20, 0, 20), r = 1.5 m, end = 15_000 ms.
+    let mut bytes = Vec::new();
+    let now_ms: u32 = 10_000;
+    let end_ms: u32 = 15_000;
+    // Bullets header: current_time_ms, seed, current_bullet_id, count (0)
+    bytes.extend_from_slice(&now_ms.to_le_bytes());
+    bytes.extend_from_slice(&1u32.to_le_bytes());
+    bytes.extend_from_slice(&1u32.to_le_bytes());
+    bytes.extend_from_slice(&0u32.to_le_bytes());
+    // FLM1 header: magic, version=1, pool_count=1, charred_count=0, prop_words=0, burning_mask=0
+    bytes.extend_from_slice(&FlameHistory::MAGIC);
+    bytes.push(FlameHistory::VERSION);
+    bytes.push(1);
+    bytes.push(0);
+    bytes.push(0);
+    bytes.extend_from_slice(&0u32.to_le_bytes());
+    // FirePoolWire (20 B): pos [20.0, 0.0, 20.0], normal_oct [0, 0], radius_dm 15 (1.5 m), owner_flags (place 0, slot 7, flammable=0), end_ms 15_000
+    bytes.extend_from_slice(&20.0f32.to_le_bytes());
+    bytes.extend_from_slice(&0.0f32.to_le_bytes());
+    bytes.extend_from_slice(&20.0f32.to_le_bytes());
+    bytes.extend_from_slice(&[0u8, 0u8]);
+    bytes.push(15);
+    bytes.push(0);
+    bytes.extend_from_slice(&end_ms.to_le_bytes());
+
+    let bullets = Bullets::read(&Section { at: 0, bytes: &bytes }).expect("valid FLM1 bullets section");
+    let flame = bullets.flame().expect("FLM1 suffix parsed");
+    let active = field_source::fire_pools(flame.pools(), now_ms);
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0].id, FieldId(field_source::FIRE_POOL_ID_BASE));
+    assert_eq!(active[0].kind, FieldKind::FirePool);
+    assert_eq!(active[0].phase, FieldPhase::Damaging { until: Some(end_ms) });
+    assert!((active[0].hit.handed_per_s() - 0.22).abs() < 1e-5);
+
+    assert!(hazards.set_fields(&active, &world.grid, now_ms));
+    assert!(hazards.marked_at(inside) && !hazards.hazard_free(inside));
+    assert!(hazards.on_at(inside, now_ms) && !hazards.allowed(inside, now_ms));
+    assert!((hazards.hit_per_s(inside) - 0.22).abs() < 1e-5);
+    let bare_cost = hazards.live.cost_per_s(inside, Some(&ZoneArmour::default()));
+    assert!(bare_cost.body > 0.0 && bare_cost.pain > 0.0 && bare_cost.infection == 0.0, "{bare_cost:?}");
+    assert!(hazards.hazard_free(outside) && hazards.allowed(outside, now_ms));
+
+    // Past the pool's end (+ switch margin) it is off on the clock, and a world update drops it cleanly.
+    assert!(!hazards.on_at(inside, end_ms + SWITCH_MARGIN_MS + 1));
+    assert!(hazards.allowed(inside, end_ms + SWITCH_MARGIN_MS + 1));
+    let expired = field_source::fire_pools(flame.pools(), end_ms);
+    assert!(expired.is_empty());
+    assert!(hazards.set_fields(&expired, &world.grid, end_ms));
+    assert!(hazards.live.is_empty());
+    assert!(hazards.hazard_free(inside) && hazards.allowed(inside, end_ms));
+}

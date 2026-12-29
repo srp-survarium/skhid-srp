@@ -23,7 +23,7 @@ use crate::v026g::{DRAW, LateInputs, MatchEnd, Settings};
 
 /// Every client's clock is the match clock's (the pings measured it and
 /// 0xE7 brought it there).
-fn settle(bench: &mut Bench) {
+pub(super) fn settle(bench: &mut Bench) {
     bench.run(4_000);
     let clock = i64::from(bench.clock());
     for (place, client) in bench.clients.iter().enumerate() {
@@ -1923,13 +1923,13 @@ fn every_game_stops(frozen_reports: bool) -> Bench {
     assert_eq!(&bench.stages()[..1], "L", "{}", bench.stages());
     assert!(bench.results.try_recv().is_err());
     // One of the two starts its game again and presses Play: back to its
-    // place, loaded, and waiting for a world.
+    // place, loaded, and held: the open one has not played its leave.
     bench.restart(1);
     bench.clients[1].connect();
     assert!(bench.until(1_000, |bench| bench.clients[1].model.options.is_some()));
     bench.clients[1].ready();
     bench.run(1_000);
-    assert_eq!(&bench.stages()[..2], "Lw", "{}", bench.stages());
+    assert_eq!(&bench.stages()[..2], "Lh", "{}", bench.stages());
     for _ in 0..300 {
         if frozen_reports {
             bench.clients[0].report(stopped_at, 0x1234_5678);
@@ -3951,7 +3951,7 @@ fn repeated_kill_payment_limit_preserves_the_match_result_statistics() {
     let at = bench.clock() / 50 * 50 + 100;
     for client in &mut bench.clients {
         client.sim.points_from = Some((at, [10, 0]));
-        client.sim.kills_from = Some((at, 23));
+        client.sim.feed_from(at, 23);
     }
     assert!(bench.until(12_000, |bench| {
         bench.clients.iter().all(|client| client.closed)

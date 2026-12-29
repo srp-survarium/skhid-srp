@@ -1,0 +1,54 @@
+#include "common.h"
+#include "gamma_correction.h"
+#include "gbuffer.h"
+
+// CONFIG_TDIFFUSE: the chromatic aberration, CONFIG_TNORMAL: the sharpen against the downsampled
+// frame, CONFIG_USE_IMAGE_GRAIN: the film grain.
+uniform float4	aberration_parameters;	// x - red's amount, y - blue's, z - the sharpen's
+uniform float4	image_grain_parameters;	// xy - random values 0..1, z - image grain scale
+
+Texture2D		t_frame_color;
+#if CONFIG_TNORMAL
+Texture2D		t_frame_color_downsampled;
+#endif // #if CONFIG_TNORMAL
+#if CONFIG_USE_IMAGE_GRAIN
+Texture2D		t_grain_noise;
+#endif // #if CONFIG_USE_IMAGE_GRAIN
+
+struct v2p_aberration
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float3 frame_color( float2 tc )
+{
+	return	t_frame_color.SampleLevel( s_material1, tc, 0).xyz;
+}
+
+float4 main( v2p_aberration I ) : SV_TARGET
+{
+#if CONFIG_TDIFFUSE
+	float2	centered	= I.tc - 0.5f;
+	float3	color;
+	color.x				= frame_color( centered*( 1.f + aberration_parameters.x*screen_res.z) + 0.5f).x;
+	color.y				= frame_color( I.tc).y;
+	color.z				= frame_color( centered*( 1.f - aberration_parameters.y*screen_res.w) + 0.5f).z;
+#else // #if CONFIG_TDIFFUSE
+	float3	color		= frame_color( I.tc);
+#endif // #if CONFIG_TDIFFUSE
+
+#if CONFIG_TNORMAL
+	float3	blurred		= t_frame_color_downsampled.SampleLevel( s_linear, I.tc, 0).xyz;
+	blurred				*= blurred;
+	color				= sqrt( aberration_parameters.z*( color*color - blurred) + blurred);
+#endif // #if CONFIG_TNORMAL
+
+#if CONFIG_USE_IMAGE_GRAIN
+	float3	grain_amount	= pow( color, 0.6f)*image_grain_parameters.z;
+	float3	noise		= t_grain_noise.SampleLevel( s_nofilter, screen_res.xy*( I.tc + image_grain_parameters.xy*2 - 1)/64.f, 0).xyz;
+	color				= saturate( color + noise*grain_amount);
+#endif // #if CONFIG_USE_IMAGE_GRAIN
+
+	return	float4( color, 0.f);
+}

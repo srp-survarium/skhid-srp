@@ -1237,7 +1237,8 @@ class ReleaseTests(unittest.TestCase):
                            for n, sha in ((1, hashlib.sha256(b'one').hexdigest()), (2, hashlib.sha256(b'two').hexdigest()),
                                           (3, '3' * 64))}
                 body = {'/api/client-files': b'skhid-client-files 1\nsha256 ' + b'a' * 64 + b'\n',
-                        '/patches': json.dumps(patches).encode(),
+                        # Over a base: listed only to who names it.
+                        '/patches?base=96': json.dumps(patches).encode(),
                         '/game': json.dumps({'sha256': 'b' * 64, 'size': 1,
                                              'urls': [f'http://localhost:{port}/game.7z']}).encode(),
                         '/p1': b'one', '/game.7z': b'7z'}.get(self.path, b'')
@@ -1255,6 +1256,8 @@ class ReleaseTests(unittest.TestCase):
         self.addCleanup(server.shutdown)
         port = server.server_port
         (x86 / 'updater_skhid.url').write_bytes(f'http://127.0.0.1:{port}\r\n'.encode())
+        (x86 / 'updater_skhid.base').write_bytes(b'skhid-base 2\r\nrevision 96\r\nfrom 1\r\n')
+        (x86 / 'updater_skhid.patches.status').write_bytes(b'blocked overlay changed\r\n')
         bat = x86 / 'play_skhid.bat'
         bat.write_bytes(re.sub(rb'embedded in the exe: \S+', f'embedded in the exe: 127.0.0.1:{port}'.encode(),
                                bat.read_bytes()))
@@ -1292,7 +1295,8 @@ class ReleaseTests(unittest.TestCase):
                     'logs/game/Survarium_big.log', 'logs/game-folder/skhid-download.log',
                     'crash/game-x86/SRP-crash-20261102-1.txt',
                     'crash/game-x86/SRP-crash-20261102-1/crash.txt', 'crash/game-x86/SRP-crash-20261102-1/breadcrumbs.txt',
-                    'state/game-x86/updater_skhid.url', 'state/game-x86/play_skhid.bat'}
+                    'state/game-x86/updater_skhid.url', 'state/game-x86/updater_skhid.patches.status',
+                    'state/game-x86/play_skhid.bat'}
                     | {'logs/' + entry for entry in runs})
                 for entry, data in runs.items():
                     self.assertEqual(entries['logs/' + entry], data, entry)
@@ -1317,6 +1321,7 @@ class ReleaseTests(unittest.TestCase):
                 report = entries['report.txt'].decode('utf-8-sig').replace('\\', '/')
                 for line in (f'  the updater asks: http://127.0.0.1:{port}',
                              f'  GET http://127.0.0.1:{port}/api/client-files: HTTP 200, text/plain',
+                             f'  GET http://127.0.0.1:{port}/patches?base=96: HTTP 200, text/plain',
                              f'  GET http://localhost:{port}/p1: HTTP 200, text/plain',
                              f'  TCP 127.0.0.1:{port} (sign-in): connected',
                              '  game/resources.db.patch_3: in the list, MISSING here',

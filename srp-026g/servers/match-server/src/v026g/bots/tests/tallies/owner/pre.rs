@@ -95,7 +95,7 @@ pub(crate) fn target_past_band(game: &Game, place: Place, body: &super::super::B
     body.alive
         && body
             .target
-            .and_then(|t| enemy_of(game, place, body.team, t))
+            .and_then(|t| enemy_of(game, place, body.side, t))
             .is_some_and(|him| him.feet.distance_xz(body.feet) > band_top_m(body.gun.class()))
 }
 
@@ -243,7 +243,7 @@ pub(crate) fn a_stall_at_a_step_is_given_with_its_rise_and_its_line() {
     assert_eq!((stalls[0], stalls[1], missed.len()), (0, 1, 0), "{stalls:?}");
     assert_eq!(steps.len(), 1);
     assert!((steps[0].rise - 0.45).abs() < 0.1, "{steps:?}");
-    let line = tally.run.stall_line(0, 0, &steps[0]);
+    let line = tally.run.stall_line(0, Side::FIRST, &steps[0]);
     assert!(line.starts_with("STALLEP place=0 team=0 t0="), "{line}");
     assert!(line.contains(" rise=0.4") && line.contains(" play=") && line.contains(" walk=["), "{line}");
 }

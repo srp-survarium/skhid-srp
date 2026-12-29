@@ -1,9 +1,9 @@
-//! The owner counts of the route-search queue (`search.rs`, `ThinkTuning::search_queue`), by team: searches
+//! The owner counts of the route-search queue (`search.rs`, `ThinkTuning::search_queue`), by crew: searches
 //! granted, bot ticks starved (a search wanted and none to be had this poll), floors spent, the polls a bot waited
 //! before its search, and the ticks with a goal and no route by cause (`path::NoRoute`). A fair queue shows as
-//! the two teams' counts alike whatever their places, and fewer starved ticks than the first-come pool's.
+//! the two crews' counts alike whatever their places, and fewer starved ticks than the first-come pool's.
 //!
-//! The counts are the thread's (`search::queue`, `path::no_routes_by_team`), read as the difference from the
+//! The counts are the thread's (`search::queue`, `path::no_routes_by_crew`), read as the difference from the
 //! topic's start: a match runs on one thread.
 
 use super::*;
@@ -18,7 +18,7 @@ pub(super) struct SearchQueueCounts {
 
 impl Default for SearchQueueCounts {
     fn default() -> Self {
-        Self { queue: search::queue::counted(), no_route: path::no_routes_by_team() }
+        Self { queue: search::queue::counted(), no_route: path::no_routes_by_crew() }
     }
 }
 
@@ -37,7 +37,7 @@ impl Topic for SearchQueueCounts {
 
 impl SearchQueueCounts {
     fn part(&self) -> Part {
-        let (queue, no_route) = (search::queue::counted(), path::no_routes_by_team());
+        let (queue, no_route) = (search::queue::counted(), path::no_routes_by_crew());
         let mut json = serde_json::Map::new();
         let mut text = Vec::new();
         for team in 0..2 {

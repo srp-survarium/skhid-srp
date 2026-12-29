@@ -170,6 +170,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -178,11 +179,11 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() || cx.view.objective().carries(cx.me) {
         return;
     }
-    let Some(ours) = cx.view.container_of(cx.me.team) else {
+    let Some(ours) = cx.own_container() else {
         return;
     };
     out.extend(holder_candidate(cx, ours.id, ours.at));
-    if cx.sig.score_gap <= 0.0
+    if cx.sig.score_gap.is_none_or(|gap| gap <= 0.0)
         || cx.sig.since_theft_s < cx.num(n::THEFT_RECENT_S)
     {
         return;
@@ -191,9 +192,9 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         .view
         .places
         .iter()
-        .filter(|p| p.present && p.team == cx.me.team)
+        .filter(|p| p.present && p.side == cx.me.side)
         .count();
-    let max_slots = if (cx.sig.score_gap >= 3.0 && cx.sig.time_left_s > 60.0) || team_size <= 5 {
+    let max_slots = if (cx.sig.score_gap.is_some_and(|gap| gap >= 3.0) && cx.sig.time_left_s > 60.0) || team_size <= 5 {
         1
     } else {
         2
@@ -212,7 +213,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 /// none): [`HOLDER_STAKES`] times [`HOLDER_THEFTS`], decaying after
 /// `holder_quiet_s` with no recent theft or nearby enemy.
 fn holder_need(cx: &Ctx, container: Vec3) -> Option<f32> {
-    let ours = cx.view.container_of(cx.me.team)?;
+    let ours = cx.own_container()?;
     if ours.batteries == 0 {
         return None;
     }
@@ -243,7 +244,7 @@ fn holder_candidate(cx: &Ctx, id: u8, at: Vec3) -> Option<Candidate> {
     let need = holder_need(cx, at)?;
     // Temporary, until the role budget (CG-13) gives the same and a test
     // pins it there: the last two never hold while a battery lies loose.
-    let alive = cx.view.team(cx.me.team).count();
+    let alive = cx.view.team(cx.me.side).count();
     let loose = (0..cx.view.batteries.len()).any(|b| cx.battery_lying(b).is_some());
     if alive <= 2 && loose {
         return None;
@@ -302,7 +303,7 @@ impl Ctx<'_> {
             sight_body: self.tactics.container_body(container),
             prefer_high: num(n::PREFER_HIGH),
             up_m: num(n::UP_M),
-            side: self.bot.side,
+            side: self.bot.map_side,
             samples: num(n::SPOT_SAMPLES) as usize,
             ..SpotQuery::ring(container, num(n::SPOT_MIN_M), num(n::SPOT_MAX_M))
         };
@@ -411,7 +412,7 @@ impl Ctx<'_> {
             .view
             .containers
             .iter()
-            .find(|c| c.team != self.me.team)
+            .find(|c| !c.is_of(self.me.side))
             .map(|c| c.at);
         let Some(theirs) = theirs else {
             return container;
@@ -470,7 +471,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             if cx.team.stolen.thefts.iter().any(|t| t.time >= started) {
                 return Step::Done("a theft: the alarm answers it");
             }
-            if cx.sig.score_gap <= 0.0 {
+            if cx.sig.score_gap.is_none_or(|gap| gap <= 0.0) {
                 return Step::Done("the lead is gone");
             }
         }
@@ -566,14 +567,16 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::{Source, Theft};
+    use crate::v026g::bots::side::Side;
     use crate::v026g::bots::team::{Asking, Commit, assign};
-    use crate::v026g::bots::view::{BatteryState, Mode, still_eye};
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::view::{BatteryState, still_eye};
 
     const OURS: Vec3 = Vec3::new(12.0, 0.0, 30.0);
 
     /// Ahead 3 to 2 with 90 s left; 6 team-0 bots (8v8-scale team size, `team_size > 5`).
     fn scene() -> Scenario {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(30.0, 0.0, 35.0));
         s.bot(2, 0, Vec3::new(32.0, 0.0, 30.0));
         s.bot(4, 0, Vec3::new(34.0, 0.0, 36.0));
@@ -607,7 +610,7 @@ mod tests {
         s.sig.since_theft_s = 5.0;
         assert!(guards(&s, 0).is_empty(), "a theft first");
         let mut s = scene();
-        s.view.mode = Mode::TeamDeathmatch;
+        s.view.mode = Mode::Teams(TeamMode::TeamDeathmatch);
         assert!(guards(&s, 0).is_empty());
     }
 
@@ -880,7 +883,7 @@ mod tests {
         s.enemy(1, 1, OURS + Vec3::new(8.0, 0.0, 0.0), Some(Source::Seen));
         assert_eq!(holders(&s, 0).len(), 1);
         let mut s = holder_scene();
-        s.view.mode = Mode::TeamDeathmatch;
+        s.view.mode = Mode::Teams(TeamMode::TeamDeathmatch);
         s.team.stolen.thefts_match = 1;
         s.team.stolen.last_theft_ms = Some(s.view.clock);
         assert!(holders(&s, 0).is_empty());
@@ -934,7 +937,7 @@ mod tests {
 
     #[test]
     fn the_last_two_do_not_hold_while_a_battery_lies_loose() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(30.0, 0.0, 35.0));
         s.bot(2, 0, Vec3::new(32.0, 0.0, 30.0));
         s.time_left(500.0).container_count(0, 2);
@@ -1252,20 +1255,20 @@ mod tests {
         assert_eq!(guards(&s_final, 0).len(), 2);
 
         // - Symmetric when team 1 leads by +3 with > 60 s left.
-        let mut s_t1 = Scenario::field(Mode::Batteries);
+        let mut s_t1 = Scenario::field(Mode::Teams(TeamMode::Batteries));
         for (i, x) in [50.0, 52.0, 54.0, 72.0, 74.0, 76.0].into_iter().enumerate() {
             s_t1.bot(i * 2, 1, Vec3::new(x, 0.0, 10.0));
         }
         s_t1.view.time_left_s = 90.0;
-        s_t1.view.points = [1, 4];
-        s_t1.sig = crate::v026g::bots::signals::MatchSignals::read(&s_t1.view, 1, 1e6, |_| false);
+        s_t1.view.standing.set_points([1, 4]);
+        s_t1.sig = crate::v026g::bots::signals::MatchSignals::read(&s_t1.view, Side::SECOND, 1e6, |_| false);
         let mut t1_out = Vec::new();
         candidates(&s_t1.cx(0), &mut t1_out);
         assert_eq!(t1_out.len(), 1, "symmetric +3 cap for team 1");
 
         // 4v4 / 5v5 small team (team_size <= 5): always capped to 1 end-game slot (even at +1 and <= 60 s).
         for n in [4usize, 5usize] {
-            let mut s_small = Scenario::field(Mode::Batteries);
+            let mut s_small = Scenario::field(Mode::Teams(TeamMode::Batteries));
             for i in 0..n {
                 s_small.bot(i * 2, 0, Vec3::new(28.0 + i as f32 * 2.0, 0.0, 30.0));
             }

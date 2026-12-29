@@ -155,7 +155,7 @@ impl HealCounts {
                 && body.health < HURT
                 && game.bodies.iter().any(|him| {
                     him.alive
-                        && him.team != body.team
+                        && him.side != body.side
                         && him.feet.distance_xz(body.feet) <= LINE_M
                         && (sight.visible(Game::eye(body), Game::chest(him))
                             || sight.visible(Game::eye(him), Game::chest(body)))
@@ -541,7 +541,7 @@ impl HealCounts {
             "heal_cover_m_line": [covers as f64, (cover_sum * 10.0).round() / 10.0],
         });
         // [A217] Patch 84: the drugs a bullet stopped (the stand-in's truth) and the presses the bots held, by team.
-        let team_of = |place: Place| usize::from(game.bodies[place].team & 1);
+        let team_of = |place: Place| game.bodies[place].crew.index();
         let mut stops = [[0u32; 2]; 2];
         let mut stops_medkit = [0u32; 2];
         for &(_, place, drug, at) in &game.drug_stops {

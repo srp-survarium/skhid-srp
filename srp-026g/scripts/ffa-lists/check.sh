@@ -3,8 +3,7 @@
 # (docs/notes/ffa.md) in Ruffle, on a private CPU-only virtual display (lavapipe, never the GPU):
 # - FfaResultsHarness.as: the lobby's match results, one ranking over both columns for 1, 3, 4 and
 #   10 players (the reader in either half), by kills, then score, fewer deaths, the server's order;
-#   no team names or score; Team Deathmatch as before; Player vs Bots' mode and map menus with the
-#   server's free for all rows;
+#   no team names or score; Team Deathmatch as before;
 # - FfaTabHarness.as: the hud's Tab list, the same ranking from the exe's rows (the local player the
 #   ally, every other an enemy), through an update, a player gone, "Hide player scores" and Team
 #   Deathmatch after it; plain names, left-first overflow and reordering across columns; a timer-only

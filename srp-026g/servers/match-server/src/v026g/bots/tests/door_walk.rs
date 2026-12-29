@@ -81,7 +81,7 @@ fn walk(world: &Arc<World>, start: Vec3, goal: Vec3, door: Vec3, until: u32) -> 
         0x717,
         survarium::v026g::maps::RuleMode::TeamDeathmatch,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -112,11 +112,11 @@ fn walk(world: &Arc<World>, start: Vec3, goal: Vec3, door: Vec3, until: u32) -> 
                 bots.facts(facts);
             }
         }
-        let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true };
+        let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true };
         let view = bots.tracker.view(&clock_now, &bots.match_wide_tuning().kin, Some(world));
         bots.features.searching.new_poll(
             bots.match_wide_tuning().think.search_floors_per_poll as usize,
-            crate::v026g::bots::search::living(&bots.bots, &view),
+            &crate::v026g::bots::search::living(&bots.bots, &bots.sides, &view),
         );
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
@@ -129,7 +129,7 @@ fn walk(world: &Arc<World>, start: Vec3, goal: Vec3, door: Vec3, until: u32) -> 
             };
         }
         let mut made = Vec::new();
-        bots.ticks(0, &clock_now, &view, &mut made);
+        bots.ticks(0, PlayNow::On, &view, &mut made);
         for made in made {
             let r = made.input.rotation;
             let turn = (half_value(u16::from_le_bytes([r[0], r[1]])), half_value(u16::from_le_bytes([r[2], r[3]])));

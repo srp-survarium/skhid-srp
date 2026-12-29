@@ -28,6 +28,10 @@ render_rain_shadow_map is 0x00627bb0, 1863 bytes. Its PDB statement ranges put
 projection/alignment at +0x59..+0x2a8 and caster filtering/draws at +0x490..+0x536.
 These are original-build findings; they are not hooks into the shipped client.
 
+render_to_hw_shadowmap (0x0061c7c0) stores a tenth of its light's z_bias in
+stage_lights+9DCh (0x0061cec1, the factor at 0x0080efac), which the lights'
+programs read as shadow_z_bias; 0.26g stores the whole.
+
 Sun shadow casters (reviewed against stage_shadow_direct.cpp and retail
 code). prepare_models ends with the cleanup block at 0x00623d91..0x00623dae.
 It tests r_test_shadow_culling0 at 0x00623a6f (previous cascade) and

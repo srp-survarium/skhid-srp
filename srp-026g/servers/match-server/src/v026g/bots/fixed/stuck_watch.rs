@@ -22,7 +22,7 @@ impl Bots {
         if trying || leg_held || bot.motor.letting_go() || bot.motor.lining_up() {
             bot.stuck.reset();
         } else if bot.control.reacts()
-            && let Some((recovery, by_keys)) = bot.stuck.walking_in(time, feet, meant, meant_net, keys, &self.tunings.of(bot.team).unstick)
+            && let Some((recovery, by_keys)) = bot.stuck.walking_in(time, feet, meant, meant_net, keys, &self.sides.tuning_of(bot.side).unstick)
         {
             self.fix_unstick(ctx, recovery, by_keys);
             return ControlFlow::Break(());
@@ -110,17 +110,18 @@ impl Bots {
         let bot = self.bots.get_mut(place)?.as_mut()?;
         // [unstick] Held at the top of a drop its route goes down (A199): the drops off where it stands are shut to its
         // searches, so the next one takes another way down, or none is left (`Stuck::hopeless`).
-        if let Some(shut) = self.tunings.of(bot.team).unstick.drop_shut
+        if let Some(shut) = self.sides.tuning_of(bot.side).unstick.drop_shut
             && let Some(tactics) = self.tactics.as_ref()
             && bot.routing.route.as_ref().is_some_and(|(route, _)| route.heads_down_from(feet))
         {
             let landings = stuck::drops_off(&tactics.world.grid, feet, shut.near_m.get());
             if !landings.is_empty() {
-                // The drop its route went down: its take-off and landing waypoints, for the match's dead links.
+                // The leg its route went down, for the match's dead links, where it is one of those drops: a body that stands over its
+                // route, or has passed the drop, is on a walked leg.
                 let taken = bot.routing.route.as_ref().and_then(|(route, _)| {
                     let points = route.points();
                     let k = route.segment();
-                    Some((points.get(k)?.at, points.get(k + 1)?.at))
+                    Some((points.get(k)?.at, points.get(k + 1)?.at)).filter(|(_, landing)| landings.contains(landing))
                 });
                 bot.stuck.failed_drop(time, feet, &landings, shut.kept_ms, taken);
                 bot.note(

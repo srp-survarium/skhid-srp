@@ -357,7 +357,7 @@ fn escape_borne_skips_duplicate_escape_when_landings_unchanged() {
     // Low-health body where the kept escape does not leave give_up_left, triggering the fallback path.
     let low = fixture(0.30);
     let before = path::searches().searches;
-    let (route_open, line_open) = escape_borne(&tactics, from, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open(), &low, &[]);
+    let (route_open, line_open) = escape_borne(&tactics, from, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open(), &low, &GivenUp::default());
     let searches_open = path::searches().searches - before;
     assert!(route_open.is_some());
     assert!(line_open.is_none());
@@ -370,10 +370,45 @@ fn escape_borne_skips_duplicate_escape_when_landings_unchanged() {
         lasts: super::super::stuck::Lasts::Until(u32::MAX),
     }]);
     let before = path::searches().searches;
-    let (route_refused, _) = escape_borne(&tactics, from, None, Access { time: 0, side: Some(0), objective: false }, &refused, &low, &[]);
+    let (route_refused, _) = escape_borne(&tactics, from, None, Access { time: 0, side: Some(0), objective: false }, &refused, &low, &GivenUp::default());
     let searches_refused = path::searches().searches - before;
     assert!(route_refused.is_some());
     assert_eq!(searches_refused, 1, "unchanged Refused-only filter must not re-run escape_way");
+}
+
+/// [slid step] The way out of a zone keeps off the walk steps the body gave up: out by another side, though that is farther. With every step
+/// out given up it goes over them, as before: it never stands in the zone for want of a way. Nor does it go the long way through a zone that
+/// hurts so much that the way does not leave the body its give-up.
+#[test]
+fn a_way_out_keeps_off_the_steps_given_up_while_there_is_another() {
+    let field = |per_s: f32| Tactics::new(field_with(|map| map.zones.push(zone("fire", per_s, (30.0, 20.0), (6.0, 6.0)))), 1.0);
+    let (tactics, harsh) = (field(0.02), field(0.4));
+    let grid = &tactics.world.grid;
+    let body = fixture(1.0);
+    let from = grid.locate(Vec3::new(33.5, 0.0, 20.0), 1.5).unwrap();
+    let out_of = |tactics: &Tactics, walks: Option<Vec<(NodeId, NodeId)>>| {
+        let given_up = GivenUp { spent: Vec::new(), walks: walks.map(|steps| Arc::new(ShutWalks::shut_walks_of(steps))) };
+        escape_borne(tactics, from, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open(), &body, &given_up).0.expect("a way out")
+    };
+    let out = |walks: Option<Vec<(NodeId, NodeId)>>| out_of(&tactics, walks);
+    let near = out(None);
+    assert!(near.points().iter().any(|p| p.at.x > 35.0), "out by the near side: {:?}", near.points());
+    // Every step over the line x = 35, eastward: the near side.
+    let steps = |over: &dyn Fn(Vec3, Vec3) -> bool| -> Vec<(NodeId, NodeId)> {
+        let floors: Vec<NodeId> = grid.floors_in([20.0, 10.0, 40.0, 30.0]).collect();
+        let links = |a: NodeId| grid.links(a).map(move |(b, _)| (a, b));
+        floors.into_iter().flat_map(links).filter(|&(a, b)| over(grid.position(a), grid.position(b))).collect()
+    };
+    let round = out(Some(steps(&|a, b| a.x <= 35.0 && b.x > 35.0)));
+    assert!(round.points().iter().all(|p| p.at.x <= 35.1), "not over them: {:?}", round.points());
+    assert!(round.length() > near.length());
+    let cost = |route: &Route| hurt(&harsh, route, 0.0, route.length(), body.armour());
+    assert!(body.leaves(cost(&near)) && !body.leaves(cost(&round)), "the near side is borne there, the way round is not");
+    let over = out_of(&harsh, Some(steps(&|a, b| a.x <= 35.0 && b.x > 35.0)));
+    assert!((over.length() - near.length()).abs() < 0.01, "over the steps: {:?}", over.points());
+    let from_at = grid.position(from);
+    let shut_in = out(Some(steps(&|a, b| a.distance_xz(from_at) <= 1.0 && b.distance_xz(from_at) > 1.0)));
+    assert!((shut_in.length() - near.length()).abs() < 0.01, "no other way: over them");
 }
 
 /// Fix 4: `crossing::choose` enforces `START_HEALTH` when entering from a dry floor, but

@@ -3,17 +3,20 @@
 use super::*;
 use super::game::{head_start, stand_in_game};
 use super::seat::Seats;
+use survarium::v026g::lobby::rooms::RoomSize;
+use survarium::v026g::maps::RuleMode;
 
 impl<'a> MatchBench<'a> {
-    pub(super) fn open(run: &'a Run, map: &'a MapBench, per_team: usize) -> Self {
-        let Run { limit_s, seed, .. } = *run;
-        let MapBench { level, mode, ref project, ref world, .. } = *map;
-        let mut seats = Seats::take(run, map, per_team);
+    pub(super) fn open(run: &'a Run, map: &'a MapBench, size: RoomSize) -> Self {
+        let Run { seed, .. } = *run;
+        let MapBench { level, mode, ref project, limit_s, ref world, .. } = *map;
+        let mut seated = Seats::take(run, map, size);
+        let room = room_label(size);
         let fight = fight_tally::FightTally::default();
-        let mut game = stand_in_game(run, map, per_team, &mut seats);
+        let mut game = stand_in_game(run, map, size, &mut seated);
         let start = head_start(&mut game, mode);
-        let Seats { teams, roster, mut bots, ping_ms, summary, late_map, ready_ms, ready_mb, protection_on, .. } = seats;
-        for place in 0..teams.len() {
+        let Seats { seats, roster, mut bots, ping_ms, summary, late_map, ready_ms, ready_mb, protection_on, .. } = seated;
+        for place in 0..seats.len() {
             bots.entered(place, true, 0);
         }
         let times = Times::default();
@@ -33,28 +36,32 @@ impl<'a> MatchBench<'a> {
         let world_ms = super::super::settings::bench_world_ms(bench_settings());
         let refresh = crate::v026g::Timing::default().refresh;
         let (clock, next_world) = (0, world_ms);
-        let by = ByPlay::start(&teams, &game);
+        let worlds = Worlds::start(world_ms, refresh, next_world, seats.len());
+        let by = ByPlay::start(&game);
         threat::new_match();
         let threat_searches_before = threat::searches();
         let threat_checks_before = threat::checks();
         let threat_spent_before = threat::spents();
         let raids = RaidTally::default();
-        let mut events = BenchEvents::open(level, mode.number(), per_team);
-        let fingerprint = super::super::fingerprint::Fingerprint::open(level, mode.number(), per_team, seed);
+        let mut events = BenchEvents::open(level, mode.number(), size);
+        let fingerprint = super::super::fingerprint::Fingerprint::open(level, mode.number(), size, seed);
         crate::v026g::bots::hazards::damage_zone_fixes::compare_full(bench_settings().flag("SRP_BENCH_CROSSING_CHEAPER"));
         events.containers(&game);
-        let carry = CarryTally::new(format!("{project}-{per_team}v{per_team}"));
+        let carry = CarryTally::new(format!("{project}-{room}"));
         let routes = Some(RouteTally::start(game.bodies.len()));
         let push = Some(PushTally::start(world, game.bodies.len()));
         let perch_before = super::super::plays::goals::perch_counts();
         let human = HumanTally::start();
-        let smoke_habit = human.as_ref().and_then(|h| standin_smoke::SmokeHabit::start(h.place, seed, level, mode.number(), per_team));
-        let trap_habit = human.as_ref().and_then(|h| standin_trap_habit::TrapHabit::start(h.place, seed, level, mode.number(), per_team));
+        let smoke_habit = human.as_ref().and_then(|h| standin_smoke::SmokeHabit::start(h.place, seed, level, mode.number(), usize::from(size.number())));
+        let trap_habit = human.as_ref().and_then(|h| standin_trap_habit::TrapHabit::start(h.place, seed, level, mode.number(), usize::from(size.number())));
         bots.bench_human = human.as_ref().map(|h| h.place);
-        // [design 5.6] `SRP_BENCH_HUMAN_PLAY=capture`: the stand-in human goes for units.
-        if HumanPlay::from_env() == HumanPlay::Capture {
-            assert!(bots.bench_human.is_some(), "SRP_BENCH_HUMAN_PLAY=capture needs SRP_BENCH_HUMAN=<place>");
-            bots.bench_human_takes = super::super::plays::PlayKind::Capture;
+        // [design 5.6] `SRP_BENCH_HUMAN_PLAY`: the stand-in human goes for units, or for the artefact.
+        let play = HumanPlay::from_env();
+        assert!(play == HumanPlay::Bot || bots.bench_human.is_some(), "SRP_BENCH_HUMAN_PLAY needs SRP_BENCH_HUMAN=<place>");
+        match play {
+            HumanPlay::Bot | HumanPlay::Hunter => {}
+            HumanPlay::Capture => bots.bench_human_takes = super::super::plays::PlayKind::Capture,
+            HumanPlay::Carrier => bots.bench_human_takes = super::super::plays::PlayKind::Grab,
         }
         bots.bench_human_dial = bench_settings().var("SRP_BENCH_HUMAN_DIAL").as_deref() == Ok("on");
         bots.bench_enemy_lanes = EnemyLanes::from_env();
@@ -70,14 +77,15 @@ impl<'a> MatchBench<'a> {
         game.set_radio_kits(&roster.profiles);
         game.set_zone_armours(&roster.profiles);
         set_speed_levels(&roster, &mut bots, &mut game);
-        let camper_start_spot = set_camper(run, map, per_team, &mut bots, &mut game, &mut owner);
-        let stood = Stood::start(teams.len());
+        let camper_start_spot = set_camper(run, map, size, &mut bots, &mut game, &mut owner);
+        let stood = Stood::start(seats.len());
+        let lone = game.lone.is_some().then(|| LoneTally::start(seats.len(), bench_tier(), bots.bench_human));
         let zones = start_zones(world, &mut game);
         Self {
             run,
             map,
-            per_team,
-            teams,
+            room,
+            seats,
             protection_on,
             roster,
             bots,
@@ -100,6 +108,7 @@ impl<'a> MatchBench<'a> {
             routes,
             push,
             human,
+            lone,
             smoke_habit,
             trap_habit,
             blocks,
@@ -117,7 +126,7 @@ impl<'a> MatchBench<'a> {
                 threat_spent_before,
                 perch_before,
             },
-            worlds: Worlds::start(world_ms, refresh, next_world),
+            worlds,
             takes: Takes::default(),
             stood,
             by,
@@ -150,7 +159,7 @@ fn set_speed_levels(roster: &BenchRoster, bots: &mut Bots, game: &mut Game) {
 /// `camper_human_aim.json`) whatever his team's tuning is, so that the two runs of a head-to-head bench face the same
 /// opponent, and a change of the bots' aim does not move him.
 /// [A302] `SRP_BENCH_CAMPER_AIM=hunter`: the hunter's tuning instead, a camping owner.
-fn set_camper(run: &Run, map: &MapBench, per_team: usize, bots: &mut Bots, game: &mut Game, owner: &mut owner::OwnerTally) -> bool {
+fn set_camper(run: &Run, map: &MapBench, size: RoomSize, bots: &mut Bots, game: &mut Game, owner: &mut owner::OwnerTally) -> bool {
     let Run { seed, .. } = *run;
     let MapBench { mode, ref project, ref world, .. } = *map;
     let camper_options = camper::CamperOptions::from_env();
@@ -163,19 +172,27 @@ fn set_camper(run: &Run, map: &MapBench, per_team: usize, bots: &mut Bots, game:
     let camper_plays_by = Arc::new(camper_tuning(camper_aim.as_deref()).unwrap_or_else(|e| panic!("{e}")));
     bots.bench_camper = bench_settings()
         .number_or_refuse::<Place>("SRP_BENCH_CAMPER")
-        .map(|place| BenchCamper::new(camper_options.side.place(place, per_team, seed), camper_options, seed, camper_plays_by));
+        .map(|place| BenchCamper::new(camper_options.side.place(place, usize::from(size.number()), seed), camper_options, seed, camper_plays_by));
     let camper_place = bots.bench_camper.as_ref().map(BenchCamper::place);
     owner.set_camper(camper_place);
     // [A320 B3g] The isolated flank test: only the job flankers hurt the stand-in camper.
     if bench_settings().flag("SRP_BENCH_CAMPER_FLANK_ONLY") {
         game.flank_only = camper_place;
     }
-    // [A290] `SRP_BENCH_HUMAN_PLAY=hunter`: the stand-in human hunts sights-up by his own fixed tuning, on the camper's hooks
+    // [A290] `SRP_BENCH_HUMAN_PLAY=hunter` and `=carrier`: the stand-in human plays by his own fixed tuning, on the camper's hooks
     // (`standin_hunter.rs`); he is no camper to the tallies.
-    if HumanPlay::from_env() == HumanPlay::Hunter {
-        let place = bots.bench_human.expect("SRP_BENCH_HUMAN_PLAY=hunter needs SRP_BENCH_HUMAN=<place>");
-        assert!(camper_place.is_none(), "SRP_BENCH_HUMAN_PLAY=hunter rides on the camper's hooks: not with SRP_BENCH_CAMPER");
-        bots.bench_camper = Some(BenchCamper::hunter(place, seed, Arc::new(hunter_tuning())));
+    let on_his_hooks = match HumanPlay::from_env() {
+        HumanPlay::Hunter => Some((CamperState::Hunting(Box::default()), hunter_tuning())),
+        HumanPlay::Carrier => {
+            assert!(mode == RuleMode::ArtefactHunt, "SRP_BENCH_HUMAN_PLAY=carrier carries Artifact Hunt's artefact: mode {mode}");
+            Some((CamperState::Playing, human_tuning()))
+        }
+        HumanPlay::Bot | HumanPlay::Capture => None,
+    };
+    if let Some((state, tuning)) = on_his_hooks {
+        let place = bots.bench_human.expect("the stand-in human has a place");
+        assert!(camper_place.is_none(), "SRP_BENCH_HUMAN_PLAY=hunter and =carrier ride on the camper's hooks: not with SRP_BENCH_CAMPER");
+        bots.bench_camper = Some(BenchCamper::human(place, state, seed, Arc::new(tuning)));
     }
     // [shot origin] The stand-in human and the stand-in camper stand for clients: their shot lines start at the eye, with
     // none of the bots' position scatter (`standin_hitbox::ShotOrigin`).
@@ -189,7 +206,7 @@ fn set_camper(run: &Run, map: &MapBench, per_team: usize, bots: &mut Bots, game:
         let (place, kin) = (camper.place(), camper.tuning().kin.clone());
         bots.bench_pin_place(place, kin, world.clone());
     }
-    owner.set_scoreboard(format!("{project} {per_team}v{per_team} seed {seed}"), mode, bots.bench_human, camper_place);
+    owner.set_scoreboard(format!("{project} {} seed {seed}", room_label(size)), mode, bots.bench_human, camper_place);
     if let Some(place) = camper_place
         && camper_options.long_gun
     {
@@ -201,12 +218,12 @@ fn set_camper(run: &Run, map: &MapBench, per_team: usize, bots: &mut Bots, game:
     if let Some(place) = camper_place
         && camper_start_spot
     {
-        let side = i32::from(game.bodies[place].team);
+        let side = i32::from(game.bodies[place].side.byte());
         if let Some((at, _)) = bots.tactics.as_ref().and_then(|tactics| camper_move::camper_spot_at(tactics, side, &camper_options)) {
             game.placed_start = Some(PlacedStart { place, at, walk_ms: 0 });
             game.spawn(place);
             if let Some(bot) = bots.bots[place].as_mut() {
-                bot.side = Some(side);
+                bot.map_side = Some(side);
             }
         }
     }

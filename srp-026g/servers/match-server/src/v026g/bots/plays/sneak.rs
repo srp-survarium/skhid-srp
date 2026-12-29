@@ -105,6 +105,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: true,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -113,13 +114,13 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() {
         return;
     }
-    let Some(theirs) = cx.view.containers.iter().find(|c| c.team != cx.me.team) else {
+    let Some(theirs) = cx.view.containers.iter().find(|c| !c.is_of(cx.me.side)) else {
         return;
     };
     let target = TargetRef::Container(theirs.id);
     let slot = Some(u32::from(theirs.id));
     let running = matches!(cx.bot.current, Some((PlayKind::Sneak, t, _)) if t == target);
-    if running && cx.me.carrying.is_some() {
+    if running && cx.me.carried.battery().is_some() {
         // The getaway: at the top until it is out (the step ends it).
         out.push(Candidate {
             kind: PlayKind::Sneak,
@@ -134,7 +135,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         });
         return;
     }
-    if cx.me.carrying.is_some() || theirs.batteries == 0 {
+    if cx.me.carried.battery().is_some() || theirs.batteries == 0 {
         return;
     }
     let num = |number| cx.num(number);
@@ -208,7 +209,7 @@ impl Ctx<'_> {
     /// tables) passing within [`ROUTE_NEAR_GOAL_M`] of `goal` and clear of known same-floor
     /// enemies and recent team deaths.
     fn sneak_route(&self, goal: Vec3, rng: &mut Rng) -> Option<Vec<Vec3>> {
-        let side = self.bot.side?;
+        let side = self.bot.map_side?;
         let num = |number| self.num(number);
         let me = self.me.feet;
         let straight = me.distance_xz(goal);
@@ -362,7 +363,7 @@ impl Ctx<'_> {
             let Some(via) = goals::drive_goal(grid, drawn) else {
                 continue;
             };
-            if !self.tactics.fine_goal(via, self.now, self.bot.side) {
+            if !self.tactics.fine_goal(via, self.now, self.bot.map_side) {
                 continue;
             }
             if !self.reachable_spot(via) {
@@ -394,7 +395,7 @@ impl Ctx<'_> {
     /// few drawn, each on its floor with a way that may ever lead there (as [`Self::sneak_via`]'s).
     fn sneak_out(&self, from: Vec3, came: Vec3, rng: &mut Rng) -> Option<Vec3> {
         let num = |number| self.num(number);
-        let home = self.view.container_of(self.me.team)?.at;
+        let home = self.own_container()?.at;
         let toward = (home.z - from.z).atan2(home.x - from.x);
         let spread = num(n::LEAVE_SPREAD_DEG).to_radians();
         let mut best: Option<(f32, Vec3)> = None;
@@ -407,7 +408,7 @@ impl Ctx<'_> {
             let Some(via) = goals::drive_goal(&self.tactics.world.grid, drawn) else {
                 continue;
             };
-            if !self.tactics.fine_goal(via, self.now, self.bot.side) || !self.way_ever(via, true) {
+            if !self.tactics.fine_goal(via, self.now, self.bot.map_side) || !self.way_ever(via, true) {
                 continue;
             }
             let worth = via.distance_xz(came) + self.sneak_clearance(via).min(30.0);
@@ -469,7 +470,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
     let until = state.until();
     let reach = num(n::REACH_M);
     // With the battery: out.
-    if cx.me.carrying.is_some()
+    if cx.me.carried.battery().is_some()
         && let State::Approach { came, .. } | State::Steal { came, .. } = *state
     {
         let Some(via) = cx.sneak_out(goal, came, rng) else {
@@ -491,7 +492,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                 let p = points[*next];
                 if me.distance_xz(p) <= via_reach {
                     *next += 1;
-                } else if !cx.tactics.fine_goal(p, cx.now, cx.bot.side) {
+                } else if !cx.tactics.fine_goal(p, cx.now, cx.bot.map_side) {
                     log::debug!(
                         "sneak: bot {} skipping unsafe route waypoint {}/{} ({:.1}, {:.1}, {:.1}) at {} ms",
                         cx.me.place,
@@ -604,7 +605,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             Step::Continue(intent)
         }
         State::Leave { via, .. } => {
-            if cx.me.carrying.is_none() {
+            if cx.me.carried.battery().is_none() {
                 return Step::Failed("lost it on the way out");
             }
             if me.distance_xz(via) <= num(n::VIA_REACH_M) {
@@ -627,16 +628,17 @@ mod tests {
     use super::super::{Go, Place};
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::team::{Asking, Commit, assign};
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     const THEIRS: Vec3 = Vec3::new(68.0, 0.0, 30.0);
 
     /// Two of their three dead, their container (68, 30) holding two
     /// batteries, the bot at (20, 35).
     fn scene() -> Scenario {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         for place in [1, 2] {
             s.enemy(place, 1, Vec3::new(75.0, 0.0, 15.0), None);
@@ -675,12 +677,12 @@ mod tests {
         assert!(sneaks(&s, 0).is_empty());
         // Team Deathmatch: never.
         let mut s = scene();
-        s.view.mode = Mode::TeamDeathmatch;
+        s.view.mode = Mode::Teams(TeamMode::TeamDeathmatch);
         assert!(sneaks(&s, 0).is_empty());
         // Running and carrying: an alarm, the getaway.
         let mut s = scene();
         s.current = Some((PlayKind::Sneak, TargetRef::Container(1), s.view.clock));
-        s.view.places[0].carrying = Some(0);
+        s.view.places[0].carried = Carried::Battery(0);
         let found = sneaks(&s, 0);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].rank, Rank::Alarm);
@@ -762,7 +764,7 @@ mod tests {
         // The drive's no-way mark at the point it searched shuts the play's goal (it did not with the via 1.31 m over it).
         let now = s.view.clock;
         let marked = [(via, now + 5_000)];
-        assert!(goals::goal_shut(&intent, &s.view.places[0], &marked, now));
+        assert!(goals::goal_shut(&intent, &s.view.places[0], s.view.objective(), &marked, now));
         let raw = Intent {
             go: Go::To {
                 at: Vec3::new(via.x, deck, via.z),
@@ -771,7 +773,7 @@ mod tests {
             ..intent
         };
         assert!(
-            !goals::goal_shut(&raw, &s.view.places[0], &marked, now),
+            !goals::goal_shut(&raw, &s.view.places[0], s.view.objective(), &marked, now),
             "the old via, over the mark"
         );
         // The step's line names the via the drive searched.
@@ -889,7 +891,7 @@ mod tests {
         };
         let _ = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng);
         assert!(matches!(state, State::Steal { .. }), "{state:?}");
-        s.view.places[0].carrying = Some(0);
+        s.view.places[0].carried = Carried::Battery(0);
         let out = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng);
         let State::Leave { via, .. } = state else {
             panic!("{state:?}");

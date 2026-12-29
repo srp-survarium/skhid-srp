@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # bot_skills.sh: tools/check's bot-skills-live: the bots' builds (survarium bot_skills, A372) resolved against the players'
-# skills tree of this tree's server game data (release/build-content's quick build of the next patch, or the offered-patch
+# skills tree of this tree's server game data (release/build's, or the offered-patch
 # list's when the manifest ships nothing new, as worlds.sh check takes it): every tier's set is one the skills window allows,
 # with the carry path, the ammo bag and the medical block at their ranks
 # (`on_the_live_data_every_build_is_a_set_the_tree_allows`), and the bots' kits stay under their carry
@@ -27,10 +27,10 @@ list_data() { # <out>
     "$bin" build --db "$SKHID_STOCK_DB" "${args[@]}" --out "$1" >/dev/null
 }
 
-say "the server game data of this tree (release/build-content, a quick build) ..."
-"$here/build_content.sh" >"$work/build-content.log" 2>&1 ||
-    { tail -n 20 "$work/build-content.log" >&2; die "build-content failed ($work/build-content.log)"; }
-data=$work/content/$DATA_NAME
+say "the server game data of this tree (release/build) ..."
+"$here/release_build.sh" >"$work/release-build.log" 2>&1 ||
+    { tail -n 20 "$work/release-build.log" >&2; die "release/build failed ($work/release-build.log)"; }
+data=$work/release/content/$DATA_NAME
 if [[ ! -f $data ]]; then
     say "the manifest ships no new patch: the list's server game data"
     data=$work/$DATA_NAME

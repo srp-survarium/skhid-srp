@@ -1,8 +1,8 @@
 use super::super::super::search::Grant;
 use super::super::ctx::{DriveTick, RoutePlan};
 use super::super::{
-    Bot, Intent, MatchView, NodeId, PlaceView, REPLAN_MOVED_M, RouteFilter, RouteStart, Tactics, Tuning, Vec3, crossing, lane_draw,
-    path, threat, traps,
+    Bot, Intent, MatchView, NodeId, PlaceView, REPLAN_MOVED_M, RouteFilter, RouteStart, Tactics, Tuning, Vec3, body, crossing,
+    lane_draw, path, threat, traps,
 };
 #[cfg(test)]
 use super::super::plays;
@@ -17,6 +17,7 @@ pub(super) struct SearchCtx<'a> {
     pub(super) tuning: &'a Tuning,
     pub(super) time: u32,
     pub(super) lanes: &'a mut lane_draw::TeamLanes,
+    pub(super) press: &'a body::PressMatch,
     /// The floor under its feet.
     pub(super) here: Option<NodeId>,
     pub(super) intent: Intent,
@@ -89,6 +90,7 @@ impl<'a> SearchCtx<'a> {
         tick: DriveTick<'a>,
         view: &'a MatchView,
         lanes: &'a mut lane_draw::TeamLanes,
+        press: &'a body::PressMatch,
         here: Option<NodeId>,
         intent: Intent,
         zone_out: Option<Vec3>,
@@ -98,9 +100,6 @@ impl<'a> SearchCtx<'a> {
     ) -> Self {
         let DriveTick { me, tactics, tuning, time } = tick;
         let RoutePlan { at, crossing, aborted, shut, threat_ahead, .. } = plan;
-        // A search granted (`Searching`, the one owner of the drive's
-        // budget): the floors it may spend, booked when it drops.
-        bench!(bot.bench.granted(bot.team));
         // The bench's tag of this search (and of its resumed part).
         #[cfg(test)]
         let _tag = {
@@ -124,7 +123,7 @@ impl<'a> SearchCtx<'a> {
         bot.features.threat.planned_with = Some(bot.dangers.threat.clone());
         let grid = &tactics.world.grid;
         bench!(bot.bench.search_asked(time, here.is_some_and(|node| grid.in_pocket(node))));
-        let side = bot.side;
+        let side = bot.map_side;
         let objective = intent.objective;
         Self {
             bot,
@@ -134,6 +133,7 @@ impl<'a> SearchCtx<'a> {
             tuning,
             time,
             lanes,
+            press,
             here,
             intent,
             zone_out,

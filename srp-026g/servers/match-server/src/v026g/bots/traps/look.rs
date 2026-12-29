@@ -3,6 +3,7 @@
 use mapdata::Vec3;
 
 use super::super::Bot;
+use super::super::match_spawns::MatchSpawns;
 use super::super::tuning::TrapTuning;
 use super::super::view::PlaceView;
 use super::tally;
@@ -84,6 +85,7 @@ pub(crate) fn drive(
     crouch: bool,
     t: &TrapTuning,
     mesh: Option<&mapdata::RayTree>,
+    spawns: &MatchSpawns,
     over_heard: Option<OverHeard>,
 ) -> Option<TrapDrive> {
     let state = bot.features.traps.habit.state();
@@ -128,7 +130,7 @@ pub(crate) fn drive(
         State::Down { crouched, .. } => crouched,
         _ => crouch,
     };
-    let aim = aim_of(bot, me, crouched, t, mesh);
+    let aim = aim_of(bot, me, crouched, t, mesh, spawns);
     // [A324 measure] What keeps this tick from calm, for the count of a look called away.
     #[cfg(test)]
     let why_not_calm = (!calm).then(|| called::Why::of(bot, me));
@@ -155,7 +157,7 @@ pub(crate) fn drive(
     {
         if bot.features.traps.look_ctx.is_some_and(|c| c.halt.is_none()) {
             let halted = PlaceView { velocity: [0.0, 0.0], yaw, pitch: pitch.view(), ..me.clone() };
-            let press = match aim_of(bot, &halted, crouched, t, mesh) {
+            let press = match aim_of(bot, &halted, crouched, t, mesh, spawns) {
                 Aim::Look { press: Press::Ready, .. } => None,
                 Aim::Look { press: Press::Wait(why), .. } => Some(why),
                 _ => Some(Why::NoLook),
@@ -231,9 +233,9 @@ pub(crate) fn drive(
             // [A309] The bench's press line: where, what chose it, which way the placer walked.
             let (source, way, to_home, share) = bot.features.traps.planned_by.unwrap_or(("unknown", "unknown", 0.0, -1.0));
             eprintln!(
-                "  trap press: place {} team {} at ({:.1}, {:.1}) t {} source {source} way {way} home {to_home:.0} m forward {share:.2} play {:?} speed {:.1} path1s {:.2} from_feet {:.2} route {}",
+                "  trap press: place {} {} at ({:.1}, {:.1}) t {} source {source} way {way} home {to_home:.0} m forward {share:.2} play {:?} speed {:.1} path1s {:.2} from_feet {:.2} route {}",
                 bot.place,
-                bot.team,
+                bot.side,
                 at.x,
                 at.z,
                 now,

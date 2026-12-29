@@ -1,0 +1,15 @@
+weapons/metro/kalash/metro_kalash
+weapons/metro/bastard/metro_bastard
+weapons/metro/valve/metro_valve
+weapons/metro/bulldog/metro_bulldog
+weapons/metro/shambler/metro_shambler
+weapons/metro/stallion/metro_stallion
+weapons/metro/sammy/metro_sammy
+weapons/metro/revolver/metro_revolver
+weapons/metro/ashot/metro_ashot
+weapons/metro/gatling/metro_gatling
+weapons/metro/flamethrower/metro_flamethrower
+weapons/metro/helsing/metro_helsing
+weapons/metro/railgun/metro_railgun
+weapons/metro/tikhar/metro_tikhar
+weapons/remodel_069/ak_74n_premium/ak_74n_premium

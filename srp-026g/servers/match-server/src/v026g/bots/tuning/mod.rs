@@ -34,6 +34,8 @@ use serde::Serialize;
 use super::curve::Consideration;
 use super::kin::Kinematics;
 use super::motor::Feel;
+use super::objective::GapFull;
+use super::objective::ModeRules;
 use super::plays;
 use super::plays::PlayKind;
 use super::plays::Rank;
@@ -79,6 +81,8 @@ pub struct Tuning {
     pub(super) take: TakeTuning,
     /// A297: team tactics in Team Deathmatch (`tdm.rs`).
     pub(super) tdm: TdmTuning,
+    /// Artifact Hunt's score and jobs (`hunt.rs`).
+    pub(super) hunt: HuntTuning,
 }
 
 /// The bots' tier (`survarium::v026g::loadouts::BotTier`, from the
@@ -88,11 +92,13 @@ pub(super) use survarium::v026g::loadouts::BotTier;
 mod aim;
 mod combat;
 mod cover;
+mod crews;
 mod fire;
 mod friendly_fire;
 mod grid;
 mod hazard;
 mod heal;
+mod hunt;
 mod kit;
 mod legacy;
 mod limits;
@@ -101,13 +107,13 @@ mod motion;
 mod pace;
 mod play;
 mod report;
+mod score;
 mod sense;
 mod smoke;
 mod spacing;
 mod take;
 mod tdm;
 mod team;
-mod teams;
 mod traps;
 mod unstick;
 mod worth;
@@ -132,6 +138,9 @@ pub(super) use cover::Exposure;
 use cover::Share;
 #[cfg(test)]
 pub(super) use cover::SpotCost;
+pub(crate) use crews::CrewTunings;
+#[cfg(test)]
+pub(crate) use crews::FirstHas;
 pub(super) use fire::FireTuning;
 pub(super) use friendly_fire::FriendlyFireTuning;
 #[cfg(test)]
@@ -142,6 +151,9 @@ pub use grid::fastest_level_warning;
 pub(super) use hazard::HazardTuning;
 pub(super) use heal::HealTuning;
 pub(super) use heal::NeedWeights;
+use hunt::HuntTuning;
+pub(super) use hunt::Jobs;
+pub(super) use hunt::JobsTable;
 use kit::KitTuning;
 pub(super) use limits::Metres;
 pub(super) use limits::Positive;
@@ -201,7 +213,6 @@ pub(super) use team::SniperMemory;
 use team::ThinkTuning;
 pub(super) use team::ThreatTuning;
 pub(super) use team::ThroughSmoke;
-pub(crate) use teams::TeamTunings;
 pub(super) use traps::CamperJob;
 pub(super) use traps::KeepOff;
 pub(super) use traps::LaneSource;
@@ -213,6 +224,7 @@ pub(super) use traps::ReactTuning;
 pub(super) use traps::SensedNear;
 pub(super) use traps::TrapTuning;
 pub(super) use unstick::DeadLinksTuning;
+pub(super) use unstick::DropShut;
 #[cfg(test)]
 pub(super) use unstick::SUICIDE_AFTER_OWNER_MS;
 pub(super) use unstick::UnstickTuning;
@@ -316,6 +328,7 @@ impl Tuning {
         self.feel.check()?;
         self.grid.check()?;
         self.heal.check()?;
+        self.hunt.check()?;
         self.personalities.check()?;
         self.plays.check()?;
         self.sense.check()?;
@@ -372,6 +385,14 @@ impl Tuning {
     /// Always `None`: `Edge::ClientWalksOff` is removed and the kept controller handles edges.
     pub fn needs_open_sides(&self) -> Option<f32> {
         None
+    }
+
+    /// How far behind is fully behind in a match of `rules`, in the modes whose tuning says it.
+    pub(super) fn gap_full(&self, rules: ModeRules) -> GapFull {
+        GapFull {
+            tickets: self.tdm.gap_full_tickets.map(Positive::get),
+            rounds: rules.rounds_to_win().map(|to_win| self.hunt.gap_full_share.get() * f32::from(to_win)),
+        }
     }
 
     /// The hash of the tuning as it runs (its JSON), for the traces.
@@ -514,8 +535,7 @@ const KEPT_RIGHT: &[&str] = &[
 /// Switches whose old value is a cheat, information no player has (A234, the owner: "Yes, drop cheats"; the rule
 /// "smarter, never cheaters"): the patch never names them either, so the all-off arm keeps the default.
 const NO_CHEATS: &[&str] = &[
-    "/sense/bush_notice",
-    "/sense/grass_notice",
+    "/sense/leaves_s",
 ];
 
 #[cfg(test)]
@@ -672,7 +692,7 @@ mod tests {
     #[test]
     fn the_defaults_are_the_options_the_owner_turned_on() {
         let on = Tuning::default();
-        assert_eq!((on.traps.per_life, on.traps.cap_team), (1, 4));
+        assert_eq!((on.traps.per_life, on.traps.cap_crew), (1, 4));
         assert_eq!(on.cheats.sight_hold_ms, 450);
         assert_eq!(on.unstick.progress_ms, Some(6_000));
         assert_eq!(on.unstick.suicide_after_ms, Some(SUICIDE_AFTER_OWNER_MS));
@@ -902,6 +922,8 @@ mod tests {
         assert_eq!(wrong(|t| t.feel.off_walk_below_m = 0.1), "feel.off_walk_below_m");
         assert_eq!(wrong(|t| t.skill.start = t.skill.max + 1.0), "skill.start");
         assert_eq!(wrong(|t| t.skill.kd_low = 9.0), "skill.kd_*");
+        assert_eq!(wrong(|t| t.skill.lone_kd_low = 9.0), "skill.lone_kd_*");
+        assert_eq!(wrong(|t| t.skill.score.behind_gain = 2.0), "skill.score.behind_gain");
         assert_eq!(wrong(|t| t.aim.wander_s = 0.0), "aim.wander_s");
         assert_eq!(wrong(|t| t.aim.combat.strafe_run_ms = (0, 5)), "aim.combat.strafe_run_ms");
         assert_eq!(wrong(|t| t.aim.combat.recoil_pull = 2.0), "aim.combat.recoil_pull");

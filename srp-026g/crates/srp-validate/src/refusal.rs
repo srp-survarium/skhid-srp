@@ -110,6 +110,7 @@ pub enum Reason {
     NoProfile,
     PickupRecord,
     LampHistory,
+    FlameHistory,
     /// The head does not read for a profile of `items` items: the state
     /// (of `len` bytes) is shorter, or a bool is no bool.
     NoHead {
@@ -666,6 +667,7 @@ impl fmt::Display for Reason {
         match *self {
             Reason::PickupRecord => f.write_str("invalid current weapon-pickup record"),
             Reason::LampHistory => f.write_str("invalid lamp history suffix"),
+            Reason::FlameHistory => f.write_str("invalid flame history suffix"),
             Reason::NoWalk => f.write_str("the mask and player blocks do not walk from the front"),
             Reason::NoSections => {
                 f.write_str("no six sections ending at the body's end after the player blocks")

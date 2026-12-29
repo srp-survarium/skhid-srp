@@ -1,0 +1,30 @@
+// 0.26g: the ambient lights of the multiplied list onto the accumulators (renderer-026g.md 5.4):
+// diffuse *= A, specular *= 1 + mask*(A - 1)
+#include "common.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+
+Texture2D	t_ambient_lights_accumulation;
+Texture2D	t_ambient_lights_accumulation_specular_mask;
+
+struct v2p_apply_ambient_lights
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+struct apply_ambient_lights_output
+{
+	float4	diffuse		: SV_Target0;
+	float4	specular	: SV_Target1;
+};
+
+apply_ambient_lights_output main	( v2p_apply_ambient_lights I )
+{
+	float3 ambient		= t_ambient_lights_accumulation.SampleLevel( s_accumulator, I.tc, 0 ).xyz;
+	float mask			= t_ambient_lights_accumulation_specular_mask.SampleLevel( s_accumulator, I.tc, 0 ).x;
+	apply_ambient_lights_output	result;
+	result.diffuse		= float4( ambient, 0.0f );
+	result.specular		= float4( lerp( 1.0f, ambient, mask ), 0.0f );
+	return				result;
+}

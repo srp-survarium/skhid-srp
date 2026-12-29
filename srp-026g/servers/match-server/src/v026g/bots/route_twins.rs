@@ -10,6 +10,8 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
+use super::side::Side;
+
 /// The windows of a twin draw, ms.
 const WINDOWS_MS: [u32; 2] = [5_000, 15_000];
 /// Twins count as together within this, metres.
@@ -21,8 +23,8 @@ const WATCH_MS: u32 = 60_000;
 /// A bot's latest draw.
 #[derive(Clone, Copy)]
 struct Draw {
-    team: i32,
-    side: i32,
+    side: Side,
+    map_side: i32,
     route: usize,
     at: u32,
 }
@@ -65,8 +67,8 @@ thread_local! {
     static COUNTS: RefCell<Counts> = RefCell::new(Counts::default());
 }
 
-/// `place` of `team` drew route number `route` of `side`'s routes at `now`; `partner` is its Buddy mate.
-pub(super) fn drawn(place: usize, team: i32, partner: Option<usize>, side: i32, route: usize, now: u32) {
+/// `place` of `side` drew route number `route` of the map side `map_side`'s routes at `now`; `partner` is its Buddy mate.
+pub(super) fn drawn(place: usize, side: Side, partner: Option<usize>, map_side: i32, route: usize, now: u32) {
     COUNTS.with(|c| {
         let c = &mut *c.borrow_mut();
         c.draws += 1;
@@ -85,8 +87,8 @@ pub(super) fn drawn(place: usize, team: i32, partner: Option<usize>, side: i32, 
                 .filter(|&(&other, d)| {
                     other != place
                         && Some(other) != partner
-                        && d.team == team
                         && d.side == side
+                        && d.map_side == map_side
                         && d.route == route
                         && now.checked_sub(d.at).is_some()
                 })
@@ -97,15 +99,15 @@ pub(super) fn drawn(place: usize, team: i32, partner: Option<usize>, side: i32, 
                     c.first_twins[k] += u64::from(age <= w);
                 }
             }
-            c.last_first.insert(place, Draw { team, side, route, at: now });
+            c.last_first.insert(place, Draw { side, map_side, route, at: now });
         }
         let mut nearest: Option<(usize, Draw)> = None;
         for (&other, &d) in &c.last {
             let age = now.checked_sub(d.at);
             if other != place
                 && Some(other) != partner
-                && d.team == team
                 && d.side == side
+                && d.map_side == map_side
                 && d.route == route
                 && age.is_some_and(|age| age <= WINDOWS_MS[1])
                 && nearest.is_none_or(|(_, n)| d.at > n.at)
@@ -128,7 +130,7 @@ pub(super) fn drawn(place: usize, team: i32, partner: Option<usize>, side: i32, 
                 counted: false,
             });
         }
-        c.last.insert(place, Draw { team, side, route, at: now });
+        c.last.insert(place, Draw { side, map_side, route, at: now });
     });
 }
 
@@ -209,29 +211,29 @@ mod tests {
     #[test]
     fn a_teammate_on_the_same_route_within_the_window_is_a_twin() {
         reset();
-        drawn(1, 0, None, 0, 3, 1_000);
-        drawn(2, 0, None, 0, 3, 4_000); // 3 s: both windows
-        drawn(3, 0, None, 0, 3, 14_500); // 10.5 s after 2: 15 s only
-        drawn(4, 0, None, 0, 3, 40_000); // too late
-        drawn(5, 0, None, 0, 4, 40_500); // another route
-        drawn(6, 1, None, 0, 3, 40_600); // the other team
-        drawn(7, 0, Some(4), 0, 3, 41_000); // its partner is the one on the route
+        drawn(1, Side::FIRST, None, 0, 3, 1_000);
+        drawn(2, Side::FIRST, None, 0, 3, 4_000); // 3 s: both windows
+        drawn(3, Side::FIRST, None, 0, 3, 14_500); // 10.5 s after 2: 15 s only
+        drawn(4, Side::FIRST, None, 0, 3, 40_000); // too late
+        drawn(5, Side::FIRST, None, 0, 4, 40_500); // another route
+        drawn(6, Side::SECOND, None, 0, 3, 40_600); // the other team
+        drawn(7, Side::FIRST, Some(4), 0, 3, 41_000); // its partner is the one on the route
         assert_eq!(line(), "draws 7 twin5 1 twin15 2 pairs 2 stuck30 0 first 7 first5 1 first15 2 claimed_draws 0 claims 0 lost 0 draws_countdown/go/later 0/0/7");
     }
 
     #[test]
     fn twins_that_stay_within_20_m_for_over_30_s_are_counted_once() {
         reset();
-        drawn(1, 0, None, 0, 3, 0);
-        drawn(2, 0, None, 0, 3, 1_000);
+        drawn(1, Side::FIRST, None, 0, 3, 0);
+        drawn(2, Side::FIRST, None, 0, 3, 1_000);
         let near = |_p: usize| Some((mapdata::Vec3::new(0.0, 0.0, 0.0), true));
         for now in (1_000..=40_000).step_by(100) {
             tick(now, near);
         }
         assert_eq!(line(), "draws 2 twin5 1 twin15 1 pairs 1 stuck30 1 first 2 first5 1 first15 1 claimed_draws 0 claims 0 lost 0 draws_countdown/go/later 0/0/2");
         reset();
-        drawn(1, 0, None, 0, 3, 0);
-        drawn(2, 0, None, 0, 3, 1_000);
+        drawn(1, Side::FIRST, None, 0, 3, 0);
+        drawn(2, Side::FIRST, None, 0, 3, 1_000);
         let apart = |p: usize| Some((mapdata::Vec3::new(p as f32 * 30.0, 0.0, 0.0), true));
         for now in (1_000..=40_000).step_by(100) {
             tick(now, apart);
@@ -239,12 +241,12 @@ mod tests {
         assert_eq!(line(), "draws 2 twin5 1 twin15 1 pairs 1 stuck30 0 first 2 first5 1 first15 1 claimed_draws 0 claims 0 lost 0 draws_countdown/go/later 0/0/2");
         // A redraw by one of them ends the watch.
         reset();
-        drawn(1, 0, None, 0, 3, 0);
-        drawn(2, 0, None, 0, 3, 1_000);
+        drawn(1, Side::FIRST, None, 0, 3, 0);
+        drawn(2, Side::FIRST, None, 0, 3, 1_000);
         for now in (1_000..=20_000).step_by(100) {
             tick(now, near);
         }
-        drawn(1, 0, None, 0, 5, 20_000);
+        drawn(1, Side::FIRST, None, 0, 5, 20_000);
         for now in (20_000..=60_000).step_by(100) {
             tick(now, near);
         }

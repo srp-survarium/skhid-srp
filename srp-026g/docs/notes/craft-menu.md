@@ -1,16 +1,27 @@
-# Buy and Sell in the craft window
+# Choosing items in Upgrade
 
-The rules the code follows. Code: `InventoryList` (`showWindowMenu`, `findCraftWindow`,
-`buyFromCraftMenu`) and `MessageCraftItem` (`offerContinue`, `onContinue`, `holds`) in
-`flash/lobby_menu/src/survarium` ([lobby-source.md](lobby-source.md)); README "The craft window: Buy
-and Sell, Continue and Exit". The owner's rule:
-2026-10-20 ("rmb on bought item -> upgrade -NEW-> rmb on any item in the list -> buy/sell (NOT
-upgrade)").
+Open **Upgrade** from an owned item's menu. The list shows eligible copies, including compatible
+forms. These shortcuts let you choose a copy even when the comparison cards cover a slot.
 
-- **Where:** the craft window (right-click an owned item → **Upgrade**: two items of a kind make a
-  better one). Its list shows the items that can go in (copies of the same item).
-- **What:** right-click on an item of that list gives **Buy** and **Sell**, nothing else (no
-  Upgrade, Wear, Fix, Modification, Appearance). Before, it gave no menu: the window locks the list.
+- Right-click a copy and choose **Donor** to put it in the donor slot.
+- Double-click a copy to fill **Upgradable item** if it is empty. Otherwise the copy goes into
+  **Donor**. Replacing a donor returns the previous one to the list.
+- Both shortcuts dismiss the comparison cards and use the same checks as a drop, including the
+  offer to swap a higher-ranked donor. Only confirming **Upgrade** spends silver and uses the donor.
+  The shortcuts are inactive while waiting for the result and while it is displayed.
+- Press **Enter** with both slots filled and **Upgrade** enabled to click the button. The two
+  items must stay in their slots until you release the key. After the result appears, press
+  **Enter** again for **Continue**. Holding the key performs only one action.
+
+`InventoryList.showWindowMenu` and `onItemDoubleClick` call `placeCraftItem`.
+`MessageCraftItem.placeItem` passes the choice to the slot's drop handler.
+`MessageCraftItem.onCraftEnter` takes Enter before CLIK routes the key to the focused list or
+button. It only handles the top window. Text fields, context menus and confirmation dialogs
+keep their keys. The shortcut stays inactive during a drag or while waiting for the result.
+
+## Buy and Sell
+
+The list keeps its usual **Buy** and **Sell** actions while Upgrade is open.
 - **Buy:** as in the inventory: listed when the shop sells the item and the account has unlocked it;
   for an owned item whatever its modifications (`buy-modified.md`). It buys a stock item at the
   shop's price, without the "already purchased" question (the owner, 2026-11-05: only a buy started
@@ -47,6 +58,8 @@ is there, but instead upgradable item to a what will be the donor; if no upgrada
 then pop up doesn't show up").
 
 - **When:** the "Comparing items" checkbox is on and the craft (Upgrade) window is open.
+- Dragging a copy from the list hides both cards immediately and cancels any pending card.
+  Hovering over other copies or slots during the drag keeps the drop targets clear.
 - **Hovering an item of the list** compares it with the item being upgraded (the main slot), not
   the equipped one: its card beside the hovered one, and the hovered card's bars against it.
 - **Both cards are coloured**, each against the other: a better value green, a worse one red, on

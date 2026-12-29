@@ -276,35 +276,44 @@ impl Carry {
             Event::Input { now, actions: raw, artefact } => {
                 let slot = self.slot(raw);
                 let named = slot.and(artefact);
-                if slot.is_some() && slot != self.slot(self.last_raw) {
-                    if let Some(artefact) = named {
-                        if let Phase::LoweringHand { token, .. } = self.phase && token.artefact == artefact {
-                            // Pressed again while it goes down: back up from here.
-                            self.phase = Phase::Raising { token, start: now, from: self.height(now) };
-                        } else if self.pending().or(self.artefact()) == Some(artefact) {
-                            self.cancel(now);
-                        } else {
-                            self.generation = self.generation.wrapping_add(1);
-                            let token = Token { artefact, generation: self.generation };
-                            self.phase = match self.phase {
-                                Phase::LoweringWeapon { start, from, .. } => Phase::LoweringWeapon { token, start, from },
-                                Phase::Raising { token: old, .. } | Phase::Offering(old) => Phase::Switching {
-                                    current: Some(old), next: token, start: now, from: self.height(now),
-                                },
-                                Phase::LoweringHand { token: old, start, from } => Phase::Switching { current: Some(old), next: token, start, from },
-                                Phase::LoweringEmptyHand { start, from } => Phase::Switching { current: None, next: token, start, from },
-                                Phase::Switching { current, start, from, .. } => Phase::Switching { current, next: token, start, from },
-                                Phase::RestoringWeapon { .. } | Phase::Stowed =>
-                                    Phase::LoweringWeapon { token, start: now, from: unit(self.presentation(now).arms) },
-                            };
-                        }
+                if let Some(artefact) = named && slot != self.slot(self.last_raw) {
+                    if let Phase::LoweringHand { token, .. } = self.phase && token.artefact == artefact {
+                        // Pressed again while it goes down: back up from here.
+                        self.phase = Phase::Raising { token, start: now, from: self.height(now) };
+                    } else if self.pending().or(self.artefact()) == Some(artefact) {
+                        self.cancel(now);
+                    } else {
+                        self.generation = self.generation.wrapping_add(1);
+                        let token = Token { artefact, generation: self.generation };
+                        self.phase = match self.phase {
+                            Phase::LoweringWeapon { start, from, .. } => Phase::LoweringWeapon { token, start, from },
+                            Phase::Raising { token: old, .. } | Phase::Offering(old) => Phase::Switching {
+                                current: Some(old), next: token, start: now, from: self.height(now),
+                            },
+                            Phase::LoweringHand { token: old, start, from } => Phase::Switching { current: Some(old), next: token, start, from },
+                            Phase::LoweringEmptyHand { start, from } => Phase::Switching { current: None, next: token, start, from },
+                            Phase::Switching { current, start, from, .. } => Phase::Switching { current, next: token, start, from },
+                            Phase::RestoringWeapon { .. } | Phase::Stowed =>
+                                Phase::LoweringWeapon { token, start: now, from: unit(self.presentation(now).arms) },
+                        };
                     }
                 } else if self.active() && (raw & CANCEL != 0 || (raw & CHORD == 0 && raw & QUICK != 0 && named.is_none())) {
                     self.cancel(now);
                 }
                 let consumed_use = self.last_raw & USE != 0 && self.last_passed & USE == 0;
+                // Patch 420 weapon pump / crank chord (`CHORD | 0b11_1110 << 14`): strip `QUICK`
+                // so native quick-slots never fire, and preserve `CHORD` (bit 29) for `wants_pump`
+                // while not carrying an artefact. Does not collide with oxygen tank (`QUICK == 0`),
+                // artefact carry (`count_ones == 1`), pickup/corpse-shot (`PATTERNS[0..40]`), or
+                // throw-back (`0b11_1111`).
+                const PUMP_CHORD: u32 = CHORD | (0b11_1110 << 14);
+                let is_pump = (raw & (CHORD | QUICK)) == PUMP_CHORD;
                 self.last_raw = raw;
-                self.last_passed = raw & !CHORD;
+                self.last_passed = if is_pump && !self.active() {
+                    (raw & !QUICK) | CHORD
+                } else {
+                    raw & !CHORD
+                };
                 if self.active() { self.last_passed &= !BLOCKED; }
                 // A chord's quick keys never reach the game, even an ambiguous one.
                 if raw & CHORD != 0 { self.last_passed &= !QUICK; }

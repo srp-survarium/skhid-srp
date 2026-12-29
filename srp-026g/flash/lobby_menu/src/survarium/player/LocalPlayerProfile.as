@@ -1684,30 +1684,17 @@ package survarium.player
          return text;
       }
       
-      // A tip over a greyed button (a disabled one takes no hover): the
-      // game's tooltip, nested a Sprite deeper (a control
-      // straight in a content Sprite may lose its mouse events to it). The
+      // A tip over a greyed button (a disabled one takes no hover): why it is greyed. The
       // caller removes it with the holder.
       public static function reasonTip(parent:DisplayObjectContainer, x:Number, y:Number, w:Number, h:Number) : Sprite
       {
-         var holder:Sprite = new Sprite();
-         holder.x = x;
-         holder.y = y;
-         // Not known yet (or none): greyed, no tip.
-         if(reasons() == "")
+         if(reasons() != "")
          {
-            parent.addChild(holder);
-            return holder;
+            return ReasonsTip.over(parent,x,y,w,h,reasons());
          }
-         var tip:ReasonsTip = new ReasonsTip();
-         tip.graphics.beginFill(0,0.01);
-         tip.graphics.drawRect(0,0,w,h);
-         tip.graphics.endFill();
-         holder.addChild(tip);
+         // Not known yet (or none): greyed, no tip.
+         var holder:Sprite = new Sprite();
          parent.addChild(holder);
-         tip.validateNow();
-         tip.tooltipRendererName = "SrvProfileTipRendererStyled";
-         tip.tipData = {"name":reasons()};
          return holder;
       }
       
@@ -1874,24 +1861,22 @@ package survarium.player
          SkillBuilds.ask = this.askSkillBuild;
          SkillBuilds.askIcon = this.askSkillIcon;
          this.showPresetTitle();
-         this._presetsRetry = new Timer(2000,0);
-         this._presetsRetry.addEventListener(TimerEvent.TIMER,this.onPresetsRetry);
-         this._presetsRetry.start();
-         this.askPresets();
       }
       
-      // RoomsWindow.playEnabled: the game's first word on Play, the lobby
-      // live; the fallback counts from here (the asks while the movie loads
-      // are lost), and an ask goes now.
+      // RoomsWindow.playEnabled: the game's first word, from which it takes the movie's calls. The presets
+      // are asked for from here on, and the reasons' fallback counts from here.
       public static function lobbyLive() : void
       {
-         if(me == null || me._reasonsFallback != null)
+         if(me == null)
          {
             return;
          }
          me._reasonsFallback = new Timer(REASONS_FALLBACK_MS,1);
          me._reasonsFallback.addEventListener(TimerEvent.TIMER_COMPLETE,me.onReasonsFallback);
          me._reasonsFallback.start();
+         me._presetsRetry = new Timer(2000,0);
+         me._presetsRetry.addEventListener(TimerEvent.TIMER,me.onPresetsRetry);
+         me._presetsRetry.start();
          me.askPresets();
          // the items' and loadouts' names (item-names.md): srp sends them at the sign-in, which a
          // movie started since did not see

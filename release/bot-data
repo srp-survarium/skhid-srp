@@ -14,15 +14,22 @@
 #   check    every file of the list in <folder> (default $SKHID_BOT_DATA of
 #            release.env: a folder laid out as the volume, mapdata/<project>
 #            .mapdata and so on) by its size and sha256; fails on a missing
-#            or different file, printing which
+#            or different file, printing which. It also reads the leaves
+#            (mapdata/bot-leaves.bin) and the grass (mapdata/bot-grass.json):
+#            fails when one leaves out a map the bots play on
+#            (srp-026g/crates/session/src/v026g/bot-projects.tsv; the grass is
+#            by level), with the command that adds it. Says so when the list
+#            has no row of one of the two: nobody checks or ships it then
 #   add      puts files in the list: <path> is the path under the volume,
 #            the file <folder>/<path> (or <folder>/<name> after `=`, for a
 #            benched file that is called otherwise: mapdata/bot-routes.json
 #            for bot-routes/routes-3d.json). A path already in the list with
 #            another sha256 is refused unless --replace (a new benched file:
-#            commit the list with the change that was benched)
+#            commit the list with the change that was benched). Leaves or
+#            grass that leave out a map are refused, as by check. Whatever is
+#            refused, the list stays as it was
 #
-# Maps, foliage (mapdata/bot-foliage.json) and grass (mapdata/bot-grass.json) need no code here: one row each.
+# Maps, leaves (mapdata/bot-leaves.bin) and grass (mapdata/bot-grass.json) need no code here: one row each.
 . "$(dirname "$0")/lib.sh"
 
 mode=${1:-}
@@ -59,6 +66,9 @@ check)
         dir=$SKHID_BOT_DATA
     fi
     [[ -d $dir ]] || die "$dir is not a folder"
+    while IFS= read -r path; do
+        say "note: $BOT_DATA_LIST has no row of $path: it is not checked, and a release leaves the volume's as it is"
+    done < <(bot_data_unlisted)
     if out=$(bot_data_check_folder "$dir"); then
         say "$dir: ${#BD_PATH[@]} file(s), each as listed"
     else
@@ -83,6 +93,7 @@ add)
         bot_data_name_ok "$name" || die "$name is not a name in $dir"
         file=$dir/$name
         [[ -f $file ]] || die "$file: no such file"
+        bot_data_names_every_map "$path" "$dir" "$name" || die "$path is not listed so: $BOT_DATA_LIST is as it was"
         sha=$(sha256_of "$file") size=$(size_of "$file")
         row=$(printf '%s\t%s\t%s' "$path" "$sha" "$size")
         [[ $name == "$path" ]] || row+=$(printf '\t%s' "$name")

@@ -63,12 +63,18 @@ pub(crate) fn lane_bearing(bearings: &[f32]) -> Option<f32> {
 /// The point to look at from `spot` to watch its lane: [`LANE_LOOK_M`] along the lane at the height of the eye of the stance
 /// (`Look::At` aims a metre above its point), or none if the spot sees no route point of the other side.
 pub(crate) fn lane_look(tactics: &super::tactics::Tactics, side: i32, spot: Vec3, crouched: bool) -> Option<Vec3> {
+    let theirs: Vec<Vec3> = tactics.routes_of(1 - side).flat_map(|r| r.points.iter().copied()).collect();
+    lane_look_among(tactics, &theirs, spot, crouched)
+}
+
+/// [`lane_look`] by the points his enemies come by, whatever they are.
+pub(crate) fn lane_look_among(tactics: &super::tactics::Tactics, theirs: &[Vec3], spot: Vec3, crouched: bool) -> Option<Vec3> {
     let sight = &tactics.world.sight;
     let eye_up = super::view::still_eye(Vec3::ZERO, crouched);
     let eye = spot + eye_up;
-    let bearings: Vec<f32> = tactics
-        .routes_of(1 - side)
-        .flat_map(|r| r.points.iter().copied())
+    let bearings: Vec<f32> = theirs
+        .iter()
+        .copied()
         .filter(|q| q.is_finite() && q.distance_xz(spot) <= CAMPER_SEES_M)
         .filter(|&q| super::aimpoint::shows(eye, super::aimpoint::BodyAt::facing(q, false, eye), sight, || true))
         .map(|q| (q.z - spot.z).atan2(q.x - spot.x))

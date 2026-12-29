@@ -2,7 +2,9 @@
 """Patch 385 (first_person_emission, client_patch.md section 3.147): each
 opaque surface's emission is drawn once, in its own pass: the world's in the
 stage's own call of render_opaque_models, the first person's in the call the
-patch makes after foreground_begin.
+patch makes after foreground_begin. In a frame with the temporal resolve
+(patch 451) the opaque surfaces' is drawn before it and the one-layer glass's
+after it, with the glass.
 
     python check_first_person_emission_026g.py <original survarium.exe> [<another build>]
 
@@ -17,7 +19,11 @@ list reads it unchecked, 0x1773E3), each exe runs:
 - the build, and the other build when one is given: the same call (the
   world's pass), then stage_forward::execute from the site
   emission.first_person (0x1ABD96, the stage in EBX) to the call after its
-  span (0x1ABDA0): the first person's pass, the patch's own call inside it.
+  span (0x1ABDA0): the first person's pass, the patch's own call inside it;
+- the build again, in the order of a frame with a resolve, EMISSION_PASS set as
+  vostok/emission.rs's draw_early sets it: render_opaque_models at 2 (the
+  opaque world), at 1 (the first person), then at 3 the stage's own call (the
+  glass) and the first person's site, which draws nothing more.
 
 Stubbed (each a `ret` of its own size): the material lookup (0x16B070; the
 default materials' 0x34D7D0, a vertex key's bit, runs), the draw (set_w 0x149D10, apply_pass 0x3D7230, the geometry's
@@ -30,6 +36,11 @@ resource release 0x3BFBC0 and GetCurrentThreadId; any other import stops.
   after its one call; the registers the call keeps, and the stack, the
   original's; EMISSION_PASS 1 at each first-person draw, 0 at each world
   draw and after.
+- With a resolve: at 2 the original's draws of the world's surfaces that are
+  not one-layer glass, at 1 those of the first person's, at 3 those of the
+  world's glass, at the site none; each in the original's order, so each
+  surface's emission is drawn once in the frame; the memory after them the
+  original's after its one call.
 - With another build (a build of patch 385 as it was, its surface test a
   Rust lohook): every stubbed call with its arguments in the same order, the
   registers and flags at every exit of the loop (0x1AB738), at the return
@@ -66,9 +77,10 @@ REGS = (("eax", UC_X86_REG_EAX), ("ecx", UC_X86_REG_ECX), ("edx", UC_X86_REG_EDX
 ARITHMETIC_FLAGS = 0x8D5                                      # CF PF AF ZF SF OF
 KEPT = ("ebx", "esi", "edi", "ebp")
 
-# A material: (emits, its G-buffer effect's index or None)
-MATERIAL_KINDS = ((1, 0), (1, 1), (0, 0), (1, None), (0, None))
-EMITS, EMITS_OTHER, DARK, EMITS_NO_EFFECT, DARK_NO_EFFECT = range(len(MATERIAL_KINDS))
+# A material: (emits, its G-buffer effect's index or None, one-layer glass)
+MATERIAL_KINDS = ((1, 0, 0), (1, 1, 0), (0, 0, 0), (1, None, 0), (0, None, 0), (1, 0, 1), (0, 1, 1))
+EMITS, EMITS_OTHER, DARK, EMITS_NO_EFFECT, DARK_NO_EFFECT, GLASS, DARK_GLASS = range(len(MATERIAL_KINDS))
+WORLD, FIRST_PERSON, OPAQUE, ONE_LAYER = range(4)               # vostok/emission.rs's Pass
 
 
 class Surface:
@@ -82,6 +94,10 @@ class Surface:
     def first_person(self):
         return bool(self.model) or bool(self.own)
 
+    @property
+    def glass(self):
+        return bool(MATERIAL_KINDS[self.material][2])
+
 
 def frame_list(count, first_person, seed):
     """A frame's opaque list: `count` surfaces, `first_person` of them the
@@ -92,7 +108,7 @@ def frame_list(count, first_person, seed):
     held = set(rng.sample(range(count), first_person))
     out = []
     for i in range(count):
-        material = rng.choice((EMITS, EMITS_OTHER) if rng.random() < (0.25 if i in held else 0.04) else (DARK,))
+        material = rng.choice(((EMITS, EMITS_OTHER) if i in held else (EMITS, EMITS_OTHER, GLASS)) if rng.random() < (0.25 if i in held else 0.04) else (DARK,) if i in held else (DARK, DARK_GLASS))
         default = rng.random() < 1 / 6
         if i in held:
             model, own = rng.choice(((1, 0), (0, 1), (1, 1), (0xFF, 0), (0, 0xFF)))
@@ -118,6 +134,9 @@ LISTS = (
         Surface(1, 0, EMITS_OTHER, True), Surface(0, 0, EMITS), Surface(0, 1, DARK), Surface(0, 0, DARK)]),
     ("world and first person mixed, the last one a world surface drawn", [
         Surface(0, 1, EMITS), Surface(0, 0, DARK, True), Surface(1, 0, DARK), Surface(0, 0, EMITS_OTHER)]),
+    ("one-layer glass among the world's and the first person's", [
+        Surface(0, 0, GLASS), Surface(0, 0, EMITS), Surface(1, 0, EMITS), Surface(0, 0, DARK_GLASS),
+        Surface(0, 0, GLASS, True), Surface(0, 0, DARK), Surface(0, 0, EMITS_OTHER, True), Surface(0, 0, GLASS)]),
     ("first-person surfaces only", [Surface(1, 0, EMITS), Surface(0, 1, EMITS_OTHER, True), Surface(1, 1, DARK)]),
     ("a frame's list: 1000 surfaces, 12 of them first-person", frame_list(1000, 12, 385)),
 )
@@ -218,9 +237,10 @@ class Run:
             self.word(BACKEND + offset, value)
         emu.mem_write(ONE_MATERIAL, b"\0")
         self.word(VTABLE + 0x50, MODEL_DRAW)
-        for k, (emits, effect) in enumerate(MATERIAL_KINDS):
+        for k, (emits, effect, glass) in enumerate(MATERIAL_KINDS):
             material = MATERIALS + 0x40 * k
             emu.mem_write(material, bytes([emits]))
+            emu.mem_write(material + 0xB, bytes([glass]))
             self.word(material + 0x2C, 0 if effect is None else EFFECTS + 0x6000 * effect)
             self.word(INSTANCES + 0x10 * k, material)
         for index in range(15):                                  # the default materials, by vertex key
@@ -267,6 +287,13 @@ class Run:
         self.start(SITE, {"eax": 0x5A5A5A5A, "ecx": 0x6B6B6B6B, "edx": 0x7C7C7C7C, "ebx": STAGE,
                           "esp": SP, "ebp": FRAME, "esi": 0x22222222, "edi": 0, "flags": 0x85})
         return self.go(SITE, PAST_SITE)
+
+    def resolved_frame(self):
+        """The calls of a frame with a resolve, in their order."""
+        def call(which):
+            self.emu.mem_write(self.pass_byte, bytes([which]))
+            return self.world_pass()
+        return [call(OPAQUE), call(FIRST_PERSON), call(ONE_LAYER), self.first_person_pass()]
 
     def go(self, at, stop):
         self.calls, self.exits = [], []
@@ -331,11 +358,20 @@ def main():
         ok &= case(f"{label}: the kept registers and the stack pointer at the return the original's",
                    {r: world["end"][r] for r in KEPT + ("esp",)} == {r: stock["end"][r] for r in KEPT + ("esp",)},
                    f"{world['end']} / {stock['end']}")
-        want = {"eax": FRAME - 0x2318, "ecx": 0x6B6B6B6B, "edx": 0x7C7C7C7C, "ebx": STAGE, "esp": SP - 12,
+        site_end = {"eax": FRAME - 0x2318, "ecx": 0x6B6B6B6B, "edx": 0x7C7C7C7C, "ebx": STAGE, "esp": SP - 12,
                 "ebp": FRAME, "esi": 0x22222222, "edi": 0, "flags": 0x85}
         ok &= case(f"{label}: the first person's site leaves the registers and flags as its span does",
-                   first["end"] == want and first["stack"][4:16] == struct.pack("<III", STAGE, 0, 1),
-                   f"{first['end']} / {want}")
+                   first["end"] == site_end and first["stack"][4:16] == struct.pack("<III", STAGE, 0, 1),
+                   f"{first["end"]} / {site_end}")
+        glass = {i for i, s in enumerate(surfaces) if s.glass}
+        run = Run(built, surfaces, pass_byte)
+        frame = run.resolved_frame()
+        want = [[d for d in stock_draws if d[0] not in held | glass], [d for d in stock_draws if d[0] in held],
+                [d for d in stock_draws if d[0] in glass - held], []]
+        ok &= case(f"{label}: with a resolve, the opaque world, the first person, then the glass, each once",
+                   [draws(p["calls"]) for p in frame] == want, f"{[draws(p['calls']) for p in frame]} / {want}")
+        ok &= case(f"{label}: with a resolve, the memory after the frame is the original's after its call",
+                   frame[-1]["memory"] == stock["memory"] and run.emu.mem_read(pass_byte, 1) == bytes([ONE_LAYER]))
         passes = {"build": (world, first)}
         if other is not None:
             run = Run(other, surfaces)
@@ -352,7 +388,8 @@ def main():
         steps[label] = (len(surfaces), stock, passes)
         print(f"  {'ok' if ok else 'FAIL'}  {label}: {len(surfaces)} entries, {len(stock_draws)} drawn by the "
               f"original, {sum(d[0] not in held for d in stock_draws)} in the world's pass and "
-              f"{sum(d[0] in held for d in stock_draws)} in the first person's")
+              f"{sum(d[0] in held for d in stock_draws)} in the first person's; with a resolve "
+              f"{' + '.join(str(len(w)) for w in want)}")
 
     (n, stock, passes), (_, stock0, passes0) = steps[LISTS[-1][0]], steps[LISTS[0][0]]
     print(f"instructions an entry, {n} entries ({LISTS[-1][0]}), each stubbed call one:")

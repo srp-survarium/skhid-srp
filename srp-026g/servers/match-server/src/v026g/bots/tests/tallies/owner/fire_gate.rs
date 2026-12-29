@@ -210,11 +210,11 @@ impl Topic for FireGate {
         let tick = game.tick;
         let camper = run.camper;
         let bot = |p: Place| run.is_bot.get(p).copied().unwrap_or(false) && camper != Some(p);
-        let team_of = |p: Place| usize::from(game.bodies[p].team).min(1);
+        let team_of = |p: Place| game.bodies[p].crew.index();
         // The shots at a body this tick: under fire from now on.
         for fact in &game.shot_facts {
             for at in fact.target.map(|t| t.0).into_iter().chain(fact.hit) {
-                if at < self.shot_at.len() && game.bodies[at].team != game.bodies[fact.shooter].team {
+                if at < self.shot_at.len() && game.bodies[at].side != game.bodies[fact.shooter].side {
                     self.shot_at[at] = Some(tick);
                 }
             }
@@ -263,10 +263,10 @@ impl Topic for FireGate {
         // Each bot's target as its input was made: the same keeps its engagement (also after a moment with none), another opens one;
         // none for longer than a moment ends it.
         for (place, body) in game.bodies.iter().enumerate().take(self.engaged.len()) {
-            let team = usize::from(body.team).min(1);
+            let team = body.crew.index();
             let target = body
                 .target
-                .filter(|&t| bot(place) && body.alive && game.bodies.get(t).is_some_and(|b| b.alive && b.team != body.team));
+                .filter(|&t| bot(place) && body.alive && game.bodies.get(t).is_some_and(|b| b.alive && b.side != body.side));
             match (self.engaged[place], target) {
                 (Some(e), Some(t)) if e.target == t => self.engaged[place] = Some(Engagement { lost_since: None, ..e }),
                 (Some(e), None) if body.alive => match e.lost_since {

@@ -8,7 +8,7 @@ use super::registry::Formed;
 use srp_validate::{
     KITS, MAX_PLAYERS, Part, Refusal,
     world::{
-        self, Affect, CarriedBattery, Clips, Context, Held, Inventory, Item, ItemBody, ItemsAndRest, JumpType, Objects, PlayerState,
+        self, Affect, Bullets, CarriedBattery, Clips, Context, FirePoolWire, Held, Inventory, Item, ItemBody, ItemsAndRest, JumpType, Left, Objects, PlayerState,
         Profile, Stamina, WeaponState,
     },
 };
@@ -138,6 +138,11 @@ fn place_kits(
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Checked {
     pub places: Vec<Option<PlaceWorld>>,
+    /// Active `FLM1` napalm fire pools read from the validated bullets section (patch 421).
+    pub fire_pools: Vec<FirePoolWire>,
+    /// What is wrong with its notes of the places that are out of the match ([`world::bad_note`]): it refuses nothing,
+    /// and is logged.
+    pub bad_note: Option<world::BadNote>,
 }
 
 /// One place's state in a checked world: what the bots read ([`Self::motion`], [`Self::supplies`], [`Self::stamina`]),
@@ -160,6 +165,9 @@ pub struct PlaceWorld {
     /// Each weapon item's state by its slot: with a user (the gun in hands) its state machine's state, aim, selector
     /// (the jump state) and portable object (`WeaponState::in_hand`).
     pub guns: Vec<(u8, WeaponState)>,
+    /// Each stack's amount by its slot, whoever its header names (the ammunition of a picked gun names the player it was
+    /// cooked for; [`Supplies`] has the kit's own alone).
+    pub stacks: Vec<(u8, u16)>,
     /// [Gap 6] Client patch 85's weapon-pickup record of the head (`weapon_pickup::Record`): for each weapon slot (7, 10)
     /// the gun picked into it, by its recipe (the profile kit slot it was cooked from), the slot's own gun hidden.
     pub pickup: weapon_pickup::Record,
@@ -211,6 +219,15 @@ impl PlaceWorld {
                     .filter_map(|(slot, item)| match item.body() {
                         ItemBody::Weapon(gun) => Some((slot, gun)),
                         _ => None,
+                    })
+                    .collect()
+            }),
+            stacks: items.map_or_else(Vec::new, |items| {
+                items
+                    .by_slot()
+                    .filter_map(|(slot, item)| match item.left() {
+                        Left::Amount(amount) => Some((slot, amount)),
+                        Left::Condition(_) => None,
                     })
                     .collect()
             }),
@@ -289,7 +306,28 @@ fn check_with(body: &[u8], time: u32, places: usize, roster: Roster, keep: Keep)
                 }
             };
             match read {
-                Ok(()) => return Ok(Checked { places: kept }),
+                Ok(()) => {
+                    let fire_pools = match keep {
+                        Keep::Nothing => Vec::new(),
+                        Keep::Places => world::frame(body, context.places)
+                            .ok()
+                            .and_then(|frame| Bullets::read(&frame.bullets()).ok())
+                            .and_then(|bullets| bullets.flame())
+                            .map(|flame| flame.pools().collect())
+                            .unwrap_or_default(),
+                    };
+                    let bad_note = match keep {
+                        Keep::Nothing => None,
+                        Keep::Places => world::frame(body, context.places)
+                            .ok()
+                            .and_then(|frame| world::bad_note(&frame, context)),
+                    };
+                    return Ok(Checked {
+                        places: kept,
+                        fire_pools,
+                        bad_note,
+                    });
+                }
                 // Another count of installed places changes the game objects (and registers fewer clip pairs: a
                 // clip past the most installed is past every count).
                 Err(refusal) if refusal.part == Part::Objects => {

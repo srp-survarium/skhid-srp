@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
 """Build post-blend: the post blend (complex_post_process_blend.ps) jumping over its vignette while the
-environment's vignette power is 0, as a resource-porter pack. Run under tools/dev.
+environment's vignette power is 0, and past the tone curves of other maps on a map without a marker, as a
+resource-porter pack. Run under tools/dev.
 
     post_blend_pack.py <stock resources.db> <three-maps-021-lighting pack folder> <new pack folder>
 
 The source is the game's own, stock/sm_4_0/complex_post_process_blend.ps. Compiled as it is, all 12
 permutations `__Q____________________DI...` (Q the post-process quality, D the bokeh depth of field,
 I its image) must be the shipped bytecode, or nothing is built. /D SRP_VIGNETTE_BRANCH=1 makes the
-vignette's `if` a [branch]; the pack holds the programs it changes (the six of quality 2 and 3).
+vignette's `if` a [branch]; the pack holds the programs it changes (the six of quality 2 and 3) and those
+of the lighting pack.
 
 A program the lighting pack replaces is that pack's (the stock program with a tone curve per map)
 with its end changed: after the grading table's read, its last texture read, it ends as the stock
 program does, token for token (checked), and that end reads nothing computed before the read but
 the read's result; the end of the program compiled with the define takes its place. Its STAT chunk
-stays as that pack left it (the stock program's). Every other program is the stock blob's include
+stays as that pack left it (the stock program's). That program asks for each map's marker in turn, every
+pixel, and the game's own curve is the last answer: 27 questions, a third of the pass on every 0.26g map.
+Here one question comes before them: a marker is further than 32000 from 0 (checked for each), so with
+less the game's curve is taken at once, the same instructions again. Every other program is the stock blob's include
 records with the DXBC compiled with the define.
 """
 import argparse
@@ -26,12 +31,13 @@ import subprocess
 import sys
 import tempfile
 
-from point_light_pack import HERE, LIGHTING, checksum, instructions, listed_pack, program, windows
+from point_light_pack import HERE, LIGHTING, instructions, listed_pack, program, windows, with_words, words_of
+from unmarked import unmarked_first
 
 SOURCE = HERE / 'stock/sm_4_0/complex_post_process_blend.ps'
 FAMILY = 'shaders/sm_4_0/complex_post_process_blend.ps/'
 STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
-VERSION = '2'
+VERSION = '3'
 OPCODE = 0x7ff
 SAMPLE_L = 0x48
 FIRST_DCL = 0x58
@@ -65,21 +71,11 @@ def parts(dxbc):
 
 
 def with_end(blob, old, new):
-    """A blob whose program ends with the words `old`, ending with `new` instead."""
-    start = dxbc_at(blob)
-    dxbc = blob[start:]
-    chunk, words = program(dxbc)
+    """A blob whose program ends with the words `old`, ending with `new` instead, and asks for no marker first."""
+    words = words_of(blob)
     if words[-len(old):] != old:
         raise ValueError('the program does not end as the stock one')
-    size = len(words) - len(old) + len(new)
-    code = struct.pack(f'<{size}I', words[0], size, *words[2:len(words) - len(old)], *new)
-    dxbc = bytearray(dxbc[:chunk + 8] + code + dxbc[chunk + 8 + len(words) * 4:])
-    # The container and SHDR change size; only the trailing STAT chunk moves.
-    struct.pack_into('<I', dxbc, 24, len(dxbc))
-    struct.pack_into('<I', dxbc, 32 + 4 * 4, chunk + 8 + size * 4)
-    struct.pack_into('<I', dxbc, chunk + 4, size * 4)
-    dxbc[4:20] = checksum(dxbc)
-    return blob[:start] + dxbc
+    return with_words(blob, unmarked_first(words[:len(words) - len(old)] + new))
 
 
 def main():
@@ -113,14 +109,14 @@ def main():
         print(f'{SOURCE.name} rebuilds the 12 shipped programs')
         for permutation, stock in stocks.items():
             branch = compiled(tmp / 'out.dxbc', permutation, 'SRP_VIGNETTE_BRANCH=1')
-            if branch == rebuilt[permutation]:
-                continue
             if FAMILY + permutation in replaced:
                 base = (args.lighting / 'files' / FAMILY / permutation).read_bytes()
                 (declarations, end), (branch_declarations, branch_end) = parts(rebuilt[permutation]), parts(branch)
                 if declarations != branch_declarations:
                     parser.error(f'{permutation}: the define changes the declarations')
                 blob = with_end(base, end, branch_end)
+            elif branch == rebuilt[permutation]:
+                continue
             else:
                 base = stock
                 blob = stock[:dxbc_at(stock)] + branch
@@ -135,7 +131,8 @@ def main():
         blobs.update(blob)
     pack = {
         'format_version': 1, 'id': 'post-blend', 'version': VERSION, 'target_build': '0.26g',
-        'description': 'The post blend jumps over its vignette while the vignette power is 0. Built by '
+        'description': 'The post blend jumps over its vignette while the vignette power is 0, '
+                       'and past the other maps\' tone curves on a map without a marker. Built by '
                        f'srp-026g/shaders/post_blend_pack.py over {LIGHTING}@{lighting["version"]}. '
                        f'SHA-256 of the {len(made)} blobs in order ' + blobs.hexdigest(),
         'requires': [LIGHTING],

@@ -27,10 +27,10 @@ without the patch; section 4 is the patch built from them (patch 165, 2026-11-20
     bullet that hit is gone by the next world (LIKELY).
 - **Where the server's "killer" comes from** (PROVEN): nowhere on the wire.
   `tdm_death_costs_ticket` (`crates/survarium/src/v026g/match_msgs/rules.rs:297`) is a model of the
-  client's own Team Deathmatch rule (0x31614E..0x31618C), used by its tests only. The match server
-  pairs killer and victim from two vouched worlds' statistics: when exactly one place gained kills
-  and the deaths gained add up to them (`servers/match-server/src/v026g/kill_cap.rs:32-68`, called
-  from `game.rs:3857`); kills and deaths per place come from the kd rule (`snapshot_rules.md` 2.7).
+  client's own Team Deathmatch rule (0x31614E..0x31618C), used by its tests only. Before patch 165's
+  table (4.5) the match server paired killer and victim from two vouched worlds' statistics: when
+  exactly one place gained kills and the deaths gained add up to them. Kills and deaths per place
+  come from the kd rule (`snapshot_rules.md` 2.7).
 - **Replays** are the relayed inputs and uploaded worlds (`replay_sur.md` 4, 5): a client playing
   one computes every kill again, but nothing in the file names the weapon (PROVEN by the format).
 - The kill feed's row is local hud only: the world's event node (+0 victim, +1 killer, +2 the

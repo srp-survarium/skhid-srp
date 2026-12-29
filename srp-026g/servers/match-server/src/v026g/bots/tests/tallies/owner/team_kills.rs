@@ -135,15 +135,16 @@ impl TeamKillCounts {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::tests::standin::KillWith;
 
     /// A mate killed by a bullet and one by a blast are told apart, and the line says who, when and how far.
     #[test]
     fn a_team_kill_is_told_by_its_cause() {
         let (mut game, tally) = made_up(&[0, 0, 1]);
         game.kill(1, 0, Kill::Mate, 6000);
-        game.kill_by_frag = true;
+        game.kill_with = KillWith::Blast;
         game.kill(0, 1, Kill::Mate, 7000);
-        game.kill_by_frag = false;
+        game.kill_with = KillWith::Gun;
         game.kill(2, 0, Kill::Enemy, 8000);
         let part = TeamKillCounts::part(&tally.run, &game);
         assert!(part.text.starts_with("owner-test team kills: 2 (bullet 1, frag 1)"), "{}", part.text);

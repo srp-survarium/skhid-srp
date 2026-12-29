@@ -120,6 +120,7 @@
       40.0,
       95.0
     ],
+    "band_by_sights": false,
     "keep_from_shotgun_m": 15.0,
     "close_on_sniper_m": 30.0,
     "band_slack_m": 3.0,
@@ -453,7 +454,8 @@
     "worth": {
       "credit_ms": 2000,
       "told_ms": 400,
-      "push_bots": 2
+      "push_bots": 2,
+      "quarry_m": 0.0
     },
     "switch_share": 0.65,
     "switch_near_m": 25.0,

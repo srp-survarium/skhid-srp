@@ -1,6 +1,6 @@
 # Clothing fit checks
 
-`release/build-content` runs `check_boot_classes.py` on the stock database
+`release/build` runs `check_boot_classes.py` on the stock database
 and final composed content, after every edit. A medium/tall boot must reach
 the native shaft-height range of the trousers class it selects (2 cm
 allowance for uneven cuffs). This prevents the original exoskeleton

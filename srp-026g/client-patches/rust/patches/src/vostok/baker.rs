@@ -21,7 +21,7 @@ use core::ffi::{CStr, c_void};
 use core::ptr::null_mut;
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use super::context::{Context, Reg};
+use super::context::Context;
 use super::ui::c_string;
 use super::world::read;
 use crate::raw;
@@ -340,23 +340,127 @@ impl<'c> OwnCamouflage<'c> {
         };
         Some(OwnCamouflage { asker: parameters.asker(), kind: parameters.kind(), diffuse })
     }
+}
 
-    /// For the exit `mask_only` (0x12E1C8, past the camouflage layer's
-    /// request): EDI the diffuse's name, as the game's own request leaves it
-    /// there, so its `_aoac` alone is asked for. False (nothing changed) when
-    /// the frame is not there.
-    pub fn mask_only(ctx: &mut Context<'_>) -> bool {
-        // SAFETY: as `at`: the frame's third argument, a value (the name's
-        // address) put back in the register the game reads it from.
-        let Some(name) = (unsafe { raw::site::bake_own_camouflage::frame(ctx) }).map(|frame| unsafe { frame.diffuse() })
-        else {
-            return false;
-        };
-        if name.is_null() {
-            return false;
+/// `bake.part`'s view: bake_decals at one part of a combined model, before it asks for the
+/// part's bake.
+pub enum Part<'c> {
+    /// No bake flag: the game asks for nothing.
+    Unflagged,
+    /// It wears a decal or a camouflage: a layer of its bake names a texture.
+    Dressed,
+    /// It wears neither: all its bake could take is its surface's own camouflage. `diffuse`, the
+    /// surface's diffuse texture's name as the baker finds it; none when it is not there to read.
+    Plain { diffuse: Option<&'c CStr> },
+}
+
+/// The surfaces a model may have for the baker: its room for them (translate_query's
+/// [esp+0B4h]..[esp+1B4h]).
+const SURFACES: usize = 64;
+/// The render stage whose effect names a surface's textures: the G-buffer (0x12D5CF).
+const GBUFFER: usize = 1;
+/// The shader's name of a surface's diffuse texture (0x9EDBB4).
+const DIFFUSE: &[u8] = b"t_base";
+
+impl<'c> Part<'c> {
+    pub fn at(ctx: &'c Context<'_>) -> Option<Part<'c>> {
+        // SAFETY: the site's ESI and EBP: a record of the cook's data and bake_decals' frame, alive
+        // for the call; a layer's names are buffer_strings of the record's own.
+        unsafe {
+            let part = raw::site::bake_part::part(ctx)?;
+            let frame = raw::site::bake_part::frame(ctx)?;
+            if read(part.bake()) == 0 {
+                return Some(Part::Unflagged);
+            }
+            let layers = part.parameters().layers();
+            let named = |text: raw::BufferString| !text.begin().is_null() && read(text.begin()) != 0;
+            let dressed = (0..3).map(|index| layers.at(index)).any(|layer| {
+                named(layer.diffuse()) || named(layer.normal()) || named(layer.fresnel()) || named(layer.smoothness())
+            });
+            if dressed {
+                return Some(Part::Dressed);
+            }
+            let effect = frame.model().and_then(|model| model.render_instance().instance())
+                .and_then(|model| gbuffer_effect(model, read(frame.surface()) as usize));
+            let diffuse = match effect {
+                Some(GbufferEffect::Effect(effect)) => diffuse_name(effect),
+                Some(GbufferEffect::None) | None => None,
+            };
+            Some(Part::Plain { diffuse })
         }
-        ctx.set_reg(Reg::Edi, name as usize as u32);
-        true
+    }
+}
+
+/// What a surface's G-buffer effect is, as the baker reads it.
+enum GbufferEffect {
+    Effect(raw::ResEffect),
+    /// The surface is not drawn into the G-buffer (glass): the baker refuses it, and it has no
+    /// texture a camouflage or a decal goes on.
+    None,
+}
+
+/// The G-buffer effect of the model's surface `index`, by the baker's own steps (translate_query
+/// 0x12D339..0x12D649): the model's surfaces, the surface's material effects. None for a surface or
+/// effects that are not there.
+///
+/// # Safety
+/// `model` is a loaded model instance its caller holds.
+unsafe fn gbuffer_effect(model: raw::ModelInstance, index: usize) -> Option<GbufferEffect> {
+    let mut rooms = [const { raw::SurfaceSlotStorage::zeroed() }; SURFACES];
+    let mut vector = raw::SurfaceVectorStorage::zeroed();
+    // SAFETY: the caller's; get_all_surfaces pushes the model's surfaces into our rooms, as
+    // translate_query calls it; a surface's effects are its model's, which nothing changes while a
+    // bake of it is asked for.
+    unsafe {
+        let first = raw::SurfaceSlotStorage::first(&mut rooms)?;
+        let v = vector.handle();
+        v.set_begin(Some(first));
+        v.set_end(Some(first));
+        v.set_capacity(Some(first.at(SURFACES)));
+        raw::engine_get_all_surfaces(Some(model), Some(v));
+        let count = v.end()?.index_from(first)?.min(SURFACES);
+        if index >= count {
+            return None;
+        }
+        let effect = |index: usize| {
+            let effects = raw::engine_surface_material_effects(Some(first.at(index).instance()?.surface()?))?;
+            Some(effects.effects().at(GBUFFER).effect())
+        };
+        // of two surfaces the baker takes the second's for the first's that has none (0x12D5EE..0x12D643)
+        let own = effect(index)?;
+        let found = if own.is_none() && index == 0 && count == 2 { effect(1)? } else { own };
+        Some(found.map_or(GbufferEffect::None, GbufferEffect::Effect))
+    }
+}
+
+/// The name of the diffuse texture of a G-buffer effect (translate_query 0x12D72B..0x12D8E8): the
+/// texture its first technique's first pass's pixel shader calls `t_base`. None for a null on the way.
+///
+/// # Safety
+/// `effect` is a surface's of a loaded model, which its caller holds for `'c`.
+unsafe fn diffuse_name<'c>(effect: raw::ResEffect) -> Option<&'c CStr> {
+    // SAFETY: the caller's; a texture's name and a shader's are C strings of theirs.
+    unsafe {
+        let shader = effect.techniques()?.technique()?.passes()?.pass()?.pixel_shader()?;
+        let hardware = shader.hardware()?;
+        let (names, textures) = (hardware.texture_names()?, shader.textures()?);
+        let named = hardware.texture_names_end()?.index_from(names)?;
+        let listed = textures.end()?.index_from(textures.begin()?)?;
+        let base = (0..named.min(listed)).find(|&n| {
+            c_string(names.at(n).name(), RECORD_TEXT).is_some_and(|name| name.to_bytes() == DIFFUSE)
+        })?;
+        c_string(textures.begin()?.at(base).resource()?.name(), RECORD_TEXT)
+    }
+}
+
+/// `bake.none_baked`: the name of a bake none of whose four textures could be made (its camouflage,
+/// decals and model); none for one with no name.
+pub fn none_baked<'c>(ctx: &'c Context<'_>) -> Option<&'c CStr> {
+    // SAFETY: the site's frame: the bake's parameters, copied for its four queries and freed after
+    // finish_query; their name a C string within a record's path.
+    unsafe {
+        let parameters = raw::site::bake_none_baked::frame(ctx)?.parameters()?;
+        c_string(parameters.name(), RECORD_TEXT).filter(|name| !name.is_empty())
     }
 }
 
@@ -425,8 +529,9 @@ impl<'c> BakeLayer<'c> {
 
 impl<'c> WeaponBake<'c> {
     /// `weapon_camo.bake_name`'s: the parameters and the model's path its
-    /// caller pushed; none when either is not there or a name is no C string
-    /// of a bake's (then nothing names the files, and patch 44 bakes none).
+    /// caller pushed; none when either is not there, a name is no C string
+    /// of a bake's, or the surface has no texture to bake on (a gun's glass)
+    /// (then nothing names the files, and patch 44 bakes none).
     pub fn at(ctx: &'c Context<'_>) -> Option<WeaponBake<'c>> {
         // SAFETY: the entry's frame: patch 44's call pushed the parameters it
         // allocated and filled, and the model's path of the weapon's merged
@@ -445,8 +550,11 @@ impl<'c> WeaponBake<'c> {
                 Some(BakeLayer::of(textures, || core::array::from_fn(|i| read(layer.matrix().add(i)))))
             };
             let layers = [layer(0)?, layer(1)?, layer(2)?];
-            let inputs =
-                BakeInputs { model, surface: read(parameters.surface()), scale: read(parameters.scale()), layers };
+            let surface = read(parameters.surface());
+            if let Some(GbufferEffect::None) = gbuffer_effect(parameters.model()?, surface as usize) {
+                return None;
+            }
+            let inputs = BakeInputs { model, surface, scale: read(parameters.scale()), layers };
             Some(WeaponBake { parameters, inputs })
         }
     }

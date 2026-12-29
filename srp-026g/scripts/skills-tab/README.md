@@ -41,8 +41,7 @@ exactly the patches of `release/patches.tsv`, through `srp-026g/scripts/released
 (FFDec). Its docstring says what comes from where. It writes `servers/web-server/skills/`
 and its `built-from.tsv`.
 
-`release/build-site` runs it with the Maps tab and the calculator, and `release/release.sh`
-rebuilds all of them when main's `built-from.tsv` names other patches than the release
-offers. A web-server test fails a PR whose pages and list differ. By hand, for a preview:
+`release/build-site` runs it with the Maps tab and the calculator, and `release/build-server`
+builds all of them for a release, of the patches it offers. A web-server test fails a PR whose pages and list differ. By hand, for a preview:
 
     release/build-site --tree .

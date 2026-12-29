@@ -6,7 +6,7 @@ use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::snapshot::Tdm;
 use survarium::v026g::match_msgs::{PlayerInput, ServerMessage, TICK_MS};
 
-use super::{Bench, MAP_TDM, session_of, setup};
+use super::{Bench, MAP_TDM, seat_bots, session_of, setup, setup_vs_bots};
 use crate::v026g::drive::key;
 use crate::v026g::{MatchEnd, MatchRegistry, Settings};
 
@@ -370,22 +370,6 @@ fn the_servers_bots_ask_for_worlds_as_often_as_set() {
     assert!(dense >= 30 && dense > default + 15, "{dense} uploads at 500 ms against {default} at the default");
 }
 
-/// The stall rule is only for a match against bots: a match with the
-/// server's bots that is not one goes on.
-#[test]
-fn a_match_with_bots_for_testing_has_no_stall_rule() {
-    let mut settings = Settings::default();
-    settings.timing.pvb_stall = std::time::Duration::from_secs(12);
-    let mut bench = Bench::growing_with_driven(4, MAP_TDM, settings, &[1, 2, 3]);
-    bench.join(0);
-    assert!(bench.until(3_000, |bench| bench.clients[0].entered().len() == 4));
-    bench.run_long(5_000);
-    bench.clients[0].no_uploads = true;
-    bench.run_long(30_000);
-    assert!(bench.results.try_recv().is_err());
-    assert_eq!(bench.game().rule_state(), state::IN_PROCESS);
-}
-
 #[test]
 fn a_match_only_the_servers_bots_are_in_is_never_started_and_is_given_up() {
     // No client ever comes: the match is never run, and given up as one
@@ -399,7 +383,7 @@ fn a_match_only_the_servers_bots_are_in_is_never_started_and_is_given_up() {
 #[test]
 fn the_servers_bots_have_no_seats_and_share_session_zero() {
     let registry = MatchRegistry::new("127.0.0.1", 1236);
-    let mut setup = setup(4, MAP_TDM);
+    let mut setup = setup_vs_bots(4, MAP_TDM);
     for place in [2, 3] {
         let player = &mut setup.players[place];
         (player.driven, player.session_id, player.account_id) = (true, 0, 0);
@@ -424,7 +408,7 @@ fn a_registry_makes_the_bots_kits_with_the_store_of_the_bot_tuning() {
     for (store, stored) in [(PocketStore::PerMatch, None), (PocketStore::PerLife, Some(100))] {
         let registry = MatchRegistry::new("127.0.0.1", 1236)
             .with_bot_pockets(survarium::v026g::loadouts::BotPocketKit::stored(store));
-        let mut setup = setup(4, MAP_TDM);
+        let mut setup = setup_vs_bots(4, MAP_TDM);
         let human = setup.players[0].profile.clone();
         let team = setup.players[2].profile.team;
         for place in [2, 3] {
@@ -449,10 +433,9 @@ fn a_registry_makes_the_bots_kits_with_the_store_of_the_bot_tuning() {
 }
 
 /// A 60 x 60 m floor for the map of [`MAP_TDM`] with two stations to walk
-/// to, written where `SRP_MAPDATA_DIR` would point; the store with its
-/// walk grid built.
-fn walking_map() -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
-    use crate::v026g::bots::maps::{MapState, Maps};
+/// to, written where `SRP_MAPDATA_DIR` would point: a store that has not
+/// loaded it yet, and its project.
+fn walking_map_file() -> (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'static str) {
     use mapdata::{Library, MapData, Placement, Vec3, WalkerBehaviour};
 
     let project = survarium::v026g::maps::map_mode(MAP_TDM).unwrap().project;
@@ -493,7 +476,14 @@ fn walking_map() -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
     std::fs::create_dir_all(&dir).unwrap();
     map.write(&dir.join(mapdata::format::file_name(project)))
         .unwrap();
-    let maps = Maps::new(Some(dir));
+    (crate::v026g::bots::maps::Maps::new(Some(dir)), project)
+}
+
+/// [`walking_map_file`]'s store with its walk grid built.
+fn walking_map() -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
+    use crate::v026g::bots::maps::MapState;
+
+    let (maps, project) = walking_map_file();
     // The build is over when the store says so: ready, or absent with its reason. Its length is the machine's
     // load (a fixed 20 s timed out on a loaded host while the build was still going); the bound only stops a hang.
     let started = std::time::Instant::now();
@@ -524,12 +514,13 @@ fn with_the_map_the_servers_bot_sees_its_body_in_the_worlds_and_walks_smoothly()
     let mut bench = Bench::with_driven_from_id(2, MAP_TDM, settings, &[1], 0x5EED_0001);
     // The real client's worlds have the bot's body standing at (-20, 0, 0)
     // (the physics frame mirrors z), facing +z.
+    let items = bench.untouched_items(1);
     let sim = &mut bench.clients[0].sim;
     sim.player_states[1] = Some(PlayerState {
         current_index: 0,
         target_index: 0,
         pickup: weapon_pickup::Record::EMPTY,
-        items: vec![1], // the fixture profile has one item
+        items,
         alive: true,
         has_to_die: false,
         look_pitch: 0.0,
@@ -670,25 +661,57 @@ fn the_bots_entries_after_a_slow_map_handover_are_stamped_after_it() {
     bench.assert_no_faults();
 }
 
-/// The first native solo Play on Cologne took 100 s to load the bot map
-/// on a debug server. Neither the room nor the PvB timeout may start it early.
-#[test]
-fn standing_room_waits_for_the_bot_map_before_spawning() {
-    use crate::v026g::game::Handover;
+/// A room's match with bots, 5 v 5 with one player, on `maps`; he has it from the server and is not in it yet.
+fn a_rooms_match(maps: std::sync::Arc<crate::v026g::bots::maps::Maps>) -> Bench {
+    use session::matchmaking_policy::{BotFill, TeamFill};
 
     let mut setup = setup(10, MAP_TDM);
     setup.room_minimum = Some(1);
     setup.kind = session::v026g::match_kind::MatchKind::WithBots(
         session::v026g::match_kind::BotsFrom::Standing,
     );
+    setup.bot_fill = Some(BotFill::Teams(TeamFill { a_side: 5 }));
     let settings = Settings {
-        maps: Some(walking_map()),
+        maps: Some(maps),
         ..Settings::default()
     };
-    let mut bench = Bench::with_setup(setup, settings, &[], &[1, 2, 3, 4, 5, 6, 7, 8, 9], true);
-    let id = bench.match_id;
+    let driven = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    seat_bots(&mut setup, &driven);
+    let mut bench = Bench::with_setup(setup, settings, &[], &driven, true);
     bench.clients[0].connect();
     assert!(bench.until(1_000, |b| b.clients[0].model.options.is_some()));
+    bench
+}
+
+/// A map whose load panics leaves nobody alone in a room's match, which waits for its bots' map with no time limit: they come
+/// in as on a map without a file, and play the simple script.
+#[test]
+fn a_rooms_match_has_its_bots_when_their_maps_load_panics() {
+    use crate::v026g::bots::maps::MapState;
+
+    let (maps, project) = walking_map_file();
+    maps.panic_in_the_next_load("reading the map file");
+    let started = std::time::Instant::now();
+    while !matches!(maps.get(project), MapState::Absent(_)) {
+        assert!(started.elapsed().as_secs() < 60, "it stays {:?}", maps.get(project));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let mut bench = a_rooms_match(maps);
+    bench.clients[0].ready();
+    assert!(bench.until(30_000, |b| b.clients[0].entered() == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]));
+    assert!(!bench.game().bots_have_map());
+    assert_eq!(bench.game().rule_state(), state::COUNTDOWN);
+    bench.assert_no_faults();
+}
+
+/// The first native solo Play on Cologne took 100 s to load the bot map
+/// on a debug server. Neither the room nor the PvB timeout may start it early.
+#[test]
+fn a_rooms_match_waits_for_the_bot_map_before_spawning() {
+    use crate::v026g::game::Handover;
+
+    let mut bench = a_rooms_match(walking_map());
+    let id = bench.match_id;
     bench
         .server
         .games
@@ -727,7 +750,7 @@ fn the_servers_bot_counts_the_drugs_a_live_clients_world_shows() {
     use survarium::v026g::match_msgs::static_info::MatchProfile;
 
     let live = live_kit();
-    let mut setup = super::setup(3, MAP_TDM);
+    let mut setup = setup_vs_bots(3, MAP_TDM);
     let team = setup.players[2].profile.team;
     setup.players[2].profile = MatchProfile {
         team,

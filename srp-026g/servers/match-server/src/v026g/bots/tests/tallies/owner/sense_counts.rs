@@ -6,9 +6,10 @@
 
 use super::*;
 use crate::v026g::bots::sense::HeardCounts;
+use crate::v026g::bots::side::column;
 use crate::v026g::bots::view::SenseActivity;
 
-/// The match-wide counts as the last tick left them (the polls and the tracker keep them; the topic copies).
+/// The match-wide counts as the last tick left them (the bots and the tracker keep them; the topic copies).
 #[derive(Default)]
 pub(super) struct SenseCounts {
     heard: [HeardCounts; 2],
@@ -21,7 +22,10 @@ impl Topic for SenseCounts {
     }
 
     fn bots(&mut self, bots: &Bots, _game: &Game) {
-        self.heard = bots.polls().heard_by_team;
+        self.heard = Default::default();
+        for bot in bots.bots.iter().flatten() {
+            self.heard[column(bot.side)].add(&bot.measured.heard);
+        }
         self.activity = bots.tracker.sense_activity();
     }
 

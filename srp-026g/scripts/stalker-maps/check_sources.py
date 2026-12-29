@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the authored edits over the pinned pack and stock border templates.
 
-Registration collision with every other map is checked by build-content.
+Registration collision with every other map is checked by release/build.
 This fixture uses the pack's own dictionary rows to check edit preservation.
 """
 import argparse

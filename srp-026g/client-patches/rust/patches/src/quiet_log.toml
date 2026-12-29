@@ -8,3 +8,8 @@ patch = 174
 [[hook]]
 site = "logging.message"
 handler = "on_message"
+
+# a camouflage bake none of whose textures could be made: its line names it
+[[hook]]
+site = "bake.none_baked"
+handler = "on_none_baked"

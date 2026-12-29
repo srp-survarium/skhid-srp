@@ -4,6 +4,7 @@
 
 use mapdata::Vec3;
 
+use super::super::side::Side;
 use super::super::view::Place;
 use super::{Cloud, CloudShape, Clouds, Forming, MatchMs, Placed, SmokeGrenade, Veil, floor_under};
 
@@ -348,6 +349,8 @@ pub(crate) struct Reach<'a> {
     pub(crate) mesh: &'a mapdata::RayTree,
     pub(crate) grenade: SmokeGrenade,
     pub(crate) thrower: super::super::arc::Thrower,
+    /// Whose throw it is: the planned cloud's side.
+    pub(crate) side: Side,
 }
 
 /// Minimum horizontal clearance from the thrower's feet for a planned or re-verified smoke landing
@@ -403,7 +406,7 @@ impl Reach<'_> {
     pub(super) fn smoke_on_line(&self, floor: Vec3, a: Vec3, b: Vec3) -> f32 {
         let cloud = Cloud {
             by: 0,
-            team: 0,
+            side: self.side,
             placed: Placed::Arc,
             centre: floor,
             thrown: MatchMs(0),

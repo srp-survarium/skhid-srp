@@ -46,7 +46,7 @@ pub(crate) fn walk(world: &Arc<World>, tuning: Tuning, start: Vec3, goal: Vec3, 
         0x4e1d,
         survarium::v026g::maps::RuleMode::TeamDeathmatch,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -76,25 +76,25 @@ pub(crate) fn walk(world: &Arc<World>, tuning: Tuning, start: Vec3, goal: Vec3, 
                 bots.facts(facts);
             }
         }
-        let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true };
+        let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true };
         let view = bots.tracker.view(&clock_now, &bots.match_wide_tuning().kin, Some(world));
         // The commander's dead links at its cadence (`commander::dead_links_poll`), without its plays: the bot walks its intent.
         if clock >= next_commander {
             next_commander += commander_ms;
-            let (level, mode) = (bots.level, bots.mode);
+            let (level, mode) = (bots.level, bots.rules.mode());
             let grid = &world.grid;
-            super::super::commander::dead_links_poll(&mut bots.features.dead_links, &mut bots.bots, 0, grid, &commander_tuning, level, mode, clock, &[], &mut notes);
+            super::super::commander::dead_links_poll(&mut bots.features.dead_links, &mut bots.bots, Side::FIRST, grid, &commander_tuning, level, mode, clock, &[], &mut notes);
         }
         bots.features.searching.new_poll(
             bots.match_wide_tuning().think.search_floors_per_poll as usize,
-            crate::v026g::bots::search::living(&bots.bots, &view),
+            &crate::v026g::bots::search::living(&bots.bots, &bots.sides, &view),
         );
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
             bot.playing.intent = Intent { go: Go::To { at: goal, within_m: 0.0 }, pace: Pace::Run, fire: false, exact_arrive_m: Some(0.1), ..Intent::stay() };
         }
         let mut made = Vec::new();
-        bots.ticks(0, &clock_now, &view, &mut made);
+        bots.ticks(0, PlayNow::On, &view, &mut made);
         bots.nav_notes(0, &mut notes);
         for made in made {
             let r = made.input.rotation;

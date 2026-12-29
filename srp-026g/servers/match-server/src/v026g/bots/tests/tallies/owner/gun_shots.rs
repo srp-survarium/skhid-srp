@@ -304,7 +304,7 @@ impl Topic for GunShots {
             self.aim_since[place] = if body.keys & key::AIM != 0 { self.aim_since[place].or(Some(now)) } else { None };
             let on = game.bodies.iter().any(|other| {
                 other.alive
-                    && other.team != body.team
+                    && other.side != body.side
                     && crate::v026g::bots::kin::wrap(
                         crate::v026g::bots::kin::yaw_of([other.feet.x - body.feet.x, other.feet.z - body.feet.z]) - body.yaw,
                     )
@@ -394,7 +394,7 @@ impl Topic for GunShots {
             tally(&mut a.by_band[band]);
             tally(&mut a.by_nth[ON_HIM_BANDS_M.iter().position(|&edge| distance < edge).unwrap_or(ON_HIM_BANDS_M.len())][nth]);
             if let Some(shooter) = game.bodies.get(fact.shooter) {
-                tally(&mut a.by_band_team[usize::from(shooter.team != 0)][band]);
+                tally(&mut a.by_band_team[shooter.crew.index()][band]);
             }
             if let (Some(t), Some(s)) = (game.bodies.get(target), game.bodies.get(fact.shooter)) {
                 let velocity = t.step_vec * (1.0 / TICK_S);
@@ -415,12 +415,12 @@ impl Topic for GunShots {
                 }
                 if state == TargetState::AimedIn as usize {
                     let side = usize::from((t.keys & (key::LEFT | key::RIGHT)).count_ones() == 1);
-                    let cell = &mut a.aimed_side[usize::from(t.team != 0)][side];
+                    let cell = &mut a.aimed_side[t.crew.index()][side];
                     cell[0] += 1.0;
                     cell[1] += h as f64;
                     cell[2] += f64::from(across);
                 }
-                let cell = &mut a.by_target_team[usize::from(t.team != 0)][state];
+                let cell = &mut a.by_target_team[t.crew.index()][state];
                 cell[0] += 1.0;
                 cell[1] += h as f64;
                 cell[2] += f64::from(across);
@@ -462,7 +462,7 @@ impl Topic for GunShots {
         let mut by_team = [StrafeStats::default(); 2];
         for (place, stats) in self.strafe.iter().enumerate() {
             let (Some(s), Some(body)) = (stats, game.bodies.get(place)) else { continue };
-            let t = &mut by_team[usize::from(body.team != 0)];
+            let t = &mut by_team[body.crew.index()];
             t.ticks += s.ticks;
             t.running += s.running;
             t.stopped += s.stopped;

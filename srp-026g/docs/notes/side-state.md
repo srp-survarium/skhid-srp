@@ -240,7 +240,7 @@ design): checked, harmless.**
 None of these can reach the simulation or a pointer the engine writes through.
 
 - The sticky end phase of Arms Race, Catch the Battery and FFA (arms_race.rs:318-326,
-  catch_battery.rs:563-571, free_for_all.rs:602-610). An end reached in a partial step and then
+  catch_battery.rs:563-571, free_for_all.rs:434-442). An end reached in a partial step and then
   undone shows the wrong end text once.
 - Artifact Hunt's and Research's cues fired twice (artefact_hunt.rs:1022-1034, lib.rs:1113-1125).
 - Lamps' break effect played again at every partial step and rollback across the break: the patch
@@ -293,7 +293,7 @@ address is never reused without passing release (0x24B190). weapon_pickup's copi
 | attachments.rs:62-66, :95-98 | a gun's fit | stock weapon | already picture; log once |
 | vostok/deserialize.rs (several) | indices and counts in world bytes | clamped to 0 or capacity | log each clamp |
 | controller_position.rs:21-35 | a non-finite step | the start | log |
-| free_for_all.rs:313-315 | spawn history | empty | panic (patch 87 refuses such R3 worlds already) |
+| free_for_all.rs:145-147 | spawn history | empty | panic (patch 87 refuses such R3 worlds already) |
 | vostok/statistics.rs:526-527, battery_progress.rs:51-53, :60 | a battery's life | empty or new | panic or log |
 | research lib.rs:647-649, :886 | the rule state; the config | reset; mode off | panic; refuse the match |
 | artefact_hunt.rs:319, catch_battery.rs:193 | the match seed | 0 | refuse the match |

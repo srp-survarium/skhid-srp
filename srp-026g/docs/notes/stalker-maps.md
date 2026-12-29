@@ -44,6 +44,62 @@ day_4 and day_8 collision exports are byte-identical. Their 109 acoustic
 meshes select 14 profiles, including Rudnya's outdoor ambience. The
 `close-combat-acoustics-1.json` edit runs after the Free for All copy.
 
+## Ways off the arenas (closed 2026-12-23)
+
+The S.T.A.L.K.E.R. maps' arenas end at invisible walls: single sheets without
+thickness, 8 to 11 m high. A body that jumps along such a sheet can pass it at
+a corner, or where a fence panel crosses it. The bots' walk grid found the
+places: ground that the spawn points lead to and that lies outside the walls.
+
+| map | place | passed by |
+|---|---|---|
+| Close Combat | north-west corner (-426.3, -316.3) to (-423.3, -315.8) | a sprinting jump from (-423.5, 0.0, -316.3); no way back |
+| Station | north-west corner (51.4, -69.6) | a sprinting jump |
+| Station | south wall (194.5, -159.7) | a sprinting jump from behind the fence panel |
+| Station | north-east wall (223.4, 32.0) | a sprinting jump |
+| Station | north wall of the east yard (266, -26.3) | a sprinting jump past the end of the panel |
+| Station | east wall (289.2, -82.3) | a sprinting jump past the end of the panel |
+
+`ffa-stalker-walls-1.json` puts boxes that stop bodies only (cgroup 2,
+cmask 4) behind the sheets there, in the two Free for All projects alone: one
+on Close Combat, eight on Station. Each has its near face 2 cm outside its
+sheet, so nobody in the arena meets it, and bullets and grenades pass as
+before. A ninth box on Station stands inside the arena: it fills the concrete
+ring at (221.1, -12.5, -63.9), 1.77 m across and 1.89 m deep, where whoever
+jumped in had no way out for the rest of the match. Its top is level with the
+ring's. Fire Station and Military Warehouses have no such place. A new map of
+this kind needs the same look.
+
+## Military Warehouses retired (the owner, 2026-12-26)
+
+"Let's make it so military warehouses are not anywhere, it is gone, just files are left."
+`content-edit/military-warehouses-retired-1.json` writes srp's key `mode.srp_retired = true` into the map's four
+configs: Free for All (maps_dict 43), Catch the Artifact (631), Arms Race (681) and the held Team Deathmatch (211,
+out of the dictionary since 2026-11-12: "Free for All only, for now", below), so that an end of that hold does not
+bring the map back. The server reads the key as `maps::MapMode::retired`; the game does not read it.
+
+- **Nowhere:** `MapMode::is_playable` is false, and what offers a map or makes a match asks that
+  (`maps::playable`, `MatchMap::of`): the votes, the create window's list, Player vs Bots and its fall-back, the
+  offline server, plain Play, the site's Maps and Modes pages, the boards and the calculator
+  (`scripts/released-game/game_maps.py`, `listed`), the lobby movie's table (`maps::lobby_maps`).
+  `SRP_MATCH_MAPS` and `SRP_ROOMS_EXTRA_MAPS` cannot bring it back.
+- **The dictionary rows stay,** unlike the held Team Deathmatch rows, for the matches played on them:
+  - the site's match history names a match's map by its row (without one: "—", no picture);
+  - the game finds a match's map by its row, a replay's too, and replays made before may still be watched;
+  - the ids stay taken.
+- **What was played on it:** a match's page and a player's history keep the map's name and picture, with no link to
+  the Maps page. The boards by map leave it out; its matches still count in their mode's. Recordings read as before
+  (`MatchMap::recorded`: replays, the world check over the corpus, the history backfill), so a replay is refused only
+  by its revision, as any.
+- **What still names it:** a Player vs Bots choice of 43 is refused as any map not offered. A create window's kept
+  settings load without it (`rooms.md`). An offline match against bots played on it before the update and sent after
+  it is refused (`offline::Refusal::NotABotMap`): it pays nothing.
+- **The files stay:** the project, models, textures, pictures and minimap, with no `drop` row, and the bots' files
+  (`release/bot-data.tsv`, `bot-projects.tsv`). The server keeps those in `/bot-data` (`pvb::kept_projects`), for the
+  offline updater deletes from a player's folder what the list no longer has.
+
+To play it again: a list after this one that sets the key to `false`.
+
 ## Free for All only, for now (the owner, 2026-11-12)
 
 "New stalker maps should only have FFA", "no TDM yet": players get Free for All
@@ -92,7 +148,7 @@ its row of `release/content.tsv`. The list must stay the last that edits
   south gateways and its west stash pair (team 0's `stash2`, team 1's
   `stash5`, at about (-20.0, -9.6) and (-20.8, -9.8)) is 11 m outside the
   fence: Team Deathmatch there needs its own boundary first.
-- Bots: no bots' map data for these maps (`release/bot-data.tsv`).
+- Bots: their map files are of Free for All's projects alone (`day_8`, `player_bots.md`, "Shared bot maps").
 
 | maps_dict id | level (`map_id`) | project / HUD key | map | source | loading id |
 | ---: | ---: | --- | --- | --- | ---: |
@@ -308,7 +364,7 @@ appended (the manifest's state before the list).
   high, is drawn plain white in those frames (`n-yard`, `ne-yard`): not
   looked into.
 - Seen in the game: nothing yet (not played, not released). Bots have no
-  map data for them (Free for All is not played with bots).
+  map data for them, so no match against bots is offered there.
 
 ## Spawns and ammo stashes
 

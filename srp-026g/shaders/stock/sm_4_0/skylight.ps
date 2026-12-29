@@ -1,0 +1,29 @@
+// 0.26g: the skylight writes skylight_parameters0 over the ambient diffuse, a flat value, alpha 1
+// (renderer-026g.md 5.1); 0.10b's six-direction sky colour, its parameters and the basis the vertex
+// program still passes are unread.
+#include "common.h"
+#include "gbuffer.h"
+
+uniform float4	s_eye_ray_corner;
+uniform float4	skylight_parameters0;	// rgb - the value written
+uniform float4	skylight_parameters1;
+uniform float4	skylight_parameters2;
+uniform float4	skylight_parameters3;
+uniform float4	skylight_parameters4;
+uniform float4	skylight_parameters5;
+uniform float4	skylight_parameters6;
+uniform float4	skylight_parameters7;
+
+struct	v2p_skylight
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+	float3	basis_x	: TEXCOORD1;
+	float3	basis_y	: TEXCOORD2;
+	float3	basis_z	: TEXCOORD3;
+};
+
+float4 	main	( v2p_skylight I ) : SV_TARGET
+{
+	return	float4( skylight_parameters0.xyz, 1.0f );
+}

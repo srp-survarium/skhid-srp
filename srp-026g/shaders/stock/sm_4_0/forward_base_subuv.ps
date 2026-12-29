@@ -1,0 +1,38 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 05.12.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+//	0.10b's sub-uv forward particle without the particle lighting: the two
+//	frames blended, unlit and unfogged
+
+#include "common.h"
+#include "gbuffer.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "distortion_common.h"
+
+float 	  solid_transparency;
+
+float4		uv_distortion_movement;
+float		uv_distortion_multiplier;
+float		uv_distortion_tile;
+
+float4 	main			(in vertex_output_struct input): SV_TARGET0
+{
+	material_parameters parameters = get_material_parameters(input);
+	fill_material_parameters(parameters);
+
+	float4 final_color			= solid_color_specular;
+
+	if( CONFIG_EMISSIVE==2)
+		final_color.rgb			*= blend_subuv_sample(t_base, parameters).rgb;
+
+	final_color.a				= solid_transparency;
+	if (CONFIG_TTRANSPARENCY)
+		final_color.a			*= blend_subuv_sample(t_transparency, parameters).a;
+
+	final_color					*= parameters.color;
+
+	return final_color;
+}

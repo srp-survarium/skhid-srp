@@ -38,7 +38,7 @@ impl RaidTally {
                 continue;
             };
             let body = &game.bodies[place];
-            if let Some(&(_, at)) = game.containers.iter().find(|(t, _)| *t != body.team) {
+            if let Some(&(_, at)) = game.containers.iter().find(|(t, _)| *t != body.side) {
                 let d = (at + USE_BOX_UP - Game::eye(body)).length();
                 run.nearest_m = run.nearest_m.min(d);
             }

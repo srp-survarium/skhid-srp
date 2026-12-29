@@ -17,23 +17,23 @@ pub(super) struct Falls {
     past_edge: u32,
     /// Where the bots got stuck or fell off their route (team, place, where), and the stucks and falls off at a
     /// spot a teammate had already.
-    marks: Vec<(u8, usize, Vec3)>,
+    marks: Vec<(usize, usize, Vec3)>,
     repeats: (u32, u32),
     /// The falls off the route that began while the bot held a stuck recovery's keys (`Bot::unstick`).
     unsticking: u32,
 }
 
 impl Falls {
-    /// A stuck or a fall off its route of `place`'s bot at `at`: whether a teammate had one there already.
+    /// A stuck or a fall off its route of `place`'s bot at `at`: whether another of its crew had one there already.
     fn mark(&mut self, run: &RouteRun, place: usize, at: Vec3) -> bool {
-        let Some(team) = run.teams.get(place).copied().flatten() else {
+        let Some(crew) = run.crews.get(place).copied().flatten() else {
             return false;
         };
         let again = self
             .marks
             .iter()
-            .any(|&(t, p, spot)| t == team && p != place && super::super::stuck::near(spot, at));
-        self.marks.push((team, place, at));
+            .any(|&(t, p, spot)| t == crew && p != place && super::super::stuck::near(spot, at));
+        self.marks.push((crew, place, at));
         again
     }
 }

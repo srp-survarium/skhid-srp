@@ -226,6 +226,11 @@ impl NoWayMemory {
         self.held.filter(|held| held.why == HoldWhy::JumpFailed && now < held.until).map(|held| (held.goal, now + NO_WAY_KEEP_MS))
     }
 
+    /// When the drive's search last found no way to the goal it holds off for that.
+    pub(super) fn no_way_at(&self) -> Option<u32> {
+        self.held.filter(|held| held.why == HoldWhy::SearchFailed).map(|held| held.since)
+    }
+
     /// The goal the drive's search failed to reach in the tick `now`, if that is why it is held.
     fn search_failed_now(&self, now: u32) -> Option<Vec3> {
         self.held.filter(|held| held.why == HoldWhy::SearchFailed && held.since == now).map(|held| held.goal)
@@ -268,8 +273,11 @@ impl NoWayMemory {
     }
 
     /// The bot's own no-way goals (with those on its cool-down) and its team's, for the commander's choice.
-    pub(super) fn no_ways_with_team(&self, team: &TeamNoWays, now: u32) -> Vec<(Vec3, u32)> {
-        self.proven.iter().copied().chain(self.unreachable.no_way_view(now)).chain(team.0.iter().copied()).collect()
+    pub(super) fn no_ways_with_team(&self, team: &TeamNoWays, now: u32) -> NoWays {
+        let mut goals: Vec<(Vec3, u32)> = self.proven.iter().copied().chain(self.unreachable.no_way_view(now)).collect();
+        let own = goals.len();
+        goals.extend(&team.0);
+        NoWays { goals, own }
     }
 
     /// A new life stands elsewhere: its goals are tried again.
@@ -283,6 +291,25 @@ impl NoWayMemory {
     #[cfg(test)]
     pub(super) fn mark_no_way(&mut self, goal: Vec3, until: u32) {
         self.proven.push((goal, until));
+    }
+}
+
+/// The goals with no way a commander asks a bot with ([`NoWayMemory::no_ways_with_team`]), each with until when.
+pub(super) struct NoWays {
+    /// Its own first.
+    goals: Vec<(Vec3, u32)>,
+    /// How many are its own.
+    own: usize,
+}
+
+impl NoWays {
+    pub(super) fn all(&self) -> &[(Vec3, u32)] {
+        &self.goals
+    }
+
+    /// Those its own searches proved.
+    pub(super) fn own(&self) -> &[(Vec3, u32)] {
+        &self.goals[..self.own]
     }
 }
 

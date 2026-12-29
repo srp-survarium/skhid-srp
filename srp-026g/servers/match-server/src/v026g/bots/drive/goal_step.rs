@@ -43,7 +43,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     .as_ref()
                     .is_none_or(|(_, planned)| planned.distance_xz(at) > replan_m);
             if replan
-                && let Some(stop_m) = can_there_step(&intent, at, me.feet, bot.motor.feel.arrive_m, tactics, time, bot.side)
+                && let Some(stop_m) = can_there_step(&intent, at, me.feet, bot.motor.feel.arrive_m, tactics, time, bot.map_side)
             {
                 log::trace!(
                     "player {} at {} ms: same-floor micro-step to {:?} ({:.2} m > {:.2} m)",

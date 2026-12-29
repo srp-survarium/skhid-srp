@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[package]
+name = "game-files"
+version.workspace = true
+edition.workspace = true
+description = "The one definition of 0.26g's file formats: bytes a host hands over, parsed into typed values. No file system, no thread, no GPU"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+encoding_rs = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The archive's own bytes, for the runs over every file of it, and the other reader of configs to hold ours to.
+binary-config-parser = { workspace = true }
+resources-db = { workspace = true }
+
+[lints]
+workspace = true

@@ -215,14 +215,14 @@ pub(super) fn ring_stands(cx: &Ctx, at: Vec3, aim: Vec3, crossing: bool) -> Vec<
                 || (feet.y - at.y).abs() > 2.5
                 || !cx.tactics.walkable(node)
                 || !if crossing {
-                    cx.tactics.spawn_ok(node, cx.bot.side, false)
+                    cx.tactics.spawn_ok(node, cx.bot.map_side, false)
                         && grid
                             .locate(at, 1.5)
                             .is_none_or(|home| !traps(cx.tactics, home, node))
                 } else {
                     // [A395a] A stand where the client hurts no body: on the margin's band too, reached by its shortest
                     // walk in (`Tactics::band_way`).
-                    let allowed = cx.tactics.stand_allowed(node, cx.now, cx.bot.side, false);
+                    let allowed = cx.tactics.stand_allowed(node, cx.now, cx.bot.map_side, false);
                     // The log's line where the client's capsule decides a stand the margin alone would refuse.
                     if cx.tactics.hazards.in_band(node) {
                         let line = crate::v026g::bots::nav_log::band_stand_line(feet, allowed);
@@ -373,9 +373,9 @@ pub(super) fn straight_if_clear(cx: &Ctx, intent: Intent, to: Vec3, crossing: bo
 pub(super) fn clear_line(cx: &Ctx, a: Vec3, b: Vec3, crossing: bool) -> bool {
     if crossing {
         cx.tactics
-            .clear_line_through_zones(a, b, cx.bot.side, false)
+            .clear_line_through_zones(a, b, cx.bot.map_side, false)
     } else {
-        cx.tactics.clear_line_for(a, b, cx.now, cx.bot.side, false)
+        cx.tactics.clear_line_for(a, b, cx.now, cx.bot.map_side, false)
     }
 }
 

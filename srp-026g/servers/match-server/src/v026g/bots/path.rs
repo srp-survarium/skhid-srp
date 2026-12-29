@@ -28,13 +28,13 @@ use mapdata::{LinkKind, NodeId, Vec3};
 pub(super) use counts::{NoRoute, no_route};
 #[cfg(test)]
 pub(super) use counts::{
-    EXPANDED_BUCKETS, Gap, Searches, below_walk, no_routes, no_routes_by_team, noway_memo, past_drop, region_refusals, request_gap,
+    EXPANDED_BUCKETS, Gap, Searches, below_walk, no_routes, no_routes_by_crew, noway_memo, past_drop, region_refusals, request_gap,
     request_gaps, reset_worst, searches, slowest, tag, take_last_no_route,
 };
 pub use floors::{REST_SHIFT_M, goal_floor, off_lip, stranded_floor};
 #[cfg(test)]
 pub(super) use floors::{off_floor_goals, rests, stranded};
-pub(super) use follow::{OFF_ROUTE_HEIGHT_M, OFF_WALK_BELOW_M};
+pub(super) use follow::{OFF_ROUTE_HEIGHT_M, OFF_WALK_BELOW_M, UNDER_LEG_M};
 pub(super) use links::{DROP_LINK_MIN_M, DropRecord};
 #[cfg(test)]
 pub(super) use planning::peek_end_since_mark;
@@ -48,7 +48,7 @@ pub(super) use planning::{
 #[cfg(test)]
 pub(super) use presses::DropLine;
 pub(super) use presses::{
-    AfterLanding, GapPress, Leap, LetGo, PressAim, RiserPress, RiserUp, SprintPress, WalkOffRelease, WalkPress,
+    AfterLanding, GapPress, Leap, LetGo, PressAim, RiserPress, RiserUp, SprintPress, WalkOffRelease, WalkPress, strenuous_links,
 };
 #[cfg(test)]
 pub(super) use pull::{lane_step_route, top_depth};

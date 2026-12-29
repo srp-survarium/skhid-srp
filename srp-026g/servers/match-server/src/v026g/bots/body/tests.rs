@@ -323,7 +323,7 @@ pub(crate) fn walled() -> WalkGrid {
 }
 
 fn fix(time: u32, feet: Vec3, yaw: f32) -> Fix {
-    Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+    Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         time,
         alive: true,
         inserted: 100,
@@ -468,7 +468,7 @@ fn the_body_is_moved_on_by_its_inputs_and_put_back_by_a_world() {
     // kept.
     track.decided(2_050, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
     // The world has its tick's keys: forward.
-    let walking = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+    let walking = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         keys: key::FORWARD,
         ..fix(1_500, Vec3::new(5.0, 0.0, 6.0), 0.0)
     };
@@ -515,7 +515,7 @@ fn the_body_is_moved_on_by_its_inputs_and_put_back_by_a_world() {
     // Dead: nothing reckoned; alive again with a new spawn time is a
     // new life.
     track.fixed(
-        Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+        Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
             alive: false,
             feet: None,
             ..fix(2_000, Vec3::ZERO, 0.0)
@@ -525,7 +525,7 @@ fn the_body_is_moved_on_by_its_inputs_and_put_back_by_a_world() {
     );
     assert!(track.dead() && track.estimate().is_none());
     assert!(track.fixed(
-        Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+        Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
             inserted: 3_000,
             ..fix(3_200, Vec3::new(1.0, 0.0, 1.0), 0.0)
         },
@@ -559,7 +559,7 @@ fn a_body_moves_at_its_profiles_level_until_a_world_shows_its_own() {
     let z = track.estimate().unwrap().feet.z;
     assert!((z - kin.walk[0] * 0.9 * 0.90).abs() < 1e-3, "{z}");
     // A world shows it walking at 1.1: that is the life's level.
-    let walking = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+    let walking = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         keys: key::FORWARD,
         speed: Some(kin.walk[0] * 1.1),
         ..fix(1_000, Vec3::ZERO, 0.0)
@@ -568,7 +568,7 @@ fn a_body_moves_at_its_profiles_level_until_a_world_shows_its_own() {
     assert!((track.level() - 1.1).abs() < 1e-5);
     // A new life: the profile's again.
     track.fixed(
-        Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+        Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
             inserted: 5_000,
             ..fix(5_000, Vec3::ZERO, 0.0)
         },
@@ -589,7 +589,7 @@ fn a_hurt_legs_term_is_kept_out_of_the_level_and_moves_the_body() {
     let mut track = BodyTrack::default();
     track.set_legs(Some(0.9));
     assert!((track.level() - 0.9).abs() < 1e-6);
-    let walking = |speed: f32, time: u32| Fix { fall: None, controller: None, gates: None, jump: None, carrying: None, keys: key::FORWARD, speed: Some(speed), ..fix(time, Vec3::ZERO, 0.0) };
+    let walking = |speed: f32, time: u32| Fix { fall: None, controller: None, gates: None, jump: None, carried: None, keys: key::FORWARD, speed: Some(speed), ..fix(time, Vec3::ZERO, 0.0) };
     track.fixed(fix(0, Vec3::ZERO, 0.0), &kin, None);
     for k in 1..=7u32 {
         track.decided(k * 50, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
@@ -615,11 +615,64 @@ fn a_carriers_level_is_its_kits_empty_hands_level_with_the_batterys_term() {
     let mut track = BodyTrack::default();
     track.set_speed_candidates(vec![0.83, 0.78]);
     let kit = track.level();
-    track.set_hands(Hands::Battery);
+    track.set_carried(Carried::Battery(0), 0.0);
     let expected = survarium::v026g::bot_skills::carried_battery_term().map_or(kit, |term| (0.78 + term).max(0.0));
     assert!((track.level() - expected).abs() < 1e-6, "{} {expected}", track.level());
-    track.set_hands(Hands::Kit);
+    track.set_carried(Carried::Nothing, 0.0);
     assert!((track.level() - kit).abs() < 1e-6);
+}
+
+/// The artefact's carriers of 14 recorded matches of Artifact Hunt, walking (`tests/data/hunt_carrier_speeds.tsv`: each world's kit factor
+/// and speed): reckoned at the kit's factor with the artefact's term, before any world has told, he goes within 0.03 of the speed's
+/// share in two thirds of the worlds, and the middle world is met within 0.01. A world's reading is taken in nine of ten, and leaves
+/// him his kit's own factor when he has the artefact no more. Without the term every one of these holds for under a tenth.
+#[test]
+fn a_recorded_carrier_of_the_artefact_goes_at_his_kits_factor_with_its_term() {
+    let kin = Kinematics::default();
+    let rows: Vec<(f32, f32)> = include_str!("../tests/data/hunt_carrier_speeds.tsv")
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| {
+            let (factor, speed) = line.split_once('\t').expect("two columns");
+            (factor.parse().expect("a factor"), speed.parse().expect("a speed"))
+        })
+        .collect();
+    assert_eq!(rows.len(), 191);
+    // Each world's error of the reckoned share, and whether its own reading was taken.
+    let told = |carried: Carried, term: f32| -> (Vec<f32>, usize) {
+        let mut errors = Vec::new();
+        let mut taken = 0;
+        for &(factor, speed) in &rows {
+            let mut track = BodyTrack::default();
+            track.set_speed_candidates(vec![factor]);
+            track.set_carried(carried, term);
+            errors.push((track.level() - speed / kin.walk[0]).abs());
+            taken += usize::from(track.read_level(&kin, key::FORWARD, speed).is_some());
+            track.set_carried(Carried::Nothing, 0.0);
+            assert_eq!(track.level(), factor, "his kit's own again");
+        }
+        errors.sort_by(f32::total_cmp);
+        (errors, taken)
+    };
+    let near = |errors: &[f32]| errors.iter().filter(|&&error| error <= 0.03).count();
+    let (errors, taken) = told(Carried::Artefact, -0.2);
+    assert!(errors[95] < 0.01 && near(&errors) >= 127 && taken >= 172, "{} {} {taken}", errors[95], near(&errors));
+    let (errors, taken) = told(Carried::Nothing, 0.0);
+    assert!(errors[95] > 0.15 && near(&errors) < 19 && taken < 19, "{} {} {taken}", errors[95], near(&errors));
+}
+
+/// The artefact's carrier walks with the sprint key held, at his kit's factor with the artefact's term, and no slower for a battery's
+/// reasons: his sights go up.
+#[test]
+fn the_artefacts_carrier_gets_no_sprint_and_keeps_his_sights() {
+    let mut track = BodyTrack::default();
+    track.set_speed_candidates(vec![1.02]);
+    track.set_carried(Carried::Artefact, -0.2);
+    assert!((track.level() - 0.82).abs() < 1e-6, "{}", track.level());
+    let tick = |keys: u32| Tick { time: 1_000, keys, turn: (0.0, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false };
+    let taken = |keys: u32| track.as_taken(tick(keys)).keys;
+    assert_eq!(taken(key::FORWARD | key::SPRINT), key::FORWARD);
+    assert_eq!(taken(key::FORWARD | key::AIM), key::FORWARD | key::AIM);
 }
 
 /// [A331] [`LevelSource::Computed`]: a settled world's reading takes the nearest of the kit's values when within
@@ -631,7 +684,7 @@ fn a_reading_picks_the_kits_computed_level() {
         for k in 1..=7u32 {
             track.decided(at + k * 50, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
         }
-        track.fixed(Fix { fall: None, controller: None, gates: None, jump: None, carrying: None, keys: key::FORWARD, speed: Some(speed), ..fix(at + 400, Vec3::ZERO, 0.0) }, &kin, None);
+        track.fixed(Fix { fall: None, controller: None, gates: None, jump: None, carried: None, keys: key::FORWARD, speed: Some(speed), ..fix(at + 400, Vec3::ZERO, 0.0) }, &kin, None);
         track.level()
     };
     let mut track = BodyTrack::default();
@@ -650,7 +703,7 @@ fn the_level_is_read_only_from_a_settled_world() {
     let kin = Kinematics::default();
     let mut track = BodyTrack::default();
     track.fixed(fix(0, Vec3::ZERO, 0.0), &kin, None);
-    let world = |time: u32, speed: f32| Fix { fall: None, controller: None, gates: None, jump: None, carrying: None, keys: key::FORWARD, speed: Some(speed), ..fix(time, Vec3::ZERO, 0.0) };
+    let world = |time: u32, speed: f32| Fix { fall: None, controller: None, gates: None, jump: None, carried: None, keys: key::FORWARD, speed: Some(speed), ..fix(time, Vec3::ZERO, 0.0) };
     // Two ticks into a walk from rest: in the fade (3.18 m/s of 3.71 would read 0.857).
     for k in 1..=2u32 {
         track.decided(k * 50, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
@@ -1443,7 +1496,7 @@ fn a_jump_pressed_takes_the_reckoned_body_up_a_ledge() {
     );
     assert_eq!(at.air_until, 0);
     // A world after the jump: it did not get up.
-    let below = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+    let below = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         keys: key::FORWARD,
         ..fix(2_000, Vec3::new(9.6, 0.0, 5.0), yaw)
     };
@@ -1458,7 +1511,7 @@ fn a_jump_pressed_takes_the_reckoned_body_up_a_ledge() {
     let mut track = BodyTrack::default();
     start(&mut track);
     walk(&mut track, 50, 1_000, Some(450));
-    let foot = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+    let foot = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         keys: key::FORWARD,
         ..fix(600, Vec3::new(9.4, 0.0, 5.0), yaw)
     };
@@ -1481,7 +1534,7 @@ fn the_view_is_the_base_pitch_and_the_kick_of_the_last_tick() {
     assert!((at.pitch - 0.02).abs() < 1e-6 && (at.view().units() - 0.04).abs() < 1e-6);
     // A world of tick 100: its base pitch, the bot's kick of that tick,
     // the ticks after played again.
-    let world = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+    let world = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         pitch: 0.025,
         ..fix(100, Vec3::ZERO, 0.0)
     };
@@ -1952,7 +2005,7 @@ fn carrier_level_uses_explicit_none_speed_level_over_single_held_candidate() {
     // Single-element held-weapon candidate (hands_slot = Some(slot)) with explicit KitSpeeds::none.
     track.set_speed_candidates(vec![1.05]);
     track.set_none_speed_level(Some(0.986));
-    track.set_hands(Hands::Battery);
+    track.set_carried(Carried::Battery(0), 0.0);
     if let Some(term) = survarium::v026g::bot_skills::carried_battery_term() {
         let expected = (0.986 + term).max(0.0);
         assert!(
@@ -1963,7 +2016,7 @@ fn carrier_level_uses_explicit_none_speed_level_over_single_held_candidate() {
     } else {
         assert_eq!(track.none_level, Some(0.986));
     }
-    track.set_hands(Hands::Kit);
+    track.set_carried(Carried::Nothing, 0.0);
     assert!((track.level() - 1.05).abs() < 1e-6);
 }
 

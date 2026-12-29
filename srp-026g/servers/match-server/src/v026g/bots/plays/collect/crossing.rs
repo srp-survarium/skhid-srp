@@ -3,8 +3,10 @@
 //! zones a crossing goes through is the bots' `crossing.rs`.
 
 use super::super::{Ctx, Pace, Tactics, Vec3, memo};
+use super::super::super::side::Side;
 use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
 use crate::v026g::bots::hazards::HurtTest;
+use crate::v026g::bots::objective::GapFull;
 use crate::v026g::bots::tactics::{CROSS_MAX_M, CROSS_MPS};
 use crate::v026g::bots::tuning::{Spend, ZoneErrand, ZoneSpend, ZoneTake};
 use crate::v026g::bots::view;
@@ -177,9 +179,9 @@ pub(crate) fn zone_spend_rows(tuning: &crate::v026g::bots::tuning::Tuning) -> Zo
 pub(crate) fn zone_errand(view: &view::MatchView, me: &view::PlaceView) -> ZoneErrand {
     if view.research.is_some() {
         ZoneErrand::Capture
-    } else if me.carrying.is_some() {
-        let team = usize::from(me.team & 1);
-        let score_gap = view.points[team] as f32 - view.points[1 - team] as f32;
+    } else if view.objective().walk_is_objective(me) {
+        // In batteries, as the humans' spend was counted; what a round apart is worth to a carrier nobody has counted, so there is none.
+        let score_gap = view.objective().score_gap_full_at(view, me.side, GapFull::default());
         ZoneErrand::Carry { time_left_s: view.time_left_s, score_gap }
     } else {
         let outside = view.batteries.iter().filter(|b| !matches!(b, view::BatteryState::Home(_))).count();
@@ -335,6 +337,18 @@ pub(crate) enum CrossingAsk {
     Pending,
 }
 
+/// What a bot is told of a walk through the zones on all match to a stand and out again ([`Ctx::walk_through`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in super::super) enum WalkThrough {
+    Borne,
+    /// It takes more than the bot spends on it.
+    TooDear,
+    /// No way over the zones' floors leads there.
+    NoWay,
+    /// Its price waits for a later poll ([`memo::Memo::crossing_in_turn`]).
+    Unpriced,
+}
+
 impl CrossingAsk {
     /// The answer, none while it is not known yet.
     pub(crate) fn answer(self) -> Option<Crossing> {
@@ -372,7 +386,7 @@ pub(crate) fn routed_crossing_ask(
 ) -> CrossingAsk {
     let grid = &tactics.world.grid;
     let ends = side.and_then(|side| {
-        let spawn = tactics.world.map.spawns.iter().find(|p| p.team == side)?;
+        let spawn = tactics.spawns.of_side(Some(side)).next()?;
         Some((side, grid.locate(spawn.position, 3.0)?, grid.locate(to, 3.0)?))
     });
     let Some((side, from, goal)) = ends else {
@@ -479,14 +493,14 @@ pub(crate) fn needs_crossing_at(tactics: &Tactics, stand: Vec3) -> bool {
     tactics.walkable(goal) && !(past(goal) || grid.entered_from(goal, past) || tactics.band_way_from(goal, past))
 }
 
-/// `ask` with the damage-zone counters of the bench filed under `team` (tests only).
+/// `ask` with the damage-zone counters of the bench filed under `side`'s team (tests only).
 #[cfg(test)]
-fn counted_for<R>(team: u8, ask: impl FnOnce() -> R) -> R {
-    crate::v026g::bots::hazards::damage_zone_fixes::asked_by(team, ask)
+fn counted_for<R>(side: Side, ask: impl FnOnce() -> R) -> R {
+    crate::v026g::bots::hazards::damage_zone_fixes::asked_by(side.byte(), ask)
 }
 
 #[cfg(not(test))]
-fn counted_for<R>(_team: u8, ask: impl FnOnce() -> R) -> R {
+fn counted_for<R>(_side: Side, ask: impl FnOnce() -> R) -> R {
     ask()
 }
 
@@ -534,7 +548,7 @@ impl Ctx<'_> {
                         .world
                         .grid
                         .locate(feet, 0.5)
-                        .is_some_and(|n| self.tactics.allowed(n, self.now, self.bot.side, false))
+                        .is_some_and(|n| self.tactics.allowed(n, self.now, self.bot.map_side, false))
             })
         {
             return Some(alt);
@@ -558,17 +572,40 @@ impl Ctx<'_> {
         if !self.needs_crossing(stand) {
             return CrossingAsk::Known(None);
         }
-        // Kept for the match (`memo::Memo::crossing_ask`): the same answer, once it is worked out.
-        counted_for(self.me.team, || {
-            self.memo.crossing_ask(
-                self.tactics,
-                stand,
-                self.bot.side,
-                stop_short(stand, at),
-                self.zone_armour(),
-                self.rules(),
-            )
+        self.crossing_kept(stand, stop_short(stand, at))
+    }
+
+    /// The crossing whose walk in ends `stop_m` short of `stand`, which needs one. Kept for the match (`memo::Memo::crossing_ask`): the
+    /// same answer, once it is worked out.
+    fn crossing_kept(&self, stand: Vec3, stop_m: f32) -> CrossingAsk {
+        counted_for(self.me.side, || {
+            self.memo.crossing_ask(self.tactics, stand, self.bot.map_side, stop_m, self.zone_armour(), self.rules())
         })
+    }
+
+    /// Whether this bot walks through the zones on all match to `stand`, which needs a crossing, and out again, with no stay there: a
+    /// take that is one press. In there already it goes on for as long as the way out leaves it [`Self::zone_give_up_left`].
+    pub(in super::super) fn walk_through(&self, stand: Vec3) -> WalkThrough {
+        let asked = counted_for(self.me.side, || {
+            self.memo.crossing_in_turn(self.tactics, stand, self.bot.map_side, 0.0, self.zone_armour(), self.rules())
+        });
+        let crossing = match asked {
+            CrossingAsk::Known(Some(crossing)) => crossing,
+            CrossingAsk::Known(None) => return WalkThrough::NoWay,
+            CrossingAsk::Pending => return WalkThrough::Unpriced,
+        };
+        let budget = self.budget();
+        let borne = if self.in_fixed_zone() {
+            budget.reserve.leaves(crossing.leg_out, self.zone_give_up_left())
+        } else {
+            crossing.bears_stay(&budget, 0.0, self.zone_spend())
+        };
+        if borne { WalkThrough::Borne } else { WalkThrough::TooDear }
+    }
+
+    /// Whether this bot stands in a zone that is on all match.
+    fn in_fixed_zone(&self) -> bool {
+        self.tactics.world.grid.locate(self.me.feet, 1.5).is_some_and(|node| self.tactics.hazards.only_fixed_at(node))
     }
 
     /// Whether this bot makes `crossing` with `budget` at the battery's class's spend ([`Self::zone_spend`]).
@@ -584,13 +621,7 @@ impl Ctx<'_> {
         if !self.in_take_of(at) {
             return self.crossing_bears(crossing, budget);
         }
-        let in_zone = self
-            .tactics
-            .world
-            .grid
-            .locate(self.me.feet, 1.5)
-            .is_some_and(|node| self.tactics.hazards.only_fixed_at(node));
-        if in_zone {
+        if self.in_fixed_zone() {
             budget
                 .reserve
                 .leaves(crossing.leg_out + crossing.at_per_s * CROSS_TAKE_S, self.zone_give_up_left())
@@ -643,7 +674,7 @@ impl Ctx<'_> {
         if !self.needs_crossing(me) {
             return None;
         }
-        crossing_to(self.tactics, me, self.bot.side, 0.0, self.zone_armour(), self.rules().hurt)
+        crossing_to(self.tactics, me, self.bot.map_side, 0.0, self.zone_armour(), self.rules().hurt)
     }
 
     /// The armour a crossing's cost is worked out with: the bot's worn armour.
@@ -656,7 +687,7 @@ impl Ctx<'_> {
 /// still leaves [`Ctx::zone_give_up_left`].
 pub(super) fn crossing_leaves_give_up(cx: &Ctx, _at: Vec3, edge: Vec3) -> bool {
     let me = cx.me.feet;
-    let out_cost = crossing_to(cx.tactics, me, cx.bot.side, 0.0, cx.zone_armour(), cx.rules().hurt)
+    let out_cost = crossing_to(cx.tactics, me, cx.bot.map_side, 0.0, cx.zone_armour(), cx.rules().hurt)
         .map_or_else(|| line_hurt(cx.tactics, me, edge, cx.zone_armour(), cx.rules().hurt), |out| out.leg);
     cx.budget().reserve.leaves(out_cost, cx.zone_give_up_left())
 }

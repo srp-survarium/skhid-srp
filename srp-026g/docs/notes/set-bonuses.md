@@ -29,13 +29,37 @@ Each of the 21 sets at levels 1–6 and eight at levels 7–10 gives one bonus.
 [Equipment buffs](equipment-buffs.md) lists the bonuses and the changes to the pieces,
 including the difference between the two Hunter sets.
 
-The level 15 sets with a bonus are listed here.
+## Level 3
+
+The lobby and wiki show grades 11–15 as level 3. Every set in the current catalogue grants at
+least one modification or skill reward. The seven below each add one stat to a complete kit.
+No piece gains a new roll.
+
+| Set | Full-set bonus | Why it fits |
+|---|---|---|
+| Combat | Grenade throw time −6% (1422) | The extra pockets hold throwables. The bonus shortens the throw and leaves the fuse alone. |
+| Keeper | Artifact recharge time −5% (1311) | The Wanderer container can use its artifact again a little sooner. A 60 s cooldown becomes 57 s. |
+| Molot UM-2 | Reload speed +10% (1142) | The vest has two ammo bags for sustained fire. |
+| Omicron | Stamina regeneration +6% (1102) | The M-1 life support system helps recover between sprints. |
+| OZK-18KB | Anomaly damage taken −5% (1510) | The sealed suit scales incoming anomaly damage by 0.95 before isolation. |
+| Sniper | Chambering speed +8% (1472) | Bolt-action and pump weapons cycle faster between shots. |
+| Veles | Weapon switch speed +15% (1520) | The light helmet and Sorcerer gloves already speed up aiming. The set speeds up drawing and holstering. |
+
+Keeper uses the same cooldown stat as the old 1310 at one quarter of its strength.
+The three new modifications (1311, 1510 and 1520) have zero drop weight. They use the
+game's player modifiers 38, 8 and 22. The other four use the lowest existing roll of each kind.
+The release records the new modification rows in `simulation_changes.tsv`.
+
+The other level 3 sets keep their rewards. The three skill rewards are in
+[set-skill-points.md](set-skill-points.md).
 
 | Set | Pieces | Bonus (modification) |
 |---|---|---|
 | Zubr UM-4 | helmet, vest, pants, gloves, boots | weight limit +3 kg (1124), slow from bullets -10 % (1362) |
 | Duty | exoskeleton helmet, suit, gloves, boots | sight sway -10 % (1211), movement while aiming +4 % (1372) |
+| Duty “Bastion” | hood, jacket, trousers, gloves, boots | aim time −6% (1082), weapon recoil −6% (1152) |
 | Freedom | exoskeleton helmet, suit, gloves, boots | movement +2 % (1113), dispersion off the hip -6 % (1072) |
+| Monolith “Reliquary” | helmet, suit | overdose protection when the green medkit and painkiller overlap (1500) |
 | Pilgrim | helmet, vest, container, pants, gloves, boots | [artifact power](artefacts.md#pilgrim-set) +15% (1490) |
 | Heavy armour | helmet, mask, vest, backpack, pants, gloves, boots | item depth +1 (1170, `pocket_slot_size_modifier`), blast damage -15 % (1404, srp's own) |
 | Nomad | helmet, vest, pants, gloves, boots | quiet steps +10 % (1412, srp's own) |
@@ -217,6 +241,13 @@ bots read the same float for their quiet steps and speeds (`game/driven.rs`).
 
 ## What it shows
 
+- Both the lobby and the equipment wiki use the modification's icon and the
+  property name from the game's localization. A flag can supply a localized
+  result under `srp_property_rules/<prop_id>/value_text` in
+  `gameplay/static_game_parameters.options`. The lobby table generator passes
+  that key to `SetBonusLines`. An optional `formula` names the calculator on
+  the wiki. For Reliquary, property 206 links to the overdose calculator.
+  The flag keeps its numeric value for matching and gameplay.
 - **Kit panel** (2026-12-16). The badge stays beside the helmet from the first equipped
   piece of a set that grants a bonus. The small segments under it track progress.
   Hovering shows the inventory pictures in set order. Equipped pieces have a green
@@ -243,6 +274,6 @@ bots read the same float for their quiet steps and speeds (`game/driven.rs`).
   `scripts/set-bonuses/check.sh` (tools/check `set-bonuses`) is its Ruffle check.
 - **Site** (`web-server` `kits::set_bonus`, `stats/history.js`): a player's Equipment tab's doll
   keeps the complete-set mark left of the helmet (served at `/stats/set-bonus.png`), its card on
-  hover or a tap. The wiki's equipment page has a Sets table of every set (`equipment::sets_html`):
-  its name, its pieces (links to their rows) and its bonus, if any; made of the game data at request
-  time.
+  hover or a tap. The wiki's Equipment page groups the illustrated sets by level under Set bonuses
+  (`equipment::sets_html`). Each piece links to its item details. The item shows its set and the
+  same bonus, or “None” for an item outside a set.

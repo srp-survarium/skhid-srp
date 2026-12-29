@@ -31,8 +31,8 @@
 //!   PROVEN), so it walks on without meeting it. A replan across it is the
 //!   team field's to prevent (a later change); here it is counted.
 //! - **The kit decides who carries:** a bot is told its traps at its spawn
-//!   (`Bot::arm`: [`Habit::of_kit`] of the traps in its kit's pocket,
-//!   `survarium::v026g::loadouts::bot_trap`); the old pockets hold none, so
+//!   (`Bot::arm_issued`: [`Habit::issued`], those in its kits' pockets);
+//!   the old pockets hold none, so
 //!   with `SRP_BOT_KIT` off the habit is idle as ever.
 
 mod aim;
@@ -50,11 +50,14 @@ mod plan;
 mod spot;
 #[cfg(test)]
 mod tests;
+mod ways_in;
 
 use std::sync::Arc;
 
 use mapdata::{NodeId, Vec3};
 
+#[cfg(test)]
+use super::side::Crew;
 use super::trap_know::TrapField;
 /// The own-trap contact lives with the clearance rule (`trap_clear`); named here too, where the guard and the bench's count of a
 /// team's own trap use it.
@@ -94,18 +97,15 @@ pub(super) use look::{LookAt, TrapDrive, TrapLegs, drive};
 pub(super) use own_route::{OwnTrapRoute, own_trap_note, own_trap_route, own_trap_route_checked, own_trap_route_within};
 pub(super) use plan::{enemy_near_at, think};
 pub(super) use spot::learn_enemy_lanes;
+pub(super) use ways_in::WaysIn;
 use keep_off::{FallbackRoute, MineFields};
 use own_route::RefusedWay;
 
 impl super::Bots {
-    /// How the trap looks of each team's bots ended: `[team 0, team 1]`.
+    /// How the trap looks of each crew's bots ended.
     #[cfg(test)]
-    pub(super) fn trap_look_outcomes(&self) -> [LookOutcomes; 2] {
-        let mut sums = [LookOutcomes::default(); 2];
-        for bot in self.bots.iter().flatten() {
-            sums[usize::from(bot.team).min(1)].add(&bot.features.traps.habit.outcomes());
-        }
-        sums
+    pub(super) fn trap_look_outcomes(&self) -> [LookOutcomes; Crew::MOST] {
+        self.by_crew(|sum: &mut LookOutcomes, bot| sum.add(&bot.features.traps.habit.outcomes()))
     }
 }
 
@@ -308,16 +308,12 @@ impl super::features::Feature for BotState {
 }
 
 /// [A292] What the habit did, live and per bot: where its thinks stopped, why its candidate spots were refused, and how
-/// its looks ended. Only counts: no decision reads it. Summed by team into the match-end log line ([`super::Bots::trap_report`]).
+/// its looks ended. Only counts: no decision reads it. Summed by crew into the match-end log line ([`super::Bots::trap_report`]).
 pub(super) mod tally;
 
 impl super::Bots {
-    /// [A292] The trap habit's counts of both teams, as the match-end log line (`the bots' traps: ...`).
+    /// [A292] The trap habit's counts by crew, as the match-end log line (`the bots' traps: ...`).
     pub(crate) fn trap_report(&self) -> String {
-        let mut sums = [tally::Tally::default(), tally::Tally::default()];
-        for bot in self.bots.iter().flatten() {
-            sums[usize::from(bot.team.min(1))].add(&bot.features.traps.tally);
-        }
-        format!("team 0: {}; team 1: {}", sums[0].line(), sums[1].line())
+        self.sides.crew_lines(&self.by_crew(|sum: &mut tally::Tally, bot| sum.add(&bot.features.traps.tally)), tally::Tally::line)
     }
 }

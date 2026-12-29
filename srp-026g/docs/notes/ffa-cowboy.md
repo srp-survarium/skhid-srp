@@ -7,7 +7,8 @@ a late joiner and a replay see the same kits.
 
 ## Rules
 
-- **Two variations** (`cowboy::Variation`), drawn with the card, the Winchester and Colt 5 % of the
+- **Two variations** (`cowboy::Variation`), drawn with the card, each 2.5 % of the free-for-all cards
+  since 2026-12-26 (`ffa.md`, "Twists"); before, the Winchester and Colt 5 % of the
   free-for-all cards and the Colt alone 5 % (`twist::SHARES`, beside plain 30, Racket 30 and Roulette
   30 since 2026-11-22; the owner, 2026-11-22: "winchester should become 5% again on FFA", the plain
   mode taking the 10 freed; 15 from 2026-11-15: "and now

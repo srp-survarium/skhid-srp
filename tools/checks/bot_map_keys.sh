@@ -25,7 +25,7 @@
 # not read match-server), beside TACTICS_ALGO. A file added under bots/tactics/ is in it by itself.
 # SRC_TACTICS moved and TACTICS_ALGO did not: FAIL, as for the grid. release/build-bot-maps
 # builds every tactics file again (it reuses grids only), but a release ships the files release/bot-data.tsv
-# lists, checked by name only (release/release.sh step 2): with no name moved and no new build-bot-maps
+# lists, checked by name only (release/build-server): with no name moved and no new build-bot-maps
 # run, a tactics change with no bump would ship the old tactics. Code the tactics call in other files is
 # not in it. The digest takes the files whole, the code the server runs on built tactics too: the
 # files mix it with the build, and a text digest cannot tell them apart. A match-time edit costs a

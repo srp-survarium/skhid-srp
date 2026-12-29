@@ -2,8 +2,7 @@ switches ON mods: aggression_gap.invert
 switches ON mods: aggression_time.invert
 switches ON mods: urgency_time.invert
 switches ON sense: use_ray_m=1.8
-switches ON sense: bush_notice=0.5
-switches ON sense: grass_notice=0.1
+switches ON sense: leaves_s=2
 switches ON tdm: gap_full_tickets=5
 switches ON unstick: blind_stop_ms=4500
 switches ON unstick: home_gate_max_ms=90000
@@ -11,6 +10,7 @@ switches ON unstick: home_no_way_ms=20000
 switches ON unstick: progress_ms=6000
 switches ON unstick: shut_pocket_kill_ms=10000
 switches ON unstick: suicide_after_ms=60000
+switches OFF aim: combat.band_by_sights
 switches OFF cheats: batteries
 switches OFF grid: capsule_steps
 switches OFF grid: give_back_in_cell
@@ -63,6 +63,7 @@ changed numbers aim: combat.grenade_track_chance=0.45 (default 0.08)
 changed numbers aim: combat.grenade_wall_m=10 (default 18)
 changed numbers aim: combat.recoil_pull_low=0.78 (default 0.5)
 changed numbers aim: combat.settle_k_low=2 (default 1)
+changed numbers aim: combat.worth.quarry_m=20 (default 0)
 changed numbers cheats: sight_hold_ms=450 (default 0)
 changed numbers feel: landing_cancel_deg=60 (default 0)
 changed numbers feel: lip_guard_ticks=2 (default 0)
@@ -73,15 +74,15 @@ changed numbers pace: leave_m=19 (default 34)
 changed numbers pace: old_rule_plays=[] (default ["collect"])
 changed numbers pace: ring_m=15 (default 30)
 changed numbers pace: track_age_ms=5000 (default 20000)
-changed numbers skill: tiers.13-15.max=0.9 (default 1)
+changed numbers skill: score.ahead_loss=0.2 (default 0)
+changed numbers skill: score.behind_gain=0.3 (default 0)
 changed numbers skill: tiers.13-15.min=0.3 (default 0.65)
-changed numbers skill: tiers.13-15.start=0.6 (default 0.85)
-changed numbers skill: tiers.4-5.max=0.6 (default 1)
-changed numbers skill: tiers.4-5.min=0 (default 0.3)
-changed numbers skill: tiers.4-5.start=0.3 (default 0.6)
-changed numbers skill: tiers.9-10.max=0.8 (default 1)
+changed numbers skill: tiers.13-15.start=0.75 (default 0.85)
+changed numbers skill: tiers.4-5.max=0.9 (default 1)
+changed numbers skill: tiers.4-5.min=0.2 (default 0.3)
+changed numbers skill: tiers.4-5.start=0.5 (default 0.6)
 changed numbers skill: tiers.9-10.min=0.2 (default 0.5)
-changed numbers skill: tiers.9-10.start=0.5 (default 0.75)
+changed numbers skill: tiers.9-10.start=0.6 (default 0.75)
 changed numbers traps: chance=0.7 (default 0.35)
 changed numbers traps: enemy_near_m=20 (default 50)
 changed numbers traps: enemy_quiet_s=2 (default 4)

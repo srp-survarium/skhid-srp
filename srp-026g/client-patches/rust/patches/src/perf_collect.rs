@@ -936,7 +936,7 @@ mod tests {
             geometry: Some(Geometry::Medium),
             decorations: None,
         });
-        let odd = GraphicsOptions { antialiasing: 3, ambient_occlusion: 100, shadows: 4, textures: 3, geometry: 2,
+        let odd = GraphicsOptions { antialiasing: 5, ambient_occlusion: 100, shadows: 4, textures: 3, geometry: 2,
                                     preset: 99, width: 70_000, ..options() };
         assert_eq!(setup_of(&odd), (None, None, Settings::default()));
     }

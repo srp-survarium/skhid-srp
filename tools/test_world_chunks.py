@@ -29,7 +29,7 @@ class PlayerData(unittest.TestCase):
                 path.write_text('#!/usr/bin/env bash\nset -eu\n' + body + '\n')
                 path.chmod(0o700)
 
-            script(scripts / 'build_content.sh', 'exit 0')
+            script(scripts / 'release_build.sh', 'exit 0')
             script(root / 'data', 'printf "%s\\n" "$@" > "$CHECK_WORK/args"')
             script(root / 'check', 'exit 0')
             settings = root / 'env'

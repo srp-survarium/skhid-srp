@@ -23,6 +23,8 @@ use super::options::MapId;
 use super::ui::{Movie, movie_of};
 use crate::raw;
 
+pub mod map_points;
+
 /// Reads a field's place (raw's accessor gives it).
 ///
 /// # Safety
@@ -730,6 +732,10 @@ impl<'t> PhysicsWorld<'t> {
         super::project::PhysicsId::of(self.this)
     }
 
+    pub(super) fn raw(&self) -> raw::BulletPhysicsWorld {
+        self.this
+    }
+
     /// bullet_physics_world::ray_test from `origin` along the unit
     /// `direction`, `length` long, with the filter `group`/`mask` (an object
     /// is tried when its mask has a bit of the group and its group a bit of
@@ -902,7 +908,15 @@ impl LoadedMap {
 
 /// The map of the match the engine world's game has in its world, none in
 /// the lobby (the world's match 0), before the engine runs or without a name.
-pub fn loaded_map(_: &Thread) -> Option<LoadedMap> {
+pub fn loaded_map(thread: &Thread) -> Option<LoadedMap> {
+    // SAFETY: as named_map: the game's embedded world and its match pointer.
+    unsafe { raw::image::engine_world().world()?.game()?.world().pvp_match()? };
+    named_map(thread)
+}
+
+/// The map the game's name of one says: from game_world::load's start the one
+/// it loads, later the one in its world; in the lobby still the last match's.
+pub fn named_map(_: &Thread) -> Option<LoadedMap> {
     // SAFETY: the image's engine world slot, the engine world, its game, the
     // game's embedded world and its match are live while the game runs (each
     // pointer 0 when absent, as match_core in artefact_skills reads them);
@@ -911,7 +925,6 @@ pub fn loaded_map(_: &Thread) -> Option<LoadedMap> {
     // vtable +34h, a live and a replay client alike).
     unsafe {
         let game = raw::image::engine_world().world()?.game()?;
-        game.world().pvp_match()?;
         let name = super::ui::c_string(game.map_name().begin().cast_const(), 0x200)?.to_bytes();
         if name.is_empty() {
             return None;
@@ -1108,5 +1121,20 @@ pub fn match_shown(_: &Thread) -> bool {
     // made once and kept while the game runs; the game world inside it.
     unsafe {
         raw::image::engine_world().world().and_then(|w| w.game()).is_some_and(|game| read(game.world().active()) != 0)
+    }
+}
+
+impl GameWorld<'_> {
+    pub fn trial_follow(&self, slot: usize) {
+        let Some(client) = self.network_client() else { return };
+        if client.playback() != Playback::Replay || slot >= Places::COUNT {
+            return;
+        }
+        let Some(places) = self.places_in_match() else { return };
+        if places.each()[slot] {
+            // SAFETY: the live replay owns this world on its tick. Like its
+            // select_player, pass an active place to the replay's +7Ch.
+            unsafe { raw::engine_trial_follow(Some(client.this), Some(self.this), slot as u32) };
+        }
     }
 }

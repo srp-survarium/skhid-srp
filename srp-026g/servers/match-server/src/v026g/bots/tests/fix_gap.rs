@@ -10,16 +10,16 @@ fn notes_of(times: &[u32], beside_m: Option<f32>) -> Vec<(u32, String)> {
     let world = soak_world();
     let tuning = Tuning::default();
     let teams = [0u8, 1];
-    let mut bots = Bots::new(0xF1C9, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &teams, &[true, false], &[None, None], Arc::new(tuning), Trace::none(0));
+    let mut bots = Bots::new(0xF1C9, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &Side::of_bytes(&teams), &[true, false], &[None, None], Arc::new(tuning), Trace::none(0));
     bots.map_ready(world.clone());
     bots.entered(0, true, 0);
     bots.entered(1, true, 0);
     let at = Vec3::new(14.0, 0.0, 12.0);
-    let fix = |time: u32| Fix { fall: None, controller: None, gates: None, jump: None, carrying: None, time, alive: true, inserted: 7, feet: Some(at), yaw: 0.0, pitch: 0.0, keys: key::FORWARD, speed: Some(0.0) };
+    let fix = |time: u32| Fix { fall: None, controller: None, gates: None, jump: None, carried: None, time, alive: true, inserted: 7, feet: Some(at), yaw: 0.0, pitch: 0.0, keys: key::FORWARD, speed: Some(0.0) };
     // The first world starts the life; then the bot has a route.
     bots.fixed(0, fix(500), Some(1.0));
     if let Some(d) = beside_m {
-        let other = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None, time: 500, alive: true, inserted: 8, feet: Some(at + Vec3::new(d, 0.0, 0.0)), yaw: 0.0, pitch: 0.0, keys: 0, speed: Some(0.0) };
+        let other = Fix { fall: None, controller: None, gates: None, jump: None, carried: None, time: 500, alive: true, inserted: 8, feet: Some(at + Vec3::new(d, 0.0, 0.0)), yaw: 0.0, pitch: 0.0, keys: 0, speed: Some(0.0) };
         bots.fixed(1, other, Some(1.0));
     }
     let tactics = Tactics::new(world.clone(), Tuning::default().hazard.margin_m.get());

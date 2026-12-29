@@ -1,0 +1,16 @@
+#include "common.h"
+#include "light_ps_helper.h"
+
+uniform float4	debug_color;
+
+struct v2p_shadow_geometry
+{
+	float4	hpos		: SV_Position;
+	float3	position	: TEXCOORD0;
+	float2	tc			: TEXCOORD1;
+};
+
+float4 main( v2p_shadow_geometry I ) : SV_Target
+{
+	return	float4( debug_color.xyz, 0.0f);
+}

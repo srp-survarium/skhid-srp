@@ -31,6 +31,8 @@ bytes):
   "Tables"). Edit the table; other tools (the wiki's icons) read the same file.
 - `glyphs.tsv`: fonts the original embeds without every letter the texts and players' names need,
   given them from the same font in a movie's original (`tools/actionscript/README.md`, "Fonts").
+- `movie.json`'s `sheets` (the hud's kit panel): small copies of the lobby's icon sheets, drawn by the
+  release's build from the finished lobby movie (`tools/actionscript/README.md`).
 - `bitmaps/<class>.png` (the hud's kill feed icons and srp's items' quick-slot icons): a bitmap the original lacks, which the build
   adds bound to `<class>`, a `BitmapData` class of `src/`.
 
@@ -52,7 +54,7 @@ ordinary source (the owner, 2026-10-21: no decompilation matching needed now).
   channel, a code of the server, a sound, a cursor, a key) is a static constant. The groups are
   enum-like classes in each movie's `survarium/constants` (the lobby: `ItemCategory`,
   `SuperCategory`, `ItemPlace`, `ProfileSlot`, `ModifierType`, `Faction`, `ChatChannel`,
-  `NotificationType`, `ClanState`, `RoomCode`, `PvbCode`, ...), each with where its values come
+  `NotificationType`, `ClanState`, `RoomCode`, ...), each with where its values come
   from. Numbers of one class only (a wire offset, a text table's index) are constants of that class.
   A meaning that could not be established is named by its use and says so. Geometry, colours,
   timings, timeline frames and arithmetic stay literal.

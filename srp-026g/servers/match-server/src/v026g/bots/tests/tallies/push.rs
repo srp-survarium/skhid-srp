@@ -81,7 +81,7 @@ impl PushTally {
             for other in bots.bots.iter().flatten() {
                 let running = |a: &Assignment| format!("{:?} {:?}", a.kind, a.target) == what;
                 if other.place != note.place
-                    && other.team == me.team
+                    && other.side == me.side
                     && self.last_take[other.place].as_deref() == Some(what.as_str())
                     && !other.playing.assignment.as_ref().is_some_and(running)
                 {
@@ -109,11 +109,11 @@ impl PushTally {
             let body = &game.bodies[bot.place];
             let p = body
                 .alive
-                .then(|| self.progress(bot.side, body.feet))
+                .then(|| self.progress(bot.map_side, body.feet))
                 .flatten();
             self.last[bot.place] = p;
             if let Some(p) = p {
-                let w = &mut self.worlds[usize::from(bot.team & 1)];
+                let w = &mut self.worlds[column(bot.side)];
                 w[0] += 1;
                 w[1] += u32::from(p > 0.5);
                 w[2] += u32::from(p > 0.7);
@@ -122,9 +122,9 @@ impl PushTally {
     }
 
     /// A place's kills and deaths this tick.
-    pub(crate) fn stats(&mut self, place: usize, team: u8, kills: u32, deaths: u32) {
+    pub(crate) fn stats(&mut self, place: usize, crew: Crew, kills: u32, deaths: u32) {
         let forward = u32::from(self.last[place].is_some_and(|p| p > 0.5));
-        let t = usize::from(team & 1);
+        let t = crew.index();
         self.kills[t][0] += kills;
         self.kills[t][1] += kills * forward;
         self.deaths[t][0] += deaths;
@@ -149,7 +149,7 @@ impl PushTally {
                     | Some(Running::Crossfire(crossfire::State::Hold { .. }))
                     | Some(Running::Cut(cut::State::Hold { .. }))
             );
-            let t = usize::from(bot.team & 1);
+            let t = column(bot.side);
             match (&mut self.runs[bot.place], run) {
                 (Some((kind, since, reached)), Some((k, s))) if *kind == k && *since == s => {
                     *reached |= held;
@@ -170,7 +170,7 @@ impl PushTally {
     pub(crate) fn line(mut self, bots: &Bots) -> String {
         for bot in bots.bots.iter().flatten() {
             if let Some((kind, _, reached)) = self.runs[bot.place].take() {
-                let t = usize::from(bot.team & 1);
+                let t = column(bot.side);
                 self.spot[kind][t][0] += 1;
                 self.spot[kind][t][1] += u32::from(reached);
             }

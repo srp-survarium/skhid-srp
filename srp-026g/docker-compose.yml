@@ -206,12 +206,13 @@ services:
       # unset. A path reads that file instead; empty or `off`: none. Without
       # it the bots roam to the exits.
       - SRP_BOT_ROUTES
-      # Bush and grass occlusion tables for the bots' sight (bots/foliage.rs,
+      # The leaves and the grass that hide a man from the bots (bots/leaves.rs,
       # bots/grass.rs; made from the game's resources.db by
-      # scripts/foliage-volumes/foliage_volumes.py). Default to
-      # bot-foliage.json and bot-grass.json inside SRP_MAPDATA_DIR when unset;
-      # a path overrides the file; empty or `off` disables occlusion.
-      - SRP_BOT_FOLIAGE
+      # scripts/foliage-volumes/foliage_volumes.py): bot-leaves.bin and
+      # bot-grass.json inside SRP_MAPDATA_DIR when unset; a path names another
+      # file; empty or `off`: none. Without the leaves' file no map is offered
+      # against bots.
+      - SRP_BOT_LEAVES
       - SRP_BOT_GRASS
       # The bots' kit of 2026-10-26 (docs/notes/pvb-tiers.md): bandages,
       # traps and their placing, frags, a fourth pocket and skill 109's ammo

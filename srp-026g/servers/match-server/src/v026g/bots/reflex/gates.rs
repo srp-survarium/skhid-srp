@@ -217,7 +217,7 @@ impl Reflex {
     }
 
     /// [Gap 8] Whether `who` cannot be hurt at `now`.
-    pub(super) fn unhurtable(&self, who: Place, now: u32) -> bool {
+    pub(in crate::v026g::bots) fn unhurtable(&self, who: Place, now: u32) -> bool {
         self.protection.protected.iter().any(|&(place, until)| place == who && now < until)
     }
 
