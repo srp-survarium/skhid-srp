@@ -81,57 +81,6 @@ fn numbers<const N: usize>(args: &[Value]) -> Reply<[f64; N]> {
     list.try_into().map_err(|_| Fault::Argument)
 }
 
-/// Sign-in's form comes in.
-struct Form {
-    panel: Item,
-    fade: Option<Tween<f64>>,
-}
-
-impl Form {
-    fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
-        let panel = scene.group(scene.root(), "panel")?;
-        scene.fade(panel, 0.)?;
-        let span = Span::seconds(scene.tween_start(), 0.8).after(0.5);
-        Ok(Box::new(Self {
-            panel,
-            fade: Some(Tween::new(span, Ease::OutSquare, 0., 1.)),
-        }))
-    }
-}
-
-impl Screen for Form {
-    fn call(&mut self, _: &Scene<'_>, _: &str, _: &[Value]) -> Reply<Value> {
-        Err(Fault::UnknownMethod)
-    }
-
-    fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        match step(&mut self.fade, scene.moment()) {
-            Some(alpha) => scene.fade(self.panel, alpha),
-            None => Ok(()),
-        }
-    }
-
-    fn tick(&mut self, _: &Scene<'_>) -> Reply<()> {
-        Ok(())
-    }
-}
-
-#[test]
-fn the_sign_in_form_fades_in_alike() {
-    let movies = support::live_movies(&[Movie::LoginMenu]);
-    let bytes = &movies[&Movie::LoginMenu];
-    let mut pair = Pair::open(Movie::LoginMenu, bytes, (1280, 720), Form::open);
-    let mut seen = Vec::new();
-    pair.run(1600, |panels, trial, clock| {
-        let old = number(panels, "panelContainer.alpha");
-        assert_eq!(trial.node("panel").unwrap().alpha, old, "at {clock} ms");
-        seen.push(old);
-    });
-    seen.dedup();
-    assert!(seen.len() > 15, "{seen:?}");
-    assert_eq!((seen[0], seen.last()), (0., Some(&1.)));
-}
-
 /// "Connection lost": comes in over nine frames, waits for its time and
 /// goes over eight.
 enum Warned {
@@ -255,8 +204,8 @@ impl Tab {
     }
 
     fn icon(&self, scene: &Scene<'_>) -> Reply<[f64; 3]> {
-        let (x, y) = scene.position(self.icon)?;
-        Ok([scene.scales(self.icon)?.0, x, y])
+        let at = scene.position(self.icon)?;
+        Ok([scene.scales(self.icon)?.0, at.x, at.y])
     }
 
     fn turn(&mut self, scene: &Scene<'_>, wide: Option<f64>) -> Reply<()> {
@@ -279,7 +228,7 @@ impl Tab {
         let icon = Tween::new(span, ease, self.icon(scene)?, middle);
         let end = wide.map_or([0.8, 5., 3.], |width| [1., width - 18., 4.]);
         self.icons = Some([icon, icon.then(second, middle, end)]);
-        let from = [scene.alpha(self.text)?, scene.position(self.text)?.0];
+        let from = [scene.alpha(self.text)?, scene.position(self.text)?.x];
         let name = Tween::new(span, ease, from, [0., 5.]);
         let mut names = vec![name];
         names.extend(wide.map(|_| name.then(second, [0., 5.], [1., 10.])));
@@ -636,7 +585,8 @@ fn the_connection_warning_plays_and_stands_alike() {
     assert!(frames.windows(2).any(|pair| pair == [16, 1]), "{frames:?}");
 }
 
-/// Every movie's own scale against `Fit`, opened small and resized.
+/// Every converted movie's own scale against `Fit`, opened small and
+/// resized. A movie with a screen has its scale from `Fit`.
 #[test]
 fn each_movie_scales_as_its_rule_says() {
     let rules = [
@@ -644,7 +594,6 @@ fn each_movie_scales_as_its_rule_says() {
         (Movie::MainMenu, "scaleX", Fit::Enlarged),
         (Movie::ReplayPlayer, "scaleX", Fit::Enlarged),
         (Movie::Cursor, "mouse_mc.scaleX", Fit::Enlarged),
-        (Movie::LoginMenu, "scaleX", Fit::Height),
     ];
     let movies = support::live_movies(&rules.map(|(movie, ..)| movie));
     for (movie, path, fit) in rules {

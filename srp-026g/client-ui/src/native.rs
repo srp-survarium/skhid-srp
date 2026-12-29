@@ -1,12 +1,22 @@
 //! The screens written in Rust. Each is typed state changed by the game's
-//! calls and the clock, drawn through `ui::Scene`. Its movie's file is the
-//! container of its art and nothing else.
+//! calls, the player's input and the clock, drawn through `ui::Scene`.
+//! Its movie's file is the container of its art and nothing else.
+//!
+//! What several screens need is beside them: `controls` (a struct each,
+//! skinned by the movie's art), `focus`, `pointer`, `motion` (tweens and
+//! waits), `layout` (scales, anchors, margins), `words` and `game`.
 #![forbid(unsafe_code)]
 
+mod controls;
+mod focus;
+mod game;
 pub(crate) mod hud;
-pub(crate) mod layout;
+mod layout;
 pub(crate) mod lobby_menu;
+pub(crate) mod login_menu;
 pub(crate) mod main_menu;
-pub(crate) mod motion;
+mod motion;
 pub(crate) mod player_icons;
+mod pointer;
 pub(crate) mod replay_player;
+mod words;

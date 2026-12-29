@@ -1,19 +1,27 @@
-//! The view's size, and a node's size and place along each axis.
+//! Places and sizes: the window's, and a node's along each axis.
 #![allow(dead_code, reason = "the screens in work take their pieces from here")]
 use super::*;
 
 impl Scene<'_> {
-    /// The window's width and height in pixels.
+    /// Above the movie's root and its scale: a unit is a pixel.
+    pub fn window(&self) -> Item {
+        Item(self.0.stage)
+    }
+
+    /// The window's width and height in pixels. A screen lays itself out
+    /// from it when it opens and each time `Screen::resize` says so.
     pub fn window_size(&self) -> (u32, u32) {
         self.0.viewport.get().dimensions()
     }
 
-    /// Where a node is in its parent. A text field's place is its box's.
-    pub fn position(&self, node: impl Into<Item>) -> Reply<(f64, f64)> {
+    /// The top left of a node in its parent. A text field's is its box's.
+    pub fn position(&self, node: impl Into<Item>) -> Reply<Point> {
         let fonts = &self.0.art.fonts;
-        self.0
+        let (x, y) = self
+            .0
             .visual(node.into().0, |d| d.position(fonts))
-            .ok_or(Fault::Target)
+            .ok_or(Fault::Target)?;
+        Ok(Point { x, y })
     }
 
     /// What a node covers in its parent, hidden parts included.
@@ -35,8 +43,8 @@ impl Scene<'_> {
         self.0.update(node.into().0, |d| d.set_y(y, fonts))
     }
 
-    /// Makes a node this wide in its parent: art by its scale, a text by
-    /// its box.
+    /// Makes a node this wide: art in its parent, by its scale, and a text
+    /// in its own scale, by the box it has for its letters.
     pub fn widen(&self, node: impl Into<Item>, width: f64) -> Reply<()> {
         self.0.resize_node(node.into().0, true, width)
     }

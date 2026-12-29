@@ -45,7 +45,8 @@ pub use native::NodeView;
 #[cfg(test)]
 pub(crate) use native::Open;
 pub(crate) use native::{
-    Canvas, Clip, Item, Label, Moment, Pen, Run, Scene, Screen, Symbol, Tint, TweenStart,
+    Act, Canvas, Clip, Edited, Face, Height, Input, Item, Label, Lines, Moment, Pen, Point, Run,
+    Scene, Screen, Selection, Stroke, Symbol, Tint, Told, Touch, TweenStart,
 };
 #[allow(unused_imports, reason = "for the screens in work")]
 pub(crate) use native::{Section, Then};

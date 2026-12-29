@@ -36,6 +36,11 @@ impl<'a> ControlPath<'a> {
         Ok(Self(path))
     }
 
+    /// The path under the root.
+    pub(super) fn name(self) -> &'a str {
+        self.0
+    }
+
     fn resolve(self, view: &View) -> Reply<(V, &'a str)> {
         let mut names = self.0.split('.');
         let key = names.next_back().ok_or(Fault::Target)?;
@@ -324,15 +329,7 @@ impl View {
 
     pub(crate) fn dispatch(&self, request: Request<'_>) -> crate::Result<Value> {
         use crate::Error;
-        let screen = self.screen(|screen, scene| match &request {
-            Request::Invoke(path, payload) => screen.call(scene, path.0, payload.values()),
-            Request::Set(path, payload) => match payload.values() {
-                [value] => screen.set(scene, path.0, value).map(|()| Value::Undefined),
-                _ => Err(Fault::Argument),
-            },
-            _ => Err(Fault::Target),
-        });
-        screen
+        self.screen_request(&request)
             .unwrap_or_else(|| {
                 self.operation(request)
                     .and_then(|v| self.export(v, &mut Vec::new()))

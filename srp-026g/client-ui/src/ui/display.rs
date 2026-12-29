@@ -341,7 +341,10 @@ impl View {
             tick?;
         }
         if due {
-            self.retarget()?;
+            match self.screen(|screen, scene| screen.settle(scene)) {
+                Some(settled) => settled?,
+                None => self.retarget()?,
+            }
         }
         Ok(())
     }

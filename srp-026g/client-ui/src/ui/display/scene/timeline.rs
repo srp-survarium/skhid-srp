@@ -131,15 +131,20 @@ impl Scene<'_> {
         self.0.art.sprite(symbol?).ok()
     }
 
-    /// From a label of the clip's own timeline to the frame before the
-    /// next one.
-    pub fn section(&self, clip: Clip, label: &str) -> Option<Section> {
-        let sprite = self.sprite(clip)?;
-        let first = sprite
+    /// The frame a label of the clip's own timeline stands at, from 0. As
+    /// in the movies' scripts, capitals make no difference.
+    pub fn frame_named(&self, clip: Clip, label: &str) -> Option<usize> {
+        self.sprite(clip)?
             .labels
             .iter()
             .find(|(_, name)| name.eq_ignore_ascii_case(label))
-            .map(|&(frame, _)| frame)?;
+            .map(|&(frame, _)| frame)
+    }
+
+    /// From a label to the frame before the next one.
+    pub fn section(&self, clip: Clip, label: &str) -> Option<Section> {
+        let sprite = self.sprite(clip)?;
+        let first = self.frame_named(clip, label)?;
         let next = sprite.labels.iter().map(|&(frame, _)| frame);
         let end = next.filter(|&frame| frame > first).min();
         Some(Section {

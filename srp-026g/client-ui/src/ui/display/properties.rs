@@ -257,10 +257,11 @@ impl View {
     }
 
     /// Makes a node this wide or high in its parent. A text changes its
-    /// box, anything else its scale, and what has nothing in it stays.
+    /// box, in its own scale; anything else its scale, and what has nothing
+    /// in it stays.
     pub(super) fn resize_node(&self, id: Id, horizontal: bool, pixels: f64) -> Reply<()> {
         if self.visual(id, |d| matches!(d.visual, Visual::Text(_))) == Some(true) {
-            return self.resize_field(id, horizontal, pixels);
+            return self.size_text(id, horizontal, pixels);
         }
         match self.bounds(id) {
             Some(local) => self.update(id, |d| d.pose.resize(horizontal, local, pixels)),
