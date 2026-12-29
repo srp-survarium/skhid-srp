@@ -249,7 +249,7 @@ mod tests {
     use crate::pose::tests::{Body, Numbers, clips};
     use crate::pose::{Playing, Pose, Room, Scales};
     use crate::quaternion::{Quaternion, Sum};
-    use crate::skeleton::Readers;
+    use crate::skeleton::{BoneSet, Readers};
 
     fn apart(a: Quaternion, b: Quaternion) -> f32 {
         [a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w].into_iter().fold(0.0, |worst, by| worst.max(by.abs()))
@@ -296,19 +296,21 @@ mod tests {
         assert!(half_waves(Lanes::from_array([201.0, -1.0e9, f32::NAN, f32::NEG_INFINITY])).2.all());
     }
 
-    /// A cooked clip that turns one bone by these angles all the time.
-    fn turned_by(angles: [f32; 3]) -> Vec<u8> {
+    /// A cooked clip that turns its bones by these angles all the time.
+    fn turned_by(bones: &[[f32; 3]]) -> Vec<u8> {
         const HEAD: usize = 28;
         const RECORD: usize = 72;
         let words = |words: &[u32]| words.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<u8>>();
-        let mut clip = words(&[HEAD as u32, 0, 0, 0, 0, (HEAD + RECORD) as u32, 0]);
-        // the skeleton's bone is the clip's first
-        clip.resize(HEAD + RECORD, 0);
-        let [x, y, z] = angles;
-        let channels = [0.0, 0.0, 0.0, x, y, z, 1.0, 1.0, 1.0];
+        let mut clip = words(&[HEAD as u32, 0, 0, 0, 0, (HEAD + RECORD * bones.len()) as u32, 0]);
+        // the skeleton's bones are the clip's from the last to the first
+        for bone in (0..bones.len()).rev() {
+            clip.resize(clip.len() + RECORD - 4, 0);
+            clip.extend(words(&[bone as u32]));
+        }
+        let channels: Vec<f32> = bones.iter().rev().flat_map(|&[x, y, z]| [0.0, 0.0, 0.0, x, y, z, 1.0, 1.0, 1.0]).collect();
         for at in 0..channels.len() {
-            // two knots, and where they are from this word on: behind the nine heads, 40 bytes a channel
-            clip.extend(words(&[2, (72 - 8 * at + 40 * at) as u32]));
+            // two knots, and where they are from this word on: behind all the heads, 40 bytes a channel
+            clip.extend(words(&[2, (8 * channels.len() - 8 * at + 40 * at) as u32]));
         }
         for value in channels {
             clip.extend([value, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 30.0].iter().flat_map(|word: &f32| word.to_le_bytes()));
@@ -334,7 +336,7 @@ mod tests {
             };
             let nought = 2.0 * (-near(0.0) / near(core::f32::consts::PI)).atan();
             for step in -6..=6 {
-                let clips = [turned_by([ax, ay, az]), turned_by([bx, by, nought + step as f32 * 6.0e-8])];
+                let clips = [turned_by(&[[ax, ay, az]]), turned_by(&[[bx, by, nought + step as f32 * 6.0e-8]])];
                 let weights = if layer == 0 { [0.4, 0.6] } else { [1.0, 0.5] };
                 let playing = [0, 1].map(|n| Playing {
                     clip: Clip::new(&clips[n]),
@@ -346,9 +348,50 @@ mod tests {
                 let mut pose = Pose::new(playing.into_iter(), Scales::Left, &mut room);
                 let [mut exact, mut shown] = [Matrix::IDENTITY; 2];
                 pose.for_each_local(&body, Readers(3), |_, matrix| exact = matrix);
-                pose.for_each_shown(&body, Readers(3), |_, matrix| shown = matrix);
+                pose.for_each_shown(&body, Readers(3), &BoneSet::NONE, |_, matrix| shown = matrix);
                 for (exact, shown) in exact.0.iter().flatten().zip(shown.0.iter().flatten()) {
                     assert!((exact - shown).abs() < 2.0e-6, "round {round}, step {step}: {exact} and {shown}");
+                }
+            }
+        }
+    }
+
+    /// Which bones share the four lanes hangs on who is left out: no bone may hang on that.
+    #[test]
+    fn a_bone_has_the_same_bits_whoever_is_left_out() {
+        const BONES: usize = 23;
+        let (body, mut room, mut next) = (Body(BONES), Room::default(), Numbers::new());
+        for round in 0..400 {
+            let mut turned = || {
+                let bones: Vec<_> = (0..BONES).map(|_| core::array::from_fn(|_| (next.one() - 0.5) * 6.0)).collect();
+                turned_by(&bones)
+            };
+            let clips = [turned(), turned(), turned()];
+            let playing: Vec<_> = clips
+                .iter()
+                .enumerate()
+                .map(|(n, clip)| Playing {
+                    clip: Clip::new(clip),
+                    seconds: 0.5,
+                    weight: next.one(),
+                    layer: n as u32 / 2,
+                    parts: 1 + next.below(3),
+                })
+                .collect();
+            let left_out: BoneSet = (0..=BONES).filter(|_| next.below(3) == 0).collect();
+            for scales in [Scales::Left, Scales::Mixed] {
+                let mut pose = Pose::new(playing.iter().copied(), scales, &mut room);
+                let mut ask = |left_out| {
+                    let mut asked = [None; BONES];
+                    pose.for_each_shown(&body, Readers(3), left_out, |at, matrix| {
+                        assert!(asked[at].replace(matrix.0.map(|row| row.map(f32::to_bits))).is_none());
+                    });
+                    asked
+                };
+                let (all, some) = (ask(&BoneSet::NONE), ask(&left_out));
+                for (at, (all, some)) in all.iter().zip(some).enumerate() {
+                    assert!(all.is_some());
+                    assert_eq!(some, all.filter(|_| !left_out.has(at + 1)), "round {round}, bone {}", at + 1);
                 }
             }
         }
@@ -389,7 +432,7 @@ mod tests {
                 let mut pose = Pose::new(playing.iter().copied(), Scales::Left, &mut room);
                 let [mut exact, mut shown] = [std::vec![Matrix::IDENTITY; 70], std::vec![Matrix::IDENTITY; 70]];
                 pose.against_parents(&body, Readers(3), &mut exact);
-                pose.for_each_shown(&body, Readers(3), |at, matrix| shown[at] = matrix);
+                pose.for_each_shown(&body, Readers(3), &BoneSet::NONE, |at, matrix| shown[at] = matrix);
                 doubtful += pose.doubtful();
                 bones += exact.len();
                 for (n, (exact, shown)) in exact.iter().zip(&shown).enumerate() {

@@ -15,7 +15,7 @@ use engine_math::{GameTime, Vec3};
 
 use crate::matrix::Matrix;
 use crate::quaternion::Quaternion;
-use crate::skeleton::{Bone, Readers, Skeleton};
+use crate::skeleton::BoneSet;
 use crate::sqrt;
 
 /// What is left out of a body's pose, each with what is left out before it. A body posed whole has none of it.
@@ -246,27 +246,9 @@ fn sooner<const PLACES: usize>(turns: [Option<(Less, Turn)>; PLACES]) -> [bool; 
     sooner
 }
 
-/// The bones of a skeleton that are small, by number.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Small([u32; 4]);
-
-impl Small {
-    /// Of the names of a skeleton's bones, in its order.
-    pub fn of<Name: AsRef<[u8]>>(names: impl Iterator<Item = Name>) -> Self {
-        let mut small = Self::default();
-        for (bone, name) in names.enumerate() {
-            if is_small(name.as_ref())
-                && let Some(word) = small.0.get_mut(bone / 32)
-            {
-                *word |= 1 << (bone % 32);
-            }
-        }
-        small
-    }
-
-    fn has(&self, bone: usize) -> bool {
-        self.0.get(bone / 32).is_some_and(|word| word & 1 << (bone % 32) != 0)
-    }
+/// Those of a skeleton's bones that are small, by their names in its order.
+pub fn small<Name: AsRef<[u8]>>(names: impl Iterator<Item = Name>) -> BoneSet {
+    names.enumerate().filter(|(_, name)| is_small(name.as_ref())).map(|(bone, _)| bone).collect()
 }
 
 /// Whether a bone is small by its name: a finger's joint, a toe, an eye or the jaw. The game's one human skeleton
@@ -281,20 +263,6 @@ pub fn is_small(name: &[u8]) -> bool {
     }
 }
 
-/// A skeleton of which nobody asks for the bones that are small, nor for what hangs on them.
-pub struct Without<'a, S>(pub &'a S, pub &'a Small);
-
-impl<S: Skeleton> Skeleton for Without<'_, S> {
-    fn bone(&self, index: usize) -> Bone {
-        let bone = self.0.bone(index);
-        if self.1.has(index) { Bone { computed_for: Readers(0), ..bone } } else { bone }
-    }
-
-    fn parent(&self, index: usize) -> Option<usize> {
-        self.0.parent(index)
-    }
-}
-
 /// A bone against its parent, as large as it is.
 #[derive(Clone, Copy, Debug)]
 struct Joint {
@@ -304,19 +272,9 @@ struct Joint {
 
 impl Joint {
     /// Of its matrix, the turn to its sign.
-    fn of(Matrix([[a, b, c, _], [d, e, f, _], [g, h, i, _], [x, y, z, _]]): &Matrix) -> Self {
-        // four times each number of the turn squared: the largest is far from nought, and its row has the others times it
-        let squares = [1.0 + a - e - i, 1.0 - a + e - i, 1.0 - a - e + i, 1.0 + a + e + i];
-        let rows = [
-            [squares[0], b + d, g + c, h - f],
-            [b + d, squares[1], f + h, c - g],
-            [g + c, f + h, squares[2], d - b],
-            [h - f, c - g, d - b, squares[3]],
-        ];
-        let largest = (1..4).fold(0, |most, at| if squares[at] > squares[most] { at } else { most });
-        let by = 0.5 / sqrt(squares[largest]);
-        let [qx, qy, qz, qw] = rows[largest].map(|number| number * by);
-        Self { place: Vec3::new(*x, *y, *z), turn: Quaternion { x: qx, y: qy, z: qz, w: qw } }
+    fn of(matrix: &Matrix) -> Self {
+        let [x, y, z, _] = matrix.0[3];
+        Self { place: Vec3::new(x, y, z), turn: Quaternion::of(matrix) }
     }
 
     fn matrix(&self) -> Matrix {
@@ -359,7 +317,7 @@ impl Room {
 /// A body posed with less: the last two poses of its bones, and its small bones as they were on its first frame.
 pub struct Body {
     pace: Pace,
-    small: Small,
+    small: BoneSet,
     room: Room,
 }
 
@@ -386,8 +344,8 @@ impl Due {
     /// bone there is to show.
     pub fn pose(
         self,
-        small: impl FnOnce() -> Small,
-        mix: impl FnOnce(&Small, &mut dyn FnMut(usize, Matrix)),
+        small: impl FnOnce() -> BoneSet,
+        mix: impl FnOnce(&BoneSet, &mut dyn FnMut(usize, Matrix)),
         write: impl FnMut(usize, Matrix),
     ) -> Body {
         let body = match self.0 {
@@ -395,7 +353,7 @@ impl Due {
                 let small = small();
                 room.held.clear();
                 room.newer.clear();
-                mix(&Small::default(), &mut |at, bone| {
+                mix(&BoneSet::NONE, &mut |at, bone| {
                     let kept = if small.has(at + 1) { &mut room.held } else { &mut room.newer };
                     kept.push((at, bone));
                 });
@@ -560,8 +518,8 @@ mod tests {
     /// How far two moments of the same milliseconds may be apart after a bone's place was mixed of two.
     const ROUNDED: f32 = 0.01;
 
-    fn small() -> Small {
-        Small::of(PLAYER.split_ascii_whitespace())
+    fn small() -> BoneSet {
+        super::small(PLAYER.split_ascii_whitespace())
     }
 
     fn eye(focal: f32) -> Option<Eye> {

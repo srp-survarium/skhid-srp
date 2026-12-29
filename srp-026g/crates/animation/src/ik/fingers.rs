@@ -63,17 +63,37 @@ pub fn set(hand: &Matrix, joints: &[Matrix; JOINTS]) -> Set {
     })
 }
 
+/// Where a hand's fingers are, if it is the gun alone that says it: at one of its sets or between two. What the clips have
+/// for them is of no use then, and nobody need mix it.
+pub fn on_the_gun(stage: Stage<Option<&Set>>) -> Option<Stage<&Set>> {
+    match stage {
+        Stage::At(set) => set.map(Stage::At),
+        Stage::Between { from, to, part } => from.zip(to).map(|(from, to)| Stage::Between { from, to, part }),
+    }
+}
+
+/// Each joint of fingers that are on the gun, by its number in [`NAMES`].
+pub fn each_on_the_gun(stage: Stage<&Set>, mut visit: impl FnMut(usize, &Matrix)) {
+    for at in 0..JOINTS {
+        match stage {
+            Stage::At(set) => visit(at, &set[at]),
+            Stage::Between { from, to, part } => visit(at, &between(&from[at], &to[at], part)),
+        }
+    }
+}
+
 /// Puts a hand's fingers to the sets they are at or between; where there is none they stay as the clips have them. `joints`:
 /// the body's matrices of them against their parents, in the order of [`NAMES`].
-pub fn place<'a>(joints: impl Iterator<Item = &'a mut Matrix>, stage: Stage<Option<&Set>>) {
-    match stage {
-        Stage::At(None) | Stage::Between { from: None, to: None, .. } => {}
-        Stage::At(Some(set)) => joints.zip(set).for_each(|(joint, at)| copy(at, joint)),
-        Stage::Between { from, to, part } => {
-            for (at, joint) in joints.enumerate() {
-                let (from, to) = (from.map_or(&*joint, |set| &set[at]), to.map_or(&*joint, |set| &set[at]));
-                *joint = between(from, to, part);
-            }
+pub fn place(mut joints: [&mut Matrix; JOINTS], stage: Stage<Option<&Set>>) {
+    if let Some(stage) = on_the_gun(stage) {
+        return each_on_the_gun(stage, |at, joint| copy(joint, joints[at]));
+    }
+    if let Stage::Between { from, to, part } = stage
+        && (from.is_some() || to.is_some())
+    {
+        for (at, joint) in joints.into_iter().enumerate() {
+            let (from, to) = (from.map_or(&*joint, |set| &set[at]), to.map_or(&*joint, |set| &set[at]));
+            *joint = between(from, to, part);
         }
     }
 }
@@ -127,13 +147,47 @@ mod tests {
     fn fingers_without_a_set_stay_as_they_are() {
         let own = [Matrix::at(Vec3::Y); JOINTS];
         let mut bones = own;
-        place(bones.iter_mut(), Stage::At(None));
-        place(bones.iter_mut(), Stage::Between { from: None, to: None, part: 0.5 });
+        place(bones.each_mut(), Stage::At(None));
+        place(bones.each_mut(), Stage::Between { from: None, to: None, part: 0.5 });
         assert_eq!(bones, own);
         let set = [Matrix::at(Vec3::ZERO); JOINTS];
-        place(bones.iter_mut(), Stage::Between { from: None, to: Some(&set), part: 0.25 });
+        place(bones.each_mut(), Stage::Between { from: None, to: Some(&set), part: 0.25 });
         assert!(near(&bones[7], &Matrix::at(Vec3::new(0.0, 0.75, 0.0))));
-        place(bones.iter_mut(), Stage::At(Some(&set)));
+        place(bones.each_mut(), Stage::At(Some(&set)));
         assert_eq!(bones, set);
+    }
+
+    #[test]
+    fn fingers_go_from_one_set_to_another() {
+        let set = |angle| [turned(Vec3::Y, angle, Vec3::new(angle, 0.0, 0.0)); JOINTS];
+        let (from, to) = (set(0.2), set(1.2));
+        let mut bones = [Matrix([[f32::NAN; 4]; 4]); JOINTS];
+        place(bones.each_mut(), Stage::Between { from: Some(&from), to: Some(&to), part: 0.3 });
+        assert!(bones.iter().zip(set(0.5)).all(|(bone, wanted)| near(bone, &wanted)));
+    }
+
+    /// Fingers are on the gun just when what the clips have for them, any numbers or none, leaves no trace.
+    #[test]
+    fn fingers_on_the_gun_ask_nothing_of_the_clips() {
+        let sets = [0.2, 0.9].map(|angle| [turned(Vec3::Y, angle, Vec3::new(angle, 0.0, 0.1)); JOINTS]);
+        let own = [turned(Vec3::Y, 1.3, Vec3::Y); JOINTS];
+        let of = [None, Some(&sets[0]), Some(&sets[1])];
+        let between = of.iter().flat_map(|from| of.iter().map(|to| Stage::Between { from: *from, to: *to, part: 0.4 }));
+        for stage in of.iter().map(|set| Stage::At(*set)).chain(between) {
+            let placed = [own, [Matrix([[f32::NAN; 4]; 4]); JOINTS]].map(|mut bones| {
+                place(bones.each_mut(), stage);
+                bones
+            });
+            let on_the_gun = on_the_gun(stage);
+            assert_eq!(on_the_gun.is_some(), placed[0] == placed[1], "{stage:?}");
+            if let Some(stage) = on_the_gun {
+                let mut seen = 0;
+                each_on_the_gun(stage, |at, joint| {
+                    assert_eq!(*joint, placed[0][at]);
+                    seen += 1;
+                });
+                assert_eq!(seen, JOINTS);
+            }
+        }
     }
 }

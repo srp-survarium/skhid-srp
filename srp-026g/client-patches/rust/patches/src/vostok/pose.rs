@@ -6,15 +6,16 @@ use core::ops::Range;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use animation::clip::{Clip, Kind};
-use animation::detail::{Small, Step, Without};
+use animation::detail::{Step, small};
 use animation::matrix::Matrix;
 use animation::movement::{Moved, together};
 use animation::pose::{Playing, Pose, Room, Scales};
-use animation::skeleton::{self, Bone, Readers};
-use engine_math::Vec3;
+use animation::skeleton::{self, Bone, BoneSet, Readers};
+use engine_math::{GameTime, Vec3};
 
 use super::context::{Context, Reg};
 use super::hook::Thread;
+use super::ik::Fingers;
 use super::sync::Lock;
 use super::types::Place;
 use super::world::{ItemId, Player, PlayerId, Skeleton, SkeletonId, floats, read};
@@ -261,6 +262,12 @@ pub struct LocalMatrices<'t> {
 }
 
 impl LocalMatrices<'_> {
+    /// # Safety
+    /// `first` has room for a matrix for each bone but the root, nobody else's for as long as this lives.
+    unsafe fn of(first: *mut f32, skeleton: &Skeleton<'_>) -> Self {
+        Self { first: first.cast(), count: skeleton.bone_count() as usize - 1, _borrow: core::marker::PhantomData }
+    }
+
     pub fn write(&mut self, index: usize, matrix: Matrix) {
         assert!(index < self.count);
         for (at, row) in matrix.0.iter().enumerate() {
@@ -275,6 +282,8 @@ impl LocalMatrices<'_> {
 /// mixed.
 pub struct LocalBones<'t> {
     pub asked: Asked<'t>,
+    /// The fingers of who is drawn with a gun in hand: its corrector comes right after, and nobody reads them before it.
+    pub fingers: Option<Fingers<'t>>,
     pub out: LocalMatrices<'t>,
 }
 
@@ -290,6 +299,7 @@ pub struct Asked<'t> {
 }
 
 impl<'t> LocalBones<'t> {
+    /// Of a figure, or of who holds nothing.
     pub fn at(ctx: &'t Context<'_>) -> Self {
         use site::pose_against_parents as at;
         // SAFETY: at compute_bones_local_matrices' start: a live tree, its asker's arguments and room for one matrix for
@@ -298,11 +308,8 @@ impl<'t> LocalBones<'t> {
             let told = at::arguments(ctx).expect("pose: the arguments");
             let skeleton = Skeleton::at(ctx, told.skeleton().expect("pose: a skeleton"));
             Self {
-                out: LocalMatrices {
-                    first: told.matrices().cast(),
-                    count: skeleton.bone_count() as usize - 1,
-                    _borrow: core::marker::PhantomData,
-                },
+                out: LocalMatrices::of(told.matrices(), &skeleton),
+                fingers: None,
                 asked: Asked {
                     thread: ctx.thread(),
                     tree: at::tree(ctx).expect("pose: a tree"),
@@ -316,10 +323,30 @@ impl<'t> LocalBones<'t> {
         }
     }
 
-    /// Every bone asked for, of the clips as they are.
-    pub fn answer(self) {
-        let Self { asked, mut out } = self;
-        asked.each(&asked.skeleton, |at, matrix| out.write(at, matrix));
+    /// Of who holds something, as that asks for them.
+    pub fn of_a_holder(ctx: &'t Context<'_>) -> Self {
+        use site::pose_of_a_holder as at;
+        // SAFETY: in update_bones_matrices before it asks for its user's bones: a live tree, the user and what they hold, and
+        // room for one matrix for each bone but the root until it is answered, on its thread.
+        unsafe {
+            let (told, user) = (at::arguments(ctx).expect("pose: the arguments"), at::user(ctx).expect("pose: who holds it"));
+            let skeleton = Skeleton::at(ctx, at::skeleton(ctx).expect("pose: a skeleton"));
+            let readers = Readers(read(told.readers()));
+            let held = at::frame(ctx).and_then(|frame| frame.held()).expect("pose: what is held");
+            Self {
+                out: LocalMatrices::of(told.matrices(), &skeleton),
+                fingers: (readers == Readers::PICTURE).then(|| Fingers::around(held, GameTime(read(user.time())))).flatten(),
+                asked: Asked {
+                    thread: ctx.thread(),
+                    tree: at::tree(ctx).expect("pose: a tree"),
+                    resolver: told.resolver(),
+                    object: user.address(),
+                    readers,
+                    scales: Scales::Left,
+                    skeleton,
+                },
+            }
+        }
     }
 }
 
@@ -333,25 +360,20 @@ impl Asked<'_> {
     }
 
     /// Which of its bones are small.
-    pub fn small(&self) -> Small {
-        Small::of((0..self.skeleton.bone_count()).map(|bone| self.skeleton.bone_name(bone)))
+    pub fn small(&self) -> BoneSet {
+        small((0..self.skeleton.bone_count()).map(|bone| self.skeleton.bone_name(bone)))
     }
 
-    /// The bones asked for but those left out, by the number of their matrix.
-    pub fn bones(&self, left_out: &Small, visit: &mut dyn FnMut(usize, Matrix)) {
-        self.each(&Without(&self.skeleton, left_out), visit);
-    }
-
-    /// Those that `skeleton` says are asked for. What is only drawn is worked out the faster way, all else to the
-    /// original's bits.
-    fn each(&self, skeleton: &impl skeleton::Skeleton, visit: impl FnMut(usize, Matrix)) {
+    /// The bones asked for, by the number of their matrix. What is only drawn is worked out the faster way and without those
+    /// left out; all else whole, to the original's bits.
+    pub fn bones(&self, left_out: &BoneSet, visit: impl FnMut(usize, Matrix)) {
         let clips = self.clips();
         in_a_room(self.thread, |room| {
             let mut pose = clips.pose(self.scales, room);
             if self.readers == Readers::PICTURE {
-                pose.for_each_shown(skeleton, self.readers, visit);
+                pose.for_each_shown(&self.skeleton, self.readers, left_out, visit);
             } else {
-                pose.for_each_local(skeleton, self.readers, visit);
+                pose.for_each_local(&self.skeleton, self.readers, visit);
             }
         });
     }
@@ -378,7 +400,7 @@ pub struct Picture {
     pub place: Place,
     pub key: BodyKey,
     /// The moment its clips are at.
-    pub clips_at: engine_math::GameTime,
+    pub clips_at: GameTime,
     pub feet: Vec3,
 }
 
@@ -404,7 +426,7 @@ impl Picture {
                     model: player.this.model()?.address(),
                     skeleton: player.skeleton()?.id(),
                 },
-                clips_at: engine_math::GameTime(read(player.this.animation_tree()?.actual_time())),
+                clips_at: GameTime(read(player.this.animation_tree()?.actual_time())),
                 feet: Vec3::from_array(player.feet()),
             })
         }

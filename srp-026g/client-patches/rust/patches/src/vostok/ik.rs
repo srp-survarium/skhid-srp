@@ -6,8 +6,9 @@ use core::array;
 
 use animation::ik::fingers::{self, JOINTS, Set};
 use animation::ik::hands::{self, OnGun, Reach};
-use animation::ik::{Change, Grip, Hold, Name, Pace, Part, Target};
+use animation::ik::{Change, Grip, Hold, Name, Pace, Part, Stage, Target};
 use animation::matrix::Matrix;
+use animation::skeleton::BoneSet;
 use engine_math::GameTime;
 
 use super::artefact_hunt::RuleReader;
@@ -439,16 +440,83 @@ pub fn fingers_told(ctx: &mut Context<'_>) {
     }
 }
 
+/// The fingers of who holds a gun, at a moment.
+pub struct Fingers<'t>([Around<'t>; HANDS]);
+
+/// The fingers of one hand.
+struct Around<'t> {
+    /// Their places among the matrices of who has the hand.
+    joints: &'t [u32; JOINTS],
+    stage: Stage<Option<&'t Set>>,
+}
+
+impl<'t> Fingers<'t> {
+    /// # Safety
+    /// `corrector` is alive and has its user, who is drawn on this thread: nobody makes the gun's sets meanwhile.
+    unsafe fn of(corrector: raw::FingersCorrector, now: GameTime) -> Self {
+        Self(array::from_fn(|side| {
+            // SAFETY: the caller's.
+            unsafe {
+                let (hand, kept) = fingers_of(corrector, side);
+                let stage = kept.read().stage(now).map(|target| match target {
+                    fingers::Target::Around(grip) => read_set(hand.sets().at(grip as usize)),
+                    fingers::Target::Own => None,
+                });
+                Around { joints: &*hand.bones().cast(), stage }
+            }
+        }))
+    }
+
+    /// Of who holds this; None for what has no corrector of fingers.
+    ///
+    /// # Safety
+    /// As [`Self::of`]'s, for what is held.
+    pub(super) unsafe fn around(held: raw::UserAnimations, now: GameTime) -> Option<Self> {
+        // SAFETY: the caller's; only what has these methods has a corrector.
+        unsafe {
+            (read(held.vtable()) == raw::image::FINGER_CORRECTION_VTABLE).then(|| Self::of(held.fingers(), now))
+        }
+    }
+
+    /// Which bones are on the gun: nobody need mix them.
+    pub fn on_the_gun(&self) -> BoneSet {
+        let on_it = self.0.iter().filter(|hand| fingers::on_the_gun(hand.stage).is_some());
+        on_it.flat_map(|hand| hand.joints).map(|&joint| joint as usize + 1).collect()
+    }
+
+    /// Each joint that is on the gun, by the number of its matrix.
+    pub fn each_on_the_gun(&self, mut visit: impl FnMut(usize, &Matrix)) {
+        for Around { joints, stage } in &self.0 {
+            if let Some(stage) = fingers::on_the_gun(*stage) {
+                fingers::each_on_the_gun(stage, |at, joint| visit(joints[at] as usize, joint));
+            }
+        }
+    }
+
+    /// Puts them where they are.
+    ///
+    /// # Safety
+    /// `bones` are the matrices of who has them, this thread's alone.
+    unsafe fn place(&self, bones: *mut f32) {
+        for Around { joints, stage } in &self.0 {
+            // SAFETY: the caller's; the joints are the user's (`fingers_user`), so the pose has a matrix for each, no two the same.
+            let joints = joints.map(|joint| unsafe { &mut *bones.cast::<Matrix>().add(joint as usize) });
+            fingers::place(joints, *stage);
+        }
+    }
+}
+
 /// Puts a figure's fingers around its gun.
 pub fn place_fingers(ctx: &mut Context<'_>) {
     // SAFETY: at tick's start: a live corrector, the time and the matrices of its body.
     unsafe {
         let told = site::finger_ik_placed::arguments(ctx).expect("ik: the arguments");
-        put_fingers(told.corrector().expect("ik: a corrector"), GameTime(read(told.time())), told.bones());
+        Fingers::of(told.corrector().expect("ik: a corrector"), GameTime(read(told.time()))).place(told.bones());
     }
 }
 
-/// Puts a player's fingers around their gun. Its sets are the same from both views, so none is made anew here.
+/// Puts a player's fingers around their gun. Its sets are the same from both views, so none is made anew here. Those on the
+/// gun are there since the pose was asked for ([`Fingers::each_on_the_gun`]) and are written once more.
 pub fn correct_fingers(ctx: &mut Context<'_>) {
     use site::finger_ik_corrected as at;
     // SAFETY: at correct_fingers' start: ECX what a gun is to who holds it, which has a corrector; the time and the matrices of
@@ -456,25 +524,7 @@ pub fn correct_fingers(ctx: &mut Context<'_>) {
     unsafe {
         let told = at::arguments(ctx).expect("ik: the arguments");
         let corrector = at::clips(ctx).expect("ik: whose fingers").fingers();
-        put_fingers(corrector, GameTime(read(told.time())), told.bones());
-    }
-}
-
-/// # Safety
-/// `corrector` is alive and `bones` the matrices of its user, this thread's alone.
-unsafe fn put_fingers(corrector: raw::FingersCorrector, now: GameTime, bones: *mut f32) {
-    for side in 0..HANDS {
-        // SAFETY: the caller's; the joints are the user's (`fingers_user`), so the pose has a matrix for each, no two the same,
-        // and a gun's sets are not made while its user is drawn.
-        unsafe {
-            let (hand, kept) = fingers_of(corrector, side);
-            let stage = kept.read().stage(now).map(|target| match target {
-                fingers::Target::Around(grip) => read_set(hand.sets().at(grip as usize)),
-                fingers::Target::Own => None,
-            });
-            let joints = (0..JOINTS).map(|at| &mut *bones.cast::<Matrix>().add(read(hand.bones().add(at)) as usize));
-            fingers::place(joints, stage);
-        }
+        Fingers::of(corrector, GameTime(read(told.time()))).place(told.bones());
     }
 }
 

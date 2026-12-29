@@ -7,7 +7,7 @@ use animation::matrix::Matrix;
 use animation::pose::{Scales, against_object};
 
 use crate::vostok::Context;
-use crate::vostok::pose::{self, Bones, Joined, OneBone, in_a_room};
+use crate::vostok::pose::{self, Bones, Joined, LocalBones, OneBone, in_a_room};
 
 /// Every bone of an object against the object.
 pub fn on_against_object(ctx: &mut Context<'_>) {
@@ -17,7 +17,12 @@ pub fn on_against_object(ctx: &mut Context<'_>) {
 
 /// Every bone of an object against its parent, for who moves some of them before they are joined.
 pub fn on_against_parents(ctx: &mut Context<'_>) {
-    crate::pose_rates::answer(ctx);
+    crate::pose_rates::answer(ctx, LocalBones::at(ctx));
+}
+
+/// The same of who holds something, as that asks for them.
+pub fn on_of_a_holder(ctx: &mut Context<'_>) {
+    crate::pose_rates::answer(ctx, LocalBones::of_a_holder(ctx));
 }
 
 /// Those joined.

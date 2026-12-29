@@ -4509,15 +4509,6 @@ vostok::animation::cooked_clip	header	0x0	u32	first of the seven words of the cl
 vostok::animation::cooked_clip	tracks	0x1C	u32	start of the bone table, followed by the channel headers and their data (0x3B4F72)
 survarium::world_pose_frame	step	0x8	u32	game_world::tick frame duration in ms (0x1F77EF)
 survarium::world_pose_frame	paused	0x10	u8	game_world::tick pause flag, entry ESP+0Ch (0x1F77EC)
-vostok::animation::local_bones_arguments	return_to	0x0	u32	return address of compute_bones_local_matrices
-vostok::animation::local_bones_arguments	user	0x4	ptr<survarium::player>	only on the mt_draw user pass (ECX pushed at 0x2FF6EE)
-survarium::user_bones_frame	parent	0x0	ptr<survarium::item_bones_frame>	caller EBP saved by update_bones_matrices at 0x2FF600
-survarium::user_bones_frame	return_to	0x4	u32	0x295723 when called from portable_interactive_object::compute_bones_matrices
-survarium::user_bones_frame	count	0x10	u32	user matrix count, entry ESP+0Ch at 0x2FF600
-survarium::item_bones_frame	return_to	0x4	u32	return address of the vtable+44h call to compute_bones_matrices (EBP set at 0x2956E1)
-survarium::image	local_bones_return	0x2FF6F6	u8	return from the user local pose call at 0x2FF6F1
-survarium::image	user_bones_return	0x295723	u8	return from update_bones_matrices at 0x29571E
-survarium::image	item_bones_return	0x2476AD	u8	mt_draw returns from the item controller at 0x2476AB
 survarium::weapon_locator	name	0x0	u8	its name, up to 31 letters and a nought (render_model::get_locator 0x1585E0 compares it)
 vostok::animation::hand_solver	hands	0x0	obj<vostok::animation::hand_ik>	hand_to_weapon_ik_solver: the left hand and the right one, 33Ch apart (process 0x393182)
 vostok::animation::hand_solver	gun_bone	0x678	u32	the user's bone the gun hangs on, `Weapon`, by its number in the skeleton (set_user_skeleton 0x3928FA)
@@ -4565,3 +4556,7 @@ vostok::render::located_instance	render	0x0	obj<vostok::render::render_model_ins
 vostok::render::located_model	locators	0x120	ptr<survarium::weapon_locator>	a render_model's locators side by side (get_locator 0x1585C9)
 vostok::render::located_model	locator_count	0x124	u16	how many (0x1585B1)
 survarium::image	static_instance_vtable	0x9F2B24	u32	static_render_model_instance's vtable: +24h get_locator 0x16F5E0
+survarium::user_bones_frame	matrices	0xC	ptr<f32>	by EBP in update_bones_matrices 0x2FF600: where the matrices of who holds it go (0x2FF6E3)
+survarium::user_bones_frame	resolver	0x2C	ptr<vostok::animation::event_functor>	what knows a loaded world's clips by number (0x2FF6EA)
+survarium::user_bones_frame	readers	0x34	u8	who reads them, a bit each (0x2FF6E0)
+survarium::user_bones_locals	held	0xC	ptr<survarium::user_animations>	by ESP in update_bones_matrices: what it is called of, kept at 0x2FF61A

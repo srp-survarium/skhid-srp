@@ -9,7 +9,7 @@ use crate::clip::{Clip, FRAMES_A_SECOND, Sampler};
 use crate::lanes::{Four, LANES, Lanes, ONE};
 use crate::matrix::Matrix;
 use crate::quaternion::{Quaternion, Sum, Weights};
-use crate::skeleton::{Asked, Readers, Skeleton, Sought, ask};
+use crate::skeleton::{Asked, BoneSet, Readers, Skeleton, Sought, ask};
 use crate::turns::Turns;
 
 /// One clip as it plays.
@@ -147,17 +147,27 @@ impl<'r, 'a> Pose<'r, 'a> {
         });
     }
 
-    /// As [`Pose::for_each_local`], for the picture alone: faster, and another matrix than a bullet meets by less than a
-    /// hundredth of a millimetre at a metre. With the clips' scales it is the same.
+    /// As [`Pose::for_each_local`], for the picture alone: without the bones `left_out`, faster, and another matrix than a
+    /// bullet meets by less than a hundredth of a millimetre at a metre. With the clips' scales it is the same.
     #[inline(never)]
     #[optimize(speed)]
-    pub fn for_each_shown(&mut self, skeleton: &impl Skeleton, readers: Readers, mut write: impl FnMut(usize, Matrix)) {
+    pub fn for_each_shown(
+        &mut self,
+        skeleton: &impl Skeleton,
+        readers: Readers,
+        left_out: &BoneSet,
+        mut write: impl FnMut(usize, Matrix),
+    ) {
         if self.clips.scales == Scales::Mixed {
-            return self.for_each_local(skeleton, readers, write);
+            return self.for_each_local(skeleton, readers, |at, matrix| {
+                if !left_out.has(at + 1) {
+                    write(at, matrix);
+                }
+            });
         }
         let Room { asked, order, .. } = &mut *self.room;
         ask(skeleton, readers, asked);
-        self.clips.order(asked, order);
+        self.clips.order(asked, left_out, order);
         for bones in order.chunks(LANES) {
             let (locals, doubtful) = self.clips.shown(&Four::of(bones));
             let (rows, doubtful) = (locals.rows(), doubtful.to_bitmask() as u32);
@@ -205,15 +215,15 @@ impl<'a> Clips<'a> {
         })
     }
 
-    /// The bones asked in the order in which the first clip has their curves, and so all clips of one body: each clip is read
+    /// The bones asked but those `left_out`, in the order in which the first clip has their curves, and so all clips of one body: each clip is read
     /// from its start to its end, as a processor reads ahead.
     #[optimize(speed)]
-    fn order(&self, asked: &[Asked], order: &mut Vec<Sought>) {
+    fn order(&self, asked: &[Asked], left_out: &BoneSet, order: &mut Vec<Sought>) {
         const NOBODY: u8 = u8::MAX;
         order.clear();
         order.reserve(asked.len());
         let (mut places, mut end) = ([NOBODY; 256], 0);
-        for (n, asked) in asked.iter().enumerate() {
+        for (n, asked) in asked.iter().enumerate().filter(|(_, asked)| !left_out.has(asked.bone.index)) {
             let place = self.playing.first().map_or(places.len(), |clip| clip.sampler.bone(asked.bone.track));
             match places.get_mut(place) {
                 Some(free) if *free == NOBODY && n < usize::from(NOBODY) => {
@@ -230,7 +240,7 @@ impl<'a> Clips<'a> {
     /// The bones asked against their parents, in no order of theirs.
     #[inline(always)]
     fn each_local(&self, asked: &[Asked], order: &mut Vec<Sought>, mut answer: impl FnMut(&Sought, &Local)) {
-        self.order(asked, order);
+        self.order(asked, &BoneSet::NONE, order);
         for bones in order.chunks(LANES) {
             let locals = self.locals(&Four::of(bones));
             for (bone, local) in bones.iter().zip(&locals) {
