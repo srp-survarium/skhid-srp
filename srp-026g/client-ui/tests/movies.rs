@@ -3428,6 +3428,164 @@ fn damage_effects(stage: &mut Stage) {
         .unwrap();
 }
 
+// The stock enemy symbol is empty. Freeze Tag supplies its own red
+// mark. Measure the drawn mark and name independently, including while
+// the Tab map is closed and the player moves to the corner map.
+#[test]
+fn revealed_player() {
+    let movies = support::live_movies(&[Movie::Hud]);
+    let mut stage = Stage::open(
+        Movie::Hud,
+        &movies[&Movie::Hud],
+        Viewport::new(1280, 720).unwrap(),
+        Sink::default(),
+    )
+    .unwrap();
+    tick(&mut stage);
+    stage.invoke("root.reset", vec![]).unwrap();
+    stage.invoke("root.set_game_type", vec![12.into()]).unwrap();
+    stage
+        .invoke(
+            "root.set_minimap_props",
+            vec![Value::Object([("map".into(), "level_01".into())].into())],
+        )
+        .unwrap();
+    stage
+        .invoke("root.set_local_player", vec!["Hunter".into()])
+        .unwrap();
+    stage
+        .invoke(
+            "root.update_local_player",
+            vec![(-20.).into(), 0.into(), Value::Number(0.6), 0.into()],
+        )
+        .unwrap();
+
+    let update = |stage: &mut Stage, x: f64, y: f64| {
+        let players = [
+            (0u32, 0i32, -20., 0.),
+            (1, 0, -38., 18.),
+            (10, 1, 30., 4.),
+            (11, 1, x, y),
+        ]
+        .map(|(id, team, x, y)| {
+            Value::Object(
+                [
+                    ("player_id".into(), id.into()),
+                    ("team".into(), team.into()),
+                    ("type".into(), 1.into()),
+                    ("player_pos_x".into(), Value::Number(x)),
+                    ("player_pos_y".into(), Value::Number(y)),
+                    ("player_rotation_in_rad".into(), 0.into()),
+                    ("is_local_player".into(), (id == 0).into()),
+                    ("is_carrying_item".into(), false.into()),
+                    ("is_squad_player".into(), false.into()),
+                ]
+                .into(),
+            )
+        });
+        stage
+            .invoke("root.update_players", vec![Value::List(players.into())])
+            .unwrap();
+    };
+    update(&mut stage, 95., 85.);
+    let rows = [(0u32, "Hunter"), (1, "Wolf"), (10, "Raven"), (11, "Fox")].map(|(id, name)| {
+        Value::Object(
+            [
+                ("id".into(), id.into()),
+                ("name".into(), name.into()),
+                ("team".into(), (if id < 10 { 1u32 } else { 2u32 }).into()),
+                ("rank".into(), 30.into()),
+                ("score".into(), 30.into()),
+                ("kills".into(), 3.into()),
+                ("deaths".into(), 2.into()),
+                ("ping".into(), 40.into()),
+            ]
+            .into(),
+        )
+    });
+    stage
+        .invoke("root.list_set_players", vec![Value::List(rows.into())])
+        .unwrap();
+    let tab = |stage: &mut Stage, show: bool| {
+        stage
+            .invoke("root.show_player_list", vec![show.into()])
+            .unwrap();
+        stage
+            .invoke("root.show_map_names", vec![show.into()])
+            .unwrap();
+    };
+    tab(&mut stage, true);
+    const MAP: &str = "root.player_list.minimap._objects.11";
+    const CORNER: &str = "root.minimap._objects.11";
+    let revealed = |stage: &mut Stage, mask: u32| {
+        stage
+            .invoke("root.freeze_tag_revealed", vec![mask.into()])
+            .unwrap();
+    };
+    let shown = |stage: &mut Stage, icon: &str, named: bool| {
+        let field = |stage: &mut Stage, path: &str| {
+            let Value::Number(v) = stage.get(&format!("{icon}.{path}")).unwrap() else {
+                panic!("missing {path}")
+            };
+            v
+        };
+        assert_eq!(stage.get(&format!("{icon}.revealed")).unwrap(), true.into());
+        let mark = "_revealedMark.transform.pixelBounds";
+        let left = field(stage, &format!("{mark}.x"));
+        let top = field(stage, &format!("{mark}.y"));
+        let width = field(stage, &format!("{mark}.width"));
+        let height = field(stage, &format!("{mark}.height"));
+        assert!(width >= 8. && height >= 8., "{icon} {width} x {height}");
+        if named {
+            assert_eq!(
+                stage.get(&format!("{icon}._label.text")).unwrap(),
+                "Fox".into()
+            );
+            let bottom = field(stage, "_label.transform.pixelBounds.bottom");
+            assert!(
+                bottom <= top + 3.,
+                "name ends at {bottom} with mark at {top}"
+            );
+        }
+        let x = (left + width / 2.) as usize;
+        let y = (top + height / 2.) as usize;
+        let frame = stage.render().unwrap();
+        let (w, h) = frame.dimensions();
+        assert!(x < w as usize && y < h as usize);
+        let [r, g, b, _] = frame.rgba().as_chunks::<4>().0[y * w as usize + x];
+        assert!(
+            r >= 180 && g <= 90 && b <= 90,
+            "{icon} at ({x},{y}) has RGB {r},{g},{b}"
+        );
+    };
+    assert_eq!(stage.get(&format!("{MAP}.revealed")).unwrap(), false.into());
+    revealed(&mut stage, (1 << 11) | (1 << 1));
+    shown(&mut stage, MAP, true);
+    assert_eq!(
+        stage
+            .get("root.player_list.minimap._objects.1.revealed")
+            .unwrap(),
+        false.into()
+    );
+    assert_eq!(
+        stage
+            .get("root.player_list.minimap._objects.10.revealed")
+            .unwrap(),
+        false.into()
+    );
+    update(&mut stage, -10., 6.);
+    shown(&mut stage, MAP, true);
+    shown(&mut stage, CORNER, false);
+    revealed(&mut stage, 0);
+    assert_eq!(stage.get(&format!("{MAP}.revealed")).unwrap(), false.into());
+    tab(&mut stage, false);
+    revealed(&mut stage, 1 << 11);
+    tab(&mut stage, true);
+    tick(&mut stage);
+    shown(&mut stage, MAP, true);
+    assert_eq!(skhid_ui::unhandled_errors(), 0);
+}
+
 #[test]
 fn scoreboard_rows() {
     use skhid_ui::Control::*;

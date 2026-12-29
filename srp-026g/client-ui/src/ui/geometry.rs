@@ -105,6 +105,23 @@ impl Rect {
             && inner.bottom() <= self.bottom()
     }
 
+    fn is_empty(self) -> bool {
+        self.width <= 0. || self.height <= 0.
+    }
+
+    // A control starts with an empty rectangle and unions each visible
+    // child's area into it. Empty symbols have no location to include.
+    // The path builder still uses union below to enclose individual points.
+    fn union_area(self, other: Self) -> Self {
+        if self.is_empty() {
+            other
+        } else if other.is_empty() {
+            self
+        } else {
+            self.union(other)
+        }
+    }
+
     pub(in crate::ui) fn union(self, b: Self) -> Self {
         let x = self.x.min(b.x);
         let y = self.y.min(b.y);
@@ -346,8 +363,8 @@ impl View {
                     "intersection" => {
                         return Ok(self.rectangle(r.intersection(b).unwrap_or_default()));
                     }
-                    "union" => return Ok(self.rectangle(r.union(b))),
-                    "isEmpty" => return Ok(Flag(r.width <= 0. || r.height <= 0.)),
+                    "union" => return Ok(self.rectangle(r.union_area(b))),
+                    "isEmpty" => return Ok(Flag(r.is_empty())),
                     "clone" => return Ok(self.rectangle(r)),
                     "inflate" => r.expand(x, y),
                     "offset" => Rect {
@@ -440,6 +457,47 @@ mod tests {
         let (x, y) = stage_position(Some(holder), f64::NAN, 2.);
         assert!(x.is_nan());
         assert_eq!(y, 2.);
+    }
+
+    #[test]
+    fn empty_map_symbols_do_not_move_a_revealed_mark_to_the_origin() {
+        let mark = Rect {
+            x: 756.35,
+            y: 436.7,
+            width: 9.,
+            height: 9.,
+        };
+        let empty = Rect::default();
+        for r in [
+            empty,
+            Rect {
+                x: 10.,
+                y: 100.,
+                width: 0.,
+                height: 23.,
+            },
+            Rect {
+                width: 3.,
+                height: -4.,
+                ..empty
+            },
+        ] {
+            assert_eq!(r.union_area(mark), mark);
+            assert_eq!(mark.union_area(r), mark);
+        }
+        let other = Rect {
+            x: 800.,
+            y: 400.,
+            width: 8.,
+            height: 3.,
+        };
+        assert_eq!(mark.union_area(other), mark.union(other));
+        assert_eq!(mark.union_area(other).right(), 808.);
+        assert_eq!(
+            empty.union(mark).x,
+            0.,
+            "the path encloses its starting point"
+        );
     }
 
     #[test]
