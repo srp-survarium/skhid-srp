@@ -12,12 +12,9 @@
 //!
 //! The page's script filters by slot (one click, kept in the address:
 //! `?slot=helmet`), faction and level, finds by name, sorts and groups by
-//! set or slot. A set is the pieces of one faction and tier: their configs
-//! share `<family>_<slot>_<tier>` (renesanse_torso_4, renesanse_helmet_4).
-//!
-//! Under the pieces, the armour sets ([`ArmourSets`],
-//! `docs/notes/set-bonuses.md`): each its name, its pieces and, for the sets
-//! with one, its bonus lines, from the game data's table.
+//! set or slot. The sets view shows the armour sets in equipment level order.
+//! It shares membership and bonuses with the individual cards and the lobby
+//! ([`ArmourSets`], `docs/notes/set-bonuses.md`), including alternate forms.
 
 use sha2::Digest as _;
 use std::collections::BTreeMap;
@@ -27,7 +24,7 @@ use std::sync::OnceLock;
 use session::v026g::Wearers;
 use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::armour::{self, Armour, BodyPart, HitType};
-use survarium::v026g::armour_sets::{ArmourSets, Bonus, SkillPoints};
+use survarium::v026g::armour_sets::{ArmourSet, ArmourSets, Bonus, SkillPoints};
 use survarium::v026g::dictionary::{Dictionary, Item};
 use survarium::v026g::item_params::{self, ItemParams};
 
@@ -132,27 +129,6 @@ pub(crate) fn faction_name(lang: Lang, faction: u8) -> String {
         .find(|row| row.id == faction)
         .map_or("st_non_faction_items", |row| row.name.as_str());
     modifiers::text(lang, key)
-}
-
-/// The set a piece belongs to: its faction and tier when its config is
-/// named `<family>_<slot>_<tier>` (a premium copy with its plain piece),
-/// else the piece alone.
-fn set_key(item: &Item, params: &ItemParams) -> String {
-    let stem = item
-        .cfg_name
-        .rsplit('/')
-        .next()
-        .unwrap_or(&item.cfg_name)
-        .trim_end_matches(".options")
-        .trim_end_matches("_premium");
-    let mut words = stem.rsplit('_');
-    match (
-        words.next().and_then(|tier| tier.parse::<u32>().ok()),
-        words.next(),
-    ) {
-        (Some(tier), Some(_slot)) => format!("{}-{tier}", params.faction),
-        _ => format!("item-{}", item.name),
-    }
 }
 
 /// A part's name, both sides together.
@@ -410,6 +386,7 @@ fn piece_html(
     armour: &Armour,
     group: Group,
     wearers: &Wearers,
+    set: Option<&SetView>,
 ) -> String {
     let name = modifiers::item_name(lang, item.dict_id);
     let slot = modifiers::text(lang, group.name_key());
@@ -425,6 +402,16 @@ fn piece_html(
     // What it comes with (item slots, pockets, regeneration): what players
     // choose it by, in its row, without opening the card.
     let bonuses = bonus_list(modifiers::comes_with(lang, item.dict_id));
+    let membership = set.map_or_else(
+        || lang.t("None"),
+        |set| format!(
+            "<a href=\"#armour-set-{}\">{}</a><h2>{}</h2>{}",
+            escape(set.source.key()),
+            escape(&set.name),
+            escape(&modifiers::text(lang, "st_srp_armour_set_bonus")),
+            set.bonus,
+        ),
+    );
     format!(
         "<details class=\"weapon gear\" id=\"{key}\" data-slot={slot_word} data-faction={faction_id} \
          data-level={level} data-name=\"{lower}\" data-weight={weight} data-armour={bullets} \
@@ -432,7 +419,8 @@ fn piece_html(
          <span class=weapon-title><strong>{name_html}</strong><span>{slot_html} · {level_word} {level} · {faction_html}</span>{bonuses}</span>\
          <dl class=quick-stats>{q1}{q2}{q3}</dl>\
          <span class=expand-label>{details} <span aria-hidden=true>+</span></span></summary>\
-         <div class=weapon-details>{protection}{about}<section class=gear-modifiers>{lists}\
+         <div class=weapon-details><section class=gear-membership><h2>{set_label}</h2>{membership}</section>\
+         {protection}{about}<section class=gear-modifiers>{lists}\
          <p><a href=\"/wiki/modifiers?lang={code}&amp;item={key}#item\">{all_mods} →</a></p></section></div></details>",
         key = escape(&item.name),
         slot_word = slot_word(group),
@@ -440,7 +428,8 @@ fn piece_html(
         level = params.equipment_level().number(),
         lower = escape(&name.to_lowercase()),
         weight = params.weight,
-        set = escape(&set_key(item, params)),
+        set = set.map_or_else(String::new, |set| format!("armour-set-{}", escape(set.source.key()))),
+        set_label = lang.t("Set"),
         name_html = escape(&name),
         slot_html = escape(&slot),
         level_word = lang.t("level"),
@@ -478,40 +467,76 @@ fn bonus_list(lines: Vec<(String, String, String)>) -> String {
     format!("<ul class=gear-bonuses>{lines}</ul>")
 }
 
-/// The armour sets of the game data: a row each, its name, its pieces
-/// (each a link to its row of `rows`, the page's pieces) and its bonus
-/// lines, if it has a bonus.
-fn sets_html(lang: Lang, rows: &[(&Item, &ItemParams, &Armour, Group)]) -> String {
+/// Localize each set once. Its members and the sets view share the same bonus lines.
+struct SetView {
+    source: &'static ArmourSet,
+    name: String,
+    level: EquipmentLevel,
+    bonus: String,
+}
+
+impl SetView {
+    fn new(lang: Lang, source: &'static ArmourSet) -> Self {
+        let modifications = source.bonus().map(Bonus::modifications).unwrap_or_default();
+        let mut lines = modifiers::lines(lang, &modifiers::shown(&modifications));
+        lines.extend(source.skill_points().map(|points| skill_points_line(lang, points)));
+        Self {
+            source,
+            name: modifiers::text(lang, source.name_key()),
+            level: EquipmentLevel::from_grade(source.level()),
+            bonus: if lines.is_empty() { lang.t("None") } else { bonus_list(lines) },
+        }
+    }
+}
+
+fn sets_html(
+    lang: Lang,
+    rows: &[(&Item, &ItemParams, &Armour, Group)],
+    sets: &BTreeMap<&str, SetView>,
+) -> String {
+    let mut sorted: Vec<_> = sets.values().collect();
+    sorted.sort_by_cached_key(|set| (set.level, set.name.to_lowercase()));
     let mut body = String::new();
-    for set in ArmourSets::shared().sets() {
-        let pieces: String = set
-            .pieces()
-            .iter()
-            .map(|piece| {
-                let name = escape(&modifiers::item_name(lang, piece.dict_id));
-                match rows.iter().find(|(item, ..)| item.dict_id == piece.dict_id) {
-                    Some((item, ..)) => format!("<li><a href=\"#{}\">{name}</a></li>", escape(&item.name)),
-                    None => format!("<li>{name}</li>"),
+    let mut levels = String::new();
+    let mut previous = None;
+    for set in sorted {
+        let key = escape(set.source.key());
+        let level = format!("{} {}", lang.t("Level"), set.level.number());
+        if previous != Some(set.level) {
+            let _ = write!(levels, "<a href=\"#armour-set-{key}\">{level}</a>");
+            previous = Some(set.level);
+        }
+        let mut pieces = String::new();
+        let mut jacket = None;
+        for piece in set.source.pieces() {
+            let name = escape(&modifiers::item_name(lang, piece.dict_id));
+            let icon = modifiers::picture(piece.dict_id);
+            if let Some((item, params, _, group)) = rows.iter().find(|(item, ..)| item.dict_id == piece.dict_id) {
+                if *group == Group::Jacket || jacket.is_none() {
+                    jacket = Some((icon.clone(), params.faction));
                 }
-            })
-            .collect();
-        let mut lines = modifiers::lines(lang, &modifiers::shown(&set.bonus().map(Bonus::modifications).unwrap_or_default()));
-        lines.extend(set.skill_points().map(|points| skill_points_line(lang, points)));
+                let _ = write!(pieces, "<li><a href=\"#{}\">{icon}<span>{name}</span></a></li>", escape(&item.name));
+            } else {
+                let _ = write!(pieces, "<li>{icon}{name}</li>");
+            }
+        }
+        let (icon, faction) = jacket.map_or_else(Default::default, |(icon, id)| {
+            (icon, format!(" · {}", escape(&faction_name(lang, id))))
+        });
         let _ = write!(
             body,
-            "<tr><th>{}</th><td><ul>{pieces}</ul></td><td>{}</td></tr>",
-            escape(&modifiers::text(lang, set.name_key())),
-            bonus_list(lines),
+            "<article class=armour-set id=\"armour-set-{key}\" data-level={}>\
+             <div class=set-overview><div class=set-title>{icon}<div><h2>{}</h2><span>{level}{faction}</span></div></div>\
+             <h3>{}</h3>{}</div><div><h3>{}</h3><ul class=set-pieces>{pieces}</ul></div></article>",
+            set.level.number(), escape(&set.name), lang.t("Bonus"), set.bonus, lang.t("Pieces"),
         );
     }
     format!(
-        "<section id=armour-sets><h2>{}</h2><p>{}</p><div class=table-scroll><table class=artefact-table>\
-         <thead><tr><th>{}</th><th>{}</th><th>{}</th></tr></thead><tbody>{body}</tbody></table></div></section>",
+        "<section id=armour-sets aria-label=\"{}\"><div class=set-intro><p>{}</p>\
+         <nav aria-label=\"{}\">{levels}</nav></div>{body}</section>",
         lang.t("Sets"),
         lang.t("A kit that wears every piece of a set gets its bonus."),
-        lang.t("Set"),
-        lang.t("Pieces"),
-        lang.t("Bonus"),
+        lang.t("Equipment level"),
     )
 }
 
@@ -634,43 +659,38 @@ pub(crate) fn body(lang: Lang, wearers: &Wearers) -> String {
         by_set = lang.t("By set"),
         by_slot = lang.t("By slot"),
     );
-    // The sets' names, for the script's group headings: a set's body armour
-    // names it, else its first piece.
-    let mut set_names: BTreeMap<String, (bool, String)> = BTreeMap::new();
-    for &(item, params, _, group) in &rows {
-        let key = set_key(item, params);
-        let named = (
-            group == Group::Jacket,
-            modifiers::item_name(lang, item.dict_id),
-        );
-        let entry = set_names.entry(key).or_insert_with(|| named.clone());
-        if named.0 && !entry.0 {
-            *entry = named;
-        }
-    }
-    let set_list: String = set_names
-        .iter()
-        .map(|(key, (_, name))| format!("<li data-set=\"{}\">{}</li>", escape(key), escape(name)))
+    let catalogue = ArmourSets::shared();
+    let sets: BTreeMap<_, _> = catalogue.sets().iter()
+        .map(|set| (set.key(), SetView::new(lang, set)))
         .collect();
     let list: String = rows
         .iter()
-        .map(|&(item, params, armour, group)| piece_html(lang, item, params, armour, group, wearers))
+        .map(|&(item, params, armour, group)| {
+            let set = catalogue.piece(item.dict_id).map(|(set, _)| &sets[set.key()]);
+            piece_html(lang, item, params, armour, group, wearers, set)
+        })
         .collect();
     format!(
         "<p class=breadcrumb><a href=\"/wiki?lang={code}\">{wiki}</a> / {title}</p>\
-         <div class=wiki-heading><div><h1>{title}</h1></div>\
-         </div>\
-         {slots}{tools}<ul id=gear-sets hidden>{set_list}</ul>\
-         {head}<div id=gear-list>{list}</div><p id=gear-empty hidden>{empty}</p>{sets}<script src=\"{script}\"></script>",
+         <div class=wiki-heading><h1>{title}</h1></div>\
+         <nav class=gear-views aria-label=\"{title}\"><a href=\"#gear-items\">{items} <span>{item_count}</span></a>\
+         <a href=\"#armour-sets\">{set_bonuses} <span>{set_count}</span></a></nav>\
+         <div id=gear-items>{slots}{tools}{head}<div id=gear-list data-none=\"{none}\">{list}</div>\
+         <p id=gear-empty hidden>{empty}</p></div>{sets}<script src=\"{script}\"></script>",
         wiki = lang.t("Wiki"),
         title = lang.t("Equipment"),
+        items = lang.t("Items"),
+        item_count = rows.len(),
+        set_bonuses = lang.t("Set bonuses"),
+        set_count = sets.len(),
+        none = escape(&lang.t("None")),
         head = catalogue_head(
             "gear-head",
             &lang.t("Item"),
             &[lang.t("Armour"), lang.t("Isolation"), lang.t("Weight")]
         ),
         empty = lang.t("Nothing matches."),
-        sets = sets_html(lang, &rows),
+        sets = sets_html(lang, &rows, &sets),
         script = script_url(),
     )
 }
@@ -751,41 +771,62 @@ mod tests {
     }
 
     #[test]
-    fn a_set_is_a_faction_and_tier() {
-        let dictionary = Dictionary::shared();
-        let set_of = |name: &str| {
-            let item = dictionary.item_named(name).unwrap();
-            set_key(item, item_params::item_params(item.dict_id).unwrap())
-        };
-        assert_eq!(set_of("ren_torso_4"), set_of("ren_helmet_4"));
-        assert_ne!(set_of("ren_torso_4"), set_of("ren_torso_5"));
+    fn every_card_identifies_its_actual_set_or_none() {
+        let page = body(Lang::En, &Wearers::default());
+        let cards = page.split("<details class=\"weapon gear\"").skip(1);
+        for ((item, ..), html) in pieces().into_iter().zip(cards) {
+            let card = html.split_once("</details>").unwrap().0;
+            let membership = card.split_once("<section class=gear-membership><h2>Set</h2>").unwrap().1;
+            if let Some((set, _)) = ArmourSets::shared().piece(item.dict_id) {
+                let view = SetView::new(Lang::En, set);
+                assert!(card.contains(&format!("data-set=\"armour-set-{}\"", set.key())));
+                assert!(membership.starts_with(&format!(
+                    "<a href=\"#armour-set-{}\">{}</a>", set.key(), escape(&view.name)
+                )));
+                assert!(membership.split_once("</section>").unwrap().0.contains(&view.bonus));
+            } else {
+                assert!(card.contains("data-set=\"\""));
+                assert!(membership.starts_with("None</section>"));
+            }
+        }
     }
 
-    /// The sets' table has a row a set of the game data (the test data's Zubr UM-4): its name, its
-    /// pieces linked to their rows, its bonus lines.
     #[test]
-    fn the_sets_table_lists_each_set_with_its_pieces_and_bonus() {
+    fn sets_show_the_jacket_and_link_each_piece_in_equipment_level_order() {
         let page = body(Lang::En, &Wearers::default());
-        let table = &page[page.find("<section id=armour-sets>").unwrap()..];
-        let table = &table[..table.find("</section>").unwrap()];
-        let set = &ArmourSets::shared().sets()[0];
-        let rows = &table[table.find("<tbody>").unwrap()..];
-        assert_eq!(rows.matches("<tr>").count(), ArmourSets::shared().sets().len());
-        let row = &rows[..rows.find("</tr>").unwrap()];
-        assert!(row.starts_with(&format!("<tbody><tr><th>{}</th>", escape(&modifiers::text(Lang::En, set.name_key())))));
-        assert_eq!(set.pieces().len(), 5);
-        for piece in set.pieces() {
-            let item = Dictionary::shared().item(piece.dict_id).unwrap();
-            let link = format!("<li><a href=\"#{}\">{}</a></li>", item.name, escape(&modifiers::item_name(Lang::En, piece.dict_id)));
-            assert!(row.contains(&link), "{link} in {row}");
-            assert!(page.contains(&format!("id=\"{}\"", item.name)), "the link's row");
+        let (top, sets) = page.split_once("<section id=armour-sets").unwrap();
+        assert!(top.split_once("<div id=gear-items>").unwrap().0.contains("href=\"#armour-sets\">Set bonuses"));
+        let catalogue = ArmourSets::shared().sets();
+        assert_eq!(sets.matches("<article class=armour-set ").count(), catalogue.len());
+        let mut order = Vec::new();
+        for set in catalogue {
+            let id = format!("id=\"armour-set-{}\"", set.key());
+            let (before, row) = sets.split_once(&id).unwrap();
+            let row = row.split_once("</article>").unwrap().0;
+            let level = EquipmentLevel::from_grade(set.level()).number();
+            order.push((before.len(), level));
+            assert!(row.contains(&format!("<span>Level {level}")));
+            assert!(row.contains(&escape(&modifiers::text(Lang::En, set.name_key()))));
+            for piece in set.pieces() {
+                let item = Dictionary::shared().item(piece.dict_id).unwrap();
+                let name = escape(&modifiers::item_name(Lang::En, piece.dict_id));
+                let icon = modifiers::picture(piece.dict_id);
+                assert!(!icon.is_empty(), "{}", item.name);
+                if piece.slot == 2 {
+                    assert!(row.contains(&format!("<div class=set-title>{icon}")));
+                }
+                assert!(row.contains(&format!("<a href=\"#{}\">{icon}<span>{name}</span></a>", item.name)));
+                assert!(top.contains(&format!("id=\"{}\"", item.name)));
+            }
+            let ids = set.bonus().map(Bonus::modifications).unwrap_or_default();
+            let mut lines = modifiers::lines(Lang::En, &modifiers::shown(&ids));
+            lines.extend(set.skill_points().map(|points| skill_points_line(Lang::En, points)));
+            for (_, name, strength) in lines {
+                assert!(row.contains(&format!("<span>{}</span> <b>{}</b>", escape(&name), escape(&strength))));
+            }
         }
-        assert_eq!(row.matches("<ul class=gear-bonuses>").count(), 1);
-        let lines = modifiers::lines(Lang::En, &modifiers::shown(&set.bonus().map(Bonus::modifications).unwrap_or_default()));
-        assert_eq!(lines.len(), 2);
-        for (_, name, strength) in lines {
-            assert!(row.contains(&format!("<span>{}</span> <b>{}</b>", escape(&name), escape(&strength))), "{name} {strength}");
-        }
+        order.sort_unstable();
+        assert!(order.iter().map(|&(_, level)| level).is_sorted());
     }
 
     #[test]
