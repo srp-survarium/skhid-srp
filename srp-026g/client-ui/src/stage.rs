@@ -3,14 +3,13 @@
 
 mod timeline;
 
-use std::rc::Rc;
 use std::time::Duration;
 
 use crate::{
     Error, Frame, Movie, Result, Value,
+    callbacks::Driver,
     desktop::{self, Clipboard},
     events::PlayerEvent,
-    render::Output,
     ui::{ControlPath, Element, Request, View},
 };
 
@@ -38,11 +37,6 @@ impl Viewport {
 /// active view. Arguments can include sign-in data and must not be logged.
 pub trait Callbacks {
     fn call(&self, name: &str, args: &[Value]) -> Value;
-
-    fn take_replies(&self) -> Vec<crate::Reply> {
-        Vec::new()
-    }
-    fn reply_failed(&self) {}
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -209,17 +203,16 @@ impl Stage {
         viewport: Viewport,
         callbacks: impl Callbacks + 'static,
     ) -> Result<Self> {
-        Self::with_output(kind, bytes, viewport, callbacks, Output::Stage(kind))
+        Self::attach(kind, bytes, viewport, Driver::local(callbacks))
     }
 
-    pub(crate) fn with_output(
+    pub(crate) fn attach(
         kind: Movie,
         bytes: &[u8],
         viewport: Viewport,
-        callbacks: impl Callbacks + 'static,
-        output: Output,
+        callbacks: Driver,
     ) -> Result<Self> {
-        let view = View::open(kind, bytes, viewport, Rc::new(callbacks), output)?;
+        let view = View::open(kind, bytes, viewport, callbacks)?;
         Ok(Self {
             kind,
             timeline: timeline::Timeline::default(),

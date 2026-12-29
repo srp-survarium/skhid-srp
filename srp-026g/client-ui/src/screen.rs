@@ -41,7 +41,7 @@ enum Command {
     Connect(crate::Connection),
     ActivateLogin(SyncSender<LoginAction>),
     ActivateReplay(SyncSender<ReplayAction>),
-    ActivateGame(Box<dyn crate::game::Host>),
+    ActivateGame(crate::game::Game),
     ReadSave(SyncSender<Option<bool>>),
     Replay(ReplayRequest),
     Set(String, Payload),
@@ -392,7 +392,7 @@ impl Player {
                     return Ok(());
                 };
                 let driver = Driver::default();
-                let stage = Stage::open(*kind, bytes, size, driver.clone())?;
+                let stage = Stage::attach(*kind, bytes, size, driver.clone())?;
                 let lifetime = if *kind == Movie::PlayerIcons {
                     Lifetime::Icons(std::mem::take(bytes))
                 } else {
@@ -437,7 +437,7 @@ impl Player {
                         };
                         *output.0.lock().map_err(|_| Error::Unavailable)? = Image::Loading;
                         *keyboard = Keyboard::default();
-                        **stage = Stage::open(Movie::PlayerIcons, bytes, *size, driver.clone())?;
+                        **stage = Stage::attach(Movie::PlayerIcons, bytes, *size, driver.clone())?;
                     }
                     Command::ActivateLogin(sender) => driver.activate_login(sender),
                     Command::ActivateReplay(sender) => driver.activate_replay(sender),
@@ -802,11 +802,11 @@ impl Screen {
             let mut sender = screen.sender.lock().map_err(|_| Error::Unavailable)?;
             let (tx, rx) = mpsc::sync_channel(256);
             let capture = Capture::default();
-            sender.enqueue(Command::ActivateGame(Box::new(crate::game::Game::new(
+            sender.enqueue(Command::ActivateGame(crate::game::Game::new(
                 kind,
                 tx,
                 capture.clone(),
-            ))))?;
+            )))?;
             sender.control = Control::Game {
                 requests: rx,
                 capture,
@@ -820,7 +820,7 @@ impl Screen {
             };
         }
         // Independent instances own all future inputs. The factory has
-        // no other display or script handler to fall back to once accepted.
+        // no other display or input handler to fall back to once accepted.
         screen
             .sender
             .lock()
@@ -1119,6 +1119,41 @@ mod tests {
         assert!(capture.intercept(command("after")).unwrap().is_some());
         assert_eq!(used.load(Ordering::Relaxed), "root.firstroot.second".len());
         drop(replies);
+        assert_eq!(used.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn each_callback_owns_its_reply_batch_even_while_an_earlier_one_is_live() {
+        let capture = Capture::default();
+        let used = Arc::default();
+        let (tx, rx) = mpsc::sync_channel(4);
+        let driver = Driver::default();
+        driver.activate_game(crate::game::Game::new(Movie::Hud, tx, capture.clone()));
+
+        std::thread::scope(|s| {
+            let used = Arc::clone(&used);
+            s.spawn(move || {
+                for (path, accepted) in [("root.first", false), ("root.second", true)] {
+                    rx.recv().unwrap().dispatch(|_| {
+                        let command = Command::Invoke(path.into(), Payload::Plain(Vec::new()));
+                        let queued = Queued::new(command, &used).unwrap();
+                        assert!(capture.intercept(queued).unwrap().is_none());
+                        Value::Bool(accepted)
+                    });
+                }
+            });
+            let send = || driver.call("skhidChat", &[Value::from("hello"), Value::Number(6.)]);
+            let (first, outer) = send();
+            let (second, inner) = send();
+            assert_eq!(first, Value::Bool(false));
+            assert_eq!(second, Value::Bool(true));
+            for (batch, expected) in [(inner, "root.second"), (outer, "root.first")] {
+                let [reply] = batch.as_slice() else {
+                    panic!("expected exactly one reply")
+                };
+                assert!(matches!(&reply.update, Response::Invoke(path, _) if path == expected));
+            }
+        });
         assert_eq!(used.load(Ordering::Relaxed), 0);
     }
 

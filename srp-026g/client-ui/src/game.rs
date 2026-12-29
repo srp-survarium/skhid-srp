@@ -1,6 +1,5 @@
-//! The independent movies call the game. Parse the protocols on the AVM
-//! thread, then hand the work to the game thread that registered the
-//! callback. The AVM never sees a game address or a native function.
+//! Parse callbacks into owned, typed actions on the view thread. Only the
+//! game thread touches game addresses and executes a registered callback.
 #![forbid(unsafe_code)]
 
 use crate::{
@@ -226,15 +225,6 @@ pub(crate) struct Game {
     kind: Movie,
     sender: SyncSender<Request>,
     capture: Capture,
-    replies: Mutex<Vec<Reply>>,
-}
-
-// ExternalInterface calls must reach the native dispatcher even when
-// the AVM and its art live in a separate address space. A failed
-// transport closes the movie before it can send another request.
-pub(crate) trait Host: Send {
-    fn call(&self, name: &str, args: &[Value]) -> Option<Value>;
-    fn take_replies(&self) -> Vec<Reply>;
 }
 
 impl Game {
@@ -243,17 +233,13 @@ impl Game {
             kind,
             sender,
             capture,
-            replies: Mutex::default(),
         }
     }
-}
 
-impl Host for Game {
-    fn take_replies(&self) -> Vec<Reply> {
-        std::mem::take(&mut *self.replies.lock().unwrap_or_else(|e| e.into_inner()))
-    }
-
-    fn call(&self, name: &str, args: &[Value]) -> Option<Value> {
+    // A synchronous call and its queued writes are one result. In
+    // particular, applying a write may call the game again. There is
+    // no shared reply slot that the nested call could overwrite.
+    pub(crate) fn call(&self, name: &str, args: &[Value]) -> Option<(Value, Vec<Reply>)> {
         let Some(action) = parse(self.kind, name, args) else {
             #[cfg(windows)]
             if !matches!(
@@ -262,7 +248,7 @@ impl Host for Game {
             ) {
                 crate::trace::UNHANDLED.record();
             }
-            return Some(Value::Undefined);
+            return Some((Value::Undefined, Vec::new()));
         };
         match action {
             Action::Notify(ref note)
@@ -276,15 +262,13 @@ impl Host for Game {
                     .try_send(Request(Message::Notify(action)))
                     .ok()?;
                 self.capture.notify();
-                Some(Value::Undefined)
+                Some((Value::Undefined, Vec::new()))
             }
             Action::Invoke(_) => self.request(action, Duration::from_secs(5)),
         }
     }
-}
 
-impl Game {
-    fn request(&self, action: Action, wait: Duration) -> Option<Value> {
+    fn request(&self, action: Action, wait: Duration) -> Option<(Value, Vec<Reply>)> {
         let (send, receive) = mpsc::sync_channel(1);
         let slot = Arc::new(Mutex::new(State::Pending(action, send)));
         let pending = Arc::downgrade(&slot);
@@ -292,8 +276,8 @@ impl Game {
             .try_send(Request(Message::Invoke(slot, self.capture.clone())))
             .ok()?;
         self.capture.notify();
-        let (value, replies) = match receive.recv_timeout(wait) {
-            Ok(answer) => answer,
+        match receive.recv_timeout(wait) {
+            Ok(answer) => Some(answer),
             Err(_) => {
                 if let Some(slot) = pending.upgrade() {
                     let mut state = slot.lock().ok()?;
@@ -301,16 +285,14 @@ impl Game {
                         *state = State::Cancelled;
                         #[cfg(windows)]
                         crate::trace::EXPIRED.record();
-                        return Some(Value::Undefined);
+                        return Some((Value::Undefined, Vec::new()));
                     }
                 }
                 // Claimed operations hold the channel's only sender
                 // until they return or unwind.
-                receive.recv().ok()?
+                receive.recv().ok()
             }
-        };
-        *self.replies.lock().ok()? = replies;
-        Some(value)
+        }
     }
 }
 
@@ -337,7 +319,9 @@ mod tests {
             ("srp_add_friend", vec![text("19")]),
         ];
         for (name, args) in &calls {
-            assert_eq!(game.call(name, args), Some(Value::Undefined));
+            let (value, replies) = game.call(name, args).unwrap();
+            assert_eq!(value, Value::Undefined);
+            assert!(replies.is_empty());
         }
         for (name, args) in calls {
             rx.try_recv().unwrap().dispatch(|call| {
@@ -416,10 +400,11 @@ mod tests {
             text: c"тест".to_owned(),
             channel: Channel::TeamOne,
         };
-        assert_eq!(
-            game.request(Action::Invoke(line()), Duration::ZERO),
-            Some(Value::Undefined)
-        );
+        let (value, replies) = game
+            .request(Action::Invoke(line()), Duration::ZERO)
+            .unwrap();
+        assert_eq!(value, Value::Undefined);
+        assert!(replies.is_empty());
         rx.recv().unwrap().dispatch(|_| panic!("cancelled"));
         std::thread::scope(|s| {
             let worker = s.spawn(|| game.call("skhidChat", &[String("тест".into()), Number(6.)]));
@@ -427,7 +412,9 @@ mod tests {
                 assert_eq!(action, Action::Invoke(line()));
                 Value::Bool(true)
             });
-            assert_eq!(worker.join().unwrap(), Some(Value::Bool(true)));
+            let (value, replies) = worker.join().unwrap().unwrap();
+            assert_eq!(value, Value::Bool(true));
+            assert!(replies.is_empty());
         });
         assert!(rx.try_recv().is_err());
     }

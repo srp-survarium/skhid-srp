@@ -30,7 +30,7 @@ use ui_model::{
     Value::{Flag, Null, Number, Object, Undefined},
 };
 
-use crate::{Callbacks, Connection, Movie, Viewport, render::Raster};
+use crate::{Connection, Movie, Viewport, callbacks::Driver, render::Raster};
 use display::Display;
 use events::Listener;
 pub use events::unhandled_errors;
@@ -61,7 +61,7 @@ pub(crate) struct View {
     viewport: Cell<Viewport>,
     stage: Id,
     root: Id,
-    callbacks: Rc<dyn Callbacks>,
+    callbacks: Driver,
     timers: RefCell<timers::Clock>,
     broadcasts: events::Broadcasts,
     input: input::State,

@@ -56,8 +56,8 @@ pub(crate) unsafe fn copy(event: &Event) -> Option<Update> {
         Event::Bind(Binding::Relocate) => Update::Connect(crate::Connection::Relocate),
         Event::Bind(Binding::Setting { object }) => {
             // Mark exactly the rows on which the game installed a
-            // setter. The AS bridge turns the flag back into a Function
-            // before the settings movie sees the row.
+            // setter. The settings view binds that flag to a preview
+            // callback before the control sees the row.
             Update::Write(Write::Member(
                 Id::new(object)?,
                 "setter".into(),

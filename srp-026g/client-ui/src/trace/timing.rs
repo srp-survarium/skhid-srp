@@ -1,5 +1,5 @@
-//! Timings from the game's side of the lobby pipe. Draw requests can
-//! coalesce, but none of the input or script calls ahead of them can.
+//! Timings from the game's side of the view queue. Draw requests can
+//! coalesce, but none of the input or game calls ahead of them can.
 #![forbid(unsafe_code)]
 
 use super::{LOG, cost};

@@ -1,6 +1,6 @@
 //! The game passes zero catch-up frames to MovieImpl::Advance. A long
 //! update advances the timeline once and keeps only the fractional part
-//! of the next frame. The clock used for script timers still sees all
+//! of the next frame. The clock used for timers still sees all
 //! elapsed time. The old implementation accumulates seconds as floats
 //! at +0x200, compares with +0x204 and uses fmod at 0x51FB6B.
 #![forbid(unsafe_code)]
@@ -44,7 +44,7 @@ mod tests {
     }
 
     #[test]
-    fn slow_game_and_fast_movie_do_not_run_a_burst_of_scripts() {
+    fn slow_game_and_fast_movie_do_not_run_a_burst_of_frames() {
         let mut clock = Timeline::default();
         assert!(clock.advance(Duration::from_millis(40), 120.));
         assert!(!clock.advance(Duration::ZERO, 120.));

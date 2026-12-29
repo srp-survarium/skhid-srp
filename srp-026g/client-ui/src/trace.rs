@@ -1,7 +1,7 @@
 //! Optional local diagnostics for the native transition. Only lifecycle
 //! events, counts, address-space totals and aggregate rendering errors
 //! enter the normal log. A separate local test option adds the positions
-//! of a fixed set of controls. No script names, arguments,
+//! of a fixed set of controls. No method names, arguments,
 //! account data, key presses or mouse coordinates.
 #![forbid(unsafe_code)]
 
@@ -227,7 +227,7 @@ pub fn failed(movie: crate::Movie, error: &crate::Error) {
         Error::ArrayMember => "named array member",
         Error::UnknownArrayTarget => "unknown array target",
         Error::Nesting => "cyclic or deeply nested arguments",
-        Error::Rejected => "rejected script call",
+        Error::Rejected => "rejected control call",
         Error::Memory => "memory limit",
     };
     if let Some(log) = LOG.as_ref()

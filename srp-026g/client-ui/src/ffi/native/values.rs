@@ -425,8 +425,8 @@ unsafe extern "C" fn ui_host_member(
             let function = interface.function(unsafe { value.add(2).read() })?;
             let owner = lookup(movie)?;
             if owner.kind == Movie::MainMenu && key == c"setter" && display as u8 == 0 {
-                // The row carries only a view-local function index. The
-                // bridge turns it into a closure before set_settings.
+                // Only the view-local function index travels in the row.
+                // The view binds it to a callback before set_settings.
                 LAYERS.update(
                     ViewId::new(movie)?,
                     Update::Write(Write::Member(

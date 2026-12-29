@@ -13,30 +13,29 @@ pub(crate) struct Driver(Rc<RefCell<State>>);
 enum State {
     #[default]
     Observe,
+    Local(Box<dyn Callbacks>),
     Login {
         sender: SyncSender<LoginAction>,
         pending: Vec<Pending>,
     },
     Replay(SyncSender<ReplayAction>),
-    Game(Box<dyn crate::game::Host>),
+    Game(crate::game::Game),
     Overflow,
 }
 
-impl Callbacks for Driver {
-    fn take_replies(&self) -> Vec<crate::screen::Reply> {
-        match &*self.0.borrow() {
-            State::Game(game) => game.take_replies(),
-            _ => Vec::new(),
-        }
+impl Driver {
+    pub fn local(callbacks: impl Callbacks + 'static) -> Self {
+        Self(Rc::new(RefCell::new(State::Local(Box::new(callbacks)))))
     }
 
-    fn reply_failed(&self) {
+    pub fn reply_failed(&self) {
         *self.0.borrow_mut() = State::Overflow;
     }
 
-    fn call(&self, name: &str, args: &[Value]) -> Value {
+    pub fn call(&self, name: &str, args: &[Value]) -> (Value, Vec<crate::Reply>) {
         let mut state = self.0.borrow_mut();
         match &mut *state {
+            State::Local(callbacks) => return (callbacks.call(name, args), Vec::new()),
             State::Observe => {
                 #[cfg(windows)]
                 crate::trace::CALLBACK.record();
@@ -65,16 +64,14 @@ impl Callbacks for Driver {
             }
             State::Overflow => (),
         }
-        Value::Undefined
+        (Value::Undefined, Vec::new())
     }
-}
 
-impl Driver {
     pub fn owns_text(&self) -> bool {
         matches!(*self.0.borrow(), State::Login { .. } | State::Game(_))
     }
 
-    pub fn activate_game(&self, game: Box<dyn crate::game::Host>) {
+    pub fn activate_game(&self, game: crate::game::Game) {
         *self.0.borrow_mut() = State::Game(game);
     }
 
@@ -95,7 +92,7 @@ impl Driver {
 
     // Both players still receive the game's ordinary movie calls. Only
     // publish playback actions from input, exclusive requests and timers.
-    // Release the borrow while executing AVM code, which may call us back.
+    // Release the borrow while running the control, which may call us back.
     pub fn mirror<T>(&self, call: impl FnOnce() -> T) -> T {
         if !matches!(*self.0.borrow(), State::Replay(_)) {
             return call();

@@ -189,8 +189,7 @@ impl View {
         movie: Movie,
         bytes: &[u8],
         viewport: Viewport,
-        callbacks: Rc<dyn Callbacks>,
-        output: crate::render::Output,
+        callbacks: Driver,
     ) -> crate::Result<Self> {
         if movie == Movie::LobbyMenu && !HAS_GAME_DATA {
             return Err(crate::Error::Movie("lobby game data unavailable"));
@@ -215,7 +214,11 @@ impl View {
             library: Library::new(movie),
             store: RefCell::new(store),
             art,
-            renderer: RefCell::new(Raster::new(viewport, output, guides)),
+            renderer: RefCell::new(Raster::new(
+                viewport,
+                crate::render::Output::Stage(movie),
+                guides,
+            )),
             viewport: Cell::new(viewport),
             stage,
             root,

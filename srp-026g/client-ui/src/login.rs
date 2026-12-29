@@ -1,4 +1,4 @@
-//! The AVM runs on its owner thread. Decode the shipped movie's callbacks
+//! The view owns its login form. Decode the form's callbacks
 //! here and transfer only owned, typed actions back to the game's login tick.
 #![forbid(unsafe_code)]
 
@@ -44,7 +44,7 @@ impl Pending {
 
     pub fn finish(self, stage: &mut Stage) -> Result<LoginAction> {
         // The native handler reads this third field itself. Read it
-        // immediately after the AVM returns, before the next command,
+        // immediately after the handler returns, before the next command,
         // to avoid a reentrant borrow during ExternalInterface.call.
         let mut form = |login, password| {
             let Value::Bool(save) = stage.get("root.save_checkbox.selected")? else {

@@ -262,7 +262,7 @@ impl Arguments {
 
     pub fn resolve(&self, arguments: &[Argument]) -> Result<Payload> {
         // Most calls (including very large item dictionaries) never need
-        // the additional copies on the script side. Retry only when an
+        // the additional copies in the view. Retry only when an
         // array reachable from this call has a member, e.g. the skill rows
         // created at 0x22487D with id, points, total_points and name.
         match self.expand::<false>(arguments) {

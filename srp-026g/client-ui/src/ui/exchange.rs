@@ -163,8 +163,8 @@ impl View {
             .iter()
             .map(|&v| self.export(v, &mut Vec::new()))
             .collect::<Reply<Vec<_>>>()?;
-        let result = self.callbacks.call(name, &values);
-        for reply in self.callbacks.take_replies() {
+        let (result, replies) = self.callbacks.call(name, &values);
+        for reply in replies {
             if let Err(error) = reply.request().and_then(|request| self.dispatch(request)) {
                 self.callbacks.reply_failed();
                 if let crate::Error::Control(fault) = error
