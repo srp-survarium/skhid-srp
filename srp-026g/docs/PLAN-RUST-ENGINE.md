@@ -50,6 +50,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | A6 | Animation: a tree in a world: written to its bytes and read from them, copied for the past a game keeps, put back, and bound to whose it is | **built**, not played (patches 568, 569) |
 | A7 | Animation: what is done to the bones after the pose: the hands on the gun, the fingers around it. The game's legs go | **built**, not played (patches 570 to 572) |
 | A8 | Animation: how skeletons, clips and tracks come into memory | **built**, not played (patches 573, 575, more of 562); patch 574 leaves out two cooks nobody asks |
+| A9 | Animation: scenes of clips, which windmills, fans and strips of cloth on maps play | **built**, not played (patches 576, 577) |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -807,6 +808,24 @@ A pose of fewer bones (no fingers at that size) would save as much without showi
   the library's sort, whose last pass puts right what the others did). Also all 93 skeletons and all 2,613 clips of the
   game's files (954 MB compared), by a script that is not in the repository: none differs. Not played.
 
+**A9, a scene of clips: how** (2026-12-29). The note is `docs/notes/animation-scene.md`.
+
+- A scene (`.avs`) is a config of the engine's animation viewer: targets, clips, mixes and links. The only one who asks for one
+  is a map's `object_skeleton_visual`. 820 objects of the game's maps name 19 scenes, and each of those is one clip that plays
+  for ever.
+- `scene` makes a scene of its config once: what a target plays, what comes after it, and mixes with one share at least that end
+  somewhere are types; a config that says otherwise is refused with the node and what is wrong with it.
+- The scene stays in the game's memory in the game's records, because the object that plays it is native and reads its targets
+  (three fields). It is one piece of memory now, where the game made one for each node, list, interval and blend; so its end is
+  ours too.
+- What a target plays goes to the player as an expression, whose nodes the game's code still lets go. `scene` lays it as words,
+  the adapter copies those into the asker's buffer.
+- When `object_skeleton_visual` is Rust, scene and expression can both go: it hands its clips to the builder as `build::Says`.
+- Proof: `scene-cook`, whole lives of made-up scenes by the original exe and the built one on this CPU, every word of the scene
+  and of each expression, and the game's own 19 with their real clips by a script that is not in the repository. 10,000 lives, 0 differ; 196 of
+  196 of the original's sums, products and branches, turned one at a time, are told, and 19 have a reason why no row can tell
+  them; 19 of 19 real scenes the same. Not played.
+
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
 the ship. From here the rules of the match exist as Rust source.
@@ -964,6 +983,8 @@ until its simulation passes the same replays.
 | 2026-12-29 | A gun's places for a hand are the same from both views in the exe, so they are kept once, and the fingers' sets are not made again when the view changes | mine |
 | 2026-12-29 | The game's legs go without a port. Feet on uneven ground would be a new thing, for the picture alone and with nothing in a world | mine; the owner may want it |
 | 2026-12-29 | How long a hand takes (300 ms, 100 for a quick one) is a constant, no console variable: startup.cfg sets the four to what they are | mine |
+| 2026-12-29 | A scene keeps the game's records: a native object reads them. It is one piece of memory, and ends in Rust | mine |
+| 2026-12-29 | All a scene's config can say is kept (several targets, their times, mixes), though the game's 19 scenes are one clip each | mine |
 
 ## Open decisions
 
@@ -1109,3 +1130,7 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | A8 | A track's channel that is no place and no turn; keys that do not go up in time | The game stops with a report. The original writes behind its six channels; of two keys at one time it finds either | None of the tracks is so | patch 575 |
 | A8 | A track's turn | A sine or a cosine in a million may differ by its last bit | Our own functions, the same on every player's machine; only a camera sees it | patch 575 |
 | A8 | A request for class 200h or 202h | The manager finds no cook, as for any number the game does not know | Nobody makes one | patch 574 |
+| A9 | A scene's config with a link that leads nowhere, into a clip, out of a target into a mix, or twice into one target; a target or a mix of nothing; a mix that is a share of itself; an id or a target's number twice; no target; a clip without an interval or one that repeats from one it does not have; a caption that is not `TARGET_<number>`; a type of node or interpolator the game does not know | The game stops with a report when the map is loaded. The original goes on with the last link, reads what is behind an array, or recurses until the stack ends | None of the 19 scenes is so | patch 576 |
+| A9 | A clip that starts behind its last interval | The game stops with a report when an object plays it. The original starts with interval -1 | All 19 start at 0 | patch 577 |
+| A9 | The memory of a scene with mixes | All of it goes back when the scene ends. The original loses each share's weight and blend | No scene of the game has a mix | patch 576 |
+| A9 | The buffer an expression is in | Fewer bytes of it are used: the original lays each clip's intervals twice and reads the second ones | Nobody reads the first ones, and the buffer is the asker's own | patch 577 |
