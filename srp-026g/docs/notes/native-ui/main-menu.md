@@ -210,6 +210,9 @@ binds, and written with one String on Apply. The game saves it, then answers.
 "Applies after restart." shows while saved differs from running for the
 language, `srp_dxvk`, the frame limit, the render scale, Borderless, the
 three Vulkan options or an extra effect. Not for occlusion and low latency.
+In fact the answers for the render scale, tone mapping and the four effects
+that are switches always say the saved value runs (`hud_options.rs`
+1477-1590): of the effects only HDR ever brings the note up.
 
 ### srp_hud_texts
 
@@ -317,7 +320,10 @@ What each page asks when it binds, in order:
 - Sound (2): `srp_mic_test`, `srp_microphone`.
 
 A page binds when its tab is selected, when `set_settings` reaches the open
-tab, and after the "apply the changes?" question.
+tab, and after the "apply the changes?" question. Under that question the
+page that is left binds once more. The first bind of all, at `set_labels`,
+asks for neither `srp_hide_hit_markers` nor `srp_hide_crosshair`: those two
+come after the page's own rows, and there are none yet.
 
 Never sent any more, though the source has them: `hide_menu`, `logout`,
 `end_bind_key`, `request_promo_key_validation`, `srp_bind_key` and
@@ -612,14 +618,42 @@ In `client-ui/model/src`, used by the panels through `controller.rs`:
 
 | File | Owns | Keep? |
 | --- | --- | --- |
-| `settings.rs` (317) | the four tabs, the row table by id, values, the set of changed rows, "being installed" | The table and the tests. `Id` of a display object as a change's name, and `Value`, go: a change is a row or an option |
-| `choice.rs` (177) | saved and picked value with Answer, Pick, Save, Revert; the hit markers' enum | Whole. Fits every option of ours, sliders too |
-| `video.rs` (247) | saved, running, count; captions that come late; the Vulkan rows | Whole. "Captions late" goes when texts are asked first |
-| `languages.rs` (119) | the language list, a pick kept through a new order | Whole |
+| `settings.rs` (317) | the four tabs, the row table by id, values, the set of changed rows, "being installed" | no |
+| `choice.rs` (177) | saved and picked value with Answer, Pick, Save, Revert; the hit markers' enum | no |
+| `video.rs` (247) | saved, running, count; captions that come late; the Vulkan rows | no |
+| `languages.rs` (119) | the language list, a pick kept through a new order | no |
 
-No typed state yet: the mouse sliders and their lock, acceleration, hold time,
-world FOV, weapon view, microphone, microphone test, needs, effects page, key
-rows, the key table and its waits, message boxes, which window is open.
+All four serve the converted panels alone and go with them, and so do their
+arms of `controller.rs`. What they knew is in
+`client-ui/src/native/main_menu`, without `Value` and without a control's
+state beside the model's:
+
+| File | Owns |
+| --- | --- |
+| `stock.rs`, `ours.rs` | the 45 rows and our 38 settings by name, their values and what the game says of them |
+| `scale.rs` | a place in a list, a slider's steps and range |
+| `settings.rs` | the window: page, what a page opened, the question; one `step` from an event to the calls it makes |
+| `settings/draft.rs` | a saved value and the one shown |
+| `settings/rows.rs`, `settings/options.rs` | each row and setting from "not told yet" on, Apply, Cancel, restart |
+
+No typed state yet: message boxes and the Esc menu (M2), the weapon preview's
+view (M14).
+
+The rules of the settings' model:
+
+- A row the game has not described, or whose value it has not said, has no
+  value to show or to pick from: such an event is refused.
+- A stock row that shows another value than before, by the player or by
+  `set_value(.., 0)`, calls its setter, and a row that stands there already
+  does not. So the game's waiting value is always the one shown.
+- Apply and Cancel change the model at once. The answers then say what it
+  knows. A saved value said again leaves a change alone, another one
+  replaces it.
+- The answer of a setter carries what was asked, and counts only while the
+  row still stands there.
+- Apply writes in one order on every page (`options.rs`, `on_page`). The old
+  movie took it from a Dictionary, the panels from the order of the first
+  edits: a script that compares the calls makes its changes in the new order.
 
 `choice.rs` keeps a pick when the same saved value is answered again, and drops
 it when the saved value changed.
@@ -660,12 +694,28 @@ on purpose; the screen follows the panels here:
 
 - `set_labels` keeps the selected tab (the movie went to the first).
 - `set_values` and `set_value` install only the rows they name.
-- An answer with the same saved value keeps the player's pick.
+- An answer with the same saved value keeps the player's pick in a check box,
+  a list, a picker and the language. Our sliders and the lock of the vertical
+  one still go back to the saved value at every answer, in the panels too.
 - A malformed report is refused whole.
 - The restart note's text comes from `srp_language` too.
 - "Apply the changes?" puts back aim, scope and acceleration too. The movie
   left them.
 - Apply takes the whole set of changes before its first call.
+
+What the settings' model does otherwise on purpose. Each needs its row in the
+engine plan's Differences when the screen ships, and stays out of the scripts:
+
+- Esc on "apply the changes?" goes back to the page with the changes, and the
+  tab bar with it. Before, the bar stayed on the new tab, so Apply then saved
+  that tab's rows and not the changed ones.
+- Our sliders and the lock keep a change through a repeated answer, as the
+  other controls do. It shows under the question, where the old page asks
+  again and its sliders jump back.
+- A slider never leaves its range. The mouse sensitivity (0.01 to 10 by 0.05)
+  could be dragged to 0.
+- `show_settings(false)` with Settings already closed says nothing to the
+  game. The movie stopped a microphone test that cannot be running.
 
 ### To decide, not to copy
 
@@ -673,10 +723,8 @@ Read in the source, not seen in a game:
 
 - Yes on "apply the changes?" saves only the tab's stock rows. Every option of
   ours that was picked is put back, as with No (`MessageApplySettings.as` 23-30,
-  `Settings.as` 1722-1768).
-- Esc on that question closes it with no answer: the tab bar already shows the
-  new tab, the page and the changes are the old one's. When Settings itself was
-  being closed, the Esc menu is shown under the window.
+  `Settings.as` 1722-1768). The model still does this. To save them all, `Yes`
+  in `Settings::answer` calls `options.apply` before it accepts.
 - Esc with a list open closes the list and reaches the shell too, which closes
   a window or Settings (`DropdownMenu.as` `handleInput`, `MainMenu.as` 239-263).
 - `show_settings(false)` with changes asks its question after the game has
@@ -730,4 +778,10 @@ M1, M3 and M11 can start before any shared control.
 | M14 | Each view at the ends of each slider; the pane | Memory: pictures must be let go when hidden; the draw one frame late |
 | M15 | All of it as one script at three sizes, then the game | `Stage::controls`, the trace's panel name and the main menu's text sampling (`render/text.rs`) name this movie |
 
-The four points under "To decide" need an answer before M2 and M3.
+The points under "To decide" need an answer before M2. The first is one line
+of M3 either way.
+
+Written, and used by nothing yet: M1 but for the comparison's game with
+replies, and M3. `settings/tests.rs` has a small copy of the game that answers
+every call of the settings as the executable and our patches do, with all four
+tabs' rows: the comparison's game can be made from it.

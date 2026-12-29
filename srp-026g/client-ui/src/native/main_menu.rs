@@ -20,5 +20,6 @@ mod keys;
 mod message;
 mod ours;
 mod scale;
+mod settings;
 mod stock;
 mod texts;
