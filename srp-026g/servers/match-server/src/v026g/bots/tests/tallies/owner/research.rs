@@ -250,7 +250,7 @@ impl ResearchCounts {
                         } else {
                             params.half_height
                         };
-                        let team = usize::from(body.team & 1);
+                        let team = body.crew.index();
                         near_by[team] |= rr::inside(&near, u, &body.feet.to_array(), half);
                     }
                     let inside = zone.count;

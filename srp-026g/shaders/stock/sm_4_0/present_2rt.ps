@@ -1,0 +1,20 @@
+#include "common_samplers.h"
+
+struct p_present
+{
+	float2	Tex0	: TEXCOORD0;
+	float4	HPos	: SV_POSITION;	// Clip-space position 	(for rasterization)
+};
+
+struct present_2rt_output
+{
+	float4	target0	: SV_Target0;
+	float4	target1	: SV_Target1;
+};
+
+present_2rt_output main( p_present vin )
+{
+	present_2rt_output	result;
+	result.target0		= t_base.SampleLevel( s_accumulator, vin.Tex0, 0);
+	return result;
+}

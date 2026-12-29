@@ -1,0 +1,32 @@
+#include "common.h"
+#include "gbuffer.h"
+#include "fog_common.h"
+
+Texture2D	t_ambient_lighting;
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+float4 main( vertex_output_struct input ) : SV_Target
+{
+	float	depth			= gbuffer_read_frame_depth( input.uv);
+
+	float	luminance		= 0.f;
+	for ( int x = -1; x <= 1; ++x)
+	{
+		for ( int y = -1; y <= 1; ++y)
+		{
+			float3	color	= t_ambient_lighting.SampleLevel( s_material1, input.uv + float2( x, y)*screen_res.zw*5.f, 0).xyz*2.f;
+			luminance		+= dot( color, color);
+		}
+	}
+	luminance				/= 9.f;
+
+	float	distance_factor	= smoothstep( 0.1f, 0.185f, depth*near_far_invn_invf.w);
+	float	occlusion		= pow( luminance, 2)*4.f + 0.3f;
+
+	return	saturate( lerp( occlusion, 1.f, distance_factor));
+}

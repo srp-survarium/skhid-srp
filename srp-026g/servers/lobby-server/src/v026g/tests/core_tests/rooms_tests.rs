@@ -17,7 +17,11 @@ use super::pvb_tests::with_gear;
 use super::*;
 use crate::v026g::LiveView;
 
+mod alone_with_bots;
+mod every_version;
 mod free_for_all;
+mod made_with_bots;
+mod not_started;
 mod scaling;
 mod squads;
 mod standing_bots;
@@ -170,8 +174,8 @@ fn a_room_counts_down_from_two_and_plays_the_card_voted_for() {
 
     let list = rows(&mut world, bob, ROOMS_LIST, 32);
     assert_eq!(list[0], "S1;L;1;0");
-    // No vote yet: no map (the start would draw one); no bots, 11 of its 12 places free.
-    assert_eq!(list[1], format!("{key};6;0;6;1;0;0;0;0;Alice;0;11"));
+    // No vote yet: no map (the start would draw one); no bots, 11 of its 12 places free, 11 who would play now.
+    assert_eq!(list[1], format!("{key};6;0;6;1;0;0;0;0;Alice;0;11;;11"));
     let joined = rows(&mut world, bob, ROOM_JOIN_BASE + key, 1);
     assert_eq!(header(&joined)[MEMBERS], "2");
     assert_eq!(header(&joined)[OWNER], "0", "Bob does not own it");
@@ -1673,6 +1677,7 @@ fn a_member_who_cannot_go_into_the_match_is_told_why() {
         (Closed::Full, "J;-1;4"),
         (Closed::Ending, "J;-1;6"),
         (Closed::NoWorld, "J;-1;8"),
+        (Closed::RaceLate, "J;-1;9"),
     ];
     world.host.closed.locked().insert(ticket, Closed::Loading);
     let joined = rows(&mut world, erin, ROOM_JOIN_BASE + key, 1);
@@ -2436,6 +2441,11 @@ fn a_private_rooms_owner_arranges_the_teams_and_start_plays_them() {
     assert_eq!(teams(&world), [1, 10], "1 v 10");
 }
 
+/// Whether a match on `id` is one of two teams.
+fn of_two_teams(id: MapId) -> bool {
+    maps::map_mode(id).is_some_and(|map| map.mode.sides() == maps::Sides::Teams)
+}
+
 /// The owner's of 2026-11-05: a private room made with bots holds only the
 /// maps the server's bots play, shows no bots, and its match fills each team
 /// with them up to `pvb/default_size`, its members in bots' places. None is
@@ -2456,8 +2466,8 @@ fn a_private_room_with_bots_fills_its_teams_with_them() {
         .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
         .map(|entry| entry.map_id)
         .collect();
-    // Every offered map the test data has (it has no Research pack).
-    assert_eq!(bot_maps.len(), crate::v026g::pvb::offered_maps().count());
+    // Every offered map of this pool, of two teams, the test data has (it has no Research pack).
+    assert_eq!(bot_maps.len(), crate::v026g::pvb::offered_maps().filter(|map| of_two_teams(map.id)).count());
     assert!(bot_maps.len() <= entries.len());
     world.core.settings.pvb.enabled = true;
     // Even if every entry were listed, only the offered PvB maps are ready.
@@ -2914,53 +2924,6 @@ fn blackout_is_a_mode_of_the_standard_pool() {
     assert_eq!(setup.played.mode(), maps::GameMode::Blackout);
 }
 
-/// The owner's of 2026-11-05 ("i wish matches were always 8vs8"): a room
-/// with bots takes 8 a team, its match takes no late joiner (told it is
-/// full), and its next match puts the newcomer in a bot's place, 8 v 8.
-#[test]
-fn a_rooms_match_with_bots_is_always_8_v_8() {
-    use survarium::v026g::lobby::rooms::ROOM_CREATE_BOTS;
-
-    let mut world = World::new();
-    let bot_maps: Vec<MapId> = world
-        .core
-        .room_entries()
-        .iter()
-        .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
-        .map(|entry| entry.map_id)
-        .collect();
-    world.core.settings.pvb.enabled = true;
-    world.core.settings.pvb.bot_maps = bot_maps;
-    let alice = world.connect("Alice");
-    rows(&mut world, alice, ROOM_PIN_BASE + 1234, 1);
-    let made = rows(&mut world, alice, ROOM_CREATE_BOTS, 1);
-    let key: u32 = header(&made)[KEY].parse().unwrap();
-    world.take(alice);
-    let (ticket, _) = sent_to_match(&press_start(&mut world, alice)).expect("a match");
-    world.host.admitting.locked().insert(ticket);
-    let bob = world.connect("Bob");
-    rows(&mut world, bob, ROOM_PIN_BASE + 1234, 1);
-    rows(&mut world, bob, ROOM_JOIN_BASE + key, 1);
-    world.advance(Duration::from_secs(20));
-    assert!(sent_to_match(&world.take(bob)).is_none(), "no late joiner");
-    let waiting = state(&mut world, bob);
-    assert!(waiting.iter().any(|row| row == "J;-1;4"), "told it is full: {waiting:?}");
-    world.end_match(ticket, 0);
-    world.advance(Duration::from_secs(2));
-    world.take(alice);
-    world.take(bob);
-    assert!(sent_to_match(&press_start(&mut world, alice)).is_some());
-    assert!(sent_to_match(&world.take(bob)).is_some(), "bob plays the next match");
-    let setup = world.host.made.locked().last().unwrap().1.clone();
-    for side in [0, 1] {
-        let on = setup.players.iter().filter(|player| player.profile.team == side).count();
-        assert_eq!(on, 8, "team {side}");
-    }
-    // A team takes 8: the owner moves nobody onto a full one.
-    let room = world.core.rooms.get(key).unwrap();
-    assert_eq!(room.spec.size, 8);
-}
-
 /// The owner's of 2026-11-09: "strong people being split always evenly". A
 /// strong late joiner goes to the side with fewer strong players, though
 /// the other side counts for less: at 2 v 2, team 0 one strong (2.5) and
@@ -3078,7 +3041,7 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
         room.spec.door,
         session::v026g::rooms::Door::Private {
             pin: Some(42),
-            players: survarium::v026g::lobby::rooms::Players::Humans,
+            players: session::v026g::rooms::PrivatePlayers::Humans,
         }
     );
     assert_eq!(form(&mut world, alice).0[5], "0042");
@@ -3104,35 +3067,29 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
     let pool = (0..entries.len()).fold(PoolPick::default(), PoolPick::with);
     let with_bots = RoomCreate {
         pin: Some(7),
-        kind: PrivateKind::WithBots { size: 10 },
+        kind: PrivateKind::WithBots { size: 8, version: None },
         pool,
     };
-    // Default SRP_PVB_MAX_TEAM_SIZE=8 refuses 10 v 10 bot rooms too.
-    assert_eq!(
-        create_in_one(&mut world, carol, &with_bots.text()),
-        [["S1;N;8;0;0"]]
-    );
-    // Raising max_team_size to 10 allows 10 v 10 bot rooms; bots fill each team to it.
+    // A size Play vs Bots does not offer: refused (code 8), no room. 10 was one until 2026-12-23, and a server's cap may
+    // still be 10: an older movie that asks for it is refused the same way.
     world.core.settings.pvb.max_team_size = 10;
+    for size in [7, 10] {
+        let asked = RoomCreate { kind: PrivateKind::WithBots { size, version: None }, ..with_bots };
+        assert_eq!(create_in_one(&mut world, carol, &asked.text()), [["S1;N;8;0;0"]], "{size} v {size}");
+        assert!(world.core.rooms.of(world.ids[carol].0).is_none());
+    }
     let answers = create_in_one(&mut world, carol, &with_bots.text());
     let key: u32 = header(&answers[0])[KEY].parse().unwrap();
     let room = world.core.rooms.get(key).unwrap();
     assert!(room.with_bots());
     assert_eq!(room.pool, bot_maps);
-    assert_eq!(room.spec.size, 10);
+    assert_eq!(room.spec.size, 8);
     sent_to_match(&press_start(&mut world, carol)).expect("a match");
     let setup = world.host.made.locked().last().unwrap().1.clone();
     for side in [0, 1] {
         let on = setup.players.iter().filter(|player| player.profile.team == side).count();
-        assert_eq!(on, 10, "team {side}");
+        assert_eq!(on, 8, "team {side}");
     }
-    // A size Play vs Bots does not offer: refused (code 8), no room.
-    let dave = world.connect("Dave");
-    let seven = RoomCreate {
-        kind: PrivateKind::WithBots { size: 7 },
-        ..with_bots
-    };
-    assert_eq!(create_in_one(&mut world, dave, &seven.text()), [["S1;N;8;0;0"]]);
 }
 
 /// The owner's of 2026-12-07 ("allow with bots rooms without pins", "BOT * PIN or just BOT
@@ -3168,10 +3125,10 @@ fn a_room_with_bots_without_a_pin_is_joined_from_the_list() {
         .parse()
         .unwrap();
     let bob = world.connect("Bob");
-    let bots_pin = make(&mut world, bob, Some(2), PrivateKind::WithBots { size: 8 });
+    let bots_pin = make(&mut world, bob, Some(2), PrivateKind::WithBots { size: 8, version: None });
     let bots_pin: u32 = bots_pin[KEY].parse().unwrap();
     let carol = world.connect("Carol");
-    let open = make(&mut world, carol, None, PrivateKind::WithBots { size: 8 });
+    let open = make(&mut world, carol, None, PrivateKind::WithBots { size: 8, version: None });
     // Its state: no PIN in its head, its `B` row, its owner's teams (`A`).
     assert_eq!(open[13], "0", "{open:?}");
     let open: u32 = open[KEY].parse().unwrap();
@@ -3236,7 +3193,7 @@ fn private_bot_room_selects_mode(mode: maps::GameMode) {
     let alice = world.connect("Alice");
     let create = RoomCreate {
         pin: None,
-        kind: PrivateKind::WithBots { size: 6 },
+        kind: PrivateKind::WithBots { size: 6, version: None },
         pool: PoolPick::default().with(index),
     };
     let answers = create_in_one(&mut world, alice, &create.text());
@@ -3257,6 +3214,7 @@ fn private_bot_room_selects_mode(mode: maps::GameMode) {
 #[test]
 fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     use crate::v026g::pvb::{BuiltMaps, MAPS, MapFiles};
+    use session::v026g::match_kind::BotsFrom;
     use survarium::v026g::lobby::rooms::{PoolPick, PrivateKind, RoomCreate};
     use survarium::v026g::maps::{self, GameMode};
 
@@ -3277,13 +3235,9 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     let blackout = MapId::new(219);
     let evening = MapId::new(220);
     assert_eq!(project(blackout), project(bat_id));
-    let ffa = maps::playable_in(GameMode::FreeForAll)
-        .next()
-        .expect("a FreeForAll map")
-        .id;
-    // Every map of the bots' modes in the tests' data is offered (timed batteries in its three weathers too): the
-    // unsupported ones are the free-for-all and the unbuilt Fort rain.
-    world.core.settings.maps = vec![bat_id, tdm_id, unbuilt, blackout, evening, ffa];
+    // Every map the tests' data can play is offered: the unsupported ones are one it cannot, and the unbuilt Fort rain.
+    let unoffered = maps::all().iter().find(|map| !MAPS.contains(&map.id)).expect("an unoffered map").id;
+    world.core.settings.maps = vec![bat_id, tdm_id, unbuilt, blackout, evening, unoffered];
     let entries = world.core.room_entries();
     world.core.settings.pvb.enabled = true;
     world.core.settings.pvb.bot_maps = entries.iter().map(|entry| entry.map_id).collect();
@@ -3295,7 +3249,8 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
         ],
     });
     // Only supported PvB maps whose built files exist are reported as ready.
-    let ready = world.core.settings.pvb.bot_maps_ready();
+    let made_with_a_pin = [BotsFrom::Room(Entry::Pin)];
+    let ready = world.core.settings.pvb.bot_maps_ready(&made_with_a_pin);
     assert_eq!(ready, [bat_id, tdm_id, blackout, evening]);
 
     let index_of = |id: MapId| {
@@ -3307,10 +3262,10 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
 
     let alice = world.connect("Alice");
     // Unavailable maps and modes are refused with code 8 (Bad).
-    for bad_id in [unbuilt, ffa] {
+    for bad_id in [unbuilt, unoffered] {
         let create = RoomCreate {
             pin: Some(1111),
-            kind: PrivateKind::WithBots { size: 8 },
+            kind: PrivateKind::WithBots { size: 8, version: None },
             pool: PoolPick::default().with(index_of(bad_id)),
         };
         assert_eq!(
@@ -3328,8 +3283,8 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     // The mixed pool keeps the three supported modes.
     let mixed = RoomCreate {
         pin: Some(2222),
-        kind: PrivateKind::WithBots { size: 8 },
-        pool: [bat_id, tdm_id, unbuilt, blackout, evening, ffa]
+        kind: PrivateKind::WithBots { size: 8, version: None },
+        pool: [bat_id, tdm_id, unbuilt, blackout, evening, unoffered]
             .into_iter()
             .fold(PoolPick::default(), |pick, id| pick.with(index_of(id))),
     };
@@ -3341,11 +3296,11 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     assert!(!room.pool.contains(&unbuilt));
     assert!(room.pool.contains(&blackout));
     assert!(room.pool.contains(&evening));
-    assert!(!room.pool.contains(&ffa));
+    assert!(!room.pool.contains(&unoffered));
 
     // Delete the built files after room creation: starting the room must be refused.
     std::fs::remove_file(dir.join("bat.grid")).unwrap();
-    assert_eq!(world.core.settings.pvb.bot_maps_ready(), [tdm_id]);
+    assert_eq!(world.core.settings.pvb.bot_maps_ready(&made_with_a_pin), [tdm_id]);
     std::fs::remove_file(dir.join("tdm.grid")).unwrap();
     world.take(alice);
     assert!(
@@ -3414,27 +3369,19 @@ fn a_create_in_one_request_without_a_pin_or_malformed_is_refused() {
 #[test]
 fn the_room_list_puts_the_londons_between_the_021_and_069_maps() {
     use maps::{Build, weather};
-    let entry = |id, level, weather| survarium::v026g::lobby::rooms::PoolEntry {
-        map_id: MapId::new(id),
-        level,
-        weather,
-        mode: 2,
-        extra: false,
-        bots: false,
-    };
     let pool = vec![
-        (Build::V069, entry(270, 14, weather::DAY)),
-        (Build::V042, entry(290, 32, weather::DAY)),
-        (Build::V032, entry(276, 9, weather::RAIN)),
-        (Build::V021, entry(166, 10, weather::DAY)),
-        (Build::V032, entry(181, 9, weather::DAY)),
-        (Build::V026, entry(61, 1, weather::DAY)),
-        (Build::V032, entry(279, 9, weather::EVENING)),
-        (Build::Stalker, entry(200, 15, weather::DAY)),
+        (270, Build::V069, 14, weather::DAY),
+        (290, Build::V042, 32, weather::DAY),
+        (276, Build::V032, 9, weather::RAIN),
+        (166, Build::V021, 10, weather::DAY),
+        (181, Build::V032, 9, weather::DAY),
+        (61, Build::V026, 1, weather::DAY),
+        (279, Build::V032, 9, weather::EVENING),
+        (200, Build::Stalker, 15, weather::DAY),
     ];
-    let order: Vec<u16> = crate::v026g::rooms::by_build(pool)
+    let order: Vec<u16> = maps::in_room_order(pool, |&(_, build, level, weather)| (build, level, weather))
         .iter()
-        .map(|entry| entry.map_id.get())
+        .map(|&(id, ..)| id)
         .collect();
     assert_eq!(order, [61, 166, 181, 279, 276, 290, 270, 200]);
 }

@@ -12,6 +12,9 @@
 //! - `srp_pixel_shader`: `{ from = "<family>", to = "<family>" }`: a pass
 //!   that begins with the PS family `from` begins with `to` (every material
 //!   effect: compile_begin's begin_pass, `material.begin_pass`);
+//! - `srp_pixel_shaders` maps each original family to its replacement
+//!   when one effect draws several passes (probe and direct light).
+//!   The single-family form above takes priority when present.
 //! - `srp_constants`: an array of `{ name = "<constant>", value = [x, y, z, w] }`:
 //!   float4 constants of each of its passes, sent where compile_begin ends
 //!   (`material.begun`), before the effect's own (a set keeps a name's first
@@ -43,6 +46,7 @@ use crate::vostok::{self, Context, Flow, NoExit, names};
 
 /// The keys of a material's effect table.
 const PIXEL_SHADER: &CStr = c"srp_pixel_shader";
+const PIXEL_SHADERS: &CStr = c"srp_pixel_shaders";
 const CONSTANTS: &CStr = c"srp_constants";
 const TEXTURES: &CStr = c"srp_textures";
 
@@ -72,6 +76,7 @@ struct Texture<'c> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Refusal {
     PixelShader,
+    ShaderMap,
     Constant,
     Texture,
 }
@@ -80,6 +85,7 @@ impl Refusal {
     fn text(self) -> &'static str {
         match self {
             Refusal::PixelShader => "material_shaders: a material's srp_pixel_shader is not { from = text, to = text }; its shader kept",
+            Refusal::ShaderMap => "material_shaders: expected a table of family names in srp_pixel_shaders",
             Refusal::Constant => "material_shaders: a material's srp_constants entry is not { name = text, value = 4 numbers }; skipped",
             Refusal::Texture => "material_shaders: a material's srp_textures entry is not { slot = text, texture_path = text }; skipped",
         }
@@ -90,14 +96,21 @@ fn text<'c>(table: &ConfigTable<'c>, key: &CStr) -> Option<&'c CStr> {
     table.get(key).ok()??.text().ok()
 }
 
-/// A material's `srp_pixel_shader`, if it has one.
-fn pixel_shader<'c>(config: &ConfigTable<'c>) -> Result<Option<PixelShader<'c>>, Refusal> {
-    let Some(value) = config.get(PIXEL_SHADER).map_err(|_| Refusal::PixelShader)? else { return Ok(None) };
-    let table = value.table().map_err(|_| Refusal::PixelShader)?;
-    match (text(&table, c"from"), text(&table, c"to")) {
-        (Some(from), Some(to)) => Ok(Some(PixelShader { from, to })),
-        _ => Err(Refusal::PixelShader),
+/// Parse one replacement, before changing the pass. Never follow a
+/// replacement recursively or forward an unrelated family's shader.
+fn pixel_shader<'c>(config: &ConfigTable<'c>, family: &'c CStr) -> Result<Option<PixelShader<'c>>, Refusal> {
+    if let Some(value) = config.get(PIXEL_SHADER).map_err(|_| Refusal::PixelShader)? {
+        let table = value.table().map_err(|_| Refusal::PixelShader)?;
+        return match (text(&table, c"from"), text(&table, c"to")) {
+            (Some(from), Some(to)) => Ok(Some(PixelShader { from, to })),
+            _ => Err(Refusal::PixelShader),
+        };
     }
+    let Some(value) = config.get(PIXEL_SHADERS).map_err(|_| Refusal::ShaderMap)? else { return Ok(None) };
+    let table = value.table().map_err(|_| Refusal::ShaderMap)?;
+    let Some(entry) = table.get(family).map_err(|_| Refusal::ShaderMap)? else { return Ok(None) };
+    let to = entry.text().map_err(|_| Refusal::ShaderMap)?;
+    Ok(Some(PixelShader { from: family, to }))
 }
 
 fn four_numbers(value: ConfigValue<'_>) -> Option<[f32; 4]> {
@@ -165,7 +178,8 @@ pub fn texture_for(ctx: &Context<'_>, config: Option<&ConfigTable<'_>>, slot: &C
 pub fn on_material_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(mut pass) = MaterialPass::at(ctx) else { return Flow::Continue };
     let Some(config) = pass.config() else { return Flow::Continue };
-    let replace = match pixel_shader(config) {
+    let Some(family) = pass.pixel_shader() else { return Flow::Continue };
+    let replace = match pixel_shader(config, family) {
         Ok(replace) => replace,
         Err(refusal) => {
             log::line(&[Text(refusal.text())]);
@@ -173,7 +187,7 @@ pub fn on_material_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
         }
     };
     if let Some(PixelShader { from, to }) = replace
-        && pass.pixel_shader() == Some(from)
+        && family == from
     {
         match names::intern(ctx.thread(), to) {
             Some(to) => pass.set_pixel_shader(to),

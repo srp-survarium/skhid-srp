@@ -1,5 +1,4 @@
-//! Patch 240: the ambient occlusion draws 0.69d's contact occlusion instead of
-//! 0.26g's screen-space programs (renderer-026g.md 5.6).
+//! Patch 240: select the game's SSAO or draw a map's baked shade (renderer-026g.md 5.6).
 //!
 //! 0.26g's two SSAO programs offset their samples in screen space and test
 //! them against the depth ratio: every flat surface seen at a slant occludes
@@ -13,14 +12,12 @@
 //! tile the same filters take out whole.
 //!
 //! The effect (effect_ssao_accumulation) compiles its two techniques a second
-//! time with the new program, as techniques 2 (8 samples, for quality 1) and 3
-//! (16, for 2 and 3), like patch 203's tiers. The pass then applies 2 or 3
-//! instead of 0 or 1 on a map whose environment's ao_radius is 0 or more: the
-//! program's radius in metres, and ao_saturation x 4 its exponent (0.69d's
-//! ssao_radius and ssao_intensity). A map with ao_radius below 0 keeps 0.26g's
-//! programs (on the 0.21 ports, the lighting pack's guarded copy of quality 1),
-//! which get the radius's magnitude: the per-map switch. Quality 0 runs no pass
-//! at all, as before. Patch 350's scenes take a third pair (4 and 5), both
+//! time with the contact programs, as techniques 2 (8 samples) and 3 (16).
+//! SSAO (quality 1) keeps 0.26g's technique 0 regardless of ao_radius, even
+//! on a baked map. Only qualities 2 and 3 can draw a bake. If they run the
+//! screen-space pass instead, they still take technique 3 for nonnegative
+//! radii and 0.26g's technique 1 otherwise. Quality 0 runs no pass.
+//! Patch 350's scenes take a third pair (4 and 5), both
 //! 0.11e's ssao_accumulation_hq (the hemisphere over the normal, occluders only
 //! within half the depth), which 0.11e's stage applies at quality 2 and 3, with
 //! the original weather's saturation and radius. At quality 1 0.11e draws its
@@ -29,6 +26,10 @@
 //! 2026-12-14: "shadow from the roof", "it moves with camera"); the hemisphere
 //! draws that corner by the radius in metres. Its light shaders decode 1.0 at
 //! 102/255 in the R8 target.
+//! Each spatial filter's compile appends technique 4: the draw of a frame
+//! whose map has baked occlusion (patch 446, baked_ao.rs). Such a frame draws
+//! no SSDO, no search and no temporal pass, with or without
+//! r_ssao_use_filtering; where the map's bake is not whole it draws full light.
 //! Presentation only: nothing a match computes reads it.
 //!
 //! The stage's first pass (decode_position.ps into the half-resolution
@@ -48,12 +49,13 @@
 
 use core::ffi::CStr;
 
-use crate::vostok::effect_compile::{CompilerId, ROUNDS};
+use crate::baked_ao::Occlusion;
+use crate::vostok::effect_compile::{self, CompilerId, End, ROUNDS};
 use crate::vostok::render_stage::{self, StageSite};
-use crate::vostok::ssao::{self, CompileSite, Pass, Reader};
+use crate::vostok::ssao::{self, CompileSite, Filter, Pass, Reader};
 use crate::vostok::{self, Context, Flow, Lock, NoExit, Reg};
 
-/// Each extra compile appends one pair of techniques in quality order.
+/// Each extra compile appends one pair of techniques.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Pair {
     Contact,
@@ -137,12 +139,217 @@ pub fn on_compiled(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnCompiledExi
 // ---------------------------------------------------------------------------
 // The pass.
 
+/// The spatial technique compiled again with the baked occlusion's draw.
+const BAKED_TECHNIQUE: u32 = 4;
+
+fn baked_shader(filter: Filter) -> &'static CStr {
+    match filter {
+        Filter::Scalar => c"baked_ao_resolve",
+        Filter::Bent => c"baked_ao_resolve_bent",
+    }
+}
+
+// Each effect's extra round repeats only the spatial technique, for
+// the shader request and the build. No change to native indices 0..3.
+static FILTERS: Lock<effect_compile::Rounds<Filter>> = Lock::new(effect_compile::Rounds::new());
+
+fn repeat_filter(ctx: &mut Context<'_>, filter: Filter) -> bool {
+    let id = ssao::compiler_id(ctx, CompileSite::FilterEnd(filter));
+    if FILTERS.with(ctx.thread(), |rounds| rounds.end(id, filter)) == End::Return {
+        return false;
+    }
+    // Restore the two constants live on entry to technique 2.
+    ctx.set_reg(Reg::Esi, 0);
+    ctx.set_reg(Reg::Edi, 1);
+    true
+}
+
+/// Whether the compile at `site` is in the baked draw's round.
+fn baked_round(ctx: &Context<'_>, site: CompileSite) -> bool {
+    let id = ssao::compiler_id(ctx, site);
+    FILTERS.with(ctx.thread(), |rounds| rounds.twins(id)).is_some()
+}
+
+fn filter_name(ctx: &Context<'_>, filter: Filter) -> Flow<NoExit> {
+    if baked_round(ctx, CompileSite::FilterBegin(filter)) {
+        ssao::set_filter_shader(ctx, filter, baked_shader(filter));
+    }
+    Flow::Continue
+}
+
+/// The baked occlusion's program reads the surface's normal too.
+fn filter_textures(ctx: &Context<'_>, filter: Filter) -> Flow<NoExit> {
+    if baked_round(ctx, CompileSite::FilterTextures(filter)) {
+        ssao::bind_normal(ctx, filter);
+    }
+    Flow::Continue
+}
+
+pub fn on_textures_scalar(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    filter_textures(ctx, Filter::Scalar)
+}
+
+pub fn on_textures_bent(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    filter_textures(ctx, Filter::Bent)
+}
+
+pub fn on_begin_scalar(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    filter_name(ctx, Filter::Scalar)
+}
+
+pub fn on_temporal_scalar(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnTemporalScalarExit> {
+    if baked_round(ctx, CompileSite::FilterTemporal(Filter::Scalar)) {
+        Flow::Exit(vostok::AoContactOnTemporalScalarExit::Done)
+    } else {
+        Flow::Continue
+    }
+}
+
+pub fn on_end_scalar(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnEndScalarExit> {
+    if repeat_filter(ctx, Filter::Scalar) {
+        Flow::Exit(vostok::AoContactOnEndScalarExit::Again)
+    } else {
+        Flow::Continue
+    }
+}
+
+pub fn on_begin_bent(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    filter_name(ctx, Filter::Bent)
+}
+
+pub fn on_temporal_bent(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnTemporalBentExit> {
+    if baked_round(ctx, CompileSite::FilterTemporal(Filter::Bent)) {
+        Flow::Exit(vostok::AoContactOnTemporalBentExit::Done)
+    } else {
+        Flow::Continue
+    }
+}
+
+pub fn on_end_bent(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnEndBentExit> {
+    if repeat_filter(ctx, Filter::Bent) {
+        Flow::Exit(vostok::AoContactOnEndBentExit::Again)
+    } else {
+        Flow::Continue
+    }
+}
+
+// The render thread selects one path per execute. A baked draw leaves the temporal history untouched. The first draw that would
+// read it instead runs the native spatial filter and primes history.
+// Preserve this obligation through any intervening spatial-only draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Frame {
+    Native,
+    /// A baked map's, its occlusion or full light where that is absent.
+    Baked,
+    AwaitTemporal,
+    Prime,
+}
+
+impl Frame {
+    fn next(self, baked: bool, temporal: bool) -> Self {
+        match (self, baked, temporal) {
+            (_, true, _) => Self::Baked,
+            (Self::Baked | Self::AwaitTemporal, false, true) => Self::Prime,
+            (Self::Baked | Self::AwaitTemporal, false, false) => Self::AwaitTemporal,
+            (Self::Native | Self::Prime, false, _) => Self::Native,
+        }
+    }
+}
+
+static FRAME: Lock<Frame> = Lock::new(Frame::Native);
+
+/// The window's targets were made again (render_size.rs): the history
+/// targets are new and hold nothing. The first native draw that would read
+/// them primes them, as after a baked draw.
+pub(crate) fn targets_replaced(thread: &vostok::Thread) {
+    FRAME.with(thread, |frame| *frame = Frame::AwaitTemporal);
+}
+
+fn frame(ctx: &Context<'_>) -> Frame {
+    FRAME.with(ctx.thread(), |frame| *frame)
+}
+
+fn baked(ctx: &Context<'_>) -> bool {
+    frame(ctx) == Frame::Baked
+}
+
+/// `ssao.history`: after the stage's draws.
+pub fn on_history(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnHistoryExit> {
+    match frame(ctx) {
+        Frame::Prime => Flow::Exit(vostok::AoContactOnHistoryExit::Copy),
+        Frame::Baked => {
+            crate::baked_ao::drawn(ctx);
+            Flow::Continue
+        }
+        Frame::Native | Frame::AwaitTemporal => Flow::Continue,
+    }
+}
+
+/// `ssao.directional`, reached in a frame with SSDO: the baked draw writes
+/// the direction itself.
+pub fn on_directional(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnDirectionalExit> {
+    if baked(ctx) {
+        Flow::Exit(vostok::AoContactOnDirectionalExit::End)
+    } else {
+        Flow::Continue
+    }
+}
+
+/// `ssao.search`: a baked frame looks for nothing in the depth.
+pub fn on_search(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnSearchExit> {
+    if baked(ctx) {
+        Flow::Exit(vostok::AoContactOnSearchExit::Done)
+    } else {
+        Flow::Continue
+    }
+}
+
+/// `ssao.filtering`: a baked frame's draw is the spatial filter's technique,
+/// whatever r_ssao_use_filtering says of the search's filters.
+pub fn on_filtering(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnFilteringExit> {
+    if baked(ctx) {
+        Flow::Exit(vostok::AoContactOnFilteringExit::Filter)
+    } else {
+        Flow::Continue
+    }
+}
+
+/// `ssao.filter_applied`: the baked draw's program is bound; it gets its
+/// grids and constants.
+pub fn on_filter_applied(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if baked(ctx) {
+        crate::baked_ao::shade(ctx);
+    }
+    Flow::Continue
+}
+
+pub fn on_spatial(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnSpatialExit> {
+    if !baked(ctx) {
+        return Flow::Continue;
+    }
+    ssao::set_technique(ctx, BAKED_TECHNIQUE);
+    Flow::Exit(vostok::AoContactOnSpatialExit::Apply)
+}
+
 /// `ssao.decode_position`: the stage's first pass, drawn only for a frame
 /// with a pass that has its target bound. Every SSAO technique counts: the
 /// one the frame applies is chosen after this.
 pub fn on_decode_position(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnDecodePositionExit> {
-    let read = ssao::reads_half_position(ctx, Reader::Ssao)
-        || (ssao::ssdo_drawn() && ssao::reads_half_position(ctx, Reader::Ssdo));
+    let scene = render_stage::drawn_scene(ctx, StageSite::SsaoDecode);
+    let alpha = crate::v011w_render::uses_alpha_lighting(ctx, scene);
+    let ours = crate::baked_ao::frame(ctx, scene, alpha) != Occlusion::Game;
+    let temporal = ssao::temporal(ctx);
+    let frame = FRAME.with(ctx.thread(), |current| {
+        *current = current.next(ours, temporal);
+        *current
+    });
+    if matches!(frame, Frame::Baked | Frame::Prime) {
+        ssao::spatial_only(ctx);
+    }
+    // A baked frame's one program reads the full-resolution depth.
+    let read = !ours
+        && (ssao::reads_half_position(ctx, Reader::Ssao)
+            || (ssao::ssdo_drawn() && ssao::reads_half_position(ctx, Reader::Ssdo)));
     if read {
         Flow::Continue
     } else {
@@ -166,7 +373,7 @@ pub fn on_clear_full(ctx: &mut Context<'_>) -> Flow<NoExit> {
 fn technique(stock: u32, radius: f32, alpha: bool) -> u32 {
     if alpha {
         Pair::V011w.technique(stock)
-    } else if radius >= 0.0 {
+    } else if stock == 1 && radius >= 0.0 {
         Pair::Contact.technique(stock)
     } else {
         stock
@@ -175,8 +382,7 @@ fn technique(stock: u32, radius: f32, alpha: bool) -> u32 {
 
 pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let (stock, radius) = ssao::technique_at(ctx);
-    let selected = technique(stock, radius, alpha(ctx, StageSite::SsaoTechnique));
-    ssao::set_technique(ctx, selected);
+    ssao::set_technique(ctx, technique(stock, radius, alpha(ctx, StageSite::SsaoTechnique)));
     Flow::Continue
 }
 
@@ -211,14 +417,35 @@ mod tests {
     }
 
     #[test]
-    fn only_alpha_scenes_take_the_last_pair() {
-        for stock in [0, 1] {
-            assert_eq!(technique(stock, 1.5, true), stock + 4);
-            assert_eq!(technique(stock, 1.5, false), stock + 2);
-            assert_eq!(technique(stock, 0.0, false), stock + 2);
-            assert_eq!(technique(stock, -0.5, false), stock);
-            assert_eq!(technique(stock, f32::NAN, false), stock);
+    fn rebuild_history_once_before_returning_to_temporal_ao() {
+        let start = Frame::Native;
+        assert_eq!(start.next(false, true), start);
+        let on = start.next(true, true);
+        assert_eq!(on, Frame::Baked);
+        assert_eq!(on.next(true, true), on);
+        assert_eq!(on.next(false, true), Frame::Prime);
+        let waiting = on.next(false, false);
+        assert_eq!(waiting.next(false, false), waiting);
+        assert_eq!(waiting.next(false, true), Frame::Prime);
+        assert_eq!(Frame::Prime.next(false, true), start);
+        assert_eq!(Frame::Prime.next(true, true), on);
+    }
+
+    #[test]
+    fn ssao_keeps_the_games_hemisphere_for_every_radius() {
+        for radius in [1.5, 0.0, -0.5, f32::NAN] {
+            assert_eq!(technique(0, radius, false), 0);
+            assert_eq!(technique(0, radius, true), 4);
+            assert_eq!(technique(1, radius, true), 5);
         }
+    }
+
+    #[test]
+    fn higher_settings_keep_the_per_map_switch_when_drawing_from_the_screen() {
+        assert_eq!(technique(1, 1.5, false), 3);
+        assert_eq!(technique(1, 0.0, false), 3);
+        assert_eq!(technique(1, -0.5, false), 1);
+        assert_eq!(technique(1, f32::NAN, false), 1);
     }
 
     #[test]

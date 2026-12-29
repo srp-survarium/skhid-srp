@@ -96,6 +96,10 @@ impl WeaponId {
     pub(in crate::vostok) fn of(weapon: raw::Weapon) -> WeaponId {
         WeaponId(weapon.address())
     }
+
+    pub(in crate::vostok) fn address(self) -> u32 {
+        self.0
+    }
 }
 
 /// A part's models: the one it shows, and the one it shows in its place

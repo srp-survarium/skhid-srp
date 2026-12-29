@@ -379,8 +379,13 @@ fn droppable(
         // and the variants, `super::scopes`), whatever a drop table says.
         .filter(move |item| item.category == category && category != SCOPE_CATEGORY)
         .filter_map(|item| item_params(item.dict_id))
-        // [srp] Nor ammunition: every round is every account's (`docs/notes/ammo.md`).
-        .filter(|params| params.drop_weight > 0 && !super::rounds::is_ammo(params.dict_id))
+        .filter(|params| can_drop(params))
+}
+
+/// Whether a match can drop the item of `params`: it has a drop weight, and is no ammunition [srp]
+/// (every round is every account's, `docs/notes/ammo.md`).
+pub(super) fn can_drop(params: &ItemParams) -> bool {
+    params.drop_weight > 0 && !super::rounds::is_ammo(params.dict_id)
 }
 
 /// What a roll that picked `params` gives, at a rarity from the table
@@ -978,7 +983,7 @@ mod tests {
     }
 
     /// The STK2 outfits' 14 items on game data with their packs
-    /// (`SRP_GAME_DATA`: `release/build-content`'s server-game-data.db with
+    /// (`SRP_GAME_DATA`: `release/build`'s server-game-data.db with
     /// stk2-bandit, stk2-novice and stk2-loner): no faction, sold by seller 0
     /// at no rank at its own price, as the Novice's knit cap (the owner,
     /// 2026-10-31), and dropped: each at the
@@ -1040,7 +1045,7 @@ mod tests {
     }
 
     /// decals-069d's three badges on game data with the pack
-    /// (`SRP_GAME_DATA`: `release/build-content`'s server-game-data.db with
+    /// (`SRP_GAME_DATA`: `release/build`'s server-game-data.db with
     /// decals-069d@2): sold for 50,000 silver by seller 0 at no rank (the
     /// owner, 2026-11-08), and no table drops them. It makes that data the
     /// process's: run it alone.

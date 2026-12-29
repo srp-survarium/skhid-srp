@@ -1,0 +1,153 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 05.12.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+//	A forward surface lit by an environment probe: its diffuse cube along the
+//	normal and its specular cube along the reflection (two mips blended), fogged
+
+#include "common.h"
+#include "atmospheric_scattering_common.h"
+#include "fog_common.h"
+#include "material.h"
+#include "gbuffer.h"
+#include "psf_normal.h"
+#include "gamma_correction.h"
+#include "vertex_input.h"
+#include "light_accumulator.h"
+#include "brdf.h"
+#include "psf_alpha_test.h"
+#include "psf_tc_modifiers.h"
+#include "forward_material_fixes.h"
+
+float4		probe_parameters0;
+float4		probe_parameters1;		// x - diffuse scale, y - specular scale, z - mip count
+float4		probe_parameters2;
+float4		probe_parameters3;
+float4x4	world_to_outer_probe;
+int			probe_geometry_type;
+
+float 	  	solid_transparency;
+
+Texture2D	t_rayleigh_scattering;
+TextureCube	t_probe_cubemap;
+TextureCube	t_probe_cubemap_diffuse;
+
+//	the probes' RGBM: the colour squared over its alpha squared, a quarter of it
+float3 rgbm( float4 c )
+{
+	c			*= c;
+	return		c.xyz/c.w;
+}
+
+float3 sample_probe( float3 direction, float mip_level )
+{
+	return	rgbm( t_probe_cubemap.SampleLevel( s_base, direction, mip_level ) )*0.25f;
+}
+
+float3 sample_probe_diffuse( float3 direction )
+{
+	return	rgbm( t_probe_cubemap_diffuse.SampleLevel( s_material1, direction, 0 ) )*0.25f;
+}
+
+float4 	main			(in vertex_output_struct input): SV_TARGET0
+{
+	material_parameters parameters = get_material_parameters(input);
+	fill_material_parameters(parameters);
+
+#if CONFIG_SEQUENCE
+	parameters.tc				= psf_calculate_sequence_tc( parameters.tc, sequence_parameters.x, sequence_parameters.y, 0,
+									sequence_parameters.w * scene_time, sequence_parameters.z );
+#endif // #if CONFIG_SEQUENCE
+
+	float2 		tc				= 	parameters.tc;
+	float3x3	tangent_trans	= 	parameters.tangent_to_viewspace;
+
+	float3 view_normal;
+	if( CONFIG_TNORMAL)
+		view_normal				= 	normalize( mul( tangent_trans, psf_tnormal( t_normal, tc ) ) );
+	else
+		view_normal				= 	parameters.normal;
+
+	float3	normal				= normalize( mul( (float3x3)m_V2W, view_normal ) );
+	float3	view_direction		= normalize( eye_position - parameters.world_position );
+	float3	reflection			= -reflect( view_direction, normal );
+	float3	light_direction		= normalize( reflection );
+	float	light_dot_normal	= saturate( dot( light_direction, normal ) );
+	float	view_dot_normal		= dot( view_direction, normal );
+	float3	halfway_direction	= normalize( light_direction + view_direction );
+	float	view_dot_halfway	= dot( view_direction, halfway_direction );
+	float	view_dot_halfway_plus	= max( view_dot_halfway, 0.f );
+	float	specular_denominator	= 4.f*max( view_dot_halfway, 0.00001f );
+
+	float4 	diffuse_color;
+	if( CONFIG_TDIFFUSE)
+		diffuse_color			= 	t_base.Sample( s_base, tc);
+	else
+		diffuse_color			= 	float4( solid_color_specular.xyz, 1.f );
+
+	float 	transparency 		=	solid_transparency;
+	if( CONFIG_TTRANSPARENCY)
+		transparency 			*= 	t_transparency.Sample( s_linear, tc ).a;
+
+	float 	smoothness			= 	specular_fresnel_roughness_parameters.z;
+	if( CONFIG_TROUGHNESS)
+		smoothness				+=	specular_fresnel_roughness_parameters.w*t_roughness.Sample( s_linear, tc ).x;
+	float 	surface_roughness	=	1.f - smoothness;
+
+	float 	fresnel_at_0_degree	=	specular_fresnel_roughness_parameters.x;
+	if( CONFIG_TFRESNEL)
+		fresnel_at_0_degree		+=	specular_fresnel_roughness_parameters.y*t_fresnel.Sample( s_linear, tc ).x;
+
+	//	the mirror direction puts the halfway vector on the normal: the Beckmann distribution is its
+	//	normalisation
+	float	specular_power		= 255.f*(1.f - surface_roughness);
+	float	roughness			= pow( ABS_TO_REMOVE_WARNING( 2.f/(specular_power + 2.f) - 0.00778f ), 0.48f );
+	float	normalized_distribution_function	= 1.f/(square( roughness )*pi);
+
+	float	fresnel_factor		= fresnel_at_0_degree + (1.f - fresnel_at_0_degree)*pow( 1.f - view_dot_halfway_plus, 5.f );
+	float	specular			=
+		light_dot_normal > 0.f
+		?
+			normalized_distribution_function*(light_dot_normal*fresnel_factor)/
+			(
+				specular_denominator*ABS_TO_REMOVE_WARNING( light_dot_normal*view_dot_normal )
+			)
+		:
+			0.f;
+	float	specular_factor		= min( fresnel_factor*saturate( specular ), 100.f );
+	if ( dot( reflection, normal ) < 0.f )
+		specular_factor			= 1.f;
+
+	float	mip					= (surface_roughness*saturate( view_dot_normal ))*probe_parameters1.z;
+	float3	upper				= sample_probe( reflection, trunc( mip + 1.f ) );
+	float3	lower				= sample_probe( reflection, trunc( mip ) );
+	float3	specular_lighting	= lerp( lower*specular_factor, specular_factor*upper, frac( mip ) );
+	float	clamped_roughness	= saturate( surface_roughness );
+	specular_lighting			= lerp( specular_lighting, 0.f, clamped_roughness*(clamped_roughness*clamped_roughness) );
+	specular_lighting			= probe_parameters1.y*specular_lighting;
+	specular_lighting			= min( specular_lighting, 4.f );
+	specular_lighting			= specular_lighting*convert_to_linear_space( specular_color_parameter );
+
+	float3	diffuse_lighting	= sample_probe_diffuse( normal );
+	diffuse_lighting			= probe_parameters1.x*diffuse_lighting;
+	diffuse_lighting			= min( diffuse_lighting, 10.f );
+	diffuse_lighting			= diffuse_lighting*(1.f - fresnel_factor);
+
+	float3	final_color			= diffuse_color.rgb*diffuse_lighting*diffuse_color.a + specular_lighting;
+
+	float soft_edge				= 1.f;
+	if ( CONFIG_USE_SOFT_EDGES)
+	{
+		float pixel_depth		= parameters.world_view_position.z;
+		float frame_depth		= gbuffer_read_frame_depth( input.homogeneous_position.xy/screen_res.xy );
+		soft_edge				= saturate( (frame_depth - pixel_depth)*4.f );
+	}
+
+	float4 fog					= calculate_fog( parameters.world_position - eye_position, to_sun_direction, t_rayleigh_scattering );
+	final_color					= lerp( final_color, fog.rgb, fog.a );
+
+	float alpha					= soft_edge*saturate( parameters.color.a );
+	alpha						*= 1.f - fog.a;
+	return float4( final_color, transparency*alpha );
+}

@@ -8,7 +8,7 @@ part: srp's survarium::v026g::retired_items makes an owned one that form) leaves
 (its dictionary row's cfg_name), its dictionary row, its items_compatibility rows, its lobby icon and
 its row of the server's items. Every other operation and file stays byte for byte (its models, clips,
 sounds and textures too, which other items draw). Players keep the config the earlier version added
-(release/build-content lists it as left), which nothing names. Writes <packs>/weapons-069-<m> (refused
+(release/build lists it as left), which nothing names. Writes <packs>/weapons-069-<m> (refused
 if it is there; the files hard links) and prints its pack.json sha256 for release/content.tsv.
 """
 import argparse

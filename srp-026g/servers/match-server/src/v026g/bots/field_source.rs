@@ -21,11 +21,24 @@
 //! would cut hundreds of regions round places where nothing is. [`Hazards::zones_of`](super::hazards::Hazards::zones_of)
 //! leaves them out; the board holds the few that are charging, damaging or waiting.
 
-use mapdata::{Anomaly, MapData, Shape};
+use mapdata::{Anomaly, MapData, Rotation, Shape, ShapeKind, Vec3};
+use srp_validate::world::FirePoolWire;
 
 use super::anomalies::Anomalies;
 use super::live_zones::{FieldId, FieldKind, FieldPhase, WorldField};
 use super::zone_cost::ZoneHit;
+
+/// First `FieldId` reserved for `FLM1` fire pools (disjoint from map anomaly core indices `0..87`).
+pub(super) const FIRE_POOL_ID_BASE: u32 = 0x10000;
+
+/// Extra clearance radius added around a burning napalm pool so bots detour cleanly, metres.
+const FIRE_POOL_MARGIN_M: f32 = 0.35;
+
+/// Vertical half-height of a napalm pool hazard cylinder, metres (`|feet_y - pos.y| <= 1.15`).
+const FIRE_POOL_HALF_HEIGHT_M: f32 = 1.15;
+
+/// Raw pre-isolation fire DPS of an active `FLM1` pool (`0.055` every `250 ms`).
+const FIRE_POOL_DPS: f32 = 0.22;
 
 /// The energy thresholds of a timed core's states, highest first.
 const CHARGING: i32 = 3000;
@@ -107,4 +120,33 @@ pub(super) fn live_only(map: &MapData, zone: &str) -> bool {
     map.anomalies
         .iter()
         .any(|a| a.zones.iter().any(|z| z == zone) && timed(a))
+}
+
+/// Active `FLM1` napalm ground pools at match time `now_ms`, turned into live hazard fields.
+pub(super) fn fire_pools(
+    pools: impl IntoIterator<Item = FirePoolWire>,
+    now_ms: u32,
+) -> Vec<WorldField> {
+    pools
+        .into_iter()
+        .enumerate()
+        .filter(|(_, pool)| pool.end_ms() > now_ms)
+        .map(|(idx, pool)| {
+            let radius = pool.radius_m() + FIRE_POOL_MARGIN_M;
+            WorldField {
+                id: FieldId(FIRE_POOL_ID_BASE + idx as u32),
+                kind: FieldKind::FirePool,
+                shape: Shape {
+                    kind: ShapeKind::Cylinder,
+                    center: Vec3::from_array(pool.pos()),
+                    rotation: Rotation::IDENTITY,
+                    half: Vec3::new(radius, FIRE_POOL_HALF_HEIGHT_M, radius),
+                },
+                phase: FieldPhase::Damaging {
+                    until: Some(pool.end_ms()),
+                },
+                hit: ZoneHit::fire_pool(FIRE_POOL_DPS),
+            }
+        })
+        .collect()
 }

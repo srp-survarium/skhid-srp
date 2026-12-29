@@ -137,8 +137,9 @@ macro_rules! setting {
 
 setting! {
     /// `r_antialiasing_method` (render options +F0h): stage_postprocess::execute
-    /// runs FXAA at 1 and temporal AA at 2 (0x1B22F1).
-    AntiAliasing { Off = 0 "off", Fxaa = 1 "fxaa", Taa = 2 "2xtaa" }
+    /// runs FXAA at 1 and temporal AA at 2 (0x1B22F1); client patch 439 adds
+    /// SMAA 1x at 3 and SMAA T2x at 4.
+    AntiAliasing { Off = 0 "off", Fxaa = 1 "fxaa", Taa = 2 "2xtaa", Smaa = 3 "smaa", SmaaT2x = 4 "smaa_t2x" }
 }
 
 setting! {
@@ -852,7 +853,7 @@ mod tests {
         refused("renderer 2", set(BODY + 3, 2));
         refused("preset 11", set(BODY + 4, MAX_PRESET + 1));
         // a setting outside its set (FFh is unknown)
-        refused("anti-aliasing 3", set(BODY + 9, 3));
+        refused("anti-aliasing 5", set(BODY + 9, 5));
         refused("decorations 3", set(BODY + 14, 3));
         assert!(Carrier::parse(&set(BODY + 14, 0xFF)).is_some());
         // half a resolution

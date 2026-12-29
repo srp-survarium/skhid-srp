@@ -246,7 +246,7 @@ pub(crate) fn own_trap_route_checked(
         bot.features.traps.refusing.retain(|r| !r.is_to(route.end()));
         return OwnTrapRoute::Keep(route);
     }
-    let out = step_out(&field, feet, |to| tactics.clear_step_for(feet, to, now, bot.side, objective), &tactics.world.grid);
+    let out = step_out(&field, feet, |to| tactics.clear_step_for(feet, to, now, bot.map_side, objective), &tactics.world.grid);
     // [bot traps] (a) A way ending where no way may ever end, inside an own trap's inside floor ([`goal_in_disc`]): cut short
     // where it is [`CUT_SHORT_M`] from the trap ([`cut_short`]), as near the goal as the rule lets a way end (a carrier puts its
     // battery in from 2 m, `plays/collect.rs`), if the cut way keeps the clearance; else the goal itself is refused, for the plays

@@ -4,9 +4,9 @@
 //! instance positions) and has no collision object: it is not in the bullet
 //! mesh (`mapdata::sight`), which is all the bots' sight and the bullets
 //! know. A line through 1.0-1.8 m grass is clear for a bot, and a player
-//! cannot switch grass off. The client draws a patch (16 m) only within
-//! 100 m of the camera (`grass_world::process_culling`, the constant at
-//! 0xa2da30), so beyond [`DRAW_M`] no grass hides anyone.
+//! cannot switch grass off. How far off the client draws it is a setting
+//! of his ("Distance detail": everywhere at Maximum, which new profiles have,
+//! to 150 m at High and 100 m at Normal), so it counts at every distance.
 //!
 //! `bot-grass.json`, made from the game's data by
 //! `scripts/foliage-volumes/foliage_volumes.py --grass`, lists per level
@@ -17,7 +17,10 @@
 //! lower than the blades, each counted by the share of the cell the clumps
 //! cover. Like the bushes the file is private data read from the mapdata
 //! folder (`SRP_BOT_GRASS` names another file; empty or `off`: none);
-//! without it no grass hides anyone.
+//! without it no grass hides anyone. A level with no such grass is listed as
+//! empty, so a level the file leaves out is a mistake of the file: its bots see
+//! through the grass, and the log says so as an error. A release's file is
+//! checked before it ships (`foliage_volumes.py --grass --check`).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -25,26 +28,19 @@ use std::path::Path;
 use mapdata::Vec3;
 use serde::Deserialize;
 
-pub(crate) use super::foliage::Source;
+pub(crate) use super::leaves::Source;
 
 /// The file's name in the mapdata folder (`SRP_MAPDATA_DIR`), read when
 /// `SRP_BOT_GRASS` is unset.
 pub const DEFAULT_FILE: &str = "bot-grass.json";
-
-/// How far from the eye, metres, the client still draws grass.
-const DRAW_M: f32 = 100.0;
-
-/// A chest over the feet of a body that stands is [`super::foliage::CHEST_M`];
-/// of a crouched one, metres (the aim point's chest, `aimpoint::Part`).
-pub(super) const CROUCHED_CHEST_M: f32 = 0.72;
 
 /// How much of a cell's square the clumps in it cover, each: a clump is
 /// 0.4-0.9 m wide, so about a third of the square metre. A GUESS: nothing
 /// in the game's data says how thick a blade stands.
 const COVER_PER_CLUMP: f32 = 0.35;
 
-/// How far apart, metres, a line is sampled: half a cell.
-const STEP_M: f32 = 0.5;
+/// How far apart, metres, a line is sampled: a quarter of a cell.
+const STEP_M: f32 = 0.25;
 
 /// Margin below a cell's recorded ground height, metres, to absorb small
 /// terrain-slope dips within a 1 m cell while excluding underground rooms
@@ -78,7 +74,11 @@ struct Patch {
 /// One level's grass cells ([module](self)).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Grass {
-    cells: HashMap<(i32, i32), Patch>,
+    /// The first cell, x and z, and how many cells there are each way.
+    low: (i32, i32),
+    wide: (i32, i32),
+    /// Every cell between, by x, then z.
+    cells: Vec<Option<Patch>>,
 }
 
 impl Grass {
@@ -94,73 +94,84 @@ impl Grass {
         project.split('/').next().unwrap_or(project)
     }
 
-    /// `project`'s grass in `text` (the file); a level the file does not
-    /// list has none.
-    fn parse(text: &str, project: &str) -> Result<Self, String> {
+    /// `project`'s grass in `text` (the file); none when the file does not list its level.
+    fn parse(text: &str, project: &str) -> Result<Option<Self>, String> {
         let mut file: File = serde_json::from_str(text).map_err(|error| error.to_string())?;
         if file.version != 1 {
             return Err(format!("version {} (this reads 1)", file.version));
         }
-        let cells = file
-            .levels
-            .remove(Self::level_of(project))
-            .map_or_else(Vec::new, |level| level.cells);
-        Ok(Self::of(cells))
+        Ok(file.levels.remove(Self::level_of(project)).map(|listed| Self::of(listed.cells)))
     }
 
-    /// `project`'s grass in the file at `path`.
+    /// `project`'s grass in the file at `path`; an error in the log, and no grass, when the file does not list its level: the
+    /// match goes on.
     pub(crate) fn load(path: &Path, project: &str) -> Result<Self, String> {
         let text = std::fs::read_to_string(path)
             .map_err(|error| format!("{}: {error}", path.display()))?;
-        Self::parse(&text, project).map_err(|error| format!("{}: {error}", path.display()))
+        let listed = Self::parse(&text, project).map_err(|error| format!("{}: {error}", path.display()))?;
+        Ok(listed.unwrap_or_else(|| {
+            log::error!(
+                "{} does not list {}, the level of {project}: its bots see through the grass (scripts/foliage-volumes)",
+                path.display(),
+                Self::level_of(project)
+            );
+            Self::default()
+        }))
     }
 
-    fn of(cells: Vec<(i32, i32, f32, u32, u32)>) -> Self {
-        Self {
-            cells: cells
-                .into_iter()
-                .map(|(x, z, ground, height_cm, clumps)| {
-                    let patch = Patch {
-                        ground,
-                        top: ground + height_cm as f32 / 100.0,
-                        cover: (clumps as f32 * COVER_PER_CLUMP).min(1.0),
-                    };
-                    ((x, z), patch)
-                })
-                .collect(),
+    fn of(listed: Vec<(i32, i32, f32, u32, u32)>) -> Self {
+        let bounds = |of: fn(&(i32, i32, f32, u32, u32)) -> i32| {
+            let low = listed.iter().map(of).min().unwrap_or(0);
+            (low, listed.iter().map(of).max().map_or(0, |high| high - low + 1))
+        };
+        let ((x, across), (z, along)) = (bounds(|cell| cell.0), bounds(|cell| cell.1));
+        let mut grass = Self { low: (x, z), wide: (across, along), cells: vec![None; across as usize * along as usize] };
+        for (x, z, ground, height_cm, clumps) in listed {
+            let patch = Patch {
+                ground,
+                top: ground + height_cm as f32 / 100.0,
+                cover: (clumps as f32 * COVER_PER_CLUMP).min(1.0),
+            };
+            let at = grass.index(x, z).expect("the bounds are of these cells");
+            grass.cells[at] = Some(patch);
         }
+        grass
+    }
+
+    /// Where the cell (x, z) lies in `cells`; none outside.
+    fn index(&self, x: i32, z: i32) -> Option<usize> {
+        let (x, z) = (x - self.low.0, z - self.low.1);
+        ((0..self.wide.0).contains(&x) && (0..self.wide.1).contains(&z)).then(|| x as usize * self.wide.1 as usize + z as usize)
     }
 
     #[cfg(test)]
     fn is_empty(&self) -> bool {
-        self.cells.is_empty()
+        self.len() == 0
     }
 
     #[cfg(test)]
     fn len(&self) -> usize {
-        self.cells.len()
+        self.cells.iter().flatten().count()
     }
 
-    /// The metres of the line `from`-`to` hidden in grass, the part within
-    /// [`DRAW_M`] of `from`: each sample (every [`STEP_M`]) between its cell's
-    /// ground (within [`GROUND_SLACK_M`]) and blade tops counts its step times
+    /// The metres of the line `from`-`to` hidden in grass: each sample (every
+    /// [`STEP_M`]) between its cell's ground (within [`GROUND_SLACK_M`]) and blade tops counts its step times
     /// the cell's cover.
     pub(super) fn metres(&self, from: Vec3, to: Vec3) -> f32 {
         if self.cells.is_empty() {
             return 0.0;
         }
-        let length = (to - from).length().min(DRAW_M);
+        let length = (to - from).length();
         let steps = (length / STEP_M).ceil() as u32;
         if steps == 0 {
             return 0.0;
         }
         let step = length / steps as f32;
-        let along = (to - from) * (1.0 / (to - from).length());
+        let along = (to - from) * (1.0 / length);
         let mut metres = 0.0;
         for k in 0..steps {
             let at = from + along * ((k as f32 + 0.5) * step);
-            let cell = (at.x.floor() as i32, at.z.floor() as i32);
-            if let Some(patch) = self.cells.get(&cell)
+            if let Some(patch) = self.index(at.x.floor() as i32, at.z.floor() as i32).and_then(|cell| self.cells[cell])
                 && at.y >= patch.ground - GROUND_SLACK_M
                 && at.y < patch.top
             {
@@ -168,29 +179,6 @@ impl Grass {
             }
         }
         metres
-    }
-}
-
-/// The bench's count of the sights that began ([`crate::v026g::bots::think::remember`]) and
-/// the metres of grass on their lines.
-#[cfg(test)]
-pub(super) mod through {
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    /// Sights begun with the setting on, those through half a metre of
-    /// grass or more, the grass metres of all, in millimetres, and the
-    /// delay the grass added to them, ms.
-    static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
-
-    pub(crate) fn count(metres: f32, added_ms: u32) {
-        COUNTS[0].fetch_add(1, Ordering::Relaxed);
-        COUNTS[1].fetch_add(u64::from(metres >= 0.5), Ordering::Relaxed);
-        COUNTS[2].fetch_add((metres * 1000.0) as u64, Ordering::Relaxed);
-        COUNTS[3].fetch_add(u64::from(added_ms), Ordering::Relaxed);
-    }
-
-    pub(crate) fn counts() -> [u64; 4] {
-        std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
 
@@ -206,7 +194,7 @@ mod tests {
         "level_03":{"cells":[]}}}"#;
 
     fn grass() -> Grass {
-        Grass::parse(FILE, "level_01/rain_3").unwrap()
+        Grass::parse(FILE, "level_01/rain_3").unwrap().unwrap()
     }
 
     /// A line inside the blades counts the metres of the cells it runs
@@ -253,28 +241,28 @@ mod tests {
             r#"{"version":1,"levels":{"level_01":{"cells":[[10,0,1.0,90,3],[11,0,1.0,90,3]]}}}"#,
             "level_01/day_2",
         )
+        .unwrap()
         .unwrap();
         let eye = Vec3::new(0.0, 2.6, 0.5);
         let feet = Vec3::new(12.0, 1.0, 0.5);
-        let crouched = g.metres(eye, feet + Vec3::new(0.0, CROUCHED_CHEST_M, 0.0));
+        let crouched = g.metres(eye, feet + Vec3::new(0.0, 0.72, 0.0));
         let standing = g.metres(
             eye,
-            feet + Vec3::new(0.0, super::super::foliage::CHEST_M, 0.0),
+            feet + Vec3::new(0.0, super::super::leaves::CHEST_M, 0.0),
         );
         assert!(crouched > 0.9, "{crouched}");
         assert!(standing < crouched, "{standing} {crouched}");
     }
 
-    /// Nothing farther than the client draws hides anyone.
+    /// Grass hides at every distance: how far off it is drawn is the player's own setting.
     #[test]
-    fn grass_beyond_the_draw_distance_hides_nobody() {
+    fn grass_far_from_the_eye_hides_as_well() {
         let g = grass();
-        // The eye 105 m west of the row: the 100 m the client draws end short of it.
-        let m = g.metres(Vec3::new(-95.0, 1.8, 0.5), Vec3::new(14.0, 1.8, 0.5));
-        assert_eq!(m, 0.0);
-        // 100 m east, looking back to the row's far end: the row lies 86-90 m out.
-        let m = g.metres(Vec3::new(100.0, 1.8, 0.5), Vec3::new(10.0, 1.8, 0.5));
-        assert!(m > 0.0, "{m}");
+        // The eye 105 m west of the row, and 100 m east of it.
+        for (eye, end) in [(-95.0, 14.0), (120.0, 10.0)] {
+            let m = g.metres(Vec3::new(eye, 1.8, 0.5), Vec3::new(end, 1.8, 0.5));
+            assert!((m - 2.7).abs() < 0.2, "{m}");
+        }
     }
 
     /// The file is the mapdata folder's `bot-grass.json` unless `SRP_BOT_GRASS` says otherwise.
@@ -299,13 +287,22 @@ mod tests {
         std::fs::remove_dir(&dir).unwrap();
     }
 
-    /// Weathers of a level share the grass; a level the file lacks, or no
+    /// Not listed is told apart from listed with no grass; a match on it still loads, with none.
+    #[test]
+    fn a_level_the_file_does_not_list_is_told_and_plays_without_grass() {
+        assert!(Grass::parse(FILE, "level_09/day_2").unwrap().is_none());
+        let path = std::env::temp_dir().join(format!("srp-grass-unlisted-{}.json", std::process::id()));
+        std::fs::write(&path, FILE).unwrap();
+        assert!(Grass::load(&path, "level_09/day_2").unwrap().is_empty());
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    /// Weathers of a level share the grass; a level listed with none, or no
     /// file, has none; the version is checked.
     #[test]
     fn the_level_is_read_whatever_the_weather() {
-        assert_eq!(Grass::parse(FILE, "level_01/day_2").unwrap().len(), 4);
-        assert!(Grass::parse(FILE, "level_03/day_2").unwrap().is_empty());
-        assert!(Grass::parse(FILE, "level_09/day_2").unwrap().is_empty());
+        assert_eq!(Grass::parse(FILE, "level_01/day_2").unwrap().unwrap().len(), 4);
+        assert!(Grass::parse(FILE, "level_03/day_2").unwrap().unwrap().is_empty());
         assert_eq!(
             Grass::none().metres(Vec3::new(0.0, 1.0, 0.0), Vec3::new(9.0, 1.0, 0.0)),
             0.0

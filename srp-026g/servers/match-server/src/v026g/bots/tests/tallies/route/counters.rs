@@ -187,6 +187,15 @@ pub(super) fn shots_heard() -> Box<dyn RouteTopic> {
     )
 }
 
+/// How often the bots asked how much of a man leaves hide (`Leaves::hidden`: at a think, of each man in a clear line and each spot
+/// watched), and the answers' time.
+pub(super) fn leaves_asks() -> Box<dyn RouteTopic> {
+    Delta::of(
+        || crate::v026g::bots::know::noticing::asks().to_vec(),
+        |d, line| line.ends.push(format!("leaves_asked {} leaves_asked_us {}", d[0], d[1] / 1_000)),
+    )
+}
+
 /// The holder's picks with the stand-sight rule on, those that kept spots seeing the stand, and
 /// those that fell back to the box rule (`guard_lead::stand_sight`).
 pub(super) fn holder_stand_sight() -> Box<dyn RouteTopic> {
@@ -887,34 +896,6 @@ pub(super) fn off_floor_goals() -> Box<dyn RouteTopic> {
     )
 }
 
-/// The sights begun, those through half a metre of bush or more, and the bush metres of all
-/// (`foliage::through`).
-pub(super) fn foliage() -> Box<dyn RouteTopic> {
-    Delta::of(
-        || super::super::foliage::through::counts().to_vec(),
-        |d, line| {
-            line.ends.push(format!(
-                "foliage_sights {} foliage_sights_through {} foliage_mm {} foliage_added_ms {}",
-                d[0], d[1], d[2], d[3]
-            ));
-        },
-    )
-}
-
-/// With `sense.grass_notice` on: the sights begun, those through half a metre of grass or more, the
-/// grass metres of all, and the delay the grass added (`grass::through`).
-pub(super) fn grass() -> Box<dyn RouteTopic> {
-    Delta::of(
-        || super::super::grass::through::counts().to_vec(),
-        |d, line| {
-            line.ends.push(format!(
-                "grass_sights {} grass_sights_through {} grass_mm {} grass_added_ms {}",
-                d[0], d[1], d[2], d[3]
-            ));
-        },
-    )
-}
-
 /// [no-way crossing] The crossings asked for a no-way a body's shut landings may make, found, taken, and ended
 /// (`crossing::past_shuts`).
 pub(super) fn past_shuts() -> Box<dyn RouteTopic> {
@@ -996,14 +977,14 @@ pub(super) fn held() -> Box<dyn RouteTopic> {
 /// [unstick.dead_links] The links the bots failed, told to the match, and the links shut for the match (failed twice,
 /// whichever bots; `dead_links::tally`); [unstick.link_made] the failing links a world showed made, and the shut ones opened;
 /// [ledge siblings] the parallel links shut with a shut one; [held link] the entries evicted at the list's cap and the failures
-/// dropped at a full list.
+/// dropped at a full list; the jumps slowed bodies gave up, not told to the match.
 pub(super) fn dead_links() -> Box<dyn RouteTopic> {
     Delta::of(
         || super::super::dead_links::tally::counts().to_vec(),
         |d, line| {
             line.ends.push(format!(
-                "dead_link_failures {} dead_links_shut {} dead_links_made {} dead_links_opened {} dead_links_kept_spent {} dead_links_proof_spent {} dead_links_siblings {} dead_links_cap_evictions {} dead_links_cap_drops {}",
-                d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8]
+                "dead_link_failures {} dead_links_shut {} dead_links_made {} dead_links_opened {} dead_links_kept_spent {} dead_links_proof_spent {} dead_links_siblings {} dead_links_cap_evictions {} dead_links_cap_drops {} dead_links_slowed {}",
+                d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8], d[9]
             ));
         },
     )

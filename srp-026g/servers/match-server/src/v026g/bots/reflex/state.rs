@@ -196,7 +196,7 @@ pub(super) struct ReflexSightsUp {
 /// The smokes: the throw under way, what this life threw, the aim at a target lost behind one. Part of [`Reflex`].
 #[derive(Clone, Debug, Default)]
 pub(super) struct ReflexSmoke {
-    /// The aim's last fresh look found its target behind smoke; the aim sprays at the last point seen now (each
+    /// The aim's last fresh look found its target behind smoke, or the senses lost him to leaves; the aim sprays at the last point seen now (each
     /// a note when it begins); the notes not yet taken.
     pub(super) smoke_lost: bool,
     pub(super) spraying: bool,
@@ -343,6 +343,8 @@ pub(super) struct ReflexGrenade {
     pub(super) spot_shooters: Vec<(Vec3, Place, u32)>,
     /// When the last grenade was let go.
     pub(super) last_throw: Option<u32>,
+    /// The place of the grenade let go since the last think, for the match's counts ([`Reflex::take_let_go`]).
+    pub(super) let_go_at: Option<Vec3>,
     /// [play 20] Throws made and given up since the last think, for the
     /// bot's notes ([`Reflex::take_throw_notes`]).
     pub(super) throw_notes: Vec<String>,
@@ -417,6 +419,11 @@ pub(super) struct ReflexGun {
     pub(super) journal: std::collections::VecDeque<Kept>,
     /// [Gap 3] [measure] What the worlds did to this life's ledger.
     pub(super) gun_reads: GunReads,
+    /// The pressure of its gun's mechanism as the last world showed it, until it pumps ([`Reflex::pump`]). `None`: no
+    /// mechanism, or none shown since its last stroke.
+    pub(super) pressure: Option<u8>,
+    /// Its last pump stroke ([`Reflex::pump`]).
+    pub(super) stroke: Option<super::gun::Stroke>,
 }
 
 /// [reload in cover] Where it reloads. Part of [`Reflex`].
@@ -506,6 +513,6 @@ pub(super) struct ReflexMoment {
     /// time).
     pub(super) last_tick: Option<u32>,
     pub(super) tick_ms: u32,
-    /// Whether the bot was carrying an objective on the latest tick (gates [`Reflex::empty_reload_sent`]).
-    pub(super) carrying: bool,
+    /// Whether what the bot carries filled its hands on the latest tick (gates [`Reflex::empty_reload_sent`]).
+    pub(super) hands_full: bool,
 }

@@ -14,8 +14,8 @@ import pathlib
 import re
 import sys
 
-DECISIONS = re.compile(r"^\s*(\S+ \d+v\d+): decisions ([0-9a-f]+) \((\d+) inputs, (\d+) notes\)", re.M)
-FINGERPRINT = re.compile(r"^\s*(\S+ \d+v\d+): fingerprint ([0-9a-f]+) \((\d+) ticks\)", re.M)
+DECISIONS = re.compile(r"^\s*(\S+ \d+(?:v\d+|ffa)): decisions ([0-9a-f]+) \((\d+) inputs, (\d+) notes\)", re.M)
+FINGERPRINT = re.compile(r"^\s*(\S+ \d+(?:v\d+|ffa)): fingerprint ([0-9a-f]+) \((\d+) ticks\)", re.M)
 
 
 def lines(log: pathlib.Path, pattern: re.Pattern) -> list[tuple]:

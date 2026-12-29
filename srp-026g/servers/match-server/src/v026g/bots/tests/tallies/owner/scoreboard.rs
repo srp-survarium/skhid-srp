@@ -127,7 +127,7 @@ impl Scoreboard {
         self.kills_seen = game.kill_log.len();
         self.last_kill = game.kill_log.last().copied();
         for (t, killer, victim) in new {
-            let Some(team) = game.bodies.get(killer).map(|b| b.team) else {
+            let Some(team) = game.bodies.get(killer).map(|b| b.side) else {
                 continue;
             };
             let mut helped: Vec<Place> = Vec::new();
@@ -138,7 +138,7 @@ impl Scoreboard {
                         && shooter != killer
                         && hit_t <= t
                         && t - hit_t <= window * 1000
-                        && game.bodies.get(shooter).is_some_and(|b| b.team == team)
+                        && game.bodies.get(shooter).is_some_and(|b| b.side == team)
                         && !within.contains(&shooter)
                     {
                         within.push(shooter);
@@ -151,7 +151,7 @@ impl Scoreboard {
                     && shooter != killer
                     && t.saturating_sub(hit_t) <= ASSIST_MS
                     && hit_t <= t
-                    && game.bodies.get(shooter).is_some_and(|b| b.team == team)
+                    && game.bodies.get(shooter).is_some_and(|b| b.side == team)
                     && !helped.contains(&shooter)
                 {
                     helped.push(shooter);
@@ -239,7 +239,7 @@ impl Topic for Scoreboard {
                 .collect();
             entries.push(Entry {
                 place,
-                team: body.team,
+                seat: body.seat(),
                 kind: self.kind(place),
                 kills,
                 deaths,
@@ -256,9 +256,9 @@ impl Topic for Scoreboard {
         // The assist rule is not the client's (`count_assists` 0x2F56A0: a damage share of 0.1 or more, no window): its
         // share of the kills is printed beside the live 0.19.
         let (kills, assists): (u32, u32) = entries.iter().fold((0, 0), |(k, a), e| (k + e.kills, a + e.assists));
-        let teams: Vec<String> = (0..2u8)
+        let teams: Vec<String> = (0..2)
             .map(|team| {
-                let mine = entries.iter().filter(|e| e.team == team);
+                let mine = entries.iter().filter(|e| e.seat.crew.index() == team);
                 let mine: Vec<&Entry> = mine.collect();
                 format!(
                     "team {team} score {} (with the assist guess {})",
@@ -300,7 +300,7 @@ fn static_info_hundredths(event: usize) -> bool {
 /// One player's line.
 struct Entry {
     place: Place,
-    team: u8,
+    seat: Seat,
     kind: Kind,
     kills: u32,
     deaths: u32,
@@ -321,7 +321,7 @@ impl Entry {
         format!(
             "scoreboard: {context} | place {} team {} kind {} | kills {} deaths {} assists {} (UNCALIBRATED) streak {} | events {{{}}} | objective {} | score {} (with the assist guess {})",
             self.place,
-            self.team,
+            self.seat.side.byte(),
             self.kind.name(),
             self.kills,
             self.deaths,
@@ -337,7 +337,7 @@ impl Entry {
     fn json(&self) -> serde_json::Value {
         serde_json::json!({
             "place": self.place,
-            "team": self.team,
+            "team": self.seat.side.byte(),
             "kind": self.kind.name(),
             "kills": self.kills,
             "deaths": self.deaths,

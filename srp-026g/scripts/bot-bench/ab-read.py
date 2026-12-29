@@ -4,6 +4,7 @@
 Usage:
     python3 ab-read.py <ab_dir> [--arm B] [--clean-cpu <dir>] [--json <out.json>] [--strict]
     python3 ab-read.py --pair-dirs <dir_a> <dir_b> [--clean-cpu <dir>] [--json <out.json>] [--strict]
+    python3 ab-read.py <dir of lone cells> [--change pace,piling] [--offline-peak-mb <n>] ...
 
 In single-folder mode, compares A-*.log against <ARM>-*.log in <ab_dir> (read-only; creates
 no symlinks or temporary files). In --pair-dirs mode, compares matching *.log filenames across
@@ -20,6 +21,8 @@ Computes:
   - Tactical / camper / held-lane / raid / steal summary
   - Optional clean uncontended JOBS=4 16-map CPU summary (auto-detected at <ab_dir>/clean-cpu-j4
     or passed via --clean-cpu)
+  - For a folder of lone cells (Free for All, its twists, Catch the Battery, Arms Race): each version against the
+    limits of lone play (lone_read.py; baseline.md, "Lone play"). Those decide, and the paired table is only shown
 """
 
 from __future__ import annotations
@@ -34,10 +37,13 @@ import pathlib
 import re
 import sys
 from collections import defaultdict
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
+
+import lone_read
 
 NOTICE = re.compile(r"test \S+ has been running for over \d+ seconds\n?")
-DECISIONS = re.compile(r"^\s*(\S+) (\d+v\d+): decisions ([0-9a-f]+)", re.M)
+DECISIONS = re.compile(r"^\s*(\S+) (\d+(?:v\d+|ffa)): decisions ([0-9a-f]+)", re.M)
+SUMS = lone_read.SUMS
 STUCKEP = re.compile(
     r"STUCKEP place=(\d+) team=(\d+) t0=([\d.]+) t1=([\d.]+) at=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)"
 )
@@ -90,7 +96,7 @@ def _routes(key: str) -> Callable[[str], int | None]:
 
 def _sums(key: str) -> Callable[[str], Any]:
     def read(block: str) -> Any:
-        m = re.search(r"sums: (\{.*\})", block)
+        m = SUMS.search(block)
         if not m:
             return None
         v = json.loads(m.group(1)).get(key)
@@ -105,7 +111,7 @@ def _owner(key: str) -> Callable[[str], Any]:
     parts = key.split(".")
 
     def read(block: str) -> Any:
-        m = re.search(r"sums: (\{.*\})", block)
+        m = SUMS.search(block)
         if not m:
             return None
         v: Any = json.loads(m.group(1)).get("owner", {})
@@ -757,7 +763,7 @@ def _parse_tactical_arm(cell_files: dict[str, pathlib.Path]) -> dict[str, Any]:
     }
     for cell, path in sorted(cell_files.items()):
         t = path.read_text(encoding="utf-8", errors="replace")
-        m_sum = re.search(r"sums: (\{.*\})", t)
+        m_sum = SUMS.search(t)
         if not m_sum:
             continue
         out["n"] += 1
@@ -858,26 +864,37 @@ def _paired_z(a_map: dict[str, dict[str, Any]], b_map: dict[str, dict[str, Any]]
     return mean / se if se > 0 else 0.0
 
 
-def parse_clean_cpu_dir(folder: pathlib.Path) -> dict[str, Any] | None:
+def clean_cpu_cells(cells: Iterable[str]) -> set[str]:
+    """The cells the clean CPU run plays of a run's: each mode and map once, and no lone cell to the rule's end."""
+    short = (name for name in cells if not ((lone := lone_read.Cell.parse(name)) and lone.end))
+    return {name.rsplit("-s", 1)[0] for name in short}
+
+
+def parse_clean_cpu_dir(folder: pathlib.Path, cells: Iterable[str] = ()) -> dict[str, Any] | None:
+    """The clean CPU run. `untold`: the cells of the run (`cells`) with no log there, and the logs without a whole match's cost;
+    one that stopped may be the dearest."""
     if not folder.is_dir():
         return None
     rows: list[dict[str, Any]] = []
+    untold = []
     for p in sorted(folder.glob("*.log")):
         text = p.read_text(encoding="utf-8", errors="replace")
         mc = THREAD_CPU_RE.search(text) or WALL_CPU_RE.search(text)
-        if not mc:
-            continue
         mp = THREAD_POLL_RE.search(text) or WALL_POLL_RE.search(text)
+        if not mc or not mp or "test result: FAILED" in text:
+            untold.append(p.stem)
+            continue
         rows.append(
             {
                 "name": p.name,
                 "ms_per_s": float(mc.group(1)),
-                "p99_us": int(mp.group(1)) if mp else 0,
-                "max_us": int(mp.group(2)) if mp else 0,
+                "p99_us": int(mp.group(1)),
+                "max_us": int(mp.group(2)),
             }
         )
+    untold += sorted(clean_cpu_cells(cells) - clean_cpu_cells(p.stem for p in folder.glob("*.log")))
     if not rows:
-        return None
+        return {"count": 0, "rows": rows, "untold": untold, "target_met": False} if untold else None
     mean_ms = sum(r["ms_per_s"] for r in rows) / len(rows)
     max_map = max(rows, key=lambda r: r["ms_per_s"])
     max_poll = max(rows, key=lambda r: r["max_us"])
@@ -888,9 +905,64 @@ def parse_clean_cpu_dir(folder: pathlib.Path) -> dict[str, Any] | None:
         "max_map_name": max_map["name"],
         "max_poll_us": max_poll["max_us"],
         "max_poll_name": max_poll["name"],
-        "target_met": mean_ms <= CPU_TARGET_MS,
+        "target_met": mean_ms <= CPU_TARGET_MS and not untold,
         "rows": rows,
+        "untold": untold,
     }
+
+
+def lone_clean_cpu(folder: pathlib.Path) -> dict[lone_read.Cell, lone_read.CleanMatch | None]:
+    """Every lone log of the clean CPU run with its thread's cost, or None when it does not tell both the mean and the worst poll."""
+    matches: dict[lone_read.Cell, lone_read.CleanMatch | None] = {}
+    for path in folder.glob("*.log"):
+        if cell := lone_read.Cell.parse(path.stem):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            cost, poll = THREAD_CPU_RE.search(text), THREAD_POLL_RE.search(text)
+            whole = cost and poll and "test result: ok" in text
+            matches[cell] = lone_read.CleanMatch(float(cost[1]), int(poll[2])) if whole else None
+    return matches
+
+
+def own_stuck_spots(arms: list[dict[str, pathlib.Path]]) -> tuple[lone_read.StuckSpot, ...]:
+    """Where the bots of these arms were stuck, a map's matches together, the worst spot first."""
+    spots: dict[tuple[int, tuple[int, int, int]], list[dict[str, Any]]] = defaultdict(list)
+    for files in arms:
+        for name, path in files.items():
+            cell = lone_read.Cell.parse(name)
+            for spot, stuck in _stuck_of(path).items():
+                spots[cell.level, spot].append(stuck)
+    told = [
+        lone_read.StuckSpot(
+            level, _spot_centre(spot), sum(m["s"] for m in matches), len(matches), sum(len(m["bots"]) for m in matches)
+        )
+        for (level, spot), matches in spots.items()
+    ]
+    return tuple(sorted(told, key=lambda spot: -spot.seconds))
+
+
+def lone_evidence(
+    events_root: pathlib.Path | None,
+    arm: str,
+    clean_cpu_dir: pathlib.Path | None,
+    offline_peak_mb: float | None,
+    changes: tuple[str, ...],
+) -> Callable[..., lone_read.Evidence]:
+    """What this reader finds in a version's logs for the lone gates."""
+    clean = lone_clean_cpu(clean_cpu_dir) if clean_cpu_dir and clean_cpu_dir.is_dir() else None
+
+    def evidence(
+        version: str, a_files: dict[str, pathlib.Path], b_files: dict[str, pathlib.Path]
+    ) -> lone_read.Evidence:
+        stuck = compute_stuck_spots(a_files, b_files, events_root, arm)
+        return lone_read.Evidence(
+            stuck_verdict=stuck["stuck_verdict"],
+            no_way_verdict=stuck["no_way_verdict"],
+            stuck_spots=own_stuck_spots([a_files, b_files] if "aa" in changes else [b_files]),
+            clean_cpu=None if clean is None else {cell: match for cell, match in clean.items() if cell.version == version},
+            offline_peak_mb=offline_peak_mb,
+        )
+
+    return evidence
 
 
 def analyze(
@@ -899,6 +971,8 @@ def analyze(
     arm: str = "B",
     events_root: pathlib.Path | None = None,
     clean_cpu_dir: pathlib.Path | None = None,
+    changes: tuple[str, ...] = (),
+    offline_peak_mb: float | None = None,
 ) -> dict[str, Any]:
     rows_a, bad_a = parse_logs(a_files)
     rows_b, bad_b = parse_logs(b_files)
@@ -907,7 +981,13 @@ def analyze(
     stuck = compute_stuck_spots(a_files, b_files, events_root, arm)
     tac_a = _parse_tactical_arm(a_files)
     tac_b = _parse_tactical_arm(b_files)
-    clean_cpu = parse_clean_cpu_dir(clean_cpu_dir) if clean_cpu_dir else None
+    clean_cpu = parse_clean_cpu_dir(clean_cpu_dir, b_files) if clean_cpu_dir else None
+
+    lone = None
+    if lone_read.is_lone(a_files.keys() | b_files.keys()):
+        lone = lone_read.read_run(
+            a_files, b_files, changes, lone_evidence(events_root, arm, clean_cpu_dir, offline_peak_mb, changes)
+        )
 
     by_metric = {m["name"]: m for m in core["metrics"]}
     deaths_dry_b = by_metric["deaths dry"]["b"]
@@ -920,6 +1000,7 @@ def analyze(
         "stuck": stuck,
         "tactical": {"A": tac_a, arm: tac_b},
         "clean_cpu": clean_cpu,
+        "lone": lone,
         "gate": {
             "verdict": core["verdict"],
             "deaths_dry_b": deaths_dry_b,
@@ -937,14 +1018,7 @@ def _fmt_num(v: Any) -> str:
     return str(v)
 
 
-def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
-    arm = result["arm"]
-    core = result["core"]
-    cpu = result["cpu"]
-    stuck = result["stuck"]
-    tac_a = result["tactical"]["A"]
-    tac_b = result["tactical"][arm]
-
+def _print_pairs(core: dict[str, Any], arm: str, out: Any) -> None:
     print(
         f"pairs {core['pairs']} (A only {core['a_only']}, {arm} only {core['b_only']})",
         file=out,
@@ -953,11 +1027,9 @@ def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
     for label, bad in (("A", core["bad_a"]), (arm, core["bad_b"])):
         if bad:
             print(f"FAIL: {label} logs not ok (rerun them): {', '.join(bad)}", file=out)
-    if core["pairs"] == 0:
-        print("FAIL: nothing to compare", file=out)
-        print("verdict: FAIL", file=out)
-        return
 
+
+def _print_paired_table(core: dict[str, Any], arm: str, out: Any) -> None:
     print(f"{'metric':34} {'A':>10} {arm:>10} {'change':>8} {'z':>6}  flag", file=out)
     for row in core["metrics"]:
         if row["a"] is None:
@@ -977,8 +1049,9 @@ def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
                 f"{row['rel']:>+8.1%} {row['z']:>+6.1f}  {row['flag']}",
                 file=out,
             )
-    print(f"verdict: {core['verdict']}", file=out)
 
+
+def _print_cpu(cpu: dict[str, Any], arm: str, out: Any) -> None:
     ca, cb = cpu["a"], cpu["b"]
     print(
         f"-- dead links ({arm}): failures {cb['dead_failures']} (A {ca['dead_failures']}), "
@@ -1012,6 +1085,8 @@ def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
         file=out,
     )
 
+
+def _print_stuck(stuck: dict[str, Any], arm: str, out: Any) -> None:
     print("== no way & stuck spots", file=out)
     print(
         f"no_way A {stuck['no_way_a']} {arm} {stuck['no_way_b']} "
@@ -1040,6 +1115,8 @@ def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
         )
     print(f"verdict stuck: {stuck['stuck_verdict']} ({stuck['stuck_detail']})", file=out)
 
+
+def _print_tactical(tac_a: dict[str, Any], tac_b: dict[str, Any], arm: str, out: Any) -> None:
     if tac_a["n"] or tac_b["n"]:
         print(f"== tactical summary (A={tac_a['n']}, {arm}={tac_b['n']})", file=out)
 
@@ -1079,7 +1156,8 @@ def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
                 "standin_reentries_fatal",
             )
 
-    clean = result["clean_cpu"]
+
+def _print_clean_cpu(clean: dict[str, Any] | None, out: Any) -> None:
     if clean:
         print(f"== clean uncontended CPU ({clean['count']} maps)", file=out)
         for r in clean["rows"]:
@@ -1088,6 +1166,10 @@ def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
                 f"(p99 {r['p99_us'] / 1000.0:4.1f} ms, max {r['max_us'] / 1000.0:4.1f} ms)",
                 file=out,
             )
+        if clean["untold"]:
+            print(f"FAIL: the clean CPU run does not tell {', '.join(clean['untold'])} (rerun it)", file=out)
+        if not clean["rows"]:
+            return
         print(
             f"Clean mean: {clean['mean_ms']:.2f} ms/s "
             f"(max map {clean['max_map_ms']:.1f} ms/s [{clean['max_map_name']}], "
@@ -1096,7 +1178,8 @@ def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
             file=out,
         )
 
-    gate = result["gate"]
+
+def _print_gate(gate: dict[str, Any], out: Any) -> None:
     dry_ok = gate["deaths_dry_b"] in (None, 0)
     zone_ok = gate["zone_deaths_b"] in (None, 0)
     print("== release gate summary", file=out)
@@ -1108,6 +1191,39 @@ def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
     )
 
 
+def print_lone_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
+    """A folder of lone cells: rooms' paired numbers to look at, then each version against its limits, which decide."""
+    arm, core = result["arm"], result["core"]
+    _print_pairs(core, arm, out)
+    if any(verdict.run.kind is lone_read.Kind.ROOMS for verdict in result["lone"]) and core["pairs"]:
+        _print_paired_table(core, arm, out)
+        print("(the table above is to look at: lone play has no limit on it)", file=out)
+        _print_cpu(result["cpu"], arm, out)
+        _print_stuck(result["stuck"], arm, out)
+    _print_clean_cpu(result["clean_cpu"], out)
+    for verdict in result["lone"]:
+        lone_read.print_verdict(verdict, out)
+
+
+def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
+    if result["lone"] is not None:
+        print_lone_report(result, out)
+        return
+    arm, core = result["arm"], result["core"]
+    _print_pairs(core, arm, out)
+    if core["pairs"] == 0:
+        print("FAIL: nothing to compare", file=out)
+        print("verdict: FAIL", file=out)
+        return
+    _print_paired_table(core, arm, out)
+    print(f"verdict: {core['verdict']}", file=out)
+    _print_cpu(result["cpu"], arm, out)
+    _print_stuck(result["stuck"], arm, out)
+    _print_tactical(result["tactical"]["A"], result["tactical"][arm], arm, out)
+    _print_clean_cpu(result["clean_cpu"], out)
+    _print_gate(result["gate"], out)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Score paired A/B bot bench logs.")
     parser.add_argument("folder", nargs="?", help="Single A/B folder holding A-*.log and <ARM>-*.log")
@@ -1116,7 +1232,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--clean-cpu", help="Optional folder of uncontended JOBS=4 16-map CPU logs")
     parser.add_argument("--json", help="Optional path to write machine-readable summary JSON")
     parser.add_argument("--strict", action="store_true", help="Exit 1 if verdict is FAIL or release gates fail")
+    parser.add_argument(
+        "--change",
+        default="",
+        help="Lone cells: what the ON arm changes, `,`-joined: "
+        + "; ".join(f"{name} ({what})" for name, what in lone_read.CHANGES.items()),
+    )
+    parser.add_argument("--offline-peak-mb", type=float, help="Lone cells: the offline program's peak memory, as measured")
     args = parser.parse_args(argv)
+    changes = tuple(change for change in args.change.split(",") if change)
+    if unknown := [change for change in changes if change not in lone_read.CHANGES]:
+        parser.error(f"--change: {unknown[0]!r} is none of {', '.join(lone_read.CHANGES)}")
 
     if args.pair_dirs and args.folder:
         parser.error("pass either <folder> or --pair-dirs DIR_A DIR_B, not both")
@@ -1135,8 +1261,18 @@ def main(argv: list[str] | None = None) -> int:
         events_root = root
         clean_cpu_dir = pathlib.Path(args.clean_cpu) if args.clean_cpu else (root / "clean-cpu-j4")
 
-    result = analyze(a_files, b_files, arm=args.arm, events_root=events_root, clean_cpu_dir=clean_cpu_dir)
-    print_report(result)
+    result = analyze(
+        a_files,
+        b_files,
+        arm=args.arm,
+        events_root=events_root,
+        clean_cpu_dir=clean_cpu_dir,
+        changes=changes,
+        offline_peak_mb=args.offline_peak_mb,
+    )
+    if result["lone"] is None and (changes or args.offline_peak_mb is not None):
+        parser.error("--change and --offline-peak-mb are for lone cells")
+    print_report(result, sys.stdout)
 
     if args.json:
         serializable = {
@@ -1150,8 +1286,12 @@ def main(argv: list[str] | None = None) -> int:
             },
             "clean_cpu": result["clean_cpu"],
         }
+        if result["lone"] is not None:
+            serializable["lone"] = lone_read.summary(result["lone"])
         pathlib.Path(args.json).write_text(json.dumps(serializable, indent=2) + "\n", encoding="utf-8")
 
+    if args.strict and result["lone"] is not None:
+        return int(any(verdict.word != "PASS" for verdict in result["lone"]))
     if args.strict:
         gate = result["gate"]
         if (
@@ -1160,6 +1300,7 @@ def main(argv: list[str] | None = None) -> int:
             or (gate["zone_deaths_b"] not in (None, 0))
             or gate["stuck_verdict"] == "LOCKOUT"
             or gate["no_way_verdict"] == "LOOP"
+            or (result["clean_cpu"] and result["clean_cpu"]["untold"])
         ):
             return 1
     return 0

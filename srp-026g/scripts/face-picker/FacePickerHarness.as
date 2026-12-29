@@ -33,8 +33,8 @@ package {
   private function card(face:int):DisplayObjectContainer {return window.getChildByName(String(face)) as DisplayObjectContainer;}
   private function shown():int {return choice.shown;}
   private function open():void {if(!window.isOpen)window.toggle(host);require(window.isOpen,"the window opens");}
-  // A press on a card as the game gives it: to the card (its click), or to the window over the card (routed).
-  private function click(face:int):void {var c:DisplayObject=card(face);require(c!=null,"no card of face "+face);c.dispatchEvent(new MouseEvent(MouseEvent.CLICK,true,false,CARD_W/2,CARD_H/2));}
+  // A press on a card as the game gives it: to the card, or to the window over the card (routed).
+  private function click(face:int):void {var c:DisplayObject=card(face);require(c!=null,"no card of face "+face);c.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true,false,CARD_W/2,CARD_H/2));}
   private function routed(face:int):void {var c:DisplayObject=card(face);var p:Point=window.globalToLocal(c.localToGlobal(new Point(CARD_W/2,CARD_H/3)));window.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true,false,p.x,p.y));}
   private function expect(want:int,why:String):void {require(shown()==want,why+": shows face "+shown()+", want "+want);}
   // Framed gold: the card's left edge, half way down, is the gold.

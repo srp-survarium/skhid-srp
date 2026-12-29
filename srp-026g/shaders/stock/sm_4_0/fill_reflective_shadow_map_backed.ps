@@ -1,0 +1,34 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 25.02.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+/*	$DEFINES$:
+		CONFIG_VERTEX_INPUT_TYPE,
+		CONFIG_USE_SUBUV,
+*/
+
+#define STATIC_MESH_VERTEX_INPUT_LPV			1
+
+#include "material.h"
+#include "vertex_input.h"
+#include "gamma_correction.h"
+#include "light_ps_helper.h"
+
+// the light's flux, normal and position at each texel of a light's reflective shadow map
+void main(in vertex_output_struct input,
+		  out float4 out_light_render_target	: SV_Target0,
+		  out float4 out_normal_render_target	: SV_Target1,
+		  out float4 out_position_render_target	: SV_Target2)
+{
+	material_parameters parameters	= get_material_parameters(input);
+	// only the static meshes' reflectance (their LPV layout's colour) tints the light
+#if CONFIG_VERTEX_INPUT_TYPE == STATIC_VERTEX_INPUT_TYPE || CONFIG_VERTEX_INPUT_TYPE == STATIC_COLORED_VERTEX_INPUT_TYPE
+	float3 color					= parameters.color.rgb;
+#else
+	float3 color					= 1.f;
+#endif
+	out_light_render_target			= float4( light_color * color * light_intensity, 0.f );
+	out_normal_render_target		= float4( normalize( parameters.normal ), 0.f );
+	out_position_render_target		= float4( parameters.world_position, 0.f );
+}

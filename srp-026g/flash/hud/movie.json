@@ -4,5 +4,10 @@
   "archive": "resources.db.patch_22",
   "archive_offset": 1091584,
   "movie_size": 7713475,
-  "movie_sha256": "b924b29db06070dfe7d89827a3cf3bc71f14ae4cbca9a2546d95ac977951ec80"
+  "movie_sha256": "b924b29db06070dfe7d89827a3cf3bc71f14ae4cbca9a2546d95ac977951ec80",
+  "sheets": {
+    "KitWeaponIcons": {"movie": "flash_movies/lobby_menu.swf", "bitmap": "LobbyMenu_WeaponIcons", "cell": [171, 83], "gap": 8, "to": [128, 62]},
+    "KitEquipmentIcons": {"movie": "flash_movies/lobby_menu.swf", "bitmap": "LobbyMenu_EquipmentIcons", "cell": [171, 83], "gap": 8, "to": [86, 42]},
+    "KitItemIcons": {"movie": "flash_movies/lobby_menu.swf", "bitmap": "LobbyMenu_AmmoIcons", "cell": [171, 83], "gap": 8, "to": [86, 42]}
+  }
 }

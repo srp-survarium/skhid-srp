@@ -23,21 +23,40 @@ pub enum Pass {
     Quality23,
 }
 
+/// The two effects at stage +20h and +24h.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Filter {
+    Scalar,
+    Bent,
+}
+
 /// The compile sites whose EBX is the compiler.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompileSite {
     Pass(Pass),
+    FilterBegin(Filter),
+    FilterTextures(Filter),
+    FilterTemporal(Filter),
+    FilterEnd(Filter),
     End,
 }
 
 fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
     // SAFETY: the context is the site's own; EBX is the compile's
-    // effect_compiler there (loaded from its first argument at 0x1CE5DA),
+    // effect_compiler (loaded at 0x1CE5DA, 0x17E08A or 0x17EBFA),
     // alive while its compile runs.
     unsafe {
         match site {
             CompileSite::Pass(Pass::Quality1) => raw::site::ssao_accumulation_begin_pass0::compiler(ctx),
             CompileSite::Pass(Pass::Quality23) => raw::site::ssao_accumulation_begin_pass1::compiler(ctx),
+            CompileSite::FilterBegin(Filter::Scalar) => raw::site::ssao_filter_scalar_begin::compiler(ctx),
+            CompileSite::FilterBegin(Filter::Bent) => raw::site::ssao_filter_bent_begin::compiler(ctx),
+            CompileSite::FilterTextures(Filter::Scalar) => raw::site::ssao_filter_scalar_textures::compiler(ctx),
+            CompileSite::FilterTextures(Filter::Bent) => raw::site::ssao_filter_bent_textures::compiler(ctx),
+            CompileSite::FilterTemporal(Filter::Scalar) => raw::site::ssao_filter_scalar_temporal::compiler(ctx),
+            CompileSite::FilterTemporal(Filter::Bent) => raw::site::ssao_filter_bent_temporal::compiler(ctx),
+            CompileSite::FilterEnd(Filter::Scalar) => raw::site::ssao_filter_scalar_compiled::compiler(ctx),
+            CompileSite::FilterEnd(Filter::Bent) => raw::site::ssao_filter_bent_compiled::compiler(ctx),
             CompileSite::End => raw::site::ssao_accumulation_compiled::compiler(ctx),
         }
     }
@@ -61,6 +80,14 @@ pub fn set_pixel_shader(ctx: &Context<'_>, pass: Pass, name: &'static CStr) {
     };
     // SAFETY: as above; the name is static, kept by name by the registries.
     unsafe { frame.expect("the site's ESP").set_pixel_shader(name.as_ptr().cast_mut().cast()) }
+}
+
+/// Whether the Ambient occlusion setting takes a map's bake where it has one: r_ambient_occlusion_quality 2 (Baked AO)
+/// and up, the stage's own line between its two techniques (0x17DA37). At 1 (SSAO) the stage draws the screen's on
+/// every map, at 0 it draws nothing (0x17D8B6).
+pub fn takes_bake() -> bool {
+    // SAFETY: as `ssdo_drawn`.
+    unsafe { raw::image::render_options_global().options().is_some_and(|options| options.ambient_occlusion_quality().read() >= 2) }
 }
 
 /// Whether the stage draws its SSDO pass this frame: the game's own answer
@@ -172,4 +199,45 @@ pub fn sent_radius(ctx: &Context<'_>) -> f32 {
 pub fn set_sent_radius(ctx: &Context<'_>, radius: f32) {
     // SAFETY: as `sent_radius`; the upload at 0x17DA91 copies it.
     unsafe { raw::site::ssao_parameters::frame(ctx).expect("the site's ESP").radius().write(radius) }
+}
+
+/// The duplicate of technique 2, using its original binding list.
+pub fn set_filter_shader(ctx: &Context<'_>, filter: Filter, name: &'static CStr) {
+    // SAFETY: ESP points to the pixel shader name just pushed at
+    // 0x17E32F or 0x17EE9F. The compiler retains a static string.
+    let frame = unsafe {
+        match filter {
+            Filter::Scalar => raw::site::ssao_filter_scalar_begin::frame(ctx),
+            Filter::Bent => raw::site::ssao_filter_bent_begin::frame(ctx),
+        }
+    };
+    // SAFETY: both sites hold the same begin_pass argument slot.
+    unsafe { frame.expect("spatial pass").set_pixel_shader(name.as_ptr().cast_mut().cast()) }
+}
+
+/// The spatial technique's pass being compiled also gets the G-buffer's normal
+/// as `t_normal`, for a program that names it (`ssao_filter_*.textures`).
+pub fn bind_normal(ctx: &Context<'_>, filter: Filter) {
+    let compiler = compiler(ctx, CompileSite::FilterTextures(filter));
+    // SAFETY: the compile's effect_compiler with the technique's pass open
+    // (begin_pass 0x17E340, 0x17EEB0), after the game's own set_texture
+    // calls; both names live for the process, the other arguments are the
+    // game's own for `t_position` (0x17E38F..0x17E3A7).
+    unsafe {
+        raw::engine_set_texture(Some(compiler), c"t_normal".as_ptr().cast(), c"$user$normal".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0);
+    }
+}
+
+/// The game's temporal flag for this execution, before any override.
+pub fn temporal(ctx: &Context<'_>) -> bool {
+    // SAFETY: both paths to 0x17D92B initialized this stack local at
+    // ESP+14h (0x17D912, 0x17D925). The game compares it to zero.
+    unsafe { raw::site::ssao_decode_position::frame(ctx).expect("AO frame").temporal().read() != 0.0 }
+}
+
+/// Affect only the current invocation, including the mask and history copies.
+pub fn spatial_only(ctx: &Context<'_>) {
+    // SAFETY: the initialized float at ESP+14h belongs to this call of
+    // execute (0x17D912, 0x17D925). Its consumers test against 0.0.
+    unsafe { raw::site::ssao_decode_position::frame(ctx).expect("AO frame").temporal().write(0.0) }
 }

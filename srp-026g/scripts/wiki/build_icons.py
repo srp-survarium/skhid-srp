@@ -84,6 +84,9 @@ from pathlib import Path
 import numpy
 from PIL import Image
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "released-game"))
+import hidden_items  # noqa: E402
+
 # The movie build's reader of a lobby table (tools/actionscript/flash_tree.py).
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools" / "actionscript"))
 from flash_tree import read_table  # noqa: E402
@@ -356,7 +359,10 @@ def main():
     for item in dictionary:
         stems.setdefault(item["cfg_name"].rsplit("/", 1)[-1].removesuffix(".options"), []).append(item)
     missing = []
+    hidden = hidden_items.read(args.json)
     for item in sorted(dictionary, key=lambda item: item["name"]):
+        if item["cfg_name"] in hidden:      # kept from players: the calculator's build has no icon of it
+            continue
         if (item["item_category"] not in categories and item["item_category"] not in pockets
                 and item["item_category"] not in ammo
                 and not item["cfg_name"].startswith(ARTEFACTS)):

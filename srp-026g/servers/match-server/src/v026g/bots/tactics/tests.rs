@@ -15,7 +15,9 @@ use super::way_out::EscapeScratch;
 use super::way_out::STEP_OUT_CANDIDATES;
 use super::way_out::mild;
 use super::*;
-use mapdata::{MapData, RayTree, Spawn, WalkGrid};
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, OnceLock};
+use mapdata::{MapData, RayTree, Spawn, Triangle, WalkGrid};
 
 use crate::v026g::bots::body::tests::{floor, wall_x};
 
@@ -32,19 +34,46 @@ pub(crate) fn field_with(edit: impl FnOnce(&mut MapData)) -> Arc<World> {
 }
 
 /// [`field_with`] with `solids` (more triangles) in its geometry.
-pub(crate) fn field_with_solids(
-    solids: &[mapdata::Triangle],
-    edit: impl FnOnce(&mut MapData),
-) -> Arc<World> {
+pub(crate) fn field_with_solids(solids: &[Triangle], edit: impl FnOnce(&mut MapData)) -> Arc<World> {
+    static GRIDS: LazyLock<MadeOnce> = LazyLock::new(MadeOnce::default);
+    let triangles = field_triangles(solids);
+    field_on(GRIDS.get(&triangles, |grid| grid), &triangles, edit)
+}
+
+/// [`field_with_solids`] with a grid that keeps the walkers' level, as every map's does (`mapdata::GridExtras::apply`): the use of an
+/// artefact asks it (`WalkGrid::walkers_level_along`).
+pub(crate) fn field_with_level(solids: &[Triangle], edit: impl FnOnce(&mut MapData)) -> Arc<World> {
+    static GRIDS: LazyLock<MadeOnce> = LazyLock::new(MadeOnce::default);
+    let triangles = field_triangles(solids);
+    field_on(GRIDS.get(&triangles, |grid| grid.with_client_walker(&triangles)), &triangles, edit)
+}
+
+/// The field's ground and wall, and `solids`.
+fn field_triangles(solids: &[Triangle]) -> Vec<Triangle> {
     let mut triangles = floor(0.0, 0.0, 80.0, 40.0, 0.0).to_vec();
     triangles.extend(wall_x(40.0, 0.0, 25.0));
     triangles.extend_from_slice(solids);
-    let grid = WalkGrid::build(
-        &triangles,
-        [0.0, 0.0, 80.0, 40.0],
-        0.25,
-        mapdata::Body::default(),
-    );
+    triangles
+}
+
+/// The field's walk grids by their geometry ([`mapdata::grid_key`]), each made once for all the tests of a run: one takes a hundred seconds
+/// of processor time, and hundreds of tests stand on the same.
+#[derive(Default)]
+struct MadeOnce(Mutex<HashMap<u64, Arc<OnceLock<Arc<WalkGrid>>>>>);
+
+impl MadeOnce {
+    /// The grid of `triangles`, finished by `finish`, which is the same for every grid kept here.
+    fn get(&self, triangles: &[Triangle], finish: impl FnOnce(WalkGrid) -> WalkGrid) -> Arc<WalkGrid> {
+        let (area, cell, body) = ([0.0, 0.0, 80.0, 40.0], 0.25, mapdata::Body::default());
+        let key = mapdata::grid_key(triangles, area, cell, body, &[]);
+        // The list is free again while a grid is made: others are made beside it.
+        let grid = self.0.lock().expect("no test fails while it has the list").entry(key).or_default().clone();
+        grid.get_or_init(|| finish(WalkGrid::build(triangles, area, cell, body)).into()).clone()
+    }
+}
+
+/// The field on `grid`, which is made of `triangles`.
+fn field_on(grid: Arc<WalkGrid>, triangles: &[Triangle], edit: impl FnOnce(&mut MapData)) -> Arc<World> {
     let spawn = |team: i32, x: f32, z: f32| Spawn {
         position: Vec3::new(x, 0.0, z),
         rotation: Vec3::ZERO,
@@ -63,20 +92,35 @@ pub(crate) fn field_with_solids(
         ..MapData::default()
     };
     edit(&mut map);
-    let sight = RayTree::build(&triangles);
-    Arc::new(World::assemble(map, grid.into(), sight.into()))
+    Arc::new(World::assemble(map, grid, RayTree::build(triangles).into()))
+}
+
+/// The walkers' level is a wall they bump into, and nothing that only bullets meet.
+#[test]
+fn the_walkers_level_has_none_of_what_only_bullets_meet() {
+    let field = Arc::try_unwrap(field_with_level(&wall_x(20.0, 10.0, 20.0), |_| {})).ok().expect("a new world");
+    let bush = RayTree::build(&wall_x(20.0, 25.0, 35.0));
+    let world = World::assemble(field.map, field.grid, bush.into());
+    let along = |z: f32| world.grid.walkers_level_along(Vec3::new(18.0, 1.0, z), Vec3::new(1.0, 0.0, 0.0), 3.0);
+    assert!(along(15.0).is_some_and(|m| (m - 2.0).abs() < 0.01), "{:?}", along(15.0));
+    assert!(world.sight.ray_hits(Vec3::new(18.0, 1.0, 30.0), Vec3::new(1.0, 0.0, 0.0), 3.0) && along(30.0).is_none(), "{:?}", along(30.0));
+    assert_eq!(world.grid.walkers_level_along(Vec3::new(18.0, 1.0, 15.0), Vec3::new(1.0, 0.0, 0.0), 1.5), None, "out of reach");
+}
+
+/// An edit of [`field_with`] for a match where every player is alone: the two teams' spawn points are solo points.
+pub(crate) fn solo_points(map: &mut MapData) {
+    for spawn in &mut map.spawns {
+        spawn.team = survarium::v026g::maps::SOLO_TEAM;
+    }
 }
 
 /// [`field_with_solids`] with the grid's table of open sides (`kin::Edge::ClientWalksOff`, at the support
 /// [`crate::v026g::bots::body::SUPPORT_M`]).
-pub(crate) fn field_with_open_sides(solids: &[mapdata::Triangle]) -> Arc<World> {
-    let base = field_with_solids(solids, |_| {});
-    let mut triangles = floor(0.0, 0.0, 80.0, 40.0, 0.0).to_vec();
-    triangles.extend(wall_x(40.0, 0.0, 25.0));
-    triangles.extend_from_slice(solids);
-    let grid = WalkGrid::build(&triangles, [0.0, 0.0, 80.0, 40.0], 0.25, mapdata::Body::default())
-        .with_open_sides(&triangles, crate::v026g::bots::body::SUPPORT_M);
-    Arc::new(World::assemble(base.map.clone(), grid.into(), base.sight.clone()))
+pub(crate) fn field_with_open_sides(solids: &[Triangle]) -> Arc<World> {
+    static GRIDS: LazyLock<MadeOnce> = LazyLock::new(MadeOnce::default);
+    let triangles = field_triangles(solids);
+    let open = |grid: WalkGrid| grid.with_open_sides(&triangles, crate::v026g::bots::body::SUPPORT_M);
+    field_on(GRIDS.get(&triangles, open), &triangles, |_| {})
 }
 
 /// [`MILD_HIT_PS`] is of a body's health, `[0, 1]`: a zone that kills
@@ -483,7 +527,7 @@ fn a_side_has_exits_when_their_spawns_centre_is_out_of_reach() {
     let exits = base.exits(0);
     assert!(!exits.is_empty(), "side 0 has no exits");
     for exit in exits {
-        assert!(!base.in_spawn_area(*exit, None));
+        assert!(!base.in_spawn_area(*exit));
         assert!(exit.distance_xz(Vec3::new(5.0, 0.0, 15.0)) < 62.0, "{exit:?}");
     }
     // Side 1's own way out (off the block, to side 0's open spawns) is the plain search's, as before.
@@ -525,7 +569,7 @@ fn matches_share_one_base_and_keep_their_own_clocks() {
         base.digest(),
         TacticsBase::build(base.world.clone(), 2.0).digest()
     );
-    let (mut one, two) = (Tactics::of(base.clone()), Tactics::of(base.clone()));
+    let (mut one, two) = (Tactics::of(base.clone(), Sides::Teams), Tactics::of(base.clone(), Sides::Teams));
     assert!(Arc::ptr_eq(one.base(), two.base()));
     assert_eq!(Arc::strong_count(&base), 3);
     // One match's clock is its own.
@@ -835,6 +879,39 @@ pub(crate) fn box_zone(name: &str, centre: Vec3, half: Vec3, per_s: f32) -> mapd
     }
 }
 
+/// A stuck body in a slow zone (x 15 to 25) beside a deadly one (x 27 to 33) steps about in the slow one, whose every floor
+/// [`Tactics::zone_free_step`] refuses, not into the deadly one; from outside it steps into neither. A team's body keeps to the old rule.
+#[test]
+fn a_body_that_stands_in_a_zone_may_step_where_it_is_no_worse() {
+    use super::super::side::Side;
+    let tactics = Tactics::new(
+        field_with(|map| {
+            map.zones.push(box_zone("slow", Vec3::new(20.0, 0.0, 20.0), Vec3::new(5.0, 1.0, 10.0), 0.02));
+            map.zones.push(box_zone("deadly", Vec3::new(30.0, 0.0, 20.0), Vec3::new(3.0, 1.0, 10.0), 1.0));
+        }),
+        1.0,
+    );
+    let step = |rule: ZoneRule, x: f32, by: f32| {
+        let from = Vec3::new(x, 0.0, 20.0);
+        rule.lets_step(&tactics, from, from + Vec3::new(by, 0.0, 0.0), 0)
+    };
+    for by in [-2.0, 2.0] {
+        assert!(!step(ZoneRule::Free, 20.0, by), "every way steps into the zone");
+        assert!(step(ZoneRule::NoWorse, 20.0, by), "{by}: the zone it stands in");
+    }
+    assert!(!step(ZoneRule::NoWorse, 24.5, 3.0), "on into the deadly one");
+    assert!(!step(ZoneRule::NoWorse, 10.0, 6.0), "from outside into the slow one");
+    assert!(step(ZoneRule::Free, 10.0, -2.0) && step(ZoneRule::NoWorse, 10.0, -2.0), "in the open");
+    // From the band beside the deadly one no step leads in: there it was not hurt.
+    let edge = (0..40).map(|k| 25.0 + 0.05 * k as f32).find(|&x| {
+        let node = tactics.world.grid.locate(Vec3::new(x, 0.0, 20.0), 1.0).expect("the field's floor");
+        tactics.hazards.shutting_zones(node, 0).any(|(zone, hurts)| zone.name == "deadly" && !hurts)
+    });
+    assert!(!step(ZoneRule::NoWorse, edge.expect("a band"), 2.0), "{edge:?}");
+    assert_eq!(ZoneRule::stuck_rules(Side::FIRST), [ZoneRule::Free]);
+    assert_eq!(ZoneRule::stuck_rules(Side::Lone(3)), [ZoneRule::Free, ZoneRule::NoWorse]);
+}
+
 /// The hit a second of the zones on the floor a point of `route` is on.
 fn hits_along(tactics: &Tactics, route: &Route) -> Vec<f32> {
     let grid = &tactics.world.grid;
@@ -1087,7 +1164,7 @@ fn a_way_out_of_a_zone_wider_than_the_search_ends_clear_of_it() {
         let inside = grid.locate(start, 1.0).unwrap();
         assert!(!tactics.allowed(inside, 0, Some(0), false), "{start:?}");
         let (out, end) = tactics
-            .escape_way(inside, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open())
+            .escape_way(inside, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open(), None)
             .expect("a way out");
         // A searched way out ends ESCAPE_MIN_M on with every neighbour out, and the next search from where the body
         // arrives goes on; the field's way is the same from anywhere near, so it must end clear.
@@ -1342,7 +1419,7 @@ fn a_body_in_a_fire_walks_out_to_the_nearest_floor_it_may() {
 fn the_region_tables_are_the_maps_and_serve_its_next_match() {
     let world = field();
     let base = Arc::new(TacticsBase::build(world.clone(), 1.0));
-    let (first, second) = (Tactics::of(base.clone()), Tactics::of(base));
+    let (first, second) = (Tactics::of(base.clone(), Sides::Teams), Tactics::of(base, Sides::Teams));
     let alone = Tactics::new(world.clone(), 1.0);
     let grid = &world.grid;
     let floor = |x: f32, z: f32| grid.locate(Vec3::new(x, 0.0, z), 0.5).unwrap();

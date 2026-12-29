@@ -444,6 +444,26 @@ pub fn range(
     host.serve(ready, revision, NO_GAME)
 }
 
+/// `srp_offline check`: whether this server can play a map against bots with the files in `mapdata\` as they are: the check
+/// [`Stack::start`] offers the maps by, on one map after another up to the first that passes. Nothing is made or changed.
+pub fn plays_bots(folders: &Folders) -> Result<bool, String> {
+    let tuning = match_server::v026g::bot_tuning_from_env().map_err(|error| error.to_string())?;
+    let mapdata = folders.match_folders().mapdata;
+    let placed = |project: &&str| folders.mapdata().join(mapdata::format::file_name(project)).is_file();
+    for project in session::v026g::pvb::bot_projects().into_iter().filter(placed) {
+        let (dir, files) = match_server::v026g::bot_map_files(mapdata.as_ref(), &[project], tuning.at_start());
+        match (lobby_server::v026g::pvb::BuiltMaps { dir, files }).ready(project) {
+            Ok(()) => {
+                log::info!("srp_offline check: {project} can be played against bots");
+                return Ok(true);
+            }
+            Err(why) => log::info!("srp_offline check: {project} cannot be played against bots: {why}"),
+        }
+    }
+    log::info!("srp_offline check: no map can be played against bots");
+    Ok(false)
+}
+
 /// The bots' maps' files (`mapdata-dump`'s) of the maps played against bots whose file the updater's ledger
 /// ([`LEDGER`]) lacks: a path the ledger names is the updater's, never written or deleted here.
 fn dump_maps(folders: &Folders, db: &Path, patches: &[PathBuf]) -> Result<(), String> {
@@ -734,6 +754,19 @@ mod tests {
             assert_eq!(over.recv_timeout(Duration::from_secs(20)), Ok(Ok(())));
         });
         assert_eq!(game.data(), b"the first one's");
+    }
+
+    /// Files this server cannot play: none, a map file of another format, one without its built files.
+    #[test]
+    fn files_the_server_cannot_play_are_none() {
+        let game = Game::new("check");
+        assert_eq!(plays_bots(&game.0), Ok(false));
+        std::fs::create_dir_all(game.0.mapdata()).unwrap();
+        let mut projects = session::v026g::pvb::bot_projects().into_iter();
+        let mut place = || game.0.mapdata().join(mapdata::format::file_name(projects.next().unwrap()));
+        std::fs::write(place(), b"an older format").unwrap();
+        mapdata::MapData::default().write(&place()).unwrap();
+        assert_eq!(plays_bots(&game.0), Ok(false));
     }
 
     /// The map files the updater's ledger names are its own: only the others are made.

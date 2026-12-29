@@ -59,7 +59,7 @@ pub(super) use exposure::hits;
 pub(super) use exposure::{EXPOSED_M, Exposure, FREE_M, LaneMap, STEP_M, costed_corridor, exposure, exposure_from, free_regions};
 pub(super) use jobs::{
     BATTERY_LINE_ID, BatteryRefused, Busy, HeldLine, Holder, JOB_LEVELS_M, JOB_NEAR_M, JOB_REST_MS, JOB_SHARE, JOB_START_MS, Job,
-    JobEnd, JobEvent, JobTeam, Mate, Opening, PassedWhy, Picture, Role, any_spot, holds, holds_merged, jobs_tick, retain_rested,
+    JobEnd, JobEvent, JobTeam, Mate, Opening, PassedWhy, Picture, Role, any_spot, cued_holds, jobs_tick, retain_rested,
     wipe_effective_until,
 };
 #[cfg(test)]
@@ -124,12 +124,19 @@ pub(super) struct TeamThreat {
     /// the Breach counts for the match-end lines.
     pub(super) play_counts: super::team::PlayCounts,
     /// [threat.breach] The enemies the team killed of the last [`DEATH_KEPT_MS`] and its killers (the kill feed's).
-    pub(super) kills: Vec<super::breach::Kill>,
+    pub(super) kills: Vec<super::breach::OurKill>,
     /// [A342c `threat.replan_on_cue`] The cued spots its bots were told to look at their routes for.
     pub(super) cued_seen: Vec<u32>,
 }
 
 impl TeamThreat {
+    /// Everyone was put at a spawn point for a new round ([`super::side_states::SideState::round_began`]): no shooter is where he was. The
+    /// match's counts go on.
+    pub(super) fn round_began(&mut self) {
+        let Self { breach_counts, play_counts, .. } = std::mem::take(self);
+        *self = Self { breach_counts, play_counts, ..Self::default() };
+    }
+
     /// [smoke: shot through] The enemies the team's smoke does not hide from at `now`: `rule.kills` kills of its bots through
     /// its own smoke or more in the last `rule.keep_ms` (`threat.through_smoke`); sorted. Older kills are forgotten here.
     /// A player reads the same from the kill feed: who killed his mate, from where, and that his own cloud stood between.

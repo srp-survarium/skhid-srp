@@ -168,7 +168,7 @@ Always use `python3 -I`.
     PACK=/mnt/hdd/Projects/release-20/packs/maps-021d-7/files
     for l in 03 06; do python3 -I extract_level.py $DBGRAB $DB v021d_level_$l/day_2 $W/lv/v021d_level_$l $PACK; done
     # Rudnya v0.21: the composed content patch includes its School/Fort dependency and the live shared files.
-    # Native Rudnya's frame (project_name level_01; layout offset 0). $CONTENT_PATCH comes from release/build-content.
+    # Native Rudnya's frame (project_name level_01; layout offset 0). $CONTENT_PATCH comes from release/build.
     python3 -I extract_level.py $DBGRAB $DB v021d_level_01/day_2 $W/lv/v021d_level_01 $ALL --patch "$CONTENT_PATCH"
     # School and Tarakanovsky Fort v0.21 (pack maps-021d-school-fort@4): the pack, and the live patches for the
     # ported/v021d files it shares with patch 20
@@ -187,7 +187,7 @@ Always use `python3 -I`.
     # build_all.py --only, make_json.py --only and play_area.py on it alone, merged into maps.json
     python3 -I extract_level.py $DBGRAB $DB v069d_level_03/day_2 $W/lv/v069d_level_03 $ALL
     # School (v0.69) and Cologne (v0.69) (packs school-069d@9, cologne-069d@3, before their release): a quick
-    # build of the manifest (release/build-content <rev> --slow) as the patch after $ALL; native School's
+    # build of the manifest (release/build <rev>) as the patch after $ALL; native School's
     # and Cologne's frames, minimaps and play areas; their day_2/3/4 client_projects to $W/db; then
     # build_all.py --only, make_json.py --only and play_area.py on them alone, merged into maps.json.
     # Overlay check: School 520 objects, 0 outside, 2 floating (controls 171 mirrored, 82 shifted);

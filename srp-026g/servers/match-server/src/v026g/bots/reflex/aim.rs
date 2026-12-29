@@ -249,7 +249,7 @@ pub(super) fn hip_cone_fits(me: &PlaceView, gun: &Gun, strafing: bool, distance:
 /// How far `body` goes along its speed from the time the view has it for
 /// ([`PlaceView::known_at`]) to the tick `now`, at most `most_ms` (and back
 /// at most two ticks, for a bot decided past `now`).
-pub(super) fn lead(body: &PlaceView, now: u32, most_ms: u32) -> Vec3 {
+pub(in crate::v026g::bots) fn lead(body: &PlaceView, now: u32, most_ms: u32) -> Vec3 {
     let back = (super::super::encode::LEAD_TICKS * survarium::v026g::match_msgs::TICK_MS) as i64;
     let ms = (i64::from(now) - i64::from(body.known_at)).clamp(-back, i64::from(most_ms));
     let s = ms as f32 / 1000.0;
@@ -259,7 +259,7 @@ pub(super) fn lead(body: &PlaceView, now: u32, most_ms: u32) -> Vec3 {
 /// The turn rate, yaw and pitch, radians a second, of the line from
 /// `me`'s eye to `point` as `velocity` (the target's, on the ground) and
 /// `me`'s own move them: what a turn follows to stay on a steady target.
-pub(super) fn bearing_rate(me: &PlaceView, point: Vec3, velocity: [f32; 2]) -> (f32, f32) {
+pub(in crate::v026g::bots) fn bearing_rate(me: &PlaceView, point: Vec3, velocity: [f32; 2]) -> (f32, f32) {
     const DT: f32 = 0.05;
     let to = point - me.eye();
     let rel = [velocity[0] - me.velocity[0], velocity[1] - me.velocity[1]];
@@ -379,7 +379,7 @@ impl Reflex {
                 self.smoke.smoke_notes.push(format!("lost player {who} to smoke (the aim's look)"));
             }
             #[cfg(test)]
-            super::super::smoke::tally::add(me.team, super::super::smoke::tally::Event::AimLost);
+            super::super::smoke::tally::add(me.side, super::super::smoke::tally::Event::AimLost);
         }
         if looked.is_some_and(|look| look.fresh) {
             self.smoke.smoke_lost = smoked;

@@ -25,7 +25,7 @@
     "survarium/data/ShotReach": ["dict_id", "clear", "muzzle"],
     "survarium/data/ArmourSets": ["dict_id", "set", "slot", "covers"],
     "survarium/data/Sets": ["set", "pieces", "tree", "points"],
-    "survarium/data/SetBonusLines": {"rows": ["set:String", "id:int", "icon:int", "prop:int", "value:String", "index:int", "add:String"]},
+    "survarium/data/SetBonusLines": {"rows": ["set:String", "id:int", "icon:int", "prop:int", "value:String", "valueText:String", "index:int", "add:String"]},
     "survarium/rooms/Maps": {"maps": ["level:int", "weather:int", "name:String", "loading:int"]}
   }
 }

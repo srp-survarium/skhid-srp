@@ -805,6 +805,7 @@ fn run_console(thread: &Thread, pose: usize) {
         log::line(&[Piece::Text("capture: console "), Piece::Text(line.to_str().unwrap_or("?"))]);
         console::execute(thread, line);
     }
+    crate::hud_options::render_scale_of_console(thread);
 }
 
 /// The next script, when its file is there: read, the file deleted, and the

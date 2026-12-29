@@ -1,9 +1,11 @@
-//! The match's hit share as the game counts it, by who fired: each bot team by the shooter's skill band, and the humans. The
+//! The match's hit share as the game counts it, by who fired: each crew of bots by the shooter's skill band, and the humans. The
 //! counts are the trusted worlds' statistics, events 22 (`BULLET_FIRE`) and 23 (`BULLET_HIT`) of each place, summed over its
 //! kits (`match_msgs::snapshot::event`); a world's rise over the world before is put to the place's shooter then: a bot at
 //! the skill of its life (`Bot::skill`, set at each spawn), or a human. A count that fell (a place reused by a new entry) starts
 //! over from the new value. Counts only: nothing decides by them. The match-end line (`Bots::hit_share_line`) is what the
 //! live check of the aim's skill curve reads (the rev-75 PvB test of 2026-11-28: 13.6 / 14.1 / 14.3 % by band, flat).
+
+use super::side::Crew;
 
 /// A shooter's skill band: under 0.45, 0.45 to 0.7, 0.7 and over (the bands of that test's analysis).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,7 +44,7 @@ impl Band {
 /// Who fired a world's new bullets.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Shooter {
-    Bot { team: u8, skill: f32 },
+    Bot { crew: Crew, skill: f32 },
     Human,
 }
 
@@ -72,8 +74,8 @@ impl Tally {
 pub(super) struct HitShare {
     /// Each place's counts at the last world: (fired, hits).
     last: Vec<Option<(u32, u32)>>,
-    /// By bot team (0, 1) and band.
-    bots: [[Tally; 3]; 2],
+    /// By the bots' crew and band.
+    bots: [[Tally; 3]; Crew::MOST],
     humans: Tally,
 }
 
@@ -94,15 +96,16 @@ impl HitShare {
             };
             let (fired, hits) = (fired - fired_before, hits - hits_before);
             match who {
-                Shooter::Bot { team, skill } => self.bots[usize::from(team & 1)][Band::of(skill).index()].add(fired, hits),
+                Shooter::Bot { crew, skill } => self.bots[crew.index()][Band::of(skill).index()].add(fired, hits),
                 Shooter::Human => self.humans.add(fired, hits),
             }
         }
     }
 
-    /// The tally of a bot team's band.
-    fn bots(&self, team: u8, band: Band) -> Tally {
-        self.bots[usize::from(team & 1)][band.index()]
+    /// The tally of a crew's band.
+    #[cfg(test)]
+    fn bots(&self, crew: Crew, band: Band) -> Tally {
+        self.bots[crew.index()][band.index()]
     }
 
     #[cfg(test)]
@@ -110,19 +113,18 @@ impl HitShare {
         self.humans
     }
 
-    /// The match-end line.
-    pub(super) fn line(&self) -> String {
-        let team = |t: u8| {
-            Band::ALL
-                .iter()
-                .map(|&band| format!("skill {} {}", band.label(), self.bots(t, band).text()))
-                .collect::<Vec<_>>()
-                .join(", ")
-        };
+    /// The match-end line, `crews` the match's crews' names (`SideStates::crew_names`).
+    pub(super) fn line(&self, crews: impl Iterator<Item = String>) -> String {
+        let bots = crews
+            .zip(&self.bots)
+            .map(|(crew, by_band)| {
+                let bands: Vec<String> =
+                    Band::ALL.iter().map(|&band| format!("skill {} {}", band.label(), by_band[band.index()].text())).collect();
+                format!("{crew}'s bots {}; ", bands.join(", "))
+            })
+            .collect::<String>();
         format!(
-            "hit share as the game counts it (bullets hit / fired, statistics events 23 / 22): team 0's bots {}; team 1's bots {}; humans {}",
-            team(0),
-            team(1),
+            "hit share as the game counts it (bullets hit / fired, statistics events 23 / 22): {bots}humans {}",
             self.humans.text()
         )
     }
@@ -132,7 +134,7 @@ impl HitShare {
 mod tests {
     use super::*;
 
-    /// A world's rise goes to the shooter's team and band at that world; the first world and a fallen count put nothing;
+    /// A world's rise goes to the shooter's crew and band at that world; the first world and a fallen count put nothing;
     /// a human's goes to the humans.
     #[test]
     fn each_rise_goes_to_its_shooters_band() {
@@ -141,7 +143,7 @@ mod tests {
         let shooter = |skill: f32| {
             move |place: usize| match place {
                 0 => Some(Shooter::Human),
-                1 => Some(Shooter::Bot { team: 1, skill }),
+                1 => Some(Shooter::Bot { crew: Crew::SECOND, skill }),
                 _ => None,
             }
         };
@@ -149,16 +151,16 @@ mod tests {
         assert_eq!(share, HitShare { last: share.last.clone(), ..HitShare::default() }, "the first world puts nothing");
         share.world(&[(20, 6), (25, 4), (9, 9)], shooter(skill));
         assert_eq!(share.humans(), Tally { fired: 10, hits: 4 });
-        assert_eq!(share.bots(1, Band::Low), Tally { fired: 20, hits: 3 });
+        assert_eq!(share.bots(Crew::SECOND, Band::Low), Tally { fired: 20, hits: 3 });
         skill = 0.8;
         share.world(&[(20, 6), (35, 6), (9, 9)], shooter(skill));
-        assert_eq!(share.bots(1, Band::High), Tally { fired: 10, hits: 2 });
+        assert_eq!(share.bots(Crew::SECOND, Band::High), Tally { fired: 10, hits: 2 });
         // A new entry in the place: its counts start again; the next rise counts.
         share.world(&[(20, 6), (3, 0), (9, 9)], shooter(skill));
         share.world(&[(20, 6), (13, 1), (9, 9)], shooter(skill));
-        assert_eq!(share.bots(1, Band::High), Tally { fired: 20, hits: 3 });
-        assert_eq!(share.bots(0, Band::High), Tally::default());
-        let line = share.line();
+        assert_eq!(share.bots(Crew::SECOND, Band::High), Tally { fired: 20, hits: 3 });
+        assert_eq!(share.bots(Crew::FIRST, Band::High), Tally::default());
+        let line = share.line(["team 0", "team 1"].map(str::to_owned).into_iter());
         assert!(line.contains("team 1's bots skill under 0.45 3/20 15.0 %, skill 0.45-0.7 0/0, skill 0.7+ 3/20 15.0 %"), "{line}");
         assert!(line.ends_with("humans 4/10 40.0 %"), "{line}");
     }

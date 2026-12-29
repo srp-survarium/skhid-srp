@@ -15,7 +15,7 @@
 //! - a jump needs the flag clear and the bar at [`JUMP_COST`], spent at the press; a refused press spends nothing.
 //!
 //! The rates are the light kit's (no weight cost, no skills, [`Rates::LIGHT`]) unless `think.stamina_rates` is `kit`:
-//! then a life's are its kit's ([`Rates::of_kit`]), the client's getter (`apply_modifier` 0x2D5AE0: modifier `i` is the
+//! then a life's are its kit's ([`Rates::issued`]), the client's getter (`apply_modifier` 0x2D5AE0: modifier `i` is the
 //! kit's float `[i]` plus every node on its list; [F2] `docs/notes/stamina_and_modifiers.md`): the sprint's spending and
 //! the jump's cost `x max(0, 1 + S19) x max(0, 1 + S67)` (sprint 0x329A92 / 0x329AA5, the jump 0x32972F / 0x329742, its
 //! gate 0x2D643C / 0x2D644F), regeneration `x max(0, 1 + S3)` (0x3298FA). S19 is the kit's float (its skills), its worn
@@ -25,9 +25,8 @@
 //! Counted whether the switch (`think.stamina`) is on or off ([`counts`]); the motor acts on it only when on.
 
 use survarium::v026g::bot_skills;
-use survarium::v026g::loadouts::Loadout;
 use survarium::v026g::match_msgs::static_info::{MatchItem, MatchKit};
-use survarium::v026g::skills::{MODIFIERS, modifier_index};
+use survarium::v026g::skills::modifier_index;
 
 use crate::v026g::drive::key;
 
@@ -67,27 +66,8 @@ impl Rates {
     /// A kit of no weight cost, no skills and no modifications.
     pub(super) const LIGHT: Self = Self { spending: 0.0, weight: 0.0, skill: 0.0, regeneration: 0.0 };
 
-    /// The rates of `kit` worn with `modifiers` (the bot's skills, `bot_skills::bot_modifiers` of its kits): the skills'
-    /// floats, the items' modifications (`bot_skills::item_added`, their defaults included), and the weight's node of the
-    /// kit's weight against its capacity (`t`, as `bot_skills::weight_cost`) until a world's record gives the client's own.
-    pub(super) fn of_kit(kit: &Loadout, modifiers: &[f32; MODIFIERS]) -> Self {
-        let index = |name| modifier_index(name).expect("a modifier of the 68");
-        let items = |parameter| -> f32 {
-            kit.items
-                .iter()
-                .map(|item| bot_skills::item_added(item.dict_id, &bot_skills::wire_mods(item.mods), parameter))
-                .sum()
-        };
-        let t = bot_skills::weight_cost(kit.weight(), bot_skills::carry_capacity(kit, modifiers));
-        Self {
-            spending: modifiers[index("stamina_spending_speed")] + items("stamina_spending_speed_modifier"),
-            weight: survarium::v026g::item_params::player().max_carried_weight_spending_speed_modifier * t,
-            skill: modifiers[index("stamina_spending_speed_skill")] + items("stamina_spending_speed_skill_modifier"),
-            regeneration: modifiers[index("stamina_regeneration_speed")] + items("stamina_regeneration_speed_modifier"),
-        }
-    }
-
-    /// The issued uniform's actual items, upgrades, skills and set bonus.
+    /// The rates of an issued `kit` of `items`: its skills' floats, its items' modifications and set bonus, and the weight's node of its
+    /// weight against its capacity (`t`, as `bot_skills::weight_cost`) until a world's record gives the client's own.
     pub(super) fn issued(items: &[MatchItem], kit: &MatchKit) -> Self {
         let modifier = |name| {
             let index = modifier_index(name).expect("a modifier of the 68");

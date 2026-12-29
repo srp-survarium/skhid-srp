@@ -3,7 +3,7 @@ use mapdata::Vec3;
 use super::super::geom::angle_xz;
 use super::super::path::{Route, RouteHeight};
 use super::*;
-use super::jobs::JOB_MS;
+use super::jobs::{JOB_MS, holds, holds_merged};
 use super::spots::{
     AREA_EXACT_MS, AREA_WIDE_M, AREA_WIDE_MS, Eyes, LOOKED_EMPTY_DECAY_AFTER_MS, QUIET_DECAY_AFTER_MS, SniperLife, SpotEvent,
     SpotModel, SpotNote, area_m,
@@ -469,6 +469,23 @@ fn a_spot_is_seen_empty_only_by_a_teammate_facing_it() {
     assert!(seen_empty_now(spot, 1.0, &[Watcher::around(eye)], &[], &eyes), "the switch off: a line is a look");
     // Away and toward: the one facing it looks.
     assert!(seen_empty_now(spot, 1.0, &[facing(toward + std::f32::consts::PI), facing(toward)], &[], &eyes));
+}
+
+/// A spot where leaves would hide a man is not seen empty from afar, however clear the line to it: he may sit there. Near by, behind
+/// thin leaves and with the leaves off it is.
+#[test]
+fn a_spot_in_leaves_is_not_seen_empty_from_afar() {
+    use crate::v026g::bots::{leaves::Leaves, tactics::Tactics, view::still_eye};
+    let mut tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
+    let spot = Vec3::new(36.0, 0.0, 10.0);
+    for (hidden, leaves_s, off_m, empty) in
+        [(0.6, 2.0, 15.0, false), (0.6, 2.0, 4.0, true), (0.3, 2.0, 15.0, true), (0.6, 0.0, 15.0, true)]
+    {
+        tactics.leaves = Leaves::hiding(hidden);
+        let eyes = FireEyes { tactics: &tactics, cover: None, leaves_s };
+        let watcher = Watcher::around(still_eye(spot - Vec3::new(off_m, 0.0, 0.0), false));
+        assert_eq!(seen_empty_now(spot, 1.0, &[watcher], &[], &eyes), empty, "{hidden} hidden, {leaves_s} s, from {off_m} m");
+    }
 }
 
 fn kin_yaw(from: Vec3, to: Vec3) -> f32 {

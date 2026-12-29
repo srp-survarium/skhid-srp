@@ -1,0 +1,20 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 07.04.2011
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2011
+////////////////////////////////////////////////////////////////////////////
+/*	$DEFINES$:
+		GLOBAL_SHADING_QUALITY,
+		CONFIG_SHADOWED_LIGHT,
+*/
+
+#include "common_functions.h"
+#include "light_ps_helper.h"
+#include "point_light.h"
+
+uniform float		ambient_volume_multiplier;
+
+float4 main( pixel_shader_input input ) : SV_Target
+{
+	return	ambient_volume_multiplier;
+}

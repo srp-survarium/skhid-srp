@@ -23,12 +23,14 @@ use super::zone_cost::{Cost, ZoneArmour, ZoneHit};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct FieldId(pub(super) u32);
 
-/// What the field is made of (the pack's artefact kinds that lie in a lethal anomaly).
+/// What the field is made of (the pack's artefact kinds that lie in a lethal anomaly, or an active
+/// `FLM1` napalm ground pool).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum FieldKind {
     Lifebone,
     Spring,
     Onyx,
+    FirePool,
 }
 
 /// Where a field is in its life, in match milliseconds. A field that rests or idles is not a field: a source does not

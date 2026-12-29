@@ -6,27 +6,34 @@
 //!   and only from a sight older than the noticing delay: "never aim at
 //!   what no sense gave" and "never react faster than noticing" cannot be
 //!   broken by a play;
-//! - a teammate's word ([`Source::Told`]) and the cheats
-//!   ([`Source::Cheat`]) steer routes and where to look, never a shot;
+//! - a teammate's word ([`Source::Told`]), what everyone's minimap shows
+//!   of an enemy ([`Source::Hud`]) and the cheats ([`Source::Cheat`]) steer
+//!   routes and where to look, never a shot;
 //! - an enemy not sensed for a while becomes a last known position that
 //!   fades, then is dropped.
 
 mod lanes;
+mod marked;
 mod memory;
+mod minimap;
+pub(super) mod noticing;
 mod region_field;
 mod units;
 
 use mapdata::Vec3;
 
-use super::view::{BatteryState, MatchView, Place};
+use super::side::Side;
+use super::view::{ArtefactOnMap, BatteryState, MatchView, Place};
 
 pub(super) use lanes::{HumanLanes, LANE_CELL_M};
+pub(super) use marked::{Stay, Trail, one_floor};
 pub(super) use memory::{
     CheatKind, LookOutcome, Memory, Miss, Percept, SIGHT_GRACE_MS, SIGHT_UNTESTED_MS, SeenTrack, SightWindow, Source, Track, living,
 };
 #[cfg(test)]
 pub(super) use memory::SIGHT_HOLD_MS;
 pub(super) use units::{Advancer, Attack, Seen, UnitBelief};
+use marked::Marked;
 use region_field::RegionField;
 
 /// A teammate's death at a spot: danger there for a while (and a trade to
@@ -188,8 +195,9 @@ pub(super) enum CamperTrapKind {
 pub(super) enum CamperTrapState {
     /// No bot sent (none free with a trap within reach).
     Open,
-    /// `placer` was sent at `since`; it had put `placed_before` traps down this life then (one more: trapped).
-    Sent { placer: Place, since: u32, placed_before: u8 },
+    /// `placer` was sent at `since`; it had put `placed_before` traps down this life then (one more: trapped). It has been at the
+    /// point since `there`; none on its way.
+    Sent { placer: Place, since: u32, placed_before: u8, there: Option<u32> },
     /// A trap of the team stands on the point (its bot's, or one there already): nothing is sent and the place is not searched
     /// again while the trap stands and the place lasts; when the trap is gone the point is open again.
     Trapped,
@@ -246,7 +254,7 @@ const CARRIER_SEEN_KEEP_MS: u32 = 60_000;
 
 /// An enemy carrier's place as a bot of the team sensed it (seen, heard,
 /// or the thief cheat), with its error: whether he stays put
-/// ([`TeamKnowledge::carrier_still`]).
+/// ([`TeamKnowledge::stays`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct CarrierPlace {
     who: Place,
@@ -532,7 +540,7 @@ pub(super) struct TrapSites {
     /// [A324] The camper trap points the team wants a trap on, and their jobs (`traps::camper_tick`).
     pub(super) camper_traps: Vec<CamperTrap>,
     /// [A324] Held places (their line's id) not searched again while held: no way in out of his sight was found, or [bot traps
-    /// T1] the way in found is another place's kept point (within `near_own_m`).
+    /// T1] the way in found is another place's kept point (within `near_own_m`), or a bot that plays alone could lay no trap there.
     pub(super) camper_no_way: Vec<u32>,
 }
 
@@ -580,7 +588,7 @@ pub(super) struct EnemyCarriers {
 }
 
 /// The team's bots by the play they run now (the commander's, from the plays it handed out).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct PlaysRunning {
     /// The team's bots checking spawners now and the spawner each looks
     /// at (the commander's, from the plays it handed out).
@@ -667,6 +675,8 @@ pub struct TeamKnowledge {
     pub(super) orders: TeamOrders,
     /// Research: the units as the team's HUD shows them ([`units::UnitBeliefs`]).
     pub(super) units: units::UnitBeliefs,
+    /// Catch the Artifact: the man on every map ([`Marked`]).
+    marked: Option<Marked>,
     claimed: TeamClaims,
 }
 
@@ -682,6 +692,14 @@ pub(super) fn zone_flushed_in(zones: &[(Vec3, u32, u32); 4], at: Vec3, now: u32,
 }
 
 impl TeamKnowledge {
+    /// Everyone was put at a spawn point for a new round ([`super::side_states::SideState::round_began`]): all the team knew goes, but the
+    /// ways of the enemies' people, which are the players' own, and its traps, which stand in the world.
+    pub(super) fn round_began(&mut self) {
+        let Self { enemies: EnemyRecord { humans, .. }, trapping: TrapSites { traps, .. }, .. } = std::mem::take(self);
+        self.enemies.humans = humans;
+        self.trapping.traps = traps;
+    }
+
     /// A bot of the team sensed something: its teammates know it after
     /// `delay_ms`. Only first-hand senses are called out.
     pub(super) fn call_out(&mut self, by: Place, percept: &Percept, delay_ms: u32) {
@@ -974,7 +992,7 @@ impl TeamKnowledge {
         self.set_battery(battery, known);
     }
 
-    /// The batteries on the HUD of team `team`, from two worlds' states
+    /// The batteries on `side`'s HUD, from two worlds' states
     /// (`player_bots_behaviour.md` §2). The client (PROVEN in 0.21d's
     /// `gather_victory_items_rule::fill_match_hud_state` 0x1FBDF4 and
     /// `victory_item_core::initialize`/`deactivate`, the same in 0.26g's
@@ -1001,7 +1019,7 @@ impl TeamKnowledge {
     /// A view without the masks (a tool or test that gives none) reckons
     /// the HUD from the states: our carrier's drop is ours, and a battery
     /// that moved more than 1 m between two worlds left the HUD.
-    /// The commander's poll: what team `team`'s bots know of each enemy
+    /// The commander's poll: what `side`'s bots know of each enemy
     /// human goes into [`EnemyRecord::humans`] (CG-12). His places from their
     /// own senses and callouts (`tracks`: the bots' memories; the latest of
     /// each human, within [`LANE_CELL_M`] of error), the thefts the HUD
@@ -1010,19 +1028,19 @@ impl TeamKnowledge {
     #[cfg(test)]
     fn learn_humans<'a>(
         &mut self,
-        team: u8,
+        side: Side,
         view: &MatchView,
         tracks: impl Iterator<Item = &'a Track>,
         now: u32,
     ) {
-        self.learn_humans_as(team, view, tracks, now, false);
+        self.learn_humans_as(side, view, tracks, now, false);
     }
 
     /// [`Self::learn_humans`], with every body of the other team taken for a human if `enemy_all` (the bench's model of
     /// Player vs Bots, where every enemy of a bot is one: `SRP_BENCH_ENEMY_HUMAN_LANES`; only the lanes read it).
     pub(super) fn learn_humans_as<'a>(
         &mut self,
-        team: u8,
+        side: Side,
         view: &MatchView,
         tracks: impl Iterator<Item = &'a Track>,
         now: u32,
@@ -1030,7 +1048,7 @@ impl TeamKnowledge {
     ) {
         let human = |who: Place| {
             view.place(who)
-                .is_some_and(|p| (enemy_all || !p.bot) && p.team & 1 != team & 1)
+                .is_some_and(|p| (enemy_all || !p.bot) && p.side != side)
         };
         let mut latest: Vec<(Place, Vec3, u32, f32)> = Vec::new();
         for t in tracks {
@@ -1066,21 +1084,21 @@ impl TeamKnowledge {
     }
 
     #[cfg(test)]
-    fn hud_update(&mut self, team: u8, before: &MatchView, after: &MatchView, time: u32) {
-        self.hud_update_on(team, before, after, time, None);
+    fn hud_update(&mut self, side: Side, before: &MatchView, after: &MatchView, time: u32) {
+        self.hud_update_on(side, before, after, time, None);
     }
 
     /// [`Self::hud_update`], with `on_floor` (`take.drop_impossible`): whether a floor can hold a battery lying at a spot. A HUD
     /// spot none can is no belief: the team forgets the battery there and looks where the HUD last showed it on a floor.
     pub(super) fn hud_update_on(
         &mut self,
-        team: u8,
+        side: Side,
         before: &MatchView,
         after: &MatchView,
         time: u32,
         on_floor: Option<&dyn Fn(Vec3) -> bool>,
     ) {
-        let team_of = |carrier: Option<Place>| carrier.and_then(|p| after.place(p)).map(|p| p.team);
+        let side_of = |carrier: Option<Place>| carrier.and_then(|p| after.place(p)).map(|p| p.side);
         if on_floor.is_some() && self.loose.floor_beliefs.len() < after.batteries.len() {
             self.loose.floor_beliefs.resize(after.batteries.len(), FloorBelief::Unknown);
         }
@@ -1090,14 +1108,14 @@ impl TeamKnowledge {
             match *now {
                 BatteryState::Free(at) => {
                     let hud = match (after.marks.get(battery), was) {
-                        // The client's own HUD.
-                        (Some(&mask), _) => mask & (1 << (team & 1)) != 0,
+                        // The client's own HUD: a bit a team (a lone side's has no battery marks).
+                        (Some(&mask), _) => side.team().is_some_and(|team| mask & (1 << team.index()) != 0),
                         // Lying still: as it was.
                         (None, Some(BatteryState::Free(then))) if then.distance_xz(at) <= 1.0 => {
                             known.is_some_and(|k| k.hud)
                         }
                         (None, Some(BatteryState::Carried(carrier))) => {
-                            team_of(carrier) == Some(team)
+                            side_of(carrier) == Some(side)
                         }
                         // New, moved unseen, or out of a container.
                         _ => false,
@@ -1131,7 +1149,7 @@ impl TeamKnowledge {
                     if let Some(belief) = self.loose.floor_beliefs.get_mut(battery) {
                         *belief = FloorBelief::Unknown;
                     }
-                    if known.is_some_and(|k| k.hud) || team_of(carrier) == Some(team) {
+                    if known.is_some_and(|k| k.hud) || side_of(carrier) == Some(side) {
                         self.change_battery(battery, None, || match carrier {
                             Some(p) => format!("carried by player {p}"),
                             None => "carried".into(),
@@ -1249,12 +1267,49 @@ impl TeamKnowledge {
         });
     }
 
+    /// The world of `now`, after one that showed the prize as `before`, to this side (`own`): the man on every map.
+    pub(super) fn mark(&mut self, own: Side, before: Option<ArtefactOnMap>, view: &MatchView, now: u32) {
+        self.marked = Marked::world(self.marked.take(), own, before, view, now);
+    }
+
+    /// What the man on every map has left of his way home at `now` ([`Marked::way_home`]).
+    pub(super) fn mark_way_home(&mut self, now: u32, left_m: impl FnOnce(Place, Vec3) -> Option<f32>) {
+        if let Some(marked) = &mut self.marked {
+            marked.way_home(now, left_m);
+        }
+    }
+
+    /// Whether every map shows `who` about `at`: a bot that sees him there expected him.
+    pub(super) fn shown_at(&self, who: Place, at: Vec3) -> bool {
+        self.marked.as_ref().is_some_and(|marked| marked.who == who && marked.is_near(at, noticing::KNOWN_M))
+    }
+
+    /// The stay of the man on every map, if he stays.
+    pub(super) fn marked_stay(&self) -> Option<Stay> {
+        self.marked.as_ref()?.stay()
+    }
+
+    /// Where the side goes for `who`, the man on every map: where he stays, or where he is now if he does not bring the prize home
+    /// ([`Marked::gone_for`]).
+    pub(super) fn stay_of(&self, who: Place) -> Option<Stay> {
+        self.marked.as_ref().filter(|marked| marked.who == who)?.gone_for()
+    }
+
+    /// Where the enemy at `who` stays, as far as this side knows: a man on every map by his dot ([`Trail`]); a battery's carrier by the
+    /// side's senses of the last `window_ms`, all within `still_m` ([`Self::carrier_still`]).
+    pub(super) fn stays(&self, who: Place, now: u32, window_ms: u32, still_m: f32) -> Option<Vec3> {
+        match &self.marked {
+            Some(marked) if marked.who == who => marked.stay().map(|stay| stay.at),
+            _ => self.carrier_still(who, now, window_ms, still_m),
+        }
+    }
+
     /// Where the enemy carrier at `who` has stayed: his places of the last
     /// `window_ms` and more (the first at least that old) all lie within
     /// their error and `still_m` of their middle, three of them at least;
     /// that middle. A thief cheat's place (10 m off) is drawn every 3 s,
     /// so a carrier who walks home on it is seen to move within seconds.
-    pub(super) fn carrier_still(&self, who: Place, now: u32, window_ms: u32, still_m: f32) -> Option<Vec3> {
+    fn carrier_still(&self, who: Place, now: u32, window_ms: u32, still_m: f32) -> Option<Vec3> {
         let places: Vec<&CarrierPlace> = self
             .carriers.carrier_places
             .iter()
@@ -1303,12 +1358,12 @@ impl TeamKnowledge {
 
     /// Whether an enemy currently carries a battery stolen from OUR container (`self.thefts`).
     /// Ignores neutral spawner batteries carried by enemies so `Push` never deadlocks on neutral pickups.
-    pub(super) fn has_stolen_carrier(&self, view: &MatchView, team: u8) -> bool {
+    pub(super) fn has_stolen_carrier(&self, view: &MatchView, side: Side) -> bool {
         self.stolen.thefts.iter().any(|theft| {
             matches!(
                 view.batteries.get(theft.battery),
                 Some(BatteryState::Carried(carrier))
-                    if carrier.is_none_or(|p| view.place(p).is_some_and(|v| v.alive && v.team != team))
+                    if carrier.is_none_or(|p| view.place(p).is_some_and(|v| v.alive && v.side != side))
             )
         })
     }
@@ -1392,10 +1447,10 @@ impl TeamKnowledge {
         }));
     }
 
-    /// The look spots still worth a look for team `team`: not the ones
+    /// The look spots still worth a look for `side`: not the ones
     /// whose battery the team knows of now (seen lying, on its HUD, home,
     /// or carried by a teammate).
-    pub(super) fn settle_looks(&mut self, team: u8, view: &MatchView) {
+    pub(super) fn settle_looks(&mut self, side: Side, view: &MatchView) {
         if self.loose.looks.is_empty() {
             return;
         }
@@ -1405,7 +1460,7 @@ impl TeamKnowledge {
                     || match view.batteries[b] {
                         BatteryState::Home(_) => true,
                         BatteryState::Carried(Some(p)) => {
-                            view.place(p).is_some_and(|p| p.team == team)
+                            view.place(p).is_some_and(|p| p.side == side)
                         }
                         _ => false,
                     }

@@ -2290,18 +2290,6 @@ pub fn bot_pockets(role: BotRole, room: BotPocketRoom, new: bool) -> Vec<BotKitI
         .collect()
 }
 
-/// The bear traps a kit carries, `(count, input bit)`: the stack in a pocket and the quick-use bit that places one
-/// ([`BOT_TRAP`]; none for a kit without the traps, as every kit of the old pockets).
-pub fn bot_trap(kit: &Loadout) -> Option<(u32, u8)> {
-    let dictionary = Dictionary::shared();
-    let item = kit.items.iter().find(|item| {
-        item.count > 0
-            && POCKET_SLOTS.contains(&item.slot)
-            && dictionary.item(item.dict_id).is_some_and(|each| each.name == BOT_TRAP.name)
-    })?;
-    BOT_TRAP.input_bit.map(|bit| (item.count, bit))
-}
-
 /// The outfit's pocket count and depth, with any complete set bonus, and what the skills of `tier`'s bots add (113 Deep
 /// Pockets' pocket, 322 Additional Medicine's unit: [`BotSkillTier::modifiers_with`], the owner's kit `new` or not).
 /// Optional upgrades add none.
@@ -3726,7 +3714,7 @@ mod tests {
         }
         assert_eq!(BotTier::Low.levels(), 4..=5);
         assert_eq!(BotTier::Six.levels(), 6..=6);
-        // Bots::with_tiers uses the greatest tier for team difficulty.
+        // Bots::with_issued_kits uses the greatest tier for team difficulty.
         assert!(BotTier::Low < BotTier::Six && BotTier::Six < BotTier::Mid);
         assert_eq!(BotTier::Mid.levels(), 9..=10);
         assert_eq!(BotTier::High.levels(), 13..=15);
@@ -4430,6 +4418,18 @@ mod tests {
             let weapon = kit.items.iter().find(|item| item.slot == 7).unwrap();
             assert!(weapon.mods.is_empty(), "{}", named(*equipment, *role, *k));
         }
+    }
+
+    /// The bear traps a kit carries, `(count, input bit)`: the stack in a pocket and the quick-use bit that places one
+    /// ([`BOT_TRAP`]; none for a kit without the traps, as every kit of the old pockets).
+    fn bot_trap(kit: &Loadout) -> Option<(u32, u8)> {
+        let dictionary = Dictionary::shared();
+        let item = kit.items.iter().find(|item| {
+            item.count > 0
+                && POCKET_SLOTS.contains(&item.slot)
+                && dictionary.item(item.dict_id).is_some_and(|each| each.name == BOT_TRAP.name)
+        })?;
+        BOT_TRAP.input_bit.map(|bit| (item.count, bit))
     }
 
     /// The traps a kit carries: the flankers' and rushers' stack in the third pocket with the quick-use bit of rank 3

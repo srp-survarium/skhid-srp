@@ -455,14 +455,27 @@ fn the_lobbys_tables_are_the_sets() {
         let modification = Modifications::shared().modification(id).unwrap();
         let shown = modification.shown;
         format!(
-            "rows\t{set}\t{id}\t{}\t{}\t{}\t{index}\t{}\n",
+            "rows\t{set}\t{id}\t{}\t{}\t{}\t\t{index}\t{}\n",
             shown.icon, shown.property, shown.value, modification.modifiers[0].value
         )
     };
+    // The movie build requires the exact column order. Its empty harness
+    // tables have to follow the same schema as the generated game rows.
+    let movie: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../../flash/lobby_menu/movie.json")).unwrap();
+    let fields = movie["derived"]["survarium/data/SetBonusLines"]["rows"]
+        .as_array().unwrap().iter().map(|field| field.as_str().unwrap()).collect::<Vec<_>>();
+    let header = format!("list\t{}", fields.join("\t"));
+    for fixture in [
+        include_str!("../../../../../scripts/range-sandbox/derived/SetBonusLines.tsv"),
+        include_str!("../../../../../scripts/weapon-kit/derived/SetBonusLines.tsv"),
+    ] {
+        assert_eq!(fixture.lines().find(|line| !line.starts_with('#')), Some(header.as_str()));
+    }
     assert_eq!(
         lines,
         format!(
-            "list\tset:String\tid:int\ticon:int\tprop:int\tvalue:String\tindex:int\tadd:String\n{}{}{}",
+            "{header}\n{}{}{}",
             line("zubr_um4", 1124, 5),
             line("zubr_um4", 1113, 4),
             line("ozk_18kb", 1170, slot_modifier::POCKET_SLOT_SIZE)
@@ -487,6 +500,13 @@ fn the_repositorys_table_reads() {
     pieces.dedup();
     assert_eq!(pieces.len(), all, "an item in two sets or twice in one");
     assert!(table.sets.iter().all(|set| set.pieces.len() > 1));
+    for set in &table.sets {
+        assert!(
+            set.bonus.as_ref().is_some_and(|lines| !lines.is_empty()) || set.skill_points.is_some(),
+            "no full-set reward for {}",
+            set.key
+        );
+    }
     let dictionaries = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../client-patches/localization"

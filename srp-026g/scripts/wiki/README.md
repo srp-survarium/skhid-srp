@@ -194,11 +194,10 @@ Open `http://127.0.0.1:24583/wiki`. This uses isolated in-memory accounts and
 does not start or connect to the game servers. Stop the command to close it.
 The modifiers and equipment pages come from the tests' game data (an old fixed
 copy) unless `SRP_GAME_DATA` names a server data file. To preview a release,
-run `release/build-content <revision> --out <folder> --site` (add
-`--tree <worktree>` to build in a worktree): one run makes the patch,
-`<folder>/server-game-data.db`, `<folder>/item-tables/` and, in the tree, the
-site's pages with their icons, all from the same patches; then start the
-preview there with `SRP_GAME_DATA=<folder>/server-game-data.db`. The rebuilt
+run `release/build <revision> --out <folder>`, then in a worktree
+`release/build-site --tree . --with <folder>/content/resources.db.patch_<revision>`:
+the site's pages with their icons, of the same patches; then start the
+preview there with `SRP_GAME_DATA=<folder>/content/server-game-data.db`. The rebuilt
 pages are for the preview only: keep them out of a PR (the release rebuilds
 and commits them).
 
@@ -259,8 +258,17 @@ differs, faction (`factions_dict`), and the modifiers page's "Can roll" /
 `docs/notes/armour-params.md`. A helmet "flies off" when the headwear edit list
 (`scripts/content-edit/headwear-1.json`, compiled in) rebinds its model.
 `equipment.js` (copied by `build.py`) filters by slot and faction (both kept
-in the address: `?slot=helmet&faction=3`), level and name, sorts, and groups
-by set (a faction's tier: `<family>_<slot>_<tier>` configs) or slot.
+in the address as `?slot=helmet&faction=3`), level and name, sorts, and groups
+by set or slot. The Items and Set bonuses links switch views. Each item card
+names its set and shows the full set bonus, or says None for an unassigned
+piece. Grouping and membership both use the lobby's `ArmourSets::piece`,
+which includes copies and alternate forms.
+
+`/wiki/equipment#armour-sets` lists sets by public equipment level, with jumps
+to each level. The body armour represents the set, with the first piece as a
+fallback. Each required piece has its own lobby picture and links to the item's
+card. A link from a card to `#armour-set-<key>` opens the matching set. Language
+links preserve both kinds of address.
 
 ## Modes
 

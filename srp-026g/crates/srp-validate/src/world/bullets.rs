@@ -344,31 +344,38 @@ impl<'a> Lamps<'a> {
     const MAGIC: [u8; 4] = *b"LMP1";
     const MAX: u32 = 256;
 
-    /// The history that fills `bytes`, or `None`.
-    fn read(bytes: &'a [u8]) -> Option<Self> {
+    /// Reads an optional `LMP1` prefix from `bytes`, returning the parsed lamp
+    /// history and any trailing suffix bytes (for `FLM1`).
+    fn read_prefix(bytes: &'a [u8]) -> Result<(Option<Self>, &'a [u8]), ()> {
+        if !bytes.starts_with(&Self::MAGIC) {
+            return Ok((None, bytes));
+        }
         let mut reader = Reader::new(bytes, 0);
-        if reader.array::<4>().ok()? != Self::MAGIC {
-            return None;
-        }
-        let count = reader.u32().ok()?;
+        let _ = reader.array::<4>().map_err(|_| ())?;
+        let count = reader.u32().map_err(|_| ())?;
         if !(1..=Self::MAX).contains(&count) {
-            return None;
+            return Err(());
         }
-        let (words, rest) = reader.rest().as_chunks::<4>();
         let wanted = count.div_ceil(32) as usize;
-        if !rest.is_empty() || words.len() != wanted {
-            return None;
+        let word_bytes = wanted.checked_mul(4).ok_or(())?;
+        let raw_words = reader.take(word_bytes).map_err(|_| ())?;
+        let (words, rem) = raw_words.as_chunks::<4>();
+        if !rem.is_empty() || words.len() != wanted {
+            return Err(());
         }
         // The bits past the count are 0.
         let used = count % 32;
         let last = words.last().map_or(0, |word| u32::from_le_bytes(*word));
         if used != 0 && crate::high(last, used) != 0 {
-            return None;
+            return Err(());
         }
-        Some(Self {
-            count: u16::try_from(count).ok()?,
-            words,
-        })
+        Ok((
+            Some(Self {
+                count: u16::try_from(count).map_err(|_| ())?,
+                words,
+            }),
+            reader.rest(),
+        ))
     }
 
     /// The fixtures the map's metadata has.
@@ -386,8 +393,317 @@ impl<'a> Lamps<'a> {
     }
 }
 
+/// One active burning napalm ground pool from patch 421's `FLM1` suffix (20 bytes).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FirePoolWire {
+    pos: [Finite; 3],
+    normal_oct: [i8; 2],
+    radius_dm: u8,
+    owner_place: Place,
+    weapon_slot: WeaponSlot,
+    flammable: bool,
+    end_ms: u32,
+}
+
+impl FirePoolWire {
+    pub const BYTES: usize = 20;
+    const COORD_MAX: f32 = 4096.0;
+    const MAX_REM_MS: u32 = 15_000;
+
+    fn read(bytes: &[u8; Self::BYTES], current_time_ms: u32) -> Option<Self> {
+        let x = Finite::of_bits(u32::from_le_bytes(bytes[0..4].try_into().ok()?))?;
+        let y = Finite::of_bits(u32::from_le_bytes(bytes[4..8].try_into().ok()?))?;
+        let z = Finite::of_bits(u32::from_le_bytes(bytes[8..12].try_into().ok()?))?;
+        if x.get().abs() > Self::COORD_MAX
+            || y.get().abs() > Self::COORD_MAX
+            || z.get().abs() > Self::COORD_MAX
+        {
+            return None;
+        }
+        let normal_oct = [bytes[12] as i8, bytes[13] as i8];
+        let radius_dm = bytes[14];
+        if !(8..=25).contains(&radius_dm) {
+            return None;
+        }
+        let owner_flags = bytes[15];
+        if owner_flags & 0x80 != 0 {
+            return None;
+        }
+        let owner_place = Place::new(owner_flags & 0x1F)?;
+        let weapon_slot = WeaponSlot::new(if owner_flags & 0x20 != 0 { 10 } else { 7 })?;
+        let flammable = owner_flags & 0x40 != 0;
+        let end_ms = u32::from_le_bytes(bytes[16..20].try_into().ok()?);
+        let rem = end_ms.checked_sub(current_time_ms)?;
+        if rem == 0 || rem > Self::MAX_REM_MS {
+            return None;
+        }
+        Some(Self {
+            pos: [x, y, z],
+            normal_oct,
+            radius_dm,
+            owner_place,
+            weapon_slot,
+            flammable,
+            end_ms,
+        })
+    }
+
+    pub fn pos(&self) -> [f32; 3] {
+        [self.pos[0].get(), self.pos[1].get(), self.pos[2].get()]
+    }
+
+    pub fn normal_oct(&self) -> [i8; 2] {
+        self.normal_oct
+    }
+
+    pub fn radius_dm(&self) -> u8 {
+        self.radius_dm
+    }
+
+    pub fn radius_m(&self) -> f32 {
+        f32::from(self.radius_dm) * 0.1
+    }
+
+    pub fn owner_place(&self) -> Place {
+        self.owner_place
+    }
+
+    pub fn weapon_slot(&self) -> WeaponSlot {
+        self.weapon_slot
+    }
+
+    pub fn flammable(&self) -> bool {
+        self.flammable
+    }
+
+    pub fn end_ms(&self) -> u32 {
+        self.end_ms
+    }
+}
+
+/// One burning player record from patch 421's `FLM1` suffix (8 bytes).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BurningPlayerWire {
+    rem_burn_ms: u16,
+    next_tick_dt_ms: u16,
+    attacker_place: Place,
+    weapon_slot: WeaponSlot,
+}
+
+impl BurningPlayerWire {
+    pub const BYTES: usize = 8;
+
+    fn read(bytes: &[u8; Self::BYTES]) -> Option<Self> {
+        let rem_burn_ms = u16::from_le_bytes([bytes[0], bytes[1]]);
+        let next_tick_dt_ms = u16::from_le_bytes([bytes[2], bytes[3]]);
+        if !(1..=6_000).contains(&rem_burn_ms) || next_tick_dt_ms > 500 {
+            return None;
+        }
+        let attacker_place = Place::new(bytes[4])?;
+        let weapon_slot = WeaponSlot::new(bytes[5])?;
+        let reserved = u16::from_le_bytes([bytes[6], bytes[7]]);
+        if reserved != 0 {
+            return None;
+        }
+        Some(Self {
+            rem_burn_ms,
+            next_tick_dt_ms,
+            attacker_place,
+            weapon_slot,
+        })
+    }
+
+    pub fn rem_burn_ms(&self) -> u16 {
+        self.rem_burn_ms
+    }
+
+    pub fn next_tick_dt_ms(&self) -> u16 {
+        self.next_tick_dt_ms
+    }
+
+    pub fn attacker_place(&self) -> Place {
+        self.attacker_place
+    }
+
+    pub fn weapon_slot(&self) -> WeaponSlot {
+        self.weapon_slot
+    }
+}
+
+/// One persistent charred-ground spot from patch 421's `FLM1` suffix (12 bytes).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CharredGroundWire {
+    x: Finite,
+    z: Finite,
+    y_cm: i16,
+    radius_dm: u8,
+}
+
+impl CharredGroundWire {
+    pub const BYTES: usize = 12;
+    const COORD_MAX: f32 = 4096.0;
+
+    fn read(bytes: &[u8; Self::BYTES]) -> Option<Self> {
+        let x = Finite::of_bits(u32::from_le_bytes(bytes[0..4].try_into().ok()?))?;
+        let z = Finite::of_bits(u32::from_le_bytes(bytes[4..8].try_into().ok()?))?;
+        if x.get().abs() > Self::COORD_MAX || z.get().abs() > Self::COORD_MAX {
+            return None;
+        }
+        let y_cm = i16::from_le_bytes([bytes[8], bytes[9]]);
+        let radius_dm = bytes[10];
+        let pad = bytes[11];
+        if !(8..=30).contains(&radius_dm) || pad != 0 {
+            return None;
+        }
+        Some(Self {
+            x,
+            z,
+            y_cm,
+            radius_dm,
+        })
+    }
+
+    pub fn x(&self) -> f32 {
+        self.x.get()
+    }
+
+    pub fn y(&self) -> f32 {
+        f32::from(self.y_cm) * 0.01
+    }
+
+    pub fn z(&self) -> f32 {
+        self.z.get()
+    }
+
+    pub fn radius_dm(&self) -> u8 {
+        self.radius_dm
+    }
+
+    pub fn radius_m(&self) -> f32 {
+        f32::from(self.radius_dm) * 0.1
+    }
+}
+
+/// Patch 421's synced flamethrower burning & map-mutation suffix (`FLM1`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FlameHistory<'a> {
+    burning_mask: u32,
+    pools: &'a [[u8; FirePoolWire::BYTES]],
+    burning: &'a [[u8; BurningPlayerWire::BYTES]],
+    charred: &'a [[u8; CharredGroundWire::BYTES]],
+    burned_props: &'a [[u8; 4]],
+    current_time_ms: u32,
+}
+
+impl<'a> FlameHistory<'a> {
+    pub const MAGIC: [u8; 4] = *b"FLM1";
+    pub const VERSION: u8 = 1;
+    pub const MAX_POOLS: usize = 24;
+    pub const MAX_CHARRED: usize = 32;
+    pub const MAX_PROP_WORDS: usize = 8;
+    const VALID_BURNING_MASK: u32 = (1u32 << crate::MAX_PLAYERS) - 1;
+
+    fn read(bytes: &'a [u8], current_time_ms: u32) -> Option<Self> {
+        let mut reader = Reader::new(bytes, 0);
+        if reader.array::<4>().ok()? != Self::MAGIC {
+            return None;
+        }
+        let version = reader.u8().ok()?;
+        if version != Self::VERSION {
+            return None;
+        }
+        let pool_count = usize::from(reader.u8().ok()?);
+        let charred_count = usize::from(reader.u8().ok()?);
+        let prop_words = usize::from(reader.u8().ok()?);
+        let burning_mask = reader.u32().ok()?;
+        if pool_count > Self::MAX_POOLS
+            || charred_count > Self::MAX_CHARRED
+            || prop_words > Self::MAX_PROP_WORDS
+            || (burning_mask & !Self::VALID_BURNING_MASK) != 0
+        {
+            return None;
+        }
+        let burning_count = burning_mask.count_ones() as usize;
+        if pool_count == 0 && burning_count == 0 && charred_count == 0 && prop_words == 0 {
+            return None;
+        }
+        let pools_raw = reader
+            .take(pool_count.checked_mul(FirePoolWire::BYTES)?)
+            .ok()?;
+        let burning_raw = reader
+            .take(burning_count.checked_mul(BurningPlayerWire::BYTES)?)
+            .ok()?;
+        let charred_raw = reader
+            .take(charred_count.checked_mul(CharredGroundWire::BYTES)?)
+            .ok()?;
+        let props_raw = reader.take(prop_words.checked_mul(4)?).ok()?;
+        if !reader.rest().is_empty() {
+            return None;
+        }
+        let (pools, _) = pools_raw.as_chunks::<{ FirePoolWire::BYTES }>();
+        let (burning, _) = burning_raw.as_chunks::<{ BurningPlayerWire::BYTES }>();
+        let (charred, _) = charred_raw.as_chunks::<{ CharredGroundWire::BYTES }>();
+        let (burned_props, _) = props_raw.as_chunks::<4>();
+        for pool in pools {
+            FirePoolWire::read(pool, current_time_ms)?;
+        }
+        for player in burning {
+            BurningPlayerWire::read(player)?;
+        }
+        for spot in charred {
+            CharredGroundWire::read(spot)?;
+        }
+        Some(Self {
+            burning_mask,
+            pools,
+            burning,
+            charred,
+            burned_props,
+            current_time_ms,
+        })
+    }
+
+    pub fn burning_mask(&self) -> u32 {
+        self.burning_mask
+    }
+
+    pub fn pools(&self) -> impl Iterator<Item = FirePoolWire> + 'a {
+        let now = self.current_time_ms;
+        self.pools
+            .iter()
+            .filter_map(move |raw| FirePoolWire::read(raw, now))
+    }
+
+    pub fn burning_players(&self) -> impl Iterator<Item = (Place, BurningPlayerWire)> + 'a {
+        let mask = self.burning_mask;
+        let mut places = (0u8..crate::MAX_PLAYERS as u8)
+            .filter(move |&p| (mask & (1u32 << p)) != 0)
+            .filter_map(Place::new);
+        self.burning
+            .iter()
+            .filter_map(move |raw| Some((places.next()?, BurningPlayerWire::read(raw)?)))
+    }
+
+    pub fn charred(&self) -> impl Iterator<Item = CharredGroundWire> + 'a {
+        self.charred
+            .iter()
+            .filter_map(CharredGroundWire::read)
+    }
+
+    pub fn prop_words(&self) -> &'a [[u8; 4]] {
+        self.burned_props
+    }
+
+    pub fn prop_burned(&self, index: u16) -> bool {
+        self.burned_props
+            .get(usize::from(index / 32))
+            .is_some_and(|word| crate::bit(u32::from_le_bytes(*word), u32::from(index % 32)))
+    }
+}
+
 /// The bullets section, borrowed from the world: the header's fields, the
-/// bullets (each read into a [`Bullet`]), the lamp history.
+/// bullets (each read into a [`Bullet`]), the lamp history, and patch 421's
+/// flame history.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bullets<'a> {
     current_time_ms: u32,
@@ -395,6 +711,7 @@ pub struct Bullets<'a> {
     current_bullet_id: u32,
     records: &'a [[u8; RECORD]],
     lamps: Option<Lamps<'a>>,
+    flame: Option<FlameHistory<'a>>,
 }
 
 impl<'a> Bullets<'a> {
@@ -426,15 +743,27 @@ impl<'a> Bullets<'a> {
             .unwrap_or_default()
             .as_chunks::<RECORD>();
         let suffix = section.bytes.get(end..).unwrap_or_default();
-        let lamps = if suffix.is_empty() {
+        let (lamps, rest) = Lamps::read_prefix(suffix).map_err(|()| {
+            Refusal::new(
+                Part::Bullets,
+                section.at.saturating_add(end),
+                Reason::LampHistory,
+            )
+        })?;
+        let flame = if rest.is_empty() {
             None
         } else {
-            Some(Lamps::read(suffix).ok_or_else(|| {
-                Refusal::new(
-                    Part::Bullets,
-                    section.at.saturating_add(end),
-                    Reason::LampHistory,
-                )
+            let flame_at = section
+                .at
+                .saturating_add(end)
+                .saturating_add(suffix.len().saturating_sub(rest.len()));
+            Some(FlameHistory::read(rest, current_time_ms).ok_or_else(|| {
+                let reason = if rest.starts_with(&FlameHistory::MAGIC) {
+                    Reason::FlameHistory
+                } else {
+                    Reason::LampHistory
+                };
+                Refusal::new(Part::Bullets, flame_at, reason)
             })?)
         };
         for (number, record) in records.iter().enumerate() {
@@ -475,6 +804,7 @@ impl<'a> Bullets<'a> {
             current_bullet_id,
             records,
             lamps,
+            flame,
         })
     }
 
@@ -514,6 +844,11 @@ impl<'a> Bullets<'a> {
     /// The lamp history, on a map with breakable lamps.
     pub fn lamps(&self) -> Option<Lamps<'a>> {
         self.lamps
+    }
+
+    /// Patch 421's synced flame history (`FLM1`), when active.
+    pub fn flame(&self) -> Option<FlameHistory<'a>> {
+        self.flame
     }
 }
 
@@ -606,7 +941,8 @@ fn shooter(
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Ammo, Chamber, Gun, Inventory, Item, Measure, Profile};
+    use std::vec::Vec;
+    use super::super::{Ammo, Chamber, Gun, Inventory, Item, Measure, Mechanism, Profile};
     use super::*;
     fn body(records: &[u8], count: u32) -> std::vec::Vec<u8> {
         let mut body = 1u32.to_le_bytes().to_vec();
@@ -702,6 +1038,7 @@ mod tests {
         let gun = Body::Weapon(Gun {
             states: &[],
             chamber: Chamber::NotSaved,
+            mechanism: Mechanism::NotSaved,
             ammo: Ammo::Kit(1),
         });
         let item = |slot, body| Item {
@@ -806,5 +1143,100 @@ mod tests {
                 assert!(verdict(&suffix, 0).is_err());
             }
         }
+    }
+
+    #[test]
+    fn flame_history_suffix_alone_and_after_lamps_roundtrips_and_rejects_bad_domains() {
+        let now = 50_000u32;
+        let mut flm = Vec::new();
+        flm.extend(b"FLM1");
+        flm.push(1); // version
+        flm.push(1); // 1 pool
+        flm.push(1); // 1 charred
+        flm.push(1); // 1 prop word
+        flm.extend((1u32 << 3).to_le_bytes()); // place 3 burning
+        // Pool (20 B)
+        for c in [12.5f32, 1.0f32, -8.25f32] {
+            flm.extend(c.to_le_bytes());
+        }
+        flm.extend([0i8 as u8, 127i8 as u8, 17u8, 0x40 | 0x20 | 2u8]);
+        flm.extend((now + 9_000).to_le_bytes());
+        // Burning player (8 B)
+        flm.extend(4_000u16.to_le_bytes());
+        flm.extend(250u16.to_le_bytes());
+        flm.extend([2u8, 7u8, 0u8, 0u8]);
+        // Charred ground (12 B)
+        flm.extend(12.5f32.to_le_bytes());
+        flm.extend((-8.25f32).to_le_bytes());
+        flm.extend(100i16.to_le_bytes());
+        flm.extend([20u8, 0u8]);
+        // Burned props (4 B)
+        flm.extend(0b1010u32.to_le_bytes());
+
+        let build = |suffix: &[u8]| {
+            let mut bytes = Vec::new();
+            bytes.extend(now.to_le_bytes());
+            bytes.extend(1u32.to_le_bytes());
+            bytes.extend(0u32.to_le_bytes());
+            bytes.extend(0u32.to_le_bytes());
+            bytes.extend(suffix);
+            bytes
+        };
+
+        // FLM1 alone
+        let bytes = build(&flm);
+        let parsed = Bullets::read(&Section { at: 0, bytes: &bytes }).unwrap();
+        assert!(parsed.lamps().is_none());
+        let fh = parsed.flame().unwrap();
+        assert_eq!(fh.burning_mask(), 1 << 3);
+        let pools: Vec<_> = fh.pools().collect();
+        assert_eq!(pools.len(), 1);
+        assert!(pools[0].flammable());
+        assert_eq!(pools[0].owner_place(), Place::new(2).unwrap());
+        assert_eq!(pools[0].weapon_slot().get(), 10);
+        let burning: Vec<_> = fh.burning_players().collect();
+        assert_eq!(burning.len(), 1);
+        assert_eq!(burning[0].0, Place::new(3).unwrap());
+        assert_eq!(burning[0].1.rem_burn_ms(), 4_000);
+        assert!(fh.prop_burned(1) && !fh.prop_burned(0));
+
+        // LMP1 followed by FLM1
+        let mut both = b"LMP1".to_vec();
+        both.extend(4u32.to_le_bytes());
+        both.extend(0b0101u32.to_le_bytes());
+        both.extend(&flm);
+        let bytes_both = build(&both);
+        let parsed_both = Bullets::read(&Section { at: 0, bytes: &bytes_both }).unwrap();
+        assert_eq!(parsed_both.lamps().unwrap().count(), 4);
+        assert!(parsed_both.lamps().unwrap().broken(2));
+        assert!(parsed_both.flame().is_some());
+
+        // Reject high burning_mask bit (place 20)
+        let mut bad = flm.clone();
+        bad[8..12].copy_from_slice(&(1u32 << 20).to_le_bytes());
+        let b_bad = build(&bad);
+        assert_eq!(
+            Bullets::read(&Section { at: 0, bytes: &b_bad }).unwrap_err().reason,
+            Reason::FlameHistory
+        );
+
+        // Reject NaN pool coord
+        let mut bad_nan = flm.clone();
+        bad_nan[12..16].copy_from_slice(&f32::NAN.to_le_bytes());
+        let b_nan = build(&bad_nan);
+        assert_eq!(
+            Bullets::read(&Section { at: 0, bytes: &b_nan }).unwrap_err().reason,
+            Reason::FlameHistory
+        );
+
+        // Reject empty FLM1 (must be omitted when all counts == 0)
+        let mut empty_flm = b"FLM1".to_vec();
+        empty_flm.extend([1u8, 0, 0, 0]);
+        empty_flm.extend(0u32.to_le_bytes());
+        let b_empty = build(&empty_flm);
+        assert_eq!(
+            Bullets::read(&Section { at: 0, bytes: &b_empty }).unwrap_err().reason,
+            Reason::FlameHistory
+        );
     }
 }

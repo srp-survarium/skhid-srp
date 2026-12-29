@@ -1,0 +1,9 @@
+{
+ "_about": "Free for All: the two solo spawns nobody can leave unhurt go. Training Camp's 12 stands on a closed island, 17.6 m up: the softest landings of walks and jumps off it, flown with the port of the client's body, are 7 m down and hurt badly; most kill. Vostok Radar Station's 95 stands on the long building's roof: the walls of the building's own model, which stop bodies alone, close that roof on all sides. The other points keep their ids, places and order: Training Camp 47 -> 46, Vostok 75 -> 74 in each weather. Free for All's own projects only (Catch the Battery and Arms Race play them too). After every list that writes these points; docs/notes/ffa.md, \"Points nobody can leave\".",
+ "remove_entry": [
+  {"file": "projects/v010b_cs_training_camp/day_8/client_project", "list": "server_objects/respawn_points", "where": {"point_id": 12, "name": "ffa_stalker_ported_12", "team": 2, "position": [-0.419, 17.609, -8.177]}},
+  {"file": "projects/level_03/day_8/client_project", "list": "server_objects/respawn_points", "where": {"point_id": 95, "name": "ffa_vostok_95", "team": 2, "position": [-61.943, 13.5186, -19.573997]}},
+  {"file": "projects/level_03/evening_8/client_project", "list": "server_objects/respawn_points", "where": {"point_id": 95, "name": "ffa_vostok_95", "team": 2, "position": [-61.943, 13.5186, -19.573997]}},
+  {"file": "projects/level_03/rain_8/client_project", "list": "server_objects/respawn_points", "where": {"point_id": 95, "name": "ffa_vostok_95", "team": 2, "position": [-61.943, 13.5186, -19.573997]}}
+ ]
+}

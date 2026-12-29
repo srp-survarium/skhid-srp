@@ -124,8 +124,8 @@ struct ByPlay {
 #[derive(Default)]
 pub(super) struct LookCounts {
     human: Option<Place>,
-    /// Each team's held lines at the last commander picture read.
-    held: [Vec<HeldLine>; 2],
+    /// The lines held against each side at the last commander picture read.
+    held: HeldAgainst,
     /// The open first hit of each place's life.
     open: Vec<Option<FirstHit>>,
     /// Whether each place has had its life's first hit (reset when it comes alive again).
@@ -193,9 +193,7 @@ impl Topic for LookCounts {
     }
 
     fn bots(&mut self, bots: &Bots, _game: &Game) {
-        for (team, held) in self.held.iter_mut().enumerate() {
-            *held = bots.teams.get(team).map(|state| state.knowledge.orders.threat.held.clone()).unwrap_or_default();
-        }
+        self.held.read(bots);
     }
 
     fn body(&mut self, run: &Run, at: &BodyAt<'_>, _rays: &mut u64) {
@@ -219,8 +217,7 @@ impl Topic for LookCounts {
         if !walks(rec) {
             return;
         }
-        let team = usize::from(at.game.bodies[place].team).min(1);
-        let lane = lane_band(&self.held[team], rec.feet, rec.yaw);
+        let lane = lane_band(self.held.of(at.game.bodies[place].side), rec.feet, rec.yaw);
         let counts = self.by_play.entry(rec.play).or_default();
         counts.walk_ticks += 1;
         if let Some(lane) = lane {
@@ -233,7 +230,7 @@ impl Topic for LookCounts {
             let (Some(v), Some(s)) = (game.bodies.get(victim), game.bodies.get(shooter)) else {
                 continue;
             };
-            if v.team == s.team
+            if v.side == s.side
                 || !run.is_bot.get(victim).copied().unwrap_or(false)
                 || self.human == Some(victim)
                 || self.hit_this_life.get(victim).copied().unwrap_or(true)
@@ -245,7 +242,7 @@ impl Topic for LookCounts {
             };
             self.hit_this_life[victim] = true;
             let fired = vr.keys & key::FIRE != 0;
-            let held = &self.held[usize::from(v.team).min(1)];
+            let held = self.held.of(v.side);
             let in_his_lane = held.iter().any(|l| l.shooter == shooter && l.covers(vr.feet));
             let placed = self.placed.get(victim).is_some_and(|p| p.contains(&shooter));
             self.open[victim] = Some(FirstHit {

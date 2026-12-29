@@ -6,7 +6,7 @@
 //! down (bit 21, PROVEN instant with a ~0.6 s animation); carrying, the
 //! bot cannot shoot (`Intent::hold_fire`) and is slower; at its own
 //! container, another use puts it in. The worlds say whether it carries
-//! (`PlaceView::carrying`, up to two seconds late), so each use is tried a
+//! (`PlaceView::carried`, up to two seconds late), so each use is tried a
 //! few times at most: twice where it stopped, then at other stands round
 //! the battery (`take`), as a player steps round a battery he cannot get.
 //!
@@ -28,6 +28,7 @@ mod stand;
 mod take;
 mod take_block;
 pub(super) mod ways;
+mod zone_wait;
 
 use super::{
     Candidate, Ctx, ENEMIES_NEAR_M, Explain, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng,
@@ -37,7 +38,10 @@ use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::drive::key;
 use mapdata::{UsePose, UseStand};
 
-use carry::{NO_WAY_HOME_FROM_IT, Strand, WalkIn};
+pub(super) use carry::{Strand, WalkIn, no_way_home};
+pub(in super::super) use carry::HealthyMan;
+pub(super) use crossing::WalkThrough;
+use carry::NO_WAY_HOME_FROM_IT;
 #[cfg(test)]
 pub(crate) use crossing::routed_asks;
 pub(super) use crossing::stop_short;
@@ -59,16 +63,17 @@ pub(crate) use take_block::contract_inputs;
 pub(crate) use take_block::POCKET_BLOCK;
 pub(crate) use take_block::{ENTRY_PENDING, TakeBlocks, note_take_blocks, take_blocks};
 
-use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_from_here, forecast_line, no_way_home, not_taken_yet, stand_in_line};
+use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_from_here, forecast_line, not_taken_yet, stand_in_line};
 #[cfg(test)]
 use carry::tally;
 use crossing::crossing_leaves_give_up;
 use stand::{AT_STAND_UP_M, SETTLE_MS, coast_m, upright_nearest_m, use_ray_miss};
-use take::{FROM_M, ZONE_HURTS_TOO_MUCH, meets_from_fetch, presses_at, storey_walk_ms, take, take_threat, taken_line, use_seen};
+pub(super) use take::use_seen;
+use take::{FROM_M, ZONE_HURTS_TOO_MUCH, meets_from_fetch, presses_at, storey_walk_ms, take, take_threat, taken_line};
 use ways::{APPROACH_CLOSE_M, way_home, way_out_approach};
 
 /// No fire this long after a use pressed at a battery: the take may have
-/// worked, and `PlaceView::carrying` comes with the worlds, up to 2 s
+/// worked, and `PlaceView::carried` comes with the worlds, up to 2 s
 /// after it; a fire press while carrying drops the battery in the game
 /// (0x2D8E73..0x2D8EC8, PROVEN). In the bench's traces every fire drop
 /// left was 0.45-0.85 s after a take. GUESS: the worlds' 2 s.
@@ -76,7 +81,7 @@ const TAKE_HOLD_FIRE_MS: u32 = 2_000;
 /// A carrier letting go of its battery presses again (fire, which drops it
 /// as the drop key does: 0x2D8E73..0x2D8EC8, PROVEN) if the view still
 /// shows it carried this long after: past the worlds' lag. GUESS.
-const LET_GO_AGAIN_MS: u32 = 2_500;
+pub(super) const LET_GO_AGAIN_MS: u32 = 2_500;
 /// A put-in takes this long before the battery is in, ms: the battery's put
 /// state lasts `states[2].put_time`, 0.6 s (`docs/notes/battery_pickup.md`;
 /// a take's battery is in hand at once). PROVEN that the state lasts it;
@@ -268,7 +273,7 @@ pub(super) fn finishing(state: &State, target: TargetRef, cx: &Ctx) -> bool {
     let Some(at) = cx.battery_lying(battery).filter(|&at| cx.me.feet.distance_xz(at) <= num(n::HOLD_NEAR_M)) else {
         return false;
     };
-    if !unpressed || cx.me.carrying.is_some() {
+    if !unpressed || cx.me.carried.battery().is_some() {
         return false;
     }
     match take_threat(cx, at) {
@@ -309,7 +314,7 @@ const WRONG_FLOOR: &str = "no way down to its floor";
 /// Whether a play that failed for `why` sets its target aside however long
 /// it had run: it proved the target out of reach for now.
 pub(crate) fn fails_aside(why: &str) -> bool {
-    why == WRONG_FLOOR || why == NO_WAY_HOME_FROM_IT
+    why == WRONG_FLOOR || why == NO_WAY_HOME_FROM_IT || why == zone_wait::ZONE_WAIT_OVER
 }
 
 super::num::numbers! { Collect {
@@ -349,6 +354,11 @@ super::num::numbers! { Collect {
     STANDS = 4.0,
     STAND_WALK_S = 5.0,
     GIVE_UP_S = 120.0,
+    /// [zone errand] The longest a fetch waits on the last dry floor for its battery's zones to open the way in and out. What waiting
+    /// replaces: the battery set aside for `take.team_memory.aside_s` (20 s), so no longer than that. The longest need on the
+    /// offered maps: Vostok's transformer Electra leaves 14 s of every 21.2 s, and the farthest of its batteries takes about 12 s in
+    /// and out, so a bot that comes at the worst moment waits 19 s. A zone on for 40-60 s is waited for in its last 20 s only.
+    ZONE_WAIT_S = 20.0,
     /// A spawner's spot weighs this times the chance a missing battery lies
     /// in sight of it (missing batteries x spots worth a look within
     /// `cluster_m` of it / all spots worth a look), at least `search_min`.
@@ -398,8 +408,8 @@ const THEFT_LOOK_SLOT: u32 = 0x3_0000;
 /// Where `at` lies between the team's container (0) and the enemy's (1),
 /// along the line between them; none without both containers.
 fn toward_enemy(cx: &Ctx, at: Vec3) -> Option<f32> {
-    let ours = cx.view.container_of(cx.me.team)?.at;
-    let theirs = cx.view.containers.iter().find(|c| c.team != cx.me.team)?.at;
+    let ours = cx.own_container()?.at;
+    let theirs = cx.view.containers.iter().find(|c| !c.is_of(cx.me.side))?.at;
     let (dx, dz) = (theirs.x - ours.x, theirs.z - ours.z);
     let length = dx * dx + dz * dz;
     if length < 1.0 {
@@ -469,6 +479,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -617,7 +628,7 @@ fn push_gather_cover(cx: &Ctx, at: Vec3, rng: &mut Rng) -> Option<Vec3> {
     let to = push_stage_m(cx).max(from + 6.0);
     let query = crate::v026g::bots::tactics::SpotQuery {
         unseen_by: Some(spot),
-        side: cx.bot.side,
+        side: cx.bot.map_side,
         ..crate::v026g::bots::tactics::SpotQuery::ring(spot, from, to)
     };
     cx.tactics
@@ -720,7 +731,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // score one in hand, and a carrier given another play fires, which in
     // the game drops it. In 919 human carries under fire, those who kept
     // carrying did no worse than those who dropped.
-    if let Some(battery) = cx.me.carrying {
+    if let Some(battery) = cx.me.carried.battery() {
         // Yield to a running LateDenial play so it keeps Rank::Alarm to drop its stolen battery.
         if matches!(cx.bot.current, Some((PlayKind::LateDenial, _, _))) {
             return;
@@ -925,8 +936,10 @@ pub(crate) enum State {
         stand: Option<Vec3>,
     },
     /// Walking to the battery's stand. [pit carry] `walk_in`: the pit stand whose pit this fetch reached, the gate passed ([`WalkIn`]).
+    /// [zone errand] `gate`: where it is with the battery's zones that open and shut.
     Fetch {
         walk_in: WalkIn,
+        gate: zone_wait::Gate,
     },
     Take {
         /// Uses pressed at this stand.
@@ -994,7 +1007,7 @@ pub(crate) enum State {
 impl State {
     /// A fetch not begun ([`State::Fetch`] with no walk in yet).
     pub(crate) fn fetch() -> Self {
-        State::Fetch { walk_in: None }
+        State::Fetch { walk_in: None, gate: zone_wait::Gate::Unasked }
     }
 
     /// The put-in begun, at `stand` (none: one chosen there).
@@ -1031,7 +1044,7 @@ pub(crate) enum FirstPress {
 }
 
 pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
-    if cx.me.carrying.is_some() {
+    if cx.me.carried.battery().is_some() {
         return State::Bring { via: None };
     }
     let search = matches!(target, TargetRef::Spawner(_) | TargetRef::Point(_));
@@ -1056,16 +1069,16 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
     let tries = num(n::TRIES) as u8;
     // A carrier (or a bot finishing `LetGo`) is never given up on by `give_up_s`:
     // stranded/trapped carriers have their own clocks (`home_no_way_ms` / `escape::GIVE_UP_MS`).
-    let keep_carrying = cx.me.carrying.is_some() || matches!(state, State::LetGo { .. });
+    let keep_carrying = cx.me.carried.battery().is_some() || matches!(state, State::LetGo { .. });
     if let Some((_, _, started)) = cx.bot.current
         && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32
         && !keep_carrying
     {
         return Step::Failed("took too long");
     }
-    let home = cx.view.container_of(cx.me.team).map(|c| c.at);
+    let home = cx.own_container().map(|c| c.at);
     match state {
-        State::Approach { .. } | State::Search | State::PushGather { .. } | State::Fetch { .. } | State::Take { .. } if cx.me.carrying.is_some() => {
+        State::Approach { .. } | State::Search | State::PushGather { .. } | State::Fetch { .. } | State::Take { .. } if cx.me.carried.battery().is_some() => {
             if matches!(state, State::Fetch { .. } | State::Take { .. }) {
                 taken_line(cx, target);
             }
@@ -1113,7 +1126,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                 while via.first().is_some_and(|&p| {
                     cx.me.feet.distance_xz(p) < reach
                         || cx.no_way_lately(p)
-                        || !cx.tactics.fine_goal(p, cx.now, cx.bot.side)
+                        || !cx.tactics.fine_goal(p, cx.now, cx.bot.map_side)
                         || d_goal <= p.distance_xz(at) + 3.0
                         || cx
                             .team
@@ -1214,10 +1227,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             } else {
                 stand
             };
-            if !cx.can_go(stand) {
-                return Step::Failed("no way to it");
-            }
-            Step::Continue(Intent::to(stand, cx.pace_toward(stand)).within(num(n::REACH_M) * 0.6))
+            zone_wait::to_look(cx, at, stand)
         }
         State::Fetch { .. } => {
             let Some(at) = cx.point_of(target) else {
@@ -1291,12 +1301,16 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                 None
             };
             let _ = routed;
+            // [zone errand] Its zones shut for now: waited for on the last dry floor.
+            if crossing.is_none() && let Some(wait) = zone_wait::before_the_walk_in(cx, state, at, stand) {
+                return wait;
+            }
             // [bot traps] Taken from its plain stand (not a crossing's edge, not a zone take's walk in, whose rules weigh the
             // zones): the forecast of its carry home (`carrier_home.rs`), asked before the walk in (a stand the side's floors
             // shut off from home may shut the taker in too). Taken when the way is open or a zone on it opens within the
             // carrier's wait, left when no way home opens; a line for each verdict.
             let mut walk_in = match state {
-                State::Fetch { walk_in } => *walk_in,
+                State::Fetch { walk_in, .. } => *walk_in,
                 _ => None,
             };
             // [carrier ahead] No forecast while its way home is still to come from the queue, a few polls: the walk in goes on
@@ -1304,7 +1318,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             if crossing.is_none()
                 && let Some((forecast, rest)) = carry_forecast(cx, stand, true, &mut walk_in)
             {
-                if let State::Fetch { walk_in: kept } = state {
+                if let State::Fetch { walk_in: kept, .. } = state {
                     *kept = walk_in;
                 }
                 // [pit carry] Its line says when only the rest of the way was priced.
@@ -1473,7 +1487,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             }
         },
         State::Bring { via } => {
-            if cx.me.carrying.is_none() {
+            if cx.me.carried.battery().is_none() {
                 return Step::Done(carry_ended(cx, target, "brought home"));
             }
             let Some(home) = home else {
@@ -1517,7 +1531,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                         let (walk, own_forecast) = match cached_why {
                             Some(cached) => cached,
                             None => {
-                                let walk = cx.tactics.gate_walk(cx.me.feet, home, cx.now, cx.bot.side);
+                                let walk = cx.tactics.gate_walk(cx.me.feet, home, cx.now, cx.bot.map_side);
                                 let max_hold_ms = cx.tuning.unstick.home_gate_max_ms.unwrap_or(0);
                                 let own = forecast_from_here(cx, home, max_hold_ms);
                                 (walk, own)
@@ -1589,7 +1603,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                 while points.first().is_some_and(|&p| {
                     cx.me.feet.distance_xz(p) < reach
                         || cx.no_way_lately(p)
-                        || !cx.tactics.fine_goal(p, cx.now, cx.bot.side)
+                        || !cx.tactics.fine_goal(p, cx.now, cx.bot.map_side)
                         || cx
                             .team
                             .danger_within(cx.now, 10_000)
@@ -1619,7 +1633,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             )
         }
         State::Stranded(strand) => {
-            if cx.me.carrying.is_none() {
+            if cx.me.carried.battery().is_none() {
                 return Step::Done(carry_ended(cx, target, "stranded: the battery is gone"));
             }
             let Some(home) = home else {
@@ -1670,7 +1684,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             }
         }
         State::LetGo { pressed, why } => {
-            if cx.me.carrying.is_none() {
+            if cx.me.carried.battery().is_none() {
                 return match *why {
                     LetGoWhy::Trapped => Step::Done("trapped: let go of it"),
                     LetGoWhy::Stranded => Step::Failed(NO_WAY_HOME_FROM_IT),
@@ -1694,7 +1708,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             still_since,
             passed,
         } => {
-            if cx.me.carrying.is_none() {
+            if cx.me.carried.battery().is_none() {
                 return Step::Done(carry_ended(cx, target, "put it in"));
             }
             // The last use not seen yet: it may have put it in; one whose
@@ -1703,7 +1717,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             if *n >= tries && seen {
                 return Step::Failed("could not put it in");
             }
-            let container = cx.view.container_of(cx.me.team).map(|c| c.id);
+            let container = cx.own_container().map(|c| c.id);
             let mut intent = Intent::stay().hold_fire();
             let mut aimed = container.is_none();
             let mut aim = None;
@@ -1777,4 +1791,4 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

@@ -40,7 +40,7 @@ pub(super) fn nearest_heard_or_told(memory: &Memory, feet: Vec3, now: u32, fresh
 /// An enemy sensed staying at one place.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Camp {
-    who: Place,
+    pub(super) who: Place,
     pub(super) at: Vec3,
     pub(super) since: u32,
     pub(super) last: u32,
@@ -120,14 +120,15 @@ impl Reflex {
     }
 
     /// Maximum acquisition / firing ceiling for the currently held weapon:
-    /// `bolt_range_m` for bolt-action rifles, `aim.range_m` otherwise.
+    /// `bolt_range_m` for bolt-action rifles, `aim.range_m` otherwise, capped by `gun.max_engage_m`.
     pub(super) fn target_ceiling_m(&self, aim: &AimTuning) -> f32 {
         let gun = self.held_gun();
-        if gun.handling == Handling::Bolt {
+        let ceiling = if gun.handling == Handling::Bolt {
             aim.combat.fire.bolt_range_m.max(aim.range_m)
         } else {
             aim.range_m
-        }
+        };
+        gun.max_engage_m.map_or(ceiling, |cap| ceiling.min(cap))
     }
 
     /// Effective shootable range for the currently held weapon at `now`
@@ -169,6 +170,7 @@ impl Reflex {
             view,
             known: &self.worth.known,
             hurt_m: c.wounded_bonus_m,
+            quarry_m: c.worth.quarry_m,
         });
         let sight_now = view.map_or(now, |v| v.clock);
         let mut seen = memory.all_seen(now, sight_now);
@@ -516,7 +518,7 @@ impl Reflex {
         if let Some(&(_, at, error_m, _)) = pick {
             if hit {
                 self.hits.last_hit = Some(super::super::concede::Hit { shooter_at: at, from: me.feet, at: now });
-                super::super::concede::tally(me.team, super::super::concede::Tally::LoneHit);
+                super::super::concede::tally(me.side, super::super::concede::Tally::LoneHit);
             }
             self.looks.threat = Some(Threat {
                 at,
@@ -530,11 +532,11 @@ impl Reflex {
         }
         if hit {
             use hit_marks::Mark;
-            let carrying = me.carrying.is_some();
+            let hands_full = me.carried.hands_full();
             if shooters.is_empty() {
-                hit_marks::add(me.team, Mark::Unsensed);
-                if carrying {
-                    hit_marks::add(me.team, Mark::UnsensedCarrying);
+                hit_marks::add(me.side, Mark::Unsensed);
+                if hands_full {
+                    hit_marks::add(me.side, Mark::UnsensedCarrying);
                 }
             }
             return;
@@ -600,7 +602,7 @@ impl Reflex {
             if outside(at) {
                 self.looks.glance = Some((at, now + c.glance_ms));
                 self.looks.next_told = now + c.glance_told_every_ms;
-                hit_marks::add(me.team, hit_marks::Mark::CalloutGlance);
+                hit_marks::add(me.side, hit_marks::Mark::CalloutGlance);
             }
         }
     }

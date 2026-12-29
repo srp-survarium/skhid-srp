@@ -71,7 +71,6 @@ const SAME_SPOT_MS: u32 = 6_000;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Throw {
     pub(crate) thrower: Place,
-    pub(crate) team: u8,
     pub(crate) aim: Vec3,
     pub(crate) press: u32,
     /// The let-go: the bot's note of the throw.
@@ -103,9 +102,9 @@ pub(super) struct GrenadeCounts {
     pub(super) reading: Vec<Option<GrenadeStats>>,
     pub(super) logic: GrenadeLogic,
     pub(super) close: CloseBlasts,
-    /// Throws as (thrower, team, the place, press) for [`SAME_SPOT_M`], and the pairs found: another bot
+    /// Throws as (thrower, side, the place, press) for [`SAME_SPOT_M`], and the pairs found: another bot
     /// of the team threw at a place within 3, 3-5, 5-8 m of this one within [`SAME_SPOT_MS`] before.
-    pub(super) same_spot_log: Vec<(Place, u8, Vec3, u32)>,
+    pub(super) same_spot_log: Vec<(Place, Side, Vec3, u32)>,
     pub(super) same_spot: [u32; 3],
     pub(super) blasts: Vec<Blast>,
     /// The throws noted, not yet at their launch ([`Throw::launch`]): the blast is where the thrower's view then sends
@@ -170,7 +169,7 @@ fn enemy_bin(game: &Game, place: Place) -> usize {
         .bodies
         .iter()
         .enumerate()
-        .filter(|(other, body)| *other != place && body.alive && body.team != me.team)
+        .filter(|(other, body)| *other != place && body.alive && body.side != me.side)
         .map(|(_, body)| body.feet.distance_xz(me.feet))
         .fold(f32::INFINITY, f32::min);
     if nearest < 8.0 {
@@ -384,29 +383,29 @@ pub(crate) fn only_a_throw_with_a_grenade_in_hand_goes_off() {
     game.bodies[1].grenades = Stock::of([kit(0, 0); 3]);
     game.bodies[1].grenades.spawn();
     let mut counts = GrenadeCounts::default();
-    let throws: Vec<bool> = (0..3).map(|_| counts.carries(&mut game, 0, 0)).collect();
+    let throws: Vec<bool> = (0..3).map(|_| counts.carries(&mut game, 0)).collect();
     assert_eq!(throws, [true, true, false]);
     assert_eq!((counts.carried_throws, counts.phantom_throws), (2, 1));
     // The next life: the store is empty, a grenade thrown is gone for the match.
     game.bodies[0].grenades.spawn();
-    assert!(!counts.carries(&mut game, 0, 0));
+    assert!(!counts.carries(&mut game, 0));
     // A bot whose kit holds none, by its team.
-    assert!(!counts.carries(&mut game, 1, 1));
+    assert!(!counts.carries(&mut game, 1));
     assert_eq!((counts.carried_throws, counts.phantom_throws), (2, 3));
     assert_eq!(counts.carry_by_team, [[2, 2], [0, 1]]);
     // A store of 100 (A144): the count every life, the leftovers of an unthrown one back in the store.
     game.bodies[0].grenades = Stock::of([kit(2, 100), kit(0, 0), kit(0, 0)]);
     game.bodies[0].grenades.spawn();
-    assert!(counts.carries(&mut game, 0, 0) && counts.carries(&mut game, 0, 0) && !counts.carries(&mut game, 0, 0));
+    assert!(counts.carries(&mut game, 0) && counts.carries(&mut game, 0) && !counts.carries(&mut game, 0));
     game.bodies[0].grenades.spawn();
-    assert!(counts.carries(&mut game, 0, 0), "a new life has them again");
+    assert!(counts.carries(&mut game, 0), "a new life has them again");
     // No stock modelled: every throw is carried and nothing is split.
     let mut free = GrenadeCounts::default();
     let (mut open, _) = made_up(&[0]);
-    assert!((0..3).all(|_| free.carries(&mut open, 0, 0)));
+    assert!((0..3).all(|_| free.carries(&mut open, 0)));
     assert_eq!((free.carried_throws, free.phantom_throws), (0, 0), "unchecked throws are not split");
     // A throw is pending until its launch.
-    free.grenade_thrown(0, 0, at, 5_000, 1_700);
+    free.grenade_thrown(0, Side::FIRST, at, 5_000, 1_700);
     assert_eq!(free.throws.len(), 1);
 }
 
@@ -678,7 +677,7 @@ pub(crate) fn a_bots_alive_time_and_its_throws_are_counted_by_its_nearest_enemy(
 pub(crate) fn the_launch_constants_are_the_arcs() {
     // A tap: the client's 900 ms; a key held 700 ms: 1,200 ms (the bots' median hold and launch,
     // `thrown_and_placed.md`).
-    let throw = |release| Throw { thrower: 0, team: 0, aim: Vec3::ZERO, press: 1_000, release };
+    let throw = |release| Throw { thrower: 0, aim: Vec3::ZERO, press: 1_000, release };
     assert_eq!(throw(1_000).launch(), 1_900);
     assert_eq!(throw(1_700).launch(), 2_200);
     assert_eq!(fuse_ms(), blast_params().ttl_ms);
@@ -724,9 +723,8 @@ impl Topic for GrenadeCounts {
     fn note(&mut self, _run: &Run, note: &Note, kind: &NoteKind<'_>, game: &Game) {
         match *kind {
             NoteKind::Thrown { aim, blast } => {
-                let team = game.bodies.get(note.place).map_or(0, |b| b.team);
-                self.grenade_thrown(note.place, team, aim, blast, note.time);
-                if note.place < game.bodies.len() {
+                if let Some(body) = game.bodies.get(note.place) {
+                    self.grenade_thrown(note.place, body.side, aim, blast, note.time);
                     self.thrown_by_enemy[enemy_bin(game, note.place)] += 1;
                 }
             }
@@ -735,10 +733,9 @@ impl Topic for GrenadeCounts {
                 self.grenade_refused(why);
                 // [A260] The key went down: the client's throw has started, and the grenade leaves at the launch.
                 if let (true, Some(&(press, _))) = (let_go_throws(), self.holds.get(&note.place)) {
-                    let team = game.bodies.get(note.place).map_or(0, |b| b.team);
                     let aim = held_back_at(&note.text).unwrap_or(Vec3::ZERO);
                     self.given_up_thrown += 1;
-                    self.throws.push(Throw { thrower: note.place, team, aim, press, release: note.time });
+                    self.throws.push(Throw { thrower: note.place, aim, press, release: note.time });
                 }
                 // A throw given up in its hold (a mate walked in) is over: the shots after it are the bot's own.
                 self.grenade_given_up(note.place);
@@ -771,13 +768,13 @@ impl Topic for GrenadeCounts {
 impl GrenadeCounts {
     /// A throw noted at its let-go (`release`): the blast is the fuse after the press; where it lands is worked out at
     /// the launch ([`Self::grenade_launches`]).
-    pub(super) fn grenade_thrown(&mut self, thrower: Place, team: u8, aim: Vec3, blast: u32, release: u32) {
+    pub(super) fn grenade_thrown(&mut self, thrower: Place, side: Side, aim: Vec3, blast: u32, release: u32) {
         let press = blast.saturating_sub(fuse_ms());
         // Teammates' throws at one spot, a throw counted once for each radius it lands within of an
         // earlier throw of another bot of its team in the last SAME_SPOT_MS (the bot's own volley is not).
         for earlier in &self.same_spot_log {
             if earlier.0 != thrower
-                && earlier.1 == team
+                && earlier.1 == side
                 && press.abs_diff(earlier.3) <= SAME_SPOT_MS
             {
                 let d = earlier.2.distance_xz(aim);
@@ -789,21 +786,21 @@ impl GrenadeCounts {
                 }
             }
         }
-        self.same_spot_log.push((thrower, team, aim, press));
+        self.same_spot_log.push((thrower, side, aim, press));
         self.grenades += 1;
-        self.throws.push(Throw { thrower, team, aim, press, release });
+        self.throws.push(Throw { thrower, aim, press, release });
     }
 
     /// A throw is let go: whether the body had a grenade in the hand (taken from it, [`standin_grenade::Stock`]). The client throws
     /// nothing from an empty hand, so a throw that had none goes off nowhere and is counted apart (phantom). A match that does not
     /// model the pockets carries every throw and splits none.
-    fn carries(&mut self, game: &mut Game, thrower: Place, team: u8) -> bool {
+    fn carries(&mut self, game: &mut Game, thrower: Place) -> bool {
         let Some(body) = game.bodies.get_mut(thrower) else {
             return true;
         };
         let modelled = body.grenades.is_modelled();
         let had = body.grenades.throw();
-        let by_team = &mut self.carry_by_team[usize::from(team.min(1))];
+        let by_team = &mut self.carry_by_team[body.crew.index()];
         match (modelled, had) {
             (false, _) => {}
             (true, true) => {
@@ -889,7 +886,7 @@ impl GrenadeCounts {
             let Some(rec) = bodies.get(throw.thrower).copied().flatten().filter(|r| r.alive) else {
                 continue;
             };
-            if !self.carries(game, throw.thrower, throw.team) {
+            if !self.carries(game, throw.thrower) {
                 continue;
             }
             let thrower = arc::Thrower {
@@ -965,14 +962,14 @@ impl GrenadeCounts {
         for blast in gone {
             let before = (self.blast_dmg, self.blast_kills, self.blast_in);
             self.live_blast(&blast);
-            let Some(team) = game.bodies.get(blast.thrower).map(|b| b.team) else {
+            let Some(team) = game.bodies.get(blast.thrower).map(|b| b.side) else {
                 continue;
             };
             for (place, &inside) in blast.inside.iter().enumerate() {
                 if let (true, Some(body)) = (inside, game.bodies.get(place)) {
                     let who = if place == blast.thrower {
                         0
-                    } else if body.team == team {
+                    } else if body.side == team {
                         1
                     } else {
                         2
@@ -985,7 +982,7 @@ impl GrenadeCounts {
                 for hurt in standin_grenade::explode(game, blast.thrower, blast.at, tick) {
                     let who = if hurt.place == blast.thrower {
                         0
-                    } else if game.bodies[hurt.place].team == team {
+                    } else if game.bodies[hurt.place].side == team {
                         1
                     } else {
                         2
@@ -1012,7 +1009,7 @@ impl GrenadeCounts {
                 }
                 let who = if place == blast.thrower {
                     0
-                } else if body.team == team {
+                } else if body.side == team {
                     1
                 } else {
                     2
@@ -1045,7 +1042,7 @@ impl GrenadeCounts {
             return;
         };
         self.close.noted.swap_remove(at);
-        let Some(team) = game.bodies.get(blast.thrower).map(|b| b.team) else {
+        let Some(team) = game.bodies.get(blast.thrower).map(|b| b.side) else {
             return;
         };
         let dist = |place: Place| game.bodies.get(place).map_or(f32::INFINITY, |body| (Game::chest(body) - blast.at).length());
@@ -1053,7 +1050,7 @@ impl GrenadeCounts {
             .bodies
             .iter()
             .enumerate()
-            .filter(|(place, body)| *place != blast.thrower && body.alive && body.team == team)
+            .filter(|(place, body)| *place != blast.thrower && body.alive && body.side == team)
             .map(|(place, _)| dist(place))
             .fold(f32::INFINITY, f32::min);
         let close = &mut self.close;

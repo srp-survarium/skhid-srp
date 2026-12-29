@@ -23,6 +23,9 @@ usage: build_icons.py <config_json_dir> <lobby_images_dir> <out_dir> [--webp]
 import glob, importlib.util, json, os, sys
 from PIL import Image
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), *[os.pardir] * 3, 'released-game'))
+import hidden_items  # noqa: E402
+
 cfg_dir, img_dir, out = sys.argv[1], sys.argv[2], sys.argv[3]
 fmt = 'webp' if '--webp' in sys.argv else 'png'
 CELL_W, CELL_H, STEP_V = 171, 83, 8
@@ -69,10 +72,14 @@ geom = {k: {'file': f'lobby_menu.swf / {ATLASES[k]} (swf character id {ATLASES[k
             'columns': im.size[0] // CELL_W, 'rows': im.size[1] // (CELL_H + STEP_V)}
         for k, im in atl.items()}
 os.makedirs(os.path.join(out, 'icons'), exist_ok=True)
+# A gun players can come by nowhere has no icon on the site, nor have its rounds.
+hidden = hidden_items.read(cfg_dir)
 items = {}
 for f in sorted(glob.glob(os.path.join(cfg_dir, 'gameplay__items__*.options.json'))):
     parts = os.path.basename(f)[:-len('.options.json')].split('__')
     folder, name = parts[2], parts[-1]
+    if '/'.join(parts) + '.options' in hidden:
+        continue
     row = by_cfg.get('/'.join(parts) + '.options')
     if row and len(stems.get(name, [])) > 1:
         name = row['name']

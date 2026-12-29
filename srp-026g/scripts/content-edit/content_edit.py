@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """content_edit.py: make a resources.db patch folder by editing game configs in place.
 
-usage: python3 -I content_edit.py <edits.json | <table>.tsv> <live folder> <out folder> [--check]
+usage: python3 -I content_edit.py <edits.json | <table>.tsv> <live folder> <out folder> [--check] [--rows=<listing>]
 
 <live folder>  the live game files, at their game paths (gameplay/items/...) or flattened as
                `dbgrab <server-game-data.db> get gameplay/ <dir>` writes them (gameplay__items__...).
@@ -10,6 +10,8 @@ usage: python3 -I content_edit.py <edits.json | <table>.tsv> <live folder> <out 
 <out folder>   gets every edited file at its game path, for `release/build-patch <out> <rev>`.
                Must not exist yet.
 --check        edit in memory and report, write nothing.
+--rows         of a table, only the rows a file names, a row a line (release/build: those changed since
+               the last release); configs without a row, and rows not named, are not looked at.
 
 A Vostok binary config has no header: the root value is at 0, every value is 24 bytes
 (+0 data or the offset of its children, +8 offset of its name, +0x10 CRC32 of the name, +0x14 u16 type,
@@ -58,7 +60,7 @@ Edits (edits.json):
                     must take the entry (a project's object: any other number is refused).
                     With "at_end": true, "copies" may replace "values" with a nonempty list of
                     such objects. The one matching template is copied once per object in order.
-  "_inputs":        [{"files" (glob)}]               read-only dependencies supplied by build-content.
+  "_inputs":        [{"files" (glob)}]               read-only dependencies supplied by release/build.
                     add_entry with reload_clip_ratio:true copies the empty/tactical hands-clip
                     duration ratio into prop_value, only for state 314. Declare its clips here.
   "retime_reload":  [{"files" (glob)}]               compile explicit reload_empty_time pairs after
@@ -152,10 +154,11 @@ Edits (edits.json):
                                                        refused)
   "prefix_string":  [{"files", "key", "prefix"}]       every string value named `key` of the matching files
                                                        gets `prefix` in front, appended
-  "set_entry":      [{"file", "list", "where", "from", "to"}]
+  "set_entry":      [{"file", "list", "where", "from", "to", "as_float"?}]
                     the one entry of the indexed table `list` whose keys match `where`: each key of
                     `from` must hold that value, then takes the value in `to` (a number keeps its type,
-                    a string or a vector, a list of 2-4 numbers, is appended; an indexed table takes
+                    but an int becomes a float with `as_float`; a string or a vector, a list of 2-4
+                    numbers, is appended; an indexed table takes
                     the list given, made as append_entry makes one, so it may shrink or grow: a
                     skill's `modifiers`); a key of `from` and `to`
                     may be a path in the entry (`spawned_item/position`, `collision_geometries[0]/name`)
@@ -2200,15 +2203,18 @@ def built_ins_unsorted(buf, off, columns):
     return out
 
 
-def stats_write(category, columns, rows, data, table, read=None):
+def stats_write(category, columns, rows, data, table, read=None, whole=True):
     """The rows' cells and the card lines they make written into `data` ({path: buf}; a key/value
     table's config made when it is not there; `read`: a game path's bytes, for a card that reads
-    another file): ({path: [walk paths written]}, {paths made}, {path: {lists rewritten}})."""
+    another file; not `whole`: `rows` are some of the table's, the configs of others left alone):
+    ({path: [walk paths written]}, {paths made}, {path: {lists rewritten}})."""
     made = set()
     if 'columns' not in category and category['configs'] not in data:
         data[category['configs']] = new_config(rows[''])
         made.add(category['configs'])
     targets = stats_targets(category, data)
+    if not whole:
+        targets = {row: places for row, places in targets.items() if row in rows}
     unmatched = stats_unmatched(category, rows, targets, table)
     if unmatched:
         raise ValueError(unmatched[0])
@@ -2425,10 +2431,10 @@ def prefix_strings(buf, key, prefix):
     return n
 
 
-def set_entry(buf, path, where, frm, to):
+def set_entry(buf, path, where, frm, to, as_float=False):
     """The one entry of the indexed table `path` whose keys match `where`: each key of `frm` must
-    hold that value; then each key of `to` takes its value (a number keeps its type, a string is
-    appended). Returns the entry's index."""
+    hold that value; then each key of `to` takes its value (a number keeps its type but for
+    `as_float`, see set_number; a string is appended). Returns the entry's index."""
     lst = find(buf, path)
     if rec(buf, lst)[3] != T_INDEXED:
         raise ValueError('%s is not an indexed table' % path)
@@ -2465,7 +2471,7 @@ def set_entry(buf, path, where, frm, to):
                 raise ValueError('%s[%d]/%s takes %d numbers' % (path, at, k, t - 4))
             REC.pack_into(buf, c, append(buf, struct.pack('<%df' % len(v), *v)), i, crc, t, cnt)
         else:
-            set_number(buf, '%s[%d]/%s' % (path, at, k), value_of(buf, c), v)
+            set_number(buf, '%s[%d]/%s' % (path, at, k), value_of(buf, c), v, as_float)
     return at
 
 
@@ -2679,8 +2685,17 @@ def reload_clip_ratio(config, read_clip):
         if not math.isfinite(duration) or duration <= 0:
             raise ValueError(f'{name}: invalid reload duration {duration}')
         durations.append(duration)
-    if any(not math.isclose(d, durations[i % 2], rel_tol=1e-6)
-           for i, d in enumerate(durations)):
+    # Mechanism weapons (patch 420) reuse State 314's second posture bank (`[2..4]`, `[6..8]`)
+    # for shorter pump/crank strokes while keeping 1P/3P identical (`[:4] == [4:]`).
+    try:
+        find(config, 'parameters/mechanism_kind')
+        has_mech = True
+    except KeyError:
+        has_mech = False
+    if has_mech:
+        if any(not math.isclose(durations[i], durations[i + 4], rel_tol=1e-6) for i in range(4)):
+            raise ValueError(f'mechanism reload/pump durations vary by view: {durations}')
+    elif any(not math.isclose(d, durations[i % 2], rel_tol=1e-6) for i, d in enumerate(durations)):
         raise ValueError(f'reload durations vary by stance/view: {durations}')
     return durations[1] / durations[0]
 
@@ -2821,7 +2836,7 @@ def reload_seat(channels, sounds):
     return seat
 
 
-def reload_commit_seats(config, read_clip, aliases=None):
+def reload_commit_seats(config, read_clip, aliases=None, authored=None):
     """{item reload clip: its seat frame} of a magazine reload's config; {} for another reload."""
     try:
         state = value_of(config, find(config, 'states/reload/state_type'))
@@ -2833,6 +2848,9 @@ def reload_commit_seats(config, read_clip, aliases=None):
     seats = {}
     for off in children(config, find(config, 'states/reload/animations')):
         clip = value_of(config, off).removeprefix('resources/') + '.b-spline'
+        if authored and clip in authored:
+            seats[clip] = authored[clip]
+            continue
         _, _, tracks, channels, _ = clip_parse(read_clip(clip))
         seat = reload_seat(channels, sounds)
         if seat is None or not 0 <= seat < clip_end(tracks):
@@ -3482,7 +3500,7 @@ def map_names(files):
 def config_numbers(files):
     """numbers(key, path) for the texts' numbers of the game data (localization_026g.VALUE): {config:
     its number at `path`} of each gameplay config of `files` holding the text `key` (the live folder
-    of a localization list has every one: build_content.py edit_paths)."""
+    of a localization list has every one: players_data.py edit_paths)."""
     configs = sorted((p, f) for p, f in files.items() if p.startswith('gameplay/') and p.endswith('.options'))
     naming = {}
 
@@ -3642,16 +3660,20 @@ def main():
         allowed.setdefault(e['file'], set()).add('/' + e['path'])
     remade = {}  # file -> the indexed tables set_entry made again: anything under them may differ
     for e in edits.get('set_entry', []):
-        at = set_entry(buf(e['file']), e['list'], e['where'], e['from'], e['to'])
+        at = set_entry(buf(e['file']), e['list'], e['where'], e['from'], e['to'], e.get('as_float', False))
         paths = ['/%s[%d]/%s' % (e['list'], at, k) for k in e['to']]
         allowed.setdefault(e['file'], set()).update(paths)
         remade.setdefault(e['file'], set()).update(
             q for q in paths if rec(buf(e['file']), find(buf(e['file']), q[1:]))[3] == T_INDEXED)
     if stats is not None:
         category, columns, rows = stats
+        listing = next((a.removeprefix('--rows=') for a in sys.argv if a.startswith('--rows=')), None)
+        if listing:
+            with open(listing, encoding='utf-8') as named:
+                rows = {row: rows[row] for row in named.read().splitlines()}
         data = {p: bytearray(open(files[p], 'rb').read()) for p in stats_paths(category, files)}
         written, made, lists = stats_write(category, columns, rows, data, os.path.basename(edits_file),
-                                           lambda path: open(files[path], 'rb').read())
+                                           lambda path: open(files[path], 'rb').read(), whole=not listing)
         bufs.update({p: data[p] for p in written})
         for p, paths in written.items():
             had = {} if p in made else {q: v for q, _, v in walk(bytearray(open(files[p], 'rb').read()))}
@@ -3782,7 +3804,7 @@ def main():
             entries = rows
             if e.get('reload_clip_ratio'):
                 # The edit list declares the clips as read-only _inputs so
-                # build-content supplies the same composed files players get.
+                # release/build supplies the same composed files players get.
                 ratio = reload_clip_ratio(b, lambda path: open(files[path], 'rb').read())
                 if ratio is None:
                     continue
@@ -3954,15 +3976,15 @@ def main():
             raise ValueError('reload_commit: no matching weapons')
         live_clip = lambda path: bytes(clips[path]) if path in clips else open(files[path], 'rb').read()
         seats = {}  # clip: (its seat, the first config that reads it)
+        authored = e.get('authored', {})
         for p in paths:
             config = bufs[p] if p in bufs else bytearray(open(files[p], 'rb').read())
-            for clip, seat in reload_commit_seats(config, live_clip, e.get('seat_aliases')).items():
+            for clip, seat in reload_commit_seats(config, live_clip, e.get('seat_aliases'), authored).items():
                 first = seats.setdefault(clip, (seat, p))
                 if first[0] != seat:
                     raise ValueError('reload_commit: %s seats at %g for %s, %g for %s' % (clip, first[0], first[1], seat, p))
         if not seats:
             raise ValueError('reload_commit: no magazine reload')
-        authored = e.get('authored', {})
         if missing := authored.keys() - seats.keys():
             raise ValueError('unused authored reloads: ' + ', '.join(sorted(missing)))
         for clip, (seat, _) in sorted(seats.items()):

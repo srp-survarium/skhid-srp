@@ -1,0 +1,49 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 07.12.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+
+/*
+	$DEFINES$:
+		GLOBAL_USE_LOOP_UNROLLING,
+*/
+
+#include "common.h"
+#include "blur_common.h"
+
+#define NUM_SAMPLES CONFIG_POST_PROCESS_BLUR_KERNEL
+
+uniform float4 offsets_weights[NUM_SAMPLES];
+
+struct v2p_blur
+{
+	float4	HPos	: SV_POSITION;
+	float2	Tex0	: TEXCOORD0;
+};
+
+float4 main( v2p_blur vin) : SV_TARGET
+{
+    float4 final_color = 0;
+
+#if CONFIG_TNORMAL
+	// Along the surface: the taps' offsets in its direction on the screen, all of the same weight.
+	float3	normal, tangent;
+	float	reach;
+	blur_surface( vin.Tex0, normal, tangent, reach);
+
+	float2	direction	= reach*normalize( cross( normal, normalize( tangent)).xy);
+	float2	tc_ddx		= ddx( vin.Tex0);
+	float2	tc_ddy		= ddy( vin.Tex0);
+
+	for(int i=0; i<NUM_SAMPLES; i++)
+		final_color += t_base.SampleGrad(s_nofilter, vin.Tex0 + direction*offsets_weights[i].z, tc_ddx, tc_ddy);
+
+	return final_color/NUM_SAMPLES;
+#else // #if CONFIG_TNORMAL
+	for(int i=0; i<NUM_SAMPLES; i++)
+		final_color += t_base.SampleLevel(s_material1, vin.Tex0 + float2( 0.0f, offsets_weights[i].z ), 0) * offsets_weights[i].w;
+
+	return final_color;
+#endif // #if CONFIG_TNORMAL
+}

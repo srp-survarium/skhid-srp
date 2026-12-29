@@ -1,0 +1,23 @@
+// 0.10b's, over 0.21d's input (SV_POSITION and the uv, no colour)
+
+#include "common.h"
+
+uniform float4 blur_target_size;	// xy - size, zw - 1/size
+
+struct v2p_blur
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float4 main( v2p_blur I ) : SV_TARGET
+{
+	float4 color	= t_base.Sample(s_material1, I.tc);
+
+	color			+= t_base.Sample(s_material1, I.tc - blur_target_size.zw*float2( 0.0f, -1.0f));
+	color			+= t_base.Sample(s_material1, I.tc - blur_target_size.zw*float2( 0.0f,  1.0f));
+	color			+= t_base.Sample(s_material1, I.tc - blur_target_size.zw*float2(-1.0f,  0.0f));
+	color			+= t_base.Sample(s_material1, I.tc - blur_target_size.zw*float2( 1.0f,  0.0f));
+
+	return color*0.2f;
+}

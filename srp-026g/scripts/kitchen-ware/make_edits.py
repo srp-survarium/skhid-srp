@@ -22,7 +22,7 @@ its table would leave its collision there); the break needs none. --projects
 holds `projects/<level>/<project>/client_project` as the manifest leaves them
 before this list; --stock the models' files (make_pack.py's) and
 game_materials/game.materials. Indices are those of the final render_visuals
-(build-content's lamp check refuses a build where a later list moved them).
+(release/build's lamp check refuses a build where a later list moved them).
 """
 import argparse
 import importlib.util

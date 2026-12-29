@@ -8,25 +8,25 @@ impl CommanderPass<'_> {
     /// What the team keeps of the match so far: old facts forgotten, looks settled, traps, goals with no way, stuck spots
     /// and dead links.
     pub(super) fn stage_team_memory(&mut self) {
-        let Self { team, now, view, tactics, tuning, .. } = *self;
+        let Self { side, slot, now, view, tactics, tuning, .. } = *self;
         let notes = &mut *self.notes;
-        let state = &mut self.teams[usize::from(team)];
+        let (state, crew) = self.sides.parts_mut(slot);
         state.knowledge.forget_old(now);
-        state.knowledge.settle_looks(team, view);
+        state.knowledge.settle_looks(side, view);
         state.refresh_traps(&tactics.world.grid, tuning.traps.ring_m, Some(tuning.traps.keep_off));
-        for bot in self.bots.iter_mut().flatten().filter(|b| b.team == team) {
+        for bot in self.bots.iter_mut().flatten().filter(|b| b.side == side) {
             super::super::traps::take_fields(bot, state, &tactics.world.grid, tuning.traps.ring_m, Some(tuning.traps.keep_off));
         }
         // What a bot of the team proved no way to lately, the whole team
         // leaves for longer, from the proof on.
-        state.features.stuck.no_ways.drop_old_no_ways(now);
-        for bot in self.bots.iter_mut().flatten().filter(|b| b.team == team) {
-            state.features.stuck.no_ways.learn_no_ways(bot.routing.no_ways.proven_no_ways(), now);
-            state.features.stuck.spots.learn(now, &bot.stuck.tell());
+        crew.ground.no_ways.drop_old_no_ways(now);
+        for bot in self.bots.iter_mut().flatten().filter(|b| b.side == side) {
+            crew.ground.no_ways.learn_no_ways(bot.routing.no_ways.proven_no_ways(), now);
+            crew.ground.spots.learn(now, &bot.stuck.tell());
         }
         // Where its bots got stuck or fell, every bot keeps clear of.
-        let spots = state.features.stuck.spots.avoided();
-        for bot in self.bots.iter_mut().flatten().filter(|b| b.team == team) {
+        let spots = crew.ground.spots.avoided();
+        for bot in self.bots.iter_mut().flatten().filter(|b| b.side == side) {
             bot.stuck.share(spots.clone());
         }
         // [held link] The living humans' bodies as their last worlds showed them (the world's feet at its time, not the reckoning),
@@ -37,6 +37,6 @@ impl CommanderPass<'_> {
             .filter(|p| p.present && p.alive && !p.bot)
             .filter_map(|p| Some((p.place, p.spawned, p.seen_at, p.fix_feet?)))
             .collect();
-        dead_links_poll(&mut self.features.dead_links, self.bots, team, &tactics.world.grid, tuning, self.level, self.mode, now, &humans, notes);
+        dead_links_poll(&mut self.features.dead_links, self.bots, side, &tactics.world.grid, tuning, self.level, self.rules.mode(), now, &humans, notes);
     }
 }

@@ -127,6 +127,24 @@ pub fn on_move(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let asked = ASKED.get(thread);
     ASKED.set(thread, None);
     let Some(world) = GameWorld::at_after_move(ctx) else { return Flow::Continue };
+
+    if world.playback() == crate::vostok::world::Playback::Replay {
+        use crate::vostok::log::{line,Piece::*};
+        static PREVIOUS: GameCell<Option<u32>> = GameCell::new(None);
+        if let Some(now) = world.newest_time() {
+            let time = now.0;
+            let previous = PREVIOUS.get(thread);
+            PREVIOUS.set(thread, Some(time));
+            // Select the thrower once just after restoring the 44 s snapshot.
+            if time >= 44_150 && previous.is_some_and(|then| then < 44_150) {
+                let mut cfg = [0u8;16];
+                if crate::vostok::memory_profile::environment(thread,b"SKHID_TEST_FOLLOW\0",&mut cfg) == Some(b"0") {
+                    line(&[Text("replay trace ms "), Dec(time), Text(" watch 0")]);
+                    world.trial_follow(0);
+                }
+            }
+        }
+    }
     let Some(movie) = world.replay_player() else { return Flow::Continue };
     if let Some(asked) = asked {
         movie.invoke_text(c"root.srp_key", asked.name());

@@ -19,15 +19,12 @@ on other data.
 
 ## Making the patch
 
-An edit list is live when it has its row in `release/content.tsv` (`edit<TAB><file>.json<TAB>-<TAB><what>`,
-after the other relevant edit rows, but before the final localization catalog edit:
-they are applied in that order). `release/build-content
-<revision>` applies every one to the files as the base patches and the packs leave them (so the
-`from` values are those, never a later release's), compares the results with what players have,
-and packs only the files that differ into `resources.db.patch_<revision>`, with the server game data
-(`release/build-content --help`). Nothing is put together by hand; a retune is a change
-of the list, built again from the same base. Any file of the game's archives can be edited, not
-only `gameplay/` (the server game data holds only the files srp reads).
+An edit list ships when it has its row in `release/content.tsv` (`edit<TAB><file>.json<TAB>-<TAB><what players get>`), at
+the end of the edit rows. `release/build <revision>` applies the lists players do not have yet, in order, to the files
+players have with the new packs over them, so the `from` values are what players have now. A released list is never
+applied again and never changed: a retune is a new list. The tables (`<table>.tsv`) are edited in place; the release writes
+their changed rows (`content_edit.py --rows`) after the lists. Nothing is put together by hand. Any file of the game's
+archives can be edited, not only `gameplay/` (the server game data holds only the files srp reads).
 
 `content_edit.py` runs on its own for a check (`--check`) on a folder of files at their game paths
 (`srp-game-data get --db <resources.db> --patch <patch>... --out live/ <path>...`).
@@ -57,7 +54,7 @@ the table's ratio. See [the VSSK cut](../../docs/notes/tactical-clips.md#vssk-vy
 
 Change the two table cells for future tuning; do not edit generated animations.
 The paths remain stable across retunes. Such changes require a `next` simulation
-row and the normal `release/build-content` validation.
+row and `release/build`'s checks.
 
 ### Headwear render assets
 
@@ -77,7 +74,7 @@ together through the normal release. See `docs/notes/ragdoll.md` section 15.
 
 ### The value-type check
 
-`release/build-content` also runs `release/content_type_check.py` over every file a pack or an edit
+`release/build` also runs `release/content_type_check.py` over every file a pack or an edit
 makes, value by value (types: a float2/3/4, an indexed table, an int, a float, a string, a named
 table):
 
@@ -85,16 +82,16 @@ table):
   entry is itself in that path, by its `game_object_type` and its own `full_name` or `name`
   (`client_objects[light:bulb_2]/intensity`), else by its index, so an entry an edit moved or took
   out is never compared with the one now at its index;
-- a value at a path new to the file, where 0.26g already uses that structural path (any base
-  config: items, materials, model settings, projects; and the file's previous version), has one of
+- a value at a path new to the file, where players' configs already use that structural path (items,
+  materials, model settings, projects; and the file's previous version), has one of
   the types used there; a path 0.26g has no precedent for is free;
 - a file at a config path (`.options`, `.raw_options`, `.material`, `/settings`,
   `/export_properties`, `/hit_targets`, `/client_project`) that the reader refuses (a table out of
-  CRC order, a broken record) stops the build; it is never skipped. The same for every base config.
+  CRC order, a broken record) stops the build; it is never skipped.
   (A root that is not a table is a config there: base patch 19's ported textures' `.options` are a
   lone `true`.)
 
-A new key that has to take another type than 0.26g's goes in `build_content.py`'s `TYPE_ALLOWLIST`
+A new key that has to take another type than 0.26g's goes in `content_checks.py`'s `TYPE_ALLOWLIST`
 as (game path, structural path) with the reason; a row never lets a key that exists change its
 type. It is empty: today's content needs none. The check fails with the file, the path, the old type
 and the new type, and no patch is made. It reuses this folder's `content_edit.py` as the reader

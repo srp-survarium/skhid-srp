@@ -49,7 +49,7 @@ which are not packed. The registered check tests the actual edit-list output.
    `inputs.json` pins the complete prepared trees. The texture encoder must
    support DDS output. The source manifest pins the resulting `pack.json`.
 5. Run `tools/check scope-coverage scope-coverage-assets scope-preservation` and
-   `release/build-content <local candidate revision> --full --out <new output>`.
+   `release/build <local candidate revision> --out <new output>`.
 
 Geometry checks are evidence about placement, reticle axes and animation
 binding. They do not constitute an in-game play test or a release.

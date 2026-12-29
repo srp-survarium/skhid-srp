@@ -118,6 +118,23 @@ fn one_real_client_and_a_bot_play_a_match_to_its_end() {
     bench.assert_no_faults();
 }
 
+/// The stall rule (`Timing::pvb_stall`) is only for a match against the server's bots: one with a test bot goes on when
+/// its player's game uploads no more.
+#[test]
+fn a_match_with_a_test_bot_has_no_stall_rule() {
+    let mut settings = Settings::default();
+    settings.timing.pvb_stall = std::time::Duration::from_secs(12);
+    let mut bench = Bench::with_bots(2, MAP_TDM, settings, &[1]);
+    bot_loads(&mut bench, 1);
+    bench.join(0);
+    assert!(bench.until(5_000, |bench| bench.stages() == "LL"));
+    bench.run_long(5_000);
+    bench.clients[0].no_uploads = true;
+    bench.run_long(30_000);
+    assert!(bench.results.try_recv().is_err());
+    assert_eq!(bench.game().rule_state(), state::IN_PROCESS);
+}
+
 #[test]
 fn without_the_setting_a_client_that_reports_nothing_keeps_every_world_untrusted() {
     // The same two clients, the second place not marked: the rules are the
@@ -220,4 +237,33 @@ fn a_match_only_bots_came_to_is_over() {
     assert!(bench.until(10_000, |bench| bench.results.try_recv().is_ok()));
     assert!(bench.until(8_000, |bench| bench.registry.match_count() == 0));
     bench.assert_no_faults();
+}
+
+/// A map whose leaves the bots' file does not list is given out as not ready, so the lobby does not offer it against bots; so is
+/// every map when the file is not there. A reason that stood before stays.
+#[test]
+fn a_map_without_its_leaves_is_not_ready() {
+    let ready = || Ok(["grid", "sight", "tactics"].map(String::from));
+    let files = || {
+        let of = |project: &str, names| (project.to_owned(), names);
+        vec![of("level_01/day_2", ready()), of("level_03/day_2", ready()), of("level_04/day_2", Err("no map file".to_owned()))]
+    };
+    // One project, whose map is not looked at here.
+    let mut listed = b"SRPLEAVE".to_vec();
+    listed.extend([1u32, 1, 0].iter().flat_map(|n| n.to_le_bytes()));
+    listed.extend(14u16.to_le_bytes());
+    listed.extend(b"level_01/day_2");
+    listed.extend(0u32.to_le_bytes());
+    let path = std::env::temp_dir().join(format!("srp-leaves-ready-{}.bin", std::process::id()));
+    std::fs::write(&path, listed).unwrap();
+    let mut some = files();
+    crate::v026g::without_leaves(&mut some, &path);
+    assert_eq!(some[0].1, ready());
+    assert!(some[1].1.as_ref().unwrap_err().contains("does not list its leaves"));
+    assert_eq!(some[2].1, Err("no map file".to_owned()));
+    std::fs::remove_file(&path).unwrap();
+    let mut none = files();
+    crate::v026g::without_leaves(&mut none, &path);
+    assert!(none[..2].iter().all(|(_, names)| names.as_ref().unwrap_err().contains("srp-leaves-ready-")));
+    assert_eq!(none[2].1, Err("no map file".to_owned()));
 }

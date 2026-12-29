@@ -2,13 +2,78 @@ use super::lip::LipAsk;
 use super::lip_keys::guard_keys;
 use super::route_rules::OFF_SPIN_AGE_MS;
 use super::*;
+use crate::v026g::bots::body::Carried;
+use crate::v026g::bots::side::Side;
+use crate::v026g::bots::side_states::SideState;
 
 /// [A331] A battery carrier's keys lose SPRINT and nothing else; a body that carries nothing keeps them.
 #[test]
 fn a_carrier_never_asks_for_a_sprint() {
     let keys = key::FORWARD | key::SPRINT | key::JUMP;
-    assert_eq!(carrier_keys(keys, true), key::FORWARD | key::JUMP);
-    assert_eq!(carrier_keys(keys, false), keys);
+    assert_eq!(carrier_keys(keys, Carried::Battery(0)), key::FORWARD | key::JUMP);
+    assert_eq!(carrier_keys(keys, Carried::Artefact), key::FORWARD | key::JUMP);
+    assert_eq!(carrier_keys(keys, Carried::Nothing), keys);
+}
+
+/// Artifact Hunt's carrier, whose hands are free, puts the artefact into his team's base as his view meets its box: one press, a down edge,
+/// and another half a second later, for he may have lost the first.
+/// A bush before the base stops it no more than it stops the game's ray; a wall does. Not from too far, nor at the other team's base; and a
+/// battery's carrier presses for nothing.
+#[test]
+fn the_artefacts_carrier_puts_it_into_his_base_through_a_bush() {
+    use crate::v026g::bots::body::tests::wall_x;
+    use crate::v026g::bots::kin::yaw_of;
+    use crate::v026g::bots::side::Team;
+    use crate::v026g::bots::tactics::tests::{field, field_with_level};
+    use crate::v026g::bots::view::TakeRule;
+    use plays::press::PressFor;
+    let [ours, theirs] = [Vec3::new(30.0, 0.0, 30.0), Vec3::new(60.0, 0.0, 30.0)];
+    let rule = TakeRule::hunt_for_test(0.3, &[Vec3::new(45.0, 0.13, 30.0)], [ours, theirs]);
+    let put = |team| rule.put_by(team).expect("a base a team");
+    let middle = PressFor::Put(put(Team::First)).middle();
+    let from = |away_m: f32, carried: Carried| {
+        let mut me = PlaceView { carried, ..on_the_field(ours - Vec3::new(0.6 + away_m, 0.0, 0.0)) };
+        let eye = me.eye();
+        me.yaw = yaw_of([middle.x - eye.x, middle.z - eye.z]);
+        me.pitch = (middle.y - eye.y).atan2(eye.distance_xz(middle));
+        me
+    };
+    // When he presses in 0.8 s, ms from the first tick.
+    let presses = |tactics: &Tactics, me: &PlaceView, team: Team| -> Vec<u32> {
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
+        let asks = Intent::stay().looking(Look::Use(middle)).using_on_meet(plays::UseOn::Press { press: PressFor::Put(put(team)), margin_m: 0.0 });
+        let mut press = |after: &u32| {
+            let time = 1_000 + after;
+            let pressed = press_on_meet(&mut bot, me, me.eye(), &asks, true, tactics, time);
+            let keys = std::mem::take(&mut bot.keying.press);
+            keep_use_press(&mut bot, me, me.eye(), pressed, keys, time);
+            bot.keying.sent_keys = keys;
+            keys & key::USE != 0
+        };
+        (0..16).map(|tick| tick * 50).filter(|after| press(after)).collect()
+    };
+    let (twice, never) = (vec![0, PRESS_AGAIN_MS], Vec::<u32>::new());
+    let open = Tactics::new(field(), 1.0);
+    let carrier = from(1.0, Carried::Artefact);
+    assert_eq!(presses(&open, &carrier, Team::First), twice);
+    assert_eq!(presses(&open, &carrier, Team::Second), never, "the other team's base stands elsewhere");
+    assert_eq!(presses(&open, &from(3.0, Carried::Artefact), Team::First), never, "out of the key's reach");
+    assert_eq!(presses(&open, &from(1.0, Carried::Battery(0)), Team::First), never, "full hands");
+    // Half a metre before him, across his view.
+    let across = wall_x(28.9, 25.0, 35.0);
+    let bare = std::sync::Arc::try_unwrap(field_with_level(&[], |_| {})).ok().expect("a new world");
+    let bushy = Tactics::new(mapdata::World::assemble(bare.map, bare.grid, mapdata::RayTree::build(&across).into()).into(), 1.0);
+    assert!(!bushy.world.sight.visible(carrier.eye(), middle));
+    assert_eq!(presses(&bushy, &carrier, Team::First), twice, "a bush");
+    let walled = Tactics::new(field_with_level(&across, |_| {}), 1.0);
+    assert_eq!(presses(&walled, &carrier, Team::First), never, "a wall");
+}
+
+/// A body of side 0 that stands at `feet`.
+fn on_the_field(feet: Vec3) -> PlaceView {
+    let mut s = crate::v026g::bots::plays::tests::Scenario::field(super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::TeamDeathmatch));
+    s.bot(0, 0, feet).clone()
 }
 
 #[test]
@@ -172,7 +237,7 @@ fn blast_around_way_out_avoids_own_traps() {
     let tactics = Tactics::new(world.clone(), 1.0);
     let grid = &world.grid;
     let tuning = Tuning::default();
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     let feet = Vec3::new(23.0, 0.0, 20.0);
     let rest = Vec3::new(20.0, 0.0, 20.0);
     let me = PlaceView { feet, velocity: [0.0, 0.0], known_at: 1_000, seen_at: 1_000, ..super::tests::on_the_slab(23.0, 0.0, 0.0) };
@@ -283,6 +348,67 @@ fn pace_escape_skips_trap_press_and_crouch_and_keeps_pinned_throw_aim() {
     assert_eq!(over3.keys & key::AIM, 0);
 }
 
+/// The far floor of [`gap`] lies this much higher, metres: too much for a body that walks over a gap of that width without a jump.
+const HIGHER_M: f32 = 0.6;
+
+/// Two floors with a gap of 1.5 m between them, 20 m long, the far one [`HIGHER_M`] over the near one, and with `bridge` a ramp across it from
+/// z 0 to 2.
+fn gap(bridge: bool) -> Tactics {
+    use crate::v026g::bots::body::tests::floor;
+    let mut triangles = [floor(0.0, 0.0, 10.0, 20.0, 0.0), floor(11.5, 0.0, 22.0, 20.0, HIGHER_M)].concat();
+    if bridge {
+        let up = |corner: Vec3| if corner.x > 10.0 { Vec3::new(corner.x, HIGHER_M, corner.z) } else { corner };
+        let ramp = floor(10.0, 0.0, 11.5, 2.0, 0.0).map(|half| mapdata::Triangle { v: half.v.map(up), ..half });
+        triangles.extend(ramp);
+    }
+    let grid = mapdata::WalkGrid::build(&triangles, [0.0, 0.0, 22.0, 20.0], 0.25, mapdata::Body::default());
+    let sight = mapdata::RayTree::build(&triangles);
+    Tactics::new(mapdata::World::assemble(mapdata::MapData::default(), grid.into(), sight.into()).into(), 1.0)
+}
+
+/// What the last resort searches with opens the links that are too much for the body, which the first search keeps off.
+#[test]
+fn the_last_resort_opens_the_strenuous_links() {
+    let bot = Bot::new(1, 0, Side::FIRST, None, &Tuning::default());
+    let links = mapdata::regions::ShutWalks::shut_walks_of(vec![(1, 2)]);
+    let hard = RouteFilter::open().shutting_strenuous_links(Some(links.into()));
+    assert!(hard.walks().is_some_and(|steps| steps.shut_walk_is(1, 2)));
+    let unshut = unshut_route_filter(&bot, 10_000, &hard, None, RouteFilter::shutting_landings).expect("a last resort");
+    assert!(unshut.walks().is_none());
+}
+
+/// A jump everyone makes falls short for the artefact's carrier, who walks slower than the others: he goes round by the bridge. Without a
+/// bridge nothing else leads on, and he tries the jump as they do.
+#[test]
+fn the_artefacts_carrier_goes_round_a_long_jump_unless_nothing_else_leads_on() {
+    let tuning = Tuning::default();
+    let (from, to) = (Vec3::new(7.0, 0.0, 17.0), Vec3::new(14.5, HIGHER_M, 17.0));
+    // Whether his route jumps, and whether it goes by the bridge.
+    let goes = |tactics: &Tactics, carried: Carried| {
+        let me = PlaceView { feet: from, velocity: [0.0, 0.0], carried, ..tests::on_the_slab(from.x, 0.0, 0.0) };
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
+        bot.playing.intent = Intent::to(to, Pace::Walk);
+        let view = MatchView::for_test(1_000, vec![me.clone()]);
+        let mut searching = Searching::default();
+        searching.new_poll(10_000, &[1, 0]);
+        let mut press = body::PressMatch::default();
+        let mut lanes = lane_draw::TeamLanes::default();
+        let mut shared = DriveShared { searching: &mut searching, crew: SideState::fresh(Side::FIRST).crew, press: &mut press, lanes: &mut lanes };
+        let tick = DriveTick { me: &me, tactics, tuning: &tuning, time: 1_000 };
+        drive_tick_inner(&mut bot, tick, &view, &mut shared, &threat::Picture::default(), &mut RouteProgressCache::default());
+        let (route, _) = bot.routing.route.expect("a way over");
+        let any = |is: fn(&path::Waypoint) -> bool| route.points().iter().any(is);
+        println!("{carried:?}: {:?}", route.points());
+        (any(|point| point.jump.is_some()), any(|point| point.at.z < 3.0))
+    };
+    let (bridged, open) = (gap(true), gap(false));
+    let (jumps, by_the_bridge) = ((true, false), (false, true));
+    for (carried, way) in [(Carried::Nothing, jumps), (Carried::Battery(0), jumps), (Carried::Artefact, by_the_bridge)] {
+        assert_eq!(goes(&bridged, carried), way, "{carried:?}, with a bridge");
+        assert_eq!(goes(&open, carried), jumps, "{carried:?}, with none");
+    }
+}
+
 #[test]
 fn off_spin_backs_off_only_after_repeated_immediate_offs_at_same_spot() {
     let mut spin = OffSpin::default();
@@ -316,8 +442,8 @@ fn unshut_keeps_give_up_walk_shuts_closed_and_drains_off_route_walk_off_line() {
     let next = super::path::Waypoint { at: grid.position(b), node: b, jump: None, low: false };
 
     let tuning = Tuning::default();
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
-    assert!(bot.stuck.shut_walk_on_give_up(10_000, &grid, from.at, from, next, true, None, None, None));
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
+    assert!(bot.stuck.shut_walk_on_give_up(10_000, &grid, from.at, from, next, Some(super::super::stuck::HeldBy::Keys), None, None, None));
     let hard = RouteFilter::open().shutting_walks(bot.stuck.shut_walks(10_000));
     assert!(hard.walks().is_some_and(|w| w.shut_walk_is(a, b)));
 
@@ -367,7 +493,7 @@ fn unshut_keeps_give_up_walk_shuts_closed_and_drains_off_route_walk_off_line() {
         ..super::tests::on_the_slab(landing.x, kin::yaw_of([1.0, 0.0]), 0.0)
     };
     let view = MatchView {
-        mode: super::view::Mode::Batteries,
+        mode: super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries),
         total_s: 600.0,
         world_time: 10_000,
         ..MatchView::for_test(10_000, vec![me.clone()])
@@ -380,7 +506,7 @@ fn unshut_keeps_give_up_walk_shuts_closed_and_drains_off_route_walk_off_line() {
         &mut bot,
         DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: 10_000 },
         &view,
-        &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
+        &mut DriveShared { searching: &mut searching, crew: SideState::fresh(Side::FIRST).crew, press: &mut press, lanes: &mut lanes },
         &threat::Picture::default(),
         &mut route_prog,
     );
@@ -404,7 +530,7 @@ fn active_throw_suppresses_apart_nudge_and_emergency_threat_cancels_unpressed_th
 
     // Start a smoke throw in Turning phase while a teammate stands 0.4 m to the side:
     // active throw must suppress non-emergency `apart::key_away` sideways nudges.
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.reflex.set_smoke_key(Some(key::QUICK[3]));
     let target = Vec3::new(30.0, 0.0, 42.0);
     let smoke_plan = super::smoke::SmokePlan {
@@ -425,17 +551,19 @@ fn active_throw_suppresses_apart_nudge_and_emergency_threat_cancels_unpressed_th
     };
     let close_mate = PlaceView {
         place: 2,
-        team: 0,
+        side: Side::FIRST,
         feet: Vec3::new(30.4, 0.0, 30.0),
         ..me.clone()
     };
     let view = MatchView {
-        mode: super::view::Mode::Batteries,
+        mode: super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries),
         total_s: 600.0,
         world_time: 2_050,
         ..MatchView::for_test(2_050, vec![me.clone(), close_mate])
     };
     let mut searching = Searching::default();
+    // What `Searching::default()` was before its lanes were made by a poll: two teams' lanes, no floors.
+    searching.new_poll(0, &[1, 0]);
     let mut press = body::PressMatch::default();
     let mut lanes = lane_draw::TeamLanes::default();
     let mut route_prog = RouteProgressCache::default();
@@ -443,7 +571,7 @@ fn active_throw_suppresses_apart_nudge_and_emergency_threat_cancels_unpressed_th
         &mut bot,
         DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: 2_050 },
         &view,
-        &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
+        &mut DriveShared { searching: &mut searching, crew: SideState::fresh(Side::FIRST).crew, press: &mut press, lanes: &mut lanes },
         &threat::Picture::default(),
         &mut route_prog,
     );
@@ -455,13 +583,13 @@ fn active_throw_suppresses_apart_nudge_and_emergency_threat_cancels_unpressed_th
     );
 
     // Emergency live grenade right at the bot's feet cancels the unpressed Turning throw once noticed.
-    let mut bot2 = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot2 = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot2.reflex.set_smoke_key(Some(key::QUICK[3]));
     assert!(bot2.reflex.start_smoke(smoke_plan, 2_000, None));
     let mut threat_view = view.clone();
     threat_view.grenades.push(LiveGrenade {
         by: 9,
-        team: 1,
+        side: Side::SECOND,
         press: 500,
         phase: Phase::Flying {
             launched: 1_400,
@@ -478,7 +606,7 @@ fn active_throw_suppresses_apart_nudge_and_emergency_threat_cancels_unpressed_th
             &mut bot2,
             DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: t },
             &threat_view,
-            &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
+            &mut DriveShared { searching: &mut searching, crew: SideState::fresh(Side::FIRST).crew, press: &mut press, lanes: &mut lanes },
             &threat::Picture::default(),
             &mut route_prog,
         );
@@ -499,7 +627,7 @@ fn lip_guard_exempts_forecast_placement_taps() {
     let world = crate::v026g::bots::tactics::tests::field_with(|_| {});
     let tactics = Tactics::new(world, 1.0);
     let tuning = Tuning::default();
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.motor.feel.lip_guard_ticks = 2;
     bot.motor.test_line_up();
     let me = super::tests::on_the_slab(0.3, kin::yaw_of([1.0, 0.0]), 0.0);
@@ -523,7 +651,7 @@ fn the_drives_filters_judge_trap_links_by_the_feet_and_the_goal() {
     let along = Vec3::new((top.x - low.x) / length, 0.0, (top.z - low.z) / length);
     let trap = Vec3::new(top.x + along.x * 0.3, low.y, top.z + along.z * 0.3);
     let tuning = Tuning::default();
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.features.traps.field = std::sync::Arc::new(TrapField::round_within(vec![trap], &grid, OWN_TRAP_CLEAR_M).shutting_links(&grid));
     let goal = grid.locate(Vec3::new(19.0, 2.0, 2.0), 1.5);
     let far = Vec3::new(0.0, 4.0, 2.0);

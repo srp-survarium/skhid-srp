@@ -11,23 +11,13 @@ use super::super::jump_arc::JumpArc;
 use super::super::kin::{Blend, FIX_ABOVE_M, Kinematics, LEVEL_REACH, LEVEL_SNAP, SpeedBonuses, TICK_S, to_world, wrap};
 use super::super::legs::{LegDamage, LegGate};
 use super::super::sprint_gates::{OwnGates, Stagger};
-use super::{ClientPress, Enemy, EnemyFeet, Estimate, Fall, Fix, GridExtra, JumpGate, LOCATE_M, MOVE_KEYS, Role, Tick, Walls};
+use super::{Carried, ClientPress, Enemy, EnemyFeet, Estimate, Fall, Fix, GridExtra, JumpGate, LOCATE_M, MOVE_KEYS, Role, Tick, Walls};
 use super::advance::{CLIENT_FALLING_MS, StepWorld, advance, advance_held, capsule_crouched, put_down};
 use super::counters::{carrier_levels, creep_steps};
 use super::kept::{Creep, Jump, KeptBody, WALK_CAP_MS};
 use crate::v026g::drive::key;
 #[cfg(test)]
 use super::counters::counts;
-
-/// [A388 (e) gap 18] What a body holds in its hands, for its speed level: its kit's own (a gun's term, or none, read from the
-/// worlds against the kit's values), or a battery (the gun's term unlinked: `deactivate` 0x2E2DB0 removes the gun's node, 0x2E2E9F,
-/// when `tick_active_object` 0x2D7650 switches to the carried battery; exactness notes-reckoning-inputs §2, PROVEN).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Hands {
-    #[default]
-    Kit,
-    Battery,
-}
 
 /// [F42] How far the stagger's value moves to be a selector event: `update_stagger`'s threshold [0x9CBA48] (PROVEN, the review of
 /// #1960).
@@ -126,8 +116,12 @@ pub(crate) struct BodyTrack {
     pub(super) none_level: Option<f32>,
     /// Per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`) of the active kit.
     speed_bonuses: SpeedBonuses,
-    /// [A388 (e) gap 18] What the body holds in its hands for its speed level ([`Hands`]).
-    hands: Hands,
+    /// [A388 (e) gap 18] What the body has taken up, for its speed level.
+    carried: Carried,
+    /// What that adds to the kit's own speed factor, whichever weapon the body holds: the artefact's term, which the level
+    /// ([`Self::level`]) has and the kept one of a world ([`Self::read_level`]) has not. A battery adds nothing here: it takes the weapon out
+    /// of the hands ([`Self::carrier_level`]).
+    carried_term: f32,
     /// [A313] The legs' term of the speed factor (`Kinematics::speed_terms`); none is 1. Kept out of the level: a world's level is
     /// read without it and the body moves by both.
     legs: Option<f32>,
@@ -287,36 +281,39 @@ impl BodyTrack {
         self.speed_bonuses = bonuses;
     }
 
-    /// [A388 (e) gap 18] What the body holds ([`Hands`]), from the bots' word on who carries a battery (the world's
-    /// `m_carried_item`, #1896).
-    pub(crate) fn set_hands(&mut self, hands: Hands) {
-        self.hands = hands;
+    /// [A388 (e) gap 18] What the body has taken up, from the bots' word on who carries a battery (the world's
+    /// `m_carried_item`, #1896) or the artefact, and what it adds to the kit's speed factor (`term`).
+    pub(crate) fn set_carried(&mut self, carried: Carried, term: f32) {
+        (self.carried, self.carried_term) = (carried, term);
     }
 
     /// [A388 (e) gap 18] A carrier's speed factor: the kit's with empty hands ([`Self::set_none_speed_level`], falling back to
     /// the last of [`Self::set_speed_candidates`]'s) with the battery's term (`bot_skills::carried_battery_term`), never under
-    /// 0. None while the body holds its kit's own, or without the kit's values or the term.
+    /// 0: the gun's own term is unlinked (`deactivate` 0x2E2DB0 removes the gun's node, 0x2E2E9F, when `tick_active_object`
+    /// 0x2D7650 switches to the carried battery; exactness notes-reckoning-inputs §2, PROVEN). None while the body holds its
+    /// kit's own (a gun's term, or none, read from the worlds against the kit's values), or without the kit's values or the term.
     fn carrier_level(&self) -> Option<f32> {
-        match self.hands {
-            Hands::Battery => {
+        match self.carried {
+            Carried::Battery(_) => {
                 let none = self.none_level.or_else(|| self.candidates.last().copied())?;
                 let term = survarium::v026g::bot_skills::carried_battery_term()?;
                 Some((none + term).max(0.0))
             }
-            Hands::Kit => None,
+            Carried::Nothing | Carried::Artefact => None,
         }
     }
 
     /// [A331] A world's speed level (`raw`, the speed over the keys' desired one, the legs' term out) as the body takes it: by
     /// [`Kinematics::level_source`] and the kit's computed values. [A388 (e) gap 18] A carrier's is its computed level
-    /// ([`Self::carrier_level`]).
-    fn read_level(&self, kin: &Kinematics, keys: u32, speed: f32) -> Option<f32> {
+    /// ([`Self::carrier_level`]). Artifact Hunt's carrier's is read without the artefact's term: it is his kit's own, which he keeps
+    /// when he has it no more.
+    pub(super) fn read_level(&self, kin: &Kinematics, keys: u32, speed: f32) -> Option<f32> {
         if let Some(level) = self.carrier_level() {
             carrier_levels::count();
             return Some(level);
         }
         if !self.candidates.is_empty() {
-            let raw = kin.level_raw_with(keys, speed, self.speed_bonuses)?;
+            let raw = kin.level_raw_with(keys, speed, self.speed_bonuses)? - self.carried_term;
             let (lo, hi) = self.candidates.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &c| (lo.min(c), hi.max(c)));
             if raw < lo - LEVEL_REACH || raw > hi + LEVEL_REACH {
                 return None;
@@ -324,7 +321,7 @@ impl BodyTrack {
             let nearest = self.candidates.iter().copied().min_by(|a, b| (a - raw).abs().total_cmp(&(b - raw).abs()))?;
             Some(if (nearest - raw).abs() <= LEVEL_SNAP { nearest } else { raw })
         } else {
-            kin.level_of_with(keys, speed, self.speed_bonuses)
+            kin.level_of_with(keys, speed, self.speed_bonuses, self.carried_term)
         }
     }
 
@@ -392,8 +389,13 @@ impl BodyTrack {
         // [register #24] The aimed class is the hands' aim state: never for a battery carrier (its hands put in 0,
         // 0x30130C), and not while a world showed the gun not aimed under AIM. AIM held refuses the sprint in
         // the client either way, so the sprint goes with it and nothing else reads AIM here.
-        if keys & key::AIM != 0 && (self.hands == Hands::Battery || self.own.aim_refused(tick.time)) {
+        if keys & key::AIM != 0 && (self.carried.hands_full() || self.own.aim_refused(tick.time)) {
             keys &= !(key::AIM | key::SPRINT);
+        }
+        // Artifact Hunt's carrier gets no sprint for the key he holds (people hold it: one world in six of the recorded ones). A battery's
+        // carrier loses it from the worlds' keys alone (`Tracker::fixed`).
+        if self.carried == Carried::Artefact {
+            keys &= !key::SPRINT;
         }
         if keys & key::SPRINT != 0 {
             let aim_out = self.own.aim_out_ms();
@@ -431,9 +433,10 @@ impl BodyTrack {
     }
 
     /// The speed level the body is moved at: this life's from a world, else
-    /// its profile's, else the nominal 1; times the legs' term.
+    /// its profile's, else the nominal 1, with the term of what it carries; times the legs' term.
     pub(crate) fn level(&self) -> f32 {
-        self.carrier_level().or(self.level).or(self.prior_level).unwrap_or(1.0) * self.legs.unwrap_or(1.0)
+        let own = self.carrier_level().or(self.level).or(self.prior_level).unwrap_or(1.0);
+        (own + self.carried_term).max(0.0) * self.legs.unwrap_or(1.0)
     }
 
     /// How far the body was reckoned to move between the last two worlds
@@ -496,6 +499,32 @@ impl BodyTrack {
             Some(estimate) => Some((self.lives, estimate.feet)),
             None => self.last_alive,
         }
+    }
+
+    /// Where the last of its lives that is over was last reckoned alive, and which one that was: [`Self::last_alive`] of a body
+    /// that is dead, or lives again since.
+    pub(crate) fn last_ended(&self) -> Option<(u32, Vec3)> {
+        self.last_alive
+    }
+
+    /// The life the last world showed, if one, was over by `time`: where it fell and its speed then are kept.
+    fn life_over_by(&mut self, time: u32) {
+        let Some(estimate) = self.estimate.take() else {
+            return;
+        };
+        // As near as is known: the reckoning at that time (it was dead by then), else the last world's feet, else the
+        // reckoning now.
+        let feet = self
+            .trail
+            .iter()
+            .rev()
+            .find(|r| r.time <= time)
+            .map(|r| r.feet)
+            .or_else(|| self.fix.as_ref().and_then(|last| last.feet))
+            .unwrap_or(estimate.feet);
+        self.last_alive = Some((self.lives, feet));
+        // [TR1] Its speed then, from the last world that showed it alive (still `self.fix`): logging only.
+        self.last_alive_speed = Some(AliveSpeed::of(self.fix.as_ref(), &estimate));
     }
 
     /// [TR1] Its ground speed while it lives (its last world's, else the reckoning's), else the speed its last life had in the
@@ -625,22 +654,7 @@ impl BodyTrack {
         let feet = match (fix.alive, fix.feet) {
             (true, Some(feet)) => feet,
             _ => {
-                // Where it fell, as near as is known: the reckoning at the
-                // world's tick (it was dead by then), else the last world's
-                // feet, else the reckoning now.
-                if let Some(estimate) = self.estimate.take() {
-                    let feet = self
-                        .trail
-                        .iter()
-                        .rev()
-                        .find(|r| r.time <= fix.time)
-                        .map(|r| r.feet)
-                        .or_else(|| self.fix.as_ref().and_then(|last| last.feet))
-                        .unwrap_or(estimate.feet);
-                    self.last_alive = Some((self.lives, feet));
-                    // [TR1] Its speed then, from the world before this one (still `self.fix`): logging only.
-                    self.last_alive_speed = Some(AliveSpeed::of(self.fix.as_ref(), &estimate));
-                }
+                self.life_over_by(fix.time);
                 self.trail.clear();
                 self.level = None;
                 self.fix = Some(fix);
@@ -651,6 +665,8 @@ impl BodyTrack {
             .then(|| self.fix.as_ref().filter(|last| last.alive).map(|last| (fix.time, fix.time - last.time)))
             .flatten();
         if new_life {
+            // No world showed the life before dead: it ended, and this one began, since the last one.
+            self.life_over_by(fix.inserted);
             self.level = None;
             self.lives += 1;
         }
@@ -1019,7 +1035,7 @@ impl BodyTrack {
                 controller: Some(saved),
                 gates: None,
                 jump: None,
-                carrying: None,
+                carried: None,
             };
             let (mut arc, mut due) = (before.arc, before.client_due);
             if let Some(client) = self.client_at(&fix, saved.feet, level, after.step_creep, grid, (&mut arc, &mut due)) {

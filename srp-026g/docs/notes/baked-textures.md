@@ -242,7 +242,8 @@ asynchronous, the cost is the GPU work the game waited for.
     texture of a drawn model with +2Dh set and 5 mips or more (0x155032, 0x15503C); the streamer
     drops its mips when it is far or the pools are full and loads them again from the file by its
     name when it is near (client_patch.md 3.99). A failed load is dropped (on_textures_loaded
-    0x154C30 queues a ready entry with no data) and asked again next batch.
+    0x154C30 queues a ready entry with no data) and asked again only once the view asks another
+    size (its dispatch marked it as had, 0x153DE0; client_patch.md 3.161).
   - **What a player sees** (from the code; not seen headless, the replay has no input): an item
     whose bake was used and not saved (patch 121's saves at their 128 MB bound: 52 to 93 saves not
     written yet in the owner's games, during a match's load) is drawn sharp at first; once the

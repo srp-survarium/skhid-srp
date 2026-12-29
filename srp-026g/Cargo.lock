@@ -59,6 +59,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "ao-bake"
+version = "0.1.0"
+dependencies = [
+ "ao-grid",
+ "ash",
+ "binary-config-parser",
+ "bytemuck",
+ "clap",
+ "crc32fast",
+ "flate2",
+ "lzma-rust2",
+ "resources-db",
+ "sha2",
+ "surface-data",
+ "survarium",
+]
+
+[[package]]
+name = "ao-grid"
+version = "0.1.0"
+
+[[package]]
 name = "argon2"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -87,6 +109,12 @@ version = "0.1.0"
 [[package]]
 name = "artefact-hunt-rule"
 version = "0.1.0"
+
+[[package]]
+name = "ash"
+version = "0.38.0+1.3.281"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0bb44936d800fea8f016d7f2311c6a4f97aebd5dc86f09906139ec848cf3a46f"
 
 [[package]]
 name = "autocfg"
@@ -355,6 +383,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ffa-spawn"
+version = "0.1.0"
+dependencies = [
+ "srp-validate",
+]
+
+[[package]]
 name = "flate2"
 version = "1.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -369,6 +404,16 @@ name = "foldhash"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
+
+[[package]]
+name = "game-files"
+version = "0.1.0"
+dependencies = [
+ "binary-config-parser",
+ "encoding_rs",
+ "resources-db",
+ "thiserror",
+]
 
 [[package]]
 name = "generic-array"
@@ -519,8 +564,12 @@ name = "match-server"
 version = "0.1.0"
 dependencies = [
  "artefact-hunt-rule",
+ "binary-config-parser",
+ "catch-battery-rule",
  "client-body",
  "crc32fast",
+ "ffa-spawn",
+ "flate2",
  "getrandom",
  "libc",
  "log",
@@ -901,6 +950,10 @@ name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
+
+[[package]]
+name = "surface-data"
+version = "0.1.0"
 
 [[package]]
 name = "survarium"

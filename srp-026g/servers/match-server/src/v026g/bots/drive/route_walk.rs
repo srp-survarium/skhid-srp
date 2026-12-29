@@ -18,6 +18,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let Some(RoutePlan { at, no_route, .. }) = plan else {
         return ControlFlow::Continue(());
     };
+    let full_pace = super::gait::full_pace(bot, me, time);
     let decision = match bot.routing.route.as_mut() {
         Some((route, route_at)) => {
             // `route_at` is the goal's `at`, copied unchanged where
@@ -26,7 +27,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             // Syncs exact spots (`within_m == 0`) and tighter goals (`within_m < arrive_m`) so
             // `Motor::end_arrival` agrees with `Arrival::of`.
             bot.motor.steering.exact_end = exact_end_radius(&intent, *route_at, bot.motor.feel.arrive_m);
-            let side = bot.side;
+            let side = bot.map_side;
             let objective = intent.objective;
             // A body on a zone's floors walks its way out over them: the lines it tests may cross the refused
             // floors of their first stretch, within the way out and no further (`Feel::zone_lines`); else no
@@ -218,7 +219,11 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                                 && route.points()[k - 1].at.distance_xz(take_off) < 0.3
                         })
                         .map(|(_, point)| point.at);
-                    bot.stuck.failed_jump(time, take_off, landing);
+                    if full_pace {
+                        bot.stuck.failed_jump(time, take_off, landing);
+                    } else {
+                        bot.stuck.failed_jump_slowed(time, take_off, landing);
+                    }
                     if let Some(landing) = landing {
                         let failed = super::super::dead_links::FailedLink {
                             kind: super::super::dead_links::FailedKind::Jump,
@@ -318,7 +323,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     },
                     time,
                 );
-                path::no_route(bot.team, path::NoRoute::Ended);
+                path::no_route(bot.side, path::NoRoute::Ended);
             }
             // [press forecast] A world ended a press's hold showing the body up on the landing where the reckoning had it
             // down (`Motor::take_held_up`): the route is planned again from the body, as for a world `REPLAN_ERROR_M` off.
@@ -337,7 +342,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             decision
         }
         None => {
-            path::no_route(bot.team, no_route);
+            path::no_route(bot.side, no_route);
             match aim {
                 Some(aim) => {
                     *aiming_still = true;

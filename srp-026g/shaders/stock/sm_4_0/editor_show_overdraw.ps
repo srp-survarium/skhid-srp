@@ -1,0 +1,14 @@
+#include "common.h"
+
+uniform float4 show_overdraw_color;
+
+struct v2p_overdraw
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float4 main( v2p_overdraw input) : SV_TARGET
+{
+	return show_overdraw_color;
+}

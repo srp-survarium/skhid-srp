@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use survarium::v026g::dictionary::Dictionary;
-use srp_validate::world::{Held, Item, own_gun_id};
+use srp_validate::world::{Death, Held, Item, death_block, own_gun_id};
 use weapon_pickup::WeaponSlot;
 use survarium::v026g::match_msgs::static_info::{MatchProfile, Start};
 use survarium::v026g::maps::{self, RuleMode};
@@ -67,10 +67,16 @@ pub struct Sim {
     /// From a tick on: arbitrary per-place KD records, including their
     /// matching kill/death statistics (terminal-standings regression).
     pub kd_from: Option<(u32, Vec<KillsDeaths>)>,
+    /// The batteries as this game's statistics have them.
+    pub battery_book: BatteryBook,
+    /// Each at its tick: a place finds this new battery where it lies and puts it into its
+    /// container, alone.
+    pub brought: Vec<(u32, usize, usize)>,
     /// Each from its tick on: a place's count of an event, in kit 0.
     pub events_from: Vec<(u32, usize, usize, u16)>,
     /// From a tick on the game counts per weapon too (exe patch 165):
-    /// each place's weapons, after the statistics' tail.
+    /// each place's weapons, after the statistics' tail, and after them who
+    /// killed whom, of `kills_from`'s kills.
     pub weapons_from: Option<(u32, Vec<Vec<WeaponCounts>>)>,
     /// From a tick on the world differs from the others' by this byte.
     pub salt_from: Option<(u32, u8)>,
@@ -110,12 +116,68 @@ pub struct Sim {
     stale_tickets_from: Option<u32>,
 }
 
+/// What a game's statistics keep of the batteries (`victory_item_event_manager`), as far as the
+/// tests need it: as of `at`, a loaded world's or the match's start.
+#[derive(Clone, Debug, Default)]
+pub struct BatteryBook {
+    at: u32,
+    /// By battery, its `first_finder`. Nobody in a game that was just started; one that played a
+    /// battery match before still has that match's, until it loads a world.
+    pub finders: Vec<u8>,
+    /// By place: batteries found, put in, and found and brought home alone.
+    counts: Vec<[u16; 3]>,
+}
+
+impl BatteryBook {
+    const EVENTS: [usize; 3] = [
+        snapshot::event::VICTORY_ITEM_FOUND,
+        snapshot::event::PUT_VICTORY_ITEM_IN_CONTAINER,
+        snapshot::event::SOLO_DELIVERY,
+    ];
+
+    fn new(batteries: usize) -> Self {
+        Self {
+            finders: vec![VictoryItemStatus::NOBODY; batteries],
+            ..Self::default()
+        }
+    }
+
+    /// As the game counts a new battery found and put in by `place` (0x334AC0, 0x334D00): found
+    /// only when it has no finder yet, brought home only by its finder.
+    fn bring(&mut self, battery: usize, place: usize) {
+        if self.counts.len() <= place {
+            self.counts.resize(place + 1, [0; 3]);
+        }
+        let [found, put_in, alone] = &mut self.counts[place];
+        let finder = &mut self.finders[battery];
+        if *finder == VictoryItemStatus::NOBODY {
+            *finder = place as u8;
+            *found += 1;
+        }
+        *put_in += 1;
+        *alone += u16::from(usize::from(*finder) == place);
+    }
+
+    fn load(&mut self, time: u32, statistics: &Statistics) {
+        self.at = time;
+        self.finders = statistics.victory_items.iter().map(|battery| battery.first_finder).collect();
+        self.counts = statistics
+            .players
+            .iter()
+            .map(|player| Self::EVENTS.map(|event| player.events[event][0]))
+            .collect();
+    }
+}
+
 impl Sim {
     pub fn new(players: usize, map_id: maps::MapId) -> Self {
         let map = maps::map_mode(map_id).expect("a map of the tests");
         let mut base = TimelimitRule::new(TimelimitParams::of(map, players as u8, Start::Countdown));
         base.on_match_ready(INITIAL_MS);
+        let batteries = if map.mode.rules().has_batteries() { map.victory_items_count as usize } else { 0 };
         Self {
+            battery_book: BatteryBook::new(batteries),
+            brought: Vec::new(),
             players,
             snapshot_players: players,
             map_id,
@@ -212,6 +274,16 @@ impl Sim {
         self.base_time = u32::MAX;
     }
 
+    /// From tick `from` on: `kills` of player 0, all of player 1, with one gun, as a game
+    /// that counts per weapon tells them (`weapons_from`).
+    pub fn feed_from(&mut self, from: u32, kills: u16) {
+        let dict_id = Dictionary::shared().items[0].dict_id;
+        let killer = WeaponCounts { dict_id, kills, ..WeaponCounts::default() };
+        let victim = WeaponCounts { deaths: kills, ..WeaponCounts::default() };
+        self.kills_from = Some((from, kills));
+        self.weapons_from = Some((from, vec![vec![killer], vec![victim]]));
+    }
+
     /// The world's body at `time`.
     pub fn world(&self, time: u32) -> Vec<u8> {
         let since = |from: u32| from <= time;
@@ -234,6 +306,17 @@ impl Sim {
                 *kd = *record;
                 player.events[snapshot::event::KILL][0] = record.kills;
                 player.events[snapshot::event::DEATH][0] = record.deaths;
+            }
+        }
+        let mut book = self.battery_book.clone();
+        for &(at, battery, place) in &self.brought {
+            if at > book.at && since(at) {
+                book.bring(battery, place);
+            }
+        }
+        for (player, counts) in players.iter_mut().zip(&book.counts) {
+            for (event, count) in BatteryBook::EVENTS.into_iter().zip(counts) {
+                player.events[event][0] = *count;
             }
         }
         for &(_, place, event, count) in self.events_from.iter().filter(|set| since(set.0)) {
@@ -259,9 +342,27 @@ impl Sim {
                 .filter(|(from, _)| since(*from))
                 .map_or([0, 0], |(_, points)| points),
         };
+        let weapons = self
+            .weapons_from
+            .as_ref()
+            .filter(|(from, _)| since(*from))
+            .map(|(_, weapons)| weapons.clone());
+        let deaths = weapons.as_ref().map(|_| {
+            let mut table = death_block::Table::NONE;
+            let kills = self.kills_from.filter(|(from, _)| since(*from)).map_or(0, |(_, kills)| kills);
+            let [killer, victim] = [0, 1].map(srp_validate::Place::new);
+            for _ in 0..kills {
+                table.count(victim.expect("a place"), Death { killer, ..Death::default() });
+            }
+            table.places()[..self.snapshot_players].to_vec()
+        });
         let statistics = Statistics {
             players,
-            victory_items: vec![VictoryItemStatus::default(); self.batteries()],
+            victory_items: book
+                .finders
+                .iter()
+                .map(|&first_finder| VictoryItemStatus { first_finder, ..VictoryItemStatus::default() })
+                .collect(),
             tail: StatisticsTail {
                 team_points: if tdm.is_some() && rule.state != state::IN_PROCESS {
                     // The rule writes them on its first event.
@@ -273,12 +374,9 @@ impl Sim {
                 winner_team: 2,
                 active_players_mask: rule.mask,
             },
-            weapons: self
-                .weapons_from
-                .as_ref()
-                .filter(|(from, _)| since(*from))
-                .map(|(_, weapons)| weapons.clone()),
-            deaths: None,
+            weapons,
+            deaths,
+            departed: None,
         }
         .encode();
         // Modes 2 and 3: each team's points are batteries in its container
@@ -536,6 +634,9 @@ impl Sim {
             .is_some_and(|rules| rules.timelimit.state == state::IN_PROCESS);
         self.stale_tickets_from =
             (first && in_play && self.game_mode() == RuleMode::TeamDeathmatch).then_some(time);
+        if let Some(statistics) = decoded.as_ref().and_then(|decoded| decoded.statistics.as_ref()) {
+            self.battery_book.load(time, statistics);
+        }
         if let Some(read) = decoded.and_then(|decoded| decoded.rules) {
             self.base.state = read.timelimit.state;
             self.base.start = read.timelimit.start;
@@ -615,6 +716,8 @@ pub struct Client {
     pub sim: Sim,
     /// The initial world's time it uploads when it is ready.
     pub initial_ms: u32,
+    /// The initial world it uploads instead of its simulation's: a recorded game's.
+    pub initial_world: Option<Vec<u8>>,
     // The transport's client side.
     next_seq: u8,
     /// Whether it has sent anything: nothing goes before the connect.
@@ -645,6 +748,13 @@ pub struct Client {
     /// roster's lead of the entry can be one; a stand-in's is held until
     /// every game played the entry (`game/start.rs`).
     pub dropped_leaves: Vec<(u32, u8)>,
+    /// Entries the game drops (tick, player): sent before it played the
+    /// player's last leave (`enter_match` 0x2D1470 reads the same mask,
+    /// 0x2D183A..0x2D186E). The simulation does not have them.
+    pub dropped_entries: Vec<(u32, u8)>,
+    /// Its clock when its world was last taken from it (0xE5): what it has
+    /// played until it loads another.
+    played_to: u32,
     /// The scripted resource loader can be held pending while transport ACKs
     /// and normal simulation continue, independently of resource readiness.
     pub auto_prepare: bool,
@@ -725,6 +835,7 @@ impl Client {
             model: ClientModel::new(patched),
             sim: Sim::new(players, map_id),
             initial_ms: INITIAL_MS,
+            initial_world: None,
             next_seq: 0,
             sent_any: false,
             received: Window::default(),
@@ -745,6 +856,8 @@ impl Client {
             executable_replies: Vec::new(),
             check_requests: Vec::new(),
             dropped_leaves: Vec::new(),
+            dropped_entries: Vec::new(),
+            played_to: 0,
             auto_prepare: true,
             prepares: Vec::new(),
             prepares_received: 0,
@@ -836,6 +949,16 @@ impl Client {
         self.model.clock.unwrap_or(0)
     }
 
+    /// Whether `player` was in its match after the newest tick it has
+    /// played up to `at` (the entered mask): a world that stands still
+    /// (`frozen_at`), or was taken from it (0xE5), plays nothing.
+    fn was_in(&self, player: u8, at: u32) -> bool {
+        let clock = if self.model.world_loaded { self.clock() } else { self.played_to };
+        let played = at.min(clock).min(self.frozen_at.unwrap_or(u32::MAX));
+        let mask = self.sim.rule_at(played).mask;
+        mask & 1u32.checked_shl(u32::from(player)).unwrap_or(0) != 0
+    }
+
     /// The time of its event-horizon world, if it has one it may upload or
     /// hash: none loaded from a snapshot, none younger than the horizon.
     /// The time of the tick `tick` (its byte) among the worlds it simulated
@@ -896,7 +1019,7 @@ impl Client {
     /// then every client sends 0xDA.
     pub fn ready(&mut self) {
         if self.model.patched {
-            let body = self.sim.world(self.initial_ms);
+            let body = self.initial_world.take().unwrap_or_else(|| self.sim.world(self.initial_ms));
             self.upload(self.initial_ms, &body);
         }
         assert!(self.model.send_ready(), "ready without static info");
@@ -1232,6 +1355,9 @@ impl Client {
             }
             return;
         }
+        if self.model.world_loaded {
+            self.played_to = self.clock();
+        }
         let taken = match self.model.receive(id, payload, Dictionary::shared()) {
             Ok(Taken::Applied(applied)) => applied,
             Ok(Taken::Skipped(skip)) => {
@@ -1306,7 +1432,18 @@ impl Client {
                 if let Some(at) = taken.time
                     && self.simulates
                 {
-                    self.sim.events.push((at, *player, true));
+                    // The game takes an entry only of a player who is not
+                    // in that mask: one whose leave it has not played yet
+                    // is, and the entry is lost (`dropped_entries`). A copy
+                    // of one taken is nothing.
+                    let event = (at, *player, true);
+                    if !self.sim.events.contains(&event) {
+                        if self.was_in(*player, at) {
+                            self.dropped_entries.push((at, *player));
+                        } else {
+                            self.sim.events.push(event);
+                        }
+                    }
                 }
             }
             ServerMessage::PlayerLeft { player, .. } => {
@@ -1323,14 +1460,8 @@ impl Client {
                     // is not there, and the leave is dropped
                     // (`dropped_leaves`). A copy of one taken is nothing.
                     let event = (at, *player, false);
-                    if !self.sim.events.contains(&event) {
-                        // A world that stands still (`frozen_at`) plays
-                        // nothing past it.
-                        let played = at.min(self.clock()).min(self.frozen_at.unwrap_or(u32::MAX));
-                        let mask = self.sim.rule_at(played).mask;
-                        if mask & 1u32.checked_shl(u32::from(*player)).unwrap_or(0) == 0 {
-                            self.dropped_leaves.push((at, *player));
-                        }
+                    if !self.sim.events.contains(&event) && !self.was_in(*player, at) {
+                        self.dropped_leaves.push((at, *player));
                     }
                     // Taken all the same: the tests of other rules count on
                     // it; a test of the leaves asserts `dropped_leaves`.

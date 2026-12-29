@@ -8,7 +8,13 @@ use binary_config_parser::tree::ConfigValue;
 
 use super::super::dictionary::{self, Dictionary};
 use super::super::game_data::{self, GameData};
-use super::{GAME_MODES_DIR, MapId, MapMode, RuleMode};
+use super::{GAME_MODES_DIR, MapId, MapMode, MatchMap, RuleMode};
+
+/// `map` as a match's, though no game data has it: the test data offers all its maps against the server's bots, so one
+/// they have no project for is made up.
+pub fn match_map(map: MapMode) -> MatchMap {
+    MatchMap(Box::leak(Box::new(map)))
+}
 
 /// A map a patch adds.
 #[derive(Clone, Debug, PartialEq)]
@@ -192,6 +198,7 @@ pub fn artefact_hunt_mode() -> Vec<(String, ConfigValue)> {
                     ConfigValue::Named(vec![
                         ("drop_lift".into(), ConfigValue::Float(0.13)),
                         ("usable_radius".into(), ConfigValue::Float(0.3)),
+                        ("movement_speed_modifier".into(), ConfigValue::Float(-0.2)),
                     ]),
                 ),
             ]),

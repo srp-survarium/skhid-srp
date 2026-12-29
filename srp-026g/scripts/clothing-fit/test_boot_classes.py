@@ -1,7 +1,4 @@
-import importlib.util
-from pathlib import Path
 import struct
-import types
 import unittest
 
 from check_boot_classes import Resources, audit, bcw
@@ -34,31 +31,6 @@ class BootClassTests(unittest.TestCase):
         added = resources([('novice', 'data_full', .26)])
         self.assertTrue(all(r['status'] == 'ok' for r in
                             audit(Resources(self.native), Resources(self.native | added))))
-
-    def test_release_gate_checks_the_composed_config(self):
-        path = Path(__file__).resolve().parents[3] / 'release' / 'build_content.py'
-        spec = importlib.util.spec_from_file_location('build_content', path)
-        build = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(build)
-        native = self.native
-
-        class Game:
-            def files(self, archives):
-                return dict.fromkeys(native, 'resources.db')
-
-            def get(self, archives, paths):
-                return {p: native[p] for p in paths}
-
-        base = types.SimpleNamespace(of=Game().files(['stock']), game=Game(), archives=['stock'])
-        world = build.World(build.Cache(None))
-        for path, raw in resources([('exo', 'data_long', .22)]).items():
-            world.put(path, raw, 'pack')
-        with self.assertRaises(build.Problem):
-            build.clothing_check(base, world)
-        # An edit over the pack fixes its class; the gate sees that final data.
-        path = 'gameplay/items/armour/boots/exo.options'
-        world.put(path, resources([('exo', 'data_full', .22)])[path], 'edit')
-        build.clothing_check(base, world)
 
 
 if __name__ == '__main__':

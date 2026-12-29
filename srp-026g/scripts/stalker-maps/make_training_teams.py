@@ -8,7 +8,7 @@ usage: python3 -I make_training_teams.py --live <folder>
 
 <folder> holds projects/v010b_cs_training_camp/day_8/client_project as every row of
 release/content.tsv above the list leaves it (Free for All's project at the owner's 47 picks,
-ffa-training-camp-picks-1; a build-content patch's file, or the build cache's).
+ffa-training-camp-picks-1; a release/build patch's file, or the build cache's).
 
 The list:
 

@@ -33,7 +33,7 @@ use std::collections::HashMap;
 use super::super::arms_race;
 use super::super::catch_battery;
 use super::super::maps::{RuleMode, Sides};
-use srp_validate::world::{PlaceDeaths, SpawnHistory, death_block};
+use srp_validate::world::{PlaceDeaths, SpawnHistory, death_block, departed_block};
 use super::{MAX_PLAYERS, players, rules};
 
 /// Score events (`match_stats_events_dict_enum` grew from 24 to 28).
@@ -570,6 +570,16 @@ pub enum BatteryRecords {
 }
 
 impl VictoryItemStatus {
+    /// [`Self::first_finder`] of a battery nobody has found.
+    pub const NOBODY: u8 = u8::MAX;
+
+    /// Where `first_finder` lies in the record's bytes: after the three masks and their
+    /// distances, the two positions and the owner.
+    fn finder_at(&self) -> usize {
+        let distances = self.carried_distances.iter().flatten().filter(|&&distance| distance > 0.0).count();
+        4 * (KITS + distances + 2) + 1
+    }
+
     fn read(reader: &mut Reader, players: usize, layout: BatteryRecords) -> Option<Self> {
         let mut status = Self::default();
         for distances in &mut status.carried_distances {
@@ -755,6 +765,11 @@ pub struct Statistics {
     /// deaths by the place that killed it. It follows the weapons: `None`
     /// without them, and from a game of before the table.
     pub deaths: Option<Vec<PlaceDeaths>>,
+    /// What the places that are out of the match left behind (exe patch
+    /// 425). It follows the deaths: `None` without them, from a game that
+    /// notes nothing of such places, and for notes that do not read (they
+    /// refuse no world).
+    pub departed: Option<Box<departed_block::Table>>,
 }
 
 impl Statistics {
@@ -799,6 +814,9 @@ impl Statistics {
             deaths: counted
                 .and_then(|counted| counted.deaths())
                 .map(|deaths| deaths.places().collect()),
+            departed: counted
+                .and_then(|counted| counted.departed().departed())
+                .map(|departed| Box::new(departed_block::Table::of(&departed))),
         })
     }
 
@@ -826,6 +844,9 @@ impl Statistics {
             out.extend(places);
             if let Some(deaths) = &self.deaths {
                 out.extend(death_block::encode(deaths, &mut [0; death_block::MAX_BLOCK]));
+                if let Some(departed) = &self.departed {
+                    out.extend(departed_block::encode(departed, &mut [0; departed_block::MAX_BLOCK]));
+                }
             }
         }
         out
@@ -1718,6 +1739,37 @@ pub struct Decoded<'a> {
 }
 
 impl Decoded<'_> {
+    /// The batteries this world names a first finder for.
+    pub fn batteries_found(&self) -> usize {
+        self.statistics.as_ref().map_or(0, |statistics| {
+            let named = |battery: &&VictoryItemStatus| battery.first_finder != VictoryItemStatus::NOBODY;
+            statistics.victory_items.iter().filter(named).count()
+        })
+    }
+
+    /// This world's body with every battery found by nobody, for a match's first world; `None`
+    /// when it names no finder.
+    ///
+    /// A game keeps `first_finder` from the battery match it played before (its reset between
+    /// matches, 0x3348A0, does not write the byte) and saves it in its first world. Whoever takes
+    /// such a battery is then never its finder: not counted for finding it, nor for bringing it
+    /// home (events 19 and 24; `docs/notes/battery-finders.md`).
+    pub fn with_nothing_found(&self) -> Option<Vec<u8>> {
+        let statistics = self.statistics.as_ref().filter(|_| self.batteries_found() > 0)?;
+        let players = statistics.players.len();
+        let mut section = self.sections.statistics.to_vec();
+        let mut reader = Reader::new(self.sections.statistics);
+        for _ in 0..players {
+            PlayerStatistics::read(&mut reader)?;
+        }
+        for _ in &statistics.victory_items {
+            let record = reader.at;
+            let battery = VictoryItemStatus::read(&mut reader, players, BatteryRecords::Patch92)?;
+            section[record + battery.finder_at()] = VictoryItemStatus::NOBODY;
+        }
+        Sections { statistics: &section, ..self.sections }.to_body()
+    }
+
     /// Who leads, by the rules of `modes_maps.md` §11. `teams[i]` is roster
     /// place i's team. `None`: the snapshot does not say (no statistics,
     /// and in mode 4 no tdm rule either).
@@ -2112,6 +2164,7 @@ mod tests {
             tail: tail(),
             weapons: None,
             deaths: None,
+            departed: None,
         };
         let bytes = statistics.encode();
         assert_eq!(Statistics::decode(&bytes, 3, 0), Some(statistics));
@@ -2139,6 +2192,65 @@ mod tests {
         bytes.extend([0; 8]);
         bytes.extend([0x00, 0x00, 0x80, 0x3F, 0x00, 0x00, 0x40, 0x40, 1, 0, 4, 0, 2, 3, 2, 10, 5]);
         bytes
+    }
+
+    /// The first world a live game gave (revision 107, level 1's Batteries, at 50 ms, nobody in
+    /// it): it had played a battery match before, whose finders eight of its ten batteries name.
+    #[test]
+    fn a_first_world_with_an_earlier_matchs_finders_is_made_one_where_nothing_was_found() {
+        const WORLD: &[u8] = include_bytes!("../../../../../resources/worlds-026g/battery_finders_rev107_50.bin");
+        const PLACES: usize = 20;
+        let read = |body: &'static [u8]| decode(50, body, PLACES, RuleMode::Batteries, 10).expect("a world");
+        let old = read(WORLD);
+        let finders = |world: &Decoded| -> Vec<u8> {
+            world.statistics.as_ref().unwrap().victory_items.iter().map(|battery| battery.first_finder).collect()
+        };
+        assert_eq!(finders(&old), [2, 13, 10, 13, 6, 6, 12, 255, 255, 15]);
+        assert_eq!(old.batteries_found(), 8);
+
+        let body: &'static [u8] = old.with_nothing_found().expect("finders to forget").leak();
+        assert_eq!(finders(&read(body)), [VictoryItemStatus::NOBODY; 10]);
+        // Those eight bytes and nothing else.
+        let changed: Vec<(u8, u8)> = std::iter::zip(WORLD, body).filter(|(a, b)| a != b).map(|(&a, &b)| (a, b)).collect();
+        assert_eq!(body.len(), WORLD.len());
+        assert_eq!(changed, [2, 13, 10, 13, 6, 6, 12, 15].map(|finder| (finder, 255)));
+        // A world of a game that was just started stays as it came.
+        assert_eq!(read(body).with_nothing_found(), None);
+    }
+
+    /// The finder's place in the record moves with what stands before it: a carried battery's
+    /// distances.
+    #[test]
+    fn a_carried_batterys_finder_is_found_behind_its_distances() {
+        let mut statistics = EMPTY_PLAYER.to_vec();
+        statistics.extend(EMPTY_PLAYER);
+        statistics.extend(battery_bytes());
+        statistics.extend([0; 25]);
+        statistics.extend(TAIL);
+        let mut world = Decoded {
+            sections: Sections {
+                active_clients_mask: 0,
+                players: &[],
+                bullets: &[],
+                statistics: &statistics,
+                objects: &[],
+                physics: &[],
+                rules: &[],
+                effects: &[],
+            },
+            statistics: Statistics::decode(&statistics, 2, 2),
+            rules: None,
+        };
+        let mut expected = world.statistics.clone().unwrap();
+        let body = world.with_nothing_found().unwrap();
+        for battery in &mut expected.victory_items {
+            battery.first_finder = VictoryItemStatus::NOBODY;
+        }
+        let sections = Sections::walk(&body).unwrap();
+        assert_eq!(Statistics::decode(sections.statistics, 2, 2), Some(expected));
+        // A match without batteries has none to forget.
+        world.statistics.as_mut().unwrap().victory_items.clear();
+        assert_eq!(world.with_nothing_found(), None);
     }
 
     #[test]
@@ -2312,6 +2424,7 @@ mod tests {
                 ],
             ]),
             deaths: None,
+            departed: None,
         };
         let bytes = statistics.encode();
         assert_eq!(Statistics::decode(&bytes, 2, 0).as_ref(), Some(&statistics));
@@ -2343,6 +2456,21 @@ mod tests {
         assert_eq!(check(&bytes), Ok(()));
         let died = killed.deaths.as_ref().unwrap()[1].by(Place::new(0));
         assert_eq!((died.deaths(), died.headshots()), (3, 1));
+        // What the places that are out left behind follows the deaths; a
+        // game that notes it writes the block with nobody out too.
+        use srp_validate::world::{Kept, Stored};
+        let mut departed = departed_block::Table::NONE;
+        let nobody_out = Statistics { departed: Some(Box::new(departed.clone())), ..killed.clone() };
+        assert_eq!(nobody_out.encode(), [&bytes[..], &[1, 0, 0]].concat());
+        let (kit, record) = (weapon_pickup::Kit::new(2).unwrap(), weapon_pickup::Record::EMPTY);
+        departed.note(Place::new(1).unwrap(), Kept::new(kit, record, Stored::of([100_000, 7]).unwrap()));
+        for noted in [nobody_out, Statistics { departed: Some(Box::new(departed)), ..killed.clone() }] {
+            let bytes = noted.encode();
+            assert_eq!(Statistics::decode(&bytes, 2, 0).as_ref(), Some(&noted));
+            assert_eq!(check(&bytes), Ok(()));
+            // Notes cut short: the statistics are read, without a note.
+            assert_eq!(Statistics::decode(&bytes[..bytes.len() - 1], 2, 0).as_ref(), Some(&killed));
+        }
         // A death the records do not count: refused.
         table.count(Place::new(1).unwrap(), shot);
         let wrong = Statistics { deaths: Some(table.places()[..2].to_vec()), ..statistics.clone() };

@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 import build
-from game_maps import minimap_classes
+from game_maps import listed, minimap_classes
 
 KEEPER = Path(__file__).resolve().parents[1] / "content-edit" / "artefact-keeper-1.json"
 KEYS = {54: "lifebone", 74: "spring", 76: "onyx"}
@@ -23,6 +23,15 @@ class MinimapClasses(unittest.TestCase):
         expected = {"school": "School", "school_rain": "School", "fort": "Fort"}
         for source in (old, current):
             self.assertEqual(minimap_classes(source), expected)
+
+
+class ListedMaps(unittest.TestCase):
+    def test_a_retired_map_and_a_variant_are_not_listed(self):
+        self.assertTrue(listed({"mode": 8}))
+        self.assertTrue(listed({"mode": 8, "srp_retired": False, "srp_twists_only": True}))
+        self.assertFalse(listed({"mode": 8, "srp_retired": True}))
+        self.assertFalse(listed({"mode": 2, "srp_variant": "blackout"}))
+        self.assertFalse(listed({"mode": 0}))
 
 
 def keeper_anomaly():

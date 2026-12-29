@@ -44,7 +44,7 @@ const OFF_ROOF_Y: f32 = 21.0;
 fn run(world: &Arc<World>, start: Vec3, goal: Vec3, until: u32) -> (Option<u32>, f32, u32, f32) {
     let tuning = Tuning::default();
     let teams = [0u8, 1];
-    let mut bots = Bots::new(0x1005, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &teams, &[true, false], &[None, None], Arc::new(tuning), Trace::none(0));
+    let mut bots = Bots::new(0x1005, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &Side::of_bytes(&teams), &[true, false], &[None, None], Arc::new(tuning), Trace::none(0));
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 3, None, None);
     game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
@@ -67,18 +67,18 @@ fn run(world: &Arc<World>, start: Vec3, goal: Vec3, until: u32) -> (Option<u32>,
                 bots.facts(facts);
             }
         }
-        let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true };
+        let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true };
         let view = bots.tracker.view(&clock_now, &bots.match_wide_tuning().kin, Some(world));
         bots.features.searching.new_poll(
             bots.match_wide_tuning().think.search_floors_per_poll as usize,
-            crate::v026g::bots::search::living(&bots.bots, &view),
+            &crate::v026g::bots::search::living(&bots.bots, &bots.sides, &view),
         );
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
             bot.playing.intent = Intent { go: Go::To { at: goal, within_m: 0.0 }, pace: Pace::Run, fire: false, exact_arrive_m: Some(0.3), ..Intent::stay() };
         }
         let mut made = Vec::new();
-        bots.ticks(0, &clock_now, &view, &mut made);
+        bots.ticks(0, PlayNow::On, &view, &mut made);
         for made in made {
             presses += u32::from(made.input.actions & key::JUMP != 0);
             let r = made.input.rotation;

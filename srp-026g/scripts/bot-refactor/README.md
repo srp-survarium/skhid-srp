@@ -56,6 +56,26 @@ line numbers). A branch still open when the move lands runs the script on its ow
 merges: git follows whole-file renames, but not a file split into several. The gate's `SAME_TESTS=1` check shows
 the test names did not change.
 
+`moves/ffa-p0-side-renames.py` renames the names that said "side" (`Bot::side` and `BotFacts::side` are `map_side`,
+`know::units::Side` is `UnitOwner`, `death_log::Side` is `Party`), driven by `cargo check`; its header says how, and how a branch
+from before it uses it.
+
+`moves/ffa-s1-sides-in-tests.py` makes test code say a `Side` where it said a team byte, driven by `cargo check` in the same way:
+the production code's `team: u8` became a `side: Side` by hand, and a branch from before that runs this for its own tests after
+the merge.
+
+`moves/ffa-s2a-side-states-in-tests.py` makes test code reach a side's state through `SideStates` (`bots.teams[0]` is
+`bots.sides.of(Side::FIRST)`, a team's commander clock `clock.next`, `TeamTunings` `CrewTunings`), by its text alone; what it
+cannot tell (an index of a number of its own, a state changed through a method, an import) `cargo check` names for a hand.
+
+`moves/ffa-s3-standing-in-tests.py` makes test code set the view's score through `Standing` (`s.view.points = X` is
+`s.view.standing.set_points(X)`, the same for `can_respawn`) and give the score gap as an `Option` (`score_gap: Some(2.0)`), by
+its text alone; a `MatchView` literal's `points`, an assertion on a gap and an import `cargo check` names for a hand.
+
+`moves/ffa-m1a-mode-nested.py` nests the bots' `Mode` by the match's shape (`Mode::Batteries` is
+`Mode::Teams(TeamMode::Batteries)`) with its imports, by its text alone: nothing is left for a hand. A branch from before it runs it
+on its own lines after the merge.
+
 ## A branch from before the sub-states
 
 The fields of `Bot`, `Motor`, `Reflex` and `TeamKnowledge` are in sub-states now: `bot.route` is `bot.routing.route`.

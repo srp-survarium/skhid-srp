@@ -475,14 +475,15 @@ impl Run {
     /// The `STALLEP` line of a stall at a step (`SRP_BENCH_STALL_EPISODES`): the bot, its team, the stall's start and end (s), where
     /// it stood, the step's rise, its play, the share of its sampled ticks with a route, and run-length strings of its walk state
     /// and the lip guard's verdict over the stall. Logging only: it reads the records the count read.
-    pub(crate) fn stall_line(&self, place: Place, team: u8, stall: &StepStall) -> String {
+    pub(crate) fn stall_line(&self, place: Place, side: Side, stall: &StepStall) -> String {
         let recs = &self.recs[place];
         let during = &recs[stall.k0..=stall.k1.min(recs.len() - 1)];
         let r = &recs[stall.k0];
         let digit = |n: u8| char::from_digit(u32::from(n.min(9)), 10).unwrap_or('?');
         let route = during.iter().filter(|r| r.has_route).count() as f32 / during.len().max(1) as f32;
         format!(
-            "STALLEP place={place} team={team} t0={:.1} t1={:.1} at={:.2},{:.2},{:.2} yaw={:.2} rise={:.2} play={} route={route:.2} walk=[{}] guard=[{}]",
+            "STALLEP place={place} team={} t0={:.1} t1={:.1} at={:.2},{:.2},{:.2} yaw={:.2} rise={:.2} play={} route={route:.2} walk=[{}] guard=[{}]",
+            side.byte(),
             self.time_of(stall.k0) as f32 / 1000.0,
             self.time_of(stall.k1) as f32 / 1000.0,
             r.feet.x,
@@ -1091,7 +1092,7 @@ impl JumpCounts {
             // [STALLEP] Each stall at a step, with `SRP_BENCH_STALL_EPISODES` (logging only).
             if stall_lines {
                 for stall in &steps {
-                    eprintln!("{}", run.stall_line(place, game.bodies[place].team, stall));
+                    eprintln!("{}", run.stall_line(place, game.bodies[place].side, stall));
                 }
             }
             for (c, s) in stalls.iter_mut().zip(counts) {

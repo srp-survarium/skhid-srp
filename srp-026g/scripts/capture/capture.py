@@ -58,7 +58,7 @@ in "capture" compresses them in the game, 0.1 to 0.2 s more a frame).
 
 --game is a game folder whose resources.db and patches are linked (never
 written); the owner's install's `game` by default. --content adds a built
-patch (release/build-content's `resources.db.patch_<n>`) over them, and its
+patch (release/build's `resources.db.patch_<n>`) over them, and its
 folder's server-game-data.db is the map's game data unless --game-data names
 one; with neither (and no SRP_GAME_DATA), game data is built once from the
 game folder and the content by this tree's srp-game-data. --exe is an exe
@@ -102,7 +102,9 @@ NAME = re.compile(r'[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}')
 FORMAT_2 = b'capture script 2: console, png, next'
 # Settings a running game applies when its console sets them: changed between pictures. Any other
 # user_cfg key is read at the game's start only, so another value needs a new game (capture.md).
-LIVE = frozenset()
+# Without the menu's Apply: the anti-aliasing's method, which each frame reads (Off, SMAA 1x, FXAA and
+# TAA; capture.md), and the render scale, which patch 176 chooses after a pose's console lines.
+LIVE = frozenset({'r_antialiasing_method', 'srp_render_scale'})
 # The replay's length: longer than a session game lives (the supervisor ends it before).
 REPLAY_MINUTES = 24 * 60
 # How long a session game with nothing to do keeps its slot while another capture waits for one (a

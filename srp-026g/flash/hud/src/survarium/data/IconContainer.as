@@ -17,21 +17,21 @@ package survarium.data
       
       public var columns:uint = 0;
       
-      protected var _icons:Array = new Array();
+      // Reserve all cells, but cut a texture only when first asked for.
+      private var _icons:Vector.<BitmapData>;
+      
+      private var _cut:Function;
       
       public function IconContainer(name:String, iconW:uint, iconH:uint, iconBitmap:BitmapData, vertical:Boolean = false, count:uint = 0, stepH:uint = 0, stepV:uint = 0, atStart:Boolean = true)
       {
-
          _ids[name] = this;
-         var times:int = -1;
-         if(count)
+         columns = Math.floor(iconBitmap.width / (iconW + stepH));
+         rows = Math.floor(iconBitmap.height / (iconH + stepV));
+         this._icons = new Vector.<BitmapData>(count ? Math.min(count,rows * columns) : rows * columns,true);
+         this._cut = function(id:uint):BitmapData
          {
-            times = count;
-         }
-         var baseTexture:BitmapData;
-         baseTexture = iconBitmap;
-         function create_icon(c:int, r:int, atStart:Boolean):void
-         {
+            var c:int = vertical ? int(id / rows) : id % columns;
+            var r:int = vertical ? id % rows : int(id / columns);
             var iconBmpData:BitmapData = new BitmapData(iconW,iconH,true,0);
             var mat:Matrix = new Matrix();
             if(atStart)
@@ -42,42 +42,9 @@ package survarium.data
             {
                mat.translate(-(iconW + stepH) * c,-(iconH + stepV) * r);
             }
-            iconBmpData.draw(baseTexture,mat,null,null,new Rectangle(0,0,iconW,iconH));
-            _icons.push(iconBmpData);
-         }
-         var r:uint;
-         var c:uint;
-         columns = Math.floor(baseTexture.width / (iconW + stepH));
-         rows = Math.floor(baseTexture.height / (iconH + stepV));
-         if(!vertical)
-         {
-            for(r = 0; r < this.rows; r++)
-            {
-               for(c = 0; c < this.columns; c++)
-               {
-                  create_icon(c,r,atStart);
-                  if(--times == 0)
-                  {
-                     return;
-                  }
-               }
-            }
-         }
-         else
-         {
-            for(c = 0; c < this.columns; c++)
-            {
-               for(r = 0; r < this.rows; r++)
-               {
-                  create_icon(c,r,atStart);
-                  if(--times == 0)
-                  {
-                     return;
-                  }
-               }
-            }
-         }
-         trace("IconCCreated::",name,this._icons.length);
+            iconBmpData.draw(iconBitmap,mat,null,null,new Rectangle(0,0,iconW,iconH));
+            return iconBmpData;
+         };
       }
       
       public static function getInstance(value:String) : IconContainer
@@ -87,7 +54,20 @@ package survarium.data
       
       public function getIcon(iconID:uint) : Icon
       {
-         var bmp:Bitmap = new Bitmap(this._icons[iconID],PixelSnapping.ALWAYS);
+         // A quick slot with no mapped icon passes indexOf's -1 as uint.MAX_VALUE.
+         // In Scaleform writing this index sets the array length to zero, losing
+         // every custom cell. A missing icon must never be cut or cached.
+         var data:BitmapData = null;
+         if(iconID < this._icons.length)
+         {
+            data = this._icons[iconID];
+            if(data == null)
+            {
+               data = this._cut(iconID);
+               this._icons[iconID] = data;
+            }
+         }
+         var bmp:Bitmap = new Bitmap(data,PixelSnapping.ALWAYS);
          bmp.smoothing = true;
          var icon:Icon = new Icon();
          icon.loadImage(bmp);

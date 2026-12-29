@@ -35,17 +35,12 @@ the existing original ambient/particle-intensity engine guard now includes
 these exact rain/evening project aliases and still rejects unrelated scenes. Rudnya's
 IDs require the already shipped wide map-ID support.
 
-`source_projects.py` composes `release/content.tsv` through build-content's
-own implementation, excluding the weather packs and weather-only edit lists.
-Its temporary view of `modes.tsv` excludes only those packs’ weather rows,
-and subtracts the excluded packs’ map rows from the existing
-append-count guards, without rewriting other edit sources. Thus adding
-the weather pack does not create a regeneration cycle. The export
-records each resource's checksum and the content manifest checksum. The
-porter verifies the exported bytes before reading them. Never use a server
-game-data database or a previous release's extracted projects as this source.
+The packs are released, so they are not made again. Their day source was the day maps as the whole manifest
+made them, exported by `source_projects.py` through the content build of the time; it, `check_packs.py` and
+`tools/checks/v021d_weather.sh`, which compared the packs with that export, are in the tag `026g-rev115`. A
+change is a new pack or edit list over players' files (`release/build`).
 
-Run the exporter with its `--help` arguments, then resource-porter's
+The packs were then made by resource-porter's
 `tools/content/five_weathers_021d.sh BUILD SKHID_CHECKOUT SOURCE_EXPORT`.
 The importer and lighting example must be built from the same porter tree.
 The script uses the manifest's published base patches, the pinned retail
@@ -54,18 +49,12 @@ paths to preserve the day maps' existing probe metadata. The combined
 lighting pack contains all five day and ten weather profiles; the weather
 asset pack depends on it and writes no shared shaders.
 
-Copy the two generated pack directories to `SKHID_PACKS_DIR`, pin their
-`pack.json` checksums in `release/content.tsv`, and regenerate the twenty
-weather rows of `modes.tsv` with `content_edit.py --dump-stats modes` over
-the weather pack's `files` directory. `CHECK_WORK=$(mktemp -d) bash tools/checks/v021d_weather.sh`, run by hand when this pipeline changes (it is not a `tools/check` row: the packs are made, and new edit lists for the 0.21 maps broke it without a fault), rebuilds
-the authored day source and checks preservation, registration, fixture
-bindings and all fifteen shader markers. It also checks every weather entry
-through the server’s actual `MatchMap::of(MapId)` parser over composed server
-data, including Rudnya IDs 262–265. This needs current main’s shipped wide
+The twenty weather rows of `modes.tsv` came from `content_edit.py --dump-stats modes` over
+the weather pack's `files` directory. This needs current main’s shipped wide
 map-ID support: `MapId` is `u16`; the legacy option byte carries its low byte
 with the whole ID in srp’s extension. Never truncate an ID to a byte when
 combining this work with an older branch. `tools/check` also composes the
-candidate through the ordinary quick content build.
+candidate through `release/build`.
 
 The weather environment edit makes omitted original height-ambient defaults
 explicit (black low, white high), using the same constructor evidence as day
@@ -199,14 +188,11 @@ grass and water materials with 0.21d's grass vertex shaders and wave normals.
   and `water_waves2`). The patch compiles its twins on every map, so the files ship with the exe.
 - Edit list `v021d-renderer-1.json`: the key at the root of the 34 client projects of the five maps,
   `srp_grass_v021d` in the five grass materials their vegetation layers' models use, `srp_water_v021d`
-  in the six ported water materials. The weather packs themselves stay without the key
-  (`check_packs.py`).
+  in the six ported water materials. The weather packs themselves stay without the key.
 - Chemical Plant's keys are `v021d-renderer-2.json` (its six projects, `flora/grass_l04`, its two
   water materials).
-- The day-source export (`source_projects.py`) leaves the `v021d-renderer-*` lists out, as it leaves
-  the weather packs and the `v021d-weather-*` lists out: the keys are laid over the finished
-  projects, the weather packs' too, and are no part of the day source those packs are made from.
-  (With them in, the export stopped on the weather projects the first list names.)
+- The day source the weather packs were made from is without the `v021d-renderer-*` lists: the keys are laid over
+  the finished projects, the weather packs' too.
 
 ## Anomaly materials keep 0.21d's look
 
@@ -215,5 +201,6 @@ materials with a 0.21d original have such a twin). For three anomaly materials 0
 effect, and the 0.21 maps showed 0.26g's: Fort's crystals red (glow multiplier 1 for 0.21d's 0.1,
 flicker, scroll, subsurface scattering), Rudnya's swamp anomaly clouds warping (uv distortion and an
 emissive map 0.21d's material lacks), the stalactite anomaly flickering. Edit list
-`v021d-anomaly-materials-1.json` sets those values back on the ported copies. The other twins'
+`v021d-anomaly-materials-1.json` sets those values back on the ported copies, the crystals' glow
+excepted: red and flickering as the port first had it (the owner's pick), at multiplier 0.25. The other twins'
 differences are 0.26g's surface retunes (fresnel, roughness) and are left.

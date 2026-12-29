@@ -1,0 +1,35 @@
+#include "common.h"
+#include "luminance.h"
+#include "gbuffer.h"
+
+Texture2D	t_particle_lighting;
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+// The quarter-resolution particles to half resolution: the four texels about the pixel's corner of
+// its 2 x 2 block.
+float4 main( vertex_output_struct input ) : SV_TARGET
+{
+	float2	size		= trunc( screen_res.xy*0.5f);
+	float2	offsets[4]	=
+	{
+		float2( -1.f/size.x, -1.f/size.y),
+		float2(  1.f/size.x, -1.f/size.y),
+		float2( -1.f/size.x,  1.f/size.y),
+		float2(  1.f/size.x,  1.f/size.y)
+	};
+
+	uint2	odd			= uint2( size*input.uv) & 1;
+	int2	corner		= odd ? 0 : int2( 1, 2);
+	float2	center		= input.uv + offsets[3]*0.5f + offsets[corner.y + corner.x]*-0.5f;
+
+	float4	result		= 0;
+	for ( int i = 0; i < 4; ++i)
+		result			+= t_particle_lighting.SampleLevel( s_material1, center + offsets[i], 0);
+
+	return	result*0.25f;
+}

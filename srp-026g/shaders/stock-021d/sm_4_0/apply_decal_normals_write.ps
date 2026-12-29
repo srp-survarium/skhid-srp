@@ -1,0 +1,28 @@
+// 0.21d: the decals' normal and smoothness results copied to two targets
+
+#include "common.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+
+Texture2D	t_decals_normal_result;
+Texture2D	t_decals_smoothness_result;
+
+struct v2p_decal_write
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+struct	decal_write_output
+{
+	float4	normal		: SV_Target0;
+	float4	smoothness	: SV_Target1;
+};
+
+decal_write_output main( v2p_decal_write I )
+{
+	decal_write_output	output;
+	output.normal		= t_decals_normal_result.SampleLevel( s_accumulator, I.tc, 0 );
+	output.smoothness	= t_decals_smoothness_result.SampleLevel( s_accumulator, I.tc, 0 );
+	return				output;
+}

@@ -31,7 +31,7 @@ pub(super) fn response(store: &SessionStore, game: &Game) -> Response {
 
 /// Whole seconds, rounded up, until the last of the matches ends at the
 /// latest ([`LiveMatch::ends_within`]); 0 when none runs. A release plans
-/// its maintenance from it (`release/release.sh`): over every match
+/// its maintenance from it (`release/publish`): over every match
 /// (`last_match_ends_in`), or over the normal ones alone
 /// (`last_normal_match_ends_in`, [`LiveKind::Normal`]) with
 /// `--end-bot-and-private-matches`.

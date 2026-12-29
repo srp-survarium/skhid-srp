@@ -191,7 +191,7 @@ st_already_exist_clan_string	Такое імя ўжо зарэзервавана
 st_already_has_status_clan_team	Гулец ужо запрошаны або з'яўляецца членам кланавай каманды.
 st_already_in_clan_team	Гулец ужо ў камандзе.
 st_already_in_inventory	Гэты прадмет вамі ўжо набыты. Усё адно жадаеце зрабіць пакупку?
-st_ambient_occlusion_options	Якасць зацянення (АО)
+st_ambient_occlusion_options	Зацяненне кутоў (AO)
 st_ammo	Боепрыпас
 st_ammo_127x54_pt_description	Апісанне пакуль недаступнае.
 st_ammo_127x54_pt_name	12.7x54 ПТ
@@ -265,6 +265,16 @@ st_ammo_bags_description	Вы атрымліваеце дадатковы пад
 st_ammo_bags_name	Боекамплект
 st_ammo_equipped_label	Заплечнік
 st_ammo_label	Патроны
+st_ammo_metro_15mm_ball_descr	Цяжкія 15-мм сталёвыя шарыкі для пнеўматычнай вінтоўкі Ціхар. Надзейныя і ціхія, з прыкметным зніжэннем траекторыі пры нізкім ціску.
+st_ammo_metro_15mm_ball_name	15-мм сталёвы шарык
+st_ammo_metro_15mm_ferro_descr	Ферамагнітныя 15-мм кулі для электрамагнітнай вінтоўкі Подых пекла. Наносяць моцны электрашокавы ўрон пры траплянні.
+st_ammo_metro_15mm_ferro_name	15-мм ферамагнітная куля
+st_ammo_metro_545_box75_descr	Цяжкі металічны кораб з патронамі 5.45x39 для Спружыннага Гатлінга. Прызначаны для шчыльнага двухствольнага агню.
+st_ammo_metro_545_box75_name	Кораб 5.45x39
+st_ammo_metro_bolt_descr	Абцяжараныя сталёвыя арбалетныя балты са стабілізатарамі для Хельсінга. Бясшумныя ў палёце і добра прабіваюць браню на блізкай і сярэдняй дыстанцыі.
+st_ammo_metro_bolt_name	Сталёвы болт
+st_ammo_metro_napalm_descr	Балон са згушчанай вогнесумессю пад ціскам для Кустарнага агнямёта. Дае ліпкую палаючую брую, якая падпальвае цэлі і гарыць на падлозе.
+st_ammo_metro_napalm_name	Вогнесумесь
 st_ammo_pab9_description	Апісанне пакуль недаступнае.
 st_ammo_pab9_name	9x39 ПАБ-9
 st_ammo_sp5_description	Апісанне пакуль недаступнае.
@@ -2923,6 +2933,7 @@ st_izh27_premium_2_name	МР-27М "Грамабой"
 st_jackhammer_description	Амерыканскі аўтаматычны дробавік, патрон: 12/70. Булпап з барабанам, страляе толькі чэргамі.
 st_jackhammer_name	Pancor Jackhammer
 st_jump_action	Скачок
+st_kb_pump_weapon	Напампаваць / завесці зброю
 st_kedr_description	Савецкі пісталет-кулямёт пад боепрыпас 9х18 ПМ. Распрацаваны Яўгенам Драгуновым у пачатку 70-х гадоў, серыйна выпускаецца толькі з 90-х для МУС Расіі і паліцыі. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
 st_kedr_name	ПП-91 "Кедр"
 st_kg_postfix	кг
@@ -3358,7 +3369,7 @@ st_options_friends	Сябры:
 st_options_fxaa	FXAA
 st_options_game	Гульня:
 st_options_gameplay	Гульня
-st_options_hbao	HDAO
+st_options_hbao	Baked AO
 st_options_high	Высока
 st_options_lobby	Лобі:
 st_options_low	Нізка
@@ -3368,9 +3379,11 @@ st_options_off	Выкл
 st_options_ok	ОК
 st_options_on	Укл
 st_options_optimal_video	Аптымальныя налады
+st_options_smaa	SMAA 1x
+st_options_smaa_t2x	SMAA T2x
 st_options_sound	Гук
 st_options_ssao	SSAO
-st_options_ssdo	SSDO
+st_options_ssdo	Baked DO
 st_options_ultra	Ультра
 st_options_video	Графіка
 st_options_voice	Голас:
@@ -3971,6 +3984,11 @@ st_sr3m_bundle_descr	<white>Змяшчае наступныя прадметы:\
 st_sr3m_bundle_name	Набор СР-3М "Віхор"
 st_sr3m_description	Апісанне пакуль недаступнае.
 st_sr3m_name	СР-3М "Віхор"
+st_srp_aa_fxaa_hint	FXAA: краі гладкія, выява ў цэлым мякчэйшая; тонкае мігціць. Найменш зніжае FPS.
+st_srp_aa_off_hint	Выкл: самая выразная выява, але краі зубчастыя, а тонкае мігціць. Не ўплывае на FPS.
+st_srp_aa_smaa_hint	SMAA 1x: краі гладкія, выява выразная; тонкае мігціць. Крыху зніжае FPS.
+st_srp_aa_smaa_t2x_hint	SMAA T2x: мігцення мала, амаль гэтак жа выразна; рухомае можа на міг дваіцца. Мацней зніжае FPS.
+st_srp_aa_taa_hint	TAA (лепш для большасці): мігцення найменш, але выява самая мяккая; за рухомым бывае след. Мацней зніжае FPS.
 st_srp_aim_movement	Хуткасць пры прыцэльванні
 st_srp_ak74_legs	Сошкі
 st_srp_ak74_legs_desc	AK-74 · Сошкі
@@ -3989,8 +4007,8 @@ st_srp_ammo_slug	Куля
 st_srp_ammo_socom16_desc	Бранябойныя патроны 7.62x51 M59 для SOCOM 16.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Характарыстыкі патронаў
-st_srp_antialiasing_hint	Згладжвае зубчастыя краі прадметаў.\n+ TAA змяншае мігценне дратоў і травы. FXAA працуе хутчэй.\n- TAA можа размываць рух, а FXAA — дробныя дэталі тэкстур.
-st_srp_ao_quality_hint	Зацямняе вуглы і месцы судакранання прадметаў.\n+ HDAO змяншае мігценне. SSDO ўлічвае і прамое святло.\n- SSDO найбольш нагружае відэакарту.
+st_srp_antialiasing_hint	Згладжвае зубчастыя, «лесвічкай», краі прадметаў.\nДраты, парэнчы і трава яшчэ і мігцяць у руху: гэта памяншаюць SMAA T2x і TAA.
+st_srp_ao_quality_hint	SSAO: па экране.\nBaked AO: запечана ў карту. Каля 200 МБ відэапамяці, даўжэйшая загрузка карты.\nBaked DO: запечана, з напрамкам: у цені слабейшае і святло лямпаў і сонца.
 st_srp_armor_zone_arms	Рукі
 st_srp_armor_zone_back	Спіна
 st_srp_armor_zone_chest	Грудзі і шыя
@@ -4117,23 +4135,39 @@ st_srp_bonus_tip_stamina_regen	Як хутка аднаўляецца энерг
 st_srp_bonus_tip_stopping_power	Наколькі вашы трапленні запавольваюць мэту
 st_srp_bonus_tip_sway	Хістанне прыцэла пры прыцэльванні
 st_srp_bonus_tip_wall_pierce	Наколькі кулі прабіваюць сцены
+st_srp_bonus_tip_weapon_switch	Як хутка вы дастаеце і хаваеце зброю
 st_srp_bonus_tip_weight	Колькі важыць прадмет
 st_srp_bonus_tip_weight_limit	Вага, якую вы нясеце без запавольвання
 st_srp_borderless_hint	Акно гульні без рамкі займае ўвесь экран.\n+ Alt+Tab пераключае вокны, не згортваючы гульню\n- Уключыце поўнаэкранны рэжым і перазапусціце гульню
 st_srp_borderless_option	Без рамкі
 st_srp_chamber_speed	Хуткасць дасылання патрона
+st_srp_craft_donor	Донар
 st_srp_crate_refill_time	Час папаўнення каля скрыні з боепрыпасамі
 st_srp_crosshair_dynamic	Дынамічны прыцэл
 st_srp_crosshair_hidden	Схаваны прыцэл
 st_srp_crosshair_static	Статычны прыцэл
 st_srp_crouch_speed	Хуткасць у прысядзе
+st_srp_d02_boots_desc	Умацаваныя боты з высокімі халявамі. Іх можна мяняць асобна ад штаноў.
+st_srp_d02_boots_name	Боты "Бастыён"
+st_srp_d02_gloves_desc	Шчыльныя абшэўкі заходзяць пад рукавы. Пальчаткі відаць ад першай асобы.
+st_srp_d02_gloves_name	Пальчаткі "Бастыён"
+st_srp_d02_helmet_desc	Капюшон здымаецца разам з рэспіратарам. Ізаляцыя абараняе галаву і твар. Астатняе цела абараняюць іншыя часткі рыштунку.
+st_srp_d02_helmet_name	Капюшон "Бастыён"
+st_srp_d02_legs_desc	Калашыны запраўляюцца ў боты. Штаны можна мяняць асобна ад бронекамізэлькі.
+st_srp_d02_legs_name	Штаны "Бастыён"
+st_srp_d02_torso_desc	На бронекамізэльцы замацаваныя пояс і падсумкі. Абшэўкі прыстасоўваюцца да пальчатак. На спіне ёсць месца для заплечніка.
+st_srp_d02_torso_name	Бронекамізэлька "Бастыён"
 st_srp_deep_pockets_name	Збіральнік
 st_srp_desk_change	Змяніць зброю ({USE})
 st_srp_desk_choose	Змяніць зброю
 st_srp_desk_refused	Гэтую зброю зараз нельга выдаць.
 st_srp_desk_take	Узяць гэтую зброю
+st_srp_desk_take_short	Узяць
 st_srp_distance_detail_hint	На якой адлегласці бачныя дэталі прадметаў і травы.\n+ На максімуме абрысы прадметаў і ценяў радзей змяняюцца рэзка.\n- На адкрытай мясцовасці частата кадраў можа знізіцца.
 st_srp_drop_skin	Скін
+st_srp_effects_apply	Змяняецца пасля «Ужыць».
+st_srp_effects_back	Назад да графікі
+st_srp_effects_button	Дадатковыя эфекты
 st_srp_equipment029_bm_back_6_desc	Апісанне пакуль недаступнае.
 st_srp_equipment029_bm_back_6_name	Заплечнік вартавога
 st_srp_equipment029_bm_back_8_desc	Апісанне пакуль недаступнае.
@@ -4396,8 +4430,12 @@ st_srp_form_rpd_bipod	Усталяваць сошкі
 st_srp_form_rpd_bipod_back	Зняць сошкі
 st_srp_fullscreen_hint	Гульня займае ўвесь экран.\n+ Часта раўнейшыя кадры і меншая затрымка кіравання\n- Alt+Tab у іншыя праграмы павольнейшы
 st_srp_graphics_preset_hint	Змяняе адразу некалькі налад графікі.\n+ Чым вышэйшая якасць, тым больш дакладныя асвятленне і цені.\n- Частата кадраў можа знізіцца. Толькі мінімум зніжае дэталізацыю.\nРаздзяляльнасць, маштаб рэндэрынгу і згладжванне захоўваюцца.
+st_srp_green_medkit_result	Без шкоды ад перадазіроўкі
+st_srp_green_medkit_stack	Абарона ад перадазіроўкі
 st_srp_grenade_throw_time	Час кідка гранаты
 st_srp_grip_slot	Рукаяць
+st_srp_hdr_output	Выхад HDR
+st_srp_hdr_output_hint	Ярчэйшае святло на HDR-маніторы. Лік — яркасць меню і тэксту, большасці падыдзе 200.\n+ Лямпы, агонь і неба ярчэйшыя, чым на звычайным экране.\n- Зніжае FPS і займае відэапамяць. Поўны экран стане акном без рамкі.
 st_srp_hide_quests_option	Схаваць заданні
 st_srp_hide_scores_option	Схаваць ачкі гульцоў
 st_srp_hit_markers_all	Усе хітмаркеры
@@ -4415,6 +4453,7 @@ st_srp_hud_blackout_intro	Блэкаўт: нясіце батарэі да пр�
 st_srp_hud_blackout_start	Блэкаўт\nНясіце батарэі да прылады сваёй каманды.\nІнтэрфейс і маркеры траплянняў схаваныя. Утрымлівайце Tab, каб убачыць боезапас і здароўе.
 st_srp_hud_border_faction	Пасяленне "Край"
 st_srp_hud_catch_artifact_start	FFA: Злаві артэфакт\nЗнайдзіце артэфакт і ўтрымайце яго: перамагае той, хто першым пратрымае яго 3 хвіліны ў суме!
+st_srp_hud_courier	Кур’ер
 st_srp_hud_faction_wars_attack	Атака
 st_srp_hud_faction_wars_start	Войны груповак\nНясіце батарэі да прылады сваёй каманды.\nПазнавайце сваіх па форме. Пазнак саюзнікаў няма.
 st_srp_hud_faction_wars_support	Падтрымка
@@ -4532,6 +4571,10 @@ st_srp_login_ban_ends	Скончыцца а %1$s (праз %2$s).
 st_srp_login_ban_forever	Бан бестэрміновы.
 st_srp_long_barrel	Доўгі ствол
 st_srp_long_barrel_desc	AK-74 · Доўгі ствол
+st_srp_m02l_body_desc	Каркас, батарэя і прывады ног злучаныя са штанамі, пальчаткамі і ботамі. Са шлемам "Рэлікварый" зялёная аптэчка Чорнага Рынку і абязбольвальнае разам выклікаюць толькі слабую пульсацыю без шкоды ад перадазіроўкі.
+st_srp_m02l_body_name	Экзашкілет "Рэлікварый"
+st_srp_m02l_helmet_desc	Мацаванне на галаве здымаецца разам з рэспіратарам. З экзашкілетам "Рэлікварый" пры супольным дзеянні зялёнай аптэчкі Чорнага Рынку і абязбольвальнага застаюцца толькі павольнае сэрцабіцце і слабая пульсацыя экрана.
+st_srp_m02l_helmet_name	Шлем "Рэлікварый"
 st_srp_map_names_option	Імёны на карце
 st_srp_matches_another_joining	Іншы гулец ужо далучаецца
 st_srp_matches_balanced	Матч ужо збалансаваны
@@ -4621,7 +4664,7 @@ st_srp_mode_roulette_high	FFA: Рулетка
 st_srp_mode_roulette_low	FFA: Рулетка
 st_srp_mode_roulette_mid	FFA: Рулетка
 st_srp_mode_team_deathmatch	Камандны бой
-st_srp_motion_blur_quality_hint	Размывае рухомыя прадметы і выяву пры павароце.\n+ Пры нізкай частаце кадраў рух здаецца плаўнейшым.\n- Пры павароце цяжэй заўважыць дробныя дэталі.\nПатрэбна постапрацоўка вышэй за мінімум.
+st_srp_motion_blur_quality_hint	Размывае рухомыя прадметы і выяву пры павароце.\n+ Пры нізкай частаце кадраў рух здаецца плаўнейшым.\n- Пры павароце цяжэй заўважыць дробныя дэталі.
 st_srp_mountain_rucksack_desc	Брызентавы горны заплечнік з дзвюма бакавымі кішэнямі і ўмацаваным дном. За гады службы шлейкі на плячах выцерліся да бляску.
 st_srp_mountain_rucksack_name	Заплечнік бундэсвера, 35 л
 st_srp_mouse_accel_hint	Хуткія рухі паварочваюць далей.
@@ -4633,6 +4676,7 @@ st_srp_mouse_lock_option	Зафіксаваць вертыкальную адч�
 st_srp_mouse_scope_option	Адчувальнасць у оптыцы
 st_srp_mouse_vertical_option	Вертыкальная адчувальнасць
 st_srp_muzzle_slot	Дульная прылада
+st_srp_needs	Патрэбна: %1$s — %2$s.
 st_srp_no_muzzle_flash	Без успышкі
 st_srp_not_with	Не ставіцца разам з: %1$s
 st_srp_occlusion	Адсячэнне схаванага
@@ -4723,12 +4767,14 @@ st_srp_pvb_gear_max	Узровень рыштунку павінен быць %1
 st_srp_pvb_gear_max_yours	Узровень рыштунку павінен быць %1$s або ніжэй (у вас: %2$s)
 st_srp_pvb_generic	Матч з ботамі зараз пачаць нельга
 st_srp_pvb_hint	Бой супраць ботаў, у вашай камандзе таксама боты
+st_srp_pvb_hint_ffa	Бой супраць ботаў, усе супраць усіх
 st_srp_pvb_in_match	Вы ўжо ў матчы
 st_srp_pvb_in_squad	Спачатку пакіньце атрад
 st_srp_pvb_maintenance	Хутка тэхнічнае абслугоўванне, новыя матчы з ботамі не пачнуцца
 st_srp_pvb_no_answer	Сервер не адказвае
 st_srp_pvb_off	Матчы з ботамі зараз адключаныя
 st_srp_pvb_outdated	Абнавіце гульню
+st_srp_pvb_players	Гульцоў: %1$s
 st_srp_pvb_retry	Няма адказу, паспрабуйце яшчэ
 st_srp_pvb_searching	Спачатку скасуйце пошук
 st_srp_pvb_team_size	%1$s на %2$s
@@ -4760,8 +4806,8 @@ st_srp_regeneration_delay	Рэгенерацыя праз
 st_srp_regeneration_label	Рэген
 st_srp_regeneration_stamina	Аднаўленне энергіі
 st_srp_regeneration_to	Рэгенерацыя да %1$s за
-st_srp_render_scale	Маштаб 3D-рэндэрынгу
-st_srp_render_scale_hint	Раздзяляльнасць 3D-сцэны. Дзейнічае пасля перазапуску.\n+ Вышэй за 100% краі раўнейшыя. Памер інтэрфейсу захоўваецца.\n- Пры 150% відэакарта малюе ў 2,25 раза больш пікселяў.
+st_srp_render_scale	Маштаб рэндэрынгу
+st_srp_render_scale_hint	Наколькі падрабязна малюецца 3D-свет. Інтэрфейс без змен.\n+ 125% і 150%: раўнейшыя краі, менш мігцення. 85% і 67%: могуць падняць FPS на слабой відэакарце.\n- 125% і 150% моцна зніжаюць FPS. 85% і 67% больш размытыя і патрабуюць TAA.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Як гульня кіруе відэакартай. Дзейнічае пасля перазапуску.\n+ Vulkan: плаўней на некаторых ПК\n- Vulkan бярэ больш памяці і можа вылятаць на некаторых AMD
@@ -4833,6 +4879,8 @@ st_srp_rooms_all_rooms	Усе пакоі
 st_srp_rooms_any	Любы
 st_srp_rooms_back	Назад
 st_srp_rooms_bots	З ботамі
+st_srp_rooms_bots_head	Боты
+st_srp_rooms_bots_none	Без ботаў
 st_srp_rooms_code_10	Уладальнік выдаліў вас з пакоя.
 st_srp_rooms_code_11	Спачатку выйдзіце з кланавай каманды.
 st_srp_rooms_code_12	Ваш рыштунак вышэй за макс. узровень.
@@ -4840,7 +4888,11 @@ st_srp_rooms_code_13	Ваш камплект не мог гуляць (няма 
 st_srp_rooms_code_14	Не ўдалося выбраць камплект.
 st_srp_rooms_code_16	Націсніце «Гуляць», каб увайсці ў адкрыты пакой.
 st_srp_rooms_code_17	Пакой выбірае камандзір атрада.
+st_srp_rooms_code_19	Боты зараз не гуляюць на гэтай карце. Выберыце іншую.
 st_srp_rooms_code_2	Гэтага пакоя больш няма.
+st_srp_rooms_code_20	Бяздзейнасць у матчы з ботамі. Новы пакой з ботамі праз %1$s.
+st_srp_rooms_code_21	Не ўдалося стварыць матч. Паспрабуйце яшчэ раз.
+st_srp_rooms_code_22	Могуць гуляць зараз: %1$s, патрэбна: %2$s.
 st_srp_rooms_code_3	Няправільны PIN.
 st_srp_rooms_code_4	Пакой запоўнены.
 st_srp_rooms_code_5	Вы ў матчы.
@@ -4869,6 +4921,7 @@ st_srp_rooms_join_why_5	Хутка тэхнічныя работы: новыя �
 st_srp_rooms_join_why_6	Матч завяршаецца: вы згуляеце наступны.
 st_srp_rooms_join_why_7	Гэты матч дасягнуў ліміту гульцоў. Вы далучыцеся да наступнага матча.
 st_srp_rooms_join_why_8	Матч зараз не можа прыняць гульцоў. Вы далучыцеся да наступнага матча.
+st_srp_rooms_join_why_9	Матч амаль вырашаны. Вы далучыцеся да наступнага матча.
 st_srp_rooms_late_hint	Хто зойдзе зараз, убачыць пакой, потым трапіць у матч.
 st_srp_rooms_leave	Выйсці
 st_srp_rooms_leave_queue	Выйсці
@@ -4876,27 +4929,39 @@ st_srp_rooms_leave_room	Выйсці
 st_srp_rooms_level	Узровень
 st_srp_rooms_map	Карта
 st_srp_rooms_map_by_vote	Карта выбіраецца галасаваннем
+st_srp_rooms_map_mode	Карта і рэжым
+st_srp_rooms_maps	Карты
 st_srp_rooms_max	Макс. узровень
 st_srp_rooms_modes	Рэжымы
 st_srp_rooms_my_room	Мой пакой
 st_srp_rooms_name	Назва
-st_srp_rooms_new	Прыватны пакой
+st_srp_rooms_need_map	Выберыце карту
+st_srp_rooms_need_mode	Выберыце рэжым
+st_srp_rooms_need_pin	Увядзіце PIN з 4 лічбаў
+st_srp_rooms_new	Новы пакой
 st_srp_rooms_next_map	Далей
+st_srp_rooms_next_match	наступны матч
 st_srp_rooms_none	Пакояў пакуль няма. Стварыце або націсніце «Гуляць».
 st_srp_rooms_none_no_play	Пакояў пакуль няма. Стварыце.
 st_srp_rooms_none_quiet	Пакояў пакуль няма.
-st_srp_rooms_nothing	Ніводнай
+st_srp_rooms_nothing	Нічога
 st_srp_rooms_offer_fits	Ваш рыштунак %2$s вышэй за макс. узровень пакоя %1$s. %3$s: узровень %4$s.
 st_srp_rooms_offer_higher	Макс. узровень пакоя %1$s, ваш рыштунак %2$s. %3$s: узровень %4$s.
 st_srp_rooms_offer_manual	Узровень вашага рыштунку — %2$s. У лобі можна змяніць яго для пакоя да ўзроўню %1$s.
 st_srp_rooms_offer_unfit	Ваш камплект не для бою. %1$s: узровень %2$s.
+st_srp_rooms_only	Толькі
+st_srp_rooms_only_tip	Пакінуць толькі гэты рэжым
 st_srp_rooms_open	вольна
 st_srp_rooms_open_slots	вольна: %1$s
 st_srp_rooms_owner_tag	уладальнік
+st_srp_rooms_part_bots	З ботамі
+st_srp_rooms_part_open	Адкрытыя пакоі
+st_srp_rooms_part_pin	З PIN
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	PIN — гэта 4 лічбы.
-st_srp_rooms_pin_hint	Патрэбныя 4 лічбы
-st_srp_rooms_pin_hint_bots	4 лічбы ці пуста: адкрыты
+st_srp_rooms_pin_hint	Абавязкова: 4 лічбы
+st_srp_rooms_pin_hint_bots	Пуста: увайсці можа любы
+st_srp_rooms_play_now	Гуляць зараз
 st_srp_rooms_players	Гульцы
 st_srp_rooms_playing	Ідзе матч
 st_srp_rooms_pool	Пул
@@ -4907,6 +4972,10 @@ st_srp_rooms_queue_room	Чарга ў пакой
 st_srp_rooms_room	Пакой
 st_srp_rooms_room_chat	Чат пакоя
 st_srp_rooms_servers	Пакоі
+st_srp_rooms_size	Памер
+st_srp_rooms_size_bots	з ботамі
+st_srp_rooms_size_fill	астатнія — боты
+st_srp_rooms_size_people	без ботаў
 st_srp_rooms_start_hint	Націсніце «Пачаць», калі ўсе зойдуць.
 st_srp_rooms_start_match	Пачаць
 st_srp_rooms_starts	Матч пачнецца праз
@@ -4924,6 +4993,10 @@ st_srp_rooms_teams_member	Каманды расстаўляе стваральн
 st_srp_rooms_teams_owner	Перамяшчайце гульцоў паміж камандамі кнопкамі « і ».
 st_srp_rooms_unfit_gear	Ваш рыштунак вышэй за макс. узровень: зніжце, інакш на старце вы выйдзеце з пакоя.
 st_srp_rooms_unfit_kit	Ваш камплект не можа гуляць (няма зброі або мала патронаў): выпраўце, інакш на старце вы выйдзеце з пакоя.
+st_srp_rooms_up_to	да %1$s
+st_srp_rooms_version	Версія
+st_srp_rooms_version_any	Любая
+st_srp_rooms_version_no_map	Гэтай версіі няма на выбраных картах
 st_srp_rooms_vote	Галасуйце за наступную карту
 st_srp_rooms_vote_bots	Выберыце мапу з ботамі або пачакайце сапернікаў.
 st_srp_rooms_voting	Галасаванне
@@ -4948,6 +5021,7 @@ st_srp_set_chemical	Хімабарона
 st_srp_set_combat	Баявы
 st_srp_set_corsair	Карсар
 st_srp_set_duty	Долг
+st_srp_set_duty02	Долг "Бастыён"
 st_srp_set_explorer	Даследчык
 st_srp_set_firefighter	Пажарны
 st_srp_set_freedom	Свабода
@@ -4960,6 +5034,7 @@ st_srp_set_loner	Адзіночка
 st_srp_set_marodeur	Марадзёр
 st_srp_set_mercenary	Наёмнік
 st_srp_set_molot_um2	Молат УМ-2
+st_srp_set_monolith02l	Маналіт "Рэлікварый"
 st_srp_set_nomad	Вандроўнік
 st_srp_set_novice	Навічок
 st_srp_set_omicron	Амікрон
@@ -5002,11 +5077,17 @@ st_srp_skill_points_anomalies	Ачкі ведаў свету
 st_srp_skill_points_survival	Ачкі навыкаў выжывання
 st_srp_skill_points_technical	Ачкі тэхнічных навыкаў
 st_srp_skills	Навыкі
+st_srp_smooth_reflections_hint	Паўней адлюстроўвае свет у мокрых вуліцах і гладкай падлозе.\n+ Адлюстраванні больш цэльныя і трымаюць форму.\n- Зніжае FPS, найбольш там, дзе шмат мокрага. Каля краёў экрана адлюстраванні абрываюцца.
+st_srp_smooth_reflections_option	Падрабязныя адлюстраванні
+st_srp_specular_aa_hint	Прыбірае дробныя яркія іскры на бліскучым і няроўным: метале, мокрай цэгле.\n+ Менш мігцення ў руху.\n- Бляск і адлюстраванні мякчэйшыя. Можа крыху знізіць FPS.
+st_srp_specular_aa_option	Згладжванне блікаў
 st_srp_speed_label	Хуткасць
 st_srp_speed_title	Хуткасць руху: %1$s
 st_srp_stamina_hit_loss	Страта цягавітасці ад трапленняў
 st_srp_static_minimap_option	Статычная мінікарта
 st_srp_stays_with	Не здымаецца, пакуль стаіць: %1$s
+st_srp_sun_contact_hint	Дадае тонкі цень там, дзе прадметы на сонцы дакранаюцца да зямлі або адзін да аднаго.\n+ Дробныя рэчы не здаюцца завіслымі ў паветры.\n- Крыху зніжае FPS. Каля краёў экрана такія цені могуць знікаць.
+st_srp_sun_contact_option	Дробныя цені ад сонца
 st_srp_tank_autostart_option	Уключаць балон пры адраджэнні
 st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Хуткасць пад'ёму батарэі і папаўнення каля скрыні з боепрыпасамі:
@@ -5055,6 +5136,10 @@ st_srp_technical_rearm	Зноў адкрываецца пасля стрэлу
 st_srp_technical_smoke_duration	Працягласць дыму
 st_srp_technical_toxic_damage	Таксічная шкода
 st_srp_texture_filtering_hint	Выразнасць тэкстур пад вуглом.\n+ Пры 16x дарогі і падлога ўдалечыні бачныя выразней.\n- Нагрузка на відэакарту крыху большая, чым пры 8x.
+st_srp_tone_mapping	Танальная карэкцыя
+st_srp_tone_mapping_classic	Звычайная
+st_srp_tone_mapping_filmic	Кінаэфект
+st_srp_tone_mapping_hint	Як выглядаюць яркія і цёмныя месцы. Звычайная: як у арыгінальнай гульні.\n+ Кінаэфект: яркае святло захоўвае колер, а лямпа менш зацямняе астатняе.\n- Кінаэфект: іншы кантраст, сакавітыя колеры цямнейшыя. FPS амаль не мяняецца.\nНа картах (v0.11) Кінаэфект крыху мяняе толькі яркасць.
 st_srp_unit_cm	%1$s см
 st_srp_unit_days	%1$s дз
 st_srp_unit_hours	%1$s гадз
@@ -5126,6 +5211,7 @@ st_srp_weapon_stats	Характарыстыкі зброі
 st_srp_weapon_sway_cycle	Перыяд разгойдвання
 st_srp_weapon_sway_horizontal	Разгойдванне ў бакі
 st_srp_weapon_sway_vertical	Разгойдванне ўверх-уніз
+st_srp_weapon_switch_speed	Хуткасць змены зброі
 st_srp_weapon_view_heading	Выгляд зброі
 st_srp_weapon_view_hip	Ад сцягна
 st_srp_weapon_view_iron	Мушка
@@ -5148,6 +5234,8 @@ st_srp_weight_penalty	%1$s% штраф за вагу
 st_srp_weight_speed	Хуткасць перамяшчэння
 st_srp_weight_sprint_stamina	Выдаткі энергіі на спрынт
 st_srp_weight_title	Уплыў вагі
+st_srp_wide_bloom_hint	Змяняе ззянне вакол лямпаў, агню і іншых яркіх агнёў.\n+ Ззянне рухаецца плаўна, а не скача, калі рухаецеся вы або святло.\n- Яркія месцы выглядаюць мякчэй. FPS амаль не мяняецца.
+st_srp_wide_bloom_option	Шырокае ззянне
 st_srp_world_fov_option	Поле зроку свету
 st_stamina_boost_name	Другое дыханне
 st_stamina_boost_time_description	Аднаўленне энергіі пры забойстве праціўніка:
@@ -5375,6 +5463,16 @@ st_winchester1894_description	Распрацаваная амерыканскі�
 st_winchester1894_name	Winchester 1894
 st_winchester_1894_shell_holder_name	Winchester 1894 bullet loops
 st_winchester_1894_speedcharger_name	Winchester 1894 charging handle pad
+st_wpn_metro_flamethrower_descr	Самаробны помпавы агнямёт, паліва: вогнесумесь. Створаны для зачысткі зарослых тунэляў і ўмацаванняў, выкідвае брую полымя, якая падпальвае цэлі і выпальвае зямлю. Стральба толькі ад сцягна пры напампаваным ціску.
+st_wpn_metro_flamethrower_name	Кустарны агнямёт
+st_wpn_metro_gatling_descr	Самаробны двухствольны кулямёт са спружынным прывадам, патрон: кораб 5.45x39. Тарсійная спружына і планетарны рэдуктар рухаюць два затворы па чарзе. Раскруціце механізм перад шчыльным агнём ад сцягна.
+st_wpn_metro_gatling_name	Спружынны Гатлінг
+st_wpn_metro_helsing_descr	Самаробны шматзарадны арбалет, патрон: сталёвы болт. Абсталяваны падвойнымі блокавымі плячыма і паваротным барабанам са ўзводам заднім рычагом. Бясшумна пасылае цяжкія балты па навясной траекторыі. Толькі адзіночны агонь.
+st_wpn_metro_helsing_name	Хельсінг
+st_wpn_metro_railgun_descr	Эксперыментальная электрамагнітная вінтоўка, патрон: 15-мм ферамагнітная куля. Перабудавана з дзвюма меднымі шынамі-паскаральнікамі і акумулятарным блокам. Выпускае звышхуткія электрашокавыя кулі пасля зарадкі кандэнсатара. Толькі адзіночны агонь.
+st_wpn_metro_railgun_name	Подых пекла
+st_wpn_metro_tikhar_descr	Самаробная пнеўматычная вінтоўка, патрон: 15-мм сталёвы шарык. Сабрана ў падземных майстэрнях з балона высокага ціску і ручной помпы. Амаль бясшумная, б'е мацней за ўсё пры поўным ціску. Толькі адзіночны агонь.
+st_wpn_metro_tikhar_name	Ціхар
 st_wrong_skill_points_count	Няправільная колькасць уменняў
 st_wrong_symbol_clan_string	Радок змяшчае недрукаваны сімвал
 st_you_have_no_voucher_for_premium	У вас няма білета актывацыі прэміум-акаўнта.

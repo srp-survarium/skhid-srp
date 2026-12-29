@@ -87,10 +87,10 @@ impl Topic for ShotBands {
             let (Some(k), Some(v)) = (game.bodies.get(killer), game.bodies.get(victim)) else {
                 continue;
             };
-            if killer == victim || k.team == v.team {
+            if killer == victim || k.side == v.side {
                 continue;
             }
-            let rows = [Some(usize::from(k.team).min(1)), (Some(victim) == human).then_some(HUMAN_ROW)];
+            let rows = [Some(k.crew.index()), (Some(victim) == human).then_some(HUMAN_ROW)];
             for row in rows.into_iter().flatten() {
                 self.kill_cell(row, ShotClass::of(k.gun.class()), (k.feet - v.feet).length())[2] += 1;
             }
@@ -98,7 +98,7 @@ impl Topic for ShotBands {
         self.kills_seen = run.kills.len();
         for fact in &game.shot_facts {
             if let Some((target, distance, _)) = fact.target {
-                let team = usize::from(game.bodies[fact.shooter].team).min(1);
+                let team = game.bodies[fact.shooter].crew.index();
                 let rows = [Some(team), (Some(target) == human).then_some(HUMAN_ROW)];
                 let class = ShotClass::of(game.bodies[fact.shooter].gun.class());
                 for row in rows.into_iter().flatten() {

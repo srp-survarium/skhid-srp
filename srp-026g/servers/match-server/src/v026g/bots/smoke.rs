@@ -23,6 +23,7 @@ use mapdata::Vec3;
 use survarium::v026g::match_msgs::grenades::GrenadeId;
 
 use super::arc::Grenade;
+use super::side::Side;
 use super::view::Place;
 #[cfg(test)]
 pub(super) use plan::{Height, Landing, NoPlan, PlacedBy};
@@ -356,7 +357,7 @@ pub(super) fn floor_under(mesh: &mapdata::RayTree, at: Vec3) -> Option<f32> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Cloud {
     pub(super) by: Place,
-    pub(super) team: u8,
+    pub(super) side: Side,
     /// Where its centre comes from: the arc's prediction until a world shows the grenade.
     pub(super) placed: Placed,
     /// The floor under where the grenade rests (`SmokeThrow::cloud_at`): the cloud's centre on the ground.
@@ -499,16 +500,16 @@ impl Cloud {
 pub(crate) struct Clouds(Vec<Cloud>);
 
 impl Clouds {
-    /// [planning] The clouds a smoke plan of `team`'s counts at `clock`, each at its full size from now (the owner: "they
+    /// [planning] The clouds a smoke plan of `side`'s counts at `clock`, each at its full size from now (the owner: "they
     /// shouldnt throw smoke if smoke is already there"): every cloud live or forming, of either team (a puff is seen by
     /// all), and the team's own still in the air (thrown, and told: its thrower's mates know it), until it ends.
     /// Full under the team's forming rule `forming` (`smoke.forming_client`).
-    pub(super) fn planning(&self, clock: u32, team: u8, forming: Forming) -> Self {
+    pub(super) fn planning(&self, clock: u32, side: Side, forming: Forming) -> Self {
         let at = MatchMs(clock);
         Self(
             self.0
                 .iter()
-                .filter(|c| at < c.ends() && (at >= c.pours || c.team == team))
+                .filter(|c| at < c.ends() && (at >= c.pours || c.side == side))
                 // Full now: poured at least its forming time ago (one already older keeps its age).
                 .map(|c| Cloud { pours: MatchMs(c.pours.0.min(clock.saturating_sub(forming.ms(&c.shape)))), ..*c })
                 .collect(),
@@ -701,7 +702,7 @@ impl Veil<'_> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct SmokeThrow {
     pub(super) by: Place,
-    pub(super) team: u8,
+    pub(super) side: Side,
     pub(super) press: MatchMs,
     /// The throw keys that began it, and when one of them went up, once seen: the launch is `arc::launch_at` of the
     /// press and it.
@@ -723,7 +724,7 @@ impl SmokeThrow {
         let centre = floor(rest).map_or(rest, |y| Vec3::new(rest.x, y, rest.z));
         Cloud {
             by: self.by,
-            team: self.team,
+            side: self.side,
             placed: Placed::Arc,
             centre,
             thrown: self.press,
@@ -733,37 +734,60 @@ impl SmokeThrow {
     }
 }
 
-/// What the tracker made of smoke throws (a counter, for the logs and the benches), by the thrower's team.
+/// What the tracker made of a place's smoke throws (a counter, for the logs and the benches).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct SmokeCounts {
     /// Smoke throw keys seen.
-    pub(super) thrown: [u32; 2],
+    pub(super) thrown: u32,
     /// Clouds placed (the arc found a rest).
-    pub(super) clouds: [u32; 2],
+    pub(super) clouds: u32,
     /// Dropped: the arc found no ground, or the thrower died before the launch with his body never placed (a dead
     /// thrower's smoke is otherwise a cloud in his hand, [`Placed::DeadHand`]).
-    pub(super) dropped: [u32; 2],
+    pub(super) dropped: u32,
     /// Client patch 180: clouds held longer by their thrower's Dense Smoke, clouds of a thrower with Toxic Smoke, and
     /// clouds a dead thrower's Dead Man's Switch dropped at his body.
-    pub(super) held: [u32; 2],
-    pub(super) toxic: [u32; 2],
-    pub(super) switch: [u32; 2],
+    pub(super) held: u32,
+    pub(super) toxic: u32,
+    pub(super) switch: u32,
     /// Clouds whose grenade a world showed, and how far the first sighting moved them from the arc's rest, decimetres
     /// summed (the arc's error, measured live).
-    pub(super) bodies_seen: [u32; 2],
-    pub(super) moved_dm: [u32; 2],
+    pub(super) bodies_seen: u32,
+    pub(super) moved_dm: u32,
     /// [smoke.bodies] Clouds whose grenade a world first showed moving ([`Placed::LastSeen`]), and how far that moved them
     /// from the arc's rest, decimetres summed; of those, the ones a later world showed at rest.
-    pub(super) last_seen: [u32; 2],
-    pub(super) last_seen_dm: [u32; 2],
-    pub(super) last_rested: [u32; 2],
+    pub(super) last_seen: u32,
+    pub(super) last_seen_dm: u32,
+    pub(super) last_rested: u32,
     /// Clouds paired with a grenade whose blast came after the predicted pour time by more than [`BLAST_MATCH_MS`]
     /// ([`LATE_BLAST_MS`]).
-    pub(super) late_paired: [u32; 2],
+    pub(super) late_paired: u32,
     /// Thrown clouds dropped at their pour time: no world of the flight showed their grenade ([`Flown::unseen`]).
-    pub(super) no_grenade: [u32; 2],
+    pub(super) no_grenade: u32,
     /// Clouds poured in a dead thrower's hand ([`Placed::DeadHand`]).
-    pub(super) dead_hand: [u32; 2],
+    pub(super) dead_hand: u32,
+}
+
+impl std::ops::AddAssign for SmokeCounts {
+    fn add_assign(&mut self, other: Self) {
+        let Self {
+            thrown, clouds, dropped, held, toxic, switch, bodies_seen, moved_dm,
+            last_seen, last_seen_dm, last_rested, late_paired, no_grenade, dead_hand,
+        } = other;
+        self.thrown += thrown;
+        self.clouds += clouds;
+        self.dropped += dropped;
+        self.held += held;
+        self.toxic += toxic;
+        self.switch += switch;
+        self.bodies_seen += bodies_seen;
+        self.moved_dm += moved_dm;
+        self.last_seen += last_seen;
+        self.last_seen_dm += last_seen_dm;
+        self.last_rested += last_rested;
+        self.late_paired += late_paired;
+        self.no_grenade += no_grenade;
+        self.dead_hand += dead_hand;
+    }
 }
 
 /// A cloud's name: who threw it and when.
@@ -804,7 +828,7 @@ impl CloudSource {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Watcher {
     pub(super) me: Place,
-    pub(super) team: u8,
+    pub(super) side: Side,
     pub(super) eye: Vec3,
 }
 
@@ -934,7 +958,7 @@ impl KnownClouds {
 /// Whether `who` knows `cloud` is his team's at `at`: he threw it (from its pop), or a mate did and the callout came
 /// (`smoke.told_ms` after the pop).
 fn told(cloud: &Cloud, who: Watcher, at: MatchMs, t: &super::tuning::SmokeTuning) -> bool {
-    cloud.team == who.team && (cloud.by == who.me || at >= cloud.pours.plus(t.told_ms))
+    cloud.side == who.side && (cloud.by == who.me || at >= cloud.pours.plus(t.told_ms))
 }
 
 /// The bench's counts of what smoke did to the bots' eyes, by the bot's team, on this thread (a bench match

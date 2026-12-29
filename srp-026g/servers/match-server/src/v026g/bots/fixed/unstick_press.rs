@@ -1,3 +1,5 @@
+use super::super::commander::Wake;
+use super::super::tactics::ZoneRule;
 use super::super::{Bots, Recovery, Rng, RouteEnd, UnstickKind, kin, stuck};
 use super::{Escape, Ledge, OnRoute, Press, Stop, WorldFix};
 
@@ -25,9 +27,10 @@ impl Bots {
                     && dropped.is_none()
                     && (recovery == Recovery::Hop || escape == 0) =>
             {
-                stuck::hop_way(&tactics.world.grid, feet, yaw, |way| {
-                    tactics.zone_free_step(feet, feet + way * stuck::HOP_REACH_M, time)
-                })
+                let hop = |zone: &ZoneRule| {
+                    stuck::hop_way(&tactics.world.grid, feet, yaw, |way| zone.lets_step(tactics, feet, feet + way * stuck::HOP_REACH_M, time))
+                };
+                ZoneRule::stuck_rules(bot.side).iter().find_map(hop)
             }
             _ => None,
         };
@@ -80,7 +83,7 @@ impl Bots {
         let Escape { dropped, .. } = escape;
         let Press { keys, hop_turn } = press;
         let bot = self.bots.get_mut(place)?.as_mut()?;
-        let team = usize::from(bot.team & 1);
+        let slot = self.sides.slot_of(bot.side);
         let ticks = |rng: &mut Rng, s: (f32, f32)| (rng.range(s.0, s.1) / kin::TICK_S) as u32;
         let kind = if dropped.is_some() {
             UnstickKind::LedgeDrop
@@ -92,6 +95,14 @@ impl Bots {
             .body(place)
             .and_then(|body| body.estimate())
             .map_or(feet, |at| at.feet);
+        let leg = bot.routing.route.as_ref().and_then(|(route, _)| {
+            let points = route.points();
+            let k = route.segment_under(feet);
+            Some((*points.get(k)?, *points.get(k + 1)?))
+        });
+        if let Some((_, next)) = leg {
+            bot.stuck.caught_before(time, feet, next.node);
+        }
         match recovery {
             Recovery::BackOff => {
                 let hold = ticks(&mut bot.rng, (0.5, 0.8));
@@ -102,7 +113,7 @@ impl Bots {
                 let hold = ticks(&mut bot.rng, (0.8, 1.3));
                 bot.arm_step(keys, hop_turn, hold, start, kind);
                 bot.end_play(time, "stuck twice there", &mut ctx.notes);
-                self.teams[team].next_commander = time;
+                self.sides.side_mut(slot).clock.wake(Wake::At(time));
             }
             // [NV1] The play was ended at the side step: the hop (or the escape) and the route planned again from where it
             // lands, as a back-off's.
@@ -112,19 +123,16 @@ impl Bots {
                 bot.end_route(RouteEnd::NoProgress, time);
             }
             Recovery::GiveUp => {
+                let held = leg.and_then(|(_, next)| bot.stuck.held_at_step(time, feet, next.node, by_keys));
                 if let Some(tactics) = self.tactics.as_ref()
-                    && let Some((from, next)) = bot.routing.route.as_ref().and_then(|(route, _)| {
-                        let points = route.points();
-                        let k = route.segment();
-                        Some((*points.get(k)?, *points.get(k + 1)?))
-                    })
+                    && let Some((from, next)) = leg
                     && bot.stuck.shut_walk_on_give_up(
                         time,
                         &tactics.world.grid,
                         feet,
                         from,
                         next,
-                        by_keys,
+                        held,
                         beside,
                         bot.hits.hurt.last_hit_ms,
                         self.tracker.body(place).and_then(|body| body.estimate()).map(|at| at.yaw),

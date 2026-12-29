@@ -25,6 +25,7 @@ use crate::v026g::bots::anomalies::EnergyCore;
 use crate::v026g::bots::guns::HandTimes;
 use crate::v026g::bots::nav_log::{self, Kind, PREFIX};
 use crate::v026g::bots::switch_take::{self, CARRIER_SHARE, Forecast, Pace as Gait, Part, RUN_MPS, SPRINT_MPS};
+use crate::v026g::bots::view::TeamPoints;
 use crate::v026g::bots::zone_cost::{Cost, Reserve};
 
 /// [anomaly batteries] How long a use of a battery on the ground takes from the press to the carry, ms: the holster of the
@@ -33,7 +34,7 @@ use crate::v026g::bots::zone_cost::{Cost, Reserve};
 /// bot takes in the live recordings). The bot's own: its kit's gun, its skill 104 ([`HandTimes`]; the longest of the game
 /// data's weapons with no skill for a bot whose kit is not known). The carry state's `take_time` (0.5 s,
 /// `states[0]/take_time`) plays after the carry and does not hold the body; Dexterous Hands (401) only speeds that.
-fn hold_ms(cx: &Ctx) -> u32 {
+pub(super) fn hold_ms(cx: &Ctx) -> u32 {
     hold_of(cx.bot.hands)
 }
 
@@ -256,10 +257,9 @@ fn forecast_out(cx: &Ctx, core: EnergyCore, way: &[NodeId], along: usize, others
     switch_take::forecast(&cx.tactics.hazards, &cx.tactics.world.grid, core, &parts, cx.now, others_per_s, cx.zone_armour(), rule.hurt)
 }
 
-/// This team's points over the other's.
-fn score_gap(cx: &Ctx) -> f32 {
-    let team = usize::from(cx.me.team & 1);
-    cx.view.points[team] as f32 - cx.view.points[1 - team] as f32
+/// This team's points over the other's; none for a lone side, which is behind no one.
+fn score_gap(cx: &Ctx) -> Option<f32> {
+    cx.view.standing.points(cx.me.side).map(TeamPoints::gap)
 }
 
 /// Rules (a) and (b) on `f`: the rule that lets it, else why each failed.
@@ -276,7 +276,9 @@ fn judge(cx: &Ctx, f: &Forecast, spend_left: f32, spend_share: f32) -> Result<Ru
         ),
         (false, Some(why)) => format!("rule (a) checked: no zone that switches comes on, but the cost is not borne: {why}"),
     };
-    let gap = score_gap(cx);
+    let Some(gap) = score_gap(cx) else {
+        return Err(format!("{a}; rule (b): a side alone is behind no one"));
+    };
     let b = if gap >= 0.0 {
         format!("rule (b): the team is not behind (points {gap:+.0})")
     } else if let Some(why) = borne {
@@ -331,7 +333,7 @@ pub(super) fn decide(cx: &Ctx, at: Vec3, every: bool) -> Result<Plan, &'static s
     let Some(core) = core_at(cx, stand) else {
         return Err("no energy core at its stand");
     };
-    let Some(side) = cx.bot.side else {
+    let Some(side) = cx.bot.map_side else {
         return Err("no side known");
     };
     let grid = &cx.tactics.world.grid;
@@ -344,7 +346,7 @@ pub(super) fn decide(cx: &Ctx, at: Vec3, every: bool) -> Result<Plan, &'static s
             (energy / 250.0) as i32,
             (cx.budget().health() * 10.0) as i32,
             n,
-            cx.view.points,
+            cx.view.standing.points(cx.me.side),
         )))
     };
     // [core ways] Its way in under way (not kept for the zones and live fields now): no take yet.
@@ -375,7 +377,7 @@ pub(super) fn decide(cx: &Ctx, at: Vec3, every: bool) -> Result<Plan, &'static s
         Ok(rule) => {
             let what = match rule {
                 Rule::Off => "taken by rule (a)".to_owned(),
-                Rule::Behind => format!("taken by rule (b): behind {:+.0}", score_gap(cx)),
+                Rule::Behind => format!("taken by rule (b): behind {:+.0}", score_gap(cx).expect("rule (b) lets a team in, behind by a gap")),
             };
             if !every {
                 cx.lines.push(Kind::ZoneTake, key(&what, core.energy(), n), line(cx, at, core, &what, entry, way_m, gait, n, &f));
@@ -685,7 +687,7 @@ pub(super) fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
         return Next::Step(Step::Failed("no energy core at its stand"));
     };
     let me = cx.me.feet;
-    let carrying = cx.me.carrying.is_some();
+    let has_it = cx.me.carried.battery().is_some();
     let lying = match target {
         TargetRef::Battery(b) => cx.battery_lying(b),
         _ => None,
@@ -739,13 +741,13 @@ pub(super) fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
     // the last of them (one of them may be the press that started the use, and a use runs a holster from its press).
     if take.pressed.is_none()
         && let Some(presses) = cx.bot.use_pressed
-        && presses.at_battery(at)
+        && presses.were_at(at)
         && presses.last >= take.begun
     {
         take.pressed = Some(presses.last);
     }
     if !out {
-        if carrying {
+        if has_it {
             leave(take, "carrying the battery", None);
         } else if lying.is_none() {
             leave(take, "the battery is gone", None);
@@ -809,10 +811,10 @@ pub(super) fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
                 let f = forecast_out(cx, core, &way, 0, 0.0);
                 let what = format!("out ({why}); {}", loss_text(cx, take.start, take.plan.forecast.cost));
                 cx.lines.push(Kind::ZoneTake, None, line(cx, at, core, &what, entry, way_m, take.plan.gait, 0, &f));
-                return if carrying { Next::Bring } else { Next::Step(Step::Failed(why)) };
+                return if has_it { Next::Bring } else { Next::Step(Step::Failed(why)) };
             }
             let (_, to) = ahead(grid, &way, take.along, true);
-            let pace = if carrying { Pace::Walk } else { Pace::Run };
+            let pace = if cx.me.carried.sprints() { Pace::Run } else { Pace::Walk };
             Next::Step(Step::Continue(Intent::to(to, pace).within(0.3).straight().zone_ok()))
         }
         Phase::In => {
@@ -900,7 +902,7 @@ mod tests {
     }
     use crate::v026g::bots::plays::tests::Scenario;
     use crate::v026g::bots::tactics::Tactics;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     /// Chemical Plant's batteries under the fruit cloud (level_02, batteries): each one's verdict from both spawns, at the
     /// cloud's energy 0, 500 and 1200, the team even or behind, with its event line.
@@ -916,7 +918,7 @@ mod tests {
             let spawn = world.map.spawns.iter().find(|p| p.team == i32::from(team)).unwrap().position;
             for energy in [0.0, 500.0, 1200.0] {
                 for behind in [false, true] {
-                    let mut s = Scenario::field(Mode::Batteries);
+                    let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
                     s.tuning = defaults.clone();
                     s.tactics = Tactics::new(world.clone(), crate::v026g::bots::hazards::Marking::of(&defaults.hazard));
                     let mut anomalies = crate::v026g::bots::anomalies::Anomalies::new(&world.map, 0);
@@ -926,7 +928,7 @@ mod tests {
                     }
                     s.tactics.hazards.attach(anomalies);
                     s.side = Some(i32::from(team));
-                    s.view.points = if behind { [u32::from(team == 1), u32::from(team == 0)] } else { [0, 0] };
+                    s.view.standing.set_points(if behind { [u32::from(team == 1), u32::from(team == 0)] } else { [0, 0] });
                     s.bot(0, team, spawn);
                     let cx = s.cx(0);
                     for (i, spawner) in world.map.battery_spawners.iter().enumerate() {
@@ -1078,7 +1080,7 @@ mod tests {
         };
         let (mut asked, mut checked) = (0, 0);
         for team in [0u8, 1] {
-            let mut s = Scenario::field(Mode::Batteries);
+            let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
             s.tuning = crate::v026g::bots::tuning::Tuning::default();
             // The view's battery is where the bot knows it to be (no team knowledge kept here).
             s.tuning.cheats.batteries = true;

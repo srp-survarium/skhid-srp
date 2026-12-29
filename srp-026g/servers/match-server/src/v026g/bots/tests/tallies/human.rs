@@ -76,7 +76,7 @@ impl HumanTally {
             let crouched = me.keys & key::CROUCH != 0;
             let met = game.bodies.iter().any(|b| {
                 b.alive
-                    && b.team != me.team
+                    && b.side != me.side
                     && b.feet.distance_xz(me.feet) <= MEET_M
                     && super::aimpoint::shows(Game::eye(b), super::aimpoint::BodyAt { feet: me.feet, crouched, yaw: me.yaw }, &game.world.sight, || {
                         true
@@ -96,7 +96,7 @@ impl HumanTally {
             .met_at
             .is_some_and(|at| tick.saturating_sub(at) <= MET_BEFORE_MS);
         let supported = game.bodies.iter().enumerate().any(|(p, b)| {
-            p != self.place && b.alive && b.team == me.team && b.feet.distance_xz(me.feet) <= SUPPORT_M
+            p != self.place && b.alive && b.side == me.side && b.feet.distance_xz(me.feet) <= SUPPORT_M
         });
         let stole = thieves.contains(&self.place);
         let took = game.took[self.place] == Some(tick) && !stole;

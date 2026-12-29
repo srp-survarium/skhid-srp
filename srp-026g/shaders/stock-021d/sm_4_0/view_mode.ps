@@ -1,0 +1,144 @@
+// 0.21d: the albedo view without the abs, the SSAO view without the half
+#include "common.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+#include "luminance.h"
+
+int view_mode_type;
+
+Texture2D t_frame_color0;
+Texture2D t_emissive;
+Texture2D t_distortion;
+Texture2D t_accumulator_dif;
+Texture2D t_accumulator_spec;
+Texture2D t_ssao_accumulator;
+Texture2D t_lpv_accumulation;
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+static const float2 lpv_offsets[9] =
+{
+	float2(  1.0f,  1.0f),
+	float2(  1.0f,  0.0f),
+	float2(  1.0f, -1.0f),
+	float2(  0.0f,  1.0f),
+	float2(  0.0f, -1.0f),
+	float2( -1.0f,  1.0f),
+	float2( -1.0f,  0.0f),
+	float2( -1.0f, -1.0f),
+	float2(  0.0f,  0.0f)
+};
+
+void main(in vertex_output_struct input, out float4 result : SV_TARGET)
+{
+	float2	uv					= input.uv;
+	int		type				= view_mode_type;
+
+	float3	accum_diff			= t_accumulator_dif.Sample(s_accumulator, uv).rgb;
+	float3	accum_spec			= t_accumulator_spec.Sample(s_accumulator, uv).rgb;
+
+	if (type == 2)
+	{
+		float3 diffuse_color	= t_diffuse.SampleLevel(s_accumulator, uv, 0).rgb;
+		result					= float4(diffuse_color, 0.0f);
+	}
+	else if (type == 4)
+	{
+		float3 normal			= gbuffer_read_frame_normal(uv);
+
+		result					= float4(convert_from_linear_space(saturate(mul(m_V2W, float4(normal, 0.0f)).xyz)), 0.0f);
+	}
+	else if (type == 5)
+	{
+		float4	parameters		= t_parameters.SampleLevel(s_accumulator, uv, 0);
+		result					= float4(convert_from_linear_space(parameters.w), 0.0f);
+	}
+	else if (type == 6)
+	{
+		float4	parameters		= t_parameters.SampleLevel(s_accumulator, uv, 0);
+		result					= float4(convert_from_linear_space(parameters.z), 0.0f);
+	}
+	else if (type == 7)
+	{
+		float4	parameters		= t_parameters.SampleLevel(s_accumulator, uv, 0);
+		result					= float4(parameters.xxx, 0.0f);
+	}
+	else if (type == 8)
+	{
+		float4	parameters		= t_parameters.SampleLevel(s_accumulator, uv, 0);
+		result					= float4((1.0f - parameters.y).xxx, 0.0f);
+	}
+	else if (type == 10)
+	{
+		result					= float4(convert_from_linear_space(accum_diff*0.5f + accum_spec), 0.0f);
+	}
+	else if (type == 11)
+	{
+		result					= float4(convert_from_linear_space(accum_diff*0.5f), 0.0f);
+	}
+	else if (type == 12)
+	{
+		result					= float4(convert_from_linear_space(accum_spec), 0.0f);
+	}
+	else if (type == 13)
+	{
+		float4	parameters		= t_parameters.SampleLevel(s_accumulator, uv, 0);
+		result					= float4(convert_from_linear_space(accum_spec*parameters.w), 0.0f);
+	}
+	else if (type == 17)
+	{
+		result					= 0;
+	}
+	else if (type == 18)
+	{
+		float2 distortions		= t_distortion.Sample(s_position, uv).xy;
+		result					= float4((length(distortions)*600.0f)*distortions, 0.0f, 0.0f);
+	}
+	else if (type == 19)
+	{
+		result					= float4(convert_from_linear_space(t_ssao_accumulator.Sample(s_linear, uv).x), 0.0f);
+	}
+	else if (type == 20)
+	{
+		float	ambient_occlusion	= saturate(t_ssao_accumulator.Sample(s_position, uv).x*4.0f);
+		float3	diffuse_color		= t_frame_color0.Sample(s_accumulator, uv).rgb;
+
+		result					= float4(convert_from_linear_space(ambient_occlusion*diffuse_color), 0.0f);
+	}
+	else if (type == 22)
+	{
+		float	depth			= gbuffer_read_frame_depth(uv)*0.002f;
+
+		float3	color			= 0;
+		float	occlusion		= 0;
+
+		[loop]
+		for (int i = 0; i < 9; i++)
+		{
+			float2	tap			= lpv_offsets[i]/screen_res.xy + uv;
+			float4	sample		= t_lpv_accumulation.SampleLevel(s_linear, tap, 0);
+
+			occlusion			+= saturate(sample.w*0.002f - depth)/depth;
+			color				+= t_lpv_accumulation.Sample(s_linear, uv).rgb;
+		}
+
+		color					/= 9.0f;
+
+		float	shadow			= 1.0f - min(length(accum_diff), 1.0f);
+		float	ambient			= min(pow(1.0f - occlusion/9.0f, 2.0f), 1.0f);
+
+		result					= float4(convert_from_linear_space((shadow*ambient)*color), 0.0f);
+	}
+	else [branch] if (type == 25)
+	{
+		result					= float4(convert_from_linear_space(accum_diff + accum_spec), 0.0f);
+	}
+
+	else
+		result					= float4(0.5f, 0.1f, 0.2f, 0.0f);
+
+}

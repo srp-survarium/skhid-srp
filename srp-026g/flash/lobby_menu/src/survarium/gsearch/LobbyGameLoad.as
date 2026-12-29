@@ -89,6 +89,11 @@ package survarium.gsearch
             return;
          }
          _twist = value;
+         showLast();
+      }
+
+      private static function showLast() : void
+      {
          if(_last != null)
          {
             _last.showIcon();

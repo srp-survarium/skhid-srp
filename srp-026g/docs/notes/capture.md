@@ -151,7 +151,8 @@ s (6 to 14 frames) instead of its 4 to 8 s; the steady frames are 0.5 s at 60 fr
 old tool's picture at spot 1 against the new tool's in a new game: 1.83 % of pixels off by more
 than 8, mean brightness 49.29 against 49.31; two pictures of one game differ by 1.4 to 3.9 %.
 
-**Settings in a running game: not yet** (`LIVE` in capture.py is empty, so any `user_cfg`
+**Settings in a running game: two** (`LIVE` in capture.py: `r_antialiasing_method`, and `srp_render_scale`, which
+patch 176 chooses after a pose's console lines as Apply does; written 2026-12-23, not yet run; any other `user_cfg`
 difference is a new game). A render option typed into the console is not the menu's Apply: the
 menu calls scene_renderer::begin_render_options_changing (0x25940, game_options::scaleform_callback
 0x1FF969) when the graphics tab opens and end_render_options_changing (0x25A70, options_tab::apply

@@ -1,11 +1,12 @@
-//! The bench's deterministic work counters, by team (TEST ONLY: this module exists in test builds): how much a team's bots made the
+//! The bench's deterministic work counters, by crew (TEST ONLY: this module exists in test builds): how much a crew's bots made the
 //! match-server do, counted by the thing done and not by the time it took, so that two arms of one bench compare on any machine
 //! (`traces-20261028/BENCH-DECISIONS.md` §1b, §2F). Counts only; the owner tally prints them (`tests/tallies/owner/metrics.rs`).
 //!
-//! A poll says whose work it is doing ([`set`]): a bot's think and ticks are its team's, the commander's and the shared search
+//! A poll says whose work it is doing ([`set`]): a bot's think and ticks are its crew's, the commander's and the shared search
 //! slices are [`Who::Shared`], and outside a poll nothing is counted (the tally's own rays are not the bots').
 
 use std::cell::Cell;
+use super::side::{Side, column};
 
 /// Whose work is being done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,7 +15,7 @@ pub(super) enum Who {
     Idle,
     /// A poll's work that belongs to no one bot (the commanders, the search slices).
     Shared,
-    Team(u8),
+    Side(Side),
 }
 
 /// What is counted.
@@ -33,7 +34,7 @@ pub(super) enum Work {
 /// The kinds of work.
 pub(super) const KINDS: usize = 4;
 
-/// The counts, by owner (team 0, team 1, shared) and kind.
+/// The counts, by owner (crew 0, crew 1, shared) and kind.
 pub(super) type Totals = [[u64; KINDS]; 3];
 
 thread_local! {
@@ -51,7 +52,7 @@ pub(super) fn add(work: Work, n: u64) {
     let row = match WHO.with(Cell::get) {
         Who::Idle => return,
         Who::Shared => 2,
-        Who::Team(team) => usize::from(team & 1),
+        Who::Side(side) => column(side),
     };
     TOTALS.with(|t| {
         let mut totals = t.get();
@@ -75,7 +76,7 @@ mod tests {
         let before = totals();
         set(Who::Idle);
         add(Work::Rays, 5);
-        set(Who::Team(1));
+        set(Who::Side(Side::SECOND));
         add(Work::Rays, 3);
         add(Work::Spots, 1);
         set(Who::Shared);
