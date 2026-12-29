@@ -4128,3 +4128,21 @@ va	name	source	ret_cleanup	result
 0x003a6940	vostok::animation::mixing::n_ary_tree_steady_node::fixup [descriptive]	manual	4	none; its interpolator (+4)
 0x003a6a00	vostok::animation::mixing::n_ary_tree_n_ary_operation_node::fixup_operands [descriptive]	manual	4	none; jumps into 0x3A69C0 with its operands at +8
 0x003a6a10	vostok::animation::mixing::n_ary_tree_animation_node::fixup [descriptive]	manual	4	none; a copied node: every address the argument further on, a reference more to each clip, the intervals' second resource gone, its record 0x3A68E0, its operands' own
+0x00397b40	vostok::animation::bone_against_object [descriptive]	manual	0	EAX = the out matrix: a bone's matrix against the object, by recursion over its parents (local * parent's); the identity for no parent
+0x00397bd0	vostok::animation::bone_of_a_skeleton_against_object [descriptive]	manual	0	EAX = the out matrix: 0x397B40 with the skeleton's first bone's first child
+0x00390240	vostok::animation::blend_transforms [descriptive]	manual	0	EAX = the out matrix: the places in a straight line, the turns by slerp 0x404D20 of quaternions made of both and brought to length 1
+0x00390090	vostok::animation::transform_against [descriptive]	manual	0	EAX = the out matrix: the matrix times the other's inverse (0xEE040); int3 and the identity when it has none
+0x003900f0	vostok::animation::rotation_between [descriptive]	manual	0	EAX = the out matrix: the turn of one direction into another, about their normalize_safe'd cross product ((0, 0, 1) for none) by the arc cosine of their dot product
+0x00390820	vostok::animation::fingers_to_weapon_corrector::blend_with_pose [descriptive]	manual	0	none: fifteen finger bones go from a set to what they are by a part
+0x00390890	vostok::animation::fingers_to_weapon_corrector::blend_sets [descriptive]	manual	0	none: fifteen finger bones between two sets
+0x00390a50	vostok::animation::fingers_to_weapon_corrector::hand::transition_part [descriptive]	manual	4	ST0: how much of a change is behind it: 1 less fermi_interpolator (0.005) of what is left
+0x00393a80	vostok::animation::hand_to_weapon_ik_solver::hand::transition_part [descriptive]	manual	4	ST0: as 0x390A50, of a hand of 33Ch
+0x0038de30	vostok::animation::legs_ik_solver::process [descriptive]	manual	12	none; only with the console bool ik_on_legs (0x1F1D9EF, off in startup.cfg): both feet put on the ground, the hip lowered (0x1F1DBD2 on: only for the foot that stands)
+0x0038e110	vostok::animation::legs_ik_solver::solve_leg [descriptive]	manual	16	none: thigh, shin, foot and toe bent so that the foot is at its goal
+0x0038efd0	vostok::animation::legs_ik_solver::foot_goal [descriptive]	manual	24	none: where a foot goes by a sweep of a capsule through the physics world (adjust_foot_transform 0x778B0), faded by the heel's and the toe's times
+0x0038fd90	vostok::animation::legs_ik_solver::set_time [descriptive]	manual	0	none: what is left of each foot's transitions less the time gone, and the time (+4)
+0x00404e20	vostok::math::quaternion::quaternion(float4x4) [descriptive]	manual	4	EAX = the quaternion (x, y, z, w), of length 1; the matrix's rows are brought to length 1 first
+0x00404d20	vostok::math::slerp [descriptive]	manual	0	EAX = out: 0x404B30 with its arguments on the stack
+0x000ef620	vostok::math::create_matrix(quaternion, float3) [descriptive]	manual	0	none: the turn and the place as a float4x4
+0x00293ae0	vostok::math::float4x4::rotate_in_place [descriptive]	manual	0	none: the matrix times another, its place kept
+0x002fed40	survarium::portable_interactive_object_core::on_foot_event [descriptive]	manual	4	EAX 0, the event's +24h 0: a mark of the channels Left heel, Left toe, Right heel, Right toe of its own user tells legs_ik_solver whether they are on the ground

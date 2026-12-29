@@ -234,8 +234,6 @@ release's. The "Result" row is the build of the revision named in it.
 | `check_memory_defaults_026g.py` | Patch 37 (`MEMORY_DEFAULTS`), patch 124 (`ARENA_DEFAULTS`), patch 128 (`THREAD_STACKS`) and patch 129 (`MT_ARENA` in `patch_026g.py`): the resource floor (768 MiB), the resources helper (32 MiB) and render (320 MiB) arenas' defaults, a command-line value still taking over, an engine thread's stack (2 MiB), the multithreaded arena's floor (1024 MiB, with or without its key) and allocate_arenas' stack term; its check runs the native option reads, the registrations' sizes, threading::spawn to CreateThread and the stack term's sum in both exes (needs Unicorn; `../docs/notes/client_patch.md` sections 3.75, 3.77 and 3.78) |
 | `rust/patches/src/animation_math.rs`, `src/animation_math.toml`, `srp-026g/crates/engine-math` (`trig.rs`), `animation_math_026g.asm`, `check_animation_math_026g.py` | Patch 136: the animation's sines, cosines and atan2 (nine calls of the x87's fsin, fcos, fpatan whose results are stored as floats at once) computed with SSE2 doubles where the float is provably the x87's, the game's own function otherwise; time_channel::domain's knot search without a `div` per try, four knots a try. The same floats; the check runs the game's functions in both exes (needs Unicorn), the crate's ignored test every float against the CPU's x87 (`../docs/notes/client_patch.md` section 3.80) |
 | `rust/patches/src/animation_math.rs`, `src/animation_math.toml`, `srp-026g/crates/engine-math` (`trig.rs`), `animation_math_026g.asm`, `check_animation_math_026g.py` | Patch 136: the animation's sines, cosines and atan2 (nine calls, the arc tangent's until patch 560, of the x87's fsin, fcos, fpatan whose results are stored as floats at once) computed with SSE2 doubles where the float is provably the x87's, the game's own function otherwise; time_channel::domain's knot search without a `div` per try. The same floats; the check runs the game's functions in both exes (needs Unicorn), the crate's ignored test every float against the CPU's x87 (`../docs/notes/client_patch.md` section 3.80) |
-| `rust/patches/src/locator_names.toml`, `locator_names_026g.asm`, `check_locator_names_026g.py` | Patch 226: fixed_string<32>::createf (0x20B410), the sixteen names hand_to_weapon_ik_solver::set_weapon_locators makes at each weapon activation of a world's restore, written directly for a "%s" and text of at most 31 bytes, the original (vsnprintf) for anything else: the same strings; its check runs createf on the game's names and 3000 made-up formats, and set_weapon_locators whole, in both exes (needs Unicorn) |
-| `rust/patches/src/weapon_activate.toml`, `weapon_activate_026g.asm`, `sites_026g.tsv` (`ik_solver.set_weapon_locators`), `check_weapon_activate_026g.py` | Patch 408: the two costly parts of a held weapon's activation at every world load, each whole and leaving the bytes the game's leaves (the second is patch 561's now, in Rust) ("A held weapon's activation for less work" below): hand_to_weapon_ik_solver::set_weapon_locators (0x392AE0) with one scan of the model's locators a hand instead of sixteen strcmp scans, and the event channels' compact_callbacks (0x391E10) rewriting the records from one copy of the buffer instead of a round trip through the stack; its check runs both in both exes (needs Unicorn) |
 | `rust/patches/src/closest_points.rs`, `src/closest_points.toml`, `src/vostok/closest_points.rs`, `srp-026g/crates/physics`, `sites_026g.tsv` (`physics.closest_points`), `check_closest_points_026g.py`, `native_run_026g.{py,c}` | Patch 470: the closest points of two convex shapes (btGjkPairDetector::getClosestPointsNonVirtual with its simplex solver, support function and penetration solver) in safe Rust, the crate the bots walk by, in place of Bullet's; its check runs both on this machine's CPU, bit for bit ("The closest points of two shapes in Rust" below) |
 | `rust/patches/src/convex_cast.rs`, `src/convex_cast.toml`, `src/vostok/convex_cast.rs`, `src/vostok/shapes.rs`, `srp-026g/crates/physics` (`cast.rs`, `motion.rs`, `trees.rs`), `sites_026g.tsv` (`physics.sweep_world`), `check_object_queries_026g.py` | Patch 471: a shape moving through the world (btCollisionWorld::convexSweepTest), whole, in safe Rust in place of Bullet's and of patches 225, 262, 268, 403 and 404; its check runs both on this machine's CPU, bit for bit ("Rays and sweeps, in Rust" below) |
 | `rust/patches/src/ray_cast.rs`, `src/ray_cast.toml`, `src/vostok/ray_cast.rs`, `src/vostok/shapes.rs`, `srp-026g/crates/physics` (`ray.rs`, `trees.rs`), `sites_026g.tsv` (`physics.ray_test_world`, `physics.ray_test_single`), `check_object_queries_026g.py` | Patch 472: a ray through the world and a ray at one object (btCollisionWorld::rayTest and rayTestSingle), whole, in safe Rust in place of Bullet's and of patches 225, 262 and 264; the same check and section |
@@ -320,6 +318,9 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/skeleton_cook.rs`, `src/skeleton_cook.toml`, `src/vostok/animation_resources.rs`, `srp-026g/crates/animation` (`skeleton.rs`), `check_skeleton_cook_026g.py`, `resource_cooks_026g.py`, `sites_026g.tsv` (`skeleton_cook.*`) | Patch 573: a skeleton is made of its config in Rust (the same note) |
 | `rust/patches/src/unused_cooks.rs`, `src/unused_cooks.toml`, `sites_026g.tsv` (`unused_cooks.*`) | Patch 574: two cooks nobody asks are not registered (the same note, "Never asked for") |
 | `rust/patches/src/tracks.rs`, `src/tracks.toml`, `src/vostok/tracks.rs`, `srp-026g/crates/animation` (`track.rs`), `check_tracks_026g.py`, `sites_026g.tsv` (`track.*`) | Patch 575: the track a map's object goes along is Rust (the same note, "Tracks") |
+| `rust/patches/src/hand_ik.rs`, `src/hand_ik.toml`, `src/vostok/ik.rs`, `srp-026g/crates/animation` (`ik`), `held_guns_026g.py`, `check_hand_ik_026g.py`, `sites_026g.tsv` (`hand_ik.*`) | Patch 570: the hands of who holds a gun are put on it in Rust, in place of hand_to_weapon_ik_solver: which place on the gun each goes to and since when, and the arm bent so that the hand is there. For the picture alone. It took in patch 408 (the locators found in one walk over the model's) and leaves nothing for patch 226. `docs/notes/animation-ik.md`; `docs/PLAN-RUST-ENGINE.md`, part A7; checked by `tools/check hand-ik` |
+| `rust/patches/src/finger_ik.rs`, `src/finger_ik.toml`, `src/vostok/ik.rs`, `srp-026g/crates/animation` (`ik`), `held_guns_026g.py`, `check_finger_ik_026g.py`, `sites_026g.tsv` (`finger_ik.*`) | Patch 571: the fingers around the gun, in place of fingers_to_weapon_corrector: a gun's sets of them made of its model in one walk, not again at every change of view (patch 161's hook there went), and put on the bones. For the picture alone. Checked by `tools/check finger-ik` |
+| `rust/patches/src/leg_ik.rs`, `src/leg_ik.toml`, `check_leg_ik_026g.py`, `sites_026g.tsv` (`leg_ik.*`) | Patch 572: the game's legs_ik_solver goes. `ik_on_legs off` in startup.cfg keeps it from running, and with it on a game's worlds are no other game's. Checked by `tools/check leg-ik` |
 | `rust/patches/src/quaternion_angles.toml`, `quaternion_angles_026g.asm`, `test_quaternion_angles_026g.c` | Patch 299: quaternion::quaternion(float3 angles) (0xED2E0), every animation of every bone, makes its six sines and cosines in one pass, the x and y halves in the lanes of SSE2 doubles, one reduction a half for both kernels: patch 136's floats (its six `call` hooks dropped), the game's halving and combination (a `code` hook); its native test checks every float against the x87, `check_animation_math_026g.py` the function in both exes (needs Unicorn) |
 | `rust/patches/src/box_transform.toml`, `box_transform_026g.asm`, `check_box_transform_026g.py` | Patch 235: aabb::modify (0xF1FD0), a box moved by a transform, without a branch per term, the same floats (a `code` hook); its check runs the function in both exes on rotations and on boxes and transforms of every float kind, with and without FTZ and DAZ (needs Unicorn) |
 | `rust/patches/src/serialize_writers.toml`, `serialize_writers_026g.asm`, `check_serialize_writers_026g.py` | Patch 405: a world's field writers buffer_writer::w<unsigned int> (0x1F48A0), w<float> (0x804E0), w<unsigned char> (0x1F3DE0) and w<bool> (0x80FA0), 336 calls in the exe, append a field without their frame when the hash-mismatch dump is off and the buffer has room ("A world's field writers without their frame" below); the same bytes, registers and flags (four `code` hooks at their entries); its check runs the four in both exes (Unicorn; `tools/check serialize-writers`) |
@@ -7274,7 +7275,7 @@ config names its gun and what is fitted to it (`data/srp_gun`, `srp_scope`, `srp
 `srp_grip`), the `weapon-modules` crate's `resolve` says where everything stands, and the patch
 writes the game's own records after the game filled them: the scope's and the eye's locator records
 after `load_weapon` (0x24B0E1), the left hand's records after `weapon::activate` filled them
-(0x244649), its finger sets there and at each change of view (0x298664); the shell effect keeps the
+(0x244649); the shell effect keeps the
 frame the scope had (0x2443EE). `rust/patches/src/attachments.rs` over `vostok::attachments`.
 
 The table (`resources/gameplay/weapon_modules.srpm`) comes in with the items dictionary's configs
@@ -8157,104 +8158,19 @@ allocator [1F1D960h], the block 8 bytes before the array).
 
 Memory only: nothing drawn or computed changes.
 
-## The IK solver's locator names without vsnprintf (patch 226, unreleased)
+## A held weapon's activation (patches 226 and 408, gone with patches 561 and 570)
 
-Every restore of a world activates each player's weapon again, and its
-hand_to_weapon_ik_solver::set_weapon_locators (0x392AE0) asks the weapon's model for sixteen
-locators by name ("LeftHand_idle", "RightHand_reload_pivot", ...), each name made by
-fixed_string<32>::createf (0x20B410) through the CRT's _vsnprintf_s. The formatting alone was about
-1 % of the simulation thread in the 16-player replay of match 4424 (revision 75).
+Every world load activates each player's held weapon again: base_player::deserialize calls the held object's activate
+(0x2DB80D) whatever changed, and the newest world is restored every frame and again at every rollback. Two parts of
+weapon::activate (0x244610) were most of it (#3625: 121 of the restore's 525 samples in a 16-player replay of revision 87): the
+hand IK's set_weapon_locators (0x392AE0), sixteen scans of the 36 to 143 locators of the weapon's model with a strcmp each and
+a name made by vsnprintf for each (29,421 instructions a call over the 465 weapon models of a content build, 1,954 with patch
+408), and compact_callbacks (0x391E10) at the unsubscribe of a placeholder. Both are Rust now: the first is patch 570's
+(`../docs/notes/animation-ik.md`), one walk over the locators for both hands, the second patch 561's
+(`check_weapon_activate_026g.py`).
+The compaction takes 333, 1,408 and 2,062 instructions for a player of 4, 9 and 12 channels, where the game's took 1,744,
+4,506 and 6,684 and patch 408's assembly 607, 1,557 and 2,375; its check refuses more than patch 408 took.
 
-The patch (`locator_names_026g.asm`, a `code` hook of the Rust patch locator_names at createf's
-start; set_weapon_locators is its only caller) writes a "%s" and text with no '%' in it, a non-null
-argument and at most 31 bytes in all directly: the argument's bytes, the text's, a NUL, and the
-string's begin, end and capacity as the original leaves them. Any other call goes to the original.
-
-Nothing a match computes changes: no row in `simulation_changes.tsv`. Checked with
-`check_locator_names_026g.py` (Unicorn, the CRT's _vsnprintf_s a model of "%s" and "%%"): createf on
-the game's sixteen names and 3000 made-up formats, set_weapon_locators whole on 200 made-up models;
-the same strings, names asked, records and registers. Measured: `../docs/notes/client_patch.md` 3.118.
-
-## A held weapon's activation for less work (patches 408 and 561, unreleased)
-
-Every world load activates each player's held weapon again: base_player::deserialize calls the
-held object's activate (0x2DB80D) whatever changed, and the newest world is restored every frame
-and again at every rollback. Two parts of weapon::activate (0x244610) were most of it (#3625:
-121 of the restore's 525 samples in a 16-player replay of revision 87):
-
-- hand_to_weapon_ik_solver::set_weapon_locators (0x392AE0) asks the weapon's model for each hand's
-  "_idle", "_reload", "_reload_pivot" and "_lobby" locator, then for the same four again for
-  records 4..7: sixteen calls of render_model::get_locator (0x1585B0), each a strcmp with every
-  locator up to the name. The weapons have 36 to 143 locators, the hands' among the last (the
-  fingers' come first): about 29,400 instructions a call with patch 226's names, measured on the
-  465 weapon models of a content build (100 different locator lists).
-- weapon_core::activate subscribes a placeholder (`fake_callback`, 0x300040) to "shell_extraction"
-  (0x2E2D2D) and weapon::activate unsubscribes it (0x2447B1) before subscribing its own. That
-  unsubscribe compacts the player's event channels (compact_callbacks 0x391E10): every channel and
-  enabled subscription copied to the stack (an alloca, strlen and memcpy for each channel's name, a
-  function copy for each subscription), every subscription of the buffer destroyed (0x391DB0), and
-  all of them copied back from the buffer's start.
-
-Patch 408 (`weapon_activate_026g.asm`, a `code` hook of the Rust patch weapon_activate) replaces the
-first whole, patch 561 (`rust/patches/src/vostok/lexemes/channels.rs`) the second, which was patch
-408's in assembly before; each writes exactly the bytes the game's writes:
-
-- set_weapon_locators: one scan of the model's locators a hand. A locator whose first eight bytes
-  are the hand's ("LeftHand", "RightHan") is compared with each of the four names not found yet,
-  its NUL included: the first of each name, as get_locator finds it. Record 0 is the idle one (none:
-  the hand's records stay as they are), 1..3 the others or record 0, 4..7 records 0..3, as the
-  game's second four questions give. It reads the model the instance forwards to (a skeleton
-  instance's +62B4h, a static one's +290h) when the instance's get_locator is one of those two and
-  the model's is render_model's; any other instance or model goes to the game's function, which is
-  then also the only caller of patch 226's createf.
-- compact_callbacks: when every subscription's function is empty or trivially copied (bit 0 of its
-  manager: the game copies its 24 bytes and destroys nothing), the channels at the buffer's start
-  whose subscriptions are all enabled and one after the other are where the game would put them, and
-  stay. The bytes after them are copied to the stack once; the game's destruction is done on them (a
-  disabled subscription's resource released through 0x11450 in the list's order, every manager
-  cleared); then their channels with an enabled subscription are written from the copy, each a 0Ch
-  record, its name to the next four bytes and its enabled 38h records, with the fields the game
-  writes and no others. A kept subscription's resource count is left as it is: the game's two
-  references and two releases of it cancel and never reach zero. With a function that is cloned
-  through its manager all are copied out and back as the game does, the manager asked the same.
-
-The same records, the same buffer byte for byte (what the game does not write keeps what was there),
-the same heads, cursor and counts, the same resources destroyed in the same order: nothing a match
-computes changes, so no row in `simulation_changes.tsv`. The world's bytes are not involved.
-Patch 161 (`attachments.hands`, after the call at 0x244649), the pickup's `on_animation_restored`
-(`player_state.rs`) and the footstep and reload patches' subscriptions see the same records and buffer as
-before; patch 226's check, which runs set_weapon_locators with a model class of its own (so the
-game's function), passes on the build with patch 408.
-
-`check_weapon_activate_026g.py` (Unicorn, both exes; `tools/check weapon-activate`) runs
-set_weapon_locators whole through the game's get_locator on 1,500 made-up models (the weapons'
-layouts, near names, a name without its NUL in 32 bytes, missing idle locators, a count below the
-records, every instance and model class, the solver's records random before) and compact_callbacks
-on 400 channel sets made by the game's own subscribe and unsubscribe (trivial, empty and cloned
-functions, resources some subscriptions alone hold, garbage left by unsubscribes inside a dispatch,
-direct compactions, a cursor outside the buffer) and on a player's channels at weapon::activate's
-unsubscribe. It compares the solver's records, the channel object and everything around it, the
-resources' counts and destructions, the cloned functions' manager calls and the kept registers,
-with other bytes on the stack below in each exe, and which path each case took. With `--models` it
-reads every skinned model's locators under a folder.
-
-Measured with Unicorn as instructions: the built exe's own function (main's, with patch 226's createf)
-against the patch's on the same inputs. Unicorn counts every iteration of a `rep movsd`, in both.
-- set_weapon_locators on the 465 skinned weapon models of a content build's world folder (36 to 143
-  locators, 100 different lists; `--models`): 29,421 -> 1,954 a call. On the check's 980 made-up
-  models: 29,656 -> 2,397.
-- compact_callbacks at weapon::activate's unsubscribe, on a player's 4, 9 and 12 channels with 4,
-  12 and 20 subscriptions: 1,744, 4,506 and 6,684 in the game, 607, 1,557 and 2,375 in patch 408's
-  assembly, 333, 1,408 and 2,062 in Rust. The whole unsubscribe: 2,013, 4,835 and 7,049; 876, 1,886 and
-  2,740; 583, 1,698 and 2,376. The check refuses more than patch 408 took.
-- So an activation with 9 channels goes from about 33,900 to 3,500 instructions of these two
-  functions, 90 % less. Not measured: how many channels a player has at that moment in a match, and
-  the frame time.
-
-Not done: deferring the compaction to the end of the load (#3625's B). It is not exact: the buffer's
-layout differs, and the placeholder is its channel's only subscription, so the game's compaction
-drops the emptied channel and weapon::activate's subscribe makes it again at the list's end, the
-order dispatch follows; keeping that order needs the compaction there anyway.
 
 ## The god rays once a frame (patch 223, unreleased)
 

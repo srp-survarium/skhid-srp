@@ -10001,3 +10001,61 @@ va	name	location	role	basis
 0x00394870	vostok::animation::anm_track::load	entry ESP+4	the track	observed
 0x003a80b0	vostok::animation::engineAnimEvaluate	entry ESP+4	the curve (EtCurve, 54h bytes)	observed
 0x003a80b0	vostok::animation::engineAnimEvaluate	entry ESP+8	the time	observed
+0x00397b40	vostok::animation::bone_against_object [descriptive]	entry ESP+4	out matrix	observed
+0x00397b40	vostok::animation::bone_against_object [descriptive]	entry ESP+8	the bone (its record in the skeleton)	observed
+0x00397b40	vostok::animation::bone_against_object [descriptive]	entry ESP+0xC	the pose's matrices against their parents	observed
+0x00397b40	vostok::animation::bone_against_object [descriptive]	entry ESP+0x10	the root's first child, whose matrix is the first	observed
+0x00397bd0	vostok::animation::bone_of_a_skeleton_against_object [descriptive]	ESI	the skeleton	observed
+0x00397bd0	vostok::animation::bone_of_a_skeleton_against_object [descriptive]	EDI	out matrix	observed
+0x00397bd0	vostok::animation::bone_of_a_skeleton_against_object [descriptive]	entry ESP+4	the bone	observed
+0x00397bd0	vostok::animation::bone_of_a_skeleton_against_object [descriptive]	entry ESP+8	the pose's matrices against their parents	observed
+0x00390240	vostok::animation::blend_transforms [descriptive]	EAX	from	observed
+0x00390240	vostok::animation::blend_transforms [descriptive]	ESI	to	observed
+0x00390240	vostok::animation::blend_transforms [descriptive]	EDI	out matrix	observed
+0x00390240	vostok::animation::blend_transforms [descriptive]	XMM1	the part of the way; the same on the stack, unread but by the slerp	observed
+0x00390090	vostok::animation::transform_against [descriptive]	entry ESP+4	out matrix	observed
+0x00390090	vostok::animation::transform_against [descriptive]	entry ESP+8	the matrix	observed
+0x00390090	vostok::animation::transform_against [descriptive]	entry ESP+0xC	the one it is to be against	observed
+0x003900f0	vostok::animation::rotation_between [descriptive]	entry ESP+4	out matrix	observed
+0x003900f0	vostok::animation::rotation_between [descriptive]	entry ESP+8	from, of length 1	observed
+0x003900f0	vostok::animation::rotation_between [descriptive]	entry ESP+0xC	to, of length 1	observed
+0x00390820	vostok::animation::fingers_to_weapon_corrector::blend_with_pose [descriptive]	entry ESP+4	the set	observed
+0x00390820	vostok::animation::fingers_to_weapon_corrector::blend_with_pose [descriptive]	entry ESP+8	the finger bones' indices	observed
+0x00390820	vostok::animation::fingers_to_weapon_corrector::blend_with_pose [descriptive]	entry ESP+0xC	the part	observed
+0x00390820	vostok::animation::fingers_to_weapon_corrector::blend_with_pose [descriptive]	entry ESP+0x10	the user's matrices	observed
+0x00390890	vostok::animation::fingers_to_weapon_corrector::blend_sets [descriptive]	EAX	the set they go to	observed
+0x00390890	vostok::animation::fingers_to_weapon_corrector::blend_sets [descriptive]	entry ESP+4	the set they come from	observed
+0x00390890	vostok::animation::fingers_to_weapon_corrector::blend_sets [descriptive]	entry ESP+8	the finger bones' indices	observed
+0x00390890	vostok::animation::fingers_to_weapon_corrector::blend_sets [descriptive]	entry ESP+0xC	the part	observed
+0x00390890	vostok::animation::fingers_to_weapon_corrector::blend_sets [descriptive]	entry ESP+0x10	the user's matrices	observed
+0x00390a50	vostok::animation::fingers_to_weapon_corrector::hand::transition_part [descriptive]	EAX	the hand	observed
+0x00390a50	vostok::animation::fingers_to_weapon_corrector::hand::transition_part [descriptive]	entry ESP+4	now, ms	observed
+0x00393a80	vostok::animation::hand_to_weapon_ik_solver::hand::transition_part [descriptive]	EAX	the hand	observed
+0x00393a80	vostok::animation::hand_to_weapon_ik_solver::hand::transition_part [descriptive]	entry ESP+4	now, ms	observed
+0x0038de30	vostok::animation::legs_ik_solver::process [descriptive]	entry ESP+4	the solver	observed
+0x0038de30	vostok::animation::legs_ik_solver::process [descriptive]	entry ESP+8	the user's matrices against their parents	observed
+0x0038de30	vostok::animation::legs_ik_solver::process [descriptive]	entry ESP+0xC	the user's transform	observed
+0x0038e110	vostok::animation::legs_ik_solver::solve_leg [descriptive]	EAX	the solver	observed
+0x0038e110	vostok::animation::legs_ik_solver::solve_leg [descriptive]	entry ESP+4	the leg's parameters (30h)	observed
+0x0038e110	vostok::animation::legs_ik_solver::solve_leg [descriptive]	entry ESP+8	the foot's goal	observed
+0x0038e110	vostok::animation::legs_ik_solver::solve_leg [descriptive]	entry ESP+0xC	the hip's parent	observed
+0x0038e110	vostok::animation::legs_ik_solver::solve_leg [descriptive]	entry ESP+0x10	the user's matrices	observed
+0x0038efd0	vostok::animation::legs_ik_solver::foot_goal [descriptive]	entry ESP+4	the solver	observed
+0x0038efd0	vostok::animation::legs_ik_solver::foot_goal [descriptive]	entry ESP+0xC	the leg's parameters	observed
+0x0038efd0	vostok::animation::legs_ik_solver::foot_goal [descriptive]	entry ESP+0x14	the user's matrices	observed
+0x0038efd0	vostok::animation::legs_ik_solver::foot_goal [descriptive]	entry ESP+0x18	how far the foot is lifted (out)	observed
+0x0038fd90	vostok::animation::legs_ik_solver::set_time [descriptive]	EAX	the solver	observed
+0x0038fd90	vostok::animation::legs_ik_solver::set_time [descriptive]	ESI	now, ms	observed
+0x00404e20	vostok::math::quaternion::quaternion(float4x4) [descriptive]	ECX	the quaternion	observed
+0x00404e20	vostok::math::quaternion::quaternion(float4x4) [descriptive]	entry ESP+4	the matrix	observed
+0x00404d20	vostok::math::slerp [descriptive]	entry ESP+4	out	observed
+0x00404d20	vostok::math::slerp [descriptive]	entry ESP+8	from	observed
+0x00404d20	vostok::math::slerp [descriptive]	entry ESP+0xC	to	observed
+0x00404d20	vostok::math::slerp [descriptive]	entry ESP+0x10	the part	observed
+0x000ef620	vostok::math::create_matrix(quaternion, float3) [descriptive]	ECX	the quaternion	observed
+0x000ef620	vostok::math::create_matrix(quaternion, float3) [descriptive]	EDX	the place	observed
+0x000ef620	vostok::math::create_matrix(quaternion, float3) [descriptive]	entry ESP+4	out matrix	observed
+0x00293ae0	vostok::math::float4x4::rotate_in_place [descriptive]	EDX	the matrix, changed	observed
+0x00293ae0	vostok::math::float4x4::rotate_in_place [descriptive]	entry ESP+4	the other	observed
+0x002fed40	survarium::portable_interactive_object_core::on_foot_event [descriptive]	ECX	the core	observed
+0x002fed40	survarium::portable_interactive_object_core::on_foot_event [descriptive]	entry ESP+4	the event (animation_callback_params)	observed

@@ -23,10 +23,14 @@
 //! - [`order`] compares nodes and manages the event queue.
 //! - [`tree`]: all of them together, from one event to the next, and where they bring their objects;
 //! - [`saved`]: what a world has of them, and what a game makes of that.
+//!
+//! What is done to the bones after their pose, for the picture alone:
+//!
+//! - [`ik`]: the hands go to where the gun is held, and the fingers around it.
 
 #![no_std]
 #![forbid(unsafe_code)]
-#![feature(core_float_math)]
+#![feature(core_float_math, portable_simd)]
 
 extern crate alloc;
 
@@ -34,6 +38,7 @@ pub mod blend;
 pub mod clip;
 pub mod cook;
 pub mod events;
+pub mod ik;
 pub mod lexeme;
 pub mod listen;
 pub mod matrix;

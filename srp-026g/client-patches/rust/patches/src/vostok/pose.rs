@@ -187,13 +187,20 @@ impl skeleton::Skeleton for Skeleton<'_> {
             }
         }
     }
+
+    fn parent(&self, index: usize) -> Option<usize> {
+        let bone = self.record(index as u32).expect("pose: a bone of the skeleton");
+        // SAFETY: as `bone`'s.
+        let parent = unsafe { bone.parent() }?;
+        parent.index_from(self.record(0).expect("pose: a skeleton's root"))
+    }
 }
 
 /// The matrices the game has room for: one for each bone but the root.
 ///
 /// # Safety
 /// `matrices` has room for them, nobody else's while the question is answered.
-unsafe fn room<'t>(matrices: *mut f32, skeleton: &Skeleton<'t>) -> &'t mut [Matrix] {
+pub(super) unsafe fn room<'t>(matrices: *mut f32, skeleton: &Skeleton<'t>) -> &'t mut [Matrix] {
     let count = skeleton.bone_count() as usize - 1;
     // SAFETY: the caller's; a matrix is sixteen floats.
     unsafe { core::slice::from_raw_parts_mut(matrices.cast(), count) }
