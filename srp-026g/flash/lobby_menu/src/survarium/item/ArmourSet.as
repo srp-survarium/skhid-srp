@@ -125,7 +125,7 @@ package survarium.item
          return this.lines.length > 0 || this.skillPoints != null;
       }
 
-      // Its bonus lines, {icon, prop, value, index, add}: the modification's card line (its icon,
+      // Its bonus lines, {icon, prop, value, valueText, index, add}: the modification's card line (its icon,
       // property and printed value) and what it adds to the kit's player modifier `index`.
       public function get lines() : Array
       {
@@ -134,7 +134,8 @@ package survarium.item
          {
             if(row.set == _key)
             {
-               lines.push({icon:row.icon,prop:row.prop,value:ModificationRolls.value({prop_value:row.value}),index:row.index,add:Number(row.add)});
+               lines.push({icon:row.icon,prop:row.prop,value:ModificationRolls.value({prop_value:row.value}),
+                  valueText:row.valueText,index:row.index,add:Number(row.add)});
             }
          }
          return lines;

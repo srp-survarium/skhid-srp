@@ -176,7 +176,13 @@ pub fn check(data: &GameData) -> Result<(), GameDataError> {
     super::reticles::Reticles::of_data(data, &dictionary)?;
     maps::derive(data, &dictionary)?;
     for language in localization::Language::ALL {
-        localization::of(data, language)?;
+        if let Some(texts) = localization::of(data, language)? {
+            for key in properties.rule_texts() {
+                if texts.get(key).is_none_or(str::is_empty) {
+                    return Err(GameDataError(format!("{}: missing property rule text {key}", language.path())));
+                }
+            }
+        }
     }
     parsed(
         item_params::HIT_PARAMS,

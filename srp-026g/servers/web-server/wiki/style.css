@@ -327,7 +327,7 @@ details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overfl
 #gear-items,#armour-sets,.armour-set,details.gear { scroll-margin-top:68px }
 .gear-membership { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; font-size:.9rem; padding-bottom:14px; border-bottom:1px solid var(--rule); margin-bottom:-14px }
 .gear-membership h2 { margin:0; font-size:.8rem; color:var(--ink-3) }
-.gear-membership a { font-weight:700; margin-right:12px }
+.gear-membership > a { font-weight:700; margin-right:12px }
 .gear-membership .gear-bonuses { margin:0 }
 .slot-filter { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 14px }
 /* The site's one tab style: the stats' lists, the equipment's slots, the speedruns' choices; the
@@ -353,6 +353,9 @@ details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overfl
 .gear-bonuses li { display:inline-flex; align-items:center; gap:5px; margin:0 }
 .gear-bonuses .glyph { width:16px; height:16px; color:var(--accent) }
 .gear-bonuses b { color:var(--ink); font:700 .8rem var(--data) }
+.gear-rule { display:grid; gap:2px; color:var(--ink) }
+.gear-rule > span { color:var(--ink-2) }
+.gear-rule a { text-decoration:underline; text-underline-offset:3px }
 /* A supply's card lines (src/supplies.rs): a line each, its name left and its value right; the
    timing first and the weight last across the whole list, the effects between them in two columns
    read down in the row's stats column, one under the name and picture on a phone. */
@@ -590,6 +593,7 @@ details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overfl
 .formulas>h2 { margin:0 0 12px }
 .formula-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr)); gap:12px }
 .formula { margin:0; padding:14px 16px; border:1px solid var(--rule); background:var(--panel); min-width:0 }
+.formula:target { scroll-margin-top:16px; border-color:var(--accent) }
 .formula h3 { margin:0 0 10px; font:700 .8rem var(--display); text-transform:uppercase; letter-spacing:.06em; color:var(--ink-3) }
 .formula .f { margin:0 0 4px; font:.9rem/1.45 var(--body); color:var(--ink); overflow-wrap:break-word }
 .formula small { display:block; margin-top:6px; font:.75rem/1.4 var(--body); color:var(--ink-3) }
@@ -634,7 +638,7 @@ details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overfl
 .fx-item[aria-pressed=true] b { color:var(--accent) }
 .fx-label { flex-basis:100%; text-transform:none; letter-spacing:0; font:400 .75rem/1.3 var(--body) }
 .fx-chain { margin:0; font:.8rem/1.5 var(--data); color:var(--ink-2); overflow-wrap:anywhere }
-.fx-sides { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.fx-sides { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
 .fx-sides ul { list-style:none; margin:2px 0 0; padding:0; font:.8rem/1.5 var(--body) }
 .fx-sides li { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .fx-sides b { font:700 .78rem var(--data); color:var(--ink-2) }

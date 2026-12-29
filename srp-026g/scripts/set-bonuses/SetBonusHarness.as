@@ -256,12 +256,12 @@ package {
    var sets:Object=domain.getDefinition("survarium.data.Sets");
    var rows:Object=domain.getDefinition("survarium.data.SetBonusLines");
    var dictionary:Object=texts("english");
-   dictionary.st_srp_green_medkit_result="No overdose damage";
+   dictionary.test_rule_value="No overdose damage";
    dictionary.filter_mask="Mask";
    dictionary.filter_rig="Gear";
    Loc.setData(dictionary);
    var all:Array=props.descriptions();
-   all.push({prop_id:206,prop_name:"Green medkit + painkiller",modifier_type:1,direction:1,comparable:false},
+   all.push({prop_id:206,prop_name:"Overdose protection",modifier_type:1,direction:1,comparable:false},
             {prop_id:102,prop_name:"Aim time",modifier_type:2,direction:0,comparable:false},
             {prop_id:115,prop_name:"Recoil",modifier_type:2,direction:0,comparable:false});
    props.setPropertiesDictionary(all);
@@ -277,16 +277,16 @@ package {
    members.covers[String(NOMAD_VEST)]="3 4 5 6";
    members.covers[String(HELMET)]="1";
    members.covers[String(NOMAD_HELMET)]="1";
-   rows.rows.push({set:"monolith02l",id:1500,icon:46,prop:206,value:"1",index:37,add:"0.005"},
+   rows.rows.push({set:"monolith02l",id:1500,icon:46,prop:206,value:"1",valueText:"test_rule_value",index:37,add:"0.005"},
                   {set:"duty02",id:1082,icon:39,prop:102,value:"-0.06",index:49,add:"-0.06"},
                   {set:"duty02",id:1152,icon:15,prop:115,value:"-0.06",index:18,add:"-0.06"});
    wearing(mono,2);
-   require(markTip()=="Set bonus   2 / 2|Green medkit + painkiller No overdose damage","the complete pair: "+markTip());
+   require(markTip()=="Set bonus   2 / 2|Overdose protection No overdose damage","the complete pair: "+markTip());
    require(tip().tipData.effects.rows()[0].value=="<green>No overdose damage</green>","an active rule is text");
    require(tip().tipData.effects.rows()[0].icon==46,"the dedicated medicine icon");
    var mixed:Array=[HELMET,NOMAD_VEST];
    wearing(mixed,2);
-   require(Set.whole(mixed)==null && markTip()=="Set bonus   1 / 2|Green medkit + painkiller No overdose damage","replacement head: "+markTip());
+   require(Set.whole(mixed)==null && markTip()=="Set bonus   1 / 2|Overdose protection No overdose damage","replacement head: "+markTip());
    require(tip().tipData.effects.rows()[0].value=="<white>No overdose damage</white>","a mixed suit gets no protection");
    wearing(duty,2);
    require(markTip()=="Set bonus   5 / 5|Aim time -6%|Recoil -6%","the independent suit: "+markTip());

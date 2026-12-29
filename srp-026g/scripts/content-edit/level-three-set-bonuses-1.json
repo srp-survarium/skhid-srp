@@ -1,5 +1,15 @@
 {
   "_about": "Whole sets only. Keeper has a smaller version of the old recharge modifier. OZK-18KB reduces incoming anomaly damage before isolation. Veles speeds up both drawing and holstering. None of these rows can roll.",
+  "add_value": [
+    {
+      "files": ["gameplay/static_game_parameters.options"],
+      "table": "",
+      "key": "srp_property_rules",
+      "value": {
+        "206": {"value_text": "st_srp_green_medkit_result", "formula": "overdose"}
+      }
+    }
+  ],
   "add_entry": [
     {
       "files": "gameplay/static_game_parameters.options",
@@ -58,13 +68,13 @@
         "drop_weight": 0,
         "type_mask": "00000000000000000000000000000000000000000000000000000000000001",
         "type_requirements_mask": "00000000000000000000000000000000000000000000000000000000000001",
-        "lobby_info": {"change_weapon_speed_modifier": 0.05},
+        "lobby_info": {"change_weapon_speed_modifier": 0.15},
         "ui_desc": {
           "name": "st_srp_weapon_switch_speed",
-          "icon": 14,
-          "props_list": [{"prop_id": 207, "prop_value": "0.05"}]
+          "icon": 47,
+          "props_list": [{"prop_id": 207, "prop_value": "0.15"}]
         },
-        "modifiers": [{"path": ["parameters", "change_weapon_speed_modifier"], "value": 0.05, "type": 1}]
+        "modifiers": [{"path": ["parameters", "change_weapon_speed_modifier"], "value": 0.15, "type": 1}]
       }
     }
   ]
