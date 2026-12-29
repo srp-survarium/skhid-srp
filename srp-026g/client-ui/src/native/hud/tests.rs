@@ -161,8 +161,8 @@ fn the_kits_name_the_own_faction_to_the_modes_parts() {
     ];
     let kit = Value::Object(kit.map(|(key, value)| (key.to_owned(), value)).into());
     let told = game.tell("setup_player_profiles", vec![Value::List(vec![kit])]);
-    // The countdown's own line of it changes the death view's nothing.
-    assert_eq!(parts(&told), [Effects, ModeTabList, Unwritten::Kits]);
+    // The countdown's own line of it is written; the Tab list's waits.
+    assert_eq!(parts(&told), [ModeTabList, Unwritten::Kits]);
 }
 
 #[test]
