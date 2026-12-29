@@ -686,6 +686,7 @@ package survarium.rooms
             if (!value)
             {
                 releaseInputFocus();
+                missionView.releaseBackdrop();
                 _offer = null;
                 _openedByPlayAt = 0;
             }
@@ -1410,6 +1411,8 @@ package survarium.rooms
             else
                 look.rowText(look._content, title, 0, 1 + RoomsLook.HEAD_H / 2, look._w, 15, 0xD5D8DA, "center");
             look.closeButton(onHide);
+            if (!(_view == "room" && _room != null && RoomKind.hasMission(_room.kind)))
+                missionView.releaseBackdrop();
             if (_view == "room" && _room != null)
                 roomView.render();
             else if (_view == "create")

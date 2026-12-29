@@ -14,6 +14,13 @@ package survarium.rooms
             return name != null ? getDefinitionByName(name) as Class : null;
         }
 
+        // The full-resolution loading picture class of a level in a weather; null if missing.
+        public static function picture(level:int, weather:int):Class
+        {
+            var row:Object = map(level, weather);
+            return row != null ? loading(int(row.loading)) : null;
+        }
+
         // The tile of a level's picture in a weather (its configs' loading screen); throws for a map
         // the game data has not.
         public static function tile(level:int, weather:int):Class

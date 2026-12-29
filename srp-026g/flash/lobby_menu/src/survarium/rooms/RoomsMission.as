@@ -1,10 +1,12 @@
 package survarium.rooms
 {
     import flash.display.GradientType;
+    import flash.display.Loader;
     import flash.display.Shape;
     import flash.display.Sprite;
     import flash.geom.Matrix;
     import flash.text.TextField;
+    import survarium.Picture;
     import survarium.constants.RoomPhase;
     import survarium.data.LocalizationData;
 
@@ -36,12 +38,26 @@ package survarium.rooms
 
         private var win:RoomsWindow;
         private var look:RoomsLook;
+        private var _picClass:Class = null;
+        private var _picLoader:Loader = null;
 
         public function RoomsMission(win:RoomsWindow)
         {
             super();
             this.win = win;
             look = win.look;
+        }
+
+        internal function releaseBackdrop():void
+        {
+            if (_picLoader != null)
+            {
+                if (_picLoader.parent != null)
+                    _picLoader.parent.removeChild(_picLoader);
+                _picLoader.unloadAndStop();
+                _picLoader = null;
+            }
+            _picClass = null;
         }
 
         internal function render(room:Object, top:Number):void
@@ -57,12 +73,46 @@ package survarium.rooms
         {
             var w:int = look._w - 2;
             var h:int = look._h - RoomsLook.FOOT_H - top;
-            if (entry != null)
+            var pic:Class = entry != null ? MapPictures.picture(entry.level, entry.weather) : null;
+            var pw:int = pic != null ? int(Object(pic).WIDTH) : 0;
+            var ph:int = pic != null ? int(Object(pic).HEIGHT) : 0;
+            if (pic != null && pw > 0 && ph > 0)
             {
-                var picture:* = look.mapRender(entry.level, entry.weather, w, h);
-                picture.x = 1;
-                picture.y = top;
-                look._content.addChild(picture);
+                if (pic != _picClass || _picLoader == null)
+                {
+                    releaseBackdrop();
+                    _picClass = pic;
+                    _picLoader = Picture.shown(pic);
+                }
+                var holder:Sprite = new Sprite();
+                holder.x = 1;
+                holder.y = top;
+                holder.mouseEnabled = false;
+                holder.mouseChildren = false;
+                var clip:Shape = new Shape();
+                clip.graphics.beginFill(0x05080B, 1);
+                clip.graphics.drawRect(0, 0, w, h);
+                clip.graphics.endFill();
+                holder.addChild(clip);
+                holder.mask = clip;
+                var scale:Number = Math.max(w / pw, h / ph);
+                _picLoader.scaleX = scale;
+                _picLoader.scaleY = scale;
+                _picLoader.x = (w - pw * scale) / 2;
+                _picLoader.y = (h - ph * scale) / 2;
+                holder.addChild(_picLoader);
+                look._content.addChild(holder);
+            }
+            else
+            {
+                releaseBackdrop();
+                if (entry != null)
+                {
+                    var picture:* = look.mapRender(entry.level, entry.weather, w, h);
+                    picture.x = 1;
+                    picture.y = top;
+                    look._content.addChild(picture);
+                }
             }
             // Darker under the card than under the players: one gradient over both, each column on
             // ground of its own (the card's rows are not the players').
