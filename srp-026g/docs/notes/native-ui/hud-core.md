@@ -660,35 +660,38 @@ What `ui::Scene` and `ui::Screen` have had since HC2: the screen's size and a
 call when it changes (`Scene::window_size`, `Screen::resize`), a field written by
 the game (`Screen::set`), a node's measured size, two scales, order among its
 siblings, a clip played from a frame and its frame now
-(`ui/display/scene/measure.rs`, `order.rs`, `playback.rs`). The queries are
-calls that answer.
+(`ui/display/scene/layout.rs`, `order.rs`, `timeline.rs`). The queries are
+calls that answer. Tweens, waits, anchors and a clip that plays a label's
+frames to their end are shared by all screens
+([how to use them](../native-ui.md#motion-waiting-and-layout)).
+
+Since the login they have the pointer over typed targets, keys, letters and
+editing commands (`Screen::input`, `Scene::pick`), actions for the game with
+their answer and what it told meanwhile (`Scene::ask`), the places for
+`Stage::controls` (`Screen::controls`), a text's measured size and lines
+(`Scene::text_size`, `Scene::lines`) and the text input
+([the parts](../native-ui.md#the-screens-parts)). `hud/request.rs` was written
+before them: it is to go with `Unwritten::Requests`, and its sound into
+`native/game.rs`.
 
 What they do not have yet and these parts need:
 
-- the pointer (enter, leave, press and release with its button, the place) and
-  characters and editing keys, by typed targets;
 - the chat's binding: `View::dispatch` refuses `Request::Connect` and
   `Request::Observe` to a screen;
-- actions for the game, one of which waits for an answer (`skhidChat`), and
-  the answer as a message;
-- `Stage::controls` for the tests: today a class of the panels finds the
-  points to click;
 - blend groups; a node's rotation; several filters; colour multiplied, not only
   replaced;
-- playing a clip from a label;
-- a text's measured size, line count and line breaks; size, alignment,
-  colour and leading; runs of styles; a text made in an art label's font;
+- a text's line breaks; size, alignment and leading; runs of styles; a text made in an art label's font;
 - a part of a bitmap, a bitmap's own size, a grey copy, the box of its pixels
   that are not black;
-- gradients in `Pen`, and the text input itself.
+- gradients in `Pen`.
 
 ## Building a part into the frame
 
 Since HC1 and HC2 the screen exists beside the panels
 (`client-ui/src/native/hud.rs`, `Program::InWork`): players see the panels, a
-test opens both. It parses every call of this note, draws the corner shades and
-the fps line, and has a place for every part. `hud/unwritten.rs` lists what is
-missing.
+test opens both. It parses every call of this note and of the modes', keeps the
+state of the match's mode, draws the corner shades and the fps line, and has a
+place for every part. `hud/unwritten.rs` lists what is missing.
 
 - **Its file** is there with its messages: `hud/<part>.rs` (`player`, `weapon`,
   `crosshair`, `effects`, `quick_slots`, `maps`, `tab_list`, `row_menu`,
@@ -704,6 +707,28 @@ missing.
   `Unwritten::X.take(..)` lines are the calls of other parts it reacts to (a
   charge on a quick cell, the maps' turn for the hit marks). Then its row in
   `unwritten.rs` goes.
+- **What a mode shows of it:** the screen owns the modes' state (`Modes`,
+  `hud/modes.rs`), and `Hud::step` alone changes it: at `root.reset`, at each of
+  the modes' calls, when the texts came, and at each frame of the movie before
+  the parts' own `frame`. What a step changed comes to the part in
+  `Hud::draw_mode`, one arm a `modes::Part`, where
+  `Unwritten::X.take(modes.bar())` stands now. A part puts its own line there,
+  `self.bar.draw(scene, &self.frame, &self.modes)?`, and reads what it shows from
+  `mode()`, `bar()`, `times()`, `forced()`, `notice()`, `said()` and `black(now)`.
+  `Part::All`, another match or another mode, calls every arm. A part whose times
+  run reads the state again in its `frame(scene, &self.modes)`: a step names it
+  only when the state changed. In `hud/tests.rs` its stub then goes out of the
+  lists of who is told what.
+- **What a mode's hold leaves of it:** `Hud::change` is the one way the interface
+  changes (the key, Tab, the kits, the chat, a mode's word, a new match). The bar
+  asks `interface().bar()` there and the chat `interface().holds_chat()`, in the
+  place of `Unwritten::HeldParts`.
+- **What it asks of the game** is a `Request` (`hud/request.rs`). They end at
+  `Unwritten::Requests` until a screen can ask. Freeze Tag's sound waits there.
+- **Values two parts have in common:** `hud/ids.rs` (places, teams, kits, items,
+  cells), `hud/read.rs` (every reader of the game's values) and `maps::Spot`, for
+  the modes too. `modes/values.rs` has only what no other part has: goals, sets
+  of places, counts and times.
 - **What the frame gives:** `metrics()` (the screen, the HUD's unit),
   `texts()`, `interface()` (typing, the kits, a mode's hold),
   `reflow(scene)` after a change of its box that must move it, `hang(scene,
@@ -729,8 +754,10 @@ missing.
   it is written.
 - **What `tests/hud_frame.rs` already holds:** where every slot hangs
   (`every_part_hangs_where_the_movie_hung_it`) and when it shows
-  (`the_player_sees_the_parts_the_movie_showed`), read off the live movie at
-  each size and in each state, for the unwritten parts too.
+  (`the_player_sees_the_parts_the_movie_showed`,
+  `a_forced_interface_shows_the_parts_the_movie_kept`), read off the live movie
+  at each size, in each state and in each game type, for the unwritten parts
+  too.
 
 ## Typed state that exists
 
@@ -792,7 +819,8 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
 1. **HC1, the messages.** Written: `client-ui/src/native/hud/message.rs` and
    each part's file, 65 calls and the three fields, with unit tests of every
    call, every field of every row and every kind of refusal. The modes' 25 calls
-   are HM1's and join at one marked place. Not the chat's binding: it is no call.
+   are HM1's, the last parser of the router. Not the chat's binding: it is no
+   call.
    Planned as 1,200 / 900. One closed enum for the 94 calls, the
    modes' as one nested enum that HM1 fills, with typed ids (place, part, cell,
    kit, item, tab, channel) and unit tests on the shapes above. Depends on
@@ -809,17 +837,21 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
    they are open, the Tab list's and the kits', through the opening, eleven
    resizes, the numbers, the resync mark, the hide key and a match's start; the
    places of 15 slots at five sizes; what shows in every
-   state of the key, Tab, the kits and typing. The forced interface's states were
-   equal too, with its call parsed for the run only: two tests wait, ignored, for
-   the modes' messages. Six breaks were each caught. Not proven: anything in a
-   game. Planned as 1,300 / 700. The opening, the layers in their order,
-   the scale, the anchors, one function from the interface's state to what
-   shows, `reset`, the texts, the corner shades, the fps line and the resync
-   mark. Depends on HC1, layout, the size event, the queries, the set fields.
-   Compare: opening, resizes, the hide key, `set_game_stats`; region 0, 0,
-   1920, 60 and the four corners with nothing else shown. Could go wrong: a
-   part's box counts hidden children and children off its picture; the fps
-   line is in screen pixels while its parent is scaled.
+   state of the key, Tab, the kits and typing. Six breaks were each caught.
+   With the modes joined: 612 more frames equal at the three corners the frame
+   draws in, over 17 matches' starts a size (Blackout, Faction Wars, and each
+   game type after a hidden or a forced interface), and what shows in every one
+   of those states in all nine game types. Four breaks of the join, two effects
+   sent wrong and two events not fed, were each caught, the lost hold by the
+   pictures and the rest by `hud/tests.rs`. Not proven: anything in a game.
+   Planned as 1,300 / 700. The opening, the layers in their order, the scale,
+   the anchors, one function from the interface's state to what shows, `reset`,
+   the texts, the corner shades, the fps line and the resync mark. Depends on
+   HC1, layout, the size event, the queries, the set fields. Compare: opening,
+   resizes, the hide key, `set_game_stats`; region 0, 0, 1920, 60 and the four
+   corners with nothing else shown. Could go wrong: a part's box counts hidden
+   children and children off its picture; the fps line is in screen pixels
+   while its parent is scaled.
 3. **HC3, body, stamina, hits, ammunition.** 1,050 / 750. Depends on HC2, the
    tween, a colour with alpha, clip playback. Compare: each part of the body
    over its range, hits while turning, three ammunition kinds switched in the

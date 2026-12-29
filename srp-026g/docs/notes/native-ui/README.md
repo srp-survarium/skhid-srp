@@ -6,7 +6,7 @@ controls they need, and the work cut into packages with their order.
 
 | Note | Covers | Packages |
 | --- | --- | ---: |
-| [small-movies](small-movies.md) | cursor, debug_animations, login_menu | 6 |
+| [small-movies](small-movies.md) | cursor, login_menu; debug_animations, dropped | 5 |
 | [replay-player](replay-player.md) | replay_player | 4 |
 | [main-menu](main-menu.md) | the Esc menu and every settings page | 15 |
 | [hud-core](hud-core.md) | hud, all but the modes; every call into the hud | 13 |

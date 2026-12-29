@@ -117,7 +117,7 @@ So about 60 % is other people's libraries, and one of those is 40 % of the whole
 | Ragdolls | Our own solver, live |
 | World format | Parsed whole by `world-frame` and `srp-validate` |
 | Networking T1 to T3 | **Not on main.** Snapshot commit `50defd1f46`, a later subset on `feat/direct-paths-exe`; both local, not pushed |
-| Native interface | `feat/scaleform-rust` (not on main): the game runs without Scaleform and without scripts. The player markers and the login are typed screens; six movies run their scripts converted line by line to Rust, the HUD with its screen in work beside them (`docs/notes/native-ui.md`) |
+| Native interface | `feat/scaleform-rust` (not on main): the game runs without Scaleform and without scripts. The player markers and the login are typed screens; five movies run their scripts converted line by line to Rust, the HUD with its screen in work beside them (`docs/notes/native-ui.md`) |
 | Shader source | `feat/shader-sources`: 14,505 of 14,745 stock programs rebuild byte for byte |
 
 ## Physics
@@ -221,10 +221,10 @@ world it rolls back is then a Rust value. T8 covers login and lobby.
 ### 4. The interface
 
 In the order of `docs/notes/native-ui.md` on `feat/scaleform-rust`: player markers and login
-(screens, 2026-12-29), then debug animations, replay player, main menu, HUD, lobby last. It depends on
+(screens, 2026-12-29), then replay player, main menu, HUD, lobby last. It depends on
 nothing above and removes the largest single piece of native code.
 
-The scripts no longer run, but six movies are their scripts converted line by line to Rust: that
+The scripts no longer run, but five movies are their scripts converted line by line to Rust: that
 code is a bridge like the script player before it, not the port. A movie is done when it has a
 screen and its converted panels are deleted.
 
@@ -335,6 +335,7 @@ until its simulation passes the same replays.
 | 2026-12-29 | The interface keeps its familiar look; how it works is made new | owner |
 | 2026-12-29 | A movie's screen takes only the calls the executable and our patches make. A function of the old movie that nothing calls is not ported | mine |
 | 2026-12-29 | A screen is proven against its converted panels frame by frame before they are deleted. Against Scaleform it is proven in the game, separately | mine |
+| 2026-12-29 | `debug_animations`, the tables of `-net_stats`, gets no screen and its panels are deleted. The one function that shows them needs 5.7 MiB of stack on a thread that has 2 MiB, so the game dies before a table is drawn ([evidence](notes/native-ui/small-movies.md#debug_animations)) | mine |
 
 ## Open decisions
 

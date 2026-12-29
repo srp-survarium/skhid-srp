@@ -30,7 +30,7 @@ released. No release is authorized by this plan.
   heap, loader and D3D renderer on a matching installation. `compare`
   samples both composites on the same scene. An ordinary launch is
   unchanged. Host tests exercise the published movies, the x86 DLL probe
-  in Wine creates all eight movie types, and Unicorn exercises the linked
+  in Wine creates every movie with a Rust view, and Unicorn exercises the linked
   game hooks. The [work log](RUST-CLIENT-WORK.md) records what ran on
   revisions 111 and 116 and what did not. Pixels and timing still differ
   from Scaleform. The default path awaits evidence for multi-user play,

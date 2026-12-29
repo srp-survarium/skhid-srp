@@ -9,7 +9,7 @@ art in the mounted movies. Nothing was run: no game, no test, no build.
 | Movie | Calls in | Calls out | ActionScript, own / all | Converted panels | What is left to do |
 | --- | ---: | ---: | ---: | ---: | --- |
 | cursor | 1 | 0 | 76 / 76 | 119 | delete the panels, no screen is needed |
-| debug_animations | 5 | 0 | 796 / 6,831 | 2,752 | one table, or drop the movie (a decision) |
+| debug_animations | 5 | 0 | 796 / 6,831 | 0 | nothing: dropped, the game cannot show it |
 | login_menu | 8 | 6 | 2,429 / 11,121 | deleted | nothing: [its screen](../native-ui.md#login) |
 
 "Own" leaves out the CLIK, Scaleform and GreenSock classes in the movie's
@@ -103,165 +103,70 @@ fallback to the original renderer, which an exclusive start does not have.
 
 # debug_animations
 
-**Whether a player ever sees it: no.** Despite its name the movie draws the
-network statistics tables.
+**Dropped, 2026-12-29: no screen, no panels.** Despite its name the movie
+draws the network statistics tables of `-net_stats`, and the game as we ship
+it dies before it shows one. Read in the executable; not run in a game.
 
-- The one place that mounts it is `game::on_base_resources_created` (0x1EB00C),
-  behind the byte game+5870h. The constructor sets that byte only when
-  `-net_stats` is on the command line (0x1E9B84, key 0xA9CE04). Without it the
-  movie is never read and never created.
-- With it the game asks for 22 instances at once (count 16h at 0x1EB01C) and
-  gives them to eleven tables (0x1EB3C0, game+5364h to +538Ch).
-- `network_client::draw_match_stats` (0x27F780) fills and shows them, called by
-  `game::tick` (0x1EC94C) for every network client, in the lobby too. Its stack
-  frame is 5.8 MiB. Patch 128 gives the logic thread 2 MiB, so the option is
-  read to crash the game at the first tick with a network client, before a
-  table shows ([client_patch.md](../client_patch.md) 3.77). Not run.
-- Nothing we ship passes the option.
+## Why no player can see it
 
-| Table (`survarium::network_stats_*`) | Instances | `setShift` of each |
-| --- | ---: | --- |
-| `seconds` | 2 | (20, 0) (20, 20) |
-| `orders_channel` | 1 | (1280, 665) |
-| `packets` | 2 | (20, 65) (20, 85) |
-| `packets_sequence` | 1 | (652, 0) |
-| `ports` | 1 | (652, 63) |
-| `match_received_messages` | 3 | (20, 626) (20, 646) (20, 666) |
-| `match_rejected_messages` | 2 | (1240, 866) (1240, 886) |
-| `match_sent_messages` | 3 | (20, 258) (20, 278) (20, 298) |
-| `lobby_received_messages` | 3 | (20, 0) (20, 20) (20, 40) |
-| `lobby_sent_messages` | 3 | (20, 0) (20, 20) (20, 40) |
-| `lobby_torrent` | 1 | (20, 60) |
+1. **Only `-net_stats` makes the tables.** `game::on_base_resources_created`
+   asks for the movie, 22 instances at once (0x1EB00C), behind the byte
+   game+5870h. Its one writer is the constructor (0x1E9B84), from the
+   command-line key `net_stats` (0xA9CBE0). The answer (0x1EB3C0) makes the
+   eleven tables (game+5364h to +538Ch), hidden. Nothing we ship passes the
+   option, and no patch of ours touches the byte or the tables.
+2. **Only one function shows them.** A movie reaches the picture through
+   `renderer::show_movie` (0x1F9F0), called by `base_game_scene::show_movie`
+   (0x23DC00) alone. The tables call that in nine functions of their own (first
+   0x20BE50, last 0x215F20) and at two places inline. All of it is called by, or
+   inside, `network_client::draw_match_stats` (0x27F780), and nothing holds a
+   pointer to any of the nine. The console variables `net_stats_*` choose among
+   the tables; a change of one can only hide.
+3. **That function cannot start.** Its first act is `_chkstk` for 5AB554h bytes
+   (0x27F786), 5,944,660, touching every page on the way down. Its one caller is
+   `game::tick` (0x1EC94C, a virtual call; the address stands only in
+   `network_client`'s vtable, 0x9FFB80) on the thread `logic` (spawned at
+   0x19F8D). `threading::spawn` gave every thread 8 MiB; since
+   [patch 128](../client_patch.md) `thread_stack_size`
+   (`thread_stacks_026g.asm`) gives the named ones 2 MiB, 2,097,152. No other
+   thread of the game has more: the pool's have 1 MiB, the main one the
+   executable's 1 MiB. So the first tick with a network client and `-net_stats`
+   ends in a stack overflow, before the function reads a table or tests a mode.
+4. **A replay shows none either.** Its client (`replay_network_client`, vtable
+   0x9FF344) has an empty function in that slot (+6Ch, 0x75AF0, `ret 4`). A
+   replay started with `-net_stats` plays on with all its tables hidden.
 
-A table of two or three instances uses the first ones for the headings over
-groups of columns, and the last for the columns and rows.
+## What happens now
 
-## Calls in
+`Movie` has no value for this file, so `Movie::from_path` gives none and the
+host's `create` (`src/ffi/native.rs`), the one place a movie of its own is made,
+refuses it with one line in the trace: "Movie refused, it has no Rust view".
+What the game's side does with a refusal is unchanged
+(`create` in `client-patches/rust/patches/src/vostok/rust_ui.rs`):
 
-All from the stock executable. When a table is made, each of its instances gets
-the shift and the offsets (`packets_sequence` and `ports` send the offsets
-first), then the columns, then an empty `setData`. After that only `setData`.
+| `SKHID_RUST_UI` | With `-net_stats` |
+| --- | --- |
+| unset | no host. Scaleform loads the movie, and the game overflows as above |
+| `standalone`, and the modes that draw over Scaleform | the original factory keeps the movie, then the same |
+| `exclusive` | `exclusive::cannot_load`: the message "Rust UI could not open a required movie", then exit code 1, while the game starts |
 
-| Path | Arguments | Sent by | Effect |
-| --- | --- | --- | --- |
-| `root.setShift` | x: uint, y: uint | the eleven tables, 22 sites (first 0x1F5AE8, last 0x2162A8) | the table's top left corner |
-| `horizontal_offset` (a set, no `root.`) | 1: uint | `packets_sequence` alone, 0x20F0BB | meant as the space between rows |
-| `vertical_offset` (a set, no `root.`) | 1: uint | 9 sites (first 0x1F5BA6) | meant as the space between columns |
-| `root.setProps` | `[{width: uint, name: String, textAlign: uint}]` | 8 sites (first 0x1F5FFA) | the columns and their headings |
-| `root.setData` | `[[cell]]`, a row per line, a cell per column | 23 sites (first 0x1F603C) | the rows |
+The last row is the one change: a replay with `-net_stats` under an exclusive
+start, which played with hidden tables, now ends there too. Without the option
+the file is never asked for and nothing differs.
 
-`textAlign`: 0 left, 1 centred, anything else right. A cell is one of two
-closed shapes, and no other field name of a cell is in the executable:
+## What went
 
-| Cell | Fields the game sends | Built at |
-| --- | --- | --- |
-| Text | `text`: String, `txColor`: uint, `textAlign`: uint | 0x1F56E0 |
-| Colour | `text`: " ", `backgroundAlpha`: 0.25, `progressAlpha`: 0.5, `cur`: 1, `pgColor`: uint | 0x20F8E0, `packets_sequence` only |
+- 2,760 lines of converted panels, their 54 registrations and `tooltip::DEBUG`
+  with its placement above the pointer. No class of `panels/src/common` was this
+  movie's alone.
+- `StageScaleMode` in the view, which only this movie named.
+- Its fixture test and its arm of `mounted_movies`, both about functions or
+  fields the game never sends, and its place in the D3D11 probe.
 
-The two offsets need care:
-
-- The movie spells its setter `vertival_offset`, so `vertical_offset` never
-  reaches it. `horizontal_offset` exists.
-- Neither path starts with `root.`. Whether the stock player resolves such a
-  path was not established.
-- The Rust host refuses it as `Error::Path` (`ControlPath::parse`), and
-  `refused` in `src/screen.rs` lets only `Error::Rejected` pass. So the first
-  such set stops the view, for panels and for a screen alike.
-
-In the old movie, never called:
-
-- `getHeight`, `setOffset` (only from inside), the `vertival_offset` setter.
-- `Row.addElement`, `DListItemRenderer.updateText`,
-  `DListItemRenderer.configUI`.
-
-## Calls out
-
-None.
-
-## Parts
-
-**The table.** Columns side by side, a heading over each, cells below.
-
-- ActionScript: `debug_animations_fla/MainTimeline.as` 58-252,
-  `survarium/debug/Row.as` (112 lines, a column),
-  `survarium/debug/DListItemRenderer.as` (209 lines, a cell),
-  `survarium/constants/TextAlign.as`, `Rower.as`, `DebugItem1.as`.
-- Converted: `panels/src/debug_animations/debug_animations_fla.rs` 3-305,
-  `debug.rs` 3-278 (cell) and 280-392 (column), `constants.rs` 3-24.
-- Fed by all five calls. Makes none.
-- Art: `DebugItem1`: `_txback`, `_back` and `_progress` (each 128 x 24 at 0.833
-  of its height, alpha 0.5; the last two hold a `body` that takes the colour)
-  and `textField` (13 px, white, no wrap). `Rower` is an empty sprite. Both
-  names are the art's only live ones.
-- Geometry: a heading at y + 5, the first cell at y + 25, rows 22 apart,
-  columns 2 apart, a heading 2 in from its column. A cell's text field is its
-  column's width less 2.
-- Dead in it: the ten columns `frame1` makes before the game's own, `names`
-  (the game names every column), a partly filled bar (`cur` is always 1 and
-  `tot` never sent), `bgColor`.
-- Also dead: `DebugScrollingList` and `InventoryToggleButton`, exported but
-  never placed or made, and with them every CLIK class in the folder (6,035
-  lines): `controls_controls.rs` (1,435 lines), `controls_managers.rs` (224),
-  `controls_utils.rs` (66) and `symbols.rs` 13-296.
-
-What the converted panels already do otherwise: the ActionScript adds a cell to
-every column at each `setProps`; the panels keep two placeholder rows instead
-(`debug_animations_fla.rs` 263-265). Both are gone after the first `setData`.
-
-A text cell comes without `backgroundAlpha`. The panels turn the missing value
-into alpha 0, so no ground shows behind the text. The stock player was not
-checked.
-
-## Controls
-
-| Need | Uses | Behaviour relied on |
-| --- | ---: | --- |
-| Label made in code | a heading per column | the `tahoma` font, white, aligned left, centre or right in a set width, a dark shadow (distance 0, blur 4, strength 1.5) |
-| Label of the art | a cell each | text, colour, alignment, a set width |
-| Tinted, stretched clip | up to 3 a cell | width set on its own, alpha, one solid colour |
-| Rows | 1 | their number follows the data; no scrolling |
-
-No button, list, scroll bar, focus, keyboard, pointer or tween is live.
-`Scene` lacks today: a label made in code, left and right alignment, a width on
-its own, and a drop shadow.
-
-## Typed state that exists
-
-Nothing in `client-ui/model`.
-
-## Tests that exist
-
-- `tests/movies.rs`, `animation_table_rebinds_headers_and_replaces_data`:
-  columns 2, 1, 1, 2, text and bar cells, a row too long refused, rows to zero
-  and back. Usable as a script, but its cells carry `backgroundAlpha`, `tot`
-  and `bgColor`, which the game never sends.
-- `tests/movies.rs`, `mounted_movies`: the `Movie::DebugAnimations` arm calls
-  `root.setOffset`, which the game never does. It goes with the panels.
-
-## Work packages
-
-**small-debug: the statistics table, or no table.** A decision comes first.
-
-- Write it: `src/native/debug_animations.rs`, about 350 lines of Rust from
-  about 600 of ActionScript. Messages: `Shift(x, y)`, `Columns(Vec<Column>)`,
-  `Rows(Vec<Vec<Cell>>)` with `Cell::Text` and `Cell::Colour`, and the offsets.
-- Drop it: no screen, and `Movie::DebugAnimations` leaves the table of movies.
-  Then `-net_stats` under an exclusive start ends with the host's refusal
-  instead of a crash. This costs a few lines and loses nothing a player can
-  reach.
-- Either way 2,752 lines of panels go, and `tooltip::DEBUG`
-  (`panels/src/tooltip.rs`), which nothing else uses. No class of
-  `panels/src/common` belongs to this movie alone.
-- Depends on: a label made in code with alignment and shadow (shared with
-  small-login-form). No control.
-- Compare: one instance, whole picture, 1280 x 720 and 1920 x 1080. Calls:
-  `setShift` (20, 65), `setProps` with 2, then 15 columns of all three
-  alignments, `setData` empty, 8 rows of text cells, 2 rows of colour cells,
-  fewer rows, more rows. Leave the two offsets out: they stop the panels.
-- Could go wrong: the column positions of the old movie depend on a column
-  having a width at the moment of `setProps` (`if(column.width)`), which holds
-  only because the placeholder cells are still there. The order of the calls
-  above keeps to that.
+The ActionScript stays in `flash/debug_animations`: it is the source of a file
+the game still mounts under Scaleform. If the tables are ever wanted, they are
+drawn anew from the numbers `draw_match_stats` collects, after its frame is made
+to fit its thread.
 
 # login_menu
 

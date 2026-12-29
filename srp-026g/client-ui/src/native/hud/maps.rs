@@ -21,6 +21,15 @@ pub(super) struct Spot {
     pub y: f64,
 }
 
+impl Spot {
+    pub fn parse(x: &Value, y: &Value) -> Reply<Self> {
+        Ok(Self {
+            x: number(x)?,
+            y: number(y)?,
+        })
+    }
+}
+
 /// The player whose view it is.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) struct Own {
@@ -111,10 +120,7 @@ impl Message {
             "update_local_player" => {
                 let [x, y, turn, team] = exactly(args)?;
                 Ok(Self::Own(Own {
-                    at: Spot {
-                        x: number(x)?,
-                        y: number(y)?,
-                    },
+                    at: Spot::parse(x, y)?,
                     turn: number(turn)?,
                     team: Team::parse(team)?,
                 }))
@@ -126,10 +132,7 @@ impl Message {
                     Ok(Player {
                         place: Place::parse(row.get("player_id")?)?,
                         team: Team::parse(row.get("team")?)?,
-                        at: Spot {
-                            x: number(row.get("player_pos_x")?)?,
-                            y: number(row.get("player_pos_y")?)?,
-                        },
+                        at: Spot::parse(row.get("player_pos_x")?, row.get("player_pos_y")?)?,
                         turn: number(row.get("player_rotation_in_rad")?)?,
                         own: flag(row.get("is_local_player")?)?,
                         carrying: flag(row.get("is_carrying_item")?)?,
@@ -145,10 +148,7 @@ impl Message {
                     Ok(Object {
                         id: uint(row.get("id")?)?,
                         mark: Mark::parse(row.get("type")?)?,
-                        at: Spot {
-                            x: number(row.get("pos_x")?)?,
-                            y: number(row.get("pos_y")?)?,
-                        },
+                        at: Spot::parse(row.get("pos_x")?, row.get("pos_y")?)?,
                     })
                 })
                 .map(Self::Objects)

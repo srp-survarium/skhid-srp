@@ -253,7 +253,6 @@ const NATIVE: &[Name] = &[
     "BlendMode",
     "PixelSnapping",
     "GradientType",
-    "StageScaleMode",
     "StageAlign",
     "ApplicationDomain",
     "ExternalInterface",

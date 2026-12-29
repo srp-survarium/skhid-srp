@@ -9,12 +9,13 @@ mod slots;
 mod texts;
 
 pub(super) use interface::{Bar, Forced, Interface, Look};
-pub(super) use layout::{Align, Hang, Metrics};
+pub(super) use layout::{Hang, Metrics};
 pub(super) use slots::{Layer, Slot};
 pub(super) use texts::Texts;
 
 use super::read::{Row, bit, exactly, flag, list, text, uint};
 use crate::Value;
+pub(super) use crate::native::layout::Align;
 use crate::ui::{Item, Scene};
 use ui_model::{Fault, Reply};
 

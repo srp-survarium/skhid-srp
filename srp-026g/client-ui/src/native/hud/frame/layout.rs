@@ -1,5 +1,6 @@
 //! Where things are on a screen of a given size.
 #![forbid(unsafe_code)]
+use crate::native::layout::{Align, Fit, Room, Size};
 
 /// The screen, and the HUD's own unit on it: a pixel at 1920 x 1080.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -8,50 +9,29 @@ pub(in crate::native::hud) struct Metrics {
     pub screen: (f64, f64),
     /// Pixels a HUD unit.
     pub scale: f64,
+    units: Size,
 }
 
 impl Metrics {
-    /// Wider screens than this keep the height's scale.
-    const WIDEST: f64 = 1.85;
-
     pub fn of((width, height): (u32, u32)) -> Self {
         let screen = (f64::from(width), f64::from(height));
-        let scale = if screen.0 / screen.1 < Self::WIDEST {
-            screen.0 / 1920.
-        } else {
-            screen.1 / 1080.
-        };
-        Self { screen, scale }
+        let room = Room::new(Fit::Screen, screen.into());
+        Self {
+            screen,
+            scale: room.scale,
+            units: room.size,
+        }
     }
 
     /// The screen in HUD units.
     pub fn units(self) -> (f64, f64) {
-        (self.screen.0 / self.scale, self.screen.1 / self.scale)
+        (self.units.width, self.units.height)
     }
 
     /// The same cut to whole units, as some of the movie's places are.
     pub fn whole_units(self) -> (f64, f64) {
         let (width, height) = self.units();
         (width.trunc(), height.trunc())
-    }
-}
-
-/// Along one axis: from the start, the middle or the end of the room, and
-/// so many units further right or down.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub(in crate::native::hud) enum Align {
-    Start(f64),
-    Centre(f64),
-    End(f64),
-}
-
-impl Align {
-    fn place(self, room: f64, size: f64) -> f64 {
-        match self {
-            Self::Start(offset) => offset,
-            Self::Centre(offset) => room / 2. - size / 2. + offset,
-            Self::End(offset) => room - size + offset,
-        }
     }
 }
 
@@ -113,22 +93,6 @@ impl Hang {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_wide_screen_keeps_the_heights_scale() {
-        for (size, scale, units) in [
-            ((1920, 1080), 1., (1920., 1080.)),
-            ((1280, 720), 2. / 3., (1920., 1080.)),
-            ((1024, 768), 1024. / 1920., (1920., 1440.)),
-            ((2560, 1080), 1., (2560., 1080.)),
-            ((3840, 2160), 2., (1920., 1080.)),
-        ] {
-            let metrics = Metrics::of(size);
-            assert_eq!(metrics.scale, scale, "{size:?}");
-            let (width, height) = metrics.units();
-            assert!((width - units.0).abs() < 1e-9 && (height - units.1).abs() < 1e-9);
-        }
-    }
 
     #[test]
     fn a_box_hangs_from_the_edge_it_names() {

@@ -11,7 +11,6 @@ use ui_model::{Member::*, Value::*, *};
 
 mod common;
 mod cursor;
-mod debug_animations;
 mod hud;
 mod lobby_menu;
 mod main_menu;
@@ -24,63 +23,6 @@ pub use main_menu::VIDEO_EFFECTS;
 pub static CURSOR: &[Panel] = &[
     cursor::cursor_fla::main_timeline::MAIN_TIMELINE,
     cursor::symbols::mouse_symbol::MOUSE_SYMBOL,
-];
-
-pub static DEBUG_ANIMATIONS: &[Panel] = &[
-    common::controls_constants::constrain_mode::CONSTRAIN_MODE,
-    common::controls_constants::focus_mode::FOCUS_MODE,
-    common::controls_constants::input_value::INPUT_VALUE,
-    common::controls_constants::invalidation_type::INVALIDATION_TYPE,
-    common::controls_constants::navigation_code::NAVIGATION_CODE,
-    common::controls_constants::scroll_bar_direction::SCROLL_BAR_DIRECTION,
-    common::controls_constants::wrapping_mode::WRAPPING_MODE,
-    common::controls_controls::button_group::BUTTON_GROUP,
-    common::controls_controls::core_list::CORE_LIST,
-    common::controls_controls::scroll_indicator::SCROLL_INDICATOR,
-    common::controls_controls::scrolling_list::SCROLLING_LIST,
-    common::controls_core::clik::CLIK,
-    common::controls_core::ui_component::UI_COMPONENT,
-    common::controls_data::data_provider::DATA_PROVIDER,
-    common::controls_data::list_data::LIST_DATA,
-    common::controls_events::button_event::BUTTON_EVENT,
-    common::controls_events::component_event::COMPONENT_EVENT,
-    common::controls_events::drag_event::DRAG_EVENT,
-    common::controls_events::focus_handler_event::FOCUS_HANDLER_EVENT,
-    common::controls_events::input_event::INPUT_EVENT,
-    common::controls_events::list_event::LIST_EVENT,
-    common::controls_events::resize_event::RESIZE_EVENT,
-    common::controls_interfaces::IUI_COMPONENT,
-    common::controls_interfaces::I_DATA_PROVIDER,
-    common::controls_interfaces::I_DRAG_SLOT,
-    common::controls_interfaces::I_LIST_ITEM_RENDERER,
-    common::controls_interfaces::I_SCROLL_BAR,
-    common::controls_interfaces::I_TIP_RENDERER,
-    common::controls_interfaces::I_TOOL_TIP,
-    common::controls_layout::layout_data::LAYOUT_DATA,
-    common::controls_managers::focus_handler::FOCUS_HANDLER,
-    common::controls_managers::input_delegate::INPUT_DELEGATE,
-    common::controls_managers::pop_up_manager::POP_UP_MANAGER,
-    common::controls_ui::input_details::INPUT_DETAILS,
-    common::controls_utils::constrained_element::CONSTRAINED_ELEMENT,
-    common::controls_utils::constraints::CONSTRAINTS,
-    common::controls_utils::padding::PADDING,
-    common::input::extensions::EXTENSIONS,
-    common::input::focus_event_ex::FOCUS_EVENT_EX,
-    common::input::focus_manager::FOCUS_MANAGER,
-    common::input::keyboard_event_ex::KEYBOARD_EVENT_EX,
-    common::input::mouse_event_ex::MOUSE_EVENT_EX,
-    debug_animations::constants::text_align::TEXT_ALIGN,
-    debug_animations::controls_controls::button::BUTTON,
-    tooltip::DEBUG,
-    debug_animations::controls_managers::drag_manager::DRAG_MANAGER,
-    debug_animations::controls_utils::weak_ref_dictionary::WEAK_REF_DICTIONARY,
-    debug_animations::debug::d_list_item_renderer::D_LIST_ITEM_RENDERER,
-    debug_animations::debug::row::ROW,
-    debug_animations::debug_animations_fla::main_timeline::MAIN_TIMELINE,
-    debug_animations::symbols::DEBUG_ITEM1,
-    debug_animations::symbols::ROWER,
-    debug_animations::symbols::debug_scrolling_list::DEBUG_SCROLLING_LIST,
-    debug_animations::symbols::inventory_toggle_button::INVENTORY_TOGGLE_BUTTON,
 ];
 
 pub static HUD: &[Panel] = &[

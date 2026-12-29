@@ -2923,13 +2923,6 @@ fn mounted_movies() {
                 replay_transport(&mut stage, &sink);
                 replay_markers(&mut stage);
             }
-            Movie::DebugAnimations => {
-                stage
-                    .invoke("root.setOffset", vec![30u32.into(), 16u32.into()])
-                    .unwrap();
-                assert_eq!(stage.get("root._ofsetX").unwrap(), Value::Number(30.));
-                assert_eq!(stage.get("root._ofsetY").unwrap(), Value::Number(16.));
-            }
             Movie::LobbyMenu => {
                 assert_eq!(
                     stage.invoke("root.set_fps", vec![60u32.into()]).unwrap(),
@@ -4452,113 +4445,6 @@ fn populated_player_icons() {
         assert!(stage.invoke(call, args).is_err(), "{call}");
     }
     assert!(stage.get("root.iconControl").is_err());
-}
-
-#[test]
-fn animation_table_rebinds_headers_and_replaces_data() {
-    let kind = Movie::DebugAnimations;
-    let movies = support::live_movies(&[kind]);
-    let mut stage = Stage::open(
-        kind,
-        &movies[&kind],
-        Viewport::new(1280, 720).unwrap(),
-        Sink::default(),
-    )
-    .unwrap();
-    tick(&mut stage);
-    let columns = |stage: &mut Stage, n: usize| {
-        let headers = ["Name", "Weight"]
-            .into_iter()
-            .take(n)
-            .map(|name| {
-                Value::Object(
-                    [
-                        ("width".into(), 120u32.into()),
-                        ("name".into(), name.into()),
-                    ]
-                    .into(),
-                )
-            })
-            .collect();
-        stage
-            .invoke("root.setProps", vec![Value::List(headers)])
-            .unwrap();
-    };
-    for n in [2, 1, 1, 2] {
-        columns(&mut stage, n);
-        assert_eq!(
-            stage.get("root.content.numChildren").unwrap(),
-            Value::Number((n * 2) as f64)
-        );
-    }
-    let label = |s: &str| {
-        Value::Object(
-            [
-                ("text".into(), s.into()),
-                ("textAlign".into(), 0u32.into()),
-                ("txColor".into(), 0xffffffu32.into()),
-                ("backgroundAlpha".into(), 0.5.into()),
-            ]
-            .into(),
-        )
-    };
-    let progress = Value::Object(
-        [
-            ("text".into(), "25%".into()),
-            ("cur".into(), 1u32.into()),
-            ("tot".into(), 4u32.into()),
-            ("pgColor".into(), 0xeeeeeeu32.into()),
-            ("bgColor".into(), 0x222222u32.into()),
-            ("progressAlpha".into(), 1.0.into()),
-            ("backgroundAlpha".into(), 0.5.into()),
-        ]
-        .into(),
-    );
-    let table = |stage: &mut Stage, rows: Vec<Value>| {
-        stage
-            .invoke("root.setData", vec![Value::List(rows)])
-            .unwrap();
-        tick(stage);
-    };
-    let cell = |stage: &mut Stage, field: &str| {
-        stage
-            .get(&format!("root.columns.1.elements.0.{field}"))
-            .unwrap()
-    };
-    table(
-        &mut stage,
-        vec![
-            Value::List(vec![label("Walk"), progress]),
-            Value::List(vec![label("Stop"), label("Idle")]),
-        ],
-    );
-    assert_eq!(cell(&mut stage, "textField.text"), Value::from("25%"));
-    assert_eq!(cell(&mut stage, "_progress.visible"), Value::Bool(true));
-    let invalid = Value::List(vec![Value::List(vec![Value::Null; 3])]);
-    assert!(stage.invoke("root.setData", vec![invalid]).is_err());
-    assert_eq!(
-        stage.get("root.columns.0.numChildren").unwrap(),
-        Value::Number(2.)
-    );
-    table(
-        &mut stage,
-        vec![Value::List(vec![label("Run"), label("Fast")])],
-    );
-    assert_eq!(cell(&mut stage, "_progress.visible"), Value::Bool(false));
-    assert_eq!(cell(&mut stage, "textField.text"), Value::from("Fast"));
-    for _ in 0..2 {
-        table(&mut stage, vec![]);
-        assert_eq!(
-            stage.get("root.columns.0.numChildren").unwrap(),
-            Value::Number(0.)
-        );
-    }
-    table(
-        &mut stage,
-        vec![Value::List(vec![label("Walk"), label("Slow")])],
-    );
-    assert_eq!(cell(&mut stage, "textField.text"), Value::from("Slow"));
-    assert_eq!(skhid_ui::unhandled_errors(), 0);
 }
 
 // Exercise the real path from the equipped item through the sandbox,

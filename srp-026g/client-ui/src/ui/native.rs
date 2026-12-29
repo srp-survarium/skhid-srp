@@ -3,10 +3,8 @@
 use super::*;
 pub use display::scene::NodeView;
 pub(crate) use display::scene::{
-    Canvas, Clip, Item, Label, Moment, Pen, Point, Scene, Symbol, Tint, TweenStart,
+    Canvas, Clip, Item, Label, Moment, Pen, Point, Scene, Section, Symbol, Then, Tint, TweenStart,
 };
-#[allow(unused_imports, reason = "for the screens in work")]
-pub(crate) use display::scene::{Section, Then};
 pub(crate) use input::{Act, Input, Stroke, Touch};
 pub(crate) use text::{Edited, Face, Height, Lines, Selection};
 
@@ -127,7 +125,6 @@ pub(super) fn program(movie: Movie) -> Program {
         Movie::LobbyMenu => Panels(ui_panels::LOBBY_MENU),
         Movie::LoginMenu => Program::Screen(crate::native::login_menu::open),
         Movie::MainMenu => Panels(ui_panels::MAIN_MENU),
-        Movie::DebugAnimations => Panels(ui_panels::DEBUG_ANIMATIONS),
         Movie::ReplayPlayer => Panels(ui_panels::REPLAY_PLAYER),
     }
 }

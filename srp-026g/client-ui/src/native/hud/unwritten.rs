@@ -4,6 +4,7 @@
 //! the movie's program in `ui/native.rs`.
 #![forbid(unsafe_code)]
 use super::frame::Slot;
+use std::fmt::Debug;
 use ui_model::{Fault, Reply};
 
 macro_rules! unwritten {
@@ -45,22 +46,51 @@ unwritten! {
     Readout "HC10" in Readout;
     Kits "HC11" in Kits;
     Tasks "HC12" in Tasks TaskTexts;
-    // The modes' own calls are refused until their messages join the
-    // router (`message.rs`).
+    // The modes' (`Hud::draw_mode`).
     MatchBar "HM2" in MatchBar Countdown;
     ModeRows "HM3" in Rows;
     Notices "HM4" in ModeNotice Announcement FreezeResult Black;
+    ModeMarks "HM5" in Map TabList;
+    ModeTabList "HM6" in TabList;
+    // Of the parts a mode's hold keeps, the bar shows the time alone and
+    // the chat holds its lines.
+    HeldParts "HM7" in MatchBar Chat;
+    // What the HUD asks of the game (`request.rs`): a screen cannot ask yet.
+    Requests "HM4" in;
 }
 
 impl Unwritten {
     /// The part's message, dropped.
-    pub fn take<M>(self, _message: M) -> Reply<()> {
+    pub fn take<M: Debug>(self, message: M) -> Reply<()> {
+        #[cfg(test)]
+        told::note(self, &message);
+        drop(message);
         Ok(())
     }
 
     /// A question the part would answer. No answer is made up for it.
     pub fn ask<T>(self) -> Reply<T> {
         Err(Fault::Target)
+    }
+}
+
+/// What the missing parts were told, for the tests of who is told what.
+#[cfg(test)]
+pub(super) mod told {
+    use super::*;
+    use std::cell::RefCell;
+
+    thread_local! {
+        static TOLD: RefCell<Vec<(Unwritten, String)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub fn note(part: Unwritten, message: &dyn Debug) {
+        TOLD.with_borrow_mut(|told| told.push((part, format!("{message:?}"))));
+    }
+
+    /// Everything since it was last asked.
+    pub fn take() -> Vec<(Unwritten, String)> {
+        TOLD.take()
     }
 }
 

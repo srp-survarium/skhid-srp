@@ -1,7 +1,7 @@
 //! The HUD's frame beside the converted panels: the corner shades, the fps
 //! line, the resync mark, the unit of the HUD at every size, what the
-//! hide key does, and where every part hangs. The parts themselves are
-//! compared by their own tests, over their own regions.
+//! hide key and a mode's hold do, and where every part hangs. The parts
+//! themselves are compared by their own tests, over their own regions.
 #![forbid(unsafe_code)]
 #[path = "support/compare.rs"]
 mod compare;
@@ -270,6 +270,11 @@ fn every_part_hangs_where_the_movie_hung_it() {
     }
 }
 
+/// Of the bar a forced interface keeps the match's time, a label of its own
+/// in the modes with slots.
+const MATCH_TIME: &str = "progress_indicator.match_time_2_tdm";
+const MATCH_TIME_BY_SLOTS: &str = "progress_indicator.match_time_2";
+
 /// Which slot shows, against where the movie had put the part: in its
 /// root, which hides as a whole, or over it. `true` for a part that the
 /// player's asking shows by itself.
@@ -283,12 +288,7 @@ const SHOWN: [(&str, &str, bool); 21] = [
     ("interface.task_texts", "questTaskList", true),
     ("interface.chat", "chat", false),
     ("interface.feed", "combatLog", false),
-    // Of the bar a forced interface keeps the match's time.
-    (
-        "interface.match_bar",
-        "progress_indicator.match_time_2_tdm",
-        false,
-    ),
+    ("interface.match_bar", MATCH_TIME, false),
     ("interface.rows", "huntRow", false),
     ("interface.speakers", "voiceSpeakers", false),
     ("interface.countdown", "pregameInfo", false),
@@ -302,39 +302,61 @@ const SHOWN: [(&str, &str, bool); 21] = [
     ("over.status", "gameInfo", false),
 ];
 
-/// Every state of the player's asking, under each of these holds.
-fn what_shows(holds: &[&[(&str, &[bool])]]) {
+/// The modes by the game's number.
+const GAME_TYPES: [u32; 9] = [2, 3, 4, 5, 8, 12, 13, 19, 20];
+
+/// What the game tells before the player asks.
+type Told = Vec<(&'static str, Vec<Value>)>;
+
+fn flags(call: &'static str, flags: &[bool]) -> Told {
+    vec![(call, flags.iter().map(|&flag| flag.into()).collect())]
+}
+
+fn next_match(game_type: u32) -> Told {
+    vec![("reset", vec![]), ("set_game_type", vec![game_type.into()])]
+}
+
+/// Every state of the player's asking, after each of these.
+fn what_shows(told: &[Told]) {
     let bytes = &support::live_movies(&[Movie::Hud])[&Movie::Hud];
     let size = Viewport::new(1920, 1080).unwrap();
     let mut panels = Stage::open(Movie::Hud, bytes, size, Silent).unwrap();
     let mut screen = Stage::open_in_work(Movie::Hud, bytes, size, Silent).unwrap();
-    let tell = |stage: &mut Stage, call: &str, flags: &[bool]| {
-        let args = flags.iter().map(|&flag| flag.into()).collect();
-        stage.invoke(&format!("root.{call}"), args).unwrap();
+    let tell = |stage: &mut Stage, told: Told| {
+        for (call, args) in told {
+            stage.invoke(&format!("root.{call}"), args).unwrap();
+        }
     };
-    panels
-        .invoke("root.set_game_type", vec![4u32.into()])
-        .unwrap();
-    tell(&mut panels, "show_quests_progress", &[true]);
-    for hold in holds {
+    tell(&mut panels, flags("show_quests_progress", &[true]));
+    let mut match_time = MATCH_TIME;
+    for (at, now) in told.iter().enumerate() {
+        for (call, args) in now {
+            if *call == "set_game_type" {
+                let slots = [2u32, 3].map(Value::from).contains(&args[0]);
+                match_time = if slots {
+                    MATCH_TIME_BY_SLOTS
+                } else {
+                    MATCH_TIME
+                };
+            }
+        }
         for asked in 0..8u8 {
             for stage in [&mut panels, &mut screen] {
-                for (call, flags) in *hold {
-                    tell(stage, call, flags);
-                }
-                tell(stage, "show_player_list", &[asked & 1 != 0]);
-                tell(stage, "show_profiles_selector", &[asked & 2 != 0]);
-                tell(stage, "focus_chat", &[asked & 4 != 0]);
+                tell(stage, now.clone());
+                tell(stage, flags("show_player_list", &[asked & 1 != 0]));
+                tell(stage, flags("show_profiles_selector", &[asked & 2 != 0]));
+                tell(stage, flags("focus_chat", &[asked & 4 != 0]));
             }
             let root = panels.get("root.visible").unwrap();
             for (slot, part, itself) in SHOWN {
+                let part = if part == MATCH_TIME { match_time } else { part };
                 let mut read = |field: &str| panels.get(&format!("root.{part}.{field}")).unwrap();
                 let over = read("parent.name") != "root1".into()
                     && read("parent.parent.name") == "stage".into();
                 let old =
                     (over || root == true.into()) && (!itself || read("visible") == true.into());
                 let new = screen.node(slot).unwrap().visible;
-                assert_eq!(new, old, "{slot} with {hold:?}, asked {asked:03b}");
+                assert_eq!(new, old, "{slot} at {at}, {now:?}, asked {asked:03b}");
             }
         }
     }
@@ -342,28 +364,38 @@ fn what_shows(holds: &[&[(&str, &[bool])]]) {
 
 #[test]
 fn the_player_sees_the_parts_the_movie_showed() {
-    what_shows(&[
-        &[("hide_interface", &[false])],
-        &[("hide_interface", &[true])],
-        &[("reset", &[])],
-    ]);
+    let mut told = Vec::new();
+    for game_type in GAME_TYPES {
+        told.extend([
+            next_match(game_type),
+            flags("hide_interface", &[true]),
+            flags("hide_interface", &[false]),
+            flags("hide_interface", &[true]),
+        ]);
+    }
+    told.push(flags("reset", &[]));
+    what_shows(&told);
 }
 
+/// Blackout and Faction Wars are a protective device's match.
 #[test]
-#[ignore = "force_interface_hidden is the modes' call: run this once modes::Message is in hud/message.rs"]
 fn a_forced_interface_shows_the_parts_the_movie_kept() {
-    what_shows(&[
-        &[("force_interface_hidden", &[true])],
-        &[
-            ("force_interface_hidden", &[true, true]),
-            ("hide_interface", &[false]),
-        ],
-        &[("reset", &[])],
-        &[
-            ("hide_interface", &[true]),
-            ("force_interface_hidden", &[false]),
-        ],
-    ]);
+    let mut told = Vec::new();
+    for mode in [&[true][..], &[true, true]] {
+        for after in GAME_TYPES {
+            told.extend([
+                next_match(2),
+                flags("force_interface_hidden", mode),
+                flags("hide_interface", &[false]),
+                // The next match does not say yet that it is a plain one.
+                next_match(after),
+                flags("force_interface_hidden", &[false]),
+                flags("hide_interface", &[true]),
+                flags("force_interface_hidden", &[false]),
+            ]);
+        }
+    }
+    what_shows(&told);
 }
 
 struct Silent;
@@ -384,21 +416,43 @@ fn corners(screen: (u32, u32)) -> Vec<Region> {
     ]
 }
 
-/// A mode takes the interface from the key and hands it back.
-fn forced() -> Vec<Step> {
-    let force = |forced: &[bool]| {
+/// What the frame hears of a match's start and its first frame, in the
+/// game's order.
+fn started(game_type: u32, force: &[bool]) -> Vec<Step> {
+    let mut steps = vec![
+        Call("root.reset", vec![]),
+        Call("root.interface_hidden", vec![]),
+        Call("root.set_game_type", vec![game_type.into()]),
+        shown("root.mode_notice", false),
+        shown("root.show_game_info", true),
+        // Still as the match before it left it.
+        Advance(40),
         Call(
             "root.force_interface_hidden",
-            forced.iter().map(|&flag| flag.into()).collect(),
-        )
-    };
+            force.iter().map(|&flag| flag.into()).collect(),
+        ),
+    ];
+    if force == [true, true] {
+        steps.push(Call("root.srp_faction_wars_teams", numbers(&[3., 1.])));
+    }
+    steps.extend([
+        Call("root.set_match_time", vec!["14:59".into()]),
+        Call("root.interface_hidden", vec![]),
+        Advance(40),
+    ]);
+    steps
+}
+
+/// A mode takes the interface from the key and hands it back, and each
+/// mode's match follows one with the interface hidden, by the key or by a
+/// mode.
+fn matches() -> Vec<Step> {
     let mut steps = opened();
     steps.extend([texts(), stats(1, 60, 23), Advance(40)]);
     for mode in [&[true][..], &[true, true]] {
+        steps.push(shown("root.hide_interface", true));
+        steps.extend(started(2, mode));
         steps.extend([
-            shown("root.hide_interface", true),
-            force(mode),
-            Call("root.interface_hidden", vec![]),
             shown("root.hide_interface", false),
             Call("root.interface_hidden", vec![]),
             Advance(40),
@@ -406,27 +460,29 @@ fn forced() -> Vec<Step> {
         for part in ["root.show_player_list", "root.show_profiles_selector"] {
             steps.extend([shown(part, true), Advance(40)]);
         }
+        steps.extend(started(4, &[false]));
+        // A plain match's word undoes the key too.
         steps.extend([
-            // The next match does not know its mode yet.
-            Call("root.reset", vec![]),
-            Call("root.interface_hidden", vec![]),
-            Advance(40),
-            force(&[false]),
-            Call("root.interface_hidden", vec![]),
-            Advance(40),
-            // A plain match is told too, which undoes the key.
             shown("root.hide_interface", true),
-            force(&[false]),
+            shown("root.force_interface_hidden", false),
             Call("root.interface_hidden", vec![]),
             Advance(40),
         ]);
+    }
+    for (at, game_type) in GAME_TYPES.into_iter().enumerate() {
+        if at % 2 == 0 {
+            steps.push(shown("root.hide_interface", true));
+        } else {
+            steps.extend(started(2, &[true]));
+        }
+        steps.extend(started(game_type, &[false]));
     }
     steps
 }
 
 #[test]
-#[ignore = "force_interface_hidden is the modes' call: run this once modes::Message is in hud/message.rs"]
-fn a_mode_takes_the_interface_and_hands_it_back() {
-    let outcome = compare::against_panels_in(Movie::Hud, &SIZES, corners, compare::silent, forced);
-    assert_eq!(outcome.frames, SIZES.len() * forced().len());
+fn a_match_of_each_mode_takes_the_interface_or_hands_it_back() {
+    let outcome = compare::against_panels_in(Movie::Hud, &SIZES, corners, compare::silent, matches);
+    eprintln!("{} frames, {} drawn", outcome.frames, outcome.drawn);
+    assert_eq!(outcome.frames, SIZES.len() * matches().len());
 }

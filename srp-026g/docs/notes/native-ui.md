@@ -20,14 +20,14 @@ replaced them is of two kinds, and only one of them is the goal.
 | player_icons | **screen** | deleted | 1,428 lines, [below](#player-markers) |
 | login_menu | **screen** | deleted | 1,426, [below](#login) |
 | cursor | converted panels; its tiles are drawn by `cursor.rs` | 119 | none needed |
-| debug_animations | converted panels | 2,752 | none yet |
+| debug_animations | **dropped**: the game cannot show it ([why](native-ui/small-movies.md#debug_animations)) | deleted | none |
 | replay_player | converted panels | 8,426 | its messages, state and actions, no picture: 1,589 |
 | main_menu | converted panels | 27,205 | its messages and calls, the settings and key bindings, no picture: 7,524 |
-| hud | converted panels | 45,931 | in work beside them: 65 calls, [the frame its parts go into](native-ui/hud-core.md#building-a-part-into-the-frame): 3,690 |
+| hud | converted panels | 45,931 | in work beside them: all 90 calls, the modes' state, [the frame its parts go into](native-ui/hud-core.md#building-a-part-into-the-frame): 7,756 |
 | lobby_menu | converted panels | 195,506 | the Rooms window's rows, state and form, no picture: 5,866 |
 
-Shared by the converted movies: 33,344 lines of converted CLIK controls
-(`panels/src/common`) and 1,444 of our own (`panels/src/shared`). Shared by
+Shared by the converted movies: 33,369 lines of converted CLIK controls
+(`panels/src/common`) and 1,446 of our own (`panels/src/shared`). Shared by
 the screens: 1,406 lines of controls (`src/native/controls`) and 1,176 for
 focus, the pointer, motion, layout, words and the common calls.
 
@@ -103,11 +103,10 @@ When the last movie has its screen, `panels`, the dynamic values, the
 class library and the collector are deleted, and the view is the scene,
 the text and the painter.
 
-Order of what is left, the lobby panel by panel: debug_animations,
-replay_player, main_menu, hud, lobby_menu (top bar and
-status, chat, rooms, players, inventory with shop and workshop,
-character, clan, missions, results). The cursor's two panels go when
-its movie no longer needs a view.
+Order of what is left, the lobby panel by panel: replay_player,
+main_menu, hud, lobby_menu (top bar and status, chat, rooms, players,
+inventory with shop and workshop, character, clan, missions, results). The
+cursor's two panels go when its movie no longer needs a view.
 
 ## The screen's parts
 
