@@ -175,3 +175,26 @@ fn the_kits_name_the_own_faction_to_the_modes_parts() {
     // The countdown's own line of it changes the death view's nothing.
     assert_eq!(parts(&told), [Effects, ModeTabList, Unwritten::Kits]);
 }
+
+#[test]
+fn a_held_interface_leaves_the_bars_time_alone() {
+    let mut game = Game::open();
+    game.start(2.);
+    let shown = |game: &Game, part: &str| {
+        let node = format!("interface.match_bar.bar.{part}");
+        game.0.node(&node).expect("a part of the bar").visible
+    };
+    let others = [
+        "art_teams",
+        "team_1_progress",
+        "team_2_progress",
+        "respawn_time",
+    ];
+    for held in [false, true, false] {
+        game.tell("force_interface_hidden", vec![held.into()]);
+        assert!(shown(&game, "match_time_2"));
+        for part in others {
+            assert_eq!(shown(&game, part), !held, "{part}");
+        }
+    }
+}
