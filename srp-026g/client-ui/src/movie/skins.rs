@@ -7,11 +7,11 @@
 
 use super::{Tag, tags};
 use crate::{Error, Result};
-use ruffle_core::swf::{
+use std::collections::{BTreeMap, BTreeSet};
+use swf::{
     self, FillStyle, Fixed16, Header, Matrix, PointDelta, Rectangle, Shape, ShapeFlag, ShapeRecord,
     ShapeStyles, StyleChangeData, TagCode, Twips, read::Reader,
 };
-use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
 pub(super) struct Skins {

@@ -1423,18 +1423,11 @@ pub mod button {
                 ("kb_down", u.list(&[u.text("kb_down"), u.text("down")])),
             ]),
         )?;
-        u.set(
-            this,
-            "statesDefault",
-            u.cast(u.list(&[u.text("")]), u.class("Vector")?),
-        )?;
+        u.set(this, "statesDefault", u.list(&[u.text("")]))?;
         u.set(
             this,
             "statesSelected",
-            u.cast(
-                u.list(&[u.text("selected_"), u.text("")]),
-                u.class("Vector")?,
-            ),
+            u.list(&[u.text("selected_"), u.text("")]),
         )?;
         u.base_init(this, "scaleform.clik.controls.ToolTip", &[])?;
         u.set(this, "buttonMode", Flag(true))?;

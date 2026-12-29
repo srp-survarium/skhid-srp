@@ -4,10 +4,10 @@
 //! frame is drawn once, kept as a small texture and moved with the mouse.
 #![forbid(unsafe_code)]
 
-use ruffle_core::swf::{Color, Twips};
 use ruffle_render::{
     backend::RenderBackend, commands::CommandList, matrix::Matrix, transform::Transform,
 };
+use swf::{Color, Twips};
 
 use crate::{
     Error, Frame, Movie, Result, Viewport,
@@ -48,8 +48,8 @@ impl CursorAtlas {
     /// Each frame of the movie's `mouse_mc`, its origin at the hot spot.
     pub fn bake(bytes: &[u8], viewport: Viewport) -> Result<Self> {
         let (tile, margin) = tile(viewport)?;
-        let mut raster = Raster::new(viewport, Output::Tile(tile), Default::default());
-        let art = Art::load(Movie::Cursor, bytes, &mut raster)?;
+        let (art, guides) = Art::load(Movie::Cursor, bytes)?;
+        let mut raster = Raster::new(viewport, Output::Tile(tile), guides);
         let pointer = art
             .root()
             .named(0, "mouse_mc")
@@ -74,7 +74,7 @@ impl CursorAtlas {
         let mut frames = Vec::with_capacity(count);
         for number in 0..count {
             let mut commands = CommandList::new();
-            art.draw(&mut commands, pointer, number, &transform)?;
+            art.draw(&mut raster, &mut commands, pointer, number, &transform)?;
             raster.submit_frame(Color::from_rgba(0), commands, Vec::new());
             let frame = Raster::take(&mut raster)?;
             if !clear_border(&frame) {

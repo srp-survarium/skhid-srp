@@ -19892,7 +19892,7 @@ pub mod lobby_menu {
 
     fn parse_sprite_sheets(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         let scope = u.record(&[("$this", this)]);
-        let sheet = Null;
+        let sheet = u.bind(scope, parse_sprite_sheets_callback);
         u.construct(
             u.class("survarium.data.IconContainer")?,
             &[
@@ -20128,7 +20128,6 @@ pub mod lobby_menu {
                 u.call(sheet, &[u.class("LobbyMenu_FilersOverIcons")?])?,
             ],
         )?;
-        _ = u.bind(scope, parse_sprite_sheets_callback);
         Ok(Undefined)
     }
 

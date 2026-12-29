@@ -75,11 +75,8 @@ build_ui() {
     cd "$root/srp-026g/client-ui"
     export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$PWD/target}
     "$root/tools/dev" ./build.sh
-    local file
-    for file in skhid_lobby.exe skhid_ui.dll; do
-        cp "$CARGO_TARGET_DIR/i686-pc-windows-msvc/release/$file" "$out/$file.new"
-        mv "$out/$file.new" "$out/$file"
-    done
+    cp "$CARGO_TARGET_DIR/i686-pc-windows-msvc/release/skhid_ui.dll" "$out/skhid_ui.dll.new"
+    mv "$out/skhid_ui.dll.new" "$out/skhid_ui.dll"
 }
 
 build_server() {

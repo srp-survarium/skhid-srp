@@ -66,17 +66,6 @@ impl Input {
     pub(crate) fn is_movement(&self) -> bool {
         matches!(self.0, Device::Move { .. })
     }
-
-    pub(crate) fn text_control(&self) -> Option<TextControlCode> {
-        match self.0 {
-            Device::Key {
-                code,
-                modifiers,
-                down: true,
-            } => editing(descriptor(code, modifiers).physical_key, modifiers),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Default)]
@@ -253,8 +242,8 @@ fn descriptor(code: u32, modifiers: u8) -> KeyDescriptor {
         9 => (P::Tab, Named(N::Tab)),
         13 => (P::Enter, Named(N::Enter)),
         // The game names each of the six by its own Windows code
-        // (its table at 0x1FDF20), and the movies test for those: the
-        // port gives them back to the movie (SkhidMoviePort.sideKey).
+        // (its table at 0x1FDF20), and the movies test for those: their
+        // individual virtual key codes are preserved on dispatch.
         160 => (P::ShiftLeft, Named(N::Shift)),
         161 => (P::ShiftRight, Named(N::Shift)),
         162 => (P::ControlLeft, Named(N::Control)),

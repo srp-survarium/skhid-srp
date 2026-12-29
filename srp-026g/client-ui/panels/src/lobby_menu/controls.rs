@@ -6442,7 +6442,7 @@ pub mod filters_window {
             Field("label", Kind::Reference),
             Field("scrollBar", Kind::Reference),
             Field("_itemDescriptor", Kind::Reference),
-            Field("_dragListener", Kind::Reference),
+            Field("_filtersDragListener", Kind::Reference),
             Field("lastCategory", Kind::Int),
             Field("lastSelectedIndex", Kind::Int),
             Field("lastFilterIndexes", Kind::Reference),
@@ -6453,7 +6453,7 @@ pub mod filters_window {
             Method("registerDragListener", register_drag_listener),
             Method("focusCategory", focus_category),
             Method("onMouseLeave", on_mouse_leave),
-            Method("onLocal", on_local),
+            Method("localizeFilters", localize_filters),
             Method("init", init),
             Method("hideME", hide_me),
             Method("onStart", on_start),
@@ -6482,7 +6482,7 @@ pub mod filters_window {
         u.send(
             u.class("survarium.data.LocalizationData")?,
             "addCallback",
-            &[u.get(this, "onLocal")?, u.text("filter_body_armor")],
+            &[u.get(this, "localizeFilters")?, u.text("filter_body_armor")],
         )?;
         u.send(
             u.get(this, "itemsTileList")?,
@@ -6524,7 +6524,7 @@ pub mod filters_window {
 
     fn register_drag_listener(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let listener = Value::arg(args, 0);
-        u.set(this, "_dragListener", listener)?;
+        u.set(this, "_filtersDragListener", listener)?;
         Ok(Undefined)
     }
 
@@ -6761,7 +6761,7 @@ pub mod filters_window {
         Ok(Undefined)
     }
 
-    fn on_local(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
+    fn localize_filters(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         u.send(this, "init", &[Null])?;
         Ok(Undefined)
     }
@@ -7084,9 +7084,9 @@ pub mod filters_window {
                 )?,
             )?;
         }
-        if u.is(u.get(this, "_dragListener")?, u.class("Function")?) {
+        if u.is(u.get(this, "_filtersDragListener")?, u.class("Function")?) {
             u.call(
-                u.cast(u.get(this, "_dragListener")?, u.class("Function")?),
+                u.cast(u.get(this, "_filtersDragListener")?, u.class("Function")?),
                 &[event],
             )?;
         }
@@ -7686,8 +7686,8 @@ pub mod gang_shop {
         let mut tip_str: Value;
 
         let mut descr_data: Value;
-        let get_seller_name = Null;
-        let no_seller = Null;
+        let get_seller_name = u.bind(scope, setup_shop_items_callback);
+        let no_seller = u.bind(scope, setup_shop_items_callback_2);
         let objects = u.list(&[]);
         let mut l = Number(f64::from(u.int(u.get(p, "length")?) as u32));
         let mut i = Number(0.0);
@@ -7867,8 +7867,6 @@ pub mod gang_shop {
             k = Number(f64::from(u.int(Number((u.number(k)) + 1.0)) as u32));
         }
         u.send(this, "invalidateData", &[])?;
-        _ = u.bind(scope, setup_shop_items_callback);
-        _ = u.bind(scope, setup_shop_items_callback_2);
         Ok(Undefined)
     }
 
@@ -9918,22 +9916,7 @@ pub mod inventory_list {
         }
         let supper = u.send(u.get(this, "optionControl")?, "getSelectedIndexes", &[])?;
         let filter_options = u.send(u.get(this, "optionControl")?, "getFilterOptions", &[])?;
-        let seller = Number(f64::from(u.int(
-            if !u.equals(
-                u.path(this, &["sellersTabPage", "selectedIndex"])?,
-                Number(-1.0),
-            ) {
-                u.get(
-                    u.at(
-                        u.path(this, &["sellersTabPage", "dataProvider"])?,
-                        u.path(this, &["sellersTabPage", "selectedIndex"])?,
-                    )?,
-                    "faction_id",
-                )?
-            } else {
-                Number(0.0)
-            },
-        )));
+        let seller = selected_faction(u, this)?;
         u.send(
             this,
             "ApplyInventoryFilter",
@@ -11324,22 +11307,7 @@ pub mod inventory_list {
         }
         let supper = u.send(u.get(this, "optionControl")?, "getSelectedIndexes", &[])?;
         let filter_options = u.send(u.get(this, "optionControl")?, "getFilterOptions", &[])?;
-        let seller = Number(f64::from(u.int(
-            if !u.equals(
-                u.path(this, &["sellersTabPage", "selectedIndex"])?,
-                Number(-1.0),
-            ) {
-                u.get(
-                    u.at(
-                        u.path(this, &["sellersTabPage", "dataProvider"])?,
-                        u.path(this, &["sellersTabPage", "selectedIndex"])?,
-                    )?,
-                    "faction_id",
-                )?
-            } else {
-                Number(0.0)
-            },
-        )));
+        let seller = selected_faction(u, this)?;
         u.send(
             this,
             "ApplyInventoryFilter",
@@ -11351,6 +11319,18 @@ pub mod inventory_list {
             ],
         )?;
         Ok(Undefined)
+    }
+
+    // Inventory can arrive before the first seller. The filter uses the
+    // unscoped faction in that case, as it does for the All Traders tab.
+    fn selected_faction(u: &dyn Ui, this: Value) -> Reply {
+        let bar = u.get(this, "sellersTabPage")?;
+        let seller = u.at(u.get(bar, "dataProvider")?, u.get(bar, "selectedIndex")?)?;
+        Ok(if seller.missing() {
+            Number(0.0)
+        } else {
+            Number(f64::from(u.int(u.get(seller, "faction_id")?)))
+        })
     }
 
     fn setup_inventory_data(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
@@ -11584,13 +11564,7 @@ pub mod inventory_list {
             &[
                 supper,
                 u.path(this, &["inventoryTabPage", "selectedIndex"])?,
-                u.get(
-                    u.at(
-                        u.path(this, &["sellersTabPage", "dataProvider"])?,
-                        u.path(this, &["sellersTabPage", "selectedIndex"])?,
-                    )?,
-                    "faction_id",
-                )?,
+                selected_faction(u, this)?,
                 filter_options,
             ],
         )?;
@@ -15671,22 +15645,7 @@ pub mod inventory_list {
         };
         let supper = u.send(u.get(this, "optionControl")?, "getSelectedIndexes", &[])?;
         let filter_options = u.send(u.get(this, "optionControl")?, "getFilterOptions", &[])?;
-        let seller = Number(f64::from(u.int(
-            if !u.equals(
-                u.path(this, &["sellersTabPage", "selectedIndex"])?,
-                Number(-1.0),
-            ) {
-                u.get(
-                    u.at(
-                        u.path(this, &["sellersTabPage", "dataProvider"])?,
-                        u.path(this, &["sellersTabPage", "selectedIndex"])?,
-                    )?,
-                    "faction_id",
-                )?
-            } else {
-                Number(0.0)
-            },
-        )));
+        let seller = selected_faction(u, this)?;
         u.send(
             this,
             "ApplyInventoryFilter",
@@ -18312,22 +18271,7 @@ pub mod inventory_list {
         u.set(this, "_filterItems", value)?;
         let supper = u.send(u.get(this, "optionControl")?, "getSelectedIndexes", &[])?;
         let filter_options = u.send(u.get(this, "optionControl")?, "getFilterOptions", &[])?;
-        let seller = Number(f64::from(u.int(
-            if !u.equals(
-                u.path(this, &["sellersTabPage", "selectedIndex"])?,
-                Number(-1.0),
-            ) {
-                u.get(
-                    u.at(
-                        u.path(this, &["sellersTabPage", "dataProvider"])?,
-                        u.path(this, &["sellersTabPage", "selectedIndex"])?,
-                    )?,
-                    "faction_id",
-                )?
-            } else {
-                Number(0.0)
-            },
-        )));
+        let seller = selected_faction(u, this)?;
         u.send(
             this,
             "ApplyInventoryFilter",
@@ -18350,22 +18294,7 @@ pub mod inventory_list {
         }
         let supper = u.send(u.get(this, "optionControl")?, "getSelectedIndexes", &[])?;
         let filter_options = u.send(u.get(this, "optionControl")?, "getFilterOptions", &[])?;
-        let seller = Number(f64::from(u.int(
-            if !u.equals(
-                u.path(this, &["sellersTabPage", "selectedIndex"])?,
-                Number(-1.0),
-            ) {
-                u.get(
-                    u.at(
-                        u.path(this, &["sellersTabPage", "dataProvider"])?,
-                        u.path(this, &["sellersTabPage", "selectedIndex"])?,
-                    )?,
-                    "faction_id",
-                )?
-            } else {
-                Number(0.0)
-            },
-        )));
+        let seller = selected_faction(u, this)?;
         u.send(
             this,
             "ApplyInventoryFilter",

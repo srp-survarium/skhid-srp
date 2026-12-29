@@ -1,19 +1,8 @@
-//! A movie's pictures without its scripts: shapes, bitmaps and the
-//! display list of each sprite at each of its frames, read once from
-//! the game's mounted bytes. A native screen says which symbol to draw,
-//! at which frame and where. Nothing here runs ActionScript.
-//!
-//! The pictures go through the same renderer as the movies the bridge
-//! still plays, so a symbol drawn here and by the player are the same
-//! pixels. A character of a kind not read yet stops the draw: a screen
-//! is native only when all it shows is.
+//! The mounted artwork. Decompression and tag parsing happen once per
+//! view. Shape registration, outline tessellation and bitmap decoding
+//! happen on first use. Multiple placements then share their handles.
 #![forbid(unsafe_code)]
 
-use std::collections::BTreeMap;
-
-use ruffle_core::swf::{
-    self, CharacterId, ColorTransform, Depth, PlaceObject, PlaceObjectAction, TagCode, read::Reader,
-};
 use ruffle_render::{
     backend::{RenderBackend, ShapeHandle},
     bitmap::{BitmapHandle, BitmapSize, BitmapSource},
@@ -22,23 +11,50 @@ use ruffle_render::{
     transform::Transform,
     utils,
 };
+use std::{
+    borrow::Cow,
+    cell::{OnceCell, RefCell},
+    collections::BTreeMap,
+    rc::Rc,
+};
+use swf::{
+    CharacterId, ColorTransform, Depth, PlaceObject, PlaceObjectAction, TagCode, read::Reader,
+};
 
+use super::{
+    geometry::Rect,
+    text::{Field, Fonts},
+};
 use crate::{Error, Movie, Result};
 
-/// One instance on a sprite's display list at a frame.
+mod morph;
+
+/// A move preserves a child's identity and its event listeners. Removing
+/// and placing the same symbol at the same depth creates a new child.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Placement {
+    pub depth: Depth,
+    pub since: usize,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Placed {
+    pub(super) key: Placement,
     pub character: CharacterId,
     pub matrix: Matrix,
     pub color: ColorTransform,
     pub name: Option<String>,
     pub visible: bool,
+    pub ratio: u16,
+    pub clip_depth: Option<Depth>,
+    pub filters: Vec<swf::Filter>,
+    pub blend: swf::BlendMode,
 }
 
-/// A timeline's display list at each frame, back to front.
 #[derive(Default)]
 pub(crate) struct Sprite {
-    frames: Vec<Vec<Placed>>,
+    frames: Vec<Vec<Rc<Placed>>>,
+    pub labels: Vec<(usize, String)>,
 }
 
 impl Sprite {
@@ -46,56 +62,39 @@ impl Sprite {
         self.frames.len()
     }
 
-    /// The instance the movie's author named, at a frame from zero.
+    pub fn frame(&self, frame: usize) -> Option<&[Rc<Placed>]> {
+        self.frames.get(frame).map(Vec::as_slice)
+    }
+
     pub fn named(&self, frame: usize, name: &str) -> Option<&Placed> {
-        self.frames
-            .get(frame)?
+        self.frame(frame)?
             .iter()
+            .map(Rc::as_ref)
             .find(|placed| placed.name.as_deref() == Some(name))
     }
 }
 
-enum Character {
-    Shape(ShapeHandle),
-    Sprite(Sprite),
-    /// In the movie, and not drawn by the native interface yet.
-    Unread,
-}
-
-#[derive(Default)]
-struct Bitmaps(BTreeMap<CharacterId, (BitmapHandle, BitmapSize)>);
-
-impl BitmapSource for Bitmaps {
-    fn bitmap_size(&self, id: u16) -> Option<BitmapSize> {
-        self.0.get(&id).map(|(_, size)| *size)
-    }
-    fn bitmap_handle(&self, id: u16, _: &mut dyn RenderBackend) -> Option<BitmapHandle> {
-        self.0.get(&id).map(|(handle, _)| handle.clone())
-    }
-}
-
-pub(crate) struct Art {
-    characters: BTreeMap<CharacterId, Character>,
-    root: Sprite,
-}
-
-/// A depth's instance while a timeline is read. Masks and filters are
-/// noted so a sprite that needs them is not drawn without them.
-struct Slot {
-    placed: Placed,
-    plain: bool,
-}
-
-fn timeline(stream: &[u8], version: u8) -> Result<(Sprite, bool)> {
-    let mut list: BTreeMap<Depth, Slot> = BTreeMap::new();
-    let mut frames = Vec::new();
-    let mut plain = true;
+fn timeline(stream: &[u8], version: u8) -> Result<Sprite> {
+    let mut list = BTreeMap::<Depth, Rc<Placed>>::new();
+    let mut sprite = Sprite::default();
+    let mut count: usize = 0;
     crate::movie::tags(stream, version, |tag| {
         let mut reader = Reader::new(tag.body, version);
         let place = match tag.kind {
             Some(TagCode::ShowFrame) => {
-                plain &= list.values().all(|slot| slot.plain);
-                frames.push(list.values().map(|slot| slot.placed.clone()).collect());
+                count = count.checked_add(list.len()).ok_or(Error::Memory)?;
+                if count > 1_000_000 {
+                    return Err(Error::Movie("oversized display list"));
+                }
+                sprite.frames.push(list.values().cloned().collect());
+                return Ok(());
+            }
+            Some(TagCode::FrameLabel) => {
+                let name = reader.read_frame_label()?.label;
+                sprite.labels.push((
+                    sprite.frames.len(),
+                    String::from_utf8_lossy(name.as_bytes()).into_owned(),
+                ));
                 return Ok(());
             }
             Some(TagCode::RemoveObject) => {
@@ -112,102 +111,214 @@ fn timeline(stream: &[u8], version: u8) -> Result<(Sprite, bool)> {
             Some(TagCode::PlaceObject4) => reader.read_place_object_2_or_3(4)?,
             _ => return Ok(()),
         };
-        apply(&mut list, place)
+        apply(&mut list, place, sprite.frames.len())
     })?;
-    Ok((Sprite { frames }, plain))
+    Ok(sprite)
 }
 
-fn apply(list: &mut BTreeMap<Depth, Slot>, place: PlaceObject<'_>) -> Result<()> {
-    let previous = list.get(&place.depth);
-    let character = match place.action {
-        PlaceObjectAction::Place(id) | PlaceObjectAction::Replace(id) => id,
+fn apply(
+    list: &mut BTreeMap<Depth, Rc<Placed>>,
+    place: PlaceObject<'_>,
+    frame: usize,
+) -> Result<()> {
+    let depth = place.depth;
+    let previous = list.get(&depth);
+    let new = Placement {
+        depth,
+        since: frame,
+    };
+    let (key, character, kept) = match place.action {
+        PlaceObjectAction::Place(id) => (new, id, None),
+        PlaceObjectAction::Replace(id) => (new, id, previous),
         PlaceObjectAction::Modify => {
-            previous
-                .ok_or(Error::Movie("a move of an empty depth"))?
-                .placed
-                .character
+            let item = previous.ok_or(Error::Movie("a move of an empty depth"))?;
+            (item.key, item.character, previous)
         }
     };
-    // A new instance starts from the tag alone. A move or a replacement
-    // keeps what the tag leaves out.
-    let kept = match place.action {
-        PlaceObjectAction::Place(_) => None,
-        _ => previous,
-    };
     let placed = Placed {
+        key,
         character,
         matrix: place
             .matrix
             .map(Into::into)
-            .or(kept.map(|slot| slot.placed.matrix))
+            .or_else(|| kept.map(|p| p.matrix))
             .unwrap_or_default(),
         color: place
             .color_transform
-            .or(kept.map(|slot| slot.placed.color))
+            .or_else(|| kept.map(|p| p.color))
             .unwrap_or_default(),
         name: place
             .name
-            .map(|name| String::from_utf8_lossy(name.as_bytes()).into_owned())
-            .or(kept.and_then(|slot| slot.placed.name.clone())),
+            .map(|n| String::from_utf8_lossy(n.as_bytes()).into_owned())
+            .or_else(|| kept.and_then(|p| p.name.clone())),
         visible: place
             .is_visible
-            .or(kept.map(|slot| slot.placed.visible))
+            .or_else(|| kept.map(|p| p.visible))
             .unwrap_or(true),
-    };
-    let plain = place.clip_depth.is_none()
-        && place.filters.as_ref().is_none_or(Vec::is_empty)
-        && place
+        clip_depth: place.clip_depth.or_else(|| kept.and_then(|p| p.clip_depth)),
+        ratio: place
+            .ratio
+            .or_else(|| kept.map(|p| p.ratio))
+            .unwrap_or_default(),
+        filters: place
+            .filters
+            .or_else(|| kept.map(|p| p.filters.clone()))
+            .unwrap_or_default(),
+        blend: place
             .blend_mode
-            .is_none_or(|mode| mode == swf::BlendMode::Normal)
-        && place.ratio.is_none()
-        && kept.is_none_or(|slot| slot.plain);
-    list.insert(place.depth, Slot { placed, plain });
+            .or_else(|| kept.map(|p| p.blend))
+            .unwrap_or_default(),
+    };
+    list.insert(depth, Rc::new(placed));
     Ok(())
 }
 
+pub(super) enum Character {
+    Shape(swf::Shape, OnceCell<ShapeHandle>),
+    Morph(swf::DefineMorphShape, RefCell<BTreeMap<u16, ShapeHandle>>),
+    Sprite(Sprite),
+    Edit(Field),
+    Static(swf::Text),
+    Bitmap,
+}
+
+enum Encoded {
+    Lossless(swf::DefineBitsLossless<'static>),
+    Jpeg(Vec<u8>, Option<Vec<u8>>),
+}
+
+struct Picture {
+    encoded: Encoded,
+    size: BitmapSize,
+    handle: OnceCell<BitmapHandle>,
+}
+
+#[derive(Default)]
+struct Bitmaps(BTreeMap<CharacterId, Picture>);
+
+impl Bitmaps {
+    fn insert(&mut self, id: u16, encoded: Encoded) -> Result<()> {
+        let (width, height) = match &encoded {
+            Encoded::Lossless(bits) => (bits.width.into(), bits.height.into()),
+            Encoded::Jpeg(data, _) => utils::decode_define_bits_jpeg_dimensions(data)?,
+        };
+        if width == 0 || height == 0 || u64::from(width) * u64::from(height) > 8192 * 4320 {
+            return Err(Error::Movie("invalid bitmap size"));
+        }
+        let size = BitmapSize { width, height };
+        self.0.insert(
+            id,
+            Picture {
+                encoded,
+                size,
+                handle: OnceCell::new(),
+            },
+        );
+        Ok(())
+    }
+
+    fn image(&self, id: u16, renderer: &mut dyn RenderBackend) -> Result<BitmapHandle> {
+        let picture = self.0.get(&id).ok_or(Error::Movie("no such bitmap"))?;
+        if let Some(handle) = picture.handle.get() {
+            return Ok(handle.clone());
+        }
+        let bitmap = match &picture.encoded {
+            Encoded::Lossless(bits) => utils::decode_define_bits_lossless(bits)?,
+            Encoded::Jpeg(data, alpha) => utils::decode_define_bits_jpeg(data, alpha.as_deref())?,
+        };
+        let handle = renderer.register_bitmap(bitmap)?;
+        let _ = picture.handle.set(handle.clone());
+        Ok(handle)
+    }
+}
+
+impl BitmapSource for Bitmaps {
+    fn bitmap_size(&self, id: u16) -> Option<BitmapSize> {
+        self.0.get(&id).map(|p| p.size)
+    }
+    fn bitmap_handle(&self, id: u16, renderer: &mut dyn RenderBackend) -> Option<BitmapHandle> {
+        self.image(id, renderer).ok()
+    }
+}
+
+pub(crate) struct Art {
+    pub(super) characters: BTreeMap<CharacterId, Character>,
+    pub(super) symbols: BTreeMap<String, CharacterId>,
+    pub(super) links: BTreeMap<CharacterId, String>,
+    bitmaps: Bitmaps,
+    pub(super) fonts: Fonts,
+    pub(super) rate: f64,
+}
+
 impl Art {
-    /// Read the movie's pictures and give the renderer its shapes.
-    pub fn load(kind: Movie, bytes: &[u8], renderer: &mut dyn RenderBackend) -> Result<Self> {
-        let (version, stream) = crate::movie::pictures(kind, bytes)?;
-        let mut bitmaps = Bitmaps::default();
+    pub fn load(kind: Movie, bytes: &[u8]) -> Result<(Self, crate::movie::Guides)> {
+        let crate::movie::Artwork {
+            version,
+            stream,
+            rate,
+            guides,
+            symbols,
+        } = kind.load(bytes)?;
         let mut characters = BTreeMap::new();
+        let mut fonts = Fonts::default();
+        let mut bitmaps = Bitmaps::default();
+        let mut tables = None;
         crate::movie::tags(&stream, version, |tag| {
             let Some(code) = tag.kind else {
                 return Ok(());
             };
             let mut reader = Reader::new(tag.body, version);
             let bitmap = match code {
+                TagCode::JpegTables => {
+                    tables = Some(tag.body.to_vec());
+                    return Ok(());
+                }
+                TagCode::DefineBits => {
+                    let (id, bytes) = reader.read_define_bits()?;
+                    let data = utils::glue_tables_to_jpeg(bytes, tables.as_deref()).into_owned();
+                    Some((id, Encoded::Jpeg(data, None)))
+                }
                 TagCode::DefineBitsLossless | TagCode::DefineBitsLossless2 => {
-                    let bits = reader.read_define_bits_lossless(match code {
-                        TagCode::DefineBitsLossless => 1,
-                        _ => 2,
-                    })?;
-                    Some((bits.id, utils::decode_define_bits_lossless(&bits)?))
+                    let bits = reader.read_define_bits_lossless(
+                        if code == TagCode::DefineBitsLossless {
+                            1
+                        } else {
+                            2
+                        },
+                    )?;
+                    Some((
+                        bits.id,
+                        Encoded::Lossless(swf::DefineBitsLossless {
+                            version: bits.version,
+                            id: bits.id,
+                            format: bits.format,
+                            width: bits.width,
+                            height: bits.height,
+                            data: Cow::Owned(bits.data.into_owned()),
+                        }),
+                    ))
                 }
                 TagCode::DefineBitsJpeg2 => {
                     let (id, data) = reader.read_define_bits_jpeg_2()?;
-                    Some((id, utils::decode_define_bits_jpeg(data, None)?))
+                    Some((id, Encoded::Jpeg(data.to_owned(), None)))
                 }
                 TagCode::DefineBitsJpeg3 | TagCode::DefineBitsJpeg4 => {
-                    let bits = reader.read_define_bits_jpeg_3(match code {
-                        TagCode::DefineBitsJpeg3 => 3,
-                        _ => 4,
-                    })?;
+                    let bits =
+                        reader.read_define_bits_jpeg_3(if code == TagCode::DefineBitsJpeg3 {
+                            3
+                        } else {
+                            4
+                        })?;
                     Some((
                         bits.id,
-                        utils::decode_define_bits_jpeg(bits.data, Some(bits.alpha_data))?,
+                        Encoded::Jpeg(bits.data.to_vec(), Some(bits.alpha_data.to_vec())),
                     ))
                 }
                 _ => None,
             };
-            if let Some((id, bitmap)) = bitmap {
-                let size = BitmapSize {
-                    width: bitmap.width(),
-                    height: bitmap.height(),
-                };
-                bitmaps
-                    .0
-                    .insert(id, (renderer.register_bitmap(bitmap)?, size));
+            if let Some((id, bits)) = bitmap {
+                bitmaps.insert(id, bits)?;
+                characters.insert(id, Character::Bitmap);
                 return Ok(());
             }
             let (id, character) = match code {
@@ -215,45 +326,71 @@ impl Art {
                 | TagCode::DefineShape2
                 | TagCode::DefineShape3
                 | TagCode::DefineShape4 => {
-                    let shape = reader.read_define_shape(match code {
+                    let s = reader.read_define_shape(match code {
                         TagCode::DefineShape => 1,
                         TagCode::DefineShape2 => 2,
                         TagCode::DefineShape3 => 3,
                         _ => 4,
                     })?;
-                    let handle = renderer.register_shape((&shape).into(), &bitmaps);
-                    (shape.id, Character::Shape(handle))
+                    (s.id, Character::Shape(s, OnceCell::new()))
+                }
+                TagCode::DefineMorphShape | TagCode::DefineMorphShape2 => {
+                    let m =
+                        reader.read_define_morph_shape(if code == TagCode::DefineMorphShape {
+                            1
+                        } else {
+                            2
+                        })?;
+                    (m.id, Character::Morph(m, RefCell::default()))
                 }
                 TagCode::DefineSprite => {
                     let id = reader.read_character_id()?;
                     let children = tag.body.get(4..).ok_or(Error::Movie("short sprite"))?;
-                    let (sprite, plain) = timeline(children, version)?;
-                    let character = if plain {
-                        Character::Sprite(sprite)
-                    } else {
-                        Character::Unread
-                    };
-                    (id, character)
+                    (id, Character::Sprite(timeline(children, version)?))
                 }
-                TagCode::DefineMorphShape
-                | TagCode::DefineMorphShape2
-                | TagCode::DefineText
-                | TagCode::DefineText2
-                | TagCode::DefineEditText
-                | TagCode::DefineButton
-                | TagCode::DefineButton2
-                | TagCode::DefineVideoStream => (reader.read_character_id()?, Character::Unread),
+                TagCode::DefineEditText => {
+                    let edit = reader.read_define_edit_text()?;
+                    (edit.id(), Character::Edit(Field::authored(&edit)))
+                }
+                TagCode::DefineText | TagCode::DefineText2 => {
+                    let text =
+                        reader.read_define_text(if code == TagCode::DefineText { 1 } else { 2 })?;
+                    (text.id, Character::Static(text))
+                }
+                TagCode::DefineFont2 | TagCode::DefineFont3 => {
+                    fonts.add(reader.read_define_font_2(if code == TagCode::DefineFont2 {
+                        2
+                    } else {
+                        3
+                    })?);
+                    return Ok(());
+                }
                 _ => return Ok(()),
             };
             characters.insert(id, character);
             Ok(())
         })?;
-        let (root, _) = timeline(&stream, version)?;
-        Ok(Self { characters, root })
+        let root = timeline(&stream, version)?;
+        characters.insert(0, Character::Sprite(root));
+        let links = symbols
+            .iter()
+            .map(|(name, &id)| (id, name.clone()))
+            .collect();
+        Ok((
+            Self {
+                characters,
+                symbols,
+                links,
+                bitmaps,
+                fonts,
+                rate,
+            },
+            guides,
+        ))
     }
 
     pub fn root(&self) -> &Sprite {
-        &self.root
+        self.sprite(0).expect("document timeline")
     }
 
     pub fn sprite(&self, id: CharacterId) -> Result<&Sprite> {
@@ -263,37 +400,77 @@ impl Art {
         }
     }
 
-    /// A character at a frame from zero, through `transform`, with its
-    /// children at their own first frames.
+    pub fn bitmap(&self, id: u16, renderer: &mut dyn RenderBackend) -> Result<BitmapHandle> {
+        self.bitmaps.image(id, renderer)
+    }
+
+    pub(super) fn bounds(&self, id: CharacterId, ratio: u16) -> Option<Rect> {
+        match self.characters.get(&id)? {
+            Character::Shape(s, _) => Some(Rect::from_swf(&s.shape_bounds)),
+            Character::Bitmap => self
+                .bitmaps
+                .bitmap_size(id)
+                .map(|size| Rect::size(size.width.into(), size.height.into())),
+            Character::Morph(m, _) => Some(morph::bounds(m, ratio)),
+            Character::Static(text) => Some(Rect::from_swf(&text.bounds)),
+            Character::Edit(_) | Character::Sprite(_) => None,
+        }
+    }
+
+    pub(super) fn hit(&self, id: CharacterId, ratio: u16, x: f64, y: f64, matrix: Matrix) -> bool {
+        let point = swf::Point::from_pixels(x, y);
+        let hit = |s| ruffle_render::shape_utils::shape_hit_test(s, point, &matrix);
+        match self.characters.get(&id) {
+            Some(Character::Shape(shape, _)) => hit(shape),
+            Some(Character::Morph(m, _)) => hit(&morph::at(m, ratio)),
+            _ => self.bounds(id, ratio).is_some_and(|r| r.contains(x, y)),
+        }
+    }
+
+    pub fn shape(
+        &self,
+        id: CharacterId,
+        ratio: u16,
+        renderer: &mut dyn RenderBackend,
+    ) -> Result<ShapeHandle> {
+        match self.characters.get(&id) {
+            Some(Character::Shape(shape, cell)) => Ok(cell
+                .get_or_init(|| renderer.register_shape(shape.into(), &self.bitmaps))
+                .clone()),
+            Some(Character::Morph(m, cache)) => {
+                if let Some(shape) = cache.borrow().get(&ratio) {
+                    return Ok(shape.clone());
+                }
+                let s = morph::at(m, ratio);
+                let handle = renderer.register_shape((&s).into(), &self.bitmaps);
+                cache.borrow_mut().insert(ratio, handle.clone());
+                Ok(handle)
+            }
+            _ => Err(Error::Movie("not a shape")),
+        }
+    }
+
+    /// The cursor's tile atlas has no independently animated descendants.
     pub fn draw(
         &self,
+        renderer: &mut dyn RenderBackend,
         commands: &mut CommandList,
         id: CharacterId,
         frame: usize,
         transform: &Transform,
     ) -> Result<()> {
-        match self.characters.get(&id) {
-            Some(Character::Shape(shape)) => {
-                commands.render_shape(shape.clone(), transform.clone());
-                Ok(())
-            }
-            Some(Character::Sprite(sprite)) => {
-                let list = sprite
-                    .frames
-                    .get(frame)
-                    .ok_or(Error::Movie("no such frame"))?;
-                for placed in list.iter().filter(|placed| placed.visible) {
-                    let inner = Transform {
-                        matrix: transform.matrix * placed.matrix,
-                        color_transform: transform.color_transform * placed.color,
-                        perspective_projection: transform.perspective_projection,
-                    };
-                    self.draw(commands, placed.character, 0, &inner)?;
-                }
-                Ok(())
-            }
-            Some(Character::Unread) => Err(Error::Movie("a picture the native UI cannot draw yet")),
-            None => Err(Error::Movie("no such character")),
+        let list = self
+            .sprite(id)?
+            .frame(frame)
+            .ok_or(Error::Movie("cursor frame"))?;
+        for placed in list.iter().filter(|p| p.visible) {
+            let inner = Transform {
+                matrix: transform.matrix * placed.matrix,
+                color_transform: transform.color_transform * placed.color,
+                perspective_projection: transform.perspective_projection,
+            };
+            commands.render_shape(self.shape(placed.character, placed.ratio, renderer)?, inner);
         }
+        Ok(())
     }
 }

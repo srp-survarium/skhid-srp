@@ -313,7 +313,7 @@ impl Damage {
         &self,
         image: &mut sk::Pixmap,
         base: Option<&sk::Pixmap>,
-        clear: ruffle_core::Color,
+        clear: swf::Color,
     ) {
         #[cfg(windows)]
         let _time = crate::trace::Work::Reset.begin();
@@ -371,13 +371,13 @@ impl Damage {
 mod tests {
     use super::*;
     use crate::render::{Canvas, surface};
-    use ruffle_core::{Color, swf::Twips};
     use ruffle_render::matrix::Matrix;
     use ruffle_render::{
         bitmap::{BitmapHandle, PixelSnapping},
         commands::CommandHandler,
         transform::Transform,
     };
+    use swf::{Color, Twips};
 
     const SIZE: (u32, u32) = (447, 251);
 

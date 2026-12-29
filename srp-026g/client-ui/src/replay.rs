@@ -1,9 +1,7 @@
-//! The game's replay controls use ActionScript numbers for both floating
+//! The game's replay controls use doubles for both floating
 //! point playback speed and integer time/seat arguments. Decode them here.
 //! The network client and game clock are owned by the game thread.
 #![forbid(unsafe_code)]
-
-pub(crate) mod roster;
 
 use crate::Value;
 use ui_abi::{ButtonSound, Perspective, PlaybackRate, Position, ReplayAction, ReplayPlace};

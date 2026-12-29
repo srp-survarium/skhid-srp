@@ -6,8 +6,8 @@
 
 use super::{Tag, tags};
 use crate::Result;
-use ruffle_core::swf::{Matrix, PlaceObjectAction, TagCode, read::Reader};
 use std::collections::BTreeMap;
+use swf::{Matrix, PlaceObjectAction, TagCode, read::Reader};
 
 pub(crate) type Guides = BTreeMap<u16, tiny_skia::Rect>;
 

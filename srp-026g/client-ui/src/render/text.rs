@@ -2,8 +2,6 @@
 //! the retained renderer compares commands or computes changed bounds.
 #![forbid(unsafe_code)]
 
-pub(super) mod center;
-
 use super::{Output, Texture, shape::Shape};
 use crate::Movie;
 use ruffle_render::{
@@ -81,14 +79,14 @@ pub(super) fn prepare(output: &Output, list: &mut CommandList) -> Content {
 mod tests {
     use super::*;
     use crate::render::surface;
-    use ruffle_core::swf::Twips;
     use ruffle_render::{backend::ShapeHandle, commands::CommandHandler, transform::Transform};
     use std::sync::Arc;
+    use swf::Twips;
 
     #[test]
     fn a_text_clip_is_not_a_visible_panel() {
-        use ruffle_core::Color;
         use ruffle_render::matrix::Matrix;
+        use swf::Color;
         let output = Output::Stage(Movie::LobbyMenu);
         let mut list = CommandList::new();
         let clip = || Command::DrawRect {

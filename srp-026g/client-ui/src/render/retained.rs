@@ -4,6 +4,8 @@
 #![forbid(unsafe_code)]
 
 mod damage;
+mod filtered;
+pub(crate) use filtered::FilterCache;
 
 use super::{
     Canvas, Plane, Region, Texture,
@@ -13,7 +15,6 @@ use super::{
     surface, verify,
 };
 use damage::Damage;
-use ruffle_core::Color;
 use ruffle_render::{
     commands::{Command, CommandList, RenderBlendMode},
     error::Error,
@@ -23,6 +24,7 @@ use std::{
     any::Any,
     sync::{Arc, Weak},
 };
+use swf::Color;
 use tiny_skia::Pixmap;
 
 struct Dependency {
@@ -177,8 +179,8 @@ struct Backdrop {
     frame: Plane,
 }
 
-// Only the lobby has a dedicated address space. A changing menu there
-// can afford a spare 4K surface without reserving it in the game.
+// The larger lobby surface is a candidate for recycling on the next
+// frame. Keep the 32-bit in-process arena bounded at every resolution.
 pub(super) enum Storage {
     Game,
     Lobby,

@@ -10,7 +10,6 @@ use super::{
     surface,
     target::Target,
 };
-use ruffle_core::swf::{BlendMode, Color};
 use ruffle_render::{
     backend::ShapeHandle,
     bitmap::{BitmapHandle, PixelSnapping},
@@ -21,6 +20,7 @@ use ruffle_render::{
     transform::Transform,
 };
 use std::any::Any;
+use swf::{BlendMode, Color};
 use tiny_skia as sk;
 
 enum Clip {

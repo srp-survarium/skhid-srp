@@ -1,4 +1,4 @@
-//! An AVM belongs to one thread for its entire life. Native calls only
+//! A view belongs to one thread for its entire life. Native calls only
 //! enqueue owned commands. A renderer sees the last complete immutable
 //! image, never a partially executed movie or a borrowed display object.
 #![forbid(unsafe_code)]
@@ -17,7 +17,6 @@ use std::sync::{
 };
 use std::time::Duration;
 use ui_abi::{LoginAction, ReplayAction};
-pub(crate) mod lobby;
 #[cfg(any(windows, test))]
 pub(crate) mod response;
 
@@ -90,13 +89,26 @@ struct Queued {
     _charge: Charge,
 }
 
-/// A movie reply issued by a game handler inside ExternalInterface.call.
-/// Only this movie's writes, on that handler's thread, enter the reply.
+/// Keep the queue charge alive during nested delivery. The handler may
+/// only reply by setting a value or invoking a method on this view.
 pub struct Reply {
-    pub(crate) operation: &'static str,
-    pub(crate) path: String,
-    pub(crate) args: Payload,
+    update: Response,
     _charge: Charge,
+}
+
+enum Response {
+    Invoke(String, Payload),
+    Set(String, Payload),
+}
+
+impl Reply {
+    pub(crate) fn request(&self) -> Result<crate::ui::Request<'_>> {
+        use crate::ui::{ControlPath, Request};
+        Ok(match &self.update {
+            Response::Invoke(path, args) => Request::Invoke(ControlPath::parse(path)?, args),
+            Response::Set(path, args) => Request::Set(ControlPath::parse(path)?, args),
+        })
+    }
 }
 
 struct Batch {
@@ -153,7 +165,7 @@ impl Query {
 
 enum Pulse {
     Request,
-    // Render errors may own AVM-thread bitmap handles. Drop them on
+    // Render errors may own renderer bitmap handles. Drop them on
     // that thread, only the scalar result crosses the channel.
     Answer(Option<Answer>),
 }
@@ -273,15 +285,13 @@ impl Drop for Charge {
 
 impl Queued {
     fn reply(self) -> Result<Reply> {
-        let (operation, path, args) = match self.command {
-            Command::Invoke(path, args) => ("invoke", path, args),
-            Command::Set(path, args) => ("set", path, args),
+        let update = match self.command {
+            Command::Invoke(path, args) => Response::Invoke(path, args),
+            Command::Set(path, args) => Response::Set(path, args),
             _ => return Err(Error::Unavailable),
         };
         Ok(Reply {
-            operation,
-            path,
-            args,
+            update,
             _charge: self._charge,
         })
     }
@@ -334,7 +344,7 @@ enum Player {
         pending: Vec<Queued>,
     },
     Playing {
-        stage: Stage,
+        stage: Box<Stage>,
         lifetime: Lifetime,
         driver: Driver,
         keyboard: Keyboard,
@@ -390,7 +400,7 @@ impl Player {
                 };
                 let pending = std::mem::take(pending);
                 *self = Self::Playing {
-                    stage,
+                    stage: Box::new(stage),
                     lifetime,
                     driver,
                     keyboard: Keyboard::default(),
@@ -427,7 +437,7 @@ impl Player {
                         };
                         *output.0.lock().map_err(|_| Error::Unavailable)? = Image::Loading;
                         *keyboard = Keyboard::default();
-                        *stage = Stage::open(Movie::PlayerIcons, bytes, *size, driver.clone())?;
+                        **stage = Stage::open(Movie::PlayerIcons, bytes, *size, driver.clone())?;
                     }
                     Command::ActivateLogin(sender) => driver.activate_login(sender),
                     Command::ActivateReplay(sender) => driver.activate_replay(sender),
@@ -745,9 +755,6 @@ pub struct Screen {
     pub kind: Movie,
     sender: Mutex<Sender>,
     output: Arc<Mutex<Image>>,
-    // Drop the command channel first so the pipe thread can close
-    // normally. The lease bounds a blocked read or write during close.
-    _lobby: Option<lobby::process::Lease>,
 }
 
 impl Screen {
@@ -783,7 +790,7 @@ impl Screen {
             .enqueue(Command::Prepare(reply))?;
         result
             .recv_timeout(if kind == Movie::LobbyMenu {
-                lobby::process::STARTUP
+                Duration::from_secs(120)
             } else {
                 Duration::from_secs(10)
             })
@@ -842,22 +849,17 @@ impl Screen {
             .map_err(|_| Error::Memory)?;
         owned.extend_from_slice(bytes);
         let bytes = owned.into_boxed_slice();
-        let (lease, relay) = (cfg!(windows) && kind == Movie::LobbyMenu)
-            .then(lobby::process::pair)
-            .unzip();
         // Only move the input bytes to the worker. Construct the non-Send
         // player and all of its objects there.
         std::thread::Builder::new()
             .name(format!("ui-{}", kind.name()))
-            .stack_size(4 * 1024 * 1024)
+            .stack_size(if cfg!(debug_assertions) {
+                16 << 20
+            } else {
+                4 << 20
+            })
             .spawn(move || {
-                #[cfg(windows)]
-                let _diagnostics = crate::trace::observe(kind);
-                let result = if let Some(relay) = relay {
-                    lobby::serve(bytes, receiver, publisher, relay)
-                } else {
-                    Player::run(kind, bytes, receiver, publisher)
-                };
+                let result = Player::run(kind, bytes, receiver, publisher);
                 if let Err(error) = result {
                     #[cfg(windows)]
                     crate::trace::failed(kind, &error);
@@ -877,7 +879,6 @@ impl Screen {
                 control,
             }),
             output,
-            _lobby: lease,
         })
     }
 
@@ -1103,7 +1104,16 @@ mod tests {
         });
         assert_eq!(value, Value::Bool(true));
         assert_eq!(
-            replies.iter().map(|r| r.path.as_str()).collect::<Vec<_>>(),
+            replies
+                .iter()
+                .map(|r| {
+                    let Response::Invoke(path, _) = &r.update else {
+                        panic!("expected a method reply")
+                    };
+                    assert!(matches!(r.request(), Ok(crate::ui::Request::Invoke(..))));
+                    path.as_str()
+                })
+                .collect::<Vec<_>>(),
             ["root.first", "root.second"]
         );
         assert!(capture.intercept(command("after")).unwrap().is_some());

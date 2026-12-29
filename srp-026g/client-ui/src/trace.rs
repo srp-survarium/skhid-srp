@@ -5,10 +5,8 @@
 //! account data, key presses or mouse coordinates.
 #![forbid(unsafe_code)]
 
-mod avm;
 mod cost;
 pub(crate) mod timing;
-pub use avm::observe;
 pub(crate) use cost::Work;
 
 use std::{
@@ -21,7 +19,7 @@ use std::{
     },
 };
 
-// The lobby worker and game may append concurrently. Assemble each
+// The UI threads and game may append concurrently. Assemble each
 // complete, bounded diagnostic line before writing to the append handle.
 static LOG: LazyLock<Option<Mutex<LineWriter<File>>>> = LazyLock::new(|| {
     if env::var_os("SKHID_RUST_UI_TRACE")?.as_os_str() != "1" {
@@ -85,8 +83,6 @@ pub static MOVE: Event = Event::new("Pointer updated");
 pub static SELECT: Event = Event::new("Cursor selected");
 pub static CLOSE: Event = Event::new("View closed");
 pub static SCREEN: Event = Event::new("Screen opened");
-pub static ALIGNMENT: Event = Event::new("Vertical alignment requested");
-pub static CENTERED: Event = Event::new("Text centered");
 pub static COMMAND: Event = Event::new("Movie updated");
 pub static CALLBACK: Event = Event::new("Movie callback observed");
 pub static INPUT: Event = Event::new("Input consumed");
@@ -123,11 +119,6 @@ pub static REDRAWS: Event = Event::new("Partial redraw matched fresh frame");
 pub static UPLOADS: Event = Event::new("Partial upload matched complete frame");
 pub static UPLOAD_MISMATCH: Event = Event::new("Partial upload mismatch");
 pub static UPLOAD_UNAVAILABLE: Event = Event::new("Partial upload readback unavailable");
-pub static PIPE_VERIFIED: Event = Event::new("Lobby transfer matched complete frame");
-pub static PIPE_MISMATCH: Event = Event::new("Lobby transfer mismatch");
-pub static REUSED: Event = Event::new("Lobby buffer reused");
-pub static REUSE_VERIFIED: Event = Event::new("Lobby buffer matched baseline");
-pub static REUSE_MISMATCH: Event = Event::new("Lobby buffer mismatch");
 
 pub fn verify_draw() -> bool {
     static ENABLED: LazyLock<bool> =
@@ -173,7 +164,7 @@ pub fn opened(movie: crate::Movie, free: usize, region: usize) {
 
 pub fn worker_finished(movie: crate::Movie) {
     let Some(log) = LOG.as_ref() else { return };
-    // Player::run owns the AVM and all its asset handles. Measure only
+    // Player::run owns the view and all its asset handles. Measure only
     // after they have gone out of scope, on their original worker.
     let (free, region) = crate::ffi::space();
     if let Ok(mut file) = log.lock() {
@@ -210,74 +201,13 @@ pub fn rejected_member(source: Option<std::num::NonZeroU32>) {
     }
 }
 
-/// Never print a dynamic path, a failed call's data or an AVM message.
-/// These fixed diagnostic categories identify the initialization steps.
-pub fn script(movie: crate::Movie, operation: &'static str, path: &str, result: &crate::Value) {
-    use crate::Value;
-    let Some(log) = LOG.as_ref() else { return };
-    const METHODS: &[(&str, &str, u32)] = include!(concat!(env!("OUT_DIR"), "/methods.rs"));
-    let line = METHODS
-        .iter()
-        .find_map(|&(kind, method, line)| (kind == movie.name() && method == path).then_some(line));
-    let category = match path {
-        "set_viewport" => "viewport",
-        "set_fps" => "lobby fps",
-        "_itemDescriptor.setItemsDictionary" | "itemDescriptor.setItemsDictionary" => {
-            "item dictionary"
-        }
-        "show_premium_discount" | "set_premium_discount_store" | "show_premium_post_reward" => {
-            "premium discount"
-        }
-        "start_decal_edit" => "decal",
-        "show_slide" => "slide",
-        "show_survival_notes" => "notes",
-        "show_tutorial_choose_name_message" | "show_tutorial_complete_message" => "tutorial",
-        "add_chat_recent" => "recent chats",
-        "questWindow.setControlsEnabled" => "quest controls",
-        "questWindow.noFactionSelected" => "quest faction",
-        "set_labels" => "option labels",
-        "set_values" | "set_value" => "option values",
-        "set_data_provider" => "option choices",
-        "set_settings" => "settings tab",
-        "set_options" => "menu actions",
-        "set_keybindings" | "set_keybind" => "key bindings",
-        "show_settings" => "settings window",
-        "set_localization_data" => "localization",
-        "chat.send_function" | "add_tab" | "remove_tab" => "chat",
-        "player_profile._relocateFunction" => "kit move",
-        "set_props_data" | "set_quick_slot_size" | "set_ammo_bags_count" => "kit constants",
-        "set_local_player" => "local player",
-        "set_debug_items" => "debug items",
-        "shop_list.fillSellers" => "shop sellers",
-        "show_sync" => "synchronization",
-        "fill_player_profile_items" => "kit list",
-        "setup_inventory_data" => "inventory list",
-        "statusPanel.btn_off" | "statusPanel.btn_settings" => "corner buttons",
-        s if s.starts_with("srp_") => "patch extension",
-        _ => "other",
-    };
-    let (code, frames) = match result {
-        Value::List(items) => match &items[..] {
-            [Value::Bool(false), Value::Number(code), Value::List(frames)] => {
-                let marks = frames
-                    .iter()
-                    .take(12)
-                    .filter_map(|value| match value {
-                        Value::Number(n) => Some(*n as u32),
-                        _ => None,
-                    })
-                    .collect();
-                (Some(*code as i32), marks)
-            }
-            _ => (None, Vec::new()),
-        },
-        _ => (None, Vec::new()),
-    };
-    if let Ok(mut file) = log.lock() {
-        let _ = writeln!(
-            file,
-            "Script failed, {movie:?} line {line:?}, {operation} {category}, AVM error {code:?}, frames {frames:?}"
-        );
+/// Report only the error category and fixed screen name. Caller-selected
+/// path components, arguments and text never reach diagnostics.
+pub(crate) fn fault(movie: crate::Movie, fault: ui_model::Fault) {
+    if let Some(log) = LOG.as_ref()
+        && let Ok(mut file) = log.lock()
+    {
+        let _ = writeln!(file, "Control failed, {movie:?} {fault:?}");
     }
 }
 
@@ -287,6 +217,7 @@ pub fn failed(movie: crate::Movie, error: &crate::Error) {
         Error::Movie(_) | Error::Swf(_) => "unsupported movie",
         Error::Render(_) => "render",
         Error::Write(_) => "write",
+        Error::Control(_) => "control",
         Error::Startup => "startup",
         Error::Unavailable => "unavailable",
         Error::Path => "unsupported path",
@@ -356,7 +287,7 @@ pub fn difference(movie: crate::Movie, stats: &crate::difference::Difference) {
     }
 }
 
-/// One meter per worker. Time actual draws, including the AVM's
+/// One meter per worker. Time actual draws, including the view's
 /// display-list walk. The interval also includes idle time and is not
 /// a measure of game FPS.
 pub(crate) struct Meter {

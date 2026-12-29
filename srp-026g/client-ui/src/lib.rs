@@ -1,8 +1,7 @@
 //! Skhid's movie host for the 0.26g client.
 //!
-//! Each movie view gets an independent stage, input focus, clock and AVM2
-//! domain, even when two views load the same cursor. The only application
-//! services exposed to the movie are its ExternalInterface callbacks.
+//! Each view owns an independent tree, input focus, clock and class
+//! storage. The UI can send only the published game callbacks.
 
 mod arguments;
 mod callbacks;
@@ -14,7 +13,7 @@ mod d3d11;
 mod desktop;
 #[cfg(any(test, windows))]
 mod difference;
-mod embedded;
+pub mod events;
 #[cfg(windows)]
 mod ffi;
 pub mod game;
@@ -31,6 +30,7 @@ mod stage;
 #[cfg(windows)]
 mod trace;
 mod ui;
+mod value;
 
 pub use arguments::{Argument, Write};
 pub use cursor::CursorAtlas;
@@ -39,21 +39,23 @@ pub use layers::{Layer, Layers, ViewId};
 pub use movie::Movie;
 pub use render::{Effect, Frame, SceneBlend};
 pub use replay::Request as ReplayRequest;
-pub use ruffle_core::{events, external::Value};
-pub use screen::lobby::run_worker;
 pub use screen::{Answer, Delivery, Query, Reply, Update};
 pub use stage::{Callbacks, Connection, Control, ControlPoint, ElementTarget, Stage, Viewport};
+pub use ui::unhandled_errors;
 pub use ui_abi::ElementAction;
+pub use value::Value;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("native UI operation failed ({0:?})")]
+    Control(ui_model::Fault),
     #[error("bad game movie: {0}")]
     Movie(&'static str),
     #[error("drawing the movie: {0}")]
     Render(#[from] ruffle_render::error::Error),
     #[error("invalid SWF: {0}")]
-    Swf(#[from] ruffle_core::swf::error::Error),
-    #[error("writing the AVM2 interface: {0}")]
+    Swf(#[from] swf::error::Error),
+    #[error("reading the artwork: {0}")]
     Write(#[from] std::io::Error),
     #[error("movie failed to initialize its game interface")]
     Startup,
@@ -61,7 +63,7 @@ pub enum Error {
     Unavailable,
     #[error("invalid movie path")]
     Path,
-    #[error("invalid script object or reference")]
+    #[error("invalid UI object or reference")]
     UnknownObject,
     #[error("invalid array argument")]
     UnknownArray,
@@ -80,3 +82,9 @@ pub enum Error {
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+impl From<ui_model::Fault> for Error {
+    fn from(fault: ui_model::Fault) -> Self {
+        Self::Control(fault)
+    }
+}

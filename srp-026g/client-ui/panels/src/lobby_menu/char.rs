@@ -607,7 +607,7 @@ pub mod char_window {
         )?;
         let pane = u.construct(
             u.class("Bitmap")?,
-            &[u.construct(u.path(this, &["tab_panel", "png"])?, &[])?],
+            &[u.construct(u.class("tab_panel.png")?, &[])?],
         )?;
         u.set(pane, "name", u.text("tabsPane"))?;
         u.set(

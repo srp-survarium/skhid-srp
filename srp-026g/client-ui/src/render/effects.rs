@@ -9,12 +9,12 @@ use super::{
     retained::Retained,
     shape::{self, Fill, Geometry, Part, Shape},
 };
-use ruffle_core::swf::{BlendMode, Color, ColorTransform};
 use ruffle_render::{
     commands::{Command, CommandList, RenderBlendMode},
     error::Error,
 };
 use std::any::Any;
+use swf::{BlendMode, Color, ColorTransform};
 use tiny_skia as sk;
 
 /// Scene operations for a premultiplied texture S scaled by opacity.

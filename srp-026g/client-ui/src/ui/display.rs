@@ -1,0 +1,378 @@
+//! Retained display tree. A clip owns its playhead and the exact instance
+//! placed at each depth. Painting, measurement and hit testing use the
+//! same transforms, child order and clipping rectangles.
+use super::*;
+use art::{Character, Placed};
+use geometry::{Rect, project};
+use ruffle_render::{
+    backend::{RenderBackend, ViewportDimensions},
+    matrix::Matrix,
+};
+use std::collections::BTreeMap;
+use std::time::Duration;
+use swf::{BlendMode, ColorTransform, Filter};
+
+mod hit;
+mod lifecycle;
+mod paint;
+mod properties;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Motion {
+    Play,
+    Stop,
+}
+
+pub(super) struct Clip {
+    symbol: Option<u16>,
+    frame: usize,
+    motion: Motion,
+    callbacks: BTreeMap<usize, V>,
+}
+
+pub(super) enum Visual {
+    Group,
+    Clip(Clip),
+    Art { symbol: u16, ratio: u16 },
+    Text(Box<text::Field>),
+    Bitmap,
+}
+
+pub(super) struct Display {
+    name: String,
+    parent: Option<Id>,
+    children: Vec<Id>,
+    placed: Option<Rc<Placed>>,
+    pub(super) visual: Visual,
+    pub(super) drawing: Option<Box<graphics::Drawing>>,
+    matrix: Matrix,
+    color: ColorTransform,
+    visible: bool,
+    mask: Option<Id>,
+    masked: Option<Id>,
+    filtered: RefCell<Option<Box<crate::render::FilterCache>>>,
+    scroll: Option<Rect>,
+    filters: Vec<Filter>,
+    blend: BlendMode,
+    // Empty and not measured are separate states. A measured empty
+    // container should stay cheap during a full screen hit test.
+    bounds: Cell<Measure>,
+}
+
+#[derive(Default, Clone, Copy)]
+enum Measure {
+    #[default]
+    Dirty,
+    Measured(Option<Rect>),
+}
+
+impl Display {
+    fn new(visual: Visual, name: String) -> Self {
+        Self {
+            name,
+            parent: None,
+            children: Vec::new(),
+            placed: None,
+            visual,
+            drawing: None,
+            matrix: Matrix::IDENTITY,
+            color: ColorTransform::IDENTITY,
+            visible: true,
+            mask: None,
+            masked: None,
+            filtered: RefCell::default(),
+            scroll: None,
+            filters: Vec::new(),
+            blend: BlendMode::Normal,
+            bounds: Cell::default(),
+        }
+    }
+
+    fn clip(symbol: Option<u16>) -> Visual {
+        Visual::Clip(Clip {
+            symbol,
+            frame: 0,
+            motion: Motion::Play,
+            callbacks: BTreeMap::new(),
+        })
+    }
+
+    pub(in crate::ui) fn trace(&self, pending: &mut Vec<V>) {
+        pending.extend(self.parent.map(Object));
+        pending.extend(self.children.iter().copied().map(Object));
+        pending.extend(self.mask.map(Object));
+        pending.extend(self.masked.map(Object));
+        if let Visual::Clip(clip) = &self.visual {
+            pending.extend(clip.callbacks.values());
+        }
+    }
+
+    fn local(&self) -> Matrix {
+        if let Some(scroll) = self.scroll {
+            self.matrix * geometry::translate(-scroll.x, -scroll.y)
+        } else {
+            self.matrix
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Timeline {
+    serial: Cell<u32>,
+    // Only multi-frame clips participate in advancement. These are weak
+    // handles. Detached, referenced clips can be added back later.
+    clips: RefCell<Vec<Id>>,
+    pending: RefCell<Vec<Id>>,
+}
+
+impl Timeline {
+    pub(in crate::ui) fn trace(&self, pending: &mut Vec<V>) {
+        pending.extend(self.pending.borrow().iter().copied().map(Object));
+    }
+    pub(in crate::ui) fn retain(&self, live: impl Fn(Id) -> bool) {
+        self.clips.borrow_mut().retain(|&id| live(id));
+    }
+}
+
+impl Store {
+    pub(super) fn visual(&self, id: Id) -> Option<&Display> {
+        if let Body::Display(node) = &self.node(id).body {
+            Some(node)
+        } else {
+            None
+        }
+    }
+
+    fn visual_mut(&mut self, id: Id) -> Reply<&mut Display> {
+        if let Body::Display(node) = &mut self.node_mut(id).body {
+            Ok(node)
+        } else {
+            Err(Fault::Target)
+        }
+    }
+
+    fn invalidate_bounds(&self, id: Id) {
+        let mut next = Some(id);
+        while let Some(node) = next.and_then(|id| self.visual(id)) {
+            node.bounds.set(Measure::Dirty);
+            next = node.parent;
+        }
+    }
+}
+
+impl View {
+    pub fn open(
+        movie: Movie,
+        bytes: &[u8],
+        viewport: Viewport,
+        callbacks: Rc<dyn Callbacks>,
+        output: crate::render::Output,
+    ) -> crate::Result<Self> {
+        if movie == Movie::LobbyMenu && !HAS_GAME_DATA {
+            return Err(crate::Error::Movie("lobby game data unavailable"));
+        }
+        let (art, guides) = art::Art::load(movie, bytes)?;
+        let mut store = Store::default();
+        let stage_node = Display::new(Visual::Group, "stage".into());
+        let stage = store
+            .add(Node::new("Stage", Body::Display(Box::new(stage_node))))
+            .id()
+            .unwrap();
+        let class = movie.identity().1;
+        let mut root_node = Display::new(Display::clip(Some(0)), "root1".into());
+        root_node.parent = Some(stage);
+        let root = store
+            .add(Node::new(class, Body::Display(Box::new(root_node))))
+            .id()
+            .unwrap();
+        store.visual_mut(stage)?.children.push(root);
+        let mut view = Self {
+            movie,
+            library: Library::new(movie),
+            store: RefCell::new(store),
+            art,
+            renderer: RefCell::new(Raster::new(viewport, output, guides)),
+            viewport: Cell::new(viewport),
+            stage,
+            root,
+            callbacks,
+            timers: RefCell::default(),
+            broadcasts: Default::default(),
+            input: Default::default(),
+            timeline: Default::default(),
+            invalidation: Cell::default(),
+            depth: Cell::default(),
+            left: Cell::new(MAX_CALLS),
+            random: Cell::new(0x2744_1075),
+            diagnostics: std::env::var_os("SKHID_UI_DIAGNOSTICS").is_some(),
+        };
+        view.class(class)?;
+        view.populate(root, Some(0), 0)?;
+        view.create(Object(root), class, &[])?;
+        view.notify(root, "added", true)?;
+        view.notify(root, "addedToStage", false)?;
+        view.broadcast("frameConstructed")?;
+        view.flush_frames()?;
+        view.broadcast("exitFrame")?;
+        for name in ["scaleform.gfx.FocusManager", "scaleform.gfx.Extensions"] {
+            if view.library.write(Scope::Shared(name), "host").is_some() {
+                view.set(view.class(name)?, "host", Object(stage))?;
+            }
+        }
+        // The bottom bar installs its resize handler during configuration.
+        // A global validation here would select the first trader before
+        // inventory data arrives.
+        let bar = view.get(Object(root), "bottom_panel")?;
+        if !bar.missing() {
+            view.send(bar, "validateNow", &[])?;
+        }
+        view.notify(stage, "resize", false)?;
+        view.layout()?;
+        view.read_scale()?;
+        view.collect();
+        Ok(view)
+    }
+
+    pub fn rate(&self) -> f64 {
+        self.art.rate
+    }
+
+    pub fn resize(&self, viewport: Viewport) -> crate::Result<()> {
+        if viewport != self.viewport.replace(viewport) {
+            let (width, height) = viewport.dimensions();
+            self.renderer
+                .borrow_mut()
+                .set_viewport_dimensions(ViewportDimensions {
+                    width,
+                    height,
+                    scale_factor: 1.,
+                });
+            self.notify(self.stage, "resize", false)?;
+            self.read_scale()?;
+        }
+        Ok(())
+    }
+
+    fn read_scale(&self) -> crate::Result<()> {
+        let scale = self.number(self.get(Object(self.root), "scaleX")?);
+        Raster::set_scale(&mut *self.renderer.borrow_mut(), scale)
+    }
+
+    pub fn advance(&self, elapsed: Duration, due: bool) -> Reply<()> {
+        if due {
+            self.broadcast("enterFrame")?;
+            self.next_frames()?;
+            self.broadcast("frameConstructed")?;
+            self.flush_frames()?;
+            self.broadcast("exitFrame")?;
+        }
+        self.tick_timers(elapsed)?;
+        if due {
+            self.retarget()?;
+        }
+        Ok(())
+    }
+
+    pub(in crate::ui) fn visual<T>(&self, id: Id, f: impl FnOnce(&Display) -> T) -> Option<T> {
+        self.store.borrow().visual(id).map(f)
+    }
+
+    pub(super) fn update<T>(&self, id: Id, f: impl FnOnce(&mut Display) -> T) -> Reply<T> {
+        let mut store = self.store.borrow_mut();
+        let value = f(store.visual_mut(id)?);
+        store.invalidate_bounds(id);
+        Ok(value)
+    }
+
+    pub(in crate::ui) fn parent(&self, id: Id) -> Option<Id> {
+        self.visual(id, |d| d.parent).flatten()
+    }
+
+    pub(in crate::ui) fn ancestors(&self, id: Id) -> Vec<Id> {
+        let mut result = Vec::new();
+        let store = self.store.borrow();
+        let mut next = store.visual(id).and_then(|d| d.parent);
+        while let Some(parent) = next {
+            result.push(parent);
+            next = store.visual(parent).and_then(|d| d.parent);
+        }
+        result
+    }
+
+    pub(in crate::ui) fn attached(&self, id: Id) -> bool {
+        let store = self.store.borrow();
+        let mut next = Some(id);
+        while let Some(node) = next {
+            if node == self.stage {
+                return true;
+            }
+            next = store.visual(node).and_then(|d| d.parent);
+        }
+        false
+    }
+
+    pub(in crate::ui) fn children(&self, id: Id) -> Vec<Id> {
+        self.visual(id, |d| d.children.clone()).unwrap_or_default()
+    }
+
+    pub(in crate::ui) fn world(&self, id: Id) -> Matrix {
+        let store = self.store.borrow();
+        let mut m = Matrix::IDENTITY;
+        let mut next = Some(id);
+        while let Some(node) = next.and_then(|id| store.visual(id)) {
+            m = node.local() * m;
+            next = node.parent;
+        }
+        m
+    }
+
+    pub(in crate::ui) fn local_point(&self, id: Id, x: f64, y: f64) -> (f64, f64) {
+        self.world(id)
+            .inverse()
+            .map_or((0., 0.), |m| project(m, x, y))
+    }
+
+    pub(in crate::ui) fn bounds(&self, id: Id) -> Option<Rect> {
+        self.measure(&self.store.borrow(), id)
+    }
+
+    fn measure(&self, store: &Store, id: Id) -> Option<Rect> {
+        let node = store.visual(id)?;
+        if let Measure::Measured(bounds) = node.bounds.get() {
+            return bounds;
+        }
+        let mut bounds = match &node.visual {
+            Visual::Art { symbol, ratio } => self.art.bounds(*symbol, *ratio),
+            Visual::Text(field) => Some(field.bounds(&self.art.fonts)),
+            Visual::Bitmap => self.bitmap_rect(store, id),
+            _ => None,
+        };
+        let mut merge = |r| bounds = Some(bounds.map_or(r, |prev| prev.union(r)));
+        if let Some(r) = node.drawing.as_ref().and_then(|drawing| drawing.bounds()) {
+            merge(r);
+        }
+        for &child in &node.children {
+            if let Some(d) = store.visual(child)
+                && let Some(local) = self.measure(store, child)
+            {
+                merge(local.transformed(d.local()));
+            }
+        }
+        node.bounds.set(Measure::Measured(bounds));
+        bounds
+    }
+
+    pub(in crate::ui) fn in_space(&self, id: Id, space: Option<Id>) -> Rect {
+        let transform = if space == Some(id) {
+            Matrix::IDENTITY
+        } else if space == self.parent(id) {
+            self.visual(id, Display::local).unwrap_or_default()
+        } else {
+            space
+                .and_then(|other| self.world(other).inverse())
+                .unwrap_or_default()
+                * self.world(id)
+        };
+        self.bounds(id).unwrap_or_default().transformed(transform)
+    }
+}

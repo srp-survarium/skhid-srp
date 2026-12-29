@@ -1,5 +1,5 @@
 //! A movie draws on the update thread. Only immutable premultiplied RGBA
-//! frames cross to the renderer. The VM, bitmap handles and command streams
+//! frames cross to the renderer. The display tree, bitmap handles and command streams
 //! never leave the stage that owns them.
 #![forbid(unsafe_code)]
 
@@ -10,7 +10,9 @@ mod composite;
 mod effects;
 mod filters;
 mod grid;
+pub(crate) mod pixels;
 mod retained;
+pub(crate) use retained::FilterCache;
 mod shape;
 mod stencil;
 mod target;
@@ -22,7 +24,7 @@ use std::borrow::Cow;
 use std::num::NonZeroU32;
 use std::sync::{Arc, RwLock, Weak};
 
-use ruffle_core::{Color, ViewportDimensions};
+use ruffle_render::backend::ViewportDimensions;
 use ruffle_render::{
     backend::{
         BitmapCacheEntry, Context3D, Context3DProfile, PixelBenderOutput, PixelBenderTarget,
@@ -39,6 +41,7 @@ use ruffle_render::{
     quality::StageQuality,
     shape_utils::DistilledShape,
 };
+use swf::Color;
 use tiny_skia::{IntSize, Pixmap};
 
 use crate::Viewport;
@@ -90,26 +93,6 @@ impl Frame {
         self
     }
 
-    pub(crate) fn shares_pixels(&self, other: &Frame) -> bool {
-        self.effects.is_empty()
-            && other.effects.is_empty()
-            && Arc::ptr_eq(&self.ui.pixels, &other.ui.pixels)
-    }
-
-    // The lobby pipe carries final, premultiplied output. The renderer
-    // never paints into a published frame, including after a resize.
-    pub(crate) fn from_rgba(size: Viewport, bytes: Vec<u8>) -> crate::Result<Self> {
-        let (w, h) = size.dimensions();
-        let size = IntSize::from_wh(w, h).ok_or(crate::Error::Memory)?;
-        let pixels = Pixmap::from_vec(bytes, size).ok_or(crate::Error::Memory)?;
-        Ok(Self {
-            ui: Plane::new(Arc::new(pixels)),
-            effects: Vec::new(),
-            #[cfg(windows)]
-            inputs: Default::default(),
-        })
-    }
-
     pub fn dimensions(&self) -> (u32, u32) {
         self.ui.dimensions()
     }
@@ -126,12 +109,6 @@ impl Frame {
 }
 
 impl Plane {
-    /// Only storage with no remaining reader can return to a producer.
-    /// Rebuilding the plane always creates a fresh identity for uploads.
-    pub(crate) fn recycle(self) -> Option<Vec<u8>> {
-        Arc::try_unwrap(self.pixels).ok().map(Pixmap::take)
-    }
-
     fn new(pixels: Arc<Pixmap>) -> Self {
         Self {
             pixels,
@@ -222,9 +199,13 @@ impl BitmapHandleImpl for Texture {}
 
 impl Texture {
     fn register(image: Pixmap) -> BitmapHandle {
+        Self::register_as(image, text::Content::Art)
+    }
+
+    fn register_as(image: Pixmap, content: text::Content) -> BitmapHandle {
         let surface = Surface {
             image: Arc::new(image),
-            content: text::Content::Art,
+            content,
         };
         BitmapHandle(Arc::new(Self(Arc::new(RwLock::new(surface)))))
     }
@@ -294,7 +275,6 @@ pub(crate) struct Raster {
     viewport: ViewportDimensions,
     guides: crate::movie::Guides,
     units: grid::Units,
-    centers: text::center::Fields,
     output: Output,
     frame: Option<Result<Frame, Error>>,
     previous: Option<retained::Retained>,
@@ -318,7 +298,6 @@ impl Raster {
             output,
             guides,
             units: grid::Units::PIXELS,
-            centers: Default::default(),
             frame: None,
             previous: None,
             effect_cache: None,
@@ -337,14 +316,6 @@ impl Raster {
         Ok(())
     }
 
-    pub fn text_boxes(renderer: &mut dyn RenderBackend, boxes: crate::Value) -> crate::Result<()> {
-        let raster = (renderer as &mut dyn Any)
-            .downcast_mut::<Self>()
-            .ok_or(crate::Error::Unavailable)?;
-        raster.centers = text::center::Fields::parse(boxes)?;
-        Ok(())
-    }
-
     pub fn take(renderer: &mut dyn RenderBackend) -> crate::Result<Frame> {
         let raster = (renderer as &mut dyn Any)
             .downcast_mut::<Self>()
@@ -356,9 +327,8 @@ impl Raster {
         &mut self,
         clear: Color,
         mut commands: CommandList,
-        mut caches: Vec<BitmapCacheEntry>,
+        caches: Vec<BitmapCacheEntry>,
     ) -> Result<Frame, Error> {
-        self.centers.apply(&mut commands, &mut caches);
         // A child is cached before a parent that references it.
         for mut entry in caches {
             #[cfg(windows)]

@@ -36,6 +36,7 @@ pub fn live_movies(kinds: &[Movie]) -> HashMap<Movie, Vec<u8>> {
 
 /// With `SKHID_UI_SHOTS=<folder>`, write the frame there as a PNG over a
 /// grey ground, to look at a scene of a test. Nothing otherwise.
+#[cfg(test)]
 pub fn shot(name: &str, frame: &skhid_ui::Frame) {
     use std::io::Write;
     let Some(folder) = std::env::var_os("SKHID_UI_SHOTS") else {

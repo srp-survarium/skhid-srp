@@ -281,7 +281,7 @@ impl Instance {
 
 #[unsafe(no_mangle)]
 extern "C" fn ui_host_collect(_: u32, _: u32) {
-    // 0x28D8D8 requests AS3 collection. Our AVM owns its own GC schedule.
+    // 0x28D8D8 requests collection. The view reclaims nodes between dispatches.
 }
 
 #[unsafe(no_mangle)]

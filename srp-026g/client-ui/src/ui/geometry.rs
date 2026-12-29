@@ -1,0 +1,392 @@
+//! Widget coordinates and measurements are pixels. Authored transforms
+//! round their translations to twips only at the display-list boundary.
+use super::*;
+use ruffle_render::matrix::Matrix;
+use swf::{ColorTransform, Fixed8, Twips};
+
+#[derive(Default, Debug, Clone, Copy, PartialEq)]
+pub(super) struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+pub(super) fn project(m: Matrix, x: f64, y: f64) -> (f64, f64) {
+    (
+        f64::from(m.a) * x + f64::from(m.c) * y + m.tx.to_pixels(),
+        f64::from(m.b) * x + f64::from(m.d) * y + m.ty.to_pixels(),
+    )
+}
+
+pub(super) fn translate(x: f64, y: f64) -> Matrix {
+    Matrix::translate(Twips::from_pixels(x), Twips::from_pixels(y))
+}
+
+impl Rect {
+    pub(in crate::ui) fn from_swf(rect: &swf::Rectangle<Twips>) -> Self {
+        Self {
+            x: rect.x_min.to_pixels(),
+            y: rect.y_min.to_pixels(),
+            width: rect.width().to_pixels(),
+            height: rect.height().to_pixels(),
+        }
+    }
+
+    pub(in crate::ui) fn size(width: f64, height: f64) -> Self {
+        Self {
+            x: 0.,
+            y: 0.,
+            width,
+            height,
+        }
+    }
+
+    pub(in crate::ui) fn right(self) -> f64 {
+        self.x + self.width
+    }
+    pub(in crate::ui) fn bottom(self) -> f64 {
+        self.y + self.height
+    }
+
+    pub(in crate::ui) fn contains(self, x: f64, y: f64) -> bool {
+        x >= self.x && y >= self.y && x < self.right() && y < self.bottom()
+    }
+
+    pub(in crate::ui) fn union(self, b: Self) -> Self {
+        let x = self.x.min(b.x);
+        let y = self.y.min(b.y);
+        Self {
+            x,
+            y,
+            width: self.right().max(b.right()) - x,
+            height: self.bottom().max(b.bottom()) - y,
+        }
+    }
+
+    pub(in crate::ui) fn intersection(self, b: Self) -> Option<Self> {
+        let x = self.x.max(b.x);
+        let y = self.y.max(b.y);
+        let width = self.right().min(b.right()) - x;
+        let height = self.bottom().min(b.bottom()) - y;
+        (width > 0. && height > 0.).then_some(Self {
+            x,
+            y,
+            width,
+            height,
+        })
+    }
+
+    pub(in crate::ui) fn transformed(self, m: Matrix) -> Self {
+        let (x, y) = project(m, self.x, self.y);
+        let (ax, ay) = (f64::from(m.a) * self.width, f64::from(m.b) * self.width);
+        let (bx, by) = (f64::from(m.c) * self.height, f64::from(m.d) * self.height);
+        Self {
+            x: x + ax.min(0.) + bx.min(0.),
+            y: y + ay.min(0.) + by.min(0.),
+            width: ax.abs() + bx.abs(),
+            height: ay.abs() + by.abs(),
+        }
+    }
+
+    pub(in crate::ui) fn expand(self, dx: f64, dy: f64) -> Self {
+        Self {
+            x: self.x - dx,
+            y: self.y - dy,
+            width: self.width + 2. * dx,
+            height: self.height + 2. * dy,
+        }
+    }
+}
+
+impl View {
+    pub(in crate::ui) fn point(&self, x: f64, y: f64) -> V {
+        self.row("Point", &[("x", Number(x)), ("y", Number(y))])
+    }
+
+    pub(in crate::ui) fn rectangle(&self, rect: Rect) -> V {
+        self.row(
+            "Rectangle",
+            &[
+                ("x", Number(rect.x)),
+                ("y", Number(rect.y)),
+                ("width", Number(rect.width)),
+                ("height", Number(rect.height)),
+            ],
+        )
+    }
+
+    pub(in crate::ui) fn num(&self, target: V, key: &str) -> f64 {
+        self.field(target, key).map_or(0., |v| self.number(v))
+    }
+
+    pub(in crate::ui) fn xy(&self, point: V) -> (f64, f64) {
+        (self.num(point, "x"), self.num(point, "y"))
+    }
+
+    pub(in crate::ui) fn rect(&self, value: V) -> Rect {
+        let (x, y) = self.xy(value);
+        Rect {
+            x,
+            y,
+            width: self.num(value, "width"),
+            height: self.num(value, "height"),
+        }
+    }
+
+    pub(in crate::ui) fn matrix(&self, obj: V) -> Matrix {
+        if obj.missing() {
+            return Matrix::IDENTITY;
+        }
+        Matrix {
+            a: self.num(obj, "a") as f32,
+            b: self.num(obj, "b") as f32,
+            c: self.num(obj, "c") as f32,
+            d: self.num(obj, "d") as f32,
+            tx: Twips::from_pixels(self.num(obj, "tx")),
+            ty: Twips::from_pixels(self.num(obj, "ty")),
+        }
+    }
+
+    pub(in crate::ui) fn matrix_value(&self, m: Matrix) -> V {
+        self.row(
+            "Matrix",
+            &[
+                ("a", Number(m.a.into())),
+                ("b", Number(m.b.into())),
+                ("c", Number(m.c.into())),
+                ("d", Number(m.d.into())),
+                ("tx", Number(m.tx.to_pixels())),
+                ("ty", Number(m.ty.to_pixels())),
+            ],
+        )
+    }
+
+    pub(in crate::ui) fn color(&self, obj: V) -> ColorTransform {
+        let mult = |name| Fixed8::from_f64(self.field(obj, name).map_or(1., |v| self.number(v)));
+        ColorTransform {
+            r_multiply: mult("redMultiplier"),
+            g_multiply: mult("greenMultiplier"),
+            b_multiply: mult("blueMultiplier"),
+            a_multiply: mult("alphaMultiplier"),
+            r_add: self.num(obj, "redOffset") as i16,
+            g_add: self.num(obj, "greenOffset") as i16,
+            b_add: self.num(obj, "blueOffset") as i16,
+            a_add: self.num(obj, "alphaOffset") as i16,
+        }
+    }
+
+    pub(in crate::ui) fn color_value(&self, c: ColorTransform) -> V {
+        self.row(
+            "ColorTransform",
+            &[
+                ("redMultiplier", Number(c.r_multiply.to_f64())),
+                ("greenMultiplier", Number(c.g_multiply.to_f64())),
+                ("blueMultiplier", Number(c.b_multiply.to_f64())),
+                ("alphaMultiplier", Number(c.a_multiply.to_f64())),
+                ("redOffset", Number(c.r_add.into())),
+                ("greenOffset", Number(c.g_add.into())),
+                ("blueOffset", Number(c.b_add.into())),
+                ("alphaOffset", Number(c.a_add.into())),
+            ],
+        )
+    }
+
+    pub(in crate::ui) fn geometry_read(&self, object: V, class: Name, key: &str) -> Option<V> {
+        match (class, key) {
+            ("Rectangle", "left") => Some(Number(self.rect(object).x)),
+            ("Rectangle", "right") => Some(Number(self.rect(object).right())),
+            ("Rectangle", "top") => Some(Number(self.rect(object).y)),
+            ("Rectangle", "bottom") => Some(Number(self.rect(object).bottom())),
+            ("Rectangle", "topLeft") => Some(self.point(self.rect(object).x, self.rect(object).y)),
+            ("Rectangle", "bottomRight") => {
+                Some(self.point(self.rect(object).right(), self.rect(object).bottom()))
+            }
+            ("Rectangle", "size") => {
+                Some(self.point(self.rect(object).width, self.rect(object).height))
+            }
+            ("Point", "length") => Some(Number(self.num(object, "x").hypot(self.num(object, "y")))),
+            ("ColorTransform", "color") => {
+                let c = self.color(object);
+                Some(Number(
+                    ((i32::from(c.r_add) << 16) | (i32::from(c.g_add) << 8) | i32::from(c.b_add))
+                        .into(),
+                ))
+            }
+            _ => None,
+        }
+    }
+
+    pub(in crate::ui) fn geometry_write(
+        &self,
+        object: V,
+        class: Name,
+        key: &str,
+        value: V,
+    ) -> Reply<bool> {
+        match (class, key) {
+            ("Rectangle", "left") => {
+                self.write_field(
+                    object,
+                    "width",
+                    Number(self.rect(object).right() - self.number(value)),
+                )?;
+                self.write_field(object, "x", value)?;
+            }
+            ("Rectangle", "top") => {
+                self.write_field(
+                    object,
+                    "height",
+                    Number(self.rect(object).bottom() - self.number(value)),
+                )?;
+                self.write_field(object, "y", value)?;
+            }
+            ("Rectangle", "right") => {
+                self.write_field(
+                    object,
+                    "width",
+                    Number(self.number(value) - self.rect(object).x),
+                )?;
+            }
+            ("Rectangle", "bottom") => {
+                self.write_field(
+                    object,
+                    "height",
+                    Number(self.number(value) - self.rect(object).y),
+                )?;
+            }
+            ("ColorTransform", "color") => {
+                let rgb = self.int(value);
+                for (offset, multiplier, shift) in [
+                    ("redOffset", "redMultiplier", 16),
+                    ("greenOffset", "greenMultiplier", 8),
+                    ("blueOffset", "blueMultiplier", 0),
+                ] {
+                    self.write_field(object, offset, Number(((rgb >> shift) & 255).into()))?;
+                    self.write_field(object, multiplier, Number(0.))?;
+                }
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    pub(in crate::ui) fn geometry_method(
+        &self,
+        object: V,
+        class: Name,
+        method: Name,
+        args: &[V],
+    ) -> Reply {
+        let a = arg(args, 0);
+        let x = self.number(a);
+        let y = self.number(arg(args, 1));
+        match class {
+            "Rectangle" => {
+                let r = self.rect(object);
+                let b = self.rect(a);
+                let new = match method {
+                    "contains" => return Ok(Flag(r.contains(x, y))),
+                    "containsPoint" => return Ok(Flag(r.contains(b.x, b.y))),
+                    "containsRect" => return Ok(Flag(r.intersection(b) == Some(b))),
+                    "intersects" => return Ok(Flag(r.intersection(b).is_some())),
+                    "intersection" => {
+                        return Ok(self.rectangle(r.intersection(b).unwrap_or_default()));
+                    }
+                    "union" => return Ok(self.rectangle(r.union(b))),
+                    "isEmpty" => return Ok(Flag(r.width <= 0. || r.height <= 0.)),
+                    "clone" => return Ok(self.rectangle(r)),
+                    "inflate" => r.expand(x, y),
+                    "offset" => Rect {
+                        x: r.x + x,
+                        y: r.y + y,
+                        ..r
+                    },
+                    "setEmpty" => Rect::default(),
+                    _ => return Err(Fault::UnknownMethod),
+                };
+                for (name, value) in [
+                    ("x", new.x),
+                    ("y", new.y),
+                    ("width", new.width),
+                    ("height", new.height),
+                ] {
+                    self.write_field(object, name, Number(value))?;
+                }
+            }
+            "Point" => {
+                let (x, y) = self.xy(object);
+                let (u, v) = self.xy(a);
+                return Ok(match method {
+                    "clone" => self.point(x, y),
+                    "add" => self.point(x + u, y + v),
+                    "subtract" => self.point(x - u, y - v),
+                    "equals" => Flag(x == u && y == v),
+                    _ => return Err(Fault::UnknownMethod),
+                });
+            }
+            "Matrix" => {
+                let m = self.matrix(object);
+                let n = |i| self.number(args.get(i).copied().unwrap_or(Number(0.)));
+                let updated = match method {
+                    "clone" => return Ok(self.matrix_value(m)),
+                    "identity" => Matrix::IDENTITY,
+                    "invert" => m.inverse().unwrap_or(Matrix::IDENTITY),
+                    "scale" => Matrix::scale(x as f32, y as f32) * m,
+                    "rotate" => Matrix::rotate(x as f32) * m,
+                    "translate" => translate(x, y) * m,
+                    "concat" => self.matrix(a) * m,
+                    "createGradientBox" => Matrix::create_gradient_box(
+                        x as f32,
+                        y as f32,
+                        n(2) as f32,
+                        Twips::from_pixels(n(3)),
+                        Twips::from_pixels(n(4)),
+                    ),
+                    "createBox" => Matrix::create_box_with_rotation(
+                        x as f32,
+                        y as f32,
+                        n(2) as f32,
+                        Twips::from_pixels(n(3)),
+                        Twips::from_pixels(n(4)),
+                    ),
+                    "transformPoint" => {
+                        let (u, v) = self.xy(a);
+                        let (x, y) = project(m, u, v);
+                        return Ok(self.point(x, y));
+                    }
+                    _ => return Err(Fault::UnknownMethod),
+                };
+                let source = self.matrix_value(updated);
+                for key in ["a", "b", "c", "d", "tx", "ty"] {
+                    self.write_field(object, key, self.get(source, key)?)?;
+                }
+            }
+            _ => return Err(Fault::UnknownMethod),
+        }
+        Ok(Undefined)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn flipped_and_rotated_bounds_use_all_corners() {
+        let r = Rect::size(50., 25.).transformed(translate(70., 2.) * Matrix::scale(-1., 2.));
+        assert_eq!(
+            r,
+            Rect {
+                x: 20.,
+                y: 2.,
+                width: 50.,
+                height: 50.
+            }
+        );
+        assert!(r.contains(20., 2.));
+        assert!(!r.contains(70., 52.));
+        let rotated = r.transformed(Matrix::rotate(std::f32::consts::FRAC_PI_2));
+        assert!((rotated.x + 52.).abs() < 1e-4);
+        assert!((rotated.y - 20.).abs() < 1e-4);
+    }
+}

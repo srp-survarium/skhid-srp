@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 license = "GPL-3.0-or-later"
 
-# Keep the AVM and graphics dependencies out of the server and freestanding arena.
+# Keep the standalone UI and graphics dependencies out of the server and freestanding arena.
 [workspace]
 members = ["abi", "model", "panels"]
 resolver = "3"
@@ -15,27 +15,34 @@ crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 ui-abi = { path = "abi" }
-# Same AVM2 as the project's movie harnesses (nightly-2026-04-23).
-ruffle_core = { git = "https://github.com/ruffle-rs/ruffle.git", rev = "b02ac5bc91ef45325d0e71ee6b8a88e94a440973", features = ["default_font"] }
+ui-model = { path = "model" }
+ui-panels = { path = "panels" }
+# SWF tag data, outlines, bitmap decoding and renderer commands only.
+swf = { git = "https://github.com/ruffle-rs/ruffle.git", rev = "b02ac5bc91ef45325d0e71ee6b8a88e94a440973" }
 ruffle_render = { git = "https://github.com/ruffle-rs/ruffle.git", rev = "b02ac5bc91ef45325d0e71ee6b8a88e94a440973" }
-async-channel = "2"
+ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
+indexmap = "2"
+rustc-hash = "2"
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+png = "0.18"
+percent-encoding = "2"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 thiserror = "2"
-url = "2"
 tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
 
 [target.'cfg(windows)'.dependencies]
-# Listen for AVM event failures on the movie worker only when tracing.
-tracing-core = { version = "0.1", default-features = false, features = ["std"] }
 windows = { version = "=0.61.3", features = [
     "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common",
     "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_DataExchange",
     "Win32_UI_WindowsAndMessaging"
 ] }
 
+[build-dependencies]
+serde_json = "1"
+
 [dev-dependencies]
 resources-db = { path = "../crates/resources-db" }
-tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 
 [profile.dev]
 debug = 0

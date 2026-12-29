@@ -1,15 +1,13 @@
 //! Resolve paths, styles and bitmap references once at shape registration.
 //! Flash geometry uses twips. Paths here use pixels, as do bitmap UVs.
 use super::{Texture, bitmap::Brush};
-use ruffle_core::swf::{
-    self, ColorTransform, FillStyle, GradientSpread, LineCapStyle, LineJoinStyle, Twips,
-};
 use ruffle_render::{
     backend::{RenderBackend, ShapeHandleImpl},
     bitmap::BitmapSource,
     matrix::Matrix,
     shape_utils::{DistilledShape, DrawCommand, DrawPath, FillRule},
 };
+use swf::{self, ColorTransform, FillStyle, GradientSpread, LineCapStyle, LineJoinStyle, Twips};
 use tiny_skia as sk;
 
 #[derive(Debug)]
@@ -244,7 +242,7 @@ impl Shape {
                 _ => None,
             }
         });
-        // The AVM's swf_glyph_to_shape uses an anonymous, white,
+        // The embedded font renderer uses an anonymous, white,
         // non-zero winding shape. Drawing API shapes also use id 0.
         let glyph = shape.id == 0
             && matches!(

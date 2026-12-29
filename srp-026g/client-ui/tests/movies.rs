@@ -12,10 +12,8 @@ use skhid_ui::{
 };
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-static AVM_ERRORS: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Clone, Default)]
 struct Sink {
@@ -405,7 +403,7 @@ fn skill_rows(bytes: &[u8], size: Viewport) {
     assert_eq!(query(Query::ActiveWindow), Some(Answer::Boolean(false)));
     assert_eq!(delivered, 1);
     // This includes decoding the entire 83 MB lobby and creating its
-    // AVM domain under the unoptimized host test profile.
+    // view under the unoptimized host test profile.
     let frame = await_frame_within(&layers, id, size, Duration::from_secs(120));
     eprintln!(
         "Lobby including load and skill branches {:?}",
@@ -684,20 +682,6 @@ fn settings_before_first_draw(bytes: &[u8], size: Viewport) {
     );
     assert_eq!(changes, [true, false]);
     assert!(layers.close(id));
-}
-
-fn observe_errors() {
-    static INIT: std::sync::Once = std::sync::Once::new();
-    INIT.call_once(|| {
-        tracing_subscriber::fmt()
-            .without_time()
-            .with_max_level(tracing_subscriber::filter::LevelFilter::ERROR)
-            .with_writer(|| {
-                AVM_ERRORS.fetch_add(1, Ordering::Relaxed);
-                std::io::stderr()
-            })
-            .init()
-    });
 }
 
 fn chat_tabs<const N: usize>(update: impl Fn(Update), tabs: [(u32, &str, f64); N]) {
@@ -1034,7 +1018,6 @@ fn lobby_chat() {
         Answer, Connection, Query,
         game::{Action, Channel, Function},
     };
-    observe_errors();
     let movies = support::live_movies(&[Movie::LobbyMenu]);
     let size = Viewport::new(1280, 720).unwrap();
     let layers = Layers::default();
@@ -1051,7 +1034,7 @@ fn lobby_chat() {
             request.dispatch(|action| {
                 if let Action::Invoke(Function::Chat { text, channel }) = action {
                     if let Channel::Private(tab) = channel {
-                        // Both the send and its local echo ask the AVM for a
+                        // Both the send and its local echo ask the view for a
                         // result before the original callback has returned.
                         for _ in 0..2 {
                             assert_eq!(
@@ -1099,7 +1082,7 @@ fn lobby_chat() {
         vec![(c"Кіт".to_owned(), 4), (c"Local".to_owned(), 1)]
     );
     assert!(layers.close(movie));
-    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+    assert_eq!(skhid_ui::unhandled_errors(), 0);
 }
 
 #[test]
@@ -1108,7 +1091,6 @@ fn match_chat() {
         Answer, Connection, Query,
         game::{Action, Function},
     };
-    observe_errors();
     let movies = support::live_movies(&[Movie::Hud]);
     let size = Viewport::new(1280, 720).unwrap();
     let layers = Layers::default();
@@ -1174,13 +1156,12 @@ fn match_chat() {
         vec![(c"Разом".to_owned(), 6), (c"Again".to_owned(), 5)]
     );
     assert!(layers.close(movie));
-    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+    assert_eq!(skhid_ui::unhandled_errors(), 0);
 }
 
 #[test]
 fn login_dialogs() {
     use skhid_ui::{Control, events::MouseWheelDelta};
-    observe_errors();
     // A fake destination for these controls. No account or network.
     #[derive(Debug, PartialEq, Eq)]
     enum Action {
@@ -1326,12 +1307,11 @@ fn login_dialogs() {
     press(&mut stage, PhysicalKey::Escape, NamedKey::Escape);
     click(&mut stage, Control::Confirm);
     assert_eq!(sink.0.take(), [Action::Exit]);
-    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+    assert_eq!(skhid_ui::unhandled_errors(), 0);
 }
 
 #[test]
 fn login_keyboard() {
-    observe_errors();
     let movies = support::live_movies(&[Movie::LoginMenu]);
     let bytes = &movies[&Movie::LoginMenu];
     let size = Viewport::new(1280, 720).unwrap();
@@ -1422,7 +1402,7 @@ fn login_keyboard() {
     }
     assert_eq!(submits, 1);
     assert!(layers.close(id));
-    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+    assert_eq!(skhid_ui::unhandled_errors(), 0);
 }
 
 fn key_bindings(stage: &mut Stage, sink: &Sink) {
@@ -1499,7 +1479,6 @@ fn key_bindings(stage: &mut Stage, sink: &Sink) {
 #[test]
 fn confirmation_dialogs() {
     use skhid_ui::Control;
-    observe_errors();
     let sink = Sink::default();
     let movies = support::live_movies(&[Movie::MainMenu]);
     let mut stage = Stage::open(
@@ -1690,12 +1669,11 @@ fn confirmation_dialogs() {
         .unwrap();
     tick(&mut stage);
     confirm_actions(&mut stage, &sink);
-    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+    assert_eq!(skhid_ui::unhandled_errors(), 0);
 }
 
 #[test]
 fn mounted_movies() {
-    observe_errors();
     let movies = support::live_movies(&Movie::ALL);
     let viewport = Viewport::new(1280, 720).unwrap();
     settings_before_first_draw(&movies[&Movie::MainMenu], viewport);
@@ -2227,7 +2205,7 @@ fn mounted_movies() {
     }
     assert!(failures.is_empty(), "failed to initialize {failures:?}");
     assert_eq!(
-        AVM_ERRORS.load(Ordering::Relaxed),
+        skhid_ui::unhandled_errors(),
         0,
         "movie runtime reported errors"
     );
@@ -2451,7 +2429,6 @@ fn scoreboard_rows() {
         }
     }
 
-    observe_errors();
     let movies = support::live_movies(&[Movie::Hud]);
     let rows = Rows::default();
     let mut stage = Stage::open(
@@ -2593,13 +2570,12 @@ fn scoreboard_rows() {
         assert!(!shown(&mut stage, RowReply));
         toggle(&mut stage, true);
     }
-    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+    assert_eq!(skhid_ui::unhandled_errors(), 0);
 }
 
 #[test]
 fn match_controls() {
     use skhid_ui::Control;
-    observe_errors();
     let movies = support::live_movies(&[Movie::Hud]);
     let sink = Sink::default();
     let mut stage = Stage::open(
@@ -2695,13 +2671,12 @@ fn match_controls() {
         stage.invoke("root.interface_hidden", vec![]).unwrap(),
         Value::Bool(false)
     );
-    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+    assert_eq!(skhid_ui::unhandled_errors(), 0);
 }
 
 #[test]
 fn scene_effects() {
     use skhid_ui::SceneBlend::{Add, Multiply};
-    observe_errors();
     let movies = support::live_movies(&[Movie::Hud]);
     let mut stage = Stage::open(
         Movie::Hud,
@@ -2758,7 +2733,7 @@ fn scene_effects() {
         stage.invoke("root.remove_effect", vec![id.into()]).unwrap();
     }
     assert!(stage.render().unwrap().effects().is_empty());
-    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+    assert_eq!(skhid_ui::unhandled_errors(), 0);
 }
 
 // A press on the join PIN is the field's own, at any size of the
@@ -2767,7 +2742,6 @@ fn scene_effects() {
 #[test]
 fn room_pin_press() {
     use skhid_ui::Control;
-    observe_errors();
     let movies = support::live_movies(&[Movie::LobbyMenu]);
     let viewport = Viewport::new(1280, 720).unwrap();
     let sink = Sink::default();
@@ -2901,5 +2875,5 @@ fn room_pin_press() {
             .iter()
             .any(|args| args.as_slice() == [Value::from(2_060_400_013u32), Value::from(1u32)])
     );
-    assert_eq!(AVM_ERRORS.load(Ordering::Relaxed), 0);
+    assert_eq!(skhid_ui::unhandled_errors(), 0);
 }

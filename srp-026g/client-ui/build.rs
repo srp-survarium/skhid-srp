@@ -1,5 +1,7 @@
-//! Compile the single in-memory adapter with the same Flex as the movie trees.
+//! Generate the native call entries, shaders and static UI data.
 #![forbid(unsafe_code)]
+
+mod build_data;
 
 use std::{env, fmt::Write, path::PathBuf, process::Command};
 
@@ -130,21 +132,12 @@ fn main() {
         }
     }
     for input in [
-        "bridge",
+        "bridge/composite.hlsl",
         "../shaders/fxc.sh",
         "../shaders/fxc.nix",
-        "compile_bridge.py",
-        "../../tools/actionscript/flash_tree.py",
-        "../../tools/actionscript/swf.py",
-        "../../tools/actionscript/glyphs.py",
+        "build_data.rs",
     ] {
         println!("cargo:rerun-if-changed={input}");
     }
-    println!("cargo:rerun-if-env-changed=SKHID_FLASH_TOOLS");
-    let status = Command::new("python3")
-        .arg("compile_bridge.py")
-        .arg(env::var_os("OUT_DIR").expect("Cargo provides OUT_DIR"))
-        .status()
-        .expect("python3 for the movie compiler");
-    assert!(status.success(), "failed to build the movie adapter");
+    build_data::compile();
 }

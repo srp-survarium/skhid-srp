@@ -1367,7 +1367,7 @@ pub mod button_notification_log {
             Method("clear", clear),
             Method("updateText", update_text),
             Method("configUI", config_ui),
-            Method("onClicked", on_clicked),
+            Method("onLogClicked", on_log_clicked),
             Method("onCloseEvent", on_close_event),
             Method("startTimer", start_timer),
             Method("stopTimer", stop_timer),
@@ -1485,7 +1485,7 @@ pub mod button_notification_log {
             "addEventListener",
             &[
                 u.text("buttonClick"),
-                u.get(this, "onClicked")?,
+                u.get(this, "onLogClicked")?,
                 Flag(false),
                 Number(0.0),
                 Flag(true),
@@ -1494,7 +1494,7 @@ pub mod button_notification_log {
         Ok(Undefined)
     }
 
-    fn on_clicked(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
+    fn on_log_clicked(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let event = Value::arg(args, 0);
         if (u.truth(u.get(this, "_data")?))
             && (u.equals(u.path(this, &["_data", "type"])?, Number(2.0)))
@@ -2277,7 +2277,7 @@ pub mod button_quest_faction {
         u.set(
             this,
             "statesActive",
-            u.cast(u.list(&[u.text("active_"), u.text("")]), u.class("Vector")?),
+            u.list(&[u.text("active_"), u.text("")]),
         )?;
         u.base_init(this, "survarium.buttons.ButtonIconCenter", &[])?;
         Ok(Undefined)

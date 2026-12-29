@@ -1,0 +1,438 @@
+//! Public text field properties. Snapshot scalar values before allocating
+//! a reply so no handler can borrow a field across a callback.
+use super::*;
+
+fn rgb(c: Color) -> V {
+    Number(f64::from(u32::from_be_bytes([0, c.r, c.g, c.b])))
+}
+
+impl View {
+    fn format_object(&self, s: &Style) -> V {
+        let (family, bold, italic) = self.art.fonts.family(s);
+        let align = match s.align {
+            TextAlign::Center => "center",
+            TextAlign::Right => "right",
+            TextAlign::Justify => "justify",
+            _ => "left",
+        };
+        self.row(
+            "TextFormat",
+            &[
+                ("font", self.text(&family)),
+                ("size", Number(s.size)),
+                ("color", rgb(s.color)),
+                ("bold", Flag(bold)),
+                ("italic", Flag(italic)),
+                ("underline", Flag(s.underline)),
+                ("align", self.text(align)),
+                ("leftMargin", Number(s.left)),
+                ("rightMargin", Number(s.right)),
+                ("indent", Number(s.indent)),
+                ("leading", Number(s.leading)),
+                ("kerning", Flag(s.kerning)),
+                ("letterSpacing", Number(s.spacing)),
+                ("url", self.text(s.href.as_deref().unwrap_or_default())),
+                ("target", self.text("")),
+            ],
+        )
+    }
+
+    fn apply_format(&self, s: &mut Style, format: V) {
+        let read = |key| self.field(format, key).filter(|v| !v.missing());
+        let num = |key| read(key).map(|v| self.number(v)).filter(|n| n.is_finite());
+        if let Some(v) = read("font").or_else(|| read("fontFamily")) {
+            s.family = Some(self.describe(v));
+            s.id = None;
+        }
+        if let Some(n) = num("size").or_else(|| num("fontSize")) {
+            s.size = n.clamp(1., 1024.);
+        }
+        if let Some(v) = read("color") {
+            if let V::Text(_) = v {
+                if let Some(c) = markup::rgb(&self.describe(v)) {
+                    s.color = c;
+                }
+            } else {
+                s.color = Color::from_rgb(self.int(v) as u32, 255);
+            }
+        }
+        if let Some(v) = read("bold") {
+            s.bold = Some(self.truth(v));
+        }
+        if let Some(v) = read("italic") {
+            s.italic = Some(self.truth(v));
+        }
+        if let Some(v) = read("fontWeight") {
+            s.bold = Some(self.describe(v).as_ref() == "bold");
+        }
+        if let Some(v) = read("fontStyle") {
+            s.italic = Some(self.describe(v).as_ref() == "italic");
+        }
+        if let Some(v) = read("textDecoration") {
+            s.underline = self.describe(v).as_ref() == "underline";
+        }
+        if let Some(v) = read("underline") {
+            s.underline = self.truth(v);
+        }
+        if let Some(v) = read("kerning") {
+            s.kerning = self.truth(v);
+        }
+        if let Some(v) = read("align").or_else(|| read("textAlign")) {
+            s.align = markup::alignment(&self.describe(v));
+        }
+        if let Some(v) = read("url") {
+            s.href = Some(self.describe(v));
+        }
+        if let Some(n) = num("leading") {
+            s.leading = n;
+        }
+        if let Some(n) = num("indent") {
+            s.indent = n;
+        }
+        if let Some(n) = num("leftMargin") {
+            s.left = n;
+        }
+        if let Some(n) = num("rightMargin") {
+            s.right = n;
+        }
+        if let Some(n) = num("letterSpacing") {
+            s.spacing = n;
+        }
+    }
+
+    fn inspect<T>(&self, id: Id, read: impl FnOnce(&Field) -> T) -> Reply<T> {
+        self.with_field(id, read).ok_or(Fault::Argument)
+    }
+
+    pub(in crate::ui) fn field_read(&self, id: Id, key: &str) -> Reply<Option<V>> {
+        let value = match key {
+            "text" | "htmlText" | "restrict" => {
+                let text = self.inspect(id, |f| match key {
+                    "restrict" => f.restrict.clone(),
+                    "htmlText" => Some(
+                        f.content
+                            .raw
+                            .clone()
+                            .unwrap_or_else(|| f.content.text.clone()),
+                    ),
+                    _ => Some(f.content.text.clone()),
+                })?;
+                text.map_or(Null, |s| self.text(&s))
+            }
+            "defaultTextFormat" => self.format_object(&self.inspect(id, |f| f.style.clone())?),
+            "type" | "autoSize" | "verticalAlign" => {
+                self.text(self.inspect(id, |field| match key {
+                    "type" => {
+                        if field.editable {
+                            "input"
+                        } else {
+                            "dynamic"
+                        }
+                    }
+                    "verticalAlign" => match field.vertical {
+                        Vertical::Center => "center",
+                        Vertical::Bottom => "bottom",
+                        Vertical::Top => "top",
+                    },
+                    _ => match field.horizontal {
+                        Alignment::Center => "center",
+                        Alignment::Left => "left",
+                        Alignment::Right => "right",
+                        Alignment::Fixed => "none",
+                    },
+                })?)
+            }
+            "styleSheet" => Null,
+            "antiAliasType" => self.text("normal"),
+            "mouseWheelEnabled" => Flag(true),
+            _ => {
+                return self.inspect(id, |field| {
+                    let lines = || field.lines(&self.art.fonts);
+                    Some(match key {
+                        "length" => Number(field.content.len as f64),
+                        "textColor" => rgb(field.style.color),
+                        "selectionBeginIndex" => Number(field.selection.range().start as f64),
+                        "selectionEndIndex" => Number(field.selection.range().end as f64),
+                        "caretIndex" => Number(field.selection.caret as f64),
+                        "numLines" => Number(lines().lines.len() as f64),
+                        "scrollV" => Number((1 + lines().first(field)) as f64),
+                        "maxScrollV" => Number((1 + lines().max_first) as f64),
+                        "bottomScrollV" => Number((1 + lines().bottom(field)) as f64),
+                        "scrollH" => Number(lines().scroll_x(field)),
+                        "maxScrollH" => Number(lines().max_x.ceil()),
+                        "maxChars" => Number(field.max.unwrap_or_default() as f64),
+                        "displayAsPassword" => Flag(field.masked),
+                        "selectable" => Flag(field.selectable),
+                        "multiline" => Flag(field.multiline),
+                        "wordWrap" => Flag(field.wrap),
+                        "embedFonts" => Flag(field.embed),
+                        "border" => Flag(field.border.is_some()),
+                        "background" => Flag(field.background.is_some()),
+                        "borderColor" => rgb(field.border.unwrap_or(Color::BLACK)),
+                        "backgroundColor" => rgb(field.background.unwrap_or(Color::WHITE)),
+                        "textWidth" => Number(lines().width),
+                        "textHeight" => Number(lines().height),
+                        _ => return None,
+                    })
+                });
+            }
+        };
+        Ok(Some(value))
+    }
+
+    pub(in crate::ui) fn field_write(&self, id: Id, key: &str, value: V) -> Reply<bool> {
+        match key {
+            "text" | "htmlText" => {
+                let text = if value.missing() {
+                    "".into()
+                } else {
+                    self.describe(value)
+                };
+                if text.len() > MAX_STRING {
+                    return Err(Fault::Limit);
+                }
+                let style = self.inspect(id, |f| f.style.clone())?;
+                let content = if key == "text" {
+                    Content::plain(text, &style)
+                } else {
+                    let sheet = self.field(Object(id), "styleSheet").unwrap_or_default();
+                    Content::html(text, &style, |style, tag| {
+                        if let Some(format) = self.field(sheet, tag) {
+                            self.apply_format(style, format);
+                        }
+                    })
+                };
+                self.edit_field(id, |field| field.set_content(content))?;
+            }
+            "scrollV" | "scrollH" => {
+                let n = self.number(value);
+                let changed = self.edit_field(id, |f| {
+                    let layout = f.lines(&self.art.fonts);
+                    if key == "scrollV" {
+                        let next = (n as usize).saturating_sub(1).min(layout.max_first);
+                        let old = layout.first(f);
+                        f.first = next;
+                        old != next
+                    } else {
+                        let next = n.max(0.).min(layout.max_x);
+                        let old = layout.scroll_x(f);
+                        f.scroll_x = next;
+                        old != next
+                    }
+                })?;
+                if changed {
+                    self.notify(id, "scroll", true)?;
+                }
+            }
+            "width" | "height" => {
+                let n = self.number(value).max(0.);
+                self.edit_field(id, |f| {
+                    if key == "width" {
+                        f.area.width = n;
+                    } else {
+                        f.area.height = n;
+                    }
+                    f.layout.take();
+                })?;
+            }
+            "type" | "autoSize" | "verticalAlign" | "restrict" => {
+                let s = self.describe(value);
+                self.edit_field(id, |field| {
+                    match key {
+                        "type" => field.editable = s.as_ref() == "input",
+                        "autoSize" => {
+                            field.horizontal = match s.as_ref() {
+                                "left" => Alignment::Left,
+                                "right" => Alignment::Right,
+                                "center" => Alignment::Center,
+                                _ => Alignment::Fixed,
+                            }
+                        }
+                        "verticalAlign" => {
+                            field.vertical = match s.as_ref() {
+                                "center" => Vertical::Center,
+                                "bottom" => Vertical::Bottom,
+                                _ => Vertical::Top,
+                            }
+                        }
+                        _ => field.restrict = (!value.missing()).then_some(s),
+                    }
+                    field.layout.take();
+                })?;
+            }
+            "wordWrap" | "multiline" | "selectable" | "displayAsPassword" | "embedFonts"
+            | "background" | "border" => {
+                let flag = self.truth(value);
+                let saved = match key {
+                    "background" => "backgroundColor",
+                    _ => "borderColor",
+                };
+                let color = self
+                    .field(Object(id), saved)
+                    .map(|v| Color::from_rgb(self.int(v) as u32, 255));
+                self.edit_field(id, |f| {
+                    match key {
+                        "wordWrap" => f.wrap = flag,
+                        "multiline" => f.multiline = flag,
+                        "selectable" => f.selectable = flag,
+                        "displayAsPassword" => f.masked = flag,
+                        "embedFonts" => f.embed = flag,
+                        "background" => {
+                            f.background = flag.then_some(color.unwrap_or(Color::WHITE))
+                        }
+                        _ => f.border = flag.then_some(color.unwrap_or(Color::BLACK)),
+                    }
+                    f.layout.take();
+                })?;
+            }
+            "maxChars" => {
+                let count = self.int(value);
+                self.edit_field(id, |f| f.max = (count > 0).then_some(count as usize))?;
+            }
+            "borderColor" | "backgroundColor" | "textColor" => {
+                let c = Color::from_rgb(self.int(value) as u32, 255);
+                self.edit_field(id, |field| match key {
+                    "backgroundColor" => field.background = field.background.map(|_| c),
+                    "borderColor" => field.border = field.border.map(|_| c),
+                    _ => {
+                        field.style.color = c;
+                        for span in &mut field.content.spans {
+                            span.style.color = c;
+                        }
+                    }
+                })?;
+                if key != "textColor" {
+                    self.write_field(Object(id), key, rgb(c))?;
+                }
+            }
+            "defaultTextFormat" => {
+                let mut style = self.inspect(id, |f| f.style.clone())?;
+                self.apply_format(&mut style, value);
+                self.edit_field(id, |f| {
+                    f.style = style;
+                    f.layout.take();
+                })?;
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    pub(in crate::ui) fn text_method(&self, id: Id, method: Name, args: &[V]) -> Reply {
+        let first = arg(args, 0);
+        let n = |i| self.int(arg(args, i)).max(0) as usize;
+        let fonts = &self.art.fonts;
+        match method {
+            "setSelection" => self.select_text(
+                id,
+                Selection {
+                    anchor: n(0),
+                    caret: n(1),
+                },
+            )?,
+            "appendText" | "replaceText" | "replaceSelectedText" => {
+                let range = match method {
+                    "appendText" => self.inspect(id, |f| f.content.len..f.content.len)?,
+                    "replaceSelectedText" => self.inspect(id, |f| f.selection.range())?,
+                    _ => n(0)..n(1),
+                };
+                let replacement = self.describe(if method == "replaceText" {
+                    arg(args, 2)
+                } else {
+                    first
+                });
+                self.replace_text(id, range, &replacement)?;
+            }
+            "setTextFormat" => {
+                let mut content = self.inspect(id, |f| f.content.clone())?;
+                let end = if args.len() < 3 || self.int(arg(args, 2)) < 0 {
+                    content.len
+                } else {
+                    n(2)
+                };
+                content.format(n(1)..end, |s| self.apply_format(s, first));
+                self.edit_field(id, |f| f.set_content(content))?;
+            }
+            "getTextFormat" => {
+                let offset = n(0);
+                let style = self.inspect(id, |f| {
+                    f.content
+                        .spans
+                        .iter()
+                        .find(|s| s.range.contains(&offset))
+                        .map_or_else(|| f.style.clone(), |s| s.style.clone())
+                })?;
+                return Ok(self.format_object(&style));
+            }
+            "getCharBoundaries" => {
+                let i = n(0);
+                let rect = self.inspect(id, |f| {
+                    (i < f.content.len).then(|| f.lines(fonts).char_bounds(f, i))
+                })?;
+                return Ok(rect.map_or(Null, |r| self.rectangle(r)));
+            }
+            "getCharIndexAtPoint" | "getLineIndexAtPoint" => {
+                let (x, y) = (self.number(first), self.number(arg(args, 1)));
+                return self.inspect(id, |f| {
+                    let layout = f.lines(fonts);
+                    let pos = if method == "getCharIndexAtPoint" {
+                        layout.hit(f, x, y).map(|letter| letter.offset)
+                    } else {
+                        layout.area.contains(x, y).then(|| layout.line_at(f, y))
+                    };
+                    Number(pos.map_or(-1., |i| i as f64))
+                });
+            }
+            "getLineIndexOfChar" | "getParagraphLength" | "getFirstCharInParagraph" => {
+                let i = n(0);
+                return self.inspect(id, |f| {
+                    if i > f.content.len {
+                        return Number(-1.);
+                    }
+                    if method == "getLineIndexOfChar" {
+                        return Number(f.lines(fonts).line_for(i) as f64);
+                    }
+                    let mut start = 0;
+                    for p in f.content.text.split_inclusive('\r') {
+                        let size = strings::len(p);
+                        if start + size > i {
+                            return Number(if method == "getParagraphLength" {
+                                size
+                            } else {
+                                start
+                            } as f64);
+                        }
+                        start += size;
+                    }
+                    Number(0.)
+                });
+            }
+            _ => {
+                let i = n(0);
+                let line = self
+                    .inspect(id, |f| f.lines(fonts).lines.get(i).cloned())?
+                    .ok_or(Fault::Range)?;
+                return Ok(match method {
+                    "getLineLength" => Number(line.units.len() as f64),
+                    "getLineOffset" => Number(line.units.start as f64),
+                    "getLineText" => self.text(&self.inspect(id, |f| {
+                        strings::range(&f.content.text, line.units.start, line.units.end)
+                    })?),
+                    "getLineMetrics" => self.row(
+                        "TextLineMetrics",
+                        &[
+                            ("x", Number(line.x)),
+                            ("width", Number(line.width)),
+                            ("height", Number(line.metrics.step())),
+                            ("ascent", Number(line.metrics.ascent)),
+                            ("descent", Number(line.metrics.descent)),
+                            ("leading", Number(line.metrics.leading)),
+                        ],
+                    ),
+                    _ => return Err(Fault::UnknownMethod),
+                });
+            }
+        }
+        Ok(Undefined)
+    }
+}

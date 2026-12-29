@@ -3357,7 +3357,7 @@ pub mod hud {
         let mut index: Value;
         let mut icon: Value;
         let mut new_icon: Value;
-        let make_grayscale = Null;
+        let make_grayscale = u.bind(scope, init_callback_2);
 
         let style = u.construct(u.class("StyleSheet")?, &[])?;
         let mut style_object = u.construct(u.class("Object")?, &[])?;
@@ -3957,7 +3957,6 @@ pub mod hud {
             u.get(this, "GRENADE_EFFECT")?,
             u.class("GrenadeEffect")?,
         )?;
-        _ = u.bind(scope, init_callback_2);
         let text_field = u.path(this, &["contextInfo", "textPoints"])?;
         u.set(text_field, "text", u.text(""))?;
         u.send(

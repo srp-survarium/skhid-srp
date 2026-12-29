@@ -3725,11 +3725,7 @@ pub mod squad_list_render {
     }
 
     fn build(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(
-            this,
-            "statesEmpty",
-            u.cast(u.list(&[u.text("empty_"), u.text("")]), u.class("Vector")?),
-        )?;
+        u.set(this, "statesEmpty", u.list(&[u.text("empty_"), u.text("")]))?;
         u.base_init(this, "scaleform.clik.controls.ListItemRenderer", &[])?;
         Ok(Undefined)
     }

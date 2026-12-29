@@ -34,11 +34,8 @@ mod native;
 pub unsafe extern "system" fn skhid_ui_v1() -> *const Api {
     catch_unwind(|| {
         trace::LOADED.record();
-        // This is the last point where the arena can keep the entire
-        // original engine if the experimental installation is incomplete.
-        if std::env::var("SKHID_RUST_UI").as_deref() == Ok("exclusive")
-            && !crate::screen::lobby::path().is_ok_and(|exe| exe.is_file())
-        {
+        // A build without its mounted lobby data cannot take ownership.
+        if !crate::ui::HAS_GAME_DATA {
             return std::ptr::null();
         }
         &API as *const _
@@ -78,19 +75,15 @@ pub(crate) fn space() -> (usize, usize) {
     (free, largest)
 }
 
-// The game holds a temporary copy of the lobby SWF for the pipe
-// and the latest complete output. The VM, art and render caches
-// live entirely in the helper. Refusal permits the stock factory.
+// The largest stage needs contiguous address space for the compressed
+// archive and its private tag stream while the view is being built.
 fn room(kind: Movie) -> bool {
     if kind != Movie::LobbyMenu && !trace::enabled() {
         return true;
     }
     let (free, largest) = space();
     trace::opened(kind, free, largest);
-    kind != Movie::LobbyMenu
-        || (free >= 256 << 20
-            && largest >= 128 << 20
-            && crate::screen::lobby::path().is_ok_and(|exe| exe.is_file()))
+    kind != Movie::LobbyMenu || (free >= 256 << 20 && largest >= 128 << 20)
 }
 
 // SAFETY contract of Api::open: name and data are the cook's pinned,

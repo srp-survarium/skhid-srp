@@ -6,21 +6,12 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 use flate2::{Decompress, FlushDecompress, Status};
-use ruffle_core::swf::{
-    TagCode,
-    avm2::{read, types::*, write},
-    extensions::ReadSwfExt,
-    read::Reader,
-};
-use ruffle_core::tag_utils::SwfMovie;
+use swf::{TagCode, read::Reader};
 
 use crate::{Error, Result};
 
-mod compat;
-mod fonts;
 mod guides;
 mod skins;
-pub(crate) use fonts::Fonts;
 pub(crate) use guides::Guides;
 
 /// The archive name and document class are a pair. A lobby movie cannot
@@ -49,7 +40,7 @@ impl Movie {
         Self::ReplayPlayer,
     ];
 
-    fn identity(self) -> (&'static str, &'static str) {
+    pub(crate) fn identity(self) -> (&'static str, &'static str) {
         match self {
             Self::Cursor => ("cursor", "cursor_fla.MainTimeline"),
             Self::DebugAnimations => ("debug_animations", "debug_animations_fla.MainTimeline"),
@@ -81,22 +72,24 @@ impl Movie {
             .find(|movie| stem.eq_ignore_ascii_case(movie.name().as_bytes()))
     }
 
-    pub(crate) fn load(self, bytes: &[u8]) -> Result<(SwfMovie, Guides, Fonts)> {
-        let (data, guides, fonts) = prepare(self, bytes)?;
-        Ok((
-            SwfMovie::from_data(&data, format!("file:///{}", self.path()), None)?,
-            guides,
-            fonts,
-        ))
+    pub(crate) fn load(self, bytes: &[u8]) -> Result<Artwork> {
+        prepare(self, bytes)
     }
+}
+
+/// A checked, data-only view of the current mount. No executable tags
+/// enter the artwork library, even inside sprite timelines.
+pub(crate) struct Artwork {
+    pub version: u8,
+    pub rate: f64,
+    pub stream: Vec<u8>,
+    pub guides: Guides,
+    pub symbols: BTreeMap<String, u16>,
 }
 
 // Revision 111's largest movie (lobby) is 93,093,979 bytes uncompressed.
 // Limit before allocating, including when a zlib stream lies about its size.
 pub(crate) const MAX_BYTES: usize = 128 * 1024 * 1024;
-const PORT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/SkhidMoviePort.tag"));
-const FOCUS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/FocusManager.tag"));
-const EXTENSIONS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/Extensions.tag"));
 
 fn expand(bytes: &[u8]) -> Result<Vec<u8>> {
     let (header, data) = bytes
@@ -133,6 +126,15 @@ pub(crate) struct Tag<'a> {
     pub kind: Option<TagCode>,
     pub body: &'a [u8],
     raw: &'a [u8],
+}
+
+impl Tag<'_> {
+    fn is_script(&self) -> bool {
+        matches!(
+            self.kind,
+            Some(TagCode::DoAbc | TagCode::DoAbc2 | TagCode::DoAction | TagCode::DoInitAction)
+        )
+    }
 }
 
 pub(crate) fn tags(
@@ -177,10 +179,9 @@ struct Library {
     symbols: BTreeMap<String, u16>,
     images: BTreeSet<u16>,
     skins: skins::Skins,
-    root_tag: String,
 }
 
-fn prepare(kind: Movie, bytes: &[u8]) -> Result<(Vec<u8>, Guides, Fonts)> {
+fn prepare(kind: Movie, bytes: &[u8]) -> Result<Artwork> {
     let swf = expand(bytes)?;
     let version = swf[3];
     let mut reader = Reader::new(&swf[8..], version);
@@ -195,6 +196,9 @@ fn prepare(kind: Movie, bytes: &[u8]) -> Result<(Vec<u8>, Guides, Fonts)> {
     let mut skins = skins::Skins::default();
     let mut document = None;
     tags(stream, version, |tag| {
+        if tag.is_script() {
+            return Ok(());
+        }
         skins.index(&tag, version)?;
         if matches!(
             tag.kind,
@@ -233,83 +237,31 @@ fn prepare(kind: Movie, bytes: &[u8]) -> Result<(Vec<u8>, Guides, Fonts)> {
         symbols,
         images,
         skins,
-        root_tag: root.replace('.', "/"),
     };
+    let rate = f64::from(u16::from_le_bytes([
+        reader.get_ref()[0],
+        reader.get_ref()[1],
+    ])) / 256.;
+    if rate <= 0. {
+        return Err(Error::Movie("invalid frame rate"));
+    }
     let mut output = Vec::new();
     output
-        .try_reserve_exact(swf.len() + PORT.len() + 65536)
+        .try_reserve_exact(stream.len())
         .map_err(|_| Error::Memory)?;
-    let start = swf.len() - stream.len();
-    output.extend_from_slice(&swf[..start]);
-    let mut attached = false;
     tags(stream, version, |tag| {
-        if tag.kind == Some(TagCode::DoAbc2) {
-            let script = Reader::new(tag.body, version).read_do_abc_2()?;
-            if script.name.as_bytes() == b"scaleform/gfx/FocusManager" {
-                output.extend_from_slice(FOCUS);
-                return Ok(());
-            }
-            if kind == Movie::LobbyMenu && script.name.as_bytes() == b"scaleform/gfx/Extensions" {
-                output.extend_from_slice(EXTENSIONS);
-                return Ok(());
-            }
-            let head = tag.body.len() - script.data.len();
-            let mut body = tag.body[..head].to_vec();
-            if let Some(control) = Control::for_script(kind, script.name.as_bytes()) {
-                control.adapt(script.data, &mut body)?;
-            } else if script.name.as_bytes() == library.root_tag.as_bytes() {
-                if attached {
-                    return Err(Error::Movie("multiple root scripts"));
-                }
-                output.extend_from_slice(PORT);
-                attach(script.data, root, &mut body)?;
-                attached = true;
-            }
-            let listeners = unused_arguments(kind, script.name.as_bytes());
-            if !listeners.is_empty() {
-                let code = if body.len() > head {
-                    &body[head..]
-                } else {
-                    script.data
-                };
-                let code = compat::event_listeners(code, listeners)?;
-                body.truncate(head);
-                body.extend_from_slice(&code);
-            }
-            let adapted = body.len() > head;
-            let code = if adapted { &body[head..] } else { script.data };
-            if let Some(code) = compat::gfx_methods(code)? {
-                body.truncate(head);
-                body.extend_from_slice(&code);
-            } else if !adapted {
-                return library.translate(tag, &mut output, None, 0);
-            }
-            emit(&mut output, TagCode::DoAbc2, &body);
-            return Ok(());
-        }
         library.translate(tag, &mut output, None, 0)
     })?;
-    if !attached || output.len() > MAX_BYTES {
-        return Err(Error::Movie("missing root script or oversized movie"));
+    if output.len() > MAX_BYTES {
+        return Err(Error::Movie("oversized artwork"));
     }
-    let size = output.len() as u32;
-    output[4..8].copy_from_slice(&size.to_le_bytes());
-    let guides = guides::read(&output[start..], version)?;
-    let fonts = fonts::read(&output[start..], version)?;
-    Ok((output, guides, fonts))
-}
-
-/// The private copy's tags and its SWF version, for a native screen:
-/// placements name their characters and each has its visible flag.
-pub(crate) fn pictures(kind: Movie, bytes: &[u8]) -> Result<(u8, Vec<u8>)> {
-    let (mut data, _, _) = prepare(kind, bytes)?;
-    let version = data[3];
-    let mut reader = Reader::new(&data[8..], version);
-    reader.read_rectangle()?;
-    // Frame rate and frame count.
-    let start = data.len() + 4 - reader.get_ref().len();
-    data.drain(..start.min(data.len()));
-    Ok((version, data))
+    Ok(Artwork {
+        version,
+        rate,
+        guides: guides::read(&output, version)?,
+        stream: output,
+        symbols: library.symbols,
+    })
 }
 
 impl Library {
@@ -320,6 +272,9 @@ impl Library {
         parent: Option<u16>,
         depth: u8,
     ) -> Result<()> {
+        if tag.is_script() {
+            return Ok(());
+        }
         match tag.kind {
             Some(TagCode::DefineSprite) => {
                 if depth >= 16 {
@@ -449,343 +404,72 @@ impl Library {
     }
 }
 
-/// Methods that declare no parameter and are called with one: listeners
-/// of button events, and the callback the buy dialog hands its data to.
-/// GFx drops the argument. AVM2 throws #1063 and the press did nothing:
-/// the corner buttons, the match settings toggle, and Buy and Sell under
-/// the item card.
-fn unused_arguments(kind: Movie, script: &[u8]) -> &'static [&'static [u8]] {
-    match (kind, script) {
-        (Movie::LobbyMenu, b"LobbyMenu") => &[b"onMatchSettigsToggle"],
-        (Movie::LobbyMenu, b"survarium/controls/StatusPanel") => {
-            &[b"onClickSettings", b"onClickOff"]
-        }
-        (Movie::LobbyMenu, b"survarium/controls/ItemCard") => {
-            &[b"onBtnClick1", b"onBtnClick2", b"onItemBuyAccept"]
-        }
-        _ => &[],
-    }
-}
-
-fn name_of(pool: &ConstantPool, index: Index<Multiname>) -> Option<&[u8]> {
-    let name = match pool.multinames.get(index.0.checked_sub(1)? as usize)? {
-        Multiname::QName { name, .. } | Multiname::Multiname { name, .. } => name,
-        _ => return None,
-    };
-    Some(pool.strings.get(name.0.checked_sub(1)? as usize)?)
-}
-
-/// Select by the owning movie, exact script and method. CLIK can probe
-/// sealed Sprite layers and draw before the renderer, text or artwork
-/// is available. The chat also needs GFx lookup and scrolling behavior.
-enum Control {
-    Slider,
-    TextArea,
-    VerticalAlign,
-    ChatTab,
-    BottomTab,
-    Layout,
-    Renderer,
-    Play,
-    Status,
-    Tab,
-    PlayerRow,
-    Ammo,
-    Confirmation,
-    Inventory,
-    Notification,
-}
-
-impl Control {
-    fn for_script(kind: Movie, name: &[u8]) -> Option<Self> {
-        if matches!(
-            kind,
-            Movie::MainMenu | Movie::ReplayPlayer | Movie::LobbyMenu
-        ) && name == b"scaleform/gfx/TextFieldEx"
-        {
-            return Some(Self::VerticalAlign);
-        }
-        if matches!(
-            kind,
-            Movie::MainMenu | Movie::ReplayPlayer | Movie::LobbyMenu
-        ) && name == b"scaleform/clik/controls/Slider"
-        {
-            return Some(Self::Slider);
-        }
-        if matches!(kind, Movie::MainMenu | Movie::LoginMenu | Movie::LobbyMenu)
-            && name == b"survarium/messages/MessageApply"
-        {
-            return Some(Self::Confirmation);
-        }
-        if matches!(kind, Movie::LoginMenu | Movie::LobbyMenu)
-            && name == b"scaleform/clik/controls/TextArea"
-        {
-            return Some(Self::TextArea);
-        }
-        if kind != Movie::LobbyMenu {
-            return None;
-        }
-        match name {
-            b"survarium/buttons/BottomTab" => Some(Self::BottomTab),
-            b"survarium/chat/LobbyChatTab" => Some(Self::ChatTab),
-            b"scaleform/clik/layout/Layout" => Some(Self::Layout),
-            b"survarium/controls/ButtonBarDynam" => Some(Self::Renderer),
-            b"survarium/buttons/ButtonClickPlay" => Some(Self::Play),
-            b"survarium/controls/StatusPanel" => Some(Self::Status),
-            b"survarium/buttons/TabToggleButton" => Some(Self::Tab),
-            b"survarium/controls/PlayerListRenderer" => Some(Self::PlayerRow),
-            b"survarium/ammo/AmmoShareControll" => Some(Self::Ammo),
-            b"survarium/ammo/AmmoSlider" => Some(Self::Slider),
-            b"survarium/messages/MessageExit" => Some(Self::Confirmation),
-            b"survarium/controls/InventoryList" => Some(Self::Inventory),
-            b"survarium/buttons/ButtonNotificationLog" => Some(Self::Notification),
-            _ => None,
-        }
-    }
-
-    fn adapt(self, bytes: &[u8], output: &mut Vec<u8>) -> Result<()> {
-        let name: &[u8] = match self {
-            Self::Slider => b"draw",
-            Self::TextArea => b"configUI",
-            Self::VerticalAlign => b"setVerticalAlign",
-            Self::ChatTab => b"addMessage",
-            Self::Layout => b"evaluateLayoutForSprite",
-            Self::Renderer => b"updateRenderers",
-            Self::BottomTab | Self::Play | Self::Tab | Self::Notification => b"updateText",
-            Self::Status => b"updateButtons",
-            Self::PlayerRow => b"updateData",
-            Self::Ammo => b"showShareComponent",
-            Self::Confirmation => b"onMessageAccept",
-            Self::Inventory => b"setupInventoryData",
-        };
-        let mut abc = read::Reader::new(bytes).read()?;
-        let pool = &mut abc.constant_pool;
-        // TextFieldEx exposes class methods. All other controls here
-        // override instance methods, even if a namesake exists on the class.
-        let (method, member) = abc
-            .instances
-            .iter_mut()
-            .zip(&mut abc.classes)
-            .flat_map(|(instance, class)| {
-                if matches!(self, Self::VerticalAlign) {
-                    &mut class.traits
-                } else {
-                    &mut instance.traits
-                }
-            })
-            .find_map(|item| {
-                if let TraitKind::Method { method, .. } = item.kind
-                    && name_of(pool, item.name) == Some(name)
-                {
-                    Some((method, item))
-                } else {
-                    None
-                }
-            })
-            .ok_or(Error::Movie("missing CLIK method"))?;
-        let body = abc
-            .method_bodies
-            .iter_mut()
-            .find(|b| b.method == method && b.exceptions.is_empty())
-            .ok_or(Error::Movie("unexpected CLIK method"))?;
-        let mut code = Vec::new();
-        let mut writer = write::Writer::new(&mut code);
-        match self {
-            Self::Slider => compat::slider(pool, body)?,
-            Self::TextArea => {
-                install_port(pool, body, "watchScroll", &[0])?;
-            }
-            Self::VerticalAlign => {
-                install_port(pool, body, "alignText", &[1, 2])?;
-            }
-            Self::ChatTab => compat::receive_message(pool, member)?,
-            Self::BottomTab => compat::tab_background(pool, body)?,
-            Self::Tab | Self::PlayerRow => compat::tint(pool, body)?,
-            Self::Ammo => compat::legacy_slots(pool, body)?,
-            Self::Confirmation => compat::confirmation(pool, body)?,
-            Self::Inventory => compat::inventory(pool, body)?,
-            Self::Notification => compat::notification(pool, body)?,
-            Self::Status => {
-                // LocalizationData.updateCallbacks supplies a single String.
-                // This one callback declares two untyped, unused arguments.
-                // GFx supplies undefined for the second, AVM2 throws #1063.
-                let signature = &mut abc.methods[method.0 as usize];
-                if let [_, extra] = &mut signature.params[..] {
-                    extra.default_value = Some(DefaultValue::Undefined);
-                    signature.flags.insert(MethodFlags::HAS_OPTIONAL);
-                } else {
-                    return Err(Error::Movie("unexpected status callback"));
-                }
-            }
-            Self::Layout => {
-                pool.strings.push(b"layoutData".to_vec());
-                for op in [
-                    Op::GetLocal { index: 1 },
-                    Op::IfTrue { offset: 1 },
-                    Op::ReturnVoid,
-                    Op::PushString {
-                        value: Index::new(pool.strings.len() as u32),
-                    },
-                    Op::GetLocal { index: 1 },
-                    Op::In,
-                    Op::IfTrue { offset: 1 },
-                    Op::ReturnVoid,
-                ] {
-                    writer.write_op(&op)?;
-                }
-            }
-            Self::Renderer | Self::Play => {
-                let field: &[u8] = match self {
-                    Self::Play => b"_label",
-                    _ => b"_itemRendererClass",
-                };
-                let mut reader = read::Reader::new(&body.code);
-                let index = loop {
-                    if reader.as_slice().is_empty() {
-                        return Err(Error::Movie("missing CLIK property"));
-                    }
-                    if let Op::GetLex { index } | Op::GetProperty { index } = reader.read_op()?
-                        && name_of(pool, index) == Some(field)
-                    {
-                        break index;
-                    }
-                };
-                for op in [
-                    Op::GetLocal { index: 0 },
-                    Op::GetProperty { index },
-                    Op::PushNull,
-                    Op::IfNe { offset: 1 },
-                    Op::ReturnVoid,
-                ] {
-                    writer.write_op(&op)?;
-                }
-            }
-        }
-        // The layout and label guards are straight-line prefixes on
-        // void methods. Existing branches keep their relative offsets.
-        code.append(&mut body.code);
-        body.code = code;
-        body.max_stack = body.max_stack.max(2);
-        write::Writer::new(output).write(abc)?;
-        Ok(())
-    }
-}
-
-/// Stage.visible and Stage.focusRect are writable in GFx but throw #2071
-/// in Flash. The host already withholds presentation until initialization,
-/// and the lobby disables stageFocusRect just before clearing focusRect.
-/// Consume the receiver and value at just these assignments, retaining
-/// instruction positions (branches and exception ranges are relative).
-fn stage_writes(pool: &ConstantPool, body: &mut MethodBody, root: &str) -> Result<()> {
-    let mut reader = read::Reader::new(&body.code);
-    let mut edits = Vec::new();
-    let mut previous = (Op::Nop, Op::Nop);
-    while !reader.as_slice().is_empty() {
-        let start = reader.pos(&body.code);
-        let op = reader.read_op()?;
-        if let Op::SetProperty { index } = op
-            && let Op::GetLex { index: object } | Op::GetProperty { index: object } = previous.0
-            && name_of(pool, object) == Some(b"stage")
-            && matches!(
-                (root, name_of(pool, index), &previous.1),
-                ("HUD", Some(b"visible"), Op::PushTrue | Op::PushFalse)
-                    | ("LobbyMenu", Some(b"focusRect"), Op::PushNull)
-            )
-        {
-            edits.push(start..reader.pos(&body.code));
-        }
-        previous = (previous.1, op);
-    }
-    for edit in edits {
-        let mut writer = write::Writer::new(&mut body.code[edit.clone()]);
-        writer.write_op(&Op::Pop)?;
-        writer.write_op(&Op::Pop)?;
-        for _ in 2..edit.len() {
-            writer.write_op(&Op::Nop)?;
-        }
-    }
-    Ok(())
-}
-
-fn public(pool: &mut ConstantPool, name: &str) -> Index<Multiname> {
-    pool.namespaces.push(Namespace::Package(Index::new(0)));
-    pool.strings.push(name.as_bytes().to_vec());
-    pool.multinames.push(Multiname::QName {
-        namespace: Index::new(pool.namespaces.len() as u32),
-        name: Index::new(pool.strings.len() as u32),
-    });
-    Index::new(pool.multinames.len() as u32)
-}
-
-// Leave existing instructions and branch targets in place. The
-// rewritten return now calls a method of the per-movie bridge.
-fn install_port(
-    pool: &mut ConstantPool,
-    method: &mut MethodBody,
-    callback: &str,
-    locals: &[u32],
-) -> Result<Index<Multiname>> {
-    if method.code.pop() != Some(0x47) {
-        return Err(Error::Movie("expected a final returnvoid"));
-    }
-    let port = public(pool, "SkhidMoviePort");
-    let mut writer = write::Writer::new(&mut method.code);
-    writer.write_op(&Op::GetLex { index: port })?;
-    for &index in locals {
-        if index >= method.num_locals {
-            return Err(Error::Movie("missing port argument"));
-        }
-        writer.write_op(&Op::GetLocal { index })?;
-    }
-    writer.write_op(&Op::CallPropVoid {
-        index: public(pool, callback),
-        num_args: locals.len() as u32,
-    })?;
-    writer.write_op(&Op::ReturnVoid)?;
-    method.max_stack = method.max_stack.max(1 + locals.len() as u32);
-    Ok(port)
-}
-
-/// Append SkhidMoviePort.attach(this) immediately before the document
-/// constructor's final return. No existing instruction or target is moved.
-fn attach(bytes: &[u8], root: &str, output: &mut Vec<u8>) -> Result<()> {
-    let mut abc = read::Reader::new(bytes).read()?;
-    let pool = &mut abc.constant_pool;
-    let class = root.rsplit('.').next().unwrap().as_bytes();
-    let instance = abc
-        .instances
-        .iter()
-        .find(|instance| name_of(pool, instance.name) == Some(class))
-        .ok_or(Error::Movie("document class not defined"))?;
-    if matches!(root, "HUD" | "LobbyMenu") {
-        for body in &mut abc.method_bodies {
-            stage_writes(pool, body, root)?;
-        }
-    }
-    let method = abc
-        .method_bodies
-        .iter_mut()
-        .find(|body| body.method == instance.init_method)
-        .ok_or(Error::Movie("no document constructor"))?;
-    let port = install_port(pool, method, "attach", &[0])?;
-    if root == Movie::ReplayPlayer.identity().1 {
-        let order = public(pool, "orderPlayers");
-        for item in &instance.traits {
-            if let TraitKind::Method { method, .. } = item.kind
-                && name_of(pool, item.name) == Some(b"set_players_list")
-                && let Some(body) = abc.method_bodies.iter_mut().find(|b| b.method == method)
-            {
-                compat::roster(pool, body, port, order)?;
-            }
-        }
-    }
-    write::Writer::new(output).write(abc)?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sample(script: Option<&[u8]>) -> Vec<u8> {
+        // FWS header, zero rectangle, 30 Hz, one frame.
+        let mut file = b"FWS\x0b\0\0\0\0\x08\0\0\x1e\x01\0".to_vec();
+        emit(&mut file, TagCode::SymbolClass, b"\x01\0\0\0LoginMenu\0");
+        let mut clip = vec![1, 0, 1, 0];
+        if let Some(bytes) = script {
+            for tag in [
+                TagCode::DoAbc,
+                TagCode::DoAbc2,
+                TagCode::DoAction,
+                TagCode::DoInitAction,
+            ] {
+                emit(&mut file, tag, bytes);
+                emit(&mut clip, tag, bytes);
+            }
+        }
+        emit(&mut clip, TagCode::FrameLabel, b"start\0");
+        emit(&mut clip, TagCode::ShowFrame, &[]);
+        emit(&mut clip, TagCode::End, &[]);
+        emit(&mut file, TagCode::DefineSprite, &clip);
+        emit(&mut file, TagCode::ShowFrame, &[]);
+        emit(&mut file, TagCode::End, &[]);
+        let length = file.len() as u32;
+        file[4..8].copy_from_slice(&length.to_le_bytes());
+        file
+    }
+
+    #[test]
+    fn embedded_code_cannot_affect_the_artwork_or_its_linkage() {
+        let clean = Movie::LoginMenu.load(&sample(None)).unwrap();
+        assert_eq!(clean.rate, 30.);
+        assert!(clean.stream.windows(6).any(|s| s == b"start\0"));
+        for code in [&[][..], b"\xff\x07", b"unreadable program data"] {
+            let bytes = sample(Some(code));
+            let art = Movie::LoginMenu.load(&bytes).unwrap();
+            assert_eq!(art.stream, clean.stream);
+            assert_eq!(art.symbols, clean.symbols);
+            assert!(Movie::Hud.load(&bytes).is_err());
+        }
+    }
+
+    #[test]
+    fn compressed_mount_has_to_end_at_the_declared_size() {
+        use flate2::{Compression, write::ZlibEncoder};
+        use std::io::Write;
+        let plain = sample(None);
+        let mut header = plain[..8].to_vec();
+        header[0] = b'C';
+        let mut encoder = ZlibEncoder::new(header, Compression::fast());
+        encoder.write_all(&plain[8..]).unwrap();
+        let compressed = encoder.finish().unwrap();
+        assert_eq!(expand(&compressed).unwrap(), plain);
+        for size in [plain.len() - 1, plain.len() + 1, MAX_BYTES + 1] {
+            let mut bad = compressed.clone();
+            bad[4..8].copy_from_slice(&(size as u32).to_le_bytes());
+            assert!(expand(&bad).is_err());
+        }
+        assert!(expand(&compressed[..compressed.len() - 1]).is_err());
+        let mut trailing = compressed;
+        trailing.push(0);
+        assert!(expand(&trailing).is_err());
+    }
 
     #[test]
     fn missing_lobby_tab_art_is_tolerated_only_in_the_unused_hud_template() {
@@ -798,7 +482,6 @@ mod tests {
             ]),
             images: BTreeSet::new(),
             skins: skins::Skins::default(),
-            root_tag: "HUD".into(),
         };
         let mut output = Vec::new();
         let placement = b"\x04\x18\x01\x00tab_normal\x00\x02\x00";

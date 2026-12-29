@@ -56,11 +56,11 @@ mod tests {
         shape::{Geometry, Part},
         surface,
     };
-    use ruffle_core::{Color, swf::Twips};
     use ruffle_render::{
         backend::ShapeHandle, commands::CommandHandler, matrix::Matrix, transform::Transform,
     };
     use std::sync::Arc;
+    use swf::{Color, Twips};
     use tiny_skia as sk;
 
     fn anchor(alpha: u8) -> ShapeHandle {

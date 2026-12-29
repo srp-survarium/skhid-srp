@@ -165,24 +165,34 @@ pub trait Ui {
     fn keys(&self, target: Value) -> Reply<Vec<Value>>;
     fn has(&self, key: Value, target: Value) -> bool;
     fn remove(&self, target: Value, key: Value) -> Reply;
+    #[cfg_attr(debug_assertions, track_caller)]
     fn get(&self, target: Value, name: Name) -> Reply;
+    #[cfg_attr(debug_assertions, track_caller)]
     fn set(&self, target: Value, name: Name, value: Value) -> Reply;
+    #[cfg_attr(debug_assertions, track_caller)]
     fn at(&self, target: Value, index: Value) -> Reply;
+    #[cfg_attr(debug_assertions, track_caller)]
     fn put(&self, target: Value, index: Value, value: Value) -> Reply;
     fn base_get(&self, target: Value, parent: Name, name: Name) -> Reply;
     fn base_set(&self, target: Value, parent: Name, name: Name, value: Value) -> Reply;
     fn bind(&self, scope: Value, callback: Handler) -> Value;
+    #[cfg_attr(debug_assertions, track_caller)]
     fn call(&self, callback: Value, args: &[Value]) -> Reply;
+    #[cfg_attr(debug_assertions, track_caller)]
     fn send(&self, target: Value, name: Name, args: &[Value]) -> Reply;
     fn base_send(&self, target: Value, parent: Name, name: Name, args: &[Value]) -> Reply;
+    #[cfg_attr(debug_assertions, track_caller)]
     fn construct(&self, class: Value, args: &[Value]) -> Reply;
     fn base_init(&self, target: Value, parent: Name, args: &[Value]) -> Reply;
     fn builtin(&self, op: Builtin, args: &[Value]) -> Reply;
     fn iteration(&self) -> Reply<()>;
 
-    fn path(&self, target: Value, keys: &[Name]) -> Reply {
-        keys.iter()
-            .try_fold(target, |object, key| self.get(object, key))
+    #[cfg_attr(debug_assertions, track_caller)]
+    fn path(&self, mut target: Value, keys: &[Name]) -> Reply {
+        for &key in keys {
+            target = self.get(target, key)?;
+        }
+        Ok(target)
     }
 
     fn add(&self, terms: &[Value]) -> Value {

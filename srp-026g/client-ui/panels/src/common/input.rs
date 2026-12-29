@@ -800,20 +800,33 @@ pub mod text_field_ex {
         create: None,
     };
 
-    fn append_html(_: &dyn Ui, _: Value, _: &[Value]) -> Reply {
+    fn append_html(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
+        let field = Value::arg(args, 0);
+        if !field.missing() {
+            let text = u.plus(u.get(field, "htmlText")?, Value::arg(args, 1));
+            u.set(field, "htmlText", text)?;
+        }
         Ok(Undefined)
     }
 
-    fn set_ime_enabled(_: &dyn Ui, _: Value, _: &[Value]) -> Reply {
+    fn set_ime_enabled(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
+        let field = Value::arg(args, 0);
+        if !field.missing() {
+            u.set(field, "imeEnabled", Value::arg(args, 1))?;
+        }
         Ok(Undefined)
     }
 
-    fn set_vertical_align(_: &dyn Ui, _: Value, _: &[Value]) -> Reply {
+    fn set_vertical_align(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
+        let field = Value::arg(args, 0);
+        if !field.missing() {
+            u.set(field, "verticalAlign", Value::arg(args, 1))?;
+        }
         Ok(Undefined)
     }
 
-    fn get_vertical_align(u: &dyn Ui, _: Value, _: &[Value]) -> Reply {
-        Ok(u.text("none"))
+    fn get_vertical_align(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
+        u.get(Value::arg(args, 0), "verticalAlign")
     }
 
     fn set_text_auto_size(_: &dyn Ui, _: Value, _: &[Value]) -> Reply {

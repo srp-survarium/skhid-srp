@@ -1,8 +1,8 @@
 //! Display object caches and BitmapData use the same filter operations.
 //! Work in associated alpha except for ColorMatrix, which is straight RGBA.
 
-use ruffle_core::swf::{BlurFilter, GlowFilter};
 use ruffle_render::{bitmap::PixelRegion, error::Error, filters::Filter};
+use swf::{BlurFilter, GlowFilter};
 use tiny_skia::{ColorU8, Pixmap};
 
 use super::surface;

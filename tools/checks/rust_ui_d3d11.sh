@@ -8,7 +8,7 @@ release="$CARGO_TARGET_DIR/i686-pc-windows-msvc/release"
 work=$(mktemp -d "${TMPDIR:-/tmp}/rust-ui-probe.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/game/binaries/x86" "$work/game/user"
-cp "$release/skhid_ui.dll" "$release/skhid_lobby.exe" "$release/examples/d3d11.exe" "$work/game/binaries/x86/"
+cp "$release/skhid_ui.dll" "$release/examples/d3d11.exe" "$work/game/binaries/x86/"
 export SKHID_PATCHES="Z:${SKHID_PATCHES:-$HOME/.cache/skhid-release/patches}"
 export WINEPREFIX="$work/wine" WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml='
 export SKHID_RUST_UI=interactive SKHID_RUST_UI_TRACE=1

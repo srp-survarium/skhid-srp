@@ -31,7 +31,7 @@ pub mod card_window {
             Method("setTitle", set_title),
             Method("setLabel", set_label),
             Method("mark", mark),
-            Method("redraw", redraw),
+            Method("redrawCard", redraw_card),
             Method("pressed", pressed),
             Read("isOpen", get_is_open),
             Method("toggle", toggle),
@@ -285,7 +285,7 @@ pub mod card_window {
             u.send(this, "addChild", &[cell])?;
             i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
         }
-        u.send(this, "redraw", &[])?;
+        u.send(this, "redrawCard", &[])?;
         Ok(Undefined)
     }
 
@@ -322,11 +322,11 @@ pub mod card_window {
     fn mark(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
         let card = Number(f64::from(u.int(Value::arg(args, 0))));
         u.set(this, "_marked", card)?;
-        u.send(this, "redraw", &[])?;
+        u.send(this, "redrawCard", &[])?;
         Ok(Undefined)
     }
 
-    fn redraw(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
+    fn redraw_card(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         let mut mine: Value;
         let mut frame: Value;
         let mut i = Number(0.0);

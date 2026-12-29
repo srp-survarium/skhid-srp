@@ -1027,15 +1027,15 @@ pub mod simple_timeline {
         }
         if u.truth(prev_tween) {
             u.set(child, "_next", u.get(prev_tween, "_next")?)?;
-            u.set(prev_tween, "_next", u.send(this, "Animation", &[child])?)?;
+            u.set(prev_tween, "_next", child)?;
         } else {
             u.set(child, "_next", u.get(this, "_first")?)?;
-            u.set(this, "_first", u.send(this, "Animation", &[child])?)?;
+            u.set(this, "_first", child)?;
         }
         if u.truth(u.get(child, "_next")?) {
             u.set(u.get(child, "_next")?, "_prev", child)?;
         } else {
-            u.set(this, "_last", u.send(this, "Animation", &[child])?)?;
+            u.set(this, "_last", child)?;
         }
         u.set(child, "_prev", prev_tween)?;
         if u.truth(u.get(this, "_timeline")?) {
