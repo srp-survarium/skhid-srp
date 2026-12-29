@@ -1,5 +1,5 @@
-//! The lobby. Its parts are not written yet; this is the whole of what
-//! passes between it and the game.
+//! The lobby. This is the whole of what passes between it and the game. Of
+//! its parts only `rooms` has its state, without a picture.
 //!
 //! - `message.rs` takes a call in to the part it is for, whose own
 //!   `<part>/message.rs` reads it.
@@ -13,7 +13,7 @@
 #![forbid(unsafe_code)]
 #![allow(
     dead_code,
-    reason = "used by the lobby's parts, which are not written yet"
+    reason = "used by the lobby's parts and pictures, which are not written yet"
 )]
 
 mod action;

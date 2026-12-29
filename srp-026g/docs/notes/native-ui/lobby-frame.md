@@ -862,10 +862,10 @@ What one typed control has to do, from what the parts rely on:
   the lobby and the game: `message.rs` with a variant a part and each part's
   calls in `<part>/message.rs`; `ranking.rs`, whose answer an address is;
   `question.rs`; `action.rs` with each part's calls out in `<part>/action.rs`;
-  `ids.rs`, `item.rs` and `wire.rs`, which they share. Only the rooms' lists
-  are kept as lines (`rooms::message::Sheet`), for `SO1`. An `enable_element`
+  `ids.rs`, `item.rs` and `wire.rs`, which they share. An `enable_element`
   comes by `shell::message::Message::element`; a `Screen` has no way to get
   one yet.
+- Of the parts only `rooms` has its state (`lobby-social.md`, SO1).
 
 Nothing typed exists for the frame itself: windows, Esc, the dialog queue,
 notifications, the replay prompt, results, missions, the ranking pages, the
