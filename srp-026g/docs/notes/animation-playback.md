@@ -67,7 +67,7 @@ a target change at 0x39189F and 0x3918BC. It owns the following state.
 | 0x392300 and 0x392370 | A query in ECX, result in EAX. Read the next event (+14h, first record +A0h) or tree time (+2Ch). Both return 0 without a tree. An allocated empty tree returns FFFFFFFFh for next event. Neither query calls out. |
 | 0x3915F0 | Only from 0x3917E0. The unsigned deadline is the tree time plus the player's own gap at +EB18h. At or past it, only for nonempty trees outside dispatch (0x3923C0), shift origins and pending times by the elapsed milliseconds. This holds playback through a long absence. It differs from skipping a render sample. Omit the stock diagnostic log on this path. |
 | 0x3A6CB0 | Node and elapsed time on the stack, caller pops. Also used by clone at 0x3A6D89 and the existing pause path. Visitor A245ECh shifts steady speed (+10h, 0x3A6C40), both transition kinds and their children (0x3A6C80), and visits each input of a compound weight (0x3A6C50). Steady weights have no clock. Add to +80h, +90h, +A0h only where the corresponding flag word four bytes later is nonzero. |
-| +E100h, +E108h, +E114h, +E116h | Current tree, list head, dispatch depth and clean flag. Hold one extra tree reference across all callbacks. A callback can change the player's current tree. Release the original before decrementing the depth, compact only on outermost return and only when dirty. Patch 408 already owns 0x391E10. |
+| +E100h, +E108h, +E114h, +E116h | Current tree, list head, dispatch depth and clean flag. Hold one extra tree reference across all callbacks. A callback can change the player's current tree. Release the original before decrementing the depth, compact only on outermost return and only when dirty. Our unsubscribe and tick compact by a call inside the port; only a change of target still enters at 0x391E10. |
 | 0x3919E0 | Forget an active object from the player in EAX, using EDX as its key. A temporary reference protects the tree during removal. |
 | 0x391BE0 | Reset on spawn. Detach the tree, release the player reference, destroy the subscription list (0x391DB0), then reset its head, buffer cursor and capacity. |
 | 0x39ED10 | Release a tree's contents on its last reference. The caller owns the block. The animation player marks it free at -8. A saved tree in a clone buffer has a different owner. Do not mark the clone's preceding bytes. |
@@ -90,8 +90,19 @@ alignment, including the bytes after the NUL and the untouched padding.
 | 0x391C40 through 0x391D9F | ESI player, five stack arguments, callee pops. Append to the first channel matching the name, or append a new channel and name. Each 38h-byte listener copies the delegate at +0, holds the optional resource in +20h, and takes the object filter at +24h, subscriber key at +2Ch, domain FFh and enabled byte 1 (0x390DC0). Reserve the whole record before publishing it. A full buffer rejects a new subscription without a partial write. |
 | 0x3921A0 through 0x3922F0 | EAX name, player and subscriber on the stack, callee pops. Disable the first matching subscriber, move its callback to temporary storage and clear it. A known channel outside a dispatch causes compaction even if no subscriber matched. A missing channel does nothing. |
 | 0x391DB0 through 0x391E07 | EAX list head. Release resources in channel and subscription order and clear each delegate. Deserialization and reset own the list. |
-| 0x391E10 through 0x392193 | One player on the stack, callee pops. Takes over patch 408's compact_callbacks entry. Retain enabled listeners in channel order, omit empty channels and preserve record padding. A kept reference can transfer directly for a trivially copied functor. A managed functor must go through its manager for each clone and destroy, including the temporary list. Rebuild the cursor from the live lists even if its old value is stale. |
+| 0x391E10 through 0x392193 | One player on the stack, callee pops: a `splice`, entered by the game only from a change of target (0x391586), where nothing lives in a volatile register. Takes over patch 408's compact_callbacks entry. Retain enabled listeners in channel order, omit empty channels and preserve record padding. A kept reference can transfer directly for a trivially copied functor. A managed functor must go through its manager for each clone and destroy, including the temporary list. Rebuild the cursor from the live lists even if its old value is stale. |
 | Delegate operations | Use the engine's common Boost copy (0x28F040), move (0x1EE910) and clear (0x11140). The registered function can have a tagged manager and 24 inline bytes or a nontrivial manager. Its manager sees operations 0, 1 and 2, respectively. |
+
+Two rules of the buffer make the compaction cheap. A channel's name is
+followed by its first listener, always: both writers put them there
+together, and a channel whose first listener is gone is written anew with
+the next one. So the distance between the two is the name's length in
+words. And nothing but the list is in the buffer: records leave it only in
+a compaction. So the channels whose listeners are all enabled and one after
+the other from the buffer's start stay as they are, the first other one is
+right where they end, and every record still to be moved is after that. Only
+this rest is copied aside, once, and written again from the copy. A list
+with a managed functor makes the original's round trip instead.
 
 Check against the actual player functions and the independent Unicorn
 cases for weapon activation. Compare the full buffer, adjacent memory,

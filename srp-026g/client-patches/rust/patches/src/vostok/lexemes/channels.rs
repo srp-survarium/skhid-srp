@@ -6,6 +6,7 @@
 //! disabled, and [`compact`] takes all of them out at once, in the order of both lists.
 
 use core::arch::x86::{__m128i, _mm_loadu_si128, _mm_storeu_si128};
+use core::iter::successors;
 use core::marker::PhantomData;
 use core::mem::MaybeUninit;
 use core::sync::atomic::{AtomicU32, Ordering};
@@ -18,6 +19,7 @@ const CAPACITY: usize = raw::ChannelBuffer::SIZE;
 type Channel = raw::SubscribedChannel;
 type Listener = raw::AnimationListener;
 type Place = raw::ChannelPlace;
+const LISTENER: u32 = Listener::SIZE as u32;
 
 /// What of a buffer is free: from a place to the buffer's end.
 struct Room {
@@ -78,6 +80,7 @@ impl Subscription {
     ///
     /// # Safety
     /// `to` is free room for a listener; what the subscription names is live and elsewhere.
+    #[inline(always)]
     unsafe fn write(self, to: Place) -> Listener {
         // SAFETY: the caller's.
         unsafe {
@@ -148,6 +151,24 @@ unsafe fn link(head: raw::ChannelHead, last: Option<Channel>, next: Option<Chann
     }
 }
 
+/// The channels of a list. Each is asked for its next one before it is given out.
+///
+/// # Safety
+/// The list is live, and its links stay as they are, as long as it is walked.
+unsafe fn channels(first: Option<Channel>) -> impl Iterator<Item = Channel> {
+    // SAFETY: the caller's.
+    successors(first, |channel| unsafe { channel.next() })
+}
+
+/// Who listens on a channel, the disabled too. As [`channels`].
+///
+/// # Safety
+/// As for [`channels`].
+unsafe fn listeners(channel: Channel) -> impl Iterator<Item = Listener> {
+    // SAFETY: the caller's.
+    successors(unsafe { channel.first() }, |entry| unsafe { entry.next() })
+}
+
 /// The channel of a name, or the last one if there is none.
 ///
 /// # Safety
@@ -156,8 +177,7 @@ unsafe fn find(head: raw::ChannelHead, name: *const u8) -> Result<Channel, Optio
     let mut last = None;
     // SAFETY: the caller's; every channel's name ends with a zero, and neither is read past the first of the two.
     unsafe {
-        let mut next = head.first();
-        while let Some(channel) = next {
+        for channel in channels(head.first()) {
             let (mut at, own) = (0, channel.name());
             while read(own.add(at)) == *name.add(at) {
                 if *name.add(at) == 0 {
@@ -165,8 +185,7 @@ unsafe fn find(head: raw::ChannelHead, name: *const u8) -> Result<Channel, Optio
                 }
                 at += 1;
             }
-            last = next;
-            next = channel.next();
+            last = Some(channel);
         }
     }
     Err(last)
@@ -176,13 +195,11 @@ unsafe fn find(head: raw::ChannelHead, name: *const u8) -> Result<Channel, Optio
 ///
 /// # Safety
 /// The list is live, on the thread that ticks its player, and only read as bytes from now on.
-unsafe fn discard(mut next: Option<Channel>) {
-    while let Some(channel) = next {
-        // SAFETY: the caller's. What a clip or a function does as it ends does not reach the buffer.
-        unsafe {
-            let mut cursor = channel.first();
-            while let Some(entry) = cursor {
-                cursor = entry.next();
+unsafe fn discard(first: Option<Channel>) {
+    // SAFETY: the caller's. What a clip or a function does as it ends does not reach the buffer.
+    unsafe {
+        for channel in channels(first) {
+            for entry in listeners(channel) {
                 release_clip(entry);
                 let callback = entry.callback();
                 if managed(read(callback.manager())) {
@@ -191,7 +208,6 @@ unsafe fn discard(mut next: Option<Channel>) {
                     callback.manager().write(0);
                 }
             }
-            next = channel.next();
         }
     }
 }
@@ -207,62 +223,57 @@ unsafe fn release_clip(entry: Listener) {
     }
 }
 
-/// A list of plain bytes, and how much of it is already where a compaction puts it.
-struct Survey {
-    /// The last channel that stays as it is.
-    last: Option<Channel>,
-    /// The first that does not: not everybody on it is enabled, or they are not one after the other.
-    rest: Option<Channel>,
-    /// Where the channels that stay end, and `rest` is.
-    packed: u32,
-    /// Where the last listener ends.
-    end: u32,
-}
-
-/// None if a function has a manager of its own.
+/// Where the last listener of a list ends, or `start` if it is empty. None if a function has a manager of its own.
 ///
 /// # Safety
 /// The list is live, in the buffer that starts at `start`.
-unsafe fn survey(first: Option<Channel>, start: u32) -> Option<Survey> {
-    const LISTENER: u32 = Listener::SIZE as u32;
-    let mut found = Survey { last: None, rest: first, packed: start, end: start };
+unsafe fn end_if_plain(first: Option<Channel>, start: u32) -> Option<u32> {
+    let mut end = start;
     // SAFETY: the caller's.
     unsafe {
-        'packed: while let Some(channel) = found.rest {
-            let mut entry = channel.first().expect("a channel somebody listened on");
-            let mut after = entry.address();
-            if channel.address() != found.packed {
-                break;
-            }
-            loop {
+        for channel in channels(first) {
+            // The listeners of a channel are in the order of the buffer: the last one is the furthest.
+            let mut last = 0;
+            for entry in listeners(channel) {
                 if managed(read(entry.callback().manager())) {
                     return None;
                 }
-                if entry.address() != after || read(entry.enabled()) == 0 {
-                    break 'packed;
-                }
-                after += LISTENER;
-                let Some(next) = entry.next() else { break };
-                entry = next;
+                last = entry.address();
             }
-            (found.last, found.rest, found.packed) = (found.rest, channel.next(), after);
-        }
-        // The listeners of a channel are in the order of the buffer: the last one is the furthest.
-        let mut next = found.rest;
-        while let Some(channel) = next {
-            let mut entry = channel.first().expect("a channel somebody listened on");
-            loop {
-                if managed(read(entry.callback().manager())) {
-                    return None;
-                }
-                let Some(next) = entry.next() else { break };
-                entry = next;
-            }
-            found.end = found.end.max(entry.address() + LISTENER);
-            next = channel.next();
+            end = end.max(last + LISTENER);
         }
     }
-    Some(found)
+    Some(end)
+}
+
+/// How much of a list is already where a compaction puts it.
+struct Packed {
+    /// The last channel that stays as it is.
+    last: Option<Channel>,
+    /// The first that does not: not everybody on it is enabled, or they are not one after the other. Nothing but the list
+    /// is in the buffer, and its channels are in its order, so this one is right where those that stay end.
+    rest: Option<Channel>,
+    end: u32,
+}
+
+/// # Safety
+/// The list is live, in the buffer that starts at `start`.
+unsafe fn packed(first: Option<Channel>, start: u32) -> Packed {
+    let mut found = Packed { last: None, rest: first, end: start };
+    // SAFETY: the caller's.
+    unsafe {
+        for channel in channels(first) {
+            let mut after = channel.first().map_or(0, Listener::address);
+            for entry in listeners(channel) {
+                if entry.address() != after || read(entry.enabled()) == 0 {
+                    return found;
+                }
+                after += LISTENER;
+            }
+            found = Packed { last: Some(channel), rest: channel.next(), end: after };
+        }
+    }
+    found
 }
 
 /// The buffer as it was before it is written anew: at the same offsets.
@@ -376,30 +387,25 @@ unsafe fn move_listener(from: Listener, to: Listener) {
 /// only those of the disabled end, in the order of the list.
 ///
 /// # Safety
-/// As for [`compact`]; `found` is this player's list as it is.
-unsafe fn pack(player: raw::EventChannels, found: Survey) {
-    // SAFETY: the caller's. Every listener of the channels that stay is before `packed`, so all the others are after it
-    // and are read from the copy, never from what is written here.
+/// As for [`compact`]; the last listener ends at `end`.
+unsafe fn pack(player: raw::EventChannels, end: u32) {
+    // SAFETY: the caller's. All but the channels that stay is read from the copy, never from what is written here.
     unsafe {
         let (head, buffer) = (player.subscriptions(), player.buffer());
         let start = buffer.address();
+        let found = packed(head.first(), start);
         let mut room = MaybeUninit::uninit();
-        let before = Before::copy(&mut room, buffer, found.packed, found.end);
-        let mut next = found.rest;
-        while let Some(channel) = next {
-            let mut entry = channel.first().expect("a channel somebody listened on");
-            loop {
+        let before = Before::copy(&mut room, buffer, found.end, end);
+        for channel in channels(found.rest) {
+            for entry in listeners(channel) {
                 if read(entry.enabled()) == 0 {
                     release_clip(entry);
                 }
                 entry.callback().manager().write(0);
-                let Some(next) = entry.next() else { break };
-                entry = next;
             }
-            next = channel.next();
         }
         let mut last = found.last;
-        let mut at = buffer.places().at((found.packed - start) as usize);
+        let mut at = buffer.places().at((found.end - start) as usize);
         link(head, last, Some(at.channel()));
         let mut next = found.rest;
         while let Some(channel) = next {
@@ -437,17 +443,14 @@ unsafe fn pack(player: raw::EventChannels, found: Survey) {
 ///
 /// # Safety
 /// The list is live and in another buffer than the room.
-unsafe fn copy_enabled(mut source: Option<Channel>, to: &mut Room) -> Option<Channel> {
-    let mut first = None;
-    let mut last: Option<Channel> = None;
-    while let Some(channel) = source {
-        // SAFETY: the caller's; what is enabled of a list takes no more room than the list did.
-        unsafe {
+unsafe fn copy_enabled(source: Option<Channel>, to: &mut Room) -> Option<Channel> {
+    let (mut first, mut last): (Option<Channel>, Option<Channel>) = (None, None);
+    // SAFETY: the caller's; what is enabled of a list takes no more room than the list did.
+    unsafe {
+        for channel in channels(source) {
             let mut made: Option<Channel> = None;
             let mut tail: Option<Listener> = None;
-            let mut cursor = channel.first();
-            while let Some(entry) = cursor {
-                cursor = entry.next();
+            for entry in listeners(channel) {
                 if read(entry.enabled()) == 0 {
                     continue;
                 }
@@ -470,14 +473,12 @@ unsafe fn copy_enabled(mut source: Option<Channel>, to: &mut Room) -> Option<Cha
                 }
                 tail = Some(listener);
             }
-            if made.is_some() {
-                match last {
-                    Some(last) => last.set_next(made),
-                    None => first = made,
-                }
-                last = made;
+            let Some(made) = made else { continue };
+            match last {
+                Some(last) => last.set_next(Some(made)),
+                None => first = Some(made),
             }
-            source = channel.next();
+            last = Some(made);
         }
     }
     first
@@ -514,8 +515,8 @@ pub(super) unsafe fn compact(player: raw::EventChannels) {
     // SAFETY: the caller's.
     unsafe {
         player.clean().write(1);
-        match survey(player.subscriptions().first(), player.buffer().address()) {
-            Some(found) => pack(player, found),
+        match end_if_plain(player.subscriptions().first(), player.buffer().address()) {
+            Some(end) => pack(player, end),
             None => copy_out_and_back(player),
         }
     }
@@ -558,14 +559,10 @@ pub fn subscribe(ctx: &Context<'_>) {
             domain: u8::MAX,
         };
         let (head, mut room) = (player.subscriptions(), Room::of(player));
-        let known = find(head, args.name());
-        match known {
+        match find(head, args.name()) {
             Ok(channel) => {
                 let Some(place) = room.take(Listener::SIZE) else { return };
-                let mut last = channel.first().expect("a channel somebody listened on");
-                while let Some(next) = last.next() {
-                    last = next;
-                }
+                let last = listeners(channel).last().expect("a channel somebody listened on");
                 last.set_next(Some(value.write(place)));
             }
             Err(last) => {
@@ -606,21 +603,16 @@ pub fn unsubscribe(ctx: &Context<'_>) {
         let args = at::arguments(ctx).expect("unsubscribe arguments");
         let (player, subscriber) = (args.player().expect("animation player"), read(args.subscriber()));
         let Ok(channel) = find(player.subscriptions(), at::name(ctx).expect("channel name").text()) else { return };
-        let mut cursor = channel.first();
-        while let Some(entry) = cursor {
-            if read(entry.subscriber()) == subscriber {
-                let callback = entry.callback();
-                if managed(read(callback.manager())) {
-                    end_managed(callback);
-                } else {
-                    callback.manager().write(0);
-                }
-                entry.subscriber().write(0);
-                entry.enabled().write(0);
-                player.clean().write(0);
-                break;
+        if let Some(entry) = listeners(channel).find(|entry| read(entry.subscriber()) == subscriber) {
+            let callback = entry.callback();
+            if managed(read(callback.manager())) {
+                end_managed(callback);
+            } else {
+                callback.manager().write(0);
             }
-            cursor = entry.next();
+            entry.subscriber().write(0);
+            entry.enabled().write(0);
+            player.clean().write(0);
         }
         // A known channel is enough, whether or not anybody was found on it (0x3922D8).
         if read(player.depth()) == 0 {
