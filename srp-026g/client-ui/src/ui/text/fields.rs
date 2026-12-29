@@ -193,6 +193,56 @@ impl View {
         self.edit_field(id, |field| field.set_content(Content::plain(text, &style)))
     }
 
+    /// The style of the letter at this place, or the field's own.
+    fn style_at(&self, id: Id, offset: usize) -> Reply<Style> {
+        self.inspect(id, |f| {
+            f.content
+                .spans
+                .iter()
+                .find(|s| s.range.contains(&offset))
+                .map_or_else(|| f.style.clone(), |s| s.style.clone())
+        })
+    }
+
+    /// Text set from now on looks as the first letter does. The face is
+    /// kept by its family: the art's own may hold only the authored text.
+    pub(in crate::ui) fn keep_shown_style(&self, id: Id) -> Reply<()> {
+        let shown = self.style_at(id, 0)?;
+        let (family, bold, italic) = self.art.fonts.family(&shown);
+        self.edit_field(id, |f| {
+            f.style = Style {
+                id: None,
+                family: Some(family),
+                bold: Some(bold),
+                italic: Some(italic),
+                ..shown
+            };
+            f.layout.take();
+        })
+    }
+
+    /// Widens or cuts the field's box. The letters keep their size.
+    pub(in crate::ui) fn set_field_extent(
+        &self,
+        id: Id,
+        horizontal: bool,
+        extent: f64,
+    ) -> Reply<()> {
+        let extent = swf::Twips::from_pixels(extent.max(0.)).to_pixels();
+        self.edit_field(id, |f| {
+            if horizontal {
+                f.area.width = extent;
+            } else {
+                f.area.height = extent;
+            }
+            f.layout.take();
+        })
+    }
+
+    pub(in crate::ui) fn text_width(&self, id: Id) -> Reply<f64> {
+        self.inspect(id, |f| f.lines(&self.art.fonts).width)
+    }
+
     pub(in crate::ui) fn text_color(&self, id: Id) -> Reply<u32> {
         self.inspect(id, text::Field::color)
     }
@@ -267,15 +317,7 @@ impl View {
                 }
             }
             "width" | "height" => {
-                let n = swf::Twips::from_pixels(self.number(value).max(0.)).to_pixels();
-                self.edit_field(id, |f| {
-                    if key == "width" {
-                        f.area.width = n;
-                    } else {
-                        f.area.height = n;
-                    }
-                    f.layout.take();
-                })?;
+                self.set_field_extent(id, key == "width", self.number(value))?;
             }
             "type" | "autoSize" | "verticalAlign" | "restrict" => {
                 let s = self.describe(value);
@@ -396,15 +438,7 @@ impl View {
                 self.edit_field(id, |f| f.set_content(content))?;
             }
             "getTextFormat" => {
-                let offset = n(0);
-                let style = self.inspect(id, |f| {
-                    f.content
-                        .spans
-                        .iter()
-                        .find(|s| s.range.contains(&offset))
-                        .map_or_else(|| f.style.clone(), |s| s.style.clone())
-                })?;
-                return Ok(self.format_object(&style));
+                return Ok(self.format_object(&self.style_at(id, n(0))?));
             }
             "getCharBoundaries" => {
                 let i = n(0);
