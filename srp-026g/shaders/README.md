@@ -898,7 +898,7 @@ to the displayed image. Both filters are linear at the only level of
 the frame texture. The builder checks every bytecode chunk except the
 reflection table, which names the new sampler. The original source
 tree stays available for stock verification.
-## Opaque reflection misses on High (#4404)
+## Opaque reflection misses on High in revision 116 (#4404)
 
 `tools/dev python3 srp-026g/shaders/ssr_hits_pack.py <stock resources.db> <new folder>`
 builds `ssr-hits@1` from the two recovered shaders. `tools/check ssr-hits` rebuilds and
@@ -922,7 +922,38 @@ Synthetic floor and ceiling tests on three backends, with an empty sky or a
 wall at 14 m, exercised the mask, trace and filter at three sizes including
 193 × 131. In the empty scenes no eligible receiver retained a reflection.
 This keeps the one-metre depth tolerance, coarse steps, stencil and material
-response of the existing effect. Thin occluders and motion need game review.
+response of the existing effect. The standard path below supersedes these two programs.
+
+## Local highlights and standard reflections on Lighting High
+
+Build the three programs with
+
+```sh
+tools/dev python3 srp-026g/shaders/smooth_reflections_pack.py --high-lighting "$SKHID_PACKS_DIR/high-lighting-1"
+```
+
+Patch 440 loads `high_light_trace` and `high_light_resolve` for standard
+reflections. The trace takes 24 steps and uses the same projection to
+reconstruct the receiver and project the ray, including the frame's
+subpixel offset. A hit fades near its source and the thickness limit.
+The filter reads the receiver's G-buffer normal. It weighs eight neighbours
+per ring by depth and normal agreement. At a fractional radius it blends
+the two filtered rings. The centre always contributes and an isolated
+hit has reduced influence. A centre miss preserves the probe.
+
+Both reflection modes finish with `high_light_compose`. When reflections
+are active the engine collects local highlights separately. Scale those
+by the material's specular intensity (`t_parameters.w`) exactly once.
+The existing probe and sun layer already includes the material response.
+
+`tools/check smooth-reflections` rebuilds both packs and exercises the
+compiled shaders on software D3D11. It includes a bright local light over
+five specular strengths, a reflected column under the eight TAA offsets
+and zero offset, an empty scene, a foreground edge and a lone hit.
+`tools/check smooth-reflections-draw` checks that both compiler paths
+bind surface parameters only where required and preserve the stencil
+and blending of the final draw.
+
 ## Smooth reflections on Lighting High (#4292)
 
 `tools/dev python3 srp-026g/shaders/smooth_reflections_pack.py <new folder>`
@@ -935,8 +966,8 @@ Patch 440 builds both choices at startup. The mask selects the set for
 one render of one view. Apply changes the next mask without a restart.
 `tools/check smooth-reflections-draw` covers the native effect, including a
 legacy Lighting Ultra config with no override. See renderer-026g.md §6.1
-for targets, order and limits. Stock lighting, including the stock High
-reflection pass, stays available with the option off.
+for targets, order and limits. With the option off, Lighting High uses
+the standard trace and filter described above.
 For #4455 test the actual formats as well as a float reference. Feed
 the first pass R32F depths in the range 0.05–1,500 m, including values
 immediately below and above half-float boundaries. Try both R11G11B10
