@@ -4135,6 +4135,7 @@ st_srp_bonus_tip_stamina_regen	Koliko se brzo vraća izdržljivost
 st_srp_bonus_tip_stopping_power	Koliko vaši pogoci usporavaju metu
 st_srp_bonus_tip_sway	Njihanje ciljnika dok ciljaš
 st_srp_bonus_tip_wall_pierce	Koliko dobro meci probijaju zidove
+st_srp_bonus_tip_weapon_switch	Koliko brzo izvlačiš i spremaš oružje
 st_srp_bonus_tip_weight	Koliko predmet teži
 st_srp_bonus_tip_weight_limit	Težina koju nosiš bez usporavanja
 st_srp_borderless_hint	Prozor igre bez obruba ispunjava cijeli zaslon.\n+ Alt+Tab mijenja prozor bez minimiziranja igre\n- Uključi prikaz preko cijelog zaslona i ponovno pokreni igru
@@ -5209,6 +5210,7 @@ st_srp_weapon_stats	Svojstva oružja
 st_srp_weapon_sway_cycle	Ciklus njihanja
 st_srp_weapon_sway_horizontal	Vodoravno njihanje
 st_srp_weapon_sway_vertical	Okomito njihanje
+st_srp_weapon_switch_speed	Brzina promjene oružja
 st_srp_weapon_view_heading	Prikaz oružja
 st_srp_weapon_view_hip	Iz kuka
 st_srp_weapon_view_iron	Nišan

@@ -487,6 +487,13 @@ fn the_repositorys_table_reads() {
     pieces.dedup();
     assert_eq!(pieces.len(), all, "an item in two sets or twice in one");
     assert!(table.sets.iter().all(|set| set.pieces.len() > 1));
+    for set in &table.sets {
+        assert!(
+            set.bonus.as_ref().is_some_and(|lines| !lines.is_empty()) || set.skill_points.is_some(),
+            "no full-set reward for {}",
+            set.key
+        );
+    }
     let dictionaries = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../client-patches/localization"

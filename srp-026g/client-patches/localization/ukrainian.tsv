@@ -4135,6 +4135,7 @@ st_srp_bonus_tip_stamina_regen	Як швидко відновлюється ен
 st_srp_bonus_tip_stopping_power	Наскільки ваші влучання сповільнюють ціль
 st_srp_bonus_tip_sway	Хитання прицілу під час прицілювання
 st_srp_bonus_tip_wall_pierce	Наскільки кулі пробивають стіни
+st_srp_bonus_tip_weapon_switch	Як швидко ви дістаєте й ховаєте зброю
 st_srp_bonus_tip_weight	Скільки важить предмет
 st_srp_bonus_tip_weight_limit	Вага, яку ви несете без уповільнення
 st_srp_borderless_hint	Вікно гри без рамки займає весь екран.\n+ Alt+Tab перемикає вікна, не згортаючи гру\n- Увімкніть повноекранний режим і перезапустіть гру
@@ -5209,6 +5210,7 @@ st_srp_weapon_stats	Характеристики зброї
 st_srp_weapon_sway_cycle	Період розгойдування
 st_srp_weapon_sway_horizontal	Розгойдування в сторони
 st_srp_weapon_sway_vertical	Розгойдування вгору-вниз
+st_srp_weapon_switch_speed	Швидкість зміни зброї
 st_srp_weapon_view_heading	Вигляд зброї
 st_srp_weapon_view_hip	Від стегна
 st_srp_weapon_view_iron	Мушка

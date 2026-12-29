@@ -1,0 +1,71 @@
+{
+  "_about": "Whole sets only. Keeper has a smaller version of the old recharge modifier. OZK-18KB reduces incoming anomaly damage before isolation. Veles speeds up both drawing and holstering. None of these rows can roll.",
+  "add_entry": [
+    {
+      "files": "gameplay/static_game_parameters.options",
+      "list": "ui_properties",
+      "like": {"prop_id": 191},
+      "after": {"prop_id": 191},
+      "values": {"prop_id": 207, "prop_name": "st_srp_weapon_switch_speed"}
+    }
+  ],
+  "append_entry": [
+    {
+      "file": "gameplay/items/modifications/modifications.options",
+      "list": "modifications",
+      "expected_count": 233,
+      "unique_key": "id",
+      "value": {
+        "id": 1311,
+        "drop_weight": 0,
+        "type_mask": "000000000000000000000000000000000000000001",
+        "type_requirements_mask": "000000000000000000000000000000000000000001",
+        "lobby_info": {"artefact_cooldown_modifier": -0.05},
+        "ui_desc": {
+          "name": "st_inv_artefact_recharge",
+          "icon": 13,
+          "props_list": [{"prop_id": 173, "prop_value": "-0.05"}]
+        },
+        "modifiers": [{"path": ["parameters", "artefact_cooldown_modifier"], "value": -0.05, "type": 1}]
+      }
+    },
+    {
+      "file": "gameplay/items/modifications/modifications.options",
+      "list": "modifications",
+      "expected_count": 234,
+      "unique_key": "id",
+      "value": {
+        "id": 1510,
+        "drop_weight": 0,
+        "type_mask": "0000000000000000000000000000000000000000000000000000000000001",
+        "type_requirements_mask": "0000000000000000000000000000000000000000000000000000000000001",
+        "lobby_info": {"anomaly_damage_modifier": -0.05},
+        "ui_desc": {
+          "name": "st_anomaly_damage_corr_perc_name",
+          "icon": 2,
+          "props_list": [{"prop_id": 109, "prop_value": "-0.05"}]
+        },
+        "modifiers": [{"path": ["parameters", "anomaly_damage_modifier"], "value": -0.05, "type": 1}]
+      }
+    },
+    {
+      "file": "gameplay/items/modifications/modifications.options",
+      "list": "modifications",
+      "expected_count": 235,
+      "unique_key": "id",
+      "value": {
+        "id": 1520,
+        "drop_weight": 0,
+        "type_mask": "00000000000000000000000000000000000000000000000000000000000001",
+        "type_requirements_mask": "00000000000000000000000000000000000000000000000000000000000001",
+        "lobby_info": {"change_weapon_speed_modifier": 0.05},
+        "ui_desc": {
+          "name": "st_srp_weapon_switch_speed",
+          "icon": 14,
+          "props_list": [{"prop_id": 207, "prop_value": "0.05"}]
+        },
+        "modifiers": [{"path": ["parameters", "change_weapon_speed_modifier"], "value": 0.05, "type": 1}]
+      }
+    }
+  ]
+}
