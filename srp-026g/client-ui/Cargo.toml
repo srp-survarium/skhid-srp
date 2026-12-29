@@ -7,7 +7,7 @@ license = "GPL-3.0-or-later"
 
 # Keep the AVM and graphics dependencies out of the server and freestanding arena.
 [workspace]
-members = ["abi"]
+members = ["abi", "model", "panels"]
 resolver = "3"
 
 [lib]
@@ -46,3 +46,8 @@ debug = 0
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
+
+# The control handlers are independent of the painter. Keep their code in
+# separate units so a change to the framework reuses the panel library.
+[profile.dev.package.ui-panels]
+codegen-units = 64
