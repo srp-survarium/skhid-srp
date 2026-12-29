@@ -149,6 +149,9 @@ pub trait Scene {
     /// Whether two of the things touch at all.
     fn touch_each_other(&self, one: usize, other: usize) -> bool;
 
+    /// Whether these triangles share a mesh on the same object and compound child.
+    fn same_mesh(one: Self::Stands, other: Self::Stands) -> bool;
+
     /// Goes through what stands within reach and stops this thing.
     fn standing(&self, which: usize, within: &Reach, visit: impl FnMut(&Standing<Self::Stands>));
 
@@ -179,7 +182,7 @@ pub fn step(scene: &mut impl Scene, ms: u32) {
         for which in 0..scene.count() {
             if let Some(mut body) = awake(scene, which) {
                 body.fall(dt);
-                let contacts = contacts(scene, which, &body);
+                let contacts = contacts(scene, which, &body, ContactPass::Push);
                 body.push_off(&contacts, dt);
                 scene.put(which, &body);
             }
@@ -210,7 +213,7 @@ fn awake(scene: &impl Scene, which: usize) -> Option<Thing> {
 /// Where a thing is deepest in what it touches; none when it is in nothing.
 pub fn touch<S: Scene>(scene: &S, which: usize) -> Option<Touch<S::Stands>> {
     let body = scene.body(which)?;
-    let mut contacts = contacts(scene, which, &body);
+    let mut contacts = contacts(scene, which, &body, ContactPass::Notice);
     for other in (0..scene.count()).filter(|&other| other != which && scene.touch_each_other(which, other)) {
         if let Some(thing) = scene.body(other) {
             contacts.between(&body, &thing, Met::Thing(other));
@@ -261,7 +264,11 @@ impl Thing {
         let speed2 = (y * y + z * z) + x * x;
         if speed2 > most * most {
             let unit = 1.0 / sqrt(speed2);
-            self.motion.linear = self.motion.linear.map(|v| (v * unit) * most);
+            // The sweep arrests the whole motion. Leaving the full spin from an
+            // off-centre hit lets the next contact fling a stopped grenade away.
+            let limited = |v: f32| (v * unit) * most;
+            self.motion.linear = self.motion.linear.map(limited);
+            self.motion.angular = self.motion.angular.map(limited);
         }
     }
 
@@ -349,6 +356,26 @@ impl<M: Copy> Contacts<M> {
         }
     }
 
+    /// Adjacent triangles can both meet a rounded tip at the same point with different normals.
+    /// Replace the nearest such point so the tip receives only one impulse there.
+    fn offer_face(&mut self, contact: Contact<M>, on_mesh: impl Fn(M) -> bool) {
+        let mut within = self.near * self.near;
+        let mut closest = None;
+        for held in self.held.iter_mut().flatten() {
+            let apart = held.at - contact.at;
+            let distance = apart.dot(apart);
+            if distance < within && on_mesh(held.met) {
+                within = distance;
+                closest = Some(held);
+            }
+        }
+        if let Some(old) = closest {
+            *old = contact;
+        } else {
+            self.offer(contact);
+        }
+    }
+
     fn distance(&self, slot: usize) -> f32 {
         self.held[slot].as_ref().map_or(f32::MAX, |held| held.distance)
     }
@@ -363,35 +390,50 @@ impl<M: Copy> Contacts<M> {
     }
 }
 
+#[derive(Clone, Copy)]
+enum ContactPass {
+    Push,
+    Notice,
+}
+
 /// The contacts of a body with what stands around it.
-fn contacts<S: Scene>(scene: &S, which: usize, body: &Thing) -> Contacts<Met<S::Stands>> {
+fn contacts<S: Scene>(scene: &S, which: usize, body: &Thing, purpose: ContactPass) -> Contacts<Met<S::Stands>> {
     let near = body.near();
     let mut contacts = Contacts::new(near);
-    let manifold = Manifold::against_scenery(body);
+    let manifold = Manifold::against_scenery(body, purpose);
     scene.standing(which, &body.reach(), |standing| {
         let friction = body.make.friction * standing.friction;
         meet(body, &standing.shape, standing.margin, &standing.place, near, manifold, |normal, at, distance| {
-            contacts.offer(Contact { normal, at, distance, friction, met: Met::Standing(standing.met) });
+            let point = Contact { normal, at, distance, friction, met: Met::Standing(standing.met) };
+            if matches!(purpose, ContactPass::Push)
+                && matches!(body.make.shape, ConvexShape::Capsule { .. })
+                && matches!(standing.shape, WorldShape::Triangle(_))
+            {
+                contacts.offer_face(point, |met| matches!(met, Met::Standing(other) if S::same_mesh(other, standing.met)));
+            } else {
+                contacts.offer(point);
+            }
         });
     });
     contacts
 }
 
-/// A fast impact on a fixed shape has one contact, as on Bullet's first visit to the pair. Applying impulses at
-/// every corner right away can arrest a glancing throw. Slow bodies need their support points to settle without
-/// a contact cache. Keep the full set between two moving bodies, irrespective of which one is visited first.
+/// Use one point per fixed shape for fast impacts and for a grenade sliding against a fence.
+/// Pushing on its other tip too can snag it. Slow boxes need all their support points to settle.
+/// Keep the full set between two moving bodies, irrespective of which one is visited first.
 #[derive(Clone, Copy)]
 enum Manifold {
-    Impact,
+    Single,
     Support,
 }
 
 impl Manifold {
-    fn against_scenery(body: &Thing) -> Self {
+    fn against_scenery(body: &Thing, purpose: ContactPass) -> Self {
         // Use the body's sweep threshold in metres per whole step, independent of how a tick was split.
         let speed = Vec3::from_array(body.motion.linear);
-        if speed.dot(speed) * (WHOLE_STEP_S * WHOLE_STEP_S) > body.make.far * body.make.far {
-            Self::Impact
+        let fast = speed.dot(speed) * (WHOLE_STEP_S * WHOLE_STEP_S) > body.make.far * body.make.far;
+        if fast || matches!((purpose, body.make.shape), (ContactPass::Push, ConvexShape::Capsule { .. })) {
+            Self::Single
         } else {
             Self::Support
         }
@@ -415,7 +457,7 @@ fn meet(
     let Some(main) = nearest(Held { shape: &own, margin: own_margin, place: &body.place }, other, near) else { return };
     let (normal, on_other) = (Vec3::from_array(main.normal_on_b), Vec3::from_array(main.point_on_b));
     touched(normal, on_other + normal * main.distance, main.distance);
-    if matches!(manifold, Manifold::Impact) {
+    if matches!(manifold, Manifold::Single) {
         return;
     }
     let WorldShape::Triangle(triangle) = shape else {
@@ -709,6 +751,10 @@ mod tests {
             true
         }
 
+        fn same_mesh(one: usize, other: usize) -> bool {
+            one / 2 == other / 2 // each square is two triangles
+        }
+
         fn standing(&self, _: usize, _: &Reach, mut visit: impl FnMut(&Standing<usize>)) {
             for (met, triangle) in self.triangles.iter().enumerate() {
                 let shape = WorldShape::Triangle(*triangle);
@@ -802,14 +848,73 @@ mod tests {
         let yard = yard(vec![box_on_floor]);
         for velocity in [[0.0, -4.0, 0.0], [1.0, -0.1, 0.0]] {
             box_on_floor.motion.linear = velocity;
-            let hit = contacts(&yard, 0, &box_on_floor);
+            let hit = contacts(&yard, 0, &box_on_floor, ContactPass::Push);
             assert_eq!(hit.count, 1);
             assert!(hit.iter().all(|c| c.normal.y > 0.99 && c.distance < 0.0));
         }
         for velocity in [[0.0; 3], [0.2, -0.1, 0.0]] {
             box_on_floor.motion.linear = velocity;
-            assert!(contacts(&yard, 0, &box_on_floor).count >= 4);
+            assert!(contacts(&yard, 0, &box_on_floor, ContactPass::Push).count >= 4);
         }
+    }
+
+    #[test]
+    fn the_nearest_point_on_one_mesh_is_replaced_across_a_seam() {
+        let mut contacts = Contacts::new(0.004);
+        let point = |x, normal, distance, met| Contact {
+            normal, at: Vec3::new(x, 0.0, 0.0), distance, friction: 0.5, met,
+        };
+        let face = Vec3::Y;
+        let edge = Vec3::new(0.6, 0.8, 0.0);
+        let wall = Vec3::new(1.0, 0.0, 0.0);
+        let mut offer = |contact: Contact<usize>| contacts.offer_face(contact, |met| met == contact.met);
+        offer(point(0.000, face, -0.003, 1));
+        offer(point(0.006, face, -0.002, 1));
+        offer(point(0.003, wall, -0.002, 2));
+        // Within 4 mm of all three, closest on mesh 1 to its second point.
+        offer(point(0.0035, edge, -0.001, 1));
+        assert_eq!(contacts.count, 3);
+        assert_eq!(contacts.iter().map(|p| p.normal).collect::<Vec<_>>(), [face, edge, wall]);
+    }
+
+    #[test]
+    fn a_slow_grenade_uses_one_point_against_a_wall_but_both_tips_against_a_body() {
+        let upright = grenade([4.92, 1.5, 1.0], [0.2, 0.0, 0.0]);
+        let scene = yard(vec![upright]);
+        assert_eq!(contacts(&scene, 0, &upright, ContactPass::Push).count, 1);
+        let other = battery([5.11, 1.5, 1.0]);
+        let mut pair = Contacts::new(upright.near());
+        pair.between(&upright, &other, ());
+        let hits = |y: f32| pair.iter().any(|point| (point.at.y - y).abs() < 0.001);
+        assert!(hits(1.45) && hits(1.55));
+    }
+
+    #[test]
+    fn glancing_throws_keep_skidding_across_a_broadphase_cell_boundary() {
+        // The old integer grid put these two starts in different cells. The surface is the same.
+        for height in [0.246, 0.247] {
+            let mut scene = yard(vec![grenade([0.0, height, 2.0], [-14.0, -6.5, 0.0])]);
+            run(&mut scene, 1, |_| ());
+            assert!(scene.things[0].motion.linear[0] < -7.0);
+            run(&mut scene, 19, |scene| assert!(scene.things[0].place.origin[1] > 0.0));
+            assert!(scene.things[0].place.origin[0] < -5.0);
+        }
+    }
+
+    #[test]
+    fn a_direct_hit_slows_the_spin_too() {
+        let mut thrown = grenade([0.0, 0.246, 2.0], [0.0, -16.0, 0.0]);
+        thrown.motion.angular[2] = 70.0;
+        let mut scene = yard(vec![thrown]);
+        run(&mut scene, 1, |_| ());
+        let after = scene.things[0].motion;
+        assert!(Vec3::from_array(after.linear).length() < 2.0);
+        assert!(Vec3::from_array(after.angular).length() < 35.0);
+        // A straight-down throw must not take off along the floor on the next step.
+        run(&mut scene, 79, |scene| {
+            let [x, y, z] = scene.things[0].place.origin;
+            assert!(y > 0.0 && x.abs() < 1.0 && (z - 2.0).abs() < 1.0, "position {x} {y} {z}");
+        });
     }
 
     #[test]

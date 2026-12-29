@@ -336,7 +336,6 @@ va	status	ref_021d	name
 0x00075c40	inferred-medium	0x000566b9	vostok::physics::closest_ray_result_callback::addSingleResult
 0x00076920	inferred-medium	0x00056ec8	vostok::physics::bullet_physics_world::object_query
 0x000778b0	inferred-medium	0x00057c2e	vostok::physics::bullet_physics_world::adjust_foot_transform
-0x00077e50	inferred-medium	0x0005805a	vostok::physics::bullet_physics_world::notify_about_contact
 0x00078310	inferred-high	0x000582ca	vostok::physics::bullet_physics_world::subscribe_on_contact
 0x000783a0	inferred-medium	0x0005837d	vostok::physics::bullet_physics_world::unsubscribe_from_contact
 0x00078420	inferred-high	0x000583ee	vostok::physics::bullet_physics_world::set_debug_draw_flags

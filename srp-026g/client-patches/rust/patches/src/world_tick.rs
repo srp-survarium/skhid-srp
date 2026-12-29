@@ -90,6 +90,10 @@ impl<'t> Scene for Things<'_, 't> {
         self.world.moving(one).is_stopped_by_moving(&self.world.moving(other))
     }
 
+    fn same_mesh(one: Met<'t>, other: Met<'t>) -> bool {
+        one.same_mesh(&other)
+    }
+
     fn standing(&self, which: usize, within: &Reach, mut visit: impl FnMut(&Standing<Met<'t>>)) {
         let thing = self.world.moving(which);
         let near = within.in_world();

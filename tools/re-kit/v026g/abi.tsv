@@ -199,6 +199,7 @@ va	name	source	ret_cleanup	result
 0x00075b20	vostok::physics::bullet_physics_world::remove	manual		the bt_constraint overload (vtable +30h): tail jump to btDiscreteDynamicsWorld vtable+34h removeConstraint([c+4])
 0x00075e20	vostok::physics::bullet_physics_world::ray_test	manual	32	EAX: the result it was given (entry ESP+4), written: 28h bytes, game frame: +0 the hit point, +0Ch the hit fraction of direction x length (0 on a miss), +10h the hit normal, +1Ch the object (the collision object's +0F8h; 0: no hit, +0..+0Bh and +10h..+1Bh then not written), +20h the triangle index (-1 none), +24h byte: a compound child's
 0x00076920	vostok::physics::bullet_physics_world::object_query	manual	24	none; every hit (the callback 0x77320 never lowers the closest fraction) pushed by 0x78730 to the vector as a 28h record in ray_test's layout; a bare convex object's hit dereferences a null LocalShapeInfo (0x77403); inc [0x1F1D380]. Not for the ragdoll
+0x00077e50	vostok::physics::bullet_physics_world::notify_about_contact	manual	4	void
 0x00078450	vostok::physics::count_triangles [descriptive]	manual	0	none; adds to the count: a mesh's triangles, a compound's children's, and of a primitive its shape type's number
 0x000784f0	vostok::physics::bullet_physics_world::triangle_count [descriptive]	manual	0	EAX: 0x78450 over every object; only logged, when a project goes in (0x285BD7, 0x318BF6: vtable +78h)
 0x0007a390	vostok::physics::create_primitive_shape	manual	0	EAX: the bt_collision_shape (118h bytes, vtable 0x9E31EC; +108h the btCollisionShape, +110h the u16 material, +0D0h reference count), from the physics allocator [0x1F1D384]
@@ -209,6 +210,14 @@ va	name	source	ret_cleanup	result
 0x0008a900	btCompoundShape::getAabb	manual	12	none; the box, two float4s, the margin in it
 0x0009bc00	btDiscreteDynamicsWorld::addAction	manual	4	none
 0x0009bcf0	btDiscreteDynamicsWorld::removeAction	manual	4	none
+0x000986b0	btSequentialImpulseConstraintSolver::convertContact	manual	12	void
+0x0009b390	btDiscreteDynamicsWorld::internalSingleStepSimulation	manual	4	void
+0x0009bd30	btDiscreteDynamicsWorld::solveConstraints	manual	4	void
+0x0009c5d0	btDiscreteDynamicsWorld::calculateSimulationIslands	manual	0	void
+0x0009c780	btDiscreteDynamicsWorld::integrateTransforms	manual	4	void
+0x0009cba0	btDiscreteDynamicsWorld::predictUnconstraintMotion	manual	4	void
+0x000a01e0	btCollisionWorld::updateAabbs	manual	0	void
+0x000a0230	btCollisionWorld::performDiscreteCollisionDetection	manual	0	void
 0x0009fdd0	btCollisionWorld::addCollisionObject	manual	12	none; the object's +0C8h: its broadphase proxy
 0x000a0270	btCollisionWorld::removeCollisionObject	manual	4	none; the object's +0C8h 0
 0x000a6b50	btSphereShape::getAabb	manual	12	none; the box, two float4s, the margin in it
@@ -2999,6 +3008,9 @@ va	name	source	ret_cleanup	result
 0x001f0e70	survarium::match_options::deserialize	manual	8	
 0x0009ff40	btCollisionWorld::updateSingleAabb	manual	0	void
 0x000205e0	boost::function1<void,bool>::operator()	manual	4	EAX: what the bound function returns (a hit model's poser, 0x75C0F: 0 its own side, 1 posed now, 2 posed before); nothing of a void one
+0x00094400	btAxisSweep3Internal<unsigned short>::btAxisSweep3Internal	manual	12	EAX: the initialized broadphase
+0x00095080	btAxisSweep3Internal<unsigned short>::updateHandle	manual	12	void
+0x000956d0	btAxisSweep3Internal<unsigned short>::quantize	manual	4	void
 0x00094c00	btAxisSweep3Internal<unsigned short>::setAabb	manual	16	void
 0x0009b260	btDiscreteDynamicsWorld::stepSimulation	manual	12	EAX: the sub-steps made; Bullet's own (maxSubSteps 0: one step of timeStep, none when it is 0; else the fixed sub-steps the local time +0F0h holds) with one change: the actions are updated once, after the sub-steps, with the whole timeStep (updateActions 0x9B810 at 0x9B375, when timeStep > 0), not in each sub-step
 0x0009b810	btDiscreteDynamicsWorld::updateActions	manual	4	none; copies the world's action array (+0F8h, 0xB2C50) and calls each action's vtable+4 updateAction(world, the time step) (0x9B846)

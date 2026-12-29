@@ -484,6 +484,13 @@ pub struct Met<'t> {
 }
 
 impl<'t> Met<'t> {
+    pub fn same_mesh(&self, other: &Self) -> bool {
+        self.native == other.native
+            && self.spot.triangle.is_some()
+            && other.spot.triangle.is_some()
+            && self.spot.child.map(|child| child.number) == other.spot.child.map(|child| child.number)
+    }
+
     pub fn object(&self) -> QueriedObject<'t> {
         QueriedObject { native: self.native, _call: PhantomData }
     }

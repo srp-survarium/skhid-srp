@@ -184,6 +184,7 @@ va	status	ref_021d	name
 0x00073550	reviewed		btCollisionWorld::RayResultCallback, its method +0Ch: its own +14h, or the argument where that is -1 [descriptive]
 0x00077560	reviewed	0x00057966	vostok::physics::bullet_physics_world::ray_query
 0x00077890	reviewed	0x00057bbe	vostok::physics::contact_result_callback::addSingleResult
+0x00077e50	reviewed	0x0005805a	vostok::physics::bullet_physics_world::notify_about_contact
 0x00078450	observed		vostok::physics::count_triangles [descriptive]
 0x000784f0	observed		vostok::physics::bullet_physics_world::triangle_count [descriptive]
 0x0007ab10	reviewed	0x0021c787	vostok::physics::bullet_character_controller::get_collision_group
@@ -214,6 +215,10 @@ va	status	ref_021d	name
 0x0009bc00	reviewed		btDiscreteDynamicsWorld::addAction
 0x0009bcf0	reviewed		btDiscreteDynamicsWorld::removeAction
 0x0009c780	reviewed		btDiscreteDynamicsWorld::integrateTransforms
+0x0009bd30	reviewed		btDiscreteDynamicsWorld::solveConstraints
+0x0009c5d0	reviewed		btDiscreteDynamicsWorld::calculateSimulationIslands
+0x0009cba0	reviewed		btDiscreteDynamicsWorld::predictUnconstraintMotion
+0x000a0230	reviewed		btCollisionWorld::performDiscreteCollisionDetection
 0x0009fdd0	reviewed		btCollisionWorld::addCollisionObject
 0x000a0270	reviewed		btCollisionWorld::removeCollisionObject
 0x000a6b50	reviewed		btSphereShape::getAabb
@@ -2723,6 +2728,9 @@ va	status	ref_021d	name
 0x003917d0	reviewed		vostok::animation::animation_player::tick
 0x0009ff40	reviewed		btCollisionWorld::updateSingleAabb
 0x000a01e0	reviewed		btCollisionWorld::updateAabbs
+0x00094400	reviewed		btAxisSweep3Internal<unsigned short>::btAxisSweep3Internal
+0x00095080	reviewed		btAxisSweep3Internal<unsigned short>::updateHandle
+0x000956d0	reviewed		btAxisSweep3Internal<unsigned short>::quantize
 0x00094c00	reviewed		btAxisSweep3Internal<unsigned short>::setAabb
 0x00094c70	reviewed		btAxisSweep3Internal<unsigned short>::rayTest
 0x0009b260	reviewed		btDiscreteDynamicsWorld::stepSimulation
