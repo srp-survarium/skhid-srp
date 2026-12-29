@@ -5,8 +5,8 @@ Statuses distinguish implementation, host/native testing, real play and release.
 
 ## Physics and collision in #5104
 
-2026-12-29. Integrated the eight parts of the Rust physics world on
-0193455d17 after #5101 and #5102. The private-room map overlay now reads
+2026-12-29. Integrated the eight parts of the Rust physics world through
+58aa41416c after #5101, #5102 and #5103. The private-room map overlay now reads
 the same Rust world as the game. One pending replay change covers armour
 and physics. The branch is under test, off main and unreleased.
 
@@ -59,6 +59,40 @@ ticks, with median and p90 of 0.117 and 0.889 m, worst 31.926 m.
 The 106 mixed-step throws were farther apart at 1.732, 9.793 and
 27.143 m respectively. The old step discards fractional time.
 See [Differences](PLAN-RUST-ENGINE.md#differences).
+
+The `sponge` check now runs the replacement controller constructor through
+its return. The old stop was inside the removed code. The simulated hit
+manager supplies its targets at both direct query entries and the vtable.
+The throw, contact, cloud, reload, lifetime and pack checks passed.
+
+### Private match and replay checks
+
+The private runs used Wine, a local server with the revision 116 data,
+map 765 and 15 bots. On the aligned-free fix a match recorded 15,330 inputs
+and 87 uploaded worlds. The server accepted all 87 without a resync.
+The client with the collision group fix was byte-identical before and after
+merging #5103 (SHA-256 `9d92430b5055c58d99c2eaf0dd7de71947cfe9ec70d27931a00ef09c17491b47`).
+
+On the 158 s recording, the group fix agreed with the successful spotting
+run at all 3,146 comparable ticks between snapshots. With only the initial
+snapshot, two runs and a run with 200 ms of forced input delay matched in
+both world bytes and hashes on all 3,160 ticks. A variable 50–400 ms run
+under load first differed on aim at 78,000 ms during a 14.379 s frame.
+The 354 s recording under load also diverged on aim during long frames.
+See [forced rollback](notes/side-state.md) for what the replay test covers.
+
+Across the 158 s replay with regular snapshots the pre-physics client and
+the candidate had 553 matching samples by object, id and fuse on nine
+grenades. The last common position before detonation differed by a median
+of 5.0 cm. The two largest differences were 1.28 and 2.19 m. Free batteries
+were at most 2.25 cm apart, and possession agreed. A longer recording
+first differed on battery possession at 211,150 ms after earlier player
+state differences. The change can alter the outcome of a match.
+
+Two private clients also exercised late join and rollback. With 55–80 ms
+of added delay each way and a loaded host, the server logged 69 late
+relays. The eight stretches of disagreement all began in actions or aim.
+This run does not establish lockstep.
 
 ## 2026-12-29 — Client performance and map points
 

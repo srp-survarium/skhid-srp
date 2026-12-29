@@ -18,7 +18,7 @@ released. No release is authorized by this plan.
   are one release candidate in #5104. Rust owns the match queries, the
   controller and the physics tick. Walker records still use 67 bytes.
   Impacts change the simulation, with the same pending replay boundary as
-  #5102. The [test log](RUST-CLIENT-WORK.md#physics-and-collision-in-5104)
+  #5102 and #5103. The [test log](RUST-CLIENT-WORK.md#physics-and-collision-in-5104)
   separates native comparisons, private play and the outstanding owner test.
   The candidate is off main and unreleased.
 
