@@ -4,15 +4,11 @@
 use super::modes::tests::calls;
 use super::read::testing::numbers;
 use super::unwritten::{Unwritten, told};
-use crate::{Callbacks, Movie, Stage, Value, Viewport};
+use crate::{Callbacks, Movie, Stage, Value, Viewport, support};
 use Unwritten::{
     Chat, Effects, HeldParts, MatchBar, ModeMarks, ModeRows, ModeTabList, Notices, Prompt, Requests,
 };
 use std::time::Duration;
-
-#[path = "../../../tests/support/mod.rs"]
-#[allow(dead_code, reason = "the movie only, no pictures of it")]
-mod support;
 
 struct Silent;
 

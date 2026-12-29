@@ -6,6 +6,10 @@
 // The mounted movies' reader is the integration tests', by this name.
 #[cfg(test)]
 extern crate self as skhid_ui;
+#[cfg(test)]
+#[path = "../tests/support/mod.rs"]
+#[allow(dead_code, reason = "the movies only, no pictures of them")]
+mod support;
 
 mod arguments;
 mod callbacks;
