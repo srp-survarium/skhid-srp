@@ -9342,3 +9342,16 @@ va	name	location	role	basis
 0x002151a0	survarium::network_stats_lobby_received_messages::show_movie [descriptive]	entry ESP+4	the table	observed
 0x00215f20	survarium::network_stats_lobby_sent_messages::show_movie [descriptive]	EDI	the scene the movies are shown over	observed
 0x00215f20	survarium::network_stats_lobby_sent_messages::show_movie [descriptive]	entry ESP+4	the table	observed
+0x002a9710	survarium::hud_game_effect_presenter::on_event	ECX	the event: +4h its kind (0 start, 1 end, other a tick at the time +14h)	observed
+0x002a9710	survarium::hud_game_effect_presenter::on_event	entry ESP+4	the presenter: +4h the game_world_ui, from +8h five places of 14h each ({+0 a loose pointer to the effect, +4 its emitter, 0 when empty, +8 its +2Ch, +0Ch its priority, +10h its value})	observed
+0x002a9710	survarium::hud_game_effect_presenter::on_event	entry ESP+8	the hud_game_effect: +20h its start, +24h its duration, +30h its hud_effect_type, +34h its priority (a byte), +38h its key frames	observed
+0x002a99c0	survarium::hud_game_effect_presenter::deserialize	ECX	the presenter	observed
+0x002a99c0	survarium::hud_game_effect_presenter::deserialize	entry ESP+8	the reader (+4h its place in the bytes)	observed
+0x0023c100	survarium::game_world_ui::add_effect	entry ESP+4	the game_world_ui	observed
+0x0023c100	survarium::game_world_ui::add_effect	entry ESP+8	the effect, 0..4	observed
+0x0023c100	survarium::game_world_ui::add_effect	entry ESP+0Ch	its priority, a byte	observed
+0x0023c1f0	survarium::game_world_ui::update_effect	entry ESP+4	the game_world_ui	observed
+0x0023c1f0	survarium::game_world_ui::update_effect	entry ESP+8	the effect, 0..4	observed
+0x0023c1f0	survarium::game_world_ui::update_effect	entry ESP+0Ch	the value, an f32	observed
+0x0023c2e0	survarium::game_world_ui::remove_effect	EDX	the game_world_ui	observed
+0x0023c2e0	survarium::game_world_ui::remove_effect	EAX	the effect, 0..4	observed
