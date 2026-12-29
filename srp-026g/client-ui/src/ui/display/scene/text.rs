@@ -44,6 +44,12 @@ impl Scene<'_> {
         self.0.fit_text_from_left(label.0.0)
     }
 
+    /// The width of the field one line would take, written as this label
+    /// writes but in another size.
+    pub fn line_room(&self, label: Label, size: f64, text: &str) -> Reply<f64> {
+        self.0.line_room(label.0.0, size, text)
+    }
+
     /// The width and height of the letters.
     pub fn text_size(&self, label: Label) -> Reply<(f64, f64)> {
         self.0.text_extent(label.0.0).ok_or(Fault::Target)

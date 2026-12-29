@@ -178,6 +178,12 @@ impl Frame {
         self.metrics
     }
 
+    /// The middle of the screen from its left edge, in HUD units, as
+    /// rounded as the scale the interface is drawn at.
+    pub fn middle(&self, scene: &Scene<'_>) -> f64 {
+        scene.window_centre(self.units).0
+    }
+
     pub fn interface(&self) -> Interface {
         self.interface
     }

@@ -138,6 +138,8 @@ impl Slot {
             Self::Chat => boxed(Centre(0.), End(-150.)),
             Self::Feed => boxed(End(-56.), Start(120.)),
             Self::Speakers => boxed(End(-56.), Centre(50.)),
+            Self::MatchBar => boxed(Centre(0.), Start(56.)),
+            Self::Countdown => boxed(Centre(0.), Start(10.)),
             Self::Warning => boxed(Centre(0.), Start(145.)),
             Self::Prompt => boxed(Centre(289.), Centre(0.)),
             Self::TabList => boxed(Centre(-40.), Centre(-100.)),
@@ -150,9 +152,7 @@ impl Slot {
             | Self::Black
             | Self::HitMarks
             | Self::Shades
-            | Self::MatchBar
             | Self::Rows
-            | Self::Countdown
             | Self::ModeNotice
             | Self::Announcement
             | Self::FreezeResult

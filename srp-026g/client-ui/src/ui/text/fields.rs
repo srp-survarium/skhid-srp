@@ -325,6 +325,22 @@ impl View {
         self.fit_text(id, Alignment::Left)
     }
 
+    /// The width of a field that fits one line of this one's writing in
+    /// another size.
+    pub(in crate::ui) fn line_room(&self, id: Id, size: f64, text: &str) -> Reply<f64> {
+        let style = Style {
+            size,
+            ..self.inspect(id, |f| f.style.clone())?
+        };
+        let line = Field {
+            content: Content::plain(text.into(), &style),
+            style,
+            horizontal: Alignment::Left,
+            ..Field::default()
+        };
+        Ok(line.bounds(&self.art.fonts).width)
+    }
+
     pub(in crate::ui) fn field_write(&self, id: Id, key: &str, value: V) -> Reply<bool> {
         match key {
             "text" | "htmlText" => {

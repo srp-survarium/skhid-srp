@@ -16,6 +16,10 @@ pub enum Step {
     Set(&'static str, Value),
     /// Milliseconds of the game's clock.
     Advance(u64),
+    /// What the game does between two pictures: only the last is compared,
+    /// with every answer. For a match's start, whose half told states no
+    /// player sees.
+    AtOnce(Vec<Step>),
     Input(PlayerEvent),
     /// An editing command, with this in the clipboard. What it copied is
     /// part of the answer.
@@ -168,6 +172,7 @@ impl Side {
                 self.stage.advance(Duration::from_millis(*ms)).unwrap();
                 String::new()
             }
+            Step::AtOnce(steps) => steps.iter().map(|step| self.step(step)).collect(),
             Step::Input(event) => format!("{:?}", self.stage.input(*event).ok()),
             Step::Edit(code, clipboard) => {
                 format!("{:?}", self.stage.edit(*code, clipboard).ok())
@@ -239,6 +244,7 @@ fn describe(step: &Step) -> String {
         Step::Call(path, _) => format!("call {path}"),
         Step::Set(path, _) => format!("set {path}"),
         Step::Advance(ms) => format!("advance {ms} ms"),
+        Step::AtOnce(steps) => steps.iter().map(describe).collect::<Vec<_>>().join(", "),
         Step::Input(event) => format!("input {event:?}"),
         Step::Edit(code, _) => format!("edit {code:?}"),
         Step::Resize(w, h) => format!("resize {w}x{h}"),
@@ -363,8 +369,10 @@ pub fn against_panels_without(
                 continue;
             }
             if a != b {
-                shot(&format!("{kind:?}-{}-{i}-panels", size.0), &old);
-                shot(&format!("{kind:?}-{}-{i}-screen", size.0), &new);
+                let test = std::thread::current();
+                let name = format!("{}-{}-{i}", test.name().unwrap_or("main"), size.0);
+                shot(&format!("{name}-panels"), &old);
+                shot(&format!("{name}-screen"), &new);
                 let differ = a
                     .as_chunks::<4>()
                     .0
