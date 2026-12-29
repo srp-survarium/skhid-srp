@@ -369,10 +369,13 @@ On the corner map and the Tab map, over hud-core's minimap.
 | Unit, radius 7, letter and ring | Research | at x, -z; kept at the corner map's edge (105 px) |
 | Bases | Artifact Hunt | own, own highlighted while the viewed player carries, enemy |
 | Orb, radius 7, a glow | Artifact Hunt, Catch the Artifact | a lying artefact; kept at the edge |
-| Ring, radius 8, a glow | the same | the carrier's dot, or the own arrow while the viewed player carries |
-| Ice blue 0x66C2FF glyph and name | Freeze Tag | a frozen teammate, never an enemy or the own arrow |
+| Ring, radius 8, a glow | the same | the carrier's dot, round the middle of what the art draws of it (its shadow counts), and the own arrow while the viewed player carries. The movie also ringed the viewed player's own dot, `PlayerLocal`, whose art is a transparent box of 5: a second ring 4 units beside the arrow's. The screen has none there |
+| Ice blue 0x66C2FF glyph and name | Freeze Tag | a frozen teammate, never an enemy or the own arrow. Thawed, the squad's glyph is green again: that is the colour the art places it with (`Scene::untint`) |
 | Red dot, radius 6 | Freeze Tag | a revealed enemy (`PlayerRed` has no picture in any of its 12 frames) |
 | No dot at all | Faction Wars | every ally but the own player, and everyone until the own team is known |
+
+A name stands over what is on the dot when it is written, and again when a red
+mark comes or goes. A ring that comes later leaves it where it is.
 
 - **Dead:** the types `container` and `flag`, which nobody sends.
 
@@ -451,9 +454,10 @@ of the maps and the readers are the HUD's (`hud/ids.rs`, `hud/maps.rs`,
 
 - `model/src/kit.rs` and `model/src/performance.rs`: hud-core's;
 - `src/native/player_icons/message.rs`: `Team` and the parse of Research's
-  other call; `player_icons/research.rs`: `Look`, `Activity`, the letter, the
-  ring; `player_icons/marks.rs`: the orb. They belong in one module both
-  screens use;
+  other call; `player_icons/research.rs`: `Look`, `Activity`, the alert;
+- `src/native/glyphs.rs`, of both screens since HM5: a unit's letter, the
+  capture's ring, the teams' colours, the artefact's orb and light, the ice
+  blue. The alert joins it with HM3;
 - the rules' crates (`artefact-hunt-rule`, `catch-battery-rule`,
   `arms-race-rule`, `research-rule`, `srp-validate`) have the domains of every
   number sent, on the sender's side.
@@ -473,9 +477,11 @@ In `client-ui/tests/movies.rs`, on the live HUD movie:
 | `match_controls` | 3843 | From 4041: `force_interface_hidden` with Tab and the use prompt |
 | `scoreboard_rows` | 3618 | The Tab list's rows and menu; no mode |
 
-No host test calls `research_update`, `artefact_hunt_update`,
-`catch_battery_update`, `catch_battery_held`, `arms_race_kills`,
-`freeze_tag_score`, `freeze_tag_update`, `freeze_tag_rows`,
+`client-ui/tests/hud_marks.rs` calls `research_update`,
+`artefact_hunt_update`, `catch_battery_update`, `freeze_tag_rows`,
+`freeze_tag_revealed` and Faction Wars' `force_interface_hidden`, once each. No
+other host test calls the first four on the movie, and none `catch_battery_held`,
+`arms_race_kills`, `freeze_tag_score`, `freeze_tag_update`,
 `freeze_tag_reveal`, `srp_faction_wars_teams`, `mode_notice` or
 `set_ffa_progress`.
 
@@ -553,8 +559,9 @@ rounded outward by reading, not measured in a picture.
 3. **HM3, the rows.** 1,300 / 850. Research's units, Artifact Hunt's circle,
    lines and wave, Catch the Artifact's circles, and the countdowns under them
    (the bar stands and makes room for them since HM2; `MatchBar::tell` hides
-   both countdowns where `Mode::has_row`). The letter, ring, orb and alert move out of
-   `player_icons` into a module of both. Depends on HM1, HM2, text measures,
+   both countdowns where `Mode::has_row`). The letter, ring and orb are in
+   `native/glyphs.rs`; the alert moves there out of `player_icons`. Depends on
+   HM1, HM2, text measures,
    the dark edge. Compare: `research_update`, `artefact_hunt_update`,
    `catch_battery_update`, `set_pregame`, `set_respawn_time` with the clock
    between them, and `hud-rewrites`' script; region 560, 0, 800, 360. Could go
@@ -571,14 +578,35 @@ rounded outward by reading, not measured in a picture.
    appears only at a `show_pregame` or `set_match_time` after its texts came;
    a message keeps its place when the other ends; the view's clock against
    `getTimer` at the step's edge.
-5. **HM5, marks on the maps.** 900 / 500. The table above on both maps.
-   Depends on HM1 and hud-core's minimap. Compare: the players' rows of
-   `revealed_player` with each mode's call, names on and off, Tab open and
-   closed, the maps turning; regions of the two maps from hud-core. Could go
-   wrong: a held map (hidden by its setting or by Tab) draws the last update
-   when it shows; a class change makes a dot's glyph anew under a tint; the
-   ring is centred on what the dot draws; Faction Wars must not show an ally
-   for even one frame.
+5. **HM5, marks on the maps.** Written 2026-12-29: `hud/maps/marks.rs`, over
+   hud-core's maps. Planned as 900 / 500. The maps keep nothing of a mode: they
+   are handed the `Modes` whenever they draw. `Goal::of` is what a mode has on
+   the ground, one more `Crowd` in `Map`; `Sign::of` is what it marks a player
+   with, at most one thing; `Seen::dots` puts the sign on the dot and leaves out
+   whom Faction Wars hides, and nothing else says who is on a map;
+   `Seen::own_carries` is the arrow's ring. `Maps::mark` draws all of it anew at
+   a mode's word (`Part::Marks`). A body of a crowd that can take another look
+   where it stands says so (`Body::redraw`): a unit while it is taken, a dot
+   that gets another sign. Any other change makes it anew, over the others.
+   Its smoke script ([hud_marks.rs](../../../client-ui/tests/hud_marks.rs)): 48
+   frames equal to the panels' byte for byte at 1920 x 1080 over the two maps'
+   regions, a match of each of the five modes with Tab held and names on, and a
+   resize and back. Unit tests hold who is marked, with what, for each viewer.
+   The movie's second ring was seen in its picture (834 pixels) and is off it in
+   the script. A mode's word that marks nothing must not move a match's new
+   ground before the first tick: the script found that.
+   **Owed: the comparison.** Over the two maps' regions, each once: a unit
+   drawn between two ticks while the ground is turned, and units over one
+   another; marks told while the corner map is hidden by its setting and while
+   Tab is up, then shown; a name written under a ring, and one that goes up over
+   a red mark and back down; a frozen ally who joins the squad, a squad's ally
+   thawed; a carrier who dies; the view going over to the other team in Artifact
+   Hunt and in Faction Wars; a match joined late in Catch the Artifact and in
+   Faction Wars (everyone listed before the own player is); each mode's match
+   after another's. Keep the viewed player's own dot off the movie's picture
+   (`UNSEEN` in the smoke script), and no Catch the Artifact match right after
+   another: both are differences in the engine plan. Not proven: anything in a
+   game.
 6. **HM6, the modes' Tab list.** 1,300 / 500. The ranking, the points column's
    other meanings, frozen names, names only, the faction headers, the chat's
    tabs in solo modes. Depends on HM1 and hud-core's Tab list, kits and chat.
@@ -610,7 +638,7 @@ its row to the engine plan's Differences:
 - Catch the Artifact's state, held times, Arms Race's kills and Research's
   units survive `root.reset` in the movie and are drawn again at the next
   match of the same type until its first update. The screen drops them with
-  the match.
+  the match. The maps' part has its row (HM5).
 - After a solo mode the movie's gauges stay hidden in a Research match until
   its points first differ from the last ones sent (`FfaProgress.draw` hides
   them, `set_game_type(5)` does not show them). By reading. The screen shows

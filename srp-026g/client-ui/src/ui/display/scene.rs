@@ -6,6 +6,7 @@ use super::*;
 use swf::{Fixed8, Fixed16, GlowFilterFlags};
 
 mod art_space;
+mod authored;
 mod bitmaps;
 mod blend;
 mod captions;

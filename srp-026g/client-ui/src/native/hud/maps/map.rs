@@ -1,8 +1,12 @@
 //! One map: a picture of the ground, the players' dots on it, the match's
 //! objects over them and the own player's arrow.
 #![forbid(unsafe_code)]
-use super::{Art, Crowd, Dot, Ground, Icon, Mark, Object, Own, Pixel, Place, Seen, Sheet};
-use crate::ui::{Clip, Item, Scene};
+use super::marks::{Figure, Goal, ring};
+use super::{
+    Art, Body, Crowd, Ground, Icon, Look, Mark, Object, Own, Pixel, Place, Seen, Sheet,
+    modes::Modes,
+};
+use crate::ui::{Canvas, Clip, Item, Scene};
 use ui_model::{Fault, Reply};
 
 /// Which of the two maps it is: what keeps its place on the screen.
@@ -23,6 +27,8 @@ enum Turns {
     Ground,
 }
 
+impl Body<Mark> for Clip {}
+
 struct Laid {
     picture: Item,
     ground: Ground,
@@ -36,6 +42,8 @@ pub(super) struct Map {
     /// Under the edge of the corner map's round frame.
     room: Clip,
     arrow: Clip,
+    /// Round the arrow while the own player carries an artefact.
+    ring: Option<Canvas>,
     stand: Stand,
     turns: Turns,
     /// `None` until the first match's map. The map hides until then.
@@ -44,8 +52,10 @@ pub(super) struct Map {
     /// and catches up when it shows.
     follows: bool,
     named: bool,
-    players: Crowd<Place, Dot, Icon>,
+    players: Crowd<Place, Look, Icon>,
     objects: Crowd<u32, Mark, Clip>,
+    /// The mode's, by their places in its list.
+    goals: Crowd<usize, Goal, Figure>,
 }
 
 impl Map {
@@ -65,6 +75,7 @@ impl Map {
             ground,
             room,
             arrow: part(field, "player")?,
+            ring: None,
             stand,
             turns: Turns::Arrow,
             laid: None,
@@ -72,6 +83,7 @@ impl Map {
             named: false,
             players: Crowd::new(),
             objects: Crowd::new(),
+            goals: Crowd::new(),
         })
     }
 
@@ -101,6 +113,7 @@ impl Map {
         scene: &Scene<'_>,
         art: &Art,
         seen: &Seen,
+        modes: &Modes,
         follows: bool,
     ) -> Reply<()> {
         let catches_up = follows && !self.follows;
@@ -109,7 +122,7 @@ impl Map {
             if let Some(own) = seen.own {
                 self.own(scene, own)?;
             }
-            self.players(scene, art, seen)?;
+            self.players(scene, art, seen, modes)?;
         }
         Ok(())
     }
@@ -152,18 +165,34 @@ impl Map {
         scene.turn(self.field, degrees)?;
         scene.turn(self.arrow, -degrees)?;
         self.players.turn(scene, -degrees)?;
-        self.objects.turn(scene, -degrees)
+        self.objects.turn(scene, -degrees)?;
+        self.goals.turn(scene, -degrees)
     }
 
-    pub fn players(&mut self, scene: &Scene<'_>, art: &Art, seen: &Seen) -> Reply<()> {
+    /// Everyone as the game listed them and the mode marks them.
+    pub fn players(
+        &mut self,
+        scene: &Scene<'_>,
+        art: &Art,
+        seen: &Seen,
+        modes: &Modes,
+    ) -> Reply<()> {
         if !self.follows {
             return Ok(());
         }
         let room = self.room;
-        self.players.list(scene, seen.dots(), |place, &dot| {
+        self.players.list(scene, seen.dots(modes), |place, &look| {
             let name = format!("player{}", place.get());
-            Icon::new(scene, room, &art.dots, dot, &name)
+            Icon::new(scene, room, &art.dots, look, &name)
         })?;
+        self.ring = match (self.ring, seen.own_carries(modes.mode())) {
+            (None, true) => Some(ring(scene, self.arrow)?),
+            (Some(ring), false) => {
+                scene.remove(ring)?;
+                None
+            }
+            (ring, _) => ring,
+        };
         self.settle(scene)?;
         self.write_names(scene, art, seen)
     }
@@ -176,9 +205,9 @@ impl Map {
 
     pub fn write_names(&mut self, scene: &Scene<'_>, art: &Art, seen: &Seen) -> Reply<()> {
         let named = self.named;
-        self.players.each().try_for_each(|(place, &dot, icon)| {
+        self.players.each().try_for_each(|(place, &look, icon)| {
             let name = seen.names.get(place).filter(|_| named);
-            icon.name(scene, &art.dots, dot, name.map(String::as_str))
+            icon.name(scene, &art.dots, look, name.map(String::as_str))
         })
     }
 
@@ -195,6 +224,22 @@ impl Map {
         self.settle(scene)
     }
 
+    /// The mode's word on what it marks: places on the ground, and players.
+    pub fn mark(&mut self, scene: &Scene<'_>, art: &Art, seen: &Seen, modes: &Modes) -> Reply<()> {
+        let goals = Goal::of(modes.mode());
+        if goals.is_empty() && self.goals.is_empty() && seen.players.is_empty() {
+            // A match's new ground lies where it is until the first tick.
+            return Ok(());
+        }
+        let field = self.field;
+        self.goals.list(
+            scene,
+            (0..).zip(goals).map(|(i, (goal, at))| (i, goal, at)),
+            |i, goal| Figure::new(scene, field, art, goal, &format!("goal{i}")),
+        )?;
+        self.players(scene, art, seen, modes)
+    }
+
     /// Puts the ground, and everyone on it, where the game had them last.
     fn settle(&self, scene: &Scene<'_>) -> Reply<()> {
         let Some(Laid { ground, .. }) = &self.laid else {
@@ -208,18 +253,22 @@ impl Map {
         scene.place(self.ground, corner.x, corner.y)?;
         self.players
             .settle(scene, |spot| ground.pixel(spot) - origin)?;
-        self.objects.settle(scene, |spot| {
+        let in_sight = |spot| {
             let at = ground.pixel(spot) - origin;
             match self.stand {
                 Stand::Centred(_) => at.kept_inside(),
                 Stand::Still => at,
             }
-        })
+        };
+        self.objects.settle(scene, in_sight)?;
+        self.goals.settle(scene, in_sight)
     }
 
     /// Nobody and nothing on it, as a match finds it. The ground stays.
     pub fn clear(&mut self, scene: &Scene<'_>) -> Reply<()> {
         self.players.clear(scene)?;
-        self.objects.clear(scene)
+        self.objects.clear(scene)?;
+        self.goals.clear(scene)?;
+        self.ring.take().map_or(Ok(()), |ring| scene.remove(ring))
     }
 }

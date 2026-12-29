@@ -10,6 +10,7 @@ mod marks;
 mod message;
 mod research;
 
+use super::glyphs::{ARTEFACT, FROZEN};
 use crate::Value;
 use crate::ui::{Canvas, Clip, Label, Scene, Screen, Symbol, Tint};
 use message::{IconId, Kind, Message, Row};
@@ -19,8 +20,6 @@ use ui_model::{Fault, Reply};
 
 /// A replay shows enemies, always in this red: white is the teammates' only.
 const ENEMY: u32 = 0xFF0000;
-/// Freeze Tag: a frozen player's name and arrow, the HUD's own ice blue.
-const FROZEN: u32 = 0x66C2FF;
 
 /// A name follows what the game asks half a second late, so a player
 /// glimpsed through a gap is not named at once.
@@ -124,7 +123,7 @@ impl Nameplate {
                 scene.draw(orb, |pen| {
                     marks::orb(pen, area.width.max(area.height) / 2.);
                 })?;
-                scene.glow(orb, marks::ARTEFACT, 0.9, 6.)?;
+                scene.glow(orb, ARTEFACT, 0.9, 6.)?;
                 scene.place(orb, area.x + area.width / 2., area.y + area.height / 2.)?;
                 *self.orb.insert(orb)
             }

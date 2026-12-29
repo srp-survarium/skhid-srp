@@ -140,7 +140,8 @@ impl Side {
             }
         };
         for shown in &self.unseen {
-            self.stage.set(shown, false.into()).unwrap();
+            // Refused while the movie has no such part: nothing to hide.
+            let _ = self.stage.set(shown, false.into());
         }
         format!("{answer} asked {:?}", self.asked.take())
     }

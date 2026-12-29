@@ -5,7 +5,7 @@ use super::modes::tests::calls;
 use super::read::testing::numbers;
 use super::unwritten::{Unwritten, told};
 use crate::{Callbacks, Movie, Stage, Value, Viewport};
-use Unwritten::{Chat, HeldParts, ModeLine, ModeMarks, ModeRows, ModeTabList, Notices, Requests};
+use Unwritten::{Chat, HeldParts, ModeLine, ModeRows, ModeTabList, Notices, Requests};
 use std::time::Duration;
 
 #[path = "../../../tests/support/mod.rs"]
@@ -66,20 +66,15 @@ fn what_a_mode_changes_reaches_the_parts_that_show_it() {
     let mut game = Game::open();
     for (game_type, path, reached, content) in [
         (4., "set_parameterized_message", &[Notices][..], "Welcome"),
-        (5., "research_update", &[ModeRows, ModeMarks], "units"),
-        (
-            13.,
-            "artefact_hunt_update",
-            &[ModeRows, ModeMarks, Notices],
-            "Waves",
-        ),
+        (5., "research_update", &[ModeRows], "units"),
+        (13., "artefact_hunt_update", &[ModeRows, Notices], "Waves"),
         (19., "catch_battery_held", &[ModeTabList], "Seconds(9)"),
-        (12., "freeze_tag_rows", &[ModeTabList, ModeMarks], "Places"),
+        (12., "freeze_tag_rows", &[ModeTabList], "Places"),
         (12., "freeze_tag_reveal", &[Notices], "Enemy"),
         (
             2.,
             "force_interface_hidden",
-            &[HeldParts, ModeMarks, ModeTabList, Notices],
+            &[HeldParts, ModeTabList, Notices],
             "Blackout)",
         ),
     ] {
@@ -112,7 +107,7 @@ fn another_match_ends_the_last_ones_mode_and_draws_every_part() {
     game.start(12.);
     let rows = || numbers(&[5.]);
     assert!(game.call("freeze_tag_rows", rows()).is_ok());
-    let every = [ModeRows, ModeMarks, ModeTabList, ModeLine, Notices, Chat];
+    let every = [ModeRows, ModeTabList, ModeLine, Notices, Chat];
     let reset = game.tell("reset", vec![]);
     assert!(game.call("freeze_tag_rows", rows()).is_err());
     for told in [reset, game.tell("set_game_type", numbers(&[12.]))] {

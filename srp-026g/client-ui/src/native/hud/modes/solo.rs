@@ -168,6 +168,11 @@ impl Field {
         })
     }
 
+    /// Where they lie. That does not run on.
+    pub fn spots(&self) -> impl Iterator<Item = Spot> {
+        self.artefacts.lying.iter().map(|lying| lying.at)
+    }
+
     pub fn carriers(&self) -> Places {
         self.artefacts.carriers
     }

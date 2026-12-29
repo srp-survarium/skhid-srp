@@ -1,7 +1,10 @@
-//! A player's dot on a map, and the name over it.
+//! A player's dot on a map, what the mode marks it with, and the name over
+//! it.
 #![forbid(unsafe_code)]
-use super::Player;
-use crate::ui::{Clip, Glow, Item, Label, Letters, Scene, Symbol};
+use super::marks::{self, Sign};
+use super::{Body, Player};
+use crate::native::glyphs::FROZEN;
+use crate::ui::{Canvas, Clip, Glow, Item, Label, Letters, Scene, Symbol, Tint};
 use ui_model::{Fault, Reply};
 
 /// What a player is to the one whose view it is.
@@ -12,7 +15,7 @@ pub(super) enum Dot {
     Squad,
     SquadCarrier,
     /// Listed while spotted. The art has no picture for one: only a name
-    /// shows.
+    /// shows, and what the mode marks them with.
     Enemy,
 }
 
@@ -46,12 +49,22 @@ impl Dot {
             Self::Enemy => "PlayerRed",
         }
     }
+}
 
+/// A dot as it is drawn.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Look {
+    pub dot: Dot,
+    pub sign: Option<Sign>,
+}
+
+impl Look {
     /// An enemy's name has the red the game writes it in over their head.
     fn name_colour(self) -> u32 {
-        match self {
-            Self::Enemy => 0xFF0000,
-            Self::Ally | Self::Carrier | Self::Squad | Self::SquadCarrier => 0xFFFFFF,
+        match (self.sign, self.dot) {
+            (Some(Sign::Frozen), _) => FROZEN,
+            (_, Dot::Enemy) => 0xFF0000,
+            (_, Dot::Ally | Dot::Carrier | Dot::Squad | Dot::SquadCarrier) => 0xFFFFFF,
         }
     }
 }
@@ -82,9 +95,19 @@ impl Dots {
     }
 }
 
+/// What a sign has changed on a dot.
+#[derive(Clone, Copy)]
+enum Worn {
+    Ring(Canvas),
+    /// This part of the art is ice blue.
+    Ice(Item),
+    Red(Canvas),
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Icon {
     node: Clip,
+    worn: Option<Worn>,
     /// Made with the first name it shows, and kept.
     name: Option<Label>,
 }
@@ -92,6 +115,25 @@ pub(super) struct Icon {
 impl From<Icon> for Item {
     fn from(icon: Icon) -> Self {
         icon.node.into()
+    }
+}
+
+impl Body<Look> for Icon {
+    /// Another sign goes on the same dot.
+    fn redraw(&mut self, scene: &Scene<'_>, before: &Look, now: &Look) -> Reply<bool> {
+        if before.dot != now.dot {
+            return Ok(false);
+        }
+        self.wear(scene, now.sign)?;
+        if let Some(name) = self.name {
+            scene.set_text_color(name, now.name_colour())?;
+            // Red makes the dot larger. A ring goes round it and leaves the
+            // name where it is.
+            if [before.sign, now.sign].contains(&Some(Sign::Revealed)) {
+                Self::lift(scene, name)?;
+            }
+        }
+        Ok(true)
     }
 }
 
@@ -104,12 +146,40 @@ impl Icon {
         strength: 4.,
     };
 
-    pub fn new(scene: &Scene<'_>, room: Clip, dots: &Dots, dot: Dot, name: &str) -> Reply<Self> {
-        let node = scene.spawn(room.into(), dots.pictures[dot as usize], name)?;
+    pub fn new(scene: &Scene<'_>, room: Clip, dots: &Dots, look: Look, name: &str) -> Reply<Self> {
+        let node = scene.spawn(room.into(), dots.pictures[look.dot as usize], name)?;
         // The art's other frames are for classes of players the game no
         // longer tells apart.
         scene.stop(node)?;
-        Ok(Self { node, name: None })
+        let mut icon = Self {
+            node,
+            worn: None,
+            name: None,
+        };
+        icon.wear(scene, look.sign)?;
+        Ok(icon)
+    }
+
+    /// In place of the sign it had.
+    fn wear(&mut self, scene: &Scene<'_>, sign: Option<Sign>) -> Reply<()> {
+        match self.worn.take() {
+            None => {}
+            Some(Worn::Ring(mark) | Worn::Red(mark)) => scene.remove(mark)?,
+            Some(Worn::Ice(arrow)) => scene.untint(arrow)?,
+        }
+        self.worn = match sign {
+            None => None,
+            Some(Sign::Carrier) => Some(Worn::Ring(marks::ring(scene, self.node)?)),
+            Some(Sign::Revealed) => Some(Worn::Red(marks::red(scene, self.node)?)),
+            Some(Sign::Frozen) => {
+                // The arrow lies over its shadow, a part of the same name.
+                let parts = scene.parts(self.node, "renderer");
+                let &arrow = parts.last().ok_or(Fault::Artwork)?;
+                scene.tint(arrow, Tint::Solid(FROZEN))?;
+                Some(Worn::Ice(arrow))
+            }
+        };
+        Ok(())
     }
 
     /// The name over the dot, or none.
@@ -117,7 +187,7 @@ impl Icon {
         &mut self,
         scene: &Scene<'_>,
         dots: &Dots,
-        dot: Dot,
+        look: Look,
         name: Option<&str>,
     ) -> Reply<()> {
         let Some(name) = name else {
@@ -126,18 +196,24 @@ impl Icon {
         let label = match self.name {
             Some(label) => label,
             None => {
-                let letters = dots.letters.clone().coloured(dot.name_colour());
+                let letters = dots.letters.clone().coloured(look.name_colour());
                 let label = scene.caption(self.node, &letters, "name")?;
                 scene.surround(label, Self::DARK_EDGE)?;
                 *self.name.insert(label)
             }
         };
         if scene.rewrite(label, name)? {
-            let (width, height) = scene.size(label);
-            let dot = scene.area_beside(label)?;
-            scene.place(label, -width / 2., dot.y - height + 2.)?;
+            Self::lift(scene, label)?;
+            scene.raise(label)?;
         }
         scene.show(label, true)
+    }
+
+    /// Puts the name over all that is on the dot now.
+    fn lift(scene: &Scene<'_>, name: Label) -> Reply<()> {
+        let (width, height) = scene.size(name);
+        let dot = scene.area_beside(name)?;
+        scene.place(name, -width / 2., dot.y - height + 2.)
     }
 }
 

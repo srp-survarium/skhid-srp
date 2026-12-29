@@ -12,4 +12,13 @@ impl Scene<'_> {
             .map(Item)
             .collect()
     }
+
+    /// The box of what the art places there, in the clip. Empty without any.
+    pub fn pieces_area(&self, clip: Clip) -> Area {
+        self.pieces(clip)
+            .into_iter()
+            .map(|Item(piece)| self.0.control_bounds(piece, Some(clip.0.0)))
+            .fold(Rect::default(), Rect::union_area)
+            .into()
+    }
 }

@@ -42,7 +42,6 @@ unwritten! {
     // Freeze Tag's own, in the use prompt (`Prompt::mode`).
     ModeLine "HM4" in Prompt;
     Notices "HM4" in ModeNotice Announcement FreezeResult Black;
-    ModeMarks "HM5" in Map TabList;
     ModeTabList "HM6" in TabList;
     // Of the parts a mode's hold keeps, the chat holds its lines.
     HeldParts "HM7" in Chat;
@@ -89,7 +88,7 @@ pub(super) mod told {
 mod tests {
     use super::*;
 
-    /// Or both: the map is drawn, and the modes' marks on it are not.
+    /// Or both: the use prompt is drawn, and Freeze Tag's line in it is not.
     #[test]
     fn every_slot_has_its_part_or_is_missing_here() {
         let written = [
