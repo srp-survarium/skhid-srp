@@ -9071,3 +9071,5 @@ va	name	location	role	basis
 0x002669a0	survarium::match_time_vi_spawn_rule::on_match_ready	ECX	this	observed
 0x002669a0	survarium::match_time_vi_spawn_rule::on_match_ready	entry ESP+4	argument forwarded to the core at 0x315450	observed
 0x002670d0	survarium::match_time_vi_spawn_rule::on_match_finished	ECX	this	observed
+0x0022edc0	survarium::project_cooker_simple::on_environment_loaded [descriptive]	entry ESP+4	the project receiving the environment emitter at +1E4h (0x22EE2D) and its ready flag at +203h	observed
+0x0022edc0	survarium::project_cooker_simple::on_environment_loaded [descriptive]	entry ESP+8	query results, the first resource at +12Ch (game_object_type environment at 0x22CB34, callback at 0x22DFCE)	observed

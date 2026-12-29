@@ -319,9 +319,10 @@ Patch 441 implements `demorecord` in the Rust client. It shares the live
 PIN-room permission read with `collision` and gives camera input back to
 the game at a frame boundary. The client uses the existing native director
 and free camera. No transport, world, simulation or replay format changes.
-Host and native tests passed for the feature. Played locally under Wine
-on map 61 with 15 bots and again without bots. See the
-[work log](RUST-CLIENT-WORK.md) for evidence and validation limits. Unreleased.
+The controls shipped in revision 116 after local play on map 61 with and
+without bots. The lighting correction restores the native project track
+on activation and awaits in-game confirmation. See the
+[work log](RUST-CLIENT-WORK.md) for evidence and validation limits.
 
 ### Faction Wars voting (2026-12-18)
 

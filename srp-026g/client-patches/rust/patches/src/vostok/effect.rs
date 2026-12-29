@@ -184,6 +184,33 @@ impl<'t> OwnedEffect<'t> {
         }
     }
 
+    /// Start a fresh instance of the project's track on the free camera.
+    /// The game uses the frame clock and the world's listener for this
+    /// track (switch_to_free_fly_camera, 0x1F82F7..0x1F8352).
+    ///
+    /// # Safety
+    /// The active world owns the emitter, camera's player and listener.
+    /// The caller just activated that camera on the game thread.
+    pub(super) unsafe fn play_camera_track(
+        _: &'t Thread,
+        track: raw::PureGameEffectEmitter,
+        player: raw::GameEffectPlayer,
+        time: u32,
+        listener: raw::GameEffectListener,
+    ) {
+        let mut made = Self { slot: raw::GameEffectSlotStorage::zeroed(), _thread: PhantomData };
+        // SAFETY: these are the world's live objects. Emit writes one
+        // reference into our slot. Play retains its own until the camera
+        // stops, and Drop releases the temporary reference here.
+        unsafe {
+            let slot = made.slot.handle();
+            raw::engine_emitter_emit(Some(track), Some(slot), 0.0, 1.0);
+            if slot.effect().is_some() {
+                raw::engine_effect_play(Some(player), Some(slot), time, 1, 0, Some(listener));
+            }
+        }
+    }
+
     /// Plays it on `target` from `time` (simulation milliseconds) with the
     /// timed clock (Medic's shared actives).
     pub(super) fn play_timed(&mut self, thread: &Thread, target: raw::Player, time: u32) {

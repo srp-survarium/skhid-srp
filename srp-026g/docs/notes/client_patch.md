@@ -7184,6 +7184,16 @@ damage or inactivity rules.
   The director transfers input to the world's own free camera (+4D50h).
   Keep the original transform on activation so that looking up or down
   still gives an orthogonal view before the first movement.
+- Revision 116 omitted the rest of the switch. Activation stops the free
+  camera's old effects (0x2499F7), leaving the view without the map's
+  environment. The project cook queries `game_object_type = environment`
+  (0x22CB34), stores its emitter at project+1E4h (0x22EE2D) and
+  `set_game_project` holds it at world+1D8Ch (0x1F844D). After switching,
+  follow 0x1F82DA..0x1F8352 once. If present, emit the track and play it on
+  free camera+98h using the current frame time (game+584Ch) and the world's
+  listener (+4D34h). The caller drops its temporary reference. The game
+  updates the track while this camera is current (0x1F7FAF) and stops it
+  on deactivation (0x249A1A), including when a native switch takes over.
 - The camera uses physical keys. At `demorecord.binding` (0x249503) use the
   held event even for a toggle binding or a key for which the binder wrote
   no value. The game's tick (0x249A30) moves the camera. `where` and
@@ -7194,7 +7204,9 @@ damage or inactivity rules.
 - `tools/check demorecord` drives the console and both options paths, the
   native handler list and dispatchers, the input handoff to simulation,
   the view update, movement and teardown in the linked executable under
-  Unicorn. The host tests exercise the command and state transitions.
+  Unicorn. It compares track playback with the original switch, stubbing the
+  emitter and effect list to check arguments and reference lifetimes.
+  The host tests exercise the command and state transitions.
 
 ### 3.161 A match is shown with its textures loaded (written 2026-12-24, README patch 499) — PROVEN in the code; built, the transitions' tests; not run under Unicorn, not run in a game
 

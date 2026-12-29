@@ -3865,3 +3865,4 @@ va	name	source	ret_cleanup	result
 0x00357eb0	vostok::lzma2_compressor::decompress	manual	20	AL: 1 when Lzma2Decode has no fault. ECX: its +4 the allocator, its +18h the dictionary byte
 0x002669a0	survarium::match_time_vi_spawn_rule::on_match_ready	manual	4	void
 0x002670d0	survarium::match_time_vi_spawn_rule::on_match_finished	manual	0	void
+0x0022edc0	survarium::project_cooker_simple::on_environment_loaded [descriptive]	manual	8	void

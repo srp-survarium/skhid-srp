@@ -3363,3 +3363,4 @@ va	status	ref_021d	name
 0x00357eb0	observed		vostok::lzma2_compressor::decompress
 0x002669a0	observed		survarium::match_time_vi_spawn_rule::on_match_ready
 0x002670d0	observed		survarium::match_time_vi_spawn_rule::on_match_finished
+0x0022edc0	observed		survarium::project_cooker_simple::on_environment_loaded [descriptive]

@@ -11,7 +11,7 @@ import struct
 import sys
 
 from unicorn import UC_HOOK_CODE
-from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX,
+from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
                                UC_X86_REG_EDX, UC_X86_REG_EIP, UC_X86_REG_ESP)
 
 import patch_026g as base
@@ -34,6 +34,8 @@ SP = hide.STACK + 0x8000
 EYE = (5.0, 50.0, 100.0)
 LEFT, RIGHT = 0x151, 0x152
 W, A, S, D, CTRL, SHIFT, ALT = 0x11, 0x1E, 0x1F, 0x20, 0x1D, 0x2A, 0x38
+TRACK, EFFECT, PRESENTER, DETACH = (FREE + i for i in (0x400, 0x500, 0x600, 0x700))
+EMIT, PLAY, STOP = 0x299FF0, 0x2DE090, 0x2DE7F0
 
 
 class Run(collision.Run):
@@ -49,6 +51,43 @@ class Run(collision.Run):
         # the handoff to simulation, then let tick remember what it sent.
         self.submitted.append(struct.unpack("<II", self.read(emu.reg_read(UC_X86_REG_ECX), 8)))
         self.ret(12)
+
+    def project_track(self):
+        """A project emitter and presenter. The native camera methods still run."""
+        self.track_calls = []
+        self.word(WORLD + 0x1D8C, TRACK)
+        self.word(TRACK, 0xA0BC7C)  # real HUD emitter vtable
+        self.word(EFFECT + 0xC, TRACK)
+        self.word(WORLD + 0x1D90, PRESENTER)
+        self.word(PRESENTER, PRESENTER + 0x40)
+        self.word(PRESENTER + 0x60, DETACH)
+        self.emu.mem_write(DETACH, b"\xc2\x04\x00")
+        for entry in (EMIT, PLAY, STOP, DETACH):
+            self.emu.hook_add(UC_HOOK_CODE, self.track_call, begin=entry, end=entry)
+
+    def track_call(self, emu, address, *_):
+        sp = emu.reg_read(UC_X86_REG_ESP)
+        owner = emu.reg_read(UC_X86_REG_EDI)
+        count = self.read(EFFECT + 0x1C)
+        if address == STOP and owner == FREE + 0xA0:
+            self.track_calls.append(("stop", count))
+            self.word(EFFECT + 0x1C, 0)
+            self.ret(0)
+        elif address == DETACH:
+            self.track_calls.append(("presenter", self.read(sp + 4)))
+        elif address == EMIT:
+            out, a, b = struct.unpack("<Iff", self.read(sp + 4, 12))
+            self.track_calls.append(("emit", emu.reg_read(UC_X86_REG_ECX), a, b))
+            assert count == 0
+            self.word(out, EFFECT)
+            self.word(EFFECT + 0x1C, 1)
+            self.ret(12, out)
+        elif address == PLAY:
+            slot, start, loop, mode, listener = struct.unpack("<5I", self.read(sp + 4, 20))
+            self.track_calls.append(("play", owner, self.read(slot), start, loop, mode, listener))
+            assert count == 1
+            self.word(EFFECT + 0x1C, 2)  # play keeps one reference, the caller owes its own
+            self.ret(20)
 
     def input_handler(self, emu, address, *_):
         assert emu.reg_read(UC_X86_REG_ECX) == INPUT
@@ -293,6 +332,34 @@ def check(new):
     print("Fresh options, replay, finish, deactivation and disconnect release the camera and clear requests")
 
 
+def check_track(old, new):
+    """Compare the camera track with switch_to_free_fly_camera, except for clearing the player's presenter."""
+    for r in (old, new):
+        r.setup()
+        r.project_track()
+    old.word(GAME + 0x584C, 100_020)
+    old.call(0x1F8270, (WORLD,), pops=4)
+    assert old.track_calls == [("stop", 0), ("presenter", 0), ("emit", TRACK, 0.0, 1.0),
+                               ("play", FREE + 0x98, EFFECT, 100_020, 1, 0, WORLD + 0x4D34)]
+    new.options_read(PIN)
+    new.said("demorecord on")
+    new.advance()
+    assert new.flight() and new.track_calls == old.track_calls[:1] + old.track_calls[2:]
+    assert new.read(EFFECT + 0x1C) == 1
+    new.move([W])
+    new.said("demorecord off")
+    new.advance()
+    assert new.player_view() and new.track_calls[3:] == [("stop", 1)]
+    new.word(WORLD + 0x1D8C, 0)
+    new.said("demorecord on")
+    new.advance()
+    assert new.flight() and new.track_calls[4:] == [("stop", 0)]
+    new.said("demorecord off")
+    new.advance()
+    assert new.player_view()
+    print("The native project's track plays once with its own clock, stops on return and leaves the player attached")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -310,6 +377,7 @@ def main():
     assert new.read(language.LIST_HEAD) == head
     print("demorecord and demo_record through console_commands::execute, registered once and denied before any match")
     check(new)
+    check_track(old, new)
 
 
 if __name__ == "__main__":
