@@ -9966,3 +9966,38 @@ va	name	location	role	basis
 0x001ee910	boost::function_base::move_from [descriptive]	EDI	source functor, tagged manager or cloned through operation 1	observed
 0x0028f040	boost::function0<bool>::function0 (copy) [descriptive]	ESI	destination delegate storage at 0x390DC7	observed
 0x0028f040	boost::function0<bool>::function0 (copy) [descriptive]	ECX	source delegate at 0x390DC9	observed
+0x001112c0	vostok::animation::skeleton::skeleton	EAX	the memory of the skeleton	observed
+0x001112c0	vostok::animation::skeleton::skeleton	entry ESP+4	how many bones it has (+108h)	observed
+0x003acfb0	vostok::animation::skeleton_cook::on_sub_resources_loaded	entry ESP+4	the queries_result of the skeleton's config	observed
+0x003acda0	vostok::animation::add_bone	entry ESP+4	the record of the bone it hangs on, or 0	observed
+0x003acda0	vostok::animation::add_bone	entry ESP+8	the first record	observed
+0x003acda0	vostok::animation::add_bone	entry ESP+0xC	the bone's number	observed
+0x003acda0	vostok::animation::add_bone	entry ESP+10h	&the first number that is free	observed
+0x003acda0	vostok::animation::add_bone	entry ESP+14h	&the bone's value in the config	observed
+0x003acda0	vostok::animation::add_bone	entry ESP+18h	&where the next name goes	observed
+0x003acda0	vostok::animation::add_bone	entry ESP+1Ch	&how many bytes are left for names	observed
+0x003acd30	vostok::animation::get_bones_count	entry ESP+4	the config's value	observed
+0x003acd30	vostok::animation::get_bones_count	entry ESP+8	&the bytes of the names so far, each with its zero	observed
+0x003aac20	vostok::animation::b_spline_clip::b_spline_clip [descriptive]	EAX	the memory: 110h bytes in front of the file	observed
+0x003aab90	vostok::animation::b_spline_clip_cook::create_resource [descriptive]	entry ESP+4	the query	observed
+0x003aab90	vostok::animation::b_spline_clip_cook::create_resource [descriptive]	entry ESP+8	the memory: 110h bytes, then the file	observed
+0x003aab90	vostok::animation::b_spline_clip_cook::create_resource [descriptive]	entry ESP+0xC	how many bytes it has	observed
+0x003aacf0	vostok::animation::cubic_spline_clip_cook::calculate_resource_size [descriptive]	entry ESP+4	the clip's file with its names (class 2Fh)	observed
+0x003aad00	vostok::animation::cubic_spline_clip_cook::create_resource [descriptive]	entry ESP+4	the query	observed
+0x003aad00	vostok::animation::cubic_spline_clip_cook::create_resource [descriptive]	entry ESP+8	the clip's file with its names	observed
+0x003aad00	vostok::animation::cubic_spline_clip_cook::create_resource [descriptive]	entry ESP+0xC	4: the bytes of the pointer to it	observed
+0x003aad00	vostok::animation::cubic_spline_clip_cook::create_resource [descriptive]	entry ESP+10h	the managed resource by value (count +0DCh), let go at the end	observed
+0x003aa6b0	vostok::animation::skeleton_animation_cook::on_loaded	entry ESP+4	the results: the clip's file, then the config of its bones' names	observed
+0x003aa6b0	vostok::animation::skeleton_animation_cook::on_loaded	entry ESP+8	the cook's query	observed
+0x00393cb0	vostok::animation::anm_track::anm_track	entry ESP+4	14h bytes for the object	observed
+0x00393cf0	vostok::animation::anm_track::~anm_track	entry ESP+4	the track	observed
+0x00393da0	vostok::animation::anm_track::initialize_empty	ESI	the track	observed
+0x00394140	vostok::animation::anm_track::evaluate	EAX	the track	observed
+0x00394140	vostok::animation::anm_track::evaluate	entry ESP+4	the matrix out	observed
+0x00394140	vostok::animation::anm_track::evaluate	entry ESP+8	the time in seconds	observed
+0x003943c0	vostok::animation::anm_track::first_time [descriptive]	EDX	the track	observed
+0x00394410	vostok::animation::anm_track::last_time [descriptive]	EDX	the track	observed
+0x00394870	vostok::animation::anm_track::load	EAX	the object's `path` in its config	observed
+0x00394870	vostok::animation::anm_track::load	entry ESP+4	the track	observed
+0x003a80b0	vostok::animation::engineAnimEvaluate	entry ESP+4	the curve (EtCurve, 54h bytes)	observed
+0x003a80b0	vostok::animation::engineAnimEvaluate	entry ESP+8	the time	observed

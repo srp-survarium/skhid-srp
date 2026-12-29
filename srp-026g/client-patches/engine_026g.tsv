@@ -834,3 +834,7 @@ engine_listener_clear	0x011140	ESI:event	void engine_listener_clear(struct event
 engine_animation_compact	0x391e10	ESP+4:channels	void engine_animation_compact(struct event_channels *channels)	stdcall	player: ListenedPlayer
 engine_animation_invoke	0x10e2a0	EAX:function ESP+4:object	unsigned int engine_animation_invoke(struct event_functor *function, struct animation_callback_params *object)	thunk
 engine_animation_rank	0x10e2a0	EAX:function ESP+4:object	unsigned char engine_animation_rank(struct event_functor *function, unsigned int object)	thunk
+engine_make_skeleton	0x1112c0	EAX:memory ESP+4:bones	struct skeleton *engine_make_skeleton(void *memory, unsigned int bones)	thunk	
+engine_set_skeleton_resource	0x0f0080	EDX:query ESP+4:resource ESP+8:allocator ESP+12:size	void engine_set_skeleton_resource(struct query_result_for_cook *query, struct skeleton *resource, void *allocator, unsigned int size)	thunk	
+engine_make_clip_file	0x3aac20	EAX:memory	struct spline_clip *engine_make_clip_file(void *memory)	thunk	
+engine_set_clip_file_resource	0x0f0080	EDX:query ESP+4:resource ESP+8:allocator ESP+12:size	void engine_set_clip_file_resource(struct query_result_for_cook *query, struct spline_clip *resource, void *allocator, unsigned int size)	thunk	

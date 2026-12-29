@@ -1174,5 +1174,17 @@ lexemes.tell	0x3A0FE0	lohook	-	6	told@0x3A15C3	first=EAX:vostok::animation::hear
 lexemes.ends	0x3A1830	lohook	-	5	emitted@0x3A19E3	tree=ECX:vostok::animation::n_ary_tree arguments=ESP:vostok::animation::end_arguments	collect interruptions when the player changes target, EAX first event or zero, caller pops
 lexemes.tick	0x3A19F0	lohook	-	5	ticked@0x3A1B9C	arguments=ESP:vostok::animation::tick_arguments	n_ary_tree::tick, to its ret 10h: the lexemes that play go on to a time, and who listens hears what happens on the way; AL whether one of them asked to stop
 lexemes.set	0x39F690	lohook	-	6	set@0x39F6E1	tree=EAX:vostok::animation::n_ary_tree arguments=ESP:vostok::animation::set_arguments	n_ary_tree::set_object_transform, to its ret 8: an object is set to a place, and its clips move it from there on
-clip_size.count	0x3B50D0	lohook	-	7	counted@0x3B5193	arguments=ESP:vostok::animation::clip_size_arguments	skeleton_animation_data::computed_size through its ret, size in EAX
-clip_cook.pack	0x3B4F40	lohook	-	7	packed@0x3B50C8	clip=ESI:vostok::animation::cooked_clip arguments=ESP:vostok::animation::clip_size_arguments	skeleton_animation_data::create_in_place through ret 4, return the clip in EAX
+skeleton_cook.make	0x3ACFB0	lohook	-	6	made@0x3AD23E	arguments=ESP:vostok::animation::skeleton_cook_arguments	skeleton_cook::on_sub_resources_loaded, to its ret 4: a skeleton of its config, on the resource manager's thread
+clip_file.loaded	0x3AAB90	lohook	-	6	loaded@0x3AAC1D	arguments=ESP:vostok::animation::clip_file_arguments	the cook of a clip's file (class 2Dh), create_resource, to its ret 0Ch: the file is read into its memory
+clip_file.named	0x3AA6B0	lohook	-	11	named@0x3AA72C	arguments=ESP:vostok::animation::clip_names_arguments	skeleton_animation_cook::on_loaded (class 2Fh), to its ret, caller pops: a clip's file gets its bones' names
+clip_cook.measure	0x3AACF0	lohook	-	5	measured@0x3AACFD	arguments=ESP:vostok::animation::clip_size_arguments	the clip's cook (class 30h), calculate_resource_size, to its ret 0Ch: how large it will be, in EAX
+clip_cook.make	0x3AAD00	lohook	-	5	made@0x3AAD80	arguments=ESP:vostok::animation::clip_cook_arguments	the clip's cook, create_resource, to its ret 10h
+unused_cooks.single	0x3ADA30	lohook	-	14	not_there@0x3ADA96	-	the start-up's registration of single_animation_cook (class 200h), to its ret: nobody asks for one
+unused_cooks.collection	0x3AE0D0	lohook	-	14	not_there@0x3AE136	-	the start-up's registration of animation_collection_cook (class 202h), to its ret: nobody asks for one
+track.made	0x393CB0	lohook	-	5	made@0x393CE8	arguments=ESP:vostok::animation::track_arguments	anm_track's constructor, to its ret 4, the track in EAX
+track.empty	0x393DA0	lohook	-	6	empty@0x39405A	-	anm_track::initialize_empty, to its ret
+track.load	0x394870	lohook	-	5	loaded@0x394927	config=EAX:vostok::engine_cfg arguments=ESP:vostok::animation::track_arguments	anm_track::load, to its ret 4: its curves out of its object's config
+track.starts	0x3943C0	lohook	-	8	told@0x39440F	track=EDX:vostok::animation::anm_track	when a track's first curve starts, in XMM0, to its ret
+track.ends	0x394410	lohook	-	8	told@0x394462	track=EDX:vostok::animation::anm_track	when a track's last curve ends, in XMM0, to its ret
+track.at	0x394140	lohook	-	6	told@0x3943B0	track=EAX:vostok::animation::anm_track arguments=ESP:vostok::animation::track_place_arguments	anm_track::evaluate, to its ret 8: where a track is at a moment
+track.gone	0x393CF0	lohook	-	6	gone@0x393D95	arguments=ESP:vostok::animation::track_arguments	anm_track's destructor, to its ret 4

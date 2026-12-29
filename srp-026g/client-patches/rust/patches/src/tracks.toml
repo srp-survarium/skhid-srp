@@ -1,0 +1,43 @@
+# Patch 575: the track a map's object goes along is read and followed in Rust (tracks.rs over crates/animation), in place of the
+# game's anm_track with its EtCurve and EtKey. Part A8 of docs/PLAN-RUST-ENGINE.md.
+name = "tracks"
+patch = 575
+
+# the object is made
+[[hook]]
+site = "track.made"
+handler = "on_made"
+replaces = true
+
+[[hook]]
+site = "track.empty"
+handler = "on_empty"
+replaces = true
+
+# its curves are read out of the object's config
+[[hook]]
+site = "track.load"
+handler = "on_load"
+replaces = true
+
+# when its first curve starts and its last ends
+[[hook]]
+site = "track.starts"
+handler = "on_starts"
+replaces = true
+
+[[hook]]
+site = "track.ends"
+handler = "on_ends"
+replaces = true
+
+# where it is at a moment: a camera of the console's demo_play, a particle system on a track
+[[hook]]
+site = "track.at"
+handler = "on_at"
+replaces = true
+
+[[hook]]
+site = "track.gone"
+handler = "on_gone"
+replaces = true
