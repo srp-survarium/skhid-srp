@@ -13,16 +13,22 @@ mod centre;
 mod extent;
 mod fills;
 mod glow;
+mod labels;
 mod measure;
 mod order;
 mod pieces;
 mod playback;
 mod pose;
+mod room;
+mod runs;
+mod series;
 mod siblings;
+mod stamps;
 mod turn;
 mod writing;
 
 pub(crate) use glow::Glow;
+pub(crate) use stamps::Stamp;
 
 pub(crate) use fills::Stop;
 

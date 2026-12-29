@@ -19,6 +19,12 @@ impl Letters {
         self.style.color = Color::from_rgb(rgb, 255);
         self
     }
+
+    /// So much room between two lines.
+    pub fn spaced(mut self, leading: f64) -> Self {
+        self.style.leading = leading;
+        self
+    }
 }
 
 impl View {

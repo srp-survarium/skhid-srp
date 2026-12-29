@@ -239,6 +239,32 @@ impl View {
         })
     }
 
+    /// Changes the look of a part of the text already there.
+    pub(super) fn format_text(
+        &self,
+        id: Id,
+        range: impl FnOnce(usize) -> Range<usize>,
+        apply: impl FnMut(&mut Style),
+    ) -> Reply<()> {
+        let mut content = self.inspect(id, |f| f.content.clone())?;
+        content.format(range(content.len), apply);
+        self.edit_field(id, |f| f.set_content(content))
+    }
+
+    /// Texts one after the other as one, each in its own colour.
+    pub(in crate::ui) fn set_runs(&self, id: Id, runs: &[(&str, u32)]) -> Reply<()> {
+        let text: String = runs.iter().map(|&(text, _)| text).collect();
+        self.set_plain_text(id, text.into())?;
+        let mut from = 0;
+        for &(text, rgb) in runs {
+            let to = from + strings::len(text);
+            let color = Color::from_rgb(rgb, 255);
+            self.format_text(id, |_| from..to, |style| style.color = color)?;
+            from = to;
+        }
+        Ok(())
+    }
+
     pub(in crate::ui) fn text_width(&self, id: Id) -> Reply<f64> {
         self.inspect(id, |f| f.lines(&self.art.fonts).width)
     }
@@ -258,12 +284,22 @@ impl View {
         })
     }
 
-    /// The field grows from its centre to fit its text.
-    pub(in crate::ui) fn center_text(&self, id: Id) -> Reply<()> {
+    /// The field takes the room of its text, from this side of its box, or
+    /// keeps its own.
+    fn fit_text(&self, id: Id, side: Alignment) -> Reply<()> {
         self.edit_field(id, |field| {
-            field.horizontal = Alignment::Center;
+            field.horizontal = side;
             field.layout.take();
         })
+    }
+
+    /// The field grows from its centre to fit its text.
+    pub(in crate::ui) fn center_text(&self, id: Id) -> Reply<()> {
+        self.fit_text(id, Alignment::Center)
+    }
+
+    pub(in crate::ui) fn fit_text_from_left(&self, id: Id) -> Reply<()> {
+        self.fit_text(id, Alignment::Left)
     }
 
     pub(in crate::ui) fn field_write(&self, id: Id, key: &str, value: V) -> Reply<bool> {
@@ -319,19 +355,20 @@ impl View {
             "width" | "height" => {
                 self.set_field_extent(id, key == "width", self.number(value))?;
             }
-            "type" | "autoSize" | "verticalAlign" | "restrict" => {
+            "autoSize" => {
+                let side = match self.describe(value).as_ref() {
+                    "left" => Alignment::Left,
+                    "right" => Alignment::Right,
+                    "center" => Alignment::Center,
+                    _ => Alignment::Fixed,
+                };
+                self.fit_text(id, side)?;
+            }
+            "type" | "verticalAlign" | "restrict" => {
                 let s = self.describe(value);
                 self.edit_field(id, |field| {
                     match key {
                         "type" => field.editable = s.as_ref() == "input",
-                        "autoSize" => {
-                            field.horizontal = match s.as_ref() {
-                                "left" => Alignment::Left,
-                                "right" => Alignment::Right,
-                                "center" => Alignment::Center,
-                                _ => Alignment::Fixed,
-                            }
-                        }
                         "verticalAlign" => {
                             field.vertical = match s.as_ref() {
                                 "center" => Vertical::Center,
@@ -428,14 +465,12 @@ impl View {
                 self.replace_text(id, range, &replacement)?;
             }
             "setTextFormat" => {
-                let mut content = self.inspect(id, |f| f.content.clone())?;
-                let end = if args.len() < 3 || self.int(arg(args, 2)) < 0 {
-                    content.len
-                } else {
-                    n(2)
-                };
-                content.format(n(1)..end, |s| self.apply_format(s, first));
-                self.edit_field(id, |f| f.set_content(content))?;
+                let whole = args.len() < 3 || self.int(arg(args, 2)) < 0;
+                self.format_text(
+                    id,
+                    |len| n(1)..if whole { len } else { n(2) },
+                    |s| self.apply_format(s, first),
+                )?;
             }
             "getTextFormat" => {
                 return Ok(self.format_object(&self.style_at(id, n(0))?));

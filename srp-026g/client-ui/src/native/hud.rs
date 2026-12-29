@@ -4,9 +4,10 @@
 //! own), the frame the parts are built into (`frame.rs`), the state of the
 //! match's mode (`modes.rs`), the corner shades, the fps line, the two maps,
 //! the player's body, stamina and hits, the ammunition, the crosshair with
-//! its marker and a held key's charge, and the effects over the scene with
-//! the death view. The rest is listed in `unwritten.rs`, and players see the
-//! converted panels until that list is empty.
+//! its marker and a held key's charge, the effects over the scene with the
+//! death view, the kill feed, the use prompt, the warning and the
+//! performance readout. The rest is listed in `unwritten.rs`, and players
+//! see the converted panels until that list is empty.
 #![forbid(unsafe_code)]
 #![allow(
     dead_code,
@@ -44,16 +45,20 @@ use crate::Value;
 use crate::ui::{Scene, Screen};
 use crosshair::Crosshair;
 use effects::Effects;
+use feed::Feed;
 use frame::{Frame, Interface, Look};
 use maps::Maps;
 use message::Message;
 use modes::{Effect, Event, Modes, Part};
 use player::Player;
+use prompt::Prompt;
+use readout::Readout;
 use request::{Request, Sound};
 use shades::Shades;
 use status::Status;
 use ui_model::{Fault, Reply};
 use unwritten::Unwritten;
+use warning::Warning;
 
 /// How many parts are still missing. Players cannot get the screen before
 /// this is 0 (`ui/native.rs`).
@@ -72,6 +77,10 @@ pub(crate) struct Hud {
     maps: Maps,
     player: Player,
     ammunition: weapon::Panel,
+    feed: Feed,
+    prompt: Prompt,
+    warning: Warning,
+    readout: Readout,
 }
 
 pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
@@ -86,6 +95,10 @@ pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
         modes: Modes::new(),
         maps: Maps::new(scene, &mut frame, tab.map)?,
         ammunition: weapon::Panel::new(scene, player.block())?,
+        feed: Feed::new(scene, &mut frame)?,
+        prompt: Prompt::new(scene, &frame)?,
+        warning: Warning::new(scene, &frame)?,
+        readout: Readout::new(scene, &frame)?,
         player,
         frame,
     };
@@ -141,7 +154,7 @@ impl Hud {
             Part::Row => Unwritten::ModeRows.take(modes.mode()),
             Part::Marks => Unwritten::ModeMarks.take((modes.mode(), modes.forced())),
             Part::TabList => Unwritten::ModeTabList.take((modes.mode(), modes.forced())),
-            Part::Prompt => Unwritten::Prompt.take(modes.mode()),
+            Part::Prompt => Unwritten::ModeLine.take(modes.mode()),
             Part::Black => Unwritten::Notices.take(modes.black(scene.now())),
             Part::Notice => Unwritten::Notices.take(modes.notice()),
             Part::Said => Unwritten::Notices.take(modes.said()),
@@ -196,7 +209,7 @@ impl Hud {
                     kits::Message::Show(shown) => {
                         self.look(scene, Look::Kits(*shown))?;
                         // An offer waits under the kits.
-                        Unwritten::Prompt.take(*shown)?;
+                        self.prompt.draw(scene, &self.frame)?;
                     }
                     // In Faction Wars they say the own faction, which the
                     // countdown and the Tab list name.
@@ -213,14 +226,14 @@ impl Hud {
                 if let chat::Message::Focus(typing) = message {
                     self.look(scene, Look::Typing(typing))?;
                     // An offer waits while a line is typed.
-                    Unwritten::Prompt.take(typing)?;
+                    self.prompt.draw(scene, &self.frame)?;
                 }
                 Unwritten::Chat.take(message)?;
             }
-            Message::Feed(message) => Unwritten::Feed.take(message)?,
-            Message::Prompt(message) => Unwritten::Prompt.take(message)?,
-            Message::Warning(message) => Unwritten::Warning.take(message)?,
-            Message::Readout(message) => Unwritten::Readout.take(message)?,
+            Message::Feed(message) => self.feed.handle(scene, &message)?,
+            Message::Prompt(message) => self.prompt.handle(scene, &self.frame, message)?,
+            Message::Warning(message) => self.warning.handle(scene, &self.frame, &message)?,
+            Message::Readout(message) => self.readout.handle(scene, &self.frame, message)?,
             Message::Tasks(message) => Unwritten::Tasks.take(message)?,
             Message::Modes(message) => self.step(scene, Event::Told(message))?,
         }
@@ -236,7 +249,7 @@ impl Hud {
                 self.frame.install(texts);
                 self.step(scene, Event::Texts)?;
                 // What is on the screen is written again.
-                Unwritten::Prompt.take(self.frame.texts())?;
+                self.prompt.draw(scene, &self.frame)?;
                 self.draw_mode(scene, Part::Times)?;
             }
             frame::Message::Key { hidden } => self.change(scene, interface.key(hidden))?,
@@ -265,6 +278,9 @@ impl Hud {
         self.maps.new_match(scene)?;
         self.crosshair.new_match(scene)?;
         self.effects.new_match(scene)?;
+        self.feed.new_match(scene)?;
+        self.prompt.new_match(scene, &self.frame)?;
+        self.warning.new_match(scene)?;
         self.step(scene, Event::Reset)
     }
 }
@@ -291,11 +307,14 @@ impl Screen for Hud {
         self.player.frame(scene)?;
         self.ammunition.frame(scene)?;
         self.crosshair.frame(scene)?;
-        self.effects.frame(scene)
+        self.effects.frame(scene)?;
+        self.feed.frame(scene)?;
+        self.warning.frame(scene)
     }
 
     fn tick(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        self.crosshair.tick(scene)
+        self.crosshair.tick(scene)?;
+        self.warning.tick(scene)
     }
 }
 

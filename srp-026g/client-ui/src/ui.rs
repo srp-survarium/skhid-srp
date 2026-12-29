@@ -43,7 +43,7 @@ use graphics::Image;
 use library::{Library, Scope};
 pub use native::NodeView;
 pub(crate) use native::{
-    Area, Canvas, Clip, Glow, Item, Label, Pen, Run, Scene, Screen, Stop, Symbol, Tint,
+    Area, Canvas, Clip, Glow, Item, Label, Pen, Run, Scene, Screen, Stamp, Stop, Symbol, Tint,
 };
 use store::{Body, Callback, Node, Replace, Store};
 pub(crate) use text::Letters;
