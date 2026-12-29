@@ -756,7 +756,7 @@ one `Change` and gives the message back for its own part. The parts get
   `unit()` and `bonus(value)`, its text; `partners(dict)`, `goes_with(a, b)`,
   `takes(slot, category)`; `icon(entry)` and `slot_icon(entry)`.
 - Icon sheets, `catalogue/icons.rs`: `Sheets::place(icon)` is the cell of an
-  `Icon`, `None` where the sheet has none, and `Scene::cut` makes a picture of
+  `Icon`, `None` where the sheet has none, and `Scene::lay_cell` makes a picture of
   it. The cell alone is copied. Twelve sheets of eleven bitmaps are drawn
   from. `LobbyMenu.parseSpriteSheets` (4688) cuts five more that nothing
   shows: `LobbyMenu_ProfileIcons`, `LobbyMenu_TopPanelIcons`,

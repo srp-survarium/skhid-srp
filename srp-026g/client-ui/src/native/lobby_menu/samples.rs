@@ -62,7 +62,7 @@ impl Samples {
             let Some(cell) = icon.and_then(|icon| self.sheets.place(icon)) else {
                 continue;
             };
-            let picture = scene.cut(self.shown, cell, "icon")?;
+            let picture = scene.lay_cell(self.shown, cell, "icon")?;
             let [x, y] = [n % COLUMNS * ROOM[0], n / COLUMNS * ROOM[1]];
             scene.place(picture, x as f64, y as f64)?;
         }
