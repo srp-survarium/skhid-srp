@@ -95,6 +95,16 @@ impl Rect {
         x >= self.x && y >= self.y && x < self.right() && y < self.bottom()
     }
 
+    // Compare the actual edges. Reconstructing the inner width and
+    // height by subtraction loses precision on fractional text bounds.
+    fn contains_rect(self, inner: Self) -> bool {
+        self.contains(inner.x, inner.y)
+            && inner.right() > self.x
+            && inner.bottom() > self.y
+            && inner.right() <= self.right()
+            && inner.bottom() <= self.bottom()
+    }
+
     pub(in crate::ui) fn union(self, b: Self) -> Self {
         let x = self.x.min(b.x);
         let y = self.y.min(b.y);
@@ -331,7 +341,7 @@ impl View {
                 let new = match method {
                     "contains" => return Ok(Flag(r.contains(x, y))),
                     "containsPoint" => return Ok(Flag(r.contains(b.x, b.y))),
-                    "containsRect" => return Ok(Flag(r.intersection(b) == Some(b))),
+                    "containsRect" => return Ok(Flag(r.contains_rect(b))),
                     "intersects" => return Ok(Flag(r.intersection(b).is_some())),
                     "intersection" => {
                         return Ok(self.rectangle(r.intersection(b).unwrap_or_default()));
@@ -430,6 +440,28 @@ mod tests {
         let (x, y) = stage_position(Some(holder), f64::NAN, 2.);
         assert!(x.is_nan());
         assert_eq!(y, 2.);
+    }
+
+    #[test]
+    fn shortcut_label_has_fractional_edges_inside_the_key() {
+        let key = Rect::size(31., 31.).expand(2., 2.);
+        let label = Rect {
+            x: 3.,
+            y: 23.9,
+            width: 24.8,
+            height: 7.1,
+        };
+        assert!(key.contains_rect(label));
+        assert!(key.contains_rect(key));
+        assert!(!key.contains_rect(Rect {
+            height: 9.15,
+            ..label
+        }));
+        assert!(!key.contains_rect(Rect { x: 8.25, ..label }));
+        assert!(!key.contains_rect(Rect {
+            x: f64::NAN,
+            ..label
+        }));
     }
 
     #[test]
