@@ -1554,6 +1554,8 @@ openssl::ssl	wbio	0x10	ptr<openssl::bio>	the BIO the SSL writes to (the same hal
 openssl::bio	flags	0x14	u32	the BIO's flags (BIO_FLAGS_READ 1, SHOULD_RETRY 8: BIO_read of an empty pair sets both)
 survarium::network_client	vtable	0x0	u32	its class: 0x9FFB14 a live match's network_client (its ctor writes it at 0x219E7C), REPLAY_CLIENT_VTABLE a .sur replay's replay_network_client (0x218A7C); every other field of this kind is the live client's
 survarium::image	replay_client_vtable	0x9FF344	u32	replay_network_client's vtable (its ctor 0x218A40 writes it at 0x218A7C, its destructor at 0x218BC3; slot +54h is_this_place_mine, patch 24): the game's network client (+53ACh) while a .sur replay plays
+vostok::console_commands::image	demo_play_command	0xA2B3E08	u32	the game's startup-only demo_play delegate (name at 0x9FA7AC, registered at 0x1E9804 with kind 1)
+vostok::console_commands::execute_frame	kinds	0x10	u32	console_commands::execute's third argument at EBP+10h: the console and user.cfg pass 2, startup.cfg passes 1 (0xEBAA4)
 vostok::console_commands::cc_delegate	size	0x60	size	a cc_delegate console command's object (cc_delegate::cc_delegate 0xEC780: the base fields as cc_value<bool>'s, +40h the delegate's copy, 20h bytes; attach_to_player's 0xA2AE350, its guard at +60h)
 vostok::console_commands::cc_delegate	vtable	0x0	u32	its vtable: cc_delegate's 0x9E7C0C as the constructor leaves it; patch 133's copy (console_where.toml) written after it
 vostok::console_commands::cc_delegate_methods	rtti	-4	u32	native complete object locator (0xA3E110)

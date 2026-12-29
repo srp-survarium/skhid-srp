@@ -3,7 +3,21 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
-## 2026-12-29 — Free-camera lighting
+## 2026-12-29 — Free-camera playback and lighting
+
+`demorecord` and `demo_record` record the latest flight in memory.
+The game's original `demo_play` plays that path in the current live
+PIN-room match. The startup script keeps its native command. Esc or
+the end of playback returns control to the player. No world or replay
+format changes. See [room controls](notes/rooms.md) and
+[the handoff](notes/client_patch.md#3160-free-flight-in-a-pin-room-patch-441-2026-12-20).
+
+The six filtered tests in `cargo test --locked -p patches demorecord::`
+and `cargo clippy --locked -p patches --lib -- -D warnings` passed in the
+client-patches Rust workspace. `tools/check demorecord` (76f46de9c4d1)
+verified the original command registration and startup dispatch, camera
+transfer, a changed playback frame rate, mouse and key input, Esc, the
+final frame, starting again, replacing the path, and releasing its memory.
 
 Revision 116 left the free camera's environment track empty after activation.
 The owner's screenshot on Vostok v0.11 evening shows the world nearly black
@@ -15,6 +29,7 @@ track once per flight while preserving the player's presenter. See
 `tools/check demorecord` passed under Unicorn. It compared the original
 switch with the patched flight, including the emitter, clock, listener,
 reference count, movement, return and a project without a track. The
+combined run also covered the startup and playback cases above. This
 check uses an effect stub. In-game validation and release remain open.
 
 ## 2026-12-29 — Protective Device battery stations

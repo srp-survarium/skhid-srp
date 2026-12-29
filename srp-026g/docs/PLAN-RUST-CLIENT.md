@@ -321,7 +321,10 @@ the game at a frame boundary. The client uses the existing native director
 and free camera. No transport, world, simulation or replay format changes.
 The controls shipped in revision 116 after local play on map 61 with and
 without bots. The lighting correction restores the native project track
-on activation and awaits in-game confirmation. See the
+on activation. A private flight now keeps one camera path in client memory
+for `demo_play`. The client uses its own frame clock for playback and
+forgets the path on leaving the match. The changes passed the linked
+camera check and await in-game confirmation. See the
 [work log](RUST-CLIENT-WORK.md) for evidence and validation limits.
 
 ### Faction Wars voting (2026-12-18)

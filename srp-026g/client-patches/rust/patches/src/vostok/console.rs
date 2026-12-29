@@ -24,6 +24,23 @@ use crate::raw;
 /// (0x15A4B0), so the command is never saved.
 const CONSOLE: u32 = 2;
 
+/// At console_commands::execute's kind test. The original demo_play
+/// belongs to startup.cfg (mask 1). Only an interactive request for the
+/// same command in the match can play a recorded path. Leave startup,
+/// including its file argument, and every other delegate to the engine.
+pub(crate) fn demo_play<'t>(ctx: &'t super::Context<'_>) -> Option<ConsoleArguments<'t>> {
+    use raw::site::demorecord_play as site;
+
+    // SAFETY: this is execute's own frame. EDI is the NUL-terminated
+    // remainder of its command line or null when the name was alone.
+    unsafe {
+        if site::command(ctx) != raw::image::DEMO_PLAY_COMMAND || *site::frame(ctx)?.kinds() != CONSOLE {
+            return None;
+        }
+        Some(ConsoleArguments::from_raw(ctx.thread(), site::args(ctx) as *const u8))
+    }
+}
+
 /// A command of ours in the engine's list, once registered.
 pub struct Command {
     storage: UnsafeCell<raw::CcDelegateStorage>,

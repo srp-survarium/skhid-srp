@@ -287,6 +287,7 @@ pub(crate) enum View {
 /// can be changed here after dispatch, never from a keyboard callback.
 pub(crate) struct Cameras<'t> {
     world: raw::GameWorld,
+    time: u32,
     handler: raw::PlayerInputHandler,
     director: raw::CameraDirector,
     free: raw::FreeFlyCamera,
@@ -342,15 +343,36 @@ impl<'t> Cameras<'t> {
             FREE if current == free.address() => View::Flying(local.id()),
             _ => return None,
         };
-        Some(Self { world, handler, director, free, view, thread })
+        // SAFETY: the live world's game owns the clock used by free_fly_camera::tick.
+        let time = unsafe { read(world.game()?.camera_time()) };
+        Some(Self { world, time, handler, director, free, view, thread })
     }
 
     pub(crate) fn view(&self) -> View {
         self.view
     }
 
-    pub(crate) fn detach(self) {
-        if let View::Player(_) = self.view {
+    /// Camera clock in milliseconds. Use elapsed times across a wrap.
+    pub(crate) fn time(&self) -> u32 {
+        self.time
+    }
+
+    /// The free camera has already processed its input for this frame.
+    pub(crate) fn transform(&self) -> [f32; 16] {
+        // SAFETY: this tick owns the live camera's 4x4 view.
+        unsafe { floats(self.free.camera().view()) }
+    }
+
+    pub(crate) fn play_frame(&mut self, view: [f32; 16]) {
+        if matches!(self.view, View::Flying(_)) {
+            // SAFETY: after input dispatch and before the director reads the
+            // free camera, on its own thread. The player's eye is separate.
+            unsafe { write_floats(self.free.camera().view(), view) };
+        }
+    }
+
+    pub(crate) fn detach(&mut self) {
+        if let View::Player(owner) = self.view {
             // SAFETY: the live local player's handler belongs to this world.
             // Skip the native presenter's player detach at 0x1F82D4. Our
             // character stays in the match while the free camera is active.
@@ -370,16 +392,17 @@ impl<'t> Cameras<'t> {
             // SAFETY: the live world holds this emitter, listener and
             // camera throughout the tick. The view has just changed once.
             unsafe {
-                if let (Some(track), Some(game)) = (self.world.camera_track(), self.world.game()) {
+                if let Some(track) = self.world.camera_track() {
                     OwnedEffect::play_camera_track(
                         self.thread,
                         track,
                         self.free.track_player(),
-                        read(game.camera_time()),
+                        self.time,
                         self.world.camera_listener(),
                     );
                 }
             }
+            self.view = View::Flying(owner);
         }
     }
 
