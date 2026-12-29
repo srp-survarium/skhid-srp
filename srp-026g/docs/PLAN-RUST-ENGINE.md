@@ -331,6 +331,7 @@ until its simulation passes the same replays.
 | 2026-12-29 | The spatial index (#5111, [its note](notes/spatial-index.md)) is a free part: it decides only what is drawn. It still gives every object the game's own verdict, because that costs nothing | mine |
 | 2026-12-29 | An engine crate that needs four floats an instruction uses `core::simd` (`portable_simd`, on the nightly we pin): `core::arch`'s intrinsics cannot be called from code that forbids `unsafe`. Each lane is written as the scalar sum, so results do not hang on the width | mine |
 | 2026-12-29 | Rooms are laid out by what one pass reads, on 64-byte lines, and the host lends them: an engine crate never allocates | mine |
+| 2026-12-29 | The scene's model tree is Rust's alone: its insert, move and erase are done in Rust and the game's octree gets no node. Every move marks the object moved | owner ("yes" to that one difference); the other two rows are mine |
 
 ## Open decisions
 
@@ -371,3 +372,6 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1a | Closest points of a pair whose allowed distance is under a billionth of their distance: the reported point | The original reports a point left over from the call before, Rust always the same one | The original reads memory nobody filled. No caller in the game asks this | patch 470 |
 | 1a, 1b | Broken input (infinite, not a number): which not-a-number comes out | Unused bits of a not-a-number | Order of operands in the machine code. Nothing tells them apart | patches 470 to 472 |
 | 1a, 1b | Answers while the x87 runs at 53 or 64 bits | Last bits of a float | The original rounds later there. The engine sets 24 bits on every thread, where both agree | patches 470 to 472 |
+| Spatial index | An object whose move takes its box out of the model tree's cube: its moved byte | The game leaves the byte as it was, Rust sets it, as for every other move. Seen only by `select_models`' moved-only query, for one frame | There is no cube without the octree, and a move is a move | patch 234, 2026-12-29 |
+| Spatial index | The first object put back when a model tree of at most eight objects is built again after a removal: its moved byte | The game marks it moved, Rust does not | The mark belongs to the octree's rebuilding, which is gone | patch 234, 2026-12-29 |
+| Spatial index | A model query whose result vector is full | The game asserts and writes past the vector's end. Rust fills the vector, leaves the rest out and writes a line to the patches' log | Nothing is written outside the vector | patch 234, 2026-12-29 |

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Run patch 234 (the Rust patch `model_culling`: render::scene's model tree
-answered from its mirror) in the default build and the original exe, on the
-same made-up scenes, and require the same results.
+held and answered by an index of ours, the game's own tree left without a
+node) in the default build and the original exe, on the same made-up scenes,
+and require the same results.
 
     python check_model_culling_026g.py <original survarium.exe>
 
@@ -35,6 +36,16 @@ GetCurrentThreadId, CreateFileA (the patches' log: fails),
 GetEnvironmentVariableA (unset, or "1" for the check's run). Compared: the models each query found (a
 multiset: the mirror's order is its own), each object's box and moved byte
 after every step. The instructions both took are printed.
+
+Two differences are the build's own (docs/PLAN-RUST-ENGINE.md, "Differences"),
+and are the only ones let through, each counted: an object whose move takes
+its box out of the tree's cube is marked moved by the build and left as it was
+by the original (0x3A29D); an object the original marks moved because its tree
+was built again around it (initialize 0x39509, after a removal left one node
+and at most eight objects) is not marked by the build. After such a step the
+original's byte is made the build's, so the runs go on from the same state.
+With the check on (SKHID_CULLING_CHECK=1) the game's tree is kept beside the
+index and nothing differs.
 """
 import math
 import os
@@ -58,6 +69,9 @@ SELECT_MODELS = 0x150560
 CHECK_MOVED, MEMBER_MANAGER = 0x150220, 0x9F07C8
 UNMOVE, UNMOVED = 0x13DE6B, 0x13DE78
 DESTROY, DESTROYED = 0x14FB23, 0x14FB3C
+MOVE_LEFT_CUBE = 0x3A29D           # loose_oct_tree::move's erase and insert of a box out of its cube: EDI the object
+FIRST_MARKED = 0x39509             # initialize marks a tree's first object moved: ECX the object
+TREE_ROOT, TREE_INITIALIZED = 4, 0x30
 FRUSTUM = 0xEF940
 OPTIONS_SLOT, OPTIONS_DRAW_MODELS = 0x2260498, 0x12A
 MODELS_TREE, PORTALS, FIXED_LOD = 0x9B7664, 0x9B7694, 0x114
@@ -110,6 +124,7 @@ class Run:
         emu.mem_write(OPTIONS + OPTIONS_DRAW_MODELS, b"\x01")
         self.word(SCENE + FIXED_LOD, 0xFFFFFFFF)
         self.room, self.found, self.steps, self.stop = ROOM, [], 0, None
+        self.left_cube, self.first_marked = set(), set()
         emu.hook_add(UC_HOOK_CODE, self.step)
 
     def word(self, at, value):
@@ -126,6 +141,10 @@ class Run:
         self.steps += 1
         if address == CHECK_MOVED:
             self.moved_calls += 1
+        elif address == MOVE_LEFT_CUBE:
+            self.left_cube.add(emu.reg_read(UC_X86_REG_EDI))
+        elif address == FIRST_MARKED:
+            self.first_marked.add(emu.reg_read(UC_X86_REG_ECX))
         if address == self.stop:
             emu.emu_stop()
             return
@@ -265,6 +284,10 @@ class Run:
     def destroy(self):
         self.run(DESTROY, DESTROYED, {UC_X86_REG_EBP: SCENE})
 
+    def native_nodes(self):
+        """Whether the game's own tree holds anything: its root, or its initialized byte."""
+        return self.read(TREE + TREE_ROOT) != 0 or self.emu.mem_read(TREE + TREE_INITIALIZED, 1) != b"\0"
+
     def objects(self, count):
         """Each model's object: its box's and moved byte's bytes."""
         return [bytes(self.emu.mem_read(MODELS + MODEL_SIZE * i + OBJECT + 4, 24))
@@ -362,10 +385,12 @@ def main():
         highest = max(step[1] for step in plan if step[1] is not None) + 1
         answers, same_objects, queries, found = [[], []], True, 0, 0
         steps, query_steps = [0, 0], [0, 0]
+        ours = {"left the cube": 0, "tree built again": 0}   # the build's own differences, counted
         for what, i, a, b in plan:
             results = []
             for k, run in enumerate(runs):
                 run.steps = 0
+                run.left_cube, run.first_marked = set(), set()
                 if what in ("add", "update"):
                     model = run.model(i, a, b, FOREIGN if i in foreign else OBJECT_VTABLE)
                     run.add(model) if what == "add" else run.update(model)
@@ -386,22 +411,43 @@ def main():
                 if big and what != "unmove":
                     continue
                 results.append(run.objects(highest))
-            same_objects &= results[0] == results[1] if results else True
+            if results and results[0] != results[1]:
+                for index, (theirs, mine) in enumerate(zip(*results)):
+                    if theirs == mine:
+                        continue
+                    obj = MODELS + MODEL_SIZE * index + OBJECT
+                    moved = (theirs[24], mine[24])
+                    # only the moved byte, only in a build that has the tree alone, only the two cases
+                    if theirs[:24] != mine[:24] or runs[1].check or runs[1].native_nodes():
+                        same_objects = False
+                    elif obj in runs[0].left_cube and moved[1] == 1:
+                        ours["left the cube"] += 1
+                    elif obj in runs[0].first_marked and moved == (1, 0):
+                        ours["tree built again"] += 1
+                    else:
+                        same_objects = False
+                    runs[0].emu.mem_write(obj + 0x2C, bytes([moved[1]]))
             if what in ("select", "query"):
                 queries += 1
                 found += len(answers[0][-1]) if what == "select" else len(answers[0][-1][0])
         mirrored = runs[1].read(TREE) != ORIGINAL_METHODS
+        native_nodes = runs[1].native_nodes()
         for run in runs:
             run.destroy()
         differ = sum(a != b for a, b in zip(*answers))
         return dict(tree_methods=tree_methods, differ=differ, queries=queries, found=found, mirrored=mirrored,
                     most=max((len(a[0]) if isinstance(a, tuple) else len(a)) for a in answers[0]) if answers[0] else 0,
                     same_objects=same_objects, steps=steps, query_steps=query_steps, after=[run.read(TREE) for run in runs],
-                    runs=runs)
+                    runs=runs, ours=ours, native_nodes=native_nodes)
 
+    # the last two are small on purpose: a tree of a few objects is the one the game builds again
+    met = {"left the cube": 0, "tree built again": 0}
     for seed, count, spread, operations, frusta in ((228, 40, 60, 300, 0.4), (229, 300, 400, 600, 0.15),
-                                                     (230, 800, 250, 300, 0.1)):
+                                                     (230, 800, 250, 300, 0.1), (302, 9, 30, 400, 0.5),
+                                                     (304, 4, 100, 300, 0.5)):
         r = scene(seed, count, spread, operations, frusta)
+        for what in met:
+            met[what] += r["ours"][what]
         print(f"a scene of {count} models within {spread} m, {operations} steps:")
         check(r["tree_methods"][0] == ORIGINAL_METHODS and r["tree_methods"][1] != ORIGINAL_METHODS,
               "the tree made through the scene constructor's store: the game's methods in the original, "
@@ -411,15 +457,20 @@ def main():
               f"queries ({r['found']} models found), {r['differ']} differ")
         check(r["same_objects"], "insert through render::scene's add, move through render::scene's update, "
               "erase through render::scene's remove, unmove_all through loose_oct_tree::unmove_all's callers: "
-              "every object's box and moved byte the same after each step")
+              "every object's box and moved byte the same after each step, but for the build's own two differences "
+              f"({r['ours']['left the cube']} moves out of the tree's cube marked, {r['ours']['tree built again']} "
+              "marks of a tree built again not made)")
+        check(not r["native_nodes"], "the game's own tree never got a node: no root, not initialized")
         check(r["after"] == [ORIGINAL_METHODS, ORIGINAL_METHODS],
               "destroy through render::scene's destructor: loose_oct_tree's methods back on the tree")
         print(f"        instructions {r['steps'][0]} original, {r['steps'][1]} patched; of the queries "
               f"{r['query_steps'][0]} original, {r['query_steps'][1]} patched")
 
+    check(all(met.values()), f"both of the build's own differences were met in those scenes: {met['left the cube']} "
+          f"moves out of the tree's cube, {met['tree built again']} marks of a tree built again")
     print("the tree destroyed and made again at its address, a scene again:")
     r = scene(231, 200, 150, 300, 0.2, runs=r["runs"])
-    check(r["tree_methods"][1] != ORIGINAL_METHODS and r["differ"] == 0 and r["same_objects"]
+    check(r["tree_methods"][1] != ORIGINAL_METHODS and r["differ"] == 0 and r["same_objects"] and not r["native_nodes"]
           and r["after"] == [ORIGINAL_METHODS, ORIGINAL_METHODS],
           f"the new tree mirrored anew: {r['queries']} queries, {r['differ']} differ, the objects the same")
     # More than two callback batches, with a partial final block. Only the models
@@ -505,14 +556,17 @@ def main():
     check(run.emu.reg_read(UC_X86_REG_EIP) == SENTINEL and run.emu.reg_read(UC_X86_REG_EAX) & 0xFF == 0
           and run.read(VECTOR + 4) == limit and run.read(limit) == 0xDEADF00D,
           "a full vector can still receive an empty answer")
-    # Stop at the original query, before its push_back would assert.
+    # One slot short: the game's push_back would assert and write past the end. The build fills the
+    # vector, leaves the last object out and never reaches the game's query (its tree is empty).
     run.word(VECTOR + 4, start)
     run.word(VECTOR + 8, limit - 4)
     run.word(limit - 4, 0xBAADF00D)
     run.run(query, native, {UC_X86_REG_ECX: TREE}, (1, CUBOID, VECTOR))
-    check(run.emu.reg_read(UC_X86_REG_EIP) == native and run.read(VECTOR + 4) == start
-          and run.read(limit - 4) == 0xBAADF00D and run.read(limit) == 0xDEADF00D,
-          "one slot short keeps the original end and hands the capacity check back to the game")
+    check(run.emu.reg_read(UC_X86_REG_EIP) == SENTINEL and run.read(VECTOR + 4) == limit - 4
+          and [run.read(at) for at in range(RESULTS, limit - 4, 4)] == prefix + expected[:-1]
+          and run.read(limit - 4) == 0xBAADF00D and run.read(limit) == 0xDEADF00D
+          and run.emu.reg_read(UC_X86_REG_EAX) & 0xFF == 1,
+          "one slot short fills the vector and leaves the last object out, nothing written past its end")
     run.destroy()
     # These addresses hash to bucket 8188 of 8192. Remove from both
     # sides of the wrap, move the two objects swapped into the holes
@@ -540,12 +594,15 @@ def main():
     run.destroy()
     print("an object that is not a render model's among them:")
     r = scene(232, 120, 100, 200, 0.2, foreign={40})
-    check(r["tree_methods"][1] != ORIGINAL_METHODS and not r["mirrored"] and r["differ"] == 0 and r["same_objects"],
-          f"the tree given back to the game's methods at its insert, {r['queries']} queries the game's, "
-          f"{r['differ']} differ")
+    check(r["tree_methods"][1] != ORIGINAL_METHODS and not r["mirrored"] and r["differ"] == 0 and r["same_objects"]
+          and r["native_nodes"],
+          f"the tree given back to the game's methods at its insert, the game's own tree built from the index's "
+          f"objects: {r['queries']} queries the game's, {r['differ']} differ")
     print("past the mirror's first room (4096 objects), the tree's objects query straight, the check on:")
     r = scene(233, 5000, 40, 300, 0.1, runs=[Run(original), Run(bytes(built), check=True)], big=True, select=False)
-    check(r["same_objects"], "clean and moved lanes survive growth and unmove_all clears the same objects")
+    check(r["same_objects"] and r["native_nodes"] and not any(r["ours"].values()),
+          "the game's tree kept beside the index: clean and moved lanes survive growth and unmove_all clears the "
+          "same objects, no difference of the build's own")
     check(r["mirrored"] and r["differ"] == 0 and r["queries"] > 0 and r["most"] > RESULTS_ROOM // 2,
           f"objects query, also of a frustum whose far corners are not the normal's, with the check's compare: "
           f"{r['queries']} queries, up to {r['most']} objects found, {r['differ']} differ")

@@ -3,6 +3,30 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-29 — The model tree without the game's nodes (#5111)
+
+After #5131 (on main, a3ca822330): the scene's model tree is Rust's alone. Its insert, move and
+erase are done in `vostok/models_tree.rs` (`Kept::Alone`) and the game's own never run, so the
+game's octree has no node. [The note](notes/spatial-index.md) says what each does to an object and
+what differs; the plan has the three Differences rows and the owner's word for the first. Built on
+`feat/theseus-spatial-own`. Not on main, not played, not released.
+
+- **Implemented**: the object's box asked of it (engine row `engine_model_object_box`, 0x1598B0)
+  and stored; the moved byte set as the game sets it, and for every move; `GivenBack::rebuild`,
+  which gives the game's tree its objects back through `insert_impl` (`engine_tree_link`, 0x39D50)
+  when the index cannot go on; with `SKHID_CULLING_CHECK=1` the game's tree kept beside as before.
+- **Re-kit**: `render_collision_object<render_model_instance_impl>::update_aabb` 0x1598B0 and
+  `insert_impl` 0x39D50 with their arguments.
+- **Not done**: a game run; frame time; the owner's play.
+
+### Checks
+
+CHECKS-OWN
+
+### Handoff
+
+Next: the grass patches' tree (patch 307), then the scene's other three trees.
+
 ## 2026-12-29 — The spatial index (#5111)
 
 The models' frustum queries are the crate `crates/spatial-index` now; `vostok/models_tree.rs` is

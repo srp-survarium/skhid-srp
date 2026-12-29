@@ -10,12 +10,15 @@
 //! memory.
 //!
 //! A copy of that vtable goes on the tree at its birth
-//! (`scene.models_tree_made`, before any object is in it): its insert,
-//! erase and move keep a [`Mirror`] of the tree's objects, an index of their
-//! boxes, type bits and moved bytes. Its two object queries answer from the
-//! index. Its destructor lets the mirror go. Of the tree's other queries
-//! (boxes, triangles, rays) none is ever asked of the scene's tree
-//! (`docs/notes/spatial-index.md` has every caller).
+//! (`scene.models_tree_made`, before any object is in it), and a [`Mirror`]
+//! holds the tree's objects from then on: an index of their boxes, type bits
+//! and moved bytes. Its insert, erase and move are done here and the game's
+//! own never run, so the game's tree has no node ([`Kept::Alone`]); its two
+//! object queries answer from the index; its destructor lets the mirror go.
+//! Of the tree's other queries (boxes, triangles, rays) none is ever asked
+//! of the scene's tree (`docs/notes/spatial-index.md` has every caller).
+//! With the check on the game's tree is kept beside the index
+//! ([`Kept::Beside`]) and its queries are the game's, compared.
 //!
 //! An object is found when no plane has the far corner of its box behind it,
 //! as cuboid_object::query (0x3C92C) tests it: the box center +- extents of
@@ -39,7 +42,7 @@ use core::mem::MaybeUninit;
 use spatial_index::{Cursor, Dense, Frustum, Full, GROUP_SLOTS, Index, Key, Members, Ordered, Place, Plane, Rooms, Selection, Side,
                     Store, TOP, Top};
 
-use super::log::{Piece::{Hex, Text}, line};
+use super::log::{Piece::{Dec, Hex, Text}, line};
 use super::memory_profile::{reserve, Room};
 use super::project::NativeVtable;
 use super::{Context, Handle, Thread};
@@ -134,6 +137,33 @@ fn tested_box(aabb: [f32; 6]) -> [f32; 6] {
         center(1) + extent(1),
         center(2) + extent(2),
     ]
+}
+
+impl TreeObject<'_> {
+    /// The object's box in the world for `transform`, asked of it and stored
+    /// as loose_oct_tree::insert stores it (0x39E50..0x39E6C); false, and
+    /// nothing done, when it is not a render model's.
+    fn take_box(&self, transform: &TreeTransform<'_>) -> bool {
+        // SAFETY: the object the tree's caller passed is live and polymorphic.
+        if unsafe { *self.native.vtable() } != raw::image::MODEL_OBJECT_VTABLE {
+            return false;
+        }
+        let mut room = [0.0f32; 6];
+        // SAFETY: a render model's object (its vtable says so): its
+        // update_aabb (0x1598B0, the vtable's +20h) fills the six floats it
+        // is given from its model's own box and the caller's live transform
+        // and returns them; the object's box is six floats at +4.
+        unsafe {
+            let aabb = raw::engine_model_object_box(Some(self.native), room.as_mut_ptr(), transform.at);
+            self.native.aabb().cast::<[f32; 6]>().write_unaligned(aabb.cast::<[f32; 6]>().read_unaligned());
+        }
+        true
+    }
+
+    fn mark_moved(&self) {
+        // SAFETY: the live object's moved byte, the render thread's while a tree method runs.
+        unsafe { *self.native.moved() = 1 };
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -251,8 +281,17 @@ impl TreeResults<'_> {
             matched <= spare.len()
         });
         if matched > spare.len() {
-            // Leave the original end intact for the game's capacity check.
-            return Answer::Game;
+            match mirror.kept {
+                // Leave the original end intact for the game's capacity check.
+                Kept::Beside => return Answer::Game,
+                // The game asserts here and writes past the vector's end
+                // (push_back 0x3C4E9): the vector is filled, the rest left out, and the log says so.
+                Kept::Alone => {
+                    line(&[Text("model_culling: a query's vector is full: "), Dec((matched - spare.len()) as u32),
+                           Text(" objects left out of "), Dec(matched as u32)]);
+                    matched = spare.len();
+                }
+            }
         }
         // SAFETY: the first matched slots now hold linked objects. The
         // new end is at most limit. The caller owns the preceding slots.
@@ -373,18 +412,77 @@ impl Store<raw::TreeObject> for Pages {
     }
 }
 
+/// Who has a mirrored tree's objects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// The index alone: the game's own insert, erase and move never run and
+    /// its tree has no node.
+    Alone,
+    /// The game's tree too, beside the index (the check: its queries are the
+    /// game's, the index's answers compared with them).
+    Beside,
+}
+
+/// An insert or a move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Insert,
+    Move,
+}
+
+/// What became of an insert, a move or an erase.
+pub enum Taken {
+    /// Done here: the game's method is not called.
+    Ours,
+    /// The game's method does it (the tree is not mirrored, or the game's
+    /// tree is kept beside the index).
+    Games,
+    /// The index could not go on alone: the game's tree is to be given its
+    /// objects back ([`GivenBack::rebuild`]), then the game's method does it.
+    GivenBack(GivenBack),
+}
+
+/// A mirror the index could not go on with, taken off its tree.
+pub struct GivenBack(Mirror);
+
+// SAFETY: as Mirrors: the objects and the tree it names are the game's, used
+// only by the render thread, which took it out of the Lock.
+unsafe impl Send for GivenBack {}
+
+impl GivenBack {
+    /// The game's tree gets every object the index held, linked by its own
+    /// insert_impl (0x39D50) from the boxes they have, their moved bytes as
+    /// they were (its first object's would be set, 0x39509). The tree has
+    /// the game's methods again already. No lock is held: this is the game's code.
+    pub fn rebuild(mut self, tree: &OctTree<'_>) {
+        self.0.index.each(|_, object, _, _| {
+            // SAFETY: the tree our copy was on, alive while its method runs
+            // on the render thread, and an object the scene gave it and has
+            // not taken back; insert_impl reads the box at the object's +4
+            // and links it, as loose_oct_tree::insert's tail does.
+            unsafe {
+                let moved = *object.moved();
+                raw::engine_tree_link(Some(tree.native), Some(object));
+                *object.moved() = moved;
+            }
+        });
+    }
+}
+
 /// A tree's objects in an index, and each native object's key in it.
 struct Mirror {
     tree: raw::LooseOctTree,
+    kept: Kept,
     index: Index<raw::TreeObject, Pages>,
     /// Open addressing from a native object to its key.
     named: Room<Option<(raw::TreeObject, Key)>>,
 }
 
 impl Mirror {
-    fn new(tree: raw::LooseOctTree, thread: &Thread, room: usize) -> Option<Mirror> {
+    fn new(tree: raw::LooseOctTree, kept: Kept, thread: &Thread, room: usize) -> Option<Mirror> {
         Some(Mirror {
             tree,
+            kept,
             index: Index::new(Pages::new(thread, room)?),
             named: reserve(thread, (2 * room).next_power_of_two())?,
         })
@@ -451,7 +549,8 @@ impl Mirror {
     fn grown(&mut self, thread: &Thread) -> Option<Mirror> {
         let room = 2 * self.index.room();
         let index = self.index.grown(Pages::new(thread, room)?)?;
-        let mut grown = Mirror { tree: self.tree, index, named: reserve(thread, (2 * room).next_power_of_two())? };
+        let mut grown =
+            Mirror { tree: self.tree, kept: self.kept, index, named: reserve(thread, (2 * room).next_power_of_two())? };
         for at in 0..self.named.items().len() {
             if let Some(entry) = self.named.items()[at] {
                 let (to, _) = grown.lookup(entry.0);
@@ -468,6 +567,18 @@ impl Mirror {
         let mut scratch: Room<Ordered> = reserve(thread, self.index.len().max(1))?;
         let room = self.index.room();
         self.index.ordered(scratch.items(), Pages::new(thread, room)?)
+    }
+
+    /// The query's frustum; None for one whose planes name a far corner that
+    /// is not one, which the game's own walk then answers. The game makes no
+    /// such cuboid (frustum::frustum 0xEF940 writes each plane's corner from
+    /// its normal), and a tree the index has alone has no walk to fall back
+    /// on: there it stops the game, loudly.
+    fn frustum_of(&self, cuboid: &TreeCuboid<'_>) -> Option<Frustum> {
+        let frustum = cuboid.frustum();
+        assert!(frustum.is_some() || self.kept == Kept::Beside,
+                "a query's plane names a far corner that is not one, and the game's tree has no objects to walk");
+        frustum
     }
 
     /// How far inside the frustum the object at `address` is by its far
@@ -555,11 +666,11 @@ impl Mirrors {
 
     /// `scene.models_tree_made`: the tree's methods become `methods` and a
     /// mirror is kept for it, while there is room for one.
-    pub fn adopt(&mut self, tree: &OctTree<'_>, methods: NativeVtable<raw::LooseOctTreeMethods>) {
+    pub fn adopt(&mut self, tree: &OctTree<'_>, methods: NativeVtable<raw::LooseOctTreeMethods>, kept: Kept) {
         let Some(free) = self.trees.iter_mut().find(|mirror| mirror.is_none()) else {
             return said(tree, "four trees are mirrored already");
         };
-        let Some(mirror) = Mirror::new(tree.native, tree.thread, FIRST_ROOM) else {
+        let Some(mirror) = Mirror::new(tree.native, kept, tree.thread, FIRST_ROOM) else {
             return said(tree, "no room for its mirror");
         };
         // SAFETY: the tree its constructor just built, empty; its vtable
@@ -574,15 +685,63 @@ impl Mirrors {
         *free = Some(mirror);
     }
 
-    /// The tree goes back to the game's methods and its mirror goes: an
-    /// object it cannot keep came, or its room ran out.
-    fn abandon(&mut self, tree: &OctTree<'_>, why: &str) {
-        if let Some(slot) = self.trees.iter_mut().find(|mirror| mirror.as_ref().is_some_and(|m| m.tree == tree.native)) {
-            *slot = None;
-            // SAFETY: the tree our copy is on (the mirror was its), alive
-            // while its method runs; loose_oct_tree's vtable is its own.
-            unsafe { *tree.native.vtable() = raw::image::loose_oct_tree_methods().address() };
-            said(tree, why);
+    /// The tree goes back to the game's methods and its mirror is taken off
+    /// it: an object it cannot keep came, or its room ran out.
+    fn take_off(&mut self, tree: &OctTree<'_>, why: &str) -> Option<Mirror> {
+        let slot = self.trees.iter_mut().find(|mirror| mirror.as_ref().is_some_and(|m| m.tree == tree.native))?;
+        // SAFETY: the tree our copy is on (the mirror was its), alive
+        // while its method runs; loose_oct_tree's vtable is its own.
+        unsafe { *tree.native.vtable() = raw::image::loose_oct_tree_methods().address() };
+        said(tree, why);
+        slot.take()
+    }
+
+    /// An insert or a move on a mirrored tree the index has alone: the
+    /// object's box asked of it and stored, its moved byte as the game's
+    /// methods leave it, the object in the index.
+    /// - A move marks the object moved (0x3A6DC, 0x3A701). The game leaves
+    ///   the byte as it was when the box left the tree's cube; there is no
+    ///   cube here, and every move marks it (the plan's Differences).
+    /// - An insert marks only the first object of an empty tree (initialize, 0x39509).
+    pub fn take(&mut self, tree: &OctTree<'_>, object: &TreeObject<'_>, transform: &TreeTransform<'_>, step: Step) -> Taken {
+        let Some(mirror) = self.mirror(tree) else { return Taken::Games };
+        if mirror.kept == Kept::Beside {
+            return Taken::Games;
+        }
+        if !object.take_box(transform) {
+            return self.give_back(tree, "an object not a render model's came");
+        }
+        if step == Step::Move || mirror.index.is_empty() {
+            object.mark_moved();
+        }
+        let tested = object.tested().expect("a render model's object: its box was just taken");
+        if mirror.place(object.native, tested) {
+            return Taken::Ours;
+        }
+        let kept = match mirror.grown(tree.thread) {
+            Some(mut grown) => {
+                let kept = grown.place(object.native, tested);
+                *mirror = grown;
+                kept
+            }
+            None => false,
+        };
+        if kept { Taken::Ours } else { self.give_back(tree, "no room for more objects") }
+    }
+
+    fn give_back(&mut self, tree: &OctTree<'_>, why: &str) -> Taken {
+        self.take_off(tree, why).map_or(Taken::Games, |mirror| Taken::GivenBack(GivenBack(mirror)))
+    }
+
+    /// An erase: the object leaves the index. Whether the game's method is
+    /// still to be called (the tree is not mirrored, or its own tree is kept).
+    pub fn erased(&mut self, tree: &OctTree<'_>, object: &TreeObject<'_>) -> Taken {
+        match self.mirror(tree) {
+            Some(mirror) => {
+                mirror.remove(object.native);
+                if mirror.kept == Kept::Alone { Taken::Ours } else { Taken::Games }
+            }
+            None => Taken::Games,
         }
     }
 
@@ -599,10 +758,14 @@ impl Mirrors {
         }
     }
 
-    /// After insert or move: the object's box as the tree now has it.
+    /// After the game's own insert or move, on a tree whose own tree is
+    /// kept beside the index: the object's box as the tree now has it.
     pub fn placed(&mut self, tree: &OctTree<'_>, object: &TreeObject<'_>) {
-        let Some(tested) = object.tested() else { return self.abandon(tree, "an object not a render model's came") };
         let Some(mirror) = self.mirror(tree) else { return };
+        let Some(tested) = object.tested() else {
+            self.take_off(tree, "an object not a render model's came");
+            return;
+        };
         if mirror.place(object.native, tested) {
             return;
         }
@@ -615,14 +778,7 @@ impl Mirrors {
             None => false,
         };
         if !kept {
-            self.abandon(tree, "no room for more objects");
-        }
-    }
-
-    /// Before erase: the object leaves.
-    pub fn erased(&mut self, tree: &OctTree<'_>, object: &TreeObject<'_>) {
-        if let Some(mirror) = self.mirror(tree) {
-            mirror.remove(object.native);
+            self.take_off(tree, "no room for more objects");
         }
     }
 
@@ -657,7 +813,8 @@ impl Mirrors {
 
     /// cuboid_query into `results`.
     pub fn fill(&mut self, tree: &OctTree<'_>, mask: u32, cuboid: &TreeCuboid<'_>, results: &mut TreeResults<'_>) -> Answer {
-        let (Some(mirror), Some(frustum)) = (self.queried(tree), cuboid.frustum()) else { return Answer::Game };
+        let Some(mirror) = self.queried(tree) else { return Answer::Game };
+        let Some(frustum) = mirror.frustum_of(cuboid) else { return Answer::Game };
         results.append(mirror, mask, &frustum)
     }
 
@@ -705,7 +862,8 @@ impl Mirrors {
     /// each only after the lock is let go ([`hand_out`]).
     fn gather(&mut self, tree: &OctTree<'_>, mask: u32, cuboid: &TreeCuboid<'_>, selection: Selection, first: Cursor,
               into: &mut [Option<raw::TreeObject>; HANDED]) -> Option<(usize, Option<Cursor>)> {
-        let (mirror, frustum) = (self.queried(tree)?, cuboid.frustum()?);
+        let mirror = self.queried(tree)?;
+        let frustum = mirror.frustum_of(cuboid)?;
         let mut count = 0;
         let next = mirror.index.visit(&frustum, mask, selection, first, |object| {
             into[count] = Some(object);
