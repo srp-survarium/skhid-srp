@@ -55,6 +55,17 @@ So that many hands can work on one movie without meeting in one file:
 
 - State without a picture: unit tests of its transitions and of every
   refusal of its parser.
+- Writing and comparing are two jobs (since 2026-12-29, the owner). The
+  package that writes a part ends with: it compiles in the merged tree
+  without warnings, the unit tests of its messages and states pass, and
+  a smoke script of some thirty steps (open, each message once, one
+  resize) is equal to the panels or its differences are listed in the
+  package's entry. The full script below is owed then, and the entry
+  says so ("Owed: the comparison"). Owed comparisons are worked off one
+  after another, behind the writing; a movie's panels are deleted only
+  when none of its parts owes one. Players see none of it before: a
+  movie in work shows its panels, and the Rust interface is off unless
+  asked for.
 - A part with a picture: one script in `client-ui/tests/<movie>_<part>.rs`
   run by `support/compare.rs` (`against_panels`) on the movie's panels
   and on its screen in work (`Program::InWork`), every frame, answer and
