@@ -1,10 +1,14 @@
 //! What every item, bonus and slot is: sent while the lobby loads, and
 //! read by every part that names an item or draws one.
 
+pub(crate) mod attachment;
 pub(crate) mod category;
 pub(crate) mod entry;
+pub(crate) mod filter;
+pub(crate) mod fit;
 pub(crate) mod icons;
 pub(crate) mod message;
+pub(crate) mod tables;
 
 use super::ids::{DictId, PropertyId};
 use category::Category;
@@ -12,12 +16,14 @@ use entry::{Entry, Kind};
 use icons::Icon;
 use message::{Message, PropertyInfo};
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use ui_model::slots::Slot;
 
 /// The one dictionary. Each list comes whole and replaces the one before.
 #[derive(Default)]
 pub(crate) struct Catalogue {
-    entries: BTreeMap<DictId, Entry>,
+    /// The account's items share them.
+    entries: BTreeMap<DictId, Rc<Entry>>,
     properties: BTreeMap<PropertyId, PropertyInfo>,
     /// Both ways.
     pairs: BTreeMap<DictId, BTreeSet<DictId>>,
@@ -37,7 +43,8 @@ impl Catalogue {
     pub fn told(&mut self, message: Message) -> Change {
         match message {
             Message::Items(entries) => {
-                self.entries = entries.into_iter().map(|e| (e.dict, e)).collect();
+                let entries = entries.into_iter().map(Rc::new);
+                self.entries = entries.map(|entry| (entry.dict, entry)).collect();
                 Change::Items
             }
             Message::Properties(infos) => {
@@ -59,12 +66,12 @@ impl Catalogue {
         }
     }
 
-    pub fn entry(&self, dict: DictId) -> Option<&Entry> {
+    pub fn entry(&self, dict: DictId) -> Option<&Rc<Entry>> {
         self.entries.get(&dict)
     }
 
     pub fn entries(&self) -> impl Iterator<Item = &Entry> {
-        self.entries.values()
+        self.entries.values().map(Rc::as_ref)
     }
 
     pub fn property(&self, id: PropertyId) -> Option<&PropertyInfo> {
@@ -79,7 +86,7 @@ impl Catalogue {
     /// own camouflages, or a round's weapons.
     pub fn partners(&self, dict: DictId) -> impl Iterator<Item = &Entry> {
         let partners = self.pairs.get(&dict).into_iter().flatten();
-        partners.filter_map(move |&dict| self.entry(dict))
+        partners.filter_map(move |&dict| self.entry(dict).map(Rc::as_ref))
     }
 
     pub fn goes_with(&self, one: DictId, other: DictId) -> bool {
@@ -90,17 +97,22 @@ impl Catalogue {
         self.slots.contains(&(slot, category))
     }
 
-    /// The item's picture in the lists. The stock scopes have none.
+    /// Whether a camouflage was made for some items.
+    fn is_own_look(&self, camouflage: &Entry) -> bool {
+        self.pairs.contains_key(&camouflage.dict)
+    }
+
+    /// The item's picture in the lists. The built-in sights have none.
     pub fn icon(&self, entry: &Entry) -> Option<Icon> {
         let cell = entry.icon?;
         Some(match entry.kind {
             Kind::Weapon { .. } => Icon::Weapon(cell),
             Kind::Outfit { .. } => Icon::Outfit(cell),
-            Kind::Round { .. } | Kind::Supply { .. } | Kind::Artefact | Kind::Attachment => {
+            Kind::Round { .. } | Kind::Supply { .. } | Kind::Artefact | Kind::Attachment(_) => {
                 Icon::Item(cell)
             }
             Kind::Decal => Icon::Decal(cell),
-            Kind::Camouflage if self.pairs.contains_key(&entry.dict) => Icon::Paint(cell),
+            Kind::Camouflage if self.is_own_look(entry) => Icon::Paint(cell),
             Kind::Camouflage => Icon::Disc(cell),
             Kind::Voucher(_) | Kind::Silver | Kind::Gold => Icon::Voucher(cell),
         })

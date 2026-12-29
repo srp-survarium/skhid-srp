@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod build_data;
+mod build_items;
 
 use std::{env, fmt::Write, path::PathBuf, process::Command};
 
@@ -136,6 +137,7 @@ fn main() {
         "../shaders/fxc.sh",
         "../shaders/fxc.nix",
         "build_data.rs",
+        "build_items.rs",
     ] {
         println!("cargo:rerun-if-changed={input}");
     }

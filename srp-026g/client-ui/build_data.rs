@@ -10,7 +10,11 @@ use std::{
     process::Command,
 };
 
+use crate::build_items::{self, Sources};
 use serde_json::Value;
+
+/// A table's name, its text and the columns it must have.
+type Text<'a> = (String, String, Option<&'a Value>);
 
 fn read(path: &Path) -> String {
     println!("cargo:rerun-if-changed={}", path.display());
@@ -101,13 +105,13 @@ fn paths(folder: &Path) -> Vec<PathBuf> {
     files
 }
 
-fn table_tree(code: &mut String, root: &Path, folder: &Path) {
+fn table_tree(tables: &mut Vec<Text<'_>>, root: &Path, folder: &Path) {
     for path in paths(folder) {
         if path.is_dir() {
-            table_tree(code, root, &path);
+            table_tree(tables, root, &path);
         } else if path.extension().is_some_and(|ext| ext == "tsv") {
             let class = path.strip_prefix(root).unwrap().with_extension("");
-            table(code, class.to_str().unwrap(), &read(&path), None);
+            tables.push((class.to_str().unwrap().to_owned(), read(&path), None));
         }
     }
 }
@@ -117,16 +121,12 @@ pub fn compile() {
     let derived = env::var_os("SKHID_UI_TABLES").map(PathBuf::from);
     let lobby = Path::new("../flash/lobby_menu");
     let spec: Value = serde_json::from_str(&read(&lobby.join("movie.json"))).unwrap();
-    let mut code = String::from("static TABLES: &[Table] = &[\n");
+    let mut tables = Vec::new();
     let root = lobby.join("tables");
-    table_tree(&mut code, &root, &root);
+    table_tree(&mut tables, &root, &root);
     for (name, path) in spec["data"].as_object().unwrap() {
-        table(
-            &mut code,
-            name,
-            &read(&Path::new("../..").join(path.as_str().unwrap())),
-            None,
-        );
+        let path = Path::new("../..").join(path.as_str().unwrap());
+        tables.push((name.clone(), read(&path), None));
     }
     for dependency in [
         "../scripts/weapon-modules/ids.tsv",
@@ -148,23 +148,28 @@ pub fn compile() {
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
-        table(
-            &mut code,
-            name,
-            std::str::from_utf8(&output.stdout).unwrap(),
-            None,
-        );
+        let text = String::from_utf8(output.stdout).unwrap();
+        tables.push((name.clone(), text, None));
     }
     if let Some(derived) = &derived {
         for (name, schema) in spec["derived"].as_object().unwrap() {
             let file = Path::new(name).file_name().unwrap();
-            table(
-                &mut code,
-                name,
-                &read(&derived.join(file).with_extension("tsv")),
-                Some(schema),
-            );
+            let text = read(&derived.join(file).with_extension("tsv"));
+            tables.push((name.clone(), text, Some(schema)));
         }
+    }
+    let texts = tables.iter().map(|(name, text, _)| {
+        let name = name.rsplit('/').next().unwrap();
+        (name, text.as_str())
+    });
+    build_items::compile(&Sources {
+        tables: texts.collect(),
+        game_data: derived.is_some(),
+    });
+
+    let mut code = String::from("static TABLES: &[Table] = &[\n");
+    for (name, text, schema) in &tables {
+        table(&mut code, name, text, *schema);
     }
     writeln!(
         code,
