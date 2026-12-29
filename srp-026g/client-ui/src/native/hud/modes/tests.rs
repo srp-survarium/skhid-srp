@@ -1,15 +1,12 @@
 //! The modes' state over whole matches, by the calls the game makes.
 use super::hunt::tests::values as hunt;
-use super::values::{Millis, Place};
+use super::values::Millis;
 use super::*;
 use crate::Value;
+use crate::native::hud::{ids::Place, read::testing::numbers};
 
 pub(super) fn ms(at: u64) -> Moment {
     Moment::at(Duration::from_millis(at))
-}
-
-pub(super) fn numbers(values: &[f64]) -> Vec<Value> {
-    values.iter().map(|&n| Value::Number(n)).collect()
 }
 
 const PLAY: [f64; 7] = [0., 0., 0., 0., 4000., 0., 0.];
@@ -93,6 +90,29 @@ fn own_calls() -> Vec<(u32, &'static str, Vec<f64>)> {
         (19, "catch_battery_held", vec![9.; 20]),
         (20, "arms_race_kills", vec![9.; 20]),
     ]
+}
+
+/// One good call of each of the modes' 25 methods, as its sender makes it.
+pub(in crate::native::hud) fn calls() -> Vec<(&'static str, Vec<Value>)> {
+    let own = own_calls()
+        .into_iter()
+        .map(|(_, path, values)| (path, numbers(&values)));
+    let said = ["Welcome".into(), 33u32.into(), 20u32.into(), 6000u32.into()];
+    own.chain([
+        ("set_game_type", numbers(&[4.])),
+        ("show_game_info", vec![true.into()]),
+        ("show_pregame", vec![true.into()]),
+        ("set_pregame", vec!["Awaiting match start: 00:05".into()]),
+        ("set_match_time", vec!["14:59".into()]),
+        ("set_respawn_time", vec!["Respawn in 00:03".into()]),
+        ("set_game_progress", numbers(&[2., 1.])),
+        ("set_last_players", numbers(&[2., 5., 3., 4.])),
+        ("set_parameterized_message", said.to_vec()),
+        ("force_interface_hidden", vec![true.into()]),
+        ("srp_faction_wars_teams", numbers(&[3., 1.])),
+        ("mode_notice", vec![true.into()]),
+    ])
+    .collect()
 }
 
 #[test]
@@ -373,7 +393,10 @@ fn a_forced_interface_outlives_the_reset_and_ends_with_the_next_matchs_word() {
         Err(Fault::Target)
     );
     let told = game.call("force_interface_hidden", &[true.into(), true.into()]);
-    assert_eq!(told.unwrap()[0], Effect::Force(Force::FactionWars));
+    assert_eq!(
+        told.unwrap()[0],
+        Effect::Force(Some(frame::Forced::FactionWars))
+    );
     game.tell("srp_faction_wars_teams", &[3., 1.]);
     let war = game.modes.forced();
     assert!(matches!(war, Forced::FactionWars(Some(_))));
@@ -381,7 +404,7 @@ fn a_forced_interface_outlives_the_reset_and_ends_with_the_next_matchs_word() {
     game.start(2);
     assert_eq!(game.modes.forced(), war, "until the first frame");
     let told = game.say("force_interface_hidden", false);
-    assert_eq!(told[0], Effect::Force(Force::Free));
+    assert_eq!(told[0], Effect::Force(None));
     assert_eq!(game.modes.forced(), Forced::Free);
 }
 

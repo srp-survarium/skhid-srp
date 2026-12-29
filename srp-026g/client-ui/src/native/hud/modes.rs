@@ -3,10 +3,6 @@
 //! times. Nothing here draws. The parts read the state, and a step says
 //! which of them changed.
 #![forbid(unsafe_code)]
-#![allow(
-    dead_code,
-    reason = "used by the HUD's mode parts, which are not written yet"
-)]
 
 pub(crate) mod forced;
 pub(crate) mod freeze;
@@ -21,7 +17,8 @@ pub(crate) mod values;
 
 pub(crate) use message::{GameType, Message, Said};
 
-use forced::{Force, Forced};
+use super::frame;
+use forced::Forced;
 use freeze::FreezeTag;
 use hunt::Hunt;
 use notice::{Notice, Subject};
@@ -150,13 +147,29 @@ pub(crate) enum Part {
     FreezeMessage,
 }
 
+impl Part {
+    /// What `All` is.
+    pub const EACH: [Self; 10] = [
+        Self::Bar,
+        Self::Times,
+        Self::Row,
+        Self::Marks,
+        Self::TabList,
+        Self::Prompt,
+        Self::Black,
+        Self::Notice,
+        Self::Said,
+        Self::FreezeMessage,
+    ];
+}
+
 /// What a step asks of the HUD. A part whose times run draws itself each
 /// frame while they do; a step names it only when the state changed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Effect {
     Draw(Part),
-    /// Who holds the interface from now on, for the HUD's frame.
-    Force(Force),
+    /// The mode that holds the interface from now on, for the HUD's frame.
+    Force(Option<frame::Forced>),
     /// The game's sound 12: the viewed player froze.
     FreezeSound,
 }
@@ -348,11 +361,10 @@ impl Modes {
             }
             Message::Force(force) => {
                 self.forced = Forced::by(force);
-                self.notice = self.notice.force(match force {
-                    Force::Free => None,
-                    Force::Blackout => Some(Subject::Blackout),
-                    Force::FactionWars => Some(Subject::FactionWars),
-                });
+                self.notice = self.notice.force(force.map(|mode| match mode {
+                    frame::Forced::Blackout => Subject::Blackout,
+                    frame::Forced::FactionWars => Subject::FactionWars,
+                }));
                 // Faction Wars has no ally on the maps and the own faction
                 // over the countdown; either mode has names only in the list.
                 let mut effects = vec![Effect::Force(force)];
@@ -488,4 +500,4 @@ fn draw_if(changed: bool, parts: &[Part]) -> Vec<Effect> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

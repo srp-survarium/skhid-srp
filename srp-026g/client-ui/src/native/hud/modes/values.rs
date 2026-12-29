@@ -1,112 +1,19 @@
-//! What the modes' calls are made of, each read once from the game's
-//! numbers: teams, places, points of the maps, and times.
+//! What only the modes' calls are made of, each read once from the game's
+//! numbers: goals, sets of places, counts and times.
 use crate::Value;
+use crate::native::hud::{
+    ids::Place,
+    read::{at_most, uint},
+};
 use std::num::NonZeroU32;
 use std::time::Duration;
 use ui_model::{Fault, Reply};
-
-pub(super) fn number(value: &Value) -> Reply<f64> {
-    match value {
-        Value::Number(n) if n.is_finite() => Ok(*n),
-        _ => Err(Fault::Argument),
-    }
-}
-
-pub(super) fn uint(value: &Value) -> Reply<u32> {
-    let n = number(value)?;
-    if n >= 0. && n <= f64::from(u32::MAX) && n.fract() == 0. {
-        Ok(n as u32)
-    } else {
-        Err(Fault::Argument)
-    }
-}
-
-pub(super) fn at_most(value: &Value, most: u32) -> Reply<u32> {
-    let n = uint(value)?;
-    if n <= most {
-        Ok(n)
-    } else {
-        Err(Fault::Argument)
-    }
-}
-
-pub(super) fn flag(value: &Value) -> Reply<bool> {
-    match value {
-        Value::Bool(flag) => Ok(*flag),
-        _ => Err(Fault::Argument),
-    }
-}
-
-pub(super) fn text(value: &Value) -> Reply<String> {
-    match value {
-        Value::String(text) => Ok(text.clone()),
-        _ => Err(Fault::Argument),
-    }
-}
-
-pub(super) fn exactly<const N: usize>(args: &[Value]) -> Reply<&[Value; N]> {
-    args.try_into().map_err(|_| Fault::Argument)
-}
 
 /// What a match is played to: points, tickets, round wins.
 pub(crate) type Goal = NonZeroU32;
 
 pub(super) fn goal(value: &Value) -> Reply<Goal> {
     Goal::new(uint(value)?).ok_or(Fault::Argument)
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Team {
-    First,
-    Second,
-}
-
-impl Team {
-    pub(super) fn parse(value: &Value) -> Reply<Self> {
-        Self::or_nobody(value)?.ok_or(Fault::Argument)
-    }
-
-    /// Both teams' values with this one's first.
-    pub(super) fn first_of<T>(self, [first, second]: [T; 2]) -> [T; 2] {
-        match self {
-            Self::First => [first, second],
-            Self::Second => [second, first],
-        }
-    }
-
-    /// 2 is nobody.
-    pub(super) fn or_nobody(value: &Value) -> Reply<Option<Self>> {
-        match uint(value)? {
-            0 => Ok(Some(Self::First)),
-            1 => Ok(Some(Self::Second)),
-            2 => Ok(None),
-            _ => Err(Fault::Argument),
-        }
-    }
-}
-
-/// A player's place in the match: the id of its row in the Tab list and of
-/// its dot on the maps.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Place(u8);
-
-impl Place {
-    pub const COUNT: usize = 20;
-
-    pub fn new(id: u32) -> Option<Self> {
-        u8::try_from(id)
-            .ok()
-            .filter(|id| usize::from(*id) < Self::COUNT)
-            .map(Self)
-    }
-
-    pub(super) fn parse(value: &Value) -> Reply<Self> {
-        Self::new(uint(value)?).ok_or(Fault::Argument)
-    }
-
-    pub fn index(self) -> usize {
-        usize::from(self.0)
-    }
 }
 
 /// A set of places, a bit each.
@@ -119,28 +26,11 @@ impl Places {
     }
 
     pub fn has(self, place: Place) -> bool {
-        self.0 & (1 << place.0) != 0
+        self.0 & (1 << place.get()) != 0
     }
 
     pub(super) fn with(self, place: Place) -> Self {
-        Self(self.0 | 1 << place.0)
-    }
-}
-
-/// Where a thing is on the maps: the world's x and -z, as the game sends
-/// its own objects.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub(crate) struct Point {
-    pub x: f64,
-    pub y: f64,
-}
-
-impl Point {
-    pub(super) fn parse(x: &Value, y: &Value) -> Reply<Self> {
-        Ok(Self {
-            x: number(x)?,
-            y: number(y)?,
-        })
+        Self(self.0 | 1 << place.get())
     }
 }
 

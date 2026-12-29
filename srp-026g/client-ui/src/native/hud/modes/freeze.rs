@@ -3,10 +3,9 @@
 //! on between two calls.
 use super::round;
 use super::timed::Timed;
-use super::values::{
-    Goal, Millis, Moment, Places, Points, Seconds, Span, at_most, exactly, goal, uint,
-};
+use super::values::{Goal, Millis, Moment, Places, Points, Seconds, Span, goal};
 use crate::Value;
+use crate::native::hud::read::{at_most, exactly, uint};
 use ui_model::{Fault, Reply};
 
 /// A popup is fully shown for this long.
@@ -390,8 +389,9 @@ impl Score {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{ms, numbers};
+    use super::super::tests::ms;
     use super::*;
+    use crate::native::hud::read::testing::numbers;
 
     const PLAY: [f64; 7] = [0., 0., 0., 0., 4000., 0., 0.];
     const FROZEN: [f64; 7] = [1., 0., 0., 0., 4000., 65_500., 0.];

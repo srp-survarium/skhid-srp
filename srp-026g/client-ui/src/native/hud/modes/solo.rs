@@ -1,9 +1,12 @@
 //! The modes without teams: Catch the Artifact, Arms Race and Free for All.
 //! Every player is ranked for himself.
-use super::values::{
-    Goal, Millis, Moment, Place, Places, Point, Seconds, Span, at_most, exactly, goal, uint,
-};
+use super::values::{Goal, Millis, Moment, Places, Seconds, Span, goal};
 use crate::Value;
+use crate::native::hud::{
+    ids::Place,
+    maps::Spot,
+    read::{at_most, exactly, uint},
+};
 use ui_model::{Fault, Reply};
 
 /// The longest goal of Catch the Artifact, and the longest an artefact lies.
@@ -34,7 +37,7 @@ impl Held {
     }
 
     pub fn of(&self, place: Place) -> Seconds {
-        self.0[place.index()]
+        self.0[usize::from(place.get())]
     }
 }
 
@@ -48,7 +51,7 @@ impl Ladder {
     }
 
     pub fn of(&self, place: Place) -> u32 {
-        self.0[place.index()]
+        self.0[usize::from(place.get())]
     }
 }
 
@@ -74,7 +77,7 @@ impl Kills {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Lying {
-    pub at: Point,
+    pub at: Spot,
     /// Until it returns elsewhere. Before play and once the match is
     /// decided none does.
     pub returns: Option<Span>,
@@ -112,13 +115,13 @@ impl Artefacts {
 
         let mut lying = Vec::with_capacity(count);
         for (i, [x, y, left]) in places.as_chunks::<3>().0.iter().enumerate() {
-            let (at, left) = (Point::parse(x, y)?, Span::parse(left, whole)?);
+            let (at, left) = (Spot::parse(x, y)?, Span::parse(left, whole)?);
             if i < count {
                 lying.push(Lying {
                     at,
                     returns: (returns > Millis::default()).then_some(left),
                 });
-            } else if at != (Point { x: 0., y: 0. }) || left.left() > Millis::default() {
+            } else if at != (Spot { x: 0., y: 0. }) || left.left() > Millis::default() {
                 return Err(Fault::Argument);
             }
         }
@@ -172,8 +175,9 @@ impl Field {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{ms, numbers};
+    use super::super::tests::ms;
     use super::*;
+    use crate::native::hud::read::testing::numbers;
 
     /// Two lie and place 7 carries one.
     const CATCH: [f64; 18] = [
@@ -193,7 +197,7 @@ mod tests {
     fn the_artefacts_are_read_whole_or_refused() {
         let good = catch(&[]).unwrap();
         assert_eq!(good.lying.len(), 2);
-        assert_eq!(good.lying[1].at, Point { x: -10., y: 5. });
+        assert_eq!(good.lying[1].at, Spot { x: -10., y: 5. });
         assert!(good.carriers.has(Place::new(7).unwrap()));
         assert!(!good.carriers.has(Place::new(0).unwrap()));
 

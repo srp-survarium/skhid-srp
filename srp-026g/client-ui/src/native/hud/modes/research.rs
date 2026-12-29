@@ -1,6 +1,11 @@
 //! Research: the units both teams take.
-use super::values::{Goal, Millis, Moment, Point, Team, at_most, goal, number, uint};
+use super::values::{Goal, Millis, Moment, goal};
 use crate::Value;
+use crate::native::hud::{
+    ids::Team,
+    maps::Spot,
+    read::{at_most, bit, number, uint},
+};
 use ui_model::{Fault, Reply};
 
 const MOST_UNITS: usize = 3;
@@ -34,7 +39,7 @@ pub(crate) enum Inside {
 pub(crate) struct Unit {
     /// The unit's id in the match, one mark on the maps each.
     pub id: u32,
-    pub at: Point,
+    pub at: Spot,
     pub owner: Option<Team>,
     pub capture: Option<Capture>,
     pub inside: Inside,
@@ -96,7 +101,7 @@ impl Report {
             .filter(|(_, left)| left.len() == count)
             .ok_or(Fault::Argument)?;
         Ok(Self {
-            own: Team::parse(own)?,
+            own: Team::one(own)?,
             goal: goal(to)?,
             units: rows
                 .as_chunks::<ROW>()
@@ -118,7 +123,7 @@ fn unit(row: &[Value; 9], left: &Value) -> Reply<Unit> {
     let left = Millis::parse(left)?;
     Ok(Unit {
         id: uint(id)?,
-        at: Point::parse(x, y)?,
+        at: Spot::parse(x, y)?,
         owner: Team::or_nobody(owner)?,
         capture: Team::or_nobody(team)?.map(|team| Capture {
             team,
@@ -130,7 +135,7 @@ fn unit(row: &[Value; 9], left: &Value) -> Reply<Unit> {
             (0, _) => Inside::Only(Team::Second),
             _ => Inside::Both,
         },
-        here: at_most(here, 1)? == 1,
+        here: bit(here)?,
         left: (left > Millis::default()).then_some(left),
     })
 }
@@ -199,8 +204,9 @@ impl Research {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{ms, numbers};
+    use super::super::tests::ms;
     use super::*;
+    use crate::native::hud::read::testing::numbers;
 
     const UNIT: [f64; 9] = [1., 12.5, -40., 2., 0., 50.5, 2., 0., 1.];
 
@@ -228,7 +234,7 @@ mod tests {
             unit,
             Unit {
                 id: 1,
-                at: Point { x: 12.5, y: -40. },
+                at: Spot { x: 12.5, y: -40. },
                 owner: None,
                 capture: Some(Capture {
                     team: Team::First,

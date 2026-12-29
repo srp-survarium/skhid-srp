@@ -2,11 +2,13 @@
 //! game tells the whole state at a change and once a second or so, and
 //! every time in it runs on from there.
 use super::round;
-use super::values::{
-    Goal, Heads, Millis, Moment, Place, Point, Points, Span, Standing, Team, at_most, exactly,
-    goal, uint,
-};
+use super::values::{Goal, Heads, Millis, Moment, Points, Span, Standing, goal};
 use crate::Value;
+use crate::native::hud::{
+    ids::{Place, Team},
+    maps::Spot,
+    read::{at_most, exactly, uint},
+};
 use ui_model::{Fault, Reply};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -14,7 +16,7 @@ pub(crate) enum Artefact {
     /// The next one has not appeared.
     Nowhere,
     Lying {
-        at: Point,
+        at: Spot,
         life: Span,
     },
     Carried {
@@ -100,8 +102,8 @@ impl Stage {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Bases {
-    pub own: Point,
-    pub enemy: Point,
+    pub own: Spot,
+    pub enemy: Spot,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -172,20 +174,19 @@ impl Report {
             (0, _) => return Err(Fault::Argument),
             _ => Some(waves),
         };
+        let at = Spot::parse(x, y)?;
+        let placed = at != (Spot { x: 0., y: 0. });
         let artefact = match (
             uint(artefact)?,
             uint(carrier)?,
             uint(carrier_team)?,
             uint(viewed)?,
         ) {
-            (0, 255, 2, 0) => Artefact::Nowhere,
-            (1, 255, 2, 0) => Artefact::Lying {
-                at: Point::parse(x, y)?,
-                life: left,
-            },
-            (2, by, 0 | 1, viewed @ (0 | 1)) => Artefact::Carried {
+            (0, 255, 2, 0) if !placed => Artefact::Nowhere,
+            (1, 255, 2, 0) => Artefact::Lying { at, life: left },
+            (2, by, 0 | 1, viewed @ (0 | 1)) if !placed => Artefact::Carried {
                 by: Place::new(by).ok_or(Fault::Argument)?,
-                team: Team::parse(carrier_team)?,
+                team: Team::one(carrier_team)?,
                 viewed: viewed == 1,
             },
             _ => return Err(Fault::Argument),
@@ -230,8 +231,8 @@ impl Report {
             return Err(Fault::Argument);
         }
         let [own_base, enemy_base] = own.first_of([
-            Point::parse(first_x, first_y)?,
-            Point::parse(second_x, second_y)?,
+            Spot::parse(first_x, first_y)?,
+            Spot::parse(second_x, second_y)?,
         ]);
         Ok(Self {
             own,
@@ -363,8 +364,9 @@ impl Hunt {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use super::super::tests::{ms, numbers};
+    use super::super::tests::ms;
     use super::*;
+    use crate::native::hud::read::testing::numbers;
 
     /// The sender's 30 values for a round in which none lies yet, with
     /// others in some places.
@@ -416,7 +418,7 @@ pub(super) mod tests {
                 stage(&[&[(4, phase)], &lying[..]].concat()),
                 Stage::Hunt {
                     artefact: Artefact::Lying {
-                        at: Point { x: 25., y: -5. },
+                        at: Spot { x: 25., y: -5. },
                         life: span(84_000, 120_000)
                     },
                     respawns: waves
@@ -504,6 +506,9 @@ pub(super) mod tests {
             &[(4, 4.)],
             &[(15, 1.)],
             &[(15, 3.)],
+            // Only one that lies has a place.
+            &[(16, 25.)],
+            &[(4, 4.), (15, 2.), (17, 25.), (18, 12.), (19, 1.)],
             &[(18, 4.)],
             &[(19, 1.)],
             &[(20, 1.)],

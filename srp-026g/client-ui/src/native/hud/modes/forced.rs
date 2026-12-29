@@ -1,8 +1,11 @@
 //! The modes that force the interface hidden for the match, Blackout and
 //! Faction Wars, and what else is theirs. What shows of it then, and the
 //! player's own key, are the HUD's frame's.
-use super::values::{exactly, flag, uint};
 use crate::Value;
+use crate::native::hud::{
+    frame,
+    read::{exactly, flag, uint},
+};
 use ui_model::{Fault, Reply};
 
 /// A faction of Faction Wars.
@@ -73,26 +76,13 @@ impl Factions {
     }
 }
 
-/// What the game says of the interface at a match's first frame.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Force {
-    /// Every mode without a forced interface.
-    Free,
-    Blackout,
-    FactionWars,
-}
-
-impl Force {
-    pub(super) fn parse(args: &[Value]) -> Reply<Self> {
-        match args {
-            [forced] => Ok(if flag(forced)? {
-                Self::Blackout
-            } else {
-                Self::Free
-            }),
-            [Value::Bool(true), Value::Bool(true)] => Ok(Self::FactionWars),
-            _ => Err(Fault::Argument),
-        }
+/// What the game says of the interface at a match's first frame. `None` in
+/// every mode that forces nothing.
+pub(super) fn force(args: &[Value]) -> Reply<Option<frame::Forced>> {
+    match args {
+        [forced] => Ok(flag(forced)?.then_some(frame::Forced::Blackout)),
+        [Value::Bool(true), Value::Bool(true)] => Ok(Some(frame::Forced::FactionWars)),
+        _ => Err(Fault::Argument),
     }
 }
 
@@ -107,11 +97,11 @@ pub(crate) enum Forced {
 }
 
 impl Forced {
-    pub(super) fn by(force: Force) -> Self {
+    pub(super) fn by(force: Option<frame::Forced>) -> Self {
         match force {
-            Force::Free => Self::Free,
-            Force::Blackout => Self::Blackout,
-            Force::FactionWars => Self::FactionWars(None),
+            None => Self::Free,
+            Some(frame::Forced::Blackout) => Self::Blackout,
+            Some(frame::Forced::FactionWars) => Self::FactionWars(None),
         }
     }
 
@@ -146,18 +136,18 @@ impl Forced {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::numbers;
     use super::*;
+    use crate::native::hud::read::testing::numbers;
 
     #[test]
     fn only_the_three_words_of_the_sender_are_taken() {
-        let force = |flags: &[bool]| {
+        let told = |flags: &[bool]| {
             let args: Vec<_> = flags.iter().map(|&flag| Value::Bool(flag)).collect();
-            Force::parse(&args)
+            force(&args)
         };
-        assert_eq!(force(&[false]), Ok(Force::Free));
-        assert_eq!(force(&[true]), Ok(Force::Blackout));
-        assert_eq!(force(&[true, true]), Ok(Force::FactionWars));
+        assert_eq!(told(&[false]), Ok(None));
+        assert_eq!(told(&[true]), Ok(Some(frame::Forced::Blackout)));
+        assert_eq!(told(&[true, true]), Ok(Some(frame::Forced::FactionWars)));
         for flags in [
             &[][..],
             &[false, false],
@@ -165,9 +155,9 @@ mod tests {
             &[false, true],
             &[true, true, true],
         ] {
-            assert_eq!(force(flags), Err(Fault::Argument), "{flags:?}");
+            assert_eq!(told(flags), Err(Fault::Argument), "{flags:?}");
         }
-        assert_eq!(Force::parse(&numbers(&[1.])), Err(Fault::Argument));
+        assert_eq!(force(&numbers(&[1.])), Err(Fault::Argument));
 
         let factions = |values: &[f64]| Factions::parse(&numbers(values));
         assert!(factions(&[4., 1.]).is_ok());
@@ -180,7 +170,7 @@ mod tests {
     fn factions_head_the_list_together_or_not_at_all() {
         use Faction::{Border, Renaissance, Scavengers};
         let factions = Factions([Renaissance, Scavengers]);
-        let forced = Forced::by(Force::FactionWars);
+        let forced = Forced::by(Some(frame::Forced::FactionWars));
         assert_eq!(forced.headers(Some(Scavengers)), None, "not told yet");
         let war = forced.between(factions).unwrap();
         assert_eq!(
@@ -194,7 +184,10 @@ mod tests {
         assert_eq!(war.headers(Some(Border)), None);
         assert_eq!(war.headers(None), None, "a player's own kits");
         // The next match's factions are its own.
-        assert_eq!(Forced::by(Force::FactionWars), Forced::FactionWars(None));
+        assert_eq!(
+            Forced::by(Some(frame::Forced::FactionWars)),
+            Forced::FactionWars(None)
+        );
         assert_eq!(Forced::Blackout.between(factions), Err(Fault::Target));
         assert!(war.hides_allies() && !Forced::Blackout.hides_allies());
         assert!(Forced::Blackout.names_only() && !Forced::Free.names_only());

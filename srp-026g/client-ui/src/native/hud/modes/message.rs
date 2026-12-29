@@ -1,16 +1,18 @@
 //! Every call that says what a mode does, parsed once: the fourteen of our
 //! patches, and the game's own for the match bar and the short message,
 //! which every mode uses. The domains are the senders'.
-use super::forced::{Factions, Force};
+use super::forced::{Factions, force};
 use super::freeze::{self, Reveals, Score};
 use super::hunt;
 use super::notice::Word;
 use super::research;
 use super::solo::{Artefacts, Held, Kills, Ladder};
-use super::values::{
-    Goal, Heads, Millis, Places, Points, Standing, at_most, exactly, flag, goal, text, uint,
-};
+use super::values::{Goal, Heads, Millis, Places, Points, Standing, goal};
 use crate::Value;
+use crate::native::hud::{
+    frame,
+    read::{at_most, exactly, flag, text, uint},
+};
 use ui_model::{Fault, Reply};
 
 /// The game's number for a match's mode. Blackout and Faction Wars are
@@ -102,7 +104,8 @@ pub(crate) enum Message {
     Frozen(Places),
     Revealed(Places),
     Reveals(Reveals),
-    Force(Force),
+    /// Who holds the interface in this match, `None` for the player.
+    Force(Option<frame::Forced>),
     Factions(Factions),
     Notice(Word),
 }
@@ -138,7 +141,7 @@ impl Message {
             "freeze_tag_rows" => one(args).and_then(Places::parse).map(Self::Frozen),
             "freeze_tag_revealed" => one(args).and_then(Places::parse).map(Self::Revealed),
             "freeze_tag_reveal" => Reveals::parse(args).map(Self::Reveals),
-            "force_interface_hidden" => Force::parse(args).map(Self::Force),
+            "force_interface_hidden" => force(args).map(Self::Force),
             "srp_faction_wars_teams" => Factions::parse(args).map(Self::Factions),
             "mode_notice" => one(args).and_then(word).map(Self::Notice),
             _ => return None,
@@ -168,8 +171,8 @@ fn word(value: &Value) -> Reply<Word> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::numbers;
     use super::*;
+    use crate::native::hud::read::testing::numbers;
 
     fn parse(path: &str, values: &[f64]) -> Option<Reply<Message>> {
         Message::parse(path, &numbers(values))
@@ -201,33 +204,7 @@ mod tests {
     #[test]
     fn a_known_name_with_other_arguments_is_a_fault() {
         let refused = Some(Err(Fault::Argument));
-        for path in [
-            "set_game_type",
-            "set_artifacts_required",
-            "set_tickets_required",
-            "show_game_info",
-            "show_pregame",
-            "set_pregame",
-            "set_match_time",
-            "set_respawn_time",
-            "set_game_progress",
-            "set_last_players",
-            "set_parameterized_message",
-            "research_update",
-            "artefact_hunt_update",
-            "catch_battery_update",
-            "catch_battery_held",
-            "arms_race_kills",
-            "set_ffa_progress",
-            "freeze_tag_score",
-            "freeze_tag_update",
-            "freeze_tag_rows",
-            "freeze_tag_revealed",
-            "freeze_tag_reveal",
-            "force_interface_hidden",
-            "srp_faction_wars_teams",
-            "mode_notice",
-        ] {
+        for (path, _) in super::super::tests::calls() {
             assert_eq!(parse(path, &[]), refused, "{path}");
             let nulls = [const { Value::Null }; 4];
             for count in 1..=4 {
