@@ -77,6 +77,35 @@ numbers appear only as maps' and skills' ids, sizes and particle counts. There i
 the two cooks unregistered, and with that nothing gets to them or to what they made. A request for such a class would find no
 cook, as for any number the game does not know.
 
+## Tracks
+
+`anm_track` with `EtCurve` and `EtKey` is another kind of animation, Maya's curves: up to six channels (place, then turn), each
+a list of keys with a tangent on either side. A map's `track` object (`survarium::object_track`) reads one out of its own
+`path` when its map is loaded, on the thread that makes the map's objects, and lets it go with the map. Three tracks are in the
+game's files, in 14 maps (five lobby scenes, nine evenings of level 09). Who asks one where it is: the camera of the console
+command `demo_play` (0x24A365), and a particle system that names a track as its `path` (0x292E45), which none does. So the
+game loads tracks and follows one only on that command. Nothing of a match hangs on it.
+
+| Entry (patch 575) | Called with | |
+|---|---|---|
+| 0x393CB0, to `ret 4` 0x393CE8 | 14h bytes | the constructor; the object's first word is where our track is |
+| 0x393DA0, to `ret` 0x39405A | ESI the object | the game's empty curves: ours come with the config |
+| 0x394870, to `ret 4` 0x394927 | EAX the object's `path`, the object | its curves. A version but 1 has none, as in the original |
+| 0x3943C0 to 0x39440F, 0x394410 to 0x394462 | EDX the object | when its first curve starts and its last ends, in XMM0. A channel without a key counts as 0 |
+| 0x394140, to `ret 8` 0x3943B0 | EAX the object, the matrix, the time in seconds | the turn, then the place |
+| 0x393CF0, to `ret 4` 0x393D95 | the object | the destructor. Its owner frees the 14h bytes |
+
+The original keeps the span it found last in the curve and looks there first; ours searches, and is a function of the time.
+The curves of the game stand still before their first key and after their last, and none has weighted tangents or a value that
+never changes. The original can do those too (0x3A7E10, 0x3A78C0, 0x3A7BC0); ours stops with a report at a config that asks
+for one, and those functions are gone.
+
+Ours stops at Maya's marks too, which stand in the place of the tangent a key is left with: (0, 0), its value stays until the
+next key, and the largest number twice, the next key's value at once. No key of the game that has another after it is left by
+one (258 of them). What the original makes of a mark hangs on what the curve was asked before: the two flags (+18h, +19h) are
+only cleared by a span with a cubic, a jump after a stay still stays, and on the way back in time the value may be another
+key's.
+
 ## Left
 
 - The requests in the last column of the first table, and class 31h: names of files and questions to the resource manager.

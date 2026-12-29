@@ -198,6 +198,8 @@ pub mod clip_cook;
 pub mod skeleton_cook;
 // patch 574: two cooks nobody asks (A8)
 pub mod unused_cooks;
+// patch 575: the track a map's object goes along (A8)
+pub mod tracks;
 // patch 411: a shown match's frame makes its resources for at most 2 ms
 pub mod dispatch_pace;
 pub mod particle_room;

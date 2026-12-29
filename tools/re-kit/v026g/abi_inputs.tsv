@@ -9989,3 +9989,15 @@ va	name	location	role	basis
 0x003aad00	vostok::animation::cubic_spline_clip_cook::create_resource [descriptive]	entry ESP+10h	the managed resource by value (count +0DCh), let go at the end	observed
 0x003aa6b0	vostok::animation::skeleton_animation_cook::on_loaded	entry ESP+4	the results: the clip's file, then the config of its bones' names	observed
 0x003aa6b0	vostok::animation::skeleton_animation_cook::on_loaded	entry ESP+8	the cook's query	observed
+0x00393cb0	vostok::animation::anm_track::anm_track	entry ESP+4	14h bytes for the object	observed
+0x00393cf0	vostok::animation::anm_track::~anm_track	entry ESP+4	the track	observed
+0x00393da0	vostok::animation::anm_track::initialize_empty	ESI	the track	observed
+0x00394140	vostok::animation::anm_track::evaluate	EAX	the track	observed
+0x00394140	vostok::animation::anm_track::evaluate	entry ESP+4	the matrix out	observed
+0x00394140	vostok::animation::anm_track::evaluate	entry ESP+8	the time in seconds	observed
+0x003943c0	vostok::animation::anm_track::first_time [descriptive]	EDX	the track	observed
+0x00394410	vostok::animation::anm_track::last_time [descriptive]	EDX	the track	observed
+0x00394870	vostok::animation::anm_track::load	EAX	the object's `path` in its config	observed
+0x00394870	vostok::animation::anm_track::load	entry ESP+4	the track	observed
+0x003a80b0	vostok::animation::engineAnimEvaluate	entry ESP+4	the curve (EtCurve, 54h bytes)	observed
+0x003a80b0	vostok::animation::engineAnimEvaluate	entry ESP+8	the time	observed

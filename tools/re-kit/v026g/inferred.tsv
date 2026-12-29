@@ -4259,3 +4259,8 @@ va	status	ref_021d	name
 0x003aa030	inferred-high		vostok::animation::animation_cook::on_clip_cooked [descriptive]
 0x003aa230	inferred-high		vostok::animation::animation_cook::translate_query [descriptive]
 0x003ad250	inferred-high		vostok::animation::skeleton_cook::translate_query
+0x003943c0	inferred-high		vostok::animation::anm_track::first_time [descriptive]
+0x00394410	inferred-high		vostok::animation::anm_track::last_time [descriptive]
+0x003a7cb0	inferred-high		vostok::animation::engineHermiteCreate
+0x003a7d90	inferred-high		vostok::animation::find [descriptive]
+0x003a7e10	inferred-high		vostok::animation::evaluateInfinities [descriptive]
