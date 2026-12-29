@@ -28,8 +28,15 @@ type Asked = Rc<RefCell<Vec<(String, Vec<Value>)>>>;
 
 struct Recorded(Asked, Game);
 
+/// What the converted controls still call out and the host drops, since the
+/// game has no such action (`src/game.rs`). No screen asks for it.
+const DROPPED: [&str; 3] = ["__handleEvent", "chat_enter_start", "chat_enter_cancel"];
+
 impl Callbacks for Recorded {
     fn call(&self, name: &str, args: &[Value]) -> Value {
+        if DROPPED.contains(&name) {
+            return Value::Undefined;
+        }
         self.0.borrow_mut().push((name.to_owned(), args.to_vec()));
         (self.1)(name, args)
     }
@@ -38,6 +45,44 @@ impl Callbacks for Recorded {
 /// Left, top, width and height of the pixels compared. A part of a movie
 /// is compared before the parts around it exist.
 pub type Region = [u32; 4];
+
+/// A side of a region from the screen's near edge, its middle or its far
+/// edge, in the unit the movie is laid out in: a part hangs from the same
+/// line at every size of the screen.
+#[derive(Clone, Copy)]
+pub enum From {
+    Start(f64),
+    Middle(f64),
+    End(f64),
+}
+
+impl From {
+    /// The pixels from this line on, rounded outward and cut to the screen.
+    fn pixels(self, side: u32, unit: f64, size: f64) -> (u32, u32) {
+        let near = match self {
+            Self::Start(at) => at * unit,
+            Self::Middle(at) => f64::from(side) / 2. + at * unit,
+            Self::End(at) => f64::from(side) + at * unit,
+        };
+        let within = |pixel: f64| pixel.clamp(0., side.into()) as u32;
+        let (first, last) = (within(near.floor()), within((near + size * unit).ceil()));
+        (first, last - first)
+    }
+}
+
+/// A rectangle of the HUD in its own unit, a pixel at 1920 x 1080, on a
+/// screen of this size.
+pub fn hud_area(
+    screen: (u32, u32),
+    (across, width): (From, f64),
+    (down, height): (From, f64),
+) -> Region {
+    let (w, h) = (f64::from(screen.0), f64::from(screen.1));
+    let unit = if w / h < 1.85 { w / 1920. } else { h / 1080. };
+    let (x, w) = across.pixels(screen.0, unit, width);
+    let (y, h) = down.pixels(screen.1, unit, height);
+    [x, y, w, h]
+}
 
 struct Side {
     stage: Stage,
@@ -77,6 +122,36 @@ impl Side {
     }
 }
 
+/// The whole screen but these rectangles: the parts a screen in work does
+/// not have yet.
+pub fn around((width, height): (u32, u32), holes: &[Region]) -> Vec<Region> {
+    let mut rows: Vec<u32> = holes
+        .iter()
+        .flat_map(|&[_, y, _, h]| [y, y + h])
+        .chain([0, height])
+        .collect();
+    rows.sort_unstable();
+    let mut regions = Vec::new();
+    for band in rows.windows(2).filter(|band| band[0] < band[1]) {
+        let (top, height) = (band[0], band[1] - band[0]);
+        let mut across: Vec<_> = holes
+            .iter()
+            .filter(|&&[_, y, _, h]| y <= top && top < y + h)
+            .map(|&[x, _, w, _]| (x, x + w))
+            .chain([(width, width)])
+            .collect();
+        across.sort_unstable();
+        let mut left = 0;
+        for (from, to) in across {
+            if from > left {
+                regions.push([left, top, from - left, height]);
+            }
+            left = left.max(to);
+        }
+    }
+    regions
+}
+
 fn describe(step: &Step) -> String {
     match step {
         Step::Call(path, _) => format!("call {path}"),
@@ -87,14 +162,15 @@ fn describe(step: &Step) -> String {
     }
 }
 
-fn pixels(frame: &skhid_ui::Frame, region: Option<Region>) -> Vec<u8> {
+fn pixels(frame: &skhid_ui::Frame, regions: &[Region]) -> Vec<u8> {
     let (width, height) = frame.dimensions();
-    let [x, y, w, h] = region.unwrap_or([0, 0, width, height]);
-    let (right, bottom) = ((x + w).min(width), (y + h).min(height));
     let mut out = Vec::new();
-    for row in y.min(bottom)..bottom {
-        let at = |column: u32| ((row * width + column) * 4) as usize;
-        out.extend_from_slice(&frame.rgba()[at(x.min(right))..at(right)]);
+    for &[x, y, w, h] in regions {
+        let (right, bottom) = ((x + w).min(width), (y + h).min(height));
+        for row in y.min(bottom)..bottom {
+            let at = |column: u32| ((row * width + column) * 4) as usize;
+            out.extend_from_slice(&frame.rgba()[at(x.min(right))..at(right)]);
+        }
     }
     out
 }
@@ -114,6 +190,19 @@ pub fn against_panels(
     game: Game,
     script: impl Fn() -> Vec<Step>,
 ) -> Outcome {
+    let regions = |(w, h)| vec![region.unwrap_or([0, 0, w, h])];
+    against_panels_in(kind, sizes, regions, game, script)
+}
+
+/// The same over regions that follow the screen's size, which a script may
+/// change (`hud_area`).
+pub fn against_panels_in(
+    kind: Movie,
+    sizes: &[(u32, u32)],
+    regions: impl Fn((u32, u32)) -> Vec<Region>,
+    game: Game,
+    script: impl Fn() -> Vec<Step>,
+) -> Outcome {
     let movies = live_movies(&[kind]);
     let mut outcome = Outcome {
         frames: 0,
@@ -128,7 +217,8 @@ pub fn against_panels(
             let old = panels.stage.render().unwrap();
             let new = screen.stage.render().unwrap();
             assert_eq!(new.dimensions(), old.dimensions(), "{at}");
-            let (a, b) = (pixels(&old, region), pixels(&new, region));
+            let regions = regions(new.dimensions());
+            let (a, b) = (pixels(&old, &regions), pixels(&new, &regions));
             if a != b {
                 shot(&format!("{kind:?}-{}-{i}-panels", size.0), &old);
                 shot(&format!("{kind:?}-{}-{i}-screen", size.0), &new);

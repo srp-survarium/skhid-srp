@@ -3,6 +3,7 @@
 //! container of its art and nothing else.
 #![forbid(unsafe_code)]
 
+pub(crate) mod hud;
 pub(crate) mod main_menu;
 pub(crate) mod player_icons;
 pub(crate) mod replay_player;

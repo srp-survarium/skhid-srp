@@ -243,6 +243,7 @@ impl View {
             viewport: Cell::new(viewport),
             stage,
             root,
+            art_space: Cell::new(root),
             callbacks,
             timers: RefCell::default(),
             broadcasts: Default::default(),
@@ -304,14 +305,17 @@ impl View {
                     height,
                     scale_factor: 1.,
                 });
-            self.notify(self.stage, "resize", false)?;
+            match self.screen(|screen, scene| screen.resize(scene)) {
+                Some(resized) => resized?,
+                None => self.notify(self.stage, "resize", false)?,
+            }
             self.read_scale()?;
         }
         Ok(())
     }
 
     fn read_scale(&self) -> crate::Result<()> {
-        let scale = self.number(self.get(Object(self.root), "scaleX")?);
+        let scale = self.number(self.get(Object(self.art_space.get()), "scaleX")?);
         Raster::set_scale(&mut *self.renderer.borrow_mut(), scale)
     }
 

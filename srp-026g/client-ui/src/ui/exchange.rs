@@ -326,6 +326,10 @@ impl View {
         use crate::Error;
         let screen = self.screen(|screen, scene| match &request {
             Request::Invoke(path, payload) => screen.call(scene, path.0, payload.values()),
+            Request::Set(path, payload) => match payload.values() {
+                [value] => screen.set(scene, path.0, value).map(|()| Value::Undefined),
+                _ => Err(Fault::Argument),
+            },
             _ => Err(Fault::Target),
         });
         screen

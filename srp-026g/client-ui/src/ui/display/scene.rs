@@ -5,6 +5,11 @@
 use super::*;
 use swf::{Fixed8, Fixed16, GlowFilterFlags};
 
+mod art_space;
+mod measure;
+mod order;
+mod playback;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Item(Id);
 
@@ -124,6 +129,9 @@ pub struct NodeView {
     pub x: f64,
     pub y: f64,
     pub scale: f64,
+    /// Its size in its parent's space, hidden children counted.
+    pub width: f64,
+    pub height: f64,
     pub alpha: f64,
     /// A clip's frame, from 0.
     pub frame: Option<usize>,
@@ -342,6 +350,7 @@ impl View {
             node = Item(scene.named(node, name).next()?);
         }
         let id = node.0;
+        let (width, height) = scene.size(node);
         let fonts = &self.art.fonts;
         self.visual(id, |d| {
             let (x, y) = d.field_origin(fonts);
@@ -351,6 +360,8 @@ impl View {
                 x: (m.tx + x).to_pixels(),
                 y: (m.ty + y).to_pixels(),
                 scale: d.pose.scale().0,
+                width,
+                height,
                 alpha: d.color.a_multiply.to_f64(),
                 frame: match &d.visual {
                     Visual::Clip(clip) => Some(clip.frame),
