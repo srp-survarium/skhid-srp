@@ -359,6 +359,8 @@ def turning(rng):
 CHANGES = {
     # still going backwards where a pending turn was put a little behind it, with a mark between the two
     "overtaken": (-1.0, 1.0, 0.1),
+    # it starts backwards where its clip ends and its interval goes on
+    "seam": (-1.0, 1.0, 0.1),
     # nought now, backwards, and nought again at the very end of a step, before it goes on forwards
     "touches": ((0.0, -1.0, single(2 * single(10 * single(0.001)))), 0.5, single(2 * single(10 * single(0.001)))),
     # nought now, and backwards or forwards before it turns
@@ -376,7 +378,7 @@ def edge(rng, mode=None):
     cut, length, seconds = 0., clip.length, 0.
     speed, since = 1., now
     what = {"pivot": 1, "stale": 1, "release": 1, "turn": 0x40, "back": 0x10, "hold": 0x10, "wrap": 0x04, "zero": 0x01,
-            "late": 0x01, "origin": 0x0C, "replace": 0x08, "reverse": 0x01, "instant": 0x81}.get(mode, 0x40)
+            "late": 0x01, "origin": 0x0C, "replace": 0x08, "reverse": 0x01, "instant": 0x81, "seam": 1}.get(mode, 0x40)
     if mode == "reverse":
         cut = single(0.86310428)
         seconds = length = single(clip.length - cut)
@@ -392,6 +394,8 @@ def edge(rng, mode=None):
     elif mode == "late":
         since += 13
         speed, seconds = 1.5, 0.2
+    elif mode == "seam":
+        cut = seconds = single(clip.length / 2)
     elif mode in CHANGES:
         seconds = 0.503
     foreseen = 0.498 if mode == "overtaken" else seconds
@@ -669,7 +673,7 @@ def ordering(rng):
 
 
 CHECK = Playback(
-    kinds=((goes_on, 0.48), (turning, 0.10), (player, 0.16), (edge, 0.04), (ordering, 0.06), (callbacks, 0.08), (interrupted, 0.08)),
+    kinds=((goes_on, 0.45), (turning, 0.10), (player, 0.16), (edge, 0.07), (ordering, 0.06), (callbacks, 0.08), (interrupted, 0.08)),
     # Destroyed operands have their base-class vtable. During removal
     # the stock player unlinks in mix order, Rust in one time-order pass.
     # A pointer left at +38h in a dead node is no longer a list link.
@@ -695,7 +699,11 @@ CHECK = Playback(
         0x39FB15, 0x39FB19, 0x39FB23, 0x39FB27, 0x39FB2B, 0x39FB4A, 0x39FB4E, 0x39FB58, 0x39FB5C, 0x39FB63, 0x39FB67, 0x39FB77,
         0x39FB7E, 0x39FB82, 0x39FB89, 0x39FB8D, 0x39FB97, 0x39FB9B, 0x39FBAB, 0x39FBB2, 0x39FBBC, 0x39FBC0, 0x39FBCA, 0x39FBCE,
         0x39FBD8, 0x39FBDC, 0x39FBE3, 0x39FBE7, 0x39FBEB, 0x39FBEF, 0x39FBFF, 0x39FC03, 0x39FC37, 0x39FC3C, 0x39FC48, 0x39FC4D,
-        0x39FC54, 0x39FC63)),
+        0x39FC54, 0x39FC63,
+        # the search is only ever asked on with (0, FFh): whatever comes next, and no mark of this very moment again
+        0x3B43A9, 0x3B4675, 0x3B4BEA, 0x3B4BFE,
+        # since when the first speed counts, which only a calculator that takes changes out of a lexeme reads (0x3B1304)
+        0x3B6CE5)),
     endless=True,
     # Silence the engine log at the end of skip_time_if_needed.
     both=((0x111860, b"\x31\xC0\xC3"),),
