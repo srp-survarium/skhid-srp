@@ -355,7 +355,7 @@ fn after<L: Lexeme>(lexeme: L, last: Event) -> Option<Event> {
         return None;
     }
     let look = |looks| search(lexeme, last, looks);
-    look(Looks::Ahead).or_else(|Endless| look(Looks::Along)).unwrap_or_else(|Endless| None)
+    look(Looks::Ahead).or_else(|Endless| look(Looks::Along)).unwrap_or(None)
 }
 
 fn search<L: Lexeme>(lexeme: L, last: Event, looks: Looks) -> Result<Option<Event>, Endless> {
