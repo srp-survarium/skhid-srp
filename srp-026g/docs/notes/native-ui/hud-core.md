@@ -696,9 +696,9 @@ What they do not have yet and these parts need:
 
 Since HC1 and HC2 the screen exists beside the panels
 (`client-ui/src/native/hud.rs`, `Program::InWork`): players see the panels, a
-test opens both. It parses every call of this note, draws the corner shades and
-the fps line, and has a place for every part. `hud/unwritten.rs` lists what is
-missing.
+test opens both. It parses every call of this note, draws the corner shades, the
+fps line and the two maps, and has a place for every part. `hud/unwritten.rs`
+lists what is missing.
 
 - **Its file** is there with its messages: `hud/<part>.rs` (`player`, `weapon`,
   `crosshair`, `effects`, `quick_slots`, `maps`, `tab_list`, `row_menu`,
@@ -859,14 +859,28 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
    the order; `is_artefact` is a number; a cell's glow plays only for the same
    item; the grey icon stays in some states after the cooldown for the ids
    named in `QuickItemRenderer.as` 385.
-6. **HC6, the maps.** 1,600 / 900. One map type, corner or Tab, with a typed
-   list of marks that HM5 adds to. Map pictures and frames as one table.
-   Depends on HC2, a bitmap's box. Compare: three maps, the corner map at its
-   three places, turning, players of all kinds with and without names, a held
-   map; region 40, 0, 280, 1080 and the Tab map inside 280, 90, 1360, 800.
-   Could go wrong: the turn is cut to whole degrees; an object is placed
-   before and after the edge rule; a picture's part that is not black must be
-   found once, not each frame; the picture must be shared by the two maps.
+6. **HC6, the maps.** Written: `hud/maps.rs` with `ground` (metres, pixels, the
+   table of pictures and frames), `map` (one map, corner or Tab), `player` (the
+   dots and names) and `crowd` (what stands on a map by the game's last list).
+   Planned as 1,600 / 900. Proof
+   ([hud_map.rs](../../../client-ui/tests/hud_map.rs), 2026-12-29): 1,229 frames
+   equal to the panels' byte for byte, over the whole screen but the boxes of
+   the feed, the chat, the prompt and the Tab list's two columns, at 1280 x 720,
+   1920 x 1080 and 2560 x 1080: a match on the corner map, still and turning
+   once round, at its three places, with names, under the hide key; the Tab map
+   let go by and caught up, names by the setting and by Alt, the view going over
+   to a teammate, eight resizes; a match joined late, a reset with everything
+   open and the next match in the other team. Every map's picture in its frame
+   at 1920 x 1080. Six breaks were each caught: an object past the edge, dots
+   that turn with the ground, a map that does not catch up, objects left by a
+   match, one map a metre off, an enemy's name in white. Not proven: anything in
+   a game.
+   For HM5: a mode's own list is one more `Crowd` in `Map`, settled beside the
+   objects (`Pixel::kept_inside` is the edge rule). Who has a dot, and as what,
+   is `Seen::dots` and `Dot::of` alone: Faction Wars filters there. A ring or a
+   red mark goes into an `Icon`'s node, and the name stands over it when it is
+   written anew (`Scene::area_beside`). The own player has no icon: their ring
+   goes on `Map::arrow`. For HC7: `tab_list::Art::teams`.
 7. **HC7, the Tab list.** 1,350 / 800. Rows, order, squads, names only, the
    team names, the pointer on a row. HM6 adds the rankings. Depends on HC2,
    HC6 (its map), the fixed list, cut text. Compare: twenty players,
