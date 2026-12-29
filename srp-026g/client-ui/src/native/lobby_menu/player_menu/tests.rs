@@ -3,10 +3,12 @@
 //! `SquadListRender.as`, `TournamentWindow.as` and `VictoryScreen.as`, by the
 //! keys of its texts.
 use super::super::friends::message::Message as FriendsMessage;
+use super::super::friends::state::Event as ToFriends;
 use super::super::player_info::action::Action as Kits;
 use super::super::players::message::Place;
 use super::super::rooms::event::{Event, Loadouts, Lobby};
 use super::super::rooms::terms::TeamSize;
+use super::super::squad::state::tests::squad;
 use super::super::wire::tests::object;
 use super::*;
 use crate::Value;
@@ -32,8 +34,10 @@ fn friend(name: &str, account: u32, presence: Presence) -> Friend {
 /// Ally and Muted are friends. Muted is hidden in the chat, Masked shown as
 /// "<muted>".
 struct Lists {
-    friends: Vec<Friend>,
+    friends: FriendsList,
     ignored: Vec<Ignored>,
+    alone: OwnSquad,
+    leading: OwnSquad,
 }
 
 impl Lists {
@@ -45,12 +49,18 @@ impl Lists {
         else {
             panic!()
         };
+        let list = vec![
+            friend("Ally", 5, Presence::Lobby),
+            friend("Muted", 6, Presence::Match),
+        ];
+        let mut friends = FriendsList::new();
+        friends.apply(ToFriends::Told(FriendsMessage::Friends(list)));
+        friends.apply(ToFriends::Told(FriendsMessage::Ignored(ignored.clone())));
         Self {
-            friends: vec![
-                friend("Ally", 5, Presence::Lobby),
-                friend("Muted", 6, Presence::Match),
-            ],
+            friends,
             ignored,
+            alone: squad(None),
+            leading: squad(Some(Lead::Mine)),
         }
     }
 
@@ -59,8 +69,7 @@ impl Lists {
         Standing {
             me: "Me",
             friends: &self.friends,
-            ignored: &self.ignored,
-            squad: Some(Lead::Mine),
+            squad: &self.leading,
             clan: ClanInvites::NotAllowed,
         }
     }
@@ -68,7 +77,7 @@ impl Lists {
     /// Both can be asked.
     fn open(&self) -> Standing<'_> {
         Standing {
-            squad: None,
+            squad: &self.alone,
             clan: ClanInvites::Allowed,
             ..self.plain()
         }
@@ -151,11 +160,6 @@ fn each_place_has_the_entries_of_the_old_movie() {
             &[TALK, REMOVE, IGNORE, CLAIM, SQUAD, CLAN],
         ),
         (
-            ally(Presence::Away),
-            open,
-            &[REMOVE, IGNORE, CLAIM, SQUAD, CLAN],
-        ),
-        (
             ally(Presence::Offline),
             open,
             &[REMOVE, IGNORE, CLAIM, CLAN],
@@ -166,7 +170,8 @@ fn each_place_has_the_entries_of_the_old_movie() {
         (asking(), plain, &[TALK]),
         (found("New", 9), open, &[ADD, IGNORE, SQUAD, CLAN]),
         (found("New", 9), plain, &[ADD, IGNORE]),
-        (found("Ally", 5), open, &[IGNORE, SQUAD, CLAN]),
+        // Named as a friend is: they are told apart by the name alone.
+        (found("Ally", 9), open, &[IGNORE, SQUAD, CLAN]),
         (found("Masked", 7), open, &[ADD, SQUAD, CLAN]),
         (
             Who::Ignored(lists.ignored[0].clone()),
@@ -274,16 +279,16 @@ fn a_squad_or_a_clan_is_offered_by_what_the_player_is() {
         let entries = entries(&ally, &standing);
         [SQUAD, CLAN].map(|text| texts(&entries).contains(&text))
     };
-    for (squad, offers) in [
+    for (lead, offers) in [
         (None, true),
         (Some(Lead::Mine), false),
         (Some(Lead::Anothers), false),
     ] {
         let standing = Standing {
-            squad,
+            squad: &squad(lead),
             ..lists.open()
         };
-        assert_eq!(offered(standing), [offers, true], "{squad:?}");
+        assert_eq!(offered(standing), [offers, true], "{lead:?}");
     }
     let rights = |invite| {
         Some(Rights {
@@ -545,11 +550,9 @@ fn a_room_is_offered_to_who_may_play_in_a_friends_menu_alone() {
     ] {
         assert_eq!(grown(&ally, loadouts), 0);
     }
-    // A friend in no room, and one among those found.
+    // A friend in no room.
     let muted = Who::Friend(friend("Muted", 6, Presence::Match));
     assert_eq!(grown(&muted, Loadouts::Ready), 0);
-    let found = Who::Found(player("Ally", 5));
-    assert_eq!(grown(&found, Loadouts::Ready), 1);
     for who in [
         Who::Found(player("New", 9)),
         asking(),

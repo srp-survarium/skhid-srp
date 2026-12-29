@@ -5,12 +5,26 @@ use super::super::wire::{Fields, one, rows, some_text, uint};
 use crate::Value;
 use ui_model::{Fault, Reply};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// Where a friend's game is, in the order of the list. The room they are in
+/// is no part of it: one in a match is in its room too. Our server tells
+/// that to the menu that asks (`rooms::list::FriendRoom`).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub(crate) enum Presence {
     Lobby,
+    /// Or at the shooting range.
     Match,
     Offline,
-    Away,
+}
+
+impl Presence {
+    /// The key of its text.
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Lobby => "friend_state_lobby",
+            Self::Match => "friend_state_game",
+            Self::Offline => "friend_state_offline",
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -76,7 +90,7 @@ pub(crate) struct Ignored {
     pub name: String,
 }
 
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Message {
     Friends(Vec<Friend>),
     Ignored(Vec<Ignored>),
@@ -93,7 +107,6 @@ impl Message {
                         0 => Presence::Lobby,
                         1 => Presence::Match,
                         2 => Presence::Offline,
-                        3 => Presence::Away,
                         _ => return Err(Fault::Argument),
                     },
                 })
@@ -136,7 +149,7 @@ mod tests {
         assert_eq!(friends[0].player.tag.as_deref(), Some("VG"));
         // The icon it sends as well is always 3.
         assert!(parse(&with(&friend, "icon", Some(3u32.into()))).is_ok());
-        assert!(parse(&with(&friend, "status", Some(4u32.into()))).is_err());
+        assert!(parse(&with(&friend, "status", Some(3u32.into()))).is_err());
         let found = with(&with(&friend, "status", None), "abbr", Some("".into()));
         let Ok(Message::Found(found)) =
             Message::parse("fill_players_search", &[Value::List(vec![found])])

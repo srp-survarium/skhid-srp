@@ -60,15 +60,15 @@ accept and ignore it.
 
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
-| `root.set_friends_list` | Array of `{id: uint, abbr, name, icon: int, status: uint}` | 0x28B8AB, at `A3 07` and `A3 09` | The list, the online count on the bottom button, the status dots of private talks, every "is a friend" question |
+| `root.set_friends_list` | Array of `{id: uint, abbr, name, icon: int, status: uint}`; status 0 lobby, 1 match or range, 2 offline: our server has no other | 0x28B8AB, at `A3 07` and `A3 09` | The list, the online count on the bottom button, the status dots of private talks, every "is a friend" question |
 | `root.set_ignored_list` | Array of `{id: uint, name, icon: int}` | 0x28BB89, `A3 08` | The ignored list. Bit 31 of `id` marks "muted, shown as a placeholder" |
 | `root.fill_players_search` | Array of `{id: uint, name, abbr}` | 0x28BE82, `A3 06` | The result of the last search, for whichever search box asked |
 | `root.add_important_message` | see below | 0x2264AC, 0x226777, 0x226B0E, 0x226D1E, 0x2270B9, 0x2767C3 | A friend request, an invite, or a notification |
-| `root.remove_important_message` | uint id | 0x28C616, inside the answer to it | Takes the request or invite away |
-| `root.set_squad_player` | uint index, String name, uint id, Bool ready | 0x227C50 | A place of the squad. The movie's 5th and 6th parameters are never sent |
-| `root.set_squad_player_type` | uint index, uint type, uint weapon item id | 0x222530, 0x22313B | The member's level arrow and gun picture |
-| `root.remove_squad_player` | uint index, 0 to 2 | 0x2278FE, 0x22794F, 0x2779A0 | Empties a place. Sent three times before each refill |
-| `root.set_squad_commander_mode` | Bool | 0x227A03, 0x221BF6 | Who may invite and, for rooms, who may choose |
+| `root.remove_important_message` | uint id | 0x28C616, the first thing an answer to it does | Takes the request or invite away. An answer to one that is gone does nothing more |
+| `root.set_squad_player` | uint index, String name, uint id, Bool ready | 0x227C50 | A place of the squad, the leader's 0. The movie's 5th and 6th parameters are never sent |
+| `root.set_squad_player_type` | uint index, uint type, uint weapon item id | 0x222530, 0x22313B | A member's level arrow and gun picture. The index is not the place: 0 is the player's own, sent only while it leads (0x2223CC), 1 its mate's, 2 that of a mate who left before the answer |
+| `root.remove_squad_player` | uint index, 0 to 2 | 0x2278FE, 0x22794F, 0x2279A0 | Empties a place. Sent three times before each refill |
+| `root.set_squad_commander_mode` | Bool | 0x227A03, 0x221BF6 | Who may invite and, for rooms, who may choose. In a refill between the empty places and the members; `true` too without a squad |
 | `root.show_squad` | Bool | 0x22780C | Nothing: the function is empty |
 | `root.show_friends_toggle` | none | 0x26CD67, the friends key (F) | Opens or closes the friends list, unless a box or a typing item list is up |
 
@@ -462,7 +462,6 @@ written once (SO8, `src/native/lobby_menu/player_menu.rs`).
 | Who | Entries, in order |
 | --- | --- |
 | Friend, in the lobby or a match | Message, remove, ignore (if not), claim (4), squad, clan, room |
-| Friend, away (the server never says it) | Remove, ignore (if not), claim, squad, clan, room |
 | Friend, offline | Remove, ignore (if not), claim, clan, room |
 | Friend request | Message, clan |
 | Found player | Add (if none), ignore (if not), squad, clan; a friend: room |
@@ -479,7 +478,7 @@ no menu opens. Squad is offered to who is in none: a squad has two places
 founder or a member with the right. `ClanWindow.isInClan` always answers no,
 so members are offered it too. Players are looked up by name. The friends list
 puts the friend's own row, and so its menu, in place of the first friend found
-(`FriendsMenu.as` 330-376); any other friend found has the found player's.
+(`FriendsMenu.as` 330-376); the screen does so for each.
 
 The room is asked for as the menu opens and comes to its end, if the kits can
 play. A friend's row stays lit while its menu is open.
@@ -802,10 +801,9 @@ How the picture's packages plug in:
 `player_menu.rs` beside it is the menu of a right click on a player (SO8):
 
 - `entries(&Who, &Standing) -> Vec<Entry>`. `Who` is whom it is on, with what the
-  place clicked knows. `Standing` is what the lobby knows: the own name, the
-  friends, the ignored, the squad and the right to ask into a clan. These parts
-  have no state yet, so it is a view whoever holds them makes; the same for
-  every place.
+  place clicked knows. `Standing` is what the lobby knows, the same for every
+  place: the own name, the states `Friends` and `Squad` themselves, and the right
+  to ask into a clan, whose part has no state yet.
 - `chosen(Choice) -> Chosen`: a call of the game, or for the shell a player's
   information or a friend's room (the rooms' `Input::JoinFriend`). A `Choice`
   holds whom it is about. An `Entry` that opens a list (claims, compliments) is
@@ -814,9 +812,37 @@ How the picture's packages plug in:
   `asks`, and their `Action::Friends` to the menu open then (`told`). That finds
   its own friend in the answer, so no room of another gets into it.
 
-Of chat, friends, squad, clans, players and boxes there is what passes between
-them and the game (`<part>/message.rs` and `<part>/action.rs`, package `F-S1`),
-and no state. `model/src/lib.rs` has nothing else for these parts.
+`friends/state.rs`, `squad/state.rs` and `invitations/state.rs` are the friends
+list, the squad and what others ask (SO11, SO13), each one `apply(Event) ->
+Vec<Action>` with the lobby's own `Action`:
+
+- `Friends` holds the two lists the server sends, the window's switches and its
+  search. `rows(requests)` is what the window lists, with the headings, and
+  `Row::who()` whom a right click is on. `online()` is the number on the bottom
+  bar's button; `named` and `muted` look a player up by the name, for the chat,
+  the ranking and the rooms.
+- `Invitations` holds the friend requests and the invites: they share one space of
+  ids and one way to answer. The friends window and the bottom bar take
+  `requests()`, the strip `invites()`. `may_accept` is whether the box's button is
+  lit.
+- `Squad` is none or a pair. `members()` is the panel's two rows, `None` its one
+  free place; `who(seat)` a right click; `in_rooms()` what the rooms are told
+  (`Lobby::Squad`). The calls of a menu or a search go through `Event::Ask`, which
+  drops what the squad no longer allows.
+- What the player does to a friend, an ignored one or a member is the menu's
+  `Choice`. It changes nothing here until the server's next list or squad.
+- An answer to a search does not say whose it is. The shell gives it to the part
+  whose `Search` went last, and to nobody else: `Friends` takes one only while it
+  has asked.
+- No invitation runs out, in the game or in our server, and of one the player
+  sent nothing comes back but the longer list or the squad. So neither is a state.
+- The room a friend is in is no status: one in a match is in its room too, the
+  server tells it only when asked, and not of the player's own room. The menu that
+  asks keeps it.
+
+Of chat, clans, players and boxes there is what passes between them and the game
+(`<part>/message.rs` and `<part>/action.rs`, package `F-S1`), and no state.
+`model/src/lib.rs` has nothing else for these parts.
 
 ## Tests that exist
 
@@ -845,6 +871,9 @@ Other scripts and data:
   panels are an older server's (a list row of 12 fields, a map of 7, a state
   without its last match): the screen refuses them, so the scripts need today's
   rows before they run on both.
+- `src/native/lobby_menu`, `friends`, `squad` and `invitations`: 11 tests of their
+  states and 4 of their parsers. The squad is told by the game's own order of
+  calls.
 - `scripts/rooms-start/server_rows.tsv`: 93 rows the server really writes
   (pool, form, state in and out of a room with codes 0 and 18 to 22, list, a
   create). A test of the `survarium` crate holds it to the writers.
@@ -869,9 +898,9 @@ Each package ends with its script equal to the panels in its region.
 | SO8 | A player's menu. State done: one function from who and state to entries, and the calls out. Open: its look, and the control it is shown in (`F-P10`) | context menu | 900 | 600 |
 | SO9 | Chat: lines, styles, names, one window | text area, text input, SO8 | 1,900 | 1,300 |
 | SO10 | Chat: tabs, focus, order, the room's tab | SO9, tab bar | 1,400 | 900 |
-| SO11 | Friends | list, SO8, SO12 | 1,300 | 800 |
+| SO11 | Friends. State done. Open: the window and its list | list, SO8, SO12 | 1,300 | 800 |
 | SO12 | Player search box, and who asked last | list, text input | 400 | 350 |
-| SO13 | Squad and invites | SO7, SO8, SO12 | 900 | 700 |
+| SO13 | Squad and invites. State done. Open: the panel, the strip and the box | SO7, SO8, SO12 | 900 | 700 |
 | SO14 | Players page | SO2, SO8, list, tab bar, weapon icons | 700 | 550 |
 | SO15 | A player's information | SO7, the paper doll and skill tree of the kit and character lanes | 600 | 400 |
 | SO16 | Clan: founding | SO12, stepper, list | 900 | 600 |
@@ -936,14 +965,40 @@ How to compare, and what can go wrong:
 - **SO10.** Press and click on tabs with a window hidden, covered, on top;
   `next_tab` at both ends; more tabs than fit. "Covered" depends on every other
   part's picture, so the comparison is final only with the whole lobby.
-- **SO11.** Lists with every status, 30 friends, a request, filter, ignored,
-  typing. A friends push replaces a shown search result today. Typing while
-  "ignored" is on filters the friends. Decide both.
+- **SO11.** State done, by unit tests alone. Decided: players found stay until the
+  search ends, and a text narrows whatever is listed. A row of a found or an
+  ignored player has the grey dot. Owed: the comparison, once the window is drawn,
+  as `tests/lobby_friends.rs`:
+  - `set_friends_list` with the statuses 0, 1 and 2, tags and none, names in
+    capitals, small letters and Cyrillic, then 30 friends, wheel and drag; the
+    same list again with one status changed, scrolled to the middle.
+  - Two requests (`add_important_message` type 0), one accepted, one declined,
+    each followed by `remove_important_message`; the numbers on the bottom bar.
+  - `set_ignored_list` with one hidden and one masked; both switches, there and
+    back, without a text.
+  - A text that some friends and every request match; 2 letters and Enter;
+    3 and Enter, the answer with a stranger and one friend, the cross.
+  - F, the bar's button and the cross of the window.
+  - Not in it: the three rows of the Differences.
 - **SO12.** One `find_players`, then the answer. Keep who asked with the ask:
   "Send message" from a row changes the receiver today.
-- **SO13.** Three `remove_squad_player`, then 0 to 2 `set_squad_player`, types
-  before and after the names; the slide; 1 to 12 invites. The type and gun are
-  kept by place while the member changes.
+- **SO13.** State done, by unit tests alone, with the game's calls in the order of
+  0x2277C0. The movie looked once, as the box of an invite opened, whether it can
+  be accepted; `may_accept` answers at any time. The strip drew a clan's invite
+  with the squad's icon from its second drawing on. Owed: the comparison, once the
+  panel is drawn, as `tests/lobby_squad.rs`:
+  - No squad: three `remove_squad_player`, `set_squad_commander_mode(true)`. A
+    press on the free place opens the search and closes it.
+  - The same with two `set_squad_player`, as leader: the mate not ready, then
+    ready; `set_squad_player_type` 0 and 1 before and after a refill, with a gun
+    and without; the squad ended.
+  - As soldier (`false`), with no `set_squad_player_type` in the script so far.
+  - Each member's menu, as leader and as soldier.
+  - The slide, both ways, with its sound.
+  - 1 to 12 invites of the three kinds; a box opened from the strip, put away,
+    opened again, accepted and declined, each followed by
+    `remove_important_message`; a squad's box with a squad there already.
+  - Not in it: the two rows of the Differences.
 - **SO14.** Open, page answers, "my place" with 30, 100 and 5,000 players, scroll.
   An answer shorter than the ask shifts later rows today. Icons come from a sheet
   another lane owns.

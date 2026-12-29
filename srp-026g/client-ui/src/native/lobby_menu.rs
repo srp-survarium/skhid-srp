@@ -1,6 +1,7 @@
-//! The lobby. Written are the whole of what passes between it and the game,
-//! the data its parts share, and the state of `rooms` and `skills`. No part
-//! has a picture yet, and players see the converted panels until all have.
+//! The lobby. Written are the whole of what passes between it and the game
+//! and the data its parts share. A part that has its state, without a
+//! picture, has it in `<part>/state.rs`. No part has a picture yet, and
+//! players see the converted panels until all have.
 //!
 //! - `message.rs` takes a call in to the part it is for, whose own
 //!   `<part>/message.rs` reads it.

@@ -11,21 +11,17 @@ use super::clan::action::{Action as Clan, Line, Team};
 use super::clan::message::{Rights, Role, Standing as ClanStanding};
 use super::friends::action::{Action as Friends, Opinion};
 use super::friends::message::{Friend, Ignored, IgnoredId, Muted, Player, Presence};
+use super::friends::state::Friends as FriendsList;
 use super::ids::AccountId;
 use super::rooms::event::{Input, Who as Listed};
 use super::rooms::list::FriendRoom;
 use super::rooms::state::Rooms;
 use super::squad::action::Action as Squad;
+use super::squad::message::Lead;
+use super::squad::state::Squad as OwnSquad;
 
 #[cfg(test)]
 mod tests;
-
-/// Who leads the squad, or the clan's team.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Lead {
-    Mine,
-    Anothers,
-}
 
 /// The tab a line of the chat was clicked in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -92,36 +88,23 @@ impl ClanInvites {
     }
 }
 
-/// What the lobby knows as a menu opens. The friends', the squad's and the
-/// clan's parts have no state yet: whoever holds these makes this of them.
+/// What the lobby knows as a menu opens: the states of its parts. Players
+/// are looked up in them by the name, all that most places know, as the old
+/// movie did. The clan's part has no state yet: whoever holds its calls
+/// makes `clan` of them.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Standing<'a> {
     /// The player's own name.
     pub me: &'a str,
-    pub friends: &'a [Friend],
-    pub ignored: &'a [Ignored],
-    /// `None` in no squad. One of two has no place left for a third.
-    pub squad: Option<Lead>,
+    pub friends: &'a FriendsList,
+    pub squad: &'a OwnSquad,
     pub clan: ClanInvites,
 }
 
 impl Standing<'_> {
-    /// By the name, all that most places know, as the old movie did.
-    fn friend(&self, name: &str) -> Option<AccountId> {
-        let mut friends = self.friends.iter().map(|friend| &friend.player);
-        friends
-            .find(|player| player.name == name)
-            .map(|player| player.account)
-    }
-
-    fn muted(&self, name: &str) -> Option<Muted> {
-        let ignored = self.ignored.iter().find(|ignored| ignored.name == name)?;
-        Some(ignored.id.muted())
-    }
-
     fn squad_invite(&self, name: &str) -> Option<Entry> {
-        let alone = self.squad.is_none();
-        alone.then(|| Choice::InviteToSquad(name.to_owned()).into())
+        let may = self.squad.may_invite();
+        may.then(|| Choice::InviteToSquad(name.to_owned()).into())
     }
 
     fn clan_invite(&self, name: &str) -> Option<Entry> {
@@ -312,23 +295,21 @@ pub(crate) fn entries(who: &Who, standing: &Standing<'_>) -> Vec<Entry> {
     match who {
         Who::Friend(Friend { player, presence }) => {
             let Player { account, name, .. } = player;
-            let reads = matches!(presence, Presence::Lobby | Presence::Match);
-            let ignored = standing.muted(name).is_some();
+            let is_there = *presence != Presence::Offline;
+            let ignored = standing.friends.muted(name).is_some();
             present([
-                reads.then(|| talk(name)),
+                is_there.then(|| talk(name)),
                 Some(Choice::RemoveFriend(*account).into()),
                 (!ignored).then(|| Choice::Ignore(Handle::Account(*account)).into()),
                 Some(Entry::claims(name)),
-                standing
-                    .squad_invite(name)
-                    .filter(|_| *presence != Presence::Offline),
+                standing.squad_invite(name).filter(|_| is_there),
                 standing.clan_invite(name),
             ])
         }
         Who::Asking { sender } => present([Some(talk(sender)), standing.clan_invite(sender)]),
         Who::Found(Player { account, name, .. }) => {
-            let known = standing.friend(name).is_some();
-            let ignored = standing.muted(name).is_some();
+            let known = standing.friends.named(name).is_some();
+            let ignored = standing.friends.muted(name).is_some();
             present([
                 (!known).then(|| Choice::AddFriend(Handle::Account(*account)).into()),
                 (!ignored).then(|| Choice::Ignore(Handle::Account(*account)).into()),
@@ -339,7 +320,7 @@ pub(crate) fn entries(who: &Who, standing: &Standing<'_>) -> Vec<Entry> {
         Who::Ignored(ignored) => vec![Choice::StopIgnoring(ignored.id).into()],
         Who::Speaker { name, .. } | Who::Reported { name } if name == standing.me => vec![],
         Who::Speaker { name, heard } => {
-            let known = standing.friend(name).is_some();
+            let known = standing.friends.named(name).is_some();
             present([
                 (!known).then(|| Choice::AddFriend(Handle::Name(name.clone())).into()),
                 Some(Choice::Ignore(Handle::Name(name.clone())).into()),
@@ -359,11 +340,11 @@ pub(crate) fn entries(who: &Who, standing: &Standing<'_>) -> Vec<Entry> {
         }
         Who::Listed(listed) => {
             let name = &listed.name;
-            let friendship = match standing.friend(name) {
-                Some(account) => Choice::RemoveFriend(account),
+            let friendship = match standing.friends.named(name) {
+                Some(friend) => Choice::RemoveFriend(friend.player.account),
                 None => Choice::AddFriend(Handle::Name(name.clone())),
             };
-            let now = standing.muted(name);
+            let now = standing.friends.muted(name);
             let mute = |how| {
                 let name = name.clone();
                 (how != now).then(|| Choice::Mute { name, how }.into())
@@ -426,7 +407,6 @@ impl Menu {
         let entries = entries(who, standing);
         let asked = match who {
             Who::Friend(friend) => Some(friend.player.account),
-            Who::Found(player) => standing.friend(&player.name).and(Some(player.account)),
             _ => None,
         };
         (!entries.is_empty()).then_some(Self { entries, asked })

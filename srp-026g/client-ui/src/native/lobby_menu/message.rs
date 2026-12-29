@@ -122,18 +122,14 @@ impl Message {
 
     /// What the game and the players tell, by its type.
     fn important(row: &Fields<'_>) -> Reply<Self> {
-        use invitations::message::{Invitation, Kind};
+        use invitations::message::{Group, Message as Invitation};
         use notifications::message::Message as Notification;
-        let invitation = |kind| {
-            Invitation::read(kind, row)
-                .map(invitations::message::Message::Received)
-                .map(Self::Invitations)
-        };
+        let invited = |group| Invitation::invited(group, row).map(Self::Invitations);
         match row.uint("type")? {
-            0 => invitation(Kind::Friend),
-            1 => invitation(Kind::Squad),
-            3 => invitation(Kind::Clan),
-            4 => invitation(Kind::ClanTeam),
+            0 => Invitation::asked(row).map(Self::Invitations),
+            1 => invited(Group::Squad),
+            3 => invited(Group::Clan),
+            4 => invited(Group::ClanTeam),
             2 => Notification::rank(row).map(Self::Notifications),
             6 => Notification::referral(row).map(Self::Notifications),
             8 => Notification::level(row).map(Self::Notifications),
