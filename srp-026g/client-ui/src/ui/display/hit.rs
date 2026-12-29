@@ -48,10 +48,11 @@ impl Test<'_> {
         } else {
             None
         };
-        let inside = self
-            .view
-            .measure(self.store, id)
-            .is_some_and(|r| r.contains(x, y));
+        let inside = node.scroll.is_some()
+            || self
+                .view
+                .measure(self.store, id)
+                .is_some_and(|r| r.contains(x, y));
         if !inside && area.is_none() {
             return Hit::Empty;
         }

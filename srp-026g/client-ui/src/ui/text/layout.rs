@@ -167,7 +167,7 @@ impl Layout {
                 + GUTTER
                 + match style.align {
                     TextAlign::Right => free,
-                    TextAlign::Center => free / 2.,
+                    TextAlign::Center => (geometry::grid(free) / 2).to_pixels(),
                     _ => 0.,
                 };
             line.y += offset_y;

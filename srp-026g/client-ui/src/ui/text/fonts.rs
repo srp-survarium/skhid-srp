@@ -261,8 +261,8 @@ impl Fonts {
                     * Matrix::create_box(
                         scale,
                         scale,
-                        Twips::from_pixels(origin.0),
-                        Twips::from_pixels(origin.1),
+                        geometry::grid(origin.0),
+                        geometry::grid(origin.1),
                     ),
                 color_transform: paint.transform.color_transform
                     * swf::ColorTransform::multiply_from(style.color),

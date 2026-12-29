@@ -225,7 +225,7 @@ impl View {
                 }
             }
             "width" | "height" => {
-                let n = self.number(value).max(0.);
+                let n = swf::Twips::from_pixels(self.number(value).max(0.)).to_pixels();
                 self.edit_field(id, |f| {
                     if key == "width" {
                         f.area.width = n;

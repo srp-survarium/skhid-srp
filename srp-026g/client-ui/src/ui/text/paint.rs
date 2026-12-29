@@ -29,16 +29,23 @@ impl Field {
         if self.content.len == 0 && !show_caret {
             return;
         }
-        // Skip a stencil for labels that fit, including a subpixel
-        // margin for the glyph overhang. Clipping is essential for edits.
-        let clip = layout.width > area.width - 2. || layout.height > area.height - 2.;
-        if clip {
+        // Ink can extend beyond the advance on either side. An editable
+        // field clips its horizontal gutters, including italic overhang.
+        let ink = area.expand(-layout::GUTTER, 0.);
+        let clip = rect(ink);
+        if ink.width > 0. {
             paint.list.push_mask();
-            paint.list.draw_rect(Color::WHITE, rect(area));
+            paint.list.draw_rect(Color::WHITE, clip);
             paint.list.activate_mask();
         }
         let sx = layout.scroll_x(self);
         let sy = layout.scroll_y(self);
+        // Keep the field, line and glyph origins separate. At fractional
+        // UI scales each transform rounds at the boundary to its parent.
+        let left = area.x + layout::GUTTER;
+        let upper = area.y + layout::GUTTER;
+        let field =
+            transform * Matrix::translate(geometry::grid(left - sx), geometry::grid(upper - sy));
         let selection = if matches!(caret, Caret::Unfocused) {
             0..0
         } else {
@@ -50,9 +57,14 @@ impl Field {
                 break;
             }
             let baseline = top + line.metrics.ascent;
+            paint.transform.matrix = field
+                * Matrix::translate(
+                    geometry::grid(line.x - left),
+                    geometry::grid(line.y + line.metrics.ascent - upper),
+                );
             for g in &layout.letters[line.letters.clone()] {
                 let x = line.x + g.x - sx;
-                if x + g.advance < area.x || x > area.right() {
+                if ink.width <= 0. || x + g.advance < area.x || x > area.right() {
                     continue;
                 }
                 let style = &self.content.spans[g.span].style;
@@ -68,7 +80,7 @@ impl Field {
                         .draw_rect(&tint * Color::from_rgb(0x356fa5, 224), rect(r));
                 }
                 if let Some(glyph) = g.glyph {
-                    fonts.draw(glyph, style, (x, baseline), &mut paint);
+                    fonts.draw(glyph, style, (g.x, 0.), &mut paint);
                 }
                 if style.underline {
                     paint.list.draw_rect(
@@ -83,17 +95,17 @@ impl Field {
                 }
             }
         }
+        if ink.width > 0. {
+            paint.list.deactivate_mask();
+            paint.list.draw_rect(Color::WHITE, clip);
+            paint.list.pop_mask();
+        }
         if show_caret {
             let mut r = layout.char_bounds(self, self.selection.caret);
             r.width = 1.;
             if let Some(r) = area.intersection(r) {
                 paint.list.draw_rect(&tint * self.style.color, rect(r));
             }
-        }
-        if clip {
-            paint.list.deactivate_mask();
-            paint.list.draw_rect(Color::WHITE, rect(area));
-            paint.list.pop_mask();
         }
     }
 }

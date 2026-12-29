@@ -9,7 +9,7 @@ use ruffle_render::{
     filters::Filter as Effect,
     transform::Transform,
 };
-use swf::{Color, Depth, Twips};
+use swf::{Color, Depth};
 
 struct Painter<'a> {
     view: &'a View,
@@ -47,22 +47,18 @@ fn rectangle(r: Rect) -> Matrix {
     geometry::translate(r.x, r.y) * Matrix::scale(r.width as f32, r.height as f32)
 }
 
-fn filter_area(mut rect: Rect, filters: &[Effect]) -> Rect {
-    for filter in filters {
-        let r = swf::Rectangle {
-            x_min: Twips::from_pixels(rect.x),
-            y_min: Twips::from_pixels(rect.y),
-            x_max: Twips::from_pixels(rect.right()),
-            y_max: Twips::from_pixels(rect.bottom()),
-        };
-        rect = Rect::from_swf(&filter.calculate_dest_rect(r));
-    }
-    let (x, y) = (rect.x.floor(), rect.y.floor());
+// A filter is evaluated relative to the original subpixel origin. Round
+// only its padding and allocation outwards, never the object's position.
+fn filter_area(bounds: Rect, filters: &[Effect]) -> Rect {
+    let source = Rect::size(bounds.width.ceil(), bounds.height.ceil()).twips();
+    let padded = filters.iter().fold(source, |r, f| f.calculate_dest_rect(r));
+    let x = padded.x_min.to_pixels().floor();
+    let y = padded.y_min.to_pixels().floor();
     Rect {
-        x,
-        y,
-        width: rect.right().ceil() - x,
-        height: rect.bottom().ceil() - y,
+        x: bounds.x + x,
+        y: bounds.y + y,
+        width: padded.x_max.to_pixels().ceil() - x,
+        height: padded.y_max.to_pixels().ceil() - y,
     }
 }
 
@@ -94,10 +90,6 @@ impl Painter<'_> {
         {
             return Ok(());
         }
-        let Some(bounds) = self.view.measure(self.store, id) else {
-            return Ok(());
-        };
-        let rect = bounds.transformed(transform.matrix);
         let mut group;
         let output = if node.blend == BlendMode::Normal {
             &mut *list
@@ -106,7 +98,11 @@ impl Painter<'_> {
             &mut group
         };
         if node.filters.is_empty() {
-            if rect.expand(1., 1.).intersection(visible).is_none() {
+            let Some(bounds) = self.view.measure(self.store, id) else {
+                return Ok(());
+            };
+            let rect = bounds.transformed(transform.matrix);
+            if node.scroll.is_none() && rect.expand(1., 1.).intersection(visible).is_none() {
                 return Ok(());
             }
             node.filtered.take();
@@ -121,10 +117,18 @@ impl Painter<'_> {
             if filters.iter().any(|f| !self.raster.is_filter_supported(f)) {
                 return Err(Error::Movie("unsupported display filter"));
             }
-            let expanded = filter_area(rect, &filters);
+            let Some(bounds) =
+                self.view
+                    .extent(self.store, id, transform.matrix, Extent::FilterSource)
+            else {
+                return Ok(());
+            };
+            let expanded = filter_area(Rect::from_swf(&bounds), &filters);
             let Some(area) = expanded.intersection(visible.expand(128., 128.)) else {
                 return Ok(());
             };
+            let origin = area.twips();
+            let area = Rect::from_swf(&origin);
             let size = (area.width.ceil() as u32, area.height.ceil() as u32);
             if filters.is_empty() {
                 node.filtered.take();
@@ -134,7 +138,7 @@ impl Painter<'_> {
             } else {
                 let mut commands = CommandList::new();
                 let inner = Transform {
-                    matrix: geometry::translate(-area.x, -area.y) * transform.matrix,
+                    matrix: Matrix::translate(-origin.x_min, -origin.y_min) * transform.matrix,
                     ..Default::default()
                 };
                 self.body(
@@ -150,7 +154,7 @@ impl Painter<'_> {
                     filters,
                 )?;
                 let position = Transform {
-                    matrix: geometry::translate(area.x, area.y),
+                    matrix: Matrix::translate(origin.x_min, origin.y_min),
                     color_transform: transform.color_transform,
                     ..Default::default()
                 };

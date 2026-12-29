@@ -3,28 +3,17 @@
 use super::*;
 use swf::{Fixed8, Twips};
 
-fn axes(m: Matrix) -> (f64, f64, f64) {
-    let x = m.a.hypot(m.b);
-    let y = m.c.hypot(m.d).copysign(m.determinant());
-    (x.into(), y.into(), m.b.atan2(m.a).into())
-}
-
-fn resize(m: &mut Matrix, horizontal: bool, value: f64) {
-    let (x, y, angle) = axes(*m);
-    if horizontal {
-        if x == 0. {
-            m.a = (angle.cos() * value) as f32;
-            m.b = (angle.sin() * value) as f32;
+impl Display {
+    // The text control reports the top-left of its field, which may have
+    // a signed inset relative to the symbol's registration point.
+    fn field_origin(&self, fonts: &text::Fonts) -> (Twips, Twips) {
+        if let Visual::Text(field) = &self.visual {
+            let r = field.bounds(fonts);
+            let (x, y) = self.pose.scale();
+            (Twips::from_pixels(x * r.x), Twips::from_pixels(y * r.y))
         } else {
-            m.a *= (value / x) as f32;
-            m.b *= (value / x) as f32;
+            (Twips::ZERO, Twips::ZERO)
         }
-    } else if y == 0. {
-        m.c = (-angle.sin() * value) as f32;
-        m.d = (angle.cos() * value) as f32;
-    } else {
-        m.c *= (value / y) as f32;
-        m.d *= (value / y) as f32;
     }
 }
 
@@ -72,13 +61,16 @@ impl View {
                     .unwrap_or_default(),
             ),
             "x" | "y" | "scaleX" | "scaleY" | "rotation" => {
-                let m = self.visual(id, |n| n.matrix).ok_or(Fault::Target)?;
+                let (pose, (x, y)) = self
+                    .visual(id, |n| (n.pose, n.field_origin(&self.art.fonts)))
+                    .ok_or(Fault::Target)?;
+                let m = pose.matrix();
                 Number(match key {
-                    "x" => m.tx.to_pixels(),
-                    "y" => m.ty.to_pixels(),
-                    "scaleX" => axes(m).0,
-                    "scaleY" => axes(m).1,
-                    _ => axes(m).2.to_degrees(),
+                    "x" => (m.tx + x).to_pixels(),
+                    "y" => (m.ty + y).to_pixels(),
+                    "scaleX" => pose.scale().0,
+                    "scaleY" => pose.scale().1,
+                    _ => pose.degrees(),
                 })
             }
             "width" | "height" => {
@@ -170,18 +162,15 @@ impl View {
                 let n = self.number(value);
                 if n.is_finite() {
                     self.update(id, |d| match key {
-                        "x" => d.matrix.tx = Twips::from_pixels(n),
-                        "y" => d.matrix.ty = Twips::from_pixels(n),
-                        "scaleX" | "scaleY" => resize(&mut d.matrix, key == "scaleX", n),
+                        "x" => d
+                            .pose
+                            .set_x(Twips::from_pixels(n) - d.field_origin(&self.art.fonts).0),
+                        "y" => d
+                            .pose
+                            .set_y(Twips::from_pixels(n) - d.field_origin(&self.art.fonts).1),
+                        "scaleX" | "scaleY" => d.pose.rescale(key == "scaleX", n),
                         "alpha" => d.color.a_multiply = Fixed8::from_f64(n.clamp(0., 1.)),
-                        _ => {
-                            let (sx, sy, _) = axes(d.matrix);
-                            let (sin, cos) = n.to_radians().sin_cos();
-                            d.matrix.a = (cos * sx) as f32;
-                            d.matrix.b = (sin * sx) as f32;
-                            d.matrix.c = (-sin * sy) as f32;
-                            d.matrix.d = (cos * sy) as f32;
-                        }
+                        _ => d.pose.rotate(n),
                     })?;
                 }
             }
@@ -190,17 +179,7 @@ impl View {
                 if n.is_finite()
                     && let Some(local) = self.bounds(id)
                 {
-                    self.update(id, |d| {
-                        let horizontal = key == "width";
-                        let extent = if horizontal {
-                            local.width
-                        } else {
-                            local.height
-                        };
-                        if extent > 0. {
-                            resize(&mut d.matrix, horizontal, n / extent);
-                        }
-                    })?;
+                    self.update(id, |d| d.pose.resize(key == "width", local, n))?;
                 }
             }
             "scrollRect" => {
@@ -272,7 +251,9 @@ impl View {
     pub(in crate::ui) fn transform_get(&self, obj: V, key: &str) -> Reply<Option<V>> {
         let id = self.transform_owner(obj)?;
         let value = match key {
-            "matrix" => self.matrix_value(self.visual(id, |d| d.matrix).ok_or(Fault::Target)?),
+            "matrix" => {
+                self.matrix_value(self.visual(id, |d| d.pose.matrix()).ok_or(Fault::Target)?)
+            }
             "concatenatedMatrix" => self.matrix_value(self.world(id)),
             "colorTransform" => {
                 self.color_value(self.visual(id, |d| d.color).ok_or(Fault::Target)?)
@@ -288,7 +269,7 @@ impl View {
         match key {
             "matrix" => {
                 let m = self.matrix(value);
-                self.update(id, |d| d.matrix = m)?;
+                self.update(id, |d| d.pose = m.into())?;
             }
             "colorTransform" => {
                 let c = self.color(value);

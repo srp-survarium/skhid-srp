@@ -23,6 +23,13 @@ pub(super) fn translate(x: f64, y: f64) -> Matrix {
     Matrix::translate(Twips::from_pixels(x), Twips::from_pixels(y))
 }
 
+// A measured position is already on the twip grid. Preserve the
+// endpoint if addition in pixel units puts it just below a whole twip.
+// User-assigned values at the boundary still use truncation.
+pub(in crate::ui) fn grid(pixels: f64) -> Twips {
+    Twips::new((pixels * f64::from(Twips::TWIPS_PER_PIXEL)).round_ties_even() as i32)
+}
+
 impl Rect {
     pub(in crate::ui) fn from_swf(rect: &swf::Rectangle<Twips>) -> Self {
         Self {
@@ -77,16 +84,17 @@ impl Rect {
         })
     }
 
-    pub(in crate::ui) fn transformed(self, m: Matrix) -> Self {
-        let (x, y) = project(m, self.x, self.y);
-        let (ax, ay) = (f64::from(m.a) * self.width, f64::from(m.b) * self.width);
-        let (bx, by) = (f64::from(m.c) * self.height, f64::from(m.d) * self.height);
-        Self {
-            x: x + ax.min(0.) + bx.min(0.),
-            y: y + ay.min(0.) + by.min(0.),
-            width: ax.abs() + bx.abs(),
-            height: ay.abs() + by.abs(),
+    pub(in crate::ui) fn twips(self) -> swf::Rectangle<Twips> {
+        swf::Rectangle {
+            x_min: grid(self.x),
+            y_min: grid(self.y),
+            x_max: grid(self.right()),
+            y_max: grid(self.bottom()),
         }
+    }
+
+    pub(in crate::ui) fn transformed(self, m: Matrix) -> Self {
+        Self::from_swf(&(m * self.twips()))
     }
 
     pub(in crate::ui) fn expand(self, dx: f64, dy: f64) -> Self {

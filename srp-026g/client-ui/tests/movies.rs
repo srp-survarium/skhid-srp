@@ -14,7 +14,6 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-
 #[derive(Clone, Default)]
 struct Sink {
     submits: Rc<Cell<usize>>,
@@ -1746,6 +1745,15 @@ fn mounted_movies() {
             // The game populates the hidden lobby before Sign In. No
             // Advance separates the native dictionary and translations.
             stage.render().unwrap();
+            for layer in ["textField", "textField2"] {
+                assert_eq!(
+                    stage
+                        .get(&format!("root.statusPanel.playBtn.{layer}.text"))
+                        .unwrap(),
+                    Value::from("ИГРАТЬ"),
+                    "the initial caption must survive the disabled button's first draw"
+                );
+            }
             let labels = lobby_labels();
             stage
                 .invoke("root.set_localization_data", vec![labels])

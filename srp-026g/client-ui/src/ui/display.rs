@@ -10,11 +10,12 @@ use ruffle_render::{
 };
 use std::collections::BTreeMap;
 use std::time::Duration;
-use swf::{BlendMode, ColorTransform, Filter};
+use swf::{BlendMode, ColorTransform, Filter, Twips};
 
 mod hit;
 mod lifecycle;
 mod paint;
+mod pose;
 mod properties;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -45,7 +46,7 @@ pub(super) struct Display {
     placed: Option<Rc<Placed>>,
     pub(super) visual: Visual,
     pub(super) drawing: Option<Box<graphics::Drawing>>,
-    matrix: Matrix,
+    pose: pose::Pose,
     color: ColorTransform,
     visible: bool,
     mask: Option<Id>,
@@ -59,11 +60,20 @@ pub(super) struct Display {
     bounds: Cell<Measure>,
 }
 
+type Bounds = swf::Rectangle<Twips>;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Extent {
+    Layout,
+    FilterSource,
+    FilterChild,
+}
+
 #[derive(Default, Clone, Copy)]
 enum Measure {
     #[default]
     Dirty,
-    Measured(Option<Rect>),
+    Measured(Option<Bounds>),
 }
 
 impl Display {
@@ -75,7 +85,7 @@ impl Display {
             placed: None,
             visual,
             drawing: None,
-            matrix: Matrix::IDENTITY,
+            pose: Matrix::IDENTITY.into(),
             color: ColorTransform::IDENTITY,
             visible: true,
             mask: None,
@@ -109,9 +119,9 @@ impl Display {
 
     fn local(&self) -> Matrix {
         if let Some(scroll) = self.scroll {
-            self.matrix * geometry::translate(-scroll.x, -scroll.y)
+            self.pose.matrix() * geometry::translate(-scroll.x, -scroll.y)
         } else {
-            self.matrix
+            self.pose.matrix()
         }
     }
 }
@@ -337,42 +347,80 @@ impl View {
     }
 
     fn measure(&self, store: &Store, id: Id) -> Option<Rect> {
+        self.extent(store, id, Matrix::IDENTITY, Extent::Layout)
+            .as_ref()
+            .map(Rect::from_swf)
+    }
+
+    // Combine transforms before projecting the corners. A rotated
+    // container's axis-aligned box otherwise includes empty space, and
+    // scaling a rounded child box introduces an extra twip of error.
+    fn extent(&self, store: &Store, id: Id, transform: Matrix, mode: Extent) -> Option<Bounds> {
         let node = store.visual(id)?;
-        if let Measure::Measured(bounds) = node.bounds.get() {
-            return bounds;
+        if mode == Extent::Layout
+            && let Some(viewport) = node.scroll
+        {
+            return Some(transform * Rect::size(viewport.width, viewport.height).twips());
         }
-        let mut bounds = match &node.visual {
+        let cached = mode == Extent::Layout
+            && transform.a == 1.
+            && transform.d == 1.
+            && transform.b == 0.
+            && transform.c == 0.;
+        if cached && let Measure::Measured(measured) = node.bounds.get() {
+            return measured.map(|r| transform * r);
+        }
+        let m = if cached { Matrix::IDENTITY } else { transform };
+        let local = match &node.visual {
             Visual::Art { symbol, ratio } => self.art.bounds(*symbol, *ratio),
             Visual::Text(field) => Some(field.bounds(&self.art.fonts)),
             Visual::Bitmap => self.bitmap_rect(store, id),
             _ => None,
         };
-        let mut merge = |r| bounds = Some(bounds.map_or(r, |prev| prev.union(r)));
+        let mut bounds = local.map(|r| m * r.twips());
+        let mut merge = |r| bounds = Some(bounds.map_or(r, |prev| prev.union(&r)));
         if let Some(r) = node.drawing.as_ref().and_then(|drawing| drawing.bounds()) {
-            merge(r);
+            merge(m * r.twips());
         }
+        let child_mode = match mode {
+            Extent::Layout => mode,
+            _ => Extent::FilterChild,
+        };
         for &child in &node.children {
             if let Some(d) = store.visual(child)
-                && let Some(local) = self.measure(store, child)
+                && let Some(r) = self.extent(store, child, m * d.pose.matrix(), child_mode)
             {
-                merge(local.transformed(d.local()));
+                merge(r);
             }
         }
-        node.bounds.set(Measure::Measured(bounds));
-        bounds
+        if cached {
+            node.bounds.set(Measure::Measured(bounds));
+            bounds.map(|r| transform * r)
+        } else if mode == Extent::FilterChild {
+            bounds.map(|rect| {
+                node.filters.iter().fold(rect, |r, f| {
+                    ruffle_render::filters::Filter::from(f).calculate_dest_rect(r)
+                })
+            })
+        } else {
+            bounds
+        }
     }
 
     pub(in crate::ui) fn in_space(&self, id: Id, space: Option<Id>) -> Rect {
         let transform = if space == Some(id) {
             Matrix::IDENTITY
         } else if space == self.parent(id) {
-            self.visual(id, Display::local).unwrap_or_default()
+            self.visual(id, |d| d.pose.matrix()).unwrap_or_default()
         } else {
             space
                 .and_then(|other| self.world(other).inverse())
                 .unwrap_or_default()
                 * self.world(id)
         };
-        self.bounds(id).unwrap_or_default().transformed(transform)
+        self.extent(&self.store.borrow(), id, transform, Extent::Layout)
+            .as_ref()
+            .map(Rect::from_swf)
+            .unwrap_or_default()
     }
 }

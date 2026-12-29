@@ -571,9 +571,14 @@ pub mod button_click_play {
     }
 
     fn update_text(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.base_send(this, "scaleform.clik.controls.Button", "updateText", &[])?;
-        u.set(u.get(this, "textField")?, "text", u.get(this, "_label")?)?;
-        u.set(u.get(this, "textField2")?, "text", u.get(this, "_label")?)?;
+        // Both layers have an authored caption while the lobby waits for
+        // localization. An explicit empty string can still clear it.
+        let label = u.get(this, "_label")?;
+        if !label.missing() {
+            for layer in ["textField", "textField2"] {
+                u.set(u.get(this, layer)?, "text", label)?;
+            }
+        }
         Ok(Undefined)
     }
 

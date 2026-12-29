@@ -7,7 +7,7 @@ impl Display {
     fn place(&mut self, placed: Rc<Placed>) {
         let old = self.placed.as_ref();
         if old.is_none_or(|p| p.matrix != placed.matrix) {
-            self.matrix = placed.matrix;
+            self.pose = placed.matrix.into();
         }
         if old.is_none_or(|p| p.color != placed.color) {
             self.color = placed.color;
