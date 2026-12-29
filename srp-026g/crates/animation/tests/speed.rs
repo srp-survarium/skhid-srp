@@ -2,7 +2,7 @@
 //!
 //!     ANIMATION_CLIPS=<a folder of cooked clips> cargo test -p animation --release --test speed -- --ignored --nocapture
 //!
-//! `ANIMATION_ONLY=<a part of a line's name>` leaves the other poses out and asks these a hundred times as often, for a profiler.
+//! `ANIMATION_ONLY=<a part of a line's name>` leaves the other poses out and asks these ten times as often, for a profiler.
 //!
 //! A clip file is a cooked clip's bytes as the game's memory has them. The skeleton is a made-up body of as many bones as
 //! the clips have, each bone a clip's own track.
@@ -88,18 +88,19 @@ fn bones_of(bytes: &[u8]) -> usize {
     word(1)
 }
 
+const PASSES: usize = 40;
+
+/// Nanoseconds a round, each round's the fastest of many passes: another program's turn on the processor falls on few of them.
 fn per_call(rounds: usize, mut work: impl FnMut(usize)) -> f64 {
-    let best = (0..7)
-        .map(|_| {
+    let mut fastest = vec![u128::MAX; rounds];
+    for _ in 0..PASSES {
+        for (round, fastest) in fastest.iter_mut().enumerate() {
             let from = Instant::now();
-            for round in 0..rounds {
-                work(round);
-            }
-            from.elapsed().as_nanos()
-        })
-        .min()
-        .unwrap();
-    best as f64 / rounds as f64
+            work(round);
+            *fastest = from.elapsed().as_nanos().min(*fastest);
+        }
+    }
+    fastest.iter().sum::<u128>() as f64 / rounds as f64
 }
 
 #[test]
@@ -125,7 +126,7 @@ fn stages() {
             if only.as_ref().is_some_and(|only| !format!("{name}, {question}:").contains(only)) {
                 continue;
             }
-            let ns = per_call(if only.is_some() { 40_000 } else { 400 }, |round| {
+            let ns = per_call(if only.is_some() { 4_000 } else { 400 }, |round| {
                 // the same clips over and over are in the processor's memory: what is left is the work
                 let round = if question == "shown, warm" { round % 2 } else { round };
                 let playing = mix.iter().enumerate().map(|(n, &(layer, parts, weight))| {
