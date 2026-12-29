@@ -39,8 +39,8 @@ pub(crate) enum Gun {
     AssaultRifle,
     SniperRifle,
     Shotgun,
-    SubmachineGun,
-    MachineGun,
+    Submachine,
+    Machine,
     Pistol,
 }
 
@@ -107,8 +107,8 @@ const CODES: [(u32, Category); 28] = [
     (12, Category::Artefact),
     (13, Category::Weapon(Gun::SniperRifle)),
     (14, Category::Weapon(Gun::Shotgun)),
-    (15, Category::Weapon(Gun::SubmachineGun)),
-    (16, Category::Weapon(Gun::MachineGun)),
+    (15, Category::Weapon(Gun::Submachine)),
+    (16, Category::Weapon(Gun::Machine)),
     (17, Category::Weapon(Gun::Pistol)),
     (18, Category::Round(Caliber::SniperRifle)),
     (19, Category::Round(Caliber::Shotgun)),
