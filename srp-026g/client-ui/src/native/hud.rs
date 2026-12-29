@@ -5,8 +5,8 @@
 //! match's mode (`modes.rs`), the corner shades, the fps line, the two maps,
 //! the player's body, stamina and hits, the ammunition, the crosshair with
 //! its marker and a held key's charge, the effects over the scene with the
-//! death view, the kill feed, the use prompt, the warning and the
-//! performance readout. The rest is listed in `unwritten.rs`, and players
+//! death view, the kill feed, the use prompt, the warning, the performance
+//! readout and the tasks. The rest is listed in `unwritten.rs`, and players
 //! see the converted panels until that list is empty.
 #![forbid(unsafe_code)]
 #![allow(
@@ -56,6 +56,7 @@ use readout::Readout;
 use request::{Request, Sound};
 use shades::Shades;
 use status::Status;
+use tasks::Tasks;
 use ui_model::{Fault, Reply};
 use unwritten::Unwritten;
 use warning::Warning;
@@ -81,6 +82,7 @@ pub(crate) struct Hud {
     prompt: Prompt,
     warning: Warning,
     readout: Readout,
+    tasks: Tasks,
 }
 
 pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
@@ -99,6 +101,7 @@ pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
         prompt: Prompt::new(scene, &frame)?,
         warning: Warning::new(scene, &frame)?,
         readout: Readout::new(scene, &frame)?,
+        tasks: Tasks::new(scene, &frame)?,
         player,
         frame,
     };
@@ -234,7 +237,15 @@ impl Hud {
             Message::Prompt(message) => self.prompt.handle(scene, &self.frame, message)?,
             Message::Warning(message) => self.warning.handle(scene, &self.frame, &message)?,
             Message::Readout(message) => self.readout.handle(scene, &self.frame, message)?,
-            Message::Tasks(message) => Unwritten::Tasks.take(message)?,
+            Message::Tasks(message) => {
+                self.tasks.handle(scene, &message)?;
+                if matches!(message, tasks::Message::Tasks(_)) {
+                    // The feed hangs under them from then on, also under none.
+                    let below = self.tasks.below(scene, &self.frame)?;
+                    Feed::hang(scene, &mut self.frame, below)?;
+                    self.frame.reflow(scene)?;
+                }
+            }
             Message::Modes(message) => self.step(scene, Event::Told(message))?,
         }
         Ok(Value::Undefined)
