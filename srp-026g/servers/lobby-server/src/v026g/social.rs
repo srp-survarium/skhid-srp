@@ -67,6 +67,7 @@
 use udp_transport::relay::Peer;
 use std::time::{Duration, Instant};
 
+use session::v026g::game_night::GameNight;
 use session::v026g::{Account, quests, wire};
 use session::client_text::Escaped;
 use session::{LockExt, Squad, SquadError, SquadEvent};
@@ -149,6 +150,51 @@ pub(super) fn pvb_cooldown_text(remaining_s: u64, language: Option<u8>) -> Strin
         _ => format!(
             "The cooldown for solo PvB and bot room creation ends in {remaining_s}s."
         ),
+    }
+}
+
+/// A time left in the game's language, in whole minutes rounded up: days and
+/// hours, hours and minutes, or minutes.
+fn time_left_text(seconds: u64, language: Option<u8>) -> String {
+    let (day, hour, minute) = match language {
+        Some(1) => ("д", "ч", "мин"),
+        Some(2) => ("д", "год", "хв"),
+        Some(3) => ("T", "Std", "Min"),
+        Some(4) => ("d", "godz.", "min"),
+        _ => ("d", "h", "min"),
+    };
+    let minutes = seconds.div_ceil(60);
+    match (minutes / 1440, minutes % 1440 / 60, minutes % 60) {
+        (0, 0, m) => format!("{m} {minute}"),
+        (0, h, 0) => format!("{h} {hour}"),
+        (0, h, m) => format!("{h} {hour} {m} {minute}"),
+        (d, 0, _) => format!("{d} {day}"),
+        (d, h, _) => format!("{d} {day} {h} {hour}"),
+    }
+}
+
+/// The next game night (`docs/notes/game-night.md`) at `unix`: the time left
+/// to it, the same in every time zone, or that it is on.
+pub(super) fn game_night_text(night: GameNight, unix: u64, language: Option<u8>) -> String {
+    let (left, signed_up) = match night {
+        GameNight::Scheduled { start, signed_up } if start > unix => (Some(start - unix), signed_up),
+        GameNight::Scheduled { signed_up, .. } | GameNight::Running { signed_up } => (None, signed_up),
+    };
+    let Some(left) = left.map(|left| time_left_text(left, language)) else {
+        return match language {
+            Some(1) => format!("Общий сбор идёт сейчас. Записалось: {signed_up}."),
+            Some(2) => format!("Спільний збір триває зараз. Записалося: {signed_up}."),
+            Some(3) => format!("Der Spieleabend läuft jetzt. Angemeldet: {signed_up}."),
+            Some(4) => format!("Wspólna gra trwa teraz. Zapisanych: {signed_up}."),
+            _ => format!("Game night is on now. Signed up: {signed_up}."),
+        };
+    };
+    match language {
+        Some(1) => format!("Общий сбор через {left}. Записалось: {signed_up}. Запись в Discord."),
+        Some(2) => format!("Спільний збір через {left}. Записалося: {signed_up}. Запис у Discord."),
+        Some(3) => format!("Spieleabend in {left}. Angemeldet: {signed_up}. Anmeldung in Discord."),
+        Some(4) => format!("Wspólna gra za {left}. Zapisanych: {signed_up}. Zapisy na Discordzie."),
+        _ => format!("Game night in {left}. Signed up: {signed_up}. Sign up in Discord."),
     }
 }
 
@@ -534,6 +580,17 @@ impl Core<'_> {
             return;
         };
         let line = lobby::chat_text(sender::ACCOUNT, 0, SYSTEM_NAME, "", channel::GENERAL, offline_text(language));
+        self.send(addr, line);
+    }
+
+    /// The next game night, if one stands, as a System line on
+    /// `channel::GENERAL` to the game at `addr` alone.
+    pub(super) fn game_night_greeting(&mut self, addr: Peer, language: Option<u8>, now: Instant, unix: u64) {
+        let Some(night) = self.game_night(now) else {
+            return;
+        };
+        let text = game_night_text(night, unix, language);
+        let line = lobby::chat_text(sender::ACCOUNT, 0, SYSTEM_NAME, "", channel::GENERAL, &text);
         self.send(addr, line);
     }
 

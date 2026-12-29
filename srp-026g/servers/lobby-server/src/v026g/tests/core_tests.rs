@@ -1473,6 +1473,67 @@ fn a_player_removed_as_idle_is_named_in_the_match_and_the_general_chat() {
     world.assert_clean();
 }
 
+/// `docs/notes/game-night.md`: a game started anew is told the next game
+/// night once, after its first subscription (which says its language), by
+/// "System" in the general chat, to it alone; with no night, nothing.
+#[test]
+fn a_game_started_anew_is_told_the_next_game_night_once() {
+    use crate::v026g::social::game_night_text;
+    use session::v026g::game_night::GameNight;
+    let system_lines = |decoded: Vec<Decoded>| -> Vec<String> {
+        decoded
+            .into_iter()
+            .filter_map(|message| match message {
+                Decoded::ChatText {
+                    sender_name,
+                    channel: channel::GENERAL,
+                    body,
+                    ..
+                } if sender_name == "System" => Some(body),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut world = World::new();
+    let alice = world.connect("Alice");
+    world.ask(alice, request::subscribe());
+    assert_eq!(system_lines(world.take(alice)), [] as [&str; 0]);
+
+    world
+        .inbox
+        .tell_game_night(Some(GameNight::Running { signed_up: 12 }), world.now);
+    let bob = world.connect("Bob");
+    assert_eq!(system_lines(world.take(bob)), [] as [&str; 0]);
+    let (subscribe, mut russian) = request::subscribe();
+    *russian.last_mut().unwrap() = 1;
+    world.ask(bob, (subscribe, russian.clone()));
+    assert_eq!(
+        system_lines(world.take(bob)),
+        ["Общий сбор идёт сейчас. Записалось: 12."]
+    );
+    world.ask(bob, (subscribe, russian));
+    assert_eq!(system_lines(world.take(bob)), [] as [&str; 0]);
+    // Alice was there before it was told.
+    assert_eq!(system_lines(world.take(alice)), [] as [&str; 0]);
+
+    // The time left, never a clock's time: the players are in every zone.
+    let night = |left: u64| GameNight::Scheduled {
+        start: 1000 + left,
+        signed_up: 3,
+    };
+    for (left, language, text) in [
+        (5 * 3600 + 20 * 60, None, "Game night in 5 h 20 min. Signed up: 3. Sign up in Discord."),
+        (3 * 86400 + 4 * 3600, Some(1), "Общий сбор через 3 д 4 ч. Записалось: 3. Запись в Discord."),
+        (61, Some(2), "Спільний збір через 2 хв. Записалося: 3. Запис у Discord."),
+        (2 * 3600, Some(3), "Spieleabend in 2 Std. Angemeldet: 3. Anmeldung in Discord."),
+        (86400, Some(4), "Wspólna gra za 1 d. Zapisanych: 3. Zapisy na Discordzie."),
+        (0, Some(9), "Game night is on now. Signed up: 3."),
+    ] {
+        assert_eq!(game_night_text(night(left), 1000, language), text);
+    }
+    world.assert_clean();
+}
+
 #[test]
 fn players_in_a_match_talk_on_its_channels() {
     let mut world = World::new();

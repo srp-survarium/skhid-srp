@@ -11,7 +11,7 @@ use session::{LockExt, Net, SessionStore, SignInError};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::FULL_CONDITION;
 
-use super::{Game, LobbyLink, level_start};
+use super::{Game, GameNight, LobbyLink, level_start};
 use crate::{Lang, Request, Web};
 
 /// SHA-1 as the 0.26g client sends a password: 40 lower-case hex
@@ -30,6 +30,7 @@ struct Told {
     changed: Mutex<Vec<u32>>,
     text: Mutex<Option<(String, String)>>,
     cleared: AtomicU32,
+    nights: Mutex<Vec<Option<GameNight>>>,
     matches: AtomicU32,
     live: Mutex<Vec<super::LiveMatch>>,
 }
@@ -60,6 +61,9 @@ impl LobbyLink for Told {
     }
     fn admin_text(&self) -> Option<(String, String)> {
         self.text.locked().clone()
+    }
+    fn game_night(&self, night: Option<GameNight>) {
+        self.nights.locked().push(night);
     }
 }
 
@@ -291,6 +295,7 @@ fn world_with(accounts: GameAccounts) -> World {
             lobby: told.clone(),
             matches: told.clone(),
             downloads: Arc::new(crate::Downloads::new(Vec::new(), None, None)),
+            game_night_token: None,
             min_patch_revision: 0,
             replays: None,
             ranges: None,
@@ -711,6 +716,36 @@ fn public_stats_count_players_rooms_and_hosted_matches() {
     assert_eq!(
         world.web.route(&post("/api/stats", &[]), "t").status,
         "404 Not Found"
+    );
+}
+
+/// `docs/notes/game-night.md`: the bot's form reaches the lobby with the
+/// token alone, and the address does not exist without one set.
+#[test]
+fn the_game_night_is_told_with_its_token_only() {
+    let mut world = world();
+    let tell = |world: &World, form: &[(&str, &str)]| {
+        world.web.route(&post(super::GAME_NIGHT, form), "t").status
+    };
+    assert_eq!(tell(&world, &[("token", ""), ("state", "none")]), "404 Not Found");
+    world.web.game.game_night_token = Some("tok".to_owned());
+    assert_eq!(world.web.route(&get(super::GAME_NIGHT), "t").status, "404 Not Found");
+    for token in ["", "to", "tokk"] {
+        assert_eq!(tell(&world, &[("token", token), ("state", "none")]), "403 Forbidden");
+    }
+    assert_eq!(tell(&world, &[("token", "tok"), ("state", "soon")]), "400 Bad Request");
+    assert!(world.told.nights.locked().is_empty());
+    let scheduled = [("token", "tok"), ("state", "scheduled"), ("start", "1798912800"), ("signed_up", "12")];
+    assert_eq!(tell(&world, &scheduled), "200 OK");
+    assert_eq!(tell(&world, &[("token", "tok"), ("state", "running"), ("signed_up", "13")]), "200 OK");
+    assert_eq!(tell(&world, &[("token", "tok"), ("state", "none")]), "200 OK");
+    assert_eq!(
+        *world.told.nights.locked(),
+        [
+            Some(GameNight::Scheduled { start: 1798912800, signed_up: 12 }),
+            Some(GameNight::Running { signed_up: 13 }),
+            None,
+        ]
     );
 }
 

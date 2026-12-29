@@ -38,6 +38,7 @@ pub mod clans;
 pub mod comments;
 pub mod extras;
 pub mod favourite;
+pub mod game_night;
 pub mod item_names;
 pub mod items_rules;
 pub mod known;

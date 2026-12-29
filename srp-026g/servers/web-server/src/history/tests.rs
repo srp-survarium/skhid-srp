@@ -32,7 +32,7 @@ impl LobbyLink for Nothing {
     fn clear_admin_text(&self) {}
     fn admin_text(&self) -> Option<(String, String)> {
         None
-    }
+    }    fn game_night(&self, _: Option<session::v026g::game_night::GameNight>) {}
 }
 
 impl MatchCounter for Nothing {
@@ -286,6 +286,7 @@ fn world(name: &str) -> World {
         lobby: Arc::new(Nothing),
         matches: Arc::new(Nothing),
         downloads: Arc::new(crate::Downloads::new(Vec::new(), None, None)),
+        game_night_token: None,
         min_patch_revision: 0,
         replays: None,
         ranges: None,
