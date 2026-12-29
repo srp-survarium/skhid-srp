@@ -5915,29 +5915,18 @@ pub mod hud {
     }
 
     fn srp_perf_readout(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let values = u.list(args.get(0..).unwrap_or_default());
-        u.set(
-            u.get(this, "_perfReadout")?,
-            "x",
-            u.path(this, &["gameInfo", "x"])?,
-        )?;
-        u.set(
-            u.get(this, "_perfReadout")?,
-            "y",
-            u.plus(
-                u.get(
-                    u.send(
-                        u.get(this, "gameInfo")?,
-                        "getBounds",
-                        &[u.get(this, "_stageLayer")?],
-                    )?,
-                    "bottom",
-                )?,
-                Number(4.0),
-            ),
-        )?;
-        u.send(u.get(this, "_perfReadout")?, "update", &[values])?;
-        Ok(Undefined)
+        let readout = u.get(this, "_perfReadout")?;
+        if !args.is_empty() {
+            let info = u.get(this, "gameInfo")?;
+            let bounds = u.send(info, "getBounds", &[u.get(this, "_stageLayer")?])?;
+            u.set(readout, "x", u.get(info, "x")?)?;
+            u.set(
+                readout,
+                "y",
+                Number(u.number(u.get(bounds, "bottom")?) + 4.),
+            )?;
+        }
+        crate::hud::controls::perf_readout::receive(u, readout, args)
     }
 
     fn show_scores(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {

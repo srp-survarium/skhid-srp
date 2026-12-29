@@ -3145,6 +3145,70 @@ fn scoreboard_rows() {
 }
 
 #[test]
+fn performance_readout() {
+    let movies = support::live_movies(&[Movie::Hud]);
+    let mut stage = Stage::open(
+        Movie::Hud,
+        &movies[&Movie::Hud],
+        Viewport::new(1280, 720).unwrap(),
+        Sink::default(),
+    )
+    .unwrap();
+    stage.advance(Duration::from_millis(100)).unwrap();
+    let labels = [
+        ("frame", "%1$s FPS, %2$s ms, worst %3$s ms"),
+        ("cpu", "Game %2$s%, render %1$s%"),
+        ("gpu", "GPU wait %1$s%, Present %2$s%"),
+        ("memory", "%1$s/%2$s GB"),
+        ("limit_game", "Процесор"),
+        ("limit_gpu", "Відеокарта"),
+        ("limit_none", "Невідомо"),
+        ("worst", "Worst in %3$s s: %1$s FPS, %2$s ms"),
+        ("ms", "%1$s ms"),
+    ]
+    .into_iter()
+    .map(|(key, value)| (format!("st_srp_hud_perf_{key}"), value.into()))
+    .collect();
+    stage
+        .invoke("root.set_localization_data", vec![Value::Object(labels)])
+        .unwrap();
+    let send = |stage: &mut Stage, numbers: &[u32]| {
+        stage
+            .invoke(
+                "root.srp_perf_readout",
+                numbers.iter().copied().map(Value::from).collect(),
+            )
+            .unwrap();
+    };
+    let visible =
+        |stage: &mut Stage| stage.get("root._perfReadout.visible").unwrap() == true.into();
+    let text = |stage: &mut Stage| stage.get("root._perfReadout.text").unwrap();
+    let normal = [143, 70, 21, 48, 63, 31, 40, 3, 2970, 4096];
+    assert!(!visible(&mut stage));
+    send(&mut stage, &[38, 263, 85, 40, 99, 2, 1, 5]);
+    assert!(visible(&mut stage));
+    send(&mut stage, &normal);
+    assert_eq!(
+        text(&mut stage),
+        Value::from(
+            "143 FPS, 7.0 ms, worst 21 ms\nGame 63%, render 48%\nGPU wait 31%, Present 40%\n2.9/4.0 GB\nВідеокарта\nWorst in 60 s: 38 FPS, 85 ms\nПроцесор"
+        )
+    );
+    stage.advance(Duration::from_millis(100)).unwrap();
+    stage.render().unwrap();
+    send(&mut stage, &[]);
+    assert!(!visible(&mut stage));
+    send(&mut stage, &[100, 100, 10, 20, 30, 40, 50, 0, 123, 0]);
+    assert_eq!(
+        text(&mut stage),
+        Value::from(
+            "100 FPS, 10.0 ms, worst 10 ms\nGame 30%, render 20%\nGPU wait 40%, Present 50%\nНевідомо\nWorst in 60 s: 100 FPS, 10 ms\nНевідомо"
+        )
+    );
+    assert_eq!(skhid_ui::unhandled_errors(), 0);
+}
+
+#[test]
 fn match_controls() {
     use skhid_ui::Control;
     let movies = support::live_movies(&[Movie::Hud]);

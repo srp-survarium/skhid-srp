@@ -10,7 +10,7 @@ use ui_model::kit::{
 use ui_model::slots::Slot;
 
 pub const KIT_PANEL: Panel = Panel {
-    name: "survarium.player.KitPanel",
+    name: Controller::KIT,
     base: "Sprite",
     interfaces: &[],
     shared: &[Field("WIDTH", Kind::Number), Field("HEIGHT", Kind::Number)],
@@ -98,14 +98,14 @@ fn count(u: &dyn Ui, v: Value) -> usize {
 }
 
 fn pockets(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-    Ok(match u.kit(this, Event::Inspect)? {
+    Ok(match u.controller(this)?.kit(Event::Inspect)? {
         Action::Inspect(c) => Number(c.pockets() as f64),
         _ => Undefined,
     })
 }
 
 fn containers(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-    Ok(match u.kit(this, Event::Inspect)? {
+    Ok(match u.controller(this)?.kit(Event::Inspect)? {
         Action::Inspect(c) => Number(c.containers() as f64),
         _ => Undefined,
     })
@@ -142,7 +142,7 @@ fn show(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
 }
 
 fn hide(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-    u.kit(this, Event::Hide)?;
+    u.controller(this)?.kit(Event::Hide)?;
     u.set(this, "visible", Flag(false))?;
     Ok(Undefined)
 }
@@ -235,7 +235,7 @@ impl<'a> PanelView<'a> {
 
     fn apply(&self, event: Event) -> Reply {
         let u = self.u;
-        match u.kit(self.panel, event)? {
+        match u.controller(self.panel)?.kit(event)? {
             Action::Ask(selection) => {
                 self.draw_row(selection)?;
                 u.set(self.panel, "visible", Flag(true))?;

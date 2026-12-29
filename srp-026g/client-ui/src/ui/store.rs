@@ -6,6 +6,7 @@ use super::*;
 
 use indexmap::IndexMap;
 use rustc_hash::FxBuildHasher;
+use ui_model::Controller;
 
 #[derive(Clone, Copy)]
 pub(super) enum Callback {
@@ -51,6 +52,7 @@ pub(super) struct Node {
     age: Age,
     pub class: Name,
     pub body: Body,
+    controller: Option<Rc<Controller>>,
     pub fields: IndexMap<Text, V, FxBuildHasher>,
     pub listeners: Vec<Listener>,
     // Getting a bound method twice must give the same listener identity.
@@ -63,6 +65,7 @@ impl Node {
             age: Age::New,
             class,
             body,
+            controller: None,
             fields: IndexMap::default(),
             listeners: Vec::new(),
             bound: Vec::new(),
@@ -78,6 +81,9 @@ impl Node {
     }
 
     fn trace(&self, pending: &mut Vec<V>) {
+        if let Some(state) = &self.controller {
+            state.trace(pending);
+        }
         for (&key, &value) in &self.fields {
             pending.extend([V::Text(key), value]);
         }
@@ -253,6 +259,18 @@ impl Store {
         node
     }
 
+    /// A transition can retain a new object (e.g. a pocket item) on an
+    /// already stable panel. Always register the owner with this batch.
+    pub fn controller(&mut self, id: Id) -> Reply<Rc<Controller>> {
+        let node = self.node_mut(id);
+        if let Some(controller) = &node.controller {
+            return Ok(Rc::clone(controller));
+        }
+        let controller = Controller::attach(node.class).ok_or(Fault::Target)?;
+        node.controller = Some(Rc::clone(&controller));
+        Ok(controller)
+    }
+
     pub fn field(&self, id: Id, name: &str) -> Option<V> {
         self.node(id).fields.get(&self.symbol(name)?).copied()
     }
@@ -366,6 +384,43 @@ mod tests {
         assert_eq!(entries.shift_remove(&second), Some(Object(first)));
         store.collect(Pass::Full, vec![map]);
         assert_eq!(store.usage(), (1, 0));
+    }
+
+    #[test]
+    fn stable_panel_keeps_new_items_until_the_panel_closes() {
+        use ui_model::{
+            kit::{Contents, Event, Gear, Index, Selection},
+            slots::Slot,
+        };
+        let mut store = Store::default();
+        let panel = store.add(Node::new(Controller::KIT, Body::Record));
+        let owner = panel.id().unwrap();
+        store.controller(owner).unwrap().kit(Event::Hide).unwrap();
+        store.collect(Pass::Full, vec![panel]);
+        let item = store.add(Node::new("Item", Body::Record)).id().unwrap();
+        let mut gear = Gear {
+            occupied: [false; Slot::BINDINGS.len()],
+            pockets: [None; Slot::POCKETS.len()],
+            first_quick: 0,
+        };
+        gear.pockets[0] = Some(item);
+        let selected = Selection {
+            index: Index::First,
+            gear,
+            contents: Contents::new(1, 0),
+        };
+        store
+            .controller(owner)
+            .unwrap()
+            .kit(Event::Show(selected))
+            .unwrap();
+        store.collect(Pass::Recent, vec![panel]);
+        assert!(store.live(item));
+        store.controller(owner).unwrap().kit(Event::Hide).unwrap();
+        store.collect(Pass::Recent, vec![panel]);
+        assert!(!store.live(item));
+        store.collect(Pass::Full, vec![]);
+        assert_eq!(store.usage(), (0, 0));
     }
 
     #[test]

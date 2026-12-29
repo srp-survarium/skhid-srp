@@ -148,13 +148,10 @@ impl View {
 }
 
 impl Ui for View {
-    fn kit(&self, panel: V, event: ui_model::kit::Event) -> Reply<ui_model::kit::Action> {
-        if self.movie != Movie::Hud || !self.is_class(panel, "survarium.player.KitPanel") {
-            return Err(Fault::Target);
-        }
+    fn controller(&self, owner: V) -> Reply<Rc<ui_model::Controller>> {
         self.store
             .borrow_mut()
-            .kit(panel.id().ok_or(Fault::Target)?, event)
+            .controller(owner.id().ok_or(Fault::Target)?)
     }
 
     fn lobby(&self) -> Reply<&ui_model::Lobby> {

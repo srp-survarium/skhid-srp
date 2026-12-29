@@ -140,7 +140,7 @@ pub enum Action {
 pub enum Preview {
     #[default]
     Hidden,
-    Showing(Box<Selection>),
+    Showing(Selection),
 }
 
 impl Preview {
@@ -155,7 +155,7 @@ impl Preview {
     pub fn dispatch(&mut self, event: Event) -> Action {
         match (self, event) {
             (state, Event::Show(selection)) => {
-                *state = Self::Showing(Box::new(selection));
+                *state = Self::Showing(selection);
                 Action::Ask(selection)
             }
             (state, Event::Hide) => {
@@ -166,7 +166,7 @@ impl Preview {
                 if selection.index == index && selection.contents != contents =>
             {
                 selection.contents = contents;
-                Action::UpdateQuickRow(**selection)
+                Action::UpdateQuickRow(*selection)
             }
             (Self::Showing(selection), Event::Inspect) => Action::Inspect(selection.contents),
             (_, Event::Answer(..) | Event::Inspect) => Action::Ignore,

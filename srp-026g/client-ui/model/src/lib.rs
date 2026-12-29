@@ -6,7 +6,11 @@
 //! another handler or keep a reference to the game.
 #![forbid(unsafe_code)]
 
+mod controller;
+pub use controller::Controller;
+
 pub mod kit;
+pub mod performance;
 pub mod range;
 pub mod slots;
 
@@ -156,9 +160,8 @@ pub enum Builtin {
 /// object identity for dictionaries. A property call observes inherited
 /// overrides, while a base call starts at the declared parent.
 pub trait Ui {
-    /// Kit state is owned by its display instance. Callers never retain a
-    /// reference into the view through any of the resulting callbacks.
-    fn kit(&self, panel: Value, event: kit::Event) -> Reply<kit::Action>;
+    /// A controller is shared only by handlers on this display object.
+    fn controller(&self, owner: Value) -> Reply<std::rc::Rc<Controller>>;
     fn lobby(&self) -> Reply<&Lobby>;
     /// Elapsed time in this view. This clock only moves on game ticks.
     fn elapsed(&self) -> std::time::Duration;
