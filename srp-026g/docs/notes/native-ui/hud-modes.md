@@ -40,7 +40,7 @@ sender's, and the parser refuses the rest.
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
 | `root.research_update` | 5 + 10n Numbers, n up to 3: own team (0 without one), points 0, points 1, goal, n; per unit id, x, -z, owner, capturing (0, 1, 2 none), progress 0..100, inside 0, inside 1, own player inside (0, 1); then per unit the ms left, in whole seconds | patch 53, `research_update_hud`, called at 0x23B3DE in a refresh, at a change and every 60th refresh without one | The units' row, the units on both maps, the goal as both gauges' maximum. The two points are not read: `set_game_progress` brings them |
-| `root.artefact_hunt_update` | 30 Numbers, the whole state ([the table](../artefact_hunt.md), "HUD calls"). The phase decides the rest: the artefact lies in 3 and 5, is carried in 4, is nowhere in the others; a wave comes in 2 to 5 exactly while sudden death is off; sudden death comes in 6 only and is on in 2 to 5, 7 and 8 only | patch 171, at a change of a shown value and every 60 frames | The bar, the row, the wave, the black, the bases, the artefact and the carrier on both maps |
+| `root.artefact_hunt_update` | 30 Numbers, the whole state ([the table](../artefact_hunt.md), "HUD calls"). The phase decides the rest: the artefact lies in 3 and 5 and has a place only there, is carried in 4, is nowhere in the others; a wave comes in 2 to 5 exactly while sudden death is off; sudden death comes in 6 only and is on in 2 to 5, 7 and 8 only | patch 171, at a change of a shown value and every 60 frames | The bar, the row, the wave, the black, the bases, the artefact and the carrier on both maps |
 | `root.catch_battery_update` | 18 Numbers: own, top, target (seconds held), lying count, a return's whole ms; 3 times x, -z, ms left; carried count, 3 places; zeros past either count | patch 270, at a change of a shown value and every 60 frames | The row, the artefacts and the carriers on both maps. Own, top and target are checked and shown nowhere |
 | `root.catch_battery_held` | 20 UInt, seconds held a place | patch 270, at a change | The Tab list's order and its points column as m:ss |
 | `root.arms_race_kills` | 20 UInt, 0..31 a place | patch 279, at a change | The Tab list's order and its points column |
@@ -417,11 +417,12 @@ interface must leave the kits and the Tab list's rows usable.
   size, line count and ascent;
 - a glow with its own strength, and a drop shadow (`Scene::glow` is fixed at
   strength 2);
-- layers under and over the movie's root parts, for the black;
-- the screen's size and a call when it changes, and anchors;
 - a clip's own mirrored or stretched scale kept (`Scene::scale` sets both axes
   to one value);
-- a request to the game (the one sound), and translated texts by key.
+- a request to the game (the one sound).
+
+The frame gives the rest: the layers, the black's among them, the anchors, the
+screen's size with a call when it changes, and the texts by key.
 
 ## Typed state that exists
 
@@ -430,7 +431,9 @@ of the two tables and the short message; `Modes`, the state, with one way to
 change it (`step`), what changed as its answer, and what the parts read:
 `mode`, `bar`, `times`, `forced`, `notice`, `said`, `black`. No picture. Who
 holds the interface, with the key, Tab and the kits, is the HUD's frame's: a
-step hands it the mode's word (`Effect::Force`).
+step hands it the mode that does, or none (`Effect::Force`). Teams, places, spots
+of the maps and the readers are the HUD's (`hud/ids.rs`, `hud/maps.rs`,
+`hud/read.rs`).
 
 `client-ui/model` owns nothing of the modes. Near them:
 
@@ -494,7 +497,14 @@ rounded outward by reading, not measured in a picture.
    functions of a moment handed in, the mode notice, the timed message, Freeze
    Tag's verdicts and popups, the forced interface and the factions' headers.
    HM2 to HM7 draw from it: `Modes::step` names the parts that changed, and a
-   part whose times run reads the state each frame.
+   part whose times run reads the state each frame. The HUD's screen owns the
+   one `Modes`. `Hud::step` feeds it its four events and sends each effect on:
+   `Draw(part)` to the part's arm in `Hud::draw_mode`, a stub of
+   `hud/unwritten.rs` until its package puts its line there, `Force` to the
+   frame, `FreezeSound` to the requests that wait for a screen to ask the game
+   ([the lines a part adds](hud-core.md#building-a-part-into-the-frame)).
+   `hud/tests.rs` holds who is told what, `tests/hud_frame.rs` the forced
+   interface and every game type's start against the movie.
 2. **HM2, the match bar.** 1,500 / 800. The bar for every type, the gauge, the
    heads, the slots, the time, the two countdowns in their plain places.
    Depends on HM1, the gauge, pip row, slot row, label and layout. Compare:
@@ -503,7 +513,10 @@ rounded outward by reading, not measured in a picture.
    centres by a width that counts hidden children, and autosized labels
    change it later, so the panels' bar may move a few pixels in the frame
    after a change (not measured); the first `set_game_progress` of a match may
-   never come; the authored gauge maximum is 15 until a goal is set.
+   never come; the authored gauge maximum is 15 until a goal is set; the
+   panels fail at `set_artifacts_required` in the frame of its
+   `set_game_type`, as the game sends them: the slots' array is made by the
+   control's first frame script (`mc_artifacts_progress_control_41`).
 3. **HM3, the rows.** 1,300 / 850. Research's units, Artifact Hunt's circle,
    lines and wave, Catch the Artifact's circles, the bar following them, and
    the countdowns under them. The letter, ring, orb and alert move out of
@@ -541,8 +554,10 @@ rounded outward by reading, not measured in a picture.
    order for two teams is a numeric descending sort on four fields, not the
    solo ranking; ties keep an order that the screen must fix; the own faction
    comes from a kit's name, which may arrive after the teams.
-7. **HM7, the forced interface.** 700 / 350. One function from forced, Tab,
-   kits and typing to the parts shown, and the key's refusal while forced.
+7. **HM7, the forced interface.** 700 / 350. Written with the frame (HC2): one
+   function from forced, Tab, kits and typing to the parts shown, and the key's
+   refusal while forced. Left: the bar's time alone and the chat's held lines
+   (`Unwritten::HeldParts`), and the whole comparison.
    Depends on every hud-core part it keeps and on HM2, HM4, HM6: last of the
    drawing packages. Compare: `blackout-kits`' script, death and respawn with
    Tab held, typing with and without Tab, both sizes, the whole screen; clicks
