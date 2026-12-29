@@ -5,13 +5,10 @@
 //! warning while the enemy alone advances. One size at any distance.
 #![forbid(unsafe_code)]
 use super::message::{Research, Team, Unit};
+use crate::native::glyphs::{Letter, colour, ring};
 use crate::ui::{Canvas, Item, Pen, Scene, Symbol};
-use std::f64::consts::PI;
 use ui_model::Reply;
 
-const OWN: u32 = 0x3D9AE8;
-const ENEMY: u32 = 0xE8443D;
-const NOBODY: u32 = 0x8A8A8A;
 const WHITE: u32 = 0xFFFFFF;
 
 /// Translucent, so players and scenery stay readable through a unit.
@@ -29,14 +26,6 @@ const RING: f64 = 3.;
 /// The alert's 54 x 53 art over a 46 px circle.
 const ALERT_SCALE: f64 = 1.016 * (RADIUS + RING) / 23.;
 const PULSE_MS: u32 = 2000;
-
-fn colour(team: Option<Team>, own: Option<Team>) -> u32 {
-    match team {
-        None => NOBODY,
-        Some(_) if team == own => OWN,
-        Some(_) => ENEMY,
-    }
-}
 
 /// What the circle, ring and letter were last drawn from.
 #[derive(Clone, Copy, PartialEq)]
@@ -60,67 +49,11 @@ impl Look {
             && self.progress > 0.
             && !(self.owner == self.capturing && self.progress >= 100.)
         {
-            ring(pen, self.progress / 100., colour(self.capturing, self.own));
+            let taker = colour(self.capturing, self.own);
+            ring(pen, RADIUS, RING, self.progress / 100., taker);
         }
-        letter(pen, self.point);
+        Letter::of(self.point).draw(pen, RADIUS);
     }
-}
-
-/// An arc from the top, clockwise, `part` of the way round.
-fn ring(pen: &mut Pen<'_>, part: f64, colour: u32) {
-    let steps = (part * 48.).ceil().max(1.) as u32;
-    let at = |i: u32, radius: f64| {
-        let angle = -PI / 2. + 2. * PI * part * f64::from(i) / f64::from(steps);
-        (angle.cos() * radius, angle.sin() * radius)
-    };
-    pen.fill(colour, 1.);
-    let (x, y) = at(0, RADIUS + RING);
-    pen.move_to(x, y);
-    for i in 1..=steps {
-        let (x, y) = at(i, RADIUS + RING);
-        pen.line_to(x, y);
-    }
-    for i in (0..=steps).rev() {
-        let (x, y) = at(i, RADIUS);
-        pen.line_to(x, y);
-    }
-    pen.end_fill();
-}
-
-/// A, B, then C for every later point.
-fn letter(pen: &mut Pen<'_>, point: u32) {
-    let h = RADIUS;
-    let w = RADIUS * 0.7;
-    pen.stroke(2., WHITE, 1.);
-    match point {
-        0 => {
-            pen.move_to(-w / 2., h / 2.);
-            pen.line_to(0., -h / 2.);
-            pen.line_to(w / 2., h / 2.);
-            pen.move_to(-w / 4., h / 8.);
-            pen.line_to(w / 4., h / 8.);
-        }
-        1 => {
-            pen.move_to(-w / 2., h / 2.);
-            pen.line_to(-w / 2., -h / 2.);
-            pen.line_to(w / 6., -h / 2.);
-            pen.curve_to(w / 2., -h / 2., w / 2., -h / 4.);
-            pen.curve_to(w / 2., 0., w / 6., 0.);
-            pen.line_to(-w / 2., 0.);
-            pen.move_to(w / 6., 0.);
-            pen.curve_to(w / 2., 0., w / 2., h / 4.);
-            pen.curve_to(w / 2., h / 2., w / 6., h / 2.);
-            pen.line_to(-w / 2., h / 2.);
-        }
-        _ => {
-            pen.move_to(w / 2., -h / 3.);
-            pen.curve_to(w / 3., -h / 2., 0., -h / 2.);
-            pen.curve_to(-w / 2., -h / 2., -w / 2., 0.);
-            pen.curve_to(-w / 2., h / 2., 0., h / 2.);
-            pen.curve_to(w / 3., h / 2., w / 2., h / 3.);
-        }
-    }
-    pen.no_stroke();
 }
 
 /// Four white corners around the circle.

@@ -1,13 +1,12 @@
 //! Marks drawn here instead of taken from the art: a thrown smoke
 //! grenade's, and the artefact's orb over its carrier.
 #![forbid(unsafe_code)]
+use crate::native::glyphs;
 use crate::ui::Pen;
 
 const WHITE: u32 = 0xFFFFFF;
 /// Between the Toxic Smoke skill icon's green and the cloud's own tint.
 const TOXIC: u32 = 0x71AB40;
-/// The artefact's light, as the HUD draws it.
-pub(super) const ARTEFACT: u32 = 0xF4E6A2;
 
 // The stock grenade marker's ring, in the icon's own units.
 const RING_Y: f64 = -31.5;
@@ -196,13 +195,5 @@ pub(super) fn orb(pen: &mut Pen<'_>, radius: f64) {
     pen.fill(0, 0.45);
     pen.circle(0., 0., radius * 1.25);
     pen.end_fill();
-    pen.stroke((radius * 0.16).max(1.), ARTEFACT, 0.85);
-    pen.circle(0., 0., radius);
-    pen.no_stroke();
-    pen.fill(ARTEFACT, 1.);
-    pen.circle(0., 0., radius * 0.56);
-    pen.end_fill();
-    pen.fill(WHITE, 0.9);
-    pen.circle(-radius * 0.18, -radius * 0.18, radius * 0.2);
-    pen.end_fill();
+    glyphs::orb(pen, radius);
 }

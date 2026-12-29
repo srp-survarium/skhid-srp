@@ -3,6 +3,7 @@
 //! container of its art and nothing else.
 #![forbid(unsafe_code)]
 
+mod glyphs;
 pub(crate) mod hud;
 pub(crate) mod lobby_menu;
 pub(crate) mod main_menu;

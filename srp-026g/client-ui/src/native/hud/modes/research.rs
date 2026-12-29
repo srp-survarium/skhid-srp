@@ -1,6 +1,7 @@
 //! Research: the units both teams take.
 use super::values::{Goal, Millis, Moment, goal};
 use crate::Value;
+use crate::native::glyphs::Letter;
 use crate::native::hud::{
     ids::Team,
     maps::Spot,
@@ -11,13 +12,6 @@ use ui_model::{Fault, Reply};
 const MOST_UNITS: usize = 3;
 /// The alert fades out and in again once in this time.
 const PULSE: u32 = 2000;
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Letter {
-    A,
-    B,
-    C,
-}
 
 /// Whose capture of a unit has come how far. During a neutralisation it is
 /// still the team that loses the unit.
@@ -52,11 +46,7 @@ pub(crate) struct Unit {
 
 impl Unit {
     pub fn letter(&self) -> Letter {
-        match self.id {
-            0 => Letter::A,
-            1 => Letter::B,
-            _ => Letter::C,
-        }
+        Letter::of(self.id)
     }
 
     /// The capture's ring: none before it starts and once the unit is its
