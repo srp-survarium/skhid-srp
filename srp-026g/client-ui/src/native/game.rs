@@ -2,7 +2,9 @@
 #![forbid(unsafe_code)]
 use crate::Value;
 
-/// The interface's sounds, by their place in the game's own list.
+/// The interface's sounds, by their place in the game's own list. The host
+/// lets each movie play those it had, and a test of the movie's requests
+/// holds that (`src/game`, `src/login.rs`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub(super) enum Sound {
