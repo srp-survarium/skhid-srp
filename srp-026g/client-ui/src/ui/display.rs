@@ -54,6 +54,7 @@ pub(super) enum Visual {
 
 pub(super) struct Display {
     name: String,
+    preview: ui_model::kit::Preview,
     parent: Option<Id>,
     children: Vec<Id>,
     placed: Option<Rc<Placed>>,
@@ -93,6 +94,7 @@ impl Display {
     fn new(visual: Visual, name: String) -> Self {
         Self {
             name,
+            preview: ui_model::kit::Preview::default(),
             parent: None,
             children: Vec::new(),
             placed: None,
@@ -122,6 +124,7 @@ impl Display {
     }
 
     pub(in crate::ui) fn trace(&self, pending: &mut Vec<V>) {
+        pending.extend(self.preview.items().map(Object));
         pending.extend(self.parent.map(Object));
         pending.extend(self.children.iter().copied().map(Object));
         pending.extend(self.mask.map(Object));
@@ -184,6 +187,14 @@ impl Store {
         } else {
             Err(Fault::Target)
         }
+    }
+
+    pub(super) fn kit(
+        &mut self,
+        id: Id,
+        event: ui_model::kit::Event,
+    ) -> Reply<ui_model::kit::Action> {
+        Ok(self.visual_mut(id)?.preview.dispatch(event))
     }
 
     fn invalidate_bounds(&self, id: Id) {

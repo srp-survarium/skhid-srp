@@ -1,6 +1,5 @@
 use super::*;
-mod slots;
-use slots::Slot;
+use ui_model::slots::Slot;
 pub mod ammo;
 pub mod buttons;
 pub mod char;

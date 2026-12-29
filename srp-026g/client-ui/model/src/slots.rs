@@ -1,13 +1,13 @@
 //! Profile slot ids use the order of the game's slots_restrictions.
 //! Keep the linkage for the constants, the named children on the paper
 //! doll and the indices used by the ammo panel in one place.
-use ui_model::{Name, Value};
+use crate::{Name, Value};
 
 macro_rules! profile_slots {
     ($($slot:ident => $field:literal, $child:literal;)+) => {
         #[derive(Clone, Copy, PartialEq, Eq, Debug)]
         #[repr(u8)]
-        pub(super) enum Slot { $($slot,)+ }
+        pub enum Slot { $($slot,)+ }
 
         impl Slot {
             pub const BINDINGS: &'static [(Slot, Name, Name)] = &[

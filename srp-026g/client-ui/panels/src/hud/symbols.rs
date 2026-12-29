@@ -3816,7 +3816,11 @@ pub mod hud {
             "addChild",
             &[u.get(this, "_kitPanel")?],
         )?;
-        u.set(u.get(this, "_kitPanel")?, "y", Number((4.0) - (252.0)))?;
+        u.set(
+            u.get(this, "_kitPanel")?,
+            "y",
+            Number(4.0 - crate::hud::player::kit_panel::HEIGHT),
+        )?;
         u.set(
             this,
             "tabMinimap",
@@ -4511,7 +4515,7 @@ pub mod hud {
                     } else {
                         Number(0.0)
                     })) * (187.0))
-                        - (632.0))
+                        - crate::hud::player::kit_panel::WIDTH)
                         / (2.0),
                 ),
             ),
@@ -4524,17 +4528,7 @@ pub mod hud {
     }
 
     fn srp_kit_preview(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let kit = Number(f64::from(u.int(Value::arg(args, 0)) as u32));
-        let pockets = Number(f64::from(u.int(Value::arg(args, 1)) as u32));
-        let containers = Number(f64::from(u.int(Value::arg(args, 2)) as u32));
-        let own = Number(f64::from(u.int(Value::arg(args, 3)) as u32));
-        let artefacts = u.list(args.get(4..).unwrap_or_default());
-        u.send(
-            u.get(this, "_kitPanel")?,
-            "preview",
-            &[kit, pockets, containers, own, artefacts],
-        )?;
-        Ok(Undefined)
+        crate::hud::player::kit_panel::answer(u, u.get(this, "_kitPanel")?, args)
     }
 
     fn toggle_minimap(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {

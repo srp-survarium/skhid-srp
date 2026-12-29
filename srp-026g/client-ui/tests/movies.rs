@@ -3179,6 +3179,41 @@ fn match_controls() {
         )
         .unwrap();
     assert!(shown(&mut stage, Control::DeskPrompt));
+    // Actual sheet positions for a rifle, pocket item, and artefact.
+    // The profile can omit worn gear's extra pockets until preview.
+    let item = |id: u32, name: &str, category: u32, row: u32, column: u32| {
+        Value::Object(
+            [
+                ("dictId".into(), id.into()),
+                ("name".into(), name.into()),
+                ("category".into(), category.into()),
+                ("icon_row".into(), row.into()),
+                ("icon_column".into(), column.into()),
+                ("is_stack".into(), (category != 8).into()),
+            ]
+            .into(),
+        )
+    };
+    stage
+        .invoke(
+            "root.itemDescriptor.setItemsDictionary",
+            vec![Value::List(vec![
+                item(363, "SpecterDR optical sight, x4", 8, 3, 3),
+                item(66, "Bandages", 10, 2, 2),
+                item(760, "Coil", 12, 18, 1),
+            ])],
+        )
+        .unwrap();
+    let equipped = |id: u32, slot: u32, count: u32| {
+        Value::Object(
+            [
+                ("dictId".into(), id.into()),
+                ("slotId".into(), slot.into()),
+                ("condition_or_stack".into(), count.into()),
+            ]
+            .into(),
+        )
+    };
     let kits = ["First", "Second", "Unavailable"]
         .into_iter()
         .enumerate()
@@ -3188,7 +3223,14 @@ fn match_controls() {
                     ("name".into(), name.into()),
                     ("level".into(), 1u32.into()),
                     ("state".into(), u32::from(index == 2).into()),
-                    ("items".into(), Value::List(Vec::new())),
+                    (
+                        "items".into(),
+                        Value::List(if index == 0 {
+                            vec![equipped(363, 7, 100), equipped(66, 13, 2)]
+                        } else {
+                            Vec::new()
+                        }),
+                    ),
                     ("item_slots".into(), 1u32.into()),
                     ("artifact_slots".into(), 0u32.into()),
                 ]
@@ -3238,6 +3280,10 @@ fn match_controls() {
         stage.invoke("root.srp_kit_preview", args).unwrap();
         tick(stage);
     };
+    let children = |stage: &mut Stage| stage.get("root._kitPanel.numChildren").unwrap();
+    // Two weapon labels and a rifle, seven clothing labels and one
+    // occupied pocket with its count.
+    assert_eq!(children(&mut stage), 12u32.into());
     preview(&mut stage, 0, 3);
     preview(&mut stage, 1, 2);
     assert_eq!(stage.get("root._kitPanel._pockets").unwrap(), 3u32.into());
@@ -3245,12 +3291,32 @@ fn match_controls() {
         stage.get("root._kitPanel._containers").unwrap(),
         1u32.into()
     );
+    // The answer adds two empty pockets and an empty container.
+    assert_eq!(children(&mut stage), 15u32.into());
+    let carried = vec![0u32, 3, 1, 0, 760, 0, 0, 0, 0, 0]
+        .into_iter()
+        .map(Value::from)
+        .collect::<Vec<_>>();
+    for _ in 0..2 {
+        stage
+            .invoke("root.srp_kit_preview", carried.clone())
+            .unwrap();
+        tick(&mut stage);
+        // The carried icon and its label replace the empty container.
+        assert_eq!(children(&mut stage), 16u32.into());
+    }
     assert!(sink.kits.take().is_empty());
     stage
         .input(PlayerEvent::MouseMove { x: 0., y: 0. })
         .unwrap();
     tick(&mut stage);
     assert_eq!(stage.get("root._kitPanel.visible").unwrap(), false.into());
+    preview(&mut stage, 0, 4);
+    assert_eq!(stage.get("root._kitPanel.visible").unwrap(), false.into());
+    assert_eq!(
+        stage.get("root._kitPanel._pockets").unwrap(),
+        Value::Undefined
+    );
     for kit in [0u32, 2, 1, 1] {
         stage
             .invoke("root.select_kit_key", vec![kit.into()])
@@ -3883,7 +3949,10 @@ fn shooting_range() {
     };
     let expected = Value::from("SR1;363;13;0;0;0;0;0;369;");
     launch(&mut stage);
-    assert_eq!(*sink.room_requests.borrow(), [expected.clone()]);
+    assert_eq!(
+        sink.room_requests.borrow().as_slice(),
+        std::slice::from_ref(&expected)
+    );
     let page = ui_model::range::PAGE;
     for _ in 0..10 {
         stage.advance(Duration::from_millis(100)).unwrap();

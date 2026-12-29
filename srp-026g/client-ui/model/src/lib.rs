@@ -6,7 +6,9 @@
 //! another handler or keep a reference to the game.
 #![forbid(unsafe_code)]
 
+pub mod kit;
 pub mod range;
+pub mod slots;
 
 /// Per-lobby controllers own the state that outlives a particular
 /// button, dialog or timeline frame. No game memory is stored here.
@@ -154,6 +156,9 @@ pub enum Builtin {
 /// object identity for dictionaries. A property call observes inherited
 /// overrides, while a base call starts at the declared parent.
 pub trait Ui {
+    /// Kit state is owned by its display instance. Callers never retain a
+    /// reference into the view through any of the resulting callbacks.
+    fn kit(&self, panel: Value, event: kit::Event) -> Reply<kit::Action>;
     fn lobby(&self) -> Reply<&Lobby>;
     /// Elapsed time in this view. This clock only moves on game ticks.
     fn elapsed(&self) -> std::time::Duration;
