@@ -191,11 +191,17 @@ impl View {
                 if text.len() > MAX_STRING {
                     return Err(Fault::Limit);
                 }
+                // Reassigning the displayed text preserves formatting and
+                // selection. With a sheet, both entry points accept styled
+                // labels. Ordinary text fields still treat '<' literally.
+                if key == "text" && self.inspect(id, |f| f.content.text == text)? {
+                    return Ok(true);
+                }
                 let style = self.inspect(id, |f| f.style.clone())?;
-                let content = if key == "text" {
+                let sheet = self.field(Object(id), "styleSheet").unwrap_or_default();
+                let content = if key == "text" && sheet.missing() {
                     Content::plain(text, &style)
                 } else {
-                    let sheet = self.field(Object(id), "styleSheet").unwrap_or_default();
                     Content::html(text, &style, |style, tag| {
                         if let Some(format) = self.field(sheet, tag) {
                             self.apply_format(style, format);

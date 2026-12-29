@@ -356,6 +356,51 @@ fn lobby_icons(stage: &mut Stage) {
     }
 }
 
+// The weight widget writes its styled label through .text. Changing kits
+// must clear the old warning and keep the capacity on the same line.
+fn weight_warning(stage: &mut Stage) {
+    const FIELD: &str = "root.player_profile.playerWeight.textFieldValue";
+    for (weight, movement, color) in [
+        (20u32, 0., 0xfee2b2u32),
+        (25, -0.1, 0xf18a78),
+        (30, -0.1, 0xcf4242),
+        (20, 0., 0xfee2b2),
+    ] {
+        stage
+            .invoke(
+                "root.update_player_items_weight",
+                vec![
+                    weight.into(),
+                    30u32.into(),
+                    Value::Number(movement),
+                    Value::Number(0.75),
+                    0u32.into(),
+                    Value::Number(0.03),
+                    0u32.into(),
+                ],
+            )
+            .unwrap();
+        assert_eq!(
+            stage.get(&format!("{FIELD}.text")).unwrap(),
+            format!("{weight}.00 / 30").into()
+        );
+        assert_eq!(
+            stage.get(&format!("{FIELD}.numLines")).unwrap(),
+            1u32.into()
+        );
+        let Value::Object(format) = stage
+            .invoke(
+                &format!("{FIELD}.getTextFormat"),
+                vec![0u32.into(), 1u32.into()],
+            )
+            .unwrap()
+        else {
+            panic!("missing style for {weight} kg")
+        };
+        assert_eq!(format["color"], color.into(), "{weight} kg");
+    }
+}
+
 fn lobby_skill_picker(stage: &mut Stage) {
     // The game supplies numeric ids. The picker enumerates them as
     // names, then compares them again as numbers in tree order.
@@ -2139,6 +2184,7 @@ fn mounted_movies() {
                         .unwrap();
                 }
                 lobby_skill_picker(&mut stage);
+                weight_warning(&mut stage);
                 lobby_rooms(&mut stage, &sink);
                 assert_eq!(stage.inventory_tab().unwrap(), Some(true));
                 assert!(
