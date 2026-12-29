@@ -7,7 +7,7 @@ use ui_model::{Fault, Reply};
 
 /// What the game's own Play does now. Rooms may keep the button theirs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Play {
+pub(crate) enum PlayLabel {
     Play,
     Leave,
     Ready,
@@ -31,7 +31,7 @@ pub(crate) enum Message {
         faction: Option<Faction>,
         name: String,
     },
-    Play(Play),
+    Play(PlayLabel),
     PlayEnabled(bool),
     /// The game runs on its own server, for good.
     Offline,
@@ -83,10 +83,10 @@ impl Message {
                 _ => Err(Fault::Argument),
             },
             "set_play_button_state" => Ok(Self::Play(match uint(one(args)?)? {
-                0 => Play::Play,
-                1 => Play::Leave,
-                2 => Play::Ready,
-                3 => Play::NotReady,
+                0 => PlayLabel::Play,
+                1 => PlayLabel::Leave,
+                2 => PlayLabel::Ready,
+                3 => PlayLabel::NotReady,
                 _ => return Err(Fault::Argument),
             })),
             "set_play_button_enabled" => Ok(Self::PlayEnabled(flag(one(args)?)?)),
@@ -124,9 +124,14 @@ mod tests {
 
     #[test]
     fn play_has_four_states_and_a_flag() {
-        for (code, play) in [Play::Play, Play::Leave, Play::Ready, Play::NotReady]
-            .into_iter()
-            .enumerate()
+        for (code, play) in [
+            PlayLabel::Play,
+            PlayLabel::Leave,
+            PlayLabel::Ready,
+            PlayLabel::NotReady,
+        ]
+        .into_iter()
+        .enumerate()
         {
             assert_eq!(
                 Message::parse("set_play_button_state", &[(code as u32).into()]),

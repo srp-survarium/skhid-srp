@@ -19,7 +19,7 @@ pub(crate) struct Favourite {
 }
 
 impl Favourite {
-    pub fn read(row: &Fields<'_>) -> Reply<Option<Self>> {
+    fn read(row: &Fields<'_>) -> Reply<Option<Self>> {
         let kills = row.uint("ranking")?;
         let weapon = i64::from(kills) - i64::from(row.read("ranking_diff", int)?);
         let weapon = u16::try_from(weapon).map_err(|_| Fault::Argument)?;
@@ -37,6 +37,16 @@ pub(crate) struct Player {
     pub favourite: Option<Favourite>,
 }
 
+impl Player {
+    pub fn read(row: &Fields<'_>) -> Reply<Self> {
+        Ok(Self {
+            place: Place(NonZeroU32::new(row.uint("place")?).ok_or(Fault::Argument)?),
+            name: row.text("nickname")?,
+            favourite: Favourite::read(row)?,
+        })
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) enum Message {
     /// Empty when what was asked lies past the last player.
@@ -48,14 +58,7 @@ pub(crate) enum Message {
 impl Message {
     pub fn parse(name: &str, args: &[Value]) -> Reply<Self> {
         match name {
-            "ranking_set_player" => {
-                let row = Fields::of(one(args)?)?;
-                Ok(Self::Own(Player {
-                    place: Place(NonZeroU32::new(row.uint("place")?).ok_or(Fault::Argument)?),
-                    name: row.text("nickname")?,
-                    favourite: Favourite::read(&row)?,
-                }))
-            }
+            "ranking_set_player" => Player::read(&Fields::of(one(args)?)?).map(Self::Own),
             "ranking_set_players_total_count" => Ok(Self::Total(uint(one(args)?)?)),
             _ => Err(Fault::UnknownMethod),
         }

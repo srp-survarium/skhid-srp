@@ -36,8 +36,7 @@ pub(crate) enum Goods {
 pub(crate) struct Kit {
     pub name: String,
     pub level: Level,
-    /// Fit for a match.
-    pub complete: bool,
+    pub state: State,
     pub pockets: u8,
     pub containers: u8,
     /// Units a pocket holds.
@@ -62,12 +61,25 @@ impl Worn {
     }
 }
 
-/// A kit's state, the same number for the account's own.
-pub(crate) fn complete(value: &Value) -> Reply<bool> {
-    match wire::uint(value)? {
-        0 => Ok(true),
-        1 => Ok(false),
-        _ => Err(Fault::Argument),
+/// The same number for the account's own kits.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum State {
+    Complete,
+    /// It lacks something a match needs.
+    Incomplete,
+    /// As the game makes a kit, and once a premium account's third one,
+    /// which our server never says.
+    Unset,
+}
+
+impl State {
+    pub fn read(value: &Value) -> Reply<Self> {
+        match wire::uint(value)? {
+            0 => Ok(Self::Complete),
+            1 => Ok(Self::Incomplete),
+            2 => Ok(Self::Unset),
+            _ => Err(Fault::Argument),
+        }
     }
 }
 
@@ -76,7 +88,7 @@ impl Kit {
         Ok(Self {
             name: row.text("name")?,
             level: Level(row.uint("level")?),
-            complete: row.read("state", complete)?,
+            state: row.read("state", State::read)?,
             pockets: row.read("item_slots", narrow)?,
             containers: row.read("artifact_slots", narrow)?,
             pocket_size: row.uint("pocket_size")?,
@@ -206,7 +218,8 @@ mod tests {
         let Ok(Message::Kits(kits)) = parse(&kit()) else {
             panic!()
         };
-        assert!(kits[0].complete && kits[0].skills.heavy_grenades);
+        assert_eq!(kits[0].state, State::Complete);
+        assert!(kits[0].skills.heavy_grenades);
         assert_eq!(kits[0].items[1].goods, Goods::Stack(90));
         assert!(matches!(
             kits[0].items[0].goods,
@@ -215,6 +228,6 @@ mod tests {
                 ..
             }
         ));
-        assert!(parse(&with(&kit(), "state", Some(2u32.into()))).is_err());
+        assert!(parse(&with(&kit(), "state", Some(3u32.into()))).is_err());
     }
 }

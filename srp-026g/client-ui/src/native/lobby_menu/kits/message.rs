@@ -1,7 +1,7 @@
 //! Calls about the kits.
 use super::super::ids::{ItemId, KitId, Level, kit_tab, slot};
 use super::super::inventory::message::Names;
-use super::super::player_info::message::complete;
+use super::super::player_info::message::State;
 use super::super::ranking::Row;
 use super::super::wire::{Fields, Line, bit, flag, narrow, number, one, rows, some_text, uint};
 use super::loadouts::{Loadout, Loadouts};
@@ -21,6 +21,8 @@ pub(crate) enum Fitness {
     Complete,
     /// Why no match can be played with it.
     Incomplete(Option<String>),
+    /// `State::Unset`.
+    Unset,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -209,10 +211,12 @@ impl Message {
                 Ok(Tab {
                     name: row.text("name")?,
                     level: Level(row.uint("level")?),
-                    fitness: if row.read("state", complete)? {
-                        Fitness::Complete
-                    } else {
-                        Fitness::Incomplete(row.optional("hint_text", some_text)?.flatten())
+                    fitness: match row.read("state", State::read)? {
+                        State::Complete => Fitness::Complete,
+                        State::Incomplete => {
+                            Fitness::Incomplete(row.optional("hint_text", some_text)?.flatten())
+                        }
+                        State::Unset => Fitness::Unset,
                     },
                 })
             })
@@ -373,6 +377,8 @@ mod tests {
         assert_eq!(fitness(&tab), Fitness::Incomplete(Some("No rounds".into())));
         let fit = with(&with(&tab, "state", Some(0u32.into())), "hint_text", None);
         assert_eq!(fitness(&fit), Fitness::Complete);
+        let unset = with(&fit, "state", Some(2u32.into()));
+        assert_eq!(fitness(&unset), Fitness::Unset);
         needs_every_member(&fit, parse);
         assert_eq!(
             Message::parse("select_player_profile", &[3u32.into()]),

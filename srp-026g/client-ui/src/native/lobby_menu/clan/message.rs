@@ -134,7 +134,8 @@ pub(crate) enum Message {
         /// One more may be made.
         room: bool,
     },
-    DailyMessage(String),
+    /// The clan's message of the day.
+    Daily(String),
     MayReserve(bool),
     MayRegister(bool),
     Paid(bool),
@@ -197,7 +198,7 @@ impl Message {
                 }),
                 _ => Err(Fault::Argument),
             },
-            "set_clan_daily_message" => Ok(Self::DailyMessage(text(one(args)?)?)),
+            "set_clan_daily_message" => Ok(Self::Daily(text(one(args)?)?)),
             "set_clan_reservation_enabled" => Ok(Self::MayReserve(flag(one(args)?)?)),
             "set_clan_creation_enabled" => Ok(Self::MayRegister(flag(one(args)?)?)),
             "set_clan_registration_paid" => Ok(Self::Paid(flag(one(args)?)?)),

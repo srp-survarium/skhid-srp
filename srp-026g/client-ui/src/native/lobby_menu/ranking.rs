@@ -3,11 +3,10 @@
 //! first `place` is an address past any ranking. This is the one place that
 //! says whose each address is.
 use super::message::Message;
-use super::players::message::{self as players, Favourite, Place};
+use super::players::message as players;
 use super::wire::{Fields, one, rows};
 use super::{cards, inventory, kits, notifications, player_info, range, rooms, shop, workshop};
 use crate::Value;
-use std::num::NonZeroU32;
 use ui_model::{Fault, Reply};
 
 /// A row of one of our answers: a line in place of the name.
@@ -94,14 +93,6 @@ impl Owner {
     }
 }
 
-fn player(row: &Fields<'_>) -> Reply<players::Player> {
-    Ok(players::Player {
-        place: Place(NonZeroU32::new(row.uint("place")?).ok_or(Fault::Argument)?),
-        name: row.text("nickname")?,
-        favourite: Favourite::read(row)?,
-    })
-}
-
 /// The rows to the part that reads them, by the first row's address.
 pub(crate) fn route(args: &[Value]) -> Reply<Message> {
     let value = one(args)?;
@@ -116,7 +107,7 @@ pub(crate) fn route(args: &[Value]) -> Reply<Message> {
     };
     let head = &first.line;
     match Owner::of(first.place).ok_or(Fault::Argument)? {
-        Owner::Players => rows(value, player)
+        Owner::Players => rows(value, players::Player::read)
             .map(players::Message::Page)
             .map(Message::Players),
         Owner::Rooms => {
