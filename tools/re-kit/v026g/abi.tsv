@@ -2334,6 +2334,7 @@ va	name	source	ret_cleanup	result
 0x002e30f0	survarium::weapon_core::register_in_game_world	manual	4	no result used
 0x002d4540	survarium::active_objects::append	manual	4	no result used
 0x00299830	survarium::empty_hands::empty_hands	manual	8	EAX: constructed object
+0x00299b00	survarium::empty_hands::compute_bones_matrices	manual	36	vtable A0BA6C slot 44h: the user's local bones (0x39F7A0 at 0x299B3A) for the reader given, joined for all of them (0x39F7F0 with AL 0FFh at 0x299B99); no IK, no gun
 0x0025ebb0	survarium::artefact<artefact_spring_core>::update_client_state	manual	0	no result used
 0x0025f100	survarium::artefact<artefact_lifebone_core>::update_client_state	manual	0	no result used
 0x0025f640	survarium::artefact<artefact_onyx_core>::update_client_state	manual	0	no result used

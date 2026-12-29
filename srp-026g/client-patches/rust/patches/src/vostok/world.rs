@@ -428,11 +428,6 @@ impl ItemId {
 pub struct MatchId(u32);
 
 impl MatchId {
-    #[cfg(test)]
-    pub(crate) fn for_test(id: u32) -> Self {
-        Self(id)
-    }
-
     /// Its value, for the log.
     pub fn get(self) -> u32 {
         self.0
@@ -469,13 +464,6 @@ impl WorldKey {
 /// A model's skeleton, kept between hooks (a cache's key).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SkeletonId(u32);
-
-#[cfg(test)]
-impl SkeletonId {
-    pub(in crate::vostok) fn for_test(id: u32) -> Self {
-        Self(id)
-    }
-}
 
 /// A body in the physics world (a hit model's), kept between hooks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -569,7 +557,7 @@ impl<'t> Player<'t> {
         unsafe { read(self.this.not_seen()) != 0 }
     }
 
-    /// It has an item to switch to (+12Ch not 0, as mt_draw's cull reads it).
+    /// It has an item to switch to (+12Ch not 0, as mt_draw's cull reads it): the held one itself while nothing is changed.
     pub fn switching(&self) -> bool {
         // SAFETY: as inserted; only whether the pointer is 0 is read.
         unsafe { self.this.pending_item() }.is_some()
@@ -725,6 +713,16 @@ impl Skeleton<'_> {
                 }
             }
             text.add(name.len()).read_volatile() == 0
+        }
+    }
+
+    /// The `index`th bone's name, empty past the count or for a bone with none.
+    pub fn bone_name(&self, index: u32) -> &[u8] {
+        // SAFETY: the record's name, a C string that lives as long as the live skeleton: read up to its 0.
+        unsafe {
+            let Some(text) = self.record(index).map(|bone| bone.name()).filter(|text| !text.is_null()) else { return &[] };
+            let length = (0..).find(|&at| read(text.add(at)) == 0).unwrap_or(0);
+            core::slice::from_raw_parts(text, length)
         }
     }
 

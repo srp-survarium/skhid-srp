@@ -3073,6 +3073,7 @@ va	name	location	role	basis
 0x002e2f30	survarium::weapon_core::on_player_model_added	ECX	whole weapon receiver	inferred
 0x002e2f40	survarium::weapon_core::on_player_model_removed	ECX	whole weapon receiver	inferred
 0x002e2f50		ECX		auto
+0x002e2f50	survarium::weapon_core::compute_bones_matrices	entry ESP+4..+24h	the nine of mt_draw (0x247667..0x2476AB): address of the skeleton pointer of the user's model, the user's bones' matrices, their count, the item's, their count, the user's animation player (+750h), the clip resolver, a functor of the bones, who reads them (1 the picture, 2 what a bullet hits); handed on to the controller's (+278h) vtable+10h (0x2956E0) at 0x2E2FC0
 0x002e30a0	survarium::weapon_core::is_sprinting	ECX	whole weapon receiver	inferred
 0x002e3130	survarium::weapon_core::serialize	ECX	active-object weapon base; user==0 selects compact stowed state	observed
 0x002e3130	survarium::weapon_core::serialize	stack+4	simulation writer, 19/20 bytes for non-stackable inventory-owned stowed weapon	observed
