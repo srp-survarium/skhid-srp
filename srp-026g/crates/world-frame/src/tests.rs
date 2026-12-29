@@ -866,6 +866,15 @@ fn a_lexeme_names_only_intervals_it_has() {
 }
 
 #[test]
+fn a_lexeme_poses_an_object_the_tree_has() {
+    let mut tree = one_lexeme(0, &[]);
+    tree.nodes[0].of_second_object = true;
+    assert_eq!(written(&tree).err(), Some(AnimFault::Object));
+    tree.head.second_object = true;
+    assert_eq!(written(&tree).err(), None);
+}
+
+#[test]
 fn a_tree_takes_no_more_than_a_game_has_for_it() {
     use animation::{Fade::AtOnce as fade, Operand};
     // a chain of changes from a change, each with what it goes to

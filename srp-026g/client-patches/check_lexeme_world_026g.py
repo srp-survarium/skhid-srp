@@ -24,7 +24,8 @@ Every other tree is made up. The rules they keep, and where each comes from:
    come back from laying out a tree of none (0x3A9ECC).
 7. Lexemes come by their weight groups, lowest first and those of none last, and the first of a group that go in step leads
    it (recorded: 3,901 of 3,901 trees, 9,103 of 9,103 groups).
-8. A time is within 2^31 ms of the tree's others: the width of the widest has five bits (0x396F64)."""
+8. A tree that goes into a world is a kept one, whose times count from 1,000,000,000 (0x395AAA): so they lie near each
+   other, and the width of the widest fits its five bits (0x396F64)."""
 import os
 import random
 import struct
@@ -103,7 +104,7 @@ class Block:
     def __init__(self, rng, program, clips, *, for_a_world, largest=14, emptied=False):
         self.rng, self.clips, self.for_a_world = rng, clips, for_a_world
         self.base, self.made = program.put(b""), bytearray()
-        self.now = rng.choice((5000, rng.randrange(1 << 24), rng.randrange(1 << 32)))
+        self.now = CLOCK if for_a_world else rng.choice((5000, rng.randrange(1 << 24), rng.randrange(1 << 32)))
         count = min(rng.choice((1, 1, 2, 3, 4, 6, 8, 8, 11, 14)), largest)
         self.count, objects = count, rng.choice((1, 2, 2))
         self.repeats = rng.random() < 0.85

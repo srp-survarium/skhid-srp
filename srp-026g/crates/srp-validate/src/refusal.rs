@@ -699,6 +699,7 @@ impl fmt::Display for Reason {
                 AnimFault::ChannelIndex => "an animation channel pick is out of range",
                 AnimFault::TooLarge => "an animation tree is larger than a game has room for",
                 AnimFault::Interval => "an animation node names an interval it does not have",
+                AnimFault::Object => "an animation node poses an object the tree does not have",
                 AnimFault::OperandKind => "an animation expression mixes speeds and weights",
                 AnimFault::TreeLength => "an animation tree does not end at its length",
                 AnimFault::TableUnderrun => "an animation pops more values than its tables hold",

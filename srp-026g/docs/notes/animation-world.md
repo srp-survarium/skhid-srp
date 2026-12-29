@@ -22,19 +22,23 @@ made of such a copy, and becomes a tree of the same kind in the game that reads 
 | `serialize_state_and_compress` 0x395CA0 | `player_history_item::serialize` 0x33FE31, native | `lexeme_world.save`, patch 568 |
 | `deserialize_compressed_state` 0x395D00 | `player_history_item::deserialize` 0x33FF43, native | `lexeme_world.load`, patch 568 |
 
-Everything behind them has no other caller and goes with them:
+Behind them, and gone with them (`gone_026g.tsv`):
 
 | Native | What it did |
 |---|---|
-| 0x395A90, 0x392420, 0x3A6D20, 0x3A6B70, 0x3A6A10, 0x3A68E0, 0x3A6940, 0x3A6960, 0x3A69C0, 0x3A6A00 | A copy: the block's bytes, then every address in it moved by the distance between the blocks, then every time moved |
+| 0x395A90, 0x392420, 0x3A6D20, 0x3A6B70 | A copy: the block's bytes, then every address in it moved by the distance between the blocks, then every time moved |
 | 0x397250 (`n_ary_tree_serializer`), 0x396180 (bits), 0x396300 and 0x396310 (which blends), 0x396380 and 0x3963B0 (which of them), 0x396410, 0x396530, 0x3966B0, 0x3968C0, 0x396AF0, 0x396B70, 0x396C10, 0x396C70, 0x396CD0, 0x396D40, 0x397040, 0x3977E0, 0x397810, 0x397880 | The writer |
 | 0x3A99C0, 0x3A8980 (bits), 0x3A8A00, 0x3A8AF0, 0x3A8BA0, 0x3A8C10, 0x3A8D30, 0x3A8D60, 0x3A8EF0, 0x3A8F40, 0x3A90C0, 0x3A9250, 0x3A9580, 0x3A9720, 0x3A98C0, 0x3A9900 | The reader |
+| 0x39FFD0 | Where in its clip a lexeme is: `resolve_links` was the last to ask |
 
-Kept, because others call them: the clip resolver 0x395D70 (`engine_resolve_clip`),
-the lexeme's two constructors 0x397C30 and 0x397D30 and `create_animation_interval`
-0x3952A0 (the builder and the change of target), the tree's constructor 0x39EC60 and
-the order of its events 0x3A1BA0 (Rust entries of patch 561; ours calls their rules
-directly), `mutable_buffer::resize` 0x7AB30 and `buffer_writer::w` 0x7AC10.
+Not called any more, but still named by the operands' vtables (their slot +38h), which
+the native builder writes: 0x3A68E0, 0x3A6940, 0x3A6960, 0x3A69C0, 0x3A6A00, 0x3A6A10.
+Kept, because others call them: the clip resolver 0x395D70 (`engine_resolve_clip`, and
+the debug dump 0x39F084), the lexeme's two constructors 0x397C30 and 0x397D30 (the
+builder and the change of target), `create_animation_interval` 0x3952A0 (0x3B5478),
+`mutable_buffer::resize` 0x7AB30 and `buffer_writer::w` 0x7AC10, which ours goes on
+through. The tree's constructor 0x39EC60 and the order of its events 0x3A1BA0 are Rust
+entries of patch 561; ours calls their rules directly.
 
 ## The bytes
 
@@ -56,7 +60,7 @@ A blend takes no bit where the tree has one, one where it has two, else two. The
 times and floats stand behind the tree in two tables, each value for itself or the
 different ones once with an index each, whichever is shorter (0x396F24, 0x39714C).
 
-What the walk holds of every tree, whoever asks: an interval that is named is there,
+What the walk holds of every tree, whoever asks: an interval or an object that is named is there,
 operands are a speed and then weights with every change of one kind, and the whole
 fits the 7000h bytes a game reads it into.
 

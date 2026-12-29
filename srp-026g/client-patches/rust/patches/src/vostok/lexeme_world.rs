@@ -32,6 +32,16 @@ use crate::raw::{self, image, site};
 const IN_USE: u32 = u32::from_le_bytes([0xB5, 0x00, 0x9B, 0xB1]);
 /// How far into its block a tree is: behind that word and the block's size.
 const TREE_AT: u32 = 8;
+// The room that a world is checked to need (`world_frame`) is what is laid out here.
+const _: () = assert!(world::HEAD_ROOM == TREE_AT as usize + raw::NAryTree::SIZE);
+const _: () = assert!(
+    world::LEXEME_ROOM == raw::AnimationState::SIZE + raw::AnimationStateSlot::SIZE + raw::AnimationNode::SIZE
+);
+const _: () = assert!(world::INTERVAL_ROOM == raw::AnimationInterval::SIZE);
+const _: () = assert!(world::OBJECT_ROOM == raw::AnimatedObjectHolder::SIZE);
+const _: () = assert!(world::PLACE_ROOM == raw::AnimationOperandSlot::SIZE);
+const _: () = assert!(world::PLACE_ROOM == raw::AnimationBlendSlot::SIZE);
+
 const NOTHING_TURNED: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 const NOTHING_SCALED: [f32; 3] = [1.0; 3];
 /// The role of a driver that is none (0x395801).
@@ -404,7 +414,7 @@ impl Parted for Loading<'_> {
         unsafe {
             for (at, fade) in head.fades.iter().enumerate() {
                 let seconds = fade.seconds();
-                let blend = raw::AnimationBlend::at_address(self.room.take(if seconds.is_some() { 8 } else { 4 }));
+                let blend = raw::AnimationBlend::at_address(self.room.take(fade.room()));
                 let laid = blend.expect("lexeme_world: room for a blend");
                 laid.class().write(if seconds.is_some() { image::BLEND_EVEN } else { image::BLEND_AT_ONCE });
                 if let Some(seconds) = seconds {

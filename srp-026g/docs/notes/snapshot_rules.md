@@ -509,15 +509,15 @@ U<=1023 -- are self-bounded and are not in this list.)
    below; with exe patch 118 every entry is a value's, and a number).
 ```
 
-Two more hold of every tree a game writes: an
+Three more hold of every tree a game writes: an
 interval a node's state, its state before or its next event names is one of the
-node's one or two, and its expressions are at most one speed (op 0 or 3), the first,
+node's one or two, the object it poses one of the tree's, and its expressions are at most one speed (op 0 or 3), the first,
 then weights (op 1 or 2), each with children of its own kind.
 
 The tree's bits, parts and bounds stand once, in `crates/world-frame/src/animation.rs`:
 one walk (`pass`) that the check, the game's reader and its writer (exe patch 568) go
 along. `animation_len` covers the length only. `animation_validate`
-beside it holds 1-6 and those two: it walks the tree as above (the base tracks in two
+beside it holds 1-6 and those three: it walks the tree as above (the base tracks in two
 passes over the nodes, not one), requires it to end exactly at `T`, the pops
 to stay within the table counts (the duration time and each op-0 time counted:
 until 2026-11-10 it missed both, F4 of the packet-fuzz campaign, and accepted

@@ -155,7 +155,7 @@ impl Fade {
     }
 
     /// What it takes of a game's memory: its vtable, and its seconds if it has any.
-    const fn room(self) -> usize {
+    pub const fn room(self) -> usize {
         if self.seconds().is_some() { 8 } else { 4 }
     }
 }
@@ -586,8 +586,8 @@ pub const INTERVAL_ROOM: usize = 0x14;
 pub const OBJECT_ROOM: usize = 0x88;
 pub const PLACE_ROOM: usize = 4;
 
-/// Goes along a tree. What it says fits a game's memory, each lexeme plays one of its own intervals, and its operands are
-/// a speed, if it has one, and weights: a change is from and to its own kind.
+/// Goes along a tree. What it says fits a game's memory, each lexeme plays one of its own intervals for one of the tree's
+/// objects, and its operands are a speed, if it has one, and weights: a change is from and to its own kind.
 fn pass<S: Stream>(stream: &mut S, tree: &mut impl Parted) -> Result<Tree, AnimFault> {
     let mut room = Room(TREE_ROOM);
     let mut head = tree.head();
@@ -635,6 +635,9 @@ fn pass<S: Stream>(stream: &mut S, tree: &mut impl Parted) -> Result<Tree, AnimF
         node.pass(stream, head.fades)?;
         if node.second.is_none() && seconds.wrapping_shr(lexeme as u32) & 1 != 0 {
             return Err(AnimFault::Interval);
+        }
+        if node.of_second_object && !head.second_object {
+            return Err(AnimFault::Object);
         }
         for interval in node.intervals() {
             highest_clip = highest_clip.max(Some(interval.clip.get() as u16));
@@ -785,6 +788,8 @@ pub enum AnimFault {
     TooLarge,
     /// A lexeme of one interval names a second.
     Interval,
+    /// A lexeme poses a second object in a tree of one.
+    Object,
     /// A speed among the weights, or a weight in a change of speed.
     OperandKind,
     /// The structural tree does not end exactly at the `T`-bit mark.
@@ -800,9 +805,9 @@ pub enum AnimFault {
 /// A native client decodes far more of the animation state than the length
 /// walk: the whole `T`-bit tree part (`anim_state_deserialize` 0x3A99C0). It
 /// reads several values as a count or index against a sized buffer without a
-/// bound, so a crafted stream over-reads or overflows. Walk the tree the way
-/// the client does ([`pass`]), counting what it takes from the two tables, and
-/// refuse on any breach (`snapshot_rules.md` 7.2.1). `Ok` means a native
+/// bound, so a crafted stream over-reads. Walk the tree the way the client
+/// does ([`pass`]), counting what it takes from the two tables, and refuse on
+/// any breach (`snapshot_rules.md` 7.2.1). `Ok` means a native
 /// client decodes it within its buffers; what it names that only the match
 /// bounds is the [`Tree`] (its clip ids: [`crate::Frame::clips_within`]).
 pub fn animation_validate(bytes: &[u8]) -> Result<Tree, AnimFault> {
