@@ -2,6 +2,7 @@
 use super::super::ids::{DictId, EquipmentLevel, Grade, PropertyId, Rarity, Silver};
 use super::super::item::{self, Property};
 use super::super::wire::{Fields, int, list, nonzero, some_text, uint};
+use super::attachment::Attachment;
 use super::category::{Caliber, Category, Group, Gun, Piece, Supply};
 use crate::Value;
 use std::num::NonZeroU32;
@@ -15,7 +16,7 @@ pub(crate) struct IconCell {
 }
 
 impl IconCell {
-    /// The stock scopes and their fits have none: row and column 0.
+    /// The built-in sights have none: row and column 0.
     pub fn or_none(row: &Fields<'_>) -> Reply<Option<Self>> {
         let side = |name| row.read(name, nonzero);
         match (side("icon_row")?, side("icon_column")?) {
@@ -110,7 +111,7 @@ pub(crate) enum Kind {
         share: PocketShare,
     },
     Artefact,
-    Attachment,
+    Attachment(Attachment),
     Camouflage,
     Decal,
     Voucher(Voucher),
@@ -119,10 +120,16 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
-    fn read(category: Category, row: &Fields<'_>, values: &[Property]) -> Reply<Self> {
+    /// Of the item `dict` with its `icon` and card's `values`.
+    fn read(
+        row: &Fields<'_>,
+        dict: DictId,
+        icon: Option<IconCell>,
+        values: &[Property],
+    ) -> Reply<Self> {
         let some = |name| row.read(name, nonzero)?.ok_or(Fault::Argument);
         let value = |id| values.iter().find(|value| value.id == id).map(|v| v.value);
-        Ok(match category {
+        Ok(match row.read("category", Category::read)? {
             Category::Outfit(piece) => Self::Outfit {
                 piece,
                 covers: row.read("additional_slots", |slots| list(slots, Piece::read))?,
@@ -148,7 +155,7 @@ impl Kind {
                 },
             },
             Category::Artefact => Self::Artefact,
-            Category::Attachment => Self::Attachment,
+            Category::Attachment => Self::Attachment(Attachment::of(dict, icon)),
             Category::Camouflage => Self::Camouflage,
             Category::Decal => Self::Decal,
             Category::Voucher => Self::Voucher(row.read("voucher_type", Voucher::read)?),
@@ -187,15 +194,17 @@ pub(crate) struct Entry {
 impl Entry {
     pub fn read(row: &Fields<'_>) -> Reply<Self> {
         let mut values = row.rows("item_properties", Property::read)?;
-        let kind = Kind::read(row.read("category", Category::read)?, row, &values)?;
+        let dict = row.read("dictId", DictId::read)?;
+        let icon = IconCell::or_none(row)?;
+        let kind = Kind::read(row, dict, icon, &values)?;
         if let Kind::Weapon { .. } = kind {
             values.retain(|value| value.id != MOVEMENT);
         }
         let entry = Self {
-            dict: row.read("dictId", DictId::read)?,
+            dict,
             name: row.text("name")?,
             description: row.read("descr", some_text)?,
-            icon: IconCell::or_none(row)?,
+            icon,
             grade: row.read("level", Grade::read)?,
             cost: Silver(row.uint("cost")?),
             weight: row.number("weight")?,
@@ -225,7 +234,7 @@ impl Entry {
             Kind::Round { caliber, .. } => Category::Round(caliber),
             Kind::Supply { supply, .. } => Category::Supply(supply),
             Kind::Artefact => Category::Artefact,
-            Kind::Attachment => Category::Attachment,
+            Kind::Attachment(_) => Category::Attachment,
             Kind::Camouflage => Category::Camouflage,
             Kind::Decal => Category::Decal,
             Kind::Voucher(_) => Category::Voucher,
@@ -254,7 +263,7 @@ impl Entry {
             | Kind::Gold => true,
             Kind::Outfit { .. }
             | Kind::Weapon { .. }
-            | Kind::Attachment
+            | Kind::Attachment(_)
             | Kind::Camouflage
             | Kind::Decal => false,
         }
@@ -340,6 +349,87 @@ pub(crate) mod tests {
                 ),
             ],
         )
+    }
+
+    /// A row of each kind, as the game writes them.
+    pub(crate) mod kinds {
+        pub(crate) use super::rifle;
+        use super::*;
+
+        const PICTURE: [u32; 2] = [1, 1];
+
+        fn stack(dict: u32, category: u32, own: [(&str, Value); 2]) -> Value {
+            more(
+                with(&row(dict, category, PICTURE), "is_stack", Some(true.into())),
+                own,
+            )
+        }
+
+        fn supply(dict: u32, category: u32) -> Value {
+            let units = Value::List(vec![property(166, "1")]);
+            let own = [
+                ("fills_whole_pocket", false.into()),
+                ("item_properties", units),
+            ];
+            stack(dict, category, own)
+        }
+
+        /// Takes paint and one decal.
+        pub(crate) fn helmet() -> Value {
+            let looks = [
+                ("camo_available", true.into()),
+                ("decal_available", 1.into()),
+            ];
+            more(row(27, 1, PICTURE), looks)
+        }
+
+        /// Takes neither.
+        pub(crate) fn gloves() -> Value {
+            row(25, 6, PICTURE)
+        }
+
+        /// For one hand, and takes no look.
+        pub(crate) fn pistol() -> Value {
+            with(&row(18, 17, PICTURE), "double_handed", Some(false.into()))
+        }
+
+        pub(crate) fn round() -> Value {
+            let own = [("clip_size", 30u32.into()), ("required_bags", 1u32.into())];
+            stack(7, 9, own)
+        }
+
+        pub(crate) fn grenade() -> Value {
+            supply(5, 24)
+        }
+
+        pub(crate) fn artefact() -> Value {
+            supply(60, 12)
+        }
+
+        pub(crate) fn scope() -> Value {
+            row(2101, 22, PICTURE)
+        }
+
+        pub(crate) fn built_in_sight() -> Value {
+            row(69, 22, [0, 0])
+        }
+
+        pub(crate) fn camouflage() -> Value {
+            row(154, 25, PICTURE)
+        }
+
+        pub(crate) fn decal() -> Value {
+            row(221, 26, PICTURE)
+        }
+
+        pub(crate) fn voucher() -> Value {
+            let own = [("voucher_type", 0u32.into()), ("cost", 0u32.into())];
+            stack(153, 27, own)
+        }
+
+        pub(crate) fn silver() -> Value {
+            supply(214, 28)
+        }
     }
 
     pub(crate) fn read(row: &Value) -> Reply<Entry> {
@@ -447,7 +537,12 @@ pub(crate) mod tests {
     fn the_other_kinds_have_nothing_of_their_own_but_a_vouchers_use() {
         for (category, stack, kind, level) in [
             (12, true, Kind::Artefact, Some(EquipmentLevel::First)),
-            (22, false, Kind::Attachment, Some(EquipmentLevel::First)),
+            (
+                22,
+                false,
+                Kind::Attachment(Attachment::Scope),
+                Some(EquipmentLevel::First),
+            ),
             (25, false, Kind::Camouflage, None),
             (26, false, Kind::Decal, None),
             (27, true, Kind::Voucher(Voucher::DropCard), None),

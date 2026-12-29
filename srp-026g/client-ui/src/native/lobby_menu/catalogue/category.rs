@@ -17,7 +17,7 @@ pub(crate) enum Piece {
 }
 
 impl Piece {
-    const ALL: [Self; 7] = [
+    pub const ALL: [Self; 7] = [
         Self::Helmet,
         Self::Mask,
         Self::Torso,

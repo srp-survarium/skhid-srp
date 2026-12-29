@@ -1,8 +1,9 @@
 //! Calls about what the account owns, and the server's names for it.
+use super::super::catalogue::fit::Place;
 use super::super::ids::{DictId, Faction, ItemId, Rarity};
 use super::super::item::{self, Modifier};
 use super::super::ranking::Row;
-use super::super::wire::{Fields, Line, bit, int, list, narrow, one, rows, text};
+use super::super::wire::{Fields, Line, bit, int, list, one, rows, text, uint};
 use crate::Value;
 use std::num::NonZeroU32;
 use ui_model::{Fault, Reply};
@@ -41,32 +42,33 @@ pub(crate) enum Fitted {
 /// (patch 68). It names one item; of the others it knows only the kind.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct WeaponKit {
-    /// The item it names, and the slot that one is in.
-    pub own: Option<ItemId>,
-    pub own_slot: u8,
+    /// The item it names, and that one's place.
+    pub own: Option<(ItemId, Place)>,
     pub camouflage: Option<DictId>,
     pub muzzle: Option<DictId>,
     pub grip: Option<DictId>,
-    pub second_sight: Option<(DictId, Side)>,
+    pub second_sight: Option<DictId>,
+    /// Of the second sight, also when that is the item it names.
+    pub side: Side,
 }
 
 impl Fitted {
     fn read(row: &Fields<'_>) -> Reply<Self> {
-        let Some(own_slot) = row.optional("kit_own", narrow)? else {
+        let Some(own) = row.optional("kit_own", uint)? else {
             return Ok(Self::Item {
                 item: row.read("id", ItemId::read)?,
                 slot: row.uint("param")?,
             });
         };
         let named = |name| row.read(name, DictId::or_none);
-        let side = row.read("kit_side", Side::read)?;
+        let own = Place::of_weapon(own).ok_or(Fault::Argument)?;
         Ok(Self::Kit(WeaponKit {
-            own: row.read("id", ItemId::or_none)?,
-            own_slot,
+            own: row.read("id", ItemId::or_none)?.map(|item| (item, own)),
             camouflage: named("kit_camo")?,
             muzzle: named("kit_muzzle")?,
             grip: named("kit_grip")?,
-            second_sight: named("kit_second")?.map(|sight| (sight, side)),
+            second_sight: named("kit_second")?,
+            side: row.read("kit_side", Side::read)?,
         }))
     }
 }
@@ -229,27 +231,52 @@ impl Message {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::super::ids::tests::{dict, item};
     use super::super::super::item::tests::modifier_row;
     use super::super::super::wire::tests::{needs_every_member, object, with};
     use super::*;
 
-    /// The rifle of `shooting_range`, with what 0x287E30 writes besides.
-    fn rifle() -> Value {
+    /// What 0x287E30 writes of every item.
+    pub(crate) fn row(id: u32, dict: u16, amount: u32) -> Value {
         object([
-            ("id", 13.into()),
-            ("dictId", 363.into()),
+            ("id", id.into()),
+            ("dictId", u32::from(dict).into()),
             ("faction_id", 0.into()),
-            ("condition_or_stack", 100u32.into()),
-            ("modifiers", Value::List(vec![modifier_row(3)])),
-            ("rarity_level", 2u32.into()),
+            ("condition_or_stack", amount.into()),
+            ("modifiers", Value::List(vec![])),
+            ("rarity_level", 0u32.into()),
             ("is_attached_to", 0u32.into()),
             ("upgrades", Value::List(vec![])),
         ])
     }
 
-    fn read(row: &Value) -> Reply<Item> {
+    /// A weapon's kit record as patch 68 writes it, of its own item and of
+    /// the kinds it names.
+    pub(crate) fn kit(own: (u32, Place), named: &[(&str, u16)], side: Side) -> Value {
+        let mut kit = object([
+            ("id", own.0.into()),
+            ("param", 3u32.into()),
+            ("kit_own", own.1.code().into()),
+            ("kit_camo", 0u32.into()),
+            ("kit_muzzle", 0u32.into()),
+            ("kit_grip", 0u32.into()),
+            ("kit_second", 0u32.into()),
+            ("kit_side", side.code().into()),
+        ]);
+        for &(name, dict) in named {
+            kit = with(&kit, name, Some(u32::from(dict).into()));
+        }
+        kit
+    }
+
+    /// The rifle of `shooting_range`.
+    fn rifle() -> Value {
+        let bonuses = Value::List(vec![modifier_row(3)]);
+        with(&row(13, 363, 100), "modifiers", Some(bonuses))
+    }
+
+    pub(crate) fn read(row: &Value) -> Reply<Item> {
         match Message::parse("update_inventory_item", std::slice::from_ref(row))? {
             Message::One(item) => Ok(*item),
             other => panic!("{other:?}"),
@@ -274,17 +301,8 @@ mod tests {
     #[test]
     fn a_weapon_kit_names_one_item_and_the_kinds_of_the_others() {
         let record = object([("id", 70u32.into()), ("param", 1u32.into())]);
-        let mut kit = object([("id", 71u32.into()), ("param", 0u32.into())]);
-        for (name, value) in [
-            ("kit_own", 4u32),
-            ("kit_camo", 900),
-            ("kit_muzzle", 0),
-            ("kit_grip", 0),
-            ("kit_second", 2206),
-            ("kit_side", 1),
-        ] {
-            kit = with(&kit, name, Some(value.into()));
-        }
+        let named = [("kit_camo", 900), ("kit_second", 2206)];
+        let kit = kit((71, Place::Muzzle), &named, Side::Right);
         let fitted = |rows: Vec<Value>| {
             read(&with(&rifle(), "upgrades", Some(Value::List(rows)))).map(|item| item.fitted)
         };
@@ -296,16 +314,18 @@ mod tests {
                     slot: 1
                 },
                 Fitted::Kit(WeaponKit {
-                    own: Some(item(71)),
-                    own_slot: 4,
+                    own: Some((item(71), Place::Muzzle)),
                     camouflage: Some(dict(900)),
                     muzzle: None,
                     grip: None,
-                    second_sight: Some((dict(2206), Side::Right)),
+                    second_sight: Some(dict(2206)),
+                    side: Side::Right,
                 })
             ])
         );
         assert!(fitted(vec![with(&kit, "kit_side", None)]).is_err());
+        let nowhere = with(&kit, "kit_own", Some(14u32.into()));
+        assert!(fitted(vec![nowhere]).is_err());
     }
 
     /// `ReticleMember::fill` of the patch.

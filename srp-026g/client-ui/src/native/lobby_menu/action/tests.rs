@@ -1,5 +1,6 @@
 //! Every action through the host's own gate, `Game::call`, which takes only
 //! the names, counts and types the game's readers take.
+use super::super::catalogue::fit::Place;
 use super::super::ids::tests::{dict, item};
 use super::super::ids::{AccountId, BranchId, BundleId, Faction, KitId, MatchId, MessageId};
 use super::super::ids::{ModifierId, Silver, SkillId};
@@ -702,7 +703,7 @@ fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
             Action::Workshop(shop::Action::Fit {
                 host: item(13),
                 item: item(20),
-                slot: shop::Slot::new(3).unwrap(),
+                place: Place::Scope,
             }),
             "relocate_upgrade_item",
             numbers(&[13, 20, 3]),
@@ -743,7 +744,7 @@ fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
         (
             Action::Workshop(shop::Action::Near {
                 weapon: item(13),
-                modules: Few::new(vec![(item(20), shop::Slot::new(4).unwrap())]).unwrap(),
+                modules: Few::new(vec![(item(20), Place::Muzzle)]).unwrap(),
             }),
             "srp_near_modules",
             numbers(&[13, 20, 4]),

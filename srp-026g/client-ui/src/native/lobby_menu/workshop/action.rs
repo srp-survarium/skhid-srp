@@ -1,21 +1,11 @@
 use super::super::action::Call;
 use super::super::action::Few;
+use super::super::catalogue::fit::Place;
 use super::super::ids::{DictId, ItemId, ModifierId};
 use super::super::inventory::message::Side;
 use super::super::ranking::ROLLS;
 use super::message::Build;
 use crate::Value;
-
-/// A slot of the workshop: two decals, the sight's or the camouflage's by
-/// the item, then muzzle, grip, second sight and the parts.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Slot(u8);
-
-impl Slot {
-    pub fn new(index: u8) -> Option<Self> {
-        (index < 14).then_some(Self(index))
-    }
-}
 
 /// A sight's mark, by the numbers of its lists.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -51,7 +41,7 @@ pub(crate) enum Action {
     Fit {
         host: ItemId,
         item: ItemId,
-        slot: Slot,
+        place: Place,
     },
     Remove {
         host: ItemId,
@@ -74,7 +64,7 @@ pub(crate) enum Action {
     /// What the player may fit next to the open weapon.
     Near {
         weapon: ItemId,
-        modules: Few<(ItemId, Slot), 0, 256>,
+        modules: Few<(ItemId, Place), 0, 256>,
     },
     /// The modification window opened.
     OpenChange(ItemId),
@@ -167,10 +157,9 @@ impl Action {
         match self {
             Self::Open(item) => numbers("start_item_upgrade", &[id(item)]),
             Self::Close(item) => numbers("exit_item_upgrade", &[id(item)]),
-            Self::Fit { host, item, slot } => numbers(
-                "relocate_upgrade_item",
-                &[id(host), id(item), slot.0.into()],
-            ),
+            Self::Fit { host, item, place } => {
+                numbers("relocate_upgrade_item", &[id(host), id(item), place.code()])
+            }
             Self::Remove { host, item } => numbers("drop_upgrade_item", &[id(host), id(item)]),
             Self::EditDecal { host, decal } => numbers("start_decal_edit", &[id(host), id(decal)]),
             Self::CancelDecalEdit { host, decal } => {
@@ -181,8 +170,8 @@ impl Action {
             }
             Self::Near { weapon, modules } => {
                 let mut args = vec![id(weapon)];
-                for (item, slot) in modules.as_slice() {
-                    args.extend([id(item), slot.0.into()]);
+                for (item, place) in modules.as_slice() {
+                    args.extend([id(item), place.code()]);
                 }
                 numbers("srp_near_modules", &args)
             }
