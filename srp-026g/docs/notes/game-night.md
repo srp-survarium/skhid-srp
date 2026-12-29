@@ -19,11 +19,16 @@ a calendar to sign up in); the owner's rules of the same day.
 - **Reset:** when the hour is over the sign-ups are forgotten; the next day's
   game night starts with nobody.
 - **Time:** never a clock's time in a text everyone reads, since the players
-  are in every time zone. The bot's activity and the event channel's name
-  count down ("in 5 h"); the exact time is Discord's to show in each reader's
-  zone (the event, the bot's confirmation).
-- **Shown:** the bot's activity (`Game night in 5 h 20 min · 12 signed up ·
-  14 online`), and the event channel's name (`📅 in 5 h · 12 signed up`).
+  are in every time zone. The bot's status and the event channel's name
+  count down by the hour (`in 4 h`, `in 1 h`, `in <30 min`, `now`); the exact
+  time is Discord's to show in each reader's zone (the bot's confirmation).
+- **Shown:** the bot's status, short (`in 5 h · 12 signed up · 14 online ·
+  2 matches`: no event name, no queued count), and the event channel's name
+  (`📅 in 5 h · 12 signed up`).
+- **The channel's name changes only when the hour or the count does:** Discord
+  allows a channel few renames, and they are kept for sign-ups, which show at
+  once (two changes are five minutes apart at the least; sign-ups in between
+  show together).
 - **Which event:** the running one, else the one that starts first.
 
 ## Server
