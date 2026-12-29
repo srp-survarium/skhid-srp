@@ -43,7 +43,8 @@ impl Message {
             Told::Set("password_input.text", password) => Self::Password(text(password)?),
             Told::Set(KEEP_PASSWORD, keep) => Self::KeepPassword(flag(keep)?),
             Told::Set("sign_in_btn.enabled", enabled) => Self::CanSignIn(flag(enabled)?),
-            Told::Call(..) | Told::Set(..) => return Err(Fault::Target),
+            Told::Call(..) => return Err(Fault::UnknownMethod),
+            Told::Set(..) => return Err(Fault::Target),
         })
     }
 }
@@ -110,9 +111,9 @@ mod tests {
             Ok(Message::ShowTerms)
         );
         for (told, fault) in [
-            (Told::Call("set_status", &[]), Fault::Target),
+            (Told::Call("set_status", &[]), Fault::UnknownMethod),
             (Told::Call("set_status", &[Value::Null]), Fault::Argument),
-            (Told::Call("agree_eula", &[]), Fault::Target),
+            (Told::Call("agree_eula", &[]), Fault::UnknownMethod),
             (Told::Set("login_input.text", &1u32.into()), Fault::Argument),
             (
                 Told::Set("password_input.focused", &1u32.into()),
