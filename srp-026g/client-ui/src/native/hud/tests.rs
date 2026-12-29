@@ -6,7 +6,7 @@ use super::read::testing::numbers;
 use super::unwritten::{Unwritten, told};
 use crate::{Callbacks, Movie, Stage, Value, Viewport};
 use Unwritten::{
-    Chat, Effects, HeldParts, MatchBar, ModeMarks, ModeRows, ModeTabList, Notices, Prompt, Requests,
+    Chat, HeldParts, MatchBar, ModeMarks, ModeRows, ModeTabList, Notices, Prompt, Requests,
 };
 use std::time::Duration;
 
@@ -68,8 +68,8 @@ fn what_a_mode_changes_reaches_the_parts_that_show_it() {
     let mut game = Game::open();
     for (game_type, path, reached, content) in [
         (4., "set_game_progress", &[MatchBar][..], "Points(2)"),
-        (4., "set_match_time", &[MatchBar, Effects], "14:59"),
-        (4., "set_respawn_time", &[MatchBar, Effects], "00:03"),
+        (4., "set_match_time", &[MatchBar], "14:59"),
+        (4., "set_respawn_time", &[MatchBar], "00:03"),
         (4., "set_parameterized_message", &[Notices], "Welcome"),
         (
             5.,
@@ -89,14 +89,7 @@ fn what_a_mode_changes_reaches_the_parts_that_show_it() {
         (
             2.,
             "force_interface_hidden",
-            &[
-                HeldParts,
-                ModeMarks,
-                ModeTabList,
-                MatchBar,
-                Effects,
-                Notices,
-            ],
+            &[HeldParts, ModeMarks, ModeTabList, MatchBar, Notices],
             "Mode(Blackout)",
         ),
     ] {
@@ -131,7 +124,6 @@ fn another_match_ends_the_last_ones_mode_and_draws_every_part() {
     assert!(game.call("freeze_tag_rows", rows()).is_ok());
     let every = [
         MatchBar,
-        Effects,
         ModeRows,
         ModeMarks,
         ModeTabList,
@@ -161,7 +153,7 @@ fn the_modes_hear_the_texts_and_each_frame() {
     let texts = Value::Object([("st_srp_hud_freeze_start".to_owned(), "Freeze".into())].into());
     let told = game.tell("set_localization_data", vec![texts]);
     // A shown offer and the countdown are written again.
-    assert_eq!(parts(&told), [Prompt, MatchBar, Effects]);
+    assert_eq!(parts(&told), [Prompt, MatchBar]);
     assert!(paragraph(&mut game));
 
     let said = ["Active".into(), 33u32.into(), 20u32.into(), 1500u32.into()];

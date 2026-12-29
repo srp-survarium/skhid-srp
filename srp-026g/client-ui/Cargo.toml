@@ -58,3 +58,8 @@ unsafe_op_in_unsafe_fn = "deny"
 # separate units so a change to the framework reuses the panel library.
 [profile.dev.package.ui-panels]
 codegen-units = 64
+
+# The tests draw whole screens, and a debug build draws each frame twice
+# (`render::verify`).
+[profile.dev.package.tiny-skia]
+opt-level = 3

@@ -48,6 +48,21 @@ impl<'a> Brush<'a> {
         }
     }
 
+    /// The picture at its full strength, and the strength it is wanted in,
+    /// when that is less.
+    pub fn faded(&self) -> Option<(Self, f32)> {
+        match self {
+            Self::Bitmap { opacity, .. } if *opacity < 1. => {
+                let mut full = self.clone();
+                if let Self::Bitmap { opacity, .. } = &mut full {
+                    *opacity = 1.;
+                }
+                Some((full, *opacity))
+            }
+            _ => None,
+        }
+    }
+
     pub fn try_rect(&self, target: &mut Target<'_>, rect: sk::Rect, matrix: sk::Transform) -> bool {
         let Self::Bitmap {
             image,

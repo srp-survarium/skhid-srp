@@ -398,6 +398,7 @@ fn a_number_outside_a_closed_set_is_refused() {
         ("srp_hold_charge", numbers(&[7., 1.])),
         ("srp_hold_charge", numbers(&[0., 1001.])),
         ("add_effect", numbers(&[5., 0.])),
+        ("add_effect", numbers(&[4., 256.])),
         ("set_quick_slot_activity", numbers(&[0., 8., 0., 0.])),
         ("set_quick_slot_activity", numbers(&[0., 5., 1., 1.])),
         ("set_quick_slot_activity", numbers(&[0., 2., 1., 1., 1.])),

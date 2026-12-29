@@ -7,9 +7,11 @@ use swf::{Fixed8, Fixed16, GlowFilterFlags};
 
 mod art_space;
 mod bitmaps;
+mod blend;
 mod captions;
 mod centre;
 mod extent;
+mod fills;
 mod glow;
 mod measure;
 mod order;
@@ -21,6 +23,8 @@ mod turn;
 mod writing;
 
 pub(crate) use glow::Glow;
+
+pub(crate) use fills::Stop;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Item(Id);
