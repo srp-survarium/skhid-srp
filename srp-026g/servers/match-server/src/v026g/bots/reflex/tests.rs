@@ -762,6 +762,20 @@ fn aim_spread_widens_drawn_aim_error() {
     assert!(wider > normal * 1.5, "normal={normal}, wider={wider}");
 }
 
+#[test]
+fn panic_bloom_applies_only_when_enabled() {
+    let mut reflex = Reflex::default();
+    reflex.set_aim_spread(super::super::tuning::Positive::of(1.0));
+    reflex.hits.hit_at = Some(1_000);
+    assert_eq!(reflex.aim_spread_at(1_500), 1.0, "PvP/companion with spread Some(1.0) must not panic bloom");
+
+    reflex.set_aim_spread(super::super::tuning::Positive::of(1.7));
+    reflex.set_panic_bloom(true);
+    assert!((reflex.aim_spread_at(1_500) - 1.7 * 1.45).abs() < 1e-5, "within 1200 ms of hit");
+    assert_eq!(reflex.aim_spread_at(2_201), 1.7, "after 1200 ms window ends");
+    assert_eq!(reflex.aim_spread_at(900), 1.7, "before hit timestamp");
+}
+
 /// A duel as a match gives it: an enemy comes into sight 20 m ahead at
 /// 1 s, strafing 2.5 m/s in runs of 450 ms; the bot thinks every
 /// 200-400 ms with the sense's noticing delay, and its motor turns the

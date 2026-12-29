@@ -51,6 +51,8 @@ pub(crate) struct Kind {
     pub(crate) aim_spread: Positive,
     /// Factor on his life's aim skill (1.0: unchanged).
     pub(crate) aim_skill_scale: Positive,
+    /// Brief first-shot panic bloom (`1.45x` aim spread for 1.2 s after taking a hit): mission enemies only.
+    pub(crate) panic_bloom: bool,
 }
 
 impl Kind {
@@ -71,6 +73,7 @@ impl Kind {
         night_vision: false,
         aim_spread: Positive::of(1.0),
         aim_skill_scale: Positive::of(1.0),
+        panic_bloom: false,
     };
 
     /// As a mission's author says it. None: as for any man. The error: the number that no man can go by.
@@ -118,6 +121,7 @@ impl Kind {
     pub(crate) fn shooting_as(mut self, spread: Positive, aim_scale: Positive) -> Self {
         self.aim_spread = spread;
         self.aim_skill_scale = aim_scale;
+        self.panic_bloom = true;
         self
     }
 

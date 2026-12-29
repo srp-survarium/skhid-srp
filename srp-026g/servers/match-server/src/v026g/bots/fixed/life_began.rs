@@ -22,6 +22,7 @@ impl Bots {
             skill.aim = (skill.aim * kind.aim_skill_scale.get()).clamp(0.0, 1.0);
             bot.new_life(skill, self.tactics.as_ref(), feet);
             bot.reflex.set_aim_spread(kind.aim_spread);
+            bot.reflex.set_panic_bloom(kind.panic_bloom);
             bot.life.life_key = signals::life_key(self.static_seed, place, time);
             bench!(bot.bench.life_began(time));
             // [A362] The life has no play: the commander chooses one at its next poll, not at its own tick.

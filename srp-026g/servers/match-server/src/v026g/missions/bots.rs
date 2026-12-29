@@ -778,10 +778,10 @@ mod tests {
         let players = mission.head.humans.least as u8;
         let drawn = mission.for_match(&level, players).expect("a match").draw(&mut |_, _| 0);
         let ek = kind(&drawn, enemy_idx).expect("enemy kind");
-        assert!(ek.aim_spread.get() > 1.0 && ek.aim_skill_scale.get() < 1.0);
+        assert!(ek.aim_spread.get() > 1.0 && ek.aim_skill_scale.get() < 1.0 && ek.panic_bloom);
         if let Some(friend_idx) = friend_idx {
             let fk = kind(&drawn, friend_idx).expect("friend kind");
-            assert_eq!((fk.aim_spread.get(), fk.aim_skill_scale.get()), (1.0, 1.0));
+            assert_eq!((fk.aim_spread.get(), fk.aim_skill_scale.get(), fk.panic_bloom), (1.0, 1.0, false));
         }
     }
 

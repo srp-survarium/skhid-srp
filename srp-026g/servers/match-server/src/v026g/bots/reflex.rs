@@ -736,17 +736,23 @@ impl Reflex {
         self.aim.spread = Some(spread);
     }
 
+    /// Enables brief hit-induced panic bloom on aim spread (mission enemies only; PvP and companions keep `false`).
+    pub(super) fn set_panic_bloom(&mut self, panic_bloom: bool) {
+        self.aim.panic_bloom = panic_bloom;
+    }
+
     /// Aim spread including a brief first-shot panic bloom (`1.45x` for 1.2 s after taking a hit) for mission enemies
-    /// only (`self.aim.spread.is_some()` — PvP bots keep `None` and stay bit-for-bit untouched).
+    /// only (`self.aim.panic_bloom == true`; PvP bots and companions keep `false` and stay bit-for-bit untouched).
     pub(super) fn aim_spread_at(&self, now: u32) -> f32 {
-        let Some(base) = self.aim.spread else {
-            return 1.0;
-        };
+        let base = self.aim.spread.map_or(1.0, super::tuning::Positive::get);
+        if !self.aim.panic_bloom {
+            return base;
+        }
         let panicked = |t: Option<u32>| t.is_some_and(|at| now >= at && now.saturating_sub(at) <= 1_200);
         if panicked(self.hits.hit_at) || panicked(self.hits.bullet_hit_at) {
-            base.get() * 1.45
+            base * 1.45
         } else {
-            base.get()
+            base
         }
     }
 
@@ -774,8 +780,10 @@ impl Reflex {
                 // [accuracy] So do its rounds by target not yet taken.
                 let rounds_at = std::mem::take(&mut self.shots.rounds_at);
                 let spread = self.aim.spread;
+                let panic_bloom = self.aim.panic_bloom;
                 *self = Self::armed_carrying(self.gun.arms, self.left());
                 self.aim.spread = spread;
+                self.aim.panic_bloom = panic_bloom;
                 self.bursts.fired_notes = fired_notes;
                 self.shots.rounds_at = rounds_at;
             }
