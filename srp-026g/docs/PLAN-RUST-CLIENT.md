@@ -19,8 +19,9 @@ released. No release is authorized by this plan.
   controller and the physics tick. Walker records still use 67 bytes.
   Impacts change the simulation, with the same pending replay boundary as
   #5102 and #5103. The [test log](RUST-CLIENT-WORK.md#physics-and-collision-in-5104)
-  separates native comparisons, private play and the outstanding owner test.
-  The candidate is off main and unreleased.
+  covers native checks, private matches and delayed-input replay. A sideways
+  slide off a ledge keeps the old map walker's slope for bot routes.
+  The owner's playtest is still open. The candidate is off main and unreleased.
 
 - [Lighting High](notes/renderer-026g.md#opaque-screen-space-reflections-high-patch-440)
   uses the material's specular strength for local highlights in both

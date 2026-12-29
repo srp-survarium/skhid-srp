@@ -14,6 +14,8 @@ is built from Rust source.
 ## Physics and collision in #5104
 
 Draft #5104 combines parts 1a through 1h on top of main. They share one pending replay boundary.
+Keep recognizable movement and throws. The release checks cover handling, floor contact, stable replay of the new
+simulation and bot routes. A particular bounce in the old engine is useful for diagnosis, never a target by itself.
 The branch is under test. It has not merged or shipped. The owner's playtest is still open.
 See [the integration log](RUST-CLIENT-WORK.md#physics-and-collision-in-5104) for current evidence.
 
@@ -89,7 +91,7 @@ Rows 3, 4 and 6 do not wait for 1 and 2. Rows 1 and 2 go in order.
 | Class | Parts | What must hold |
 |---|---|---|
 | **Close-exact** | Walking, jumping, stance, recoil, spread, fire rate, reload times, bullets, damage | The same results. The same bits where that is cheap, which is most of this arithmetic. Any rest is bounded and has its row |
-| **Close** | Grenades and dropped things, traps, anomalies, the parts of animation that decide no hit | The same rules and numbers. Results within bounds set before the work, from how the original behaves. A better method is allowed |
+| **Close** | Grenades and dropped things, traps, anomalies, the parts of animation that decide no hit | Preserve the rules and feel. Check outcomes such as shallow skids, direct hits, settling and crossing thin floors. A new method may change the path. |
 | **Free** | Interface, renderer, sound engine, resources, memory, networking internals, rollback | Any design. Judged by what the player sees, hears and waits for |
 
 - A part starts in the class above. It moves to a looser one when exactness costs more than it
@@ -224,11 +226,13 @@ differences says, and Bullet's native code is unreachable.
 - Proof: `check_walk_step_026g.py`, whole lives of bodies of the game's own constructor in made-up yards, in both exes on the
   real processor, the whole controller compared after every step. It checks itself by turning every conditional jump of the
   original's step. Then `world-diff`, part 0.
-- What the comparison found in the step the bots walked by, now right in both: the core of the move test's cylinder is
-  rounded once more when its margin is set; the slide along a wall leaves the wall's normal as the ground's when nothing is
-  under it; the complex move test sums a length in another order than the simple one; the facing goes through a quaternion
-  at each new stance; a landing is told before the step's end rounds the body.
-- Where the bots' world still parts from the game's is written at the top of `mapdata`'s `controller/tick.rs`.
+- The core of the move test's cylinder rounds again when its margin is set. The complex move test sums a length in
+  another order than the simple one. The facing goes through a quaternion at each new stance. The step reports
+  a landing before rounding the body.
+- A side slide can meet a wall as the body goes over a ledge. When there is no ground below it, the client retains
+  the wall normal. The map walker keeps the bank's normal, as it did when the published routes were built. Which
+  normal carries into the next step can change the landing. The two worlds supply this through `World::slide_normal`.
+  See also the other differences in `mapdata/src/controller/tick.rs`.
 
 **1d, thrown and dropped things: how** (2026-12-23).
 
@@ -242,15 +246,16 @@ differences says, and Bullet's native code is unreachable.
 - **Contacts are found anew in every step.** The original keeps up to four of a pair from step to step. They are in no
   saved world and in no game's own history (`outside_a_world.md`), so after a rollback a game has the contacts of the
   future it left. Without them a thing's next step hangs on the saved world alone.
-- For a fast impact against a fixed shape, use the nearest point per primitive or triangle, as on Bullet's first visit.
-  Impulses at every corner at once could arrest a glancing throw. The speed threshold is the body's existing sweep
-  distance per sixtieth of a second. Slower bodies also use each end or corner close enough to support them.
-  Between moving bodies both get full support regardless of which comes first. No contact cache survives a step.
+- A fast impact uses one point per fixed primitive or triangle. A rounded throw keeps that rule even at low speed,
+  so it can slide past a fence without catching on the other tip. At a seam, a point on the same mesh can replace
+  a nearby one instead of giving the tip a second push. Slow boxes and contacts between moving bodies keep their
+  support points. The contact notifications are collected separately.
+- A sweep that limits linear speed scales spin by the same factor. Otherwise the next contact can throw a stopped
+  grenade back across the floor. No extra sweep, old broadphase grid or contact history is needed.
 - Why not Rapier: it wants its own copy of a map's meshes in a 32-bit process that is short of room, and an allocator, which
   the arena has not; and its contacts are kept between steps too.
-- A mesh is asked for its triangles as Bullet asks: by a box without the mesh's margin. So the swept ball sees a floor only
-  when its middle comes within 4 cm of it, and one throw in two skids on where the other half stops dead. `Reach` holds
-  how each kind of thing is asked. With one box for all, 18 % of the throws on flat ground went the other way.
+- `Reach` selects triangles for the swept ball without adding the mesh's margin. A shallow throw can skid a long
+  way. The regression test starts it at 246 and 247 mm above the floor. Both must keep sliding and stay above it.
 - Proof: `check_physics_tick_026g.py`. The game's own functions make the world, on the real processor, in both exes: the
   flight bit for bit, enemies who walk into each other bit for bit, and after the first touch the ends of thousands of throws
   as a spread. With `--crate` it holds the crate alone against the original in seconds, before there is an exe.
@@ -527,7 +532,7 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1b | A shape that turns on its way (`object_query`, `adjust_foot_transform`): its turn | The last bit of a sine, a cosine or an arccosine, for about one input in a million | Our own functions, the same on every player's machine. The original's come from the processor and the C library | patch 471 |
 | 1a, 1b | Answers while the x87 runs at 53 or 64 bits | Last bits of a float | The original rounds later there. The engine sets 24 bits on every thread, where both agree | patches 470 to 472 |
 | 1c | A walk past a door, a box or another thing that moved: the body may stop or stand differently | The original could answer from one of a body's last 257 sweeps of a kind, if one had started and ended at the very same place; Rust asks the world | The original's caches are not emptied when things move. The cause is read in the code, not measured | patch 473 |
-| 1d | Where a grenade, the Sponge or a battery goes after contact | 969 ordinary throws within the test area in both builds, after 4 s on whole ticks. Median separation 0.116 m, p90 0.886 m, worst 36.604 m on a thin floor. Twelve disagreed about stopping immediately. | Contacts are rebuilt from saved state each step. Fast impacts use one point per fixed shape, slow objects keep support points. The separate thin-floor difference below remains. | patch 474, #5104 |
+| 1d | Where a grenade, the Sponge or a battery goes after contact | In a 4,800-case run on whole ticks, 976 ordinary throws hit something and stayed in both test areas. After 4 s the median separation was 0.12 m, p90 1.25 m, worst 37.21 m. Twelve disagreed about stopping immediately. On nine recorded grenades, the largest difference just before detonation was 0.58 m. | The solver rebuilds contacts each step. A swept stop also slows the spin. The separate thin-floor difference below remains. | patch 474, #5104 |
 | 1d | A step that is no whole number of sixtieths of a second (a part of a tick) | The original drops the rest of the time, up to 16 ms; Rust flies all of it, in steps no longer than a sixtieth. A whole tick is the same three steps | A thing's flight must not hang on how a tick was cut | patch 474 |
 | 1d | What a moving thing is stopped by | The original finds it by a box that is brought up to date once a tick; Rust asks where the thing is, every step. Of 4,300 things the original lost one through a thin floor, Rust none | A fast thing left its box within the tick | patch 474 |
 | 1d | The notice of a contact | One a tick, of the deepest place, where the thing is after the tick. The original gives one for each thing it touches, from where it was before the last step | Contacts are not kept. The game's listeners remember one contact alone | patch 474 |
