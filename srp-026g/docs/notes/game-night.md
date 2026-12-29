@@ -1,25 +1,29 @@
 # Game night
 
-Players gather on a planned evening; Discord holds the plan and the sign-ups,
-the game says it in chat. Asked for on Discord, 2026-12-29 (a date to gather,
+Players gather at one hour every day; the Discord bot holds the hour and the
+sign-ups, the game says it in chat. Asked for on Discord, 2026-12-29 (a date to gather,
 a calendar to sign up in); the owner's rules of the same day.
 
 ## Discord (the bot, `srp-survarium/discord-bot`)
 
-- **Planning:** a moderator creates one of Discord's own events. Its dialog
-  takes the time in the moderator's time zone.
-- **Signing up**, either way, a person counts once:
-  - a click on the event voice channel in the sidebar: the bot puts the person
-    out at once, signs them up and confirms with a mention in that channel's
-    chat;
-  - "Interested" on the event.
+- **When:** every day at 19:00 Polish time (the hour most players are on:
+  the match history of 2026-10-14..12-29), for an hour. The bot holds it
+  itself; nobody plans it. One of Discord's own events, if a moderator makes
+  one, is shown the same way.
+- **Signing up:** a click on the event voice channel in the sidebar: the bot
+  puts the person out at once, signs them up for the running game night, else
+  the next, and confirms with a mention in that channel's chat. ("Interested"
+  on a Discord event counts too.)
+- **A person counts once**, by their Discord account: a changed name is not a
+  second sign-up.
+- **Reset:** when the hour is over the sign-ups are forgotten; the next day's
+  game night starts with nobody.
 - **Time:** never a clock's time in a text everyone reads, since the players
   are in every time zone. The bot's activity and the event channel's name
   count down ("in 5 h"); the exact time is Discord's to show in each reader's
   zone (the event, the bot's confirmation).
 - **Shown:** the bot's activity (`Game night in 5 h 20 min · 12 signed up ·
-  14 online`), and the event channel's name next to the counters
-  (`📅 in 5 h · 12 signed up`, `📅 no event planned`).
+  14 online`), and the event channel's name (`📅 in 5 h · 12 signed up`).
 - **Which event:** the running one, else the one that starts first.
 
 ## Server
