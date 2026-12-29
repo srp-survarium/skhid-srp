@@ -4,3 +4,4 @@
 #![forbid(unsafe_code)]
 
 pub(crate) mod player_icons;
+pub(crate) mod replay_player;

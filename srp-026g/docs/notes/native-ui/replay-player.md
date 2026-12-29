@@ -6,6 +6,8 @@ smoothing, the list of players to follow, the free view. The game loads
 
 Read from `flash/replay_player/src`, `client-ui/panels/src/replay_player`,
 the 0.26g executable and `client-patches`, 2026-12-29. Nothing here was run.
+The calls and the state were read again, against the executable's senders,
+when they were written (`src/native/replay_player`, package 1).
 Addresses are of the stock executable, times are milliseconds.
 
 The movie, as mounted: stage 550 x 400, no scale mode, top left, one frame
@@ -23,17 +25,16 @@ nothing.
 | --- | --- | --- | --- |
 | `root.set_data` | one object, `match_time: Number`, always 1000000 | stock, 0x23422C in `game_world_ui::initialize_resources` (0x233F40), once when the movies are loaded | Seek bar from 0 to `match_time`, position 0; speed limits 0.01 to 10, speed 1. The first time it also calls out `update_play_speed(1)` |
 | `root.set_camera_smooth` | `Boolean`, always true | stock, 0x23429D, right after `set_data` | The camera button's state |
-| `root.set_players_list` | `Array` of `{id: int, team: int, name: String}`: the roster place, 1 for the first side and 2 for the other, the name | stock, 0x2356DD in `initialize_match` (0x234880), once a match, every place of the match options | Replaces the player list |
+| `root.set_players_list` | `Array` of `{id: int, team: int, name: String}`: the roster place, 1 for the team that is the game world's own (+344h) and 2 for any other (0x235523), the name without the clan | stock, 0x2356DD in `initialize_match` (0x234880), once a match, every place of the match options | Replaces the player list |
 | `root.set_match_time` | `uint` | stock, 0x219374 in the replay client's match start (0x218FC0), after `initialize_match`: the replay's end less its start | The seek bar's end |
-| `root.set_position` | `uint`, from the replay's start | stock, 0x23A691 (`set_replay_position` 0x23A660) from `replay_network_client::tick` (0x218BF0), every frame of the game, paused or hidden too | The playhead, unless the thumb is held |
+| `root.set_position` | `uint`, the clock less the replay's start, unsigned (0x218C0A). A clock before the start wraps; the movie reads it on as an `int` and stays at 0 | stock, 0x23A691 (`set_replay_position` 0x23A660) from `replay_network_client::tick` (0x218BF0), every frame of the game, paused or hidden too | The playhead, unless the thumb is held |
 | `root.set_play_state` | `Boolean`: **true is paused** | stock, 0x23A6F1 (0x23A6C0), the same tick, right after the position | The play button's glyph |
 | `root.srp_key` | `String`, one of ten names below | patch 140 (`replay_keys.rs`), at the frame's end (`game_world.after_move`), at most one a frame | What a key asks |
 | `root.srp_places` | 20 `Boolean`, one a roster place | patch 140, at the frame's end when they differ from the last told, and once for a new movie | Who is in the match now; follows a returning player again |
 
 - `set_play_state`'s flag is the game's pause word 0x1F1DA3C, which
   `game::pause` (0x1ED5C0) sets to 1 and `resume` (0x1ED650) clears; the
-  tick passes it at 0x1ECC05. The re-kit's rows for 0x23A6C0 call it a
-  playing flag, which is the wrong way round.
+  tick passes it at 0x1ECC05.
 - The executable has three senders of `root.set_match_time`. The other two
   (0x235904, 0x236A9C) send text to the HUD.
 - `root.setData` in the executable (23 senders) goes to other movies'
@@ -57,7 +58,7 @@ nothing.
 | `pause` | Space | as the play button |
 | `followed` | F1, F3 | the game's view keys: not the free view any more |
 | `free_view` | F2 | the free view |
-| `another` | F5, F6 | the game's previous or next player: the row clicked is no longer the one watched |
+| `another` | F5, F6 | the game's previous or next player: the row clicked is no longer the one watched. In the free view the game does nothing (0x242D50 and 0x242F00 return without a player), and the movie forgets the row all the same |
 
 A seek key is clamped to the bar's ends and sends nothing when the position
 does not change.
@@ -101,6 +102,12 @@ While the Rust host drives the replay, an action raised inside a stock call
 is dropped (`Driver::mirror`, `src/callbacks.rs`). Only input, `srp_key` and
 `srp_places` reach the game. The comparison harness records every call, so
 `set_data`'s `update_play_speed(1)` shows there.
+
+That one is needed. The rate at 0xA70298 is the game's own, starts at 1 and
+is written nowhere else but here (0x233E60) and by the console, so it
+outlives a replay. `set_data` comes at the load, before the host sends
+anything: by the code, a replay opened after one left at 4 plays at 4 under
+a panel that says 1. `replay-finish` has to let it through.
 
 ## Parts
 
@@ -245,11 +252,16 @@ one frame and `stop_at` shows it. What differs by state:
 - Sounds, when enabled: the 8 panel buttons play hover twice and click twice
   (`UnfocusedCheckBox` repeats what `ButtonClick` did). `SvButton1`, the thumb
   and the arrows play each once. Rows and the track are silent. A button the
-  click just disabled (to the start, to the end) plays no click.
+  click just disabled (to the start, to the end, a frame button that got
+  there) plays no click. An arrow does not ask: it clicks at a limit too, and
+  when it is let go after repeating.
 - Start, end and the frame buttons are toggles in the movie. Their selected
   pictures are the same, so the toggle is not visible.
 - The stepper's arrows repeat while held: after 500, then every 200. A
-  release after a repeat is no further click.
+  release after a repeat is no further click. By the code an arrow that greys
+  while held (`mouseEnabled` goes with `enabled`) never hears its release, so
+  its timer goes on and pushes the speed back to the limit each time the other
+  arrow leaves it. A new arrow stops repeating when it greys.
 - Focus shows in two places. The thumb stays bright after the track was
   pressed, until another control takes the focus or the pointer passes over
   the thumb. An `SvButton1` pressed while it has no focus takes it in the
@@ -262,7 +274,8 @@ one frame and `stop_at` shows it. What differs by state:
 - Held thumb: the game's positions are ignored, the thumb follows the
   pointer outside the bar too, nothing is sent. Release sends one
   `update_position`, even without a move. Any other seek during the hold (a
-  key) ends the ignoring early.
+  key) ends the ignoring early, but not the drag: the pointer and the game
+  then both move the thumb, and the release seeks to where it happens to be.
 - Track pressed: the thumb jumps there and `update_position` is sent twice
   with the same value.
 - Neither press checks the mouse button: a right or middle press drags and
@@ -271,7 +284,8 @@ one frame and `stop_at` shows it. What differs by state:
   until the next position.
 - After each change: start and one-back are on when the position is not 0,
   end and one-on when it is not the length. The original writes `enabled`
-  only on a change, so hover survives playback.
+  only on a change, so hover survives playback. A drag is no such change:
+  the four keep their look until the thumb is let go.
 
 **Stepper.** Up and down add or take the step, round to a multiple of it and
 clamp to 0.01 to 10. The step is 0.01 at 0.1 and below, else 0.1.
@@ -330,20 +344,17 @@ Regions for `against_panels` at 1280 x 720 (scale 1): the panel
 `[455, 645, 370, 75]`, the list with the free view button `[1120, 0, 160, 720]`.
 Run 1920 x 1080, 2560 x 1440 (scale 1.33) and 3840 x 2160 (scale 2) too.
 
-1. **replay-state** — the messages and the state, no picture.
-   - Covers: `message.rs` (the eight calls, the ten keys as an enum, rows of
-     the roster), the transport (length, position, held or following), the
-     speed ladder in hundredths, the followed player, the merged and sorted
-     roster, and the actions each event gives.
-   - Reads MainTimeline, `Slider.as`, `NumericStepperSrv.as`, 1,300 lines.
-     Writes about 500 lines of Rust and 250 of tests.
-   - Depends on: nothing. `model` does not see `ui_abi`, so either the state
-     lives in `src/native/replay_player` or the action types move.
-   - Compare: the calls out of a script without pictures: every key at both
-     ends and in the middle, places leaving and returning in and out of the
-     free view, `set_data` twice.
-   - Can go wrong: `set_play_state` read as playing; the tie order; the step
-     change at 0.1; `set_data`'s own `update_play_speed`.
+1. **replay-state** — the messages and the state, no picture. Written:
+   `src/native/replay_player` (`message`, `state`, and the parts of the state
+   `seek`, `speed`, `roster`), with unit tests against the old movie's own
+   arithmetic and the answers of `tests/movies.rs`. No screen uses it yet.
+   - `state::Replay::apply(Event)` is the one function: a call of the game
+     (`Event::Game`) or what the viewer did to a control (`Event::Input`) in,
+     `ui_abi::ReplayAction`s in order out. `action::call` gives an action the
+     old movie's name and arguments, for the string path and the comparison.
+   - `ui::order` is the original's sort, for any rows.
+   - Not a step of a script: `set_data` twice. The game sends it once a
+     movie; the state tells the speed each time, the movie only a change.
 2. **replay-panel** — the bottom panel.
    - Covers: the seek bar, eight buttons, the stepper, their enabled states,
      sounds, the panel's place, the scale.
@@ -353,10 +364,16 @@ Run 1920 x 1080, 2560 x 1440 (scale 1.33) and 3840 x 2160 (scale 2) too.
      Writes about 650 lines.
    - Depends on: replay-state; shared input, actions, size, button, slider,
      stepper.
+   - Maps its controls to `Input::{Hovered, Clicked, Arrow, Track, Thumb}` and
+     draws from `bar().along()`, `playback()`, `speed()` (its `Display` is the
+     box's text), `smooth()`, `enabled(button)` and `arrow_enabled(arrow)`.
    - Compare: the panel's region. Hover, press, leave while pressed, release
      outside; drag the thumb past both ends with positions arriving; press
      the track; hold an arrow for 1.5 s; every speed from 0.01 to 10; resize.
      The roster must be accepted and undrawn until package 3, or left out.
+   - `against_panels` compares the calls of each step whole. The panels' doubled
+     sounds and the track's doubled seek (see the decisions below) are equal
+     neighbours: it has to take such a pair on the panels' side as one.
    - Can go wrong: the slider's width is measured from its art with the
      thumb in it and then rescaled by CLIK's constraints. Take the panels'
      final numbers (`stage.get("root.bottomPanel.slider.thumb.x")` and the
@@ -370,6 +387,9 @@ Run 1920 x 1080, 2560 x 1440 (scale 1.33) and 3840 x 2160 (scale 2) too.
      lines. Writes about 450 lines.
    - Depends on: replay-state; shared input, actions, size, button, rows. Can
      run beside package 2.
+   - One row a `rows()`, lit by `is_lit(row)`. A row gives its own `seats` back:
+     `Input::Row(seats, RowPart)`, once a click, though the row's button and the
+     row both see it. The free view button is `Clicked(Button::FreeView)`.
    - Compare: the list's region with 0, 1, 9, 10, 16 and 20 rows, long and
      Cyrillic names, both teams, a second list over a selected row, clicks on
      a row and on both its buttons, then the free view button; the list sent
@@ -397,10 +417,27 @@ Run 1920 x 1080, 2560 x 1440 (scale 1.33) and 3840 x 2160 (scale 2) too.
    - Can go wrong: the host drops actions raised by a stock call
      (`Driver::mirror`), and 64 undelivered actions stop the view.
 
-Behaviour to keep or change on purpose, one line each in the change that
-does it: the doubled sounds, the doubled seek of the track, right-button
-seeks, 0.11 down to 0.01, the long speed text, the free view button over the
-last row, frame buttons that move 1 and not a tick.
+## Decisions
+
+Changed on purpose, each with its row in the
+[engine plan](../../PLAN-RUST-ENGINE.md)'s Differences: the doubled sounds,
+the doubled seek of the track, the drag a key interrupts, 0.11, the long
+speed text, the lit row after F5 and F6.
+
+Kept:
+
+| What | Why |
+| --- | --- |
+| The frame buttons move 1 and not a tick | So since the game's release, and `replay_transport` pins it. The tick is on the comma and the full stop |
+| A button its own click greyed plays no click | It is grey, and grey ones are silent |
+| An arrow clicks when let go after repeating | The one sound of a held arrow |
+| Start, end and the frame buttons keep their look during a drag | Nothing was asked of the game yet |
+| A followed player who returns is shown in the view last clicked, whatever F1 or F3 said since | `srp_key` does not say which of the two it was |
+| F2 keeps the row lit, the free view button does not | F1 and F3 return to it |
+| The order of rows past nine | It is the list players know |
+
+Left to their packages: seeks with the right and the middle button (the
+slider's, for every movie at once), the free view button over the last row.
 
 Not established: where the free view button lies when a player first opens
 the controls (it depends on whether the game resizes the view between the
