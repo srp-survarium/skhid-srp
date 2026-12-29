@@ -2855,8 +2855,6 @@ va	status	ref_021d	name
 0x003a85c0	inferred-medium	0x0024cab9	vostok::animation::animation_event_channels::get_channel_id
 0x003a8620	inferred-high	0x0024caf9	vostok::animation::animation_event_channels::create_in_place_internals
 0x003aaa40	inferred-medium	0x0025a47b	boost::detail::function::functor_manager<boost::_bi::bind_t<void,void (__cdecl*)(vostok::resources::queries_result &,vostok::resources::query_result_for_cook *),boost::_bi::list2<boost::arg<1>,boost::_bi::value<vostok::resources::query_result_for_cook *> > > >::manager
-0x003aaed0	inferred-medium	0x0025a71f	vostok::animation::make_interpolator
-0x003aafc0	inferred-medium	0x0025a7ae	vostok::animation::skeleton_animation_scene_cook::on_animation_loaded
 0x003acd30	inferred-high		vostok::animation::get_bones_count
 0x003acda0	inferred-high		vostok::animation::add_bone
 0x003acfb0	inferred-medium		vostok::animation::skeleton_cook::on_sub_resources_loaded
@@ -2901,7 +2899,6 @@ va	status	ref_021d	name
 0x003b42f0	inferred-medium		vostok::animation::mixing::n_ary_tree_animation_event_iterator::compute_next_event
 0x003b4400	inferred-high		vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval
 0x003b4800	inferred-medium		vostok::animation::mixing::n_ary_tree_animation_event_iterator::advance
-0x003b5790	inferred-medium	0x00262e69	vostok::animation::skeleton_animation_scene_operator::~skeleton_animation_scene_operator
 0x003b6220	inferred-medium	0x00263437	vostok::animation::animation_collection::animation_collection
 0x003b6960	inferred-high		vostok::animation::mixing::n_ary_tree_weight_transition_end_time_calculator::visit
 0x003b6a90	inferred-medium	0x00263ac1	vostok::animation::mixing::n_ary_tree_weight_transition_end_time_calculator::visit

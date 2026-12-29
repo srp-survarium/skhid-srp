@@ -925,3 +925,10 @@ vtable	slot	va	class	base	basis
 0x00a245ec	0x10	0x00075af0	vostok::animation::mixing::time_shifter	vostok::animation::mixing::n_ary_tree_visitor	observed: 0x3A6CC8, weight, no action
 0x00a245ec	0x14	0x003a6c80	vostok::animation::mixing::time_shifter	vostok::animation::mixing::n_ary_tree_visitor	observed: 0x3A6CC8, transition
 0x00a245ec	0x18	0x003a6c80	vostok::animation::mixing::time_shifter	vostok::animation::mixing::n_ary_tree_visitor	observed: 0x3A6CC8, transition
+0x00a24fe4	0x00	0x003b52a0	vostok::animation::skeleton_animation_scene_node	vostok::animation::skeleton_animation_scene_node_base	observed: RTTI
+0x00a24fe4	0x04	0x003b5400	vostok::animation::skeleton_animation_scene_node	vostok::animation::skeleton_animation_scene_node_base	observed: RTTI, what it plays
+0x00a24ff0	0x00	0x003b5790	vostok::animation::skeleton_animation_scene_operator	vostok::animation::skeleton_animation_scene_node_base	observed: RTTI
+0x00a24ff0	0x04	0x003b57e0	vostok::animation::skeleton_animation_scene_operator	vostok::animation::skeleton_animation_scene_node_base	observed: RTTI, what it plays
+0x00a24ffc	0x00	0x003b5280	vostok::animation::skeleton_animation_scene_target	vostok::animation::skeleton_animation_scene_node_base	observed: RTTI
+0x00a24ffc	0x04	0x003b5a60	vostok::animation::skeleton_animation_scene_target	vostok::animation::skeleton_animation_scene_node_base	observed: RTTI, what it plays (0x29229F, 0x292706, 0x292750)
+0x00a25008	0x00	0x003b5b10	vostok::animation::skeleton_animation_scene	vostok::resources::unmanaged_resource	observed: RTTI

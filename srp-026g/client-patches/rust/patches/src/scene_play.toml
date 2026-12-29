@@ -1,0 +1,9 @@
+# Patch 577: what a target of a scene plays is said in Rust (scene_play.rs over crates/animation), in place of the game's
+# expressions of a scene's nodes: a target's, a clip's and a mix's. Part A9 of docs/PLAN-RUST-ENGINE.md.
+name = "scene_play"
+patch = 577
+
+[[hook]]
+site = "scene_play.say"
+handler = "on_say"
+replaces = true

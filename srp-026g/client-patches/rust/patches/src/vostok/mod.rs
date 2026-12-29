@@ -325,6 +325,7 @@ pub mod player_state;
 pub mod pose;
 pub mod lexemes;
 pub mod animation_resources;
+pub mod animation_scene;
 pub mod tracks;
 pub mod protection;
 pub mod duplet;

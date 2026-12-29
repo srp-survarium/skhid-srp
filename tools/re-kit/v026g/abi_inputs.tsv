@@ -10001,3 +10001,15 @@ va	name	location	role	basis
 0x00394870	vostok::animation::anm_track::load	entry ESP+4	the track	observed
 0x003a80b0	vostok::animation::engineAnimEvaluate	entry ESP+4	the curve (EtCurve, 54h bytes)	observed
 0x003a80b0	vostok::animation::engineAnimEvaluate	entry ESP+8	the time	observed
+0x003b5a80	vostok::animation::skeleton_animation_scene::skeleton_animation_scene	EAX	the memory of the scene, 128h bytes	observed
+0x003952a0	vostok::animation::mixing::animation_lexeme_parameters::create_animation_interval	ECX	which interval of the clip	observed
+0x003952a0	vostok::animation::mixing::animation_lexeme_parameters::create_animation_interval	EAX	the clip's number in a world, its low word, FFFFh none	observed
+0x003952a0	vostok::animation::mixing::animation_lexeme_parameters::create_animation_interval	entry ESP+4	where the interval goes, 14h bytes	observed
+0x003952a0	vostok::animation::mixing::animation_lexeme_parameters::create_animation_interval	entry ESP+8	the clip, by its holder	observed
+0x003aafc0	vostok::animation::skeleton_animation_scene_cook::on_animation_loaded	entry ESP+4	the queries_result of the scene's clips	observed
+0x003aafc0	vostok::animation::skeleton_animation_scene_cook::on_animation_loaded	entry ESP+8	the scene's config by value (intrusive, count +0D0h)	observed
+0x003b5a60	vostok::animation::skeleton_animation_scene_target::expression	ECX	the target	observed
+0x003b5a60	vostok::animation::skeleton_animation_scene_target::expression	entry ESP+4	where the expression goes	observed
+0x003b5a60	vostok::animation::skeleton_animation_scene_target::expression	entry ESP+8	the buffer its nodes go to {where, how many bytes are left}	observed
+0x003b5b10	vostok::animation::skeleton_animation_scene::`scalar deleting destructor'	ECX	the scene	observed
+0x003b5b10	vostok::animation::skeleton_animation_scene::`scalar deleting destructor'	entry ESP+4	bit 0: its memory goes too	observed

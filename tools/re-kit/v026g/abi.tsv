@@ -4115,3 +4115,8 @@ va	name	source	ret_cleanup	result
 0x00394410	vostok::animation::anm_track::last_time [descriptive]	manual	0	XMM0: the greatest time of a channel's last key, 0 for one without
 0x00394870	vostok::animation::anm_track::load	manual	4	none: the channels its config names; nothing for a version but 1
 0x003a80b0	vostok::animation::engineAnimEvaluate	manual	0	ST0: the curve's value; the curve keeps the span it found (+0Ch to +30h)
+0x003b5a80	vostok::animation::skeleton_animation_scene::skeleton_animation_scene	manual	0	EAX: the scene (EAX on entry), a resource's head with no reference yet and two empty lists
+0x003952a0	vostok::animation::mixing::animation_lexeme_parameters::create_animation_interval	manual	0	EAX: the interval (entry ESP+4), with two references of the clip
+0x003aafc0	vostok::animation::skeleton_animation_scene_cook::on_animation_loaded	manual	8	none: the cook's query is finished, with a scene or an error
+0x003b5a60	vostok::animation::skeleton_animation_scene_target::expression	manual	8	EAX: the expression (entry ESP+4)
+0x003b5b10	vostok::animation::skeleton_animation_scene::`scalar deleting destructor'	manual	4	EAX: the scene (ECX on entry)

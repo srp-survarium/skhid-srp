@@ -18,16 +18,16 @@ use super::world::read;
 use crate::raw::{self, site};
 
 /// What a cook asked for, at the start of its callback.
-struct Asked<'t> {
+pub(super) struct Asked<'t> {
     results: raw::QueriesResult,
     hook: PhantomData<&'t Context<'t>>,
 }
 
 /// A cook's own query, which is finished once.
-struct Query(raw::QueryResultForCook);
+pub(super) struct Query(raw::QueryResultForCook);
 
 /// What a query is finished with.
-enum Outcome {
+pub(super) enum Outcome {
     /// A resource of the cook's own, how many bytes it takes and whose memory they are.
     Made {
         resource: Unmanaged,
@@ -41,27 +41,41 @@ enum Outcome {
     NoMemory(u32),
 }
 
-enum Unmanaged {
+pub(super) enum Unmanaged {
     Skeleton(raw::Skeleton),
     ClipFile(raw::SplineClip),
+    Scene(raw::ClipScene),
 }
 
 /// Why a file did not come, 0 for no reason, and whether who asked is told of it.
-struct Failure {
+pub(super) struct Failure {
     error: u32,
     told: bool,
 }
 
 /// The error of a cook whose own files are not there.
-const NO_FILES: Failure = Failure { error: 11, told: true };
+pub(super) const NO_FILES: Failure = Failure { error: 11, told: true };
 
 /// Another holder of a resource.
 ///
 /// # Safety
 /// The count of a live resource.
-unsafe fn hold(references: *mut u32) {
+pub(super) unsafe fn hold(references: *mut u32) {
     // SAFETY: the caller's; every thread counts in it so.
     unsafe { AtomicU32::from_ptr(references) }.fetch_add(1, Ordering::AcqRel);
+}
+
+/// A reference of a config is let go, and the config with the last one.
+///
+/// # Safety
+/// The reference is the caller's.
+pub(super) unsafe fn release_config(config: raw::ConfigResource) {
+    // SAFETY: the caller's; every thread counts in it so.
+    unsafe {
+        if AtomicU32::from_ptr(config.references()).fetch_sub(1, Ordering::AcqRel) == 1 {
+            raw::engine_release_config(Some(config), config.references());
+        }
+    }
 }
 
 impl Unmanaged {
@@ -80,6 +94,10 @@ impl Unmanaged {
                     hold(clip.references());
                     raw::engine_set_clip_file_resource(Some(query), Some(clip), memory, bytes);
                 }
+                Self::Scene(scene) => {
+                    hold(scene.references());
+                    raw::engine_set_scene_resource(Some(query), Some(scene), memory, bytes);
+                }
             }
         }
     }
@@ -87,7 +105,7 @@ impl Unmanaged {
 
 impl Query {
     /// What a cook does last (0x3AD07B..0x3AD093, 0x3AD1E0..0x3AD217).
-    fn finish(self, outcome: Outcome) {
+    pub(super) fn finish(self, outcome: Outcome) {
         const FAILED: u32 = 1;
         const DONE: u32 = 3;
         const NO_MEMORY: u32 = 5;
@@ -123,7 +141,7 @@ impl Query {
 ///
 /// # Safety
 /// The config lives and is not changed as long as the value is used.
-unsafe fn root<'t>(config: raw::ConfigResource) -> ConfigValue<'t> {
+pub(super) unsafe fn root<'t>(config: raw::ConfigResource) -> ConfigValue<'t> {
     // SAFETY: the caller's; its loader relocated it.
     unsafe { ConfigValue::read(config.root().expect("a config's root")) }.expect("a config's root value")
 }
@@ -131,18 +149,26 @@ unsafe fn root<'t>(config: raw::ConfigResource) -> ConfigValue<'t> {
 impl<'t> Asked<'t> {
     /// # Safety
     /// What the resource manager calls a cook's callback with, at its start.
-    unsafe fn of(results: Option<raw::QueriesResult>, _hook: &'t Context<'_>) -> Self {
+    pub(super) unsafe fn of(results: Option<raw::QueriesResult>, _hook: &'t Context<'_>) -> Self {
         Self { results: results.expect("the results of a request"), hook: PhantomData }
     }
 
-    fn query(&self) -> Query {
+    pub(super) fn query(&self) -> Query {
         // SAFETY: the results of a cook's request name the query the cook works for.
         Query(unsafe { self.results.cook_query() }.expect("a cook's own query"))
     }
 
-    fn succeeded(&self) -> bool {
+    pub(super) fn succeeded(&self) -> bool {
         // SAFETY: the results are there until the callback is over.
         unsafe { read(self.results.succeeded()) == 1 }
+    }
+
+    /// The clips asked for, by their resources' addresses. The results hold them until the callback is over.
+    pub(super) fn clips(&self) -> impl Iterator<Item = u32> {
+        // SAFETY: as many results as requests, side by side; a clip is a managed resource.
+        let (first, count) = unsafe { (self.results.loaded(), read(self.results.count()) as usize) };
+        // SAFETY: as above.
+        (0..count).map(move |at| unsafe { first.at(at).managed() }.expect("a clip that was found").address())
     }
 
     /// The config that was the only file asked for.
@@ -232,10 +258,8 @@ pub fn clip_file_named(ctx: &mut Context<'_>) {
         hold(names.references());
         let before = clip.names();
         clip.set_names(Some(names));
-        if let Some(before) = before
-            && AtomicU32::from_ptr(before.references()).fetch_sub(1, Ordering::AcqRel) == 1
-        {
-            raw::engine_release_config(Some(before), before.references());
+        if let Some(before) = before {
+            release_config(before);
         }
         clip
     };

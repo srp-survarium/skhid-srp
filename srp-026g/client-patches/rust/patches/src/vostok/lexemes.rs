@@ -60,13 +60,30 @@ struct Holder<'t>(raw::AnimatedObjectHolder, PhantomData<&'t ()>);
 unsafe fn blend(operand: raw::AnimationOperand) -> Blend {
     // SAFETY: the caller's; a change has its blend, whose fields are its class's.
     unsafe {
-        let blend = operand.blend().expect("lexemes: a change's blend");
+        read_blend(operand.blend().expect("lexemes: a change's blend"))
+    }
+}
+
+/// # Safety
+/// The blend is alive.
+pub(super) unsafe fn read_blend(blend: raw::AnimationBlend) -> Blend {
+    // SAFETY: the caller's; its fields are its class's.
+    unsafe {
         match read(blend.class()) {
             image::BLEND_AT_ONCE => Blend::Instant,
             image::BLEND_EVEN => Blend::Linear { seconds: read(blend.seconds()) },
             image::BLEND_SOFT => Blend::Soft { seconds: read(blend.seconds()), edge: read(blend.edge()) },
             class => panic!("lexemes: a blend of class {class:#x}"),
         }
+    }
+}
+
+pub(super) fn playback(word: u32) -> Playback {
+    match word {
+        0 => Playback::Repeats,
+        1 => Playback::Stays,
+        2 => Playback::Ends,
+        other => panic!("lexemes: playback {other}"),
     }
 }
 
@@ -323,12 +340,7 @@ impl Identity for Node<'_> {
 
     fn playback(self) -> Playback {
         // SAFETY: a lexeme of a live tree.
-        match unsafe { read(self.0.playback()) } {
-            0 => Playback::Repeats,
-            1 => Playback::Stays,
-            2 => Playback::Ends,
-            other => panic!("lexemes: playback {other}"),
-        }
+        playback(unsafe { read(self.0.playback()) })
     }
 
     fn intervals(self) -> u32 {

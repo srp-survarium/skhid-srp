@@ -587,6 +587,10 @@ from	to	functions	what
 0x3aab90	0x3aac1d	0	-
 0x3aacf0	0x3aacfd	0	-
 0x3aad00	0x3aad80	0	-
+0x3aaed0	0x3aaf50	1	vostok::animation::make_interpolator
+0x3aafc0	0x3abf36	0	-
+0x3ac330	0x3ac6a0	17	stlp_std::vector<stlp_std::pair<vostok::animation::skeleton_animation_scene_node_base *, vostok::animation::skeleton_animation_scene_operator_link *> >::_M_insert_overflow; vostok::memory::new_object<vostok::animation::instant_interpolator>; vostok::memory::new_object<vostok::animation::linear_interpolator>; 6 more named
+0x3ac920	0x3ac970	1	-
 0x3acd30	0x3ad23e	3	vostok::animation::get_bones_count; vostok::animation::add_bone
 0x3ad320	0x3ad420	2	-
 0x3ad470	0x3ad660	4	-
@@ -595,8 +599,9 @@ from	to	functions	what
 0x3ae140	0x3af200	20	vostok::animation::animation_collection_cook::collection_config_loaded; vostok::animation::animation_collection_cook::request_items; vostok::detail::concrete_type_helper<vostok::animation::animation_collection_cook_user_data>::copy_helper
 0x3b1720	0x3b1740	1	vostok::animation::mixing::n_ary_tree_event::less
 0x3b1880	0x3b3b40	32	vostok::animation::mixing::n_ary_tree_event_iterator::less; vostok::animation::bone_matrices_computer::bone_matrices_computer; vostok::animation::bone_matrices_computer::~bone_matrices_computer; 25 more named
-0x3b4ea0	0x3b51a0	4	vostok::animation::fix_up_b_spline_clip; vostok::animation::skeleton_animation_data::create_in_place; vostok::animation::skeleton_animation_data::computed_size
-0x3b5da0	0x3b66e0	17	vostok::animation::animation_collection::animation_collection
+0x3b4ea0	0x3b5a78	11	vostok::animation::fix_up_b_spline_clip; vostok::animation::skeleton_animation_data::create_in_place; vostok::animation::skeleton_animation_data::computed_size; 7 more named
+0x3b5b10	0x3b5b2b	0	-
+0x3b5b30	0x3b66e0	21	vostok::animation::skeleton_animation_scene::~skeleton_animation_scene; vostok::animation::animation_collection::animation_collection
 0x3b6bb0	0x3b6c00	1	vostok::animation::mixing::n_ary_tree_weight_event_iterator::operator++
 0x3b7010	0x3b7b30	23	vostok::animation::bone_names::initialize; vostok::animation::bone_names::create_in_place
 0x868610	0x86861b	1	-

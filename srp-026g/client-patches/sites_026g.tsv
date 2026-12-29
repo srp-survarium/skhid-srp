@@ -1188,3 +1188,6 @@ track.starts	0x3943C0	lohook	-	8	told@0x39440F	track=EDX:vostok::animation::anm_
 track.ends	0x394410	lohook	-	8	told@0x394462	track=EDX:vostok::animation::anm_track	when a track's last curve ends, in XMM0, to its ret
 track.at	0x394140	lohook	-	6	told@0x3943B0	track=EAX:vostok::animation::anm_track arguments=ESP:vostok::animation::track_place_arguments	anm_track::evaluate, to its ret 8: where a track is at a moment
 track.gone	0x393CF0	lohook	-	6	gone@0x393D95	arguments=ESP:vostok::animation::track_arguments	anm_track's destructor, to its ret 4
+scene_cook.make	0x3AAFC0	lohook	-	6	made@0x3ABF36	arguments=ESP:vostok::animation::scene_cook_arguments	skeleton_animation_scene_cook::on_animation_loaded, to its ret 8: a scene of clips of its config, on the resource manager's thread
+scene_cook.end	0x3B5B10	lohook	-	8	ended@0x3B5B2B	scene=ECX:vostok::animation::clip_scene	the scene's destructor, to its ret 4: 0x3AC310 gives its memory back
+scene_play.say	0x3B5A60	lohook	-	7	said@0x3B5A78	target=ECX:vostok::animation::scene_node arguments=ESP:vostok::animation::scene_say_arguments	what a target of a scene plays, as an expression, to its ret 8; EAX the expression

@@ -19,7 +19,7 @@ A cook has a class, a number that a request names. Those of the animation are ma
 | 2Fh | the file with its bones' names, `<path>.bones_names` (a config) | **Rust**: 0x3AA6B0 | 0x3AA880 |
 | 30h | the clip as it is played, a managed resource | **Rust**: how large 0x3AACF0, made 0x3AAD00 | it is made of a 2Fh |
 | 31h | a clip by its path, what everybody asks for | nothing is made: a 2Fh is asked for (0x3AA230), then a 30h of it (0x3AA0F0), and that one is the answer (0x3AA030) | the same |
-| 32h | a scene of clips, `<path>.avs` (a config): windmills, fans, strips of cloth on maps | 0x3AAFC0, native, see "Left" | 0x3AC210, 0x3ABF40 |
+| 32h | a scene of clips, `<path>.avs` (a config): windmills, fans, strips of cloth on maps | **Rust**: 0x3AAFC0, see `animation-scene.md` | 0x3AC210, 0x3ABF40 |
 | 200h | one clip with how it blends in | nobody asks, see "Never asked for" | 0x3ADAA0 |
 | 202h | a collection of those, one of which plays | nobody asks | 0x3AE140, 0x3AE2E0, 0x3AE460 |
 
@@ -110,9 +110,6 @@ key's.
 
 - The requests in the last column of the first table, and class 31h: names of files and questions to the resource manager.
   No byte of a clip or a skeleton passes there. They go with the resources part.
-- A scene of clips, class 32h: a config read into a graph of nodes and links (0x3AAFC0 to 0x3ACC30), and the nodes' own
-  methods, which build the tree of what plays (0x3B5280 to 0x3B5D95). The first is a loader of a config, the second belongs
-  to the tree's builder. It holds clips and reads none.
 
 ## Who still reads a cooked skeleton natively
 
