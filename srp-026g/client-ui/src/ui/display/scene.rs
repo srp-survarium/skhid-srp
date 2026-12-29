@@ -6,9 +6,13 @@ use super::*;
 use swf::{Fixed8, Fixed16, GlowFilterFlags};
 
 mod art_space;
+mod blend;
+mod fills;
 mod measure;
 mod order;
 mod playback;
+
+pub(crate) use fills::Stop;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Item(Id);

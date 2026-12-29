@@ -2,7 +2,7 @@
 //! The others still run the panels converted from their scripts.
 use super::*;
 pub use display::scene::NodeView;
-pub(crate) use display::scene::{Canvas, Clip, Item, Label, Pen, Scene, Symbol, Tint};
+pub(crate) use display::scene::{Area, Canvas, Clip, Item, Label, Pen, Scene, Stop, Symbol, Tint};
 
 /// A movie's screen. It owns its state, and the view calls it for each
 /// thing that can change that state. It never calls into the view's
