@@ -47,6 +47,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | A2 | Animation: what plays goes on in time: a tree's lexemes with their speeds, weights and events, who hears of them, and the player that owns the tree | **built**, not played (patch 561): the original's bits wherever the original comes back (15,000 rows, all 739 changes of the original that can be told are told), see "A2: how" |
 | A3 | Animation: a clip is cooked from its splines | **built**, not played (patch 562) |
 | A4 | Animation, an option that is off: small players far from the aim are posed every other frame | **built**, not played (patch 563, `SKHID_DISTANT_POSES=on`) |
+| A6 | Animation: a tree in a world: written to its bytes and read from them, copied for the past a game keeps, put back, and bound to whose it is | **built**, not played (patches 568, 569) |
 | A8 | Animation: how skeletons, clips and tracks come into memory | **built**, not played (patches 573, 575, more of 562); patch 574 leaves out two cooks nobody asks |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
@@ -734,6 +735,34 @@ is under 1/14 of the screen's height and off the aim, never two frames running, 
 body stands, its gun, hands, feet, events and what a bullet hits are of this frame. Off unless `SKHID_DISTANT_POSES=on`.
 A pose of fewer bones (no fingers at that size) would save as much without showing an older moment: proposed, not built.
 
+**A6, a tree in a world: how** (2026-12-29).
+
+- What a world says of a player's clips stands once, in `crates/world-frame/src/animation.rs`: the parts of a tree with their
+  bits, and one walk along them (`pass`). The world check counts with it, the game's reader is told by it and the writer says
+  to it, so the three cannot come apart. `animation::saved` has what the parts mean: which of a lexeme's numbers go into a
+  world, and what a game makes of them again. `vostok/lexeme_world.rs` has the game's memory.
+- Five entries are Rust (the note `docs/notes/animation-world.md` has each with who calls it): a tree into a world's bytes and
+  out of them (patch 568); a player's tree copied for a kept world, a kept one put back, and one that a world brought bound to
+  its objects, drivers and clips (patch 569). The two patches can ship apart.
+- The bytes and the memory are the original's. A tree out of a world is laid out as the original lays it out, for the native
+  builder and change of target go on from it, and copies are taken of its whole block.
+- A world has four words for how a change goes: at once, a sprint jump's prepare, a short jump's, and 0.3 s for all others. How
+  long the two of the jumps take are settings (`jump_prepare_interval_length`, 0.040 s in `startup.cfg` and 0.1 in the exe;
+  `short_jump_transition_time`, 0.1 s), read where the game has them. The recorded trees told it: with the exe's own numbers
+  535 of 3,901 came back with another word.
+- The walk holds a tree to what a game can take: its 7000h bytes, intervals that a lexeme has, operands that are a speed and
+  then weights. What is written goes through the same rules, so no game writes a tree that another refuses.
+- Proof: `check_lexeme_world_026g.py` (20,000 rows: made-up trees written, read, bound and written again; copies put back at
+  other times; the same bits in every row; all of the original's 329 turned sums and branches that can be told are, 17 more cannot, each with its reason). With
+  `SAVED_TREES`: all 3,901 trees of two recorded matches out of their worlds and into them again, the same tree and the same
+  bytes in both exes. The walk refuses none of the 6,748 worlds of the local corpus
+  that `srp-world-check` checked, and the game's check and the server's agree on 7,088 worlds
+  and their mutated copies.
+- Speed, on 100 recorded trees on a busy machine: a tree written takes the original's time (14,300 cycles against 14,000), copied
+  and put back a little less (455 against 841, 1,472 against 1,607). Out of a world it takes 25,100 against 9,700: only a world
+  that comes over the network is read so. The world check takes about a quarter more a tree (0.63 against 0.50 us).
+- Not run in a game.
+
 **A8, how animation resources come into memory: how** (2026-12-29). The note is `docs/notes/animation-resources.md`.
 
 - The line is where the resource manager gives a cook its files and takes back what was made. Names of files, requests and
@@ -902,6 +931,10 @@ until its simulation passes the same replays.
 | 2026-12-29 | A clip's file is read as it lies on the disk. The game's step that wrote addresses into it is gone | mine |
 | 2026-12-29 | Two cooks nobody asks are left out, not ported: one clip with its blend, a collection of clips | mine |
 | 2026-12-29 | A track is a function of the time. The original keeps the span it found last in the curve and looks there first | mine |
+| 2026-12-29 | The format of a saved tree is one walk over typed parts, not a parser, a reader and a writer. A stream (count, read, write) and whose tree it is are its two arguments | mine |
+| 2026-12-29 | The world check holds a tree to the memory a game has for it, to the intervals its lexemes have, and to one kind in each change. None of 6,748 recorded worlds is refused by it | mine: an index is bounded by its table (AGENTS.md) |
+| 2026-12-29 | The reader does not check a tree a second time by other rules: a tree that breaks the walk's rules there was never checked, and the game stops with a report | mine: every world is checked before its load (patch 87) |
+| 2026-12-29 | The writer writes into its own room and hands the bytes to the engine's writer, which grows the world's memory first. The original writes and then grows | mine |
 
 ## Open decisions
 
@@ -1022,6 +1055,14 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | A2 | The link of a lexeme that left (+38h), a record that is nobody's any more, the turn and the scale of a lexeme's gathered movement | Other bytes, or not written | Nobody reads them | patch 561 |
 | A2 | The log line of a tree that skips a long gap (0x3915F0) | Not written | A debug line | patch 561 |
 | A3 | The bytes of a cooked clip the original leaves as they were: behind a bone's name, a spare cubic, the end of a list's name | Nought | So a cooked clip is whole as bytes | patch 562 |
+| A6 | A tree the original writes so that no game can read it: more than three operands or 63 lexemes, an interval that is not its clip's, joined weights, a blend that is slow at both ends | The game stops with a report. The original writes too few bits, or calls what is not there | None of 3,901 recorded trees has any | patch 568 |
+| A6 | Two blends in a tree that a world does not tell apart (0.2 s and 0.3 s) | Written once, and read again as 0.3 s. The original writes an index the reader has no blend for | The game asks for at once, the jumps' two and 0.3 s only | patch 568 |
+| A6 | A lexeme whose start is still to come | Its start is not said. The original writes nought for what comes and goes on with what a reader takes for the next lexeme's | A world is saved after the tick that starts them | patch 568 |
+| A6 | A tree of no lexeme | It is read. The original never comes back from it (0x3A9ECC) | Only the tests make one | patch 568 |
+| A6 | A world that names an interval its clip does not have | The clip's last. The original takes what stands behind the clip's marks | The clips of a match are the same in every game | patch 569 |
+| A6 | A float that is no number, in a tree that is written | It is written and found again. The original writes the place behind the last | Every game refuses either; patch 118 leaves none to write | patch 568 |
+| A6 | The byte of nought behind a tree whose last byte is full, the room's rest as its owner told it, a line of the log for a number with too many bits | Not written | Nobody reads them | patch 568 |
+| A6 | A kept world without the player's tree, put back | The player has none. The original stops with a fault (0x395C39) | A player in a match has one | patch 569 |
 | A8 | The three bytes behind a bone's reader bits (+19h) | Nought. The original leaves them as the memory was | So a skeleton is whole as bytes | patch 573 |
 | A8 | Two bones of one name in a skeleton of more than 16 bones | The first told has the first of the two tracks. The original's sort does not say which | No skeleton of the game has a name twice (0 of 93) | patch 573 |
 | A8 | A skeleton's config with another number of roots than one, or a `mask` that is no whole number | The game stops with a report. The original takes the first value for the root, and the mask's bits as they are | None of the 93 is so | patch 573 |
