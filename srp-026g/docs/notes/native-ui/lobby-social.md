@@ -89,22 +89,38 @@ accept and ignore it.
 
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
-| `root.set_clan_window_state` | uint 0 to 4 | 0x2A1063 | 0 no clan, 1 founding, 2 invited to a founding, 3 member, 4 commander. Chooses the window's half; the tag before the own name in the top bar |
+| `root.set_clan_window_state` | uint 0 to 4 | 0x2A1063 | 0 no clan, 1 founding, 2 agreed to a founding, 3 member, 4 commander. The first call of every word on the clan (below). Chooses the window's half; the tag before the own name in the top bar |
 | `root.set_clan_name` | String name, String tag | 0x2A1158 | Titles, both inputs, the top bar's tag |
 | `root.set_clan_players_list` | founding: Array of `{name, status: uint 0 accepted, 1 refused, 2 waiting}`; clan: Array of `{name, id: uint, rank: String, default_rank: Bool, level: uint, status: String, online: Bool}` | 0x2A03A5, 0x2A083B | The invited, or the members. Which of the two shapes it is follows the window's state |
-| `root.set_clan_progress` | 5 uint: minimum, maximum, current, most members, level | 0x2A15C7 | The level, its bar and tip, the member count |
+| `root.set_clan_progress` | 5 uint: minimum, maximum, current, most members, level | 0x2A15C7 | The level, its bar and tip, the member count. Not sent when a member comes or goes, so the movie's count stood still then |
 | `root.set_clan_manage_permissions` | `{invite_permission, kick_permission, change_rank_permission, daily_message_permission, battle_commander_permission}`, Bools | 0x2A141A | The own rights: which buttons are on |
-| `root.set_clan_ranks` | Array of `{name, the five permissions, default: Bool, id: uint}`, Bool free slots | 0x2A0E7E | The ranks. A default rank's name is the tail of a text key |
+| `root.set_clan_ranks` | Array of `{name, the five permissions, default: Bool, id: uint}`, Bool free slots | 0x2A0E7E | The ranks, the highest first. `id` is the place in the list (0x2A0DDA). A default rank's name is the tail of a text key |
 | `root.set_clan_daily_message` | String | 0x2A1648 | The daily message |
-| `root.set_clan_reservation_enabled` | Bool | 0x2A10C6 | "Reserve" on |
-| `root.set_clan_creation_enabled` | Bool | 0x2A0FFC | "Register" on |
+| `root.set_clan_reservation_enabled` | Bool | 0x2A10C6 | "Reserve" on: the last answers on both names were good. The game keeps an answer while the name is typed on |
+| `root.set_clan_creation_enabled` | Bool | 0x2A0FFC | "Register" on: paid, and as many accepted as are needed |
 | `root.set_clan_registration_paid` | Bool | 0x2A0EF7 | Paid: the payment row off |
 | `root.set_clan_creation_money_collected` | uint | 0x2A0F2E | Paid so far |
 | `root.set_clan_creation_cost` | uint | 0x2250C9 | The price |
 | `root.set_clan_ready_players` | uint accepted, uint needed | 0x2A0958 | "n/m" over the invited |
 | `root.handle_clan_name_validation`, `root.handle_clan_abbreviation_validation` | Bool, String asked, String reason | 0x2A008B, 0x2A018B | Stops the spinner. The reason is meant to show, and cannot (below) |
 | `root.fill_clan_team` | Array of `{name, status: uint 0 commander, 1 line-up, 2 reserve, 3 applications, ready: Bool}` | 0x2A18AE | The clan team |
-| `root.show_clan_match_window` | Bool in the call, no parameter in the movie | 0x2A1921, from an accepted team invite (0x28C799) | Chooses the clan match and opens the team window |
+| `root.show_clan_match_window` | Bool in the call, no parameter in the movie | 0x2A1921, from an accepted team invite (0x28C799), before the server has answered | Chooses the clan match and opens the team window |
+
+What each message of the server becomes (`read_clan_info`, 0x271FD0), in this
+order and without a frame in between:
+
+| Word | Calls |
+| --- | --- |
+| No clan: as the window opens, and when one ends | state 0, empty name, ready players, empty list, not paid, 0 collected, empty daily message, "Register" off. The game forgets both names it checked, so the form starts over |
+| A registration, whole at every change | state 1 or 2, those asked with the founder, ready players, paid, collected, "Register", name |
+| The whole clan: to who comes to it, at a new leader, a new level, a window opened | state 3 or 4, members, ranks, the own rights, progress, name |
+| Its members: one came, went, changed rank, came on or went off | state, members, rights |
+| Its ranks. The members follow when one was made or removed | ranks, rights |
+| The daily message, the team | one call each |
+
+To who is in no clan the server says nothing at the sign-in: the window is locked
+until it has asked. A refusal is a box without an id (`84 49`, 0x21DD6F) and names
+no request.
 
 ### Players page, a player's information, rooms
 
@@ -224,16 +240,16 @@ an answer.
 | `clan_window_opened`, `clan_members_tab_opened`, `clan_team_window_opened` | none | Opened: the game asks for fresh data |
 | `subsystem_activated` | String `Clan` or `Rating` | The window opened by the player |
 | `request_clan_name_validation`, `request_clan_abbreviation_validation` | String | Every change of the input |
-| `reserve_clan_name` | String, String | Reserve |
+| `reserve_clan_name` | String, String | Reserve. Dropped without a word while the player waits for a match (0x273150), as are paying, registering and inviting |
 | `buy_clan_registration` | uint amount | Pay |
 | `create_clan`, `cancel_clan_registration`, `leave_clan`, `disband_clan` | none | Their buttons |
 | `invite_player_to_clan` | String | Create's button, manage's search, friend's menu |
 | `rank_up_member`, `rank_down_member` | uint id | Manage |
 | `kick_member` | uint id, String name | Manage |
-| `clan_create_rank` | String | Enter or a click elsewhere after typing a new rank |
-| `clan_remove_rank` | uint index in the list | Settings |
+| `clan_create_rank` | String | Enter or a click elsewhere after typing a new rank. The game sends no empty name |
+| `clan_remove_rank` | uint index in the list, which is the rank's id | Settings |
 | `update_invite_permission`, `update_kick_permission`, `update_change_rank_permission`, `update_daily_message_permission`, `update_battle_commander_permission` | uint rank id, Bool | A right's check box |
-| `update_daily_message` | String, 250 letters at most | Enter in the message |
+| `update_daily_message` | String, 250 letters at most, of which the server keeps 245 | Enter in the message. The game sends no empty one (0x2A2537), so none can be taken away |
 | `create_clan_team`, `request_to_join_clan_team`, `leave_clan_team`, `disband_clan_team`, `oust_commander` | none | Team window |
 | `invite_player_to_clan_team`, `remove_team_member`, `set_another_clan_team_commander` | String name | Team window |
 | `change_status_clan_team_member` | String name, uint role 1 or 2 | Team window |
@@ -814,9 +830,32 @@ How the picture's packages plug in:
   `asks`, and their `Action::Friends` to the menu open then (`told`). That finds
   its own friend in the answer, so no room of another gets into it.
 
-Of chat, friends, squad, clans, players and boxes there is what passes between
+Of chat, friends, squad, players and boxes there is what passes between
 them and the game (`<part>/message.rs` and `<part>/action.rs`, package `F-S1`),
 and no state. `model/src/lib.rs` has nothing else for these parts.
+
+`clan/` is the player's place in a clan (SO16, SO17), `state::Membership`, one
+`apply(Event) -> Vec<Action>`:
+
+- `Place` is one of: nothing told yet, in none with the `Form`, the names sent to
+  be reserved, a `Founding`, `In` a `Clan`. A `Clan`'s `post` is a member's or its
+  leader's, and only a leader has `Settings`. Who loses the lead loses them.
+- An `Input` is any press. `may(&input)` says whether its button is lit and if not
+  why, a `Refusal`. It is the one place that knows, and `apply` asks it too. The
+  rules are the server's (`crates/session/src/v026g/clans.rs`); `Office::may` is
+  what one rank may do to another.
+- `missing()` is what Reserve or Register waits for, `payable(owned)` the
+  stepper's end. The game's own words on both buttons and "paid" say the same.
+- What is typed or ticked is an `Edit` beside the clan's own: the daily message,
+  the rights and the new rank's name. `Confirm` sends all that are open, `Cancel`
+  drops them. A confirmed one is shown until the server's next word on it, or its
+  refusal (`Event::Notice`, any box without an id).
+- `roster` is in the server's order. The movie never sorted or filtered it, but
+  for the search of the team, which leaves the player out (`others`).
+- An invite that came is a box of the invites. The clan says only `may_join()`. Of
+  one the player sent nothing comes back, but the row of a founder's list.
+- Nobody applies to a clan in 0.26g. Applications are to its team (`team`): `Place`
+  takes one, `Remove` turns it down, which the movie never offered.
 
 ## Tests that exist
 
@@ -845,6 +884,8 @@ Other scripts and data:
   panels are an older server's (a list row of 12 fields, a map of 7, a state
   without its last match): the screen refuses them, so the scripts need today's
   rows before they run on both.
+- `src/native/lobby_menu/clan`: 25 tests of its state, through the router, with the
+  game's own order of calls; 3 of its parser.
 - `scripts/rooms-start/server_rows.tsv`: 93 rows the server really writes
   (pool, form, state in and out of a room with codes 0 and 18 to 22, list, a
   create). A test of the `survarium` crate holds it to the writers.
@@ -874,8 +915,8 @@ Each package ends with its script equal to the panels in its region.
 | SO13 | Squad and invites | SO7, SO8, SO12 | 900 | 700 |
 | SO14 | Players page | SO2, SO8, list, tab bar, weapon icons | 700 | 550 |
 | SO15 | A player's information | SO7, the paper doll and skill tree of the kit and character lanes | 600 | 400 |
-| SO16 | Clan: founding | SO12, stepper, list | 900 | 600 |
-| SO17 | Clan: members and settings | SO12, text area, check box, tab bar | 700 | 700 |
+| SO16 | Clan: founding. State done. Open: the window, its list and inputs | SO12, stepper, list | 900 | 600 |
+| SO17 | Clan: members and settings. State done, the team's too. Open: the window, its lists and inputs | SO12, text area, check box, tab bar | 700 | 700 |
 | SO18 | Loading screen and search panel | scene pictures | 570 | 350 |
 | SO19 | Match settings; the clan team if it is kept | SO7, SO8, SO12, radio | 950 | 700 |
 
@@ -949,10 +990,33 @@ How to compare, and what can go wrong:
   another lane owns.
 - **SO15.** Two asks at once, no answer for 3 s, an answer while the results are
   up. Needs two other lanes first.
-- **SO16.** States 0, 1, 2, price, payments, checks. Decide whether the reason of
-  a refused name is shown at last.
-- **SO17.** States 3 and 4, 0 to 105 members, 1 to 10 ranks, a new rank by keys,
-  the message by keys. `clan_remove_rank` takes the index, the rights the id.
+- **SO16.** State done, by unit tests alone. Decide whether the reason of a refused
+  name is shown at last: `Check::Bad` has it. Owed: the comparison, once the window
+  is drawn, as `tests/lobby_clan_founding.rs`:
+  - The window opened before any word (locked), then `set_clan_creation_cost` and
+    the calls of "no clan" in the order above.
+  - Both names typed by keys, each change answered: too short, taken, good; an
+    answer about an older text; Reserve pressed.
+  - A registration as its founder: 0, 40,000 and 50,000 of 50,000 paid, 1 to 12
+    asked with the three answers, 4 and 5 of 5 ready; the stepper typed into, with
+    more and with less silver than is due (`set_account_money`); Pay, Invite from
+    the search, Register, Cancel, each for its call.
+  - The same as one who agreed (state 2), with Leave.
+  - Not in it: Reserve pressed or drawn between the answers on two names.
+- **SO17.** State done, by unit tests alone. The old window had no Confirm: a check
+  box sends its `Toggle` and `Confirm` together, Enter is the Confirm of the
+  message, Enter or a click elsewhere that of a new rank's name. Owed: the
+  comparison, once the window is drawn, as `tests/lobby_clan.rs`:
+  - The whole clan as a member and as its leader, with 1, 4, 30 and 105 members,
+    some offline; wheel and drag; a member chosen, then lists with that one moved
+    and gone.
+  - Rank up, rank down, kick, invite and leave as leader and as deputy, for their
+    calls; the rights with each of the five off.
+  - The settings with 4 and 10 ranks: each check box of a default and of an own
+    rank, a new rank by keys, one removed, then the server's ranks and members.
+  - The message by keys: Enter, Shift+Enter, a click elsewhere, another's message.
+  - A new leader told while the settings are open, then no clan.
+  - Not in it: the rows of the Differences.
 - **SO18.** `set_loading_level` for each picture, percent, resize to 21:9; the
   picture must be let go when hidden. The chat stays over it.
 - **SO19.** Radio and team calls with each role. If the clan team is dropped, its
