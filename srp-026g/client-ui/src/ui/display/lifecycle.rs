@@ -394,9 +394,25 @@ impl View {
         }
         self.set_frame(id, frame, motion)?;
         if frame != current {
-            self.run_frame(id)?;
+            self.run_branch(id)?;
         }
         Ok(Undefined)
+    }
+
+    /// The new frame's callbacks of a clip and of all it holds. The game
+    /// runs them before `gotoAndStop` returns (0x7602B0), and its next call
+    /// uses what they set up: the match bar's slots.
+    fn run_branch(&self, id: Id) -> Reply<()> {
+        loop {
+            let mut order = self.timeline.frame_order(&self.store.borrow());
+            order.retain(|&node| node == id || self.ancestors(node).contains(&id));
+            if order.is_empty() {
+                return Ok(());
+            }
+            for node in order {
+                self.run_frame(node)?;
+            }
+        }
     }
 
     pub(super) fn next_frames(&self) -> Reply<()> {

@@ -3460,3 +3460,5 @@ va	status	ref_021d	name
 0x0082563a	reviewed		_CIfmod
 0x00866ef0	reviewed		Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::init_setVerticalAlign [descriptive]
 0x00866f10	reviewed		Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::init_getVerticalAlign [descriptive]
+0x007602b0	reviewed		Scaleform::GFx::AS3::Instances::fl_display::MovieClip::gotoAndStop
+0x007cf660	reviewed		Scaleform::GFx::AS3::MovieRoot::RunActionQueue [descriptive]
