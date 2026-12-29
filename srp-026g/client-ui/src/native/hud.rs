@@ -183,11 +183,11 @@ impl Screen for Hud {
         self.shades.resize(scene, &self.frame)
     }
 
-    fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        self.status.frame(scene)
+    fn frame(&mut self, _: &Scene<'_>) -> Reply<()> {
+        Ok(())
     }
 
-    fn tick(&mut self, _: &Scene<'_>) -> Reply<()> {
-        Ok(())
+    fn tick(&mut self, scene: &Scene<'_>) -> Reply<()> {
+        self.status.tick(scene)
     }
 }

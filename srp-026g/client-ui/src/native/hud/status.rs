@@ -4,7 +4,7 @@
 use super::frame::{Frame, Slot};
 use super::read::{always_false, exactly, uint};
 use crate::Value;
-use crate::ui::{Clip, Label, Scene};
+use crate::ui::{Clip, Label, Scene, Section, Then};
 use ui_model::{Fault, Reply};
 
 /// How the connection does, by what the game's network client counted
@@ -86,12 +86,12 @@ struct ResyncMark {
 }
 
 impl ResyncMark {
-    /// The mark's last frame, which is never seen.
-    const END: usize = 57;
+    /// Its last frame is never seen.
+    const RUN: Section = Section::new(0, 57);
 
     /// From the start, also when it already runs.
     fn play(&self, scene: &Scene<'_>) -> Reply<()> {
-        scene.play_from(self.mark, 0)?;
+        scene.play(self.mark, Self::RUN, Then::Rewind)?;
         scene.play_from(self.arrows, 0)
     }
 
@@ -100,10 +100,10 @@ impl ResyncMark {
         scene.stop_at(self.arrows, 0)
     }
 
-    /// The step after this would bring its end.
-    fn frame(&self, scene: &Scene<'_>) -> Reply<()> {
-        if scene.frame(self.mark)? + 1 == Self::END {
-            self.rest(scene)?;
+    /// The arrows rest with the mark, as the script on its last frame did.
+    fn tick(&self, scene: &Scene<'_>) -> Reply<()> {
+        if !scene.playing(self.mark)? {
+            scene.stop_at(self.arrows, 0)?;
         }
         Ok(())
     }
@@ -156,7 +156,7 @@ impl Status {
         }
     }
 
-    pub fn frame(&self, scene: &Scene<'_>) -> Reply<()> {
-        self.resync.frame(scene)
+    pub fn tick(&self, scene: &Scene<'_>) -> Reply<()> {
+        self.resync.tick(scene)
     }
 }
