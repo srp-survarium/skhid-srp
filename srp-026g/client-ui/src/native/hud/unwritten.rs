@@ -40,9 +40,6 @@ unwritten! {
     // The modes' (`Hud::draw_mode`).
     // Under its row also the countdown and the respawn line.
     ModeRows "HM3" in Rows;
-    // Freeze Tag's own, in the use prompt (`Prompt::mode`).
-    ModeLine "HM4" in Prompt;
-    Notices "HM4" in ModeNotice Announcement FreezeResult Black;
     ModeMarks "HM5" in Map TabList;
     ModeTabList "HM6" in TabList;
     // Of the parts a mode's hold keeps, the chat holds its lines.
@@ -101,11 +98,15 @@ mod tests {
         let written = [
             Slot::Effects,
             Slot::DeathView,
+            Slot::Black,
             Slot::Shades,
             Slot::Crosshair,
             Slot::Status,
             Slot::MatchBar,
             Slot::Countdown,
+            Slot::ModeNotice,
+            Slot::Announcement,
+            Slot::FreezeResult,
             Slot::Map,
             Slot::Player,
             Slot::HitMarks,

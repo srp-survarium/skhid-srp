@@ -10,6 +10,7 @@ mod bitmaps;
 mod blend;
 mod captions;
 mod centre;
+mod columns;
 mod extent;
 mod fills;
 mod glow;
@@ -22,12 +23,14 @@ mod pose;
 mod room;
 mod runs;
 mod series;
+mod shadow;
 mod siblings;
 mod stamps;
 mod turn;
 mod writing;
 
 pub(crate) use glow::Glow;
+pub(crate) use shadow::Shadow;
 pub(crate) use stamps::Stamp;
 
 pub(crate) use fills::Stop;

@@ -11,6 +11,7 @@ use std::{cell::OnceCell, ops::Range};
 use swf::{Color, TextAlign};
 
 mod captions;
+mod columns;
 mod editing;
 mod fields;
 mod fonts;

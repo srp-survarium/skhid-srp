@@ -2,7 +2,7 @@
 //! state for the match's mode with exactly what that mode has, and its
 //! times. The parts read the state, and a step says which of them changed.
 //! Only the parts draw, those of the modes alone in their own files here:
-//! the match bar (`bar.rs`).
+//! the match bar (`bar.rs`), the notices and the black (`notices.rs`).
 #![forbid(unsafe_code)]
 
 pub(super) mod bar;
@@ -11,6 +11,7 @@ pub(crate) mod freeze;
 pub(crate) mod hunt;
 mod message;
 pub(crate) mod notice;
+pub(super) mod notices;
 pub(crate) mod research;
 mod round;
 pub(crate) mod solo;
@@ -162,8 +163,9 @@ pub(crate) enum Part {
 }
 
 impl Part {
-    /// What `All` is.
-    pub const EACH: [Self; 10] = [
+    /// What `All` is. The game's short message is no mode's: it stays from
+    /// one match to the next until its time is over.
+    pub const EACH: [Self; 9] = [
         Self::Bar,
         Self::Times,
         Self::Row,
@@ -172,7 +174,6 @@ impl Part {
         Self::Prompt,
         Self::Black,
         Self::Notice,
-        Self::Said,
         Self::FreezeMessage,
     ];
 }
@@ -455,15 +456,24 @@ impl Modes {
         draw_if(self.bar() != before, &[Part::Bar])
     }
 
-    /// The mode's paragraph comes and goes with the match's time.
+    /// The mode's paragraph comes and goes with the match's time, and stands
+    /// under it: each word on the time places it again.
     fn time_told(&mut self, now: Moment) -> Vec<Effect> {
         let before = self.notice.shown();
         self.notice = self.notice.time_told(self.times.counting, now);
-        draw_if(self.notice.shown() != before, &[Part::Notice])
+        draw_if(before.or(self.notice.shown()).is_some(), &[Part::Notice])
     }
 
     pub fn mode(&self) -> Option<&Mode> {
         self.mode.as_ref()
+    }
+
+    /// Freeze Tag's own state, in a match of it.
+    pub fn freeze_tag(&self) -> Option<&FreezeTag> {
+        match self.mode.as_ref()? {
+            Mode::FreezeTag(freeze) => Some(freeze),
+            _ => None,
+        }
     }
 
     /// What the bar shows, once it does.

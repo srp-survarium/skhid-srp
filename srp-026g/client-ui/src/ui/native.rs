@@ -3,7 +3,7 @@
 use super::*;
 pub use display::scene::NodeView;
 pub(crate) use display::scene::{
-    Area, Canvas, Clip, Glow, Item, Label, Pen, Scene, Stamp, Stop, Symbol, Tint,
+    Area, Canvas, Clip, Glow, Item, Label, Pen, Scene, Shadow, Stamp, Stop, Symbol, Tint,
 };
 
 /// A movie's screen. It owns its state, and the view calls it for each
