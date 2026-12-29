@@ -102,8 +102,15 @@ def cook(rng):
     clip, slots = file(rng, bones, lists)
     called = [str(n).encode() + b"x" * rng.choice((0, 3, 27, 62, 70)) for n in range(bones)]
     for n in range(1, bones):
-        if rng.random() < 0.2:
-            called[n] = forged(b"%d_" % n, zlib.crc32(called[rng.randrange(n)][:63])) or called[n]
+        like, how = called[rng.randrange(n)][:63], rng.random()
+        if how < 0.2:
+            # another name with its checksum, that may begin as it does; the game's sort says which of two like names is first
+            # only of 16 at most
+            name = forged(like[:rng.randrange(5)], zlib.crc32(like))
+            if name and (bones <= 16 or name not in called):
+                called[n] = name
+        elif how < 0.25 and bones <= 16:
+            called[n] = like
     rng.shuffle(called)
     # the first config is let go when the names come again, and nobody else may have it then
     configs = [names(program, called, rng.randrange(2) if again else 3) for again in ((True, False) if rng.random() < 0.2 else (False,))]
@@ -166,7 +173,21 @@ CHECK = Clips(
         # what stands in a list's, a channel's and a track's numbers until they are written, and whether there is such a place
         0x3A8632, 0x3A8647, 0x3B5003, 0x3B706C, 0x3B707A,
         0x3B307A,  # whether the spans are counted by four or one at a time
-        0x3B7206,  # after how many partings the sort of the names gives up and goes on by a heap: it sorts them all the same
+        # the library's sort of the names: whichever way these go, its last pass (0x3B7340) still puts every name where it belongs
+        # whether more than 16 are parted, and after how many partings it gives up and sorts by a heap instead: no row gets there
+        0x3B7206, 0x3B7284, 0x3B729A, 0x3B731E,
+        # which of three names the others are parted by
+        0x3B73C8, 0x3B73D5, 0x3B73D9, 0x3B73E1, 0x3B73EB, 0x3B7404, 0x3B7408, 0x3B7417, 0x3B741B, 0x3B7423, 0x3B742D, 0x3B7443,
+        0x3B744B, 0x3B745F, 0x3B7473, 0x3B7484, 0x3B7488, 0x3B7490, 0x3B749A, 0x3B74B0, 0x3B74B4, 0x3B74CC,
+        # on which side of it one goes
+        0x3B74FC, 0x3B7514, 0x3B7518, 0x3B7520, 0x3B752A, 0x3B753C, 0x3B754B, 0x3B755C, 0x3B7560, 0x3B7568, 0x3B7572, 0x3B7584,
+        0x3B7588,
+        # whether one that begins as the first does is compared to its end: if not, it goes the way of the others, to the same place
+        0x3B7738,
+        # that heap
+        0x3B7645, 0x3B765C, 0x3B766A, 0x3B7679, 0x3B767D, 0x3B7685, 0x3B768F, 0x3B76A1, 0x3B76EE, 0x3B7816, 0x3B7883, 0x3B7958,
+        0x3B7992, 0x3B79B5, 0x3B79D3, 0x3B79E4, 0x3B79E8, 0x3B79F0, 0x3B79FA, 0x3B7A0C, 0x3B7A2E, 0x3B7A30, 0x3B7A95, 0x3B7AB0,
+        0x3B7AC4, 0x3B7AC8, 0x3B7AD0, 0x3B7ADA, 0x3B7AEC, 0x3B7B08,
     )),
 )
 
