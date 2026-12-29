@@ -6,7 +6,7 @@ use super::read::testing::numbers;
 use super::unwritten::{Unwritten, told};
 use crate::{Callbacks, Movie, Stage, Value, Viewport};
 use Unwritten::{
-    Chat, HeldParts, MatchBar, ModeLine, ModeMarks, ModeRows, ModeTabList, Notices, Requests,
+    Chat, HeldParts, ModeLine, ModeMarks, ModeRows, ModeTabList, Notices, Requests,
 };
 use std::time::Duration;
 
@@ -67,20 +67,12 @@ fn parts(told: &[(Unwritten, String)]) -> Vec<Unwritten> {
 fn what_a_mode_changes_reaches_the_parts_that_show_it() {
     let mut game = Game::open();
     for (game_type, path, reached, content) in [
-        (4., "set_game_progress", &[MatchBar][..], "Points(2)"),
-        (4., "set_match_time", &[MatchBar], "14:59"),
-        (4., "set_respawn_time", &[MatchBar], "00:03"),
-        (4., "set_parameterized_message", &[Notices], "Welcome"),
-        (
-            5.,
-            "research_update",
-            &[MatchBar, ModeRows, ModeMarks],
-            "units",
-        ),
+        (4., "set_parameterized_message", &[Notices][..], "Welcome"),
+        (5., "research_update", &[ModeRows, ModeMarks], "units"),
         (
             13.,
             "artefact_hunt_update",
-            &[MatchBar, ModeRows, ModeMarks, Notices],
+            &[ModeRows, ModeMarks, Notices],
             "Waves",
         ),
         (19., "catch_battery_held", &[ModeTabList], "Seconds(9)"),
@@ -89,8 +81,8 @@ fn what_a_mode_changes_reaches_the_parts_that_show_it() {
         (
             2.,
             "force_interface_hidden",
-            &[HeldParts, ModeMarks, ModeTabList, MatchBar, Notices],
-            "Mode(Blackout)",
+            &[HeldParts, ModeMarks, ModeTabList, Notices],
+            "Blackout)",
         ),
     ] {
         game.start(game_type);
@@ -123,7 +115,6 @@ fn another_match_ends_the_last_ones_mode_and_draws_every_part() {
     let rows = || numbers(&[5.]);
     assert!(game.call("freeze_tag_rows", rows()).is_ok());
     let every = [
-        MatchBar,
         ModeRows,
         ModeMarks,
         ModeTabList,
@@ -152,8 +143,8 @@ fn the_modes_hear_the_texts_and_each_frame() {
     assert!(!paragraph(&mut game), "it waits for the texts");
     let texts = Value::Object([("st_srp_hud_freeze_start".to_owned(), "Freeze".into())].into());
     let told = game.tell("set_localization_data", vec![texts]);
-    // The countdown is written again.
-    assert_eq!(parts(&told), [MatchBar]);
+    // Every part that is written again is written.
+    assert!(parts(&told).is_empty());
     assert!(paragraph(&mut game));
 
     let said = ["Active".into(), 33u32.into(), 20u32.into(), 1500u32.into()];
@@ -167,6 +158,41 @@ fn the_modes_hear_the_texts_and_each_frame() {
 #[test]
 fn the_kits_name_the_own_faction_to_the_modes_parts() {
     let mut game = Game::open();
-    let told = game.tell("setup_player_profiles", vec![Value::List(vec![])]);
-    assert_eq!(parts(&told), [MatchBar, ModeTabList, Unwritten::Kits]);
+    game.start(2.);
+    game.tell("force_interface_hidden", vec![true.into(), true.into()]);
+    let kit = [
+        ("name", "st_srp_hud_border_faction".into()),
+        ("level", 1u32.into()),
+        ("state", 0u32.into()),
+        ("item_slots", 1u32.into()),
+        ("artifact_slots", 0u32.into()),
+        ("items", Value::List(vec![])),
+    ];
+    let kit = Value::Object(kit.map(|(key, value)| (key.to_owned(), value)).into());
+    let told = game.tell("setup_player_profiles", vec![Value::List(vec![kit])]);
+    // The countdown's own line of it changes the death view's nothing.
+    assert_eq!(parts(&told), [Effects, ModeTabList, Unwritten::Kits]);
+}
+
+#[test]
+fn a_held_interface_leaves_the_bars_time_alone() {
+    let mut game = Game::open();
+    game.start(2.);
+    let shown = |game: &Game, part: &str| {
+        let node = format!("interface.match_bar.bar.{part}");
+        game.0.node(&node).expect("a part of the bar").visible
+    };
+    let others = [
+        "art_teams",
+        "team_1_progress",
+        "team_2_progress",
+        "respawn_time",
+    ];
+    for held in [false, true, false] {
+        game.tell("force_interface_hidden", vec![held.into()]);
+        assert!(shown(&game, "match_time_2"));
+        for part in others {
+            assert_eq!(shown(&game, part), !held, "{part}");
+        }
+    }
 }

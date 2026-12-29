@@ -38,16 +38,15 @@ unwritten! {
     Kits "HC11" in Kits;
     Tasks "HC12" in Tasks TaskTexts;
     // The modes' (`Hud::draw_mode`).
-    MatchBar "HM2" in MatchBar Countdown;
+    // Under its row also the countdown and the respawn line.
     ModeRows "HM3" in Rows;
     // Freeze Tag's own, in the use prompt (`Prompt::mode`).
     ModeLine "HM4" in Prompt;
     Notices "HM4" in ModeNotice Announcement FreezeResult Black;
     ModeMarks "HM5" in Map TabList;
     ModeTabList "HM6" in TabList;
-    // Of the parts a mode's hold keeps, the bar shows the time alone and
-    // the chat holds its lines.
-    HeldParts "HM7" in MatchBar Chat;
+    // Of the parts a mode's hold keeps, the chat holds its lines.
+    HeldParts "HM7" in Chat;
     // What the HUD asks of the game (`request.rs`): a screen cannot ask yet.
     Requests "HM4" in;
 }
@@ -105,6 +104,8 @@ mod tests {
             Slot::Shades,
             Slot::Crosshair,
             Slot::Status,
+            Slot::MatchBar,
+            Slot::Countdown,
             Slot::Map,
             Slot::Player,
             Slot::HitMarks,

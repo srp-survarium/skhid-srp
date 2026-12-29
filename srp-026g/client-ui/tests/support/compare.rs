@@ -13,6 +13,10 @@ pub enum Step {
     Set(&'static str, Value),
     /// Milliseconds of the game's clock.
     Advance(u64),
+    /// What the game does between two pictures: only the last is compared,
+    /// with every answer. For a match's start, whose half told states no
+    /// player sees.
+    AtOnce(Vec<Step>),
     Input(PlayerEvent),
     Resize(u32, u32),
 }
@@ -128,6 +132,7 @@ impl Side {
                 self.stage.advance(Duration::from_millis(*ms)).unwrap();
                 String::new()
             }
+            Step::AtOnce(steps) => steps.iter().map(|step| self.step(step)).collect(),
             Step::Input(event) => format!("{:?}", self.stage.input(*event).ok()),
             Step::Resize(w, h) => {
                 self.stage.resize(Viewport::new(*w, *h).unwrap()).unwrap();
@@ -192,6 +197,7 @@ fn describe(step: &Step) -> String {
         Step::Call(path, _) => format!("call {path}"),
         Step::Set(path, _) => format!("set {path}"),
         Step::Advance(ms) => format!("advance {ms} ms"),
+        Step::AtOnce(steps) => steps.iter().map(describe).collect::<Vec<_>>().join(", "),
         Step::Input(event) => format!("input {event:?}"),
         Step::Resize(w, h) => format!("resize {w}x{h}"),
     }
@@ -305,8 +311,10 @@ pub fn against_panels_without(
             let regions = regions(new.dimensions());
             let (a, b) = (pixels(&old, &regions), pixels(&new, &regions));
             if a != b {
-                shot(&format!("{kind:?}-{}-{i}-panels", size.0), &old);
-                shot(&format!("{kind:?}-{}-{i}-screen", size.0), &new);
+                let test = std::thread::current();
+                let name = format!("{}-{}-{i}", test.name().unwrap_or("main"), size.0);
+                shot(&format!("{name}-panels"), &old);
+                shot(&format!("{name}-screen"), &new);
                 let differ = a
                     .as_chunks::<4>()
                     .0

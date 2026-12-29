@@ -204,8 +204,59 @@ fn a_team_without_tickets_shows_its_heads() {
             enemy: Side::Points(12)
         }
     );
-    // The enemy's heads do not show yet.
+    // The enemy's heads do not show yet, but they widen the bar.
+    let bar = game.bar();
+    let changed = game.tell("set_last_players", &[2., 5., 1., 4.]);
+    assert_eq!(changed, [Effect::Draw(Part::Bar)]);
+    assert_eq!(game.bar(), bar);
+    let heads = |alive, total| Heads { alive, total };
+    assert_eq!(
+        game.modes.standing(),
+        Some(Standing {
+            own: heads(2, 5),
+            enemy: heads(1, 4)
+        })
+    );
     assert_eq!(game.tell("set_last_players", &[2., 5., 1., 4.]), []);
+    // Told in a mode that shows none, they wait for the next that does.
+    game.start(12);
+    assert_eq!(game.tell("set_last_players", &[2., 5., 0., 4.]), []);
+    assert_eq!(game.modes.standing(), None);
+    game.start(4);
+    assert_eq!(game.modes.standing().unwrap().enemy, heads(0, 4));
+}
+
+#[test]
+fn the_hud_hangs_anew_at_each_word_on_the_points() {
+    let mut game = Game::new();
+    game.start(4);
+    let points = [150., 150.];
+    let both = [Effect::Draw(Part::Bar), Effect::LayOut];
+    assert_eq!(game.tell("set_game_progress", &points), both);
+    // Also when they are the last ones: the countdown can have grown.
+    assert_eq!(game.tell("set_game_progress", &points), [Effect::LayOut]);
+    for quiet in ["set_match_time", "set_pregame", "set_respawn_time"] {
+        assert_eq!(game.say(quiet, "00:05"), draw(&[Part::Times]), "{quiet}");
+    }
+}
+
+#[test]
+fn the_own_side_is_named_only_in_faction_wars() {
+    let mut game = Game::new();
+    let own = |own| Event::Own(own);
+    game.start(2);
+    assert_eq!(game.step(own(Some(Faction::Border))), Ok(vec![]));
+    assert_eq!(game.modes.own_faction(), None);
+    let war = [true.into(), true.into()];
+    game.call("force_interface_hidden", &war).unwrap();
+    assert_eq!(game.modes.own_faction(), Some(Faction::Border));
+    assert_eq!(game.step(own(Some(Faction::Border))), Ok(vec![]));
+    assert_eq!(
+        game.step(own(Some(Faction::Scavengers))),
+        Ok(draw(&[Part::Times, Part::TabList]))
+    );
+    game.say("force_interface_hidden", true);
+    assert_eq!(game.modes.own_faction(), None);
 }
 
 #[test]
@@ -231,7 +282,7 @@ fn slots_and_freeze_tag_begin_at_none() {
     assert_eq!(game.bar(), teams(None, 0, 0));
     assert_eq!(
         game.tell("freeze_tag_score", &[1., 2., 5.]),
-        [Effect::Draw(Part::Bar)]
+        [Effect::Draw(Part::Bar), Effect::LayOut]
     );
     assert_eq!(game.bar(), teams(Goal::new(5), 1, 2));
     // Told every frame, drawn at a change.
@@ -252,7 +303,7 @@ fn artifact_hunt_counts_its_own_points_and_heads_in_sudden_death() {
             enemy: Side::Points(2)
         }
     );
-    assert_eq!(game.tell("set_game_progress", &[2., 1.]), []);
+    assert_eq!(game.tell("set_game_progress", &[2., 1.]), [Effect::LayOut]);
     assert_eq!(game.bar(), points);
 
     let sudden = [(10, 2.), (11, 3.), (13, 1.), (21, 0.), (22, 0.)];
@@ -275,7 +326,8 @@ fn a_solo_mode_has_the_time_alone_and_one_ranking() {
         let solo = matches!(game_type, 8 | 19 | 20);
         assert_eq!(game.modes.mode().unwrap().solo(), solo, "{game_type}");
         let changed = game.tell("set_game_progress", &[3., 1.]);
-        assert_eq!(changed.is_empty(), solo, "{game_type}");
+        let drawn = changed.contains(&Effect::Draw(Part::Bar));
+        assert_eq!(drawn, !solo, "{game_type}");
         assert_eq!(game.bar() == Bar::Time, solo, "{game_type}");
     }
 }

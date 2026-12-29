@@ -165,14 +165,24 @@ The points and the time at the top of the screen, `progress_indicator`.
 
   Also `ArtifactMC` (3 frames: empty, own, enemy), `WhiteDead` and `RedDead`
   (2 frames: alive, dead), made by code.
+  The unnamed shape is a soft dark shade under the bar, from -240 to 247.55:
+  with it the bar is 487.55 wide, and with ten heads a team, shown or not,
+  492.55 (a row of nine is inside the shade). Frames 3 and 4 are 594 wide by
+  their two hidden names.
 - **Behaviour:** Team Deathmatch shows a team's gauge while it has points and
   its heads at 0. The slots fill from the left for the own team and from the
   right for the enemy, 20 px each, centred, the two counts 20 px and 14 px
-  outside them. In Artifact Hunt the gauges and texts move apart by half the
-  wave's room, the time left by the same. The bar is centred by the layout
-  (whole width measured, hidden children too) in types 2, 3, 4, 8 and 12, and
-  by its visible parts on the screen's middle, every frame, in types 5, 13
-  and 19, by the time alone in type 20.
+  outside the row, which a filled slot at an end makes 6 px longer there. In
+  Artifact Hunt the gauges and texts move apart by half the wave's room (24 px),
+  the time left by the same. The time says `00:00`, the art's own text, until
+  the first `set_match_time` on a new picture; a match after one with the same
+  picture has none there. The bar is centred by the layout in types 2, 3, 4, 8
+  and 12: its whole width is measured, hidden children too, and half of it,
+  rounded up, is the offset kept from the last `set_game_progress` or
+  `set_artifacts_required`, so its middle is at the screen's or up to a pixel
+  right of it. Both calls lay the whole HUD out anew; `set_last_players` does
+  not. In types 5, 13 and 19 the middle of its visible parts is on the screen's
+  middle, in type 20 the time's.
 - **Dead:** frames 1 and 2, `capture_progress_bar*`, `team_1`, `team_2`,
   the component inspector's setters, `FfaProgress.tell`'s arguments.
 
@@ -190,8 +200,10 @@ The match start's countdown and the respawn line.
 - **Art:** `SrvContextInfoPregame` (its `contextText`, Open Sans Condensed
   Bold 25, centred; its `premiumMembers` box is removed at the start),
   `respawn_time` of the bar.
-- **Behaviour:** plain, the countdown is at the top centre, 10 px down, and
-  the respawn line in the bar. With a row (types 5, 13, 19) both go under the
+- **Behaviour:** plain, the countdown's text is 90 px down in the middle, under
+  the bar: the clip hangs 10 px down, and an empty shape of 400 x 174 in it
+  keeps it there whatever the text's width. The respawn line is in the bar.
+  With a row (types 5, 13, 19) both go under the
   row's visible content: size 18, white, a dark edge (glow 3, strength 3),
   whole pixels, 4 px under the content, the respawn line 6 px under the
   countdown while both show. In Faction Wars the own faction's name is a line
@@ -413,12 +425,11 @@ interface must leave the kits and the Tab list's rows usable.
 
 `ui::Scene` does not have yet, and these parts need:
 
-- a text made by the screen in an art label's font, and a text's measured
-  size, line count and ascent;
+- a text made by the screen in an art label's font, and a text's line count
+  and ascent (its width is `Scene::text_width`, that of a line not made yet
+  `Scene::line_room`);
 - a glow with its own strength, and a drop shadow (`Scene::glow` is fixed at
   strength 2);
-- a clip's own mirrored or stretched scale kept (`Scene::scale` sets both axes
-  to one value);
 - a request to the game (the one sound).
 
 The frame gives the rest: the layers, the black's among them, the anchors, the
@@ -429,7 +440,8 @@ screen's size with a call when it changes, and the texts by key.
 `client-ui/src/native/hud/modes.rs` and `modes/` (HM1): `Message`, every call
 of the two tables and the short message; `Modes`, the state, with one way to
 change it (`step`), what changed as its answer, and what the parts read:
-`mode`, `bar`, `times`, `forced`, `notice`, `said`, `black`. No picture. Who
+`mode`, `bar`, `standing`, `times`, `forced`, `own_faction`, `notice`, `said`,
+`black`. No picture. The match bar draws from it (HM2, `modes/bar.rs`). Who
 holds the interface, with the key, Tab and the kits, is the HUD's frame's: a
 step hands it the mode that does, or none (`Effect::Force`). Teams, places, spots
 of the maps and the readers are the HUD's (`hud/ids.rs`, `hud/maps.rs`,
@@ -505,21 +517,43 @@ rounded outward by reading, not measured in a picture.
    ([the lines a part adds](hud-core.md#building-a-part-into-the-frame)).
    `hud/tests.rs` holds who is told what, `tests/hud_frame.rs` the forced
    interface and every game type's start against the movie.
-2. **HM2, the match bar.** 1,500 / 800. The bar for every type, the gauge, the
-   heads, the slots, the time, the two countdowns in their plain places.
-   Depends on HM1, the gauge, pip row, slot row, label and layout. Compare:
-   the ten stock calls and `freeze_tag_score` over all nine types, resizes,
-   one type after another; region 560, 0, 800, 200. Could go wrong: the layout
-   centres by a width that counts hidden children, and autosized labels
-   change it later, so the panels' bar may move a few pixels in the frame
-   after a change (not measured); the first `set_game_progress` of a match may
-   never come; the authored gauge maximum is 15 until a goal is set; the
-   panels fail at `set_artifacts_required` in the frame of its
-   `set_game_type`, as the game sends them: the slots' array is made by the
-   control's first frame script (`mc_artifacts_progress_control_41`).
+2. **HM2, the match bar. Done 2026-12-29**, 800 lines, nothing seen in a game.
+   `modes/bar.rs`: the art's two pictures of the bar and how it stands across
+   the screen; `bar/teams.rs` the gauges, numbers and heads, with the room of
+   Artifact Hunt's wave; `bar/slot_row.rs`; `bar/caption.rs`, a label of the art
+   as CLIK laid it out; `bar/countdown.rs`, with the own faction. Also the time
+   alone while a mode holds the interface, planned for HM7. The countdown and
+   the respawn line under a row are HM3's: until then they do not show in types
+   5, 13 and 19.
+   Proof (`tests/hud_bar.rs`): four sessions at 1920 x 1080, with another size
+   and back in two of them: every mode, each way from one picture to the other,
+   the countdown, points, heads, slots, the respawn line, the key, a held
+   interface with and without the Tab list. 253 frames equal the panels'
+   byte for byte; in types 5, 13 and 19 over the upper 68 px and without the
+   wave's place. Before the test was cut to that, every type through a whole
+   match at three sizes and every pair of modes one after another were equal
+   over 4,511 frames. Four breaks were each caught: the enemy's count placed
+   without the lit slots' width, the heads under the points left out of the
+   bar's width, the gauge cut instead of rounded, the wave without its room.
+   Not proven: anything in a game.
+   What the panels failed at: `set_artifacts_required` right after
+   `set_game_type` uses the slots' array, which the control's first frame script
+   makes (`mc_artifacts_progress_control_41`). The game has it by then: its
+   `gotoAndStop` runs the new frame's scripts of every clip before it returns
+   (0x7602B0). The converted panels' view ran only the clip's own, so a match's
+   slots were missing until the first `set_game_progress` that differs. The view
+   does what the game does now (`View::run_branch`), and both take the game's
+   order.
+   For the next parts: the countdown's clip has a box of 400 x 174 with a black
+   of hardly any alpha, which goes under a row with it and lies over half the
+   bar there; the death view darkens the whole screen by the seconds it reads at
+   the end of `set_respawn_time`'s text, so the script ends that text with a full
+   stop until HC4 is joined; a match's start is one step (`Step::AtOnce`), since
+   between its calls the movie shows what no player sees.
 3. **HM3, the rows.** 1,300 / 850. Research's units, Artifact Hunt's circle,
-   lines and wave, Catch the Artifact's circles, the bar following them, and
-   the countdowns under them. The letter, ring, orb and alert move out of
+   lines and wave, Catch the Artifact's circles, and the countdowns under them
+   (the bar stands and makes room for them since HM2; `MatchBar::tell` hides
+   both countdowns where `Mode::has_row`). The letter, ring, orb and alert move out of
    `player_icons` into a module of both. Depends on HM1, HM2, text measures,
    the dark edge. Compare: `research_update`, `artefact_hunt_update`,
    `catch_battery_update`, `set_pregame`, `set_respawn_time` with the clock
@@ -556,8 +590,8 @@ rounded outward by reading, not measured in a picture.
    comes from a kit's name, which may arrive after the teams.
 7. **HM7, the forced interface.** 700 / 350. Written with the frame (HC2): one
    function from forced, Tab, kits and typing to the parts shown, and the key's
-   refusal while forced. Left: the bar's time alone and the chat's held lines
-   (`Unwritten::HeldParts`), and the whole comparison.
+   refusal while forced. The bar's time alone is HM2's. Left: the chat's held
+   lines (`Unwritten::HeldParts`), and the whole comparison.
    Depends on every hud-core part it keeps and on HM2, HM4, HM6: last of the
    drawing packages. Compare: `blackout-kits`' script, death and respawn with
    Tab held, typing with and without Tab, both sizes, the whole screen; clicks
@@ -589,5 +623,6 @@ its row to the engine plan's Differences:
 Not established:
 
 - how each part looks in the game itself: no picture was made or compared;
-- what the unnamed shape on the bar's frame 5 (character 926) looks like: it
-  was not drawn.
+- where the game's own player leaves the respawn line in a match after one with
+  the bar's other picture. The converted panels put it 97 px left of the middle:
+  the art moves the label on frame 5, and CLIK still knows its last width.

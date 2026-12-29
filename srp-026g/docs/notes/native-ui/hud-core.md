@@ -761,9 +761,9 @@ every part. `hud/unwritten.rs` lists what is missing.
   `hud/modes.rs`), and `Hud::step` alone changes it: at `root.reset`, at each of
   the modes' calls, when the texts came, and at each frame of the movie before
   the parts' own `frame`. What a step changed comes to the part in
-  `Hud::draw_mode`, one arm a `modes::Part`, where
-  `Unwritten::X.take(modes.bar())` stands now. A part puts its own line there,
-  `self.bar.draw(scene, &self.frame, &self.modes)?`, and reads what it shows from
+  `Hud::draw_mode`, one arm a `modes::Part`, where an `Unwritten::X.take(..)`
+  stands now. A part puts its own line there, as the match bar did
+  (`self.bar.draw(scene, &mut self.frame, modes)`), and reads what it shows from
   `mode()`, `bar()`, `times()`, `forced()`, `notice()`, `said()` and `black(now)`.
   `Part::All`, another match or another mode, calls every arm. A part whose times
   run reads the state again in its `frame(scene, &self.modes)`: a step names it
@@ -771,8 +771,8 @@ every part. `hud/unwritten.rs` lists what is missing.
   lists of who is told what.
 - **What a mode's hold leaves of it:** `Hud::change` is the one way the interface
   changes (the key, Tab, the kits, the chat, a mode's word, a new match). The bar
-  asks `interface().bar()` there and the chat `interface().holds_chat()`, in the
-  place of `Unwritten::HeldParts`.
+  is drawn again there when `interface().bar()` changed, and the chat asks
+  `interface().holds_chat()` in the place of `Unwritten::HeldParts`.
 - **What it asks of the game** is a `Request` (`hud/request.rs`). They end at
   `Unwritten::Requests` until a screen can ask. Freeze Tag's sound waits there.
 - **Values two parts have in common:** `hud/ids.rs` (places, teams, kits, items,
@@ -794,7 +794,8 @@ every part. `hud/unwritten.rs` lists what is missing.
   than both, so the slot does not move with what they draw.
 - **When the movie moves things:** its layout places every part again at each
   reflow, whoever asked, and nothing between. Ask where the movie asked, or a
-  part that grew jumps a frame early.
+  part that grew jumps a frame early. Each word on the match's points is such a
+  reflow (`Effect::LayOut`).
 - **Its region:** `compare::against_panels_in` with `compare::hud_area`: a
   rectangle in HUD units from an edge or the middle, right at every size:
   `|screen| vec![hud_area(screen, (End(-380.), 380.), (End(-360.), 360.))]`.
