@@ -455,14 +455,14 @@ fn the_lobbys_tables_are_the_sets() {
         let modification = Modifications::shared().modification(id).unwrap();
         let shown = modification.shown;
         format!(
-            "rows\t{set}\t{id}\t{}\t{}\t{}\t{index}\t{}\n",
+            "rows\t{set}\t{id}\t{}\t{}\t{}\t\t{index}\t{}\n",
             shown.icon, shown.property, shown.value, modification.modifiers[0].value
         )
     };
     assert_eq!(
         lines,
         format!(
-            "list\tset:String\tid:int\ticon:int\tprop:int\tvalue:String\tindex:int\tadd:String\n{}{}{}",
+            "list\tset:String\tid:int\ticon:int\tprop:int\tvalue:String\tvalueText:String\tindex:int\tadd:String\n{}{}{}",
             line("zubr_um4", 1124, 5),
             line("zubr_um4", 1113, 4),
             line("ozk_18kb", 1170, slot_modifier::POCKET_SLOT_SIZE)

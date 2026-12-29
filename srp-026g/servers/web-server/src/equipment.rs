@@ -2,7 +2,7 @@
 //! piece with its lobby icon, protection per body part and hit type, weight,
 //! the slots it takes, an oxygen tank's time and gas filter, whether a helmet
 //! flies off on a fatal headshot, what it comes with (item slots, pockets:
-//! in its row, [`crate::modifiers::comes_with`]) and what it can roll (in
+//! in its row, [`crate::modifiers::built_in`]) and what it can roll (in
 //! its card, [`crate::modifiers::rolls_list`]). What it shows
 //! is what changes play (docs/notes/armour-params.md). Made from the server's
 //! own game data ([`survarium::v026g::armour`], `item_params`), so it is the
@@ -27,6 +27,8 @@ use survarium::v026g::armour::{self, Armour, BodyPart, HitType};
 use survarium::v026g::armour_sets::{ArmourSet, ArmourSets, Bonus, SkillPoints};
 use survarium::v026g::dictionary::{Dictionary, Item};
 use survarium::v026g::item_params::{self, ItemParams};
+use survarium::v026g::modifications::Modification;
+use survarium::v026g::ui_properties::{PropertyRule, UiProperty};
 
 use crate::icons::IconSet;
 use crate::modifiers::{self, Group};
@@ -401,7 +403,7 @@ fn piece_html(
     );
     // What it comes with (item slots, pockets, regeneration): what players
     // choose it by, in its row, without opening the card.
-    let bonuses = bonus_list(modifiers::comes_with(lang, item.dict_id));
+    let bonuses = bonus_list(lang, &modifiers::built_in(item.dict_id), None);
     let membership = set.map_or_else(
         || lang.t("None"),
         |set| format!(
@@ -449,21 +451,34 @@ fn piece_html(
     )
 }
 
-/// Bonus lines (icon, name, strength) as a list, or nothing for none.
-fn bonus_list(lines: Vec<(String, String, String)>) -> String {
-    if lines.is_empty() {
+/// A rule's localized result has room on a second line. Link the name when
+/// the game's property rule identifies a calculator.
+fn bonus_row(lang: Lang, (glyph, name, value): (String, String, String), rule: Option<&PropertyRule>) -> String {
+    let name = escape(&name);
+    let value = escape(&value);
+    if let Some(rule) = rule {
+        let label = match &rule.formula {
+            Some(fx) => format!("<a href=\"{}\">{name}</a>", escape(&crate::formulas::calculator_url(lang, fx))),
+            None => name,
+        };
+        format!("<li>{glyph}<span class=gear-rule>{label}<span>{value}</span></span></li>")
+    } else {
+        format!("<li>{glyph}<span>{name}</span> <b>{value}</b></li>")
+    }
+}
+
+fn bonus_list(lang: Lang, shown: &[(&Modification, &UiProperty)], points: Option<SkillPoints>) -> String {
+    if shown.is_empty() && points.is_none() {
         return String::new();
     }
-    let lines: String = lines
-        .into_iter()
-        .map(|(glyph, name, strength)| {
-            format!(
-                "<li>{glyph}<span>{}</span> <b>{}</b></li>",
-                escape(&name),
-                escape(&strength)
-            )
-        })
-        .collect();
+    let mut lines = String::new();
+    for &(modification, property) in shown {
+        let line = modifiers::line(lang, modification, property);
+        lines.push_str(&bonus_row(lang, line, property.rule.as_ref()));
+    }
+    if let Some(points) = points {
+        lines.push_str(&bonus_row(lang, skill_points_line(lang, points), None));
+    }
     format!("<ul class=gear-bonuses>{lines}</ul>")
 }
 
@@ -478,13 +493,12 @@ struct SetView {
 impl SetView {
     fn new(lang: Lang, source: &'static ArmourSet) -> Self {
         let modifications = source.bonus().map(Bonus::modifications).unwrap_or_default();
-        let mut lines = modifiers::lines(lang, &modifiers::shown(&modifications));
-        lines.extend(source.skill_points().map(|points| skill_points_line(lang, points)));
+        let bonus = bonus_list(lang, &modifiers::shown(&modifications), source.skill_points());
         Self {
             source,
             name: modifiers::text(lang, source.name_key()),
             level: EquipmentLevel::from_grade(source.level()),
-            bonus: if lines.is_empty() { lang.t("None") } else { bonus_list(lines) },
+            bonus: if bonus.is_empty() { lang.t("None") } else { bonus },
         }
     }
 }
@@ -827,6 +841,14 @@ mod tests {
         }
         order.sort_unstable();
         assert!(order.iter().map(|&(_, level)| level).is_sorted());
+    }
+
+    #[test]
+    fn a_rule_links_by_its_calculator_key_in_the_readers_language() {
+        let rule = PropertyRule { value_text: "test".into(), formula: Some("weight".into()) };
+        let row = bonus_row(Lang::Uk, (String::new(), "A & B".into(), "C < D".into()), Some(&rule));
+        assert!(row.contains("<a href=\"/wiki/formulas?lang=uk#formula-weight\">A &amp; B</a>"));
+        assert!(row.contains("<span>C &lt; D</span>"));
     }
 
     #[test]

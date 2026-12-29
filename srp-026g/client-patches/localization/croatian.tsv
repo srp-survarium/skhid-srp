@@ -4430,7 +4430,7 @@ st_srp_form_rpd_bipod_back	Skini dvonožac
 st_srp_fullscreen_hint	Igra zauzima cijeli zaslon.\n+ Često ravnomjernije slike i manje kašnjenje kontrola\n- Alt+Tab do drugih programa je sporiji
 st_srp_graphics_preset_hint	Mijenja nekoliko grafičkih postavki odjednom.\n+ Viša kvaliteta donosi bolje osvjetljenje i detaljnije sjene.\n- Može smanjiti FPS. Samo minimum smanjuje detalje u daljini.\nRazlučivost, skala iscrtavanja i zaglađivanje ostaju isti.
 st_srp_green_medkit_result	Bez štete od predoziranja
-st_srp_green_medkit_stack	Zelena prva pomoć + anestetik
+st_srp_green_medkit_stack	Zaštita od predoziranja
 st_srp_grenade_throw_time	Vrijeme bacanja granate
 st_srp_grip_slot	Rukohvat
 st_srp_hdr_output	HDR prikaz

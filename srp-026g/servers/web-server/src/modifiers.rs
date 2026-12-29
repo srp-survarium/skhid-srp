@@ -343,9 +343,9 @@ pub(crate) fn with_unit(value: &str, unit: &str) -> String {
 /// One strength as the lobby prints it: a signed percentage for a change
 /// that multiplies, a signed amount with its unit for one that adds.
 pub(crate) fn strength(lang: Lang, property: &UiProperty, value: f32) -> String {
-    // As in the lobby's KitSetBonus, the Reliquary flag describes a rule.
-    if property.id == 206 {
-        return text(lang, "st_srp_green_medkit_result");
+    // The lobby gets this same text key in its generated SetBonusLines.
+    if let Some(rule) = &property.rule {
+        return text(lang, &rule.value_text);
     }
     let sign = if value > 0.0 { "+" } else { "" };
     match property.change {
@@ -600,14 +600,16 @@ pub(crate) fn comes_with(lang: Lang, dict_id: u16) -> Vec<(String, String, Strin
 pub(crate) fn lines(lang: Lang, shown: &[(&Modification, &UiProperty)]) -> Vec<(String, String, String)> {
     shown
         .iter()
-        .map(|&(modification, property)| {
-            (
-                glyph(IconSet::Modifier, &modification.shown.icon.to_string()),
-                property_name(lang, property),
-                strength(lang, property, modification.shown.value),
-            )
-        })
+        .map(|&(modification, property)| line(lang, modification, property))
         .collect()
+}
+
+pub(crate) fn line(lang: Lang, modification: &Modification, property: &UiProperty) -> (String, String, String) {
+    (
+        glyph(IconSet::Modifier, &modification.shown.icon.to_string()),
+        property_name(lang, property),
+        strength(lang, property, modification.shown.value),
+    )
 }
 
 /// What `dict_id` can roll, each kind linked to its row of this page
@@ -971,10 +973,15 @@ mod tests {
         let damage = kind_shown_as(1);
         assert_eq!(strength(Lang::En, damage.property, -0.15), "-15%");
         let rule = UiProperty {
-            id: 206,
+            rule: Some(survarium::v026g::ui_properties::PropertyRule {
+                value_text: "st_inv_damage".into(),
+                formula: None,
+            }),
             ..weight_limit.property.clone()
         };
-        assert_eq!(strength(Lang::En, &rule, 1.0), text(Lang::En, "st_srp_green_medkit_result"));
+        for lang in [Lang::En, Lang::Uk] {
+            assert_eq!(strength(lang, &rule, 1.0), text(lang, "st_inv_damage"));
+        }
     }
 
     #[test]
