@@ -4,63 +4,59 @@ every tree that makes is compared byte for byte.
 
     python check_lexeme_target_026g.py <original survarium.exe> [--patched <built exe>] [--cases <n>] [--seed <n>]
 
-A row is a player from its first mix on: set_target_and_tick (0x391860) with one target after another, and between two
-of them the time goes on (0x3917D0). So each tree that plays is one that both exes have made themselves, with changes
-inside changes, lexemes on their way out and records in the middle of a clip, as the game has them.
+A row is a player from its first mix on: set_target_and_tick (0x391860) with one expression after another, as game code
+writes them, and between two of them the time goes on (0x3917D0). So each tree that plays is one that both exes have made
+themselves, with changes inside changes, lexemes on their way out and records in the middle of a clip, as the game has
+them. Before each target the block that the next tree goes to is filled with one word, and after it all 7000h bytes of the
+player's are summed, in 0x200-byte pieces: what a tree writes, where, and what it leaves alone. Compared besides: the
+answer, who heard what, what is subscribed, and what each clip's references and pins are at the end.
 
-The converter of an expression into a target tree is not of this part. In both exes its three functions are answered
-here (EXTRA). They give the tree that the row says, finished by the calls the converter ends with (0x399FD1, 0x39A222,
-0x39A237), and they say when a target starts and when it is over, before the tree goes on by it: at the start the block
-that the next tree goes to is filled with one word, and at the end all 7000h bytes of the player's are summed, in
-0x200-byte pieces. So every byte that a new tree writes is compared, and every one that it leaves alone. Compared
-besides: the answer, who heard what, what is subscribed, and what each clip's references and pins are at the end.
+One row in seven is a first mix alone, as wide as an expression goes (check_lexeme_build_026g.py's, with its rules):
+up to twenty lexemes. The others have up to six, and what they keep to, and why:
 
-The targets are those the converter makes. The rules they keep, and why:
-
-1. A target has no changes in it, no lexeme that leaves (0x399AE0 and 0x399CA2 push 0) and no weight that is nothing: a
-   lexeme that weighs nothing is not in it (m_null_weight_found in the v0.100b converter).
-2. Each weight of a lexeme goes by another blend: those of one blend are multiplied into one (fill_weights, 0x3980C0). A
-   single weight of 1 by the blend its lexeme comes by is left out (n_ary_tree_redundant_multiplicands_detector).
-3. A weight group goes by its leader's blends, and its leader is the first of it (fix_weight_driving_animations,
-   0x398FB0, and sort_animations, 0x3987D0). The others are in the order of 0x39C5F0. No two lexemes are the same: the
-   converter adds the weights of such up (0x3987D0).
-4. A time group has one leader. The others have no speed of their own and are at its place (0x39A0A7), and all of it have
-   as many intervals (9,103 of 9,103 recorded groups).
-5. No joined weights, and two weights or more only in a lexeme that comes at once or has played with two already. The
-   original stops at any other: it takes the count of the joined ones for their blend (0x3A46E9).
-6. A group of several that comes at once also goes at once. The original counts the others by the blend in and writes
+1. No lexeme weighs nothing (rule 3 of check_lexeme_build_026g.py), and no two are the same (its rule 5).
+2. A weight group goes by one lexeme's blends, a time group by one lexeme's time, and all of a time group have as many
+   intervals (9,103 of 9,103 recorded groups). The original looks for the leader's interval among a follower's own.
+3. Two weights or more, each by a blend of its own, only in a lexeme that comes at once or has played with two already.
+   The original stops at any other: it takes the count of the joined ones for their blend (0x3A46E9).
+4. A group of several that comes at once also goes at once. The original counts the others by the blend in and writes
    them by the blend out (0x39CCB6, 0x3A32D8), and so writes past its arrays when the whole group goes.
-7. Some blend of every tree is one at once (3,901 of 3,901 recorded trees). The original looks one up for a speed of 1
-   that it makes for a leader (0x3A2A5F), and leaves none in its place in a tree that has not.
-8. Those in step with each other in time come and go at once or over one length, whichever weight groups they are in
-   (9,103 of 9,103 recorded groups), and none of them ends with its clip. Nothing in the builder sees to it: a leader
-   that goes sooner than who goes by its time leaves them without it.
+5. None that goes in step with others ends with its clip (playback 2). No expression says so: 0 of 16,262 recorded ones,
+   and the states of a weapon and of a body say 0 or 1. The time of the others is then a dead lexeme's: the original
+   reads a record that is another's by then (0x3A014A).
 
-At the start of a target and before the sums, the turn and the scale of what a record has gathered are cleared: nobody
-reads them, and patch 561 leaves other bytes there (the plan's "Differences", A2).
+The original does not come back from a row now and then: it looks for the next event for ever, as in
+check_lexemes_026g.py. Those are counted, not compared, and the built exe must come back from each.
+
+Before a target and before the sums, what nobody reads of a record is cleared, because patch 561 leaves other bytes there
+(the plan's "Differences", A2): the turn and the scale of what it has gathered, and the place too while nothing is
+gathered. The first tree goes into a block of noughts: ours writes nought where the original leaves what there was.
 """
 import struct
 
 import calls_026g as calls
+import check_lexeme_build_026g as build
 import check_lexemes_026g as lexemes
 import check_object_queries_026g as queries
 import laid_world_026g as laid
 from calls_026g import Check, Program
 from check_bullet_flight_026g import Thing, f32
-from check_lexemes_026g import ADVANCE, AT_ONCE, EVEN, SOFT, LEXEME, NEVER, STATE, STEADY_SPEED, STEADY_WEIGHT, single
+from check_lexemes_026g import ADVANCE, AT_ONCE, EVEN, SOFT, NEVER, STATE, single
 
 SET = 0x391860
-#: the converter's constructor, what makes its tree and its end, and what they end with
-READ, MAKE, END, BEGIN = 0x397EC0, 0x399410, 0x398030, 0x3B0F70
 #: what stands at EXTRA after the listeners' manager and the log (check_lexemes_026g has them there too)
-MANAGER, RANK, LOG, TIME_DRIVER, WEIGHT_DRIVER, PLACES, NESTED, SUMS = (calls.EXTRA + at for at in range(0, 0x80, 0x10))
+MANAGER, RANK, LOG, TIME_DRIVER, WEIGHT_DRIVER, PLACES, NESTED, NUMBERS, ROLES, CLEAN, SUM = (
+    calls.EXTRA + at for at in range(0, 0xB0, 0x10))
 HEAP_SIZE, LOG_SIZE = 0x40000, 0x1000
 #: a player's animation, past the heap; its two blocks, and where what is not they starts
 PLAYER = calls.BEYOND + HEAP_SIZE
 BLOCK, PLAYER_SIZE, TAIL, TAIL_SIZE = 0x7000, 0xEB20, 0xE000, 0xB20
-#: a tree is summed in pieces, and there are so many trees at most in a row
-PIECE, SUM_SIZE, TREES = 0x200, 4 * (0x7000 // 0x200 + 1), 8
+#: a tree is summed in pieces
+PIECE, SUM_SIZE = 0x200, 4 * (BLOCK // 0x200 + 1)
+#: a node of an expression, and room for what the converter makes of one
+NODE, SPARE = 0x90, 0x800
 LIVE = 0xB19B00B5
+CLIP, WEIGHT, PRODUCT, PLUS = build.CLIP, build.WEIGHT, build.PRODUCT, build.SUM
 OBJECTS = (0x1111, 0x2222, 0x3333)
 
 
@@ -71,7 +67,7 @@ class Blend:
         kind = rng.choice((0, 1, 1, 1, 2)) if kind is None else kind
         self.key = kind, *((rng.choice((0.1, 0.3, 0.3, single(rng.uniform(0.02, 0.6)))),) * (kind > 0)), \
             *((rng.choice((0.001, 0.01)),) * (kind == 2))
-        self.at_once = kind == 0
+        self.at_once, self.at = kind == 0, 0
 
     def bytes(self):
         return struct.pack("<I", (AT_ONCE, EVEN, SOFT)[self.key[0]]) + f32(*self.key[1:])
@@ -89,13 +85,12 @@ class Part:
             clip = rng.choice(clips)
             cut = single(clip.length * rng.choice((0.25, 0.5, rng.uniform(0.1, 0.9))))
             self.intervals.append((clip, *rng.choice(((0.0, clip.length), (0.0, clip.length), (0.0, cut), (cut, single(clip.length - cut))))))
-        self.playback = rng.choice((0, 0, 0, 0, 1, 2) if step is None else (0, 0, 0, 1))
+        self.playback = rng.choice((0, 0, 0, 0, 1, 2) if step is None else (0, 0, 0, 1))      # rule 5
         self.repeats_from = rng.randrange(count)
         self.object = rng.choice(OBJECTS[:1] * 4 + OBJECTS[1:])
         self.layer, self.parts, self.id = rng.randrange(3), rng.randrange(4), rng.choice((0, 0, 0, 1, 2, 130))
         self.heard, self.moves = rng.choice((1, 1, 1, 0)), rng.choice((0, 0, 0xFF))
-        # rule 8: those in step with others are in no weight group that has blends of any length
-        self.weight_group = rng.choice((0, 0, 1, 1, NEVER) if step is None else (0, 0, NEVER))
+        self.weight_group = rng.choice((0, 0, 1, 1, NEVER))
         self.weighed, self.driven = rng.random() < 0.08, step is None and rng.random() < 0.08
 
     def key(self, clips, rank, leads=None):
@@ -111,10 +106,9 @@ class Played:
 
     def __init__(self, rng, part, blends, odd):
         self.part = part
-        own = blends[:2] if part.group is not None or part.weight_group == 0 else blends
-        self.comes, self.goes = rng.choice(own), rng.choice(own)
+        self.comes, self.goes = rng.choice(blends), rng.choice(blends)
         self.speed = rng.choice((1.0, 1.0, 0.0, 0.5, 2.0, single(rng.uniform(0.1, 3))))
-        self.speed_blend = rng.choice(blends)
+        self.speed_blend = rng.choice(blends[:1] * 2 + blends)
         self.overrides = rng.random() < 0.12
         self.forwards = 0 if odd and rng.random() < 0.3 else 1
         self.interval = rng.randrange(len(part.intervals)) if rng.random() < 0.2 else 0
@@ -125,28 +119,18 @@ class Played:
         self.weights = []
 
     def weigh(self, rng, blends, several):
-        """Its weights, once it is known whose blends it goes by (rules 1, 2 and 5)."""
+        """Its weights, once it is known whose blends it goes by (rule 3)."""
         count = rng.choice((0, 0, 1, 1, 2, 3)) if several else rng.choice((0, 0, 1))
-        for blend in sorted(rng.sample(blends, min(count, len(blends))), key=lambda blend: blend.key):
+        for blend in rng.sample(blends, min(count, len(blends))):
             self.weights.append((rng.choice((1.0, 0.5, single(rng.uniform(0.01, 1)))), blend))
-        if len(self.weights) == 1 and self.weights[0][0] == 1.0 and self.weights[0][1].key == self.comes.key:
-            self.weights = []
 
     @property
     def like(self):
         """What says, past its part, whether it is paired with itself in the mix before."""
         return self.overrides, self.time_leader is None
 
-    @property
-    def place(self):
-        if not (leader := self.time_leader):
-            return self.interval, self.seconds
-        longer = single(self.part.intervals[leader.interval][2] / leader.part.intervals[leader.interval][2])
-        return leader.interval, single(longer * leader.seconds)
-
-
 class Mix:
-    """A target tree as the converter leaves it, but for what `make` in EXTRA does when it is asked for."""
+    """What is to play."""
 
     def __init__(self, rng, parts, clips, blends, rank, two=None, odd=False):
         chosen = rng.sample(parts, rng.randint(1, min(len(parts), rng.choice((2, 4, 6)))))
@@ -162,7 +146,7 @@ class Mix:
                 self.lexemes += sorted(those, key=lambda one: (one.part.key(clips, rank, one.time_leader is None), one.overrides))
             elif those:
                 leader = rng.choice(those)
-                if len(those) > 1 and leader.comes.at_once:                                    # rule 6
+                if len(those) > 1 and leader.comes.at_once:                                    # rule 4
                     leader.goes = leader.comes
                 rest = sorted((one for one in those if one is not leader), key=lambda one: (one.part.key(clips, rank), one.overrides))
                 for one in rest:
@@ -170,80 +154,37 @@ class Mix:
                 self.lexemes += [leader, *rest]
         for one in self.lexemes:
             one.weigh(rng, blends, one.comes.at_once or (two or {}).get(one.part) == one.like)
-        self.clips, self.at_once = clips, blends[0]
+        self.rng = rng
 
-    def put(self, program, order, base=None):
-        """Lays the tree out as if it started at `base`, or where it is put. What to ask the converter with: how long
-        it is, where it is and where it goes, what to build it of and each lexeme's start."""
-        used = {blend.key: blend for one in self.lexemes for blend in (one.comes, one.goes, *(b for _, b in one.weights),
-                *([one.speed_blend] if one.speed != 1.0 else ()))} | {self.at_once.key: self.at_once}
-        used = [used[key] for key in sorted(used)]
-        count, objects = len(self.lexemes), list(dict.fromkeys(one.part.object for one in self.lexemes))
-        objects.sort(key=OBJECTS.index)
-        size = 0x3C + sum(4 + len(blend.bytes()) for blend in used) + count * (STATE + 4) + len(objects) * 0x88 + sum(
-            0x14 * len(one.part.intervals) + 0x68 + 0x18 * (one.speed != 1.0) + 0x10 * len(one.weights) for one in self.lexemes)
-        at = program.put(b"", size)
-        base, here = base or at, bytearray()
-        there = lambda: base + 0x3C + len(here)
-        table = there()
-        blends = {}
-        here += bytes(4 * len(used))
-        for n, blend in enumerate(used):
-            blends[blend.key] = there()
-            struct.pack_into("<I", here, 4 * n, there())
-            here += blend.bytes()
-        records = there()
-        here += b"\xAB" * (STATE * count)
-        queue = there()
-        here += struct.pack(f"<{count}I", *(records + STATE * n for n in range(count)))
-        holders = there()
-        for one in objects:
-            here += b"\xAB" * 0x80 + struct.pack("<I2B", one, OBJECTS.index(one), 0) + b"\xAB\xAB"
-        nodes, starts = {}, []
-        for n, one in enumerate(self.lexemes):
-            part, intervals = one.part, there()
-            for clip, start, length in part.intervals:
-                here += struct.pack("<3I2f", clip.at, 0, self.clips.index(clip) + 1, start, length)
-            nodes[one] = node = there()
-            operands = ([(STEADY_SPEED, one.speed_blend, one.speed)] if one.speed != 1.0 else []) + [
-                (STEADY_WEIGHT, blend, weight) for weight, blend in one.weights]
-            ends = node + 0x68 + 4 * len(operands)
-            slots, made = b"", b""
-            for kind, blend, value in operands:
-                slots += struct.pack("<I", ends + len(made))
-                made += struct.pack("<2If", kind, blends[blend.key], value)
-                made += struct.pack("<fI", one.seconds, 0xDEADDEAD) if kind == STEADY_SPEED else b""
+    def put(self, program):
+        """Writes the expression, as game code does: the lexemes, each times its weights, added up in any order."""
+        room = program.put(b"", SPARE)
+        buffer = program.put(struct.pack("<2I", room, SPARE))
+        # more references than who has one as an operand, so that nothing is let go
+        node = lambda kind, words: program.put(struct.pack("<5I", kind, 0, 0, 0, 50) + words + struct.pack("<2I", buffer, 1))
+        at = {one: program.put(bytes(NODE)) for one in self.lexemes}
+        said = []
+        for one, here in at.items():
+            part = one.part
+            intervals = program.put(b"".join(struct.pack("<3I2f", clip.at, 0, NEVER, *cut) for clip, *cut in part.intervals))
             driver = program.put(f32(0.3, 0.7, 0.9)) if part.weighed or part.driven else 0
-            here += Thing(
-                0x68, _0=LEXEME, _4=len(operands), _8=driver * part.driven, _C=TIME_DRIVER * part.driven, _10=driver * part.weighed,
-                _14=WEIGHT_DRIVER * part.weighed, _18=intervals, _20=0, _24=records + STATE * n, _28=blends[one.comes.key],
-                _2C=blends[one.goes.key], _30=part.object, _3C=one.user, _40=NEVER if part.group is None else part.group,
-                _44=part.weight_group, _48=len(part.intervals), _4C=part.repeats_from, _50=part.playback, _54=part.layer, _58=part.parts,
-                _5C=part.id | OBJECTS.index(part.object) << 8 | (part.driven or 0xFF) << 16 | (part.weighed or 0xFF) << 24,
-                _60=one.overrides << 8 | one.forwards << 16 | part.heard << 24,
-                _64=part.moves | (one.time_leader is None) << 8) + slots + made
-            interval, seconds = one.place
-            weight = 1.0
-            for value, _ in one.weights:
-                weight = single(weight * value)
-            starts.append(struct.pack("<2I2f", node, interval, seconds, weight))
-        word = lambda at, value: struct.pack_into("<I", here, at - base - 0x3C, value)
-        in_time = sorted(self.lexemes, key=lambda one: (one.part.group is None, one.part.group or 0, one.time_leader is not None, nodes[one]))
-        for those, link in ((self.lexemes, 0x34), (in_time, 0x38)):
-            for one, other in zip(those, those[1:]):
-                word(nodes[one] + link, nodes[other])
-        for one in self.lexemes:
-            for leader, field in ((one.time_leader, 0x1C), (one.weight_leader, 0x20)):
-                if leader:
-                    word(nodes[one] + field, nodes[leader])
-        whole = struct.pack("<2I", LIVE, size + 0x7C) + b"\xCD" * 0x34 + here
-        assert len(whole) == size, (len(whole), size)
-        program.fill(at, bytes(whole))
-        # leaders start before those that go by their time
-        starts = [start for _, start in sorted(zip([one.time_leader is not None for one in self.lexemes], starts), key=lambda pair: pair[0])]
-        asked = struct.pack("<13I", size, 0 if base == at else at, base, count, nodes[self.lexemes[0]], nodes[in_time[0]], table, queue,
-                            holders, len(objects), len(used), records, order) + b"".join(starts)
-        return program.put(asked)
+            word = lambda value: struct.unpack("<I", struct.pack("<f", value))[0]
+            program.fill(here, Thing(
+                NODE, _0=CLIP, _10=50, _14=driver * part.driven, _18=TIME_DRIVER * part.driven, _1C=driver * part.weighed,
+                _20=WEIGHT_DRIVER * part.weighed, _24=buffer, _28=intervals, _2C=0 if one.weight_leader else one.comes.at,
+                _30=0 if one.weight_leader else one.goes.at, _34=0 if one.time_leader else one.speed_blend.at, _38=part.object,
+                _3C=at.get(one.time_leader, 0), _40=at.get(one.weight_leader, 0), _50=one.user, _54=len(part.intervals),
+                _58=one.interval, _5C=word(one.seconds), _60=part.repeats_from, _64=word(one.speed), _68=part.playback,
+                _6C=NEVER if part.group is None else part.group, _70=part.weight_group, _74=part.layer, _78=part.parts,
+                _7C=part.id | one.overrides << 8 | one.forwards << 16 | part.heard << 24, _80=part.moves, _84=buffer, _88=1))
+            for weight, blend in one.weights:
+                here = node(PRODUCT, struct.pack("<2I", here, node(WEIGHT, struct.pack("<I2f", blend.at, weight, weight))))
+            said.append(here)
+        self.rng.shuffle(said)
+        while len(said) > 1:
+            first = self.rng.randrange(len(said) - 1)
+            said[first:first + 2] = [node(PLUS, struct.pack("<2I", *said[first:first + 2]))]
+        return program.put(struct.pack("<2I", said[0], program.put(struct.pack("<2I", buffer, 1))))
 
 
 def rank_of(one):
@@ -260,6 +201,8 @@ class Stage:
         self.now = rng.choice((5000, rng.randrange(1000, 1 << 20)))
         blends = {blend.key: blend for blend in (Blend(rng, 0), Blend(rng, rng.choice((1, 1, 2))), *(Blend(rng) for _ in range(rng.choice((0, 1, 2)))))}
         self.blends = list(blends.values())
+        for blend in self.blends:
+            blend.at = program.put(blend.bytes())
         self.parts, seen = [], set()
         for _ in range(rng.choice((3, 5, 8))):
             part = Part(rng, self.clips, rng.choice((None, None, 0, 0, 1)))
@@ -268,17 +211,21 @@ class Stage:
             if key not in seen:
                 self.parts.append(part)
                 seen.add(key)
+        self.alone()
+
+    def alone(self):
+        """A player nothing plays for, and where things are to be written."""
+        rng, program = self.rng, self.program
         program.write(LOG, log := program.put(b"", LOG_SIZE))
         program.write(LOG + 4, log + LOG_SIZE)
         program.write(LOG + 8, 0)
-        program.write(SUMS, sums := program.put(b"", TREES * SUM_SIZE))
-        self.log, self.sums = log, sums
-        self.order, self.last = PLAYER + 0xE060, PLAYER + rng.choice((0, BLOCK))
-        for at, word in ((0xE060, RANK | 1), (0xE100, 0), (0xE104, self.last), (0xE108, 0), (0xE10C, PLAYER + 0xE118),
+        self.log, self.trees = log, 0
+        for at, word in ((0xE000, NUMBERS | 1), (0xE020, ROLES | 1), (0xE040, ROLES | 1), (0xE060, RANK | 1), (0xE100, 0),
+                         (0xE104, PLAYER + rng.choice((0, BLOCK))), (0xE108, 0), (0xE10C, PLAYER + 0xE118),
                          (0xE110, 0xA00), (0xE114, 1 << 16), (0xEB18, 250)):
             program.write(PLAYER + at, word)
         self.places = program.put(Thing(0x20, _0=PLACES | 1, _8=program.put(b"".join(self.stood() for _ in range(3)))))
-        self.two, self.first = {}, True
+        self.two = {}
 
     def stood(self):
         turn = self.rng.choice(((1.0, 0.0), (0.0, 1.0), (0.6, 0.8)))
@@ -296,12 +243,17 @@ class Stage:
         self.two = {one.part: one.like for one in mix.lexemes if len(one.weights) > 1}
         return mix
 
-    def give(self, mix):
+    def give(self, expression):
         program = self.program
-        # for a player with none the tree goes straight into the block that was not the last
-        asked = mix.put(program, self.order, 2 * PLAYER + BLOCK - self.last if self.first else None)
-        self.first = False
-        program.gives(program.call(SET, asked, self.now, self.places, eax=PLAYER), "whether another tree plays", calls.BYTE)
+        program.call(CLEAN)
+        program.gives(program.call(SET, expression, self.now, self.places, eax=PLAYER), "whether another tree plays", calls.BYTE)
+        self.sum()
+
+    def sum(self):
+        sums = self.program.put(b"", SUM_SIZE)
+        self.program.call(SUM, sums)
+        self.program.keep("a tree", f"tree {self.trees}", sums, SUM_SIZE)
+        self.trees += 1
 
     def play(self, ms):
         self.now += ms
@@ -312,8 +264,6 @@ class Stage:
         program.dump("a player", "the player but for its blocks", TAIL_SIZE, esi=PLAYER + TAIL)
         program.keep("what is heard", "what listeners and drivers were told", self.log, LOG_SIZE)
         program.dump("what is heard", "the words past the room", 4, esi=LOG + 8)
-        for n in range(TREES):
-            program.keep("a tree", f"tree {n}", self.sums + n * SUM_SIZE, SUM_SIZE)
         for clip in self.clips:
             program.keep("a clip", "a clip's resource", clip.at, 0xE0)
             program.keep("a clip", "a clip's pins", clip.pins, 0x34)
@@ -328,10 +278,10 @@ def mixes(rng):
     for n in range(count):
         same = n and rng.random() < 0.15
         mix = mix if same else stage.mix(odd=n == count - 1)
-        stage.give(mix)
-        if n < count - 1:
-            for _ in range(rng.choice((1, 1, 2))):
-                stage.play(rng.choice((0, 1, 16, 33, 50, 50, 100, 170, 240, 400)))
+        stage.give(mix.put(program))
+        for _ in range(rng.choice((1, 1, 2))):
+            stage.play(rng.choice((0, 1, 16, 33, 50, 50, 100, 170, 240, 400)))
+    stage.sum()
     stage.end()
     return program
 
@@ -341,10 +291,10 @@ def nested(rng):
     lexemes that a target ends are told."""
     program = Program("a mix given by who listens")
     stage = Stage(rng, program)
-    stage.give(stage.mix())
+    stage.give(stage.mix().put(program))
     stage.play(rng.choice((16, 33, 100)))
-    given = [stage.mix() for _ in range(2)]
-    heard = program.put(struct.pack("<8I", NESTED | 1, 0, given[1].put(program, stage.order), stage.places, 0, 0, 0, 0))
+    given = [stage.mix().put(program) for _ in range(2)]
+    heard = program.put(struct.pack("<8I", NESTED | 1, 0, given[1], stage.places, 0, 0, 0, 0))
     for n, name in enumerate(rng.choice(((b"\3",), (b"\3", b"\1")))):
         program.call(lexemes.SUBSCRIBE, program.put(name + b"\0"), heard, 0x200 + n, program.put(bytes(4)), 0, esi=PLAYER)
     stage.listen()
@@ -352,12 +302,80 @@ def nested(rng):
         stage.play(rng.choice((100, 200, 240)))
     stage.give(given[0])
     stage.play(50)
+    stage.sum()
     stage.end()
     return program
 
 
+def expressions(rng):
+    """The first mix of a player, whatever an expression can say."""
+    program = Program("a first mix of any expression")
+    stage = object.__new__(Stage)
+    stage.rng, stage.program, stage.now = rng, program, rng.choice((5000, rng.getrandbits(31)))
+    given = [rng.random() < 0.8 for _ in range(4)]
+    speech = build.Speech(rng, program, numbered=given[0], drivers=(TIME_DRIVER, WEIGHT_DRIVER))
+    stage.clips = speech.clips
+    stage.alone()
+    for there, at in zip(given, (0xE000, 0xE060, 0xE020, 0xE040)):
+        if not there:
+            program.write(PLAYER + at, 0)
+    stage.give(program.put(struct.pack("<2I", speech.at, program.put(struct.pack("<2I", speech.buffer, 1)))))
+    stage.end()
+    return program
+
+
+#: the turns no row can tell, by why
+UNTOLD = {
+    "a node of the expression let go: there always is one, whoever has it as an operand has it still, and nobody asks how many do":
+        "397E35 397E3B 397E4D 397E53 397F51 397F64 398035 39827C 3982BA 398342 398358 398812 398828 3989B4 398A50 "
+        "398A94 398AB5 398C29 398C2F 398C48 398C4E 398CB3 398CB8 398CC9 398CCE 398CE1 398E6C 398EC8 398EE9 39900E "
+        "3990D4 39919C 399212 399228 3992C5 3992DB 3995A3 39962E 3996BE 399FFF 39A020 39A150 39A178 3AF746 3AF808 "
+        "3AF80E 3AF820 3AF826 3AF86F 3AF8B1 3AF8D6 3AF93B 3AF941 3AF951 3AF96A 3AF9D8 3AF9DE 3AFA04 3AFAC9 3AFBBA "
+        "3AFBE1 3AFC2C 3AFCA8 3AFCBF 3AFCD6 3AFCE9 3AFD06 3AFD19 3B007B 3B00A2 3B00ED 3B0169 3B0180 3B01A0 3B01A5 "
+        "3B01B8 3B01BD 3B01D5 3B01E8 3B026C 3B02F2 3B045A 3B0479 3B047F 3B05E5 3B060A ",
+    "which of the pointers a condition has made are let go again":
+        "39820C 398495 39851B 3985B2 398614 398628 398E63 3996B3 399963 399D54 399E00 3AF838 ",
+    "a functor let go: all that ours have are plain bytes (calls_026g.LETS_GO, with an address taken in between)":
+        "398051 39805D 398078 398084 39809E 3980AA ",
+    "what it says when a functor is empty or a list is full: none is, there":
+        "3988B9 398902 398908 39973C 399785 39978B 39A2F0 39A334 39A33B ",
+    "how deep a sort may go":
+        "398AEB 3992FB 399306 399916 399EDB 39A1A6 ",
+    "the sort that takes over when one goes too deep: so few things never do":
+        "39A42D 39A58D 39B47C 39B494 39B4A8 39B4C8 39B4FC 39B514 39B52C 39B54C 39B92E 39B95D 39B9CD 39B9FD 39BD82 "
+        "39BD9A 39BDC5 39BDDC 39BDED 39BDEF 39BE52 39BE6B 39BE95 39BEB0 39BEC1 39BEC3 39C28D 39C2A1 39C2B9 39C2EC "
+        "39C305 39C31D ",
+    "where a sort of more than sixteen divides them: its last pass puts them in order whatever that was":
+        "39AC1A 39AC2B 39AC3F 39AC58 39AC6E 39ACE8 39AD98 39ADA7 39ADBE 39ADD7 39ADF0 ",
+    "a sort of more than sixteen weights of one lexeme, which has one for each way to change":
+        "39A9A6 39A9AD 39AA02 39AA3C 39AA43 39AA5C 39AA62 39AA79 39B0AA 39B0CA 39B0DD 39B10E 39B122 39B16C 39B1A0 "
+        "39B1D4 39B208 39B20C 39B74F 39B767 39B7A1 39B7C5 39BB5C 39BB8F 39C0A0 39C0BA 39C0DB 39C116 39C127 39C129 "
+        "39C3BC 39C3F2 39C40A ",
+    "a subtraction, which nobody says (rule 1 of check_lexeme_build_026g.py)":
+        "3AFDA3 3AFDB0 3AFDBC 3AFDD9 3AFDEF 3AFE03 3AFE14 3AFE1A 3AFE2A 3AFE3B 3AFE41 3AFE6A 3AFE73 3AFE83 3AFE8C "
+        "3AFEB1 3AFED2 3AFEDF 3AFEF1 3AFF02 3AFF08 3AFF19 3AFF1F 3AFF31 3AFF36 3AFF49 3AFF4E 3AFF61 3AFF66 3AFF79 "
+        "3AFF7E ",
+    "joined weights in a tree: a sum of two that change in two ways stops it before (its rule 5)":
+        "3B09A7 3B09E7 3B0A27 ",
+    "it asks the first of a weight group who leads it, and drops the answer":
+        "398B1F 398B26 398B47 ",
+    "a weight of 1 that changes as its lexeme does: the ones are gone by then (0x3AF8F0)":
+        "398E16 ",
+    "a weight on the left of a product is only what is left of a lexeme that weighs nothing, never 1":
+        "3AF988 ",
+    "the right of a product, a weight, stays itself":
+        "3B00D4 ",
+    "room in the expression's buffer is never at 0":
+        "3B0292 ",
+    "a lexeme said twice (its rule 5)":
+        "3B0228 3B0306 ",
+    "what is read behind a sum or a product that weighs nothing (its rule 3)":
+        "3B037C 3B0382 3B051D ",
+}
+
+
 CHECK = Check(
-    kinds=((mixes, 0.92), (nested, 0.08)),
+    kinds=((mixes, 0.78), (nested, 0.08), (expressions, 0.14)),
     own={},
     ported=((0x391160, 0x3915EC), (SET, 0x3918CE), (0x39C4A0, 0x39C4E6), (0x39C5C0, 0x39C5EF), (0x39C790, 0x39C864), (0x39C870, 0x39CBB0),
             (0x39CBB0, 0x39CC97), (0x39CCA0, 0x39CF83), (0x39CF90, 0x39CFF9), (0x39D000, 0x39D21A), (0x39D220, 0x39D25A),
@@ -371,13 +389,19 @@ CHECK = Check(
             (0x3A4CD0, 0x3A4D8F), (0x3A4D90, 0x3A553C), (0x3A5540, 0x3A56D1), (0x3A56E0, 0x3A579F), (0x3A57A0, 0x3A5816),
             (0x3A5820, 0x3A59F9), (0x3A5A00, 0x3A5B8D), (0x3A5B90, 0x3A5F97), (0x3A5FA0, 0x3A613C), (0x3A6140, 0x3A61B6),
             (0x3B3C60, 0x3B3D28), (0x3B3D30, 0x3B3D73), (0x3B3D80, 0x3B3DF4), (0x3B3E00, 0x3B3E9B), (0x3B3EA0, 0x3B3EF2),
-            (0x3B3F00, 0x3B3F92)),
+            (0x3B3F00, 0x3B3F92),
+            # the converter's
+            (0x397E30, 0x397E6F), (0x397EC0, 0x398024), (0x398030, 0x3980BC), (0x3980C0, 0x398FA3), (0x398FB0, 0x39940A),
+            (0x399410, 0x39A255), (0x39A2E0, 0x39A35B), (0x39A410, 0x39A6CD), (0x39A6D0, 0x39A7FE), (0x39A990, 0x39AAAF),
+            (0x39AC00, 0x39AF63), (0x39B060, 0x39B22D), (0x39B460, 0x39B56D), (0x39B730, 0x39B85B), (0x39B920, 0x39BA5F),
+            (0x39BB50, 0x39BC2F), (0x39BD50, 0x39BEEF), (0x39C070, 0x39C15F), (0x39C270, 0x39C32F), (0x39C3A0, 0x39C41F),
+            (0x3AF730, 0x3B061F), (0x3B08A0, 0x3B0AF2)),
     entry=SET,
     told=1.0,
+    untold=frozenset(int(at, 16) for ats in UNTOLD.values() for at in ats.split()),
     endless=True,
-    # the log's lines of a tree with two weights, and the converter's functions
-    both=((0x111860, b"\x31\xC0\xC3"), *((at, b"\xE9" + struct.pack("<i", SUMS + 0x10 * (n + 1) - at - 5))
-                                        for n, at in enumerate((READ, MAKE, END)))),
+    # the log's lines of a tree with two weights
+    both=((0x111860, b"\x31\xC0\xC3"),),
     setup=f"""
     mov dword [0x1F1D60C], 1
     mov dword [{queries.SSE2_FLAG}], 1
@@ -390,7 +414,7 @@ CHECK = Check(
     room=HEAP_SIZE + PLAYER_SIZE,
     extra="".join(f"times {0x10 * n:#x} - ($ - $$ - {calls.EXTRA - calls.DATA:#x}) db 0\n{line}\n" for n, line in enumerate((
         "    dd 0, heard", "    dd 0, rank", "    dd 0, 0, 0", "    jmp time_driver", "    jmp weight_driver", "    dd 0, places",
-        "    dd 0, nested", "    dd 0", "    jmp read", "    jmp make", "    jmp ended"))) + f"""
+        "    dd 0, nested", "    dd 0, numbers", "    dd 0, roles", "    jmp clean", "    jmp sum"))) + f"""
 into_log:                               ; ecx words from esi, if there is room
     mov edi, [{LOG}]
     lea eax, [edi + ecx * 4]
@@ -489,44 +513,33 @@ nested:                                 ; (the mix and the places of who listens
 .given:
     xor eax, eax
     ret
-ended:                                  ; the converter in esi: which block the player's tree is in, the sum of each piece
-    push esi
-    push edi
-    push ebx
-    call unread
-    mov edi, [{SUMS}]
-    mov eax, [{PLAYER + 0xE104}]
-    mov esi, eax
-    stosd
-    mov ebx, {BLOCK // PIECE}
-.piece:
-    mov ecx, {PIECE // 4}
-    mov edx, 811C9DC5h
-.word:
-    lodsd
-    xor edx, eax
-    imul edx, edx, 1000193h
-    ror edx, 5
-    loop .word
-    mov [edi], edx
-    add edi, 4
-    dec ebx
-    jnz .piece
-    mov [{SUMS}], edi
-    pop ebx
-    pop edi
-    pop esi
+numbers:                                ; (the functor, a clip of an interval, the one it holds besides): its number for a world
+    mov eax, [esp + 8]
+    mov eax, [eax]
+    shr eax, 4
     ret
-clean:                                  ; the other block filled, and what nobody reads in the records that play
+roles:                                  ; (the functor, a delegate): its number for a world, by its object
+    mov eax, [esp + 8]
+    mov eax, [eax]
+    shr eax, 4
+    ret
+clean:                                  ; the other block filled, if no tree plays on in it further out
     push edi
     mov edi, {PLAYER}
     cmp edi, [{PLAYER + 0xE104}]
     jne .fill
     add edi, {BLOCK}
 .fill:
+    cmp dword [edi], {LIVE:#x}
+    je .filled
     mov ecx, {BLOCK // 4}
+    xor eax, eax
+    cmp dword [{PLAYER + 0xE100}], 0
+    je .with                            ; a first tree goes into noughts
     mov eax, 0ABABABABh
+.with:
     rep stosd
+.filled:
     call unread
     pop edi
     ret
@@ -563,96 +576,33 @@ unread:                                 ; what nobody reads in the records of th
     pop ebx
     pop edi
     ret
-read:                                   ; the converter in edi; (the mix, three functors)
-    call clean
-    mov eax, [esp + 4]
-    mov [edi], eax
-    mov eax, [eax]
-    mov [edi + 94h], eax
-    mov eax, edi
-    ret 16
-make:                                   ; (the converter, where the tree's address goes, the room, now)
-    push ebx
-    push ebp
+sum:                                    ; (out): which block the player's tree is in, and the sum of each piece of it
     push esi
     push edi
-    mov ebp, [esp + 20]
-    mov ebp, [ebp]                      ; what was asked for
-    mov esi, [ebp + 4]
-    test esi, esi
-    jz .there
-    mov eax, [esp + 28]                 ; it goes where the player has room for it
-    mov edi, [eax]
-    cmp edi, [ebp + 8]
-    jne .bad
-    mov ecx, [ebp]
-    cmp ecx, [eax + 4]
-    jne .bad
-    shr ecx, 2
-    rep movsd
-.there:
-    xor ebx, ebx
-.lexeme:
-    mov edi, ebx
-    shl edi, 4
-    lea edi, [ebp + edi + 52]
-    mov edx, [edi]                      ; its speed counts from now
-    mov ecx, [edx + 4]
-    jecxz .begin
-    mov ecx, [edx + 68h]
-    cmp dword [ecx], {STEADY_SPEED:#x}
-    jne .begin
-    mov eax, [esp + 32]
-    mov [ecx + 10h], eax
-.begin:
-    push dword 0
-    push dword 0
-    push dword [edi + 12]
-    push dword 0
-    push dword [edi + 8]
-    push dword [edi + 4]
-    push dword [edi + 4]
-    push dword 1
-    push dword [esp + 64]
-    push edx
-    mov esi, [edx + 24h]
-    call {BEGIN}
-    inc ebx
-    cmp ebx, [ebp + 12]
-    jb .lexeme
-    mov esi, [ebp + 8]
-    add esi, 8
-    push dword [esp + 32]
-    push dword [ebp + 40]
-    push dword [ebp + 36]
-    push dword [ebp + 32]
-    push dword [ebp + 28]
-    push dword [ebp + 24]
-    push dword [ebp + 20]
-    push dword [ebp + 16]
-    mov eax, [ebp + 12]
-    mov ecx, [ebp + 44]
-    call {lexemes.BUILD}
-    mov ebx, [ebp + 8]
-    add ebx, 8
-    mov eax, [ebp + 48]
-    mov [ebx + 1Ch], eax
-    push eax
-    mov esi, [ebp + 28]
-    mov eax, [ebp + 12]
-    lea eax, [esi + eax * 4]
-    call {lexemes.SORT}
-    add esp, 4
-    mov dword [ebx], 1
-    mov eax, [esp + 24]
-    mov [eax], ebx
+    push ebx
+    call unread
+    mov edi, [esp + 16]
+    mov eax, [{PLAYER + 0xE104}]
+    mov esi, eax
+    stosd
+    mov ebx, {BLOCK // PIECE}
+.piece:
+    mov ecx, {PIECE // 4}
+    mov edx, 811C9DC5h
+.word:
+    lodsd
+    xor edx, eax
+    imul edx, edx, 1000193h
+    ror edx, 5
+    loop .word
+    mov [edi], edx
+    add edi, 4
+    dec ebx
+    jnz .piece
+    pop ebx
     pop edi
     pop esi
-    pop ebp
-    pop ebx
-    ret 16
-.bad:
-    ud2
+    ret 4
 {laid.heap(calls.BEYOND, HEAP_SIZE)}""")
 
 if __name__ == "__main__":

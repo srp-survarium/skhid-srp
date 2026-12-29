@@ -26,11 +26,10 @@ another tree lets it go on to the same time.
 | `add_operands` 0x3A4840, `computed_operands_count` 0x3A4B30 | 0x3A4D63, 0x3A5415 | Speed and weights of a lexeme of both trees. |
 | `new_time_scale_transition` 0x3A4020, 0x3A41C0, 0x3A4330, `new_weight_transition` 0x3A31C0, 0x3A4490, 0x3A4580, 0x3A46E0, node 0x3A2750 | those | One change. |
 | `n_ary_tree_node_cloner` 0x3B3C60 (the blends), 0x3B3D30 (one of them), 0x3B3D80, 0x3B3E00, 0x3B3EA0, 0x3B3F00, 0x3B3FD0, 0x3B4070, 0x3B4110 | all of those | Copies of operands. |
-| 0x3A5A00, 0x3A5820 | 0x3A5E85 | Which marks of this very moment the old tree has told already. |
+| 0x3A5A00, 0x3A5820 | 0x3A5E85 | Which marks of this very moment the old tree has told already. They look with 0x3B42F0, for which a mark right at a lexeme's place is next too. |
 
-The conversion of the expression stays the game's until part A5a is Rust: the converter's constructor 0x397EC0,
-`create_tree` 0x399410 and its end 0x398030. So does what writes a lexeme's record from its start, 0x3B0F70
-(with 0x3B1740).
+The conversion of the expression into the target (0x397EC0, 0x399410, 0x398030) and what writes a lexeme's record from
+its start (0x3B0F70, with 0x3B1740) are part A5a's: `animation-builder.md`.
 
 No hook of ours was inside any of the functions above. They called Rust at `lexemes.build`, `lexemes.sort`,
 `lexemes.compare`, `lexemes.set` and `pose.stands`, which other native code still does, and at `lexemes.ends` 0x3A1830
@@ -102,11 +101,51 @@ Each was checked against the executable. The check of playback names them as its
    0x3A5154), and may hold changes themselves; or where one goes to, and are steady.
 4. **A group is taken out whole: true of a weight group only.** `remove_weight_synchronization_group` takes out
    lexemes that share their weight, over one blend. Those in step in time are another group
-   (`time_synchronization_group_id`), which spans two weight groups in nearly every recorded tree. What holds
-   for them is this. While the target has any lexeme of the time group, its leader is the target's. When it has
-   none, the old leader leads on while it goes, over its own weight group's blend. With a shorter one than a
-   follower's it ends first, and the follower is left with a leader that is gone. Every recorded time group
-   whose lexemes go over some time has one length for all of them, so no recorded leader ends first.
+   (`time_synchronization_group_id`), which spans two weight groups in nearly every recorded tree. The next
+   section says what becomes of them.
+
+### A lexeme whose time leader has left
+
+**Who leads in a new tree.** `leads` (+65h) is the old lexeme's or the target's own. Only one that is on its way out
+loses it, when the target has a leader of that time group (0x3A2790). The driver (+1Ch) of every other lexeme of the
+group is then the first that leads (0x3A5CE3), unless the lexeme stands at its clip's end. So while the target has
+anything of a time group, its leader is the target's, and those on their way out go by it too. Only when the target has
+nothing of the group does the old leader lead on, on its way out, and then everybody who goes by it is on their way out
+as well. No leader that goes leads one that stays.
+
+**Can it leave first?** Three ways out of a tree, between two changes of target:
+
+- **Its weight comes to nought: yes, before others that are on their way out.** Each weight group goes over its own
+  leader's blend out. With a shorter one the time leader is gone while a follower still fades. Every recorded group whose
+  lexemes fade has one length for all, so no recorded tree does it, but nothing in the builder prevents it.
+- **Its clip ends (playback 2): not in this game.** The builder would copy such a group, but no expression says one. Of
+  32,169 recorded lexemes none has playback 2, in a group or alone. The states of a weapon hand 0 or 1 to 0x31EBD0
+  (0x30D5DF, 0x30DF9E, 0x30E286, 0x30E5AB, 0x30E8E6, 0x30F649, 0x30FF33, 0x310396, 0x310C7C; a grenade's three states
+  0x255360, 0x2553E0, 0x255460), and the item's lexeme takes the playback of the hands' that lead it (0x31ED07). The
+  body's lexemes start from 0 (0x296A26), and the writes found that change it say 1 (0x338706, 0x341E3D, 0x341F2E,
+  0x343BA9).
+- **Its object is forgotten (0x3919E0): not the leader's.** The only caller (0x2D76EB) forgets an item, and in all 3,057
+  recorded pairs of two objects the body leads and the item follows.
+
+**What the original does then.** Nobody carries the follower on. Time goes on group by group from the lexemes without
+a driver (0x3A0240), and a dead leader's address is still a driver. The follower stands where it was, with the weight it
+had, until its own way out is over; that moment was in the queue already (0x3B6960) and takes it out. What its clip comes
+to meanwhile is worked out from the dead leader's speed and intervals (0x3B42F6, 0x3B4377). Those are in the lexeme
+itself, which nothing moves or writes over until the next target goes into the other block. The leader's record, which
+others are moved over, is read in two places. One is for a follower whose weights rest (0x3A014A), and one on its way out
+is not such: its weights change to its end. The other is that end (0x3A0D89): it sets the clock of the dead leader's
+speed, and a steady speed's clock is asked for only when it lies ahead (0x3B6F60), which it does not. So what comes of a
+follower is said by the tree alone.
+
+The next change of target copies the follower without a driver, because nobody of its group leads any more, and it goes on
+by itself at the pace of its clip.
+
+**What ours does.** The same, by the same code: it stands. `check_lexeme_target_026g.py` has rows of it. No state the game
+can reach stops it. Were a leader to end with its clip, those who go by it would stand still in both as well. Another
+lexeme's record is read only for one of them that something else moves while the time stands (0x3A1B72), or with another
+lexeme of the group that has no driver. Ours stops there with a report when that record is in an interval the leader has
+not. The sound thing is that the follower keeps its place, as it does everywhere else: `go_on_alone` asks whether the
+leader's record is still the leader's (+A8h), and leaves the seconds as they are when it is not.
 
 ## Faults of the original kept
 

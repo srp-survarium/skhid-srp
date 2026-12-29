@@ -29,18 +29,14 @@ impl Blend {
         }
     }
 
-    /// Which of two blends comes first in a tree: by kind, then by how long it takes, then by its edge (0x3A88A0, 0x3A88F0).
+    /// Which goes first in a tree (`interpolator_comparer`, 0x3A88A0 and 0x3A88F0).
     pub fn order(self, other: Self) -> Ordering {
-        let by = |one: f32, other: f32| one.partial_cmp(&other).unwrap_or(Ordering::Equal);
-        match (self, other) {
-            (Self::Instant, Self::Instant) => Ordering::Equal,
-            (Self::Instant, _) | (Self::Linear { .. }, Self::Soft { .. }) => Ordering::Less,
-            (_, Self::Instant) | (Self::Soft { .. }, Self::Linear { .. }) => Ordering::Greater,
-            (Self::Linear { seconds: one }, Self::Linear { seconds: other }) => by(one, other),
-            (Self::Soft { seconds: one, edge }, Self::Soft { seconds: other, edge: another }) => {
-                by(one, other).then_with(|| by(edge, another))
-            }
-        }
+        let kind = |blend| match blend {
+            Self::Instant => (0, 0.0, 0.0),
+            Self::Linear { seconds } => (1, seconds, 0.0),
+            Self::Soft { seconds, edge } => (2, seconds, edge),
+        };
+        kind(self).partial_cmp(&kind(other)).unwrap_or(Ordering::Equal)
     }
 
     /// How much of the way is behind after `into` seconds, fewer than it takes.

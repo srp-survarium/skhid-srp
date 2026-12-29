@@ -834,8 +834,5 @@ engine_listener_clear	0x011140	ESI:event	void engine_listener_clear(struct event
 engine_animation_compact	0x391e10	ESP+4:channels	void engine_animation_compact(struct event_channels *channels)	stdcall
 engine_animation_invoke	0x10e2a0	EAX:function ESP+4:object	unsigned int engine_animation_invoke(struct event_functor *function, struct animation_callback_params *object)	thunk
 engine_animation_rank	0x10e2a0	EAX:function ESP+4:object	unsigned char engine_animation_rank(struct event_functor *function, unsigned int object)	thunk
-engine_mix_read	0x397ec0	EDI:converter ECX:clip_ids ESP+4:expression ESP+8:object_roles ESP+12:time_driver_roles ESP+16:weight_driver_roles	void engine_mix_read(struct mix_converter *converter, struct event_functor *clip_ids, unsigned int mix, struct event_functor *object_roles, struct event_functor *time_driver_roles, struct event_functor *weight_driver_roles)	thunk	
-engine_mix_tree	0x399410	ESP+4:converter ESP+8:tree ESP+12:room ESP+16:time	void engine_mix_tree(struct mix_converter *converter, struct tree_slot *tree, struct tree_cursor *room, unsigned int time)	stdcall	
-engine_mix_end	0x398030	ESI:converter	void engine_mix_end(struct mix_converter *converter)	thunk	
-engine_lexeme_begin	0x3b0f70	ESI:state ESP+4:node ESP+8:now ESP+12:what ESP+16:interval ESP+20:before ESP+24:seconds ESP+28:past ESP+32:weight ESP+36:stays ESP+40:told	void engine_lexeme_begin(struct animation_state *state, struct animation_node *node, unsigned int now, unsigned int what, unsigned int interval, unsigned int before, float seconds, float past, float weight, unsigned int stays, unsigned int told)	thunk	
 engine_object_place	0x3924c0	EAX:place ESP+4:matrix ESP+8:object	void engine_object_place(struct event_functor *place, float *matrix, unsigned int object)	thunk	
+engine_clip_number	-	-	unsigned short engine_clip_number(void *buffer, void *clip, void *held)	functor

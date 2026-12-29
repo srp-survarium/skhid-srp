@@ -3,11 +3,11 @@
 
 use alloc::vec::Vec;
 use core::marker::PhantomData;
-use core::mem::ManuallyDrop;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use animation::blend::{Blend, Change};
 use animation::events::Happens;
+use animation::lexeme;
 use animation::order;
 use animation::speed::Steady;
 use animation::transition::{Begins, Goal, Mix, Mixed, NewLexeme, Of, Room, Start, Starting, Transition, by_weight};
@@ -15,9 +15,10 @@ use animation::tree::{self, Moment, Object as _, ObjectId, Tree as _};
 use animation::weight::{self, Join};
 use engine_math::GameTime;
 
+use super::super::lexeme_build::{Functors, Target};
 use super::player::{Dispatch, Held};
 use super::{
-    Context, Holder, Node, Parts, Rank, Reg, SpeedNode, Tree, WeightNode, image, kind_of_blend, listeners, raw, read, site,
+    Context, Holder, Node, Parts, Rank, Reg, SpeedNode, Tree, WeightNode, image, read_blend, listeners, raw, read, site,
 };
 use crate::raw::TreeBlock;
 
@@ -43,7 +44,7 @@ fn blend_bytes(blend: Blend) -> usize {
 
 fn goal(operand: raw::AnimationOperand) -> Blend {
     // SAFETY: a steady operand of a live tree. One that was made for a blend its tree has not has none, and means one at once.
-    unsafe { operand.goal().map_or(Blend::Instant, |blend| kind_of_blend(blend)) }
+    unsafe { operand.goal().map_or(Blend::Instant, |blend| read_blend(blend)) }
 }
 
 impl Goal for SpeedNode<'_> {
@@ -61,12 +62,12 @@ impl Goal for WeightNode<'_> {
 impl Mixed for Node<'_> {
     fn comes(self) -> Blend {
         // SAFETY: a lexeme of a live tree has both its blends.
-        unsafe { kind_of_blend(self.0.comes().expect("lexeme target: a lexeme's blend in")) }
+        unsafe { read_blend(self.0.comes().expect("lexeme target: a lexeme's blend in")) }
     }
 
     fn goes(self) -> Blend {
         // SAFETY: as `comes`'.
-        unsafe { kind_of_blend(self.0.goes().expect("lexeme target: a lexeme's blend out")) }
+        unsafe { read_blend(self.0.goes().expect("lexeme target: a lexeme's blend out")) }
     }
 
     fn forwards(self) -> bool {
@@ -81,7 +82,7 @@ impl Mix for Tree<'_> {
         let (first, count) = unsafe { (self.tree.blends(), read(self.tree.interpolator_count()) as usize) };
         (0..count).map(move |at| {
             // SAFETY: as above; each is one of the tree's.
-            unsafe { kind_of_blend(first.and_then(|first| first.at(at).blend()).expect("lexeme target: a tree's blend")) }
+            unsafe { read_blend(first.and_then(|first| first.at(at).blend()).expect("lexeme target: a tree's blend")) }
         })
     }
 }
@@ -544,15 +545,17 @@ impl<'t> Starting for Writing<'t> {
 
     fn begin(&mut self, lexeme: Node<'t>, begins: Begins) {
         let Begins { interval, seconds, past, stays, what, told } = begins;
-        let (state, now) = (lexeme.state(), self.now.0);
-        // SAFETY: a lexeme of the new tree with its operands, its clips and who it goes by. It writes the whole record
-        // but the lexeme's movement.
+        let state = lexeme.state();
+        // SAFETY: a lexeme of the new tree with its operands, its clips and who it goes by. Its weight is kept in the
+        // record until now, and nobody has pinned anything there.
         unsafe {
             let weight = read(state.start().weight());
-            let (what, stays, told) = (u32::from(what.0), u32::from(stays), u32::from(told));
-            raw::engine_lexeme_begin(
-                Some(state), Some(lexeme.0), now, what, interval, interval, seconds, past, weight, stays, told,
-            );
+            let pinned = state.pinned();
+            pinned.set_resource(None);
+            pinned.set_bytes(core::ptr::null_mut());
+            pinned.count().write(0);
+            let before = interval;
+            lexeme.begin(lexeme::Begins { time: self.now, what, interval, before, seconds, past, weight, stays, told });
             let settles = state.weight_event_node().is_some()
                 || read(state.weight_event_time()) != GameTime::NEVER.0
                 || read(state.weight_event_what()) != 0;
@@ -575,71 +578,22 @@ impl<'t> Starting for Writing<'t> {
     }
 }
 
-/// The mix a player is given, read.
-struct Converter(raw::MixConverterStorage);
-
-impl Converter {
-    /// # Safety
-    /// The player is alive on its thread, and the mix is an expression that outlives the converter.
-    unsafe fn new(player: raw::EventChannels, mix: u32) -> Self {
-        let mut converter = Self(raw::MixConverterStorage::zeroed());
-        // SAFETY: the caller's; the converter does not move while it is written.
-        unsafe {
-            raw::engine_mix_read(
-                Some(converter.0.handle()),
-                Some(player.clip_ids()),
-                mix,
-                Some(player.object_roles()),
-                Some(player.time_driver_roles()),
-                Some(player.weight_driver_roles()),
-            );
-        }
-        converter
-    }
-
-    fn bytes(&mut self) -> usize {
-        // SAFETY: what it has read.
-        unsafe { read(self.0.handle().bytes()) as usize }
-    }
-
-    /// The tree of the mix, for its maker alone.
-    ///
-    /// # Safety
-    /// There are [`bytes`](Self::bytes) at `first`, ours for as long as the tree lives.
-    unsafe fn tree<'t>(&mut self, first: raw::TreeWord, now: GameTime) -> Held<'t> {
-        let (mut slot, mut room) = (raw::TreeSlotStorage::zeroed(), raw::TreeCursorStorage::zeroed());
-        let bytes = self.bytes() as u32;
-        // SAFETY: the caller's. The slot has the only reference, which goes over to the answer.
-        unsafe {
-            room.handle().set_first(Some(first));
-            room.handle().left().write(bytes);
-            raw::engine_mix_tree(Some(self.0.handle()), Some(slot.handle()), Some(room.handle()), now.0);
-            let tree = slot.handle().tree().expect("lexeme target: the tree of a mix");
-            Held::from_only(Tree { tree, thread: PhantomData })
-        }
-    }
-}
-
-impl Drop for Converter {
-    fn drop(&mut self) {
-        // SAFETY: read by `new`, let go once.
-        unsafe { raw::engine_mix_end(Some(self.0.handle())) };
-    }
-}
-
-/// What is to play, in memory of its own. The tree goes before that does.
-struct Target<'t> {
+/// What is to play, as a tree in memory of its own. The tree goes before that does.
+struct Laid<'t> {
     tree: Held<'t>,
     _memory: Vec<raw::TreeWordStorage>,
 }
 
-impl Target<'_> {
-    fn new(converter: &mut Converter, now: GameTime) -> Self {
-        let words = converter.bytes().div_ceil(raw::TreeWord::SIZE);
+impl<'t> Laid<'t> {
+    /// # Safety
+    /// The expression the target was read from is still live, and the order is its player's.
+    unsafe fn new(ctx: &'t Context<'_>, target: &Target, order: raw::EventFunctor, now: GameTime) -> Self {
+        let words = target.bytes() / raw::TreeWord::SIZE;
         let mut memory: Vec<_> = core::iter::repeat_with(raw::TreeWordStorage::zeroed).take(words).collect();
         let first = raw::TreeWordStorage::first(&mut memory).expect("lexeme target: a mix of nothing");
-        // SAFETY: as many bytes as it takes, which stay where they are when the vector moves.
-        Self { tree: unsafe { converter.tree(first, now) }, _memory: memory }
+        // SAFETY: the caller's; as many words as it takes, which stay where they are when the vector moves. The tree's one
+        // reference is ours.
+        Self { tree: unsafe { Held::from_only(target.lay_out(ctx, first.room(), Some(order), now)) }, _memory: memory }
     }
 }
 
@@ -661,26 +615,39 @@ unsafe fn next_block(player: raw::EventChannels) -> TreeBlock {
 ///
 /// # Safety
 /// The player is alive on its thread, and so are the mix and the functor for this call.
-unsafe fn go_over(ctx: &Context<'_>, player: raw::EventChannels, mix: u32, now: GameTime, places: Places) -> bool {
-    // SAFETY: the caller's.
-    let mut converter = unsafe { Converter::new(player, mix) };
+unsafe fn go_over(
+    ctx: &Context<'_>,
+    player: raw::EventChannels,
+    mix: raw::MixExpression,
+    now: GameTime,
+    places: Places,
+) -> bool {
+    // SAFETY: the caller's; the functors are parts of the player.
+    let (target, order, rank) = unsafe {
+        let order = player.object_roles();
+        let functors = Functors {
+            clips: Some(player.clip_ids()),
+            order: Some(order),
+            time_drivers: Some(player.time_driver_roles()),
+            weight_drivers: Some(player.weight_driver_roles()),
+        };
+        (Target::of(mix, functors), order, Rank::of(Some(order)))
+    };
     // SAFETY: as above.
     let Some(playing) = (unsafe { Held::retain(ctx, player) }) else {
+        assert!(target.bytes() <= TreeBlock::SIZE, "lexeme target: a mix larger than a block");
         // SAFETY: nothing plays, so that both blocks are free. The player's reference is the tree's only one.
         unsafe {
-            let block = next_block(player);
-            assert!(converter.bytes() <= TreeBlock::SIZE, "lexeme target: a mix larger than a block");
-            let tree = ManuallyDrop::new(converter.tree(block.word(), now));
-            player.set_tree(Some(tree.tree().tree));
-            for Holder(holder, _) in tree.tree().objects() {
+            let tree = target.lay_out(ctx, next_block(player).room(), Some(order), now);
+            player.set_tree(Some(tree.tree));
+            for Holder(holder, _) in tree.objects() {
                 places.put(holder);
             }
         }
         return true;
     };
-    let target = Target::new(&mut converter, now);
-    // SAFETY: the functor is a part of the player.
-    let (order, rank) = unsafe { (player.object_roles(), Rank::of(Some(player.object_roles()))) };
+    // SAFETY: the caller's.
+    let target = unsafe { Laid::new(ctx, &target, order, now) };
     let new = {
         let transition = Transition::new(playing.tree(), target.tree.tree(), now, |object| rank.get(object));
         let mut counted = Counted::new(transition.blends());
@@ -727,7 +694,12 @@ pub fn set(ctx: &mut Context<'_>) {
     let (player, mix, now, places) = unsafe {
         let told = at::arguments(ctx).expect("lexeme target: the arguments");
         let places = Places(told.place().expect("lexeme target: who says where an object stands"));
-        (at::player(ctx).expect("lexeme target: a player"), read(told.mix()), GameTime(read(told.time())), places)
+        (
+            at::player(ctx).expect("lexeme target: a player"),
+            told.mix().expect("lexeme target: a mix"),
+            GameTime(read(told.time())),
+            places,
+        )
     };
     // SAFETY: as above. Nothing else is borrowed of the player.
     let another = unsafe {

@@ -1,0 +1,24 @@
+# Patch 565: the intervals of a clip in Rust (clip_intervals.rs over crates/animation): how many it has, all of them for a
+# lexeme of an expression, and one of them. Part A5 of docs/PLAN-RUST-ENGINE.md.
+name = "clip_intervals"
+patch = 565
+
+[[hook]]
+site = "clip_intervals.count"
+handler = "on_count"
+replaces = true
+
+[[hook]]
+site = "clip_intervals.make"
+handler = "on_make"
+replaces = true
+
+[[hook]]
+site = "clip_intervals.of_pair"
+handler = "on_of_pair"
+replaces = true
+
+[[hook]]
+site = "clip_intervals.of_world"
+handler = "on_of_world"
+replaces = true

@@ -195,6 +195,7 @@ pub mod lexemes;
 pub mod lexeme_target;
 // patch 562: the clip cook (A3)
 pub mod clip_cook;
+pub mod clip_intervals;
 // patch 411: a shown match's frame makes its resources for at most 2 ms
 pub mod dispatch_pace;
 pub mod particle_room;

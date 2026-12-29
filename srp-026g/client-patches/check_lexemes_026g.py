@@ -30,8 +30,11 @@ one inside another four deep. The rules they keep, and why:
 3. Joined weights hold plain weights, unless they are what a change goes
    from: there the builder multiplies the weights a lexeme had. No lexeme of
    two recorded matches has joined weights at all (0 of 32,169).
-4. A lexeme that others go in step with does not end before them: the
-   builder takes a group out whole (remove_weight_synchronization_group).
+4. A lexeme that others go in step with does not end before them. The builder
+   makes such trees only where all of them are on their way out, each over its
+   own weight group's blend (what it takes out whole, 0x3A3750, is a weight
+   group). check_lexeme_target_026g.py has rows of those: nobody carries the
+   others on (0x3A0240), and they stand until they are out.
 5. No speed is below nought. Nothing recorded plays backwards (0 of 9,878
    speeds), and the original never comes back from one such tree in ten.
    Only the single-lexeme boundary rows play backwards, and turn.
