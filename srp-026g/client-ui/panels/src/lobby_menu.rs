@@ -1,4 +1,6 @@
 use super::*;
+mod slots;
+use slots::Slot;
 pub mod ammo;
 pub mod buttons;
 pub mod char;

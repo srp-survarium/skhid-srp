@@ -2183,13 +2183,25 @@ pub mod local_paper_doll {
     }
 
     fn set_ammo_control(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let value = Value::arg(args, 0);
-        u.set(this, "_ammoControl", value)?;
-        u.send(
-            this,
-            "addChild",
-            &[u.cast(u.get(this, "_ammoControl")?, u.class("DisplayObject")?)],
-        )?;
+        // A profile may finish layout before the inventory arrives.
+        // Couple the listener's entire lifetime to the attached control.
+        let control = Value::arg(args, 0);
+        let old = u.get(this, "_ammoControl")?;
+        if old == control {
+            return Ok(Undefined);
+        }
+        let change = [u.text("change"), u.get(this, "updateQuickSlots")?];
+        if !old.missing() {
+            u.send(old, "removeEventListener", &change)?;
+            if u.get(old, "parent")? == this {
+                u.send(this, "removeChild", &[old])?;
+            }
+        }
+        u.set(this, "_ammoControl", control)?;
+        if !control.missing() {
+            u.send(this, "addChild", &[control])?;
+            u.send(control, "addEventListener", &change)?;
+        }
         Ok(Undefined)
     }
 
@@ -3426,134 +3438,6 @@ pub mod local_paper_doll {
             }
         }
         u.send(this, "takePlaces", &[])?;
-        let ammo_slots = u.list(&[
-            u.send(
-                u.get(u.class("survarium.paperdoll.PaperDollBase")?, "_slotNames")?,
-                "indexOf",
-                &[u.text("slotWpn1A1")],
-            )?,
-            u.send(
-                u.get(u.class("survarium.paperdoll.PaperDollBase")?, "_slotNames")?,
-                "indexOf",
-                &[u.text("slotWpn1A2")],
-            )?,
-            u.send(
-                u.get(u.class("survarium.paperdoll.PaperDollBase")?, "_slotNames")?,
-                "indexOf",
-                &[u.text("slotWpn2A1")],
-            )?,
-            u.send(
-                u.get(u.class("survarium.paperdoll.PaperDollBase")?, "_slotNames")?,
-                "indexOf",
-                &[u.text("slotWpn2A2")],
-            )?,
-            u.send(
-                u.get(u.class("survarium.paperdoll.PaperDollBase")?, "_slotNames")?,
-                "indexOf",
-                &[u.text("slotWpn5")],
-            )?,
-            u.send(
-                u.get(u.class("survarium.paperdoll.PaperDollBase")?, "_slotNames")?,
-                "indexOf",
-                &[u.text("slotWpn6")],
-            )?,
-            u.send(
-                u.get(u.class("survarium.paperdoll.PaperDollBase")?, "_slotNames")?,
-                "indexOf",
-                &[u.text("slotWpn7")],
-            )?,
-            u.send(
-                u.get(u.class("survarium.paperdoll.PaperDollBase")?, "_slotNames")?,
-                "indexOf",
-                &[u.text("slotWpn8")],
-            )?,
-        ]);
-        u.send(
-            u.get(this, "_ammoControl")?,
-            "setSlotTarget",
-            &[
-                u.send(
-                    u.get(u.class("survarium.paperdoll.PaperDollBase")?, "_slotNames")?,
-                    "indexOf",
-                    &[u.text("slotWpn1")],
-                )?,
-                ammo_slots,
-            ],
-        )?;
-        u.send(
-            u.get(this, "_ammoControl")?,
-            "setSlotTarget",
-            &[
-                u.send(
-                    u.get(u.class("survarium.paperdoll.PaperDollBase")?, "_slotNames")?,
-                    "indexOf",
-                    &[u.text("slotWpn2")],
-                )?,
-                ammo_slots,
-            ],
-        )?;
-        u.send(
-            u.get(this, "_ammoControl")?,
-            "setSlotTarget",
-            &[u.send(
-                u.get(u.class("survarium.paperdoll.PaperDollBase")?, "_slotNames")?,
-                "indexOf",
-                &[u.text("slotQck1")],
-            )?],
-        )?;
-        u.send(
-            u.get(this, "_ammoControl")?,
-            "setSlotTarget",
-            &[u.send(
-                u.get(u.class("survarium.paperdoll.PaperDollBase")?, "_slotNames")?,
-                "indexOf",
-                &[u.text("slotQck2")],
-            )?],
-        )?;
-        u.send(
-            u.get(this, "_ammoControl")?,
-            "setSlotTarget",
-            &[u.send(
-                u.get(u.class("survarium.paperdoll.PaperDollBase")?, "_slotNames")?,
-                "indexOf",
-                &[u.text("slotQck3")],
-            )?],
-        )?;
-        u.send(
-            u.get(this, "_ammoControl")?,
-            "setSlotTarget",
-            &[u.send(
-                u.get(u.class("survarium.paperdoll.PaperDollBase")?, "_slotNames")?,
-                "indexOf",
-                &[u.text("slotQck4")],
-            )?],
-        )?;
-        u.send(
-            u.get(this, "_ammoControl")?,
-            "setSlotTarget",
-            &[u.send(
-                u.get(u.class("survarium.paperdoll.PaperDollBase")?, "_slotNames")?,
-                "indexOf",
-                &[u.text("slotQck5")],
-            )?],
-        )?;
-        u.send(
-            u.get(this, "_ammoControl")?,
-            "setSlotTarget",
-            &[u.send(
-                u.get(u.class("survarium.paperdoll.PaperDollBase")?, "_slotNames")?,
-                "indexOf",
-                &[u.text("slotQck6")],
-            )?],
-        )?;
-        u.send(
-            u.get(this, "_ammoControl")?,
-            "addEventListener",
-            &[
-                u.get(u.class("Event")?, "CHANGE")?,
-                u.get(this, "updateQuickSlots")?,
-            ],
-        )?;
         Ok(Undefined)
     }
 

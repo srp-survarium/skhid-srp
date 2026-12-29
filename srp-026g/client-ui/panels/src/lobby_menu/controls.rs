@@ -9144,7 +9144,6 @@ pub mod inventory_list {
             Method("updateItemTipText", update_item_tip_text),
             Method("fillModifierDescription", fill_modifier_description),
             Method("fillModifiersDescription", fill_modifiers_description),
-            Method("forEachAmmo", for_each_ammo),
             Method("addFakeItems", add_fake_items),
             Method("getItemRank", get_item_rank),
             Method("updateInventoryItem", update_inventory_item),
@@ -10890,21 +10889,14 @@ pub mod inventory_list {
         Ok(Undefined)
     }
 
-    fn for_each_ammo(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let value = Value::arg(args, 0);
-
-        let items = Number(f64::from(
-            u.int(u.path(this, &["_ammoItems", "length"])?) as u32
-        ));
-        let mut i = Number(0.0);
-        while u.compare(i, items, Comparison::Less) {
-            u.iteration()?;
-            if u.truth(u.call(value, &[u.at(u.get(this, "_ammoItems")?, i)?])?) {
-                break;
-            }
-            i = Number(f64::from(u.int(Number((u.number(i)) + 1.0)) as u32));
+    // Before the first inventory push a mounted kit has no rounds.
+    pub(in super::super) fn ammunition(u: &dyn Ui, this: Value) -> Reply<Vec<Value>> {
+        let items = u.get(this, "_ammoItems")?;
+        if items.missing() {
+            Ok(Vec::new())
+        } else {
+            u.elements(items)
         }
-        Ok(Undefined)
     }
 
     fn add_fake_items(_: &dyn Ui, _: Value, _: &[Value]) -> Reply {

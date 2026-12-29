@@ -1142,87 +1142,33 @@ pub mod profile_slot {
         create: None,
     };
 
-    fn pocket_count(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let count = Number(f64::from(u.int(Value::arg(args, 0))));
-        Ok(Number(f64::from(u.int(u.send(
-            u.class("Math")?,
-            "max",
-            &[
-                Number(0.0),
-                u.send(
-                    u.class("Math")?,
-                    "min",
-                    &[u.get(this, "QUICK_POSITIONS")?, count],
-                )?,
-            ],
-        )?))))
+    const POCKETS: i32 = Slot::POCKETS.len() as i32;
+
+    fn pocket_count(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
+        Ok(Number(f64::from(
+            u.int(Value::arg(args, 0)).clamp(0, POCKETS),
+        )))
     }
 
-    fn artifact_count(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let before = Number(f64::from(u.int(Value::arg(args, 0))));
-        let artifacts = Number(f64::from(u.int(Value::arg(args, 1))));
-        Ok(Number(f64::from(u.int(u.send(
-            u.class("Math")?,
-            "max",
-            &[
-                Number(0.0),
-                u.send(
-                    u.class("Math")?,
-                    "min",
-                    &[
-                        Number(
-                            (u.number(u.get(this, "QUICK_POSITIONS")?))
-                                - (u.number(u.send(
-                                    u.class("Math")?,
-                                    "min",
-                                    &[u.get(this, "QUICK_POSITIONS")?, before],
-                                )?)),
-                        ),
-                        artifacts,
-                    ],
-                )?,
-            ],
-        )?))))
+    fn artifact_count(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
+        let occupied = u.int(Value::arg(args, 0)).clamp(0, POCKETS);
+        let artifacts = u.int(Value::arg(args, 1));
+        Ok(Number(f64::from(artifacts.clamp(0, POCKETS - occupied))))
     }
 
-    fn is_pocket(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let slot = Number(f64::from(u.int(Value::arg(args, 0))));
-        Ok(Flag(u.truth({
-            let test = Flag(u.compare(slot, u.get(this, "QUICK_1")?, Comparison::GreaterEqual));
-            if !u.truth(test) {
-                test
-            } else {
-                Flag(u.compare(slot, u.get(this, "QUICK_6")?, Comparison::LessEqual))
-            }
-        })))
+    fn is_pocket(u: &dyn Ui, _: Value, args: &[Value]) -> Reply {
+        let slot = Slot::from_index(u.int(Value::arg(args, 0)));
+        Ok(Flag(slot.is_some_and(|s| Slot::POCKETS.contains(&s))))
     }
 
     fn init_shared(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        u.set(this, "MASK", Number(1.0))?;
-        u.set(this, "BODY", Number(2.0))?;
-        u.set(this, "BACK", Number(3.0))?;
-        u.set(this, "LEGS", Number(4.0))?;
-        u.set(this, "ARMS", Number(5.0))?;
-        u.set(this, "FOOT", Number(6.0))?;
-        u.set(this, "WEAPON_1", Number(7.0))?;
-        u.set(this, "WEAPON_1_AMMO_1", Number(8.0))?;
-        u.set(this, "WEAPON_1_AMMO_2", Number(9.0))?;
-        u.set(this, "WEAPON_2", Number(10.0))?;
-        u.set(this, "WEAPON_2_AMMO_1", Number(11.0))?;
-        u.set(this, "WEAPON_2_AMMO_2", Number(12.0))?;
-        u.set(this, "QUICK_1", Number(13.0))?;
-        u.set(this, "QUICK_2", Number(14.0))?;
-        u.set(this, "QUICK_3", Number(15.0))?;
-        u.set(this, "QUICK_4", Number(16.0))?;
-        u.set(this, "QUICK_5", Number(17.0))?;
-        u.set(this, "QUICK_6", Number(18.0))?;
-        u.set(this, "AMMO_5", Number(19.0))?;
-        u.set(this, "AMMO_6", Number(20.0))?;
-        u.set(this, "AMMO_7", Number(21.0))?;
-        u.set(this, "AMMO_8", Number(22.0))?;
+        for &(slot, key, _) in Slot::BINDINGS {
+            u.set(this, key, slot.index())?;
+        }
+        // External item rows encode an unassigned round as 999.
         u.set(this, "NONE", Number(999.0))?;
-        u.set(this, "MAX_POCKETS", Number(6.0))?;
-        u.set(this, "QUICK_POSITIONS", Number(6.0))?;
+        u.set(this, "MAX_POCKETS", Number(f64::from(POCKETS)))?;
+        u.set(this, "QUICK_POSITIONS", Number(f64::from(POCKETS)))?;
         Ok(Undefined)
     }
 }

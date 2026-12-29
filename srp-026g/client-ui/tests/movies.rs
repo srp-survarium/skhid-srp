@@ -401,6 +401,146 @@ fn weight_warning(stage: &mut Stage) {
     }
 }
 
+// Exercise the real drawer and its deferred refresh with synthetic normalized
+// inventory rows. The account sends compatible pairs once. Two replacements
+// and an inventory notification can land in the same frame.
+fn ammunition(stage: &mut Stage) {
+    stage
+        .invoke(
+            "root.update_player_items_weight",
+            vec![20u32.into(), 30u32.into()],
+        )
+        .unwrap();
+    const CONTROL: &str = "root.player_profile.paperDoll.ammoControl";
+    let pair = |weapon: u32, ammo: u32| {
+        Value::Object(
+            [
+                ("first_item_dict_id".into(), weapon.into()),
+                ("second_item_dict_id".into(), ammo.into()),
+            ]
+            .into(),
+        )
+    };
+    stage
+        .invoke(
+            "root.set_items_compatibility",
+            vec![Value::List(vec![
+                pair(51001, 52001),
+                pair(51002, 52001),
+                pair(51003, 52002),
+            ])],
+        )
+        .unwrap();
+    let round = |dict: u32, id: u32| {
+        Value::Object(
+            [
+                ("dictId".into(), dict.into()),
+                ("itemId".into(), id.into()),
+                ("clipSize".into(), 20u32.into()),
+                ("itemLevel".into(), 3u32.into()),
+                ("weight".into(), 0.25.into()),
+            ]
+            .into(),
+        )
+    };
+    let slots = Value::List(
+        (0u32..=22)
+            .map(|id| Value::Object([("index".into(), id.into())].into()))
+            .collect(),
+    );
+    // The second gun can share the first gun's round or use a
+    // different one. Follow both with a single gun and then an empty kit.
+    for (ids, second, pockets, free, rows, shared) in [
+        (
+            vec![7u32, 8, 10, 12, 13, 16, 22],
+            51002u32,
+            2,
+            11.5,
+            1,
+            true,
+        ),
+        (vec![7, 8, 10, 13], 51003, 1, 10.5, 2, false),
+        (vec![7, 8, 13], 0, 1, 10.5, 1, false),
+        (vec![], 0, 0, 10., 0, false),
+    ] {
+        let list = Value::List(
+            ids.into_iter()
+                .map(|id| {
+                    Value::Object(
+                        [
+                            ("slotId".into(), id.into()),
+                            (
+                                "dictId".into(),
+                                match id {
+                                    7 => 51001,
+                                    10 => second,
+                                    _ => 52001,
+                                }
+                                .into(),
+                            ),
+                            ("itemId".into(), (id + 200).into()),
+                            ("value".into(), 40u32.into()),
+                            ("clipSize".into(), 20u32.into()),
+                            ("weight".into(), 0.25.into()),
+                        ]
+                        .into(),
+                    )
+                })
+                .collect(),
+        );
+        let bind = format!("{CONTROL}.updatePaperDollData");
+        stage
+            .invoke(&bind, vec![Value::List(vec![]), slots.clone()])
+            .unwrap();
+        stage.invoke(&bind, vec![list, slots.clone()]).unwrap();
+        stage
+            .invoke("root.setup_inventory_data", vec![Value::List(vec![])])
+            .unwrap();
+        stage
+            .set(
+                "root.inventory_list._ammoItems",
+                Value::List(vec![
+                    round(52001, 208),
+                    round(52002, 209),
+                    round(52001, 211),
+                ]),
+            )
+            .unwrap();
+        tick(stage);
+        for (field, expected) in [
+            ("_dataSlots.length", pockets.into()),
+            ("aviableWeight", Value::Number(free)),
+            ("_data.length", rows.into()),
+        ] {
+            assert_eq!(
+                stage.get(&format!("root.ammoShare.{field}")).unwrap(),
+                expected,
+                "{field} after changing kit"
+            );
+        }
+        assert_eq!(
+            stage.invoke("root.ammoShare.getShared", vec![]).unwrap(),
+            shared.into()
+        );
+        if rows > 0 {
+            assert_eq!(
+                stage.get("root.ammoShare._data.0.count").unwrap(),
+                40u32.into()
+            );
+        }
+        if rows > 1 {
+            assert_eq!(
+                stage.get("root.ammoShare._data.1.weaponTarget").unwrap(),
+                2u32.into()
+            );
+            assert_eq!(
+                stage.get("root.ammoShare._data.1.count").unwrap(),
+                0u32.into()
+            );
+        }
+    }
+}
+
 fn lobby_skill_picker(stage: &mut Stage) {
     // The game supplies numeric ids. The picker enumerates them as
     // names, then compares them again as numbers in tree order.
@@ -2185,6 +2325,7 @@ fn mounted_movies() {
                 }
                 lobby_skill_picker(&mut stage);
                 weight_warning(&mut stage);
+                ammunition(&mut stage);
                 lobby_rooms(&mut stage, &sink);
                 assert_eq!(stage.inventory_tab().unwrap(), Some(true));
                 assert!(

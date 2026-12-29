@@ -2125,35 +2125,11 @@ pub mod paper_doll_base {
     fn init_shared(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
         u.set(this, "PAPERDOLL_UPDATED", u.text("paperDollUpdated"))?;
         u.set(this, "UNKNOWN_NAME_SLOT", Number(1.0))?;
-        u.set(
-            this,
-            "_slotNames",
-            u.list(&[
-                u.text("slotHead"),
-                u.text("slotMask"),
-                u.text("slotBody"),
-                u.text("slotBack"),
-                u.text("slotLegs"),
-                u.text("slotArms"),
-                u.text("slotFoot"),
-                u.text("slotWpn1"),
-                u.text("slotWpn1A1"),
-                u.text("slotWpn1A2"),
-                u.text("slotWpn2"),
-                u.text("slotWpn2A1"),
-                u.text("slotWpn2A2"),
-                u.text("slotQck1"),
-                u.text("slotQck2"),
-                u.text("slotQck3"),
-                u.text("slotQck4"),
-                u.text("slotQck5"),
-                u.text("slotQck6"),
-                u.text("slotWpn5"),
-                u.text("slotWpn6"),
-                u.text("slotWpn7"),
-                u.text("slotWpn8"),
-            ]),
-        )?;
+        let names = Slot::BINDINGS
+            .iter()
+            .map(|&(_, _, child)| u.text(child))
+            .collect::<Vec<_>>();
+        u.set(this, "_slotNames", u.list(&names))?;
         u.set(
             this,
             "QUICK_KEYS",
