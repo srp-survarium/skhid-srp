@@ -59,13 +59,21 @@ So that many hands can work on one movie without meeting in one file:
   run by `support/compare.rs` (`against_panels`) on the movie's panels
   and on its screen in work (`Program::InWork`), every frame, answer and
   call to the game equal, over the part's region of the screen while the
-  parts around it do not exist yet, at 1280 x 720, 1920 x 1080 and one
-  more size. Then the screen broken on purpose in several different
-  ways, each caught.
+  parts around it do not exist yet, at 1920 x 1080, with one resize to
+  another size and back inside the script. The script goes through each
+  state and each transition once, not through every value of a range.
+  Then the screen broken on purpose in two different ways, each caught.
+  (Since 2026-12-29, the owner: the three full sizes and the long scripts
+  cost more than they found. The frame's layout is compared at five
+  sizes once, in `tests/hud_frame.rs`.)
 - A difference from the old movie made on purpose has its row in the
   [engine plan](../../PLAN-RUST-ENGINE.md)'s Differences and stays out
   of the script.
 - The movie's last package runs whole sessions through both, switches
-  the table to the screen, deletes the panels and keeps the scripts with
-  digests (`tests/player_icons.rs` is the model).
-- In a game, against Scaleform, and by the owner: separately, after.
+  the table to the screen and deletes the panels. The unit tests of the
+  state and the messages stay; of the pictures one digest of one frame a
+  movie stays, as a smoke test, and the scripts go with the panels.
+- In a game, against Scaleform, and by the owner: a played session for
+  each finished movie, also at 1280 x 720 and at an ultrawide size. It is
+  the acceptance: the comparison above cannot see what the panels
+  already had wrong.
