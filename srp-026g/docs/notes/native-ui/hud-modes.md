@@ -6,7 +6,8 @@ Tab list, and the hidden interface of Blackout and Faction Wars. Everything
 else of the HUD is the hud-core note's. Read 2026-12-29 from the ActionScript,
 the converted panels, the 0.26g executable (addresses are its VAs, base
 0x10000), the patches and the art of `flash_movies/hud.swf` in patch 116.
-Nothing was run.
+Nothing was run. The calls in were checked against their senders the same day
+for HM1, whose code is `client-ui/src/native/hud/modes.rs` and `modes/`.
 
 The modes, by the number the game sends in `root.set_game_type`:
 
@@ -32,23 +33,26 @@ a match's tasks are `set_quests_progress`, hud-core's.
 
 The modes' own calls, 14. "Frame" is a drawn frame of a match
 (`update_player_icons`, 0x23AA10), before the 40 ms gate of `update_ui`.
+"Refresh" is the part of `update_ui` behind that gate, and only when the
+checksum of the hud's state changed (0x23B2FB). Every domain given is the
+sender's, and the parser refuses the rest.
 
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
-| `root.research_update` | 5 + 10n Numbers, n up to 3: own team (0 without one), points 0, points 1, goal, n; per unit id, x, -z, owner, capturing (0, 1, 2 none), progress 0..100, inside 0, inside 1, own player inside (0, 1); then per unit the ms left, in whole seconds | patch 53, `research_update_hud`, at a change and every 60 frames | The units' row, the units on both maps, the goal as both gauges' maximum. The two points are not read: `set_game_progress` brings them |
-| `root.artefact_hunt_update` | 30 Numbers, the whole state ([the table](../artefact_hunt.md), "HUD calls") | patch 171, at a change of a shown value and every 60 frames | The bar, the row, the wave, the black, the bases, the artefact and the carrier on both maps |
-| `root.catch_battery_update` | 18 Numbers: own, top, target (seconds held), lying count, a return's whole ms; 3 times x, -z, ms left; carried count, 3 places | patch 270, at a change of a shown value and every 60 frames | The row, the artefacts and the carriers on both maps. Own, top and target are checked and shown nowhere |
+| `root.research_update` | 5 + 10n Numbers, n up to 3: own team (0 without one), points 0, points 1, goal, n; per unit id, x, -z, owner, capturing (0, 1, 2 none), progress 0..100, inside 0, inside 1, own player inside (0, 1); then per unit the ms left, in whole seconds | patch 53, `research_update_hud`, called at 0x23B3DE in a refresh, at a change and every 60th refresh without one | The units' row, the units on both maps, the goal as both gauges' maximum. The two points are not read: `set_game_progress` brings them |
+| `root.artefact_hunt_update` | 30 Numbers, the whole state ([the table](../artefact_hunt.md), "HUD calls"). The phase decides the rest: the artefact lies in 3 and 5, is carried in 4, is nowhere in the others; a wave comes in 2 to 5 exactly while sudden death is off; sudden death comes in 6 only and is on in 2 to 5, 7 and 8 only | patch 171, at a change of a shown value and every 60 frames | The bar, the row, the wave, the black, the bases, the artefact and the carrier on both maps |
+| `root.catch_battery_update` | 18 Numbers: own, top, target (seconds held), lying count, a return's whole ms; 3 times x, -z, ms left; carried count, 3 places; zeros past either count | patch 270, at a change of a shown value and every 60 frames | The row, the artefacts and the carriers on both maps. Own, top and target are checked and shown nowhere |
 | `root.catch_battery_held` | 20 UInt, seconds held a place | patch 270, at a change | The Tab list's order and its points column as m:ss |
 | `root.arms_race_kills` | 20 UInt, 0..31 a place | patch 279, at a change | The Tab list's order and its points column |
-| `root.freeze_tag_score` | 3 UInt: own, enemy, wins of a match (5) | patch 160, every frame with a viewed player on a team | The gauges and their maximum |
-| `root.freeze_tag_update` | 7 UInt: frozen (0, 1), thaw progress ms, status 0..8, ms left, thaw ms (4000), ms to the own thaw, whole ms | patch 160, the same | The use line, the result notice, the round's black, one sound |
+| `root.freeze_tag_score` | 3 UInt: own, enemy, wins of a match (5), which neither passes | patch 160, every frame with a viewed player on a team | The gauges and their maximum |
+| `root.freeze_tag_update` | 7 UInt: frozen (0, 1), thaw progress ms, status 0..8, ms left, thaw ms (4000), ms to the own thaw (0 exactly when not frozen), whole ms (0 in play) | patch 160, the same | The use line, the result notice, the round's black, one sound |
 | `root.freeze_tag_rows` | 1 UInt, a bit a place | patch 160, the same | Frozen places: Tab names, teammates' dots and names on both maps |
 | `root.freeze_tag_revealed` | 1 UInt, a bit a place | patch 160, the same | A revealed enemy's red dot on both maps |
-| `root.freeze_tag_reveal` | 4 UInt: own side's who (0 none, 1 viewer, 2 teammate, 3 enemy) and ms left, the enemy side's | patch 160, the same | A popup when a side starts to count and one when its last player is revealed |
+| `root.freeze_tag_reveal` | 4 UInt: own side's who (0 none, 1 viewer, 2 teammate) and ms left, the enemy side's (0 none, 3). 0 ms left: revealed, told for 3 s | patch 160, the same | A popup when a side starts to count and one when its last player is revealed |
 | `root.force_interface_hidden` | Bool, or Bool, Bool (`true, true`: Faction Wars) | patch 65, once a match and movie, `false` for every other mode | Forces the interface hidden, names only in the Tab list, no allies on the maps in Faction Wars, starts the mode's notice |
-| `root.srp_faction_wars_teams` | 2 UInt, faction ids 1..4 of team 0 and team 1 | patch 65, right after the call above | The Tab list's two faction headers |
+| `root.srp_faction_wars_teams` | 2 UInt, faction ids 1..4 of team 0 and team 1, never the same | patch 65, right after the call above. Not in a recording made before they were sent | The Tab list's two faction headers |
 | `root.mode_notice` | Bool | patch 214, at each match's start after `root.reset` | Whether the mode's notice may show. The first word of a match counts |
-| `root.set_ffa_progress` | 3 UInt: own kills, top kills, target | patch 142, at a change | None to see: it hides the team counters again |
+| `root.set_ffa_progress` | 3 UInt: own kills, top kills, target (1 or more) | patch 142, at a change | None to see: it hides the team counters again |
 
 The match bar's calls, 10, all of the stock executable. The hud-core screen
 needs the same ones, so one package owns them (HM2).
@@ -66,26 +70,34 @@ needs the same ones, so one package owns them (HM2).
 | `root.set_last_players` | 4 UInt: own alive, own total, enemy alive, enemy total | 0x236610, type 4 only | The heads |
 | `root.set_respawn_time` | String, `"%s %02d:%02d"` or empty | 0x236D01 | The respawn line. The death screen's fading reads it too |
 
-While the countdown runs, `update_ui` sends `show_pregame(true)` and
-`set_pregame` only. After it, `show_pregame(false)`, `set_match_time`,
-`set_game_progress`, `set_last_players`, `set_respawn_time`, in this order.
-All but `set_match_time` are sent only when the value differs from the last
-one this process sent, a value kept in statics that no new match clears. So a
-new match may not repeat them, and `root.reset` must leave the screen right
-without them.
+A refresh sends `show_pregame(true)` and `set_pregame` while the countdown
+runs, else `show_pregame(false)` and `set_match_time`. Then in both cases
+`set_game_progress`, `research_update`, `set_last_players`,
+`set_respawn_time`, in this order (stock skipped them in the countdown;
+`PREGAME_PROGRESS` in `patch_026g.py` does not). All but `set_match_time` and
+`research_update` are sent only when the value differs from the last one this
+process sent, a value kept in statics (0xACFC1C to 0xACFC30, 0x2260AAD,
+0x2261880) that nothing else reads or writes. So a new match may not repeat
+them, and `root.reset` must leave the screen right without them. The points
+and the heads therefore outlive the match in the modes' state.
+
+One case the movie gets wrong, and the screen with it for now: a player who
+leaves a match in its countdown and enters another one in its countdown is
+sent no second `show_pregame(true)`, and `root.reset` hid the countdown. Found
+by reading, not seen in a game.
 
 `initialize_match` sends, in order: `root.reset`, the two team names, the game
 type, the tickets or artefacts, the Tab list, `mode_notice` (patch 214's hook
 at 0x235709), `show_game_info(true)`. Then in each frame: the forced interface
 (patch 65, hook order 1), Free for All (3), Freeze Tag (4), Artifact Hunt (5),
-Catch the Artifact (7), Arms Race (8), Research after `update_player_icons`,
-and last the bar's calls of `update_ui`, at most every 40 ms.
+Catch the Artifact (7) and Arms Race (8). Last the refresh, with the bar's
+calls and Research's among them.
 
 Calls hud-core owns that a mode's part also reacts to:
 
 | Path | What the modes need of it |
 | --- | --- |
-| `root.set_parameterized_message` | String (translated), UInt size 33, UInt shift 20, UInt ms. The modes' start lines (6000 ms, `mode_welcome` of patch 142; Research patch 53), their events (Artifact Hunt 4000 ms) and results. Shares its place with Freeze Tag's notice |
+| `root.set_parameterized_message` | String (translated), UInt size 33, UInt shift 20, UInt ms. One caller has size 66 and shift 50: `st_time_was_resynchronized` (0x27C1DB), for the ms the game was behind. The modes' start lines (6000 ms, `mode_welcome` of patch 142; Research patch 53), their events (Artifact Hunt 4000 ms) and results. Shares its place with Freeze Tag's notice |
 | `root.show_artefact_offer` | String key: `st_pickup_item` (types 13, 19), `st_put_item` (13), empty for none. Patches 171, 270; also 78 and others |
 | `root.reset` | Every mode's state ends |
 | `root.show_player_list`, `root.show_profiles_selector`, `root.focus_chat` | What the forced interface keeps on the screen |
@@ -413,6 +425,13 @@ interface must leave the kits and the Tab list's rows usable.
 
 ## Typed state that exists
 
+`client-ui/src/native/hud/modes.rs` and `modes/` (HM1): `Message`, every call
+of the two tables and the short message; `Modes`, the state, with one way to
+change it (`step`), what changed as its answer, and what the parts read:
+`mode`, `bar`, `times`, `forced`, `notice`, `said`, `black`. No picture. Who
+holds the interface, with the key, Tab and the kits, is the HUD's frame's: a
+step hands it the mode's word (`Effect::Force`).
+
 `client-ui/model` owns nothing of the modes. Near them:
 
 - `model/src/kit.rs` and `model/src/performance.rs`: hud-core's;
@@ -424,9 +443,10 @@ interface must leave the kits and the Tab list's rows usable.
   `arms-race-rule`, `research-rule`, `srp-validate`) have the domains of every
   number sent, on the sender's side.
 
-Every mode's state is a new type. `ArtefactHuntState.refusal` and
-`CatchBatteryState.refusal` already list their calls' domains exactly and are
-the specification of the two parsers.
+`ArtefactHuntState.refusal` and `CatchBatteryState.refusal` list what the movie
+refuses. The parser of Artifact Hunt refuses more, all of which its sender
+excludes: a phase and an artefact that disagree, a hunt with neither wave nor
+sudden death, other bases than the two.
 
 ## Tests that exist
 
@@ -445,7 +465,9 @@ No host test calls `research_update`, `artefact_hunt_update`,
 `set_ffa_progress`.
 
 The Ruffle harnesses do, on the old movie. Their steps and expected values can
-be copied as scripts:
+be copied as scripts, but for calls the game never makes, which a screen
+refuses: `freeze_tag_update` with six numbers, `set_game_type` 0 and 1, a mode's
+call in another mode, and `hud-rewrites`' Artifact Hunt without a wave.
 
 | Script | Check | Covers |
 | --- | --- | --- |
@@ -466,17 +488,13 @@ HUD's skeleton (opening, layers, layout, texts, the root's `reset`) is
 hud-core's and comes first. Regions are x, y, width, height at 1920 x 1080 and
 rounded outward by reading, not measured in a picture.
 
-1. **HM1, modes' calls and states.** 1,100 / 700. The 14 calls parsed into
-   closed types: `Hunt`, `Catch`, `Research` (n at most 3), `Freeze` with its
-   status as an enum, `Places` (a mask of 20), the solo rankings, the forced
-   interface as `Shown`, `Blackout` or `FactionWars(teams)`. One `Mode` enum
-   from the game type, each variant owning its state. The clocks (time left at
-   now, the wave starting over, the black) as functions with unit tests.
-   Depends on hud-core's message enum. Compare: none, unit tests on the
-   harnesses' values and refusals. Could go wrong: a number taken too
-   strictly. Research's own team is 0 for a viewer without one, Artifact
-   Hunt's is 3; a carried artefact's place is 0, 0. A call refused in the game
-   means a frozen display, so check each domain against the sender.
+1. **HM1, modes' calls and states. Done 2026-12-29**, 2,000 lines and 1,500 of
+   tests, nothing drawn and nothing seen in a game. Both tables' calls and the
+   short message, one `Mode` with each variant's own state, the times as
+   functions of a moment handed in, the mode notice, the timed message, Freeze
+   Tag's verdicts and popups, the forced interface and the factions' headers.
+   HM2 to HM7 draw from it: `Modes::step` names the parts that changed, and a
+   part whose times run reads the state each frame.
 2. **HM2, the match bar.** 1,500 / 800. The bar for every type, the gauge, the
    heads, the slots, the time, the two countdowns in their plain places.
    Depends on HM1, the gauge, pip row, slot row, label and layout. Compare:
@@ -537,15 +555,21 @@ rounded outward by reading, not measured in a picture.
    match's, each mode followed by each other. Then the mode classes go with
    the HUD's panels. Depends on all. Could go wrong: see below.
 
-Differences from the movie to decide once, in HM1:
+Differences from the movie, decided in HM1. The package that draws a part gives
+its row to the engine plan's Differences:
 
-- Catch the Artifact's state, held times and Arms Race's kills survive
-  `root.reset` in the movie and are drawn again at the next match of the same
-  type until its first update. A screen drops them with the match.
+- Catch the Artifact's state, held times, Arms Race's kills and Research's
+  units survive `root.reset` in the movie and are drawn again at the next
+  match of the same type until its first update. The screen drops them with
+  the match.
+- After a solo mode the movie's gauges stay hidden in a Research match until
+  its points first differ from the last ones sent (`FfaProgress.draw` hides
+  them, `set_game_type(5)` does not show them). By reading. The screen shows
+  them from the start.
 - A mode's call in another mode switches the movie to that mode. The game
-  always sends the type first, so a screen can refuse it.
+  always sends the type first, so the screen refuses it.
 - `set_game_type` with a number outside the table leaves the movie on a dead
-  frame or its last one. A screen refuses it.
+  frame or its last one. The screen refuses it.
 
 Not established:
 

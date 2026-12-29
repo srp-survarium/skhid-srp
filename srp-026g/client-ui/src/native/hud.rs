@@ -20,6 +20,7 @@ mod ids;
 mod kits;
 mod maps;
 mod message;
+mod modes;
 mod player;
 mod prompt;
 mod quick_slots;
