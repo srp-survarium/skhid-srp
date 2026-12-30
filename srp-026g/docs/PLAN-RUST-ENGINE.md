@@ -47,6 +47,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | A2 | Animation: what plays goes on in time: a tree's lexemes with their speeds, weights and events, who hears of them, and the player that owns the tree | **built**, not played (patch 561): the original's bits wherever the original comes back (15,000 rows, all 739 changes of the original that can be told are told), see "A2: how" |
 | A3 | Animation: a clip is cooked from its splines | **built**, not played (patch 562) |
 | A4 | Animation, an option that is off: less of a far player's pose is worked out, by three levels | **built**, not played (patch 563, `SKHID_DISTANT_POSES=1`, `2` or `3`) |
+| A5 | Animation: a tree is built: what game code says is to play becomes a tree, and a player who is given another mix gets a tree with the changes to it | **built**, not played (patches 565, 566; the expression's conversion, which was to be 564, is part of 566): the original's bytes over 6,000 made-up rows and 3,868 recorded pairs of trees |
 | A6 | Animation: a tree in a world: written to its bytes and read from them, copied for the past a game keeps, put back, and bound to whose it is | **built**, not played (patches 568, 569) |
 | A7 | Animation: what is done to the bones after the pose: the hands on the gun, the fingers around it. The game's legs go | **built**, not played (patches 570 to 572) |
 | A8 | Animation: how skeletons, clips and tracks come into memory | **built**, not played (patches 573, 575, more of 562); patch 574 leaves out two cooks nobody asks |
@@ -754,6 +755,51 @@ a skipped frame must not make the frames uneven ("maybe that old idea has more b
 - Not seen in a game: the edges of the levels are chosen by arithmetic (a finger is under a pixel and a half wide at 1/8 of a
   1080 line screen), not by eye.
 
+**A5a, an expression becomes a tree: how** (2026-12-29).
+
+- `animation::build` reads what game code says is to play, an expression of lexemes, weights and sums, into a mix: each lexeme
+  once, in the order they are mixed in, with the weights that are its own and who it goes in step and comes and goes with. The mix
+  knows how large its tree is and lays it into memory it is given, as words, in the original's layout to the byte.
+- `Says` has the three shapes game code can write, a lexeme, something weighed, two together, so an expression that subtracts, or
+  adds two weights, cannot be said. A weight is a number of nought or more (`Share::new`).
+- The expression's nodes stay game code's: it writes them out in some thirty of its functions. They are only read, one type for
+  all of them (`vostok/lexeme_build.rs`), at the converter's three entries, 0x397EC0, 0x399410 and 0x398030, which `set_target`
+  alone called. `set_target` is Rust too now (below) and calls `Target::of` and `Target::lay_out` itself: the three hooks went.
+- For the change of target and the restored tree the crate has a node laid with its intervals (`Room::lexeme`, 0x397C30 and
+  0x397D30) and the start of a record (`Begins::record`, 0x3B0F70). Those three native functions go with their last callers.
+- Patch 565: how a clip is cut into intervals (`Interval::of`), in place of the three functions game code and the restored tree ask.
+- Gone: the converter, the visitors of the binary tree (the simplifier, the weaver, the initializer), the library's sorts of their
+  types: 19 KB.
+- A lexeme's start is told with the marks and ends that are right where it starts (0x3B4800 for a lexeme that starts), and a mark of
+  the very moment whose list was not heard yet is the next event: `Events::first`, `starting`, and `told` in `next_in` and `after`.
+  The tick tells every list, so nothing changes for it.
+- Proof: the expressions are rows of the change of target's check (below); `check_lexeme_build_026g.py` has the intervals of a
+  clip: 20,000 rows, none differs, all 50 of the original's sums and branches that can be told are told.
+
+**A5b, a player is given another mix: how** (2026-12-29).
+
+- `animation::transition` has the rules: which lexemes of the tree that plays and of the target are the same, what becomes of
+  each (it stays, comes, goes, comes back), its weights and its speed in the new tree, where it starts, and which marks of this
+  moment were heard already. The note `docs/notes/animation-transition.md` has every function that went, the order of the steps
+  and the memory's layout.
+- One walk instead of two. The original has a comparer that decides whether anything changes and counts the bytes, and a builder
+  that decides everything again; where the two disagree the builder writes past what was counted. Ours writes into a `Room`: the
+  first is one that only counts, the second is the player's other block. The two cannot disagree, and the second ends with a
+  check that it came out as large as the first said.
+- The whole call is Rust: `set_target_and_tick` 0x391860 is the one entry left, with the player's hold of its trees, the two
+  blocks, what a listener hears of a lexeme that is ended, and compaction after the outermost dispatch, all through the types
+  that A2 has for a player (`Held`, `Dispatch`). A2's hooks `lexemes.tell`
+  0x3A0FE0 and `lexemes.ends` 0x3A1830 went: nothing native calls those two any more.
+- Proof: `check_lexeme_target_026g.py`, the original against the built exe on this CPU: 6,000 rows of one mix after another, a
+  first mix of any expression, mixes given by who listens, lexemes that come back, a group's new leader, marks right where a lexeme
+  goes on. No row differs in the 5,704 the original comes back from, and the built exe comes back from all. Of the original's
+  sums, products and branches of the change of target, the converter and what a change of target ends, turned one at a time, all
+  1,295 that can be told are told; 298 more are named in the check, each with its reason. Before the lanes were put together
+  the lane's own exe also made the original's bytes of all 3,868 pairs of trees that two recorded matches have one after another;
+  that run was not repeated on the tree with the new layout of clips.
+- One fault found by the rows and put right: a lexeme that begins to go while it goes by another's time has no speed of its
+  own in the original (0x3A3480); ours had kept it.
+
 **A6, a tree in a world: how** (2026-12-29).
 
 - What a world says of a player's clips stands once, in `crates/world-frame/src/animation.rs`: the parts of a tree with their
@@ -1112,6 +1158,16 @@ until its simulation passes the same replays.
 | 2026-12-29 | No layout by time, no three records to a line, no 16-bit values, no common clock of knots | The first two are a fifth and a fourteenth more bytes for 15 to 20 lines; the others change what a bullet hits |
 | 2026-12-29 | A question of one bone reads that bone's channels and not the whole clip | Read whole it took 60 in 100 instructions more than before, and it is asked for every head |
 | 2026-12-29 | The words that native code reads stay at their places in the head until that code is Rust | 16 places when the layout was made, 13 on the tree that holds every part (the scenes' node, a restored tree's links and one of the playback's are Rust there): they ask how long a clip is, for its marks or for both |
+| 2026-12-29 | An expression is read and never written. The original links its lists through the nodes and copies some of them into the expression's buffer; nobody reads either after `set_target` (0x2D9762, 0x292719) | mine |
+| 2026-12-29 | What the original leaves of a tree's memory as it was (the matrices of a new object, the movement of a new record, the bytes between fields) is nought, as in a cooked clip | mine |
+| 2026-12-29 | The converter's functors are asked where the player has them. The original copies three of them, with their managers, and lets them go | mine |
+| 2026-12-29 | A clip's number is asked once for each interval. The original asks for it to put the lexemes in order and again to lay them | mine |
+| 2026-12-29 | A clip is cut into intervals by one sum, the one its lexemes get. The original has another for one interval alone, for a jump and for a tree a world brought: where the two part by a last bit, the game that joined late has another tree than the others and is sent the world again. They give the same bits for all 52 clips of the game that are cut | mine |
+| 2026-12-29 | Game code's own small functions that write an expression (`animation_lexeme_init` 0x2969A0, the node from its parameters 0x394BB0, the copies 0x2966F0, 0x296830, 0x340E80, 0x340FB0, 0x2DEE00, the operators) stay native, as do the interpolators' own methods, which they call to copy a blend: each goes when its last caller is Rust (the rule of 2026-12-24) | mine |
+| 2026-12-29 | A change of target walks both trees once to count and once to write, by the same code, in place of the original's comparer and builder | mine |
+| 2026-12-29 | The trees keep the original's bytes, down to the order in which a change and its ends lie. It costs nothing, and a world saved by either build is the same | asked for by the integrator |
+| 2026-12-29 | A tree that would not fit a player's block (7000h bytes) stops the game with a report. The original writes on into the other block | mine |
+| 2026-12-30 | An entry that nothing native calls any more is no entry: its hook goes, and the rows of a check that called it go to the check of what calls it now (what a change of target ends, what is told of it, how two lexemes compare: from the playback's check to the change of target's) | mine |
 
 ## Open decisions
 
@@ -1227,11 +1283,25 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | A2 | A lexeme that plays backwards into its turn by less than 1/524,288 of what is left a round | As above. The original comes back after 80 ms or more of one search | Longer than a frame; no recorded speed is below nought (0 of 9,878) | patch 561 |
 | A2 | A change of weights that goes to joined weights | Ours takes the weight the change comes from for what it rests at. The original takes the address of the first joined weight for a weight (0x3B6ADD) | The builder never makes one where a lexeme has one weight, and no recorded lexeme has more or any joined weight (0 of 32,169) | patch 561 |
 | A2 | A change right among a lexeme's joined weights, in no other change | Ours puts what the change goes to in its place. The original also takes the lexeme's last weight away (0x3B0C7D finds the change in no slot and counts one less) | The builder puts a change only in a lexeme's own slot, or under another change | patch 561 |
-| A2 | A lexeme whose leader left the tree before it | The game stops with a report. The original goes on reading the leader's node and a record that is another's by then | The builder takes a group out whole | patch 561 |
+| A2 | A follower whose leader ended with its clip, while something else moves it, or beside another lexeme of the group without a driver | The game stops with a report when the record that stands in the leader's place is in an interval the leader has not. The original reads a length that is not there | No expression says a clip that ends its lexeme (playback 2): 0 of 32,169 recorded lexemes | patch 561 |
 | A2 | A change that was over before the tree's time | Both go back in time for it; ours looks for the next event before, the original after the change is taken out: an event 5 ms apart in one made-up row | The tick that passes a change's end takes it out | patch 561 |
 | A2 | The link of a lexeme that left (+38h), a record that is nobody's any more, the turn and the scale of a lexeme's gathered movement | Other bytes, or not written | Nobody reads them | patch 561 |
 | A2 | The log line of a tree that skips a long gap (0x3915F0) | Not written | A debug line | patch 561 |
 | A3 | The bytes of a cooked clip the original leaves as they were: behind a bone's name, a spare cubic, the end of a list's name | Nought | So a cooked clip is whole as bytes | patch 562 |
+| A5a | A weight of nought is said before another weight in a sum (`a * 0 + b * 0.5`) | Ours leaves out `a`. The original gives the nought to `b` too (0x3B02A0), leaves both out and reads a node that is not there (0x39A069) | Only sums of three, or inside another weight, meet it: with two, the other weighs 1. No recorded tree has it | patch 566 |
+| A5a | The same lexeme twice, and not last in the order | Ours has it once with both weights. The original leaves the second one in the list, and drops as many lexemes from the list's end (0x398CDA) | Its own fault: a part of the body would have no clip | patch 566 |
+| A5a | The same lexeme twice, without a weight or with weights that change in two ways | The game stops with a report. The original reads through 0 (0x398770, 0x3980E0) | Both stop: the original's fault is a crash | patch 566 |
+| A5a | One and the same node twice in an expression | As two lexemes that are the same. The original looks for it only among those of the first sum it has read, and else makes a ring of its list (0x3B0306) | It never comes back from that | patch 566 |
+| A5a | A lexeme weighs nothing and others come and go with it, and its blend or its group is nobody else's in the tree | They have its blends. The original takes the word behind its table of blends for one, or writes behind its list of groups (0x39A6D0, 0x398F67) | The original reads or writes what is not its list's; what comes of it depends on what stands there | patch 566 |
+| A5a | A lexeme in step with one that weighs nothing | The game stops with a report. The original reads through 0 (0x39A0DB) | Both stop: the original's fault is a crash | patch 566 |
+| A5a | The two matrices of a new object, a new record's movement (+0..+4Fh), the bytes between fields | Nought, where the original leaves what the memory held | Found by laying 825 trees into memory of CDh. `set_target` writes where each object stands right after the first tree is made (0x391290), the tick where it is moved to before it reads it, and a lexeme's start, the first thing that happens to it, its movement | patch 566 |
+| A5a | One interval of a clip alone (0x395100, 0x3952A0) | Its length may differ by a last bit for a clip that is not in the game | See the decision; now the same as for its lexeme | patch 565 |
+| A5 | A weight group of several lexemes that comes at once but goes over some time, taken out whole | Ours takes all of it out over that time. The original counts room for the first of them and writes all (0x39CCB6 asks the old leader's blend in, 0x3A32D8 the new one's blend out), over its own queue and objects | Recorded trees have such groups (623 of 7,802), none of them on its way out | patch 566 |
+| A5 | A target for a player whose every lexeme has ended | Everything in it comes. The original reads address 44h (0x39E395) | A game that met it would stop | patch 566 |
+| A5 | A lexeme of two weights or more, or of a joined one, that comes over some time | It comes from nought to all of them. The original takes their count for a blend and stops (0x3A46E9) | No recorded lexeme has two weights | patch 566 |
+| A5 | A lexeme that leads a time group and has fewer intervals than who led before | It starts anew. The original reads an interval that is not there (0x3A2967) | All lexemes in step with each other have as many (9,103 of 9,103 recorded groups) | patch 566 |
+| A5 | The size a tree says it has, when a target starts its time group's leader in another interval than the old one was in | What it takes. The original counts by the old one's interval (0x39C8D2) and writes by the new one's (0x3A2942), up to 3Ch bytes apart | Only a copy of the tree reads it, and it has 7Ch bytes to spare | patch 566 |
+| A5 | The log's line "oooops!" for a lexeme of two weights (0x3A3B43, 0x3A3F92, 0x3A54B3) | Not written | A debug line | patch 566 |
 | A6 | A tree the original writes so that no game can read it: more than three operands or 63 lexemes, an interval that is not its clip's, joined weights, a blend that is slow at both ends | The game stops with a report. The original writes too few bits, or calls what is not there | None of 3,901 recorded trees has any | patch 568 |
 | A6 | Two blends in a tree that a world does not tell apart (0.2 s and 0.3 s) | Written once, and read again as 0.3 s. The original writes an index the reader has no blend for | The game asks for at once, the jumps' two and 0.3 s only | patch 568 |
 | A6 | A lexeme whose start is still to come | Its start is not said. The original writes nought for what comes and goes on with what a reader takes for the next lexeme's | A world is saved after the tick that starts them | patch 568 |
