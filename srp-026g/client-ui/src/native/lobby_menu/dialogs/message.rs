@@ -2,6 +2,7 @@
 use super::super::ids::{MessageId, Silver};
 use super::super::wire::{Fields, flag, none, nonzero, one, text, uint};
 use crate::Value;
+use std::cmp::Ordering;
 use std::num::NonZeroU32;
 use ui_model::{Fault, Reply};
 
@@ -14,6 +15,51 @@ pub(crate) struct DailyBonus {
     pub completed: bool,
     /// What was played of each day.
     pub progress: Vec<u32>,
+}
+
+/// A day of the seven stands before, at or after the running one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum When {
+    Past,
+    Running,
+    Ahead,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Day {
+    pub when: When,
+    /// Of `VICTORIES`.
+    pub progress: u32,
+}
+
+impl Day {
+    /// That fill a day.
+    pub const VICTORIES: u32 = 3;
+
+    /// It has its tick.
+    pub fn is_done(self) -> bool {
+        match self.when {
+            When::Past => true,
+            When::Running => self.progress == Self::VICTORIES,
+            When::Ahead => false,
+        }
+    }
+}
+
+impl DailyBonus {
+    pub fn days(&self) -> impl Iterator<Item = Day> {
+        let when = |number: u32| match number.cmp(&self.day.get()) {
+            Ordering::Less => When::Past,
+            Ordering::Equal => When::Running,
+            Ordering::Greater => When::Ahead,
+        };
+        (1..)
+            .zip(&self.progress)
+            .map(move |(number, &progress)| Day {
+                when: when(number),
+                progress,
+            })
+    }
 }
 
 /// The server's word on a name typed.
@@ -39,8 +85,7 @@ impl NameCheck {
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) enum Message {
-    /// A text with OK. Without an id nobody waits for the OK, which is
-    /// told to the game all the same.
+    /// A text with OK. Without an id nobody waits for the OK.
     Tell {
         id: Option<MessageId>,
         text: String,
@@ -117,6 +162,21 @@ mod tests {
             Message::parse("handle_nickname_validation", &[true.into()]),
             Err(Fault::Argument)
         );
+    }
+
+    #[test]
+    fn a_day_is_done_when_it_is_past_or_has_its_victories() {
+        let done = |day: u32, progress: &[u32]| -> Vec<bool> {
+            let bonus = DailyBonus {
+                day: NonZeroU32::new(day).unwrap(),
+                completed: false,
+                progress: progress.to_vec(),
+            };
+            bonus.days().map(Day::is_done).collect()
+        };
+        assert_eq!(done(2, &[1, 2, 0]), [true, false, false]);
+        assert_eq!(done(3, &[3, 3, 3]), [true, true, true]);
+        assert_eq!(done(1, &[3, 3]), [true, false]);
     }
 
     /// 0x229540. The item beside the days is no longer given.
