@@ -35,15 +35,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 1f | Physics, contents of the world | **built** in #5104. Patch 476 owns membership, motion and sensor overlaps. The map overlay uses the same world. |
 | 1g | Physics, shapes, bodies and their lifetime | **built** in #5104. Patch 477 keeps the engine’s aligned deallocation. The combined build traps 398,870 bytes across 850 retired functions. |
 | 1h | Physics, walker lifetime and saved state | **built** in #5104. Patch 478 keeps the 67-byte record and the collision group the game reads when spotting. Cross-load, re-save, cursor and hit-object checks pass. |
-| 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
-| 3 | Networking and rollback | open, first part on an old branch |
-| 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
-| 5 | First person: weapon in hands, camera, sounds, particles | open |
-| 6 | Renderer on wgpu | open, shaders recovered on `feat/shader-sources` |
-| 7 | The rest: resources, sound engine, window, input, start-up. **The old executable goes: only Rust source** | open |
-| 8 | Browser build | open |
-
-| A1 | Animation: the pose the clips make, and where they bring their object | **written**, not run (patch 560) |
+| A1 | Animation: the pose the clips make, and where they bring their object | **built**, not played (patch 560): the original's bits for all a bullet hits over 10,000 rows, all 189 changes of the original that can be told are told; the picture within 1e-5 |
 | A2 | Animation: what plays goes on in time: a tree's lexemes with their speeds, weights and events, who hears of them, and the player that owns the tree | **built**, not played (patch 561): the original's bits wherever the original comes back (15,000 rows, all 701 changes of the original that can be told are told; 78 more are the change of target's check's), see "A2: how" |
 | A3 | Animation: a clip is cooked from its splines | **built**, not played (patch 562) |
 | A4 | Animation, an option that is off: less of a far player's pose is worked out, by three levels | **built**, not played (patch 563, `SKHID_DISTANT_POSES=1`, `2` or `3`) |
@@ -52,6 +44,14 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | A7 | Animation: what is done to the bones after the pose: the hands on the gun, the fingers around it. The game's legs go | **built**, not played (patches 570 to 572) |
 | A8 | Animation: how skeletons, clips and tracks come into memory | **built**, not played (patches 573, 575, more of 562); patch 574 leaves out two cooks nobody asks |
 | A9 | Animation: scenes of clips, which windmills, fans and strips of cloth on maps play | **built**, not played (patches 576, 577) |
+| 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
+| 3 | Networking and rollback | open, first part on an old branch |
+| 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
+| 5 | First person: weapon in hands, camera, sounds, particles | open |
+| 6 | Renderer on wgpu | open, shaders recovered on `feat/shader-sources` |
+| 7 | The rest: resources, sound engine, window, input, start-up. **The old executable goes: only Rust source** | open |
+| 8 | Browser build | open |
+
 Rows 3, 4 and 6 do not wait for 1 and 2. Rows 1 and 2 go in order.
 
 ## The rules
@@ -417,9 +417,8 @@ In this order, because each uses the ones before:
   This was found, not planned (2026-12-30): the walk had stayed native and called the lexemes' and the changes' own methods
   through their tables, and those went with their last native maker when the change of target became Rust. In the exe of
   the tree with every part the walk ran into code that is gone (not played: the rows below show it); no check ran the
-  path, since the posture's check stands in for the walk. The same day's second find on that path is older: the dumper for the leg is made by our own code since the
-  posture's part (2f), and its one method was listed as gone from then on, on every branch above it. Tables our own code
-  makes objects with are named in `gone_026g.py` now (`HANDED`). The playback's check looks at one tree in ten between its
+  path. Tables our own code makes objects with are named in `gone_026g.py` (`HANDED`), since what gets to the code that
+  is gone is worked out from the game's own code alone. The playback's check looks at one tree in ten between its
   ticks, with a dumper that writes down all it is told and with the game's own two; on the exe before the fix 131 of 136
   such rows stop in code that is gone.
 - What closing it needed was rows the game makes and the check had not: the two or three blends every tree is built with; changes
@@ -712,15 +711,15 @@ the tree that holds every part (`check_poses_026g.py` and `check_pose_rates_026g
 
 Not timed on a quiet machine, and not seen in a game.
 
-**What of the animation is still the game's** (2026-12-30, on the tree that holds every part). Of the 171,584 bytes of code
-between 0x38DCF0 and 0x3B7B30, 158,612 are gone; 178 functions (32,512 bytes) still run, by `gone_026g.py`:
+**What of the animation is still the game's** (2026-12-30, on main with the animation). Of the 171,584 bytes of code between
+0x38DCF0 and 0x3B7B30, 157,661 are gone; 104 functions (12,640 bytes) still run whole, by `gone_026g.py`:
 
 - What game code itself writes an expression with: the node of a lexeme from its parameters (0x394BB0, seven callers in
   weapons and the player's states), the copies and operators of weights, the blends' own methods (0x395360 to 0x395460,
   0x396010 to 0x396100), which those call to copy a blend, and two visitors of an expression whose table game code names
   (0x395E00, 0x398F80). They go with the game code that says what is to play (stage 2).
-- Four thin entries of the player that a map's object and the player call (0x391960, 0x3919A0, 0x391AF0, 0x395480): each
-  only finds the tree and asks what is Rust already.
+- Of the player: how its resolvers are set (0x395480), its end (0x390E90), and the call of a clip's resolver (0x395D70),
+  all of them copies and ends of the game's functors. Its entries to its tree are Rust.
 - What asks the resource manager for a skeleton's, a clip's and a scene's files (0x3AA030 to 0x3AAB00, 0x3ABF40, 0x3AC210,
   0x3AD250): names, memory and answers passed on. They belong to the resources part.
 - The legs' solver's parameters, a scene's constructor that ours calls, and library code of the above.
