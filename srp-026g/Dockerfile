@@ -10,6 +10,14 @@ FROM rust:1-slim-bookworm AS build
 RUN apt-get update \
  && apt-get install -y --no-install-recommends pkg-config libssl-dev build-essential \
  && rm -rf /var/lib/apt/lists/*
+# The compiler is the pinned nightly of rust-toolchain.toml, the one the exe and the dev shell build with: the crates the
+# server shares with the exe (engine-math) may use what only it takes. The file lies in no folder above /src, so that only
+# this line reads it and cargo asks for none of its components.
+COPY rust-toolchain.toml /opt/toolchain/rust-toolchain.toml
+RUN channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' /opt/toolchain/rust-toolchain.toml) \
+ && test -n "$channel" \
+ && rustup toolchain install "$channel" --profile minimal \
+ && rustup default "$channel"
 WORKDIR /src
 COPY Cargo.toml Cargo.lock flake.nix flake.lock ./
 COPY crates crates
