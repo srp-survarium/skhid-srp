@@ -29,6 +29,7 @@ mod series;
 mod shade;
 mod shadows;
 mod sheets;
+mod shortened;
 mod siblings;
 mod stamps;
 mod turn;

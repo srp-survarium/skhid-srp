@@ -30,7 +30,7 @@ macro_rules! unwritten {
 }
 
 unwritten! {
-    TabList "HC7" in TabList;
+    // And the row under the pointer, which is lit.
     RowMenu "HC8" in TabList;
     Speakers "HC8" in Speakers;
     Chat "HC9" in Chat;
