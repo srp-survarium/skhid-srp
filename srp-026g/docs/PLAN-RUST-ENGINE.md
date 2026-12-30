@@ -670,7 +670,28 @@ In this order, because each uses the ones before:
 - Proof: `check_player_life_026g.py` (born, moved about, killed, saved, loaded into another player and taken out; all of the
   original's 94 changed branches are noticed) and `check_player_events_026g.py` (53 of 54).
 
-PLACEHOLDER_2Q_HOW
+**2q, a match's world: how** (2026-12-25; this section written from the code when the parts were put on main, 2026-12-30).
+
+- One rule in `crates/game-core`, `step`: where a world that is at one time and goes on to another stops next. It stops at the
+  end of the step it is in, and on the way at each time at which what a player does changes (`Steps::next_stop`). With it
+  `Places`, who is in the world, a bit each.
+- Two patch modules hold an order, and nothing else. `world_step` (522): at a stop where something changes, who comes and who
+  leaves; then the world passes to the stop, its seven tick lists in their order (`vostok/ticks.rs`); at a step's end what it
+  is then is kept in a state. `world_state` (523): the parts of a world in the game's order, into a state and out of it: the
+  players, the bullets, the statistics and the rules, the things of the map, the effects.
+- Who was in the world when is a list of its own (`vostok/presence.rs`): a world of the past is loaded with those who were in
+  it then, and they come and go by it as it is loaded.
+- In place of patch 295 (the count of loads, first at a load's start) and of the hooks patches 109 and 210 had at a load's
+  start and end: they are lines of `on_load`.
+- What main had hung on these functions since is called from here (2026-12-30): patch 425 where a place leaves and where one
+  comes, patch 494 before each step and after the last of a move.
+- What hangs on the tick's length (rule 7): this is where the tick is. A step's length is one constant handed to `Steps`
+  (`Tick::MS`, 50 ms); when the first one ends the world says.
+- Still the game's: which state a move goes back to and to which time (`move` 0x2D2E40), the states' memory, the inputs'
+  events, the nodes of the tick lists and what the game's own things do when they are called, the effects' player.
+- Proof: `check_world_026g.py`. A match in which some come and leave at any time goes on to a time and keeps what it is at
+  each step's end; an input may come late; the world becomes one of the states it kept and goes on from there. Who plays,
+  the rules, the things of the map and what goes by the world's time are stand-ins that say what they are asked.
 
 **A1, the pose the clips make: how** (2026-12-25).
 

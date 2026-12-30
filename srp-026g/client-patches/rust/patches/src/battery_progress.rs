@@ -146,7 +146,7 @@ mod tests {
     }
 
     fn cell(place: u8, kit: u8) -> Cell {
-        Cell::of(place, kit).unwrap()
+        Cell::new(place, kit).unwrap()
     }
 
     /// Ticks of one carrier over the distances (to team 0's container, to
@@ -171,7 +171,7 @@ mod tests {
 
     /// Places 0..10 are team 0's, 10..20 team 1's.
     fn team_of(cell: Cell) -> Option<Team> {
-        let zero = (0..10).flat_map(|place| (0..3).map(move |kit| Cell::of(place, kit))).any(|of| of == Some(cell));
+        let zero = (0..10).flat_map(|place| (0..3).map(move |kit| Cell::new(place, kit))).any(|of| of == Some(cell));
         Some(if zero { Team::Zero } else { Team::One })
     }
 

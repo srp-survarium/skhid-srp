@@ -284,17 +284,17 @@ mod tests {
     #[test]
     fn this_games_history_continues_the_timeline_and_other_loads_start_one() {
         let g = Generation::FIRST;
-        assert_eq!(g.next(Some(LoadKind::Frame)), Generation { load: 1, timeline: 0 });
-        assert_eq!(g.next(Some(LoadKind::Rollback)), Generation { load: 1, timeline: 0 });
-        assert_eq!(g.next(Some(LoadKind::Server)), Generation { load: 1, timeline: 1 });
-        assert_eq!(g.next(Some(LoadKind::History)), Generation { load: 1, timeline: 0 });
-        assert_eq!(g.next(None), Generation { load: 1, timeline: 1 });
+        assert_eq!(g.next(LoadKind::Frame), Generation { load: 1, timeline: 0 });
+        assert_eq!(g.next(LoadKind::Rollback), Generation { load: 1, timeline: 0 });
+        assert_eq!(g.next(LoadKind::Server), Generation { load: 1, timeline: 1 });
+        assert_eq!(g.next(LoadKind::History), Generation { load: 1, timeline: 0 });
+        assert_eq!(g.next(LoadKind::parse(0x1234)), Generation { load: 1, timeline: 1 });
     }
 
     #[test]
     fn a_record_no_load_confirmed_is_gone() {
         let before = Generation::FIRST;
-        let after = before.next(Some(LoadKind::Rollback));
+        let after = before.next(LoadKind::Rollback);
         let a = key(0, 50);
         let written = Some(Record { written: before, key: a, value: 1u8 });
         assert_eq!(Record::of(written, a, before), Some(1));
