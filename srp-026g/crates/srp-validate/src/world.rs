@@ -62,6 +62,7 @@ pub use rules::{
     Timelimit,
     rules,
 };
+pub use rules::{ArmsRace, FreeBatteryFields, ResearchUnitFields, write_artefact_hunt, write_team_respawn};
 pub use statistics::{
     BatteryStatus, ByPlace, Counted, EVENTS, Events, LastTaker, OwnerTeam, PlayerStatistics, Statistics, Tail,
     Winner, statistics,

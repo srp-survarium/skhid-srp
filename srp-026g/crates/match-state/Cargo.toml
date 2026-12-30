@@ -14,6 +14,10 @@ engine-math = { path = "../engine-math" }
 # writers beside them.
 srp-validate = { workspace = true }
 world-frame = { workspace = true }
+# The rules that are kept by crates of their own: a world's rules hold their state as it is.
+artefact-hunt-rule = { workspace = true }
+catch-battery-rule = { workspace = true }
+range-desk = { path = "../range-desk" }
 
 [dev-dependencies]
 # The corpus test reads recordings and builds each match's context as the server does.
