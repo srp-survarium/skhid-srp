@@ -5,7 +5,9 @@
  * A freestanding 32-bit Linux program, linked above the game's addresses. It maps the exe's sections where the game
  * has them, and the job's data; each case's frame is copied to its place, the function is called with the engine
  * threads' x87 and SSE modes, and the frame and the registers after the call are written out. With `repeats`, it
- * writes instead the cycles of the fastest of that many passes over all cases. */
+ * writes instead the cycles of the fastest of that many passes over all cases. With `limit`, a case that takes more
+ * than that many microseconds of the processor's stops the run as a fault does (signal 26): the original has inputs it
+ * never comes back from. */
 typedef unsigned int u32;
 typedef unsigned char u8;
 
@@ -14,6 +16,7 @@ struct job {
     u32 data, data_size;   /* mapped once; its bytes follow this header */
     u32 frame, frame_size; /* inside the data: the bytes of each case, after the data's */
     u32 count, repeats;
+    u32 limit; /* microseconds of the processor's for one case, 0 for as long as it takes */
 };
 /* what a call left: EAX, EBX, ESI, EDI, EBP, the arguments' bytes it popped, the x87's control word, top and tags,
  * the MXCSR's modes */
@@ -84,7 +87,7 @@ __attribute__((force_align_arg_pointer)) static void crashed(int signal, u32 *in
 }
 static void watch(void) {
     u32 action[5] = {(u32)crashed, 4 | 0x40000000, 0, 0, 0};
-    for (int n = 0; n < 5; n++) sys(174, (u32[]){4, 5, 7, 8, 11}[n], (u32)action, 0, 8, 0, 0);
+    for (int n = 0; n < 6; n++) sys(174, (u32[]){4, 5, 7, 8, 11, 26}[n], (u32)action, 0, 8, 0, 0);
 }
 
 u32 g_esp, g_entry, g_ecx, g_mxcsr, g_fpcw, h_esp, h_mxcsr, env[7];
@@ -166,7 +169,10 @@ static void work(const char *exe, const char *job, const char *own, const char *
         /* what earlier code left on the stack below, other bytes for each case */
         u32 word = 0x9E3779B9u * (n + 1);
         for (u32 *p = stack_top - GARBAGE / 4; p < stack_top; p++) *p = word = word * 1664525 + 1013904223;
+        /* the virtual timer (setitimer 104, ITIMER_VIRTUAL 1): this process's own time, whatever else the machine does */
+        if (j.limit) sys(104, 1, (u32)(u32[]){0, 0, j.limit / 1000000, j.limit % 1000000}, 0, 0, 0, 0);
         call(&j);
+        if (j.limit) sys(104, 1, (u32)(u32[]){0, 0, 0, 0}, 0, 0, 0, 0);
         g_left.popped -= (u32)(stack_top - j.argc);
         g_left.x87 = (env[0] & 0xFFFF) << 16 | (env[1] & 0x3800);
         g_left.tags = env[2] & 0xFFFF;

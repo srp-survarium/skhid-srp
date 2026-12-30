@@ -79,6 +79,8 @@ PARTLY_CALLED = {
     0xA1BFB8: (4, 8, 0xC, 0x10, 0x14, 0x18, 0x20, 0x28), 0xA042AC: (0xAC, 0xB0, 0xB8),
     # what a hit and a gun tell a player of themselves (player_events.rs)
     0x9FB35C: (0x40,), 0x9FB3CC: (4,), 0xA10B18: (4,),
+    # a target of a scene, which ends with it: it is only asked what it plays (animation_scene.rs)
+    0xA24FFC: (0,),
 }
 CALLED = {
     0x74280: "btSphereShape::getMargin", 0x74190: "btConvexInternalShape::getMargin",
@@ -93,6 +95,7 @@ CONVENTIONS = {
 
 #: parts of a tick that has them in Rust, where the game's own gets to them no more: a check still calls each for itself
 PROVED_ALONE = {
+    0x3A19F0: "animation playback on a tree without a player", 0x3A1BF0: "forget an object in a tree",
     0x7F5C0: "where a controller stands", 0x2DC010: "how far a second's steps go", 0x2DBCD0: "what the last hits do",
     0x2FB980: "a tick of how a player stands and moves", 0x2E5040: "a tick of a body", 0x329790: "a tick of a player's stamina",
     0x329B20: "what a player's burden costs them",
@@ -192,8 +195,8 @@ class Reach:
             if value is not None and self.image.in_text(at) and not self.image.in_text(value):
                 self.mentions[value].append(at)
         self.relocated = set(self.image.relocated)
-        #: the tables our own code hands on
-        self.handed = {va for name, va in constants() if name.endswith("functor")}
+        #: the tables our own code hands on: of functors, and of the targets of a scene
+        self.handed = {va for name, va in constants() if name.endswith("functor") or name == "scene_target"}
         self.live = self._reach()
 
     def _decoded(self, start, end):

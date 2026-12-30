@@ -213,13 +213,6 @@ for _view, _kind in (("RuleQuery", "RuleQuery"), ("TickRule", "HuntRule"), ("Ctb
         "binding": f"let {{n}} = unsafe {{{{ {_view}::from_raw(&thread, {{a}}) }}}};",
         "orig_type": f"&{_view}", "orig_raw": "{n}.raw()", "pass": "&{n}", "null": "{a}",
     }
-# Patch 161's refill of a weapon's finger corrector (vostok::attachments).
-TYPES["FingerCorrector"] = {
-    "raw": "Option<FingersCorrector>", "fallible": True,
-    "build": "FingerCorrector::from_raw(&thread, {a})",
-    "orig_type": "&mut FingerCorrector", "orig_raw": "Some({n}.raw())",
-    "pass": "&mut {n}", "null": "{a}",
-}
 # A gun's state which its user's clips tell something (vostok::gun_states), and an animation's event.
 # And of how a player stands and moves (vostok::posture): the moves, a death, and a part of a jump. And what is done with a
 # battery (vostok::battery).
@@ -270,6 +263,13 @@ TYPES["ModelList"] = {
     "raw": "Option<SurfaceList>", "fallible": True,
     "build": "ModelList::from_raw(&thread, {a})",
     "orig_type": "&mut ModelList", "orig_raw": "Some({n}.raw())",
+    "pass": "&mut {n}", "null": "{a}",
+}
+# Patch 561's compaction of an animation player's subscriptions (vostok::lexemes::channels).
+TYPES["ListenedPlayer"] = {
+    "raw": "Option<EventChannels>", "fallible": True,
+    "build": "ListenedPlayer::from_raw(&thread, {a})",
+    "orig_type": "&mut ListenedPlayer", "orig_raw": "Some({n}.raw())",
     "pass": "&mut {n}", "null": "{a}",
 }
 # Patch 470's closest points (vostok::closest_points): the detector, its input, what it reports to; and patches 471's

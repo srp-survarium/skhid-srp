@@ -14,6 +14,7 @@ use super::cell::GameCell;
 use super::context::{Context, Reg};
 use super::hook::Thread;
 use super::log::{Piece, line};
+use super::pose::PinnedClip;
 use super::ui::c_string;
 use crate::raw;
 
@@ -21,64 +22,49 @@ use crate::raw;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Actor(u32);
 
-/// A clip by the motion in it: the length and a 64-bit hash of its curves, the part of its bytes
-/// that is the motion (a key; the clip may be gone when it is compared). The same motion is in
-/// several files: a weapon's own folder holds a copy of the AK family's clip
-/// (`weapons/ppsh/.../idle_wpn_loby_6` and `weapons/ak/.../idle_wpn_loby_6`), and one list names
-/// a clip twice under two spellings (`idle_wpn_lobby_5`, `idle_wpn_loby_5`). The copies' curves
-/// are the same bytes; the rest of the file is not: half of each bone record is what the exporter
-/// left there, and the events (the hands' correctors and IK, by time) are each weapon's own.
+/// A clip by the motion in it: the length and a 64-bit hash of its channels (a key; the clip may be
+/// gone when it is compared). The same motion is in several files: a weapon's own folder holds a
+/// copy of the AK family's clip (`weapons/ppsh/.../idle_wpn_loby_6` and
+/// `weapons/ak/.../idle_wpn_loby_6`), and one list names a clip twice under two spellings
+/// (`idle_wpn_lobby_5`, `idle_wpn_loby_5`). The copies' channels are the same bytes; the rest of the
+/// file is not: half of each bone record is what the exporter left there, and the events (the hands'
+/// correctors and IK, by time) are each weapon's own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Clip {
-    /// Its curves' length in bytes and their hash.
-    Curves { bytes: u32, hash: u64 },
-    /// Its bytes are not a clip's (none is known): the resource itself, by its address.
-    File(u32),
+pub struct Clip {
+    bytes: usize,
+    hash: u64,
 }
 
 impl Clip {
-    /// The clip of `file`, the bytes of the resource at `address`.
-    fn of(file: &[u8], address: u32) -> Self {
-        match curves(file) {
-            Some(curves) => Clip::Curves { bytes: curves.len() as u32, hash: hash(curves) },
-            None => Clip::File(address),
-        }
+    fn of(motion: &[u8]) -> Self {
+        Self { bytes: motion.len(), hash: hash(motion) }
     }
 
-    /// Whether `file`, the bytes of the resource at `address`, is this clip: its curves are
-    /// hashed only when they are as long.
-    fn is(&self, file: &[u8], address: u32) -> bool {
-        match (*self, curves(file)) {
-            (Clip::Curves { bytes, hash: own }, Some(curves)) => curves.len() as u32 == bytes && hash(curves) == own,
-            (Clip::File(own), None) => own == address,
-            _ => false,
-        }
+    /// Whether a clip with this motion is this clip: the motion is hashed only when it is as long.
+    fn is(self, motion: &[u8]) -> bool {
+        motion.len() == self.bytes && Self::of(motion) == self
+    }
+
+    /// The clip of a resource, which is pinned while it is read.
+    ///
+    /// # Safety
+    /// `resource` is a live clip, on the game's thread.
+    unsafe fn read(resource: raw::ManagedResource) -> Self {
+        // SAFETY: the caller's.
+        Self::of(unsafe { PinnedClip::from_clip(resource) }.clip().motion())
+    }
+
+    /// Whether a resource is this clip.
+    ///
+    /// # Safety
+    /// As [`Self::read`].
+    unsafe fn is_of(self, resource: raw::ManagedResource) -> bool {
+        // SAFETY: the caller's.
+        self.is(unsafe { PinnedClip::from_clip(resource) }.clip().motion())
     }
 }
 
 const NAME_LIMIT: usize = 200;
-
-/// The curves of a clip file (`.b-spline`, as the engine's cubic_spline_skeleton_animation takes
-/// it and `resources-db`'s `clips.rs` reads it): `u16` bones, `u8` events, a byte; a record of
-/// 48h bytes a bone and one of 10h an event; then nine channels a bone, each a `u32` count and
-/// that many keys of eight bytes (a knot and a value). What follows them is the events' own
-/// data. None when `file` does not hold all of that.
-fn curves(file: &[u8]) -> Option<&[u8]> {
-    const BONE_RECORD: usize = 0x48;
-    const EVENT_RECORD: usize = 0x10;
-    const CHANNELS: usize = 9;
-    const KEY: usize = 8;
-    let bones = usize::from(u16::from_le_bytes([*file.first()?, *file.get(1)?]));
-    let events = usize::from(*file.get(2)?);
-    let start = 4 + bones * BONE_RECORD + events * EVENT_RECORD;
-    let mut end = start;
-    for _ in 0..bones * CHANNELS {
-        let count = file.get(end..end.checked_add(4)?)?;
-        let keys = u32::from_le_bytes([count[0], count[1], count[2], count[3]]) as usize;
-        end = keys.checked_mul(KEY)?.checked_add(end + 4)?;
-    }
-    file.get(start..end)
-}
 
 /// FNV-1a's 64-bit hash over `bytes`, eight at a time.
 fn hash(bytes: &[u8]) -> u64 {
@@ -92,27 +78,6 @@ fn hash(bytes: &[u8]) -> u64 {
         .map(|word| u64::from_le_bytes(*word))
         .chain(core::iter::once(tail))
         .fold(OFFSET, |hash, word| (hash ^ word).wrapping_mul(PRIME))
-}
-
-/// What `read` makes of `resource`'s bytes and its address.
-///
-/// # Safety
-/// `resource` is a live managed resource, on the game's thread.
-unsafe fn read<R>(resource: raw::ManagedResource, read: impl FnOnce(&[u8], u32) -> R) -> R {
-    // SAFETY: the caller's. The resource is pinned while its bytes are read, the game's own way
-    // to read one (0x395070): the pinned pointer takes a reference, taken here first, and gives
-    // it back; the bytes stay where they are while it is pinned, and `read` keeps none.
-    unsafe {
-        AtomicU32::from_ptr(resource.references()).fetch_add(1, Ordering::AcqRel);
-        let mut pinned = raw::PinnedResourceStorage::zeroed();
-        let pinned = pinned.handle();
-        raw::engine_pin_resource(Some(pinned), Some(resource));
-        let (from, count) = (pinned.bytes(), *pinned.count());
-        let file = if from.is_null() { &[][..] } else { core::slice::from_raw_parts(from.cast_const(), count as usize) };
-        let made = read(file, resource.address());
-        raw::engine_unpin_resource(Some(pinned));
-        made
-    }
 }
 
 /// `resource`'s name in the patches' log, after `what`.
@@ -310,7 +275,8 @@ unsafe fn playing(thread: &Thread, player: raw::Player) -> Option<(Phase, raw::M
                 return None;
             }
             let length = *state.node()?.intervals()?.at(interval as usize).length();
-            let phase = Phase { clip: read(resource, Clip::of), interval, seconds: *state.seconds(), hands: hands_of(player) };
+            let phase =
+                Phase { clip: Clip::read(resource), interval, seconds: *state.seconds(), hands: hands_of(player) };
             phase.goes_on(length).then_some((phase, resource))
         })
     }
@@ -427,7 +393,7 @@ pub fn pick(ctx: &mut Context<'_>, actor: Actor, phase: &Phase, log: bool) -> Op
                 }
             }
         }
-        let own = (0..count).find(|&at| clips.at(at).clip().is_some_and(|resource| read(resource, |file, address| phase.clip.is(file, address))));
+        let own = (0..count).find(|&at| clips.at(at).clip().is_some_and(|resource| phase.clip.is_of(resource)));
         if log && let Some(resource) = own.and_then(|at| clips.at(at).clip()) {
             say("the same clip in the new weapon's list ", resource);
         }
@@ -471,7 +437,7 @@ pub fn start(ctx: &Context<'_>, actor: Actor, phase: &Phase, carried: Carried, l
         let started = match parameters.intervals() {
             Some(intervals) if phase.interval < *parameters.count() => {
                 let interval = intervals.at(phase.interval as usize);
-                let same = interval.clip().is_some_and(|resource| read(resource, |file, address| phase.clip.is(file, address)));
+                let same = interval.clip().is_some_and(|resource| phase.clip.is_of(resource));
                 same && phase.goes_on(*interval.length())
             }
             _ => false,
@@ -610,7 +576,7 @@ pub fn say_playing(ctx: &Context<'_>) {
 
 #[cfg(test)]
 pub fn test_phase(clip: u32, interval: u32, seconds: f32) -> Phase {
-    Phase { clip: Clip::File(clip), interval, seconds, hands: None }
+    Phase { clip: Clip { bytes: clip as usize, hash: 0 }, interval, seconds, hands: None }
 }
 
 #[cfg(test)]
@@ -622,63 +588,12 @@ pub fn test_actor(address: u32) -> Actor {
 mod tests {
     use super::*;
 
-    /// A clip file of `bones` bones and `events` events: `records` fills its bone and event
-    /// records, every channel holds `keys` keys of `key`, and `tail` follows the curves.
-    fn file(bones: u16, events: u8, records: u8, keys: u32, key: u8, tail: &[u8]) -> Vec<u8> {
-        let mut file = bones.to_le_bytes().to_vec();
-        file.extend([events, 0]);
-        file.extend(std::iter::repeat_n(records, usize::from(bones) * 0x48 + usize::from(events) * 0x10));
-        for _ in 0..u32::from(bones) * 9 {
-            file.extend(keys.to_le_bytes());
-            file.extend(std::iter::repeat_n(key, keys as usize * 8));
-        }
-        file.extend(tail);
-        file
-    }
-
     #[test]
-    fn the_curves_are_the_channels_between_the_records_and_the_events_data() {
-        let clip = file(2, 3, 0xAA, 5, 7, b"left_hand_ik");
-        let start = 4 + 2 * 0x48 + 3 * 0x10;
-        assert_eq!(curves(&clip), Some(&clip[start..clip.len() - 12]));
-        assert_eq!(curves(&clip).map(<[u8]>::len), Some(2 * 9 * (4 + 5 * 8)));
-        // no bone: no curve; a file cut inside a channel, its header or its count: no clip
-        assert_eq!(curves(&file(0, 1, 0, 0, 0, b"x")), Some(&[][..]));
-        assert_eq!(curves(&clip[..clip.len() - 13]), None);
-        assert_eq!(curves(&clip[..start + 2]), None);
-        assert_eq!(curves(&clip[..3]), None);
-        assert_eq!(curves(&[]), None);
-        // a count no file holds
-        let mut huge = clip.clone();
-        huge[start..start + 4].copy_from_slice(&u32::MAX.to_le_bytes());
-        assert_eq!(curves(&huge), None);
-    }
-
-    #[test]
-    fn a_copy_with_other_records_and_events_is_the_same_clip_and_other_curves_are_not() {
-        let ak = file(2, 4, 0x11, 5, 7, b"left_hand_ik\x001");
-        let ppsh = file(2, 4, 0x03, 5, 7, b"right_hand_corrector");
-        let clip = Clip::of(&ak, 0x1000);
-        assert_eq!(clip, Clip::of(&ppsh, 0x2000));
-        assert!(clip.is(&ppsh, 0x2000));
-        // one key's value another: another clip, of the same length
-        let mut other = ak.clone();
-        let last_key = ak.len() - 18;
-        other[last_key] ^= 1;
-        assert!(!clip.is(&other, 0x1000));
-        assert_ne!(clip, Clip::of(&other, 0x1000));
-        // more keys: another clip, told by the length alone
-        assert!(!clip.is(&file(2, 4, 0x11, 6, 7, b""), 0x1000));
-    }
-
-    #[test]
-    fn bytes_that_are_no_clip_are_their_own_resource_alone() {
-        let clip = Clip::of(b"no", 0x1000);
-        assert_eq!(clip, Clip::File(0x1000));
-        assert!(clip.is(b"no", 0x1000));
-        assert!(!clip.is(b"no", 0x2000));
-        assert!(!clip.is(&file(1, 0, 0, 1, 0, b""), 0x1000));
-        assert!(!Clip::of(&file(1, 0, 0, 1, 0, b""), 0x1000).is(b"no", 0x1000));
+    fn a_clip_is_its_motion() {
+        let clip = Clip::of(b"nine channels a bone");
+        assert!(clip.is(b"nine channels a bone"));
+        assert!(!clip.is(b"nine channels a boat"));
+        assert!(!clip.is(b"nine channels a bone "));
     }
 
     #[test]

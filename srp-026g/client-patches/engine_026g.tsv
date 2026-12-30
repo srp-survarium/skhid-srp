@@ -356,7 +356,6 @@ engine_grenade_throw	survarium::grenade_core+0x18	ECX:grenade_core ESP+4:transfo
 engine_select_profile	0x1f8070	EDI:world ESP+4:value	void engine_select_profile(struct game_world *world, unsigned int value)	thunk	
 engine_player_hit	0x2d9ae0	ECX:receiver ESP+4:time ESP+8:attacker ESP+12:bodypart ESP+16:kind ESP+20:damage ESP+24:piercing ESP+28:initiator ESP+32:item	void engine_player_hit(struct hit_receiver *receiver, unsigned int time, const struct bullet_owner *attacker, const struct hit_part *bodypart, unsigned int kind, float damage, float piercing, const void *initiator, struct item *item)	thiscall	
 engine_release_particle	0x0e0210	ECX:instance EAX:count	void engine_release_particle(struct particle_system_instance *instance, unsigned int *count)	thunk	
-engine_fingers_set_weapon_model	0x390620	ESP+4:corrector ESP+8:instance ESP+12:view	void engine_fingers_set_weapon_model(struct fingers_corrector *corrector, unsigned int instance, unsigned int first_view)	stdcall	corrector: FingerCorrector, instance: u32, first_view: u32 ->
 engine_pin_resource	0x3dd990	EAX:pinned ESP+4:resource	void engine_pin_resource(struct pinned_resource *pinned, struct managed_resource *resource)	thunk	
 engine_unpin_resource	0x3c1020	ECX:pinned	void engine_unpin_resource(struct pinned_resource *pinned)	thunk	
 engine_set_constant_float4	0x1a8900	ECX:value ESP+4:receiver ESP+8:name	void engine_set_constant_float4(const float *value, struct effect_compiler *compiler, const char *name)	thiscall	
@@ -500,8 +499,8 @@ engine_dxgi_device_get_adapter	IDXGIDevice+0x1c	-	unsigned int engine_dxgi_devic
 engine_adapter3_query_video_memory_info	IDXGIAdapter3+0x38	-	unsigned int engine_adapter3_query_video_memory_info(void *adapter, unsigned int node, unsigned int group, void *info)	com	
 engine_dxgi_release	IUnknown+0x8	-	unsigned int engine_dxgi_release(void *object)	com	
 engine_dxgi_get_parent	IDXGIObject+0x18	-	unsigned int engine_dxgi_get_parent(struct swap_chain *object, const void *iid, void **parent)	com	
-engine_item_weight_driver	survarium::item+0x8c	ECX:item ESP+4:out ESP+8:index	unsigned int *engine_item_weight_driver(struct item *item, unsigned int *out, unsigned int index)	virtual	
-engine_item_time_driver	survarium::item+0x90	ECX:item ESP+4:out ESP+8:index	unsigned int *engine_item_time_driver(struct item *item, unsigned int *out, unsigned int index)	virtual	
+engine_item_time_driver	survarium::item+0x8c	ECX:item ESP+4:out ESP+8:index	unsigned int *engine_item_time_driver(struct item *item, unsigned int *out, unsigned int index)	virtual
+engine_item_weight_driver	survarium::item+0x90	ECX:item ESP+4:out ESP+8:index	unsigned int *engine_item_weight_driver(struct item *item, unsigned int *out, unsigned int index)	virtual
 engine_player_remove_models	0x1f24c0	ECX:player	void engine_player_remove_models(struct player *player)	thiscall	
 engine_append_model_material	0x24fe0	ESP+4:receiver ESP+8:model ESP+12:material ESP+16:index	void engine_append_model_material(struct scene_renderer *renderer, struct scene_model_ref *model, struct model_material_slot *material, unsigned int pass)	thunk	
 engine_assign_item_record	0x270390	EDI:destination EAX:source	struct item_record *engine_assign_item_record(struct item_record *destination, const struct item_record *source)	thunk	
@@ -826,3 +825,22 @@ engine_animation_resolve	0x395690	ECX:tree ESP+4:animation	void engine_animation
 engine_listeners_end	0x391db0	EAX:channel	void engine_listeners_end(unsigned int channel)	thunk	
 engine_tree_end	0x39ed10	ESP+4:tree	void engine_tree_end(struct n_ary_tree *tree)	stdcall	
 engine_resolve_clip	0x395d70	EAX:resolver ESP+4:out ESP+8:id	void *engine_resolve_clip(struct event_functor *resolver, void *out, unsigned int id)	thunk	
+engine_ask_time_driver	-	-	float engine_ask_time_driver(void *object, float length, float seconds, unsigned int since, unsigned int now, unsigned int to, float speed)	method
+engine_ask_weight_driver	-	-	float engine_ask_weight_driver(void *object, unsigned int now)	method
+engine_role_object	-	-	unsigned int engine_role_object(void *bound, unsigned int role)	invoker
+engine_role_driver	-	-	struct driver_functor *engine_role_driver(struct driver_functor *made, void *bound, unsigned int role)	invoker
+engine_listener_copy	0x28f040	ESI:destination ECX:source	void engine_listener_copy(struct event_functor *destination, struct event_functor *source)	thunk
+engine_listener_move	0x1ee910	EAX:destination EDI:source	void engine_listener_move(struct event_functor *destination, struct event_functor *source)	thunk
+engine_listener_clear	0x011140	ESI:event	void engine_listener_clear(struct event_functor *event)	thunk
+engine_animation_compact	0x391e10	ESP+4:channels	void engine_animation_compact(struct event_channels *channels)	stdcall	player: ListenedPlayer
+engine_animation_invoke	0x10e2a0	EAX:function ESP+4:object	unsigned int engine_animation_invoke(struct event_functor *function, struct animation_callback_params *object)	thunk
+engine_animation_rank	0x10e2a0	EAX:function ESP+4:object	unsigned char engine_animation_rank(struct event_functor *function, unsigned int object)	thunk
+engine_make_skeleton	0x1112c0	EAX:memory ESP+4:bones	struct skeleton *engine_make_skeleton(void *memory, unsigned int bones)	thunk	
+engine_set_skeleton_resource	0x0f0080	EDX:query ESP+4:resource ESP+8:allocator ESP+12:size	void engine_set_skeleton_resource(struct query_result_for_cook *query, struct skeleton *resource, void *allocator, unsigned int size)	thunk	
+engine_make_clip_file	0x3aac20	EAX:memory	struct spline_clip *engine_make_clip_file(void *memory)	thunk	
+engine_set_clip_file_resource	0x0f0080	EDX:query ESP+4:resource ESP+8:allocator ESP+12:size	void engine_set_clip_file_resource(struct query_result_for_cook *query, struct spline_clip *resource, void *allocator, unsigned int size)	thunk	
+engine_make_scene	0x3b5a80	EAX:memory	struct clip_scene *engine_make_scene(void *memory)	thunk	
+engine_set_scene_resource	0x0f0080	EDX:query ESP+4:resource ESP+8:allocator ESP+12:size	void engine_set_scene_resource(struct query_result_for_cook *query, struct clip_scene *resource, void *allocator, unsigned int size)	thunk	
+engine_end_resource	0x0f1850	ECX:receiver	void engine_end_resource(void *resource)	thunk	
+engine_process_malloc	0x106ef0	EAX:bytes	void *engine_process_malloc(unsigned int bytes)	thunk	
+engine_cut_clip	0x3952a0	ECX:interval EAX:number ESP+4:goes ESP+8:clip	void engine_cut_clip(unsigned int which, unsigned int number, struct animation_interval *made, void *clip)	thunk	

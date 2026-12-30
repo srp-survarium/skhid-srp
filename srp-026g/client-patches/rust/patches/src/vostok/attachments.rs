@@ -52,7 +52,6 @@ use super::context::{Context, Reg};
 use super::carry_flower::Model;
 use super::carry_runtime::Scene;
 use super::gun_cook::{allocator, free};
-use super::hook::Handle;
 use super::log::{Piece, line};
 use super::metro_ammo::{self, LiveAmmo};
 use super::world::{floats, read, write_floats};
@@ -957,9 +956,8 @@ pub enum HandSet {
 }
 
 impl HandSet {
-    /// Its finger set, and its record for the first view (the third view's
-    /// is four on): set_weapon_locators' and set_weapon_model's order idle,
-    /// reload, reload pivot, lobby.
+    /// Its finger set and its record: the order idle, reload, reload pivot,
+    /// lobby.
     fn index(self) -> usize {
         match self {
             HandSet::Idle => 0,
@@ -1070,18 +1068,12 @@ impl<'t> Records<'t> {
         unsafe { Self::place(self.weapon.aim_locator(), at) }
     }
 
-    /// The left hand's locator of `set`, in both views (the hand IK's
-    /// records `set` and `set + 4`). `at`'s bone is one of the weapon's
-    /// model's.
+    /// The left hand's locator of `set` (the hand IK's record). `at`'s bone
+    /// is one of the weapon's model's.
     pub fn set_left_hand(&mut self, set: HandSet, at: &Placement) {
-        // SAFETY: the left hand's eight records at +1A20h, inside the
-        // weapon's own object; the bone as in set_scope.
-        unsafe {
-            let records = self.weapon.left_hand_locators();
-            for view in [0, 4] {
-                Self::place(records.at(set.index() + view), at);
-            }
-        }
+        // SAFETY: the left hand's records at +1A20h, inside the weapon's own
+        // object; the bone as in set_scope.
+        unsafe { Self::place(self.weapon.left_hand_locators().at(set.index()), at) }
     }
 
     /// The left hand's finger matrices of `set`: fifteen 4x4 the game copies
@@ -1138,33 +1130,6 @@ pub fn released(ctx: &Context<'_>) {
             }
         }
         drop(fit);
-    }
-}
-
-/// The finger corrector `attachments.fingers_view` refills.
-pub struct FingerCorrector<'t> {
-    native: raw::FingersCorrector,
-    thread: &'t Thread,
-}
-
-impl<'t> Handle<'t> for FingerCorrector<'t> {
-    type Raw = raw::FingersCorrector;
-
-    unsafe fn from_raw(thread: &'t Thread, native: Option<raw::FingersCorrector>) -> Option<Self> {
-        Some(FingerCorrector { native: native?, thread })
-    }
-}
-
-impl<'t> FingerCorrector<'t> {
-    pub(in crate::vostok) fn raw(&self) -> raw::FingersCorrector {
-        self.native
-    }
-
-    /// The weapon it is in.
-    pub fn weapon(&self) -> Records<'t> {
-        // SAFETY: correct_fingers' corrector is the one weapon_cook built
-        // in place inside a weapon (only a weapon's object has one).
-        Records { weapon: unsafe { self.native.weapon() }, thread: self.thread }
     }
 }
 

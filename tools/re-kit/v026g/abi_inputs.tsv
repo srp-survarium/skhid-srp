@@ -7946,16 +7946,16 @@ va	name	location	role	basis
 0x00395690	vostok::animation::animation_player::resolve_links	entry ESP+4	the animation player (player+750h)	observed
 0x002d7d90	survarium::base_player::resolve_animated_object	ECX	the player (bound in its animation player's +E0E8h)	observed
 0x002d7d90	survarium::base_player::resolve_animated_object	entry ESP+4	the role (u8)	observed
-0x002d7d00	survarium::base_player::resolve_weight_driver	ECX	the player	observed
-0x002d7d00	survarium::base_player::resolve_weight_driver	entry ESP+8	the role (u8)	observed
-0x002d7d40	survarium::base_player::resolve_time_driver	ECX	the player	observed
-0x002d7d40	survarium::base_player::resolve_time_driver	entry ESP+8	the role (u8)	observed
-0x002e4300	survarium::weapon::weight_driver	ECX	the item (a weapon)	observed
-0x002e4300	survarium::weapon::weight_driver	entry ESP+4	the out pair (8 bytes)	observed
-0x002e4300	survarium::weapon::weight_driver	entry ESP+8	the driver's index (u8: role - 1)	observed
-0x002e4380	survarium::weapon::time_driver	ECX	the item (a weapon)	observed
-0x002e4380	survarium::weapon::time_driver	entry ESP+4	the out pair (8 bytes)	observed
-0x002e4380	survarium::weapon::time_driver	entry ESP+8	the driver's index (u8: role - 1)	observed
+0x002d7d00	survarium::base_player::resolve_time_driver	ECX	the player	observed
+0x002d7d00	survarium::base_player::resolve_time_driver	entry ESP+8	the role (u8)	observed
+0x002d7d40	survarium::base_player::resolve_weight_driver	ECX	the player	observed
+0x002d7d40	survarium::base_player::resolve_weight_driver	entry ESP+8	the role (u8)	observed
+0x002e4300	survarium::weapon::time_driver	ECX	the item (a weapon)	observed
+0x002e4300	survarium::weapon::time_driver	entry ESP+4	the out pair (8 bytes)	observed
+0x002e4300	survarium::weapon::time_driver	entry ESP+8	the driver's index (u8: role - 1)	observed
+0x002e4380	survarium::weapon::weight_driver	ECX	the item (a weapon)	observed
+0x002e4380	survarium::weapon::weight_driver	entry ESP+4	the out pair (8 bytes)	observed
+0x002e4380	survarium::weapon::weight_driver	entry ESP+8	the driver's index (u8: role - 1)	observed
 0x001f24c0	survarium::player::remove_models_from_scene	ECX	the player (this)	observed
 0x002706f0	survarium::lobby_client::move_item	EAX	the lobby client	observed
 0x002706f0	survarium::lobby_client::move_item	entry ESP+4	the kit id (relocate_item passes its kit record's +754h, 0x28A264)	observed
@@ -8724,7 +8724,7 @@ va	name	location	role	basis
 0x00390560	vostok::animation::fingers_to_weapon_corrector::select_locator_format [descriptive]	entry ESP+8	set index within the view (0x3906E8)	observed
 0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	EAX	interval with resource at +0 and start seconds at +0Ch (0x3B4416..3B447E)	observed
 0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	entry ESP+4	animation node, +50h tested for wrapping at 0x3B46B6	observed
-0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	entry ESP+8, entry ESP+0xC	current and limiting interval times in seconds (0x3B4404..3B440D)	observed
+0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	entry ESP+8, entry ESP+0xC	current and limiting interval times in seconds (0x3B4404..3B440D). Its only caller 0x3B42F0 hands on the interval's own length for the limit (0x3B4330), so it looks ahead for a lexeme that plays backwards too, and its search towards the start (0x3B45C6) is never entered	observed
 0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	entry ESP+0x10, entry ESP+0x14, entry ESP+0x18	out event flags (u16), channel mask (u8) and domain (u8)	observed
 0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	entry ESP+0x1C	mask of channels already visited at the current time (0x3B458A)	observed
 0x00274a00	survarium::lobby_client::on_message_received	ECX	the lobby client (EBX from 0x274A1A)	observed
@@ -9827,3 +9827,247 @@ va	name	location	role	basis
 0x0039f7f0	vostok::animation::mixing::n_ary_tree::convert_to_object_matrices	entry ESP+4	the object whose bones	observed
 0x0039f7f0	vostok::animation::mixing::n_ary_tree::convert_to_object_matrices	entry ESP+8	its skeleton	observed
 0x0039f7f0	vostok::animation::mixing::n_ary_tree::convert_to_object_matrices	entry ESP+0xC	the matrices, changed in place	observed
+0x003a0fe0	vostok::animation::mixing::n_ary_tree::call_callbacks [descriptive]	EAX	the first event heard of this moment, 0 none; the next by +8h	observed
+0x003a0fe0	vostok::animation::mixing::n_ary_tree::call_callbacks [descriptive]	entry ESP+4	the first of the subscribed channels, by reference	observed
+0x003a0fe0	vostok::animation::mixing::n_ary_tree::call_callbacks [descriptive]	entry ESP+8	the time in ms	observed
+0x003a0fe0	vostok::animation::mixing::n_ary_tree::call_callbacks [descriptive]	entry ESP+0Ch	callbacks_are_actual, by reference	observed
+0x003b1880	vostok::animation::mixing::n_ary_tree_event_iterator::less [descriptive]	entry ESP+4	the first: an iterator, a record +78h	observed
+0x003b1880	vostok::animation::mixing::n_ary_tree_event_iterator::less [descriptive]	EDI	the second	observed
+0x003b1880	vostok::animation::mixing::n_ary_tree_event_iterator::less [descriptive]	entry ESP+8	the order of objects, a functor by reference (tree +1Ch)	observed
+0x003b3050	vostok::animation::time_channel::domains_count	EDI	spline track, a count followed by knot and point pairs (0x3B3054)	observed
+0x003b3200	vostok::animation::bone_animation::create_in_place	EAX	nine slots with the track pointer at +0, stride 8 (0x3B3225)	observed
+0x003b3200	vostok::animation::bone_animation::create_in_place	ECX	nine destination channel headers (0x3B320E)	observed
+0x003b3200	vostok::animation::bone_animation::create_in_place	entry ESP+4	start of curve data (0x3B320A)	observed
+0x003b3250	vostok::animation::bake_time_channel	EAX	source track (0x3B325A)	observed
+0x003b3250	vostok::animation::bake_time_channel	ESI	destination channel header (0x3B3263)	observed
+0x003b3250	vostok::animation::bake_time_channel	entry ESP+4	start of curve data (0x3B3254)	observed
+0x003b33b0	vostok::animation::bspline_span_to_polynomial	ECX	source track (0x3B32B9)	observed
+0x003b33b0	vostok::animation::bspline_span_to_polynomial	EDX	first knot of the span, 3 or higher (0x3B3280)	observed
+0x003b33b0	vostok::animation::bspline_span_to_polynomial	entry ESP+4	output float4 (0x3B32B8)	observed
+0x003b4f40	vostok::animation::skeleton_animation_data::create_in_place	ESI	allocated result, room as computed at 0x3B50D0	observed
+0x003b4f40	vostok::animation::skeleton_animation_data::create_in_place	entry ESP+4	source, bone count at +110h and installed pointers from +114h (0x3B4F54)	observed
+0x003b50d0	vostok::animation::baked_animation_size	entry ESP+4	same source as 0x3B4F40 (0x3B50D3)	observed
+0x003a1ba0	vostok::animation::mixing::n_ary_tree::sort_event_queue [descriptive]	ESI	begin of the record pointer array	observed
+0x003a1ba0	vostok::animation::mixing::n_ary_tree::sort_event_queue [descriptive]	EAX	end, exclusive	observed
+0x003a1ba0	vostok::animation::mixing::n_ary_tree::sort_event_queue [descriptive]	entry ESP+4	order of animated objects	observed
+0x003a2220	vostok::animation::mixing::n_ary_tree::finish_sort_event_queue [descriptive]	EAX	begin of the record pointer array	observed
+0x003a2220	vostok::animation::mixing::n_ary_tree::finish_sort_event_queue [descriptive]	EDI	end, exclusive	observed
+0x003a2220	vostok::animation::mixing::n_ary_tree::finish_sort_event_queue [descriptive]	entry ESP+4	order of animated objects	observed
+0x003a2290	vostok::animation::mixing::n_ary_tree::event_lower_bound [descriptive]	entry ESP+4	first record slot after the head	observed
+0x003a2290	vostok::animation::mixing::n_ary_tree::event_lower_bound [descriptive]	entry ESP+8	end, exclusive	observed
+0x003a2290	vostok::animation::mixing::n_ary_tree::event_lower_bound [descriptive]	entry ESP+12	address of the head slot	observed
+0x003a2290	vostok::animation::mixing::n_ary_tree::event_lower_bound [descriptive]	entry ESP+16	order of animated objects	observed
+0x003b7050	vostok::animation::bone_names::initialize	EAX	first 48h-byte record	observed
+0x003b7050	vostok::animation::bone_names::initialize	EDX	destination header	observed
+0x003b7050	vostok::animation::bone_names::initialize	entry ESP+4	number of bones	observed
+0x003b7090	vostok::animation::bone_names::create_in_place	EAX	handle of the bones_names config (0x3B4F95)	observed
+0x003b7090	vostok::animation::bone_names::create_in_place	entry ESP+4	header of the bone table at the start of the cooked clip	observed
+0x003b7090	vostok::animation::bone_names::create_in_place	entry ESP+8	first 48h-byte record	observed
+0x003a84a0	vostok::animation::event_channel::create_in_place_internals	ESI	fixed-up event list, count at +8, domains +Ah, type +Bh	observed
+0x003a84a0	vostok::animation::event_channel::create_in_place_internals	entry ESP+4	event list header	observed
+0x003a84a0	vostok::animation::event_channel::create_in_place_internals	entry ESP+8	first kind, followed by every frame	observed
+0x003a8620	vostok::animation::animation_event_channels::create_in_place_internals	EDI	count and relative offset at cooked clip +8	observed
+0x003a8620	vostok::animation::animation_event_channels::create_in_place_internals	entry ESP+4	first fixed-up list	observed
+0x003a8620	vostok::animation::animation_event_channels::create_in_place_internals	entry ESP+8	first header immediately after the final curve	observed
+0x0039ec60	vostok::animation::mixing::n_ary_tree::n_ary_tree	ESI	storage for the tree	observed
+0x0039ec60	vostok::animation::mixing::n_ary_tree::n_ary_tree	ECX	records, B0h bytes each	observed
+0x0039ec60	vostok::animation::mixing::n_ary_tree::n_ary_tree	EAX	number of records	observed
+0x0039ec60	vostok::animation::mixing::n_ary_tree::n_ary_tree	entry ESP+4	first node in weight order	observed
+0x0039ec60	vostok::animation::mixing::n_ary_tree::n_ary_tree	entry ESP+8	first node in time order	observed
+0x0039ec60	vostok::animation::mixing::n_ary_tree::n_ary_tree	entry ESP+0xC	interpolators	observed
+0x0039ec60	vostok::animation::mixing::n_ary_tree::n_ary_tree	entry ESP+0x10	event queue	observed
+0x0039ec60	vostok::animation::mixing::n_ary_tree::n_ary_tree	entry ESP+0x14	object holders	observed
+0x0039ec60	vostok::animation::mixing::n_ary_tree::n_ary_tree	entry ESP+0x18	number of objects	observed
+0x0039ec60	vostok::animation::mixing::n_ary_tree::n_ary_tree	entry ESP+0x1C	number of interpolators	observed
+0x0039ec60	vostok::animation::mixing::n_ary_tree::n_ary_tree	entry ESP+0x20	initial time in milliseconds	observed
+0x0039f450	vostok::animation::mixing::n_ary_tree::set_object_transform	ECX	node with record at +24h, current interval at record +5Ch and clip time at +6Ch	observed
+0x0039c4f0	vostok::animation::mixing::n_ary_tree_animation_node_comparer::compare_intervals [descriptive]	EAX	first node	observed
+0x0039c4f0	vostok::animation::mixing::n_ary_tree_animation_node_comparer::compare_intervals [descriptive]	EDX	second node	observed
+0x0039c5f0	vostok::animation::mixing::n_ary_tree_animation_node_comparer::compare [descriptive]	ECX	comparer with object rank at +0, driver mode at +4 and override mode at +5	observed
+0x0039c5f0	vostok::animation::mixing::n_ary_tree_animation_node_comparer::compare [descriptive]	entry ESP+4	first animation node	observed
+0x0039c5f0	vostok::animation::mixing::n_ary_tree_animation_node_comparer::compare [descriptive]	entry ESP+8	second animation node	observed
+0x003a1bf0	vostok::animation::mixing::n_ary_tree::forget_object [descriptive]	entry ESP+4	tree held by the player at 0x391A03	observed
+0x003a1bf0	vostok::animation::mixing::n_ary_tree::forget_object [descriptive]	entry ESP+8	address of the removed object key (0x3A1C3A)	observed
+0x003a02d0	vostok::animation::mixing::n_ary_tree::remove_animation [descriptive]	ESI	tree	observed
+0x003a02d0	vostok::animation::mixing::n_ary_tree::remove_animation [descriptive]	entry ESP+4	address of the current node pointer, advanced	observed
+0x003a02d0	vostok::animation::mixing::n_ary_tree::remove_animation [descriptive]	entry ESP+8	previous node in mix order, zero for the first	observed
+0x003a20b0	vostok::animation::mixing::animation_state::assign [descriptive]	EAX	source state	observed
+0x003a20b0	vostok::animation::mixing::animation_state::assign [descriptive]	entry ESP+4	destination state	observed
+0x003a2110	vostok::animation::mixing::animation_state::assign_movement [descriptive]	EAX	source state	observed
+0x003a2110	vostok::animation::mixing::animation_state::assign_movement [descriptive]	entry ESP+4	destination state	observed
+0x003b1720	vostok::animation::mixing::n_ary_tree_event::less [descriptive]	ESI	first event	observed
+0x003b1720	vostok::animation::mixing::n_ary_tree_event::less [descriptive]	EDX	second event	observed
+0x003a2190	vostok::animation::mixing::n_ary_tree::partition_event_queue [descriptive]	entry ESP+4	first slot	observed
+0x003a2190	vostok::animation::mixing::n_ary_tree::partition_event_queue [descriptive]	entry ESP+8	end slot	observed
+0x003a2190	vostok::animation::mixing::n_ary_tree::partition_event_queue [descriptive]	entry ESP+12	sort value type tag (unused)	observed
+0x003a2190	vostok::animation::mixing::n_ary_tree::partition_event_queue [descriptive]	entry ESP+16	remaining depth limit	observed
+0x003a2190	vostok::animation::mixing::n_ary_tree::partition_event_queue [descriptive]	entry ESP+20	object order functor	observed
+0x003b3bc0	vostok::animation::mixing::n_ary_tree_destroyer::visit_operands [descriptive]	entry ESP+4	destroyer	observed
+0x003b3bc0	vostok::animation::mixing::n_ary_tree_destroyer::visit_operands [descriptive]	entry ESP+8	node with its operands at +68h	observed
+0x003b3b40	vostok::animation::mixing::n_ary_tree_destroyer::visit_animation_node [descriptive]	ECX	destroyer	observed
+0x003b3b40	vostok::animation::mixing::n_ary_tree_destroyer::visit_animation_node [descriptive]	entry ESP+4	animation node	observed
+0x0039c4a0	vostok::animation::mixing::n_ary_tree::find_matching_animation [descriptive]	EAX	the object order functor	observed
+0x0039c4a0	vostok::animation::mixing::n_ary_tree::find_matching_animation [descriptive]	ECX	first target node	observed
+0x0039c4a0	vostok::animation::mixing::n_ary_tree::find_matching_animation [descriptive]	EDI	end, exclusive, zero at 0x3A185E	observed
+0x0039c4a0	vostok::animation::mixing::n_ary_tree::find_matching_animation [descriptive]	entry ESP+4	old node to look for	observed
+0x0039ebd0	vostok::animation::animation_callback_params::animation_callback_params	ESI	storage	observed
+0x0039ebd0	vostok::animation::animation_callback_params::animation_callback_params	EAX	object	observed
+0x0039ebd0	vostok::animation::animation_callback_params::animation_callback_params	entry ESP+4	address of clip reference	observed
+0x0039ebd0	vostok::animation::animation_callback_params::animation_callback_params	entry ESP+8	clip id	observed
+0x0039ebd0	vostok::animation::animation_callback_params::animation_callback_params	entry ESP+12	channel name	observed
+0x0039ebd0	vostok::animation::animation_callback_params::animation_callback_params	entry ESP+16	time in milliseconds	observed
+0x0039ebd0	vostok::animation::animation_callback_params::animation_callback_params	entry ESP+20	clip seconds	observed
+0x0039ebd0	vostok::animation::animation_callback_params::animation_callback_params	entry ESP+24	speed	observed
+0x0039ebd0	vostok::animation::animation_callback_params::animation_callback_params	entry ESP+28	interval seconds	observed
+0x0039ebd0	vostok::animation::animation_callback_params::animation_callback_params	entry ESP+32	mark kind	observed
+0x0039ebd0	vostok::animation::animation_callback_params::animation_callback_params	entry ESP+36	interval id	observed
+0x0039ebd0	vostok::animation::animation_callback_params::animation_callback_params	entry ESP+40	of user	observed
+0x003a1830	vostok::animation::mixing::n_ary_tree::emit_lexeme_ended_events [descriptive]	ECX	old tree	observed
+0x003a1830	vostok::animation::mixing::n_ary_tree::emit_lexeme_ended_events [descriptive]	entry ESP+4	time in milliseconds	observed
+0x003a1830	vostok::animation::mixing::n_ary_tree::emit_lexeme_ended_events [descriptive]	entry ESP+8	object order functor	observed
+0x003a1830	vostok::animation::mixing::n_ary_tree::emit_lexeme_ended_events [descriptive]	entry ESP+12	replacement tree	observed
+0x003a1830	vostok::animation::mixing::n_ary_tree::emit_lexeme_ended_events [descriptive]	entry ESP+16	room for old animation count records of 24h bytes	observed
+0x003a1830	vostok::animation::mixing::n_ary_tree::emit_lexeme_ended_events [descriptive]	entry ESP+20	first subscribed channel	observed
+0x003a15d0	vostok::animation::mixing::n_ary_tree::computed_time_scale [descriptive]	entry ESP+4	animation node	observed
+0x003a15d0	vostok::animation::mixing::n_ary_tree::computed_time_scale [descriptive]	entry ESP+8	event time in milliseconds	observed
+0x003a86c0	vostok::animation::animation_event_channels::find [descriptive]	EAX	first channel	observed
+0x003a86c0	vostok::animation::animation_event_channels::find [descriptive]	entry ESP+4	end of range	observed
+0x003a86c0	vostok::animation::animation_event_channels::find [descriptive]	entry ESP+8	zero-terminated channel name	observed
+0x003a22f0	vostok::animation::mixing::n_ary_tree::event_pivot [descriptive]	ESI	last candidate slot	observed
+0x003a22f0	vostok::animation::mixing::n_ary_tree::event_pivot [descriptive]	entry ESP+4	first candidate slot	observed
+0x003a22f0	vostok::animation::mixing::n_ary_tree::event_pivot [descriptive]	entry ESP+8	middle candidate slot	observed
+0x003a22f0	vostok::animation::mixing::n_ary_tree::event_pivot [descriptive]	entry ESP+12	object order	observed
+0x003a2390	vostok::animation::mixing::n_ary_tree::partition_around_event [descriptive]	EAX	end slot, exclusive	observed
+0x003a2390	vostok::animation::mixing::n_ary_tree::partition_around_event [descriptive]	entry ESP+4	begin slot	observed
+0x003a2390	vostok::animation::mixing::n_ary_tree::partition_around_event [descriptive]	entry ESP+8	pivot record	observed
+0x003a2390	vostok::animation::mixing::n_ary_tree::partition_around_event [descriptive]	entry ESP+12	object order	observed
+0x003a2430	vostok::animation::mixing::n_ary_tree::insert_events [descriptive]	entry ESP+4	begin slot	observed
+0x003a2430	vostok::animation::mixing::n_ary_tree::insert_events [descriptive]	entry ESP+8	end slot, exclusive	observed
+0x003a2430	vostok::animation::mixing::n_ary_tree::insert_events [descriptive]	entry ESP+12	address of the object order pointer	observed
+0x003a24c0	vostok::animation::mixing::n_ary_tree::heap_sort_events [descriptive]	EAX	begin slot	observed
+0x003a24c0	vostok::animation::mixing::n_ary_tree::heap_sort_events [descriptive]	entry ESP+4	middle slot	observed
+0x003a24c0	vostok::animation::mixing::n_ary_tree::heap_sort_events [descriptive]	entry ESP+8	end slot, exclusive	observed
+0x003a24c0	vostok::animation::mixing::n_ary_tree::heap_sort_events [descriptive]	entry ESP+12	object order	observed
+0x003915f0	vostok::animation::animation_player::skip_time_if_needed	entry ESP+4	animation player, dispatch depth at +E114h, allowed gap at +EB18h	observed
+0x003915f0	vostok::animation::animation_player::skip_time_if_needed	entry ESP+8	target game time in ms	observed
+0x003a6c40	vostok::animation::mixing::time_shifter::visit_time_scale [descriptive]	ECX	visitor with elapsed ms at +4	observed
+0x003a6c40	vostok::animation::mixing::time_shifter::visit_time_scale [descriptive]	entry ESP+4	a steady speed	observed
+0x003a6c50	vostok::animation::mixing::time_shifter::visit_operation [descriptive]	ECX	visitor with elapsed ms at +4	observed
+0x003a6c50	vostok::animation::mixing::time_shifter::visit_operation [descriptive]	entry ESP+4	a sum, difference or product	observed
+0x003a6c80	vostok::animation::mixing::time_shifter::visit_transition [descriptive]	ECX	visitor with elapsed ms at +4	observed
+0x003a6c80	vostok::animation::mixing::time_shifter::visit_transition [descriptive]	entry ESP+4	a speed or weight transition	observed
+0x00390dc0	vostok::animation::animation_player::subscription::subscription [descriptive]	EAX	destination subscription record	observed
+0x00390dc0	vostok::animation::animation_player::subscription::subscription [descriptive]	ECX	source event functor passed to 0x28F040	observed
+0x00390dc0	vostok::animation::animation_player::subscription::subscription [descriptive]	entry ESP+4	subscriber key	observed
+0x00390dc0	vostok::animation::animation_player::subscription::subscription [descriptive]	entry ESP+8	resource pointer slot	observed
+0x00390dc0	vostok::animation::animation_player::subscription::subscription [descriptive]	entry ESP+12	domain, FFh at 0x391D1D and 0x391D65	observed
+0x00390dc0	vostok::animation::animation_player::subscription::subscription [descriptive]	entry ESP+16	optional object filter	observed
+0x001ee910	boost::function_base::move_from [descriptive]	EAX	destination functor, empty when moving in an animation subscriber	observed
+0x001ee910	boost::function_base::move_from [descriptive]	EDI	source functor, tagged manager or cloned through operation 1	observed
+0x0028f040	boost::function0<bool>::function0 (copy) [descriptive]	ESI	destination delegate storage at 0x390DC7	observed
+0x0028f040	boost::function0<bool>::function0 (copy) [descriptive]	ECX	source delegate at 0x390DC9	observed
+0x001112c0	vostok::animation::skeleton::skeleton	EAX	the memory of the skeleton	observed
+0x001112c0	vostok::animation::skeleton::skeleton	entry ESP+4	how many bones it has (+108h)	observed
+0x003acfb0	vostok::animation::skeleton_cook::on_sub_resources_loaded	entry ESP+4	the queries_result of the skeleton's config	observed
+0x003acda0	vostok::animation::add_bone	entry ESP+4	the record of the bone it hangs on, or 0	observed
+0x003acda0	vostok::animation::add_bone	entry ESP+8	the first record	observed
+0x003acda0	vostok::animation::add_bone	entry ESP+0xC	the bone's number	observed
+0x003acda0	vostok::animation::add_bone	entry ESP+10h	&the first number that is free	observed
+0x003acda0	vostok::animation::add_bone	entry ESP+14h	&the bone's value in the config	observed
+0x003acda0	vostok::animation::add_bone	entry ESP+18h	&where the next name goes	observed
+0x003acda0	vostok::animation::add_bone	entry ESP+1Ch	&how many bytes are left for names	observed
+0x003acd30	vostok::animation::get_bones_count	entry ESP+4	the config's value	observed
+0x003acd30	vostok::animation::get_bones_count	entry ESP+8	&the bytes of the names so far, each with its zero	observed
+0x003aac20	vostok::animation::b_spline_clip::b_spline_clip [descriptive]	EAX	the memory: 110h bytes in front of the file	observed
+0x003aab90	vostok::animation::b_spline_clip_cook::create_resource [descriptive]	entry ESP+4	the query	observed
+0x003aab90	vostok::animation::b_spline_clip_cook::create_resource [descriptive]	entry ESP+8	the memory: 110h bytes, then the file	observed
+0x003aab90	vostok::animation::b_spline_clip_cook::create_resource [descriptive]	entry ESP+0xC	how many bytes it has	observed
+0x003aacf0	vostok::animation::cubic_spline_clip_cook::calculate_resource_size [descriptive]	entry ESP+4	the clip's file with its names (class 2Fh)	observed
+0x003aad00	vostok::animation::cubic_spline_clip_cook::create_resource [descriptive]	entry ESP+4	the query	observed
+0x003aad00	vostok::animation::cubic_spline_clip_cook::create_resource [descriptive]	entry ESP+8	the clip's file with its names	observed
+0x003aad00	vostok::animation::cubic_spline_clip_cook::create_resource [descriptive]	entry ESP+0xC	4: the bytes of the pointer to it	observed
+0x003aad00	vostok::animation::cubic_spline_clip_cook::create_resource [descriptive]	entry ESP+10h	the managed resource by value (count +0DCh), let go at the end	observed
+0x003aa6b0	vostok::animation::skeleton_animation_cook::on_loaded	entry ESP+4	the results: the clip's file, then the config of its bones' names	observed
+0x003aa6b0	vostok::animation::skeleton_animation_cook::on_loaded	entry ESP+8	the cook's query	observed
+0x00393cb0	vostok::animation::anm_track::anm_track	entry ESP+4	14h bytes for the object	observed
+0x00393cf0	vostok::animation::anm_track::~anm_track	entry ESP+4	the track	observed
+0x00393da0	vostok::animation::anm_track::initialize_empty	ESI	the track	observed
+0x00394140	vostok::animation::anm_track::evaluate	EAX	the track	observed
+0x00394140	vostok::animation::anm_track::evaluate	entry ESP+4	the matrix out	observed
+0x00394140	vostok::animation::anm_track::evaluate	entry ESP+8	the time in seconds	observed
+0x003943c0	vostok::animation::anm_track::first_time [descriptive]	EDX	the track	observed
+0x00394410	vostok::animation::anm_track::last_time [descriptive]	EDX	the track	observed
+0x00394870	vostok::animation::anm_track::load	EAX	the object's `path` in its config	observed
+0x00394870	vostok::animation::anm_track::load	entry ESP+4	the track	observed
+0x003a80b0	vostok::animation::engineAnimEvaluate	entry ESP+4	the curve (EtCurve, 54h bytes)	observed
+0x003a80b0	vostok::animation::engineAnimEvaluate	entry ESP+8	the time	observed
+0x00397b40	vostok::animation::bone_against_object [descriptive]	entry ESP+4	out matrix	observed
+0x00397b40	vostok::animation::bone_against_object [descriptive]	entry ESP+8	the bone (its record in the skeleton)	observed
+0x00397b40	vostok::animation::bone_against_object [descriptive]	entry ESP+0xC	the pose's matrices against their parents	observed
+0x00397b40	vostok::animation::bone_against_object [descriptive]	entry ESP+0x10	the root's first child, whose matrix is the first	observed
+0x00397bd0	vostok::animation::bone_of_a_skeleton_against_object [descriptive]	ESI	the skeleton	observed
+0x00397bd0	vostok::animation::bone_of_a_skeleton_against_object [descriptive]	EDI	out matrix	observed
+0x00397bd0	vostok::animation::bone_of_a_skeleton_against_object [descriptive]	entry ESP+4	the bone	observed
+0x00397bd0	vostok::animation::bone_of_a_skeleton_against_object [descriptive]	entry ESP+8	the pose's matrices against their parents	observed
+0x00390240	vostok::animation::blend_transforms [descriptive]	EAX	from	observed
+0x00390240	vostok::animation::blend_transforms [descriptive]	ESI	to	observed
+0x00390240	vostok::animation::blend_transforms [descriptive]	EDI	out matrix	observed
+0x00390240	vostok::animation::blend_transforms [descriptive]	XMM1	the part of the way; the same on the stack, unread but by the slerp	observed
+0x00390090	vostok::animation::transform_against [descriptive]	entry ESP+4	out matrix	observed
+0x00390090	vostok::animation::transform_against [descriptive]	entry ESP+8	the matrix	observed
+0x00390090	vostok::animation::transform_against [descriptive]	entry ESP+0xC	the one it is to be against	observed
+0x003900f0	vostok::animation::rotation_between [descriptive]	entry ESP+4	out matrix	observed
+0x003900f0	vostok::animation::rotation_between [descriptive]	entry ESP+8	from, of length 1	observed
+0x003900f0	vostok::animation::rotation_between [descriptive]	entry ESP+0xC	to, of length 1	observed
+0x00390820	vostok::animation::fingers_to_weapon_corrector::blend_with_pose [descriptive]	entry ESP+4	the set	observed
+0x00390820	vostok::animation::fingers_to_weapon_corrector::blend_with_pose [descriptive]	entry ESP+8	the finger bones' indices	observed
+0x00390820	vostok::animation::fingers_to_weapon_corrector::blend_with_pose [descriptive]	entry ESP+0xC	the part	observed
+0x00390820	vostok::animation::fingers_to_weapon_corrector::blend_with_pose [descriptive]	entry ESP+0x10	the user's matrices	observed
+0x00390890	vostok::animation::fingers_to_weapon_corrector::blend_sets [descriptive]	EAX	the set they go to	observed
+0x00390890	vostok::animation::fingers_to_weapon_corrector::blend_sets [descriptive]	entry ESP+4	the set they come from	observed
+0x00390890	vostok::animation::fingers_to_weapon_corrector::blend_sets [descriptive]	entry ESP+8	the finger bones' indices	observed
+0x00390890	vostok::animation::fingers_to_weapon_corrector::blend_sets [descriptive]	entry ESP+0xC	the part	observed
+0x00390890	vostok::animation::fingers_to_weapon_corrector::blend_sets [descriptive]	entry ESP+0x10	the user's matrices	observed
+0x00390a50	vostok::animation::fingers_to_weapon_corrector::hand::transition_part [descriptive]	EAX	the hand	observed
+0x00390a50	vostok::animation::fingers_to_weapon_corrector::hand::transition_part [descriptive]	entry ESP+4	now, ms	observed
+0x00393a80	vostok::animation::hand_to_weapon_ik_solver::hand::transition_part [descriptive]	EAX	the hand	observed
+0x00393a80	vostok::animation::hand_to_weapon_ik_solver::hand::transition_part [descriptive]	entry ESP+4	now, ms	observed
+0x0038de30	vostok::animation::legs_ik_solver::process [descriptive]	entry ESP+4	the solver	observed
+0x0038de30	vostok::animation::legs_ik_solver::process [descriptive]	entry ESP+8	the user's matrices against their parents	observed
+0x0038de30	vostok::animation::legs_ik_solver::process [descriptive]	entry ESP+0xC	the user's transform	observed
+0x0038e110	vostok::animation::legs_ik_solver::solve_leg [descriptive]	EAX	the solver	observed
+0x0038e110	vostok::animation::legs_ik_solver::solve_leg [descriptive]	entry ESP+4	the leg's parameters (30h)	observed
+0x0038e110	vostok::animation::legs_ik_solver::solve_leg [descriptive]	entry ESP+8	the foot's goal	observed
+0x0038e110	vostok::animation::legs_ik_solver::solve_leg [descriptive]	entry ESP+0xC	the hip's parent	observed
+0x0038e110	vostok::animation::legs_ik_solver::solve_leg [descriptive]	entry ESP+0x10	the user's matrices	observed
+0x0038efd0	vostok::animation::legs_ik_solver::foot_goal [descriptive]	entry ESP+4	the solver	observed
+0x0038efd0	vostok::animation::legs_ik_solver::foot_goal [descriptive]	entry ESP+0xC	the leg's parameters	observed
+0x0038efd0	vostok::animation::legs_ik_solver::foot_goal [descriptive]	entry ESP+0x14	the user's matrices	observed
+0x0038efd0	vostok::animation::legs_ik_solver::foot_goal [descriptive]	entry ESP+0x18	how far the foot is lifted (out)	observed
+0x0038fd90	vostok::animation::legs_ik_solver::set_time [descriptive]	EAX	the solver	observed
+0x0038fd90	vostok::animation::legs_ik_solver::set_time [descriptive]	ESI	now, ms	observed
+0x00404e20	vostok::math::quaternion::quaternion(float4x4) [descriptive]	ECX	the quaternion	observed
+0x00404e20	vostok::math::quaternion::quaternion(float4x4) [descriptive]	entry ESP+4	the matrix	observed
+0x00404d20	vostok::math::slerp [descriptive]	entry ESP+4	out	observed
+0x00404d20	vostok::math::slerp [descriptive]	entry ESP+8	from	observed
+0x00404d20	vostok::math::slerp [descriptive]	entry ESP+0xC	to	observed
+0x00404d20	vostok::math::slerp [descriptive]	entry ESP+0x10	the part	observed
+0x000ef620	vostok::math::create_matrix(quaternion, float3) [descriptive]	ECX	the quaternion	observed
+0x000ef620	vostok::math::create_matrix(quaternion, float3) [descriptive]	EDX	the place	observed
+0x000ef620	vostok::math::create_matrix(quaternion, float3) [descriptive]	entry ESP+4	out matrix	observed
+0x00293ae0	vostok::math::float4x4::rotate_in_place [descriptive]	EDX	the matrix, changed	observed
+0x00293ae0	vostok::math::float4x4::rotate_in_place [descriptive]	entry ESP+4	the other	observed
+0x002fed40	survarium::portable_interactive_object_core::on_foot_event [descriptive]	ECX	the core	observed
+0x002fed40	survarium::portable_interactive_object_core::on_foot_event [descriptive]	entry ESP+4	the event (animation_callback_params)	observed
+0x003b5a80	vostok::animation::skeleton_animation_scene::skeleton_animation_scene	EAX	the memory of the scene, 128h bytes	observed
+0x003952a0	vostok::animation::mixing::animation_lexeme_parameters::create_animation_interval	ECX	which interval of the clip	observed
+0x003952a0	vostok::animation::mixing::animation_lexeme_parameters::create_animation_interval	EAX	the clip's number in a world, its low word, FFFFh none	observed
+0x003952a0	vostok::animation::mixing::animation_lexeme_parameters::create_animation_interval	entry ESP+4	where the interval goes, 14h bytes	observed
+0x003952a0	vostok::animation::mixing::animation_lexeme_parameters::create_animation_interval	entry ESP+8	the clip, by its holder	observed
+0x003aafc0	vostok::animation::skeleton_animation_scene_cook::on_animation_loaded	entry ESP+4	the queries_result of the scene's clips	observed
+0x003aafc0	vostok::animation::skeleton_animation_scene_cook::on_animation_loaded	entry ESP+8	the scene's config by value (intrusive, count +0D0h)	observed
+0x003b5a60	vostok::animation::skeleton_animation_scene_target::expression	ECX	the target	observed
+0x003b5a60	vostok::animation::skeleton_animation_scene_target::expression	entry ESP+4	where the expression goes	observed
+0x003b5a60	vostok::animation::skeleton_animation_scene_target::expression	entry ESP+8	the buffer its nodes go to {where, how many bytes are left}	observed
+0x003b5b10	vostok::animation::skeleton_animation_scene::`scalar deleting destructor'	ECX	the scene	observed
+0x003b5b10	vostok::animation::skeleton_animation_scene::`scalar deleting destructor'	entry ESP+4	bit 0: its memory goes too	observed

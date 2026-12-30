@@ -224,6 +224,8 @@ PORTED = {
     "check_gun_life_026g.py": ((0x2E3130, 0x2E338D), (0x2E3490, 0x2E37F2), (0x32FEE0, 0x32FF62), (0x32FF70, 0x32FFEB),
                                (0x3312F0, 0x33132E), (0x31DA30, 0x31DAFC), (0x31DB00, 0x31DBF6), (0x331FF0, 0x33213A)),
     "check_gun_states_026g.py": STATES,
+    "check_lexeme_world_026g.py": ((0x395A90, 0x395AEB), (0x395AF0, 0x395B4F), (0x395B50, 0x395C99), (0x395CA0, 0x395CF6),
+                                   (0x395D00, 0x395D6E)),
 }
 CODEC = re.compile(r"::(de)?serialize")
 CODEC_ALSO = {0x32BBC0: "survarium::bullet::bullet (the bullet loader)",

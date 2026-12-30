@@ -48,11 +48,18 @@ pub struct Pose<'a> {
 
 impl<'a> Pose<'a> {
     pub fn new(clips: impl Iterator<Item = Playing<'a>>, scales: Scales) -> Self {
-        let given: Vec<_> = clips.collect();
-        let layers = given.iter().map(|clip| clip.layer).max().unwrap_or(0) + 1;
-        // (the arena has no 64-bit division, which a stable sort needs)
-        let of = |layer| given.iter().filter(move |clip| clip.layer == layer && clip.weight != 0.0);
-        Self { playing: (0..layers).flat_map(of).copied().collect(), layers, scales }
+        let mut playing: Vec<Playing<'a>> = Vec::with_capacity(clips.size_hint().0);
+        let mut layers = 1;
+        for clip in clips {
+            layers = layers.max(clip.layer + 1);
+            if clip.weight != 0.0 {
+                // Usually only a handful of layers. Insert *after* ties so the
+                // quaternion sum and the floating point additions keep their order.
+                let at = playing.partition_point(|other| other.layer <= clip.layer);
+                playing.insert(at, clip);
+            }
+        }
+        Self { playing, layers, scales }
     }
 
     /// Every bone's matrix against the object, for those who read it (0x3B2B40); the others' are left as they are.
@@ -78,20 +85,26 @@ impl<'a> Pose<'a> {
 
     /// Every bone's matrix against its parent (0x3B2BF0).
     pub fn against_parents(&self, skeleton: &impl Skeleton, readers: Readers, out: &mut [Matrix]) {
+        self.for_each_local(skeleton, readers, |index, matrix| out[index] = matrix);
+    }
+
+    /// Visit just the matrices this query produces. A render cache cannot read
+    /// the other slots, which may never have been initialized.
+    pub fn for_each_local(&self, skeleton: &impl Skeleton, readers: Readers, mut write: impl FnMut(usize, Matrix)) {
         for child in skeleton.bone(0).children {
-            self.local_branch(skeleton, child, readers, out);
+            self.local_branch(skeleton, child, readers, &mut write);
         }
     }
 
-    fn local_branch(&self, skeleton: &impl Skeleton, index: usize, readers: Readers, out: &mut [Matrix]) {
+    fn local_branch(&self, skeleton: &impl Skeleton, index: usize, readers: Readers, write: &mut impl FnMut(usize, Matrix)) {
         let bone = skeleton.bone(index);
         if !bone.computed_for.any_of(readers) {
             return;
         }
         let local = self.local(bone.track, bone.parts);
-        out[index - 1] = self.sized(local.matrix(), local.scale);
+        write(index - 1, self.sized(local.matrix(), local.scale));
         for child in bone.children {
-            self.local_branch(skeleton, child, readers, out);
+            self.local_branch(skeleton, child, readers, write);
         }
     }
 
