@@ -9,28 +9,40 @@ release that made it what it is now.
 
 ---
 
-## 30 Dec, 16:43 — TODO: the owner's words (update required)
+## 30 Dec, 16:43 — Whisper of Freedom, Monolith “Veil” and faster animation (update required)
 
-<!-- Revision 118 (026g-rev118), released 2026-12-30 16:43 UTC. To be worded for players; what it shipped: -->
+<!-- Revision 118 (026g-rev118), released 2026-12-30 16:43 UTC. -->
 
-- TODO: #5126 Complete the v117 player changelog
-- TODO: #4539 Docs: the 0.69d renderer against 0.26g
-- TODO: #4388 Fog: explain the Rayleigh table and which passes read it
-- TODO: #4444 Shader recovery | Compile the stock particle resolve directly from HLSL
-- TODO: #4445 Shader recovery | Match stable-radius SSAO directly from HLSL
-- TODO: #4431 Measure the D3D11 calling thread during decal bakes and gameplay
-- TODO: #4503 Captures: a stepped scene clock
-- TODO: #4440 World checks | Start the offered patch list on the compacted base
-- TODO: #5127 Game night in the lobby chat
-- TODO: #5129 Game night spec: short status
-- TODO: #5131 Spatial index: the model tree's queries as a crate
-- TODO: #5139 Monolith Veil helmet with 1.35× head pain on the Reliquary suit
-- TODO: #5104 Ship of Theseus 1a–1h: integrate Rust collision and physics together
-- TODO: #5144 Add Whisper of Freedom with six pieces and a switchable hood
-- TODO: #5143 Animation in Rust, on main
-- TODO: #5147 The server's image builds again: SIMD sine behind a feature
-- TODO: #5149 The server's image is built by the pinned nightly
-- TODO: #5154 Whisper cape and jacket, Veil head pain 15%
+Start the game through the launcher to download **about 252 MB** from revision 117.
+**Replays recorded before revision 118 no longer play.**
+
+### New equipment
+
+- **Whisper of Freedom** is a level 3 scouting outfit of six pieces. Wear all six to move backwards **12% faster** and to be heard from **15% less far** when you walk.
+- Right-click the hood and choose **Cover face** or **Uncover face**. Both positions have the same protection, bonuses and set credit.
+- The cape takes the backpack slot. It carries nothing, and makes you faster instead.
+
+| Whisper piece | Armour | Weight | Bonus | Silver |
+|---|---|---|---|---|
+| Hood | 62 | 2.4 kg | Aim time −8% | 75,000 |
+| Jacket | 84 front, 77 back, 72 arms | 8.5 kg | +2 pockets, 2 ammo bags | 95,000 |
+| Cape | – | 1.2 kg | Stamina spending −10%, movement +3%, movement while aiming +6% | 30,000 |
+| Trousers | 78 | 2.8 kg | Pocket size +1, crouch speed +12% | 47,500 |
+| Gloves | 74 | 0.6 kg | Chambering speed +8% | 23,750 |
+| Boots | 78 | 1.5 kg | Movement while aiming +6% | 23,750 |
+
+- **Monolith “Veil” helmet**, level 3, at the independent traders for 75,000 silver: 72 armour, 80 isolation, 4.5 kg. It fits the Monolith “Reliquary” exoskeleton.
+- Wear the Veil helmet with the Reliquary exoskeleton and hits to the head and face cause **15% less pain**. Direct damage stays the same.
+- The original Reliquary helmet keeps its medkit bonus. The suit gives the bonus of the helmet you wear, never both.
+
+### Performance
+
+- Character animation, collision and physics run on new, faster code. Working out a character's pose takes about a fifth of the processor work it did, so matches with many players should feel smoother.
+
+### Lobby
+
+- The general chat tells you when the next game night starts and how many players signed up. Sign up in Discord.
+- The equipment screen shows the set bonus for either Monolith helmet on the Reliquary suit.
 
 ## 29 Dec, 12:06 — Smoke grenades, equipment set bonuses and upgrade shortcuts (update required)
 
