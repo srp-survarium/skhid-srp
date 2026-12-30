@@ -3,6 +3,7 @@
 
 pub mod channels;
 mod listeners;
+pub mod look;
 pub mod player;
 #[path = "lexeme_target.rs"]
 pub mod target;

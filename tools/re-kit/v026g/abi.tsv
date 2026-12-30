@@ -4161,3 +4161,6 @@ va	name	source	ret_cleanup	result
 0x00398030	vostok::animation::mixing::n_ary_tree_converter::~n_ary_tree_converter	manual	0	void, the three functors and the root are let go
 0x003b0f70	vostok::animation::mixing::animation_state::animation_state	manual	40	EAX the record (ESI on entry)
 0x003991d0	vostok::animation::mixing::n_ary_tree_converter::process_interpolators	manual	12	
+0x002fba00	survarium::supporting_leg_selector::dump_state	manual	4	AL 1 to be told of the next clip; for the first whose clip moves its object (+25Ah) its +8 = whether the first interval plays (+24Ch is 0), and AL 0: it wants no more
+0x00344620	survarium::fwd_animation_interval_end_time_calculator::on_started_dump	manual	4	+4 = the tree's time, +48h = 0
+0x000f7200	vostok::resources::resource_base::path [descriptive]	manual	0	EAX the room it was given: a string of the resource's path in it (three words, 104h bytes, the separator '/' at +110h)

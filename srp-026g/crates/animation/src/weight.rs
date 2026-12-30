@@ -1,6 +1,8 @@
 //! How much a lexeme counts in the pose: the product of its weights, each a number, a change from one to another, or
 //! several joined.
 
+use core::cell::Cell;
+
 use engine_math::GameTime;
 
 use crate::blend::{Change, Gone, between};
@@ -123,14 +125,17 @@ pub fn settled<L: Lexeme>(lexeme: L, now: GameTime) -> f32 {
     all
 }
 
-/// A weight at a moment; the tree stays as it is.
-fn level<W: Weight>(weight: W, now: GameTime) -> f32 {
-    let parts = || (0..weight.joined()).map(|at| level(weight.part(at), now));
+/// A weight at a moment; the tree stays as it is. `going` counts the changes asked that are on their way (0x3B0D3B).
+fn level<W: Weight>(weight: W, now: GameTime, going: &Cell<u32>) -> f32 {
+    let parts = || (0..weight.joined()).map(|at| level(weight.part(at), now, going));
     match weight.kind() {
         Kind::Steady(weight) => weight,
         Kind::Changing(change) => match change.gone(now) {
-            Gone::All => level(change.to, now),
-            Gone::Part(part) => between(level(change.from, now), level(change.to, now), part),
+            Gone::All => level(change.to, now, going),
+            Gone::Part(part) => {
+                going.set(going.get() + 1);
+                between(level(change.from, now, going), level(change.to, now, going), part)
+            }
         },
         Kind::Joined(Join::Sum) => parts().fold(0.0, |all, one| one + all),
         Kind::Joined(Join::Difference) => parts().reduce(|all, one| all - one).unwrap_or(0.0),
@@ -151,8 +156,15 @@ fn product(mut all: f32, weights: impl Iterator<Item = f32>) -> f32 {
 
 /// The weight of a lexeme at a moment; the tree stays as it is (0x3B0B00 without a lexeme to change).
 pub fn at<L: Lexeme>(lexeme: L, now: GameTime) -> f32 {
-    let weights = (0..lexeme.weights()).map(|at| level(lexeme.weight(at), now));
-    product(lexeme.driven_weight(now).unwrap_or(1.0), weights)
+    seen(lexeme, now).0
+}
+
+/// The same, and how many changes on their way it was asked of (0x3B0B00 for one who only looks at a tree).
+pub fn seen<L: Lexeme>(lexeme: L, now: GameTime) -> (f32, u32) {
+    let going = Cell::new(0);
+    let weights = (0..lexeme.weights()).map(|at| level(lexeme.weight(at), now, &going));
+    let weight = product(lexeme.driven_weight(now).unwrap_or(1.0), weights);
+    (weight, going.get())
 }
 
 /// A steady target can precede a later transition. Joined expressions

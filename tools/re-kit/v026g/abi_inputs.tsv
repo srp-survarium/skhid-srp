@@ -10117,3 +10117,14 @@ va	name	location	role	basis
 0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0x20	weight	observed
 0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0x24	it stays where it is, a byte	observed
 0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0x28	not read there, passed on	observed
+0x0031e810		ECX	also a dumper of the clips that play, supporting_leg_selector (vtable 0xA135BC slot +4)	observed
+0x0031e810		entry ESP+4	for a dumper: the tree's time, which n_ary_tree::dump_animation_states 0x39EE04 tells it first	observed
+0x001af330	an empty member function (a folded `ret`)	ECX	a dumper of the clips that play, told that they are over (vtables 0xA135BC and 0xA1D150 slot +8)	observed
+0x002fba00	survarium::supporting_leg_selector::dump_state	ECX	the dumper: +8 which leg	observed
+0x002fba00	survarium::supporting_leg_selector::dump_state	entry ESP+4	the info of one clip that plays, as 0x39EDE0 hands it	observed
+0x00344620	survarium::fwd_animation_interval_end_time_calculator::on_started_dump	ECX	the dumper	observed
+0x00344620	survarium::fwd_animation_interval_end_time_calculator::on_started_dump	entry ESP+4	the tree's time	observed
+0x00344640	survarium::fwd_animation_interval_end_time_calculator::dump_state	ECX	the dumper	observed
+0x00344640	survarium::fwd_animation_interval_end_time_calculator::dump_state	entry ESP+4	the info of one clip that plays	observed
+0x000f7200	vostok::resources::resource_base::path [descriptive]	EAX	the resource	observed
+0x000f7200	vostok::resources::resource_base::path [descriptive]	ECX	out: the room for the string, 114h bytes	observed

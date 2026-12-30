@@ -933,3 +933,9 @@ vtable	slot	va	class	base	basis
 0x00a24ffc	0x00	0x003b5280	vostok::animation::skeleton_animation_scene_target	vostok::animation::skeleton_animation_scene_node_base	observed: RTTI
 0x00a24ffc	0x04	0x003b5a60	vostok::animation::skeleton_animation_scene_target	vostok::animation::skeleton_animation_scene_node_base	observed: RTTI, what it plays (0x29229F, 0x292706, 0x292750)
 0x00a25008	0x00	0x003b5b10	vostok::animation::skeleton_animation_scene	vostok::resources::unmanaged_resource	observed: RTTI
+0x00a135bc	0x04	0x0031e810	survarium::supporting_leg_selector	vostok::animation::animation_states_dumper	observed: RTTI; told the tree's time before its clips, which it keeps at +4
+0x00a135bc	0x08	0x001af330	survarium::supporting_leg_selector	vostok::animation::animation_states_dumper	observed: RTTI; told that the clips are over: nothing
+0x00a135bc	0x0c	0x002fba00	survarium::supporting_leg_selector	vostok::animation::animation_states_dumper	observed: RTTI; told of one clip that plays: the first that moves its object says which leg, and it wants no more
+0x00a1d150	0x04	0x00344620	survarium::fwd_animation_interval_end_time_calculator	vostok::animation::animation_states_dumper	observed: RTTI; told the tree's time before its clips
+0x00a1d150	0x08	0x001af330	survarium::fwd_animation_interval_end_time_calculator	vostok::animation::animation_states_dumper	observed: RTTI; told that the clips are over: nothing
+0x00a1d150	0x0c	0x00344640	survarium::fwd_animation_interval_end_time_calculator	vostok::animation::animation_states_dumper	observed: RTTI; told of one clip that plays: how much of a step of the sprint is left, and how fast it goes

@@ -217,7 +217,6 @@ from	to	functions	what
 0x2f9f40	0x2fa050	3	survarium::victory_item_core_cook::new_victory_item_core; survarium::victory_item_core_cook::create_resource
 0x2fa930	0x2fa940	1	-
 0x2fb980	0x2fb9f1	0	-
-0x2fba00	0x2fba30	1	-
 0x2fba50	0x2fbb0e	0	-
 0x2fbb30	0x2fbbab	0	-
 0x2fbbb0	0x2fbc11	0	-
@@ -613,6 +612,7 @@ from	to	functions	what
 0x39b460	0x39bcf0	18	stlp_std::priv::__unguarded_linear_insert<vostok::animation::mixing::animated_object_holder *,vostok::animation::mixing::animated_object_holder,vostok::animation::mixing::animated_object_id_predicate>; vostok::animation::mixing::n_ary_tree::insert_before_later_in_time
 0x39bd50	0x39ed0c	60	vostok::animation::mixing::n_ary_tree::find_matching_animation; vostok::animation::mixing::n_ary_tree_animation_node_comparer::compare_intervals; vostok::animation::mixing::n_ary_tree_comparer::increase_buffer_size; 26 more named
 0x39ed10	0x39edd8	0	-
+0x39ede0	0x39f356	0	-
 0x39f360	0x39f449	0	-
 0x39f450	0x39f6e1	1	vostok::animation::mixing::n_ary_tree::set_object_transform
 0x39f6f0	0x39f793	1	vostok::animation::mixing::n_ary_tree::set_objects_transform
@@ -638,13 +638,10 @@ from	to	functions	what
 0x3ad6f0	0x3ada96	8	-
 0x3adaa0	0x3ae136	6	vostok::animation::single_animation_cook::request; vostok::animation::single_animation_cook::on_sub_resources_loaded
 0x3ae140	0x3af200	20	vostok::animation::animation_collection_cook::collection_config_loaded; vostok::animation::animation_collection_cook::request_items; vostok::detail::concrete_type_helper<vostok::animation::animation_collection_cook_user_data>::copy_helper
-0x3af420	0x3b0b00	53	vostok::animation::mixing::n_ary_tree_node_comparer::dispatch (less); vostok::animation::mixing::n_ary_tree_node_comparer::dispatch(weight, weight); vostok::animation::mixing::binary_tree_initializer::visit(animation); 28 more named
-0x3b0f70	0x3b1160	7	vostok::animation::mixing::animation_state::animation_state
-0x3b1180	0x3b1300	12	-
-0x3b15a0	0x3b15b0	1	-
+0x3af420	0x3b1160	67	vostok::animation::mixing::n_ary_tree_node_comparer::dispatch (less); vostok::animation::mixing::n_ary_tree_node_comparer::dispatch(weight, weight); vostok::animation::mixing::binary_tree_initializer::visit(animation); 36 more named
+0x3b1180	0x3b15b0	17	vostok::animation::mixing::n_ary_tree_time_scale_calculator::remove_transition; vostok::animation::mixing::n_ary_tree_time_scale_calculator::visit; vostok::animation::mixing::n_ary_tree_time_scale_calculator::visit_time_scale_node
 0x3b15d0	0x3b1630	3	-
-0x3b1650	0x3b3b40	42	vostok::animation::mixing::n_ary_tree_event::less; vostok::animation::mixing::n_ary_tree_event_iterator::n_ary_tree_event_iterator; vostok::animation::mixing::n_ary_tree_event_iterator::select_state; 28 more named
-0x3b3c60	0x3b4290	19	vostok::animation::mixing::n_ary_tree_node_cloner::initialize; vostok::animation::mixing::n_ary_tree_node_cloner::clone; vostok::animation::mixing::n_ary_tree_node_cloner::visit; 6 more named
+0x3b1650	0x3b4290	66	vostok::animation::mixing::n_ary_tree_event::less; vostok::animation::mixing::n_ary_tree_event_iterator::n_ary_tree_event_iterator; vostok::animation::mixing::n_ary_tree_event_iterator::select_state; 40 more named
 0x3b42b0	0x3b4ce0	9	vostok::animation::mixing::n_ary_tree_animation_event_iterator::compute_next_event; vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval; vostok::animation::mixing::n_ary_tree_animation_event_iterator::advance
 0x3b4d00	0x3b4d20	1	-
 0x3b4d40	0x3b5a78	22	vostok::animation::fix_up_b_spline_clip; vostok::animation::skeleton_animation_data::create_in_place; vostok::animation::skeleton_animation_data::computed_size; 7 more named

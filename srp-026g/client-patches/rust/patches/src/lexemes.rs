@@ -29,6 +29,10 @@ pub fn on_set(ctx: &mut Context<'_>) {
     lexemes::set(ctx);
 }
 
+pub fn on_look(ctx: &mut Context<'_>) {
+    lexemes::look::look(ctx);
+}
+
 pub fn on_advance(ctx: &mut Context<'_>) {
     lexemes::player::advance(ctx);
 }

@@ -14,6 +14,15 @@ told of it and how two lexemes compare are check_lexeme_target_026g.py's:
 nothing else asks for them any more (0x3A1830, 0x39C5F0), and what is told of
 a moment (0x3A0FE0) has no other caller left than the tick.
 
+Some trees are looked at between their ticks (0x39EDE0), as the jump and a
+player who takes something in hand do: a dumper is told the tree's time, each
+clip that plays until it wants no more, and that they are over. Compared is
+all it is told of each (the name and the path of its clip, every number, how
+many have the clip and keep it in its place right then), and the tree after.
+Two looks in five are by the game's own two dumpers, with what they find.
+Who looks gives no resolver: its one caller (0x2D78D5) has a tree with its
+clips, and the built exe stops at one that does not.
+
 The trees are those the game's builder can make, with every number as wide
 as it goes: marks and cuts on and off the frame grid, intervals that go past
 their clip's end, speeds of up to three either way, weights that pass through
@@ -81,6 +90,10 @@ AT_ONCE, EVEN, SOFT, LEXEME = 0xA17130, 0xA0B528, 0xA23DD8, 0xA23EEC
 #: what stands at EXTRA: the listeners' manager, the log's end now, the two drivers, and who writes down what a tree says
 MANAGER, LOG, TIME_DRIVER, WEIGHT_DRIVER, WALK = range(calls.EXTRA, calls.EXTRA + 0x50, 0x10)
 RANK, CHANGE, SHIFT_LIVE = calls.EXTRA + 8, calls.EXTRA + 0x50, calls.EXTRA + 0x58
+#: who looks at a tree: its methods, and the object, with room for what it writes down of one clip
+LOOK, LOOKS, LOOKER = 0x39EDE0, calls.EXTRA + 0x60, 0x110
+#: the game's two that look: supporting_leg_selector and fwd_animation_interval_end_time_calculator
+LEG_LOOKS, STEP_LOOKS = 0xA135BC, 0xA1D150
 HEAP_SIZE, LOG_SIZE, WALKED = 0x40000, 0x3800, 0x500
 NEVER, NO_SECONDS, NO_MARK = 0xFFFFFFFF, 0xFDFDCDCD, 0xFF
 OBJECTS, MATRIX, STATE = (0x1111, 0x2222), 0x40, 0xB0
@@ -338,9 +351,42 @@ def listener(rng, tree, own, following):
         rng.choice((NO_MARK, NO_MARK, 0, 1)), 1)
 
 
-def goes_on(rng, what="a tree goes on", steps=(0, 0, 1, 10, 16, 16, 17, 33, 33, 33, 100, 250, 700), **made):
+def look(rng, program, tree):
+    """Somebody looks at the clips that play: for all of them or the first one or two, at the tree's time or a little later."""
+    who = rng.choice(("all", "all", "all", "leg", "step"))
+    if who == "leg":
+        # the game's own: which leg a player stands on (0x2FBA00), 1 when no clip says
+        looker = program.put(Thing(0x10, _0=LEG_LOOKS, _8=1))
+        program.keep("who looks", "which leg", looker, 0x10)
+    elif who == "step":
+        # and how much of a sprint's step is left (0x344640): of the clips of one object that are among its fifteen
+        clips = ([rng.choice(tree.clips).at for _ in range(rng.randrange(1, 4))] + [0] * 15)[:15]
+        rng.shuffle(clips)
+        looker = program.put(Thing(0x50, _0=STEP_LOOKS, _8=struct.pack("<15I", *clips), _44=rng.choice(tree.whose), _4C=1.0))
+        program.keep("who looks", "what is left of a step", looker, 0x50)
+    else:
+        wants = rng.choice((0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF, 1, 2))
+        later = rng.choice((0, 0, 0, 1, 17, 250))
+        looker = program.put(Thing(LOOKER, _0=LOOKS, _8=wants, _C=later))
+    program.call(LOOK, looker, program.put(bytes(0x20)), eax=tree.at)
+
+
+def named(rng, program, clip):
+    """A clip's resource gets what the game's has for its path: that it is a managed one (+8), and its name in the registry
+    (+B0h), of any length up to what a path's room takes (0xF72F2); a few have none."""
+    length = rng.choice((0, 5, 23, 40, 62, 63, 255, 256, 259))
+    name = bytes(rng.choice(b"abcdefghijklmnopqrstuvwxyz_/0123456789") for _ in range(length)) + b"\0"
+    entry = program.put(Thing(0xC, _8=program.put(name))) if rng.random() < 0.9 else 0
+    program.write(clip.at + 8, 4)
+    program.write(clip.at + 0xB0, entry)
+
+
+def goes_on(rng, what="a tree goes on", steps=(0, 0, 1, 10, 16, 16, 17, 33, 33, 33, 100, 250, 700), looks=0, **made):
     program = Program(what)
     tree = Tree(rng, program, **made)
+    if looks:
+        for clip in tree.clips:
+            named(rng, program, clip)
     log = heard_in(program)
     channels, listeners = 0, 0
     for name in rng.sample((b"\1", b"\2", b"\3", *LISTS), rng.choice((2, 4, 6))):
@@ -359,6 +405,9 @@ def goes_on(rng, what="a tree goes on", steps=(0, 0, 1, 10, 16, 16, 17, 33, 33, 
         said = program.put(b"", WALKED)
         program.call(WALK, tree.at, said)
         program.keep("what a tree says", f"the tree at {time - tree.start} ms", said, WALKED)
+        if looks and rng.random() < 0.5:
+            look(rng, program, tree)
+            looks -= 1
         for one in (tree.nodes[0]["object"],):
             if rng.random() < 0.15:
                 program.call(SET, one, program.put(tree.stood()), eax=tree.at)
@@ -372,6 +421,8 @@ def goes_on(rng, what="a tree goes on", steps=(0, 0, 1, 10, 16, 16, 17, 33, 33, 
             program.keep("forget", f"after removing {obj:#x}", said, WALKED)
         program.gives(program.call(TICK, tree.at, time + 1, head, actual), "tick after last removal", calls.BYTE)
         program.keep("empty", "the empty tree", tree.at, 0x34)
+    if looks:
+        look(rng, program, tree)
     heard(program, log, "what listeners and drivers were told")
     program.keep("who listens", "whether who listens is still the same", actual, 4)
     for node in tree.nodes:
@@ -382,6 +433,11 @@ def goes_on(rng, what="a tree goes on", steps=(0, 0, 1, 10, 16, 16, 17, 33, 33, 
         program.keep("a clip", "a clip's resource", clip.at, 0xE0)
         program.keep("a clip", "a clip's pins", clip.pins, 0x34)
     return program
+
+
+def looked(rng):
+    """A tree that goes on and is looked at, up to three times."""
+    return goes_on(rng, "a tree is looked at", looks=3)
 
 
 def turning(rng):
@@ -643,7 +699,7 @@ def queue(rng):
 
 
 CHECK = Playback(
-    kinds=((goes_on, 0.58), (turning, 0.12), (player, 0.18), (edge, 0.08), (queue, 0.04)),
+    kinds=((goes_on, 0.5), (looked, 0.1), (turning, 0.1), (player, 0.18), (edge, 0.08), (queue, 0.04)),
     # Destroyed operands have their base-class vtable. During removal
     # the stock player unlinks in mix order, Rust in one time-order pass.
     # A pointer left at +38h in a dead node is no longer a list link.
@@ -651,7 +707,7 @@ CHECK = Playback(
     own={"an operand": (0,), "a lexeme": (0x38,), "a clip": (0x5C,)},
     ported=((0x3915F0, 0x3916E7), (ADVANCE, 0x391860), (REMOVE, 0x391A1F), (RESET, 0x391C3B), (ASK, 0x392361),
             (TIME, 0x3923BE), (0x3923C0, 0x392412), (DESTROY, 0x39EDDB), (0x3A6C40, 0x3A6C4D), (0x3A6C50, 0x3A6C7D),
-            (0x3A6C80, 0x3A6CA9), (SHIFT, 0x3A6D19), (0x397960, 0x397A2F), (0x39EBD0, 0x39EC60), (BUILD, 0x39ED0F), (0x39F450, 0x39F68F), (0x39F690, 0x39F6E4), (0x39F860, 0x39FCF9), (0x39FD00, 0x39FD6D), (0x39FD70, 0x39FFC5),
+            (0x3A6C80, 0x3A6CA9), (SHIFT, 0x3A6D19), (0x397960, 0x397A2F), (0x39EBD0, 0x39EC60), (BUILD, 0x39ED0F), (LOOK, 0x39F357), (0x39F450, 0x39F68F), (0x39F690, 0x39F6E4), (0x39F860, 0x39FCF9), (0x39FD00, 0x39FD6D), (0x39FD70, 0x39FFC5),
             (0x39FFD0, 0x3A00BE), (0x3A00C0, 0x3A0184), (0x3A0190, 0x3A0228), (0x3A0230, 0x3A025B), (0x3A0260, 0x3A02C3), (0x3A02D0, 0x3A0352),
             (0x3A0360, 0x3A0DE2), (0x3A0DF0, 0x3A0EF1), (0x3A0F00, 0x3A0FDF), (TELL, 0x3A15C4), (0x3A15D0, 0x3A1686), (0x3A1690, 0x3A182C), (0x3A19F0, 0x3A1B9F),
             (SORT, 0x3A1BE2), (FORGET, 0x3A1E3E), (0x3A1E40, 0x3A20AD), (0x3A20B0, 0x3A2106), (0x3A2110, 0x3A218E), (0x3A2190, 0x3A221F), (0x3A2220, 0x3A2290), (0x3A2290, 0x3A22E2), (0x3B0B00, 0x3B0BD9), (0x3B0BE0, 0x3B0CCC), (0x3B0CD0, 0x3B0DD2), (0x3B0DE0, 0x3B0E22), (0x3B0E30, 0x3B0E8E),
@@ -722,6 +778,104 @@ times 0x50 - ($ - $$ - {calls.EXTRA - calls.DATA:#x}) db 0
     dd 0, replace
     jmp shift_live
 times 0x60 - ($ - $$ - {calls.EXTRA - calls.DATA:#x}) db 0
+    dd 0, looks_begin, looks_end, looks_state   ; the methods of who looks at a tree
+times 0x70 - ($ - $$ - {calls.EXTRA - calls.DATA:#x}) db 0
+looks_begin:                            ; ecx: who looks; (the tree's time): it asks for that time, or a little later
+    push esi
+    push edi
+    mov eax, [esp + 12]
+    add eax, [ecx + 12]
+    mov [ecx + 4], eax
+    lea esi, [esp + 12]
+    mov ecx, 1
+    call into_log
+    pop edi
+    pop esi
+    ret 4
+looks_end:                              ; ecx: who looks
+    push esi
+    push edi
+    lea esi, [ecx + 4]
+    mov ecx, 2
+    call into_log
+    pop edi
+    pop esi
+    ret
+looks_state:                            ; ecx: who looks; (what it is told of one clip that plays): 1 while it wants more
+    push ebx
+    push esi
+    push edi
+    mov ebx, ecx
+    mov edx, [esp + 16]
+    lea edi, [ebx + 10h]
+    mov ecx, 100h / 4
+    xor eax, eax
+    rep stosd                           ; its room for what it writes down
+    mov eax, [edx]
+    sub eax, edx
+    mov [ebx + 10h], eax                ; where the name is in what it is told,
+    mov eax, [edx + 4]
+    sub eax, [edx]
+    mov [ebx + 14h], eax                ; how long,
+    mov eax, [edx + 8]
+    sub eax, [edx]
+    mov [ebx + 18h], eax                ; and how much room it has
+    mov eax, [edx + 110h]
+    sub eax, edx
+    mov [ebx + 1Ch], eax                ; the same of the path
+    mov eax, [edx + 114h]
+    sub eax, [edx + 110h]
+    mov [ebx + 20h], eax
+    mov eax, [edx + 118h]
+    sub eax, [edx + 110h]
+    mov [ebx + 24h], eax
+    mov esi, [edx]
+    lea edi, [ebx + 28h]
+    call .text
+    mov esi, [edx + 110h]
+    lea edi, [ebx + 68h]
+    call .text
+    movzx eax, word [edx + 10Ch]
+    mov [ebx + 0A8h], eax
+    mov eax, [edx + 258h]
+    and eax, 0FFFFFFh
+    mov [ebx + 0ACh], eax
+    mov eax, [edx + 24Ch]
+    lea eax, [eax + eax * 4]
+    mov ecx, [edx + 244h]
+    mov ecx, [ecx + eax * 4]            ; the clip that plays:
+    mov eax, [ecx + 0DCh]
+    mov [ebx + 0B0h], eax               ; how many have it now,
+    mov eax, [ecx + 0D4h]
+    mov eax, [eax + 2Ch]
+    mov [ebx + 0B4h], eax               ; and how many keep it in its place
+    push edx
+    lea esi, [ebx + 10h]
+    mov ecx, (0B8h - 10h) / 4
+    call into_log
+    pop edx
+    lea esi, [edx + 21Ch]
+    mov ecx, 15
+    call into_log
+    sub dword [ebx + 8], 1
+    setnz al
+    pop edi
+    pop esi
+    pop ebx
+    ret 4
+.text:                                  ; up to 63 bytes of a text, from esi to edi
+    mov ecx, 63
+.next:
+    mov al, [esi]
+    test al, al
+    jz .over
+    mov [edi], al
+    inc esi
+    inc edi
+    dec ecx
+    jnz .next
+.over:
+    ret
 shift_live:                             ; (a tree, milliseconds): its first lexeme's clocks go on by that much
     mov eax, [esp + 4]
     mov eax, [eax + 4]

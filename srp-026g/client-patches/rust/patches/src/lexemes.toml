@@ -32,6 +32,12 @@ site = "lexemes.set"
 handler = "on_set"
 replaces = true
 
+# who looks at the clips that play: the jump, and which leg a player starts with
+[[hook]]
+site = "lexemes.look"
+handler = "on_look"
+replaces = true
+
 [[hook]]
 site = "lexemes.advance"
 handler = "on_advance"
