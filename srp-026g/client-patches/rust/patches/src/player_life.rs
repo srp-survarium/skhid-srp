@@ -20,6 +20,11 @@ pub fn on_birth(ctx: &mut Context<'_>) {
     born.take_a_gun();
 }
 
+/// Who came with no gun, after their class took the birth.
+pub fn on_own_hands(ctx: &mut Context<'_>) {
+    life::hold_own(ctx);
+}
+
 /// Their body comes into the physics world, and the world's steps move it.
 pub fn on_insert(ctx: &mut Context<'_>) {
     life::come(ctx);

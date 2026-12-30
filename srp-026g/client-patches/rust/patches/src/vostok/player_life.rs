@@ -119,6 +119,25 @@ impl<'t> Born<'t> {
     }
 }
 
+/// Who came with no gun holds what the game's own class has for that, where that class goes on with its own after a birth. A
+/// match has none: its players come with a gun, or the game ends there as the original does.
+pub fn hold_own(ctx: &mut Context<'_>) {
+    // SAFETY: in player::initialize, after the birth, ESI is the player who came.
+    unsafe {
+        let player = site::player_life_own_hands::player(ctx).expect("life: who came");
+        if player.pending_item().is_some() {
+            return;
+        }
+        let own = Some(player.own_hands().expect("life: who came with no gun has hands of their class"));
+        player.set_pending_item(own);
+        player.set_held_item(own);
+        raw::engine_held_set_user(own, Some(player));
+        raw::engine_held_initialize(player.held_item());
+        raw::engine_held_activate(player.held_item(), FOR_ANOTHER);
+        raw::engine_select_animations(Some(player), read(player.time()));
+    }
+}
+
 /// They stand with their feet there and look that way.
 ///
 /// # Safety

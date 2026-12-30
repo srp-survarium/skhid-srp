@@ -15,6 +15,16 @@ pub fn on_arm(ctx: &mut Context<'_>) {
     grenades::arm(ctx);
 }
 
+/// Its clock stops,
+pub fn on_disarm(ctx: &mut Context<'_>) {
+    grenades::disarm(ctx);
+}
+
+/// and it went off.
+pub fn on_spent(ctx: &mut Context<'_>) {
+    grenades::spend(ctx);
+}
+
 /// It leaves the hand,
 pub fn on_fly(ctx: &mut Context<'_>) {
     grenades::fly(ctx);

@@ -195,6 +195,13 @@ pub fn time_step(ctx: &mut Context<'_>) {
     }
 }
 
+/// The step's time is the rule's, where the client's rule has its own tick around that.
+pub fn time_client_now(ctx: &mut Context<'_>) {
+    use site::time_rule_client_now as at;
+    // SAFETY: in the client rule's tick EDI is the rule and ESI the step's time.
+    unsafe { Time::of(at::rule(ctx), ctx.thread()).raw.now().write(at::time(ctx)) }
+}
+
 /// Who enters may be the last the match waited for.
 pub fn time_entered(ctx: &mut Context<'_>) {
     use site::time_rule_entered as at;

@@ -43,6 +43,12 @@ site = "time_rule.step"
 handler = "on_time_step"
 replaces = true
 
+# the last of the core's tick, which the client's rule has in the middle of its own
+[[hook]]
+site = "time_rule.client_now"
+handler = "on_time_client_now"
+replaces = true
+
 [[hook]]
 site = "time_rule.is_over"
 handler = "on_time_is_over"

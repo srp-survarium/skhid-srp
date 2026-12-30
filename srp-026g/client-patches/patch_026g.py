@@ -649,6 +649,13 @@ Patches:
   grenades: 0x303830 to 0x30429F, 0x309EB0 to 0x30A580) and booby traps
   (patch 525, traps: 0x304BD0 to 0x305732, 0x305EA0 to 0x306844), the same
   bytes saved and loaded;
+- what the game's own classes had of the match's state in the middle of
+  their own functions, where the core's part was compiled into them, is a
+  call of that Rust (docs/PLAN-RUST-ENGINE.md, each part's "how"): a
+  grenade's fuse stopped (0x2484C0) and spent (0x248758), a battery out of
+  its container (0x246BA0) and into its list (0x295F8F), the client time
+  rule's clock (0x267AB5), an artefact's world (0x25EB64, 0x25F0B4,
+  0x25F5F4, 0x25FB34) and what a player without a gun holds (0x1F25A4);
 - the animation is the animation crate's (patches 560 to 577, each a Rust
   patch of its name; docs/PLAN-RUST-ENGINE.md, parts A1 to A9), every one at
   the engine's own entry: the pose the clips make (560, pose) and an option
