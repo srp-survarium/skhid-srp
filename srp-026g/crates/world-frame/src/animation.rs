@@ -101,6 +101,9 @@ impl<const W: usize> Field for Small<W> {
 pub struct Optional<const W: usize>(u32);
 
 impl<const W: usize> Optional<W> {
+    /// No number: all its bits set.
+    pub const NONE: Self = Self(low(W));
+
     pub fn low(value: Option<u32>) -> Self {
         Self(value.map_or(low(W), |value| value & low(W)))
     }

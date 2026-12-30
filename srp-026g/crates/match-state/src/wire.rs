@@ -1,0 +1,205 @@
+//! The boundary to the wire: a checked world read into a [`World`], and a [`World`] written as
+//! the bytes a game writes.
+//!
+//! The format has one definition, `srp_validate::world`'s views over `world_frame`. [`decode`]
+//! reads through those views and nothing else; [`encode`] writes through the writers that stand
+//! beside them (`world_frame::write` for the frame, each view's module for its records,
+//! `world_frame::animation::write` for a tree). No offset or width of the format is said here.
+//!
+//! A world is decoded where its match is known: the [`Context`] the world was checked with
+//! (the places' profiles, the kits, the game objects), because the bytes do not say which items
+//! a state has nor which objects the world lists. What was read holds all of that, so
+//! [`encode`] takes the [`World`] alone.
+
+use engine_math::GameTime;
+use srp_validate::world::{Block, Context, Frame, PlayerState};
+use srp_validate::writer::Writer;
+use world_frame::{Places, Section, Slot, Slots, WriteFault};
+
+use crate::error::{DecodeError, DecodeFault, EncodeError, EncodeFault, Needs, Part};
+use crate::id::{Place, PlaceSet};
+use crate::world::World;
+use crate::{anim, bullets, effects, objects, players, rules, statistics};
+
+/// Reads `frame`, a world that passed the format's check with `context`
+/// (`srp_validate::world::validate_frame`), into `world`: every part of it, nothing kept from
+/// what `world` was.
+pub fn decode(frame: &Frame<'_>, context: &Context<'_>, world: &mut World) -> Result<(), DecodeError> {
+    world.clear();
+    world.time.set(GameTime(context.time));
+    let places = PlaceSet::of_wire(frame.native().slots().mask()).ok_or(DecodeError {
+        part: Part::Frame,
+        fault: DecodeFault::Unchecked,
+    })?;
+    world.places.set(places);
+    for block in frame.blocks() {
+        let place = Place::of_wire(block.place).ok_or(DecodeError {
+            part: Part::Frame,
+            fault: DecodeFault::Unchecked,
+        })?;
+        decode_player(frame, &block, place, context, world)?;
+    }
+    let part = |part| move |fault| DecodeError { part, fault };
+    bullets::decode(frame, context, &mut world.bullets).map_err(part(Part::Bullets))?;
+    statistics::decode(frame, context, &mut world.statistics).map_err(part(Part::Statistics))?;
+    objects::decode(frame, context, &mut world.objects).map_err(part(Part::Objects))?;
+    if !frame.physics().bytes.is_empty() {
+        return Err(DecodeError { part: Part::Physics, fault: DecodeFault::Unchecked });
+    }
+    rules::decode(frame, context, &mut world.rules).map_err(part(Part::Rules))?;
+    effects::decode(frame, context, &mut world.effects).map_err(part(Part::Effects))?;
+    Ok(())
+}
+
+fn decode_player(
+    frame: &Frame<'_>,
+    block: &Block<'_>,
+    place: Place,
+    context: &Context<'_>,
+    world: &mut World,
+) -> Result<(), DecodeError> {
+    let head = |fault| DecodeError { part: Part::Head(place), fault };
+    let profile = context
+        .profiles
+        .ok_or(head(DecodeFault::Missing(Needs::Profiles)))?
+        .get(place.index())
+        .ok_or(head(DecodeFault::Missing(Needs::Profiles)))?;
+    let state = PlayerState::read(block.state, profile.items, context.artefacts)
+        .map_err(|_| head(DecodeFault::Unchecked))?;
+    let rest = state
+        .items_and_rest(block.place, context)
+        .map_err(|_| DecodeError { part: Part::Items(place), fault: DecodeFault::Unchecked })?
+        .ok_or(DecodeError { part: Part::Items(place), fault: DecodeFault::Missing(Needs::Kits) })?;
+    players::head::decode(place, &state, &rest, &mut world.heads).map_err(head)?;
+    players::items::decode(place, &state, &rest, &mut world.items)
+        .map_err(|fault| DecodeError { part: Part::Items(place), fault })?;
+    players::rest::decode(place, &state, &rest, &mut world.rest)
+        .map_err(|fault| DecodeError { part: Part::Rest(place), fault })?;
+    anim::decode(tree_bytes(frame, block), place, &mut world.trees)
+        .map_err(|fault| DecodeError { part: Part::Tree(place), fault })
+}
+
+/// The bytes of a block's animation tree, to the body's end: after its state, when the flag
+/// byte there is set (`world_frame::Frame::parse`).
+pub fn tree_bytes<'a>(frame: &Frame<'a>, block: &Block<'a>) -> Option<&'a [u8]> {
+    let flag = block.at.checked_add(block.state.len())?;
+    match frame.body().get(flag)? {
+        0 => None,
+        _ => frame.body().get(flag.checked_add(1)?..),
+    }
+}
+
+/// Where the three parts of a player's state end in what [`encode_state`] wrote.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StateEnds {
+    pub head: usize,
+    pub items: usize,
+    pub rest: usize,
+}
+
+type PartFault = (Part, EncodeFault);
+
+fn state_parts(world: &World, place: Place, out: &mut [u8]) -> Result<StateEnds, PartFault> {
+    let mut out = Writer::new(out);
+    players::head::encode(&world.heads, place, &mut out).map_err(|fault| (Part::Head(place), fault))?;
+    let head = out.at();
+    players::items::encode(&world.items, place, &mut out).map_err(|fault| (Part::Items(place), fault))?;
+    let items = out.at();
+    players::rest::encode(&world.rest, place, &mut out).map_err(|fault| (Part::Rest(place), fault))?;
+    Ok(StateEnds { head, items, rest: out.at() })
+}
+
+fn section_part(world: &World, section: Section, out: &mut [u8]) -> Result<usize, PartFault> {
+    let mut out = Writer::new(out);
+    match section {
+        Section::Bullets => bullets::encode(&world.bullets, &mut out).map_err(|fault| (Part::Bullets, fault))?,
+        Section::Statistics => {
+            statistics::encode(&world.statistics, &mut out).map_err(|fault| (Part::Statistics, fault))?;
+        }
+        Section::Objects => objects::encode(&world.objects, &mut out).map_err(|fault| (Part::Objects, fault))?,
+        // The game writes nothing there and reads nothing (`srp_validate::world::physics`).
+        Section::Physics => {}
+        Section::Rules => rules::encode(&world.rules, &mut out).map_err(|fault| (Part::Rules, fault))?,
+        Section::Effects => effects::encode(&world.effects, &mut out).map_err(|fault| (Part::Effects, fault))?,
+    }
+    Ok(out.at())
+}
+
+fn part_error((part, fault): PartFault) -> EncodeError {
+    EncodeError::Part { part, fault }
+}
+
+/// Writes the state of the player at `place` (what a block holds behind its length) into `out`.
+pub fn encode_state(world: &World, place: Place, out: &mut [u8]) -> Result<StateEnds, EncodeError> {
+    state_parts(world, place, out).map_err(part_error)
+}
+
+/// One of the three parts a player's state comes in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StatePart {
+    Head,
+    Items,
+    Rest,
+}
+
+/// Writes one part of the state of the player at `place` alone, and says how many bytes it took.
+pub fn encode_state_part(world: &World, place: Place, part: StatePart, out: &mut [u8]) -> Result<usize, EncodeError> {
+    let mut out = Writer::new(out);
+    match part {
+        StatePart::Head => players::head::encode(&world.heads, place, &mut out).map_err(|fault| (Part::Head(place), fault)),
+        StatePart::Items => {
+            players::items::encode(&world.items, place, &mut out).map_err(|fault| (Part::Items(place), fault))
+        }
+        StatePart::Rest => players::rest::encode(&world.rest, place, &mut out).map_err(|fault| (Part::Rest(place), fault)),
+    }
+    .map_err(part_error)?;
+    Ok(out.at())
+}
+
+/// Writes the tree of the player at `place`; `None` when it has none.
+pub fn encode_tree(world: &World, place: Place, out: &mut [u8]) -> Result<Option<usize>, EncodeError> {
+    anim::encode(&world.trees, place, out).map_err(|fault| part_error((Part::Tree(place), fault)))
+}
+
+/// Writes one of the body's six sections into `out` and says how many bytes it took.
+pub fn encode_section(world: &World, section: Section, out: &mut [u8]) -> Result<usize, EncodeError> {
+    section_part(world, section, out).map_err(part_error)
+}
+
+/// Writes `world` into `out` as a game writes it (the body, from the mask to the end of the
+/// effects: what a game hashes and uploads) and says how many bytes it took.
+pub fn encode(world: &World, out: &mut [u8]) -> Result<usize, EncodeError> {
+    let frame = |_| EncodeError::Part { part: Part::Frame, fault: EncodeFault::Unsayable("a place past the wire's") };
+    let slots = Slots::of_mask(world.places.get().wire(), Places::ALL).map_err(frame)?;
+    let place = |slot: Slot| {
+        Place::of_wire(slot.index()).ok_or((Part::Frame, EncodeFault::Unsayable("a place past the wire's")))
+    };
+    world_frame::write(
+        out,
+        slots,
+        |slot, room| state_parts(world, place(slot)?, room).map(|ends| ends.rest),
+        |slot, room| {
+            let place = place(slot)?;
+            anim::encode(&world.trees, place, room).map_err(|fault| (Part::Tree(place), fault))
+        },
+        |section, room| section_part(world, section, room),
+    )
+    .map_err(|fault| match fault {
+        WriteFault::Part { fault, .. } => part_error(fault),
+        WriteFault::NoRoom { part } => EncodeError::NoRoom { part: frame_part(part) },
+        WriteFault::TooLong { part, len } => EncodeError::TooLong { part: frame_part(part), len },
+    })
+}
+
+fn frame_part(part: world_frame::Part) -> Part {
+    match part {
+        world_frame::Part::Player(slot) => Place::of_wire(slot.index()).map_or(Part::Frame, Part::Head),
+        world_frame::Part::Section(Section::Bullets) => Part::Bullets,
+        world_frame::Part::Section(Section::Statistics) => Part::Statistics,
+        world_frame::Part::Section(Section::Objects) => Part::Objects,
+        world_frame::Part::Section(Section::Physics) => Part::Physics,
+        world_frame::Part::Section(Section::Rules) => Part::Rules,
+        world_frame::Part::Section(Section::Effects) => Part::Effects,
+        _ => Part::Frame,
+    }
+}

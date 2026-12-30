@@ -196,6 +196,28 @@ impl Table {
     }
 }
 
+impl Kept {
+    /// The bytes it takes of the block.
+    pub fn block_len(&self) -> usize {
+        self.stored.items().len().saturating_mul(4).saturating_add(2 + Record::BYTES + 1)
+    }
+
+    /// `place`'s entry, as [`encode`] writes it: into a section being written.
+    pub fn write_into(&self, place: Place, out: &mut crate::writer::Writer<'_>) -> Result<(), crate::writer::NoRoom> {
+        let mut bytes = [0u8; 2 + Record::BYTES + 1 + MAX_ITEMS * 4];
+        let mut writer = Writer::after(&mut bytes, 0);
+        self.write(place, &mut writer);
+        let end = writer.at();
+        out.bytes(bytes.get(..end).unwrap_or_default())
+    }
+}
+
+/// The block's head, its entries taking `length` bytes: into a section being written.
+pub fn write_head(out: &mut crate::writer::Writer<'_>, length: usize) -> Result<(), crate::writer::NoRoom> {
+    out.u8(VERSION)?;
+    out.u16(u16::try_from(length).unwrap_or(u16::MAX))
+}
+
 /// The block of `table`, as a game writes it after who killed whom.
 pub fn encode<'b>(table: &Table, out: &'b mut [u8; MAX_BLOCK]) -> &'b [u8] {
     let mut writer = Writer::after(out.as_mut_slice(), HEAD);

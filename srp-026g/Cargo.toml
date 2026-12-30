@@ -32,6 +32,7 @@ members = [
   "crates/engine-math",
   "crates/animation",
   "crates/game-core",
+  "crates/match-state",
   "crates/physics",
   "crates/voice-abi",
   "client-voice",

@@ -1180,6 +1180,376 @@ impl Portable {
     }
 }
 
+// The writers: the same bytes, in the same order, as the readers above take. A view with a
+// constructor here is made only of values in its reader's domains.
+
+use crate::writer::{NoRoom, Writer};
+
+impl JumpType {
+    /// The byte [`JumpType::of`] takes it from.
+    pub const fn byte(self) -> u8 {
+        match self {
+            JumpType::NoJump => 0,
+            JumpType::OnSite => 1,
+            JumpType::SprintFwd => 2,
+            JumpType::SprintFwdRight => 3,
+            JumpType::SprintFwdLeft => 4,
+            JumpType::FromSiteFwd => 5,
+            JumpType::FromSiteFwdRight => 6,
+            JumpType::FromSiteRight => 7,
+            JumpType::FromSiteBackRight => 8,
+            JumpType::FromSiteBack => 9,
+            JumpType::FromSiteBackLeft => 10,
+            JumpType::FromSiteLeft => 11,
+            JumpType::FromSiteFwdLeft => 12,
+        }
+    }
+}
+
+/// A transition helper's fields, to write one ([`Transition`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TransitionFields {
+    pub current_value: f32,
+    pub start_value: f32,
+    pub target_value: f32,
+    pub transition_time: f32,
+    /// `None` when settled.
+    pub start_transition_time_ms: Option<u32>,
+}
+
+impl TransitionFields {
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.f32(self.current_value)?;
+        out.f32(self.start_value)?;
+        out.f32(self.target_value)?;
+        out.f32(self.transition_time)?;
+        out.u32_or_none(self.start_transition_time_ms)
+    }
+}
+
+/// The last shot's fields, to write them ([`Shot`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShotFields {
+    pub time_ms: u32,
+    pub recoil: [f32; 3],
+    pub recoil_speed: [f32; 3],
+    pub error: [f32; 3],
+    pub integral: [f32; 3],
+    pub streak: recoil::Streak,
+}
+
+/// The breath's fields, to write them ([`Breath`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BreathFields {
+    pub phase_time: f32,
+    pub vibration: [f32; 2],
+    pub amplitude: f32,
+    pub breath_holding_reserve: f32,
+    pub speed_factor: f32,
+    pub penalty_factor: f32,
+    pub not_holding_breath_delay: f32,
+    pub state: BreathState,
+}
+
+impl BreathFields {
+    fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.f32(self.phase_time)?;
+        out.f32s(&self.vibration)?;
+        out.f32(self.amplitude)?;
+        out.f32(self.breath_holding_reserve)?;
+        out.f32(self.speed_factor)?;
+        out.f32(self.penalty_factor)?;
+        out.f32(self.not_holding_breath_delay)?;
+        out.u8(match self.state {
+            BreathState::Normal => 0,
+            BreathState::Holding => 1,
+            BreathState::ShortBreathing => 2,
+        })
+    }
+}
+
+impl SprintAnimation {
+    /// The animation of a byte the game stores: 0, 2 or 4 (6, none, is `None` of the field).
+    pub const fn new(byte: u8) -> Option<SprintAnimation> {
+        match byte {
+            0 | 2 | 4 => Some(SprintAnimation(byte)),
+            _ => None,
+        }
+    }
+}
+
+impl AnimationWait {
+    pub const fn new(animation_has_been_ended: bool, index_of_animation_to_wait: Option<u8>) -> Self {
+        Self { animation_has_been_ended, index_of_animation_to_wait }
+    }
+
+    fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.bool(self.animation_has_been_ended)?;
+        out.u8_or_none(self.index_of_animation_to_wait)
+    }
+}
+
+impl Fire {
+    pub const fn new(wait: AnimationWait, bullets_in_queue: u8, can_reset_fire_queue: bool) -> Self {
+        Self { wait, bullets_in_queue, can_reset_fire_queue }
+    }
+
+    fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        self.wait.write(out)?;
+        out.u8(self.bullets_in_queue)?;
+        out.bool(self.can_reset_fire_queue)
+    }
+}
+
+impl StateData {
+    /// The state's own bytes, as [`StateData::read`] takes them for its class.
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        match *self {
+            StateData::Idle { animation_has_been_ended } => out.bool(animation_has_been_ended),
+            StateData::AnimationEnd(wait) => wait.write(out),
+            StateData::Fire(fire) => fire.write(out),
+            StateData::FireTwice { fire, weapon_animation } => {
+                fire.write(out)?;
+                out.u8(match weapon_animation {
+                    FireAnimation::First => 0,
+                    FireAnimation::Second => 1,
+                })
+            }
+            StateData::Melee { wait, melee_animation_ended } => {
+                wait.write(out)?;
+                out.bool(melee_animation_ended)
+            }
+            StateData::ShotgunReload { animation_has_been_ended, step, step_wait } => {
+                out.bool(animation_has_been_ended)?;
+                out.u8(match step {
+                    ReloadStep::Start => 0,
+                    ReloadStep::OneRound => 1,
+                    ReloadStep::Finish => 2,
+                })?;
+                step_wait.write(out)
+            }
+            StateData::ThrowGrenade { animation_has_been_ended, step, step_wait, grenade_slot, grenade_index } => {
+                out.bool(animation_has_been_ended)?;
+                out.u8(match step {
+                    ThrowStep::PullPin => 0,
+                    ThrowStep::Idle => 1,
+                    ThrowStep::Throw => 2,
+                })?;
+                step_wait.write(out)?;
+                out.u8(grenade_slot.map_or(NO_GRENADE, SlotId::get))?;
+                out.u8_or_none(grenade_index)
+            }
+        }
+    }
+}
+
+impl JumpWait {
+    pub const fn new(interval_id_to_wait_for: Option<u8>, is_jump_finished: bool) -> Self {
+        Self { interval_id_to_wait_for, is_jump_finished }
+    }
+
+    fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.u8_or_none(self.interval_id_to_wait_for)?;
+        out.bool(self.is_jump_finished)
+    }
+}
+
+impl Jump {
+    /// A jump of these fields; `None` for what [`Jump::read`] refuses: no jump at all, a jump on
+    /// the spot or a sprint jump whose on-site weight is not 1.0, a sprint jump in a short
+    /// jump's step or the other way round.
+    pub fn new(
+        jump_type: JumpType,
+        from_right_leg: bool,
+        weight_for_on_site_animation: Finite,
+        step: JumpStep,
+    ) -> Option<Jump> {
+        let sprint_step = matches!(step, JumpStep::Prepare { .. } | JumpStep::Start { .. } | JumpStep::Landing { .. });
+        let whole = weight_for_on_site_animation.bits() == 1f32.to_bits();
+        (jump_type != JumpType::NoJump
+            && jump_type.sprint() == sprint_step
+            && (whole || !jump_type.full_on_site_weight()))
+        .then_some(Jump { jump_type, from_right_leg, weight_for_on_site_animation, step })
+    }
+
+    fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.u8(self.jump_type.byte())?;
+        out.bool(self.from_right_leg)?;
+        out.finite(self.weight_for_on_site_animation)?;
+        match self.step {
+            JumpStep::Prepare { wait, time_scale, prepare_interval_ended } => {
+                out.u8(0)?;
+                wait.write(out)?;
+                out.finite(time_scale)?;
+                out.bool(prepare_interval_ended)
+            }
+            JumpStep::Start { wait, preface_interval_ended, jump_interval_ended } => {
+                out.u8(1)?;
+                wait.write(out)?;
+                out.bool(preface_interval_ended)?;
+                out.bool(jump_interval_ended)
+            }
+            JumpStep::Landing { wait, landing_interval_ended } => {
+                out.u8(2)?;
+                wait.write(out)?;
+                out.bool(landing_interval_ended)
+            }
+            JumpStep::ShortStart { wait, jump_animation_ended } => {
+                out.u8(3)?;
+                wait.write(out)?;
+                out.bool(jump_animation_ended)
+            }
+            JumpStep::ShortLanding { wait } => {
+                out.u8(4)?;
+                wait.write(out)
+            }
+        }
+    }
+}
+
+impl HitBodyPart {
+    pub const fn new(last_hit_time_ms: u32, current_hit_amount: u32, target_hit_amount: u32) -> Self {
+        Self { last_hit_time_ms, current_hit_amount, target_hit_amount }
+    }
+}
+
+impl Portable {
+    pub const fn new(
+        random_seed: u32,
+        right_leg_is_supporting: bool,
+        selector: SelectorState,
+        hit_body_parts: [HitBodyPart; 8],
+    ) -> Self {
+        Self { random_seed, right_leg_is_supporting, selector, hit_body_parts }
+    }
+
+    /// The portable object's bytes (`portable_interactive_object_core::serialize` 0x2FF930), as
+    /// [`Portable::read`] takes them.
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.u32(self.random_seed)?;
+        out.bool(self.right_leg_is_supporting)?;
+        match self.selector {
+            SelectorState::StandOnSite => out.u8(0)?,
+            SelectorState::StandRun => out.u8(1)?,
+            SelectorState::StandSprint => out.u8(2)?,
+            SelectorState::StandJump(jump) => {
+                out.u8(3)?;
+                jump.write(out)?;
+            }
+            SelectorState::CrouchOnSite => out.u8(4)?,
+            SelectorState::CrouchWalk => out.u8(5)?,
+            SelectorState::Dead { is_ready_to_be_deactivated, animation_index } => {
+                out.u8(6)?;
+                out.bool(is_ready_to_be_deactivated)?;
+                out.u8(animation_index)?;
+            }
+        }
+        self.hit_body_parts.iter().try_for_each(|part| {
+            out.u32(part.last_hit_time_ms)?;
+            out.u32(part.current_hit_amount)?;
+            out.u32(part.target_hit_amount)
+        })
+    }
+}
+
+/// What a gun with a user saves after the always-saved fields, to write it ([`InHand`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InHandFields {
+    /// [`AmmoSwitch::NotSaved`] for a gun whose list has under two entries: no bytes.
+    pub ammo_switch: AmmoSwitch,
+    pub recoil_seed: u32,
+    pub last_shot: Option<ShotFields>,
+    pub character_dispersion: TransitionFields,
+    pub weapon_dispersion: TransitionFields,
+    pub skill_influence: f32,
+    pub aim_progress: TransitionFields,
+    /// `Some`: `m_aimed`.
+    pub breath: Option<BreathFields>,
+    pub sprint_animation_to_wait_for: Option<SprintAnimation>,
+    pub need_to_auto_reload: bool,
+    /// The state's index among the gun's states, whose class `state` is of.
+    pub state_index: u8,
+    pub state: StateData,
+    pub portable: Portable,
+}
+
+impl InHandFields {
+    fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        match self.ammo_switch {
+            AmmoSwitch::NotSaved => {}
+            AmmoSwitch::Idle => out.u32(u32::MAX)?,
+            AmmoSwitch::To { time_ms, next_ammo_id } => {
+                out.u32(time_ms)?;
+                out.u8(next_ammo_id)?;
+            }
+        }
+        out.u32(self.recoil_seed)?;
+        match self.last_shot {
+            None => out.u32(u32::MAX)?,
+            Some(shot) => {
+                out.u32(shot.time_ms)?;
+                out.f32s(&shot.recoil)?;
+                out.f32s(&shot.recoil_speed)?;
+                out.f32s(&shot.error)?;
+                out.f32s(&shot.integral)?;
+                out.u8(shot.streak.byte())?;
+            }
+        }
+        self.character_dispersion.write(out)?;
+        self.weapon_dispersion.write(out)?;
+        out.f32(self.skill_influence)?;
+        out.bool(self.breath.is_some())?;
+        self.aim_progress.write(out)?;
+        if let Some(breath) = self.breath {
+            breath.write(out)?;
+        }
+        out.u8(self.sprint_animation_to_wait_for.map_or(6, SprintAnimation::get))?;
+        out.bool(self.need_to_auto_reload)?;
+        out.u8(self.state_index)?;
+        self.state.write(out)?;
+        self.portable.write(out)
+    }
+}
+
+/// A weapon item's state, to write it ([`WeaponState`]): the fields every gun saves, a
+/// mechanism's and a chamber's where the gun has one, then its hands' part while it has a user.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WeaponFields {
+    pub random_generator: u32,
+    /// `None` when not ticked since its spawn.
+    pub last_tick_time_ms: Option<u32>,
+    pub load_ammo_on_next_activate: bool,
+    pub ammo_in_magazine: u8,
+    pub fire_queue_type: u8,
+    pub current_ammo_id: u8,
+    pub mechanism: Option<MechanismState>,
+    pub round_chambered: Option<bool>,
+    pub in_hand: Option<InHandFields>,
+}
+
+impl WeaponFields {
+    /// The weapon's bytes (`weapon_core::serialize` 0x2E3130), as [`WeaponState::read`] takes
+    /// them.
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.u32(self.random_generator)?;
+        out.u32_or_none(self.last_tick_time_ms)?;
+        out.bool(self.load_ammo_on_next_activate)?;
+        out.u8(self.ammo_in_magazine)?;
+        out.u8(self.fire_queue_type)?;
+        out.u8(self.current_ammo_id)?;
+        if let Some(MechanismState { pressure, spin, heat }) = self.mechanism {
+            out.bytes(&[pressure, spin, heat])?;
+        }
+        if let Some(chambered) = self.round_chambered {
+            out.bool(chambered)?;
+        }
+        match &self.in_hand {
+            Some(in_hand) => in_hand.write(out),
+            None => Ok(()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod mechanism_tests {
     use super::*;

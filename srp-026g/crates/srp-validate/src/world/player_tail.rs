@@ -994,6 +994,11 @@ impl<'a> PlayerState<'a> {
         &self.inventory
     }
 
+    /// Where the items start in the state: the end of the inventory's header.
+    pub fn items_at(&self) -> usize {
+        self.items.at()
+    }
+
     /// The state of a place whose profile has `items` items, read to its
     /// inventory header; `artefacts` bounds the artefact-slot ids.
     pub fn read(state: &'a [u8], items: usize, artefacts: Option<usize>) -> Result<Self, Fault> {
@@ -1665,6 +1670,222 @@ fn guessed(state: &[u8], context: &Context) -> Result<(), Fault> {
         }
     }
     Err(furthest.unwrap_or((0, Reason::TailUnread { at: 0 })))
+}
+
+// The writers of a state's bytes before its items: the same bytes, in the same order, as
+// [`PlayerState::read`] takes.
+
+use crate::writer::{NoRoom, Writer};
+
+/// The head's fields, to write one ([`Head`]): each as the accessor of its name gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HeadFields<'a> {
+    pub current_kit: Kit,
+    pub target_kit: Kit,
+    pub pickup: weapon_pickup::Record,
+    /// One for each item of the place's profile.
+    pub stored: &'a [u32],
+    pub alive: bool,
+    pub has_to_die: bool,
+    pub need_to_select_animations: bool,
+    pub look_pitch: f32,
+    pub rotation_y: f32,
+    pub input_rotation: [u16; 2],
+    pub actions_mask: u32,
+    pub effects_time_ms: u32,
+}
+
+impl HeadFields<'_> {
+    /// The head, then what stands between it and the active objects: a state has no player
+    /// effect and no hit effect ([`PlayerState::no_effects`]), so `serializable_effects_count`
+    /// and the hit presenter's `m_effects.size()` are written 0 and nothing follows either.
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.u8(self.current_kit.get())?;
+        out.u8(self.target_kit.get())?;
+        out.bytes(&self.pickup.encode())?;
+        self.stored.iter().try_for_each(|stored| out.u32(*stored))?;
+        out.bool(self.alive)?;
+        out.bool(self.has_to_die)?;
+        out.bool(self.need_to_select_animations)?;
+        out.f32(self.look_pitch)?;
+        out.f32(self.rotation_y)?;
+        let [yaw, pitch] = self.input_rotation;
+        out.u16(yaw)?;
+        out.u16(pitch)?;
+        out.u32(self.actions_mask)?;
+        out.u32(self.effects_time_ms)?;
+        // serializable_effects_count
+        out.u32(0)?;
+        // the hit presenter's m_effects.size()
+        out.u32(0)
+    }
+}
+
+/// `m_current_active_object` and `m_target_active_object`: each an entry of the table of
+/// active objects, or none.
+pub fn write_active_objects(out: &mut Writer<'_>, current: Option<u8>, target: Option<u8>) -> Result<(), NoRoom> {
+    out.u8_or_none(current)?;
+    out.u8_or_none(target)
+}
+
+/// The stamina's fields, to write it ([`Stamina`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StaminaFields {
+    pub value: f32,
+    pub current_time_ms: u32,
+    pub last_spending_time_ms: u32,
+    pub last_boost_time_ms: u32,
+    pub previous_boost_time_ms: u32,
+    pub is_low_stamina: bool,
+    pub spending_speed_modifier: f32,
+    pub movement_speed_modifier: f32,
+}
+
+impl StaminaFields {
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.f32(self.value)?;
+        out.u32(self.current_time_ms)?;
+        out.u32(self.last_spending_time_ms)?;
+        out.u32(self.last_boost_time_ms)?;
+        out.u32(self.previous_boost_time_ms)?;
+        out.bool(self.is_low_stamina)?;
+        out.f32(self.spending_speed_modifier)?;
+        out.f32(self.movement_speed_modifier)
+    }
+}
+
+/// A battery state's base, to write it ([`BatteryMotion`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BatteryMotionFields {
+    pub animation_has_been_ended: bool,
+    pub last_angular_speed: [f32; 3],
+    pub last_linear_speed: [f32; 3],
+    pub last_position: [f32; 16],
+    pub last_rotation: [f32; 16],
+    pub last_time_ms: u32,
+}
+
+impl BatteryMotionFields {
+    fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.bool(self.animation_has_been_ended)?;
+        out.f32s(&self.last_angular_speed)?;
+        out.f32s(&self.last_linear_speed)?;
+        out.f32s(&self.last_position)?;
+        out.f32s(&self.last_rotation)?;
+        out.u32(self.last_time_ms)
+    }
+
+    /// A take's, a drop's or a strike's `m_index_of_animation_to_wait`.
+    fn write_animation(out: &mut Writer<'_>, animation: Option<BatteryAnimation>) -> Result<(), NoRoom> {
+        out.u8(match animation {
+            Some(BatteryAnimation::FirstPerson) => 0,
+            Some(BatteryAnimation::ThirdPerson) => 2,
+            None => 0xFF,
+        })
+    }
+}
+
+/// A battery's state, to write it ([`BatteryState`], with its base's fields to write).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BatteryStateFields {
+    Take { motion: BatteryMotionFields, animation: Option<BatteryAnimation> },
+    Carry { motion: BatteryMotionFields, next: BatteryStrike },
+    Drop { motion: BatteryMotionFields, animation: Option<BatteryAnimation> },
+    Swing { strike: BatteryStrike, motion: BatteryMotionFields, animation: Option<BatteryAnimation> },
+    Recover { strike: BatteryStrike, motion: BatteryMotionFields, animation: Option<BatteryAnimation> },
+}
+
+impl BatteryStateFields {
+    /// The state's index in the machine's list (the order [`CarriedBattery::read`] takes them
+    /// in), then its bytes.
+    fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        let (index, motion, animation) = match *self {
+            BatteryStateFields::Take { motion, animation } => (0, motion, Some(animation)),
+            BatteryStateFields::Carry { motion, next: BatteryStrike::Ram } => (1, motion, None),
+            BatteryStateFields::Drop { motion, animation } => (2, motion, Some(animation)),
+            BatteryStateFields::Swing { strike: BatteryStrike::Ram, motion, animation } => (3, motion, Some(animation)),
+            BatteryStateFields::Recover { strike: BatteryStrike::Ram, motion, animation } => {
+                (4, motion, Some(animation))
+            }
+            BatteryStateFields::Carry { motion, next: BatteryStrike::Shove } => (5, motion, None),
+            BatteryStateFields::Swing { strike: BatteryStrike::Shove, motion, animation } => {
+                (6, motion, Some(animation))
+            }
+            BatteryStateFields::Recover { strike: BatteryStrike::Shove, motion, animation } => {
+                (7, motion, Some(animation))
+            }
+        };
+        out.u8(index)?;
+        motion.write(out)?;
+        match animation {
+            Some(animation) => BatteryMotionFields::write_animation(out, animation),
+            None => Ok(()),
+        }
+    }
+}
+
+/// The inventory header's fields before its carried battery, to write them
+/// ([`InventoryHeader`]): `m_carried_weight` and `m_need_to_recalculate_weight`.
+pub fn write_inventory_weight(
+    out: &mut Writer<'_>,
+    carried_weight: f32,
+    need_to_recalculate_weight: bool,
+) -> Result<(), NoRoom> {
+    out.f32(carried_weight)?;
+    out.bool(need_to_recalculate_weight)
+}
+
+/// `m_carried_item` of a player who carries nothing.
+pub fn write_no_carried_battery(out: &mut Writer<'_>) -> Result<(), NoRoom> {
+    out.u8(0xFF)
+}
+
+/// A carried battery's fields, to write one ([`CarriedBattery`]) from its id on. Its portable
+/// object follows it, written by [`Portable`]'s writer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CarriedBatteryFields {
+    /// Its entry of the table of active objects.
+    pub id: u8,
+    pub spotted_mask: u32,
+    /// The player who carries it.
+    pub user: Place,
+    /// An index of the gather rule's two containers.
+    pub container: Option<u8>,
+    pub state: BatteryStateFields,
+}
+
+impl CarriedBatteryFields {
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.u8(self.id)?;
+        out.u32(self.spotted_mask)?;
+        out.u8(self.user.get())?;
+        out.u8_or_none(self.container)?;
+        self.state.write(out)
+    }
+}
+
+/// The inventory header's end, to write it: `m_artefact_slots_count` with, when there are
+/// any, `slots_begin` and each slot's artefact id (`artefacts`: where they begin and the ids;
+/// `None` or no id is a count of 0); then `m_active_slot` and `m_grenade_slot` (23 for none).
+pub fn write_inventory_slots(
+    out: &mut Writer<'_>,
+    artefacts: Option<(SlotId, &[Option<u8>])>,
+    active_slot: Option<SlotId>,
+    grenade_slot: Option<SlotId>,
+) -> Result<(), NoRoom> {
+    let (begin, ids) = match artefacts {
+        Some((begin, ids)) => (Some(begin), ids),
+        None => (None, [].as_slice()),
+    };
+    // The count is a byte, and an inventory has 23 slots: ids past 255 would not be written.
+    let count = u8::try_from(ids.len()).unwrap_or(u8::MAX);
+    out.u8(count)?;
+    if let (Some(begin), true) = (begin, count != 0) {
+        out.u8(begin.get())?;
+        ids.iter().take(usize::from(count)).try_for_each(|id| out.u8_or_none(*id))?;
+    }
+    out.u8(active_slot.map_or(SLOTS, SlotId::get))?;
+    out.u8(grenade_slot.map_or(SLOTS, SlotId::get))
 }
 
 #[cfg(test)]

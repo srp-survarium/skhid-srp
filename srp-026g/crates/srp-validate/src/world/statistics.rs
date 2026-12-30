@@ -768,6 +768,182 @@ pub fn statistics(section: &Section, context: &Context) -> Result<(), Refusal> {
     Ok(())
 }
 
+// The section's writer: the same bytes, in the same order, as the readers above take. The
+// sparse lists are made here from the dense tables a game holds, by the game's own tests.
+
+use crate::writer::{NoRoom, Writer};
+
+impl PlayerStatistics {
+    /// `events[preset][event]` as a game holds them that writes this record. A one-byte event
+    /// is written as its count's low byte, and a preset's mask has its bit when the count is
+    /// not 0 there or in a preset before: so an event a mask names for the first time, with a
+    /// byte of 0, has a count that is 256 or a multiple of it, and is 256 here, the least.
+    /// `None`: a two-byte event so named with a count of 0, which no count a game holds writes.
+    pub fn held_events(&self) -> Option<[[u16; EVENTS]; KITS]> {
+        let mut held = [[0u16; EVENTS]; KITS];
+        let mut before = 0u32;
+        for (counts, events) in held.iter_mut().zip(&self.events) {
+            for ((event, count), said) in (0u32..).zip(counts.iter_mut()).zip(events.counts) {
+                let first = crate::bit(events.mask, event) && !crate::bit(before, event);
+                *count = match (said, first, crate::bit(WORD_EVENTS, event)) {
+                    (0, true, true) => return None,
+                    (0, true, false) => 0x100,
+                    (said, _, _) => said,
+                };
+            }
+            before = events.mask;
+        }
+        Some(held)
+    }
+}
+
+/// A u32 mask of the values over 0 (the writers' own test: `comiss` 0x3353FB, 0x334E3F), then
+/// each of them.
+fn write_by_place(out: &mut Writer<'_>, values: &[f32; MAX_PLAYERS]) -> Result<(), NoRoom> {
+    let mask = (0u32..)
+        .zip(values)
+        .filter(|(_, value)| **value > 0.0)
+        .fold(0u32, |mask, (place, _)| mask | 1u32.checked_shl(place).unwrap_or(0));
+    out.u32(mask)?;
+    values.iter().filter(|value| **value > 0.0).try_for_each(|value| out.f32(*value))
+}
+
+/// A place's record, to write one ([`PlayerStatistics`]): the tables a game holds, whole.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlayerFields<'a> {
+    /// `events[preset][event]`: a one-byte event's count is written as its low byte.
+    pub events: &'a [[u16; EVENTS]; KITS],
+    /// `received_damage[preset][inflictor]`: one over 0 is written.
+    pub received_damage: &'a [[f32; MAX_PLAYERS]; KITS],
+    /// `last_hit_ms[receiver]`.
+    pub last_hit_ms: &'a ByPlace<NonZeroU32>,
+    pub last_killed_enemy_ms: u32,
+    pub last_hit_enemy: Option<Place>,
+    pub killstreak: u8,
+    pub newbee_bonus_player_action_coef: f32,
+    pub longest_killstreak: u16,
+}
+
+impl PlayerFields<'_> {
+    /// The record as `player_shared_statistics::serialize` 0x335750 writes it.
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        // The events' mask is not started again for a preset (0x33575D, 0x335778..0x3357A9).
+        let mut mask = 0u32;
+        for counts in self.events {
+            mask = (0u32..)
+                .zip(counts)
+                .filter(|(_, count)| **count != 0)
+                .fold(mask, |mask, (event, _)| mask | 1u32.checked_shl(event).unwrap_or(0));
+            out.u32(mask)?;
+            // The one-byte events in event order, then the two-byte ones.
+            for word in [false, true] {
+                for (event, count) in (0u32..).zip(counts) {
+                    if !crate::bit(mask, event) || crate::bit(WORD_EVENTS, event) != word {
+                        continue;
+                    }
+                    match word {
+                        true => out.u16(*count)?,
+                        // `as`: the game's `u8( events[e][p] )`.
+                        false => out.u8(*count as u8)?,
+                    }
+                }
+            }
+        }
+        for received in self.received_damage {
+            write_by_place(out, received)?;
+        }
+        let receivers = (0u32..)
+            .zip(self.last_hit_ms)
+            .filter(|(_, time)| time.is_some())
+            .fold(0u32, |mask, (place, _)| mask | 1u32.checked_shl(place).unwrap_or(0));
+        out.u32(receivers)?;
+        for time in self.last_hit_ms.iter().flatten() {
+            out.u32(time.get())?;
+        }
+        out.u32(self.last_killed_enemy_ms)?;
+        out.u8_or_none(self.last_hit_enemy.map(Place::get))?;
+        out.u8(self.killstreak)?;
+        out.f32(self.newbee_bonus_player_action_coef)?;
+        out.u16(self.longest_killstreak)
+    }
+}
+
+/// A battery's record, to write one ([`BatteryStatus`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BatteryFields<'a> {
+    /// `carried_distances[preset][player]`: one over 0 is written.
+    pub carried_distances: &'a [[f32; MAX_PLAYERS]; KITS],
+    pub nearest_positions: [f32; 2],
+    pub owner_team: OwnerTeam,
+    pub first_finder: Option<Place>,
+    pub progress: [u8; 2],
+    pub last_taker: LastTaker,
+    /// Patch 92's steps by carrier, `[place][kit]`: one with a step is written.
+    pub held_steps: &'a [[u8; KITS]; MAX_PLAYERS],
+}
+
+impl BatteryFields<'_> {
+    /// The record as 0x334DC0 writes it, then patch 92's state.
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        for carried in self.carried_distances {
+            write_by_place(out, carried)?;
+        }
+        out.f32s(&self.nearest_positions)?;
+        out.u8(match self.owner_team {
+            OwnerTeam::Never => 3,
+            OwnerTeam::Team(Team::First) => 0,
+            OwnerTeam::Team(Team::Second) => 1,
+        })?;
+        out.u8_or_none(self.first_finder.map(Place::get))?;
+        out.bytes(&self.progress)?;
+        // A cell is place x 3 + kit: the table's own order, so the cells rise.
+        let held = || (0u8..).zip(self.held_steps.iter().flatten()).filter(|(_, steps)| **steps != 0);
+        // `as`: at most the 60 cells.
+        let count = held().count() as u8;
+        match self.last_taker {
+            LastTaker::NotRecorded => out.u8(count)?,
+            LastTaker::Saved(taker) => {
+                out.u8(count | 0x80)?;
+                out.u8_or_none(taker.map(Place::get))?;
+            }
+        }
+        held().try_for_each(|(cell, steps)| out.bytes(&[cell, *steps]))
+    }
+}
+
+/// The tail, to write it ([`Tail`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TailFields {
+    pub team_points: [u16; 2],
+    pub team_victory_items: [u8; 2],
+    pub winner_team: Winner,
+    pub active_in_match_players_mask: u32,
+}
+
+impl TailFields {
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        let [first, second] = self.team_points;
+        out.u16(first)?;
+        out.u16(second)?;
+        out.bytes(&self.team_victory_items)?;
+        out.u8(match self.winner_team {
+            Winner::Team(Team::First) => 0,
+            Winner::Team(Team::Second) => 1,
+            Winner::Draw => 2,
+            Winner::Undecided => 3,
+            Winner::Unset => u8::MAX,
+        })?;
+        out.u32(self.active_in_match_players_mask)
+    }
+}
+
+impl<'a> Statistics<'a> {
+    /// The section of `context`'s match: its places' records and its mode's batteries'.
+    pub fn read_of(section: &Section<'a>, context: &Context<'_>) -> Result<Self, Refusal> {
+        Self::read(section, context.places, battery_records(context))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
