@@ -807,9 +807,9 @@ a skipped frame must not make the frames uneven ("maybe that old idea has more b
   first mix of any expression, mixes given by who listens, lexemes that come back, a group's new leader, marks right where a lexeme
   goes on. No row differs in the 5,704 the original comes back from, and the built exe comes back from all. Of the original's
   sums, products and branches of the change of target, the converter and what a change of target ends, turned one at a time, all
-  1,295 that can be told are told; 298 more are named in the check, each with its reason. Before the lanes were put together
-  the lane's own exe also made the original's bytes of all 3,868 pairs of trees that two recorded matches have one after another;
-  that run was not repeated on the tree with the new layout of clips.
+  1,295 that can be told are told; 298 more are named in the check, each with its reason. The recorded pairs of trees that two matches have one
+  after another give the original's bytes too: all 3,868 on the lane's own exe, and on the tree with every part 3,851, with
+  17 whose clips in the new layout take more room than a row of the tool has.
 - One fault found by the rows and put right: a lexeme that begins to go while it goes by another's time has no speed of its
   own in the original (0x3A3480); ours had kept it.
 
