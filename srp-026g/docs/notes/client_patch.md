@@ -6990,8 +6990,8 @@ PROVEN in the code, run under Unicorn (`check_entry_kit_026g.py`).
 - **Why a choice sent again for the entry's tick does not help.** In the builds with the late join the respawn rule
   runs before the places in a tick (section 3.29, "The order of a tick"): the spawn has read the next kit when the
   place reads its list. For an earlier tick it does not help either, for the place has no tick then.
-- **The patch.** At the rule's `on_player_entered_match` (0x316BC0, the site `respawn.entered`, which patch 142
-  shares), called for the entry's event before the step's ticks, the next kit becomes the newest entry of the
+- **The patch.** At the rule's `on_player_entered_match` (0x316BC0; Rust since patch 506, which calls it after patch
+  142's part there), called for the entry's event before the step's ticks, the next kit becomes the newest entry of the
   place's list at or before the entry's time that names a kit the place has: the rule of 0x321790, which passes
   over a later choice and keeps the kit for any other value. With no such entry nothing is written.
 - **The server's half** (`match-server`, `game/kit_choices.rs`). It keeps each place's newest kit choice as it was
@@ -7022,9 +7022,9 @@ PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half
 - **When it is noted.** `game_world_core::on_player_left_match` 0x2D2040 (called by `tick_events` alone, 0x2D21BE)
   first tells the rules (slot +24h, 0x2D2130..0x2D2148). The respawn rule's (0x316BE0) takes the place's player out of
   the world, and the removal puts what the kit has left back onto the profile's items (`unload_to_profile` 0x2FD2D0).
-  Then, at 0x2D214E, it clears the place's bit. There (`world_core.place_left`) all of it is in three things, the
+  Then, at 0x2D214E, it clears the place's bit. There (the Rust world's `leaves` since patch 522) all of it is in three things, the
   kit, the items' values and the record, and every game has the same: the place was in every world until that tick.
-- **When it is given back.** `on_player_entered_match` 0x2D1EF0 sets the bit at 0x2D1FE8 (`world_core.place_entered`),
+- **When it is given back.** `on_player_entered_match` 0x2D1EF0 sets the bit at 0x2D1FE8 (the Rust world's `comes`),
   before any rule hears of the entry; the tick's spawn comes after the events. There the place is put in the note's
   kit, its values are written into the profile's items and its record becomes the place's; each gun of the place's kits gets the fields of patch
   10 (`KIT_STATE_FIELDS` and +5A4h) as at a spawn into another kit, and a Metro gun its first pressure and no heat

@@ -262,6 +262,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/battery.rs`, `src/battery_container.rs` and their `.toml`, `src/vostok/battery.rs`, `src/vostok/battery_container.rs`, `src/vostok/loose.rs`, `srp-026g/crates/game-core` (`battery.rs`), `check_battery_026g.py`, `sites_026g.tsv` (`battery.*`, `battery_container.*`) | Patches 515 and 516: a battery is Rust, the rules in `game-core`: who may take it, what its carrier does with it one after another (the strikes of patch 143 are among that), how it flies and lies, what is saved of it; and a team's container, who may use it and what is in it. Its config, clips and camera are the game's still. `docs/PLAN-RUST-ENGINE.md`, part 2n; checked by `tools/check battery` |
 | `rust/patches/src/supplies.rs`, `src/item.rs` and their `.toml`, `src/vostok/supplies.rs`, `src/vostok/item.rs`, `srp-026g/crates/game-core` (`supplies.rs`), `check_inventory_026g.py`, `sites_026g.tsv` (`supplies.*`, `item.*`) | Patches 517 and 518: what a player has is Rust, the rules in `game-core`: the 23 slots of a kit and who holds what is in them, its weight, its keys, what comes of it from the profile and goes back, what an ammo crate fills up, its artefacts; and an item of no class of its own (518). They took in the artefact guard of patch 115 and the walk of patch 254. How both are made from their configs is the game's still. `docs/PLAN-RUST-ENGINE.md`, part 2o; checked by `tools/check inventory` |
 | `rust/patches/src/player_life.rs`, `player_state.rs`, `player_events.rs` and their `.toml`, `src/vostok/player_life.rs`, `player_state.rs`, `player_events.rs`, `check_player_life_026g.py`, `check_player_events_026g.py`, `whole_life_026g.py`, `sites_026g.tsv` (`player_life.*`, `player_state.*`, `player_events.*`) | Patches 519, 520 and 521: a player's life is Rust: they come into the world, die and go out of it (519), what a saved world has of them (520), what a match is told of a hit, a kill and a shot (521). Each module is the order in which the game and the other patches act then. How a player is made from their config, their bones and their choice of clips are the game's still. `docs/PLAN-RUST-ENGINE.md`, part 2p; checked by `tools/check player-life` and `player-events` |
+| `rust/patches/src/world_step.rs`, `world_state.rs` and their `.toml`, `src/vostok/world_step.rs`, `world_state.rs`, `presence.rs`, `ticks.rs`, `srp-026g/crates/game-core` (`step.rs`), `check_world_026g.py`, `sites_026g.tsv` (`world_step.*`, `world_state.*`) | Patches 522 and 523: a match's world is Rust: it goes on from step to step and to each time at which what a player does changes, with who comes and who leaves then (522), and all of it is saved into a kept state and loaded from one (523), the same bytes. Each module is the order of its parts; patches 425 and 494 are called from there. Which state a move goes back to, the states' memory and the inputs' events are the game's still. `docs/PLAN-RUST-ENGINE.md`, part 2q; `check_world_026g.py` |
 | `gone_026g.tsv`, `gone_026g.py`, `check_gone_026g.py` | The game's code that nothing gets to any more, because Rust does its work: the build writes `int3` over it. `python gone_026g.py <original> --write` lists it anew after a hook got `replaces = true`; checked by `tools/check gone-code` |
 | `rust/patches/src/bullet_motion.toml`, `bullet_motion_026g.asm`, `check_bullet_motion_026g.py` | Patch 263 evaluates the X, Y and Z components of moving projectile segments together, preserving their scalar operation order and the engine's near-vertical branch. |
 | `rust/patches/src/scaleform_thread_command.toml`, `scaleform_thread_command_026g.asm`, `check_scaleform_thread_command_026g.py` | Patch 265 holds a reference to each queued Scaleform thread command until its callback is destroyed. |
@@ -10834,8 +10835,8 @@ games that had been there, and in the lowest kit by a game that had loaded the
 match meanwhile. That game was out of step from the entry on and was
 started again some 4 s later.
 
-`rust/patches/src/entry_kit.toml` binds the respawn rule's
-`on_player_entered_match` (`respawn.entered`, 0x316BC0). At a place's entry its
+The respawn rule's `on_player_entered_match` (0x316BC0) is Rust (patch 506), and takes the kit
+there (`vostok/respawn.rs`, `Rule::take_chosen_kit`; `entry_kit.toml` has no hook of its own). At a place's entry its
 next kit becomes the newest kit choice of its list at or before the entry, before
 the tick's spawn reads it. The match server gives a game that loads the last kit
 choice of every place that is out (0xF3, `game/kit_choices.rs`), so every game
@@ -10855,9 +10856,9 @@ gear and dropped gun in the games that had been there, and all of it as new in a
 game that had loaded the match meanwhile: a world holds the places that are in
 alone. That game was out of step from the return on.
 
-`rust/patches/src/departed.toml` binds the two points where the core takes a
-place out of its world (`world_core.place_left`, 0x2D214E) and puts it in
-(`world_core.place_entered`, 0x2D1FE8). At the leave, with the player's removal
+The two points where the core takes a place out of its world (0x2D214E) and puts it in (0x2D1FE8) are the Rust
+world's (patch 522, `vostok/world_step.rs`: `leaves` and `comes`), which tells `departed.rs` of both; the statistics
+(patch 505) tell it of a new match, a save and a load. `departed.toml` has no hook of its own. At the leave, with the player's removal
 done, every game notes the kit the place was in, its items' amounts and wear and its
 open drop. At the entry it gives the note back, before the rules and the tick's spawn, and the
 place's kits start anew: their guns as at a change of kit, no grenade chosen. The notes are the last
