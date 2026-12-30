@@ -3493,3 +3493,6 @@ va	status	ref_021d	name
 0x002a24d0	reviewed		survarium::lobby_menu::update_daily_message
 0x002a28e0	reviewed		survarium::lobby_menu::clan_create_rank
 0x00271fd0	observed		survarium::lobby_client::read_clan_info
+0x0029aaf0	reviewed		survarium::lobby_menu::show_match_statistic
+0x0029ed60	reviewed		survarium::lobby_menu::close_victory_screen
+0x0029ed70	reviewed		survarium::lobby_menu::victory_screen_request_player_data
