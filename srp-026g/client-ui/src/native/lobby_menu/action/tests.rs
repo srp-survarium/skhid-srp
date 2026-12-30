@@ -95,7 +95,7 @@ fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
     else {
         panic!()
     };
-    let Message::Players(super::super::players::message::Message::Own(own)) = Message::parse(
+    let Message::Players(super::super::players::message::Message::Own(Some(own))) = Message::parse(
         "ranking_set_player",
         &[super::super::wire::tests::object([
             ("place", 17u32.into()),

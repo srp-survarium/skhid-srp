@@ -460,12 +460,30 @@ while managing, clan team.
 - Art: `SrvPlayerSearchComponentSQ`, `SrvPlayerSearchComponentClan`,
   `SrvPlayerSearchComponentClanOld`, `SrvFriendListRenderSlotSearch`,
   `SrvScrollingListSD`, `SrvScrollingListSearchCl`,
-  `SrvScrollingListSearchTournament`.
+  `SrvScrollingListSearchTournament`; in the squad's alone `btnFilter`
+  (`FilterOnlineButtonDef`) and `btnClose`.
 
-It shows the friends (the clan's members for a team), filtered by the text, and
-ten rows at most. Enter or the glass asks the server. The answer goes to the
-box that dispatched last (`LobbyMenu.onRequestPlayers`), not to the box that
-asked.
+It shows the friends (the clan's members but the player for a team), filtered by
+the text, and ten rows at most. The squad's leaves out who is offline until its
+switch is pressed. Enter or the glass asks the server. In the movie the answer
+went to whatever dispatched last (`LobbyMenu.onRequestPlayers`): the box that
+asked, or the row of a friend or a mate whose "Send message" was chosen since, or
+whose request was answered, where it was lost.
+
+State done, `lobby_menu/player_search/`:
+
+- `asked::Searches` is the one owner of who asked. A part's search goes through
+  it (`Event::Ask`, with a typed `Asker`), and each `fill_players_search` comes
+  back as `Found { by, players }` for that asker alone. The server answers every
+  search, in their order, so the askers wait in a queue. One that has asked again
+  gets the last answer only; a new sign-in empties the queue.
+- `field::Field` is one box: `Field::squad()`, `founding()`, `clan()`, `team()`.
+  `rows(friends, membership)` is what it offers, `search()` the three states of
+  the friends list's `Search`, `None` while it is closed. A row pressed closes it
+  and is `Action::Invite`, for the part whose box it is, which knows whether it
+  still may; the founder's goes into the field, and its button invites.
+- The friends list keeps its own field. The shell gives its `Search` to `Searches`
+  and the answer back as `Message::Found`. The Players window searches nothing.
 
 ### A player's menu
 
@@ -530,8 +548,11 @@ players, each player's favourite weapon.
   the weapon icon sheet.
 
 Pages: 0 to 100 at each opening; around the own place 20 rows and 5 more on
-each side, asked again after 3 rows of scrolling, only for rows not held. An
-answer has no start: rows are matched to asks in order (`_requestList`).
+each side, asked again after more than 3 rows of scrolling, only for rows not
+held. An answer has no start, so the movie matched rows to asks in order
+(`_requestList`).
+
+State done: it is `F-P9`'s, `lobby-frame.md`, "9. Players (rankings)".
 
 Dead: `btnClanRank` (hidden), `moveSing`, `txRankingMoved`, all of the rating.
 `PlayerList` and `PlayerListRenderer` belong to the results screen.
@@ -552,7 +573,24 @@ read-only skill tree beside it.
   `SrvProfileSelector`, `SrvPlayerProfileTab`, `SelectedTabGlowPs`.
 
 One ask at a time, 3 s to answer. A newer ask waits and makes the older
-answer void. While the results are up every answer is theirs.
+answer void. In the movie every answer was the results' while they were up, and
+they asked without waiting for the one before.
+
+State done: `player_info/state.rs`, `apply(Event, now) -> Vec<Action>`.
+
+- `Event::Ask` takes the `Who` of `player_menu::Chosen::Information`, from any
+  place, the results too. An ask that nobody wants any more, because of a newer
+  one or because the results opened or closed (`Event::Results`), is waited for all
+  the same: its answer could not be told from the next one's.
+- `window()` is `Closed`, `Waiting(who)`, for which the old window drew nothing,
+  or `Shown(information)`: the name, the kits with the one whose tab is lit
+  (`kit()`), the owner's names of things (`name_in(slot)`), and `skills`. `N2` and
+  `G1` come before their kits and go with them, also when those are dropped.
+- `skills` is `None` for a bot. `Ranks::board(trees)` is `Skills::board_of`, and
+  without one there is no Skills button. `beside` says whether their window stands
+  there, `branch` its tab.
+- A player without a kit opens no window. It plays the dialogs' sound as it opens;
+  that it is one of their queue is the shell's.
 
 Dead: `showLocalPlayer`.
 
@@ -861,17 +899,20 @@ Vec<Action>` with the lobby's own `Action`:
   drops what the squad no longer allows.
 - What the player does to a friend, an ignored one or a member is the menu's
   `Choice`. It changes nothing here until the server's next list or squad.
-- An answer to a search does not say whose it is. The shell gives it to the part
-  whose `Search` went last, and to nobody else: `Friends` takes one only while it
-  has asked.
+- An answer to a search does not say whose it is. `player_search::asked` knows, and
+  the shell gives it to that part alone. `Friends` takes one only while it has
+  asked.
 - No invitation runs out, in the game or in our server, and of one the player
   sent nothing comes back but the longer list or the squad. So neither is a state.
 - The room a friend is in is no status: one in a match is in its room too, the
   server tells it only when asked, and not of the player's own room. The menu that
   asks keeps it.
 
-Of players and boxes there is what passes between them and the game
-(`<part>/message.rs` and `<part>/action.rs`, package `F-S1`), and no state.
+`players/`, `player_search/` and `player_info/` are the Players page, the search
+for a player and a player's information (SO14, SO12, SO15): their parts above.
+
+Of boxes there is what passes between them and the game (`dialogs/message.rs` and
+`dialogs/action.rs`, package `F-S1`), and no state.
 `model/src/lib.rs` has nothing else for these parts.
 
 `clan/` is the player's place in a clan (SO16, SO17), `state::Membership`, one
@@ -946,6 +987,9 @@ Other scripts and data:
 - `src/native/lobby_menu`, `friends`, `squad` and `invitations`: 11 tests of their
   states and 4 of their parsers. The squad is told by the game's own order of
   calls.
+- `src/native/lobby_menu/players`, `player_search` and `player_info`: 9, 5 and 5
+  tests of their states, against the server's answers in its order, through the
+  router; 2 of their parsers.
 - `src/native/lobby_menu/clan`: 25 tests of its state, through the router, with the
   game's own order of calls; 3 of its parser.
 - `src/native/lobby_menu/chat`: 20 tests, the calls as the executable writes
@@ -976,10 +1020,10 @@ Each package ends with its script equal to the panels in its region.
 | SO9 | Chat: lines, styles, names, one window. State done: a line's pieces, a window's lines and what is typed in it. Open: the window, its text area and input | text area, text input, SO8 | 1,900 | 1,300 |
 | SO10 | Chat: tabs, focus, order, the room's tab. State done: the tabs, which is chosen, the keys. Open: the bar, and which window is covered | SO9, tab bar | 1,400 | 900 |
 | SO11 | Friends. State done. Open: the window and its list | list, SO8, SO12 | 1,300 | 800 |
-| SO12 | Player search box, and who asked last | list, text input | 400 | 350 |
+| SO12 | Player search box, and who asked last. State done. Open: the box and its list | list, text input | 400 | 200 |
 | SO13 | Squad and invites. State done. Open: the panel, the strip and the box | SO7, SO8, SO12 | 900 | 700 |
-| SO14 | Players page | SO2, SO8, list, tab bar, weapon icons | 700 | 550 |
-| SO15 | A player's information | SO7, the paper doll and skill tree of the kit and character lanes | 600 | 400 |
+| SO14 | Players page, the same as `F-P9`. State done. Open: the window, its tabs and list | SO2, SO8, list, tab bar, weapon icons | 700 | 400 |
+| SO15 | A player's information. State done. Open: the window | SO7, the paper doll and skill tree of the kit and character lanes | 600 | 250 |
 | SO16 | Clan: founding. State done. Open: the window, its list and inputs | SO12, stepper, list | 900 | 600 |
 | SO17 | Clan: members and settings. State done, the team's too. Open: the window, its lists and inputs | SO12, text area, check box, tab bar | 700 | 700 |
 | SO18 | Loading screen and search panel. The panel's state done (`F-P2`) | scene pictures | 570 | 350 |
@@ -1069,8 +1113,17 @@ How to compare, and what can go wrong:
     3 and Enter, the answer with a stranger and one friend, the cross.
   - F, the bar's button and the cross of the window.
   - Not in it: the three rows of the Differences.
-- **SO12.** One `find_players`, then the answer. Keep who asked with the ask:
-  "Send message" from a row changes the receiver today.
+- **SO12.** State done, by unit tests alone. Owed: the comparison, once the box is
+  drawn, as `tests/lobby_player_search.rs`:
+  - `set_friends_list` with the statuses 0, 1 and 2 and more than ten friends. The
+    squad's box by its free place, the switch both ways, the wheel.
+  - A text by keys that some friends match, then none; 2 letters and Enter; 3 and
+    Enter, the answer with a tag and without one, an empty answer, the cross.
+  - A row pressed, for its call; the box closed by its cross, Esc and the place.
+  - The founder's (`set_clan_window_state` 1): a name typed, one picked, its button;
+    the keys lost and back with the field empty.
+  - The clan's and the team's by their buttons, one invite each.
+  - Not in it: the rows of the Differences.
 - **SO13.** State done, by unit tests alone, with the game's calls in the order of
   0x2277C0. The movie looked once, as the box of an invite opened, whether it can
   be accepted; `may_accept` answers at any time. The strip drew a clan's invite
@@ -1088,11 +1141,21 @@ How to compare, and what can go wrong:
     opened again, accepted and declined, each followed by
     `remove_important_message`; a squad's box with a squad there already.
   - Not in it: the two rows of the Differences.
-- **SO14.** Open, page answers, "my place" with 30, 100 and 5,000 players, scroll.
-  An answer shorter than the ask shifts later rows today. Icons come from a sheet
-  another lane owns.
-- **SO15.** Two asks at once, no answer for 3 s, an answer while the results are
-  up. Needs two other lanes first.
+- **SO14.** State done, by unit tests alone. Owed: the comparison, `F-P9`'s script.
+- **SO15.** State done, by unit tests alone. Open: the movie kept the kits of a
+  report's player with the report and showed them again without an ask; the state
+  asks each time. Owed: the comparison, once the window is drawn, as
+  `tests/lobby_player_info.rs`; it needs the kit panel and the skill window:
+  - Asked from a row of the Players page, a member of a listed room and a mate of
+    the own; the names, the skills and three kits as the server sends them
+    (`fill_victory_screen_player`), one kit incomplete.
+  - Each kit's tab; the Skills button, two trees' tabs, its cross, the button
+    again; Close, Enter and Esc.
+  - An answer without `G1`, and one with a skill the tree has not: no button.
+  - Two asks before an answer, then two answers; an ask without one, and another
+    after 3 s.
+  - From a row of the results, and their closing over it.
+  - Not in it: the row of the Differences.
 - **SO16.** State done, by unit tests alone. Decide whether the reason of a refused
   name is shown at last: `Check::Bad` has it. Owed: the comparison, once the window
   is drawn, as `tests/lobby_clan_founding.rs`:

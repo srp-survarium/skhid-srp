@@ -120,7 +120,7 @@ document and two bindings that makes 150.
 | `setup_player_progress` | faction: uint, level: uint, progress: uint, disabled text: String | stock 0x225CA2 | the player's reputation: the shop's locks, the missions' tabs, the bar's faction ring |
 | `shop_list.fillSellers` | list of {name, faction_id} | stock 0x221BB4 | names of the factions |
 | `ranking_set_data` | list of {place, nickname, ranking, ranking_diff} | stock 0x22744F | a page of the Players window, and the carrier of our own answers (below) |
-| `ranking_set_player` | one such row | stock 0x227681 | the player's own row |
+| `ranking_set_player` | one such row | stock 0x227681 | the player's own row; `place` 0 for a test bot's account, which the ranking leaves out |
 | `ranking_set_players_total_count` | uint | stock 0x227730 | the count of players; clamps the list |
 
 The report of `fill_victory_screen`: `match_id`, `map_name`, `game_mode`,
@@ -783,8 +783,29 @@ notification lists at the bottom right.
   `SrvRankingRendererPlayer`, `SvButtonWide2`.
 - `ranking` is the kills with the favourite, `ranking - ranking_diff` its dict
   id.
-- A page is matched to a request only by order (`_requestList`), so an answer
-  to anything else that reached it would shift every later row.
+- The movie matched a page to a request only by order (`_requestList`), so
+  one answer that never came shifted every later row. To put that right the
+  server sends a page nobody asked for at each sign-in: the first hundred, then
+  the first player again up to 255 rows (`push.rs`, `ranking_flush`). A page's
+  rows name their places; an empty one names none.
+- State done: `players/state.rs`, `apply(Event) -> Vec<Action>`.
+  - `page()` is the tab's list: `Unasked` (closed, or nobody ranked), `Waiting`,
+    or `Shown`, a line for each place, `None` where the row has not come. A row
+    is a `Player` and whether it is the own one, by the name: no two players
+    have the same. `own()` and `count()` are the boxes, `Tab::ALL` the tabs.
+  - A row stands at the place it says, whichever ask it answers. Nothing is
+    kept when the window closes, but which tab is chosen; an answer then is
+    dropped.
+  - Asked: the first hundred at each opening, whatever the tab, for the server
+    answers that one with the count and the own row too. In "my place" the 20
+    rows in sight and 5 more on each side, once the list has moved by more than
+    3 rows. One page holds all that is neither told nor on its way.
+  - A menu is `Action::Menu` with `Who::Listed`, for a row or for the own place.
+- For the view: `Input::Scroll` is the first row in sight, `Action::Scroll` where
+  the list goes as a tab is turned to. `Favourite::icon(catalogue)` is the
+  weapon's picture; the kills stand without one too. A left press on a row does
+  nothing: the row's art has one frame. `subsystem_activated` is the top bar's.
+  The server sends no clan's tag with a name here.
 - Dead: the clan ranking button, the change of rating.
 
 ### 10. Loading screen
@@ -1009,11 +1030,11 @@ What one typed control has to do, from what the parts rely on:
 - The states of parts without a picture: the top bar with the windows' tabs
   (part 2), the search with the match settings (part 3), the notifications
   (part 6), the results (part 7), the missions (part 8, `missions/state.rs`),
-  and those of the two other notes.
+  the Players window (part 9), and those of the two other notes.
 
-Nothing typed exists for the rest of the frame: Esc, the dialog queue, the
-ranking pages. `kit`, `settings`, `video`, `performance`, `languages` and
-`choice` are other movies'.
+Nothing typed exists for the rest of the frame: Esc and the dialog queue.
+`kit`, `settings`, `video`, `performance`, `languages` and `choice` are other
+movies'.
 
 ## Tests that exist
 
@@ -1073,15 +1094,15 @@ panels and mounted only when all three sides are in: a movie has one program.
 | `F-P6` | notifications, History, the replay prompt. State done. Open: the popups, History's list and its buttons | 2,800 | 900 | `F-P4`, `F-C4` |
 | `F-P7` | results. State done. Open: the window, its lists, tips and the item's card | 2,850 | 900 | `F-S2`, `F-C4`, `F-C7`, `F-P5` (a card bought), `F-P10` |
 | `F-P8` | missions. State done. Open: the window, its tabs and its list | 1,500 | 900 | `F-S2`, `F-C4`, `F-C5`, `F-D1` |
-| `F-P9` | Players window | 700 | 600 | `F-S1`, `F-C4`, `F-C5`, `F-P10` |
+| `F-P9` | Players window (SO14 is the same). State done. Open: the window, its tabs and list | 700 | 400 | `F-S1`, `F-C4`, `F-C5`, `F-P10` |
 | `F-P10` | right-click menu, and the menu on a player (its entries are done: `lobby-social.md`, SO8) | 550 | 500 | `F-S2`, `F-C1` |
 | `F-P11` | loading screen | 450 | 350 | `F-S2` |
 | `F-P12` | lobby and face windows | 650 | 450 | `F-S2`; the look of rooms (social) |
 | `F-P13` | item card: frame, bonuses, comparison, placing and timing | 2,700 | 1,500 | `F-D1`, `F-C2`, `F-C3`, `F-C5` |
 | `F-P14` | item card: rows of a weapon, a round, an attachment; match values | 1,900 | 1,200 | `F-P13` |
 
-The player window (`player_info`) waits for the kit panel and the skill window
-of the items side and belongs there.
+The player window's state is done (`player_info/`, `lobby-social.md`, SO15). Its
+picture waits for the kit panel and the skill window of the items side.
 
 How to compare each, and what can go wrong:
 
@@ -1204,9 +1225,20 @@ How to compare each, and what can go wrong:
     opened, Join.
   - Not in it: `quest_faction_selected` among the calls out, and the two rows of the
     Differences.
-- `F-P9`: the middle; `ranking_set_players_total_count`, then pages as asked.
-  Risk: matching pages to requests by order only. A screen should match by the
-  row's place.
+- `F-P9`: state done, by unit tests alone. Owed: the comparison, once the window
+  is drawn, as `tests/lobby_players.rs`, over the middle, with a small dictionary
+  that has the weapons:
+  - `ranking_set_players_total_count` with 5,000, `ranking_set_player` at 500, the
+    window opened, the count and the own row again, then 100 rows: with and
+    without a favourite, one whose weapon the dictionary lacks, a long name.
+  - "My place", its 30 rows, the list moved by 3, by 4, back by 14, then to both
+    ends by steps of 20 at most, each page answered before the next step.
+  - Back to the top, which asks nothing; closed and opened in "my place".
+  - The same with 30 players, with 105 and the own place at 100, and with the own
+    place in the first hundred.
+  - A right click on a row, on the own row, on an empty line and on the own place,
+    the first entry pressed for its call.
+  - Not in it: the rows of the Differences.
 - `F-P10`: open near each edge and with a submenu.
 - `F-P11`: the whole picture for a wide and a tall size. Risk: the picture must
   be let go when hidden, it is large.
