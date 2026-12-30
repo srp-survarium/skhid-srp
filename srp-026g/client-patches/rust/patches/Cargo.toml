@@ -66,3 +66,6 @@ srp-modifier-kinds = { path = "../../../crates/srp-modifier-kinds" }
 # patch 142: the free-for-all's choice of a respawn point, which the match server's bench is to run too;
 # after srp-validate, which it names by path (link_026g.py builds the path crates in this order)
 ffa-spawn = { path = "../../../crates/ffa-spawn" }
+# patch 496: the state of a match as Rust's own columns, which a kept world is a copy of; after the crates it names by path
+# (link_026g.py builds the path crates in this order)
+match-state = { path = "../../../crates/match-state" }

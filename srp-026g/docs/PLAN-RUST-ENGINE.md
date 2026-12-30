@@ -66,7 +66,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2e | The match: what a gun does: shown, loaded, chambered, shot, struck with, thrown past | **written**, built into #5148's exe (patch 485); its check has not run there, and had not passed before |
 | 2f | The match: how a player stands, moves and jumps, and how fast | **written**, built into #5148's exe (patch 486); its check has not run there, and had not passed before |
 | 2g | The match: a body, what a hit does to it, and what is worn against that | **built**, not played (patches 490 to 492). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
-| 2h | The match: bullets and blasts | **built**, not played (patches 495, 496 and 524). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
+| 2h | The match: bullets and blasts | **built**, not played (patches 495, 496 and 524). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run. The bullets' state is Rust's columns on `feat/theseus-match-host` ("The match's state in Rust: how"): **written**, compiled and linked, nothing run; the bullets' checks call their native save and load, which are gone there |
 | 2i | The match: what a player carries: medicines, oxygen tanks, artefacts and their containers | **built**, not played (patches 501 to 504 and 526). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
 | 2j | The match: its rules: statistics and scores, respawns, time, tickets, batteries | **built**, not played (patches 505 to 509). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
 | 2k | The match: a player's tick, what an input makes them do, what a fall does | **written**, built into #5148's exe (patches 487 to 489); its check has not run there, and had not passed before |
@@ -100,6 +100,8 @@ Rows 3, 4 and 6 do not wait for 1 and 2. Rows 1 and 2 go in order.
    its `next` row in `simulation_changes.tsv`.
 3. **Logic moves first, state second.** Rust first works on the state where the game keeps it.
    A field moves into Rust's own types when nothing native reads or writes it any more.
+   For the match this was replaced on 2026-12-30: its state belongs to Rust, part by part, and native readers get a
+   shell ("The match's state in Rust: how").
 4. **One crate, two hosts.** Engine crates know no addresses, no window and no Windows. The
    old executable calls them through hooks. The standalone program links the same crates.
 5. **Releases go subsystem by subsystem, sometimes several in one** (the owner, 2026-12-23). So each
@@ -702,6 +704,81 @@ In this order, because each uses the ones before:
   each step's end; an input may come late; the world becomes one of the states it kept and goes on from there. Who plays,
   the rules, the things of the map and what goes by the world's time are stand-ins that say what they are asked.
 
+**The match's state in Rust: how** (2026-12-30; the bullets are the first part, and the pattern for the other eight).
+
+For the match this replaces rule 3 (the owner, 2026-12-30): a part's state belongs to Rust, laid out for the simulation, and
+native code gets a shim that does not decide the layout. Why: a load and a save walked objects and wrote bytes, on every frame
+and every tick played again (#5145).
+
+- **The host** (`vostok/match_host.rs`). One `World` of `match-state`'s columns, one `Ring` of kept worlds, and the shells'
+  records, in one room the process gives when the first match begins (VirtualAlloc, once; every later match uses it again,
+  emptied at a match's start and end). One lock holds it; everything goes through `match_host::with`, and nothing of the game
+  is called inside: an adapter takes rows out, calls, puts the answer back. Who may write a part of the live world: that
+  part's adapter alone. Who copies a world: the world's save and load alone. Today a match's state begins in the bullet
+  manager's constructor (`bullets.made`) and ends where the match unloads its bullets (`bullets.forget`).
+- **A kept world is in two places until the last part.** `match_host::OURS` names the parts that are Rust's (the nine of
+  `match_state::world::Part`: heads, items, rest, trees, bullets, statistics, objects, rules, effects); it is the one switch.
+  The game's kept state stays, and the game still decides which state it makes and which it goes back to. Each of the game's
+  states has a room of the ring, found by the state and never by a time, so a room lives exactly as long as the state.
+  - A save (`world_state::save`, every step's end): for a part that is ours, `Host::keep` at the part's place in the order.
+    A copy of its live rows; no walk, no bytes in the state.
+  - A load (`world_state::on_load`: every frame, every rollback): `Host::restore` at the part's place in the order. A copy
+    back; a load of a state whose part was not kept stops the game.
+  - A state read from another game's bytes (a join, a resync, a replay's key frame; `history_item.resolves` is 1) has every
+    part as bytes: ours is decoded from them into the live rows by `match-state`'s reader of that part, at the same place in
+    the order.
+  - Where the game writes a state as a world's bytes (`game_state_history_item::serialize` 0x324BE0: the hash of the event
+    horizon's state, the upload, a mismatch's dump), the game's writer of the part is handed a record of its own layout whose
+    bytes are the kept rows written by `match-state`'s writer (`world_bytes.bullets`, before 0x323F90). The bytes stand where
+    they stood: the format does not change. The other parts' writers are 0x324090 (statistics), 0x324210 (objects), 0x324110
+    (rules), 0x324310 (effects) and, for a player's four parts, 0x33FDE0.
+  - What a patch of ours keeps in a section beside the section's owner (the lamps and the fire, behind the bullets) stays
+    bytes in the state until it is rows too: written behind, read behind, and put behind the part's bytes where bytes are made.
+- **The shell.** What native code, or a patch that is not the part's own, still reads of a thing in place gets a record in
+  the game's layout that Rust writes before anything is called with it. Nothing a match computes is read back from a shell.
+  What goes through a function is a replaced call instead. For a bullet: one record for each bullet in the air (the whole
+  8Ch bytes: who takes a hit, the statistics, our ray, mark and hit-marker patches read most of it); the tracer's number in
+  it is the game's own and is only handed back to the game; a bullet keeps its shell, and so its tracer, over a load. The
+  manager's three words (time, chance, next id) are written to the native manager the same way, and a word the game changed
+  there stops the game.
+- **The steps for a part**, each a commit that compiles:
+  1. *Who touches it.* Its rules, the other parts' rules, the game's code outside the rules, our patches.
+  2. *Outside writers move.* Every write from outside becomes a call of the part's owner. For the bullets: the most a
+     bullet's hits did (a body's hit wrote the bullet; it says it through `bullet_flight::deals`), and a grenade's id, which
+     is of the bullets' count (`Bullets::next_id`).
+  3. *Rows.* Its columns in `match-state`: what a world's bytes say, and what the game carries between loads that they do
+     not (a bullet's place and speed, its round's drag), each said to be no byte of a world, with who writes it after a read.
+  4. *The system.* The rule of `game-core` runs on values taken from the rows and put back. What is a function of the rows
+     alone is a pass over the hot columns alone (`bullet_manager::place`: where each bullet is, after every load). What
+     the compiler made of it: the arena is built for size, so the rule's two functions are called for each bullet and
+     count in single floats (`mulss`, `addss`, `subss`, `divss`, `maxss`); nothing is packed, and nothing is fused (the
+     target has no such instruction). Four bullets at once would need the pass built for speed and the rule without
+     branches over columns of x, y and z; the flight itself asks the world and takes the match's chance in the
+     bullets' order, and stays one bullet after another.
+  5. *Save and load through the ring*: the part into `OURS`, its native save and load deleted, its bytes' writer hooked.
+  6. *The shell*, as little as its readers need.
+  7. *Native code gone*: `tools/port gone`. For the bullets the pool, its allocator and the bullets' own save and load went.
+- **Bounds.** A table's bound is the game's own where the game has one (192 bullets: the pool, read at a match's start and
+  held against the table), and a full table stops the game with the table's name.
+- **What the other parts need**, seen on the way:
+  - *Heads, items, rest* are one native save and load of a player (`base_player`'s, one call a place); they come apart only
+    by hooks inside it, or move together. A player's object is the game's client object too, and the game's own code calls
+    its methods and tick delegates: its shell stays an object, with far more read in place than a bullet has.
+  - *Trees* are the nearest: part A6 already keeps a tree as a copy of its own.
+  - *Items*: the bullets look their gun and round up by place, slot and rank in the native inventory at every flight
+    (`bullet_flight::Bound`); with items in columns that is an index, and the shell's pointers to gun and round go.
+  - *Statistics*: written by every part (a bullet that is over, hits, kills, shots); its owner needs a call for each.
+  - *Objects*: two streams (what a world says, and what this game keeps for itself, `things_own`), walked through the
+    world's list of saved things; grenades and blasts take their ids from the bullets' count.
+  - *Rules*: each rule's own virtual save, two words of the blackboard, and whether the match is over, which a save asks.
+  - *Effects*: a load makes every effect again; like the tracers, they should be kept by who they are of.
+  - Every part: a reader of its section alone for another game's bytes, with the context the format's views need (patch
+    87 builds one to check a received world); and the lamps and the fire as rows, so that the bullets' section has no bytes.
+  - A system that is to run in the server too wants a crate over `match-state` and `game-core` with no engine type; the
+    bullets' pass is in the patch's module until a second host needs it.
+- Not measured, not run: compiled and linked only. The comparison that proves it: the same replay through this exe and
+  #5148's, every kept state's bytes (the hash's input) compared tick by tick.
+
 **A1, the pose the clips make: how** (2026-12-25).
 
 - The crate `animation` is the library's rules: no engine, no clock, no files. `clip` reads a clip as the game's cook leaves it,
@@ -1257,6 +1334,13 @@ until its simulation passes the same replays.
 | 2026-12-30 | A native function that walks what Rust makes, through the methods of what it walks, is ported with the last native maker of those things, or before it: the tables' methods go with the maker, and nothing that works out what is gone sees a call through a table. Found on the walk of the clips that play (0x39EDE0) | mine |
 | 2026-12-30 | Who looks at a tree gives no resolver: the built exe stops at one who does. The player, its one caller (0x2D78D5), has a tree with its clips | mine |
 | 2026-12-29 | Rooms are laid out by what one pass reads, on 64-byte lines, and the host lends them: an engine crate never allocates | mine |
+| 2026-12-30 | The match's state belongs to Rust, laid out for the simulation; the native code is decoupled from it by a shim that does not decide the layout. For the match this replaces rule 3 (logic first, state second) | owner |
+| 2026-12-30 | `unsafe` is allowed where the state needs it: placing the host's room, a shell's record, a copy. Each one small, behind a safe function | owner |
+| 2026-12-30 | A kept world is in two places until the last part: Rust's parts in a ring's room, the others in the game's kept state. One set (`match_host::OURS`) says whose a part is; the game still decides which state is made and loaded, and each of its states has a room | mine |
+| 2026-12-30 | The room of a match's state is asked of the process once, at the first match, and used again by every later one: no hole of 10 MB has to be found in the address space at each match's start | mine |
+| 2026-12-30 | A bullet names its gun by its shooter's place and the gun's slot at the shot, and its round by its rank; they are looked up at every flight. It holds no pointer | mine |
+| 2026-12-30 | A match has room for 192 bullets, the game's pool (0x321A45), where `match-state` had taken the 890 a world's bytes can say | owner asked for the exe's bound |
+| 2026-12-30 | A part's old path is deleted with the change that puts it on the columns, not kept beside it behind a switch: taking the part out again is reverting its PR | mine |
 
 ## Open decisions
 
@@ -1339,6 +1423,9 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2h | A blast at a bone its victim's hit model has not, a bullet with no gun, more bullets than there is room for | The game stops with a report. The original reads or writes past the end | A world is checked before it is loaded; nothing in the game makes one | patches 495, 496 and 524 |
 | 2h | A stretch of a bullet's path longer than 2^24 ms, a number below 1e-38, the last bit of an arc cosine | May differ | A bullet lives seconds; the processor makes such numbers nothing | patch 495 |
 | 2h | More than 255 bullets at once | One way of ticking them, the original's for fewer | There is room for 192 | patch 496 |
+| 2h | A bullet in the air whose shooter's slot gets another gun or none (a pickup's swap, another kit) | It flies on by the gun and round the slot has when it next flies, keeps the slot and rank it was shot with in a world, and is over when the slot has no gun. Before, it flew on by the gun it was shot from until the next load, a world got that gun's slot of the moment, and a load left the bullet out | A bullet holds no pointer. Every game computes the same; before, a game that had left the bullet out differed until it landed | patch 496, the state in Rust |
+| 2h | A bullet's tracer over a load | The bullet keeps it. The original took every tracer away and made it again at every load | The picture only | patch 496, the state in Rust |
+| 2h | The names of the values in a dump of a state (`-debug_hash_mismatch`), and a state older than the ring's 21 rooms there (it keeps 128) | The bullets' values have no names; a load or a dump of a state whose room went to a newer one stops the game | A developer's switch | patch 496, the state in Rust |
 | 2i | A world that ends inside a thing, a search that ends on an empty container, a kit's number above 2 | The game stops with a report. The original reads what is not there | A world is checked before it is loaded; nothing in the game makes one | patches 501 to 504 and 526 |
 | 2i | How long something is used or cools down, past 2^24 ms | May differ by the last bit | Four and a half hours; a match is shorter | patches 501 to 504 and 526 |
 | 2i | How full a cooling artefact's cell is drawn when its kind has no cooldown and time is left | Another number | No artefact of the game has none; it is only drawn | patch 502 |

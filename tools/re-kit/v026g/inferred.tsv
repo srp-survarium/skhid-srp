@@ -4292,3 +4292,6 @@ va	status	ref_021d	name
 0x000f0220	inferred-medium		vostok::resources::query_result_for_cook::pin_raw_managed_resource [descriptive]
 0x002fba00	inferred-high		survarium::supporting_leg_selector::dump_state
 0x000f7200	inferred-medium		vostok::resources::resource_base::path [descriptive]
+0x0025b6b0	inferred-high		survarium::game_world::add_tracer [descriptive]
+0x0025b790	inferred-high		survarium::game_world::remove_tracer [descriptive]
+0x00323e50	inferred-medium		vostok::network_core::buffer_writer::append_named_values [descriptive]

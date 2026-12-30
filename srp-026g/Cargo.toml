@@ -116,6 +116,9 @@ catch-battery-rule = { path = "crates/catch-battery-rule" }
 ban-reason = { path = "crates/ban-reason" }
 sign-in-cipher = { path = "crates/sign-in-cipher" }
 session = { path = "crates/session" }
+# match-state's corpus test reads recordings as the server does. Named here because the game's arena build (link_026g.py)
+# follows every `path` a crate's manifest has, a test's too.
+match-server = { path = "servers/match-server" }
 srp-validate = { path = "crates/srp-validate" }
 survarium = { path = "crates/survarium" }
 udp-transport = { path = "crates/udp-transport" }

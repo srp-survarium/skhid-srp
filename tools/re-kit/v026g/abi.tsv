@@ -4282,3 +4282,4 @@ va	name	source	ret_cleanup	result
 0x002fba00	survarium::supporting_leg_selector::dump_state	manual	4	AL 1 to be told of the next clip; for the first whose clip moves its object (+25Ah) its +8 = whether the first interval plays (+24Ch is 0), and AL 0: it wants no more
 0x00344620	survarium::fwd_animation_interval_end_time_calculator::on_started_dump	manual	4	+4 = the tree's time, +48h = 0
 0x000f7200	vostok::resources::resource_base::path [descriptive]	manual	0	EAX the room it was given: a string of the resource's path in it (three words, 104h bytes, the separator '/' at +110h)
+0x00323e50	vostok::network_core::buffer_writer::append_named_values [descriptive]	manual	0	none; with both dump flags set (0x1F1D32C, 0x1F1D32D) each named value of the first writer is copied behind the second's (20h bytes each); else nothing

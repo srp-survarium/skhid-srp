@@ -49,6 +49,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "match-state"
+version = "0.1.0"
+dependencies = [
+ "artefact-carry",
+ "artefact-hunt-rule",
+ "catch-battery-rule",
+ "engine-math",
+ "range-desk",
+ "second-sight",
+ "sponge",
+ "srp-validate",
+ "weapon-pickup",
+ "world-frame",
+]
+
+[[package]]
 name = "patches"
 version = "0.1.0"
 dependencies = [
@@ -61,6 +77,7 @@ dependencies = [
  "engine-math",
  "ffa-spawn",
  "game-core",
+ "match-state",
  "physics",
  "quick-order",
  "ragdoll",

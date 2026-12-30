@@ -95,8 +95,6 @@ engine_bullet_player	survarium::bullet_manager_engine+0x24	ECX:engine ESP+4:plac
 engine_add_tracer	survarium::bullet_manager_engine+0x18	ECX:engine ESP+4:bullet	void engine_add_tracer(struct bullet_manager_engine *engine, struct bullet *bullet)	virtual	
 engine_remove_tracer	survarium::bullet_manager_engine+0x1c	ECX:engine ESP+4:bullet	void engine_remove_tracer(struct bullet_manager_engine *engine, struct bullet *bullet)	virtual	
 engine_statistics_bullet_over	survarium::base_game_statistics_handler+0x24	ECX:handler ESP+4:bullet	void engine_statistics_bullet_over(struct base_game_statistics_handler *handler, struct bullet *bullet)	virtual	
-engine_bullet_room	0x323200	ESI:pool	struct bullet *engine_bullet_room(struct bullet_pool *pool)	thunk	
-engine_give_bullet_room	0x0336f0	EAX:stack ESI:freed	void engine_give_bullet_room(struct free_rooms *stack, unsigned int *freed)	thunk	
 engine_take_shown	0x322b20	EDI:stack	struct shown *engine_take_shown(struct shown_stack *stack)	thunk	
 engine_give_shown	0x322ab0	ESI:stack ESP+4:node	void engine_give_shown(struct shown_stack *stack, struct shown *shown)	thunk	
 engine_weapon_damage	0x2e1cf0	ECX:weapon EAX:ammo	float engine_weapon_damage(struct weapon *weapon, const struct ammo_data *ammo)	thunk	

@@ -14,6 +14,7 @@
 //! Nothing here allocates, and no index is a bare integer.
 
 use core::marker::PhantomData;
+use core::mem::MaybeUninit;
 use core::ops::{Index as At, IndexMut as AtMut};
 
 use crate::id::Index;
@@ -149,6 +150,26 @@ pub trait Keep {
 
     /// Tells `to` each column.
     fn describe(to: &mut dyn FnMut(ColumnInfo));
+
+    /// Makes `room` the state nothing was written to, where it lies: every row its `EMPTY`, none of them live. Nothing is
+    /// built elsewhere and copied in: a world is half a megabyte, and a program that held one to copy from would be that
+    /// much larger.
+    fn place(room: &mut MaybeUninit<Self>)
+    where
+        Self: Sized;
+
+    /// Makes this the state nothing was written to again.
+    fn empty(&mut self);
+}
+
+/// The room of one field of a state that is being placed.
+///
+/// # Safety
+/// `field` is that field's place in room for the whole state, which the caller alone has.
+#[doc(hidden)]
+pub unsafe fn field_room<'a, T>(field: *mut T) -> &'a mut MaybeUninit<T> {
+    // SAFETY: the caller's; a `MaybeUninit<T>` has the layout of `T` and asks nothing of its bytes.
+    unsafe { &mut *field.cast::<MaybeUninit<T>>() }
 }
 
 /// One row for each id of a table.
@@ -195,6 +216,25 @@ impl<I: Index, T: Row, const N: usize> Column<I, T, N> {
 
     pub(crate) fn settle(&mut self) {
         self.changed = false;
+    }
+
+    /// Makes `room` a column of empty rows, where it lies.
+    pub fn place(room: &mut MaybeUninit<Self>) {
+        let column = room.as_mut_ptr();
+        // SAFETY: `room` is room for a column: each of its `N` rows and its mark are written once, in place.
+        unsafe {
+            let rows = (&raw mut (*column).rows).cast::<T>();
+            for index in 0..N {
+                rows.add(index).write(T::EMPTY);
+            }
+            (&raw mut (*column).changed).write(false);
+        }
+    }
+
+    /// Makes every row empty.
+    pub fn empty(&mut self) {
+        self.changed = true;
+        self.rows.iter_mut().for_each(|row| *row = T::EMPTY);
     }
 
     /// Copies the first `count` rows of `from`: the keep and the restore.
@@ -292,6 +332,14 @@ impl<T: Row> Keep for Cell<T> {
             capacity: 1,
         });
     }
+
+    fn place(room: &mut MaybeUninit<Self>) {
+        room.write(Self::EMPTY);
+    }
+
+    fn empty(&mut self) {
+        self.set(T::EMPTY);
+    }
 }
 
 /// One table for each id of another: a place's items, a tree's lexemes.
@@ -353,6 +401,18 @@ impl<I: Index, T: Keep, const N: usize> Keep for Each<I, T, N> {
     fn describe(to: &mut dyn FnMut(ColumnInfo)) {
         // One table's columns, each with the capacity of all N of them.
         T::describe(&mut |info| to(ColumnInfo { capacity: info.capacity * N, ..info }));
+    }
+
+    fn place(room: &mut MaybeUninit<Self>) {
+        let each = room.as_mut_ptr();
+        for index in 0..N {
+            // SAFETY: `room` is room for `N` tables, each placed once where it lies.
+            T::place(unsafe { field_room((&raw mut (*each).each).cast::<T>().add(index)) });
+        }
+    }
+
+    fn empty(&mut self) {
+        self.each.iter_mut().for_each(Keep::empty);
     }
 }
 
@@ -479,6 +539,19 @@ macro_rules! table {
                     capacity: $cap,
                 });)+
             }
+
+            fn place(room: &mut core::mem::MaybeUninit<Self>) {
+                let table = room.as_mut_ptr();
+                // SAFETY: `room` is room for the table: its length and each of its columns are written once, in place.
+                unsafe {
+                    (&raw mut (*table).len).write(0);
+                    $($crate::column::Column::place($crate::column::field_room(&raw mut (*table).$column));)+
+                }
+            }
+
+            fn empty(&mut self) {
+                self.clear();
+            }
         }
     )+};
 }
@@ -540,6 +613,18 @@ macro_rules! fixed {
                     capacity: $cap,
                 });)+
             }
+
+            fn place(room: &mut core::mem::MaybeUninit<Self>) {
+                let table = room.as_mut_ptr();
+                // SAFETY: `room` is room for the table: each of its columns is written once, in place.
+                unsafe {
+                    $($crate::column::Column::place($crate::column::field_room(&raw mut (*table).$column));)+
+                }
+            }
+
+            fn empty(&mut self) {
+                $(self.$column.empty();)+
+            }
         }
     )+};
 }
@@ -594,6 +679,18 @@ macro_rules! group {
                         info
                     })
                 });)+
+            }
+
+            fn place(room: &mut core::mem::MaybeUninit<Self>) {
+                let group = room.as_mut_ptr();
+                // SAFETY: `room` is room for the group: each of its fields is placed once, where it lies.
+                unsafe {
+                    $(<$ty as $crate::column::Keep>::place($crate::column::field_room(&raw mut (*group).$field));)+
+                }
+            }
+
+            fn empty(&mut self) {
+                $($crate::column::Keep::empty(&mut self.$field);)+
             }
         }
     )+};

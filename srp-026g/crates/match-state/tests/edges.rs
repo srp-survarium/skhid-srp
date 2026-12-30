@@ -7,7 +7,8 @@ use engine_math::GameTime;
 use match_state::bounds::KEPT;
 use match_state::bullets::{Bullet, Bullets, MAX_BULLETS};
 use match_state::column::{Full, Heat, Keep, Row};
-use match_state::ring::{Kept, NotKept, Ring};
+use match_state::ring::{Kept, NotHeld, NotKept, Ring, Room};
+use match_state::world::Part;
 use match_state::World;
 
 fn boxed_world() -> Box<World> {
@@ -18,7 +19,7 @@ fn boxed_world() -> Box<World> {
 }
 
 fn a_bullet(id: u32) -> Bullet {
-    let mut bullet = Bullet { flight: Row::EMPTY, power: Row::EMPTY, origin: Row::EMPTY };
+    let mut bullet = Bullet { flight: Row::EMPTY, here: Row::EMPTY, power: Row::EMPTY, origin: Row::EMPTY };
     bullet.origin.id = id;
     bullet
 }
@@ -81,6 +82,59 @@ fn the_ring_keeps_a_second_of_worlds_and_forgets_the_oldest() {
     // A load of an older world makes the later ones stale.
     ring.forget_after(GameTime(50 * 7));
     assert_eq!(ring.times().count(), 7);
+}
+
+/// A game that keeps states of its own gives each a room, and only the parts that are here are
+/// kept in it: a restore over a longer list leaves the kept one, and no other part is touched.
+#[test]
+fn a_room_keeps_a_part_alone_and_a_restore_over_a_longer_list_is_the_kept_one() {
+    let mut rooms: Box<[MaybeUninit<Kept>]> = Box::new_uninit_slice(KEPT);
+    let mut ring = Ring::place(&mut rooms).expect("a room for each kept world");
+    let mut world = boxed_world();
+    let room = Room::new(3).expect("a room of the ring");
+    assert_eq!(ring.restore_part(room, Part::Bullets, &mut world), Err(NotHeld { room, part: Part::Bullets }));
+    for id in 0..2 {
+        world.bullets.bullets.push(a_bullet(id)).expect("room");
+    }
+    ring.keep_part(room, Part::Bullets, GameTime(100), &mut world);
+    assert!(!world.bullets.changed());
+    for id in 2..5 {
+        world.bullets.bullets.push(a_bullet(id)).expect("room");
+    }
+    let third = world.bullets.bullets.id(0).expect("a live row");
+    world.bullets.bullets.remove(third);
+    assert_eq!(ring.restore_part(room, Part::Bullets, &mut world), Ok(GameTime(100)));
+    assert_eq!(world.bullets.bullets.len(), 2);
+    assert_eq!(world.bullets.bullets.ids().map(|id| world.bullets.bullets.origin[id].id).collect::<Vec<_>>(), [0, 1]);
+    assert_eq!(ring.restore_part(room, Part::Rules, &mut world), Err(NotHeld { room, part: Part::Rules }));
+    // The room becomes another time's: what it held of the old one is gone with it.
+    ring.keep_part(room, Part::Rules, GameTime(150), &mut world);
+    assert_eq!(ring.restore_part(room, Part::Bullets, &mut world), Err(NotHeld { room, part: Part::Bullets }));
+    assert_eq!(ring.time_of(room), Some(GameTime(150)));
+}
+
+/// A pass that goes through the bullets once and keeps some: each kept one moves down over
+/// those that went, in its order.
+#[test]
+fn bullets_that_stay_move_down_in_their_order() {
+    let mut world = boxed_world();
+    let bullets: &mut Bullets = &mut world.bullets.bullets;
+    for id in 0..5 {
+        bullets.push(a_bullet(id)).expect("room");
+    }
+    let mut kept = 0;
+    for place in 0..5 {
+        if place % 2 == 1 {
+            continue;
+        }
+        let (to, from) = (bullets.id(kept).expect("a live row"), bullets.id(place).expect("a live row"));
+        if kept != place {
+            bullets.move_to(to, from);
+        }
+        kept += 1;
+    }
+    bullets.keep_first(kept);
+    assert_eq!(bullets.ids().map(|id| bullets.origin[id].id).collect::<Vec<_>>(), [0, 2, 4]);
 }
 
 /// Every column's row: plain data that is the same on the 32-bit game and a 64-bit host (no

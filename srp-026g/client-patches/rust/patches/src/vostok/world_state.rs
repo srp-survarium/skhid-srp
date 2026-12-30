@@ -50,11 +50,13 @@ impl MatchWorld<'_> {
         }
     }
 
-    pub fn save_bullets(&self, State(state): &State, save: impl FnOnce(&bullet_manager::Bullets<'_>, bullet_manager::Writer)) {
-        // SAFETY: as `now`.
+    /// The bullets are Rust's (`match_host::OURS`): no walk and no bytes of theirs, a copy that is kept with the state. What
+    /// our patches keep with the bullets is written into the state behind it, by `save`.
+    pub fn save_bullets(&self, State(state): &State, save: impl FnOnce(&bullet_manager::Bullets<'_>, &bullet_manager::Keeping)) {
+        // SAFETY: as `now`; the state is the one this save writes.
         unsafe {
             let bullets = bullet_manager::Bullets::of(self.core.bullets().expect("state: a world's bullets"), self.thread);
-            save(&bullets, bullet_manager::Writer(state.bullets().writer()));
+            save(&bullets, &bullet_manager::Keeping::of(*state, self.now()));
         }
     }
 
@@ -231,14 +233,15 @@ impl<'t> Loading<'t> {
         }
     }
 
+    /// The bullets are Rust's: copied back from what was kept with the state, or, in a state of another game's world, read
+    /// from its bytes. The reader is of what our patches keep with them.
     pub fn bullets(&self, load: impl FnOnce(bullet_manager::Bullets<'t>, bullet_manager::SavedBullets<'t>)) {
         // SAFETY: `of`'s contract; the reader outlives the call.
         unsafe {
             let mut reader = reader_of(self.state.bullets());
             let manager = self.world.core.bullets().expect("state: a world's bullets");
             let bullets = bullet_manager::Bullets::of(manager, self.world.thread);
-            let record = bullets.record(reader.handle());
-            load(bullets, record);
+            load(bullets, bullet_manager::SavedBullets::of(self.state, reader.handle(), self.world.thread));
         }
     }
 
