@@ -32,6 +32,9 @@ up to twenty lexemes. The others have up to six, and what they keep to, and why:
    changes its way gets a speed below nought, which is rule 5 of check_lexemes_026g.py.
 7. Only one mix is given by who listens while a tree goes on. There are two blocks: a second one would go into that of the
    tree that goes on, which is then let go of in its place, under the player.
+8. One of a time group that starts anew where it plays already (its override) has one interval. The original counts the
+   tree by the interval the old leader is in (0x39C8D2) and writes it by the new one's (0x3A2942), so the size it says is
+   some bytes off, and only that.
 
 The original does not come back from a row now and then: it looks for the next event for ever, as in
 check_lexemes_026g.py. Those are counted, not compared, and the built exe must come back from each.
@@ -149,7 +152,7 @@ class Played:
         self.comes, self.goes = rng.choice(blends), rng.choice(blends)
         self.speed = rng.choice((1.0, 1.0, 0.0, 0.5, 2.0, single(rng.uniform(0.1, 3))))
         self.speed_blend = rng.choice(blends[:1] * 2 + blends)
-        self.overrides = rng.random() < 0.12
+        self.overrides = (part.group is None or len(part.intervals) == 1) and rng.random() < 0.12     # rule 8
         self.interval = rng.randrange(len(part.intervals)) if rng.random() < 0.2 else 0
         length = part.intervals[self.interval][2]
         self.seconds = single(length * rng.random()) if self.overrides or rng.random() < 0.15 else 0.0
