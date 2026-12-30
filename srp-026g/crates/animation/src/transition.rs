@@ -407,14 +407,16 @@ enum Fate<L> {
     ComesToLead(L),
     /// Both trees have it.
     Stays { was: L, to: L },
-    /// It is not in the target.
+    /// It is not in the target, and begins to go.
     Leaves(L),
+    /// It is not in the target, and was going already: it goes on as it is.
+    GoesOn(L),
 }
 
 impl<L: Mixed> Fate<L> {
     fn of(self) -> L {
         match self {
-            Self::Comes(lexeme) | Self::ComesToLead(lexeme) | Self::Leaves(lexeme) => lexeme,
+            Self::Comes(lexeme) | Self::ComesToLead(lexeme) | Self::Leaves(lexeme) | Self::GoesOn(lexeme) => lexeme,
             Self::Stays { to, .. } => to,
         }
     }
@@ -423,7 +425,7 @@ impl<L: Mixed> Fate<L> {
         match self {
             Self::Comes(_) | Self::ComesToLead(_) => false,
             Self::Stays { to, .. } => to.leaves(),
-            Self::Leaves(_) => true,
+            Self::Leaves(_) | Self::GoesOn(_) => true,
         }
     }
 
@@ -439,7 +441,7 @@ impl<L: Mixed> Fate<L> {
     fn was(self) -> Option<L> {
         match self {
             Self::Comes(_) | Self::ComesToLead(_) => None,
-            Self::Stays { was, .. } | Self::Leaves(was) => Some(was),
+            Self::Stays { was, .. } | Self::Leaves(was) | Self::GoesOn(was) => Some(was),
         }
     }
 }
@@ -702,13 +704,14 @@ impl<T: Mix, K: Fn(ObjectId) -> u32, R: Room<Lexeme = T::Lexeme>> Writing<'_, '_
         if over.seconds() == 0.0 {
             return None;
         }
-        let weights = if lexeme.leaves() && !new_leader {
-            Weights::Copied { of: lexeme, at: 0, another: false }
+        let (fate, weights) = if lexeme.leaves() && !new_leader {
+            (Fate::GoesOn(lexeme), Weights::Copied { of: lexeme, at: 0, another: false })
         } else {
             let from = all_of(lexeme, leader.map_or(lexeme.comes(), |leader| leader.comes));
-            Weights::One(Some(Next::over(over, from, Weighs::Steady(0.0, over), Laid::ChangeFromTo)))
+            let to_nought = Next::over(over, from, Weighs::Steady(0.0, over), Laid::ChangeFromTo);
+            (Fate::Leaves(lexeme), Weights::One(Some(to_nought)))
         };
-        Some(self.put(Fate::Leaves(lexeme), leader, weights))
+        Some(self.put(fate, leader, weights))
     }
 
     /// A lexeme comes from nought (0x3A37A0, 0x3A3C30).
@@ -765,7 +768,7 @@ impl<T: Mix, K: Fn(ObjectId) -> u32, R: Room<Lexeme = T::Lexeme>> Writing<'_, '_
         let (of, was) = (fate.of(), fate.was());
         let group = of.group();
         let led = |group| leader_in(self.told.target, group).is_some();
-        let gives_way = matches!(fate, Fate::Leaves(_)) && group.is_some_and(led);
+        let gives_way = matches!(fate, Fate::Leaves(_) | Fate::GoesOn(_)) && group.is_some_and(led);
         let leads = of.leads() && !gives_way;
         let lead = group.filter(|_| leads).map(|group| self.lead(of, group));
         let anew = matches!((&lead, fate), (Some(Leads::Anew), Fate::Comes(_)));
@@ -775,13 +778,13 @@ impl<T: Mix, K: Fn(ObjectId) -> u32, R: Room<Lexeme = T::Lexeme>> Writing<'_, '_
             (_, _) => (fate.place(), None),
         };
         // one that goes by another's time from now on has no speed of its own
-        let own = || of.speed().filter(|_| !gives_way);
+        let own = || of.speed().filter(|_| !gives_way).map(|speed| Next::kept(Plays::Copied { speed, times: 1.0 }));
         let speed = match fate {
             _ if made.is_some() => None,
             Fate::Stays { was, to } => next_speed(was, to, self.told.now),
-            Fate::Comes(_) | Fate::ComesToLead(_) | Fate::Leaves(_) => {
-                own().map(|speed| Next::kept(Plays::Copied { speed, times: 1.0 }))
-            }
+            // nor has one that begins to go while it goes by another's (0x3A3480); one that was going keeps what it has
+            Fate::Leaves(_) if of.driver().is_some() => None,
+            Fate::Comes(_) | Fate::ComesToLead(_) | Fate::Leaves(_) | Fate::GoesOn(_) => own(),
         };
         let speeds = usize::from(made.is_some() || speed.is_some());
         let made = made.map(|speed| self.speed(speed));

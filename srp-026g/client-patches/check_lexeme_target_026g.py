@@ -35,6 +35,8 @@ up to twenty lexemes. The others have up to six, and what they keep to, and why:
 8. One of a time group that starts anew where it plays already (its override) has one interval. The original counts the
    tree by the interval the old leader is in (0x39C8D2) and writes it by the new one's (0x3A2942), so the size it says is
    some bytes off, and only that.
+9. One that stays at its clip's end (playback 1) comes to it in its last interval, as every clip is cut (0x394E20). Else it
+   stands in an interval before, and who goes by its time is further in the next one than that is long.
 
 The original does not come back from a row now and then: it looks for the next event for ever, as in
 check_lexemes_026g.py. Those are counted, not compared, and the built exe must come back from each.
@@ -105,6 +107,14 @@ class Part:
         self.weight_group = rng.choice((0, 0, 1, 1, NEVER))
         self.weighed, self.driven = rng.random() < 0.08, step is None and rng.random() < 0.08
 
+    def fits(self):
+        """Rule 9."""
+        if self.playback == 1:
+            *cuts, last = self.intervals
+            self.intervals = [(clip, 0.0, single(clip.length * 0.5)) if single(start + length) >= clip.length else (clip, start, length)
+                              for clip, start, length in cuts] + [last]
+        return self
+
     def nearly(self, rng, clips):
         """Another that is the same but for one thing the order looks at."""
         other = copy.copy(self)
@@ -128,7 +138,7 @@ class Part:
             setattr(other, what, getattr(self, what) + 1)
         else:
             setattr(other, what, 1 - getattr(self, what))
-        return other
+        return other.fits()
 
     @property
     def said(self):
@@ -258,7 +268,7 @@ class Stage:
             blend.at = program.put(blend.bytes())
         self.parts, seen = [], set()
         for _ in range(rng.choice((3, 5, 8))):
-            part = Part(rng, self.clips, rng.choice((None, None, 0, 0, 1)))
+            part = Part(rng, self.clips, rng.choice((None, None, 0, 0, 1))).fits()
             if self.parts and rng.random() < 0.3:
                 part = rng.choice(self.parts).nearly(rng, self.clips)
             # no two of one weight group are the same (rule 3)
@@ -374,6 +384,7 @@ def comes_back(rng):
         stage.parts = [copy.copy(part) for part in stage.parts]
         for part in stage.parts:
             part.playback = 1
+            part.fits()
     of_group = {part.weight_group: part for part in stage.parts if part.weight_group != NEVER}     # one of each: rule 4
     chosen = [*of_group.values(), *(part for part in stage.parts if part.weight_group == NEVER)]
     chosen = stage.apart(rng.sample(chosen, rng.randint(1, len(chosen))))
