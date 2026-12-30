@@ -194,7 +194,9 @@ def of_a_body(rng):
     for _ in range(2):
         out, bone = program.put(b"", MATRIX), rng.randrange(1, body.count)
         plays = program.put(struct.pack("<I", tree.at if rng.random() < 0.95 else 0)) - 0xE100
-        program.call(ONE_BONE, out, body.at, OBJECTS[0], rng.choice(asked), eax=plays, edx=body.bone(bone))
+        # it gives back where it wrote: who asks for a player's head reads the matrix through that (0x2DA4F8)
+        program.gives(program.call(ONE_BONE, out, body.at, OBJECTS[0], rng.choice(asked), eax=plays, edx=body.bone(bone)),
+                      "where the bone's matrix is")
         program.keep("a pose", f"bone {bone}", out, MATRIX)
     for one in OBJECTS:
         out = program.put(b"", MATRIX)

@@ -6,7 +6,7 @@
 use animation::matrix::Matrix;
 use animation::pose::{Scales, against_object};
 
-use crate::vostok::Context;
+use crate::vostok::{Context, Reg};
 use crate::vostok::pose::{self, Bones, Joined, LocalBones, OneBone, in_a_room};
 
 /// Every bone of an object against the object.
@@ -37,7 +37,8 @@ pub fn on_of_bone(ctx: &mut Context<'_>) {
     let matrix = asked.clips.as_ref().map(|clips| {
         in_a_room(ctx.thread(), |room| clips.pose(Scales::Left, room).of_bone(&asked.skeleton, asked.bone))
     });
-    asked.answer(matrix.unwrap_or(Matrix::IDENTITY));
+    let room = asked.answer(matrix.unwrap_or(Matrix::IDENTITY));
+    ctx.set_reg(Reg::Eax, room);
 }
 
 /// Where an object's clips have brought it.
