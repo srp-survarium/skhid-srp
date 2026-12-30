@@ -4778,3 +4778,6 @@ vostok::animation::player_local_bones_arguments	readers	0x14	u8	who reads them, 
 vostok::animation::player_joined_arguments	skeleton	0x4	ptr<vostok::animation::skeleton>	by ESP at 0x391B90, the player's convert_to_object_matrices: the skeleton (0x391BA1)
 vostok::animation::player_joined_arguments	object	0x8	u32	whose bones (0x391BA5)
 vostok::animation::player_joined_arguments	readers	0xC	u8	who reads the matrices, a bit each (0x391BAC)
+vostok::animation::target_at_arguments	player	0x4	ptr<vostok::animation::event_channels>	by ESP at 0x3918F0, set_target_and_tick for an object that stands where it is told: the player (0x39191D)
+vostok::animation::target_at_arguments	mix	0x8	ptr<vostok::animation::mix_expression>	the expression of what is to play (0x391916)
+vostok::animation::target_at_arguments	time	0xC	u32	and when, in milliseconds (0x391913)

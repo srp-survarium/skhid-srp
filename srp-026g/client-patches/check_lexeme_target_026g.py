@@ -59,6 +59,8 @@ from check_bullet_flight_026g import Thing, f32
 from check_lexemes_026g import ADVANCE, AT_ONCE, EVEN, SOFT, NEVER, STATE, single
 
 SET = 0x391860
+#: the same of what stands in one place, with the functor's own five that the original makes for it
+SET_AT = 0x3918F0
 #: what stands at EXTRA after the listeners' manager and the log (check_lexemes_026g has them there too)
 MANAGER, RANK, LOG, TIME_DRIVER, WEIGHT_DRIVER, PLACES, NESTED, NUMBERS, ROLES, CLEAN, SUM, BEGUN = (
     calls.EXTRA + at for at in range(0, 0xC0, 0x10))
@@ -334,7 +336,12 @@ class Stage:
     def give(self, expression):
         program = self.program
         program.call(CLEAN)
-        program.gives(program.call(SET, expression, self.now, self.places, eax=PLAYER), "whether another tree plays", calls.BYTE)
+        if self.rng.random() < 0.15:
+            # as a map's object is given one: all that nobody has moved yet stand at one matrix
+            another = program.call(SET_AT, PLAYER, expression, self.now, ecx=program.put(self.stood()))
+        else:
+            another = program.call(SET, expression, self.now, self.places, eax=PLAYER)
+        program.gives(another, "whether another tree plays", calls.BYTE)
         self.sum()
 
     def sum(self):
@@ -508,6 +515,9 @@ def expressions(rng):
 
 #: the turns no row can tell, by why
 UNTOLD = {
+    "the manager of the functor that holds a map's object's matrix: the functor says it is plain bytes (0x39268B), so "
+    "nobody asks its manager to copy or end it (0x391930)":
+        "392717 3927D4 3927D9 3927DE 3927E3 39280C ",
     "a tree that is written has its room, which is never at 0":
         "3A31ED 3A45BF 3A5201 ",
     "a lexeme whose several weights go or come all in one change, which the original reads wrongly (rule 3)":
@@ -593,7 +603,8 @@ CHECK = Given(
     kinds=((mixes, 0.61), (comes_back, 0.05), (new_leader, 0.04), (marks, 0.04), (nested, 0.06),
            (expressions, 0.2)),
     own={"a clip": (0x5C,)},
-    ported=((0x391160, 0x3915EC), (SET, 0x3918CE), (0x39C4A0, 0x39C4E6), (0x39C4F0, 0x39C5BE), (0x39C5C0, 0x39C5EF),
+    ported=((0x391160, 0x3915EC), (SET, 0x3918CE), (0x3918D0, 0x3918E6), (SET_AT, 0x391956), (0x392650, 0x39269F), (0x392710, 0x39273E),
+            (0x392740, 0x392776), (0x3927D0, 0x392819), (0x39C4A0, 0x39C4E6), (0x39C4F0, 0x39C5BE), (0x39C5C0, 0x39C5EF),
             (0x39C5F0, 0x39C786), (0x39C790, 0x39C864), (0x39C870, 0x39CBB0),
             (0x39CBB0, 0x39CC97), (0x39CCA0, 0x39CF83), (0x39CF90, 0x39CFF9), (0x39D000, 0x39D21A), (0x39D220, 0x39D25A),
             (0x39D260, 0x39D446), (0x39D450, 0x39D53C), (0x39D540, 0x39D5B7), (0x39D5C0, 0x39D620), (0x39D620, 0x39D6B0),

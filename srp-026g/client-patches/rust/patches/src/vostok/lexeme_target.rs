@@ -151,14 +151,25 @@ impl<'t> Room for Counted<'t> {
 
 /// Who says where an object stands that no clip has moved yet.
 #[derive(Clone, Copy)]
-struct Places(raw::EventFunctor);
+enum Places {
+    /// A functor of the asker's, asked of each object.
+    Asked(raw::EventFunctor),
+    /// All at the asker's one matrix, read when an object is put there (0x3918D0).
+    At(*const [f32; 16]),
+}
 
 impl Places {
     /// # Safety
-    /// The object is one of a live tree, on the player's thread, and the holder is ours to change.
+    /// The object is one of a live tree, on the player's thread, and the holder is ours to change; the asker's functor or
+    /// matrix is there for as long as its call is.
     unsafe fn put(self, holder: raw::AnimatedObjectHolder) {
-        // SAFETY: the caller's; the functor writes sixteen floats.
-        unsafe { raw::engine_object_place(Some(self.0), holder.stands(), read(holder.object())) };
+        // SAFETY: the caller's; either way sixteen floats are written.
+        unsafe {
+            match self {
+                Places::Asked(asked) => raw::engine_object_place(Some(asked), holder.stands(), read(holder.object())),
+                Places::At(matrix) => holder.stands().cast::<[f32; 16]>().write_unaligned(matrix.read_unaligned()),
+            };
+        }
     }
 }
 
@@ -687,7 +698,7 @@ pub fn set(ctx: &mut Context<'_>) {
     // SAFETY: at the function's start: a live player on its thread, with its arguments.
     let (player, mix, now, places) = unsafe {
         let told = at::arguments(ctx).expect("lexeme target: the arguments");
-        let places = Places(told.place().expect("lexeme target: who says where an object stands"));
+        let places = Places::Asked(told.place().expect("lexeme target: who says where an object stands"));
         (
             at::player(ctx).expect("lexeme target: a player"),
             told.mix().expect("lexeme target: a mix"),
@@ -696,7 +707,36 @@ pub fn set(ctx: &mut Context<'_>) {
         )
     };
     // SAFETY: as above. Nothing else is borrowed of the player.
+    let another = unsafe { given(ctx, player, mix, now, places) };
+    ctx.set_reg(Reg::Eax, u32::from(another));
+}
+
+/// The same for what stands in one place (0x3918F0): every object nobody has moved yet stands at the asker's matrix.
+pub fn set_at(ctx: &mut Context<'_>) {
+    use site::lexeme_target_set_at as at;
+    // SAFETY: at the function's start: a live player on its thread, a mix, and a matrix that is there until it returns.
     let another = unsafe {
+        let told = at::arguments(ctx).expect("lexeme target: the arguments");
+        let places = Places::At(at::matrix(ctx) as usize as *const [f32; 16]);
+        let player = told.player().expect("lexeme target: a player");
+        given(ctx, player, told.mix().expect("lexeme target: a mix"), GameTime(read(told.time())), places)
+    };
+    ctx.set_reg(Reg::Eax, u32::from(another));
+}
+
+/// Whether another tree plays.
+///
+/// # Safety
+/// A live player on its thread, of which nothing else is borrowed, a mix of the asker's, and places as `Places::put` has them.
+unsafe fn given(
+    ctx: &Context<'_>,
+    player: raw::EventChannels,
+    mix: raw::MixExpression,
+    now: GameTime,
+    places: Places,
+) -> bool {
+    // SAFETY: the caller's.
+    unsafe {
         if player.tree().is_some() {
             Dispatch::enter(ctx, player).run(now);
         }
@@ -705,6 +745,5 @@ pub fn set(ctx: &mut Context<'_>) {
             Dispatch::enter(ctx, player).run(now);
         }
         another
-    };
-    ctx.set_reg(Reg::Eax, u32::from(another));
+    }
 }

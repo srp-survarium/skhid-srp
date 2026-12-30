@@ -9,3 +9,7 @@ use crate::vostok::lexemes::target;
 pub fn on_set(ctx: &mut Context<'_>) {
     target::set(ctx);
 }
+
+pub fn on_set_at(ctx: &mut Context<'_>) {
+    target::set_at(ctx);
+}

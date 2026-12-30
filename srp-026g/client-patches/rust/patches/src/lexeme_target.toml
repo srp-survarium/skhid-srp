@@ -8,3 +8,9 @@ patch = 566
 site = "lexeme_target.set"
 handler = "on_set"
 replaces = true
+
+# the same for what stands in one place, a map's object
+[[hook]]
+site = "lexeme_target.set_at"
+handler = "on_set_at"
+replaces = true

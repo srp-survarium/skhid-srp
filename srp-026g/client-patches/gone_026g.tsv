@@ -563,6 +563,7 @@ from	to	functions	what
 0x390d90	0x390e90	3	vostok::fixed_string<128>::createf; vostok::animation::animation_player::subscription::subscription
 0x391030	0x39185d	3	vostok::animation::animation_player::set_target; vostok::animation::animation_player::skip_time_if_needed
 0x391860	0x3918c7	0	-
+0x3918d0	0x391953	1	-
 0x391960	0x391996	0	-
 0x3919a0	0x3919d2	0	-
 0x3919e0	0x391a1e	0	-
@@ -577,10 +578,7 @@ from	to	functions	what
 0x392300	0x392360	0	-
 0x392370	0x3923bd	0	-
 0x3923c0	0x3924c0	2	vostok::animation::animation_player::has_animations; vostok::animation::animation_player::clone_tree
-0x392530	0x392650	2	vostok::animation::mixing::n_ary_tree::find_object_holder
-0x3926b0	0x392710	2	-
-0x392780	0x3927d0	1	boost::detail::function::functor_manager<boost::_bi::bind_t<vostok::math::float4x4,boost::_mfi::cmf1<vostok::math::float4x4,transform_getter,void const *>,boost::_bi::list2<boost::_bi::value<transform_getter *>,boost::arg<1> > > >::manager
-0x392820	0x3928ac	1	-
+0x392530	0x3928ac	10	vostok::animation::mixing::n_ary_tree::find_object_holder; boost::detail::function::functor_manager<boost::_bi::bind_t<vostok::math::float4x4,boost::_mfi::cmf1<vostok::math::float4x4,transform_getter,void const *>,boost::_bi::list2<boost::_bi::value<transform_getter *>,boost::arg<1> > > >::manager; boost::detail::function::functor_manager<boost::_bi::bind_t<vostok::math::float4x4,vostok::math::float4x4 (__cdecl*)(vostok::math::float4x4 const &,void const *),boost::_bi::list2<boost::reference_wrapper<vostok::math::float4x4 const >,boost::arg<1> > > >::manager
 0x3928b0	0x392901	0	-
 0x392910	0x392ad0	0	-
 0x392ae0	0x392cda	0	-
