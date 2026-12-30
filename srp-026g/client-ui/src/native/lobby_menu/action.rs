@@ -75,6 +75,20 @@ impl<T, const LEAST: usize, const MOST: usize> Few<T, LEAST, MOST> {
     pub fn as_slice(&self) -> &[T] {
         &self.0
     }
+
+    /// As many, made of these, or the first failure.
+    pub fn try_map<U, E>(
+        &self,
+        make: impl FnMut(&T) -> Result<U, E>,
+    ) -> Result<Few<U, LEAST, MOST>, E> {
+        self.0.iter().map(make).collect::<Result<_, _>>().map(Few)
+    }
+}
+
+impl<T, const MOST: usize> Few<T, 1, MOST> {
+    pub fn one(item: T) -> Self {
+        Self(vec![item])
+    }
 }
 
 /// A sound of the interface, by the game's number.

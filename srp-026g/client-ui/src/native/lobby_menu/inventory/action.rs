@@ -1,6 +1,7 @@
 use super::super::action::Call;
 use super::super::action::Few;
 use super::super::ids::ItemId;
+use super::super::ranking::ITEM_NAMES;
 use crate::Value;
 use ui_model::slots::Slot;
 
@@ -11,6 +12,9 @@ pub(crate) enum Action {
     /// Armour and first weapons the player may put on next, nearest first,
     /// for the character to load.
     Near(Few<(Slot, ItemId), 0, 256>),
+    /// The names of the account's things and loadouts, which a sign-in also
+    /// brings.
+    AskNames,
     /// An empty name is the item's own again.
     Rename { item: ItemId, name: String },
     /// Opens or closes a visor.
@@ -25,6 +29,7 @@ impl Action {
                 let numbers = pairs.flat_map(|&(slot, item)| [slot as u32, item.0.get()]);
                 Call::new("srp_near_items", numbers.map(Value::from))
             }
+            Self::AskNames => Call::ask(ITEM_NAMES),
             Self::Rename { item, name } => Call::new(
                 "srp_rename_item",
                 [item.0.get().into(), name.as_str().into()],

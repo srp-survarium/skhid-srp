@@ -30,12 +30,12 @@ pub(crate) enum ModifierKind {
     Defect,
 }
 
-/// `build_modifier_object`, 0x229A40. Its `id` is our patch's.
+/// `build_modifier_object`, 0x229A40. Its `id` is our patch's. The name it
+/// writes is shown nowhere: a modification is told by its properties.
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Modifier {
     pub id: ModifierId,
     pub kind: ModifierKind,
-    pub name: String,
     pub icon: u32,
     pub properties: Vec<Property>,
 }
@@ -49,7 +49,6 @@ impl Modifier {
             } else {
                 ModifierKind::Modification
             },
-            name: row.text("name")?,
             icon: row.uint("icon")?,
             properties: row.rows("props", Property::read)?,
         })
@@ -97,7 +96,6 @@ pub(crate) mod tests {
             ("id", id.into()),
             ("state", false.into()),
             ("icon", 7u32.into()),
-            ("name", "Light bolt".into()),
             (
                 "props",
                 Value::List(vec![object([
@@ -112,7 +110,6 @@ pub(crate) mod tests {
         Modifier {
             id: ModifierId(id),
             kind: ModifierKind::Modification,
-            name: "Light bolt".into(),
             icon: 7,
             properties: vec![Property {
                 id: PropertyId(12),

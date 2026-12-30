@@ -549,6 +549,11 @@ fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
             vec![13u32.into(), said()],
         ),
         (
+            Action::Inventory(inventory::action::Action::AskNames),
+            "request_players_range",
+            ask(2_094_000_000),
+        ),
+        (
             Action::Inventory(inventory::action::Action::SwitchForm(item(20))),
             "srp_switch_form",
             numbers(&[20]),
