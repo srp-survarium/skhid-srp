@@ -3477,3 +3477,15 @@ va	status	ref_021d	name
 0x002a99c0	observed		survarium::hud_game_effect_presenter::deserialize
 0x007602b0	reviewed		Scaleform::GFx::AS3::Instances::fl_display::MovieClip::gotoAndStop
 0x007cf660	reviewed		Scaleform::GFx::AS3::MovieRoot::RunActionQueue [descriptive]
+0x0021fd40	observed	0x001769a7	survarium::lobby_menu::update_play_button_state
+0x0021fa10	reviewed		survarium::lobby_menu::set_play_button_state [descriptive]
+0x0021fa80	reviewed		survarium::lobby_menu::set_play_button_enabled [descriptive]
+0x00220730	reviewed		survarium::lobby_menu::allow_match_making_settings [descriptive]
+0x0022a080	reviewed		survarium::lobby_menu::set_subsystem_active [descriptive]
+0x0022a140	reviewed		survarium::lobby_menu::set_subsystem_enabled [descriptive]
+0x0022a200	reviewed		survarium::lobby_menu::lock_subsystems [descriptive]
+0x0022a270	reviewed		survarium::lobby_menu::unlock_subsystems [descriptive]
+0x0022a2e0	reviewed		survarium::lobby_menu::close_subsystems [descriptive]
+0x0028c320	reviewed		survarium::lobby_menu::play_button_clicked [descriptive]
+0x002a2ec0	reviewed		survarium::lobby_menu::checkbox_tournament_match_clicked [descriptive]
+0x002a2f80	reviewed		survarium::lobby_menu::clan_match_closed [descriptive]
