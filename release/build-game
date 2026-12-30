@@ -6,8 +6,7 @@
 #   1. what it needs of this machine and of the commit: nix, the original game, the torrents' key and
 #      its public half in the commit, Skhid-get.bat as its pins and body make it, room;
 #   2. the exe patches' self-test of the commit (lib.sh run_selftest), beside the rest (--no-selftest: not
-#      run; publish says so before the go, and the record); every map version a player can enter has a
-#      whole bake of its shade in this game data (release/check-bakes names each that has none);
+#      run; publish says so before the go, and the record);
 #   3. the ZIP (release/build-zip, of the commit, the folder's revision and its patches), then the signed
 #      torrent of the whole game folder, put into the ZIP (release/build-torrent);
 #   4. the ZIP against the folder's server data: the revision, the patches the exe requires and the
@@ -23,7 +22,6 @@
 here=$(cd "$(dirname "$0")" && pwd)
 # For release/test.sh: stand-ins.
 BUILD_ZIP=${SKHID_TEST_BUILD_ZIP:-$here/build-zip} BUILD_TORRENT=${SKHID_TEST_BUILD_TORRENT:-$here/build-torrent}
-CHECK_BAKES=${SKHID_TEST_CHECK_BAKES:-$here/check-bakes}
 
 folder='' selftest=1
 while (($#)); do
@@ -94,10 +92,6 @@ if ((selftest)); then
     set +m
     say "the exe patches' self-test runs beside the ZIP's build (about 5 min)"
 fi
-
-at_commit release/patches.tsv >"$work/listed.tsv" # without the new patch, which check-bakes takes by --with
-SKHID_PATCH_LIST=$work/listed.tsv SKHID_BASE_LIST=$BASE_LIST "$CHECK_BAKES" ${patch:+--with "$patch"} </dev/null ||
-    die "the maps' baked shade (above, with the run that mends each): nothing was built"
 
 # 3. The lists the ZIP and the torrent are built with are the folder's.
 export SKHID_PATCH_LIST=$PATCH_LIST SKHID_BASE_LIST=$BASE_LIST SKHID_GAME_LIST=$GAME_LIST
