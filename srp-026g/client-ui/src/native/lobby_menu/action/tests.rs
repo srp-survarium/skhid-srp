@@ -231,11 +231,6 @@ fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
             numbers(&[4]),
         ),
         (
-            Action::Missions(missions::action::Action::Looked),
-            "quest_faction_selected",
-            vec![],
-        ),
-        (
             Action::Players(players::action::Action::Ask {
                 from: 0,
                 count: 100,
@@ -893,9 +888,9 @@ fn every_action_is_the_call_the_game_takes() {
     }
 }
 
-/// Names the host still lets through and nobody in the game reads, and Play,
-/// which Rooms answers.
-const UNSENT: [&str; 11] = [
+/// Names the host still lets through and nobody in the game reads, or only
+/// its tutorial, and Play, which Rooms answers.
+const UNSENT: [&str; 12] = [
     "accept_changes",
     "accept_decal_edit",
     "announce_ok_clicked",
@@ -905,6 +900,7 @@ const UNSENT: [&str; 11] = [
     "hide_chat_button",
     "leave_queue",
     "play_button_clicked",
+    "quest_faction_selected",
     "show_match_result",
     "subsystem_deactivated",
 ];

@@ -82,7 +82,7 @@ document and two bindings that makes 150.
 | `show_video_tutorial_link` | Boolean | stock 0x21E7BF; false at each entry of a lobby state | the link under the player panel (a replay to download) |
 | `set_disk_query` | uint | stock 0x220ACB | a number beside a disk icon; hidden at 0 |
 | `set_active_faction` | faction: uint, name: String | stock 0x225E14 | emblem and name of the player's faction |
-| `set_quest_active_faction` | faction: uint | stock 0x225D2F | the missions window's faction |
+| `set_quest_active_faction` | faction: uint, 0 for none | stock 0x225D2F, after the four `setup_player_progress` | the missions window's faction, whose tab it lights again |
 | `set_change_name_cost` | uint | stock 0x22501E | the price in the change-name dialog |
 | `handle_nickname_validation` | ok: Boolean, name: String, message: String | stock 0x228F9B | the answer in the open change-name dialog |
 | `allow_match_making_settings` | Boolean | stock 0x220760 | greys the settings under Play |
@@ -113,9 +113,9 @@ document and two bindings that makes 150.
 | `fill_victory_screen_spend_money_detailed` | rounds: list, consumables: list, repair: list | stock 0x2293BE | what the kits cost by kit; the third is always empty |
 | `fill_victory_screen_drop_item` | {dict_id, item_id, condition_or_stack, rarity_level, modifiers} | stock 0x29F3A4 | the item a drop card gave |
 | `fill_victory_screen_player` | list of kits {name, level, state, item_slots, artifact_slots, items: list of {dictId, slotId} with `condition_or_stack` for a stack, `modifiers` and `rarity_level` for anything else}; patch 308 adds `pocket_size`, `additional_medicine`, `heavy_grenades`, `heavy_traps` | stock 0x29ED17 | another player's kits: opens the player window |
-| `add_quest` | a mission: {id, dict_id, faction_id, proposal, quest_label, quest_icon, text, tasks: list of {text}, reward: list of {type, param, amount}, time_limit in minutes}; `status` only in `quest_message` | stock 0x28DEA1 | adds it to the missions window |
-| `clear_quests` | none | stock 0x28DDF0 | empties it |
-| `set_quest_reward_multiplier` | reputation: Number, money: Number | stock 0x222E11 | scales the rewards shown |
+| `add_quest` | a mission: {id, dict_id, faction_id, proposal: false from our server, quest_label, quest_icon, text, tasks: list of {text}, the goal with its number at the end (" 6", " 25%"), reward: list of {type, param, amount}, param the item, or the faction of a reputation, time_limit in minutes, rounded up}; `status` only in `quest_message` | stock 0x28DEA1, the object made at 0x28DEE0 | adds it to the missions window |
+| `clear_quests` | none | stock 0x28DDF0, before the `add_quest` of each mission in one frame, sorted by goal (0x277250) | empties it |
+| `set_quest_reward_multiplier` | reputation: Number, money: Number | stock 0x222E11, by the level of the gear worn | scales the rewards shown |
 | `setup_level_data` | list of {faction_id, level, name, reputation} | stock 0x2237DF | names and thresholds of reputation ranks (shop and missions) |
 | `setup_player_progress` | faction: uint, level: uint, progress: uint, disabled text: String | stock 0x225CA2 | the player's reputation: the shop's locks, the missions' tabs, the bar's faction ring |
 | `shop_list.fillSellers` | list of {name, faction_id} | stock 0x221BB4 | names of the factions |
@@ -329,8 +329,8 @@ The game's own list of names it takes from this movie is a table in the
 executable at 0x9C56C8 to 0x9C5884 (112 names, by `scaleform_callback`,
 0x28C2C0). Ours are read before it by the patches. The host's list is
 `METHODS` in `client-ui/src/game/lobby.rs`, plus the calls with rows and the
-two bound functions: 125 names in all. 11 of them nobody reads (last table),
-so 114 are left.
+two bound functions: 125 names in all. 12 of them nobody reads (last table),
+so 113 are left.
 
 Rows (`skhidMove`, `apply_profile_items`, `apply_skills`) are read by the game
 member by member, some without looking at the tag: every number in them has to
@@ -363,8 +363,7 @@ be a whole Uint. `lobby::Row` has the members.
 | `use_drop_card` | match: uint, voucher item id: uint | the results' card slot, or once a card bought there has come |
 | `victory_screen_request_player_data` | who: uint, match: uint | a double-click on a player of the results. Also: 0xFFFFFF01 and a match asks for its replay; 0xFFFFFF02 an account id, 0xFFFFFF03 a place in the rankings, 0xFFFFFF04 a place in the player's room ask for that player's kits |
 | `request_players_range` | start: uint, count: uint (one byte) | a page of the Players window; and every request of ours, below |
-| `change_quest_faction` | faction: uint | Join in the missions window |
-| `quest_faction_selected` | none | another faction's tab there |
+| `change_quest_faction` | faction: uint | Join in the missions window. Answered by the standings with the new faction, then by its missions; a refusal is silent (our server refuses none of the four) |
 
 `request_players_range` at a reserved start (count 1 unless said):
 
@@ -395,7 +394,8 @@ tournament, and carries two texts of ours: `S1C;...` makes a private room,
 ### Nobody reads them
 
 The movie sends these and the host lets them through, but they are neither in
-the executable's table nor in a patch. The screen does not send them.
+the executable's table nor in a patch, or, the last one, in the table without a
+reader. The screen does not send them.
 
 | Name | From |
 | --- | --- |
@@ -405,6 +405,7 @@ the executable's table nor in a patch. The screen does not send them.
 | `accept_decal_edit` | the workshop |
 | `on_skills_tree_selection_changed` | the character window |
 | `announce_ok_clicked`, `leave_queue`, `hide_chat_button`, `ask_join_game`, `cancel_player_clan_ivite` | dialogs and buttons, most never shown |
+| `quest_faction_selected` | another faction's tab in the missions window, lit by the player or the game. Only two states of the tutorial take it (0x2A51F3, 0x2A5403); the lobby's own handlers (0x281750) leave its place empty |
 
 CLIK's own `__handleEvent` is dropped by the host. The executable's table also
 has 20 names this movie never sends (gold, premium, repair, the store, the
@@ -651,6 +652,34 @@ notification lists at the bottom right.
 
 - Shows: the factions' tabs, a faction's description with Join, the active
   faction's missions with time left, tasks and rewards.
+- State done: `missions/state.rs`, `apply(Event, &Factions, now) ->
+  Option<Action>`. The factions are the shared ones, told the message before.
+  - `page()` is what the window shows: `First` (none joined: the two `FIRST` to
+    choose from, no tab lit, no button), `Missions(faction)`, or `About(faction,
+    Button)`, a description over Back to the missions, Join or a grey Join.
+    `Page::faction()` is the tab lit.
+  - `rows(now)` are the missions, in the game's order, with rewards multiplied and
+    `left` as `23:59`. It writes nothing in the place of none.
+  - Inputs: `Open` (the window, by any way; gives `subsystem_activated`), `Look` (a
+    tab, or a button of the `FIRST`), `Turn` (the button between the missions and
+    what their faction is), `Join`.
+  - The page stays as it was left while a faction is joined. A telling of the
+    player's faction brings its tab back. After Join the description stays until
+    the missions come.
+- For the view: `TABS` with `Factions::progress` (percent, rank, `gained` of
+  `needed`) and `ranks` for a tab and its hint; a tab whose `refusal` is set is
+  grey and takes no press; the mark on a tab is `Factions::active()`. The list
+  starts at its top when another tab is lit. The shop's button, there with every
+  lit tab, sends nothing: the shell opens the shop at `Page::faction()`, its
+  filters reset (`LobbyMenu.showFactionInShop`).
+- A task has no progress. The game tells the lobby the goal alone; the wins
+  counted towards `win_x_games` come from the server (`quest_instance` + 8) and
+  only the HUD's list shows them.
+- Every mission gives silver and reputation with its own faction. Only these two
+  are multiplied, as in the game's notice (0x28E7A1); the movie's other kinds,
+  which no mission gives, went by the silver's.
+- Time: whole minutes of the movie's clock, one step for all missions, whenever
+  each was told (`QuestWindow.timerStep`).
 - From: `controls/QuestWindow.as` 781, `controls/QuestItemRenderer.as` 251,
   `controls/ReputationRenderer.as` 110, `controls/TaskRenderer.as` 49,
   `lobby_quest_fla/questContent_7.as` 110; the reputation numbers from
@@ -660,8 +689,7 @@ notification lists at the bottom right.
 - In: `add_quest`, `clear_quests`, `set_quest_active_faction`,
   `set_quest_reward_multiplier`, `setup_level_data`, `setup_player_progress`,
   `shop_list.fillSellers`.
-- Out: `change_quest_faction`, `quest_faction_selected`,
-  `subsystem_activated` (`Quests`).
+- Out: `change_quest_faction`, `subsystem_activated` (`Quests`).
 - Art: `SrvQuestWindowSkinned`, `SrvScrollingListQw`, `SrvQuestItemRenderer`,
   `SrvQuestFactionTab`, `SrvQuestItemInfo`, `LobbyMenu_FactionItemIcons`.
 - Its `y` setter also moves the squad list (`QuestWindow.as` 512): the layout
@@ -908,11 +936,11 @@ What one typed control has to do, from what the parts rely on:
   one yet.
 - Shared by the parts (package `F-D1`): the items, the account and the
   factions, "15. Shared data".
-- The states of parts without a picture: the notifications (part 6), and those of
-  the two other notes.
+- The states of parts without a picture: the notifications (part 6), the
+  missions (part 8, `missions/state.rs`), and those of the two other notes.
 
 Nothing more typed exists for the frame itself: windows, Esc, the dialog queue,
-results, missions, the ranking pages, the top bar's Play. `kit`, `settings`,
+results, the ranking pages, the top bar's Play. `kit`, `settings`,
 `video`, `performance`, `languages` and `choice` are other movies'.
 
 ## Tests that exist
@@ -972,7 +1000,7 @@ panels and mounted only when all three sides are in: a movie has one program.
 | `F-P5` | dialogs: buy, sell, move a stack; invitation, reputation, level | 1,100 | 1,000 | `F-P4`, `F-C8`, `F-D1` |
 | `F-P6` | notifications, History, the replay prompt. State done. Open: the popups, History's list and its buttons | 2,800 | 900 | `F-P4`, `F-C4` |
 | `F-P7` | results | 2,850 | 1,500 | `F-S2`, `F-C4`, `F-C7`, `F-P5` (a card bought), `F-P10` |
-| `F-P8` | missions | 1,500 | 900 | `F-S2`, `F-C4`, `F-C5`, `F-D1` |
+| `F-P8` | missions. State done. Open: the window, its tabs and its list | 1,500 | 900 | `F-S2`, `F-C4`, `F-C5`, `F-D1` |
 | `F-P9` | Players window | 700 | 600 | `F-S1`, `F-C4`, `F-C5`, `F-P10` |
 | `F-P10` | right-click menu, and the menu on a player (its entries are done: `lobby-social.md`, SO8) | 550 | 500 | `F-S2`, `F-C1` |
 | `F-P11` | loading screen | 450 | 350 | `F-S2` |
@@ -1041,8 +1069,24 @@ How to compare each, and what can go wrong:
   players, then each mode that ranks. Risk: the report object is changed by the
   results and shared with History; `statistics_reputation` can be a list; the
   card slot's five states across a reopened report.
-- `F-P8`: region 1228, 123, 580, 902. Risk: time left runs on a minute clock;
-  reputation arrives in three calls in any order.
+- `F-P8`: state done, by unit tests alone, in the game's order of calls. Owed: the
+  comparison, once the window is drawn, as `tests/lobby_missions.rs`, region 1228,
+  123, 580, 902:
+  - `shop_list.fillSellers`, `setup_level_data`, four `setup_player_progress` (a
+    first, a middle and the last rank, one with a refusal),
+    `set_quest_active_faction` 1, three missions with one and two tasks; the
+    window opened by its button.
+  - The clock over two minutes, not within a frame of either: the movie's timer
+    starts with its window. `set_quest_reward_multiplier` with the window open.
+  - The button to the faction and back, by the button and by the tab; each tab;
+    Join, the answer (`set_quest_active_faction`, `clear_quests`, `add_quest`);
+    closed and opened on another faction's description.
+  - Three missions (the server gives no more) with texts so long that the list
+    scrolls, the wheel and the bar, then another tab and back.
+  - `set_quest_active_faction` 0: both buttons of the first choice, closed and
+    opened, Join.
+  - Not in it: `quest_faction_selected` among the calls out, and the two rows of the
+    Differences.
 - `F-P9`: the middle; `ranking_set_players_total_count`, then pages as asked.
   Risk: matching pages to requests by order only. A screen should match by the
   row's place.
