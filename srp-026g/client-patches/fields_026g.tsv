@@ -5081,3 +5081,8 @@ survarium::world_run_arguments	until	0xC	u32	the time it goes on to, ms (0x2D229
 survarium::world_save_arguments	core	0x4	ptr<survarium::core_world>	by ESP at game_world_core::serialize 0x2D2570: the world
 survarium::world_save_arguments	state	0x8	ptr<survarium::history_item>	the state it writes (0x2D2578)
 survarium::world_load_frame	context	0xC	u32	deserialize entry third stack argument: a word it hands on to each thing's (0x2D2A6F, 0x2D2AFE)
+survarium::bullet	size	0x8C	size	a bullet: the pool's rooms are that far apart (emit_bullet's imul eax,eax,8Ch at 0x322842, single_size_buffer_allocator<140>), its last field the tracer's number at +8Ah
+survarium::bullet_manager	room	0xA0	u32	how many bullets it has room for: 0C0h, 192 (the constructor 0x321A45), by which its pool, its list and its queue are sized (construct_bullets_memory_allocator 0x322772, 0x3227D1)
+survarium::bullets_item	bytes	0x2404	ptr<u8>	a kept state's record of its bullets (bullet_manager_history_item, the state's +0B4690h): 2400h bytes of its own, then at +2400h the buffer {allocator, bytes, capacity, count} that its writer copies from (serialize 0x323FC5)
+survarium::bullets_item	count	0x240C	u32	how many bytes it has (serialize 0x323F91 writes them as a u16, then copies as many, 0x323FBC)
+survarium::bullets_item	size	0x2428	size	to the statistics' record at the state's +0B6AB8h (0x324D30): after the buffer, at +2410h, its writer, whose list of named values (+8) serialize hands on (0x323FEF) and which is empty in a record of zeros

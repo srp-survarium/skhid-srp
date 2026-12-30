@@ -58,9 +58,31 @@ between threads and what shows a bullet (0x321FA0, 0x3222F0, 0x3223E0, 0x3225D0)
   several threads (0x321D64); there is room for 192, so patch 496 has no such way.
 - **The end of one** (0x321AF0): one that is over and dealt damage is told to the match's
   statistics (`[world+18FA8h]` +24h, which does nothing), one that is forgotten is not; then its tracer (+1Ch) and its room go.
-- **In a world** (`serialize` 0x321B90, `deserialize` 0x321C50): the time, the generator, the next id and the count, 4 bytes
-  each, then 69 bytes a bullet in the list's order, then what our patches add: the lamps (`breakable_lamps.md`) and the
-  flamethrower's pools (`FLM1`). A load forgets the bullets there are, whatever they are, and makes the record's.
+- **In a world** (the original's `serialize` 0x321B90 and `deserialize` 0x321C50, both gone): the time, the generator, the
+  next id and the count, 4 bytes each, then 69 bytes a bullet in the list's order, then what our patches add: the lamps
+  (`breakable_lamps.md`) and the flamethrower's pools (`FLM1`).
+
+### The bullets are rows of the match's state
+
+The bullets are no objects of the game's any more (PLAN-RUST-ENGINE.md, "The match's state in Rust: how"): they are rows
+of `match-state`'s `bullets` in the host's world (`vostok/match_host.rs`), in the order they were shot in. The pool
+(0x323200) and the manager's list are not used; the manager stays, for its materials, its physics world, its queue of what
+bullets show and the tick that the world calls.
+
+- **Kept and loaded**: a state of the world keeps a copy of the rows in the ring's room of that state; a load copies them
+  back and puts each bullet where its stretch has it (`bullet_manager::place`), as the original's load did after its bytes.
+  What our patches add (the lamps, the fire) is still written into the state's own bytes, now with nothing before it.
+- **A state of another game's world** (a join, a resync: `resolves` set) has the bullets as bytes; they are read into the
+  rows, and each round's drag looked up.
+- **As a world's bytes** (a hash, an upload, a dump): the game's writer of a state's bullets (0x323F90) is handed a record
+  whose bytes are the kept rows written as above, with what our patches wrote behind them (`world_bytes.bullets`, 0x324D25).
+- **Its gun and round** are looked up when it flies, by its shooter's place, the gun's slot and the round's rank, as the
+  original's load did. A bullet whose shooter has no gun in the slot any more is over, with a line in the log.
+- **Its shell**: a record of the game's layout (8Ch bytes) for each bullet in the air, written before anything is called
+  with it: who takes a hit, the statistics, the tracers (0x25B6B0, 0x25B790, 0x25B7E0) and our patches that look at a
+  bullet read it. The tracer's number (+8Ah) is the game's own in it. A bullet keeps its shell over a load, and its tracer.
+- **The most its hits did** (+54h) is said by who takes the hit through `vostok::bullet_flight::deals`.
+- **The bound**: 192, the pool's (the manager's +0A0h, written at 0x321A45), held against the table's at a match's start.
 
 ### The flamethrower's pools do not end (patch 421)
 

@@ -11,6 +11,7 @@ use game_core::gun::Stack;
 use technical_skills::smoke::Cloud;
 
 use super::artefact_hunt::RuleReader;
+use super::bullet_manager;
 use super::context::{Context, Reg};
 use super::gun::stack;
 use super::hook::Thread;
@@ -313,9 +314,8 @@ impl<'t> Set<'t> {
             item::set_count(self.raw.item(), stack.left().wrapping_sub(1));
             let world = self.world();
             let steps = Steps { first: read(world.tick_ms()), each: Tick::MS };
-            let next_id = world.bullets().expect("grenade: a world's bullets").next_id();
-            let id = read(next_id);
-            next_id.write(id.wrapping_add(1));
+            let bullets = bullet_manager::Bullets::of(world.bullets().expect("grenade: a world's bullets"), self.thread);
+            let id = bullets.next_id();
             let ends = goes_off(now, read(self.raw.ttl()), steps);
             raw::engine_grenade_arms(Some(raw), ends.0, id, Some(self.thrower().game_object()), 0);
         }

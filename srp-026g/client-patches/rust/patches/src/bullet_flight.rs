@@ -53,9 +53,7 @@ impl Match for Around<'_, '_> {
 
     fn hits(&mut self, bullet: &mut Bullet, met: &Met<Struck>, side: Side) -> bool {
         self.0.keep(bullet);
-        let player = self.0.hits(&met.thing, bullet.damage, bullet.pierce, side);
-        *bullet = self.0.state();
-        player
+        self.0.hits(&met.thing, bullet.damage, bullet.pierce, side)
     }
 
     fn pierced(&mut self, bullet: &Bullet, thing: Struck) {

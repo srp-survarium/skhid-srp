@@ -10527,3 +10527,6 @@ va	name	location	role	basis
 0x002d1ce0	survarium::game_world_core::tick_game_effect_player	entry ESP+4	elapsed, ms, not read	observed
 0x002d1ce0	survarium::game_world_core::tick_game_effect_player	entry ESP+8	the step's end, ms	observed
 0x002d1ce0	survarium::game_world_core::tick_game_effect_player	entry ESP+12	1 when a whole step ends there, not read	observed
+0x00323e50	vostok::network_core::buffer_writer::append_named_values [descriptive]	EAX	the writer whose named values are copied (its list's head at +8)	observed
+0x00323e50	vostok::network_core::buffer_writer::append_named_values [descriptive]	entry ESP+4	the writer that gets them (count +0, head +8, tail +0Ch); the caller pops it	observed
+0x003219a0	survarium::bullet_manager::bullet_manager	at 0x321A45	the bullets it has room for, 0C0h (192), written to its +0A0h	observed

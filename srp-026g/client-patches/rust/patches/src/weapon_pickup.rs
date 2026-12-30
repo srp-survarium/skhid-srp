@@ -69,7 +69,6 @@ use world_frame::Frame;
 use weapon_pickup::{DeskBuild, Drop as DropState, Handedness, Hands, Held, LadderGun, Lying, Ms, PairReload, Pending, Pick, Picker, Place, Recipe,
                     Record, WeaponSlot, PLACES};
 
-use crate::vostok::bullet_manager::{Bullets, SavedBullets};
 use crate::vostok::gun_cook::{self, CookId, Cooked, Gun, Refusal, TICKETS};
 use crate::vostok::log::Piece::{self, Dec, Hex, Text};
 use crate::vostok::breadcrumbs::{self, Crumb, Pickup, Reading};
@@ -3011,17 +3010,11 @@ fn log_recipe(what: &str, recipe: Recipe, rest: &[Piece<'_>]) {
 
 // ---- a bullet's record (vostok::pickup's "a bullet's record") --------------------------------
 
-/// Whether the next bullet of a world's record is made: one whose shooter has
-/// no gun in its slot is not ([`native::load_record`]), with a line saying so.
-pub fn loads_bullet(bullets: &Bullets<'_>, record: &SavedBullets<'_>) -> bool {
-    match native::load_record(bullets, record) {
-        native::BulletRecord::Armed => true,
-        native::BulletRecord::Unarmed { place, slot } => {
-            log(&[Text("a loaded bullet of place "), Dec(u32::from(place)), Text(" names its slot "),
-                  Dec(u32::from(slot)), Text(", which has no gun: not made")]);
-            false
-        }
-    }
+/// A bullet in the air whose shooter has no gun in its slot any more is not flown on
+/// (`vostok::bullet_flight::Bound`): its way ends, with a line saying so.
+pub fn lost_gun(place: u8, slot: u8) {
+    log(&[Text("a bullet of place "), Dec(u32::from(place)), Text(" names its slot "),
+          Dec(u32::from(slot)), Text(", which has no gun: it is over")]);
 }
 
 #[cfg(test)]

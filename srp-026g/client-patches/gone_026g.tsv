@@ -486,15 +486,14 @@ from	to	functions	what
 0x31eb70	0x31ebd0	3	survarium::weapon_core_base_state::initialize; survarium::weapon_core_base_state::serialize; survarium::weapon_core_base_state::deserialize
 0x321740	0x321790	1	-
 0x3218e0	0x321950	1	survarium::game_world_core_client::serialize
-0x321af0	0x321c40	1	survarium::bullet_manager::free_bullet
-0x321c50	0x321d05	0	-
-0x321d10	0x321f9b	0	-
+0x321af0	0x321f9b	3	survarium::bullet_manager::free_bullet; survarium::bullet_manager::serialize; survarium::bullet_manager::deserialize
 0x3226f0	0x322730	1	survarium::bullet_manager::tick_bullets
 0x322830	0x3228d7	0	-
 0x3228e0	0x3229eb	1	survarium::bullet_manager::destroy_bullet
 0x322a30	0x322ab0	1	vostok::buffer_vector<survarium::bullet *>::push_back
 0x322ee0	0x323100	3	survarium::bullet_manager::compact_and_free_stopped_bullets; survarium::bullet_manager::find_and_free_first_stopped_bullet
-0x323150	0x323200	3	-
+0x323150	0x323240	4	vostok::memory::single_size_buffer_allocator<140,vostok::threading::simple_lock>::allocate_impl
+0x3235e0	0x3236e0	1	-
 0x3237e0	0x323861	0	-
 0x323870	0x323904	0	-
 0x323910	0x32396e	0	-

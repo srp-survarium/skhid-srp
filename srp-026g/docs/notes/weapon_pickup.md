@@ -814,11 +814,14 @@ cooked gun).
   save, so a bullet in flight when a swap moved its gun into a cooked
   inventory names that inventory's slot (the donor's 10), which the shooter
   may have empty; the loader read a null gun. `loads_bullet` (asked before each
-  record by patch 496's load, 0x321C50) looks the record's shooter up as the loader
-  does (the engine's get_player, 0x1F7660) and passes a record with no gun
+  record by patch 496's load, 0x321C50) looked the record's shooter up as the loader
+  does (the engine's get_player, 0x1F7660) and passed a record with no gun
   in its slot over (69 bytes, no bullet made, a log line). That game then
-  lacks one bullet the others have until it lands, so its world hash may
-  differ for that while (a resync). The gun itself outlives its bullets: a
+  lacked one bullet the others had until it landed, so its world hash might
+  differ for that while (a resync). Since the bullets are rows of the match's
+  state (`bullet_flight.md`), a bullet keeps the slot it was shot from and is
+  looked up when it flies: one whose slot has no gun is over then, in every
+  game alike (`lost_gun`'s log line). The gun itself outlives its bullets: a
   copy once in hands is kept until its holder is destroyed.
 - **The bound** (the owner's): 20 places x 3 kits x 2 weapon slots = 120
   recipes at most (40..60 in practice); another copy of a recipe only while
