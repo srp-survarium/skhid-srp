@@ -98,9 +98,10 @@ def _sweep(parent):
 
 class Runner:
     """`original`: the exe whose code a check calls itself, at OWN from its place, for what a built exe no longer has: what
-    the game calls stays at its place, where a function that is gone stops it."""
+    the game calls stays at its place, where a function that is gone stops it. `stack`: where the exe's code has its stack,
+    when the usual place is taken (a run under Valgrind)."""
 
-    def __init__(self, seconds=600, original=None):
+    def __init__(self, seconds=600, original=None, stack=None):
         # of the processor's time: how busy the machine is says nothing of an exe
         self.seconds = seconds
         # in memory where there is such a place: every run writes an exe and all it leaves
@@ -112,7 +113,8 @@ class Runner:
         self.own.write_bytes(own_code(original) if original else bytes(4))
         subprocess.run(["gcc", "-m32", "-O2", "-Wall", "-ffreestanding", "-fno-stack-protector", "-fno-pie", "-no-pie",
                         "-mno-sse", "-mno-mmx", "-mno-80387", "-nostdlib", "-static", "-Wl,-Ttext-segment=0x60000000",
-                        "-Wl,-z,noexecstack", "-o", self.program, Path(__file__).with_suffix(".c")], check=True)
+                        "-Wl,-z,noexecstack", *([f"-DSTACK_AT={stack:#x}"] if stack else []), "-o", self.program,
+                        Path(__file__).with_suffix(".c")], check=True)
 
     def _run(self, exe, job, repeats):
         image, request, answers = (self.folder / name for name in ("exe", "job", "answers"))
