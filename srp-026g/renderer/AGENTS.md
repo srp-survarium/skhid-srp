@@ -23,6 +23,9 @@ comparison with the old picture, the end-to-end tests and the benchmarks.
 5. **Every difference from the old picture is written down** before it ships: what, why, how large, in the plan's
    "Differences". One without a row is a bug. Data the authors set (light, colour, brightness of a room) stays theirs
    unless a row says otherwise.
+   The original is what differences are measured against, not the measure of what is right: it has faults of its own
+   (light that follows the camera, water without light, shade that forgets what is off the screen). Where it is wrong,
+   the row says what is true and how that was found, and the true picture is drawn.
 6. **Everything drawn can be switched** in a debug build, one feature at a time, and off is exactly the picture
    without it. So a fault is found by switching, and not by guessing.
 
