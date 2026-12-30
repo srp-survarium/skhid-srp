@@ -1,0 +1,22 @@
+# Patch 578: the particle systems a match's load made are each drawn once in the match's scene, in
+# frames nobody sees, before the match is shown, so a first shot, hit or grenade makes the graphics
+# driver prepare nothing (client_patch.md section 3.162). The sites are sites_026g.tsv's; the logic
+# is first_use.rs; patch 499 (match_start) says when.
+name = "first_use"
+patch = 578
+
+# a particle system instance's cook asks for its system: its path
+[[hook]]
+site = "first_use.particle_asked"
+handler = "on_particle_asked"
+
+# a system of ours is back from its query
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"
+
+# a frame drawn while the systems play is not shown
+[[hook]]
+site = "render_output.swap_present"
+handler = "on_swap_present"
+order = 1

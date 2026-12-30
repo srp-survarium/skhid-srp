@@ -169,6 +169,15 @@ pub struct KeptParticle(pub(super) raw::ParticleSystem);
 // SAFETY: as KeptModel.
 unsafe impl Send for KeptParticle {}
 
+impl KeptParticle {
+    /// A made-up system for the patches' unit tests.
+    #[cfg(test)]
+    pub fn at(address: u32) -> KeptParticle {
+        // SAFETY: never read through: the tests compare it.
+        KeptParticle(unsafe { core::mem::transmute::<u32, Option<raw::ParticleSystem>>(address) }.expect("an address"))
+    }
+}
+
 /// The particle systems a query asked for, in its order (None: that one failed, or past the
 /// query's requests).
 #[derive(Clone, Copy)]

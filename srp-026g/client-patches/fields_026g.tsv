@@ -5191,3 +5191,4 @@ vostok::animation::event_channels	room	0xE118	u8	the channels' room, 0A00h bytes
 vostok::mutable_buffer	capacity	0x8	u32	how many bytes it has room for (0x7AB39)
 vostok::mutable_buffer	size_bytes	0x10	size	{allocator, begin, capacity, size}
 vostok::writer_packet	begin	0x4	ptr<u8>	its bytes (0x2DB0E2)
+vostok::particle::instance_query_frame	request	0x24	obj<survarium::resource_request>	particle_system_instance_cook::translate_query's one request by ESP at 0x36222B (the address its lea eax,[esp+24h] takes at 0x362230): the path written at 0x36221C two pushes earlier, the class (3Ah, the particle system) only at 0x362234, after the site
