@@ -26,6 +26,14 @@ rules in Rust, which stay where they are. Every entry of the engine's animation 
 calls them is the game's own code here. Each part's check calls the original exe and the built one and compares every byte;
 none differs. Not played: the option for far players is off, and how a pose looks in a game is the owner's to see.
 
+## The match in #5148
+
+Draft #5148 puts parts 2a through 2q on main, over the physics and the animation: the branch they were written on merged, and
+what main had got since brought into them. Its exe compiles and links. Of the parts' checks three have run on that exe (2a,
+2b, 2c: no row differs); the others have not, by the owner's word that day ("less testing, more coding"). Nothing of it is
+played or released. Patches 424, 425, 494 and the head pain of 229, which main had hooked into functions that are Rust here,
+are called from that Rust. See [the work log](RUST-CLIENT-WORK.md#the-match-in-5148) for what was decided and what is open.
+
 ## Roadmap
 
 Each row is swapped inside the running game and comes in a normal release. Update the status in
@@ -51,23 +59,23 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | A7 | Animation: what is done to the bones after the pose: the hands on the gun, the fingers around it. The game's legs go | **built**, not played (patches 570 to 572) |
 | A8 | Animation: how skeletons, clips and tracks come into memory | **built**, not played (patches 573, 575, more of 562); patch 574 leaves out two cooks nobody asks |
 | A9 | Animation: scenes of clips, which windmills, fans and strips of cloth on maps play | **built**, not played (patches 576, 577) |
-| 2a | The match: a player's modifiers and stamina | **built**, not played (patches 479, 480), the original's bits over 20,000 lives |
-| 2b | The match: a gun's spread, its sway with the breath, its saved recoil | **built**, not played (patches 481, 482, more of 274), the original's bits over random lives |
-| 2c | The match: a gun: what it does and goes on to, how it is loaded, what its user may do meanwhile | **built**, not played (patch 483), the original's bits over 20,000 guns in the hands of somebody who does everything |
-| 2d | The match: a gun's life: given to somebody, taken up, shown, shot, saved, loaded, put away | **built**, not played (patch 484), the original's bits over 20,000 lives of a gun |
-| 2e | The match: what a gun does: shown, loaded, chambered, shot, struck with, thrown past | **written**, not run (patch 485) |
-| 2f | The match: how a player stands, moves and jumps, and how fast | **written**, not proven (patch 486) |
-| 2g | The match: a body, what a hit does to it, and what is worn against that | **built**, not played (patches 490 to 492), the original's bits over 20,000 bodies, hits and pieces |
-| 2h | The match: bullets and blasts | **built**, not played (patches 495, 496 and 524), the original's bits over 20,000 bullets, matches of them and blasts |
-| 2i | The match: what a player carries: medicines, oxygen tanks, artefacts and their containers | **built**, not played (patches 501 to 504 and 526), the original's bits over 20,000 cases of each |
-| 2j | The match: its rules: statistics and scores, respawns, time, tickets, batteries | **built**, not played (patches 505 to 509), the original's bits over 20,000 cases of each |
-| 2k | The match: a player's tick, what an input makes them do, what a fall does | **written**, not run (patches 487 to 489) |
-| 2l | The match: what a player throws and lays: grenades and booby traps | **written**, not run (patches 498 and 525) |
-| 2m | The match: who is in what: sensors, zones and anomalies; what players use; ammo crates | **written**, not run (patches 510 to 514) |
-| 2n | The match: batteries: who takes one, carries it, strikes with it, throws it and puts it in, and the teams' containers | **written**, not run (patches 515, 516) |
-| 2o | The match: what a player has: the slots of a kit, its weight, its keys, what comes of it from the profile and goes back, a crate's fill | **written**, not run (patches 517, 518) |
-| 2p | The match: a player's life: they come into the world, die and go out of it, what a world has of them, and what a match is told of a hit, a kill and a shot | **written** (patches 519 to 521) |
-| 2q | PLACEHOLDER_2Q |
+| 2a | The match: a player's modifiers and stamina | **built**, native-tested, not played (patches 479, 480). On #5148's exe: `check_player_numbers_026g.py`: 20,000 rows, none differs, 104 of 104 turned sums, products and branches told |
+| 2b | The match: a gun's spread, its sway with the breath, its saved recoil | **built**, native-tested, not played (patches 481, 482, more of 274). On #5148's exe: `check_gun_numbers_026g.py`: 20,000 rows, none differs, 109 of 109 told |
+| 2c | The match: a gun: what it does and goes on to, how it is loaded, what its user may do meanwhile | **built**, native-tested, not played (patch 483). On #5148's exe: `check_gun_026g.py`: 20,000 rows, none differs, 192 of 192 told |
+| 2d | The match: a gun's life: given to somebody, taken up, shown, shot, saved, loaded, put away | **built**, not played (patch 484). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
+| 2e | The match: what a gun does: shown, loaded, chambered, shot, struck with, thrown past | **written**, built into #5148's exe (patch 485); its check has not run there, and had not passed before |
+| 2f | The match: how a player stands, moves and jumps, and how fast | **written**, built into #5148's exe (patch 486); its check has not run there, and had not passed before |
+| 2g | The match: a body, what a hit does to it, and what is worn against that | **built**, not played (patches 490 to 492). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
+| 2h | The match: bullets and blasts | **built**, not played (patches 495, 496 and 524). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
+| 2i | The match: what a player carries: medicines, oxygen tanks, artefacts and their containers | **built**, not played (patches 501 to 504 and 526). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
+| 2j | The match: its rules: statistics and scores, respawns, time, tickets, batteries | **built**, not played (patches 505 to 509). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
+| 2k | The match: a player's tick, what an input makes them do, what a fall does | **written**, built into #5148's exe (patches 487 to 489); its check has not run there, and had not passed before |
+| 2l | The match: what a player throws and lays: grenades and booby traps | **written**, built into #5148's exe (patches 498 and 525); its check has not run there, and had not passed before |
+| 2m | The match: who is in what: sensors, zones and anomalies; what players use; ammo crates | **written**, built into #5148's exe (patches 510 to 514); its check has not run there, and had not passed before |
+| 2n | The match: batteries: who takes one, carries it, strikes with it, throws it and puts it in, and the teams' containers | **written**, built into #5148's exe (patches 515, 516); its check has not run there, and had not passed before |
+| 2o | The match: what a player has: the slots of a kit, its weight, its keys, what comes of it from the profile and goes back, a crate's fill | **written**, built into #5148's exe (patches 517, 518); its check has not run there, and had not passed before |
+| 2p | The match: a player's life: they come into the world, die and go out of it, what a world has of them, and what a match is told of a hit, a kill and a shot | **written**, built into #5148's exe (patches 519 to 521); its check has not run there, and had not passed before |
+| 2q | The match: its world: it goes on from step to step, is saved and is loaded | **written**, built into #5148's exe (patches 522, 523); its check has never run |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -407,7 +415,8 @@ In this order, because each uses the ones before:
   original and the built one make them, and every answer and all that is left in memory is compared. Then the check itself is
   checked: each sum, product and branch of the original's code is turned into another one, one at a time, and must be noticed.
   `check_player_numbers_026g.py` notices all 131. The lives of 1g and 1h are checked by the same code, now their branches too
-  (213 of 221).
+  (213 of 221). (On main since #5148 they are checked by `check_world_things_026g.py` as #5104 left it, with its
+  aligned blocks and walker records and without the turned branches.)
 
 **2b, a gun's spread and sway: how** (2026-12-24).
 
