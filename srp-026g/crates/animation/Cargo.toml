@@ -1,0 +1,12 @@
+[package]
+name = "animation"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+engine-math = { path = "../engine-math" }
+# how a world says a tree
+world-frame = { path = "../world-frame" }

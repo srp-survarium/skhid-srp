@@ -43,6 +43,15 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 7 | The rest: resources, sound engine, window, input, start-up. **The old executable goes: only Rust source** | open |
 | 8 | Browser build | open |
 
+| A1 | Animation: the pose the clips make, and where they bring their object | **written**, not run (patch 560) |
+| A2 | Animation: what plays goes on in time: a tree's lexemes with their speeds, weights and events, who hears of them, and the player that owns the tree | **built**, not played (patch 561): the original's bits wherever the original comes back (15,000 rows, all 701 changes of the original that can be told are told; 78 more are the change of target's check's), see "A2: how" |
+| A3 | Animation: a clip is cooked from its splines | **built**, not played (patch 562) |
+| A4 | Animation, an option that is off: less of a far player's pose is worked out, by three levels | **built**, not played (patch 563, `SKHID_DISTANT_POSES=1`, `2` or `3`) |
+| A5 | Animation: a tree is built: what game code says is to play becomes a tree, and a player who is given another mix gets a tree with the changes to it | **built**, not played (patches 565, 566; the expression's conversion, which was to be 564, is part of 566): the original's bytes over 6,000 made-up rows and 3,868 recorded pairs of trees |
+| A6 | Animation: a tree in a world: written to its bytes and read from them, copied for the past a game keeps, put back, and bound to whose it is | **built**, not played (patches 568, 569) |
+| A7 | Animation: what is done to the bones after the pose: the hands on the gun, the fingers around it. The game's legs go | **built**, not played (patches 570 to 572) |
+| A8 | Animation: how skeletons, clips and tracks come into memory | **built**, not played (patches 573, 575, more of 562); patch 574 leaves out two cooks nobody asks |
+| A9 | Animation: scenes of clips, which windmills, fans and strips of cloth on maps play | **built**, not played (patches 576, 577) |
 Rows 3, 4 and 6 do not wait for 1 and 2. Rows 1 and 2 go in order.
 
 ## The rules
@@ -355,6 +364,369 @@ In this order, because each uses the ones before:
    typed action, and a game mode is a set of rules over both.
 8. The world itself: step, save, load, hash.
 
+**A1, the pose the clips make: how** (2026-12-25).
+
+- The crate `animation` is the library's rules: no engine, no clock, no files. `clip` reads a clip as the game's cook leaves it,
+  in the one place that knows its format: nine channels a bone, each a cubic between every two knots. `pose` mixes the clips
+  that play into a bone, layer over layer. `movement` is how far they have brought their object.
+- A pose is a function of the clips, their weights and their times, and of nothing else, so it can be asked for any moment
+  (rule 7). Times are seconds and never ticks. Who says which clip is where at that moment is still the game's tree.
+- The same function gives the bones the picture draws, the bones a bullet hits and the place a player's clips have brought them
+  to. They differ only in which bones are asked for and in whether the clips' scales count.
+- The engine asks five questions, each replaced whole at the place the game asks it: every bone against its object (0x39F750),
+  every bone against its parent (0x39F7A0) and those joined (0x39F7F0), one bone (0x391A20), where the object stands (0x39F360).
+  A question holds each clip once, and lets it go when it is answered.
+- One bone asked alone is scaled only when it hangs on the object itself, as in the original. Every bone asked together is
+  scaled for itself, and its children hang on it unscaled.
+- Taken in: patch 296 (a bone's layers found in one walk), and of patch 136 the arc tangent. The rest of patch 136, and
+  patch 299, still serve the tree's own steps and the particles.
+- Still the game's: the tree itself, how weights and times go on, its events, how it is saved, built and taken apart.
+- Proof: `check_poses_026g.py` (40,000 trees of clips, all five questions, every bone the same bits; all of the original's 177
+  changed sums, products and branches are noticed).
+
+**A2, what plays goes on in time: how** (2026-12-29).
+
+- The crate `animation` has the rules: `blend`, `weight` and `speed` (a number, a change from one to another, weights joined),
+  `lexeme` (where a lexeme is and how it gets on), `events` (what it comes to and when), `order` (who is before whom), `tree`
+  (all of them from one event to the next, and where they bring their objects), `listen` (who hears). The tree stays in the
+  game's memory in its layout: the builder, the change of target and a world's save still write it natively. `vostok/lexemes`
+  reads it through one type each.
+- Nineteen entries are Rust (the note `docs/notes/animation-playback.md` has each with who calls it): the tree's tick, its
+  construction, the order of its events, the comparison of two lexemes, an object set to a place or forgotten, what a change
+  of target ends; the player's tick with its hold of the tree over callbacks and its long-gap rule, its reset, its two
+  questions, a tree's end; and the subscriptions (subscribe, unsubscribe, clear, compact), which take patch 408's compaction
+  with them. Patch 136's knot search in assembly is gone: the tree's first movement is sampled by the pose's own sampler.
+- Time is milliseconds handed in, never a tick: a tree is asked for any moment, and a changing speed is followed in its own
+  steps of 10 ms, which belong to the mixer (rule 7).
+- Proof: `check_lexemes_026g.py`. Its trees are what the game's builder can make, every number wide; its docstring has the
+  five rules and where each comes from. The first version of it had been narrowed until the port passed (2026-12-29); widened
+  again, the port needed no change for playing forwards: over 15,000 rows, one tree in five with a speed below nought or a
+  turn, no word differs in the 11,378 the original comes back from, and the built exe comes back from all 15,000 (the tree with every part, 2026-12-30; 1,505 of the rows are trees that are looked at). What the rows do not hold is in the "Differences" below.
+- Of the original's 871 sums, products and branches of these functions, turned one at a time, 132 cannot be told, each named in
+  the check's `untold` with its place in the original: what is written over before anybody reads it (the gathered movement of a
+  lexeme whose weights begin to change or come to rest, 36; the queue while a lexeme leaves it, 4; the slot of a change that is
+  over, 1), what nobody reads (the turn and the scale of a gathered movement, 62; since when a weight is nought, 3), how deep a
+  sort without ties cuts before it goes on as a heap sort (5), a sort of what is in order (1), the clip a record holds only while
+  a pose is computed (10), destructors that do nothing (1), an event search asked only one way (4), spans of 2^31 ms (4), and
+  since when a changing speed counts where only its sign is asked (1). The other 739 are all told. Since the change of target is Rust (A5), 78 of them, in what a change of target ends and in how
+  two lexemes compare, are the change of target's check's; the playback's tells its 661 of 661 over 15,000 rows, and all 40 of the walk of who looks.
+- Who looks at the clips that play (0x39EDE0, `lexemes/look.rs`): the jump asks so how much of its sprint's step is left, and
+  a player who takes something in hand which leg they stand on, each through a dumper of the game's that is told of one
+  record after another until it wants no more. The tree stays as it is: a speed and a weight are asked as for one who only
+  looks (`speed::seen`, `weight::seen`), with the count of changes on the way that the original's two calculators kept.
+  This was found, not planned (2026-12-30): the walk had stayed native and called the lexemes' and the changes' own methods
+  through their tables, and those went with their last native maker when the change of target became Rust. In the exe of
+  the tree with every part the walk ran into code that is gone (not played: the rows below show it); no check ran the
+  path, since the posture's check stands in for the walk. The same day's second find on that path is older: the dumper for the leg is made by our own code since the
+  posture's part (2f), and its one method was listed as gone from then on, on every branch above it. Tables our own code
+  makes objects with are named in `gone_026g.py` now (`HANDED`). The playback's check looks at one tree in ten between its
+  ticks, with a dumper that writes down all it is told and with the game's own two; on the exe before the fix 131 of 136
+  such rows stop in code that is gone.
+- What closing it needed was rows the game makes and the check had not: the two or three blends every tree is built with; changes
+  that one change of target begins together and that end together; groups whose lexemes come to their ends a millisecond apart and
+  stay there; the clip's end inside an interval; trees of up to twenty lexemes (the most of the recorded ones) in the sort of the
+  queue; lexemes that are alike but for their drivers; clips that others hold, and that the allocator waits for; up to five lists
+  of marks (the most of the 2,613 clips); ends that nobody, or only one clip's or one object's listener, hears. The port needed no
+  change for any of them.
+- One state had been in the check that the game cannot make: a record that holds a clip (+50h) when its lexeme leaves. Only a
+  question for a pose fills that word, and it empties it before it answers. The rows no longer have it.
+- **Backwards and turning speeds** (2026-12-29). The original looks for what comes next only ahead of a lexeme, whichever way
+  it plays: 0x3B42F0 hands the interval's own length to 0x3B4400 as the limit (0x3B4330), so 0x3B4400's search towards the
+  start is never entered. A lexeme with a steady speed below nought therefore hangs the original at its first search, unless
+  something else moves it, it stays at its end already, or the match is younger than the way back (the time wraps and is taken
+  for one far ahead). One whose speed is on its way to nought and above comes to its turn, and the original returns.
+  `events.rs` does that search first (`Looks::Ahead`) and gives its bits. Where it never ends, and only there, ours is made
+  (`Looks::Along`): marks, the clip's start and the interval's start behind the lexeme, and a turn whose moment is behind
+  already at the end of its 10 ms step.
+- What says that the original's search never ends (`Endless`):
+  1. `follow`: the change is over, and the lexeme stands still or goes away from the place.
+  2. `search`: a turn whose moment is behind already, playing forwards. The original goes half a step back a round, at the same
+     millisecond and the same speeds.
+  3. `creep`: the same playing backwards goes there. More than 524,288 rounds (80 ms of the original's time), or steps too small
+     for an `f32`, count as never. Fewer are done as the original does them.
+  4. `Rounds`: the search comes to an interval, a place and an origin it had in the same millisecond.
+  Proof: an exe in which each stops the program was run on 4,000 rows; it stopped in none of the 2,749 the original returns from.
+  (The older device for a weight that comes to rest at the same moment again, in `after_next`, is as it was.)
+- A held weapon's activation compacts its player's subscriptions at every world load. Ours leaves what already is in its
+  place and moves the rest once: 333, 1,408 and 2,062 instructions for a player of 4, 9 and 12 channels, where the game's took
+  1,744, 4,506 and 6,684 and patch 408's assembly 607, 1,557 and 2,375. With the unsubscribe that leads to it: 583, 1,698 and
+  2,376, against 2,013, 4,835 and 7,049, and 876, 1,886 and 2,740. `check_weapon_activate_026g.py` refuses more than patch
+  408 took. A subscription takes 33 to 76 instructions more than the game's (336, 376 and 400 for a new channel against 263,
+  328 and 367; 226 against 151 for a known one): entering Rust from the game's code is 56 of them. Counted under Unicorn; not
+  timed on a quiet machine.
+- Not run in a game. Recorded trees of two local matches (3,901 trees, 32,169 lexemes) say what the game makes: chains of
+  changes up to six deep, each to a plain number, blends of 0.3 and 0.1 s, speeds from nought up, no joined weight.
+
+**A3, a clip is cooked: how.** `animation::cook` sizes a cooked clip and writes it into the game's own allocation: the bones
+by name, nine channels of cubics each, the lists of marks (0x3B50D0, 0x3B4F40). What the original leaves unwritten between
+them is nought, so a cooked clip is whole as bytes. Proof: `check_clip_cook_026g.py` on made-up clips, which asks for nine in
+ten of the original's changed sums and branches; the earlier session also compared all 2,613 installed clips once, outside
+the tree.
+
+**A4, the option: how** (2026-12-29). The owner: far away, animations need not be as smooth, "at least this can be an option", and
+a skipped frame must not make the frames uneven ("maybe that old idea has more better approaches").
+
+- `animation::detail` has the rules, without an address. One decision a frame for each body, from how high it is on the screen and
+  how far from the aim, with other edges on the way back: whole; its small bones held (fingers, toes, eyes, jaw: 35 of the player's
+  69, told by name); the rest mixed on every other frame; on every fourth.
+- A body is shown one frame late at half rate and three at a quarter, always between two poses that are there: the moment shown is
+  the time of the frame that many before, so each frame goes on by exactly the step of an earlier one, also when frames are uneven.
+  The first experiment showed the last pose twice and then a new one, a stop and a leap on every pair of frames.
+- Whose turn it is is settled when the frame begins, from what was drawn on the one before: no frame mixes more than its share
+  (half, a quarter) of the bodies, whatever their places and whatever order the threads come in.
+- The adapter marks the thread that draws a body from `player_draw.pose` to `player_draw.posed` (0x247655, 0x2476AD), and the pose
+  entry finds the mark. No return address is read any more.
+- Of this frame at every level: where the body stands, the gun's own bones, the hands', feet's and fingers' solvers, events, the
+  clock, and every question of what a bullet hits.
+- A far player costs 69 mixed bones a frame as the game has it, 34 at level 1, 17 at level 2, 8.5 at level 3.
+- Proof: the crate's tests, and `check_pose_rates_026g.py`, which draws eleven players over 230 uneven frames through mt_draw's own
+  code in the original and in the built exe. With the option off every matrix has the original's bits; with it on those posed whole and
+  every question of hits do, and each other matrix is the rule's of the original's poses to 1e-5.
+  Seventeen things changed on purpose, in the port and in the rule, were each noticed.
+- Not seen in a game: the edges of the levels are chosen by arithmetic (a finger is under a pixel and a half wide at 1/8 of a
+  1080 line screen), not by eye.
+
+**A5a, an expression becomes a tree: how** (2026-12-29).
+
+- `animation::build` reads what game code says is to play, an expression of lexemes, weights and sums, into a mix: each lexeme
+  once, in the order they are mixed in, with the weights that are its own and who it goes in step and comes and goes with. The mix
+  knows how large its tree is and lays it into memory it is given, as words, in the original's layout to the byte.
+- `Says` has the three shapes game code can write, a lexeme, something weighed, two together, so an expression that subtracts, or
+  adds two weights, cannot be said. A weight is a number of nought or more (`Share::new`).
+- The expression's nodes stay game code's: it writes them out in some thirty of its functions. They are only read, one type for
+  all of them (`vostok/lexeme_build.rs`), at the converter's three entries, 0x397EC0, 0x399410 and 0x398030, which `set_target`
+  alone called. `set_target` is Rust too now (below) and calls `Target::of` and `Target::lay_out` itself: the three hooks went.
+- For the change of target and the restored tree the crate has a node laid with its intervals (`Room::lexeme`, 0x397C30 and
+  0x397D30) and the start of a record (`Begins::record`, 0x3B0F70). Those three native functions go with their last callers.
+- Patch 565: how a clip is cut into intervals (`Interval::of`), in place of the three functions game code and the restored tree ask.
+- Gone: the converter, the visitors of the binary tree (the simplifier, the weaver, the initializer), the library's sorts of their
+  types: 19 KB.
+- A lexeme's start is told with the marks and ends that are right where it starts (0x3B4800 for a lexeme that starts), and a mark of
+  the very moment whose list was not heard yet is the next event: `Events::first`, `starting`, and `told` in `next_in` and `after`.
+  The tick tells every list, so nothing changes for it.
+- Proof: the expressions are rows of the change of target's check (below); `check_lexeme_build_026g.py` has the intervals of a
+  clip: 20,000 rows, none differs, all 50 of the original's sums and branches that can be told are told.
+
+**A5b, a player is given another mix: how** (2026-12-29).
+
+- `animation::transition` has the rules: which lexemes of the tree that plays and of the target are the same, what becomes of
+  each (it stays, comes, goes, comes back), its weights and its speed in the new tree, where it starts, and which marks of this
+  moment were heard already. The note `docs/notes/animation-transition.md` has every function that went, the order of the steps
+  and the memory's layout.
+- One walk instead of two. The original has a comparer that decides whether anything changes and counts the bytes, and a builder
+  that decides everything again; where the two disagree the builder writes past what was counted. Ours writes into a `Room`: the
+  first is one that only counts, the second is the player's other block. The two cannot disagree, and the second ends with a
+  check that it came out as large as the first said.
+- The whole call is Rust: `set_target_and_tick` 0x391860 is the one entry left, with the player's hold of its trees, the two
+  blocks, what a listener hears of a lexeme that is ended, and compaction after the outermost dispatch, all through the types
+  that A2 has for a player (`Held`, `Dispatch`). A2's hooks `lexemes.tell`
+  0x3A0FE0 and `lexemes.ends` 0x3A1830 went: nothing native calls those two any more.
+- Proof: `check_lexeme_target_026g.py`, the original against the built exe on this CPU: 6,000 rows of one mix after another, a
+  first mix of any expression, mixes given by who listens, lexemes that come back, a group's new leader, marks right where a lexeme
+  goes on. No row differs in the 5,704 the original comes back from, and the built exe comes back from all. Of the original's
+  sums, products and branches of the change of target, the converter and what a change of target ends, turned one at a time, all
+  1,295 that can be told are told; 298 more are named in the check, each with its reason. The recorded pairs of trees that two matches have one
+  after another give the original's bytes too: all 3,868 on the lane's own exe, and on the tree with every part 3,851, with
+  17 whose clips in the new layout take more room than a row of the tool has.
+- One fault found by the rows and put right: a lexeme that begins to go while it goes by another's time has no speed of its
+  own in the original (0x3A3480); ours had kept it.
+
+**A6, a tree in a world: how** (2026-12-29).
+
+- What a world says of a player's clips stands once, in `crates/world-frame/src/animation.rs`: the parts of a tree with their
+  bits, and one walk along them (`pass`). The world check counts with it, the game's reader is told by it and the writer says
+  to it, so the three cannot come apart. `animation::saved` has what the parts mean: which of a lexeme's numbers go into a
+  world, and what a game makes of them again. `vostok/lexeme_world.rs` has the game's memory.
+- Five entries are Rust (the note `docs/notes/animation-world.md` has each with who calls it): a tree into a world's bytes and
+  out of them (patch 568); a player's tree copied for a kept world, a kept one put back, and one that a world brought bound to
+  its objects, drivers and clips (patch 569). The two patches can ship apart.
+- The bytes and the memory are the original's. A tree out of a world is laid out as the original lays it out, for the native
+  builder and change of target go on from it, and copies are taken of its whole block.
+- A world has four words for how a change goes: at once, a sprint jump's prepare, a short jump's, and 0.3 s for all others. How
+  long the two of the jumps take are settings (`jump_prepare_interval_length`, 0.040 s in `startup.cfg` and 0.1 in the exe;
+  `short_jump_transition_time`, 0.1 s), read where the game has them. The recorded trees told it: with the exe's own numbers
+  535 of 3,901 came back with another word.
+- The walk holds a tree to what a game can take: its 7000h bytes, intervals that a lexeme has, operands that are a speed and
+  then weights. What is written goes through the same rules, so no game writes a tree that another refuses.
+- Proof: `check_lexeme_world_026g.py` (20,000 rows: made-up trees written, read, bound and written again; copies put back at
+  other times; the same bits in every row; all of the original's 329 turned sums and branches that can be told are, 17 more cannot, each with its reason). With
+  `SAVED_TREES`: all 3,901 trees of two recorded matches out of their worlds and into them again, the same tree and the same
+  bytes in both exes. The walk refuses none of the 6,748 worlds of the local corpus
+  that `srp-world-check` checked, and the game's check and the server's agree on 7,088 worlds
+  and their mutated copies.
+- Speed, on 100 recorded trees on a busy machine: a tree written takes the original's time (14,300 cycles against 14,000), copied
+  and put back a little less (455 against 841, 1,472 against 1,607). Out of a world it takes 25,100 against 9,700: only a world
+  that comes over the network is read so. The world check takes about a quarter more a tree (0.63 against 0.50 us).
+- Not run in a game.
+
+**A7, what is done to the bones after the pose: how** (2026-12-29).
+
+- The crate's `ik` has the rules: `hands` bends an arm so that its hand is where the gun is held, `fingers` puts thirty joints
+  to one of a gun's four sets, and `Change` says where either is between what it did and what it does. The boundary, the
+  readers, and what a skipped frame leaves are in `docs/notes/animation-ik.md`.
+- Only the picture has it. The bones a bullet hits, a single bone that is asked for and the worlds games send each other do not;
+  what the hands do is kept with a world in what a game keeps for itself.
+- One entry each for a body that is drawn, a function of the pose, the gun's bones and the moment, so a body far away can go
+  without either. What the finger corrector needs of patch 563's `Placed` and `Held` is in the note; the two are not wired.
+- An arm is bent without an angle and without inverting a matrix: the elbow from the three lengths, each bone's turn from the
+  two directions it goes from and to, and every matrix undone by its transpose, in four lanes (`core::simd`: the arena is built
+  for size, which vectorizes nothing by itself).
+- A gun's locators are found in one walk over its model's, for the hands at every world load and for the fingers once.
+- Taken in: patches 408 (its other half was A2's) and 226, and patch 161's hook at a change of view.
+- The legs' solver is not ported but gone: no game runs it (`ik_on_legs off` in startup.cfg), and one that did would write it into
+  the worlds it sends, which nobody else can read. With it goes `adjust_foot_transform` 0x778B0, the last sweep of Bullet's.
+- Proof: `check_hand_ik_026g.py` (10,000 lives of a solver, all 201 changed sums, products and branches told that can be),
+  `check_finger_ik_026g.py` (10,000, all 65) and `check_leg_ik_026g.py` (2,000: with the switch on as with it off). Besides, outside
+  the tree, 10,000 rows of each over 520 poses of the game's own clips and 1,212 of its guns' own bones and locators: none differs.
+  The first wide run found a fault of ours: an arm that cannot reach was bent by up to 0.1 mm by what rounding left under a root.
+- Instructions a call, under Unicorn (a `rep movsd` counts one a word): a body's hands 12,163 to 4,040, on their way 14,304 to 5,655; its fingers 868 to 1,052 at rest at a set,
+  27,463 to 20,251 on their way; the locators at a world load 10,748 to 1,790 for a gun of few (patch 408's own count was 1,954 for
+  the game's); a gun's sets 215,164 to 78,164, once and not at every change of view. Cycles are not measured.
+
+**A8, how animation resources come into memory: how** (2026-12-29). The note is `docs/notes/animation-resources.md`.
+
+- The line is where the resource manager gives a cook its files and takes back what was made. Names of files, requests and
+  configs stay for the resources part.
+- `skeleton` makes a skeleton of its config: whose child a bone is, in which order bones lie, and which of a clip's tracks is
+  its own. `spline` reads a clip's file as it is on the disk; `cook` makes the clip the pose reads out of it, in safe code,
+  into bytes it is handed. `track` is another kind of animation, Maya's curves, along which a camera flies.
+- `vostok/animation_resources` is the adapter: a cook's callback in, one outcome out (made, filled, failed, no memory), and one
+  place that finishes a query. Patch 562 replaces the clip's four cook functions whole now, not two calls inside of them.
+- Every reader of a skeleton in Rust goes through `vostok::world::Skeleton`, every reader of a cooked clip through
+  `animation::clip::Clip`. The note lists the native ones that are left, with what each reads: a new layout waits for them.
+- Patch 574: the cooks of one clip with its blend (class 200h) and of a collection of those (202h) are not registered. Nobody
+  in the game's code or in its 123,571 configs asks for either.
+- Proof, all by the original exe and the built one on this CPU: `skeleton-cook` 10,000 made-up skeletons, `clip-cook` 10,000
+  clips from their file to what the pose reads, `tracks` 10,000 tracks with 12 moments each; none differs, and every sum,
+  product and branch of the original's turned is told, but for those each check lists with a reason (50, 77 and 22: most are
+  the library's sort, whose last pass puts right what the others did). Also all 93 skeletons and all 2,613 clips of the
+  game's files (954 MB compared), by a script that is not in the repository: none differs. Not played.
+
+**A9, a scene of clips: how** (2026-12-29). The note is `docs/notes/animation-scene.md`.
+
+- A scene (`.avs`) is a config of the engine's animation viewer: targets, clips, mixes and links. The only one who asks for one
+  is a map's `object_skeleton_visual`. 820 objects of the game's maps name 19 scenes, and each of those is one clip that plays
+  for ever.
+- `scene` makes a scene of its config once: what a target plays, what comes after it, and mixes with one share at least that end
+  somewhere are types; a config that says otherwise is refused with the node and what is wrong with it.
+- The scene stays in the game's memory in the game's records, because the object that plays it is native and reads its targets
+  (three fields). It is one piece of memory now, where the game made one for each node, list, interval and blend; so its end is
+  ours too.
+- What a target plays goes to the player as an expression, whose nodes the game's code still lets go. `scene` lays it as words,
+  the adapter copies those into the asker's buffer.
+- When `object_skeleton_visual` is Rust, scene and expression can both go: it hands its clips to the builder as `build::Says`.
+- Proof: `scene-cook`, whole lives of made-up scenes by the original exe and the built one on this CPU, every word of the scene
+  and of each expression, and the game's own 19 with their real clips by a script that is not in the repository. 10,000 lives, 0 differ; 196 of
+  196 of the original's sums, products and branches, turned one at a time, are told, and 19 have a reason why no row can tell
+  them; 19 of 19 real scenes the same. Not played.
+
+**The pose, fast: how** (2026-12-29 and 30). The owner: "optimize it properly for the ability to skip animations for players
+further on, for CPU line caches and array SIMD access".
+
+- **A pose is worked out four bones at a time** (2026-12-29). The bones asked are listed parent before child in one walk of the
+  skeleton, each clip that plays has its tables cut once, and each four bones go through all clips of all layers before the next
+  four: a clip's channel is read for four bones in one go, and what is kept meanwhile fits the processor's registers and a few
+  hundred bytes of stack. Nothing is asked of the process's heap for it: a pose is worked out in a `Room` that the next one gets.
+- Two ways through the same clips. **What a bullet meets** (`pose.rs`: readers 2, single bones, every bone against its object)
+  has the original's bits as before. **What is only drawn** (`shown.rs`: the bones against their parents, readers 1, without the
+  clips' scales) is class "free": the same rules in single precision, four lanes wide, without a sine, an arc or a branch of the
+  other's. Its places have the other way's bits; its turns are within 1e-5 of it in every number of a matrix, a hundredth of a
+  millimetre at a metre. Where the two could choose differently (both ways round nearly as long, a turn just at the edge of what
+  is mixed in a straight line, a weight that is no part of a whole, an angle past 200) the bone is worked out the exact way, so
+  the drawn body never stands where the hit one does not.
+- The lanes are `core::simd` vectors: the arena is compiled for size, where the compiler makes no vectors of loops. No
+  intrinsics, no `unsafe`, no fused multiply-add: the same bits on every machine, and it builds for wasm.
+- The bones are asked in the order in which the clips have their curves, so a clip is read from its start to its end; the knots
+  of a curve are looked for first where the moment should be. Reading the clips is still two thirds of a pose, half of it
+  waiting for memory: what is left to win lies in the clips' own layout (the lane's `format.md`), not in the arithmetic.
+  Fetching the curves ahead was tried and did not pay.
+- Proof: `check_poses_026g.py` asks for the drawn bones by themselves and allows them 1e-5, on 10,000 made-up trees with times
+  far past the clips' ends too; every other question to the bit. `cargo test -p animation` with `ANIMATION_CLIPS` naming a
+  folder of the game's cooked clips measures the worst case and prints a sum of all bits, the same from a 32-bit and a 64-bit
+  build. `tests/speed.rs` prints what a pose costs.
+- A clip is pinned by its memory's own count: two locked operations a clip and question, where the engine's pinned pointer
+  takes and gives back three references on the way (eight).
+
+**A cooked clip in a layout of our own: how.**
+
+- **A cooked clip has a layout of its own** (2026-12-29; the note `docs/notes/animation-resources.md`, "What a cooked clip is", has
+  it with the counts behind it). The knots and the cubics are the original's to the last bit; where they lie is not. A pose asks
+  six or nine channels of every bone at one moment, and in a body's clip 308 of the 420 drawn channels never change: those are one
+  number each now, side by side for four bones. A channel of one cubic shares a line of 64 bytes with three others and is worked
+  out with them. The others keep their records, and a guide says which of them holds at a moment, so nobody searches. A bone's row
+  is the number its skeleton has for its track, so nothing is looked up between the two.
+- `Shape` in `clip.rs` says what lies where, once, for the cook and for the reader. A clip is cut into its arrays when a pose is
+  made (`Clip::at`). A question of many bones then reads all rows of a clip in one go, four channels at a time, into the room the
+  pose has, and mixes from there; a question of one bone reads that bone's channels alone.
+- **What native code still reads of a cooked clip stands where it did**: the marks (+08h, +0Ch), how long it is (+14h leads to two
+  knots in the original's form) and its kind (+18h, one reader, which the note had missed). Each goes with its reader; the words
+  are named in one place (`clip::head`).
+- The cooked clips of the installed files take 0.853 of the bytes they took (the body's 0.842).
+- Proof. Every channel of all 2,613 installed clips at nine moments each (10,780,047 values: at the ends, before and behind them,
+  on knots and between) has the bits that the original's sampler (0x3B3180) gives for the clip as the original cooks it, by a
+  script that is not in the repository. `check_clip_cook_026g.py` cooks 10,000 made-up files with both exes and compares every
+  channel's knots and cubics, the guide, the marks, what the game reads, and the poses each exe makes of its own clip;
+  `check_poses`, `check_pose_rates` and `check_lexemes` have each exe cook the clips it reads, so the two layouts never meet.
+- **A fault of patch 560 found on the way and put right** (2026-12-29): the sine of an angle of nought below nought came out as
+  nought above, where the x87's has the angle's sign, so a turn's matrix could have a nought of the other sign. 34 of the 2,613
+  clips have such an angle. `engine_math::trig`'s kernel gives a sine its angle's sign now; no other bit of any sine changes. The
+  checks had only asked for angles of nought above.
+
+**Fingers on the gun: how.**
+
+**A1, A4 and A7 together, whose the fingers are: how** (2026-12-29).
+
+- A hand's fifteen finger joints are the gun's while its fingers are at one of the gun's sets or between two of them: the corrector
+  writes all of each matrix from the sets. `ik::fingers::on_the_gun` says so of a hand, from the same `Stage` that places the
+  fingers, so the two cannot disagree. In 0.26g: 0x390961..0x39097D copies a set, 0x390A04..0x390A28 mixes two; only 0x3909A0 and
+  0x3909DF (from or to the clips') read the user's matrix.
+- `update_bones_matrices` asks for its user's bones at one place, and that place is ours now (`pose.of_a_holder`, 0x2FF6E0, to
+  0x2FF6F6): there what is held, whose it is and the moment are at hand, so nobody looks for the asker by a return address. For the
+  picture alone (reader 1) the joints on the gun are left out of the mix and written as the corrector will write them. It writes
+  them again after the hands' solver: thirty matrices, so that no memory is ever left as it was.
+- A pose is asked with the bones it is to leave out (`BoneSet`); the walk of the skeleton is as before, so what hangs on a bone that is
+  left out is not lost.
+- Of a body with less (patch 563) the fingers around a gun are not held but the gun's on each frame, and those the clips have to
+  say something of are mixed with the body, on its frames, and shown of its two poses. The older pose and the newer one are kept by
+  the bones' numbers, not by the order in which they were mixed, as they may not have the same bones.
+- `Body::fingers` (`Placed`, `Held`) is gone: with the corrector on every frame there is nothing to hand back and no hold to end.
+- Proof: `check_pose_rates_026g.py` draws eleven players, six of them with a gun, by mt_draw's own code and all of
+  `update_bones_matrices`, in the original and in the built exe, over 230 uneven frames, while their fingers rest on the gun, go from
+  one set to another, do as the clips say and are told something else on the way. Over nine seeds, with the option off and at each
+  level: 1,562,640 joints on the gun have the original's bits; 552,600 between two sets are within 8e-7 and 1,018,440 that have
+  to do with the clips within 3e-6 of it, or of the rule's far away; 1,322,400 bones of the questions for a bullet too are its bits;
+  the bones joined are within 4e-6, and behind an arm on a gun within 3e-4, which is the arms' solver's (patch 570). The crate's tests
+  have the rules by themselves. Eleven things changed on purpose were each noticed, seven by the crate and four by the exe.
+
+- A player posed whole who holds a gun: 39 of the 69 bones are mixed, 54 while one hand does as the clips say, 69 while both do.
+- "A far player costs 69 mixed bones a frame as the game has it, 34 at level 1, 17 at level 2, 8.5 at level 3" goes on: "A near one
+  with a gun costs 39. A far hand whose fingers do as the clips say costs 15 more, a half and a quarter of that at levels 2 and 3."
+
+**What it costs now**, counted by the processor in whole exes (instructions; six clips a bone as recorded matches have them), on
+the tree that holds every part (`check_poses_026g.py` and `check_pose_rates_026g.py` pass on it):
+
+| | The picture's pose | What a bullet hits | All of `update_bones_matrices`, a gun at rest | both hands on the clips |
+|---|---:|---:|---:|---:|
+| 0.26g | 559,902 | 559,902 | 592,979 | 592,666 |
+| ours | 118,530 | 270,029 | 124,239 | 149,158 |
+
+Not timed on a quiet machine, and not seen in a game.
+
+**What of the animation is still the game's** (2026-12-30, on the tree that holds every part). Of the 171,584 bytes of code
+between 0x38DCF0 and 0x3B7B30, 158,612 are gone; 178 functions (32,512 bytes) still run, by `gone_026g.py`:
+
+- What game code itself writes an expression with: the node of a lexeme from its parameters (0x394BB0, seven callers in
+  weapons and the player's states), the copies and operators of weights, the blends' own methods (0x395360 to 0x395460,
+  0x396010 to 0x396100), which those call to copy a blend, and two visitors of an expression whose table game code names
+  (0x395E00, 0x398F80). They go with the game code that says what is to play (stage 2).
+- Four thin entries of the player that a map's object and the player call (0x391960, 0x3919A0, 0x391AF0, 0x395480): each
+  only finds the tree and asks what is Rust already.
+- What asks the resource manager for a skeleton's, a clip's and a scene's files (0x3AA030 to 0x3AAB00, 0x3ABF40, 0x3AC210,
+  0x3AD250): names, memory and answers passed on. They belong to the resources part.
+- The legs' solver's parameters, a scene's constructor that ours calls, and library code of the above.
+
+Nothing native walks a tree of lexemes any more: who looks at the clips that play (0x39EDE0), the last that did, is Rust.
+
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
 the ship. From here the rules of the match exist as Rust source.
@@ -492,6 +864,59 @@ until its simulation passes the same replays.
 | 2026-12-23 | Leaf functions are proven on the real CPU (`native_run_026g.py`), not in Unicorn, which flushes tiny numbers the other way round | mine |
 | 2026-12-29 | The spatial index (#5111, [its note](notes/spatial-index.md)) is a free part: it decides only what is drawn. It still gives every object the game's own verdict, because that costs nothing | mine |
 | 2026-12-29 | An engine crate that needs four floats an instruction uses `core::simd` (`portable_simd`, on the nightly we pin): `core::arch`'s intrinsics cannot be called from code that forbids `unsafe`. Each lane is written as the scalar sum, so results do not hang on the width | mine |
+| 2026-12-25 | A clip that plays is mixed as the original does it, its odd corners too: which rotation of a mix is scaled, which bone of a chain. Better mixing can come after the parts that read it are Rust | mine |
+| 2026-12-25 | A pose holds its clips in memory for as long as it is asked, once each. The original kept its hold in the tree's own records, so only one question of a tree could run at a time | mine |
+| 2026-12-25 | The skeleton and the clips stay in the game's memory in its layout. The crate reads them through one type each, so where they come from can change later | mine |
+| 2026-12-29 | A check's rows are what the game can make, not what the port passes. The rules that bound them are written in the check with the place in the original or its source each comes from, and the numbers inside them are as wide as they go | mine, after the lexemes' check had been narrowed |
+| 2026-12-29 | Where the original never comes back, ours does. Such rows are counted by the check and the built exe must come back from each | mine |
+| 2026-12-29 | A lexeme that plays backwards: the original's search first, ours only where that never ends. The original's bits where it has an answer, a game that plays on where it has none | mine (lane a2-back); the owner: "we don't need 100% matching of original and we can improve it significantly" |
+| 2026-12-29 | The compaction of the subscriptions (0x391E10) is entered as a function, not as a detour: only a change of target calls it from the game's code (0x391586), which keeps nothing in a volatile register there. What is in its place in the buffer stays unwritten; a list with a function that has a manager of its own makes the game's round trip | mine (lane subs-speed) |
+| 2026-12-29 | Animation needs no 50 ms: a tree goes on to any millisecond it is asked for. The match's own clock stays the tick until the match's parts are all Rust (rule 7) | the owner asked whether the tick can go; the way is mine |
+| 2026-12-29 | The rules of a skeleton's and a clip's cook are functions from bytes to bytes in safe code; the adapter only finds the memory. What the engine's own layout is stands in one function each | mine |
+| 2026-12-29 | A clip's file is read as it lies on the disk. The game's step that wrote addresses into it is gone | mine |
+| 2026-12-29 | Two cooks nobody asks are left out, not ported: one clip with its blend, a collection of clips | mine |
+| 2026-12-29 | A track is a function of the time. The original keeps the span it found last in the curve and looks there first | mine |
+| 2026-12-29 | The format of a saved tree is one walk over typed parts, not a parser, a reader and a writer. A stream (count, read, write) and whose tree it is are its two arguments | mine |
+| 2026-12-29 | The world check holds a tree to the memory a game has for it, to the intervals its lexemes have, and to one kind in each change. None of 6,748 recorded worlds is refused by it | mine: an index is bounded by its table (AGENTS.md) |
+| 2026-12-29 | The reader does not check a tree a second time by other rules: a tree that breaks the walk's rules there was never checked, and the game stops with a report | mine: every world is checked before its load (patch 87) |
+| 2026-12-29 | The writer writes into its own room and hands the bytes to the engine's writer, which grows the world's memory first. The original writes and then grows | mine |
+| 2026-12-29 | The hands and the fingers are only for the picture, so they need not have the original's bits: a clearer and cheaper way is taken where every number of a matrix stays within 1.5 thousandths of the original's (1.5 mm, 0.09 degrees), a finger's within 0.00002. The hands' bound is the original's own noise: it takes an arc cosine of a number next to one, which is off by up to 0.0005 for each of two turns | mine, on the owner's "we don't need 100% matching" |
+| 2026-12-29 | A gun's places for a hand are the same from both views in the exe, so they are kept once, and the fingers' sets are not made again when the view changes | mine |
+| 2026-12-29 | The game's legs go without a port. Feet on uneven ground would be a new thing, for the picture alone and with nothing in a world | mine; the owner may want it |
+| 2026-12-29 | How long a hand takes (300 ms, 100 for a quick one) is a constant, no console variable: startup.cfg sets the four to what they are | mine |
+| 2026-12-29 | A scene keeps the game's records: a native object reads them. It is one piece of memory, and ends in Rust | mine |
+| 2026-12-29 | All a scene's config can say is kept (several targets, their times, mixes), though the game's 19 scenes are one clip each | mine |
+| 2026-12-29 | A1: the bones that are only drawn (against their parents, readers 1, no scales) need not have the original's bits: within 1e-5 of the exact pose in every number, measured over all 1,754 body clips of the game in mixes of one to six | They decide no hit. The bound keeps the picture where a bullet hits, so no plain normalized lerp |
+| 2026-12-29 | A1: a drawn bone that could go the other way round is worked out the exact way | At such a point no bound holds: the two could be half a turn apart |
+| 2026-12-29 | A1: the weapon's and an object's bones in one go against the object (0x39F750) stay exact, also for the picture | A chain of bones adds the differences up, and there are few of them |
+| 2026-12-29 | Far bodies: shown a little late and even, never the last pose twice (patch 563) | owner's worry ("1 skipped frame makes uneven frames"); the way is mine |
+| 2026-12-29 | Late is counted in frames and shown by the frames' own times, not by the middle of the last two mixes: the same on even frames, and even on uneven ones | mine |
+| 2026-12-29 | A body gets later by an eighth of a frame a frame and is whole again at once: what is aimed at is never late | mine |
+| 2026-12-29 | Turns between two poses are the normalized sum, not an arc: the same half-way, and under 0.0002 rad off at a quarter for a bone that turns 20 degrees between two mixes | mine |
+| 2026-12-29 | Up to 80 ms between two mixes: level 3 from 50 frames a second, level 2 from 25. The experiment had stopped below 59 | mine; slow machines need it most |
+| 2026-12-29 | The Weapon bone is as late as the hands: the gun stays in them | mine |
+| 2026-12-29 | Off, by an environment variable, until the owner has seen it | owner: "at least this can be an option" |
+| 2026-12-29 | The fingers around a gun are not mixed for the picture, for everybody and at every distance: the corrector writes over them unread | the integrator's task, from the IK lane's finding |
+| 2026-12-29 | They are written where the pose is asked for, too, and not only by the corrector after it: the same matrices twice, and never what was in the memory before | mine: about a thousand instructions for having no order to rely on |
+| 2026-12-29 | With the option of patch 563 on, no finger around a gun is held; those that do as the clips say are mixed with the body and not held either, so a far player's fingers leave the gun in a reload. Holding what the corrector made would cost as many matrices a frame as the corrector does | mine |
+| 2026-12-29 | A cooked clip's layout is ours, made for reading all bones at one moment; its knots and cubics stay the original's | The pose spent two thirds of its time reading clips, half of that waiting for some 710 lines of memory a clip. It touches 148 now, and every hit stays where it was |
+| 2026-12-29 | The guide to a clip's cubics is as fine as an eighth of their bytes allows (1, 1/2, 1/4 ... rows a frame) | For a body two frames mostly: finer saves 6 lines of 100 for 8 in 100 bytes more, coarser costs 14 for 4 less. The process is short of addresses |
+| 2026-12-29 | No layout by time, no three records to a line, no 16-bit values, no common clock of knots | The first two are a fifth and a fourteenth more bytes for 15 to 20 lines; the others change what a bullet hits |
+| 2026-12-29 | A question of one bone reads that bone's channels and not the whole clip | Read whole it took 60 in 100 instructions more than before, and it is asked for every head |
+| 2026-12-29 | The words that native code reads stay at their places in the head until that code is Rust | 16 places when the layout was made, 13 on the tree that holds every part (the scenes' node, a restored tree's links and one of the playback's are Rust there): they ask how long a clip is, for its marks or for both |
+| 2026-12-29 | An expression is read and never written. The original links its lists through the nodes and copies some of them into the expression's buffer; nobody reads either after `set_target` (0x2D9762, 0x292719) | mine |
+| 2026-12-29 | What the original leaves of a tree's memory as it was (the matrices of a new object, the movement of a new record, the bytes between fields) is nought, as in a cooked clip | mine |
+| 2026-12-29 | The converter's functors are asked where the player has them. The original copies three of them, with their managers, and lets them go | mine |
+| 2026-12-29 | A clip's number is asked once for each interval. The original asks for it to put the lexemes in order and again to lay them | mine |
+| 2026-12-29 | A clip is cut into intervals by one sum, the one its lexemes get. The original has another for one interval alone, for a jump and for a tree a world brought: where the two part by a last bit, the game that joined late has another tree than the others and is sent the world again. They give the same bits for all 52 clips of the game that are cut | mine |
+| 2026-12-29 | Game code's own small functions that write an expression (`animation_lexeme_init` 0x2969A0, the node from its parameters 0x394BB0, the copies 0x2966F0, 0x296830, 0x340E80, 0x340FB0, 0x2DEE00, the operators) stay native, as do the interpolators' own methods, which they call to copy a blend: each goes when its last caller is Rust (the rule of 2026-12-24) | mine |
+| 2026-12-29 | A change of target walks both trees once to count and once to write, by the same code, in place of the original's comparer and builder | mine |
+| 2026-12-29 | The trees keep the original's bytes, down to the order in which a change and its ends lie. It costs nothing, and a world saved by either build is the same | asked for by the integrator |
+| 2026-12-29 | A tree that would not fit a player's block (7000h bytes) stops the game with a report. The original writes on into the other block | mine |
+| 2026-12-30 | An entry that nothing native calls any more is no entry: its hook goes, and the rows of a check that called it go to the check of what calls it now (what a change of target ends, what is told of it, how two lexemes compare: from the playback's check to the change of target's). The two a check makes its own trees with stay, named in `gone_026g.py` (`PROVED_ALONE`): a tree made of its nodes (0x39EC60) and its events put in order (0x3A1BA0) | mine |
+| 2026-12-30 | A table of the game's that our own code makes an object with is named in `gone_026g.py` (`HANDED`): what gets to the code that is gone is worked out from the game's own code, which no longer names such a table once its maker is Rust. The leg's dumper was the case: its method was gone, and the walk that calls it was alive | mine |
+| 2026-12-30 | A native function that walks what Rust makes, through the methods of what it walks, is ported with the last native maker of those things, or before it: the tables' methods go with the maker, and nothing that works out what is gone sees a call through a table. Found on the walk of the clips that play (0x39EDE0) | mine |
+| 2026-12-30 | Who looks at a tree gives no resolver: the built exe stops at one who does. The player, its one caller (0x2D78D5), has a tree with its clips | mine |
 | 2026-12-29 | Rooms are laid out by what one pass reads, on 64-byte lines, and the host lends them: an engine crate never allocates | mine |
 
 ## Open decisions
@@ -550,3 +975,70 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1f | Two things a ray meets at the very same distance | The one that joined first. The original: whichever its tree offered first | That order hung on each game's own past | patch 476 |
 | 1f | The order in which bodies walk after one has left | The others keep theirs. The original put the last one in the gap | Same order for all who saw the same joins | patch 476 |
 | 1f | How many triangles the log says a map has | The number it has. The original adds a mesh's vertices, and for a box, a ball or a cylinder the number of its kind | Only the log shows it | patch 476 |
+| A1 | A bone's turn, and its scale | A sine, a cosine, an arc tangent, an arc cosine or a power in a million may differ by its last bit; in 40,000 trees of clips none did | Our own functions, the same on every player's machine | patch 560 |
+| A1 | A clip with fewer than two knots in a channel, with knots that go down, or shorter than its own offsets say | The game stops with a report. The original reads whatever is behind it, or looks for ever | No clip of the game is so: all 1,214,721 channels of the 2,645 clips in its files and patches have two knots or more, in order | patch 560 |
+| A1 | A bone's scale of less than nothing at a weight that is no whole number | It is no number, as in the original, without the C library's report of it | A clip that shrinks a bone to less than nothing would be a broken one | patch 560 |
+| A2 | A tree the original never comes back from: a speed that stays below nought, a turn whose moment is behind already, a place the speed's change never reaches, a round of intervals or a weight's rest that takes no time | Ours comes back: a lexeme that plays backwards comes to the marks and ends behind it, a turn is at its step's end, and a place that is never reached and a round without time have no event (`events.rs`) | A game that met one would hang. 2,923 of the check's 15,000 made-up rows are such | patch 561 |
+| A2 | A lexeme that plays backwards into its turn by less than 1/524,288 of what is left a round | As above. The original comes back after 80 ms or more of one search | Longer than a frame; no recorded speed is below nought (0 of 9,878) | patch 561 |
+| A2 | A change of weights that goes to joined weights | Ours takes the weight the change comes from for what it rests at. The original takes the address of the first joined weight for a weight (0x3B6ADD) | The builder never makes one where a lexeme has one weight, and no recorded lexeme has more or any joined weight (0 of 32,169) | patch 561 |
+| A2 | A change right among a lexeme's joined weights, in no other change | Ours puts what the change goes to in its place. The original also takes the lexeme's last weight away (0x3B0C7D finds the change in no slot and counts one less) | The builder puts a change only in a lexeme's own slot, or under another change | patch 561 |
+| A2 | A follower whose leader ended with its clip, while something else moves it, or beside another lexeme of the group without a driver | The game stops with a report when the record that stands in the leader's place is in an interval the leader has not. The original reads a length that is not there | No expression says a clip that ends its lexeme (playback 2): 0 of 32,169 recorded lexemes | patch 561 |
+| A2 | A change that was over before the tree's time | Both go back in time for it; ours looks for the next event before, the original after the change is taken out: an event 5 ms apart in one made-up row | The tick that passes a change's end takes it out | patch 561 |
+| A2 | The link of a lexeme that left (+38h), a record that is nobody's any more, the turn and the scale of a lexeme's gathered movement | Other bytes, or not written | Nobody reads them | patch 561 |
+| A2 | The log line of a tree that skips a long gap (0x3915F0) | Not written | A debug line | patch 561 |
+| A2 | Who looks at the clips that play is told of each in 260h bytes (0x39F278) | Ours gives nought where the original leaves what its stack held: the bytes of the name's and the path's room behind their noughts, and the bytes between fields | Neither of the game's two dumpers reads them (0x2FBA00, 0x344640) | patch 561 |
+| A2 | A tree a world brought is looked at, with a resolver for its clips | The game stops with a report. The original makes each clip of its number for the path it tells | Nobody asks so: see the decision | patch 561 |
+| A3 | The bytes of a cooked clip the original leaves as they were: behind a bone's name, a spare cubic, the end of a list's name | Nought | So a cooked clip is whole as bytes | patch 562 |
+| A5a | A weight of nought is said before another weight in a sum (`a * 0 + b * 0.5`) | Ours leaves out `a`. The original gives the nought to `b` too (0x3B02A0), leaves both out and reads a node that is not there (0x39A069) | Only sums of three, or inside another weight, meet it: with two, the other weighs 1. No recorded tree has it | patch 566 |
+| A5a | The same lexeme twice, and not last in the order | Ours has it once with both weights. The original leaves the second one in the list, and drops as many lexemes from the list's end (0x398CDA) | Its own fault: a part of the body would have no clip | patch 566 |
+| A5a | The same lexeme twice, without a weight or with weights that change in two ways | The game stops with a report. The original reads through 0 (0x398770, 0x3980E0) | Both stop: the original's fault is a crash | patch 566 |
+| A5a | One and the same node twice in an expression | As two lexemes that are the same. The original looks for it only among those of the first sum it has read, and else makes a ring of its list (0x3B0306) | It never comes back from that | patch 566 |
+| A5a | A lexeme weighs nothing and others come and go with it, and its blend or its group is nobody else's in the tree | They have its blends. The original takes the word behind its table of blends for one, or writes behind its list of groups (0x39A6D0, 0x398F67) | The original reads or writes what is not its list's; what comes of it depends on what stands there | patch 566 |
+| A5a | A lexeme in step with one that weighs nothing | The game stops with a report. The original reads through 0 (0x39A0DB) | Both stop: the original's fault is a crash | patch 566 |
+| A5a | The two matrices of a new object, a new record's movement (+0..+4Fh), the bytes between fields | Nought, where the original leaves what the memory held | Found by laying 825 trees into memory of CDh. `set_target` writes where each object stands right after the first tree is made (0x391290), the tick where it is moved to before it reads it, and a lexeme's start, the first thing that happens to it, its movement | patch 566 |
+| A5a | One interval of a clip alone (0x395100, 0x3952A0) | Its length may differ by a last bit for a clip that is not in the game | See the decision; now the same as for its lexeme | patch 565 |
+| A5 | A weight group of several lexemes that comes at once but goes over some time, taken out whole | Ours takes all of it out over that time. The original counts room for the first of them and writes all (0x39CCB6 asks the old leader's blend in, 0x3A32D8 the new one's blend out), over its own queue and objects | Recorded trees have such groups (623 of 7,802), none of them on its way out | patch 566 |
+| A5 | A target for a player whose every lexeme has ended | Everything in it comes. The original reads address 44h (0x39E395) | A game that met it would stop | patch 566 |
+| A5 | A lexeme of two weights or more, or of a joined one, that comes over some time | It comes from nought to all of them. The original takes their count for a blend and stops (0x3A46E9) | No recorded lexeme has two weights | patch 566 |
+| A5 | A lexeme that leads a time group and has fewer intervals than who led before | It starts anew. The original reads an interval that is not there (0x3A2967) | All lexemes in step with each other have as many (9,103 of 9,103 recorded groups) | patch 566 |
+| A5 | The size a tree says it has, when a target starts its time group's leader in another interval than the old one was in | What it takes. The original counts by the old one's interval (0x39C8D2) and writes by the new one's (0x3A2942), up to 3Ch bytes apart | Only a copy of the tree reads it, and it has 7Ch bytes to spare | patch 566 |
+| A5 | The log's line "oooops!" for a lexeme of two weights (0x3A3B43, 0x3A3F92, 0x3A54B3) | Not written | A debug line | patch 566 |
+| A6 | A tree the original writes so that no game can read it: more than three operands or 63 lexemes, an interval that is not its clip's, joined weights, a blend that is slow at both ends | The game stops with a report. The original writes too few bits, or calls what is not there | None of 3,901 recorded trees has any | patch 568 |
+| A6 | Two blends in a tree that a world does not tell apart (0.2 s and 0.3 s) | Written once, and read again as 0.3 s. The original writes an index the reader has no blend for | The game asks for at once, the jumps' two and 0.3 s only | patch 568 |
+| A6 | A lexeme whose start is still to come | Its start is not said. The original writes nought for what comes and goes on with what a reader takes for the next lexeme's | A world is saved after the tick that starts them | patch 568 |
+| A6 | A tree of no lexeme | It is read. The original never comes back from it (0x3A9ECC) | Only the tests make one | patch 568 |
+| A6 | A world that names an interval its clip does not have | The clip's last. The original takes what stands behind the clip's marks | The clips of a match are the same in every game | patch 569 |
+| A6 | A float that is no number, in a tree that is written | It is written and found again. The original writes the place behind the last | Every game refuses either; patch 118 leaves none to write | patch 568 |
+| A6 | The byte of nought behind a tree whose last byte is full, the room's rest as its owner told it, a line of the log for a number with too many bits | Not written | Nobody reads them | patch 568 |
+| A6 | A kept world without the player's tree, put back | The player has none. The original stops with a fault (0x395C39) | A player in a match has one | patch 569 |
+| A7 | A hand, or fingers, told to go back on their way (a sprint begun and ended within 0.3 s) | They turn where they are, and are back after as long as they were gone. The original starts the way back elsewhere on the curve: a hand is there up to 59 ms earlier or later, and fingers count what was left as what is behind, so they jump | The jump is a fault that is seen | patches 570, 571 |
+| A7 | The bones of an arm that holds a gun | Up to 0.0011 in a matrix over 1.3 million of them, half of them to the bit. The elbow is at most 0.19 mm away and the hand on the gun 0.01 mm | See "Decisions" | patch 570 |
+| A7 | A hand on its own shoulder, or an arm so straight that its elbow is on no side | An arm. The original divides by nothing, and that frame has no numbers for it | Only the original's fault. No clip or gun of the game comes there | patch 570 |
+| A7 | A gun without a place for a hand, or without the bone that leads it | The hand, and the fingers, are where the clips have them. The original reads whatever is there | No gun is so: 2,249 models and 73 skeletons read | patches 570, 571 |
+| A7 | Fingers in a world a game kept for itself | How long their change takes comes with it (8 bytes more, in what is never sent). The original leaves it out, and one that a rollback brought back went on by the length of a later one | A rollback must bring back all of a state | patch 571 |
+| A7 | A mark 9 of a clip's `left_hand_corrector` or `right_hand_corrector` (the lobby's set, quick) | Quick, as every other odd mark. The original takes 300 ms, one comparison is missing (0x390AC1..0x390AD7) | No clip has it: all 2,613 read | patch 571 |
+| A7 | The console's `ik_on_legs`, `ik_on_legs_debug_draw`, `ik_foot_capsule_radius`, `hands_ik_*_transition_time*`, `fingers_*_transition_time` | Nothing that is seen comes of them | See "Decisions" | patches 570 to 572 |
+| A8 | The three bytes behind a bone's reader bits (+19h) | Nought. The original leaves them as the memory was | So a skeleton is whole as bytes | patch 573 |
+| A8 | Two bones of one name in a skeleton of more than 16 bones | The first told has the first of the two tracks. The original's sort does not say which | No skeleton of the game has a name twice (0 of 93) | patch 573 |
+| A8 | A skeleton's config with another number of roots than one, or a `mask` that is no whole number | The game stops with a report. The original takes the first value for the root, and the mask's bits as they are | None of the 93 is so | patch 573 |
+| A8 | A clip's file that ends early, has more behind its last list, a curve without a point, or a list with fewer kinds than marks | The game stops with a report when the file was read. The original reads what is behind it | All 2,613 files are whole to the last byte | patch 562 |
+| A8 | The slots for addresses in a clip's file | Left as they were | Nobody reads them any more | patch 562 |
+| A8 | A track's curve with weighted tangents, one that never changes (`is_static`), or one that goes on before its first key or after its last (`pre_inf`, `post_inf`) | The game stops with a report when the map is loaded. The original can do these | None of the game's tracks (three, in 14 maps) has one, and only the console command `demo_play` follows a track | patch 575 |
+| A8 | A track's key that goes to the next by a mark instead of a tangent (the value stays, or jumps at once) | The game stops with a report when the map is loaded. What the original answers hangs on what the curve was asked before | None of the 258 keys of the game's tracks with another after them has one | patch 575 |
+| A8 | A track's channel that is no place and no turn; keys that do not go up in time | The game stops with a report. The original writes behind its six channels; of two keys at one time it finds either | None of the tracks is so | patch 575 |
+| A8 | A track's turn | A sine or a cosine in a million may differ by its last bit | Our own functions, the same on every player's machine; only a camera sees it | patch 575 |
+| A8 | A request for class 200h or 202h | The manager finds no cook, as for any number the game does not know | Nobody makes one | patch 574 |
+| A9 | A scene's config with a link that leads nowhere, into a clip, out of a target into a mix, or twice into one target; a target or a mix of nothing; a mix that is a share of itself; an id or a target's number twice; no target; a clip without an interval or one that repeats from one it does not have; a caption that is not `TARGET_<number>`; a type of node or interpolator the game does not know | The game stops with a report when the map is loaded. The original goes on with the last link, reads what is behind an array, or recurses until the stack ends | None of the 19 scenes is so | patch 576 |
+| A9 | A clip that starts behind its last interval | The game stops with a report when an object plays it. The original starts with interval -1 | All 19 start at 0 | patch 577 |
+| A9 | The memory of a scene with mixes | All of it goes back when the scene ends. The original loses each share's weight and blend | No scene of the game has a mix | patch 576 |
+| A9 | The buffer an expression is in | Fewer bytes of it are used: the original lays each clip's intervals twice and reads the second ones | Nobody reads the first ones, and the buffer is the asker's own | patch 577 |
+| A1 | The turn of a bone that is only drawn | At most 1e-5 in a number of its matrix against its parent (the worst found over all 1,754 body clips in mixes of one to six: 4.6e-6); its place not at all | Single precision, four bones at a time. What a bullet meets is unchanged | patch 560 |
+| A4 | With the option on, the picture of a body under 1/8 of the screen's height and off the aim | Fingers, toes, eyes and jaw stay as they were against hand, foot and head | Too small to be seen; 35 of 69 bones | patch 563 |
+| A4 | With the option on, one under 1/14, and one under 1/60 | Its bones are one frame late, or three (at most 40 and 60 ms), and mixed of two poses | Half and a quarter of the mixing, in even steps. What a bullet hits is not late, as before | patch 563 |
+| A4 | With the option on, where a footstep of such a body sounds (0x2A63C0 reads the toes of the picture) | Where the toes were one or three frames before; when it sounds is the clip's event, as before | 0.1 m at a run at 60 frames a second, 0.35 m for one over 85 m away | patch 563 |
+| A4 | With the option on, the fingers of a far player who holds a gun | None are held any more: they are around the gun as in the original, and in a reload where the clips have them, one frame late or three as the body is. Only who holds nothing, or a thing without places for fingers, has them held | They cost nothing at rest | patches 563, 571 |
+| A3 | A cooked clip's bytes | Another layout. Its knots, cubics, marks, kind and length are the original's | Read faster, and smaller | patch 562 |
+| A3 | A curve that takes no time (no two of its knots are 1e-7 apart) | The game stops with a report when the clip's file was read. The original leaves the cubic as the memory was | None of the 2,613 clips has one | patch 562 |
+| A3 | A curve whose control points go back in time | The game stops with a report when the clip's file was read. The original counts its spans as if they did not | None of the 2,613 clips has one | patch 562 |
+| A3 | A clip of more than 65,535 cubics in channels that have more than one | The game stops with a report when the clip is loaded | The largest has 50,020 | patch 562 |
+| A3 | A cubic asked at a moment that is no number | A channel that never changes gives its number; the original gives none | A clip's time is a number, kept within the clip (0x39FFD0) | patch 560 |

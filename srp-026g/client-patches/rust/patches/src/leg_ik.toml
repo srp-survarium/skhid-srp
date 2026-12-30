@@ -1,0 +1,35 @@
+# Patch 572: the game's legs_ik_solver, which `ik_on_legs off` in startup.cfg keeps from ever running, goes (leg_ik.rs).
+# Part A7 of docs/PLAN-RUST-ENGINE.md.
+name = "leg_ik"
+patch = 572
+
+[[hook]]
+site = "leg_ik.made"
+handler = "not_made"
+replaces = true
+
+[[hook]]
+site = "leg_ik.told"
+handler = "feet_told"
+replaces = true
+
+# with the console's `ik_on_legs` on: as with it off
+[[hook]]
+site = "leg_ik.placed"
+handler = "not_placed"
+replaces = true
+
+[[hook]]
+site = "leg_ik.saved"
+handler = "not_saved"
+replaces = true
+
+[[hook]]
+site = "leg_ik.kept"
+handler = "not_kept"
+replaces = true
+
+[[hook]]
+site = "leg_ik.loaded"
+handler = "not_loaded"
+replaces = true

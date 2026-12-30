@@ -326,7 +326,7 @@ ANIMATION = bytes.fromhex("000b0000080000000006") + bytes(49)
 
 def tree(ids):
     """A tree of one node whose intervals are the clips `ids` (world-frame's one_node_tree): one
-    channel, no event, no operand; the duration time, the node's two floats and the matrix's 12."""
+    channel, no event, no operand; the duration time, the node's two floats, the matrix's 12 and where the clip stood."""
     bits = []
     def put(value, width):
         bits.extend((value >> i) & 1 for i in reversed(range(width)))
@@ -342,8 +342,8 @@ def tree(ids):
     put(len(tree_bits), 16)
     bits.extend(tree_bits)
     put(1, 10); put(0, 1); put(0, 32)
-    put(0, 1); put(14, 10)
-    for _ in range(14):
+    put(0, 1); put(17, 10)
+    for _ in range(17):
         put(0, 32)
     bits.extend([0] * (-len(bits) % 8))
     return bytes(int("".join(map(str, bits[i:i + 8])), 2) for i in range(0, len(bits), 8))

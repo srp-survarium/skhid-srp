@@ -1,0 +1,27 @@
+# Patch 562: a clip's file is taken in, gets its bones' names and is cooked in Rust (clip_cook.rs over crates/animation), in
+# place of the game's cooks. Parts A3 and A8 of docs/PLAN-RUST-ENGINE.md.
+name = "clip_cook"
+patch = 562
+
+# the file is read into its memory
+[[hook]]
+site = "clip_file.loaded"
+handler = "on_loaded"
+replaces = true
+
+# the file and its bones' names are there
+[[hook]]
+site = "clip_file.named"
+handler = "on_named"
+replaces = true
+
+# how much room the cooked clip takes
+[[hook]]
+site = "clip_cook.measure"
+handler = "on_measure"
+replaces = true
+
+[[hook]]
+site = "clip_cook.make"
+handler = "on_make"
+replaces = true

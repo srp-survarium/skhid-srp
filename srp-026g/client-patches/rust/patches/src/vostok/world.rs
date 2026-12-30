@@ -531,7 +531,7 @@ impl<'t> Player<'t> {
         unsafe { read(self.this.not_seen()) != 0 }
     }
 
-    /// It has an item to switch to (+12Ch not 0, as mt_draw's cull reads it).
+    /// It has an item to switch to (+12Ch not 0, as mt_draw's cull reads it): the held one itself while nothing is changed.
     pub fn switching(&self) -> bool {
         // SAFETY: as inserted; only whether the pointer is 0 is read.
         unsafe { self.this.pending_item() }.is_some()
@@ -652,7 +652,7 @@ impl Skeleton<'_> {
 
     pub fn bone_computed(&self, index: u32, layer: u8) -> bool {
         // SAFETY: bounded native skeleton record.
-        self.bone(index).is_some_and(|bone| unsafe { read(bone.computed_layers()) & layer != 0 })
+        self.record(index).is_some_and(|bone| unsafe { read(bone.computed_layers()) & layer != 0 })
     }
 
     pub fn id(&self) -> SkeletonId {
@@ -666,7 +666,7 @@ impl Skeleton<'_> {
     }
 
     /// The `index`th bone's record (within the count).
-    fn bone(&self, index: u32) -> Option<raw::SkeletonBone> {
+    pub(in crate::vostok) fn record(&self, index: u32) -> Option<raw::SkeletonBone> {
         // SAFETY: a record of the run (below the count).
         (index < self.bone_count()).then(|| unsafe { self.this.bones().at(index as usize) })
     }
@@ -674,7 +674,7 @@ impl Skeleton<'_> {
     /// Whether the `index`th bone is named `name` (false past the count or
     /// for a bone with no name).
     pub fn bone_named(&self, index: u32, name: &str) -> bool {
-        let Some(bone) = self.bone(index) else { return false };
+        let Some(bone) = self.record(index) else { return false };
         // SAFETY: the record's name, a C string: compared up to its 0.
         unsafe {
             let text = bone.name();
@@ -690,9 +690,19 @@ impl Skeleton<'_> {
         }
     }
 
+    /// The `index`th bone's name, empty past the count or for a bone with none.
+    pub fn bone_name(&self, index: u32) -> &[u8] {
+        // SAFETY: the record's name, a C string that lives as long as the live skeleton: read up to its 0.
+        unsafe {
+            let Some(text) = self.record(index).map(|bone| bone.name()).filter(|text| !text.is_null()) else { return &[] };
+            let length = (0..).find(|&at| read(text.add(at)) == 0).unwrap_or(0);
+            core::slice::from_raw_parts(text, length)
+        }
+    }
+
     /// Whether the `index`th bone has a name at all.
     pub fn bone_has_name(&self, index: u32) -> bool {
-        let Some(bone) = self.bone(index) else { return false };
+        let Some(bone) = self.record(index) else { return false };
         // SAFETY: the record is the live skeleton's.
         unsafe { !bone.name().is_null() }
     }
@@ -700,7 +710,7 @@ impl Skeleton<'_> {
     /// The `index`th bone's parent's index (the record it names; the first
     /// record is index 0).
     pub fn bone_parent(&self, index: u32) -> Option<u32> {
-        let bone = self.bone(index)?;
+        let bone = self.record(index)?;
         // SAFETY: the record's parent field, the skeleton's run.
         let (parent, first) = unsafe { (bone.parent()?, self.this.bones()) };
         parent.index_from(first).map(|i| i as u32)

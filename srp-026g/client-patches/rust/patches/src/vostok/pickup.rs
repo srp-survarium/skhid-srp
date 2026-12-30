@@ -2120,7 +2120,7 @@ pub enum TreeHands {
 }
 
 /// The held objects whose classes have the drivers a restored hands tree
-/// binds (vtable +8Ch weight_driver 0x2E4300, +90h time_driver 0x2E4380):
+/// binds (vtable +8Ch time_driver 0x2E4300, +90h weight_driver 0x2E4380):
 /// the exe's only vtables holding the two (its .rdata at 0xA04200 and
 /// 0xA11120), the client weapon and the weapon core. Another class's +8Ch
 /// and +90h are not those getters (the battery's +90h is an int3).
@@ -2189,7 +2189,7 @@ impl<'t> RestoredTree<'t> {
     /// Binds the tree's hands to `held` as resolve_links binds a world's
     /// (0x3956E0..0x3958B4), its clips, thresholds and times untouched: each
     /// holder of the hands' role (+80h) and each node posing the hands
-    /// (+30h) to `held`, each node's weight and time driver (+8h/+0Ch,
+    /// (+30h) to `held`, each node's time and weight driver (+8h/+0Ch,
     /// +10h/+14h) to what the held object's vtable +8Ch and +90h give for
     /// its role (none for role 0, untouched for FFh), as base_player's
     /// resolvers 0x2D7D00 and 0x2D7D40 call them. Pointers only, no saved
@@ -2216,16 +2216,6 @@ impl<'t> RestoredTree<'t> {
                     node.animated_object().write(to);
                     written += 1;
                 }
-                let weight = read(node.weight_driver_role());
-                if weight != NO_DRIVER {
-                    let mut pair = [0u32; 2];
-                    if weight != PLAYER_ROLE {
-                        raw::engine_item_weight_driver(Some(held.0), pair.as_mut_ptr(), u32::from(weight - 1));
-                    }
-                    node.weight_driver_object().write(pair[0]);
-                    node.weight_driver_method().write(pair[1]);
-                    written += 1;
-                }
                 let time = read(node.time_driver_role());
                 if time != NO_DRIVER {
                     let mut pair = [0u32; 2];
@@ -2234,6 +2224,16 @@ impl<'t> RestoredTree<'t> {
                     }
                     node.time_driver_object().write(pair[0]);
                     node.time_driver_method().write(pair[1]);
+                    written += 1;
+                }
+                let weight = read(node.weight_driver_role());
+                if weight != NO_DRIVER {
+                    let mut pair = [0u32; 2];
+                    if weight != PLAYER_ROLE {
+                        raw::engine_item_weight_driver(Some(held.0), pair.as_mut_ptr(), u32::from(weight - 1));
+                    }
+                    node.weight_driver_object().write(pair[0]);
+                    node.weight_driver_method().write(pair[1]);
                     written += 1;
                 }
                 next = node.next_animation();

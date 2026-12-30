@@ -3568,25 +3568,17 @@ INSTALLS[0x3246C0] = (JUMP, "game_state_history_item::construct's last store: th
 
 # Patch 136 (the Rust patch animation_math, client_patch.md section 3.80): the
 # animation's sines, cosines and atan2 (calls of vostok::math's x87 functions
-# whose results are stored as floats at once) and its knot search.
+# whose results are stored as floats at once). Patches 560 and 561 now sample the knots.
 # Patch 299 (quaternion_angles' code hook, quaternion_angles_026g.asm): quaternion(float3 angles)'s
 # six sines and cosines, patch 136's floats two angles at a time.
 INSTALLS[0xED2E0] = (ENTRY, "quaternion::quaternion(float3 angles): quaternion_half_angles, the game's halves, "
                             "the six sines and cosines in one pass, the game's combination from 0xED364", None, None)
 INSTALLS[0x742A5] = (CALLEE, "quaternion::quaternion(axis, angle)'s sin: animation_math (Rust `call` hook)", None, None)
 INSTALLS[0x742B5] = (CALLEE, "quaternion::quaternion(axis, angle)'s cos: animation_math (Rust `call` hook)", None, None)
-INSTALLS[0x743B2] = (CALLEE, "get_axis_and_angle's atan2: animation_math (Rust `call` hook)", None, None)
-INSTALLS[0x298664] = (CALLEE, "correct_fingers' set_weapon_model 0x390620 (stdcall, the corrector, the instance, the "
-                              "view; `ret 0Ch`) at a change of view: attachments (Rust `call` hook), the function, "
-                              "then a grip's finger sets", None, None)
 INSTALLS[0x32CB10] = (ENTRY, "bullet::compute_parabolic_position: packed XYZ, ret 8, or its stock vertical branch",
                       None, None)
 INSTALLS[0x32C950] = (ENTRY, "bullet::compute_parabolic_velocity: packed XYZ, ret 8, or its stock vertical branch",
                       None, None)
-INSTALLS[0x3B31A0] = (JUMP, "evaluate_frame: select interval zero for a two-knot channel, then its cubic at "
-                            "0x3B31BE, otherwise the domain search at 0x3B31A6", None, None)
-INSTALLS[0x3B3340] = (ENTRY, "time_channel::domain: animation_math_domain, the same search without a division "
-                             "per step", None, None)
 
 # Patch 360 (the Rust patch model_sort, README "renderer::sort_models in the same order"): the two calls of
 # renderer::sort_models (stdcall, the list, the stage, the LOD flag; `ret 0Ch`)
@@ -3629,12 +3621,9 @@ INSTALLS[0x8A300] = (ENTRY, "btCompoundShape's deleting destructor: world_things
 INSTALLS[0x8B2A0] = (ENTRY, "btRigidBody's deleting destructor: world_things (Rust `splice` hook)", None, None)
 INSTALLS[0xA6760] = (ENTRY, "btPairCachingGhostObject's deleting destructor: world_things (Rust `splice` hook)", None, None)
 
-# Patch 296 (animation_layers_026g.asm and animation_tracks_026g.asm)
-INSTALLS[0x3B3050] = (ENTRY, "time_channel::domains_count: size and prepare the same gaps four at a time", None, None)
-INSTALLS[0x3B503A] = (JUMP, "cubic_spline_skeleton_animation: prepare a track using each channel's stored count, "
-                           "then the next bone or event channels from 0x3B5075", None, None)
-INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local_bone_matrix, each layer from the "
-                             "animations that reach the bone, found once; the game's join from 0x3B2400", None, None)
+# Patch 561 (the Rust patch lexemes): a player's subscriptions put together, which a change of target calls (stdcall, the
+# player; `ret 4`)
+INSTALLS[0x391E10] = (ENTRY, "animation_player::compact_event_channels: lexemes (Rust `splice` hook)", None, None)
 
 # Patch 235 (the Rust patch box_transform's code hook, box_transform_026g.asm)
 INSTALLS[0xF1FD0] = (ENTRY, "aabb::modify: box_transform_modify, the same floats without a branch per term",
@@ -3693,16 +3682,6 @@ INSTALLS[0x16EC08] = (JUMP, "static_render_surface::load's XYZ/UV records: stati
                             "then the streaming factor at 0x16EC5F with the buffer in EAX", None, None)
 # Patch 388, the shared Vorbis cursor before a sound buffer refill.
 INSTALLS[0x660D8] = (JUMP, "ogg_utils::decompress: continue from a matching initialized cursor", None, None)
-# Patch 226 (the Rust patch locator_names, client_patch.md section 3.118): the IK solver's locator names
-INSTALLS[0x20B410] = (ENTRY, "fixed_string<32>::createf: locator_names_createf, \"%s\" and text without vsnprintf, "
-                             "any other format the original's", None, None)
-# Patch 408 (the Rust patch weapon_activate's code hooks, weapon_activate_026g.asm): a held weapon's activation
-INSTALLS[0x392AE0] = (ENTRY, "hand_to_weapon_ik_solver::set_weapon_locators: weapon_activate_locators, one scan of "
-                             "render_model's locators a hand, the same records; any other model the original's",
-                      None, None)
-INSTALLS[0x391E10] = (ENTRY, "the event channels' compact_callbacks: weapon_activate_compact, the same records from "
-                             "one copy of the buffer; a cloned function or a cursor outside the buffer the original's",
-                      None, None)
 # Patch 387, the signed output loop in ov_read_filter.
 INSTALLS[0x403BD2] = (JUMP, "ov_read_filter: pack signed 16-bit mono and stereo samples with SSE2", None, None)
 INSTALLS[0x1FDF6] = (JUMP, "Scaleform command binding: retain the queued command before publication", None, None)
@@ -4095,7 +4074,9 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # (patches 446, 450) to 0x490000.
 # The Rust physics world and collision queries (470..478) take it to 0x4c0000.
 # The unreachable Bullet functions remain in the image as traps.
-ARENA_LIMIT = 0x4c0000
+# The animation in Rust (560..577, docs/PLAN-RUST-ENGINE.md parts A1 to A9) takes it to 0x510000: 0x504bac with it.
+# The animation's own code in the image is traps as well.
+ARENA_LIMIT = 0x510000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

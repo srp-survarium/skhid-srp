@@ -1,0 +1,120 @@
+# Patch 561: the lexemes of a tree go on in time in Rust (lexemes.rs over crates/animation), with their weights, their
+# speeds, their events and the movement of their objects, in place of the game's n_ary_tree::tick. Part A2 of
+# docs/PLAN-RUST-ENGINE.md.
+name = "lexemes"
+patch = 561
+
+[[hook]]
+site = "lexemes.sort"
+handler = "on_sort"
+replaces = true
+
+[[hook]]
+site = "lexemes.forget"
+handler = "on_forget"
+replaces = true
+
+# construction from a mix, a transition or a restored tree
+[[hook]]
+site = "lexemes.build"
+handler = "on_build"
+replaces = true
+
+# a player's clips, and those of what they hold, go on
+[[hook]]
+site = "lexemes.tick"
+handler = "on_tick"
+replaces = true
+
+# a player, or what they hold, is set to a place
+[[hook]]
+site = "lexemes.set"
+handler = "on_set"
+replaces = true
+
+# who looks at the clips that play: the jump, and which leg a player starts with
+[[hook]]
+site = "lexemes.look"
+handler = "on_look"
+replaces = true
+
+[[hook]]
+site = "lexemes.advance"
+handler = "on_advance"
+replaces = true
+
+[[hook]]
+site = "lexemes.remove"
+handler = "on_remove"
+replaces = true
+
+[[hook]]
+site = "lexemes.reset"
+handler = "on_reset"
+replaces = true
+
+[[hook]]
+site = "lexemes.next"
+handler = "on_next"
+replaces = true
+
+[[hook]]
+site = "lexemes.time"
+handler = "on_time"
+replaces = true
+
+[[hook]]
+site = "lexemes.destroy"
+handler = "on_destroy"
+replaces = true
+
+[[hook]]
+site = "lexemes.shift"
+handler = "on_shift"
+replaces = true
+
+[[hook]]
+site = "lexemes.subscribe"
+handler = "on_subscribe"
+replaces = true
+
+[[hook]]
+site = "lexemes.unsubscribe"
+handler = "on_unsubscribe"
+replaces = true
+
+[[hook]]
+site = "lexemes.clear"
+handler = "on_clear"
+replaces = true
+
+[[hook]]
+site = "lexemes.compact"
+handler = "on_compact"
+replaces = true
+
+# the player's own entries to its tree: each holds the tree while it asks
+[[hook]]
+site = "lexemes.player_set"
+handler = "on_player_set"
+replaces = true
+
+[[hook]]
+site = "lexemes.player_stands"
+handler = "on_player_stands"
+replaces = true
+
+[[hook]]
+site = "lexemes.player_bones"
+handler = "on_player_bones"
+replaces = true
+
+[[hook]]
+site = "lexemes.player_local_bones"
+handler = "on_player_local_bones"
+replaces = true
+
+[[hook]]
+site = "lexemes.player_joined"
+handler = "on_player_joined"
+replaces = true

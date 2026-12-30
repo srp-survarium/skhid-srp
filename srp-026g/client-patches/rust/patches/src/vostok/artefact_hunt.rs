@@ -16,6 +16,7 @@ use core::marker::PhantomData;
 use super::config::{ConfigTable, ConfigValue};
 use super::context::{Context, Reg};
 use super::hook::{CallbackEntry, Handle, Thread};
+use super::parse::Reader;
 use super::project::NativeVtable;
 use super::statistics::{Score, ScoreEvent};
 use super::world::{Player, WorldKey, floats, read};
@@ -375,6 +376,14 @@ impl<'t> RuleReader<'t> {
             reader.set_cursor((cursor + used) as *mut u8);
             Some(value)
         }
+    }
+    /// What `parse` reads next of the reader's stream (none: the cursor stays).
+    pub fn parse<R>(&self, parse: impl FnOnce(&mut Reader<'_>) -> Option<R>) -> Option<R> {
+        self.take(|bytes| {
+            let mut rest = Reader::new(bytes);
+            let value = parse(&mut rest)?;
+            Some((value, bytes.len() - rest.remaining().len()))
+        })
     }
 }
 

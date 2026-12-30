@@ -6,9 +6,10 @@ the build writes int3 over it (patch_026g.py). gone_026g.tsv lists it.
 
 What is gone is found from the original's code alone. A function in REGIONS lives when code that lives calls it, jumps to
 it or names it, or when a table it is in is named by code that lives; code outside of the regions lives, what our own code
-calls or names does (engine_026g.tsv, fields_026g.tsv), and what stands under a hook with `replaces = true` does not. Two things a program cannot see are said here: whose methods nobody calls by
-their table any more (NOT_CALLED), and which few of those somebody does (CALLED). Addresses are taken from the exe's own
-relocations, calls from the instructions, so nothing is guessed from bytes that look alike.
+calls or names does (engine_026g.tsv, fields_026g.tsv), and what stands under a hook with `replaces = true` does not. Two
+things a program cannot see are said here: whose methods nobody calls by their table any more (NOT_CALLED), and which few of
+those somebody does (CALLED). Addresses are taken from the exe's own relocations, calls from the instructions, so nothing is
+guessed from bytes that look alike.
 
 Needs ndisasm (the dev shell)."""
 import argparse
@@ -30,9 +31,9 @@ TABLE = HERE / "gone_026g.tsv"
 FIELDS = ("from", "to", "functions", "what")
 IMAGE_BASE = 0x10000
 
-#: where this looks: the game's physics layer and Bullet 2.79, and the destructors of Bullet's own static objects, which
-#: Bullet's functions register at their first call
-REGIONS = ((0x70000, 0xDDD60), (0x868610, 0x86861B), (0x868E10, 0x868E1B), (0x868E20, 0x868E2A))
+#: where this looks: the game's physics layer and Bullet 2.79, the animation (vostok::animation), and the destructors of
+#: Bullet's own static objects, which Bullet's functions register at their first call
+REGIONS = ((0x70000, 0xDDD60), (0x38DCF0, 0x3B8000), (0x868610, 0x86861B), (0x868E10, 0x868E1B), (0x868E20, 0x868E2A))
 
 #: the method tables of what Bullet made: the game's code still names some as it makes a ball or a body, and calls none of
 #: their methods but the CALLED ones and those a hook replaces
@@ -41,9 +42,21 @@ NOT_CALLED = {
     0x9E4A84: "btBvhTriangleMeshShape", 0x9E401C: "btConvexInternalShape", 0x9E40B8: "btRigidBody",
     0x9E4108: "btCollisionObject", 0x9E4124: "btCollisionObject's static one",
 }
+#: and the few methods of a table that nobody calls though its others are: a target of a scene, which ends with it, is only
+#: asked what it plays (animation_scene.rs)
+PARTLY_CALLED = {0xA24FFC: (0,)}
 CALLED = {
     0x74280: "btSphereShape::getMargin", 0x74190: "btConvexInternalShape::getMargin",
     0x72E90: "btCollisionObject::setCollisionShape, of a sensor that is made (0x357B0B)",
+}
+#: the tables of what our own code makes and gives to the game, which calls their methods: the targets of a scene
+HANDED = {"scene_target"}
+
+#: what the game's own gets to no more, and a check still calls for itself: the playback's check makes each of its trees with
+#: the last two, which the game makes in the change of target
+PROVED_ALONE = {
+    0x3A19F0: "animation playback on a tree without a player", 0x3A1BF0: "forget an object in a tree",
+    0x39EC60: "a tree is made of its nodes", 0x3A1BA0: "a tree's events are put in order",
 }
 
 
@@ -108,9 +121,11 @@ class Reach:
                 if (to := re.fullmatch(r"(?:call|j\w+|loop\w*)(?: (?:near|short|dword))* 0x([0-9a-f]+)", what))]
         near = [(at, target) for at, target in near if in_regions(target)]
         asked = {t for _, t in near + far} | {v for _, v in named} | {n for n in self.names if in_regions(n)}
+        inside = {va for low, high in self.replaced if high for va in range(low // 16 * 16 + 16, high, 16)}
         self.functions = sorted({low for low, _ in REGIONS} | {
             va for (_, before), (va, what) in zip(self.instructions, self.instructions[1:])
-            if va % 16 == 0 and what != "int3" and (before == "int3" or va in asked and re.match(r"ret|jmp", before))})
+            if va % 16 == 0 and what != "int3" and va not in inside
+            and (before == "int3" or va in asked and re.match(r"ret|jmp", before))})
         starts = set(self.functions)
         branches = near + [(at, target) for at, target in far if target in starts and self._real(at)]
         self.references = defaultdict(list)
@@ -122,6 +137,8 @@ class Reach:
             if value is not None and self.image.in_text(at) and not self.image.in_text(value):
                 self.mentions[value].append(at)
         self.relocated = set(self.image.relocated)
+        #: the tables our own code hands on: of functors, and of the targets of a scene
+        self.handed = {va for name, va in constants() if name.endswith("functor") or name in HANDED}
         self.live = self._reach()
 
     def _decoded(self, start, end):
@@ -169,10 +186,10 @@ class Reach:
                     return True
                 continue
             table = self._table(at)
-            if table in NOT_CALLED:
+            if table in NOT_CALLED or at - table in PARTLY_CALLED.get(table, ()):
                 continue
             # a table nobody names may be reached by a way this cannot see
-            if table not in self.mentions or any(map(self.runs, self.mentions[table])):
+            if table in self.handed or table not in self.mentions or any(map(self.runs, self.mentions[table])):
                 return True
         return False
 
@@ -185,6 +202,12 @@ class Reach:
             self.live |= found
             grew = bool(found)
         return self.live
+
+    def idle(self):
+        """The replaced functions nobody gets to: their hooks can go too."""
+        asked = {*CALLED, *PROVED_ALONE, *ours()}
+        return [low for low, _ in self.replaced
+                if in_regions(low) and self.owner(low) == low and low not in asked and not self._is_reached(low)]
 
     def gone(self):
         """[(from, to, how many functions, their known names)]: the runs of code nobody gets to."""
@@ -208,12 +231,15 @@ def in_regions(va):
 
 def ours():
     """The game's functions our own code calls or hands on by their address."""
-    named = {function["va"] for function in engine.every_function()}
-    with open(HERE / "fields_026g.tsv", newline="") as f:
-        named |= {int(row["offset"], 16) for row in csv.DictReader((line for line in f if not line.startswith("#")),
-                                                                   delimiter="\t", quoting=csv.QUOTE_NONE)
-                  if row["kind"].endswith("::image")}
+    named = {function["va"] for function in engine.every_function()} | {va for _, va in constants()}
     return {va for va in named if va and in_regions(va)}
+
+
+def constants():
+    """[(name, address)] of what fields_026g.tsv names."""
+    with open(HERE / "fields_026g.tsv", newline="") as f:
+        rows = csv.DictReader((line for line in f if not line.startswith("#")), delimiter="\t", quoting=csv.QUOTE_NONE)
+        return [(row["field"], int(row["offset"], 16)) for row in rows if row["kind"].endswith("::image")]
 
 
 def known_names():
@@ -256,9 +282,12 @@ def main():
     now, before = {(low, high) for low, high, *_ in gone}, set(listed())
     for low, high in sorted(now ^ before):
         print(f"  {low:#x} to {high:#x}: {'gone and not listed' if (low, high) in now else 'listed and not gone'}")
+    idle = reach.idle()
+    for va in idle:
+        print(f"  {va:#x}: nothing gets to this hook any more ({reach.names.get(va, 'no name')})")
     size = sum(high - low for low, high in now)
     print(f"{size} bytes of the game's {reach.image.text_size} bytes of code are gone ({size / reach.image.text_size:.1%})")
-    sys.exit(now != before)
+    sys.exit(now != before or bool(idle))
 
 
 if __name__ == "__main__":

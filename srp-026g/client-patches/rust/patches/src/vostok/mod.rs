@@ -227,11 +227,12 @@ mod generated {
     use super::artefact_hunt::{HudState, HuntCook, HuntRule, RuleCore, RuleEvent, RuleQuery, RuleReader, RuleWriter, TickRule};
     #[allow(unused_imports)]
     use super::catch_battery::{CtbCook, CtbRule, CtbTickRule};
-    use super::attachments::FingerCorrector;
     #[allow(unused_imports)]
     use super::models_tree::{OctTree, TreeCallback, TreeCuboid, TreeObject, TreeResults, TreeTransform};
     #[allow(unused_imports)]
     use super::model_sort::ModelList;
+    #[allow(unused_imports)]
+    use super::lexemes::channels::ListenedPlayer;
     #[allow(unused_imports)]
     use super::closest_points::{DetectorInput, DetectorResult, PairDetector};
     #[allow(unused_imports)]
@@ -293,6 +294,16 @@ pub use project::{RenderVisual, ObjectLight, ObjectAmbientLight, ObjectParticleV
 pub mod history;
 pub mod drug;
 pub mod breath;
+pub mod pose;
+pub mod saving;
+pub mod ik;
+pub mod lexemes;
+pub mod animation_resources;
+pub mod animation_scene;
+pub mod tracks;
+pub mod lexeme_world;
+pub mod lexeme_build;
+pub mod clip_intervals;
 pub mod protection;
 pub mod duplet;
 mod artefact;

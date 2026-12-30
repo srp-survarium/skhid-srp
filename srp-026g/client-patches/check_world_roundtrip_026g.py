@@ -107,6 +107,10 @@ RUN = {
 # trip. These either have their own native fixtures (including the controller inside a player),
 # belong to a section this driver does not reach, or own no world bytes.
 OWN_CHECKS = {
+    **{(start, end - start): "a player's tree in a world (patch 568), the function whole: check_lexeme_world_026g.py calls it in "
+                              "both exes and compares what it writes, what it reads and what it leaves in the game."
+       for start, end in ((0x395A90, 0x395AEB), (0x395AF0, 0x395B4F), (0x395B50, 0x395C99), (0x395CA0, 0x395CF6),
+                          (0x395D00, 0x395D6E))},
     (0x741B0, 0x53): "btConvexInternalShape::serialize belongs to Bullet's shape format, outside the game's "
                      "world records. check_gone_026g.py checks its removal and the absence of live calls.",
     (0x7F7F0, 0x7FB0A - 0x7F7F0): "walker.save: check_world_things_026g.py compares the 67 bytes and write "

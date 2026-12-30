@@ -24,6 +24,10 @@
 //! at all zero differ too on the Ryzen.
 
 use core::f64::consts::{FRAC_2_PI, FRAC_PI_2, FRAC_PI_4, PI};
+use core::ops::{Add, Mul, Sub};
+use core::simd::cmp::SimdPartialOrd;
+use core::simd::num::{SimdFloat, SimdUint};
+use core::simd::{Select, f32x4, f64x4, i64x4, u64x4};
 
 /// pi/2's first 33 bits, and the rest (fdlibm's pio2_1, pio2_1t): k * the
 /// first is exact for |k| < 2^20, and x - it is exact for a float x.
@@ -71,17 +75,45 @@ const LOW: u64 = (1 << 29) - 1;
 const MID: i64 = 1 << 28;
 const MARGIN: i64 = 1 << 18;
 
-fn kernel_sin(r: f64) -> f64 {
-    let z = r * r;
-    let v = z * r;
-    let p = S2 + z * (S3 + z * (S4 + z * (S5 + z * S6)));
-    r + v * (S1 + z * p)
+/// A number a kernel is worked out in: one, or four side by side with the same bits each.
+trait Real: Copy + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> {
+    fn of(constant: f64) -> Self;
+    /// This number's size with another's sign.
+    fn signed_as(self, other: Self) -> Self;
 }
 
-fn kernel_cos(r: f64) -> f64 {
+impl Real for f64 {
+    fn of(constant: f64) -> Self {
+        constant
+    }
+
+    fn signed_as(self, other: Self) -> Self {
+        self.copysign(other)
+    }
+}
+
+impl Real for f64x4 {
+    fn of(constant: f64) -> Self {
+        f64x4::splat(constant)
+    }
+
+    fn signed_as(self, other: Self) -> Self {
+        self.copysign(other)
+    }
+}
+
+/// Up to a quarter of pi, where a sine has its angle's sign: for a nought too, as `fsin` has it, which the sum would lose.
+fn kernel_sin<R: Real>(r: R) -> R {
     let z = r * r;
-    let p = z * (C1 + z * (C2 + z * (C3 + z * (C4 + z * (C5 + z * C6)))));
-    1.0 - (0.5 * z - z * p)
+    let v = z * r;
+    let p = R::of(S2) + z * (R::of(S3) + z * (R::of(S4) + z * (R::of(S5) + z * R::of(S6))));
+    (r + v * (R::of(S1) + z * p)).signed_as(r)
+}
+
+fn kernel_cos<R: Real>(r: R) -> R {
+    let z = r * r;
+    let p = z * (R::of(C1) + z * (R::of(C2) + z * (R::of(C3) + z * (R::of(C4) + z * (R::of(C5) + z * R::of(C6))))));
+    R::of(1.0) - (R::of(0.5) * z - z * p)
 }
 
 /// Vertical focal length of a perspective projection with half-angle in
@@ -128,10 +160,8 @@ fn wave(x: f32, wave: Wave) -> Option<f32> {
     settled(wave_double(x, wave, NEAR_ZERO)?)
 }
 
-/// The wave of `x` (|x| <= 64) as a double within 2^-50 of the true value,
-/// unless a reduced result is under `near_zero` (where the x87's 66-bit pi
-/// leaves it less sure than that, relatively).
-fn wave_double(x: f32, wave: Wave, near_zero: f64) -> Option<f64> {
+/// The quarters of a turn taken off `x`, and its wave.
+fn turned(x: f32, wave: Wave) -> (i32, f64) {
     let xd = f64::from(x);
     let kd = (xd * FRAC_2_PI + ROUND) - ROUND;
     let r = (xd - kd * PIO2_1) - kd * PIO2_1T;
@@ -146,7 +176,15 @@ fn wave_double(x: f32, wave: Wave, near_zero: f64) -> Option<f64> {
         2 => -kernel_sin(r),
         _ => -kernel_cos(r),
     };
-    if k != 0 && y.abs() < near_zero {
+    (k, y)
+}
+
+/// The wave of `x` (|x| <= 64) as a double within 2^-50 of the true value,
+/// unless a reduced result is under `near_zero` (where the x87's 66-bit pi
+/// leaves it less sure than that, relatively).
+fn wave_double(x: f32, wave: Wave, near_zero: f64) -> Option<f64> {
+    let (quarters, y) = turned(x, wave);
+    if quarters != 0 && y.abs() < near_zero {
         return None;
     }
     Some(y)
@@ -233,6 +271,149 @@ pub fn atan2(y: f32, x: f32) -> Option<f32> {
     settled(angle)
 }
 
+/// The sine of any angle up to a million, for a rule of ours: an answer always, which the caller rounds once. As
+/// [`angle`]'s it is the executable's own float but for about one input in a million.
+pub fn sine(x: f32) -> f64 {
+    turned(x, Wave::Sine).1
+}
+
+/// The cosine, as [`sine`].
+pub fn cosine(x: f32) -> f64 {
+    turned(x, Wave::Cosine).1
+}
+
+/// The sine and the cosine of one angle, each as [`sine`]'s and [`cosine`]'s.
+pub fn sine_cosine(x: f32) -> (f64, f64) {
+    let xd = f64::from(x);
+    let kd = (xd * FRAC_2_PI + ROUND) - ROUND;
+    let r = (xd - kd * PIO2_1) - kd * PIO2_1T;
+    let (sine, cosine) = (kernel_sin(r), kernel_cos(r));
+    match kd as i32 & 3 {
+        0 => (sine, cosine),
+        1 => (cosine, -sine),
+        2 => (-sine, -cosine),
+        _ => (-cosine, sine),
+    }
+}
+
+/// The sines and the cosines of four angles, each with [`sine_cosine`]'s bits.
+pub fn sine_cosine_four(x: f32x4) -> (f64x4, f64x4) {
+    // past this a quarter's number is not in the last bits of its sum, and no angle is asked for so
+    if !x.abs().simd_le(f32x4::splat(1.0e9)).all() {
+        let (mut sines, mut cosines) = (f64x4::splat(0.0), f64x4::splat(0.0));
+        for lane in 0..f32x4::LEN {
+            (sines[lane], cosines[lane]) = sine_cosine(x[lane]);
+        }
+        return (sines, cosines);
+    }
+    let of = f64x4::splat;
+    let xd: f64x4 = x.cast();
+    let sum = xd * of(FRAC_2_PI) + of(ROUND);
+    let kd = sum - of(ROUND);
+    let r = (xd - kd * of(PIO2_1)) - kd * of(PIO2_1T);
+    let (sine, cosine) = (kernel_sin(r), kernel_cos(r));
+    let quarters = sum.to_bits();
+    let odd = (quarters << u64x4::splat(63)).cast::<i64>().simd_lt(i64x4::splat(0));
+    let signed = |wave: f64x4, quarters: u64x4| {
+        f64x4::from_bits(wave.to_bits() ^ (quarters << u64x4::splat(62)) & u64x4::splat(1 << 63))
+    };
+    let (sine, cosine) = (odd.select(cosine, sine), odd.select(sine, cosine));
+    (signed(sine, quarters), signed(cosine, quarters + u64x4::splat(1)))
+}
+
+/// The angle of the point (`x`, `y`), y above 0: `fpatan`'s but for its last places, always.
+pub fn arctangent(y: f32, x: f32) -> f64 {
+    arctangents(y, x).0
+}
+
+/// The angles of the points (`x`, `y`) and (-`x`, `y`), which are of one quotient, each [`arctangent`]'s.
+pub fn arctangents(y: f32, x: f32) -> (f64, f64) {
+    let (yd, xd) = (f64::from(y), f64::from(x));
+    let beyond = |angle: f64| (PI - angle) + PI_LO;
+    if x > 0.0 {
+        let angle = atan_positive(yd / xd);
+        (angle, beyond(angle))
+    } else if x < 0.0 {
+        let angle = atan_positive(yd / -xd);
+        (beyond(angle), angle)
+    } else {
+        (FRAC_PI_2, FRAC_PI_2)
+    }
+}
+
+/// `base` to the power of `exponent`, for a caller that rounds it to a float once (the executable's C library's `pow`).
+/// A number below 0 has only whole powers.
+pub fn power(base: f32, exponent: f32) -> f64 {
+    if exponent == 0.0 {
+        return 1.0;
+    }
+    if base == 0.0 {
+        return if exponent > 0.0 { 0.0 } else { f64::INFINITY };
+    }
+    let raised = |of: f32| exp(f64::from(exponent) * ln(f64::from(of)));
+    if base > 0.0 {
+        return raised(base);
+    }
+    // every float this large is a whole even number
+    const EVEN: f32 = 16_777_216.0;
+    if exponent.abs() >= EVEN {
+        return raised(-base);
+    }
+    let whole = exponent as i32;
+    match (whole as f32 == exponent, whole & 1) {
+        (true, 0) => raised(-base),
+        (true, _) => -raised(-base),
+        (false, _) => f64::NAN,
+    }
+}
+
+/// e to the power of `x`, within a unit of a double's last place where a float can hold it (fdlibm's `e_exp`); past a
+/// float's range nought or infinity.
+pub fn exp(x: f64) -> f64 {
+    const P: [f64; 5] = [
+        1.666_666_666_666_660_2e-1, -2.777_777_777_701_559_3e-3, 6.613_756_321_437_934e-5, -1.653_390_220_546_525_2e-6,
+        4.138_136_797_057_238_5e-8,
+    ];
+    if x > 100.0 {
+        return f64::INFINITY;
+    }
+    if x < -110.0 {
+        return 0.0;
+    }
+    let k = (x * core::f64::consts::LOG2_E + ROUND) - ROUND;
+    let (hi, lo) = (x - k * LN2_HI, k * LN2_LO);
+    let r = hi - lo;
+    let t = r * r;
+    let c = r - t * (P[0] + t * (P[1] + t * (P[2] + t * (P[3] + t * P[4]))));
+    let y = 1.0 - ((lo - (r * c) / (2.0 - c)) - hi);
+    // 2 to the power of k
+    y * f64::from_bits(((0x3FF + k as i32) as u64) << 52)
+}
+
+/// ln 2's first 33 bits, and the rest (fdlibm).
+const LN2_HI: f64 = 6.931_471_803_691_238e-1;
+const LN2_LO: f64 = 1.908_214_929_270_587_7e-10;
+
+/// The natural logarithm of a normal number above 0, within a unit of a double's last place (fdlibm's `e_log`).
+pub fn ln(x: f64) -> f64 {
+    const LG: [f64; 7] = [
+        6.666_666_666_666_735e-1, 3.999_999_999_940_942e-1, 2.857_142_874_366_239e-1, 2.222_219_843_214_978_4e-1,
+        1.818_357_216_161_805e-1, 1.531_383_769_920_937_3e-1, 1.479_819_860_511_658_6e-1,
+    ];
+    // x = 2^k * m, m from the root of a half to the root of two
+    let high = (x.to_bits() >> 32) as u32 + (0x3FF0_0000 - 0x3FE6_A09E);
+    let k = f64::from((high >> 20) as i32 - 0x3FF);
+    let high = (high & 0x000F_FFFF) + 0x3FE6_A09E;
+    let f = f64::from_bits(u64::from(high) << 32 | x.to_bits() & 0xFFFF_FFFF) - 1.0;
+    let half = 0.5 * f * f;
+    let s = f / (2.0 + f);
+    let z = s * s;
+    let w = z * z;
+    let odd = w * (LG[1] + w * (LG[3] + w * LG[5]));
+    let even = z * (LG[0] + w * (LG[2] + w * (LG[4] + w * LG[6])));
+    s * (half + (odd + even)) + k * LN2_LO - half + f + k * LN2_HI
+}
+
 /// The functions of small angles, as doubles within a few units of their last place, for every input they name: the
 /// caller rounds once. The executable's own (`fsin`, `fcos`, its C library's `acos`) round to the same float unless
 /// the true value is within 2^-20 of a float's step of a midpoint, about one input in a million.
@@ -258,6 +439,67 @@ pub mod angle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_rule_asks_is_within_a_few_last_places() {
+        let near = |ours: f64, theirs: f64| (ours - theirs).abs() <= theirs.abs().max(1.0) * 1.0e-15;
+        for i in 1..200_000 {
+            let x = i as f32 * 0.013;
+            assert!(near(sine(x), f64::from(x).sin()) && near(cosine(-x), f64::from(x).cos()), "{x}");
+            let x = f64::from(i) * 5.0e-6;
+            assert!(near(ln(x), x.ln()) && near(ln(x * 700.0), (x * 700.0).ln()), "{x}");
+        }
+        assert_eq!(ln(1.0), 0.0);
+    }
+
+    #[test]
+    fn a_nought_keeps_its_sign_in_a_sine() {
+        for nought in [0.0_f32, -0.0] {
+            let four = sine_cosine_four(f32x4::splat(nought)).0;
+            for sine in [sine(nought), sine_cosine(nought).0, four[0], four[3]] {
+                assert_eq!((sine as f32).to_bits(), x87(nought, 0).to_bits());
+            }
+        }
+    }
+
+    #[test]
+    fn four_waves_have_the_bits_of_one() {
+        let bits = |(sine, cosine): (f64, f64)| (sine.to_bits(), cosine.to_bits());
+        let mut seed = 1_u32;
+        for round in 0..400_000 {
+            let x = f32x4::from_array(core::array::from_fn(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                // any float at all now and then, else angles
+                if round % 4 == 0 { f32::from_bits(seed) } else { (seed as i32 >> 8) as f32 * 1.0e-6 }
+            }));
+            let (sines, cosines) = sine_cosine_four(x);
+            for lane in 0..4 {
+                let one = sine_cosine(x[lane]);
+                assert!(bits((sines[lane], cosines[lane])) == bits(one) || one.0.is_nan() && sines[lane].is_nan(), "{}", x[lane]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_wave_an_arctangent_and_a_power_are_true() {
+        let near = |ours: f64, theirs: f64| (ours - theirs).abs() <= theirs.abs() * 4.0e-15;
+        for i in 1..200_000 {
+            let x = (i as f32 - 100_000.0) * 0.000_37;
+            assert_eq!(sine_cosine(x), (sine(x), cosine(x)), "{x}");
+            let y = i as f32 * 0.000_01;
+            assert!(near(arctangent(y, x), f64::from(y).atan2(f64::from(x))), "{y} {x}");
+            assert_eq!(arctangents(y, x), (arctangent(y, x), arctangent(y, -x)), "{y} {x}");
+            let base = i as f32 * 0.000_1;
+            for exponent in [0.3_f32, 1.0, -0.7, 2.0, 1.0e-3] {
+                assert!(near(power(base, exponent), f64::from(base).powf(f64::from(exponent))), "{base} {exponent}");
+            }
+            assert_eq!(power(base, 1.0) as f32, base);
+        }
+        assert_eq!(arctangent(1.0, 0.0), FRAC_PI_2);
+        assert_eq!((power(-2.0, 3.0) as f32, power(-2.0, 2.0) as f32), (-8.0, 4.0));
+        assert!(power(-2.0, 0.5).is_nan());
+        assert_eq!((power(0.0, 0.0), power(0.0, 1.0), power(0.0, -1.0)), (1.0, 0.0, f64::INFINITY));
+    }
     use core::arch::asm;
     use std::vec::Vec;
 
