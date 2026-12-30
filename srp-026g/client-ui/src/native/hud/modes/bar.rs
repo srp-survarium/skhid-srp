@@ -26,7 +26,7 @@ use ui_model::Reply;
 /// that no mode shows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum ArtFrame {
-    Unused = 1,
+    Unused = 0,
     Slots = 2,
     Teams = 4,
 }
@@ -193,6 +193,9 @@ impl MatchBar {
         // Both now, so that what the art lacks is found when the HUD opens.
         SlotsPicture::new(scene, art)?;
         TeamsPicture::new(scene, art)?;
+        // The frame hangs the slot by this one's width. It keeps that place
+        // until the points are told, which can be long: the game does not
+        // repeat those it told last, not even to another match's HUD.
         scene.stop_at(art, ArtFrame::Unused as usize)?;
         scene.show(art, false)?;
         Ok(Self {

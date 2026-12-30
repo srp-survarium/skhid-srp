@@ -227,6 +227,24 @@ fn a_team_without_tickets_shows_its_heads() {
 }
 
 #[test]
+fn points_the_game_has_not_told_are_not_made_up() {
+    for (game_type, own_call) in [(4, None), (5, Some(("research_update", &RESEARCH[..])))] {
+        let mut game = Game::new();
+        game.start(game_type);
+        if let Some((path, values)) = own_call {
+            game.tell(path, values);
+        }
+        assert_eq!(game.bar(), Bar::Time, "{game_type}");
+        game.tell("set_game_progress", &[87., 90.]);
+        assert!(matches!(game.bar(), Bar::Teams { .. }), "{game_type}");
+    }
+    // Shown, the bar stays where it hangs.
+    let mut game = Game::new();
+    game.tell("set_game_type", &[4.]);
+    assert_eq!(game.say("show_game_info", true), draw(&[Part::Bar]));
+}
+
+#[test]
 fn the_hud_hangs_anew_at_each_word_on_the_points() {
     let mut game = Game::new();
     game.start(4);
@@ -325,6 +343,10 @@ fn a_solo_mode_has_the_time_alone_and_one_ranking() {
         game.start(game_type);
         let solo = matches!(game_type, 8 | 19 | 20);
         assert_eq!(game.modes.mode().unwrap().solo(), solo, "{game_type}");
+        if game_type == 13 {
+            // Its points come with its own call.
+            continue;
+        }
         let changed = game.tell("set_game_progress", &[3., 1.]);
         let drawn = changed.contains(&Effect::Draw(Part::Bar));
         assert_eq!(drawn, !solo, "{game_type}");

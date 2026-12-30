@@ -77,9 +77,15 @@ runs, else `show_pregame(false)` and `set_match_time`. Then in both cases
 `PREGAME_PROGRESS` in `patch_026g.py` does not). All but `set_match_time` and
 `research_update` are sent only when the value differs from the last one this
 process sent, a value kept in statics (0xACFC1C to 0xACFC30, 0x2260AAD,
-0x2261880) that nothing else reads or writes. So a new match may not repeat
-them, and `root.reset` must leave the screen right without them. The points
-and the heads therefore outlive the match in the modes' state.
+0x2261880) that nothing else reads or writes, while each match has a new movie
+(hud-core, `root.reset`). So a match that begins with the points told last does
+not get them: one joined again with its score unchanged, or a Team Deathmatch
+after one left before its first death, on the same side. Until they change the
+movie shows no gauges and no numbers, and the bar, with the time, hangs 70 px
+right of the middle, 14 px left of it after the HUD's next layout (the first
+statics are 888, 888 and 255, so the first match always gets them). The screen
+does the same: it knows no more. Within one movie, over a late join's second
+`root.reset`, the points and the heads stand in the modes' state.
 
 One case the movie gets wrong, and the screen with it for now: a player who
 leaves a match in its countdown and enters another one in its countdown is
@@ -531,10 +537,11 @@ rounded outward by reading, not measured in a picture.
    alone while a mode holds the interface, planned for HM7. The countdown and
    the respawn line under a row are HM3's: until then they do not show in types
    5, 13 and 19.
-   Proof (`tests/hud_bar.rs`): four sessions at 1920 x 1080, with another size
+   Proof (`tests/hud_bar.rs`): six sessions at 1920 x 1080, with another size
    and back in two of them: every mode, each way from one picture to the other,
    the countdown, points, heads, slots, the respawn line, the key, a held
-   interface with and without the Tab list. 253 frames equal the panels'
+   interface with and without the Tab list, a match joined again with a score
+   the game does not repeat. 270 frames equal the panels'
    byte for byte; in types 5, 13 and 19 over the upper 68 px and without the
    wave's place. Before the test was cut to that, every type through a whole
    match at three sizes and every pair of modes one after another were equal
@@ -651,6 +658,4 @@ its row to the engine plan's Differences:
 Not established:
 
 - how each part looks in the game itself: no picture was made or compared;
-- where the game's own player leaves the respawn line in a match after one with
-  the bar's other picture. The converted panels put it 97 px left of the middle:
-  the art moves the label on frame 5, and CLIK still knows its last width.
+- that a match has a new movie, in a running game: it is read in the code.
