@@ -4,7 +4,8 @@
 //! own test (`hud_rows.rs`).
 //!
 //! The scripts leave out what is another on purpose (the engine plan's
-//! Differences).
+//! Differences). The game makes a HUD for each match; one goes through
+//! several here.
 #![forbid(unsafe_code)]
 #[path = "support/compare.rs"]
 mod compare;
@@ -358,6 +359,32 @@ fn the_bar_over_a_row_is_the_movies() {
         |screen| vec![part(screen, -400., 800., 0., 200.)],
         modes_with_a_row,
     );
+}
+
+/// Joined again with the score it was left at. The game told that one last
+/// and does not repeat it to the new HUD: until it changes the time is
+/// alone, and in Team Deathmatch aside of the middle.
+fn rejoined(game_type: u32) -> Vec<Step> {
+    let mut game = Game::open();
+    game.told.points = Some([87, 90]);
+    let mut now = at_the_start(Clock::Play(500), 0, 5);
+    now.points = [87, 90];
+    game.start(game_type, &[false], now);
+    game.time(499);
+    // One refresh: the movie centres Research's bar at the units' call, which
+    // follows the points'.
+    game.now.points = [86, 90];
+    let refresh = game.refresh();
+    game.steps.push(AtOnce(refresh));
+    game.wait();
+    game.steps
+}
+
+#[test]
+fn a_score_the_game_does_not_repeat_shows_when_the_movie_shows_it() {
+    let region = |screen| vec![part(screen, -400., 800., 0., 68.)];
+    compare_script(region, || rejoined(4));
+    compare_script(region, || rejoined(5));
 }
 
 fn kits(name: &str) -> Step {

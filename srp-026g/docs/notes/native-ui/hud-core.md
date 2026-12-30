@@ -34,7 +34,7 @@ every 40 ms. Types are the sender's own: UInt, Int, Number, Bool, String.
 
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
-| `root.reset` | none | `initialize_match`, 0x234AE8. Patch 62 wraps this call | Every part back to a match's start. The movie lives on from match to match |
+| `root.reset` | none | `initialize_match`, 0x234AE8. Patch 62 wraps this call | Every part back to a match's start. The movie is new then: `game_world::load` asks for one each match (0x1F8F0E), its cook makes one anew for each question (0x1ED880, reuse 0), and `initialize_resources` puts it in (0x233F40, from 0x1F8970). A late join's install tells the reset again to the same one. Read in the code, not watched in a run |
 | `root.set_localization_data` | Object, key to String: the dictionary `hud_strings` | 0x2346E0, once when the hud's resources are ready; again after a key is rebound (patch 212) | All texts by key. A shown offer and the countdown are written again |
 | `root.itemDescriptor.setItemsDictionary` | Array of item rows | `fill_items_dictionary_impl`, 0x286410, from `initialize_match` | The kit panel's items. Used of a row: `dictId`, `name`, `category`, `icon_row`, `icon_column`, `is_stack`, `additional_slots` |
 | `root.set_game_stats` | UInt state 1..3, UInt fps, UInt ping, Bool, Bool, both always false | 0x23D070, each tick when a value changed | The line at the top left. The state is the icon's frame: 1 while the network client counted nothing in the last second (0x3521E0), 2 for one or two, 3 from three on. The flags were for a red number: the game never sets them (0x23D22F, 0x23D270) |

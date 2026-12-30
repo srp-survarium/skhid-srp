@@ -40,7 +40,8 @@ pub(super) struct Options {
 /// The calls about the whole interface.
 #[derive(Clone, PartialEq, Debug)]
 pub(super) enum Message {
-    /// A match starts. The HUD lives on from match to match.
+    /// A match starts, each in a HUD of its own. A late join tells it again
+    /// once the match's world came.
     NewMatch,
     Texts(Texts),
     /// The key that hides the interface.

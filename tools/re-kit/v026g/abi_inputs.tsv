@@ -9378,3 +9378,5 @@ va	name	location	role	basis
 0x0022a200	survarium::lobby_menu::lock_subsystems [descriptive]	ESI	lobby_menu	observed
 0x0022a270	survarium::lobby_menu::unlock_subsystems [descriptive]	ESI	lobby_menu	observed
 0x0022a2e0	survarium::lobby_menu::close_subsystems [descriptive]	ESI	lobby_menu	observed
+0x001ed880	survarium::flash_movie_cook::flash_movie_cook [descriptive]	the static 0x9262388	the cook of the movies' resource class 203h ([+8]); its reuse ([+0Ch], 0x9262394) is 0: a new movie for each query, never the one another query got (query_result::consider_with_name_registry 0x108A1B takes 1 alone)	observed
+0x00233f40	survarium::game_world_ui::initialize_resources	from 0x1F8970	the finish of game_world::load, which query_players starts each match (0x27B09E): the movies it queried replace the hud's ([ui+8], [ui+0Ch], [ui+10h], [ui+14h]), so each match has movies of its own while the last points told (0xACFC1C..0xACFC24) are the process's	observed

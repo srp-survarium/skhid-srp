@@ -102,7 +102,8 @@ pub(crate) enum Bar {
         own: Side,
         enemy: Side,
     },
-    /// Nothing: a mode without teams.
+    /// Nothing: a mode without teams, or one whose points the game has not
+    /// told yet.
     Time,
 }
 
@@ -198,9 +199,11 @@ pub(crate) struct Modes {
     mode: Option<Mode>,
     bar_shown: bool,
     /// The game tells the points and the heads only when they differ from
-    /// the last it told, in whatever match that was. So they outlive the
-    /// match, and what stood is right until it tells others.
-    points: Points,
+    /// the last it told, in whatever match that was, and each match has a
+    /// HUD of its own. So one that begins as the last one was left says
+    /// nothing of them until they change: no points are made up for it. A
+    /// late join's second reset leaves what was told.
+    points: Option<Points>,
     standing: Standing,
     times: Times,
     /// It stands over a reset, until the next match's word on it.
@@ -216,7 +219,7 @@ impl Modes {
         Self {
             mode: None,
             bar_shown: false,
-            points: Points::default(),
+            points: None,
             standing: Standing::default(),
             times: Times::default(),
             forced: Forced::Free,
@@ -262,7 +265,7 @@ impl Modes {
                 self.mode = Some(Mode::new(game_type));
                 // The mode begins at none, and its score is told every frame.
                 if game_type == GameType::FreezeTag {
-                    self.points = Points::default();
+                    self.points = Some(Points::default());
                 }
                 self.notice = self.notice.game_type(match game_type {
                     GameType::FreezeTag => Some(Subject::FreezeTag),
@@ -279,7 +282,7 @@ impl Modes {
                 };
                 *slots = count;
                 // All of them empty.
-                self.points = Points::default();
+                self.points = Some(Points::default());
                 vec![Effect::Draw(Part::Bar), Effect::LayOut]
             }
             Message::Tickets(goal) => {
@@ -291,12 +294,10 @@ impl Modes {
             }
             Message::ShowBar(shown) => {
                 let changed = std::mem::replace(&mut self.bar_shown, shown) != shown;
-                let mut effects = draw_if(changed, &[Part::Bar]);
-                effects.extend((changed && shown).then_some(Effect::LayOut));
-                effects
+                draw_if(changed, &[Part::Bar])
             }
             Message::Points(points) => {
-                let mut effects = self.count(|modes| modes.points = points);
+                let mut effects = self.count(|modes| modes.points = Some(points));
                 effects.push(Effect::LayOut);
                 effects
             }
@@ -377,7 +378,7 @@ impl Modes {
             Message::FreezeScore(score) => {
                 let before = self.bar();
                 self.freeze()?.play_to(score.wins);
-                self.points = score.points;
+                self.points = Some(score.points);
                 let changed = self.bar() != before;
                 let mut effects = draw_if(changed, &[Part::Bar]);
                 effects.extend(changed.then_some(Effect::LayOut));
@@ -484,26 +485,29 @@ impl Modes {
             own: Side::Points(points.own),
             enemy: Side::Points(points.enemy),
         };
+        let told = |bar: &dyn Fn(Points) -> Bar| self.points.map_or(Bar::Time, bar);
         Some(match mode {
             Mode::ProtectiveDevice { slots } | Mode::ChargingStations { slots } => Bar::Slots {
                 slots: *slots,
-                points: self.points,
+                points: self.points.unwrap_or_default(),
             },
             // A team without tickets left shows who of it still plays.
-            Mode::TeamDeathmatch { tickets } => {
+            Mode::TeamDeathmatch { tickets } => told(&|points| {
                 let side = |points, heads| match points {
                     0 => Side::Heads(heads),
                     points => Side::Points(points),
                 };
                 Bar::Teams {
                     goal: *tickets,
-                    own: side(self.points.own, self.standing.own),
-                    enemy: side(self.points.enemy, self.standing.enemy),
+                    own: side(points.own, self.standing.own),
+                    enemy: side(points.enemy, self.standing.enemy),
                 }
+            }),
+            Mode::Research(research) => {
+                told(&|points| teams(research.as_ref().map(Research::goal), points))
             }
-            Mode::Research(research) => teams(research.as_ref().map(Research::goal), self.points),
-            Mode::FreezeTag(freeze) => teams(freeze.wins(), self.points),
-            Mode::ArtifactHunt(None) => teams(None, self.points),
+            Mode::FreezeTag(freeze) => told(&|points| teams(freeze.wins(), points)),
+            Mode::ArtifactHunt(None) => Bar::Time,
             Mode::ArtifactHunt(Some(hunt)) => match hunt.standing() {
                 None => teams(Some(hunt.goal()), hunt.points()),
                 Some(standing) => Bar::Teams {
