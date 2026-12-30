@@ -4593,7 +4593,7 @@ st_srp_m02l_body_desc	Runko, akku ja jalkojen käyttölaitteet kuuluvat samaan p
 st_srp_m02l_body_name	Tukiranka "Pyhäinjäännös"
 st_srp_m02l_helmet_desc	Pään hihnasto riisutaan hengityssuojaimen mukana. Kun käytät myös saman sarjan tukirankaa, Mustan pörssin vihreän ensiapupakkauksen ja kipulääkkeen yhteisvaikutuksesta jäävät vain hidas sydämen syke ja kuvan heikko sykintä.
 st_srp_m02l_helmet_name	Kypärä "Pyhäinjäännös"
-st_srp_m04l_helmet_desc	Raidallinen kangas painaa hengityssuojaimen tiiviisti kasvoille. Pyhäinjäännös-tukirangan kanssa päähän ja kasvoihin osuvat iskut aiheuttavat 10 % vähemmän kipua. Suora vahinko pysyy ennallaan.
+st_srp_m04l_helmet_desc	Raidallinen kangas painaa hengityssuojaimen tiiviisti kasvoille. Pyhäinjäännös-tukirangan kanssa päähän ja kasvoihin osuvat iskut aiheuttavat 15 % vähemmän kipua. Suora vahinko pysyy ennallaan.
 st_srp_m04l_helmet_name	Kypärä "Huntu"
 st_srp_map_names_option	Nimet kartalla
 st_srp_matches_another_joining	Toinen pelaaja liittyy

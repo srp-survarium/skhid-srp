@@ -287,10 +287,10 @@ mod tests {
     #[test]
     fn swapping_the_two_helmets_keeps_their_set_lines_distinct() {
         let kind = SrpModifier::from_key("srp_head_pain_modifier").unwrap();
-        let line = SetLines::One(SetLine::new(kind, -0.10).unwrap());
-        assert_eq!(line.modifier(), 3308.0);
+        let line = SetLines::One(SetLine::new(kind, -0.15).unwrap());
+        assert_eq!(line.modifier(), 3298.0);
         let wrapped = SetLines::parse(line.modifier()).unwrap();
-        assert_eq!(wrapped.get(SrpModifier::HeadPain), -0.10);
+        assert_eq!(wrapped.get(SrpModifier::HeadPain), -0.15);
         assert_eq!(wrapped.get(SrpModifier::GreenMedkitStack), 0.0);
         assert_eq!(SetLines::parse(2817.0).unwrap().get(kind), 0.0);
         assert_eq!(SetLines::Empty.get(kind), 0.0);

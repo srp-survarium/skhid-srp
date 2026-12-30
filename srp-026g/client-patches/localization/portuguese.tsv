@@ -4593,7 +4593,7 @@ st_srp_m02l_body_desc	A armação, a bateria e os atuadores das pernas formam um
 st_srp_m02l_body_name	Exoesqueleto "Relicário"
 st_srp_m02l_helmet_desc	As tiras da cabeça saem junto com o respirador. Com o exoesqueleto "Relicário", enquanto o kit verde do Mercado Negro e o anestésico agem juntos, restam apenas batimentos lentos e uma leve pulsação na tela.
 st_srp_m02l_helmet_name	Capacete "Relicário"
-st_srp_m04l_helmet_desc	O tecido listrado mantém o respirador junto ao rosto. Com o exoesqueleto "Relicário", acertos na cabeça e no rosto causam 10% menos dor. O dano direto permanece igual.
+st_srp_m04l_helmet_desc	O tecido listrado mantém o respirador junto ao rosto. Com o exoesqueleto "Relicário", acertos na cabeça e no rosto causam 15% menos dor. O dano direto permanece igual.
 st_srp_m04l_helmet_name	Capacete "Véu"
 st_srp_map_names_option	Nomes no mapa
 st_srp_matches_another_joining	Outro jogador está entrando

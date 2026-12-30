@@ -4593,7 +4593,7 @@ st_srp_m02l_body_desc	The frame, battery and leg drives form one suit with the t
 st_srp_m02l_body_name	Monolith "Reliquary" exo
 st_srp_m02l_helmet_desc	The head harness and respirator come off together. With the Monolith "Reliquary" exoskeleton, overlapping relief from a green Black Market Medkit and a painkiller leaves only a slow heartbeat and a faint screen pulse.
 st_srp_m02l_helmet_name	Monolith "Reliquary" helmet
-st_srp_m04l_helmet_desc	A striped wrap holds the respirator close to the face. With the Reliquary exoskeleton, hits to the head and face cause 10% less pain. Direct damage stays the same.
+st_srp_m04l_helmet_desc	A striped wrap holds the respirator close to the face. With the Reliquary exoskeleton, hits to the head and face cause 15% less pain. Direct damage stays the same.
 st_srp_m04l_helmet_name	Monolith "Veil" helmet
 st_srp_map_names_option	Names on map
 st_srp_matches_another_joining	Another player is joining

@@ -4593,7 +4593,7 @@ st_srp_m02l_body_desc	Rahmen, Akku und Beinantriebe bilden mit Hose, Handschuhen
 st_srp_m02l_body_name	Exoskelett "Reliquiar"
 st_srp_m02l_helmet_desc	Kopfbänder und Atemmaske lassen sich zusammen abnehmen. Mit dem Exoskelett "Reliquiar" bleiben bei gleichzeitiger Wirkung des grünen Schwarzmarkt-Kits und eines Schmerzmittels nur ein langsamer Herzschlag und ein leichtes Pulsieren des Bildes.
 st_srp_m02l_helmet_name	Helm "Reliquiar"
-st_srp_m04l_helmet_desc	Das gestreifte Tuch drückt die Atemmaske ans Gesicht. Mit dem Exoskelett „Reliquiar“ verursachen Treffer an Kopf und Gesicht 10 % weniger Schmerz. Der direkte Schaden bleibt gleich.
+st_srp_m04l_helmet_desc	Das gestreifte Tuch drückt die Atemmaske ans Gesicht. Mit dem Exoskelett „Reliquiar“ verursachen Treffer an Kopf und Gesicht 15 % weniger Schmerz. Der direkte Schaden bleibt gleich.
 st_srp_m04l_helmet_name	Helm "Schleier"
 st_srp_map_names_option	Namen auf Karte
 st_srp_matches_another_joining	Ein anderer Spieler tritt gerade bei
