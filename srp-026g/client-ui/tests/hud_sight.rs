@@ -8,10 +8,10 @@ mod compare;
 mod support;
 
 use compare::{
-    From::Middle,
+    From::{Middle, Start},
     Region,
     Step::{self, Advance, Call, Resize},
-    hud_area,
+    around, hud_area,
 };
 use skhid_ui::{Callbacks, Movie, Stage, Value, Viewport};
 
@@ -543,8 +543,15 @@ fn deaths() -> Vec<Step> {
     steps
 }
 
+/// All but the match bar, which `hud_bar.rs` compares. The match here is
+/// told in part, and the movie hangs its bar by what comes with the rest.
+fn beside_the_bar(screen: (u32, u32)) -> Vec<Region> {
+    let bar = hud_area(screen, (Middle(-450.), 900.), (Start(0.), 160.));
+    around(screen, &[bar])
+}
+
 #[test]
 fn the_view_of_a_dead_player_closes_as_the_movies() {
-    let outcome = compared("deaths", whole, deaths);
+    let outcome = compared("deaths", beside_the_bar, deaths);
     assert!(outcome.drawn > 0 && outcome.planes > 0);
 }
