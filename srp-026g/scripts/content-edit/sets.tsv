@@ -318,6 +318,15 @@ duty02/pieces[3]	d02_gloves
 duty02/pieces[4]	d02_boots
 duty02/bonus[0]	1082
 duty02/bonus[1]	1152
+fr06/name	st_srp_set_fr06
+fr06/pieces[0]	fr06_raised
+fr06/pieces[1]	fr06_field
+fr06/pieces[2]	fr06_cape
+fr06/pieces[3]	fr06_trousers
+fr06/pieces[4]	fr06_hands
+fr06/pieces[5]	fr06_boots
+fr06/bonus[0]	1394
+fr06/bonus[1]	1414
 freedom/name	st_srp_set_freedom
 freedom/pieces[0]	freedom_exo_helmet
 freedom/pieces[1]	freedom_exo_suit

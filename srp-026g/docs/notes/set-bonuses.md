@@ -61,11 +61,16 @@ The other level 3 sets keep their rewards. The three skill rewards are in
 | Duty | exoskeleton helmet, suit, gloves, boots | sight sway -10 % (1211), movement while aiming +4 % (1372) |
 | Duty “Bastion” | hood, jacket, trousers, gloves, boots | aim time −6% (1082), weapon recoil −6% (1152) |
 | Freedom | exoskeleton helmet, suit, gloves, boots | movement +2 % (1113), dispersion off the hip -6 % (1072) |
+| Whisper of Freedom | hood, jacket, cape, trousers, gloves, boots | backpedal speed +12 % (1394), Quiet Steps +15 % (1414) |
 | Monolith “Reliquary” | helmet, suit | overdose protection when the green medkit and painkiller overlap (1500) |
 | Monolith “Veil” | wrapped helmet, Reliquary suit | 10% less pain from brain and face hits (1530) |
 | Pilgrim | helmet, vest, container, pants, gloves, boots | [artifact power](artefacts.md#pilgrim-set) +15% (1490) |
 | Heavy armour | helmet, mask, vest, backpack, pants, gloves, boots | item depth +1 (1170, `pocket_slot_size_modifier`), blast damage -15 % (1404, srp's own) |
 | Nomad | helmet, vest, pants, gloves, boots | quiet steps +10 % (1412, srp's own) |
+
+Whisper of Freedom uses the back slot for its cape. All six pieces together let the wearer
+back away 12 % faster and reduce the distance at which others hear their footsteps by 15 %.
+The [hood](visor-switch.md) counts once in either position. Covering the face changes no bonus.
 
 Heavy armour's blast damage and the Nomad's quiet steps are srp's own modifiers (the owner,
 2026-12-07): the Black Market heavy armoured pieces (`eq046_*_10`) take explosions better, the

@@ -4427,8 +4427,24 @@ st_srp_face_card	Twarz %1$s
 st_srp_faction_wars_description	Przynoś baterie do urządzenia swojej drużyny. Każda drużyna otrzymuje sprzęt jednej frakcji. Rozpoznawaj sojuszników po mundurach. Nie mają znaczników.
 st_srp_form_edge_helmet_5_closed	Zamknij przyłbicę
 st_srp_form_edge_helmet_5_closed_back	Otwórz przyłbicę
+st_srp_form_fr06_covered	Zasłoń twarz
+st_srp_form_fr06_covered_back	Odsłoń twarz
 st_srp_form_rpd_bipod	Zamontuj dwójnóg
 st_srp_form_rpd_bipod_back	Zdejmij dwójnóg
+st_srp_fr06_boots_desc	Szept Swobody. Elastyczne cholewki pozwalają szybciej poruszać się podczas celowania. W pełnym zestawie kroki słychać z mniejszej odległości.
+st_srp_fr06_boots_name	Buty „Szept”
+st_srp_fr06_cape_desc	Szept Swobody. Luźne pasy materiału zacierają zarys ramion. Peleryna zajmuje miejsce plecaka. Wszystkie sześć części zestawu pozwala ciszej stąpać i szybciej się wycofywać.
+st_srp_fr06_cape_name	Peleryna „Szept”
+st_srp_fr06_covered_desc	Szept Swobody. Chusta zakrywa maskę. Kliknij prawym przyciskiem myszy i wybierz „Odsłoń twarz”, by ją podwinąć. Statystyki pozostaną bez zmian.
+st_srp_fr06_covered_name	Kaptur „Szept” (twarz zasłonięta)
+st_srp_fr06_field_desc	Szept Swobody. Za ładownicami na piersi kryje się płyta pancerna. Rękawy i plecy mają lżejszy pancerz. Poły kurtki luźno opadają na uda.
+st_srp_fr06_field_name	Kurtka „Szept”
+st_srp_fr06_hands_desc	Szept Swobody. Cienki materiał po wewnętrznej stronie dłoni i dopasowane mankiety ułatwiają przeładowanie broni między strzałami.
+st_srp_fr06_hands_name	Rękawice „Szept”
+st_srp_fr06_raised_desc	Szept Swobody. Chusta jest podwinięta nad oczami. Kliknij prawym przyciskiem myszy i wybierz „Zasłoń twarz”, by ją opuścić. Obie wersje mają te same statystyki.
+st_srp_fr06_raised_name	Kaptur „Szept”
+st_srp_fr06_trousers_desc	Szept Swobody. Luźny krój ułatwia szybkie poruszanie się w kucki. W pełnym zestawie możesz wycofać się z pozycji strzeleckiej, trzymając cel na muszce.
+st_srp_fr06_trousers_name	Spodnie „Szept”
 st_srp_fullscreen_hint	Gra zajmuje cały ekran.\n+ Często równiejsze klatki i mniejsze opóźnienie sterowania\n- Alt+Tab do innych programów działa wolniej
 st_srp_graphics_preset_hint	Zmienia kilka ustawień grafiki naraz.\n+ Wyższa jakość poprawia oświetlenie i szczegółowość cieni.\n- Może obniżyć FPS. Tylko minimum zmniejsza szczegółowość w oddali.\nRozdzielczość, skala renderowania i wygładzanie pozostają bez zmian.
 st_srp_green_medkit_result	Bez obrażeń od przedawkowania
@@ -5028,6 +5044,7 @@ st_srp_set_duty	Powinność
 st_srp_set_duty02	Powinność "Bastion"
 st_srp_set_explorer	Odkrywca
 st_srp_set_firefighter	Strażak
+st_srp_set_fr06	Szept Swobody
 st_srp_set_freedom	Swoboda
 st_srp_set_heavy_armour	Ciężki pancerz
 st_srp_set_hunter	Myśliwy
