@@ -801,17 +801,19 @@ and every tick played again (#5145).
   manager's three words (time, chance, next id) are written to the native manager the same way, and a word the game changed
   there stops the game. What a shell names of the game is no state either: its shooter's player (the game's own lookup by
   place, each flight), a live gun of the bullet's config (the host notes one where a gun is met and forgets it where it is
-  destroyed, `sights.destroyed`), and the round's data in that gun's list now.
+  destroyed, `sights.destroyed`), and the data of a stack of the round's kind in that gun's list now.
 - **A thing by its config.** What a thing is made of is an id into the setup, given once, and its system reads the setup's
   rows by it: no walk of native objects in a pass. For a bullet (the owner, 2026-12-30): its row holds the ids of its gun
   and its round (`bullets::Config`), fixed at the shot, and it flies by `Setup::rounds` (the round's flight with its
   barrel's share, its damage and the least of it, what a wall's armour is divided by, its mass, its kind of hit). A gun of
   a match is one of a closed set, whoever holds it: a kit's own (place, kit, slot: a gun picked up is its first owner's
   still), a ladder's, a desk's (`weapon_pickup::Recipe`; `setup::GunIx::of` is that name as an id, the same in every game).
-  The slot's gun is named by the place's synced pickup record and its kit (`match_setup`), and a row is written where a gun
-  or a round of that name is first met: a ladder's and a desk's guns are not made when a match starts. The bytes name a
-  bullet's gun by place, slot and rank still, kept in the row for `encode` alone; a bullet read of them is bound once, by
-  the gun that slot holds at that load, as the original bound every bullet at every load. A blow's damage is the one
+  The slot's gun is named by the place's synced pickup record and its kit (`match_setup`). A round is named by its gun and
+  its ammunition's kind (the item's number in the dictionary), never by its rank in the gun's list: a gun in other hands
+  has its list in another order. A row is written where a gun or a round of that name is first met: a ladder's and a
+  desk's guns are not made when a match starts. The bytes name a bullet's gun and round by place, slot and rank still,
+  kept in the row for `encode` alone; a bullet read of them is bound once, by the gun that slot holds at that load and the
+  kind of the stack at that rank of its list, as the original bound every bullet at every load. A blow's damage is the one
   number that is no config: it goes through its shooter's kit's modifiers as they are when it is asked, as in the
   original.
 - **The steps for a part**, each a commit that compiles:
@@ -1500,7 +1502,7 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2h | A blast at a bone its victim's hit model has not, a bullet with no gun, more bullets than there is room for | The game stops with a report. The original reads or writes past the end | A world is checked before it is loaded; nothing in the game makes one | patches 495, 496 and 524 |
 | 2h | A stretch of a bullet's path longer than 2^24 ms, a number below 1e-38, the last bit of an arc cosine | May differ | A bullet lives seconds; the processor makes such numbers nothing | patch 495 |
 | 2h | More than 255 bullets at once | One way of ticking them, the original's for fewer | There is room for 192 | patch 496 |
-| 2h | A bullet in the air whose shooter's slot gets another gun or none (a pickup's swap, another kit) | It flies on by the gun and the round it was shot from: their rows of the match's setup, whose ids it holds since the shot. The original bound it anew at every load, to the gun the slot had then, and so does a game that reads the bullet of another game's world (a join, a resync, a replay's key frame), once: the bytes name a gun by place, slot and rank alone, as they were at the shot. A bullet read so whose slot holds no gun is over | Only a bullet that is in the air while its shooter's slot changes: it keeps its own flight, damage and piercing where the original gave it the new gun's from the next load on. Where it meets another game's read, that game's bullet is of the new gun and the two worlds differ in it until it lands (a resync can repeat for as long, a second or two); before the state was Rust's a load could leave such a bullet out, with the same result. What its hit reads of the round in the game's own records (how much it slows and tires, its icon) is the stack's that the gun's list has at that rank now | patch 496, the state in Rust; the owner, 2026-12-30 |
+| 2h | A bullet in the air whose shooter's slot gets another gun or none (a pickup's swap, another kit) | It flies on by the gun and the round it was shot from: their rows of the match's setup, whose ids it holds since the shot. The original bound it anew at every load, to the gun the slot had then, and so does a game that reads the bullet of another game's world (a join, a resync, a replay's key frame), once: the bytes name a gun by place, slot and rank alone, as they were at the shot. A bullet read so whose slot holds no gun is over | Only a bullet that is in the air while its shooter's slot changes: it keeps its own flight, damage and piercing where the original gave it the new gun's from the next load on. Where it meets another game's read, that game's bullet is of the new gun and the two worlds differ in it until it lands (a resync can repeat for as long, a second or two); before the state was Rust's a load could leave such a bullet out, with the same result. What its hit reads of the round in the game's own records (how much it slows and tires, its icon) is that of a stack of its kind in its gun's list now, and the gun's blow's when the list has none of the kind any more | patch 496, the state in Rust; the owner, 2026-12-30 |
 | 2h | A bullet's tracer over a load | The bullet keeps it. The original took every tracer away and made it again at every load | The picture only | patch 496, the state in Rust |
 | 2h | The names of the values in a dump of a state (`-debug_hash_mismatch`), and a state older than the ring's 21 rooms there (it keeps 128) | The bullets' values have no names; a load or a dump of a state whose room went to a newer one stops the game | A developer's switch | patch 496, the state in Rust |
 | 2i | A world that ends inside a thing, a search that ends on an empty container, a kit's number above 2 | The game stops with a report. The original reads what is not there | A world is checked before it is loaded; nothing in the game makes one | patches 501 to 504 and 526 |

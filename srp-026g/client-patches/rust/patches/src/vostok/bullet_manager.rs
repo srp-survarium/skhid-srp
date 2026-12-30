@@ -308,9 +308,9 @@ impl<'t> Bullets<'t> {
                 stance: raw::engine_weapon_stance(Some(gun)) as u8 as i8,
             };
             let (flies, player) = match_setup::shot(self.thread, manager, gun, ammo, &origin);
-            let (round, strike) = (flies.fired.round, flies.fired.strike);
+            let round = flies.fired.round;
             // the shot's own shooter and whom it does not hit, as the game hands them
-            let bound = Bound { owner: told.shooter(), ignored: told.ignored(), ..Bound::with(manager, player, gun, ammo, round, strike) };
+            let bound = Bound { owner: told.shooter(), ignored: told.ignored(), ..Bound::with(manager, player, gun, ammo, flies.fired) };
             // the gun's own answer at the shot: a blow's goes through its user's kit there
             let damage = raw::engine_weapon_damage(Some(gun), Some(ammo));
             let mut state = Bullet::shot(&round, damage, start, velocity, GameTime(read(told.now())));

@@ -9,7 +9,8 @@ use core::cell::Cell;
 use engine_math::{GameTime, Vec3};
 use game_core::bullet::{Barrel, Bullet, Falloff, Look, Mark, Met, Ricochet, Round, Side, Stretch, Surface, Wave};
 use match_state::bullets as rows;
-use match_state::setup::{Fired, Strike};
+use match_state::bounds::SLOTS;
+use match_state::setup::{Fires, RoundMake, Strike};
 
 use super::bullet::{BulletDecal, BulletRay};
 use super::bullet_manager::Bullets;
@@ -46,6 +47,7 @@ pub(super) struct Bound {
     /// Its round's material.
     pub(super) material: Option<raw::GameMaterial>,
     /// Its round as its gun fires it, and what a hit of it does: the setup's rows.
+    pub(super) fires: Fires,
     pub(super) round: Round,
     pub(super) strike: Strike,
 }
@@ -71,7 +73,8 @@ impl Bound {
                 Some(gun) => gun,
                 None => match_setup::live_gun(thread, manager, player, &whole.origin, config.gun)?,
             };
-            Some(Bound::with(manager, Some(player), gun, ammo_of(gun, fired.strike.fired, config.rank()), fired.round, fired.strike))
+            let ammo = ammo_of(gun, fired.fires, whole.origin.ammunition);
+            Some(Bound::with(manager, Some(player), gun, ammo, fired))
         }
     }
 
@@ -82,8 +85,7 @@ impl Bound {
         player: Option<raw::Player>,
         gun: raw::Weapon,
         ammo: raw::AmmoData,
-        round: Round,
-        strike: Strike,
+        fired: RoundMake,
     ) -> Bound {
         // SAFETY: the caller's.
         unsafe {
@@ -93,9 +95,10 @@ impl Bound {
                 player,
                 item: gun.inventory_item(),
                 ammo,
-                material: material(manager, strike.material),
-                round,
-                strike,
+                material: material(manager, fired.strike.material),
+                fires: fired.fires,
+                round: fired.round,
+                strike: fired.strike,
             }
         }
     }
@@ -103,9 +106,9 @@ impl Bound {
     /// The most its damage is, and the least it falls to: the setup's, a blow's through its shooter's kit as it is now
     /// (`weapon::damage` 0x2E1CF0, `weapon::min_damage` 0x2E1C80, which read the gun's user's).
     fn damage(&self, base: f32) -> f32 {
-        match self.strike.fired {
-            Fired::Shot => base,
-            Fired::Blow => {
+        match self.fires {
+            Fires::Round(_) => base,
+            Fires::Blow => {
                 let player = self.player.expect("bullet: a blow's shooter");
                 let modifiers = medical::kit_modifiers(player).expect("bullet: a blow's shooter's kit");
                 // SAFETY: a live player's kit's modifiers, which the game's own only reads.
@@ -115,17 +118,41 @@ impl Bound {
     }
 }
 
-/// The data of the round of `rank` in a live gun's list, for a bullet's shell: the gun's own blow's for a blow, and
-/// where the list has no stack at that rank any more (its user picked another gun into the slot since), as patch 495
-/// answers a rank past the list.
+/// The stack at a rank of a live gun's list, with its ammunition's kind: the item in the slot the list names there, in
+/// the inventory the gun is in (as `weapon_core::ammo_by_ordinal` 0x2E2750 finds it). None past the list, or with no
+/// stack in that slot.
 ///
 /// # Safety
 /// `gun` is alive.
-pub(super) unsafe fn ammo_of(gun: raw::Weapon, fired: Fired, rank: u8) -> raw::AmmoData {
-    // SAFETY: the caller's; the game's own answers a rank below the list's length, which is asked first.
+pub(super) unsafe fn stack_of(gun: raw::Weapon, rank: u8) -> Option<(u16, raw::AmmoData)> {
+    // SAFETY: the caller's; the list has `ammo_count` slots, each an inventory's slot's number.
     unsafe {
-        let listed = fired == Fired::Shot && rank < read(gun.ammo_count());
-        listed.then(|| raw::engine_ammo_by_ordinal(Some(gun), u32::from(rank))).flatten().unwrap_or(gun.blow())
+        if rank >= read(gun.ammo_count()) {
+            return None;
+        }
+        let slot = read(gun.ammo_slots()?.at(usize::from(rank)).slot()) as usize;
+        let item = gun.inventory_item().inventory().filter(|_| slot < SLOTS)?.slots().at(slot).item()?;
+        Some((read(item.entry()?.dict_id()), item.ammo_data()))
+    }
+}
+
+/// The data of what a live gun fires as `fires`, for a bullet's shell: the gun's own blow's, or that of a stack of the
+/// kind in its list now, the one at `rank` (where it was at the shot) before any other. With no such stack there any
+/// more (its user took another gun into the slot since, and its stacks with it), the blow's, as patch 495 answers a rank
+/// past the list.
+///
+/// # Safety
+/// `gun` is alive.
+pub(super) unsafe fn ammo_of(gun: raw::Weapon, fires: Fires, rank: u8) -> raw::AmmoData {
+    let Fires::Round(kind) = fires else {
+        // SAFETY: the caller's.
+        return unsafe { gun.blow() };
+    };
+    // SAFETY: the caller's.
+    unsafe {
+        let of_kind = |rank| stack_of(gun, rank).filter(|(stack, _)| *stack == kind);
+        let listed = of_kind(rank).or_else(|| (0..read(gun.ammo_count())).find_map(of_kind));
+        listed.map_or(gun.blow(), |(_, data)| data)
     }
 }
 

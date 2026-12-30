@@ -27,7 +27,7 @@
 
 use match_state::bullets::{Config, Origin};
 use match_state::id::{Place, WeaponSlot};
-use match_state::setup::{Fired, GunIx, RoundMake, Setup, Strike};
+use match_state::setup::{Fires, GunIx, RoundMake, Setup, Strike};
 use weapon_pickup::{KitGun, Recipe};
 
 use super::bullet_flight;
@@ -77,27 +77,26 @@ unsafe fn gun_in(manager: raw::BulletManager, thread: &Thread, place: Place, slo
     GunIx::of(crate::weapon_pickup::picked(thread, world, place, slot).or_else(own)?)
 }
 
-fn known(setup: &Setup, gun: GunIx, rank: u8) -> Option<Flies> {
-    let round = setup.round_of(gun, rank)?;
+fn known(setup: &Setup, gun: GunIx, fires: Fires) -> Option<Flies> {
+    let round = setup.round_of(gun, fires)?;
     Some(Flies { config: Config { round, gun, spare: 0 }, fired: setup.fired(round)? })
 }
 
-/// A round as this gun fires it, read of the two.
+/// What this gun fires as `fires`, whose data is `ammo`, read of the two.
 ///
 /// # Safety
 /// Both are alive.
-unsafe fn round(thread: &Thread, gun: raw::Weapon, ammo: raw::AmmoData) -> RoundMake {
+unsafe fn round(thread: &Thread, gun: raw::Weapon, ammo: raw::AmmoData, fires: Fires) -> RoundMake {
     // SAFETY: the caller's.
     unsafe {
-        let fired = if ammo == gun.blow() { Fired::Blow } else { Fired::Shot };
-        let (damage, least) = match fired {
+        let (damage, least) = match fires {
             // the game's own products, in its order (0x2E1D33, 0x2E1CD0)
-            Fired::Shot => (
+            Fires::Round(_) => (
                 raw::engine_weapon_damage(Some(gun), Some(ammo)),
                 raw::engine_weapon_least_damage(Some(gun), Some(ammo)),
             ),
             // what the game hands its user's kit (0x2E1CFA, 0x2E1C8A..0x2E1CB0)
-            Fired::Blow => (read(ammo.damage()), read(ammo.least()) * read(ammo.damage())),
+            Fires::Blow => (read(ammo.damage()), read(ammo.least()) * read(ammo.damage())),
         };
         let kind = game_core::hit::HitKind::at(read(ammo.damage_type())).expect("match setup: a round's kind of hit");
         let strike = Strike {
@@ -107,44 +106,42 @@ unsafe fn round(thread: &Thread, gun: raw::Weapon, ammo: raw::AmmoData) -> Round
             mass: read(ammo.mass()),
             material: read(ammo.material()),
             kind,
-            fired,
             traced: read(ammo.traced()) != 0,
-            spare: [0; 3],
         };
-        RoundMake { round: bullet_flight::round(gun, ammo), strike }
+        RoundMake { fires, round: bullet_flight::round(gun, ammo), strike }
     }
 }
 
-/// The config of the round of `rank` that the live `gun`, the match's `named`, fires as `ammo`, its rows written if this
-/// is the first of them; and `gun` noted as a live one of its name.
+/// The config of what the live `gun`, the match's `named`, fires as `fires` with the data `ammo`, its rows written if
+/// this is the first of them; and `gun` noted as a live one of its name.
 ///
 /// # Safety
-/// Both are alive.
-unsafe fn met(thread: &Thread, named: GunIx, gun: raw::Weapon, ammo: raw::AmmoData, rank: u8) -> Flies {
+/// Both are alive, and `ammo` the data of `fires` in `gun`.
+unsafe fn met(thread: &Thread, named: GunIx, gun: raw::Weapon, ammo: raw::AmmoData, fires: Fires) -> Flies {
     let flies = match_host::with(thread, |host| {
         let bullets = host.bullets();
         bullets.guns.note(named, gun);
-        known(bullets.setup, named, rank)
+        known(bullets.setup, named, fires)
     });
     if let Some(flies) = flies {
         return flies;
     }
     // SAFETY: the caller's.
-    let (make, barrel, rounds, shot) =
-        unsafe { (gun::make(gun), bullet_flight::barrel(gun), read(gun.ammo_count()), round(thread, gun, ammo)) };
+    let (make, barrel, shot) = unsafe { (gun::make(gun), bullet_flight::barrel(gun), round(thread, gun, ammo, fires)) };
     match_host::with(thread, |host| {
         let setup = host.setup();
         if !setup.has_gun(named) {
-            let armed = setup.arm(named, make, barrel, rounds);
-            armed.unwrap_or_else(|full| panic!("match setup: {} of a gun, the setup has room for {}", full.table, full.capacity));
+            setup.arm(named, make, barrel);
         }
-        let round = setup.load(named, rank, shot).expect("match setup: a gun's row");
+        let round = setup.load(named, shot);
+        let round = round.unwrap_or_else(|full| panic!("match setup: {}, the setup has room for {}", full.table, full.capacity));
         Flies { config: Config { round, gun: named, spare: 0 }, fired: shot }
     })
 }
 
-/// The config of a shot: of the gun that fires it, by its shooter's place and the slot it is in, and the round `ammo`
-/// of the shot's rank in its list. With it the shooter's player now, if the world has one.
+/// The config of a shot: of the gun that fires it, by its shooter's place and the slot it is in, and of the round whose
+/// data `ammo` is: the gun's blow, or the kind of the stack at the shot's rank in its list. With it the shooter's player
+/// now, if the world has one.
 ///
 /// # Safety
 /// `manager` is a live match's, on its thread; `gun` and `ammo` are alive.
@@ -160,13 +157,26 @@ pub(super) unsafe fn shot(
         let player = raw::engine_bullet_player(manager.engine(), u32::from(origin.shooter.wire()));
         let named = gun_in(manager, thread, origin.shooter, origin.weapon);
         let named = named.expect("match setup: the name of a gun that fires");
-        (met(thread, named, gun, ammo, origin.ammunition), player)
+        let fires = match ammo == gun.blow() {
+            true => Fires::Blow,
+            false => {
+                // the stack at the shot's rank in the gun's list, else the one the gun holds as what it is loaded from
+                let listed = bullet_flight::stack_of(gun, origin.ammunition).filter(|(_, data)| *data == ammo);
+                let held = || {
+                    let item = gun.ammunition().item().filter(|item| item.ammo_data() == ammo)?;
+                    Some(read(item.entry()?.dict_id()))
+                };
+                let kind = listed.map(|(kind, _)| kind).or_else(held);
+                Fires::Round(kind.expect("match setup: the stack of a round that is fired"))
+            }
+        };
+        (met(thread, named, gun, ammo, fires), player)
     }
 }
 
 /// The config of a bullet read of another game's world: of the gun its shooter's slot holds now, and the round of its
 /// rank there. None when the place has no player, the slot no gun, or the gun's list no stack at the rank: such a bullet
-/// is over. The slot's item is looked at only when no round of that gun and rank was met before.
+/// is over. Once for a bullet, at the first load of the world it came with.
 ///
 /// # Safety
 /// `manager` is a live match's, on its thread.
@@ -176,17 +186,13 @@ pub(super) unsafe fn bound(thread: &Thread, manager: raw::BulletManager, origin:
     unsafe {
         let player = raw::engine_bullet_player(manager.engine(), u32::from(origin.shooter.wire()))?;
         let named = gun_in(manager, thread, origin.shooter, origin.weapon)?;
-        let flies = match_host::with(thread, |host| known(host.bullets().setup, named, origin.ammunition));
-        if flies.is_some() {
-            return flies;
-        }
         let gun = slot_gun(player, origin.weapon)?;
-        // a round of the list is read of its stack, which the slot must hold; a rank past the list is the gun's blow
-        let ammo = match origin.ammunition < read(gun.ammo_count()) {
-            true => raw::engine_ammo_by_ordinal(Some(gun), u32::from(origin.ammunition))?,
-            false => gun.blow(),
+        // a rank of the list is the kind of the stack there, which the slot must hold; one past the list is the gun's blow
+        let (fires, ammo) = match origin.ammunition < read(gun.ammo_count()) {
+            true => bullet_flight::stack_of(gun, origin.ammunition).map(|(kind, data)| (Fires::Round(kind), data))?,
+            false => (Fires::Blow, gun.blow()),
         };
-        Some(met(thread, named, gun, ammo, origin.ammunition))
+        Some(met(thread, named, gun, ammo, fires))
     }
 }
 

@@ -25,7 +25,8 @@
 //! bytes name a bullet's gun and round only by its shooter's place, the gun's slot and the
 //! round's rank (`origin`: kept as they were at the shot, for [`encode`] alone); who has the
 //! match's guns says which config that is, once: at the shot, and for each bullet of a world
-//! read from another game (its `config` is `None` until then), by the gun the slot has then.
+//! read from another game (its `config` is `None` until then), by the gun the slot has then
+//! and the kind of ammunition at that rank of its list.
 
 use engine_math::{GameTime, Vec3};
 use srp_validate::world as wire;
@@ -166,13 +167,6 @@ row! {
     pub struct BurnedProps[size 36, align 4] {
         pub words: u32 = 0,
         pub bits: [u32; PROP_WORDS] = [0; PROP_WORDS],
-    }
-}
-
-impl Config {
-    /// Its round's rank among what its gun fires: in the gun's list, or the list's length for a blow.
-    pub const fn rank(self) -> u8 {
-        (self.round.index() % crate::setup::GUN_SHOTS) as u8
     }
 }
 

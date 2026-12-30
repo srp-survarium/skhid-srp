@@ -80,15 +80,16 @@ bullets show and the tick that the world calls.
 - **Its gun and round** are ids into the match's setup (`match_state::setup`: a gun's row and nine rows of what it fires),
   given at the shot, and it flies by those rows: its round's flight, its damage and the least of it, what a wall's armour is
   divided by, its mass and its kind of hit. A gun's name is the same in every game (the kit's own of a place, or what the
-  place's pickup record says it picked into the slot); a row is written where a gun or a round of that name is first met.
+  place's pickup record says it picked into the slot), and a round's is its gun's with its ammunition's kind, the item's
+  number in the dictionary; a row is written where a gun or a round of that name is first met.
   A world's bytes name them by the shooter's place, the gun's slot and the round's rank, as at the shot; a bullet read of
   them is bound by the gun that slot holds at that load, as the original's load did, and is over when the slot has none,
   with a line in the log. A blow's damage goes through its shooter's kit as it is when it is asked (0x2E1CFA, 0x2E1C8A).
 - **Its shell**: a record of the game's layout (8Ch bytes) for each bullet in the air, written before anything is called
   with it: who takes a hit, the statistics, the tracers (0x25B6B0, 0x25B790, 0x25B7E0) and our patches that look at a
   bullet read it. The tracer's number (+8Ah) is the game's own in it. A bullet keeps its shell over a load, and its tracer.
-  Its gun (+0Ch) is a live one of the bullet's config, its round's data (+40h) what that gun's list has at the round's rank
-  now, and its shooter (+8, +50h) the player of the shooter's place now.
+  Its gun (+0Ch) is a live one of the bullet's config, its round's data (+40h) that of a stack of the round's kind in that
+  gun's list now, and its shooter (+8, +50h) the player of the shooter's place now.
 - **The most its hits did** (+54h) is said by who takes the hit through `vostok::bullet_flight::deals`.
 - **The bound**: 192, the pool's (the manager's +0A0h, written at 0x321A45), held against the table's at a match's start.
 
