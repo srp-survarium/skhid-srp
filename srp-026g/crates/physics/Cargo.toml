@@ -1,0 +1,10 @@
+[package]
+name = "physics"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+engine-math = { path = "../engine-math" }

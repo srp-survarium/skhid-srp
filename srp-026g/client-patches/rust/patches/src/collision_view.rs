@@ -53,13 +53,13 @@ use crate::vostok::debug_lines::{DebugLines, LineBuffer, LineColor};
 use crate::vostok::geometry::{Distance, WorldPoint, box_within};
 use crate::vostok::log::{self, Piece};
 use crate::vostok::parse::Reader;
-use crate::vostok::shape::{Shape, Triangle, TriangleMethods, TriangleSink};
+use crate::vostok::shape::Shape;
 use crate::vostok::project::PhysicsId;
 use crate::vostok::world::map_points::BatteryPoint;
 use crate::vostok::world::{Motion, PhysicsWorld, PlaceState, Player, ZoneState, for_each_artefact_place,
                            for_each_damage_zone, match_shown};
-use crate::vostok::{Context, Flow, NoExit, OptionsRead, OrigCcDelegateExecute, OrigTriangleProcess, Thread,
-                    YieldingLock, collision_view_methods_vtable_handle, collision_view_triangles_vtable_handle};
+use crate::vostok::{Context, Flow, NoExit, OptionsRead, OrigCcDelegateExecute, Thread, YieldingLock,
+                    collision_view_methods_vtable_handle};
 
 const NAME: &CStr = c"collision";
 
@@ -661,7 +661,6 @@ struct LiveLevel<'w, 't> {
     player: &'w Player<'t>,
     world: &'w PhysicsWorld<'t>,
     eye: [f32; 3],
-    triangles: TriangleMethods,
 }
 
 impl Level for LiveLevel<'_, '_> {
@@ -700,7 +699,7 @@ impl Level for LiveLevel<'_, '_> {
     fn outline(&self, reach: f32, filter: Filter, lines: &mut LineBuffer) {
         let points_only = filter.only.is_some_and(Group::map_points);
         let near = Near {
-            eye: self.eye, reach: (!points_only).then_some(reach), fill: filter.fill, triangles: self.triangles,
+            eye: self.eye, reach: (!points_only).then_some(reach), fill: filter.fill,
         };
         if shows(filter.only, Group::Anomaly) {
             for_each_damage_zone(self.thread, |zone| {
@@ -796,7 +795,6 @@ struct Near {
     eye: [f32; 3],
     reach: Option<f32>,
     fill: Fill,
-    triangles: TriangleMethods,
 }
 
 impl Near {
@@ -819,7 +817,7 @@ fn outline(shape: Shape<'_>, pose: &Pose, color: LineColor, near: &Near, lines: 
             let low = near.reach.map_or([f32::MIN; 3], |reach| eye.map(|v| v - reach));
             let high = near.reach.map_or([f32::MAX; 3], |reach| eye.map(|v| v + reach));
             let mut previous = None;
-            mesh.triangles_in(near.triangles, low, high, &mut |triangle| {
+            mesh.triangles_in(low, high, |triangle| {
                 if lines.is_full() || near.reach.is_some_and(|reach| !triangle_near(triangle, eye, reach)) {
                     return;
                 }
@@ -850,7 +848,7 @@ fn extent(shape: Shape<'_>) -> f32 {
         Shape::Sphere { radius } => radius,
         Shape::Capsule { radius, half_height, .. } => radius + half_height,
         Shape::Cylinder { radius, half_height } => sqrt(radius * radius + half_height * half_height),
-        Shape::Mesh(_) | Shape::Compound(_) | Shape::Other(_) => 0.0,
+        Shape::Mesh(_) | Shape::Compound(_) => 0.0,
     }
 }
 
@@ -883,7 +881,7 @@ fn draw_primitive(shape: Shape<'_>, transform: impl Fn([f32; 3]) -> [f32; 3], co
                 let profile = [(0.0, -half_height), (radius, -half_height), (radius, half_height), (0.0, half_height)];
                 revolved(1, &profile, &mut triangle)
             }
-            Shape::Mesh(_) | Shape::Compound(_) | Shape::Other(_) => {}
+            Shape::Mesh(_) | Shape::Compound(_) => {}
         }
     }
     let mut line = |a: [f32; 3], b: [f32; 3]| push(lines, transform(a), transform(b), color);
@@ -892,7 +890,7 @@ fn draw_primitive(shape: Shape<'_>, transform: impl Fn([f32; 3]) -> [f32; 3], co
         Shape::Sphere { radius } => sphere_lines(radius, &mut line),
         Shape::Capsule { up, radius, half_height } => capsule_lines(up, radius, half_height, &mut line),
         Shape::Cylinder { radius, half_height } => cylinder_lines(radius, half_height, &mut line),
-        Shape::Mesh(_) | Shape::Compound(_) | Shape::Other(_) => {}
+        Shape::Mesh(_) | Shape::Compound(_) => {}
     }
 }
 
@@ -1112,9 +1110,7 @@ pub fn on_viewed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let at = ReadAt { eye, world: world.id(), zones: zone_signature(thread) };
     let Some(mut read) = STATE.with(thread, |state| state.next_read(at)) else { return Flow::Continue };
     let [x, y, z] = view.eye;
-    let level = LiveLevel {
-        thread, player: &player, world: &world, eye: [x, y, -z], triangles: collision_view_triangles_vtable_handle(),
-    };
+    let level = LiveLevel { thread, player: &player, world: &world, eye: [x, y, -z] };
     let (start, census) = fill(&level, &mut read);
     let only = read.filter.only;
     if let Some(census) = STATE.with(thread, |state| state.finish(read, start, census)) {
@@ -1135,11 +1131,6 @@ fn zone_signature(thread: &Thread) -> u32 {
         signature = signature.wrapping_mul(31).wrapping_add(u32::from(zone.state() == ZoneState::Active));
     });
     signature
-}
-
-/// processAllTriangles' callback of ours: the triangle to its query.
-pub fn on_triangle(_: &OrigTriangleProcess, sink: &mut TriangleSink<'_>, triangle: &Triangle<'_>, _: u32, _: u32) {
-    sink.deliver(triangle);
 }
 
 /// renderer::render's depth-tested debug lines: the last lines read, drawn
@@ -1627,10 +1618,12 @@ mod tests {
         assert!(lines.vertices().iter().all(|v| [9.0f32, 11.0].iter().any(|x| (x - v.at[0]).abs() < 1e-5)
                                               && [-4.0f32, -6.0].iter().any(|z| (z - v.at[2]).abs() < 1e-5)),
                 "in the game's frame, z negated");
-        primitive_lines(Shape::Other(24), &pose, Group::Walk.color(), Fill::Filled, &mut lines);
-        assert_eq!(lines.count(), 12, "another shape type draws nothing");
         let walk = Group::Walk.color();
-        primitive_lines(Shape::Box { half: [1.0, 2.0, 3.0] }, &pose, walk, Fill::Filled, &mut lines);
+        let shape = Shape::Box { half: [1.0, 2.0, 3.0] };
+        let near = Near { eye: [0.0; 3], reach: Some(5.0), fill: Fill::Filled };
+        outline(shape, &pose, walk, &near, &mut lines);
+        assert_eq!((lines.count(), lines.triangles()), (12, 0), "a distant shape adds no edges or faces");
+        outline(shape, &pose, walk, &Near { reach: None, ..near }, &mut lines);
         assert_eq!((lines.count(), lines.triangles()), (24, 12), "a filled box: its edges and its faces' 12 triangles");
         primitive_lines(Shape::Sphere { radius: 1.0 }, &pose, Group::Walk.color(), Fill::Filled, &mut lines);
         assert_eq!((lines.count(), lines.triangles()), (24 + 3 * CIRCLE, 12 + 120), "a filled sphere: its surface too");

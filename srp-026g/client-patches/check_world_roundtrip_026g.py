@@ -104,9 +104,16 @@ RUN = {
     (0x2DB47E, 5): "carry.save",
 }
 # The world codec's other patch sites: (VA, span) -> why it is not run here, and the check that runs its round
-# trip. Not run here = the bytes it owns are in a section no decoder of this repository locates (bullets,
-# objects, the statistics' batteries), or it owns no bytes.
+# trip. These either have their own native fixtures (including the controller inside a player),
+# belong to a section this driver does not reach, or own no world bytes.
 OWN_CHECKS = {
+    (0x741B0, 0x53): "btConvexInternalShape::serialize belongs to Bullet's shape format, outside the game's "
+                     "world records. check_gone_026g.py checks its removal and the absence of live calls.",
+    (0x7F7F0, 0x7FB0A - 0x7F7F0): "walker.save: check_world_things_026g.py compares the 67 bytes and write "
+                                   "position with stock, including a second save from a fresh controller.",
+    (0x7FB10, 0x7FE35 - 0x7FB10): "walker.load: check_world_things_026g.py checks the cursor, controller "
+                                   "state and re-encoded record, including noncanonical true flags.",
+
     (0x33DD65, 6): "medical.duration_restore: derives painkiller duration from config and kit ranks, "
                    "does not read/write serialized bytes; check_medical_skills_026g.py executes start, tick "
                    "and restore with identical config duration for ranks 0..5 and two client memory layouts",

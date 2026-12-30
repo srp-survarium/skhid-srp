@@ -711,7 +711,7 @@ impl ClientBody {
             on_ground: self.controller.on_ground(&SETTINGS),
             airborne: notes.airborne,
             in_jump: self.controller.jumping,
-            landing: notes.landing,
+            landing: notes.landing.map(|landing| landing.on),
             walk,
             ceiling: notes.ceiling,
         }
@@ -829,7 +829,7 @@ impl ClientBody {
             on_ground: self.controller.on_ground(&SETTINGS),
             airborne: notes.airborne,
             in_jump: self.controller.jumping,
-            landing: notes.landing,
+            landing: notes.landing.map(|landing| landing.on),
             walk,
             ceiling: notes.ceiling,
         }

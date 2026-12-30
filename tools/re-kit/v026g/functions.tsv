@@ -177,11 +177,16 @@ va	status	ref_021d	name
 0x0006f109	verified	0x00051a73	render_line0
 0x0006f181	verified	0x00051aeb	accumulate_fit
 0x0006f561	verified	0x00051ecb	inspect_error
+0x00070c10	reviewed		vostok::physics::bt_animated_rigid_body::get_walker_behaviour
 0x00070c20	reviewed		btCollisionObject::setWorldTransform
 0x00070c80	reviewed		btCollisionObject::setInterpolationWorldTransform
 0x000716c0	reviewed	0x00053e64	vostok::physics::bt_animated_rigid_body::get_collision_group
+0x00073550	reviewed		btCollisionWorld::RayResultCallback, its method +0Ch: its own +14h, or the argument where that is -1 [descriptive]
 0x00077560	reviewed	0x00057966	vostok::physics::bullet_physics_world::ray_query
 0x00077890	reviewed	0x00057bbe	vostok::physics::contact_result_callback::addSingleResult
+0x00077e50	reviewed	0x0005805a	vostok::physics::bullet_physics_world::notify_about_contact
+0x00078450	observed		vostok::physics::count_triangles [descriptive]
+0x000784f0	observed		vostok::physics::bullet_physics_world::triangle_count [descriptive]
 0x0007ab10	reviewed	0x0021c787	vostok::physics::bullet_character_controller::get_collision_group
 0x0007ab30	reviewed	0x00155e22	vostok::network_core::mutable_buffer::resize
 0x0007ab70	observed		vostok::network_core::mutable_buffer::reallocate
@@ -191,6 +196,35 @@ va	status	ref_021d	name
 0x0007bd10	reviewed		vostok::physics::bullet_character_controller::need_push_from_low_ceiling
 0x000804e0	reviewed	0x00158d51	vostok::network_core::buffer_writer::w<float>
 0x00080fa0	reviewed	0x00159507	vostok::network_core::buffer_writer::w<bool>
+0x0008a900	reviewed		btCompoundShape::getAabb
+0x0008b1c0	reviewed		btRigidBody::~btRigidBody
+0x0008bbc0	reviewed		btRigidBody::setGravity
+0x0008c2e0	reviewed		btRigidBody::updateInertiaTensor
+0x0008c690	reviewed		btRigidBody::integrateVelocities
+0x0008c890	reviewed		btRigidBody::setCenterOfMassTransform
+0x0008e560	reviewed		btCollisionShape::getContactBreakingThreshold
+0x00096130	reviewed		btSequentialImpulseConstraintSolver::resolveSingleConstraintRowGenericSIMD
+0x000986b0	reviewed		btSequentialImpulseConstraintSolver::convertContact
+0x0009b390	reviewed		btDiscreteDynamicsWorld::internalSingleStepSimulation
+0x0009b4e0	reviewed		btDiscreteDynamicsWorld::addCollisionObject
+0x0009b4f0	reviewed		btDiscreteDynamicsWorld::removeCollisionObject
+0x0009b510	reviewed		btDiscreteDynamicsWorld::removeRigidBody
+0x0009b540	reviewed		btDiscreteDynamicsWorld::addRigidBody
+0x0009b6c0	reviewed		btDiscreteDynamicsWorld::addRigidBody(body, group, mask) [descriptive]
+0x0009b880	reviewed		btDiscreteDynamicsWorld::updateActivationState
+0x0009bc00	reviewed		btDiscreteDynamicsWorld::addAction
+0x0009bcf0	reviewed		btDiscreteDynamicsWorld::removeAction
+0x0009c780	reviewed		btDiscreteDynamicsWorld::integrateTransforms
+0x0009bd30	reviewed		btDiscreteDynamicsWorld::solveConstraints
+0x0009c5d0	reviewed		btDiscreteDynamicsWorld::calculateSimulationIslands
+0x0009cba0	reviewed		btDiscreteDynamicsWorld::predictUnconstraintMotion
+0x000a0230	reviewed		btCollisionWorld::performDiscreteCollisionDetection
+0x0009fdd0	reviewed		btCollisionWorld::addCollisionObject
+0x000a0270	reviewed		btCollisionWorld::removeCollisionObject
+0x000a6b50	reviewed		btSphereShape::getAabb
+0x000a79c0	reviewed		btBvhTriangleMeshShape::getAabb
+0x000a97b0	reviewed		btBoxShape::getAabb
+0x000b2910	reviewed		btConvexHullShape::getAabb
 0x000b4fe0	reviewed		btDbvtBroadphase::rayTest
 0x000b5370	reviewed		btDbvtBroadphase::calculateOverlappingPairs
 0x000b53a0	reviewed		btDbvtBroadphase::performDeferredRemoval
@@ -1907,6 +1941,7 @@ va	status	ref_021d	name
 0x00401920	verified	0x00292150	ov_time_total
 0x00403900	verified	0x00294130	ov_info
 0x00404320	verified	0x00294b50	_ov_splice
+0x00405490	reviewed		stlp_std::priv::_Rb_global<bool>::_M_increment
 0x004206bc	verified	0x002afebc	strcpy_s
 0x0042078d	verified	0x002aff8d	_resetstkoflw
 0x0042087b	verified	0x002b7787	wcsstr
@@ -2389,6 +2424,7 @@ va	status	ref_021d	name
 0x0007f6d0	reviewed	0x0021ff5d	vostok::physics::bullet_character_controller::set_transform
 0x0007f7b0	reviewed		vostok::physics::bullet_character_controller::can_stand_up
 0x0007f7f0	observed		vostok::physics::bullet_character_controller::serialize
+0x0007fb10	observed		vostok::physics::bullet_character_controller::deserialize
 0x0007bda0	reviewed	0x0021d4a9	vostok::physics::bullet_character_controller::player_step
 0x0007c7e0	reviewed	0x0021db35	vostok::physics::bullet_character_controller::can_skeep_player_step
 0x0007c900	reviewed	0x0021dbe5	vostok::physics::bullet_character_controller::step_up
@@ -2409,6 +2445,7 @@ va	status	ref_021d	name
 0x000a3050	reviewed		btSingleRayCallback::btSingleRayCallback
 0x000a3310	reviewed		btSingleRayCallback::process
 0x000a3420	reviewed		btSingleSweepCallback::btSingleSweepCallback
+0x000a33a0	reviewed		btCollisionWorld::rayTest
 0x000a36e0	reviewed		btCollisionWorld::convexSweepTest
 0x00075b40	reviewed		vostok::physics::closest_ray_result_callback::closest_ray_result_callback
 0x00075bd0	reviewed		vostok::physics::closest_ray_result_callback::needsCollision
@@ -2691,6 +2728,9 @@ va	status	ref_021d	name
 0x003917d0	reviewed		vostok::animation::animation_player::tick
 0x0009ff40	reviewed		btCollisionWorld::updateSingleAabb
 0x000a01e0	reviewed		btCollisionWorld::updateAabbs
+0x00094400	reviewed		btAxisSweep3Internal<unsigned short>::btAxisSweep3Internal
+0x00095080	reviewed		btAxisSweep3Internal<unsigned short>::updateHandle
+0x000956d0	reviewed		btAxisSweep3Internal<unsigned short>::quantize
 0x00094c00	reviewed		btAxisSweep3Internal<unsigned short>::setAabb
 0x00094c70	reviewed		btAxisSweep3Internal<unsigned short>::rayTest
 0x0009b260	reviewed		btDiscreteDynamicsWorld::stepSimulation
@@ -2802,6 +2842,7 @@ va	status	ref_021d	name
 0x00071080	observed		vostok::physics::new_compound_shape_from_hit_targets_config
 0x000714f0	observed		vostok::physics::new_animated_rigid_body
 0x00071600	observed		vostok::physics::new_animated_bt_hit_model
+0x00071710	observed	0x00053ea7	vostok::physics::bt_animated_rigid_body::~bt_animated_rigid_body
 0x0028bee0	reviewed		survarium::lobby_menu::find_players
 0x0026b660	reviewed		survarium::messaging_client::find_players
 0x0026b6f0	reviewed	0x0019b858	survarium::messaging_client::process_incoming_text_message
@@ -3413,3 +3454,51 @@ va	status	ref_021d	name
 0x00315130	observed		survarium::match_time_vi_spawn_rule_core::select_spawners [descriptive]
 0x00315250	observed		survarium::match_time_vi_spawn_rule_core::select_spawn_points
 0x000ee370	observed		vostok::math::float4x4::get_angles [descriptive]
+0x000ae310	reviewed		btManifoldResult::addContactPoint
+0x000c6ca0	reviewed		btPerturbedContactResult::addContactPoint
+0x000c94c0	reviewed		btMinkowskiPenetrationDepthSolver::calcPenDepth
+0x00073630	reviewed		btCollisionWorld::AllHitsRayResultCallback::addSingleResult
+0x000a1050	reviewed		LocalInfoAdder2::needsCollision
+0x000a1060	reviewed		LocalInfoAdder2::addSingleResult
+0x000a83e0	reviewed		btBvhTriangleMeshShape::performConvexcast::MyNodeOverlapCallback::processNode
+0x000a83e0	reviewed		btBvhTriangleMeshShape::performRaycast::MyNodeOverlapCallback::processNode
+0x000a86a0	reviewed		btBvhTriangleMeshShape::processAllTriangles::MyNodeOverlapCallback::processNode
+0x00073da0	reviewed	0x0005556f	btCollisionWorld::ClosestConvexResultCallback::addSingleResult
+0x00077320	reviewed	0x00057700	`vostok::physics::bullet_physics_world::object_query'::`2'::object_query_callback::addSingleResult
+0x00088380	reviewed		jump_vertical_test_callback::addSingleResult
+0x00087b40	reviewed		vostok::physics::bt_closest_convex_not_me_result_callback::addSingleResult
+0x0009c6b0	reviewed		btClosestNotMeConvexResultCallback::addSingleResult
+0x00073520	reviewed		btCollisionWorld::RayResultCallback::needsCollision
+0x0009c740	reviewed		btClosestNotMeConvexResultCallback::needsCollision
+0x000a2bd0	reviewed		LocalInfoAdder::needsCollision
+0x00357c20	reviewed		vostok::physics::ghost_object_contact_test
+0x00075130	observed		vostok::physics::bullet_physics_world (wakes the bodies whose boxes meet a box; no caller found)
+0x000763d0	reviewed	0x00056baa	vostok::physics::bullet_physics_world::recover_from_penetrations
+0x00075e20	reviewed	0x00056846	vostok::physics::bullet_physics_world::ray_test
+0x000760c0	reviewed	0x00056a70	vostok::physics::bullet_physics_world::get_all_objects_in_radius
+0x0007ab20	reviewed	0x0021c78f	vostok::physics::bullet_character_controller::get_bt_collision_object
+0x00070f20	reviewed	0x00053832	vostok::physics::bt_animated_rigid_body::get_transform
+0x00078960	observed		std::sort of closest_ray_result by the distance from a point (ray_query 0x77871)
+0x0008f860	reviewed		btCollisionDispatcher::defaultNearCallback (the game's own: of the two bodies the one nearer the world's origin is the first)
+0x000d81f0	reviewed		dBoxBox2 (btBoxBoxDetector)
+0x000c7540	reviewed		btConvexConvexAlgorithm::processCollision
+0x0008ac50	reviewed		btCompoundShape::calculateLocalInertia
+0x000a5d80	reviewed		btConvexInternalShape::`scalar deleting destructor'
+0x000907a0	reviewed		btBoxShape::`scalar deleting destructor'
+0x0008a300	reviewed		btCompoundShape::`scalar deleting destructor'
+0x0008a6f0	reviewed		btCompoundShape::removeChildShapeByIndex
+0x000a7950	reviewed		btTriangleMeshShape::btTriangleMeshShape
+0x00079fb0	reviewed		vostok::physics::btBvhTriangleMeshShapeResource::~btBvhTriangleMeshShapeResource
+0x0008e870	reviewed		btCollisionObject::btCollisionObject
+0x0008b6b0	reviewed		btRigidBody::setupRigidBody
+0x0008bc60	reviewed		btRigidBody::setDamping
+0x0008c170	reviewed		btRigidBody::setMassProps
+0x0008b220	reviewed		btRigidBody::setAngularVelocity
+0x000c0460	reviewed		btRigidBody::applyTorqueImpulse
+0x000c0560	reviewed		btRigidBody::applyImpulse
+0x0008b2a0	reviewed		btRigidBody::`scalar deleting destructor'
+0x000a66f0	reviewed		btPairCachingGhostObject::btPairCachingGhostObject
+0x000a6760	reviewed		btPairCachingGhostObject::`scalar deleting destructor'
+0x000a6510	reviewed		btGhostObject::~btGhostObject
+0x00357370	reviewed		vostok::physics::bt_dynamic_rigid_body::apply_impulse
+0x00356f80	reviewed		btRigidBody::setLinearFactor

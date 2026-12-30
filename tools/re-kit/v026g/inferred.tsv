@@ -300,7 +300,6 @@ va	status	ref_021d	name
 0x00070c00	inferred-high	0x0005353b	vostok::physics::bt_animated_rigid_body::get_triangle_material
 0x00070ec0	inferred-high	0x00053799	vostok::physics::bt_animated_rigid_body::`scalar deleting destructor'
 0x00070ee0	inferred-high	0x000537fc	vostok::physics::bt_animated_rigid_body::set_transform
-0x00070f20	inferred-high	0x00053832	vostok::physics::bt_animated_rigid_body::get_transform
 0x00071310	inferred-medium	0x00053b7d	vostok::physics::destroy_animated_compound_shape
 0x00071440	inferred-medium	0x00053c46	vostok::physics::calculate_bt_animated_body_size_from_hit_targets_config
 0x000716d0	inferred-high	0x00053e72	vostok::physics::bt_animated_rigid_body::center_of_mass_offset
@@ -313,7 +312,6 @@ va	status	ref_021d	name
 0x00072300	inferred-medium	0x000547e4	vostok::physics::bt_animated_rigid_body::get_surface_point_transform
 0x00072490	inferred-medium	0x000548a8	vostok::physics::bt_animated_rigid_body::get_random_surface
 0x000728f0	inferred-high	0x000549f1	vostok::physics::bullet_physics_world::get_world_aabb
-0x00073da0	inferred-medium	0x0005556f	btCollisionWorld::ClosestConvexResultCallback::addSingleResult
 0x000741b0	inferred-medium	0x0005575c	btConvexInternalShape::serialize
 0x00074270	inferred-medium	0x000557ce	btSphereShape::getName
 0x00074410	inferred-medium	0x000559db	bullet_alloc
@@ -337,13 +335,8 @@ va	status	ref_021d	name
 0x00075b40	inferred-medium		vostok::physics::closest_ray_result_callback::closest_ray_result_callback
 0x00075bd0	inferred-medium	0x00056656	vostok::physics::closest_ray_result_callback::needsCollision
 0x00075c40	inferred-medium	0x000566b9	vostok::physics::closest_ray_result_callback::addSingleResult
-0x00075e20	inferred-high	0x00056846	vostok::physics::bullet_physics_world::ray_test
-0x000760c0	inferred-high	0x00056a70	vostok::physics::bullet_physics_world::get_all_objects_in_radius
-0x000763d0	inferred-high	0x00056baa	vostok::physics::bullet_physics_world::recover_from_penetrations
 0x00076920	inferred-medium	0x00056ec8	vostok::physics::bullet_physics_world::object_query
-0x00077320	inferred-high	0x00057700	`vostok::physics::bullet_physics_world::object_query'::`2'::object_query_callback::addSingleResult
 0x000778b0	inferred-medium	0x00057c2e	vostok::physics::bullet_physics_world::adjust_foot_transform
-0x00077e50	inferred-medium	0x0005805a	vostok::physics::bullet_physics_world::notify_about_contact
 0x00078310	inferred-high	0x000582ca	vostok::physics::bullet_physics_world::subscribe_on_contact
 0x000783a0	inferred-medium	0x0005837d	vostok::physics::bullet_physics_world::unsubscribe_from_contact
 0x00078420	inferred-high	0x000583ee	vostok::physics::bullet_physics_world::set_debug_draw_flags
@@ -360,7 +353,6 @@ va	status	ref_021d	name
 0x0007a950	inferred-medium	0x0021c5e9	vostok::physics::capsule_bottom_to_center_position
 0x0007a9d0	inferred-medium	0x0021c65d	vostok::physics::capsule_center_to_bottom_position
 0x0007aa50	inferred-medium	0x0021c6d1	vostok::physics::normalized_safe
-0x0007ab20	inferred-high	0x0021c78f	vostok::physics::bullet_character_controller::get_bt_collision_obect
 0x0007ac50	inferred-medium	0x0021c851	vostok::physics::get_wall_slide_vector
 0x0007af00	inferred-medium	0x0021ca4d	vostok::physics::get_slope_slide_vector
 0x0007b150	inferred-medium	0x0021cca5	vostok::physics::bullet_character_controller::bullet_character_controller
@@ -403,13 +395,9 @@ va	status	ref_021d	name
 0x00083f80	inferred-high		btQuaternion::getIdentity
 0x000a14c0	inferred-medium	0x00220975	vostok::physics::closest_ray_result_callback::`scalar deleting destructor'
 0x000a14e0	inferred-medium		btCollisionWorld::objectQuerySingle
-0x000a33a0	inferred-high		btCollisionWorld::rayTest
 0x000a3420	inferred-medium		btSingleSweepCallback::btSingleSweepCallback
 0x000a3660	inferred-medium		btSingleSweepCallback::process
-0x000a36e0	inferred-high		btCollisionWorld::convexSweepTest
 0x000a3e50	inferred-medium		vostok::physics::bullet_contact_pair_test
-0x000a6510	inferred-medium		btGhostObject::~btGhostObject
-0x000a66f0	inferred-medium		btPairCachingGhostObject::btPairCachingGhostObject
 0x000b8010	inferred-medium		btTriangleRaycastCallback::processTriangle
 0x000de210	inferred-medium	0x000ac9b4	vostok::command_line::check_keys
 0x000de5f0	inferred-medium	0x000acc4a	vostok::command_line::show_help_and_exit
@@ -2395,7 +2383,6 @@ va	status	ref_021d	name
 0x00357970	inferred-medium	0x0021c00b	vostok::memory::detail::call_destructor_predicate::operator()<vostok::physics::bt_ghost_object>
 0x00357aa0	inferred-medium	0x0021bed1	vostok::physics::create_ghost_object
 0x00357ba0	inferred-medium	0x0021bf98	vostok::physics::destroy_ghost_object
-0x00357c20	inferred-medium		vostok::physics::ghost_object_contact_test
 0x00358d90	inferred-medium	0x00225589	vostok::configs::process_string
 0x00359ca0	inferred-medium	0x00225f59	boost::intrusive::detail::tree_algorithms<boost::intrusive::rbtree_node_traits<void *,0> >::dispose_subtree<boost::intrusive::detail::node_disposer<`vostok::configs::create_binary_config_buffer_impl'::`3'::remap_disposer::crc_disposer,boost::intrusive::rbtree_impl<boost::intrusive::setopt<boost::intrusive::detail::member_hook_traits<vostok::configs::pointer_remap_type,boost::intrusive::set_member_hook<boost::intrusive::none,boost::intrusive::none,boost::intrusive::none,boost::intrusive::none>,12>,vostok::configs::pointer_remap_type::comparer,unsigned int,1> > > >
 0x0035a050	inferred-high	0x002260f8	vostok::memory::stream::append
@@ -4043,9 +4030,7 @@ va	status	ref_021d	name
 0x00087d50	inferred-medium		vostok::physics::jump_sweep_cache::find [descriptive]
 0x00088830	inferred-medium		vostok::physics::jump_vertical_sweep_cache::find [descriptive]
 0x00088280	inferred-medium		vostok::physics::character_jump_vertical_sweep_callback::character_jump_vertical_sweep_callback [descriptive]
-0x00088380	inferred-medium		vostok::physics::character_jump_vertical_sweep_callback::addSingleResult [descriptive]
 0x000894d0	inferred-high		vostok::physics::character_move_sweep_callback::character_move_sweep_callback
-0x00087b40	inferred-high		vostok::physics::bt_closest_convex_not_me_result_callback::addSingleResult
 0x00085f50	inferred-medium		vostok::physics::character_controller_move_step_tester::convex_sweep_test_split [descriptive]
 0x000a2ae0	inferred-high		BridgeTriangleConvexcastCallback::BridgeTriangleConvexcastCallback
 0x000b4110	inferred-high		btHashedOverlappingPairCache::cleanProxyFromPairs

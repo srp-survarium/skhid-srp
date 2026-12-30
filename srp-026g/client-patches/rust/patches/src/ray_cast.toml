@@ -1,0 +1,17 @@
+# Patch 472: a ray is Rust (ray_cast.rs over crates/physics): btCollisionWorld::rayTest and rayTestSingle whole, with
+# btSubsimplexConvexCast, a mesh's triangles and the walks through the world's trees, a mesh's and a compound's behind
+# them. Parts 1b and 1c of docs/PLAN-RUST-ENGINE.md. In place of patches 225, 262 and 264.
+name = "ray_cast"
+patch = 472
+
+# every ray through the world
+[[hook]]
+site = "physics.ray_test_world"
+handler = "on_ray_test_world"
+replaces = true
+
+# one ray, one object: the controllers' looks and patch 85's ray test
+[[hook]]
+site = "physics.ray_test_single"
+handler = "on_ray_test_single"
+replaces = true

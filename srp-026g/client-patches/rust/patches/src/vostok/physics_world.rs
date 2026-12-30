@@ -1,0 +1,356 @@
+//! The physics world as its tick finds it (a bullet_physics_world), for patch 474 (world_tick): the bodies that move by
+//! themselves, the controllers of the players and the bots, and who wants to be told of contacts. Every game runs the
+//! tick in its simulation, so what is decided there is decided alike everywhere. Bullet's frame (z negated).
+
+use alloc::vec::Vec;
+use core::ffi::c_void;
+use core::marker::PhantomData;
+
+use engine_math::Vec3;
+use physics::motion::Motion;
+use physics::pair_detector::Transform;
+use physics::thrown::{Make, Slow, State, Thing};
+
+use super::closest_points::transform;
+use super::controller::Kept;
+use super::hook::{Handle, Thread};
+use super::shapes::{Candidate, Met, QueriedObject, QueriedWorld, Shape};
+use super::world::{floats, read, write_floats};
+use crate::raw;
+
+super::shapes::handles! {
+    /// The match's physics world.
+    TickedWorld(BulletPhysicsWorld);
+}
+
+/// A body of the world's that has a mass: something thrown or dropped, or a player's hit targets, which their player
+/// moves.
+#[derive(Clone, Copy)]
+pub struct Moving<'t> {
+    native: raw::BtRigidBody,
+    _call: PhantomData<&'t Thread>,
+}
+
+/// The controller of a player or a bot, and where it stood when the tick began.
+#[derive(Clone, Copy)]
+pub struct Walker<'t> {
+    kept: Kept<'t>,
+    stood: Transform,
+}
+
+/// The controllers a tick began with.
+pub struct Walkers<'t> {
+    held: Vec<Walker<'t>>,
+}
+
+/// What a contact's listener is given (0x77E50 makes it, on_contact 0x248980 reads it). The game's frame.
+#[repr(C)]
+struct Notice {
+    own: u32,
+    other: u32,
+    /// On the own body.
+    at: [f32; 3],
+    /// Into the other.
+    normal: [f32; 3],
+    own_part: u32,
+    /// 1 when the other's index is a child's, 0 when it is a triangle's.
+    other_part: u32,
+    own_index: u32,
+    other_index: u32,
+}
+
+// m_collisionFlags
+const STATIC: u32 = 1;
+const KINEMATIC: u32 = 2;
+/// CF_NO_CONTACT_RESPONSE: it is found, but goes through: a sensor, a controller's ghost.
+const GOES_THROUGH: u32 = 4;
+
+// m_activationState1
+const ACTIVE: u32 = 1;
+/// Active too: what the original writes within a step.
+const FAST: u32 = 0;
+const ASLEEP: u32 = 2;
+/// Slow for long enough; asleep at the original's next step.
+const TIRED: u32 = 3;
+/// It never sleeps.
+const RESTLESS: u32 = 4;
+
+/// Numbers of a contact that has none (btManifoldPoint's, as btManifoldResult leaves them).
+const NO_NUMBER: u32 = u32::MAX;
+
+impl<'t> TickedWorld<'t> {
+    /// Everything in it, for rays and boxes.
+    pub fn everything(&self) -> QueriedWorld<'t> {
+        // SAFETY: the world the game asks something of, alive while the call runs, and with it what is in it.
+        unsafe { QueriedWorld::of(self.raw().collision_world().expect("physics_world: a world with its contents")) }
+    }
+
+    /// How many bodies have a mass.
+    pub fn moving_count(&self) -> usize {
+        self.moving_bodies()
+    }
+
+    pub fn moving(&self, which: usize) -> Moving<'t> {
+        Moving { native: self.moving_body(which), _call: PhantomData }
+    }
+
+    /// The controllers in it now, in the order they are stepped.
+    pub fn walkers(&self) -> Walkers<'t> {
+        // SAFETY: a controller that is in the world is alive.
+        let held = self.controllers().into_iter().map(|native| unsafe { Walker::of(native) }).collect();
+        Walkers { held }
+    }
+
+    /// Tells those who asked for a body's contacts of one: where on the body, and the way into what it met.
+    pub fn tell(&self, thing: &Moving<'t>, other: &Other<'t>, at: Vec3, into: Vec3) {
+        let own = thing.user();
+        let (other, (other_index, is_child)) = match other {
+            Other::Standing(met) => (met.object().user(), met.number().unwrap_or((0, true))),
+            Other::Moving(body) => (body.user(), (0, true)),
+        };
+        let notice = Notice {
+            own,
+            other,
+            at: [at.x, at.y, -at.z],
+            normal: [into.x, into.y, -into.z],
+            own_part: NO_NUMBER,
+            other_part: u32::from(is_child),
+            own_index: NO_NUMBER,
+            other_index,
+        };
+        // SAFETY: the world's own map of listeners (0x78310 adds to it, 0x783A0 takes from it): a tree whose nodes and
+        // functions are alive while they are in it. A listener's node is left only after its call returns, as at
+        // 0x780BE. Each function is one of ours or of the game's, all made by the one binder, whose invoker is called.
+        unsafe {
+            let header = self.raw().listeners();
+            let mut next = header.parent();
+            let mut first = header;
+            while let Some(node) = next {
+                next = if read(node.object()) < own { node.right() } else { first = node; node.left() };
+            }
+            let mut at = first;
+            while at.address() != header.address() && read(at.object()) == own {
+                let told = at.told().expect("physics_world: a listener's function");
+                assert!(read(told.vtable()) & !1 == raw::image::CONTACT_FUNCTION_VTABLE);
+                raw::engine_tell_contact(told.function().cast::<c_void>(), (&raw const notice).cast::<c_void>());
+                at = raw::engine_next_listener(Some(at)).expect("physics_world: the map's next node");
+            }
+        }
+    }
+
+    /// Whether anybody asked for a body's contacts.
+    pub fn is_listened_to(&self, thing: &Moving<'t>) -> bool {
+        let own = thing.user();
+        // SAFETY: as in `tell`.
+        unsafe {
+            let mut next = self.raw().listeners().parent();
+            while let Some(node) = next {
+                let object = read(node.object());
+                if object == own {
+                    return true;
+                }
+                next = if object < own { node.right() } else { node.left() };
+            }
+        }
+        false
+    }
+}
+
+/// What a body met.
+pub enum Other<'t> {
+    Standing(Met<'t>),
+    Moving(Moving<'t>),
+}
+
+impl<'t> Moving<'t> {
+    fn flags(&self) -> u32 {
+        // SAFETY: a body in the world, alive while the tick runs.
+        unsafe { read(self.native.object().flags()) }
+    }
+
+    fn proxy(&self) -> raw::BtBroadphaseProxy {
+        // SAFETY: as in `flags`; a body in the world has its proxy.
+        unsafe { self.native.object().broadphase() }.expect("physics_world: a body with its proxy")
+    }
+
+    /// The game's object it is of.
+    fn user(&self) -> u32 {
+        self.met().user()
+    }
+
+    fn met(&self) -> QueriedObject<'t> {
+        // SAFETY: as in `flags`.
+        unsafe { QueriedObject::of(self.native.object()) }
+    }
+
+    /// As the step takes it; none when others move it.
+    pub fn read(&self) -> Option<Thing> {
+        if self.flags() & (STATIC | KINEMATIC) != 0 {
+            return None;
+        }
+        let Shape::Primitive(shape) = self.met().shape() else { panic!("physics_world: a thrown thing is one primitive") };
+        let b = self.native;
+        // SAFETY: as in `flags`; its own floats.
+        unsafe {
+            let object = b.object();
+            let vector = |at| Vec3::from_array(floats(at));
+            let slow = Slow { linear: read(b.slow_linear()), angular: read(b.slow_angular()) };
+            let (tires, state) = match read(object.activation()) {
+                ACTIVE | FAST | TIRED => (Some(slow), State::Awake { slow_for: read(object.slow_for()) }),
+                ASLEEP => (Some(slow), State::Asleep),
+                RESTLESS => (None, State::Awake { slow_for: 0.0 }),
+                other => panic!("physics_world: a body in state {other}"),
+            };
+            Some(Thing {
+                make: Make {
+                    shape: shape.outline(),
+                    inverse_mass: read(b.inverse_mass()),
+                    inverse_inertia: vector(b.inverse_inertia()),
+                    friction: read(object.friction()),
+                    weight: vector(b.weight()),
+                    ball: read(object.ball()),
+                    far: read(object.far()),
+                    tires,
+                },
+                place: transform(object.transform()),
+                motion: Motion { linear: floats(b.linear()), angular: floats(b.angular()) },
+                state,
+            })
+        }
+    }
+
+    /// Puts it back as a step left it.
+    pub fn write(&self, body: &Thing) {
+        let b = self.native;
+        // SAFETY: as in `read`; the step is this body's writer until it ends. The original leaves both places and both
+        // pairs of velocities alike (setCenterOfMassTransform 0x8C890), and a battery's save holds both places.
+        unsafe {
+            let object = b.object();
+            for place in [object.transform(), object.drawn()] {
+                write_rows(place.basis(), body.place.basis);
+                write_floats(place.origin(), body.place.origin);
+            }
+            for at in [b.linear(), object.drawn_linear()] {
+                write_floats(at, body.motion.linear);
+            }
+            for at in [b.angular(), object.drawn_angular()] {
+                write_floats(at, body.motion.angular);
+            }
+            write_rows(b.inverse_inertia_there(), body.inverse_inertia());
+            match (body.make.tires, body.state) {
+                (None, _) => {}
+                (Some(_), State::Asleep) => object.activation().write(ASLEEP),
+                (Some(_), State::Awake { slow_for }) => {
+                    object.activation().write(ACTIVE);
+                    object.slow_for().write(slow_for);
+                }
+            }
+        }
+    }
+
+    /// Whether something found stops it: both groups want each other, and neither is one that things go through.
+    pub fn is_stopped_by(&self, found: &Candidate<'t>) -> bool {
+        // SAFETY: as in `flags`: a proxy's own two numbers, and the object found, in the world too.
+        let (group, mask) = unsafe { (read(self.proxy().group()), read(self.proxy().mask())) };
+        let object = found.object();
+        found.meets(group, mask)
+            && !self.is(&object)
+            && (self.flags() | object.flags()) & GOES_THROUGH == 0
+    }
+
+    /// Whether another body stops it.
+    pub fn is_stopped_by_moving(&self, other: &Moving<'t>) -> bool {
+        // SAFETY: a body in the world has a proxy of the world's.
+        self.is_stopped_by(&unsafe { Candidate::of(other.proxy()) })
+    }
+
+    fn is(&self, object: &QueriedObject<'t>) -> bool {
+        // SAFETY: as in `flags`: the object's address alone is taken.
+        object.raw().address() == unsafe { self.native.object() }.address()
+    }
+}
+
+impl QueriedObject<'_> {
+    fn flags(&self) -> u32 {
+        // SAFETY: an object in the world, alive while the call runs.
+        unsafe { read(self.raw().flags()) }
+    }
+
+    pub(super) fn user(&self) -> u32 {
+        // SAFETY: as in `flags`. Its address alone is taken.
+        unsafe { self.raw().user() }.map_or(0, |user| user.address())
+    }
+
+    /// Whether it stands, or is moved by others: anything but what moves by itself.
+    pub fn stands(&self) -> bool {
+        self.flags() & (STATIC | KINEMATIC) != 0
+    }
+
+    pub fn friction(&self) -> f32 {
+        // SAFETY: as in `flags`.
+        unsafe { read(self.raw().friction()) }
+    }
+}
+
+/// Three rows of four floats, the fourth of each left as it is.
+///
+/// # Safety
+/// `at` is a matrix of the game's, the caller's to write now.
+pub(super) unsafe fn write_rows(at: *mut f32, rows: [[f32; 3]; 3]) {
+    for (r, row) in rows.into_iter().enumerate() {
+        // SAFETY: a row of the matrix (this function's contract).
+        unsafe { write_floats(at.add(4 * r), row) }
+    }
+}
+
+impl<'t> Walkers<'t> {
+    pub fn iter(&self) -> impl Iterator<Item = &Walker<'t>> {
+        self.held.iter()
+    }
+}
+
+impl<'t> Walker<'t> {
+    /// # Safety
+    /// `native` is a controller of the world's, alive while the tick runs.
+    unsafe fn of(native: raw::BulletCharacterController) -> Walker<'t> {
+        // SAFETY: this function's contract.
+        let kept = unsafe { Kept::of(native) };
+        Walker { kept, stood: kept.place() }
+    }
+
+    pub fn feet(&self) -> Vec3 {
+        self.kept.body().feet()
+    }
+
+    /// Where its feet were when the tick began.
+    pub fn stood(&self) -> Vec3 {
+        Vec3::from_array(self.stood.origin)
+    }
+
+    /// Whether another is of its side.
+    pub fn is_with(&self, other: &Walker<'_>) -> bool {
+        // SAFETY: alive while the tick runs (`of`).
+        unsafe { read(self.kept.raw().side()) == read(other.kept.raw().side()) }
+    }
+
+    /// Its step of `dt` seconds (updateAction 0x7B730: patch 473).
+    pub fn step(&self, world: &TickedWorld<'_>, dt: f32) {
+        // SAFETY: as in `is_with`, and the world it is in, as updateActions 0x9B810 calls it.
+        unsafe { raw::engine_step_controller(Some(self.kept.raw()), Some(world.everything().raw()), dt) }
+    }
+
+    /// Puts it back where it stood, still, and marks it as one who walked into an enemy.
+    pub fn put_back(&self) {
+        // SAFETY: as in `is_with`; the tick alone writes it now.
+        unsafe {
+            write_floats(self.kept.raw().velocity(), [0.0; 4]);
+            self.kept.raw().meets_player().write(1);
+        }
+        self.kept.put_at(&self.stood);
+    }
+}
+
+/// The elapsed time as the tick is given it.
+pub fn seconds(ms: u32) -> f32 {
+    ms as f32 * 0.001
+}

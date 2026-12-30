@@ -559,28 +559,46 @@ Patches:
   ricochet_icon and pain_icon (0 or 1) for the hud movie's row. The
   simulation's own state, read alike in every game; nothing a match
   computes changes;
-- a fall's speed counts the time it fell (patch 72, with the late join;
-  docs/notes/fall_damage.md "Split ticks"): step_down's free fall
-  (0x7E6E6..0x7E75C, rewritten in place, FALL_GRAVITY) takes gravity x
-  min(player_step's dt, 0.05), not x 0.05 at every step, so a tick the
-  world steps in parts (each precise input) adds one tick of speed in all;
-  whole ticks bit for bit as before. A simulation change;
-- a part of a tick moves a body as a whole tick does (patch 166, with the
-  late join; docs/notes/fall_damage.md "A part of a tick moves a body at
-  rest"): bullet_character_controller::updateAction (0x7B730) ran
-  player_step for a step shorter than a tick only when the body had moved
-  in its step before, so a body at rest took no walk, strafe, jump or
-  crouch of its player in a tick the world steps in parts; STEP_PARTS
-  (0x7B76B, one branch) runs player_step for every step, and its own test
-  (can_skeep_player_step 0x7C7E0) leaves a body with nothing to do where it
-  is. A simulation change;
-- a part of a tick walks, and says a player's speed, as a whole tick does
-  (patch 168, the Rust patch tick_parts; docs/notes/fall_damage.md "A part
-  of a tick: its least walk and the speed read from it"): the least walk's
-  test asks a part what its tick would be asked at its pace (0x7C823), so no
-  part of a walking body is skipped, and only the step that ends a tick
-  writes m_linear_horizontal_speed (0x2D9541), which a jump reads as it
-  begins. A simulation change;
+- a body's walk step is the physics crate's (patch 473, the Rust patch
+  walk_step; docs/PLAN-RUST-ENGINE.md, part 1c), with what patches 72, 118,
+  166, 168 and 409 made of the game's: bullet_character_controller::
+  updateAction (0x7B730) whole. A fall's speed counts the time it fell, a
+  part of a tick moves a body at rest and walks as its tick would
+  (docs/notes/fall_damage.md "Split ticks" and the two sections after it),
+  no step leaves a body at a place that is not a number (docs/notes/
+  client_patch.md section 3.71), and no sweep is answered from a cache.
+  A simulation change;
+- a tick of the physics world is the physics crate's (patch 474, the Rust
+  patch world_tick; docs/PLAN-RUST-ENGINE.md, part 1d): bullet_physics_world::
+  tick (0x75550) whole, in place of patch 371. A grenade, the Sponge and a
+  battery fall as before and find their contacts anew in every step, so their
+  way after a landing hangs on the saved world alone. A simulation change;
+- what the match asks its physics world is answered by the physics crate
+  (patch 475, the Rust patch world_questions; docs/PLAN-RUST-ENGINE.md, part
+  1e): ray_test (0x75E20), ray_query (0x77560), get_all_objects_in_radius
+  (0x760C0, the nearest first) and recover_from_penetrations (0x763D0, which
+  looks around anew after every push) whole, and whether an object is in a
+  sensor (a lohook at 0x357C4E). A simulation change;
+- what is in the physics world is kept by the physics crate (patch 476, the
+  Rust patch world_contents; docs/PLAN-RUST-ENGINE.md, part 1f): a world of
+  ours in the place of Bullet's from its making (0x74B20) to its end
+  (0x74F20), with who joins, leaves (0x9FDD0, 0xA0270) and moves (0x750F0),
+  what a leaving thing wakes (0x75130),
+  and what a sensor's box meets (lohooks at 0x3078E5 and 0x30824C). A
+  simulation change;
+- shapes, bodies and sensors are made, changed and ended by the physics
+  crate (patch 477, the Rust patch world_things; docs/PLAN-RUST-ENGINE.md,
+  part 1g), the same words in them but for what only Bullet read;
+- a player's or a bot's controller between its steps is Rust (patch 478, the
+  Rust patch walker; docs/PLAN-RUST-ENGINE.md, part 1h): lohooks over eleven
+  of its functions (0x7B150 to 0x7FB10), the same bytes saved and loaded;
+- the game's code that Rust took the place of, and what only that code
+  called, is int3 (gone_026g.tsv, gone_026g.py): 390 KB, Bullet whole;
+- a part of a tick says a player's speed as a whole tick does (patch 168,
+  the Rust patch tick_parts; docs/notes/fall_damage.md "A part of a tick:
+  its least walk and the speed read from it"): only the step that ends a
+  tick writes m_linear_horizontal_speed (0x2D9541), which a jump reads as
+  it begins. A simulation change;
 - a bullet's armour penetration does not fall with distance (patch 173,
   docs/notes/client_patch.md section 3.94): update_bullet_position's
   falloff by speed (0x32EE90) no longer writes the bullet's piercing
@@ -624,11 +642,6 @@ Patches:
   the login client's stream calls, are answered by crates/sign-in-cipher
   over the SSL's BIOs, a sign-in's cipher beginning at the user name's
   answer (0x380504). Nothing a match computes;
-- a character controller's step never leaves its position non-finite
-  (patch 118, the Rust patch controller_position; docs/notes/client_patch.md
-  section 3.71): at player_step's epilogue (0x7C7D7) a position (+0B0h) with
-  an infinity or a NaN goes back to m_last_pos (+50h), where the step began;
-  every other step bit for bit as before. A simulation change;
 - a game the match server kicks (0xFD) goes back to the lobby as one whose
   link was lost does (patch 119, KICK_TO_LOBBY; docs/notes/client_patch.md
   section 3.72): close_current_match's jump table (0x27A958) sends reason 4
@@ -781,6 +794,7 @@ import re
 import struct
 import sys
 
+import gone_026g
 import hooks_026g
 import link_026g as linker
 
@@ -1823,54 +1837,6 @@ SPOT_VA = SECTION_VA + SPOT_OFFSET
 SPOT_HOOK = (0x2D8A0F, bytes.fromhex("8b0e8b490c"), 0, 0xE9)
 SPOT_OWNER_VTABLE = 0xA13EEC                  # victory_item_core at +58h: its rigid body's owner
 SPOT_EXITS = (0x2D888F, 0x2D8A8F, 0x2D8A14)   # spotted; not spotted, the next hit; the original
-
-# Fall speed (patch 72, ../docs/notes/fall_damage.md "Split ticks"). The
-# world steps to each precise input (a change of the fire bit, 0xDD) inside
-# a tick (tick_events 0x2D21E0), and every step ticks the physics
-# (0x2D1D00 -> bullet_physics_world::tick 0x75550 -> updateActions 0x9B810,
-# dt = the step's ms / 1000). bullet_character_controller::updateAction
-# 0x7B730 runs player_step 0x7BDA0 for a step shorter than 0.05 s when the
-# body moved, as a falling one has; player_step moves it dt / 0.05 of a tick
-# (0x7C734), but step_down's free fall (0x7E6E6..0x7E75C) took a whole tick
-# of gravity, g x 0.05 (+2C708h x +2C704h, the constant): a tick cut in k
-# parts gave k ticks of speed, and the landing (0x2D8220) took that speed.
-# FALL_GRAVITY rewrites that free fall in place: g x min(dt, 0.05), dt read
-# from player_step's frame (step_down's ebp -> player_step's ebp, +8; step_down
-# has that one caller, 0x7C4F6, and both have `push ebp / mov ebp,esp`). A
-# whole tick's dt is 0.05 (the float updateAction compares with +2C704h) and
-# minss gives the constant back: unsplit ticks are bit-identical. The three
-# products by xmm3 between the two sites (0x7E6F6..0x7E720, which hold the
-# three relocated addresses of the up axis) are the original's; the first
-# site jumps to the dt load in the second and back. eax and ecx are free
-# there (written at 0x7E762 and 0x7E75C before any read). No base relocation
-# under either site; no branch lands inside them.
-FALL_GRAVITY = (
-    (0x7E6E6, bytes.fromhex("f30f108308c70200" "f30f109b04c70200"),
-     bytes.fromhex("8d8304c70200" "f30f104004" "eb59" "cccccc")),
-    (0x7E720, bytes.fromhex("f30f109b70c70200" "f30f5cd9" "f30f108b74c70200" "f30f5cca" "f30f118b74c70200"
-                            "f30f108b78c70200" "f30f5cc8" "f30f119b70c70200" "f30f118b78c70200"),
-     bytes.fromhex("f30f10586c" "f30f5cd9" "f30f104870" "f30f5cca" "f30f114870" "f30f104874" "f30f5cc8"
-                   "f30f11586c" "f30f114874" "eb10" "8b4d00" "f30f105908" "f30f5d18" "eb9c" "cccc")),
-)
-
-# A part of a tick moves a body at rest (patch 166, ../docs/notes/fall_damage.md
-# "A part of a tick moves a body at rest"). updateAction 0x7B730 calls
-# player_step 0x7BDA0 when the step's dt is the tick (+2C704h, 0x7B760:
-# `jnp 0x7B7A9`), and for any other dt only when the body's position (+0B0h)
-# is not m_last_pos (+50h, which player_step sets to the position at its
-# start, 0x7BE7C: the body moved in its step before); else it goes to
-# 0x7B7BA, which zeroes the movement asked for this step (+20h..+3Ch, the
-# desired walk and air control vectors) as after every step. So in a tick the
-# world steps in parts (each precise input, tick_events 0x2D21E0) a body at
-# rest was not stepped at all: its player's keys did nothing until a tick
-# that was whole. player_step itself moves a body by dt / 0.05 of the tick's
-# step (0x7C13B, 0x7C603, 0x7C734) and returns at once for one with nothing
-# to do (can_skeep_player_step 0x7C7E0 at 0x7C1AE: no walk vector, no
-# velocity, no slide, not jumping, no push). STEP_PARTS makes the branch a
-# `jmp`: every step runs player_step. The compare of the position against
-# m_last_pos (0x7B76D..0x7B7A7) is no longer reached. No base relocation
-# under the site; the branch's target is the original's.
-STEP_PARTS = (0x7B76B, bytes.fromhex("7b3c"), bytes.fromhex("eb3c"))
 
 # A bullet's armour penetration does not fall with distance (patch 173,
 # ../docs/notes/client_patch.md section 3.94). update_bullet_position 0x32EE90
@@ -3248,36 +3214,6 @@ MAP_ID_READERS = tuple(
 # No relocation is under the site.
 EMPTY_SHOT_QUIET = (0x30EC1F, bytes.fromhex("0f848d000000"), bytes.fromhex("90e98d000000"))
 
-# The controllers' sweep caches step to the next slot without a division (patch 409, README "The
-# controllers' sweep caches without a division"). A character controller keeps nine caches of its
-# sweeps (constructor 0x7B150, +210h to +26670h): rings of 257 slots, head +0, tail +4, the slots
-# from +8, a key of floats and the sweep's result. Each find (0x85310 step down, 0x86E80 up,
-# 0x87640 stand up, 0x87D50 and 0x88830 the jumps, 0x88F20 move and slide) runs STLport's find_if
-# (0x854A0, 0x86FB0, 0x87770, 0x87DA0, 0x888F0, 0x88FF0) from the tail to the head and answers the
-# first, oldest, slot whose key floats all compare equal (ucomiss). Every step to the next slot was
-# (index + 1) % 257 by a div, and the next slot's address waited on it: a miss of a full ring was
-# 256 divs in a row. Each step is now inc / cmp 101h / jne / xor, the same index for every index a
-# ring holds (0..256: the constructor stores 0, insert and the clear 0x80420 only % 257 results);
-# the div's other outputs (EAX, and ESI or ECX 101h) are overwritten before any read on every path.
-# 0x88FF0's step from EDI (0x8924D) has no room for the branch: lea eax,[edi+1] / cmp eax,101h /
-# sbb edx,edx / and edx,eax. The slots, the compares and their order are the original's, and so
-# are the answer, the registers and the flags at find's return (check_sweep_cache_026g.py). No
-# relocation is under the sites.
-SWEEP_CACHE_DIV = bytes.fromhex("8d4201" "33d2" "be01010000" "f7f6")      # lea eax,[edx+1] / xor edx,edx / mov esi,101h / div esi
-SWEEP_CACHE_DIV_ECX = bytes.fromhex("8d4201" "33d2" "b901010000" "f7f1")  # the same through ECX
-SWEEP_CACHE_WRAP = bytes.fromhex("42" "81fa01010000" "7503" "33d2" "90")  # inc edx / cmp edx,101h / jne +3 / xor edx,edx / nop
-SWEEP_CACHE_STEPS = tuple(
-    (va, SWEEP_CACHE_DIV, SWEEP_CACHE_WRAP) for va in (
-        0x85576, 0x855FB, 0x85680, 0x85701, 0x857F0, 0x85876,      # step down, find_if 0x854A0
-        0x87077, 0x870ED, 0x87163, 0x871D5, 0x872B5, 0x8732C,      # up, 0x86FB0
-        0x87819, 0x87871, 0x878C9, 0x8791D, 0x879D7, 0x87A30,      # stand up, 0x87770
-        0x87E85, 0x87F19, 0x87FAD, 0x8803D, 0x8813B, 0x881D0,      # jump, 0x87DA0
-        0x889A8, 0x88A0F, 0x88A76, 0x88AD9, 0x88BA6, 0x88C0E)      # vertical jump, 0x888F0
-) + tuple((va, SWEEP_CACHE_DIV_ECX, SWEEP_CACHE_WRAP) for va in (0x890E4, 0x89187, 0x89226, 0x89369, 0x8940D)) + (
-    (0x8924D, bytes.fromhex("33d2" "8d4701" "b901010000" "f7f1"),      # move and slide, 0x88FF0
-     bytes.fromhex("8d4701" "3d01010000" "1bd2" "23d0")),
-)
-
 # A world's load without the items dictionary (patch 372, README "A world's load without the items
 # dictionary"; client_patch.md 3.146). player_profile::deserialize_dynamic (0x2F7D40: every player of
 # every world load) looked each item of the profile up in the dictionary (item_by_id 0x1F0090, a binary
@@ -3565,21 +3501,6 @@ STARTUP_CLOCK_HOOKS = (
 )
 INSTALLS[0xE5828] = (JUMP, "shorten the CPU MHz sampling interval; EAX:ECX is the QPC deadline, EDX:ESI the current TSC", None, None)
 
-# Patch 371: bullet_physics_world::tick's loop over every pair of controllers skips a pair of one
-# team, or over 2 m apart, before the original body builds its transforms (performance-026g.md).
-OVERLAP_PAIRS_HOOKS = (
-    (0x75744, bytes.fromhex("8b4df88b55cc"), "overlap_pairs_body", 0xE9),
-)
-INSTALLS[0x75744] = (JUMP, "the pair loop's body: a pair the original does nothing for goes to the loop's step "
-                           "0x75854; any other replays mov ecx,[ebp-8] / mov edx,[ebp-34h] and returns to 0x7574A",
-                     None, None)
-
-# Bullet lifetime is bounded by the level, never by past transient bodies.
-BULLET_BOUNDS_HOOKS = (
-    (0x758E1, bytes.fromhex("f6450c0a0f844c010000"), "bullet_bounds_static", 0xE9),
-)
-INSTALLS[0x758E1] = (JUMP, "static level bounds after body insertion; transient bodies skip bounds growth, all bodies still update their AABB", None, None)
-
 # The results screen of a game that has loaded no match: its NULL map name reads as "".
 MATCH_STAT_MAP_HOOKS = (
     (0x29ABE1, bytes.fromhex("8b8e3c310000"), "match_stat_map", 0xE9),
@@ -3672,6 +3593,42 @@ INSTALLS[0x3B3340] = (ENTRY, "time_channel::domain: animation_math_domain, the s
 INSTALLS[0x177B6F] = (CALLEE, "stage_gbuffer::execute's renderer::sort_models: model_sort (Rust `call` hook)", None, None)
 INSTALLS[0x175503] = (CALLEE, "prepare_visibile_objects' renderer::sort_models: model_sort (Rust `call` hook)", None, None)
 
+# Patch 470 (the Rust patch closest_points): the closest points of two convex shapes, by the physics crate
+INSTALLS[0xD6CD0] = (ENTRY, "btGjkPairDetector::getClosestPointsNonVirtual: closest_points (Rust `splice` hook)", None, None)
+# Patch 471 (the Rust patch convex_cast): a sweep through the world, by the physics crate
+INSTALLS[0xA36E0] = (ENTRY, "btCollisionWorld::convexSweepTest: convex_cast (Rust `splice` hook)", None, None)
+# Patch 472 (the Rust patch ray_cast): a ray through the world, and one at one object, by the physics crate
+INSTALLS[0xA33A0] = (ENTRY, "btCollisionWorld::rayTest: ray_cast (Rust `splice` hook)", None, None)
+INSTALLS[0xA02D0] = (ENTRY, "btCollisionWorld::rayTestSingle: ray_cast (Rust `splice` hook)", None, None)
+# Patch 473 (the Rust patch walk_step): a body's walk step, by the physics crate
+INSTALLS[0x7B730] = (ENTRY, "bullet_character_controller::updateAction: walk_step (Rust `splice` hook)", None, None)
+# Patch 474 (the Rust patch world_tick): a tick of the physics world, by the physics crate
+INSTALLS[0x75550] = (ENTRY, "bullet_physics_world::tick: world_tick (Rust `splice` hook)", None, None)
+# Patch 475 (the Rust patch world_questions): what the match asks its physics world, by the physics crate
+INSTALLS[0x75E20] = (ENTRY, "bullet_physics_world::ray_test: world_questions (Rust `splice` hook)", None, None)
+INSTALLS[0x77560] = (ENTRY, "bullet_physics_world::ray_query: world_questions (Rust `splice` hook)", None, None)
+INSTALLS[0x760C0] = (ENTRY, "bullet_physics_world::get_all_objects_in_radius: world_questions (Rust `splice` hook)", None, None)
+INSTALLS[0x763D0] = (ENTRY, "bullet_physics_world::recover_from_penetrations: world_questions (Rust `splice` hook)", None, None)
+# Patch 476 (the Rust patch world_contents): what is in the physics world, kept by the physics crate
+INSTALLS[0x74B20] = (ENTRY, "bullet_physics_world::initialize: world_contents (Rust `splice` hook)", None, None)
+INSTALLS[0x74F20] = (ENTRY, "bullet_physics_world::destroy: world_contents (Rust `splice` hook)", None, None)
+INSTALLS[0x750F0] = (ENTRY, "bullet_physics_world::update_single_aabb: world_contents (Rust `splice` hook)", None, None)
+INSTALLS[0x75130] = (ENTRY, "bullet_physics_world's waking of what is around: world_contents (Rust `splice` hook)", None, None)
+INSTALLS[0x784F0] = (ENTRY, "bullet_physics_world's count of triangles: world_contents (Rust `splice` hook)", None, None)
+INSTALLS[0x9FDD0] = (ENTRY, "btCollisionWorld::addCollisionObject: world_contents (Rust `splice` hook)", None, None)
+INSTALLS[0xA0270] = (ENTRY, "btCollisionWorld::removeCollisionObject: world_contents (Rust `splice` hook)", None, None)
+# Patch 477 (the Rust patch world_things): shapes, bodies and sensors, made, changed and ended
+INSTALLS[0xA9BC0] = (ENTRY, "btCylinderShape::getRadius: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0xA9BE0] = (ENTRY, "a box's, a cylinder's and a capsule's setLocalScaling: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0x8DEF0] = (ENTRY, "btConvexInternalShape::setLocalScaling: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0x8AD90] = (ENTRY, "btCompoundShape::setLocalScaling: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0x8AC50] = (ENTRY, "btCompoundShape::calculateLocalInertia: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0xA5D80] = (ENTRY, "btConvexInternalShape's deleting destructor: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0x907A0] = (ENTRY, "btBoxShape's deleting destructor: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0x8A300] = (ENTRY, "btCompoundShape's deleting destructor: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0x8B2A0] = (ENTRY, "btRigidBody's deleting destructor: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0xA6760] = (ENTRY, "btPairCachingGhostObject's deleting destructor: world_things (Rust `splice` hook)", None, None)
+
 # Patch 296 (animation_layers_026g.asm and animation_tracks_026g.asm)
 INSTALLS[0x3B3050] = (ENTRY, "time_channel::domains_count: size and prepare the same gaps four at a time", None, None)
 INSTALLS[0x3B503A] = (JUMP, "cubic_spline_skeleton_animation: prepare a track using each channel's stored count, "
@@ -3748,14 +3705,6 @@ INSTALLS[0x391E10] = (ENTRY, "the event channels' compact_callbacks: weapon_acti
                       None, None)
 # Patch 387, the signed output loop in ov_read_filter.
 INSTALLS[0x403BD2] = (JUMP, "ov_read_filter: pack signed 16-bit mono and stereo samples with SSE2", None, None)
-# Compound ray traversal (patch 264). The expanded frame is restored by the game's EBP epilogue.
-INSTALLS[0xA54A0] = (ENTRY, "btDbvt compound ray walk: reserve room for 128 pending node pointers", None, None)
-INSTALLS[0xA55EE] = (JUMP, "compound ray: initialize the local pointer array, then stock root push", None, None)
-INSTALLS[0xA5822] = (JUMP, "compound ray: release a replaced heap array after growth", None, None)
-INSTALLS[0xA58D0] = (JUMP, "compound ray: release a heap array before the original epilogue", None, None)
-INSTALLS[0xA58F0] = (ENTRY, "compound convex sweep: start with 64 pending nodes in the frame", None, None)
-INSTALLS[0xA5A9A] = (JUMP, "compound convex sweep: release a replaced heap array after growth", None, None)
-INSTALLS[0xA5AEA] = (JUMP, "compound convex sweep: release a final heap array", None, None)
 INSTALLS[0x1FDF6] = (JUMP, "Scaleform command binding: retain the queued command before publication", None, None)
 INSTALLS[0x51FE3B] = (JUMP, "MovieImpl::Advance: hold a drawing over its update", None, None)
 INSTALLS[0x5126A8] = (JUMP, "MovieImpl::UpdateAllDrawingContexts: hold a drawing over its update", None, None)
@@ -3775,20 +3724,6 @@ INSTALLS[0x1AB685] = (JUMP, "render_opaque_models: a surface of the other pass t
 INSTALLS[0x1AB6C1] = (JUMP, "render_opaque_models: the emission test (cmp byte [esi],0 / je), with one-layer glass "
                       "drawn apart from the rest in a frame the resolve draws; every register kept", None, None)
 
-# Patch 262 expands the triangle mesh node's two quantized bounds.
-INSTALLS[0xC3510] = (JUMP, "btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay: expand the accepted node with SSE2, "
-                            "then the stock slab test at 0xC3676", None, None)
-# Patch 401 (the Rust patch capsule_support's code hook, capsule_support_026g.asm)
-INSTALLS[0x8D9BB] = (JUMP, "btConvexShape::localGetSupportVertexWithoutMarginNonVirtual's capsule: the radius by a "
-                           "table, the unit direction in SSE, then the two ends at 0x8DAC1; a NaN, infinite or "
-                           "tiny direction goes to the branch at 0x8D9C3", None, None)
-# Patch 225 (the Rust patch dbvt_ray, client_patch.md section 3.117): the broadphase's ray walk
-INSTALLS[0xB5CA0] = (ENTRY, "btDbvt::rayTestInternal: dbvt_ray_test_internal, the same walk with its stack on the "
-                            "stack", None, None)
-# Patch 403 (the Rust patch sweep_toi's code hook, sweep_toi_026g.asm)
-INSTALLS[0xB876D] = (CALLEE, "btTriangleConvexcastCallback::processTriangle's calcTimeOfImpact: sweep_toi, the same "
-                             "time of impact without the rotation math when all four bases are the identity's", None,
-                     None)
 # Patch 326 (the Rust patch shadow_caster_find's code hook, shadow_caster_kept_026g.asm)
 INSTALLS[0x17556B] = (CALLEE, "prepare_visibile_objects' push_back of a caster into the cascade's list: "
                               "shadow_caster_kept_push, the caster's kept byte, then push_back itself", None, None)
@@ -4158,17 +4093,17 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # upscaling, particles and smoke) to 0x450000, the glass layer's list of a frame's one-layer
 # surfaces (patch 447: 80 KiB of state), the baked occlusion and the motion data
 # (patches 446, 450) to 0x490000.
-ARENA_LIMIT = 0x490000
+# The Rust physics world and collision queries (470..478) take it to 0x4c0000.
+# The unreachable Bullet functions remain in the image as traps.
+ARENA_LIMIT = 0x4c0000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
     # the Rattle, patch 59: the asm's nine entries and stubs, then the C code
     ArenaBlock("rattle.code", "code", 0x1000, ("rattle_026g.asm", "rattle_026g.c")),
     ArenaBlock("rattle.state", "state", 0x10, ("rattle_026g.c",)),                  # rt_g: the steps' quiet
-    ArenaBlock("bullet_bounds.code", "code", 0x1000, ("bullet_bounds_026g.asm",)),
     ArenaBlock("match_stat_map.code", "code", 0x10, ("match_stat_map_026g.asm",)),
     ArenaBlock("startup_clock.code", "code", 0x10, ("startup_clock_026g.asm",)),
-    ArenaBlock("overlap_pairs.code", "code", 0x10, ("overlap_pairs_026g.asm",)),      # patch 371
     ArenaBlock("weight_ui.code", "code", 0x1000, ("weight_ui_026g.asm", "weight_ui_026g.c")),
     ArenaBlock("weight_ui.state", "state", 0x1000, ("weight_ui_026g.c",)),
     # Research, patch 53: four aligned asm entries and stubs, then Rust
@@ -4460,6 +4395,10 @@ def instance_of(va):
     return next(iter(names))
 
 
+#: the owner of the int3 over code that is gone (write_over_gone_code)
+GONE = "gone_026g.tsv"
+
+
 def _claim(owner, kind, va, at, new):
     """Records a write's span; stops on an overlap with any earlier one. A
     write outside build() (a check patching its own copy) is not recorded."""
@@ -4656,6 +4595,20 @@ def neutralize_relocs(data, ranges):
             struct.pack_into("<H", _RELOC_NOW[0], at - base_off, e & 0xFFF)
         changed.append(va)
     return changed
+
+
+def write_over_gone_code(data, original):
+    """int3 over the game's code that Rust took the place of (gone_026g.tsv), but for our jumps in it; a patch that still
+    writes there stops the build."""
+    jumps = sorted((h["site"], h["site"] + len(h["original"]))
+                   for h in hooks_026g.hooks(exe=hooks_026g.original_reader(original)) if h.get("replaces"))
+    for start, end in gone_026g.listed():
+        for low, high in [jump for jump in jumps if start <= jump[0] < end] + [(end, end)]:
+            if start < low:
+                at = file_offset(start)
+                patch(data, start, bytes(data[at:at + low - start]), b"\xCC" * (low - start), GONE)
+                neutralize_relocs(data, [(start, low)])
+            start = max(start, high)
 
 
 def _reloc_walk(data, o, end, ranges):
@@ -5005,11 +4958,6 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
             patch_section_value(data, *end)
         patch(data, *SPOT_COOLDOWN)
         sites.append((SPOT_COOLDOWN[0], SPOT_COOLDOWN[0] + len(SPOT_COOLDOWN[1])))
-        for site in FALL_GRAVITY:
-            patch(data, *site)
-            sites.append((site[0], site[0] + len(site[1])))
-        patch(data, *STEP_PARTS)
-        sites.append((STEP_PARTS[0], STEP_PARTS[0] + len(STEP_PARTS[1])))
         patch(data, *PIERCE_DISTANCE)
         sites.append((PIERCE_DISTANCE[0], PIERCE_DISTANCE[0] + len(PIERCE_DISTANCE[1])))
         patch(data, *PIERCE_WALLS)
@@ -5426,17 +5374,16 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
             # hook's target taken from the link by its symbol.
             if linked is not None:
                 patch(data, *REPLAY_OPEN_RESULT)
+                replaced = hooks_026g.replaced_code(hooks_026g.original_reader(original))
                 for va, expected, symbol, opcode in RESEARCH_HOOKS + ARTEFACTS_HOOKS + RATTLE_HOOKS + MATCH_KEYS_HOOKS + HIDE_UI_HOOKS \
-                        + KILL_FEED_HOOKS + WEIGHT_UI_HOOKS + AMBIENT_021_HOOKS + BULLET_BOUNDS_HOOKS \
-                        + STARTUP_CLOCK_HOOKS + OVERLAP_PAIRS_HOOKS + MATCH_STAT_MAP_HOOKS + AUDIO_DEVICE_HOOKS + WORLD_SECTIONS_HOOKS + DETAIL_HOOKS \
+                        + KILL_FEED_HOOKS + WEIGHT_UI_HOOKS + AMBIENT_021_HOOKS \
+                        + STARTUP_CLOCK_HOOKS + MATCH_STAT_MAP_HOOKS + AUDIO_DEVICE_HOOKS + WORLD_SECTIONS_HOOKS + DETAIL_HOOKS \
                         + ANISOTROPY_HOOKS + THREAD_STACK_HOOKS + STREAMING_FACTOR_RANK_HOOKS + VORBIS_WORD_HOOKS \
                         + REPLAY_LINK_HOOKS + rust_hooks(original):
                     patch(data, va, expected, hook_bytes(arena_target(linked, symbol), va, expected, 0, opcode))
-                    # Both compound walks' final heap frees displace inc [gNumAlignedFree].
-                    # Its four-byte operand is now a jump displacement / padding.
-                    expected_relocations = [va + 2] if va in (0xA58D0, 0xA5AEA) else []
-                    if neutralize_relocs(data, [(va, va + len(expected))]) != expected_relocations:
+                    if neutralize_relocs(data, [(va, va + len(expected))]) and va not in replaced:
                         sys.exit(f"{va:#x}: unexpected base relocations under the hook to {symbol}")
+                write_over_gone_code(data, original)
                 slot, old, symbol = MATCH_KEYS_POLL_SLOT
                 patch_section_value(data, slot, old, struct.pack("<I", arena_target(linked, symbol)))
                 slot, old, symbol = MODULE_WATCH_TLS_SLOT
@@ -5488,10 +5435,6 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 for change in GRAPHICS_DATA:
                     patch_section_value(data, *change)
                 patch(data, *EXPAND_TEXT_NAMES)
-                for change in SWEEP_CACHE_STEPS:
-                    patch(data, *change)
-                if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in SWEEP_CACHE_STEPS]):
-                    sys.exit("a base relocation under a sweep cache's step")
                 for change in BATTERY_COOK_REQUESTS:
                     patch(data, *change)
                 if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in BATTERY_COOK_REQUESTS]):

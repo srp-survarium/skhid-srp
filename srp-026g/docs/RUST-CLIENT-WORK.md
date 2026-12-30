@@ -3,6 +3,171 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## Physics and collision in #5104
+
+2026-12-29. Integrated the eight parts of the Rust physics world with
+main through 80dee41e2a. The private-room map overlay from #5101 reads
+the same Rust world as the game. Armour bonuses, weapon switching and
+physics share one pending replay boundary. The branch is under test,
+off main and unreleased.
+
+2026-12-30. Merged main through a2f2d8feae, after revision 117. The armour set
+bonuses went out as 117, so physics now shares the pending replay
+boundary with the Monolith helmet change alone, in one `next` row. On the
+merged tree `cargo:session` (key `0d69d4b4f411`) and `cargo:physics` (key
+`917b7266065f`) passed. Nothing else was rerun: the counts below are from
+before this merge. Open before a merge into main: the from-scratch build of
+all 16 bot maps compared with the published ones, one private match on the
+merged build, and the owner's playtest.
+
+The first Wine bot match aborted while destroying the lobby character.
+The caller at 0x71727 passed a body to its deleting destructor at 0x8B2A0.
+The draft freed the aligned pointer, eight bytes past the raw allocation in
+this dump, and skipped the return value. Keep the engine's flag, aligned
+free and return paths on both body and sensor. Skip the retired inner
+destructors only. Against that draft, the new allocator check found 46
+body and five sensor frees with the wrong block in 500 cases. It also
+caught the wrong return value. The fixed client loaded the match and
+returned to the lobby.
+
+Native checks on the combined build ran through `tools/check`. The client
+matched 120,000 closest-point calls, 256,000 walk steps and 41,408
+whole-tick free-flight comparisons. `physics-tick` also compared 433,200 body
+ticks with the cases reversed, including activation and contact notices.
+`world-things` ran 20,000 lifetimes including 2,695 walkers. The walker
+check compares the 67 bytes, the cursor, a load into another walker and
+its next save. A changed payload, padding, re-save, length or read position
+was caught. `gone-code` found no route to the 850 trapped functions.
+`hook-entry` checks the single exit of a whole replacement directly.
+
+An earlier `executable-report-native` result hid a failure in the
+engine test. It stopped at the first floating-point callback and the
+last command returned success. The runner now stops at the first error.
+Ray and sweep callbacks return the fraction on the x87 stack. The test
+caught a sign change in either result. The filters for compound shapes
+forward the call to the original callback. The check follows both jumps
+and found four bytes of stack arguments popped by every returning body.
+
+Two private replays exposed an uninitialised collision group. On the same
+inputs one client spotted an enemy for 10 s and another missed them. Two
+diagnostic runs traced the same seven rays with the same 205 hits, but
+only one marked the target at 102,750 ms. The world knew the capsule's
+group, yet the spotter at 0x2D8832 calls the hit object's first virtual
+method. This reads the controller at +0x2C700 through the hit object at +4.
+The constructor now writes the group and mask and insertion uses those
+fields. Nothing was added to the saved record.
+
+`tools/check walk-step` now calls the getter on the ghost's actual user
+after each step and compares the group and mask as well. With the earlier
+client, every one of 250 controllers returned 0xCDCD over 8,000 steps
+instead of the original's 0x824. All 256,000 steps passed on the fix.
+Both local recordings now mark the players at the disputed ticks
+(91,050 and 102,750 ms in one, 236,150 and 272,250 ms in the other).
+
+### Throws and drops
+
+The replacement rebuilds contacts from the current state. A grenade
+sliding along a fence can snag if both tips push. Use one point there,
+combine nearby points on the same mesh at a seam, and keep the support
+points on slow boxes and between moving bodies. A sweep that limits
+speed also reduces spin. In the previous draft a stopped grenade could
+be flung across the floor on the next step.
+
+Use the older game to find sensitive cases. In a flat yard two otherwise
+identical shallow throws starting at 246 and 247 mm slid 29.46 and 0.65 m
+in the original. The client should keep both skidding. Keep direct hits
+slow and check for objects below the floor. No extra contact history,
+broadphase cells or second sweep is needed. See the regression cases
+in `physics/src/thrown.rs` and [Differences](PLAN-RUST-ENGINE.md#differences).
+
+On e29c1fb150, `physics-tick` passed including the reverse-order run and
+115,200 steps with enemies. In a second run with seed 0, all 80 ticks
+at 50 ms, 4,800 cases and 5,415 bodies, 46,193 free-flight steps matched
+the previous client. Reversing the cases preserved motion, activation
+and notices on all 433,200 body ticks. Among 976 ordinary throws that
+hit something and stayed in both test areas, the median and 90th
+percentile separation after four seconds were 0.12 and 1.25 m. Twelve
+disagreed about stopping immediately. The largest difference was 37.21 m.
+Two bodies ended below the floor inside the yard on the previous build,
+none on this one. Respectively 206 and 219 left the yard.
+
+The `sponge` check now runs the replacement controller constructor through
+its return. The old stop was inside the removed code. The simulated hit
+manager supplies its targets at both direct query entries and the vtable.
+The throw, contact, cloud, reload, lifetime and pack checks passed.
+
+### Private match and replay checks
+
+The private runs used Wine, a local server with the revision 116 data,
+map 765 and 15 bots. On the aligned-free fix a match recorded 15,330 inputs
+and 87 uploaded worlds. The server accepted all 87 without a resync.
+The client with the collision group fix was byte-identical before and after
+merging #5103 (SHA-256 `9d92430b5055c58d99c2eaf0dd7de71947cfe9ec70d27931a00ef09c17491b47`).
+
+On the 158 s recording, the group fix agreed with the successful spotting
+run at all 3,146 comparable ticks between snapshots. With only the initial
+snapshot, two runs and a run with 200 ms of forced input delay matched in
+both world bytes and hashes on all 3,160 ticks. A variable 50–400 ms run
+under load first differed on aim at 78,000 ms during a 14.379 s frame.
+The 354 s recording under load also diverged on aim during long frames.
+See [forced rollback](notes/side-state.md) for what the replay test covers.
+
+With the group fix and only the initial snapshot, the 354 s recording
+matched on all 7,082 ticks across two normal runs and one with forced
+50–400 ms rollback. The replay takes the same inputs through the client's
+normal late-input path. A wall-clock stall can change which inputs
+it has when it steps.
+
+The 158 s recording from only the initial snapshot also matched on all
+3,160 ticks by hash and bytes in two normal runs and one with 50–400 ms
+rollback on e29c1fb150. The client used the Lighting High shaders with
+revision 116 game data. With regular snapshots the pre-physics client
+and this one had 553 common samples by object, id and fuse on nine
+grenades. The median separation just before detonation was 5.35 cm.
+The two largest differences on the earlier draft fell from 2.19 and
+1.28 m to 0.43 and 0.58 m. Free batteries were at most 2.25 cm apart
+and possession agreed. A longer recording first differed on possession
+at 211,150 ms after earlier player differences. A match can change.
+
+The two clients were also compared one step at a time from the same
+recorded poses using the nearby shapes on this map. Of 542 steps,
+540 reproduced the previous build's recorded positions within 1 cm on
+that build. On those 540 the largest single-step difference between
+the implementations fell from 20.68 to 6.76 mm. The largest spin
+difference fell from 73.53 to 10.21 rad/s. These are isolated steps,
+not full trajectories.
+
+### Private late joins
+
+Two clients exercised late joins before the last change to throws.
+One of 15 bots gave way to the guest. Counts below compare final
+world bytes and hashes on ticks both clients wrote, after corrections.
+
+| Client | Added delay each way | Equal ticks | Observation |
+|---|---|---|---|
+| Group fix | None | 3,578 of 3,579 | 390 initially different predictions corrected. Only the last tick during exit differed. No server disagreement. |
+| Group fix | 16–25 ms | 3,691 of 3,783 | One interval beginning at 139,300 ms. The guest retained older aim inputs for 12 bots, then a resync restored agreement. |
+| Group fix | 55–80 ms | 754 of 3,589 | 53 missing ticks. All eight stretches of disagreement began with actions or aim. The server logged 69 late relays. |
+| Main 58aa41416c | 16–25 ms | 2,396 of 3,122 | Five intervals starting on actions or aim. The server logged 53 late relays. |
+
+The server accepted the uploaded worlds in these runs. The runs had
+different loads and player inputs. They show that a delayed match can
+diverge on both builds. They do not measure a relative rate.
+
+### Bot routes
+
+An initial release build reused all 16 published grids. Building from
+scratch on the first map exposed a change under the same file name.
+On level_01/day_4 there were 1,694 lost floors and four added. Sight
+was unchanged. A side slide into a wall followed by a missed step down
+left the wall normal in the map walker. This changed where a fall
+landed, even though a sample of 1,339,456 walking and jumping steps had
+no different positions. The game keeps its wall normal. The map walker
+keeps the previous slope. The comparison on three maps agreed on all
+14 disputed drops with this change. A synthetic bank and wall exercise
+it in `cargo:mapdata`. The two builds also agreed on the positions and
+contact normals of 6,776 side slides in the synthetic sweep.
+
 ## 2026-12-29 — The spatial index (#5111)
 
 The models' frustum queries are the crate `crates/spatial-index` now; `vostok/models_tree.rs` is

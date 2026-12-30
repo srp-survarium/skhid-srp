@@ -15,7 +15,7 @@ runs the same (test_engine). For every function of engine_026g.tsv:
   argument), reaches the real VA once, with each marker in the register or
   stack slot the rows give it; there the real function's return is played
   with what the exe's `ret` pops, EBX, ESI, EDI and EBP clobbered and a
-  result marker in EAX (EDX, XMM0): the thunk must come back to its caller
+  result marker in EAX (EDX, XMM0 or ST0): the thunk must come back to its caller
   with the stack balanced, the four registers kept and the result where C
   takes it (EAX, AL widened, EDX:EAX, ST0);
 - every vtables.tsv row: the vtable holds that function at that slot;
@@ -186,6 +186,9 @@ def forward_pops(original, va):
         return None, f"; forwards.tsv: not the forward to +{member:#x}'s slot {slot:#x} at {va:#x}"
     targets = [engine.number(r["va"]) for r in engine.read_tsv(engine.REKIT / "vtables.tsv")
                if r["base"].strip() == base and engine.number(r["slot"]) == slot]
+    # A compound shape wraps its caller's callback at the same slot. Another
+    # wrapper only forwards again. Require a concrete return on every other path.
+    targets = [target for target in targets if target != va]
     pops = {exe_pops(original, target) for target in targets}
     text = (f"; forwards to {base}+{slot:#x} of this+{member:#x}, whose implementations "
             f"({', '.join(hex(t) for t in targets) or 'none in vtables.tsv'}) pop {sorted(pops, key=str)}")
@@ -208,7 +211,14 @@ def at_entry(run, f, entry, pops, target=None, this=None):
             emu.reg_write(REG[name], 0xBAD00000 + len(name))
         emu.reg_write(UC_X86_REG_EDX, RESULT_HIGH)
         emu.reg_write(UC_X86_REG_XMM0, struct.unpack("<I", struct.pack("<f", 1.5))[0] | 0xFFFF << 64)
-        run.ret(pops, RESULT)
+        if f["result"] == "ST0":
+            # The virtual ray and sweep callbacks already return on the x87 stack.
+            # fld1; ret n. Use a value distinct from XMM0 to catch a spurious conversion.
+            reply = run.allocate(5, b"\xD9\xE8\xC2" + struct.pack("<H", pops))
+            emu.reg_write(UC_X86_REG_EAX, RESULT)
+            emu.reg_write(UC_X86_REG_EIP, reply)
+        else:
+            run.ret(pops, RESULT)
     run.hooks[target] = real
     out = []
     try:
@@ -230,11 +240,22 @@ def at_entry(run, f, entry, pops, target=None, this=None):
                 f"({', '.join(f['args']) or 'none'}), called from the library" + (": " + "; ".join(where) if where else "")))
     result = {None: True, "EAX": eax == RESULT, "AL": eax == RESULT & 0xFF, "AX": eax == RESULT & 0xFFFF,
               "EDX:EAX": eax == RESULT and run.emu.reg_read(UC_X86_REG_EDX) == RESULT_HIGH,
-              "XMM0": f["result"] == "XMM0" and st0(run) == 1.5}[f["result"]]
+              "XMM0": f["result"] == "XMM0" and st0(run) == 1.5,
+              "ST0": f["result"] == "ST0" and st0(run) == 1.0}[f["result"]]
     out.append((moved == 4 and kept == KEPT and result,
                 f"{f['symbol']}: back with the stack balanced (esp +{moved}, the return address only), EBX ESI EDI "
                 f"EBP kept, the result {f['result'] or '(none)'} where C takes it (eax {eax:#x})"))
     return out
+
+
+def virtual_stub(run, f, entry):
+    """Call the generated virtual thunk against a controlled slot and result."""
+    _, slot, _ = f["virtual"]
+    table, this = run.allocate(0x400), run.allocate(0x10)
+    stub = STUBS + 0x200
+    run.word(this, table)
+    run.word(table + slot, stub)
+    return at_entry(run, f, entry, f["cleanup"], target=stub, this=this)
 
 
 def virtual(run, original, f, entry):
@@ -251,11 +272,8 @@ def virtual(run, original, f, entry):
         out.append((held == va and pops == f["cleanup"],
                     f"{f['symbol']}: {cls}'s vtable {vtable:#x}+{slot:#x} holds {held:#x} in the original exe "
                     f"(vtables.tsv: {va:#x}), whose rets pop {pops} (abi.tsv: {f['cleanup']}){forward}"))
-    table, this = run.allocate(0x400), run.allocate(0x10)
-    stub = STUBS + 0x200
-    run.word(this, table)
-    run.word(table + slot, stub)
-    out += at_entry(run, f, entry, f["cleanup"], target=stub, this=this)
+    out += virtual_stub(run, f, entry)
+    this = run.allocate(0x10)
     for vtable, va, cls in found:
         run.word(this, vtable)
         reached = at_entry(run, f, entry, f["cleanup"], target=va, this=this)
@@ -445,6 +463,15 @@ def negative(original, tools=None):
                          ("engine_movie_invoke", "ESP+4", "ESP+8"), ("engine_free", "ECX", "EAX"),
                          ("engine_profile_assign", "ESI", "EDI")):
         out.append((f"{symbol} with its {a} and {b} parameters swapped in engine_026g.tsv", refused(swapped(symbol, a, b))))
+    # Only the returned fraction changes. The register saves, arguments and stack still agree.
+    callbacks = [f for f in engine.functions() if f["call"] == "virtual" and f["result"] == "ST0"]
+    if callbacks:
+        changed = engine.asm_text(callbacks).replace("    ret\n", "    fchs\n    ret\n")
+        wrong = engine.assemble(changed, tools=tools)
+        run = Run(original, wrong)
+        for f in callbacks:
+            checked = virtual_stub(run, f, wrong[2][f["symbol"]])
+            out.append((f"{f['symbol']} negating its ST0 result", [ok for ok, _ in checked] == [True, False]))
     # A virtual row at another slot (the emitter's +1Ch, destroy: one stack
     # argument) and one implementation's cleanup otherwise: refused.
     out.append(("engine_emitter_emit at the emitter's slot +0x1c in engine_026g.tsv",

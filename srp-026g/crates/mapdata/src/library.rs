@@ -33,34 +33,7 @@ const CHUNK_INDICES: u32 = 0x1a;
 const CHUNK_FACE_DATA_HEADER: u32 = 0x1b;
 const CHUNK_FACE_DATA: u32 = 0x1c;
 
-/// How the walking body treats a face: `physic.walker_behaviour` of its game
-/// material. In the client the cooked face keeps it in the top 2 bits of its
-/// u16 (`get_walker_behaviour`, 0x356d00), and the ground test (0x84420)
-/// reads it (PROVEN). The mapping from the cooker's material to the value
-/// is LIKELY, not proven.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-#[repr(u8)]
-pub enum WalkerBehaviour {
-    /// Ground where the slope is at most 55° (PROVEN): the down sweep's callback 0x84420 takes such a face's normal
-    /// against `cc_max_slope_cos` 0.57358 (`startup.cfg`; [`crate::controller::tick::Settings::LIVE`]), as the grid's
-    /// client body does ([`crate::grid::Body::client`] `min_ground_normal_y`).
-    #[default]
-    BySlope = 0,
-    /// Always ground (`walk` faces: stairs, steep paths).
-    Walk = 1,
-    /// Never ground: the body slides off (`dont_walk`).
-    DontWalk = 2,
-}
-
-impl WalkerBehaviour {
-    pub fn from_u8(value: u8) -> Self {
-        match value {
-            1 => Self::Walk,
-            2 => Self::DontWalk,
-            _ => Self::BySlope,
-        }
-    }
-}
+pub use physics::controller::WalkerBehaviour;
 
 /// What a face is made of, as far as the bots need: how the walking body treats it and what a
 /// bullet meets in it.

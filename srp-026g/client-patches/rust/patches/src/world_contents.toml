@@ -1,0 +1,60 @@
+# Patch 476: what is in the physics world is kept by Rust (world_contents.rs over crates/physics): a world of ours in the
+# place of Bullet's, with who joins, leaves and moves, and what a sensor's box meets. Part 1f of
+# docs/PLAN-RUST-ENGINE.md.
+name = "world_contents"
+patch = 476
+
+# a match's physics world begins and ends
+[[hook]]
+site = "physics.make"
+handler = "on_make"
+replaces = true
+
+[[hook]]
+site = "physics.unmake"
+handler = "on_unmake"
+replaces = true
+
+# what joins and leaves: the level, what is thrown, hit models, sensors, controllers
+[[hook]]
+site = "physics.bounds"
+handler = "on_bounds"
+replaces = true
+
+[[hook]]
+site = "physics.put_in"
+handler = "on_put_in"
+replaces = true
+
+[[hook]]
+site = "physics.take_out"
+handler = "on_take_out"
+replaces = true
+
+# what was moved
+[[hook]]
+site = "physics.update_box"
+handler = "on_update_box"
+replaces = true
+
+# a body is taken away from under others
+[[hook]]
+site = "physics.wake_around"
+handler = "on_wake_around"
+replaces = true
+
+# the log's count when a project goes in
+[[hook]]
+site = "physics.count_triangles"
+handler = "on_count"
+replaces = true
+
+# who is in an anomaly's, a trap's or a mode's zone
+[[hook]]
+site = "physics.sensor_asks"
+handler = "on_sensor_asks"
+
+[[hook]]
+site = "physics.sensor_asks_anew"
+handler = "on_sensor_asks_anew"
+replaces = true

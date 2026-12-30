@@ -424,7 +424,12 @@ class Game:
         # the hit manager: its collision world (the splash's queries)
         self.collision = r.allocate(0x40)
         self.targets = []
-        r.word(self.collision, r.vtable({19: (self.ray_query, 0x18), 24: (self.sphere_query, 0x14)}))
+        # Patch 475 answers these queries directly. The hit manager here owns the fixture targets,
+        # so direct calls and calls through its slots must see the same target list.
+        queries = {19: (self.ray_query, 0x18), 24: (self.sphere_query, 0x14)}
+        r.word(self.collision, r.vtable(queries))
+        for slot, va in ((19, 0x77560), (24, 0x760C0)):
+            r.stub(*queries[slot], at=va)
         self.vector_allocator = r.allocate(0x10)
         r.word(self.vector_allocator, r.vtable({6: (lambda r: None, 0x10)}))
         self.hits = r.allocate(0x100)
@@ -547,11 +552,13 @@ class Game:
             r.word(result + 0x1C, self.physics)                       # an object met
 
     def ray_query(self, r):
+        assert r.emu.reg_read(UC_X86_REG_ECX) == self.collision
         return 0                                                       # nothing between: the result empty
 
     def sphere_query(self, r):
-        # (center, radius, 10h, 40h, &result {begin, end, ..}) cdecl? thiscall, ret 14h; a target with a
+        # (center, radius, 10h, 40h, &result {begin, end, ..}) thiscall, ret 14h; a target with a
         # "pos" is found only when the sphere reaches it
+        assert r.emu.reg_read(UC_X86_REG_ECX) == self.collision
         result = r.arg(4)
         centre = r.readf(r.arg(0), 3)
         radius = struct.unpack("<f", struct.pack("<I", r.arg(1)))[0]
@@ -621,17 +628,28 @@ def check_sensor_lifetime(data, patched, check):
     r.stub(lambda r: deleted.append(r.emu.reg_read(UC_X86_REG_EAX)), at=0x1015E0)
     r.word(0x1F1D9C4, r.allocate(0x40))  # the cook's allocator
 
-    # All five callers of loose_ptr_base, up to each one's store of the owner allocator.
+    # All five callers of loose_ptr_base, through each one's store of the owner allocator.
     # The character controller has another vtable before its physics object.
     r.word(0x1F1D384, allocator)
     for start, end, offset in ((0x70E70, 0x70E8D, 4), (0x7B150, 0x7B173, 8), (0x356C20, 0x356C43, 4),
                                (0x357010, 0x357031, 4), (0x3578F0, 0x357913, 4)):
-        obj = r.allocate(0x40)
-        reached, _ = r.span(start, end, {}, (STOP, obj, 0, 0))
+        if patched and start == 0x7B150:
+            # Patch 478 replaces the whole constructor. Its old stop at 0x7B173 is retired. Give it the
+            # full controller and both stance sizes, through the original ret 1Ch at 0x7B5F4.
+            obj, standing, crouching = r.allocate(0x2C790), r.allocate(8), r.allocate(8)
+            r.floats(standing, (0.6, 1.8))
+            r.floats(crouching, (0.6, 1.1))
+            gravity, = struct.unpack("<I", struct.pack("<f", 9.81))
+            made, popped = r.call(start, (obj, 0, 7, 0, standing, crouching, gravity))
+            constructed = (made, popped) == (obj, 0x1C)
+        else:
+            obj = r.allocate(0x40)
+            reached, _ = r.span(start, end, {}, (STOP, obj, 0, 0))
+            constructed = reached == end
         holder, size = allocations[-1]
         base = obj + offset
         check(f"{which}, constructor {start:#x}: owner and holder point to each other, count one, allocator kept",
-              reached == end and r.read(base) == holder and r.read(base + 4) == allocator
+              constructed and r.read(base) == holder and r.read(base + 4) == allocator
               and r.read(holder) == base and r.read(holder + 4) == 1 and r.read(holder + size) == 0x10
               and (size, r.read(holder + 8)) == ((12, allocator) if patched else (8, 0x10)))
         r.call(0x70B70, regs={UC_X86_REG_ESI: base - 4})

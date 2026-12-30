@@ -526,6 +526,15 @@ va	name	location	role	basis
 0x00070c00	vostok::physics::bt_animated_rigid_body::get_triangle_material	ECX	the animated body	observed
 0x00070c00	vostok::physics::bt_animated_rigid_body::get_triangle_material	entry ESP+4	the triangle index of the hit (not read: mov ax,[ecx+38h] then ret 8 at 0x70C04)	observed
 0x00070c00	vostok::physics::bt_animated_rigid_body::get_triangle_material	entry ESP+8	byte: the index is a compound child's (not read)	observed
+0x00070c10	vostok::physics::bt_animated_rigid_body::get_walker_behaviour	ECX	the animated body (not read)	observed
+0x00070c10	vostok::physics::bt_animated_rigid_body::get_walker_behaviour	entry ESP+4	the triangle index of the hit (not read)	observed
+0x00070c10	vostok::physics::bt_animated_rigid_body::get_walker_behaviour	entry ESP+8	byte: the index is a compound child's (not read)	observed
+0x00074170	btTriangleShape::getAabb	ECX	the shape	observed
+0x00074170	btTriangleShape::getAabb	entry ESP+4	its place, a btTransform	observed
+0x00074170	btTriangleShape::getAabb	entry ESP+8	the lowest corner, out	observed
+0x00074170	btTriangleShape::getAabb	entry ESP+12	the highest corner, out	observed
+0x00074b20	vostok::physics::bullet_physics_world::initialize	ECX	the physics world	observed
+0x00074f20	vostok::physics::bullet_physics_world::destroy	ECX	the physics world	observed
 0x00075550	vostok::physics::bullet_physics_world::tick	ECX	the physics world	observed
 0x00075550	vostok::physics::bullet_physics_world::tick	entry ESP+4	the elapsed time, ms (u32; fild with the unsigned fix-up, times 0.001)	observed
 0x00075550	vostok::physics::bullet_physics_world::tick	entry ESP+8	a value stored at [dynamics world]+0ACh and 0x1F1D3A8 (meaning not read)	observed
@@ -549,6 +558,9 @@ va	name	location	role	basis
 0x00076920	vostok::physics::bullet_physics_world::object_query	entry ESP+16	the results vectora of 28h records {begin, end, allocator*, capacity end}; grows through the allocator's vtable +10h and frees with +18h	observed
 0x00076920	vostok::physics::bullet_physics_world::object_query	entry ESP+20	filter group (u16)	observed
 0x00076920	vostok::physics::bullet_physics_world::object_query	entry ESP+24	filter mask (u16)	observed
+0x00078450	vostok::physics::count_triangles [descriptive]	entry ESP+4	the Bullet shape	observed
+0x00078450	vostok::physics::count_triangles [descriptive]	entry ESP+8	the count, a u32	observed
+0x000784f0	vostok::physics::bullet_physics_world::triangle_count [descriptive]	ECX	the physics world	observed
 0x0007a390	vostok::physics::create_primitive_shape	EDX	the primitive type (0 sphere, 1 box, 2 cylinder, 3 capsule; 0x7A1F0's table 0x7A374)	observed
 0x0007a390	vostok::physics::create_primitive_shape	ECX	the dimensions (float3*: sphere radius; box half extents; cylinder radius, half height; capsule radius, height between the centres)	observed
 0x0007a390	vostok::physics::create_primitive_shape	entry ESP+4	the local scale (float3*, given to setLocalScaling as is)	observed
@@ -566,6 +578,50 @@ va	name	location	role	basis
 0x0007ab30	vostok::network_core::mutable_buffer::resize	stack+4	requested_used_size	observed
 0x0007ab70	vostok::network_core::mutable_buffer::reallocate	ESI	the mutable_buffer {allocator, begin, capacity, size}; a null allocator: the assert "mutable buffer overflow" (0x9E3398), then a read through the null allocator (0x7ABF1)	observed
 0x0007ab70	vostok::network_core::mutable_buffer::reallocate	EDI	the new capacity (resize: the size asked, or the capacity doubled past it)	observed
+0x0008a900	btCompoundShape::getAabb	ECX	the shape	observed
+0x0008a900	btCompoundShape::getAabb	entry ESP+4	its place, a btTransform	observed
+0x0008a900	btCompoundShape::getAabb	entry ESP+8	the lowest corner, out	observed
+0x0008a900	btCompoundShape::getAabb	entry ESP+12	the highest corner, out	observed
+0x0009bc00	btDiscreteDynamicsWorld::addAction	ECX	the Bullet world	observed
+0x0009bc00	btDiscreteDynamicsWorld::addAction	entry ESP+4	the walker: an action, a bullet_character_controller (0x7F4DE, vtable +38h)	observed
+0x0009bcf0	btDiscreteDynamicsWorld::removeAction	ECX	the Bullet world	observed
+0x0009bcf0	btDiscreteDynamicsWorld::removeAction	entry ESP+4	the walker, its action (0x7F52A, vtable +3Ch)	observed
+0x000986b0	btSequentialImpulseConstraintSolver::convertContact	entry ESP+4	the solver (+8h contact constraint count, +10h array at 0x98762..0x987E4)	observed
+0x000986b0	btSequentialImpulseConstraintSolver::convertContact	entry ESP+8	the btPersistentManifold (+10h points of stride 120h, +490h and +494h bodies, +498h count)	observed
+0x000986b0	btSequentialImpulseConstraintSolver::convertContact	entry ESP+12	the btContactSolverInfo& (mode +3Ch, set to SOLVER_SIMD alone at 0x74EA7)	observed
+0x0009b390	btDiscreteDynamicsWorld::internalSingleStepSimulation	ECX	the dynamics world	observed
+0x0009b390	btDiscreteDynamicsWorld::internalSingleStepSimulation	entry ESP+4	float timeStep in seconds	observed
+0x0009bd30	btDiscreteDynamicsWorld::solveConstraints	ECX	the dynamics world	observed
+0x0009bd30	btDiscreteDynamicsWorld::solveConstraints	entry ESP+4	btContactSolverInfo& (world +64h at 0x9B3FD)	observed
+0x0009c5d0	btDiscreteDynamicsWorld::calculateSimulationIslands	ECX	the dynamics world	observed
+0x0009c780	btDiscreteDynamicsWorld::integrateTransforms	ECX	the dynamics world	observed
+0x0009c780	btDiscreteDynamicsWorld::integrateTransforms	entry ESP+4	float timeStep in seconds	observed
+0x0009cba0	btDiscreteDynamicsWorld::predictUnconstraintMotion	ECX	the dynamics world	observed
+0x0009cba0	btDiscreteDynamicsWorld::predictUnconstraintMotion	entry ESP+4	float timeStep in seconds	observed
+0x000a01e0	btCollisionWorld::updateAabbs	ECX	the collision world (+54h m_forceUpdateAllAabbs)	observed
+0x000a0230	btCollisionWorld::performDiscreteCollisionDetection	ECX	the collision world (+4Ch broadphase, +18h dispatcher). Dispatch only, does not call updateAabbs	observed
+0x0009fdd0	btCollisionWorld::addCollisionObject	ECX	the Bullet world	observed
+0x0009fdd0	btCollisionWorld::addCollisionObject	entry ESP+4	the collision object	observed
+0x0009fdd0	btCollisionWorld::addCollisionObject	entry ESP+8	its group, a u16	observed
+0x0009fdd0	btCollisionWorld::addCollisionObject	entry ESP+12	its mask: the groups it meets, a u16	observed
+0x000a0270	btCollisionWorld::removeCollisionObject	ECX	the Bullet world	observed
+0x000a0270	btCollisionWorld::removeCollisionObject	entry ESP+4	the collision object	observed
+0x000a6b50	btSphereShape::getAabb	ECX	the shape	observed
+0x000a6b50	btSphereShape::getAabb	entry ESP+4	its place, a btTransform	observed
+0x000a6b50	btSphereShape::getAabb	entry ESP+8	the lowest corner, out	observed
+0x000a6b50	btSphereShape::getAabb	entry ESP+12	the highest corner, out	observed
+0x000a79c0	btBvhTriangleMeshShape::getAabb	ECX	the shape	observed
+0x000a79c0	btBvhTriangleMeshShape::getAabb	entry ESP+4	its place, a btTransform	observed
+0x000a79c0	btBvhTriangleMeshShape::getAabb	entry ESP+8	the lowest corner, out	observed
+0x000a79c0	btBvhTriangleMeshShape::getAabb	entry ESP+12	the highest corner, out	observed
+0x000a97b0	btBoxShape::getAabb	ECX	the shape	observed
+0x000a97b0	btBoxShape::getAabb	entry ESP+4	its place, a btTransform	observed
+0x000a97b0	btBoxShape::getAabb	entry ESP+8	the lowest corner, out	observed
+0x000a97b0	btBoxShape::getAabb	entry ESP+12	the highest corner, out	observed
+0x000b2910	btConvexHullShape::getAabb	ECX	the shape	observed
+0x000b2910	btConvexHullShape::getAabb	entry ESP+4	its place, a btTransform	observed
+0x000b2910	btConvexHullShape::getAabb	entry ESP+8	the lowest corner, out	observed
+0x000b2910	btConvexHullShape::getAabb	entry ESP+12	the highest corner, out	observed
 0x000b4fe0	btDbvtBroadphase::rayTest	ECX	the broadphase	observed
 0x000b4fe0	btDbvtBroadphase::rayTest	entry ESP+4	rayFrom (btVector3*)	observed
 0x000b4fe0	btDbvtBroadphase::rayTest	entry ESP+8	rayTo (unused)	observed
@@ -591,6 +647,10 @@ va	name	location	role	basis
 0x000e02a0	vostok::resources::base_of_intrusive_base::try_unregister_from_fat_or_from_name_registry<managed_resource>	ESI	the managed resource, with VFS iterator at +A0h and optional registry entry at +B0h	observed
 0x000e02a0	vostok::resources::base_of_intrusive_base::try_unregister_from_fat_or_from_name_registry<managed_resource>	entry ESP+4	intrusive base, the count rechecked under the registry mutex at 0xE03BA	observed
 0x000e02a0	vostok::resources::base_of_intrusive_base::try_unregister_from_fat_or_from_name_registry<managed_resource>	entry ESP+8	largest reference count allowing removal (zero at 0xE01B3)	observed
+0x000b8670	btTriangleConvexcastCallback::processTriangle	ECX	the callback, a btTriangleConvexcastCallback (+4 the shape swept, +10h from, +50h to, +90h triangle to world, +D0h m_hitFraction, +D4h triangle margin, +D8h allowed penetration)	observed
+0x000b8670	btTriangleConvexcastCallback::processTriangle	entry ESP+4	the triangle's corners, three btVector3 of 16 bytes	observed
+0x000b8670	btTriangleConvexcastCallback::processTriangle	entry ESP+8	the part, an int	observed
+0x000b8670	btTriangleConvexcastCallback::processTriangle	entry ESP+12	the triangle's index in the part	observed
 0x000e0ae0	vostok::shared_string::destroy	entry ESP+4	the string to destroy, its count 0 (push / call 0E0AE0h after lock xadd [string],-1 at 0x190158)	observed
 0x000e0b50	vostok::shared_string::create	entry ESP+4	the text, a C string (push 9F38F4h / call 0E0B50h in stage_lights::stage_lights 0x18FF3C)	observed
 0x000e45d0	vostok::buffer_string::appendf_va_list	EDI	the string {begin, end, capacity's end}	observed
@@ -4753,6 +4813,7 @@ va	name	location	role	basis
 0x00404320		entry ESP+24		auto
 0x00404320		entry ESP+8		auto
 0x00404320		entry ESP+4		auto
+0x00405490	stlp_std::priv::_Rb_global<bool>::_M_increment	entry ESP+4	the node	observed
 0x004206bc		entry ESP+4		auto
 0x004206bc		entry ESP+8		auto
 0x004206bc		entry ESP+12		auto
@@ -5470,9 +5531,9 @@ va	name	location	role	basis
 0x00352830	vostok::network_core::sending_message_stats::select	DL	message ID	observed
 0x00352830	vostok::network_core::sending_message_stats::select	entry ESP+4	output pair of pointers	observed
 0x00352830	vostok::network_core::sending_message_stats::select	entry ESP+8	minimum regular message ID, low byte	observed
-0x00356d00	vostok::physics::bt_static_rigid_body::get_walker_behaviour	ECX	bt_static_rigid_body (+10h its bt_collision_shape)	observed
-0x00356d00	vostok::physics::bt_static_rigid_body::get_walker_behaviour	entry ESP+4	s32 triangle or child shape index	observed
-0x00356d00	vostok::physics::bt_static_rigid_body::get_walker_behaviour	entry ESP+8	bool is_shape_index	observed
+0x00356d00	vostok::physics::bt_static_rigid_body::get_walker_behaviour	ECX	the static body (+10h its bt_collision_shape)	observed
+0x00356d00	vostok::physics::bt_static_rigid_body::get_walker_behaviour	entry ESP+4	the triangle index of a mesh hit, or the child's of a compound one	observed
+0x00356d00	vostok::physics::bt_static_rigid_body::get_walker_behaviour	entry ESP+8	bool is_shape_index: the index is a compound child's	observed
 0x0027c1f0	survarium::network_client::register_message_in_stats	entry return27C32D	single ordinary relay completed: EDX client, ESI decoded input, EAX placement status, entry ESP+14 effective time (output Base+C from27C2F4); native stack still contains message ID	observed
 0x0027c1f0	survarium::network_client::register_message_in_stats	entry return27C5CD	batch ordinary relay completed: EDX client, ESI decoded input, EAX placement status, caller EBP-10 effective time (initialized27C5B5); one callback per input	observed
 0x0027c280	survarium::network_client::receive_player_input	at 0x27C2E7	EDI client, ESI decoded input before native placement; original six-byte world-wrapper load	observed
@@ -6412,7 +6473,7 @@ va	name	location	role	basis
 0x00077890	vostok::physics::contact_result_callback::addSingleResult	ECX	the result callback (+8 the hit flag)	observed
 0x00077890	vostok::physics::contact_result_callback::addSingleResult	entry ESP+4	the btManifoldPoint (+50h its distance)	observed
 0x000716c0	vostok::physics::bt_animated_rigid_body::get_collision_group	ECX	the physics object (this)	observed
-0x0007ab10	vostok::physics::bullet_character_controller::get_collision_group	ECX	the physics object (this: the controller's base_physics_object)	observed
+0x0007ab10	vostok::physics::bullet_character_controller::get_collision_group	ECX	hit object at controller+4 (ghost's user, call 0x2D8832). AX reads controller+2C700h, set by 0x7B4BC	observed
 0x00356d50	vostok::physics::bt_static_rigid_body::get_collision_group	ECX	the physics object (this)	observed
 0x00357a90	vostok::physics::bt_ghost_object::get_collision_group	ECX	the physics object (this)	observed
 0x002f8bb0	survarium::collision_geometry::cast_to_collision_geometry	ECX	the game object (this: a collision_geometry's collision::game_object, at its +4)	observed
@@ -6760,10 +6821,10 @@ va	name	location	role	basis
 0x00082590	vostok::physics::collision_shape_cook::translate_query	ECX	the cook (+20h byte: with game materials, the game's 1)	observed
 0x00082590	vostok::physics::collision_shape_cook::translate_query	entry ESP+4	the query (+0F8h / +0FCh its name)	observed
 0x00083600	vostok::physics::collision_shape_cook::create_primitives_shape	ESI	binary_config_value const* the primitives (rows of 18h bytes, count at +16h)	observed
-0x00084040	vostok::physics::closest_ray_result_callback::addSingleResult	entry ESP+4	the LocalRayResult: +0 the object, +4 the shape info, +10h the normal, +20h the fraction	observed
+0x00084040	vostok::physics::closest_ray_result_callback::addSingleResult	entry ESP+4	the result, a LocalRayResult: +0 the object, +4 the shape info, +10h the normal, +20h the fraction	observed
 0x00084190	vostok::physics::character_step_down_sweep_test_callback::hit_shape_rotation	EDI	the quaternion out	observed
 0x00084420	vostok::physics::character_step_down_sweep_test_callback::addSingleResult	ECX	the callback	observed
-0x00084420	vostok::physics::character_step_down_sweep_test_callback::addSingleResult	entry ESP+4	the LocalConvexResult: +0 the object, +4 the shape info or null, +10h the normal, +20h the point, +30h the fraction	observed
+0x00084420	vostok::physics::character_step_down_sweep_test_callback::addSingleResult	entry ESP+4	the result, a LocalConvexResult: +0 the object, +4 the shape info or null, +10h the normal, +20h the point, +30h the fraction	observed
 0x00084810	vostok::physics::character_step_down_sweep_test_callback::get_normal_via_ray_test	EAX	the callback	observed
 0x00085310	vostok::physics::step_down_sweep_cache::find [descriptive]	ESI	the ring	observed
 0x00085310	vostok::physics::step_down_sweep_cache::find [descriptive]	EAX	the key (20h bytes)	observed
@@ -6943,10 +7004,22 @@ va	name	location	role	basis
 0x002a6410	survarium::player_equipment_sound_effect::set_feet	EDX	the right foot's matrix: +30h to the effect's +18h, +20h to its +24h	observed
 0x002a6410	survarium::player_equipment_sound_effect::set_feet	entry ESP+4	the effect: its +44h (the feet read) set to 1	observed
 0x002a6520	survarium::player_equipment_sound_effect::on_foot_step	ESI at 0x2A6572	the effect, unchanged: on_step pushes it (its frame +4 at 0x248B5A); the return address is 0x2A6577	observed
-0x0009ff40	btCollisionWorld::updateSingleAabb	ESI	the collision world (its +2Ch m_forceUpdateAllAabbs, +4Ch the broadphase, +18h the dispatcher)	observed
+0x0009ff40	btCollisionWorld::updateSingleAabb	ESI	the collision world (its +2Ch m_useContinuous, +4Ch the broadphase, +18h the dispatcher)	observed
 0x0009ff40	btCollisionWorld::updateSingleAabb	EDI	the collision object (+0CCh its shape, +0C8h its broadphase proxy)	observed
 0x000205e0	boost::function1<void,bool>::operator()	EAX	the boost function (its word 0 the manager, empty: bad_function_call)	observed
-0x000205e0	boost::function1<void,bool>::operator()	entry ESP+4	the bool	observed
+0x000205e0	boost::function1<void,bool>::operator()	entry ESP+4	the argument: a bool of the draw, the requester of a hit model pose	observed
+0x00094400	btAxisSweep3Internal<unsigned short>::btAxisSweep3Internal	entry ESP+4	the broadphase (mask 0xfffe, sentinel 0xffff)	observed
+0x00094400	btAxisSweep3Internal<unsigned short>::btAxisSweep3Internal	entry ESP+8	worldAabbMin (-1000 on each axis at 0x74B68)	observed
+0x00094400	btAxisSweep3Internal<unsigned short>::btAxisSweep3Internal	entry ESP+12	worldAabbMax (1000 on each axis at 0x74B88)	observed
+0x00095080	btAxisSweep3Internal<unsigned short>::updateHandle	AX	the proxy handle (64 bytes each in the table at +44h)	observed
+0x00095080	btAxisSweep3Internal<unsigned short>::updateHandle	EDX	aabbMin	observed
+0x00095080	btAxisSweep3Internal<unsigned short>::updateHandle	entry ESP+4	the broadphase	observed
+0x00095080	btAxisSweep3Internal<unsigned short>::updateHandle	entry ESP+8	aabbMax	observed
+0x00095080	btAxisSweep3Internal<unsigned short>::updateHandle	entry ESP+12	the dispatcher	observed
+0x000956d0	btAxisSweep3Internal<unsigned short>::quantize	ESI	three output coordinates (unsigned shorts)	observed
+0x000956d0	btAxisSweep3Internal<unsigned short>::quantize	EDX	the point	observed
+0x000956d0	btAxisSweep3Internal<unsigned short>::quantize	CX	endpoint bit (0 for a minimum, 1 for a maximum)	observed
+0x000956d0	btAxisSweep3Internal<unsigned short>::quantize	entry ESP+4	the broadphase (origin at +10h, scale at +30h)	observed
 0x00094c00	btAxisSweep3Internal<unsigned short>::setAabb	ECX	the broadphase	observed
 0x00094c00	btAxisSweep3Internal<unsigned short>::setAabb	entry ESP+4	the proxy (its +10h and +20h take aabbMin and aabbMax)	observed
 0x00094c00	btAxisSweep3Internal<unsigned short>::setAabb	entry ESP+8	aabbMin	observed
@@ -7694,21 +7767,21 @@ va	name	location	role	basis
 0x0005c280	vostok::sound::sound_scene::notify_listener2	at 0x5C4CA	XMM0 a propagator's listener distance, max(1, |proxy position (get_position 0x5C1F0) - listener (+120h)|) (sqrt 0x38960 at 0x5C480, the max 0x1E770 at 0x5C4AD), stored at the propagator's +38h for every propagator of the proxy: the one distance the gain, the HDR loudness and calculate_3d_pan read	observed
 0x0005c7a0	vostok::sound::sound_scene::calculate_hdr_audio_frame	at 0x5C9F2	a propagator's gain (+4Ch, clamped to 0..1 at 0x5CA37): its emitter options' (propagator +0Ch, vtable +8) spl curve (+128h) evaluated at the distance (+38h) by curve_line_points<float,0>::evaluate, when the options' +12h is set; else 2 / distance past 2 m, 1 within (0x5C9F9)	observed
 0x0005c7a0	vostok::sound::sound_scene::calculate_hdr_audio_frame	at 0x5C87F	a propagator's HDR loudness (+44h, +40h): the emitter options' curve +108h evaluated at the distance (+38h) when +12h is set, else 20 log10(1 / distance) (0x5C897) plus the options' +4h; less 3 (0x5C8B2)	observed
-0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	EDI	quantized BVH, min at +10h, max at +20h, scale at +30h and node array at +94h	observed
-0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+4	node callback, virtual +4 processes part id and triangle index at 0xC377A	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	EDI	the tree, a quantized BVH: min at +10h, max at +20h, scale at +30h and node array at +94h	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+4	the visitor, a node callback: virtual +4 processes part id and triangle index at 0xC377A	observed
 0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+8	ray from, read at 0xC301B and 0xC3676	observed
 0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+12	ray to, read at 0xC2FFF	observed
-0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+16	cast AABB min, included in the quantized query and subtracted from the unquantized node max	observed
-0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+20	cast AABB max, included in the quantized query and subtracted from the unquantized node min	observed
-0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+24	end node index, compared against the traversal index at 0xC37B2	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+16	swept_min, the cast AABB's min, included in the quantized query and subtracted from the unquantized node max	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+20	swept_max, the cast AABB's max, included in the quantized query and subtracted from the unquantized node min	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+24	the count of nodes, the end index, compared against the traversal index at 0xC37B2	observed
 0x0023a660	survarium::game_world_ui::set_replay_position [descriptive]	EAX, EDX	position in milliseconds (GFx value type 4) and UI receiver; [[ui+14h]+108h]+4 receives root.set_position at 0x23A691	observed
 0x0023a6c0	survarium::game_world_ui::set_replay_play_state [descriptive]	AL, EDX	playing flag (GFx value type 2) and UI receiver; [[ui+14h]+108h]+4 receives root.set_play_state at 0x23A6F1	observed
-0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	EAX	the ray end in the compound's local frame (rayTestSingle at 0xA0DA2), the direction uses end minus start (0xA54BD..0xA54D5)	observed
+0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	EAX	to, the ray's end in the compound's local frame (rayTestSingle at 0xA0DA2), the direction uses end minus start (0xA54BD..0xA54D5)	observed
 0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+4	compound DBVT root, null for an empty tree	observed
-0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+8	the ray start in the compound's local frame	observed
-0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+12	RayTester passed to the leaf callback at 0xA58B8..0xA58BB	observed
-0x000a10b0	btCollisionWorld::rayTestSingle::RayTester::Process	ESI	the RayTester (the compound walk's third argument, 0xA58B8)	observed
-0x000a10b0	btCollisionWorld::rayTestSingle::RayTester::Process	EDX	a passing leaf's payload, node+24h at 0xA58B5	observed
+0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+8	from, the ray's start in the compound's local frame	observed
+0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+12	the tester, a RayTester passed to the leaf callback at 0xA58B8..0xA58BB	observed
+0x000a10b0	btCollisionWorld::rayTestSingle::RayTester::Process	ESI	the tester, a RayTester (the compound walk's third argument, 0xA58B8)	observed
+0x000a10b0	btCollisionWorld::rayTestSingle::RayTester::Process	EDX	the child's index, a passing leaf's payload: node+24h at 0xA58B5	observed
 0x000a14e0	btCollisionWorld::objectQuerySingle	entry ESP+4	const btConvexShape* castShape	observed
 0x000a14e0	btCollisionWorld::objectQuerySingle	entry ESP+8	const btTransform* convexFromTrans	observed
 0x000a14e0	btCollisionWorld::objectQuerySingle	entry ESP+12	const btTransform* convexToTrans	observed
@@ -7802,7 +7875,8 @@ va	name	location	role	basis
 0x000660c0	vostok::sound::ogg_utils::decompress	entry ESP+0Ch	PCM position pointer, read before seek and updated after tell	observed
 0x000660c0	vostok::sound::ogg_utils::decompress	entry ESP+10h	requested bytes	observed
 0x00074410	bullet_alloc	entry ESP+4	allocation size in bytes	observed
-0x00074440	bullet_free	entry ESP+4	physics allocation to free, null accepted	observed
+0x00071710	vostok::physics::bt_animated_rigid_body::~bt_animated_rigid_body	ECX	the animated body wrapper (0x71711)	observed
+0x00074440	bullet_free	entry ESP+4	original raw allocation from bullet_alloc (0x74410), null accepted	observed
 0x00155fe0	vostok::buffer_vector<vostok::render::requested_streamable_texture>::erase	entry ESP+4	requested-texture vector	observed
 0x00155fe0	vostok::buffer_vector<vostok::render::requested_streamable_texture>::erase	entry ESP+8	pointer to first iterator	observed
 0x00155fe0	vostok::buffer_vector<vostok::render::requested_streamable_texture>::erase	entry ESP+0Ch	pointer to past-last iterator	observed
@@ -7851,14 +7925,14 @@ va	name	location	role	basis
 0x00156d10	vostok::render::streaming_ready_texture::streaming_ready_texture	EDI	source ready entry	observed
 0x0008a130	btAlignedAllocDefault	entry ESP+4	allocation size before alignment overhead	observed
 0x0008a130	btAlignedAllocDefault	entry ESP+8	alignment used to round the result	observed
-0x0008a170	btAlignedFreeDefault	entry ESP+4	the block	observed
+0x0008a170	btAlignedFreeDefault	entry ESP+4	aligned result of btAlignedAllocDefault (0x8A130), null accepted	observed
 0x0008d680	btConvexShape::localGetSupportVertexWithoutMarginNonVirtual	ECX	the convex shape	observed
 0x0008d680	btConvexShape::localGetSupportVertexWithoutMarginNonVirtual	entry ESP+4	the result's btVector3, returned in EAX	observed
 0x0008d680	btConvexShape::localGetSupportVertexWithoutMarginNonVirtual	entry ESP+8	the direction's btVector3	observed
 0x000684c9	vorbis_staticbook_unpack	EAX	oggpack_buffer used for the 24-bit codebook sync at 0x684E8	observed
 0x0006cd6c	res0_look	entry ESP+4	vorbis_dsp_state used to obtain the codec setup	observed
 0x0006cd6c	res0_look	entry ESP+8	residue information used to build the decode table	observed
-0x000a58f0	btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>	EAX	32-byte query volume copied at entry	observed
+0x000a58f0	btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>	EAX	the query, a 32-byte volume copied at entry	observed
 0x000a58f0	btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>	entry ESP+4	non-null tree root pushed onto the traversal stack	observed
 0x000a58f0	btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>	entry ESP+8	volume tester passed to the leaf callback	observed
 0x000a58f0	btDbvt::collideTV	entry ESP+4	the root node (const btDbvtNode*)	observed
@@ -8609,7 +8683,7 @@ va	name	location	role	basis
 0x00339630	survarium::splash_hit	ESI	the hit parameters: [0] inflictor, +4 int bodies[8] (-1 ends), +24h type, +28h radius, +2Ch min, +30h max, +34h pierce, +38h stamina, +3Ch stopping	observed
 0x0033a730	survarium::weapon_core_throw_grenade_state::is_grenade_slot_held	ECX	the throw state: +120h -> +8 the player (+10Ch the inventory), +17Ch its item	observed
 0x0033a730	survarium::weapon_core_throw_grenade_state::is_grenade_slot_held	entry ESP+4	the answer wanted (u8)	observed
-0x00356f70	vostok::physics::bt_dynamic_rigid_body::bullet_object	ECX	the body (bt_dynamic_rigid_body, vtable 0xA1F2F0 slots +4 and +0Ch)	observed
+0x00356f70	vostok::physics::bt_dynamic_rigid_body::bullet_object	ECX	the object, a body (bt_dynamic_rigid_body, vtable 0xA1F2F0 slots +4 and +0Ch)	observed
 0x00357060	vostok::physics::bt_dynamic_rigid_body::`scalar deleting destructor'	ECX	the body (bt_dynamic_rigid_body, vtable 0xA1F2F0 slot +8)	observed
 0x00357060	vostok::physics::bt_dynamic_rigid_body::`scalar deleting destructor'	entry ESP+4	flags (bit 0: free the memory, 0x420F17; grenade_core's destructor 0x3037BC passes 0 and frees it to the physics allocator, 0x3037D6)	observed
 0x00357100	vostok::physics::create_dynamic_rigid_body	stack+4	&the description (50h bytes)	observed
@@ -8880,10 +8954,10 @@ va	name	location	role	basis
 0x00090330	btTriangleShape::btTriangleShape	EDX	the second corner (lea edx,[esi+10h], 0xB868D)	observed
 0x00090330	btTriangleShape::btTriangleShape	ECX	the third corner (lea ecx,[esi+20h], 0xB868A)	observed
 0x00090330	btTriangleShape::btTriangleShape	entry ESP+4	the shape's room (processTriangle's frame +0F0h)	observed
-0x000a5b10	btCapsuleShape::getAabb	ECX	the btCapsuleShape	observed
-0x000a5b10	btCapsuleShape::getAabb	entry ESP+4	const btTransform* the transform	observed
-0x000a5b10	btCapsuleShape::getAabb	entry ESP+8	btVector3* aabbMin out	observed
-0x000a5b10	btCapsuleShape::getAabb	entry ESP+12	btVector3* aabbMax out	observed
+0x000a5b10	btCapsuleShape::getAabb	ECX	the shape (a btCapsuleShape)	observed
+0x000a5b10	btCapsuleShape::getAabb	entry ESP+4	its place, const btTransform*	observed
+0x000a5b10	btCapsuleShape::getAabb	entry ESP+8	the lowest corner, btVector3* aabbMin out	observed
+0x000a5b10	btCapsuleShape::getAabb	entry ESP+12	the highest corner, btVector3* aabbMax out	observed
 0x00391e10	vostok::animation::animation_player::compact_event_channels [descriptive]	entry ESP+4	the event channels (animation player +750h); called by unsubscribe_event_channel outside a dispatch (+E114h 0) whenever the channel exists, a subscription disabled or not (0x3922E5), and at a dispatch's end when an unsubscribe in it cleared +E116h (0x391586, 0x39184F)	observed
 0x00391db0	vostok::animation::animation_player::destroy_event_channels [descriptive]	EAX	the first channel of a list (the buffer's +E108h, or compact_event_channels' copies on its stack); base_player::deserialize empties the player's at 0x2DB685	observed
 0x00102370	vostok::resources::resources_manager::dispatch_callbacks	ECX	the resources manager (0x1B3A2A0)	observed
@@ -9177,4 +9251,154 @@ va	name	location	role	basis
 0x00315250	survarium::match_time_vi_spawn_rule_core::select_spawn_points	entry ESP+12	pointer to the project reference, config at project+17Ch (0x315255..0x315261)	observed
 0x000ee370	vostok::math::float4x4::get_angles [descriptive]	ESI	the rotation matrix, e.g. create_rotation's result at 0x2F4680	observed
 0x000ee370	vostok::math::float4x4::get_angles [descriptive]	EDI	float3 output, written at 0xEE3F0, 0xEE411 and 0xEE4C6	observed
+0x000ae310	btManifoldResult::addContactPoint	ECX	this: the detector's result	observed
+0x000ae310	btManifoldResult::addContactPoint	entry ESP+4	the normal on B, a float4	observed
+0x000ae310	btManifoldResult::addContactPoint	entry ESP+8	the point on B, a float4	observed
+0x000ae310	btManifoldResult::addContactPoint	entry ESP+12	the depth (float): the distance, under 0 inside	observed
+0x000b88b0	btPointCollector::addContactPoint	ECX	this: the detector's result	observed
+0x000b88b0	btPointCollector::addContactPoint	entry ESP+4	the normal on B, a float4	observed
+0x000b88b0	btPointCollector::addContactPoint	entry ESP+8	the point on B, a float4	observed
+0x000b88b0	btPointCollector::addContactPoint	entry ESP+12	the depth (float): the distance, under 0 inside	observed
+0x000c6ca0	btPerturbedContactResult::addContactPoint	ECX	this: the detector's result	observed
+0x000c6ca0	btPerturbedContactResult::addContactPoint	entry ESP+4	the normal on B, a float4	observed
+0x000c6ca0	btPerturbedContactResult::addContactPoint	entry ESP+8	the point on B, a float4	observed
+0x000c6ca0	btPerturbedContactResult::addContactPoint	entry ESP+12	the depth (float): the distance, under 0 inside	observed
+0x0031ad50	btDummyResult::addContactPoint	ECX	this: the detector's result (unread)	observed
+0x0031ad50	btDummyResult::addContactPoint	entry ESP+4	the normal on B, a float4 (unread)	observed
+0x0031ad50	btDummyResult::addContactPoint	entry ESP+8	the point on B, a float4 (unread)	observed
+0x0031ad50	btDummyResult::addContactPoint	entry ESP+12	the depth (float): the distance, under 0 inside (unread)	observed
+0x000d6cd0	btGjkPairDetector::getClosestPointsNonVirtual	entry ESP+12	the result: addContactPoint at its vtable +0Ch (0xD78A8)	observed
+0x000d6cd0	btGjkPairDetector::getClosestPointsNonVirtual	entry ESP+16	the debug drawer, handed to the penetration solver (0xD764B)	observed
+0x000b9320	btContinuousConvexCollision::calcTimeOfImpact	ECX	the caster (+4 the simplex solver, +8 the penetration solver, +0Ch the shape that moves, +10h the standing one)	observed
+0x000b9320	btContinuousConvexCollision::calcTimeOfImpact	entry ESP+4	from_a: shape A's transform at the start	observed
+0x000b9320	btContinuousConvexCollision::calcTimeOfImpact	entry ESP+8	to_a: shape A's transform at the end	observed
+0x000b9320	btContinuousConvexCollision::calcTimeOfImpact	entry ESP+12	from_b: shape B's transform at the start	observed
+0x000b9320	btContinuousConvexCollision::calcTimeOfImpact	entry ESP+16	to_b: shape B's transform at the end; both callers hand from_b again	observed
+0x000b9320	btContinuousConvexCollision::calcTimeOfImpact	entry ESP+20	the result, a btConvexCast::CastResult (+90h normal, +A0h point, +B0h fraction, +B4h debug drawer, +B8h allowed penetration)	observed
+0x000a2a40	BridgeTriangleConvexcastCallback::reportHit	ECX	the callback (+0E0h the sweep's result callback, +0E4h the object)	observed
+0x000a2a40	BridgeTriangleConvexcastCallback::reportHit	entry ESP+4	the normal, a btVector3	observed
+0x000a2a40	BridgeTriangleConvexcastCallback::reportHit	entry ESP+8	the point, a btVector3	observed
+0x000a2a40	BridgeTriangleConvexcastCallback::reportHit	entry ESP+12	the fraction, a float	observed
+0x000a2a40	BridgeTriangleConvexcastCallback::reportHit	entry ESP+16	the part	observed
+0x000a2a40	BridgeTriangleConvexcastCallback::reportHit	entry ESP+20	the triangle's index	observed
+0x000a2b30	BridgeTriangleConvexcastCallback::reportHit	ECX	the callback (+0E0h the sweep's result callback, +0E4h the object)	observed
+0x000a2b30	BridgeTriangleConvexcastCallback::reportHit	entry ESP+4	the normal, a btVector3	observed
+0x000a2b30	BridgeTriangleConvexcastCallback::reportHit	entry ESP+8	the point, a btVector3	observed
+0x000a2b30	BridgeTriangleConvexcastCallback::reportHit	entry ESP+12	the fraction, a float	observed
+0x000a2b30	BridgeTriangleConvexcastCallback::reportHit	entry ESP+16	the part	observed
+0x000a2b30	BridgeTriangleConvexcastCallback::reportHit	entry ESP+20	the triangle's index	observed
+0x000b8010	btTriangleRaycastCallback::processTriangle	entry ESP+4	the triangle's corners, three btVector3 of 16 bytes	observed
+0x000b8010	btTriangleRaycastCallback::processTriangle	entry ESP+8	the part, an int	observed
+0x000b8010	btTriangleRaycastCallback::processTriangle	entry ESP+12	the triangle's index in the part	observed
+0x000a0f60	BridgeTriangleRaycastCallback::reportHit	ECX	the callback	observed
+0x000a0f60	BridgeTriangleRaycastCallback::reportHit	entry ESP+4	the normal, a btVector3 in the mesh's frame	observed
+0x000a0f60	BridgeTriangleRaycastCallback::reportHit	entry ESP+8	the fraction, a float	observed
+0x000a0f60	BridgeTriangleRaycastCallback::reportHit	entry ESP+12	the part	observed
+0x000a0f60	BridgeTriangleRaycastCallback::reportHit	entry ESP+16	the triangle's index	observed
+0x00073630	btCollisionWorld::AllHitsRayResultCallback::addSingleResult	ECX	the callback	observed
+0x00073630	btCollisionWorld::AllHitsRayResultCallback::addSingleResult	entry ESP+4	the result, a LocalRayResult (+0 object, +4 shape info, +10h normal, +20h fraction)	observed
+0x00073630	btCollisionWorld::AllHitsRayResultCallback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x000a1060	LocalInfoAdder2::addSingleResult	ECX	the callback	observed
+0x000a1060	LocalInfoAdder2::addSingleResult	entry ESP+4	the result, a LocalRayResult (+0 object, +4 shape info, +10h normal, +20h fraction)	observed
+0x000a1060	LocalInfoAdder2::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x00075c40	vostok::physics::closest_ray_result_callback::addSingleResult	ECX	the callback	observed
+0x00075c40	vostok::physics::closest_ray_result_callback::addSingleResult	entry ESP+4	the result, a LocalRayResult (+0 object, +4 shape info, +10h normal, +20h fraction)	observed
+0x00075c40	vostok::physics::closest_ray_result_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x00084040	vostok::physics::closest_ray_result_callback::addSingleResult	ECX	the callback	observed
+0x00084040	vostok::physics::closest_ray_result_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x000a83e0	btBvhTriangleMeshShape::performConvexcast::MyNodeOverlapCallback::processNode	ECX	the visitor	observed
+0x000a83e0	btBvhTriangleMeshShape::performConvexcast::MyNodeOverlapCallback::processNode	entry ESP+4	the part of the mesh	observed
+0x000a83e0	btBvhTriangleMeshShape::performConvexcast::MyNodeOverlapCallback::processNode	entry ESP+8	the triangle's number in its part	observed
+0x000a83e0	btBvhTriangleMeshShape::performRaycast::MyNodeOverlapCallback::processNode	ECX	the visitor	observed
+0x000a83e0	btBvhTriangleMeshShape::performRaycast::MyNodeOverlapCallback::processNode	entry ESP+4	the part of the mesh	observed
+0x000a83e0	btBvhTriangleMeshShape::performRaycast::MyNodeOverlapCallback::processNode	entry ESP+8	the triangle's number in its part	observed
+0x000a86a0	btBvhTriangleMeshShape::processAllTriangles::MyNodeOverlapCallback::processNode	ECX	the visitor	observed
+0x000a86a0	btBvhTriangleMeshShape::processAllTriangles::MyNodeOverlapCallback::processNode	entry ESP+4	the part of the mesh	observed
+0x000a86a0	btBvhTriangleMeshShape::processAllTriangles::MyNodeOverlapCallback::processNode	entry ESP+8	the triangle's number in its part	observed
+0x00073da0	btCollisionWorld::ClosestConvexResultCallback::addSingleResult	ECX	the callback	observed
+0x00073da0	btCollisionWorld::ClosestConvexResultCallback::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x00073da0	btCollisionWorld::ClosestConvexResultCallback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x00077320	vostok::physics::bullet_physics_world::object_query::object_query_callback::addSingleResult	ECX	the callback	observed
+0x00077320	vostok::physics::bullet_physics_world::object_query::object_query_callback::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x00077320	vostok::physics::bullet_physics_world::object_query::object_query_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x00084420	vostok::physics::character_step_down_sweep_test_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x000869d0	vostok::physics::character_up_sweep_test_callback::addSingleResult	ECX	the callback	observed
+0x000869d0	vostok::physics::character_up_sweep_test_callback::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x000869d0	vostok::physics::character_up_sweep_test_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x00087b40	vostok::physics::bt_closest_convex_not_me_result_callback::addSingleResult	ECX	the callback	observed
+0x00087b40	vostok::physics::bt_closest_convex_not_me_result_callback::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x00087b40	vostok::physics::bt_closest_convex_not_me_result_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x00088380	jump_vertical_test_callback::addSingleResult	ECX	the callback	observed
+0x00088380	jump_vertical_test_callback::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x00088380	jump_vertical_test_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x00088c90	vostok::physics::character_slide_sweep_test_callback::addSingleResult	ECX	the callback	observed
+0x00088c90	vostok::physics::character_slide_sweep_test_callback::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x00088c90	vostok::physics::character_slide_sweep_test_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x000895f0	vostok::physics::character_move_sweep_callback::addSingleResult	ECX	the callback	observed
+0x000895f0	vostok::physics::character_move_sweep_callback::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x000895f0	vostok::physics::character_move_sweep_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x0009c6b0	btClosestNotMeConvexResultCallback::addSingleResult	ECX	the callback	observed
+0x0009c6b0	btClosestNotMeConvexResultCallback::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x0009c6b0	btClosestNotMeConvexResultCallback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x000a2be0	LocalInfoAdder::addSingleResult	ECX	the callback	observed
+0x000a2be0	LocalInfoAdder::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x000a2be0	LocalInfoAdder::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x00073520	btCollisionWorld::RayResultCallback::needsCollision	ECX	the callback	observed
+0x00073d70	btCollisionWorld::ConvexResultCallback::needsCollision	ECX	the callback	observed
+0x0009c740	btClosestNotMeConvexResultCallback::needsCollision	ECX	the callback	observed
+0x000a2bd0	LocalInfoAdder::needsCollision	ECX	the callback	observed
+0x00073520	btCollisionWorld::RayResultCallback::needsCollision	entry ESP+4	the broadphase proxy (+0 its object, +4 group, +6 mask)	observed
+0x00073d70	btCollisionWorld::ConvexResultCallback::needsCollision	entry ESP+4	the broadphase proxy (+0 its object, +4 group, +6 mask)	observed
+0x0009c740	btClosestNotMeConvexResultCallback::needsCollision	entry ESP+4	the broadphase proxy (+0 its object, +4 group, +6 mask)	observed
+0x000a2bd0	LocalInfoAdder::needsCollision	entry ESP+4	the broadphase proxy (+0 its object, +4 group, +6 mask)	observed
+0x000a33a0	btCollisionWorld::rayTest	ECX	the collision world	observed
+0x000a33a0	btCollisionWorld::rayTest	entry ESP+4	the ray's start (btVector3*, Bullet frame)	observed
+0x000a33a0	btCollisionWorld::rayTest	entry ESP+8	the ray's end (btVector3*)	observed
+0x000a33a0	btCollisionWorld::rayTest	entry ESP+12	the result callback (RayResultCallback: +4 the closest fraction, +0Ch group, +0Eh mask)	observed
+0x000a1050	LocalInfoAdder2::needsCollision	ECX	the callback	observed
+0x000a1050	LocalInfoAdder2::needsCollision	entry ESP+4	the broadphase proxy (+0 its object, +4 group, +6 mask)	observed
+0x000763d0	vostok::physics::bullet_physics_world::recover_from_penetrations	ECX	the physics world (vtable 0x9E2EBC +54h; a player's +2A4h at 0x3066B7)	observed
+0x000763d0	vostok::physics::bullet_physics_world::recover_from_penetrations	entry ESP+4	the shape (collision_shape*: its Bullet shape at +108h)	observed
+0x000763d0	vostok::physics::bullet_physics_world::recover_from_penetrations	entry ESP+8	from: &its place (float4x4, game frame)	observed
+0x000763d0	vostok::physics::bullet_physics_world::recover_from_penetrations	entry ESP+12	to: &its place after the pushes (float4x4), written in any case	observed
+0x000763d0	vostok::physics::bullet_physics_world::recover_from_penetrations	entry ESP+16	the collision group it asks with (0x3066D4: 414h)	observed
+0x000763d0	vostok::physics::bullet_physics_world::recover_from_penetrations	entry ESP+20	the collision mask (0x3066CF: 20Ah)	observed
+0x00357c20	vostok::physics::ghost_object_contact_test	ESI	the sensor (bt_ghost_object: +14h its world, +18h its Bullet object)	observed
+0x00357c20	vostok::physics::ghost_object_contact_test	entry ESP+4	the other, a loose_ptr by value (let go of at its end): +0 the base_physics_object + 4	observed
+0x00075130	vostok::physics::bullet_physics_world::activate_overlapping [descriptive]	ECX	the physics world (vtable 0x9E2EBC +58h; remove 0x75A81 calls it)	observed
+0x00075130	vostok::physics::bullet_physics_world::activate_overlapping [descriptive]	entry ESP+4	the collision object (a btCollisionObject)	observed
+0x000e0e40	vostok::physics::bt_animated_rigid_body::get_collision_object	ECX	the object, a hit model body	observed
+0x00357cb0	vostok::physics::bt_ghost_object::get_collision_object	ECX	the object, a sensor	observed
+0x0007ab20	vostok::physics::bullet_character_controller::get_collision_object	ECX	the object: the controller's base_physics_object (+4h)	observed
+0x0007f310	vostok::physics::bullet_character_controller::initialize	EAX	the controller (0x7F31D)	observed
+0x0007f310	vostok::physics::bullet_character_controller::initialize	entry ESP+4	the place, a btTransform at its feet (0x7F46B)	observed
+0x0007f4a0	vostok::physics::bullet_character_controller::insert	entry ESP+4	the controller (0x7F4A1)	observed
+0x0007f4a0	vostok::physics::bullet_character_controller::insert	entry ESP+8	the btCollisionWorld (0x7F4B4)	observed
+0x0007f520	vostok::physics::bullet_character_controller::remove	ESI	the controller	observed
+0x0007fb10	vostok::physics::bullet_character_controller::deserialize	EAX	the controller (0x7FB1A)	observed
+0x0007fb10	vostok::physics::bullet_character_controller::deserialize	ECX	the buffer_reader: its cursor at +4 moves on	observed
+0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+12	the name of the type (a char*, not read)	observed
+0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+16	the function (a char*, not read)	observed
+0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+20	the file (a char*, not read)	observed
+0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+24	the line (not read)	observed
+0x000a9bc0	btCylinderShape::getRadius	ECX	the cylinder	observed
+0x000a9be0	btBoxShape::setLocalScaling	ECX	the shape: a box, a cylinder or a capsule	observed
+0x000a9be0	btBoxShape::setLocalScaling	entry ESP+4	the new scaling, a btVector3	observed
+0x0008def0	btConvexInternalShape::setLocalScaling	ECX	the shape	observed
+0x0008def0	btConvexInternalShape::setLocalScaling	entry ESP+4	the new scaling, a btVector3	observed
+0x0008ad90	btCompoundShape::setLocalScaling	ECX	the compound	observed
+0x0008ad90	btCompoundShape::setLocalScaling	entry ESP+4	the new scaling, a btVector3	observed
+0x0008ac50	btCompoundShape::calculateLocalInertia	ECX	the compound	observed
+0x0008ac50	btCompoundShape::calculateLocalInertia	entry ESP+4	the mass, an f32	observed
+0x0008ac50	btCompoundShape::calculateLocalInertia	entry ESP+8	the inertia written, a btVector3	observed
+0x000a5d80	btConvexInternalShape::`scalar deleting destructor'	ECX	the shape	observed
+0x000a5d80	btConvexInternalShape::`scalar deleting destructor'	entry ESP+4	flags: bit 0, the memory is freed too	observed
+0x000907a0	btBoxShape::`scalar deleting destructor'	ECX	the shape, a box	observed
+0x000907a0	btBoxShape::`scalar deleting destructor'	entry ESP+4	flags: bit 0, the memory is freed too	observed
+0x0008a300	btCompoundShape::`scalar deleting destructor'	ECX	the compound	observed
+0x0008a300	btCompoundShape::`scalar deleting destructor'	entry ESP+4	flags: bit 0, the memory is freed too	observed
+0x0008b2a0	btRigidBody::`scalar deleting destructor'	ECX	the body	observed
+0x0008b2a0	btRigidBody::`scalar deleting destructor'	entry ESP+4	flags: bit 0, the memory is freed too	observed
+0x000a6760	btPairCachingGhostObject::`scalar deleting destructor'	ECX	the sensor (a ghost)	observed
+0x000a6760	btPairCachingGhostObject::`scalar deleting destructor'	entry ESP+4	flags: bit 0, the memory is freed too	observed
 0x0033fa80	survarium::hit_type_parameters::apply_damage	at 0x33FABE: ESI, XMM0, ESP+0Ch	ESI the current (pool, coefficient) pair, XMM0 its positive coefficient before multiplying by post-armour damage at ESP+78h. ESP+0Ch is the source part saved at 0x33FA83 (hit_by_type calls at 0x32A408 with EBP its own part). The recursive hit at 0x33FB71 names the receiving pool.

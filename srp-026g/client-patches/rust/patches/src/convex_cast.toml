@@ -1,0 +1,11 @@
+# Patch 471: a sweep is Rust (convex_cast.rs over crates/physics): btCollisionWorld::convexSweepTest whole, with the
+# walks through the world's trees, a mesh's and a compound's, the time of impact and the bodies' motion behind it.
+# Parts 1b and 1c of docs/PLAN-RUST-ENGINE.md. In place of patches 225, 268, 403 and 404.
+name = "convex_cast"
+patch = 471
+
+# every sweep of the game: the character controllers', object_query, adjust_foot_transform
+[[hook]]
+site = "physics.sweep_world"
+handler = "on_sweep_world"
+replaces = true

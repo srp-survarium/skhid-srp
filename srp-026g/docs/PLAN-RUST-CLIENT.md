@@ -14,6 +14,15 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- [Physics and collision](PLAN-RUST-ENGINE.md#physics-and-collision-in-5104)
+  are one release candidate in #5104. Rust owns the match queries, the
+  controller and the physics tick. Walker records still use 67 bytes.
+  Impacts change the simulation, with the same pending replay boundary as
+  #5102 and #5103. The [test log](RUST-CLIENT-WORK.md#physics-and-collision-in-5104)
+  covers native checks, private matches and delayed-input replay. A sideways
+  slide off a ledge keeps the old map walker's slope for bot routes.
+  The owner's playtest is still open. The candidate is off main and unreleased.
+
 - [Lighting High](notes/renderer-026g.md#opaque-screen-space-reflections-high-patch-440)
   uses the material's specular strength for local highlights in both
   reflection modes. The standard trace uses the current projection and
