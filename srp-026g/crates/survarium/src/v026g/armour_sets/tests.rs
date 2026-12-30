@@ -128,6 +128,50 @@ fn the_slots_the_set_has_no_piece_for_are_free() {
     assert!(sets.whole(masked).is_none());
 }
 
+#[test]
+fn the_helmet_selects_one_bonus_on_a_shared_suit() {
+    // The test dictionary has neither exoskeleton. Give two level 15 helmets and
+    // a vest their closed mask and full-body coverage to exercise the resolver.
+    let mut params = item_params::all().to_vec();
+    let body = dict("ren_torso_6");
+    let original = dict("ren_helmet_6");
+    let wrap = dict("edge_helmet_5");
+    let level = params.iter().find(|row| row.dict_id == body).unwrap().item_level;
+    for row in &mut params {
+        if row.dict_id == body {
+            row.covered_slots = &[3, 4, 5, 6];
+        } else if [original, wrap].contains(&row.dict_id) {
+            row.covered_slots = &[1];
+            row.item_level = level;
+        }
+    }
+    let table = SetsTable::parse(&key_value_config(concat!(
+        "key\tvalue\n",
+        "original/name\tst_ren_torso_6_name\noriginal/pieces[0]\tren_helmet_6\n",
+        "original/pieces[1]\tren_torso_6\noriginal/bonus[0]\t1124\n",
+        "wrap/name\tst_ren_torso_6_name\nwrap/pieces[0]\tren_torso_6\n",
+        "wrap/pieces[1]\tedge_helmet_5\nwrap/bonus[0]\t1113\n",
+    ))).unwrap();
+    let resolve = |params: &[ItemParams]| ArmourSets::resolve(
+        &table, Dictionary::shared(), params, Modifications::shared(),
+        localization::shared(Language::English),
+    );
+    let sets = resolve(&params).unwrap();
+    let keys: Vec<_> = sets.memberships(body).map(|(set, _)| set.key()).collect();
+    assert_eq!(keys, ["original", "wrap"]);
+    for (helmet, reward) in [(original, 1124), (wrap, 1113)] {
+        for kit in [[body, helmet], [helmet, body]] {
+            let whole = sets.whole(kit).unwrap();
+            assert_eq!(whole.bonus().unwrap().modifications(), [reward]);
+        }
+        assert!(sets.whole([helmet]).is_none());
+    }
+    assert!(sets.whole([body, body]).is_none());
+    assert!(sets.whole([body, dict("ren_helmet_5")]).is_none());
+    params.iter_mut().find(|row| row.dict_id == wrap).unwrap().covered_slots = &[];
+    assert!(resolve(&params).is_err(), "an open helmet cannot claim the full suit");
+}
+
 /// A mask a set lists is a piece in the mask's slot, as the Heavy armour's armored mask (the owner,
 /// 2026-12-07): the set is whole only with it. Here the OZK-18KB with its level's gas mask
 /// (`ren_mask_5`), whose helmet leaves the mask's slot free.
@@ -186,7 +230,7 @@ fn a_suit_that_fills_several_slots_is_one_piece() {
             .enumerate()
             .map(|(piece, &(dict_id, _))| {
                 let covers = if dict_id == suit { vec![3, 4] } else { Vec::new() };
-                (dict_id, Member { set: 0, piece, covers })
+                (dict_id, Member { set: 0, piece, alternatives: Vec::new(), covers })
             })
             .collect(),
     };
@@ -223,7 +267,7 @@ fn a_slot_a_worn_piece_covers_counts_as_its_piece_worn() {
         }],
         members: [(open, set(open), vec![]), (closed, set(open), vec![1]), (mask, set(mask), vec![]), (vest, set(vest), vec![]), (boots, set(boots), vec![])]
             .into_iter()
-            .map(|(dict_id, piece, covers)| (dict_id, Member { set: 0, piece, covers }))
+            .map(|(dict_id, piece, covers)| (dict_id, Member { set: 0, piece, alternatives: Vec::new(), covers }))
             .collect(),
     };
     let keeper = Some("keeper");
@@ -455,14 +499,27 @@ fn the_lobbys_tables_are_the_sets() {
         let modification = Modifications::shared().modification(id).unwrap();
         let shown = modification.shown;
         format!(
-            "rows\t{set}\t{id}\t{}\t{}\t{}\t{index}\t{}\n",
+            "rows\t{set}\t{id}\t{}\t{}\t{}\t\t{index}\t{}\n",
             shown.icon, shown.property, shown.value, modification.modifiers[0].value
         )
     };
+    // The movie build requires the exact column order. Its empty harness
+    // tables have to follow the same schema as the generated game rows.
+    let movie: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../../flash/lobby_menu/movie.json")).unwrap();
+    let fields = movie["derived"]["survarium/data/SetBonusLines"]["rows"]
+        .as_array().unwrap().iter().map(|field| field.as_str().unwrap()).collect::<Vec<_>>();
+    let header = format!("list\t{}", fields.join("\t"));
+    for fixture in [
+        include_str!("../../../../../scripts/range-sandbox/derived/SetBonusLines.tsv"),
+        include_str!("../../../../../scripts/weapon-kit/derived/SetBonusLines.tsv"),
+    ] {
+        assert_eq!(fixture.lines().find(|line| !line.starts_with('#')), Some(header.as_str()));
+    }
     assert_eq!(
         lines,
         format!(
-            "list\tset:String\tid:int\ticon:int\tprop:int\tvalue:String\tindex:int\tadd:String\n{}{}{}",
+            "{header}\n{}{}{}",
             line("zubr_um4", 1124, 5),
             line("zubr_um4", 1113, 4),
             line("ozk_18kb", 1170, slot_modifier::POCKET_SLOT_SIZE)
@@ -471,22 +528,28 @@ fn the_lobbys_tables_are_the_sets() {
 }
 
 /// The repository's table (`scripts/content-edit/sets.tsv`) reads as a table of sets, each named
-/// in all 12 dictionaries of `client-patches/localization`, no item in it twice. The data
+/// in all 12 dictionaries of `client-patches/localization`. Only the shared body repeats. The data
 /// it is held to is the live one
 /// (`on_the_live_data_the_repositorys_table_is_its_sets`).
 #[test]
 fn the_repositorys_table_reads() {
     let table = SetsTable::parse(&key_value_config(SETS_TSV)).unwrap();
-    let mut pieces: Vec<&str> = table
-        .sets
-        .iter()
-        .flat_map(|set| set.pieces.iter().map(String::as_str))
-        .collect();
-    let all = pieces.len();
-    pieces.sort_unstable();
-    pieces.dedup();
-    assert_eq!(pieces.len(), all, "an item in two sets or twice in one");
+    let mut owners = BTreeMap::<_, Vec<_>>::new();
+    for set in &table.sets {
+        for name in &set.pieces {
+            owners.entry(name.as_str()).or_default().push(set.key.as_str());
+        }
+    }
+    owners.retain(|_, sets| sets.len() > 1);
+    assert_eq!(owners, BTreeMap::from([("m02l_body", vec!["monolith02l", "monolith04l"])]));
     assert!(table.sets.iter().all(|set| set.pieces.len() > 1));
+    for set in &table.sets {
+        assert!(
+            set.bonus.as_ref().is_some_and(|lines| !lines.is_empty()) || set.skill_points.is_some(),
+            "no full-set reward for {}",
+            set.key
+        );
+    }
     let dictionaries = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../client-patches/localization"
@@ -591,6 +654,14 @@ fn on_the_live_data_the_repositorys_table_is_its_sets() {
             "{}: covers {covered:?}",
             set.key()
         );
+    }
+    let mut block = [0.0; MODIFIERS];
+    for (items, packed) in [
+        (vec![1937, 1936], 2817.0), (vec![1936, 1938], 3308.0), (vec![1938], 0.0),
+        (vec![1936, 1930], 0.0), (vec![1938, 1936], 3308.0), (vec![1936, 1937], 2817.0),
+    ] {
+        sets.add_bonus(items, &mut block);
+        assert_eq!(block[SET_MODIFIER], packed);
     }
     // The Heavy armour is whole with its armored mask, in the mask's slot.
     let id = |name: &str| dictionary.item_named(name).unwrap().dict_id;

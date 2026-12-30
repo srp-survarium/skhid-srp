@@ -4109,6 +4109,7 @@ st_srp_bonus_tip_duration	Meddig hat
 st_srp_bonus_tip_energy_costs	Állóképesség, amit a futás és ugrás fogyaszt
 st_srp_bonus_tip_experience	Meccseken szerzett tapasztalat
 st_srp_bonus_tip_grenade_throw	Egy gránátdobás ideje
+st_srp_bonus_tip_head_pain	Csökkenti a fej és az arc találatai okozta fájdalmat.
 st_srp_bonus_tip_healing	Mennyi életerőt ad vissza
 st_srp_bonus_tip_hip_dispersion	Szórás csípőből lövéskor
 st_srp_bonus_tip_hit_slow	Mennyire lassítanak a találatok
@@ -4135,11 +4136,13 @@ st_srp_bonus_tip_stamina_regen	Milyen gyorsan tér vissza az állóképesség
 st_srp_bonus_tip_stopping_power	Mennyire lassítják találataid a célpontot
 st_srp_bonus_tip_sway	Az irányzék kilengése célzáskor
 st_srp_bonus_tip_wall_pierce	Mennyire ütik át a golyók a falakat
+st_srp_bonus_tip_weapon_switch	Milyen gyorsan veszed elő és teszed el a fegyvert
 st_srp_bonus_tip_weight	Milyen nehéz a tárgy
 st_srp_bonus_tip_weight_limit	Súly, amit lassulás nélkül viszel
 st_srp_borderless_hint	A keret nélküli játékablak kitölti a képernyőt.\n+ Az Alt+Tab úgy vált ablakot, hogy a játék nyitva marad\n- Kapcsold be a teljes képernyős módot, és indítsd újra a játékot
 st_srp_borderless_option	Keret nélkül
 st_srp_chamber_speed	Csőre töltési sebesség
+st_srp_craft_donor	Donor
 st_srp_crate_refill_time	Feltöltési idő a lőszeresládánál
 st_srp_crosshair_dynamic	Dinamikus célkereszt
 st_srp_crosshair_hidden	Rejtett célkereszt
@@ -4429,11 +4432,12 @@ st_srp_form_rpd_bipod_back	Villaállvány le
 st_srp_fullscreen_hint	A játék az egész képernyőt használja.\n+ Gyakran egyenletesebb kép és kisebb késés\n- Az Alt+Tab más programokra lassabb
 st_srp_graphics_preset_hint	Egyszerre több grafikai beállítást módosít.\n+ Magasabb szinten szebb a megvilágítás és részletesebbek az árnyékok.\n- Csökkenhet az FPS. Csak a minimum csökkenti a távoli részletességet.\nA felbontás, a renderelési skála és az élsimítás változatlan.
 st_srp_green_medkit_result	Nincs túladagolási sebzés
-st_srp_green_medkit_stack	Zöld csomag + érzéstelenítő
+st_srp_green_medkit_stack	Túladagolás elleni védelem
 st_srp_grenade_throw_time	Gránátdobás ideje
 st_srp_grip_slot	Markolat
 st_srp_hdr_output	HDR-kimenet
 st_srp_hdr_output_hint	Erősebb fények HDR-monitoron. A szám a menük és szövegek fényereje; a legtöbbeknek a 200 jó.\n+ A lámpák, a tűz és az ég fényesebb, mint egy átlagos képernyőn.\n- FPS-be és videomemóriába kerül. A teljes képernyő keret nélküli ablak lesz.
+st_srp_head_pain	Fejtalálat okozta fájdalom
 st_srp_hide_quests_option	Feladatok elrejtése
 st_srp_hide_scores_option	Pontszámok elrejtése
 st_srp_hit_markers_all	Minden találatjelző
@@ -4569,10 +4573,12 @@ st_srp_login_ban_ends	Lejár: %1$s (%2$s múlva).
 st_srp_login_ban_forever	A tiltás végleges.
 st_srp_long_barrel	Hosszú cső
 st_srp_long_barrel_desc	AK-74 · Hosszú cső
-st_srp_m02l_body_desc	A váz, az akkumulátor és a lábak hajtása egy egységet alkot a nadrággal, a kesztyűvel és a bakanccsal. A hozzá tartozó sisakban a zöld feketepiaci elsősegélycsomag és az érzéstelenítő együtt csak enyhe lüktetést okoz, túladagolási sebzés nélkül.
+st_srp_m02l_body_desc	A váz, az akkumulátor és a lábak hajtása egy egységet alkot a nadrággal, a kesztyűvel és a bakanccsal. A hozzá tartozó sisakban a zöld feketepiaci elsősegélycsomag és az érzéstelenítő együtt csak enyhe lüktetést okoz, túladagolási sebzés nélkül. A „Fátyol” sisakkal ehelyett 10%-kal csökken a fejtalálatok okozta fájdalom.
 st_srp_m02l_body_name	"Ereklyetartó" külső váz
 st_srp_m02l_helmet_desc	A fejpántok a légzőmaszkkal együtt vehetők le. A hozzá tartozó külső vázzal a zöld feketepiaci elsősegélycsomag és az érzéstelenítő együttes hatásakor csak lassú szívverés és a kép enyhe lüktetése marad.
 st_srp_m02l_helmet_name	"Ereklyetartó" sisak
+st_srp_m04l_helmet_desc	A csíkos kendő az archoz szorítja a légzőmaszkot. Az „Ereklyetartó” külső vázzal együtt a fej és az arc találatai 10%-kal kevesebb fájdalmat okoznak. A közvetlen sebzés nem változik.
+st_srp_m04l_helmet_name	„Fátyol” sisak
 st_srp_map_names_option	Nevek a térképen
 st_srp_matches_another_joining	Másik játékos csatlakozik
 st_srp_matches_balanced	A meccs már kiegyensúlyozott
@@ -5033,6 +5039,7 @@ st_srp_set_marodeur	Marodeur
 st_srp_set_mercenary	Zsoldos
 st_srp_set_molot_um2	Molot UM-2
 st_srp_set_monolith02l	Monolit "Ereklyetartó"
+st_srp_set_monolith04l	Monolit "Fátyol"
 st_srp_set_nomad	Nomád
 st_srp_set_novice	Újonc
 st_srp_set_omicron	Omikron
@@ -5209,6 +5216,7 @@ st_srp_weapon_stats	A fegyver statisztikái
 st_srp_weapon_sway_cycle	Kilengési ciklus
 st_srp_weapon_sway_horizontal	Vízszintes kilengés
 st_srp_weapon_sway_vertical	Függőleges kilengés
+st_srp_weapon_switch_speed	Fegyverváltás sebessége
 st_srp_weapon_view_heading	Fegyvernézet
 st_srp_weapon_view_hip	Csípőből
 st_srp_weapon_view_iron	Irányzék

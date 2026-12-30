@@ -1639,29 +1639,39 @@ generic0 into ssr_result and ssr_validation_mask (rt 35 and 37), blend into
 generic1 and add the specular layers to generic0. The local lights' specular
 stays separate in rt 7. The stage still owns the original four techniques.
 
-specular strength. The trace and resolve change with it. Six new techniques
-on the same effect build nearest depth directly before the original target
-setup (0x1A7E92). The compiler repeats only the last technique and skips
-its composite bindings, stencil and blend. Each reduction halves the size
-again. The first uses bright pixels at half size (rt 38 at 0x163679).
-The next five use the 4× through 64× bloom targets (rt 40–44, created
-at 0x163873, 0x163893, 0x1638AF, 0x1638CF and 0x1638EF). Bloom fills
-them later. No new targets or history. The visibility pyramid
-Both compiler passes keep the native techniques first. The mask effect
-appends a second form of its first technique at index 2, skipping the
-environment probe pass. The composition effect repeats its last technique
-without the composite bindings, stencil or blend for three depth reductions
-(4 to 6), then repeats just the trace and resolve (7 and 8). This consumes
-extra compiler time and effect storage even for an off profile.
+On Medium, composition multiplies the local lights' contribution in rt 34
+by the receiving material's specular colour. On High, revision 116 added
+rt 7 at full strength in `ssr_compose_result`. A light could flash even on
+a surface with zero specular intensity. The final pass now also binds
+`$user$surface_parameters` at 0x1D32CA. `high_light_compose` scales rt 7
+by its alpha and leaves the already shaded generic1 unchanged. This applies
+to either choice of the separate Reflections switch.
+
+With Reflections off, `high_light_trace` uses the inverse of the jittered
+projection for its origin. Reprojecting a reflection in a horizontal plane
+then preserves its screen column at every TAA offset. The old filter took
+the cross product of adjacent positions, so one pixel on another object
+could change the receiver's normal. `high_light_resolve` uses the stored
+normal, scales by the material's specular intensity and limits the blend
+to the smaller of centre confidence and weighted neighbourhood confidence.
+The [shader tests](../../shaders/README.md#local-highlights-and-standard-reflections-on-lighting-high)
+exercise these cases.
+
+With Reflections on, the mask effect selects its alternate technique 2.
+The composition effect appends six depth reductions (4 through 9) and the
+smooth trace and resolve (10 and 11). The reductions skip the final pass's
+bindings, stencil and blend. The first uses the half-size bright pixels
+target (rt 38 at 0x163679). The others use the 4× through 64× bloom
+targets (rt 40–44). Bloom fills them later. The visibility pyramid in
+§5.7 is one frame old and optional, so this pass builds its own.
 
 At 0x182838, the mask latches the last applied choice, scene view and frame
-counter. The new mask uses roughness, facing and specular strength. For
-that same view and frame the hook at 0x1A7E92 builds nearest depth at half,
-quarter and eighth size. The next writes at 0x1A7FC8 and 0x1A8044 pick
+counter. The smooth mask uses roughness, facing and specular strength.
+For that same view and frame the hook at 0x1A7E92 builds the six levels
+of nearest depth. The next writes at 0x1A7FC8 and 0x1A8044 pick
 trace and resolve together. The resolve consumes the choice. A new mask
 supersedes a skipped composition. A different view, missed mask or stale
-frame gets the original path. With the switch off there are no reductions.
-in §5.7 is one frame old and optional, so this pass cannot depend on it.
+frame gets the standard path. With the switch off there are no reductions.
 
 Nearest depths have to be conservative. A value rounded away from the
 eye could hide a blocker. An excessive bias towards the eye prevents the
@@ -1707,7 +1717,6 @@ modes and the scratch draws in Unicorn. Test the analytic scene in the
 shader README as well as a replay with bloom and reflections enabled
 together. Check real map materials in motion, in particular holes behind
 the gun and the cost of dense rain scenes.
-modes, Settings callbacks between draws and the scratch draws in Unicorn. Tests use synthetic inputs for the
 
 ### 6.2 Emission
 
@@ -4018,7 +4027,7 @@ missing and returning entries, and the native consumer with hi-Z on and
 off. It compares indices, output bounds, stack and callee-saved registers
 and checks precisely which entries survive. A real corner peek and a
 busy occluded view still need checking for appearance and cost.
-## Scene-lit grenade clouds (#4334)
+## Scene-lit grenade clouds in revision 116 (#4334)
 
 `lit-smoke-1.json` changes the materials of just the two sustained
 emitters of the standard and Toxic Smoke particle systems. Keep the
@@ -4057,6 +4066,41 @@ lighting and blending. They charge all three resolve draws across the
 screen without stencil rejection. The game shares a resolve with other
 lit effects. Compare a doorway, bright sky, lit room, rim and last few
 seconds of green and grey smoke before deciding.
+
+### Grenades in shadow and in front of anomaly smoke
+
+On Vostok Radar Station (v0.11, evening), the lit cloud in revision 116
+turned almost black in shadow and showed sharp silhouettes of branches
+and railings. The lit pass also combines the grenade with the transformer
+field's smoke. The field uses the v0.21 `level_3_anomaly_1` systems
+`smoke`, `smoke_dark` and `smoke_trail`, all with `particle_lighting`.
+
+`grenade-smoke-order-1.json` returns the two sustained emitters of each
+grenade to `smoke_grenade_no_light` and its green `_toxic` variant. Their
+`forward_default` shader takes colour from the texture and tint, without
+the sun shadow map. A grenade nearer than the nearest lit emitter draws
+after the lit composite. For forward effects such as `fx/artifacts/smoke_anomaly`,
+patch 429 keeps the emitters in back-to-front order. Sorting still works
+per emitter. A closer lit effect such as muzzle smoke can move the lit
+composite in front of the grenade.
+
+Applied to the mounted 116 files, the edit restores the decoded 115
+particle systems exactly. Only the two grenade systems reference these
+materials among 457 mounted particle files. `smoke_card::arrange` accepts
+both material pairs, so the five centre and fifty outer cards retain the
+repeatable layout and the wall checks. The flash, initial puff and
+opacity curves are untouched.
+
+Keep `use_soft_edges` on. In `forward_base.ps` it controls both the fade
+close to the eye and the intersection with scene depth. The vertex shader
+`vertex_base_z_shifted.vs` pulls geometry past 50 m forward by 0.0002 in
+clip depth. Disabling the intersection test can therefore show a card
+just behind a distant wall. Instead, the two materials use a copy of
+the forward shader from `glass-layer@2`. The [smoke-near builder](../../shaders/README.md#grenade-smoke-close-to-the-camera)
+changes the camera fade from `(1 - exp(-z))³` to `(1 - exp(-4z))³`, with
+`z` the fragment's view depth in metres. The same fade now acts over a
+quarter of the distance and the cloud gives more cover near the eye.
+
 ### Reproducible grenade smoke (#4329)
 
 Patch 432 fixes the layout at birth. A cloud has five central cards in a
@@ -4180,7 +4224,7 @@ with several active lights to judge the trade.
 
 ### Stop the smoke centres at the level (#4336, patch 432)
 
-Trace the 55 candidate centres once per play. At 0x248908 in
+Compute the 55 candidate centres once per play. At 0x248908 in
 `grenade::explode`, the renderer has built a translation from the grenade's
 float3 at +200h (0x2488E4..0x2488EA). This is the origin of the rays. The
 centre used for simulation is a different field at +1C0h. The existing
@@ -4188,13 +4232,26 @@ smoke code selects the ordinary or Toxic Smoke system before queuing play.
 
 Only the game thread queries the level. It uses the thrower's physics world
 and the static movement test of Return to Sender (0x75E20, group 0x24,
-mask 2). A clear ray leaves the original centre bit exact. A hit moves the
-centre back along the ray to 8 cm short of the contact, at most back to the
-blast. The fraction rounds toward the blast with less than 0.13 mm between
-steps on the longest ray. This changes neither damage nor the saved world.
+mask 2). A clear ray leaves the original centre bit exact. By default a
+hit stops the centre 8 cm before contact, at most back to the blast.
 
-The particle thread sees only an array of 55 fractions, keyed by the
-playing system. EBX at 0x35ECD6 is the emitter instance. Its +1D0h is the
+On uneven ground, a lip next to the grenade used to pull the outer ring
+into the ground. For the 50 body cards, if the first hit is within 50 cm
+of the blast height, try rising 50 cm straight up and tracing to the same
+destination. Check the vertical path once per cloud, including 8 cm of
+clearance. If blocked, keep the direct stop. If the second leg is clear,
+use the original centre. A wall beyond the lip stops the raised path
+8 cm short as usual. Use that stop only if it gets past the original
+contact horizontally. This keeps the original stop at a tall wall.
+The five core cards always follow their direct rays. The game makes 55
+queries in the open and at most 106 on obstructed ground, all at detonation.
+The rise describes the route to a card at birth. It adds no animation time
+and leaves damage, duration, the bot model and the saved world unchanged.
+
+The particle thread sees an array of 55 fractions and a bit mask identifying
+raised stops, keyed by the playing system. A fraction rounds toward the
+start of its final leg with less than 0.13 mm between steps on the longest
+ray. EBX at 0x35ECD6 is the emitter instance. Its +1D0h is the
 system that the tick reads at 0x35EECE. The lock protects only the table.
 No physics call, allocation or engine pointer dereference takes place in it.
 A new play replaces any old layout for the system. No world, a clear layout
@@ -4204,8 +4261,11 @@ that fills, a displaced cloud uses its normal pattern for remaining cards.
 `tools/check smoke-pattern` passes two different origins to the executable
 and supplies a wall 45 cm along X and a ceiling 1.25 m along Y. For each
 material 50 of 55 centres move. The five clear cards and an unrelated system
-stay exact. The same check covers replaying an instance, losing physics,
-destruction, both random streams and the rest of each particle record.
+stay exact. A second case puts 20 cm high lips at X = ±35 cm. All 16
+intercepted body rays recover their original centres in the open. With a
+wall 3 m away the check also verifies the raised stops at the wall. The
+same check covers replaying an instance, losing physics, destruction, both
+random streams and the rest of each particle record.
 
 Only the initial centres are constrained. A wide billboard can still extend
 through a wall. Movement collision can differ from visible geometry, and

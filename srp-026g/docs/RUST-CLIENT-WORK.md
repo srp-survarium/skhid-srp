@@ -306,11 +306,163 @@ exact commands, DLL hashes and traces of those runs are not recorded.
 * [rust-ui.md](notes/rust-ui.md) still speaks of the script player in
   its sections on threads and limits.
 
+## 2026-12-29 — The spatial index (#5111)
+
+The models' frustum queries are the crate `crates/spatial-index` now; `vostok/models_tree.rs` is
+its adapter and patch 234's hooks are unchanged. The boundary, every caller of the scene's model
+tree, the layout and the measurements are in [the note](notes/spatial-index.md). Built on
+`feat/theseus-spatial-index` from main 1afc85195f. Not on main, not played, not released.
+
+- **Read in the executable**: all fifteen references to scene +9B7664h. Seven of the tree's 17
+  methods are ever called on it, the seven patch 234 hooks. The ten places that make a
+  loose_oct_tree, and what `insert`, `move`, `erase` and `initialize` write into an object
+  (re-kit: `initialize` 0x394C0, `update_bounds` 0x396F0).
+- **Implemented**: the crate (no address, thread, clock or allocator; `forbid(unsafe_code)`;
+  `core::simd`), with rooms on 64-byte lines and objects that keep moving held apart.
+- **Tested**: `cargo test -p spatial-index`, 29 random histories against a direct scan, each
+  saving switched off in turn, stopped and resumed queries. I broke it on purpose three ways
+  and each was caught (the results are in this entry's check list below).
+- **Measured** on a model of a match's frames, not in the game: 50.1 µs to 17.9 µs a frame of six
+  queries over 4,000 objects (32-bit build), 924,000 instructions to 242,000, 7,100 first-level
+  cache read misses to 2,900 (callgrind). In a real frame the index is under one percent before
+  and after.
+- **Not done**: a game run with `SKHID_CULLING_CHECK=1`; frame time in a replay; the owner's
+  play. The game's own insert, erase and move still build the octree's nodes beside the index.
+
+### Checks
+
+On 587ef8eec9, each by `tools/check <name>`:
+
+- `cargo:spatial-index` passed (the crate's tests and Clippy with warnings denied).
+- `patches-crate` passed (the patches' tests and Clippy for the game's i686).
+- `model-culling` passed (Unicorn: the scene's own add, update, remove, `select_models`, the
+  frame's `unmove_all` and the destructor in the original executable and the patched build, the
+  moved-only callback, erasure, ordering, growth past the first room, and the tree given back to
+  the game's methods). Its text was not changed: it compares the models each query finds as a
+  set, each object's box and each moved byte after every step.
+- Planted in a copy of the crate, one at a time, and each failed three tests: a group's near
+  corner half a metre short of a plane still sparing its objects that plane; the y and z rows
+  swapped in an object's sum; a group's last object left out of its box.
+- `timing` (ignored by default) gave the figures above through `~/.cache/skhid-heavy/run --measure`;
+  the instruction and cache counts are callgrind's with `--cache-sim=yes`, 600 frames.
+- Not run: the 250 other checks an executable change selects; a game.
+
+### Handoff
+
+Next is the models' tree without the native one (the note's "Next", 1): it needs the owner's word
+on one difference first, a move that takes a box outside the tree's cube marking the object moved
+as every other move does. Then the grass patches' tree.
+
+## 2026-12-29 — Lighting High
+
+Patch 440 selects the high-lighting programs for the standard trace and
+resolve and binds the receiver material in both modes' final pass.
+See [the renderer notes](notes/renderer-026g.md#opaque-screen-space-reflections-high-patch-440).
+
+`tools/check smooth-reflections-draw` passed under Unicorn. It covers both
+effect compiler modes, the shared final bindings, the six smooth depth
+reductions and changing the option during a frame. `tools/check smooth-reflections`
+passed on software D3D11, including the eight projection offsets and a
+bright light on matte and reflective surfaces. Clippy passed for the
+patches library with warnings denied. The combined local preview built
+and passed startup preflight. In-game appearance and release remain open.
+
+## 2026-12-29 — Client performance and map points
+
+Integrated `perf/dense-client` (8f22623e5a) and `feat/collision-map-points`
+(462dbc5750) together on main 546a4f8cb9. The overlay shares the existing
+team spawn lists. The public-match restriction and camera commands remain.
+
+All 13 named checks passed at 8b942dcd0c. `patches-crate` (81a19b58558d)
+passed 1,144 tests with five ignored and passed Clippy. The linked client
+passed `animation-layers` (7b9415e770ab), `animation-math`, `model-culling`
+(d8c571c03245), `frustum-test`, `particle-actions`, `particle-bounds`,
+`particle-order`, `particle-turbulence`, `collision-view` (059419067119),
+`demorecord`, `spawn-clearance` and `executable-report-native`.
+The December 21 entries cover earlier local play and CPU measurements.
+No new match on this combined build. Unreleased.
+
+## 2026-12-29 — Free-camera playback and lighting
+
+`demorecord` and `demo_record` record the latest flight in memory.
+The game's original `demo_play` plays that path in the current live
+PIN-room match. The startup script keeps its native command. Esc or
+the end of playback returns control to the player. No world or replay
+format changes. See [room controls](notes/rooms.md) and
+[the handoff](notes/client_patch.md#3160-free-flight-in-a-pin-room-patch-441-2026-12-20).
+
+The six filtered tests in `cargo test --locked -p patches demorecord::`
+and `cargo clippy --locked -p patches --lib -- -D warnings` passed in the
+client-patches Rust workspace. `tools/check demorecord` (76f46de9c4d1)
+verified the original command registration and startup dispatch, camera
+transfer, a changed playback frame rate, mouse and key input, Esc, the
+final frame, starting again, replacing the path, and releasing its memory.
+
+Revision 116 left the free camera's environment track empty after activation.
+The owner's screenshot on Vostok v0.11 evening shows the world nearly black
+with the HUD and electrical effects still visible. The project's environment
+includes the ambient light, sky and colour grading. Patch 441 now starts that
+track once per flight while preserving the player's presenter. See
+[the native switch](notes/client_patch.md#3160-free-flight-in-a-pin-room-patch-441-2026-12-20).
+
+`tools/check demorecord` passed under Unicorn. It compared the original
+switch with the patched flight, including the emitter, clock, listener,
+reference count, movement, return and a project without a track. The
+combined run also covered the startup and playback cases above. This
+check uses an effect stub. In-game validation and release remain open.
+
 ## 2026-12-29 — Protective Device battery stations
 
 Built the client with six scene operands changed in the station setup and cleanup functions.
 The models now target the game world throughout texture loading. See client_patch.md §3.161.
 The reported matches in Cologne and School used the earlier build. In-game verification of the fix is pending.
+## 2026-12-21 — Player, Research and battery points in the collision view
+
+Implemented after revision 111, unreleased. Patch 156 now includes nearby
+fixed points in `collision` and `collision fill`. The named filters
+`spawns`, `research` and `batteries` cover the map. The overlay still
+requires a live PIN match or a replay. It reads the camera player's rules
+and the project's timed station links. Only vertices go to the renderer.
+See [controls](notes/collision-view.md#fixed-locations) and
+[native layouts](notes/client_patch.md#3112-the-console-command-collision).
+
+Host tests under Nix passed all 23 `collision_view` cases.
+`tools/check patches-crate` (3bb77945aa73) passed 1,082 overall with five
+ignored. The existing cosine assertion in `vostok::metro_ammo` still failed
+at −645°. Library Clippy passed with warnings denied. All-target Clippy
+reported the existing `manual_is_multiple_of` in `shader_share.rs:254`.
+
+The linked client passed `tools/check collision-view` (869a13912b98),
+`executable-report-native` (f3b61465f0f3), `demorecord` (d761c00c0a6b)
+and `spawn-clearance` (b193bedf4aeb).
+Unicorn checked the three spawn groups, including a zero-radius point
+and a linked checker, the additional team cylinder, an oriented box,
+sphere and cylinder on one Research unit, distant battery drops and
+inactive station links. It also checked the public-match gate and
+the replay path. The stock spawn loader at 0x2F466B..0x2F4692 gave
+150.264° for the map 61 spawn at (68.372, 19.127, 49.587). Its arrow
+points along (−0.496, −0.868) in XZ. The live view recorded
+(−0.506, −0.863) there.
+
+Played locally under Wine. A temporary lobby driver created PIN rooms through
+normal room requests with the revision 111 server data. On map 61 the
+console reported 39 player spawns and 37 battery drops. On map 145 it
+reported 43 player spawns, three Research units and zero battery drops.
+Checked the named groups, `fill` and `demorecord` on both maps using a
+`tools/test-build 111` exe (SHA-256
+`a06e390ba153f92933c6d7e6b573aa1f9b8a0673cd8c5341c9fde27b8bad479b`).
+After adding inactive stations the timed match on map 62 reported 39
+player spawns and all 24 battery drops (SHA-256
+`6e85caf51b9a4a49c8e26bfab5b0778d07dc1c2167ca8259ceb66bf1f294f12b`).
+The final local build (SHA-256
+`af098eda980a984b07ec237e8647513b74178b78129ef8a4005572c6b06c44dd`)
+ran an 8v8 PIN match on map 117 with 15 bots. Switching from `players` to
+`spawns fill` changed the count from 16 bodies to 43 fixed spawns. After
+switching to `demorecord` and flying up, `where` reported feet at 19.110 m
+and eye at 30.915 m. The `spawn` alias still reported all 43 points.
+These runs checked commands, counts and camera movement through the logs.
+Vertex positions and colours were checked in Unicorn. No visual inspection
+or live replay playback.
 
 ## 2026-12-21 — Native interface started; movie host fixes from two-client play
 
@@ -629,6 +781,34 @@ and flight while `collision` was on. At 120.716 m from the original eye
 the player was still at spawn. The camera returned to the original eye
 and direction. Both matches reported the test exe's hash. These were
 local controls and log checks on a private display. Unreleased.
+## 2026-12-21 — Render model movement, particle batches and animation tracks
+
+Implemented on `perf/dense-client` after revision 111. The Rust mirror
+uses local slot IDs and movement masks through insert, erase, move,
+growth, sorting and frame end. It appends visible objects to the unused
+part of the caller's fixed buffer and publishes its end once.
+The native loops borrow actions and clip channels for one call. Loading
+reuses the counts written by the channel builder. There is no new owner
+of a managed resource or change to a world field.
+
+Tested with `model-culling`, `particle-actions`, `particle-bounds`,
+`animation-layers` and `animation-math`. The native fixture compared all
+2,546 clips and 781,308 transforms with revision 111. In `patches-crate`
+1,078 tests passed, five were ignored and the existing `metro_ammo`
+cosine test failed at −645°. The remaining tests and library Clippy
+passed separately. All-target Clippy stopped at the existing
+`manual_is_multiple_of` in `shader_share.rs:254`.
+
+Played locally on map 61, 6v6 with 11 bots, then left for the lobby.
+The [diagnostic run](notes/performance-026g.md#model-movement) found no
+differences in 20,000 queries or 973,032 movement flags. Across two
+[replay pairs](notes/performance-026g.md#replay-check), each build
+reproduced both sequences of 1,737 non-keyframe hashes. The 207 opening
+ticks can differ by one uninitialised mode 2 statistics byte in either
+build. A second 6v6 match exercised the revised buffer with diagnostics
+off. The server accepted all 17 inputs. In two [paired CPU measurements](notes/performance-026g.md#paired-cpu-measurements)
+building the 2,546 clips took 25.70–27.67% less CPU time, and the model
+workload with 32 moves took 24.08–24.29% less. Unreleased.
 
 ## 2026-12-20 — Inspect and take a weapon at the shooting range
 

@@ -10,7 +10,8 @@
 #                     set dresses two or more. A copy or another form of a piece (items.tsv `like`,
 #                     `form`) counts as it: never listed; a form that covers a piece's slot (the
 #                     Keeper's closed helmet, the mask's) stands for that piece too. A piece is of
-#                     one set
+#                     one set unless it is the full torso in two-piece suits. Each of those
+#                     covers all seven slots and its own closed helmet selects its reward.
 #   <set>/bonus[]     optional: what the whole set gives a kit, modifications (modifications.tsv), each
 #                     a plain add to one of the game's 68 player modifiers or to one of srp's own
 #                     (parameters/srp_*: two at most, each a whole number of half percents from -64 % to
@@ -225,6 +226,7 @@ sniper/pieces[2]	eq046_renesanse_torso_7
 sniper/pieces[3]	eq046_renesanse_legs_7
 sniper/pieces[4]	eq046_renesanse_gloves_7
 sniper/pieces[5]	eq046_renesanse_boots_7
+sniper/bonus[0]	1472
 combat/name	st_srp_set_combat
 combat/pieces[0]	scav_helmet_8
 combat/pieces[1]	scav_toro_8
@@ -232,6 +234,7 @@ combat/pieces[2]	scav_back_8
 combat/pieces[3]	scav_legs_8
 combat/pieces[4]	scav_gloves_8
 combat/pieces[5]	scav_boots_8
+combat/bonus[0]	1422
 leshy/name	st_srp_set_leshy
 leshy/pieces[0]	edge_helmet_4
 leshy/pieces[1]	edge_torso_4
@@ -246,6 +249,7 @@ molot_um2/pieces[1]	ren_torso_4
 molot_um2/pieces[2]	ren_legs_4
 molot_um2/pieces[3]	ren_gloves_4
 molot_um2/pieces[4]	ren_boots_4
+molot_um2/bonus[0]	1142
 omicron/name	st_srp_set_omicron
 omicron/pieces[0]	bm_helmet_8
 omicron/pieces[1]	bm_mask_8
@@ -254,6 +258,7 @@ omicron/pieces[3]	bm_back_8
 omicron/pieces[4]	bm_legs_8
 omicron/pieces[5]	bm_gloves_8
 omicron/pieces[6]	bm_boots_8
+omicron/bonus[0]	1102
 veles/name	st_srp_set_veles
 veles/pieces[0]	eq046_edge_helmet_7
 veles/pieces[1]	eq046_edge_mask_7
@@ -261,6 +266,7 @@ veles/pieces[2]	eq046_edge_torso_7
 veles/pieces[3]	eq046_edge_legs_7
 veles/pieces[4]	eq046_edge_gloves_7
 veles/pieces[5]	eq046_edge_boots_7
+veles/bonus[0]	1520
 firefighter/name	st_srp_set_firefighter
 firefighter/pieces[0]	scav_helmet_9
 firefighter/pieces[1]	scav_mask_9
@@ -278,6 +284,7 @@ keeper/pieces[3]	edge_back_5
 keeper/pieces[4]	edge_legs_5
 keeper/pieces[5]	edge_gloves_5
 keeper/pieces[6]	edge_boots_5
+keeper/bonus[0]	1311
 mercenary/name	st_srp_set_mercenary
 mercenary/pieces[0]	bm_helmet_9
 mercenary/pieces[1]	bm_torso_9
@@ -295,6 +302,7 @@ ozk_18kb/pieces[3]	ren_back_5
 ozk_18kb/pieces[4]	ren_legs_5
 ozk_18kb/pieces[5]	ren_gloves_5
 ozk_18kb/pieces[6]	ren_boots_5
+ozk_18kb/bonus[0]	1510
 duty/name	st_srp_set_duty
 duty/pieces[0]	duty_exo_helmet
 duty/pieces[1]	duty_exo_suit
@@ -331,6 +339,10 @@ monolith02l/name	st_srp_set_monolith02l
 monolith02l/pieces[0]	m02l_helmet
 monolith02l/pieces[1]	m02l_body
 monolith02l/bonus[0]	1500
+monolith04l/name	st_srp_set_monolith04l
+monolith04l/pieces[0]	m04l_helmet
+monolith04l/pieces[1]	m02l_body
+monolith04l/bonus[0]	1530
 nomad/name	st_srp_set_nomad
 nomad/pieces[0]	scav_helmet_10
 nomad/pieces[1]	scav_torso_10

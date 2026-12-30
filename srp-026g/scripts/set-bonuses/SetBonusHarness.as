@@ -256,12 +256,13 @@ package {
    var sets:Object=domain.getDefinition("survarium.data.Sets");
    var rows:Object=domain.getDefinition("survarium.data.SetBonusLines");
    var dictionary:Object=texts("english");
-   dictionary.st_srp_green_medkit_result="No overdose damage";
+   dictionary.test_rule_value="No overdose damage";
    dictionary.filter_mask="Mask";
    dictionary.filter_rig="Gear";
    Loc.setData(dictionary);
    var all:Array=props.descriptions();
-   all.push({prop_id:206,prop_name:"Green medkit + painkiller",modifier_type:1,direction:1,comparable:false},
+   all.push({prop_id:206,prop_name:"Overdose protection",modifier_type:1,direction:1,comparable:false},
+            {prop_id:208,prop_name:"Pain from head hits",modifier_type:2,direction:0,comparable:false},
             {prop_id:102,prop_name:"Aim time",modifier_type:2,direction:0,comparable:false},
             {prop_id:115,prop_name:"Recoil",modifier_type:2,direction:0,comparable:false});
    props.setPropertiesDictionary(all);
@@ -277,16 +278,16 @@ package {
    members.covers[String(NOMAD_VEST)]="3 4 5 6";
    members.covers[String(HELMET)]="1";
    members.covers[String(NOMAD_HELMET)]="1";
-   rows.rows.push({set:"monolith02l",id:1500,icon:46,prop:206,value:"1",index:37,add:"0.005"},
+   rows.rows.push({set:"monolith02l",id:1500,icon:46,prop:206,value:"1",valueText:"test_rule_value",index:37,add:"0.005"},
                   {set:"duty02",id:1082,icon:39,prop:102,value:"-0.06",index:49,add:"-0.06"},
                   {set:"duty02",id:1152,icon:15,prop:115,value:"-0.06",index:18,add:"-0.06"});
    wearing(mono,2);
-   require(markTip()=="Set bonus   2 / 2|Green medkit + painkiller No overdose damage","the complete pair: "+markTip());
+   require(markTip()=="Set bonus   2 / 2|Overdose protection No overdose damage","the complete pair: "+markTip());
    require(tip().tipData.effects.rows()[0].value=="<green>No overdose damage</green>","an active rule is text");
    require(tip().tipData.effects.rows()[0].icon==46,"the dedicated medicine icon");
    var mixed:Array=[HELMET,NOMAD_VEST];
    wearing(mixed,2);
-   require(Set.whole(mixed)==null && markTip()=="Set bonus   1 / 2|Green medkit + painkiller No overdose damage","replacement head: "+markTip());
+   require(Set.whole(mixed)==null && markTip()=="Set bonus   1 / 2|Overdose protection No overdose damage","replacement head: "+markTip());
    require(tip().tipData.effects.rows()[0].value=="<white>No overdose damage</white>","a mixed suit gets no protection");
    wearing(duty,2);
    require(markTip()=="Set bonus   5 / 5|Aim time -6%|Recoil -6%","the independent suit: "+markTip());
@@ -299,6 +300,20 @@ package {
    }
    wearing(mono,2);
    require(Set.whole(mono).key=="monolith02l" && tip().tipData.effects.rows()[0].value=="<green>No overdose damage</green>","the original helmet reactivates the rule");
+   // Reuse the test helmet for the second closed head, on the same owned body.
+   members.set[String(HELMET)]="monolith04l";
+   members.set[String(NOMAD_VEST)]="monolith02l monolith04l";
+   sets.pieces["monolith04l"]=[HELMET,NOMAD_VEST].join(" ");
+   rows.rows.push({set:"monolith04l",id:1530,icon:2,prop:208,value:"-0.1",valueText:"",index:37,add:"-0.1"});
+   for each(var pair:Array in [[NOMAD_VEST,HELMET],[HELMET,NOMAD_VEST]]){
+    wearing(pair,2);
+    require(Set.whole(pair).key=="monolith04l","shared torso chooses the wrapped head");
+    require(markTip()=="Set bonus   2 / 2|Pain from head hits -10%","wrapped set card: "+markTip());
+    require(tip().tipData.effects.rows().length==1,"the two rewards never stack");
+   }
+   require(Set.whole([HELMET])==null && Set.whole([NOMAD_VEST])==null,"neither piece alone");
+   wearing(mono,2);
+   require(Set.whole(mono).key=="monolith02l" && markTip()=="Set bonus   2 / 2|Overdose protection No overdose damage","back to the original pair");
    trace("SETBONUS PAIR pass");
   }
   private function finish(error:String):void {

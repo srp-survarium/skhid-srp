@@ -9,6 +9,7 @@ use core::cell::UnsafeCell;
 use ragdoll::math::{Quat, Vec3};
 
 use super::context::{Context, Reg};
+use super::effect::OwnedEffect;
 use super::round_countdown::Play;
 use super::world::{GameWorld, Player, PlayerId, floats, read, write_floats};
 use crate::raw;
@@ -87,7 +88,7 @@ pub fn viewed(ctx: &Context<'_>) -> Option<CameraView> {
             if world.director()?.current()?.address() != free.address() {
                 return None;
             }
-            floats(free.view())
+            floats(free.camera().view())
         } else {
             floats(handler.view())
         };
@@ -258,6 +259,18 @@ pub fn drawn(ctx: &Context<'_>) -> Option<Drawn> {
     Some(Drawn { eye, forward: [view[2], view[6], view[10]], jitter: [projection[8], projection[9]] })
 }
 
+/// The scene's clock for the frame about to be drawn (`render.scene_time`:
+/// the `scene_time` shader constant, seconds), in place of the renderer's own.
+pub fn set_scene_time(ctx: &Context<'_>, seconds: f32) {
+    // SAFETY: the context is this site's: EAX the renderer context
+    // renderer::render has just written its clock into, alive for the
+    // renderer's life, read by the frame's draws on this thread after us.
+    unsafe {
+        let Some(context) = raw::site::render_scene_time::context(ctx) else { return };
+        context.scene_time().write(seconds);
+    }
+}
+
 /// Only clear input being built. The previous action mask (+344h) must
 /// survive so game_world::tick sends a release if e.g. fire was held.
 ///
@@ -286,11 +299,12 @@ pub(crate) enum View {
 /// can be changed here after dispatch, never from a keyboard callback.
 pub(crate) struct Cameras<'t> {
     world: raw::GameWorld,
+    time: u32,
     handler: raw::PlayerInputHandler,
     director: raw::CameraDirector,
-    free: raw::GameCamera,
+    free: raw::FreeFlyCamera,
     view: View,
-    _thread: &'t super::Thread,
+    thread: &'t super::Thread,
 }
 
 impl<'t> Cameras<'t> {
@@ -341,28 +355,66 @@ impl<'t> Cameras<'t> {
             FREE if current == free.address() => View::Flying(local.id()),
             _ => return None,
         };
-        Some(Self { world, handler, director, free, view, _thread: thread })
+        // SAFETY: the live world's game owns the clock used by free_fly_camera::tick.
+        let time = unsafe { read(world.game()?.camera_time()) };
+        Some(Self { world, time, handler, director, free, view, thread })
     }
 
     pub(crate) fn view(&self) -> View {
         self.view
     }
 
-    pub(crate) fn detach(self) {
-        if let View::Player(_) = self.view {
+    /// Camera clock in milliseconds. Use elapsed times across a wrap.
+    pub(crate) fn time(&self) -> u32 {
+        self.time
+    }
+
+    /// The free camera has already processed its input for this frame.
+    pub(crate) fn transform(&self) -> [f32; 16] {
+        // SAFETY: this tick owns the live camera's 4x4 view.
+        unsafe { floats(self.free.camera().view()) }
+    }
+
+    pub(crate) fn play_frame(&mut self, view: [f32; 16]) {
+        if matches!(self.view, View::Flying(_)) {
+            // SAFETY: after input dispatch and before the director reads the
+            // free camera, on its own thread. The player's eye is separate.
+            unsafe { write_floats(self.free.camera().view(), view) };
+        }
+    }
+
+    pub(crate) fn detach(&mut self) {
+        if let View::Player(owner) = self.view {
             // SAFETY: the live local player's handler belongs to this world.
-            // Match switch_to_free_fly_camera through 0x1F82C2 only. The tail
-            // detaches the first-person effects presenter from its player.
+            // Skip the native presenter's player detach at 0x1F82D4. Our
+            // character stays in the match while the free camera is active.
             unsafe {
                 clear_camera_input(self.handler);
                 self.handler.mode_changed().write(1);
                 self.handler.mode().write(FREE);
-                raw::engine_switch_to_camera(Some(self.director), Some(self.free));
+                raw::engine_switch_to_camera(Some(self.director), Some(self.free.camera()));
             }
             // SAFETY: both are the world's live 4x4 transforms. on_activate
             // flattens the up vector, skewing a pitched view until movement.
             // Keep the exact eye until the first native flight step.
-            unsafe { write_floats(self.free.view(), floats::<16>(self.director.view())) };
+            unsafe { write_floats(self.free.camera().view(), floats::<16>(self.director.view())) };
+            // on_activate empties this camera's effect list. Follow the rest
+            // of switch_to_free_fly_camera (0x1F82DA) to start the project's
+            // lighting on it. on_deactivate stops it on any camera switch.
+            // SAFETY: the live world holds this emitter, listener and
+            // camera throughout the tick. The view has just changed once.
+            unsafe {
+                if let Some(track) = self.world.camera_track() {
+                    OwnedEffect::play_camera_track(
+                        self.thread,
+                        track,
+                        self.free.track_player(),
+                        self.time,
+                        self.world.camera_listener(),
+                    );
+                }
+            }
+            self.view = View::Flying(owner);
         }
     }
 

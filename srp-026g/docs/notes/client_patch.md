@@ -2231,7 +2231,11 @@ The owner, 2026-11-09: exact 0.21 rain on Vostok Radar Station v0.21 (`v021d_lev
 - **What changes:** what the 0.21 maps' frames draw. Nothing a match computes; no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
 - **Checked:** `check_rain_v021d_026g.py` (Unicorn 2.1; with the 0.21d exe for the drop parameters; the god-rays pass's entry for both stages, marked and not) under `align_probe_026g.py`; the self-test's test_writes, test_rust_hooks, test_rust_code and test_call_shapes on the default build; `check_lamps_026g.py` (the project sites' chain); the patch crate's tests and Clippy. **Not run in a game.**
 
-### 3.112 The console command `collision` (written 2026-11-16, README patch 156, the next release's revision; only in private rooms and replays 2026-11-28; the rules: `collision-view.md`) — PROVEN in the code, the registration, the console's execute, update_camera over a made-up physics world (shapes laid out as the game's), the two options reads and the render site run with Unicorn in both exes, the BVH query stubbed; not run in a game
+### 3.112 The console command `collision`
+
+Patch 156, introduced 2026-11-16 and limited to PIN rooms and replays on 2026-11-28.
+See [collision view](collision-view.md) for controls and [the work log](../RUST-CLIENT-WORK.md)
+for local play and automated checks.
 
 The owner, 2026-11-16: a console command that shows the invisible collisions and the collisions in general, each group in its own colour. The first build drew the broadphase's boxes; after playing it: "this doesn't give people idea on what is collision and where". It now draws the shapes themselves as lines. Then (the same day): names for the filters ("why 2 a and 8, those are not good UX?"), each filter showing what stops it, and the options printed when it is turned on. `collision` turns it on (every group) and off; `collision walk` shows what stops walking (the walk group 2 and the solid group 0Ah), `collision shot` what stops bullets and the camera (shot 8 and solid), `collision solid` the solid group, `collision anomaly` the damage zones; the name shown again turns it off, another switches. 2026-11-17 (after revision 63): `fill` after any of them (or alone) fills the surfaces too, to find holes, and the room is twice as large (131072 lines).
 
@@ -2249,8 +2253,28 @@ The owner, 2026-11-16: a console command that shows the invisible collisions and
 - **The patch** (`rust/patches/src/collision_view.rs`, `collision_view.toml`; `vostok::world::PhysicsWorld::for_each_object` and `CollisionObject::{pose, shape}`, `vostok::shape`, `vostok::debug_lines`, `vostok::geometry::{Aabb, Pose}`; `vostok::console::Line`, moved from patch 133): `configs.start` (order 9) registers the command as patch 133's (the copy `collision_view_methods_vtable`); `camera.viewed` (order 2, patch 133's order 1) makes the lines; `render.debug_lines` draws them (`engine_draw_triangles`, `engine_draw_lines`); the copy `collision_view_triangles_vtable` and `on_triangle` are the mesh query's callback (`engine_process_all_triangles`). hooks_026g.py: two patches' copies of one vtable slot are not a chain and do not overlap (a vtable hook writes only its own copy); the hook types TriangleSink, Triangle and u32. About 13 KiB of patches.code and the two pointers; the arena 0x14144C bytes of its 0x180000.
 - **Only in a private room's match or a replay** (the owner, 2026-11-28: "collision fill only works in private lobbies", then: the line view must not be allowed everywhere either; the rule: `collision-view.md`, "Where it works"). The whole command, every filter, lines and fill. The server says it: srp's block after the options gets the entry 8, one byte 1 (`static_info::SRPX_PRIVATE_ROOM`, `Privacy::PrivateRoom`), in every 0xE4 of a match the lobby made for a room with a PIN (`MatchKind::PrivateRoom`, and `MatchKind::WithBots(BotsFrom::Room)`, told from Play vs Bots' `WithBots(BotsFrom::Play)` for it: paid alike, as against bots), its late joiners' too (`registry::privacy`); `srp-validate`'s options check and the server's reader take it once, of that one value, in any mode. Two more lohooks, order 8 after the other patches' at the two options reads: `static_info.options_read` reads the entry (an entry of another tag or length stepped over, a cut one ends the block, as every patch reads the block), `replay.options_read` makes the match shown a replay. The state's third part, `Shown` (Public, PrivateRoom, Replay; Public until the first options are read), is what the last options read say. A request that would turn the view on or switch its filter where `Shown` does not allow it is refused (`collision: only in private rooms and replays`; no rooms made for it; `Collision::asked`); turning it off and the usage are as anywhere. No read is made there (`next_read`). An options read that changes whether a view on is allowed starts it again (nothing of the last read shown; a read out is dropped when it comes back): read, with its legend, once allowed; to a match that does not allow it, `collision: only in private rooms and replays: nothing drawn in this match`. A live game's spectator is the live match's (network_client): its options are a match's. Older exes step over the entry (no patch refuses an unknown tag; the client's 0xE4 check bounds only the LZMA2).
 - **Players and artefact places** (2026-12-06, the owner: "add two more collision commands, one for players and another one for artefact spawns and artefacts"; the rule: `collision-view.md`, "Players and artefact places"). Two more names, never part of `collision` alone, each read again every frame (`Filter::live`: a read at every `camera.viewed` instead of one at 0.5 m of movement), behind the same rule as the rest (private rooms and replays). **`players`** (PROVEN in the code, `collision_world.md` section 3): the world's objects whose broadphase group is 824h (the character controller's ghost, a capsule (0.38, 0.52); what his walk sweeps) or 40h (the hit model's bt_animated_rigid_body, a compound that follows the bones; what bullets' rays meet), the same walk of m_collisionObjects and the same shapes as the level's; neither body of the player whose controller's box holds the eye is drawn (the camera's own in the first person; his hit model the one whose box's middle that box holds). The hit model's compound (new_compound_shape_from_hit_targets_config 0x71080) is the config's 19 hit targets, each a joint compound of one shape (new_bt_element_joint 0x70F40), then one bare btSphereShape of radius 1 (0xA70884) at (0, 0.9, 0) (0x71264..0x712F8, create_bt_primitive's allocation; not in 0.10b's), its bound: the body's broadphase box is 2.39 x 2.04 x 2.39 m in a game, the sphere's. It encloses every target, so no ray test could name a target if it answered for it: it is left out, and only the joints are drawn, their lines 8 cm nearer the eye (the targets lie under the model's surface). **`artefacts`** (PROVEN in the code): an artefact has no body; it is taken by a use on its container, a usable_object whose collision geometries the use's ray meets (detect_usable_object 0x2D84C0). The loaded project's anomalies are its vector at +1D8h..+1DCh (project_cooker_simple::on_anomalies_loaded pushes each generic_anomaly_core, 0x22EC36: the resource less 10h, the core itself, as its constructor 0x31ADF0 lays it out); an anomaly's containers its +140h..+144h (spawn_artefact 0x31B70B); a container's geometries +38h, their count +3Ch (usable_object::load 0x2F8257..0x2F8270, each a collision_geometry: its ghost +18h, the ghost's Bullet object +18h, as a damage zone's), its artefact +4Ch (0 none; set_artefact 0x31C930 from the spawn, transfer_artefact 0x31C8FD at the take) and +65h, 1 while its anomaly has it in the world (activate 0x31B500, only for an anomaly that spawns artefacts, +124h; deactivate 0x31B57F). The artefact's state +280h is 1 from the spawn (start_spawn_in_container 0x313522) until its spawn time ran out (tick 0x313258 makes it 2), and can_use (0x31C6EC) needs 2: the three colours. `vostok::world::{for_each_artefact_place, ArtefactPlace, PlaceState}`; the fields in `fields_026g.tsv` (the anomaly's two container fields now typed). **Seen in a game** (2026-12-06, headless, a replay of a live Vector Laboratory match): both kinds as described; a moving player's lines a frame or two of his movement apart from his drawn model (the bodies are read on the game's thread, newer than the frame the render thread draws), on each other with the replay paused; the place with an appearing artefact (orange) not seen.
+- **Fixed points** (2026-12-21). The camera hook reads the player's current world core and
+  its rule vector (+18824h..+18828h) during a permitted read. Only vertices cross to the renderer.
+  `vostok/world/map_points.rs` identifies the rule and reads the native layout.
+  `collision_view/points.rs` draws it. The three filters use map-wide depth-tested markers
+  and share the existing buffer. Plain `collision` includes them inside its current radius.
+  - **Player spawns.** The three arrays of the respawn rule (+188h..+190h, counts
+    +194h..+19Ch) have stride 38h. The point's +8 is the feet position, +14h the yaw passed
+    at 0x316E68. The loader gets the angle from 0xEE370 after create_rotation. Both checkers
+    (+28h/+2Ch) use the sensor geometry slots at +14h with count +18h, allocated by 0x307700
+    and resolved by 0x307790. The spheres use +30h and +34h (0x2F4800). The additional team
+    cylinder uses the constants of patch 414.
+  - **Research.** Native type 5 and a read config at +134h identify the inline
+    `research_rule::Params` at +138h. Both offsets are asserted by `research_arena::Rule`.
+    Each part is placed using its own centre and axes, independently of the unit marker.
+  - **Battery spawners.** Both rule classes have the candidates at +148h..+14Ch. The
+    rule chooses a subset at +120h. 0x2F2230 writes the item's transform at spawner+18h
+    and its translation at +48h. Timed matches put only the stations in play into the
+    candidate list (0x314D50). The five station flags at +1DCh are in project order
+    (0x315250, 0x315090). The view also reads the station positions and resolves disabled
+    stations' attached spawners by name from the loaded project.
 - **What changes:** one more console command and two lohooks that check a lock a frame; two at the options reads. Nothing a match computes; no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
-- **Checked:** `check_collision_view_026g.py` (Unicorn 2.1.4): `collision` registered once (the original: unknown command), its vtable's slots; `collision` on with the options' four lines, the room VirtualAlloc'd once (4 MiB twice, 64 KiB and 128 KiB), the census a line a group over a made-up world (a turned box, a compound of a sphere, a cylinder, a capsule and a mesh, a mesh; a hit model of group 40h with the static flag, a controller, a battery, a moving walker object, a far one, a shape of type 24, an object with no proxy); processAllTriangles asked for each mesh with the eye's box (20 m) in its space, through a callback whose vtable is the copy (btConvexTriangleCallback's RTTI and destructor, processTriangle ours), its stand-in calling processTriangle as processNode does; the render site's span then calls draw_lines once with the system renderer, technique 0 and indices 0..n: the box's 12 edges at its turned corners, the sphere's 36 lines on its radius, the cylinder's 28, the capsule's 52, the near triangles' edges of both meshes and not the far one's, each in its group's colour in the game's frame; once; the span's registers as the original's; a strip 15 m away drawn (its shared edge once), a triangle 26 m away not; `collision shot` (shot and solid), `collision 8` the usage and the options, `collision walk` (walk and solid), again off, `collision solid`, `collision` on and off; `collision walk fill`: one draw_triangles with the system renderer and override 0 before the lines, the walk box's 12 face triangles and the solid mesh's near 2, the indices each triangle both ways round, alpha 77, the box's floor and ceiling full green and its sides 40 %; `collision fill` (every group filled, the options with it), again off; the options reads run whole (process_static_match_info from its pushes through the game's own match_options::deserialize past the site, a replay's chunk 1 to its `ret 8`, check_blackout_026g's runs at addresses of the check's own): before any options `collision`, `walk`, `anomaly`, `fill` and `shot fill` refused, nothing turned on, no room made, the usage as before; after a public match's options (a block without the entry) refused; after a private room's (the entry after an unknown tag) every check of the view; a filled view then given a public match's options says so once, reads and draws nothing, another filter refused; another public match's says nothing; a replay's brings it back filled; a private room's after it keeps it with no read; the entry of value 0 is a public match's; `collision fill` there turns it off. A frame of more than about 7 000 lines cannot be run there: Unicorn re-executes a store of push's and loses the carry of the bounds check's compare before it (a false panic, the same at any address, any TCG buffer size); so the cap's step-down (`frame`) and the 32768-vertex draws (`LineBuffer::line_chunks`, `triangle_chunks`) are the crate's tests. `cargo test` and `cargo clippy --all-targets` of the patches crate, check_engine_026g.py (the new library rows), check_hooks_026g.py, check_console_where_026g.py and the checks sharing configs.start pass. **Not run** in a game: the real BVH query over a game mesh, the lines themselves (colour order, depth test, the look, the cost), a replay, a spectator.
+- **Checked:** `check_collision_view_026g.py` (Unicorn 2.1.4): `collision` registered once (the original: unknown command), its vtable's slots; `collision` on with its options, the room VirtualAlloc'd once (4 MiB twice, 64 KiB and 128 KiB), the census a line a group over a made-up world (a turned box, a compound of a sphere, a cylinder, a capsule and a mesh, a mesh; a hit model of group 40h with the static flag, a controller, a battery, a moving walker object, a far one, a shape of type 24, an object with no proxy); processAllTriangles asked for each mesh with the eye's box (20 m) in its space, through a callback whose vtable is the copy (btConvexTriangleCallback's RTTI and destructor, processTriangle ours), its stand-in calling processTriangle as processNode does; the render site's span then calls draw_lines once with the system renderer, technique 0 and indices 0..n: the box's 12 edges at its turned corners, the sphere's 36 lines on its radius, the cylinder's 28, the capsule's 52, the near triangles' edges of both meshes and not the far one's, each in its group's colour in the game's frame; once; the span's registers as the original's; a strip 15 m away drawn (its shared edge once), a triangle 26 m away not; `collision shot` (shot and solid), `collision 8` the usage and the options, `collision walk` (walk and solid), again off, `collision solid`, `collision` on and off; `collision walk fill`: one draw_triangles with the system renderer and override 0 before the lines, the walk box's 12 face triangles and the solid mesh's near 2, the indices each triangle both ways round, alpha 77, the box's floor and ceiling full green and its sides 40 %; `collision fill` (every group filled, the options with it), again off; the options reads run whole (process_static_match_info from its pushes through the game's own match_options::deserialize past the site, a replay's chunk 1 to its `ret 8`, check_blackout_026g's runs at addresses of the check's own): before any options `collision`, `walk`, `anomaly`, `fill` and `shot fill` refused, nothing turned on, no room made, the usage as before; after a public match's options (a block without the entry) refused; after a private room's (the entry after an unknown tag) every check of the view; a filled view then given a public match's options says so once, reads and draws nothing, another filter refused; another public match's says nothing; a replay's brings it back filled; a private room's after it keeps it with no read; the entry of value 0 is a public match's; `collision fill` there turns it off. A frame of more than about 7 000 lines cannot be run there: Unicorn re-executes a store of push's and loses the carry of the bounds check's compare before it (a false panic, the same at any address, any TCG buffer size); so the cap's step-down (`frame`) and the 32768-vertex draws (`LineBuffer::line_chunks`, `triangle_chunks`) are the crate's tests. `cargo test` and `cargo clippy --all-targets` of the patches crate, check_engine_026g.py (the new library rows), check_hooks_026g.py, check_console_where_026g.py and the checks sharing configs.start pass. **Not run** in a game: the real BVH query over a game mesh, the lines themselves (colour order, depth test, the look, the cost), a replay, a spectator.
 
 ### 3.83 Ctrl+V pastes into the console's line (written 2026-11-17, README patch 157, the next release's revision; the rules: `console-paste.md`) — PROVEN in the code, the text edit made and every key taken through its own bindings with Unicorn in both exes, Windows' clipboard stubbed; not run in a game
 
@@ -6096,6 +6120,11 @@ bound world and tail together (the server keeps to it: `carrying_snapshot_payloa
 
 ### 3.130 A bone's layers mixed from the animations that reach it, found once (written 2026-12-05, README patch 296) — PROVEN in the code and under Unicorn; measured in a replay; not played
 
+This section records the original layer change. The later
+[track preparation and sampling work](performance-026g.md#animation-and-loading)
+uses the same mixer and join. Its clip and pose comparisons are separate from
+the replay timings below.
+
 **The mix** (PROVEN, read in the exe; 0.10b's `bone_matrices_computer.cpp` for the names).
 bone_matrices_computer::computed_local_bone_matrix (0x3B23A0, stdcall: the computer, the out
 matrix, the bone, its mask, the flag; `ret 14h`) is called for every bone of every pose by
@@ -7160,17 +7189,31 @@ PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half
 
 After spawning in first person, enter `demorecord` or `demo_record` in the
 console and close it. The command toggles the camera. Either spelling accepts
-`on` or `1` and `off` or `0`. Esc returns to the player. See
-[Rooms](rooms.md) for the controls. This only changes the local view and
-input. It writes no demo, moves no character and grants no protection from
-damage or inactivity rules.
+`on` or `1` and `off` or `0`. Esc returns to the player. `demo_play` replays
+the camera's last flight in the same live match. See [Rooms](rooms.md)
+for the controls. The camera path stays in local memory. The character
+remains in place and subject to damage and inactivity rules.
 
 - Patch 156 already reads the server's PIN-room entry in the static options.
   The two views share that read. A live match needs a complete `SRPX` block
   with exactly one tag 8 of length 1 and value 1. Bots make no difference.
   Replays keep their collision view and have no flight permission. Each
   options read, match finish, scene deactivation and match close ends a
-  previous flight or request.
+  previous flight or request and releases the path.
+- The game registers `demo_play` at 0x1E9804 (object 0xA2B3E08, kind 1).
+  The console uses mask 2. At 0xEBAA4 patch 441 handles this object's
+  mask-2 requests in PIN matches and returns at 0xEBB9A. The original
+  startup command, its arguments and other commands follow native dispatch.
+  There is no second alias or duplicate console entry.
+- The free camera's transform at +44h supplies a pose after input. Each
+  sample uses the frame clock at game+584Ch in milliseconds. One MiB
+  holds 32,768 poses and times. A long flight thins older samples, and
+  pauses retain their endpoints. Starting another flight reuses that
+  space. If the allocation fails the player can still fly.
+  Playback interpolates position linearly and rotation with shortest-arc
+  normalized quaternion interpolation. It writes that same transform
+  before the director reads it. One final frame is shown before the next
+  tick returns input. A native camera switch takes priority throughout.
 - The command and the game world's Esc handler request a switch. At
   `demorecord.tick` (0x1F780C), the active camera has consumed its input
   in `base_game_scene::tick` (0x23DCD1). Dispatch is over. A live local
@@ -7184,6 +7227,16 @@ damage or inactivity rules.
   The director transfers input to the world's own free camera (+4D50h).
   Keep the original transform on activation so that looking up or down
   still gives an orthogonal view before the first movement.
+- Revision 116 omitted the rest of the switch. Activation stops the free
+  camera's old effects (0x2499F7), leaving the view without the map's
+  environment. The project cook queries `game_object_type = environment`
+  (0x22CB34), stores its emitter at project+1E4h (0x22EE2D) and
+  `set_game_project` holds it at world+1D8Ch (0x1F844D). After switching,
+  follow 0x1F82DA..0x1F8352 once. If present, emit the track and play it on
+  free camera+98h using the current frame time (game+584Ch) and the world's
+  listener (+4D34h). The caller drops its temporary reference. The game
+  updates the track while this camera is current (0x1F7FAF) and stops it
+  on deactivation (0x249A1A), including when a native switch takes over.
 - The camera uses physical keys. At `demorecord.binding` (0x249503) use the
   held event even for a toggle binding or a key for which the binder wrote
   no value. The game's tick (0x249A30) moves the camera. `where` and
@@ -7194,7 +7247,9 @@ damage or inactivity rules.
 - `tools/check demorecord` drives the console and both options paths, the
   native handler list and dispatchers, the input handoff to simulation,
   the view update, movement and teardown in the linked executable under
-  Unicorn. The host tests exercise the command and state transitions.
+  Unicorn. It compares track playback with the original switch, stubbing the
+  emitter and effect list to check arguments and reference lifetimes.
+  The host tests exercise the command and state transitions.
 
 ### 3.161 A match is shown with its textures loaded (written 2026-12-24, README patch 499) — PROVEN in the code; built, the transitions' tests; not run under Unicorn, not run in a game
 

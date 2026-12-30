@@ -1,6 +1,7 @@
 package survarium.player
 {
    import flash.display.Bitmap;
+   import flash.display.Shape;
    import flash.display.Sprite;
    import flash.external.ExternalInterface;
    import flash.text.TextField;
@@ -67,8 +68,6 @@ package survarium.player
       
       private var _format:TextFormat;
       
-      private var _embed:Boolean;
-      
       // the kit shown and its number, while shown
       private var _kit:Object;
       
@@ -90,10 +89,13 @@ package survarium.player
          new IconContainer("weapons",128,62,new KitWeaponIcons(),true,0,0,0,false);
          new IconContainer("equipment",86,42,new KitEquipmentIcons(),true,0,0,0,false);
          new IconContainer("consumables",86,42,new KitItemIcons(),true,0,0,0,false);
-         // the team header's embedded font: it shows the dictionaries' texts of every language
+         // DefaultLabel3 copies its <b> text to the default format on frame 1. This
+         // offstage label may never run that script. Only the bold face is embedded.
          var source:TextField = new DefaultLabel3().textField;
-         this._embed = source.embedFonts;
-         this._format = source.defaultTextFormat;
+         this._format = source.length > 0 ? source.getTextFormat() : source.defaultTextFormat;
+         this._format.bold = true;
+         this._format.italic = false;
+         this._format.letterSpacing = 0;
          mouseEnabled = false;
          mouseChildren = false;
          visible = false;
@@ -268,10 +270,16 @@ package survarium.player
       
       private function drawFrame(x:Number, y:Number, width:Number, height:Number, filled:Boolean, courier:Boolean) : void
       {
-         graphics.lineStyle(courier ? 2 : 1,courier ? COURIER : filled ? 0x6A6A6A : 0x333333,1,true);
-         graphics.beginFill(filled ? 0x26282A : 0x000000,filled ? 0.7 : 0.35);
-         graphics.drawRect(x,y,width,height);
-         graphics.endFill();
+         // Scaleform strokes the path from the graphics origin to an offset
+         // rectangle. Give each border its own origin at the slot's corner.
+         var frame:Shape = new Shape();
+         frame.x = x;
+         frame.y = y;
+         frame.graphics.lineStyle(courier ? 2 : 1,courier ? COURIER : filled ? 0x6A6A6A : 0x333333,1,true);
+         frame.graphics.beginFill(filled ? 0x26282A : 0x000000,filled ? 0.7 : 0.35);
+         frame.graphics.drawRect(0,0,width,height);
+         frame.graphics.endFill();
+         addChildAt(frame,0);
       }
       
       // The item's icon in the middle of a box; one that only covers the slot, dimmed.
@@ -292,7 +300,7 @@ package survarium.player
       private function addText(text:String, x:Number, y:Number, width:Number, height:Number, size:int, colour:uint, align:String = "center") : void
       {
          var field:TextField = new TextField();
-         field.embedFonts = this._embed;
+         field.embedFonts = true;
          field.selectable = false;
          field.multiline = true;
          field.wordWrap = true;

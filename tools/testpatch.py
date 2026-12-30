@@ -166,8 +166,11 @@ def code_into(current, built, tree=None, donor_tags=None):
         raise Refused(f"the movie binds bitmaps the setup's lacks ({', '.join(sorted(new)[:5])}): "
                       'give its tree (srp-026g/flash/<movie>) instead')
     fixes = flash_tree.still_wrong(swf.split(current)[1], flash_tree.placements(tree)) if tree else ()
-    movie = flash_tree.assemble(current, code_tags, added, fixes, (), glyphs.rows(tree) if tree else (), donor_tags,
-                                bound=tied)
+    # build() already checked these cells were empty in the original. Refresh just
+    # those cells here, keeping every other icon in the setup's atlases.
+    icons = flash_tree.cells(tree) if tree else ()
+    movie = flash_tree.assemble(current, code_tags, added, fixes, icons, glyphs.rows(tree) if tree else (), donor_tags,
+                                bound=tied, refresh_cells=True)
     flash_tree.check(movie)
     return movie
 
@@ -265,6 +268,22 @@ def setup_file(bin, setup, path, out):
     return (out / path).read_bytes()
 
 
+def sheet_source(bin, setup, files, work):
+    """Read each donor movie once. Several HUD sheets share the same lobby
+    movie, and srp-game-data get requires a new output directory per call."""
+    extracted = {}
+
+    def read(path):
+        if path in files:
+            data = files[path]
+            return data.read_bytes() if isinstance(data, Path) else data
+        if path not in extracted:
+            extracted[path] = setup_file(bin, setup, path, work / str(len(extracted)))
+        return extracted[path]
+
+    return read
+
+
 def gather(inputs, setup, bin, work):
     """{path: bytes or a file} of the inputs, and {path: whether the pack changed it} of the packs'
     files (against its earlier version beside it)."""
@@ -313,7 +332,7 @@ def gather(inputs, setup, bin, work):
             donor_tags = flash_tree.donors(tree, original.read_bytes(), originals)
             movie = code_into(current, built, tree, donor_tags) if current else built
             files[spec['movie']] = flash_tree.with_sheets(
-                movie, tree, lambda path: files.get(path) or setup_file(bin, setup, path, work / f'sheets-{i}'))
+                movie, tree, sheet_source(bin, setup, files, work / f'sheets-{i}'))
         else:
             raise Refused(f'{given}: neither a pack folder (pack.json), a movie tree (movie.json) nor <file>=<path>')
     return files, from_packs

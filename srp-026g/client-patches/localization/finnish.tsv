@@ -4109,6 +4109,7 @@ st_srp_bonus_tip_duration	Kuinka kauan se vaikuttaa
 st_srp_bonus_tip_energy_costs	Energia, jonka juoksu ja hypyt vievät
 st_srp_bonus_tip_experience	Otteluista ansaitsemasi kokemus
 st_srp_bonus_tip_grenade_throw	Kranaatin heiton kesto
+st_srp_bonus_tip_head_pain	Vähentää päähän ja kasvoihin osuvien iskujen kipua.
 st_srp_bonus_tip_healing	Kuinka paljon terveyttä se palauttaa
 st_srp_bonus_tip_hip_dispersion	Hajonta lonkalta ammuttaessa
 st_srp_bonus_tip_hit_slow	Kuinka paljon osumat hidastavat sinua
@@ -4135,11 +4136,13 @@ st_srp_bonus_tip_stamina_regen	Kuinka nopeasti kestävyys palautuu
 st_srp_bonus_tip_stopping_power	Kuinka paljon osumasi hidastavat kohdetta
 st_srp_bonus_tip_sway	Tähtäimen heilunta tähdätessä
 st_srp_bonus_tip_wall_pierce	Kuinka hyvin luodit läpäisevät seinät
+st_srp_bonus_tip_weapon_switch	Kuinka nopeasti otat aseen esiin ja laitat sen pois
 st_srp_bonus_tip_weight	Kuinka painava esine on
 st_srp_bonus_tip_weight_limit	Paino, jonka kannat hidastumatta
 st_srp_borderless_hint	Reunaton peli-ikkuna täyttää koko näytön.\n+ Alt+Tab vaihtaa sovellusta pienentämättä peli-ikkunaa\n- Ota koko näytön tila käyttöön ja käynnistä peli uudelleen
 st_srp_borderless_option	Reunaton
 st_srp_chamber_speed	Latausliikkeen nopeus
+st_srp_craft_donor	Luovuttaja
 st_srp_crate_refill_time	Ammuslaatikolla täydentämisen aika
 st_srp_crosshair_dynamic	Dynaaminen tähtäin
 st_srp_crosshair_hidden	Piilotettu tähtäin
@@ -4429,11 +4432,12 @@ st_srp_form_rpd_bipod_back	Irrota kaksijalka
 st_srp_fullscreen_hint	Peli käyttää koko näyttöä.\n+ Usein tasaisemmat kuvat ja pienempi ohjausviive\n- Alt+Tab muihin ohjelmiin on hitaampi
 st_srp_graphics_preset_hint	Muuttaa useita grafiikka-asetuksia kerralla.\n+ Korkeampi laatu parantaa valaistusta ja varjojen tarkkuutta.\n- Kuvataajuus voi laskea. Vain pienin taso vähentää kaukaisia yksityiskohtia.\nTarkkuus, renderöinnin skaala ja reunojen pehmennys säilyvät.
 st_srp_green_medkit_result	Ei yliannostusvahinkoa
-st_srp_green_medkit_stack	Vihreä pakkaus + kipulääke
+st_srp_green_medkit_stack	Suoja yliannostukselta
 st_srp_grenade_throw_time	Kranaatin heittoaika
 st_srp_grip_slot	Kahva
 st_srp_hdr_output	HDR-kuva
 st_srp_hdr_output_hint	Kirkkaammat valot HDR-näytöllä. Luku on valikoiden ja tekstin kirkkaus; 200 sopii useimmille.\n+ Lamput, tuli ja taivas loistavat kirkkaammin kuin tavallisella näytöllä.\n- Laskee FPS:ää ja vie näyttömuistia. Koko näytöstä tulee reunaton ikkuna.
+st_srp_head_pain	Pääosumien kipu
 st_srp_hide_quests_option	Piilota tehtävät
 st_srp_hide_scores_option	Piilota pelaajien pisteet
 st_srp_hit_markers_all	Kaikki osumamerkit
@@ -4569,10 +4573,12 @@ st_srp_login_ban_ends	Päättyy klo %1$s (%2$s kuluttua).
 st_srp_login_ban_forever	Porttikielto on pysyvä.
 st_srp_long_barrel	Pitkä piippu
 st_srp_long_barrel_desc	AK-74 · Pitkä piippu
-st_srp_m02l_body_desc	Runko, akku ja jalkojen käyttölaitteet kuuluvat samaan pukuun kuin housut, käsineet ja saappaat. Kun käytät myös saman sarjan kypärää, Mustan pörssin vihreä ensiapupakkaus ja kipulääke aiheuttavat yhdessä vain heikkoa sykintää ilman yliannostusvahinkoa.
+st_srp_m02l_body_desc	Runko, akku ja jalkojen käyttölaitteet kuuluvat samaan pukuun kuin housut, käsineet ja saappaat. Kun käytät myös saman sarjan kypärää, Mustan pörssin vihreä ensiapupakkaus ja kipulääke aiheuttavat yhdessä vain heikkoa sykintää ilman yliannostusvahinkoa. Huntu-kypärän kanssa pääosumien aiheuttama kipu vähenee sen sijaan 10 %.
 st_srp_m02l_body_name	Tukiranka "Pyhäinjäännös"
 st_srp_m02l_helmet_desc	Pään hihnasto riisutaan hengityssuojaimen mukana. Kun käytät myös saman sarjan tukirankaa, Mustan pörssin vihreän ensiapupakkauksen ja kipulääkkeen yhteisvaikutuksesta jäävät vain hidas sydämen syke ja kuvan heikko sykintä.
 st_srp_m02l_helmet_name	Kypärä "Pyhäinjäännös"
+st_srp_m04l_helmet_desc	Raidallinen kangas painaa hengityssuojaimen tiiviisti kasvoille. Pyhäinjäännös-tukirangan kanssa päähän ja kasvoihin osuvat iskut aiheuttavat 10 % vähemmän kipua. Suora vahinko pysyy ennallaan.
+st_srp_m04l_helmet_name	Kypärä "Huntu"
 st_srp_map_names_option	Nimet kartalla
 st_srp_matches_another_joining	Toinen pelaaja liittyy
 st_srp_matches_balanced	Ottelu on jo tasapainossa
@@ -5033,6 +5039,7 @@ st_srp_set_marodeur	Marodeur
 st_srp_set_mercenary	Palkkasoturi
 st_srp_set_molot_um2	Molot UM-2
 st_srp_set_monolith02l	Monoliitti "Pyhäinjäännös"
+st_srp_set_monolith04l	Monoliitti "Huntu"
 st_srp_set_nomad	Nomadi
 st_srp_set_novice	Tulokas
 st_srp_set_omicron	Omikron
@@ -5209,6 +5216,7 @@ st_srp_weapon_stats	Asetilastot
 st_srp_weapon_sway_cycle	Heiluntajakso
 st_srp_weapon_sway_horizontal	Vaakasuora heilunta
 st_srp_weapon_sway_vertical	Pystysuora heilunta
+st_srp_weapon_switch_speed	Aseen vaihtonopeus
 st_srp_weapon_view_heading	Aseen näkymä
 st_srp_weapon_view_hip	Lantiolta
 st_srp_weapon_view_iron	Avotähtäin

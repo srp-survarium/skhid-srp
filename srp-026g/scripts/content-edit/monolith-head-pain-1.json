@@ -1,0 +1,33 @@
+{
+  "_about": "The Veil helmet with the Reliquary body reduces pain from brain and face hits by 10%. The new card uses the same lower-is-better percentage format as anomaly damage. The bonus cannot roll.",
+  "add_entry": [
+    {
+      "files": "gameplay/static_game_parameters.options",
+      "list": "ui_properties",
+      "like": {"prop_id": 109},
+      "after": {"prop_id": 109},
+      "values": {"prop_id": 208, "prop_name": "st_srp_head_pain"}
+    }
+  ],
+  "append_entry": [
+    {
+      "file": "gameplay/items/modifications/modifications.options",
+      "list": "modifications",
+      "expected_count": 236,
+      "unique_key": "id",
+      "value": {
+        "id": 1530,
+        "drop_weight": 0,
+        "type_mask": "000000000000000000000000000000000000000000000000000000000001",
+        "type_requirements_mask": "000000000000000000000000000000000000000000000000000000000001",
+        "lobby_info": {"srp_head_pain_modifier": -0.1},
+        "ui_desc": {
+          "name": "st_srp_head_pain",
+          "icon": 2,
+          "props_list": [{"prop_id": 208, "prop_value": "-0.1"}]
+        },
+        "modifiers": [{"path": ["parameters", "srp_head_pain_modifier"], "value": -0.1, "type": 1}]
+      }
+    }
+  ]
+}

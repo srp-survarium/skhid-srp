@@ -1,5 +1,6 @@
 va	status	ref_021d	name
 0x000110b0	reviewed	0x000110c6	vostok::threading::simple_lock::lock
+0x00011450	reviewed		vostok::intrusive_ptr<managed_resource>::release
 0x00014650	reviewed	0x00013315	vostok::render::one_way_render_channel::owner_initialize
 0x00014710	reviewed	0x000133ca	vostok::render::one_way_render_channel::owner_finalize
 0x000147e0	reviewed	0x00013457	on_mounted_resources
@@ -209,6 +210,8 @@ va	status	ref_021d	name
 0x000c1a60	reviewed		btQuantizedBvh::buildTree
 0x000c1f60	reviewed		btQuantizedBvh::sortAndCalcSplittingIndex
 0x000c22f0	reviewed		btQuantizedBvh::calcSplittingAxis
+0x000e01b0	reviewed		vostok::resources::managed_intrusive_base::destroy
+0x000e02a0	reviewed		vostok::resources::base_of_intrusive_base::try_unregister_from_fat_or_from_name_registry<managed_resource>
 0x000e0420	reviewed	0x000ae01f	vostok::resources::resource_children::link_parent_resource
 0x000e0500	reviewed	0x000ae0ce	vostok::resources::resource_children::link_child_resource
 0x000e05f0	reviewed	0x000ae195	vostok::resources::resource_children::unlink_parent_resource
@@ -235,6 +238,7 @@ va	status	ref_021d	name
 0x000eb600	reviewed	0x000b5394	vostok::memory::doug_lea_allocator::usable_size_impl
 0x000f01b0	reviewed	0x000b9648	vostok::resources::query_result_for_cook::assert_on_fail
 0x000f0620	reviewed	0x000b995c	vostok::resources::query_result::log_string
+0x000f0d00	reviewed	0x000ba0a7	vostok::resources::query_result_for_cook::finish_query_impl
 0x000f1850	reviewed	0x000baae3	vostok::resources::unmanaged_resource::~unmanaged_resource
 0x000f6b10	observed		vostok::configs::binary_config_value::operator[]
 0x000f6c00	observed		vostok::configs::binary_config_value::value_exists
@@ -247,6 +251,9 @@ va	status	ref_021d	name
 0x000f6f70	reviewed	0x000be8ac	vostok::memory::writer::write
 0x000f70e0	reviewed	0x000be9b4	vostok::memory::writer::seek
 0x000f8480	reviewed	0x000bf5af	vostok::resources::resources_manager::add_fs_task
+0x000fae40	reviewed		vostok::resources::cook_base::call_destroy_resource
+0x000fb710	reviewed		vostok::resources::resources_manager::free_managed_resource
+0x000fbf10	reviewed		vostok::resources::managed_resource_list::push_back [descriptive]
 0x000fef60	reviewed	0x000cc531	vostok::render::renderer_cook::destroy_resource
 0x001066f0	reviewed	0x000c958d	vostok::resources::game_resources_manager::tick_memory_type
 0x0010a240	observed		vostok::memory::managed_allocator_base::allocate
@@ -467,6 +474,7 @@ va	status	ref_021d	name
 0x0014faa0	reviewed	0x000f32a1	vostok::render::scene::`scalar deleting destructor'
 0x0014fac0	reviewed	0x000f32bd	vostok::render::scene::~scene
 0x0014ff60	reviewed	0x000f3493	vostok::render::scene::remove_model
+0x00150220	reviewed	0x000f353b	vostok::render::moved_object_predicate_helper::check_object
 0x00150270	reviewed	0x000f357c	vostok::render::scene::calculate_screen_factors
 0x00150560	reviewed	0x000f36e3	vostok::render::scene::select_models
 0x001508e0	reviewed	0x000f38dc	vostok::render::scene::update_environment_probe
@@ -478,6 +486,7 @@ va	status	ref_021d	name
 0x001512d0	reviewed	0x000f3d92	vostok::render::scene::remove_decal
 0x00151370	reviewed	0x000f3df6	vostok::render::scene::add_volume_fog
 0x001514a0	reviewed	0x000f3e62	vostok::render::scene::select_volume_fog_instances
+0x00153780	reviewed		boost::function bind tree object member [descriptive]
 0x00153de0	reviewed	0x001305f4	vostok::render::scene::update_streaming_texture_parameters
 0x00154020	reviewed	0x001306d5	vostok::render::scene::process_streaming
 0x00154a00	reviewed	0x00130e30	vostok::render::scene::process_ready_streaming_textures
@@ -981,6 +990,7 @@ va	status	ref_021d	name
 0x00209ff0	reviewed	0x00163e47	survarium::chat_handler::add_squad_tab
 0x0020a070	reviewed	0x00163eb4	survarium::chat_handler::remove_squad_tab
 0x0020b410	reviewed	0x00164d05	vostok::fixed_string<32>::createf
+0x00218970	reviewed		boost::function invoke tree object member [descriptive]
 0x0021c970	reviewed	0x0016e8fa	survarium::lobby_menu::input_handler
 0x0021d2e0	reviewed	0x0016edfd	survarium::lobby_menu::on_activate
 0x0021d4a0	reviewed	0x0016eeb3	survarium::lobby_menu::on_deactivate
@@ -1556,6 +1566,11 @@ va	status	ref_021d	name
 0x00369ea0	observed	0x002301bf	vostok::particle::particle_action_initial_rotation::init
 0x0036a5d0	observed	0x00230643	vostok::particle::particle_action_initial_rotation_rate::init
 0x0036b1c0	observed	0x00230d48	vostok::particle::particle_action_initial_size::init
+0x0035eeb0	reviewed	0x0022bcef	vostok::particle::particle_emitter_instance::tick
+0x00367e50	reviewed	0x0022eb49	vostok::particle::color_matrix::evaluate
+0x003689f0	reviewed	0x0022f16b	vostok::particle::particle_action_billboard::update
+0x0036b4b0	reviewed		vostok::particle::particle_action_gravity::update
+0x0036c550	reviewed	0x0023198c	vostok::particle::particle_action_color_over_lifetime::update
 0x00376280	reviewed	0x0023514e	vostok::network::login_client::create_client
 0x003762d0	reviewed	0x002351c8	vostok::network::login_client::login_client
 0x00376520	reviewed	0x00235345	vostok::network::login_client::~login_client
@@ -1597,6 +1612,22 @@ va	status	ref_021d	name
 0x003915f0	reviewed		vostok::animation::animation_player::skip_time_if_needed
 0x00392ae0	reviewed		vostok::animation::hand_to_weapon_ik_solver::set_weapon_locators
 0x00396120	verified	0x0024d48f	vostok::bit_index
+0x003a84a0	reviewed	0x0024ca39	vostok::animation::event_channel::create_in_place_internals
+0x003a8620	reviewed	0x0024caf9	vostok::animation::animation_event_channels::create_in_place_internals
+0x003aac80	reviewed		vostok::animation::cubic_spline_skeleton_animation_cook::cubic_spline_skeleton_animation_cook
+0x003aacf0	reviewed		vostok::animation::cubic_spline_skeleton_animation_cook::calculate_resource_size
+0x003aad00	reviewed		vostok::animation::cubic_spline_skeleton_animation_cook::create_resource
+0x003aad90	reviewed		vostok::animation::cubic_spline_skeleton_animation_cook::destroy_resource
+0x003aade0	reviewed		vostok::resources::pin_for_write<cubic_spline_skeleton_animation> [descriptive]
+0x003aae50	reviewed		vostok::resources::pinned_ptr_mutable<cubic_spline_skeleton_animation> from byte pin [descriptive]
+0x003b3050	reviewed		vostok::animation::time_channel::domains_count
+0x003b3200	reviewed		vostok::animation::bone_animation::create_internals_in_place
+0x003b3250	reviewed		vostok::animation::bake_time_channel
+0x003b33b0	reviewed		vostok::animation::bspline_span_to_polynomial
+0x003b4f40	reviewed		vostok::animation::cubic_spline_skeleton_animation::cubic_spline_skeleton_animation
+0x003b50d0	reviewed		vostok::animation::baked_animation_size
+0x003b7050	reviewed		vostok::animation::bone_names::create_internals_in_place(count, memory)
+0x003b7090	reviewed		vostok::animation::bone_names::create_internals_in_place(config, memory)
 0x003b9f40	reviewed	0x00265dc7	vostok::render::device::device
 0x003b9fe0	reviewed	0x00265e60	vostok::render::device::on_device_removed
 0x003ba320	reviewed	0x002661d4	vostok::render::device::get_max_supported_resolution
@@ -1827,6 +1858,7 @@ va	status	ref_021d	name
 0x003dd4a0	reviewed	0x0027e314	vostok::render::texture_mip_cook::on_dds_body_ready
 0x003dd560	reviewed	0x0027e37c	vostok::render::texture_mip_cook::create_resource
 0x003dd7b0	reviewed	0x0027e59d	vostok::render::texture_mip_cook::calculate_resource_size
+0x003dd990	reviewed		vostok::resources::pinned_ptr_const<unsigned char>::pinned_ptr_const [descriptive]
 0x003dde90	reviewed	0x0027ebf9	vostok::render::shader_constant_buffer::shader_constant_buffer
 0x003ddfd0	reviewed	0x0027ed02	vostok::render::shader_constant_buffer::update
 0x003de140	reviewed	0x0027ed9f	vostok::render::state_utils::operator==
@@ -1978,6 +2010,9 @@ va	status	ref_021d	name
 0x0057a1e0	reviewed	0x003e03d0	Scaleform::GFx::DrawingContext::UpdateRenderNode
 0x0057adc0	reviewed	0x003c9c60	Scaleform::Render::TreeContainer::Insert
 0x0058f180	reviewed	0x003f0ab0	Scaleform::Render::ShapeMeshProvider::ShapeMeshProvider
+0x00735bb0	observed		Scaleform::GFx::AS3::Instances::fl::Array::SetProperty [descriptive]
+0x00731040	observed		Scaleform::GFx::AS3::ArrayData::Set [descriptive]
+0x00730f40	observed		Scaleform::GFx::AS3::ArrayData::Resize [descriptive]
 0x00771fa0	observed		Scaleform::GFx::AS3::Instances::fl_display::Stage::focusGet
 0x00798240	reviewed	0x005d6db0	Scaleform::GFx::AS3::ASRefCountCollector::ForceCollect
 0x0079e1b0	reviewed	0x005dc840	Scaleform::GFx::AS3::MemoryContextImpl::HeapLimit::OnExceedLimit
@@ -3035,6 +3070,7 @@ va	status	ref_021d	name
 0x00039a50	reviewed		vostok::collision::loose_oct_tree::insert(node, object, center, extent)
 0x00039d50	reviewed		vostok::collision::loose_oct_tree::insert_impl
 0x00039c90	reviewed		vostok::collision::loose_oct_tree::out_of_bounds
+0x000394c0	observed		vostok::collision::loose_oct_tree::initialize
 0x001606a0	reviewed		vostok::render::grass_world::render's shadow pass: a patch outside the culling frustum
 0x00161160	reviewed		vostok::buffer_vector<stlp_std::pair<float, vostok::render::grass_patch *>>::push_back
 0x001611e0	reviewed		stlp_std::sort<stlp_std::pair<float, vostok::render::grass_patch *> *>
@@ -3344,6 +3380,8 @@ va	status	ref_021d	name
 0x003def50	observed		vostok::render::gs_data::gs_data
 0x003def50	observed		vostok::render::ps_data::ps_data
 0x00283d30	verified		survarium::lobby_camera::on_mouse_move
+0x0012e510	observed		vostok::render::camouflage_decal_texture_type_baker_cook::on_textures_loaded
+0x00131590	observed		vostok::render::camouflage_decal_texture_type_baker_cook::render_bake
 0x00249360	observed		survarium::free_fly_camera::free_fly_camera [descriptive]
 0x002494d0	observed		survarium::free_fly_camera::on_keyboard_action [descriptive]
 0x00249660	observed		survarium::free_fly_camera::on_mouse_key_action [descriptive]
@@ -3512,3 +3550,15 @@ va	status	ref_021d	name
 0x0026cf90	reviewed		survarium::lobby_menu::is_typing [descriptive]
 0x0028cc70	reviewed		survarium::lobby_menu::system_message_ok_clicked
 0x002a2ba0	reviewed		survarium::lobby_menu::system_message_clicked
+0x0022edc0	observed		survarium::project_cooker_simple::on_environment_loaded [descriptive]
+0x002f2230	observed		survarium::gather_victory_items_rule_cook::load_spawner [descriptive]
+0x002f2880	observed		survarium::gather_victory_items_rule_cook::on_project_and_items_loaded [descriptive]
+0x00313b40	observed		survarium::gather_victory_items_rule_core::select_spawners [descriptive]
+0x00314000	observed		survarium::gather_victory_items_rule_core::on_match_ready [descriptive]
+0x00307700	reviewed	0x001eae3f	survarium::collision_sensor::load
+0x00307790	reviewed	0x001eaea1	survarium::collision_sensor::resolve_links
+0x00314d50	observed		survarium::match_time_vi_spawn_rule_core::collect_spawners [descriptive]
+0x00315090	observed		survarium::match_time_vi_spawn_rule_core::spawn_points_balanced [descriptive]
+0x00315130	observed		survarium::match_time_vi_spawn_rule_core::select_spawners [descriptive]
+0x00315250	observed		survarium::match_time_vi_spawn_rule_core::select_spawn_points
+0x000ee370	observed		vostok::math::float4x4::get_angles [descriptive]

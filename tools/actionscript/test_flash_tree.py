@@ -155,6 +155,14 @@ class MovieTests(unittest.TestCase):
         want = bytearray(atlas)
         want[(1 * 2 + 1) * 4:(1 * 2 + 1) * 4 + 4] = bytes((0x80, 0x08, 0x10, 0x18))
         self.assertEqual(zlib.decompress(body[7:]), bytes(want))
+        # A local preview can change an earlier preview's icon without changing its neighbours.
+        current = flash_tree.assemble(original, [do_abc('x', 'A')], icons=[icon])
+        changed = flash_tree.Cell('Atlas', 1, 5, b'\x11\x22\x33\xff')
+        with self.assertRaisesRegex(ValueError, 'drawn already'):
+            flash_tree.assemble(current, [], icons=[changed])
+        refreshed = flash_tree.assemble(current, [do_abc('x', 'A')], icons=[changed], refresh_cells=True)
+        want[12:16] = b'\xff\x11\x22\x33'
+        self.assertEqual(zlib.decompress(swf.payload(swf.split(refreshed)[1][0][1])[7:]), bytes(want))
         with self.assertRaisesRegex(ValueError, 'drawn already'):
             flash_tree.assemble(original, [], icons=[flash_tree.Cell('Atlas', 1, 0, b'\0\0\0\x80')])
         with self.assertRaisesRegex(ValueError, 'no cell 8'):

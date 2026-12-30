@@ -164,6 +164,25 @@ reads them too); `scripts/medicines/medicines.tsv` holds each one's ids, keys, i
   in its use time, a coloured medkit's slot shows its gray copy, the Medikit's and the bandages'
   their icon dimmed (`scripts/hud-quick-icons/check.sh`). A new medicine's cell needs an id no
   quick-slot item has, and its row there.
+- **Empty artefact containers and the blue medkit.** An empty container still has a visible
+  ring. `update_quick_slot` (0x23A250 to 0x23A275) supplies the artefact flag with item 0.
+  `create_slot_value` (0x239CC0) gives that slot row and column 0 with `enabled` true. Its
+  HUD cell lookup returns −1, passed to `getIcon` as `uint.MAX_VALUE`. Revision 116 began
+  caching even this missing cell. Scaleform's Array setter (0x735BB0 to 0x731040) grows
+  to index + 1, which wraps to zero and clears the array at 0x730F40. Stock cells can be
+  cut from the sheet again. The replacement cells, including the blue medkit, lose their
+  assigned images. A drawn slot keeps its own bitmap until it needs a fresh lookup.
+  `QuickSlots.clean()` clears the slots but retains the same icon container, so a later
+  bar can lose the medkit even with an artefact equipped.
+  The reported 80% Onyx (item 76, [20, 1], HUD cell 2) has a valid icon. A disabled
+  slot normally skips the lookup. One possible earlier lookup is during warmup.
+  `update_local_player_state` walks the local player's containers before checking
+  whether to show the slots (0x23B794 to 0x23B7BF), while [Keeper](artefact-skills.md)
+  waits for play to start. The screenshots do not establish when an empty container
+  reached the HUD. The HUD now reserves a fixed vector for valid cells,
+  cuts only those cells and leaves the empty ring visible. `tools/check hud-quick-icons`
+  exercises an empty ring, then rebuilds the bar with painkillers, Military Medkits,
+  smoke grenades and an 80% Onyx and changes the medkit count from four to two.
 - Ids: the donor's own, free in 0.26g and every pack (0.46c2's 759 and 760 for the first two are
   the Rattle pack's).
 - Faction: 0.46c2's names (The Renaissance Army / Fringe Settlers / Black Market Medkit).

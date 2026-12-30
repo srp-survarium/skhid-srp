@@ -34,14 +34,17 @@ package survarium.player
          var seen:Object = {};
          for each(var id:uint in worn)
          {
-            var set:ArmourSet = ArmourSet.of(id);
-            if(set == null || seen[set.key]) continue;
-            seen[set.key] = true;
-            var candidate:ArmourProgress = new ArmourProgress(set,worn);
-            if(!set.hasBonus) continue;
-            if(best == null || candidate._missing.length < best._missing.length ||
-               candidate._missing.length == best._missing.length && candidate.total > best.total)
-               best = candidate;
+            for each(var key:String in ArmourSet.keys(id))
+            {
+               if(seen[key]) continue;
+               seen[key] = true;
+               var set:ArmourSet = new ArmourSet(key);
+               if(!set.hasBonus) continue;
+               var candidate:ArmourProgress = new ArmourProgress(set,worn);
+               if(best == null || candidate._missing.length < best._missing.length ||
+                  candidate._missing.length == best._missing.length && candidate.total > best.total)
+                  best = candidate;
+            }
          }
          return best;
       }

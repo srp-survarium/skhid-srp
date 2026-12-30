@@ -19,6 +19,11 @@ handler = "on_execute"
 proof = "demorecord and demo_record through console_commands::execute"
 
 [[hook]]
+site = "demorecord.play"
+handler = "on_play"
+gate = "Flight"
+
+[[hook]]
 site = "demorecord.tick"
 handler = "on_tick"
 gate = "Flight"

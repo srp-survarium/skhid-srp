@@ -9,6 +9,10 @@ tools/dev python3 srp-026g/shaders/smooth_reflections_pack.py "$tmp/smooth-refle
 diff -r "$tmp/smooth-reflections-5" "$SKHID_PACKS_DIR/smooth-reflections-5"
 expected=$(awk -F '\t' '$1 == "pack" && $2 == "smooth-reflections@5" {print $3}' release/content.tsv)
 echo "$expected  $tmp/smooth-reflections-5/pack.json" | sha256sum --check
+tools/dev python3 srp-026g/shaders/smooth_reflections_pack.py --high-lighting "$tmp/high-lighting-1"
+diff -r "$tmp/high-lighting-1" "$SKHID_PACKS_DIR/high-lighting-1"
+expected=$(awk -F '\t' '$1 == "pack" && $2 == "high-lighting@1" {print $3}' release/content.tsv)
+echo "$expected  $tmp/high-lighting-1/pack.json" | sha256sum --check
 
 # Exercise the packaged reductions and trace on a software D3D11 device.
 cc=$(nix build --no-link --print-out-paths --inputs-from ./srp-026g nixpkgs#pkgsCross.mingwW64.stdenv.cc^out)
@@ -18,6 +22,9 @@ xvfb=$(nix build --no-link --print-out-paths --inputs-from ./srp-026g nixpkgs#xv
 cp "$threads/bin/libmcfgthread-2.dll" "$tmp/"
 for program in smooth_depth smooth_reduce smooth_mask smooth_trace; do
     cp "$tmp/smooth-reflections-5/files/shaders/sm_4_0/$program.ps/"* "$tmp/$program.blob"
+done
+for program in high_light_trace high_light_resolve high_light_compose; do
+    cp "$tmp/high-lighting-1/files/shaders/sm_4_0/$program.ps/"* "$tmp/$program.blob"
 done
 cat >"$tmp/quad.hlsl" <<'HLSL'
 struct Vertex { float4 position : SV_Position; float2 uv : TEXCOORD0; };

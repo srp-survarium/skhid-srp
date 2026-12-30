@@ -576,6 +576,21 @@ pub(crate) fn bind_reflection_depths(ctx: &Context<'_>) {
     }
 }
 
+pub(crate) fn bind_local_specular_material(ctx: &Context<'_>) {
+    let compiler = compiler(ctx, CompileSite::ReflectionInputs);
+    // SAFETY: reflection.compose_inputs has the live compiler's pass open
+    // in both compile modes. Use the same static names and flags as the
+    // preceding resolve. The surface parameters are read-only here.
+    unsafe {
+        raw::engine_set_texture(
+            Some(compiler),
+            c"t_parameters".as_ptr().cast(),
+            c"$user$surface_parameters".as_ptr().cast(),
+            0, u32::MAX, 0, 1.0, 0,
+        )
+    }
+}
+
 pub(crate) fn bind_depth_source(ctx: &Context<'_>, source: &'static CStr) {
     let compiler = compiler(ctx, CompileSite::ReflectionInputs);
     // SAFETY: reflection.compose_inputs in an appended round, before
