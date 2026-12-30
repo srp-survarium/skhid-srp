@@ -1,0 +1,20 @@
+[package]
+name = "viewer"
+version.workspace = true
+edition.workspace = true
+description = "Shows a map of a game folder as the renderer draws it: in a window with a free camera, or as a PNG"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+frame = { path = "../frame" }
+game-files = { path = "../../crates/game-files" }
+gpu = { path = "../gpu" }
+host = { path = "../host" }
+png = "0.18.1"
+pollster.workspace = true
+scene = { path = "../scene" }
+shaders = { path = "../shaders" }
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen", "x11"] }

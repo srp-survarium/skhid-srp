@@ -1,0 +1,17 @@
+[package]
+name = "gpu"
+version.workspace = true
+edition.workspace = true
+description = "The only crate that calls wgpu: puts a map on a graphics card while it loads, and draws frames of it"
+
+[lints]
+workspace = true
+
+[dependencies]
+bytemuck = "1.25"
+frame = { path = "../frame" }
+game-files = { path = "../../crates/game-files" }
+scene = { path = "../scene" }
+shaders = { path = "../shaders" }
+thiserror.workspace = true
+wgpu.workspace = true

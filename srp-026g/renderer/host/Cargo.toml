@@ -1,0 +1,13 @@
+[package]
+name = "host"
+version.workspace = true
+edition.workspace = true
+description = "What the renderer's tools share: the files of a game folder, and the processor in a graphics card's place"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+game-files = { path = "../../crates/game-files" }
+resources-db = { path = "../../crates/resources-db" }

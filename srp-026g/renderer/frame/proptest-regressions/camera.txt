@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 70b13b53aead9f022821dcf9440b0dd2fffe1d6733c4e3699e4bbf976fd25897 # shrinks to camera = Camera { eye: Eye { at: World([0.0, 0.0, 0.0]), yaw: Radians(-0.9896988016760312), pitch: Radians(0.22625206070679493) }, lens: Lens { size: Size { width: 1600, height: 900 }, up: 2.7978149228474702 } }, (right, up, ahead) = (-0.9070032099680355, 0.0, 0.05), within = [0.0, 0.0, 0.0], half = [12.6501875, 0.0, 2.7308547]

@@ -432,8 +432,8 @@ taken to world space with m_V2W. surface_parameters.z multiplies the probe back-
 (N reversed) and the composition translucency term, so it is a translucency / back-light
 weight (writes 0 in the plain variants). PROVEN (bytecode; formats 0x1632C5..0x16356A).
 Stencil: geometry pixels have a non-zero stencil (composition, apply_ambient_lights and decals
-test != 0 / a mask); bit 40h is the scratch bit the light-volume masks invert. LIKELY (states
-read, the G-buffer's stencil write value not read). Depth-buffer format: not read.
+test != 0 / a mask); bit 40h is the scratch bit the light-volume masks invert. The geometry writes
+81h, grass 82h (9.1). PROVEN (states and values read). Depth-buffer format: not read.
 
 ### 3.6 The grass's outline (`gbuffer_pass.ps`, vertex type 11; #4474)
 
@@ -1020,7 +1020,10 @@ side_width (0x2903BA..0x290417), radius, inner radius = radius - side_width. The
 (`set_properties` 0x1C36F0 copies properties to probe+4) has: +234h outer transform, +274h inner
 transform, +314h location, +320h radius, +324h radius - side_width, +328h/+32Ch diffuse/specular
 multiplier, +33Ah smart_attenuation, +33Bh affect_diffuse, +33Ch geometry (0 sphere, 1 box),
-+35Ch mip count, +36Ch..+378h cubemaps (specular, diffuse, and their blend_to pair). PROVEN.
++35Ch `num_mips`, +36Ch..+378h cubemaps (specular, diffuse, and their blend_to pair). PROVEN.
+`num_mips` is not the file's: 0x1C30F0 counts the mips down to one texel of the side that the object's
+`cubemap_resolution_index` (default 2) names, 32 to 512 (0x290114), so 6 to 10. The files end at
+4 x 4, two mips earlier, and the sampler stays there for the roughest surfaces.
 
 Draw, per visible probe (list scene_view+16CF4h, already sorted, (c) below): the light mask
 (`effect_light_mask`, back faces, depth LESS_EQUAL, stencil INVERT on depth fail) on the probe
@@ -1028,8 +1031,9 @@ volume, then techniques 0 and 1 (front faces depth-tested / back faces untested,
 EQUAL on bit 40h, INVERT on pass) of one of 16 effects at stage+14h + 4*idx,
 idx = 8*geometry + 4*smart_attenuation + 2*blending + affect_diffuse (0x180F38..0x181109), the
 class `effect_environment_probe_lighting<geometry, smart_attenuation, blend, affect_diffuse>`
-(RTTI). Volume: sphere = du_sphere (540 indices) scaled by probe+324h (radius - side_width) at
-the location; box = unit cube with the outer transform +234h (0x180BD2..0x180CD4). Blend for all
+(RTTI). Volume: sphere = du_sphere (540 indices, 180 flat faces) scaled by probe+320h (the whole radius) at
+the location (0x180BE6: three arguments lie on the stack there, so its [esp+54h] is the outer radius;
+corrected 2026-12-24, earlier this said radius - side_width); box = unit cube with the outer transform +234h (0x180BD2..0x180CD4). Blend for all
 16 (0x18A3D5): RGB SRC_ALPHA / INV_SRC_ALPHA, alpha ZERO/ZERO, write mask RGB, both RT0
 accum_diffuse and RT1 accum_specular. Constants (0x18137B..0x181609): `light_range` =
 0.98 * radius, `inner_radius` = (radius - side_width) - 0.05, `probe_location`, `num_mips`,
@@ -1078,17 +1082,13 @@ N is the G-buffer normal (section 3.5) turned to world space with `m_V2W`. SSAO 
 probe specular inside this shader. PROVEN (bytecode; the specular mip expression read as
 `sqrt(sat(dot)) * params.y * (num_mips-1)`, rounded).
 
-**(a) What sphere probes need.** The code path is complete for geometry 0: sphere mask and volume,
-sphere shaders, a sphere collision object of the full radius for culling (0x1C3A36..0x1C3AF7).
-But the drawn sphere has radius `radius - probe_side_width` (side width defaults to 0.5), while
-the shader fades from `radius - side_width - 0.05` to `0.98 * radius`: everything past the drawn
-sphere is clipped, so a sphere probe is lit fully inside `radius - side_width - 0.05` and ends
-within 5 cm of the mesh, effectively hard-edged; with radius <= side_width it draws nothing, and
-for 0.02*radius > side_width + 0.05 (radius > ~27.5 m at the default) the fade range turns
-negative. A sphere probe also needs `texture` (and for diffuse `affect_diffuse` and a diffuse
-cubemap). PROVEN for the arithmetic; why the STK2 sphere probe "did nothing" was not reproduced
-(GUESS: radius at or below the side width, or a box probe of the same or larger radius drawn
-over it, (c)).
+**(a) How far a sphere probe reaches.** The drawn sphere has the probe's `radius`, and the shader fades from
+`radius - side_width - 0.05` to `0.98 * radius`, so the whole soft edge is seen. Only its last 2 to 3 % lie
+under the flat faces of the mesh, where the share is under 0.02. A side wider than the radius makes the light
+fall off from the middle on; it is drawn too. For 0.02 * radius > side_width + 0.05 (over 27.5 m at the
+default side) the two ends of the fade change places. Needs `texture`, and for diffuse light `affect_diffuse`
+and the `_diffuse` cube. PROVEN: the exe's own code, run step by step from the objects' fields to the draw, and
+its programs' answers for that (`srp-026g/renderer/shader-proof/data/light-shapes.tsv`).
 
 **(b) Box probe edges.** A box probe is NOT hard-edged: it fades with a smoothstep per axis from the
 inner box (half-extent - probe_side_width) to the outer box face, product over the three axes;
@@ -1807,9 +1807,19 @@ out   = clamp(rgb, 0, 10)
 ```
 
 `power` is the project's `sun_size` (environment+100h, 0x1A45F2), `sun_colour` its `sun_color` ^ 2.2 times `sun_intensity`
-(0x14A08C..0x14A110). The tables' first number is `sun_intensity` too (0x1A446A);
-`atmosphere_rayleighSun_multiplier` is only compared, never drawn with (0x15E350). The clouds over the dome:
+(0x14A08C..0x14A110). The tables' first number, meant for `rayleigh_pi_multiplier`, is `sun_intensity` too (0x1A446A);
+`atmosphere_rayleighSun_multiplier` is only compared, never drawn with (0x15E350). What the bake takes of the clouds:
 `baked-light.md`, "The sky".
+
+**Stratosphere and clouds** (`stage_atmosphere::execute`, 0x1A4BA8..0x1A4DE6, forward). Both are drawn by
+`atmosphere_clouds.ps`, the stratosphere first and never with a normal map; one without a texture's name is left out
+(0x1A4DE6). They lie on a ball made by 0x1D0810: vertex k of a profile is (sin a, cos a, 0), a = k pi / rings, turned
+about y (0x15AE50), UV (theta / 2 pi, a / pi), with tangent and binormal along u and v and the normal inwards (0x1D04F0,
+0x14E800). The program shows the texture's upper 0.96 x 2 over the half turn from above to below; under tc.y 0.5208 it is
+one colour, `sky_clouds_fog_color`. Its colour is the mean of mips 2, 1 and 0; its fog goes along the way from the map's
+middle and not from the eye. `sky_clouds_blend_mode` 0 multiplies the sky, else it covers it by alpha. No project names a
+`sun_moon_texture`, so nobody draws a sun or a moon (0x1A46AA). PROVEN (code, bytecode; our program agrees with the shipped one,
+`renderer/shader-proof`).
 
 **The forward sky.** The shipped `sky_sphere.ps` writes 0 to both outputs (it does not sample a
 panorama, unlike the later source). `forward_sky.ps` averages `t_base` at LODs 2, 1 and 0, applies
@@ -1838,10 +1848,18 @@ geometry stage after the sky stage drew the rays for the same scene view.
 Copies the normal target (t 10 -> 11 `normal_copy`, 0x178AA5) then binds the three G-buffer
 targets normal (10), albedo (13), surface_parameters (15) (0x178AEF..0x178B34) and draws each
 decal box, lowest `draw_priority` first (`std::sort` 0x179650 on the decal's +0x6C; 0.31a2 sorts the same, 0x78D8A9), (`decal_instance::draw` 0x14DEB0) with `decal_default_material_effect` (0x1E3070,
-shader `decal_base`, depth test LESS_EQUAL no write, stencil test against the geometry bits,
-0x1E3288..0x1E3394). So decals modify the G-buffer before any lighting; they are lit like the
-surface. PROVEN. Blend, on all three targets (0x1E365C): colour SRC_ALPHA / INV_SRC_ALPHA ADD, alpha
-ONE / ONE ADD. PROVEN.
+shader `decal_base`, 0x1E3288..0x1E3394). So decals modify the G-buffer before any lighting; they are lit like the
+surface. PROVEN. Its state (PROVEN, code):
+
+- No depth test (0x50364 with 0), back sides of the box (front faces culled). What the box holds is decided in the program.
+- Stencil EQUAL 0x81 (0x1E334C, 0x14DE69). Default materials (0x1DE749), terrain (0x1E4AB3, 0x1E5A7B) and surfaces without a
+  material (0x1BFDC2) write 0x81, grass 0x82 (0x1CCCE5). The keys `projection_on_*` of a decal are read (0x28EA40) and
+  used by nobody.
+- One blend for all three targets (0x1E3644..0x1E365C, 0x3E2EA0): SRC_ALPHA / INV_SRC_ALPHA, alpha ONE / ONE. Write masks: normal 0xF,
+  albedo 0x7, parameters 0x3 (0x1E3790, 0x1E37B0, 0x1E37D0).
+- `t_normal` is `$user$normal_copy` (0x9F1E94). `blend_with_geometry_normals` is +1 or -1 (0x1E38CD), the angle's limit is in
+  90ths (0x28EE89), the colour is raised to 2.2 (0x1E36C4).
+- A decal whose effect is null is skipped (0x14DECC..0x14DED5). The order of equal priorities is `std::sort`'s, not stable.
 
 **Materials drawn into the albedo.** `stage_gbuffer::render_forward_models` (0x1771A0, after the
 position copy) draws the surfaces whose material has `draw_to_gbuffer` into target 13 alone, with
@@ -2160,11 +2178,13 @@ Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):
      L  = max(adapted, 0.001), Lb = max(adapted, 0.05)
      key = 1.03 - 0.1 / (2 + log10(L + 1))
      c *= pow(key / L, 0.2);  c = pow(c, 1.2)
-     c  = 1 - exp(-c * 4.5 / (10 * min(Lb, 2) + 1))          (exponential curve)
+     c  = 1 - 2^(-c * 4.5 / (10 * min(Lb, 2) + 1))           (`exp` of the bytecode is base 2)
      blueshift: l = dot(c, (0.3, 0.7, 0.2)); b = l * (0.8, 0.8, 1.4);
                 c = b + sat(l * blueshift + 0.21) * (c - b)
      LUT: c = srgb_decode(LUT3D(srgb_encode(c) * 15/16 + 1/32))
      vignette if image_grain.w > 0.1: c *= min(pow(1 - |uv - 0.5|^2, w + 1), 1)
+     Without a grading texture the LUT is a cube made at 0x1AF3B0 (texture 0x3BEBB0) with 16 i for step i of 15, not 17 i:
+     such a map is 0.94 times as bright (7 of 292 projects)
    DOF / bokeh variants (39254d25, a62ce2b4) when the scene uses them
 6 AA: r_antialiasing_method (opt+F0h) 1 FXAA, 2 temporal, 3 SMAA 1x, 4 SMAA T2x (patch 439).
    The stock MLAA and SRAA programs have no selector in stage_postprocess::execute.
@@ -2172,6 +2192,9 @@ Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):
      c = 0.98*c + 0.02*(9c - 8 neighbours); then sRGB-style encode
      pow(c, 1/(2.4 * r_gamma_correction_factor)) * 1.055 - 0.055   (gamma here)
 8 copy_rewrite -> present (rt 52, RGBA8); present.ps is a plain copy
+9 the environment's own sharpen, in the last pass (`aberration.ps`, 10.1 "The targets"), at post-process quality 1 or more
+   (0x1B333F..0x1B3376, numbers 0x1B33F3..0x1B3435), on the encoded picture, so after the player's gamma:
+     c = sqrt(sharpen_amount * (c^2 - b^2) + b^2), b = `$user$present_downsampled` (53, half size, 0x141700) between its pixels
 ```
 
 **SMAA 1x (#4294, patch 439).** At 0x1B22EB the command is read
@@ -3731,7 +3754,7 @@ PROVEN for the 0.26g column (sections 1, 4, 5, 6); the 0.10b column is the sourc
 
 ## 15. Not read
 
-- The depth-stencil format and the G-buffer's stencil write value.
+- The depth-stencil format.
 - The writer of the skylight switch (stage+E4h); particle lighting; rain internals.
 - The AA, motion-blur, depth-of-field and lens branches of the post-process, branch by branch.
 - Foliage and vegetation materials; terrain permutations other than the basic one; most of the 886

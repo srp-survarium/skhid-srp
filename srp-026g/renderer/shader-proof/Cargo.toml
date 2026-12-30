@@ -1,0 +1,21 @@
+[package]
+name = "shader-proof"
+version.workspace = true
+edition.workspace = true
+description = "Holds the renderer's WGSL to the programs that the game shipped, on the processor"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+game-files = { path = "../../crates/game-files" }
+host = { path = "../host" }
+pollster.workspace = true
+programs = { path = "../programs" }
+scene = { path = "../scene" }
+shaders = { path = "../shaders" }
+wgpu.workspace = true
+
+[dev-dependencies]
+naga.workspace = true

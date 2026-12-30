@@ -1,0 +1,18 @@
+[package]
+name = "frame"
+version.workspace = true
+edition.workspace = true
+description = "What a picture is made of: its passes, their targets, the view, and what of the map is in it"
+
+[lints]
+workspace = true
+
+[dependencies]
+game-files = { path = "../../crates/game-files" }
+scene = { path = "../scene" }
+shaders = { path = "../shaders" }
+thiserror.workspace = true
+
+[dev-dependencies]
+naga.workspace = true
+proptest.workspace = true

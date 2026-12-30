@@ -1,0 +1,18 @@
+[package]
+name = "still-proof"
+version.workspace = true
+edition.workspace = true
+description = "Holds the pictures of a still map to a plain ray caster on the processor, and its textures on the card to the files"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+frame = { path = "../frame" }
+game-files = { path = "../../crates/game-files" }
+gpu = { path = "../gpu" }
+host = { path = "../host" }
+pollster.workspace = true
+scene = { path = "../scene" }
+shaders = { path = "../shaders" }

@@ -27,7 +27,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
 | 5 | First person: weapon in hands, camera, sounds, particles | open |
-| 6 | Renderer on wgpu | open, shaders recovered on `feat/shader-sources` |
+| 6 | Renderer on wgpu | in work: a map viewer draws still maps with their materials, decals, sky and fog, without glass, grass and light ([plan](notes/rust-renderer/README.md)). Nothing in the game yet. Shaders recovered on `feat/shader-sources` |
 | 7 | The rest: resources, sound engine, window, input, start-up. **The old executable goes: only Rust source** | open |
 | 8 | Browser build | open |
 
@@ -236,15 +236,26 @@ world hash, so it needs its own traces against the original (`verify-port`, leve
 Swapped inside the running game like every other part, in a release of its own (the owner,
 2026-12-23: "just one of many ship of theseus things which will come as one of the releases").
 
-- The engine already hands its renderer a stream of commands (`scene_renderer`, over a one-way
-  channel). The cut is there: the Rust renderer takes those commands and owns the window's
-  picture. The two renderers never share a frame.
-- wgpu needs the Rust standard library and an allocator, so it lives in a DLL (stage 0).
-- To measure before building: wgpu in a 32-bit process, its memory beside the engine's, and its
-  frame time against today's renderer.
-- Shaders go from our recovered HLSL to WGSL, each checked against the original's arithmetic.
-- The native interface (4) should come first, or Scaleform needs a wgpu backend for a while.
-- Both renderers stay selectable until players have used the new one for some releases.
+Its own plan, with the order of work: [notes/rust-renderer/README.md](notes/rust-renderer/README.md). Its rules:
+[renderer/AGENTS.md](../renderer/AGENTS.md).
+
+- The cut is the old renderer's outer edge. The engine hands it a stream of commands
+  (`scene_renderer`, a one-way queue), but these carry handles to objects of the renderer's own
+  resource classes. So the Rust renderer takes both, and the few direct calls beside them. The old
+  one never starts. The two never share a frame, a device or a loaded file.
+- wgpu and the adapter live in one DLL; the arena keeps only the hooks' entry code. A missing or
+  wrong DLL stops the game with a message.
+- The thread that computes the match never calls wgpu or a driver. What the match reads from a
+  model (a muzzle's place, a bind pose) comes from the file alone: the same bits on every machine.
+- The renderer asks for a finished pose of a moment. Poses belong to the first-person part and the match.
+- A separate 64-bit map viewer comes first: it needs no game and no pose, and shows a still map.
+- To measure before the game's side is built: wgpu's address space in a 32-bit process.
+- Shaders are written by hand from our recovered HLSL, each held to the shipped program's arithmetic.
+- Players get it after the native interface (4) is complete: Scaleform draws with Direct3D 11,
+  which wgpu does not have.
+
+**Done when** every stage of the frame is within its limit or has a row in "Differences", and the
+old renderer's code is gone from the player's download.
 
 ### 7. The old executable goes
 
@@ -314,6 +325,16 @@ until its simulation passes the same replays.
 | 2026-12-23 | Clients of one release still agree to the last bit: the game resyncs any that does not | how the game works |
 | 2026-12-23 | The renderer is one part among the others: swapped in the running game, in one of the releases | owner |
 | 2026-12-23 | Start where it makes sense, with a roadmap. Started with physics, because most of it is written | owner; the start is mine |
+| 2026-12-23 | Part 6: rules first, strict, then design, then code; compile seldom while the machine is busy | owner |
+| 2026-12-23 | Part 6: cut at the renderer's outer edge, not at the command stream alone | mine, from cut.md |
+| 2026-12-23 | Part 6: deferred with a thin first pass; one set of light functions; lights by cells of the world | mine, from frame.md |
+| 2026-12-23 | Part 6: WebGPU's default limits, but 1,024 texture layers; `primitive-index` and BC textures required | mine |
+| 2026-12-23 | Part 6: FXAA stays a choice beside SMAA and TAA | owner |
+| 2026-12-24 | Part 6: what the processor and the shaders share is declared once, by a plain Rust macro: no macro crate, no generated files | mine, from shaders.md 3.7 |
+| 2026-12-24 | Part 6: a solid material is a key of two facts (form, sides), one row of numbers and 11 texture slots. What no program draws yet has a name, and the loader has to say it | mine |
+| 2026-12-24 | Part 6: `shaders` knows no files. `scene` makes the key, the row and the textures of a material and keeps nothing else of it. Its draw list is sorted by that key | mine |
+| 2026-12-24 | Part 6: the limits of the shaders' proof do not move. What lies over one is listed with its cause and a bound counted from the programs' steps, or it is a fault | mine, from shaders.md 6.4 |
+| 2026-12-24 | Part 6: WGSL is written by hand. The shipped program, run by our interpreter, is the judge; ours runs on the processor for that (`renderer/shader-proof`) | mine, from shaders.md 6 |
 | 2026-12-23 | Cargo with LLVM, not Forge | proposed, told to the owner |
 | 2026-12-23 | A match is always played on one build: 32-bit and 64-bit builds need not give the same bits | owner |
 | 2026-12-23 | Thrown things may differ from the original's bits. Where Rapier is not the same on every machine, our copy of it is patched | owner |
@@ -328,6 +349,16 @@ until its simulation passes the same replays.
 | 2026-12-23 | The physics crate stays compiled for size: for speed it was slower (2,350 cycles a call against 2,050, with AVX2 2,300), with the same answers. More speed comes from fewer calls a sweep, in 1b | measured |
 | 2026-12-23 | Patch 401 (hand-written capsule support) deleted: all its callers are behind 1a | mine |
 | 2026-12-23 | Leaf functions are proven on the real CPU (`native_run_026g.py`), not in Unicorn, which flushes tiny numbers the other way round | mine |
+| 2026-12-24 | Part 6: what a match changes of the still map is a bit a thing of the map, and what flies off a lamp has a fixed row. Only what comes and goes gets an id with a generation | mine, from scene.md |
+| 2026-12-24 | Part 6: a texture of its own for each file and one bind group for each material, not arrays by class. The draw list is sorted by material, so a frame binds at most as many as the map has, 188 to 262 | mine, from frame.md 10.1 |
+| 2026-12-24 | Part 6: a limit over WebGPU's default, or a feature, is asked for by the first pass that needs it. So far that is BC textures alone; `primitive-index` and 1,024 layers wait | mine, narrows the row of 2026-12-23 |
+| 2026-12-24 | Part 6: the raster is held to a plain ray caster on the processor over the same scene, pixel by pixel, before light is built on it (`renderer/still-proof`). It bounds each number by counting a card's steps | mine, from proof.md 1.6 |
+| 2026-12-24 | Part 6: tools and proofs draw on the processor's Vulkan driver and refuse any other. A graphics card is named by whoever wants it and never taken in its place | mine |
+| 2026-12-24 | Part 6: a map's weather is one row of numbers, a table of 256 angles and three textures; sky and fog are functions of a direction and a place, without the game's dome and ball. A map whose sky cannot be read is refused by name | mine, from frame.md 5.3 |
+| 2026-12-24 | Part 6: the last picture is kept in 10 bits a colour and encoded; sharpening and the player's gamma are one pass, the same for a window and for a file | mine, from frame.md 4.6 |
+| 2026-12-24 | Part 6: the light from all sides asks for 1,024 texture layers, the first limit over WebGPU's default: a cube takes 6, so London's 157 make 942 in one array, Vector's 71 make 426, Rudnya's 70 make 420, and only Radar Station's 35 stay under 256. A browser without them cannot show such a map | mine, as the row of limits says |
+| 2026-12-24 | Part 6: the probes' cubes lie in two arrays, sharp ones with the map's largest side and `_diffuse` ones. A smaller cube takes the lower mips, so its upper ones are empty: 4 MiB more on London and on Radar Station | mine; one binding for all probes of a cell |
+| 2026-12-24 | Part 6: what a scene's mark means (0.69d's tiers, London's mirrored rays) is read once, by `scene`, into rows; no shader asks for a mark | mine |
 | 2026-12-29 | The spatial index (#5111, [its note](notes/spatial-index.md)) is a free part: it decides only what is drawn. It still gives every object the game's own verdict, because that costs nothing | mine |
 | 2026-12-29 | An engine crate that needs four floats an instruction uses `core::simd` (`portable_simd`, on the nightly we pin): `core::arch`'s intrinsics cannot be called from code that forbids `unsafe`. Each lane is written as the scalar sum, so results do not hang on the width | mine |
 | 2026-12-29 | Rooms are laid out by what one pass reads, on 64-byte lines, and the host lends them: an engine crate never allocates | mine |
@@ -348,6 +379,21 @@ before stage 3 is built, because the two need different networking.
 Nothing before stage 3 depends on the answer: physics, movement, weapons and rules are the same
 crates either way. So the match is written to be run by a game or by a server, for one player or
 for all. How the two feel is judged by playing both, and shooting comes first.
+
+**The renderer** (part 6). Each has a recommendation; the reasons are in the notes.
+
+| Question | Recommended | Needed before |
+|---|---|---|
+| Native interface complete before players get the renderer? | Yes | its release |
+| Borderless window in place of exclusive fullscreen (wgpu has none)? | Yes | its release |
+| Both renderers selectable at the start, with no automatic change from one to the other? | Yes, for a few releases | its release |
+| Drop computers without Direct3D 12 or Vulkan, and which weak card must still run it? | After counting the players' cards | its release |
+| Maps with an older build's look: one set of sources for all, their looks as map settings later? | Yes | line A, step 4 |
+| Exposure metered from the place and not from what the screen shows? | Yes, as a difference with its row; the original's way until then | line A, step 5 |
+| No reflections traced through the screen, no sun rays at first? | Yes; rays come back as light in the fog | line A, step 5 |
+| Fewer graphics settings (frame.md 8), render scale as the main one for weak cards? | Yes | its release |
+| The reference the picture is held to | The released game at one fixed revision, not the stock executable | line C, step 1 |
+| Who accepts a difference | The owner what is visible; for the rest a reviewer who did not write it | the first row |
 
 **Mathematical proofs** (raised by the owner, 2026-12-23, with github.com/anthropics/rattle, a
 Rust-like language whose programs are proved down to the bytes of the executable).
@@ -371,3 +417,38 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1a | Closest points of a pair whose allowed distance is under a billionth of their distance: the reported point | The original reports a point left over from the call before, Rust always the same one | The original reads memory nobody filled. No caller in the game asks this | patch 470 |
 | 1a, 1b | Broken input (infinite, not a number): which not-a-number comes out | Unused bits of a not-a-number | Order of operands in the machine code. Nothing tells them apart | patches 470 to 472 |
 | 1a, 1b | Answers while the x87 runs at 53 or 64 bits | Last bits of a float | The original rounds later there. The engine sets 24 bits on every thread, where both agree | patches 470 to 472 |
+| 6 | Small things at shading quality 0 | The game leaves out their normal map under 0.75 of its measure on the screen. Here a surface has the same material at every distance and setting | Rules 3 and 4 of `renderer/AGENTS.md` | step 2a, in no build yet |
+| 6 | Normals of a surface without a normal map, and between two layers | The game stores them at the length that interpolation left, which its encoding reads as another direction, one that changes as one turns: up to 1.7, 3.8, 8.4 degrees at a shape's edge between vertex normals 20, 30, 45 degrees apart; between two layers 0.7 at p99, 2.8 at most | The direction is what the author made (shaders.md 6.4) | step 2a, in no build yet |
+| 6 | Normals of a model that is scaled unevenly | The game turns them by the model's own matrix, which is wrong for them. Of 29 map folders 21 have 1 to 85 such models with a normal over 1 degree off, of 263 to 2,237; the worst are stretched and flattened boxes, 84 degrees. Ours is within 0.00001 degrees of the true one | The inverse transpose is right, and equal at even scale | step 2a, in no build yet |
+| 6 | The second layer on a mesh without colours | The game takes the uv's x for its weight, by accident of what is bound (0x1DE124). Here the colour is white, so the first layer covers all. Two parts on the four maps, both on Vector | White is what a missing colour is everywhere else in the engine | step 2b, in no build yet |
+| 6 | Holes in passes that write only depth | The game's leave out the holes torn by a layer's weight, one reads mip 0, one takes a missing texture as alpha 0. Here every pass has the same cut | What is not drawn hides nothing | step 1, in no build yet |
+| 6 | The weight of two layers at a vertex weight of 0 under a full mask | Not a number in the game, which the target stores as 0. Here 0 | The same picture without a number that is none | step 2b, in no build yet |
+| 6 | The place on a tiled mask | At most 48/1024 of a texel of a mask 1,024 wide. Ours is off from the author's by 1.0/1024 in the mean, the game's by 1.8/1024 | Fewer roundings, and fewer steps in the shader | step 2b, in no build yet |
+| 6 | The stored normal of what faces straight away from the eye | 2.3 degrees in the proof, 8.4 with other inputs, within 13.6 degrees of straight away, where nothing is seen | The game's encoding breaks down there; ours has no such place | step 2a, in no build yet |
+| 6 | The colour of a bright layer under a dark one that covers it all but for a thousandth | 1.6e-6 where a step of the target is 3.9e-3, in 2 of 5.8 million numbers | Roundings of the same formula, in another order | step 2b, in no build yet |
+| 6 | What is farther than the game's far plane | The game cuts it off, at 1,500 m in a capture. Here nothing is cut. Of the four maps that is the plane under London, 4.4 by 4.1 km, and the farthest corners of the Radar Station's mountains, 1,600 m from the map's middle | A reversed 32-bit depth needs no far plane, and nothing ends in the distance | step 1, in no build yet |
+| 6 | Models past their last distance | Never out: drawn as their last level with surfaces. Only with "Distance detail" at Normal or High; at Normal, of the models placed on `day_4`, those that at least one respawn place is too far from are 157 of Vector's 2,206, 126 of London's 2,104, 42 of `level_01`'s 753, 36 of `level_06`'s 873 and none on the Radar Station. Most are chairs, lamps and bushes | In the game a byte nobody writes decides (scene.md 3.2), so players of one match see different worlds. The authors' last level is there to be seen | step 1, in no build yet |
+| 6 | Surfaces without a material, models whose settings do not fit | The map is refused, with the names of the model and the surface, instead of a flat grey: 12 models in 107 projects of the players' files, six of them where a player sees it (scene.md 1.1) | The grey is the engine's sign for a fault of the data. `map-table all` finds it before a release, so no player has to | step 1, in no build yet |
+| 6 | The normal under a decal | The game shortens a decal's normal by its strength before it packs it, which bends it towards the eye: 0.5 degrees in the median at a strength of 0.99, 4.8 at 0.9, 8.6 at 0.8, 14 at 0.5. Here it has length 1. Its mix with the surface's is off the true halfway by 0.08 degrees in the mean at 5 degrees apart, 2.1 at 30 (the game's own encoding: 0.04 and 1.4) | A surface must not turn as the player does (rule 1) | step 3, in no build yet |
+| 6 | Decals at the edges of things, and at their own | The game takes the mip from the next pixels, which may lie on something else, so seams stand along edges; its samplers repeat, so the texture's far side shows at the border. Here the mip comes from the surface under the pixel, and the texture ends at its edge | An edge is no seam | step 3, in no build yet |
+| 6 | The order of decals with the same `draw_priority` | Chance in the game (`std::sort` 0x179650). Here the order of the map's file | The same picture for all players | step 3, in no build yet |
+| 6 | Decals that are not meant for still models | Not on them: 72 in 18 of 292 projects, none of the four maps. The game reads the flag (0x28EA40) and paints all the same | The author said so | step 3, in no build yet |
+| 6 | Decals without a depth | Not drawn, and counted by name: 116 in 29 of 292 projects, 4 of them London's (`decal_far_distance` 0.01, the near plane). The game divides by 0 and draws what comes of it | A box without a depth holds nothing. To be mended in the content | step 3, in no build yet |
+| 6 | The sky's angles | The game reads its table at the corners of a dome and its clouds at those of a ball, and goes straight between them, which moves the air by up to 0.73 degrees and the clouds by up to 1.1 (0.24 and 0.23 in the median); here each pixel has its own angle. Below 100 degrees from straight up, where the dome ends, the last colour goes on instead of black, and the clouds' picture ends instead of beginning again from 93.75 to 97.65 degrees | A direction has one sky | step 4, in no build yet |
+| 6 | The sky's table without an angle around the sun | At most 2.8 % of the brightest colour of a height (0.11e's: 5.1 %), 0.6 % at p99 (1.2 %), in the median nothing | The game's 128 columns are nearly the same, and a texture less is read | step 4, in no build yet |
+| 6 | The clouds' haze | By the direction from the eye; in the game from the map's middle to a ball 200 km wide (0xA2DC6C): 0.06 degrees at 200 m | One function of a place for all fog (frame.md 5.3) | step 4, in no build yet |
+| 6 | Fog nearer than 2.5 m | The game reads half of the table's other end there, as its sampler repeats. Here the first row | The far end of the air has no part in what is near | step 4, in no build yet |
+| 6 | Fog of the maps with 0.11e's sky | By the distance to the eye. In the game by the depth straight ahead, so that fog thins towards the picture's edges as one turns: at 65 degrees and 16:9 up to 1.6 times | Rule 1 | step 4, in no build yet |
+| 6 | Maps with 0.21d's sky | 64 of 292 projects, all ports, are refused by name | Their formulas are another set, not read yet | step 4, in no build yet |
+| 6 | Exposure | One number, 0.18, where the game measures the picture | Until `Meter` (frame.md 10, step 10) | step 4, in no build yet |
+| 6 | Maps without a grading texture, 7 projects | Every number of the picture is 17/16 of the game's | The game's own neutral cube ends at 240 instead of 255 (0x1AF3B0), a slip | step 4, in no build yet |
+| 6 | Sharpening | Once, by the map's `sharpen_amount`, from the four next pixels in place of a picture of half the size, which has another phase at every second pixel; before the player's gamma and not after it. The game's other two sharpenings are gone | A thing must not change as it moves by a pixel. Gamma is the screen's, not the picture's | step 4, in no build yet |
+| 6 | Sharpening where dark lies beside bright | The game takes the root of a negative number there; here 0 | A number that is none has no place in a picture | step 4, in no build yet |
+| 6 | Shade by what is near (the game's SSAO) | None yet: 1 everywhere, so corners and the undersides of things are lighter than in the game. On 0.11e's maps the 2.5 of their programs, which meets the 0.4 that their SSAO has in the open, is left out with it | The bake replaces it (frame.md 10, step 8) | step 5, in no build yet |
+| 6 | The order of probes and ambient lights with the same `radius` | The larger box or ball below, then the order of the map's file. The game adds 0 to 0.1 m to the radius by the object's address in memory (0x1C36F0, 0x1C4339), so there it changes from game to game: 15 pairs on Vector, 21 on Radar Station in the evening | The same picture for all players | step 5, in no build yet |
+| 6 | Sums of light from all sides | In 32-bit floats. The game keeps the tint of the ambient lights, and the packs the sum of a tier's shares, in 8 bits, and the light in small floats | Fewer steps | step 5, in no build yet |
+| 6 | The edge of a ball probe | Round. The game draws 180 flat faces, which cut off a share under 0.02 in the last 2 to 3 % of the radius | A ball is round | step 5, in no build yet |
+| 6 | The mip of a probe's `_diffuse` cube | Always the largest, 16 texels a side. The game takes it by how the normals of the next pixels differ, so coarser on edges and bumps | Light must not change with the distance of the eye (rule 3) | step 5, in no build yet |
+| 6 | Mirrored light of 0.11e's probes | Their program dims it where the screen shows something at the end of the ray. Here nothing does | Rule 3 | step 5, in no build yet |
+| 6 | The rim of a ball probe whose side is under 0.02 of its radius (one of Rudnya, one of the shooting range) | A round shell, the last 2 % of the radius, as lit as in the game, where the 180 flat faces cut into it. Inside it both give nothing | The same ball as above. The content is to be mended, not the renderer | step 5, in no build yet |
+| 6 | An ambient light's box without a side (`side_width` 0) | Ends at once. The game divides by 0 | A number that is none has no place in a picture | step 5, in no build yet |
