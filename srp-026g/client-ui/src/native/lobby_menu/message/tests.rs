@@ -1,6 +1,6 @@
 //! The parsers together: that every call the game makes has one part, and
 //! that the calls and addresses which carry several things tell them apart.
-use super::super::ids::tests::item;
+use super::super::ids::{Silver, tests::item};
 use super::super::question::Question;
 use super::super::ranking::Owner;
 use super::super::wire::tests::{object, with};
@@ -332,38 +332,36 @@ fn an_important_message_goes_where_its_type_says() {
         let row = with(&row, "type", Some(kind.into()));
         Message::parse("add_important_message", &[row])
     };
-    use invitations::message::Kind;
+    use invitations::message::{Group, Kind, Message as Invitation};
     for (code, kind) in [
         (0, Kind::Friend),
-        (1, Kind::Squad),
-        (3, Kind::Clan),
-        (4, Kind::ClanTeam),
+        (1, Kind::Group(Group::Squad)),
+        (3, Kind::Group(Group::Clan)),
+        (4, Kind::Group(Group::ClanTeam)),
     ] {
-        let Ok(Message::Invitations(invitations::message::Message::Received(got))) = parse(code)
-        else {
-            panic!("{code}")
+        let (got, sender) = match parse(code) {
+            Ok(Message::Invitations(Invitation::Asked(request))) => (Kind::Friend, request.sender),
+            Ok(Message::Invitations(Invitation::Invited(invite))) => {
+                (Kind::Group(invite.group), invite.sender)
+            }
+            other => panic!("{code}: {other:?}"),
         };
-        assert_eq!((got.kind, got.kind.code()), (kind, code));
-        assert_eq!(got.sender, "[VG] Stalker");
+        assert_eq!((got, got.code()), (kind, code));
+        assert_eq!(sender, "[VG] Stalker");
     }
     use notifications::message::Message as Notification;
     assert!(matches!(
         parse(2),
-        Ok(Message::Notifications(Notification::Rank { rank: 3, .. }))
+        Ok(Message::Notifications(Notification::Rank(rank))) if rank.rank == 3
     ));
     assert!(matches!(
         parse(6),
-        Ok(Message::Notifications(Notification::Referral {
-            reward: 500,
-            ..
-        }))
+        Ok(Message::Notifications(Notification::Referral(referral)))
+            if referral.reward == Silver(500)
     ));
     assert!(matches!(
         parse(8),
-        Ok(Message::Notifications(Notification::Level {
-            silver: None,
-            ..
-        }))
+        Ok(Message::Notifications(Notification::Level(level))) if level.silver.is_none()
     ));
     assert_eq!(parse(7), Ok(Message::Nothing));
     assert_eq!(parse(5), Err(Fault::Argument));
@@ -405,7 +403,7 @@ fn the_games_boxes_are_of_three_kinds() {
     assert!(matches!(
         parse(0, "quest_message", ended),
         Ok(Message::Notifications(
-            notifications::message::Message::Mission { .. }
+            notifications::message::Message::Mission(_)
         ))
     ));
     assert_eq!(parse(0, "ok", "x".into()), Err(Fault::Argument));

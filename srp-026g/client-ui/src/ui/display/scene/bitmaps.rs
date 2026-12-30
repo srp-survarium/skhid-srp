@@ -8,6 +8,17 @@ impl Scene<'_> {
         self.bitmap(parent.into(), symbol, name, false)
     }
 
+    /// The same, its corner on a whole pixel of the screen.
+    pub fn snapped_picture(
+        &self,
+        parent: impl Into<Item>,
+        symbol: Symbol,
+        name: &str,
+    ) -> Reply<Item> {
+        let image = self.0.linked_image(symbol.0)?;
+        self.adopt_image(parent.into(), image, name, "always", false)
+    }
+
     pub(super) fn bitmap(
         &self,
         parent: Item,

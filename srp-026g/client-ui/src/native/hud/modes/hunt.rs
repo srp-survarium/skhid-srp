@@ -312,6 +312,37 @@ impl Hunt {
         self.report.stage.after(Millis::between(self.told, now))
     }
 
+    fn artefact(&self) -> Artefact {
+        match self.report.stage {
+            Stage::Hunt { artefact, .. } => artefact,
+            Stage::BeforeStart
+            | Stage::Delivered { .. }
+            | Stage::Fade { .. }
+            | Stage::Countdown { .. }
+            | Stage::Over => Artefact::Nowhere,
+        }
+    }
+
+    /// Where the artefact lies, while it does.
+    pub fn lying(&self) -> Option<Spot> {
+        match self.artefact() {
+            Artefact::Lying { at, .. } => Some(at),
+            Artefact::Nowhere | Artefact::Carried { .. } => None,
+        }
+    }
+
+    pub fn carrier(&self) -> Option<Place> {
+        match self.artefact() {
+            Artefact::Carried { by, .. } => Some(by),
+            Artefact::Nowhere | Artefact::Lying { .. } => None,
+        }
+    }
+
+    /// The viewed player has it.
+    pub fn viewer_carries(&self) -> bool {
+        matches!(self.artefact(), Artefact::Carried { viewed: true, .. })
+    }
+
     /// Who is still in, while that decides the round.
     pub fn standing(&self) -> Option<Standing> {
         match self.report.stage {

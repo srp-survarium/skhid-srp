@@ -27,7 +27,7 @@ movie reads and nobody sends is listed at the end of this section.
 
 | path | arguments | sent by | effect |
 | --- | --- | --- | --- |
-| `_itemDescriptor.setItemsDictionary` | `[item]`: `dictId`, `name`, `descr`, `icon` or `icon_row` + `icon_column` (from 1), `category`, `level`, `match_making_level`, `cost`, `weight`, `is_stack`, `is_premium`, `repair_cost_ratio`, `rarity_level`, `item_properties: [{prop_id, prop_value}]`, `modifiers: [{icon, name, props}]`, `camo_available`, `decal_available`, `additional_slots: [slot]`; of weapons only `double_handed`, of rounds `clip_size` and `required_bags`, of vouchers `voucher_type`, of others at times `fills_whole_pocket` | stock, `fill_items_dictionary_impl` 0x286410 | the item dictionary. The same function calls `root.itemDescriptor.setItemsDictionary`, the HUD's name, on every movie: the lobby has no such member and must refuse it quietly |
+| `_itemDescriptor.setItemsDictionary` | `[item]`: `dictId`, `name`, `descr`, `icon_row` and `icon_column` (from 1), `category`, `level`, `match_making_level`, `cost`, `weight`, `is_stack`, `is_premium`, `repair_cost_ratio`, `rarity_level`, `item_properties: [{prop_id, prop_value}]`, `modifiers: [{icon, name, props}]`, `camo_available`, `decal_available`, `additional_slots: [slot]`; by the category alone, of weapons `double_handed`, of rounds `clip_size` and `required_bags` (bags a clip takes), of vouchers `voucher_type`, of every other stack `fills_whole_pocket`. An item without a picture (the stock scopes) has row and column 0. Nobody reads `match_making_level` | stock, `fill_items_dictionary_impl` 0x286410 | the item dictionary. The same function calls `root.itemDescriptor.setItemsDictionary`, the HUD's name, on every movie: the lobby has no such member and must refuse it quietly |
 | `set_props_data` | `[{prop_id, prop_name, description, postfix, prop_icon, max_value, min_value, comparable, direction, mod_type or modifier_type}]` | stock, `on_render_scenes_ready` 0x220B20 | names, units and limits of the item properties: cards, bonus lines, skills |
 | `set_items_compatibility` | `[{first_item_dict_id, second_item_dict_id}]` | stock, `fill_compatibilities_and_restrictions` 0x288730 | which round, sight, muzzle device, grip or camouflage goes with which item |
 | `set_profile_slots_restrictions` | `[{slot_id, category_id}]` | the same function | which category each kit slot takes |
@@ -43,7 +43,7 @@ movie reads and nobody sends is listed at the end of this section.
 
 | path | arguments | sent by | effect |
 | --- | --- | --- | --- |
-| `setup_inventory_data` | `[row]`: `id`, `dictId`, `faction_id`, `condition_or_stack`, `repair_time`, `reroll_time`, `is_attached_to` (host item id or 0), `upgrades: [{id, param}]` (`param` the slot; a weapon's kit record has `kit_own`, `kit_camo`, `kit_muzzle`, `kit_grip`, `kit_second`, `kit_side` too, patch 68), `modifiers: [modifier]`, `rarity_level`, and ours: `srp_second_item`, `srp_reticle: {pattern, size, colour, brightness, patterns: [name], sizes, colours: [name]}`, `srp_reticle_offers: [srp_reticle + dictId]` on the first row that can have it | stock, `fill_inventory_contents` 0x288520, each row made by 0x287E30; the `srp_` members by patch 396 | the whole inventory. Goes through the guesses, then the list |
+| `setup_inventory_data` | `[row]`: `id`, `dictId`, `faction_id`, `condition_or_stack` (units, or the condition out of 100), `repair_time` and `reroll_time` (left out at 0), `is_attached_to` (host item id or 0; never of a weapon's part), `upgrades: [{id, param}]` (`param` the slot; a weapon's kit record has `kit_own`, `kit_camo`, `kit_muzzle`, `kit_grip`, `kit_second`, `kit_side` too, patch 68), `modifiers: [modifier]`, `rarity_level` (the entry's and the modifications, at most 3; a weapon's parts count too, so the movie reckons it again), and ours: `srp_second_item`, `srp_reticle: {pattern, size, colour, brightness, patterns: [name], sizes, colours: [name]}`, `srp_reticle_offers: [srp_reticle + dictId]` on the first row that can have it | stock, `fill_inventory_contents` 0x288520, each row made by 0x287E30; the `srp_` members by patch 396 | the whole inventory. Goes through the guesses, then the list |
 | `update_inventory_item` | the same row, never with the `srp_` members: the item keeps the ones it has | stock, 0x287CC0, by the same 0x287E30; patch 294 sends it in place of the whole inventory after a modification is chosen | one item |
 | `fill_player_profile_items` | `{profileId, name, icon, items: [{itemId, slotId, condition_or_stack, enabled}], item_slots, artifact_slots}` | stock, `on_profile_changed` 0x222330. Patch 199 drops this call and makes it again, with the two counts in the object, where the stock code calls `update_profile_slots_count` | the kit shown |
 | `update_profile_slots_count` | `(artifact_slots, item_slots)` uint | stock, only when patch 199 could not put the counts in the kit | pockets and containers |
@@ -244,6 +244,31 @@ draws from this state.
 
 ### 2. Items, tables and their numbers (no picture)
 
+Written, but for the numbers. With the frame's `F-D1` ("Shared data" there),
+in `client-ui/src/native/lobby_menu/catalogue/`: the dictionary, categories,
+properties, pairs, slots, sheets and icon ids. With `items-catalogue`:
+
+- `catalogue/attachment.rs`: an attachment's kind, in its entry's `Kind`. The
+  tables name muzzle devices, grips and parts. Of the rest a sight that is an
+  item has a picture and a weapon's built-in one has none (all five paired on
+  the live data); the movie went by the ids 2101 to 2199.
+- `catalogue/filter.rs`: the lists' tabs and filters, and what each lists.
+- `catalogue/fit.rs`: the workshop's places (`Place`, by the game's numbers),
+  what goes in them, what a part stands in the way of, the second weapon.
+- `catalogue/tables.rs`: the tables below as typed statics, written by
+  `client-ui/build_items.rs`.
+- `inventory/owned.rs`: a row joined with its entry (`Owned`), once;
+  `inventory.rs`: all of them (`Inventory`), and what is on a weapon.
+
+Where the lobby knows less than the server, which then refuses: two
+attachments a weapon takes but not together (66 pairs of a muzzle device and
+a grip, `docs/notes/attachments.md`), the side of a second sight beside
+another attachment, and an upgrade of a thing worn while waiting for a match
+or with an unanswered change. Places, pairs, looks, decals, donors and the
+second weapon are the same rules. No item of the dictionary is a container:
+containers are places a kit gets by a bonus (property 9), and hold nothing in
+the lobby.
+
 - The dictionary and items: `data/ItemDescriptor.as` 113
   (`data.rs:1768-1927`), `data/PropertiesDescriptor.as` 71
   (`:1929-2039`), `data/ItemData.as` 285 (`:1480-1766`),
@@ -269,23 +294,24 @@ draws from this state.
 | modifiers | `LobbyMenu_ModifierIcons` | 38 x 38 |
 | factionItemIcons, factionIconsBig | `LobbyMenu_FactionItemIcons`, `_FactionIconsBig` | 20, 66 |
 
-Tables compiled into the UI (`client-ui/build_data.rs` writes them,
-`client-ui/src/ui/data.rs` hands them out as dynamic rows). A screen wants
-each as a typed static array, parsed at build time.
+Tables compiled into the UI: `client-ui/build_data.rs` writes them for the
+panels (`client-ui/src/ui/data.rs` hands them out as dynamic rows), and
+`client-ui/build_items.rs` as statics of `catalogue/tables.rs`, every cell
+read at the build.
 
-| table | made from | read by |
-| --- | --- | --- |
-| ShopFilters | `flash/lobby_menu/tables` | the filter buttons |
-| BonusOrder | `flash/lobby_menu/tables` | the order of bonus lines; a property with no row is an error |
-| PairedReload | `flash/lobby_menu/tables` | the paired magazine's card |
-| ModuleKinds, AttachmentStats | `scripts/weapon-modules/ids.py` | slots and cards of attachments |
-| ItemCopies | `scripts/content-edit/item_copies.py` | other forms and copies of an item |
-| ModificationValues | `scripts/content-edit/modifications.tsv` | no class of this movie reads it |
-| ItemRolls, RollKinds, RollRows | game data | what an item can roll, a guessed roll |
-| PartSlots, PartMods, PartExcludes | game data | a weapon's parts |
-| SecondSights | game data | second sights and their sides |
-| ArmourSets, Sets, SetBonusLines | game data | sets |
-| BulletPierce, WallTiers, ShotReach, Regeneration | game data | the cards' shot rows, regeneration |
+| table | made from | typed as | read by |
+| --- | --- | --- | --- |
+| ShopFilters | `flash/lobby_menu/tables` | `FILTER_BUTTONS` | the filter buttons |
+| BonusOrder | `flash/lobby_menu/tables` | `BONUS_ORDER` | the order of bonus lines; a property with no row is an error |
+| PairedReload | `flash/lobby_menu/tables` | `PAIRED_RELOADS` | the paired magazine's card |
+| ModuleKinds, AttachmentStats | `scripts/weapon-modules/ids.py` | `ATTACHMENTS`, `MODULE_LINES` | slots and cards of attachments |
+| ItemCopies | `scripts/content-edit/item_copies.py` | `OTHER_FORMS` | other forms of an item |
+| ModificationValues | `scripts/content-edit/modifications.tsv` | | no class of this movie reads it |
+| ItemRolls, RollKinds, RollRows | game data | `ITEM_ROLLS`, `ROLL_KINDS`, `MODIFICATIONS` | what an item can roll, a guessed roll |
+| PartSlots, PartMods, PartExcludes | game data | `ATTACHMENTS`, `PART_SLOTS`, `WEAPON_PARTS`, `PART_RULES` | a weapon's parts |
+| SecondSights | game data | `SECOND_SIGHTS` | second sights and their sides |
+| ArmourSets, Sets, SetBonusLines | game data | `SET_PIECES`, `ARMOUR_SETS` | sets |
+| BulletPierce, WallTiers, ShotReach, Regeneration | game data | `WEAPON_PIERCING`, `ROUND_PIERCING`, `WALL_TIERS`, `SHOT_REACHES`, `BODY_REGENERATION` | the cards' shot rows, regeneration |
 
 "Game data" tables come from `srp-lobby-tables` over the published
 archives (`client-ui/prepare-data.sh`), schemas in
@@ -612,13 +638,13 @@ one scale for both axes, child order, actions to the game.
 | `rooms.rs`, `rooms/` | Rooms; reads "why no match may be entered" from part 7 |
 
 In `client-ui/src/native/lobby_menu`, without a picture: `skills/`, the
-trees and the builds (`state.rs`, `board.rs`).
+trees and the builds (`state.rs`, `board.rs`); `catalogue/`, the items; and
+`inventory.rs` with `inventory/owned.rs`, the account's (2. above).
 
 `client-ui/src/game/lobby.rs` types the calls out: `Move`, `Row` and the
 argument kinds of each name. A screen should make these values directly.
 
-Nothing yet owns: the guesses, the catalogue, the item, the kit, the
-workshop, loadouts, names.
+Nothing yet owns: the guesses, the kit, the workshop, loadouts, names.
 
 ## Tests that exist
 
@@ -660,7 +686,7 @@ write, tests included.
 | id | covers | AS | Rust | depends on |
 | --- | --- | ---: | ---: | --- |
 | items-wire | done with `F-S1` (`catalogue`, `inventory`, `shop`, `kits`, `workshop`, `skills` and `player_info` of `native/lobby_menu/`) | | | the frame's message enum |
-| items-catalogue | dictionary, properties, categories, sheets and icon ids, fit rules, tables as typed statics, item from a row | 2,600 | 1,400 | items-wire |
+| items-catalogue | done, with `F-D1`: the dictionary, properties, categories, sheets and icon ids; fit rules, filters, kinds of attachments, typed tables, an item from an inventory row; its comparison is owed, below | | | `F-D1` |
 | items-account | server state, guesses, marks, held calls, names, roll states | 2,500 | 1,400 | items-catalogue |
 | items-numbers | bonuses, shots, sets, match effects as rows of text and verdicts | 2,300 | 1,500 | items-catalogue |
 | items-tile | the tile and its badges | 1,300 | 800 | items-catalogue, button |
@@ -696,10 +722,30 @@ How each is compared with the panels, and what could go wrong:
   arrive as floats, optional tails (12 or 2 weight numbers), elements 1
   and 2 (shop, inventory) in the lock call, a list of the ranking that is
   an ordinary ranking page.
-- **items-catalogue**: host tests on the published dictionary against the
-  panels' `ItemData` fields. Traps: icon ids column by column; `level` is
-  the native level and the shown one is derived; a dict id with another
-  form keeps the item id; a part is a modification.
+- **items-catalogue**: written, with a test of each kind of owned item from
+  its row, each refusal, each fit rule both ways and each filter. Owed: the
+  comparison, over the whole live dictionary, its pairs and a live account's
+  inventory (`F-D1` owes the first two their parsing):
+  1. every row of the inventory joins; its rank, bonuses and card values are
+     the panels' `ItemData.rank`, `modifiers` and `properties`;
+  2. for every weapon and piece: `places` against the slots the panels'
+     `UpgradeWindow.setData` shows, `fits` against `fits` and
+     `camouflageGoesOn` for each attachment and camouflage, `hosts` against
+     `weaponsFor`;
+  3. for every entry: the tabs and the filter that list it against
+     `ItemFactory.filterGroup` and `UpgradeWindow.filterCategory`;
+  4. for every weapon with a row in PartExcludes: `obstacle` against
+     `inTheWay`, each place with and without the other thing;
+  5. a weapon with a scope, a camouflage and two sights of one kind, one with
+     only a second sight on the right, and one with all its parts:
+     `Inventory::fitted` against `kitUpgrades`, sides included.
+
+  Traps: a weapon's movement (property 105) is no value of the entry but
+  `Kind::Weapon`'s own, shown as a bonus with icon 11; a dict id with another
+  form keeps the item id; a part is a modification, so it is in no `modifiers`
+  and its item is not told to be on anything; a second sight's side comes with
+  the kit's record also when the sight is that record's own item; the sets'
+  table numbers the skill trees from 1, `BranchId` and the calls from 0.
 - **items-account**: a script of requests with late, refused and repeated
   answers; compare the calls out word for word. Traps: the call held for
   a bought item's id; `K1;0`; a push between a request and its mark; the

@@ -127,7 +127,7 @@ impl Slot {
     /// Where the slot hangs until its part says otherwise (`Frame::hang`):
     /// the map with its setting, the feed under the tasks, and all that a
     /// mode moves.
-    pub(super) fn hangs(self) -> Hang {
+    pub(in crate::native::hud) fn hangs(self) -> Hang {
         let boxed = |across, down| Hang::Box { across, down };
         match self {
             Self::Map => boxed(Start(78.), End(-36.)),
@@ -138,7 +138,8 @@ impl Slot {
             Self::Chat => boxed(Centre(0.), End(-150.)),
             Self::Feed => boxed(End(-56.), Start(120.)),
             Self::Speakers => boxed(End(-56.), Centre(50.)),
-            Self::MatchBar => boxed(Centre(0.), Start(56.)),
+            // Aside of the middle until the first word on the points.
+            Self::MatchBar => boxed(Centre(230.), Start(56.)),
             Self::Countdown => boxed(Centre(0.), Start(10.)),
             Self::Warning => boxed(Centre(0.), Start(145.)),
             Self::Prompt => boxed(Centre(289.), Centre(0.)),

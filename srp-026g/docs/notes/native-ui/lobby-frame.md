@@ -79,15 +79,15 @@ document and two bindings that makes 150.
 | `set_games_online` | uint | stock 0x225EC4 | count in the bar |
 | `set_warning_text` | text: String, time: String | stock 0x225FCC | the maintenance notice; an empty text hides it |
 | `set_admin_text` | label: String, text: String | stock 0x228E18 | the admin notice; an empty label hides it |
-| `show_video_tutorial_link` | Boolean | stock 0x21E7BF; false at each entry of a lobby state | the link under the player panel (a replay to download) |
+| `show_video_tutorial_link` | Boolean | stock 0x21E7BF; false at each entry of a lobby state, then what the last `9E` said | the link under the player panel. Our server sends every `9E` with false, so nobody sees it |
 | `set_disk_query` | uint | stock 0x220ACB | a number beside a disk icon; hidden at 0 |
 | `set_active_faction` | faction: uint, name: String | stock 0x225E14 | emblem and name of the player's faction |
-| `set_quest_active_faction` | faction: uint | stock 0x225D2F | the missions window's faction |
+| `set_quest_active_faction` | faction: uint, 0 for none | stock 0x225D2F, after the four `setup_player_progress` | the missions window's faction, whose tab it lights again |
 | `set_change_name_cost` | uint | stock 0x22501E | the price in the change-name dialog |
 | `handle_nickname_validation` | ok: Boolean, name: String, message: String | stock 0x228F9B | the answer in the open change-name dialog |
 | `allow_match_making_settings` | Boolean | stock 0x220760 | greys the settings under Play |
-| `set_play_button_state` | uint 0 play, 1 leave, 2 ready, 3 not ready | stock 0x21FA45 | Play's label |
-| `set_play_button_enabled` | Boolean | stock 0x21FB0C | Play lit or grey; rooms may keep it their Leave (social) |
+| `set_play_button_state` | uint 0 play, 1 leave, 2 ready, 3 not ready | stock 0x21FA45, from 0x21FD40 at each change | Play's label. 1 while a search is on; 2 to a squad's soldier, whose Play says "In squad" instead; 2 and 3 to a soldier of the clan's team |
+| `set_play_button_enabled` | Boolean | stock 0x21FB0C, right after the state | Play lit or grey; rooms may keep it their Leave (social). Off in a match, once one is found, and 30 minutes before a maintenance |
 | `show_match_making` | Boolean | stock 0x220700 | the search panel; false unlocks the tabs and shows the dialog layer again |
 | `set_mm_current_time` | seconds: uint | stock 0x2254BB | restarts the search clock |
 | `set_mm_search_properties` | list of {level, value} | stock 0x225644 | the three columns of the search panel |
@@ -103,19 +103,19 @@ document and two bindings that makes 150.
 
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
-| `add_notification` | {label} | stock 0x220854 | a plain line in History and as a popup |
+| `add_notification` | {label} | stock 0x220854, for one thing: the clan was disbanded (0x272F37) | a plain line in History and as a popup |
 | `add_important_message` | {type, id, sender_name, message_body, ...} by type; reputation: {faction_id, level, reputation, unlock_message}; referral: {nickname, level, reward...}; skill point: {skill_level, reward_id, reward_type, reward_amount} | stock 0x2264AC, 0x226777, 0x226B0E, 0x226D1E, 0x2270B9, 0x2767C3 | type 0 a friend request (social), 1, 3, 4 an invitation (squad, clan, clan team; social), 2 reputation level, 6 referral, 8 skill point: a notification, for 2 and 8 a dialog too. The sixth sender (0x2767C3) writes `type` 7 and nothing else: a premium account began, which the server never causes |
 | `remove_important_message` | id: uint | stock 0x28C616 | drops the invitation or friend request |
 | `set_daily_bonus_data` | {current_day, completed, data: list of {progress}, reward_item: {dict_id, condition_or_stack, modifiers}} | stock 0x2298B2 | kept for the next call; the movie reads no `reward_item` |
 | `show_daily_reward_window` | none | stock 0x229A26 | the daily bonus dialog |
-| `show_victory_screen` | none | stock 0x283543, 0x29EDB9 | opens the results, waiting for data |
+| `show_victory_screen` | none | stock 0x29EDB9, as the game leaves a match (0x27A81A) and again just before the report (0x271960); 0x283543 is the tutorial's | opens the results, waiting for data |
 | `fill_victory_screen` | the match's report, below | stock 0x29DAB5 | the results; also a notification |
-| `fill_victory_screen_spend_money_detailed` | rounds: list, consumables: list, repair: list | stock 0x2293BE | what the kits cost by kit; the third is always empty |
+| `fill_victory_screen_spend_money_detailed` | rounds: list, consumables: list of {dict_id, value}, repair: list | stock 0x2293BE, with every inventory | what was bought in place of the supplies used up, below zero; the first and the third are always empty |
 | `fill_victory_screen_drop_item` | {dict_id, item_id, condition_or_stack, rarity_level, modifiers} | stock 0x29F3A4 | the item a drop card gave |
 | `fill_victory_screen_player` | list of kits {name, level, state, item_slots, artifact_slots, items: list of {dictId, slotId} with `condition_or_stack` for a stack, `modifiers` and `rarity_level` for anything else}; patch 308 adds `pocket_size`, `additional_medicine`, `heavy_grenades`, `heavy_traps` | stock 0x29ED17 | another player's kits: opens the player window |
-| `add_quest` | a mission: {id, dict_id, faction_id, proposal, quest_label, quest_icon, text, tasks: list of {text}, reward: list of {type, param, amount}, time_limit in minutes}; `status` only in `quest_message` | stock 0x28DEA1 | adds it to the missions window |
-| `clear_quests` | none | stock 0x28DDF0 | empties it |
-| `set_quest_reward_multiplier` | reputation: Number, money: Number | stock 0x222E11 | scales the rewards shown |
+| `add_quest` | a mission: {id, dict_id, faction_id, proposal: false from our server, quest_label, quest_icon, text, tasks: list of {text}, the goal with its number at the end (" 6", " 25%"), reward: list of {type, param, amount}, param the item, or the faction of a reputation, time_limit in minutes, rounded up}; `status` only in `quest_message` | stock 0x28DEA1, the object made at 0x28DEE0 | adds it to the missions window |
+| `clear_quests` | none | stock 0x28DDF0, before the `add_quest` of each mission in one frame, sorted by goal (0x277250) | empties it |
+| `set_quest_reward_multiplier` | reputation: Number, money: Number | stock 0x222E11, by the level of the gear worn | scales the rewards shown |
 | `setup_level_data` | list of {faction_id, level, name, reputation} | stock 0x2237DF | names and thresholds of reputation ranks (shop and missions) |
 | `setup_player_progress` | faction: uint, level: uint, progress: uint, disabled text: String | stock 0x225CA2 | the player's reputation: the shop's locks, the missions' tabs, the bar's faction ring |
 | `shop_list.fillSellers` | list of {name, faction_id} | stock 0x221BB4 | names of the factions |
@@ -132,8 +132,12 @@ experience, reputation, profile_name, profile_play_time), `statistics_score`,
 `faction_id`), `statistics_rating`, `players` (name, color, team, kills,
 deaths, score, rank), `dropped_item` (dict_id, value, description,
 `allow_drop_card`, which nothing reads, and the item's fields when one
-dropped). Every number of a score row and of the bonuses is a list of three,
-one a kit. A player's `color` comes only for the own row and the squad's.
+dropped). Every number of a score row and of the bonuses is a list, one a kit
+that did something in the match (the mask at 0x29AB80), and so are the kits'
+names and times: none in a match that paid nothing, three at most. The score
+has three rows always. `dropped_item.value` is a share of one. A player's
+`color` comes only for the own row (0x29CD2B, by the name without the tag).
+Nothing reads `statistics_score` and `statistics_rating`.
 The movie also reads `penalty`, `match_rep` and `loyalty_bonus_rep`, which
 nobody sends.
 
@@ -329,8 +333,8 @@ The game's own list of names it takes from this movie is a table in the
 executable at 0x9C56C8 to 0x9C5884 (112 names, by `scaleform_callback`,
 0x28C2C0). Ours are read before it by the patches. The host's list is
 `METHODS` in `client-ui/src/game/lobby.rs`, plus the calls with rows and the
-two bound functions: 125 names in all. 11 of them nobody reads (last table),
-so 114 are left.
+two bound functions: 125 names in all. 12 of them nobody reads (last table),
+so 113 are left.
 
 Rows (`skhidMove`, `apply_profile_items`, `apply_skills`) are read by the game
 member by member, some without looking at the tag: every number in them has to
@@ -363,8 +367,7 @@ be a whole Uint. `lobby::Row` has the members.
 | `use_drop_card` | match: uint, voucher item id: uint | the results' card slot, or once a card bought there has come |
 | `victory_screen_request_player_data` | who: uint, match: uint | a double-click on a player of the results. Also: 0xFFFFFF01 and a match asks for its replay; 0xFFFFFF02 an account id, 0xFFFFFF03 a place in the rankings, 0xFFFFFF04 a place in the player's room ask for that player's kits |
 | `request_players_range` | start: uint, count: uint (one byte) | a page of the Players window; and every request of ours, below |
-| `change_quest_faction` | faction: uint | Join in the missions window |
-| `quest_faction_selected` | none | another faction's tab there |
+| `change_quest_faction` | faction: uint | Join in the missions window. Answered by the standings with the new faction, then by its missions; a refusal is silent (our server refuses none of the four) |
 
 `request_players_range` at a reserved start (count 1 unless said):
 
@@ -395,7 +398,8 @@ tournament, and carries two texts of ours: `S1C;...` makes a private room,
 ### Nobody reads them
 
 The movie sends these and the host lets them through, but they are neither in
-the executable's table nor in a patch. The screen does not send them.
+the executable's table nor in a patch, or, the last one, in the table without a
+reader. The screen does not send them.
 
 | Name | From |
 | --- | --- |
@@ -405,6 +409,7 @@ the executable's table nor in a patch. The screen does not send them.
 | `accept_decal_edit` | the workshop |
 | `on_skills_tree_selection_changed` | the character window |
 | `announce_ok_clicked`, `leave_queue`, `hide_chat_button`, `ask_join_game`, `cancel_player_clan_ivite` | dialogs and buttons, most never shown |
+| `quest_faction_selected` | another faction's tab in the missions window, lit by the player or the game. Only two states of the tutorial take it (0x2A51F3, 0x2A5403); the lobby's own handlers (0x281750) leave its place empty |
 
 CLIK's own `__handleEvent` is dropped by the host. The executable's table also
 has 20 names this movie never sends (gold, premium, repair, the store, the
@@ -480,9 +485,36 @@ notification lists at the bottom right.
   `League028Legendary`, `LobbyMenu_TopPanelIcons`. The Rooms tab's icon and
   the clock are drawn in code.
 - Play and the Rooms tab are driven by the rooms window every frame
-  (`showRoomsPlay` 900, `followClanTab`, `paintRoomsTab`). The screen should
-  take them as state: what Play is (the game's, Leave room, Leave queue, In
-  squad), whether it can be pressed, and why not.
+  (`showRoomsPlay` 900, `followClanTab`, `paintRoomsTab`). In the screen they
+  are read from the state.
+- State, `lobby_menu/top_bar/` (`F-P1`): `TopBar::apply(Event, Around) ->
+  Vec<Action>`. `Around` lends it the rooms, the search and the clock; what
+  those know it does not keep.
+  - `play(around)` is what Play says, whether it can be pressed, and why not:
+    `LeaveRoom`, `LeaveQueue`, `InSquad`, `Go` with the game's word, or `Grey`
+    with `Why`. The reasons, a line each of the tip, are the rooms'
+    (`Rooms::reasons`), for Join, New room and Player vs Bots too.
+  - `chosen(rooms)` and `allows(tab, search)` are the tabs. The bar keeps which
+    of the six windows is open, and nobody else does: a window's cross and key,
+    the emblem and Esc are its `Input`s, and its `Action::Open` and `Close` say
+    what to show. Whether the rooms are open they know themselves. A tab is
+    locked by its subsystem, the Rooms tab by the clan's; a found match locks
+    Character, Inventory and Shop and closes the one that is open.
+  - The Rooms tab's word and yellow are `Rooms::tab` and `is_marked`.
+  - `notices()` are all that hold, from the top: offline, the replay's link,
+    maintenance, the administrators' line.
+  - The player's name, level, ring and faction are in `Account` and `Factions`;
+    the bar has only the faction's name, which has a word for none.
+  - Told by parts without a state yet: `Event::NewGoods`, the shop's count, and
+    `Event::Unanswered`, the clock beside the silver. The count is of the goods
+    that a rank gained since the sign-in unlocked (`GangShop.setPlayerProgress`:
+    a seller's first standing counts none, each call that comes a frame or more
+    after the last begins from none) less those whose whole tile was on the
+    screen in the shop (`InventoryItem.updateGlow`). The silver shown is the
+    kits' part's: the server's with the unanswered buys and sales.
+  - The Lobby and Face buttons open the windows of `F-P12`: they are no event
+    here.
+- Nobody sees the replay's link (above). Its notice and calls are in the state.
 - Dead: the gold box and its button, `panel_message` and its announcement,
   `panel_ping_block`'s value, `setProfileCost`, `setupProfiles`,
   `selectProfile`, the daily strip's button, `notesTutorial`. The shop tab's
@@ -506,7 +538,29 @@ notification lists at the bottom right.
   form (social).
 - Art: `SrvTopMatchSelection`, `ColumnSearchProgress`.
 - The panel is not shown to a room's member: rooms decide (`hidesSearch`).
-  Whether any player still sees the columns was not established.
+- Players see one thing in it: "match found", on the way to the shooting range.
+  Nobody sees the clock and the columns, nor the text that the squad is not
+  ready. The server tells a wait only to a clan's team that waits for another
+  (`play.rs`, `queue_status`). A team waits after `49 21`, which the game sends
+  after `83 30`, the answer to `30`; and `30` has one sender (0x26FDD0, called
+  at 0x28C3E4), in `play_button_clicked`, which the movie never calls.
+- State, `lobby_menu/matchmaking/` (`F-P2`): `Matchmaking::apply(Event, Around)
+  -> Vec<Action>`; `Around` lends it the rooms, the squad, the account and the
+  clock.
+  - The search is none, a `Wait`, a blocked squad's text or a found match's.
+    `panel(around)` is what the middle of the bar shows, if anything;
+    `is_found()` and `is_on()` hold for a room's member too.
+  - `Action::Found` is for the shell: the message that is up closes unanswered,
+    a drag ends, a hidden interface shows, and the bar gets
+    `Event::MatchFound`.
+  - `held(row, around)` is why a row of the settings is grey, `None` for one that
+    can be pressed. PvE, training and the two boxes under the chosen row are
+    grey in the art and stay so.
+  - Player vs Bots is `Action::Rooms(Input::NewWithBots)`. PvP and the clan match
+    turn each other: `OpenTeam` and `CloseTeam` are for the window of the clan's
+    team, which tells back `Event::TeamLeft`.
+  - Whether the settings are open is here; what closes a transient window
+    (`transient-windows.md`) sends `Input::Dismiss`.
 - Dead: `leaveQuenue`, `averageTime`, `setPlace`; the ranked, tournament,
   charge, team, PvE and training boxes do nothing when pressed.
 
@@ -556,7 +610,7 @@ notification lists at the bottom right.
 | `player_info` | `MessagePlayerInfo` 142 | the results, the rankings, rooms | live; holds a kit panel and a skill window (items) |
 | `upgrade_item` | `MessageRerollItem` 592 | the item's menu | items |
 | `craft` | `MessageCraftItem` 687 | made directly, not as a message | items |
-| `quest_message` | `MessageQuestInfo` 40 | a mission's notification | not established: the popup's test compares a class with a number, History's asks for a type 3 |
+| `quest_message` | `MessageQuestInfo` 40 | nothing: a row passes a press on only with a `type` of 2 (`ButtonNotificationLog.onClicked`), and a mission has no `type` (0x28DEE0, 0x28E8C1) | dead |
 | `sync` | `SyncClip` 28 | made directly by `show_sync` | not a message |
 | `anno`, `no_faction`, `exit`, `char`, `noclose`, `message_unlock` | 54, 32, 118, 128, 94, 113 | nothing that runs | dead |
 
@@ -592,11 +646,33 @@ notification lists at the bottom right.
   `NotificationRendererSkinned`, `NotificationQuestRendererSkinned`,
   `NotificationInvitedRewardRenderer`, `NotificationMatchRenderer`,
   `FactionRankNotif`, `PlayerRankNotif`.
-- A notification is one of plain, mission, referral, match, reputation, level.
-  5 s on the screen, 15 s for missions, levels, reputation and referrals; a press anywhere else sends them away;
-  their clocks stop under the results. The replay prompt has its states
-  already: asking, being made (with a place in the line), ready, ended,
-  started.
+- State, `client-ui/src/native/lobby_menu/notifications/`:
+  `Notifications::apply(Event, now) -> Vec<Action>`. A line is a `Notice`: plain,
+  an item bought, mission, referral, match, reputation, level. History keeps
+  every line since the game was started, the newest last; the old list had no
+  limit either, and a match does not unload the lobby.
+- Popups stand the newest at the bottom, and come only while History is closed.
+  5 s on the screen, 15 s for missions, levels, reputation and referrals; a press
+  anywhere else sends them all away; no time runs under the results, and all have
+  their whole time again as those close. What does not fit into 1,020 units sends
+  the oldest away. Only the picture knows the height of a text, so it says so
+  (`Event::Crowded`).
+- A press on a match's line opens its report, on a reputation level's its dialog
+  (its popup goes then). On the others it does nothing.
+- The replay prompt (`replay::Prompt`): waited for (asked, or being made with a
+  place in the line), ready, ended, started. A poll a second: 30 without an
+  answer, or 3 minutes while it is made. Enter closes a prompt that is not ready.
+- The results (`F-P7`) keep the reports by their match, tell when they open and
+  close, and make a match's line of the report: `PastMatch::new` with
+  `results::totals::Totals`, whose costs came before it. The game tells the
+  costs with every inventory (0x270555), and only the one just before a report
+  is of a match.
+- The inventory tells what was bought (`Event::Bought`): the movie said so for an
+  item that is no stack, bought from its card, at the next whole inventory with
+  one more of its kind (`InventoryList.as` 1459). Whether Scaleform got that far
+  is not established: the dialog calls a function without parameters with one
+  (`MessageAsk.as` 404, `ItemCard.onItemBuyAccept`).
+- Our server sends no referral.
 - History finds and moves the rows' unnamed children by size
   (`historyWiden`, `historyRing`): a screen draws a row 100 units wider.
 - Dead: about 230 lines of `REPLAY_DEMO` (off), `clear`'s caller path,
@@ -618,10 +694,27 @@ notification lists at the bottom right.
   `comment_about_user`; `buy_ok_clicked` through the buy dialog.
 - Art: `SrvVictoryScreenReskin`, `VSScrollingList`, `VSPLayerListRenderer`,
   `SrvColumnsTip`, `InventoryItemHint`.
-- States: closed; waiting for the report; a report shown, live or from
-  History. The card slot: none allowed, open, buying, held, asked, done with
-  its item. Three modes rank all players in one list with their own score
-  (`PlayerList.ranked`, `held`, `ladder`).
+- State, `client-ui/src/native/lobby_menu/results/`:
+  `Results::apply(Event) -> Vec<Action>`, read by `Results::view`: closed,
+  waiting for the report, or a report shown. The one just over and one of
+  History are shown the same. Every report since the game was started is kept
+  by its match, with its costs and its card slot.
+- A report is read once and whole (`message::Report`). Its players are two
+  teams, or one ranking in three modes, each with its own score: points, the
+  time held, the ladder's kills (`listing::Listing`). A ranking is the server's
+  order, ten rows in the left column and the rest in the right one.
+- The card slot (`card::Slot`): shut (grey), open, buying, held, asked, done with
+  its item. One waits at a time, for neither an item nor a refusal says which
+  match it is for. A card used goes the way of every call that names an item of
+  the account (`UseCard`, then `CardCall` back).
+- A double press on a row asks nothing itself: it hands the player window whose
+  kits to ask (`Information`), which asks for one at a time. An answer for a
+  player of a report stays good, as the match is over: the movie kept it with the
+  report and did not ask again.
+- For the view: the reputation in the corner showed only when missions or the
+  gear gave some, for the movie looks at `match_rep` too, which nobody sends; the
+  table has it always. With two kits the bonuses' percents are added up: 3 and 3
+  show as 6. Both are the movie's, and whether to keep them is open.
 - Dead: premium pieces, `setDropUnlockPositions`, `setSpendMoney`, `setBonus`, Share and Save, the repair and
   ammunition rows, the rating score.
 
@@ -629,6 +722,34 @@ notification lists at the bottom right.
 
 - Shows: the factions' tabs, a faction's description with Join, the active
   faction's missions with time left, tasks and rewards.
+- State done: `missions/state.rs`, `apply(Event, &Factions, now) ->
+  Option<Action>`. The factions are the shared ones, told the message before.
+  - `page()` is what the window shows: `First` (none joined: the two `FIRST` to
+    choose from, no tab lit, no button), `Missions(faction)`, or `About(faction,
+    Button)`, a description over Back to the missions, Join or a grey Join.
+    `Page::faction()` is the tab lit.
+  - `rows(now)` are the missions, in the game's order, with rewards multiplied and
+    `left` as `23:59`. It writes nothing in the place of none.
+  - Inputs: `Open` (the window, by any way; gives `subsystem_activated`), `Look` (a
+    tab, or a button of the `FIRST`), `Turn` (the button between the missions and
+    what their faction is), `Join`.
+  - The page stays as it was left while a faction is joined. A telling of the
+    player's faction brings its tab back. After Join the description stays until
+    the missions come.
+- For the view: `TABS` with `Factions::progress` (percent, rank, `gained` of
+  `needed`) and `ranks` for a tab and its hint; a tab whose `refusal` is set is
+  grey and takes no press; the mark on a tab is `Factions::active()`. The list
+  starts at its top when another tab is lit. The shop's button, there with every
+  lit tab, sends nothing: the shell opens the shop at `Page::faction()`, its
+  filters reset (`LobbyMenu.showFactionInShop`).
+- A task has no progress. The game tells the lobby the goal alone; the wins
+  counted towards `win_x_games` come from the server (`quest_instance` + 8) and
+  only the HUD's list shows them.
+- Every mission gives silver and reputation with its own faction. Only these two
+  are multiplied, as in the game's notice (0x28E7A1); the movie's other kinds,
+  which no mission gives, went by the silver's.
+- Time: whole minutes of the movie's clock, one step for all missions, whenever
+  each was told (`QuestWindow.timerStep`).
 - From: `controls/QuestWindow.as` 781, `controls/QuestItemRenderer.as` 251,
   `controls/ReputationRenderer.as` 110, `controls/TaskRenderer.as` 49,
   `lobby_quest_fla/questContent_7.as` 110; the reputation numbers from
@@ -638,8 +759,7 @@ notification lists at the bottom right.
 - In: `add_quest`, `clear_quests`, `set_quest_active_faction`,
   `set_quest_reward_multiplier`, `setup_level_data`, `setup_player_progress`,
   `shop_list.fillSellers`.
-- Out: `change_quest_faction`, `quest_faction_selected`,
-  `subsystem_activated` (`Quests`).
+- Out: `change_quest_faction`, `subsystem_activated` (`Quests`).
 - Art: `SrvQuestWindowSkinned`, `SrvScrollingListQw`, `SrvQuestItemRenderer`,
   `SrvQuestFactionTab`, `SrvQuestItemInfo`, `LobbyMenu_FactionItemIcons`.
 - Its `y` setter also moves the squad list (`QuestWindow.as` 512): the layout
@@ -741,21 +861,40 @@ notification lists at the bottom right.
 
 ### 15. Shared data
 
-- Labels: `data/LocalizationData.as` 122 (host side `client-ui/src/ui/labels.rs`).
-- Item dictionary: `data/ItemDescriptor.as` 113, `data/PropertiesDescriptor.as`
-  71, `data/ItemData.as` 285, `item/ItemFactory.as` 656.
-- Icon sheets: `data/IconContainer.as` 101 with 16 sheets cut in
-  `LobbyMenu.parseSpriteSheets` (4688): `LobbyMenu_CamoIcons`,
-  `LobbyMenu_CamoIconsBig`, `LobbyMenu_AmmoIcons`, `LobbyMenu_DecalsIcons`,
-  `LobbyMenu_BundleIcons`, `LobbyMenu_VoucherIcons`, `LobbyMenu_WeaponIcons`,
-  `LobbyMenu_EquipmentIcons`, `LobbyMenu_ModifierIcons`,
-  `LobbyMenu_ProfileIcons`, `LobbyMenu_TopPanelIcons`,
-  `LobbyMenu_FactionIcons`, `LobbyMenu_FactionIconsBig`,
-  `LobbyMenu_FactionItemIcons`, `LobbyMenu_FilersIcons`,
-  `LobbyMenu_FilersOverIcons`.
-- The account as the parts read it: the static fields of
-  `controls/PlayerInfo.as` 319 (nickname, silver, level, clan state, squad,
-  pockets, vouchers).
+Written (`F-D1`) but for the labels, in `client-ui/src/native/lobby_menu/`.
+`shared.rs` holds it: `Shared::told(message)` changes it, says what is new as
+one `Change` and gives the message back for its own part. The parts get
+`&Shared` and only read.
+
+- Labels: `data/LocalizationData.as` 122 (host side `client-ui/src/ui/labels.rs`),
+  with `F-C2`.
+- Items, `catalogue.rs` (from `data/ItemDescriptor.as` 113,
+  `data/PropertiesDescriptor.as` 71, `data/ItemData.as` 285,
+  `item/ItemFactory.as` 656): `entry(dict)` is an item with a `Kind` that has
+  only that kind's members, `category()`, `group()`, `equipment_level()`,
+  `stacks()`, `step()` and `decal_places()`; `property(id)` a bonus's name with
+  `unit()` and `bonus(value)`, its text; `partners(dict)`, `goes_with(a, b)`,
+  `takes(slot, category)`; `icon(entry)` and `slot_icon(entry)`.
+- Icon sheets, `catalogue/icons.rs`: `Sheets::place(icon)` is the cell of an
+  `Icon`, `None` where the sheet has none, and `Scene::lay_cell` makes a picture of
+  it. The cell alone is copied. Twelve sheets of eleven bitmaps are drawn
+  from. `LobbyMenu.parseSpriteSheets` (4688) cuts five more that nothing
+  shows: `LobbyMenu_ProfileIcons`, `LobbyMenu_TopPanelIcons`,
+  `LobbyMenu_FactionIcons`, `LobbyMenu_FilersIcons`, `LobbyMenu_FilersOverIcons`.
+- The account, `account.rs`: name, server's silver, level and experience,
+  the gear's grade, the clan's standing and tag. Of the static fields of
+  `controls/PlayerInfo.as` 319 the squad stays with the squad's part, pockets
+  and vouchers with the kit's and the inventory's, the missions' multipliers
+  with the missions.
+- The factions, `factions.rs`: names, ranks, the player's standing, whose
+  missions are done; `progress(faction)` once all three calls came, in any
+  order.
+- An equipment level has one type, `ids::Grade`, as the server and the
+  dictionary count it (0 to 16 today). `Grade::equipment_level()` is the 1, 2
+  or 3 players see. A player's or a clan's level is `ids::Level`.
+- `samples.rs` draws every icon of the dictionary in rows, for
+  `client-ui/tests/lobby_data.rs`. The first part that draws an icon takes it
+  away.
 
 ## Controls
 
@@ -865,11 +1004,15 @@ What one typed control has to do, from what the parts rely on:
   `ids.rs`, `item.rs` and `wire.rs`, which they share. An `enable_element`
   comes by `shell::message::Message::element`; a `Screen` has no way to get
   one yet.
-- Of the parts only `rooms` has its state (`lobby-social.md`, SO1).
+- Shared by the parts (package `F-D1`): the items, the account and the
+  factions, "15. Shared data".
+- The states of parts without a picture: the top bar with the windows' tabs
+  (part 2), the search with the match settings (part 3), the notifications
+  (part 6), the results (part 7), the missions (part 8, `missions/state.rs`),
+  and those of the two other notes.
 
-Nothing typed exists for the frame itself: windows, Esc, the dialog queue,
-notifications, the replay prompt, results, missions, the ranking pages, the
-top bar's Play. `kit`, `settings`, `video`, `performance`, `languages` and
+Nothing typed exists for the rest of the frame: Esc, the dialog queue, the
+ranking pages. `kit`, `settings`, `video`, `performance`, `languages` and
 `choice` are other movies'.
 
 ## Tests that exist
@@ -894,9 +1037,10 @@ VersusBots, Friends, Notifications, ContextMenu...).
 
 Several of them call functions the game never does (`lock_paperdoll`,
 `show_chat`) or read members by name: a screen's test sends
-`set_sybsystem_enabled` and `show_match_making` instead of the first. No test covers
-notifications, missions, the ranking pages, the loading screen, the cards, the
-replay prompt or any dialog but exit.
+`set_sybsystem_enabled` and `show_match_making` instead of the first. None of
+them covers notifications, missions, the ranking pages, the loading screen, the
+cards, the replay prompt or any dialog but exit; the state of the first and the
+prompt has unit tests (`lobby_menu/notifications/tests.rs`).
 
 `client-ui/src/game/lobby.rs` has three tests of the calls out.
 
@@ -920,15 +1064,15 @@ panels and mounted only when all three sides are in: a movie has one program.
 | `F-C8` | tiles (`TileList`, the smooth one of the inventory) | 1,600 | 600 | `F-C4` |
 | `F-S1` | done: the closed set of messages for the whole movie, parsed; the router of `ranking_set_data`; calls out as a typed enum; queries | | | |
 | `F-S2` | shell: scale, layers, windows, Esc stack, transient windows, keys, hidden interface, sync, scene fade | 1,500 | 1,200 | `F-S1`, `F-C1`, `F-C3` |
-| `F-D1` | shared data: item dictionary, bonus names, icon sheets, the account | 1,600 | 900 | `F-S1` |
-| `F-P1` | top bar with notices | 2,850 | 1,400 | `F-S2`, `F-C5`, `F-C7`, `F-D1` |
-| `F-P2` | match settings and search panel | 1,200 | 600 | `F-P1` |
+| `F-D1` | done: shared data: item dictionary, bonus names, icon sheets, the account, the factions | | | `F-S1` |
+| `F-P1` | top bar with notices. State done, 2 above. Open: the picture | 2,850 | 1,400 | `F-S2`, `F-C5`, `F-C7`, `F-D1` |
+| `F-P2` | match settings and search panel. State done, 3 above. Open: the picture, of the panel the text alone | 1,200 | 600 | `F-P1` |
 | `F-P3` | bottom bar | 850 | 450 | `F-S2`, `F-C5` |
 | `F-P4` | dialogs: the queue, `apply`, OK, the game's yes/no, rename, change name, daily bonus | 1,750 | 1,200 | `F-S2`, `F-C3`, `F-C5`, `F-C6` |
 | `F-P5` | dialogs: buy, sell, move a stack; invitation, reputation, level | 1,100 | 1,000 | `F-P4`, `F-C8`, `F-D1` |
-| `F-P6` | notifications, History, the replay prompt | 2,800 | 1,300 | `F-P4`, `F-C4` |
-| `F-P7` | results | 2,850 | 1,500 | `F-S2`, `F-C4`, `F-C7`, `F-P5` (a card bought), `F-P10` |
-| `F-P8` | missions | 1,500 | 900 | `F-S2`, `F-C4`, `F-C5`, `F-D1` |
+| `F-P6` | notifications, History, the replay prompt. State done. Open: the popups, History's list and its buttons | 2,800 | 900 | `F-P4`, `F-C4` |
+| `F-P7` | results. State done. Open: the window, its lists, tips and the item's card | 2,850 | 900 | `F-S2`, `F-C4`, `F-C7`, `F-P5` (a card bought), `F-P10` |
+| `F-P8` | missions. State done. Open: the window, its tabs and its list | 1,500 | 900 | `F-S2`, `F-C4`, `F-C5`, `F-D1` |
 | `F-P9` | Players window | 700 | 600 | `F-S1`, `F-C4`, `F-C5`, `F-P10` |
 | `F-P10` | right-click menu, and the menu on a player (its entries are done: `lobby-social.md`, SO8) | 550 | 500 | `F-S2`, `F-C1` |
 | `F-P11` | loading screen | 450 | 350 | `F-S2` |
@@ -954,15 +1098,48 @@ How to compare each, and what can go wrong:
   `toggle_interface`, sizes 1280 x 720, 2560 x 1080, 3840 x 2160; keys R,
   Enter, Esc. Risk: one Esc press handled twice (the game's call and the key),
   or an old latch swallowing the first Esc after a match.
-- `F-D1`: read by the parts, no picture. Compare an icon of each sheet with the
-  panels' (`lobby_icons` has the places). Risk: memory: the panels cut icons
-  from the sheets and never copy them.
-- `F-P1`: region 0, 0, 1920, 150, then to 330 for the notices. Calls of the
-  second table with short and long names, level 99, 100 and 105, each Play
-  state. Risk: Play and the Rooms tab change every frame from another part; the
-  exit and settings buttons live in another layer while the lobby is active.
-- `F-P2`: the region under Play and the bar's middle. Risk: a clan match can be
-  chosen only with a clan and no squad, and unchoosing asks first.
+- `F-D1`: an icon of each sheet equals the panels' at 1920 x 1080, and an id
+  without a place draws nothing (`client-ui/tests/lobby_data.rs`). Owed: the
+  same at 1280 x 720, where icons are smoothed; every entry of the live
+  dictionary read by `Entry::read` (its categories, icons and values were
+  looked through once, on 2026-12-29, not by a test).
+- `F-P1`: state done, by unit tests alone, on the game's calls and the server's
+  rows with the rooms, the squad and the search beside it. Owed: the comparison,
+  once the bar is drawn, as `tests/lobby_top_bar.rs`, region 0, 0, 1920, 150,
+  then to 330 for the notices:
+  - The eight `set_sybsystem_enabled` false, then true; `set_account_name` short
+    and long, with a clan's tag; `fill_char_info` at level 99, 100 and 105 and at
+    the last one; `set_account_money`; `set_active_faction` 0 and 3 with
+    `setup_level_data`, `shop_list.fillSellers` and `setup_player_progress`;
+    `set_players_online`, `set_games_online`, `set_disk_query` 0 and 4.
+  - Play with each `set_play_button_state`, on and off; before the loadouts'
+    list, with the blocks 0, 8, 32 and all, its tip; as soldier and as leader; a
+    press and its 6 s; `S1;N` with a queue and `S1;R`, a press on each Leave.
+  - Each tab pressed, pressed again, and from one to the next; the emblem; the
+    four window keys and R; a room entered with the shop open; the Rooms tab in a
+    vote, in a match, in a queue and with members, its window hidden.
+  - `show_match_making(true)`, `set_mm_sync_state` with the shop open, and
+    `show_match_making(false)`.
+  - The notices one by one and all four, `show_video_tutorial_link(true)` for the
+    link; its cross. Exit, the knowledge base and the link, with No and Yes.
+  - Not in it: the two rows of the Differences.
+  Risk: the exit and settings buttons live in another layer while the lobby is
+  active.
+- `F-P2`: state done, by unit tests alone, in the order of 0x21D750 and
+  0x2252D0. Owed: the comparison, once it is drawn, as
+  `tests/lobby_match_settings.rs`, the region under Play and the bar's middle:
+  - `show_match_making(true)`, `set_mm_sync_state("..")` in no room and in one,
+    `show_match_making(false)`. The clock and the columns only if they are drawn.
+  - The arrow, twice; a press outside; Esc; each row's tip.
+  - `set_clan_window_state` 0, 1, 3 and 4, with a squad and without. The clan
+    match pressed, PvP pressed, No, PvP again, Yes; `show_clan_match_window`; a
+    squad joined while it is chosen.
+  - Player vs Bots lit, with a kit that cannot play, before a maintenance and
+    with a list of maps none of which is the bots';
+    `allow_match_making_settings(false)`.
+  - Not in it: the row of the Differences.
+  Risk: the window of the clan's team opens and closes with the choice, and is
+  drawn by its own package.
 - `F-P3`: the lowest 50 units, whole width. Tabs added until arrows appear,
   removed, switched by `next_tab`. Risk: the room's tab stands right after the general
   one whatever its id.
@@ -970,15 +1147,63 @@ How to compare each, and what can go wrong:
   over the results; a name checked, refused and accepted. Risk: a dialog that
   is closed by a match answers nothing, while Esc answers No; buttons grow with
   the language.
-- `F-P6`: region 1480, 540, 440, 490 for History; popups stack up from 1030 in
-  the 290 units left of 1880. One of each of the six kinds, then the
-  clock. Risk: the rows' art has unnamed children that the panel finds by size.
-- `F-P7`: region 360, 175, 1200, 730. The report of `mounted_movies` with
-  players, then each mode that ranks. Risk: the report object is changed by the
-  results and shared with History; `statistics_reputation` can be a list; the
-  card slot's five states across a reopened report.
-- `F-P8`: region 1228, 123, 580, 902. Risk: time left runs on a minute clock;
-  reputation arrives in three calls in any order.
+- `F-P6`: state done, by unit tests alone. Region 1480, 540, 440, 490 for History;
+  popups stack up from 1030 in the 290 units left of 1880. Risk: the rows' art has
+  unnamed children that the panel finds by size; a match's row shows the clock on
+  the wall, whose minute may turn between the two sides. Owed: the comparison,
+  once the rows are drawn, as `tests/lobby_notices.rs`:
+  - `add_notification`, `show_system_message` `quest_message` with the statuses 2
+    and 3, `add_important_message` 6, 2 and 8 with their dialogs closed; the clock
+    at 0.6, 5, 5.5, 15 and 15.5 s.
+  - Three lines, the cross of the middle one, a press elsewhere; fifteen
+    reputation levels at once.
+  - A line, then a match as the server tells it: `setup_inventory_data`,
+    `fill_victory_screen_spend_money_detailed`, `show_victory_screen`,
+    `fill_victory_screen`, a reputation level; 20 s under the results, a press on
+    them, closed, 5 and 15 s.
+  - History opened over popups that stand and go, a line of each kind, more than
+    fit and the wheel; a line while it is open; closed by its button, Esc, a press
+    outside; a press on a match's line and on a reputation level's.
+  - The replay's button and answers at 2,200,000,000: `none`, another match's,
+    `preparing` with 0, 2 and 1, `ready`, Download, Close; each refusal; 31 s
+    without an answer; 180 s of `preparing`; Enter while it waits.
+  - Not in it: the row of the Differences; an item bought (above).
+- `F-P7`: state done, by unit tests alone. Region 360, 175, 1200, 730. Risk: the
+  panels change the report they are given and share it with History. Owed: the
+  comparison, once the window is drawn, as `tests/lobby_results.rs`, with a small
+  dictionary that has the drop card (`shooting_range` has one without it):
+  - `setup_inventory_data` with two cards, its costs, `show_victory_screen`, a
+    second of the spinner, `show_victory_screen`, `fill_victory_screen` of a won
+    battery match: eight players a team, two kits, a bonus of the gear and of the
+    day, missions, all four titles, an item dropped. A lost one with no title, no
+    kit and nothing dropped. A Team Deathmatch at 0:0.
+  - Each mode that ranks (8, 19, 20) with 11 players.
+  - The tips of a row of the score, of the gear, the day, the costs and the chance;
+    the cards of both items.
+  - A row pressed, pressed twice, right-clicked, with the menu's entries.
+  - The slot: pressed, its item; pressed, a refusal; with no card, the dialog's no
+    and its yes, then the inventory with one card.
+  - Closed by its button, by Esc, by another tab; opened again from History, the
+    slot with its item.
+  - Not in it: the rows of the Differences.
+- `F-P8`: state done, by unit tests alone, in the game's order of calls. Owed: the
+  comparison, once the window is drawn, as `tests/lobby_missions.rs`, region 1228,
+  123, 580, 902:
+  - `shop_list.fillSellers`, `setup_level_data`, four `setup_player_progress` (a
+    first, a middle and the last rank, one with a refusal),
+    `set_quest_active_faction` 1, three missions with one and two tasks; the
+    window opened by its button.
+  - The clock over two minutes, not within a frame of either: the movie's timer
+    starts with its window. `set_quest_reward_multiplier` with the window open.
+  - The button to the faction and back, by the button and by the tab; each tab;
+    Join, the answer (`set_quest_active_faction`, `clear_quests`, `add_quest`);
+    closed and opened on another faction's description.
+  - Three missions (the server gives no more) with texts so long that the list
+    scrolls, the wheel and the bar, then another tab and back.
+  - `set_quest_active_faction` 0: both buttons of the first choice, closed and
+    opened, Join.
+  - Not in it: `quest_faction_selected` among the calls out, and the two rows of the
+    Differences.
 - `F-P9`: the middle; `ranking_set_players_total_count`, then pages as asked.
   Risk: matching pages to requests by order only. A screen should match by the
   row's place.

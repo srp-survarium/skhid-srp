@@ -4,12 +4,16 @@
 //!
 //! What several screens need is beside them: `controls` (a struct each,
 //! skinned by the movie's art), `focus`, `pointer`, `motion` (tweens and
-//! waits), `layout` (scales, anchors, margins), `words` and `game`.
+//! waits), `layout` (scales, anchors, margins), `words`, `game`, `glyphs`
+//! (what the markers and the HUD draw alike) and `chat` (what the HUD's and
+//! the lobby's have in common).
 #![forbid(unsafe_code)]
 
+mod chat;
 mod controls;
 mod focus;
 mod game;
+mod glyphs;
 pub(crate) mod hud;
 mod layout;
 pub(crate) mod lobby_menu;

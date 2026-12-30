@@ -1,10 +1,11 @@
 //! The match bar and the countdown beside the converted panels, through
-//! matches of all nine game types as the game tells them. The rows under
-//! the bar, with the countdown and the respawn line under them, are not
-//! written yet: their modes are compared above that.
+//! matches of all nine game types as the game tells them. The modes' rows
+//! under it, with the countdown and the respawn line under those, have their
+//! own test (`hud_rows.rs`).
 //!
 //! The scripts leave out what is another on purpose (the engine plan's
-//! Differences).
+//! Differences). The game makes a HUD for each match; one goes through
+//! several here.
 #![forbid(unsafe_code)]
 #[path = "support/compare.rs"]
 mod compare;
@@ -333,8 +334,7 @@ fn the_bar_and_the_countdown_are_the_movies() {
     );
 }
 
-/// Joined while they run. The countdown's clip under the row has a box of a
-/// black of hardly any alpha over half the bar.
+/// Joined while they run: the countdown under a row is `hud_rows.rs`'s.
 fn modes_with_a_row() -> Vec<Step> {
     let mut game = Game::open();
     for game_type in [5, 13, 19] {
@@ -355,16 +355,36 @@ fn modes_with_a_row() -> Vec<Step> {
 
 #[test]
 fn the_bar_over_a_row_is_the_movies() {
-    // Without the row, and the hunt's wave beside the time.
     compare_script(
-        |screen| {
-            vec![
-                part(screen, -400., 418., 0., 68.),
-                part(screen, 48., 352., 0., 68.),
-            ]
-        },
+        |screen| vec![part(screen, -400., 800., 0., 200.)],
         modes_with_a_row,
     );
+}
+
+/// Joined again with the score it was left at. The game told that one last
+/// and does not repeat it to the new HUD: until it changes the time is
+/// alone, and in Team Deathmatch aside of the middle.
+fn rejoined(game_type: u32) -> Vec<Step> {
+    let mut game = Game::open();
+    game.told.points = Some([87, 90]);
+    let mut now = at_the_start(Clock::Play(500), 0, 5);
+    now.points = [87, 90];
+    game.start(game_type, &[false], now);
+    game.time(499);
+    // One refresh: the movie centres Research's bar at the units' call, which
+    // follows the points'.
+    game.now.points = [86, 90];
+    let refresh = game.refresh();
+    game.steps.push(AtOnce(refresh));
+    game.wait();
+    game.steps
+}
+
+#[test]
+fn a_score_the_game_does_not_repeat_shows_when_the_movie_shows_it() {
+    let region = |screen| vec![part(screen, -400., 800., 0., 68.)];
+    compare_script(region, || rejoined(4));
+    compare_script(region, || rejoined(5));
 }
 
 fn kits(name: &str) -> Step {

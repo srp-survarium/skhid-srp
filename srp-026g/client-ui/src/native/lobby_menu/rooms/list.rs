@@ -1,9 +1,9 @@
 //! The rooms there are.
-use super::super::ids::AccountId;
+use super::super::ids::{AccountId, Grade};
 use super::super::ranking::Row;
 use super::super::wire::digits;
 use super::fields::read;
-use super::terms::{Cap, Fill, Grade, Kind, MapId, Phase, Seats, TeamSize};
+use super::terms::{Cap, Fill, Kind, MapId, Phase, Seats, TeamSize};
 use std::num::NonZeroU8;
 use ui_model::rooms::Key;
 use ui_model::{Fault, Reply};

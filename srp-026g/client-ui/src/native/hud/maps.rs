@@ -4,18 +4,21 @@
 mod crowd;
 mod ground;
 mod map;
+mod marks;
 mod player;
 
 use super::frame::{Align, Frame, Hang, Options, Slot};
 use super::ids::{Place, Team};
+use super::modes::{self, Mode, Modes};
 use super::read::{Row, exactly, flag, list, number, text, uint};
 use super::tab_list;
 use crate::Value;
 use crate::ui::{Clip, Scene, Symbol};
-use crowd::Crowd;
+use crowd::{Body, Crowd};
 use ground::{Atlas, Ground, Pixel, Sheet};
 use map::{Map, Stand};
-use player::{Dot, Dots, Icon};
+use marks::Sign;
+use player::{Dot, Dots, Icon, Look};
 use std::collections::BTreeMap;
 use ui_model::{Fault, Reply};
 
@@ -216,11 +219,37 @@ impl Seen {
         player.team == self.own.map_or(Some(Team::Second), |own| own.team)
     }
 
-    /// Everyone with a dot of their own.
-    fn dots(&self) -> impl Iterator<Item = (Place, Dot, Spot)> {
-        self.players.iter().filter_map(|player| {
-            Some((player.place, Dot::of(player, self.ally(player))?, player.at))
+    /// Everyone with a dot of their own, and as what. Nothing else says who
+    /// is on the maps.
+    fn dots(&self, modes: &Modes) -> impl Iterator<Item = (Place, Look, Spot)> {
+        let (mode, no_allies) = (modes.mode(), modes.forced().hides_allies());
+        self.players.iter().filter_map(move |player| {
+            let ally = self.ally(player);
+            // Until the own team is known anyone may be an ally.
+            if no_allies && (ally || self.own.is_none_or(|own| own.team.is_none())) {
+                return None;
+            }
+            let look = Look {
+                dot: Dot::of(player, ally)?,
+                sign: Sign::of(mode, player.place, ally),
+            };
+            Some((player.place, look, player.at))
         })
+    }
+
+    /// Whether the player whose view it is has an artefact.
+    fn own_carries(&self, mode: Option<&Mode>) -> bool {
+        match mode {
+            Some(Mode::ArtifactHunt(Some(hunt))) => hunt.viewer_carries(),
+            // The game says places alone, and the own one in its list.
+            Some(Mode::CatchTheArtifact {
+                field: Some(field), ..
+            }) => {
+                let own = self.players.iter().find(|player| player.own);
+                own.is_some_and(|own| field.carriers().has(own.place))
+            }
+            _ => false,
+        }
     }
 }
 
@@ -278,12 +307,18 @@ impl Maps {
         Ok(maps)
     }
 
-    pub fn handle(&mut self, scene: &Scene<'_>, frame: &mut Frame, message: Message) -> Reply<()> {
+    pub fn handle(
+        &mut self,
+        scene: &Scene<'_>,
+        frame: &mut Frame,
+        modes: &Modes,
+        message: Message,
+    ) -> Reply<()> {
         match message {
             Message::Corner(setting) => {
                 self.setting = setting;
                 self.hang(scene, frame)?;
-                self.show(scene)
+                self.show(scene, modes)
             }
             Message::Map(project) => {
                 let sheet = self.atlas.sheet(&project);
@@ -291,16 +326,21 @@ impl Maps {
                 self.tab.lay(scene, &sheet)?;
                 self.hang(scene, frame)?;
                 self.centre_tab(scene, &sheet)?;
-                self.show(scene)
+                self.show(scene, modes)
             }
             Message::Turns(turns) => self.corner.turn_with_player(scene, turns),
             Message::Own(own) => {
-                self.seen.own = Some(own);
+                let before = self.seen.own.replace(own);
+                // The next list comes after this. Who is an ally by now is
+                // not seen until then.
+                if modes.forced().hides_allies() && before.map(|own| own.team) != Some(own.team) {
+                    self.each(|map, art, seen| map.players(scene, art, seen, modes))?;
+                }
                 self.each(|map, _, _| map.own(scene, own))
             }
             Message::Players(players) => {
                 self.seen.players = players;
-                self.each(|map, art, seen| map.players(scene, art, seen))
+                self.each(|map, art, seen| map.players(scene, art, seen, modes))
             }
             Message::Objects(objects) => self.each(|map, art, _| map.objects(scene, art, &objects)),
             Message::Alt(held) => {
@@ -331,11 +371,12 @@ impl Maps {
         frame.reflow(scene)
     }
 
-    fn show(&mut self, scene: &Scene<'_>) -> Reply<()> {
+    fn show(&mut self, scene: &Scene<'_>, modes: &Modes) -> Reply<()> {
         let shown = self.setting != Corner::Hidden;
         self.tab.show(scene, true)?;
         self.corner.show(scene, shown)?;
-        self.corner.follow(scene, &self.art, &self.seen, shown)
+        self.corner
+            .follow(scene, &self.art, &self.seen, modes, shown)
     }
 
     /// The Tab map's ground, without the black around it, in the middle of
@@ -352,8 +393,13 @@ impl Maps {
     }
 
     /// Tab went down or up. The frame shows and hides the list with its map.
-    pub fn open(&mut self, scene: &Scene<'_>, open: bool) -> Reply<()> {
-        self.tab.follow(scene, &self.art, &self.seen, open)
+    pub fn open(&mut self, scene: &Scene<'_>, modes: &Modes, open: bool) -> Reply<()> {
+        self.tab.follow(scene, &self.art, &self.seen, modes, open)
+    }
+
+    /// The mode marks something else, or someone else.
+    pub fn mark(&mut self, scene: &Scene<'_>, modes: &Modes) -> Reply<()> {
+        self.each(|map, art, seen| map.mark(scene, art, seen, modes))
     }
 
     /// The match's players by their places.
@@ -381,10 +427,79 @@ impl Maps {
 
     /// The names stay: the game sends the next match's before anyone is on
     /// the maps.
-    pub fn new_match(&mut self, scene: &Scene<'_>) -> Reply<()> {
+    pub fn new_match(&mut self, scene: &Scene<'_>, modes: &Modes) -> Reply<()> {
         self.seen.own = None;
         self.seen.players.clear();
         self.each(|map, _, _| map.clear(scene))?;
-        self.open(scene, false)
+        self.open(scene, modes, false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::frame::Forced;
+    use super::marks::tests::{CATCH, carried, hunt, modes as told};
+    use super::*;
+    use std::time::Duration;
+
+    fn player(place: u32, team: Team, own: bool) -> Player {
+        Player {
+            place: Place::new(place).unwrap(),
+            team: Some(team),
+            at: Spot { x: 0., y: 0. },
+            turn: 0.,
+            own,
+            carrying: false,
+            squad: false,
+        }
+    }
+
+    #[test]
+    fn faction_wars_lists_enemies_alone_and_nobody_until_it_knows_them() {
+        let mut modes = Modes::new();
+        let mut seen = Seen {
+            players: vec![
+                player(1, Team::First, false),
+                player(5, Team::First, true),
+                player(11, Team::Second, false),
+            ],
+            ..Seen::default()
+        };
+        let places = |seen: &Seen, modes: &Modes| -> Vec<_> {
+            seen.dots(modes).map(|(place, ..)| place.get()).collect()
+        };
+        assert_eq!(places(&seen, &modes), [1, 11]);
+        let war = modes::Message::Force(Some(Forced::FactionWars));
+        modes.step(modes::Event::Told(war), Duration::ZERO).unwrap();
+        assert!(places(&seen, &modes).is_empty());
+        for (team, others) in [(Team::First, 11), (Team::Second, 1)] {
+            seen.own = Some(Own {
+                at: Spot { x: 0., y: 0. },
+                turn: 0.,
+                team: Some(team),
+            });
+            assert_eq!(places(&seen, &modes), [others]);
+        }
+    }
+
+    #[test]
+    fn the_own_arrow_is_ringed_while_its_player_has_an_artefact() {
+        let mut seen = Seen::default();
+        let carries = |seen: &Seen, modes: &Modes| seen.own_carries(modes.mode());
+        // The hunt says itself that it is the viewed player.
+        assert!(carries(&seen, &hunt(0., &carried(5., 1.))));
+        assert!(!carries(&seen, &hunt(0., &carried(5., 0.))));
+        // Catch the Artifact says places: here 11 has one.
+        let caught = told(19., "catch_battery_update", &CATCH);
+        assert!(!carries(&seen, &caught));
+        seen.players = vec![
+            player(11, Team::Second, false),
+            player(5, Team::First, true),
+        ];
+        assert!(!carries(&seen, &caught));
+        seen.players = vec![player(11, Team::Second, true)];
+        assert!(carries(&seen, &caught));
+        // They have no dot of their own to ring.
+        assert_eq!(seen.dots(&caught).count(), 0);
     }
 }

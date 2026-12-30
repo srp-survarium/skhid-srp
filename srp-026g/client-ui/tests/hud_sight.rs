@@ -8,10 +8,10 @@ mod compare;
 mod support;
 
 use compare::{
-    From::{Middle, Start},
+    From::Middle,
     Region,
     Step::{self, Advance, Call, Resize},
-    around, hud_area,
+    hud_area,
 };
 use skhid_ui::{Callbacks, Movie, Stage, Value, Viewport};
 
@@ -490,13 +490,14 @@ fn black(on: bool) -> Step {
     told("root.set_dead_black", on)
 }
 
-fn begin_match() -> [Step; 4] {
-    [
+/// One step: between its calls the movie shows what no player sees.
+fn begin_match() -> [Step; 1] {
+    [Step::AtOnce(vec![
         new_match(),
         Call("root.set_game_type", vec![4u32.into()]),
         told("root.show_game_info", true),
         Call("root.set_match_time", vec!["14:59".into()]),
-    ]
+    ])]
 }
 
 fn deaths() -> Vec<Step> {
@@ -543,15 +544,8 @@ fn deaths() -> Vec<Step> {
     steps
 }
 
-/// All but the match bar, which `hud_bar.rs` compares. The match here is
-/// told in part, and the movie hangs its bar by what comes with the rest.
-fn beside_the_bar(screen: (u32, u32)) -> Vec<Region> {
-    let bar = hud_area(screen, (Middle(-450.), 900.), (Start(0.), 160.));
-    around(screen, &[bar])
-}
-
 #[test]
 fn the_view_of_a_dead_player_closes_as_the_movies() {
-    let outcome = compared("deaths", beside_the_bar, deaths);
+    let outcome = compared("deaths", whole, deaths);
     assert!(outcome.drawn > 0 && outcome.planes > 0);
 }

@@ -11,10 +11,12 @@ use std::{cell::OnceCell, ops::Range};
 use swf::{Color, TextAlign};
 
 mod captions;
+mod columns;
 mod editing;
 mod fields;
 mod fonts;
 mod layout;
+mod lines;
 mod markup;
 mod paint;
 mod typed;

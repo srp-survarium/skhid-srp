@@ -30,20 +30,12 @@ macro_rules! unwritten {
 }
 
 unwritten! {
-    QuickSlots "HC5" in QuickSlots;
     TabList "HC7" in TabList;
     RowMenu "HC8" in TabList;
     Speakers "HC8" in Speakers;
     Chat "HC9" in Chat;
     Kits "HC11" in Kits;
-    Tasks "HC12" in Tasks TaskTexts;
     // The modes' (`Hud::draw_mode`).
-    // Under its row also the countdown and the respawn line.
-    ModeRows "HM3" in Rows;
-    // Freeze Tag's own, in the use prompt (`Prompt::mode`).
-    ModeLine "HM4" in Prompt;
-    Notices "HM4" in ModeNotice Announcement FreezeResult Black;
-    ModeMarks "HM5" in Map TabList;
     ModeTabList "HM6" in TabList;
     // Of the parts a mode's hold keeps, the chat holds its lines.
     HeldParts "HM7" in Chat;
@@ -56,11 +48,6 @@ impl Unwritten {
         told::note(self, &message);
         drop(message);
         Ok(())
-    }
-
-    /// Whether a missing part has this: it has nothing.
-    pub fn has<T>(self, _: T) -> bool {
-        false
     }
 
     /// A question the part would answer. No answer is made up for it.
@@ -93,17 +80,22 @@ pub(super) mod told {
 mod tests {
     use super::*;
 
-    /// Or both: the map is drawn, and the modes' marks on it are not.
+    /// Or both, while a mode's part of a drawn slot is still missing.
     #[test]
     fn every_slot_has_its_part_or_is_missing_here() {
         let written = [
             Slot::Effects,
             Slot::DeathView,
+            Slot::Black,
             Slot::Shades,
             Slot::Crosshair,
             Slot::Status,
             Slot::MatchBar,
+            Slot::Rows,
             Slot::Countdown,
+            Slot::ModeNotice,
+            Slot::Announcement,
+            Slot::FreezeResult,
             Slot::Map,
             Slot::Player,
             Slot::HitMarks,
@@ -111,6 +103,9 @@ mod tests {
             Slot::Prompt,
             Slot::Warning,
             Slot::Readout,
+            Slot::QuickSlots,
+            Slot::Tasks,
+            Slot::TaskTexts,
         ];
         for slot in Slot::ALL {
             let missing = Unwritten::ALL

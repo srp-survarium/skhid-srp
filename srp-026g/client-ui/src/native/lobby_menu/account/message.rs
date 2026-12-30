@@ -1,6 +1,6 @@
 //! Calls that change the account.
-use super::super::ids::{Level, Silver};
-use super::super::wire::{Fields, nonzero, one, text, uint};
+use super::super::ids::{Grade, Level, Silver};
+use super::super::wire::{Fields, nonzero, one, text};
 use crate::Value;
 use std::num::NonZeroU32;
 use ui_model::{Fault, Reply};
@@ -15,6 +15,19 @@ pub(crate) struct Character {
     pub next_level: Option<NonZeroU32>,
 }
 
+impl Character {
+    /// What the experience is counted to. At the last level that is itself.
+    pub fn goal(self) -> u32 {
+        self.next_level.map_or(self.experience, NonZeroU32::get)
+    }
+
+    /// How full the ring around the level is.
+    pub fn percent(self) -> u32 {
+        let share = u64::from(self.experience) * 100;
+        share.checked_div(self.goal().into()).unwrap_or(0) as u32
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) enum Message {
     /// Also a sign-in: Rooms and "Hide owned" ask for the account's own.
@@ -22,8 +35,8 @@ pub(crate) enum Message {
     /// The server's silver, without what is bought and not answered yet.
     Silver(Silver),
     Character(Character),
-    /// The level of the gear worn, as a room's highest level is checked.
-    GearLevel(Level),
+    /// The grade of the gear worn, as a room's highest one is checked.
+    Gear(Grade),
 }
 
 impl Message {
@@ -44,7 +57,7 @@ impl Message {
                     next_level: info.read("experience_next_level", nonzero)?,
                 }))
             }
-            "set_equipment_level" => Ok(Self::GearLevel(Level(uint(one(args)?)?))),
+            "set_equipment_level" => Grade::read(one(args)?).map(Self::Gear),
             _ => Err(Fault::UnknownMethod),
         }
     }
@@ -69,11 +82,13 @@ mod tests {
         };
         assert_eq!(character.level, Level(99));
         assert_eq!(character.next_level, NonZeroU32::new(2000));
+        assert_eq!(character.percent(), 75);
         let last = with(&info, "experience_next_level", Some(0u32.into()));
         let Ok(Message::Character(character)) = parse(&last) else {
             panic!()
         };
-        assert_eq!(character.next_level, None);
+        assert_eq!((character.next_level, character.goal()), (None, 1500));
+        assert_eq!(character.percent(), 100);
         needs_every_member(&info, parse);
     }
 

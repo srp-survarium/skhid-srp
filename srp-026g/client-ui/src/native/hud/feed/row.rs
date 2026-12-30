@@ -2,7 +2,7 @@
 //! how, and the victim's name, from left to right.
 #![forbid(unsafe_code)]
 use super::{Battery, Death, Message, Name, Side, Whose, sponge};
-use crate::ui::{Clip, Item, Label, Scene, Stamp, Symbol};
+use crate::ui::{Clip, Cutout, Grain, Item, Label, Scene, Symbol};
 use std::collections::BTreeMap;
 use ui_model::{Fault, Reply};
 
@@ -88,7 +88,7 @@ pub(super) struct Art {
     row: Symbol,
     /// The weapons past the art's own icons, by their number.
     weapons: BTreeMap<u32, Symbol>,
-    sponge: Stamp,
+    sponge: Cutout,
     wall: Symbol,
     ricochet: Symbol,
     pain: Symbol,
@@ -110,7 +110,7 @@ impl Art {
         Ok(Self {
             row: scene.symbol("SrvCombatLogRenderer")?,
             weapons,
-            sponge: scene.stamp(&sponge::pixels())?,
+            sponge: scene.paint(&sponge::pixels())?,
             wall: scene.symbol("CombatLogWallIcon")?,
             ricochet: scene.symbol("CombatLogRicochetIcon")?,
             pain: scene.symbol("CombatLogPainIcon")?,
@@ -154,7 +154,7 @@ impl Art {
         scene.stop_at(icons, number as usize)?;
         let Some(&picture) = self.weapons.get(&number) else {
             if number == Self::SPONGE {
-                let sponge = scene.lay_stamp(icons, &self.sponge, "sponge")?;
+                let sponge = scene.lay(icons, &self.sponge, Grain::Hard, "sponge")?;
                 scene.place_y(sponge, 2.)?;
             }
             line.put(scene, icons)?;

@@ -32,6 +32,14 @@ impl Scene<'_> {
         Point { x, y }
     }
 
+    /// A place in one node seen from another. It goes by way of the window,
+    /// and is as rounded as the scale of what lies between.
+    pub fn point_in(&self, node: impl Into<Item>, at: Point, space: impl Into<Item>) -> Point {
+        let (x, y) = project(self.0.world(node.into().0), at.x, at.y);
+        let (x, y) = self.0.local_point(space.into().0, x, y);
+        Point { x, y }
+    }
+
     /// What a node covers in its parent, hidden parts included.
     pub fn size(&self, node: impl Into<Item>) -> (f64, f64) {
         let id = node.into().0;

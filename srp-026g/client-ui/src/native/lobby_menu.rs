@@ -1,5 +1,7 @@
-//! The lobby. This is the whole of what passes between it and the game. Of
-//! its parts only `rooms` and `skills` have their state, without a picture.
+//! The lobby. Written are the whole of what passes between it and the game
+//! and the data its parts share. A part that has its state, without a
+//! picture, has it in `<part>/state.rs`. No part has a picture yet, and
+//! players see the converted panels until all have.
 //!
 //! - `message.rs` takes a call in to the part it is for, whose own
 //!   `<part>/message.rs` reads it.
@@ -8,6 +10,8 @@
 //! - `question.rs` is what the game waits an answer to.
 //! - `action.rs` is what the lobby asks of the game, of which each part has
 //!   its own in `<part>/action.rs`.
+//! - `shared.rs` is what every part reads: the items (`catalogue`), the
+//!   account and the factions.
 //!
 //! Past these files nothing is a `Value` or a name.
 #![forbid(unsafe_code)]
@@ -22,6 +26,8 @@ mod item;
 mod message;
 mod question;
 mod ranking;
+mod samples;
+mod shared;
 mod wire;
 
 mod account;
@@ -53,12 +59,16 @@ mod top_bar;
 mod workshop;
 
 use crate::Value;
-use ui_model::Reply;
+use crate::ui::{Scene, Screen};
+use message::Message;
+use samples::Samples;
+use shared::Shared;
+use ui_model::{Fault, Reply};
 
 /// A call of the game, as `Screen::call` gets it.
 #[derive(Clone, PartialEq, Debug)]
 enum Call {
-    Tell(message::Message),
+    Tell(Message),
     /// Its answer goes back with the call.
     Ask(question::Question),
 }
@@ -67,7 +77,48 @@ impl Call {
     fn parse(path: &str, args: &[Value]) -> Reply<Self> {
         match question::Question::parse(path, args) {
             Some(question) => question.map(Self::Ask),
-            None => message::Message::parse(path, args).map(Self::Tell),
+            None => Message::parse(path, args).map(Self::Tell),
         }
+    }
+}
+
+struct Lobby {
+    shared: Shared,
+    samples: Samples,
+}
+
+pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
+    Ok(Box::new(Lobby {
+        shared: Shared::default(),
+        samples: Samples::new(scene)?,
+    }))
+}
+
+impl Screen for Lobby {
+    fn call(&mut self, scene: &Scene<'_>, path: &str, args: &[Value]) -> Reply<Value> {
+        let Call::Tell(message) = Call::parse(path, args)? else {
+            // No part is there to answer.
+            return Err(Fault::Target);
+        };
+        let (change, message) = self.shared.told(message);
+        if let Some(Message::Shop(shop::message::Message::Bundles(bundles))) = message {
+            self.samples.bundles = bundles;
+        } else if change.is_none() {
+            return Ok(Value::Undefined);
+        }
+        self.samples.show(scene, &self.shared)?;
+        Ok(Value::Undefined)
+    }
+
+    fn resize(&mut self, scene: &Scene<'_>) -> Reply<()> {
+        self.samples.show(scene, &self.shared)
+    }
+
+    fn frame(&mut self, _: &Scene<'_>) -> Reply<()> {
+        Ok(())
+    }
+
+    fn tick(&mut self, _: &Scene<'_>) -> Reply<()> {
+        Ok(())
     }
 }

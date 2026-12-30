@@ -20,6 +20,12 @@ impl Letters {
         self
     }
 
+    /// Each line in the middle of the longest.
+    pub fn centred(mut self) -> Self {
+        self.style.align = TextAlign::Center;
+        self
+    }
+
     /// So much room between two lines.
     pub fn spaced(mut self, leading: f64) -> Self {
         self.style.leading = leading;
@@ -59,6 +65,16 @@ impl View {
             field.selectable = false;
             field.horizontal = Alignment::Left;
             field.layout.take();
+        })
+    }
+
+    /// Changes the letters of a field and leaves it its box.
+    pub(in crate::ui) fn write_in(&self, id: Id, letters: &Letters) -> Reply<()> {
+        self.edit_field(id, |field| {
+            field.style = letters.style.clone();
+            field.embed = letters.embed;
+            let text = field.content.text.clone();
+            field.set_content(Content::plain(text, &letters.style));
         })
     }
 }

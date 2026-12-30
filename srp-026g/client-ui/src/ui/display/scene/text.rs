@@ -55,6 +55,12 @@ impl Scene<'_> {
         self.0.text_extent(label.0.0).ok_or(Fault::Target)
     }
 
+    /// From the top of the first line's letters down to the line they stand
+    /// on.
+    pub fn ascent(&self, label: Label) -> Reply<f64> {
+        self.0.ascent(label.0.0)
+    }
+
     /// The lines shown.
     pub fn lines(&self, label: Label) -> Reply<Lines> {
         self.0.text_lines(label.0.0).ok_or(Fault::Target)

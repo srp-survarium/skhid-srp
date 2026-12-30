@@ -505,6 +505,14 @@ impl Stage {
         self.dispatch(Request::Invoke(ControlPath::parse(method)?, &args))
     }
 
+    /// Hides the converted panels and shows some of their icons instead, each
+    /// at a place in the lobby's units, for a test to compare a screen with.
+    #[doc(hidden)]
+    pub fn show_icons(&mut self, icons: &[(crate::PanelIcon, [f64; 2])]) -> Result<()> {
+        self.view.begin();
+        Ok(self.view.show_icons(icons)?)
+    }
+
     /// A node of a native screen by its names from the root, as drawn.
     pub fn node(&self, path: &str) -> Option<crate::NodeView> {
         self.view.node_view(path)

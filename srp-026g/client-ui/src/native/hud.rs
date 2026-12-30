@@ -2,13 +2,15 @@
 //!
 //! Written so far: the game's calls into it (`message.rs` and each part's
 //! own), the frame the parts are built into (`frame.rs`), the state of the
-//! match's mode (`modes.rs`), the match bar (`modes/bar.rs`), the corner
+//! match's mode (`modes.rs`), the match bar with the modes' rows under it
+//! (`modes/bar.rs`), the modes' notices and the black between rounds
+//! (`modes/notices.rs`), the corner
 //! shades, the fps line, the two maps, the player's body, stamina and hits,
-//! the ammunition, the crosshair with its marker and a held key's charge,
-//! the effects over the scene with the death view, the kill feed, the use
-//! prompt, the warning and the performance readout. The rest is listed in
-//! `unwritten.rs`, and players see the converted panels until that list is
-//! empty.
+//! the ammunition, the quick slots, the crosshair with its marker and a held
+//! key's charge, the effects over the scene with the death view, the kill
+//! feed, the use prompt, the warning, the performance readout and the tasks.
+//! The rest is listed in `unwritten.rs`, and players see the converted
+//! panels until that list is empty.
 #![forbid(unsafe_code)]
 #![allow(
     dead_code,
@@ -51,13 +53,15 @@ use feed::Feed;
 use frame::{Frame, Interface, Look};
 use maps::Maps;
 use message::Message;
-use modes::{Effect, Event, Modes, Part, bar::MatchBar, forced::Faction};
+use modes::{Effect, Event, Modes, Part, bar::MatchBar, forced::Faction, notices::Notices};
 use player::Player;
 use prompt::Prompt;
+use quick_slots::QuickSlots;
 use readout::Readout;
 use request::Request;
 use shades::Shades;
 use status::Status;
+use tasks::Tasks;
 use ui_model::{Fault, Reply};
 use unwritten::Unwritten;
 use warning::Warning;
@@ -77,6 +81,7 @@ pub(crate) struct Hud {
     /// The match's mode. Several parts draw from it.
     modes: Modes,
     bar: MatchBar,
+    notices: Notices,
     maps: Maps,
     player: Player,
     ammunition: weapon::Panel,
@@ -84,6 +89,8 @@ pub(crate) struct Hud {
     prompt: Prompt,
     warning: Warning,
     readout: Readout,
+    quick_slots: QuickSlots,
+    tasks: Tasks,
 }
 
 pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
@@ -97,13 +104,16 @@ pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
         effects: Effects::new(scene, &frame)?,
         modes: Modes::new(),
         bar: MatchBar::new(scene, &frame)?,
+        notices: Notices::new(scene, &frame)?,
         maps: Maps::new(scene, &mut frame, tab.map)?,
         ammunition: weapon::Panel::new(scene, player.block())?,
         feed: Feed::new(scene, &mut frame)?,
         prompt: Prompt::new(scene, &frame)?,
         warning: Warning::new(scene, &frame)?,
         readout: Readout::new(scene, &frame)?,
+        tasks: Tasks::new(scene, &frame)?,
         player,
+        quick_slots: QuickSlots::new(scene, &frame)?,
         frame,
     };
     // The slots were empty when the frame hung them.
@@ -157,17 +167,22 @@ impl Hud {
             }
             Part::Bar => self.bar.draw(scene, &mut self.frame, modes),
             Part::Times => {
-                self.bar.tell(scene, &self.frame, modes)?;
+                self.bar.tell(scene, &mut self.frame, modes)?;
                 self.effects.respawn(scene, &modes.times().respawn)
             }
-            Part::Row => Unwritten::ModeRows.take(modes.mode()),
-            Part::Marks => Unwritten::ModeMarks.take((modes.mode(), modes.forced())),
+            Part::Row => self.bar.draw_row(scene, &self.frame, modes),
+            Part::Marks => self.maps.mark(scene, modes),
             Part::TabList => Unwritten::ModeTabList.take((modes.mode(), modes.forced())),
-            Part::Prompt => Unwritten::ModeLine.take(modes.mode()),
-            Part::Black => Unwritten::Notices.take(modes.black(scene.moment())),
-            Part::Notice => Unwritten::Notices.take(modes.notice()),
-            Part::Said => Unwritten::Notices.take(modes.said()),
-            Part::FreezeMessage => Unwritten::Notices.take(modes.mode()),
+            Part::Prompt => {
+                let line = modes::notices::line(self.frame.texts(), modes);
+                self.prompt.mode(scene, &self.frame, line)
+            }
+            Part::Black => self.notices.darken(scene, modes),
+            Part::Notice => self
+                .notices
+                .explain(scene, &mut self.frame, modes, &self.bar),
+            Part::Said => self.notices.say(scene, &mut self.frame, modes),
+            Part::FreezeMessage => self.notices.say_freeze(scene, &mut self.frame, modes),
         }
     }
 
@@ -198,26 +213,29 @@ impl Hud {
             Message::Crosshair(crosshair::Message::Charge(charge)) => {
                 // A charge is on the cell of what the key will use, or round
                 // the crosshair when the quick slots do not have that cell.
-                let charge = charge.placed(|cell| Unwritten::QuickSlots.has(cell));
-                Unwritten::QuickSlots.take(charge)?;
+                let charge = charge.placed(|cell| self.quick_slots.has(cell));
+                self.quick_slots.charge(scene, charge)?;
                 self.crosshair
                     .handle(scene, crosshair::Message::Charge(charge))?;
             }
             Message::Crosshair(message) => self.crosshair.handle(scene, message)?,
             Message::Effects(message) => self.effects.handle(scene, message)?,
-            Message::QuickSlots(message) => Unwritten::QuickSlots.take(message)?,
+            Message::QuickSlots(message) => {
+                self.quick_slots.handle(scene, &self.frame, message)?;
+            }
             Message::Maps(message) => {
                 if let maps::Message::Own(own) = message {
                     // The marks of hits turn with the player.
                     self.player.turn(scene, own.turn)?;
                 }
-                self.maps.handle(scene, &mut self.frame, message)?;
+                self.maps
+                    .handle(scene, &mut self.frame, &self.modes, message)?;
             }
             Message::TabList(message) => {
                 match &message {
                     tab_list::Message::Show(shown) => {
                         self.look(scene, Look::List(*shown))?;
-                        self.maps.open(scene, *shown)?;
+                        self.maps.open(scene, &self.modes, *shown)?;
                         Unwritten::RowMenu.take(*shown)?;
                     }
                     // Both maps name their players by these.
@@ -256,7 +274,15 @@ impl Hud {
             Message::Prompt(message) => self.prompt.handle(scene, &self.frame, message)?,
             Message::Warning(message) => self.warning.handle(scene, &self.frame, &message)?,
             Message::Readout(message) => self.readout.handle(scene, &self.frame, message)?,
-            Message::Tasks(message) => Unwritten::Tasks.take(message)?,
+            Message::Tasks(message) => {
+                self.tasks.handle(scene, &message)?;
+                if matches!(message, tasks::Message::Tasks(_)) {
+                    // The feed hangs under them from then on, also under none.
+                    let below = self.tasks.below(scene, &self.frame)?;
+                    Feed::hang(scene, &mut self.frame, below)?;
+                    self.frame.reflow(scene)?;
+                }
+            }
             Message::Modes(message) => self.step(scene, Event::Told(message))?,
         }
         Ok(Value::Undefined)
@@ -271,8 +297,9 @@ impl Hud {
                 self.frame.install(texts);
                 self.step(scene, Event::Texts)?;
                 // What is on the screen is written again.
-                self.prompt.draw(scene, &self.frame)?;
+                self.draw_mode(scene, Part::Prompt)?;
                 self.draw_mode(scene, Part::Times)?;
+                self.draw_mode(scene, Part::Notice)?;
             }
             frame::Message::Key { hidden } => self.change(scene, interface.key(hidden))?,
             frame::Message::AskHidden => return Ok(interface.hidden().into()),
@@ -297,12 +324,13 @@ impl Hud {
         self.player.new_match(scene)?;
         self.ammunition.new_match(scene)?;
         self.change(scene, self.frame.interface().new_match())?;
-        self.maps.new_match(scene)?;
+        self.maps.new_match(scene, &self.modes)?;
         self.crosshair.new_match(scene)?;
         self.effects.new_match(scene)?;
         self.feed.new_match(scene)?;
         self.prompt.new_match(scene, &self.frame)?;
         self.warning.new_match(scene)?;
+        self.quick_slots.new_match(scene)?;
         self.step(scene, Event::Reset)
     }
 }
@@ -320,12 +348,17 @@ impl Screen for Hud {
         self.frame.resize(scene)?;
         self.shades.resize(scene, &self.frame)?;
         self.effects.resize(scene)?;
+        self.notices.resize(scene)?;
         self.draw_mode(scene, Part::Bar)
     }
 
     fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
         self.step(scene, Event::Frame)?;
+        self.bar.frame(scene, &self.frame, &self.modes)?;
+        self.notices
+            .frame(scene, &mut self.frame, &self.modes, &self.bar)?;
         self.ammunition.frame(scene)?;
+        self.quick_slots.frame(scene)?;
         self.crosshair.frame(scene)?;
         self.effects.frame(scene)?;
         self.feed.frame(scene)?;

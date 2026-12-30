@@ -3,8 +3,8 @@
 use super::*;
 pub use display::scene::NodeView;
 pub(crate) use display::scene::{
-    Area, Canvas, Clip, Glow, Item, Label, Moment, Pen, Point, Scene, Section, Stamp, Stop, Symbol,
-    Then, Tint, TweenStart,
+    Area, Canvas, Clip, Cutout, Glow, Grain, Item, Label, Moment, Pen, Point, Scene, Section,
+    Shadow, Shadows, Sheet, SheetCell, Stop, Symbol, Then, Tint, TweenStart,
 };
 pub(crate) use input::{Act, Input, Stroke, Touch};
 pub(crate) use text::{Edited, Face, Height, Letters, Lines, Selection};
@@ -126,7 +126,7 @@ pub(super) fn program(movie: Movie) -> Program {
         Movie::PlayerIcons => Program::Screen(crate::native::player_icons::open),
         Movie::Cursor => Panels(ui_panels::CURSOR),
         Movie::Hud => Program::InWork(ui_panels::HUD, crate::native::hud::open),
-        Movie::LobbyMenu => Panels(ui_panels::LOBBY_MENU),
+        Movie::LobbyMenu => Program::InWork(ui_panels::LOBBY_MENU, crate::native::lobby_menu::open),
         Movie::LoginMenu => Program::Screen(crate::native::login_menu::open),
         Movie::MainMenu => Panels(ui_panels::MAIN_MENU),
         Movie::ReplayPlayer => Panels(ui_panels::REPLAY_PLAYER),

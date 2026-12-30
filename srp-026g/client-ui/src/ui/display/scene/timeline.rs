@@ -80,6 +80,14 @@ impl Section {
         assert!(first <= last);
         Self { first, last }
     }
+
+    pub fn first(self) -> usize {
+        self.first
+    }
+
+    pub fn last(self) -> usize {
+        self.last
+    }
 }
 
 /// What a clip does when it arrives at the last frame of its section, as

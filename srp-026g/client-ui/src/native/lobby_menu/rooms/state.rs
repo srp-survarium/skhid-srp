@@ -1,8 +1,10 @@
 //! The rooms' window without its picture: one state, changed by the
 //! server's answers, the lobby around it, its clock and what the player
 //! does, and what it asks for then.
+use super::super::ids::Grade;
 use super::action::{Action as Call, Ask};
-use super::event::{Action, Event, Loadouts, Lobby, Scroll, Squad};
+use super::barred::Loadouts;
+use super::event::{Action, Event, Lobby, Scroll, Squad};
 use super::form::{Digits, Form, LastRoom, Settings};
 use super::list::{self, Listing, Step};
 use super::members::Members;
@@ -10,7 +12,7 @@ use super::message::Answer;
 use super::own::{Queue, Room, Standing};
 use super::pool::{Loaded, Loading, Page as PoolPage, Pool};
 use super::refusal::{Refusal, Told, Word};
-use super::terms::{Cap, Grade, Phase};
+use super::terms::{Cap, Phase};
 use std::time::Duration;
 use ui_model::rooms::{
     self as request, Command, Creation, Key, Need, Page, Poll, Report, Requests,
@@ -472,8 +474,8 @@ impl Rooms {
 
     fn open_chat(&mut self, now: Duration, out: &mut Vec<Action>) {
         self.chat = self.room().map(|room| room.key);
-        if self.chat.is_some() {
-            out.push(Action::ChatOpened);
+        if let Some(room) = self.chat {
+            out.push(Action::ChatOpened(room));
             self.ask(Ask::CHAT, now, out);
         }
     }

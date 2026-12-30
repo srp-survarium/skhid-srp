@@ -16,7 +16,7 @@ pub(super) use texts::Texts;
 use super::read::{Row, bit, exactly, flag, list, text, uint};
 use crate::Value;
 pub(super) use crate::native::layout::Align;
-use crate::ui::{Item, Scene};
+use crate::ui::{Area, Item, Scene};
 use ui_model::{Fault, Reply};
 
 /// Which hits the crosshair marks.
@@ -41,7 +41,8 @@ pub(super) struct Options {
 /// The calls about the whole interface.
 #[derive(Clone, PartialEq, Debug)]
 pub(super) enum Message {
-    /// A match starts. The HUD lives on from match to match.
+    /// A match starts, each in a HUD of its own. A late join tells it again
+    /// once the match's world came.
     NewMatch,
     Texts(Texts),
     /// The key that hides the interface.
@@ -182,6 +183,11 @@ impl Frame {
     /// rounded as the scale the interface is drawn at.
     pub fn middle(&self, scene: &Scene<'_>) -> f64 {
         scene.window_centre(self.units).x
+    }
+
+    /// A node's box on the screen in HUD units, hidden or not.
+    pub fn area(&self, scene: &Scene<'_>, node: impl Into<Item>) -> Area {
+        scene.area_in(node, self.units)
     }
 
     pub fn interface(&self) -> Interface {

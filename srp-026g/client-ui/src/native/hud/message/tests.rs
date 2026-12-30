@@ -108,13 +108,14 @@ fn kit() -> Value {
     ])
 }
 
+/// A match's, 0x2095BE, with the channels of 0xA74A78.
 fn tab() -> Value {
     row(&[
-        ("id", n(1.)),
+        ("id", n(4.)),
         ("name", s("Team")),
         ("icon", n(0.)),
         ("channel_to_send", n(6.)),
-        ("channels", numbers(&[0., 6., 8.]).into()),
+        ("channels", numbers(&[6., 5., 8., 2.]).into()),
         ("closable", b(false)),
         ("save_history", b(true)),
     ])
@@ -418,6 +419,8 @@ fn a_number_outside_a_closed_set_is_refused() {
     }
     for (name, row, field, value) in [
         ("fill_slot", quick_item(), "slot_id", n(7.)),
+        ("fill_slot", quick_item(), "enabled", b(false)),
+        ("fill_slot", quick_item(), "count", n(0.)),
         ("add_log_message", death(), "action_id", n(6.)),
         ("add_log_message", death(), "who_team", n(3.)),
         ("add_tab", tab(), "channel_to_send", n(11.)),
@@ -477,13 +480,13 @@ fn an_empty_text_or_a_zero_that_means_none_is_none() {
         parse("srp_voice_talking", &[]),
         Message::Speakers(speakers::Message(vec![]))
     );
-    let Message::QuickSlots(quick_slots::Message::Fill(_, emptied)) = parse(
-        "fill_slot",
-        &[with(&quick_item(), "enabled", Some(b(false)))],
-    ) else {
+    let used_up = with(&quick_item(), "enabled", Some(b(false)));
+    let used_up = with(&used_up, "count", Some(n(0.)));
+    let Message::QuickSlots(quick_slots::Message::Fill(_, item)) = parse("fill_slot", &[used_up])
+    else {
         panic!("not a cell")
     };
-    assert_eq!(emptied, None);
+    assert_eq!((item.kind, item.count), (quick_slots::Kind::Stack, 0));
     let Message::TabList(tab_list::Message::Players(players)) = parse(
         "list_set_players",
         &[vec![with(&list_player(), "squad_id", Some(n(0.)))].into()],

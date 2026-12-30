@@ -34,7 +34,7 @@ every 40 ms. Types are the sender's own: UInt, Int, Number, Bool, String.
 
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
-| `root.reset` | none | `initialize_match`, 0x234AE8. Patch 62 wraps this call | Every part back to a match's start. The movie lives on from match to match |
+| `root.reset` | none | `initialize_match`, 0x234AE8. Patch 62 wraps this call | Every part back to a match's start. The movie is new then: `game_world::load` asks for one each match (0x1F8F0E), its cook makes one anew for each question (0x1ED880, reuse 0), and `initialize_resources` puts it in (0x233F40, from 0x1F8970). A late join's install tells the reset again to the same one. Read in the code, not watched in a run |
 | `root.set_localization_data` | Object, key to String: the dictionary `hud_strings` | 0x2346E0, once when the hud's resources are ready; again after a key is rebound (patch 212) | All texts by key. A shown offer and the countdown are written again |
 | `root.itemDescriptor.setItemsDictionary` | Array of item rows | `fill_items_dictionary_impl`, 0x286410, from `initialize_match` | The kit panel's items. Used of a row: `dictId`, `name`, `category`, `icon_row`, `icon_column`, `is_stack`, `additional_slots` |
 | `root.set_game_stats` | UInt state 1..3, UInt fps, UInt ping, Bool, Bool, both always false | 0x23D070, each tick when a value changed | The line at the top left. The state is the icon's frame: 1 while the network client counted nothing in the last second (0x3521E0), 2 for one or two, 3 from three on. The flags were for a red number: the game never sets them (0x23D22F, 0x23D270) |
@@ -68,8 +68,8 @@ every 40 ms. Types are the sender's own: UInt, Int, Number, Bool, String.
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
 | `root.show_slots` | Bool | 0x239C60, when the player comes alive, dies or leaves | The quick slots |
-| `root.fill_slot` | Object: `slot_id`, `icon_row`, `icon_column`, `count`, `cooldown` (0..100), `timer` (seconds), `is_artefact` (0, 1), all UInt; `enabled` Bool; `hotkey` String, left out without one | `update_quick_slot` 0x23A200 at a change, `clear_quick_slot` 0x23A380; cell 6, the worn tank, by patch 254 | One cell. `enabled` false takes it away |
-| `root.set_quick_slot_activity` | 4 UInt slot, phase, remaining, duration; a fifth, power in millionths, with phases 5 and 6 | patch 77, with each cell's update | 0 nothing, 1 waiting, 2 active, 3 stopped by a bullet, 4 Oxygen Rush, 5 and 6 a worn artefact (remaining: uses, duration: the copy's id), 7 disabled |
+| `root.fill_slot` | Object: `slot_id`, `icon_row`, `icon_column`, `count`, `cooldown` (0..100), `timer` (seconds), `is_artefact` (0, 1), all UInt; `enabled` Bool; `hotkey` String, left out without one | `create_slot_value` 0x239CC0 for `update_quick_slot` 0x23A200, at a change, but at every tick for an artefact and for a cell without an item (0x23A275), and for `clear_quick_slot` 0x23A380; cell 6, the worn tank, by patch 254 | One cell. `enabled` is a count above 0 or `is_artefact` (0x239D88), so it says nothing of its own. An empty container is an artefact with icon 0, 0 and count 0 and keeps its cell; a cleared cell is the same without `is_artefact`; a used up stack still sends its icon, for the drug that works on |
+| `root.set_quick_slot_activity` | 4 UInt slot, phase, remaining, duration; a fifth, power in millionths, with phases 5 and 6 | patch 77, at every tick for each cell, before that cell's `fill_slot` | 0 nothing, 1 waiting, 2 active, 3 stopped by a bullet, 4 Oxygen Rush, 5 and 6 a worn artefact (remaining: uses, duration: the copy's id), 7 disabled |
 | `root.set_context` | String, Int percent, Int ms | 0x23A430 (progress, 500), 0x23A560 (a hint, 0, 1000; also an empty text) | The use prompt. The third is not used |
 | `root.show_artefact_offer` | String key, or String key and String value; an empty key for none | patches 78, 85, 180 and the range desk through `artefact_carry.rs`, 171, 270 | A pickup's prompt, over the use prompt |
 | `root.set_warning_message` | String, Int ms (1000) | 0x23A720, `network_client::tick` without an answer | "Connection lost", again and again |
@@ -77,7 +77,7 @@ every 40 ms. Types are the sender's own: UInt, Int, Number, Bool, String.
 | `root.srp_voice_talking` | 0 to 40 String, a name and `"mate"` or `"opponent"` in turn | patch 66, at a change | Who is speaking |
 | `root.show_quests_progress` | Bool | 0x233C50, twice a match start | The tasks, a setting |
 | `root.set_quests_alpha` | Number | 0x233CC0, the same | Their alpha, a setting |
-| `root.set_quests_progress` | Array of Object `faction_id`, `quest_icon` UInt, `current_progress`, `required` Number, `is_ratio` Bool, `tasks` an Array of Object `text` | 0x23C930, `refresh_quest_ui_data` | The tasks. `faction_id` is not used |
+| `root.set_quests_progress` | Array of Object `faction_id`, `quest_icon` UInt, `current_progress`, `required` Number, `is_ratio` Bool, `tasks` an Array of Object `text` | 0x23C930, from `refresh_quest_ui_data` (0x2A2FD0), at most once a second and only when a checksum of the tasks changed. The first list of a session comes also when it is empty (the checksum begins as -1, 0xACFC98). Four fit the game's table (0x2A35E0), a faction gives three. `is_ratio` is set for two kinds of the fourteen: kills a death (1 to 2.5) and the share of shots that hit, in per cent (15 to 45). All others are whole numbers, 1 to 15 asked for. Each of the 369 quests has one text, with its number after it | The tasks. `faction_id` is not used |
 
 ### The maps
 
@@ -405,17 +405,28 @@ and a short message come above the kits each time they are told.
   `HudItemBlackMarketMedkit`, `HudItemScienceMedkit`.
 - **Behaviour:** up to seven cells 85 units apart, in slot order, only those
   with an item. The icon's cell comes from a table of icon ids (`QuickSlots.as`
-  158-175), id = (column - 1) x 22 + row - 1. A grey copy (each channel a third
-  of the sum) shows while the slot cools down or is used up. The cooldown is a
-  pie of radius 34 at alpha 0.3, 10 degrees a step. The game's row and the
-  activity are kept apart and combined: a waiting drug is at half brightness,
-  a stopped one red, a running Oxygen Rush light blue with a glow, a disabled
-  artefact grey. A used artefact shows its old power until its cooldown
-  starts, then "100% -> 80%" for 1200 ms. The key and the count shrink to 8
-  points to stay on one line. A changed count or timer plays a glow.
-- **Dead:** `fillSlots`, `glow` (stopped at frame 1), the states `down` and
-  `disabled` of the art, the selection of the list, dragging a cell (CLIK
-  starts a drag from a press with the cursor up; nothing takes the drop).
+  158-175), id = (column - 1) x 22 + row - 1. Artefacts, tanks, the backs of
+  exoskeletons and our four own items have a grey copy (each channel a third of
+  the sum, drawn without smoothing); the game's medicines, grenades and traps
+  have none. It shows while the slot cools down, for a disabled artefact, and
+  for the game's four tanks and two exoskeletons without air left; our double
+  cylinder without air keeps its colours. The cooldown is a pie of radius 34 at
+  alpha 0.3, 10 degrees a step. The game's row and the activity are kept apart
+  and combined: a waiting drug is at half brightness, a stopped one red, a
+  running Oxygen Rush has its seconds light blue in a glow, a disabled artefact
+  is grey. A used artefact shows its old power until its cooldown starts, then
+  "100% -> 80%" until the first word of its activity after 1200 ms. The key and
+  the count grow out of their box to 83 units, then shrink to 8 points, to stay
+  on one line. A changed count lights the icon for 10 frames, and so does each
+  second of an artefact's timer.
+- **Dead:** `fillSlots`, `glow` (stopped at frame 1), `background` and
+  `timerBack` (alpha 0; the first is the square a held key's charge is drawn
+  in), the states `down` and `disabled` of the art, the check for a row like the
+  last one (it compares an icon id the game does not send and is never true),
+  the selection of the list, dragging a cell (a press and a move with the
+  cursor up start a drag of CLIK's, which fails at once and moves nothing: it
+  wants a `dragIcon`, which a cell's data does not have). So the part takes no
+  pointer and asks nothing of the game.
 
 ### The maps
 
@@ -655,10 +666,16 @@ One corner map and one in the Tab list, the same class.
 - **Art:** `SrvQustListRenderer` (`questIcon` with 15 frames, `textField`,
   `sectionIndicator` with `track`), `SectionRenderer` (made by code),
   `TaskRenderer` (`textField`, `selectSprite`).
-- **Behaviour:** a task a row of 85 units: its icon, its progress to one
+- **Behaviour:** a task a row of 85 units: its icon, its progress cut to one
   decimal, a percent sign for a share of 10 or more, sections or one bar.
-  With Tab the texts stand left of them, right-aligned and centred on the
-  row, not in a forced interface.
+  A finished task has no look of its own. With Tab the texts stand left of
+  them, right-aligned and centred on the row, not in a forced interface. The
+  alpha is the tasks', not the texts'. The setting that shows them is on unless
+  the player turns it off (0x2338BE).
+- **Before the first list** of a session the movie's list has the four empty
+  rows its art's box has room for: four dark blots beside each other at the top
+  right. The game sends no list before the match's state is 2 (0x2A2FFF), then
+  also an empty one, and they are gone for good. The screen does not draw them.
 
 ### Dead panels
 
@@ -712,9 +729,17 @@ middle in a node's units (`layout.rs`), the art's unnamed pieces on a frame
 HC4: a node that multiplies what is under it, and in `Pen` a rectangle and two
 gradients (`blend.rs`, `fills.rs`). Since HC10: a field that grows to the right
 with its text and runs of colour in one text (`text.rs`), the symbols that a
-word and a number name (`series.rs`), a bitmap on whole pixels and one whose
-pixels are in the code (`stamps.rs`), and the room between lines of a caption
-(`Letters::spaced`). Tweens, waits, anchors and a clip that plays
+word and a number name (`series.rs`), a bitmap on whole pixels (`bitmaps.rs`),
+and the room between lines of a caption (`Letters::spaced`). Since HC5:
+pictures the screen makes and keeps, a part of a bitmap, a grey copy or pixels
+that are in the code (`cutouts.rs`), a text on one line in smaller letters
+(`lines.rs`), some of a node's colours (`shade.rs`), and a node's shadows with
+a glow added and taken off (`shadows.rs`). Since HM4: a column of centred text
+(`columns.rs`) and a shadow (`shadow.rs`). Since HM5: the art's own colour in
+place of a tint (`authored.rs`), a node under all its siblings (`order.rs`),
+and the box of the art's pieces in a clip (`pieces.rs`). Since HM3: a place in
+one node seen from another (`Scene::point_in`), a label given other letters
+(`Scene::write_in`) and the ascent of a text (`Scene::ascent`). Tweens, waits, anchors and a clip that plays
 a label's frames to their end are shared by all screens
 ([how to use them](../native-ui.md#motion-waiting-and-layout)).
 
@@ -729,9 +754,7 @@ What they do not have yet and these parts need:
 
 - the chat's binding: `View::dispatch` refuses `Request::Connect` and
   `Request::Observe` to a screen;
-- several filters; colour multiplied, not only replaced;
-- a text's line breaks; size and alignment;
-- a part of a bitmap, a grey copy.
+- a text's line breaks; alignment.
 
 ## Building a part into the frame
 
@@ -752,8 +775,8 @@ every part. `hud/unwritten.rs` lists what is missing.
   moves or hides that group. What it hides for itself is inside.
 - **Its lines** in `hud.rs`: a field in `Hud`; its `new` in `open`; its arm in
   `handle`, where `Unwritten::X.take(message)` stands now. The other
-  `Unwritten::X.take(..)` lines are the calls of other parts it reacts to (a
-  charge on a quick cell, the maps' turn for the hit marks). Then its row in
+  `Unwritten::X.take(..)` lines are the calls of other parts it reacts to (the
+  kits for the use prompt). Then its row in
   `unwritten.rs` goes. `open` hangs every slot again once the parts are in:
   the frame hung them empty.
 - **What a mode shows of it:** the screen owns the modes' state (`Modes`,
@@ -864,7 +887,7 @@ their looks inside become `Stage::node` or pictures.
 `client-ui/tests/support/compare.rs` (`against_panels`) runs one script on the
 panels and a screen in work and compares a region of every frame.
 
-No test calls `update_current_player_weapon_stats`, `set_body_part_hp`,
+There, no test calls `update_current_player_weapon_stats`, `set_body_part_hp`,
 `hit_player`, `set_stamina`, `crosshair_enemy_hit`, `srp_hold_charge`,
 `fill_slot`, `set_quick_slot_activity`, `add_log_message`,
 `srp_voice_talking`, `set_quests_progress`, `set_context`,
@@ -967,19 +990,37 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
    not drawn first stays in the interface's picture, and one that is not a plain
    bitmap costs a plane of the whole screen; the crosshair stands on the middle of
    a pixel; the kill's hold ends with the fade's last frame.
-5. **HC5, quick slots.** 1,450 / 900. The cell, its state from the game's row
-   and the activity as one enum, the icon table and sheet, the pie, the hold
-   on a cell. The hold's state is written: `crosshair::charge::Fill`, told
-   `charge.on(Spot::Cell(cell))`, with what to draw in `look()`. `Hud::handle`
-   asks the quick slots whether they have the cell, where
-   `Unwritten::QuickSlots.has(cell)` stands now. Depends on HC2, icon sheet, fit
-   a text, multiplied colour.
-   Compare: `fill_slot` and `set_quick_slot_activity` in both orders, every
-   phase, a worn artefact's switch, seven cells, "Hold <key>"; region 600, 940,
-   720, 140. Could go wrong: a cell's place is the game's slot, its position
-   the order; `is_artefact` is a number; a cell's glow plays only for the same
-   item; the grey icon stays in some states after the cooldown for the ids
-   named in `QuickItemRenderer.as` 385.
+5. **HC5, quick slots.** Written: `hud/quick_slots.rs` with `state` (what a cell
+   shows, of the game's row and the activity, in plain Rust), `cell` (one cell's
+   picture and the light of its icon), `icons` (the sheet and the grey copies),
+   `line` (a key's name or a count on one line), `list` (the art's list, which
+   gives the slot its box) and `hold` (a held key's charge on a cell;
+   `QuickSlots::has` says whether it goes there or round the crosshair). A cell's
+   picture is made when the cell shows and goes with it. Proof
+   ([hud_slots.rs](../../../client-ui/tests/hud_slots.rs), 2026-12-29): 3,048
+   frames equal to the panels' byte for byte at 1280 x 720, 1920 x 1080 and
+   2560 x 1080, 2,889 of them with something drawn, over the strip under the chat
+   and, with the holds, the middle of the screen: drugs that wait, work, are
+   stopped and use up their stack, told before and after their cell; artefacts
+   through two uses with their loss, their climb, another copy and one switched
+   off; every icon of the sheet and of ours, coloured, grey, boosted and without
+   air; the cells filled in both orders, taken out and put back, through resizes,
+   the hide key, a death, a match's end and Blackout's hold; names of keys of
+   every length and counts to five digits; a charge that fills, is let go and
+   flashes on three cells, on one that is gone, and for a cell without an item.
+   Owed: the comparison's two breaks on purpose, and no more frames. Its first
+   run caught the cells a few millionths too narrow, by some 20 pixels of an
+   icon, each one level off. Not proven: anything in a game, and what the
+   frames leave out, a light that runs while cells come or go: the difference in
+   the [engine plan](../../PLAN-RUST-ENGINE.md#differences).
+   Planned as 1,450 / 900. Went otherwise than planned: a row with `enabled`
+   false is no empty cell, the drug of a used up stack works on in it; the grey
+   icon that stays after a cooldown is a tank's without air; the cells are
+   1.000005 as wide as drawn, because the movie stretched the list and took the
+   scale off its cells again in rounded numbers. Between
+   `set_quick_slot_activity` and the `fill_slot` after it a cell can have the
+   activity of another kind of item. The game never paints then; the screen
+   shows the item as if it did nothing.
 6. **HC6, the maps.** Written: `hud/maps.rs` with `ground` (metres, pixels, the
    table of pictures and frames), `map` (one map, corner or Tab), `player` (the
    dots and names) and `crowd` (what stands on a map by the game's last list).
@@ -1002,12 +1043,8 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
    moves it after, the screen moves it first, and the box a name is placed by is
    rounded to twentieths of a unit where the dot stands. Not proven: anything in
    a game.
-   For HM5: a mode's own list is one more `Crowd` in `Map`, settled beside the
-   objects (`Pixel::kept_inside` is the edge rule). Who has a dot, and as what,
-   is `Seen::dots` and `Dot::of` alone: Faction Wars filters there. A ring or a
-   red mark goes into an `Icon`'s node, and the name stands over it when it is
-   written anew (`Scene::area_beside`). The own player has no icon: their ring
-   goes on `Map::arrow`. For HC7: `tab_list::Art::teams`.
+   The modes' marks are HM5's, in `maps/marks.rs`. For HC7:
+   `tab_list::Art::teams`.
 7. **HC7, the Tab list.** 1,350 / 800. Rows, order, squads, names only, the
    team names, the pointer on a row. HM6 adds the rankings. Depends on HC2,
    HC6 (its map), the fixed list, cut text. Compare: twenty players,
@@ -1058,9 +1095,8 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
     a game.
     For HM4: `Prompt::mode(scene, frame, Some(line))` puts a mode's line over
     the game's and an offer, with a bar of 120, and `None` takes it back; it
-    waits while a line is typed and not under the kits. Call it where
-    `Unwritten::ModeLine` stands in `Hud::draw_mode`. A match's start leaves the
-    mode's line to the mode. For HC12: `Feed::hang(scene, frame, top)` moves the
+    waits while a line is typed and not under the kits. A match's start leaves
+    the mode's line to the mode. For HC12: `Feed::hang(scene, frame, top)` moves the
     feed, by its own box and not by what it draws; the movie's `top` is 25 + the
     tasks' height + 20, and it stays from match to match.
 11. **HC11, the kits.** 1,500 / 950. The tab bar, the panel on
@@ -1071,9 +1107,29 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
     panel must keep an earlier answer out; the panel's texts change size by
     whole points and by the same line breaks; `mouseEnabled` stays on for a
     disabled tab.
-12. **HC12, the tasks.** 650 / 350. Depends on HC2. Compare: shares and
-    counts, one to three tasks, alpha, Tab; region 1200, 0, 720, 320. Could go
-    wrong: the kill feed moves under the tasks when they come and stays there.
+12. **HC12, the tasks.** Written: `hud/tasks.rs`. A task is an icon, a goal in
+    words and a progress of one kind: a count (a section of the bar each), a
+    ratio of kills to deaths, or an accuracy in per cent (a length of the bar).
+    None to four of them, drawn anew at each list. `Hud::handle` hangs the feed
+    under them at each list, also an empty one and while they do not show
+    (`Tasks::below`, `Feed::hang`), and it stays there from match to match.
+    Planned as 650 / 350.
+    Proof ([hud_tasks.rs](../../../client-ui/tests/hud_tasks.rs), 2026-12-30):
+    a smoke script of 34 steps at 1920 x 1080 is equal to the panels byte for
+    byte: hidden by the setting, shown, at an alpha, one to three tasks, counts
+    from nothing to all, a ratio and an accuracy under and past what is asked,
+    texts of one and two lines with Tab, the feed under none to three, an empty
+    list, the hide key, a match's start and one resize. The four empty rows
+    before the first list are left out of it (the
+    [engine plan](../../PLAN-RUST-ENGINE.md#differences)).
+    `List::fit` keeps a rounding of the movie's lists, a ten thousandth of their
+    size, for this comparison. It goes with the panels.
+    Owed: the comparison, at 1280 x 720 and 2560 x 1080 too, over the region
+    1200, 0, 720, 480 without the Tab list's columns until HC7 is in: every
+    icon, counts to 15, a ratio and an accuracy from nothing past what is
+    asked, texts of one to four lines, the feed's ten rows under three tasks,
+    Tab over a loaded map and in a forced interface, two matches; and two
+    breaks on purpose. Not proven: anything in a game.
 13. **HC13, whole matches and the end of the panels.** 0 / 700 of tests. The
     game's real order from the resources to the second match's start, for the
     types 2 and 4 here, a late join, a death and a respawn; the tests of
@@ -1085,8 +1141,8 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
 
 Differences to decide once:
 
-- A drag from a quick cell, the lit row under a plain click and the input
-  shown at the start are accidents of the old movie. A screen leaves them out.
+- The lit row under a plain click and the input shown at the start are
+  accidents of the old movie. A screen leaves them out.
 - Two teams' equal rows need a fixed order. The movie's is whatever its sort
   gave.
 

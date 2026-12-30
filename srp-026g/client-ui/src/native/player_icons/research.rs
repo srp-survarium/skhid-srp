@@ -5,14 +5,11 @@
 //! warning while the enemy alone advances. One size at any distance.
 #![forbid(unsafe_code)]
 use super::message::{Research, Team, Unit};
+use crate::native::glyphs::{Alarm, AlarmArt, AlarmSign, Letter, colour, ring};
 use crate::native::motion::{Ease, Pulse, Span, Tween, step};
-use crate::ui::{Canvas, Item, Moment, Pen, Scene, Symbol};
-use std::f64::consts::PI;
+use crate::ui::{Canvas, Item, Moment, Pen, Scene};
 use ui_model::Reply;
 
-const OWN: u32 = 0x3D9AE8;
-const ENEMY: u32 = 0xE8443D;
-const NOBODY: u32 = 0x8A8A8A;
 const WHITE: u32 = 0xFFFFFF;
 
 /// Translucent, so players and scenery stay readable through a unit.
@@ -29,15 +26,6 @@ const RADIUS: f64 = 12.;
 const RING: f64 = 3.;
 /// The alert's 54 x 53 art over a 46 px circle.
 const ALERT_SCALE: f64 = 1.016 * (RADIUS + RING) / 23.;
-const PULSE_MS: u32 = 2000;
-
-fn colour(team: Option<Team>, own: Option<Team>) -> u32 {
-    match team {
-        None => NOBODY,
-        Some(_) if team == own => OWN,
-        Some(_) => ENEMY,
-    }
-}
 
 /// What the circle, ring and letter were last drawn from.
 #[derive(Clone, Copy, PartialEq)]
@@ -61,67 +49,11 @@ impl Look {
             && self.progress > 0.
             && !(self.owner == self.capturing && self.progress >= 100.)
         {
-            ring(pen, self.progress / 100., colour(self.capturing, self.own));
+            let taker = colour(self.capturing, self.own);
+            ring(pen, RADIUS, RING, self.progress / 100., taker);
         }
-        letter(pen, self.point);
+        Letter::of(self.point).draw(pen, RADIUS);
     }
-}
-
-/// An arc from the top, clockwise, `part` of the way round.
-fn ring(pen: &mut Pen<'_>, part: f64, colour: u32) {
-    let steps = (part * 48.).ceil().max(1.) as u32;
-    let at = |i: u32, radius: f64| {
-        let angle = -PI / 2. + 2. * PI * part * f64::from(i) / f64::from(steps);
-        (angle.cos() * radius, angle.sin() * radius)
-    };
-    pen.fill(colour, 1.);
-    let (x, y) = at(0, RADIUS + RING);
-    pen.move_to(x, y);
-    for i in 1..=steps {
-        let (x, y) = at(i, RADIUS + RING);
-        pen.line_to(x, y);
-    }
-    for i in (0..=steps).rev() {
-        let (x, y) = at(i, RADIUS);
-        pen.line_to(x, y);
-    }
-    pen.end_fill();
-}
-
-/// A, B, then C for every later point.
-fn letter(pen: &mut Pen<'_>, point: u32) {
-    let h = RADIUS;
-    let w = RADIUS * 0.7;
-    pen.stroke(2., WHITE, 1.);
-    match point {
-        0 => {
-            pen.move_to(-w / 2., h / 2.);
-            pen.line_to(0., -h / 2.);
-            pen.line_to(w / 2., h / 2.);
-            pen.move_to(-w / 4., h / 8.);
-            pen.line_to(w / 4., h / 8.);
-        }
-        1 => {
-            pen.move_to(-w / 2., h / 2.);
-            pen.line_to(-w / 2., -h / 2.);
-            pen.line_to(w / 6., -h / 2.);
-            pen.curve_to(w / 2., -h / 2., w / 2., -h / 4.);
-            pen.curve_to(w / 2., 0., w / 6., 0.);
-            pen.line_to(-w / 2., 0.);
-            pen.move_to(w / 6., 0.);
-            pen.curve_to(w / 2., 0., w / 2., h / 4.);
-            pen.curve_to(w / 2., h / 2., w / 6., h / 2.);
-            pen.line_to(-w / 2., h / 2.);
-        }
-        _ => {
-            pen.move_to(w / 2., -h / 3.);
-            pen.curve_to(w / 3., -h / 2., 0., -h / 2.);
-            pen.curve_to(-w / 2., -h / 2., -w / 2., 0.);
-            pen.curve_to(-w / 2., h / 2., 0., h / 2.);
-            pen.curve_to(w / 3., h / 2., w / 2., h / 3.);
-        }
-    }
-    pen.no_stroke();
 }
 
 /// Four white corners around the circle.
@@ -139,37 +71,23 @@ fn brackets(pen: &mut Pen<'_>) {
     pen.no_stroke();
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Activity {
-    Contested,
-    EnemyCapture,
-}
-
-impl Activity {
-    fn of(unit: &Unit, own: Option<Team>) -> Option<Self> {
-        if unit.contested {
-            Some(Self::Contested)
-        } else if own.is_some()
-            && unit.advancing.is_some()
-            && unit.advancing != own
-            && unit.left > 0.
-        {
-            Some(Self::EnemyCapture)
-        } else {
-            None
-        }
+fn alarm(unit: &Unit, own: Option<Team>) -> Option<Alarm> {
+    if unit.contested {
+        Some(Alarm::Contested)
+    } else if own.is_some() && unit.advancing.is_some() && unit.advancing != own && unit.left > 0. {
+        Some(Alarm::EnemyTakes)
+    } else {
+        None
     }
 }
 
-type Alert = Option<(Activity, Pulse)>;
+type Alert = Option<(Alarm, Pulse)>;
 
 struct Marker {
     node: Item,
     icon: Canvas,
     brackets: Canvas,
-    alert: Item,
-    swords: Item,
-    warning: Item,
+    sign: AlarmSign,
     look: Option<Look>,
     inside: bool,
     place: Option<(f64, f64)>,
@@ -178,7 +96,7 @@ struct Marker {
 }
 
 impl Marker {
-    fn new(scene: &Scene<'_>, layer: Item, art: &Art, index: usize) -> Reply<Self> {
+    fn new(scene: &Scene<'_>, layer: Item, art: AlarmArt, index: usize) -> Reply<Self> {
         let node = scene.group(layer, &format!("unit{index}"))?;
         scene.fade(node, ALPHA)?;
         scene.scale(node, Self::scale(false))?;
@@ -187,17 +105,12 @@ impl Marker {
         let corners = scene.canvas(node, "brackets")?;
         scene.draw(corners, brackets)?;
         scene.show(corners, false)?;
-        let alert = scene.group(node, "alert")?;
-        scene.scale(alert, ALERT_SCALE)?;
-        scene.place(alert, -27. * ALERT_SCALE, -26. * ALERT_SCALE)?;
-        scene.show(alert, false)?;
+        let corner = (-27. * ALERT_SCALE, -26. * ALERT_SCALE);
         Ok(Self {
             node,
             icon,
             brackets: corners,
-            alert,
-            swords: scene.picture(alert, art.swords, "swords")?,
-            warning: scene.picture(alert, art.warning, "warning")?,
+            sign: AlarmSign::new(scene, node, art, ALERT_SCALE, corner)?,
             look: None,
             inside: false,
             place: None,
@@ -210,18 +123,12 @@ impl Marker {
         (if inside { SIZE_INSIDE } else { SIZE }) / (2. * (RADIUS + RING))
     }
 
-    fn alert(&mut self, scene: &Scene<'_>, activity: Option<Activity>, now: Moment) -> Reply<()> {
-        if activity == self.pulsing.map(|(activity, _)| activity) {
+    fn alert(&mut self, scene: &Scene<'_>, alarm: Option<Alarm>, now: Moment) -> Reply<()> {
+        if alarm == self.pulsing.map(|(alarm, _)| alarm) {
             return Ok(());
         }
-        self.pulsing = activity.map(|activity| (activity, Pulse::new(now, PULSE_MS)));
-        scene.show(self.alert, activity.is_some())?;
-        scene.fade(self.alert, 1.)?;
-        if let Some(activity) = activity {
-            scene.show(self.swords, activity == Activity::Contested)?;
-            scene.show(self.warning, activity == Activity::EnemyCapture)?;
-        }
-        Ok(())
+        self.pulsing = alarm.map(|alarm| (alarm, Alarm::pulse(now)));
+        self.sign.show(scene, alarm)
     }
 
     fn update(
@@ -248,7 +155,7 @@ impl Marker {
             scene.show(self.brackets, unit.inside)?;
             self.inside = unit.inside;
         }
-        self.alert(scene, Activity::of(unit, own), now)?;
+        self.alert(scene, alarm(unit, own), now)?;
         let place = (unit.x, unit.y - LIFT);
         if self.place != Some(place) {
             scene.place(self.node, place.0, place.1)?;
@@ -271,20 +178,15 @@ impl Marker {
 
     fn pulse(&self, scene: &Scene<'_>, now: Moment) -> Reply<()> {
         match self.pulsing {
-            Some((_, pulse)) => scene.fade(self.alert, pulse.alpha(now)),
+            Some((_, pulse)) => self.sign.fade(scene, pulse.alpha(now)),
             None => Ok(()),
         }
     }
 }
 
-struct Art {
-    swords: Symbol,
-    warning: Symbol,
-}
-
 pub(super) struct Layer {
     node: Item,
-    art: Art,
+    art: AlarmArt,
     markers: Vec<Marker>,
     /// The units fade out while the viewed player aims down sights.
     aiming: bool,
@@ -295,10 +197,7 @@ impl Layer {
     pub fn new(scene: &Scene<'_>) -> Reply<Self> {
         Ok(Self {
             node: scene.group(scene.root(), "research")?,
-            art: Art {
-                swords: scene.symbol("ResearchSwords")?,
-                warning: scene.symbol("ResearchWarning")?,
-            },
+            art: AlarmArt::new(scene)?,
             markers: Vec::new(),
             aiming: false,
             fade: None,
@@ -329,7 +228,7 @@ impl Layer {
             ));
         }
         while self.markers.len() < report.units.len() {
-            let marker = Marker::new(scene, self.node, &self.art, self.markers.len())?;
+            let marker = Marker::new(scene, self.node, self.art, self.markers.len())?;
             self.markers.push(marker);
         }
         for (i, marker) in self.markers.iter_mut().enumerate() {

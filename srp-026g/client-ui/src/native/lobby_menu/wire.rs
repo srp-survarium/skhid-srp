@@ -75,6 +75,12 @@ pub(crate) fn text(value: &Value) -> Reply<String> {
     }
 }
 
+/// A number the game passes on as its config's text: `0.05`.
+pub(crate) fn decimal(value: &Value) -> Reply<f64> {
+    let number: f64 = text(value)?.parse().map_err(|_| Fault::Argument)?;
+    number.is_finite().then_some(number).ok_or(Fault::Argument)
+}
+
 /// The game writes an empty text for none.
 pub(crate) fn some_text(value: &Value) -> Reply<Option<String>> {
     Ok(Some(text(value)?).filter(|text| !text.is_empty()))
@@ -284,6 +290,10 @@ pub(crate) mod tests {
         assert_eq!(narrow::<u8>(&n(256.)), Err(Fault::Argument));
         assert_eq!(nonzero(&n(0.)), Ok(None));
         assert_eq!(some_text(&"".into()), Ok(None));
+        assert_eq!(decimal(&"-0.05".into()), Ok(-0.05));
+        for bad in ["", "5%", "inf"] {
+            assert_eq!(decimal(&bad.into()), Err(Fault::Argument), "{bad}");
+        }
     }
 
     #[test]

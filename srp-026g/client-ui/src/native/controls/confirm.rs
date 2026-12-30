@@ -1,7 +1,7 @@
 //! A question with two answers, in a box as tall as its words.
 use super::button::Button;
 use super::dialogs::Body;
-use crate::ui::{Face, Height, Item, Label, Scene, Symbol};
+use crate::ui::{Face, Height, Item, Label, Scene, Shadow, Symbol};
 use ui_model::Reply;
 
 /// Around the words.
@@ -17,6 +17,14 @@ const FACE: Face = Face {
     size: 18.,
     rgb: 0xBFC8C7,
     bold: true,
+};
+
+const SHADOW: Shadow = Shadow {
+    rgb: 0,
+    alpha: 1.,
+    down: 2.,
+    blur: 3.,
+    strength: 1.,
 };
 
 /// The movie's own box and button.
@@ -55,7 +63,7 @@ impl Confirm {
         let width = scene.size(background).0 - 2. * MARGIN;
         let question = scene.paragraph(node, "question", FACE, width, Height::Text)?;
         scene.place(question, MARGIN, MARGIN)?;
-        scene.shadow(question, 2., 3.)?;
+        scene.cast_shadow(question, SHADOW)?;
         Ok(Self {
             node,
             background: background.into(),

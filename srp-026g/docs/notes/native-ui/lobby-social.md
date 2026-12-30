@@ -39,9 +39,9 @@ the same code. Its byte +0Dh is 0 while the movie is the lobby's.
 | `root.set_channels` | Array of 10 `{id: uint, color: String}` | 0x208313 | The colour style of each channel: 2 `Red`, 8 `Green`, all others `White`. The first is id 0, no channel |
 | `root.add_tab` | `{name: String, closable: Bool, channel_to_send: uint, id: uint, save_history: Bool, icon: uint, channels: Array of uint}` | 0x209A39, `add_new_tab` | A chat window (hidden) and its tab in the bottom bar. `icon` is not read. A known id is ignored |
 | `root.remove_tab` | uint id | 0x209FC3 private, 0x20A09A squad, 0x20A171 clan, 0x20A241 clan team (0x209529 and 0x20957A are the HUD's) | Removes window and tab |
-| `root.focus_tab` | uint id | 0x209D0E, 0x209E6E: a private talk is opened or found | Selects the tab, shows its window |
-| `root.focus_chat` | Bool | 0x209B91 with `false`. The `true` calls (0x209D6A, 0x209EC9, 0x28C0C7, 0x28C889) are skipped while the movie is the lobby's | Takes the keys from the chat |
-| `root.add_chat_message` | `{name, abbr, type: uint, color: String, tab_id: uint, text}`; `color` only for some lines, `tab_id` only on channel 4, `name` left out for the game's own lines | 0x2091AC, `add_message` | One line |
+| `root.focus_tab` | uint id | 0x209D0E, 0x209E6E: a private talk is opened or found | Selects the tab, shows its window. Right after it the game gives the chat the keys by itself |
+| `root.focus_chat` | Bool | 0x209B91 with `false`. The `true` calls (0x209D6A, 0x209EC9, 0x28C0C7, 0x28C889) are skipped while the movie is the lobby's | Takes the keys from the chat: at Esc, and as the answer to every `chat_enter_cancel` (0x28C91F) |
+| `root.add_chat_message` | `{name, abbr, type: uint, color: String, tab_id: uint, text}`; `color` only with the player's own name (`Yellow`), the clan's news (`Blue`) and its message of the day (`Green`), which come on channel 3 in a name of the game's words; `tab_id` on channel 4, always | 0x2091AC, `add_message` | One line |
 | `root.set_local_player` | String | 0x209AFA | The own name, whose lines are gold |
 | `root.finish_typing_message` | none | 0x208940: Enter (binding 45h) or keypad Enter while the chat has the keys | Sends the active window's input |
 | `root.next_tab`, `root.previous_tab` | none | 0x20890D, 0x2088E5: binding 46h (Tab), with left Shift back, not with left Alt | The next or previous tab, wrapping |
@@ -50,7 +50,11 @@ the same code. Its byte +0Dh is 0 while the movie is the lobby's.
 
 Tab ids: 0 squad (channel 8), 1 general (channels 1, 4, 2), 2 clan (3),
 5 clan team (9), 6 and up a private talk each (channel 4, no `channels`,
-closable). 1,000,000 is the room's, which the movie adds itself.
+closable). 1,000,000 is the room's, which the movie adds itself. What a tab
+shows is a constant of the executable (0xA74A1C, 0xA74A98 to 0xA74AB8; the
+squad's is channel 8 alone in the lobby). The game gives a tab again without
+looking whether it is there (the lobby's after a match, the clan's at each word
+of the clan), and takes away the squad's when there is none.
 
 `root.add_chat_recent` (0x20936C) is sent for each line in the lobby. The
 movie never had it. `ui/exchange.rs` answers it with nothing. A screen must
@@ -60,15 +64,15 @@ accept and ignore it.
 
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
-| `root.set_friends_list` | Array of `{id: uint, abbr, name, icon: int, status: uint}` | 0x28B8AB, at `A3 07` and `A3 09` | The list, the online count on the bottom button, the status dots of private talks, every "is a friend" question |
+| `root.set_friends_list` | Array of `{id: uint, abbr, name, icon: int, status: uint}`; status 0 lobby, 1 match or range, 2 offline: our server has no other | 0x28B8AB, at `A3 07` and `A3 09` | The list, the online count on the bottom button, the status dots of private talks, every "is a friend" question |
 | `root.set_ignored_list` | Array of `{id: uint, name, icon: int}` | 0x28BB89, `A3 08` | The ignored list. Bit 31 of `id` marks "muted, shown as a placeholder" |
 | `root.fill_players_search` | Array of `{id: uint, name, abbr}` | 0x28BE82, `A3 06` | The result of the last search, for whichever search box asked |
 | `root.add_important_message` | see below | 0x2264AC, 0x226777, 0x226B0E, 0x226D1E, 0x2270B9, 0x2767C3 | A friend request, an invite, or a notification |
-| `root.remove_important_message` | uint id | 0x28C616, inside the answer to it | Takes the request or invite away |
-| `root.set_squad_player` | uint index, String name, uint id, Bool ready | 0x227C50 | A place of the squad. The movie's 5th and 6th parameters are never sent |
-| `root.set_squad_player_type` | uint index, uint type, uint weapon item id | 0x222530, 0x22313B | The member's level arrow and gun picture |
-| `root.remove_squad_player` | uint index, 0 to 2 | 0x2278FE, 0x22794F, 0x2779A0 | Empties a place. Sent three times before each refill |
-| `root.set_squad_commander_mode` | Bool | 0x227A03, 0x221BF6 | Who may invite and, for rooms, who may choose |
+| `root.remove_important_message` | uint id | 0x28C616, the first thing an answer to it does | Takes the request or invite away. An answer to one that is gone does nothing more |
+| `root.set_squad_player` | uint index, String name, uint id, Bool ready | 0x227C50 | A place of the squad, the leader's 0. The movie's 5th and 6th parameters are never sent |
+| `root.set_squad_player_type` | uint index, uint type, uint weapon item id | 0x222530, 0x22313B | A member's level arrow and gun picture. The index is not the place: 0 is the player's own, sent only while it leads (0x2223CC), 1 its mate's, 2 that of a mate who left before the answer |
+| `root.remove_squad_player` | uint index, 0 to 2 | 0x2278FE, 0x22794F, 0x2279A0 | Empties a place. Sent three times before each refill |
+| `root.set_squad_commander_mode` | Bool | 0x227A03, 0x221BF6 | Who may invite and, for rooms, who may choose. In a refill between the empty places and the members; `true` too without a squad |
 | `root.show_squad` | Bool | 0x22780C | Nothing: the function is empty |
 | `root.show_friends_toggle` | none | 0x26CD67, the friends key (F) | Opens or closes the friends list, unless a box or a typing item list is up |
 
@@ -89,22 +93,38 @@ accept and ignore it.
 
 | Path | Arguments | Sent by | Effect |
 | --- | --- | --- | --- |
-| `root.set_clan_window_state` | uint 0 to 4 | 0x2A1063 | 0 no clan, 1 founding, 2 invited to a founding, 3 member, 4 commander. Chooses the window's half; the tag before the own name in the top bar |
+| `root.set_clan_window_state` | uint 0 to 4 | 0x2A1063 | 0 no clan, 1 founding, 2 agreed to a founding, 3 member, 4 commander. The first call of every word on the clan (below). Chooses the window's half; the tag before the own name in the top bar |
 | `root.set_clan_name` | String name, String tag | 0x2A1158 | Titles, both inputs, the top bar's tag |
 | `root.set_clan_players_list` | founding: Array of `{name, status: uint 0 accepted, 1 refused, 2 waiting}`; clan: Array of `{name, id: uint, rank: String, default_rank: Bool, level: uint, status: String, online: Bool}` | 0x2A03A5, 0x2A083B | The invited, or the members. Which of the two shapes it is follows the window's state |
-| `root.set_clan_progress` | 5 uint: minimum, maximum, current, most members, level | 0x2A15C7 | The level, its bar and tip, the member count |
+| `root.set_clan_progress` | 5 uint: minimum, maximum, current, most members, level | 0x2A15C7 | The level, its bar and tip, the member count. Not sent when a member comes or goes, so the movie's count stood still then |
 | `root.set_clan_manage_permissions` | `{invite_permission, kick_permission, change_rank_permission, daily_message_permission, battle_commander_permission}`, Bools | 0x2A141A | The own rights: which buttons are on |
-| `root.set_clan_ranks` | Array of `{name, the five permissions, default: Bool, id: uint}`, Bool free slots | 0x2A0E7E | The ranks. A default rank's name is the tail of a text key |
+| `root.set_clan_ranks` | Array of `{name, the five permissions, default: Bool, id: uint}`, Bool free slots | 0x2A0E7E | The ranks, the highest first. `id` is the place in the list (0x2A0DDA). A default rank's name is the tail of a text key |
 | `root.set_clan_daily_message` | String | 0x2A1648 | The daily message |
-| `root.set_clan_reservation_enabled` | Bool | 0x2A10C6 | "Reserve" on |
-| `root.set_clan_creation_enabled` | Bool | 0x2A0FFC | "Register" on |
+| `root.set_clan_reservation_enabled` | Bool | 0x2A10C6 | "Reserve" on: the last answers on both names were good. The game keeps an answer while the name is typed on |
+| `root.set_clan_creation_enabled` | Bool | 0x2A0FFC | "Register" on: paid, and as many accepted as are needed |
 | `root.set_clan_registration_paid` | Bool | 0x2A0EF7 | Paid: the payment row off |
 | `root.set_clan_creation_money_collected` | uint | 0x2A0F2E | Paid so far |
 | `root.set_clan_creation_cost` | uint | 0x2250C9 | The price |
 | `root.set_clan_ready_players` | uint accepted, uint needed | 0x2A0958 | "n/m" over the invited |
 | `root.handle_clan_name_validation`, `root.handle_clan_abbreviation_validation` | Bool, String asked, String reason | 0x2A008B, 0x2A018B | Stops the spinner. The reason is meant to show, and cannot (below) |
 | `root.fill_clan_team` | Array of `{name, status: uint 0 commander, 1 line-up, 2 reserve, 3 applications, ready: Bool}` | 0x2A18AE | The clan team |
-| `root.show_clan_match_window` | Bool in the call, no parameter in the movie | 0x2A1921, from an accepted team invite (0x28C799) | Chooses the clan match and opens the team window |
+| `root.show_clan_match_window` | Bool in the call, no parameter in the movie | 0x2A1921, from an accepted team invite (0x28C799), before the server has answered | Chooses the clan match and opens the team window |
+
+What each message of the server becomes (`read_clan_info`, 0x271FD0), in this
+order and without a frame in between:
+
+| Word | Calls |
+| --- | --- |
+| No clan: as the window opens, and when one ends | state 0, empty name, ready players, empty list, not paid, 0 collected, empty daily message, "Register" off. The game forgets both names it checked, so the form starts over |
+| A registration, whole at every change | state 1 or 2, those asked with the founder, ready players, paid, collected, "Register", name |
+| The whole clan: to who comes to it, at a new leader, a new level, a window opened | state 3 or 4, members, ranks, the own rights, progress, name |
+| Its members: one came, went, changed rank, came on or went off | state, members, rights |
+| Its ranks. The members follow when one was made or removed | ranks, rights |
+| The daily message, the team | one call each |
+
+To who is in no clan the server says nothing at the sign-in: the window is locked
+until it has asked. A refusal is a box without an id (`84 49`, 0x21DD6F) and names
+no request.
 
 ### Players page, a player's information, rooms
 
@@ -207,8 +227,8 @@ an answer.
 | Name | Arguments | When |
 | --- | --- | --- |
 | `skhidChat` | String text, uint channel, and for channel 4 the uint tab id; returns Bool | A line is sent. `true` empties the input. Channels 1, 3, 4 to 10. In the movie it is `send_function(input, channel)` |
-| `chat_enter_start`, `chat_enter_cancel` | none | The input or the history of a chat window takes or loses the keys. The game then sends all keys to the chat handler, or stops. The game ignores a repeated one. A missing cancel leaves the keys with the chat |
-| `chat_tab_close` | uint tab id | The cross of a private talk. The game answers with `remove_tab` |
+| `chat_enter_start`, `chat_enter_cancel` | none | The input or the history of a chat window takes or loses the keys. The game then sends all keys to the chat handler, or stops. The game ignores a repeated one (0x209B56). A missing cancel leaves the keys with the chat |
+| `chat_tab_close` | uint tab id | The cross of a private talk. The game answers with `remove_tab`. For a talk it has not it copies from behind its list and crashes (0x209F60): never twice |
 | `start_friend_message` | String name | "Send message" in any menu. The game answers with `add_tab` and `focus_tab` |
 | `add_friend` | uint id | A found player's menu |
 | `add_friend_name` | String | Chat's, Players', rooms' and the results' menus |
@@ -224,16 +244,16 @@ an answer.
 | `clan_window_opened`, `clan_members_tab_opened`, `clan_team_window_opened` | none | Opened: the game asks for fresh data |
 | `subsystem_activated` | String `Clan` or `Rating` | The window opened by the player |
 | `request_clan_name_validation`, `request_clan_abbreviation_validation` | String | Every change of the input |
-| `reserve_clan_name` | String, String | Reserve |
+| `reserve_clan_name` | String, String | Reserve. Dropped without a word while the player waits for a match (0x273150), as are paying, registering and inviting |
 | `buy_clan_registration` | uint amount | Pay |
 | `create_clan`, `cancel_clan_registration`, `leave_clan`, `disband_clan` | none | Their buttons |
 | `invite_player_to_clan` | String | Create's button, manage's search, friend's menu |
 | `rank_up_member`, `rank_down_member` | uint id | Manage |
 | `kick_member` | uint id, String name | Manage |
-| `clan_create_rank` | String | Enter or a click elsewhere after typing a new rank |
-| `clan_remove_rank` | uint index in the list | Settings |
+| `clan_create_rank` | String | Enter or a click elsewhere after typing a new rank. The game sends no empty name |
+| `clan_remove_rank` | uint index in the list, which is the rank's id | Settings |
 | `update_invite_permission`, `update_kick_permission`, `update_change_rank_permission`, `update_daily_message_permission`, `update_battle_commander_permission` | uint rank id, Bool | A right's check box |
-| `update_daily_message` | String, 250 letters at most | Enter in the message |
+| `update_daily_message` | String, 250 letters at most, of which the server keeps 245 | Enter in the message. The game sends no empty one (0x2A2537), so none can be taken away |
 | `create_clan_team`, `request_to_join_clan_team`, `leave_clan_team`, `disband_clan_team`, `oust_commander` | none | Team window |
 | `invite_player_to_clan_team`, `remove_team_member`, `set_another_clan_team_commander` | String name | Team window |
 | `change_status_clan_team_member` | String name, uint role 1 or 2 | Team window |
@@ -324,12 +344,16 @@ What players rely on:
 - Channels 11 and 12 are kept lines of 1 and 10: their text starts with an age
   in seconds, and the line shows the time it was said. One without an age is
   dropped.
-- A window keeps 180 lines. A new line scrolls to the end only if the reader
+- A window keeps 180 rows: over that, a line goes for each row too many, and a
+  line can have several. A new line scrolls to the end only if the reader
   was there.
 - A name is a link that carries a number, never the name. The last 2,048
   senders are kept.
 - Left click on a name puts `name, ` into that window's input. Right click
-  opens the menu. The menu follows the button of its own click.
+  opens the menu. The menu follows the button of its own click. The own name
+  does nothing, nor the "System" of channel 2.
+- A line comes with a sound only in a talk whose window has not the focus.
+- A window chosen by its tab, the Tab key or the game begins with an empty input.
 - Minimum 350 x 210, maximum 900 wide. Heights snap to whole lines of
   `(ceil(15 / scale) + 2) x 1.207`.
 - The window stays inside the stage while dragged. The top 50 units drag it.
@@ -462,7 +486,6 @@ written once (SO8, `src/native/lobby_menu/player_menu.rs`).
 | Who | Entries, in order |
 | --- | --- |
 | Friend, in the lobby or a match | Message, remove, ignore (if not), claim (4), squad, clan, room |
-| Friend, away (the server never says it) | Remove, ignore (if not), claim, squad, clan, room |
 | Friend, offline | Remove, ignore (if not), claim, clan, room |
 | Friend request | Message, clan |
 | Found player | Add (if none), ignore (if not), squad, clan; a friend: room |
@@ -479,7 +502,7 @@ no menu opens. Squad is offered to who is in none: a squad has two places
 founder or a member with the right. `ClanWindow.isInClan` always answers no,
 so members are offered it too. Players are looked up by name. The friends list
 puts the friend's own row, and so its menu, in place of the first friend found
-(`FriendsMenu.as` 330-376); any other friend found has the found player's.
+(`FriendsMenu.as` 330-376); the screen does so for each.
 
 The room is asked for as the menu opens and comes to its end, if the kits can
 play. A friend's row stays lit while its menu is open.
@@ -674,7 +697,8 @@ loading screen with a free-for-all's own icon, and the search panel with its
 "match found" text for a match outside rooms (the shooting range).
 
 Dead: the check boxes under PvP and clan, training, PvE; the panel's clock,
-range and columns, which only a waiting clan team sees; `label_status`, every
+range and columns, which only a waiting clan team would see (none can wait:
+`lobby-frame.md`, 3); `label_status`, every
 `*_mm_player*`, `setPlace`, `leave_queue`.
 
 ### Message boxes
@@ -765,9 +789,10 @@ picture (SO1):
 | --- | --- |
 | `message.rs` | `Answer::parse(rows)`: every answer as one closed set, strict (SO2). The router's `Message::Rooms` holds it |
 | `action.rs` | `Action`, the calls out: an `Ask`, by where its answer begins, or a `NewRoom`, with the one `call()` of both. `Seat`, by which a member of the own room is named, also to `player_info` |
-| `terms.rs` | Grades, caps, modes, versions, weathers, a room's kind, phase, seats and their counts |
+| `terms.rs` | Caps on a grade (`ids::Grade`), modes, versions, weathers, a room's kind, phase, seats and their counts |
 | `list.rs`, `own.rs`, `members.rs`, `pool.rs` | The rooms listed and the friends', the player's own with its vote, the members, the maps |
 | `refusal.rs` | The server's codes and how long one is said |
+| `barred.rs` | `Loadouts::of(list)`, what the presets rows say of going into a room, and `Reason`, a line of the grey buttons' tip |
 | `form.rs` | The create window: `Form` (the settings against the pool), `Change`, and the `NewRoom` it makes or what is `Missing` of it |
 | `event.rs` | `Event` (`Answer`, `Lobby`, `Input`, `Clock`) and `Action`, what the window wants done: a `Call` of the game, or something of the lobby around it |
 | `state.rs`, `state/player.rs` | `Rooms::apply(event, now) -> Vec<Action>` |
@@ -788,8 +813,12 @@ How the picture's packages plug in:
   is the lobby's `Action::Rooms` as it is.
 - `Action::Menu(Who)` of a right click goes into `player_menu::Who::Listed` as it
   is. Its `kits` is the action of `player_info` that asks for that player's.
-- The loadouts' part makes `Loadouts` of the presets rows, the squad's part
-  `Squad`. Until the first is told every button is grey.
+- `Loadouts::of` makes `Loadouts` of the presets rows, the squad's part `Squad`.
+  Until the first is told every button is grey. With no list for 10 s the movie
+  took the kits as ready (`REASONS_FALLBACK_MS`): the loadouts' part, which asks
+  for the list, has to tell `Loadouts::Ready` then.
+- `Rooms::reasons()` are the lines of the tip of every button that is
+  `Light::Blocked`: Play, Join and New room.
 - A control maps to one `Input`. A press on what the window draws itself gives
   `Action::Click`; the game's own buttons and the typed digits make their own
   sounds. The drop-down of versions keeps for itself whether it is open.
@@ -802,10 +831,9 @@ How the picture's packages plug in:
 `player_menu.rs` beside it is the menu of a right click on a player (SO8):
 
 - `entries(&Who, &Standing) -> Vec<Entry>`. `Who` is whom it is on, with what the
-  place clicked knows. `Standing` is what the lobby knows: the own name, the
-  friends, the ignored, the squad and the right to ask into a clan. These parts
-  have no state yet, so it is a view whoever holds them makes; the same for
-  every place.
+  place clicked knows. `Standing` is what the lobby knows, the same for every
+  place: the own name, the states `Friends` and `Squad` themselves, and the right
+  to ask into a clan, whose part has no state yet.
 - `chosen(Choice) -> Chosen`: a call of the game, or for the shell a player's
   information or a friend's room (the rooms' `Input::JoinFriend`). A `Choice`
   holds whom it is about. An `Entry` that opens a list (claims, compliments) is
@@ -814,9 +842,79 @@ How the picture's packages plug in:
   `asks`, and their `Action::Friends` to the menu open then (`told`). That finds
   its own friend in the answer, so no room of another gets into it.
 
-Of chat, friends, squad, clans, players and boxes there is what passes between
-them and the game (`<part>/message.rs` and `<part>/action.rs`, package `F-S1`),
-and no state. `model/src/lib.rs` has nothing else for these parts.
+`friends/state.rs`, `squad/state.rs` and `invitations/state.rs` are the friends
+list, the squad and what others ask (SO11, SO13), each one `apply(Event) ->
+Vec<Action>` with the lobby's own `Action`:
+
+- `Friends` holds the two lists the server sends, the window's switches and its
+  search. `rows(requests)` is what the window lists, with the headings, and
+  `Row::who()` whom a right click is on. `online()` is the number on the bottom
+  bar's button; `named` and `muted` look a player up by the name, for the chat,
+  the ranking and the rooms.
+- `Invitations` holds the friend requests and the invites: they share one space of
+  ids and one way to answer. The friends window and the bottom bar take
+  `requests()`, the strip `invites()`. `may_accept` is whether the box's button is
+  lit.
+- `Squad` is none or a pair. `members()` is the panel's two rows, `None` its one
+  free place; `who(seat)` a right click; `in_rooms()` what the rooms are told
+  (`Lobby::Squad`). The calls of a menu or a search go through `Event::Ask`, which
+  drops what the squad no longer allows.
+- What the player does to a friend, an ignored one or a member is the menu's
+  `Choice`. It changes nothing here until the server's next list or squad.
+- An answer to a search does not say whose it is. The shell gives it to the part
+  whose `Search` went last, and to nobody else: `Friends` takes one only while it
+  has asked.
+- No invitation runs out, in the game or in our server, and of one the player
+  sent nothing comes back but the longer list or the squad. So neither is a state.
+- The room a friend is in is no status: one in a match is in its room too, the
+  server tells it only when asked, and not of the player's own room. The menu that
+  asks keeps it.
+
+Of players and boxes there is what passes between them and the game
+(`<part>/message.rs` and `<part>/action.rs`, package `F-S1`), and no state.
+`model/src/lib.rs` has nothing else for these parts.
+
+`clan/` is the player's place in a clan (SO16, SO17), `state::Membership`, one
+`apply(Event) -> Vec<Action>`:
+
+- `Place` is one of: nothing told yet, in none with the `Form`, the names sent to
+  be reserved, a `Founding`, `In` a `Clan`. A `Clan`'s `post` is a member's or its
+  leader's, and only a leader has `Settings`. Who loses the lead loses them.
+- An `Input` is any press. `may(&input)` says whether its button is lit and if not
+  why, a `Refusal`. It is the one place that knows, and `apply` asks it too. The
+  rules are the server's (`crates/session/src/v026g/clans.rs`); `Office::may` is
+  what one rank may do to another.
+- `missing()` is what Reserve or Register waits for, `payable(owned)` the
+  stepper's end. The game's own words on both buttons and "paid" say the same.
+- What is typed or ticked is an `Edit` beside the clan's own: the daily message,
+  the rights and the new rank's name. `Confirm` sends all that are open, `Cancel`
+  drops them. A confirmed one is shown until the server's next word on it, or its
+  refusal (`Event::Notice`, any box without an id).
+- `roster` is in the server's order. The movie never sorted or filtered it, but
+  for the search of the team, which leaves the player out (`others`).
+- An invite that came is a box of the invites. The clan says only `may_join()`. Of
+  one the player sent nothing comes back, but the row of a founder's list.
+- Nobody applies to a clan in 0.26g. Applications are to its team (`team`): `Place`
+  takes one, `Remove` turns it down, which the movie never offered.
+
+`chat/` is the chat (SO9, SO10):
+
+- `Chat::apply(event, now) -> Vec<Action>`. `Event` is a call of the game, the
+  rooms' `ChatOpened(room)` and `ChatClosed`, the game's answer to a line sent,
+  or an `Input`. `now` is the player's clock, `Moment::now()`.
+- `Place` names a tab and is the order of the bar. `Kind` is what a tab is of,
+  with what only that has: a talk its number and with whom, a room its key.
+- `Line::runs(zone)` gives a line's pieces, a `Text` or another player's `Name`,
+  each with its `Style`. They are letters: nothing reads markup in them.
+- What is typed is the state's: `Input::Typed` at each edit, `Tab::typed` to
+  show after `Action::Write`. Enter comes from the game and sends it.
+- The calls for the keys are made in one place, by what of a window has the
+  focus before and after an event. The view says where the focus is
+  (`Input::Focus`, `Leave`) and moves it on `Action::Type` and `Release`.
+- An `Action::Call` of a `Say` is answered with `Event::Answered` before the
+  next event. The game's echo of the line comes before the answer.
+- `src/native/chat.rs` has the channels, the game's colours and their looks for
+  this chat and the match's (HC9).
 
 ## Tests that exist
 
@@ -845,6 +943,14 @@ Other scripts and data:
   panels are an older server's (a list row of 12 fields, a map of 7, a state
   without its last match): the screen refuses them, so the scripts need today's
   rows before they run on both.
+- `src/native/lobby_menu`, `friends`, `squad` and `invitations`: 11 tests of their
+  states and 4 of their parsers. The squad is told by the game's own order of
+  calls.
+- `src/native/lobby_menu/clan`: 25 tests of its state, through the router, with the
+  game's own order of calls; 3 of its parser.
+- `src/native/lobby_menu/chat`: 20 tests, the calls as the executable writes
+  them and the sessions of `lobby_chat` and `scripts/chat-names` without a
+  picture.
 - `scripts/rooms-start/server_rows.tsv`: 93 rows the server really writes
   (pool, form, state in and out of a room with codes 0 and 18 to 22, list, a
   create). A test of the `survarium` crate holds it to the writers.
@@ -867,17 +973,17 @@ Each package ends with its script equal to the panels in its region.
 | SO6 | Making a room | SO3, SO4, tooltip | 960 | 900 |
 | SO7 | Boxes: the queue of boxes, text boxes, rename | button, text input, window order | 1,300 | 800 |
 | SO8 | A player's menu. State done: one function from who and state to entries, and the calls out. Open: its look, and the control it is shown in (`F-P10`) | context menu | 900 | 600 |
-| SO9 | Chat: lines, styles, names, one window | text area, text input, SO8 | 1,900 | 1,300 |
-| SO10 | Chat: tabs, focus, order, the room's tab | SO9, tab bar | 1,400 | 900 |
-| SO11 | Friends | list, SO8, SO12 | 1,300 | 800 |
+| SO9 | Chat: lines, styles, names, one window. State done: a line's pieces, a window's lines and what is typed in it. Open: the window, its text area and input | text area, text input, SO8 | 1,900 | 1,300 |
+| SO10 | Chat: tabs, focus, order, the room's tab. State done: the tabs, which is chosen, the keys. Open: the bar, and which window is covered | SO9, tab bar | 1,400 | 900 |
+| SO11 | Friends. State done. Open: the window and its list | list, SO8, SO12 | 1,300 | 800 |
 | SO12 | Player search box, and who asked last | list, text input | 400 | 350 |
-| SO13 | Squad and invites | SO7, SO8, SO12 | 900 | 700 |
+| SO13 | Squad and invites. State done. Open: the panel, the strip and the box | SO7, SO8, SO12 | 900 | 700 |
 | SO14 | Players page | SO2, SO8, list, tab bar, weapon icons | 700 | 550 |
 | SO15 | A player's information | SO7, the paper doll and skill tree of the kit and character lanes | 600 | 400 |
-| SO16 | Clan: founding | SO12, stepper, list | 900 | 600 |
-| SO17 | Clan: members and settings | SO12, text area, check box, tab bar | 700 | 700 |
-| SO18 | Loading screen and search panel | scene pictures | 570 | 350 |
-| SO19 | Match settings; the clan team if it is kept | SO7, SO8, SO12, radio | 950 | 700 |
+| SO16 | Clan: founding. State done. Open: the window, its list and inputs | SO12, stepper, list | 900 | 600 |
+| SO17 | Clan: members and settings. State done, the team's too. Open: the window, its lists and inputs | SO12, text area, check box, tab bar | 700 | 700 |
+| SO18 | Loading screen and search panel. The panel's state done (`F-P2`) | scene pictures | 570 | 350 |
+| SO19 | Match settings, their state done (`F-P2`); the clan team if it is kept | SO7, SO8, SO12, radio | 950 | 700 |
 
 How to compare, and what can go wrong:
 
@@ -927,32 +1033,93 @@ How to compare, and what can go wrong:
     that has both in a room: the entry joins the second's, and a second answer
     adds nothing.
   - Not in it: the two rows of the Differences.
-- **SO9.** `add_tab`, 200 lines of every channel and colour, long names, markup in
-  names and texts, kept lines, wheel, drag, resize. A stage resize empties every
-  window's history and puts it back in its corner today; ask the owner whether
-  that stays. Every `chat_enter_start` needs its `chat_enter_cancel`, or
-  the lobby's keys stop working. The largest height is worked out from 900, not
-  570.
-- **SO10.** Press and click on tabs with a window hidden, covered, on top;
-  `next_tab` at both ends; more tabs than fit. "Covered" depends on every other
-  part's picture, so the comparison is final only with the whole lobby.
-- **SO11.** Lists with every status, 30 friends, a request, filter, ignored,
-  typing. A friends push replaces a shown search result today. Typing while
-  "ignored" is on filters the friends. Decide both.
+- **SO9.** State done, by unit tests alone. Owed: the comparison, once the window
+  is drawn, as `tests/lobby_chat.rs`: `set_channels`, `set_local_player` and
+  `add_tab` as the executable writes them (`chat_tabs` gives a talk a channel,
+  which it has not); a line of each channel; the own, `admin`'s, `VG`'s and a
+  clan's; the clan's news and message of the day, which has rows; 200 lines of
+  one row; long names, markup in names, tags and texts; kept lines; wheel, drag,
+  resize; a click of each button on a name; a line sent and one refused.
+  Not in it: the rows of the Differences, and the calls `chat_enter_cancel` and
+  `chat_enter_start` between two texts of the chat, which the movie makes and the
+  state does not (it makes the start after every `focus_tab`, the movie only when
+  something had the focus; the game has done it itself). A stage resize empties every window's history and puts it back
+  in its corner today; the state keeps the lines: ask the owner whether they go.
+  The largest height is worked out from 900, not 570.
+- **SO10.** State done, by unit tests alone. Owed: the comparison, in the same
+  script: a press and click on a tab with its window hidden, covered, on top;
+  `next_tab` and `previous_tab` at both ends; a talk opened from a menu, a line
+  into it hidden and up, its cross; the room's tab with a room entered, changed
+  and left; more tabs than fit. "Covered" (`Seen`) depends on every other part's
+  picture, so the comparison is final only with the whole lobby. The results
+  scroll every window to its end as they open: that is the shell's to tell the
+  windows.
+- **SO11.** State done, by unit tests alone. Decided: players found stay until the
+  search ends, and a text narrows whatever is listed. A row of a found or an
+  ignored player has the grey dot. Owed: the comparison, once the window is drawn,
+  as `tests/lobby_friends.rs`:
+  - `set_friends_list` with the statuses 0, 1 and 2, tags and none, names in
+    capitals, small letters and Cyrillic, then 30 friends, wheel and drag; the
+    same list again with one status changed, scrolled to the middle.
+  - Two requests (`add_important_message` type 0), one accepted, one declined,
+    each followed by `remove_important_message`; the numbers on the bottom bar.
+  - `set_ignored_list` with one hidden and one masked; both switches, there and
+    back, without a text.
+  - A text that some friends and every request match; 2 letters and Enter;
+    3 and Enter, the answer with a stranger and one friend, the cross.
+  - F, the bar's button and the cross of the window.
+  - Not in it: the three rows of the Differences.
 - **SO12.** One `find_players`, then the answer. Keep who asked with the ask:
   "Send message" from a row changes the receiver today.
-- **SO13.** Three `remove_squad_player`, then 0 to 2 `set_squad_player`, types
-  before and after the names; the slide; 1 to 12 invites. The type and gun are
-  kept by place while the member changes.
+- **SO13.** State done, by unit tests alone, with the game's calls in the order of
+  0x2277C0. The movie looked once, as the box of an invite opened, whether it can
+  be accepted; `may_accept` answers at any time. The strip drew a clan's invite
+  with the squad's icon from its second drawing on. Owed: the comparison, once the
+  panel is drawn, as `tests/lobby_squad.rs`:
+  - No squad: three `remove_squad_player`, `set_squad_commander_mode(true)`. A
+    press on the free place opens the search and closes it.
+  - The same with two `set_squad_player`, as leader: the mate not ready, then
+    ready; `set_squad_player_type` 0 and 1 before and after a refill, with a gun
+    and without; the squad ended.
+  - As soldier (`false`), with no `set_squad_player_type` in the script so far.
+  - Each member's menu, as leader and as soldier.
+  - The slide, both ways, with its sound.
+  - 1 to 12 invites of the three kinds; a box opened from the strip, put away,
+    opened again, accepted and declined, each followed by
+    `remove_important_message`; a squad's box with a squad there already.
+  - Not in it: the two rows of the Differences.
 - **SO14.** Open, page answers, "my place" with 30, 100 and 5,000 players, scroll.
   An answer shorter than the ask shifts later rows today. Icons come from a sheet
   another lane owns.
 - **SO15.** Two asks at once, no answer for 3 s, an answer while the results are
   up. Needs two other lanes first.
-- **SO16.** States 0, 1, 2, price, payments, checks. Decide whether the reason of
-  a refused name is shown at last.
-- **SO17.** States 3 and 4, 0 to 105 members, 1 to 10 ranks, a new rank by keys,
-  the message by keys. `clan_remove_rank` takes the index, the rights the id.
+- **SO16.** State done, by unit tests alone. Decide whether the reason of a refused
+  name is shown at last: `Check::Bad` has it. Owed: the comparison, once the window
+  is drawn, as `tests/lobby_clan_founding.rs`:
+  - The window opened before any word (locked), then `set_clan_creation_cost` and
+    the calls of "no clan" in the order above.
+  - Both names typed by keys, each change answered: too short, taken, good; an
+    answer about an older text; Reserve pressed.
+  - A registration as its founder: 0, 40,000 and 50,000 of 50,000 paid, 1 to 12
+    asked with the three answers, 4 and 5 of 5 ready; the stepper typed into, with
+    more and with less silver than is due (`set_account_money`); Pay, Invite from
+    the search, Register, Cancel, each for its call.
+  - The same as one who agreed (state 2), with Leave.
+  - Not in it: Reserve pressed or drawn between the answers on two names.
+- **SO17.** State done, by unit tests alone. The old window had no Confirm: a check
+  box sends its `Toggle` and `Confirm` together, Enter is the Confirm of the
+  message, Enter or a click elsewhere that of a new rank's name. Owed: the
+  comparison, once the window is drawn, as `tests/lobby_clan.rs`:
+  - The whole clan as a member and as its leader, with 1, 4, 30 and 105 members,
+    some offline; wheel and drag; a member chosen, then lists with that one moved
+    and gone.
+  - Rank up, rank down, kick, invite and leave as leader and as deputy, for their
+    calls; the rights with each of the five off.
+  - The settings with 4 and 10 ranks: each check box of a default and of an own
+    rank, a new rank by keys, one removed, then the server's ranks and members.
+  - The message by keys: Enter, Shift+Enter, a click elsewhere, another's message.
+  - A new leader told while the settings are open, then no clan.
+  - Not in it: the rows of the Differences.
 - **SO18.** `set_loading_level` for each picture, percent, resize to 21:9; the
   picture must be let go when hidden. The chat stays over it.
 - **SO19.** Radio and team calls with each role. If the clan team is dropped, its

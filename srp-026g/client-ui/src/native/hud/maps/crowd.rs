@@ -11,33 +11,47 @@ struct Standing<Look, Body> {
     spot: Spot,
 }
 
-/// Players, or objects, by the id the game lists them with. The `look` is
-/// what one is drawn as, the `body` its handles.
+/// The handles of one who stands on a map, drawn as a `Look`.
+pub(super) trait Body<Look>: Copy + Into<Item> {
+    /// Draws another look into it, where it stands among the others.
+    /// `false` when that takes another body.
+    fn redraw(&mut self, _: &Scene<'_>, _before: &Look, _now: &Look) -> Reply<bool> {
+        Ok(false)
+    }
+}
+
+/// Players, objects, or what a mode marks, by the id they are listed with.
+/// The `look` is what one is drawn as, the `body` its handles.
 pub(super) struct Crowd<Id, Look, Body>(BTreeMap<Id, Standing<Look, Body>>);
 
-impl<Id: Ord, Look: PartialEq, Body: Copy + Into<Item>> Crowd<Id, Look, Body> {
+impl<Id: Ord, Look: PartialEq, B: Body<Look>> Crowd<Id, Look, B> {
     pub fn new() -> Self {
         Self(BTreeMap::new())
     }
 
-    /// Who is not in the list goes. Who looks otherwise than before is made
-    /// anew, over the others. Nobody is placed yet (`settle`).
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Who is not in the list goes. Who takes another body than before is
+    /// made anew, over the others. Nobody is placed yet (`settle`).
     pub fn list(
         &mut self,
         scene: &Scene<'_>,
         rows: impl IntoIterator<Item = (Id, Look, Spot)>,
-        mut make: impl FnMut(&Id, &Look) -> Reply<Body>,
+        mut make: impl FnMut(&Id, &Look) -> Reply<B>,
     ) -> Reply<()> {
         let mut gone = std::mem::take(&mut self.0);
         for (id, look, spot) in rows {
             let body = match gone.remove(&id) {
-                Some(old) if old.look == look => old.body,
-                old => {
-                    if let Some(old) = old {
+                Some(mut old) => {
+                    if old.look != look && !old.body.redraw(scene, &old.look, &look)? {
                         scene.remove(old.body)?;
+                        old.body = make(&id, &look)?;
                     }
-                    make(&id, &look)?
+                    old.body
                 }
+                None => make(&id, &look)?,
             };
             self.0.insert(id, Standing { look, body, spot });
         }
@@ -64,7 +78,7 @@ impl<Id: Ord, Look: PartialEq, Body: Copy + Into<Item>> Crowd<Id, Look, Body> {
             .try_for_each(|one| scene.turn(one.body, degrees))
     }
 
-    pub fn each(&mut self) -> impl Iterator<Item = (&Id, &Look, &mut Body)> {
+    pub fn each(&mut self) -> impl Iterator<Item = (&Id, &Look, &mut B)> {
         self.0
             .iter_mut()
             .map(|(id, one)| (id, &one.look, &mut one.body))

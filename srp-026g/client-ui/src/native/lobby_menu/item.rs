@@ -5,18 +5,19 @@ use super::wire::{self, Fields};
 use crate::Value;
 use ui_model::Reply;
 
-/// A property's change, as the game's text of a number: `0.05`.
-#[derive(Clone, PartialEq, Eq, Debug)]
+/// A property's value, or its change by a bonus. What it is called and its
+/// unit are the catalogue's.
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Property {
     pub id: PropertyId,
-    pub value: String,
+    pub value: f64,
 }
 
 impl Property {
     pub fn read(row: &Fields<'_>) -> Reply<Self> {
         Ok(Self {
             id: PropertyId(row.uint("prop_id")?),
-            value: row.text("prop_value")?,
+            value: row.read("prop_value", wire::decimal)?,
         })
     }
 }
@@ -30,7 +31,7 @@ pub(crate) enum ModifierKind {
 }
 
 /// `build_modifier_object`, 0x229A40. Its `id` is our patch's.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Modifier {
     pub id: ModifierId,
     pub kind: ModifierKind,
@@ -64,7 +65,7 @@ pub(crate) fn rarity(row: &Fields<'_>) -> Reply<Rarity> {
 }
 
 /// An item the results give: dropped after the match, or behind a card.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Prize {
     pub dict: DictId,
     /// Units of a stack, or the condition out of a hundred.
@@ -115,7 +116,7 @@ pub(crate) mod tests {
             icon: 7,
             properties: vec![Property {
                 id: PropertyId(12),
-                value: "0.05".into(),
+                value: 0.05,
             }],
         }
     }

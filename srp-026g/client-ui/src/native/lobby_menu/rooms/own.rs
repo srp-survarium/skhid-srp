@@ -1,5 +1,5 @@
 //! Where the player is: in a room, in a full one's queue, or in none.
-use super::super::ids::Faction;
+use super::super::ids::{Faction, Grade};
 use super::super::ranking::Row;
 use super::super::wire::digits;
 use super::action::Seat;
@@ -7,7 +7,7 @@ use super::fields::{Fields, read};
 use super::members::{MOST, Member, Place};
 use super::refusal::{Refusal, numbers};
 use super::terms::{
-    Cap, Fit, Grade, Kind, MapId, Mode, Phase, Private, Seats, SquadMark, TeamSize, fighter,
+    Cap, Fit, Kind, MapId, Mode, Phase, Private, Seats, SquadMark, TeamSize, fighter,
 };
 use std::num::NonZeroU8;
 use ui_model::rooms::Key;

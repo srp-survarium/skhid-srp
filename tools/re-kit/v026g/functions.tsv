@@ -972,6 +972,11 @@ va	status	ref_021d	name
 0x00209710	reviewed	0x00163a97	survarium::chat_handler::add_new_tab
 0x00209ac0	reviewed	0x00163bfa	survarium::chat_handler::set_local_player_name
 0x00209b30	reviewed	0x00163c3d	survarium::chat_handler::focus
+0x00209c20	observed		survarium::chat_handler::open_conversation [descriptive]
+0x0028c000	observed		survarium::lobby_menu::on_start_friend_message [descriptive]
+0x0028c820	observed		survarium::lobby_menu::on_chat_enter_start [descriptive]
+0x0028c910	observed		survarium::lobby_menu::on_chat_enter_cancel [descriptive]
+0x0028c930	observed		survarium::lobby_menu::on_chat_tab_close [descriptive]
 0x00209f60	reviewed	0x00163ddc	survarium::chat_handler::close_conversation
 0x00209ff0	reviewed	0x00163e47	survarium::chat_handler::add_squad_tab
 0x0020a070	reviewed	0x00163eb4	survarium::chat_handler::remove_squad_tab
@@ -2769,6 +2774,8 @@ va	status	ref_021d	name
 0x00071600	observed		vostok::physics::new_animated_bt_hit_model
 0x0028bee0	reviewed		survarium::lobby_menu::find_players
 0x0026b660	reviewed		survarium::messaging_client::find_players
+0x0028c5e0	reviewed		survarium::lobby_menu::important_message_read
+0x00220790	reviewed		survarium::lobby_menu::add_notification [descriptive]
 0x0026b6f0	reviewed	0x0019b858	survarium::messaging_client::process_incoming_text_message
 0x000dde70	reviewed	0x000ac765	vostok::command_line::key::is_set
 0x001ae390	reviewed	0x0010affb	vostok::render::stage_apply_distortion::is_effects_ready
@@ -3476,3 +3483,29 @@ va	status	ref_021d	name
 0x002a99c0	observed		survarium::hud_game_effect_presenter::deserialize
 0x007602b0	reviewed		Scaleform::GFx::AS3::Instances::fl_display::MovieClip::gotoAndStop
 0x007cf660	reviewed		Scaleform::GFx::AS3::MovieRoot::RunActionQueue [descriptive]
+0x002a0f90	reviewed		survarium::lobby_menu::set_clan_creation_enabled
+0x002a1030	reviewed		survarium::lobby_menu::set_clan_window_state
+0x002a1090	reviewed		survarium::lobby_menu::set_clan_reservation_enabled
+0x002a11a0	reviewed		survarium::lobby_menu::set_clan_manage_permissions
+0x002a1950	reviewed		survarium::lobby_menu::request_clan_name_validation
+0x002a1bb0	reviewed		survarium::lobby_menu::request_clan_abbreviation_validation
+0x002a1e10	reviewed		survarium::lobby_menu::reserve_clan_name
+0x002a24d0	reviewed		survarium::lobby_menu::update_daily_message
+0x002a28e0	reviewed		survarium::lobby_menu::clan_create_rank
+0x00271fd0	observed		survarium::lobby_client::read_clan_info
+0x0021fd40	observed	0x001769a7	survarium::lobby_menu::update_play_button_state
+0x0021fa10	reviewed		survarium::lobby_menu::set_play_button_state [descriptive]
+0x0021fa80	reviewed		survarium::lobby_menu::set_play_button_enabled [descriptive]
+0x00220730	reviewed		survarium::lobby_menu::allow_match_making_settings [descriptive]
+0x0022a080	reviewed		survarium::lobby_menu::set_subsystem_active [descriptive]
+0x0022a140	reviewed		survarium::lobby_menu::set_subsystem_enabled [descriptive]
+0x0022a200	reviewed		survarium::lobby_menu::lock_subsystems [descriptive]
+0x0022a270	reviewed		survarium::lobby_menu::unlock_subsystems [descriptive]
+0x0022a2e0	reviewed		survarium::lobby_menu::close_subsystems [descriptive]
+0x0028c320	reviewed		survarium::lobby_menu::play_button_clicked [descriptive]
+0x002a2ec0	reviewed		survarium::lobby_menu::checkbox_tournament_match_clicked [descriptive]
+0x002a2f80	reviewed		survarium::lobby_menu::clan_match_closed [descriptive]
+0x0029aaf0	reviewed		survarium::lobby_menu::show_match_statistic
+0x0029ed60	reviewed		survarium::lobby_menu::close_victory_screen
+0x0029ed70	reviewed		survarium::lobby_menu::victory_screen_request_player_data
+0x001ed880	reviewed		survarium::flash_movie_cook::flash_movie_cook [descriptive]

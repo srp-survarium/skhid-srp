@@ -1,5 +1,6 @@
 //! Every action through the host's own gate, `Game::call`, which takes only
 //! the names, counts and types the game's readers take.
+use super::super::catalogue::fit::Place;
 use super::super::ids::tests::{dict, item};
 use super::super::ids::{AccountId, BranchId, BundleId, Faction, KitId, MatchId, MessageId};
 use super::super::ids::{ModifierId, Silver, SkillId};
@@ -56,9 +57,16 @@ fn numbers(args: &[u32]) -> Vec<Value> {
 /// order of the arguments are those of `flash/lobby_menu/src`.
 fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
     use super::super::{
-        cards::message as card, clan::action as clan, friends::action as friend,
-        friends::message::Muted, invitations::message::Kind, matchmaking::action::Mode, rooms,
-        shell::message::Subsystem, skills::action as skill, workshop::action as shop,
+        cards::message as card,
+        clan::action as clan,
+        friends::action as friend,
+        friends::message::Muted,
+        invitations::message::{Group, Kind},
+        matchmaking::action::Mode,
+        rooms,
+        shell::message::Subsystem,
+        skills::action as skill,
+        workshop::action as shop,
     };
     let name = || "Stalker".to_owned();
     let said = || Value::from("Stalker");
@@ -190,7 +198,7 @@ fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
         (
             Action::Invitations(invitations::action::Action::Answer {
                 id: MessageId(9),
-                kind: Kind::Clan,
+                kind: Kind::Group(Group::Clan),
                 accept: false,
             }),
             "important_message_read",
@@ -202,30 +210,17 @@ fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
             vec![],
         ),
         (
-            Action::Results(results::action::Action::UseCard {
+            Action::Results(results::action::Action::UseCard(results::action::CardUse {
                 id: MatchId(42),
                 card: item(13),
-            }),
+            })),
             "use_drop_card",
             numbers(&[42, 13]),
-        ),
-        (
-            Action::Results(results::action::Action::AskKits {
-                id: MatchId(42),
-                player: 7,
-            }),
-            "victory_screen_request_player_data",
-            numbers(&[7, 42]),
         ),
         (
             Action::Missions(missions::action::Action::Join(Faction::Border)),
             "change_quest_faction",
             numbers(&[4]),
-        ),
-        (
-            Action::Missions(missions::action::Action::Looked),
-            "quest_faction_selected",
-            vec![],
         ),
         (
             Action::Players(players::action::Action::Ask {
@@ -244,6 +239,14 @@ fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
             Action::PlayerInfo(player_info::action::Action::Member(AccountId(77))),
             "victory_screen_request_player_data",
             numbers(&[0xFFFF_FF02, 77]),
+        ),
+        (
+            Action::PlayerInfo(player_info::action::Action::Reported {
+                id: MatchId(42),
+                player: results::listing::PlayerId(7),
+            }),
+            "victory_screen_request_player_data",
+            numbers(&[7, 42]),
         ),
         (
             Action::Cards(cards::action::Action::PickScene(card::Scene::Chapel)),
@@ -695,7 +698,7 @@ fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
             Action::Workshop(shop::Action::Fit {
                 host: item(13),
                 item: item(20),
-                slot: shop::Slot::new(3).unwrap(),
+                place: Place::Scope,
             }),
             "relocate_upgrade_item",
             numbers(&[13, 20, 3]),
@@ -736,7 +739,7 @@ fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
         (
             Action::Workshop(shop::Action::Near {
                 weapon: item(13),
-                modules: Few::new(vec![(item(20), shop::Slot::new(4).unwrap())]).unwrap(),
+                modules: Few::new(vec![(item(20), Place::Muzzle)]).unwrap(),
             }),
             "srp_near_modules",
             numbers(&[13, 20, 4]),
@@ -885,9 +888,9 @@ fn every_action_is_the_call_the_game_takes() {
     }
 }
 
-/// Names the host still lets through and nobody in the game reads, and Play,
-/// which Rooms answers.
-const UNSENT: [&str; 11] = [
+/// Names the host still lets through and nobody in the game reads, or only
+/// its tutorial, and Play, which Rooms answers.
+const UNSENT: [&str; 12] = [
     "accept_changes",
     "accept_decal_edit",
     "announce_ok_clicked",
@@ -897,6 +900,7 @@ const UNSENT: [&str; 11] = [
     "hide_chat_button",
     "leave_queue",
     "play_button_clicked",
+    "quest_faction_selected",
     "show_match_result",
     "subsystem_deactivated",
 ];

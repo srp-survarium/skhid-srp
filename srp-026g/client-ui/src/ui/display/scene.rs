@@ -4,29 +4,39 @@
 //! A screen keeps handles only to nodes still in the tree.
 use super::*;
 use crate::ui::text::{Edited, Face, Height, Lines, Selection};
-use swf::{DropShadowFilterFlags, Fixed8, Fixed16, GlowFilterFlags};
+use swf::{Fixed8, Fixed16, GlowFilterFlags};
 
 mod art_space;
+mod authored;
 mod bitmaps;
 mod blend;
 mod captions;
+mod columns;
+mod cutouts;
 mod fills;
 mod game;
 mod glow;
 mod input;
 mod layout;
+mod lines;
 mod order;
 mod pieces;
 mod series;
+mod shade;
+mod shadow;
+mod shadows;
+mod sheets;
 mod siblings;
-mod stamps;
 mod text;
 mod timeline;
 mod turn;
+pub(crate) use cutouts::{Cutout, Grain};
 pub(crate) use fills::Stop;
 pub(crate) use glow::Glow;
 pub(crate) use input::Point;
-pub(crate) use stamps::Stamp;
+pub(crate) use shadow::Shadow;
+pub(crate) use shadows::Shadows;
+pub(crate) use sheets::{Cell as SheetCell, Sheet};
 pub(in crate::ui) use timeline::{FrameClock, Playing};
 pub(crate) use timeline::{Moment, Section, Then, TweenStart};
 
@@ -320,23 +330,6 @@ impl Scene<'_> {
             strength: 2.,
         };
         self.surround(node, glow)
-    }
-
-    /// A black shadow straight below the node.
-    pub fn shadow(&self, node: impl Into<Item>, distance: f64, blur: f64) -> Reply<()> {
-        let blur = Fixed16::from_f64(blur);
-        let shadow = swf::DropShadowFilter {
-            color: swf::Color::BLACK,
-            blur_x: blur,
-            blur_y: blur,
-            angle: Fixed16::from_f64(90f64.to_radians()),
-            distance: Fixed16::from_f64(distance),
-            strength: Fixed8::ONE,
-            flags: DropShadowFilterFlags::from_passes(1) | DropShadowFilterFlags::COMPOSITE_SOURCE,
-        };
-        self.0.update(node.into().0, |d| {
-            d.filters = vec![Filter::DropShadowFilter(Box::new(shadow))];
-        })
     }
 
     /// The node's box in another node's space, hidden or not.
