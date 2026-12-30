@@ -539,3 +539,8 @@ pub fn validate_kept<'a>(
     physics(&frame.physics())?;
     effects(&frame.effects())
 }
+
+/// What a state has after its items, to write it ([`AfterItems`]'s writer).
+pub use inventory::{
+    AfterItemsFault, AfterItemsFields, BodyPartFields, ControllerFields, TurnFields, UsableFields, after_items_jump_byte,
+};

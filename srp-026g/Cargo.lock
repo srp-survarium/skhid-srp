@@ -622,8 +622,10 @@ dependencies = [
 name = "match-state"
 version = "0.1.0"
 dependencies = [
+ "artefact-carry",
  "engine-math",
  "match-server",
+ "second-sight",
  "srp-validate",
  "survarium",
  "weapon-pickup",
