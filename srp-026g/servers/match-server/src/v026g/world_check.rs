@@ -23,6 +23,14 @@ use udp_transport::table::{Direction, Table};
 use udp_transport::wire;
 
 use super::record::{self, IN, NOTE, OUT};
+
+/// A client's hash report (`survarium::v026g::match_msgs`, 0xDF): its tick's byte and the CRC.
+const HASH: u8 = 0xDF;
+/// A world's step, which a tick byte counts.
+const TICK_MS: u32 = 50;
+/// How long before an upload a hash report may have come to be the upload's: the tick byte
+/// comes round every 12.8 s.
+const REPORT_REACH_MS: u32 = 10_000;
 use super::sur_convert::{OptionsParts, mask_len};
 use super::world_validation::{self, Refused, Roster};
 
@@ -33,6 +41,10 @@ pub struct Upload {
     /// Its world's time (the chunks' item time).
     pub time: u32,
     pub body: Vec<u8>,
+    /// The CRC its game last reported (0xDF) for the tick of that time, when it did within
+    /// the ten seconds before the upload was whole: what `snapshot::crc` of the body is, for
+    /// a game that uploads the world it hashed.
+    pub reported: Option<u32>,
 }
 
 /// What a recording gives to check its uploads with, and the uploads.
@@ -65,6 +77,8 @@ pub fn read_recording(path: &Path) -> io::Result<Recording> {
     };
     let mut first_roster = None;
     let mut places: Vec<(u8, OptionsParts, Reassembler)> = Vec::new();
+    // Each place's latest hash report of each tick byte: the CRC, and when it came.
+    let mut reports: Vec<[Option<(u32, u32)>; 256]> = Vec::new();
     record::read_each(path, |record| {
         if record.kind == NOTE {
             let Ok(note) = serde_json::from_slice::<serde_json::Value>(record.bytes) else {
@@ -103,7 +117,18 @@ pub fn read_recording(path: &Path) -> io::Result<Recording> {
             else {
                 return;
             };
+            if reports.len() <= at {
+                reports.resize(at + 1, [None; 256]);
+            }
             for message in &datagram.messages {
+                if message.id == HASH
+                    && message.part.is_none()
+                    && let [tick, crc @ ..] = message.payload
+                    && let Ok(crc) = <[u8; 4]>::try_from(crc)
+                {
+                    reports[at][usize::from(*tick)] = Some((u32::from_le_bytes(crc), record.at_ms));
+                    continue;
+                }
                 if message.id != wire::UPLOAD_CARRIER
                     || message.part.is_some()
                     || message.payload.is_empty()
@@ -114,10 +139,15 @@ pub fn read_recording(path: &Path) -> io::Result<Recording> {
                     continue;
                 };
                 if let Pushed::Complete(upload) = uploads.push(&chunk) {
+                    let tick = (upload.item_time / TICK_MS) as u8;
+                    let reported = reports[at][usize::from(tick)]
+                        .filter(|(_, came)| record.at_ms.wrapping_sub(*came) < REPORT_REACH_MS)
+                        .map(|(crc, _)| crc);
                     recording.uploads.push(Upload {
                         place: record.place,
                         time: upload.item_time,
                         body: upload.body,
+                        reported,
                     });
                 }
             }

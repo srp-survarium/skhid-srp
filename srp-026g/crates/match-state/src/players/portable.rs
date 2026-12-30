@@ -13,6 +13,7 @@
 //! and the weight apart and its reader refuses what does not fit; here it cannot be said.
 
 use engine_math::GameTime;
+use game_core::posture::Leap;
 use srp_validate::Finite;
 use srp_validate::world as wire;
 use srp_validate::writer::Writer;
@@ -92,6 +93,45 @@ pub enum ShortJump {
 pub enum Jump {
     Sprint { way: SprintWay, from_right_leg: bool, step: SprintStep },
     Short { jump: ShortJump, from_right_leg: bool, step: ShortStep },
+}
+
+impl Jump {
+    /// Which of the rule's leaps it is (`game_core::posture::Leap`, the jump kind a body's
+    /// `pace` has too): the selector's jump says it by its shape, so a sprint jump cannot have
+    /// a short jump's steps.
+    pub const fn leap(&self) -> Leap {
+        match *self {
+            Jump::Sprint {
+                way: SprintWay::Forward,
+                ..
+            } => Leap::Long,
+            Jump::Sprint {
+                way: SprintWay::ForwardRight,
+                ..
+            } => Leap::LongRight,
+            Jump::Sprint {
+                way: SprintWay::ForwardLeft,
+                ..
+            } => Leap::LongLeft,
+            Jump::Short {
+                jump: ShortJump::OnSite,
+                ..
+            } => Leap::Up,
+            Jump::Short {
+                jump: ShortJump::FromSite { way, .. },
+                ..
+            } => match way {
+                Way::Forward => Leap::Forward,
+                Way::ForwardRight => Leap::ForwardRight,
+                Way::Right => Leap::Right,
+                Way::BackRight => Leap::BackRight,
+                Way::Back => Leap::Back,
+                Way::BackLeft => Leap::BackLeft,
+                Way::Left => Leap::Left,
+                Way::ForwardLeft => Leap::ForwardLeft,
+            },
+        }
+    }
 }
 
 /// The animation selector's state (`weapon_user_animations_selector`'s machine, 0x2FAB70).
