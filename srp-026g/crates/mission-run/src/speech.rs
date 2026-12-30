@@ -48,8 +48,8 @@ struct Wanted {
 
 /// The steps by which a man comes to a fight and leaves it. Each has to be heard, so these are said even just
 /// after another line of the kind, and wait for their group to be done.
-const fn is_of_the_ladder(kind: VoiceKind) -> bool {
-    matches!(kind, VoiceKind::Suspicion | VoiceKind::Search | VoiceKind::Calm)
+const fn is_of_the_ladder(event: Bark) -> bool {
+    matches!(event, Bark::Suspicious | Bark::LostSight | Bark::CalmAgain | Bark::Missing)
 }
 
 /// What has been heard, and what waits to be.
@@ -93,7 +93,7 @@ impl Voices {
         if self.resting.get(&rests).is_some_and(|until| *until > now) {
             return None;
         }
-        let ladder = is_of_the_ladder(line.kind);
+        let ladder = is_of_the_ladder(line.event);
         if let Some(&until) = self.speaking.get(&line.group) {
             // `until` is the end of the quiet: a step of the ladder waits for the words alone
             let words_end = until.saturating_sub(QUIET);
@@ -212,6 +212,18 @@ mod tests {
         assert_eq!(men(&mut voices, 21, vec![searches(1, "a")]), [] as [usize; 0]);
         assert_eq!(men(&mut voices, 24, vec![]), [1]);
         assert_eq!(men(&mut voices, 25, vec![searches(2, "b")]), [2]);
+    }
+
+    #[test]
+    fn chat_with_calm_voice_is_not_treated_as_a_ladder_step() {
+        let mut voices = Voices::default();
+        let chat = |man, group, x| wants(man, group, Bark::Chat, VoiceKind::Calm, x);
+        assert_eq!(men(&mut voices, 20, vec![chat(0, "a", 0.0)]), [0]);
+        // Subject to nearby AGAIN suppression (15 s) even though its voice kind is Calm.
+        assert_eq!(men(&mut voices, 25, vec![chat(1, "b", 10.0)]), [] as [usize; 0]);
+        // Subject to the quiet gap after the group's line ends (2.2 s + 3 s quiet).
+        assert_eq!(men(&mut voices, 20, vec![shout(2, "c", 200.0)]), [2]);
+        assert_eq!(men(&mut voices, 23, vec![chat(3, "c", 200.0)]), [] as [usize; 0]);
     }
 
     #[test]

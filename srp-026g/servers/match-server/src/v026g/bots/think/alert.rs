@@ -937,7 +937,20 @@ impl BotState {
 
     /// He is of another group from now on: what the one he leaves had him do is done with.
     pub(crate) fn leaves_his_group(&mut self) {
+        self.knows = None;
         self.withdraws = None;
+        self.sent = None;
+        self.mates_sent.clear();
+        self.post = None;
+        self.out = None;
+        self.bell = None;
+        self.help = None;
+        self.radio = None;
+        self.report = None;
+        self.heeds = None;
+        self.rally = None;
+        self.rallies_to = None;
+        self.late_word.clear();
     }
 
     /// The ground to which he is falling back.
@@ -1433,7 +1446,8 @@ impl Watch {
 
     /// What the mates of this man have called out since he had news of so many calls.
     fn called_since(&self, had: usize, man: Place) -> impl Iterator<Item = &Said> {
-        self.calls[had..].iter().filter(move |said| said.by != man)
+        let start = had.min(self.calls.len());
+        self.calls[start..].iter().filter(move |said| said.by != man)
     }
 
     /// Of a group with these men, calm.

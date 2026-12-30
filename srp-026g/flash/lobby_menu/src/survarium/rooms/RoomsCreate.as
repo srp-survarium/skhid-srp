@@ -90,7 +90,7 @@ package survarium.rooms
         private static const MISSION:int = -1;
         // The chosen mission's map; 0: the first offered.
         private var _missionMap:int = 0;
-        private static const MISSION_H:int = 34;
+        private static const MISSION_H:int = PIC_H + 12;
         private var _botSize:int = NO_BOTS;
         // Opened before the pool: its bots are chosen once it is in (`poolCame`).
         private var _waitsPool:Boolean = false;
@@ -654,15 +654,35 @@ package survarium.rooms
             var w:Number = panel.width - 24;
             caption("st_srp_rooms_part_mission", FORM_TOP, x, w);
             var chosen:Object = chosenMission();
+            var pad:int = 6;
             for (var i:int = 0; i < win._missions.length; i++)
             {
                 var offered:Object = win._missions[i];
-                var y:Number = FORM_TOP + UNDER_HEAD + i * (MISSION_H + 4);
+                var y:Number = FORM_TOP + UNDER_HEAD + i * (MISSION_H + 6);
                 var on:Boolean = offered == chosen;
                 var row:Sprite = framed(x, y, w, MISSION_H, on ? RoomsLook.GOLD : 0x26323C, on ? 0x3C2C10 : 0x080C10);
                 var entry:Object = win.entry(offered.map);
-                var label:String = offered.title + (entry != null ? "  ·  " + win.levelName(entry.level) : "");
-                RoomsLook.fitName(look.rowText(row, "", 10, MISSION_H / 2, w - 20, 15, on ? 0xFFFFFF : RoomsLook.LIGHT), label, "");
+                if (entry != null)
+                {
+                    var picY:int = int((MISSION_H - PIC_H) / 2);
+                    var pic:Bitmap = look.mapRender(entry.level, entry.weather, PIC_W, PIC_H, 2);
+                    pic.x = pad;
+                    pic.y = picY;
+                    pic.alpha = on ? 1 : 0.45;
+                    row.addChild(pic);
+                    var edge:Shape = new Shape();
+                    edge.graphics.lineStyle(1, on ? RoomsLook.GOLD : 0x26323C);
+                    edge.graphics.drawRect(pad, picY, PIC_W, PIC_H);
+                    row.addChild(edge);
+                }
+                var textX:Number = entry != null ? pad + PIC_W + 12 : 12;
+                var textW:Number = w - textX - 12;
+                RoomsLook.fitName(look.rowText(row, "", textX, 20, textW, 15, on ? 0xFFFFFF : RoomsLook.LIGHT), offered.title, "");
+                var facts:Array = entry != null ? [win.levelName(entry.level)] : [];
+                facts.push(LocalizationData.format("st_srp_rooms_mission_time", offered.minutes),
+                    offered.least == offered.most ? LocalizationData.format("st_srp_pvb_players", offered.most)
+                        : LocalizationData.format("st_srp_rooms_mission_players", offered.least, offered.most));
+                RoomsLook.fitName(look.rowText(row, "", textX, 39, textW, 11, RoomsLook.GREY), facts.join("  ·  "), "");
                 row.name = "mission:" + offered.map;
                 look.presses.add(row, onMission);
                 look._content.addChild(row);

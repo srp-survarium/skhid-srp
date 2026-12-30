@@ -1984,3 +1984,15 @@ fn a_truce_makes_the_men_forget_those_whom_they_fought() {
     game.bots.set_relations(Relations::with_peace_between([[Side::party(0), group().side()]]));
     assert!(!has_him_in_sight(&game));
 }
+
+#[test]
+fn moving_a_bot_to_a_fresh_group_resets_its_watch_cursors() {
+    let mut game = Setup { stranger: Some(MATE), ..Setup::with_player_at(IN_SIGHT) }.begins();
+    game.until(8_000);
+    let old_slot = game.bots.sides.slot_of(group());
+    let old_calls = game.bots.sides.state(old_slot).features.alert.as_ref().expect("old watch").callers().len();
+    assert!(old_calls > 0, "expected the old group to have recorded calls");
+    // Move the bot into a fresh group that has no calls yet.
+    game.bots.moves_to_group(GUARD, other_group());
+    game.step(GUARD);
+}
