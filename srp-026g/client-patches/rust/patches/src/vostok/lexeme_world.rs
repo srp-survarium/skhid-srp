@@ -495,7 +495,7 @@ impl Parted for Loading<'_> {
             laid.weight_driver_method().write(0);
             laid.set_intervals(intervals);
             // one that follows says so before it is known whom: so it comes behind who leads as they are put in order
-            laid.set_driver(Some(laid).filter(|_| !node.leads));
+            laid.set_driver((!node.leads).then_some(laid));
             laid.set_weight_driver(driver.map(|driver| driver.0));
             laid.set_state(Some(record));
             let blends = driver.map(|driver| (driver.0.weight_blend(), driver.0.speed_blend()));

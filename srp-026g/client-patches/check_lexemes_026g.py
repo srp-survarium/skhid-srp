@@ -378,6 +378,8 @@ def turning(rng):
 CHANGES = {
     # still going backwards where a pending turn was put a little behind it, with a mark between the two
     "overtaken": (-1.0, 1.0, 0.1),
+    # the same from further off: it is at the mark in its third step, slower than it began
+    "outrun": (-1.0, 1.0, 0.1),
     # nought now, backwards, and nought again at the very end of a step, before it goes on forwards
     "touches": ((0.0, -1.0, single(2 * single(10 * single(0.001)))), 0.5, single(2 * single(10 * single(0.001)))),
     # nought now, and backwards or forwards before it turns
@@ -391,7 +393,8 @@ def edge(rng, mode=None):
     mode = mode or rng.choice(("turn", "back", "hold", "wrap", "zero", "late", "origin", "over", "replace", "led", *CHANGES))
     p = Program(f"one boundary ({mode})")
     now = 0 if mode == "origin" else 5000
-    clip = Clip(rng, p, frames=31, mark=15.0 if mode == "overtaken" else None)
+    behind = mode in ("overtaken", "outrun")
+    clip = Clip(rng, p, frames=31, mark=15.0 if behind else None)
     cut, length, seconds = 0., clip.length, 0.
     speed, since = 1., now
     what = {"pivot": 1, "stale": 1, "release": 1, "turn": 0x40, "back": 0x10, "hold": 0x10, "wrap": 0x04, "zero": 0x01,
@@ -421,8 +424,8 @@ def edge(rng, mode=None):
     elif mode == "led":                                       # it starts backwards at its clip's end, and something else moves it
         speed, seconds = -1., length
     elif mode in CHANGES:
-        seconds = 0.503
-    foreseen = 0.498 if mode == "overtaken" else seconds
+        seconds = 0.518 if mode == "outrun" else 0.503
+    foreseen = 0.498 if behind else seconds
     playback = 2 if mode == "release" else int(mode in ("hold", "reverse"))
     changing = mode == "instant"
     if changing:
