@@ -534,3 +534,12 @@ pub fn validate_kept<'a>(
     physics(&frame.physics())?;
     effects(&frame.effects())
 }
+
+/// The writers of a player's items, their guns and the portable object, beside their readers
+/// (`inventory.rs`, `weapon.rs`).
+pub use inventory::{MedkitUseFields, write_item_header, write_medkit, write_oxygen_tank};
+pub use weapon::{BreathFields, FireAnimation, InHandFields, ShotFields, TransitionFields, WeaponFields};
+/// What those writers take of the patches' own records: a shot's place in its run (exe patch
+/// 274) and an oxygen tank's Oxygen Rush (exe patch 180).
+pub use recoil::Streak as ShotStreak;
+pub use technical_skills::{OxygenRush, TankUse};

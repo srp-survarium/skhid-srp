@@ -1530,3 +1530,66 @@ impl<'a> AfterItems<'a> {
         })
     }
 }
+
+// The items' writers: the same bytes, in the same order, as [`ItemState::header`] and
+// [`ItemState::read_body`] take. (A weapon's are `weapon.rs`'s.)
+
+use crate::writer::{NoRoom, Writer};
+
+impl ItemOwner {
+    /// The owner these bytes name; `None` for a place, a kit or a slot the reader refuses.
+    pub const fn new(place: u8, kit: u8, slot: u8) -> Option<ItemOwner> {
+        match (Place::new(place), Kit::new(kit), SlotId::new(slot)) {
+            (Some(place), Some(kit), Some(slot)) => Some(ItemOwner { place, kit, slot }),
+            _ => None,
+        }
+    }
+}
+
+/// An owned item's header (`inventory_item::serialize` 0x2FFDF0): what is left of it, then its
+/// owner's place and kit and its slot.
+pub fn write_item_header(out: &mut Writer<'_>, left: Left, owner: ItemOwner) -> Result<(), NoRoom> {
+    match left {
+        Left::Amount(amount) => out.u16(amount)?,
+        Left::Condition(condition) => out.finite(condition)?,
+    }
+    out.u8(owner.place.get())?;
+    out.u8(owner.kit.get())?;
+    out.u8(owner.slot.get())
+}
+
+/// A medkit's use in progress, to write it ([`MedkitUse`]): one applied influence for each
+/// entry of the item's `data.influences`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MedkitUseFields<'a> {
+    pub activity_time_ms: u32,
+    pub delay_ms: u32,
+    pub applied_influences: &'a [f32],
+}
+
+/// A medkit's state (`medkit::serialize` 0x33DBD0): `m_active`, then its use when active.
+pub fn write_medkit(out: &mut Writer<'_>, active: Option<MedkitUseFields<'_>>) -> Result<(), NoRoom> {
+    out.bool(active.is_some())?;
+    match active {
+        Some(active) => {
+            out.u32(active.activity_time_ms)?;
+            out.u32(active.delay_ms)?;
+            out.f32s(active.applied_influences)
+        }
+        None => Ok(()),
+    }
+}
+
+/// An oxygen tank's state (`oxygen_tank::serialize` 0x33E790, then exe patch 180's two fields).
+pub fn write_oxygen_tank(
+    out: &mut Writer<'_>,
+    active: bool,
+    amount_ms: u32,
+    oxygen_rush: technical_skills::OxygenRush,
+    oxygen_rush_use: technical_skills::TankUse,
+) -> Result<(), NoRoom> {
+    out.bool(active)?;
+    out.u32(amount_ms)?;
+    out.u32(oxygen_rush.raw())?;
+    out.u16(oxygen_rush_use.raw())
+}
