@@ -119,6 +119,7 @@ va	status	ref_021d	name
 0x00038730	inferred-medium	0x00029770	vostok::buffer_vector<vostok::collision::ray_triangle_result>::push_back
 0x000387b0	inferred-medium	0x000297e5	vostok::buffer_vector<float>::push_back
 0x000393b0	inferred-medium	0x0002a0cb	vostok::collision::loose_oct_tree::loose_oct_tree
+0x000396f0	inferred-medium		vostok::collision::loose_oct_tree::update_bounds
 0x00039420	inferred-high	0x0002a129	vostok::collision::loose_oct_tree::`scalar deleting destructor'
 0x00039450	inferred-medium	0x0002a153	vostok::collision::loose_oct_tree::remove_nodes
 0x0003a540	inferred-medium	0x0002af41	vostok::collision::loose_oct_tree::for_each
@@ -811,10 +812,8 @@ va	status	ref_021d	name
 0x0012d1d0	inferred-medium		vostok::render::camouflage_decal_texture_type_baker_cook::translate_query
 0x0012db40	inferred-medium		vostok::render::camouflage_decal_texture_type_baker_cook::on_baked_texture_loaded
 0x0012dee0	inferred-high		vostok::render::camouflage_decal_texture_type_baker_cook::on_base_texture_loaded
-0x0012e510	inferred-medium		vostok::render::camouflage_decal_texture_type_baker_cook::on_textures_loaded
 0x0012ec40	inferred-medium		vostok::render::camouflage_decal_texture_type_baker_cook::process_compression
 0x001307b0	inferred-medium		vostok::render::camouflage_decal_texture_type_baker_cook::render_decal_occlusion
-0x00131590	inferred-medium		vostok::render::camouflage_decal_texture_type_baker_cook::render_bake
 0x00131b40	inferred-medium		vostok::render::camouflage_decal_texture_type_baker_cook::check_loaded_baked_texture
 0x00131f90	inferred-medium		vostok::render::camouflage_decal_texture_type_baker_cook::remove_unwanted_files
 0x00133fb0	inferred-high		vostok::render::camouflage_decal_baker_cook::camouflage_decal_baker_cook
@@ -837,6 +836,7 @@ va	status	ref_021d	name
 0x0013c2a0	inferred-medium	0x000ea032	vostok::render::make_ui_vertices
 0x0013c510	inferred-medium	0x000ea248	vostok::render::draw_text
 0x0013c600	inferred-medium	0x000ea30e	vostok::render::draw_text_shadowed
+0x00141cf0	inferred-medium		vostok::timing::timer::elapsed_seconds
 0x00141da0	inferred-medium	0x000ebdd8	vostok::buffer_vector<vostok::render::stage *>::resize
 0x00141f70	inferred-medium	0x000ebee5	vostok::buffer_vector<vostok::math::float4x4>::push_back
 0x00141ff0	inferred-medium	0x000ebfdb	vostok::buffer_vector<vostok::render::render_surface_instance *>::push_back

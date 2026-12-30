@@ -31,6 +31,11 @@ order = 2
 site = "postprocess.view_kept"
 handler = "on_drawn"
 
+# renderer::render after it set the frame's scene_time: a script's `clock`
+[[hook]]
+site = "render.scene_time"
+handler = "on_scene_time"
+
 # scene::update_streaming_data's start, before patch 137's (order 2), which
 # leaves by its `ret`: whether texture streaming has anything in flight or
 # loaded this frame, for "settled"

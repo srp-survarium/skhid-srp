@@ -10,7 +10,8 @@
 #                     set dresses two or more. A copy or another form of a piece (items.tsv `like`,
 #                     `form`) counts as it: never listed; a form that covers a piece's slot (the
 #                     Keeper's closed helmet, the mask's) stands for that piece too. A piece is of
-#                     one set
+#                     one set unless it is the full torso in two-piece suits. Each of those
+#                     covers all seven slots and its own closed helmet selects its reward.
 #   <set>/bonus[]     optional: what the whole set gives a kit, modifications (modifications.tsv), each
 #                     a plain add to one of the game's 68 player modifiers or to one of srp's own
 #                     (parameters/srp_*: two at most, each a whole number of half percents from -64 % to
@@ -338,6 +339,10 @@ monolith02l/name	st_srp_set_monolith02l
 monolith02l/pieces[0]	m02l_helmet
 monolith02l/pieces[1]	m02l_body
 monolith02l/bonus[0]	1500
+monolith04l/name	st_srp_set_monolith04l
+monolith04l/pieces[0]	m04l_helmet
+monolith04l/pieces[1]	m02l_body
+monolith04l/bonus[0]	1530
 nomad/name	st_srp_set_nomad
 nomad/pieces[0]	scav_helmet_10
 nomad/pieces[1]	scav_torso_10

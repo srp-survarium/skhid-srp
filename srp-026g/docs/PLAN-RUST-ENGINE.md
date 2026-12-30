@@ -490,6 +490,9 @@ until its simulation passes the same replays.
 | 2026-12-24 | Shapes and bodies stay in the game's memory in Bullet's layout until the code that reads them is Rust too | mine |
 | 2026-12-24 | Small native functions around the physics are not ported for their own sake. Each goes when its last caller is Rust | mine |
 | 2026-12-23 | Leaf functions are proven on the real CPU (`native_run_026g.py`), not in Unicorn, which flushes tiny numbers the other way round | mine |
+| 2026-12-29 | The spatial index (#5111, [its note](notes/spatial-index.md)) is a free part: it decides only what is drawn. It still gives every object the game's own verdict, because that costs nothing | mine |
+| 2026-12-29 | An engine crate that needs four floats an instruction uses `core::simd` (`portable_simd`, on the nightly we pin): `core::arch`'s intrinsics cannot be called from code that forbids `unsafe`. Each lane is written as the scalar sum, so results do not hang on the width | mine |
+| 2026-12-29 | Rooms are laid out by what one pass reads, on 64-byte lines, and the host lends them: an engine crate never allocates | mine |
 
 ## Open decisions
 

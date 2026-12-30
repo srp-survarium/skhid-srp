@@ -41,6 +41,12 @@ pub fn with_set(items: f32, set: f32, kind: SrpModifier) -> f32 {
     items + SetLines::parse(set).map_or(0.0, |lines| lines.get(kind))
 }
 
+/// Adjust only the multiplier routed from the face or brain into pain. The game applies
+/// this to the damage left after armour and before recording the largest hit per bullet.
+pub fn head_pain(coefficient: f32, change: f32) -> f32 {
+    (coefficient + coefficient * change).max(0.0)
+}
+
 /// A blast's damage to a player whose kit's [`SrpModifier::BlastDamage`] is `sum`: times
 /// max(0, 1 + sum). A blast's piercing is 1 (bullet_manager::explode 0x339853), so no armour
 /// stops one; this is the only cut.
@@ -322,6 +328,11 @@ pub fn on_kit_copied(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+pub fn on_head_pain(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    hooks::route_head_pain(ctx);
+    Flow::Continue
+}
+
 pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     hooks::blast_hit(ctx);
     Flow::Continue
@@ -357,7 +368,7 @@ mod tests {
             ArtefactWear => wear,
             MeleeKnockback => knockback,
             BlastDamage => 0.0,
-            QuietSteps | GrenadeThrowTime | CrateRefillTime | ArtefactRestore | ArtefactPower | GreenMedkitStack => 0.0,
+            QuietSteps | GrenadeThrowTime | CrateRefillTime | ArtefactRestore | ArtefactPower | GreenMedkitStack | HeadPain => 0.0,
         })
     }
 
@@ -517,6 +528,18 @@ mod tests {
     }
 
     #[test]
+    fn the_wrap_changes_head_pain_before_the_pool_caps_a_lethal_hit() {
+        let change = with_set(0.0, 3308.0, HeadPain);
+        assert_eq!(head_pain(1.5, change), 1.35);
+        assert_eq!(head_pain(1.5, with_set(0.0, 2817.0, HeadPain)), 1.5);
+        assert_eq!(head_pain(1.5, with_set(0.0, 0.0, HeadPain)), 1.5);
+        assert_eq!(head_pain(1.5, -2.0), 0.0);
+        let remaining = |damage: f32| (0.28 - damage * head_pain(1.5, change)).max(0.0);
+        assert!((remaining(0.20) - 0.01).abs() < 1e-6);
+        assert_eq!(remaining(0.25), 0.0);
+    }
+
+    #[test]
     fn a_whole_sets_lines_add_to_the_items() {
         use srp_modifier_kinds::SetLine;
         let quiet = SetLine::new(QuietSteps, 0.1).unwrap();
@@ -564,6 +587,7 @@ mod tests {
                 "srp_artefact_restore_modifier",
                 "srp_artefact_power_modifier",
                 "srp_green_medkit_stack_modifier",
+                "srp_head_pain_modifier",
             ]
         );
         let table = include_str!("../../../../scripts/content-edit/modifications.tsv");
@@ -579,6 +603,7 @@ mod tests {
             (1460..=1460, names[8]),
             (1490..=1490, names[9]),
             (1500..=1500, names[10]),
+            (1530..=1530, names[11]),
         ] {
             for id in ids {
                 let row = table.lines().find(|line| line.starts_with(&format!("{id}\t"))).unwrap();

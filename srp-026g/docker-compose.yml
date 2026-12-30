@@ -53,6 +53,9 @@ services:
       - SRP_ADMIN_PATH=${SRP_ADMIN_PATH:-}
       - SRP_ADMIN_IPS=${SRP_ADMIN_IPS:-127.0.0.1}
       - SRP_WEB_TRUST_PROXY=${SRP_WEB_TRUST_PROXY:-off}
+      # The Discord bot's word of the players' next game night (POST
+      # /api/game-night, docs/notes/game-night.md): off unless set.
+      - SRP_GAME_NIGHT_TOKEN=${SRP_GAME_NIGHT_TOKEN:-}
       # The home page's download: the zip srp hands out itself at /download
       # (5 at a time), read-only from ./download (SRP26_DOWNLOAD_DIR), or a
       # https link; and its checksum.

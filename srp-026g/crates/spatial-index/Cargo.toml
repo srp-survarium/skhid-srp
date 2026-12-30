@@ -1,0 +1,13 @@
+[package]
+name = "spatial-index"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# rooms on the heap (HeapStore), for a host that has an allocator
+alloc = []
+
+[dependencies]

@@ -20,7 +20,7 @@ use session::v026g::{quests, rules, tutorial, wire};
 use survarium::v026g::lobby::requests::{ClientMessage, id};
 use survarium::v026g::lobby::{self, Ranked, important};
 
-use super::core::{Core, Who};
+use super::core::{Core, Greeting, Who};
 
 /// The texts of the refusals the rules do not name themselves.
 mod text {
@@ -440,9 +440,15 @@ impl Core<'_> {
                 channel_ids,
                 language,
             } => {
-                if let Some(player) = self.player_mut(addr) {
-                    player.channel_ids = channel_ids;
-                    player.language = Some(language);
+                let Some(player) = self.player_mut(addr) else {
+                    return;
+                };
+                player.channel_ids = channel_ids;
+                player.language = Some(language);
+                // A game's first subscription follows its sign-in: it shows
+                // the general chat, and its language is known.
+                if std::mem::replace(&mut player.greeting, Greeting::Given) == Greeting::Owed {
+                    self.game_night_greeting(addr, Some(language), now, unix);
                 }
             }
             M::ImportantRead { message_id, answer } => self.important_read(who, message_id, answer),

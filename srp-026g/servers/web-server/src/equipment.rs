@@ -388,7 +388,7 @@ fn piece_html(
     armour: &Armour,
     group: Group,
     wearers: &Wearers,
-    set: Option<&SetView>,
+    sets: &[&SetView],
 ) -> String {
     let name = modifiers::item_name(lang, item.dict_id);
     let slot = modifiers::text(lang, group.name_key());
@@ -404,16 +404,17 @@ fn piece_html(
     // What it comes with (item slots, pockets, regeneration): what players
     // choose it by, in its row, without opening the card.
     let bonuses = bonus_list(lang, &modifiers::built_in(item.dict_id), None);
-    let membership = set.map_or_else(
-        || lang.t("None"),
-        |set| format!(
+    let membership = if sets.is_empty() {
+        lang.t("None")
+    } else {
+        sets.iter().map(|set| format!(
             "<a href=\"#armour-set-{}\">{}</a><h2>{}</h2>{}",
             escape(set.source.key()),
             escape(&set.name),
             escape(&modifiers::text(lang, "st_srp_armour_set_bonus")),
             set.bonus,
-        ),
-    );
+        )).collect::<Vec<_>>().join("<hr>")
+    };
     format!(
         "<details class=\"weapon gear\" id=\"{key}\" data-slot={slot_word} data-faction={faction_id} \
          data-level={level} data-name=\"{lower}\" data-weight={weight} data-armour={bullets} \
@@ -430,7 +431,7 @@ fn piece_html(
         level = params.equipment_level().number(),
         lower = escape(&name.to_lowercase()),
         weight = params.weight,
-        set = set.map_or_else(String::new, |set| format!("armour-set-{}", escape(set.source.key()))),
+        set = sets.first().map_or_else(String::new, |set| format!("armour-set-{}", escape(set.source.key()))),
         set_label = lang.t("Set"),
         name_html = escape(&name),
         slot_html = escape(&slot),
@@ -680,8 +681,9 @@ pub(crate) fn body(lang: Lang, wearers: &Wearers) -> String {
     let list: String = rows
         .iter()
         .map(|&(item, params, armour, group)| {
-            let set = catalogue.piece(item.dict_id).map(|(set, _)| &sets[set.key()]);
-            piece_html(lang, item, params, armour, group, wearers, set)
+            let matches: Vec<_> = catalogue.memberships(item.dict_id)
+                .map(|(set, _)| &sets[set.key()]).collect();
+            piece_html(lang, item, params, armour, group, wearers, &matches)
         })
         .collect();
     format!(

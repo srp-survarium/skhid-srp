@@ -159,6 +159,53 @@ keeps the previous slope. The comparison on three maps agreed on all
 it in `cargo:mapdata`. The two builds also agreed on the positions and
 contact normals of 6,776 side slides in the synthetic sweep.
 
+## 2026-12-29 — The spatial index (#5111)
+
+The models' frustum queries are the crate `crates/spatial-index` now; `vostok/models_tree.rs` is
+its adapter and patch 234's hooks are unchanged. The boundary, every caller of the scene's model
+tree, the layout and the measurements are in [the note](notes/spatial-index.md). Built on
+`feat/theseus-spatial-index` from main 1afc85195f. Not on main, not played, not released.
+
+- **Read in the executable**: all fifteen references to scene +9B7664h. Seven of the tree's 17
+  methods are ever called on it, the seven patch 234 hooks. The ten places that make a
+  loose_oct_tree, and what `insert`, `move`, `erase` and `initialize` write into an object
+  (re-kit: `initialize` 0x394C0, `update_bounds` 0x396F0).
+- **Implemented**: the crate (no address, thread, clock or allocator; `forbid(unsafe_code)`;
+  `core::simd`), with rooms on 64-byte lines and objects that keep moving held apart.
+- **Tested**: `cargo test -p spatial-index`, 29 random histories against a direct scan, each
+  saving switched off in turn, stopped and resumed queries. I broke it on purpose three ways
+  and each was caught (the results are in this entry's check list below).
+- **Measured** on a model of a match's frames, not in the game: 50.1 µs to 17.9 µs a frame of six
+  queries over 4,000 objects (32-bit build), 924,000 instructions to 242,000, 7,100 first-level
+  cache read misses to 2,900 (callgrind). In a real frame the index is under one percent before
+  and after.
+- **Not done**: a game run with `SKHID_CULLING_CHECK=1`; frame time in a replay; the owner's
+  play. The game's own insert, erase and move still build the octree's nodes beside the index.
+
+### Checks
+
+On 587ef8eec9, each by `tools/check <name>`:
+
+- `cargo:spatial-index` passed (the crate's tests and Clippy with warnings denied).
+- `patches-crate` passed (the patches' tests and Clippy for the game's i686).
+- `model-culling` passed (Unicorn: the scene's own add, update, remove, `select_models`, the
+  frame's `unmove_all` and the destructor in the original executable and the patched build, the
+  moved-only callback, erasure, ordering, growth past the first room, and the tree given back to
+  the game's methods). Its text was not changed: it compares the models each query finds as a
+  set, each object's box and each moved byte after every step.
+- Planted in a copy of the crate, one at a time, and each failed three tests: a group's near
+  corner half a metre short of a plane still sparing its objects that plane; the y and z rows
+  swapped in an object's sum; a group's last object left out of its box.
+- `timing` (ignored by default) gave the figures above through `~/.cache/skhid-heavy/run --measure`;
+  the instruction and cache counts are callgrind's with `--cache-sim=yes`, 600 frames.
+- Not run: the 250 other checks an executable change selects; a game.
+
+### Handoff
+
+Next is the models' tree without the native one (the note's "Next", 1): it needs the owner's word
+on one difference first, a move that takes a box outside the tree's cube marking the object moved
+as every other move does. Then the grass patches' tree.
+
 ## 2026-12-29 — Lighting High
 
 Patch 440 selects the high-lighting programs for the standard trace and

@@ -22,11 +22,27 @@ package survarium.item
          _key = key;
       }
 
-      // The set an item counts for as a piece, or null.
+      // Each item has one slot. A shared torso belongs to more than one two-piece
+      // suit. Preserve the table's order for previews when no helmet is worn.
+      public static function keys(dictId:uint) : Array
+      {
+         var names:String = ArmourSets.set[String(dictId)];
+         return names == null || names == "" ? [] : names.split(" ");
+      }
+
       public static function of(dictId:uint) : ArmourSet
       {
-         var key:String = ArmourSets.set[String(dictId)];
-         return key == null ? null : new ArmourSet(key);
+         var names:Array = keys(dictId);
+         return names.length == 0 ? null : new ArmourSet(names[0]);
+      }
+
+      public static function shares(dictId:uint, choices:Array) : Boolean
+      {
+         for each(var key:String in keys(dictId))
+         {
+            if(choices.indexOf(key) != -1) return true;
+         }
+         return false;
       }
 
       // The set a kit wears whole (`worn`: its items' dictionary ids), or null.
@@ -34,10 +50,10 @@ package survarium.item
       {
          for each(var dictId:* in worn)
          {
-            var set:ArmourSet = of(uint(dictId));
-            if(set != null && set.missing(worn).length == 0)
+            for each(var name:String in keys(uint(dictId)))
             {
-               return set;
+               var set:ArmourSet = new ArmourSet(name);
+               if(set.missing(worn).length == 0) return set;
             }
          }
          return null;
@@ -80,7 +96,7 @@ package survarium.item
          var has:Object = {};
          for each(var dictId:* in worn)
          {
-            if(ArmourSets.set[String(dictId)] == _key)
+            if(keys(uint(dictId)).indexOf(_key) != -1)
             {
                has[ArmourSets.slot[String(dictId)]] = true;
                for each(var covered:int in covers(uint(dictId)))

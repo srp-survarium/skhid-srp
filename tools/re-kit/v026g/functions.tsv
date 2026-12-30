@@ -3104,6 +3104,7 @@ va	status	ref_021d	name
 0x00039a50	reviewed		vostok::collision::loose_oct_tree::insert(node, object, center, extent)
 0x00039d50	reviewed		vostok::collision::loose_oct_tree::insert_impl
 0x00039c90	reviewed		vostok::collision::loose_oct_tree::out_of_bounds
+0x000394c0	observed		vostok::collision::loose_oct_tree::initialize
 0x001606a0	reviewed		vostok::render::grass_world::render's shadow pass: a patch outside the culling frustum
 0x00161160	reviewed		vostok::buffer_vector<stlp_std::pair<float, vostok::render::grass_patch *>>::push_back
 0x001611e0	reviewed		stlp_std::sort<stlp_std::pair<float, vostok::render::grass_patch *> *>
@@ -3413,6 +3414,8 @@ va	status	ref_021d	name
 0x003def50	observed		vostok::render::gs_data::gs_data
 0x003def50	observed		vostok::render::ps_data::ps_data
 0x00283d30	verified		survarium::lobby_camera::on_mouse_move
+0x0012e510	observed		vostok::render::camouflage_decal_texture_type_baker_cook::on_textures_loaded
+0x00131590	observed		vostok::render::camouflage_decal_texture_type_baker_cook::render_bake
 0x00249360	observed		survarium::free_fly_camera::free_fly_camera [descriptive]
 0x002494d0	observed		survarium::free_fly_camera::on_keyboard_action [descriptive]
 0x00249660	observed		survarium::free_fly_camera::on_mouse_key_action [descriptive]

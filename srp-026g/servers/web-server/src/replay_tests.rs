@@ -26,7 +26,7 @@ impl LobbyLink for Quiet {
     fn clear_admin_text(&self) {}
     fn admin_text(&self) -> Option<(String, String)> {
         None
-    }
+    }    fn game_night(&self, _: Option<session::v026g::game_night::GameNight>) {}
 }
 
 impl MatchCounter for Quiet {
@@ -122,6 +122,7 @@ pub(crate) fn quiet_game() -> Game {
         lobby: Arc::new(Quiet),
         matches: Arc::new(Quiet),
         downloads: Arc::new(crate::Downloads::new(Vec::new(), None, None)),
+        game_night_token: None,
         min_patch_revision: 0,
         replays: None,
         ranges: None,

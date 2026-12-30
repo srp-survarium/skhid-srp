@@ -62,11 +62,17 @@ float4 main( v2p_post_process I ) : SV_TARGET
 		ray						*= radius;
 
 		float3	depths;
-		depths.x				= t_frame_depth_downsampled.SampleLevel( s_accumulator, I.uv + ray.xy*0.005f, 0).x;
-		depths.y				= t_frame_depth_downsampled.SampleLevel( s_accumulator, I.uv + ray.xy*0.01f, 0).x;
-		depths.z				= t_frame_depth_downsampled.SampleLevel( s_accumulator, I.uv + ray.xy*0.02f, 0).x;
+		float3	tap[3];
+		float3	target;
+		tap[2]					= float3( I.uv + ray.xy*0.02f, 1.f + ray.z*0.02f);
+		depths.z				= t_frame_depth_downsampled.SampleLevel( s_accumulator, tap[2].xy, 0).x;
+		tap[0]					= float3( I.uv + ray.xy*0.005f, 1.f + ray.z*0.005f);
+		depths.x				= t_frame_depth_downsampled.SampleLevel( s_accumulator, tap[0].xy, 0).x;
+		tap[1]					= float3( I.uv + ray.xy*0.01f, 1.f + ray.z*0.01f);
+		depths.y				= t_frame_depth_downsampled.SampleLevel( s_accumulator, tap[1].xy, 0).x;
+		target					= float3( tap[0].z, tap[1].z, tap[2].z);
 
-		float3	delta			= ( ( 1.f + ray.z*float3( 0.005f, 0.01f, 0.02f)) - depths*inv_depth)*58.333332f;
+		float3	delta			= ( target - depths*inv_depth)*58.333332f;
 		ao						= saturate( delta)*saturate( 1.5f/delta) + ao;
 	}
 

@@ -292,7 +292,7 @@ va	name	source	ret_cleanup	result
 0x000fb710	vostok::resources::resources_manager::free_managed_resource	manual	0	the resources thread frees the managed node and resource (0xE01E9)
 0x000fbf10	vostok::resources::managed_resource_list::push_back [descriptive]	manual	4	append under the list mutex, updating count, head and tail (0xE01F8)
 0x000fef60	vostok::render::renderer_cook::destroy_resource	manual		
-0x00106a00	vostok::timing::timer::elapsed_ms	manual	0	ST0: elapsed_ticks / the thread's ticks a ms (fs:[2Ch] TLS, its block +8, a 64-bit count)
+0x00106a00	vostok::timing::timer::elapsed_ms	manual	0	ST0: elapsed_ticks / the thread's ticks a second (fs:[2Ch] TLS, its block +8, a 64-bit count: QueryPerformanceFrequency's, written at the thread's start, 0xE3701, 0xE42AD, 0xE57D0): seconds, not ms (renderer::render multiplies it by 1000.0, [0xA746B8], at 0x13DE51)
 0x00109ed0	vostok::resources::make_save_descriptor	manual	0	EAX: the descriptor (allocate_save_descriptor), its data an MT copy of the bytes, +8 = 1
 0x00109f30	vostok::resources::allocate_save_descriptor	manual	0	EAX: the descriptor, 18h bytes and the two paths after them, MT; 0 when MT refuses
 0x0010a050	vostok::resources::save_descriptor::~save_descriptor	manual	0	
@@ -437,7 +437,7 @@ va	name	source	ret_cleanup	result
 0x0012db40	vostok::render::camouflage_decal_texture_type_baker_cook::on_baked_texture_loaded	manual	16	none; a load that did not succeed (queries_result +40h not 1: the file not there, not yet written and mounted) finishes the query with an error at once (0x12DB66: finish_query 0xF0D00 with 1, 1, 0Bh) and leaves the record with its loading mark; no retry
 0x0012e510	vostok::render::camouflage_decal_texture_type_baker_cook::on_textures_loaded	manual	24	for each result that loaded (0x12E632: [ebx+28h] 0, [ebx+2Ch] not 1), by its user data (+154h, 160h apart): +6 the camouflage layer's texture (sets [esp+17h] and, with a texture, [esp+0Fh]), +7 the _aoac (kept at [esp+1B0h]), else a decal's texture ([esp+0Fh] = it loaded); bakes (0x12EC40) only with [esp+0Fh] and, with a camouflage, the _aoac (0x12E8E9..0x12E903), else finish_query with an error (0x12EB0D): an _aoac alone bakes nothing, so a surface whose default <diffuse>_camo... is missing keeps its texture
 0x0012ec40	vostok::render::camouflage_decal_texture_type_baker_cook::process_compression	manual	40	
-0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	manual	24	
+0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	manual	24	writes the four target references through argument 3 (0x131A28..0x131A30), ending in ret 18h at 0x131A6A
 0x00132a90	vostok::render::backend::set_ps_constant	manual	4	
 0x00134020	vostok::render::camouflage_decal_baker_cook::translate_query	manual	4	class 6Ch; asks 4 class-6Bh (107) camouflage_decal_texture_type_baker_cook queries per P, one per type d, n, f, s (names 0x9EE7A4..0x9EE7B0, the class at 0x1342E8): a log's "cook of '' [quid n][class 107] failed" is one of them (once per baked surface, before its d, n, s lines: LIKELY f, fresnel)
 0x00135440	vostok::render::material_cook::translate_query	manual	4	no result used
@@ -490,6 +490,7 @@ va	name	source	ret_cleanup	result
 0x00141310	vostok::render::renderer::blur	manual	12	
 0x00141700	vostok::render::renderer::downsample	manual	16	
 0x00141920	vostok::render::renderer::draw_top_dip_models_list	manual	4	
+0x00141cf0	vostok::timing::timer::elapsed_seconds	manual	0	ST0: the timer at ESI's elapsed ticks (0x147110, times its float +24h) / the thread's ticks a second (fs:[2Ch] TLS block +8): seconds; renderer::render keeps it at the renderer's +2E8h (0x13D10E), copies it to +2E4h at its end (0x13DE65) and from there into the context's scene_time (+4140h, 0x13D257) the next frame
 0x00142520	vostok::render::effect_manager::create_effect<vostok::render::effect_downsample>	manual	0	0x139F48..0x139F4E, sets renderer +2D0h from effect_downsample vtable 0x9EFA60
 0x00148570	vostok::render::renderer_context::renderer_context	manual	4	EAX: same context storage receiver
 0x00149a90	vostok::render::renderer_context::set_scene_view	manual	4	

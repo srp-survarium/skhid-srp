@@ -182,6 +182,31 @@ pub fn kit_copied(ctx: &Context<'_>) {
     emptied(ctx.thread(), record_kit(record));
 }
 
+/// The source is the calling hit box. The destination is one row of its route table.
+/// The recursive hit carries the destination's name, so it is too late to choose there.
+pub fn route_head_pain(ctx: &mut Context<'_>) {
+    use raw::site::srp_head_pain as site;
+    // SAFETY: apply_damage is called by hit_by_type with the live source part in EBP.
+    // Its saved EBP and the current destination are borrowed for this call. Both names
+    // are the native terminated part names. The model owns the receiver throughout.
+    let victim = unsafe {
+        let (Some(frame), Some(row)) = (site::frame(ctx), site::row(ctx)) else { return };
+        let (Some(zone), Some(pool)) = (frame.zone(), row.pool()) else { return };
+        if !super::medical::name_equal(pool.name(), c"pain".as_ptr().cast())
+            || ![c"brain", c"face"].iter().any(|name| super::medical::name_equal(zone.name(), name.as_ptr().cast()))
+        {
+            return;
+        }
+        zone.model().and_then(|model| model.owner())
+    };
+    if let Some(player) = victim {
+        let change = of(ctx.thread(), player, SrpModifier::HeadPain);
+        if change != 0.0 {
+            ctx.set_xmm_f32(0, crate::srp_modifiers::head_pain(ctx.xmm_f32(0), change));
+        }
+    }
+}
+
 /// `medical.hit` (after Blast Drill): a blast's damage to a player, before armour, times what his
 /// kit's blast protection leaves of it.
 pub fn blast_hit(ctx: &Context<'_>) {

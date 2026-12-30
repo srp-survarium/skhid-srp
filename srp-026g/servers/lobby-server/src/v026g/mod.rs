@@ -136,6 +136,7 @@ use std::time::{Duration, Instant};
 
 use session::v026g::GameAccounts;
 use session::v026g::balance::Weights;
+use session::v026g::game_night::{self, GameNight};
 use session::v026g::range_desk::RangeDesk;
 use session::v026g::replays::Replays;
 use session::v026g::rewards::Results;
@@ -469,6 +470,8 @@ pub struct Inbox {
     stop: AtomicBool,
     /// The operator's text every client shows (`A5`), until it is cleared.
     admin_text: Mutex<Option<(String, String)>>,
+    /// The players' next game night, as the page was last told.
+    game_night: Mutex<game_night::Told>,
 }
 
 impl Inbox {
@@ -538,6 +541,17 @@ impl Inbox {
     /// The operator's text that stands, if any.
     pub fn admin_text(&self) -> Option<(String, String)> {
         self.admin_text.locked().clone()
+    }
+
+    /// The players' next game night, or that none is planned (the Discord
+    /// bot's word to the page, `docs/notes/game-night.md`): a game that
+    /// starts while it stands is told it in the general chat.
+    pub fn tell_game_night(&self, night: Option<GameNight>, now: Instant) {
+        self.game_night.locked().tell(night, now);
+    }
+
+    pub(crate) fn game_night(&self, now: Instant) -> Option<GameNight> {
+        self.game_night.locked().standing(now)
     }
 
     /// Ends [`Lobby::run`] on its next pass.

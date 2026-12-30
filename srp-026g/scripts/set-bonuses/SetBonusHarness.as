@@ -262,6 +262,7 @@ package {
    Loc.setData(dictionary);
    var all:Array=props.descriptions();
    all.push({prop_id:206,prop_name:"Overdose protection",modifier_type:1,direction:1,comparable:false},
+            {prop_id:208,prop_name:"Pain from head hits",modifier_type:2,direction:0,comparable:false},
             {prop_id:102,prop_name:"Aim time",modifier_type:2,direction:0,comparable:false},
             {prop_id:115,prop_name:"Recoil",modifier_type:2,direction:0,comparable:false});
    props.setPropertiesDictionary(all);
@@ -299,6 +300,20 @@ package {
    }
    wearing(mono,2);
    require(Set.whole(mono).key=="monolith02l" && tip().tipData.effects.rows()[0].value=="<green>No overdose damage</green>","the original helmet reactivates the rule");
+   // Reuse the test helmet for the second closed head, on the same owned body.
+   members.set[String(HELMET)]="monolith04l";
+   members.set[String(NOMAD_VEST)]="monolith02l monolith04l";
+   sets.pieces["monolith04l"]=[HELMET,NOMAD_VEST].join(" ");
+   rows.rows.push({set:"monolith04l",id:1530,icon:2,prop:208,value:"-0.1",valueText:"",index:37,add:"-0.1"});
+   for each(var pair:Array in [[NOMAD_VEST,HELMET],[HELMET,NOMAD_VEST]]){
+    wearing(pair,2);
+    require(Set.whole(pair).key=="monolith04l","shared torso chooses the wrapped head");
+    require(markTip()=="Set bonus   2 / 2|Pain from head hits -10%","wrapped set card: "+markTip());
+    require(tip().tipData.effects.rows().length==1,"the two rewards never stack");
+   }
+   require(Set.whole([HELMET])==null && Set.whole([NOMAD_VEST])==null,"neither piece alone");
+   wearing(mono,2);
+   require(Set.whole(mono).key=="monolith02l" && markTip()=="Set bonus   2 / 2|Overdose protection No overdose damage","back to the original pair");
    trace("SETBONUS PAIR pass");
   }
   private function finish(error:String):void {

@@ -9,6 +9,48 @@ release that made it what it is now.
 
 ---
 
+## 29 Dec, 12:06 — Smoke grenades, equipment set bonuses and upgrade shortcuts (update required)
+
+<!-- Revision 117 (026g-rev117), released 2026-12-29 12:06 UTC. -->
+
+Start the game through the launcher to download **about 147 MB** from revision 116.
+**Replays recorded before revision 117 no longer play.**
+
+### Equipment and upgrades
+
+- All 47 equipment sets now give a bonus when you wear all their pieces. Seven level 3 sets gained bonuses.
+- The [equipment wiki](https://skhid.link/wiki/equipment?lang=en#armour-sets) lists sets by level and shows icons for each set and its pieces. Open an item to see which set it belongs to and what the full set gives you.
+- The wiki now links the **Overdose protection** bonus on Monolith “Reliquary” to the [overdose calculator](https://skhid.link/wiki/formulas?lang=en#formula-overdose).
+- In **Upgrade**, double-click an item to fill the first slot. Once that slot is filled, double-click a spare to add it as the **Donor**. You can also right-click a spare and choose **Donor**. Comparison windows no longer get in the way when you drag an item.
+- With both items in place, press **Enter** to upgrade. Press it again after the upgrade finishes to **Continue**.
+
+| Level 3 set | New full-set bonus |
+|---|---|
+| Combat | Grenade throw time −6% |
+| Keeper | Artifact recharge time −5% |
+| Molot UM-2 | Reload speed +10% |
+| Omicron | Stamina regeneration +6% |
+| OZK-18KB | Anomaly damage taken −5% |
+| Sniper | Chambering speed +8% |
+| Veles | Weapon switch speed +15% |
+
+### Smoke, lighting and performance
+
+- Smoke grenades now spread over small dips in the ground and still stop at walls. Regular and toxic smoke keep their grey and green colours in shadow and give better cover up close, even with anomaly smoke behind them.
+- Reduced flicker in highlights and reflections with **Lighting quality** set to **High**.
+- Optimised animation, model updates and particle effects.
+
+### Private matches
+
+- Use `~demo_record` to fly the camera and `~demo_play` to replay your last camera movements in the same match. `~demorecord` still works. Fixed lights disappearing when you enter free flight.
+- Added `~collision spawn|research|batteries` to show player spawn points, Research capture areas or battery drop locations.
+
+### Interface
+
+- Restored the blue **Military Medkit** icon in the quick-use bar.
+- Fixed missing fonts and misplaced lines in kit previews on the respawn screen.
+- Restored the separator between the overall graphics preset and individual quality settings.
+
 ## 29 Dec, 00:48 — Baked lighting, two level 3 sets and Arms Race at every level (update required)
 
 <!-- Revision 116 (026g-rev116), released 2026-12-29 00:48 UTC. -->

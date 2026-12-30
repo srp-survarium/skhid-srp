@@ -651,6 +651,31 @@ package
                // takes the mask off under it), no other mask.
                chooseSet("the other body armour's row, the mask worn",[[26,Slot("HEAD")],[32,Slot("BODY")]]);
                return true;
+            case 9:
+               // Two helmets at different grades share one suit. Choose the wrap
+               // itself. It must stay on when selecting a second body.
+               // Settle the previous kit's predicted moves before replacing its inventory.
+               domain.getDefinition("survarium.player.LocalPlayerProfile").answerTake([{place:2097500000,nickname:"K1;0"}]);
+               sets = domain.getDefinition("survarium.data.ArmourSets");
+               sets.set[String(ARMOUR)] = "pair1 pair2";
+               sets.set[String(HELMET)] = "pair1";
+               sets.set[String(CLOSED_HELMET)] = "pair2";
+               inventory.inventoryTabPage.selectedIndex = 0;
+               inventory.setupInventoryData([owned(11,RIFLE,10000),owned(12,MEDKIT,3),owned(15,AMMO,60),owned(23,BACKPACK,10000),owned(36,HELMET,10000,1),owned(37,CLOSED_HELMET,10000),owned(38,ARMOUR,10000),owned(39,ARMOUR,10000)]);
+               lobby.player_profile.fillProfileItems({profileId:1,items:[{itemId:11,slotId:Slot("WEAPON_1"),condition_or_stack:10000},{itemId:15,slotId:Slot("WEAPON_1_AMMO_1"),condition_or_stack:30},{itemId:23,slotId:Slot("BACK"),condition_or_stack:10000},{itemId:12,slotId:Slot("QUICK_1"),condition_or_stack:3}],item_slots:4,artifact_slots:0});
+               return true;
+            case 10:
+               rightClick(row(37));
+               return true;
+            case 11:
+               chooseSet("the second helmet and the shared body",[[37,Slot("HEAD")],[38,Slot("BODY")]]);
+               return true;
+            case 12:
+               rightClick(row(39));
+               return true;
+            case 13:
+               chooseSet("the shared body keeps the worn variant",null);
+               return true;
          }
          return false;
       }
