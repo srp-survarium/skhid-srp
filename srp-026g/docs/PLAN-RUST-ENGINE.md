@@ -1001,8 +1001,9 @@ between 0x38DCF0 and 0x3B7B30, 158,612 are gone; 178 functions (32,512 bytes) st
   weapons and the player's states), the copies and operators of weights, the blends' own methods (0x395360 to 0x395460,
   0x396010 to 0x396100), which those call to copy a blend, and two visitors of an expression whose table game code names
   (0x395E00, 0x398F80). They go with the game code that says what is to play (stage 2).
-- Four thin entries of the player that a map's object and the player call (0x391960, 0x3919A0, 0x391AF0, 0x395480): each
-  only finds the tree and asks what is Rust already.
+- Of the player: how its resolvers are set (0x395480), its end (0x390E90), and the call of a clip's resolver (0x395D70),
+  all of them copies and ends of the game's functors. Its entries to its tree are Rust (0x391960, 0x3919A0, 0x391AF0,
+  0x391B40, 0x391B90, and 0x3918F0 for what stands in one place).
 - What asks the resource manager for a skeleton's, a clip's and a scene's files (0x3AA030 to 0x3AAB00, 0x3ABF40, 0x3AC210,
   0x3AD250): names, memory and answers passed on. They belong to the resources part.
 - The legs' solver's parameters, a scene's constructor that ours calls, and library code of the above.
