@@ -355,6 +355,62 @@ differences says, and Bullet's native code is unreachable.
   models from configs with the resources (7), where the feet are put with the animation, a random place on a body and the
   velocity of its parts with the player (2), the writers of a world's bytes with the networking (3).
 
+**The walk step's cost: how** (2026-12-30, issue #5145).
+
+- Counted, not timed: `count_walk_step_026g.py` (the check `walk-step-count`) runs `updateAction` of the original and of
+  the built exe on a map as the game makes it, 1,137 things a walker's sweeps ask for and 49,751 triangles, with 320 players
+  of a recorded match where they stood, each for 32 ticks of the walk they had (10,240 steps). The instructions are the
+  processor's own count (`perf stat`, a run less the same run without its steps) and Valgrind's, which also says where
+  they go. A count is the same however busy the machine is. All 320 bodies end in the built exe as in the original, bit
+  for bit, before and after every change below.
+- A body's own capsule is of a group no walker's sweep asks for (0x824, the constructor). `check_walk_step_026g.py`'s
+  bodies are of the group that is asked for, so that the original casts each sweep at the body itself and its penetration
+  solver runs out of faces: 254,000 instructions a step that no game spends. The count gives a body its real group.
+- **Before** (main, 7ed71af547): the original 180,535 instructions a step, Rust 243,860, 1.35 times as many.
+
+  | a step | the original | Rust on main |
+  |---|---:|---:|
+  | sweeps (down 0.94, the move test, up 0.32) | 2.01 | 2.14 |
+  | second looks (a ray at the one object met) | 0.39 | 0.26 |
+  | objects and compounds' children a sweep is tried at | 10.9 | 11.5 |
+  | casts at a mesh's triangle | 6.3 | 7.7 |
+  | casts at a primitive | 2.3 | 2.4 |
+  | calls of the closest points, 8.3 rounds each | 12.7 | 14.4 |
+  | instructions in the closest points | 107,500 | 124,000 |
+  | instructions finding what to cast at (the world's tree, compounds', meshes') | 31,000 | 78,000 |
+  | first-level data misses | 175 | 244 |
+
+  The original answers some of the move test's sweeps from its caches (a body that walks against a wall asks the same
+  sweep every tick), which Rust does not keep: 6 % fewer sweeps, 18 % fewer triangles. A call of the closest points costs
+  the same in both, 8,500 instructions. The difference was in the trees: a ray against a box 306 times a step, each a call
+  of 100 instructions with another of 66 for the box, a node of the world's tree 150 more, one over a mesh's scale divided
+  again at every node, and an array's `map` a call of its own (the arena is built for size, where nothing over a few
+  instructions is inlined unless it says so).
+- **The changes**, each counted on the same 10,240 steps:
+
+  | change | instructions a step | less |
+  |---|---:|---:|
+  | main | 243,860 | |
+  | The trees' walks inlined (`Ray::meets`, `Bounds::reached_by`, a tree's node and its next), a mesh's metres a step kept | 199,514 | 44,346 |
+  | A space's answer to a sweep without memory while it finds few | 200,035 | -521 |
+  | What stands is placed once for all a mesh's triangles; a body's basis on its way worked out once | 194,436 | 5,599 |
+  | The closest points' small steps inlined | 186,291 | 8,145 |
+WALK-STEP-ROWS
+
+  The space's answer costs 500 instructions more in the count, whose heap is three instructions long; in the game each
+  sweep asked the process's heap for memory once or twice and gave it back.
+- **The swath** (`crates/physics/src/swath.rs`): a mesh's tree offers every triangle whose box the shape's box meets on
+  its way. A capsule is round: what lies under the corners of its box, or beside its way, is over 2 cm from it at every
+  share of the way, and the cast of such a triangle is a miss, whatever its rounding (the module says why, and where it
+  says nothing: a shape that turns, a mesh whose basis is far from a rotation, a number that is none). Only the walking
+  body's sweeps leave triangles out; the camera's, the feet's and a thrown thing's are as they were, until their own
+  checks have seen it.
+- **Built for speed inside an arena built for size**: `#[optimize(speed)]` on the sweep through the world, the trees'
+  walks, the cast and the closest points, and `#[inline]` on their small steps. WALK-STEP-SIZE
+- **Not done, because it changes a result**: WALK-STEP-NOT
+- The check `walk-step-count` fails when a step takes more than its row's number (Valgrind's count, which is the same on
+  every machine). A change that makes the step cheaper lowers the number.
+
 ### 2. The match
 
 In this order, because each uses the ones before:

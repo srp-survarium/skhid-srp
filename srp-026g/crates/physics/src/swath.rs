@@ -20,6 +20,9 @@
 //! could move over [`DRIFT_M`] that way, or that turns, has no triangle left out ([`Swath::over`]). Rounding in this
 //! test and in the cast is under a millimetre for a map's coordinates. So every round of a clear triangle's cast sees
 //! over 0.014 m, takes no other way through the detector, and the cast leaves by a miss, which nothing else is told of.
+//!
+//! The same holds for a box, a ball, a cylinder or a capsule that stands in the world ([`Swath::clear_of_primitive`]):
+//! it is left out when the box around it, as the detector's supports and margin make it, is that far from the swath.
 
 // `!(a > b)` and `a <= b` differ on a number that is none: each comparison here is the one that then leaves nothing out.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
@@ -67,13 +70,13 @@ impl Swath {
         // The shape without its margin, and the margin the detector puts around it.
         let core = match cast.shape {
             WorldShape::Sphere => 0.0,
-            // Its support reaches `scaling * radius - margin` from the axis (0x8DAE4).
+            // Its support reaches `scaling * radius - margin` from the axis, along x and along z (0x8DAE4).
             WorldShape::Capsule { radius, scaling, margin, up: Axis::Y, .. } => {
-                let wide = if scaling[0].abs() > scaling[2].abs() { scaling[0].abs() } else { scaling[2].abs() };
-                wide * radius - margin
+                let (x, z) = ((scaling[0] * radius - margin).abs(), (scaling[2] * radius - margin).abs());
+                if x > z { x } else { z }
             }
             // Its support is a round one's, by the half extent on x (0x8D816).
-            WorldShape::Cylinder { half_extents, up: Axis::Y } => half_extents[0],
+            WorldShape::Cylinder { half_extents, up: Axis::Y } => half_extents[0].abs(),
             WorldShape::Capsule { .. } | WorldShape::Cylinder { .. } | WorldShape::Box { .. } | WorldShape::Triangle(_) => {
                 return None;
             }
@@ -104,6 +107,65 @@ impl Swath {
             reach2: reach * reach,
         })
     }
+}
+
+impl Swath {
+    /// Whether a primitive that stands in the world is clear of the swath: its cast is a miss. `margin` is the
+    /// detector's for it. No primitive that does not stay where it stands is.
+    pub fn clear_of_primitive(&self, shape: &WorldShape, margin: f32, standing: &Standing) -> bool {
+        let Some(half) = half_box(shape, margin) else { return false };
+        let far = half.iter().fold(0.0f32, |far, side| if *side > far || side.is_nan() { *side } else { far });
+        let reach = self.radius + CLEAR_M;
+        if !(standing.drift(far) <= DRIFT_M) || !reach.is_finite() {
+            return false;
+        }
+        // across the up axis: the box's middle from where the shape's axis starts, and its three sides' halves
+        let Transform { basis, origin } = standing.place();
+        let middle = [origin[0] - self.from[0], origin[2] - self.from[1]];
+        let sides = [0, 1, 2].map(|k| [basis[0][k] * half[k], basis[2][k] * half[k]]);
+        // One line that has the box wholly on a side and the way on the other, over `reach` apart, is enough: the
+        // lines along the box's sides, the one along the way, and the one across the nearest way from the way to the
+        // box's middle.
+        let along = if self.way == [0.0, 0.0] { 0.0 } else { middle[0] * self.way[0] + middle[1] * self.way[1] };
+        let length2 = self.way[0] * self.way[0] + self.way[1] * self.way[1];
+        let share = if along > 0.0 && length2 > 0.0 { if along < length2 { along / length2 } else { 1.0 } } else { 0.0 };
+        let nearest = [middle[0] - self.way[0] * share, middle[1] - self.way[1] * share];
+        let across = |side: Flat| [-side[1], side[0]];
+        let lines = [nearest, across(self.way), across(sides[0]), across(sides[1]), across(sides[2])];
+        lines.iter().any(|line| {
+            // along the line: the way from 0 to `end`, the box about `at` by `wide`; all times the line's length
+            let (at, end) = (middle[0] * line[0] + middle[1] * line[1], self.way[0] * line[0] + self.way[1] * line[1]);
+            let wide = sides.iter().fold(0.0, |wide, side| wide + (side[0] * line[0] + side[1] * line[1]).abs());
+            let (first, last) = if end < 0.0 { (end, 0.0) } else { (0.0, end) };
+            let gap = if at > last { (at - wide) - last } else { first - (at + wide) };
+            let length = line[0] * line[0] + line[1] * line[1];
+            gap > 0.0 && gap * gap > (reach * reach) * length && length.is_finite()
+        })
+    }
+}
+
+/// Half the sides of a box around a primitive as the detector has it: its supports' farthest points
+/// ([`crate::pair_detector::support_world_shape`]) with `margin` around them. None of a triangle.
+fn half_box(shape: &WorldShape, margin: f32) -> Option<Vec3> {
+    let core = match *shape {
+        WorldShape::Triangle(_) => return None,
+        WorldShape::Box { half_extents } => half_extents.map(f32::abs),
+        WorldShape::Sphere => [0.0; 3],
+        // round by the half extent on its first radial axis, whatever the other is (0x8D816)
+        WorldShape::Cylinder { half_extents, up } => {
+            let radius = half_extents[if up == Axis::X { 1 } else { 0 }].abs();
+            let mut half = [radius; 3];
+            half[up.index()] = half_extents[up.index()].abs();
+            half
+        }
+        // `scaling * radius - margin` each way from an end of its axis (0x8DAE4)
+        WorldShape::Capsule { radius, half_height, scaling, margin: own, up } => {
+            let mut half = scaling.map(|scale| (scale * radius - own).abs());
+            half[up.index()] += half_height.abs();
+            half
+        }
+    };
+    (margin >= 0.0).then_some(core.map(|side| side + margin))
 }
 
 impl OverMesh {
@@ -329,6 +391,50 @@ mod tests {
             ends.push(end);
         }
         assert!(left_out > 3_000 && hits > 3_000, "{left_out} left out, {hits} hits of {}", ends.len());
+    }
+
+    /// The same for what stands in the world as a box, a ball, a cylinder or a capsule.
+    #[test]
+    fn no_primitive_left_out_is_hit() {
+        use crate::cast::cast_convex;
+        let mut dice = Dice(474);
+        let capsule = (CastShape::capsule([0.38, 0.52, 0.38], [1.0; 3], 0.04, Axis::Y), 0.04);
+        let shapes = [capsule, (CastShape::cylinder([0.3, 0.5, 0.3], Axis::Y), 0.05), (CastShape::Sphere, 0.25)];
+        let quarter = [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]];
+        let leaning = crate::motion::through_quaternion(&[[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]]);
+        let eighth = crate::motion::through_quaternion(&[[0.70710677, 0.0, 0.70710677], [0.0, 1.0, 0.0], [-0.70710677, 0.0, 0.70710677]]);
+        let (mut left_out, mut hits) = (0, 0);
+        for _ in 0..30_000 {
+            let (shape, margin) = dice.pick(&shapes);
+            let from = [dice.within(-300.0, 300.0), dice.within(-20.0, 20.0), dice.within(-300.0, 300.0)];
+            let [x, y, z] = [dice.within(-0.4, 0.4), dice.within(-0.4, 0.4), dice.within(-0.4, 0.4)];
+            let down = dice.within(0.01, 0.6);
+            let by = dice.pick(&[[0.0, -down, 0.0], [0.0, down, 0.0], [x, 0.0, z], [x, y, z]]);
+            let size = dice.pick(&[0.1, 0.4, 1.5]);
+            let [a, b, c] = [dice.within(0.02, size), dice.within(0.02, size), dice.within(0.02, size)];
+            let (other, other_margin) = dice.pick(&[
+                (WorldShape::Box { half_extents: [a, b, c] }, 0.04),
+                (WorldShape::Sphere, a),
+                (WorldShape::cylinder([a, b, a], Axis::Y), 0.04),
+                (WorldShape::cylinder([a, b, c], Axis::Y), 0.04),
+                (WorldShape::capsule([a, b, a], [1.0; 3], 0.04, Axis::Y), 0.04),
+                (WorldShape::capsule([b, a, a], [1.0, 0.5, 2.0], 0.04, Axis::X), 0.04),
+            ]);
+            let share = dice.unit();
+            let mut origin = [0.0; 3];
+            for k in 0..3 {
+                origin[k] = from[k] + by[k] * share + dice.within(-0.5 - size, 0.5 + size);
+            }
+            let place = Transform { basis: dice.pick(&[IDENTITY.basis, quarter, leaning, eighth]), origin };
+            let cast = Cast { shape: WorldShape::from(shape), margin, sweep: Sweep::along(from, by) };
+            let end = cast_convex(&cast, &other, other_margin, &place, 0.0, 1.0);
+            let swath = Swath::of(&cast).expect("a round shape that does not turn");
+            let clear = swath.clear_of_primitive(&other, other_margin, &Standing::at(&place));
+            hits += usize::from(matches!(end, CastEnd::Hit { .. }));
+            left_out += usize::from(clear);
+            assert!(!(clear && matches!(end, CastEnd::Hit { .. })), "{cast:?} {other:?} {place:?}: {end:?}");
+        }
+        assert!(left_out > 3_000 && hits > 3_000, "{left_out} left out, {hits} hits");
     }
 
     #[test]

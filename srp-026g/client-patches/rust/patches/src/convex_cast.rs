@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 
 use physics::cast::{
-    Cast, CastEnd, Standing, Sweep, box_about_the_way, cast_convex, cast_triangle_of, compose, sweep_in_compound,
+    Cast, CastEnd, Standing, Sweep, box_about_the_way, cast_convex_of, cast_triangle_of, compose, sweep_in_compound,
     sweep_in_mesh,
 };
 use physics::pair_detector::{Transform, WorldShape};
@@ -51,8 +51,8 @@ impl Way {
         Way { cast, around, from, to, swath: None }
     }
 
-    /// The same way, with no cast at a mesh's triangle that is clear of what a round shape passes over: the same hits
-    /// (`physics::swath`). The walking body's sweeps go this way; the others' checks have not seen it yet.
+    /// The same way, with no cast at a mesh's triangle or a primitive that is clear of what a round shape passes over:
+    /// the same hits (`physics::swath`). The walking body's sweeps go this way; the others' checks have not seen it yet.
     pub fn past_what_is_clear(self) -> Way {
         Way { swath: Swath::of(&self.cast), ..self }
     }
@@ -85,9 +85,12 @@ impl Way {
         let allowed = ALLOWED_PENETRATION;
         match shape {
             Shape::Primitive(standing) => {
-                let standing = standing.side();
+                let (standing, placed) = (standing.side(), Standing::at(place));
+                if self.swath.is_some_and(|swath| swath.clear_of_primitive(&standing.shape, standing.margin, &placed)) {
+                    return;
+                }
                 let closest = hits.closest();
-                let end = cast_convex(&self.cast, &standing.shape, standing.margin, place, allowed, closest);
+                let end = cast_convex_of(&self.cast, &standing.shape, standing.margin, &placed, allowed, closest, 1.0);
                 if let CastEnd::Hit { fraction, normal, point } = end {
                     hits.add(object, &Spot { child, triangle: None }, normal, point, fraction);
                 }

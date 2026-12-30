@@ -488,8 +488,20 @@ pub fn cast_convex_within<A: Turning, B: Turning>(
     closest_fraction: f32,
     upto: f32,
 ) -> CastEnd {
-    let standing = Standing::at(transform);
-    let (fraction, n, point) = match time_of_impact_within(cast, other, margin, &standing, allowed_penetration, upto) {
+    cast_convex_of(cast, other, margin, &Standing::at(transform), allowed_penetration, closest_fraction, upto)
+}
+
+/// [`cast_convex_within`] at a shape that is placed already.
+pub fn cast_convex_of<A: Turning, B: Turning>(
+    cast: &Cast<A>,
+    other: &B,
+    margin: f32,
+    standing: &Standing,
+    allowed_penetration: f32,
+    closest_fraction: f32,
+    upto: f32,
+) -> CastEnd {
+    let (fraction, n, point) = match time_of_impact_within(cast, other, margin, standing, allowed_penetration, upto) {
         Toi::Hit { fraction, normal, point } => (fraction, normal, point),
         Toi::Miss(_) => return CastEnd::Miss,
     };
