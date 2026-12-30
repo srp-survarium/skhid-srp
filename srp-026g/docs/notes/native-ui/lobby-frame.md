@@ -352,8 +352,8 @@ be a whole Uint. `lobby::Row` has the members.
 | `checkbox_tournament_match_clicked` | clan match: Boolean | the match settings: PvP or clan match |
 | `request_nickname_validation` | name: String | a second after the last letter in the change-name dialog |
 | `change_player_nickname` | name: String, 0: uint | its Accept |
-| `system_message_clicked` | id: uint, yes: Boolean | the game's yes/no dialog |
-| `system_message_ok_clicked` | id: uint | any OK box |
+| `system_message_clicked` | id: uint, yes: Boolean | the game's yes/no dialog. Its ids are 215, 216, 218 and 219, and it acts on a yes alone (0x2A2BA0) |
+| `system_message_ok_clicked` | id: uint | any OK box. The game looks for 666 alone, the maintenance's: it ends and starts the launcher (0x28CC70) |
 | `important_message_read` | id: uint, 0 accept or 1 decline: uint, type: uint | an invitation's dialog, a friend request |
 | `buy_ok_clicked` | dict id: uint, count: uint, seller: uint, false: Boolean | the buy dialog, one item kind |
 | `buy_shop_item` | bundle id: uint | the buy dialog, a bundle |
@@ -571,9 +571,48 @@ notification lists at the bottom right.
   `SrvMessageEnterName`, `SrvMessageEnterNamePlayer`, `SrvMessageInvited`,
   `SrvMessageFactionRank`, `MessageLevelUnlocked`, `SrvMessageDailyReward`,
   `SrvMessagePlayerProfile`.
-- Rules the queue keeps: a forced dialog hides the one shown and that one
-  comes back; while the results are up dialogs wait, except a refusal, which is
-  drawn over them; one that cannot be closed now ignores Close and Esc.
+- Rules the queue keeps: a forced dialog hides the one shown, and as one closes
+  the oldest of the others comes; while the results are up dialogs wait, except a
+  refusal and what is asked for on them, which are drawn over them; one that
+  cannot be closed now ignores Close, Esc and a match. Forced are `apply`,
+  `invite`, `ask`, `asks`, `askr`, `upgrade_item` and `player_info`. A box of the
+  game's with an id takes the place of the last one with it.
+- Without an answer (a match found, then its loading) the one shown closes and the
+  next comes, so each of the two calls closes one. The game hears nothing of it.
+- Esc closes a dialog by `close_active_window` alone. As a key it comes to the movie
+  as well (0x26CB80): its press while a text box has the keys, which takes it, and
+  its repeats and release always. So a screen takes no Esc of a key for a dialog.
+  With the results up the game does not look whether the key goes down or up
+  (0x26CC0E), so it asks again at the release: `Question::ActiveWindow` has to say no
+  once after an Esc it told, or the release closes what is under the dialog.
+- Sound 13 is played as a dialog is asked for, also when it has to wait. `ok` and
+  `debug` have none.
+- State, `client-ui/src/native/lobby_menu/dialogs/`:
+  `Dialogs<T>::apply(Event<T>, Around) -> Vec<Action<T>>`. `Around` is what it reads
+  of the lobby: the silver shown, the squad, the team, the clan, the clock. `T` is
+  the shell's own type for what a yes or a no of a part's question does.
+- A part wants a box by an `event::Request`, and hears of it by an `Action`. The
+  shell joins them:
+
+| From | The box | The answer goes to |
+| --- | --- | --- |
+| the top bar's `Ask(question)`, the match settings' and the team's question, items | `Request::Question` with the labels and what a yes and a no do | `Action::Answer(T)` |
+| the top bar's `ChangeName(price)` | `Request::ChangeName` with `Account::name` | the game |
+| a kit's, an item's, a loadout's rename | `Request::Rename`, the name empty when it is the stock one | `Action::Rename`, for the kits' part or the items', which show it at once |
+| an invite pressed | `Request::Invite` | `Action::AnswerInvite`: `invitations::state::Event::Answer` |
+| the notifications' `Rank` (once the shop knows its goods) and `Level` | `Request::Rank`, `Request::Level` | `Action::Shop` and `Character`: a window of the top bar |
+| the notifications' `prompt()`, after each of their events | `Event::Replay` | `Action::AcceptReplay`, `CloseReplay`: their `Input` |
+| `ui_model::range::Launch` | `Event::Range` | `Action::CancelRange`: its `Cancel` |
+| buy, sell, a stack moved, another modification, a player's kits | `Request::Guest` | `Action::Enter`, `Closed`; the guest says `Event::Done`, and `Event::Hold` while it may not be left |
+
+- `shown(around)` is the box that is up: a number that is another one with each new
+  box (it grows anew then), its kind with what it carries, its text by key, and its
+  buttons by key with whether they are lit. `is_any()` is why R, Enter for Play and
+  the item search do nothing.
+- A text the game tells without an id may be a refusal. The clan and the results
+  want to hear of it too.
+- The name's sign (`Check::Bad`) grows for 1 s, stays 3 s and goes in 0.7 s while the
+  player types on: that is the picture's.
 
 ### 6. Notifications and History
 
@@ -908,10 +947,10 @@ What one typed control has to do, from what the parts rely on:
   one yet.
 - Shared by the parts (package `F-D1`): the items, the account and the
   factions, "15. Shared data".
-- The states of parts without a picture: the notifications (part 6), and those of
-  the two other notes.
+- The states of parts without a picture: the dialogs (part 5), the notifications
+  (part 6), and those of the two other notes.
 
-Nothing more typed exists for the frame itself: windows, Esc, the dialog queue,
+Nothing more typed exists for the frame itself: windows, Esc,
 results, missions, the ranking pages, the top bar's Play. `kit`, `settings`,
 `video`, `performance`, `languages` and `choice` are other movies'.
 
@@ -968,8 +1007,8 @@ panels and mounted only when all three sides are in: a movie has one program.
 | `F-P1` | top bar with notices | 2,850 | 1,400 | `F-S2`, `F-C5`, `F-C7`, `F-D1` |
 | `F-P2` | match settings and search panel | 1,200 | 600 | `F-P1` |
 | `F-P3` | bottom bar | 850 | 450 | `F-S2`, `F-C5` |
-| `F-P4` | dialogs: the queue, `apply`, OK, the game's yes/no, rename, change name, daily bonus | 1,750 | 1,200 | `F-S2`, `F-C3`, `F-C5`, `F-C6` |
-| `F-P5` | dialogs: buy, sell, move a stack; invitation, reputation, level | 1,100 | 1,000 | `F-P4`, `F-C8`, `F-D1` |
+| `F-P4` | dialogs: the queue, `apply`, OK, the game's yes/no, rename, change name, daily bonus. State done. Open: the boxes' look, buttons and fields | 1,750 | 1,200 | `F-S2`, `F-C3`, `F-C5`, `F-C6` |
+| `F-P5` | dialogs: buy, sell, move a stack; invitation, reputation, level. State of the last three done, with `F-P4`. Open: their look; all of the first three, which have their turn in the queue as a `Guest` | 1,100 | 1,000 | `F-P4`, `F-C8`, `F-D1` |
 | `F-P6` | notifications, History, the replay prompt. State done. Open: the popups, History's list and its buttons | 2,800 | 900 | `F-P4`, `F-C4` |
 | `F-P7` | results | 2,850 | 1,500 | `F-S2`, `F-C4`, `F-C7`, `F-P5` (a card bought), `F-P10` |
 | `F-P8` | missions | 1,500 | 900 | `F-S2`, `F-C4`, `F-C5`, `F-D1` |
@@ -1015,7 +1054,24 @@ How to compare each, and what can go wrong:
 - `F-P4`, `F-P5`: the middle of the screen; `show_system_message` twice and once
   over the results; a name checked, refused and accepted. Risk: a dialog that
   is closed by a match answers nothing, while Esc answers No; buttons grow with
-  the language.
+  the language. State done, by unit tests alone. Owed: the comparison, once the
+  boxes are drawn, as `tests/lobby_boxes.rs`:
+  - `show_system_message`: `debug` with 0 twice and `ask_system_message` with 216;
+    OK, Yes, No, Enter, and Esc by `has_active_window` and `close_active_window`;
+    frames at 0.05 and 0.1 s of growing and fading. `debug` with 666 twice while
+    another waits.
+  - Exit over a text, No, the text again; Exit, Yes.
+  - A text, `show_victory_screen`, a second one over it, OK, closed.
+  - Two boxes, `set_mm_sync_state`, `set_loading_level`.
+  - `set_account_name`, `set_account_money`, `set_change_name_cost`, the pen: typed,
+    1 s, refused with a text and its sign to the end, typed on, accepted; 6 s without
+    an answer; Esc in the field, then Esc; accepted without the silver.
+  - The rename of a kit: 2, 3 and 16 letters, Enter; of an item with a name of its
+    own, emptied.
+  - `set_daily_bonus_data` and `show_daily_reward_window` on days 1, 3 and 7.
+  - An invitation: put away, declined, accepted, in a squad already; a level; a rank
+    with three goods, its arrows, the shop.
+  - Not in it: the rows of the Differences. The replay's prompt is `F-P6`'s.
 - `F-P6`: state done, by unit tests alone. Region 1480, 540, 440, 490 for History;
   popups stack up from 1030 in the 290 units left of 1880. Risk: the rows' art has
   unnamed children that the panel finds by size; a match's row shows the clock on

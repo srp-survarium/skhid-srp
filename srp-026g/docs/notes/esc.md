@@ -57,7 +57,8 @@ window: "we fixed that a few times already, but ... not from a single place".
   text box) and on Esc then `root.close_active_window` (`tools/re-kit/v026g/abi.tsv`, 0x26CB80).
 - The exe's answer decides Esc (0x26CB80): `has_active_window` true calls `close_active_window`
   (with the results up, lobby_menu+313Ah, as soon as the key comes; else at 0x26CE1D); false calls
-  0x1EDBC0, the game's menu. The key does not reach the movie then. The exe asks only in the lobby
+  0x1EDBC0, the game's menu. The press does not reach the movie then; while a text box has the keys
+  (`root.is_typing`, 0x26CF90) it goes to the movie instead (0x26CCA9). The exe asks only in the lobby
   (game state 0 or 4, 0x26CBB6..0x26CBC8): never during a match or its loading.
 - `LobbyMenu.handleInput` (CLIK) calls the same two; `_escapeHandled` makes one press act once: set by
   `close_active_window`, cleared by the exe's next `has_active_window` (the key's release) or the
