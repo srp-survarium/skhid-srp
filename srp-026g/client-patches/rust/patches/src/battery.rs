@@ -67,6 +67,11 @@ pub fn on_leave(ctx: &mut Context<'_>) {
     battery::leave(ctx);
 }
 
+/// It is of no container any more,
+pub fn on_taken_out(ctx: &mut Context<'_>) {
+    battery::taken_out(ctx);
+}
+
 /// its user has it from where it lay.
 pub fn on_picked_up(ctx: &mut Context<'_>) {
     battery::picked_up(ctx);

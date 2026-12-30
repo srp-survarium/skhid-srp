@@ -60,10 +60,26 @@ impl Container {
         self.slots().map(|slot| unsafe { slot.item().expect("battery container: a battery").battery() })
     }
 
-    /// One comes in, after the others.
+    /// One comes in, after the others: its own class puts the battery's model at the place of as many as it had, and has
+    /// `keep` in the middle of that.
     pub(super) fn gain(self, battery: raw::VictoryItemCore) {
         // SAFETY: `of`'s contract; a battery of the same rule.
         unsafe { raw::engine_container_put(Some(self.0), Some(battery)) };
+    }
+
+    /// It is the last of the list. Where the list has no room the game makes it more, with it in it.
+    fn keep(self, battery: raw::VictoryItemCore) {
+        // SAFETY: `of`'s contract; the list is the game's own vector, whose room is from its own allocator.
+        unsafe {
+            let (mut item, end) = (Some(battery.item()), self.0.end());
+            if end == self.0.room_end() {
+                raw::engine_list_makes_room(Some(self.0.list()), end, &mut item, 1, 1);
+            } else {
+                let end = end.expect("battery container: a list with room");
+                end.set_item(item);
+                self.0.set_end(Some(end.at(1)));
+            }
+        }
     }
 
     /// One goes out, and those after it move up.
@@ -199,4 +215,14 @@ pub fn use_goes_on(ctx: &mut Context<'_>) {
         container.serves(player) && is_at_hand(player)
     };
     ctx.set_reg(Reg::Eax, answer.into());
+}
+
+/// A battery comes into its list, where its own class puts one in.
+pub fn put(ctx: &mut Context<'_>) {
+    use site::battery_container_put as at;
+    // SAFETY: in put_item ESI is a container's list and EDI the battery that comes.
+    unsafe {
+        let container = Container::of(at::list(ctx).expect("battery container: whose list").container());
+        container.keep(at::battery(ctx).expect("battery container: which battery"));
+    }
 }

@@ -22,3 +22,9 @@ replaces = true
 site = "battery_container.use_goes_on"
 handler = "on_use_goes_on"
 replaces = true
+
+# the core's part of its own class's put_item, which that class has in the middle of its own
+[[hook]]
+site = "battery_container.put"
+handler = "on_put"
+replaces = true

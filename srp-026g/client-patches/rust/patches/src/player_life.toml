@@ -8,6 +8,12 @@ site = "player_life.birth"
 handler = "on_birth"
 replaces = true
 
+# what base_player's initialize left open, which the game's own class has in the middle of its own
+[[hook]]
+site = "player_life.own_hands"
+handler = "on_own_hands"
+replaces = true
+
 [[hook]]
 site = "player_life.insert"
 handler = "on_insert"

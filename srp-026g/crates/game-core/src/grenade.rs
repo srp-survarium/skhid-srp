@@ -11,6 +11,37 @@ pub fn goes_off(now: GameTime, fuse: u16, steps: Steps) -> GameTime {
     steps.reached(now.after(fuse.into()).0)
 }
 
+/// What a world keeps of a grenade's pin and blast. The two are told apart: a blast puts the pin's clock out first, and a
+/// world may still say both of one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fuse {
+    /// When it goes off, while its pin is out.
+    pub ends: Option<GameTime>,
+    /// It went off since its pin last went out.
+    pub spent: bool,
+}
+
+/// What happens to a fuse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Change {
+    /// The pin goes out: it goes off then, and is whole until then.
+    PinOut { ends: GameTime },
+    /// Its clock stops: it went off, was taken back, or a loaded world has its pin in.
+    Stops,
+    /// It went off.
+    Blast,
+}
+
+impl Fuse {
+    pub fn after(self, change: Change) -> Fuse {
+        match change {
+            Change::PinOut { ends } => Fuse { ends: Some(ends), spent: false },
+            Change::Stops => Fuse { ends: None, ..self },
+            Change::Blast => Fuse { spent: true, ..self },
+        }
+    }
+}
+
 /// Whether what a grenade touches sets it off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Touch {
