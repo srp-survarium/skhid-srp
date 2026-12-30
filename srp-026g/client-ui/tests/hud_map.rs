@@ -44,8 +44,7 @@ const ROSTER: [(u32, u32, &str); 9] = [
     (13, 1, "[ab] i"),
 ];
 
-/// One of them is in the own squad. An enemy's squad would show beside the
-/// Tab list's rows, which are not compared.
+/// One of them is in the own squad.
 fn roster(own_team: u32) -> Step {
     let rows = ROSTER.map(|(id, team, name)| {
         let squad: Value = u32::from(id == 2 && team == own_team).into();
@@ -53,7 +52,7 @@ fn roster(own_team: u32) -> Step {
             ("id", id.into()),
             ("team", (if team == own_team { 1u32 } else { 2 }).into()),
             ("ping", 66.into()),
-            ("rank", 30.into()),
+            ("rank", 0.into()),
             ("artifacts", 0.into()),
             ("name", name.into()),
             ("squad_id", squad.clone()),
@@ -252,16 +251,13 @@ impl Match {
     }
 }
 
-/// The chat, whose box is never empty, the two teams' columns while Tab is
-/// held, and the use prompt's box: a name on the Tab map in it can differ by
-/// hairs (HC6 in `docs/notes/native-ui/hud-core.md`).
+/// The chat, whose box is never empty, and the use prompt's box: a name on
+/// the Tab map in it can differ by hairs (HC6 in
+/// `docs/notes/native-ui/hud-core.md`).
 fn parts_not_written(screen: (u32, u32)) -> Vec<Region> {
-    let teams = (Middle(-215.), 420.);
     vec![
         hud_area(screen, (Middle(-275.), 550.), (End(-280.), 135.)),
         hud_area(screen, (Middle(-50.), 520.), (Middle(-50.), 100.)),
-        hud_area(screen, (Middle(-662.), 425.), teams),
-        hud_area(screen, (Middle(260.), 366.), teams),
     ]
 }
 

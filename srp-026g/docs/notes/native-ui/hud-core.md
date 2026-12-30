@@ -101,9 +101,9 @@ join) only the players come.
 | --- | --- | --- | --- |
 | `root.player_list.players.team1.text`, `.team2.text` | a field set to a String | `initialize_match`, by `SetVariable` 0x511590 | The team names |
 | `root.player_list.players.team2.textColor` | a field set to a UInt | 0x234CF5 | The second name's colour |
-| `root.list_set_players` | Array of Object `id`, `team` (1 ally, 2 enemy), `ping` (always 66), `rank`, `artifacts` (always 0) Int, `name` String, `squad_id` (0 none, up to 255), `squad_state` (1 with a squad, else 0) UInt | 0x23540B, and again after a late join | All rows, and the names on both maps |
-| `root.list_update_player` | Object `id`, `kills`, `deaths`, `rank` (the points, 16 bits signed: they fall below 0), `ping` (always 66), `artifacts` (always 0) | 0x236D30, a tick with new scores, each place | One row |
-| `root.set_online_player` | String name with its tag, Bool | 0x23A7F0, the same | A player who left is grey |
+| `root.list_set_players` | Array of Object `id`, `team` (1 ally, 2 enemy), `ping` (always 66), `rank`, `artifacts` (both always 0) Int, `name` String, `squad_id` (0 none, up to 255), `squad_state` (1 with a squad, else 0) UInt | 0x23540B, and again after a late join, in the order of the places | All rows, and the names on both maps |
+| `root.list_update_player` | Object `id`, `kills`, `deaths`, `rank` (the points, 16 bits signed: they fall below 0), `ping` (always 66), `artifacts` (always 0) | 0x236D30, while Tab is held at each tick for every place, changed or not (0x23B421 to 0x23B475) | One row |
+| `root.set_online_player` | String name with its tag, Bool | 0x23A7F0, the same, before the place's scores | A player who left is grey |
 | `root.show_player_list` | Bool | 0x2384C0, when Tab goes down or up | The list with its map, and the task texts |
 | `root.srp_player_menu` | 4 UInt: place, may befriend, may mute, muted (0 no, 1 hidden, 2 masked) | patch 86, the answer to `srp_player_menu` | Opens the row's menu |
 | `root.srp_voice_menu` | 3 UInt: place, offered, muted | patch 66, the answer to `srp_voice_menu` | Its voice entry |
@@ -479,15 +479,23 @@ One corner map and one in the Tab list, the same class.
   (40 frames; labels `up`, `over`, `down`, `disabled`; `ui_name`, `ui_rank`,
   `ui_kills`, `ui_deaths`, `ui_artifacts`, `squad_icon` with 5 frames,
   `background`).
-- **Behaviour:** two columns of ten rows of 30. A column is sorted by score,
-  rank, kills, deaths, numbers, highest first; the points shown are `rank`.
-  The own row is lit white at 0.15 with a yellow name; every other row is
-  darkened at 0.25. Squad: a number, green for the own squad, red for an
-  enemy's. A player who left is grey. A name too long ends in "..". A setting
-  shows names only, sorted by clan.
+- **Behaviour:** two columns of ten rows of 30. A column is sorted by the
+  points (`rank`), then kills, then deaths, highest first, so more deaths go
+  before fewer. The own row is lit white at 0.15 with a yellow name; of the
+  others every second is darkened at 0.25. Squad: a letter, A, B, G, D
+  and E for 1 to 5 (the art has no more: past 5 it shows E), green for the own squad with its
+  names, brown for another's, red for an enemy's. A player who left has a grey
+  name. Nothing shows who is dead. A name too long ends in "..". A setting
+  shows names only, across the whole row, sorted by clan.
+- **Equal rows:** the original sorts a column's last order again, with the sort
+  at 0x72B4A0 (`ui::order`). Up to nine rows it moves no equal ones, so they
+  keep the order they had. A full team of ten it parts first, and equal rows
+  change places at each change of any score of the team. The order comes from
+  the places anew at each list and when the setting changes.
 - **Dead:** the 30 made-up players of `SrvPlayerList.as`, `ui_artifacts` (never
-  written), `ui_score` (not in the art), `ui_sqad`, `autoSizeLists`, choosing
-  a row (it changes nothing to see), the second frame with the exit button.
+  written), `ui_score` (not in the art) and the `score` sorted by first (the
+  game sends none), `ui_sqad`, `autoSizeLists`, choosing a row (it changes
+  nothing to see), the second frame with the exit button.
 
 ### The Tab list's menu
 
@@ -739,7 +747,8 @@ a glow added and taken off (`shadows.rs`). Since HM4: a column of centred text
 place of a tint (`authored.rs`), a node under all its siblings (`order.rs`),
 and the box of the art's pieces in a clip (`pieces.rs`). Since HM3: a place in
 one node seen from another (`Scene::point_in`), a label given other letters
-(`Scene::write_in`) and the ascent of a text (`Scene::ascent`). Tweens, waits, anchors and a clip that plays
+(`Scene::write_in`) and the ascent of a text (`Scene::ascent`). Since HC7: a
+text cut to its room with two dots after it (`shortened.rs`). Tweens, waits, anchors and a clip that plays
 a label's frames to their end are shared by all screens
 ([how to use them](../native-ui.md#motion-waiting-and-layout)).
 
@@ -812,8 +821,8 @@ every part. `hud/unwritten.rs` lists what is missing.
   draws (`CombatLogList.as`, `Minimap.as`, `Chat.as` override it) hangs its slot
   with `Hang::Sized`, as the corner map does.
 - **The Tab slot** has three parts. Its art, `SrvPlayerList`, is made once
-  (`tab_list::Art`): the map's clip goes to `maps.rs`, the teams' is hidden until
-  HC7 and counts in the box. Its transparent ground (character 802) is larger
+  (`tab_list::Art`): the map's clip goes to `maps.rs`, the teams' to `TabList`.
+  Its transparent ground (character 802) is larger
   than both, so the slot does not move with what they draw.
 - **When the movie moves things:** its layout places every part again at each
   reflow, whoever asked, and nothing between. Ask where the movie asked, or a
@@ -1043,16 +1052,47 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
    moves it after, the screen moves it first, and the box a name is placed by is
    rounded to twentieths of a unit where the dot stands. Not proven: anything in
    a game.
-   The modes' marks are HM5's, in `maps/marks.rs`. For HC7:
-   `tab_list::Art::teams`.
-7. **HC7, the Tab list.** 1,350 / 800. Rows, order, squads, names only, the
-   team names, the pointer on a row. HM6 adds the rankings. Depends on HC2,
-   HC6 (its map), the fixed list, cut text. Compare: twenty players,
-   `list_update_player` that changes the order, equal scores, a player gone,
-   the own name before and after the rows; region 280, 90, 1360, 800. Could go
-   wrong: the order of equal rows: the movie sorts its last order again with a
-   sort that is not stable by contract; a row's name is the key for
-   `set_online_player`.
+   The modes' marks are HM5's, in `maps/marks.rs`.
+7. **HC7, the Tab list.** Written: `hud/tab_list.rs` with `roster` (the rows,
+   who is who and the order, in plain Rust: one function from an event to the
+   next rows), `column` (a team's ten rows drawn) and `name` (a name in its
+   room). A row is a player's place, name, squad and score, whether they
+   are still there, and who they are to the one who looks: the own player, a
+   squadmate, an ally or an enemy. The list shows scores or names only, by the setting and by a mode
+   that holds the interface. Planned as 1,350 / 800.
+   Proof ([hud_tab.rs](../../../client-ui/tests/hud_tab.rs), 2026-12-30):
+   a smoke script of 29 steps at 1920 x 1080 is equal to the panels byte for
+   byte: the teams' names, ten allies and four enemies all equal, the own name
+   after the rows and before them, scores that change the order, equal ones,
+   points below 0, a player gone and one back, names only by the setting, one
+   resize, the hide key, and a second match with fewer players. Names only in
+   Blackout has a test of the screen alone: there the letters of the names,
+   and nothing else, differ from the panels' by hairs (1,246 pixels for five
+   names). Not traced: the movie hangs the list in another layer then, and its
+   controls measure themselves anew. `tests/hud_map.rs` compares both columns
+   now too: its 1,229 frames are equal, most of them at three sizes, with nine
+   players without scores.
+   Each step of the script has a frame of the movie after its call. What the
+   movie shows between the two, and the width of its letters just after the
+   scores are hidden or shown, are left out (the
+   [engine plan](../../PLAN-RUST-ENGINE.md#differences)).
+   Owed: the comparison, at 1280 x 720 and 2560 x 1080 too, over the region
+   280, 90, 1360, 800: twenty players over a loaded map, a whole match's scores
+   told place by place as the game does, with ten equal rows in both teams
+   sorted again and again, the setting turned with Tab held, squads 1 to 5 and
+   past them on both sides, names of every length in both widths, a list that
+   comes again after a late join; and two breaks on purpose. Not proven:
+   anything in a game.
+   For HC8: a line is `column.rs`'s `Line`, at 30 units a row in its column.
+   The art's frames 10 to 19 (`over`) light it; the screen stays on frame 0. The
+   row under a pointer is `Roster::column(side)` at the line's number, and its
+   place is `Row::place`.
+   For HM6: `TabList::mode(scene, &Modes)` is called for `modes::Part::TabList`
+   and at the setting, and does the names only of a forced match. `Shows` gets
+   what else the points' column can mean, `Roster` one ranking over both
+   columns, `name_colour` the frozen, `TabList::titles` the factions or nothing.
+   Until then a solo mode shows the own player alone at the left, and of the
+   others the first ten.
 8. **HC8, the row menu and the speakers.** 600 / 500. Depends on HC7, the
    context menu, actions out, the tween. Compare: `scoreboard_rows`' script
    with pictures; `srp_voice_talking` with talkers coming, going and coming
@@ -1143,8 +1183,9 @@ Differences to decide once:
 
 - The lit row under a plain click and the input shown at the start are
   accidents of the old movie. A screen leaves them out.
-- Two teams' equal rows need a fixed order. The movie's is whatever its sort
-  gave.
+- A full team's equal rows change places at each change of a score (HC7). The
+  screen does as the original. Rows that stay are one line in
+  `tab_list/roster.rs`: a stable sort in the place of `ui::order`.
 
 Not established:
 

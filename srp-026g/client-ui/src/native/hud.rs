@@ -8,7 +8,8 @@
 //! shades, the fps line, the two maps, the player's body, stamina and hits,
 //! the ammunition, the quick slots, the crosshair with its marker and a held
 //! key's charge, the effects over the scene with the death view, the kill
-//! feed, the use prompt, the warning, the performance readout and the tasks.
+//! feed, the use prompt, the warning, the performance readout, the tasks and
+//! the Tab list.
 //! The rest is listed in `unwritten.rs`, and players see the converted
 //! panels until that list is empty.
 #![forbid(unsafe_code)]
@@ -61,6 +62,7 @@ use readout::Readout;
 use request::Request;
 use shades::Shades;
 use status::Status;
+use tab_list::TabList;
 use tasks::Tasks;
 use ui_model::{Fault, Reply};
 use unwritten::Unwritten;
@@ -91,6 +93,7 @@ pub(crate) struct Hud {
     readout: Readout,
     quick_slots: QuickSlots,
     tasks: Tasks,
+    tab_list: TabList,
 }
 
 pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
@@ -112,6 +115,7 @@ pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
         warning: Warning::new(scene, &frame)?,
         readout: Readout::new(scene, &frame)?,
         tasks: Tasks::new(scene, &frame)?,
+        tab_list: TabList::new(scene, tab.teams)?,
         player,
         quick_slots: QuickSlots::new(scene, &frame)?,
         frame,
@@ -172,7 +176,10 @@ impl Hud {
             }
             Part::Row => self.bar.draw_row(scene, &self.frame, modes),
             Part::Marks => self.maps.mark(scene, modes),
-            Part::TabList => Unwritten::ModeTabList.take((modes.mode(), modes.forced())),
+            Part::TabList => {
+                self.tab_list.mode(scene, modes)?;
+                Unwritten::ModeTabList.take((modes.mode(), modes.forced()))
+            }
             Part::Prompt => {
                 let line = modes::notices::line(self.frame.texts(), modes);
                 self.prompt.mode(scene, &self.frame, line)
@@ -242,7 +249,7 @@ impl Hud {
                     tab_list::Message::Players(players) => self.maps.players(scene, players)?,
                     _ => {}
                 }
-                Unwritten::TabList.take(message)?;
+                self.tab_list.handle(scene, message)?;
             }
             Message::RowMenu(message) => Unwritten::RowMenu.take(message)?,
             Message::Speakers(message) => Unwritten::Speakers.take(message)?,
@@ -305,12 +312,12 @@ impl Hud {
             frame::Message::AskHidden => return Ok(interface.hidden().into()),
             frame::Message::Options(options) => {
                 self.crosshair.set(scene, options)?;
-                Unwritten::TabList.take(options)?;
+                self.tab_list.options(scene, options, &self.modes)?;
                 self.maps.options(scene, &options)?;
             }
             frame::Message::OwnName(name) => {
                 Unwritten::Chat.take(&name)?;
-                Unwritten::TabList.take(&name)?;
+                self.tab_list.own_name(scene, name)?;
             }
             frame::Message::Unseen => {}
         }
