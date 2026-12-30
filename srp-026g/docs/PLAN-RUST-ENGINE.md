@@ -46,7 +46,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | A1 | Animation: the pose the clips make, and where they bring their object | **written**, not run (patch 560) |
 | A2 | Animation: what plays goes on in time: a tree's lexemes with their speeds, weights and events, who hears of them, and the player that owns the tree | **built**, not played (patch 561): the original's bits wherever the original comes back (15,000 rows, all 739 changes of the original that can be told are told), see "A2: how" |
 | A3 | Animation: a clip is cooked from its splines | **built**, not played (patch 562) |
-| A4 | Animation, an option that is off: small players far from the aim are posed every other frame | **built**, not played (patch 563, `SKHID_DISTANT_POSES=on`) |
+| A4 | Animation, an option that is off: less of a far player's pose is worked out, by three levels | **built**, not played (patch 563, `SKHID_DISTANT_POSES=1`, `2` or `3`) |
 | A6 | Animation: a tree in a world: written to its bytes and read from them, copied for the past a game keeps, put back, and bound to whose it is | **built**, not played (patches 568, 569) |
 | A7 | Animation: what is done to the bones after the pose: the hands on the gun, the fingers around it. The game's legs go | **built**, not played (patches 570 to 572) |
 | A8 | Animation: how skeletons, clips and tracks come into memory | **built**, not played (patches 573, 575, more of 562); patch 574 leaves out two cooks nobody asks |
@@ -731,11 +731,28 @@ them is nought, so a cooked clip is whole as bytes. Proof: `check_clip_cook_026g
 ten of the original's changed sums and branches; the earlier session also compared all 2,613 installed clips once, outside
 the tree.
 
-**A4, the option.** The owner, 2026-12-29: far away, animations need not be as smooth, "at least this can be an option", and a
-skipped frame must not make the frames uneven. Patch 563 reuses the last frame's bones of a body for one frame when the body
-is under 1/14 of the screen's height and off the aim, never two frames running, half of such bodies each frame; where the
-body stands, its gun, hands, feet, events and what a bullet hits are of this frame. Off unless `SKHID_DISTANT_POSES=on`.
-A pose of fewer bones (no fingers at that size) would save as much without showing an older moment: proposed, not built.
+**A4, the option: how** (2026-12-29). The owner: far away, animations need not be as smooth, "at least this can be an option", and
+a skipped frame must not make the frames uneven ("maybe that old idea has more better approaches").
+
+- `animation::detail` has the rules, without an address. One decision a frame for each body, from how high it is on the screen and
+  how far from the aim, with other edges on the way back: whole; its small bones held (fingers, toes, eyes, jaw: 35 of the player's
+  69, told by name); the rest mixed on every other frame; on every fourth.
+- A body is shown one frame late at half rate and three at a quarter, always between two poses that are there: the moment shown is
+  the time of the frame that many before, so each frame goes on by exactly the step of an earlier one, also when frames are uneven.
+  The first experiment showed the last pose twice and then a new one, a stop and a leap on every pair of frames.
+- Whose turn it is is settled when the frame begins, from what was drawn on the one before: no frame mixes more than its share
+  (half, a quarter) of the bodies, whatever their places and whatever order the threads come in.
+- The adapter marks the thread that draws a body from `player_draw.pose` to `player_draw.posed` (0x247655, 0x2476AD), and the pose
+  entry finds the mark. No return address is read any more.
+- Of this frame at every level: where the body stands, the gun's own bones, the hands', feet's and fingers' solvers, events, the
+  clock, and every question of what a bullet hits.
+- A far player costs 69 mixed bones a frame as the game has it, 34 at level 1, 17 at level 2, 8.5 at level 3.
+- Proof: the crate's tests, and `check_pose_rates_026g.py`, which draws eleven players over 230 uneven frames through mt_draw's own
+  code in the original and in the built exe. With the option off every matrix has the original's bits; with it on those posed whole and
+  every question of hits do, and each other matrix is the rule's of the original's poses to 1e-5.
+  Seventeen things changed on purpose, in the port and in the rule, were each noticed.
+- Not seen in a game: the edges of the levels are chosen by arithmetic (a finger is under a pixel and a half wide at 1/8 of a
+  1080 line screen), not by eye.
 
 **A6, a tree in a world: how** (2026-12-29).
 
@@ -825,6 +842,98 @@ A pose of fewer bones (no fingers at that size) would save as much without showi
   and of each expression, and the game's own 19 with their real clips by a script that is not in the repository. 10,000 lives, 0 differ; 196 of
   196 of the original's sums, products and branches, turned one at a time, are told, and 19 have a reason why no row can tell
   them; 19 of 19 real scenes the same. Not played.
+
+**The pose, fast: how** (2026-12-29 and 30). The owner: "optimize it properly for the ability to skip animations for players
+further on, for CPU line caches and array SIMD access".
+
+- **A pose is worked out four bones at a time** (2026-12-29). The bones asked are listed parent before child in one walk of the
+  skeleton, each clip that plays has its tables cut once, and each four bones go through all clips of all layers before the next
+  four: a clip's channel is read for four bones in one go, and what is kept meanwhile fits the processor's registers and a few
+  hundred bytes of stack. Nothing is asked of the process's heap for it: a pose is worked out in a `Room` that the next one gets.
+- Two ways through the same clips. **What a bullet meets** (`pose.rs`: readers 2, single bones, every bone against its object)
+  has the original's bits as before. **What is only drawn** (`shown.rs`: the bones against their parents, readers 1, without the
+  clips' scales) is class "free": the same rules in single precision, four lanes wide, without a sine, an arc or a branch of the
+  other's. Its places have the other way's bits; its turns are within 1e-5 of it in every number of a matrix, a hundredth of a
+  millimetre at a metre. Where the two could choose differently (both ways round nearly as long, a turn just at the edge of what
+  is mixed in a straight line, a weight that is no part of a whole, an angle past 200) the bone is worked out the exact way, so
+  the drawn body never stands where the hit one does not.
+- The lanes are `core::simd` vectors: the arena is compiled for size, where the compiler makes no vectors of loops. No
+  intrinsics, no `unsafe`, no fused multiply-add: the same bits on every machine, and it builds for wasm.
+- The bones are asked in the order in which the clips have their curves, so a clip is read from its start to its end; the knots
+  of a curve are looked for first where the moment should be. Reading the clips is still two thirds of a pose, half of it
+  waiting for memory: what is left to win lies in the clips' own layout (the lane's `format.md`), not in the arithmetic.
+  Fetching the curves ahead was tried and did not pay.
+- Proof: `check_poses_026g.py` asks for the drawn bones by themselves and allows them 1e-5, on 10,000 made-up trees with times
+  far past the clips' ends too; every other question to the bit. `cargo test -p animation` with `ANIMATION_CLIPS` naming a
+  folder of the game's cooked clips measures the worst case and prints a sum of all bits, the same from a 32-bit and a 64-bit
+  build. `tests/speed.rs` prints what a pose costs.
+- A clip is pinned by its memory's own count: two locked operations a clip and question, where the engine's pinned pointer
+  takes and gives back three references on the way (eight).
+
+**A cooked clip in a layout of our own: how.**
+
+- **A cooked clip has a layout of its own** (2026-12-29; the note `docs/notes/animation-resources.md`, "What a cooked clip is", has
+  it with the counts behind it). The knots and the cubics are the original's to the last bit; where they lie is not. A pose asks
+  six or nine channels of every bone at one moment, and in a body's clip 308 of the 420 drawn channels never change: those are one
+  number each now, side by side for four bones. A channel of one cubic shares a line of 64 bytes with three others and is worked
+  out with them. The others keep their records, and a guide says which of them holds at a moment, so nobody searches. A bone's row
+  is the number its skeleton has for its track, so nothing is looked up between the two.
+- `Shape` in `clip.rs` says what lies where, once, for the cook and for the reader. A clip is cut into its arrays when a pose is
+  made (`Clip::at`). A question of many bones then reads all rows of a clip in one go, four channels at a time, into the room the
+  pose has, and mixes from there; a question of one bone reads that bone's channels alone.
+- **What native code still reads of a cooked clip stands where it did**: the marks (+08h, +0Ch), how long it is (+14h leads to two
+  knots in the original's form) and its kind (+18h, one reader, which the note had missed). Each goes with its reader; the words
+  are named in one place (`clip::head`).
+- The cooked clips of the installed files take 0.853 of the bytes they took (the body's 0.842).
+- Proof. Every channel of all 2,613 installed clips at nine moments each (10,780,047 values: at the ends, before and behind them,
+  on knots and between) has the bits that the original's sampler (0x3B3180) gives for the clip as the original cooks it, by a
+  script that is not in the repository. `check_clip_cook_026g.py` cooks 10,000 made-up files with both exes and compares every
+  channel's knots and cubics, the guide, the marks, what the game reads, and the poses each exe makes of its own clip;
+  `check_poses`, `check_pose_rates` and `check_lexemes` have each exe cook the clips it reads, so the two layouts never meet.
+- **A fault of patch 560 found on the way and put right** (2026-12-29): the sine of an angle of nought below nought came out as
+  nought above, where the x87's has the angle's sign, so a turn's matrix could have a nought of the other sign. 34 of the 2,613
+  clips have such an angle. `engine_math::trig`'s kernel gives a sine its angle's sign now; no other bit of any sine changes. The
+  checks had only asked for angles of nought above.
+
+**Fingers on the gun: how.**
+
+**A1, A4 and A7 together, whose the fingers are: how** (2026-12-29).
+
+- A hand's fifteen finger joints are the gun's while its fingers are at one of the gun's sets or between two of them: the corrector
+  writes all of each matrix from the sets. `ik::fingers::on_the_gun` says so of a hand, from the same `Stage` that places the
+  fingers, so the two cannot disagree. In 0.26g: 0x390961..0x39097D copies a set, 0x390A04..0x390A28 mixes two; only 0x3909A0 and
+  0x3909DF (from or to the clips') read the user's matrix.
+- `update_bones_matrices` asks for its user's bones at one place, and that place is ours now (`pose.of_a_holder`, 0x2FF6E0, to
+  0x2FF6F6): there what is held, whose it is and the moment are at hand, so nobody looks for the asker by a return address. For the
+  picture alone (reader 1) the joints on the gun are left out of the mix and written as the corrector will write them. It writes
+  them again after the hands' solver: thirty matrices, so that no memory is ever left as it was.
+- A pose is asked with the bones it is to leave out (`BoneSet`); the walk of the skeleton is as before, so what hangs on a bone that is
+  left out is not lost.
+- Of a body with less (patch 563) the fingers around a gun are not held but the gun's on each frame, and those the clips have to
+  say something of are mixed with the body, on its frames, and shown of its two poses. The older pose and the newer one are kept by
+  the bones' numbers, not by the order in which they were mixed, as they may not have the same bones.
+- `Body::fingers` (`Placed`, `Held`) is gone: with the corrector on every frame there is nothing to hand back and no hold to end.
+- Proof: `check_pose_rates_026g.py` draws eleven players, six of them with a gun, by mt_draw's own code and all of
+  `update_bones_matrices`, in the original and in the built exe, over 230 uneven frames, while their fingers rest on the gun, go from
+  one set to another, do as the clips say and are told something else on the way. Over nine seeds, with the option off and at each
+  level: 1,562,640 joints on the gun have the original's bits; 552,600 between two sets are within 8e-7 and 1,018,440 that have
+  to do with the clips within 3e-6 of it, or of the rule's far away; 1,322,400 bones of the questions for a bullet too are its bits;
+  the bones joined are within 4e-6, and behind an arm on a gun within 3e-4, which is the arms' solver's (patch 570). The crate's tests
+  have the rules by themselves. Eleven things changed on purpose were each noticed, seven by the crate and four by the exe.
+
+- A player posed whole who holds a gun: 39 of the 69 bones are mixed, 54 while one hand does as the clips say, 69 while both do.
+- "A far player costs 69 mixed bones a frame as the game has it, 34 at level 1, 17 at level 2, 8.5 at level 3" goes on: "A near one
+  with a gun costs 39. A far hand whose fingers do as the clips say costs 15 more, a half and a quarter of that at levels 2 and 3."
+
+**What it costs now**, counted by the processor in whole exes (instructions; six clips a bone as recorded matches have them), on
+the tree that holds every part (`check_poses_026g.py` and `check_pose_rates_026g.py` pass on it):
+
+| | The picture's pose | What a bullet hits | All of `update_bones_matrices`, a gun at rest | both hands on the clips |
+|---|---:|---:|---:|---:|
+| 0.26g | 559,902 | 559,902 | 592,979 | 592,666 |
+| ours | 118,530 | 270,029 | 124,239 | 149,158 |
+
+Not timed on a quiet machine, and not seen in a game.
 
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
@@ -985,6 +1094,24 @@ until its simulation passes the same replays.
 | 2026-12-29 | How long a hand takes (300 ms, 100 for a quick one) is a constant, no console variable: startup.cfg sets the four to what they are | mine |
 | 2026-12-29 | A scene keeps the game's records: a native object reads them. It is one piece of memory, and ends in Rust | mine |
 | 2026-12-29 | All a scene's config can say is kept (several targets, their times, mixes), though the game's 19 scenes are one clip each | mine |
+| 2026-12-29 | A1: the bones that are only drawn (against their parents, readers 1, no scales) need not have the original's bits: within 1e-5 of the exact pose in every number, measured over all 1,754 body clips of the game in mixes of one to six | They decide no hit. The bound keeps the picture where a bullet hits, so no plain normalized lerp |
+| 2026-12-29 | A1: a drawn bone that could go the other way round is worked out the exact way | At such a point no bound holds: the two could be half a turn apart |
+| 2026-12-29 | A1: the weapon's and an object's bones in one go against the object (0x39F750) stay exact, also for the picture | A chain of bones adds the differences up, and there are few of them |
+| 2026-12-29 | Far bodies: shown a little late and even, never the last pose twice (patch 563) | owner's worry ("1 skipped frame makes uneven frames"); the way is mine |
+| 2026-12-29 | Late is counted in frames and shown by the frames' own times, not by the middle of the last two mixes: the same on even frames, and even on uneven ones | mine |
+| 2026-12-29 | A body gets later by an eighth of a frame a frame and is whole again at once: what is aimed at is never late | mine |
+| 2026-12-29 | Turns between two poses are the normalized sum, not an arc: the same half-way, and under 0.0002 rad off at a quarter for a bone that turns 20 degrees between two mixes | mine |
+| 2026-12-29 | Up to 80 ms between two mixes: level 3 from 50 frames a second, level 2 from 25. The experiment had stopped below 59 | mine; slow machines need it most |
+| 2026-12-29 | The Weapon bone is as late as the hands: the gun stays in them | mine |
+| 2026-12-29 | Off, by an environment variable, until the owner has seen it | owner: "at least this can be an option" |
+| 2026-12-29 | The fingers around a gun are not mixed for the picture, for everybody and at every distance: the corrector writes over them unread | the integrator's task, from the IK lane's finding |
+| 2026-12-29 | They are written where the pose is asked for, too, and not only by the corrector after it: the same matrices twice, and never what was in the memory before | mine: about a thousand instructions for having no order to rely on |
+| 2026-12-29 | With the option of patch 563 on, no finger around a gun is held; those that do as the clips say are mixed with the body and not held either, so a far player's fingers leave the gun in a reload. Holding what the corrector made would cost as many matrices a frame as the corrector does | mine |
+| 2026-12-29 | A cooked clip's layout is ours, made for reading all bones at one moment; its knots and cubics stay the original's | The pose spent two thirds of its time reading clips, half of that waiting for some 710 lines of memory a clip. It touches 148 now, and every hit stays where it was |
+| 2026-12-29 | The guide to a clip's cubics is as fine as an eighth of their bytes allows (1, 1/2, 1/4 ... rows a frame) | For a body two frames mostly: finer saves 6 lines of 100 for 8 in 100 bytes more, coarser costs 14 for 4 less. The process is short of addresses |
+| 2026-12-29 | No layout by time, no three records to a line, no 16-bit values, no common clock of knots | The first two are a fifth and a fourteenth more bytes for 15 to 20 lines; the others change what a bullet hits |
+| 2026-12-29 | A question of one bone reads that bone's channels and not the whole clip | Read whole it took 60 in 100 instructions more than before, and it is asked for every head |
+| 2026-12-29 | The words that native code reads stay at their places in the head until that code is Rust | 16 places when the layout was made, 13 on the tree that holds every part (the scenes' node, a restored tree's links and one of the playback's are Rust there): they ask how long a clip is, for its marks or for both |
 
 ## Open decisions
 
@@ -1134,3 +1261,13 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | A9 | A clip that starts behind its last interval | The game stops with a report when an object plays it. The original starts with interval -1 | All 19 start at 0 | patch 577 |
 | A9 | The memory of a scene with mixes | All of it goes back when the scene ends. The original loses each share's weight and blend | No scene of the game has a mix | patch 576 |
 | A9 | The buffer an expression is in | Fewer bytes of it are used: the original lays each clip's intervals twice and reads the second ones | Nobody reads the first ones, and the buffer is the asker's own | patch 577 |
+| A1 | The turn of a bone that is only drawn | At most 1e-5 in a number of its matrix against its parent (the worst found over all 1,754 body clips in mixes of one to six: 4.6e-6); its place not at all | Single precision, four bones at a time. What a bullet meets is unchanged | patch 560 |
+| A4 | With the option on, the picture of a body under 1/8 of the screen's height and off the aim | Fingers, toes, eyes and jaw stay as they were against hand, foot and head | Too small to be seen; 35 of 69 bones | patch 563 |
+| A4 | With the option on, one under 1/14, and one under 1/60 | Its bones are one frame late, or three (at most 40 and 60 ms), and mixed of two poses | Half and a quarter of the mixing, in even steps. What a bullet hits is not late, as before | patch 563 |
+| A4 | With the option on, where a footstep of such a body sounds (0x2A63C0 reads the toes of the picture) | Where the toes were one or three frames before; when it sounds is the clip's event, as before | 0.1 m at a run at 60 frames a second, 0.35 m for one over 85 m away | patch 563 |
+| A4 | With the option on, the fingers of a far player who holds a gun | None are held any more: they are around the gun as in the original, and in a reload where the clips have them, one frame late or three as the body is. Only who holds nothing, or a thing without places for fingers, has them held | They cost nothing at rest | patches 563, 571 |
+| A3 | A cooked clip's bytes | Another layout. Its knots, cubics, marks, kind and length are the original's | Read faster, and smaller | patch 562 |
+| A3 | A curve that takes no time (no two of its knots are 1e-7 apart) | The game stops with a report when the clip's file was read. The original leaves the cubic as the memory was | None of the 2,613 clips has one | patch 562 |
+| A3 | A curve whose control points go back in time | The game stops with a report when the clip's file was read. The original counts its spans as if they did not | None of the 2,613 clips has one | patch 562 |
+| A3 | A clip of more than 65,535 cubics in channels that have more than one | The game stops with a report when the clip is loaded | The largest has 50,020 | patch 562 |
+| A3 | A cubic asked at a moment that is no number | A channel that never changes gives its number; the original gives none | A clip's time is a number, kept within the clip (0x39FFD0) | patch 560 |
