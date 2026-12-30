@@ -26,6 +26,7 @@ from dataclasses import dataclass
 
 import calls_026g as calls
 import check_clip_cook_026g as cook
+import check_lexeme_build_026g as build
 import resource_cooks_026g as cooks
 from calls_026g import Program, main
 from check_bullet_flight_026g import Thing, f32
@@ -139,6 +140,9 @@ class Film:
         frames = rng.choice((30.0, 60.0, 45.5, rng.uniform(5, 90)))
         first = rng.choice((0.0, 0.0, 2.0))
         marks = sorted(rng.uniform(0, frames) for _ in range(cuts)) if cuts else []
+        # the clip's two lengths of each interval agree, as those of every cut clip of the game do (check_lexeme_build_026g.py, rule 6)
+        while cuts and not build.agree(tuple(build.single(mark) for mark in marks), build.single(build.single(build.single(first + frames) - build.single(first)) * build.SECONDS_A_FRAME)):
+            marks = sorted(rng.uniform(0, frames) for _ in range(cuts))
         length = frames / 30
         starts = [mark / 30 for mark in marks]
         self.lengths = [b - a for a, b in zip(starts, starts[1:])] + [starts[0] + length - starts[-1]] if cuts else [length]
