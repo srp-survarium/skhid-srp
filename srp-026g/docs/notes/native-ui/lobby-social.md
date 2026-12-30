@@ -760,6 +760,9 @@ range and columns, which only a waiting clan team would see (none can wait:
 | `ask`, `askr`, `asks`, `upgrade_item`, craft window | 657-1639, 1821-1886, 1887-2186, 6412-7500, 2460-3727 | shop and inventory | their lanes |
 | `char`, `exit`, `noclose`, `craft`, `no_faction`, `message_unlock`, `sync` | 3728-4019, 4705-4930, 5108-5366 | nobody in these forms | dead |
 
+The queue is one with the frame's: its rules, its state and how the parts ask for
+a box are in [lobby-frame](lobby-frame.md#5-dialogs) (F-P4).
+
 One box shows at a time, others wait, a forced one hides the current. It opens
 and closes in 0.1 s from 0.9 of its size. The results screen hides them all
 and gives them back. Backspace as Cancel is dead (`!stage.focus is TextField`
@@ -1015,7 +1018,7 @@ Each package ends with its script equal to the panels in its region.
 | SO4 | Rooms window and list, offer, tab and Play states | SO1, SO3, window order | 1,900 | 1,300 |
 | SO5 | A room: banner, vote, players, teams | SO3, SO4 | 700 | 800 |
 | SO6 | Making a room | SO3, SO4, tooltip | 960 | 900 |
-| SO7 | Boxes: the queue of boxes, text boxes, rename | button, text input, window order | 1,300 | 800 |
+| SO7 | Boxes: the queue of boxes, text boxes, rename. State done, with `F-P4`. Open: their look, buttons and field | button, text input, window order | 1,300 | 800 |
 | SO8 | A player's menu. State done: one function from who and state to entries, and the calls out. Open: its look, and the control it is shown in (`F-P10`) | context menu | 900 | 600 |
 | SO9 | Chat: lines, styles, names, one window. State done: a line's pieces, a window's lines and what is typed in it. Open: the window, its text area and input | text area, text input, SO8 | 1,900 | 1,300 |
 | SO10 | Chat: tabs, focus, order, the room's tab. State done: the tabs, which is chosen, the keys. Open: the bar, and which window is covered | SO9, tab bar | 1,400 | 900 |
@@ -1052,9 +1055,12 @@ How to compare, and what can go wrong:
 - **SO6.** `M` then `F`, every control, both sizes. Settings by map and weather,
   not by index. The window opened before the pool takes the defaults when it
   comes. Back does not cancel a create.
-- **SO7.** `show_system_message` with the three types, Esc, Enter on key up, two
-  boxes at once, results open over a box. A box that is removed without an
-  answer counts as Cancel (`onRemoved`).
+- **SO7.** State done, with `F-P4`, by unit tests alone. `show_system_message` with
+  the three types, Esc, Enter on key up, two boxes at once, results open over a
+  box. A box that is removed without an answer answers nothing: `cleanUp` is the
+  first listener of the removal and takes `onRemoved` and the data away, and the
+  game ignores a No anyway. Owed: the comparison, the script of `F-P4` in
+  `lobby-frame.md`.
 - **SO8.** State done, by unit tests alone: a table of every place against what
   changes its entries, read from the ActionScript, each entry's call, and a
   friend's room told to a menu that replaced another. Owed: the comparison, once

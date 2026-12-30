@@ -5,13 +5,13 @@ use super::super::ids::MessageId;
 pub(crate) enum Action {
     CheckName(String),
     ChangeName(String),
-    /// The game's question answered.
+    /// The game's question answered. A no does nothing in the game.
     Answer {
         id: MessageId,
         yes: bool,
     },
-    /// The OK of any box. One that came without an id has the lobby's own
-    /// number, which the game does not look for.
+    /// The OK of a box with an id. After the maintenance's (666) the game
+    /// ends and starts the launcher; it looks at no other (0x28CC70).
     Seen(MessageId),
 }
 
