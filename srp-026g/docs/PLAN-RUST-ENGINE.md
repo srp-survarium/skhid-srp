@@ -19,6 +19,13 @@ simulation and bot routes. A particular bounce in the old engine is useful for d
 The branch is under test. It has not merged or shipped. The owner's playtest is still open.
 See [the integration log](RUST-CLIENT-WORK.md#physics-and-collision-in-5104) for current evidence.
 
+## Animation in #5143
+
+Draft #5143 puts parts A1 through A9 on top of main, without part 2: the animation's own branches were written on the match's
+rules in Rust, which stay where they are. Every entry of the engine's animation that the game's code calls is a hook; what
+calls them is the game's own code here. Each part's check calls the original exe and the built one and compares every byte;
+none differs. Not played: the option for far players is off, and how a pose looks in a game is the owner's to see.
+
 ## Roadmap
 
 Each row is swapped inside the running game and comes in a normal release. Update the status in
