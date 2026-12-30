@@ -425,7 +425,8 @@ class Check:
 GROUP, TURN_SECONDS, NOTHING = 500, 20, 1e-12
 #: what the rows the original does not come back from are counted as, and how long a row may take, in microseconds
 NO_RETURN, NO_RETURN_LIMIT = "rows the original never comes back from", 20_000
-TURN_GROUPS = ("turns", "more turns", "still more turns", "the last turns")
+#: the groups of rows that turns are asked of, as many as it takes: some are told by one made-up row in two thousand
+TURN_GROUPS = ("turns", "more turns", "still more turns", "the last turns", *(f"turns, once more {n}" for n in range(36)))
 #: how the original lets a functor go: is there one, is it plain bytes, has it a manager. All that a case has are plain bytes, and
 #: letting those go does nothing, so its three branches tell nothing whichever way they turn
 LETS_GO = re.compile(rb"(?:\x85\xC0|\x3B[\xC0-\xC7])(\x74.|\x0F\x84....)\xA8\x01(\x75.|\x0F\x85....)\x83\xE0\xFE\x8B\x00"
