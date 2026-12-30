@@ -981,6 +981,21 @@ the tree that holds every part (`check_poses_026g.py` and `check_pose_rates_026g
 
 Not timed on a quiet machine, and not seen in a game.
 
+**What of the animation is still the game's** (2026-12-30, on the tree that holds every part). Of the 171,584 bytes of code
+between 0x38DCF0 and 0x3B7B30, 155,118 are gone; 195 functions (34,608 bytes) still run, by `gone_026g.py`:
+
+- What game code itself writes an expression with: the node of a lexeme from its parameters (0x394BB0, seven callers in
+  weapons and the player's states), the copies and operators of weights, and the blends' own methods (0x395360 to 0x395460,
+  0x396010 to 0x396100), which those call to copy a blend. They go with the game code that says what is to play (stage 2).
+- Four thin entries of the player that a map's object and the player call (0x391960, 0x3919A0, 0x391AF0, 0x395480): each
+  only finds the tree and asks what is Rust already.
+- Two dumps for a debugger: a tree's states (0x39EDE0, which keeps the old calculators of weights and speeds alive through
+  their tables, 0x3B0B00 to 0x3B1580) and an expression's (0x395E00). The only direct caller of the first is gone; whether
+  anything still calls it through a table is not settled.
+- What asks the resource manager for a skeleton's, a clip's and a scene's files (0x3AA030 to 0x3AAB00, 0x3ABF40, 0x3AC210,
+  0x3AD250): names, memory and answers passed on. They belong to the resources part.
+- The legs' solver's parameters, a scene's constructor that ours calls, and library code of the above.
+
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
 the ship. From here the rules of the match exist as Rust source.
