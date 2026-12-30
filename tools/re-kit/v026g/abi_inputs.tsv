@@ -9177,3 +9177,4 @@ va	name	location	role	basis
 0x00315250	survarium::match_time_vi_spawn_rule_core::select_spawn_points	entry ESP+12	pointer to the project reference, config at project+17Ch (0x315255..0x315261)	observed
 0x000ee370	vostok::math::float4x4::get_angles [descriptive]	ESI	the rotation matrix, e.g. create_rotation's result at 0x2F4680	observed
 0x000ee370	vostok::math::float4x4::get_angles [descriptive]	EDI	float3 output, written at 0xEE3F0, 0xEE411 and 0xEE4C6	observed
+0x0033fa80	survarium::hit_type_parameters::apply_damage	at 0x33FABE: ESI, XMM0, ESP+0Ch	ESI the current (pool, coefficient) pair, XMM0 its positive coefficient before multiplying by post-armour damage at ESP+78h. ESP+0Ch is the source part saved at 0x33FA83 (hit_by_type calls at 0x32A408 with EBP its own part). The recursive hit at 0x33FB71 names the receiving pool.

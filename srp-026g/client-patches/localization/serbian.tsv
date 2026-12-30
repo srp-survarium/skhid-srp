@@ -4109,6 +4109,7 @@ st_srp_bonus_tip_duration	Koliko dugo deluje
 st_srp_bonus_tip_energy_costs	Energija koju troše trčanje i skokovi
 st_srp_bonus_tip_experience	Iskustvo koje dobijaš u mečevima
 st_srp_bonus_tip_grenade_throw	Vreme bacanja granate
+st_srp_bonus_tip_head_pain	Smanjuje bol pri pogocima u glavu i lice.
 st_srp_bonus_tip_healing	Koliko zdravlja vraća
 st_srp_bonus_tip_hip_dispersion	Rasipanje pri paljbi sa boka
 st_srp_bonus_tip_hit_slow	Koliko te pogoci usporavaju
@@ -4436,6 +4437,7 @@ st_srp_grenade_throw_time	Vreme bacanja granate
 st_srp_grip_slot	Rukohvat
 st_srp_hdr_output	HDR prikaz
 st_srp_hdr_output_hint	Jača svetla na HDR monitoru. Broj je osvetljenost menija i teksta; većini odgovara 200.\n+ Lampe, vatra i nebo sijaju jače nego na običnom ekranu.\n- Smanjuje FPS i troši video-memoriju. Ceo ekran postaje prozor bez okvira.
+st_srp_head_pain	Bol pri pogotku u glavu
 st_srp_hide_quests_option	Sakrij zadatke
 st_srp_hide_scores_option	Sakrij poene igrača
 st_srp_hit_markers_all	Sve oznake pogodaka
@@ -4571,10 +4573,12 @@ st_srp_login_ban_ends	Ističe u %1$s (za %2$s).
 st_srp_login_ban_forever	Zabrana je trajna.
 st_srp_long_barrel	Duga cev
 st_srp_long_barrel_desc	AK-74 · Duga cev
-st_srp_m02l_body_desc	Okvir, baterija i pogoni za noge čine celinu sa pantalonama, rukavicama i čizmama. Uz šlem "Relikvijar" zelena prva pomoć Crnog tržišta i anestetik deluju zajedno bez štete od predoziranja. Ostaje blago pulsiranje.
+st_srp_m02l_body_desc	Okvir, baterija i pogoni za noge čine celinu sa pantalonama, rukavicama i čizmama. Uz šlem "Relikvijar" zelena prva pomoć Crnog tržišta i anestetik deluju zajedno bez štete od predoziranja. Ostaje blago pulsiranje. Uz kacigu „Veo” umesto toga pogoci u glavu izazivaju 10% manje bola.
 st_srp_m02l_body_name	Egzoskelet "Relikvijar"
 st_srp_m02l_helmet_desc	Kaiševi za glavu skidaju se zajedno sa respiratorom. Uz egzoskelet "Relikvijar" dok zelena prva pomoć Crnog tržišta i anestetik deluju zajedno ostaju samo sporiji otkucaji srca i blago pulsiranje slike.
 st_srp_m02l_helmet_name	Šlem "Relikvijar"
+st_srp_m04l_helmet_desc	Prugasta tkanina pritiska masku uz lice. Uz egzoskelet „Relikvijar” pogoci u glavu i lice izazivaju 10% manje bola. Direktna šteta ostaje ista.
+st_srp_m04l_helmet_name	Kaciga "Veo"
 st_srp_map_names_option	Imena na mapi
 st_srp_matches_another_joining	Drugi igrač se pridružuje
 st_srp_matches_balanced	Meč je već uravnotežen
@@ -5035,6 +5039,7 @@ st_srp_set_marodeur	Pljačkaš
 st_srp_set_mercenary	Plaćenik
 st_srp_set_molot_um2	Molot UM-2
 st_srp_set_monolith02l	Monolit "Relikvijar"
+st_srp_set_monolith04l	Monolit "Veo"
 st_srp_set_nomad	Nomad
 st_srp_set_novice	Početnik
 st_srp_set_omicron	Omikron

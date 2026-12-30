@@ -7,7 +7,8 @@
 //! in the profile slots [`SLOTS`]. A piece dresses the slot it is worn in and those it covers
 //! (`data.additional_model_slots`: an exoskeleton's suit, worn in the vest's, covers the
 //! backpack's and the pants'); no two pieces of a set dress one slot, and a set dresses two or
-//! more. Another form of a piece (the dictionary's `srp_form`) counts as the piece. A set may carry a bonus: modifications of [`super::modifications`] (their texts, icons
+//! more. Two-piece suits that cover all seven slots may share a torso. Their different
+//! helmets select the bonus. Another form of a piece (the dictionary's `srp_form`) counts as the piece. A set may carry a bonus: modifications of [`super::modifications`] (their texts, icons
 //! and values are the items' own), each a plain add to one of the 68 player modifiers or to one of
 //! srp's own ([`SrpModifier`]). A kit that wears every piece ([`ArmourSets::whole`], the one rule
 //! of it) carries the bonus in its block beside its skills' ([`super::skills`]): a line of the 68
@@ -370,10 +371,18 @@ struct Member {
     set: usize,
     /// The piece's index in the set.
     piece: usize,
+    /// Other (set, piece) positions for the same torso, in table order.
+    alternatives: Vec<(usize, usize)>,
     /// The slots of [`SLOTS`] the item covers besides its own (`additional_model_slots`): the
     /// Keeper's closed helmet, a form of its helmet, the mask's. A piece of its set in a slot it
     /// covers is worn by it ([`ArmourSets::whole`]).
     covers: Vec<u8>,
+}
+
+impl Member {
+    fn positions(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        std::iter::once((self.set, self.piece)).chain(self.alternatives.iter().copied())
+    }
 }
 
 impl ArmourSets {
@@ -425,15 +434,6 @@ impl ArmourSets {
                     wrong.push(format!("`{key}`: `{name}` has no parameters"));
                     continue;
                 };
-                if let Some(other) = sets
-                    .iter()
-                    .find(|set| set.pieces.iter().any(|piece| piece.dict_id == item.dict_id))
-                {
-                    wrong.push(format!(
-                        "`{key}`: `{name}` is a piece of `{}` too",
-                        other.key
-                    ));
-                }
                 let covered = row
                     .covered_slots
                     .iter()
@@ -455,6 +455,28 @@ impl ArmourSets {
             }
             if pieces.len() != row.pieces.len() {
                 continue;
+            }
+            // Only an all-in-one torso paired with a closed helmet may be shared.
+            // A kit has one head slot, so the two rewards are mutually exclusive.
+            let paired = |parts: &[Piece]| {
+                parts.len() == 2
+                    && parts.iter().any(|piece| piece.slot == 0)
+                    && parts.iter().any(|piece| piece.slot == 2)
+                    && SLOTS.iter().all(|slot| {
+                        parts.iter().any(|part| {
+                            part.slot == *slot || params_of(part.dict_id)
+                                .is_some_and(|row| row.covered_slots.contains(slot))
+                        })
+                    })
+            };
+            for (piece, name) in pieces.iter().zip(&row.pieces) {
+                for other in sets.iter().filter(|set| set.pieces.contains(piece)) {
+                    if piece.slot != 2 || !paired(&pieces) || !paired(&other.pieces) {
+                        wrong.push(format!(
+                            "`{key}`: `{name}` is a piece of `{}` too", other.key
+                        ));
+                    }
+                }
             }
             levels.sort_unstable();
             levels.dedup();
@@ -523,18 +545,23 @@ impl ArmourSets {
         let mut members = BTreeMap::new();
         for item in &dictionary.items {
             let plain = plain(dictionary, item).dict_id;
-            let of = sets.iter().enumerate().find_map(|(set, of)| {
+            let mut positions = sets.iter().enumerate().filter_map(|(set, of)| {
                 let piece = of.pieces.iter().position(|piece| piece.dict_id == plain)?;
                 Some((set, piece))
             });
-            if let Some((set, piece)) = of {
+            if let Some((set, piece)) = positions.next() {
                 let covers = params_of(item.dict_id)
                     .map_or(&[][..], |row| row.covered_slots)
                     .iter()
                     .copied()
                     .filter(|slot| SLOTS.contains(slot))
                     .collect();
-                members.insert(item.dict_id, Member { set, piece, covers });
+                members.insert(item.dict_id, Member {
+                    set,
+                    piece,
+                    alternatives: positions.collect(),
+                    covers,
+                });
             }
         }
         Ok(Self { sets, members })
@@ -614,27 +641,34 @@ impl ArmourSets {
         if wrong.is_empty() { Ok(()) } else { Err(wrong) }
     }
 
-    /// The set `dict_id` counts for and its piece there ([`ArmourSet::pieces`]): the piece
-    /// itself or another form of it.
+    /// All set memberships of an item, its copies and its forms, in table order.
+    pub fn memberships(&self, dict_id: u16) -> impl Iterator<Item = (&ArmourSet, Piece)> {
+        self.members.get(&dict_id).into_iter().flat_map(Member::positions).map(|(index, piece)| {
+            let set = &self.sets[index];
+            (set, set.pieces[piece])
+        })
+    }
+
+    /// The primary set for a label that has room for just one.
     pub fn piece(&self, dict_id: u16) -> Option<(&ArmourSet, Piece)> {
-        let member = self.members.get(&dict_id)?;
-        let set = &self.sets[member.set];
-        Some((set, set.pieces[member.piece]))
+        self.memberships(dict_id).next()
     }
 
     /// The set a kit that wears the items `worn` (their `dict_id`s) wears whole: every piece of
     /// it, each itself or another form, or its slot covered by a worn piece of the set
     /// (the Keeper's closed helmet, a form of its helmet, covers the mask's: the Keeper is whole
     /// with it and no mask, as with the open one and the mask). No two sets can be whole at once
-    /// (a slot has one item, a piece is of one set).
+    /// (a shared torso requires a different helmet in each set).
     pub fn whole(&self, worn: impl IntoIterator<Item = u16>) -> Option<&ArmourSet> {
         // Of each set a worn item counts for: its pieces worn, and the slots they cover.
         let mut found: BTreeMap<usize, (Vec<usize>, Vec<u8>)> = BTreeMap::new();
         for dict_id in worn {
             if let Some(member) = self.members.get(&dict_id) {
-                let (pieces, covered) = found.entry(member.set).or_default();
-                pieces.push(member.piece);
-                covered.extend_from_slice(&member.covers);
+                for (set, piece) in member.positions() {
+                    let (pieces, covered) = found.entry(set).or_default();
+                    pieces.push(piece);
+                    covered.extend_from_slice(&member.covers);
+                }
             }
         }
         found
@@ -751,12 +785,12 @@ pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
     ).map_err(|cause| GameDataError(format!("{path}: {cause}")))?;
     let mut members = String::from("dict_id\tset\tslot\tcovers\n");
     for (&dict_id, member) in &sets.members {
-        let set = &sets.sets[member.set];
+        let keys: Vec<_> = sets.memberships(dict_id).map(|(set, _)| set.key()).collect();
         let covers: Vec<String> = member.covers.iter().map(u8::to_string).collect();
         members.push_str(&format!(
             "{dict_id}\t{}\t{}\t{}\n",
-            set.key,
-            set.pieces[member.piece].slot,
+            keys.join(" "),
+            sets.sets[member.set].pieces[member.piece].slot,
             covers.join(" ")
         ));
     }

@@ -1280,6 +1280,8 @@ survarium::skill_onyx	active_piercing_add	0xF04	f32	piercing = (piercing + this)
 survarium::skill_onyx	active_piercing_mul	0xF08	f32	the active's piercing factor
 survarium::skill_onyx	absorb	0xF18	f32	the most an active takes off a hit: absorb_total (+0F0Ch) from enable_active (0x312934), only read by protect (0x312C77)
 survarium::damage_cell	value	0x0	f32	a hit's damage or piercing, a float the caller owns (body_part_parameters::hit_by_type's &damage EBX, &piercing ESP+144h)
+survarium::damage_route	pool	0x0	ptr<survarium::medical_pool>	the pool receiving this share of the hit (apply_damage 0x33FAC4)
+survarium::route_frame	zone	0xC	ptr<survarium::medical_pool>	the calling hit_by_type's EBP saved at 0x33FA83, the brain, face or other source zone
 survarium::protectors_frame	piercing	0x144	ptr<survarium::damage_cell>	hit_by_type's &piercing argument by the ESP of its protectors' loop (0x32A042 mov edx,[esp+144h], 0x32A058)
 survarium::generic_anomaly_core	containers_begin	0x140	ptr<survarium::artefact_container_slot>	its artefact containers' vector begin (spawn_artefact 0x31B70B: (end - begin) / 4 containers); equal to the end: no container, it never spawns an artefact
 survarium::generic_anomaly_core	containers_end	0x144	ptr<survarium::artefact_container_slot>	its artefact containers' vector end (spawn_artefact 0x31B70B)

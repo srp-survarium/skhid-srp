@@ -4109,6 +4109,7 @@ st_srp_bonus_tip_duration	How long it works
 st_srp_bonus_tip_energy_costs	Stamina that sprinting and jumping take
 st_srp_bonus_tip_experience	Experience you earn in matches
 st_srp_bonus_tip_grenade_throw	Time a grenade throw takes
+st_srp_bonus_tip_head_pain	Reduces the pain caused by hits to the head and face.
 st_srp_bonus_tip_healing	Health it restores
 st_srp_bonus_tip_hip_dispersion	Spread when firing from the hip
 st_srp_bonus_tip_hit_slow	How much hits slow you down
@@ -4436,6 +4437,7 @@ st_srp_grenade_throw_time	Grenade throw time
 st_srp_grip_slot	Grip
 st_srp_hdr_output	HDR output
 st_srp_hdr_output_hint	Brighter lights on an HDR monitor. The number is the brightness of menus and text; 200 suits most.\n+ Lamps, fire and sky shine brighter than on a normal screen.\n- Costs some FPS and video memory. Full screen becomes a borderless window.
+st_srp_head_pain	Pain from head hits
 st_srp_hide_quests_option	Hide quests
 st_srp_hide_scores_option	Hide player scores
 st_srp_hit_markers_all	All hit markers
@@ -4571,10 +4573,12 @@ st_srp_login_ban_ends	Ends at %1$s (in %2$s).
 st_srp_login_ban_forever	The ban is permanent.
 st_srp_long_barrel	Full-length barrel
 st_srp_long_barrel_desc	AK-74 · Full-length barrel
-st_srp_m02l_body_desc	The frame, battery and leg drives form one suit with the trousers, gloves and boots. With the Monolith "Reliquary" helmet, mixing a green Black Market Medkit and a painkiller causes a mild pulse but no overdose damage.
+st_srp_m02l_body_desc	The frame, battery and leg drives form one suit with the trousers, gloves and boots. With the Monolith "Reliquary" helmet, mixing a green Black Market Medkit and a painkiller causes a mild pulse but no overdose damage. With the Veil helmet, head hits cause 10% less pain instead.
 st_srp_m02l_body_name	Monolith "Reliquary" exo
 st_srp_m02l_helmet_desc	The head harness and respirator come off together. With the Monolith "Reliquary" exoskeleton, overlapping relief from a green Black Market Medkit and a painkiller leaves only a slow heartbeat and a faint screen pulse.
 st_srp_m02l_helmet_name	Monolith "Reliquary" helmet
+st_srp_m04l_helmet_desc	A striped wrap holds the respirator close to the face. With the Reliquary exoskeleton, hits to the head and face cause 10% less pain. Direct damage stays the same.
+st_srp_m04l_helmet_name	Monolith "Veil" helmet
 st_srp_map_names_option	Names on map
 st_srp_matches_another_joining	Another player is joining
 st_srp_matches_balanced	Match is already balanced
@@ -5035,6 +5039,7 @@ st_srp_set_marodeur	Marodeur
 st_srp_set_mercenary	Mercenary
 st_srp_set_molot_um2	Molot UM-2
 st_srp_set_monolith02l	Monolith "Reliquary"
+st_srp_set_monolith04l	Monolith "Veil"
 st_srp_set_nomad	Nomad
 st_srp_set_novice	Novice
 st_srp_set_omicron	Omicron

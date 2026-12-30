@@ -599,6 +599,7 @@ items	name	base_cost	premium	form
 1935	d02_boots	25000	false	
 1936	m02l_body	225000	false	
 1937	m02l_helmet	75000	false	
+1938	m04l_helmet	75000	false	
 2001	fit_ak_74n_pso_1	0	false	
 2002	fit_ak_74n_acog_ta31	0	false	
 2003	fit_ak_74n_cobra_ekp_8	0	false	
