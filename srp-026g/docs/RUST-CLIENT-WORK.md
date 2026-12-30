@@ -187,7 +187,27 @@ main has them, so no built map changes: `bot-map-keys` passes with the record un
 
 ### Checks
 
-Filled in when the runs on this tree are over.
+2026-12-30, on this tree's exe (9fd049f7d2), the original exe against the built one on one CPU. No row differs in any;
+"told" is how many of the original's sums, products and branches, turned one at a time, a row tells from the original.
+
+| Check | Rows | Told |
+|---|---|---|
+| `poses` | 10,000 bodies | 189 of 189 |
+| `lexemes` | 15,000 (11,440 the original comes back from; 1,546 trees that are looked at) | 704 of 704 |
+| `lexeme-target` | 6,000 (5,700 the original comes back from) | 1,297 of 1,297 |
+| `lexeme-build` | 20,000 | 50 of 50 |
+| `clip-cook` | 10,000 clips | 242 of 242 |
+| `skeleton-cook` | 10,000 | 63 of 63 |
+| `tracks` | 10,000 | 109 of 109 |
+| `scene-cook` | 10,000 scenes | 196 of 196 |
+| `lexeme-world` | 20,000 | 329 of 329 |
+| `hand-ik`, `finger-ik`, `leg-ik` | 10,000, 10,000 and 2,000 | 201 of 201, 65 of 65, 3 of 3 |
+| `pose-rates` | the option off and at its three levels | its own bounds |
+| `weapon-activate` (Unicorn) | 400 sets of channels | 0 differ |
+
+Also passed: `gone-code` (nothing gets to the 559,514 bytes that are gone), `hook-entry`, `patches-crate`,
+`cargo:animation` (64 tests), `cargo:engine-math`, `cargo:world-frame`, `bot-map-keys`.
+`cargo:srp-validate` fails its lint at `hit_report.rs:263`, as it does on main without this branch.
 
 ### Handoff
 
