@@ -92,6 +92,8 @@ MANAGER, LOG, TIME_DRIVER, WEIGHT_DRIVER, WALK = range(calls.EXTRA, calls.EXTRA 
 RANK, CHANGE, SHIFT_LIVE = calls.EXTRA + 8, calls.EXTRA + 0x50, calls.EXTRA + 0x58
 #: who looks at a tree: its methods, and the object, with room for what it writes down of one clip
 LOOK, LOOKS, LOOKER = 0x39EDE0, calls.EXTRA + 0x60, 0x110
+#: an object set to a place, asked of the player whose tree it is (and of one without a tree)
+PLAYER_SET = 0x391960
 #: the game's two that look: supporting_leg_selector and fwd_animation_interval_end_time_calculator
 LEG_LOOKS, STEP_LOOKS = 0xA135BC, 0xA1D150
 HEAP_SIZE, LOG_SIZE, WALKED = 0x40000, 0x3800, 0x500
@@ -410,7 +412,14 @@ def goes_on(rng, what="a tree goes on", steps=(0, 0, 1, 10, 16, 16, 17, 33, 33, 
             looks -= 1
         for one in (tree.nodes[0]["object"],):
             if rng.random() < 0.15:
-                program.call(SET, one, program.put(tree.stood()), eax=tree.at)
+                by = rng.choice(("tree", "tree", "player", "player", "nobody"))
+                if by == "tree":
+                    program.call(SET, one, program.put(tree.stood()), eax=tree.at)
+                else:
+                    # the player holds its tree while it asks: the tree is the player's own from here on
+                    program.write(tree.at, 1)
+                    player = program.put(struct.pack("<I", tree.at if by == "player" else 0)) - 0xE100
+                    program.call(PLAYER_SET, one, eax=player, edx=program.put(tree.stood()))
     # No time driver can retain a link to a removed node on a later tick.
     # An absent id, either interleaved object, then the whole tree.
     if rng.random() < 0.6:
@@ -707,7 +716,7 @@ CHECK = Playback(
     own={"an operand": (0,), "a lexeme": (0x38,), "a clip": (0x5C,)},
     ported=((0x3915F0, 0x3916E7), (ADVANCE, 0x391860), (REMOVE, 0x391A1F), (RESET, 0x391C3B), (ASK, 0x392361),
             (TIME, 0x3923BE), (0x3923C0, 0x392412), (DESTROY, 0x39EDDB), (0x3A6C40, 0x3A6C4D), (0x3A6C50, 0x3A6C7D),
-            (0x3A6C80, 0x3A6CA9), (SHIFT, 0x3A6D19), (0x397960, 0x397A2F), (0x39EBD0, 0x39EC60), (BUILD, 0x39ED0F), (LOOK, 0x39F357), (0x39F450, 0x39F68F), (0x39F690, 0x39F6E4), (0x39F860, 0x39FCF9), (0x39FD00, 0x39FD6D), (0x39FD70, 0x39FFC5),
+            (0x3A6C80, 0x3A6CA9), (SHIFT, 0x3A6D19), (0x397960, 0x397A2F), (0x39EBD0, 0x39EC60), (BUILD, 0x39ED0F), (LOOK, 0x39F357), (PLAYER_SET, 0x391999), (0x39F450, 0x39F68F), (0x39F690, 0x39F6E4), (0x39F860, 0x39FCF9), (0x39FD00, 0x39FD6D), (0x39FD70, 0x39FFC5),
             (0x39FFD0, 0x3A00BE), (0x3A00C0, 0x3A0184), (0x3A0190, 0x3A0228), (0x3A0230, 0x3A025B), (0x3A0260, 0x3A02C3), (0x3A02D0, 0x3A0352),
             (0x3A0360, 0x3A0DE2), (0x3A0DF0, 0x3A0EF1), (0x3A0F00, 0x3A0FDF), (TELL, 0x3A15C4), (0x3A15D0, 0x3A1686), (0x3A1690, 0x3A182C), (0x3A19F0, 0x3A1B9F),
             (SORT, 0x3A1BE2), (FORGET, 0x3A1E3E), (0x3A1E40, 0x3A20AD), (0x3A20B0, 0x3A2106), (0x3A2110, 0x3A218E), (0x3A2190, 0x3A221F), (0x3A2220, 0x3A2290), (0x3A2290, 0x3A22E2), (0x3B0B00, 0x3B0BD9), (0x3B0BE0, 0x3B0CCC), (0x3B0CD0, 0x3B0DD2), (0x3B0DE0, 0x3B0E22), (0x3B0E30, 0x3B0E8E),

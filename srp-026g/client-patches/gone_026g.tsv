@@ -563,8 +563,13 @@ from	to	functions	what
 0x390d90	0x390e90	3	vostok::fixed_string<128>::createf; vostok::animation::animation_player::subscription::subscription
 0x391030	0x39185d	3	vostok::animation::animation_player::set_target; vostok::animation::animation_player::skip_time_if_needed
 0x391860	0x3918c7	0	-
+0x391960	0x391996	0	-
+0x3919a0	0x3919d2	0	-
 0x3919e0	0x391a1e	0	-
 0x391a20	0x391adf	0	-
+0x391af0	0x391b38	0	-
+0x391b40	0x391b88	0	-
+0x391b90	0x391bce	0	-
 0x391be0	0x391c3a	0	-
 0x391c40	0x391d9f	0	-
 0x391db0	0x391e07	0	-

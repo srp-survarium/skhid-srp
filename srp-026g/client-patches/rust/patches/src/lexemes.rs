@@ -76,3 +76,23 @@ pub fn on_clear(ctx: &mut Context<'_>) {
 pub fn on_compact(player: &mut ListenedPlayer<'_>) {
     player.compact();
 }
+
+pub fn on_player_set(ctx: &mut Context<'_>) {
+    lexemes::player::set(ctx);
+}
+
+pub fn on_player_stands(ctx: &mut Context<'_>) {
+    lexemes::player::stands(ctx);
+}
+
+pub fn on_player_bones(ctx: &mut Context<'_>) {
+    lexemes::player::bones(ctx);
+}
+
+pub fn on_player_local_bones(ctx: &mut Context<'_>) {
+    lexemes::player::local_bones(ctx);
+}
+
+pub fn on_player_joined(ctx: &mut Context<'_>) {
+    lexemes::player::joined(ctx);
+}

@@ -24,6 +24,8 @@ from calls_026g import Check, Program
 from check_bullet_flight_026g import Thing, f32
 
 OBJECT_MATRICES, PARENT_MATRICES, JOIN, ONE_BONE, STANDS = 0x39F750, 0x39F7A0, 0x39F7F0, 0x391A20, 0x39F360
+#: the same four asked of the player whose tree it is, which holds the tree meanwhile
+PLAYER_OBJECT, PLAYER_PARENTS, PLAYER_JOIN, PLAYER_STANDS = 0x391AF0, 0x391B40, 0x391B90, 0x3919A0
 #: what stands at EXTRA: the resolver's manager and the clips it knows by number
 MANAGER, KNOWN = calls.EXTRA, calls.EXTRA + 0x100
 HEAP_SIZE = 0x40000
@@ -158,17 +160,36 @@ def of_a_body(rng):
     def every(what, at):
         program.keep("a pose", f"the bones {what}", at, size)
 
+    # half of the questions go to the player whose tree it is: only a byte of what it hands on in a register counts
+    player = program.put(struct.pack("<I", tree.at)) - 0xE100
+    by_player = lambda: rng.random() < 0.5
+
+    def against_object(out, resolver, readers, scaled):
+        if by_player():
+            program.call(PLAYER_OBJECT, body.at, out, OBJECTS[0], resolver, scaled | 0x5A00, eax=player, ecx=readers | 0x7700)
+        else:
+            program.call(OBJECT_MATRICES, OBJECTS[0], body.at, out, resolver, readers, ecx=tree.at, eax=scaled)
+
+    def against_parents(out, resolver, readers, scaled):
+        if by_player():
+            program.call(PLAYER_PARENTS, body.at, out, OBJECTS[0], resolver, readers | 0x7700, eax=player, ecx=scaled | 0x5A00)
+        else:
+            program.call(PARENT_MATRICES, OBJECTS[0], body.at, out, readers, scaled, ecx=tree.at, eax=resolver)
+
     for scaled in (0, 1):
         out = room()
-        program.call(OBJECT_MATRICES, OBJECTS[0], body.at, out, rng.choice(asked), rng.choice((1, 2, 3)), ecx=tree.at, eax=scaled)
+        against_object(out, rng.choice(asked), rng.choice((1, 2, 3)), scaled)
         every(f"against the object, scaled: {scaled}", out)
     out = room()
-    program.call(PARENT_MATRICES, OBJECTS[0], body.at, out, 1, 0, ecx=tree.at, eax=rng.choice(asked))
+    against_parents(out, rng.choice(asked), 1, 0)
     program.keep("the picture", "the bones the picture draws, against their parents", out, size)
     out, (readers, scaled) = room(), rng.choice(((1, 1), (2, 0), (2, 1), (3, 0), (3, 1)))
-    program.call(PARENT_MATRICES, OBJECTS[0], body.at, out, readers, scaled, ecx=tree.at, eax=rng.choice(asked))
+    against_parents(out, rng.choice(asked), readers, scaled)
     program.dump("a pose", "the bones against their parents", size, esi=out)
-    program.call(JOIN, OBJECTS[0], body.at, out, ecx=tree.at, eax=readers)
+    if by_player():
+        program.call(PLAYER_JOIN, body.at, OBJECTS[0], readers | 0x7700, eax=player, ecx=out)
+    else:
+        program.call(JOIN, OBJECTS[0], body.at, out, ecx=tree.at, eax=readers)
     every("joined", out)
     for _ in range(2):
         out, bone = program.put(b"", MATRIX), rng.randrange(1, body.count)
@@ -177,7 +198,10 @@ def of_a_body(rng):
         program.keep("a pose", f"bone {bone}", out, MATRIX)
     for one in OBJECTS:
         out = program.put(b"", MATRIX)
-        program.gives(program.call(STANDS, tree.at, out, one), "where it stands")
+        if by_player():
+            program.gives(program.call(PLAYER_STANDS, eax=player, ecx=one, edi=out), "where it stands")
+        else:
+            program.gives(program.call(STANDS, tree.at, out, one), "where it stands")
         program.keep("a pose", "where its clips have brought it", out, MATRIX)
     program.keep("the tree", "the tree", tree.at, 0x30)
     if tree.count:
@@ -198,7 +222,7 @@ class Poses(cook.HoldsClips, Check):
 CHECK = Poses(
     kinds=((of_a_body, 1.0),),
     own={"a clip": {0x5C}},                                                # how large it is
-    ported=((0x391A20, 0x391AE2), (0x39F360, 0x39F44C), (0x39F750, 0x39F796), (0x39F7A0, 0x39F7E6), (0x39F7F0, 0x39F85E),
+    ported=((0x3919A0, 0x3919D3), (0x391A20, 0x391AE2), (0x391AF0, 0x391B3B), (0x391B40, 0x391B8B), (0x391B90, 0x391BD1), (0x39F360, 0x39F44C), (0x39F750, 0x39F796), (0x39F7A0, 0x39F7E6), (0x39F7F0, 0x39F85E),
             (0x3B1910, 0x3B1AAA), (0x3B1B60, 0x3B1C04), (0x3B1C10, 0x3B1FAA), (0x3B1FB0, 0x3B2044), (0x3B2050, 0x3B2320),
             (0x3B23A0, 0x3B277B), (0x3B2780, 0x3B28CC), (0x3B28D0, 0x3B298E), (0x3B2990, 0x3B2A9A), (0x3B2AA0, 0x3B2B32),
             (0x3B2B40, 0x3B2BE9), (0x3B2BF0, 0x3B2C8D), (0x3B2C90, 0x3B2D15), (0x3B2D20, 0x3B2E8D)),

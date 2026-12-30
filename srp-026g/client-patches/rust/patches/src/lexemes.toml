@@ -92,3 +92,29 @@ replaces = true
 site = "lexemes.compact"
 handler = "on_compact"
 replaces = true
+
+# the player's own entries to its tree: each holds the tree while it asks
+[[hook]]
+site = "lexemes.player_set"
+handler = "on_player_set"
+replaces = true
+
+[[hook]]
+site = "lexemes.player_stands"
+handler = "on_player_stands"
+replaces = true
+
+[[hook]]
+site = "lexemes.player_bones"
+handler = "on_player_bones"
+replaces = true
+
+[[hook]]
+site = "lexemes.player_local_bones"
+handler = "on_player_local_bones"
+replaces = true
+
+[[hook]]
+site = "lexemes.player_joined"
+handler = "on_player_joined"
+replaces = true

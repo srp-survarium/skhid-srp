@@ -5884,7 +5884,7 @@ va	name	location	role	basis
 0x00391af0	vostok::animation::animation_player::compute_bones_matrices	EAX	animation player; retains its tree +E100h, calls 0x39F750, releases it	observed
 0x00391af0	vostok::animation::animation_player::compute_bones_matrices	CL	bone mask (FFh from the prop caller 0x2928A7)	observed
 0x00391af0	vostok::animation::animation_player::compute_bones_matrices	entry ESP+4..+0x14	skeleton, output matrices (model space, rows), animated-object id, resource-selection delegate, scale-mode byte	observed
-0x0039f750	vostok::animation::mixing::n_ary_tree::compute_bones_matrices	states +10h, count +20h	state records B0h bytes: node +A8h (its object +30h), weight +68h, time +6Ch	observed
+0x0039f750	vostok::animation::mixing::n_ary_tree::compute_bones_matrices	at 0x39F777	ECX the tree: its states +10h, count +20h; state records B0h bytes: node +A8h (its object +30h), weight +68h, time +6Ch	observed
 0x003b2b40	vostok::animation::bone_matrices_computer::compute_bones_matrices	skeleton +110h	root bone record; 28-byte bone records: parent +4, children +8/+0Ch, mask +18h; the root itself is not output	observed
 0x001f2640	survarium::player::first_third_person_animations_resolver	EAX	the player: alive +33Ch, flags +F4E3h and input +F470h pick the first- or third-person resolver	observed
 0x001f2640	survarium::player::first_third_person_animations_resolver	entry ESP+4	32-byte delegate storage (0x24767F passes EBP-68h), returned in EAX	observed
