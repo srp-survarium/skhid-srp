@@ -143,17 +143,6 @@ cat "$work/plan/missing" >>"$work/missing"
 cat "$work/plan/notes" >>"$work/notes"
 new_mb=$(($(<"$work/plan/bytes") / 1048576))
 
-# How the game draws each surface, which the check of the bakes reads.
-lack=''
-while read -r level; do [[ -f $SURFACE_DATA/$level.surfaces ]] || lack+=" $level"; done < <(cut -d/ -f1 "$work/plan/projects" | sort -u)
-if [[ ! -d $SURFACE_DATA ]]; then
-    problem "The surface data, which the check of the bakes reads: no folder $SURFACE_DATA (or SRP_SURFACE_DATA names another; srp-026g/docs/notes/baked-ao.md, 2)"
-elif [[ -n $lack ]]; then
-    problem "The surface data of$lack ($SURFACE_DATA; srp-026g/docs/notes/baked-ao.md, 2)"
-else
-    note "Whether the surface data are whole and of this content: release/check-bakes says it"
-fi
-
 changes() { # <what> [<path>...]: whether they changed since the last release, and by which pull requests
     local what=$1 prs count
     shift
@@ -198,7 +187,7 @@ report() {
     say "2. WHAT IS MISSING HERE"
     if ((count)); then nl -w 3 -s '. ' "$work/missing" | fold -s -w 112 | sed -E '/^ *[0-9]+\. /!s/^/     /; s/ +$//'; else say "  Nothing."; fi
     say "  Looked at, and there if not named above: settings, programs, the porting tool, Java and Flex, keys, the original"
-    say "  game, players' patches, packs, bots' files, surface data, the shapes of what moves, bakes."
+    say "  game, players' patches, packs, bots' files, the shapes of what moves, bakes."
     say "  Not told by this:"
     fold -s -w 104 "$work/notes" | sed 's/^/     /; s/ *$//'
     say

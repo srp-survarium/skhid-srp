@@ -8,7 +8,6 @@ content (section 1), maps (section 3), projects (the maps still played), missing
 matter, a line each) and bytes (of the new packs' files). Nothing is built: what a row touches is what
 its pack.json or edit list names."""
 from collections import Counter
-import fnmatch
 import json
 from pathlib import Path
 import re
@@ -168,7 +167,7 @@ class Plan:
                 notes.append(f'Whether {name} still fits the models: changed after it was made: {", ".join(later)}')
         bakes = {m.group(1): (name, source) for name, source, paths in packed for p in paths if (m := BAKE.match(p))}
         if not bakes:
-            lines.append("  No pack of the manifest has a map's bake, so the release would stop at every map.\n"
+            lines.append("  No pack of the manifest has a map's bake, so every map would be drawn without its shade.\n"
                          '  Bakes made but not yet in the manifest are not seen here.')
             missing.append("The maps' baked shade: no pack has any. Baking takes the graphics card for hours, so start with it")
         else:
@@ -177,17 +176,7 @@ class Plan:
                          f'{len(lack)} have none.')
             if lack:
                 missing.append(f'The baked shade of {len(lack)} map versions: {", ".join(lack)}')
-            for name, source in sorted(set(bakes.values())):
-                levels = {project.split('/')[0] for project, by in bakes.items() if by == (name, source)}
-                for row in self.after(name, source):
-                    paths = self.paths(row)
-                    on = sorted(level for level in levels if any(
-                        p.startswith('projects/') and fnmatch.fnmatch(level, p.split('/')[1]) for p in paths))
-                    if on:
-                        lines.append(wrapped(f'May be refused, changed by {row[1]} after its bake: {", ".join(on)}', '  '))
-                    elif any(p.startswith(MODELS) for p in paths):
-                        notes.append(f'Which maps hold the models or materials {row[1]} changed after the bakes of {name}')
-        lines.append('  The last word comes after the content build: release/check-bakes --with <the new patch>.')
+        lines.append('  A release does not check the bakes: after a map or its models change, release/check-bakes says which to bake again.')
         return lines, missing, notes
 
 

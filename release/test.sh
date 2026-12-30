@@ -1190,20 +1190,6 @@ echo "the Maps tab and the calculator: built"
 STANDIN
 chmod +x "$T/build-site"
 : >"$T/build-site.args"
-# check-bakes [--test] [--with <patch>]: its arguments a line of
-# $TEST_DIR/check-bakes.args; $TEST_DIR/check-bakes-fails: a map has no bake.
-cat >"$T/check-bakes" <<'STANDIN'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >>"$TEST_DIR/check-bakes.args"
-if [[ -e $TEST_DIR/check-bakes-fails ]]; then
-    echo "level_01/day_4: never baked"
-    echo "1 of 2 map versions have no whole bake of this game data" >&2
-    exit 1
-fi
-echo "2 bakes, all whole and of this game data"
-STANDIN
-chmod +x "$T/check-bakes"
-: >"$T/check-bakes.args"
 # gh: `auth status` (not with $TEST_DIR/gh-no-auth), `pr create` (a PR is
 # $TEST_DIR/gh/<n>: its head branch, title and body; it prints its URL),
 # `pr merge <url> --merge` (a merge commit of the head branch pushed to the
@@ -1315,7 +1301,7 @@ check "build-bot-maps: a filled memo folder: verify=0.02" test "$(memo_line)" = 
 sleep 1
 out=$(SRP_GRID_MEMO=off build_bot_maps) || fail "build-bot-maps SRP_GRID_MEMO=off: $out"
 check "build-bot-maps: SRP_GRID_MEMO as given" test "$(memo_line)" = "SRP_GRID_MEMO=off SRP_GRID_MEMO_DIR=$T/bm-memo"
-export SKHID_TEST_REPO=$T/repo SKHID_TEST_BUILD_ZIP=$T/build-zip SKHID_TEST_BUILD_TORRENT=$T/build-torrent SKHID_TEST_PUBLISH_DHT=$T/publish-dht SKHID_TEST_BUILD_SITE=$T/build-site SKHID_TEST_CHECK_BAKES=$T/check-bakes XDG_CACHE_HOME=$T/cache TMPDIR=$T/tmp
+export SKHID_TEST_REPO=$T/repo SKHID_TEST_BUILD_ZIP=$T/build-zip SKHID_TEST_BUILD_TORRENT=$T/build-torrent SKHID_TEST_PUBLISH_DHT=$T/publish-dht SKHID_TEST_BUILD_SITE=$T/build-site XDG_CACHE_HOME=$T/cache TMPDIR=$T/tmp
 SKHID_TEST_STOCK_SHA256=$(sha256sum <"$T/resources.db" | cut -d' ' -f1)
 export SKHID_TEST_STOCK_SHA256
 # The base: one archive of the stock db and the list's patches (build-base:

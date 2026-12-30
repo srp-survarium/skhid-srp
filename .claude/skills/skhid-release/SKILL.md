@@ -34,9 +34,10 @@ The command keeps released rows and reads earlier bakes from players' files.
 ## When one says no
 
 - **plan** lists everything missing in one go. Mend it, run it again.
-- **build** stops on a released pack or list that was changed (the change goes in a new one), on a map without
-  its baked shade (it names the run that mends it), on the exe patches' self-test (`release/build-game
-  --no-selftest <folder>` goes without, on the owner's word; the plan and the record say so).
+- **build** stops on a released pack or list that was changed (the change goes in a new one), on the exe patches'
+  self-test (`release/build-game --no-selftest <folder>` goes without, on the owner's word; the plan and the record
+  say so). It does not check the maps' baked shade: after a change to a map, a model on one or a bake, run
+  `release/check-bakes` (`tools/check baked-maps`) before building.
 - **publish, before the go:** "players have revision x": another release went out, build again over it. "not as
   it was built": a file changed, build again. "the pull request of the last release is not merged": merge it (a
   merge commit). No room: free the disk it names, or ask the owner. A lock whose run is gone: `ssh $SKHID_JUMP
