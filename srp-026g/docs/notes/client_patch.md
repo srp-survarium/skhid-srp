@@ -7206,3 +7206,67 @@ The owner: "the game starts with not all textures fully loaded, can we make maps
   are streamed as before.
 - **Not measured**: how long the wait is. The patches' log says it: `match_start: the loading screen waited for the
   match's textures, ms N`.
+
+### 3.162 A first shot, hit or grenade finds its effects drawn (written 2026-12-30, README patch 578) — PROVEN in the code; built, the transitions' tests; not run under Unicorn, not run in a game
+
+The owner: "have we also found what was causing the first shots to always freeze the game for a bit", "happens very
+oft as we test things" (#5157).
+
+- **What the game does.** A level's load compiles every effect and makes every Direct3D shader and state object
+  (effect_cook, 0x3DF800 region). What it does not do is draw them. The graphics driver prepares a shader for the
+  states, the vertex layout and the targets it is drawn with at the first draw that pairs them: under DXVK a
+  graphics pipeline (its libraries linked on the command thread, the optimized one built by a worker), on a native
+  Direct3D 11 driver whatever it leaves to the first draw. Every draw goes out through backend::flush (0x3C8CB0),
+  which sets the states, the shaders and the input layout (the one Direct3D object the engine itself makes at a
+  draw, create_input_layout 0x3BF640) before render_indexed (0x3C92F0).
+- **What is first drawn in a fight.** The particle systems: a gun's flash and smoke (weapon::play_weapon_shoot_pfx
+  0x244120, play_weapon_fire_pfx 0x2443D0), a bullet's dust, chips, sparks or blood on what it hits
+  (bullet_manager::play_particle 0x3223E0 -> game_world::play_particle 0x25B9B0), a grenade's or a trap's blast
+  (grenade::explode 0x248720, booby_trap::explode), the effects on a player (particle_game_effect_presenter::play_effect
+  0x2AC290). Each emitter has its own material, drawn by stage_particles (render_particle_entries 0x14BFD0: the
+  material's effect for the emitter's vertex type, its pass, then render_particle_emitter_instance::render 0x1684C0),
+  the lit ones by stage_gbuffer::render_particles (0x177FB0) and stage_lights::accumulate_particle_lighting
+  (0x1961B0) too. And the hud's screen effects (hud.swf's add_effect: the pain's four full-screen layers, three blood
+  drips, the grenade's two layers), each a new clip whose pictures become textures at its first draw.
+- **The cost.** Fast when the driver's shader cache answers at once. A read of that cache that waits (a busy disk,
+  memory pressure) holds the command thread, the frame and, because the game polls the mouse after the renderer,
+  the release of the trigger: a tap fires on. Counted on 2026-12-18 with Wine and DXVK: 65 pipeline creation calls
+  at the first shot of a fresh game, none at the first shot of a second match in the same process.
+- **The patch** (`first_use`; one state, `Rehearsal`, driven by patch 499's `Start`):
+  - `first_use.particle_asked` (0x36222B): particle_system_instance_cook::translate_query (0x3621C0) asks for its
+    instance's particle system. Every instance a load makes passes there, so the paths kept (each once) are the
+    particle systems of everything the load cooked: the guns of every kit, the 61 materials' impacts, the grenades,
+    the traps, the players' effects, the level's own. No list is kept by hand.
+  - `match_start.built`, then each tick under the loading screen: an instance of ours is asked for each path no
+    rehearsal drew yet (resources::query_particle, class 61). The loading screen waits for them as for the textures.
+  - The textures loaded and the systems back: the world is shown (game::switch_to_game_world), every system is
+    played 3 m before the map's camera (scene_renderer::play_particle_system 0x22660) and the hud movie is told
+    `rehearse_effects(true)`: it adds each screen effect it has, whole.
+  - `render_output.swap_present` (order 1, before patch 275's flip Present): while the rehearsal lasts the frame's Present is
+    left out and the game goes on as after one that succeeded. The loading screen's last picture stays on the
+    screen; the world's first frames are drawn by the engine's own stages into its own targets, the particles in
+    them. 20 frames, then the game's tick takes the systems out (remove_particle_system_instance 0x229D0), gives
+    their references back and tells the movie `rehearse_effects(false)`; 3 more unseen frames, so that no frame
+    shown has them (the render thread is at most two frames behind the game's commands).
+  - Then on_match_ready's tail runs, as patch 499 runs it: the match is seen and the server told (0xDA).
+- **What else those frames do.** They are the world's first frames: the map's own first draws (its materials'
+  pipelines, the grass patches' buffers) happen in them too, unseen, not in the first frames the player sees.
+- **A system is drawn once a process.** A second match asks only for systems its load is the first to make.
+  A load that ends before its rehearsal (a kick, 0x85 00) leaves its systems to the next match's.
+- **A close.** In the unseen frames the level counts as loaded (the world's flag is cleared when it is shown), so
+  the game's own close runs (3.74), the lobby is shown, and `lobby_menu.activated` takes the systems out and shows
+  every frame again.
+- **Not covered.**
+  - A replay (it has no loading screen and passes neither site of patch 499): as before.
+  - What a later joiner's kits bring that the load did not make: drawn first when played, as before.
+  - An emitter that makes no particle in the 20 frames (a delay, or one started by another's particles) is not
+    drawn in them.
+  - What a fight draws that is no particle system and no screen effect: a bullet's decal (game_world::play_particle
+    -> scene_renderer::update_decal 0x22C80), unless the map's own decals (object_decal::load) were in the
+    camera's view; the first-person gun and hands, which enter the scene with the first world.
+- **The cost.** The load is longer by the systems' queries (each an instance, its emitters and materials, made as
+  the game's own are; they are given back after the frames) and by 23 frames nobody sees.
+- **Windows and Direct3D 11.** The unseen frames issue the engine's own draws, so a native driver is given the
+  same shaders with the same state objects, layouts and targets a fight's first draws would give it, and the
+  input layouts and the hud's textures are made. Whether a given driver leaves work to a first draw, and how long
+  it takes there, was not measured: no Windows machine.

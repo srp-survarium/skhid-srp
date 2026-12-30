@@ -45,6 +45,7 @@ handler = "on_resize_buffers"
 [[hook]]
 site = "render_output.swap_present"
 handler = "on_swap_present"
+order = 2
 
 # the cursor and the window size the game asks, the back buffer's
 [[hook]]

@@ -468,3 +468,5 @@ pub mod metro_projectiles;
 pub mod metro_loop_audio;
 // Patch 428. Optional scRGB display, after the scene and before Present.
 pub mod hdr_output;
+// patch 578: what a first shot, hit or grenade draws is drawn before the match is seen
+pub mod first_use;
