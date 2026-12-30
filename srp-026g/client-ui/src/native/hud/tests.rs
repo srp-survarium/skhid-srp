@@ -8,9 +8,11 @@ use crate::{Callbacks, Movie, Stage, Value, Viewport, support};
 use Unwritten::{Chat, HeldParts, ModeLine, ModeMarks, ModeRows, ModeTabList, Notices};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
+type Call = (String, Vec<Value>);
+
 /// What the HUD asked of the game, which answers nothing.
 #[derive(Clone, Default)]
-struct Asked(Rc<RefCell<Vec<(String, Vec<Value>)>>>);
+struct Asked(Rc<RefCell<Vec<Call>>>);
 
 impl Callbacks for Asked {
     fn call(&self, name: &str, args: &[Value]) -> Value {
