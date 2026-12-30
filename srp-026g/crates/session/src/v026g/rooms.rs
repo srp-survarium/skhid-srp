@@ -785,10 +785,11 @@ impl Room {
 
     /// What its match plays, as the room is shown: the match being played,
     /// or before one the card that leads alone (no map is shown that may not
-    /// be played).
+    /// be played). A mission room has a single fixed card and takes no votes.
     pub fn shown(&self) -> Option<Card> {
         match self.stage {
             Stage::InMatch { .. } => self.last,
+            Stage::Waiting | Stage::Vote { .. } if self.is_mission() => self.cards.first().copied(),
             Stage::Waiting | Stage::Vote { .. } => self.leading(),
         }
     }

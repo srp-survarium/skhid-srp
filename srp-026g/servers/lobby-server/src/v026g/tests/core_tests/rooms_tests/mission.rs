@@ -424,3 +424,25 @@ fn a_match_is_told_each_players_language_and_what_the_missions_people_are_called
     assert_eq!(men[0].called, [(Language::Russian, "Крапивник".to_owned()), (Language::Ukrainian, "Воловець".to_owned())].into());
     assert!(men[1].called.is_empty(), "nobody has translated the guard");
 }
+
+#[test]
+fn a_waiting_mission_room_reports_its_map_id_in_the_room_list() {
+    let (mut world, map, _) = with_a_mission(&a_mission());
+    let members = room(&mut world, &["Alice"], None, map);
+    let viewer = world.connect("Bob");
+    let listed_map = |world: &mut World| {
+        let listed = rows(world, viewer, ROOMS_LIST, 32);
+        listed.iter().map(|row| row.split(';').collect::<Vec<_>>())
+            .find(|row| row.get(9) == Some(&"Alice"))
+            .expect("Alice's room")[7]
+            .to_owned()
+    };
+    let expected = map.get().to_string();
+    assert_eq!(listed_map(&mut world), expected, "waiting before start");
+
+    let (match_id, _) = start(&mut world, members[0]).expect("a match");
+    assert_eq!(listed_map(&mut world), expected, "in match");
+    world.end_match(match_id, 0);
+    world.advance(Duration::from_secs(1));
+    assert_eq!(listed_map(&mut world), expected, "waiting again after match");
+}
