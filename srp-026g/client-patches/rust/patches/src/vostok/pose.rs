@@ -509,9 +509,12 @@ impl<'t> OneBone<'t> {
         }
     }
 
-    pub fn answer(self, matrix: Matrix) {
+    /// The matrix into the asker's room, and that room's address, which the function gives back in EAX: who asks for a
+    /// player's head reads the matrix through it (0x2DA4F8).
+    pub fn answer(self, matrix: Matrix) -> u32 {
         // SAFETY: the asker's room for one matrix.
         unsafe { self.matrix.cast::<Matrix>().write_unaligned(matrix) };
+        self.matrix as usize as u32
     }
 }
 
