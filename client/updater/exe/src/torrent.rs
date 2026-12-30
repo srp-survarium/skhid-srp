@@ -13,8 +13,8 @@ use alloc::vec::Vec;
 use updater_logic::checked::Identity;
 use updater_logic::newest::{self, Item, Newest};
 use updater_logic::pipe::{FromLauncher, ToLauncher, Torrenting, Work};
-use updater_logic::shared::{self, Record};
-use updater_logic::torrent::{self, MAX_TORRENT, Torrent};
+use updater_logic::shared::{self, Record, Standing};
+use updater_logic::torrent::{self, MAX_TORRENT, Root, Torrent};
 use updater_logic::upload;
 
 use crate::install::Layout;
@@ -115,8 +115,6 @@ pub struct Torrents {
     offered: Offered,
     /// Banned for the whole run, across sessions.
     banned: Vec<String>,
-    /// v2 info hashes of this run's torrents: the record keeps only theirs.
-    known: Vec<[u8; 32]>,
     /// Uploaded by this run's torrents already removed.
     sent: u64,
 }
@@ -173,56 +171,87 @@ fn kept_port_number(kept: &str) -> Option<u16> {
 /// What the session does: one thing at a time.
 enum Job {
     Idle,
-    Fetching(Added),
-    /// Hashes every piece of files, nothing more.
-    Checking(Added),
+    Fetching(Fetch),
+    /// Whether files are whole, nothing more: `whole` by the record, the
+    /// others hashed (`None`: there are none).
+    Checking { whole: Vec<Whole>, hashing: Option<Hashing> },
     /// The newest release, from the DHT and its swarm.
     Discovering(Discovery),
     /// The folder's files of the run's torrent, the bootstrap's kept copies,
     /// and the signed item on the DHT.
     Sharing {
-        swarm: Option<Added>,
-        bootstrap: Option<Added>,
+        swarm: Option<Swarm>,
+        bootstrap: Option<TorrentId>,
         put: Option<Put>,
     },
 }
 
-impl Job {
-    fn added(&mut self) -> Vec<&mut Added> {
+/// The run's torrent in a sharing session. A torrent is in a session once,
+/// and one whose files are partly had is hashed from the first file to
+/// check on, had or not ([`Role`]): so the files the record does not vouch
+/// for are hashed alone first, and all that are whole are shared then.
+enum Swarm {
+    /// `whole`: by the record; shared when the others are hashed.
+    Checking { signed: Arc<Signed>, whole: Vec<Whole>, hashing: Hashing },
+    Shared(TorrentId),
+}
+
+impl Swarm {
+    fn id(&self) -> TorrentId {
         match self {
-            Job::Fetching(added) | Job::Checking(added) => alloc::vec![added],
-            Job::Sharing { swarm, bootstrap, .. } => swarm.iter_mut().chain(bootstrap.iter_mut()).collect(),
-            Job::Idle | Job::Discovering(_) => Vec::new(),
+            Swarm::Checking { hashing, .. } => hashing.id,
+            Swarm::Shared(id) => *id,
         }
     }
 }
 
-struct Added {
+/// Parts being fetched (`sizes`: their files'); what is in them is checked
+/// first.
+struct Fetch {
     id: TorrentId,
-    v2: [u8; 32],
     piece_length: u32,
-    files: Vec<Placed>,
-    check: Check,
+    sizes: Vec<u64>,
+    check: Check<()>,
+}
+
+/// Files being hashed; done, those found whole.
+struct Hashing {
+    id: TorrentId,
+    files: Vec<Unchecked>,
+    check: Check<Vec<Whole>>,
 }
 
 /// Read from the torrent's status, not alerts: an alert can be dropped, and
 /// a failed check posts none.
-enum Check {
+enum Check<T> {
     /// `moved`: when `ppm` last changed.
     Running { ppm: u32, moved: u64 },
-    Done,
+    Done(T),
     /// An unreadable file, or no progress for [`CHECK_STALL_MS`].
     Failed,
 }
 
 const CHECK_STALL_MS: u64 = 60_000;
 
-/// `identity`: as when added, to see a shared file change during its check.
-struct Placed {
+/// A file of a torrent (`index`) the record does not vouch for: to be
+/// hashed. `before`: as it is when its check starts, to see it change
+/// meanwhile; `None`: it cannot be opened, so it is not found whole.
+struct Unchecked {
+    index: usize,
     path: String,
     size: u64,
-    role: Role,
-    identity: Option<Identity>,
+    root: Option<Root>,
+    before: Option<Identity>,
+}
+
+/// A file of a torrent (`index`) found whole in its place, by the record or
+/// by this run's check, and what Windows said of it then: shared only while
+/// it is still that ([`Torrents::share_whole`]).
+#[derive(Clone)]
+struct Whole {
+    index: usize,
+    path: String,
+    identity: Identity,
 }
 
 /// The signed item this updater puts on the DHT.
@@ -258,17 +287,17 @@ enum Discovery {
     Named { revision: u64, torrent: Option<Vec<u8>> },
 }
 
-/// `copies`: (file index, kept copy).
+/// `copies`: the kept copies found whole.
 struct Bootstrap {
     bytes: Vec<u8>,
     torrent: Torrent,
-    copies: Vec<(usize, String)>,
+    copies: Vec<Whole>,
 }
 
-/// The files of a check: read still, or whether each is whole.
+/// The files of a check: read still, or the whole ones of them.
 enum Checked {
     Running { done: u64, total: u64 },
-    Whole(Vec<bool>),
+    Whole(Vec<Whole>),
 }
 
 enum Progress {
@@ -318,32 +347,20 @@ impl Engine {
         answer.then_some(ToLauncher::PortBusy)
     }
 
-    /// Advances each running check from its status; a done one is recorded.
-    fn follow_checks(&mut self, dir: &str, known: &[[u8; 32]]) {
-        let now = win::ticks();
+    /// Advances the job's running check from its status; hashed files
+    /// found whole are recorded (`dir`: the record's folder).
+    fn follow_check(&mut self, dir: &str) {
         let session = &mut self.session;
-        for added in self.job.added() {
-            let Check::Running { ppm, moved } = added.check else { continue };
-            added.check = match session.status(added.id) {
-                Some(libtorrent::Status { error: Some(error), .. }) => {
-                    log!("torrent: its files cannot be checked: {error}");
-                    Check::Failed
-                }
-                Some(libtorrent::Status { checking: Some(at), .. }) if at != ppm => {
-                    Check::Running { ppm: at, moved: now }
-                }
-                Some(libtorrent::Status { checking: Some(_), .. }) if now.saturating_sub(moved) < CHECK_STALL_MS => continue,
-                Some(libtorrent::Status { checking: Some(_), .. }) | None => {
-                    log!("torrent: the check of its files stopped moving");
-                    Check::Failed
-                }
-                Some(_) => {
-                    if let Some(done) = session.file_progress(added.id, added.files.len()) {
-                        record_checked(added, &done, dir, known);
-                    }
-                    Check::Done
-                }
-            };
+        match &mut self.job {
+            Job::Fetching(Fetch { id, piece_length, sizes, check }) => {
+                follow(session, *id, sizes.len(), check, |done| in_parts(sizes, done, *piece_length));
+            }
+            Job::Checking { hashing: Some(hashing), .. }
+            | Job::Sharing { swarm: Some(Swarm::Checking { hashing, .. }), .. } => {
+                let Hashing { id, files, check } = hashing;
+                follow(session, *id, files.len(), check, |done| found_whole(files, done, dir));
+            }
+            Job::Idle | Job::Checking { hashing: None, .. } | Job::Discovering(_) | Job::Sharing { .. } => {}
         }
     }
 
@@ -416,7 +433,6 @@ impl Torrents {
             rate: upload::CAP,
             offered: Offered::Unread,
             banned: Vec::new(),
-            known: Vec::new(),
             sent: 0,
         };
         if on {
@@ -562,10 +578,13 @@ impl Torrents {
         let old = core::mem::replace(&mut engine.job, job);
         let mut gone: Vec<TorrentId> = Vec::new();
         match old {
-            Job::Idle | Job::Discovering(Discovery::Asking { .. } | Discovery::Named { .. }) => {}
-            Job::Fetching(added) | Job::Checking(added) => gone.push(added.id),
-            Job::Discovering(Discovery::Fetching { id, .. }) => gone.push(id),
-            Job::Sharing { swarm, bootstrap, .. } => gone.extend(swarm.iter().chain(&bootstrap).map(|added| added.id)),
+            Job::Idle
+            | Job::Checking { hashing: None, .. }
+            | Job::Discovering(Discovery::Asking { .. } | Discovery::Named { .. }) => {}
+            Job::Fetching(Fetch { id, .. })
+            | Job::Checking { hashing: Some(Hashing { id, .. }), .. }
+            | Job::Discovering(Discovery::Fetching { id, .. }) => gone.push(id),
+            Job::Sharing { swarm, bootstrap, .. } => gone.extend(swarm.iter().map(Swarm::id).chain(bootstrap)),
         }
         for id in gone {
             self.sent += engine.session.status(id).map_or(0, |status| status.uploaded);
@@ -582,10 +601,33 @@ impl Torrents {
             answer = self.on(event).or(answer);
         }
         if let Mode::On { engine, .. } = &mut self.mode {
-            engine.follow_checks(&self.state, &self.known);
+            engine.follow_check(&self.state);
         }
+        self.share_checked();
         self.put_due();
         answer
+    }
+
+    /// The run's torrent, the check of its files over: those found whole
+    /// are shared with the ones the record had.
+    fn share_checked(&mut self) {
+        let Some(engine) = self.engine() else { return };
+        let Job::Sharing { swarm, .. } = &mut engine.job else { return };
+        if !matches!(swarm, Some(Swarm::Checking { hashing, .. }) if !matches!(hashing.check, Check::Running { .. })) {
+            return;
+        }
+        let Some(Swarm::Checking { signed, mut whole, hashing }) = swarm.take() else { return };
+        engine.session.remove(hashing.id);
+        if let Check::Done(found) = hashing.check {
+            whole.extend(found);
+        }
+        let shared = self
+            .share_whole(&signed.bytes, &signed.torrent, &whole)
+            .map_err(|why| log!("torrent: cannot share it: {why}"))
+            .ok();
+        if let Some(Engine { job: Job::Sharing { swarm, .. }, .. }) = self.engine() {
+            *swarm = shared.map(Swarm::Shared);
+        }
     }
 
     fn on(&mut self, event: Event) -> Option<ToLauncher<'static>> {
@@ -649,9 +691,6 @@ impl Torrents {
                     torrent.piece_length
                 );
                 crate::signed::taken(layout, signed.revision);
-                // Before a bootstrap check writes the record, which drops
-                // unknown torrents.
-                self.know(signed.torrent.v2);
                 let torrent = Arc::new(signed);
                 self.offered = Offered::Read(torrent.clone());
                 Some(torrent)
@@ -664,99 +703,100 @@ impl Torrents {
         }
     }
 
-    /// The record keeps the checks of known torrents only.
-    fn know(&mut self, v2: [u8; 32]) {
-        if !self.known.contains(&v2) {
-            self.known.push(v2);
-        }
-    }
-
-    /// `files`: (file index, path, role).
-    fn add(&mut self, bytes: &[u8], torrent: &Torrent, files: Vec<(usize, String, Role)>) -> Result<Added, String> {
+    /// The one way a torrent goes into the session: its `files` (index,
+    /// path) alone are fetched, hashed or shared.
+    fn add(&mut self, bytes: &[u8], torrent: &Torrent, role: Role, files: &[(usize, &str)]) -> Result<TorrentId, String> {
         let nowhere = format!("{}\\{NOWHERE}", self.state);
-        self.know(torrent.v2);
         let Some(engine) = self.engine() else {
             return Err("torrent is not allowed".into());
         };
-        let placed: Vec<Placed> = files
-            .iter()
-            .map(|(index, path, role)| Placed {
-                path: path.clone(),
-                size: torrent.files[*index].size,
-                role: *role,
-                identity: win::identity(path).ok(),
-            })
-            .collect();
         let specs: Vec<FileSpec> = files
             .iter()
-            .map(|(index, path, role)| FileSpec {
-                name: &torrent.files[*index].path,
-                path,
-                role: *role,
-            })
+            .map(|&(index, path)| FileSpec { name: &torrent.files[index].path, path })
             .collect();
-        let id = engine.session.add(bytes, &nowhere, &specs, &trackers())?;
-        Ok(Added {
-            id,
-            v2: torrent.v2,
-            piece_length: torrent.piece_length,
-            files: placed,
-            check: Check::Running { ppm: 0, moved: win::ticks() },
-        })
+        engine.session.add(bytes, &nowhere, role, &specs, &trackers())
     }
 
-    /// Trusted (not hashed again) when the record says it was checked as it
-    /// is.
-    fn shared_roles(&self, torrent: &Torrent, files: &[(usize, String)]) -> Vec<(usize, String, Role)> {
+    /// The files the record vouches for, whichever torrent they were
+    /// checked in (not hashed again), and the others.
+    fn sort(&self, torrent: &Torrent, files: &[(usize, String)]) -> (Vec<Whole>, Vec<Unchecked>) {
         let record = read_record(&self.state);
-        files
+        let (mut whole, mut unchecked) = (Vec::new(), Vec::new());
+        for (index, path) in files {
+            let file = &torrent.files[*index];
+            let now = win::identity(path).ok();
+            match record.standing(file.root.as_ref(), path, now.as_ref()) {
+                Standing::Trusted(identity) => whole.push(Whole { index: *index, path: path.clone(), identity }),
+                Standing::Unchecked => unchecked.push(Unchecked {
+                    index: *index,
+                    path: path.clone(),
+                    size: file.size,
+                    root: file.root,
+                    before: now,
+                }),
+            }
+        }
+        (whole, unchecked)
+    }
+
+    /// Every piece of `files` hashed, and of no other file.
+    fn hash(&mut self, bytes: &[u8], torrent: &Torrent, files: Vec<Unchecked>) -> Result<Hashing, String> {
+        let id = {
+            let places: Vec<(usize, &str)> = files.iter().map(|file| (file.index, file.path.as_str())).collect();
+            self.add(bytes, torrent, Role::Check, &places)?
+        };
+        Ok(Hashing { id, files, check: Check::Running { ppm: 0, moved: win::ticks() } })
+    }
+
+    /// Shares files found whole, each only if it is still the file that
+    /// was: none of them is hashed or written.
+    fn share_whole(&mut self, bytes: &[u8], torrent: &Torrent, whole: &[Whole]) -> Result<TorrentId, String> {
+        let places: Vec<(usize, &str)> = whole
             .iter()
-            .map(|(index, path)| {
-                let trusted = win::identity(path).is_ok_and(|identity| record.trusted(&torrent.v2, path, &identity));
-                (*index, path.clone(), Role::Share { trusted })
-            })
-            .collect()
+            .filter(|file| win::identity(&file.path).ok() == Some(file.identity))
+            .map(|file| (file.index, file.path.as_str()))
+            .collect();
+        self.add(bytes, torrent, Role::Share, &places)
     }
 
     /// [`Torrents::checked_files`] gives the result.
     fn start_check(&mut self, bytes: &[u8], torrent: &Torrent, files: &[(usize, String)]) -> bool {
-        let roles = self.shared_roles(torrent, files);
+        let (whole, unchecked) = self.sort(torrent, files);
         self.stop();
-        match self.add(bytes, torrent, roles) {
-            Ok(added) => {
-                self.set_job(Job::Checking(added));
-                true
+        let hashing = if unchecked.is_empty() {
+            None
+        } else {
+            match self.hash(bytes, torrent, unchecked) {
+                Ok(hashing) => Some(hashing),
+                Err(why) => {
+                    log!("torrent: cannot check its files: {why}");
+                    return false;
+                }
             }
-            Err(why) => {
-                log!("torrent: cannot check its files: {why}");
-                false
-            }
-        }
+        };
+        self.set_job(Job::Checking { whole, hashing });
+        true
     }
 
     /// `Err`: not checking any more (torrent turned off, the check failed).
     fn checked_files(&mut self) -> Result<Checked, ()> {
         let Some(engine) = self.engine() else { return Err(()) };
-        let Job::Checking(added) = &engine.job else { return Err(()) };
-        match added.check {
-            Check::Running { ppm, .. } => {
-                let total = added.files.iter().map(|file| file.size).sum();
-                return Ok(Checked::Running { done: part_of(total, ppm), total });
+        let Job::Checking { whole, hashing } = &engine.job else { return Err(()) };
+        let mut whole = whole.clone();
+        match hashing {
+            None => {}
+            Some(Hashing { files, check: Check::Running { ppm, .. }, .. }) => {
+                let total = files.iter().map(|file| file.size).sum();
+                return Ok(Checked::Running { done: part_of(total, *ppm), total });
             }
-            Check::Failed => {
+            Some(Hashing { check: Check::Done(found), .. }) => whole.extend(found.iter().cloned()),
+            Some(Hashing { check: Check::Failed, .. }) => {
                 self.stop();
                 return Err(());
             }
-            Check::Done => {}
         }
-        let (id, count) = (added.id, added.files.len());
-        let sizes: Vec<u64> = added.files.iter().map(|file| file.size).collect();
-        let whole = engine
-            .session
-            .file_progress(id, count)
-            .map(|done| done.iter().zip(&sizes).map(|(done, size)| done == size).collect());
         self.stop();
-        whole.map(Checked::Whole).ok_or(())
+        Ok(Checked::Whole(whole))
     }
 
     /// The whole ones of `files`, as [`whole`] but waiting on `alive`
@@ -767,17 +807,17 @@ impl Torrents {
         torrent: &Torrent,
         files: Vec<(usize, String)>,
         alive: &mut dyn FnMut() -> bool,
-    ) -> Option<Vec<(usize, String)>> {
+    ) -> Option<Vec<Whole>> {
         if files.is_empty() {
-            return Some(files);
+            return Some(Vec::new());
         }
         if !self.start_check(bytes, torrent, &files) {
             return None;
         }
-        let whole = loop {
+        loop {
             self.service();
             match self.checked_files() {
-                Ok(Checked::Whole(whole)) => break whole,
+                Ok(Checked::Whole(whole)) => return Some(whole),
                 Ok(Checked::Running { .. }) if alive() => win::sleep(50),
                 Ok(Checked::Running { .. }) => {
                     self.stop();
@@ -785,8 +825,7 @@ impl Torrents {
                 }
                 Err(()) => return None,
             }
-        };
-        Some(files.into_iter().zip(whole).filter(|(_, whole)| *whole).map(|(file, _)| file).collect())
+        }
     }
 
     /// `files`: (file index, part).
@@ -804,23 +843,29 @@ impl Torrents {
                     .map_err(|error| format!("cannot cut {part} to its size: {error}"))?;
             }
         }
-        let roles = files.iter().map(|(index, part)| (*index, part.clone(), Role::Fetch)).collect();
-        let added = self.add(&signed.bytes, &signed.torrent, roles)?;
-        self.set_job(Job::Fetching(added));
+        let id = {
+            let parts: Vec<(usize, &str)> = files.iter().map(|(index, part)| (*index, part.as_str())).collect();
+            self.add(&signed.bytes, &signed.torrent, Role::Fetch, &parts)?
+        };
+        self.set_job(Job::Fetching(Fetch {
+            id,
+            piece_length: signed.torrent.piece_length,
+            sizes: files.iter().map(|(index, _)| signed.torrent.files[*index].size).collect(),
+            check: Check::Running { ppm: 0, moved: win::ticks() },
+        }));
         Ok(())
     }
 
     /// The fetch at a look; `None`: not fetching any more.
     fn fetching(&mut self) -> Option<Progress> {
         let engine = self.engine()?;
-        let Job::Fetching(added) = &engine.job else { return None };
-        let total: u64 = added.files.iter().map(|file| file.size).sum();
-        let (id, check) = (added.id, &added.check);
-        if let Check::Failed = check {
+        let Job::Fetching(fetch) = &engine.job else { return None };
+        let total: u64 = fetch.sizes.iter().sum();
+        let (id, count) = (fetch.id, fetch.sizes.len());
+        if let Check::Failed = fetch.check {
             return Some(Progress::Failed("the parts could not be checked".into()));
         }
-        let checked = matches!(check, Check::Done);
-        let count = added.files.len();
+        let checked = matches!(fetch.check, Check::Done(()));
         let status = engine.session.status(id)?;
         // Whole pieces that passed their hash only: the status counts blocks
         // not yet hashed, which a lying peer can send.
@@ -856,25 +901,27 @@ impl Torrents {
                     size > 0 && win::file_size(place).ok() == Some(size)
                 })
                 .collect();
-            let roles = self.shared_roles(&signed.torrent, &files);
-            let trusted = roles.iter().filter(|(_, _, role)| *role == Role::Share { trusted: true }).count();
+            let (whole, unchecked) = self.sort(&signed.torrent, &files);
             log!(
-                "torrent: sharing {} of its {} files ({trusted} checked before)",
+                "torrent: sharing {} of its {} files ({} checked before)",
                 files.len(),
-                signed.torrent.files.len()
+                signed.torrent.files.len(),
+                whole.len()
             );
-            swarm = self
-                .add(&signed.bytes, &signed.torrent, roles)
-                .map_err(|why| log!("torrent: cannot share it: {why}"))
-                .ok();
+            let added = if unchecked.is_empty() {
+                self.share_whole(&signed.bytes, &signed.torrent, &whole).map(Swarm::Shared)
+            } else {
+                self.hash(&signed.bytes, &signed.torrent, unchecked)
+                    .map(|hashing| Swarm::Checking { signed: signed.clone(), whole, hashing })
+            };
+            swarm = added.map_err(|why| log!("torrent: cannot share it: {why}")).ok();
             put = crate::signed::key()
                 .and_then(|key| newest::of_torrent(&signed.bytes).filter(|item| newest::verify(item, &key).is_some()))
                 .map(|item| Put { item, state: PutState::Due });
         }
-        let bootstrap = bootstrap.and_then(|Bootstrap { bytes, torrent, copies: files }| {
-            log!("torrent: sharing the bootstrap's {} of {} files", files.len(), torrent.files.len());
-            let roles = self.shared_roles(&torrent, &files);
-            self.add(&bytes, &torrent, roles)
+        let bootstrap = bootstrap.and_then(|Bootstrap { bytes, torrent, copies }| {
+            log!("torrent: sharing the bootstrap's {} of {} files", copies.len(), torrent.files.len());
+            self.share_whole(&bytes, &torrent, &copies)
                 .map_err(|why| log!("torrent: cannot share the bootstrap: {why}"))
                 .ok()
         });
@@ -898,21 +945,24 @@ impl Torrents {
         let copies = (0..torrent.files.len()).map(|file| (file, copy(file))).filter(|(_, path)| win::exists(path)).collect();
         let mut ready = self.whole_now(&bytes, &torrent, copies, alive)?;
         let lives = (0..torrent.files.len())
-            .filter(|file| !ready.iter().any(|(ready, _)| ready == file))
+            .filter(|file| !ready.iter().any(|ready| ready.index == *file))
             .map(|file| (file, layout.place(&torrent.files[file].path)))
             .filter(|(file, path)| win::file_size(path).ok() == Some(torrent.files[*file].size))
             .collect();
-        for (file, live) in self.whole_now(&bytes, &torrent, lives, alive)? {
-            let name = &torrent.files[file].path;
-            match keep_copy(&live, &copy(file), &kept) {
+        let mut made = Vec::new();
+        for live in self.whole_now(&bytes, &torrent, lives, alive)? {
+            let name = &torrent.files[live.index].path;
+            match keep_copy(&live.path, &copy(live.index), &kept) {
                 Ok(()) => {
                     log!("torrent: the bootstrap's {name} kept in torrent\\{KEPT}");
-                    ready.push((file, copy(file)));
+                    made.push((live.index, copy(live.index)));
                 }
                 Err(why) => log!("torrent: the bootstrap's {name} cannot be kept: {why}"),
             }
         }
-        ready.sort();
+        // A copy just made is checked as any: shared only found whole.
+        ready.extend(self.whole_now(&bytes, &torrent, made, alive)?);
+        ready.sort_by_key(|file| file.index);
         (!ready.is_empty()).then_some(Bootstrap { bytes, torrent, copies: ready })
     }
 
@@ -923,7 +973,7 @@ impl Torrents {
         if let Some(engine) = self.engine()
             && let Job::Sharing { swarm, bootstrap, .. } = &engine.job
         {
-            let ids: Vec<TorrentId> = swarm.iter().chain(bootstrap).map(|added| added.id).collect();
+            let ids: Vec<TorrentId> = swarm.iter().map(Swarm::id).chain(bootstrap.iter().copied()).collect();
             for id in ids {
                 if let Some(status) = engine.session.status(id) {
                     sent += status.uploaded;
@@ -997,41 +1047,70 @@ impl Torrents {
     }
 }
 
-/// Records the shared files found whole and unchanged. Fetched parts are not
-/// recorded: checked against their pin and renamed, they are checked again.
-fn record_checked(added: &Added, done: &[u64], dir: &str, known: &[[u8; 32]]) {
-    if added.files.iter().all(|file| file.role == Role::Fetch) {
-        let pieces = |size: u64| size.div_ceil(u64::from(added.piece_length));
-        let wanted: u64 = added.files.iter().map(|file| pieces(file.size)).sum();
-        let here: u64 = added
-            .files
-            .iter()
-            .zip(done)
-            .map(|(file, done)| if *done == file.size { pieces(file.size) } else { done / u64::from(added.piece_length) })
-            .sum();
-        log!("torrent: {here} of the {wanted} pieces to fetch are in the parts already, checked");
-        return;
-    }
-    let checked: Vec<(String, Option<Identity>)> = added
-        .files
+/// Advances a running check of a torrent's `files` from its status; `done`
+/// takes the bytes checked of each when it ends.
+fn follow<T>(
+    session: &mut libtorrent::Session,
+    id: TorrentId,
+    files: usize,
+    check: &mut Check<T>,
+    done: impl FnOnce(&[u64]) -> T,
+) {
+    let Check::Running { ppm, moved } = *check else { return };
+    let now = win::ticks();
+    *check = match session.status(id) {
+        Some(libtorrent::Status { error: Some(error), .. }) => {
+            log!("torrent: its files cannot be checked: {error}");
+            Check::Failed
+        }
+        Some(libtorrent::Status { checking: Some(at), .. }) if at != ppm => Check::Running { ppm: at, moved: now },
+        Some(libtorrent::Status { checking: Some(_), .. }) if now.saturating_sub(moved) < CHECK_STALL_MS => return,
+        Some(libtorrent::Status { checking: Some(_), .. }) | None => {
+            log!("torrent: the check of its files stopped moving");
+            Check::Failed
+        }
+        Some(_) => match session.file_progress(id, files) {
+            Some(checked) => Check::Done(done(&checked)),
+            None => Check::Failed,
+        },
+    };
+}
+
+/// Fetched parts are not recorded: checked against their pin and renamed,
+/// they are checked again.
+fn in_parts(sizes: &[u64], done: &[u64], piece_length: u32) {
+    let pieces = |size: u64| size.div_ceil(u64::from(piece_length));
+    let wanted: u64 = sizes.iter().map(|size| pieces(*size)).sum();
+    let here: u64 = sizes
         .iter()
         .zip(done)
-        .filter(|(file, _)| matches!(file.role, Role::Share { .. }))
-        .map(|(file, done)| {
-            // Whole, and not changed while it was checked.
-            let now = win::identity(&file.path).ok().filter(|now| *done == file.size && Some(*now) == file.identity);
-            (file.path.clone(), now)
-        })
-        .collect();
-    let whole = checked.iter().filter(|(_, identity)| identity.is_some()).count();
-    log!("torrent: {whole} of its {} files checked whole", added.files.len());
+        .map(|(size, done)| if done == size { pieces(*size) } else { done / u64::from(piece_length) })
+        .sum();
+    log!("torrent: {here} of the {wanted} pieces to fetch are in the parts already, checked");
+}
+
+/// The hashed files found whole: every piece passed, and the file is as it
+/// was when its check started. The record keeps them by their roots, for
+/// every torrent that holds them; the others go from it.
+fn found_whole(files: &[Unchecked], done: &[u64], dir: &str) -> Vec<Whole> {
     let mut record = read_record(dir);
-    record.set(&added.v2, checked, known);
+    let mut whole = Vec::new();
+    for (file, done) in files.iter().zip(done) {
+        let identity = file.before.filter(|before| *done == file.size && win::identity(&file.path).ok() == Some(*before));
+        if let Some(root) = &file.root {
+            record.checked(root, &file.path, identity);
+        }
+        whole.extend(identity.map(|identity| Whole { index: file.index, path: file.path.clone(), identity }));
+    }
+    log!("torrent: {} of its {} files checked whole", whole.len(), files.len());
+    // A file that is gone needs no line.
+    record.files.retain(|file| win::exists(&file.path));
     let path = format!("{dir}\\{CHECKED}");
     let staged = format!("{path}.skhid-new");
     if let Err(code) = win::write_file(&staged, &shared::write_record(&record)).and_then(|()| win::rename(&staged, &path, true)) {
         log!("torrent: torrent\\{CHECKED} cannot be written: {}", win::error_text(code));
     }
+    whole
 }
 
 fn read_record(dir: &str) -> Record {
@@ -1223,9 +1302,9 @@ fn part_of(total: u64, ppm: u32) -> u64 {
     (u128::from(total) * u128::from(ppm) / 1_000_000) as u64
 }
 
-/// Whether each of `files` (index, path) is whole, every piece hashed unless
-/// the record says it was checked as it is now. `None`: torrent off or
-/// stopped.
+/// Whether each of `files` (index, path) is whole: by the record, when it
+/// was checked as it is now; else every piece of it hashed. `None`: torrent
+/// off or stopped.
 pub fn whole(session: &mut Session, signed: &Signed, files: &[(usize, String)]) -> Option<Vec<bool>> {
     if files.is_empty() {
         return Some(Vec::new());
@@ -1240,7 +1319,9 @@ pub fn whole(session: &mut Session, signed: &Signed, files: &[(usize, String)]) 
             return None;
         }
         match session.torrents.checked_files() {
-            Ok(Checked::Whole(whole)) => return Some(whole),
+            Ok(Checked::Whole(whole)) => {
+                return Some(files.iter().map(|(index, _)| whole.iter().any(|file| file.index == *index)).collect());
+            }
             // From the first bytes read: files the record trusts have none.
             Ok(Checked::Running { done, total }) => {
                 if done > 0 {

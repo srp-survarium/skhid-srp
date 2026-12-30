@@ -167,10 +167,13 @@ corrections from the owner go here.
   files' build-2777 SHA-256, `logic/src/game.rs` `FILES`; the patches' SHA-256 in `/patches`)
   before it is installed, and is fetched into a part beside its place, renamed only after that.
 - **What was checked is not hashed again**: the updater keeps
-  (`game\torrent\checked`) each file libtorrent found whole, with what Windows said of
-  it then (size, last-write time, file ID). A file still so at a later start is shared as checked
-  (15.5 GB are not read again at every start); any other is checked again (libtorrent hashes from
-  its first piece on). A wrong file is still caught by its pin before it is installed.
+  (`game\torrent\checked`) each file libtorrent found whole, by its `pieces root` (the hash of
+  its bytes, whichever torrent holds it), with what Windows said of it then (size, last-write
+  time, file ID). A file still so, at a later start or under the next revision's torrent, is
+  shared as checked (26 GB are not read again at every start, nor at every release); any other
+  is hashed first, alone, and the folder shared after (libtorrent hashes a torrent from the
+  first file it has not to its end). A wrong file is still caught by its pin before it is
+  installed.
 - Players are the seeders (no host of ours seeds): with torrent on it shares every file of the
   torrent the folder has, however it came (the torrent, HTTPS, the ZIP), so the first players of
   a revision, who get it by HTTPS, seed it. Only checked pieces, only while it runs (while the
@@ -215,6 +218,7 @@ until then so did we): the upload within the cap is not traffic to worry about.
   updater does while it watches (the same trust, the bootstrap, the DHT item; nothing fetched or installed),
   on the kept port (a free one, then kept, when none is), within the cap, until the pipe closes. A port another updater holds
   is tried for 10 s, then it ends. No box, no lock; its own run logs (in `game\logs\seed\`, run-logs.md).
+  At the lowest processor and disk priority Windows gives a process: a game is being played.
 - On the pipe the game sends its limit (`1E`, ignored) and its stats switch (`22`: the console's
   `lobby_torrent_stats`); while that is on, the updater sends a tick a second (`18`: `FF`, the
   bytes a second sent, the cap, the peers connected), and nothing else ever: the game reads

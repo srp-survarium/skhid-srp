@@ -803,17 +803,27 @@ the end of the update until the launcher closes (`gate::watch`), read only
 (libtorrent never writes a file it shares). Its pieces are checked when it
 is added, not again before each upload. So the first players of a revision,
 who get it by HTTPS, seed it. What was checked is not hashed again
-(`logic/src/shared.rs`): once libtorrent has checked a torrent's files, each
-it found whole is written into `game\torrent\checked` with what Windows
-says of it (size, last-write time, file ID, as the
-patches' quick check); at the next start a file still so is given to
-libtorrent as had (no read), and libtorrent checks from the first piece of
-the first file that is not (to the end of the torrent: a have-list that
-stops says the check stopped there). The record keeps the torrents of the
-run only, the run's own from its start; a check of some files changes only
-theirs. A check is followed by the torrent's status, not an alert (one can
-be dropped): one that ends in a read error, or makes no progress for 60 s,
-is a failed check (HTTPS, or not shared).
+(`logic/src/shared.rs`): each file libtorrent found whole is written into
+`game\torrent\checked` by its `pieces root` (BEP 52: the hash of its bytes,
+the same in every torrent that holds the file) with what Windows says of it
+(size, last-write time, file ID, as the patches' quick check). A file still
+so, at a later start or under the next revision's torrent, is given to
+libtorrent as had (no read): a release costs the hashing of what it changed
+(its patch, the programs it replaced), not of the folder. A record of
+before, which knew a file by its torrent's info hash, is none (every
+revision's torrent hashed the whole folder again): one last whole check.
+Libtorrent hashes a torrent from the first piece of the first file it has
+not to the end (a have-list that stops says the check stopped there), files
+had or not, so the two kinds are never in one torrent together
+(`libtorrent::Role`, one an add): the files the record does not vouch for
+are hashed first, alone (the others are in `none\`, passed over); then the
+torrent is added again with all that are whole, each only if it is still
+the file that was found so (`torrent::Swarm`). Nothing of the torrent is
+shared during that check. A check of some files changes only their lines; a
+line whose file is gone goes. A check is followed by the torrent's status,
+not an alert (one can be dropped): one that ends in a read error, or makes
+no progress for 60 s, is a failed check (HTTPS, or only what the record had
+is shared).
 
 **Peers** come from the updater's own trackers (the release's list,
 `exe/src/torrent.rs` `TRACKERS`; a test build `SKHID_TEST_TRACKERS`), never a
@@ -900,7 +910,7 @@ still has the original game's default `on`). Then it shares the folder's
 torrent as the launcher's updater does while it watches (`torrent::share_while`, its one
 call into the engine: the trusted torrent's files the folder has, the
 bootstrap's, the DHT item; nothing fetched), on the port the updaters keep
-(`game\torrent\port`; a free one, then kept, when none is), and ends when the pipe closes: the game ending, or the setting turned off. It takes no lock and shows no box; its run logs go in `game\logs\seed\` (a seed runs at every game start: beside the others it would push them out). A port that
+(`game\torrent\port`; a free one, then kept, when none is), and ends when the pipe closes: the game ending, or the setting turned off. It runs beside a game being played, so at the lowest priority Windows gives (`win::lowest_cpu_priority`, `lowest_disk_priority`): the idle class for every thread, libtorrent's hashing one too, and "very low" for the process's disk reads (`NtSetInformationProcess`, `ProcessIoPriority`: what Windows' background mode sets, without that mode's 32 MiB working set); its log says whether both took. Wine keeps the class and lowers a thread only where the user may raise it again (`RLIMIT_NICE`; not by default), and has no disk priority: there the game is spared by what is not hashed. The pipe says nothing of a match (the game's two messages below), so nothing waits for one to end. It takes no lock and shows no box; its run logs go in `game\logs\seed\` (a seed runs at every game start: beside the others it would push them out). A port that
 is held (another updater shares on it, or is closing) is tried for 10 s,
 then the run ends, logged. On the pipe (the launcher's framing) the game
 says its upload limit (`1E`: ignored, the cap holds) and its stats switch

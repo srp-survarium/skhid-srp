@@ -2,7 +2,8 @@
 //! "The format"): hybrid v1 + v2 (BEP 52), every file starting at a piece
 //! (BEP 47 pads), or refused whole. Trust is the signature's
 //! (`crate::signed`) and the pieces are libtorrent's to check; this reads
-//! only what the updater needs: the files, their sizes, the v2 info hash.
+//! only what the updater needs: the files, their sizes and roots, the v2
+//! info hash.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -16,11 +17,18 @@ const MIN_PIECE: u32 = 16 * 1024;
 const MAX_PIECE: u32 = 16 << 20;
 const MAX_FILES: usize = 10_000;
 
+/// A file's `pieces root` (BEP 52): the root of the hash tree of its bytes,
+/// so the same in every torrent that holds the same file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Root(pub [u8; 32]);
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct File {
     /// `/` between the parts; a `zip::safe_name`.
     pub path: String,
     pub size: u64,
+    /// `None`: an empty file has none.
+    pub root: Option<Root>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,7 +54,7 @@ fn text(value: Option<&Value>) -> Option<String> {
     String::from_utf8(value?.bytes()?.into()).ok()
 }
 
-fn file_tree(node: &Value, path: &mut Vec<String>, out: &mut Vec<(String, u64)>) -> Option<()> {
+fn file_tree(node: &Value, path: &mut Vec<String>, out: &mut Vec<(String, u64, Option<Root>)>) -> Option<()> {
     for (name, child, _) in node.dict()? {
         if name.is_empty() {
             // A file: `"": {length, pieces root}`, alone in its node.
@@ -54,10 +62,11 @@ fn file_tree(node: &Value, path: &mut Vec<String>, out: &mut Vec<(String, u64)>)
                 return None;
             }
             let size = u64::try_from(child.get(b"length")?.int()?).ok()?;
-            if size > 0 && child.get(b"pieces root")?.bytes()?.len() != 32 {
-                return None;
-            }
-            out.push((path.join("/"), size));
+            let root = match size {
+                0 => None,
+                _ => Some(Root(child.get(b"pieces root")?.bytes()?.try_into().ok()?)),
+            };
+            out.push((path.join("/"), size, root));
             if out.len() > MAX_FILES {
                 return None;
             }
@@ -122,12 +131,12 @@ pub fn parse_info(raw: &[u8]) -> Result<Torrent, TorrentError> {
             if !safe_name(&path) || files.iter().any(|file| file.path == path) {
                 return Err(Format);
             }
-            let at = tree.iter().position(|(name, _)| *name == path).ok_or(Layout)?;
-            let (_, tree_size) = tree.swap_remove(at);
+            let at = tree.iter().position(|(name, _, _)| *name == path).ok_or(Layout)?;
+            let (_, tree_size, root) = tree.swap_remove(at);
             if tree_size != size || (size > 0 && !offset.is_multiple_of(u64::from(piece_length))) {
                 return Err(Layout);
             }
-            files.push(File { path, size });
+            files.push(File { path, size, root });
         }
         offset = offset.checked_add(size).ok_or(Format)?;
     }
@@ -269,6 +278,9 @@ mod tests {
         assert_eq!(parse(&kept).unwrap(), torrent);
         let paths: Vec<(&str, u64)> = torrent.files.iter().map(|f| (f.path.as_str(), f.size)).collect();
         assert_eq!(paths, [("game/resources.db", 100_000), ("game/a.txt", 5)]);
+        // Each file's root is the tree's (`make` writes the bytes' digest there).
+        assert_eq!(torrent.files[0].root, Some(Root(digest(&big))));
+        assert_eq!(torrent.files[1].root, Some(Root(digest(b"hello"))));
         assert_eq!(torrent.pieces, 5);
         let info = bencode::parse(&data).unwrap().entry(b"info").unwrap().1;
         assert_eq!(torrent.v2, digest(info));

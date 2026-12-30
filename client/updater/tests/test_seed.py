@@ -135,6 +135,10 @@ class SeedTest(wine.WineTest):
         self.start_game()
         self.sharing()
         self.assertIn("torrent: sharing 4 of its 4 files", self.seed_log())
+        # Beside a game being played: the lowest priorities (Wine keeps the
+        # class and has no disk priority).
+        self.assertRegex(self.seed_log(), r"seed: (at the lowest processor and disk priority"
+                                          r"|the lowest priority: processor set, disk not set \(status C000000[23]\))")
         started = time.time()
         self.leech_from_updater(torrent, files)
         took = time.time() - started

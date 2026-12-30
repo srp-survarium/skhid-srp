@@ -33,7 +33,8 @@ use windows_sys::Win32::System::SystemInformation::{
     GetLocalTime, GetSystemTimeAsFileTime, GetTickCount64,
 };
 use windows_sys::Win32::System::Threading::{
-    CreateProcessW, OpenMutexW, PROCESS_INFORMATION, STARTUPINFOW, Sleep,
+    CreateProcessW, GetCurrentProcess, IDLE_PRIORITY_CLASS, OpenMutexW, PROCESS_INFORMATION, STARTUPINFOW,
+    SetPriorityClass, Sleep,
 };
 
 /// A Windows error code (`GetLastError`).
@@ -482,6 +483,36 @@ fn find(folder: &str, pattern: &str, folders: bool) -> Vec<String> {
 pub fn sleep(milliseconds: u32) {
     unsafe { Sleep(milliseconds) }
 }
+
+/// This process's threads run only when no other program wants the
+/// processor (the idle class), for a process that works beside a game being
+/// played.
+pub fn lowest_cpu_priority() -> Result<(), Code> {
+    // SAFETY: the pseudo handle of this process, and a priority class.
+    if unsafe { SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS) } == 0 { Err(last_error()) } else { Ok(()) }
+}
+
+// ntdll's, in every Windows: `windows-sys` has its classes, not the call.
+#[link(name = "ntdll.dll", kind = "raw-dylib", modifiers = "+verbatim", import_name_type = "undecorated")]
+unsafe extern "system" {
+    fn NtSetInformationProcess(process: HANDLE, class: i32, information: *const core::ffi::c_void, length: u32) -> i32;
+}
+
+/// This process's disk reads and writes wait for every other program's
+/// (I/O priority "very low"), on any thread, libtorrent's too. It is what
+/// Windows' background mode sets for a process, taken alone: that mode
+/// (`PROCESS_MODE_BACKGROUND_BEGIN`) also holds the process's working set
+/// at 32 MiB, under what a sharing session uses. `Err`: the NTSTATUS.
+pub fn lowest_disk_priority() -> Result<(), u32> {
+    let very_low: u32 = 0;
+    // SAFETY: the pseudo handle of this process; ProcessIoPriority takes
+    // one 32-bit IO_PRIORITY_HINT, read from `very_low` during the call.
+    let status = unsafe { NtSetInformationProcess(GetCurrentProcess(), PROCESS_IO_PRIORITY, (&raw const very_low).cast(), 4) };
+    if status < 0 { Err(status as u32) } else { Ok(()) }
+}
+
+/// `PROCESSINFOCLASS`'s `ProcessIoPriority`.
+const PROCESS_IO_PRIORITY: i32 = 33;
 
 /// Milliseconds since the system started.
 pub fn ticks() -> u64 {

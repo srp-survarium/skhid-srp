@@ -1,18 +1,22 @@
-//! The files libtorrent found whole, kept so that 15.5 GB are not hashed
-//! again at every start (`client/updater/README.md`, "BitTorrent"). Only a
-//! file whose identity is still the one checked is trusted; a file is still
-//! checked against its pin before it is installed, whatever this says.
+//! The files found whole, kept so that the folder's gigabytes are not hashed
+//! again at every start, nor at every release (`client/updater/README.md`,
+//! "BitTorrent"). A file is known by its `pieces root`, not by the torrent
+//! it was checked in: the next revision's torrent holds most files with the
+//! roots they had, and trusts them as they were checked. Only a file whose
+//! identity is still the one checked is trusted; a file is still checked
+//! against its pin before it is installed, whatever this says.
 //!
 //! `game\torrent\checked`:
 //!
 //! ```text
-//! skhid-torrent-checked 1
-//! file <v2 info hash> <size> <written> <volume> <index> <path>
+//! skhid-torrent-checked 2
+//! file <pieces root> <size> <written> <volume> <index> <path>
 //! end
 //! ```
 //!
-//! The path is last, so it may hold spaces. Anything but a whole record
-//! is none: everything is checked.
+//! The path is last, so it may hold spaces; one line a path at most.
+//! Anything but a whole record is none: everything is checked. So is the
+//! record of before (`1`, a file known by its torrent's info hash).
 
 use alloc::format;
 use alloc::string::String;
@@ -20,17 +24,27 @@ use alloc::vec::Vec;
 
 use crate::checked::Identity;
 use crate::sha256::{from_hex, to_hex};
+use crate::torrent::Root;
 
-const HEADER: &str = "skhid-torrent-checked 1";
+const HEADER: &str = "skhid-torrent-checked 2";
 const END: &str = "end";
 /// More lines than any folder has: a record past it is no record.
 const MAX_FILES: usize = 20_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shared {
-    pub torrent: [u8; 32],
+    pub root: Root,
     pub identity: Identity,
     pub path: String,
+}
+
+/// A file to share, by the record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// Found whole with this identity, the file's still: not hashed again.
+    Trusted(Identity),
+    /// Every piece is hashed before it is shared.
+    Unchecked,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -39,26 +53,28 @@ pub struct Record {
 }
 
 impl Record {
-    /// Whether the file at `path` of `torrent` is what was checked.
-    pub fn trusted(&self, torrent: &[u8; 32], path: &str, identity: &Identity) -> bool {
-        identity.usable()
-            && self
-                .files
-                .iter()
-                .any(|file| file.torrent == *torrent && file.path.eq_ignore_ascii_case(path) && file.identity == *identity)
+    /// The file at `path`, `identity` now, for a torrent that has `root`
+    /// there, whichever torrent it was checked in. `None`: an empty file
+    /// has no root, a file that cannot be opened no identity.
+    pub fn standing(&self, root: Option<&Root>, path: &str, identity: Option<&Identity>) -> Standing {
+        let (Some(root), Some(identity)) = (root, identity.filter(|identity| identity.usable())) else {
+            return Standing::Unchecked;
+        };
+        let checked = |file: &&Shared| file.root == *root && file.path.eq_ignore_ascii_case(path) && file.identity == *identity;
+        match self.files.iter().find(checked) {
+            Some(file) => Standing::Trusted(file.identity),
+            None => Standing::Unchecked,
+        }
     }
 
-    /// The files of `torrent` just checked, each with its identity when it
-    /// was found whole. A check of some files keeps the others; torrents
-    /// not in `kept` go.
-    pub fn set(&mut self, torrent: &[u8; 32], checked: Vec<(String, Option<Identity>)>, kept: &[[u8; 32]]) {
-        self.files.retain(|file| {
-            let again = file.torrent == *torrent && checked.iter().any(|(path, _)| path.eq_ignore_ascii_case(&file.path));
-            kept.contains(&file.torrent) && !again
-        });
-        self.files.extend(checked.into_iter().filter_map(|(path, identity)| {
-            identity.filter(Identity::usable).map(|identity| Shared { torrent: *torrent, identity, path })
-        }));
+    /// A file just hashed for `root`. `whole`: its identity, when every
+    /// piece passed and it did not change meanwhile; it is no other
+    /// root's file then. Not whole, it is only not this root's.
+    pub fn checked(&mut self, root: &Root, path: &str, whole: Option<Identity>) {
+        self.files.retain(|file| !file.path.eq_ignore_ascii_case(path) || (whole.is_none() && file.root != *root));
+        if let Some(identity) = whole.filter(Identity::usable) {
+            self.files.push(Shared { root: *root, identity, path: path.into() });
+        }
     }
 }
 
@@ -68,7 +84,7 @@ pub fn write_record(record: &Record) -> Vec<u8> {
         let id = &file.identity;
         out.push_str(&format!(
             "file {} {} {} {} {} {}\r\n",
-            String::from_utf8_lossy(&to_hex(&file.torrent)),
+            String::from_utf8_lossy(&to_hex(&file.root.0)),
             id.size,
             id.written,
             id.volume,
@@ -96,7 +112,7 @@ pub fn parse_record(data: &[u8]) -> Option<Record> {
         if words.next()? != "file" || record.files.len() >= MAX_FILES {
             return None;
         }
-        let torrent = from_hex(words.next()?.as_bytes())?;
+        let root = Root(from_hex(words.next()?.as_bytes())?);
         let identity = Identity {
             size: words.next()?.parse().ok()?,
             written: words.next()?.parse().ok()?,
@@ -104,7 +120,7 @@ pub fn parse_record(data: &[u8]) -> Option<Record> {
             index: words.next()?.parse().ok()?,
         };
         let path = words.next().filter(|path| !path.is_empty())?;
-        record.files.push(Shared { torrent, identity, path: path.into() });
+        record.files.push(Shared { root, identity, path: path.into() });
     }
     None
 }
@@ -113,52 +129,82 @@ pub fn parse_record(data: &[u8]) -> Option<Record> {
 mod tests {
     use super::*;
 
+    const DB: &str = "C:\\Game\\game\\resources.db";
+    const PATCH: &str = "C:\\Game\\game\\resources.db.patch_12";
+
     fn identity(size: u64) -> Identity {
         Identity { size, written: 5, volume: 6, index: 7 }
     }
 
+    fn standing(record: &Record, root: Root, path: &str, identity: Identity) -> Standing {
+        record.standing(Some(&root), path, Some(&identity))
+    }
+
+    /// 2026-12-30: revision 118's torrent trusted none of the 65 files
+    /// revision 117's had checked, and 26 GB were hashed again.
     #[test]
-    fn a_file_is_trusted_only_as_it_was_checked() {
+    fn the_next_revisions_torrent_trusts_a_file_it_holds_unchanged() {
+        let (db, old_patch, new_patch) = (Root([1; 32]), Root([2; 32]), Root([3; 32]));
+        // Revision 117's check.
         let mut record = Record::default();
-        let a = [1; 32];
-        let b = [2; 32];
-        record.set(&a, alloc::vec![("C:\\Game\\game\\resources.db".into(), Some(identity(10)))], &[a]);
-        record.set(&b, alloc::vec![("C:\\Game\\x y.exe".into(), Some(identity(3)))], &[a, b]);
-        let again = parse_record(&write_record(&record)).unwrap();
-        assert_eq!(again, record);
-        assert!(again.trusted(&a, "c:\\game\\game\\resources.db", &identity(10)));
-        assert!(!again.trusted(&a, "C:\\Game\\game\\resources.db", &identity(11)));
-        assert!(!again.trusted(&b, "C:\\Game\\game\\resources.db", &identity(10)));
-        assert!(again.trusted(&b, "C:\\Game\\x y.exe", &identity(3)));
-        // A file system that cannot tell its files: never trusted.
+        record.checked(&db, DB, Some(identity(10)));
+        record.checked(&old_patch, PATCH, Some(identity(4)));
+        let record = parse_record(&write_record(&record)).unwrap();
+        // Revision 118's torrent: the same db, asked by its root alone.
+        assert_eq!(standing(&record, db, "c:\\game\\game\\resources.db", identity(10)), Standing::Trusted(identity(10)));
+        // A file it holds with other bytes, in a place not written since.
+        assert_eq!(standing(&record, new_patch, PATCH, identity(4)), Standing::Unchecked);
+        // A file that changed on disk since its check.
+        assert_eq!(standing(&record, db, DB, identity(11)), Standing::Unchecked);
+        assert_eq!(standing(&record, db, DB, Identity { written: 6, ..identity(10) }), Standing::Unchecked);
+        // A file never checked; an empty record.
+        assert_eq!(standing(&record, db, "C:\\Game\\other", identity(10)), Standing::Unchecked);
+        assert_eq!(standing(&Record::default(), db, DB, identity(10)), Standing::Unchecked);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_told_is_never_trusted() {
+        let root = Root([1; 32]);
         let unusable = Identity { index: 0, ..identity(3) };
-        record.set(&b, alloc::vec![("C:\\other".into(), Some(unusable))], &[a, b]);
-        assert!(!record.trusted(&b, "C:\\other", &unusable));
-        // `a` no longer kept: its files go; `b`'s file not whole now: it goes.
-        record.set(&b, alloc::vec![("C:\\Game\\x y.exe".into(), None)], &[b]);
+        let mut record = Record::default();
+        record.checked(&root, DB, Some(unusable));
         assert!(record.files.is_empty());
+        assert_eq!(standing(&record, root, DB, unusable), Standing::Unchecked);
+        record.checked(&root, DB, Some(identity(3)));
+        // An empty file has no root; a file not opened no identity.
+        assert_eq!(record.standing(None, DB, Some(&identity(3))), Standing::Unchecked);
+        assert_eq!(record.standing(Some(&root), DB, None), Standing::Unchecked);
     }
 
     #[test]
-    fn a_check_of_some_files_keeps_the_others() {
+    fn a_check_changes_its_own_file_only() {
+        let (db, patch, other) = (Root([1; 32]), Root([2; 32]), Root([3; 32]));
         let mut record = Record::default();
-        let a = [1; 32];
-        let (db, patch) = ("C:\\Game\\game\\resources.db", "C:\\Game\\game\\resources.db.patch_12");
-        record.set(&a, alloc::vec![(db.into(), Some(identity(10))), (patch.into(), Some(identity(4)))], &[a]);
-        record.set(&a, alloc::vec![(patch.into(), None)], &[a]);
-        assert!(record.trusted(&a, db, &identity(10)));
-        assert!(!record.trusted(&a, patch, &identity(4)));
-        record.set(&a, alloc::vec![(patch.into(), Some(identity(5)))], &[a]);
-        assert!(record.trusted(&a, db, &identity(10)) && record.trusted(&a, patch, &identity(5)));
+        record.checked(&db, DB, Some(identity(10)));
+        record.checked(&patch, PATCH, Some(identity(4)));
+        // Not whole now: it goes, the db stays.
+        record.checked(&patch, PATCH, None);
+        assert_eq!(standing(&record, db, DB, identity(10)), Standing::Trusted(identity(10)));
+        assert_eq!(standing(&record, patch, PATCH, identity(4)), Standing::Unchecked);
+        // Not another torrent's file of that place (the bootstrap's older
+        // updater): what it is stays known.
+        record.checked(&other, DB, None);
+        assert_eq!(standing(&record, db, DB, identity(10)), Standing::Trusted(identity(10)));
+        // Whole as another root's: one line a path.
+        record.checked(&other, DB, Some(identity(12)));
+        assert_eq!(standing(&record, db, DB, identity(10)), Standing::Unchecked);
+        assert_eq!(record.files.len(), 1);
     }
 
     #[test]
-    fn a_record_cut_short_is_none() {
+    fn a_record_cut_short_or_of_before_is_none() {
         let mut record = Record::default();
-        record.set(&[1; 32], alloc::vec![("C:\\a".into(), Some(identity(1)))], &[]);
+        record.checked(&Root([1; 32]), "C:\\a b", Some(identity(1)));
         let data = write_record(&record);
+        assert_eq!(parse_record(&data), Some(record));
         assert!(parse_record(&data[..data.len() - 5]).is_none());
-        assert!(parse_record(b"skhid-torrent-checked 2\r\nend\r\n").is_none());
-        assert_eq!(parse_record(b"skhid-torrent-checked 1\r\nend\r\n"), Some(Record::default()));
+        // Its files were known by their torrent's info hash.
+        assert!(parse_record(b"skhid-torrent-checked 1\r\nend\r\n").is_none());
+        assert_eq!(parse_record(b"skhid-torrent-checked 2\r\nend\r\n"), Some(Record::default()));
     }
 }

@@ -35,6 +35,15 @@ pub fn run(pipe: Option<GamePipe>) -> u32 {
         log!("exit 0");
         return exit::OK;
     }
+    // Beside a game being played: what is hashed and read here waits for it.
+    match (win::lowest_cpu_priority(), win::lowest_disk_priority()) {
+        (Ok(()), Ok(())) => log!("seed: at the lowest processor and disk priority"),
+        (cpu, disk) => log!(
+            "seed: the lowest priority: processor {}, disk {}",
+            cpu.map_or_else(|code| alloc::format!("not set ({})", win::error_text(code)), |()| "set".into()),
+            disk.map_or_else(|status| alloc::format!("not set (status {status:08X})"), |()| "set".into())
+        ),
+    }
     let mut stats = Stats::Hidden;
     let mut meter = Meter::new(win::ticks(), 0);
     let shared = torrent::share_while(&layout, None, &mut |sharing| {
