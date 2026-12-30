@@ -591,8 +591,22 @@ class TorrentTest(wine.WineTest):
         self.write("README.txt", b"READ ME\r\n")
         self.launch()
         self.wait_latest()
-        wait(lambda: self.log().count("checked whole") >= 3, 60, "the third check")
+        wait(lambda: "of its 1 files checked whole" in self.log(), 60, "the check of the changed file alone")
         self.assertIn("(2 checked before)", self.log())
+
+    def test_the_next_revisions_torrent_hashes_only_the_file_it_brings(self):
+        self.release(12)
+        self.launch()
+        self.wait_latest()
+        wait(lambda: "torrent: 3 of its 3 files checked whole" in self.log(), 60, "the check")
+        self.stop()
+        # The next release: one more patch, another torrent of the same files.
+        _, torrent, _, files = self.release(12, 14, revision=61)
+        self.launch()
+        self.wait_latest()
+        wait(lambda: "torrent: 1 of its 1 files checked whole" in self.log(), 60, "the new patch's check")
+        self.assertIn("torrent: sharing 4 of its 4 files (3 checked before)", self.log())
+        self.leech_from_updater(torrent, files)
 
     def site_gone_and_patch_missing(self, patch):
         """The folder updated, then the site gone (502) and `patch` deleted:

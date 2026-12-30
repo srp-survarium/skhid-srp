@@ -147,14 +147,20 @@ pub struct Config<'a> {
     pub loopback: bool,
 }
 
-/// What this run does with a file of a torrent.
+/// What a session does with the files it is given of a torrent: one thing
+/// for all of them. The DLL takes a word a file (skt.h), and with files
+/// checked and files had in one torrent libtorrent hashes every file from
+/// the first one to check on, had or not: a have-list that stops says the
+/// check stopped there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
-    /// Fetched into its path; what is there checked first.
+    /// Fetched into their paths; what is there checked first.
     Fetch,
-    /// Never written. `trusted`: checked before and unchanged since
-    /// (`updater_logic::shared`), so not hashed again.
-    Share { trusted: bool },
+    /// Every piece hashed; never written.
+    Check,
+    /// Shared as they are, no piece hashed: found whole before
+    /// (`crate::torrent`). Never written.
+    Share,
 }
 
 pub struct FileSpec<'a> {
@@ -162,7 +168,6 @@ pub struct FileSpec<'a> {
     pub name: &'a str,
     /// On disk.
     pub path: &'a str,
-    pub role: Role,
 }
 
 #[derive(Debug, Clone)]
@@ -239,18 +244,24 @@ impl Session {
         unsafe { (self.library.ban)(self.s(), ip.as_ptr()) };
     }
 
-    /// Only `files` are fetched or shared, the others placed in the empty
-    /// `nowhere`; `trackers`: the only ones asked.
-    pub fn add(&mut self, torrent: &[u8], nowhere: &str, files: &[FileSpec], trackers: &[String]) -> Result<TorrentId, String> {
+    /// Only `files` are fetched, checked or shared, the others placed in
+    /// the empty `nowhere`; `trackers`: the only ones asked.
+    pub fn add(
+        &mut self,
+        torrent: &[u8],
+        nowhere: &str,
+        role: Role,
+        files: &[FileSpec],
+        trackers: &[String],
+    ) -> Result<TorrentId, String> {
         let names: Vec<(CString, CString)> = files.iter().map(|file| (c(file.name), c(file.path))).collect();
-        let raw: Vec<RawFile> = files
+        let raw: Vec<RawFile> = names
             .iter()
-            .zip(&names)
-            .map(|(file, (name, path))| RawFile {
+            .map(|(name, path)| RawFile {
                 name: name.as_ptr(),
                 path: path.as_ptr(),
-                fetch: i32::from(file.role == Role::Fetch),
-                trusted: i32::from(file.role == Role::Share { trusted: true }),
+                fetch: i32::from(role == Role::Fetch),
+                trusted: i32::from(role == Role::Share),
             })
             .collect();
         let trackers: Vec<CString> = trackers.iter().map(|tracker| c(tracker)).collect();
