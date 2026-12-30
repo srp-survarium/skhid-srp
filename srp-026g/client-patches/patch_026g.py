@@ -665,7 +665,7 @@ Patches:
   running. In place of patches 226, 296 and 408, of patch 136's knot search
   and of patch 161's refill of a finger corrector. A simulation change;
 - the game's code that Rust took the place of, and what only that code
-  called, is int3 (gone_026g.tsv, gone_026g.py): GONE_KB KB, Bullet whole,
+  called, is int3 (gone_026g.tsv, gone_026g.py): 732 KB, Bullet whole,
   most of vostok::animation and of the match;
 - a part of a tick says a player's speed as a whole tick does (patch 168,
   in patch 489 now; docs/notes/fall_damage.md "A part of a tick:
@@ -3873,8 +3873,9 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # The unreachable Bullet functions remain in the image as traps.
 # The animation in Rust (560..577, docs/PLAN-RUST-ENGINE.md parts A1 to A9) takes it to 0x510000: 0x504bac with it.
 # The animation's own code in the image is traps as well.
-# The guns, players, bullets and match rules in Rust (479..526, its part 2) take it to ARENA_LIMIT_TBD.
-ARENA_LIMIT = 0x510000
+# The match's rules in Rust (479..526 but main's own five of those numbers, its part 2) take it to 0x560000: 0x54ab8c with
+# them. What they replace in the image is traps too.
+ARENA_LIMIT = 0x560000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

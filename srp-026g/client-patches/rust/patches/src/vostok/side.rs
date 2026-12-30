@@ -17,7 +17,7 @@
 use super::carry_runtime::Key;
 use super::desync::{Load, LoadKind};
 use super::types::Tick;
-use super::{Context, GameCell, Thread};
+use super::{GameCell, Thread};
 
 /// Which world loads have begun: every load's count, and the count of loads that started a new
 /// timeline (a server world, a replay's key frame, a caller not known: anything but this game's
