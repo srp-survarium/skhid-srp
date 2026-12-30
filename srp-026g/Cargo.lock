@@ -623,8 +623,11 @@ name = "match-state"
 version = "0.1.0"
 dependencies = [
  "artefact-carry",
+ "artefact-hunt-rule",
+ "catch-battery-rule",
  "engine-math",
  "match-server",
+ "range-desk",
  "second-sight",
  "srp-validate",
  "survarium",

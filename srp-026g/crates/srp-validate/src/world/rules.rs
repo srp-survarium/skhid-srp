@@ -737,6 +737,9 @@ pub struct Gather {
     team_points: [u8; 2],
     batteries: [Battery; MAX_BATTERIES],
     battery_count: usize,
+    /// By battery number: the `m_spotted_mask` of each battery the rule wrote (0 for one a
+    /// player carries, whose mask is in that player's state).
+    spotted: [u32; MAX_BATTERIES],
     containers: [Container; CONTAINERS],
     timed: Option<Timed>,
 }
@@ -800,8 +803,11 @@ impl Gather {
             return Err(GatherFault::Shape);
         }
         let mut read = [Battery::Carried; MAX_BATTERIES];
-        for (number, battery) in read.iter_mut().take(count).enumerate() {
+        let mut spotted = [0; MAX_BATTERIES];
+        for ((number, battery), spotted) in read.iter_mut().take(count).enumerate().zip(&mut spotted) {
             if crate::bit(u32::from(mask), number as u32) {
+                // The record's first field, which a battery in a container keeps nowhere else.
+                *spotted = Reader::clone(&reader).u32()?;
                 *battery = read_battery(&mut reader, number)?;
             }
         }
@@ -875,6 +881,7 @@ impl Gather {
             team_points,
             batteries: read,
             battery_count: count,
+            spotted,
             containers,
             timed,
         })
@@ -1563,6 +1570,317 @@ fn gather_fault(gather: &Gather, context: &Context) -> Option<Reason> {
         }
     }
     None
+}
+
+// The section's writers: each rule's bytes as its reader above takes them. A rule with a crate
+// of its own is written by the fields that crate names.
+
+use crate::writer::{NoRoom, Writer};
+
+impl Timelimit {
+    /// The rule's 13 bytes: the phase's start (0xFFFFFFFF while inactive), the world's time,
+    /// the places that entered, the phase's number.
+    pub fn write(out: &mut Writer<'_>, phase: Phase, current_time_ms: u32, players: Places) -> Result<(), NoRoom> {
+        let (state, start) = match phase {
+            Phase::Inactive => (0, None),
+            Phase::WaitingForPlayers { since_ms } => (1, Some(since_ms)),
+            Phase::Countdown { since_ms } => (2, Some(since_ms)),
+            Phase::InProcess { since_ms } => (timelimit::IN_PROCESS, Some(since_ms)),
+        };
+        out.u32_or_none(start)?;
+        out.u32(current_time_ms)?;
+        out.u32(players.bits())?;
+        out.u8(state)
+    }
+}
+
+impl Respawn<'_> {
+    /// What comes before the points: the mask of the places that wait (those with a time), each
+    /// one's time in place order, the seed.
+    pub fn write_head(out: &mut Writer<'_>, times: &[Option<u32>; MAX_PLAYERS], seed: u32) -> Result<(), NoRoom> {
+        let waiting = Place::all()
+            .zip(times)
+            .filter(|(_, time)| time.is_some())
+            .fold(Places::EMPTY, |waiting, (place, _)| waiting.with(place));
+        out.u32(waiting.bits())?;
+        times.iter().flatten().try_for_each(|time| out.u32(*time))?;
+        out.u32(seed)
+    }
+
+    /// A respawn point's two `m_inside_objects_count`.
+    pub fn write_point(out: &mut Writer<'_>, inside: [u8; 2]) -> Result<(), NoRoom> {
+        out.bytes(&inside)
+    }
+}
+
+impl Tdm {
+    /// The rule's 12 bytes.
+    pub fn write(out: &mut Writer<'_>, team_tickets: [u16; 2], alive: Places, active: Places) -> Result<(), NoRoom> {
+        let [first, second] = team_tickets;
+        out.u16(first)?;
+        out.u16(second)?;
+        out.u32(alive.bits())?;
+        out.u32(active.bits())
+    }
+}
+
+impl SpawnHistory {
+    /// The history of each place's last spawns, by place.
+    pub const fn of_places(places: [LastSpawns; MAX_PLAYERS]) -> Self {
+        Self(places)
+    }
+}
+
+/// A research unit's fields, to write one ([`ResearchUnit`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResearchUnitFields {
+    pub progress: u32,
+    pub taking: Option<Team>,
+    pub owner: Option<Team>,
+    pub inside: [Places; 2],
+    pub marks: [u32; MAX_PLAYERS],
+}
+
+impl ResearchUnitFields {
+    /// The unit's 96 bytes; each team's count inside is its mask's.
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        // A team, or 2 for nobody (`Team::or_neither`).
+        let team = |team: Option<Team>| team.map_or(2, |team| team.index() as u8);
+        let [first, second] = self.inside;
+        out.u32(self.progress)?;
+        out.bytes(&[team(self.taking), team(self.owner), first.count() as u8, second.count() as u8])?;
+        out.u32(first.bits())?;
+        out.u32(second.bits())?;
+        self.marks.iter().try_for_each(|mark| out.u32(*mark))
+    }
+}
+
+impl Research {
+    /// The units a rule has at most.
+    pub const UNITS: usize = Self::MAX_UNITS;
+
+    /// The rule's 21 bytes before its units; `units` of them follow.
+    pub fn write_head(
+        out: &mut Writer<'_>,
+        points: [u32; 2],
+        scores: [u16; 2],
+        end_ms: Option<u32>,
+        entered: Places,
+        units: u8,
+    ) -> Result<(), NoRoom> {
+        points.iter().try_for_each(|points| out.u32(*points))?;
+        scores.iter().try_for_each(|score| out.u16(*score))?;
+        out.u32_or_none(end_ms)?;
+        out.u32(entered.bits())?;
+        out.u8(units)
+    }
+}
+
+impl ContainerId {
+    /// The container of id `id`: one of the two.
+    pub fn of(id: u8) -> Option<Self> {
+        Self::new(id)
+    }
+}
+
+/// A lying battery's fields, to write one ([`FreeBattery`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FreeBatteryFields<'a> {
+    pub spotted_mask: u32,
+    pub last_safe_transform: [f32; 16],
+    pub transform: [f32; 16],
+    pub linear_velocity: [f32; 3],
+    pub angular_velocity: [f32; 3],
+    pub deactivation_time: f32,
+    pub activation_state: u32,
+    pub users: &'a [Place],
+}
+
+/// A list of users: its count, then each place (`PlaceList::read`).
+fn write_places(out: &mut Writer<'_>, places: &[Place]) -> Result<(), NoRoom> {
+    // At most the 20 places a list holds.
+    out.u8(places.len().min(MAX_PLAYERS) as u8)?;
+    places.iter().take(MAX_PLAYERS).try_for_each(|place| out.u8(place.get()))
+}
+
+impl FreeBatteryFields<'_> {
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.u32(self.spotted_mask)?;
+        // No carrier, no container.
+        out.bytes(&[0xFF, 0xFF])?;
+        out.f32s(&self.last_safe_transform)?;
+        out.f32s(&self.transform)?;
+        out.f32s(&self.linear_velocity)?;
+        out.f32s(&self.angular_velocity)?;
+        out.f32(self.deactivation_time)?;
+        out.u32(self.activation_state)?;
+        write_places(out, self.users)
+    }
+}
+
+impl Container {
+    /// A container: its users, then the batteries in it by number.
+    pub fn write(out: &mut Writer<'_>, users: &[Place], items: &[u8]) -> Result<(), NoRoom> {
+        write_places(out, users)?;
+        let items = items.get(..MAX_BATTERIES).unwrap_or(items);
+        out.u32(items.len() as u32)?;
+        out.bytes(items)
+    }
+}
+
+impl Timed {
+    /// Mode 3's fields after the containers: the four times and `m_match_started`
+    /// (`m_available_victory_items_count` stands in the rule's head, [`Gather::write_head`]).
+    pub fn write(
+        out: &mut Writer<'_>,
+        match_start_ms: u32,
+        next_spawn_ms: u32,
+        spawn_time_ms: u32,
+        spawn_variation_ms: u32,
+        started: bool,
+    ) -> Result<(), NoRoom> {
+        out.u32(match_start_ms)?;
+        out.u32(next_spawn_ms)?;
+        out.u32(spawn_time_ms)?;
+        out.u32(spawn_variation_ms)?;
+        out.bool(started)
+    }
+}
+
+impl Gather {
+    /// The batteries a rule has at most: its mask's bits.
+    pub const BATTERIES: usize = MAX_BATTERIES;
+    /// A map's containers: one a team.
+    pub const CONTAINERS: usize = CONTAINERS;
+
+    /// `m_spotted_mask` of battery `number`, lying or in a container; `None` for one a player
+    /// carries (the rule writes nothing of it) and past the rule's batteries.
+    pub fn spotted_mask(&self, number: usize) -> Option<u32> {
+        match self.batteries().get(number)? {
+            Battery::Carried => None,
+            Battery::InContainer(_) | Battery::Free(_) => self.spotted.get(number).copied(),
+        }
+    }
+
+    /// The rule's head: the seed, the teams' points, in mode 3 the batteries placed so far
+    /// (`available`), then the mask of the batteries nobody carries: one written battery follows
+    /// for each of its bits, ascending ([`Gather::write_battery_in_container`],
+    /// [`FreeBatteryFields::write`]), then the two containers, then in mode 3 [`Timed::write`].
+    pub fn write_head(
+        out: &mut Writer<'_>,
+        seed: u32,
+        team_points: [u8; 2],
+        available: Option<u32>,
+        not_carried: u16,
+    ) -> Result<(), NoRoom> {
+        out.u32(seed)?;
+        out.bytes(&team_points)?;
+        if let Some(available) = available {
+            out.u32(available)?;
+        }
+        out.u16(not_carried)
+    }
+
+    /// A battery in a container: its record ends with the container's id.
+    pub fn write_battery_in_container(
+        out: &mut Writer<'_>,
+        spotted_mask: u32,
+        container: ContainerId,
+    ) -> Result<(), NoRoom> {
+        out.u32(spotted_mask)?;
+        // No carrier.
+        out.bytes(&[0xFF, container.get()])
+    }
+}
+
+impl CatchTheBattery {
+    /// The spawn history, then the rule as its crate names its fields, then its size.
+    pub fn write(out: &mut Writer<'_>, history: &SpawnHistory, rule: &catch_battery_rule::Rule) -> Result<(), NoRoom> {
+        use catch_battery_rule::{Field, Value};
+        out.bytes(&history.bytes())?;
+        let from = out.at();
+        let put = |out: &mut Writer<'_>, field: Field| match field.value {
+            Value::U8(value) => out.u8(value),
+            Value::U16(value) => out.u16(value),
+            Value::U32(value) => out.u32(value),
+        };
+        let mut wrote = Ok(());
+        rule.fields(&mut |field| {
+            if wrote.is_ok() {
+                wrote = put(out, field);
+            }
+        });
+        wrote?;
+        // A rule is some hundred bytes: its size fits the field.
+        let size = out.at().saturating_sub(from) as u16;
+        put(out, catch_battery_rule::Rule::size_field(size))
+    }
+}
+
+impl ArmsRace {
+    /// The spawn history, then the rule as its file names its fields, then its size.
+    pub fn write(out: &mut Writer<'_>, history: &SpawnHistory, rule: &crate::arms_race_rule::Rule) -> Result<(), NoRoom> {
+        use crate::arms_race_rule::{Field, Value};
+        out.bytes(&history.bytes())?;
+        let from = out.at();
+        let put = |out: &mut Writer<'_>, field: Field| match field.value {
+            Value::U8(value) => out.u8(value),
+            Value::U16(value) => out.u16(value),
+        };
+        let mut wrote = Ok(());
+        rule.fields(&mut |field| {
+            if wrote.is_ok() {
+                wrote = put(out, field);
+            }
+        });
+        wrote?;
+        let size = out.at().saturating_sub(from) as u16;
+        put(out, crate::arms_race_rule::Rule::size_field(size))
+    }
+}
+
+/// Artifact Hunt's rule as its crate names its fields, its size last.
+pub fn write_artefact_hunt(out: &mut Writer<'_>, rule: &artefact_hunt_rule::Rule) -> Result<(), NoRoom> {
+    let mut wrote = Ok(());
+    rule.fields(&mut |field| {
+        if wrote.is_ok() {
+            wrote = match field.value {
+                artefact_hunt_rule::Value::U8(value) => out.u8(value),
+                artefact_hunt_rule::Value::U32(value) => out.u32(value),
+            };
+        }
+    });
+    wrote
+}
+
+impl Range {
+    /// The desk's state, then the tdm rule.
+    pub fn write(
+        out: &mut Writer<'_>,
+        desk: &range_desk::State,
+        team_tickets: [u16; 2],
+        alive: Places,
+        active: Places,
+    ) -> Result<(), NoRoom> {
+        out.bytes(&desk.encode())?;
+        Tdm::write(out, team_tickets, alive, active)
+    }
+}
+
+impl KillsDeaths {
+    /// A roster place's five bytes.
+    pub fn write(out: &mut Writer<'_>, kills: u16, deaths: u16, online: bool) -> Result<(), NoRoom> {
+        out.u16(kills)?;
+        out.u16(deaths)?;
+        out.bool(online)
+    }
+}
+
+/// The blackboard's `team_1_respawn`, `team_2_respawn`: the section's last two bytes.
+pub fn write_team_respawn(out: &mut Writer<'_>, team_respawn: [bool; 2]) -> Result<(), NoRoom> {
+    let [first, second] = team_respawn;
+    out.bool(first)?;
+    out.bool(second)
 }
 
 #[cfg(test)]

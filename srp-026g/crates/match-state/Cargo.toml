@@ -20,6 +20,10 @@ weapon-pickup = { path = "../weapon-pickup" }
 # crate's type, written by that crate's writer.
 artefact-carry = { path = "../artefact-carry" }
 second-sight = { path = "../second-sight" }
+# The rules that are kept by crates of their own: a world's rules hold their state as it is.
+artefact-hunt-rule = { workspace = true }
+catch-battery-rule = { workspace = true }
+range-desk = { path = "../range-desk" }
 
 [dev-dependencies]
 # The corpus test reads recordings and builds each match's context as the server does.
