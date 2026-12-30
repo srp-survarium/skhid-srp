@@ -195,6 +195,19 @@ impl Standing {
         let motion = Motion::between(place, place, TIME_STEP);
         Standing { place: *place, motion, way: Way::of(place, &motion) }
     }
+
+    pub fn place(&self) -> &Transform {
+        &self.place
+    }
+
+    /// How far from where it stands a point of it can be while a cast has it on its way (m), at most: a point no farther
+    /// than `far` from its origin along any axis of its own frame. A cast puts it through a quaternion at each round, which
+    /// moves a point by what the basis is short of a rotation; one that turns, or whose place is no number, is anywhere.
+    pub fn drift(&self, far: f32) -> f32 {
+        let still = self.motion.linear.iter().all(|&speed| speed == 0.0);
+        // three numbers of a row at most that far off, times a point's three, along each of three axes
+        if still { 6.0 * self.way.off() * far } else { f32::INFINITY }
+    }
 }
 
 /// Why `calcTimeOfImpact` returns false (AL 0).
@@ -322,7 +335,8 @@ pub fn time_of_impact_within<A: Turning, B: Turning>(
     let (from_a, a) = (cast.sweep.from, cast.sweep.motion);
     // 0xB9370: B's own velocity: none, but for a turn made of rounding when its basis is far from a rotation.
     let (transform_b, b) = (&standing.place, standing.motion);
-    let way_a = Way::of(&from_a, &a);
+    // made for the first round that needs it: most casts end before one
+    let mut way_a = None;
     // 0xB93A5..0xB9467: how fast a point of either shape can go by turning, B's part first. A disc is asked for only
     // where the shape turns: times no turn it is +0.
     let turning = |turns: bool, length2: f32, disc: &dyn Fn() -> f32| if turns { sqrt(length2) * disc() } else { 0.0 };
@@ -372,7 +386,7 @@ pub fn time_of_impact_within<A: Turning, B: Turning>(
         }
         last_lambda = lambda;
         // 0xB96B0, 0xB96D9: both shapes at lambda; B's basis goes through the quaternion round trip.
-        let at_a = way_a.at(lambda);
+        let at_a = way_a.get_or_insert_with(|| Way::of(&from_a, &a)).at(lambda);
         let at_b = standing.way.at(lambda);
         match closest(cast, at_a, other, margin_b, at_b) {
             Collector::Point { normal, point, distance } => {

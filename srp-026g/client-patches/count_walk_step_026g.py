@@ -509,12 +509,12 @@ def main():
                       f"{(whole[profile.of('D1mr')] + whole[profile.of('D1mw')]) / steps:.1f} of "
                       f"{(whole[profile.of('Dr')] + whole[profile.of('Dw')]) / steps:.0f} reads and writes; "
                       f"last-level {(whole[profile.of('DLmr')] + whole[profile.of('DLmw')]) / steps:.2f}")
-            listed = names()
-            if listed is None:
-                print("  (the exe's arena is not this tree's: no names)")
-                listed = []
-            listed = plain(listed)
-            print("\n".join(table(profile, listed, steps, args.top)))
+            if args.top:
+                listed = names()
+                if listed is None:
+                    print("  (the exe's arena is not this tree's: no names)")
+                    listed = []
+                print("\n".join(table(profile, plain(listed), steps, args.top)))
     print(f"\non the processor {same(ends['the original'], ends['the built exe'])} of {len(frames)} bodies live in the built exe as in the original, bit for bit")
     if "the original" in taken and "the built exe" in taken:
         print(f"the built exe takes {taken['the built exe'] / taken['the original']:.2f} of the original's instructions")

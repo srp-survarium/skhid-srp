@@ -185,6 +185,28 @@ impl Way {
         Way { from: *from, motion: *motion, turn }
     }
 
+    /// How far the basis the body has on its way is from the one it starts with, at most, in any of their nine numbers:
+    /// infinitely for one that turns.
+    pub(crate) fn off(&self) -> f32 {
+        match self.turn {
+            Turn::Kept => 0.0,
+            Turn::Once(basis) => {
+                let mut most = 0.0f32;
+                for (row, from) in basis.iter().zip(&self.from.basis) {
+                    for (one, other) in row.iter().zip(from) {
+                        let off = (one - other).abs();
+                        // one that is no number stays
+                        if off > most || off.is_nan() {
+                            most = off;
+                        }
+                    }
+                }
+                most
+            }
+            Turn::ByStep => f32::INFINITY,
+        }
+    }
+
     /// Where the body is `step` later.
     #[inline]
     pub fn at(&self, step: f32) -> Transform {

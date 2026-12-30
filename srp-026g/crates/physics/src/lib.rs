@@ -19,6 +19,7 @@
 //! - [`compound`]: shapes put together, and which of them a ray or a sweep is offered;
 //! - [`mesh_tree`]: which triangles of a mesh one is offered;
 //! - [`space`]: what is in a world, found by the box around it;
+//! - [`swath`]: which of a mesh's triangles a round shape's cast is surely clear of;
 //! - [`bounds`], [`box_tree`]: the boxes, and a tree of them.
 
 #![no_std]
@@ -43,6 +44,7 @@ pub mod penetration;
 pub mod primitive;
 pub mod ray;
 pub mod space;
+pub mod swath;
 pub mod thrown;
 
 /// The square root, correctly rounded (`sqrtss`): what the executable's x87 `fsqrt` at 24-bit precision gives.

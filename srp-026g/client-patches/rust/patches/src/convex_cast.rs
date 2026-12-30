@@ -10,6 +10,7 @@ use physics::cast::{
 use physics::pair_detector::{Transform, WorldShape};
 use physics::ray::ConvexShape;
 use physics::bounds::Ray;
+use physics::swath::Swath;
 
 use crate::vostok::convex_cast::{SweepHits, TakesSweep};
 use crate::vostok::shapes::{Child, Place, QueriedObject, QueriedShape, QueriedWorld, Shape, Spot};
@@ -29,20 +30,33 @@ pub fn on_sweep_world(
     let (from, to) = (start.read(), end.read());
     let side = moving.side();
     let cast = Cast { shape: side.shape, margin: side.margin, sweep: Sweep::between(&from, &to) };
-    Way { cast, around: moving.outline(), from, to }.through(world, callback);
+    Way::of(cast, moving.outline(), from, to).through(world, callback);
 }
 
 /// What moves, and how.
 pub struct Way {
-    pub cast: Cast<WorldShape>,
+    cast: Cast<WorldShape>,
     /// The shape by its own numbers.
-    pub around: ConvexShape,
+    around: ConvexShape,
     /// The two ends of the cast's sweep.
-    pub from: Transform,
-    pub to: Transform,
+    from: Transform,
+    to: Transform,
+    /// What the shape passes over, of a way that leaves out what is clear of it.
+    swath: Option<Swath>,
 }
 
 impl Way {
+    /// The cast of a shape (`around` by its own numbers) between the two ends of its sweep.
+    pub fn of(cast: Cast<WorldShape>, around: ConvexShape, from: Transform, to: Transform) -> Way {
+        Way { cast, around, from, to, swath: None }
+    }
+
+    /// The same way, with no cast at a mesh's triangle that is clear of what a round shape passes over: the same hits
+    /// (`physics::swath`). The walking body's sweeps go this way; the others' checks have not seen it yet.
+    pub fn past_what_is_clear(self) -> Way {
+        Way { swath: Swath::of(&self.cast), ..self }
+    }
+
     /// The sweep through the world.
     #[optimize(speed)]
     pub fn through<'t>(&self, world: &QueriedWorld<'t>, hits: &mut impl TakesSweep<'t>) {
@@ -81,8 +95,12 @@ impl Way {
             Shape::Mesh(mesh) => {
                 let local = sweep_in_mesh(&self.from, &self.to, &self.around, place);
                 let (margin, first, standing) = (mesh.margin(), hits.closest(), Standing::at(place));
+                let swath = self.swath.and_then(|swath| swath.over(&standing, &mesh.around(), margin));
                 mesh.walk((local.from, local.to), &local.around, |triangle| {
                     let corners = mesh.triangle(triangle);
+                    if swath.is_some_and(|swath| swath.clear_of(&corners)) {
+                        return;
+                    }
                     // a hit is held against the closest one when the sweep began and, by the report, the closest one now
                     let now = hits.closest();
                     let end = cast_triangle_of(&self.cast, &corners, margin, &standing, allowed, first, now);

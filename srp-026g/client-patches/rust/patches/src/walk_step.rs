@@ -70,7 +70,8 @@ impl<'t> Around<'_, 't> {
         let cast = sweep.shape.cast(Moved::between(&from, &to));
         let around = cast.outline();
         let cast = Cast { shape: cast.shape.into(), margin: cast.margin, sweep: cast.sweep };
-        convex_cast::Way { cast, around, from, to }.through(self.world, &mut Hits { body: self.body, sweep, taker });
+        let way = convex_cast::Way::of(cast, around, from, to).past_what_is_clear();
+        way.through(self.world, &mut Hits { body: self.body, sweep, taker });
     }
 }
 

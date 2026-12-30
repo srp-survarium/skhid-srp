@@ -118,7 +118,7 @@ impl<'t> Scene for Things<'_, 't> {
         takes: impl Fn(Vec3) -> bool,
     ) -> Option<f32> {
         let cast = Cast { shape: WorldShape::Sphere, margin: ball, sweep: Sweep::between(from, to) };
-        let way = convex_cast::Way { cast, around: ConvexShape::Sphere { margin: ball }, from: *from, to: *to };
+        let way = convex_cast::Way::of(cast, ConvexShape::Sphere { margin: ball }, *from, *to);
         let mut ball = Ball { thing: self.world.moving(which), takes, first: None };
         way.through(&self.everything, &mut ball);
         ball.first
