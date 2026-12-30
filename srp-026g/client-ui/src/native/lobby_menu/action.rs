@@ -10,7 +10,7 @@ use super::{
     top_bar, workshop,
 };
 use crate::Value;
-use crate::native::game::{Cursor, Sound};
+pub(super) use crate::native::game::{Cursor, Sound};
 
 /// A call of the game as it leaves the movie.
 #[derive(Clone, PartialEq)]
