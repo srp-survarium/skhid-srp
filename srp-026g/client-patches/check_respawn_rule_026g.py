@@ -16,7 +16,11 @@ The original is run with what our patches had made of it, in assembly here: a ki
 import struct
 
 import calls_026g as calls
+import live_physics_026g as live
 from calls_026g import Check, Program
+from check_carried_026g import thing
+from check_gun_026g import stands_in
+from check_zones_026g import GEOMETRY_TABLES, WALKS, ZONES as ZONE_GROUPS
 
 TICK, SET_CORE, EVENT, ENTERED, LEFT, HUD = 0x316820, 0x316A30, 0x316AA0, 0x316BC0, 0x316BE0, 0x316C20
 SAVE_BASE, LOAD_BASE, SPAWN, SAVE, LOAD = 0x316C90, 0x316D50, 0x316DA0, 0x316F10, 0x316FC0
@@ -24,7 +28,7 @@ INSERT_ZONES, REMOVE_ZONES, SELECT = 0x317120, 0x317180, 0x3171D0
 PLACES, KITS, SLOTS, NEVER = 20, 3, 23, 0xFFFFFFFF
 
 # what the check lays out past the room
-CORE = calls.BEYOND
+CORE = calls.BEYOND + live.ROOM
 PROFILES, PROFILE = CORE + 0x19000, 0x4600
 ENTRIES = PROFILES + PLACES * PROFILE
 RULE, RULE_SIZE = ENTRIES + 0x400, 0x1A4
@@ -37,14 +41,17 @@ ZONES, ZONE = POINTS + MOST_POINTS * POINT, 0x28
 LOG, LOG_SIZE = ZONES + 2 * MOST_POINTS * ZONE, 0x1000
 SAVED, SAVED_SIZE = LOG + LOG_SIZE, 0x400
 END = SAVED + SAVED_SIZE
-MINE = END - CORE
+MINE = END - calls.BEYOND
 #: a body is in its player, where nothing of the rule's is
 BODY = 0x200
 
 #: what stands at EXTRA, each a jump long, and the methods of all that is asked here
-LAY, SUM, KIT_STATE, GUN_SEEDS, DUE, CLEAR, TAKEN, INSERTED, REMOVED, WHO, KIT_CHANGE, VARIABLE = (
-    calls.EXTRA + 8 * n for n in range(12))
-METHODS = calls.EXTRA + 0x80
+LAY, SUM, KIT_STATE, GUN_SEEDS, DUE, CLEAR, TAKEN, WHO, KIT_CHANGE, VARIABLE = (
+    calls.EXTRA + 8 * n for n in range(10))
+METHODS, IN_WORLD = calls.EXTRA + 0x80, calls.EXTRA + 0x140
+#: a zone that counts who of a team is in it: its class; and how a player is known in the physics' world, by whose count
+CHECKER, COUNTED_BY, HOLDER_TABLE, BODY_TABLE = 0xA12D24, METHODS, 0xA10B24, 0xA1F2F0
+STANDS_IN = {0x101330: "takes", 0x1015E0: "gives", 0x421E7E: "take", 0x420F17: "nothing", 0x405FE0: "takes_of", 0x405F60: "nothing"}
 GUN_ITEMS = 0xA0422C, 0xA1114C
 
 #: the exe's imports our own modes ask: GetCurrentThreadId, and GetEnvironmentVariableA for their logs' switches
@@ -61,19 +68,18 @@ EXTRA = f"""
     entry due
     entry clear
     entry taken
-    entry sensor_inserted
-    entry sensor_removed
     entry who
     entry kit_change
     entry variable
     times 0x80 - ($ - lay_entry) db 0
 methods:
-    times 7 dd 0
-    dd initialized, put_in, taken_out, feet, statistics_told, counted  ; +1Ch, +20h, +24h, +28h, +2Ch, +30h
+    dd 0, 0, its_player, 0, 0, 0, 0                                   ; +8
+    dd initialized, put_in, taken_out, feet, statistics_told, 0         ; +1Ch, +20h, +24h, +28h, +2Ch
     times 7 dd 0
     dd {TICK:#x}, {SELECT:#x}, 0, {SPAWN:#x}, kit_changed            ; +50h, +54h, +5Ch, +60h
     times 8 dd 0
-
+    times {IN_WORLD - calls.EXTRA} - ($ - lay_entry) db 0
+{live.WALKS}
 %macro log 1                             ; a word more
     push eax
     push ecx
@@ -155,27 +161,17 @@ kit_changed:                             ; the rule's own: a place
     movzx edx, byte [esp + 4]
     log edx
     ret 4
-counted:                                 ; a zone counts who is in it: the step, the time
-    log ecx
-    mov edx, [esp + 4]
-    log edx
-    mov edx, [esp + 8]
-    log edx
-    mov al, [ecx + 0x24]
-    mov [ecx + 0x20], al
-    ret 8
-sensor_inserted:
-    log 6
-    mov edx, [esp + 4]
-    log edx
-    mov edx, [esp + 8]
-    log edx
-    ret 8
-sensor_removed:
-    log 7
-    mov edx, [esp + 4]
-    log edx
-    ret 4
+its_player:                              ; whose second face this is
+    lea eax, [ecx - 0x118]
+    ret
+takes:                                   ; (bytes), of the heap eax
+    mov ecx, [esp + 4]
+    jmp bump
+takes_of:                                ; (how many bytes)
+    mov ecx, [esp + 4]
+    mov ecx, [ecx]
+    jmp bump
+gives: ret
 
 sum:                                     ; (words, how many)
     push esi
@@ -544,6 +540,9 @@ lay:                                     ; (a match as Match.table has it)
 .laid:
     popad
     ret
+{live.MEMORY}
+align 4
+heaps: times 16 dd 0
 """.replace("    entry lay\n", "lay_entry:\n    entry lay\n", 1)
 
 
@@ -615,7 +614,9 @@ class Match:
         self.teams = [rng.randrange(2, 40) if alone and rng.random() < 0.5 else rng.randrange(2) for _ in range(PLACES)]
         self.kits = [rng.randrange(KITS) for _ in range(PLACES)]
         self.next = [rng.choice((kit, rng.randrange(KITS))) for kit in self.kits]
-        self.points, self.groups, self.words = [], (0, 0, 0), []
+        self.points, self.groups, self.words, self.shapes = [], (0, 0, 0), [], []
+        self.are_there = False                                              # its zones, in the physics' world
+        self.empty = [set() for _ in range(PLACES)]                         # the kits of a place that nobody is in
 
     def at(self):
         rng = self.rng
@@ -635,6 +636,8 @@ class Match:
             out += [self.teams[place], self.kits[place] | self.next[place] << 8 | rng.getrandbits(16) << 16]
             for kit in range(KITS):
                 nobody = kit not in (self.kits[place], self.next[place]) and rng.random() < 0.3
+                if nobody:
+                    self.empty[place].add(kit)
                 own = kit if rng.random() < 0.95 else rng.randrange(KITS)
                 armed = rng.choice((0, 0, rng.randrange(1, MOST_INVENTORIES + 1)))
                 out += [own | rng.choice((0, 1, 0xFF)) << 8 | armed << 16 | (nobody or rng.choice((0, 2, 2))) << 24, *self.near(),
@@ -658,13 +661,13 @@ class Match:
         for index in range(sum(counts)):
             zones = [ZONES + (2 * index + n) * ZONE for n in range(2)]
             for zone in zones:
-                self.words += [(zone, METHODS), (zone + 0x20, rng.choice((0, 0, 0, 1, 0xFF))),
-                               (zone + 0x24, 0 if plain else rng.choice((0, 0, 0, 0, 0, 1, 0xFF)))]
+                self.words += [(zone, CHECKER), (zone + 0x1C, rng.randrange(2)), (zone + 0x20, rng.choice((0, 0, 0, 1, 0xFF))),
+                               (zone + 0x24, rng.choice((0, 1, 1, 2)))]
             radius = lambda: rng.choice((0.0, 0.349, 1.2, 2.5, 5.0, rng.uniform(0, 9))) if not plain else 0.0
             at = (index * 4.0, 0.0, rng.choice((0.0, 7.0))) if apart else \
                 tuple(self.points[-1][2:5]) if crowded and self.points and rng.random() < 0.3 else self.at()
             self.points.append([0, 0, *at, rng.uniform(-4, 4), rng.randrange(most), 0,
-                                rng.choice((0, 0, 3000, rng.getrandbits(32))), rng.getrandbits(32), *zones, radius(), radius()])
+                                rng.choice((0, 0, 3000, rng.getrandbits(32))), live.WORLD, *zones, radius(), radius()])
         self.groups = counts
 
     def some_points(self):
@@ -672,9 +675,51 @@ class Match:
         self.put_points([rng.choice((0, 1, 5, 12, 20, rng.randrange(20))), rng.choice((1, 5, 12, rng.randrange(20))),
                          rng.choice((0, 0, 3))])
 
+    def some_zones(self):
+        """Some of the zones have a shape, about their point: a player is in it, or is not."""
+        rng, put = self.rng, self.program.put
+        points = rng.sample(range(len(self.points)), min(len(self.points), rng.choice((0, 0, 1, 2, 4))))
+        for index in points:
+            form, place = live.Form(rng, self.program), live.a_place(rng, middle=self.points[index][2:5], around=0.5)
+            object_ = live.a_ghost(self.program, form.at, place, 0)
+            shape = put(thing(0x40, {0xD0: 1000, 0x108: form.at}, 0xD0)) - 0xD0
+            listeners, who = put(b"", 0x10), put(b"", 4 * PLACES)
+            area = put(thing(0x24, {0: struct.pack("<2I", *GEOMETRY_TABLES), 0xC: struct.pack("<3I", listeners, listeners, listeners + 0x10),
+                                    0x18: put(thing(0x1C, {0x10: shape, 0x18: object_})), 0x20: struct.pack("<2H", *ZONE_GROUPS)}))
+            zone = ZONES + (2 * index + rng.randrange(2)) * ZONE
+            self.words += [(zone + 8 + 4 * n, at) for n, at in enumerate((who, who, who + 4 * PLACES, put(struct.pack("<I", area)), 1))]
+            self.shapes.append((form, place))
+
+    def some_bodies(self):
+        """Some of the players walk about there: the zones come into the physics' world before or after them."""
+        rng, program, put = self.rng, self.program, self.program.put
+        if not self.shapes:
+            return
+        steps = [self.zones_come] + [lambda place=place: self.a_body(place) for place in rng.sample(range(self.places), min(self.places, 5))
+                                     if self.is_somebody(place)]
+        rng.shuffle(steps)
+        for step in steps:
+            step()
+
+    def zones_come(self):
+        self.program.call(INSERT_ZONES, 0x1234, ecx=RULE)
+        self.are_there = True
+
+    def a_body(self, place):
+        program, put, player = self.program, self.program.put, self.player(place)
+        body = put(bytes(0x18))
+        holder = put(struct.pack("<3I", body + 4, 1000, COUNTED_BY))
+        walker = live.Walker(program, live.feet_near(self.rng, self.shapes), put(struct.pack("<2I", 0, holder)), *WALKS, walks=IN_WORLD)
+        program.fill(body, struct.pack("<6I", BODY_TABLE, 0, 0, player + 0x118, 0, walker.object))
+
+    def is_somebody(self, place):
+        """Whether the place has a player in the kit it is in: `lay` leaves some out."""
+        return self.kits[place] not in self.empty[place]
+
     def lay(self):
         """The match as it is, and its rule."""
         rng = self.rng
+        self.some_zones()
         words = self.players()
         first, begins = POINTS, []
         for count in self.groups:
@@ -709,6 +754,7 @@ class Match:
         for at, values in blocks:
             words += [at, len(values), *values]
         self.program.call(LAY, self.program.put(b"".join(map(word, (*words, 0)))))
+        self.some_bodies()
 
     def ends(self):
         """What is compared of it."""
@@ -777,8 +823,11 @@ class Match:
         program.dump("core", "how many were taken in", 4, esi=COUNTER)
 
     def zones(self):
-        for fn, told in self.rng.sample(((INSERT_ZONES, (0x1234,)), (REMOVE_ZONES, ())), 1):
-            self.program.call(fn, *told, ecx=RULE)
+        if self.are_there:
+            self.program.call(REMOVE_ZONES, ecx=RULE)
+            self.are_there = False
+        else:
+            self.zones_come()
 
     TELLS = ((enters, 1), (leaves, 1), (shown, 3), (comes_back, 4), (zones, 1))
 
@@ -888,9 +937,10 @@ CHECK = Check(
     told=1.0,
     # a heap's loop over what is past its middle: the sort heaps all it has left, so there is nothing
     untold=frozenset((0x317A41, 0x317A4D, 0x317A6C)),
+    setup=live.SETUP + "    mov dword [0x1F1D9C4], heaps\n" + "".join(stands_in(at, by) for at, by in STANDS_IN.items()),
     extra=EXTRA,
     room=MINE,
-    both=(answered(0x3080B0, INSERTED), answered(0x308170, REMOVED), (THREAD_ID, struct.pack("<I", WHO)),
+    both=((THREAD_ID, struct.pack("<I", WHO)),
           (VARIABLE_OF, struct.pack("<I", VARIABLE))),
     patched=(called(TICK, "558bec83ec34", KIT_CHANGE, b"\xE9"),
              called(0x3168C8, "8b81ec4500008d1440", DUE), called(0x316E57, "8b168b521c", KIT_STATE),

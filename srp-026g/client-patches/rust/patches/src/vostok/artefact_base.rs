@@ -314,6 +314,17 @@ pub fn press(ctx: &mut Context<'_>) {
     }
 }
 
+/// An anomaly puts it in one of its containers.
+pub fn grow(ctx: &mut Context<'_>) {
+    use site::artefact_base_grow as at;
+    // SAFETY: at on_spawned's start EAX is an artefact and the container on the stack.
+    unsafe {
+        let container = at::arguments(ctx).and_then(|told| told.container()).expect("artefact: which container");
+        let artefact = Artefact::of(at::artefact(ctx).expect("artefact: which"), ctx.thread());
+        artefact.grow(read(container.id()));
+    }
+}
+
 /// A player has it from now on.
 pub fn taken(ctx: &mut Context<'_>) {
     // SAFETY: at on_taken's start ECX is an artefact in a player's inventory.

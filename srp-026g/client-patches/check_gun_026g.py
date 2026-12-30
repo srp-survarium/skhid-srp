@@ -241,6 +241,8 @@ class Whole(Hands):
     def changes(self):
         """Something else goes on."""
         rng, program = self.rng, self.program
+        if rng.random() < 0.15:
+            program.call(rng.choice((AIM, LOWER)), ecx=self.weapon)
         what = rng.random()
         if what < 0.45:
             keys = rng.choice((rng.sample(sorted(KEYS), rng.choice((0, 1, 1, 2, 3))), rng.sample(sorted(KEYS), rng.choice((0, 1, 1, 2, 3))),
@@ -606,18 +608,19 @@ SETUP = "".join(stands_in(at, label) for at, label in (
     mov word [{SAYS_THEY_ARE_DEAD:#x}], 0xE990
     mov dword [{WALKABLE:#x}], 0x3F350481
 """
-#: how its user moves is another check's (check_posture_026g), what the gun is asked for that too
+#: how its user moves is another check's (check_posture_026g), and whether what a gun does has them move once more
 STANDS_STILL = f"    mov byte [{MOVES:#x}], 0xC3\n"
 
 CHECK = Check(
     kinds=((of_a_gun, 1.0),),
     own=OWN,
-    ported=((BUILD, 0x2DF9C5), *((at, at + 6) for at in CHOICES), (GUN_TICK, 0x2E0B94), (UPDATE, 0x2E0C92), (0x2E0CA0, 0x2E0D00), (0x2E0DE0, 0x2E0F60),
+    ported=((BUILD, 0x2DF9C5), *((at, at + 6) for at in CHOICES), (GUN_TICK, 0x2E0B94), (0x2E0CA0, 0x2E0D00), (0x2E0DE0, 0x2E0F60),
             (0x2E1730, 0x2E17C5), (EMPTY, 0x2E19FF), (AIM, 0x2E1BE3), (LOWER, 0x2E1C7F),
             (0x2E2650, 0x2E26B0), (0x2E39D0, 0x2E3A0B), (CAN_SPRINT, 0x2E3A6D), (CAN_JUMP, 0x2E3A94),
             (CAN_AIM, 0x2E3AF6), (0x2E3B00, 0x2E41C0)),
     entry=UPDATE,
     told=1.0,
+    more_turned=4,
     faint=(("gun", BREATH + 0x44),),                                      # where a breath has swung back to
     untold=frozenset((
         0x2DF7D5,                                                          # it is put together once: it had no idle state before

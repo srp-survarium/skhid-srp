@@ -13,8 +13,8 @@ import struct
 
 import calls_026g as calls
 from calls_026g import BYTE, COPY_AT, Check, Program
-from check_gun_026g import DOES, FALLING, HEARD, HEARD_SIZE, HELD, IDLE, KEYS, NORMAL, NUMBERS, NUMBERS_SIZE, OWN, SETUP, SPEED, STRIKE, WEIGHT, \
-    WORLD_OF_A_GUN, Whole, stands_in
+from check_gun_026g import CLIP_OVER as GUNS_CLIP_OVER, DOES, FALLING, HEARD, HEARD_SIZE, HELD, IDLE, KEYS, NORMAL, NUMBERS, NUMBERS_SIZE, OWN, SETUP, SPEED, STRIKE, STRIKE_OVER, \
+    UPDATE, WEIGHT, WORLD_OF_A_GUN, Whole, stands_in
 from check_gun_life_026g import Life
 from check_gun_numbers_026g import ACTIONS, AIMED, ALIVE, BROKEN, CLIPS, KEPT, STAMINA, TIRED, WEAPON, floats, patched, word
 from check_player_events_026g import Zone
@@ -84,8 +84,9 @@ class Moving(Whole):
         for state in STATES:
             program.write(state + 0x1C, self.player)
 
-    def __init__(self, rng, program):
+    def __init__(self, rng, program, gun_goes_on=False):
         self.rng = rng
+        self.gun_goes_on = gun_goes_on or rng.random() < 0.3                             # what it does is its own then, and never put otherwise
         super().__init__(rng, program)
         carries = program.put(patched(bytes(0x30), (0x20, word(rng.choice((1, 2, 3, 3))))))
         self.battery = program.put(patched(bytes(0x280), (0, word(OF_A_BATTERY)), (0x178, word(carries)), (0x1AC, word(self.clips)),
@@ -141,7 +142,7 @@ class Moving(Whole):
             program.write(self.wounds + BROKEN, rng.choice((0, 1, 2, 2)) << 8)
             self.holds(self.goes | KEYS["aim"])
         elif self.goes & SPRINT and rng.random() < 0.2:                     # nobody stops in the middle of a strike, but with a battery
-            program.write(*rng.choice(((self.weapon + DOES, self.states[STRIKE]), (self.player + HELD, self.battery))))
+            self.puts(*rng.choice(((self.weapon + DOES, self.states[STRIKE]), (self.player + HELD, self.battery))))
             self.holds(rng.choice((0, FORWARD)))
         elif what < 0.2:
             self.holds(forward | SPRINT)
@@ -178,7 +179,11 @@ class Moving(Whole):
                 (self.player + STAMINA + 0x6C, 0), (self.player + HELD, self.battery), (self.player + HELD, self.weapon),
                 (self.controller + NUMBERS + FALLING, rng.choice((0xC0A00000, 0x40A00000))), (self.weapon + DOES, self.states[IDLE]),
                 (self.weapon + AIMED, rng.choice((0, 1)) | self.double << 8)), rng.choice((1, 1, 2))):
-            program.write(at, value)
+            self.puts(at, value)
+
+    def puts(self, at, value):
+        if at != self.weapon + DOES or not self.gun_goes_on:
+            self.program.write(at, value)
 
     def clips_tell(self):
         """What comes in the clips: what they wait for as a rule, and not only that."""
@@ -191,7 +196,11 @@ class Moving(Whole):
             program.dump("event", "what a clip is told to do then", 4, esi=self.event + 0x24)
 
     def goes_on(self):
-        self.program.call(TICK, edi=self.moves)
+        """With what their gun does, which may have them move on once more."""
+        if self.gun_goes_on and self.rng.random() < 0.8:
+            self.program.call(UPDATE, ecx=self.weapon)
+        else:
+            self.program.call(TICK, edi=self.moves)
         self.is_seen()
 
     def is_seen(self):
@@ -256,6 +265,40 @@ def of_moves(rng):
             one.is_put_back()
     if rng.random() < 0.8:
         one.is_put_away()
+    one.is_kept()
+    return program
+
+
+def of_a_gun_in_use(rng):
+    """What their gun does lets them go on to a sprint, a jump or the eye, or holds them back: the gun has them move once more."""
+    program = Program("how a player moves by what their gun does")
+    one = Moving(rng, program, gun_goes_on=True)
+    one.is_made()
+    # one who sprints strikes, and would stop: they do once the strike is over. Or whatever comes
+    stops = [(FORWARD | SPRINT, 2), (FORWARD | SPRINT | KEYS["strike"], 2), (rng.choice((FORWARD, 0)), 1), (None, 1), (None, 1)]
+    if rng.random() < 0.5:
+        one.is_well()
+    plan = [keys for keys, steps in stops for _ in range(steps)] if rng.random() < 0.6 else []
+    for step in range(12):
+        what = rng.random()
+        if step < len(plan):
+            if plan[step] is not None:
+                one.holds(plan[step])
+            elif step == len(plan) - 2:
+                for event in (GUNS_CLIP_OVER, STRIKE_OVER):
+                    one.hears(event, rng.randrange(4), one.weapon)
+            program.call(UPDATE, ecx=one.weapon)
+            one.is_seen()
+            continue
+        if what < 0.5:
+            also = rng.choice(((), ("strike",), ("strike",), ("aim",), ("aim", "reload"), ("aim", "strike"), ("aim", "fire"), ("fire",), ("jump",)))
+            one.holds(rng.choice((FORWARD, FORWARD | SPRINT, FORWARD | SPRINT, 0)) | sum(KEYS[key] for key in also))
+        elif what < 0.6:
+            one.does_something()
+        for event in rng.choice(((), (GUNS_CLIP_OVER,), (GUNS_CLIP_OVER, STRIKE_OVER), (STRIKE_OVER,))):
+            one.hears(event, rng.randrange(4), rng.choice((one.weapon, one.player)))
+        program.call(UPDATE, ecx=one.weapon)
+        one.is_seen()
     one.is_kept()
     return program
 
@@ -333,16 +376,17 @@ def of_a_pace(rng):
 
 
 CHECK = Check(
-    kinds=((of_moves, 0.5), (of_a_leap, 0.3), (of_a_pace, 0.2)),
+    kinds=((of_moves, 0.3), (of_a_leap, 0.2), (of_a_pace, 0.15), (of_a_gun_in_use, 0.35)),
     own=OWN,
     ported=((0x7EF90, 0x7F048), (0x7F050, 0x7F0F1), (0x2D5BC0, 0x2D5CC8), (0x2D5CD0, 0x2D5CF5), (0x2D6420, 0x2D6468), (0x329710, 0x32978D),
             (0x329C60, 0x329CC1), (0x2D7920, 0x2D7990), (OF_CLIPS, 0x2DBC9D), (STAGGER_AT, 0x2DBE45), (0x2DBF40, 0x2DC00E), (OF_STEPS, 0x2DC0AF), (0x2F0980, 0x2F0A70),
             (TICK, 0x2FB9F2), (START, 0x2FBB11), (LISTEN, 0x2FBBAC), (SAVE, 0x2FBC14), (0x2FBC20, 0x2FBF90), (0x2FC000, 0x2FC01F),
             (0x2FC1F0, 0x2FC2F0), (0x336A10, 0x336AC0), (0x337040, 0x33724E), (0x337280, 0x3373E0), (0x337480, 0x337630), (0x337810, 0x337850),
             (0x338330, 0x338540), (0x341610, 0x341850), (0x3421D0, 0x342420), (0x342540, 0x342620), (0x342A50, 0x342CF0), (0x3432E0, 0x343600),
-            (0x3440E0, 0x344380), (0x3446B0, 0x344730)),
+            (0x3440E0, 0x344380), (0x3446B0, 0x344730), (UPDATE, 0x2E0C92)),
     entry=TICK,
     told=1.0,
+    more_turned=4,
     untold=frozenset(UPRIGHT | {
         0x2D5BE6, 0x2D5C90,                                                # nobody asks for those that are added together
         0x2DBD19,                                                          # of a hit more than 2^31 ms ago

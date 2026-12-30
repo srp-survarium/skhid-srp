@@ -281,6 +281,8 @@ class Check:
     told: float
     #: those that change nothing, and why no row could tell them
     untold: frozenset = frozenset()
+    #: how many more groups of rows than others a check needs to tell them, for what seldom comes together
+    more_turned: int = 0
     #: whether branches and the x87's sums are changed too, or only the SSE's
     whole: bool = True
     #: bytes among words, by (what the dump is of, where in it)
@@ -407,7 +409,7 @@ class Check:
     def tells(self, seed, original, some):
         """Which of `some` turns are told: those that one group of rows does not tell go on to the next."""
         out = []
-        for group in TURN_GROUPS:
+        for group in (*TURN_GROUPS, *(f"turns again {n}" for n in range(self.more_turned))):
             some = [one for one in some if one[0] not in out]
             if some:
                 out += self.told_by(self.make(seed, group), original, some)

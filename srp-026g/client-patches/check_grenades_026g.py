@@ -55,8 +55,29 @@ align 16
 align 16
     jmp touched
 align 16
+    jmp evens
+align 16
 bone_at: times 16 dd 0
 {logs(LOG_SIZE)}
+evens:                                  ; ecx: a saved grenade that flies: of the fourth column of where it is, a zero has no sign
+    mov al, [ecx]
+    test al, 1
+    jz .done
+    lea edx, [ecx + 1 + 12]
+    test al, 2
+    jz .rows
+    add edx, 8
+.rows:
+    mov ecx, 3
+.row:
+    cmp dword [edx], 80000000h
+    jne .next
+    mov dword [edx], 0
+.next:
+    add edx, 16
+    loop .row
+.done:
+    ret
 rows:                                   ; ecx words at eax
     log [eax]
     add eax, 4
@@ -168,7 +189,7 @@ listens: log edx, ecx, [esp + 4]
     ret 8
 """
 AT = calls.EXTRA + 0x100
-TABLE, WORLD_TABLE, ARMED, THROWN, TOUCHED_IT, BONE_AT = AT, AT + 0x40, AT + 0xC0, AT + 0xD0, AT + 0xE0, AT + 0xF0
+TABLE, WORLD_TABLE, ARMED, THROWN, TOUCHED_IT, EVENS, BONE_AT = AT, AT + 0x40, *(AT + 0xC0 + 0x10 * n for n in range(5))
 STANDS_IN = {BONE: "bone", SPLASH: "splashes", UPDATES: "updates", ADDS: "adds", REMOVES: "removes", SUBSCRIBES: "subscribes",
              UNSUBSCRIBES: "unsubscribes"}
 
@@ -347,6 +368,7 @@ def of_a_saved_one(rng):
     program.call(SAVE, program.put(struct.pack("<6I", 0, 0, 0, 0, 0, packet)), 0, ecx=one.grenades[0].at + 0x10)
     reader = program.put(struct.pack("<3I", saved, saved, 0x80))
     program.call(LOAD, reader, 0, 0, ecx=other.grenades[0].at + 0x10)
+    program.call(EVENS, ecx=saved)
     program.dump("saved", "a saved grenade", 0x80, esi=saved)
     program.dump("saved", "how long a saved grenade is", 4, esi=packet + 12)
     program.dump("saved", "how much a grenade reads", 4, esi=reader + 4)
