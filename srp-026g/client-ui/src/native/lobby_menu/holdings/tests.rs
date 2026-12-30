@@ -15,7 +15,7 @@ use super::super::item::tests::modifier_row;
 use super::super::kits::action::{Action as Kits, Move, Place as Where};
 use super::super::kits::loadouts::Loadout;
 use super::super::message::Message;
-use super::super::results::action::Action as Results;
+use super::super::results::action::{Action as Results, CardUse};
 use super::super::shell::message::{KitLock, Lock};
 use super::super::shop::action::Action as Shop;
 use super::super::wire::tests::{object, with};
@@ -562,7 +562,7 @@ fn what_is_about_a_thing_not_bought_is_never_asked() {
     s.things.push(row(31, CARD, 1));
     s.push(&WORN);
     let card = item(31);
-    let used = Action::Call(Call::Results(Results::UseCard { id, card }));
+    let used = Action::Call(Call::Results(Results::UseCard(CardUse { id, card })));
     assert_eq!(s.done(), [used]);
 }
 

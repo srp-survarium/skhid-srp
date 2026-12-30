@@ -8,7 +8,7 @@ use super::super::ids::{
 use super::super::inventory::action::Action as Inventory;
 use super::super::inventory::message::Side;
 use super::super::kits::action::{Action as Kits, Move, Place as Where};
-use super::super::results::action::Action as Results;
+use super::super::results::action::{Action as Results, CardUse};
 use super::super::shell::message::{KitLock, Lock};
 use super::super::shop::action::Action as Shop;
 use super::super::workshop::action::{Action as Workshop, Choice, Mark};
@@ -299,10 +299,10 @@ impl Request {
                 mark: *mark,
             }),
             Self::OpenChange(thing) => Action::Workshop(Workshop::OpenChange(find(thing)?)),
-            Self::UseCard { id, card } => Action::Results(Results::UseCard {
+            Self::UseCard { id, card } => Action::Results(Results::UseCard(CardUse {
                 id: *id,
                 card: find(card)?,
-            }),
+            })),
         })
     }
 }
