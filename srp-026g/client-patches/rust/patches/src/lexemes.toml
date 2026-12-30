@@ -5,11 +5,6 @@ name = "lexemes"
 patch = 561
 
 [[hook]]
-site = "lexemes.compare"
-handler = "on_compare"
-replaces = true
-
-[[hook]]
 site = "lexemes.sort"
 handler = "on_sort"
 replaces = true
@@ -17,16 +12,6 @@ replaces = true
 [[hook]]
 site = "lexemes.forget"
 handler = "on_forget"
-replaces = true
-
-[[hook]]
-site = "lexemes.tell"
-handler = "on_tell"
-replaces = true
-
-[[hook]]
-site = "lexemes.ends"
-handler = "on_ends"
 replaces = true
 
 # construction from a mix, a transition or a restored tree

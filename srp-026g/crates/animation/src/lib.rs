@@ -24,7 +24,9 @@
 //! - [`listen`] delivers completions and named clip events in subscription order.
 //! - [`order`] compares nodes and manages the event queue.
 //! - [`tree`]: all of them together, from one event to the next, and where they bring their objects;
-//! - [`saved`]: what a world has of them, and what a game makes of that.
+//! - [`saved`]: what a world has of them, and what a game makes of that;
+//! - [`build`]: a tree made of what the game says is to play;
+//! - [`transition`]: another mix is given, and the tree that plays becomes one with the changes to it.
 //!
 //! What is done to the bones after their pose, for the picture alone:
 //!
@@ -37,6 +39,7 @@
 extern crate alloc;
 
 pub mod blend;
+pub mod build;
 pub mod clip;
 pub mod cook;
 pub mod detail;
@@ -57,6 +60,7 @@ pub mod skeleton;
 pub mod speed;
 pub mod spline;
 pub mod track;
+pub mod transition;
 pub mod tree;
 mod turns;
 pub mod weight;

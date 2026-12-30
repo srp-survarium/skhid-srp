@@ -23,7 +23,7 @@ use world_frame::animation::{
 
 use super::context::{Context, Reg};
 use super::lexemes::player::Held;
-use super::lexemes::{Node, Tree, blend};
+use super::lexemes::{Node, Tree, read_blend};
 use super::pose::PinnedClip;
 use super::world::{read, write_floats};
 use crate::raw::{self, image, site};
@@ -72,7 +72,7 @@ impl<'t> Saving<'t> {
     /// The blend is one of the tree's.
     unsafe fn fade(&self, of: Option<raw::AnimationBlend>) -> Fade {
         // SAFETY: the caller's.
-        let blend = unsafe { blend(of.expect("lexeme_world: a blend")) };
+        let blend = unsafe { read_blend(of.expect("lexeme_world: a blend")) };
         self.lengths.fade(blend).expect("lexeme_world: a blend that a world can say")
     }
 

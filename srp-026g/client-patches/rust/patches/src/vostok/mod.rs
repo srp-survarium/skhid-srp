@@ -330,6 +330,8 @@ pub mod animation_resources;
 pub mod animation_scene;
 pub mod tracks;
 pub mod lexeme_world;
+pub mod lexeme_build;
+pub mod clip_intervals;
 pub mod protection;
 pub mod duplet;
 mod artefact;

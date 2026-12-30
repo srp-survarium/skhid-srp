@@ -211,6 +211,10 @@ pub mod tracks;
 // patches 576, 577: scenes of clips that objects of maps play (A9)
 pub mod scene_cook;
 pub mod scene_play;
+// patches 564, 565: an expression becomes a tree, and a clip is cut into its intervals (A5)
+pub mod clip_intervals;
+// patches 566, 567: a player is given another mix (A5)
+pub mod lexeme_target;
 // patch 411: a shown match's frame makes its resources for at most 2 ms
 pub mod dispatch_pace;
 pub mod particle_room;

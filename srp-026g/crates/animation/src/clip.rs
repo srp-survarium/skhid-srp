@@ -265,12 +265,24 @@ impl<'a> Clip<'a> {
     /// The kind byte of the closest mark on the named channel, when
     /// that list contributed to the pending event.
     pub fn domain(self, name: &[u8], lists: u8, seconds: f32) -> Option<u8> {
-        let (index, list) = self.marks().enumerate().find(|(_, list)| list.name() == name)?;
+        let (index, list) = self.list(name)?;
         let bit = 1u8.checked_shl(index as u32)?;
         if lists & bit == 0 {
             return None;
         }
         list.nearest(seconds * FRAMES_A_SECOND, self.frames())
+    }
+
+    /// The first list of marks with a name (0x3A85C0), and its place among them.
+    fn list(self, name: &[u8]) -> Option<(usize, Marks<'a>)> {
+        self.marks().enumerate().find(|(_, list)| list.name() == name)
+    }
+
+    /// The frames its intervals start at, by a list of marks that is there for it; none when it is played whole.
+    pub fn cuts(self) -> Option<impl ExactSizeIterator<Item = f32> + Clone + 'a> {
+        let (_, marks) = self.list(b"anim_intervals")?;
+        let frames = marks.frames.iter().copied().map(f32::from_le_bytes);
+        (frames.len() > 0).then_some(frames)
     }
 
     /// Its lists of marks, eight at most.
@@ -463,7 +475,7 @@ impl<'a> Marks<'a> {
         self.frames.iter().copied().map(f32::from_le_bytes)
     }
 
-    fn name(self) -> &'a [u8] {
+    pub fn name(self) -> &'a [u8] {
         &self.label[..self.label.iter().position(|&b| b == 0).unwrap_or(self.label.len())]
     }
 

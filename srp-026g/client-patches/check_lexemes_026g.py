@@ -8,8 +8,11 @@ weights, synchronization groups and external drivers. Compare initial
 movement, both linked orders, the event queue, weights, positions and
 listener calls at each requested millisecond, including repeated times.
 Query every object's transform through the public pose entry. Also exercise
-node identity, interrupted clips, callback replies, forgetting an object,
-speeds that turn, and states the original hangs in on the port alone.
+callback replies, forgetting an object, speeds that turn, and states the
+original hangs in on the port alone. What a change of target ends, what is
+told of it and how two lexemes compare are check_lexeme_target_026g.py's:
+nothing else asks for them any more (0x3A1830, 0x39C5F0), and what is told of
+a moment (0x3A0FE0) has no other caller left than the tick.
 
 The trees are those the game's builder can make, with every number as wide
 as it goes: marks and cuts on and off the frame grid, intervals that go past
@@ -30,8 +33,11 @@ one inside another four deep. The rules they keep, and why:
 3. Joined weights hold plain weights, unless they are what a change goes
    from: there the builder multiplies the weights a lexeme had. No lexeme of
    two recorded matches has joined weights at all (0 of 32,169).
-4. A lexeme that others go in step with does not end before them: the
-   builder takes a group out whole (remove_weight_synchronization_group).
+4. A lexeme that others go in step with does not end before them. The builder
+   makes such trees only where all of them are on their way out, each over its
+   own weight group's blend (what it takes out whole, 0x3A3750, is a weight
+   group). check_lexeme_target_026g.py has rows of those: nobody carries the
+   others on (0x3A0240), and they stand until they are out.
 5. Speeds below nought, and changes across it, are in one tree in five and in
    rows of one lexeme each. No game has them (0 of 9,878 recorded speeds), and
    a steady one it cannot have: the original looks for what comes next only
@@ -64,8 +70,8 @@ from calls_026g import Check, Program
 from check_bullet_flight_026g import Thing, f32
 
 BUILD, TICK, SET, STANDS, SORT = 0x39EC60, 0x3A19F0, 0x39F690, 0x39F360, 0x3A1BA0
-COMPARE, FORGET = 0x39C5F0, 0x3A1BF0
-TELL, ENDS = 0x3A0FE0, 0x3A1830
+FORGET = 0x3A1BF0
+TELL = 0x3A0FE0
 ADVANCE, REMOVE, RESET = 0x3917D0, 0x3919E0, 0x391BE0
 ASK, TIME, SHIFT, DESTROY = 0x392300, 0x392370, 0x3A6CB0, 0x39ED10
 SUBSCRIBE, UNSUBSCRIBE = 0x391C40, 0x3921A0
@@ -120,8 +126,17 @@ class Clip:
         waits = 0 if plain or rng.random() < 0.7 else program.put(bytes(0x30))
         if waits:
             program.keep("a clip", "who waits for its bytes", waits, 0x30)
-        self.at, self.pins = cook.hold(program, [b"object_movement"], curves, rng.choice((0, 0, 0, 1)), listed, references=100,
+        self.kind = rng.choice((0, 0, 0, 1))
+        self.at, self.pins = cook.hold(program, [b"object_movement"], curves, self.kind, listed, references=100,
                                        waits=waits, pins=0 if plain else rng.choice((0, 0, 1, 2)))
+        self.program, self.held, self.curves, self.listed = program, len(program.clips) - 1, curves, listed
+
+    def relist(self, listed):
+        """Other lists of marks, as many and as long as it had: its file is made anew, for each exe to cook."""
+        assert [len(at) for _, _, at, _ in listed] == [len(at) for _, _, at, _ in self.listed]
+        resource, around, (_, room, called) = self.program.clips[self.held]
+        self.program.clips[self.held] = resource, around, (cook.file(self.kind, self.curves, listed)[0], room, called)
+        self.listed, self.lists = listed, [name for name, *_ in listed]
 
 
 class Tree:
@@ -602,109 +617,6 @@ def player(rng):
     return p
 
 
-def interrupted(rng):
-    """Call the transition side of dispatch, including retained lexemes."""
-    p = Program("a change of target")
-    old = Tree(rng, p)
-    new = Tree(rng, p)
-    log = heard_in(p)
-    # Force all old identities to differ. The other cases share the
-    # whole old mix to check that no interrupted event is fabricated.
-    for node in new.nodes:
-        p.write(node["at"] + 0x5C, 0xFFFF0080)
-    # Who listens to an end is behind other channels, and may hear of one clip or one object only. What is found is told on
-    # only where one hears of all, so that there is something to tell; elsewhere one hears of one clip.
-    channels, listeners, to_all = 0, [], rng.getrandbits(1)
-    for name in rng.sample((b"\1", b"\2", *LISTS[:2]), rng.choice((0, 1, 2))) + [b"\3"] + rng.sample((b"\1", b"\2"), rng.choice((0, 1))):
-        first = 0
-        for n in range(rng.choice((1, 2, 2))):
-            first = p.put(listener(rng, old, len(listeners) % 3, first))
-            if n == 0:
-                p.fill(first + 0x20, bytes(8) if to_all else struct.pack("<2I", rng.choice(old.clips).at, 0))
-            listeners.append(first)
-        channels = p.put(struct.pack("<3I", p.put(name + b"\0"), channels, first))
-    head = p.put(struct.pack("<I", channels))
-    actual = p.put(struct.pack("<I", 1))
-    output = p.put(b"\xCD" * (old.count * 0x24 + 16))
-    for target, told in ((old.at, channels), (new.at, 0), (new.at, channels)):
-        result = p.call(ENDS, old.start, old.order, target, output, told, ecx=old.at)
-        p.gives(result, "first interruption")
-    if to_all:
-        p.gives(p.call(TELL, head, old.start, actual, eax=output), "stop on interruption", calls.BYTE)
-    p.keep("interrupted", "all emitted notices and guard", output, old.count * 0x24 + 16)
-    for one in listeners:
-        p.keep("listener", "a subscription", one, 0x34)
-    p.keep("listener", "clean flag", actual, 4)
-    heard(p, log, "interruptions")
-    for clip in old.clips:
-        p.keep("a clip", "references in the pending list", clip.at, 0xE0)
-    return p
-
-
-def callbacks(rng):
-    """An end and named marks at the same instant, in either channel order.
-    Callbacks can unsubscribe during the walk, suppress marks, or interrupt."""
-    p = Program("callbacks in flight")
-    clip = Clip(rng, p)
-    # A mark is told of a clip without any where a lexeme stays at the end of its last clip: what ends there is told of the
-    # interval before (0x3A173D), which is not a new one then (0x3A072B).
-    while not clip.lists and rng.random() < 0.8:
-        clip = Clip(rng, p)
-    log = heard_in(p)
-    channels = 0
-    for i, name in enumerate(rng.sample((b"\1", b"\2", b"\3", *LISTS), 6)):
-        first = 0
-        for n in range(2):
-            # Leave on bit zero. Bit 0 in the next word allows marks and
-            # bit 21 asks to stop. +18h can disable a listener immediately.
-            choices = rng.getrandbits(32) | rng.choice((0, 1, 1, 1, 1))
-            who = p.put(struct.pack("<8I", MANAGER | 1, 0, 2 * i + n, rng.randrange(3), choices, 0, 0, 0)
-                        + struct.pack("<3I4x2B2x", rng.choice((0, clip.at)), rng.choice((0, OBJECTS[0])), first,
-                                      rng.choice((NO_MARK, NO_MARK, 0, 1, 2, 3)), 1))
-            if n:
-                p.write(who + 0x18, rng.choice((0, 0, who, first)))
-            first = who
-            p.keep("listener", "listener counters and flags", who, 0x34)
-        channels = p.put(Thing(12, _0=p.put(name + b"\0"), _4=channels, _8=first))
-    head = p.put(struct.pack("<I", channels))
-    actual = p.put(struct.pack("<I", rng.choice((0, 1))))
-    next_event = 0
-    for flags in (0x20, rng.choice((0x22, 0x24, 0x28, 0x30, 0x3E))):
-        next_event = p.put(Thing(0x24, _0=clip.at, _4=OBJECTS[0], _8=next_event, _C=42,
-                                 _10=rng.choice((0., clip.length, single(clip.length * rng.random()))),
-                                 _14=1., _18=0.25, _1C=flags | 0xFF0000 | (1 << 24), _20=1))
-    for event in (0, next_event):
-        p.gives(p.call(TELL, head, 12345, actual, eax=event), "stop during dispatch", calls.BYTE)
-    p.keep("listener", "clean flag", actual, 4)
-    heard(p, log, "coincident events")
-    p.keep("a clip", "resource", clip.at, 0xE0)
-    p.keep("a clip", "pin", clip.pins, 0x34)
-    return p
-
-
-def ordering(rng):
-    """Probe each successive tie-break with all earlier fields equal."""
-    p = Program("order lexemes")
-    order = p.put(Thing(0x20, _0=rng.choice((0, RANK | 1))))
-    grouped, overrides = rng.randrange(2), rng.randrange(2)
-    modes = p.put(Thing(8, _0=order, _4=grouped | overrides << 8))
-
-    # Counts, repeat points, clip number and bounds all decide interval order.
-    left = struct.pack("<3I2f", 0, 0, 4, 0.5, 1.0)
-    right = struct.pack("<3I2f", 0, 0, rng.choice((4, 4, 5)), rng.choice((0.5, 0.5, 0.0)), rng.choice((1., 1.5)))
-    one = p.put(left * 3)
-    other = p.put(left + right + left)
-    base = dict(_0=LEXEME, _18=one, _30=OBJECTS[0], _40=7, _44=3, _48=2, _58=4)
-    for name, value in (("_44", NEVER), ("_40", 0), ("_64", 0xFF00), ("_50", 2), ("_30", OBJECTS[1]),
-                        ("_58", 1), ("_20", p.put(Thing(0x68, **(base | {"_30": OBJECTS[1]})))),
-                        ("_5C", 130), ("_60", 1 << 24), ("_64", 0xFF), ("_48", 3), ("_4C", 1),
-                        ("_18", other), ("_60", 1 << 8), ("_58", 4)):
-        first, second = p.put(Thing(0x68, **base)), p.put(Thing(0x68, **(base | {name: value})))
-        for a, b in ((first, second), (second, first)):
-            p.gives(p.call(COMPARE, a, b, ecx=modes), f"node order at {name}")
-    return p
-
-
 def queue(rng):
     """The queue of a tree of up to twenty lexemes put in order. Some come to something at the same time, and some are alike in all
     but what drives their weight, which tells lexemes apart for a change of target (0x39E520) and not for the queue (0x3B18B5)."""
@@ -731,7 +643,7 @@ def queue(rng):
 
 
 CHECK = Playback(
-    kinds=((goes_on, 0.45), (turning, 0.10), (player, 0.15), (edge, 0.08), (ordering, 0.04), (queue, 0.03), (callbacks, 0.07), (interrupted, 0.08)),
+    kinds=((goes_on, 0.58), (turning, 0.12), (player, 0.18), (edge, 0.08), (queue, 0.04)),
     # Destroyed operands have their base-class vtable. During removal
     # the stock player unlinks in mix order, Rust in one time-order pass.
     # A pointer left at +38h in a dead node is no longer a list link.
@@ -739,9 +651,9 @@ CHECK = Playback(
     own={"an operand": (0,), "a lexeme": (0x38,), "a clip": (0x5C,)},
     ported=((0x3915F0, 0x3916E7), (ADVANCE, 0x391860), (REMOVE, 0x391A1F), (RESET, 0x391C3B), (ASK, 0x392361),
             (TIME, 0x3923BE), (0x3923C0, 0x392412), (DESTROY, 0x39EDDB), (0x3A6C40, 0x3A6C4D), (0x3A6C50, 0x3A6C7D),
-            (0x3A6C80, 0x3A6CA9), (SHIFT, 0x3A6D19), (0x397960, 0x397A2F), (0x39C4A0, 0x39C4E6), (0x39C4F0, 0x39C5BE), (COMPARE, 0x39C786), (0x39EBD0, 0x39EC60), (BUILD, 0x39ED0F), (0x39F450, 0x39F68F), (0x39F690, 0x39F6E4), (0x39F860, 0x39FCF9), (0x39FD00, 0x39FD6D), (0x39FD70, 0x39FFC5),
+            (0x3A6C80, 0x3A6CA9), (SHIFT, 0x3A6D19), (0x397960, 0x397A2F), (0x39EBD0, 0x39EC60), (BUILD, 0x39ED0F), (0x39F450, 0x39F68F), (0x39F690, 0x39F6E4), (0x39F860, 0x39FCF9), (0x39FD00, 0x39FD6D), (0x39FD70, 0x39FFC5),
             (0x39FFD0, 0x3A00BE), (0x3A00C0, 0x3A0184), (0x3A0190, 0x3A0228), (0x3A0230, 0x3A025B), (0x3A0260, 0x3A02C3), (0x3A02D0, 0x3A0352),
-            (0x3A0360, 0x3A0DE2), (0x3A0DF0, 0x3A0EF1), (0x3A0F00, 0x3A0FDF), (TELL, 0x3A15C4), (0x3A15D0, 0x3A1686), (0x3A1690, 0x3A182C), (ENDS, 0x3A19E4), (0x3A19F0, 0x3A1B9F),
+            (0x3A0360, 0x3A0DE2), (0x3A0DF0, 0x3A0EF1), (0x3A0F00, 0x3A0FDF), (TELL, 0x3A15C4), (0x3A15D0, 0x3A1686), (0x3A1690, 0x3A182C), (0x3A19F0, 0x3A1B9F),
             (SORT, 0x3A1BE2), (FORGET, 0x3A1E3E), (0x3A1E40, 0x3A20AD), (0x3A20B0, 0x3A2106), (0x3A2110, 0x3A218E), (0x3A2190, 0x3A221F), (0x3A2220, 0x3A2290), (0x3A2290, 0x3A22E2), (0x3B0B00, 0x3B0BD9), (0x3B0BE0, 0x3B0CCC), (0x3B0CD0, 0x3B0DD2), (0x3B0DE0, 0x3B0E22), (0x3B0E30, 0x3B0E8E),
             (0x3B0E90, 0x3B0EFF), (0x3B0F00, 0x3B0F70), (0x3B1300, 0x3B1441), (0x3B1450, 0x3B1571), (0x3B1720, 0x3B173F), (0x3B17E0, 0x3B187E), (0x3B1880, 0x3B190A),
             (0x3B3180, 0x3B31FF), (0x3B3340, 0x3B33AD), (0x3B3820, 0x3B3892),

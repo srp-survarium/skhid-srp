@@ -3692,7 +3692,7 @@ va	name	source	ret_cleanup	result
 0x00344640	survarium::fwd_animation_interval_end_time_calculator::dump_state	manual	4	AL 1; for a state of its player (+21Ch) whose current interval's clip (+244h, index +24Ch) is one of its fifteen (stlp find 0x3C5510): B (+4Ch) the state's +234h, A (+48h) the interval's length (+10h) less the state's +250h
 0x003b1910	vostok::animation::bone_matrices_computer::bone_matrices_computer	manual	16	EAX: the initialized bone computer, matching each animated object with its interval's resource
 0x00395d70	vostok::animation::clip_resolver::operator() [descriptive]	manual	8	EAX: the output resource_ptr, retained from the bound resolver
-0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	manual	16	EAX: the output tree handle after retaining the constructed tree at 0x39A242
+0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	manual	16	EAX: the output tree handle after retaining the constructed tree at 0x39A242. In 0x39979C..0x399830 ESI is the source interval with its two resource_ptrs: the id resolver is called at 0x3997B0, the first clip retained directly and the id written into the new interval's +8
 0x001c89c0	vostok::render::potential_request::cancel_request	manual	0	void
 0x00156120	vostok::buffer_vector<vostok::render::streaming_ready_texture>::push_back	manual	4	none, copies the entry to the end at 0x15618A and advances by 124h
 0x001562a0	vostok::buffer_vector<vostok::render::potential_request>::erase	manual	12	none, moves each tail entry by 19h dwords and shortens the vector (0x156315)
@@ -4152,3 +4152,12 @@ va	name	source	ret_cleanup	result
 0x003aafc0	vostok::animation::skeleton_animation_scene_cook::on_animation_loaded	manual	8	none: the cook's query is finished, with a scene or an error
 0x003b5a60	vostok::animation::skeleton_animation_scene_target::expression	manual	8	EAX: the expression (entry ESP+4)
 0x003b5b10	vostok::animation::skeleton_animation_scene::`scalar deleting destructor'	manual	4	EAX: the scene (ECX on entry)
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	manual	16	EAX: the converter; +94h the bytes its tree takes
+0x00398030	vostok::animation::mixing::n_ary_tree_converter::~n_ary_tree_converter	manual	0	none
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	manual	40	EAX: the record
+0x003924c0	boost::function<float4x4(void const*)>::operator()	manual	8	EAX: the matrix
+0x00391860	vostok::animation::animation_player::set_target_and_tick	manual	12	AL: another tree plays
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	manual	16	EAX the converter (EDI on entry)
+0x00398030	vostok::animation::mixing::n_ary_tree_converter::~n_ary_tree_converter	manual	0	void, the three functors and the root are let go
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	manual	40	EAX the record (ESI on entry)
+0x003991d0	vostok::animation::mixing::n_ary_tree_converter::process_interpolators	manual	12	
