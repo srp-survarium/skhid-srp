@@ -3,6 +3,51 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-30 — Interface: everything so far in one branch
+
+Branch `feat/scaleform-rust`, with main merged in. **Not on main**, nothing
+played, nothing compared with Scaleform in a game. An ordinary launch is
+unchanged: the Rust interface runs only on request, and a movie in work
+shows its converted panels.
+
+### Where each movie stands
+
+* Player markers, login: screens, their converted panels deleted.
+* `debug_animations`: dropped, no player can see it.
+* HUD: a screen beside its panels (`Program::InWork`). Written: the frame,
+  the modes' state, both maps with the modes' marks, body, stamina, hits,
+  ammunition, crosshair, held keys, effects, death view, feed, prompt,
+  warning, readout, match bar with the modes' rows, quick slots, tasks,
+  notices, the Tab list. Not written (`hud/unwritten.rs`): the row menu and
+  the lit row, the speakers, the chat, the kits, the modes' Tab list, the
+  chat's held lines.
+* Lobby: every call in and out is typed, the shared data is, and these parts
+  have their state without a picture: rooms, skills, a player's menu,
+  friends, invitations, squad, clan, chat, notifications, missions, top bar,
+  matchmaking, results, players, player search, a player's information,
+  dialogs, the items' catalogue and account. No part is drawn.
+* Replay player, main menu: messages and state, no picture. Cursor: its
+  panels.
+
+### Proof, and what is owed
+
+Each drawn part was compared with its converted panels frame by frame, in
+our own renderer. Since 2026-12-29 a part is written with a short script,
+and its full comparison is owed: every package's entry in
+`notes/native-ui/` says "Owed" with what it should cover. The lobby's
+states are held by unit tests alone. 86 differences from the old movies are
+in the [engine plan](PLAN-RUST-ENGINE.md#differences).
+
+### Checks run
+
+On the tree with main merged:
+
+* `tools/check rust-ui`: pass (key `edc30332b3ea`).
+* `tools/check rust-ui-panels`: pass (key `39182f713172`).
+* `tools/check rust-ui-d3d11`: pass (key `1d14ecc51c47`).
+* Not run: `rust-ui-hooks`, and the other checks the branch selects through
+  the executable's inputs.
+
 ## 2026-12-29 — Interface: one core under every screen
 
 Branch `feat/scaleform-rust-core-join`. **Not on main**, nothing played.
