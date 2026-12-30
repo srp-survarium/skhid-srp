@@ -3634,8 +3634,6 @@ INSTALLS[0x8AC50] = (ENTRY, "btCompoundShape::calculateLocalInertia: world_thing
 INSTALLS[0xA5D80] = (ENTRY, "btConvexInternalShape's deleting destructor: world_things (Rust `splice` hook)", None, None)
 INSTALLS[0x907A0] = (ENTRY, "btBoxShape's deleting destructor: world_things (Rust `splice` hook)", None, None)
 INSTALLS[0x8A300] = (ENTRY, "btCompoundShape's deleting destructor: world_things (Rust `splice` hook)", None, None)
-INSTALLS[0x8B2A0] = (ENTRY, "btRigidBody's deleting destructor: world_things (Rust `splice` hook)", None, None)
-INSTALLS[0xA6760] = (ENTRY, "btPairCachingGhostObject's deleting destructor: world_things (Rust `splice` hook)", None, None)
 
 # Patch 561 (the Rust patch lexemes): a player's subscriptions put together, which a change of target calls (stdcall, the
 # player; `ret 4`)
