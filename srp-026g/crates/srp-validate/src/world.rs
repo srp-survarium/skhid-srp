@@ -28,6 +28,10 @@ pub use objects::{
 pub use objects::{
     Anomaly, Artefact, ArtefactItem, Artefacts, Group, Held, Map, Objects, State, Uses, objects,
 };
+pub use objects::{
+    AnomalyHeadFields, ArtefactFields, BoobyTrapFields, ContainerFields, GrenadeFields, MotionFields,
+    PlacedTrapFields, write_anomaly_tail, write_switched_group,
+};
 mod inventory;
 pub use inventory::{
     Affect, AffectKind, AfterItems, SharedSpringMovement, Ammo, Body, BodyPart, Chamber, Controller, DamageModel, Gun,

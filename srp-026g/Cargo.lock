@@ -629,6 +629,7 @@ dependencies = [
  "match-server",
  "range-desk",
  "second-sight",
+ "sponge",
  "srp-validate",
  "survarium",
  "weapon-pickup",
