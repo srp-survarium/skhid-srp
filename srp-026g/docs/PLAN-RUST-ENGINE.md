@@ -690,7 +690,8 @@ In this order, because each uses the ones before:
   over, 1), what nobody reads (the turn and the scale of a gathered movement, 62; since when a weight is nought, 3), how deep a
   sort without ties cuts before it goes on as a heap sort (5), a sort of what is in order (1), the clip a record holds only while
   a pose is computed (10), destructors that do nothing (1), an event search asked only one way (4), spans of 2^31 ms (4), and
-  since when a changing speed counts where only its sign is asked (1). The other 739 are all told.
+  since when a changing speed counts where only its sign is asked (1). The other 739 are all told. Since the change of target is Rust (A5), 78 of them, in what a change of target ends and in how
+  two lexemes compare, are the change of target's check's; the playback's tells its 661 of 661 over 15,000 rows.
 - What closing it needed was rows the game makes and the check had not: the two or three blends every tree is built with; changes
   that one change of target begins together and that end together; groups whose lexemes come to their ends a millisecond apart and
   stay there; the clip's end inside an interval; trees of up to twenty lexemes (the most of the recorded ones) in the sort of the
