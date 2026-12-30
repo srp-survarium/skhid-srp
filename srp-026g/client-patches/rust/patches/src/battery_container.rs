@@ -24,3 +24,8 @@ pub fn on_use_begins(ctx: &mut Context<'_>) {
 pub fn on_use_goes_on(ctx: &mut Context<'_>) {
     battery_container::use_goes_on(ctx);
 }
+
+/// One of theirs is the last of its list.
+pub fn on_put(ctx: &mut Context<'_>) {
+    battery_container::put(ctx);
+}

@@ -47,3 +47,24 @@ replaces = true
 site = "artefact_base.shown"
 handler = "on_shown"
 replaces = true
+
+# the item's own store of its world, which each kind's own class has at the start of its set_game_world_core
+[[hook]]
+site = "artefact_base.joins_spring"
+handler = "on_join_spring"
+replaces = true
+
+[[hook]]
+site = "artefact_base.joins_lifebone"
+handler = "on_join_lifebone"
+replaces = true
+
+[[hook]]
+site = "artefact_base.joins_onyx"
+handler = "on_join_onyx"
+replaces = true
+
+[[hook]]
+site = "artefact_base.joins_rattle"
+handler = "on_join_rattle"
+replaces = true

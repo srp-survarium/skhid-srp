@@ -41,3 +41,23 @@ pub fn on_load(ctx: &mut Context<'_>) {
 pub fn on_shown(ctx: &mut Context<'_>) {
     artefact_base::shown(ctx);
 }
+
+/// A world takes one in: the Spring,
+pub fn on_join_spring(ctx: &mut Context<'_>) {
+    artefact_base::join_spring(ctx);
+}
+
+/// the Lifebone,
+pub fn on_join_lifebone(ctx: &mut Context<'_>) {
+    artefact_base::join_lifebone(ctx);
+}
+
+/// the Onyx,
+pub fn on_join_onyx(ctx: &mut Context<'_>) {
+    artefact_base::join_onyx(ctx);
+}
+
+/// the Rattle and the Sponge.
+pub fn on_join_rattle(ctx: &mut Context<'_>) {
+    artefact_base::join_rattle(ctx);
+}

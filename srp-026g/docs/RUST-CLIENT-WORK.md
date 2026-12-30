@@ -41,6 +41,29 @@ tick (`sync_log`), then every kept state's bytes compared where a hash differs.
   which are gone on this exe: they need the host begun (the manager's constructor) and a state kept by `world_state.save`.
 - The lamps and the fire are still bytes in a kept state; their rows exist in `match-state`.
 
+## The match's state: what the game's own classes wrote of it (#5145)
+
+2026-12-30, on #5148 (`integrate/theseus-match`). The owner's word that day: the match's state becomes Rust's own, apart
+from the native C++. Code of the client module outside the match's region wrote match state by itself, mostly a core
+function compiled into the middle of the client class's own. Each was read in the exe; PLAN-RUST-ENGINE.md has a line for
+each in its part's "how".
+
+- Written: ten hooks that stand in place of such a span, each a call of the Rust that owns the thing (patches 498, 502, 507,
+  515, 516, 519): a grenade's fuse stopped and spent (`game_core::grenade::Fuse`), a battery out of its container and into
+  its list, the client time rule's clock, an artefact's world (four kinds), and what a player who came with no gun holds.
+  What stayed native in those functions is what they show and sound.
+- Already Rust on #5148: the client player's death, and the client classes of what a gun does (reload, fire, hide, strike).
+- Left native, with why: a bullet's tracer number, who shows a player's effects, the constructors of the effects and of a
+  zone, the Onyx's destructor.
+- Compiled and linked: yes (`tools/port compile`, `tools/port gone`, `tools/port exe`). `cargo check` of `game-core`: no
+  warning.
+- Proven: nothing. No check, self-test or game was run, by the owner's word ("less testing, more coding"). The spans were
+  compared with the Rust by reading.
+- Played: no. Released: no.
+
+Open: `check_grenades`, `check_battery`, `check_batteries`, `check_match_rules`, `check_artefact_base`,
+`check_player_life` and `gone-code` on an exe of this branch.
+
 ## The match in #5148
 
 2026-12-30. Parts 2a to 2q of PLAN-RUST-ENGINE.md (the match's rules in Rust: patches 479 to 492, 495, 496, 498 and 501 to

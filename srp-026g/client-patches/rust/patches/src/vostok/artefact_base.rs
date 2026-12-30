@@ -315,6 +315,39 @@ pub fn press(ctx: &mut Context<'_>) {
 }
 
 /// An anomaly puts it in one of its containers.
+/// It is of a world from now on, where its own class puts what is drawn of it into the scene. Each kind has that of its own.
+///
+/// # Safety
+/// `artefact` and `world` are what a kind's set_game_world_core has at its store: a live artefact and the world it is told.
+unsafe fn join(artefact: Option<raw::Artefact>, world: Option<raw::CoreWorld>) {
+    // SAFETY: the caller's.
+    unsafe { artefact.expect("artefact: which").item().set_world(world) }
+}
+
+pub fn join_spring(ctx: &mut Context<'_>) {
+    use site::artefact_base_joins_spring as at;
+    // SAFETY: at the store of the Spring's set_game_world_core ECX is the artefact and EAX the world.
+    unsafe { join(at::artefact(ctx), at::world(ctx)) }
+}
+
+pub fn join_lifebone(ctx: &mut Context<'_>) {
+    use site::artefact_base_joins_lifebone as at;
+    // SAFETY: as `join_spring`, the Lifebone's.
+    unsafe { join(at::artefact(ctx), at::world(ctx)) }
+}
+
+pub fn join_onyx(ctx: &mut Context<'_>) {
+    use site::artefact_base_joins_onyx as at;
+    // SAFETY: as `join_spring`, the Onyx's.
+    unsafe { join(at::artefact(ctx), at::world(ctx)) }
+}
+
+pub fn join_rattle(ctx: &mut Context<'_>) {
+    use site::artefact_base_joins_rattle as at;
+    // SAFETY: as `join_spring`, the Rattle's, which the Sponge has too.
+    unsafe { join(at::artefact(ctx), at::world(ctx)) }
+}
+
 pub fn grow(ctx: &mut Context<'_>) {
     use site::artefact_base_grow as at;
     // SAFETY: at on_spawned's start EAX is an artefact and the container on the stack.

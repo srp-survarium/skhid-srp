@@ -10530,3 +10530,12 @@ va	name	location	role	basis
 0x00323e50	vostok::network_core::buffer_writer::append_named_values [descriptive]	EAX	the writer whose named values are copied (its list's head at +8)	observed
 0x00323e50	vostok::network_core::buffer_writer::append_named_values [descriptive]	entry ESP+4	the writer that gets them (count +0, head +8, tail +0Ch); the caller pops it	observed
 0x003219a0	survarium::bullet_manager::bullet_manager	at 0x321A45	the bullets it has room for, 0C0h (192), written to its +0A0h	observed
+0x0001dbb0	stlp_std::vector<void *,vostok::vectora_allocator<void *> >::_M_insert_overflow	ESI	the vector: begin, finish, its allocator, the limit of its room	observed
+0x0001dbb0	stlp_std::vector<void *,vostok::vectora_allocator<void *> >::_M_insert_overflow	entry ESP+4	the position the new elements go to	observed
+0x0001dbb0	stlp_std::vector<void *,vostok::vectora_allocator<void *> >::_M_insert_overflow	entry ESP+8	&the value each of them is	observed
+0x0001dbb0	stlp_std::vector<void *,vostok::vectora_allocator<void *> >::_M_insert_overflow	entry ESP+12	the count of them	observed
+0x0001dbb0	stlp_std::vector<void *,vostok::vectora_allocator<void *> >::_M_insert_overflow	entry ESP+16	bool (a byte): they are the last, nothing behind them is copied	observed
+0x00246c50	survarium::victory_item::show_in_container [descriptive]	entry ESP+4	the battery	observed
+0x00246c50	survarium::victory_item::show_in_container [descriptive]	entry ESP+8	the position, a float3 (put_item 0x295F9E: the container's +168h + 18h x how many it had)	observed
+0x00246c50	survarium::victory_item::show_in_container [descriptive]	entry ESP+12	the angles, a float3 (0Ch behind the position)	observed
+0x00260810	survarium::artefact_onyx_core::~artefact_onyx_core	EAX	the artefact (the deleting destructor 0x3127C5, and the client class's 0x25F5EB by a jump)	observed
