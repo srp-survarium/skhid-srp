@@ -3,6 +3,90 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-29 — Interface: one core under every screen
+
+Branch `feat/scaleform-rust-core-join`. **Not on main**, nothing played.
+The login with its controls, the shared tweens and layout, the HUD's frame,
+modes and first eleven parts, the lobby's wire and the models of the menu, the
+replay player and Rooms were written beside each other. They are one tree
+now, with one of everything. [What a screen has](notes/native-ui.md#the-screens-parts).
+
+### What was double, and what stayed
+
+* **Motion.** The login's own `Motion` and the ammunition's are gone: both
+  are `Tween`s in seconds from `Scene::tween_start`, as the movies'
+  `TweenLite` counted. The scroll bar's held track is a `HeldRepeat`, the
+  hit marker's hold and the warning's a `Deadline`, Research's alarm a
+  `Pulse`. The stamina's flash, the hit marks and the hit marker's fade are
+  clip runs (`Scene::play`).
+* **Time.** `ui::Moment` is the one moment. The modes had their own.
+* **Places and sizes.** `Scene::position` gives a `Point`. `widen` and
+  `heighten` are for art and texts, `scales`, `stretch`, `text_size` stand
+  once. The files `measure`, `playback`, `pose`, `extent`, `centre`,
+  `writing`, `labels`, `room` and `runs` went into `layout`, `timeline`,
+  `text` and `captions`. The login lays itself out by `Fit::Height` and an
+  `Anchor`; a control's label keeps its `Margins`, as `Held` does, and the
+  match bar's captions are that control's `Skin`.
+* **Labels of a timeline** are found without regard to capitals, as the
+  movies' scripts did. The login looked exactly.
+* **What the game tells** a screen, by a call, a value or while it answers,
+  goes through `Told::hear`. It reads the game's rows for every screen,
+  which was the lobby's alone.
+* **What a screen asks.** `Scene::ask(..).hear(..)`. The HUD does it now:
+  Freeze Tag's sound was a missing part. Sounds and cursors by the game's
+  numbers are `native/game.rs`'s, for the menu, the HUD and the lobby too.
+* **The comparison.** A call only the panels make is said once, by movie
+  (`dropped`), and passed over on their side alone: a screen that makes it
+  fails.
+
+The tests follow the owner's rule of the day: the HUD's scripts run at 1920
+x 1080 and resize inside, and of each movie without panels one frame is kept
+(`tests/finished.rs`) in place of the login's and the markers' long scripts.
+
+Two rows of the plan's Differences are gone with the ammunition's own
+tween: its place at exactly half of a motion, and the first motion a frame
+early. Its script now steps on the middle of every motion.
+
+### Still double
+
+* Readers of the game's values: `hud/read.rs`, `lobby_menu/wire.rs`, and
+  small ones in the markers', the menu's, the replay player's and the
+  login's parsers.
+* Texts by key: `native/words.rs` and `hud/frame/texts.rs`.
+* `ui_abi::ButtonSound` in the replay player's actions, the host's type.
+
+### Proof
+
+```
+Part:       the joined core, class free, on main: no
+Original:   the converted panels of the same branch, not the executable
+Levels:     against the panels: every script of the HUD's written parts
+            equal (frame, modes, maps, body, ammunition, crosshair, effects,
+            death view, match bar, and the smoke script of feed, prompt,
+            warning and readout), and four comparisons of the tweens and
+            anchors. The death view leaves the bar's box out: its script
+            tells a match in part, and the movie hangs the bar by the rest
+            the login's and the markers' long scripts ran a last time on
+            this tree and drew what they drew. The login's digest had moved
+            with the painter's fade at cut edges (91fbb3bf86): with that
+            commit alone taken out the old one, 0x58f7ae2a659ef651, returned
+            5 (picture against Scaleform), 6 (delay), 7 (owner): not done
+Not proven: anything in a game. The login against its panels: they are
+            deleted, so one frame and the unit tests are its guard
+```
+
+The fifth comparison of the tweens, the sign-in form's fade, went with the
+login's panels: the form uses that tween now.
+
+### Checks run
+
+* `tools/check rust-ui`: pass (key `0c77a5acfe76`). 524 unit tests, 45 tests on
+  the published movies, Clippy on all targets with warnings denied.
+* `tools/check rust-ui-panels`: pass (key `8f98f74074e4`).
+* `tools/check rust-ui-d3d11`: pass (key `757f40378b69`): the 32-bit DLL and the Wine
+  probe, with the login's screen for the first time.
+* Not run: `rust-ui-hooks`. No hook changed.
+
 ## 2026-12-29 — Interface: the login as the first screen with controls
 
 [The note's section](notes/native-ui.md#login). Branch
