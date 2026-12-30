@@ -93,6 +93,7 @@ impl Axis {
     }
 
     /// The component index of the axis.
+    #[inline]
     pub fn index(self) -> usize {
         match self {
             Axis::X => 0,
@@ -217,18 +218,21 @@ pub trait Support {
 }
 
 impl Support for CastShape {
+    #[inline]
     fn support(&self, dir: Vec3) -> Vec3 {
         support_cast_shape(self, dir)
     }
 }
 
 impl Support for Triangle {
+    #[inline]
     fn support(&self, dir: Vec3) -> Vec3 {
         support_triangle(self, dir)
     }
 }
 
 impl Support for WorldShape {
+    #[inline]
     fn support(&self, dir: Vec3) -> Vec3 {
         support_world_shape(self, dir)
     }
@@ -243,6 +247,7 @@ pub struct Transform {
 
 impl Transform {
     /// `btTransform::operator()(p)`, `basis * p + origin`, in the executable's grouping.
+    #[inline]
     pub(crate) fn apply(&self, p: Vec3) -> Vec3 {
         let m = &self.basis;
         let o = &self.origin;
@@ -268,6 +273,7 @@ pub enum Margins {
 
 impl Margins {
     /// (margin A, margin B) as the function uses them (0xD6EF4..0xD6F10).
+    #[inline]
     fn values(self) -> (f32, f32) {
         match self {
             Margins::Applied { a, b } => (a, b),
@@ -446,10 +452,12 @@ impl UsedVertices {
     const D: u8 = 8;
     const ALL: UsedVertices = UsedVertices(0xF);
 
+    #[inline]
     fn uses(self, bit: u8) -> bool {
         self.0 & bit != 0
     }
 
+    #[inline]
     fn with(self, bit: u8) -> UsedVertices {
         UsedVertices(self.0 | bit)
     }
@@ -477,6 +485,7 @@ impl SubSimplexClosest {
     };
 
     /// `reset` (inlined at 0xD129C): not degenerate, no coordinates, no vertex used; the point is kept.
+    #[inline]
     fn reset(&mut self) {
         self.degenerate = false;
         self.barycentric = [0.0; 4];
@@ -484,6 +493,7 @@ impl SubSimplexClosest {
     }
 
     /// `isValid`: every barycentric coordinate at least 0 (`comiss c, 0; jc` invalid: NaN is invalid).
+    #[inline]
     fn is_valid(&self) -> bool {
         self.barycentric.iter().all(|&c| c >= 0.0)
     }
@@ -568,6 +578,7 @@ impl SimplexSolver {
     }
 
     /// `fullSimplex`: four vertices.
+    #[inline]
     pub fn full_simplex(&self) -> bool {
         self.len == 4
     }
@@ -594,6 +605,7 @@ impl SimplexSolver {
 
     /// 0xD1200 `addVertex` (EAX the solver, EDX `&w`, EDI `&p`, ESI `&q`): `lastW = w`, the closest point
     /// stale, the vertex appended.
+    #[inline]
     pub fn add_vertex(&mut self, w: Vec3, p: Vec3, q: Vec3) {
         self.last_w = w;
         self.cached = Cached::Stale;
@@ -602,12 +614,14 @@ impl SimplexSolver {
     }
 
     /// 0xD10A0 `removeVertex` (EAX the solver, ESI the index): the last vertex moves into the slot.
+    #[inline]
     fn remove_vertex(&mut self, index: usize) {
         self.len -= 1;
         self.vertices[index] = self.vertices[self.len];
     }
 
     /// 0xD1120 `reduceVertices` (EAX the solver, EDI `&usedVertices`): drops the unused vertices, D first.
+    #[inline]
     fn reduce_vertices(&mut self, used: UsedVertices) {
         if self.len >= 4 && !used.uses(UsedVertices::D) {
             self.remove_vertex(3);
@@ -625,6 +639,7 @@ impl SimplexSolver {
 
     /// 0xD1C70 `inSimplex` (EDX the solver, ESI `&w`): whether `w` is within the equal-vertex threshold of a
     /// vertex, or is `lastW`.
+    #[inline]
     pub fn in_simplex(&self, w: Vec3) -> bool {
         let mut found = false;
         for v in &self.vertices[..self.len] {
@@ -642,12 +657,14 @@ impl SimplexSolver {
     }
 
     /// `closest(v)` as the GJK loop uses it: 0xD1280, then `m_cachedV` (+120h) read directly.
+    #[inline]
     fn closest(&mut self) -> (bool, Vec3) {
         let valid = self.update_closest_vector_and_points();
         (valid, self.cached_v)
     }
 
     /// `compute_points` (0xD1E80) as the GJK uses it: 0xD1280, then `m_cachedP2` (only point B is kept).
+    #[inline]
     fn compute_point_b(&mut self) -> Vec3 {
         self.update_closest_vector_and_points();
         self.cached_p2
@@ -674,6 +691,7 @@ impl SimplexSolver {
     }
 
     /// Case 1 (0xD12DF): the single vertex.
+    #[inline]
     fn closest_point(&mut self) -> bool {
         let v = self.vertices[0];
         self.cached_p1 = v.p;
@@ -685,6 +703,7 @@ impl SimplexSolver {
     }
 
     /// Case 2 (0xD13F3): the closest point of a segment.
+    #[inline]
     fn closest_on_segment(&mut self) -> bool {
         let from = self.vertices[0].w;
         let to = self.vertices[1].w;
@@ -771,16 +790,19 @@ impl SimplexSolver {
 }
 
 /// `a - b` per component.
+#[inline]
 fn sub(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 /// `a + t * (b - a)`: (b - a) * t + a per component.
+#[inline]
 fn lerp(a: Vec3, b: Vec3, t: f32) -> Vec3 {
     [(b[0] - a[0]) * t + a[0], (b[1] - a[1]) * t + a[1], (b[2] - a[2]) * t + a[2]]
 }
 
 /// `(a*w0 + b*w1) + c*w2` per component.
+#[inline]
 fn weighted3(a: Vec3, b: Vec3, c: Vec3, w0: f32, w1: f32, w2: f32) -> Vec3 {
     [
         (a[0] * w0 + b[0] * w1) + c[0] * w2,
@@ -790,6 +812,7 @@ fn weighted3(a: Vec3, b: Vec3, c: Vec3, w0: f32, w1: f32, w2: f32) -> Vec3 {
 }
 
 /// `((a*w0 + b*w1) + c*w2) + d*w3` per component.
+#[inline]
 fn weighted4(a: Vec3, b: Vec3, c: Vec3, d: Vec3, w: [f32; 4]) -> Vec3 {
     [
         ((a[0] * w[0] + b[0] * w[1]) + c[0] * w[2]) + d[0] * w[3],
@@ -886,6 +909,7 @@ enum PlaneSide {
 }
 
 /// 0xD25B0 `pointOutsideOfPlane` (stack argument `a`, ESI `b`, EDX `c`, ECX `d`, EDI `p`; EAX -1, 0 or 1).
+#[inline]
 fn point_outside_of_plane(p: Vec3, a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> PlaneSide {
     let ab = sub(b, a);
     let ac = sub(c, a);
@@ -1008,6 +1032,7 @@ impl CylinderAxes {
 /// 0x8D680 `btConvexShape::localGetSupportVertexWithoutMarginNonVirtual` (ECX the shape; stack: the out
 /// vector, the direction), for the cast shapes: the point of the shape without its margin farthest along
 /// `dir`.
+#[inline]
 pub fn support_cast_shape(shape: &CastShape, dir: Vec3) -> Vec3 {
     match *shape {
         // Case 0x8D6A8: zero.
@@ -1020,6 +1045,7 @@ pub fn support_cast_shape(shape: &CastShape, dir: Vec3) -> Vec3 {
 }
 
 /// Case 0x8D9BB (type 10): `btCapsuleShape::localGetSupportingVertexWithoutMargin`.
+#[inline]
 fn support_capsule(radius: f32, half_height: f32, scaling: Vec3, margin: f32, up: Axis, dir: Vec3) -> Vec3 {
     // ORDER (asm 0x8DA15..0x8DA33): (x*x + z*z) + y*y; the source's length2 is x, y, z.
     let len_sqr = (dir[0] * dir[0] + dir[2] * dir[2]) + dir[1] * dir[1];
@@ -1051,6 +1077,7 @@ fn support_capsule(radius: f32, half_height: f32, scaling: Vec3, margin: f32, up
 }
 
 /// Case 0x8D816 (type 13): Bullet's `CylinderLocalSupport{X,Y,Z}` on the half extents.
+#[inline]
 fn support_cylinder(half_extents: Vec3, up: Axis, v: Vec3) -> Vec3 {
     let axes = CylinderAxes::of(up);
     let (radius, half_height) = (half_extents[axes.radial_1], half_extents[axes.up]);
@@ -1074,6 +1101,7 @@ fn support_cylinder(half_extents: Vec3, up: Axis, v: Vec3) -> Vec3 {
 /// 0x8D680 `btConvexShape::localGetSupportVertexWithoutMarginNonVirtual` (ECX the shape; stack: the out
 /// vector, the direction), for the world shapes: the point of the shape without its margin farthest along
 /// `dir`.
+#[inline]
 pub fn support_world_shape(shape: &WorldShape, dir: Vec3) -> Vec3 {
     match *shape {
         WorldShape::Triangle(ref triangle) => support_triangle(triangle, dir),
@@ -1090,6 +1118,7 @@ pub fn support_world_shape(shape: &WorldShape, dir: Vec3) -> Vec3 {
 /// Case 0x8D6CA (type 0, `btBoxShape`): each half extent with the sign of the direction's component
 /// (`btFsels(dir, h, -h)`). `comiss dir, 0; jnc` keeps `+h` unless `dir < 0` or NaN; `-h` is a sign flip
 /// (`xorps` with the sign mask 0xA2D7C0). The components are done z, y, x, which nothing observes.
+#[inline]
 fn support_box(half_extents: Vec3, dir: Vec3) -> Vec3 {
     let pick = |d: f32, h: f32| if d >= 0.0 { h } else { -h };
     [pick(dir[0], half_extents[0]), pick(dir[1], half_extents[1]), pick(dir[2], half_extents[2])]
@@ -1097,6 +1126,7 @@ fn support_box(half_extents: Vec3, dir: Vec3) -> Vec3 {
 
 /// 0x8D680, case 0x8D72C (type 1, `btTriangleShape::localGetSupportingVertexWithoutMargin`): the corner with
 /// the largest dot product with `dir` (`dots.maxAxis()`).
+#[inline]
 pub fn support_triangle(triangle: &Triangle, dir: Vec3) -> Vec3 {
     let v = &triangle.0;
     // ORDER (asm 0x8D74F..0x8D7A7): each dot is (y + z) + x; the source's is x, y, z.

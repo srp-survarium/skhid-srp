@@ -43,7 +43,7 @@ use crate::pair_detector::{
 use crate::penetration::Convex;
 use crate::ray::{Basis, ConvexShape, inverse};
 use crate::sqrt;
-use crate::bounds::Bounds;
+use crate::bounds::{Bounds, axes};
 
 /// 0xA2DA0C: `SIMD_EPSILON` 2^-23.
 const SIMD_EPSILON: f32 = f32::from_bits(0x3400_0000);
@@ -511,7 +511,7 @@ pub fn sweep_in_mesh(from: &Transform, to: &Transform, shape: &ConvexShape, mesh
             ((i[2][0] * x + i[2][1] * y) + i[2][2] * z) + o[2],
         ],
         to: placed(&inv, to.origin),
-        around: box_of(shape, [0, 1, 2].map(|r| [0, 1, 2].map(|c| in_order(i[r], column(&to.basis, c))))),
+        around: box_of(shape, axes(|r| axes(|c| in_order(i[r], column(&to.basis, c))))),
     }
 }
 
@@ -521,7 +521,7 @@ pub fn sweep_in_compound(from: &Transform, to: &Transform, shape: &ConvexShape, 
     let inv = inverse(compound);
     let (start, end) = (placed(&inv, from.origin), placed(&inv, to.origin));
     // ORDER (asm 0xA25D4..0xA2605, 0xA26DE..0xA271E, 0xA275A..0xA2783): the first column's own first product last.
-    let turned = [0, 1, 2].map(|r| {
+    let turned = axes(|r| {
         let i = inv.basis[r];
         let b = column(&to.basis, 0);
         let first = (i[1] * b[1] + i[2] * b[2]) + i[0] * b[0];
@@ -529,11 +529,11 @@ pub fn sweep_in_compound(from: &Transform, to: &Transform, shape: &ConvexShape, 
     });
     let around = box_of(shape, turned);
     // 0xA2858..0xA2915: the start, but for the end where it is past it.
-    let least = [0, 1, 2].map(|k| if start[k] > end[k] { end[k] } else { start[k] });
-    let most = [0, 1, 2].map(|k| if end[k] > start[k] { end[k] } else { start[k] });
+    let least = axes(|k| if start[k] > end[k] { end[k] } else { start[k] });
+    let most = axes(|k| if end[k] > start[k] { end[k] } else { start[k] });
     Bounds {
-        min: [0, 1, 2].map(|k| around.min[k] + least[k]),
-        max: [0, 1, 2].map(|k| around.max[k] + most[k]),
+        min: axes(|k| around.min[k] + least[k]),
+        max: axes(|k| around.max[k] + most[k]),
     }
 }
 
@@ -548,14 +548,17 @@ pub fn box_about_the_way<A: Turning>(cast: &Cast<A>, outline: &ConvexShape) -> B
 }
 
 /// A point placed, in the source's order.
+#[inline]
 fn placed(at: &Transform, p: Vec3) -> Vec3 {
-    [0, 1, 2].map(|r| in_order(at.basis[r], p) + at.origin[r])
+    axes(|r| in_order(at.basis[r], p) + at.origin[r])
 }
 
+#[inline]
 fn in_order(a: Vec3, b: Vec3) -> f32 {
     (a[0] * b[0] + a[1] * b[1]) + a[2] * b[2]
 }
 
+#[inline]
 fn column(m: &Basis, c: usize) -> Vec3 {
     [m[0][c], m[1][c], m[2][c]]
 }

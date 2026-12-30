@@ -79,6 +79,7 @@ impl Motion {
     }
 
     /// Whether the body turns.
+    #[inline]
     pub fn turns(&self) -> bool {
         self.angular != [0.0; 3]
     }
