@@ -563,18 +563,11 @@ impl<'t> Starting for Writing<'t> {
         }
     }
 
-    /// 0x3A2110
+    /// 0x3A2110, which takes a pinned clip along too: no record has one between two questions for a pose.
     fn move_on_from(&mut self, lexeme: Node<'t>, from: Node<'t>) {
         const MOVEMENT: usize = 0x50;
-        let (to, from) = (lexeme.state(), from.state());
-        // SAFETY: two records, one of the new tree and one of an old one. The new one has just begun and holds no clip.
-        unsafe {
-            to.bytes().copy_from_nonoverlapping(from.bytes(), MOVEMENT);
-            if let Some(clip) = from.pinned().resource() {
-                AtomicU32::from_ptr(clip.references()).fetch_add(1, Ordering::AcqRel);
-                raw::engine_pin_resource(Some(to.pinned()), Some(clip));
-            }
-        }
+        // SAFETY: two records, one of the new tree and one of an old one.
+        unsafe { lexeme.state().bytes().copy_from_nonoverlapping(from.state().bytes(), MOVEMENT) };
     }
 }
 
