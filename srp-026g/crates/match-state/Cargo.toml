@@ -14,6 +14,10 @@ engine-math = { path = "../engine-math" }
 # writers beside them.
 srp-validate = { workspace = true }
 world-frame = { workspace = true }
+# Client patch 78's carry and patch 206's second sights: a player's state holds each as its own
+# crate's type, written by that crate's writer.
+artefact-carry = { path = "../artefact-carry" }
+second-sight = { path = "../second-sight" }
 
 [dev-dependencies]
 # The corpus test reads recordings and builds each match's context as the server does.
