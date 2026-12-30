@@ -20,6 +20,12 @@ impl Character {
     pub fn goal(self) -> u32 {
         self.next_level.map_or(self.experience, NonZeroU32::get)
     }
+
+    /// How full the ring around the level is.
+    pub fn percent(self) -> u32 {
+        let share = u64::from(self.experience) * 100;
+        share.checked_div(self.goal().into()).unwrap_or(0) as u32
+    }
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -76,11 +82,13 @@ mod tests {
         };
         assert_eq!(character.level, Level(99));
         assert_eq!(character.next_level, NonZeroU32::new(2000));
+        assert_eq!(character.percent(), 75);
         let last = with(&info, "experience_next_level", Some(0u32.into()));
         let Ok(Message::Character(character)) = parse(&last) else {
             panic!()
         };
         assert_eq!((character.next_level, character.goal()), (None, 1500));
+        assert_eq!(character.percent(), 100);
         needs_every_member(&info, parse);
     }
 

@@ -6,7 +6,8 @@ use super::super::friends::message::Message as FriendsMessage;
 use super::super::friends::state::Event as ToFriends;
 use super::super::player_info::action::Action as Kits;
 use super::super::players::message::Place;
-use super::super::rooms::event::{Event, Loadouts, Lobby};
+use super::super::rooms::barred::{Loadouts, tests::loadouts};
+use super::super::rooms::event::{Event, Lobby};
 use super::super::rooms::terms::TeamSize;
 use super::super::squad::state::tests::squad;
 use super::super::wire::tests::object;
@@ -543,12 +544,12 @@ fn a_room_is_offered_to_who_may_play_in_a_friends_menu_alone() {
     };
     let ally = Who::Friend(friend("Ally", 5, Presence::Offline));
     assert_eq!(grown(&ally, Loadouts::Ready), 1);
-    for loadouts in [
+    for barred in [
         Loadouts::Unknown,
-        Loadouts::Maintenance,
-        Loadouts::Unfit { others: vec![] },
+        loadouts(32, 12, &[1]),
+        loadouts(8, -1, &[]),
     ] {
-        assert_eq!(grown(&ally, loadouts), 0);
+        assert_eq!(grown(&ally, barred), 0);
     }
     // A friend in no room.
     let muted = Who::Friend(friend("Muted", 6, Presence::Match));

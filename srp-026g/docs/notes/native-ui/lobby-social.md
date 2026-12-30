@@ -697,7 +697,8 @@ loading screen with a free-for-all's own icon, and the search panel with its
 "match found" text for a match outside rooms (the shooting range).
 
 Dead: the check boxes under PvP and clan, training, PvE; the panel's clock,
-range and columns, which only a waiting clan team sees; `label_status`, every
+range and columns, which only a waiting clan team would see (none can wait:
+`lobby-frame.md`, 3); `label_status`, every
 `*_mm_player*`, `setPlace`, `leave_queue`.
 
 ### Message boxes
@@ -791,6 +792,7 @@ picture (SO1):
 | `terms.rs` | Caps on a grade (`ids::Grade`), modes, versions, weathers, a room's kind, phase, seats and their counts |
 | `list.rs`, `own.rs`, `members.rs`, `pool.rs` | The rooms listed and the friends', the player's own with its vote, the members, the maps |
 | `refusal.rs` | The server's codes and how long one is said |
+| `barred.rs` | `Loadouts::of(list)`, what the presets rows say of going into a room, and `Reason`, a line of the grey buttons' tip |
 | `form.rs` | The create window: `Form` (the settings against the pool), `Change`, and the `NewRoom` it makes or what is `Missing` of it |
 | `event.rs` | `Event` (`Answer`, `Lobby`, `Input`, `Clock`) and `Action`, what the window wants done: a `Call` of the game, or something of the lobby around it |
 | `state.rs`, `state/player.rs` | `Rooms::apply(event, now) -> Vec<Action>` |
@@ -811,8 +813,12 @@ How the picture's packages plug in:
   is the lobby's `Action::Rooms` as it is.
 - `Action::Menu(Who)` of a right click goes into `player_menu::Who::Listed` as it
   is. Its `kits` is the action of `player_info` that asks for that player's.
-- The loadouts' part makes `Loadouts` of the presets rows, the squad's part
-  `Squad`. Until the first is told every button is grey.
+- `Loadouts::of` makes `Loadouts` of the presets rows, the squad's part `Squad`.
+  Until the first is told every button is grey. With no list for 10 s the movie
+  took the kits as ready (`REASONS_FALLBACK_MS`): the loadouts' part, which asks
+  for the list, has to tell `Loadouts::Ready` then.
+- `Rooms::reasons()` are the lines of the tip of every button that is
+  `Light::Blocked`: Play, Join and New room.
 - A control maps to one `Input`. A press on what the window draws itself gives
   `Action::Click`; the game's own buttons and the typed digits make their own
   sounds. The drop-down of versions keeps for itself whether it is open.
@@ -976,8 +982,8 @@ Each package ends with its script equal to the panels in its region.
 | SO15 | A player's information | SO7, the paper doll and skill tree of the kit and character lanes | 600 | 400 |
 | SO16 | Clan: founding. State done. Open: the window, its list and inputs | SO12, stepper, list | 900 | 600 |
 | SO17 | Clan: members and settings. State done, the team's too. Open: the window, its lists and inputs | SO12, text area, check box, tab bar | 700 | 700 |
-| SO18 | Loading screen and search panel | scene pictures | 570 | 350 |
-| SO19 | Match settings; the clan team if it is kept | SO7, SO8, SO12, radio | 950 | 700 |
+| SO18 | Loading screen and search panel. The panel's state done (`F-P2`) | scene pictures | 570 | 350 |
+| SO19 | Match settings, their state done (`F-P2`); the clan team if it is kept | SO7, SO8, SO12, radio | 950 | 700 |
 
 How to compare, and what can go wrong:
 

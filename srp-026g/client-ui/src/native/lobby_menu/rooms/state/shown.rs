@@ -1,5 +1,6 @@
 //! What the picture shows, read from the state.
-use super::super::event::{Loadouts, Squad};
+use super::super::barred::{Loadouts, Reason};
+use super::super::event::Squad;
 use super::super::form::{Digits, Form, Missing};
 use super::super::list::{self, Listing};
 use super::super::members::Members;
@@ -44,7 +45,7 @@ pub(crate) enum PlayWord {
 pub(crate) enum Light {
     Lit,
     Grey,
-    /// Grey, and its tip says what is wrong with the loadout or the hour.
+    /// Grey, and its tip says why: `Rooms::reasons`.
     Blocked,
 }
 
@@ -201,7 +202,7 @@ impl Rooms {
     /// The game's search panel is not shown to a member, whom the server
     /// sends to its room's match, nor right after a press.
     pub fn hides_search(&self, now: Duration) -> bool {
-        self.room().is_some() || self.requests.asking_play(now) || self.requests.schedule.fast(now)
+        self.room().is_some() || self.asks_play(now) || self.requests.schedule.fast(now)
     }
 
     /// Whether the results of the match just played take a drop card.
@@ -213,21 +214,25 @@ impl Rooms {
         self.squad != Squad::Soldier && self.loadouts == Loadouts::Ready
     }
 
-    /// A kit that cannot play is warned of in the room.
     pub fn may_make(&self) -> bool {
-        self.squad != Squad::Soldier
-            && matches!(self.loadouts, Loadouts::Ready | Loadouts::Unfit { .. })
+        self.squad != Squad::Soldier && self.loadouts.may_make()
     }
 
-    /// Whether a room of this cap may be asked for: the server offers a
-    /// loadout that can play instead of one that cannot.
+    /// Whether a room of this cap may be asked for.
     pub fn may_enter(&self, cap: Cap) -> bool {
-        match &self.loadouts {
-            _ if self.squad == Squad::Soldier => false,
-            Loadouts::Ready => true,
-            Loadouts::Unfit { others } => others.iter().any(|&grade| cap.lets_in(grade)),
-            Loadouts::Unknown | Loadouts::Maintenance => false,
-        }
+        self.squad != Squad::Soldier && self.loadouts.may_enter(cap)
+    }
+
+    /// The tip of a button that is `Light::Blocked`, a line each. None before
+    /// the loadouts are told.
+    pub fn reasons(&self) -> Vec<Reason> {
+        let soldier = (self.squad == Squad::Soldier).then_some(Reason::NotSquadLeader);
+        soldier.into_iter().chain(self.loadouts.reasons()).collect()
+    }
+
+    /// Play was pressed, whatever it said, and its answer is not here yet.
+    pub fn asks_play(&self, now: Duration) -> bool {
+        self.requests.asking_play(now)
     }
 
     pub(super) fn queues_for(&self, key: Key) -> bool {
@@ -254,7 +259,7 @@ impl Rooms {
     }
 
     pub fn play(&self, now: Duration) -> (PlayWord, Light) {
-        let asking = self.requests.asking_play(now);
+        let asking = self.asks_play(now);
         let lit = |on| {
             if on && !asking {
                 Light::Lit

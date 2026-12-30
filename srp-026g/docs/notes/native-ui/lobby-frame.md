@@ -79,15 +79,15 @@ document and two bindings that makes 150.
 | `set_games_online` | uint | stock 0x225EC4 | count in the bar |
 | `set_warning_text` | text: String, time: String | stock 0x225FCC | the maintenance notice; an empty text hides it |
 | `set_admin_text` | label: String, text: String | stock 0x228E18 | the admin notice; an empty label hides it |
-| `show_video_tutorial_link` | Boolean | stock 0x21E7BF; false at each entry of a lobby state | the link under the player panel (a replay to download) |
+| `show_video_tutorial_link` | Boolean | stock 0x21E7BF; false at each entry of a lobby state, then what the last `9E` said | the link under the player panel. Our server sends every `9E` with false, so nobody sees it |
 | `set_disk_query` | uint | stock 0x220ACB | a number beside a disk icon; hidden at 0 |
 | `set_active_faction` | faction: uint, name: String | stock 0x225E14 | emblem and name of the player's faction |
 | `set_quest_active_faction` | faction: uint, 0 for none | stock 0x225D2F, after the four `setup_player_progress` | the missions window's faction, whose tab it lights again |
 | `set_change_name_cost` | uint | stock 0x22501E | the price in the change-name dialog |
 | `handle_nickname_validation` | ok: Boolean, name: String, message: String | stock 0x228F9B | the answer in the open change-name dialog |
 | `allow_match_making_settings` | Boolean | stock 0x220760 | greys the settings under Play |
-| `set_play_button_state` | uint 0 play, 1 leave, 2 ready, 3 not ready | stock 0x21FA45 | Play's label |
-| `set_play_button_enabled` | Boolean | stock 0x21FB0C | Play lit or grey; rooms may keep it their Leave (social) |
+| `set_play_button_state` | uint 0 play, 1 leave, 2 ready, 3 not ready | stock 0x21FA45, from 0x21FD40 at each change | Play's label. 1 while a search is on; 2 to a squad's soldier, whose Play says "In squad" instead; 2 and 3 to a soldier of the clan's team |
+| `set_play_button_enabled` | Boolean | stock 0x21FB0C, right after the state | Play lit or grey; rooms may keep it their Leave (social). Off in a match, once one is found, and 30 minutes before a maintenance |
 | `show_match_making` | Boolean | stock 0x220700 | the search panel; false unlocks the tabs and shows the dialog layer again |
 | `set_mm_current_time` | seconds: uint | stock 0x2254BB | restarts the search clock |
 | `set_mm_search_properties` | list of {level, value} | stock 0x225644 | the three columns of the search panel |
@@ -481,9 +481,36 @@ notification lists at the bottom right.
   `League028Legendary`, `LobbyMenu_TopPanelIcons`. The Rooms tab's icon and
   the clock are drawn in code.
 - Play and the Rooms tab are driven by the rooms window every frame
-  (`showRoomsPlay` 900, `followClanTab`, `paintRoomsTab`). The screen should
-  take them as state: what Play is (the game's, Leave room, Leave queue, In
-  squad), whether it can be pressed, and why not.
+  (`showRoomsPlay` 900, `followClanTab`, `paintRoomsTab`). In the screen they
+  are read from the state.
+- State, `lobby_menu/top_bar/` (`F-P1`): `TopBar::apply(Event, Around) ->
+  Vec<Action>`. `Around` lends it the rooms, the search and the clock; what
+  those know it does not keep.
+  - `play(around)` is what Play says, whether it can be pressed, and why not:
+    `LeaveRoom`, `LeaveQueue`, `InSquad`, `Go` with the game's word, or `Grey`
+    with `Why`. The reasons, a line each of the tip, are the rooms'
+    (`Rooms::reasons`), for Join, New room and Player vs Bots too.
+  - `chosen(rooms)` and `allows(tab, search)` are the tabs. The bar keeps which
+    of the six windows is open, and nobody else does: a window's cross and key,
+    the emblem and Esc are its `Input`s, and its `Action::Open` and `Close` say
+    what to show. Whether the rooms are open they know themselves. A tab is
+    locked by its subsystem, the Rooms tab by the clan's; a found match locks
+    Character, Inventory and Shop and closes the one that is open.
+  - The Rooms tab's word and yellow are `Rooms::tab` and `is_marked`.
+  - `notices()` are all that hold, from the top: offline, the replay's link,
+    maintenance, the administrators' line.
+  - The player's name, level, ring and faction are in `Account` and `Factions`;
+    the bar has only the faction's name, which has a word for none.
+  - Told by parts without a state yet: `Event::NewGoods`, the shop's count, and
+    `Event::Unanswered`, the clock beside the silver. The count is of the goods
+    that a rank gained since the sign-in unlocked (`GangShop.setPlayerProgress`:
+    a seller's first standing counts none, each call that comes a frame or more
+    after the last begins from none) less those whose whole tile was on the
+    screen in the shop (`InventoryItem.updateGlow`). The silver shown is the
+    kits' part's: the server's with the unanswered buys and sales.
+  - The Lobby and Face buttons open the windows of `F-P12`: they are no event
+    here.
+- Nobody sees the replay's link (above). Its notice and calls are in the state.
 - Dead: the gold box and its button, `panel_message` and its announcement,
   `panel_ping_block`'s value, `setProfileCost`, `setupProfiles`,
   `selectProfile`, the daily strip's button, `notesTutorial`. The shop tab's
@@ -507,7 +534,29 @@ notification lists at the bottom right.
   form (social).
 - Art: `SrvTopMatchSelection`, `ColumnSearchProgress`.
 - The panel is not shown to a room's member: rooms decide (`hidesSearch`).
-  Whether any player still sees the columns was not established.
+- Players see one thing in it: "match found", on the way to the shooting range.
+  Nobody sees the clock and the columns, nor the text that the squad is not
+  ready. The server tells a wait only to a clan's team that waits for another
+  (`play.rs`, `queue_status`). A team waits after `49 21`, which the game sends
+  after `83 30`, the answer to `30`; and `30` has one sender (0x26FDD0, called
+  at 0x28C3E4), in `play_button_clicked`, which the movie never calls.
+- State, `lobby_menu/matchmaking/` (`F-P2`): `Matchmaking::apply(Event, Around)
+  -> Vec<Action>`; `Around` lends it the rooms, the squad, the account and the
+  clock.
+  - The search is none, a `Wait`, a blocked squad's text or a found match's.
+    `panel(around)` is what the middle of the bar shows, if anything;
+    `is_found()` and `is_on()` hold for a room's member too.
+  - `Action::Found` is for the shell: the message that is up closes unanswered,
+    a drag ends, a hidden interface shows, and the bar gets
+    `Event::MatchFound`.
+  - `held(row, around)` is why a row of the settings is grey, `None` for one that
+    can be pressed. PvE, training and the two boxes under the chosen row are
+    grey in the art and stay so.
+  - Player vs Bots is `Action::Rooms(Input::NewWithBots)`. PvP and the clan match
+    turn each other: `OpenTeam` and `CloseTeam` are for the window of the clan's
+    team, which tells back `Event::TeamLeft`.
+  - Whether the settings are open is here; what closes a transient window
+    (`transient-windows.md`) sends `Input::Dismiss`.
 - Dead: `leaveQuenue`, `averageTime`, `setPlace`; the ranked, tournament,
   charge, team, PvE and training boxes do nothing when pressed.
 
@@ -936,12 +985,14 @@ What one typed control has to do, from what the parts rely on:
   one yet.
 - Shared by the parts (package `F-D1`): the items, the account and the
   factions, "15. Shared data".
-- The states of parts without a picture: the notifications (part 6), the
-  missions (part 8, `missions/state.rs`), and those of the two other notes.
+- The states of parts without a picture: the top bar with the windows' tabs
+  (part 2), the search with the match settings (part 3), the notifications
+  (part 6), the missions (part 8, `missions/state.rs`), and those of the two
+  other notes.
 
-Nothing more typed exists for the frame itself: windows, Esc, the dialog queue,
-results, the ranking pages, the top bar's Play. `kit`, `settings`,
-`video`, `performance`, `languages` and `choice` are other movies'.
+Nothing typed exists for the rest of the frame: Esc, the dialog queue,
+results, the ranking pages. `kit`, `settings`, `video`, `performance`,
+`languages` and `choice` are other movies'.
 
 ## Tests that exist
 
@@ -993,8 +1044,8 @@ panels and mounted only when all three sides are in: a movie has one program.
 | `F-S1` | done: the closed set of messages for the whole movie, parsed; the router of `ranking_set_data`; calls out as a typed enum; queries | | | |
 | `F-S2` | shell: scale, layers, windows, Esc stack, transient windows, keys, hidden interface, sync, scene fade | 1,500 | 1,200 | `F-S1`, `F-C1`, `F-C3` |
 | `F-D1` | done: shared data: item dictionary, bonus names, icon sheets, the account, the factions | | | `F-S1` |
-| `F-P1` | top bar with notices | 2,850 | 1,400 | `F-S2`, `F-C5`, `F-C7`, `F-D1` |
-| `F-P2` | match settings and search panel | 1,200 | 600 | `F-P1` |
+| `F-P1` | top bar with notices. State done, 2 above. Open: the picture | 2,850 | 1,400 | `F-S2`, `F-C5`, `F-C7`, `F-D1` |
+| `F-P2` | match settings and search panel. State done, 3 above. Open: the picture, of the panel the text alone | 1,200 | 600 | `F-P1` |
 | `F-P3` | bottom bar | 850 | 450 | `F-S2`, `F-C5` |
 | `F-P4` | dialogs: the queue, `apply`, OK, the game's yes/no, rename, change name, daily bonus | 1,750 | 1,200 | `F-S2`, `F-C3`, `F-C5`, `F-C6` |
 | `F-P5` | dialogs: buy, sell, move a stack; invitation, reputation, level | 1,100 | 1,000 | `F-P4`, `F-C8`, `F-D1` |
@@ -1031,12 +1082,43 @@ How to compare each, and what can go wrong:
   same at 1280 x 720, where icons are smoothed; every entry of the live
   dictionary read by `Entry::read` (its categories, icons and values were
   looked through once, on 2026-12-29, not by a test).
-- `F-P1`: region 0, 0, 1920, 150, then to 330 for the notices. Calls of the
-  second table with short and long names, level 99, 100 and 105, each Play
-  state. Risk: Play and the Rooms tab change every frame from another part; the
-  exit and settings buttons live in another layer while the lobby is active.
-- `F-P2`: the region under Play and the bar's middle. Risk: a clan match can be
-  chosen only with a clan and no squad, and unchoosing asks first.
+- `F-P1`: state done, by unit tests alone, on the game's calls and the server's
+  rows with the rooms, the squad and the search beside it. Owed: the comparison,
+  once the bar is drawn, as `tests/lobby_top_bar.rs`, region 0, 0, 1920, 150,
+  then to 330 for the notices:
+  - The eight `set_sybsystem_enabled` false, then true; `set_account_name` short
+    and long, with a clan's tag; `fill_char_info` at level 99, 100 and 105 and at
+    the last one; `set_account_money`; `set_active_faction` 0 and 3 with
+    `setup_level_data`, `shop_list.fillSellers` and `setup_player_progress`;
+    `set_players_online`, `set_games_online`, `set_disk_query` 0 and 4.
+  - Play with each `set_play_button_state`, on and off; before the loadouts'
+    list, with the blocks 0, 8, 32 and all, its tip; as soldier and as leader; a
+    press and its 6 s; `S1;N` with a queue and `S1;R`, a press on each Leave.
+  - Each tab pressed, pressed again, and from one to the next; the emblem; the
+    four window keys and R; a room entered with the shop open; the Rooms tab in a
+    vote, in a match, in a queue and with members, its window hidden.
+  - `show_match_making(true)`, `set_mm_sync_state` with the shop open, and
+    `show_match_making(false)`.
+  - The notices one by one and all four, `show_video_tutorial_link(true)` for the
+    link; its cross. Exit, the knowledge base and the link, with No and Yes.
+  - Not in it: the two rows of the Differences.
+  Risk: the exit and settings buttons live in another layer while the lobby is
+  active.
+- `F-P2`: state done, by unit tests alone, in the order of 0x21D750 and
+  0x2252D0. Owed: the comparison, once it is drawn, as
+  `tests/lobby_match_settings.rs`, the region under Play and the bar's middle:
+  - `show_match_making(true)`, `set_mm_sync_state("..")` in no room and in one,
+    `show_match_making(false)`. The clock and the columns only if they are drawn.
+  - The arrow, twice; a press outside; Esc; each row's tip.
+  - `set_clan_window_state` 0, 1, 3 and 4, with a squad and without. The clan
+    match pressed, PvP pressed, No, PvP again, Yes; `show_clan_match_window`; a
+    squad joined while it is chosen.
+  - Player vs Bots lit, with a kit that cannot play, before a maintenance and
+    with a list of maps none of which is the bots';
+    `allow_match_making_settings(false)`.
+  - Not in it: the row of the Differences.
+  Risk: the window of the clan's team opens and closes with the choice, and is
+  drawn by its own package.
 - `F-P3`: the lowest 50 units, whole width. Tabs added until arrows appear,
   removed, switched by `next_tab`. Risk: the room's tab stands right after the general
   one whatever its id.

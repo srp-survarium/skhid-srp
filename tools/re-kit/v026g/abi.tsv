@@ -3975,3 +3975,12 @@ va	name	source	ret_cleanup	result
 0x0023c100	survarium::game_world_ui::add_effect	manual	12	none; root.add_effect(UInt effect, UInt priority)
 0x0023c1f0	survarium::game_world_ui::update_effect	manual	12	none; root.update_effect(UInt effect, Number value)
 0x0023c2e0	survarium::game_world_ui::remove_effect	manual	0	none; root.remove_effect(UInt effect)
+0x0021fd40	survarium::lobby_menu::update_play_button_state	manual	4	none; both the word and the light of Play, each time
+0x0021fa10	survarium::lobby_menu::set_play_button_state [descriptive]	manual	4	none; root.set_play_button_state(UInt)
+0x0021fa80	survarium::lobby_menu::set_play_button_enabled [descriptive]	manual	4	none; root.set_play_button_enabled(Boolean), through lobby_menu_logic::call
+0x00220730	survarium::lobby_menu::allow_match_making_settings [descriptive]	manual	0	none; root.allow_match_making_settings(Boolean)
+0x0022a080	survarium::lobby_menu::set_subsystem_active [descriptive]	manual	12	none; root.set_sybsystem_active(String, Boolean)
+0x0022a140	survarium::lobby_menu::set_subsystem_enabled [descriptive]	manual	12	none; root.set_sybsystem_enabled(String, Boolean)
+0x0022a200	survarium::lobby_menu::lock_subsystems [descriptive]	manual	0	none; all eight, false
+0x0022a270	survarium::lobby_menu::unlock_subsystems [descriptive]	manual	0	none; all eight, true
+0x0022a2e0	survarium::lobby_menu::close_subsystems [descriptive]	manual	0	none; all eight, set_sybsystem_active false

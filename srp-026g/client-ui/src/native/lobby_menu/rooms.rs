@@ -12,6 +12,7 @@
 //! panels while they last.
 
 pub(super) mod action;
+pub(super) mod barred;
 pub(super) mod event;
 mod fields;
 mod form;
