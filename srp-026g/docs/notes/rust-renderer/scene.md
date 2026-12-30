@@ -48,8 +48,8 @@ some meaning still to be read in the exe. L: a part of its own.
 | Lamps | client object `light` (0x291720, 0x34F940, 0x1BD7F0) | nobody | all | S |
 | Breakable lamps | our key `srp_lamps`: intact and broken visuals, loose pieces, by index; lights, ambient lights, particles and probes by place | `game-files` `lamps.rs`; `ao-bake` (which visuals change); the patch in the game, whose code defines the table | the pieces' motion, from outside | done |
 | Battery stations | `temporary_render_visuals`, and lights, particles, sounds, wires and moving things with `is_temporary`; a `victory_item_spawn_points` entry names those that are its own | `game-files` `stations.rs` | `temporary_collision_objects`, not the renderer's | done |
-| Probes | client object `environment_probe` (0x28F3B0); cube `<texture>.dds` and `<texture>_diffuse.dds` | nobody. resource-porter `dds_cube.rs` reads the cube's file | all | S |
-| Ambient lights | client object `ambient_light` (0x2907A0, 0x181EB0) | nobody | all | S |
+| Probes | client object `environment_probe` (0x28F3B0); cube `<texture>.dds` and `<texture>_diffuse.dds` | `game-files` `probes.rs`, `texture.rs` | nothing | done |
+| Ambient lights | client object `ambient_light` (0x2907A0, 0x181EB0) | `game-files` `ambient_lights.rs` | nothing | done |
 | Ambient volumes | the pass exists (0x182220, note 5.2). No project of the 66 surveyed has an object of that kind | - | nothing to read | - |
 | Wires | client object `wire_set` (0x293E90) | nobody | all | S |
 | Materials | `material_instances/<name>.material`, 6,735 files, all parsed in the count | `scene.rs:303` `material_of`, `:228` `paint_of` (about ten keys) | the other keys: 178 of `g_stage_default` alone | M (the `materials` note) |
@@ -284,6 +284,11 @@ Bytes for Vector / London 0.32, the two largest. Built, in `renderer/scene`:
 | Normal, tangent, binormal, UV (card) | 3 x `unorm8x4`, `float16x2` | 16 | same | 29.7 M / 42.2 M | G-buffer, forward; shadows of cut-out surfaces for the UV |
 | Colour (card) | `unorm8x4` | 4 | 389 K / 122 K | 1.5 M / 0.5 M | blended materials |
 | Indices (card) | `u16` | 2 | 3.94 M / 8.19 M | 7.5 M / 15.6 M | all |
+| `ambient.row` (card) | `AmbientRow`: what holds for all of the map | 160 | 1 | 160 | ambient pass |
+| `ambient.probes` (card) | `ProbeRow`: axes, reach, cube, by whose formulas | 128 | 73 / 166 | 9 K / 21 K | ambient pass, forward |
+| `ambient.ambient_lights` (card) | `AmbientLightRow`: axes, reach, colour, what it does | 128 | 63 / 221 | 8 K / 28 K | ambient pass, forward |
+| `ambient.cells` (card) | where a cell's list begins and how many of each kind it has, 8 bytes; a light's row, 4 | | 30 K and 66 K / 136 K and 168 K | 495 K / 1.7 M | all light |
+| `ambient.cubes` | the files, and their places in the two arrays | - | 71 / 157 | cold | loading |
 
 Not built yet. The builder counts what a project has of them, by kind, in a list beside the map:
 
@@ -292,13 +297,11 @@ Not built yet. The builder counts what a project has of them, by kind, in a list
 | `meshes.texel_density` | `f32`, today 0x1C83B0 at load | 4 | 1,333 / 1,989 | 5 K / 8 K | choice of mips |
 | `textures.place` | archive, offset, size: the host's, as `scene` knows no archive | 16 | 508 / 640 | 8 K / 10 K | streaming only |
 | `lights` (card) | place, direction, colour, range, cone, shadow | 64 to 96 | 16 / 38 | 4 K at most | lamps, their shadows |
-| `probes` (card) | box or ball, inverse matrix, cube, falloff | 96 | 73 / 166 | 7 K / 16 K | ambient pass, forward |
-| `ambient` (card) | shape, matrix, colour | 80 | 64 / 221 | 5 K / 18 K | ambient pass |
 | `decals` (card) | inverse box matrix, material, priority | 64 | 2 / 270 | 17 K at most | decal pass |
 | `tufts` (card) | place 12, normal 4, turn and scale 4, model and layer 4 | 24 | 7,379 / 24,421 | 173 K / 572 K; Radar St. 2.1 M | grass |
 | `tuft_patches` | box and tuft range of a 16 m patch (0x160470) | 32 | by map | | grass culling |
 
-The sizes of lamp, probe, ambient and decal rows are of their fields as the exe reads them, padded to 16; the `lights` note
+The sizes of lamp and decal rows are of their fields as the exe reads them, padded to 16; the `lights` note
 sets the final ones.
 
 - **Hot for the processor** is `boxes` and `models`: 26 bytes a still, 57 KB on Vector, several stills a step with `std::simd`.

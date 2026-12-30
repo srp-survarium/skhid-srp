@@ -640,6 +640,57 @@ the released ones for the maps with 0.11e's sky and for London, Rudnya and the s
 | Around the next pixel | sharpened: 7,449 |
 | The player's gamma on a colour with its toe | gamma: 6,127 |
 
+### 6.6 What it says, for step 5
+
+The same program and rules, with the rows of real maps: the four by day, then 210 more projects whose probes or ambient lights differ. Each light is asked alone at places in it, at its edge and just past it, on four surfaces each; then all of a map together. For that the shipped
+programs draw every light of the map in the game's order and are blended as its passes are, and ours finds them by its cells. A cube gives both sides the same smooth colours by direction, mip and number, so a wrong axis, mip or cube is another colour.
+
+| Compared | Four maps | 210 others | Beyond | Limit | Worst, share of it |
+|---|---:|---:|---:|---|---:|
+| A cell names each light that reaches a place, against a search over all | 524,288 | 860,160 | 0 | none missing | |
+| A probe's share | 87,112 | 422,832 | 0 | 1.1e-5, and what the place changes | 0.11 |
+| A probe's diffuse light; its mirrored light | 258,996; 261,240 | 1,260,336; 1,268,412 | 0 | 0.1 % or 1e-6, and the same | 0.02 |
+| An ambient light's share | 71,248 | 422,228 | 0 | as a probe's | 0.06 |
+| An ambient light's colour | 213,744 | 1,266,684 | 0 | 0.1 % or 1e-6 | 0.0002 |
+| All of a map together: diffuse; mirrored | 100,704 each | 568,368 each | 0 | the sum of what each may be off, blended | 0.03 |
+| What the surface sends to the eye | 201,408 | 1,113,072 | 0 | 0.1 %, and that sum | 0.02 |
+
+- **What the place changes:** the shipped programs find a place from the depth, by matrices of 24 bits. The bound is five roundings of the place and of the light's middle, and four of the normal. Ours is asked at both ends of each, and what that changes is added. It is known before any result.
+- **The numbers that the game gives its programs** are worked out here from the project's file, a second time and apart from `scene`. They are held to 54 shares that the exe's own code gave for 8 lights of a map, turned boxes among them: 0 beyond, the worst 0.03 of 1e-4.
+- **Kinds that no map has.** No probe of 0.69d is a ball or has its gradient. So the proof also runs Rudnya with its 62 probes in tiers made one of each kind, on both sides: 0 beyond.
+- **What it found in ours:** a wide ball probe with a narrow side was lit in all the map past its fade. The game lights its rim and nothing past the radius (frame.md 10.4). Mended.
+- **What it found in itself:** the reference turned boxes the wrong way round, so 9 of the exe's 54 shares were beyond and thousands of the lights in turned boxes. `scene` had them right.
+- **Not compared:** what a cube's texels give (the card's filter), the game's flat-faced balls, its sums in 8 bits, the mip of `_diffuse` by neighbours, all rows of the plan; and the occlusion, which is 1 on both sides (0.11e's programs get the 0.4 that theirs has in the open).
+
+| Planted fault | Numbers beyond, where it shows most; 0 without the fault |
+|---|---|
+| The probes of a cell in the opposite order | all, mirrored: 10,752 |
+| The ambient lights of a cell in the opposite order | all, diffuse: 203 |
+| One cell of fifty without its last light | the search: 306 |
+| The edge of a probe's box outside it | a probe's mirrored light: 6,186; the search: 5,224 |
+| A cube's smaller mips where its largest is looked for | a probe's mirrored light: 33,898 |
+| As many mips as the file has | the same: 29,352 |
+| A mip too far | the same: 24,164 |
+| The next cube | a probe's diffuse light: 36,654 |
+| Two axes of a probe's box swapped | all, mirrored: 5,392 |
+| Two axes of an ambient light's box swapped | all, diffuse: 571 |
+| Light from behind in front | a probe's diffuse light: 32,663 |
+| Rays that leave a room without its walls | a probe's mirrored light: 3,826 |
+| A surface's own way in a box that is no cube | all, diffuse: 42 |
+| Every ambient light on what is mirrored too | all, mirrored: 323 |
+| What is added turned with the rest | all, diffuse: 1,550 |
+| Probes that only mirror give diffuse light | all, diffuse: 204 |
+| Lights that an event took away | all, diffuse: 1,505 |
+| No change with the height | all, diffuse: 2,220 |
+| A surface's albedo as the file has it | to the eye: 30,122 |
+| Roughness where the Fresnel is | to the eye: 26,120 |
+| The probes of a tier one over another | to the eye: 90 |
+| 0.69d's gradient upside down | all, mirrored: 889 |
+| 0.11e's sky over its probes | all, diffuse: 624 |
+
+**Where the players' programs come from:** the archives of the released patches, by name and key, as for 6.5. For this step 48 more: `environment_probe_lighting.ps` 8, `environment_probe_tier_falloff_*.ps` 6, `ambient_light.ps` 24, `apply_ssao_and_hba.ps` 2, `composition.ps`, and one each of
+`apply_ambient_lights.ps`, `environment_probe_box_v011w.ps`, `environment_probe_sphere_v011w.ps`, `skylight_v011w.ps`, `skylight.vs`, `composition_v011w.ps`, `composition_v044a.ps`.
+
 ## 7. Order
 
 The order of frame.md 10. What each step needs from here:
@@ -652,7 +703,8 @@ The order of frame.md 10. What each step needs from here:
 | 2c | tint, rim, scrolling, detail colour, OLTA, parallax, `RARE` | the last sets | few |
 | 3 | `decal` | `decal_base`, 5 programs | London 45, Radar Station 35 |
 | 4 | `finish`, `sky`, `fog` | tone curve and grading, sky, scattering | - |
-| 5, 6, 7 | `lib/light`, `ambient`, `direct` | probes, ambient lights; `sun_shadow`; lamps: 6 point and 6 spot programs, box, plane, capsule | - |
+| 5 (**done**) | `ambient`, `lib/ambient`, `lib/cells` | probes, ambient lights, the last sum | - |
+| 6, 7 | `lib/light`, `direct` | `sun_shadow`; lamps: 6 point and 6 spot programs, box, plane, capsule | - |
 | 9 | `see_through`: unlit, lit, water | `forward_base` 12 on London; `forward_lighting`; `forward_water` | |
 | 12 | `surface`: skinned, grass, wind | `vertex_base` 3 to 6, 11, `WIND_MOTION` | weapons, outfits |
 | 14 | `see_through`: sprites, trails; `distort`, `rain` | `offscreen_particle_lighting`, 48 | - |

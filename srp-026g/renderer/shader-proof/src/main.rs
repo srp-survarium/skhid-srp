@@ -2,16 +2,18 @@
 //! Holds the renderer's WGSL to the programs that the game shipped (shaders.md, 6).
 //!
 //! `VK_DRIVER_FILES=<lavapipe's lvp_icd.*.json> cargo run --release -p shader-proof -- <folder of the shipped programs>
-//! <those of the released packs> <game folder>`
+//! <those of the released packs> <game folder> [<folder of files in the place of the archives'>]`
 //!
 //! Ours runs as a compute program on the processor, the shipped one in the interpreter `programs`, both with the same
 //! numbers and the same answers from their textures. The materials are the game folder's; vertices and texels are made
 //! up. The sky, the fog and the last picture are held to the programs that players have, with the changes that our packs
-//! made to them, by the weathers of all projects of the game folder. Ends with 1 where a number is beyond its limit by no listed cause or by more than that
+//! made to them, by the weathers of all projects of the game folder; so is the light of their probes and ambient lights.
+//! Ends with 1 where a number is beyond its limit by no listed cause or by more than that
 //! allows, and where a fault that was planted is not found.
 
 #![forbid(unsafe_code)]
 
+mod ambient;
 mod card;
 mod decals;
 mod finish;
@@ -22,23 +24,27 @@ mod listed;
 mod neutral;
 mod pixels;
 mod random;
+mod rooms;
 mod shipped;
 mod sky;
 mod vertices;
 mod weathers;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use scene::Part;
 use scene::material::{key, undrawn};
 
+use ambient::Many;
 use card::Card;
 use game::{Paint, Solid};
 use harness::Change;
 use limits::{PLACE, Tallies};
 use pixels::{AwayNormals, Found, FromExact, Inputs, Ours, Set};
+use rooms::{Room, Rooms};
 use shipped::{DECALS, DEPTH, EMISSION, Library, MATERIALS, VERTICES, Vertices, switches};
 use vertices::{NORMALS_AS_SHIPPED, Scales};
 use weathers::Weather;
@@ -98,6 +104,7 @@ fn main() -> Result<ExitCode> {
         folder("folder of the released packs' programs")?,
         folder("game folder")?,
     );
+    let over = folders.next();
     let card = Card::open()?;
     let families = [MATERIALS, EMISSION, DEPTH, VERTICES, DECALS];
     let library = Library::open(programs.as_ref(), &families)?;
@@ -105,7 +112,7 @@ fn main() -> Result<ExitCode> {
     let sets = sets(&library, &solids)?;
     let released = Library::open(
         released.as_ref(),
-        &[&sky::PROGRAMS[..], &finish::PROGRAMS].concat(),
+        &[&sky::PROGRAMS[..], &finish::PROGRAMS, &ambient::PROGRAMS].concat(),
     )?;
     let (weathers, unread) = weathers::weathers(game.as_ref())?;
     println!(
@@ -123,6 +130,8 @@ fn main() -> Result<ExitCode> {
     fine &= prove_last(&card, &released, &weathers)?;
     fine &= find_planted(&card, &library, &sets, &paints)?;
     fine &= find_planted_in_weather(&card, &released, &weathers)?;
+    let over = over.as_ref().map(Path::new);
+    fine &= prove_ambient(&card, &released, &mut Rooms::open(game.as_ref(), over)?)?;
     println!(
         "\n{}",
         if fine {
@@ -323,6 +332,117 @@ fn prove_last(card: &Card, library: &Library, weathers: &[Weather]) -> Result<bo
     Ok(tallies.beyond() == 0)
 }
 
+/// The four maps that every step is proven on, by day.
+const FOUR: [&str; 4] = [
+    "projects/level_07/day_4/client_project",
+    "projects/v032a_level_09/day_4/client_project",
+    "projects/level_03/day_4/client_project",
+    "projects/v069d_level_01/day_4/client_project",
+];
+/// One with 0.11e's look, whose probes leave some of its sky.
+const OF_011E: &str = "projects/v011w_level_03_evn/evening_4/client_project";
+
+fn prove_ambient(card: &Card, library: &Library, rooms: &mut Rooms) -> Result<bool> {
+    let mut tallies = Tallies::default();
+    ambient::prove_constants(library, &mut tallies)?;
+    println!("\nwhat the shipped programs are given for a light\n{tallies}");
+    let mut fine = tallies.beyond() == 0;
+    let four = FOUR.map(|name| rooms.room(name));
+    let four: Vec<Room> = four.into_iter().collect::<Result<_>>()?;
+    for room in &four {
+        let mut found = ambient::Found::default();
+        let many = Many {
+            of_each: 8,
+            searched: 1 << 17,
+        };
+        ambient::prove(
+            card,
+            library,
+            std::slice::from_ref(room),
+            many,
+            &[],
+            &mut found,
+        )?;
+        let what = format!(
+            "{}, {} probes and {} ambient lights",
+            room.project,
+            room.probes.len(),
+            room.ambient_lights.len()
+        );
+        fine &= found.tell(&what);
+    }
+
+    // The other weathers and maps, each light at one place.
+    let mut found = ambient::Found::default();
+    let (mut different, mut unread) = (0, Vec::new());
+    let mut seen: Vec<scene::ambient::Ambient> =
+        four.iter().map(|room| room.ours.clone()).collect();
+    for name in rooms.names() {
+        let room = match rooms.room(&name) {
+            Ok(room) => room,
+            Err(error) => {
+                unread.push(format!("{error:#}"));
+                continue;
+            }
+        };
+        if seen.contains(&room.ours) {
+            continue;
+        }
+        different += 1;
+        let many = Many {
+            of_each: 1,
+            searched: 1 << 12,
+        };
+        ambient::prove(
+            card,
+            library,
+            std::slice::from_ref(&room),
+            many,
+            &[],
+            &mut found,
+        )?;
+        seen.push(room.ours);
+    }
+    fine &= found.tell(&format!(
+        "{different} other projects with a light of their own"
+    ));
+    println!("  projects that are not built: {}", unread.len());
+    for unread in &unread {
+        println!("    {unread}");
+    }
+
+    let of_packs = [
+        rooms.room(FOUR[3])?.with_all_kinds_of_tiers(),
+        rooms.room(OF_011E)?,
+    ];
+    let mut found = ambient::Found::default();
+    let many = Many {
+        of_each: 8,
+        searched: 1 << 12,
+    };
+    ambient::prove(card, library, &of_packs[..1], many, &[], &mut found)?;
+    fine &= found.tell(&format!(
+        "{}, with each probe of a tier made one of all kinds that 0.69d has",
+        of_packs[0].project
+    ));
+
+    let few = Many {
+        of_each: 1,
+        searched: 1 << 13,
+    };
+    let beyond = |rooms: &[Room], faults: &[ambient::Fault]| {
+        let mut found = ambient::Found::default();
+        ambient::prove(card, library, rooms, few, faults, &mut found)?;
+        let tallies = found.tallies.0.into_iter();
+        Ok(tallies.map(|(kind, tally)| (kind, tally.beyond)).collect())
+    };
+    fine &= plant(&ambient::PLANTED, &|faults| beyond(&four, faults))?;
+    fine &= plant(&ambient::PLANTED_OF_PACKS, &|faults| {
+        beyond(&of_packs, faults)
+    })?;
+    Ok(fine)
+}
+
 /// As [`find_planted`], in the sky, the fog and the last picture.
 fn find_planted_in_weather(card: &Card, library: &Library, weathers: &[Weather]) -> Result<bool> {
     let counted = |tallies: Tallies| -> BTreeMap<&'static str, u64> {
@@ -385,9 +505,9 @@ fn find_planted(
     Ok(plant(&decals::PLANTED, &of_decals)? && fine)
 }
 
-type Beyond<'a> = &'a dyn Fn(&[Change]) -> Result<BTreeMap<&'static str, u64>>;
+type Beyond<'a, Fault> = &'a dyn Fn(&[Fault]) -> Result<BTreeMap<&'static str, u64>>;
 
-fn plant(faults: &[(&str, Change)], beyond: Beyond<'_>) -> Result<bool> {
+fn plant<Fault: Copy>(faults: &[(&str, Fault)], beyond: Beyond<'_, Fault>) -> Result<bool> {
     let sound = beyond(&[])?;
     let mut fine = true;
     for (what, change) in faults {
@@ -425,19 +545,28 @@ mod tests {
 
     use crate::harness::Change;
 
-    use super::{PLANTED, decals, finish, pixels, sky, vertices};
+    use super::{PLANTED, ambient, decals, finish, pixels, sky, vertices};
 
     /// The proof itself needs the shipped programs. What it does to our sources has to fit them all the same.
     #[test]
     fn naga_reads_our_programs_as_the_proof_runs_them() {
         type Source = fn(&[Change]) -> anyhow::Result<String>;
-        let all: [(Source, &[(&str, Change)]); 6] = [
+        let in_rows = ("nothing in the source", ("ambient", "ambient"));
+        let of_ambient = (ambient::PLANTED.iter())
+            .chain(&ambient::PLANTED_OF_PACKS)
+            .map(|(what, fault)| match fault {
+                ambient::Fault::InSource(change) => (*what, *change),
+                ambient::Fault::InRows(_) => in_rows,
+            });
+        let of_ambient: Vec<_> = of_ambient.collect();
+        let all: [(Source, &[(&str, Change)]); 7] = [
             (pixels::source, &PLANTED),
             (vertices::source, &PLANTED),
             (decals::source, &decals::PLANTED),
             (sky::source, &sky::PLANTED),
             (finish::curve_source, &finish::PLANTED_CURVE),
             (finish::way_source, &finish::PLANTED_WAY),
+            (ambient::source, &of_ambient),
         ];
         for (source, planted) in all {
             for &(_, change) in planted {

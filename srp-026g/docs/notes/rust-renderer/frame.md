@@ -132,7 +132,7 @@ Defaults, which every core device has (WebGPU 3.6.2; bytes a format counts: 26.1
 | Sampled textures a stage | 16 | the tightest one: 3.3 |
 | Bytes of colour targets a sample | 32 (wgpu checks it since 28.0.0) | RGBA8 counts 8, RG8 counts 2, R32 and RG16F 4, RGBA16F 8 |
 | Colour targets | 8 | |
-| Storage buffers a stage | 8 | lamps, probes and ambient lights go into uniform buffers of 64 KiB; 288 ambient lights of 80 bytes are 23 KB |
+| Storage buffers a stage | 8 | `Ambient` has five: the rows of probes and of ambient lights, which of them are lit, the cells, their lists. The bake's tables are the other three. What `Direct` adds are the lamps' rows |
 | Bind groups | 4 | frame, pass, material, draw |
 | Texture layers | 256 | **raised:** a cube takes 6 layers, London has 157 cubes: 942. We ask for 1,024 |
 | Copy of a depth texture | whole subresource only (11.2.3) | today's way of scrolling the sun's cache needs another form. Tiles are used instead (4.3) |
@@ -350,16 +350,20 @@ tiles fixed in the world. A tile is 1024² texels, 16-bit depth, one layer of on
 
 ### 4.5 Which lights a point has
 
-Cells of the world hold the list of lamps, probes and ambient lights that touch them. The list is made at loading. The side is 4 m, or 8 where 4 would make more than a million cells.
+Cells of the world hold the list of lamps, probes and ambient lights that touch them. The list is made at loading. The side is always 4 m, and there are a million cells at most. Built for probes and ambient lights (`scene::cells`); lamps join as a third part of the same lists in step 7:
 
-| | Vector | London 0.32 | Radar St. | Rudnya 0.69 |
+| By day | Vector | London 0.32 | Radar St. | Rudnya 0.69 |
 |---|---:|---:|---:|---:|
-| Side | 4 m | 4 m | 4 m | 8 m |
-| Cells / entries | 28 k / 34 k | 652 k / 76 k | 476 k / 65 k | 212 k / 17 k |
-| Lights in a cell: median, p99, most | 2, 11, 17 | 1, 9, 23 | 2, 8, 13 | 1, 11, 35 |
+| Probes and ambient lights | 73, 63 | 166, 221 | 36, 100 | 70, 288 |
+| Cells / entries | 30 k / 66 k | 136 k / 168 k | 57 k / 134 k | 86 k / 160 k |
+| Most in a cell: probes, ambient lights | 11, 9 | 11, 13 | 7, 9 | 9, 19 |
+| In the list of all places past the cells | 4, 5 | 1, 0 | 1, 1 | 1, 0 |
 
+- **The widest lights do not decide where the cells end.** Most maps have a probe or two that light all of it, mountains included. Around those a million cells would be 8 or 16 m wide (125 and 18 of 227 projects), and the rooms' lists longer for it. So cells are laid around the
+  narrowest lights first, as many as fit. A light is in the list of each cell that it touches, and past the cells there is one list more.
+- Bounds, checked at loading: 255 of a kind in a cell. The fullest of 227 projects has 12 probes, and 22 ambient lights.
 - No list of the frame, none by screen tile. A glass pane, a spark and a wall at one place find the same lights, wherever the eye is.
-- Lists keep one order: probes from the largest to the smallest, as today's pass draws them (RN 5.3), ambient lights as the pass sorts them (RN 5.4).
+- Lists keep one order: the last one drawn first, so probes from the smallest to the largest. The game draws them the other way round, each over the last (RN 5.3); from the top a pixel can stop where nothing below is seen. Ambient lights as the pass sorts them (RN 5.4).
 - Lights that come and go (the particle library's, cut.md 8.2) and the shapes that people cast shade with are written into the cells they touch each frame. A person reaches 2 m
   (BA), so at most 8 cells of 4 m. This replaces the tiles of 64 x 64 pixels.
 
@@ -624,7 +628,7 @@ After each step the viewer shows more, and each is held to a stage of proof.md 1
 - **No far plane.** Depth is 0.5 x 0.05 / z metres, 0 is nothing.
 - **On the card:** four buffers of geometry (white stands for the colours an author gave none), the still models' places, one uniform buffer with a row for each material, a texture for each file with all its mips, a bind group for each material. All
   pipelines are made in `Renderer::prepare`; the counts are in the table. What a picture tells the card goes through three mapped buffers in turn, each with room for the whole map. `resize` makes the targets and their bind groups again and nothing else.
-- **Limits:** the device is asked for WebGPU's defaults and BC textures, whatever the card has. A map over one is refused by name in `prepare`. Neither `primitive-index` nor 1,024 layers are asked for yet.
+- **Limits:** the device is asked for WebGPU's defaults and BC textures, whatever the card has. A map over one is refused by name in `prepare`. `primitive-index` is not asked for yet; 1,024 layers are, since step 5.
 - **What is not there is loud.** Nothing drawn is magenta. Magenta stripes lie over each surface whose material has a part that no program draws, but for `Wind`: such a surface is whole and stands still. What has no place in the picture (glass,
   lamps, particles) is counted by name at the start.
 
@@ -642,7 +646,7 @@ The window (a free camera, one key a view) compiles and has not been opened, and
 ### 10.2 Steps 3 and 4 as built
 
 The viewer shows the game's picture (`--show game`, key G) beside each target. The passes are now `Thin`, `Materials`, `Decals`, `Sky`, `Finish`, `Show`, `Lacking`, `Present`.
-**There is no light yet.** What does not shine by itself is black, and has the fog's colour over it.
+**There was no light then.** What did not shine by itself was black, and had the fog's colour over it.
 
 **Decals** (`decal.wgsl`, one draw for each, a box seen from inside)
 
@@ -720,6 +724,43 @@ Counted, not built. "Read" is what a picture of 1440 lines and 65 degrees reads 
 | By need, from the place | At the best the row "near one place", as a turn or a door must not wait: at the fullest places 87 to 338 MiB less than all. A queue, uploads during play, and WebGPU has no texture whose mips come and go, so each change makes a texture and its bind groups again. Mips come in late, and a map does not start whole |
 
 **Advice:** all mips, and the bound on a texture's side as the player's setting for small cards, never chosen silently. By need only if a card that must be supported holds neither.
+
+### 10.4 Step 5 as built
+
+`Ambient` stands between `Decals` and `Sky`: one triangle, whose light is added in `Light` to what shines by itself, and fog goes over both. `--show ambient` (key `[`) has the diffuse light from all sides on white, without albedo, mirrored part or fog. **Sun and lamps are not there yet,**
+so the open is dim by day, and what only a lamp lights is dark.
+
+**The light at a place** (`lib/ambient.wgsl`). First black, or the sky's own light on 0.11e's maps. Then the probes, the widest first, each over the last by its share, and 0.69d's in two tiers, by the sum of their shares. Then the ambient lights: up to a strength of 1 they
+turn the light, over 1 they add. At last the change with the height. Only the direction of the mirrored part knows the eye.
+
+- **Four looks from one source:** 0.26g's; 0.11e's weathers (27 projects: other formulas for probes, a light of the sky, no ambient light); the two maps with 0.69d's tiers, whose ambient lights have their numbers packed into one float; London, whose probes in rooms mirror by the
+  box's walls. `scene` reads which is which once, and the card gets kinds in each row and no mark of a map.
+- **The box's soft edge lies inside it,** and what lies past a box is lit by the next wider one. On Vector's roof and beside the laboratory's cupboards such an end is seen as a line across one surface. That is the data, drawn as it is.
+- **A wide ball with a narrow side is lit in its rim alone.** The fade begins at `radius - side - 0.05` and ends at 0.98 of the radius (0x180EEF, 0x180F11). With a radius over 50 times the side the end comes before the beginning, and the shipped program gives 0 inside and rises to 1 in the last
+  2 %. This is so for the widest probe of Rudnya (1,003.5 m, side 0.5) and of `v069d_shooting_range` (664.9 m, 0.5), both of our packs. Ours does the same. What those two were to light, all that lies past the boxes, is black: on Rudnya the far hills and the tower. A side over 0.02 of
+  the radius in the content would light them. By the program this holds in the old game too; it has not been looked at there.
+- **Past every probe there is no light,** as in the game: the far mountains of Vector and Radar Station have the fog's colour alone.
+- **Cubes** lie in two arrays, sharp ones with the map's largest side, a smaller one in the lower mips. London's 157 are 942 layers. With them the card holds 18 to 36 MiB more than after step 4: 940 MiB on Vector, 1,317 in London, 835 and 952.
+- **Bindings:** 8 textures of 16 and 5 storage buffers of 8. The bake brings 6 and 3.
+- **The bake enters at one place,** `share_at` in `ambient.wgsl`: how much of the light gets to a pixel, for the diffuse and for the mirrored part. It returns `NOTHING_AROUND` now, 1 and 1.
+- **Sums of 0.11e's maps:** their last program takes sun and light from all sides apart and encodes each before it adds. Step 6 has to keep the two apart there.
+
+**On a graphics card** (RTX 3060 Ti, driver 620.85.02, 2026-12-25): the nine places of step 4 at 2560x1440 without a window, each as the game's picture and as light on white. No error, the same memory as on lavapipe. Against its pictures, in steps of 255:
+
+| | Light on white: equal or 1 step | Over 8 | The game's picture: equal or 1 step | Over 8 | Its blocks of 16 x 16 pixels: median, p99 |
+|---|---|---|---|---|---|
+| Rooms: Vector, Radar Station, London | 99.0 to 99.9 % | 0.001 to 0.05 % | 70.7 to 97.3 % | 0.02 to 0.4 % | 0.1, 0.4 to 0.7 |
+| The place in Rudnya, half open | 86.9 % | 1.4 % | 65.4 % | 2.5 % | 0.3, 3.7 |
+| Outdoors, five places | 76.4 to 95.6 % | 0.4 to 5.0 % | 55.1 to 83.9 % | 0.6 to 9.2 % | 0.2 to 0.5, 1.6 to 5.3 |
+
+- The light itself is the same to a step in rooms. The game's picture differs in more pixels than in step 4, when all of it was black: now albedo and roughness are seen, through each maker's own filter. The differences go both ways: in blocks of 16 x 16 pixels little is left of them, and 76 to 93 % of the pixels over
+  8 steps have the other picture's colour in a pixel beside them. That it is the filter is likely and has not been isolated.
+- The most is on Radar Station's trees, where leaves are cut out by their texture.
+- Where a pixel and its neighbours are alike (looked at on white, in the two of Rudnya and the two outdoors of Radar Station), 96.7 to 98.7 % are equal or a step apart and at most 0.02 % over 8. So what differs there are leaves, edges and bumps, not the light.
+- No frame has been timed, and the window has not been opened.
+
+**Proven:** shaders.md 6.6. **Not there:** shade, so corners and the undersides of things are lighter than in the game; ground of `Terrain`; the light from all sides on glass (step 9). `lobby_scene/camp_069` is refused since this step: one of its cubes lacks its last byte, for which the game
+takes the last texel's.
 
 ## 11. For the plan
 

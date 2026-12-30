@@ -85,7 +85,7 @@ impl Card {
             buffers.push(self.device.create_buffer_init(&BufferInitDescriptor {
                 label: None,
                 contents: &bytes,
-                usage: wgpu::BufferUsages::STORAGE,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::UNIFORM,
             }));
         }
         buffers.push(out);
