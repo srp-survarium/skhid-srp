@@ -179,10 +179,12 @@ impl Stuck {
     }
 
     /// [held fail-fast] The walk steps every search of this body keeps off at `time`, one way: its own ([`Self::held_walk`],
-    /// [`Self::shut_walk_on_give_up`]) and the match's dead walks ([`Self::share_dead_walks`]). None when none is: the search as it was.
+    /// [`Self::shut_walk_on_give_up`]) and the match's dead walks ([`Self::share_dead_walks`]). With them the drops that caught it
+    /// ([`Self::caught_on_drop`]). None when none is: the search as it was.
     pub(crate) fn shut_walks(&self, time: u32) -> Option<std::sync::Arc<mapdata::regions::ShutWalks>> {
         let own = self.walk_shuts.iter().filter(|s| s.until > time).map(|s| (s.from, s.to));
-        let all: Vec<_> = own.chain(self.dead_walks.iter().map(|&(a, b, _)| (a, b))).collect();
+        let drops = self.shut_drops.iter().filter(|&&(_, until)| until > time).map(|&(drop, _)| drop);
+        let all: Vec<_> = own.chain(self.dead_walks.iter().map(|&(a, b, _)| (a, b))).chain(drops).collect();
         (!all.is_empty()).then(|| std::sync::Arc::new(mapdata::regions::ShutWalks::shut_walks_of(all)))
     }
 
@@ -197,8 +199,8 @@ impl Stuck {
         (!give_up.is_empty()).then(|| std::sync::Arc::new(mapdata::regions::ShutWalks::shut_walks_of(give_up)))
     }
 
-    /// Whether any active walk shut at `time` is reopenable in a last-resort `unshut` search (`HeldFast`, [held link] `Failed`, or
-    /// team `dead_walks` not superseded by an active `GiveUp` shut).
+    /// Whether any active walk shut at `time` is reopenable in a last-resort `unshut` search (`HeldFast`, [held link] `Failed`,
+    /// team `dead_walks` not superseded by an active `GiveUp` shut, or a drop that caught it).
     pub(crate) fn has_reopenable_walks(&self, time: u32) -> bool {
         let is_give_up = |a: mapdata::NodeId, b: mapdata::NodeId| {
             self.walk_shuts
@@ -209,6 +211,7 @@ impl Stuck {
             .iter()
             .any(|s| s.until > time && matches!(s.kind, WalkShutKind::HeldFast | WalkShutKind::Failed))
             || self.dead_walks.iter().any(|&(a, b, _)| !is_give_up(a, b))
+            || self.shut_drops.iter().any(|&(_, until)| until > time)
     }
 
     /// How a give-up at `time` at `feet` says that what is before the body holds it ([`Self::shut_walk_on_give_up`]), if it does: its keys held

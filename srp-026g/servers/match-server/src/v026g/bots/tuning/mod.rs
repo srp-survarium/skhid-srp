@@ -34,6 +34,8 @@ use serde::Serialize;
 use super::curve::Consideration;
 use super::kin::Kinematics;
 use super::motor::Feel;
+use super::objective::GapFull;
+use super::objective::ModeRules;
 use super::plays;
 use super::plays::PlayKind;
 use super::plays::Rank;
@@ -79,6 +81,8 @@ pub struct Tuning {
     pub(super) take: TakeTuning,
     /// A297: team tactics in Team Deathmatch (`tdm.rs`).
     pub(super) tdm: TdmTuning,
+    /// Artifact Hunt's score and jobs (`hunt.rs`).
+    pub(super) hunt: HuntTuning,
 }
 
 /// The bots' tier (`survarium::v026g::loadouts::BotTier`, from the
@@ -94,6 +98,7 @@ mod friendly_fire;
 mod grid;
 mod hazard;
 mod heal;
+mod hunt;
 mod kit;
 mod legacy;
 mod limits;
@@ -146,6 +151,9 @@ pub use grid::fastest_level_warning;
 pub(super) use hazard::HazardTuning;
 pub(super) use heal::HealTuning;
 pub(super) use heal::NeedWeights;
+use hunt::HuntTuning;
+pub(super) use hunt::Jobs;
+pub(super) use hunt::JobsTable;
 use kit::KitTuning;
 pub(super) use limits::Metres;
 pub(super) use limits::Positive;
@@ -216,6 +224,7 @@ pub(super) use traps::ReactTuning;
 pub(super) use traps::SensedNear;
 pub(super) use traps::TrapTuning;
 pub(super) use unstick::DeadLinksTuning;
+pub(super) use unstick::DropShut;
 #[cfg(test)]
 pub(super) use unstick::SUICIDE_AFTER_OWNER_MS;
 pub(super) use unstick::UnstickTuning;
@@ -319,6 +328,7 @@ impl Tuning {
         self.feel.check()?;
         self.grid.check()?;
         self.heal.check()?;
+        self.hunt.check()?;
         self.personalities.check()?;
         self.plays.check()?;
         self.sense.check()?;
@@ -375,6 +385,14 @@ impl Tuning {
     /// Always `None`: `Edge::ClientWalksOff` is removed and the kept controller handles edges.
     pub fn needs_open_sides(&self) -> Option<f32> {
         None
+    }
+
+    /// How far behind is fully behind in a match of `rules`, in the modes whose tuning says it.
+    pub(super) fn gap_full(&self, rules: ModeRules) -> GapFull {
+        GapFull {
+            tickets: self.tdm.gap_full_tickets.map(Positive::get),
+            rounds: rules.rounds_to_win().map(|to_win| self.hunt.gap_full_share.get() * f32::from(to_win)),
+        }
     }
 
     /// The hash of the tuning as it runs (its JSON), for the traces.

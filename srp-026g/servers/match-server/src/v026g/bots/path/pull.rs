@@ -26,8 +26,8 @@ const FLOOR_SAMPLE_M: f32 = 0.1;
 
 /// A grid path pulled straight: only the real corners left (module
 /// documentation).
-/// [marked walk] The routes found that take a marked walk ([`WalkGrid::walk_marked`], priced as a link no press makes, so taken
-/// only where no other way goes), for the server's log ([`take_marked_walk_routes`]).
+/// [marked walk] The routes found that take a marked walk ([`WalkGrid::walk_marked`], priced so that a route takes one only where every
+/// other way is far dearer), for the server's log ([`take_marked_walk_routes`]).
 static MARKED_WALK_ROUTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// [A334] The pulled legs kept straight since the last call though the poll's walk budget left them unwalked
@@ -45,7 +45,7 @@ pub(crate) fn take_marked_walk_routes() -> u64 {
 }
 
 /// [marked walk] Counts (and logs at debug) a route found that takes a marked walk: a link the client's walk tick does not
-/// walk, which the search took because no other way goes.
+/// walk, which the search took because it found no cheaper way.
 fn note_marked_walks(grid: &WalkGrid, path: &mapdata::Path) {
     if grid.walk_marked_count() == 0 {
         return;
@@ -62,7 +62,7 @@ fn note_marked_walks(grid: &WalkGrid, path: &mapdata::Path) {
         if log::log_enabled!(log::Level::Debug) {
             let (p, q) = (grid.position(a), grid.position(b));
             log::debug!(
-                "bots: a route takes {} marked walk(s), the first ({:.2}, {:.2}, {:.2}) -> ({:.2}, {:.2}, {:.2}): no other way goes",
+                "bots: a route takes {} marked walk(s), the first ({:.2}, {:.2}, {:.2}) -> ({:.2}, {:.2}, {:.2}): no way is cheaper",
                 taken.count(),
                 p.x,
                 p.y,

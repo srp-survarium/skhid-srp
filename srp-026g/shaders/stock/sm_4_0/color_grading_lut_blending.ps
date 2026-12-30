@@ -1,0 +1,17 @@
+#include "common.h"
+
+uniform float	color_grading_lut_weight;
+
+Texture3D	t_color_grading;
+
+struct geometry_output_struct
+{
+	float4	position	: SV_Position;
+	float3	uv			: TEXCOORD0;
+	uint	slice		: SV_RenderTargetArrayIndex;
+};
+
+float4 main( geometry_output_struct input ) : SV_Target
+{
+	return	t_color_grading.SampleLevel( s_accumulator, input.uv, 0)*color_grading_lut_weight;
+}

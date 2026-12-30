@@ -16,9 +16,16 @@ Portable local A/B bench kit for Player vs Bots (`v026g::bots::tests::real_bot_c
 - `test_ab_read.py`, `test_lone_read.py`, `test_open_fire_read.py`, `test_run_ab.py` (Linux: run-ab.sh with a stand-in for the test binary): unit
   tests (`python3 -m unittest discover -s srp-026g/scripts/bot-bench -p 'test_*.py'`, registered as `tools/check bot-bench`).
 - `cells-ffa.env` (`CELLS=...`): lone play's cells.
+- `cells-catch-holder.env`, `cells-catch-spots.env`: Catch the Artifact with a stand-in who takes the artefact to a corner and stays there, at the
+  corner his own rule picks or at four recorded ones; `holder_read.py` reads what came of his holds, in a bench log and in the live server's.
+- The bots have the live server's settings: `bot-routes.json` beside the maps (`SRP_BOT_ROUTES=off` plays without), and the skill of each tier, which
+  is the build's own default.
 - `cells-digest-smoke.env`, `cells-digest-checkpoint.env` (`CELLS=...`): the refactor gate's digest runs, with Timed
   batteries (mode 3), Research (mode 5) and Faction Wars cells; `FINGERPRINT=1` writes each match's per-tick fingerprint
   (`SRP_BENCH_FINGERPRINT`) and `REQUIRE_IDENTICAL=1` fails the run unless every cell decided the same in both arms.
+- `cells-digest-lone.env` (`CELLS=...`): the same digest run for the lone modes (Free for All, its twists, Catch the
+  Artifact, Arms Race), each match to its end, with the stand-in human's duels moving the difficulty dial. A change of
+  one mode's play names the others in `MODES`: they must stay as they were.
 - `MODES=factions`: a Faction Wars cell is the Batteries map with `SRP_BENCH_FACTION_WARS=on`: the bots are armed by the
   server's own draw and arming of the two factions, and its log says which (`faction wars: tier ...`). It is there for
   digests: the stand-in's bullets, armour and stamina still go by the role kits, so its win rates mean nothing. Identical
@@ -61,14 +68,36 @@ OUT_DIR=/path/to/ab-tuning \
 
 Every bench run starts from the bots' defaults with one rule off: the skill that follows the score (`skill.score`: better bots for
 the side behind, weaker aim for the side ahead). It works against whichever arm leads, so it would hide a difference between two
-arms. A run whose subject is that rule gives both numbers in its patch, to both teams:
-`{"skill":{"score":{"behind_gain":0.3,"ahead_loss":0.2}}}`.
+arms. A run that is about that rule, or about how whole matches end, turns it on for both teams: `SRP_BENCH_SCORE_SKILL=on`.
 
 Score an existing run folder (pass `--strict` to exit 1 on `FAIL`, `deaths dry > 0`,
 `zone deaths > 0`, `LOCKOUT`, or `LOOP`):
 
 ```bash
 python3 srp-026g/scripts/bot-bench/ab-read.py /path/to/ab-out --strict
+```
+
+## Artifact Hunt
+
+`MODES=hunt` (or `CELLS=cells-hunt.env`, which sets the maps, the game's hits and zones that hurt) plays whole matches of Artifact Hunt by the
+rule's own crate. `hunt_read.py` reads them against the limits of `baseline.md`, "Artifact Hunt"; `ab-read.py` reads the same cells for stuck
+bots, zone deaths and cost. The map data folder needs the `level_<nn>_day_ah.mapdata` files. What the bots do is read from one program on two
+sets of seeds: arm B plays the seeds of arm A and `SEED_OFFSET_B` more (1 if unset).
+
+```bash
+# The mode as a whole, at one level of the bots (SRP_BENCH_TIER: 4-5 the lowest, 13-15 the highest) and one size of a side.
+CELLS=cells-hunt.env SRP_BENCH_TIER=13-15 SIDES=8 SEEDS=201 BIN_A=... OUT_DIR=... bash srp-026g/scripts/bot-bench/run-ab.sh
+# How matches end: every match begins at 2:2 with 30 s to go.
+CELLS=cells-hunt.env SRP_BENCH_HUNT_START=2,2,870 SEEDS="241 242 243" SEED_OFFSET_B=10 ... bash srp-026g/scripts/bot-bench/run-ab.sh
+# A person who carries the artefact home as people do, against one level of the bots.
+CELLS=cells-hunt.env SRP_BENCH_HUMAN=0 SRP_BENCH_HUMAN_PLAY=carrier SRP_BENCH_TIER=4-5 SEEDS=221 ... bash srp-026g/scripts/bot-bench/run-ab.sh
+# A person who keeps the artefact on the side that leads by a round, five minutes to go, his mates leaving it to him: in a corner, or on the move.
+CELLS=cells-hunt.env HOLDER=0 SRP_BENCH_CAMPER_KEEPS=moving SRP_BENCH_TIER=13-15 SEEDS=231 ... bash srp-026g/scripts/bot-bench/run-ab.sh
+# A play on one side alone, by the rounds that side wins; the arms change its side.
+CELLS=cells-hunt.env SRP_BENCH_ONE_SIDE=on SRP_BENCH_TUNING_A=... SRP_BENCH_SIDE1_TUNING_B=... H2H_TESTED=A=0,B=1 ... \
+  bash srp-026g/scripts/bot-bench/run-ab.sh
+# A run that missed a limit is played once more on other seeds, and both are read together.
+python3 srp-026g/scripts/bot-bench/hunt_read.py /path/to/first /path/to/again
 ```
 
 ## Lone play

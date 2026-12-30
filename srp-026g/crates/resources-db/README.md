@@ -112,7 +112,7 @@ srp-game-data same --db resources.db [--patch ...]... --as <archive>
   CRC-32, the archive it is from), `get` writes the files named into a new
   folder at their paths, `compare` says of every file under a folder
   whether the archives give the same bytes there (`same`), others
-  (`differs`) or none (`new`). `release/build-content` builds the next
+  (`differs`) or none (`new`). `release/build` builds the next
   content patch with them: the base files its edit lists start from, the
   movies' originals, and what players have.
 

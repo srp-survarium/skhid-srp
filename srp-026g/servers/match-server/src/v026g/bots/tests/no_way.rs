@@ -1,4 +1,6 @@
 use super::*;
+use crate::v026g::bots::body::Carried;
+use crate::v026g::bots::objective::{Mode, TeamMode};
 
 /// What one bot's search proved no way to, its team leaves for
 /// `TEAM_NO_WAY_KEEP_MS` from the proof (in the owner's match of
@@ -19,6 +21,13 @@ pub(crate) fn a_goal_one_bot_found_no_way_to_is_left_by_its_team() {
     team.learn_no_ways(&[(near, 40_000 + NO_WAY_KEEP_MS)], 41_000);
     assert_eq!(team.kept_no_ways(), [(goal, 40_000 + TEAM_NO_WAY_KEEP_MS)]);
     const { assert!(TEAM_NO_WAY_KEEP_MS >= 3 * NO_WAY_KEEP_MS) };
+    // A mate is asked with it as its team's, beside its own.
+    let mut mate = unreachable::NoWayMemory::default();
+    let other = Vec3::new(60.0, 0.0, 10.0);
+    mate.prove_no_way(other, 41_000);
+    let asked = mate.no_ways_with_team(&team, 41_000);
+    let (own, teams) = ((other, 41_000 + NO_WAY_KEEP_MS), (goal, 40_000 + TEAM_NO_WAY_KEEP_MS));
+    assert_eq!((asked.own(), asked.all()), (&[own][..], &[own, teams][..]));
 }
 
 /// A play's goal its bot proved no way to is shut while the proof holds
@@ -45,7 +54,7 @@ pub(crate) fn a_goal_proved_no_way_to_is_shut_while_the_proof_holds_but_not_for_
         kills: 0,
         deaths: 0,
         streak: 0,
-        carrying: None,
+        carried: Carried::Nothing,
         seen_at: 0,
         late_ms: 0,
         known_at: 0,
@@ -54,21 +63,22 @@ pub(crate) fn a_goal_proved_no_way_to_is_shut_while_the_proof_holds_but_not_for_
         fix_feet: None,
         colliding_with_player: false,
     };
+    let objective = Mode::Teams(TeamMode::Batteries).objective();
     // Proved at 10 s.
     let proved = [(goal + Vec3::new(0.5, 0.0, 0.0), 10_000 + NO_WAY_KEEP_MS)];
-    assert!(goal_shut(&intent, &me, &proved, 12_000));
+    assert!(goal_shut(&intent, &me, objective, &proved, 12_000));
     let last = 10_000 + NO_WAY_KEEP_MS - 1;
-    assert!(goal_shut(&intent, &me, &proved, last));
-    assert!(!goal_shut(&intent, &me, &proved, 10_000 + NO_WAY_KEEP_MS));
-    assert!(!goal_shut(&intent, &me, &[], 12_000));
+    assert!(goal_shut(&intent, &me, objective, &proved, last));
+    assert!(!goal_shut(&intent, &me, objective, &proved, 10_000 + NO_WAY_KEEP_MS));
+    assert!(!goal_shut(&intent, &me, objective, &[], 12_000));
     let elsewhere = Intent::to(goal + Vec3::new(REPLAN_MOVED_M + 1.0, 0.0, 0.0), Pace::Walk);
-    assert!(!goal_shut(&elsewhere, &me, &proved, 12_000));
-    assert!(!goal_shut(&Intent::stay(), &me, &proved, 12_000));
+    assert!(!goal_shut(&elsewhere, &me, objective, &proved, 12_000));
+    assert!(!goal_shut(&Intent::stay(), &me, objective, &proved, 12_000));
     me.feet = goal + Vec3::new(0.8, 0.0, 0.0);
-    assert!(!goal_shut(&intent, &me, &proved, 12_000), "within reach");
+    assert!(!goal_shut(&intent, &me, objective, &proved, 12_000), "within reach");
     me.feet = Vec3::new(10.0, 0.0, 10.0);
-    me.carrying = Some(0);
-    assert!(!goal_shut(&intent, &me, &proved, 12_000), "a carrier");
+    me.carried = Carried::Battery(0);
+    assert!(!goal_shut(&intent, &me, objective, &proved, 12_000), "a carrier");
 }
 
 /// A bot whose play's goal it proved no way to leaves the play at its next
@@ -125,7 +135,7 @@ pub(crate) fn a_bot_leaves_a_play_whose_goal_it_proved_no_way_to_and_takes_anoth
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         });
         for made in made {
             let r = made.input.rotation;
@@ -228,7 +238,7 @@ pub(crate) fn a_bot_leaves_a_goal_on_cool_down_and_sets_its_play_aside_for_the_c
                 bots.facts(facts);
             }
         }
-        let (made, _) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
+        let (made, _) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
         for made in made {
             let r = made.input.rotation;
             let turn = (half_value(u16::from_le_bytes([r[0], r[1]])), half_value(u16::from_le_bytes([r[2], r[3]])));

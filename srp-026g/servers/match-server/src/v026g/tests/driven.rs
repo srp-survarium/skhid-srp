@@ -433,10 +433,9 @@ fn a_registry_makes_the_bots_kits_with_the_store_of_the_bot_tuning() {
 }
 
 /// A 60 x 60 m floor for the map of [`MAP_TDM`] with two stations to walk
-/// to, written where `SRP_MAPDATA_DIR` would point; the store with its
-/// walk grid built.
-fn walking_map() -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
-    use crate::v026g::bots::maps::{MapState, Maps};
+/// to, written where `SRP_MAPDATA_DIR` would point: a store that has not
+/// loaded it yet, and its project.
+fn walking_map_file() -> (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'static str) {
     use mapdata::{Library, MapData, Placement, Vec3, WalkerBehaviour};
 
     let project = survarium::v026g::maps::map_mode(MAP_TDM).unwrap().project;
@@ -477,7 +476,14 @@ fn walking_map() -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
     std::fs::create_dir_all(&dir).unwrap();
     map.write(&dir.join(mapdata::format::file_name(project)))
         .unwrap();
-    let maps = Maps::new(Some(dir));
+    (crate::v026g::bots::maps::Maps::new(Some(dir)), project)
+}
+
+/// [`walking_map_file`]'s store with its walk grid built.
+fn walking_map() -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
+    use crate::v026g::bots::maps::MapState;
+
+    let (maps, project) = walking_map_file();
     // The build is over when the store says so: ready, or absent with its reason. Its length is the machine's
     // load (a fixed 20 s timed out on a loaded host while the build was still going); the bound only stops a hang.
     let started = std::time::Instant::now();
@@ -655,27 +661,57 @@ fn the_bots_entries_after_a_slow_map_handover_are_stamped_after_it() {
     bench.assert_no_faults();
 }
 
-/// The first native solo Play on Cologne took 100 s to load the bot map
-/// on a debug server. Neither the room nor the PvB timeout may start it early.
-#[test]
-fn standing_room_waits_for_the_bot_map_before_spawning() {
-    use crate::v026g::game::Handover;
+/// A room's match with bots, 5 v 5 with one player, on `maps`; he has it from the server and is not in it yet.
+fn a_rooms_match(maps: std::sync::Arc<crate::v026g::bots::maps::Maps>) -> Bench {
+    use session::matchmaking_policy::{BotFill, TeamFill};
 
     let mut setup = setup(10, MAP_TDM);
     setup.room_minimum = Some(1);
     setup.kind = session::v026g::match_kind::MatchKind::WithBots(
         session::v026g::match_kind::BotsFrom::Standing,
     );
+    setup.bot_fill = Some(BotFill::Teams(TeamFill { a_side: 5 }));
     let settings = Settings {
-        maps: Some(walking_map()),
+        maps: Some(maps),
         ..Settings::default()
     };
     let driven = [1, 2, 3, 4, 5, 6, 7, 8, 9];
     seat_bots(&mut setup, &driven);
     let mut bench = Bench::with_setup(setup, settings, &[], &driven, true);
-    let id = bench.match_id;
     bench.clients[0].connect();
     assert!(bench.until(1_000, |b| b.clients[0].model.options.is_some()));
+    bench
+}
+
+/// A map whose load panics leaves nobody alone in a room's match, which waits for its bots' map with no time limit: they come
+/// in as on a map without a file, and play the simple script.
+#[test]
+fn a_rooms_match_has_its_bots_when_their_maps_load_panics() {
+    use crate::v026g::bots::maps::MapState;
+
+    let (maps, project) = walking_map_file();
+    maps.panic_in_the_next_load("reading the map file");
+    let started = std::time::Instant::now();
+    while !matches!(maps.get(project), MapState::Absent(_)) {
+        assert!(started.elapsed().as_secs() < 60, "it stays {:?}", maps.get(project));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let mut bench = a_rooms_match(maps);
+    bench.clients[0].ready();
+    assert!(bench.until(30_000, |b| b.clients[0].entered() == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]));
+    assert!(!bench.game().bots_have_map());
+    assert_eq!(bench.game().rule_state(), state::COUNTDOWN);
+    bench.assert_no_faults();
+}
+
+/// The first native solo Play on Cologne took 100 s to load the bot map
+/// on a debug server. Neither the room nor the PvB timeout may start it early.
+#[test]
+fn a_rooms_match_waits_for_the_bot_map_before_spawning() {
+    use crate::v026g::game::Handover;
+
+    let mut bench = a_rooms_match(walking_map());
+    let id = bench.match_id;
     bench
         .server
         .games

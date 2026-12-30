@@ -10,7 +10,7 @@ here=$(dirname "$(readlink -f "$0")")
 menu=$(readlink -f "$1")
 . "$here/../ruffle_harness.sh"
 harness_work "${2:-}"
-# Ruffle draws the window's 61 rows slowly on the CPU renderer
+# Ruffle draws the window's rows slowly on the CPU renderer
 export HARNESS_TIMEOUT=${HARNESS_TIMEOUT:-600}
 sizes=("${@:3}")
 [[ ${#sizes[@]} -gt 0 ]] || sizes=(1920x1080 1280x720)

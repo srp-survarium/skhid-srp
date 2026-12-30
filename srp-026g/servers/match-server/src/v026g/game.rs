@@ -144,13 +144,17 @@ pub(crate) use driven::zone_armour_of;
 pub(crate) use driven::world_period;
 #[cfg(test)]
 pub(crate) use driven::Handover;
+mod kit_choices;
 mod late_join;
 mod late_watch;
 mod live;
+mod reentry;
 mod rejoin_window;
+mod round_lives;
 mod start;
 use desync_capture::{Captures, ReportLags};
 use late_join::{Admission, LoadingProfile, RetireOrder};
+use round_lives::RoundLives;
 
 /// A tick is final this long after it: the server's event horizon.
 const HORIZON_MS: u32 = 250;
@@ -452,6 +456,8 @@ enum Stage {
     Connecting,
     /// Sent 0xE4; the client loads the level until it is ready (0xDA).
     Loading,
+    /// Ready, its place not free for its entry yet (`reentry`).
+    EntryHeld { since: Instant },
     /// Ready, waiting for a snapshot to start from; the places whose
     /// uploads the check refused meanwhile (`refused_worlds`).
     WaitingSnapshot {
@@ -479,6 +485,19 @@ enum Stage {
     Live,
     /// Left, or was told the match ended; its transport winds down.
     Gone,
+}
+
+impl Stage {
+    /// The game plays the match's world, or did and is being started again.
+    fn simulates(self) -> bool {
+        match self {
+            Self::Live => true,
+            Self::WaitingSnapshot { entering, .. }
+            | Self::Timing { entering, .. }
+            | Self::Syncing { entering, .. } => !entering,
+            Self::Connecting | Self::Loading | Self::EntryHeld { .. } | Self::Gone => false,
+        }
+    }
 }
 
 /// What a tracked message was.
@@ -1117,6 +1136,9 @@ struct Peer {
     simulating_at: Option<Instant>,
     /// The tick of its last hash report, whatever became of the report.
     reported_tick: Option<u32>,
+    /// The last tick it showed that it played: of a hash report that went on
+    /// from the one before, or of the world it loaded since.
+    played_tick: Option<u32>,
     /// When it last started from a snapshot as a newcomer.
     synced_at: Option<Instant>,
     /// The latest estimates of how far its clock is behind the match clock.
@@ -1128,6 +1150,8 @@ struct Peer {
     /// The share of real time by which its game brings its clock up or
     /// down (`game_clock::factor` of the patch revision it signed in with).
     clock_factor: f32,
+    /// The patch revision it signed in with, 0 when that is not known.
+    revision: u8,
     correcting_until: Option<Instant>,
     inputs_received: u32,
     inputs_late: u32,
@@ -1281,6 +1305,8 @@ pub(crate) struct Game {
     inputs: Vec<(u32, usize, Relayed)>,
     /// Roster changes: time, place, entered (else left).
     events: Vec<(u32, usize, bool)>,
+    /// The kit each place chose last (`kit_choices`).
+    kit_choices: kit_choices::KitChoices,
     /// CRC reports by tick and client.
     hashes: BTreeMap<u32, HashMap<usize, u32>>,
     hashes_checked_until: u32,
@@ -1306,6 +1332,8 @@ pub(crate) struct Game {
     /// respawns a live player in the chosen kit where it stands. At most as
     /// many lives more than its deaths: [`PlayerResult::kit_changes`].
     kit_changes: Vec<u16>,
+    /// By place: which of the match's round starts were its player's lives.
+    round_lives: RoundLives,
     /// By place: whether a game of it loading long is left behind
     /// (`late_join::LOADING_GRACE`).
     load_waits: Vec<late_join::LoadWait>,
@@ -1319,6 +1347,8 @@ pub(crate) struct Game {
     next_refresh: Option<Instant>,
     disagreement_logged: Option<Instant>,
     respawn_points_logged: bool,
+    /// A world with a bad note of a place that is out was logged ([`world_validation::Checked::bad_note`]).
+    bad_note_logged: bool,
     doubtful_dumps: u32,
     /// Worlds of players out of step asked for (`ask_wrong_world`).
     wrong_worlds_asked: u32,
@@ -1394,6 +1424,7 @@ impl Game {
             candidates: Vec::new(),
             inputs: Vec::new(),
             events: Vec::new(),
+            kit_choices: kit_choices::KitChoices::default(),
             hashes: BTreeMap::new(),
             hashes_checked_until: 0,
             hashes_unjudged_until: 0,
@@ -1407,6 +1438,7 @@ impl Game {
             state: None,
             best_streaks: vec![0; players],
             kit_changes: vec![0; players],
+            round_lives: RoundLives::new(players),
             load_waits: vec![late_join::LoadWait::First; players],
             install_waits: vec![late_join::InstallWait::Grace; players],
             ending: None,
@@ -1415,6 +1447,7 @@ impl Game {
             next_refresh: None,
             disagreement_logged: None,
             respawn_points_logged: false,
+            bad_note_logged: false,
             doubtful_dumps: 0,
             wrong_worlds_asked: 0,
             captures: Captures::default(),
@@ -1790,11 +1823,13 @@ impl Game {
             hash_ticks: VecDeque::new(),
             simulating_at: None,
             reported_tick: None,
+            played_tick: None,
             synced_at: None,
             lags: VecDeque::new(),
             round_trip: 0,
             round_trips: VecDeque::new(),
             clock_factor: game_clock::factor(revision),
+            revision,
             correcting_until: None,
             inputs_received: 0,
             inputs_late: 0,
@@ -2094,12 +2129,7 @@ impl Game {
                     if self.loaded_behind(index, now) {
                         return;
                     }
-                    // Its place standing in: it enters once the stand-in
-                    // left (`start::send_stand_in_leaves`).
-                    if self.returns(index) && !self.stands_in(index) {
-                        self.enter_early(index, now);
-                    }
-                    self.start_sync(index, true, now);
+                    self.loaded(index, now);
                 }
             }
             ClientMessage::TimeReply(reply) => self.time_reply(index, reply, now),
@@ -2217,6 +2247,7 @@ impl Game {
                 .is_some_and(|last| time > last && time - last <= SIMULATION_STEP_MS)
             {
                 peer.simulating_at = Some(now);
+                peer.played_tick = Some(time);
             }
             peer.reported_tick = Some(time);
         }
@@ -2665,6 +2696,10 @@ impl Game {
             }
         }
         self.events.push((at, index, entered));
+        if entered && !stand_in {
+            let counted = self.round_starts();
+            self.round_lives.came_in(index, counted);
+        }
         let bot = self.is_bot(index);
         if let Some(recording) = self.recording.as_mut() {
             if entered && !bot && !stand_in {
@@ -2711,13 +2746,11 @@ impl Game {
         }
     }
 
-    /// A player back in a match it left enters for the others now, before
-    /// it is started: a snapshot after this entry has its player as the
-    /// others have it (0.21d `enter_early`).
-    fn enter_early(&mut self, index: usize, now: Instant) {
-        // After the place's last roster change, a stand-in's too (its leave
-        // is sent before this, `stands_in`): the games take a place's
-        // changes in the order of their ticks.
+    /// The tick at which a player back in a match it left enters now: after
+    /// the place's last roster change, a stand-in's too, for the games take a
+    /// place's changes in the order of their ticks; and after the stand-ins'
+    /// entry (`after_stand_ins`).
+    fn entry_tick(&self, index: usize, now: Instant) -> u32 {
         let left = self
             .events
             .iter()
@@ -2725,7 +2758,16 @@ impl Game {
             .map(|(at, _, _)| *at)
             .max()
             .unwrap_or(0);
-        let at = grid_up(self.clock(now).max(left + 1) + ROSTER_LEAD_MS);
+        self.after_stand_ins(grid_up(self.clock(now).max(left + 1) + ROSTER_LEAD_MS))
+    }
+
+    /// A player back in a match it left enters for the others now, before
+    /// it is started: a snapshot after this entry has its player as the
+    /// others have it (0.21d `enter_early`). Its place's last leave is
+    /// played, or the games that have not are being started again
+    /// (`reentry`).
+    fn enter_early(&mut self, index: usize, now: Instant) {
+        let at = self.entry_tick(index, now);
         let at = self.roster_change(Some(index), index, true, at, now);
         if let Some(peer) = self.peers[index].as_mut() {
             peer.entered_early = Some(at);
@@ -2752,21 +2794,6 @@ impl Game {
         if let Some(peer) = self.peers[index].as_mut() {
             peer.time_confirmed = false;
             peer.set_times.clear();
-        }
-        if self.stands_in(index) {
-            if let Some(peer) = self.peers[index].as_mut() {
-                peer.stage = Stage::WaitingSnapshot {
-                    since: now,
-                    entering,
-                    refused: Refusers::default(),
-                };
-            }
-            log::info!(
-                "Match {:#x}: player {index}'s place stands in; its game waits for the stand-in's \
-                 leave",
-                self.id
-            );
-            return;
         }
         if self.bot_waits(index) || !self.join_ready(index) {
             if let Some(peer) = self.peers[index].as_mut() {
@@ -3619,6 +3646,13 @@ impl Game {
                 .map(|(_, from, what)| relay(*from, what))
                 .collect()
         };
+        // And the kits of the places that are out, for a game with no
+        // world yet: a world does not hold them (`kit_choices`).
+        let choices = if entering && resync_from.is_none() {
+            self.choices_of_places_out(index, snapshot.time)
+        } else {
+            Vec::new()
+        };
         // A game that enters: the others' entries since its world, ahead
         // of the world (`entries_since`).
         let entries = if entering && resync_from.is_none() {
@@ -3700,6 +3734,9 @@ impl Game {
         let Some(peer) = self.peers[index].as_mut() else {
             return;
         };
+        for message in &choices {
+            send_waiting(peer, message);
+        }
         for message in &replay {
             if entering {
                 send_waiting(peer, message);
@@ -3941,6 +3978,7 @@ impl Game {
         // away.
         peer.simulating_at = Some(now);
         peer.reported_tick = None;
+        peer.played_tick = Some(time);
         if let Some(since) = peer.resync_from.take() {
             log::info!(
                 "Match {id:#x}: player {index} is in sync, {} ms after its first 0xE5 (its world \
@@ -4398,14 +4436,7 @@ impl Game {
             let Some(peer) = peer else {
                 continue;
             };
-            let simulating = match peer.stage {
-                Stage::Live => true,
-                Stage::Syncing { entering, .. }
-                | Stage::Timing { entering, .. }
-                | Stage::WaitingSnapshot { entering, .. } => !entering,
-                _ => false,
-            };
-            if simulating {
+            if peer.stage.simulates() {
                 let round_trip = usual_round_trip(&peer.round_trips, peer.round_trip);
                 reach =
                     reach.min((RELAY_USEFUL_MS - LATE_RELAY_MARGIN_MS).saturating_sub(round_trip));
@@ -4421,6 +4452,7 @@ impl Game {
     /// [`Self::relay_to_others`], or to every game, the player's own too (the weapon desk's
     /// commit, which this server makes: `desk`).
     fn relay_to(&mut self, index: usize, what: &Relayed, time: u32, now: Instant, to: Recipients) {
+        self.note_choice(index, what, time);
         // A solo human's inputs have no recipient. Keep the accepted
         // action after rejection/retiming, not the unchecked inbound packet.
         if self.formed.kind.vs_bots()
@@ -4558,6 +4590,16 @@ impl Game {
         let Some(peer) = self.peers[index].as_mut() else {
             return;
         };
+        // A bad note refuses no world (`srp_validate::world::bad_note`): it is said once a match.
+        if let Some(bad) = checked.bad_note.filter(|_| !self.bad_note_logged) {
+            self.bad_note_logged = true;
+            log::warn!(
+                "Match {id:#x}: player {index}'s world at {} ms (patch revision {}) has a bad note of a place that is \
+                 out: {bad}; the world is taken, the note counts for nothing",
+                snapshot.time,
+                peer.revision
+            );
+        }
         let asked = peer.asked.take();
         peer.unanswered_since = None;
         if !initial
@@ -5931,6 +5973,18 @@ impl Game {
         Race::of(self.formed.played.map(), self.state.as_ref()?.rules.as_ref()?)
     }
 
+    /// Whether the place's player was ever in the match (a stand-in's entry is not his).
+    fn came_in(&self, index: usize) -> bool {
+        self.players_events().any(|&(_, who, entered)| who == index && entered)
+    }
+
+    /// Whether its pay is held to the farm caps, by the humans who came in: a place somebody was given and never entered
+    /// feeds nobody.
+    pub(super) fn farming(&self) -> super::reward_caps::Farming {
+        let humans = (0..self.players()).filter(|&index| !self.is_bot(index) && self.came_in(index)).count();
+        super::reward_caps::Farming::of(self.formed.kind, humans)
+    }
+
     /// The results from the last trusted snapshot.
     fn build_result(&self, end: MatchEnd, clock: u32, present: &[bool]) -> MatchResult {
         let state = self.state.as_ref();
@@ -5961,12 +6015,7 @@ impl Game {
                 self.game_mode().sides(),
                 &self.formed.places,
                 super::reward_caps::Objectives::of(self.formed.played.map()),
-                super::reward_caps::Farming::of(
-                    self.formed.kind,
-                    (0..self.formed.places.len())
-                        .filter(|&index| !self.is_bot(index))
-                        .count(),
-                ),
+                self.farming(),
             );
             for cut in &payment.objectives {
                 log::info!(
@@ -5999,6 +6048,7 @@ impl Game {
             .filter(|_| self.formed.kind.vs_bots() && !self.formed.kind.pin_room())
             .and_then(|statistics| statistics.deaths.as_deref())
             .map(|deaths| against_humans::of(deaths, self.game_mode().sides(), &self.formed.places));
+        let round_starts = self.round_starts();
         let players = self
             .formed
             .places
@@ -6043,9 +6093,7 @@ impl Game {
                     name: place.name.clone(),
                     team: place.team,
                     driven: place.driven,
-                    entered: self
-                        .players_events()
-                        .any(|(_, who, entered)| *who == index && *entered),
+                    entered: self.came_in(index),
                     present_at_end: present.get(index).copied().unwrap_or(false),
                     left,
                     time_in_match_ms: in_match,
@@ -6061,6 +6109,7 @@ impl Game {
                     deaths: record.map_or(counted(event::DEATH), |record| record.deaths),
                     longest_killstreak: self.best_streaks[index],
                     kit_changes: self.kit_changes[index].saturating_add(self.round_kit_switches(index)),
+                    round_starts: self.round_lives.of(index, round_starts),
                     supplies: state.and_then(|state| state.supplies.get(index).cloned().flatten()),
                     weapons: statistics
                         .and_then(|statistics| statistics.weapons.as_ref()?.get(index))
@@ -6089,7 +6138,6 @@ impl Game {
             end,
             winner: standing.map(|standing| standing.winner),
             team_points: standing.map_or([0, 0], |standing| standing.points),
-            round_starts: self.round_starts(),
             duration_ms: clock,
             played_ms: self
                 .rule
@@ -6229,6 +6277,9 @@ impl Game {
             );
             log::info!("Match {:#x}: the bots' {}", self.id, walkers.bots.hit_share_line());
             log::info!("Match {:#x}: {}", self.id, walkers.bots.accuracy_end(clock));
+            if let Some(holds) = walkers.bots.holds_report() {
+                log::info!("Match {:#x}: the artefact's holds: {holds}", self.id);
+            }
             for line in self.race().iter().flat_map(|race| race.human_lines(&result.players)) {
                 log::info!("Match {:#x}: {line}; the bots' dial: {}", self.id, walkers.bots.dial_report());
             }
@@ -6348,7 +6399,6 @@ impl Game {
             }
             self.check_in_flight(index, now);
             let join_ready = self.join_ready(index);
-            let stands_in = self.stands_in(index);
             let Some(peer) = self.peers[index].as_mut() else {
                 continue;
             };
@@ -6371,16 +6421,6 @@ impl Game {
                     entering,
                     refused,
                 } => {
-                    if stands_in {
-                        // Its place stands in (`start`): its wait begins
-                        // when the stand-in has left.
-                        peer.stage = Stage::WaitingSnapshot {
-                            since: now,
-                            entering,
-                            refused: Refusers::default(),
-                        };
-                        continue;
-                    }
                     if !join_ready {
                         continue;
                     }
@@ -6658,6 +6698,7 @@ impl Game {
                         }
                     }
                 }
+                Stage::EntryHeld { since } => self.poll_held_entry(index, since, now),
                 Stage::Connecting | Stage::Loading => {}
             }
         }
@@ -6839,7 +6880,11 @@ impl Game {
             .filter(real)
             .filter(|index| {
                 self.peers[*index].as_ref().is_some_and(|peer| {
-                    matches!(peer.stage, Stage::WaitingSnapshot { since, .. } if long(since))
+                    matches!(
+                        peer.stage,
+                        Stage::WaitingSnapshot { since, .. } | Stage::EntryHeld { since }
+                            if long(since)
+                    )
                 })
             })
             .collect();
@@ -7699,6 +7744,7 @@ impl Game {
                 None => '-',
                 Some(Stage::Connecting) => 'c',
                 Some(Stage::Loading) => 'l',
+                Some(Stage::EntryHeld { .. }) => 'h',
                 Some(Stage::WaitingSnapshot { .. }) => 'w',
                 Some(Stage::Timing { .. }) => 't',
                 Some(Stage::Syncing { .. }) => 's',

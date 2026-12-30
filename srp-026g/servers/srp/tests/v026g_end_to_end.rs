@@ -1894,6 +1894,65 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
     stack.stop();
 }
 
+/// New room's "Play now" (`rooms.md`), each request as the lobby movie writes it (its own side of them:
+/// `scripts/rooms-start`): the pool, a room with bots and no PIN of one map in one request, and its Start
+/// as soon as the room's state is in. The player is sent to the match, the other places the bots'.
+#[test]
+fn play_now_in_a_new_room_with_bots_starts_its_match() {
+    use survarium::v026g::lobby::rooms::{POOL_PAGE_ROWS, ROOM_POOL_BASE, ROOM_START, ROOM_STATE};
+    let answer = |game: &mut Game, asked: (u8, Vec<u8>), place: u32, what: &str| -> Vec<String> {
+        game.take();
+        game.ask(asked);
+        until(&mut [&mut *game], SOON, what, |games| reserved_rows(games[0], place).is_some());
+        reserved_rows(game, place).unwrap().into_iter().map(|row| row.0).collect()
+    };
+    let dir = temp_dir("play-now");
+    let stack = start_with(&dir, &[], |options| {
+        options.lobby.pvb.enabled = true;
+        options.lobby.pvb.bot_maps = vec![MAP];
+    });
+    let mut solo = Game::signed_in(&stack, "E2ePlayNow", "play-now-password-1");
+    until(&mut [&mut solo], SOON, "the sign-in pushes", |games| in_lobby(games[0]));
+
+    // `S1;M;<total>;<page>;<sizes>;<first>...`, then `<index>;<map>;<level>;<weather>;<mode>;<extra>;<bots>;<offered>`.
+    let pool = answer(&mut solo, request::ranking(ROOM_POOL_BASE, POOL_PAGE_ROWS as u8 + 1), ROOM_POOL_BASE, "the pool");
+    let head: Vec<&str> = pool[0].split(';').collect();
+    let size: usize = head[5].parse().expect("the first size of a room with bots");
+    let entry = pool[1..]
+        .iter()
+        .map(|row| row.split(';').collect::<Vec<_>>())
+        .find(|entry| entry[4] == "4" && entry[6] == "1")
+        .expect("a Team Deathmatch map the bots play");
+    let index: usize = entry[0].parse().unwrap();
+    let map = survarium::v026g::maps::MapId::new(entry[1].parse().unwrap());
+
+    let create = format!("S1C;B;{}{:x};{size}", "0".repeat(index / 4), 1 << (index % 4));
+    let room = answer(&mut solo, request::find_players(&create), ROOM_STATE, "the room");
+    assert!(room[0].starts_with("S1;R;"), "{room:?}");
+    assert!(room.iter().any(|row| row == "B"), "{room:?}");
+    solo.take();
+    solo.ask(request::ranking(ROOM_START, 1));
+    until(&mut [&mut solo], SOON, "connect_to_match", |games| {
+        games[0].has(|message| matches!(message, Decoded::ConnectToMatch { .. }))
+    });
+
+    solo.connect_to_match_of(stack.match_addr, size * 2, map);
+    until(&mut [&mut solo], SOON, "the static info", |games| games[0].of_match().model.options.is_some());
+    let options = solo.of_match().model.options.clone().unwrap();
+    assert_eq!(options.map.map().id, map);
+    assert_eq!(options.players.len(), size * 2);
+    assert_eq!(options.players.iter().filter(|player| player.team == 0).count(), size);
+    assert_eq!(options.players.iter().filter(|player| player.clan_tag == "BOT").count(), size * 2 - 1);
+    solo.of_match_mut().ready();
+    // About 0.3 s; many times that on a machine busy with other work.
+    until(&mut [&mut solo], SOON * 3, "everyone in the match", |games| {
+        let client = games[0].of_match();
+        client.model.is_synced() && client.entered().len() == size * 2
+    });
+    solo.assert_clean();
+    stack.stop();
+}
+
 // ------------------------------------------------------------- the relay
 
 /// Four consecutive free ports, `login` to `login + 3`, on both addresses

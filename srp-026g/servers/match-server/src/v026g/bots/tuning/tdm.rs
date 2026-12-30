@@ -97,7 +97,7 @@ impl BehindHolds {
             | PlayKind::LateDenial | PlayKind::GuardLead | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt
             | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy | PlayKind::Resupply | PlayKind::Breach
             | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-            | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl => None,
+            | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring => None,
         }
     }
 }
@@ -159,6 +159,11 @@ impl Default for TdmStrikeTuning {
 }
 
 impl TdmStrikeTuning {
+    /// Whether a side `gap` tickets ahead (below 0: behind) with `time_left_s` of the match left trails enough to begin a strike.
+    pub(crate) fn trails(&self, gap: f32, time_left_s: f32) -> bool {
+        gap <= -self.behind_tickets || (gap <= -self.late_tickets && time_left_s < self.late_left_s)
+    }
+
     fn check(&self) -> Result<(), String> {
         let ok = self.behind_tickets >= 1.0
             && self.late_tickets >= 1.0

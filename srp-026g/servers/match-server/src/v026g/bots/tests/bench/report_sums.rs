@@ -140,6 +140,8 @@ pub(super) fn lone_sums(m: &mut MatchBench, _: &mut Report) {
         played_s,
         seats,
         roles: roster.identities.iter().map(|bot| bot.map_or("none", |bot| bot.role.name())).collect(),
+        holds: bots.features.holds.json(),
+        holder: bots.bench_camper.as_ref().map(BenchCamper::place),
         side_state_bytes: side_state_bytes(bots),
     };
     say_whole(&format!("  lone sums: {}", lone.json(game, &cell)));

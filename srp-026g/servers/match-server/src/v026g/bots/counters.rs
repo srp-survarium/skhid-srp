@@ -208,6 +208,9 @@ counters! {
     unverified_legs: [Count; 5] = "unverified pulled legs" ["kept", "walked", "failed ahead", "failed with the body on them", "passed untested"],
     /// [pull unknown] The failing ones laid again in place from their floors, and those that could not be.
     unverified_relaid: [Count; 3] = "failing unverified legs laid again in place" ["ahead", "under the body", "none (cut or ended)"],
+    /// The carrier forecasts' asks for a way round a shut floor, those that a kept answer served, and of these the ones whose answer
+    /// was not the last kept for the question (`carrier_home::Rounds`).
+    ways_round: [Count; 3] = "carriers' ways round a shut floor" ["asked", "answered by a kept one", "of them not by the last one kept"],
     /// [register #24] The worlds that showed the aim refused, and those that changed a reckoned body.
     world_aim_refusals: [Count; 2] => world_aim_refusals,
     /// [Gap 10] The reckoned jumps the worlds' selectors refused, and the worlds in a jump the reckoning had none of.

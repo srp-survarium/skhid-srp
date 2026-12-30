@@ -3,7 +3,7 @@
 # over the original its movie.json names. An optional third argument builds a harness copy of the tree.
 # The original is kept by its sha256 in
 # ~/.cache/skhid-checks/originals; the first time it is taken out of its patch in the release cache
-# ($SKHID_PATCHES, default ~/.cache/skhid-release/patches; release/build-content fills it), or of
+# ($SKHID_PATCHES, default ~/.cache/skhid-release/patches; release/build fills it), or of
 # the stock resources.db ($SKHID_STOCK_DB, else the main checkout's private/release/release.env
 # names it), with srp-game-data ($SRP_GAME_DATA_BIN, else built in the dev shell). So are the
 # originals of the trees its glyphs.tsv takes fonts' glyphs from (flash_tree.py donors).
@@ -13,7 +13,11 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 main=$(git -C "$root" worktree list --porcelain | sed -n '1s/^worktree //p')
 tools=${SRP_AS_TOOLS:-$main/private/actionscript/tools.json}
 cache=${SKHID_CHECKS_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/skhid-checks}/originals
-field() { sed -n "s/.*\"$2\": *\"\([^\"]*\)\".*/\1/p" "$root/srp-026g/flash/$1/movie.json"; }
+field() {
+    # A HUD icon can also name a donor movie. Only the top-level movie is the original.
+    "${PYTHON:-python3}" -I -c 'import json, sys; print(json.load(sys.stdin)[sys.argv[1]])' "$2" \
+        <"$root/srp-026g/flash/$1/movie.json"
+}
 
 # kept <movie>: the original of srp-026g/flash/<movie> in the cache
 kept() {
@@ -24,7 +28,7 @@ kept() {
     if [[ $(field "$1" archive) == resources.db ]]; then
         archive=${SKHID_STOCK_DB:-$(sed -n 's/^SKHID_STOCK_DB=//p' "$main/private/release/release.env" 2>/dev/null)}
     fi
-    [[ -f $archive ]] || { echo "movie.sh: $archive: missing (release/build-content downloads the listed patches)" >&2; exit 1; }
+    [[ -f $archive ]] || { echo "movie.sh: $archive: missing (release/build downloads the listed patches)" >&2; exit 1; }
     bin=${SRP_GAME_DATA_BIN:-}
     if [[ -z $bin ]]; then
         (cd "$root" && nice -n 10 nix develop ./srp-026g -c bash -c \

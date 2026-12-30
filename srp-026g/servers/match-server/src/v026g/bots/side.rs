@@ -9,6 +9,9 @@ pub(crate) use srp_validate::Team;
 
 use super::view::Place;
 
+/// The two teams, by their index.
+pub(crate) const TEAMS: [Team; 2] = [Team::First, Team::Second];
+
 /// Whom a place plays for. The allies of a place are the places of an equal side, its enemies all the others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Side {

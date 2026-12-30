@@ -8,9 +8,10 @@ use std::sync::Arc;
 use survarium::v026g::maps::Sides;
 
 use super::cheats::CheatClock;
-use super::commander::CommanderClock;
+use super::commander::{CommanderClock, Wake};
 use super::features::SideFeatures;
 use super::know::TeamKnowledge;
+use super::objective::DialReads;
 use super::score_skill::ScoreSkill;
 use super::side::{Crew, Side, Team};
 use super::signals::{LifeSkill, MatchSignals, Mods, Skill};
@@ -67,6 +68,37 @@ impl SideState {
             suspended: Vec::new(),
         }
     }
+
+    /// Everyone was put at a spawn point for a new round: what the side knew of where the others were and what they held is about bodies that
+    /// are no longer there, and its joint moves are over. Its traps stand in the world, and what it goes by of the players themselves stays:
+    /// so do its crew's skill and what it learned of the map's ground (`CrewState`).
+    pub(super) fn round_began(&mut self) {
+        let Self {
+            side: _,
+            crew: _,
+            knowledge,
+            // Made anew at every pass of its commander.
+            mods: _,
+            signals: _,
+            // When each last spoke: a cheat has no memory of a place.
+            cheats: _,
+            // Whose ways its trap habit goes by: the same people play the next round.
+            trap_lanes: _,
+            // The caller's: whether the side opens again is the match's to say.
+            clock: _,
+            features: SideFeatures { lanes, threat, traps: _ },
+            suspended,
+        } = self;
+        knowledge.round_began();
+        threat.round_began();
+        *lanes = Default::default();
+        suspended.clear();
+    }
+
+    /// Its commander's pass is due at `time`, or sooner if it was: something it decides by is another now.
+    pub(super) fn decide_by(&mut self, time: u32) {
+        self.clock.wake(Wake::By(time));
+    }
 }
 
 /// A side made alone, for the tests of what a think does with it.
@@ -81,7 +113,7 @@ impl SideState {
 pub(super) struct CrewState {
     /// The tuning every decision of its bots and of their commanders reads.
     pub(super) tuning: Arc<Tuning>,
-    /// The difficulty dial: the skill its bots play at, balanced by their duels with humans (`signals::Skill`).
+    /// The difficulty dial: the skill its bots play at, balanced by how they do against the humans (`signals::Skill`).
     pub(super) dial: Skill,
     /// What the score gives that skill or takes from it (`score_skill.rs`): nothing in a lone room, whose score nobody looks at.
     pub(super) by_score: ScoreSkill,
@@ -90,10 +122,10 @@ pub(super) struct CrewState {
 }
 
 impl CrewState {
-    /// A crew of a match of `shape`, playing by `tuning`, its dial at the lowest tier's until the match's tier is known
-    /// (`Bots::with_issued_kits`).
+    /// A crew of a match of `shape`, playing by `tuning`, its dial the lowest tier's and by its duels till the match gives it its own
+    /// ([`SideStates::set_dials`]).
     fn new(tuning: Arc<Tuning>, shape: Sides) -> Self {
-        let dial = Skill::new(&tuning.skill, BotTier::default(), shape);
+        let dial = Skill::new(&tuning.skill, BotTier::default(), DialReads::Duels(shape));
         Self { dial, by_score: ScoreSkill::default(), tuning, ground: CrewGround::default() }
     }
 
@@ -132,6 +164,13 @@ impl SideStates {
         let crews = Crew::ALL[..count].iter().map(|&crew| CrewState::new(tunings.of(crew).clone(), shape)).collect();
         bench!(super::side::tell_columns(sides.iter().map(|state| (state.side, state.crew)).collect()));
         Self { shape, sides, crews, match_wide: tunings.match_wide().clone() }
+    }
+
+    /// Every crew's dial made anew: of bots of `tier`, by what the match's mode has it read (`ObjectiveMap::dial_reads`).
+    pub(super) fn set_dials(&mut self, tier: BotTier, reads: DialReads) {
+        for crew in &mut self.crews {
+            crew.dial = Skill::new(&crew.tuning.skill, tier, reads);
+        }
     }
 
     /// The match's shape: two teams, or every player alone.

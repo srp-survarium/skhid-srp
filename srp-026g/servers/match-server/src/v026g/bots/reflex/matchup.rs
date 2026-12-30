@@ -585,6 +585,11 @@ impl Reflex {
             });
             return;
         }
+        // Who brings the mode's item home with a gun in his hands takes no step for its band: each man he sees beyond it would draw him off
+        // his way, and in a fight on the way there is always one.
+        if sit.view.objective().keeps_way(me) && !me.carried.hands_full() {
+            return;
+        }
         // A carrier cannot shoot: no step back from him. What he carries is what the team saw of him.
         let carrier = sit.team.is_some_and(|team| team.seen_carrying(track.who(), now, BAND_CARRIER_SEEN_MS));
         let along = if d < band.0 - c.band_slack_m {

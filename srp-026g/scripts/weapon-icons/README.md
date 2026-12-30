@@ -89,7 +89,7 @@ weapons-046@12 and weapons-069@14, pinned in
 textures and animations stay byte-identical. No simulation-change row is
 needed.
 
-Build the content through `release/build-content <next revision>`; its
+Build the content through `release/build <next revision>`; its
 comparison against revision 44 must contain only `flash_movies/lobby_menu.swf`.
 Check the assembled movie's atlas against the live movie: only the twenty
 weapon cells may differ; every other bitmap pixel and every other SWF tag

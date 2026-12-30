@@ -40,3 +40,16 @@ va	status	size	name
 0x005de2c0	verified-pdb	2885	survarium::game_world::on_project_loaded
 0x005dee10	verified-pdb	2079	survarium::game_world::load
 0x00795a10	verified-pdb	103	survarium::game_world::play_particle
+0x0061c7c0	reviewed	1906	vostok::render::stage_lights::render_to_hw_shadowmap
+0x0061d1b0	reviewed	448	vostok::render::stage_lights::make_spot_light_shadowmap
+0x00142ed0	verified-pdb	5311	vostok::sound::sound_scene::calculate_channel_matrix
+0x0014d380	verified-pdb	895	vostok::sound::sound_scene::notify_listener2
+0x0014d700	verified-pdb	1392	vostok::sound::sound_scene::calculate_hdr_audio_frame
+0x0014e350	verified-pdb	183	vostok::sound::new_sound_propagator::attach_voice
+0x0014e410	verified-pdb	99	vostok::sound::new_sound_propagator::detach_voice
+0x0014e740	verified-pdb	32	vostok::sound::new_sound_propagator::get_sound_spl_value
+0x0014e760	verified-pdb	285	vostok::sound::new_sound_propagator::get_sound_rms_value
+0x00151fe0	verified-pdb	42	vostok::sound::voice_bridge::set_volume
+0x00153b60	verified-pdb	862	vostok::sound::single_sound_cook::on_sound_options_loaded
+0x00157bb0	verified-pdb	31	vostok::sound::sound_voice::set_volume
+0x007719f0	verified-pdb	245	survarium::object_sound::insert

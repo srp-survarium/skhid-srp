@@ -7,15 +7,15 @@ use super::{Arrival, Decision, Gates, Look, Vec3, is_look_urgent, plays, press_o
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let DriveCtx { ref mut bot, ref me, tactics, time, intent, over, eye, .. } = *ctx;
     let aim_at = |p: Vec3| aim_from(eye, p);
-    // A glance at a heard shot gives way to a play that uses something or
-    // carries (`Override::glance`), and with `glance_run_yields` to one
+    // A glance at a heard shot gives way to a play that uses something and
+    // to full hands, which could not answer it (`Override::glance`), and with `glance_run_yields` to one
     // that runs somewhere (a turned view slows the legs).
     // Cache `Arrival::of(intent.go, me.feet, grid)` keyed by `intent.go` so the two later reads
     // skip recomputation whenever `intent.go` did not change.
     let cached_go = intent.go;
     let cached_arrival = Arrival::of(intent.go, me.feet, &tactics.world.grid);
     let walks = cached_arrival.goal().is_some();
-    let glance_yields = over.glance && (matches!(intent.look, Look::Use(_)) || me.carrying.is_some());
+    let glance_yields = over.glance && (matches!(intent.look, Look::Use(_)) || me.carried.hands_full());
     // [A227] The look along a hit marker's direction: taken with the legs going or standing, or given way.
     #[cfg(test)]
     if over.glance && bot.reflex.marker(time).is_some() {
@@ -43,11 +43,11 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             (yaw + over.error.0, pitch + over.error.1)
         })
         .or(match intent.look {
-            Look::At(p) => Some(aim_at(p + Vec3::new(0.0, 1.0, 0.0))),
+            Look::At(p) | Look::Watch(p) => Some(aim_at(p + Vec3::new(0.0, 1.0, 0.0))),
             // [take.on_the_move, F7] A take's press on the move looks at its battery by the lead of this tick's eye.
             Look::Use(p) if intent.use_on_meet == Some(plays::UseOn::Battery(p)) => Some(aim_at(plays::collect::meet_aim(eye, p, tactics.use_ray_m))),
             Look::Use(p) => Some(aim_at(p)),
-            _ => None,
+            Look::Path | Look::Around => None,
         });
     // [A416, human-steering part D] The view schedule: a walking body's look that is no threat, no active throw and no use
     // is a glance of the humans' length, then the course (`view_schedule.rs`); a threat (a target seen, its own shot, the

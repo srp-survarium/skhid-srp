@@ -815,10 +815,10 @@ fn every_item_rolls_three_types_with_the_tables_masks() {
 }
 
 /// [`every_item_rolls_three_types_with_the_tables_masks`] on a server game
-/// data file as `release/build-content` makes it (`SRP_TEST_GAME_DATA`):
+/// data file as `release/build` makes it (`SRP_TEST_GAME_DATA`):
 /// every item that rolls there has three types or more.
 #[test]
-#[ignore = "needs SRP_TEST_GAME_DATA: a server-game-data.db made by release/build-content"]
+#[ignore = "needs SRP_TEST_GAME_DATA: a server-game-data.db made by release/build"]
 fn every_item_of_the_built_game_data_rolls_three_types() {
     use super::super::game_data::GameData;
     let path = std::env::var_os("SRP_TEST_GAME_DATA").expect("SRP_TEST_GAME_DATA");
@@ -963,10 +963,10 @@ fn every_modification_line_has_a_place_in_the_lobbys_bonus_order() {
 }
 
 /// [`every_modification_line_has_a_place_in_the_lobbys_bonus_order`] on a
-/// server game data file as `release/build-content` makes it
+/// server game data file as `release/build` makes it
 /// (`SRP_TEST_GAME_DATA`): srp's own modifications too.
 #[test]
-#[ignore = "needs SRP_TEST_GAME_DATA: a server-game-data.db made by release/build-content"]
+#[ignore = "needs SRP_TEST_GAME_DATA: a server-game-data.db made by release/build"]
 fn every_modification_line_of_the_built_game_data_has_a_place_in_the_bonus_order() {
     use super::super::game_data::GameData;
     let path = std::env::var_os("SRP_TEST_GAME_DATA").expect("SRP_TEST_GAME_DATA");

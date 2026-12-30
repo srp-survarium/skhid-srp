@@ -27,7 +27,7 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use crate::bake_cache::Fnv;
 use crate::vostok::config::ConfigValue;
 use crate::vostok::log::{self, Piece};
-use crate::vostok::skin_cook::ItemDone;
+use crate::vostok::skin_cook::{Carrier, ItemDone, SurfaceName};
 use crate::vostok::{Context, Flow, NoExit};
 
 /// A model in the skin's name: `M`, the 32 bits its path's FNV-1a 64 folds
@@ -54,12 +54,35 @@ impl ModelTag {
     }
 }
 
+/// These two secondary draws hold the air unit, rear bags and their
+/// fasteners. With a pack on the same ladder, show the ladder and its
+/// short tabs. A different backpack already has its own combined skin key.
+const DUTY_CARRIER: Carrier = Carrier {
+    jackets: &[
+        SurfaceName(c"ported/duty02fit/d02f_armor", c"d02f_armor_s"),
+        SurfaceName(c"ported/duty02fit/d02f_armor_short", c"d02f_armor_short_s"),
+        SurfaceName(c"ported/duty02fit/d02f_armor_long", c"d02f_armor_long_s"),
+    ],
+    fitted: [
+        SurfaceName(c"ported/duty02fit/d02f_aft", c"d02f_aft_s"),
+        SurfaceName(c"ported/duty02fit/d02f_stores", c"d02f_stores_s"),
+    ],
+    stowed: [
+        SurfaceName(c"ported/duty02fit/d02f_mount", c"d02f_mount_s"),
+        SurfaceName(c"ported/duty02fit/d02f_tabs", c"d02f_tabs_s"),
+    ],
+};
+static FITTED: AtomicU32 = AtomicU32::new(0);
+
 /// The run's names with no room for a model (a line at the 1st, 10th, ...).
 static FULL: AtomicU32 = AtomicU32::new(0);
 
 /// A kit slot done (0x20563D): its item's model into the skin's name.
 pub fn on_item_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(mut cook) = ItemDone::at(ctx) else { return Flow::Continue };
+    if cook.fit_pack(&DUTY_CARRIER) && FITTED.fetch_add(1, Ordering::Relaxed) == 0 {
+        log::line(&[Piece::Text("skin_models: Duty 02 rear mounts fitted for backpack")]);
+    }
     let Some(entry) = cook.entry() else { return Flow::Continue };
     let Ok(Some(ConfigValue::Text(model))) = entry.get(c"base_model") else { return Flow::Continue };
     if cook.name_skin(ModelTag::of(model.to_bytes()).as_bytes()).is_err() {

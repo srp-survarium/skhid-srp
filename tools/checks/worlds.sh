@@ -2,7 +2,7 @@
 # worlds.sh check|drift: tools/check's world-check and world-drift, over the world corpus,
 # private/world-corpus of the main checkout ($SKHID_WORLD_CORPUS names another; its layout and
 # refresh: srp-026g/docs/notes/packet-validation.md, "The world corpus"):
-#   check  the server game data of this tree (release/build-content's quick build of the next
+#   check  the server game data of this tree (release/build's of the next
 #          patch, or the offered-patch list's when the manifest ships nothing new), then the match
 #          server's own upload check (srp-world-check) of every recording in live/ and local/*/:
 #          one world refused, or not checked, fails it
@@ -31,29 +31,31 @@ recording_folders() { # <folder>...
     done | LC_ALL=C sort -u
 }
 
-# The server game data of the stock db and the offered-patch list's patches (cached).
+# The offered patches start after the compacted base. Use the same input
+# as release/build-server-db, falling back to stock only without a base.
 list_data() { # <out>
     local bin args=() name urls
     load_env SKHID_STOCK_DB
     use_patches live
     read_patch_list
     cache_patches >&2
+    cache_base >&2
     bin=$(game_data_bin)
     while read -r name _ _ urls; do
         [[ -n $name ]] || continue
         args+=(--patch "$PATCH_CACHE/$name=$urls")
     done <<<"$LIST"
-    "$bin" build --db "$SKHID_STOCK_DB" "${args[@]}" --out "$1" >/dev/null
+    "$bin" build --db "$(players_db)" "${args[@]}" --out "$1" >/dev/null
 }
 
-# The server game data of this tree, its path printed: release/build-content's quick build of the
+# The server game data of this tree, its path printed: release/build's of the
 # next patch (cached by its inputs), or the list's when the manifest ships nothing new.
 tree_data() {
-    say "the server game data of this tree (release/build-content, a quick build) ..." >&2
-    "$here/build_content.sh" >"$work/build-content.log" 2>&1 ||
-        { tail -n 20 "$work/build-content.log" >&2; die "build-content failed ($work/build-content.log)"; }
-    if [[ -f $work/content/$DATA_NAME ]]; then
-        printf '%s\n' "$work/content/$DATA_NAME"
+    say "the server game data of this tree (release/build) ..." >&2
+    "$here/release_build.sh" >"$work/release-build.log" 2>&1 ||
+        { tail -n 20 "$work/release-build.log" >&2; die "release/build failed ($work/release-build.log)"; }
+    if [[ -f $work/release/content/$DATA_NAME ]]; then
+        printf '%s\n' "$work/release/content/$DATA_NAME"
     else
         say "the manifest ships no new patch: the list's server game data" >&2
         list_data "$work/$DATA_NAME"

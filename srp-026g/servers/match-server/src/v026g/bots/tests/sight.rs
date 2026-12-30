@@ -78,7 +78,7 @@ pub(crate) fn the_thinks_due_are_counted_from_the_bots_that_have_entered_and_are
             clock: 5_000,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         },
         &bots.match_wide_tuning().kin,
         Some(&*world),

@@ -1,0 +1,14 @@
+// 0.21d: a stub, written black (0.10b sampled t_base)
+
+#include "common.h"
+
+struct v2p_blur
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float4 main( v2p_blur I ) : SV_TARGET
+{
+	return	0.f;
+}

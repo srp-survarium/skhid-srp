@@ -3,7 +3,6 @@ package
     import flash.display.DisplayObject;
     import flash.display.MovieClip;
     import flash.events.Event;
-    import flash.text.TextField;
     import scaleform.clik.controls.ToolTip;
     import scaleform.clik.data.DataProvider;
     import scaleform.clik.events.ListEvent;
@@ -22,7 +21,9 @@ package
     // Apply puts the saved one back). The exe answers
     // ExternalInterface.call("srp_dxvk"[, "1" or "0"]) with
     // root.srp_check_option(name, label, saved, running), and the two choices'
-    // texts with the HUD group's (root.srp_hud_texts). Script-added children of
+    // texts with the HUD group's (root.srp_hud_texts). While a saved value is not
+    // the one this process runs (`restart`), Settings shows its "Applies after
+    // restart." beside Apply. Script-added children of
     // the tab content, shown on the Graphics frame only; SrpVideoTab places them
     // under Monitor.
     public class SrpRendererChoice
@@ -30,7 +31,7 @@ package
         public static const NAME:String = "srp_dxvk";
         // "Reduce input lag" (docs/notes/low-latency.md): with either renderer exe patch 349 keeps the game's logic
         // from running a frame ahead of the picture, at once; with Vulkan/DXVK it is also DXVK's latency sleep,
-        // given at the next start (its hint says so: no note, the box's own part applies at once).
+        // given at the next start (its hint says so: not in `restart`, the box's own part applies at once).
         public static const LOW_LATENCY:String = "srp_dxvk_low_latency";
         private static const VIDEO_FRAME:int = 3;
         private static const DIRECTX:int = 0;
@@ -38,6 +39,8 @@ package
 
         public var menu:DropdownMenuSkinnedLabel;
         public var vulkan:SrpVulkanOptions;
+        public var effects:SrpExtraEffects;
+        public var needs:SrpNeeds;
         public var limit:SrpFrameLimit;
         public static const RENDER_SCALE:String = "srp_render_scale";
         public var renderScale:SrpGraphicsList;
@@ -50,13 +53,6 @@ package
         // The renderer this process runs, "1" (DXVK loaded at its start) or
         // "0", as the exe answers it.
         private var running:String = "";
-        // "Applies after restart." (the Language choice's), under the Vulkan
-        // options' button while a saved value (the choice or an option) is not the
-        // one this process runs, in the room SrpVideoTab keeps for it (the rows
-        // under it never move).
-        private var note:TextField;
-        // The note's room under the rows.
-        public static const NOTE_ROOM:Number = 20;
 
         public function SrpRendererChoice(content:MovieClip)
         {
@@ -72,16 +68,15 @@ package
             // the button is disabled and enabled again as the list's pick changes, before Apply
             menu.addEventListener(ListEvent.INDEX_CHANGE, onPick);
             vulkan = new SrpVulkanOptions(content);
+            effects = new SrpExtraEffects(content, show);
             limit = new SrpFrameLimit(content);
             renderScale = new SrpGraphicsList(content, RENDER_SCALE, "_srp_render_scale");
+            var lists:Object = {};
+            lists[RENDER_SCALE] = renderScale;
+            needs = new SrpNeeds(content, effects, lists);
             occlusion = new SrpOcclusion(content);
             borderless = new SrpBorderless(content);
             lowLatency = new SrpCheckOption(content, LOW_LATENCY, 0, 0, VIDEO_FRAME);
-            note = SrpLanguage.text(SrpLanguage.noteFormat(content), 280, NOTE_ROOM);
-            note.name = "_srp_renderer_note";
-            note.alpha = 0.7;
-            note.visible = false;
-            content.addChild(note);
         }
 
         // Where a list's open list starts from its left edge: under its box, at the Monitor list's width.
@@ -118,6 +113,7 @@ package
         {
             menu.addEventListener(ListEvent.INDEX_CHANGE, handler);
             vulkan.listen(handler);
+            effects.listen(handler);
             limit.listen(handler);
             renderScale.listen(handler);
             occlusion.changed = handler;
@@ -125,15 +121,14 @@ package
             lowLatency.box.addEventListener(Event.SELECT, handler);
         }
 
-        // The texts of the root.srp_hud_texts: the two choices, the note, the
-        // Vulkan options' button, then the hints of the frame rate limit, the overlay, Reduce input lag,
+        // The texts of the root.srp_hud_texts: the two choices, the Vulkan options'
+        // button, then the hints of the frame rate limit, the overlay, Reduce input lag,
         // Tear-free and the dedicated GPU (patch 83's order); the overlay's and the last two the Vulkan options'.
-        public function texts(directx:String, dxvk:String, restart:String, options:String, hints:Array):void
+        public function texts(directx:String, dxvk:String, options:String, hints:Array):void
         {
             var index:int = menu.selectedIndex;
             menu.dataProvider = new DataProvider([directx, dxvk]);
             menu.selectedIndex = index;
-            note.text = restart;
             hint(limit.menu, hints[0]);
             hint(lowLatency.box, hints[2]);
             vulkan.texts(options, [hints[1], hints[3], hints[4]]);
@@ -145,12 +140,12 @@ package
         // options and the texts.
         public function place():void
         {
-            content.setChildIndex(note, content.numChildren - 1);
             content.setChildIndex(renderScale.menu, content.numChildren - 1);
             content.setChildIndex(occlusion.picker, content.numChildren - 1);
             content.setChildIndex(limit.menu, content.numChildren - 1);
             content.setChildIndex(borderless.box, content.numChildren - 1);
             lowLatency.place();
+            effects.place();
             content.setChildIndex(vulkan.button, content.numChildren - 1);
             content.setChildIndex(vulkan.arrow, content.numChildren - 1);
             content.setChildIndex(menu, content.numChildren - 1);
@@ -169,8 +164,7 @@ package
 
         // At the place and size of the tab's Monitor list, a row under it; the
         // Vulkan options' button a row under that, the panel's rows on one step
-        // over the column's `rows`, the button at the preset buttons' width (`preset`); the note
-        // under them at the labels' left edge, in the column's width; the frame rate limit at `limitY`; Borderless
+        // over the column's `rows`, the button at the preset buttons' width (`preset`); the frame rate limit at `limitY`; Borderless
         // on Fullscreen's row (`rows[1]`) at the lists' boxes' left edge. Reduce input lag is the right column's
         // (Settings.placePerfReadout).
         public function layout(monitor:DisplayObject, y:Number, step:Number, rows:Array, preset:DisplayObject,
@@ -182,15 +176,18 @@ package
             menu.y = y;
             menu.width = monitor.width;
             vulkan.layout(menu, y + step, step, rows, preset);
-            note.x = menu.x + (menu.textFieldLabel != null ? menu.textFieldLabel.x : 0);
-            note.y = y + step + menu.height;
-            note.width = monitor.x + monitor.width - note.x;
         }
 
         // The exe's answer to the list or an option: the name, then the label,
         // the saved value and the running one (an option's choices after).
         public function answer(values:Array):void
         {
+            if (SrpExtraEffects.named(values[0]))
+            {
+                effects.answer(values);
+                show();
+                return;
+            }
             if (values[0] == RENDER_SCALE) {
                 renderScale.answer(values);
                 show();
@@ -241,14 +238,22 @@ package
         public static function named(name:String):Boolean
         {
             return name == NAME || name == RENDER_SCALE || name == SrpOcclusion.NAME || name == SrpFrameLimit.NAME || name == SrpBorderless.NAME
-                || name == LOW_LATENCY || SrpVulkanOptions.named(name);
+                || name == LOW_LATENCY || SrpVulkanOptions.named(name) || SrpExtraEffects.named(name);
         }
 
         // The choice is not the saved one, or an option is not: a change for Apply.
         public function get pending():Boolean
         {
-            return saved != "" && state() != saved || vulkan.pending || renderScale.pending || occlusion.pending || limit.pending
+            return saved != "" && state() != saved || vulkan.pending || effects.pending || renderScale.pending || occlusion.pending || limit.pending
                 || borderless.pending || lowLatency.pending;
+        }
+
+        // A saved value (the choice, an option, an extra effect, the render scale, the frame rate limit,
+        // Borderless) is not the one this process runs: the next start changes it.
+        public function get restart():Boolean
+        {
+            return saved != running || vulkan.restart || effects.restart || renderScale.restart || limit.restart
+                || borderless.restart;
         }
 
         // Apply: the choice and the options become the saved ones (the exe
@@ -256,6 +261,7 @@ package
         public function save():void
         {
             vulkan.save();
+            effects.save();
             limit.save();
             renderScale.save();
             occlusion.save();
@@ -274,6 +280,7 @@ package
         {
             menu.selectedIndex = saved == "1" ? DXVK : DIRECTX;
             vulkan.revert();
+            effects.revert();
             limit.revert();
             renderScale.revert();
             occlusion.revert();
@@ -286,7 +293,7 @@ package
         // hidden); whether it was open.
         public function close():Boolean
         {
-            return vulkan.close();
+            return vulkan.close() || effects.close();
         }
 
         private function onPick(event:ListEvent):void
@@ -309,8 +316,9 @@ package
             occlusion.picker.visible = menu.visible && occlusion.ready;
             borderless.box.visible = menu.visible && borderless.ready;
             lowLatency.box.visible = menu.visible && lowLatency.ready;
-            note.visible = menu.visible && (saved != running || vulkan.restart || renderScale.restart || limit.restart || borderless.restart)
-                && note.text != "";
+            // a list's choice set without a pick (an answer, Cancel)
+            needs.update();
+            effects.refresh();
         }
     }
 }

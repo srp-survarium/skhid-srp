@@ -33,7 +33,7 @@ cache=$HOME/.cache/skhid-release/patches
 layers=() bases=()
 while IFS=$'\t' read -r kind name _; do
     [[ $kind == base ]] || continue
-    [[ -f $cache/$name ]] || { echo "$cache/$name is missing (release/build-content fetches it)" >&2; exit 1; }
+    [[ -f $cache/$name ]] || { echo "$cache/$name is missing (release/build fetches it)" >&2; exit 1; }
     layers+=(--target-patch "$cache/$name") bases+=(--base-patch "$cache/$name")
 done <"$root/release/content.tsv"
 (cd "$porter" && cargo build -q --release --bin vostok-port)

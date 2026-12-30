@@ -359,6 +359,9 @@ until its simulation passes the same replays.
 | 2026-12-24 | Part 6: the light from all sides asks for 1,024 texture layers, the first limit over WebGPU's default: a cube takes 6, so London's 157 make 942 in one array, Vector's 71 make 426, Rudnya's 70 make 420, and only Radar Station's 35 stay under 256. A browser without them cannot show such a map | mine, as the row of limits says |
 | 2026-12-24 | Part 6: the probes' cubes lie in two arrays, sharp ones with the map's largest side and `_diffuse` ones. A smaller cube takes the lower mips, so its upper ones are empty: 4 MiB more on London and on Radar Station | mine; one binding for all probes of a cell |
 | 2026-12-24 | Part 6: what a scene's mark means (0.69d's tiers, London's mirrored rays) is read once, by `scene`, into rows; no shader asks for a mark | mine |
+| 2026-12-29 | The spatial index (#5111, [its note](notes/spatial-index.md)) is a free part: it decides only what is drawn. It still gives every object the game's own verdict, because that costs nothing | mine |
+| 2026-12-29 | An engine crate that needs four floats an instruction uses `core::simd` (`portable_simd`, on the nightly we pin): `core::arch`'s intrinsics cannot be called from code that forbids `unsafe`. Each lane is written as the scalar sum, so results do not hang on the width | mine |
+| 2026-12-29 | Rooms are laid out by what one pass reads, on 64-byte lines, and the host lends them: an engine crate never allocates | mine |
 
 ## Open decisions
 

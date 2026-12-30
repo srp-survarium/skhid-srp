@@ -27,11 +27,14 @@
 //!   latest use, and tried nine times to put in a battery the teammate
 //!   walked off with unaware.)
 
+mod artefact;
 mod carriers;
+mod hunt;
 mod kill_feed;
 mod lone;
 mod moment;
 pub(super) mod research;
+mod rounds;
 mod throws;
 
 use std::collections::VecDeque;
@@ -42,7 +45,7 @@ use srp_validate::world::PlaceDeaths;
 use survarium::v026g::maps::SpawnProtection;
 
 use super::arc::Grenade;
-use super::body::{self, BodyTrack, Fix};
+use super::body::{self, BodyTrack, Carried, Fix};
 use super::kin::{Kinematics, SpeedBonuses};
 use super::objective::ModeRules;
 #[cfg(test)]
@@ -54,14 +57,17 @@ use super::live_grenades::{
 use super::smoke::{Cloud, Clouds, Flown, MatchMs, SmokeCounts, SmokeGrenade, SmokeThrow};
 use crate::v026g::drive::key;
 
+pub(crate) use artefact::{ArtefactOnMap, PutRule, TakeRule};
 use carriers::{Carry, UsePress};
+pub(crate) use hunt::{HuntArtefact, HuntMap, HuntShown};
 pub(super) use kill_feed::{Kill, KillFeed, Killers, killers_of};
-pub(crate) use lone::{ArtefactShown, LoneShown};
+pub(crate) use lone::LoneShown;
 pub(crate) use moment::{
     BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, Standing,
     StationsInPlay, TeamPoints, close_fix_contact, eye_height, still_eye,
 };
 pub(crate) use research::{Shown, UnitShown, UnitsShown};
+pub(crate) use rounds::{NextRound, PlayNow, RestartShown, RestartStep, RoundClock, RoundShown};
 
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;
@@ -86,10 +92,8 @@ pub(crate) struct Clock {
     pub(crate) clock: u32,
     pub(crate) time_left_s: f32,
     pub(crate) total_s: f32,
-    /// Play has begun: the start countdown is over. Before it the game
-    /// holds the players where they stand, and the bots rest (the owner's
-    /// word, 2026-10-16: the bots ran off while he waited the countdown).
-    pub(crate) playing: bool,
+    /// The game's time rule runs: the start countdown is over and the match has not ended.
+    pub(crate) match_runs: bool,
 }
 
 /// What a trusted world says beyond the bodies (from the decoded
@@ -102,7 +106,7 @@ pub(crate) struct WorldFacts {
     /// By victim, its deaths by the hand that dealt them, over the match (exe patch 165's table); `None`: the world has no such
     /// table. [`KillFeed`] reads the kills since the last world out of it.
     pub(crate) kills: Option<Vec<PlaceDeaths>>,
-    /// By team, as the world keeps them: the batteries home, the tickets, Research's points. The tracker reads them and
+    /// By team, as the world keeps them: the batteries home, the tickets, Research's points, the rounds won. The tracker reads them and
     /// [`Self::can_respawn`] into the view's [`Standing`].
     pub(crate) points: Option<[u32; 2]>,
     /// By battery number.
@@ -120,6 +124,8 @@ pub(crate) struct WorldFacts {
     pub(crate) battery_clock: Option<BatteryClock>,
     /// Research: what the HUD shows of the units ([`UnitsShown`]); `None` outside Research.
     pub(crate) research: Option<UnitsShown>,
+    /// Artifact Hunt: its round and its artefact as the screen shows them; `None` in another mode, or the world did not say.
+    pub(crate) hunt: Option<RoundShown<HuntArtefact>>,
     /// What the HUD shows of a lone rule besides the kills; `None`: nothing, a match of two teams, or the world did not say.
     pub(crate) lone: Option<LoneShown>,
     /// [Gap 13] The respawn rule's waiting places and when each respawns (`m_player_respawn_times`, absolute match ms);
@@ -129,37 +135,11 @@ pub(crate) struct WorldFacts {
     /// (`think.kill_time` off).
     pub(crate) kill_times: Vec<u32>,
     /// [Gap 2] By place, what the world says it carries (its inventory's `m_carried_item`, srp-validate's
-    /// `InventoryHeader::carried`); empty: the world did not say.
-    pub(crate) holders: Vec<Holding>,
+    /// `InventoryHeader::carried`), none where its state was not read; empty: the world did not say.
+    pub(crate) holders: Vec<Option<Carried>>,
     /// [fix-team logging] By place, its statistics' kills of the kinds the death record reads (`death_log::KillCounts`:
     /// headshot, melee, grenade, silent); empty: the world had no statistics.
     pub(crate) kill_kinds: Vec<super::death_log::KillCounts>,
-}
-
-/// [Gap 2] What a world says a place carries ([`WorldFacts::holders`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Holding {
-    /// Its state was not read.
-    #[default]
-    Unread,
-    /// No battery.
-    Nothing,
-    /// The battery whose carried id this is: an entry of the 255-entry active-objects table, which the battery rule fills
-    /// first and in its own order, so the id is the rule's battery number (the exe read of `inventory::serialize`
-    /// 0x2FE360, the rule's push 0x313F80..0x313F9D, attached before any player 0x2D3B40; checked on every world,
-    /// [`ViewTracker::carriers_seen`]).
-    Battery(u8),
-}
-
-impl Holding {
-    /// Whether it carries a battery; `None`: not read.
-    fn carries(self) -> Option<bool> {
-        match self {
-            Self::Unread => None,
-            Self::Nothing => Some(false),
-            Self::Battery(_) => Some(true),
-        }
-    }
 }
 
 /// Sounds are kept this long, ms.
@@ -267,6 +247,22 @@ impl PlaceState {
         }
     }
 
+    /// The start of its life, if it lives and a world showed it.
+    fn life_start(&self) -> Option<u32> {
+        (self.alive && self.spawned != u32::MAX && self.spawned != 0).then_some(self.spawned)
+    }
+
+    /// Whether it lives, and in the life it had at `time`: a body that died and came back since does not.
+    fn lives_since(&self, time: u32) -> bool {
+        self.alive && self.life_start().is_none_or(|start| start <= time)
+    }
+
+    /// Which of its lives a death it is known to have died ended, and where it fell: the last one, or, if it lives again since,
+    /// the one before.
+    fn fallen(&self) -> Option<(u32, Vec3)> {
+        if self.alive { self.body.last_ended() } else { self.body.last_alive() }
+    }
+
     fn count_activity(&self, count: impl FnOnce(&mut SenseActivity)) {
         let mut activity = self.activity.get();
         count(&mut activity);
@@ -309,6 +305,7 @@ pub(super) struct Tracker {
     standing: Standing,
     battery_clock: Option<BatteryClock>,
     research: Option<UnitsShown>,
+    hunt: Option<HuntShown>,
     stations_in_play: Option<StationsInPlay>,
     grenades: Vec<LiveGrenade>,
     throws: ThrowCounts,
@@ -408,6 +405,7 @@ impl Tracker {
             standing: Standing::start(&rules, sides.len()),
             battery_clock: None,
             research: None,
+            hunt: None,
             stations_in_play: None,
             grenades: Vec::new(),
             throws: ThrowCounts::default(),
@@ -1174,17 +1172,21 @@ impl Tracker {
             Some(state) if !state.body.stale(fix.time) => self.enemy_feet_of(place, fix.time.saturating_sub(survarium::v026g::match_msgs::TICK_MS)),
             _ => super::body::EnemyFeet::default(),
         };
-        // [A331] A battery carrier does not sprint (the owner; `can_sprint` 0x2DBF40, LIKELY): the believed carrier's world keys
-        // move its body at a run, and its level is read against the run.
-        let carrying = fix.carrying.unwrap_or_else(|| self.carries.iter().any(|carry| carry.carrier == Some(place)));
-        if carrying {
+        // [A331] A battery carrier does not sprint (the owner; `can_sprint` 0x2DBF40, LIKELY), nor does the artefact's: the believed
+        // carrier's world keys move its body at a run, and its level is read against the run.
+        let carried = fix.carried.unwrap_or_else(|| self.carried_by(place));
+        if !carried.sprints() {
             fix.keys &= !key::SPRINT;
         }
         let Some(state) = self.places.get_mut(place) else {
             return false;
         };
-        // [A388 (e) gap 18] A carrier's level is its kit's with empty hands and the battery's term.
-        state.body_mut().set_hands(if carrying { super::body::Hands::Battery } else { super::body::Hands::Kit });
+        // [A388 (e) gap 18] A carrier's level is its kit's with empty hands and the battery's term; the artefact's, his kit's with its own.
+        let term = match carried {
+            Carried::Artefact => self.hunt.map_or(0.0, |hunt| hunt.map.carrier_term()),
+            Carried::Nothing | Carried::Battery(_) => 0.0,
+        };
+        state.body_mut().set_carried(carried, term);
         state.alive = fix.alive;
         let new_life = state.spawned != fix.inserted;
         if new_life && let Some(pockets) = state.throws.pockets_mut() {
@@ -1238,7 +1240,8 @@ impl Tracker {
     /// batteries and containers (carriers worked out).
     pub(super) fn facts(&mut self, facts: WorldFacts) -> News {
         let mut news = News { deaths: Vec::new(), kills: self.kill_feed.read(&facts, &self.places, self.world_time) };
-        self.world_time = self.world_time.max(facts.time);
+        let last_world = self.world_time;
+        self.world_time = last_world.max(facts.time);
         for flown in &mut self.flown {
             flown.world(facts.time);
         }
@@ -1252,8 +1255,13 @@ impl Tracker {
                 // fixes come first. A death where the body was never placed
                 // says nothing of a spot (it was the map's origin, and
                 // trades ran there), nor does a second one in a life no
-                // world showed (the spot is the life before's).
-                if let Some((life, at)) = state.body.last_alive()
+                // world showed (the spot is the life before's). A body in
+                // a life begun since the last world died before that one
+                // began: it lives, and the death is the life's before.
+                if state.lives_since(last_world) {
+                    state.alive = false;
+                }
+                if let Some((life, at)) = state.fallen()
                     && state.death_spotted != Some(life)
                 {
                     state.death_spotted = Some(life);
@@ -1266,7 +1274,6 @@ impl Tracker {
                     self.deaths.push_back(death);
                     news.deaths.push(death);
                 }
-                state.alive = false;
             }
             state.stats = *stats;
         }
@@ -1276,6 +1283,9 @@ impl Tracker {
         }
         if let Some(research) = &facts.research {
             self.research = Some(research.clone());
+        }
+        if let (Some(hunt), Some(round)) = (&mut self.hunt, facts.hunt) {
+            hunt.round = round;
         }
         if let Some(respawns) = &facts.respawns {
             self.respawn_at.iter_mut().for_each(|at| *at = None);
@@ -1357,10 +1367,7 @@ impl Tracker {
 
     /// [patch 179] The start of a living player's life (`None` dead, or no spawn seen), as the fair rule reads it.
     pub(super) fn spawned_at(&self, place: Place) -> Option<u32> {
-        self.places
-            .get(place)
-            .filter(|state| state.alive && state.spawned != u32::MAX && state.spawned != 0)
-            .map(|state| state.spawned)
+        self.places.get(place).and_then(PlaceState::life_start)
     }
 
     /// [patch 179] [measure] Whether a living player pressed fire in this life (the bench's count only: true state).
@@ -1371,15 +1378,25 @@ impl Tracker {
             .is_some_and(|(spawned, shot)| shot >= spawned)
     }
 
+    /// Artifact Hunt: the map's numbers. Before the first world.
+    pub(super) fn set_hunt(&mut self, map: HuntMap) {
+        self.hunt = Some(HuntShown::before(map));
+    }
+
+    /// Everyone was put at a spawn point for a new round: those who died in the round before are no news any more.
+    pub(super) fn round_began(&mut self) {
+        self.deaths.clear();
+    }
+
     /// [Gap 13] The mode's plain respawn delay, ms (no radio).
     pub(super) fn set_plain_respawn_ms(&mut self, ms: u32) {
         self.plain_respawn_ms = Some(ms);
     }
 
     /// [Gap 13] Whether a dead place counts as back at `view.clock` for `side`: a teammate at the world's respawn
-    /// time; an enemy, with `exact` (`cheats.enemy_respawn_exact`) the same, else as a player can know it: his team may
-    /// still respawn (the score shows its tickets), and his last death in the kill feed is the mode's plain respawn
-    /// delay ago (`plain_respawn_ms`; a death no world placed, or no delay known: not before a world shows him).
+    /// time; an enemy, with `exact` (`cheats.enemy_respawn_exact`) the same, else as a player can know it: by his last death
+    /// in the kill feed, as the mode has the dead come back ([`super::objective::ObjectiveMap::enemy_back_at`]; a death no
+    /// world placed, or no delay known: not before a world shows him).
     pub(super) fn back(&self, view: &MatchView, side: Side, place: &PlaceView, exact: bool) -> bool {
         if place.alive {
             return false;
@@ -1387,17 +1404,12 @@ impl Tracker {
         if place.side == side || exact {
             return self.respawn_at(place.place).is_some_and(|at| at <= view.clock);
         }
-        let Some(plain) = self.plain_respawn_ms else {
+        let Some(plain_ms) = self.plain_respawn_ms else {
             return false;
         };
-        view.standing.may_respawn(place.side)
-            && view
-                .deaths
-                .iter()
-                .filter(|death| death.place == place.place)
-                .map(|death| death.time)
-                .max()
-                .is_some_and(|died| died.saturating_add(plain) <= view.clock)
+        let died = view.deaths.iter().filter(|death| death.place == place.place).map(|death| death.time).max();
+        died.and_then(|died| view.objective().enemy_back_at(view, place.side, died, plain_ms))
+            .is_some_and(|at| at <= view.clock)
     }
 
     /// What the carriers' belief came to since the last call: lines for
@@ -1484,11 +1496,6 @@ impl Tracker {
                 };
                 // Arms Race has a battery a place, its own number (`docs/notes/arms-race.md`, "The battery in the hands").
                 let own_battery = matches!(&self.standing, Standing::Lone(shown) if shown.battery_in_hands(place)).then_some(place);
-                let carrying = self
-                    .carries
-                    .iter()
-                    .position(|carry| carry.carrier == Some(place))
-                    .or(own_battery);
                 PlaceView {
                     place,
                     side: state.side,
@@ -1505,7 +1512,10 @@ impl Tracker {
                     kills: state.stats.0,
                     deaths: state.stats.1,
                     streak: state.stats.2,
-                    carrying,
+                    carried: match self.carried_by(place) {
+                        Carried::Nothing => own_battery.into(),
+                        carried => carried,
+                    },
                     seen_at: state.body.fix().map_or(0, |fix| fix.time),
                     late_ms: state.late.map_or(0, |late| late.round() as u32),
                     known_at: estimate.map_or(clock.clock, |e| e.time),
@@ -1548,10 +1558,12 @@ impl Tracker {
                 batteries: self.container_counts.get(id).copied().unwrap_or(0),
             })
             .collect();
+        // The clock on the screen is sudden death's own from the countdown to it on.
+        let own_time_left_ms = self.hunt.and_then(|hunt| hunt.round.sudden_death_left_ms(clock.clock));
         MatchView {
             clock: clock.clock,
             mode: self.mode,
-            time_left_s: clock.time_left_s,
+            time_left_s: own_time_left_ms.map_or(clock.time_left_s, |ms| ms as f32 / 1000.0),
             total_s: clock.total_s,
             standing: self.standing.clone(),
             places,
@@ -1563,6 +1575,7 @@ impl Tracker {
             world_time: self.world_time,
             battery_clock: self.battery_clock,
             research: self.research.clone(),
+            hunt: self.hunt,
             stations_in_play: self.stations_in_play,
             grenades: self.grenades.clone(),
             smoke: Clouds::new(self.clouds.clone()),

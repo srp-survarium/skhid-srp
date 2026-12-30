@@ -164,7 +164,7 @@ fn drive_tuned(world: Arc<World>, level: u8, tuning: Tuning, start: Vec3, goal: 
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         };
         let view = bots.tracker.view(&now, &bots.match_wide_tuning().kin, Some(&world));
         bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, &crate::v026g::bots::search::living(&bots.bots, &bots.sides, &view));
@@ -173,7 +173,7 @@ fn drive_tuned(world: Arc<World>, level: u8, tuning: Tuning, start: Vec3, goal: 
             bot.playing.intent = Intent::to(goal, Pace::Run).within(1.0);
         }
         let mut made = Vec::new();
-        bots.ticks(0, &now, &view, &mut made);
+        bots.ticks(0, PlayNow::On, &view, &mut made);
         for made in made {
             let r = made.input.rotation;
             let turn = (
@@ -498,7 +498,7 @@ fn run_pit(tuning: Tuning, until: u32) -> PitRun {
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         };
         let view = bots.tracker.view(&now, &bots.match_wide_tuning().kin, Some(&world));
         bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, &crate::v026g::bots::search::living(&bots.bots, &bots.sides, &view));
@@ -516,7 +516,7 @@ fn run_pit(tuning: Tuning, until: u32) -> PitRun {
             }
         }
         let mut made = Vec::new();
-        bots.ticks(0, &now, &view, &mut made);
+        bots.ticks(0, PlayNow::On, &view, &mut made);
         for made in made {
             let r = made.input.rotation;
             let turn = (

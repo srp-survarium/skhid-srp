@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "ao-grid"
+version = "0.1.0"
+
+[[package]]
 name = "artefact-carry"
 version = "0.1.0"
 
@@ -29,6 +33,7 @@ dependencies = [
 name = "patches"
 version = "0.1.0"
 dependencies = [
+ "ao-grid",
  "artefact-carry",
  "artefact-hunt-rule",
  "ban-reason",
@@ -38,8 +43,10 @@ dependencies = [
  "ragdoll",
  "range-desk",
  "recoil",
+ "research-rule",
  "second-sight",
  "sign-in-cipher",
+ "spatial-index",
  "sponge",
  "srp-modifier-kinds",
  "srp-validate",
@@ -71,6 +78,10 @@ name = "recoil"
 version = "0.1.0"
 
 [[package]]
+name = "research-rule"
+version = "0.1.0"
+
+[[package]]
 name = "second-sight"
 version = "0.1.0"
 dependencies = [
@@ -79,6 +90,10 @@ dependencies = [
 
 [[package]]
 name = "sign-in-cipher"
+version = "0.1.0"
+
+[[package]]
+name = "spatial-index"
 version = "0.1.0"
 
 [[package]]

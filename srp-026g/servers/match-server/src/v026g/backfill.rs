@@ -145,6 +145,7 @@ impl NotePlayer {
             deaths: self.deaths,
             longest_killstreak: self.longest_killstreak,
             kit_changes: 0,
+            round_starts: 0,
             supplies: None,
             // No game of before exe patch 165 counted by weapon.
             weapons: Vec::new(),
@@ -361,7 +362,7 @@ fn facts(path: &Path, stem: &str) -> Result<MatchFacts, Dropped> {
         return Err(Dropped::VsBots);
     }
     let map_id = header["map_id"].as_u64().unwrap_or(0) as u16;
-    let map = MatchMap::of(MapId::new(map_id)).ok_or(Dropped::UnknownMap { map_id })?;
+    let map = MatchMap::recorded(MapId::new(map_id)).ok_or(Dropped::UnknownMap { map_id })?;
     let rules = header["mode"].as_u64().unwrap_or(0) as u8;
     let mode = RuleMode::of_config(rules).ok_or(Dropped::UnknownMap { map_id })?;
     let began_ms = header["began_unix_ms"].as_u64().unwrap_or(0);
@@ -509,7 +510,7 @@ impl MatchFacts {
     /// dropped by [`extract`].
     pub fn result(&self) -> Option<MatchResult> {
         let replay_id = ReplayId::parse(&self.stem)?;
-        let map = MatchMap::of(MapId::new(self.map_id))?;
+        let map = MatchMap::recorded(MapId::new(self.map_id))?;
         let end = self.result.end();
         let players = self
             .result
@@ -541,7 +542,6 @@ impl MatchFacts {
             end,
             winner: self.result.winner,
             team_points: self.result.team_points,
-            round_starts: 0,
             duration_ms: self.result.duration_ms,
             played_ms: self.result.played_ms,
             trusted_snapshot_ms: self.result.trusted_snapshot_ms,
@@ -621,6 +621,7 @@ mod tests {
             tail: snapshot::StatisticsTail::default(),
             weapons: None,
             deaths: None,
+            departed: None,
         }
     }
 
@@ -684,6 +685,7 @@ mod tests {
                     deaths: 0,
                     longest_killstreak: 0,
                     kit_changes: 0,
+                    round_starts: 0,
                     supplies: None,
                     weapons: Vec::new(),
                     held: None,
@@ -701,7 +703,6 @@ mod tests {
             end: registry::MatchEnd::ModeRule,
             winner: Some(0),
             team_points: [3, 0],
-            round_starts: 0,
             duration_ms: played + 20_000,
             played_ms: Some(played),
             trusted_snapshot_ms: Some(played),

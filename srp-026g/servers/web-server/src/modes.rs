@@ -391,7 +391,7 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
                     &[("0", &earliest), ("1", &latest)],
                 ),
                 lang.t("Bring it to your own base: 1 point, and the round ends."),
-                lang.t("The carrier is slower and seen by everyone."),
+                lang.t("The carrier is slower and always shown on both teams' maps."),
                 lang.tf("Respawn in waves every {0} s.", &[("0", &respawn)]),
                 lang.tf("First to {0} points wins.", &[("0", &goal)]),
                 lang.tf(
@@ -403,18 +403,14 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
     }
 }
 
-/// The free-for-all against the server's bots: the line of its versions and sizes, where every version has bots
+/// The free-for-all against the server's bots: the line of its versions and its size, where every version has bots
 /// (`session::v026g::pvb`); none without its sizes in the game data.
 fn free_for_all_with_bots(lang: Lang) -> Option<String> {
     let ffa = room_rules().pvb.ffa.as_ref()?;
     let everywhere = |what| pvb::EVERYWHERE.iter().all(|&from| pvb::offers(what, from));
     let versions = twist::versions_in_order();
     versions.into_iter().all(|pick| everywhere(pvb::What::Lone(pick.version()))).then(|| {
-        let sizes: Vec<String> = ffa.sizes().iter().map(u8::to_string).collect();
-        lang.tf(
-            "With bots: every version. Player vs Bots: {0} players in all. Rooms: bots fill the match to {1}.",
-            &[("0", &sizes.join(" / ")), ("1", &ffa.default().to_string())],
-        )
+        lang.tf("With bots: every version. Bots fill the match to {0} players.", &[("0", &ffa.default().to_string())])
     })
 }
 
@@ -547,14 +543,15 @@ fn version_rules(lang: Lang, mode: LobbyMode) -> Vec<String> {
     }
 }
 
-/// The share of the free-for-all cards a version is drawn for, in percent.
-fn share(pick: Pick) -> u32 {
+/// The share of the free-for-all cards a version is drawn for, in percent ("35", "7.5").
+fn share(pick: Pick) -> String {
     let total: u32 = twist::SHARES.iter().map(|&(_, share)| share).sum();
-    twist::SHARES
+    let of_pick: u32 = twist::SHARES
         .iter()
         .filter(|&&(each, _)| each == pick)
-        .map(|&(_, share)| share * 100 / total)
-        .sum()
+        .map(|&(_, share)| share)
+        .sum();
+    modifiers::number(100.0 * of_pick as f32 / total as f32)
 }
 
 /// What a card's pick is in the lobby: Roulette's bands one, as the site names them.
@@ -704,15 +701,15 @@ mod tests {
         assert_eq!(latin_letters("Набор AK"), "Набор AK");
     }
 
-    /// The free-for-all's section says where it is played with bots, in which versions and sizes: the game data's.
+    /// The free-for-all's section says where it is played with bots, in which versions and size: the game data's.
     #[test]
-    fn the_free_for_all_with_bots_has_its_sizes() {
+    fn the_free_for_all_with_bots_has_its_size() {
         let ffa = room_rules().pvb.ffa.as_ref().expect("the tests' data has them");
-        assert_eq!((ffa.sizes(), ffa.default()), (&[8, 10][..], 10));
+        assert_eq!(ffa.default(), 10);
         let page = body(Lang::En, &Pools::every_playable());
         assert!(page.contains(
             "<li>Private rooms without bots: plain FFA only.</li>\
-             <li>With bots: every version. Player vs Bots: 8 / 10 players in all. Rooms: bots fill the match to 10.</li>"
+             <li>With bots: every version. Bots fill the match to 10 players.</li>"
         ));
         assert_eq!(page.matches("With bots: ").count(), 1, "the free-for-all's line alone");
     }
@@ -761,7 +758,7 @@ mod tests {
         }
         let page = body(Lang::En, &Pools::every_playable());
         let plain = page.split_once("<section class=mode-version id=plain>").unwrap().1;
-        assert!(plain.contains(">Free for all</h3><ul class=mode-rules><li>15 % of FFA cards.</li><li>Everyone plays his own kits.</li></ul>"), "{plain:.300}");
+        assert!(plain.contains(">Free for all</h3><ul class=mode-rules><li>7.5 % of FFA cards.</li><li>Everyone plays his own kits.</li></ul>"), "{plain:.300}");
         // The plain one's icon is the mode's own (its maps' `ui.icon`).
         let section = page.split_once("<section class=\"modifiers mode\" id=free-for-all><h2>").unwrap().1;
         let icon = section.split_once("alt=\"\">").unwrap().0;
@@ -769,7 +766,7 @@ mod tests {
         assert!(plain.starts_with(&format!("<h3>{icon}alt=\"\">Free for all</h3>")), "Free for All's own icon: {plain:.200}");
         let pistols = page.split_once("<section class=mode-version id=pistols>").unwrap().1;
         assert!(pistols.contains("src=\"/wiki/icons/modes/twist-18.webp"), "{pistols:.200}");
-        assert!(pistols.contains(">FFA: Pistols</h3><ul class=mode-rules><li>5 % of FFA cards.</li><li>Everyone plays the same 2 random kits, each with one pistol; the third kit stays empty.</li><li>Level 1 · TT-33, "), "{pistols:.600}");
+        assert!(pistols.contains(">FFA: Pistols</h3><ul class=mode-rules><li>2.5 % of FFA cards.</li><li>Everyone plays the same 2 random kits, each with one pistol; the third kit stays empty.</li><li>Level 1 · TT-33, "), "{pistols:.600}");
         assert!(!page.contains("Kashtan"), "the Kashtan is no pistol");
     }
 }

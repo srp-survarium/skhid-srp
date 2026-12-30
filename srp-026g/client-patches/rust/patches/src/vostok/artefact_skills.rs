@@ -25,10 +25,13 @@ use crate::{
 
 /// The packed skills of `player`'s current kit; none when the payload is not valid.
 pub(super) fn skills(player: raw::Player) -> Skills {
-    kit_modifiers(player)
-        // SAFETY: the generated modifier field belongs to the live current kit.
-        .and_then(|m| Skills::parse(unsafe { *m.artefact_ranks() }))
-        .unwrap_or_default()
+    kit_modifiers(player).map(packed).unwrap_or_default()
+}
+
+/// The packed skills in a live kit's `modifiers`; none when the payload is not valid.
+pub(super) fn packed(modifiers: raw::PlayerParamsModifiersContainer) -> Skills {
+    // SAFETY: the generated modifier field belongs to the live kit.
+    Skills::parse(unsafe { *modifiers.artefact_ranks() }).unwrap_or_default()
 }
 
 /// Resistance: XMM0 the part's summed armour for the hit's type, before the piercing's

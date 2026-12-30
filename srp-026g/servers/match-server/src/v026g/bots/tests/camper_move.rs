@@ -269,6 +269,9 @@ fn in_exit_band(spawns: &[Vec3], at: Vec3) -> bool {
 /// The camper's first spot by [`CamperAt`] over [`camper_candidates`]; none if no route point of his side that sees the other
 /// side lies near the anchors.
 pub(crate) fn camper_spot_at(tactics: &Tactics, side: i32, options: &CamperOptions) -> CamperSpot {
+    if let Some(at) = options.fixed {
+        return Some((at, 0));
+    }
     camper_pool(tactics, side, options).pick(options.rule, |_| true)
 }
 
@@ -1068,6 +1071,10 @@ pub(crate) enum CamperState {
     Moving { start: Vec3, sees: u32, motion: Box<CamperMotion> },
     /// [A290] Not a camper: the pre-aiming stand-in human on these hooks (`SRP_BENCH_HUMAN_PLAY=hunter`, [`Hunt`]).
     Hunting(Box<Hunt>),
+    /// In a mode with an artefact: he goes for it while it lies, and keeps it while he has it ([`Holder`]).
+    Keeping(Box<Holder>),
+    /// Not a camper: a stand-in human whose plays are a bot's, by his own tuning (`SRP_BENCH_HUMAN_PLAY=carrier`).
+    Playing,
 }
 
 /// [`ReturnRule::Live`] After a death the live camper of 6+ player matches is back within 1 m of the point he held (where a
@@ -1262,11 +1269,16 @@ impl BenchCamper {
         Self { place, options, seed, tuning, state: CamperState::Seeking, lane: None, walks, scoped_since: None }
     }
 
-    /// [A290] The pre-aiming stand-in human at `place` ([`Hunt`]), by `tuning` ([`hunter_tuning`]): the camper's options unset
-    /// (no spot, no long gun, no start spot).
-    pub(crate) fn hunter(place: Place, seed: u32, tuning: Arc<Tuning>) -> Self {
+    /// [A290] A stand-in human at `place`, no camper, by `tuning`: the pre-aiming one ([`CamperState::Hunting`]) or one whose plays are a
+    /// bot's ([`CamperState::Playing`]); the camper's options unset (no spot, no long gun, no start spot).
+    pub(crate) fn human(place: Place, state: CamperState, seed: u32, tuning: Arc<Tuning>) -> Self {
         let options = CamperOptions::parse(&|_| None).expect("the unset camper options parse");
-        Self { place, options, seed, tuning, state: CamperState::Hunting(Box::default()), lane: None, walks: None, scoped_since: None }
+        Self { place, options, seed, tuning, state, lane: None, walks: None, scoped_since: None }
+    }
+
+    /// His place, if he is the one who keeps the artefact.
+    pub(crate) fn keeper(&self) -> Option<Place> {
+        matches!(self.state, CamperState::Keeping(_)).then_some(self.place)
     }
 
     /// [A239b] While he is dead after his death at tick `died`: how long his next life, on his spot, waits after the respawn, ms: a
@@ -1304,10 +1316,17 @@ impl BenchCamper {
         }
     }
 
+    /// The spot of the hold he has just begun in a mode with an artefact ([`Holder::find_spot`]), looked for between the bots' polls.
+    pub(crate) fn find_spot(&mut self, tactics: &Tactics, now: u32) {
+        if let CamperState::Keeping(holder) = &mut self.state {
+            holder.find_spot(tactics, now);
+        }
+    }
+
     /// The spot he began at and how many route points it sees, once found.
     pub(crate) fn first_spot(&self) -> Option<(Vec3, u32)> {
         match &self.state {
-            CamperState::Seeking | CamperState::NoSpot | CamperState::Hunting(_) => None,
+            CamperState::Seeking | CamperState::NoSpot | CamperState::Hunting(_) | CamperState::Keeping(_) | CamperState::Playing => None,
             CamperState::Still { at, sees } => Some((*at, *sees)),
             CamperState::Returning { start, sees, .. } | CamperState::Moving { start, sees, .. } => Some((*start, *sees)),
         }
@@ -1317,6 +1336,9 @@ impl BenchCamper {
     pub(crate) fn line(&self) -> String {
         if let CamperState::Hunting(hunt) = &self.state {
             return format!("hunter: place {} {}", self.place, hunt.line());
+        }
+        if let CamperState::Keeping(holder) = &self.state {
+            return format!("holder: place {} {}", self.place, holder.line());
         }
         let spot = match &self.state {
             CamperState::Seeking => "not looked for yet".to_string(),
@@ -1346,8 +1368,14 @@ impl BenchCamper {
             bot.reflex.bench_open_cover();
         }
         bot.reflex.bench_head_share(self.options.head_share);
-        if let CamperState::Hunting(hunt) = &mut self.state {
-            return hunt.drive(due, bot);
+        if matches!(self.state, CamperState::Seeking) && Holder::plays_in(due.view.mode) {
+            self.state = CamperState::Keeping(Box::new(Holder::new(self.options)));
+        }
+        match &mut self.state {
+            CamperState::Hunting(hunt) => return hunt.drive(due, bot),
+            CamperState::Keeping(holder) => return holder.drive(due, bot),
+            CamperState::Playing => return false,
+            CamperState::Seeking | CamperState::NoSpot | CamperState::Still { .. } | CamperState::Returning { .. } | CamperState::Moving { .. } => {}
         }
         let Due { tactics, me, now, .. } = *due;
         if matches!(self.state, CamperState::Seeking)
@@ -1377,7 +1405,7 @@ impl BenchCamper {
         }
         // The spot he watches the lane from, if he is where a watch is held.
         let watched = match &mut self.state {
-            CamperState::Seeking | CamperState::NoSpot | CamperState::Hunting(_) => return false,
+            CamperState::Seeking | CamperState::NoSpot | CamperState::Hunting(_) | CamperState::Keeping(_) | CamperState::Playing => return false,
             CamperState::Still { at, .. } => {
                 bot.control = Driver::BenchCamper;
                 bot.set_intent(Intent {
@@ -1459,6 +1487,7 @@ impl BenchCamper {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::body::Carried;
 
     fn me_at(at: Vec3, kills: u32, health: f32, spawned: u32) -> PlaceView {
         PlaceView {
@@ -1477,7 +1506,7 @@ mod tests {
             kills,
             deaths: 0,
             streak: 0,
-            carrying: None,
+            carried: Carried::Nothing,
             seen_at: 0,
             late_ms: 0,
             known_at: 0,

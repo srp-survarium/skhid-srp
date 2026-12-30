@@ -30,7 +30,7 @@ use super::super::signals::LifeSkill;
 use super::super::stuck::Stuck;
 use super::super::tactics::Tactics;
 use super::super::tuning::Tuning;
-use super::super::view::{Clock, Place};
+use super::super::view::{Place, PlayNow};
 use super::super::{Bot, Bots, Note, Unstick, UnstickKind, UnstickPress, bot_state, guns, reflex, stamina, stuck, traps, tuning};
 #[cfg(test)]
 use super::super::{bench_probe, hold_trace, tests};
@@ -42,19 +42,25 @@ fn fall_scale(modifiers: &[f32; MODIFIERS]) -> f32 {
 
 impl Bots {
     /// The kit bot `index` picks for its next life, if it picks one now ([`Bot::pick_kit`]): noted, and kept for the games
-    /// ([`Bots::take_kit_choices`]). A step of every poll. Before play begins none: the games would respawn the bot in it at once,
-    /// where it stands (their patch 31), not at its next life.
-    pub(in super::super) fn next_kit(&mut self, index: usize, clock: &Clock, notes: &mut Vec<Note>) {
-        let Some(bot) = self.bots[index].as_mut().filter(|bot| clock.playing && bot.life.entered.is_some()) else { return };
+    /// ([`Bots::take_kit_choices`]). A step of every poll. While play is off none: before the go the games would respawn the bot in
+    /// it at once, where it stands (their patch 31), not at its next life.
+    pub(in super::super) fn next_kit(&mut self, index: usize, play: PlayNow, now: u32, notes: &mut Vec<Note>) {
+        let Some(bot) = self.bots[index].as_mut().filter(|bot| bot.may_act(play) && bot.life.entered.is_some()) else { return };
         let Some((kit, left, other)) = bot.pick_kit() else { return };
         let (worn, picked) = (bot.gear.kit + 1, kit + 1);
         let text = format!("picks kit {picked} for its next life: kit {worn} has {left} rounds left, kit {picked} {other}");
-        bot.note(notes, clock.clock, text);
+        bot.note(notes, now, text);
         self.features.kit_choices.push((bot.place, kit as u8));
     }
 }
 
 impl Bot {
+    /// Whether it may think, drive and choose a kit now. The one place for what stops one bot alone; what stops them all is in
+    /// [`PlayNow`].
+    pub(in super::super) fn may_act(&self, play: PlayNow) -> bool {
+        play == PlayNow::On
+    }
+
     pub(crate) fn new(match_id: u32, place: Place, side: Side, role: Option<BotRole>, tuning: &Tuning) -> Self {
         let mut rng = Rng::for_bot(match_id, place);
         let motor = Motor::new(tuning.feel.clone(), &mut rng);

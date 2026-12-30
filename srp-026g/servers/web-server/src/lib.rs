@@ -18,6 +18,9 @@
 //!   the token's match id alone ([`replay_file`]); anything else under
 //!   `/replays` is one and the same "not found", and an address that fails
 //!   too often is answered `429` for a while ([`Web::replay`]).
+//! - `/api/game-night` (`POST`) is where the Discord bot tells the players'
+//!   next game night, with `SRP_GAME_NIGHT_TOKEN` ([`v026g::GAME_NIGHT`]);
+//!   the lobby says it to each game that starts.
 //! - The admin page changes the silver and gold of any account, for testing.
 //!   It exists only when `SRP_ADMIN_TOKEN` and `SRP_ADMIN_PATH` (a hard to
 //!   guess name, served at `/<name>`) are set, and only for the addresses in
@@ -752,6 +755,10 @@ pub fn run_026g(store: Arc<SessionStore>, game: Game) -> io::Result<()> {
     }
     let trust_proxy = std::env::var("SRP_WEB_TRUST_PROXY")
         .is_ok_and(|value| value.trim().eq_ignore_ascii_case("on"));
+    let game = Game {
+        game_night_token: env_text("SRP_GAME_NIGHT_TOKEN"),
+        ..game
+    };
     let listener = TcpListener::bind(format!("{bind}:{port}"))?;
     serve_on(
         &listener,

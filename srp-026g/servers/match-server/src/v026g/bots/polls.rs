@@ -153,7 +153,7 @@ impl Bots {
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         };
         let world = self.tactics.as_ref().map(|t| t.world.clone());
         let view = self.tracker.view(&clock, &self.sides.match_wide().kin, world.as_deref());
@@ -196,6 +196,7 @@ impl Bots {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::side::Side;
 
     #[test]
@@ -254,7 +255,7 @@ mod tests {
             kills: 0,
             deaths: 0,
             streak: 0,
-            carrying: None,
+            carried: Carried::Nothing,
             seen_at: 0,
             late_ms: 0,
             known_at: 0,

@@ -7,6 +7,7 @@ use super::plan::{
     STEAL_SMOKE_OFFSET_M, last_assault_fast_probes, smoke_best_cover, smoke_between, smoke_mid_line, smoke_near_shooter,
 };
 use crate::v026g::bots::aimpoint::{self, PartsLook, Sight};
+use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::know::{LookOutcome, Miss};
 use crate::v026g::bots::rng::Rng;
 use crate::v026g::bots::sense::{self, RayBudget};
@@ -30,7 +31,7 @@ fn body(place: Place, team: u8, feet: Vec3) -> PlaceView {
         kills: 0,
         deaths: 0,
         streak: 0,
-        carrying: None,
+        carried: Carried::Nothing,
         seen_at: 0,
         late_ms: 0,
         known_at: 0,

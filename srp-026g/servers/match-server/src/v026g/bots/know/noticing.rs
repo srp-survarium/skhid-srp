@@ -16,7 +16,8 @@
 //! - A bush is no fort ([`Known`]): within [`KNOWN_M`] of the place where the bot itself noticed him or heard him the leaves' part is
 //!   halved for [`KNOWN_MS`], and of the place where it saw him fire for [`NEST_MS`]; where he has fired [`NEST_BURSTS`] bursts it is
 //!   quartered. A bot cannot always go to such a bush, and he could rest in it till he is forgotten. Who slips away behind leaves is
-//!   hidden as before. What its mates call out does not count: they call out every sight, and nobody would be hidden from a team.
+//!   hidden as before. What its mates call out does not count: they call out every sight, and nobody would be hidden from a team. What
+//!   every map shows of him (Catch the Artifact's holder) counts as a place where the bot heard him.
 //! - A man once noticed stays so, unless leaves hide [`DEEP_HIDDEN`] of him for [`DEEP_MS`] with no break and he has not fired for
 //!   [`QUIET_MS`]: then his sight ends, and he has to be noticed anew.
 //!
@@ -45,7 +46,7 @@ const SHOT_LEAVES: f32 = 0.5;
 /// He fires at the bot when his view is this near the line to its chest, degrees.
 pub(in super::super) const AIMED_DEG: f32 = 6.0;
 /// A man is at a place the bot knows of within this of it, metres...
-const KNOWN_M: f32 = 8.0;
+pub(super) const KNOWN_M: f32 = 8.0;
 /// ...and this long after it learned of it, ms, where it saw or heard him...
 const KNOWN_MS: u32 = 20_000;
 /// ...and where it saw him fire...
@@ -87,6 +88,8 @@ pub(in super::super) struct Look {
     /// How long he takes to be noticed in the open, ms (`sense::notice_ms`).
     pub(in super::super) open_ms: u32,
     pub(in super::super) given_away: GivenAway,
+    /// Every map shows him about here ([`super::TeamKnowledge::shown_at`]).
+    pub(in super::super) expected: bool,
     /// His last shot, if the view still has one: when, and where he stood.
     pub(in super::super) fired: Option<(u32, Vec3)>,
 }
@@ -290,6 +293,7 @@ impl Noticing {
             self.known_at(look.who, at, fired).shot(at, fired);
         }
         let known = self.known.iter().find(|known| known.who == look.who).map_or(1.0, |known| known.leaves(look));
+        let known = if look.expected { known.min(KNOWN_LEAVES) } else { known };
         let place = self.men.iter().position(|(who, ..)| *who == look.who);
         let stage = Stage::after(place.map(|k| (self.men[k].1, self.men[k].2)), had, look, leaves_ms(look, known, leaves_s));
         if matches!(stage, Stage::Noticed { .. }) {
@@ -344,7 +348,7 @@ mod tests {
     const S: f32 = 2.0;
 
     fn look(time: u32, hidden: f32) -> Look {
-        Look { who: 1, at: Vec3::default(), time, hidden, open_ms: OPEN_MS, given_away: GivenAway::Not, fired: None }
+        Look { who: 1, at: Vec3::default(), time, hidden, open_ms: OPEN_MS, given_away: GivenAway::Not, expected: false, fired: None }
     }
 
     /// Looks every `step` ms from 0 at a man of whom `hidden(t)` is hidden, each as `with` makes it: when he is a sight first, and

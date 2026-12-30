@@ -392,7 +392,7 @@ impl Reflex {
         if keys & (key::JUMP | key::GRENADE | key::USE) != 0
             || self.grenades.throw.is_some()
             || self.smoke.smoke_throw.is_some()
-            || self.moment.carrying
+            || self.moment.hands_full
         {
             self.gun.empty_reloads.blocked += 1;
             log::trace!(
@@ -400,7 +400,7 @@ impl Reflex {
                 keys,
                 self.grenades.throw.is_some(),
                 self.smoke.smoke_throw.is_some(),
-                self.moment.carrying
+                self.moment.hands_full
             );
             return keys;
         }

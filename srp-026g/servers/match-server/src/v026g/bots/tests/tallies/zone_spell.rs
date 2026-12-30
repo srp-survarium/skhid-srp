@@ -87,6 +87,14 @@ impl ZoneNote {
     }
 }
 
+impl Game {
+    /// Every zone spell of the match so far, those under way too.
+    pub(crate) fn every_zone_spell(&self) -> Vec<ZoneNote> {
+        let open = self.bodies.iter().enumerate().filter_map(|(place, body)| body.zone_spell.map(|spell| ZoneNote::of(place, &spell, body, None)));
+        self.zone_notes.iter().copied().chain(open).collect()
+    }
+}
+
 /// A zone spell ends after this long with no zone hit, ms.
 pub(crate) const SPELL_GAP_MS: u32 = 1_000;
 

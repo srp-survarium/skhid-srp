@@ -260,7 +260,9 @@ package survarium.controls
             {
                trace("sc_01");
                content = _data.icon;
-               _scale = Math.min(110 / _content.width,110 / _content.height);
+               // An empty artefact container has a visible background and no icon to scale.
+               var side:Number = Math.max(_content.width,_content.height);
+               _scale = side > 0 ? 110 / side : 1;
                contentCanvas.scaleX = _scale / scaleX;
                contentCanvas.scaleY = contentCanvas.scaleX;
                contentCanvas.y = 9;

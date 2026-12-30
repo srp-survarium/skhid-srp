@@ -1241,7 +1241,7 @@ fn walk(world: &Arc<World>, project: &str, leg: &Leg, limit_ms: u32, seed: u32, 
             clock,
             time_left_s: (limit_ms.saturating_sub(clock)) as f32 / 1000.0,
             total_s: limit_ms as f32 / 1000.0,
-            playing: true,
+            match_runs: true,
         });
         for note in notes {
             if note.place == 0 {

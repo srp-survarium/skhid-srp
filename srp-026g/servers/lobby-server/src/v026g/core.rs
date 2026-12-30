@@ -30,6 +30,7 @@ use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use session::v026g::game_night::GameNight;
 use session::v026g::range_desk::RangeDesk;
 use session::v026g::replays::Replays;
 use session::v026g::rewards::Results;
@@ -74,6 +75,15 @@ impl Arrival {
     }
 }
 
+/// The lobby's line of the next game night to a game: owed to one started
+/// anew until its first subscription (`4F`) says its language; a game that
+/// connected again has had it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Greeting {
+    Owed,
+    Given,
+}
+
 /// A signed-in client.
 pub(super) struct Player<'a> {
     pub session_id: u32,
@@ -91,6 +101,8 @@ pub(super) struct Player<'a> {
     /// The game's language, as `4F` and `45` give it (0 English, 1
     /// Russian, 2 Ukrainian, 3 German, 4 Polish); `None` before either.
     pub language: Option<u8>,
+    /// The game night's line (`social::game_night_text`).
+    pub greeting: Greeting,
     /// Since when it waits for a match (a clan team's wait) or is sent to
     /// one, while it does.
     pub queued_since: Option<Instant>,
@@ -257,9 +269,8 @@ pub(super) struct Core<'a> {
     /// The room matches being made, by the queue's match id (`rooms`,
     /// `play::launch`).
     pub room_launching: HashMap<u32, super::rooms::RoomLaunch>,
-    /// Why a request or a Play left the account outside a room, said once
-    /// with its next room state (`rooms`).
-    pub room_codes: HashMap<u32, survarium::v026g::lobby::rooms::RoomCode>,
+    /// What the account is told once, with its next room state (`rooms`).
+    pub room_notes: HashMap<u32, super::rooms::RoomNote>,
     /// When a member who came while its room's match is played goes into
     /// it (`RoomRules::late_join_wait` after it came, or at once on its ask).
     pub room_join_at: HashMap<u32, Instant>,
@@ -320,7 +331,7 @@ impl<'a> Core<'a> {
             replays: None,
             rooms: Default::default(),
             room_launching: HashMap::new(),
-            room_codes: HashMap::new(),
+            room_notes: HashMap::new(),
             room_join_at: HashMap::new(),
             room_unseen: HashMap::new(),
             general_chat: VecDeque::new(),
@@ -336,6 +347,11 @@ impl<'a> Core<'a> {
             Stage::Player(player) => Some(player),
             _ => None,
         }
+    }
+
+    /// The players' next game night, while it stands (`Inbox::tell_game_night`).
+    pub(super) fn game_night(&self, now: Instant) -> Option<GameNight> {
+        self.inbox.game_night(now)
     }
 
     pub fn player_mut(&mut self, addr: Peer) -> Option<&mut Player<'a>> {
@@ -709,6 +725,7 @@ impl<'a> Core<'a> {
             arrival: Arrival::of(from),
             channel_ids: [0; 10],
             language: None,
+            greeting: if anew { Greeting::Owed } else { Greeting::Given },
             queued_since: None,
             order_id: 0,
             in_match,

@@ -1020,7 +1020,7 @@ mod tests {
     }
 
     fn fix(time: u32, inserted: u32) -> Fix {
-        Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+        Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
             time,
             alive: true,
             inserted,
@@ -1077,7 +1077,7 @@ mod tests {
             clock: 3_000,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         };
         assert_eq!(tracker.view(&clock, &Kinematics::default(), Some(&*world)).grenades.len(), 1);
         tracker.launch_grenades(5_301, Some(&*world));
@@ -1093,7 +1093,7 @@ mod tests {
         press(&mut tracker, 0, 1_000, key::GRENADE);
         tracker.launch_grenades(2_200, None);
         assert_eq!(tracker.live_grenades().len(), 1, "no map: not placed, not dropped");
-        let dead = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+        let dead = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
             alive: false,
             feet: None,
             speed: None,
@@ -1110,6 +1110,27 @@ mod tests {
         assert_eq!(tracker.throw_counts().died_throwing, 1);
         tracker.launch_grenades(1_000 + listed[0].grenade.fuse_ms() + SPENT_MS + 50, Some(&*world));
         assert!(tracker.live_grenades().is_empty(), "spent");
+    }
+
+    /// A thrower who died with the pin out and came back between two worlds: the frag and the smoke stay where the life that
+    /// held them fell; neither is thrown from his new spawn.
+    #[test]
+    fn a_thrower_who_came_back_between_two_worlds_left_it_in_his_dead_hand() {
+        use crate::v026g::bots::smoke::Placed;
+        let world = floor_world();
+        let mut tracker = stand(Some(Pockets::new([Some((Pocketed::Smoke, 1)), None, None, None, None, None])));
+        for place in 0..2 {
+            press(&mut tracker, place, 1_000, key::GRENADE);
+            let back = Fix { feet: Some(Vec3::new(30.0, 0.0, 30.0)), ..fix(2_000, 1_900) };
+            tracker.fixed(place, back, Some(1.0), &Kinematics::default(), None);
+            press(&mut tracker, place, 2_050, 0);
+        }
+        tracker.launch_grenades(2_100, Some(&*world));
+        let Phase::InDeadHand { at, .. } = tracker.live_grenades()[0].phase else { panic!("{:?}", tracker.live_grenades()) };
+        assert!(at.distance_xz(Vec3::ZERO) < 1.0, "{at:?}");
+        let clouds = tracker.clouds();
+        assert_eq!((clouds.len(), clouds[0].placed), (1, Placed::DeadHand));
+        assert!(clouds[0].centre.distance_xz(Vec3::ZERO) < 1.0, "{:?}", clouds[0].centre);
     }
 
     #[test]
@@ -1157,7 +1178,7 @@ mod tests {
         let pockets = Pockets::new([Some((Pocketed::Smoke, 1)), None, None, None, None, None]);
         let mut tracker = stand(Some(pockets));
         press(&mut tracker, 1, 1_000, key::GRENADE);
-        let dead = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+        let dead = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
             alive: false,
             feet: None,
             speed: None,
@@ -1202,7 +1223,7 @@ mod tests {
             clock: 6_000,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         };
         assert_eq!(tracker.view(&clock, &Kinematics::default(), Some(&*world)).smoke.all(), &clouds[..]);
         // Gone at its end.
@@ -1460,7 +1481,7 @@ mod tests {
         let world = floor_world();
         let mut tracker = bot_smoke(37_850, &world);
         let pours = tracker.clouds()[0].pours.0;
-        let dead = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+        let dead = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
             alive: false,
             feet: None,
             speed: None,

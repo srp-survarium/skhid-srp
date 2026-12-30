@@ -41,8 +41,8 @@ pub(super) enum Farming {
 }
 
 impl Farming {
-    /// By the match's kind and its human places (neither the server's bots
-    /// nor test bots), every one it had.
+    /// By the match's kind and the humans who were in it, for however long
+    /// (neither the server's bots nor test bots).
     pub fn of(kind: MatchKind, humans: usize) -> Self {
         match kind {
             MatchKind::WithBots(_) if humans <= 1 => Self::Alone,

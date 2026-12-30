@@ -1012,7 +1012,7 @@ mod tests {
                 clock,
                 time_left_s: (60_000 - clock) as f32 / 1000.0,
                 total_s: 60.0,
-                playing: true,
+                match_runs: true,
             });
             for made in made {
                 let r = made.input.rotation;

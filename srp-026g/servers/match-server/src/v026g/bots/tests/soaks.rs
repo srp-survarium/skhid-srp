@@ -119,7 +119,7 @@ pub(crate) fn the_bots_rest_through_the_start_countdown() {
             clock,
             time_left_s: 600.0,
             total_s: 600.0,
-            playing,
+            match_runs: playing,
         });
         for made in made {
             let moves =
@@ -429,7 +429,7 @@ fn lone_tunings() -> super::tuning::CrewTunings {
 /// What no match of lone players may show, whatever it plays: a bot that knows it lives without a play past its commander's period, a
 /// life stranded, a hit on a mate, more than two commander passes or two searches under way in a poll.
 fn lone_zeros(what: &str, out: &Outcome, game: &Game) {
-    let cell = LoneCell { map: what.into(), seed: 0, arms: "one", twist: None, played_s: out.end_s as u32, seats: &seats_of(game), roles: Vec::new(), side_state_bytes: None };
+    let cell = LoneCell { map: what.into(), seed: 0, arms: "one", twist: None, played_s: out.end_s as u32, seats: &seats_of(game), roles: Vec::new(), side_state_bytes: None, holds: None, holder: None };
     let line = out.lone.as_ref().expect("a lone match's counts").json(game, &cell);
     eprintln!("lone soak {what}: {line}");
     for crew in line["by_crew"].as_array().expect("the crews") {

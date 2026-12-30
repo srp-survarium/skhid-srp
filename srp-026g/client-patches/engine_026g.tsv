@@ -200,6 +200,8 @@ engine_di_queue_next_capture	0x5ee080	ECX:queue ESP+4:notify	void engine_di_queu
 engine_di_queue_release	0x505cb0	ECX:queue	void engine_di_queue_release(struct di_command_queue *queue)	thiscall	
 engine_thread_command_add_ref	0x505ca0	ECX:object	void engine_thread_command_add_ref(struct thread_command *object)	thiscall
 engine_thread_command_release	0x505cb0	ECX:object	void engine_thread_command_release(struct thread_command *object)	thiscall
+engine_drawing_context_update	0x57a1e0	ECX:drawing	void engine_drawing_context_update(struct drawing_context *drawing)	thiscall	
+engine_ref_count_nts_release	0x505c90	ECX:object	void engine_ref_count_nts_release(void *object)	thiscall	
 engine_remove_affect	0x32A6A0	ESP+4:pool ESP+8:time ESP+12:affect	void engine_remove_affect(struct medical_pool *pool, unsigned int time, unsigned int affect)	thunk
 engine_effect_resource_emit	0x329050	ESI:resource EDI:out	struct game_effect_slot *engine_effect_resource_emit(struct medical_effect_resource *resource, struct game_effect_slot *out)	thunk
 engine_xaudio2_create	0x05a640	ESP+4:engine ESP+8:flags	unsigned int engine_xaudio2_create(void **engine, unsigned int flags)	cdecl	
@@ -312,6 +314,8 @@ engine_swap_chain_get_buffer	IDXGISwapChain+0x24	-	unsigned int engine_swap_chai
 engine_texture2d_get_desc	ID3D11Texture2D+0x28	-	void engine_texture2d_get_desc(struct hw_resource *texture, void *desc)	com	
 engine_device_child_get_device	ID3D11DeviceChild+0xc	-	void engine_device_child_get_device(struct hw_resource *child, struct d3d_device **device)	com	
 engine_device_create_texture2d	ID3D11Device+0x14	-	unsigned int engine_device_create_texture2d(struct d3d_device *device, const void *desc, const void *initial, struct hw_resource **texture)	com	
+engine_context_clear_render_target_view	ID3D11DeviceContext+0xc8	-	void engine_context_clear_render_target_view(struct immediate_context *context, void *view, const float *rgba)	com
+engine_device_create_texture3d	ID3D11Device+0x18	-	unsigned int engine_device_create_texture3d(struct d3d_device *device, const void *desc, const void *initial, struct hw_resource **texture)	com	
 engine_context_copy_resource	ID3D11DeviceContext+0xbc	-	void engine_context_copy_resource(struct immediate_context *context, struct hw_resource *destination, struct hw_resource *source)	com	
 engine_context_map	ID3D11DeviceContext+0x38	-	unsigned int engine_context_map(struct immediate_context *context, struct hw_resource *resource, unsigned int subresource, unsigned int map_type, unsigned int flags, void *mapped)	com	
 engine_context_update_subresource	ID3D11DeviceContext+0xc0	-	void engine_context_update_subresource(struct immediate_context *context, struct hw_resource *resource, unsigned int subresource, const void *box, const void *data, unsigned int row_pitch, unsigned int depth_pitch)	com	
@@ -361,12 +365,14 @@ engine_set_constant_float2	0x1d9740	ECX:value ESP+4:receiver ESP+8:name	void eng
 engine_shared_string_create	0x0e0b50	ESP+4:text	struct shared_string *engine_shared_string_create(const char *text)	stdcall	
 engine_shared_string_destroy	0x0e0ae0	ESP+4:string	void engine_shared_string_destroy(struct shared_string *string)	stdcall	
 engine_shared_string_assign	0x011170	EDI:holder EAX:string	void engine_shared_string_assign(struct shared_string **holder, struct shared_string *string)	thunk	
+engine_register_constant_binding	0x3bccc0	EAX:binding ESP+4:manager	struct constant_host *engine_register_constant_binding(const void *binding, struct resource_manager *manager)	thunk
 engine_register_constant_host	0x3c8bc0	EAX:backend ESP+4:name ESP+8:auxiliary	struct constant_host *engine_register_constant_host(struct backend *backend, struct shared_string **name, unsigned int auxiliary)	thunk	
 engine_set_ps_constant	0x132a90	EAX:host EDI:backend ESP+4:value	void engine_set_ps_constant(struct constant_host *host, struct backend *backend, const float *value)	thunk	
 engine_shift_animation_node_time	0x3a6cb0	ESP+4:node ESP+8:elapsed	void engine_shift_animation_node_time(struct animation_node *node, unsigned int elapsed)	cdecl
 engine_freeze_reset_health	0x2e5290	EDI:receiver ESP+4:time	void engine_freeze_reset_health(struct medical_damage *receiver, unsigned int time)	thunk
 engine_switch_to_warmup_camera	0x1f8190	EDX:world	void engine_switch_to_warmup_camera(struct game_world *world)	thunk
 engine_switch_to_player_camera	0x1f8200	EAX:world ESP+4:first_person	void engine_switch_to_player_camera(struct game_world *world, unsigned char first_person)	thunk
+engine_switch_to_game_world	0x1ed170	EAX:game	void engine_switch_to_game_world(struct game *game)	thunk
 engine_play_particle_system	0x22660	ESP+4:receiver ESP+8:scene ESP+12:particle ESP+16:first ESP+20:matrix ESP+24:object ESP+28:skeleton	void engine_play_particle_system(struct scene_renderer *renderer, struct scene_reference *scene, struct particle_system *particle, const float *first_matrix, const float *second_matrix, struct hit_model *const *animated_object, struct player_model *const *skeleton)	stdcall	
 engine_remove_particle_system	0x229d0	ESP+4:receiver ESP+8:scene ESP+12:particle	void engine_remove_particle_system(struct scene_renderer *renderer, struct scene_reference *scene, struct particle_system *const *particle)	stdcall	
 engine_update_particle_system	0x22b30	ESP+4:receiver ESP+8:scene ESP+12:particle ESP+16:first ESP+20:matrix	void engine_update_particle_system(struct scene_renderer *renderer, struct scene_reference *scene, struct particle_system *const *particle, const float *first_matrix, const float *second_matrix)	stdcall	
@@ -493,6 +499,7 @@ arms_race_append_animations	-	-	void arms_race_append_animations(struct animatio
 engine_cuboid_test_inexact	0x0f2bc0	EAX:cuboid ESP+4:box	unsigned int engine_cuboid_test_inexact(const struct cuboid *cuboid, const float *box)	thunk	
 engine_tree_object_cuboid_test	vostok::collision::object+0x10	ECX:object ESP+4:cuboid	unsigned char engine_tree_object_cuboid_test(struct tree_object *object, const struct cuboid *cuboid)	virtual	
 detail_grass_kept_squared	-	-	unsigned int detail_grass_kept_squared(void)	arena	
+engine_bake_time_channel	0x3b3250	EAX:source ESI:channel ESP+4:data	void engine_bake_time_channel(const void *source, void *channel, void *data)	thunk
 engine_evaluate_frame	0x3b3180	EAX:values ECX:channels ESP+4:time ESP+8:current ESP+12:count	void engine_evaluate_frame(float *values, const void *channels, float time, unsigned int *current, unsigned int count)	thunk	
 engine_mix_rotations	0x3b1c10	EAX:list ESP+4:out ESP+8:normalized	void engine_mix_rotations(const void *list, float *out, unsigned int normalized)	thunk	
 engine_mix_translations	0x3b1b60	EDX:list EAX:out	void engine_mix_translations(const void *list, float *out)	thunk	
@@ -632,9 +639,79 @@ engine_options_on_keyboard	0x2015e0	ECX:menu ESP+4:world ESP+8:key ESP+12:action
 engine_options_on_mouse_move	0x2017a0	ECX:menu ESP+4:world ESP+8:dx ESP+12:dy ESP+16:wheel	unsigned char engine_options_on_mouse_move(struct desk_handler *handler, unsigned int world, unsigned int x, unsigned int y, unsigned int wheel)	thiscall	handler: DeskHandler, world: u32, x: u32, y: u32, wheel: u32 -> bool
 engine_bench_mouse_move	0x283d30	ECX:camera ESP+4:world ESP+8:dx ESP+12:dy ESP+16:wheel	unsigned char engine_bench_mouse_move(struct bench_mouse *camera, struct input_world *world, unsigned int dx, unsigned int dy, unsigned int wheel)	thiscall
 engine_input_priority_5	0x2080c0	ECX:handler	unsigned int engine_input_priority_5(struct desk_handler *handler)	thiscall	handler: DeskHandler -> u32
+engine_switch_to_camera	0x243510	ESI:director EDI:next	void engine_switch_to_camera(struct camera_director *director, struct game_camera *next)	thunk
 engine_emit_point_sound	0x065670	ECX:emitter EAX:scene ESP+4:out ESP+8:user	struct sound_instance_proxy **engine_emit_point_sound(struct sound_emitter *emitter, struct sound_scene **scene, struct sound_instance_proxy **out, struct world_user *user)	thunk
 engine_proxy_set_position	0x05b200	ECX:proxy ESP+4:position	void engine_proxy_set_position(struct sound_instance_proxy *proxy, const float *position)	thiscall
 engine_source_voice_set_frequency_ratio	IXAudio2SourceVoice+0x68	-	unsigned int engine_source_voice_set_frequency_ratio(struct source_voice *voice, float ratio, unsigned int operation_set)	com
 engine_bullet_add_decal	0x321fa0	EAX:manager ESP+4:decal ESP+8:size ESP+12:second ESP+16:position ESP+20:direction ESP+24:normal ESP+28:argument ESP+32:flag	void engine_bullet_add_decal(struct bullet_manager *manager, const void *decal, float size, float second_size, const float *position, const float *direction, const float *normal, const void *body, unsigned int flag)	thunk
 engine_scene_add_light	0x024750	ESP+4:receiver ESP+8:scene ESP+12:ID ESP+16:light_props	void engine_scene_add_light(struct scene_renderer *renderer, struct scene_reference *scene, unsigned int id, const void *props)	stdcall
 engine_scene_remove_light	0x024890	ESP+4:receiver ESP+8:scene ESP+12:ID	void engine_scene_remove_light(struct scene_renderer *renderer, struct scene_reference *scene, unsigned int id)	stdcall
+engine_hdr_chain_query	-	-	unsigned int engine_hdr_chain_query(struct swap_chain *chain, const void *iid, void **out)	dynamic
+engine_hdr_chain_release	IDXGISwapChain+0x8	-	unsigned int engine_hdr_chain_release(struct swap_chain *chain)	com
+engine_hdr_chain_resize	IDXGISwapChain+0x34	-	unsigned int engine_hdr_chain_resize(struct swap_chain *chain, unsigned int count, unsigned int width, unsigned int height, unsigned int format, unsigned int flags)	com
+engine_hdr_chain_output	IDXGISwapChain+0x3c	-	unsigned int engine_hdr_chain_output(struct swap_chain *chain, void **out)	com
+engine_hdr_check_colour	IDXGISwapChain3+0x94	-	unsigned int engine_hdr_check_colour(void *swap, unsigned int space, unsigned int *supported)	com
+engine_hdr_set_colour	IDXGISwapChain3+0x98	-	unsigned int engine_hdr_set_colour(void *swap, unsigned int space)	com
+engine_hdr_output_desc	IDXGIOutput6+0x6c	-	unsigned int engine_hdr_output_desc(void *output, void *desc)	com
+engine_hdr_compile	-	-	unsigned int engine_hdr_compile(const void *src, unsigned int size, const char *name, const void *defines, void *include, const char *entry, const char *profile, unsigned int flags, unsigned int effect, void **code, void **error)	dynamic
+engine_hdr_data	ID3DBlob+0xc	-	void *engine_hdr_data(void *blob)	com
+engine_hdr_length	ID3DBlob+0x10	-	unsigned int engine_hdr_length(void *blob)	com
+engine_hdr_constants	ID3D11Device+0xc	-	unsigned int engine_hdr_constants(void *device, const void *desc, const void *initial, void **buffer)	com
+engine_hdr_make_srv	ID3D11Device+0x1c	-	unsigned int engine_hdr_make_srv(void *device, struct hw_resource *texture, const void *desc, void **view)	com
+engine_hdr_make_rtv	ID3D11Device+0x24	-	unsigned int engine_hdr_make_rtv(void *device, struct hw_resource *texture, const void *desc, void **view)	com
+engine_hdr_make_vs	ID3D11Device+0x30	-	unsigned int engine_hdr_make_vs(void *device, const void *shader, unsigned int size, void *linkage, void **out)	com
+engine_hdr_make_ps	ID3D11Device+0x3c	-	unsigned int engine_hdr_make_ps(void *device, const void *shader, unsigned int size, void *linkage, void **out)	com
+engine_hdr_deferred	ID3D11Device+0x6c	-	unsigned int engine_hdr_deferred(void *device, unsigned int flags, struct immediate_context **context)	com
+engine_hdr_release_context	IUnknown+0x8	-	unsigned int engine_hdr_release_context(struct immediate_context *context)	com
+engine_hdr_ps	ID3D11DeviceContext+0x24	-	void engine_hdr_ps(struct immediate_context *context, void *shader, void *classes, unsigned int count)	com
+engine_hdr_vs	ID3D11DeviceContext+0x2c	-	void engine_hdr_vs(struct immediate_context *context, void *shader, void *classes, unsigned int count)	com
+engine_hdr_draw	ID3D11DeviceContext+0x34	-	void engine_hdr_draw(struct immediate_context *context, unsigned int count, unsigned int start)	com
+engine_hdr_inputs	ID3D11DeviceContext+0x40	-	void engine_hdr_inputs(struct immediate_context *context, unsigned int start, unsigned int count, void *const *buffers)	com
+engine_hdr_topology	ID3D11DeviceContext+0x60	-	void engine_hdr_topology(struct immediate_context *context, unsigned int kind)	com
+engine_hdr_target	ID3D11DeviceContext+0x84	-	void engine_hdr_target(struct immediate_context *context, unsigned int count, void *const *targets, void *depth)	com
+engine_hdr_viewport	ID3D11DeviceContext+0xb0	-	void engine_hdr_viewport(struct immediate_context *context, unsigned int count, const void *views)	com
+engine_hdr_update	ID3D11DeviceContext+0xc0	-	void engine_hdr_update(struct immediate_context *context, void *dest, unsigned int subresource, const void *area, const void *data, unsigned int row, unsigned int depth)	com
+engine_hdr_execute	ID3D11DeviceContext+0xe8	-	void engine_hdr_execute(struct immediate_context *context, void *list, unsigned int restore)	com
+engine_hdr_flush	ID3D11DeviceContext+0x1bc	-	void engine_hdr_flush(struct immediate_context *context)	com
+engine_hdr_finish	ID3D11DeviceContext+0x1c8	-	unsigned int engine_hdr_finish(struct immediate_context *context, unsigned int restore, void **out)	com
+engine_pane_srv	ID3D11Device+0x1c	-	unsigned int engine_pane_srv(void *device, struct hw_resource *texture, const void *desc, void **view)	com
+engine_view_get_resource	ID3D11View+0x1c	-	void engine_view_get_resource(void *view, struct hw_resource **resource)	com
+engine_stage_execute	vostok::render::stage+0x4	ECX:receiver	void engine_stage_execute(struct stage *stage)	virtual	
+engine_set_render_targets	0x11b650	ECX:slot0 EDX:slot1 ESI:slot2 EDI:slot3 ESP+4:backend	void engine_set_render_targets(struct render_target *slot0, struct render_target *slot1, struct render_target *slot2, struct render_target *slot3, struct backend *backend)	thunk	
+engine_reset_render_targets	0x139310	EAX:backend	void engine_reset_render_targets(struct backend *backend)	thunk	
+engine_clear_render_targets	0x3c8880	ESP+4:backend ESP+8:color	void engine_clear_render_targets(struct backend *backend, unsigned int color)	stdcall	
+engine_gbuffer_render_models	0x1773c0	EAX:vector ESP+4:receiver ESP+8:counter ESP+12:flag ESP+16:filter	void engine_gbuffer_render_models(const void *vector, struct stage *receiver, unsigned int *counter, unsigned int flag, unsigned int filter)	thunk	
+engine_gbuffer_render_forward_models	0x1771a0	ESP+4:receiver	void engine_gbuffer_render_forward_models(struct stage *receiver)	thunk	
+engine_gbuffer_fill_surface	0x176940	ESP+4:target ESP+8:context	void engine_gbuffer_fill_surface(struct render_target *target, struct renderer_context *context)	cdecl	
+engine_system_fill_surface	0x11d950	ESP+4:owner ESP+8:target0 ESP+12:target1 ESP+16:target2 ESP+20:target3 ESP+24:depth ESP+28:flag	void engine_system_fill_surface(struct system_renderer *owner, struct render_target *target0, struct render_target *target1, struct render_target *target2, struct render_target *target3, struct render_target *depth, unsigned int flag)	stdcall	
+engine_stage_clear_surfaces	vostok::render::stage+0x10	ECX:receiver	void engine_stage_clear_surfaces(struct stage *stage)	virtual	
+engine_stage_is_enabled	vostok::render::stage+0x24	ECX:receiver	unsigned char engine_stage_is_enabled(struct stage *stage)	virtual	
+engine_stage_is_effects_ready	vostok::render::stage+0x1c	ECX:owner	unsigned char engine_stage_is_effects_ready(struct stage *stage)	virtual	
+engine_accumulate_particle_lighting	0x1961b0	ESP+4:owner ESP+8:selector	void engine_accumulate_particle_lighting(struct stage *stage, unsigned int selector)	stdcall	
+engine_context_clear_depth_stencil	ID3D11DeviceContext+0xd4	-	void engine_context_clear_depth_stencil(struct immediate_context *context, void *view, unsigned int flags, float depth, unsigned int stencil)	com	
+engine_context_rs_set_scissor_rects	ID3D11DeviceContext+0xb4	-	void engine_context_rs_set_scissor_rects(struct immediate_context *context, unsigned int count, const void *rects)	com	
+engine_context_copy_subresource_region	ID3D11DeviceContext+0xb8	-	void engine_context_copy_subresource_region(struct immediate_context *context, struct hw_resource *destination, unsigned int destination_subresource, unsigned int x, unsigned int y, unsigned int z, struct hw_resource *source, unsigned int source_subresource, const void *box)	com	
+engine_device_create_depth_stencil_state	ID3D11Device+0x54	-	unsigned int engine_device_create_depth_stencil_state(void *device, const void *desc, void **state)	com	
+engine_device_create_blend_state	ID3D11Device+0x50	-	unsigned int engine_device_create_blend_state(void *device, const void *desc, void **state)	com	
+engine_context_om_set_render_targets	ID3D11DeviceContext+0x84	-	void engine_context_om_set_render_targets(struct immediate_context *context, unsigned int count, void *const *targets, void *depth)	com	
+engine_blend_state_get_desc	ID3D11BlendState+0x1c	-	void engine_blend_state_get_desc(void *state, void *desc)	com	
+engine_trial_follow	survarium::base_network_client+0x7c	ECX:client ESP+4:world ESP+8:place	void engine_trial_follow(struct network_client *client, struct game_world *world, unsigned int place)	virtual
+engine_forward_probe_pass	0x191370	ESP+4:owner ESP+8:instance ESP+12:probe	void engine_forward_probe_pass(struct stage_lights *owner, struct render_surface_instance *instance, struct environment_probe *probe)	stdcall	
+engine_grass_world_render	0x1606f0	ESP+4:world ESP+8:context ESP+12:frustum ESP+16:eye ESP+20:stage ESP+24:technique ESP+28:distance ESP+32:effect ESP+36:shadow	void engine_grass_world_render(struct grass_world *world, struct renderer_context *context, const float *view_projection, const float *viewer, unsigned int stage, unsigned int technique, float distance, struct res_effect *effect, unsigned int shadow)	stdcall	
+engine_accumulate_motion_vectors	0x1b1b50	ESP+4:stage	void engine_accumulate_motion_vectors(struct stage_postprocess *stage)	stdcall	
+engine_render_motion_models	0x1b18b0	ECX:range ESP+4:receiver ESP+8:foreground	void engine_render_motion_models(const void *list, struct stage_postprocess *stage, unsigned int first_person)	thunk	
+engine_gbuffer_render_grass	0x177f60	EAX:receiver	void engine_gbuffer_render_grass(struct stage *receiver)	thunk	
+engine_gbuffer_render_particles	0x177fb0	ESP+4:receiver	void engine_gbuffer_render_particles(struct stage *receiver)	stdcall	
+engine_foreground_begin	0x13e010	ESP+4:receiver	void engine_foreground_begin(struct stage_owner *receiver)	stdcall	
+engine_foreground_end	0x13e120	EAX:receiver	void engine_foreground_end(struct stage_owner *receiver)	thunk	
+engine_set_projection	0x14a6f0	EAX:projection ESP+4:context	void engine_set_projection(const float *projection, struct renderer_context *context)	thunk	
+engine_device_create_buffer	ID3D11Device+0xc	-	unsigned int engine_device_create_buffer(struct d3d_device *device, const void *desc, const void *initial, struct hw_resource **buffer)	com	
+engine_set_target_context	0x149bd0	ESI:renderer EAX:target ESP+4:force	void engine_set_target_context(struct renderer_context *context, struct render_target_table *table, unsigned int force)	thunk	
+engine_construct_target_table	0x162860	ESI:table ESP+4:estimate ESP+8:width ESP+12:height	struct render_target_table *engine_construct_target_table(void *table, unsigned int estimate, unsigned int width, unsigned int height)	thunk	
+engine_destroy_target_table	0x1628b0	EAX:table	void engine_destroy_target_table(struct render_target_table *table)	thunk	
+engine_clear_frame_surfaces	0x13c660	ESP+4:renderer	void engine_clear_frame_surfaces(struct stage_owner *renderer)	stdcall	
+engine_device_create_sampler_state	ID3D11Device+0x5c	-	unsigned int engine_device_create_sampler_state(void *device, const void *desc, void **state)	com	
+engine_sampler_state_get_desc	ID3D11SamplerState+0x1c	-	void engine_sampler_state_get_desc(void *state, void *desc)	com	
+engine_context_ps_set_samplers	ID3D11DeviceContext+0x28	-	void engine_context_ps_set_samplers(struct immediate_context *context, unsigned int start, unsigned int count, void *const *samplers)	com	
+engine_lzma2_decode	0x3ee810	ECX:source_length EAX:dictionary ESP+4:destination ESP+8:destination_length ESP+12:source ESP+16:status ESP+20:allocator	unsigned int engine_lzma2_decode(unsigned int *source_length, unsigned int dictionary, unsigned char *destination, unsigned int *destination_length, const unsigned char *source, unsigned int *status, const void *allocator)	thunk	
+engine_set_thread_priority	-	-	unsigned int engine_set_thread_priority(void *thread, unsigned int priority)	dynamic	

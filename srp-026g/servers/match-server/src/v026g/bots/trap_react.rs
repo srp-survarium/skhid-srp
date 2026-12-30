@@ -1006,7 +1006,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut SideState) {
 fn start_defuse(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]) {
     let t = &due.tuning.traps.react;
     let me = due.me;
-    if me.carrying.is_some() || own_health(bot, due) < SHOOT_HEALTH {
+    if !due.view.objective().free_for_a_job(me) || own_health(bot, due) < SHOOT_HEALTH {
         return;
     }
     let react = &bot.features.traps.react;
@@ -1218,12 +1218,12 @@ impl React {
 }
 
 /// Whether to begin a shot at the nearest noticed trap in reach: a clear
-/// line, the weapon ready, the bot unhurt and carrying nothing, and no mate
+/// line, the weapon ready, the bot unhurt and its hands free, and no mate
 /// already at it.
 fn start_shot(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]) {
     let t = &due.tuning.traps.react;
     let me = due.me;
-    if me.carrying.is_some() || own_health(bot, due) < SHOOT_HEALTH || !weapon_ready(bot, due.now) {
+    if me.carried.hands_full() || own_health(bot, due) < SHOOT_HEALTH || !weapon_ready(bot, due.now) {
         return;
     }
     let react = &bot.features.traps.react;
@@ -1371,6 +1371,7 @@ pub(super) fn drive(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::side::Side;
     use crate::v026g::bots::tactics::Tactics;
     use crate::v026g::bots::tuning::Tuning;
@@ -1398,7 +1399,7 @@ mod tests {
             alive: true,
             present: true,
             health: 1.0,
-            carrying: None,
+            carried: Carried::Nothing,
             spawned: 0,
             kills: 0,
             deaths: 0,
@@ -1485,5 +1486,23 @@ mod tests {
             bot.features.traps.react.private().iter().any(|&(k, _)| k == key),
             "target trap must remain guarded in private field during Reaction::Walk"
         );
+    }
+
+    /// Artifact Hunt's carrier keeps his way: he leaves a trap to others, though his hands are free for it.
+    #[test]
+    fn the_artefacts_carrier_stops_for_no_trap() {
+        let tuning = Tuning::default();
+        let trap = placed(24.0, 0.0, 32.0, 100);
+        let at = Vec3::new(24.0, 0.0, 32.0);
+        let walks_on = |carried: Carried| {
+            let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
+            let react = &mut bot.features.traps.react;
+            react.reaction = Reaction::Walk { key: TrapKey::of(&trap), at, spot: at - Vec3::new(DEFUSE_MIN_STAND_M, 0.0, 0.0), since: 1_900 };
+            react.target_armed = true;
+            let me = PlaceView { carried, ..me_at(Vec3::new(20.0, 0.0, 32.0), 0.0) };
+            drive(&mut bot, &me, &view_with(2_000, me.clone()), 2_000, true, &tuning.traps.react);
+            bot.features.traps.react.reaction != Reaction::Idle
+        };
+        assert_eq!([Carried::Nothing, Carried::Artefact].map(walks_on), [true, false]);
     }
 }

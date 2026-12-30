@@ -64,7 +64,7 @@ These 16 projects are the team bench's: the day of all 8 levels in Batteries (`d
 Deathmatch (`day_4`, mode 4). Every project the offered maps need is a first name of a line of
 `crates/session/src/v026g/bot-projects.tsv`; what is offered is `session::v026g::pvb::BOT_PLAYS`. Lone play
 (Free for All and its versions) is on projects of its own, `day_8` of the levels, `v010b_cs_mp_bath/day_8` and
-`v010b_cs_training_camp/day_8`, dumped the same way.
+`v010b_cs_training_camp/day_8`, dumped the same way. So are Artifact Hunt's, `day_ah` of the 8 levels.
 
 | Level | Real map name | Projects |
 |---|---|---|
@@ -124,7 +124,8 @@ offered against bots. See
 
 `bot-routes.json` (format 2) supplies human flanking routes and high-ground perches for play 17
 (`bots/routes.rs`). **Bots run without it** (falling back to roaming toward enemy exits), so this
-step is optional for local development.
+step is optional for local development. A bench of the team modes needs it, for the live server has it:
+`run-ab.sh` stops without it unless it is told to (`SRP_BOT_ROUTES=off`).
 
 If you have `.srprec` match recordings, extract per-match tables with `srp-rec-table` and build a
 format-2 table with `scripts/bot-routes/extract_routes.py`:
@@ -306,5 +307,5 @@ code or data is **BLOCKED** until every item below passes:
 3. **Prebuilt bot maps and manifest**:
    - Whenever `server-game-data.db`, `crates/mapdata/`, or any `grid_key` input changed, run
      `release/build-bot-maps` and commit `release/bot-data.tsv`.
-   - `release/release.sh` step 2 verifies every offered map's built files against the release
-     `server-game-data.db` before staging.
+   - `release/build-server` writes down which built files each offered map needs with the release's
+     `server-game-data.db`, and `release/publish` names each map that would lack one before the go.

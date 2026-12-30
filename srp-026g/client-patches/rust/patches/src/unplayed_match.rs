@@ -130,6 +130,12 @@ pub fn on_load_end(ctx: &mut Context<'_>) -> Flow<UnplayedMatchOnLoadEndExit> {
     }
 }
 
+/// The level's load is over later than on_project_loaded's: the loading screen waited for the
+/// match's textures (patch 499). What the lobby says now counts as at that test.
+pub fn load_ended(thread: &Thread, in_lobby: bool) {
+    run(thread, Event::LoadEnd { in_lobby });
+}
+
 /// on_match_ready's end (`unplayed.ready_end`).
 pub fn on_ready(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(ready) = ReadyMatch::at(ctx) else { return Flow::Continue };

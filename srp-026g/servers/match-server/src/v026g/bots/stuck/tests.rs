@@ -206,6 +206,22 @@ fn a_jump_a_world_showed_made_is_not_failed() {
     assert!(stuck.tell_made_links().is_empty());
 }
 
+/// A drop that caught the body is shut to its searches with those beside it, one way and for its time, and the floors they land on stay
+/// open. The match hears of the one it took. A no-way with them shut proves nothing: the search without them does.
+#[test]
+fn a_drop_that_caught_the_body_is_shut_and_its_landing_stays_open() {
+    let (top, ground) = (Vec3::new(5.0, 6.0, 5.0), Vec3::new(6.0, 2.0, 5.0));
+    let mut stuck = Stuck::default();
+    stuck.caught_on_drop(2_000, (top, ground), vec![(1, 7), (2, 8)], 45_000);
+    let shut = stuck.shut_walks(46_999).expect("for its time");
+    assert_eq!(shut.shut_walk_pairs(), [(1, 7), (2, 8)]);
+    assert_eq!(stuck.shut_landings(2_000).count(), 0);
+    assert!(!stuck.no_way_is_proof(46_999) && stuck.has_reopenable_walks(46_999));
+    assert!(stuck.shut_walks(47_000).is_none() && stuck.no_way_is_proof(47_000) && !stuck.has_reopenable_walks(47_000));
+    let told = stuck.tell_failed_links();
+    assert_eq!(told, [super::super::dead_links::FailedLink { kind: FailedKind::Drop, take_off: top, landing: ground }]);
+}
+
 /// [unstick.dead_links] A failed jump and a failed drop are told to the match once (the drop as its route's own link,
 /// not the drops beside it); the match's dead links shared to a body are shut to its searches for the match, with its
 /// own, make its no-way no proof until the search without them fails too, and are lifted with its drops for the last
@@ -243,6 +259,33 @@ fn failed_links_go_to_the_match_and_its_dead_links_come_back() {
     mate.share_dead(Vec::new());
     assert_eq!(mate.shut_landings(late).count(), 1);
     assert!(mate.no_way_is_proof(late), "a jump's shut keeps today's rule");
+}
+
+/// A jump slowed bodies gave up is shut to each of them, and the match hears nothing: however many they are, it stays open to a body
+/// at its full pace. Two of those shut it for the match, as ever.
+#[test]
+fn a_jump_slowed_bodies_gave_up_is_not_counted_against_it_for_others() {
+    let (take_off, landing) = (Vec3::new(1.0, 0.0, 1.0), Vec3::new(1.0, 1.0, 1.5));
+    let tuning = super::super::tuning::DeadLinksTuning::default();
+    let mut dead = super::super::dead_links::DeadLinks::default();
+    let mut gives_up = |place: usize, full_pace: bool| {
+        let time = 1_000 * place as u32;
+        let mut stuck = Stuck::default();
+        if full_pace {
+            stuck.failed_jump(time, take_off, Some(landing));
+        } else {
+            stuck.failed_jump_slowed(time, take_off, Some(landing));
+        }
+        assert!(stuck.shut_landings(time).any(|shut| shut.covers(landing)), "shut to itself");
+        dead.learn(time, place, &stuck.tell_failed_links(), &tuning);
+        (dead.failing_landings().len(), dead.shut().len())
+    };
+    for carrier in 0..3 {
+        assert_eq!(gives_up(carrier, false), (0, 0), "slowed body {carrier}");
+    }
+    assert_eq!(gives_up(3, true), (1, 0));
+    assert_eq!(gives_up(4, false), (1, 0));
+    assert_eq!(gives_up(5, true).1, 1, "the second at its full pace");
 }
 
 #[test]
@@ -1200,6 +1243,7 @@ fn facts() -> Facts {
         match_ms: 200_000,
         carrying: false,
         tickets: None,
+        comes_back: true,
         since_last_ms: None,
         team_last_minute: 0,
     }
@@ -1278,6 +1322,7 @@ fn a_bot_kills_itself_only_when_every_rule_lets_it() {
         ("a life of 19.9 s", Facts { life_ms: 19_999, ..ok }),
         ("a match of 119.9 s", Facts { match_ms: 119_999, ..ok }),
         ("5 tickets", Facts { tickets: Some(5), ..ok }),
+        ("its side's dead stay down", Facts { comes_back: false, ..ok }),
         ("the last one 179.9 s ago", Facts { since_last_ms: Some(179_999), ..ok }),
         ("two a minute already", Facts { team_last_minute: 2, ..ok }),
     ];
@@ -1307,6 +1352,7 @@ fn a_bot_kills_itself_only_when_every_rule_lets_it() {
         SelfKillRefusal::LifeYoung,
         SelfKillRefusal::MatchYoung,
         SelfKillRefusal::Tickets,
+        SelfKillRefusal::NoReturn,
         SelfKillRefusal::BotGap,
         SelfKillRefusal::TeamCap,
     ];

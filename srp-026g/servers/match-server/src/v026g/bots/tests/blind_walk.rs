@@ -24,7 +24,7 @@ fn blind_walk_after_a_mid_air_world() {
     let kin = Kinematics::default();
     let mut track = BodyTrack::default();
     let feet = Vec3::new(-50.24, 4.17, 31.32);
-    let fix = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None, time: 28_650, alive: true, inserted: 1, feet: Some(feet), yaw: -1.37, pitch: 0.0, keys: 513, speed: Some(5.08) };
+    let fix = Fix { fall: None, controller: None, gates: None, jump: None, carried: None, time: 28_650, alive: true, inserted: 1, feet: Some(feet), yaw: -1.37, pitch: 0.0, keys: 513, speed: Some(5.08) };
     track.fixed(fix, &kin, Some(&world.grid));
     let goal = Vec3::new(-38.38, 1.96, 33.67);
     let at = track.estimate().copied().unwrap();
@@ -70,7 +70,7 @@ fn walk_with_no_worlds_after_3s(blind_stop_ms: Option<u32>, until: u32) -> (Vec3
                 bots.facts(facts);
             }
         }
-        let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true };
+        let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true };
         let view = bots.tracker.view(&clock_now, &bots.match_wide_tuning().kin, Some(&world));
         bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, &crate::v026g::bots::search::living(&bots.bots, &bots.sides, &view));
         bots.go_on_searching();
@@ -78,7 +78,7 @@ fn walk_with_no_worlds_after_3s(blind_stop_ms: Option<u32>, until: u32) -> (Vec3
             bot.playing.intent = Intent { go: Go::To { at: goal, within_m: 0.0 }, pace: Pace::Run, fire: false, ..Intent::stay() };
         }
         let mut made = Vec::new();
-        bots.ticks(0, &clock_now, &view, &mut made);
+        bots.ticks(0, PlayNow::On, &view, &mut made);
         if clock % 2_000 == 0 {
             let b = &game.bodies[0];
             eprintln!(

@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 
 use udp_transport::relay::Peer;
 
-use session::matchmaking_policy::{self as policy, BotSeats, LateRule, Worth};
+use session::matchmaking_policy::{self as policy, BotFill, BotSeats, LateRule, Worth};
 use session::v026g::level_stats;
 use session::v026g::match_kind::{BotsFrom, MatchKind};
 use session::v026g::{Account, matchmaking, quests, rules, wire};
@@ -47,7 +47,7 @@ use survarium::v026g::match_msgs::static_info::{
 
 use super::core::{Core, Who};
 use super::pvb::Choice;
-use super::rooms::{RoomKind, RoomLaunch};
+use super::rooms::{RoomBots, RoomKind, RoomLaunch};
 
 /// A match seated (a room's, a clan match, one against bots) is made at the
 /// match server by the first of its players the lobby looks at; one not
@@ -214,6 +214,9 @@ pub struct MatchSetup {
     /// a PIN (it pays nothing: the owner's of 2026-10-20), or a normal one:
     /// the match server's `MatchSetup::kind`.
     pub kind: MatchKind,
+    /// How the server's bots make room for who comes while it is played (the
+    /// match server's `MatchSetup::bot_fill`).
+    pub bot_fill: Option<BotFill>,
     /// A room's match: the room's minimum of players (the match server's
     /// `MatchSetup::room_minimum`).
     pub room_minimum: Option<u8>,
@@ -519,10 +522,9 @@ impl Core<'_> {
     /// What each side's lead counts for in a running match
     /// (`Weights::lead`).
     fn lead_now(&self, running: &Running, live: Option<&LiveView>) -> [Strength; 2] {
-        let mode = running.map.mode().rules();
         live.and_then(|live| live.points)
             .map_or([Strength::ZERO; 2], |points| {
-                self.settings.balance.lead(mode, points)
+                self.settings.balance.lead(running.map.map(), points)
             })
     }
 
@@ -1138,7 +1140,7 @@ impl Core<'_> {
                 let bots = choice.size.places().saturating_sub(formed.seats.len());
                 server_bot_teams(&seat_teams, [sides[0].0, sides[1].0], bots)
             }
-            (None, Some(RoomLaunch { kind: RoomKind::WithBots { bots, .. }, .. })) => match bots {
+            (None, Some(RoomLaunch { kind: RoomKind::WithBots { start, .. }, .. })) => match start {
                 BotSeats::Teams([first, second]) => std::iter::repeat_n(0, first)
                     .chain(std::iter::repeat_n(1, second))
                     .take(session::MAX_PLAYERS_PER_MATCH.saturating_sub(seat_teams.len()))
@@ -1151,11 +1153,14 @@ impl Core<'_> {
         // Against bots, a room's with bots too: paid as against bots; a room
         // with a PIN, with bots or without, says so to its games (the
         // collision view, `collision-view.md`).
-        let kind = match (pvb, room.map(|room| room.kind)) {
-            (Some(_), _) => MatchKind::WithBots(BotsFrom::Play),
-            (None, Some(RoomKind::WithBots { from, .. })) => MatchKind::WithBots(from),
-            (None, Some(RoomKind::Private)) => MatchKind::PrivateRoom,
-            (None, Some(RoomKind::Open) | None) => MatchKind::Normal,
+        let (kind, bot_fill) = match (pvb, room.map(|room| room.kind)) {
+            // The match of the one player who chose it: nobody comes into it.
+            (Some(_), _) => (MatchKind::WithBots(BotsFrom::Play), None),
+            (None, Some(RoomKind::WithBots { bots: RoomBots { from, fill }, .. })) => {
+                (MatchKind::WithBots(from), Some(fill))
+            }
+            (None, Some(RoomKind::Private)) => (MatchKind::PrivateRoom, None),
+            (None, Some(RoomKind::Open) | None) => (MatchKind::Normal, None),
         };
         let bots = bot_teams.len();
         let bot_sides = match (pvb, room_played) {
@@ -1256,6 +1261,7 @@ impl Core<'_> {
                     match_level,
                     players,
                     kind,
+                    bot_fill,
                     room_minimum: room.map(|room| room.minimum),
                 })
                 .map(|ticket| (ticket, played)),

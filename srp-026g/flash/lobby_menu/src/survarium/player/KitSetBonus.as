@@ -87,6 +87,13 @@ package survarium.player
          {
             var description:Object = properties.getPropertyDescription(line.prop);
             if(description == null) continue;
+            // A whole set can change a rule. The packed step has no percentage to show.
+            if(line.valueText)
+            {
+               rows.push({icon:line.icon,label:description.prop_name,
+                  value:Util.styledChar(LocalizationData.getName(line.valueText),_progress.complete ? "green" : "white")});
+               continue;
+            }
             rows.push({icon:line.icon,label:description.prop_name,value:Util.styledChar(ModificationRolls.format(description,line.value),_progress.complete ? ModificationRolls.plainStyle(description,line.value) : "white")});
          }
          // Its skill points (set-skill-points.md): "Technical skill points  +5", with the tree's tab emblem.

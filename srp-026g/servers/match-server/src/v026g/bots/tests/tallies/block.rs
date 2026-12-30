@@ -1,4 +1,5 @@
 use super::*;
+use crate::v026g::bots::body::Carried;
 
 /// A spell of a bot holding fire for a teammate in its line
 /// ([`super::friends::Held`]), from its first tick to its last.
@@ -122,7 +123,7 @@ pub(crate) fn measure_place_view(game: &Game, place: Place) -> PlaceView {
         kills: 0,
         deaths: 0,
         streak: 0,
-        carrying: None,
+        carried: Carried::Nothing,
         seen_at: 0,
         late_ms: 0,
         known_at: 0,
@@ -426,7 +427,7 @@ impl BlockTally {
                 kills: 0,
                 deaths: 0,
                 streak: 0,
-                carrying: None,
+                carried: Carried::Nothing,
                 seen_at: 0,
                 late_ms: 0,
                 known_at: 0,

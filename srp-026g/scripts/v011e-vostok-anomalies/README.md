@@ -108,7 +108,7 @@ In `nix develop ./srp-026g`, from this checkout:
 python srp-026g/scripts/v011e-vostok-anomalies/make_pack.py \
   --base <extracted-base> --out <packs>/v011e-vostok-anomalies-1
 tools/check
-release/build-content <next-revision> --full --out <candidate>
+release/build <next-revision> --out <candidate>
 ```
 
 `tools/check vostok-anomalies` extracts the pinned base itself, rebuilds
@@ -116,24 +116,24 @@ the pack in temporary storage, checks the manifest hash, native types,
 object references, artifact ownership, duplicate/dangling-link rejection,
 asset availability, the original lethal transformer pulse and corridor-only tuning.
 
-`check_composed.py` checks the finished candidate against the released
-archives. Extract the six source project paths from all released patches
-into a reference folder. Extract those two v0.11 projects, every file of
-the two Radar repair packs, and all
-`models/ported/v011e/level/03/terrain_p_*.model/settings` from the same
-archives plus the candidate into a composed folder. Then:
+`tools/check vostok-layout` builds the candidate and runs `check_release.py`. It
+extracts the reference from the archives players have and compares it with
+those archives plus the candidate. To repeat the comparison on these files, run
 
 ```sh
 python srp-026g/scripts/v011e-vostok-anomalies/check_composed.py \
-  --reference <released-reference> --composed <candidate-files> --packs <packs>
+  --reference <released-reference> --composed <candidate-files>
 ```
 
 Removing the 70 additions must leave the exact native typed tree of the
 released map. This checks all pre-existing values, object ordering,
 spawns, lights, lamps and the Keeper pool. Imported groups must match
-the current released donors with v0.11's artifact search rule applied.
-The seam/texture files must equal the current repair packs, and terrain
-settings must retain the detailed materials.
+the released donors with v0.11's artifact search rule applied. At the
+transformers v0.11e keeps Spring (74). The v0.21 donor now gives Coil
+(760) after `radar-coil-1`.
+The v0.21 donor must match its released version with the one environment
+probe corrected by `room-boxes-1.json`. The nine seam and texture files
+must match the released repairs and the terrain must keep its detailed materials.
 
 The simulation change is recorded as `next`. No release revision is
 changed or reserved by this feature. Local playtests use the normal

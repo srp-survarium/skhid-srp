@@ -10,8 +10,7 @@
 #   "ffa uses yellow").
 #   `sides`: who plays against whom, survarium maps::Sides of the mode it plays (twist.rs
 #   LobbyMode::mode; a test in lobby/rooms.rs holds them equal): `teams`, two teams; `own`, each
-#   player on its own (the Player vs Bots menu offers such a mode its Free for All sizes, players in
-#   all; the rooms window counts its places in all).
+#   player on its own (the rooms window counts its places in all, and offers it by version with bots).
 # Their loading screen icons: ModeIcons.tsv.
 list	mode:int	name:String	colour:String	sides:String
 MODES	2	st_srp_mode_protective_device		teams

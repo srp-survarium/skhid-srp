@@ -1,0 +1,15 @@
+#include "common.h"
+#include "gamma_correction.h"
+
+struct v2p_probe_preview
+{
+	float4	hpos		: SV_Position;
+	float3	reflection	: TEXCOORD0;
+	float3	normal		: TEXCOORD1;
+	float3	position	: TEXCOORD2;
+};
+
+float4 main( v2p_probe_preview I ) : SV_Target
+{
+	return	0.0f;
+}

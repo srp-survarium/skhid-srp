@@ -69,6 +69,8 @@ super::num::numbers! { Crossfire {
     WEIGHT_TIMED = 0.7,
     /// Research: Team Deathmatch's until a bench says otherwise (a fight for the map around the units).
     WEIGHT_RESEARCH = 1.0,
+    /// Artifact Hunt: Team Deathmatch's until a bench says otherwise.
+    WEIGHT_HUNT = 1.0,
     GIVE_UP_S = 70.0,
     /// A spot too near the other half's is chosen again at most this often.
     REPICK_EVERY_S = 3.0,
@@ -81,15 +83,21 @@ super::num::numbers! { Crossfire {
 }}
 
 /// Its weight in each mode.
-pub(crate) const WEIGHT: ByMode<Num> =
-    ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED, research: n::WEIGHT_RESEARCH };
+pub(crate) const WEIGHT: ByMode<Num> = ByMode {
+    tdm: n::WEIGHT_TDM,
+    batteries: n::WEIGHT_BATTERIES,
+    timed: n::WEIGHT_TIMED,
+    research: n::WEIGHT_RESEARCH,
+    hunt: n::WEIGHT_HUNT,
+};
 /// Its hold at the spot, the shortest and the longest, in each mode: both battery modes have the batteries', Research
-/// Team Deathmatch's.
+/// and Artifact Hunt Team Deathmatch's.
 pub(crate) const HOLD_S: ByMode<(Num, Num)> = ByMode {
     tdm: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
     batteries: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
     timed: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
     research: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
+    hunt: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
 };
 
 fn tuning() -> PlayTuning {
@@ -467,6 +475,8 @@ fn why_no_fine_spot(cx: &Ctx, choke: &Choke) -> &'static str {
         .map(|&at| {
             if !cx.tactics.fine_goal(at, cx.now, cx.bot.map_side) {
                 "not_fine_goal"
+            } else if !cx.may_wait_at(at) {
+                "by_their_base"
             } else if out_of_lines(cx, choke) && cx.team.orders.threat.line_at(at).is_some() {
                 "in_held_line"
             } else if !others.iter().all(|(_, o)| round(choke.at, at, *o) >= apart) {
@@ -500,12 +510,11 @@ fn why_no_fine_spot(cx: &Ctx, choke: &Choke) -> &'static str {
 /// Whether the bot may take `at` now: a fine goal it has a way to, `apart`
 /// degrees round the choke from every teammate in its ring (`others`).
 fn is_fine(cx: &Ctx, choke: &Choke, apart: f32, others: &[(Place, Vec3)], at: Vec3) -> bool {
-    cx.tactics.fine_goal(at, cx.now, cx.bot.map_side)
+    cx.fine_post(at)
         // Never in a held spot's lanes (K3, and a job's pin): where he
         // killed is where the next one dies.
         && !(out_of_lines(cx, choke) && cx.team.orders.threat.line_at(at).is_some())
         && others.iter().all(|(_, o)| round(choke.at, at, *o) >= apart)
-        && !cx.spot_taken(at, super::goals::APART_M)
         && cx.can_go(at)
         && !cx.exposed_climb(at, choke.at)
 }

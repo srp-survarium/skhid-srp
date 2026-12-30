@@ -1826,6 +1826,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "surface-data"
+version = "0.1.0"
+
+[[package]]
+name = "surface-maker"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "binary-config-parser",
+ "game-files",
+ "programs",
+ "resources-db",
+ "surface-data",
+]
+
+[[package]]
 name = "syn"
 version = "2.0.119"
 source = "registry+https://github.com/rust-lang/crates.io-index"

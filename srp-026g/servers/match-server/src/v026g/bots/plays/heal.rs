@@ -375,12 +375,12 @@ pub(crate) fn wish(
     health: f32,
     world_time: u32,
     _last_hit_ms: Option<u32>,
-    carrying: bool,
+    hands_full: bool,
     pantry: &Pantry,
     heal: &HealTuning,
     now: u32,
 ) -> Option<Wish> {
-    if carrying {
+    if hands_full {
         return None;
     }
     let pools = projected_of(

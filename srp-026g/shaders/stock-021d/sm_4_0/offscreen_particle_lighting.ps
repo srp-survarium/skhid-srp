@@ -1,0 +1,248 @@
+// 0.21d: the particles lit into the offscreen target: the probe's diffuse light and up to
+// CONFIG_LIGHT_TYPE lights (offscreen_lighting_common.h), per vertex at particle quality 0 (the vertex
+// shader's), per pixel above (a loop fxc unrolls for one light): brdf()'s diffuse over n.l wrapped by the
+// opacity where the light is not attenuated away, the light through the particle, the sun's shadow one tap
+// of the pixel's cascade (the particles': of their vertex's); soft against the depth, faded toward an
+// edge-on view by CONFIG_TALPHABLENDED_DIFFUSE, the uv distorted by CONFIG_VARIATION_MASK; the particles'
+// fog of their vertex shader over it. The other vertex types: nothing at particle quality 0, lit without fog
+// above. The kinds' first test and the attenuation's are [branch]es (the point arm's light vectors then stay
+// outside the inner one)
+/*	$DEFINES$:
+		GLOBAL_PARTICLE_QUALITY,
+		GLOBAL_SHADOWMAP_QUALITY,
+		CONFIG_VERTEX_INPUT_TYPE,
+		CONFIG_TDIFFUSE,
+		CONFIG_TNORMAL,
+		CONFIG_TTRANSPARENCY,
+		CONFIG_TALPHABLENDED_DIFFUSE,		// 0.26g: the fade toward an edge-on view
+		CONFIG_VARIATION_MASK,				// 0.26g: the uv distortion
+		CONFIG_USE_SUBUV,
+		CONFIG_LIGHT_TYPE,					// 0.26g: the number of lights
+		CONFIG_SHADOWED_LIGHT,
+		CONFIG_LOD_INDEX,
+		CONFIG_USE_INSTANCING,
+		CONFIG_USE_DISPLACEMENT,
+		CONFIG_WIND_MOTION,
+*/
+
+#include "common.h"
+#include "shadow.h"
+
+#include "psf_normal.h"
+#include "psf_translucent.h"
+#include "psf_tspecular_intensity.h"
+#include "psf_tspecular_power.h"
+#include "psf_tdiffuse_power.h"
+#include "psf_emissive.h"
+#include "psf_make_tangent_transform.h"
+#include "psf_fresnel.h"
+#include "distortion_common.h"
+
+float4x4  light_local_to_world;
+
+#include "light_ps_helper.h"
+#include "point_light.h"
+#include "parallel_light.h"
+#include "plane_spot_light.h"
+#include "obb_light.h"
+#include "capsule_light.h"
+#include "sphere_light.h"
+
+#include "gamma_correction.h"
+#include "offscreen_lighting_common.h"
+#include "gbuffer.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "forward_probe_common.h"
+
+Texture2D	t_uv_distortion;
+float4		uv_distortion_movement;
+float		uv_distortion_multiplier;
+float		uv_distortion_tile;
+
+// a pixel's attenuation: the vertex shader's, for every vertex type (fxc's fold of its min into div_sat is
+// the blob's in 24 lit permutations, decided by the whole program: README)
+float offscreen_pixel_attenuation	( offscreen_light light, float square_distance )
+{
+	return	offscreen_attenuation( light, square_distance );
+}
+
+// brdf()'s diffuse (f0 0) over n.l wrapped by the particle's opacity: ( n.l + 1 - t^2 )/( 2 - t^2 )^2
+float offscreen_translucent_diffuse	( float3 light_direction, float3 view_direction, float3 normal, float wrap )
+{
+	float3 halfway	= normalize( light_direction + view_direction );
+	float v_dot_h	= dot( view_direction, halfway );
+	float fresnel	= pow5( 1.f - v_dot_h );
+	float n_dot_l	= max( ( dot( light_direction, normal ) + wrap )/( ( 1.f + wrap )*( 1.f + wrap ) ), 0.f );
+	return			saturate( n_dot_l*( 1.f - fresnel ) );
+}
+
+// the sun's shadow of a pixel: a single tap of the cascade it falls in
+float offscreen_pixel_sun_shadow	( float3 position )
+{
+	float4 shadow_position	= float4( position, 1.f );
+	float4 projected0		= mul( m_shadow0, shadow_position );
+	float4 projected1		= mul( m_shadow1, shadow_position );
+	float4 projected2		= mul( m_shadow2, shadow_position );
+	float3 tc0				= projected0.xyz/projected0.w;
+	float3 tc1				= projected1.xyz/projected1.w;
+	float3 tc2				= projected2.xyz/projected2.w;
+	bool inside0			= inside_cascade( tc0 );
+	bool inside1			= inside_cascade( tc1 );
+	bool inside2			= inside_cascade( tc2 );
+	float shadow;
+	if ( inside0 )
+		shadow				= t_cascaded_shadow_map0.SampleCmpLevelZero( s_shmap, tc0.xy, tc0.z - 0.0001f ).x;
+	else if ( inside1 )
+		shadow				= t_cascaded_shadow_map1.SampleCmpLevelZero( s_shmap, tc1.xy, tc1.z - 0.0001f ).x;
+	else if ( inside2 )
+		shadow				= t_cascaded_shadow_map2.SampleCmpLevelZero( s_shmap, tc2.xy, tc2.z - 0.0001f ).x;
+	else
+		shadow				= 1.f;
+	return					shadow;
+}
+
+// the sun's shadow of a particle's pixel: one tap of its vertex's cascade
+float offscreen_particle_sun_shadow	( float3 position, float cascade_index )
+{
+	float cascade			= floor( cascade_index );
+	float shadow;
+	if ( cascade == 0.f )
+	{
+		float4 projected	= mul( m_shadow0, float4( position, 1.f ) );
+		float3 tc			= projected.xyz/projected.w;
+		shadow				= t_cascaded_shadow_map0.SampleCmpLevelZero( s_shmap, tc.xy, tc.z - 0.0001f ).x;
+	}
+	else if ( cascade == 1.f )
+	{
+		float4 projected	= mul( m_shadow1, float4( position, 1.f ) );
+		float3 tc			= projected.xyz/projected.w;
+		shadow				= t_cascaded_shadow_map1.SampleCmpLevelZero( s_shmap, tc.xy, tc.z - 0.0001f ).x;
+	}
+	else if ( cascade == 2.f )
+	{
+		float4 projected	= mul( m_shadow2, float4( position, 1.f ) );
+		float3 tc			= projected.xyz/projected.w;
+		shadow				= t_cascaded_shadow_map2.SampleCmpLevelZero( s_shmap, tc.xy, tc.z - 0.0001f ).x;
+	}
+	else
+		shadow				= 1.f;
+	return					shadow;
+}
+
+float4 	main			(in vertex_output_struct input): SV_TARGET0
+{
+#if GLOBAL_PARTICLE_QUALITY == 0 && !OFFSCREEN_PARTICLE
+	return				0.f;
+#else // #if GLOBAL_PARTICLE_QUALITY == 0 && !OFFSCREEN_PARTICLE
+	material_parameters parameters	= get_material_parameters( input );
+	fill_material_parameters( parameters );
+
+	float3 position		= parameters.world_view_position.xyz;
+	float2 tc			= parameters.tc;
+	float2 screen_tc	= input.homogeneous_position.xy*screen_res.zw*2.f;
+#if CONFIG_VARIATION_MASK
+	tc					= distort_uv( t_uv_distortion, tc, uv_distortion_movement, uv_distortion_multiplier, uv_distortion_tile );
+#endif // #if CONFIG_VARIATION_MASK
+
+	float3 diffuse_color	= solid_color_specular.rgb;
+#if CONFIG_TDIFFUSE
+	diffuse_color		= t_base.Sample( s_base, tc ).rgb*solid_color_specular.rgb;
+#endif // #if CONFIG_TDIFFUSE
+
+#if GLOBAL_PARTICLE_QUALITY == 0
+	float transparency	= solid_transparency*t_transparency.Sample( s_linear, tc ).a;
+	float3 color		= input.lighting.rgb*diffuse_color;
+	float alpha			= transparency*parameters.color.a;
+#else // #if GLOBAL_PARTICLE_QUALITY == 0
+	float3 normal;
+#	if CONFIG_TNORMAL
+	normal				= normalize( mul( parameters.tangent_to_viewspace, psf_tnormal( t_normal, tc ) ) );
+#	else // #if CONFIG_TNORMAL
+	normal				= normalize( mul( parameters.tangent_to_viewspace, float3( 0.f, 0.f, 1.f ) ) );
+#	endif // #if CONFIG_TNORMAL
+	float transparency	= solid_transparency*t_transparency.Sample( s_linear, tc ).a;
+
+	float3 lighting		= 0.f;
+	for ( int i = 0; i < CONFIG_LIGHT_TYPE; ++i )
+	{
+		offscreen_light light	= read_offscreen_light( i );
+		float wrap				= 1.f - transparency*transparency;
+		float attenuation;
+		float shadow;
+		float diffuse;
+		[branch]
+		if ( light.kind.y == OFFSCREEN_LIGHT_POINT )
+		{
+			float3 to_light			= light.position - position;
+			float square_distance	= dot( to_light, to_light );
+			float3 light_direction	= to_light/sqrt( square_distance );
+			float3 view_direction	= normalize( -position );
+			attenuation				= offscreen_pixel_attenuation( light, square_distance );
+			diffuse					= 0.f;
+			[branch]
+			if ( attenuation >= 0.00001f )
+				diffuse				= offscreen_translucent_diffuse( light_direction, view_direction, normal, wrap );
+			diffuse					*= attenuation;
+			shadow					= 1.f;
+		}
+		else if ( light.kind.y == OFFSCREEN_LIGHT_SPOT )
+		{
+			float3 to_light			= light.position - position;
+			float square_distance	= dot( to_light, to_light );
+			attenuation				= pow( max( 1.0f - min( square_distance/( light.range*light.range ), 1.0f ), 0.001f ), light_attenuation_power );
+			diffuse					= 0.f;
+			[branch]
+			if ( attenuation >= 0.00001f )
+			{
+				float3 light_direction	= to_light/sqrt( square_distance );
+				float3 view_direction	= normalize( -position );
+				diffuse				= offscreen_translucent_diffuse( light_direction, view_direction, normal, wrap );
+			}
+			diffuse					*= attenuation;
+			float spot				= offscreen_spot_factor( light, position );
+			attenuation				*= spot;
+			diffuse					*= spot;
+			shadow					= 1.f;
+		}
+		else
+		{
+			if ( light.kind.y == OFFSCREEN_LIGHT_SUN )
+			{
+				diffuse				= offscreen_translucent_diffuse( -light.direction, -normalize( position ), normal, wrap );
+#	if OFFSCREEN_PARTICLE
+				shadow				= offscreen_particle_sun_shadow( position, input.view_position_and_cascade.w );
+#	else // #if OFFSCREEN_PARTICLE
+				shadow				= offscreen_pixel_sun_shadow( position );
+#	endif // #if OFFSCREEN_PARTICLE
+			}
+			else
+			{
+				shadow				= 1.f;
+				diffuse				= 0.f;
+			}
+			attenuation				= 1.f;
+		}
+		lighting				+= shadow*( light.color*light.intensity*diffuse + max( dot( normal, normalize( position - light.position ) ), 0.f )*0.25f*light.color*light.intensity*attenuation*( 1.f - transparency ) );
+	}
+	float alpha			= saturate( transparency*parameters.color.a );
+	float3 color		= lighting*diffuse_color + offscreen_ambient( normal )*diffuse_color*0.25f;
+#endif // #if GLOBAL_PARTICLE_QUALITY == 0
+
+	float soft			= 0.f;
+	for ( int x = -1; x <= 1; ++x )
+		for ( int y = -1; y <= 1; ++y )
+			soft		+= saturate( ( t_position.SampleLevel( s_material1, screen_tc + float2( x, y )*screen_res.zw, 0 ).x - position.z )*3.99f );
+	alpha				*= soft/9.f;
+
+#if CONFIG_TALPHABLENDED_DIFFUSE
+	float3 view_direction	= normalize( position - mul( m_V, float4( eye_position, 1.f ) ) );
+	alpha				*= pow( min( abs( dot( -parameters.normal, view_direction ) ), 1.f ), 3.f );
+#endif // #if CONFIG_TALPHABLENDED_DIFFUSE
+
+#if OFFSCREEN_PARTICLE
+	color				= lerp( color, input.fog.rgb, input.fog.a );
+#endif // #if OFFSCREEN_PARTICLE
+	return				float4( color, alpha );
+#endif // #if GLOBAL_PARTICLE_QUALITY == 0 && !OFFSCREEN_PARTICLE
+}

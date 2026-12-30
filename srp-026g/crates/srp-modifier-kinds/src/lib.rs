@@ -39,10 +39,15 @@ pub enum SrpModifier {
     ArtefactRestore,
     /// Full Pilgrim set. Multiplies the power remaining after wear.
     ArtefactPower,
+    /// The full suit lets the green medkit and painkiller overlap safely.
+    /// One packed step records eligibility. Both medicines retain their usual effects.
+    GreenMedkitStack,
+    /// Relative change to the pain share of a brain or face hit after armour.
+    HeadPain,
 }
 
 impl SrpModifier {
-    pub const ALL: [SrpModifier; 10] = [
+    pub const ALL: [SrpModifier; 12] = [
         SrpModifier::CrouchSpeed,
         SrpModifier::BackpedalSpeed,
         SrpModifier::ArtefactWear,
@@ -53,6 +58,8 @@ impl SrpModifier {
         SrpModifier::CrateRefillTime,
         SrpModifier::ArtefactRestore,
         SrpModifier::ArtefactPower,
+        SrpModifier::GreenMedkitStack,
+        SrpModifier::HeadPain,
     ];
 
     /// Its key in an item config's `parameters` table.
@@ -68,6 +75,8 @@ impl SrpModifier {
             SrpModifier::CrateRefillTime => c"srp_crate_refill_time_modifier",
             SrpModifier::ArtefactRestore => c"srp_artefact_restore_modifier",
             SrpModifier::ArtefactPower => c"srp_artefact_power_modifier",
+            SrpModifier::GreenMedkitStack => c"srp_green_medkit_stack_modifier",
+            SrpModifier::HeadPain => c"srp_head_pain_modifier",
         }
     }
 
@@ -254,6 +263,37 @@ mod tests {
         assert_eq!(twice.get(SrpModifier::QuietSteps), 0.1 + 0.025);
         assert_eq!(SetLines::of(&[blast, quiet, crouch]), None);
         assert_eq!(SetLines::of(&[blast]), Some(SetLines::One(blast)));
+    }
+
+    #[test]
+    fn green_medkit_eligibility_stays_separate_from_existing_set_effects() {
+        let kind = SrpModifier::from_key("srp_green_medkit_stack_modifier").unwrap();
+        assert_eq!(kind, SrpModifier::GreenMedkitStack);
+        let line = SetLine::new(kind, 0.005).unwrap();
+        let marker = SetLines::One(line);
+        assert_eq!(marker.modifier(), 2817.0);
+        let restored = SetLines::parse(marker.modifier()).unwrap();
+        assert_eq!(restored, marker);
+        assert_eq!(restored.get(kind), 0.005);
+        for other in SrpModifier::ALL {
+            if other != kind {
+                assert_eq!(restored.get(other), 0.0);
+                assert_eq!(SetLines::One(SetLine::new(other, 0.005).unwrap()).get(kind), 0.0);
+            }
+        }
+        assert_eq!(SetLines::Empty.get(kind), 0.0);
+    }
+
+    #[test]
+    fn swapping_the_two_helmets_keeps_their_set_lines_distinct() {
+        let kind = SrpModifier::from_key("srp_head_pain_modifier").unwrap();
+        let line = SetLines::One(SetLine::new(kind, -0.10).unwrap());
+        assert_eq!(line.modifier(), 3308.0);
+        let wrapped = SetLines::parse(line.modifier()).unwrap();
+        assert_eq!(wrapped.get(SrpModifier::HeadPain), -0.10);
+        assert_eq!(wrapped.get(SrpModifier::GreenMedkitStack), 0.0);
+        assert_eq!(SetLines::parse(2817.0).unwrap().get(kind), 0.0);
+        assert_eq!(SetLines::Empty.get(kind), 0.0);
     }
 
     #[test]

@@ -1140,7 +1140,7 @@ mod tests {
                 clock,
                 time_left_s: 600.0,
                 total_s: 600.0,
-                playing: true,
+                match_runs: true,
             });
             each(&mut bots, &mut game, clock, Some(&made));
             for made in made {

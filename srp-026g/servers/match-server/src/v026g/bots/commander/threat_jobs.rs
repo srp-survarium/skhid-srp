@@ -222,6 +222,7 @@ fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Pla
             memo,
             lines: Default::default(),
             offers: Default::default(),
+            grab: Default::default(),
         };
         match role {
             threat::Role::Flanker => plays::flank::job_spot(&cx, line),

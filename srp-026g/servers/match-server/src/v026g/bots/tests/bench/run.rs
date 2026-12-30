@@ -24,7 +24,8 @@ pub(super) struct Run {
 pub(super) enum Length {
     /// So long, whatever the mode: a cell read for its rates.
     Seconds(u32),
-    /// The mode's own match time (`MapMode::match_time`): a cell played to its end.
+    /// The mode's own match time (`MapMode::match_time`), and in Artifact Hunt the longest its rule can last, with sudden death: a cell
+    /// played to its end.
     OfTheMode,
 }
 
@@ -38,16 +39,38 @@ impl Length {
     }
 }
 
-/// Why a match of `sides` cannot be played with `settings`: one of them is about the other shape of match.
-fn shape_refusal(settings: &BenchSettings, sides: Sides) -> Option<String> {
-    let (others, shape) = match sides {
-        Sides::Teams => (&["SRP_BENCH_ARMS"][..], "two teams (SRP_BENCH_ONE_SIDE gives team 1 its own tuning)"),
-        Sides::Own => (
-            &["SRP_BENCH_CAMPER", "SRP_BENCH_ONE_SIDE", "SRP_BENCH_START", "SRP_BENCH_UPGRADES_ONLY"][..],
-            "lone players (SRP_BENCH_ARMS makes a room two arms)",
-        ),
+/// The settings of a match of two teams alone.
+const OF_TEAMS: [&str; 3] = ["SRP_BENCH_ONE_SIDE", "SRP_BENCH_START", "SRP_BENCH_UPGRADES_ONLY"];
+/// The stand-in camper's settings that the one who keeps the artefact (`standin_holder.rs`) does not read: they are about a team's camper.
+const OF_A_TEAMS_CAMPER: [&str; 9] = [
+    "SRP_BENCH_CAMPER_ARRIVE",
+    "SRP_BENCH_CAMPER_AT",
+    "SRP_BENCH_CAMPER_DWELL_S",
+    "SRP_BENCH_CAMPER_FLANK_ONLY",
+    "SRP_BENCH_CAMPER_LEAVE",
+    "SRP_BENCH_CAMPER_MOVE",
+    "SRP_BENCH_CAMPER_RETURN",
+    "SRP_BENCH_CAMPER_SIDE",
+    "SRP_BENCH_CAMPER_START",
+];
+
+/// Why a match of `mode` cannot be played with `settings`: one of them is about another shape of match.
+fn shape_refusal(settings: &BenchSettings, mode: RuleMode) -> Option<String> {
+    if mode != RuleMode::ArtefactHunt && settings.flag("SRP_BENCH_HUNT_START") {
+        return Some("SRP_BENCH_HUNT_START is a setting of Artifact Hunt alone".to_owned());
+    }
+    let (others, shape) = match (mode, mode.sides()) {
+        (RuleMode::ArtefactHunt, _) => {
+            let others = [&["SRP_BENCH_ARMS", "SRP_BENCH_START"][..], &OF_A_TEAMS_CAMPER].concat();
+            (others, "Artifact Hunt (SRP_BENCH_HUNT_START gives its rounds won and time gone)")
+        }
+        (_, Sides::Teams) => {
+            (vec!["SRP_BENCH_ARMS", "SRP_BENCH_CAMPER_KEEPS"], "two teams (SRP_BENCH_ONE_SIDE gives team 1 its own tuning)")
+        }
+        (RuleMode::CatchTheBattery, Sides::Own) => ([&OF_TEAMS[..], &OF_A_TEAMS_CAMPER].concat(), "Catch the Artifact"),
+        (_, Sides::Own) => ([&OF_TEAMS[..], &["SRP_BENCH_CAMPER"]].concat(), "lone players (SRP_BENCH_ARMS makes a room two arms)"),
     };
-    let set: Vec<&str> = others.iter().copied().filter(|name| settings.flag(name)).collect();
+    let set: Vec<&str> = others.into_iter().filter(|name| settings.flag(name)).collect();
     (!set.is_empty()).then(|| format!("{} is no setting of a match of {shape}", set.join(", ")))
 }
 
@@ -109,7 +132,7 @@ impl Run {
                 (3, RuleMode::TimedBatteries),
             ]);
         for &(level, mode) in &maps {
-            if let Some(refusal) = shape_refusal(bench_settings(), mode.sides()) {
+            if let Some(refusal) = shape_refusal(bench_settings(), mode) {
                 panic!("map {level}/{mode}: {refusal}");
             }
         }
@@ -140,7 +163,7 @@ impl MapBench {
         let project = row.project.to_owned();
         let limit_s = match run.length {
             Length::Seconds(s) => s,
-            Length::OfTheMode => row.match_time,
+            Length::OfTheMode => row.artefact_hunt.map_or(row.match_time, |params| params.horizon().div_ceil(1000)),
         };
         let started = Instant::now();
         let file = dir.join(mapdata::format::file_name(&project));
@@ -281,9 +304,20 @@ mod tests {
     /// A setting of the other shape of match stops the run: it would change nothing and the run would look as if it had.
     #[test]
     fn a_setting_of_the_other_shape_refuses_the_run() {
-        let refused = |name: &str, sides| shape_refusal(&BenchSettings::from_pairs(&[(name, "1")]), sides).is_some();
-        assert!(refused("SRP_BENCH_ARMS", Sides::Teams) && !refused("SRP_BENCH_ARMS", Sides::Own));
-        assert!(refused("SRP_BENCH_ONE_SIDE", Sides::Own) && !refused("SRP_BENCH_ONE_SIDE", Sides::Teams));
-        assert!(refused("SRP_BENCH_CAMPER", Sides::Own) && !refused("SRP_BENCH_HUMAN", Sides::Own));
+        let refused = |name: &str, mode| shape_refusal(&BenchSettings::from_pairs(&[(name, "1")]), mode).is_some();
+        let (teams, lone, catch) = (RuleMode::TeamDeathmatch, RuleMode::ArmsRace, RuleMode::CatchTheBattery);
+        assert!(refused("SRP_BENCH_ARMS", teams) && !refused("SRP_BENCH_ARMS", lone));
+        assert!(refused("SRP_BENCH_ONE_SIDE", lone) && refused("SRP_BENCH_ONE_SIDE", catch) && !refused("SRP_BENCH_ONE_SIDE", teams));
+        // The stand-in camper plays in team matches and holds the artefact in Catch; where nothing lies to hold he would be a bot.
+        assert!(refused("SRP_BENCH_CAMPER", lone) && !refused("SRP_BENCH_CAMPER", catch) && !refused("SRP_BENCH_CAMPER", teams));
+        assert!(refused("SRP_BENCH_CAMPER_MOVE", catch) && !refused("SRP_BENCH_CAMPER_MOVE", teams));
+        assert!(!refused("SRP_BENCH_CAMPER_SPOT", catch) && !refused("SRP_BENCH_HUMAN", lone));
+        // In both modes with an artefact he keeps it as the settings say.
+        let hunt = RuleMode::ArtefactHunt;
+        assert!(refused("SRP_BENCH_CAMPER_MOVE", hunt) && !refused("SRP_BENCH_CAMPER", hunt));
+        assert!([catch, hunt].into_iter().all(|mode| !refused("SRP_BENCH_CAMPER_KEEPS", mode)) && refused("SRP_BENCH_CAMPER_KEEPS", teams));
+        // How far a match is: the batteries in the containers, or the hunt's rounds.
+        assert!(refused("SRP_BENCH_START", hunt) && !refused("SRP_BENCH_START", RuleMode::Batteries));
+        assert!([teams, lone, catch].into_iter().all(|mode| refused("SRP_BENCH_HUNT_START", mode)) && !refused("SRP_BENCH_HUNT_START", hunt));
     }
 }

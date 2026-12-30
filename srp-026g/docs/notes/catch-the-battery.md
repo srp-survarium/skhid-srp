@@ -122,14 +122,14 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
   match: "it should be ffa: catch the battery", "make sure it is the same as other FFA modes", "it
   has more or less the same % other common ffa modes have"): dealt as the twists are (`ffa.md`,
   "Twists"), not a mode with cards of its own.
-  - An open room's free-for-all card draws it by its share: plain 20, Racket 20, Roulette 20,
-    Catch the Battery 20, Pistols 10, Saloon (Winchester) 5, Saloon 5. *(pick: the numbers)*
+  - An open room's free-for-all card draws it by its share: 35 % since 2026-12-26 (the owner:
+    "catch the arti also 35%"; every version's share: `ffa.md`, "Twists"), 20 % before.
   - Won, the card plays this mode's map of the card's level and weather (its config, mode 19, its
     rules, pay and results), found in the game data. A Free for All map without one never draws
     it.
   - Never twice in one vote, as no version is.
-  - Military Warehouses (a twist only) may draw it, Station (Racket only) not. *(pick: "only ffa:
-    racket and other variants")*
+  - Station (Racket only) does not draw it. *(pick: a map played with a twist only did, Military
+    Warehouses until it was retired, 2026-12-26: "only ffa: racket and other variants")*
   - A private room's of players alone is plain, as for the twists: it does not play this mode. With bots
     it is drawn as any version (since 2026-12-22: `ffa.md`, "With the server's bots"). Not in plain Play
     or clan matches.
@@ -141,12 +141,50 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
 - **Release:** the exe, the match server, the content (configs, texts, the lobby and hud movies)
   together; a `next` row of `simulation_changes.tsv`.
 
+## The server's bots against a holder who stays
+
+Every map shows the holder's dot, so every bot knows where he is, and most people who win sit in one room with it. What the bots know
+of him and do about it is one fact and its readers (`bots/know/marked.rs`):
+
+- **He stays** once his dot was within 5 m of where he is for 10 s, or within 10 m for 20 s (he goes from corner to corner of a room),
+  and until he is over 10 m from where that began. Each side reads him at every world, its bot alive or dead.
+- **His floor** the map does not show. A side has him where the artefact lay when he took it, then where its bot saw or heard him, and
+  from there on the floor at his dot nearest to that. A floor its bot looks at without seeing him for as long as it takes to notice a
+  man is empty for 15 s.
+- **A bot that goes for him** (`plays/at_stay.rs`, for Prowl) ends its walk on a floor that sees his place, of any storey, where its
+  gun fights well. It comes there with its view on the place, watches for 6 s, and goes in with its view on the place, once for each
+  floor he may be on. Where it sees him from that floor it fights him from there.
+- **Seen about where the map shows him** he is noticed as soon as a man who moves, and the leaves' part of it is halved.
+- **A grenade** may go at his place by the roll every camper's place has (`reflex/grenade.rs`).
+- **How well the bots play** goes by the held time, not by kills: the best bot's over the best person's in the last five minutes
+  (`bots/signals.rs`). While a person has held it longer than every bot since the match began, they never get easier.
+
+A bot that holds it is come at in the same way.
+
+## Where the server's bots take it from
+
+A bot tests a take as the game does (`plays/grab.rs`): the view enters the artefact's sphere (0.3 m) within 2 m of the eye, and the walkers'
+level is not met before it. The game's ray for that has the filter 24h/2, the walkers' geometry alone (`ragdoll.md`, "The level's queries").
+Until revision 115 the bots asked the bullet mesh, which has more: on level 7 a person took an artefact on open ground that no bot was offered.
+
+- **Its view** goes to the middle, as far down as a view goes. Where no floor gives the middle it goes to the upper, right or left part: a
+  person on level 8 took it so from the edge of a platform with the artefact at its foot.
+- **A stand that failed** waits until the others had their turn; after a second round the play fails and is set aside.
+- **In a zone that is on all match** a bot fetches it at the price it pays for a battery there: a straight walk of 25 m at most in and out,
+  with no stay, for the press is the take. By that the five places of levels 1 (two), 4, 5 and 6 are open to its kits. Closed stay the three
+  with no straight walk to them (level 2's two and level 3's), as does School's ground where a person paid two thirds of his health.
+- **When it is worked out.** The stands at the places are made while the map loads, before the bots enter. The price of a walk through a zone
+  is each kit's own, four walks a poll: where the first place lies in a zone some bots set out up to a second late.
+
+A test holds the list of the places no bot goes to (`tests/artefact_stands.rs`, on the real maps).
+
 ## Open picks for the owner
 
 - The number of batteries by players (1-8 / 9-16 / 17+).
 - A total of 2:00 held, or 2:00 in one hold.
 - A marker in the world over a lying battery for everyone, or the map alone.
-- Its share of the free-for-all cards (20, my numbers on his "more or less the same %").
+- Its share of the free-for-all cards (20, my numbers on his "more or less the same %"): answered
+  2026-12-26, 35 %.
 
 ## The exe
 
@@ -651,7 +689,7 @@ or played:
     and the site show each player's real score for these matches, and keep no held time.
 - **Where it is played** (since 2026-12-02, "FFA: Catch the Battery"; until then a mode of its own
   with cards of its own in every pool): an open room's free-for-all card draws it as it draws a
-  twist, by `twist::SHARES` (`Pick::CatchTheBattery`, 20), the lobby's FFA-only room's cards too.
+  twist, by `twist::SHARES` (`Pick::CatchTheBattery`), the lobby's FFA-only room's cards too.
   - What a card plays is `twist::Played`, as before: a card that draws it is
     `Played::catch_the_battery(map)`, the plain play of this mode's map of the card's level and
     weather (`twist::catch_the_battery_map`: `maps::find` in the game data, mode 19), `None` where
@@ -660,7 +698,7 @@ or played:
     map's alone (`Played::twisted`).
   - No two free-for-all cards of a vote the same: what a card plays is a `twist::Version` (plain, a
     twist of any variation or band, Catch the Battery), each once a vote (`twist::deal`).
-  - `srp_twists_only`: `true` (Military Warehouses) allows it with the twists, a twist's name
+  - `srp_twists_only`: `true` (Military Warehouses, retired since 2026-12-26) allows it with the twists, a twist's name
     (Station's `"racket"`) does not (`OpenPlay::allows`). No name selects it alone.
   - The pool the movie is sent (`S1;M`) lists the Catch the Battery map of each of its free-for-alls
     as an entry only shown (`offered` 0: the lobby's `shown_entries`), so a card, a room's banner

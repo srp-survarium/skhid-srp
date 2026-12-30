@@ -556,13 +556,32 @@ try {
   assert.ok((await evaluate("location.search")).includes('slot=mask'), 'the slot kept in the address');
   assert.ok(await evaluate("[...document.querySelectorAll('.gear')].filter(e=>!e.hidden).every(e=>e.dataset.slot==='mask')"));
   await evaluate("document.querySelector('.slot-filter [data-slot=\"\"]').click();{const g=document.getElementById('gear-group');g.value='set';g.dispatchEvent(new Event('change'))}");
-  assert.ok(await evaluate("document.querySelectorAll('#gear-list h2.gear-group').length") > 10, 'grouped by set');
+  assert.equal(await evaluate("document.querySelectorAll('#gear-list h2.gear-group').length"),
+    await evaluate("new Set([...document.querySelectorAll('.gear')].map(e=>e.dataset.set)).size"), 'one group per actual set plus unassigned items');
   await evaluate("{const q=document.getElementById('gear-search');q.value=document.querySelector('.gear .weapon-title strong').textContent.slice(0,6);q.dispatchEvent(new Event('input'))}");
   assert.ok(await evaluate("[...document.querySelectorAll('.gear')].filter(e=>!e.hidden).length") >= 1, 'search finds');
   await evaluate("{const q=document.getElementById('gear-search');q.value='';q.dispatchEvent(new Event('input'));const g=document.getElementById('gear-group');g.value='';g.dispatchEvent(new Event('change'))}");
   await evaluate("{const card=[...document.querySelectorAll('.gear')].find(e=>e.dataset.slot==='body');card.open=true;card.scrollIntoView()}");
   assert.equal(await evaluate("!![...document.querySelectorAll('.gear')].find(e=>e.open).querySelector('table.protection')"), true, 'a card shows its protection');
   await screenshot('equipment-card');
+  // The sets view, a piece outside the current slot filter and its link back to the same set.
+  await navigate('/wiki/equipment?lang=en&slot=boots#armour-sets');
+  assert.equal(await evaluate("document.querySelector('.gear-views [aria-current]').hash"), '#armour-sets');
+  assert.equal(await evaluate("document.querySelector('#gear-items').hidden"), true);
+  assert.ok(await evaluate(`[...document.querySelectorAll('.armour-set')].every((set, i, all) =>
+    set.dataset.level >= 1 && set.dataset.level <= 3 && (!i || all[i-1].dataset.level <= set.dataset.level) &&
+    set.querySelector('.set-title img') && [...set.querySelectorAll('.set-pieces a')].every(link =>
+      link.querySelector('img')?.src === document.querySelector(link.hash + ' summary img')?.src))`));
+  assert.ok(await drawn('.armour-set .set-title img'), 'the set picture loads');
+  await screenshot('equipment-sets');
+  const member = await evaluate("document.querySelector('.set-pieces a').hash");
+  await evaluate("document.querySelector('.set-pieces a').click()");
+  assert.ok(await evaluate(`document.querySelector('${member}').open && !document.querySelector('${member}').hidden`), 'the linked card opens');
+  const setId = await evaluate(`document.querySelector('${member} .gear-membership a').hash`);
+  assert.equal(setId, await evaluate("'#' + document.querySelector('.armour-set').id"));
+  await evaluate(`document.querySelector('${member} .gear-membership a').click()`);
+  assert.equal(await evaluate("location.hash"), setId);
+  assert.ok(await evaluate("!document.querySelector('#armour-sets').hidden && document.querySelector('.lang a').hash === location.hash"));
   await navigate('/wiki/equipment?lang=en&faction=1');
   assert.equal(await evaluate("document.getElementById('gear-faction').value"), '1', 'the address picks the faction');
   assert.equal(await evaluate("[...document.querySelectorAll('.gear')].filter(e=>!e.hidden).every(e=>e.dataset.faction==='1')"), true, 'only that faction');
@@ -571,6 +590,9 @@ try {
   await send('browsingContext.setViewport', {context, viewport: {width:390,height:844}, devicePixelRatio:1});
   assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'equipment fits mobile');
   await screenshot('equipment-mobile-uk');
+  await evaluate("document.querySelector('.gear-views [href=\"#armour-sets\"]').click()");
+  assert.ok(await evaluate("!document.querySelector('#armour-sets').hidden && document.documentElement.scrollWidth <= innerWidth"), 'sets fit mobile');
+  await screenshot('equipment-sets-mobile-uk');
   // The skills in every language's longest words (Russian, German, Finnish): each tier's
   // label and each name inside its track, one disc line a tier row, the planner counting a click.
   for (const width of [1280, 640]) {

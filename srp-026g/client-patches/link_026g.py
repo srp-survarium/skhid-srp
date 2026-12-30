@@ -50,7 +50,7 @@ than `cc`, `ld` and `nasm`; `nix develop ./srp-026g` has them.
 
 The arena is built from source by every build (the self-test's, the
 release's); a release records its SHA-256 and stops when the arena of the
-exe it ships is not the one its self-test ran on (release/release.sh).
+exe it ships is not the one its self-test ran on (release/build-game).
 
 A local build takes what rustc made of a crate before from
 ~/.cache/skhid-arena when nothing it was made from changed ("the cache of

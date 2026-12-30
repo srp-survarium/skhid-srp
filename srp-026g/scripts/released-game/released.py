@@ -2,7 +2,7 @@
 the calculator): the stock resources.db with exactly the patches of
 release/patches.tsv mounted over it, in their order, each checked by its size
 and sha256; and the record of what a build read (built-from.tsv), which
-release/release.sh and a web-server test compare with what players have.
+release/build-server and a web-server test compare with what players have.
 A players' list over a base (release/lib.sh players_list) also names what the base leaves out
 of those patches (`leave-out <rule>` rows): those files are not the players', extract drops them,
 and the record names the rules (a base that leaves more out is other game data of the same patches).

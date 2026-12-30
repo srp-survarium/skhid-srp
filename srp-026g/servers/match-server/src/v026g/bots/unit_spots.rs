@@ -388,7 +388,7 @@ fn cover(tactics: &Tactics, at: Vec3) -> u8 {
 }
 
 /// How [`check_built`]'s refusal of a map whose built files are not there begins.
-const NOT_PREBUILT: &str = "not prebuilt: ";
+pub(crate) const NOT_PREBUILT: &str = "not prebuilt: ";
 
 /// The build check of a built map ([`UnitSpots::check`]) with the units of one of its Research configs: the map read back
 /// from `maps` (waiting for its load), its spots made at once. The units' line, or why the map is no map for the bots

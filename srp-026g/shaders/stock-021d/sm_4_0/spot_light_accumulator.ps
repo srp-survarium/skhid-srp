@@ -1,0 +1,63 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 17.12.2010
+//	Author		: Dmitriy Iassenev
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+/*	$DEFINES$:
+		GLOBAL_SHADOWMAP_QUALITY,
+		CONFIG_SHADOWED_LIGHT,
+*/
+
+#include "common_functions.h"
+#include "light_ps_helper.h"
+#include "spot_light.h"
+#include "shadow_quality.h"
+
+uniform float3					s_eye_ray_corner;
+
+SamplerComparisonState			s_shmap_local;
+
+float sample_local_shadow_map	( float2 shadow_tc, float depth )
+{
+	float result			= 0.0f;
+	[unroll]
+	for ( int i = 0; i < LOCAL_SHADOW_KERNEL_SIZE; i++ )
+		result				+= shadowmap_texture.SampleCmpLevelZero( s_shmap_local, shadow_tc + LOCAL_SHADOW_KERNEL[i]/shadow_map_size, depth ).r;
+	return					result/LOCAL_SHADOW_KERNEL_SIZE;
+}
+
+float local_light_shadow_factor	( float3 view_space_position )
+{
+	float4 world_position	= float4( mul( m_V2W, float4( view_space_position, 1.0f ) ), 1.0f );
+	float4 projection		= mul( view_to_light_matrix, world_position );
+	projection.xyz			/= projection.w;
+	float depth				= projection.z;
+	float result			= 1.0f;
+	if ( depth >= 0.0f && depth <= 1.0f ) {
+		float2 tc			= projection.xy*float2( 0.5f, -0.5f ) + 0.5f;
+		result				= saturate( sample_local_shadow_map( tc, depth ) + shadow_transparency );
+	}
+	return					result;
+}
+
+light_factors spot_light		( light_surface surface, float2 tc )
+{
+	light_factors result	= spot_light_impl( surface.position, surface.normal, light_position, light_direction, light_range, surface.fresnel, surface.roughness );
+
+	float3 to_light			= light_position - surface.position;
+
+#if CONFIG_SHADOWED_LIGHT
+	// the spot's receiver moves half the point light's way off its surface
+	float shadow			= local_light_shadow_factor( surface.position + surface.normal*12.0f/shadow_map_size );
+	result.diffuse			= result.diffuse*( result.diffuse >= 0.0f ? shadow : 1.0f );
+	result.specular			= result.specular*shadow;
+#endif // #if CONFIG_SHADOWED_LIGHT
+
+	return					result;
+}
+
+light_accumulator main			( pixel_shader_input input ) : SV_TARGET
+{
+	float2 tc				= input.texture_coordinates.xy/input.texture_coordinates.w;
+	return					get_light_accumulator( light_color, spot_light( get_light_surface( tc, s_eye_ray_corner ), tc ) );
+}

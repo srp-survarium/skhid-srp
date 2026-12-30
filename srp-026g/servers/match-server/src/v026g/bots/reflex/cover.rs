@@ -262,6 +262,10 @@ impl Reflex {
             };
             return Sought::Began;
         }
+        // One with free hands keeps its way before the enemy it fights too, for it shoots back.
+        if sit.view.objective().keeps_way(me) && !me.carried.hands_full() {
+            return Sought::Declined;
+        }
         // The enemy it fights: hit, the threat that shot it (not the
         // target it sees); else the target, else the last one seen.
         let threat = self
@@ -546,10 +550,10 @@ impl Reflex {
         let Some(wish) = self.heal.heal_wish.take() else {
             return;
         };
-        if me.carrying.is_some() || self.grenades.throw.is_some() || self.smoke.smoke_throw.is_some() {
+        if me.carried.hands_full() || self.grenades.throw.is_some() || self.smoke.smoke_throw.is_some() {
             log::trace!(
                 "reflex: heal_press held off (carrying={}, throw={}, smoke_throw={})",
-                me.carrying.is_some(),
+                me.carried.hands_full(),
                 self.grenades.throw.is_some(),
                 self.smoke.smoke_throw.is_some()
             );
@@ -566,7 +570,7 @@ impl Reflex {
     /// wish's `enemy_m`, not a carrier, not while it already hides, and
     /// gone if the think came too late to use the delay.
     pub(super) fn heal_cover(&mut self, wish: HealWish, pressed_at: u32, look: ThinkView<'_, '_>, c: &CombatTuning, rng: &mut Rng) {
-        let ThinkView { me, memory, now, .. } = look;
+        let ThinkView { me, sit, memory, now } = look;
         let enemy_m = memory
             .tracks()
             .iter()
@@ -580,7 +584,7 @@ impl Reflex {
         };
         let refused = if now > pressed_at + HEAL_WALK_LATE_MS {
             Some(HealWhy::Late)
-        } else if me.carrying.is_some() {
+        } else if me.carried.hands_full() || sit.view.objective().keeps_way(me) {
             Some(HealWhy::Carrier)
         } else if self.grenades.throw.is_some() {
             Some(HealWhy::Throwing)

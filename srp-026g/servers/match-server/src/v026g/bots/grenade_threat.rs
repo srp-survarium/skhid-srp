@@ -863,6 +863,7 @@ impl super::features::Feature for Avoid {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::side::Side;
 
     /// The surroundings of a test: whether a line is clear, and the floor to step to.
@@ -898,7 +899,7 @@ mod tests {
             kills: 0,
             deaths: 0,
             streak: 0,
-            carrying: None,
+            carried: Carried::Nothing,
             seen_at: 0,
             late_ms: 0,
             known_at: 0,

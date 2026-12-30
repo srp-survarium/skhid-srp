@@ -153,12 +153,27 @@ pub(super) fn spot_line(cx: &Ctx, play: &str, what: &str, k: usize, n: usize, at
 /// The walk to a look spot or a known place: quiet within `near_m` (the enemy may be round the next corner), a run farther;
 /// the enemy's spawn area open.
 pub(super) fn walk_to(cx: &Ctx, at: Vec3, near_m: f32) -> Step {
+    Step::Continue(walk(cx, at, near_m).into_base())
+}
+
+/// [`walk_to`] for a play that goes at one man: through the enemy's spawn area only if [`through_spawns`].
+pub(super) fn walk_at(cx: &Ctx, at: Vec3, near_m: f32) -> Step {
+    let walk = walk(cx, at, near_m);
+    Step::Continue(if through_spawns(cx) { walk.into_base() } else { walk })
+}
+
+/// Whether a walk at a man may lead through the enemy's spawn area: a player alone has no side's area to keep out of, a team's bot has.
+pub(super) fn through_spawns(cx: &Ctx) -> bool {
+    cx.me.side.team().is_none()
+}
+
+fn walk(cx: &Ctx, at: Vec3, near_m: f32) -> Intent {
     let pace = if cx.me.feet.distance_xz(at) < near_m {
         Pace::Walk
     } else {
         Pace::Run
     };
-    Step::Continue(Intent::to(at, pace).within(SPOT_REACH_M).into_base())
+    Intent::to(at, pace).within(SPOT_REACH_M)
 }
 
 /// What a hunt does about a known enemy ([`go_after`]).

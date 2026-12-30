@@ -1,0 +1,23 @@
+{
+ "_about": "Missing textures 2: three more material references to textures no archive has, two metal columns and the v0.11 vehicles (docs/notes/missing-textures.md). What release/next had added to missing-textures-1.json, which players have as it was.",
+ "set_string": [
+  {
+   "file": "material_instances/ported/v011e/tiled/metal/metal_column_05.material",
+   "path": "material/g_stage/effect/texture_fresnel/value",
+   "from": "tiled/metal/metal_column_05_fmap",
+   "to": "tiled/metal/metal_column_05_spec"
+  },
+  {
+   "file": "material_instances/ported/v021d/tiled/metal/metal_column_05.material",
+   "path": "material/g_stage/effect/texture_fresnel/value",
+   "from": "tiled/metal/metal_column_05_fmap",
+   "to": "ported/v021d/tiled/metal/metal_column_05_spec"
+  },
+  {
+   "file": "material_instances/ported/v011e/vehicle/common.material",
+   "path": "material/g_stage/effect/texture_roughness/value",
+   "from": "vehicle/common/vehicles_spec",
+   "to": "ported/v011e/srp/null"
+  }
+ ]
+}

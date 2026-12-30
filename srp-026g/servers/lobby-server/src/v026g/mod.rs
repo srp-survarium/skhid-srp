@@ -63,7 +63,8 @@
 //! - `SRP_BALANCE_BATTERY_LEAD` (default 0.55), `SRP_BALANCE_TICKET_LEAD`
 //!   (0.2): in a match being played, what a battery and a ticket of lead
 //!   count for, in players (a late joiner goes to the side that counts for
-//!   less: `rooms`);
+//!   less: `rooms`); an Artifact Hunt's point counts for a battery's part by
+//!   its goal (two batteries' at a goal of 5);
 //! - `SRP_MIN_PATCH_REVISION` (default none; not a number from 0 to 255,
 //!   or one under the newest patch of the game data, stops srp
 //!   (`check_min_patch_revision`)): a game older than that patch revision
@@ -135,6 +136,7 @@ use std::time::{Duration, Instant};
 
 use session::v026g::GameAccounts;
 use session::v026g::balance::Weights;
+use session::v026g::game_night::{self, GameNight};
 use session::v026g::range_desk::RangeDesk;
 use session::v026g::replays::Replays;
 use session::v026g::rewards::Results;
@@ -468,6 +470,8 @@ pub struct Inbox {
     stop: AtomicBool,
     /// The operator's text every client shows (`A5`), until it is cleared.
     admin_text: Mutex<Option<(String, String)>>,
+    /// The players' next game night, as the page was last told.
+    game_night: Mutex<game_night::Told>,
 }
 
 impl Inbox {
@@ -537,6 +541,17 @@ impl Inbox {
     /// The operator's text that stands, if any.
     pub fn admin_text(&self) -> Option<(String, String)> {
         self.admin_text.locked().clone()
+    }
+
+    /// The players' next game night, or that none is planned (the Discord
+    /// bot's word to the page, `docs/notes/game-night.md`): a game that
+    /// starts while it stands is told it in the general chat.
+    pub fn tell_game_night(&self, night: Option<GameNight>, now: Instant) {
+        self.game_night.locked().tell(night, now);
+    }
+
+    pub(crate) fn game_night(&self, now: Instant) -> Option<GameNight> {
+        self.game_night.locked().standing(now)
     }
 
     /// Ends [`Lobby::run`] on its next pass.
@@ -634,6 +649,7 @@ impl Lobby {
             self.settings.clone(),
             Instant::now(),
         );
+        core.log_room_maps();
         core.packet_log = PacketLog::from_env();
         core.replays = self.replays.as_deref();
         core.range_desk = self.range_desk.as_deref();

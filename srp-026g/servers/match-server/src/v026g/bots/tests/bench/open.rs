@@ -4,6 +4,7 @@ use super::*;
 use super::game::{head_start, stand_in_game};
 use super::seat::Seats;
 use survarium::v026g::lobby::rooms::RoomSize;
+use survarium::v026g::maps::RuleMode;
 
 impl<'a> MatchBench<'a> {
     pub(super) fn open(run: &'a Run, map: &'a MapBench, size: RoomSize) -> Self {
@@ -54,10 +55,13 @@ impl<'a> MatchBench<'a> {
         let smoke_habit = human.as_ref().and_then(|h| standin_smoke::SmokeHabit::start(h.place, seed, level, mode.number(), usize::from(size.number())));
         let trap_habit = human.as_ref().and_then(|h| standin_trap_habit::TrapHabit::start(h.place, seed, level, mode.number(), usize::from(size.number())));
         bots.bench_human = human.as_ref().map(|h| h.place);
-        // [design 5.6] `SRP_BENCH_HUMAN_PLAY=capture`: the stand-in human goes for units.
-        if HumanPlay::from_env() == HumanPlay::Capture {
-            assert!(bots.bench_human.is_some(), "SRP_BENCH_HUMAN_PLAY=capture needs SRP_BENCH_HUMAN=<place>");
-            bots.bench_human_takes = super::super::plays::PlayKind::Capture;
+        // [design 5.6] `SRP_BENCH_HUMAN_PLAY`: the stand-in human goes for units, or for the artefact.
+        let play = HumanPlay::from_env();
+        assert!(play == HumanPlay::Bot || bots.bench_human.is_some(), "SRP_BENCH_HUMAN_PLAY needs SRP_BENCH_HUMAN=<place>");
+        match play {
+            HumanPlay::Bot | HumanPlay::Hunter => {}
+            HumanPlay::Capture => bots.bench_human_takes = super::super::plays::PlayKind::Capture,
+            HumanPlay::Carrier => bots.bench_human_takes = super::super::plays::PlayKind::Grab,
         }
         bots.bench_human_dial = bench_settings().var("SRP_BENCH_HUMAN_DIAL").as_deref() == Ok("on");
         bots.bench_enemy_lanes = EnemyLanes::from_env();
@@ -175,12 +179,20 @@ fn set_camper(run: &Run, map: &MapBench, size: RoomSize, bots: &mut Bots, game: 
     if bench_settings().flag("SRP_BENCH_CAMPER_FLANK_ONLY") {
         game.flank_only = camper_place;
     }
-    // [A290] `SRP_BENCH_HUMAN_PLAY=hunter`: the stand-in human hunts sights-up by his own fixed tuning, on the camper's hooks
+    // [A290] `SRP_BENCH_HUMAN_PLAY=hunter` and `=carrier`: the stand-in human plays by his own fixed tuning, on the camper's hooks
     // (`standin_hunter.rs`); he is no camper to the tallies.
-    if HumanPlay::from_env() == HumanPlay::Hunter {
-        let place = bots.bench_human.expect("SRP_BENCH_HUMAN_PLAY=hunter needs SRP_BENCH_HUMAN=<place>");
-        assert!(camper_place.is_none(), "SRP_BENCH_HUMAN_PLAY=hunter rides on the camper's hooks: not with SRP_BENCH_CAMPER");
-        bots.bench_camper = Some(BenchCamper::hunter(place, seed, Arc::new(hunter_tuning())));
+    let on_his_hooks = match HumanPlay::from_env() {
+        HumanPlay::Hunter => Some((CamperState::Hunting(Box::default()), hunter_tuning())),
+        HumanPlay::Carrier => {
+            assert!(mode == RuleMode::ArtefactHunt, "SRP_BENCH_HUMAN_PLAY=carrier carries Artifact Hunt's artefact: mode {mode}");
+            Some((CamperState::Playing, human_tuning()))
+        }
+        HumanPlay::Bot | HumanPlay::Capture => None,
+    };
+    if let Some((state, tuning)) = on_his_hooks {
+        let place = bots.bench_human.expect("the stand-in human has a place");
+        assert!(camper_place.is_none(), "SRP_BENCH_HUMAN_PLAY=hunter and =carrier ride on the camper's hooks: not with SRP_BENCH_CAMPER");
+        bots.bench_camper = Some(BenchCamper::human(place, state, seed, Arc::new(tuning)));
     }
     // [shot origin] The stand-in human and the stand-in camper stand for clients: their shot lines start at the eye, with
     // none of the bots' position scatter (`standin_hitbox::ShotOrigin`).

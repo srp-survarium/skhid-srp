@@ -28,6 +28,7 @@ use mapdata::Vec3;
 
 use super::{Ctx, Go, Intent, Look, PlayKind, roam};
 use crate::v026g::bots::view::Place;
+use crate::v026g::bots::objective::ObjectiveMap;
 use crate::v026g::bots::path;
 use crate::v026g::bots::rng::Rng;
 use crate::v026g::bots::view::{PlaceView, still_eye};
@@ -69,7 +70,7 @@ fn keeps_apart(kind: PlayKind) -> bool {
         | PlayKind::Sneak | PlayKind::Flank | PlayKind::Retreat | PlayKind::CoverHuman | PlayKind::LateDenial
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Resupply
         | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl => false,
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring => false,
     }
 }
 
@@ -126,7 +127,7 @@ pub(crate) fn keep_apart(cx: &Ctx, apart: &mut Apart, kind: PlayKind, intent: In
         Go::Stay => cx.me.feet,
     };
     let exempt = !keeps_apart(kind)
-        || cx.me.carrying.is_some()
+        || cx.view.objective().walk_is_objective(cx.me)
         || cx.now.saturating_sub(cx.me.spawned) < SETTLE_MS
         || intent.objective
         || intent.straight
@@ -362,6 +363,17 @@ impl Ctx<'_> {
             .any(|c| c.at.distance_xz(at) < apart_m)
     }
 
+    /// Whether the mode lets the bot wait at `at` (`ObjectiveMap::may_wait_at`).
+    pub(super) fn may_wait_at(&self, at: Vec3) -> bool {
+        self.view.objective().may_wait_at(self.view, self.me.side, at)
+    }
+
+    /// Whether the bot may hold `at`, for the plays that take a post ([`PlayKind::takes_post`]): a floor its goal may be on, where the mode
+    /// lets it wait, and no teammate's.
+    pub(super) fn fine_post(&self, at: Vec3) -> bool {
+        self.tactics.fine_goal(at, self.now, self.bot.map_side) && self.may_wait_at(at) && !self.spot_taken(at, APART_M)
+    }
+
     /// Whether the bot can go to `at`: a way may be open there
     /// ([`Ctx::reachable`], not for the objective) and no search of its own
     /// proved none lately ([`Ctx::no_way_lately`]).
@@ -509,7 +521,7 @@ fn perch_first_of(cx: &Ctx, anchor: Vec3, rng: &mut Rng, fine: Vec<Vec3>) -> Vec
     perch_count_n(2, in_range.len());
     let mut candidates: Vec<(Vec3, f32)> = Vec::new();
     for p in in_range {
-        if !cx.tactics.fine_goal(p.at, cx.now, cx.bot.map_side) {
+        if !cx.tactics.fine_goal(p.at, cx.now, cx.bot.map_side) || !cx.may_wait_at(p.at) {
             perch_count(3);
             continue;
         }
@@ -780,8 +792,8 @@ pub(super) fn drive_goal(grid: &mapdata::WalkGrid, at: Vec3) -> Option<Vec3> {
 ///
 /// The proof is held at the point the drive searched; a goal the drive moves first (off a lip, onto the floor under it) is
 /// matched only when the play drew it where the drive takes it ([`drive_goal`]).
-pub(crate) fn goal_shut(intent: &Intent, me: &PlaceView, no_way_to: &[(Vec3, u32)], now: u32) -> bool {
-    me.carrying.is_none()
+pub(crate) fn goal_shut(intent: &Intent, me: &PlaceView, objective: ObjectiveMap, no_way_to: &[(Vec3, u32)], now: u32) -> bool {
+    !objective.walk_is_objective(me)
         && matches!(intent.go, Go::To { at, within_m }
         if me.feet.distance_xz(at) > within_m
             && no_way_near(no_way_to, at, now))
@@ -866,6 +878,7 @@ pub(super) fn apart_from_posts(cx: &Ctx, kind: PlayKind, centre: Vec3, fine: Vec
 mod tests {
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::tactics::{Access, Tactics};
     use crate::v026g::bots::drive::REPLAN_MOVED_M;
     use crate::v026g::bots::objective::{Mode, TeamMode};
@@ -902,11 +915,11 @@ mod tests {
             ..Intent::stay()
         };
         assert!(
-            !goal_shut(&goal(drawn), &me, &proved, now),
+            !goal_shut(&goal(drawn), &me, s.view.objective(), &proved, now),
             "the drawn point: never left"
         );
         assert!(
-            goal_shut(&goal(searched), &me, &proved, now),
+            goal_shut(&goal(searched), &me, s.view.objective(), &proved, now),
             "the searched point: left"
         );
         // No floor near it: no goal.
@@ -1026,6 +1039,22 @@ mod tests {
         assert!(s.cx(0).spot_taken(spot, APART_M));
         s.team.claim(3, Vec3::new(25.0 + APART_M + 0.1, 0.0, 30.0), now);
         assert!(!s.cx(0).spot_taken(spot, APART_M), "renewed elsewhere");
+    }
+
+    /// In Artifact Hunt no bot takes a post by the enemies' base, though the floor is open to it; it may by its own, and where the mode has no
+    /// bases it may there too.
+    #[test]
+    fn no_post_is_taken_by_the_enemies_base() {
+        let fine = |mode: TeamMode, at: Vec3| {
+            let mut s = Scenario::field(Mode::Teams(mode));
+            s.bot(0, 0, Vec3::new(30.0, 0.0, 30.0));
+            assert!(s.tactics.fine_goal(at, s.view.clock, s.side), "{at:?}");
+            s.cx(0).fine_post(at)
+        };
+        // The bases stand at x 16 and x 64.
+        let [by_theirs, off_it, by_ours] = [50.0, 42.0, 20.0].map(|x| Vec3::new(x, 0.0, 30.0));
+        assert_eq!([by_theirs, off_it, by_ours].map(|at| fine(TeamMode::ArtefactHunt, at)), [false, true, true]);
+        assert!(fine(TeamMode::TeamDeathmatch, by_theirs));
     }
 
     #[test]
@@ -1150,9 +1179,9 @@ mod tests {
         assert!(moves(&mut s, PlayKind::Crossfire));
         assert!(!moves(&mut s, PlayKind::Roam), "other plays");
         let carrier = s.view.places.iter().position(|p| p.place == 2).unwrap();
-        s.view.places[carrier].carrying = Some(0);
+        s.view.places[carrier].carried = Carried::Battery(0);
         assert!(!moves(&mut s, PlayKind::Crossfire), "a carrier");
-        s.view.places[carrier].carrying = None;
+        s.view.places[carrier].carried = Carried::Nothing;
         s.view.places[carrier].spawned = now;
         assert!(!moves(&mut s, PlayKind::Crossfire), "a new life");
     }

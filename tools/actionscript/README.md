@@ -32,7 +32,7 @@ python3 tools/actionscript/flash_tree.py original srp-026g/flash/<movie> <archiv
   of its own that shows it (`MOVIE`, base64; `WIDTH`, `HEIGHT`), which the movie decodes while it
   shows it (`Loader.loadBytes`, then `unloadAndStop`): the main menu's Weapon view, the lobby's
   loading screen (`survarium.Picture`). A picture of the name of one of the original's bitmaps
-  takes its place: the build leaves that bitmap and its binding out (the lobby's map pictures).
+  takes its place: the build leaves that bitmap, its binding and its export out (the lobby's map pictures).
 - A bitmap of the original that no class binds is bound to a class of the tree by a row of
   `bindings.tsv` beside `src/` (`class character`, tab-separated, `#` comments): the build adds the
   binding to the SymbolClass of `bitmaps/`; `<class>` is a `BitmapData` of the tree, made with
@@ -52,6 +52,14 @@ python3 tools/actionscript/flash_tree.py original srp-026g/flash/<movie> <archiv
   id. A cell outside the bitmap or not empty fails the build. The lobby's modifiers atlas
   (`LobbyMenu_ModifierIcons`, a modification's `ui_desc.icon`) has srp's armour roll icons so; the
   wiki's icons take them from the built movie.
+- **Sheets.** A small copy of another movie's icon sheet is `movie.json`'s `sheets`, `{"<class>":
+  {"movie": "<its path>", "bitmap": "<the sheet's class there>", "cell": [w, h], "gap": <under a cell>,
+  "to": [w, h]}}`: each cell scaled to `to`, in the same columns and rows, so the same row and column find
+  an item's icon. `<class>` is a `BitmapData` of the tree. The hud's kit panel has the lobby's weapons,
+  equipment and consumables so. `build` leaves it empty: the packs draw icons into the lobby's sheets, so
+  release/build and tools/test-patch draw it after them (`with_sheets`), of the lobby movie they made;
+  `sheets <movie dir> <movie.swf> <folder> <out.swf>` does by hand, `<folder>` holding the other movies at
+  their paths. It is decoded for the movie's life, as a bitmap of `bitmaps/`.
 - **Fonts.** A font the original embeds with fewer glyphs than its texts need is a row of
   `glyphs.tsv` beside `src/` (`font style from`, tab-separated, `#` comments; `glyphs.py`): every
   font of that name and style in the movie takes each glyph of `glyphs.TEXT` it lacks (what our
@@ -61,7 +69,7 @@ python3 tools/actionscript/flash_tree.py original srp-026g/flash/<movie> <archiv
   font the game embeds, so the same look; the glyphs, their advances, bounds and alignment zones
   are copied, sorted into the font's code table. Another tree's original is found by its sha256 in
   `--originals` (default `~/.cache/skhid-checks/originals`, where `tools/checks/movie.sh` keeps
-  them; `flash_tree.py donors <movie dir>` lists those it needs; release/build-content and
+  them; `flash_tree.py donors <movie dir>` lists those it needs; release/build and
   tools/test-patch take them from the archives). A donor that is another font (other metrics, or
   another advance for a glyph both have), lacks a glyph, or a font a static text names (its
   glyphs are indices) fail the build. Scaleform logs a letter a field's font lacks as missing at
@@ -81,14 +89,12 @@ python3 tools/actionscript/flash_tree.py original srp-026g/flash/<movie> <archiv
   repository>"}`, makes the build write each such table as the class `<Class>`, one
   `public static const <column>:Object` a column but the first, the cells (texts) by the first
   column's. The lobby reads `scripts/content-edit/modifications.tsv` so
-  (`survarium.data.ModificationValues`): the movie and the game read one file. build-content
-  keys the movie's cache by those tables too.
+  (`survarium.data.ModificationValues`): the movie and the game read one file.
 - **Made data.** A table the movie needs that the repository's own files give (the lobby's muzzle
   devices' and grips' slots and stats of `scripts/weapon-modules`, the golden copies and other forms
   of `scripts/content-edit/items.tsv`) is not kept in the tree either: `movie.json`'s `made`,
   `{"<package path>/<Class>": "<a script of the repository>"}`, runs `python3 -I <script> <Class>`
-  at every build, which prints the table as `tables/` has them. build-content keys the movie's cache
-  by what they print.
+  at every build, which prints the table as `tables/` has them.
 - **Derived data.** What the movie shows of the game data it ships with (the lobby's: what each item
   can roll, which only the server's rule over the built game data says; the weapons' second sights,
   which the modules table the packs ship says) is `movie.json`'s `derived`,
@@ -97,19 +103,15 @@ python3 tools/actionscript/flash_tree.py original srp-026g/flash/<movie> <archiv
   lists, each a constant even empty): `build --derived <folder>` writes each of
   `<folder>/<Class>.tsv` (those columns); without `--derived`, empty (a build for a check, or a
   harness's own folder).
-  release/build-content makes the folder after its packs and edit lists (`srp-lobby-tables`) and
-  puts the code built with it into the movie (`recoded`, what the packs drew kept); tools/test-patch
+  release/build makes the folder after its packs, edit lists and tables (`srp-lobby-tables`); tools/test-patch
   of the setup's game.
 - The build checks what the movie needs to load: every ABC block parses, and
   every class a SymbolClass tag binds is defined, once.
 - `original` cuts the original movie (the one whose graphics the build keeps)
   from the archive `movie.json` names.
-- `graphics <movie dir> <original.swf> <out.swf>` is the movie `build` makes without its code
-  (one DoABC tag marks its place), and `code <drawn.swf> <built.swf> <out.swf>` puts the code of
-  `build`'s movie into it: `code` of `graphics` and `build`'s movie is `build`'s movie, byte for
-  byte. A content pack draws into a movie's graphics (vostok-port's lobby icons), so
-  release/build-content composes the packs over `graphics` and puts the code in after: a code
-  edit leaves the packs' runs as the cache has them.
+- The lobby's sheets of the items' icons (`PACK_SHEETS`) are drawn by content packs (vostok-port), each into the
+  movie players have: `with_pack_sheets` puts those sheets into the movie `build` makes, so the icons of every
+  released pack are in it without the pack.
 - Whether a movie works is checked in the game: the build proves that it
   compiles and defines its classes, not what Scaleform does with them.
 

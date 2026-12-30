@@ -95,7 +95,7 @@ pub(super) fn run_on(
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         });
         for made in made {
             let r = made.input.rotation;
@@ -336,7 +336,7 @@ fn a_mate_who_sees_the_placer_keeps_off_its_trap_at_its_own_next_think() {
             bots.facts(facts);
         }
     }
-    let clock = Clock { clock: 5_000, time_left_s: 0.0, total_s: 0.0, playing: true };
+    let clock = Clock { clock: 5_000, time_left_s: 0.0, total_s: 0.0, match_runs: true };
     let world = bots.tactics.as_ref().map(|t| t.world.clone());
     let view = bots.tracker.view(&clock, &bots.match_wide_tuning().kin, world.as_deref());
     let team = 0u8;
@@ -348,7 +348,7 @@ fn a_mate_who_sees_the_placer_keeps_off_its_trap_at_its_own_next_think() {
         let me = view.place(place).unwrap().clone();
         let due = crate::v026g::bots::think::Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
         let state = bots.sides.of_mut(Side::of_byte(team));
-        crate::v026g::bots::traps::think(bots.bots[place].as_mut().unwrap(), &due, state, 0, notes);
+        crate::v026g::bots::traps::think(bots.bots[place].as_mut().unwrap(), &due, &bots.memo, state, 0, notes);
     };
     assert!(!bots.bots[mate].as_ref().unwrap().features.traps.field.discs().contains(&at));
     bots.bots[0].as_mut().unwrap().features.traps.placed = Some((at, 4_900));
@@ -368,7 +368,7 @@ pub(crate) fn an_own_trap_that_goes_off_under_a_mate_is_an_own_team_catch() {
         clock: 5_000,
         time_left_s: 0.0,
         total_s: 0.0,
-        playing: true,
+        match_runs: true,
     };
     let world = bots.tactics.as_ref().map(|t| t.world.clone());
     let view = bots.tracker.view(&clock, &bots.match_wide_tuning().kin, world.as_deref());

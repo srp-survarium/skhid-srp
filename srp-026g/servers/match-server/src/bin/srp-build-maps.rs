@@ -13,7 +13,7 @@
 //! for. No key reads the game data: the grids fly a fixed fastest bot (`bots::tuning::GRID_FASTEST_LEVEL`). The game
 //! data (`SRP_GAME_DATA`, read first as `srp` reads it at start, `survarium::v026g::game_data::init`; unset: the test
 //! archive's) gives only the check of its fastest bot against that level's band: outside it the start line says
-//! `WARNING: ... OUTSIDE the band`, and `release/release.sh` repeats it (`release/build-bot-maps` and `release/lib.sh`
+//! `WARNING: ... OUTSIDE the band`, and `release/build-server` repeats it (`release/build-bot-maps` and `release/lib.sh`
 //! pass the data the release ships). Both forms log to stderr at start the game data, that check and the walk cap the
 //! grids fly.
 //!
@@ -30,6 +30,9 @@
 //! A Research map (a project the game data has in mode 5) is then checked with its units (`bots::unit_spots::check_built`:
 //! the stands and watch spots a match's load makes): every unit needs a stand both sides' spawns reach, else the run fails
 //! naming the unit; each config's line is printed (`<project>\tunit spots (map <id>): ...`).
+//! An Artifact Hunt map (mode 13) is checked with its config in the same way (`bots::hunt_spots::check_built`: a stand at every place of the
+//! artefact for both sides and at each base for its own, and a way home without sprint), and its report is printed, a line a fact
+//! (`<project>\thunt spots (map <id>): ...`): read it before the map is offered.
 //!
 //! [shared map cache] With `SRP_MAP_CACHE` set (`docs/notes/bot_map_cache.md`; `on`: this PC's folder, then the shared
 //! folder on the 0.26g host over ssh), every grid and sight tree the maps need is fetched from the
@@ -56,7 +59,7 @@
 //!
 //! `--files` builds nothing: for each project it prints `<project> TAB <grid file> TAB <sight file> TAB <tactics file>`,
 //! the names the server's store reads the map from in its built folder (`Maps::built_file_names`, the same keys, the
-//! same tuning). `release/release.sh` refuses a release whose offered maps lack one of them (owner-14 report row 1: a map
+//! same tuning). `release/build-server` refuses a release whose offered maps lack one of them (owner-14 report row 1: a map
 //! with no built file is built in the first match on it, longer than the countdown, while its bots stand). With `SRP_GAME_DATA`
 //! set it also fails where a map played on one of the files has its containers, batteries or stations elsewhere than the file
 //! (`v026g::file_objectives`), naming each: its bots would carry the batteries to the wrong place.
@@ -147,7 +150,7 @@ fn read_game_data() -> Result<String, String> {
 }
 
 /// The start log's fastest bot part: the game data's fastest bot against the grids' fixed level, a WARNING outside its band
-/// (`bots::tuning::fastest_level_warning`; `release/release.sh` repeats it), and the walk cap the grids fly (in the keys).
+/// (`bots::tuning::fastest_level_warning`; `release/build-server` repeats it), and the walk cap the grids fly (in the keys).
 fn walk_cap_line(tuning: &Tuning) -> String {
     let level = survarium::v026g::bot_skills::fastest_bot_movement_level();
     let band = match_server::v026g::bots::tuning::fastest_level_warning(level).unwrap_or_else(|warning| warning);
@@ -454,6 +457,19 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
             let line = match_server::v026g::bots::unit_spots::check_built(&checks, project, units)
                 .map_err(|why| format!("{project} (map {}): its Research units: {why}", map.id))?;
             println!("{project}\tunit spots (map {}): {line}", map.id);
+        }
+    }
+    // Artifact Hunt's maps: the artefact can be taken at every place by both sides and brought home from there.
+    for project in &projects {
+        for map in survarium::v026g::maps::all().iter().filter(|map| map.project == project.as_str()) {
+            if map.artefact_hunt.is_none() {
+                continue;
+            }
+            let report = match_server::v026g::bots::hunt_spots::check_built(&checks, map)
+                .map_err(|why| format!("{project} (map {}): its Artifact Hunt: {why}", map.id))?;
+            for line in report {
+                println!("{project}\thunt spots (map {}): {line}", map.id);
+            }
         }
     }
     drop(checks);

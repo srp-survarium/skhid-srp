@@ -15,7 +15,7 @@ SRP26_LOGIN_PORT=2234
 SRP26_LOBBY_PORT=2235
 SRP26_MATCH_PORT=2236
 # Voice chat: always the match port + 1 (the games send there; srp binds it,
-# and release.sh's preflight stops on another value). Open it (UDP) in the
+# and release/publish's preflight stops on another value). Open it (UDP) in the
 # host's firewall too.
 SRP26_VOICE_PORT=2237
 # The web page, on 127.0.0.1 of the host (the 0.21d page has 8088).
@@ -28,6 +28,10 @@ SRP_ADMIN_PATH=
 # gateway (for example 172.19.0.1): list that address.
 SRP_ADMIN_IPS=127.0.0.1
 SRP_WEB_TRUST_PROXY=off
+
+# The players' next game night, told by the Discord bot (its
+# EVENTS_PUBLISH_TOKEN; the bot posts to /api/game-night): off unless set.
+SRP_GAME_NIGHT_TOKEN=
 
 # The web page's public name, for HTTPS (the caddy26 service, profile
 # `tls`, on a host whose port 443 is free). With it set SRP_WEB_TRUST_PROXY

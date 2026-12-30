@@ -7,7 +7,7 @@
 
 use crate::vostok::log::{Piece::*, line};
 use crate::vostok::memory_profile::environment;
-use crate::vostok::models_tree::{self, Answer, Compared, Mirrors, OctTree, TreeCallback, TreeCuboid, TreeObject,
+use crate::vostok::models_tree::{self, Answer, Compared, Mirrors, Movement, OctTree, TreeCallback, TreeCuboid, TreeObject,
                                  TreeResults, TreeTransform};
 use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, OrigTreeCuboidCallback, OrigTreeCuboidObjects,
                     OrigTreeDestroy, OrigTreeErase, OrigTreeInsert, OrigTreeMove, OrigTreeUnmoveAll, Thread,
@@ -16,7 +16,8 @@ use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, OrigTreeCuboidCallbac
 static MIRRORS: Lock<Mirrors> = Lock::new(Mirrors::new());
 
 /// The check (SKHID_CULLING_CHECK=1, read at a tree's birth): every objects
-/// query is the game's, the mirror's answer compared with it.
+/// query is the game's, the mirror's answer compared with it. The moved
+/// bits are checked against the objects before clearing them.
 static CHECK: GameCell<Check> = GameCell::new(Check::Off);
 
 #[derive(Clone, Copy)]
@@ -29,6 +30,7 @@ enum Check {
 #[derive(Clone, Copy, Default)]
 struct Tally {
     frames: u32,
+    movement: Movement,
     queries: u32,
     game: u32,
     mirror: u32,
@@ -43,13 +45,13 @@ const TALLIED: u32 = 2000;
 impl Tally {
     fn add(self, compared: Compared) -> Tally {
         Tally {
-            frames: self.frames,
             queries: self.queries + 1,
             game: self.game + compared.game,
             mirror: self.mirror + compared.mirror,
             only_game: self.only_game + compared.differ[0],
             only_mirror: self.only_mirror + compared.differ[1],
             margin: self.margin.max(compared.margin),
+            ..self
         }
     }
 
@@ -58,7 +60,8 @@ impl Tally {
                Dec(self.queries), Text(" queries, the game found "), Dec(self.game),
                Text(", the mirror "), Dec(self.mirror), Text(", only the game "), Dec(self.only_game),
                Text(", only the mirror "), Dec(self.only_mirror), Text(", largest margin of those (um) "),
-               Dec((self.margin * 1e6) as u32)]);
+               Dec((self.margin * 1e6) as u32), Text(", moved "), Dec(self.movement.moved),
+               Text(" of "), Dec(self.movement.checked), Text(", movement differences "), Dec(self.movement.differ)]);
     }
 }
 
@@ -141,8 +144,17 @@ pub fn on_cuboid_callback(orig: &OrigTreeCuboidCallback, tree: &mut OctTree<'_>,
 
 /// `models_tree.unmove_all`: at the frame's end.
 pub fn on_unmove_all(orig: &OrigTreeUnmoveAll, tree: &mut OctTree<'_>) {
-    if let Check::On(tally) = CHECK.get(tree.thread()) {
-        CHECK.set(tree.thread(), Check::On(Tally { frames: tally.frames + 1, ..tally }));
+    if let Check::On(mut tally) = CHECK.get(tree.thread()) {
+        let movement = MIRRORS.with(tree.thread(), |mirrors| mirrors.compare_movement(tree));
+        tally.frames += 1;
+        tally.movement.checked += movement.checked;
+        tally.movement.moved += movement.moved;
+        tally.movement.differ += movement.differ;
+        if movement.differ != 0 {
+            tally.say(movement.checked);
+            tally = Tally::default();
+        }
+        CHECK.set(tree.thread(), Check::On(tally));
     }
     if !MIRRORS.with(tree.thread(), |mirrors| mirrors.unmove(tree)) {
         orig.call(tree);

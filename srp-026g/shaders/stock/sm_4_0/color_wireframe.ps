@@ -1,0 +1,6 @@
+#include "common.h"
+
+float4 main( v2p_TL0uv vin) : SV_TARGET
+{
+	return vin.Color*float4( 1.f, 1.f, 1.f, 0.5f );
+}

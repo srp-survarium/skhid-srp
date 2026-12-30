@@ -29,7 +29,7 @@ The client is told the ports srp binds, so each game port must be the same
 number inside and outside the container. Change `SRP26_LOGIN_PORT`,
 `SRP26_LOBBY_PORT` and `SRP26_MATCH_PORT`; never map one number to another.
 Voice chat is always on the match port + 1 (the games send there; srp binds
-it): `SRP26_VOICE_PORT` must be `SRP26_MATCH_PORT` + 1. `release/release.sh`'s
+it): `SRP26_VOICE_PORT` must be `SRP26_MATCH_PORT` + 1. `release/publish`'s
 preflight stops when it is not.
 
 | | Default of the compose file | On a host of its own |
@@ -67,7 +67,7 @@ voice silent and nothing else: the games keep playing.
    at the URL it names. srp takes its game data from it, lists its patches
    at `/patches`, and does not start without it.
 5. `servers/web-server/networks/build countries countries.tsv` (the admin
-   pages' country table, which the image copies in; `release.sh` does it
+   pages' country table, which the image copies in; `release/build-server` does it
    itself), `docker compose config` (checks the file and the settings),
    then `docker compose build srp26`, then `docker compose up -d srp26`.
 6. For HTTPS on the web page, on a host whose port 443 is free: point a
@@ -96,6 +96,7 @@ Players start the game with `-server=<SRP_PUBLIC_HOST>:<login port>`
 | `SRP_GAME_DATA` | The server's game data (default `/srv/srp/download/server-game-data.db`: `./download/server-game-data.db` on the host) |
 | `SRP26_CPUS`, `SRP26_MEMORY` | The container's limits (1 CPU, 512 MB) |
 | `SRP_ADMIN_TOKEN`, `SRP_ADMIN_PATH`, `SRP_ADMIN_IPS`, `SRP_WEB_TRUST_PROXY`, `SRP_WEB_DOMAIN` | The admin page and the web page, as for 0.21d: the admin page is on only with a token and a path, for the listed addresses only |
+| `SRP_GAME_NIGHT_TOKEN` | What the Discord bot proves itself with when it tells the players' next game night (`POST /api/game-night`, `notes/game-night.md`); not set: that address does not exist |
 | `SRP_DOWNLOAD_FILE`, `SRP_DOWNLOAD_URL`, `SRP_DOWNLOAD_SHA256`, `SRP_GAME_URL`, `SRP_OTHER_SERVER_URL`, `SRP_TEST_SERVER` | The home page's download, where the original game is had, the link to another server of ours, and `on` for a test server: every page then says that it is one and names the other server as the players' |
 
 **Only the settings named under `environment:` in the compose file reach the
@@ -282,16 +283,15 @@ login or an admin token, with `Content-Type: application/json` and
   ends at the latest: the longest time left to the time limit of any match
   (the launcher page's "Time left"); a match still loading, before its
   countdown, counts its map's whole wait, countdown and match time (925 s);
-  0 when none runs. A match can end sooner. `release/release.sh` plans the
-  maintenance 30 seconds after it (rounded up to whole minutes).
+  0 when none runs. A match can end sooner.
 - `normal_matches`: of `matches`, the normal ones: neither against the
   server's bots (Player vs Bots, a PIN room made with bots) nor of a
   private room (a PIN) (`session::v026g::match_kind::MatchKind`, set where
   the lobby makes the match).
 - `last_normal_match_ends_in`: `last_match_ends_in` over the normal matches
-  alone. `release/release.sh --end-bot-and-private-matches` plans the
-  maintenance from it and waits for `normal_matches` 0; the other matches
-  end at its swap.
+  alone. `release/publish` plans the
+  maintenance 30 seconds after it (rounded up to whole minutes) and waits
+  for `normal_matches` 0; the other matches end at its swap.
 
 All nine fields are nonnegative integers; new ones are only added, at the
 end. Counts are read from live state;

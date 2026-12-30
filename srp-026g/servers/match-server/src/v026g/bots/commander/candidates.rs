@@ -11,6 +11,7 @@ impl CommanderPass<'_> {
         let mut asked: Vec<(Place, Vec<plays::Candidate>, Option<Assignment>)> = Vec::new();
         let mut asked_lines: Vec<(Place, Vec<super::super::nav_log::Line>)> = Vec::new();
         let mut asked_offers: Vec<(Place, Vec<(threat::Role, threat::Offer)>)> = Vec::new();
+        let mut asked_grabs: Vec<(Place, plays::grab::Answer)> = Vec::new();
         let mut blocks = Vec::new();
         // Bots with no fresh hold on a slot (`team::HOLD_FRESH_MS`): a way
         // to their goal or their play's target failed lately, or a carrier.
@@ -42,6 +43,7 @@ impl CommanderPass<'_> {
                 memo: self.memo,
                 lines: Default::default(),
                 offers: Default::default(),
+                grab: Default::default(),
             };
             let _take_scope = self.memo.bot_take_scope(bot.place, now);
             let mut candidates = Vec::new();
@@ -55,6 +57,7 @@ impl CommanderPass<'_> {
             asked_lines.push((bot.place, cx.lines.take()));
             // [A391] The job role offers the candidates made, for the bot's last offers (written back with the lines).
             asked_offers.push((bot.place, cx.offers.take()));
+            asked_grabs.extend(cx.grab.get().map(|answer| (bot.place, answer)));
             #[cfg(test)]
             if let Some(a) = bot.playing.assignment.as_ref()
                 && !candidates.iter().any(|c| c.kind == a.kind && c.target == a.target)
@@ -89,7 +92,7 @@ impl CommanderPass<'_> {
                 // are no route the shut-goal tests read).
                 commits.push((bot.place, team::Commit::ZoneWalk));
             } else if cx.view.objective().shaky_slot(me)
-                || goal_shut(&bot.playing.intent, me, bot.routing.no_ways.proven_no_ways(), now)
+                || goal_shut(&bot.playing.intent, me, cx.view.objective(), bot.routing.no_ways.proven_no_ways(), now)
                 || goal.into_iter().chain(target).any(|at| cx.no_way_lately(at))
             {
                 shaky.push(bot.place);
@@ -109,9 +112,10 @@ impl CommanderPass<'_> {
                 // Coordinated TDM strike: hold the active strike play (`Gather`/`Commit`) against all but Survival/Alarm.
                 commits.push((bot.place, team::Commit::Held));
             } else if let Some(a) = bot.playing.assignment.as_ref()
-                && bot.playing.running.as_ref().is_some_and(|r| r.finishing_take(a.target, &cx) || r.capturing(a.target, &cx))
+                && bot.playing.running.as_ref().is_some_and(|r| r.finishing(a.target, a.slot, &cx) || r.capturing(a.target, &cx))
             {
-                // [A394 (b)] A take within reach, unseen, before its first press: finished first. [Research] So is a
+                // [A394 (b)] A take within reach, unseen, before its first press: finished first; the artefact's by a bot its team
+                // sends too, seen or not. [Research] So is a
                 // capturer inside its unit with its team's ring running (design 5.2: kept against all but a heal, a
                 // retreat or a survival play).
                 commits.push((bot.place, team::Commit::Finish));
@@ -124,7 +128,7 @@ impl CommanderPass<'_> {
                 // [pincer] A pincer under way holds its play as a started play is held: against all but a named interrupter, while
                 // its play is still a candidate (`pincer`).
                 commits.push((bot.place, team::Commit::Held));
-            } else if bot.playing.assignment.as_ref().is_some_and(|a| team::held(a.kind, a.target, a.since, now)) {
+            } else if bot.playing.assignment.as_ref().is_some_and(|a| team::held(a, now)) {
                 // [fix-team 2] A started raid, job or Breach role, cover of a human (its first seconds) or Collect run: held.
                 commits.push((bot.place, team::Commit::Held));
             } else if bot.playing.running.as_ref().is_some_and(plays::Running::travelling) {
@@ -147,6 +151,9 @@ impl CommanderPass<'_> {
                     bot.dangers.offers.note(role, offer);
                 }
             }
+        }
+        for (place, answer) in asked_grabs {
+            self.features.holds.asked(place, answer);
         }
         self.asked = asked;
         self.blocks = blocks;

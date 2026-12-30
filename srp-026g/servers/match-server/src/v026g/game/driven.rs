@@ -50,7 +50,7 @@ use survarium::v026g::match_msgs::static_info::MatchProfile;
 use weapon_pickup::{Recipe, WeaponSlot};
 
 use super::*;
-use crate::v026g::bots::body::Fix;
+use crate::v026g::bots::body::{Carried, Fix};
 use crate::v026g::bots::guns::{first_kit, on_rung, picked_rung};
 use crate::v026g::bots::legs::LegDamage;
 use crate::v026g::bots::hazards::Marking;
@@ -66,7 +66,7 @@ use crate::v026g::bots::side::Side;
 use crate::v026g::bots::switch_log;
 use crate::v026g::bots::tactics::TacticsBase;
 use crate::v026g::bots::trace::Trace;
-use crate::v026g::bots::view::{BatteryState, Clock, WorldFacts};
+use crate::v026g::bots::view::{ArtefactOnMap, BatteryState, Clock, HuntArtefact, RoundShown, WorldFacts};
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
 use crate::v026g::range_targets::{self, RangeTargets, Shown};
@@ -98,13 +98,13 @@ pub(crate) fn world_period(bots: &Bots, every: Duration, playing: Duration) -> D
 /// proposal (GUESS: one countdown and a half; the clients' own wait for missing players is 5 minutes).
 pub(super) const MAP_HOLD_CAP: Duration = Duration::from_secs(60);
 
-/// The standing BOT room can start with one human. Even a slow map must finish loading
+/// A room's match whose bots make room for newcomers can start with one human. Even a slow map must finish loading
 /// before the bots spawn. Dedicated PvB retains its countdown and time limit.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MapWait {
     EnterNow,
     BeforeCountdown,
-    Standing,
+    UntilLoaded,
 }
 
 /// Whether the bots' entry waits for their map ([`MAP_HOLD_CAP`]): one state a match, one transition ([`MapHold::poll`]).
@@ -123,8 +123,7 @@ pub(super) enum MapHold {
 pub(super) enum HoldEnd {
     /// Their map is ready, or the map has none (the stage 0 script).
     Ready,
-    /// The countdown began with the players alone (they make the clients' number), or the match is a room's, whose start
-    /// the stand-ins make (`start.rs`): the bots' entry holds nothing back there.
+    /// The countdown began with the players alone (they make the clients' number).
     NotTheirs,
     /// [`MAP_HOLD_CAP`] passed.
     Cap,
@@ -202,6 +201,9 @@ pub(super) struct Walkers {
     /// Catch the Artifact: the rule's parameters of the map (`MapMode::catch_battery`), to show the bots the artefact as the HUD
     /// does ([`world_facts`]); none in other modes.
     catch: Option<&'static survarium::v026g::catch_battery::Params>,
+    /// Artifact Hunt: the rule's parameters of the map (`MapMode::artefact_hunt`), to show the bots its rounds and its artefact as the HUD
+    /// does ([`HuntWorld`]); none in other modes.
+    hunt: Option<&'static artefact_hunt_rule::Params>,
     /// Held once built, so the store may drop it while the match runs.
     world: Option<Arc<World>>,
     /// The bots' tactics being built on a thread of their own (0.4-0.8 s
@@ -391,6 +393,7 @@ impl Walkers {
             }),
             research: formed.played.map().research,
             catch: formed.played.map().catch_battery,
+            hunt: formed.played.map().artefact_hunt,
             world: None,
             tactics: None,
             absent: false,
@@ -416,6 +419,8 @@ impl Walkers {
             walkers.bots.set_plain_respawn_ms(rules.respawn_ms());
             // Research's units: their stands and watch spots are made with the map's load.
             walkers.bots.set_research_units(formed.played.map().research);
+            // The mode's artefact: the stands at its places are made with the map's load too.
+            walkers.bots.set_artefact_of(formed.played.map());
             // [Gap 8] The map's spawn protection.
             walkers.bots.set_spawn_protection(formed.played.map().spawn_protection);
             for (place, armour) in armours.into_iter().enumerate() {
@@ -702,14 +707,7 @@ pub(crate) fn zone_armour_of(
     profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
     kit: usize,
 ) -> crate::v026g::bots::zone_cost::ZoneArmour {
-    let ids = profile
-        .kits
-        .get(kit)
-        .into_iter()
-        .flat_map(|kit| kit.slots.iter().flatten())
-        .filter_map(|&(index, _)| profile.items.get(usize::from(index)).map(|item| item.dict_id));
-    let modifiers = profile.kits.get(kit).map_or(&[][..], |kit| &kit.modifiers[..]);
-    crate::v026g::bots::zone_cost::ZoneArmour::of_kit(ids, modifiers)
+    crate::v026g::bots::zone_cost::ZoneArmour::of_profile(profile, kit)
 }
 
 /// Per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`) of `profile`'s `kit`.
@@ -805,6 +803,31 @@ fn log_notes(id: u32, notes: Vec<Note>) {
     }
 }
 
+/// What a place carries by the world's word on it (`m_carried_item`).
+fn carried_by(world: &world_validation::PlaceWorld) -> Carried {
+    world.carried.as_ref().map(|battery| usize::from(battery.id())).into()
+}
+
+/// Artifact Hunt: what the HUD shows of one world's rule. The rule's state goes no further: when the artefact comes is on no screen.
+struct HuntWorld {
+    /// The rounds won, by team.
+    score: [u32; 2],
+    round: RoundShown<HuntArtefact>,
+}
+
+impl HuntWorld {
+    /// Of the world of `time`, whose rules are `rules`, on a map with `params`; none in another mode.
+    fn of(
+        rules: Option<&survarium::v026g::match_msgs::snapshot::Rules>,
+        params: Option<&'static artefact_hunt_rule::Params>,
+        time: u32,
+    ) -> Option<Self> {
+        let (state, params) = rules?.artefact_hunt.as_ref().zip(params)?;
+        let hud = state.rule(params)?.hud(params, artefact_hunt_rule::Time::from_ms(time));
+        Some(Self { score: hud.score.map(u32::from), round: RoundShown::of_hunt(&hud, params, time) })
+    }
+}
+
 /// A world's statistics and batteries for the bots, and by place who carries a battery (`checked`: the world's typed views).
 fn world_facts(
     time: u32,
@@ -813,6 +836,7 @@ fn world_facts(
     timed_batteries: Option<u32>,
     research: Option<&'static research_rule::Params>,
     catch: Option<&'static survarium::v026g::catch_battery::Params>,
+    hunt: Option<HuntWorld>,
 ) -> WorldFacts {
     use survarium::v026g::match_msgs::snapshot::event;
     let stats = decoded
@@ -849,6 +873,8 @@ fn world_facts(
             .or_else(|| rules.tdm.map(|tdm| tdm.tickets.map(u32::from)))
             // Research: the scores the HUD shows, whole points.
             .or_else(|| research.as_ref().map(|shown| shown.scores.map(u32::from)))
+            // Artifact Hunt: the rounds won.
+            .or_else(|| hunt.as_ref().map(|hunt| hunt.score))
     });
     let gather = rules.and_then(|rules| rules.gather.as_ref());
     let batteries = gather
@@ -916,18 +942,13 @@ fn world_facts(
             .zip(timed_batteries)
             .and_then(|(timed, total)| crate::v026g::bots::view::BatteryClock::of_rule(timed, total)),
         research,
+        hunt: hunt.map(|hunt| hunt.round),
         lone: rules.and_then(|rules| crate::v026g::bots::view::LoneShown::of(rules, catch)),
         // [Gap 2] Each place's carried battery (`m_carried_item`), where its state was read.
         holders: checked
             .places
             .iter()
-            .map(|place| match place.as_ref().filter(|world| world.motion.is_some()) {
-                None => crate::v026g::bots::view::Holding::Unread,
-                Some(world) => world
-                    .carried
-                    .as_ref()
-                    .map_or(crate::v026g::bots::view::Holding::Nothing, |c| crate::v026g::bots::view::Holding::Battery(c.id())),
-            })
+            .map(|place| place.as_ref().filter(|world| world.motion.is_some()).map(carried_by))
             .collect(),
         // [Gap 9] Each place's last kill's time.
         kill_times: decoded
@@ -1129,6 +1150,9 @@ impl Game {
                 .as_ref()
                 .map(|statistics| statistics.players.iter().map(|player| player.received_damage.iter().flatten().sum()).collect()),
         );
+        // Artifact Hunt: who has the artefact by this world's rule, as the maps show it: his body is slowed from this world on.
+        let hunt = HuntWorld::of(decoded.rules.as_ref(), walkers.hunt, snapshot.time);
+        let artefact_by = hunt.as_ref().and_then(|hunt| hunt.round.artefact()).and_then(ArtefactOnMap::carrier);
         // [Gap 3, A388 (e) gap 5] The player blocks, for the mixing trees: split at the first body seen reloading, else never.
         let mut blocks: Option<Vec<survarium::v026g::match_msgs::players::PlayerBlock>> = None;
         let ladder = self.formed.equipment.ladder();
@@ -1196,7 +1220,10 @@ impl Game {
                     };
                     portable.map(|portable| crate::v026g::bots::jump_arc::WorldJump::of(portable.selector()))
                 },
-                carrying: Some(world.carried.is_some()),
+                carried: Some(match carried_by(world) {
+                    Carried::Nothing if artefact_by == Some(place) => Carried::Artefact,
+                    carried => carried,
+                }),
             };
             let health = motion
                 .damage
@@ -1376,7 +1403,7 @@ impl Game {
                 snapshot.time
             );
         }
-        let notes = walkers.bots.facts(world_facts(snapshot.time, decoded, checked, walkers.timed_batteries, walkers.research, walkers.catch));
+        let notes = walkers.bots.facts(world_facts(snapshot.time, decoded, checked, walkers.timed_batteries, walkers.research, walkers.catch, hunt));
         log_notes(id, notes);
         walkers
             .bots
@@ -1509,7 +1536,7 @@ impl Game {
             clock,
             time_left_s: left_ms as f32 / 1000.0,
             total_s: total_ms as f32 / 1000.0,
-            playing: self.rule.state == rules::state::IN_PROCESS
+            match_runs: self.rule.state == rules::state::IN_PROCESS
                 && self.rule.start.is_some_and(|start| clock >= start),
         }
     }
@@ -1526,7 +1553,7 @@ impl Game {
     fn bots_may_enter(&mut self, now: Instant, clock: u32) -> bool {
         let id = self.id;
         let wait = if self.replaces_bots() {
-            MapWait::Standing
+            MapWait::UntilLoaded
         } else if self.rule.state == rules::state::WAITING_FOR_PLAYERS
             && self.formed.room_minimum.is_none()
         {
@@ -1553,8 +1580,8 @@ impl Game {
         let (hold, step) = walkers.hold.poll(now, ready, wait);
         walkers.hold = hold;
         match step {
-            Some(HoldStep::Began) if wait == MapWait::Standing => log::info!(
-                "Match {id:#x}: BOT room bots wait for their map {} before entering", walkers.project
+            Some(HoldStep::Began) if wait == MapWait::UntilLoaded => log::info!(
+                "Match {id:#x}: the room's bots wait for their map {} before entering", walkers.project
             ),
             Some(HoldStep::Began) => log::info!(
                 "Match {id:#x}: the server's bots wait for their map {} before they enter (the countdown waits with them, {} s at most)",
@@ -1914,11 +1941,9 @@ mod tests {
         assert!(Walkers::new(&bad, &settings).is_none(), "team 9 is no side of a match of two teams");
     }
 
-    /// The world's who-killed-whom table reaches the bots as the games wrote it; a world without one says so.
-    #[test]
-    fn the_worlds_table_of_kills_reaches_the_bots() {
-        use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, Sections, Statistics};
-        let sections = Sections {
+    /// The sections of a world nobody is in.
+    fn no_sections() -> survarium::v026g::match_msgs::snapshot::Sections<'static> {
+        survarium::v026g::match_msgs::snapshot::Sections {
             active_clients_mask: 0,
             players: &[],
             bullets: &[],
@@ -1927,15 +1952,67 @@ mod tests {
             physics: &[],
             rules: &[],
             effects: &[],
+        }
+    }
+
+    /// A world of Artifact Hunt gives the bots what its rule's own HUD shows at its time, and the rounds won as the points; the same
+    /// world on a map without the mode's numbers gives neither.
+    #[test]
+    fn a_worlds_hunt_reaches_the_bots_as_its_hud() {
+        use crate::v026g::bots::view::HuntShown;
+        use artefact_hunt_rule::{Event, Place, Position, Rule, Team, Time};
+        use survarium::v026g::match_msgs::snapshot::{ArtefactHunt, Rules, Timelimit};
+        let params = HuntShown::rule_for_test();
+        let (start, by) = (Time::from_ms(5_000), Place::new(0).expect("a place"));
+        let mut rule = Rule::new(1);
+        let mut step = |event| rule = rule.step(params, event).0;
+        step(Event::Entered { place: by, team: Team::Zero, now: Time::from_ms(0) });
+        step(Event::Start { now: start });
+        // The wait is 70 s at the longest.
+        let now = Time::from_ms(76_000);
+        step(Event::Tick { now });
+        step(Event::Take { place: by, now });
+        step(Event::Deliver { place: by, now, ground: Position::from_metres([0.0; 3]).expect("on the map") });
+        assert_eq!(rule.score(), [1, 0]);
+        let rules = Rules {
+            timelimit: Timelimit { start: Some(5_000), current: 76_000, players_mask: 1, state: 2 },
+            respawn: None,
+            gather: None,
+            tdm: None,
+            research: None,
+            free_for_all: None,
+            freeze_tag: None,
+            artefact_hunt: Some(ArtefactHunt::of(&rule)),
+            catch_the_battery: None,
+            arms_race: None,
+            kills_deaths: Vec::new(),
+            team_respawn: [true, true],
         };
-        let checked = world_validation::Checked { places: Vec::new(), fire_pools: Vec::new() };
+        let checked = world_validation::Checked::default();
+        let facts = |hunt| {
+            let decoded = Decoded { sections: no_sections(), statistics: None, rules: Some(rules.clone()) };
+            world_facts(76_500, &decoded, &checked, None, None, None, HuntWorld::of(decoded.rules.as_ref(), hunt, 76_500))
+        };
+        let shown = RoundShown::of_hunt(&rule.hud(params, Time::from_ms(76_500)), params, 76_500);
+        assert!(matches!(shown, RoundShown::Restart(_)), "{shown:?}");
+        let (with, without) = (facts(Some(params)), facts(None));
+        assert_eq!((with.hunt, with.points), (Some(shown), Some([1, 0])));
+        assert_eq!((without.hunt, without.points), (None, None));
+    }
+
+    /// The world's who-killed-whom table reaches the bots as the games wrote it; a world without one says so.
+    #[test]
+    fn the_worlds_table_of_kills_reaches_the_bots() {
+        use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, Statistics};
+        let sections = no_sections();
+        let checked = world_validation::Checked::default();
         let place = |place| srp_validate::Place::new(place).expect("a place of the match");
         let mut table = srp_validate::world::death_block::Table::NONE;
         table.count(place(1), srp_validate::world::Death { killer: Some(place(0)), ..Default::default() });
         for deaths in [Some(table.places()[..3].to_vec()), None] {
             let players = vec![PlayerStatistics::default(); 3];
             let statistics = Some(Statistics { players, deaths: deaths.clone(), ..Statistics::default() });
-            let facts = world_facts(1_000, &Decoded { sections, statistics, rules: None }, &checked, None, None, None);
+            let facts = world_facts(1_000, &Decoded { sections, statistics, rules: None }, &checked, None, None, None, None);
             assert_eq!((facts.kills, facts.stats.len()), (deaths, 3));
         }
     }
@@ -2137,9 +2214,9 @@ mod tests {
             held.poll(at(MAP_HOLD_CAP.as_secs()), false, MapWait::BeforeCountdown),
             ended(MAP_HOLD_CAP.as_secs(), HoldEnd::Cap)
         );
-        assert_eq!(held.poll(at(100), false, MapWait::Standing), (held, None));
+        assert_eq!(held.poll(at(100), false, MapWait::UntilLoaded), (held, None));
         assert_eq!(
-            held.poll(at(101), true, MapWait::Standing),
+            held.poll(at(101), true, MapWait::UntilLoaded),
             ended(101, HoldEnd::Ready)
         );
         assert_eq!(

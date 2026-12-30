@@ -57,6 +57,8 @@ super::num::numbers! { HoldExit {
     WEIGHT_TIMED = 0.3,
     /// Research: Team Deathmatch's until a bench says otherwise (a fight for the map around the units).
     WEIGHT_RESEARCH = 1.0,
+    /// Artifact Hunt: Team Deathmatch's until a bench says otherwise.
+    WEIGHT_HUNT = 1.0,
     /// Moved on after this many kills (drawn between, whole).
     KILLS_MIN = 1.0,
     KILLS_MAX = 2.0,
@@ -73,15 +75,21 @@ super::num::numbers! { HoldExit {
 }}
 
 /// Its weight in each mode.
-pub(crate) const WEIGHT: ByMode<Num> =
-    ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED, research: n::WEIGHT_RESEARCH };
+pub(crate) const WEIGHT: ByMode<Num> = ByMode {
+    tdm: n::WEIGHT_TDM,
+    batteries: n::WEIGHT_BATTERIES,
+    timed: n::WEIGHT_TIMED,
+    research: n::WEIGHT_RESEARCH,
+    hunt: n::WEIGHT_HUNT,
+};
 /// Its hold at the spot, the shortest and the longest, in each mode: both battery modes have the batteries', Research
-/// Team Deathmatch's.
+/// and Artifact Hunt Team Deathmatch's.
 pub(crate) const HOLD_S: ByMode<(Num, Num)> = ByMode {
     tdm: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
     batteries: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
     timed: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
     research: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
+    hunt: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
 };
 
 fn tuning() -> PlayTuning {
@@ -133,7 +141,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         return;
     };
     // A carrier brings the battery home first.
-    if cx.me.carrying.is_some() || !cx.bot_can_offer(PlayKind::HoldExit) {
+    if !cx.view.objective().free_for_a_job(cx.me) || !cx.bot_can_offer(PlayKind::HoldExit) {
         return;
     }
     if cx.view.objective().by_mode(WEIGHT).is_none_or(|weight| cx.num(weight) <= 0.0) {
@@ -265,9 +273,8 @@ fn fine_spots(cx: &Ctx, exit: Vec3) -> Vec<Vec3> {
 
 /// Whether a spot round `exit` is one this bot may take now, `moved` metres or more from its feet ([`fine_spots`]' test).
 fn fine(cx: &Ctx, at: Vec3, exit: Vec3, moved: f32) -> bool {
-    cx.tactics.fine_goal(at, cx.now, cx.bot.map_side)
+    cx.fine_post(at)
         && at.distance_xz(cx.me.feet) >= moved
-        && !cx.spot_taken(at, super::goals::APART_M)
         && cx.can_go(at)
         && !cx.exposed_climb(at, exit)
 }
@@ -357,6 +364,7 @@ mod tests {
     use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::objective::{Mode, TeamMode};
 
     fn holds(s: &Scenario) -> Vec<Candidate> {
@@ -379,7 +387,7 @@ mod tests {
         s.last_ran.push((PlayKind::HoldExit, s.view.clock - 10_000));
         assert!(holds(&s).is_empty(), "cooling down");
         let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
-        s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0)).carrying = Some(0);
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0)).carried = Carried::Battery(0);
         assert!(holds(&s).is_empty(), "carrying");
     }
 

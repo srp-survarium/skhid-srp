@@ -419,6 +419,7 @@ fn set_out_line(cx: &Ctx, way: &Approach) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::body::tests::wall_x;
     use crate::v026g::bots::concede::Hit;
     use crate::v026g::bots::know::Source;
@@ -430,7 +431,7 @@ mod tests {
     /// Every place alone, and the bot (place 0) at `feet` with the battery in its hands.
     fn last_rung(feet: Vec3) -> Scenario {
         let mut s = Scenario::field(Mode::Lone(LoneMode::ArmsRace));
-        s.bot(0, 0, feet).carrying = Some(0);
+        s.bot(0, 0, feet).carried = Carried::Battery(0);
         s
     }
 
@@ -457,9 +458,9 @@ mod tests {
         assert!(!offered(&s), "it knows of nobody");
         man(&mut s, 1, him, me);
         assert!(offered(&s));
-        s.view.places[0].carrying = None;
+        s.view.places[0].carried = Carried::Nothing;
         assert!(!offered(&s), "a gun's rung");
-        s.view.places[0].carrying = Some(0);
+        s.view.places[0].carried = Carried::Battery(0);
         (s.view.mode, s.view.places[0].side) = (Mode::Teams(TeamMode::Batteries), Side::FIRST);
         assert!(!offered(&s), "a team's carrier brings its battery home");
         (s.view.mode, s.view.places[0].side) = (Mode::Lone(LoneMode::ArmsRace), Side::Lone(0));

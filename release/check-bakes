@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# usage: release/check-bakes [--test] [--with <resources.db.patch_<n>>]
+#
+# Whether every map version a player can enter has its shade baked, in the game
+# data players will have: the base, the offered-patch list's patches
+# (release/patches.tsv; --test: the test list) and --with's, the release's new
+# one, over them. A map without a whole bake is drawn with none of its shade
+# (srp-026g/docs/notes/baked-ao.md, 6.4). It fails, naming each map version,
+# what is wrong and the run of ao-bake that mends it, when one
+#   - was never baked;
+#   - lacks a file, or has a damaged one, or one of another format than the
+#     game of this checkout reads;
+#   - was baked from other geometry than the data has: a map or a model edited
+#     after its bake (the models are named);
+# and when the data lacks what every map's shade needs (the shapes of what
+# moves, the programs that draw it). The maps are those the server's own table
+# of these files lets a match be played on; the lobby's scenes are none, the
+# game draws them without the bake. Reads only (a patch not in the cache is
+# downloaded there). ao-bake --check-game is the check itself. How the game
+# draws each surface it reads from the levels' surface data, which surface-maker
+# made from the same game data ($SRP_SURFACE_DATA, or
+# ~/.cache/skhid-release/surfaces); it names the levels whose data are older.
+. "$(dirname "$0")/lib.sh"
+
+server=live with=''
+while (($#)); do
+    case $1 in
+    -h | --help) usage ;;
+    --test) server='test'; shift ;;
+    --with) (($# >= 2)) || usage 1; with=$2; shift 2 ;;
+    *) die "unknown argument $1 (--help)" ;;
+    esac
+done
+[[ -z $with || -f $with ]] || die "--with $with: no such file"
+load_env SKHID_STOCK_DB
+use_patches "$server"
+read_patch_list
+cache_base >&2
+cache_patches >&2
+data=(--db "$(players_db)")
+while read -r name _; do
+    [[ -z $name ]] || data+=(--patch "$PATCH_CACHE/$name")
+done <<<"$LIST"
+[[ -z $with ]] || data+=(--patch "$with")
+[[ -d $SURFACE_DATA ]] || die "$SURFACE_DATA: no such folder: the levels' surface data are made by srp-026g/renderer's surface-maker (srp-026g/docs/notes/baked-ao.md, 2), \$SRP_SURFACE_DATA names another"
+bin=$(ao_bake_bin)
+# A thread holds a whole map's geometry: up to half a gigabyte.
+"$bin" "${data[@]}" --surfaces "$SURFACE_DATA" --check-game --threads 4

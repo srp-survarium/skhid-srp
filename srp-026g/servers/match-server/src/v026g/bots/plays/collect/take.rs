@@ -755,7 +755,7 @@ pub(super) fn presses_at(cx: &Ctx, at: Vec3) -> Option<UsePresses> {
 /// within a look's lead of the meet: at its ground speed it would come within the meet's distance across ([`meet_aim`])
 /// before the next think (`think.think_ms`'s longest) and the view's turn onto the lead ([`look_turn_s`]) are over. Before:
 /// the fetch's view looked along the way till the take's step at `reach_m` (1.5 m across), and the use look took the view
-/// only within `drive::USE_LOOK_M` (2.5 m) of the eye, a think late: at the walk's 3.5 m/s the eye passed the meet with the
+/// only within `plays::USE_LOOK_M` (2.5 m) of the eye, a think late: at the walk's 3.5 m/s the eye passed the meet with the
 /// view 0.25-0.3 rad short of the look down (the full-loop test's trace, `f7_run`).
 pub(super) fn meets_from_fetch(cx: &Ctx, at: Vec3, stand: Vec3) -> bool {
     if stand.y >= at.y + SUNK_MIN_M

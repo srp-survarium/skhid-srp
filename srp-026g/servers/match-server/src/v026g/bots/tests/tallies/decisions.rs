@@ -22,11 +22,13 @@ impl Decisions {
     pub(crate) fn note(&mut self, note: &Note) {
         use crate::v026g::bots::NoteKind;
         // [S3] The log's lines by their text, as the digest told them before notes were typed: A285's nav lines, A292's trap
-        // notes, nav-team 2b's dead-link list (written with `unstick.dead_links` off as well) and the death record's line.
+        // notes, nav-team 2b's dead-link list (written with `unstick.dead_links` off as well), the death record's line and that of
+        // an artefact offered to nobody.
         let by_text = note.text.starts_with(crate::v026g::bots::nav_log::PREFIX)
             || note.text.starts_with(crate::v026g::bots::traps::tally::PREFIX)
             || note.text.starts_with(crate::v026g::bots::dead_links::PREFIX)
-            || note.text.starts_with(crate::v026g::bots::death_log::PREFIX);
+            || note.text.starts_with(crate::v026g::bots::death_log::PREFIX)
+            || note.text.starts_with(crate::v026g::bots::holds::PREFIX);
         // [S3] The transition's check: every site that makes a note gave it the kind its text gave it, so the digest's bytes
         // stay as they were. It goes once the digest is typed through and the log's lines may drop their prefixes.
         assert_eq!(note.kind == NoteKind::Log, by_text, "note kind {:?} disagrees with its text: {}", note.kind, note.text);
@@ -132,15 +134,16 @@ mod placed_by_tests {
         assert_eq!(super::wire_input(&tick), "dc070102030401010080");
     }
 
-    /// [S3] The four log modules' notes are the log's ([`crate::v026g::bots::NoteKind::Log`]), whatever their text.
+    /// [S3] The log modules' notes are the log's ([`crate::v026g::bots::NoteKind::Log`]), whatever their text.
     #[test]
     fn the_log_modules_make_log_notes() {
-        use crate::v026g::bots::{NoteKind, dead_links, death_log, nav_log, traps};
+        use crate::v026g::bots::{NoteKind, dead_links, death_log, holds, nav_log, traps};
         for note in [
             nav_log::note(1, 10, format!("{}fell 2.0 m", nav_log::PREFIX)),
             death_log::note(usize::MAX, 20, format!("{}bot 3 killed", death_log::PREFIX)),
             dead_links::note(usize::MAX, 30, format!("{}5 (Tdm)", dead_links::PREFIX)),
             traps::tally::note(2, 40, format!("{}own trap: x", traps::tally::PREFIX)),
+            holds::note(50, format!("{}at x", holds::PREFIX)),
         ] {
             assert_eq!(note.kind, NoteKind::Log, "{}", note.text);
         }

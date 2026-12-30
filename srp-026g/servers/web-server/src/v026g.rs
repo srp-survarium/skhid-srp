@@ -22,10 +22,15 @@ use std::time::Duration;
 use session::LockExt;
 use session::v026g::GameAccounts;
 use session::v026g::account::{self, Account, MAX_LEVEL};
+use session::v026g::game_night::GameNight;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::FULL_CONDITION;
 
 use super::{Form, Lang, Named, Request, Response, Stats, Web, apply, delta, page};
+
+/// Where the Discord bot tells the players' next game night
+/// (`docs/notes/game-night.md`): a form with [`Game::game_night_token`].
+pub(crate) const GAME_NIGHT: &str = "/api/game-night";
 
 /// What the page tells the 0.26g lobby. srp joins it to the lobby's inbox
 /// (`lobby_server::v026g::Inbox`); this crate does not know the lobby.
@@ -39,6 +44,9 @@ pub trait LobbyLink: Send + Sync {
     fn clear_admin_text(&self);
     /// The lines that stand.
     fn admin_text(&self) -> Option<(String, String)>;
+    /// The players' next game night, or that none is planned
+    /// ([`GAME_NIGHT`]): a game that starts is told it.
+    fn game_night(&self, night: Option<GameNight>);
 }
 
 /// The match server's matches created and not yet ended.
@@ -57,7 +65,7 @@ pub trait MatchCounter: Send + Sync {
 pub use session::v026g::matches_now::Phase as LivePhase;
 
 /// Who a match is for: a release waits for the normal ones alone with
-/// `release.sh --end-bot-and-private-matches` (`GET /api/stats`).
+/// `release/publish` (`GET /api/stats`).
 pub use session::v026g::match_kind::MatchKind as LiveKind;
 
 /// A match as the launcher's page shows it: no player is named.
@@ -126,6 +134,9 @@ pub struct Game {
     /// made of and the game's archive it names, with the mirrors of
     /// `mirrors.tsv` after their URLs.
     pub downloads: Arc<crate::Downloads>,
+    /// `SRP_GAME_NIGHT_TOKEN`: what the Discord bot proves itself with at
+    /// [`GAME_NIGHT`]; `None`: that address is "not found".
+    pub game_night_token: Option<String>,
     /// `SRP_MIN_PATCH_REVISION`: the least game revision the login server
     /// lets in, which `/api/client-files` says (`min-revision`), so that the
     /// updater keeps PLAY off for an older game (0: none).
@@ -199,6 +210,9 @@ impl Web {
                 page(lang, Form::Admin(Box::default()), "")
             }
             ("POST", path) if self.is_admin_page(path, request) => self.admin(request, peer),
+            ("POST", GAME_NIGHT) if self.game.game_night_token.is_some() => {
+                self.game_night(request)
+            }
             // (`serve` answers `/admin` itself, with its header lines.)
             ("GET" | "POST", super::admin_auth::PATH) => self.admin_page(request).response,
             _ => Response {
@@ -206,6 +220,33 @@ impl Web {
                 content_type: super::ContentType::Html,
                 body: page(lang, Form::None26, &lang.t("Not found.")).body,
             },
+        }
+    }
+
+    /// The Discord bot's word of the next game night: `403` without the
+    /// token, `400` for a form [`GameNight::parse`] does not take. A wrong
+    /// token is not logged: anyone can send one.
+    fn game_night(&self, request: &Request) -> Response {
+        let text = |status, body: &str| Response {
+            status,
+            content_type: super::ContentType::Text,
+            body: body.to_owned(),
+        };
+        let token = self.game.game_night_token.as_deref().unwrap_or_default();
+        if token.is_empty() || !super::same(request.field("token").as_bytes(), token.as_bytes()) {
+            return text("403 Forbidden", "wrong token\n");
+        }
+        let night = GameNight::parse(
+            request.field("state"),
+            request.field("start"),
+            request.field("signed_up"),
+        );
+        match night {
+            Ok(night) => {
+                self.game.lobby.game_night(night);
+                text("200 OK", "ok\n")
+            }
+            Err(reason) => text("400 Bad Request", &format!("{reason}\n")),
         }
     }
 

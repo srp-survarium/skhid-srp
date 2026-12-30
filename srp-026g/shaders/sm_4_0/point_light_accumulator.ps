@@ -1,7 +1,7 @@
 // point_light_accumulator.ps for Survarium 0.26g, reconstructed from the shipped blobs.
 // Permutation string ____A_B___________________C : A = shadow quality (0..3), B = SSDO, C = shadowed.
 // Compile: fxc /Zpr /O3 /T ps_4_0 /E main /D SHADOW_QUALITY=A /D USE_SSDO=B /D SHADOWED=C [/D PCSS=1]
-// Without PCSS, SRP_POINT_FACE or SRP_SKIP_UNLIT it compiles to the stock blobs, all 16 byte-identical.
+// Without PCSS, SRP_POINT_FACE, SRP_SKIP_UNLIT or SRP_SHARE_DIRECTION it compiles to the stock blobs, all 16 byte-identical.
 #ifndef SHADOW_QUALITY
 #define SHADOW_QUALITY 3
 #endif
@@ -196,7 +196,12 @@ light_accumulator main( pixel_shader_input input )
 
 	float3 to_light			= light_position - position;
 	float square_distance	= dot( to_light, to_light );
+#if SRP_SHARE_DIRECTION
+	// Use the same rsqrt and multiply as the SSDO and shadow offset below.
+	float3 light_direction	= normalize( to_light );
+#else
 	float3 light_direction	= to_light/sqrt( square_distance );
+#endif
 	float3 view_direction	= -position/max( length( position ), 0.00001f );
 	float attenuation		= pow( max( 1.0f - min( square_distance/( light_range*light_range ), 1.0f ), 0.001f ), light_attenuation_power );
 

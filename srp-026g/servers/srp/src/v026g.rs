@@ -175,6 +175,7 @@ pub fn match_setup(setup: lobby::MatchSetup) -> (session::QueuePool, matches::Ma
         // with (`rewards::Terms::at`).
         score_weights: None,
         kind: setup.kind,
+        bot_fill: setup.bot_fill,
         room_minimum: setup.room_minimum,
     };
     (pool, setup)
@@ -281,7 +282,6 @@ pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult
         },
         winner: result.winner,
         team_points: result.team_points,
-        round_starts: result.round_starts,
         duration_ms: result.duration_ms,
         played_ms: result.played_ms,
         trusted_snapshot_ms: result.trusted_snapshot_ms,
@@ -308,6 +308,7 @@ pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult
                 deaths: player.deaths,
                 longest_killstreak: player.longest_killstreak,
                 kit_changes: player.kit_changes,
+                round_starts: player.round_starts,
                 supplies: player.supplies,
                 weapons: player.weapons,
                 held: player.held,
@@ -511,6 +512,10 @@ impl web_server::LobbyLink for WebLink {
     fn admin_text(&self) -> Option<(String, String)> {
         self.inbox.admin_text()
     }
+
+    fn game_night(&self, night: Option<session::v026g::game_night::GameNight>) {
+        self.inbox.tell_game_night(night, std::time::Instant::now());
+    }
 }
 
 /// What the stack is started with.
@@ -643,7 +648,7 @@ impl Stack {
         // store, its tuning at the start). The match server builds no map at load.
         // A lobby left `Unchecked` (`Options::local`, the end-to-end tests: no match files) stays so.
         if options.lobby.pvb.enabled && options.lobby.pvb.map_files != lobby::pvb::MapFiles::Unchecked {
-            let projects = session::v026g::pvb::bot_projects();
+            let projects = session::v026g::pvb::kept_projects();
             let started = std::time::Instant::now();
             let (dir, files) = matches::bot_map_files(options.match_folders.mapdata.as_ref(), &projects, bot_tuning.at_start());
             log::info!("srp: the bots' maps' built files of {} maps named in {:.1} s", projects.len(), started.elapsed().as_secs_f32());
@@ -940,6 +945,8 @@ impl Stack {
                 offered_game(),
                 Some(session::persist::data_dir().join(MIRRORS_FILE)),
             )),
+            // The page's own (`web_server::run_026g`, from the environment).
+            game_night_token: None,
             min_patch_revision: self.min_patch_revision,
             replays: Some(self.replays.clone()),
             ranges: Some(self.ranges.clone()),
@@ -994,8 +1001,8 @@ fn supervise(
 }
 
 /// `GET /bot-data`'s files (`web_server::BotData`), each under its path in the mapdata folder, where `srp_offline` reads
-/// it: of each map offered against bots whose built files are there, its map file and its three built files
-/// (`built/<name>`), then the routes, leaves and grass files the bots read (under their default names).
+/// it: of each map offered against bots, and each retired one they played (`kept_projects`), whose built files are there,
+/// its map file and its three built files (`built/<name>`), then the routes, leaves and grass files the bots read (under their default names).
 fn bot_data_files(
     built: &lobby::pvb::BuiltMaps,
     mapdata: Option<&matches::Mapdata>,
@@ -1005,7 +1012,7 @@ fn bot_data_files(
         return Vec::new();
     };
     let mut files = Vec::new();
-    for source in session::v026g::pvb::bot_projects().into_iter().filter(|source| built.ready(source).is_ok()) {
+    for source in session::v026g::pvb::kept_projects().into_iter().filter(|source| built.ready(source).is_ok()) {
         let name = mapdata::format::file_name(source);
         files.push((name.clone(), dir.join(&name)));
         if let (Some(built_dir), Some((_, Ok(names)))) =

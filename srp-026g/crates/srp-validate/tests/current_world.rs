@@ -55,6 +55,7 @@ fn current_statistics_include_battery_progress_and_sparse_held_steps() {
                 tail: native::StatisticsTail::default(),
                 weapons: None,
                 deaths: None,
+                departed: None,
             };
             let bytes = stats.encode();
             assert_eq!(
@@ -269,5 +270,60 @@ fn the_context_bounds_the_clip_ids_by_the_registered_pairs() {
     for clips in [Some(Clips::registered(701)), None] {
         let refused = world::validate(&body, &with(clips)).unwrap_err();
         assert_ne!(refused.reason, past.reason);
+    }
+}
+
+#[test]
+fn a_bad_note_of_a_place_that_is_out_is_told_and_refuses_nothing() {
+    use srp_validate::world::{BadNote, Kept, Stored, departed_block::Table};
+    use srp_validate::Place;
+    // Two places, place 0 in the world; the note is of `place`.
+    let world = |place: u8, kit: u8, items: &[u32]| {
+        let mut left = Table::NONE;
+        let stored = Stored::of(items.iter().copied()).unwrap();
+        let kit = weapon_pickup::Kit::new(kit).unwrap();
+        left.note(Place::new(place).unwrap(), Kept::new(kit, weapon_pickup::Record::EMPTY, stored));
+        let statistics = native::Statistics {
+            players: vec![native::PlayerStatistics::default(); 2],
+            weapons: Some(vec![Vec::new(); 2]),
+            deaths: Some(vec![world::PlaceDeaths::NONE; 2]),
+            departed: Some(Box::new(left)),
+            ..native::Statistics::default()
+        }
+        .encode();
+        let mut body = 1u32.to_le_bytes().to_vec();
+        body.extend([2, 0, 0, 1, 0]); // place 0: state length, kit bytes, no animation
+        body.extend([0; 2]); // no bullets
+        body.extend((statistics.len() as u16).to_le_bytes());
+        body.extend(statistics);
+        body.extend([0; 8]);
+        body
+    };
+    let profiles = [1, 3].map(|items| world::Profile { usable_kits: 1, items, ..world::Profile::default() });
+    let told = |body: &[u8], profiles| {
+        let context = Context { profiles, ..context(2, mode::TEAM_DEATHMATCH, 0) };
+        let frame = world::frame(body, 2).unwrap();
+        assert_eq!(world::statistics(&frame.statistics(), &context), Ok(()));
+        world::bad_note(&frame, &context)
+    };
+    let known = Some(&profiles[..]);
+    let one = Place::new(1).unwrap();
+    assert_eq!(told(&world(1, 0, &[100_000, 1, 0]), known), None);
+    // A game knows no profile here: the server does.
+    for (body, bad) in [(world(1, 0, &[100_000]), BadNote::Items(one)), (world(1, 2, &[100_000, 1, 0]), BadNote::Kit(one))] {
+        assert_eq!((told(&body, None), told(&body, known)), (None, Some(bad)));
+    }
+    let both = world(0, 0, &[100_000]);
+    for profiles in [None, known] {
+        assert_eq!(told(&both, profiles), Some(BadNote::InTheWorld(Place::FIRST)));
+    }
+    // Every byte of the note broken, one at a time: the statistics are taken.
+    let good = world(1, 0, &[100_000, 1, 0]);
+    let section = world::frame(&good, 2).unwrap().statistics();
+    let end = section.at + section.bytes.len();
+    for at in end - (3 + 32 + 12)..end {
+        let mut broken = good.clone();
+        broken[at] ^= 0xFF;
+        told(&broken, known);
     }
 }

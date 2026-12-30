@@ -840,7 +840,11 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
         assert_eq!(rows.len(), usize::from(count));
         assert_eq!(rows.last().unwrap().1, PVB_STATUS_START + u32::from(count) - 1);
     }
-    assert!(pvb_status(&status, &vec![maps[0].clone(); PVB_MAP_ROWS + 1], 32).is_err());
+    // A list too long is cut, never refused: a refused one is no answer, and the menu offers nothing then.
+    for over in [1, 2, 300] {
+        let rows = read(&mut client, pvb_status(&status, &vec![maps[0].clone(); PVB_MAP_ROWS + over], u8::MAX).unwrap());
+        assert_eq!(rows.len(), PVB_MAP_ROWS + 1);
+    }
     let wide = PvbStatus {
         numbers: widest,
         code: PvbCode::UnknownChoice,

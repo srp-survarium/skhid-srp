@@ -1923,13 +1923,13 @@ fn every_game_stops(frozen_reports: bool) -> Bench {
     assert_eq!(&bench.stages()[..1], "L", "{}", bench.stages());
     assert!(bench.results.try_recv().is_err());
     // One of the two starts its game again and presses Play: back to its
-    // place, loaded, and waiting for a world.
+    // place, loaded, and held: the open one has not played its leave.
     bench.restart(1);
     bench.clients[1].connect();
     assert!(bench.until(1_000, |bench| bench.clients[1].model.options.is_some()));
     bench.clients[1].ready();
     bench.run(1_000);
-    assert_eq!(&bench.stages()[..2], "Lw", "{}", bench.stages());
+    assert_eq!(&bench.stages()[..2], "Lh", "{}", bench.stages());
     for _ in 0..300 {
         if frozen_reports {
             bench.clients[0].report(stopped_at, 0x1234_5678);

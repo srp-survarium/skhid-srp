@@ -4,6 +4,7 @@
 
 use mapdata::Vec3;
 
+use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::objective::{Mode, TeamMode};
 use crate::v026g::bots::side::Side;
 use crate::v026g::bots::view::{MatchView, Place, PlaceView, Standing};
@@ -27,6 +28,7 @@ impl MatchView {
             world_time: 0,
             battery_clock: None,
             research: None,
+            hunt: None,
             stations_in_play: None,
             grenades: Vec::new(),
             smoke: Default::default(),
@@ -53,7 +55,7 @@ impl PlaceView {
             kills: 0,
             deaths: 0,
             streak: 0,
-            carrying: None,
+            carried: Carried::Nothing,
             seen_at: 0,
             late_ms: 0,
             known_at: 0,

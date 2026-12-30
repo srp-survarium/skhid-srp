@@ -82,7 +82,7 @@ pub(super) use counts::{blind, drop_shuts, escape_floors, fall_locks, fix_gaps, 
 #[cfg(test)]
 pub(super) use landings::Lasts;
 pub(super) use landings::{
-    Shut, ShutKind, JUMP_SHUT_MS, LANDING_SHUT_M, LANDING_SHUT_UP_M, drops_off, spent_covers, take_off_unreached,
+    Shut, ShutKind, JUMP_SHUT_MS, LANDING_SHUT_M, LANDING_SHUT_UP_M, drop_links_off, drops_off, spent_covers, take_off_unreached,
 };
 pub(super) use nowhere::{BodySeen, ByWorlds, GivesUp, Nowhere, Proof, ROUND_M, Shown, way_opens};
 pub(super) use walks::{WALK_REACHED_M, WALK_SHUT_MS};
@@ -302,6 +302,9 @@ pub(super) struct Stuck {
     held_spots: Vec<(Vec3, u32, u32)>,
     /// [held fail-fast] The walk steps it was held at, shut to its searches one way ([`WalkShut`], [`Self::held_walk`], [`Self::shut_walk_on_give_up`]).
     walk_shuts: Vec<WalkShut>,
+    /// The drops that caught it on the way down and those beside them, floor to floor, and till when its searches keep off each
+    /// ([`Self::caught_on_drop`]).
+    shut_drops: Vec<((mapdata::NodeId, mapdata::NodeId), u32)>,
     /// [held fail-fast] The match's dead walks' steps, as last shared ([`Self::share_dead_walks`]), each with [held link] the time it
     /// was first shared shut.
     dead_walks: Vec<(mapdata::NodeId, mapdata::NodeId, u32)>,
@@ -1182,6 +1185,8 @@ pub(super) struct Facts {
     pub(super) carrying: bool,
     /// Its team's tickets in Team Deathmatch (a suicide costs one).
     pub(super) tickets: Option<u32>,
+    /// Whether its side's dead come back now (`ObjectiveMap::may_respawn`): else a self-kill is its last act of the round or the match.
+    pub(super) comes_back: bool,
     /// Since its last self-kill (any life), ms.
     pub(super) since_last_ms: Option<u32>,
     /// Self-kills its team made in the last minute.
@@ -1212,6 +1217,8 @@ pub(super) enum SelfKillRefusal {
     LifeYoung,
     MatchYoung,
     Tickets,
+    /// Its side's dead do not come back.
+    NoReturn,
     /// Its own last self-kill within `suicide_bot_gap_ms`.
     BotGap,
     /// Its team's self-kills of the last minute at `suicide_team_per_min`.
@@ -1260,6 +1267,8 @@ impl Facts {
             Some(SelfKillRefusal::MatchYoung)
         } else if self.tickets.is_some_and(|t| t <= rule.suicide_min_tickets) {
             Some(SelfKillRefusal::Tickets)
+        } else if !self.comes_back {
+            Some(SelfKillRefusal::NoReturn)
         } else if again {
             None
         } else if self.since_last_ms.is_some_and(|s| s < rule.suicide_bot_gap_ms) {

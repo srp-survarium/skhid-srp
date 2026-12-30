@@ -5,7 +5,7 @@ use super::super::{body_reach, drive_hard_filter, log_dead_drops_kept, path, stu
 
 /// What the searches keep out, hard and soft; the floors they go from and to, and whether the bot has to leave its own first.
 pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
-    let SearchCtx { ref mut bot, me, tactics, time, here, grid, side, objective, at, crossing, route_from, needs_stand, .. } = *ctx;
+    let SearchCtx { ref mut bot, me, tactics, time, press, here, grid, side, objective, at, crossing, route_from, needs_stand, .. } = *ctx;
     // Round the spots it got stuck at, if there is a way; else
     // through them (a second search only when there are any).
     // The landings of jumps it gave up: shut to all its searches
@@ -23,8 +23,11 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
     // [held fail-fast] The walk steps it was held at and the match's dead walks, shut one way; the last resort lifts
     // soft/dead walk steps with the dead links' landings, while keeping `GiveUp`-shut walk steps closed during their TTL.
     let walks = bot.stuck.shut_walks(time);
+    // A slowed carrier goes round what is too much for him; where nothing else leads on, the last resort tries it.
+    let strenuous_links = me.carried.slows_much().then(|| press.strenuous_links.get_or_init(|| path::strenuous_links(grid).into()).clone());
     let hard = hard_of(landings)
         .shutting_walks(walks)
+        .shutting_strenuous_links(strenuous_links)
         .biasing_failing(bot.stuck.failing_landings());
     let unshut = unshut_route_filter(bot, time, &hard, unshut_landings, hard_of);
     let filter = traps::soften(

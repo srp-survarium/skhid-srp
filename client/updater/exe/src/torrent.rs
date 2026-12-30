@@ -12,7 +12,7 @@ use alloc::vec::Vec;
 
 use updater_logic::checked::Identity;
 use updater_logic::newest::{self, Item, Newest};
-use updater_logic::pipe::{FromLauncher, ToLauncher, Torrenting};
+use updater_logic::pipe::{FromLauncher, ToLauncher, Torrenting, Work};
 use updater_logic::shared::{self, Record};
 use updater_logic::torrent::{self, MAX_TORRENT, Torrent};
 use updater_logic::upload;
@@ -263,6 +263,12 @@ struct Bootstrap {
     bytes: Vec<u8>,
     torrent: Torrent,
     copies: Vec<(usize, String)>,
+}
+
+/// The files of a check: read still, or whether each is whole.
+enum Checked {
+    Running { done: u64, total: u64 },
+    Whole(Vec<bool>),
 }
 
 enum Progress {
@@ -728,13 +734,15 @@ impl Torrents {
         }
     }
 
-    /// Whether each file is whole; `Ok(None)`: still running; `Err`: not
-    /// checking any more (torrent turned off, the check failed).
-    fn checked_files(&mut self) -> Result<Option<Vec<bool>>, ()> {
+    /// `Err`: not checking any more (torrent turned off, the check failed).
+    fn checked_files(&mut self) -> Result<Checked, ()> {
         let Some(engine) = self.engine() else { return Err(()) };
         let Job::Checking(added) = &engine.job else { return Err(()) };
         match added.check {
-            Check::Running { .. } => return Ok(None),
+            Check::Running { ppm, .. } => {
+                let total = added.files.iter().map(|file| file.size).sum();
+                return Ok(Checked::Running { done: part_of(total, ppm), total });
+            }
             Check::Failed => {
                 self.stop();
                 return Err(());
@@ -748,7 +756,7 @@ impl Torrents {
             .file_progress(id, count)
             .map(|done| done.iter().zip(&sizes).map(|(done, size)| done == size).collect());
         self.stop();
-        whole.map(Some).ok_or(())
+        whole.map(Checked::Whole).ok_or(())
     }
 
     /// The whole ones of `files`, as [`whole`] but waiting on `alive`
@@ -769,9 +777,9 @@ impl Torrents {
         let whole = loop {
             self.service();
             match self.checked_files() {
-                Ok(Some(whole)) => break whole,
-                Ok(None) if alive() => win::sleep(50),
-                Ok(None) => {
+                Ok(Checked::Whole(whole)) => break whole,
+                Ok(Checked::Running { .. }) if alive() => win::sleep(50),
+                Ok(Checked::Running { .. }) => {
                     self.stop();
                     return None;
                 }
@@ -819,10 +827,7 @@ impl Torrents {
         let hashed: u64 = engine.session.file_progress(id, count)?.iter().sum();
         Some(match status {
             libtorrent::Status { error: Some(error), .. } => Progress::Failed(error),
-            libtorrent::Status { checking: Some(ppm), .. } => Progress::Checking {
-                done: (u128::from(total) * u128::from(ppm) / 1_000_000) as u64,
-                total,
-            },
+            libtorrent::Status { checking: Some(ppm), .. } => Progress::Checking { done: part_of(total, ppm), total },
             _ if !checked => Progress::Checking { done: 0, total },
             status => Progress::Running { done: hashed, total, peers: status.peers },
         })
@@ -1181,18 +1186,16 @@ pub fn fetch(session: &mut Session, signed: &Signed, files: &[(usize, String)]) 
             Progress::Checking { done, total } => {
                 if shown != Some(0) {
                     shown = Some(0);
-                    session.begin_progress();
-                    session.state(updater_logic::pipe::state::TORRENT_CHECKING);
+                    session.begin(Work::CheckingFiles);
                 }
-                session.progress(done, total);
+                session.progress(Work::CheckingFiles, done, total);
             }
             Progress::Running { done, total, peers } => {
                 if shown != Some(1) {
                     shown = Some(1);
-                    session.begin_progress();
-                    session.state(updater_logic::pipe::state::DOWNLOADING);
+                    session.begin(Work::Downloading);
                 }
-                session.progress(done, total);
+                session.progress(Work::Downloading, done, total);
                 if done >= total {
                     break Fetched::Done;
                 }
@@ -1216,6 +1219,10 @@ pub fn fetch(session: &mut Session, signed: &Signed, files: &[(usize, String)]) 
     outcome
 }
 
+fn part_of(total: u64, ppm: u32) -> u64 {
+    (u128::from(total) * u128::from(ppm) / 1_000_000) as u64
+}
+
 /// Whether each of `files` (index, path) is whole, every piece hashed unless
 /// the record says it was checked as it is now. `None`: torrent off or
 /// stopped.
@@ -1226,14 +1233,25 @@ pub fn whole(session: &mut Session, signed: &Signed, files: &[(usize, String)]) 
     if !session.torrents.start_check(&signed.bytes, &signed.torrent, files) {
         return None;
     }
+    let mut reading = false;
     loop {
         if !session.pump() {
             session.torrents.stop();
             return None;
         }
         match session.torrents.checked_files() {
-            Ok(Some(whole)) => return Some(whole),
-            Ok(None) => win::sleep(100),
+            Ok(Checked::Whole(whole)) => return Some(whole),
+            // From the first bytes read: files the record trusts have none.
+            Ok(Checked::Running { done, total }) => {
+                if done > 0 {
+                    if !reading {
+                        reading = true;
+                        session.begin(Work::CheckingFiles);
+                    }
+                    session.progress(Work::CheckingFiles, done, total);
+                }
+                win::sleep(100);
+            }
             Err(()) => return None,
         }
     }

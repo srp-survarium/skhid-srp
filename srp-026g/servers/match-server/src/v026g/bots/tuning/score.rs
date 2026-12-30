@@ -28,7 +28,7 @@ impl Default for ScoreTuning {
     }
 }
 
-/// A table of leads for each mode of two teams, in the mode's own points: batteries home, tickets, Research's points. Blackout and
+/// A table of leads for each mode of two teams, in the mode's own points: batteries home, tickets, Research's points, rounds. Blackout and
 /// Faction Wars are matches of Batteries.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -37,6 +37,7 @@ pub(crate) struct ScoreLeads {
     pub(crate) timed: LeadTable,
     pub(crate) tdm: LeadTable,
     pub(crate) research: LeadTable,
+    pub(crate) hunt: LeadTable,
 }
 
 impl Default for ScoreLeads {
@@ -52,6 +53,8 @@ impl Default for ScoreLeads {
             timed: table((2.0, 6.0), (2.0, 5.0), (1.0, 2.0)),
             tdm: table((7.0, 24.0), (5.0, 19.0), (4.0, 10.0)),
             research: table((18.0, 67.0), (15.0, 52.0), (5.0, 20.0)),
+            // No match of it with bots yet: set by the five rounds that win.
+            hunt: table((2.0, 4.0), (2.0, 3.0), (1.0, 2.0)),
         }
     }
 }
@@ -102,8 +105,8 @@ impl Check for ScoreTuning {
         check((0.0..=1.0).contains(&self.behind_gain), "skill.score.behind_gain")?;
         check((0.0..=1.0).contains(&self.ahead_loss), "skill.score.ahead_loss")?;
         check(self.step > 0.0 && self.step <= 1.0, "skill.score.step")?;
-        let ScoreLeads { batteries, timed, tdm, research } = &self.leads;
-        for (mode, table) in [("batteries", batteries), ("timed", timed), ("tdm", tdm), ("research", research)] {
+        let ScoreLeads { batteries, timed, tdm, research, hunt } = &self.leads;
+        for (mode, table) in [("batteries", batteries), ("timed", timed), ("tdm", tdm), ("research", research), ("hunt", hunt)] {
             check(table.is_ordered(), &format!("skill.score.leads.{mode} (left_min falling, 1 <= start <= whole)"))?;
         }
         Ok(())
@@ -120,8 +123,8 @@ mod tests {
     /// How much of it a lead calls for, %, at a time left in minutes: the rule's own table and what lies between its times.
     #[test]
     fn a_lead_calls_for_as_much_as_the_table_says() {
-        let ScoreLeads { batteries, timed, tdm, research } = ScoreLeads::default();
-        let cases: [(&str, LeadTable, f32, Shares); 16] = [
+        let ScoreLeads { batteries, timed, tdm, research, hunt } = ScoreLeads::default();
+        let cases: [(&str, LeadTable, f32, Shares); 20] = [
             ("batteries", batteries, 12.5, &[(1.0, 0), (2.0, 20), (3.0, 40), (4.0, 60), (5.0, 80), (6.0, 100), (9.0, 100)]),
             ("batteries", batteries, 7.5, &[(1.0, 0), (2.0, 33), (3.0, 67), (4.0, 100)]),
             ("batteries", batteries, 5.0, &[(1.0, 0), (2.0, 68), (3.0, 100)]),
@@ -138,6 +141,10 @@ mod tests {
             ("research", research, 7.5, &[(14.0, 0), (15.0, 3), (20.0, 16), (35.0, 55), (50.0, 95), (52.0, 100)]),
             ("research", research, 5.0, &[(5.0, 0), (10.0, 9), (15.0, 30), (20.0, 51), (35.0, 100)]),
             ("research", research, 3.5, &[(4.0, 0), (5.0, 6), (10.0, 38), (15.0, 69), (20.0, 100)]),
+            ("hunt", hunt, 12.5, &[(1.0, 0), (2.0, 33), (3.0, 67), (4.0, 100)]),
+            ("hunt", hunt, 7.5, &[(1.0, 0), (2.0, 50), (3.0, 100)]),
+            ("hunt", hunt, 5.0, &[(1.0, 0), (2.0, 81), (3.0, 100)]),
+            ("hunt", hunt, 3.5, &[(0.0, 0), (1.0, 50), (2.0, 100)]),
         ];
         for (mode, table, left_min, leads) in cases {
             for &(lead, percent) in leads {

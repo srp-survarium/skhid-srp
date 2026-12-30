@@ -27,7 +27,7 @@ leaves them before this list (a quick build's patch over players' files);
 (stock's, and the v0.21 port's own copy, from its pack). The lobby is
 skipped: its two bottles stand on a table with no lamp table and no one
 shooting. The visual indices are those of the final render_visuals:
-build-content's lamp check (make_edits.check_built) refuses a build where a
+release/build's lamp check (make_edits.check_built) refuses a build where a
 later list moved them.
 """
 import argparse
