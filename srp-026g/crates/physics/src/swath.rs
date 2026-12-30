@@ -195,7 +195,8 @@ fn cross(o: Flat, p: Flat, q: Flat) -> f32 {
     (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0])
 }
 
-/// Whether a point is in a triangle or on its edge. A triangle without area has every point on it.
+/// Whether a point is in a triangle or on its edge. Of a triangle without area this is no answer: its edges are asked
+/// after it, each as a segment.
 fn holds(t: &[Flat; 3], x: Flat) -> bool {
     let (a, b, c) = (cross(t[0], t[1], x), cross(t[1], t[2], x), cross(t[2], t[0], x));
     (a >= 0.0 && b >= 0.0 && c >= 0.0) || (a <= 0.0 && b <= 0.0 && c <= 0.0)
