@@ -9669,6 +9669,7 @@ va	name	location	role	basis
 0x003219a0	survarium::bullet_manager::bullet_manager	entry ESP+8	the physics world	observed
 0x003219a0	survarium::bullet_manager::bullet_manager	entry ESP+12	the game world's interface, which shows what bullets do; 0 for none	observed
 0x003219a0	survarium::bullet_manager::bullet_manager	entry ESP+16	the bullets' memory	observed
+0x00321a80	survarium::bullet_manager::~bullet_manager [descriptive]	EDI	the bullet manager: pvp_match_core's destructor hands its +138h (0x2D5766, 0x2D576C), the match being a resource that is destroyed when its last reference goes (0xE0210), not at its unload	observed
 0x003220c0	survarium::bullet_manager::clear [descriptive]	EAX	the bullet manager	observed
 0x0025b6b0	survarium::game_world::add_tracer	ECX	the engine, a bullet_manager_engine: the world's +0ECh	observed
 0x0025b6b0	survarium::game_world::add_tracer	entry ESP+4	the bullet	observed

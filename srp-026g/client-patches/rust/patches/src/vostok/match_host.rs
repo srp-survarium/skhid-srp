@@ -306,10 +306,27 @@ impl Host {
     /// waits for the state the game reads this world into. `frame` is the world as the format's check passed it, `context`
     /// what it was checked with (`world_check::read_with`: the one place it is made).
     pub(super) fn receive(&mut self, frame: &Frame<'_>, context: &Context<'_>) {
-        for part in OURS.iter() {
-            if let Err(error) = match_state::decode_part(frame, context, part, self.received) {
-                panic!("match host: the {} of a world of {} ms are not read: {error:?}", part.name(), context.time);
-            }
+        // Each part's reader is named by itself, and only where the part is ours: the game has no reader of a part that
+        // is its own still (the nine together are some 90 KB of the arena).
+        macro_rules! read {
+            ($($part:ident: $reader:ident,)+) => {$(
+                if const { OURS.has(Part::$part) }
+                    && let Err(error) = match_state::wire::part::$reader(frame, context, self.received)
+                {
+                    panic!("match host: the {} of a world of {} ms are not read: {error:?}", Part::$part.name(), context.time);
+                }
+            )+};
+        }
+        read! {
+            Heads: heads,
+            Items: items,
+            Rest: rest,
+            Trees: trees,
+            Bullets: bullets,
+            Statistics: statistics,
+            Objects: objects,
+            Rules: rules,
+            Effects: effects,
         }
         self.waits = Some(GameTime(context.time));
     }

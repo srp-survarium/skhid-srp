@@ -60,6 +60,9 @@ pub fn decode(frame: &Frame<'_>, context: &Context<'_>, world: &mut World) -> Re
 /// What a part's reader needs of the match is in `context`, and one that lacks it says which
 /// ([`DecodeFault::Missing`]): the players' three parts need the profiles and the kits, the
 /// objects the map's; the trees, the bullets and the effects need nothing.
+///
+/// Each part has its own reader in [`part`], which this names by the part: a program that reads
+/// some parts only (the game, part by part) calls those, and has no other part's reader in it.
 pub fn decode_part(
     frame: &Frame<'_>,
     context: &Context<'_>,
@@ -67,40 +70,102 @@ pub fn decode_part(
     world: &mut World,
 ) -> Result<(), DecodeError> {
     use crate::world::Part as Of;
-    let frame_fault = DecodeError { part: Part::Frame, fault: DecodeFault::Unchecked };
-    world.time.set(GameTime(context.time));
-    world.places.set(PlaceSet::of_wire(frame.native().slots().mask()).ok_or(frame_fault)?);
-    let section = |part| move |fault| DecodeError { part, fault };
     match part {
-        Of::Heads => world.heads.empty(),
-        Of::Items => world.items.empty(),
-        Of::Rest => world.rest.empty(),
-        Of::Trees => world.trees.empty(),
-        Of::Bullets => world.bullets.empty(),
-        Of::Statistics => world.statistics.empty(),
-        Of::Objects => world.objects.empty(),
-        Of::Rules => world.rules.empty(),
-        Of::Effects => world.effects.empty(),
-    }
-    match part {
-        Of::Heads | Of::Items | Of::Rest | Of::Trees => {
-            for block in frame.blocks() {
-                let place = Place::of_wire(block.place).ok_or(frame_fault)?;
-                decode_player(frame, &block, place, context, Some(part), world)?;
-            }
-            Ok(())
-        }
-        Of::Bullets => bullets::decode(frame, context, &mut world.bullets).map_err(section(Part::Bullets)),
-        Of::Statistics => {
-            statistics::decode(frame, context, &mut world.statistics).map_err(section(Part::Statistics))
-        }
-        Of::Objects => objects::decode(frame, context, &mut world.objects).map_err(section(Part::Objects)),
-        Of::Rules => rules::decode(frame, context, &mut world.rules).map_err(section(Part::Rules)),
-        Of::Effects => effects::decode(frame, context, &mut world.effects).map_err(section(Part::Effects)),
+        Of::Heads => part::heads(frame, context, world),
+        Of::Items => part::items(frame, context, world),
+        Of::Rest => part::rest(frame, context, world),
+        Of::Trees => part::trees(frame, context, world),
+        Of::Bullets => part::bullets(frame, context, world),
+        Of::Statistics => part::statistics(frame, context, world),
+        Of::Objects => part::objects(frame, context, world),
+        Of::Rules => part::rules(frame, context, world),
+        Of::Effects => part::effects(frame, context, world),
     }
 }
 
-/// Reads a player's block: all four of its parts, or the one of them `only` names.
+/// The reader of each part alone ([`decode_part`]'s words hold of each).
+pub mod part {
+    use super::*;
+    use crate::world::Part as Of;
+
+    /// The frame's time and places are the world's.
+    fn begin(frame: &Frame<'_>, context: &Context<'_>, world: &mut World) -> Result<(), DecodeError> {
+        let places = PlaceSet::of_wire(frame.native().slots().mask());
+        world.places.set(places.ok_or(DecodeError { part: Part::Frame, fault: DecodeFault::Unchecked })?);
+        world.time.set(GameTime(context.time));
+        Ok(())
+    }
+
+    fn players(frame: &Frame<'_>, context: &Context<'_>, only: Of, world: &mut World) -> Result<(), DecodeError> {
+        begin(frame, context, world)?;
+        for block in frame.blocks() {
+            let place = Place::of_wire(block.place);
+            let place = place.ok_or(DecodeError { part: Part::Frame, fault: DecodeFault::Unchecked })?;
+            decode_player(frame, &block, place, context, Some(only), world)?;
+        }
+        Ok(())
+    }
+
+    pub fn heads(frame: &Frame<'_>, context: &Context<'_>, world: &mut World) -> Result<(), DecodeError> {
+        world.heads.empty();
+        players(frame, context, Of::Heads, world)
+    }
+
+    pub fn items(frame: &Frame<'_>, context: &Context<'_>, world: &mut World) -> Result<(), DecodeError> {
+        world.items.empty();
+        players(frame, context, Of::Items, world)
+    }
+
+    pub fn rest(frame: &Frame<'_>, context: &Context<'_>, world: &mut World) -> Result<(), DecodeError> {
+        world.rest.empty();
+        players(frame, context, Of::Rest, world)
+    }
+
+    pub fn trees(frame: &Frame<'_>, context: &Context<'_>, world: &mut World) -> Result<(), DecodeError> {
+        begin(frame, context, world)?;
+        world.trees.empty();
+        for block in frame.blocks() {
+            let place = Place::of_wire(block.place);
+            let place = place.ok_or(DecodeError { part: Part::Frame, fault: DecodeFault::Unchecked })?;
+            anim::decode(tree_bytes(frame, &block), place, &mut world.trees)
+                .map_err(|fault| DecodeError { part: Part::Tree(place), fault })?;
+        }
+        Ok(())
+    }
+
+    pub fn bullets(frame: &Frame<'_>, context: &Context<'_>, world: &mut World) -> Result<(), DecodeError> {
+        begin(frame, context, world)?;
+        world.bullets.empty();
+        bullets::decode(frame, context, &mut world.bullets).map_err(|fault| DecodeError { part: Part::Bullets, fault })
+    }
+
+    pub fn statistics(frame: &Frame<'_>, context: &Context<'_>, world: &mut World) -> Result<(), DecodeError> {
+        begin(frame, context, world)?;
+        world.statistics.empty();
+        statistics::decode(frame, context, &mut world.statistics)
+            .map_err(|fault| DecodeError { part: Part::Statistics, fault })
+    }
+
+    pub fn objects(frame: &Frame<'_>, context: &Context<'_>, world: &mut World) -> Result<(), DecodeError> {
+        begin(frame, context, world)?;
+        world.objects.empty();
+        objects::decode(frame, context, &mut world.objects).map_err(|fault| DecodeError { part: Part::Objects, fault })
+    }
+
+    pub fn rules(frame: &Frame<'_>, context: &Context<'_>, world: &mut World) -> Result<(), DecodeError> {
+        begin(frame, context, world)?;
+        world.rules.empty();
+        rules::decode(frame, context, &mut world.rules).map_err(|fault| DecodeError { part: Part::Rules, fault })
+    }
+
+    pub fn effects(frame: &Frame<'_>, context: &Context<'_>, world: &mut World) -> Result<(), DecodeError> {
+        begin(frame, context, world)?;
+        world.effects.empty();
+        effects::decode(frame, context, &mut world.effects).map_err(|fault| DecodeError { part: Part::Effects, fault })
+    }
+}
+
+/// Reads a player's block: all four of its parts, or the one of its state's three that `only` names.
 fn decode_player(
     frame: &Frame<'_>,
     block: &Block<'_>,
@@ -111,10 +176,6 @@ fn decode_player(
 ) -> Result<(), DecodeError> {
     use crate::world::Part as Of;
     let wants = |part| only.is_none_or(|only| only == part);
-    if only == Some(Of::Trees) {
-        return anim::decode(tree_bytes(frame, block), place, &mut world.trees)
-            .map_err(|fault| DecodeError { part: Part::Tree(place), fault });
-    }
     let head = |fault| DecodeError { part: Part::Head(place), fault };
     let profile = context
         .profiles
@@ -138,7 +199,7 @@ fn decode_player(
         players::rest::decode(place, &state, &rest, &mut world.rest)
             .map_err(|fault| DecodeError { part: Part::Rest(place), fault })?;
     }
-    if wants(Of::Trees) {
+    if only.is_none() {
         anim::decode(tree_bytes(frame, block), place, &mut world.trees)
             .map_err(|fault| DecodeError { part: Part::Tree(place), fault })?;
     }

@@ -4051,6 +4051,7 @@ va	name	source	ret_cleanup	result
 0x003226f0	survarium::bullet_manager::tick_bullets	manual	12	none
 0x00322730	survarium::bullet_manager::construct_bullets_memory_allocator	manual	4	none; one block: 192 bullets, their list, and 6 queue entries for each
 0x003219a0	survarium::bullet_manager::bullet_manager	manual	16	EAX: the manager
+0x00321a80	survarium::bullet_manager::~bullet_manager [descriptive]	manual	0	none; its pool's memory given back (+80h, +84h), its +38h released and its list emptied. It does not forget its bullets: destroy_all_bullets 0x322920 is clear's alone (0x3220C4), from pvp_match_core::unload
 0x003220c0	survarium::bullet_manager::clear [descriptive]	manual	0	none; no bullets, and none of its 64 decals (its engine, slot +14h)
 0x0025b6b0	survarium::game_world::add_tracer	manual	4	none; the bullet's +8Ah gets the tracer's number
 0x0025b790	survarium::game_world::remove_tracer	manual	4	none

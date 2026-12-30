@@ -819,10 +819,13 @@ cooked gun).
   in its slot over (69 bytes, no bullet made, a log line). That game then
   lacked one bullet the others had until it landed, so its world hash might
   differ for that while (a resync). Since the bullets are rows of the match's
-  state (`bullet_flight.md`), a bullet keeps the slot it was shot from and is
-  looked up when it flies: one whose slot has no gun is over then, in every
-  game alike (`lost_gun`'s log line). The gun itself outlives its bullets: a
-  copy once in hands is kept until its holder is destroyed.
+  state (`bullet_flight.md`), a bullet holds its gun's config since its shot
+  and flies by it whatever its shooter's slot holds later; a world names it
+  by the slot it was shot from, and a game that reads it there binds it to
+  the gun that slot holds then, or ends it when the slot has none
+  (`lost_gun`'s log line). The gun itself outlives its bullets: a
+  copy once in hands is kept until its holder is destroyed; a bullet's shell
+  names a live copy, and one of a gun that is destroyed is over.
 - **The bound** (the owner's): 20 places x 3 kits x 2 weapon slots = 120
   recipes at most (40..60 in practice); another copy of a recipe only while
   all of its copies are in use, at most 60 at once (two held a player, one
