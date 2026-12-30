@@ -23,10 +23,12 @@ now, with one of everything. [What a screen has](notes/native-ui.md#the-screens-
 * **Places and sizes.** `Scene::position` gives a `Point`. `widen` and
   `heighten` are for art and texts, `scales`, `stretch`, `text_size` stand
   once. The files `measure`, `playback`, `pose`, `extent`, `centre`,
-  `writing`, `labels`, `room` and `runs` went into `layout`, `timeline`,
-  `text` and `captions`. The login lays itself out by `Fit::Height` and an
+  `writing`, `labels`, `room`, `runs`, `points` and `sections` went into
+  `layout`, `timeline`, `text` and `captions`. The login lays itself out by `Fit::Height` and an
   `Anchor`; a control's label keeps its `Margins`, as `Held` does, and the
   match bar's captions are that control's `Skin`.
+* **Pictures of the screen's own** are `Cutout`s: a sheet's cell, a grey
+  copy, painted pixels (`Stamp` before). A shadow is `cast_shadow`.
 * **Labels of a timeline** are found without regard to capitals, as the
   movies' scripts did. The login looked exactly.
 * **What the game tells** a screen, by a call, a value or while it answers,
@@ -54,6 +56,11 @@ early. Its script now steps on the middle of every motion.
   login's parsers.
 * Texts by key: `native/words.rs` and `hud/frame/texts.rs`.
 * `ui_abi::ButtonSound` in the replay player's actions, the host's type.
+* A text field made in code: `caption` (a line that grows), `column`
+  (centred, of one width) and `paragraph` (by a face named in the code).
+* Letters of another size: `resize_letters` for the text shown,
+  `write_sized` for later texts too.
+* `Shadow` and `Glow` are cast anew, `Shadows` keeps what the art gave.
 
 ### Proof
 

@@ -619,7 +619,7 @@ rounded outward by reading, not measured in a picture.
    places the messages, top to bottom: each at its own height or under what is
    above it, at every telling, and when the notice reaches lower than it did
    then. A verdict that ends is told to no part: it fades by the clock.
-   Freeze Tag's sound still waits at `Unwritten::Requests`.
+   Freeze Tag's sound is asked of the game (`Hud::ask`).
    Proof (`tests/hud_notices.rs`): a smoke script of 40 steps at 1920 x 1080
    with one resize, equal to the panels byte for byte over the whole screen but
    the chat's box: the game's message alone, under the notice and larger at half
