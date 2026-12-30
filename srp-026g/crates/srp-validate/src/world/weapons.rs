@@ -483,6 +483,95 @@ impl<'b> Writer<'b> {
     }
 }
 
+/// A weapon's counts, to make one ([`WeaponCounts::of`]): each field as the accessor of its
+/// name gives it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WeaponFields {
+    pub weapon: Option<DictId>,
+    pub kills: u16,
+    pub headshots: u16,
+    pub wall_kills: u16,
+    pub ricochet_kills: u16,
+    pub deaths: u16,
+    pub shots: u16,
+    pub hits: u16,
+    pub damage: u32,
+    pub kill_distance: u32,
+    pub longest_kill: u16,
+    pub held_ms: u32,
+}
+
+impl WeaponCounts {
+    /// The counts a table held in other rows says.
+    pub const fn of(fields: WeaponFields) -> Self {
+        let WeaponFields {
+            weapon,
+            kills,
+            headshots,
+            wall_kills,
+            ricochet_kills,
+            deaths,
+            shots,
+            hits,
+            damage,
+            kill_distance,
+            longest_kill,
+            held_ms,
+        } = fields;
+        Self {
+            weapon,
+            kills,
+            headshots,
+            wall_kills,
+            ricochet_kills,
+            deaths,
+            shots,
+            hits,
+            damage,
+            kill_distance,
+            longest_kill,
+            held_ms,
+        }
+    }
+}
+
+impl PlaceWeapons {
+    /// A place's weapons in their order (rising, as a table has them); `None` for more than
+    /// [`WEAPONS`].
+    pub fn of(counts: impl IntoIterator<Item = WeaponCounts>) -> Option<Self> {
+        let mut place = Self::NONE;
+        for counts in counts {
+            *place.counts.get_mut(usize::from(place.len))? = counts;
+            place.len = place.len.checked_add(1)?;
+        }
+        Some(place)
+    }
+
+    /// The bytes it takes of the block.
+    pub fn block_len(&self) -> usize {
+        usize::from(self.len).saturating_mul(ENTRY).saturating_add(1)
+    }
+
+    /// Its count and its entries, as [`encode`] writes a place: into a section being written.
+    pub fn write(&self, out: &mut crate::writer::Writer<'_>) -> Result<(), crate::writer::NoRoom> {
+        let mut bytes = [0u8; 1 + WEAPONS * ENTRY];
+        let mut writer = Writer::after(&mut bytes, 0);
+        writer.put(&[self.len]);
+        for counts in self.counts() {
+            counts.write(&mut writer);
+        }
+        let end = writer.at();
+        out.bytes(bytes.get(..end).unwrap_or_default())
+    }
+}
+
+/// The head of a block whose entries take `length` bytes ([`encode`]'s, and that of the two
+/// blocks after this one, which share its form): into a section being written.
+pub fn write_head(out: &mut crate::writer::Writer<'_>, length: usize) -> Result<(), crate::writer::NoRoom> {
+    out.u8(VERSION)?;
+    out.u16(u16::try_from(length).unwrap_or(u16::MAX))
+}
+
 /// The block of `places`' weapons, by roster place (at most 20 are
 /// written), as a game writes it after the statistics' tail.
 pub fn encode<'b>(places: &[PlaceWeapons], out: &'b mut [u8; MAX_BLOCK]) -> &'b [u8] {

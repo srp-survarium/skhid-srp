@@ -14,6 +14,8 @@ engine-math = { path = "../engine-math" }
 # writers beside them.
 srp-validate = { workspace = true }
 world-frame = { workspace = true }
+# Client patch 85's pickup record: what a place that left had dropped (`statistics::Left`).
+weapon-pickup = { path = "../weapon-pickup" }
 
 [dev-dependencies]
 # The corpus test reads recordings and builds each match's context as the server does.
