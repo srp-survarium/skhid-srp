@@ -4427,8 +4427,24 @@ st_srp_face_card	Rosto %1$s
 st_srp_faction_wars_description	Leve baterias ao dispositivo da sua equipe. Cada equipe recebe o equipamento de uma facção. Reconheça os aliados pelo uniforme. Eles não têm marcadores.
 st_srp_form_edge_helmet_5_closed	Fechar viseira
 st_srp_form_edge_helmet_5_closed_back	Abrir viseira
+st_srp_form_fr06_covered	Cobrir o rosto
+st_srp_form_fr06_covered_back	Descobrir o rosto
 st_srp_form_rpd_bipod	Instalar bipé
 st_srp_form_rpd_bipod_back	Remover bipé
+st_srp_fr06_boots_desc	Sussurro da Liberdade. O cano flexível permite andar mais rápido ao mirar. Com o conjunto completo, seus passos são ouvidos a uma distância menor.
+st_srp_fr06_boots_name	Botas Sussurro
+st_srp_fr06_cape_desc	Sussurro da Liberdade. As tiras soltas de tecido disfarçam o contorno dos ombros. A capa ocupa o lugar da mochila. Com as seis peças, você anda mais silenciosamente e recua mais rápido.
+st_srp_fr06_cape_name	Capa Sussurro
+st_srp_fr06_covered_desc	Sussurro da Liberdade. O lenço cobre o respirador. Clique com o botão direito e escolha “Descobrir o rosto” para enrolá-lo de novo. Os atributos continuam iguais.
+st_srp_fr06_covered_name	Capuz Sussurro (rosto coberto)
+st_srp_fr06_field_desc	Sussurro da Liberdade. Uma placa protege o peito por trás dos porta-carregadores. A proteção das mangas e das costas é mais leve. A barra cai solta sobre as coxas.
+st_srp_fr06_field_name	Jaqueta Sussurro
+st_srp_fr06_hands_desc	Sussurro da Liberdade. O tecido fino nas palmas e os punhos ajustados facilitam o manejo do ferrolho ou da telha deslizante entre os disparos.
+st_srp_fr06_hands_name	Luvas Sussurro
+st_srp_fr06_raised_desc	Sussurro da Liberdade. O lenço está enrolado acima dos olhos. Clique com o botão direito e escolha “Cobrir o rosto” para baixá-lo. Os atributos são iguais nas duas posições.
+st_srp_fr06_raised_name	Capuz Sussurro
+st_srp_fr06_trousers_desc	Sussurro da Liberdade. O corte folgado permite andar mais rápido ao se agachar. Com o conjunto completo, você pode recuar da posição de tiro mantendo o alvo na mira.
+st_srp_fr06_trousers_name	Calça Sussurro
 st_srp_fullscreen_hint	O jogo ocupa a tela inteira.\n+ Quadros mais estáveis e menos atraso nos controles\n- Alt+Tab para outros programas fica mais lento
 st_srp_graphics_preset_hint	Altera várias opções gráficas de uma vez.\n+ Níveis mais altos melhoram a iluminação e os detalhes das sombras.\n- O FPS pode cair. Só o mínimo reduz os detalhes à distância.\nResolução, escala de renderização e suavização de bordas são mantidas.
 st_srp_green_medkit_result	Sem dano por overdose
@@ -5028,6 +5044,7 @@ st_srp_set_duty	Dever
 st_srp_set_duty02	Dever "Bastião"
 st_srp_set_explorer	Explorador
 st_srp_set_firefighter	Bombeiro
+st_srp_set_fr06	Sussurro da Liberdade
 st_srp_set_freedom	Liberdade
 st_srp_set_heavy_armour	Blindagem pesada
 st_srp_set_hunter	Caçador

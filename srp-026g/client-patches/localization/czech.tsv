@@ -4427,8 +4427,24 @@ st_srp_face_card	Obličej %1$s
 st_srp_faction_wars_description	Noste baterie k zařízení svého týmu. Každý tým dostane vybavení jedné frakce. Spoluhráče poznáte podle uniforem. Značky spoluhráčů jsou skryté.
 st_srp_form_edge_helmet_5_closed	Sklopit hledí
 st_srp_form_edge_helmet_5_closed_back	Zvednout hledí
+st_srp_form_fr06_covered	Zakrýt obličej
+st_srp_form_fr06_covered_back	Odkrýt obličej
 st_srp_form_rpd_bipod	Nasadit dvojnožku
 st_srp_form_rpd_bipod_back	Sundat dvojnožku
+st_srp_fr06_boots_desc	Šepot Svobody. Pružný lem u kotníků umožňuje rychlejší pohyb při míření. S celou sadou jsou tvé kroky slyšet na kratší vzdálenost.
+st_srp_fr06_boots_name	Boty „Šepot“
+st_srp_fr06_cape_desc	Šepot Svobody. Volné pruhy látky rozbíjejí obrys ramen. Plášť zabírá místo batohu. Se všemi šesti díly našlapuješ tišeji a rychleji couváš.
+st_srp_fr06_cape_name	Plášť „Šepot“
+st_srp_fr06_covered_desc	Šepot Svobody. Šátek zakrývá respirátor. Klikni pravým tlačítkem a vyber „Odkrýt obličej“. Parametry se nezmění.
+st_srp_fr06_covered_name	Kapuce „Šepot“ (zakrytý obličej)
+st_srp_fr06_field_desc	Šepot Svobody. Za sumkami na zásobníky chrání hrudník pancéřový plát. Rukávy a záda mají lehčí ochranu. Spodní lem volně splývá přes stehna.
+st_srp_fr06_field_name	Bunda „Šepot“
+st_srp_fr06_hands_desc	Šepot Svobody. Tenká látka na dlaních a přiléhavé manžety usnadňují ovládání závěru nebo předpažbí mezi výstřely.
+st_srp_fr06_hands_name	Rukavice „Šepot“
+st_srp_fr06_raised_desc	Šepot Svobody. Šátek je vyhrnutý nad očima. Klikni pravým tlačítkem a vyber „Zakrýt obličej“. Obě polohy mají stejné parametry.
+st_srp_fr06_raised_name	Kapuce „Šepot“
+st_srp_fr06_trousers_desc	Šepot Svobody. Volný střih usnadňuje rychlý pohyb v podřepu. S celou sadou můžeš ustoupit z palebného postavení a přitom udržet cíl na mušce.
+st_srp_fr06_trousers_name	Kalhoty „Šepot“
 st_srp_fullscreen_hint	Hra zabere celou obrazovku.\n+ Často plynulejší snímky a menší zpoždění ovládání\n- Alt+Tab do jiných programů je pomalejší
 st_srp_graphics_preset_hint	Mění několik nastavení grafiky najednou.\n+ Vyšší kvalita zlepší osvětlení a detaily stínů.\n- Může snížit FPS. Jen minimum snižuje detaily v dálce.\nRozlišení, měřítko vykreslování a vyhlazování se nemění.
 st_srp_green_medkit_result	Bez zranění z předávkování
@@ -5028,6 +5044,7 @@ st_srp_set_duty	Povinnost
 st_srp_set_duty02	Povinnost "Bastion"
 st_srp_set_explorer	Průzkumník
 st_srp_set_firefighter	Hasič
+st_srp_set_fr06	Šepot Svobody
 st_srp_set_freedom	Svoboda
 st_srp_set_heavy_armour	Těžký pancíř
 st_srp_set_hunter	Lovec

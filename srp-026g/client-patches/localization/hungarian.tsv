@@ -4427,8 +4427,24 @@ st_srp_face_card	Arc %1$s
 st_srp_faction_wars_description	Vigyél akkumulátorokat a csapatod készülékéhez. Minden csapat egy frakció felszerelését kapja. Az egyenruhájukról ismerheted fel a társaidat. Nincsenek csapattársjelölők.
 st_srp_form_edge_helmet_5_closed	Rostély le
 st_srp_form_edge_helmet_5_closed_back	Rostély fel
+st_srp_form_fr06_covered	Arc eltakarása
+st_srp_form_fr06_covered_back	Arc felfedése
 st_srp_form_rpd_bipod	Villaállvány fel
 st_srp_form_rpd_bipod_back	Villaállvány le
+st_srp_fr06_boots_desc	A Szabadság suttogása. A rugalmas szárnak köszönhetően célzás közben gyorsabban mozoghatsz. A teljes szettben kisebb távolságból hallatszanak a lépteid.
+st_srp_fr06_boots_name	Suttogás bakancs
+st_srp_fr06_cape_desc	A Szabadság suttogása. A lelógó szövetcsíkok elmosódottá teszik a váll körvonalát. A köpeny a hátizsák helyét foglalja el. Mind a hat darabot viselve halkabban lépsz és gyorsabban hátrálsz.
+st_srp_fr06_cape_name	Suttogás köpeny
+st_srp_fr06_covered_desc	A Szabadság suttogása. A sál eltakarja a légzőmaszkot. A feltekeréséhez kattints jobb gombbal, és válaszd az „Arc felfedése” lehetőséget. Az értékek változatlanok maradnak.
+st_srp_fr06_covered_name	Suttogás csuklya (takart arc)
+st_srp_fr06_field_desc	A Szabadság suttogása. A tártáskák mögött páncéllemez védi a mellkast. A kabát ujján és hátán könnyebb a páncélzat. Az alja lazán a combra omlik.
+st_srp_fr06_field_name	Suttogás kabát
+st_srp_fr06_hands_desc	A Szabadság suttogása. A vékony tenyérrész és a szoros csuklópánt megkönnyíti a zárdugattyú vagy az előagy mozgatását két lövés között.
+st_srp_fr06_hands_name	Suttogás kesztyű
+st_srp_fr06_raised_desc	A Szabadság suttogása. A sál a szemed fölé van feltekerve. A lehúzásához kattints jobb gombbal, és válaszd az „Arc eltakarása” lehetőséget. Az értékek mindkét helyzetben azonosak.
+st_srp_fr06_raised_name	Suttogás csuklya
+st_srp_fr06_trousers_desc	A Szabadság suttogása. A bő szabásnak köszönhetően guggolva gyorsabban mozoghatsz. A teljes szettben úgy vonulhatsz vissza a tüzelőállásból, hogy közben célon tartod a fegyvert.
+st_srp_fr06_trousers_name	Suttogás nadrág
 st_srp_fullscreen_hint	A játék az egész képernyőt használja.\n+ Gyakran egyenletesebb kép és kisebb késés\n- Az Alt+Tab más programokra lassabb
 st_srp_graphics_preset_hint	Egyszerre több grafikai beállítást módosít.\n+ Magasabb szinten szebb a megvilágítás és részletesebbek az árnyékok.\n- Csökkenhet az FPS. Csak a minimum csökkenti a távoli részletességet.\nA felbontás, a renderelési skála és az élsimítás változatlan.
 st_srp_green_medkit_result	Nincs túladagolási sebzés
@@ -5028,6 +5044,7 @@ st_srp_set_duty	Szolgálat
 st_srp_set_duty02	Szolgálat "Bástya"
 st_srp_set_explorer	Felfedező
 st_srp_set_firefighter	Tűzoltó
+st_srp_set_fr06	A Szabadság suttogása
 st_srp_set_freedom	Szabadság
 st_srp_set_heavy_armour	Nehézpáncél
 st_srp_set_hunter	Vadász

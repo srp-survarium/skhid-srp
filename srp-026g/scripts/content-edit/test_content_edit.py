@@ -1126,6 +1126,9 @@ class OtherTables(unittest.TestCase):
         edits = json.loads((folder / 'armour-zones-1.json').read_text())
         vests = {f'gameplay/items/armour/{name}.options': row for name, row in rows.items()
                  if name.startswith('torso/') and len({row['armor'], row['back'], row['arms']}) > 1}
+        # Whisper ships its own zoned card. The released edit converts only the older vests.
+        whisper = vests.pop('gameplay/items/armour/torso/fr06_field.options')
+        self.assertEqual([whisper[k] for k in ('armor', 'back', 'arms')], ['0.84', '0.77', '0.72'])
         self.assertCountEqual([e['file'] for e in edits['set_entry']], vests.keys())
         self.assertCountEqual([e['files'] for e in edits['add_entry']
                                if e['files'].startswith('gameplay/items/armour/torso/')],
@@ -1222,6 +1225,21 @@ class OtherTables(unittest.TestCase):
         self.assertTrue(ce.same_cell(old, old))
         self.assertTrue(ce.same_cell('0.5', '0.50'))
 
+    def test_whisper_is_six_pieces_with_one_interchangeable_hood(self):
+        here = Path(ce.__file__).resolve().parent
+        _, _, items = ce.read_stats(str(here / 'items.tsv'))
+        _, _, armour = ce.read_stats(str(here / 'armor.tsv'))
+        _, _, sets = ce.read_stats(str(here / 'sets.tsv'))
+        self.assertEqual(items['1942']['name'], 'fr06_raised')
+        self.assertEqual(items['1942']['form'], '')
+        self.assertEqual(items['1943']['name'], 'fr06_covered')
+        self.assertEqual(items['1943']['form'], items['1942']['name'])
+        self.assertEqual(items['1943']['base_cost'], items['1942']['base_cost'])
+        self.assertEqual(armour['helmet/fr06_covered'], armour['helmet/fr06_raised'])
+        pieces = [v for k, v in sets[''].items() if k.startswith('fr06/pieces[')]
+        self.assertCountEqual(pieces, [items[str(i)]['name'] for i in (1941, 1942, 1944, 1945, 1946, 1947)])
+        self.assertCountEqual([v for k, v in sets[''].items() if k.startswith('fr06/bonus[')], ['1394', '1414'])
+
     def test_each_built_in_bonus_that_rolls_is_one_of_its_kinds_two_strongest(self):
         """docs/notes/built-in-bonuses.md: a built-in bonus of a kind that rolls is that kind's second-
         strongest row or its strongest (the strength: the drop weight, rarer is stronger), or a row
@@ -1229,6 +1247,11 @@ class OtherTables(unittest.TestCase):
         here = Path(ce.__file__).resolve().parent
         _, _, mods = ce.read_stats(str(here / 'modifications.tsv'))
         _, columns, armour = ce.read_stats(str(here / 'armor.tsv'))
+        # The owner kept Whisper's gloves at +8%. Only this cell is exempt from the ranking.
+        exception = ('gloves/fr06_hands', 'chamber_speed')
+        self.assertEqual(armour[exception[0]][exception[1]], '1472')
+        self.assertEqual(mods['1472']['kind'], 'parameters/chamber_a_round_modifier')
+        self.assertEqual(float(mods['1472']['value']), 0.08)
         ranked = {}
         for mid, row in mods.items():
             if float(row['drop_weight'] or 0) > 0:
@@ -1238,6 +1261,8 @@ class OtherTables(unittest.TestCase):
         checked = 0
         for piece, cells in armour.items():
             for column in bonuses:
+                if (piece, column) == exception:
+                    continue
                 kind = cells[column] and mods[cells[column]]['kind']
                 if kind in strongest:
                     value, least = (float(mods[str(mid)]['value']) for mid in (cells[column], strongest[kind][0]))
