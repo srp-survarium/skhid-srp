@@ -177,7 +177,8 @@ the kit's rows that the animation's own code needs.
 
 - Written: the crate `animation` and its eighteen patches; the pose's faster paths; the option for far players, off.
 - Proven: see the checks below. Each compares the original exe with the built one on made-up inputs, byte for byte.
-- Played: no. The option for far players has not been looked at in a game.
+- Played: by nobody at a screen. Two matches against bots without a window, see "Test matches". The option for far
+  players has not been looked at in a game.
 - Released: no.
 
 Found while it was put together, and put right: the engine's walk over the clips that play (0x39EDE0, which a jump out of
@@ -209,10 +210,35 @@ Also passed: `gone-code` (nothing gets to the 559,514 bytes that are gone), `hoo
 `cargo:animation` (64 tests), `cargo:engine-math`, `cargo:world-frame`, `bot-map-keys`.
 `cargo:srp-validate` fails its lint at `hit_report.rs:263`, as it does on main without this branch.
 
+Later the same day, on the tree with the fixes below: `selftest`, `ffa-native` (the round trip, with the hands', the fingers'
+and the feet's save and load named in it), `world-drift` over the local corpus (the game's check and the host's agree),
+`message-check`, `packet-recovery`, `arms-race-native`, `cargo:session`, `cargo:physics`, `cargo:client-body`, and the eight
+physics checks (`closest-points`, `object-queries`, `walk-step`, `physics-tick`, `world-questions`, `world-contents`,
+`world-things`, `subtick-hits`). `world-check` over the local corpus: 4,829 worlds pass and 1,919 are refused, the same 1,919
+as on main's trees the day before (old development recordings; none of the refusals is of the animation).
+
+### Test matches
+
+Two matches of one game against bots, without a window and without sound, map 765, each a little over four minutes with
+walking, jumps out of a sprint, shots and reloads.
+
+- The first (exe of 9202cc5ca1): no crash, no resync, 133 worlds; the server refused three, each with a bot's bullet whose
+  velocity was no number, and no bullet hit anybody. Cause: the hook for `animation_player::compute_bone_matrix` (0x391A20)
+  wrote the matrix and left EAX as it came, and the game's code that makes a player's head matrix reads the matrix through
+  EAX (0x2DA4E8); a shot's direction is taken from the head matrix. The pose's check compared the matrix and not what the
+  function gives back. Fixed in 72153c79c3; the check compares it now and fails on the exe before.
+- The second (exe of 72153c79c3): 185 worlds, all pass `world-check` and `world-drift`; the server refused no upload and
+  the game resynced 0 times. 934 bullet records in the worlds, none with a float that is no number; 26 deaths, all by
+  bullets. A weapon switch was probably not exercised (the new account has one weapon).
+
+After the first match every hook that replaces a function of the animation was looked at for what the game's own code
+reads of its result: of 72 functions, eleven give something back that a live caller reads, and the other ten hooks gave it.
+
 ### Handoff
 
-Open before a merge: a local test match with its worlds checked, `world-check` and `world-drift` over the corpus, the
-round trip (`ffa-native`), `selftest`, the bot gate (a saved world's parser changed), and the owner's playtest.
+Open before a merge: the owner's look at it on a screen (no check sees whether a pose looks right); `cargo:match-server`
+and the bot gate's rows (the server built from this tree ran both matches); the bots' A/B bench, which the gate asks for
+because a saved world's parser changed; `cargo:mapdata`, whose crate and source digest are main's.
 
 ## 2026-12-29 — The spatial index (#5111)
 
