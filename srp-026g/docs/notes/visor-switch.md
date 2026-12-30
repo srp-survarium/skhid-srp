@@ -1,14 +1,24 @@
 # An item's two forms in the lobby
 
 The [AK-74 parts and RPD bipod](weapons-stk2.md) use the attachment shop.
-The right-click switch remains available for the Keeper helmet.
+Right-click the Keeper helmet or the Whisper of Freedom hood to switch forms in the lobby.
+
+## Whisper of Freedom
+
+The shop sells the hood with the scarf rolled up (`fr06_raised`, 1942). **Cover face** pulls
+the scarf down over the respirator (`fr06_covered`, 1943). **Uncover face** rolls it up again.
+The player owns one hood. Both positions occupy the helmet and mask slots on all ten heads,
+protect the same areas and have identical stats and bonuses. The [six-piece set](set-bonuses.md)
+lists only the base hood. Either position completes it.
+
+## Keeper
 
 The owner's rules (2026-12-02) for the "Keeper" helmet (`edge_helmet_5`, 202) and its closed form
 (`edge_helmet_5_closed`, 1820, the resource-porter pack `keeper-closed`).
 
 - **What:** one helmet with two forms. The player switches it in the lobby: right-click on it
   (inventory or a kit's paperdoll) offers **Close visor** on the open form, **Open visor** on the
-  closed one. Only this helmet has the entry.
+  closed one.
 - **The same item:** the switch changes the item's form (its dictionary id, 202 ↔ 1820) and
   nothing else: the same item id, condition, modifications (its bonuses), upgrades and reroll
   state, the same places in the kits. No cost, no cooldown.

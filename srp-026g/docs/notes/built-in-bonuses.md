@@ -24,7 +24,10 @@ The owner's rule (2026-10-29; the bonus cells of content-edit `armor.tsv`, once 
   (1051, which does not roll) gives more.
 - Held in `scripts/content-edit/armor.tsv` (a bonus cell is the modification's id); the content-edit
   test `test_each_built_in_bonus_that_rolls_is_one_of_its_kinds_two_strongest` checks every cell
-  against `modifications.tsv`, so a new item's cell must follow it.
+  against `modifications.tsv`.
+- The owner approved one exception on 2026-12-30. Whisper of Freedom gloves
+  (`gloves/fr06_hands`) keep +8% chambering speed (1472). The check pins that cell and
+  its value. Every other piece still follows the two-strongest rule, including other gloves.
 - The exoskeleton suits come after it (docs/notes/exo-suits.md): the Duty suit gets the weight
   limit +5 kg and regeneration +15 %, the kinds' top rows.
 - Owned pieces get it at once (defaults come from the config).

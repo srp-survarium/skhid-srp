@@ -4427,8 +4427,24 @@ st_srp_face_card	Lice %1$s
 st_srp_faction_wars_description	Donesite baterije do uređaja svoje ekipe. Svaka ekipa dobiva opremu jedne frakcije. Prepoznajte suigrače po odorama. Nema oznaka suigrača.
 st_srp_form_edge_helmet_5_closed	Spusti vizir
 st_srp_form_edge_helmet_5_closed_back	Podigni vizir
+st_srp_form_fr06_covered	Prekrij lice
+st_srp_form_fr06_covered_back	Otkrij lice
 st_srp_form_rpd_bipod	Postavi dvonožac
 st_srp_form_rpd_bipod_back	Skini dvonožac
+st_srp_fr06_boots_desc	Šapat Slobode. Savitljivi rub oko gležnja omogućuje brže kretanje pri ciljanju. S cijelim kompletom koraci se čuju na manjoj udaljenosti.
+st_srp_fr06_boots_name	Čizme „Šapat”
+st_srp_fr06_cape_desc	Šapat Slobode. Viseće trake tkanine prikrivaju obrise ramena. Plašt zauzima mjesto ruksaka. Svih šest dijelova omogućuje tiše korake i brže kretanje unatrag.
+st_srp_fr06_cape_name	Plašt „Šapat”
+st_srp_fr06_covered_desc	Šapat Slobode. Šal prekriva zaštitnu masku. Klikni desnom tipkom miša i odaberi „Otkrij lice” kako bi ga podigao. Svojstva ostaju ista.
+st_srp_fr06_covered_name	Kapuljača „Šapat” (prekriveno lice)
+st_srp_fr06_field_desc	Šapat Slobode. Iza džepova za spremnike nalazi se prsna ploča. Rukavi i leđa imaju lakši oklop. Donji rub slobodno pada preko bedara.
+st_srp_fr06_field_name	Jakna „Šapat”
+st_srp_fr06_hands_desc	Šapat Slobode. Tanka tkanina na dlanovima i pripijene manšete olakšavaju rukovanje zatvaračem ili pomičnim potkundakom između hitaca.
+st_srp_fr06_hands_name	Rukavice „Šapat”
+st_srp_fr06_raised_desc	Šapat Slobode. Šal je zavrnut iznad očiju. Klikni desnom tipkom miša i odaberi „Prekrij lice” kako bi ga spustio. Oba položaja imaju ista svojstva.
+st_srp_fr06_raised_name	Kapuljača „Šapat”
+st_srp_fr06_trousers_desc	Šapat Slobode. Širok kroj omogućuje brže kretanje u čučnju. S cijelim kompletom možeš se povući s vatrenog položaja i zadržati metu na nišanu.
+st_srp_fr06_trousers_name	Hlače „Šapat”
 st_srp_fullscreen_hint	Igra zauzima cijeli zaslon.\n+ Često ravnomjernije slike i manje kašnjenje kontrola\n- Alt+Tab do drugih programa je sporiji
 st_srp_graphics_preset_hint	Mijenja nekoliko grafičkih postavki odjednom.\n+ Viša kvaliteta donosi bolje osvjetljenje i detaljnije sjene.\n- Može smanjiti FPS. Samo minimum smanjuje detalje u daljini.\nRazlučivost, skala iscrtavanja i zaglađivanje ostaju isti.
 st_srp_green_medkit_result	Bez štete od predoziranja
@@ -5028,6 +5044,7 @@ st_srp_set_duty	Dužnost
 st_srp_set_duty02	Dužnost "Bastion"
 st_srp_set_explorer	Istraživač
 st_srp_set_firefighter	Vatrogasac
+st_srp_set_fr06	Šapat Slobode
 st_srp_set_freedom	Sloboda
 st_srp_set_heavy_armour	Teški oklop
 st_srp_set_hunter	Lovac

@@ -4427,8 +4427,24 @@ st_srp_face_card	Gesicht %1$s
 st_srp_faction_wars_description	Bringe Batterien zum Gerät deines Teams. Jedes Team erhält die Ausrüstung einer Fraktion. Erkenne deine Mitspieler an der Uniform. Es gibt keine Teammarkierungen.
 st_srp_form_edge_helmet_5_closed	Visier schließen
 st_srp_form_edge_helmet_5_closed_back	Visier öffnen
+st_srp_form_fr06_covered	Gesicht bedecken
+st_srp_form_fr06_covered_back	Gesicht freilegen
 st_srp_form_rpd_bipod	Zweibein anbringen
 st_srp_form_rpd_bipod_back	Zweibein abnehmen
+st_srp_fr06_boots_desc	Flüstern der Freiheit. Der flexible Schaft lässt dich beim Zielen schneller gehen. Mit dem vollständigen Set sind deine Schritte über eine kürzere Entfernung zu hören.
+st_srp_fr06_boots_name	Stiefel „Flüstern“
+st_srp_fr06_cape_desc	Flüstern der Freiheit. Lose Stoffstreifen verwischen die Schulterkonturen. Der Umhang belegt den Rucksackplatz. Mit allen sechs Teilen gehst du leiser und bewegst dich schneller rückwärts.
+st_srp_fr06_cape_name	Umhang „Flüstern“
+st_srp_fr06_covered_desc	Flüstern der Freiheit. Das Tuch bedeckt die Atemschutzmaske. Wähle per Rechtsklick „Gesicht freilegen“, um es hochzurollen. Die Werte bleiben gleich.
+st_srp_fr06_covered_name	Kapuze „Flüstern“ (Gesicht bedeckt)
+st_srp_fr06_field_desc	Flüstern der Freiheit. Hinter den Magazintaschen schützt eine Platte die Brust. Ärmel und Rücken sind leichter gepanzert. Der Saum fällt locker über die Oberschenkel.
+st_srp_fr06_field_name	Jacke „Flüstern“
+st_srp_fr06_hands_desc	Flüstern der Freiheit. Dünne Handflächen und eng anliegende Bündchen erleichtern das Repetieren zwischen den Schüssen.
+st_srp_fr06_hands_name	Handschuhe „Flüstern“
+st_srp_fr06_raised_desc	Flüstern der Freiheit. Das Tuch sitzt über den Augen. Wähle per Rechtsklick „Gesicht bedecken“, um es herunterzuziehen. Die Werte bleiben gleich.
+st_srp_fr06_raised_name	Kapuze „Flüstern“
+st_srp_fr06_trousers_desc	Flüstern der Freiheit. Der weite Schnitt lässt dich in der Hocke schneller vorankommen. Mit dem vollständigen Set kannst du dich aus deiner Stellung zurückziehen und dabei das Ziel im Visier behalten.
+st_srp_fr06_trousers_name	Hose „Flüstern“
 st_srp_fullscreen_hint	Das Spiel übernimmt den ganzen Bildschirm.\n+ Oft gleichmäßigere Bilder und weniger Eingabeverzögerung\n- Alt+Tab zu anderen Programmen dauert länger
 st_srp_graphics_preset_hint	Ändert mehrere Grafikeinstellungen auf einmal.\n+ Höhere Stufen verbessern Licht und Schattendetails.\n- Die Bildrate kann sinken. Nur Minimal senkt die Sichtdetails.\nAuflösung, Renderskalierung und Kantenglättung bleiben gleich.
 st_srp_green_medkit_result	Kein Schaden durch Überdosis
@@ -5028,6 +5044,7 @@ st_srp_set_duty	Pflicht
 st_srp_set_duty02	Pflicht "Bastion"
 st_srp_set_explorer	Forscher
 st_srp_set_firefighter	Feuerwehr
+st_srp_set_fr06	Flüstern der Freiheit
 st_srp_set_freedom	Freiheit
 st_srp_set_heavy_armour	Schwere Panzerung
 st_srp_set_hunter	Jäger
