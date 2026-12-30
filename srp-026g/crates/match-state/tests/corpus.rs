@@ -42,6 +42,13 @@ struct Tally {
     differing: usize,
     /// Kept and restored into another world: not the same.
     not_restored: usize,
+    /// Uploads whose game reported a hash for their tick (0xDF): the CRC of the body is the
+    /// one reported, or another; and those with no report.
+    hash_same: usize,
+    hash_other: usize,
+    hash_unreported: usize,
+    /// Worlds read whose hash, made of the state, is the CRC of their bytes.
+    hashed: usize,
     /// Worlds read and kept.
     kept: usize,
     /// The time the keeps and the restores took, all together.
@@ -80,6 +87,10 @@ impl Tally {
         self.round_tripped += other.round_tripped;
         self.differing += other.differing;
         self.not_restored += other.not_restored;
+        self.hash_same += other.hash_same;
+        self.hash_other += other.hash_other;
+        self.hash_unreported += other.hash_unreported;
+        self.hashed += other.hashed;
         self.kept += other.kept;
         self.keep_ns += other.keep_ns;
         self.restore_ns += other.restore_ns;
@@ -219,7 +230,14 @@ fn one_world(
         }
     }
     match match_state::encode(world, room) {
-        Ok(len) if &room[..len] == body => tally.round_tripped += 1,
+        Ok(len) if &room[..len] == body => {
+            tally.round_tripped += 1;
+            if match_state::hash(world, room).map(|hashed| hashed.crc)
+                == Ok(match_state::crc32(body))
+            {
+                tally.hashed += 1;
+            }
+        }
         Ok(len) => {
             tally.differing += 1;
             if tally.examples.len() < 40 {
@@ -301,6 +319,19 @@ fn one_recording(path: &Path, parts: bool) -> Tally {
     for upload in &recording.uploads {
         tally.worlds += 1;
         let name = format!("{file} t{} p{}", upload.time, upload.place);
+        match upload.reported {
+            None => tally.hash_unreported += 1,
+            Some(crc) if crc == match_state::crc32(&upload.body) => tally.hash_same += 1,
+            Some(crc) => {
+                tally.hash_other += 1;
+                if tally.examples.len() < 40 {
+                    tally.examples.push(format!(
+                        "{name}: reported {crc:08X}, its bytes have {:08X}",
+                        match_state::crc32(&upload.body)
+                    ));
+                }
+            }
+        }
         world_validation::with_contexts(upload.time, recording.places(), roster, |contexts| {
             let mut first = None;
             for context in contexts {
@@ -374,6 +405,10 @@ fn every_recorded_world_reads_and_writes_back_the_same() {
         "  round-tripped: {}, differing: {}, not the same after keep and restore: {}",
         tally.round_tripped, tally.differing, tally.not_restored
     );
+    eprintln!(
+        "  hashes: of the uploads whose game reported its tick's (0xDF), {} have the reported CRC and {} another; {} had no report; {} worlds hash from the state as their bytes do",
+        tally.hash_same, tally.hash_other, tally.hash_unreported, tally.hashed
+    );
     let read = tally.kept.max(1);
     eprintln!(
         "  bytes: wire {} a world (largest {}), kept {} a world (largest {}), a world's room {}",
@@ -405,7 +440,31 @@ fn every_recorded_world_reads_and_writes_back_the_same() {
     // recordings hold those of test builds whose content never reached this tree (`world-check`
     // counts the same ones). They are counted above and not read.
     assert!(tally.round_tripped > 0, "no world was read");
-    assert!(tally.not_decoded.is_empty() && tally.not_encoded.is_empty(), "a world was not read or not written");
-    assert_eq!(tally.differing, 0, "a world was written back as other bytes");
-    assert_eq!(tally.not_restored, 0, "a kept world was restored as another");
+    assert!(
+        tally.not_decoded.is_empty() && tally.not_encoded.is_empty(),
+        "a world was not read or not written"
+    );
+    assert_eq!(
+        tally.differing, 0,
+        "a world was written back as other bytes"
+    );
+    assert_eq!(
+        tally.not_restored, 0,
+        "a kept world was restored as another"
+    );
+    assert_eq!(
+        tally.hashed, tally.round_tripped,
+        "a world's hash is not the CRC of its bytes"
+    );
+    // A game reports the CRC of the world it later uploads. A few uploads are of other bytes
+    // than their game hashed for that tick (5 of 6,809 on 2026-12-30: each is printed above);
+    // a CRC of another make would agree with none.
+    assert!(
+        tally.hash_same > 0,
+        "no recorded upload had its game's hash report"
+    );
+    assert!(
+        tally.hash_other * 100 <= tally.hash_same,
+        "the CRC is not the one the games report"
+    );
 }

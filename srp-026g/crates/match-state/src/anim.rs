@@ -5,7 +5,7 @@
 //! |---|---|---|---|
 //! | tree | 20 (one a place) | `head` 16, `stands` 48 | the pose |
 //! | lexeme | 63 a tree (its count's six bits) | hot: `playing` 12, `clip_due` 12, `weight_due` 8, `moved` 12; cold: `shape` 24, `operands` 4 | every step moves `playing`; the dues when one is due; `shape` when the tree changes |
-//! | operand | 4,096 in all | 16 | with its lexeme's weights and speed |
+//! | operand | 4,096 in all (1,759 a tree) | 16 | with its lexeme's weights and speed |
 //!
 //! A lexeme's rows hold what the format's records say (`world_frame::animation::{State, Events,
 //! Node}`: 20, 36 and 56 bytes as the format's reader hands them out, a `u32` for every few
@@ -13,12 +13,29 @@
 //! and the rows of the records without loss ([`Lexemes::state`], [`Lexemes::events`],
 //! [`Lexemes::node`]). An operand is the format's own (16 bytes).
 //!
-//! The format bounds a tree's operands only by the memory a game reads the tree into
-//! (`TREE_ROOM`, some 2,300 of them), which no tree comes near: the most a tree has in the
-//! recorded worlds is 153 (of 23 lexemes; `tests/corpus.rs` prints both). So the trees share one
-//! table of 4,096: twenty trees at that most, and a third again. A world with more is
-//! [`Full`] (`DecodeFault::Full`), not read short. The operands of a tree lie together, in the
-//! trees' order of place; a lexeme names its own by where they start.
+//! WHERE THE BOUND COMES FROM
+//!
+//! The game bounds a tree's operands only by the memory it reads the tree into: `TREE_ROOM`,
+//! 7000h bytes (0x33FF3B), which `world_frame::animation`'s walk counts a tree against. A
+//! lexeme's fixed parts take 512 of them, a change 14h and a plain weight 0Ch, so the longest
+//! chain that fits is 879 changes and 880 weights: 1,759 operands in one tree, 35,180 in twenty
+//! (563 KB of rows). No tree comes near: the most one has in the recorded worlds is 153 (of 23
+//! lexemes; `tests/corpus.rs` prints both). So the trees share one table of 4,096, a pool: one
+//! tree at the game's bound and nineteen at the recorded most, or twenty at that most and a
+//! third again. A world with more is [`Full`] (`DecodeFault::Full`), not read short.
+//!
+//! The operands of a tree lie together, the trees' in the order of their places: a tree says
+//! how many it has, so its stretch starts where the stretches before it end
+//! ([`Trees::operands_of`]), and a lexeme names its own by where they start in its tree's.
+//! Nothing of one tree names a row by where another tree's rows are.
+//!
+//! WHAT CHANGES WHICH ROWS THERE ARE
+//!
+//! | what happens | operation | what holds after it |
+//! |---|---|---|
+//! | a player is given another mix (`animation::transition`, a change of target) | [`Trees::lay`], [`Laying::lexeme`] | the tree is the lexemes laid, each with its operands one after another; the other trees are as they were |
+//! | the tree's tick takes lexemes out (those that ended, those of an object that is gone) | [`Trees::take_out`] | the others keep their order, and their operands stand together again |
+//! | a player has no tree (it left) | [`Trees::forget`] | no lexeme and no operand of it |
 //!
 //! [`Full`]: crate::column::Full
 
@@ -30,7 +47,7 @@ use world_frame::animation::{
 };
 
 use crate::bounds::PLACES;
-use crate::column::{Cell, Each, Full, Row};
+use crate::column::{Cell, Each, Full, Range, Row};
 use crate::error::{DecodeFault, EncodeFault};
 use crate::id::Place;
 use crate::{group, index, row, state_row, table};
@@ -179,8 +196,8 @@ row! {
         pub spare: u8 = 0,
     }
 
-    /// Which operands are a lexeme's: `count` from `first` on, each before what it changes
-    /// from and to.
+    /// Which of its tree's operands are a lexeme's: `count` from the tree's `first` on, each
+    /// before what it changes from and to.
     pub struct Operands[size 4, align 2] {
         pub first: u16 = 0,
         pub count: u16 = 0,
@@ -314,7 +331,9 @@ impl From<Shape> for Node {
 }
 
 table! {
-    pub struct Lexemes[LexemeIx; MAX_LEXEMES] of Lexeme {
+    /// A tree's lexemes, in the tree's order. Which there are is changed by a change of
+    /// target ([`Trees::lay`]) and by the tree's tick taking some out ([`Trees::take_out`]).
+    pub struct Lexemes[LexemeIx; MAX_LEXEMES] of Lexeme with nothing {
         /// Where it is: what a step moves.
         hot playing: Playing,
         /// What comes next for it.
@@ -324,10 +343,13 @@ table! {
         hot moved: [f32; 3],
         /// What it is: changes when the tree does.
         cold shape: Shape,
+        /// Which of its tree's operands are its own.
         cold operands: Operands,
     }
 
-    pub struct TreeOperands[OperandIx; MAX_OPERANDS] of TreeOperand {
+    /// The operands of every tree: tree by tree in the order of their places, and in a tree
+    /// lexeme by lexeme.
+    pub struct TreeOperands[OperandIx; MAX_OPERANDS] of TreeOperand with nothing {
         hot operand: Operand,
     }
 }
@@ -357,6 +379,15 @@ group! {
         /// Where the first object stands: three axes and a place.
         pub stands: Cell<[f32; 12]> = Cell::EMPTY,
         pub lexemes: Lexemes = Lexemes::EMPTY,
+        /// How many of the operands are this tree's: its lexemes' together.
+        owned: Cell<u16> = Cell::EMPTY,
+    }
+}
+
+impl Tree {
+    /// How many operands the tree has.
+    pub fn operand_count(&self) -> usize {
+        usize::from(*self.owned.get())
     }
 }
 
@@ -364,7 +395,185 @@ group! {
     /// Every place's tree, and the operands of them all.
     pub struct Trees {
         pub of: Each<Place, Tree, PLACES> = Each::of([Tree::EMPTY; PLACES]),
+        /// A tree's are one stretch ([`Trees::operands_of`]); a lexeme's are `count` of its
+        /// tree's from `first` on.
         pub operands: TreeOperands = TreeOperands::EMPTY,
+    }
+}
+
+/// A lexeme as a change of target lays it: its rows but which operands are its own, which the
+/// laying says.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Laid {
+    pub playing: Playing,
+    pub clip_due: Option<ClipDue>,
+    pub weight_due: Option<WeightDue>,
+    pub moved: [f32; 3],
+    pub shape: Shape,
+}
+
+/// A tree being laid anew ([`Trees::lay`]): lexeme after lexeme, each with its operands. What
+/// of the room asked for is not used is given back when this is let go, so the trees' operands
+/// stand one tree after another whatever was laid.
+pub struct Laying<'a> {
+    tree: &'a mut Tree,
+    operands: &'a mut TreeOperands,
+    /// Where the tree's operands start among all, how many are laid and how many have room.
+    first: usize,
+    laid: usize,
+    room: usize,
+}
+
+impl Laying<'_> {
+    /// Lays the tree's next lexeme with its operands. Says which table is full: the tree's
+    /// lexemes, or the operands the laying asked room for.
+    pub fn lexeme(&mut self, lexeme: Laid, operands: &[Operand]) -> Result<LexemeIx, Full> {
+        if operands.len() > self.room - self.laid || operands.len() > usize::from(u8::MAX) {
+            return Err(Full {
+                table: "the operands a tree's laying asked for",
+                capacity: self.room,
+            });
+        }
+        let Laid {
+            playing,
+            clip_due,
+            weight_due,
+            moved,
+            shape,
+        } = lexeme;
+        let id = self.tree.lexemes.put_in(
+            usize::MAX,
+            Lexeme {
+                playing,
+                clip_due,
+                weight_due,
+                moved,
+                shape: Shape {
+                    operand_count: operands.len() as u8,
+                    ..shape
+                },
+                operands: Operands {
+                    first: self.laid as u16,
+                    count: operands.len() as u16,
+                },
+            },
+        )?;
+        let into = self.operands.operand.first_mut(self.first + self.room);
+        if let Some(into) =
+            into.get_mut(self.first + self.laid..self.first + self.laid + operands.len())
+        {
+            into.copy_from_slice(operands);
+        }
+        self.laid += operands.len();
+        self.tree.owned.set(self.laid as u16);
+        Ok(id)
+    }
+}
+
+impl Drop for Laying<'_> {
+    fn drop(&mut self) {
+        self.operands
+            .take_out(self.first + self.laid, self.room - self.laid);
+    }
+}
+
+impl Trees {
+    /// The operands of the tree of `place`: one stretch, behind those of the places before.
+    pub fn operands_of(&self, place: Place) -> Range<OperandIx> {
+        let first: usize = Place::first(place.index())
+            .map(|before| self.of[before].operand_count())
+            .sum();
+        Range::new(first, self.of[place].operand_count()).unwrap_or(Range::NONE)
+    }
+
+    /// The operands of one lexeme of the tree of `place`.
+    pub fn operands_of_lexeme(&self, place: Place, lexeme: LexemeIx) -> Range<OperandIx> {
+        let tree = self.operands_of(place);
+        let own = self.of[place].lexemes.operands[lexeme];
+        Range::new(
+            tree.first() + usize::from(own.first),
+            usize::from(own.count),
+        )
+        .unwrap_or(Range::NONE)
+    }
+
+    /// The player at `place` has no tree: its lexemes and its operands go.
+    pub fn forget(&mut self, place: Place) {
+        let owned = self.operands_of(place);
+        self.operands.take_out(owned.first(), owned.len());
+        let tree = &mut self.of[place];
+        tree.lexemes.clear();
+        tree.owned.set(0);
+        tree.stands.set([0.0; 12]);
+        tree.head.set(None);
+    }
+
+    /// A change of target (`animation::transition`, which counts before it lays): the tree of
+    /// `place` is laid anew, with room for `operands` operands. What it was goes; the trees
+    /// of the other places are not touched, and their operands stand behind as before.
+    pub fn lay(
+        &mut self,
+        place: Place,
+        head: Head,
+        stands: [f32; 12],
+        operands: usize,
+    ) -> Result<Laying<'_>, Full> {
+        let owned = self.operands_of(place);
+        if self.operands.room() + owned.len() < operands {
+            return Err(Full {
+                table: "TreeOperands",
+                capacity: MAX_OPERANDS,
+            });
+        }
+        self.operands.take_out(owned.first(), owned.len());
+        self.operands.open(owned.first(), operands)?;
+        let tree = &mut self.of[place];
+        tree.lexemes.clear();
+        tree.owned.set(0);
+        tree.stands.set(stands);
+        tree.head.set(Some(head));
+        Ok(Laying {
+            tree,
+            operands: &mut self.operands,
+            first: owned.first(),
+            laid: 0,
+            room: operands,
+        })
+    }
+
+    /// The tree's tick takes lexemes out (`animation::tree`'s `take_out`: those that ended,
+    /// those of an object that is gone): the ones `goes` says go with their operands, and the
+    /// others keep their order. Says how many went.
+    pub fn take_out(
+        &mut self,
+        place: Place,
+        mut goes: impl FnMut(&Lexemes, LexemeIx) -> bool,
+    ) -> usize {
+        let owned = self.operands_of(place);
+        let tree = &mut self.of[place];
+        let room = self.operands.operand.first_mut(owned.end());
+        // The operands of those that stay move down within the tree's stretch, in one walk.
+        let mut kept = 0usize;
+        let went = tree.lexemes.keep_only(|lexemes, id| !goes(lexemes, id));
+        for id in tree.lexemes.ids() {
+            let own = tree.lexemes.operands[id];
+            let (from, count) = (
+                owned.first() + usize::from(own.first),
+                usize::from(own.count),
+            );
+            if from + count <= room.len() {
+                room.copy_within(from..from + count, owned.first() + kept);
+            }
+            tree.lexemes.operands[id] = Operands {
+                first: kept as u16,
+                count: own.count,
+            };
+            kept += count;
+        }
+        tree.owned.set(kept as u16);
+        self.operands
+            .take_out(owned.first() + kept, owned.len() - kept);
+        went
     }
 }
 
@@ -373,6 +582,9 @@ struct Told<'a> {
     tree: &'a mut Tree,
     operands: &'a mut TreeOperands,
     head: Head,
+    /// Where the tree's operands start among all, and how many it has so far.
+    first: usize,
+    count: usize,
     /// The lexeme whose operands come now.
     of: Option<LexemeIx>,
     full: Option<Full>,
@@ -389,7 +601,7 @@ impl Told<'_> {
                 shape: <Shape as Row>::EMPTY,
                 operands: Operands { first: 0, count: 0 },
             };
-            if let Err(full) = self.tree.lexemes.push(empty) {
+            if let Err(full) = self.tree.lexemes.put_in(usize::MAX, empty) {
                 self.full.get_or_insert(full);
                 return None;
             }
@@ -430,13 +642,20 @@ impl Parted for Told<'_> {
     fn operands_of(&mut self, lexeme: usize) {
         self.of = self.lexeme(lexeme);
         if let Some(id) = self.of {
-            self.tree.lexemes.operands[id] = Operands { first: self.operands.len() as u16, count: 0 };
+            self.tree.lexemes.operands[id] = Operands {
+                first: self.count as u16,
+                count: 0,
+            };
         }
     }
 
     fn set_operand(&mut self, operand: Operand) {
-        match self.operands.push(TreeOperand { operand }) {
+        match self
+            .operands
+            .put_in(self.first + self.count, TreeOperand { operand })
+        {
             Ok(_) => {
+                self.count += 1;
                 if let Some(id) = self.of {
                     self.tree.lexemes.operands[id].count += 1;
                 }
@@ -459,6 +678,8 @@ struct Says<'a> {
     tree: &'a Tree,
     operands: &'a TreeOperands,
     head: Head,
+    /// Where the tree's operands start among all.
+    first: usize,
     /// The next operand to say.
     next: usize,
 }
@@ -492,7 +713,7 @@ impl Parted for Says<'_> {
 
     fn operands_of(&mut self, lexeme: usize) {
         if let Some(id) = self.lexeme(lexeme) {
-            self.next = usize::from(self.tree.lexemes.operands[id].first);
+            self.next = self.first + usize::from(self.tree.lexemes.operands[id].first);
         }
     }
 
@@ -510,19 +731,37 @@ impl Parted for Says<'_> {
 }
 
 /// Reads the tree at the start of `bytes` as the tree of `place`; `None` for a player with none.
-/// Its operands go behind those already there: a world's trees are read in the order of their
-/// places into trees that were cleared ([`World::clear`](crate::World::clear)).
-pub(crate) fn decode(bytes: Option<&[u8]>, place: Place, trees: &mut Trees) -> Result<(), DecodeFault> {
-    let tree = &mut trees.of[place];
-    tree.lexemes.clear();
-    tree.stands.set([0.0; 12]);
-    tree.head.set(None);
+/// What the tree was goes, and its operands stand behind those of the places before it.
+pub(crate) fn decode(
+    bytes: Option<&[u8]>,
+    place: Place,
+    trees: &mut Trees,
+) -> Result<(), DecodeFault> {
+    trees.forget(place);
     let Some(bytes) = bytes else {
         return Ok(());
     };
-    let mut told = Told { tree, operands: &mut trees.operands, head: Head::default(), of: None, full: None };
-    wire::read(bytes, &mut told).map_err(DecodeFault::Tree)?;
-    let Told { tree, head, full, .. } = told;
+    let first = trees.operands_of(place).first();
+    let tree = &mut trees.of[place];
+    let mut told = Told {
+        tree,
+        operands: &mut trees.operands,
+        head: Head::default(),
+        first,
+        count: 0,
+        of: None,
+        full: None,
+    };
+    let read = wire::read(bytes, &mut told);
+    let Told {
+        tree,
+        head,
+        count,
+        full,
+        ..
+    } = told;
+    tree.owned.set(count as u16);
+    read.map_err(DecodeFault::Tree)?;
     if let Some(full) = full {
         return Err(DecodeFault::Full(full));
     }
@@ -537,7 +776,19 @@ pub(crate) fn encode(trees: &Trees, place: Place, out: &mut [u8]) -> Result<Opti
     let Some(head) = *tree.head.get() else {
         return Ok(None);
     };
-    let head = Head { lexemes: Small::low(tree.lexemes.len() as u32), ..head };
-    let mut says = Says { tree, operands: &trees.operands, head, next: 0 };
-    wire::write(&mut says, out).map(Some).map_err(EncodeFault::Tree)
+    let head = Head {
+        lexemes: Small::low(tree.lexemes.len() as u32),
+        ..head
+    };
+    let first = trees.operands_of(place).first();
+    let mut says = Says {
+        tree,
+        operands: &trees.operands,
+        head,
+        first,
+        next: first,
+    };
+    wire::write(&mut says, out)
+        .map(Some)
+        .map_err(EncodeFault::Tree)
 }

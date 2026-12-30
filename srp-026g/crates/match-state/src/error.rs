@@ -1,4 +1,5 @@
-//! What can go wrong at the boundary to the wire, and where.
+//! What can go wrong at the boundary to the wire, and where; and why an operation on the state
+//! is refused.
 
 use srp_validate::writer::NoRoom;
 use world_frame::AnimFault;
@@ -87,4 +88,20 @@ pub enum EncodeError {
     /// A player state over its buffer, a section over its u16 length or a body over
     /// [`MAX_BODY`](crate::bounds::MAX_BODY): `len` bytes.
     TooLong { part: Part, len: usize },
+}
+
+/// Why an operation on the state did nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// A table had no room for a row: the table.
+    Full(Full),
+    /// A row was to name a thing its table has not (a grenade past the world's list, an
+    /// artefact the map did not make): the table. No row is written that names nothing.
+    Missing { table: &'static str },
+}
+
+impl From<Full> for Refused {
+    fn from(full: Full) -> Self {
+        Refused::Full(full)
+    }
 }

@@ -19,6 +19,17 @@
 //! than a few carried at once, and most matches have none, so a keep copies what is carried
 //! and nothing for those who carry nothing.
 //!
+//! WHAT CHANGES WHICH ROWS THERE ARE
+//!
+//! | what happens | operation | what holds after it |
+//! |---|---|---|
+//! | a player takes a battery in hand (`Battery::taken`); puts it in a container or lets it fall (`let_go`) | [`State::carry`], `carried.take` | one row a carrier, by place |
+//! | a kit is filled and emptied (`fill_kit`, `empty_kit`) | [`ArtefactSlots::new`], the column set to `None` | one to six slots from a pocket on |
+//! | a player takes an artefact (`take_artefact`, `game_core::supplies::ArtefactSlots::place`) | [`ArtefactSlots::put`] into the empty slot the rule names, [`ArtefactSlots::put_after_all`] when none is | the slots keep their number; the one that went is said |
+//! | an artefact leaves a kit (dropped, handed over, used up) | [`ArtefactSlots::take`] | its slot is empty, the others stay where they are |
+//! | a place is given its profile (`comes`) | [`State::store`] | an amount for each item of the profile, in its order |
+//! | a place leaves | [`State::leave`] | nothing of it is left |
+//!
 //! A state's player effects and hit effects have no column ([`crate::effects`] says why).
 
 use engine_math::{GameTime, Vec3};
@@ -27,29 +38,31 @@ use srp_validate::world::{ItemsAndRest, PlayerState};
 use srp_validate::writer::Writer;
 
 use crate::bounds::PLACES;
-use crate::column::{Each, List};
+use crate::column::{Each, Full, List, Row};
 use crate::error::{DecodeFault, EncodeFault};
 use crate::id::{Kit, Place, Slot};
 use crate::players::portable::{self, Portable};
-use crate::{fixed, group, index, row, state_row, table};
+use crate::{fixed, group, index, row, sorted, state_row, table};
 
 /// The most items a profile's table holds: a head has an amount for each.
 pub const MAX_STORED: usize = 69;
 /// The entries of the table of active objects a state can name: ids below 0xFF.
 pub const ACTIVE_OBJECTS: usize = 255;
-/// The artefacts a state can name: ids below 0xFF.
-pub const ARTEFACTS: usize = 255;
+/// The artefacts a state can name: ids below 0xFF, the world's artefacts.
+pub const ARTEFACTS: usize = crate::objects::MAX_ARTEFACTS;
 /// The quick slots artefacts take: 13..18.
 pub const ARTEFACT_SLOTS: usize = 6;
+
+/// An artefact of the world: the one id the world's artefacts, their containers and the kits
+/// name it by.
+pub use crate::objects::ArtefactIx;
 
 index! {
     /// An entry of the match's table of active objects: a gun of a kit, or a battery.
     pub struct ActiveIx(u8) < ACTIVE_OBJECTS;
-    /// An artefact of the world, by its rank among the map's anomalies' own.
-    pub struct ArtefactIx(u8) < ARTEFACTS;
     /// An item of a place's profile, by its rank in the profile's table.
     pub struct StoredIx(u8) < MAX_STORED;
-    /// A battery somebody carries: its rank among the carried ones (no order of the wire's).
+    /// A battery somebody carries: its rank among the carried ones, by carrier.
     pub struct CarriedIx(u8) < PLACES;
 }
 
@@ -116,12 +129,11 @@ row! {
     pub struct Carrier[size 8, align 4] {
         /// `m_spotted_mask`.
         pub spotted: u32 = 0,
-        pub place: Place = Place::FIRST,
-        /// The battery's entry of the table of active objects.
+        /// The battery.s entry of the table of active objects.
         pub battery: ActiveIx = ActiveIx::FIRST,
         /// The container it was taken from.
         pub container: Option<Container> = None,
-        pub spare: u8 = 0,
+        pub spare: [u8; 2] = [0; 2],
     }
 
     /// Where a carried battery was at the start of what its carrier does with it
@@ -188,9 +200,81 @@ pub struct ArtefactSlots {
 }
 
 impl ArtefactSlots {
+    /// `count` empty slots from `begin` on: a kit that is filled. `None` for no slot, or for
+    /// more than a kit has pockets.
+    pub fn new(begin: Slot, count: usize) -> Option<ArtefactSlots> {
+        let mut more = List::EMPTY;
+        for _ in 1..count.max(1) {
+            more.push(None, "a place's artefact slots").ok()?;
+        }
+        (count != 0).then_some(ArtefactSlots {
+            begin,
+            first: None,
+            more,
+        })
+    }
+
+    /// How many slots there are: one to six.
+    pub fn count(&self) -> usize {
+        1 + self.more.len()
+    }
+
     /// What each slot holds, from `begin` on.
     pub fn held(&self) -> impl Iterator<Item = Option<ArtefactIx>> + '_ {
         core::iter::once(self.first).chain(self.more.iter().copied())
+    }
+
+    fn slot_mut(&mut self, nth: usize) -> Option<&mut Option<ArtefactIx>> {
+        match nth.checked_sub(1) {
+            None => Some(&mut self.first),
+            Some(more) => self.more.as_mut_slice().get_mut(more),
+        }
+    }
+
+    /// Puts `artefact` into slot `nth` from `begin`, which the rule found empty
+    /// (`game_core::supplies::Place::Empty`). Says whether it did: not into a slot that holds
+    /// one, nor past the slots.
+    pub fn put(&mut self, nth: usize, artefact: ArtefactIx) -> bool {
+        match self.slot_mut(nth) {
+            Some(slot @ None) => {
+                *slot = Some(artefact);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Puts `artefact` on where every slot is taken (`game_core::supplies::Place::AfterAll`):
+    /// the first slot's goes, the others move one slot down and the new one is the last.
+    /// Gives back the one that went.
+    pub fn put_after_all(&mut self, artefact: ArtefactIx) -> Option<ArtefactIx> {
+        let went = self.first;
+        let more = self.more.as_mut_slice();
+        match more.first().copied() {
+            None => self.first = Some(artefact),
+            Some(second) => {
+                self.first = second;
+                more.copy_within(1.., 0);
+                if let Some(last) = more.last_mut() {
+                    *last = Some(artefact);
+                }
+            }
+        }
+        went
+    }
+
+    /// Takes `artefact` off: its slot is empty, the others stay where they are. Says whether
+    /// it was there.
+    pub fn take(&mut self, artefact: ArtefactIx) -> bool {
+        for nth in 0..self.count() {
+            if let Some(slot) = self.slot_mut(nth)
+                && *slot == Some(artefact)
+            {
+                *slot = None;
+                return true;
+            }
+        }
+        false
     }
 }
 
@@ -221,13 +305,16 @@ fixed! {
 
 table! {
     /// For each item of a place's profile, what is left of it in storage: a stack's amount, or
-    /// any other item's condition, as the game saves both (a u32).
-    pub struct Stored[StoredIx; MAX_STORED] of StoredItem {
+    /// any other item's condition, as the game saves both (a u32). As many as the profile has
+    /// items, from the place's coming on ([`State::store`]); the amounts change in place.
+    pub struct Stored[StoredIx; MAX_STORED] of StoredItem with nothing {
         cold left: u32,
     }
+}
 
-    /// The batteries in somebody's hands.
-    pub struct Carried[CarriedIx; PLACES] of CarriedBattery {
+sorted! {
+    /// The batteries in somebody's hands, by carrier.
+    pub struct Carried[CarriedIx; PLACES] of CarriedBattery by place: Place {
         hot carrier: Carrier,
         hot action: BatteryAction,
         hot motion: BatteryMotion,
@@ -247,7 +334,37 @@ group! {
 impl State {
     /// The battery `place` carries.
     pub fn battery_of(&self, place: Place) -> Option<CarriedIx> {
-        self.carried.ids().find(|id| self.carried.carrier[*id].place == place)
+        self.carried.find(place)
+    }
+
+    /// A player takes a battery in hand (`Battery::taken`), until `carried.take` (it is put
+    /// in a container or let fall, `let_go`).
+    pub fn carry(&mut self, battery: CarriedBattery) -> Result<CarriedIx, Full> {
+        self.carried.put(battery)
+    }
+
+    /// Gives `place` its profile's amounts, one for each item in the profile's order: what a
+    /// place that comes brings.
+    pub fn store(&mut self, place: Place, amounts: &[u32]) -> Result<(), Full> {
+        if amounts.len() > Stored::CAPACITY {
+            return Err(Full {
+                table: "Stored",
+                capacity: Stored::CAPACITY,
+            });
+        }
+        let stored = &mut self.stored[place];
+        stored.clear();
+        for left in amounts {
+            stored.put_in(usize::MAX, StoredItem { left: *left })?;
+        }
+        Ok(())
+    }
+
+    /// Takes everything of `place` away: a place that left.
+    pub fn leave(&mut self, place: Place) {
+        self.players.clear(place);
+        self.stored[place].clear();
+        self.carried.take(place);
     }
 }
 
@@ -356,7 +473,7 @@ pub(crate) fn decode(
             };
             let mut ids = slots.ids();
             let first = artefact(ids.next().ok_or(DecodeFault::Unchecked)?)?;
-            let mut more = <List<_, { ARTEFACT_SLOTS - 1 }> as crate::column::Row>::EMPTY;
+            let mut more = <List<_, { ARTEFACT_SLOTS - 1 }> as Row>::EMPTY;
             for id in ids {
                 more.push(artefact(id)?, "a place's artefact slots")?;
             }
@@ -366,21 +483,19 @@ pub(crate) fn decode(
     let stored = &mut into.stored[place];
     stored.clear();
     for left in head.stored() {
-        stored.push(StoredItem { left })?;
+        stored.put_in(usize::MAX, StoredItem { left })?;
     }
-    if let Some(id) = into.battery_of(place) {
-        into.carried.remove(id);
-    }
+    into.carried.take(place);
     if let Some(battery) = inventory.carried() {
         // With another user the game reads a free battery's layout: the check holds a carried
         // one to its own place.
         if battery.user().get() != place.wire() {
             return Err(DecodeFault::Unchecked);
         }
-        into.carried.push(CarriedBattery {
+        into.carried.put(CarriedBattery {
+            place,
             carrier: Carrier {
                 spotted: battery.spotted_mask(),
-                place,
                 battery: ActiveIx::new(usize::from(battery.id())).ok_or(DecodeFault::Unchecked)?,
                 container: match battery.container() {
                     None => None,
@@ -388,7 +503,7 @@ pub(crate) fn decode(
                     Some(1) => Some(Container::Second),
                     Some(_) => return Err(DecodeFault::Unchecked),
                 },
-                spare: 0,
+                spare: [0; 2],
             },
             action: action_of(&battery.state()),
             motion: motion_of(&battery.state().motion()),
@@ -457,7 +572,13 @@ pub(crate) fn encode(from: &State, place: Place, out: &mut Writer<'_>) -> Result
     match from.battery_of(place) {
         None => wire::write_no_carried_battery(out)?,
         Some(id) => {
-            let CarriedBattery { carrier, action, motion, portable } = from.carried.row(id);
+            let CarriedBattery {
+                carrier,
+                action,
+                motion,
+                portable,
+                ..
+            } = from.carried.row(id);
             let motion = wire::BatteryMotionFields {
                 animation_has_been_ended: motion.clip_over,
                 last_angular_speed: motion.angular_speed.to_array(),

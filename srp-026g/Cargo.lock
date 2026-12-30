@@ -626,6 +626,7 @@ dependencies = [
  "artefact-hunt-rule",
  "catch-battery-rule",
  "engine-math",
+ "game-core",
  "match-server",
  "range-desk",
  "second-sight",
