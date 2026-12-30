@@ -44,7 +44,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2o | The match: what a player has: the slots of a kit, its weight, its keys, what comes of it from the profile and goes back, a crate's fill | **written**, not run (patches 517, 518) |
 | 2p | The match: a player's life: they come into the world, die and go out of it, what a world has of them, and what a match is told of a hit, a kill and a shot | **written** (patches 519 to 521) |
 | A1 | Animation: the pose the clips make, and where they bring their object | **written**, not run (patch 560) |
-| A2 | Animation: what plays goes on in time: a tree's lexemes with their speeds, weights and events, who hears of them, and the player that owns the tree | **built**, not played (patch 561): the original's bits wherever the original comes back (15,000 rows, all 739 changes of the original that can be told are told), see "A2: how" |
+| A2 | Animation: what plays goes on in time: a tree's lexemes with their speeds, weights and events, who hears of them, and the player that owns the tree | **built**, not played (patch 561): the original's bits wherever the original comes back (15,000 rows, all 701 changes of the original that can be told are told; 78 more are the change of target's check's), see "A2: how" |
 | A3 | Animation: a clip is cooked from its splines | **built**, not played (patch 562) |
 | A4 | Animation, an option that is off: less of a far player's pose is worked out, by three levels | **built**, not played (patch 563, `SKHID_DISTANT_POSES=1`, `2` or `3`) |
 | A5 | Animation: a tree is built: what game code says is to play becomes a tree, and a player who is given another mix gets a tree with the changes to it | **built**, not played (patches 565, 566; the expression's conversion, which was to be 564, is part of 566): the original's bytes over 6,000 made-up rows and 3,868 recorded pairs of trees |
@@ -683,7 +683,7 @@ In this order, because each uses the ones before:
 - Proof: `check_lexemes_026g.py`. Its trees are what the game's builder can make, every number wide; its docstring has the
   five rules and where each comes from. The first version of it had been narrowed until the port passed (2026-12-29); widened
   again, the port needed no change for playing forwards: over 15,000 rows, one tree in five with a speed below nought or a
-  turn, no word differs in the 12,180 the original comes back from, and the built exe comes back from all 15,000. What the rows do not hold is in the "Differences" below.
+  turn, no word differs in the 11,378 the original comes back from, and the built exe comes back from all 15,000 (the tree with every part, 2026-12-30; 1,505 of the rows are trees that are looked at). What the rows do not hold is in the "Differences" below.
 - Of the original's 871 sums, products and branches of these functions, turned one at a time, 132 cannot be told, each named in
   the check's `untold` with its place in the original: what is written over before anybody reads it (the gathered movement of a
   lexeme whose weights begin to change or come to rest, 36; the queue while a lexeme leaves it, 4; the slot of a change that is
@@ -691,7 +691,7 @@ In this order, because each uses the ones before:
   sort without ties cuts before it goes on as a heap sort (5), a sort of what is in order (1), the clip a record holds only while
   a pose is computed (10), destructors that do nothing (1), an event search asked only one way (4), spans of 2^31 ms (4), and
   since when a changing speed counts where only its sign is asked (1). The other 739 are all told. Since the change of target is Rust (A5), 78 of them, in what a change of target ends and in how
-  two lexemes compare, are the change of target's check's; the playback's tells its 661 of 661 over 15,000 rows.
+  two lexemes compare, are the change of target's check's; the playback's tells its 661 of 661 over 15,000 rows, and all 40 of the walk of who looks.
 - Who looks at the clips that play (0x39EDE0, `lexemes/look.rs`): the jump asks so how much of its sprint's step is left, and
   a player who takes something in hand which leg they stand on, each through a dumper of the game's that is told of one
   record after another until it wants no more. The tree stays as it is: a speed and a weight are asked as for one who only
