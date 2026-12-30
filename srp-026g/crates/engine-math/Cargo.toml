@@ -6,4 +6,9 @@ edition.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Four angles at once in `core::simd` lanes, for the exe's poses: its compiler is the nightly one. The server's image is
+# built by the stable compiler, without it.
+simd = []
+
 [dependencies]

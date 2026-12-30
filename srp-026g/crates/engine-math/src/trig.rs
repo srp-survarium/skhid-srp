@@ -25,8 +25,11 @@
 
 use core::f64::consts::{FRAC_2_PI, FRAC_PI_2, FRAC_PI_4, PI};
 use core::ops::{Add, Mul, Sub};
+#[cfg(feature = "simd")]
 use core::simd::cmp::SimdPartialOrd;
+#[cfg(feature = "simd")]
 use core::simd::num::{SimdFloat, SimdUint};
+#[cfg(feature = "simd")]
 use core::simd::{Select, f32x4, f64x4, i64x4, u64x4};
 
 /// pi/2's first 33 bits, and the rest (fdlibm's pio2_1, pio2_1t): k * the
@@ -107,6 +110,7 @@ impl Real for f64 {
     }
 }
 
+#[cfg(feature = "simd")]
 impl Real for f64x4 {
     fn of(constant: f64) -> Self {
         f64x4::splat(constant)
@@ -324,6 +328,7 @@ pub fn sine_cosine(x: f32) -> (f64, f64) {
     }
 }
 
+#[cfg(feature = "simd")]
 /// The sines and the cosines of four angles, each with [`sine_cosine`]'s bits.
 pub fn sine_cosine_four(x: f32x4) -> (f64x4, f64x4) {
     // past this a quarter's number is not in the last bits of its sum, and no angle is asked for so
@@ -480,6 +485,7 @@ mod tests {
         assert_eq!(ln(1.0), 0.0);
     }
 
+    #[cfg(feature = "simd")]
     #[test]
     fn a_nought_keeps_its_sign_in_a_sine() {
         for nought in [0.0_f32, -0.0] {
@@ -490,6 +496,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "simd")]
     #[test]
     fn four_waves_have_the_bits_of_one() {
         let bits = |(sine, cosine): (f64, f64)| (sine.to_bits(), cosine.to_bits());
