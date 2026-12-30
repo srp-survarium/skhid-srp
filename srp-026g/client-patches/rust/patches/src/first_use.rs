@@ -10,8 +10,10 @@
 //! Here every particle system a load made an instance of is asked for once more, an instance of
 //! ours, and played before the map's camera when the match's world is first drawn. Those frames
 //! are not shown: the loading screen's last picture stays. The engine draws them by its own
-//! stages, so the driver does what a fight's first draw would ask. Then the systems are taken out
-//! and the match is shown and the server told, as patch 499 does both.
+//! stages, so the driver does what a fight's first draw would ask. The hud movie draws its screen
+//! effects in the same frames (the pain's edges, the blood drips, the grenade's flash), whose
+//! pictures became textures at a first hit. Then all of it is taken out and the match is shown and
+//! the server told, as patch 499 does both.
 
 #![forbid(unsafe_code)]
 
@@ -234,6 +236,7 @@ pub fn shown(thread: &Thread, stage: Option<Stage<'_>>) {
             for system in systems {
                 stage.play(system);
             }
+            stage.screen_effects(true);
         }
         // no scene to play them in: none is drawn, and every frame is shown
         (Action::Play(_), None) => over(thread),
@@ -250,6 +253,9 @@ pub fn tick(thread: &Thread, stage: Option<Stage<'_>>) {
                 stage.remove(system);
             }
             first_use::release(thread, system);
+        }
+        if let Some(stage) = &stage {
+            stage.screen_effects(false);
         }
     }
 }

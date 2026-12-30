@@ -1342,6 +1342,34 @@ package
          }
       }
       
+      // Exe patch 578 (first_use): every screen effect is drawn once, whole, in the match's first
+      // frames, which the exe does not show, so its pictures are textures and its blend has been
+      // drawn before a first hit or a first grenade asks for them. The exe calls this with true as
+      // those frames begin and with false before they end.
+      private const rehearsedEffects:Array = [];
+
+      public function rehearse_effects(shown:Boolean) : void
+      {
+         var id:uint = 0;
+         if(shown)
+         {
+            for(id = 0; id < this.effects.length; id++)
+            {
+               if(this.effects[id] && !this.effectsDict[id])
+               {
+                  this.add_effect(id,id);
+                  this.update_effect(id,1);
+                  this.rehearsedEffects.push(id);
+               }
+            }
+            return;
+         }
+         while(this.rehearsedEffects.length)
+         {
+            this.remove_effect(this.rehearsedEffects.pop());
+         }
+      }
+
       public function show_players_list_button(bool:Boolean, label:String) : void
       {
          this.player_list.gotoAndStop(bool ? 2 : 1);

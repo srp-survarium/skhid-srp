@@ -6,13 +6,15 @@
 //!   instance of. [`asked`].
 //! - [`Stage`]: the match's scene and the place before the map's camera, where a system of ours is
 //!   played and taken out again as the game's own are (scene_renderer::play_particle_system 0x22660,
-//!   remove_particle_system_instance 0x229D0).
+//!   remove_particle_system_instance 0x229D0); and the world's hud, whose movie draws its screen
+//!   effects (the pain's red edges, the blood drips, the grenade's flash) while it is told to.
 
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::carry_runtime::{Bones, Scene};
 use super::context::Context;
 use super::hook::Thread;
+use super::hud_input::Hud;
 use super::resources::KeptParticle;
 use super::world::floats;
 use crate::raw;
@@ -62,15 +64,15 @@ const BEFORE_CAMERA: f32 = 3.0;
 pub struct Stage<'t> {
     scene: Scene,
     place: [f32; 16],
-    _thread: &'t Thread,
+    hud: Hud<'t>,
 }
 
 impl<'t> Stage<'t> {
     /// # Safety
     /// `world` is the game's world on the game's thread, its level in its scenes.
-    pub(super) unsafe fn of(world: raw::GameWorld, thread: &'t Thread) -> Option<Stage<'t>> {
+    pub(super) unsafe fn of(world: raw::GameWorld, _: &'t Thread) -> Option<Stage<'t>> {
         // SAFETY: the caller's world; its camera director's transform (row vectors: right, up,
-        // forward, place), which set_game_project placed at the map's camera.
+        // forward, place), which set_game_project placed at the map's camera; its hud, inside it.
         unsafe {
             let scene = Scene::of_world(world)?;
             let camera = floats::<16>(world.camera()?.view());
@@ -79,7 +81,7 @@ impl<'t> Stage<'t> {
             for axis in 0..3 {
                 place[12 + axis] = camera[12 + axis] + BEFORE_CAMERA * camera[8 + axis];
             }
-            Some(Stage { scene, place, _thread: thread })
+            Some(Stage { scene, place, hud: Hud::of(world.ui()) })
         }
     }
 
@@ -87,6 +89,14 @@ impl<'t> Stage<'t> {
     pub fn play(&self, system: KeptParticle) {
         // SAFETY: a system of a query of ours, our reference on it; the scene the shown world's.
         unsafe { self.scene.play_particle(system.0, &self.place, Bones::NONE) }
+    }
+
+    /// The hud movie draws every screen effect it has (`shown`), or takes those out again
+    /// (hud.swf's rehearse_effects; a movie without it does nothing).
+    pub fn screen_effects(&self, shown: bool) {
+        if let Some(movie) = self.hud.movie() {
+            movie.invoke_bool(c"root.rehearse_effects", shown);
+        }
     }
 
     /// Takes `system` out of the scene.
