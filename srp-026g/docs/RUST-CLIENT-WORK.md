@@ -7,7 +7,7 @@ Statuses distinguish implementation, host/native testing, real play and release.
 
 Branch `feat/scaleform-rust-core-join`. **Not on main**, nothing played.
 The login with its controls, the shared tweens and layout, the HUD's frame,
-modes and first eleven parts, the lobby's wire and the models of the menu, the
+modes and all parts but the Tab list, the kits, the chat and the speakers, the lobby's wire and the models of the menu, the
 replay player and Rooms were written beside each other. They are one tree
 now, with one of everything. [What a screen has](notes/native-ui.md#the-screens-parts).
 
@@ -68,11 +68,11 @@ early. Its script now steps on the middle of every motion.
 Part:       the joined core, class free, on main: no
 Original:   the converted panels of the same branch, not the executable
 Levels:     against the panels: every script of the HUD's written parts
-            equal (frame, modes, maps, body, ammunition, crosshair, effects,
-            death view, match bar, and the smoke script of feed, prompt,
+            equal (frame, modes, maps with their marks, body, ammunition,
+            crosshair, effects, death view, match bar with its rows, quick
+            slots, tasks, notices, and the smoke script of feed, prompt,
             warning and readout), and four comparisons of the tweens and
-            anchors. The death view leaves the bar's box out: its script
-            tells a match in part, and the movie hangs the bar by the rest
+            anchors
             the login's and the markers' long scripts ran a last time on
             this tree and drew what they drew. The login's digest had moved
             with the painter's fade at cut edges (91fbb3bf86): with that
@@ -87,10 +87,10 @@ login's panels: the form uses that tween now.
 
 ### Checks run
 
-* `tools/check rust-ui`: pass (key `0c77a5acfe76`). 524 unit tests, 45 tests on
+* `tools/check rust-ui`: pass (key `3b1cb44374e9`). 685 unit tests, 59 tests on
   the published movies, Clippy on all targets with warnings denied.
 * `tools/check rust-ui-panels`: pass (key `8f98f74074e4`).
-* `tools/check rust-ui-d3d11`: pass (key `757f40378b69`): the 32-bit DLL and the Wine
+* `tools/check rust-ui-d3d11`: pass (key `fd3fc6d9ae27`): the 32-bit DLL and the Wine
   probe, with the login's screen for the first time.
 * Not run: `rust-ui-hooks`. No hook changed.
 
