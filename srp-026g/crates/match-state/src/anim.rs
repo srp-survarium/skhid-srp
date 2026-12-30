@@ -3,12 +3,16 @@
 //!
 //! | kind | most | rows | read by |
 //! |---|---|---|---|
-//! | tree | 20 (one a place) | `head` 20, `stands` 48 | the pose |
-//! | lexeme | 63 a tree (its count's six bits) | `state` 20, `events` 36, `node` 56, `moved` 12, `operands` 4 | every step moves `state`; `events` when one is due; `node` when the tree changes |
+//! | tree | 20 (one a place) | `head` 16, `stands` 48 | the pose |
+//! | lexeme | 63 a tree (its count's six bits) | hot: `playing` 12, `clip_due` 12, `weight_due` 8, `moved` 12; cold: `shape` 24, `operands` 4 | every step moves `playing`; the dues when one is due; `shape` when the tree changes |
 //! | operand | 252 a tree | 16 | with its lexeme's weights and speed |
 //!
-//! A lexeme's rows are the format's own records (`world_frame::animation::{State, Events,
-//! Node}`), held as they are: the animation rules read and write those (`animation::saved`).
+//! A lexeme's rows hold what the format's records say (`world_frame::animation::{State, Events,
+//! Node}`: 20, 36 and 56 bytes as the format's reader hands them out, a `u32` for every few
+//! bits) in 72 bytes, each number in the width its bits need; the records are made of the rows
+//! and the rows of the records without loss ([`Lexemes::state`], [`Lexemes::events`],
+//! [`Lexemes::node`]). An operand is the format's own (16 bytes).
+//!
 //! The format bounds a tree's operands only by the memory a game reads the tree into
 //! (`TREE_ROOM`, some 2,300 of them); a lexeme names at most three, each a value or a change
 //! between two, so 252 is four for each of 63 lexemes. A tree with more is [`Full`]
@@ -16,10 +20,15 @@
 //!
 //! [`Full`]: crate::column::Full
 
-use world_frame::animation::{self as wire, Events, Head, Node, Operand, Parted, Small, State};
+use core::num::NonZeroU8;
+
+use world_frame::animation::{
+    self as wire, ClipEvent, Events, Fade, Head, Interval, Node, Operand, Optional, Parted, Parts, Small, State,
+    WeightEvent,
+};
 
 use crate::bounds::PLACES;
-use crate::column::{Cell, Each, Full};
+use crate::column::{Cell, Each, Full, Row};
 use crate::error::{DecodeFault, EncodeFault};
 use crate::id::Place;
 use crate::{group, index, row, state_row, table};
@@ -36,8 +45,140 @@ index! {
     pub struct OperandIx(u16) < MAX_OPERANDS;
 }
 
+/// Which of a lexeme's two intervals, or of a clip's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Nth {
+    First,
+    Second,
+}
+
+impl Nth {
+    fn of(bit: Small<1>) -> Nth {
+        if bit.get() == 0 { Nth::First } else { Nth::Second }
+    }
+
+    fn bit(self) -> Small<1> {
+        Small::low(self as u32)
+    }
+}
+
+/// A number of a few bits that may not be there (`world_frame::animation::Optional`): held as
+/// itself plus one, so that none is no value of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct Few(NonZeroU8);
+
+impl Few {
+    fn of<const W: usize>(number: Optional<W>) -> Option<Few> {
+        NonZeroU8::new((number.get()? as u8).wrapping_add(1)).map(Few)
+    }
+
+    fn optional<const W: usize>(few: Option<Few>) -> Optional<W> {
+        Optional::low(few.map(|few| u32::from(few.get())))
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0.get() - 1
+    }
+}
+
+/// A clip by its number in the match's registry, and which of the clip's own intervals.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
+pub struct Clip {
+    pub id: u16,
+    pub nth: Nth,
+    spare: u8,
+}
+
+impl Clip {
+    const NONE_YET: Clip = Clip { id: 0, nth: Nth::First, spare: 0 };
+
+    fn of(interval: Interval) -> Clip {
+        Clip { id: interval.clip.get() as u16, nth: Nth::of(interval.nth), spare: 0 }
+    }
+
+    fn interval(self) -> Interval {
+        Interval { clip: Small::low(u32::from(self.id)), nth: self.nth.bit() }
+    }
+}
+
+/// What a lexeme's weights have done when they are due.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Settles {
+    Rests,
+    /// It weighs nothing then, and is over.
+    Ends,
+    RestsAndEnds,
+}
+
 row! {
-    /// Which of the tree's operands are a lexeme's: `count` from `first` on.
+    /// Where a lexeme is (`State`).
+    pub struct Playing[size 12, align 4] {
+        /// How far into the interval.
+        pub seconds: f32 = 0.0,
+        pub weight: f32 = 0.0,
+        pub interval: Nth = Nth::First,
+        pub before: Nth = Nth::First,
+        /// The interval has gone past its clip's end.
+        pub past: bool = false,
+        /// It has come to its end and stays there.
+        pub stays: bool = false,
+    }
+
+    /// What a lexeme's clips come to next (`ClipEvent`).
+    pub struct ClipDue[size 12, align 4] {
+        pub time: u32 = 0,
+        /// How far into the interval that plays from then on.
+        pub seconds: f32 = 0.0,
+        /// The game's bits of what happens: one of them is set.
+        pub what: NonZeroU8 = NonZeroU8::MIN,
+        pub interval: Nth = Nth::First,
+        /// Which of the clip's lists of marks have one there.
+        pub lists: u8 = 0,
+        pub mark: Option<Few> = None,
+    }
+
+    /// When a lexeme's weights are at rest next (`WeightEvent`).
+    pub struct WeightDue[size 8, align 4] {
+        pub time: u32 = 0,
+        pub settles: Settles = Settles::Rests,
+        pub spare: [u8; 3] = [0; 3],
+    }
+
+    /// What a lexeme is (`Node`).
+    pub struct Shape[size 24, align 2] {
+        pub first: Clip = Clip::NONE_YET,
+        pub second: Option<Clip> = None,
+        /// Who else says its time and its weight: which of the drivers of what its player
+        /// holds, nought for none.
+        pub time_driver: u8 = 0,
+        pub weight_driver: u8 = 0,
+        pub weight_fade: Fade = Fade::AtOnce,
+        pub speed_fade: Fade = Fade::AtOnce,
+        /// The lexemes in step with it, and those whose weight is one.
+        pub group: Option<Few> = None,
+        pub weight_group: Option<Few> = None,
+        pub unique_id: Option<Few> = None,
+        pub layer: u8 = 0,
+        pub parts: Parts = Parts::All,
+        /// How many operands it has: a speed and weights.
+        pub operand_count: u8 = 0,
+        /// It goes on before the others in step with it.
+        pub leads: bool = false,
+        /// It poses the tree's second object, not its first.
+        pub of_second_object: bool = false,
+        /// At the end of its last clip it stays there, and does not go round.
+        pub stays_at_end: bool = false,
+        pub is_heard: bool = false,
+        pub moves_object: bool = false,
+        pub spare: u8 = 0,
+    }
+
+    /// Which of the tree's operands are a lexeme's: `count` from `first` on, each before what
+    /// it changes from and to.
     pub struct Operands[size 4, align 2] {
         pub first: u16 = 0,
         pub count: u16 = 0,
@@ -46,47 +187,163 @@ row! {
 
 state_row! {
     Option<Head>[size 16, align 4] = None;
-    State[size 20, align 4] = State { interval: Small::low(0), before: Small::low(0), seconds: 0.0, weight: 0.0, past: false, stays: false };
-    Events[size 36, align 4] = Events { clips: None, weights: None };
-    Node[size 56, align 4] = NODE;
-    Operand[size 16, align 4] = Operand::Weight { fade: wire::Fade::AtOnce, weight: 0.0 };
+    // `None` is `what` at nought and no settling: the niches of the rows' own fields.
+    Option<ClipDue>[size 12, align 4] = None;
+    Option<WeightDue>[size 8, align 4] = None;
+    Operand[size 16, align 4] = Operand::Weight { fade: Fade::AtOnce, weight: 0.0 };
 }
 
-const NODE: Node = Node {
-    time_driver: Small::low(0),
-    weight_driver: Small::low(0),
-    first: wire::Interval { clip: Small::low(0), nth: Small::low(0) },
-    second: None,
-    leads: false,
-    weight_fade: wire::Fade::AtOnce,
-    speed_fade: wire::Fade::AtOnce,
-    of_second_object: false,
-    group: wire::Optional::NONE,
-    weight_group: wire::Optional::NONE,
-    stays_at_end: false,
-    layer: Small::low(0),
-    parts: wire::Parts::All,
-    unique_id: wire::Optional::NONE,
-    is_heard: false,
-    moves_object: false,
-    operands: Small::low(0),
-};
+const _: () = assert!(size_of::<Clip>() == 4 && size_of::<Option<Clip>>() == 4 && size_of::<Option<Few>>() == 1);
+
+impl From<State> for Playing {
+    fn from(state: State) -> Self {
+        Playing {
+            seconds: state.seconds,
+            weight: state.weight,
+            interval: Nth::of(state.interval),
+            before: Nth::of(state.before),
+            past: state.past,
+            stays: state.stays,
+        }
+    }
+}
+
+impl From<Playing> for State {
+    fn from(playing: Playing) -> Self {
+        State {
+            interval: playing.interval.bit(),
+            before: playing.before.bit(),
+            seconds: playing.seconds,
+            weight: playing.weight,
+            past: playing.past,
+            stays: playing.stays,
+        }
+    }
+}
+
+fn dues(events: Events) -> (Option<ClipDue>, Option<WeightDue>) {
+    let clip = events.clips.and_then(|event| {
+        Some(ClipDue {
+            time: event.time,
+            seconds: event.seconds,
+            what: NonZeroU8::new(event.what.get() as u8)?,
+            interval: Nth::of(event.interval),
+            lists: event.lists.get() as u8,
+            mark: Few::of(event.mark),
+        })
+    });
+    let weight = events.weights.and_then(|event| {
+        let settles = match (event.rests, event.ends) {
+            (true, false) => Settles::Rests,
+            (false, true) => Settles::Ends,
+            (true, true) => Settles::RestsAndEnds,
+            (false, false) => return None,
+        };
+        Some(WeightDue { time: event.time, settles, spare: [0; 3] })
+    });
+    (clip, weight)
+}
+
+fn events(clip: Option<ClipDue>, weight: Option<WeightDue>) -> Events {
+    Events {
+        clips: clip.map(|due| ClipEvent {
+            what: Small::low(u32::from(due.what.get())),
+            time: due.time,
+            interval: due.interval.bit(),
+            seconds: due.seconds,
+            lists: Small::low(u32::from(due.lists)),
+            mark: Few::optional(due.mark),
+        }),
+        weights: weight.map(|due| WeightEvent {
+            time: due.time,
+            rests: matches!(due.settles, Settles::Rests | Settles::RestsAndEnds),
+            ends: matches!(due.settles, Settles::Ends | Settles::RestsAndEnds),
+        }),
+    }
+}
+
+impl From<Node> for Shape {
+    fn from(node: Node) -> Self {
+        Shape {
+            first: Clip::of(node.first),
+            second: node.second.map(Clip::of),
+            time_driver: node.time_driver.get() as u8,
+            weight_driver: node.weight_driver.get() as u8,
+            weight_fade: node.weight_fade,
+            speed_fade: node.speed_fade,
+            group: Few::of(node.group),
+            weight_group: Few::of(node.weight_group),
+            unique_id: Few::of(node.unique_id),
+            layer: node.layer.get() as u8,
+            parts: node.parts,
+            operand_count: node.operands.get() as u8,
+            leads: node.leads,
+            of_second_object: node.of_second_object,
+            stays_at_end: node.stays_at_end,
+            is_heard: node.is_heard,
+            moves_object: node.moves_object,
+            spare: 0,
+        }
+    }
+}
+
+impl From<Shape> for Node {
+    fn from(shape: Shape) -> Self {
+        Node {
+            time_driver: Small::low(u32::from(shape.time_driver)),
+            weight_driver: Small::low(u32::from(shape.weight_driver)),
+            first: shape.first.interval(),
+            second: shape.second.map(Clip::interval),
+            leads: shape.leads,
+            weight_fade: shape.weight_fade,
+            speed_fade: shape.speed_fade,
+            of_second_object: shape.of_second_object,
+            group: Few::optional(shape.group),
+            weight_group: Few::optional(shape.weight_group),
+            stays_at_end: shape.stays_at_end,
+            layer: Small::low(u32::from(shape.layer)),
+            parts: shape.parts,
+            unique_id: Few::optional(shape.unique_id),
+            is_heard: shape.is_heard,
+            moves_object: shape.moves_object,
+            operands: Small::low(u32::from(shape.operand_count)),
+        }
+    }
+}
 
 table! {
     pub struct Lexemes[LexemeIx; MAX_LEXEMES] of Lexeme {
         /// Where it is: what a step moves.
-        hot state: State,
+        hot playing: Playing,
         /// What comes next for it.
-        hot events: Events,
-        /// What it is: changes when the tree does.
-        cold node: Node,
+        hot clip_due: Option<ClipDue>,
+        hot weight_due: Option<WeightDue>,
         /// Where its clip had its first bone, or how far it has moved its object.
         hot moved: [f32; 3],
+        /// What it is: changes when the tree does.
+        cold shape: Shape,
         cold operands: Operands,
     }
 
     pub struct TreeOperands[OperandIx; MAX_OPERANDS] of TreeOperand {
         hot operand: Operand,
+    }
+}
+
+impl Lexemes {
+    /// Where a lexeme is, as the format's record.
+    pub fn state(&self, id: LexemeIx) -> State {
+        self.playing[id].into()
+    }
+
+    /// What comes next for it, as the format's record.
+    pub fn events(&self, id: LexemeIx) -> Events {
+        events(self.clip_due[id], self.weight_due[id])
+    }
+
+    /// What it is, as the format's record.
+    pub fn node(&self, id: LexemeIx) -> Node {
+        self.shape[id].into()
     }
 }
 
@@ -118,10 +375,11 @@ impl Told<'_> {
     fn lexeme(&mut self, lexeme: usize) -> Option<LexemeIx> {
         while self.tree.lexemes.len() <= lexeme {
             let empty = Lexeme {
-                state: <State as crate::column::Row>::EMPTY,
-                events: <Events as crate::column::Row>::EMPTY,
-                node: NODE,
+                playing: <Playing as Row>::EMPTY,
+                clip_due: None,
+                weight_due: None,
                 moved: [0.0; 3],
+                shape: <Shape as Row>::EMPTY,
                 operands: Operands { first: 0, count: 0 },
             };
             if let Err(full) = self.tree.lexemes.push(empty) {
@@ -140,13 +398,15 @@ impl Parted for Told<'_> {
 
     fn set_state(&mut self, lexeme: usize, state: State) {
         if let Some(id) = self.lexeme(lexeme) {
-            self.tree.lexemes.state[id] = state;
+            self.tree.lexemes.playing[id] = state.into();
         }
     }
 
     fn set_events(&mut self, lexeme: usize, events: Events) {
         if let Some(id) = self.lexeme(lexeme) {
-            self.tree.lexemes.events[id] = events;
+            let (clip, weight) = dues(events);
+            self.tree.lexemes.clip_due[id] = clip;
+            self.tree.lexemes.weight_due[id] = weight;
         }
     }
 
@@ -156,7 +416,7 @@ impl Parted for Told<'_> {
 
     fn set_node(&mut self, lexeme: usize, node: Node) {
         if let Some(id) = self.lexeme(lexeme) {
-            self.tree.lexemes.node[id] = node;
+            self.tree.lexemes.shape[id] = node.into();
         }
     }
 
@@ -207,11 +467,11 @@ impl Parted for Says<'_> {
     }
 
     fn state(&mut self, lexeme: usize) -> State {
-        self.lexeme(lexeme).map(|id| self.tree.lexemes.state[id]).unwrap_or_default()
+        self.lexeme(lexeme).map(|id| self.tree.lexemes.state(id)).unwrap_or_default()
     }
 
     fn events(&mut self, lexeme: usize) -> Events {
-        self.lexeme(lexeme).map(|id| self.tree.lexemes.events[id]).unwrap_or_default()
+        self.lexeme(lexeme).map(|id| self.tree.lexemes.events(id)).unwrap_or_default()
     }
 
     fn stands(&mut self) -> [f32; 12] {
@@ -219,7 +479,7 @@ impl Parted for Says<'_> {
     }
 
     fn node(&mut self, lexeme: usize) -> Node {
-        self.lexeme(lexeme).map(|id| self.tree.lexemes.node[id]).unwrap_or_default()
+        self.lexeme(lexeme).map(|id| self.tree.lexemes.node(id)).unwrap_or_default()
     }
 
     fn operand(&mut self) -> Operand {

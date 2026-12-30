@@ -234,6 +234,9 @@ impl<I: Index, T: Row, const N: usize> AtMut<I> for Column<I, T, N> {
     }
 }
 
+/// The table name a [`Cell`] says before its group names it.
+pub const ONE_ROW: &str = "(one row)";
+
 /// One row that is of the match, not of a thing in it (a rule's state, a section's head).
 #[derive(Debug)]
 pub struct Cell<T> {
@@ -281,7 +284,7 @@ impl<T: Row> Keep for Cell<T> {
 
     fn describe(to: &mut dyn FnMut(ColumnInfo)) {
         to(ColumnInfo {
-            table: "(one row)",
+            table: ONE_ROW,
             column: core::any::type_name::<T>(),
             heat: Heat::Cold,
             row_size: size_of::<T>(),
@@ -583,7 +586,14 @@ macro_rules! group {
             }
 
             fn describe(to: &mut dyn FnMut($crate::column::ColumnInfo)) {
-                $(<$ty as $crate::column::Keep>::describe(to);)+
+                // A cell has no name of its own: it is its group's field.
+                $(<$ty as $crate::column::Keep>::describe(&mut |info| {
+                    to(if info.table == $crate::column::ONE_ROW {
+                        $crate::column::ColumnInfo { table: stringify!($name), column: stringify!($field), ..info }
+                    } else {
+                        info
+                    })
+                });)+
             }
         }
     )+};

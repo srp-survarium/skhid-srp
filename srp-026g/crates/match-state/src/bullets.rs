@@ -3,13 +3,13 @@
 //!
 //! | kind | most | rows | read by |
 //! |---|---|---|---|
-//! | bullet | 889 | `flight` 36, `power` 20, `origin` 12 | the bullets' step reads `flight` of every bullet; a hit reads `power` and `origin` |
+//! | bullet | 890 | `flight` 36, `power` 20, `origin` 12 | the bullets' step reads `flight` of every bullet; a hit reads `power` and `origin` |
 //! | fire pool | 24 | 24 | the fire's step |
 //! | burning player | 20 | 6 | the fire's step |
 //! | charred spot | 32 | 12 | drawing only |
 //! | the section's head, the lamps, the burned props | 1 | 12, 40, 36 | the step (head), a hit on a lamp |
 //!
-//! A bullet has no cap of its own in the format: 889 is what fits a world ([`MAX_BODY`] less
+//! A bullet has no cap of its own in the format: 890 is what fits a world ([`MAX_BODY`] less
 //! the head, by a bullet's 69 bytes). The most seen in 27,299 recorded worlds is 99
 //! (`bullet-throughput.md`). The fire's bounds are its reader's (`FlameHistory::MAX_POOLS`,
 //! `MAX_CHARRED`, `MAX_PROP_WORDS`), the lamps' the 256 fixtures a map's history counts.
