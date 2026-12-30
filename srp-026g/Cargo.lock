@@ -626,6 +626,7 @@ dependencies = [
  "match-server",
  "srp-validate",
  "survarium",
+ "weapon-pickup",
  "world-frame",
 ]
 
