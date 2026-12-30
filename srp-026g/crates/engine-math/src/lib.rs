@@ -9,8 +9,7 @@
 
 #![no_std]
 #![cfg_attr(not(test), forbid(unsafe_code))]
-#![feature(core_float_math)]
-#![cfg_attr(feature = "simd", feature(portable_simd))]
+#![feature(core_float_math, portable_simd)]
 
 #[cfg(test)]
 extern crate std;
