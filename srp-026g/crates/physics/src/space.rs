@@ -14,7 +14,7 @@ use crate::bounds::Bounds;
 const ROOM_M: f32 = 0.05;
 
 /// How many things a question finds without asking for memory.
-const FEW: usize = 32;
+const FEW: usize = 12;
 
 /// The things of a world; `T` names one.
 #[derive(Debug)]
