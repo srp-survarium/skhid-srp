@@ -22,7 +22,7 @@
 use alloc::vec::Vec;
 
 use crate::pair_detector::{Triangle, Vec3};
-use crate::bounds::{AXES, Bounds, Ray, axes};
+use crate::bounds::{AXES, Bounds, Ray, axes, lanes};
 
 /// How far the tree's own box reaches past the triangles', m.
 const ROOM_M: f32 = 1.0;
@@ -153,15 +153,15 @@ impl MeshTree {
     #[inline]
     #[optimize(speed)]
     pub fn on_the_way(&self, (from, to): (Vec3, Vec3), swept: &Bounds, leaf: impl FnMut(u32)) {
-        let ray = Ray::between(from, to);
+        let ray = Ray::between(from, to).sweeping(swept);
         let around = Bounds {
             min: axes(|k| (if from[k] > to[k] { to[k] } else { from[k] }) + swept.min[k]),
             max: axes(|k| (if to[k] > from[k] { to[k] } else { from[k] }) + swept.max[k]),
         };
-        let met = |node: &Node| {
-            let (min, max) = (self.grid.corner_by_inverse(node.min), self.grid.corner_by_inverse(node.max));
-            ray.meets(&Bounds { min, max }.reached_by(swept))
-        };
+        // a node's corners as `corner_by_inverse` has them, each axis in a lane
+        let (low, step) = (lanes(self.grid.bounds.min), lanes(self.grid.step));
+        let corner = |steps: [u16; 3]| low + lanes([f32::from(steps[0]), f32::from(steps[1]), f32::from(steps[2])]) * step;
+        let met = |node: &Node| ray.meets_corners(corner(node.min), corner(node.max));
         self.walk(&around, met, leaf);
     }
 

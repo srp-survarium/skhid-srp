@@ -61,8 +61,8 @@ impl Way {
     #[optimize(speed)]
     pub fn through<'t>(&self, world: &QueriedWorld<'t>, hits: &mut impl TakesSweep<'t>) {
         let about = box_about_the_way(&self.cast, &self.around);
-        let ray = Ray::swept_through_world(self.from.origin, self.to.origin);
-        world.walk(|bounds| ray.meets(&bounds.reached_by(&about)), |found| {
+        let ray = Ray::swept_through_world(self.from.origin, self.to.origin).sweeping(&about);
+        world.walk(|bounds| ray.meets(bounds), |found| {
             // no hit is closer than one at the start
             if hits.closest() != 0.0 && hits.wants(found) {
                 let mut object = found.object();

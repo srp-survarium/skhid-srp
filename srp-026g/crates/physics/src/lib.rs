@@ -24,7 +24,7 @@
 
 #![no_std]
 #![forbid(unsafe_code)]
-#![feature(core_float_math, optimize_attribute)]
+#![feature(core_float_math, optimize_attribute, portable_simd)]
 
 extern crate alloc;
 

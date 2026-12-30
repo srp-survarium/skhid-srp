@@ -1,6 +1,9 @@
 //! Boxes, and a ray through them, as Bullet 2.79 has them in 0.26g. [`crate::box_tree`] and [`crate::mesh_tree`] keep
 //! many of them.
 
+use core::simd::cmp::SimdPartialOrd;
+use core::simd::{Select, f32x4, mask32x4};
+
 use crate::pair_detector::{Transform, Vec3};
 use crate::ray::inverse;
 use crate::sqrt;
@@ -137,9 +140,106 @@ impl Ray {
     }
 }
 
+/// A ray and the box that moves along it: what a tree asks at each of its nodes on a sweep's way,
+/// [`Ray::meets`] of the node's box as [`Bounds::reached_by`] widens it, with the three axes' sums and products in one
+/// vector's lanes. A lane is the scalar's own arithmetic, so the answer is the same one, also where a number is none
+/// (this module's test).
+#[derive(Clone, Copy, Debug)]
+pub struct SweptRay {
+    from: f32x4,
+    inverse: f32x4,
+    /// The axes along which the ray goes back: a box's far side is met first there.
+    back: mask32x4,
+    swept_min: f32x4,
+    swept_max: f32x4,
+    length: f32,
+}
+
+/// A vector's three numbers in a vector's lanes, the fourth zero.
+#[inline]
+pub(crate) fn lanes(v: Vec3) -> f32x4 {
+    f32x4::from_array([v[0], v[1], v[2], 0.0])
+}
+
+impl Ray {
+    /// The ray with a box that moves along it, about its own origin.
+    pub fn sweeping(&self, swept: &Bounds) -> SweptRay {
+        let inverse = lanes(self.inverse);
+        SweptRay {
+            from: lanes(self.from),
+            inverse,
+            back: inverse.simd_lt(f32x4::splat(0.0)),
+            swept_min: lanes(swept.min),
+            swept_max: lanes(swept.max),
+            length: self.length,
+        }
+    }
+}
+
+impl SweptRay {
+    /// Whether the moving box meets a box on its way: `ray.meets(&bounds.reached_by(swept))`.
+    #[inline]
+    pub fn meets(&self, bounds: &Bounds) -> bool {
+        self.meets_corners(lanes(bounds.min), lanes(bounds.max))
+    }
+
+    /// [`SweptRay::meets`] of a box by its two corners, the fourth lane of each zero.
+    #[inline]
+    pub fn meets_corners(&self, min: f32x4, max: f32x4) -> bool {
+        let (low, high) = (min - self.swept_max, max - self.swept_min);
+        let near = ((self.back.select(high, low) - self.from) * self.inverse).to_array();
+        let far = ((self.back.select(low, high) - self.from) * self.inverse).to_array();
+        let (mut enters, mut leaves) = (near[0], far[0]);
+        for axis in [1, 2] {
+            if enters > far[axis] || near[axis] > leaves {
+                return false;
+            }
+            if near[axis] > enters {
+                enters = near[axis];
+            }
+            if leaves > far[axis] {
+                leaves = far[axis];
+            }
+        }
+        self.length > enters && leaves > 0.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The vector's answer is the scalar's, for boxes on the way, beside it and behind it, rays along an axis, and
+    /// numbers that are none.
+    #[test]
+    fn a_swept_ray_answers_as_the_ray_and_the_reached_box() {
+        let mut seed = 5u64;
+        let mut next = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 40) as f32 / (1u64 << 24) as f32
+        };
+        let odd = [0.0, -0.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1e-30, 1e30, f32::MAX];
+        let (mut met, mut missed) = (0, 0);
+        for round in 0..200_000 {
+            let mut number = |wide: f32| if round % 8 == 7 && next() < 0.15 { odd[(next() * 8.0) as usize % 8] } else { (next() - 0.5) * wide };
+            let from = [number(40.0), number(40.0), number(40.0)];
+            let along = if round % 5 == 0 { [0.0, number(3.0), 0.0] } else { [number(6.0), number(6.0), number(6.0)] };
+            let to = [from[0] + along[0], from[1] + along[1], from[2] + along[2]];
+            let share = number(2.0).abs();
+            let at = [0, 1, 2].map(|k| from[k] + along[k] * share + number(3.0) - 1.0);
+            let bounds = Bounds { min: at, max: [at[0] + number(4.0).abs(), at[1] + number(4.0).abs(), at[2] + number(4.0).abs()] };
+            let from = if round % 16 == 3 { [bounds.min[0], from[1], from[2]] } else { from };
+            let half = [number(2.0).abs(), number(2.0).abs(), number(2.0).abs()];
+            let swept = if round % 3 == 0 { Bounds::NONE } else { Bounds { min: half.map(|h| -h), max: half } };
+            for ray in [Ray::between(from, to), Ray::through_world(from, to), Ray::swept_through_world(from, to)] {
+                let expected = ray.meets(&bounds.reached_by(&swept));
+                assert_eq!(ray.sweeping(&swept).meets(&bounds), expected, "{ray:?} {bounds:?} {swept:?}");
+                met += u32::from(expected);
+                missed += u32::from(!expected);
+            }
+        }
+        assert!(met > 50_000 && missed > 50_000, "{met} {missed}");
+    }
 
     #[test]
     fn a_ray_meets_the_boxes_on_its_way_only() {
