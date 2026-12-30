@@ -3,7 +3,8 @@
 //! does, and what it asks for then.
 use super::super::ids::Grade;
 use super::action::{Action as Call, Ask};
-use super::event::{Action, Event, Loadouts, Lobby, Scroll, Squad};
+use super::barred::Loadouts;
+use super::event::{Action, Event, Lobby, Scroll, Squad};
 use super::form::{Digits, Form, LastRoom, Settings};
 use super::list::{self, Listing, Step};
 use super::members::Members;

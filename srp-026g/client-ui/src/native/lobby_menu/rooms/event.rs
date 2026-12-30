@@ -2,28 +2,13 @@
 use super::super::ids::Grade;
 use super::super::player_info;
 use super::action;
+use super::barred::Loadouts;
 use super::form::{Change, Digits};
 use super::list::{FriendRoom, Step};
 use super::members::Place;
 use super::message::Answer;
 use super::own::CardPlace;
 use ui_model::rooms::Key;
-
-/// What the loadouts say of going into a room. The loadouts' part reads it
-/// from the server's list (`docs/notes/presets.md`).
-#[derive(Clone, PartialEq, Eq, Debug, Default)]
-pub(crate) enum Loadouts {
-    /// Not told yet: every button is grey, without a reason.
-    #[default]
-    Unknown,
-    /// The kits can play.
-    Ready,
-    /// No room is entered or made shortly before one.
-    Maintenance,
-    /// The kits cannot play. These other loadouts can, and a room's cap may
-    /// let one of them in.
-    Unfit { others: Vec<Grade> },
-}
 
 /// Only a squad's leader goes into a room, and takes the other along.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]

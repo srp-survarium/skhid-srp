@@ -5,6 +5,7 @@ use super::super::ids::{AccountId, Grade};
 use super::super::message::{Message, tests::answer as routed};
 use super::super::player_info::action::Action as Kits;
 use super::action::{Action as Call, Seat};
+use super::barred::{Loadouts, Reason, tests::loadouts};
 use super::event::*;
 use super::form::{Change, Digits, Missing};
 use super::list::{FriendRoom, Step};
@@ -752,13 +753,11 @@ fn the_buttons_follow_the_loadouts_the_hour_and_the_squad() {
     };
     use EmptyList::*;
     use Light::{Blocked as B, Grey, Lit as L};
-    let unfit = |others: &[u8]| Loadouts::Unfit {
-        others: others.iter().copied().map(Grade::new).collect(),
-    };
+    let unfit = |others: &[u8]| loadouts(8, -1, others);
     for (loadouts, expected) in [
         (Loadouts::Ready, (L, L, L, PressPlay)),
         (Loadouts::Unknown, (B, B, B, Quiet)),
-        (Loadouts::Maintenance, (B, B, B, Quiet)),
+        (loadouts(32, 12, &[1]), (B, B, B, Quiet)),
         // `mayEnter`: another loadout would do, if the room lets it in.
         (unfit(&[]), (B, B, L, MakeOne)),
         (unfit(&[11]), (B, B, L, MakeOne)),
@@ -774,6 +773,7 @@ fn the_buttons_follow_the_loadouts_the_hour_and_the_squad() {
     s.told(Lobby::Squad(Squad::Soldier));
     assert_eq!(lit(&s), (B, B, B, Quiet));
     assert_eq!(s.rooms.play(s.now).0, PlayWord::InSquad);
+    assert_eq!(s.rooms.reasons(), [Reason::NotSquadLeader]);
     assert_eq!(s.list(ListInput::Join), []);
     s.list(ListInput::New);
     assert_eq!(s.rooms.page(), Page::List);
