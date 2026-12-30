@@ -75,21 +75,24 @@ pub use statistics::{
 pub use deaths::{Death, DeathCounts, Deaths, PlaceDeaths};
 pub use departed::{BadNote, Departed, Kept, Notes, Stored};
 pub use weapons::{Decimetres, DictId, Killing, PlaceWeapons, TICK_MS, Totals, WEAPONS, WeaponCounts, Weapons};
+/// The statistics' writers: a place's, a battery's and the tail's fields, and a weapon's counts.
+pub use statistics::{BatteryFields, MAX_BATTERIES as MAX_BATTERY_RECORDS, PlayerFields, TailFields};
+pub use weapons::WeaponFields as WeaponCountFields;
 /// The weapons block alone: what a game writes ([`weapons::encode`]) and
 /// loads after the statistics' tail.
 pub mod weapon_block {
-    pub use super::weapons::{Fault, MAX_BLOCK, VERSION, encode};
+    pub use super::weapons::{Fault, MAX_BLOCK, VERSION, encode, write_head};
 }
 /// The deaths block alone: what a game counts in ([`deaths::Table`]) and
 /// writes ([`deaths::encode`]) after the weapons block.
 pub mod death_block {
-    pub use super::deaths::{MAX_BLOCK, Record, Table, VERSION, encode};
+    pub use super::deaths::{MAX_BLOCK, Record, Table, VERSION, encode, write_head};
 }
 /// The block of the places that are out alone: what a game keeps its notes
 /// in ([`departed::Table`]) and writes ([`departed::encode`]) after the
 /// deaths block.
 pub mod departed_block {
-    pub use super::departed::{MAX_BLOCK, MAX_ITEMS, Table, VERSION, encode};
+    pub use super::departed::{MAX_BLOCK, MAX_ITEMS, Table, VERSION, encode, write_head};
 }
 
 /// Native weapon and ammo slot ordering.

@@ -262,6 +262,44 @@ impl Table {
     }
 }
 
+impl DeathCounts {
+    /// The counts a table held in other rows says.
+    pub const fn of(deaths: u16, headshots: u16, melee: u16, grenade: u16) -> Self {
+        Self { deaths, headshots, melee, grenade }
+    }
+}
+
+impl PlaceDeaths {
+    /// With `counts` at the hand of `by`.
+    #[must_use]
+    pub fn with(mut self, by: Option<Place>, counts: DeathCounts) -> Self {
+        if let Some(at) = self.hands.get_mut(hand(by)) {
+            *at = counts;
+        }
+        self
+    }
+
+    /// The bytes it takes of the block.
+    pub fn block_len(&self) -> usize {
+        self.hands().count().saturating_mul(ENTRY).saturating_add(1)
+    }
+
+    /// Its count and its entries, as [`encode`] writes a place: into a section being written.
+    pub fn write_into(&self, out: &mut crate::writer::Writer<'_>) -> Result<(), crate::writer::NoRoom> {
+        let mut bytes = [0u8; 1 + HANDS * ENTRY];
+        let mut writer = Writer::after(&mut bytes, 0);
+        self.write(&mut writer);
+        let end = writer.at();
+        out.bytes(bytes.get(..end).unwrap_or_default())
+    }
+}
+
+/// The block's head, its entries taking `length` bytes: into a section being written.
+pub fn write_head(out: &mut crate::writer::Writer<'_>, length: usize) -> Result<(), crate::writer::NoRoom> {
+    out.u8(VERSION)?;
+    out.u16(u16::try_from(length).unwrap_or(u16::MAX))
+}
+
 /// The block of `places`' deaths, by victim (at most 20 are written), as a
 /// game writes it after the per-weapon counts.
 pub fn encode<'b>(places: &[PlaceDeaths], out: &'b mut [u8; MAX_BLOCK]) -> &'b [u8] {
