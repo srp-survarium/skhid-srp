@@ -1,0 +1,83 @@
+# Patch 508: the rules of the batteries are Rust (batteries.rs over crates/game-core). Part 2a of docs/PLAN-RUST-ENGINE.md.
+name = "batteries"
+patch = 508
+
+[[hook]]
+site = "gather_rule.event"
+handler = "on_event"
+replaces = true
+
+[[hook]]
+site = "gather_rule.choose"
+handler = "on_choose_first"
+replaces = true
+
+[[hook]]
+site = "gather_rule.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "gather_rule.load"
+handler = "on_load"
+replaces = true
+
+[[hook]]
+site = "gather_rule.set_core"
+handler = "on_set_core"
+replaces = true
+
+[[hook]]
+site = "gather_rule.animations"
+handler = "on_register_animations"
+replaces = true
+
+[[hook]]
+site = "gather_rule.ready"
+handler = "on_match_ready"
+replaces = true
+
+[[hook]]
+site = "gather_rule.remove"
+handler = "on_remove"
+replaces = true
+
+[[hook]]
+site = "gather_rule.hud"
+handler = "on_hud"
+replaces = true
+
+[[hook]]
+site = "gather_rule.is_over"
+handler = "on_is_over"
+replaces = true
+
+[[hook]]
+site = "vi_spawn_rule.tick"
+handler = "on_timed_tick"
+replaces = true
+
+[[hook]]
+site = "vi_spawn_rule.save"
+handler = "on_timed_save"
+replaces = true
+
+[[hook]]
+site = "vi_spawn_rule.load"
+handler = "on_timed_load"
+replaces = true
+
+[[hook]]
+site = "vi_spawn_rule.set_core"
+handler = "on_timed_set_core"
+replaces = true
+
+[[hook]]
+site = "vi_spawn_rule.choose"
+handler = "on_choose_balanced"
+replaces = true
+
+[[hook]]
+site = "vi_spawn_rule.hud"
+handler = "on_timed_hud"
+replaces = true

@@ -47,9 +47,10 @@ use crate::hit_registration::{self, Event};
 use crate::hud_options::PERF_COLLECT;
 use crate::perf_readout::{self, Judged, Limit, Readout, Run};
 use crate::vostok::baker::revision;
+use crate::vostok::bullet_manager::InAir;
 use crate::vostok::clock::FileTime;
 use crate::vostok::files::{File, tick_count};
-use crate::vostok::hit_marker;
+use crate::vostok::hit_marker::{self, CollectorHit};
 use crate::vostok::log::{Piece::{Dec, Hex, Text}, line};
 use crate::vostok::packet_recovery::Connection;
 use crate::vostok::perf::Presenter;
@@ -754,21 +755,17 @@ pub fn on_finish(ctx: &mut Context<'_>) -> Flow<NoExit> {
     on_deactivate(ctx)
 }
 
-/// A bullet emitted (`bullet.emitted`): a shot of the player's, maybe.
-pub fn on_emitted(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(e) = hit_marker::emitted(ctx) {
-        hit_registration::step(ctx.thread(), Event::Emitted { shooter: e.shooter, fired: e.fired });
+/// A bullet just shot (by patch 496): a shot of the player's, maybe.
+pub fn emitted(thread: &Thread, bullet: InAir) {
+    if let Some(e) = hit_marker::emitted(bullet) {
+        hit_registration::step(thread, Event::Emitted { shooter: e.shooter, fired: e.fired });
     }
-    Flow::Continue
 }
 
-/// A bullet's hit into its shooter's collector (`damage_collector.hit`).
-pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(hit) = hit_marker::collector_hit(ctx) {
-        let (victim, time) = (hit.collected.victim(), hit.collected.time());
-        hit_registration::step(ctx.thread(), Event::Hit { shooter: hit.shooter, victim, time });
-    }
-    Flow::Continue
+/// A bullet's hit into its shooter's collector (player_events.rs).
+pub fn on_hit(thread: &Thread, hit: &CollectorHit) {
+    let (victim, time) = (hit.collected.victim(), hit.collected.time());
+    hit_registration::step(thread, Event::Hit { shooter: hit.shooter, victim, time });
 }
 
 /// A hit event the hud's walker handed (`hud.world_event_hit`): counted when sealed.

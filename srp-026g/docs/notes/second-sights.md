@@ -107,23 +107,20 @@ game.
 | site | VA | what |
 |---|---|---|
 | `input_builder.end` (order -1, first of the chain) | 0x2421B0 | scope_next (5Ah) down or a same-kit respawn request sets bit 30 of the handler's mask (+33Ch), in that input only |
-| `sights.press` | 0x2D877C | apply_new_input after process_quick_slots: bit 30 set in +330h and clear in the actions before ([esp+24h]), at the input's time ([ebp+8]): a press of the weapon held (+128h) when slot 7 or 10 holds it. Every game applies every player's input here |
-| `sights.tick` | 0x2E0A45 | weapon_core::tick's join (EBP the weapon, EBX the time): the end. Only the active item ticks |
-| `sights.deactivate` | 0x2E2DB0 | weapon_core::deactivate's entry (its user still set): the undo |
+| `player_input.applies` (`player_input::on_input`) | 0x2D86E0 | after the hands are asked for what the keys want: bit 30 set in +330h and clear in the actions before ([esp+24h]), at the input's time ([ebp+8]): a press of the weapon held (+128h) when slot 7 or 10 holds it. Every game applies every player's input here |
+| (none) | 0x2E09E0 | a gun's tick, Rust since patch 483 (`vostok::gun`), calls `second_sights::tick`: the end. Only the active item ticks |
+| (none) | 0x2E2DB0 | putting a gun away, Rust since patch 484 (`vostok::gun_life`), calls `second_sights::put_away` first: the undo |
 | `sights.made` | 0x2DF0D0 | weapon_core::weapon_core's entry: its config's root (the cook's, the one patch 161 reads) has `data/srp_second_sight` nonzero and `srp_second_side` 0 or 1: two sights |
 | `sights.destroyed` | 0x2DF570 | ~weapon_core: forgotten (and a weapon made anew at an address is nothing of the one before) |
-| `sights.bullet_aim` | 0x2E1D68 | get_dispersed_bullet_direction after its load of the aim progress: while switching, XMM1 is the effective aim, so the dynamic dispersion is zeroed only at an effective 1 |
-| `sights.dispersion_aimed` | 0x331375 | dispersion_calculator::tick's `cmp byte [eax+5E8h],0`: while the aim dips, a Skip with ZF set (the hip's multiplier +3F0h) |
-| `sights.skill_aimed` | 0x33149D | get_skill_influence's `mov cl,[ecx+5E8h]`: a Skip with CL 0 |
-| `sights.target_aimed` | 0x331572 | get_target_koef's `mov dl,[eax+5E8h]`: a Skip with DL 0 (push edi after it runs natively) |
-| `carry.save` (order 1, after patch 78's) | 0x2DB47E | the record after the carry snapshot |
-| `carry.load` (order 1) | 0x2DBAB5 | the record after the carry snapshot, when the state has one |
+| `player_state.rs`'s save (after patch 78's) | 0x2DAF60 | the record after the carry snapshot |
+| `player_state.rs`'s load | 0x2DB490 | the record after the carry snapshot, when the state has one |
 
-- A weapon not switching takes every native path bit for bit: the four aim hooks change nothing
-  unless the weapon's state is `Switching` (and the three m_aimed ones only while `min(s, 1 - s)`
-  is over 0). The recoil has no aimed/hip difference in 0.26g (`weapon_recoil_calculator::on_shot`
-  0x331C50 reads no aim): nothing there. The time a dispersion read is at is the weapon's last
-  tick (+5A4h), set at the start of its tick (0x2E09F5).
+- The gun's spread is Rust (patch 481, `vostok::spread`) and asks this patch about a held weapon:
+  `lowered` (it spreads as at the hip while `min(s, 1 - s)` is over 0) and `effective_aim` (the
+  dynamic part of a shot's spread is nothing only at an effective 1). Both answer what the weapon
+  itself says unless its state is `Switching`. The recoil has no aimed/hip difference in 0.26g
+  (`weapon_recoil_calculator::on_shot` 0x331C50 reads no aim): nothing there. The time they are
+  asked at is the weapon's last tick (+5A4h), set at the start of its tick (0x2E09F5).
 - **Bit 30** was set and read by nothing in the stock exe (no test of 40000000h, no byte test of the
   mask's high byte; the relays and the replays strip bit 31 alone). srp-validate refused it
   (`UNUSED_ACTIONS`); it is now `messages::SCOPE_NEXT` and every bit of the mask is a client's. The

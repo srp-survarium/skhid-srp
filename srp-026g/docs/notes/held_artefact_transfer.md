@@ -162,7 +162,7 @@ Native state 6 marks a dropped item; native states are 0..5, and the anomaly
 respawns only state 0. An immutable 20-byte release record contains position,
 static-collision floor and release time; every state-6 item writes one (all
 0xFF, read back as none, if it had no release), so save and load agree. It extends `artefact_base::serialize`
-at 0x313735 and deserialize at 0x3137EC, before the native active-start time.
+and deserialize after the cooldown, before the active-start time.
 Falling is an analytical gravity step clamped to the floor, reproducible
 across different tick sizes and rollback. Ground pickup calls native take,
 restores passive behavior and clears the release record.

@@ -38,8 +38,8 @@ Exe patch 179 (`client-patches/rust/patches/src/shot_protection.rs`).
 
 ## How (exe patch 179)
 
-- **The shot.** `weapon_stats.fired` (0x2D7843, `base_player::on_fire` 0x2D7800, ESI the player +
-  110h), shared with patch 165 (order 0, its count) as order 1. `weapon_core::instant_fire`
+- **The shot.** `player_events::fired` (patch 521, `base_player::on_fire` 0x2D7800), after patch 165's
+  count. `weapon_core::instant_fire`
   (0x2E23A0) calls on_fire for every shot (0x2E258D), and
   `weapon_core_fire_state_base::on_shot_event` (0x30EC7E) is instant_fire's one caller. The hook
   writes -1 into the shooter's damage model's time (the player's +2E0h, the model `hit_impl`

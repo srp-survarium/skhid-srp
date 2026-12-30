@@ -710,7 +710,7 @@ impl CarriedBattery {
             index if index < BATTERY_CONTAINERS => Some(index),
             _ => return Err((at, Reason::TailBattery { at })),
         };
-        // The machine's list (patch 143, vostok/battery.rs): take, carry,
+        // The machine's list (patches 143 and 515, vostok/battery.rs): take, carry,
         // put; the ram's swing and recovery; the shove's carry, swing and
         // recovery.
         let carry = |reader: &mut Reader, next| -> Result<BatteryState, Fault> {

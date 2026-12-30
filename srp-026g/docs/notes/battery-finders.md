@@ -44,7 +44,7 @@ themselves, so nothing can count twice and the rule above stays.
 
 - **Every game starts from it, the one that gave it too** (PROVEN). A game's world is frozen (`game_world_core` +0x18FDF) until
   `deserialize` clears the flag (0x2D0FE7), and in a frozen game only the server's 0xE8 runs that (0x27BFF0: the load at 0x27C0D9 and
-  0x27C111, after the generation's test and no other). Loading writes the byte whatever the game had (0x3350CA). So no game
+  0x27C111, after the generation's test and no other). Loading writes the byte whatever the game had (0x3350CA, and patch 509's as it). So no game
   plays a tick on its own first world, and old bytes have no other way in: a game's first world sent at a later join is not
   used.
 - **Nothing is wiped later.** The step runs on the first world only. A late joiner, a game resynced, a player back after a lost

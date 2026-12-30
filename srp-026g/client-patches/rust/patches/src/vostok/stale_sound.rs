@@ -2,7 +2,6 @@
 //! after a stall"):
 //!
 //! - [`Frame`]: `game.frame_clock`, a frame's clock and whether it came after a stall;
-//! - [`step_end`]: `world_core.step`, the end of the step being simulated;
 //! - [`Play`]: `sound_scene.order_made`, a play's order on its way to the sound thread, and its stamp;
 //! - [`emitted`]: `sound_scene.emit`, the stamp of the order the sound thread emits;
 //! - [`Layer`]: `single_sound.emit`, a layer about to get its propagator;
@@ -48,13 +47,6 @@ impl Frame {
     pub const fn made_up(clock: u32, came: Came) -> Frame {
         Frame { clock: GameTime(clock), came }
     }
-}
-
-/// The end of the step `world_core.step` is about to simulate (the world's time once its tick
-/// lists have run).
-pub fn step_end(ctx: &Context<'_>) -> GameTime {
-    // SAFETY: the site's EDI, a value.
-    GameTime(unsafe { raw::site::world_core_step::end(ctx) })
 }
 
 /// How long after the step that made it a sound is played, in ms: never 0, the order's "on time"

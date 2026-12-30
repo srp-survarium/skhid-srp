@@ -1,10 +1,15 @@
 //! The technical tree's native sites (patch 180, technical-skills.md): a kit's packed skills
 //! (modifier 47, parsed by the `technical-skills` crate) and what each site reads of the game.
+use game_core::hit::HitKind;
 use technical_skills::{Clock, OxygenRush, RushCause, Skills, TankEvent, TankTier, TankUse};
 
 use super::config::ConfigValue;
-use super::context::{Context, Reg};
+use super::context::Context;
 use super::hook::Thread;
+use super::item;
+use super::melee::{Dealer, DealingHit};
+use super::oxygen_tank::Tank;
+use super::player_events;
 use super::sync::Lock;
 use super::world::read;
 use crate::raw;
@@ -152,7 +157,7 @@ pub fn stop_kit_tank(player: &super::world::Player<'_>) {
     // SAFETY: tank_of checked the oxygen tank vtable.
     if unsafe { read(tank.active()) } != 0 {
         // SAFETY: the active tank is registered and its holder is live before removal.
-        unsafe { raw::engine_oxygen_tank_set_active(Some(tank), 0) };
+        unsafe { Tank::of(tank) }.turn_off();
     }
 }
 
@@ -173,65 +178,28 @@ unsafe fn holder(tank: raw::OxygenTank) -> Option<raw::Player> {
     unsafe { Some(tank.item().inventory()?.holder()?.player()) }
 }
 
-/// Steady Breath (403) at the aimed sway's stores (`technical.breath_vibration`): while the
-/// weapon's user has its oxygen tank on, both sway offsets x [`Skills::tank_sway`].
-pub fn breath_vibration(ctx: &mut Context<'_>) {
-    use raw::site::technical_breath_vibration as site;
-    // SAFETY: the calculator's tick runs for a live weapon of a living user (weapon_core::tick
-    // calls it only then); its user owns its kit and inventory.
-    let factor = unsafe {
-        let Some(player) = site::calculator(ctx).and_then(|c| c.user()) else { return };
-        if !tank_on(player) {
-            return;
-        }
-        skills(player).tank_sway()
-    };
-    if factor == 1.0 {
-        return;
-    }
-    let scale = |bits: u32| (f32::from_bits(bits) * factor).to_bits();
-    let (h, v) = (ctx.reg(Reg::Eax), ctx.reg(Reg::Ecx));
-    ctx.set_reg(Reg::Eax, scale(h));
-    ctx.set_reg(Reg::Ecx, scale(v));
+/// Steady Breath (403): what is left of an aimed gun's sway and of its shot's spread, [`Skills::tank_sway`] while its user's
+/// oxygen tank is on.
+///
+/// # Safety
+/// `player` is live.
+pub(super) unsafe fn steady(player: raw::Player) -> f32 {
+    // SAFETY: the caller's.
+    unsafe { if tank_on(player) { skills(player).tank_sway() } else { 1.0 } }
 }
 
-/// Steady Breath (403) at a shot's dispersion (`technical.dispersion`): while the shooter's
-/// oxygen tank is on, the dispersion x [`Skills::tank_sway`], as its sway.
-pub fn dispersion(ctx: &mut Context<'_>) {
-    use raw::site::technical_dispersion as site;
-    // SAFETY: instant_fire's weapon, whose user it has just read (0x2E243D).
-    let factor = unsafe {
-        let Some(player) = site::weapon(ctx).and_then(|w| w.user()) else { return };
-        if !tank_on(player) {
-            return;
-        }
-        skills(player).tank_sway()
-    };
-    if factor != 1.0 {
-        let dispersion = ctx.xmm_f32(1);
-        ctx.set_xmm_f32(1, dispersion * factor);
-    }
-}
-
-/// Deep Breaths (431) at the sprint's stamina cost (`medical.sprint`, after Numb Legs): while the
-/// player's oxygen tank is on, the cost a second x [`Skills::tank_sprint_cost`].
-pub fn sprint_cost(ctx: &mut Context<'_>) {
-    use raw::site::medical_sprint as site;
-    // SAFETY: the stamina is embedded in its live player (base_player +6C0h).
-    let factor = unsafe {
-        let Some(stamina) = site::stamina(ctx) else { return };
+/// Deep Breaths (431): what a second of sprinting costs, after Numb Legs: while the player's oxygen tank is on, times
+/// [`Skills::tank_sprint_cost`].
+///
+/// # Safety
+/// `stamina` is a live player's.
+pub unsafe fn sprint_cost(stamina: raw::PlayerStamina, cost: f32) -> f32 {
+    // SAFETY: the stamina is embedded in its player (base_player +6C0h).
+    unsafe {
         let player = stamina.player();
-        if !tank_on(player) {
-            return;
-        }
-        skills(player).tank_sprint_cost()
-    };
-    if factor != 1.0 {
-        let cost = ctx.xmm_f32(0);
-        ctx.set_xmm_f32(0, cost * factor);
+        if tank_on(player) { cost * skills(player).tank_sprint_cost() } else { cost }
     }
 }
-
 
 /// A tank's use toward Oxygen Rush after `event` ([`TankUse::after`]), kept on the tank; why the
 /// boost starts, if it does.
@@ -247,22 +215,16 @@ unsafe fn count_use(tank: raw::OxygenTank, event: TankEvent) -> Option<RushCause
     }
 }
 
-/// Oxygen Rush (442) at the tank's tick after the air is spent (`technical.tank_spent`): the
+/// Oxygen Rush (442) at the tick of a tank that `spent` some air and has `left` ms of it: the
 /// tank's use counts the tick's air, every tank's alike; a tick that ends 20 s of use without a
 /// break or runs the tank out ([`RushCause`]) starts its holder's boost, or gives a running one its
 /// 20 s from now, and fills its stamina.
-pub fn tank_spent(ctx: &Context<'_>) {
-    use raw::site::technical_tank_spent as site;
-    // SAFETY: the tick's live tank and its living holder (the dead path jumps past the site);
-    // the holder's stamina is embedded in it.
+///
+/// # Safety
+/// `tank` is a live tank of the living `player`, whose stamina is embedded in it.
+pub(super) unsafe fn tank_spent(tank: raw::OxygenTank, player: raw::Player, spent: u32, left: u32) {
     unsafe {
-        let Some(tank) = site::tank(ctx) else { return };
-        let spent = TankEvent::Spent { spent: site::spent(ctx), left: site::left(ctx) };
-        if count_use(tank, spent).is_none() {
-            return;
-        }
-        let Some(player) = holder(tank) else { return };
-        if !skills(player).oxygen_rush() {
+        if count_use(tank, TankEvent::Spent { spent, left }).is_none() || !skills(player).oxygen_rush() {
             return;
         }
         let stamina = player.stamina();
@@ -273,28 +235,20 @@ pub fn tank_spent(ctx: &Context<'_>) {
     }
 }
 
-/// A tank switched on (`technical.tank_switch`, set_active's store of AL): its use counts from 0.
-/// Off, its tick does not run, so nothing counts.
-pub fn tank_switch(ctx: &Context<'_>) {
-    use raw::site::technical_tank_switch as site;
-    // SAFETY: set_active's AL, the new state, and its live tank.
-    unsafe {
-        if site::active(ctx) & 0xFF == 0 {
-            return;
-        }
-        if let Some(tank) = site::tank(ctx) {
-            count_use(tank, TankEvent::On);
-        }
-    }
+/// A tank turned on: its use counts from 0. Off, its tick does not run, so nothing counts.
+///
+/// # Safety
+/// `tank` is a live tank.
+pub(super) unsafe fn tank_turned_on(tank: raw::OxygenTank) {
+    unsafe { count_use(tank, TankEvent::On) };
 }
 
-/// Oxygen Rush's end, each simulation tick of each player (`battery.carrier_tick`): a boost whose
+/// Oxygen Rush's end, each simulation tick of each player: a boost whose
 /// end the player's stamina clock reached is over, and the movement selected again.
-pub fn oxygen_rush_tick(ctx: &Context<'_>) {
-    use raw::site::battery_carrier_tick as site;
-    // SAFETY: base_player::tick's live player, its inventory's tank and its embedded stamina.
+pub fn oxygen_rush_tick(player: &super::world::Player<'_>) {
+    let player = player.this;
+    // SAFETY: a live player, its inventory's tank and its embedded stamina.
     unsafe {
-        let Some(player) = site::player(ctx) else { return };
         let Some(tank) = tank_of(player) else { return };
         let rush = OxygenRush::parse(read(tank.oxygen_rush_until()));
         let next = rush.at(Clock(read(player.stamina().clock())));
@@ -305,39 +259,34 @@ pub fn oxygen_rush_tick(ctx: &Context<'_>) {
     }
 }
 
-/// Oxygen Rush's speed at the movement speed's end (`medical.movement`, after the medical tree).
-pub fn oxygen_rush_movement(ctx: &mut Context<'_>) {
-    use raw::site::medical_movement as site;
-    // SAFETY: the movement epilogue's live player and its inventory's tank.
-    let factor = unsafe {
-        let Some(player) = site::player(ctx) else { return };
-        tank_of(player).map_or(1.0, |tank| OxygenRush::parse(read(tank.oxygen_rush_until())).speed())
-    };
-    if factor != 1.0 {
-        let speed = ctx.xmm_f32(0);
-        ctx.set_xmm_f32(0, speed * factor);
-    }
+/// Oxygen Rush's factor of how fast a player goes.
+///
+/// # Safety
+/// `player` is live, on the thread that ticks them.
+pub(super) unsafe fn speed(player: raw::Player) -> f32 {
+    // SAFETY: the caller's; the tank is the inventory's.
+    unsafe { tank_of(player).map_or(1.0, |tank| OxygenRush::parse(read(tank.oxygen_rush_until())).speed()) }
 }
 
 /// The tank's saved boost and use: none when made (the allocator leaves its tail as it was) and
 /// after a refill (a respawn's or an ammo crate's), so a boost never outlives its life and a fill
 /// counts its use from 0.
-pub fn tank_reset(tank: Option<raw::OxygenTank>) {
-    // SAFETY: the ctor's or the refill's live tank; the words are our own padding.
-    if let Some(tank) = tank {
-        unsafe {
-            *tank.oxygen_rush_until() = OxygenRush::Off.raw();
-            count_use(tank, TankEvent::Refill);
-        }
+///
+/// # Safety
+/// `tank` is a live tank.
+pub(super) unsafe fn tank_reset(tank: raw::OxygenTank) {
+    unsafe {
+        *tank.oxygen_rush_until() = OxygenRush::Off.raw();
+        count_use(tank, TankEvent::Refill);
     }
 }
 
 /// The ctor's epilogue (`technical.tank_construct`): no boost, and its own modifiers' nodes.
 pub fn tank_construct(ctx: &Context<'_>) {
     // SAFETY: the site's EBP is the constructed tank.
-    let tank = unsafe { raw::site::technical_tank_construct::tank(ctx) };
-    tank_reset(tank);
-    if let Some(tank) = tank {
+    if let Some(tank) = unsafe { raw::site::technical_tank_construct::tank(ctx) } {
+        // SAFETY: as above.
+        unsafe { tank_reset(tank) };
         tank_modifiers_made(ctx.thread(), tank);
     }
 }
@@ -350,52 +299,29 @@ pub fn tank_unmade(ctx: &Context<'_>) {
     }
 }
 
-/// A refill (`technical.tank_refill`, `technical.tank_refill_2`). The first is the vtable's +38h,
-/// which only inventory::setup_from_profile calls (0x2FD1B6), for every slot's item at a spawn
-/// after base_player::initialize emptied the kit's lists: an armour piece's and a booster's link
-/// their nodes there, and the tank its own (the crate's refill is the second, +40h).
-pub fn tank_refill(ctx: &Context<'_>, second: bool) {
-    // SAFETY: each site's ECX is the refilled tank.
-    let tank = unsafe {
-        match second {
-            false => raw::site::technical_tank_refill::tank(ctx),
-            true => raw::site::technical_tank_refill_2::tank(ctx),
-        }
-    };
-    tank_reset(tank);
-    if let (false, Some(tank)) = (second, tank) {
-        tank_modifiers_linked(ctx.thread(), tank);
-    }
-}
-
-/// The tank's saved state after m_amount_ms (`technical.tank_save`): the boost's word, then the
-/// use's u16.
-pub fn tank_save(ctx: &Context<'_>) {
-    use raw::site::technical_tank_save as site;
-    // SAFETY: serialize's live tank and writer.
+/// The tank's saved state after its air: the boost's word, then the use's u16.
+///
+/// # Safety
+/// `tank` is a live tank, `writer` a live writer.
+pub(super) unsafe fn tank_save(tank: raw::OxygenTank, writer: raw::BufferWriter) {
     unsafe {
-        let (Some(tank), Some(writer)) = (site::tank(ctx), site::writer(ctx)) else { return };
         super::carry_runtime::write_bytes(writer, &read(tank.oxygen_rush_until()).to_le_bytes());
         super::carry_runtime::write_bytes(writer, &read(tank.oxygen_rush_use()).to_le_bytes());
     }
 }
 
-/// The tank's saved state after m_amount_ms (`technical.tank_load`): the boost's word and the use,
-/// checked against the stream's end; a stream without them leaves no boost and no use.
-pub fn tank_load(ctx: &Context<'_>) {
-    use raw::site::technical_tank_load as site;
-    // SAFETY: deserialize's live tank and reader.
-    let tank = unsafe {
-        let (Some(tank), Some(reader)) = (site::tank(ctx), site::reader(ctx)) else { return };
+/// The tank's saved state after its air: the boost's word and the use, checked against the
+/// stream's end; a stream without them leaves no boost and no use.
+///
+/// # Safety
+/// `tank` is a live tank, `reader` a live reader.
+pub(super) unsafe fn tank_load(tank: raw::OxygenTank, reader: raw::BufferReader) {
+    unsafe {
         let saved = super::carry_runtime::read_bytes::<6>(reader).unwrap_or_default();
         let [a, b, c, d, e, f] = saved;
         *tank.oxygen_rush_until() = OxygenRush::parse(u32::from_le_bytes([a, b, c, d])).raw();
         *tank.oxygen_rush_use() = TankUse::parse(u16::from_le_bytes([e, f])).unwrap_or_default().raw();
-        tank
-    };
-    // A world load: base_player::deserialize emptied the kit's lists before inventory::deserialize,
-    // whose +6Ch relinks an armour piece's and a booster's nodes.
-    tank_modifiers_linked(ctx.thread(), tank);
+    }
 }
 
 /// The oxygen tanks whose own player modifiers are not all 0: the most alive at once (three kits a
@@ -513,12 +439,15 @@ fn tank_modifiers_made(thread: &Thread, tank: raw::OxygenTank) {
     TANK_MODIFIERS.with(thread, |table| table.made(tank.address(), &values[..count]));
 }
 
-/// A tank's nodes into its holder's current kit, as booster::add_modifiers links a booster's.
-fn tank_modifiers_linked(thread: &Thread, tank: raw::OxygenTank) {
-    // SAFETY: the hook's live tank; its holder's current kit, as the tank's tick reaches them.
+/// A tank's nodes into its holder's current kit, as booster::add_modifiers links a booster's: at a
+/// spawn and at a world's load, which both empty the kit's lists first.
+///
+/// # Safety
+/// `tank` is a live tank whose holder's kit has none of its nodes.
+pub(super) unsafe fn tank_modifiers_linked(thread: &Thread, tank: raw::OxygenTank) {
+    // SAFETY: the caller's; its holder's current kit, as the tank's tick reaches them.
     let Some(kit) = (unsafe { holder(tank) }).and_then(super::medical::kit_modifiers) else { return };
-    // SAFETY: the two callers run where the game links every item's nodes, after it emptied
-    // that kit's lists.
+    // SAFETY: the caller's.
     TANK_MODIFIERS.with(thread, |table| unsafe { table.link(tank.address(), kit) });
 }
 
@@ -539,58 +468,6 @@ pub fn battery_take(ctx: &Context<'_>) {
     }
 }
 
-/// Dexterous Hands (401) at an ammo crate's use (`technical.resupply_time`): EAX, the ms passed
-/// since the use began, counted as the user's rank speeds them ([`Skills::crate_ms`]); the use
-/// ends by them and the hud's bar divides them.
-pub fn resupply_time(ctx: &mut Context<'_>) {
-    use raw::site::technical_resupply_time as site;
-    // SAFETY: update_use's live user, the player at the crate.
-    let skills = unsafe {
-        let Some(player) = site::player(ctx) else { return };
-        skills(player)
-    };
-    let elapsed = ctx.reg(Reg::Eax);
-    ctx.set_reg(Reg::Eax, skills.crate_ms(elapsed));
-}
-
-/// Sapper (411) at the defuse's time (`technical.defuse_time`): EAX, the disarming's ms, as the
-/// disarmer's rank shortens it ([`Skills::disarm_ms`]); the hud's bar divides by the same.
-pub fn defuse_time(ctx: &mut Context<'_>) {
-    use raw::site::technical_defuse_time as site;
-    // SAFETY: use_execute's live user data and its player, the disarmer.
-    let skills = unsafe {
-        let Some(player) = site::user(ctx).and_then(|user| user.player()) else { return };
-        skills(player)
-    };
-    let ms = ctx.reg(Reg::Eax);
-    ctx.set_reg(Reg::Eax, skills.disarm_ms(ms));
-}
-
-/// A trap as Rearm reads it: its kind and its phase, from its saved fields, read once.
-enum TrapPhase {
-    /// An explosive trap: the native delayed action is its explosion.
-    Explosive,
-    /// A plain trap, disarmed (by hand or by a shot).
-    Disarmed,
-    /// A plain trap in another state.
-    Other,
-}
-
-/// The phase of a live `trap`.
-///
-/// # Safety
-/// `trap` is a hook's live trap.
-unsafe fn trap_phase(trap: raw::BoobyTrapCore) -> TrapPhase {
-    // SAFETY: the trap's own fields.
-    unsafe {
-        match (read(trap.explosive()) != 0, read(trap.state())) {
-            (true, _) => TrapPhase::Explosive,
-            (false, 3) => TrapPhase::Disarmed,
-            (false, _) => TrapPhase::Other,
-        }
-    }
-}
-
 /// The pockets the tank skills of the kit with these `modifiers` add for the tank `player` wears
 /// (what [`kit_parameter`]'s site adds to the lobby's count).
 pub(super) fn tank_pockets(player: raw::Player, modifiers: raw::PlayerParamsModifiersContainer) -> u8 {
@@ -599,66 +476,6 @@ pub(super) fn tank_pockets(player: raw::Player, modifiers: raw::PlayerParamsModi
     unsafe {
         let tank = tank_of(player).and_then(|tank| oxygen_tank(tank.item().entry()?));
         parse(modifiers).tank_harness().pockets(tank).0
-    }
-}
-
-/// The player whose pocket a trap is of.
-///
-/// # Safety
-/// `trap` is a hook's live trap; its set is its owner's pocket item.
-unsafe fn trap_owner(trap: raw::BoobyTrapCore) -> Option<raw::Player> {
-    unsafe { Some(trap.set()?.item().inventory()?.holder()?.player()) }
-}
-
-/// A trap's state words (`booby_trap_core::switch_to_state`'s states).
-const DISARMED: u32 = 3;
-const ARMED: u32 = 1;
-/// `m_action_time_in_ms`'s "never".
-const NEVER: u32 = u32::MAX;
-
-/// Rearm (433) where a bullet springs a trap (`technical.trap_shot`): a plain trap whose owner has
-/// the skill is disarmed as natively, but stays (no expiry) and keeps its reopening time in its
-/// saved action time. True when the hook did the hit (the site's `shot` exit).
-pub fn trap_shot(ctx: &Context<'_>) -> bool {
-    use raw::site::technical_trap_shot as site;
-    // SAFETY: hit's live trap, its owner's pocket and player; the frame's first argument.
-    unsafe {
-        let (Some(trap), Some(frame)) = (site::trap(ctx), site::frame(ctx)) else { return false };
-        if matches!(trap_phase(trap), TrapPhase::Explosive) {
-            return false;
-        }
-        let Some(delay) = trap_owner(trap).and_then(|owner| skills(owner).rearm_ms()) else { return false };
-        raw::engine_trap_switch_state(Some(trap), DISARMED);
-        if matches!(trap_phase(trap), TrapPhase::Disarmed) {
-            *trap.state_timer() = 0;
-            *trap.action_time() = read(frame.now()).wrapping_add(delay);
-        }
-        true
-    }
-}
-
-/// Rearm's reopening, where a trap's action time is reached (`technical.trap_reopen`): a plain
-/// trap never runs the native delayed action (only an explosive one sets an action time
-/// natively); a disarmed one is armed again, its sensor, use and hittable back. True when the hook
-/// took the trap (the site's `reopened` exit).
-pub fn trap_reopen(ctx: &Context<'_>) -> bool {
-    use raw::site::technical_trap_reopen as site;
-    // SAFETY: tick's live trap; the two engine calls are the trap's own, as insert makes them.
-    unsafe {
-        let Some(trap) = site::trap(ctx) else { return false };
-        match trap_phase(trap) {
-            TrapPhase::Explosive => false,
-            TrapPhase::Disarmed => {
-                *trap.action_time() = NEVER;
-                raw::engine_trap_switch_state(Some(trap), ARMED);
-                raw::engine_trap_insert_collision(Some(trap));
-                true
-            }
-            TrapPhase::Other => {
-                *trap.action_time() = NEVER;
-                true
-            }
-        }
     }
 }
 
@@ -675,51 +492,42 @@ pub(super) unsafe fn grenade_set(item: raw::Item) -> Option<raw::GrenadeSet> {
     }
 }
 
-/// A hit's type: an explosion's (splash_damage_type, `HitType::Explosive`).
-const EXPLOSIVE: u32 = 3;
-/// A place byte's "none".
-const NO_PLACE: u8 = 0xFF;
-
-/// Blast Drill (404) where a hit's damage is final before armour (`medical.hit`, after the
-/// medical tree's Brothers in Arms): a grenade's blast thrown by the victim itself or by a teammate
+/// Blast Drill (404) where a hit's damage is final before armour (after the medical tree's
+/// Brothers in Arms): a grenade's blast thrown by the victim itself or by a teammate
 /// does [`Skills::friendly_blast`] of its damage to a victim with the skill. Enemies' grenades and
 /// traps are left as they are. The thrower is the hit's attacker place (+44h, the place the game
 /// credits the kill to).
-pub fn blast_drill(ctx: &mut Context<'_>) {
-    use raw::site::medical_hit as site;
-    // SAFETY: hit_body_part's live model and its owner, the hit and its item, the frame's amount;
-    // the roster lookup holds its player for the hook.
-    unsafe {
-        let (Some(model), Some(hit), Some(frame)) = (site::model(ctx), site::hit(ctx), site::frame(ctx)) else { return };
-        if read(hit.kind()) != EXPLOSIVE || !hit.item().is_some_and(|item| grenade_set(item).is_some()) {
-            return;
-        }
-        let Some(victim) = model.owner() else { return };
-        let factor = skills(victim).friendly_blast();
-        let attacker = read(hit.attacker());
-        if factor == 1.0 || attacker == NO_PLACE {
-            return;
-        }
-        let friendly = attacker == read(victim.place()) || {
-            let player = super::medical::Player::new(ctx.thread(), victim);
-            player.at_place(ctx.thread(), attacker).is_some_and(|thrower| player.ally(thrower.get()))
+pub(super) fn blast_drill(hit: &mut DealingHit<'_>) {
+    // SAFETY: the hit's item is live while it is dealt.
+    let grenade = unsafe { hit.item().is_some_and(|item| grenade_set(item).is_some()) };
+    if hit.kind() != Some(HitKind::Explosive) || !grenade {
+        return;
+    }
+    let factor = skills(hit.victim()).friendly_blast();
+    let friendly = factor != 1.0
+        && match hit.dealer() {
+            Dealer::Nobody => false,
+            Dealer::Themselves => true,
+            Dealer::Player(place) => {
+                let victim = super::medical::Player::new(hit.thread(), hit.victim());
+                victim.at_place(hit.thread(), place.get()).is_some_and(|thrower| victim.ally(thrower.get()))
+            }
         };
-        if friendly {
-            *frame.amount() = read(frame.amount()) * factor;
-        }
+    if friendly {
+        hit.set_damage(hit.damage() * factor);
     }
 }
 
-/// Bear Trap (444) where a hit's wound is stored (`medical.wound`): a leg caught by a trap whose
-/// owner has the skill is left with no health, whatever its armour and its maximum (the native
-/// thresholds then break it: the stock trap leaves a leg of more than its damage unbroken).
-pub fn bear_trap(ctx: &mut Context<'_>) {
-    use raw::site::medical_wound as site;
-    // SAFETY: hit_by_type's live pool and hit; the hit's item and its inventory's holder live
-    // for the hook; the pool's name is a native terminated string.
-    let broken = unsafe {
-        let (Some(pool), Some(hit)) = (site::pool(ctx), site::hit(ctx)) else { return };
-        let Some(set) = hit.item().and_then(|item| trap_set(item)) else { return };
+/// Bear Trap (444): whether a hit that wounds `pool` is a trap's whose owner has the skill, on a leg:
+/// it is left with no health, whatever its armour and its maximum (the native thresholds then break
+/// it: the stock trap leaves a leg of more than its damage unbroken).
+///
+/// # Safety
+/// `pool` is a live player's, and so is the hit's item.
+pub(super) unsafe fn bear_trap(pool: raw::MedicalPool, hit: raw::HitInfo) -> bool {
+    // SAFETY: the caller's; the pool's name is a native terminated string.
+    unsafe {
+        let Some(set) = hit.item().and_then(|item| trap_set(item)) else { return false };
         let name = pool.name() as *const u8;
         let leg = [c"left_leg", c"right_leg"]
             .iter()
@@ -729,33 +537,26 @@ pub fn bear_trap(ctx: &mut Context<'_>) {
             .inventory()
             .and_then(|inventory| inventory.holder())
             .is_some_and(|holder| skills(holder.player()).bear_trap())
-    };
-    if broken {
-        ctx.set_xmm_f32(0, 0.0);
     }
 }
 
-/// Scavenger (443) at a kill (`player.killed_event`): a kill by the killer's own grenade (the kill's
+/// Scavenger (443) at a kill: one by the killer's own grenade (the kill's
 /// source is the killer's stack) gives its stack one unit back, for an enemy only. The objects go
 /// by the count (pull_pin arms grenades[count] after taking the unit), so the unit comes back only
 /// when grenades[count] is free: never armed or spent and out of the world, or the very grenade
 /// exploding at the kill's time. Otherwise (another of its grenades still live) no unit.
-pub fn scavenger(ctx: &Context<'_>) {
-    use raw::site::player_killed_event as site;
-    // SAFETY: generate_killed_event's live victim and frame; the source item and its inventory,
-    // the killer from the roster (held for the hook); the stack's own objects.
+pub fn scavenger(kill: &player_events::Kill<'_>) {
+    let (victim, thread) = (kill.victim.this, kill.victim.thread);
+    let Some(by) = kill.by.filter(|by| by.place != kill.victim.place()) else { return };
+    // SAFETY: a death's live victim; the source item and its inventory, the killer from the roster (held here); the
+    // stack's own objects.
     unsafe {
-        let (Some(victim), Some(frame)) = (site::victim(ctx), site::frame(ctx)) else { return };
-        let killer_place = read(frame.killer());
-        if killer_place == NO_PLACE || killer_place == read(victim.place()) {
-            return;
-        }
-        let Some(set) = frame.source().and_then(|item| grenade_set(item)) else { return };
+        let Some(set) = kill.source.and_then(|item| grenade_set(item)) else { return };
         let Some(inventory) = set.item().inventory() else { return };
         let Some(holder) = inventory.holder() else { return };
         let thrower = holder.player();
-        let victim_view = super::medical::Player::new(ctx.thread(), victim);
-        let Some(killer) = victim_view.at_place(ctx.thread(), killer_place) else { return };
+        let victim_view = super::medical::Player::new(thread, victim);
+        let Some(killer) = victim_view.at_place(thread, by.place) else { return };
         if killer.get().get() != thrower || victim_view.ally(killer.get()) || !skills(thrower).scavenger() {
             return;
         }
@@ -767,7 +568,7 @@ pub fn scavenger(ctx: &Context<'_>) {
         }
         let Some(next) = first.at(usize::from(count)).grenade() else { return };
         let explode_time = read(next.explode_time());
-        let free = (read(next.physics()) == 0 && explode_time == u32::MAX) || explode_time == read(frame.time());
+        let free = (next.flies_in().is_none() && explode_time == u32::MAX) || explode_time == kill.now.0;
         if free {
             *set.amount() = count + 1;
             *inventory.weight_dirty() = 1;
@@ -787,55 +588,31 @@ unsafe fn trap_set(item: raw::Item) -> Option<raw::BoobyTrapSet> {
     }
 }
 
-/// A trap stack's trap objects (one a unit of the kit slot's count).
+/// Trophy Trap (423): a disarmer with the skill gets the trap they disarmed into their own set, if it has room (its spare, or
+/// a unit it laid): their own trap or an enemy's, never an ally's. Whether they did: the trap is gone from the map then. One
+/// that goes off as it is disarmed is nobody's.
 ///
 /// # Safety
-/// `set` is a live trap stack.
-unsafe fn trap_objects(set: raw::BoobyTrapSet) -> u16 {
-    // SAFETY: the stack's own vector words.
-    let bytes = unsafe { read(set.traps_end()).wrapping_sub(read(set.traps())) };
-    u16::try_from(bytes / 4).unwrap_or(0)
-}
-
-/// Trophy Trap (423) at a finished defuse (`technical.trap_defused`): a disarmer with the skill gets
-/// one trap into its own trap stack, if it has room (its spare, or a unit it placed), from its own
-/// trap or an enemy's, never an ally's; the trap goes off the map at once, as one whose set has no
-/// disarmed life (defuse_completed's own remove). The site is after defuse_completed: a trap that
-/// goes off at the defuse (the owner's modifier 46) never reaches it.
-pub fn trophy_trap(ctx: &Context<'_>) {
-    use raw::site::technical_trap_defused as site;
-    // SAFETY: use_execute's live user data and disarmer, the trap and its set, the set's inventory
-    // and owner; the disarmer's inventory and its items.
+/// Both are live, and their inventories.
+pub(super) unsafe fn takes_trophy(thread: &Thread, disarmer: raw::Player, owner: raw::Player) -> bool {
+    // SAFETY: the caller's; an inventory's items are live.
     unsafe {
-        let (Some(user), Some(set), Some(usable)) = (site::user(ctx), site::set(ctx), site::usable(ctx)) else {
-            return;
-        };
-        let Some(disarmer) = user.player() else { return };
-        if !skills(disarmer).trophy_trap() {
-            return;
+        let [taker, layer] = [disarmer, owner].map(|player| super::medical::Player::new(thread, player));
+        if !skills(disarmer).trophy_trap() || disarmer != owner && taker.ally(layer) {
+            return false;
         }
-        let Some(owner) = set.item().inventory().and_then(|inventory| inventory.holder()).map(|holder| holder.player())
-        else {
-            return;
-        };
-        let (disarmer_view, owner_view) =
-            (super::medical::Player::new(ctx.thread(), disarmer), super::medical::Player::new(ctx.thread(), owner));
-        if disarmer != owner && disarmer_view.ally(owner_view) {
-            return;
-        }
-        let Some(inventory) = disarmer.inventory() else { return };
+        let Some(inventory) = disarmer.inventory() else { return false };
         let first = inventory.slots();
         let count = inventory.slots_end().index_from(first).unwrap_or(0);
-        let Some(own) = (0..count).find_map(|slot| first.at(slot).item().and_then(|item| trap_set(item))) else { return };
+        let Some(own) = (0..count).find_map(|slot| first.at(slot).item().and_then(|item| trap_set(item))) else {
+            return false;
+        };
         let amount = read(own.amount());
-        if amount < trap_objects(own) {
-            *own.amount() = amount + 1;
-            *inventory.weight_dirty() = 1;
-            // As defuse_completed's own remove: no state timer left, which would remove the object
-            // again once a placing took it.
-            let trap = usable.trap();
-            *trap.state_timer() = 0;
-            raw::engine_trap_remove(Some(trap));
+        let room = own.traps().and_then(|first| own.traps_end()?.index_from(first)).unwrap_or(0);
+        let gets = usize::from(amount) < room;
+        if gets {
+            item::set_count(own.item(), amount + 1);
         }
+        gets
     }
 }

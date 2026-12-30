@@ -24,7 +24,6 @@ const AROUND_M: f32 = 0.02;
 
 // m_internalType
 const RIGID_BODY: u32 = 2;
-const GHOST: u32 = 4;
 
 // m_collisionFlags
 const STATIC: u32 = 1;
@@ -57,8 +56,6 @@ struct Entry {
     /// What the game reads.
     native: raw::BtBroadphaseProxyStorage,
     seat: Seat,
-    /// Of a sensor: what its box met when it asked last.
-    found: Vec<raw::BtCollisionObject>,
 }
 
 /// The world's table of methods, as far as the game reads it: how things join and leave. A slot without a method is 0, so
@@ -212,6 +209,23 @@ impl<'t> QueriedWorld<'t> {
         }
     }
 
+    /// Goes through the things that the box around one of them meets, by both sides' groups. One that is not in it meets
+    /// nothing.
+    pub(super) fn met_by(&self, object: raw::BtCollisionObject, mut visit: impl FnMut(&Candidate<'t>)) {
+        // SAFETY: an object of the game's, alive while the call runs, with the entry `put_in` made.
+        let Some(entry) = (unsafe { entry_of(object) }) else { return };
+        // SAFETY: a thing in the world has its entry.
+        let (own, seat) = unsafe {
+            (Candidate::of(object.broadphase().expect("contents: a thing with its entry")), (*entry).seat)
+        };
+        let bounds = self.held().space.bounds(seat);
+        self.walk(|other| other.meets(&bounds), |other| {
+            if other.object().raw() != object && own.wants(other) {
+                visit(other);
+            }
+        });
+    }
+
     /// The box around something found in it.
     pub(super) fn bounds(&self, found: &Candidate<'t>) -> Bounds {
         // SAFETY: a candidate's entry, there while the thing is in the world.
@@ -237,8 +251,7 @@ impl<'t> QueriedWorld<'t> {
                 self.put_in_body(object.body());
             }
             let seat = self.held_mut().space.join(object, Self::box_of(object));
-            let mut entry =
-                Box::new(Entry { native: raw::BtBroadphaseProxyStorage::zeroed(), seat, found: Vec::new() });
+            let mut entry = Box::new(Entry { native: raw::BtBroadphaseProxyStorage::zeroed(), seat });
             let native = entry.native.handle();
             native.set_object(Some(object));
             native.group().write(group);
@@ -293,9 +306,6 @@ impl<'t> QueriedWorld<'t> {
             let entry = Box::from_raw(entry);
             object.set_broadphase(None);
             self.held_mut().space.leave(entry.seat);
-            if read(object.kind()) == GHOST {
-                lend(object.ghost(), &[]);
-            }
         }
     }
 
@@ -324,79 +334,6 @@ impl<'t> QueriedWorld<'t> {
 unsafe fn entry_of(object: raw::BtCollisionObject) -> Option<*mut Entry> {
     // SAFETY: this function's contract.
     unsafe { object.broadphase() }.map(|native| native.address() as usize as *mut Entry)
-}
-
-/// Gives a ghost a list to read, which stays its lender's.
-///
-/// # Safety
-/// `ghost` is alive, and nobody reads its list once `found` is no more.
-unsafe fn lend(ghost: raw::BtGhost, found: &[raw::BtCollisionObject]) {
-    // SAFETY: this function's contract. An array of the game's own that was there would have been lost: a ghost has none
-    // before a list is lent it.
-    unsafe {
-        ghost.found_count().write(found.len() as u32);
-        ghost.found_room().write(found.len() as u32);
-        ghost.set_found(if found.is_empty() { core::ptr::null_mut() } else { found.as_ptr().cast_mut().cast() });
-        ghost.found_owned().write(0);
-    }
-}
-
-/// A sensor that is about to look at what its ghosts' boxes meet.
-pub struct Sensor {
-    native: raw::CollisionSensor,
-}
-
-impl Sensor {
-    /// At physics.sensor_asks.
-    pub fn asking(ctx: &Context<'_>) -> Sensor {
-        // SAFETY: ESI holds the sensor at this site.
-        Sensor { native: unsafe { raw::site::physics_sensor_asks::sensor(ctx) }.expect("contents: a sensor") }
-    }
-
-    /// At physics.sensor_asks_anew.
-    pub fn asking_anew(ctx: &Context<'_>) -> Sensor {
-        // SAFETY: EBX holds the sensor at this site.
-        Sensor { native: unsafe { raw::site::physics_sensor_asks_anew::sensor(ctx) }.expect("contents: a sensor") }
-    }
-
-    /// Hands each of its ghosts what its box meets now; how many that is.
-    pub fn look(&self) -> u32 {
-        let mut sum = 0;
-        // SAFETY: the sensor's own geometries, each with its ghost. One that is in no world meets nothing: its list was
-        // emptied when it was taken out. The list lent is the entry's, which goes no sooner.
-        unsafe {
-            for at in 0..read(self.native.geometry_count()) as usize {
-                let geometry = self.native.geometries().and_then(|first| first.at(at).geometry());
-                let geometry = geometry.expect("contents: a sensor's geometry");
-                let Some(world) = geometry.physics().and_then(|physics| physics.collision_world()) else { continue };
-                let object = geometry.ghost().and_then(|ghost| ghost.object()).expect("contents: a geometry's ghost");
-                let Some(entry) = entry_of(object) else { continue };
-                let contents = QueriedWorld::of(world);
-                let own = Candidate::of(object.broadphase().expect("contents: its entry"));
-                let bounds = contents.held().space.bounds((*entry).seat);
-                let mut found = Vec::new();
-                contents.walk(|other| other.meets(&bounds), |other| {
-                    let native = other.object().raw();
-                    if native != object && own.wants(other) {
-                        found.push(native);
-                    }
-                });
-                sum += found.len() as u32;
-                (*entry).found = found;
-                lend(object.ghost(), &(*entry).found);
-            }
-        }
-        sum
-    }
-
-    /// Answers requery_overlapping_objects with the sum.
-    pub fn counted(ctx: &Context<'_>, sum: u32) {
-        // SAFETY: EBP is the function's frame at this site, and the count its own.
-        unsafe {
-            let frame = raw::site::physics_sensor_asks_anew::frame(ctx).expect("contents: a frame");
-            frame.found().write(sum);
-        }
-    }
 }
 
 /// The groups of what stays where it is: bits 1 and 3 (0x758E1). A thrown thing and a case to take have such bits too, and

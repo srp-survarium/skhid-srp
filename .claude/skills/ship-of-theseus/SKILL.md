@@ -47,7 +47,8 @@ Write this down before any code, in the part's note under `srp-026g/docs/notes/`
 
 In this order. The first is the authority, the others save time.
 
-1. **0.26g executable**: `tools/re-kit/v026g/lookup.py`, disassembly.
+1. **0.26g executable**: `tools/port read code <address or name>` (a function with the names and conventions of what it calls,
+   its constants and our hooks), `read callers <address>`, `read list <class>`.
 2. **v0.100b source** (github.com/srp-survarium/vostok, branch `v0.10b`): find the function, read it
    with its class. It is from May 2013 and its rebuilt executable still differs from the original.
    Compare every constant, branch and field with 0.26g and note each difference.
@@ -74,6 +75,40 @@ Add each name and calling convention to the re-kit as soon as it is known.
   from the original into its "Differences", in the same commit as the code that makes it.
 - Close-exact parts: no improvements on the way. List faults of the original and port them.
   Close parts may use a better method inside their bounds. Free parts are designed anew.
+
+### A part of the match, step by step
+
+The model is part 2a: `crates/game-core/src/stamina.rs`, `rust/patches/src/vostok/stamina.rs`, `rust/patches/src/stamina.{rs,toml}`,
+`check_player_numbers_026g.py`. `tools/port` runs every step.
+
+1. **List** the part's functions and their callers. An **entry** is one that code outside the part calls. The others go with the
+   entries and need no hook. Loaders of configs (`*_cook`) belong to the resources, not here.
+2. **The rule** in `crates/game-core/src/<thing>.rs`: no address, no pointer. The state a world keeps is one type; what a config
+   gives is another; what a call decides is a method. Something the rule needs from elsewhere is an argument or a trait (`Modifiers`).
+3. **The memory** in `rust/patches/src/vostok/<thing>.rs`: one type that reads the game's fields into the rule's type at the start
+   of a call and writes them back at its end. Each field is a row of `fields_026g.tsv` (owner, name, offset, type, where seen).
+4. **The hooks**: a row of `sites_026g.tsv` for each entry (`lohook`, span the first whole instructions of 5 bytes or more, one
+   exit at the function's plain `ret`, `holds` its registers and `x=ESP:<arguments>`), and in `<thing>.toml` `replaces = true`.
+   Arguments above the return address are fields of a made-up struct from +4h. An answer goes back with `ctx.set_reg(Reg::Eax, …)`
+   or `ctx.set_xmm_f32(0, …)`. All other registers are given back as they came, so look whether a caller uses one the original
+   left behind.
+5. **Our old hooks inside** become plain calls in the port. Delete their rows, handlers and `[[hook]]`s, and move their older
+   checks to calls of the whole function. A native function that is still called gets a row in `engine_026g.tsv`, which needs
+   the re-kit's `abi.tsv` and `abi_inputs.tsv` rows with the same words.
+6. `tools/port gone`, `tools/port exe`, then the check: a file of random rows of calls over `calls_026g.py`, with its row in
+   `tools/checks.tsv`. It must notice every changed sum, product and branch of the original, or say in `untold` why it cannot.
+7. The plan's row and "how", a row in `client-patches/README.md`, a line in `patch_026g.py`'s list, the notes that named old hooks.
+
+What costs time otherwise: the arena's code is `no_std`, without `transmute`, literals of 0x10000 and more, `extern` blocks and
+64-bit division; a site's name ends at the generated module `raw::site::<name with _>`; a boolean argument is a byte, the rest of
+its word is anything; `a > b` written the other way round treats what is no number differently, so keep the original's side.
+
+### Several parts at once
+
+Independent parts can be ported side by side, each in its own worktree and branch from the stack's tip, with its own
+`PORT_TARGET`. The one who puts them together merges each branch into the stack in turn and does what they share there: patch
+numbers, `gone_026g.tsv`, the plan, the README's row and the docstring. The others leave those alone and hand over the text.
+The rows of the TSVs are merged by union (`.gitattributes`).
 
 ## 5. Prove it
 

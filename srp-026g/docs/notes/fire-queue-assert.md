@@ -37,15 +37,16 @@ and 4 empty (11 asserts logged). Its fast clicking was no rarer (236 presses und
 one before, against 377); the storm of 0x30ffba2c was one player's revolver held in its fire state
 for 2.3 s at the match's end (22 of its 27).
 
-## The fix: patch 148, the empty shot without its report
+## The fix: an empty shot without its report (patch 148, Rust since patch 485)
 
 The owner, 2026-11-15: "weapon should not change". Moving the Python's mark to frame 0 (tried in
-the replay above) changes when its bullet leaves, so the clip stays. `EMPTY_SHOT_QUIET`
-(patch_026g.py) makes the assert's own skip (0x30EC1F, `je 0x30ECB2`, taken when its counter
-0xAE2DF4 runs out) always taken: on_shot_event returns 0 for a spent queue at once, as it did
-after the report (and the int3 it hits with a debugger attached). Nothing else changes: the shot of a queued round, the queue, the clip's
+the replay above) changes when its bullet leaves, so the clip stays. A spent queue's shot is
+nothing at once, as it was in the original after the report (and the int3 it hits with a debugger
+attached). Patch 148 made the assert's own skip (0x30EC1F, `je 0x30ECB2`, taken when its counter
+0xAE2DF4 runs out) always taken; since patch 485 the shot is Rust (`vostok/gun_states.rs`,
+`State::shoots`). Nothing else changes: the shot of a queued round, the queue, the clip's
 restarts, and the bang a restart plays (its `sound_events` mark is crossed too).
-`check_empty_shot_026g.py` runs the function in the original and the patched exe.
+`check_gun_states_026g.py` has both exes' guns told to shoot with nothing left.
 
 ## Not fixed: a refilled semi-automatic fire state hangs
 

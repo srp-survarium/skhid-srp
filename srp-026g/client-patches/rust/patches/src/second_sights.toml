@@ -24,20 +24,6 @@ site = "lobby_menu.activated"
 handler = "on_return"
 order = 11
 
-[[hook]]
-site = "sights.press"
-handler = "on_press"
-order = 0
-
-[[hook]]
-site = "sights.tick"
-handler = "on_tick"
-
-[[hook]]
-site = "sights.deactivate"
-handler = "on_deactivate"
-order = 0
-
 # first of weapon_core's constructor (patch 317's wall_pierce.toml, order 1)
 [[hook]]
 site = "sights.made"
@@ -49,33 +35,6 @@ order = 0
 site = "sights.destroyed"
 handler = "on_destroyed"
 order = 0
-
-[[hook]]
-site = "sights.bullet_aim"
-handler = "on_bullet_aim"
-
-[[hook]]
-site = "sights.dispersion_aimed"
-handler = "on_dispersion_aimed"
-
-[[hook]]
-site = "sights.skill_aimed"
-handler = "on_skill_aimed"
-
-[[hook]]
-site = "sights.target_aimed"
-handler = "on_target_aimed"
-
-# The player's state's end: after patch 78's carry snapshot (artefact_carry.toml, order 0).
-[[hook]]
-site = "carry.save"
-handler = "on_save"
-order = 1
-
-[[hook]]
-site = "carry.load"
-handler = "on_load"
-order = 1
 
 [[hook]]
 site = "sights.pair_pose"

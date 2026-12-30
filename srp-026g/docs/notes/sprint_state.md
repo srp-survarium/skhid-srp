@@ -52,8 +52,8 @@ movement-speed modifiers) and `minimal`: (5.0, 1.25) while the item's `is_sprint
 four values are `player_params`' `desired` / `minimal` `walk_fwd` / `sprint_fwd`, loaded by 0x2F0B00).
 
 The medical tree's Fleet Foot (patch 94, since 2026-12-06; `medical-skills.md`) adds its points to the movement-speed
-modifiers in both places: in `movement_speed` 0x2DBB50 before its floor (`medical.speed` 0x2DBC84, the clips' rate) and
-in this cap (`movement.cap` 0x2DC068, the desired speed scaled to desired x (1 + S4 + bonus)), and asks for a selection
+modifiers in both places, `movement_speed` 0x2DBB50 before its floor (the clips' rate) and this cap (both are
+`vostok/pace.rs` since patch 486), and asks for a selection
 when its antitoxin turns on or off (medkit::set_active), so its speed is not eaten by the cap and a held state follows it.
 
 ## Counted

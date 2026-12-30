@@ -444,8 +444,8 @@ local: nothing synced, no `simulation_changes` row.
   takes condition 1.0 in every game (`donor_left_then_a_late_join`; without
   it the joiner had 1.0 and the others the donor's 0.7).
 - **A re-used copy** (seed 1 against 0x442aa381): at the switch the picked gun
-  takes a spawn's state: `KIT_STATE_FIELDS` and +5A4h before the initialize,
-  the spawn hook's seed (`weapon_pickup::spawn_seed`: the picker's place, kit,
+  takes a spawn's state: `as_new` of `vostok/respawn.rs` before the initialize,
+  the spawn's seed (`game_core::respawn::gun_seed`: the picker's place, kit,
   slot and the switch's time) after it.
 - **No cook in a tick**: an untaken drop's copy is kept 10 s past its body's
   removal (`KEEP_GONE_MS`, past any rollback) and a loaded record with its drop
@@ -552,7 +552,7 @@ nothing in hands.
   A registration refuses when the game's own ids reach 195 or the entry holds
   another object. The own gun keeps its id and entry throughout (stage 2a
   gave the picked gun the own gun's id).
-- **The command** (carry.filter): the rule, the gun, then every check the
+- **The command** (player_input::on_input): the rule, the gun, then every check the
   install makes (`can_install`: both reserved ids, the own gun held in its
   slot, the cooked binding, a replaced pick restorable); then the drop is
   taken, the gun registered under the pending id and made the pending
@@ -564,7 +564,7 @@ nothing in hands.
   its hide on the command's tick. (83Lb41 lacked the flag: the command is
   filtered out of the actions, which so did not change, and the switch was
   looked at only at the next animation event or a shot, about a second.)
-- **While holstering** (`pickup.tick_active` 0x2D7650, each tick): a pending
+- **While holstering** (`player_tick::on_hands` 0x2D7650, each tick): a pending
   object other than the gun (a weapon key: inventory::action 0x2FCAA0 ->
   set_target 0x2D8210, +170h the selected slot) is put back, with +170h, and
   logged. The swap is always the game's own, when the gun in hands is ready
@@ -574,7 +574,7 @@ nothing in hands.
   so the switch waits for it. E interrupts the firing (the owner,
   2026-11-01): from the command to the swap the fire (0x20) and reload
   (0x40) bits are cleared from the actions as they are applied
-  (`hold_fire`, at carry.filter after patch 78's filter, which writes the
+  (`hold_fire`, at player_input::on_input after patch 78's filter, which writes the
   whole mask; keyed on the synced record's pending pickup, so every client
   and replay alike): as if the trigger were let go, the gun ends its current
   shot (fire -> hide waits only for the shot's animation), starts no other
@@ -631,7 +631,7 @@ nothing in hands.
   health -4.06e31, affects 67 at state byte 0x31B. A load now makes no
   weapon call for any gun: the reader set_users the held one, as for a
   stock gun never in hands, and binds every gun's retained stack (0x2E3513).
-- **The switch** (`pickup.switch` 0x2D76D0, reached once the held gun is
+- **The switch** (`player_tick::on_hands` 0x2D76D0, reached once the held gun is
   ready to be deactivated): every check first, the gun in hands put away
   (above), then the install (the stage 2a moves; the gun under
   the slot's reserved id, the pending id emptied; the switch's calls:
@@ -674,9 +674,8 @@ over `vostok/pickup.rs` (the native moves) and `vostok/gun_cook.rs` (the
 cooked gun).
 
 - **The record** (`weapon_pickup::Record`, 12 bytes) after the two kit
-  indices of each player state: `pickup.save` 0x2DAF70 writes it with the
-  native byte writer (0x1F3DE0), `pickup.load` 0x2DB4CF reads it (the
-  reader's begin/cursor/size); a record that does not decode (bad bytes, a
+  indices of each player state (`player_state.rs`, patch 520), written with the
+  native byte writer (0x1F3DE0); a record that does not decode (bad bytes, a
   short state) is logged and read as empty. Kept by place of the match
   (its world core): the death sets the place's drop (open with kit and
   slot when it held one of its own two guns; none when it
@@ -700,7 +699,7 @@ cooked gun).
   server reads the native fields from `FIELDS_AT = 2 + Record::BYTES`; for
   a player holding a pick it reads the kit's stacks it does not find (set
   aside) as the kit gives them, so autobuy charges nothing for them.
-- **The pickup**, at `carry.filter` (0x2D876F; artefact_carry's handler
+- **The pickup**, at `player_input::on_input` (0x2D876F; artefact_carry's handler
   calls `weapon_pickup::on_filter` before patch 78 filters the actions):
   the command (`weapon_pickup::command` of +330h); the rule
   (`weapon_pickup::decide`: alive, a gun of its two slots held and pending
@@ -739,12 +738,12 @@ cooked gun).
   (the gun's saved +4, +0Ch, +258h, +5A0h, its stacks back in the cooked
   inventory and the own parked stacks back in their slots, +5ACh, +5B0h,
   +5B1h as cooked, the own gun in its slot and its registry entry); the
-  held object is left as it is. At base_player::remove(1) (`pickup.remove`
-  0x2DA790; flag 0, a snapshot's same-kit removal, is left alone) remove
+  held object is left as it is. At base_player::remove(1) (`player_life.rs`,
+  patch 519; flag 0, a snapshot's same-kit removal, is left alone) remove
   then deactivates the picked gun itself and unloads the own loadout into
   the profile; at the player's destruction (`player.destroy`) the
   destructor sees the own gun.
-- **A loaded record** (rollback, late join, resync): at `pickup.load`,
+- **A loaded record** (rollback, late join, resync): in `player_state.rs`,
   before the native readers, each weapon slot is made what the record says:
   a picked gun the record does not name is restored and its gun put back
   in its body's drop (a rollback undoing the pickup); a pick the record
@@ -806,17 +805,16 @@ cooked gun).
   than one pellet (0x32C148) and read only for the loading gun's such ammo
   (0x32BE15): a rifle's bullets in flight across a swap to a shotgun
   (+44h = 10) were read one byte out of step, then a slot of 0 (a helmet)
-  and an ordinal of 16 into a null table. Now (`bullet.save_quiet`,
-  `bullet.load_quiet`) the byte is always written and read, and
-  (`bullet.load_ordinal`) an ordinal at or past the loading gun's ammo
+  and an ordinal of 16 into a null table. Now (patch 495, `bullet_flight`)
+  the byte is always written and read, and an ordinal at or past the loading gun's ammo
   count is that count, its own none (+53Ch). A record is one byte longer
   for a one-pellet ammo; the server keeps the bullets' section opaque.
 - **A record whose slot is empty** (the 0x2E2753 crash, rev62,
   2026-11-17): the slot a record names is the gun's own (+254h) at the
   save, so a bullet in flight when a swap moved its gun into a cooked
   inventory names that inventory's slot (the donor's 10), which the shooter
-  may have empty; the loader read a null gun. `bullets.load_record` (the
-  deserialize loop, 0x321CA0) looks the record's shooter up as the loader
+  may have empty; the loader read a null gun. `loads_bullet` (asked before each
+  record by patch 496's load, 0x321C50) looks the record's shooter up as the loader
   does (the engine's get_player, 0x1F7660) and passes a record with no gun
   in its slot over (69 bytes, no bullet made, a log line). That game then
   lacks one bullet the others have until it lands, so its world hash may
@@ -981,8 +979,8 @@ read copies 64 bytes from there (the live 0x648efcd0, read of 0 at 0x3B19B2, `ar
   another place took within the history's reach and whose player state is read after (places are
   read in order), a copy's third pick, a stray copy, no idle copy. In each the tree animated a copy
   nobody holds (no user), and the hands' transform went past its holders.
-- **The bind** (`pickup.animation_restored`, 0x2DB7F3: after deserialize_state and the held
-  object's read 0x2DB654, before its activate 0x2DB80D), for a tree of this game's own, by what it
+- **The bind** (`weapon_pickup::on_animation_restored`, called by `player_state.rs` once the tree and the held
+  object are read, before that is activated), for a tree of this game's own, by what it
   has of the hands against the held object:
   - the held object is one of its holders (or nothing is held and it names nothing): untouched;
   - another object, or 0, in its holders of the hands' role: bound as resolve_links binds a world's,
@@ -1033,7 +1031,7 @@ read copies 64 bytes from there (the live 0x648efcd0, read of 0 at 0x3B19B2, `ar
   the record (`PlayerState::head_len`, `read`, `state_bytes`, `motion.rs`).
 - **The switch.** No native call switches at once: `tick_active_object`
   0x2D7650 does it over ticks once the hide animation ends. Replay its steps
-  through the objects' vtables at `carry.filter` (0x2D876F): old +1Ch(1)
+  through the objects' vtables at `player_input::on_input` (0x2D876F): old +1Ch(1)
   deactivate, `forget_active_object` 0x3919E0, held = pending = new, new
   +10h(player) set_user, +14h initialize, +18h(1) activate.
 - **What a cooked gun lacks**: active+4 and +258h (the core), the
@@ -1075,10 +1073,8 @@ the body seconds), a plain wait in the rare case it is not in. The kit-load
 spares of the spike are gone. `rust/patches/src/weapon_pickup.rs` (the
 policy, the cache, the log) over `vostok/gun_cook.rs` (the cook).
 
-- **The cook.** At the death (`carry.client_death` 0x1F28E0, on every client
-  at the same tick; artefact_carry's handler calls `weapon_pickup::died`
-  first; a client's players have only this death, 0x1F28E0 inlines the
-  base's 0x2D77C0), when the held active object (+128h) is a client weapon
+- **The cook.** At the death (`player_life.rs`, patch 519, on every client
+  at the same tick; `weapon_pickup::died` comes first), when the held active object (+128h) is a client weapon
   (vtable 0xA04174) whose inventory item (+10h) is in slot 7 or 10, a copy
   of the record's recipe for that slot (`Record::death_drop`: the gun
   picked into it, else its own), cooked from the recipe's place: one
@@ -1159,8 +1155,7 @@ policy, the cache, the log) over `vostok/gun_cook.rs` (the cook).
   run every callback, a late join's install among them (it then binds its
   slot before the world is installed, between simulation updates); the game
   itself dispatches in a network handler (process_static_match_info
-  0x27BEE7 loops on 0xE5AB0). The record's reader (`pickup.load`, inside
-  `base_player::deserialize`) then takes each named gun from what this
+  0x27BEE7 loops on 0xE5AB0). The record's reader (in `player_state.rs`) then takes each named gun from what this
   client has: the copy the picker let go, else a drop's of the recipe (one
   cooked here among them), else any copy of the recipe let go, and never
   waits for one. Only a load with no such site before it (a replay's key

@@ -1,9 +1,9 @@
 # Patch 171: Artifact Hunt, mode 13 (docs/notes/artefact_hunt.md, "The exe";
 # client_patch.md 3.90). The sites are sites_026g.tsv's; the logic is
 # artefact_hunt.rs over crates/artefact-hunt-rule. The input is patch 78's
-# carry.input (artefact_carry's on_input asks artefact_hunt::input first),
-# the carrier's modifiers patch 109's getter sites (artefact_skills'
-# handlers call shared_modifier / shared_modifiers): one detour an address.
+# player_input::on_input (artefact_carry's on_input asks artefact_hunt::input first),
+# the carrier's modifiers patch 479's getter (vostok::modifiers asks
+# shared_modifier).
 name = "artefact_hunt"
 patch = 171
 uses = ["artefact_carry"]
@@ -80,23 +80,6 @@ proof = "driven: slot 18, completed through the world's loop 0x2D2730"
 [[hook]]
 site = "hunt_rule.tick"
 handler = "on_tick"
-
-# the respawn rule: a death's delay (the waves); the places due at its tick
-[[hook]]
-site = "respawn.death_delay"
-handler = "on_death_delay"
-
-[[hook]]
-site = "respawn.tick"
-handler = "on_respawn_tick"
-order = 1
-
-# the carrier: no sprint; his dot on the minimaps for both teams (the marker
-# over his head is the game's: an enemy's only while spotted, and the icons
-# movie shows none)
-[[hook]]
-site = "hunt.can_sprint"
-handler = "on_can_sprint"
 
 [[hook]]
 site = "minimap.enemy_spotted"

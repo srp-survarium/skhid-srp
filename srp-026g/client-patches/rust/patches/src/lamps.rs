@@ -4,12 +4,13 @@
 
 pub mod model;
 
+use crate::blast;
 use crate::vostok::{self, Context, Flow, Lock, NoExit, Thread};
 use crate::vostok::clock::FrameClock;
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use crate::vostok::sound::Emitter;
 use crate::vostok::world::GameWorld;
-use crate::vostok::bullet::{BulletDecal, BulletRay, DecalSite, MaterialId, SurfaceBreakEffects};
+use crate::vostok::bullet::{BulletDecal, BulletRay, MaterialId, SurfaceBreakEffects};
 use crate::vostok::explosion::Explosion;
 use crate::vostok::collection::BoundedVec;
 use crate::vostok::config::{ConfigError, ConfigTable};
@@ -549,25 +550,24 @@ pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
     PROJECT.present(ctx);
     Flow::Continue
 }
-pub fn on_ray(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(ray) = BulletRay::at(ctx) && let Some(physics) = ray.physics() {
-        let seed = shot_seed(ray.origin());
-        let segment = (|| {
-            let hit = match ray.struck() { Some(p) => Some(WorldPoint::parse(p)?), None => None };
-            BulletSegment::clipped(WorldPoint::parse(ray.origin())?, RayDirection::parse(ray.direction())?,
-                                   Distance::parse(ray.length())?, hit)
-        })();
-        if let Some(segment) = segment {
-            PROJECT.with_physics(ctx.thread(), physics, |lamps| {
-                lamps.shoot(segment, seed, |glass, direction, look| {
-                    shatter(ray.surface_break_effects(look.effect, look.material), glass, direction);
-                }, |point, direction, look| {
-                    knock(ray.surface_break_effects(look.effect, look.material), point, direction);
-                });
+/// A bullet's ray through them.
+pub fn shoot(ray: &BulletRay<'_>) {
+    let Some(physics) = ray.physics() else { return };
+    let seed = shot_seed(ray.origin());
+    let segment = (|| {
+        let hit = match ray.struck() { Some(p) => Some(WorldPoint::parse(p)?), None => None };
+        BulletSegment::clipped(WorldPoint::parse(ray.origin())?, RayDirection::parse(ray.direction())?,
+                               Distance::parse(ray.length())?, hit)
+    })();
+    if let Some(segment) = segment {
+        PROJECT.with_physics(ray.thread(), physics, |lamps| {
+            lamps.shoot(segment, seed, |glass, direction, look| {
+                shatter(ray.surface_break_effects(look.effect, look.material), glass, direction);
+            }, |point, direction, look| {
+                knock(ray.surface_break_effects(look.effect, look.material), point, direction);
             });
-        }
+        });
     }
-    Flow::Continue
 }
 
 /// Patch 421: forwards a Flamethrower thermal cone ray to breakable map lamps/bottles/bells.
@@ -595,61 +595,44 @@ pub fn hit_flame_ray(
         });
     }
 }
-pub fn on_explode(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(blast) = Explosion::at(ctx) && let Some(physics) = blast.physics() {
-        PROJECT.with_physics(ctx.thread(), physics, |lamps| {
-            lamps.explode(blast.centre(), blast.radius(), |point| blast.reaches(point), |glass, direction, look| {
-                shatter(blast.surface_break_effects(look.effect, look.material), glass, direction);
-            }, |point, direction, look| {
-                knock(blast.surface_break_effects(look.effect, look.material), point, direction);
-            });
+/// A blast breaks the fixtures it reaches, before it hurts anybody.
+pub fn explode(blast: &Explosion<'_>) {
+    let Some((centre, radius)) = blast.reach() else { return };
+    PROJECT.with_physics(blast.thread(), blast.physics(), |lamps| {
+        lamps.explode(centre, radius, |point| blast::reaches(blast, point), |glass, direction, look| {
+            shatter(blast.surface_break_effects(look.effect, look.material), glass, direction);
+        }, |point, direction, look| {
+            knock(blast.surface_break_effects(look.effect, look.material), point, direction);
         });
-    }
-    Flow::Continue
+    });
 }
-fn glass_mark(ctx: &Context<'_>, site: DecalSite) -> bool {
-    let Some(decal) = BulletDecal::at(ctx, site) else { return false };
+/// Whether a bullet's mark would be on a lamp's glass: none is left there.
+pub fn on_glass(decal: &BulletDecal<'_>) -> bool {
     let (Some(physics), Some(surface), Some(point)) = (decal.physics(), decal.surface(), decal.point()) else {
         return false;
     };
-    PROJECT.with_physics(ctx.thread(), physics, |lamps| lamps.marks_glass(surface, point)).unwrap_or(false)
+    PROJECT.with_physics(decal.thread(), physics, |lamps| lamps.marks_glass(surface, point)).unwrap_or(false)
 }
-macro_rules! decal_hook {
-    ($fn:ident, $site:ident, $exit:ident) => {
-        pub fn $fn(ctx: &mut Context<'_>) -> Flow<vostok::$exit> {
-            if glass_mark(ctx, DecalSite::$site) { Flow::Exit(vostok::$exit::Skip) } else { Flow::Continue }
-        }
-    };
+/// Writes the lamps' part of a world, after its bullets.
+pub fn save(mut writer: HistoryWriter<'_>) {
+    PROJECT.with_physics(writer.thread(), writer.physics(), |lamps| writer.append(lamps.state.words()));
 }
-decal_hook!(on_decal_enter, Enter, LampsOnDecalEnterExit);
-decal_hook!(on_decal_leave, Leave, LampsOnDecalLeaveExit);
-decal_hook!(on_decal_ricochet, Ricochet, LampsOnDecalRicochetExit);
-decal_hook!(on_decal_stop, Stop, LampsOnDecalStopExit);
-pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(mut writer) = HistoryWriter::at_saved(ctx) {
-        PROJECT.with_physics(ctx.thread(), writer.physics(), |lamps| writer.append(lamps.state.words()));
+pub fn load(mut reader: HistoryReader<'_>) {
+    let result = PROJECT.with_physics(reader.thread(), reader.physics(), |lamps| {
+        let restored = reader.decode(|source| Snapshot::parse(source, lamps.state.count()))?;
+        lamps.state.restore(restored).ok_or(crate::vostok::history::HistoryError::InvalidPayload)?;
+        Ok::<_, crate::vostok::history::HistoryError>(())
+    });
+    // A world's history that is not this map's (none, or another fixture count: the world
+    // check, without the map's lamps, takes any) leaves the lamps as they were, the reader
+    // where it was: this game's next world differs from the others' by them and is resynced.
+    // Logged after releasing the registry lock.
+    if let Some(Err(error)) = result {
+        vostok::log::line(&[Text("lamps: a world's lamp history is not this map's ("), Text(match error {
+            crate::vostok::history::HistoryError::InvalidRange => "its reader",
+            crate::vostok::history::HistoryError::InvalidPayload => "none, or another count",
+        }), Text("); the lamps kept")]);
     }
-    Flow::Continue
-}
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(mut reader) = HistoryReader::at_loaded(ctx) {
-        let result = PROJECT.with_physics(ctx.thread(), reader.physics(), |lamps| {
-            let restored = reader.decode(|source| Snapshot::parse(source, lamps.state.count()))?;
-            lamps.state.restore(restored).ok_or(crate::vostok::history::HistoryError::InvalidPayload)?;
-            Ok::<_, crate::vostok::history::HistoryError>(())
-        });
-        // A world's history that is not this map's (none, or another fixture count: the world
-        // check, without the map's lamps, takes any) leaves the lamps as they were, the reader
-        // where it was: this game's next world differs from the others' by them and is resynced.
-        // Logged after releasing the registry lock.
-        if let Some(Err(error)) = result {
-            vostok::log::line(&[Text("lamps: a world's lamp history is not this map's ("), Text(match error {
-                crate::vostok::history::HistoryError::InvalidRange => "its reader",
-                crate::vostok::history::HistoryError::InvalidPayload => "none, or another count",
-            }), Text("); the lamps kept")]);
-        }
-    }
-    Flow::Continue
 }
 
 pub fn on_visual_insert(_: &vostok::OrigVisualInsert, visual: &mut vostok::RenderVisual<'_>, scene: &mut vostok::GameScene<'_>) {

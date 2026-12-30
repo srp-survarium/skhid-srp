@@ -2,11 +2,11 @@
 //!
 //! Exe patch 143 (`docs/notes/battery-hit.md`, `client-patches/rust/patches/src/battery_hit.rs`, PROVEN in its code):
 //! - **The input:** the melee key (input bit 27, 0x8000000, `player_bots.md`'s input table) held while carrying, not in
-//!   the air (`battery_hit::on_wants_swing`, `vostok/battery.rs` `melee_down`: the actions +330h bit 27, as
+//!   the air (`battery_hit::on_wants_swing`, `vostok/battery_hit.rs` `melee_down`: the actions +330h bit 27, as
 //!   `weapon_core::melee_pred` 0x2E4100 reads it). Held, it swings again once a strike ends.
 //! - **The timing:** press to impact 0.2 s (`battery_hit::TIMES.swing`, 6 frames at 30 a second), 0.55 s a strike.
 //! - **The reach:** one melee bullet from the eye at the swing's end, the bullet's length the carrier's primary gun's
-//!   melee distance (`vostok/battery.rs` `strike`, `gun.melee_distance()`, the gun's +578h; `melee.data.distance` in the
+//!   melee distance (`vostok/battery_hit.rs` `strike`, `gun.melee_distance()`, the gun's +578h; `melee.data.distance` in the
 //!   game data, 1.7 m for every gun of the stock archive), along the first of 15 rays (a 0.6 m wide grid on the plane
 //!   0.7 m ahead of the look) whose first hit is a living body.
 //! - **The damage:** the gun's melee data, blunt with an attacker: patch 108 deals 1000 (`docs/notes/hand-kill.md`), a

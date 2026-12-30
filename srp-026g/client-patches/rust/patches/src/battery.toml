@@ -1,0 +1,123 @@
+# Patch 515: a battery is Rust (vostok/battery.rs over crates/game-core). Its strikes' clips and bullet are patch 143's
+# (battery_hit). Part 2n of docs/PLAN-RUST-ENGINE.md.
+name = "battery"
+patch = 515
+
+[[hook]]
+site = "battery.can_take"
+handler = "on_can_take"
+replaces = true
+
+[[hook]]
+site = "battery.can_hold"
+handler = "on_can_hold"
+replaces = true
+
+[[hook]]
+site = "battery.give"
+handler = "on_give"
+replaces = true
+
+[[hook]]
+site = "battery.taken"
+handler = "on_taken"
+replaces = true
+
+[[hook]]
+site = "battery.let_go"
+handler = "on_let_go"
+replaces = true
+
+[[hook]]
+site = "battery.tick"
+handler = "on_tick"
+replaces = true
+
+[[hook]]
+site = "battery.can_go"
+handler = "on_can_go"
+replaces = true
+
+[[hook]]
+site = "battery.is_carried"
+handler = "on_is_carried"
+replaces = true
+
+[[hook]]
+site = "battery.place"
+handler = "on_place"
+replaces = true
+
+[[hook]]
+site = "battery.stand"
+handler = "on_stand"
+replaces = true
+
+[[hook]]
+site = "battery.enter"
+handler = "on_enter"
+replaces = true
+
+[[hook]]
+site = "battery.leave"
+handler = "on_leave"
+replaces = true
+
+[[hook]]
+site = "battery.picked_up"
+handler = "on_picked_up"
+replaces = true
+
+[[hook]]
+site = "battery.drop"
+handler = "on_drop"
+replaces = true
+
+[[hook]]
+site = "battery.falls"
+handler = "on_falls"
+replaces = true
+
+[[hook]]
+site = "battery.lies"
+handler = "on_lies"
+replaces = true
+
+[[hook]]
+site = "battery.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "battery.load"
+handler = "on_load"
+replaces = true
+
+[[hook]]
+site = "battery.can_use"
+handler = "on_can_use"
+replaces = true
+
+[[hook]]
+site = "battery.use_info"
+handler = "on_use_info"
+replaces = true
+
+[[hook]]
+site = "battery.use_begins"
+handler = "on_use_begins"
+replaces = true
+
+[[hook]]
+site = "battery.use_goes_on"
+handler = "on_use_goes_on"
+replaces = true
+
+[[hook]]
+site = "battery.found"
+handler = "on_found"
+replaces = true
+
+[[hook]]
+site = "battery.clip_over"
+handler = "on_clip_over"

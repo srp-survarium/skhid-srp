@@ -97,8 +97,8 @@ impl<'c> SightedGun<'c> {
         unsafe { super::second_sight::sight_at(self.thread, self.weapon, now) }
     }
 
-    /// Its sights at its last tick's time (+5A4h, set at the start of
-    /// weapon_core::tick, which patch 206's `sights.tick` ends a switch in):
+    /// Its sights at its last tick's time (+5A4h, set at the start of a
+    /// gun's tick, `vostok::gun`, which ends a switch too):
     /// what the simulation has at that tick.
     pub fn view_at_tick(&self) -> Option<View> {
         // SAFETY: the live weapon's own field.

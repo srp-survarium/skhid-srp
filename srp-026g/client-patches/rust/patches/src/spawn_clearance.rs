@@ -15,14 +15,13 @@
 //! inside the capsule's height), and twice at one select where two points
 //! are one (Artifact Hunt's level_05 and level_08, team 1).
 //!
-//! Here, in the game's own loop:
-//! - `on_test` (`respawn.point_test`): a point with a body of the living
-//!   vector within [`within_reach`] goes the way of the clear test's
-//!   refusals, to the next point;
-//! - `on_take` (`respawn.point_take`): a candidate within reach of a point
-//!   already taken at this select is left; the due player it was for waits
-//!   for the next tick (50 ms), as one does when no point is free, and is
-//!   then measured against the body that came there.
+//! Here, in the rule's own loop (vostok/respawn.rs):
+//! - a point with a body of the living within [`within_reach`] is refused, as
+//!   by the clear test;
+//! - a candidate within reach of a point already taken at this select is
+//!   left; the due player it was for waits for the next tick (50 ms), as one
+//!   does when no point is free, and is then measured against the body that
+//!   came there.
 //!
 //! When every point is taken nobody is placed: each due player waits a tick
 //! and tries again, the game's own rule for no free point. The rule's
@@ -30,9 +29,6 @@
 //! saves changes.
 
 #![forbid(unsafe_code)]
-
-use crate::vostok::respawn::{PointTake, PointTest};
-use crate::vostok::{Context, Flow, SpawnClearanceOnTakeExit, SpawnClearanceOnTestExit};
 
 /// A body's reach across, m: two bodies of 0.38 m radius touch at 0.76 m;
 /// 0.24 m more keeps a body that is just stepping off the point out of the
@@ -51,30 +47,6 @@ pub fn within_reach(at: [f32; 3], body: [f32; 3]) -> bool {
     let dz = body[2] - at[2];
     let dy = body[1] - at[1];
     dx * dx + dz * dz < ACROSS * ACROSS && dy.abs() < HEIGHT
-}
-
-/// A point of teams 0 and 1 before the game's clear test: refused with a
-/// body within reach.
-pub fn on_test(ctx: &mut Context<'_>) -> Flow<SpawnClearanceOnTestExit> {
-    let Some(test) = PointTest::at(ctx) else { return Flow::Continue };
-    let at = test.position();
-    if test.bodies().any(|body| within_reach(at, body)) {
-        Flow::Exit(SpawnClearanceOnTestExit::Taken)
-    } else {
-        Flow::Continue
-    }
-}
-
-/// A shuffled candidate about to be taken: left when a point taken before
-/// at this select is within reach.
-pub fn on_take(ctx: &mut Context<'_>) -> Flow<SpawnClearanceOnTakeExit> {
-    let Some(take) = PointTake::at(ctx) else { return Flow::Continue };
-    let at = take.position();
-    if take.chosen().any(|point| within_reach(at, point)) {
-        Flow::Exit(SpawnClearanceOnTakeExit::Skip)
-    } else {
-        Flow::Continue
-    }
 }
 
 #[cfg(test)]

@@ -143,7 +143,7 @@ the little-endian 16-bit count and the native state. Legacy snapshots decode at 
 - An Onyx in its passive (on its cooldown) beside an active one still gives its -5 %.
 - "Activation time" read as the active's duration: 0.26g has no delay before an Onyx works (the
   press sets it active on the same tick). Owner to confirm.
-- The +1 s is patch 54's (`ONYX_EXTRA_MS`), not a config key; the 3 s is `active/duration`.
+- The +1 s is patch 54's (`longer_together` of `game_core::artefact`), not a config key; the 3 s is `active/duration`.
 - The local activation hint gives the actual duration, such as 4 s for two ready Onyx. It appears
   once per press and stays on screen for that duration. Each quick slot shows its copy’s remaining power. The text's `%s` is the pop-up's time on screen in seconds, which patch
   54 makes the active's time left; the hud writes it in. (%s, not `{s}`: the game's localizer (0x1FEF90, every text set_parameterized_message shows) makes `{NAME}` the key of the action NAME (`{USE}`) and any other name nothing, and drops a `}` after a character; the
@@ -316,7 +316,7 @@ should mix them just as retail does")
   in 339 s, ten in 814 s). Each step is whole in the world; the quick slot climbs between them (below).
 - What is stored: nothing new. A copy's level is the time the line takes from no power to its power
   (1 250 000 ms x kept^uses, each step rounded down to the ms, `Restoration::level`); the use from
-  `n` to `n - 1` comes back at the instants t of a player's tick time (EDI at `battery.carrier_tick`
+  `n` to `n - 1` comes back at the instants t of a player's tick time (EDI at `player_tick::on_tick`
   0x2DAAD3, the tick (now - EBP, now]) with t mod P = level(n - 1) mod P, P the longest step (250 s;
   125 s at 90 %). After one comes back the next follows by exactly its step (the instants are built
   so), and every use spent below a ms of the line comes back at once. So a tick split anywhere, a

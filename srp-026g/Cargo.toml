@@ -31,6 +31,7 @@ members = [
   "crates/ragdoll",
   "crates/engine-math",
   "crates/animation",
+  "crates/game-core",
   "crates/physics",
   "crates/voice-abi",
   "client-voice",

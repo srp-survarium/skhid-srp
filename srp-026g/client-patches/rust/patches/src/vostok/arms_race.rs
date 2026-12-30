@@ -1,18 +1,15 @@
 //! Patch 279, Arms Race (docs/notes/arms-race.md, "The rule in the world"): the game's side of a
-//! kill as the rule hears it. What generate_killed_event's frame says at `player.killed_event`
-//! (0x2DA3DF): the victim's and the killer's places and what killed (the bullet's gun by its dict
+//! kill as the rule hears it: the victim's and the killer's places and what killed (the bullet's gun by its dict
 //! id, or a battery strike). And the battery's way into the hands (the place's own battery made
 //! the pending object, tick_active_object's asks answered for it, a dropped one taken out of the
 //! world). Nothing here keeps state.
 
-use super::context::Context;
-use super::world::read;
+use super::context::{Context, Reg};
+use super::player_events;
+use super::world::{Player, read};
 use crate::raw;
 
-/// The killer byte of a kill with no killer (an anomaly, a fall's own).
-const NO_PLACE: u8 = 0xFF;
-
-/// What made a kill, as the frame shows it.
+/// What made a kill.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Killing {
     /// A bullet of a gun (a shot or a stock strike), by the gun's dict id.
@@ -23,7 +20,7 @@ pub enum Killing {
     Other,
 }
 
-/// A kill at `player.killed_event`.
+/// A kill.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Kill {
     pub killer: u8,
@@ -33,26 +30,22 @@ pub struct Kill {
     pub time: u32,
 }
 
-/// The kill generate_killed_event is reporting, if it has a killer.
-pub fn kill(ctx: &Context<'_>) -> Option<Kill> {
-    use raw::site::player_killed_event as site;
-    // SAFETY: generate_killed_event's live victim and frame, on its thread; EBP keeps the bullet (0 when none)
-    // alive through dispatch. Its original argument slot has since been reused for a headshot flag.
-    unsafe {
-        let (victim, frame) = (site::victim(ctx)?, site::frame(ctx)?);
-        let killer = read(frame.killer());
-        if killer == NO_PLACE {
-            return None;
-        }
-        let killing = match site::bullet(ctx) {
-            None => Killing::Other,
-            Some(bullet) if super::battery::struck_by_battery(bullet) => Killing::BatteryStrike,
-            Some(bullet) => bullet
-                .weapon_item()
-                .and_then(|item| item.entry())
-                .map_or(Killing::Other, |entry| Killing::Gun(read(entry.dict_id()))),
+impl Kill {
+    /// None for a death that is nobody's doing (an anomaly's, a fall's).
+    pub fn of(kill: &player_events::Kill<'_>) -> Option<Kill> {
+        let killer = kill.by?.place;
+        // SAFETY: the bullet that killed is alive as long as the kill, on the match's own thread, and its item with it.
+        let killing = unsafe {
+            match kill.bullet {
+                None => Killing::Other,
+                Some(bullet) if super::battery_hit::struck_by_battery(bullet) => Killing::BatteryStrike,
+                Some(bullet) => bullet
+                    .weapon_item()
+                    .and_then(|item| item.entry())
+                    .map_or(Killing::Other, |entry| Killing::Gun(read(entry.dict_id()))),
+            }
         };
-        Some(Kill { killer, victim: read(victim.place()), killing, time: read(frame.time()) })
+        Some(Kill { killer, victim: kill.victim.place(), killing, time: kill.now.0 })
     }
 }
 
@@ -75,16 +68,6 @@ pub struct Hands<'t> {
     thread: core::marker::PhantomData<&'t ()>,
 }
 
-/// Where the arming looks at a player's hands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HandsSite {
-    /// base_player::tick's entry (`freeze.player_tick`), each tick of each player.
-    Tick,
-    /// tick_active_object's entry (`pickup.tick_active`), before the pending object is asked or
-    /// the held one updated.
-    TickActive,
-}
-
 /// The battery registered for `place` in `player`'s world, when it is a battery of `rule`.
 ///
 /// # Safety
@@ -92,7 +75,7 @@ pub enum HandsSite {
 unsafe fn battery_of(player: raw::Player, place: u8, rule: RuleAddress) -> Option<raw::Item> {
     unsafe {
         let core = player.world_core()?;
-        let (objects, end) = (core.objects()?, core.objects_end()?);
+        let (objects, end) = (core.objects().begin()?, core.objects().end()?);
         let used = (end.address().wrapping_sub(objects.address()) / 4) as usize;
         let id = FIRST_BATTERY + usize::from(place);
         if id >= used {
@@ -100,24 +83,18 @@ unsafe fn battery_of(player: raw::Player, place: u8, rule: RuleAddress) -> Optio
         }
         let item = objects.at(id).item()?;
         let battery = super::world::battery_item(item)?;
-        (read(battery.rule()) == rule.0).then_some(item)
+        (battery.rule()?.address() == rule.0).then_some(item)
     }
 }
 
-/// The player at `site`, with its place's battery of `rule`.
-pub fn hands<'t>(ctx: &'t Context<'_>, site: HandsSite, rule: RuleAddress) -> Option<Hands<'t>> {
-    // SAFETY: each site's typed register, the live player it ticks, on the game's thread.
-    let player = unsafe {
-        match site {
-            HandsSite::Tick => raw::site::freeze_player_tick::player(ctx),
-            HandsSite::TickActive => raw::site::pickup_tick_active::player(ctx),
-        }
-    }?;
+/// A player's hands, with its place's battery of `rule`.
+pub fn hands<'t>(player: &Player<'t>, rule: RuleAddress) -> Hands<'t> {
+    let player = player.this;
     // SAFETY: the live player's place, a byte of its own.
     let place = unsafe { read(player.place()) };
     // SAFETY: as above.
     let battery = unsafe { battery_of(player, place, rule) };
-    Some(Hands { player, battery, thread: core::marker::PhantomData })
+    Hands { player, battery, thread: core::marker::PhantomData }
 }
 
 impl Hands<'_> {
@@ -162,68 +139,18 @@ impl Hands<'_> {
     }
 }
 
-/// The player base_player::tick's entry ticks (`freeze.player_tick`), whose
-/// slot 7 the arming makes its rung's gun.
-pub fn ticked<'t>(ctx: &'t Context<'_>) -> Option<super::world::Player<'t>> {
-    // SAFETY: the site's typed register, the live player it ticks.
-    super::world::Player::of(ctx, unsafe { raw::site::freeze_player_tick::player(ctx) })
-}
-
-/// The player base_player::initialize spawns (`arms_race.spawn_gun`: its
-/// inventory set up from the profile, nothing taken in hand yet).
-pub fn spawning<'t>(ctx: &'t Context<'_>) -> Option<super::world::Player<'t>> {
-    // SAFETY: the site's typed register, the live player being initialized.
-    super::world::Player::of(ctx, unsafe { raw::site::arms_race_spawn_gun::player(ctx) })
-}
-
-/// tick_active_object's two asks whether the pending object may be held.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Ask {
-    /// `arms_race.may_take`, before the held object's update.
-    Take,
-    /// `arms_race.may_switch`, once the held object may be put away.
-    Switch,
-}
-
-/// The asking player's place and whether it is alive in the world, when the object asked about
-/// is that place's battery of `rule`.
-pub fn asked_own_battery(ctx: &Context<'_>, ask: Ask, rule: RuleAddress) -> Option<(u8, bool)> {
-    // SAFETY: the site's typed registers: the live player and its pending object, on the game's
-    // thread.
-    unsafe {
-        let (player, pending) = match ask {
-            Ask::Take => (raw::site::arms_race_may_take::player(ctx)?, raw::site::arms_race_may_take::pending(ctx)?),
-            Ask::Switch => (raw::site::arms_race_may_switch::player(ctx)?, raw::site::arms_race_may_switch::pending(ctx)?),
-        };
-        let place = read(player.place());
-        let own = battery_of(player, place, rule)?;
-        let playing = read(player.alive()) != 0 && read(player.inserted()) != 0;
-        (own == pending).then_some((place, playing))
-    }
-}
-
-/// A battery of `rule` that victory_item_core::deactivate has just laid in the world
-/// (`arms_race.battery_dropped`): taken out of it again at once (the battery's own remove, vtable
-/// +A0h: 0x2466E0 -> 0x300690 its body and usable object out of the world, its models out of the
-/// scene, its user's deferred drop hook cleared while the user is still set). Whether it was one.
-pub fn take_out_dropped(ctx: &Context<'_>, rule: RuleAddress) -> bool {
-    // SAFETY: the site's battery, live, on the game's thread; its own remove, which the game calls
-    // on a battery in the world (catch_battery's returns did) and which does nothing to one out
-    // of it (+2C8h, the scene flags).
-    unsafe {
-        let Some(battery) = raw::site::arms_race_battery_dropped::battery(ctx) else { return false };
-        if read(battery.rule()) != rule.0 {
-            return false;
-        }
-        raw::engine_battery_remove(Some(battery));
-        true
-    }
+/// A player's place and whether it is alive in the world, when its pending object is that place's battery of `rule`.
+pub fn asked_own_battery(player: &Player<'_>, rule: RuleAddress) -> Option<(u8, bool)> {
+    let place = player.place();
+    // SAFETY: the live player's pending object, compared only.
+    let own = unsafe { battery_of(player.this, place, rule)? == player.this.pending_item()? };
+    own.then(|| (place, player.alive() && player.inserted()))
 }
 
 /// The icon record's carry test (`player_icons.carrier_mark`) answered "not a carrier": CL 0 (the
 /// setnz's), EAX the place x 3 (the lea the exit skips).
 pub fn unmark_carrier(ctx: &mut Context<'_>) {
-    let place = ctx.reg(super::context::Reg::Eax);
-    ctx.set_reg(super::context::Reg::Eax, place.wrapping_mul(3));
-    ctx.set_reg8(super::context::Reg::Ecx, 0);
+    let place = ctx.reg(Reg::Eax);
+    ctx.set_reg(Reg::Eax, place.wrapping_mul(3));
+    ctx.set_reg8(Reg::Ecx, 0);
 }

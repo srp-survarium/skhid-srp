@@ -56,27 +56,26 @@ healing stops." Exe patch 84 (`client-patches/rust/patches/src/drug_interrupt.rs
 
 ## How (exe patch 84)
 
-- Site `player.hit_applied` (0x2D9CB1, a lohook of 6 bytes): `base_player::hit_impl` (0x2D9B90)
+- The hit (Rust, patch 491, `vostok::body::hit`) calls it where `base_player::hit_impl` (0x2D9B90) goes on
   after `damage_model::hit_body_part` (0x2E5080) said 1, which it says when the damage left by
-  armour and protectors is above 0.0. EBX the victim, ESI the `hit_info` (+1Ch the hit type,
-  +3Ch the time). Patch 177 (`breath-hit.md`) shares the site, after this one.
+  armour and protectors is above 0.0. Patch 177 (`breath-hit.md`) comes after this one.
 - Hit type 0 (`ranged`, `survarium::hit_type` 0x304370: ranged, blunt, slash, explosive, toxic,
   radiation, fire, shock) only.
 - Each of the victim's 23 inventory slots holding a drug (vtable 0xA1C79C) in use (+2B0h) with
   influences (+288h, the pools it heals; +280h the records, which say an antitoxin, left alone)
-  gets `medkit::set_active(0, drug, the hit's time)`
-  (0x33D390, `engine_medkit_set_active`): the game's own end of a drug, the one medkit::tick
-  calls when the active time is spent or the holder died. It clears the use, unlinks the drug
+  is stopped at the hit's time (`Medicine::stop` of patch 526, once `medkit::set_active(0)`
+  0x33D390): the game's own end of a drug, the one its tick
+  makes when the active time is spent or the holder died. It clears the use, unlinks the drug
   from the world's tick list, ends its drug_activity modifier only if the active time began, tells
   the listeners, zeroes the healed-so-far counters and unlinks its damage protectors.
 - With 256 bullets or more in flight the game ticks bullets on several threads, hits and all;
   the stops take a lock, since every drug shares the world's tick list, and each reads the drug's
   use flag again under it: two bullets of two tasks that hit one holder in one tick stop the drug
   once (set_active(0) twice would unlink its tick and drug_activity nodes again).
-- Check: `client-patches/check_drug_interrupt_026g.py` (Unicorn: the hook in the patched exe,
+- Check: `client-patches/check_drug_interrupt_026g.py` (Unicorn: whole hits in the patched exe,
   an antitoxin left in use in its use time and its active time beside a medkit and a science
   medkit stopped, the game's own set_active(0) in the use time, the active time and between
-  them, and two bullet tasks on one holder: set_active once).
+  them, and two bullet tasks on one holder: stopped once).
 
 ## The red second (display only)
 

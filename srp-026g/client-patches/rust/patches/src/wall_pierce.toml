@@ -17,8 +17,3 @@ order = 1
 site = "sights.destroyed"
 handler = "on_destroyed"
 order = 2
-
-# try_pierce before patch 175's wall k
-[[hook]]
-site = "bullet.wall_armour"
-handler = "on_wall"

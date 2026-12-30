@@ -1,0 +1,14 @@
+# Patch 520: a player's part of a world is saved and loaded in Rust (player_state.rs for its order, vostok/player_state.rs).
+# Part 2p of docs/PLAN-RUST-ENGINE.md.
+name = "player_state"
+patch = 520
+
+[[hook]]
+site = "player_state.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "player_state.load"
+handler = "on_load"
+replaces = true

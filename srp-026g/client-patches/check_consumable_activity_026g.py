@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Execute the installed Rust hooks at the native quick-slot update.
-Use native medkit timing fields; stub only GFx Invoke and the skill modifier.
+Use native medkit timing fields; stub only GFx Invoke.
 Check delay, effect, last stack, death, slot reuse and missing movie, a drug a
 bullet stopped (patch 84: phase 3 for 1000 ms of game time, never for a natural
 end, a death, a stale drug or another one), an oxygen tank whose Oxygen Rush
@@ -15,11 +15,11 @@ patch 254's back skipped), and the worn tank's cell 6 from the loop's end
 (patch 254's hud.quick_loop_end, 0x23B7B3). Patch 256's cell hook runs first
 and draws each cell from its key's place, so the kit is one the walk gives:
 another quick item in the first pocket (cell 0), the medicine in the second
-(slot 14, cell 1), artefact containers after them.
+(slot 14, cell 1), artefact containers in the pockets that nothing else is in.
 """
 import struct
 import sys
-from unicorn import UC_HOOK_CODE, UC_PROT_ALL
+from unicorn import UC_PROT_ALL
 from unicorn.x86_const import *
 import patch_026g as base
 import check_hide_ui_026g as hide
@@ -51,19 +51,11 @@ class Run(hide.Run):
         self.word(ITEM + 0x29c, 5000)
         self.word(ITEM + 0x2a4, 1000)
         self.emu.mem_write(ITEM + 0x2a0, struct.pack('<f', 0.5))
-        self.modifiers = []
-        self.emu.hook_add(UC_HOOK_CODE, self.modifier, begin=0x2d5ae0, end=0x2d5ae0)
-
-    def modifier(self, emu, *_):
-        sp = emu.reg_read(UC_X86_REG_ESP)
-        assert emu.reg_read(UC_X86_REG_EAX) == PROFILE + 2*0x704 + 0xf4
-        modifier = emu.reg_read(UC_X86_REG_ESI)
-        assert modifier in (33, 34)
-        assert struct.unpack('<ff', self.read(sp+4, 8)) == ((1000.0, 1.0) if modifier == 33 else (5000.0, 0.5))
-        self.modifiers.append(modifier)
-        emu.reg_write(UC_X86_REG_XMM0, struct.unpack('<I', struct.pack('<f', 1500.0 if modifier == 33 else 7500.0))[0])
-        emu.reg_write(UC_X86_REG_EIP, self.read(sp))
-        emu.reg_write(UC_X86_REG_ESP, sp + 12)
+        self.word(ITEM + 0x250, INVENTORY)
+        self.word(INVENTORY + 0x174, PLAYER + 0x108)
+        for kind, share in ((33, 0.5), (34, 1.0)):      # the kit's drug_use_time and drug_activity
+            self.emu.mem_write(PROFILE + 2*0x704 + 0xf4 + 4*kind, struct.pack('<f', share))
+            self.emu.mem_write(PROFILE + 2*0x704 + 0x204 + 0x14*kind + 0x10, b'')      # their nodes, in order
 
     def walk(self, cell):
         """The game's walk of the kit (quick_slot_to_inventory_slot, stdcall (inventory, ordinal), ret 8): the
@@ -75,16 +67,16 @@ class Run(hide.Run):
         assert self.stopped == hide.SENTINEL and esp == sp + 12
         return self.emu.reg_read(UC_X86_REG_EAX)
 
-    def containers(self, at, items):
-        """The artefact containers, their own allocation at `at` (none: no containers)."""
-        self.word(INVENTORY + 0x168, at or 0)
+    def containers(self, first, items):
+        """The artefact containers, from the inventory's slot `first` (none: no containers)."""
+        self.word(INVENTORY + 0x168, INVENTORY + 0x10c + 4*first if items else 0)
         self.emu.mem_write(INVENTORY + 0x16c, bytes([len(items)]))
-        for i, item in enumerate(items):
-            self.word(at + 4*i, item)
+        for slot, item in enumerate(items, first or 0):
+            self.word(INVENTORY + 0x10c + 4*slot, item)
 
     def update(self, active, delay, remaining, alive=True, count=1, cell=1, slot=POCKET, time=0):
-        """Cell `cell` drawn, its place the inventory's `slot` (the walk's; a container's relative to the fixed
-        slots): the loop's body for cells 0..5 with the walk's EAX, the tank's cell 6 from the loop's end."""
+        """Cell `cell` drawn, its place the inventory's `slot` (the walk's): the loop's body for cells 0..5 with
+        the walk's EAX, the tank's cell 6 from the loop's end."""
         self.emu.mem_write(PLAYER + 0x33c, bytes([alive]))
         self.word(PLAYER + 0x324, time)
         self.emu.mem_write(ITEM + 0x2b0, bytes([active]))
@@ -97,13 +89,13 @@ class Run(hide.Run):
             end = next(n for n in range(6) if self.walk(n) == 0x17)
             start, regs = END, {**regs, UC_X86_REG_EDI: end}
         else:
-            assert self.walk(cell) == slot & 0xffffffff, (cell, hex(self.walk(cell)))
-            start, regs = CELL_SITE, {**regs, UC_X86_REG_EDI: cell, UC_X86_REG_EAX: slot & 0xffffffff}
+            assert self.walk(cell) == slot, (cell, hex(self.walk(cell)))
+            start, regs = CELL_SITE, {**regs, UC_X86_REG_EDI: cell, UC_X86_REG_EAX: slot}
         before = self.read(DATA, 0x10000)
         after, sp = self.run(start, (CELL_PAST, NEXT, END, BACK_ON), hide.STACK + 0x9000, regs)
         assert self.stopped == CELL_PAST, hex(self.stopped or 0)
         assert sp == hide.STACK + 0x9000
-        assert after == {**regs, UC_X86_REG_EDI: cell, UC_X86_REG_EAX: (INVENTORY + 0x10c + 4*slot) & 0xffffffff}, after
+        assert after == {**regs, UC_X86_REG_EDI: cell, UC_X86_REG_EAX: INVENTORY + 0x10c + 4*slot}, after
         assert self.read(DATA, 0x10000) == before, 'presentation modified simulation'
         if self.calls:
             assert self.calls[0][2] == b'root.set_quick_slot_activity'
@@ -135,14 +127,11 @@ def main():
     assert r.update(True, 0, 7500) == [(1, 0, 0, 0)]
     # the pocket emptied: the walk's only place with no item, an empty artefact container
     r.word(INVENTORY + 0x10c + 4*POCKET, 0)
-    container = DATA + 0xe000
-    r.containers(container, [0])
-    empty = (container - INVENTORY - 0x10c) // 4
-    assert r.update(True, 0, 7500, slot=empty) == [(1, 0, 0, 0)]
+    r.containers(POCKET, [0])
+    assert r.update(True, 0, 7500) == [(1, 0, 0, 0)]
     r.word(hide.HUD + 8, 0)
-    assert r.update(True, 0, 7500, slot=empty) == []
+    assert r.update(True, 0, 7500) == []
     r.containers(None, [])
-    assert r.modifiers == [33, 33, 34, 34, 34]
     print('ok slot reuse, no item (an empty container), missing movie; registers/stack and simulation unchanged')
 
     # Patch 84: a drug a bullet stopped (set_active(0) leaves its timers) shows
@@ -218,18 +207,15 @@ def main():
     assert r.update(False, 0, 0) == [off]
     print('ok another item with the same word: no blue')
 
-    # The native lookup returns the container address relative to the fixed slots: the containers are
-    # their own allocation, after the inventory or before it (a wrapped negative offset); the medical
-    # reader does not take such an offset for a slot. The pockets emptied, the container is cell 0.
+    # An artefact's container is one of the pockets, the first or the last. The others emptied, it is cell 0.
     r.word(INVENTORY + 0x10c + 4*(POCKET - 1), 0)
     r.word(INVENTORY + 0x10c + 4*POCKET, 0)
     r.word(ITEM2, 0xA06084)                            # the image's Onyx vtable: a kind that wears
     r.word(ITEM2 + 0x250, INVENTORY)
     r.word(INVENTORY + 0x174, PLAYER + 0x108)
     r.emu.mem_write(ITEM2 + 0x27e, bytes([17]))
-    for where, container in (('after', DATA + 0xe000), ('before', DATA + 0x100)):
-        r.containers(container, [ITEM2])
-        index = (container - INVENTORY - 0x10c) // 4
+    for where, index in (('last', 18), ('first', 13)):
+        r.containers(index, [ITEM2])
         for uses in (0, 1, 4, 5, 6, 21, 32, 256, 65535):
             r.emu.mem_write(ITEM2 + 0x286, uses.to_bytes(2, "little"))
             power = round(1e6 * 0.8 ** uses)             # the copy's share of full power, in millionths
@@ -242,16 +228,16 @@ def main():
             assert r.update(False, 0, 0, cell=0, slot=index) == [(0, 5, uses, 17, power)], where
         r.word(modifier, 0)
         assert r.update(False, 0, 0, cell=0, slot=index) == [(0, 5, 1, 17, 800000)], where
-        r.word(container, 0)
+        r.word(INVENTORY + 0x10c + 4*index, 0)
         assert r.update(False, 0, 0, cell=0, slot=index) == [(0, 0, 0, 0)], where
-        print(f'ok native artefact container {where} the inventory: use count through and beyond the inline '
+        print(f'ok an artefact in the {where} pocket: use count through and beyond the inline '
               'snapshot range, then cleared on replacement')
 
     # An Onyx of a holder with the whole Pilgrim set, the Pilgrim container's restoration and the
     # Artifact-master: the armour and booster hooks run on their real modifier keys. One use spent,
     # back at 125 s: the number climbs from 103.5% to 115% as it comes back. Pressed again, it fires
     # with 115% (the count before the press); its cooldown starts at the power after the use.
-    r.containers(container, [ITEM2])
+    r.containers(index, [ITEM2])
     r.emu.mem_write(modifier, struct.pack("<f", (10 << 8) | 30))
     bag, master, config = DATA + 0x6000, DATA + 0x7000, DATA + 0xf000
     sp = hide.STACK + 0x8000
@@ -259,7 +245,8 @@ def main():
     r.word(sp + 4, bag)
     r.word(sp + 8, config)
     r.run(0x33EAA0, (0x33EAAA,), sp, dict(hide.GAME))
-    r.run(0x33F3B4, (0x33F3BC,), sp, {UC_X86_REG_EDI: bag, UC_X86_REG_EAX: PLAYER})
+    r.word(bag + 0x250, INVENTORY)
+    r.run(0x33F3A0, (0x33F439,), sp, {UC_X86_REG_EDI: bag})
     r.emu.mem_write(config, config_bytes({'parameters': {'srp_artefact_wear_modifier': 1.0}}, config))
     r.run(0x33F690, (0x33F696,), sp, {UC_X86_REG_EDI: master, UC_X86_REG_EAX: config})
     r.run(0x33F9A4, (0x33F9AC,), sp, {UC_X86_REG_EDI: master, UC_X86_REG_EAX: PLAYER})

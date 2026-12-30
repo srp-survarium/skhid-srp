@@ -7,41 +7,10 @@ site = "carry.weapon_hide"
 handler = "on_weapon_hide"
 order = 0
 
-[[hook]]
-site = "carry.input"
-handler = "on_input"
-order = 1
-
-[[hook]]
-site = "carry.filter"
-handler = "on_filter"
-
-[[hook]]
-site = "carry.tick"
-handler = "on_tick"
-order = 0
-
 # Rollback can initialize the same kit object at the very same spawn time.
-[[hook]]
-site = "srp.spawn_emptied"
-handler = "on_spawn"
-order = 1
-
 [[hook]]
 site = "carry.construct"
 handler = "on_construct"
-order = 0
-
-# The state's end: the carry snapshot first, then patch 206's second sights
-# (order 1), then the last sampled shared Spring movement (order 2).
-[[hook]]
-site = "carry.save"
-handler = "on_save"
-order = 0
-
-[[hook]]
-site = "carry.load"
-handler = "on_load"
 order = 0
 
 # Shared sites compose explicitly in ragdoll's on_bones/on_cull; there is one
@@ -92,24 +61,6 @@ handler = "on_flower_ready"
 [[hook]]
 site = "carry.flower_destroy"
 handler = "on_flower_destroy"
-
-[[hook]]
-site = "carry.death"
-handler = "on_death"
-
-[[hook]]
-site = "carry.ground_save"
-handler = "on_ground_save"
-order = 1
-
-[[hook]]
-site = "carry.ground_load"
-handler = "on_ground_load"
-order = 1
-
-[[hook]]
-site = "carry.client_death"
-handler = "on_client_death"
 
 [[hook]]
 site = "carry.key"

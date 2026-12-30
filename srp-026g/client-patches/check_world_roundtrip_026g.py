@@ -15,29 +15,27 @@ pickup: its record's 28 bytes of the own kit a pick set aside, written from
 each game's own objects; ../docs/notes/weapon_pickup.md).
 
 What runs, the patched exe's own code under Unicorn: every patch code inside
-the world's load and save, at its own site, in the order the game reaches it,
-over the bytes it owns in a recorded world:
+the world's load and save, in the order the game reaches it, over the bytes it
+owns in a recorded world:
 
 - the 0xE8 handler's preparation over the whole world (its time, then the
   body): `world_load.unpacked` (0x27C0D0: patch 87 parses it, patch 85 cooks
   the guns its records name that this game has no copy of);
-- in each place's state, as base_player::deserialize reaches them:
-  `pickup.load` (0x2DB4CF) at offset 2, patch 85's record, and `carry.load`
-  (0x2DBAB5) at its tail: optional signed turns, the carry (32 bytes), optional second sights
-  (11 bytes) and optional shared Spring sample (5 bytes). Then, as
-  base_player::serialize does, each place's `pickup.save` (0x2DAF70) and
-  `carry.save` (0x2DB47E), with the game's byte writer (0x1F3DE0).
+- base_player::deserialize whole (patch 520, whole_life_026g.py) for each place: patch 85's
+  record as the world has it, then this game's own bytes of the player, then the world's tail:
+  optional signed turns, the carry (32 bytes), optional second sights
+  (11 bytes) and optional shared Spring sample (5 bytes). Then base_player::serialize whole.
 
-Each hook must read as many bytes as it writes and write the bytes it read;
+Each patch must read as many bytes as it writes and write the bytes it read;
 and no patch may log that what it loaded is not what this game has (a pick
 NOT installed or registered, a gun NOT made before the load, a record that
 does not decode, FAILED): the game's own fields after it would differ.
 
-The native codec around them (game_world_core::deserialize 0x2D0B70 and
-0x2D2770, serialize 0x2D2570; base_player 0x2DB490, 0x2DAF60) is not run: it
-needs a live game's objects (the animation player, physics, the inventory's
-items cooked from their configs), which no made-up world gives. Its own fields
-are the game's (resyncs converged before the patches); a patch's effect on
+What the recorded world has of the players between those, and the native codec
+around them (game_world_core::deserialize 0x2D0B70 and 0x2D2770, serialize
+0x2D2570) are not run: they need a live game's objects (the animation player,
+physics, the inventory's items cooked from their configs), which no made-up
+world gives. Those fields are the game's (resyncs converged before the patches); a patch's effect on
 them shows as one of the log lines above.
 
 Three games load each world: two fresh ones (a late joiner: nothing seen;
@@ -67,6 +65,7 @@ finds what it wrote from its own objects).
 """
 import argparse
 import bisect
+import contextlib
 import itertools
 import os
 import re
@@ -75,19 +74,17 @@ import sys
 import time
 
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
-from unicorn.x86_const import UC_X86_REG_EBX, UC_X86_REG_EDI, UC_X86_REG_ESI, UC_X86_REG_EBP, UC_X86_REG_ESP, \
-    UC_X86_REG_EIP
+from unicorn.x86_const import UC_X86_REG_EIP, UC_X86_REG_ESP
 
 import patch_026g as base
-import check_hide_ui_026g as hide
+from check_gun_states_026g import STATES
 import check_weapon_pickup_026g as wp
+import whole_life_026g as whole_life
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORLDS = os.path.join(HERE, "worlds_026g")
 REKIT = os.path.join(HERE, "..", "..", "tools", "re-kit", "v026g")
 
-CARRY_SAVE, CARRY_SAVE_AFTER = 0x2DB47E, 0x2DB483
-CARRY_LOAD, CARRY_LOAD_AFTER = 0x2DBAB5, 0x2DBABC
 CARRY = 32                                  # artefact_carry::Carry::SNAPSHOT_SIZE, the state's last bytes
 SIGHTS = 11                                 # second_sight::Record::BYTES (patch 206): after the carry, when kept
 PLACES = 20
@@ -95,13 +92,13 @@ EXTRA = wp.PICK + 0x100000                  # room for every place's kit players
 # Each own gun's magazine, its stack's rounds, and its condition (weapon+270h, the wear a pick hides).
 OWN_KITS = {"fresh A": (30, 90, 1.0), "fresh B": (7, 13, 0.5)}
 
-# The sites this check runs (VA, span): the 0xE8 handler's preparation and the player state's hooks.
+# The sites this check runs (VA, span): the 0xE8 handler's preparation and a player's state.
 RUN = {
     (0x27C0D0, 9): "world_load.unpacked (patch 87's parse, patch 85's guns cooked before the load)",
-    (0x2DB4CF, 6): "pickup.load (patch 85's record, state offset 2)",
-    (0x2DBAB5, 7): "carry.load (patch 78's carry, then optional second sights and shared Spring sample)",
-    (0x2DAF70, 6): "pickup.save",
-    (0x2DB47E, 5): "carry.save",
+    (0x2DAF60, 0x524): "player_state.save (patch 520): patch 85's record, the original's fields in its order "
+                       "(check_player_life_026g.py compares the bytes both exes write), patch 78's carry, then optional "
+                       "second sights and shared Spring sample",
+    (0x2DB490, 0x6BB): "player_state.load: as player_state.save, every byte read",
 }
 # The world codec's other patch sites: (VA, span) -> why it is not run here, and the check that runs its round
 # trip. These either have their own native fixtures (including the controller inside a player),
@@ -127,10 +124,9 @@ OWN_CHECKS = {
                                    "position with stock, including a second save from a fresh controller.",
     (0x7FB10, 0x7FE35 - 0x7FB10): "walker.load: check_world_things_026g.py checks the cursor, controller "
                                    "state and re-encoded record, including noncanonical true flags.",
-
-    (0x33DD65, 6): "medical.duration_restore: derives painkiller duration from config and kit ranks, "
-                   "does not read/write serialized bytes; check_medical_skills_026g.py executes start, tick "
-                   "and restore with identical config duration for ranks 0..5 and two client memory layouts",
+    (0x33DBD0, 6): "medkit.save (patch 526): the original's fields in its order; check_carried_026g.py compares the "
+                   "bytes both exes write",
+    (0x33DCA0, 5): "medkit.load: as medkit.save, every byte read and what it leaves in the game",
 
     (0x27C116, 5): "world_load.loaded: application receipt, exercised by check_packet_recovery_026g.py",
     (0x2D2D5D, 7): "keeper.world_loaded (patch 109): after the load, every kit's slots made to hold the registered "
@@ -141,51 +137,10 @@ OWN_CHECKS = {
                    "it never writes; check_artefact_keeper_026g.py runs it after the game's own "
                    "inventory::deserialize and asserts a mended current kit keeps its loaded +180h/+184h",
     (0x38CD22, 7): "FSM null-state guard owns no serialized bytes; check_deserialize_guards_026g.py",
-    (0x2DB7F3, 6): "pickup.animation_restored repairs local animation bindings after the tree is read. "
-                   "It owns no record bytes. check_arms_race_026g.py hands_cases exercises a rollback "
-                   "and checks that a network tree is left to resolve_links.",
-    (0x2F7D5B, 17): "Patch 372 skips a redundant dictionary lookup before each dynamic item dword. "
-                    "check_profile_dynamic_026g.py compares the reader cursor and all fixture memory "
-                    "with stock for 0, 1, 7 and 69 items. The reader and record layout are unchanged.",
-    (0x2DB753, 7): "srp.load_emptied (patch 229): before base_player::deserialize empties the current kit's "
-                   "lists, the srp modifiers' table unlinks its rows from that kit (patch state, never in the "
-                   "world); reads the player's profile and kit byte, writes no byte of the game's; "
-                   "check_srp_modifiers_026g.py runs the load's emptying and relinking",
     (0x2D2770, 8): "sync.world_load (patch 210, the sync log): game_world_core::deserialize's entry reads its "
                    "caller and the loaded state's time for the log's lines, writes nothing of the game's; "
                    "check_sync_log_026g.py runs the site beside the original (registers and memory the same, "
                    "the log off and on); check_artefact_skills_026g.py checks removal of the old movement samples",
-    (0x30DC7C, 6): "reload.listen_again (patch 205): after the animation-end-aware state read its bytes, a magazine "
-                   "reload subscribed to its clip's reload_commit channel as the game subscribes it to the clip's "
-                   "end; reads and writes no byte a save writes (the replayed mov [ebx+134h],cl stores the byte as "
-                   "read); check_reload_commit_026g.py runs a world read mid-reload and its seat",
-    (0x31B0FF, 9): "anomaly state bounds own no serialized bytes; check_deserialize_guards_026g.py",
-    (0x2FE65E, 5): "artefact bounds own no serialized bytes; check_deserialize_guards_026g.py",
-    (0x252B48, 6): "deserialize.fire_animation_sound (patch 115): a fire state's m_weapon_animation_index stored as "
-                   "read when 0 or 1, any other byte as 0; the world check refuses any other byte (srp-validate's "
-                   "FireAnimation), so a world a game loads is stored as read; check_deserialize_guards_026g.py",
-    (0x310224, 6): "deserialize.fire_animation: as 0x252B48, in the bare fire classes' deserialize (never called)",
-    (0x2E3513, 6): "deserialize.ammo_current (patch 115): a weapon's m_current_ammo_id stored as read when 0 or under its "
-                   "ammo slots' count (+5B0h), any other byte as 0; a world a game wrote holds its own (each game's "
-                   "list of a kit's gun, or of a pick, the same); check_deserialize_guards_026g.py",
-    (0x2E35ED, 6): "deserialize.ammo_next (patch 115): m_next_ammo_id, as 0x2E3513; check_deserialize_guards_026g.py",
-    (0x2E34F5, 6): "deserialize.magazine (patch 115): m_ammo_in_magazine stored as read when at most the magazine "
-                   "capacity (+5E4h), any more as the capacity; a world a game wrote holds at most the capacity "
-                   "(the game never loads more than it holds); check_deserialize_guards_026g.py",
-    (0x2E3504, 6): "deserialize.fire_queue (patch 115): m_fire_queue_type stored as read when under the fire-queue "
-                   "array's count (+5E7h), any more as 0; a world a game wrote holds one of its own queue's types; "
-                   "check_deserialize_guards_026g.py",
-    (0x2E3209, 7): "mech.serialize (patch 420): a mechanism's pressure, spin and heat, three bytes after "
-                   "m_current_ammo_id, by a weapon whose config has a mechanism_kind and by no other; in the game's "
-                   "own weapon codec, which is not run here, and no gun of the recorded match has one; "
-                   "check_metro_hard_026g.py (the three bytes each kind writes, a load of them and the next save; a "
-                   "stock weapon writes none)",
-    (0x2E3594, 7): "mech.deserialize: as mech.serialize; the reader ends three bytes on",
-    (0x33A5AB, 6): "sponge.load (patch 59): the throw state restores the held item from its slot or clears it "
-                   "for 17h. check_sponge_026g.py exercises the actual inventory and throw state together.",
-    (0x33A51B, 12): "deserialize.grenade_serialize (patch 115): the throw state's serialize writes "
-                    "the slot for a grenade set or Sponge, no slot (17h) for another item or none, a throw the "
-                    "server refuses (TailGrenadeSet); check_deserialize_guards_026g.py",
     (0x2AC8A6, 8): "effect_presenter.particle_read_room (patch 122): particle_game_effect_presenter::deserialize's "
                    "local list given the presenter's room (32 entries, not six), a capacity, no bytes of the world; "
                    "check_particle_room_026g.py",
@@ -200,56 +155,95 @@ OWN_CHECKS = {
     (0x27C07C, 5): "WORLD_UNPACK (patch 98): the decompress and mutable_buffer capacity, as 0x27C059",
     (0x2D1050, 10): "first_load input and kit (late_join_026g.asm): the place's input and kit choice into the core's "
                     "lists at a first load, no bytes of the world; check_late_join_026g.py",
-    (0x2F5ACF, 6): "shared_statistics::serialize: twenty records, a constant, as its deserialize; selftest_026g.py",
-    (0x2F5AF4, 6): "shared_statistics::serialize: twenty records (its second loop)",
-    (0x2F5BE6, 6): "shared_statistics::deserialize: twenty records, as its serialize",
-    (0x2F5C03, 6): "shared_statistics::deserialize: twenty records (its second loop)",
-    (0x2F5BD0, 5): "weapon_stats.save: patch 165's per-weapon counts and who killed whom after the statistics' "
-                   "tail (the recorded match's worlds have neither, and a game that loaded such a world writes "
-                   "none); check_weapon_stats_026g.py (the game's own serialize and deserialize: a load gives the "
-                   "two tables back, the next world is the one loaded; a world without them is written back "
-                   "without them); patch 425's notes of the places that are out after those, none either from a game "
-                   "that loaded a world without: check_departed_026g.py",
-    (0x2F5C83, 7): "weapon_stats.load: as weapon_stats.save",
-    (0x3136A3, 5): "artefact.wear_save: check_artefact_skills_026g.py check_wear round-trips compact and extended wear counts",
-    (0x3137A0, 6): "artefact.wear_load: as artefact.wear_save",
-    (0x313735, 6): "carry.ground_save: a dropped artefact's 20 bytes in the objects section (no decoder locates "
-                   "them); check_artefact_carry_026g.py (state 6's 20 bytes saved, then loaded); and patch 109's "
-                   "4 bytes of an active one (state 4), the places Cascade's activation reached; "
+    **{at: "statistics.save and statistics.load (patch 505): the statistics' section whole, with every place's record "
+           "and patch 165's two tables after the tail (the recorded match's worlds have neither, and a game that loaded "
+           "such a world writes none), and patch 425's notes of the places that are out after those (none either from "
+           "a game that loaded a world without: check_departed_026g.py); check_match_statistics_026g.py (what is saved "
+           "and what a load makes of it, "
+           "against the original's), check_weapon_stats_026g.py (a load gives the two tables back, the next world is "
+           "the one loaded; a world without them is written back without them)"
+       for at in ((0x26DB40, 0x11), (0x26DB60, 0x1A), (0x2F5AC0, 0x116), (0x2F5BE0, 0xAC), (0x335750, 0x157), (0x3358B0, 0xD1))},
+    **{at: "the batteries' records of the statistics (patch 509; modes 2 and 3, none in the recorded match), each with patch "
+           "92's life after it; check_match_statistics_026g.py (against the original's), check_battery_progress_026g.py (a "
+           "load gives every life back)"
+       for at in ((0x334DC0, 487), (0x334FB0, 347))},
+    **{at: "respawn.save and respawn.load, and the base rule's (patch 506): the rule's section whole; "
+           "check_respawn_rule_026g.py (what is saved and what a load makes of it, against the original's)"
+       for at in ((0x316C90, 182), (0x316D50, 69), (0x316F10, 173), (0x316FC0, 124))},
+    **{at: "time_rule, tdm_rule and kd_rule .save and .load (patch 507): the rules' sections whole; "
+           "check_match_rules_026g.py (what is saved and what a load makes of it, against the original's)"
+       for at in ((0x316340, 137), (0x3163D0, 81), (0x317F30, 148), (0x317FD0, 120), (0x323870, 151), (0x323910, 97))},
+    **{at: "gather_rule and vi_spawn_rule .save and .load (patch 508): the rules' sections whole; "
+           "check_batteries_026g.py (what is saved and what a load makes of it, against the original's)"
+       for at in ((0x313CA0, 299), (0x313DD0, 201), (0x3149B0, 478), (0x314B90, 310))},
+    (0x313670, 6): "artefact_base.save (patch 502): the original's fields in its order (check_artefact_base_026g.py); "
+                   "its uses in and before the state's byte (check_artefact_skills_026g.py check_wear round-trips "
+                   "compact and extended counts); a dropped artefact's 20 bytes in the objects section (no decoder "
+                   "locates them); check_artefact_carry_026g.py (state 6's 20 bytes saved, then loaded); and patch "
+                   "109's 4 bytes of an active one (state 4), the places Cascade's activation reached; "
                    "check_artefact_skills_026g.py `check_cascade_activation` (saved, loaded by a late joiner, saved "
                    "the same)",
-    (0x3137EC, 5): "carry.ground_load: as carry.ground_save",
-    (0x321C3B, 5): "bullet_history.saved: patch 75's lamp words after the bullets' history (the bullets section, "
-                   "no decoder); check_lamps_026g.py (a rollback's and a late joiner's load: the lamps the words say)",
-    (0x321D01, 7): "bullet_history.loaded: as bullet_history.saved",
-    (0x32C148, 7): "bullet.save_quiet: the quiet byte always written (the bullets section, no decoder); "
-                   "check_weapon_pickup_026g.py `bullet_record` (written and read in step)",
-    (0x32BE12, 7): "bullet.load_quiet: the quiet byte always read, as bullet.save_quiet",
-    (0x32BDBA, 5): "bullet.load_ordinal: an ordinal past the loading gun's ammo is none (the same in a world whose "
-                   "guns match); check_weapon_pickup_026g.py `bullet_record`",
-    (0x321CA0, 6): "bullets.load_record: a record whose shooter has no gun in its slot passed over, no bullet made "
-                   "(none in a world whose guns match); check_weapon_pickup_026g.py `bullet_record`",
-    (0x334F66, 10): "battery.save: patch 92's life after each battery's record (the statistics, modes 2 and 3; "
-                    "none in the recorded match); check_battery_progress_026g.py (a load gives every life back)",
-    (0x3350D0, 6): "battery.load: as battery.save",
-    (0x316FB8, 5): "respawn.save: patch 142's spawn history, 40 bytes after the respawn rule's (the rules section, a "
-                   "free-for-all's only: the corpus is Team Deathmatch's, where it writes nothing); "
-                   "check_free_for_all_026g.py (saved after the game's own bytes, loaded by a late joiner and in a "
-                   "rollback, saved the same, the same choices after; another mode's bytes the game's alone)",
-    (0x317038, 7): "respawn.load: as respawn.save",
-    (0x303DF8, 5): "smoke.save_state (patch 180, Toxic Smoke): grenade_core::serialize's current_state bit 3 when "
-                   "the grenade keeps a toxic cloud (the objects section, no decoder); check_technical_smoke_026g.py "
-                   "(serialize, then the load: the same cloud, the reader at its end)",
-    (0x303E40, 7): "smoke.save_cloud: the cloud's 16 bytes after the thrown fields, as smoke.save_state",
-    (0x30406C, 7): "smoke.load_cloud: as smoke.save_state (a world without the bit clears the grenade's cloud)",
-    (0x33E7E7, 5): "technical.tank_save (patch 180, Oxygen Rush): the boost's u32 and the use's u16 after the oxygen "
-                   "tank's m_amount_ms, always written (the players section; srp-validate's OxygenTank reads them); "
-                   "technical_skills::OxygenRush's and TankUse's tests and srp-validate's parse",
-    (0x33E82F, 7): "technical.tank_load: as technical.tank_save, checked against the stream's end",
-    (0x3320AB, 5): "recoil.saved (patch 274): the run's streak, a byte after a weapon's recoil shot fields "
-                   "(none without a shot), the patch's own for a weapon with recoil keys and 0 for another "
-                   "(srp-validate's Shot reads it); check_recoil_026g.py saves and loads it and fires on from it",
-    (0x332135, 5): "recoil.world_loaded: as recoil.saved, checked against the stream's end",
+    (0x313760, 5): "artefact_base.load: as artefact_base.save",
+    (0x3119A0, 5): "spring.save (patch 503): the artefact's part (artefact_base.save), then how long its active works "
+                   "on, as the original; check_artefact_kinds_026g.py compares the bytes both exes write",
+    (0x3119E0, 5): "spring.load: as spring.save, every byte read and what it leaves in the game",
+    (0x312470, 5): "lifebone.save (patch 503): as spring.save",
+    (0x3124B0, 5): "lifebone.load: as spring.load",
+    (0x312A80, 6): "onyx.save (patch 503): as spring.save, with how much of a hit it takes",
+    (0x312AF0, 5): "onyx.load: as spring.load",
+    (0x31C530, 6): "container.save (patch 504): the original's fields in its order; check_artefact_container_026g.py "
+                   "compares the bytes both exes write",
+    (0x31C5B0, 6): "container.load: as container.save, every byte read and what it leaves in the game",
+    (0x321B90, 176): "bullets.save (patches 495, 496): the bullets' records are Rust's, each quiet byte always written (the bullets "
+                   "section, no decoder); check_bullet_flight_026g.py and check_bullet_manager_026g.py (their bytes, and the "
+                   "bullets made of them); patch 75's lamp words after them: check_lamps_026g.py (a rollback's and a late "
+                   "joiner's load: the lamps the words say)",
+    (0x321C50, 181): "bullets.load: as bullets.save; an ordinal past the loading gun's ammo is none, and a record whose shooter has "
+                   "no gun in its slot is passed over (neither in a world whose guns match); check_weapon_pickup_026g.py "
+                   "`bullet_record`",
+    (0x303DA0, 6): "grenades.save (patch 498): the original's fields in its order (check_grenades_026g.py), with patch 180's "
+                   "toxic cloud after a thrown one's: current_state bit 3 and 16 bytes (the objects section, no decoder); "
+                   "check_technical_smoke_026g.py (saved, then loaded: the same cloud, the reader at its end)",
+    (0x303F80, 6): "grenades.load: as grenades.save (a world without the bit clears the grenade's cloud)",
+    (0x3052E0, 6): "traps.save (patch 525): the original's fields in its order; check_traps_026g.py compares the bytes both "
+                   "exes write",
+    (0x3053C0, 6): "traps.load: as traps.save, every byte read and what it leaves in the game",
+    (0x33E790, 6): "oxygen_tank.save (patch 501): the original's fields in its order (check_carried_026g.py), then "
+                   "patch 180's Oxygen Rush: the boost's u32 and the use's u16, always written (srp-validate's "
+                   "OxygenTank reads them); check_technical_skills_026g.py saves and loads them",
+    (0x33E7F0, 5): "oxygen_tank.load: as oxygen_tank.save, ours checked against the stream's end",
+    (0x2FBBB0, 6): "posture.save (patch 486): the original's fields in its order; check_posture_026g.py compares the bytes both "
+                   "exes write",
+    (0x2FF990, 5): "posture.load: as posture.save, every byte read and what it leaves in the game",
+    (0x2E53B0, 5): "body.save (patch 490): the original's fields in its order; check_body_026g.py compares the bytes both exes "
+                   "write",
+    (0x2E5480, 8): "body.load: as body.save, every byte read and what it leaves in the game",
+    (0x3193F0, 6): "zones.save (patch 511): the original's fields in its order; check_zones_026g.py compares the bytes both exes "
+                   "write",
+    (0x319470, 7): "zones.load: as zones.save, every byte read and what it leaves in the game",
+    (0x31AF20, 6): "anomalies.save (patch 512): as zones.save, each with its artefacts",
+    (0x31B0A0, 5): "anomalies.load: as anomalies.save, every byte read and what it leaves in the game",
+    (0x2F8460, 6): "usables.save (patch 513): the original's fields in its order; check_usables_026g.py compares the bytes both "
+                   "exes write",
+    (0x2F84C0, 7): "usables.load: as usables.save, every byte read and what it leaves in the game",
+    (0x301470, 6): "battery.save (patch 515): the original's fields in its order (modes 2 and 3, none in the recorded match); "
+                   "check_battery_026g.py compares the bytes both exes write",
+    (0x301660, 6): "battery.load: as battery.save, every byte read and what it leaves in the game",
+    (0x2FE360, 9): "supplies.save (patch 517): the original's fields in its order; check_inventory_026g.py compares the bytes "
+                   "both exes write",
+    (0x2FE550, 5): "supplies.load: as supplies.save, every byte read and what it leaves in the game; an artefact's number past "
+                   "the world's list is none, check_deserialize_guards_026g.py",
+    (0x2FFDF0, 6): "item.saves (patch 518): as supplies.save, what an item of any class begins with",
+    (0x2FFF10, 6): "item.loads: as item.saves, every byte read and what it leaves in the game",
+}
+# Functions of the codec that are Rust now, whole: (start, end) -> the check that calls them in both exes and compares what
+# they write and read.
+PORTED = {
+    "check_world_things_026g.py": ((0x7F7F0, 0x7FB0A), (0x7FB10, 0x7FE35)),
+    "check_player_numbers_026g.py": ((0x329310, 0x3293FE), (0x329400, 0x329598)),
+    "check_gun_life_026g.py": ((0x2E3130, 0x2E338D), (0x2E3490, 0x2E37F2), (0x32FEE0, 0x32FF62), (0x32FF70, 0x32FFEB),
+                               (0x3312F0, 0x33132E), (0x31DA30, 0x31DAFC), (0x31DB00, 0x31DBF6), (0x331FF0, 0x33213A)),
+    "check_gun_states_026g.py": STATES,
 }
 CODEC = re.compile(r"::(de)?serialize")
 CODEC_ALSO = {0x32BBC0: "survarium::bullet::bullet (the bullet loader)",
@@ -459,7 +453,7 @@ def worlds(paths):
 
 class Game(wp.Pick):
     """A game of the recorded match: check_weapon_pickup's made-up match (profile, game world, game, client,
-    core, the byte writer and the weapon calls recorded) with every place's three kit players (place table
+    core, the weapon calls recorded) with every place's three kit players (place table
     core+18458h), each holding its own guns in slots 7 and 10 (registered by id, their stacks in slots 12 and 8),
     and a cook that makes any recipe it is asked for (guns in slots 7 and 10)."""
 
@@ -480,7 +474,18 @@ class Game(wp.Pick):
             self.word(table + 0x30 * place + 4 * kit, player)
         self.word(wp.CORE + 0x18B50, self.registry + 4 * next(ids))
         self.word(wp.CLIENT + 4, self.kits[(0, 0)])
-        self.roster = {}
+        self.roster, self.lives = {}, {}
+
+    def natives(self, emu, address, *_):
+        if address != wp.WRITE_U8:                                 # a world is written as the game does it
+            super().natives(emu, address)
+
+    def life(self, player):
+        """The whole life of a kit's player, and what this game itself has of them."""
+        if player not in self.lives:
+            life = whole_life.Life(self.emu, player, wp.BIG_STACK + 0xF0000)
+            self.lives[player] = life, life.saved(living=True).holding(0xFF)  # with nothing in their hands: a record may change which gun
+        return self.lives[player]
 
     def active_player(self, emu, address, *_):
         """network_client::get_active_player (thiscall: out, place; ret 8): the place's player in the world."""
@@ -557,15 +562,14 @@ class Game(wp.Pick):
         self.emu.mem_write(player + 0x33C, bytes([1, 0, 0, 1]))
         return player
 
-    def reader(self, begin, cursor, size):
-        reader = self.blk(12)
-        for at, value in ((0, begin), (4, cursor), (8, size)):
-            self.word(reader + at, value)
-        return reader
+    @staticmethod
+    def all_of(lives):
+        """One after the other, some of a world's (which may have no player)."""
+        return lives[0].nobody_draws() if lives else contextlib.nullcontext()
 
-    def load(self, now, body):
-        """The 0xE8 handler's load of the world `body` at `now`: its preparation, then each place's state's
-        hooks. {place: (player, the record's bytes read, the carry's bytes read)}."""
+    def load(self, now, body, size):
+        """The 0xE8 handler's load of the world `body` at `now`: its preparation, then each place's player, with a
+        record of `size` bytes. {place: (player, the record's bytes, the tail's)}."""
         self.now = now
         self.time(now)
         states = walk(body)
@@ -573,49 +577,38 @@ class Game(wp.Pick):
         for player in self.kits.values():
             self.word(player + 0x324, now)
         wp.load_world(self, struct.pack("<I", now) + body)
-        at = self.blk(len(body))
-        self.emu.mem_write(at, body)
-        read = {}
-        for place, start, end in states:
-            player = self.roster[place]
-            reader = self.reader(at + start, at + start + 2, end - start)
-            self.lohook(wp.LOAD_SITE, wp.LOAD_AFTER, {UC_X86_REG_EBX: player, UC_X86_REG_ESI: reader})
-            record = body[start + 2:start + 2 + self.read(reader + 4) - (at + start + 2)]
-            tail = start + tail_at(body[start:end])
-            reader = self.reader(at + start, at + tail, end - start)
-            self.lohook(CARRY_LOAD, CARRY_LOAD_AFTER, {UC_X86_REG_EBX: player, UC_X86_REG_ESI: reader})
-            assert self.read(reader + 4) == at + end, f"unread player tail for place {place} at {now}"
-            carry = body[tail:end]
-            read[place] = (player, record, carry)
+        read, lives = {}, {place: self.life(player) for place, player in self.roster.items()}
+        with self.all_of([life for life, _ in lives.values()]):
+            for place, start, end in states:
+                (life, own), state = lives[place], body[start:end]
+                record, tail = state[2:2 + size], state[tail_at(state):]
+                life.loaded(own._replace(guns=record, behind=tail), now, living=True)
+                read[place] = (life.player, record, tail)
         return read
 
-    def save(self, player):
-        """base_player::serialize's hooks: (the record's bytes, the carry's)."""
-        self.written = bytearray()
-        self.lohook(wp.SAVE_SITE, wp.SAVE_AFTER, {UC_X86_REG_EBX: player, UC_X86_REG_ESI: 0x5A5A0000})
-        record, self.written = bytes(self.written), bytearray()
-        self.lohook(CARRY_SAVE, CARRY_SAVE_AFTER, {UC_X86_REG_EBX: player, UC_X86_REG_EDI: 0x5A5A0000,
-                                                   UC_X86_REG_EBP: hide.STACK})
-        return record, bytes(self.written)
+    def save(self, players):
+        """base_player::serialize of each: (the record's bytes, the tail's)."""
+        lives = [self.life(player)[0] for player in players]
+        with self.all_of(lives):
+            return [(saved.guns, saved.behind) for saved in (life.saved(living=True) for life in lives)]
 
 
 def record_version(data):
     """The version and size of the record the exe writes: a fresh game's save of a player it never loaded."""
     game = Game(data, OWN_KITS["fresh A"])
-    record, _ = game.save(game.kits[(0, 0)])
+    (record, _), = game.save([game.kits[(0, 0)]])
     return record[0], len(record)
 
 
-def round_trip(game, name, now, body, saved_as):
+def round_trip(game, name, now, body, saved_as, size):
     """Failures of `game` loading `body` and saving it at once: [(what, the bytes that differ, the world, the
     line)]. It saves what it read, but for a turn record's foot transfer (SAVED_AS): the tails of `saved_as`."""
     game.log = []
-    read = game.load(now, body)
+    read = game.load(now, body, size)
     tails = {place: saved_as[start + tail_at(saved_as[start:end]):end] for place, start, end in walk(saved_as)}
     failures = []
-    for place, (player, record, _) in read.items():
+    for place, (player, record, _), saved in zip(read, read.values(), game.save([player for player, *_ in read.values()])):
         carry = tails[place]
-        saved = game.save(player)
         for what, loaded, written in (("record", record, saved[0]), ("carry", carry, saved[1])):
             where = f"{name} place {place} {what}"
             if len(loaded) != len(written):
@@ -657,7 +650,11 @@ def codec_sites(original, patched):
                 starts.append((int(cols[0], 16), cols[3]))
     starts.sort()
     at = [va for va, _ in starts]
-    out = []
+    out, patched = [], bytearray(patched)
+    for low, high in base.gone_026g.listed():             # code without a caller is int3, but for our jumps in it
+        for n in range(base.file_offset(low), base.file_offset(high)):
+            if patched[n] == 0xCC:
+                patched[n] = original[n]
     for _, rva, vsize, raw, rsize, characteristics in base.Headers(original).sections(original):
         if not characteristics & 0x20000000:          # code
             continue
@@ -678,7 +675,7 @@ def codec_sites(original, patched):
 
 def coverage(original, patched):
     """Failures: a changed byte of the codec in no site of RUN or OWN_CHECKS."""
-    known = {**RUN, **OWN_CHECKS}
+    known = [*RUN, *OWN_CHECKS, *((start, end - start) for ported in PORTED.values() for start, end in ported)]
     failures = []
     for va, size, function in codec_sites(original, patched):
         if not any(at <= va and va + size <= at + span for at, span in known):
@@ -736,12 +733,12 @@ def main():
                 game = resync if what == "resync" else games[what]()
                 if args.contexts:
                     game.validation_context = contexts[name]
-                failures += round_trip(game, name, now, body, saved_as)
+                failures += round_trip(game, name, now, body, saved_as, size)
             for _, _, _, line in failures[:args.show]:
                 print(f"  FAIL  {what}: {line}")
             print(f"  {'FAIL' if failures else 'ok'}  {what}: {len(worlds_of)} worlds loaded and saved at once "
                   f"(record version {version}, {size} bytes; {tail}): "
-                  f"{summary(failures, len(worlds_of)) if failures else 'every hook wrote what it read'}")
+                  f"{summary(failures, len(worlds_of)) if failures else 'every patch wrote what it read'}")
             failed += len(failures)
     print(f"{'all cases passed' if not failed else f'{failed} FAILED'} ({time.time() - started:.0f} s)")
     sys.exit(1 if failed else 0)

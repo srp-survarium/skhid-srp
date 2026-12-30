@@ -7,10 +7,11 @@
 //! A leave runs the rules first (the respawn rule's takes the place's
 //! player out of the world, whose removal adds what the kit still has back
 //! onto the profile's items, `unload_to_profile` 0x2FD2D0), then clears the
-//! place's bit (`world_core.place_left`). An entry sets the bit
-//! (`world_core.place_entered`) before the rules hear of it, and the tick's
-//! spawn, which takes the kit from the profile (`setup_from_profile`
-//! 0x2FCB70), comes after the events.
+//! place's bit. An entry sets the bit before the rules hear of it, and the
+//! tick's spawn, which takes the kit from the profile (`setup_from_profile`
+//! 0x2FCB70), comes after the events. Both are patch 522's now
+//! (`vostok/world_step.rs`, `leaves` and `comes`), which makes a [`Turn`] of
+//! each for patch 425.
 //!
 //! Every field is fields_026g.tsv's.
 
@@ -18,7 +19,6 @@ use srp_validate::Place;
 use srp_validate::world::Stored;
 use weapon_pickup::Kit;
 
-use super::context::Context;
 use super::hook::Thread;
 use super::weapon_stats::Statistics;
 use super::world::{read, Player, WorldKey};
@@ -39,26 +39,13 @@ pub struct Turn<'t> {
     thread: &'t Thread,
 }
 
-/// At `world_core.place_left`: the place, taken out of the world.
-pub fn left<'t>(ctx: &'t Context<'_>) -> Option<Turn<'t>> {
-    use raw::site::world_core_place_left as site;
-    // SAFETY: the context is this site's: the live core and its place.
-    unsafe { Turn::of(ctx.thread(), site::core(ctx)?, site::place(ctx)) }
-}
-
-/// At `world_core.place_entered`: the place, about to be put in.
-pub fn entered<'t>(ctx: &'t Context<'_>) -> Option<Turn<'t>> {
-    use raw::site::world_core_place_entered as site;
-    // SAFETY: the context is this site's: the live core and its place.
-    unsafe { Turn::of(ctx.thread(), site::core(ctx)?, site::place(ctx)) }
-}
-
 impl<'t> Turn<'t> {
-    /// None for a place the match has none of.
+    /// The place as the world takes it out (after the rules heard of it) or is about to put it in
+    /// (before they do): patch 522's `leaves` and `comes`. None for a place the match has none of.
     ///
     /// # Safety
     /// `core` is the live world core of the hook the caller is in.
-    unsafe fn of(thread: &'t Thread, core: raw::CoreWorld, place: u32) -> Option<Turn<'t>> {
+    pub(super) unsafe fn of(thread: &'t Thread, core: raw::CoreWorld, place: u32) -> Option<Turn<'t>> {
         let place = Place::new(u8::try_from(place).ok()?)?;
         // SAFETY: the caller's: the core's places vector, the place bounded
         // by its end before its entry is reached.
@@ -71,6 +58,10 @@ impl<'t> Turn<'t> {
 
     pub fn place(&self) -> Place {
         self.place
+    }
+
+    pub fn thread(&self) -> &'t Thread {
+        self.thread
     }
 
     /// The match, as the weapon-pickup records know it.

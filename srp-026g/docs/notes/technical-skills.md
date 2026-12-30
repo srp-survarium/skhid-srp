@@ -180,32 +180,31 @@ even with no oxygen left. See [the tank comparison](equipment-buffs.md#oxygen-ta
   only by its ctor 0x33E029) and whose m_active (+268h) is set. m_active and m_amount_ms (+26Ch) are
   saved with the inventory, so every game reads the same.
 - Steady Breath (403): the aimed sway is `breath_vibration_calculator` (weapon +288h); its tick
-  0x31D6E0 runs only while aimed and stores the horizontal and vertical offsets at +44h/+48h
-  (0x31D95B, site `technical.breath_vibration`). With the tank on, both are scaled by
-  `Skills::tank_sway` (0.9/0.8). The tick recomputes them from phase and amplitude and never
+  (Rust since patch 482, `vostok::breath`) runs only while aimed and stores the horizontal and
+  vertical offsets at +44h/+48h. With the tank on, both are scaled by `Skills::tank_sway`
+  (0.9/0.8; `technical::steady`). The tick recomputes them from phase and amplitude and never
   reads them back, so nothing compounds. (Modifier 61 would scale only the dispersion-driven part:
   much less than the rank's visible share.)
 - Steady Breath also scales a shot's dispersion by the same factor (the owner, 2026-11-21: "steady
   breath should also give dispersion", over the 11-08 rule that a skill never changes a shot):
-  `weapon_core::get_dispersed_bullet_direction` 0x2E1D50 sums the static dispersion (weapon +3D8h x
-  the ammo's) and the dynamic one (kept at 0 for a fully aimed shot) into XMM1, stored at
-  0x2E1DBE (`technical.dispersion`; EBX the weapon, [EBX+8] the shooter); its only caller is
-  instant_fire, every player's shot in every game. Stock modifier 0 scales only the dynamic part,
+  `weapon_core::get_dispersed_bullet_direction` 0x2E1D50 (Rust since patch 481, `vostok::spread::shot`)
+  sums the static dispersion (weapon +3D8h x the ammo's) and the dynamic one (kept at 0 for a fully
+  aimed shot), and this scales the sum; its only caller is instant_fire, every player's shot in
+  every game. Stock modifier 0 scales only the dynamic part,
   so it does nothing to an aimed shot; this scales the whole. Shotgun pellets (0x2E2120) and the
   hud's hip crosshair (weapon::draw 0x244E10) keep their own sums.
 - Deep Breaths (431; the owner, 2026-11-21: "energy consumption (same numbers)", in place of the
-  regeneration): at the sprint's stamina cost a second (`medical.sprint` 0x329AAD, after both
-  spending modifiers and Numb Legs, order 2) x `Skills::tank_sprint_cost` (0.8/0.7/0.6) while the
+  regeneration): at the sprint's stamina cost a second (`technical::sprint_cost`, asked by the stamina's tick, patch 480, after both
+  spending modifiers and Numb Legs) x `Skills::tank_sprint_cost` (0.8/0.7/0.6) while the
   tank is on. Jumps keep their cost.
-- Oxygen Rush (442; Last Gasp until 2026-11-22): the tank's tick spends the air (0x33E661,
-  `technical.tank_spent`, a living holder's only). The tick runs only while the tank is on
-  (set_active 0x33E400 puts it in the world's tick list and takes it out; it is called by the
-  player's switch, action 0x33E3BD, and by the tick's off, 0x33E66F, at a run-out or a dead
-  holder; deserialize lists a loaded tank itself): it spends min(the air left, the elapsed ms)
-  (EAX at the site; ECX the air left after it), so the air spent while on is the time of use.
+- Oxygen Rush (442; Last Gasp until 2026-11-22): the tank's tick spends the air (patch 501,
+  `vostok::oxygen_tank`, which asks `technical::tank_spent` for a living holder). The tick runs only while the tank is on
+  (`Tank::turn_on` puts it in the world's tick list and `turn_off` takes it out: at its key, at a
+  run-out and when its holder is dead; a load lists a loaded tank itself): it spends min(the air left, the elapsed ms),
+  so the air spent while on is the time of use.
 - Its use without a break: `technical_skills::TankUse`, the ms of air spent since the tank was
-  switched on, filled or last started a boost (0..20 000), one machine over `TankEvent` (`On` at
-  set_active's store of AL, `technical.tank_switch` 0x33E403; `Refill` at both refills and the
+  switched on, filled or last started a boost (0..20 000), one machine over `TankEvent` (`On` when
+  it is turned on; `Refill` at both refills and the
   ctor; `Spent` at the tick). A tick that reaches 20 000 is a start (the ms past it kept, so the
   marks are 20 s of air apart wherever the ticks fall), and so is a tick that spends the last air
   (`RushCause::Use`, `RanOut`, `UseAtRunOut`: one start). Switched off, the tick does not run and
@@ -228,15 +227,15 @@ even with no oxygen left. See [the tank comparison](equipment-buffs.md#oxygen-ta
 - At a start the stamina is set to its maximum (as Larkspur II does) and the boost starts, or a
   running one's end moves to 20 s from now: `OxygenRush::On { until }` on the stamina clock (+70h,
   saved). At a use mark the previous boost ends on the same tick the new one starts (20 s apart);
-  the end is checked at `battery.carrier_tick`, so whichever of the two runs first in that tick,
+  the end is checked at `player_tick::on_tick`, so whichever of the two runs first in that tick,
   the boost is on at the tick's end. Full tanks kept on from full (20, 30, 50, 80, 120, 140 s)
   start it 1, 2, 3, 4, 6, 7 times and are boosted from the 20th second to 20 s after they run out.
   The boost lives in the tank's tail padding (+294h, no native access: the object is 298h bytes,
-  its last native field +290h), saved after m_amount_ms (`technical.tank_save`, read back by
-  `technical.tank_load`, checked against the stream's end), cleared by the ctor
-  (`technical.tank_construct`) and by both refills. The speed: x1.1 at `medical.movement` (order
-  2, after Adrenalin); movement is cached, so the start and the end set the player's
-  refresh_selection (+33Eh); the end is checked each tick at `battery.carrier_tick` (order 6).
+  its last native field +290h), saved after m_amount_ms (`technical::tank_save`, read back by
+  `technical::tank_load`, checked against the stream's end), cleared by the ctor
+  (`technical.tank_construct`) and by both refills. The speed: x1.1 of the clips' rate, after
+  Adrenalin (`vostok/pace.rs`, patch 486); movement is cached, so the start and the end set the player's
+  refresh_selection (+33Eh); the end is checked each tick at `player_tick::on_tick`.
 - The HUD (the owner, 2026-11-23): while the local player's boost runs, the tank's quick-slot
   countdown is blue ("since both are for speed"; a light blue, 0x9CD8EE, in a glow of the hud's
   blue since 2026-11-26, Spring's 0x0066FF before): patch 77's
@@ -271,18 +270,17 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
   bullet of the trap's `defuse_by_hit` type, "ranged", calls the same `defuse_completed` 0x3050C0).
   The look follows the state byte (four models; a new state value would read past them).
 - Sapper: `use_execute` 0x304F30 floors the set's defuse_time (4 s since 2026-11-22, the owner: "make traps defussal 20% faster for everyone"; 5 s before) to ms each tick of a use; after
-  it (0x304F92, `technical.defuse_time`) the ms become ms x 20 / (20 + 3 x rank) for the disarmer
+  it (Rust since patch 525, `vostok/trap.rs`) the ms become ms x 20 / (20 + 3 x rank) for the disarmer
   (`Skills::disarm_ms`: 3478/3076/2758 ms of 4000), whole numbers. The hud's bar divides by the same.
-- Rearm: where a bullet springs a trap (0x305552, after the hit-type check; `technical.trap_shot`) a
+- Rearm: where a bullet springs a trap (after the hit-type check; Rust since patch 525, `shot`) a
   plain (not explosive) trap whose owner has the skill is disarmed as natively, then stays (state
   timer 0) and keeps its reopening time, the bullet's ms + 30 s (rank 2: 20 s), in its saved `m_action_time_in_ms`
   (+260h), which a plain trap never sets natively. Where the trap's tick reaches its action time
-  (0x304DCF, `technical.trap_reopen`) a plain trap never runs the native delayed action (only an
+  (`tick`) a plain trap never runs the native delayed action (only an
   explosive one sets an action time natively); a disarmed one is armed again
-  (`switch_to_state(1)` 0x305210 and `insert_collision` 0x304E20, as insert makes them). No new
+  (`rearm`: as one that is laid). No new
   bytes: deserialize handles 3 -> 1 natively, srp-validate only parses.
-- A gun-stock hit (patch 151, `trap.hit` at the function's entry) disarms a trap by going on at
-  0x305552, this site: a stock hit is a shot to Rearm, and the trap opens again after its time (my
+- A gun-stock hit (patch 151) disarms a trap as a bullet does: a stock hit is a shot to Rearm, and the trap opens again after its time (my
   pick: one rule for every way a hit disarms it).
 - Trophy Trap (2026-11-22, the owner: "it only gives slot, not pocket depth", "only if you don't
   have traps equipped", "without having some at the beginning"): a kit with no traps gets an empty
@@ -291,12 +289,10 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
   in the kit's first free pocket of those its layout opens (`Account::open_pockets`). The game
   fills a pocket at the kit's load (`inventory::setup_from_profile` 0x2FCB70: min(count, the item's
   stock)) and at a refill (`stack_item::resupply_from_profile_slot` 0x2FFCE0) only from that stock,
-  so the slot starts and stays empty. A finished defuse (after its defuse_completed, 0x305025,
-  `technical.trap_defused`; a trap that goes off at the defuse, the owner's modifier 46, goes
-  elsewhere) by a skilled player, of its own trap or an enemy's (never an ally's), puts one unit
+  so the slot starts and stays empty. A finished defuse (Rust since patch 525, `disarm`; a trap that goes off at the defuse, the
+  owner's modifier 46, is nobody's) by a skilled player, of its own trap or an enemy's (never an ally's), puts one unit
   into the disarmer's trap stack if it has room (a placed unit, or the empty slot), and the trap
-  leaves the map at once ("it also disappears immediately"): its state timer 0 and `remove`
-  0x304F00, as defuse_completed does for a set with no disarmed life. The object is free again
+  leaves the map at once ("it also disappears immediately"), as one of a set with no disarmed life. The object is free again
   (`try_to_place_trap` 0x305EA0 takes an unplaced object first). After the match the slot counts
   as traps left (`autobuy::used`: owned less left), so it never charges a trap; an unplaced
   trophy is never an item made. (Before: a hidden spare unit on the trap pocket, which the kit's
@@ -306,8 +302,7 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
   0.6, piercing 1: `booby_trap_core::hit_victim` 0x304A40), each routed to its leg's pool (`right_leg`,
   `left_leg`, health 0.5; at 0 its threshold gives -20% movement and the leg's affect: broken). A leg
   with more health than the hit leaves (Strong Bones, armour) stays whole in stock. Where
-  `body_part_parameters::hit_by_type` (0x329FF0) stores the new health (0x32A28B, `medical.wound`, order 2 after the medical
-  tree's; ESI the hit since 0x32A284) a leg's pool hit by an item that is a trap set (vtable
+  the hit (patch 491) stores a part's new health, `technical::bear_trap` says so: a leg's pool hit by an item that is a trap set (vtable
   0xA044D4 or 0xA14414) whose holder's kit has the skill is stored as 0. The native thresholds and
   affects follow from the stored health. Only the legs: the body's and the pain's shares are the
   stock ones.
@@ -360,16 +355,16 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
   carries the kind (+1Ch, 3 explosive), the item (+40h: the thrower's grenade stack, or a trap's
   set) and the attacker's place (+44h, the place the game credits the kill to). A grenade stack is
   told by its vtable (the game's 0xA0B56C or the core's 0xA14824).
-- Blast Drill: at `medical.hit` (order 2, after the hand kill and Brothers in Arms) a grenade
+- Blast Drill: in the hit (patch 491, after the hand kill and Brothers in Arms) a grenade
   blast whose attacker is the victim or a teammate does `Skills::friendly_blast` of its damage
   (0.75/0.5) to a victim with the skill. Enemies' grenades and traps are left as they are; the
   blast's stamina damage and stopping power too. On a teammate's grenade it multiplies with
   Brothers in Arms.
-- Scavenger: at `player.killed_event` (order 2, after the ragdoll's) the kill's source (the frame's
-  +50h) is the killer's own grenade stack for a grenade kill. For a killer that is the stack's
+- Scavenger: where a match is told of a death (`player_events.rs`, after the ragdoll) the kill's source
+  is the killer's own grenade stack for a grenade kill. For a killer that is the stack's
   holder, not the victim and not its teammate, with the skill, the stack gets one unit back
   (m_amount + 1, the weight dirty) when the next object to pull, grenades[count], is free: never
-  armed and out of the world, or the very grenade exploding at the kill's time (+44h). Otherwise
+  armed and out of the world, or the very grenade exploding at the kill's time. Otherwise
   (another of its grenades still live) no unit: raising the count onto a live object would re-arm
   it. Spent objects are reused (arm clears spent), so no new world object is made.
 
@@ -404,10 +399,10 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
 - The input is patch 85's (Use's press). While a grenade is offered, the press is sent as the
   command: marker bit 29 with all six quick bits (`technical_skills::throw_back`). Neither patch 85's
   pickups (patterns 3..25) nor patch 78's carry commands (one bit) use it. Use and the quick bits are
-  consumed; patch 78's filter (carry.filter) takes the marker and the quick bits out before the game
+  consumed; patch 78's filter (player_input::on_input) takes the marker and the quick bits out before the game
   reads them. The match server relays it only from a player one of whose kits has the skill
   (`throw_back::sane`); the client sends it only from a current kit with the skill (its twin).
-- Every game, at `technical.throw_back` (base_player::set_input 0x2D8747, past its early-outs,
+- Every game, at `player_input::on_input` (base_player::set_input 0x2D8747, past its early-outs,
   before the new input is copied), for a player whose current kit has the skill, the grenade is the
   nearest one, in the order places, inventory slots, stack objects (a tie keeps the first). It must
   be of a stack (vtable 0xA0B56C or 0xA14824) whose holder's team is not the player's; thrown
@@ -481,10 +476,10 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
     a thrower with the skill keeps {explode time, centre +1C0h}. Any other blast of the object
     clears it. The cloud lasts until the same object goes off again, as the stock particle does.
   - The cloud is saved after the thrown fields: `current_state` bit 3 (native deserialize ignores
-    it) and 16 bytes (`smoke.save_state` 0x303DF8, `save_cloud` 0x303E40, `load_cloud` 0x30406C);
+    it) and 16 bytes (Rust since patch 498: `vostok/grenades.rs`, `save` and `load`);
     srp-validate's `GrenadeCore::cloud()` parses it. Every kit's grenade objects are always in the
     objects section, so a kit switch at a respawn cannot drop a cloud.
-  - At each player's tick (`battery.carrier_tick`, order 6) a living player whose eyes (feet + 1.6 m)
+  - At each player's tick (`player_tick::on_tick`) a living player whose eyes (feet + 1.6 m)
     are within 8 m horizontally and -1.3..+5 m vertically of the centre takes `base_player::hit`
     0x2D9AE0: the face, kind 4, piercing 0, rate x the tick's ms inside [1.9 s, 26 s + Dense
     Smoke's extra], the thrower's place for credit, no initiator and no source item.
@@ -493,9 +488,9 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
     Unicorn check stubs base_player::hit).
 - Forest Protection (523) in the cloud ("also forest protection works inside of it"): its rule is
   the native one at 0x332810, a hit with an owner on a player whose damage-zone count (+2E4h) is
-  above 0 is x modifier 41. Where it reads the count (0x332833, `smoke.anomaly_zones`) a player in
-  no zone whose eyes are in a toxic cloud at the hit's time (hit +3Ch) leaves by the hook's exit
-  (0x33283C), where the factor applies as in a zone. Any toxic cloud counts, the player's own
+  above 0 is x modifier 41. Where the hit (patch 491) reads the count, a player in
+  no zone whose eyes are in a toxic cloud at the hit's time (hit +3Ch) counts as in one
+  (`technical_smoke::anomaly_zones`). Any toxic cloud counts, the player's own
   team's too (my pick: a zone protects whoever stands in it). Patch 111's glow asks the same
   (`effect::Player::in_toxic_smoke`, at the player's stamina clock), so the protected player shows
   it. The toxic dose itself has no owner's initiator (as a gas zone's), so it is not reduced.
@@ -549,11 +544,11 @@ the pockets, the rows' `lobby_info`; the movie's tooltips list them), a match ne
   its built-in rows, one in today's data; past either it panics, as an engine limit's assert);
   linked into its holder's current kit's lists as `booster::add_modifiers` links (0x33F9B2..0x33FA24:
   appended, the list's count, its sorted byte cleared after a larger value) at its +38h
-  (`technical.tank_refill`, a spawn, after `base_player::initialize` emptied the kit's lists) and
-  at its world load (`technical.tank_load`, after `base_player::deserialize` emptied them); freed
+  (`oxygen_tank::spawn`, after `base_player::initialize` emptied the kit's lists) and
+  at its world load (`oxygen_tank::load`, after `base_player::deserialize` emptied them); freed
   at its destructor (`technical.tank_unmade` 0x33E2C0), which, as the booster's, does not unlink
   them (the game empties a kit's lists before it links any again, and reads only the current kit's).
-  The crate's refill (+40h, `tank_refill_2`) links nothing.
+  The crate's refill (+40h, `oxygen_tank::restock`) links nothing.
 - So every reader counts them as a booster's: the carry limit 30 + S5 (`is_overburdened`, the
   weight's speed and spending nodes `update_weight_modifiers` 0x329B20), the sprint's and the
   jump's stamina cost (19). srp's own reckonings already counted every worn item

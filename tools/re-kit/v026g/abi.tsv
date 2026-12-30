@@ -189,6 +189,7 @@ va	name	source	ret_cleanup	result
 0x00070c10	vostok::physics::bt_animated_rigid_body::get_walker_behaviour	manual	8	AL 0 whatever the face: by its slope (xor eax,eax / ret 8); bt_dynamic_rigid_body's too
 0x00070c20	btCollisionObject::setWorldTransform	manual	0	none: the 64-byte btTransform at EAX copied to the object (ECX) +10h
 0x00070c80	btCollisionObject::setInterpolationWorldTransform	manual	0	none: the 64-byte btTransform at EAX copied to the object (ECX) +50h
+0x00070f20	vostok::physics::bt_animated_rigid_body::get_transform	manual	4	EAX: the out pointer, filled with the Bullet object's (+30h) world transform (its +10h) as a float4x4 (0x74620)
 0x00073da0	btCollisionWorld::ClosestConvexResultCallback::addSingleResult	manual	8	ST0: the hit fraction; writes +4 fraction, +30h normal (Bullet frame), +40h point, +50h object
 0x00074170	btTriangleShape::getAabb	manual	12	none; the box, two float4s, the margin in it
 0x00074210	btSphereShape::btSphereShape	manual	4	EAX this (40h bytes): vtable 0x9E2FCC, type 8, implicit dims +20h (radius, 0, 0), margin +30h = the radius, local scaling +10h (1, 1, 1)
@@ -198,6 +199,7 @@ va	name	source	ret_cleanup	result
 0x00075b00	vostok::physics::bullet_physics_world::add	manual	4	none; the bt_constraint overload (world vtable 0x9E2EBC +24h): btDiscreteDynamicsWorld vtable+30h addConstraint([c+4], false). No caller in 0.26g: no constraint class exists
 0x00075b20	vostok::physics::bullet_physics_world::remove	manual		the bt_constraint overload (vtable +30h): tail jump to btDiscreteDynamicsWorld vtable+34h removeConstraint([c+4])
 0x00075e20	vostok::physics::bullet_physics_world::ray_test	manual	32	EAX: the result it was given (entry ESP+4), written: 28h bytes, game frame: +0 the hit point, +0Ch the hit fraction of direction x length (0 on a miss), +10h the hit normal, +1Ch the object (the collision object's +0F8h; 0: no hit, +0..+0Bh and +10h..+1Bh then not written), +20h the triangle index (-1 none), +24h byte: a compound child's
+0x00357370	vostok::physics::bt_dynamic_rigid_body::apply_impulse	manual	8	none; pushes the body by the impulse at the hit's point, and wakes it
 0x00076920	vostok::physics::bullet_physics_world::object_query	manual	24	none; every hit (the callback 0x77320 never lowers the closest fraction) pushed by 0x78730 to the vector as a 28h record in ray_test's layout; a bare convex object's hit dereferences a null LocalShapeInfo (0x77403); inc [0x1F1D380]. Not for the ragdoll
 0x00077e50	vostok::physics::bullet_physics_world::notify_about_contact	manual	4	void
 0x00078450	vostok::physics::count_triangles [descriptive]	manual	0	none; adds to the count: a mesh's triangles, a compound's children's, and of a primitive its shape type's number
@@ -1260,7 +1262,7 @@ va	name	source	ret_cleanup	result
 0x002ca7b0		auto	8	
 0x002ca910		auto	12	
 0x002cea30	survarium::animation_analysis_result_cook::translate_query	manual	4	
-0x002d09c0		auto	0	
+0x002d09c0	survarium::game_world_core::new_game_state_history_item	manual	0	EAX the state, of the ring's pool (0x2D3F90), in no list yet
 0x002d0ab0	survarium::game_world_core::active_player_ptr	manual	0	EAX = EDI; [EDI] := [[core+18458h]+place*30h+4*[..+0Ch]] (reference added), 0 when the place is past the count or not in [core+18FD8h]
 0x002d0b30	survarium::game_world_core::event_horizon_history_item	manual	0	EAX: the history item a hash (0xDF) and an upload (0xF6, client patch 3.4) are of: with the server-mode byte [core+18FDDh] the newest ([core+2FC0h]), else the newest whose time +0xC0BB0 is at most [core+18FC4h] - [core+18FB4h] (now less the horizon), walking back by +0xC0BA8; 0 if none
 0x002d0b70		auto	16	
@@ -1295,7 +1297,7 @@ va	name	source	ret_cleanup	result
 0x002d9a60	survarium::base_player::hit	manual	40	
 0x002d9ae0	survarium::base_player::hit	manual	32	
 0x002d9b90	survarium::base_player::hit_impl	manual	8	the hit is dropped when get_invulnerability (0x2E5550) is >= 1 (0x2D9BBE..0x2D9BCB); a hit that took health calls the player's generate_hit_event (vtable +40h, 0x2D9ED1)
-0x002d9f40	survarium::base_player::generate_hit_event	manual		statistics handler slot +18h (add_received_damage 0x2F58E0, when abs(damage) >= 1e-6, 0x2DA0D6) and slot +4h (on_player_damaged 0x2F5450: the shooter's event 23 +1 for an enemy hit); neither writes last_hit_ms
+0x002d9f40	survarium::base_player::generate_hit_event	manual	28	statistics handler slot +18h (add_received_damage 0x2F58E0, when abs(damage) >= 1e-6, 0x2DA0D6) and slot +4h (on_player_damaged 0x2F5450: the shooter's event 23 +1 for an enemy hit); neither writes last_hit_ms
 0x002da4b0	survarium::base_player::computed_head_transform	manual	0	none; player+44Ch := bone "Item" of the animation player +750h (skeleton [+408h]) x player+40Ch (world 4x4, translation at +47Ch); the camera's eye
 0x002da4b0	survarium::base_player::update_head_matrix	manual	0	base_player+44Ch (16 dwords) = the animation player's "Item" bone matrix (+750h) x the player transform (+40Ch); the camera and the bullet (weapon_core::instant_fire) copy it; the only writer, called from assign_physics_transform, set_transform and 0x2DB8CC
 0x002da540	survarium::base_player::get_bone_transform	manual	8	EAX = the out matrix: the named bone's model-space 4x4 from the animation player +750h
@@ -1366,7 +1368,7 @@ va	name	source	ret_cleanup	result
 0x002e4010	survarium::weapon_core::reload_to_idle_pred	manual	0	AL 1 when the reload state ended, or the selector state is 4, or the user is not alive
 0x002e4280	survarium::weapon_core::time_calculator_id	manual	4	
 0x002e4300	survarium::weapon_core::time_calculator	manual	8	
-0x002e43a0	survarium::weapon_core::player_stance	manual	0	
+0x002e43a0	survarium::weapon_core::player_stance	manual	0	EAX: how its user stands (0..7: twice their posture's number, one more while the gun is aimed; 0 for a dead one): a bullet's m_initiator_stance
 0x002e4850	boost::random::normal_distribution<float>::operator()<boost::random::minstd_rand>	manual	0	XMM0: mean + sigma x Box-Muller sample; EDI = {mean +0, sigma +4, r1 +8, r2 +0Ch, rho +10h, cached +14h}, EAX = the generator; rho = sqrt(-2 ln(1 - r2)), cos/sin of 2 pi r1 by the cached flag
 0x002e49f0	boost::random::uniform_real_distribution<float>::operator()<boost::random::minstd_rand>	manual	0	XMM0: uniform in [a, b) (stack+4, stack+8), rejection on b; ESI = minstd_rand state (x 48271 mod 2^31 - 1)
 0x002e4d80	survarium::damage_model::damage_model	manual	0	
@@ -1416,8 +1418,8 @@ va	name	source	ret_cleanup	result
 0x002fe550	survarium::inventory::deserialize	manual	8	
 0x002ff600	survarium::portable_interactive_object_core::update_bones_matrices	manual	48	the user's matrices (entry ESP+8, count +0Ch) left in model space (bone-to-model, rows i j k c, v * M): compute_bones_local_matrices 0x39F7A0, the Weapon bone turned by pi (0x293AE0), IK, convert_to_object_matrices 0x39F7F0 (0x2FF906)
 0x002ffb80	survarium::inventory_item::inventory_item	manual	12	
-0x002ffdf0		auto	8	
-0x002fff10		auto	12	
+0x002ffdf0	survarium::inventory_item::serialize	manual	8	
+0x002fff10	survarium::inventory_item::deserialize	manual	12	
 0x00300710		auto	4	
 0x003009b0	survarium::victory_item_core::set_transform	manual	4	none; +204h and +244h := the matrix; if physical (+2C8h), the body follows
 0x00300a20	survarium::victory_item_core::get_transform	manual	4	EAX = the out matrix: carried, the user's +40Ch; in a container, its vt+44h; else translate(-[+284h]) x +204h
@@ -1457,11 +1459,13 @@ va	name	source	ret_cleanup	result
 0x00312250	survarium::artefact_lifebone_core::enable_active_effects	manual	4	
 0x00312470	survarium::artefact_lifebone_core::serialize	manual	8	
 0x003124b0	survarium::artefact_lifebone_core::deserialize	manual	12	
+0x00312520	survarium::artefact_lifebone_core::fill_ui_info	manual	4	artefact_base's, then out +2 = ceil(+494h / 1000), the active's seconds
 0x003127e0	survarium::artefact_onyx_core::tick_impl	manual	8	
 0x003128c0	survarium::artefact_onyx_core::enable_active_effects	manual	4	
 0x00312a50	survarium::artefact_onyx_core::active_effect_ended	manual	0	AL: 1 when the active is over (time left +F14h 0, or nothing left to absorb +F18h 0)
 0x00312a80	survarium::artefact_onyx_core::serialize	manual	8	
 0x00312af0	survarium::artefact_onyx_core::deserialize	manual	12	
+0x00312b80	survarium::artefact_onyx_core::fill_ui_info	manual	4	artefact_base's, then out +2 = ceil(+F14h / 1000), the active's seconds
 0x00312bf0	survarium::artefact_onyx_core::protect	manual	12	
 0x00313300	survarium::artefact_base::action	thiscall	8
 0x00313670	survarium::artefact_base::serialize	manual	8	
@@ -1472,7 +1476,7 @@ va	name	source	ret_cleanup	result
 0x003180c0	survarium::timelimit_rule_core::on_player_entered_match	manual		
 0x003180e0	survarium::timelimit_rule_core::on_player_left_match	manual		
 0x00318100	survarium::timelimit_rule_core::logic_tick	manual	8	
-0x00318360	survarium::timelimit_rule_core::rule_completed	manual	4	
+0x00318360	survarium::timelimit_rule_core::rule_completed	manual	4	AL 1 when the match is over by it
 0x003190c0	survarium::damage_zone_core::damage_zone_core	manual	0	
 0x003193f0	survarium::damage_zone_core::serialize	manual	8	
 0x00319470	survarium::damage_zone_core::deserialize	manual	12	
@@ -1506,7 +1510,7 @@ va	name	source	ret_cleanup	result
 0x0031cb10	survarium::victory_items_container_core::can_use	manual	4	AL: 0 when the rule's byte +0x160 is 0; own team's container: 1 when the user carries; the other's: 1 when he carries none, it holds one (+0x148 != +0x14C), his hand is not broken (byte +0x389 of [user+0x108] vtable+8) and [user+0x128] vtable+0x50 says no; no timer (0x31CB53 mov al,cl: the high bytes of EAX are not set)
 0x0031cbb0	survarium::victory_items_container_core::use_info	manual	4	EAX: the prompt's string id in can_use's order (st_cannot_pickup_item_broken_hand 0xA13A00 for the hand; empty 0x9DB708 where it cannot be used)
 0x0031cc40	survarium::victory_items_container_core::use_initialize	manual	8	
-0x0031ccf0	survarium::victory_items_container_core::update_use	manual	12	EAX = 1 to go on: can_use again and the same distance test
+0x0031ccf0	survarium::victory_items_container_core::update_use	manual	12	AL: 1 to go on: can_use again and the same distance test
 0x0031cdb0	survarium::victory_items_container_core::put_item	manual	4	
 0x0031cdf0	survarium::victory_items_container_core::take_item	manual	8	
 0x0031ce40	survarium::victory_items_container_core::serialize	manual	4	
@@ -1599,7 +1603,7 @@ va	name	source	ret_cleanup	result
 0x00337040	survarium::player_logic_stand_jump_state::initialize	manual	0	none; the jump's type (+190h) from base_player::get_move_direction 0x2D6510: forward and the front diagonals are a sprint jump when the body's last horizontal move (player+334h, m/s) is at least max_speed 0x2DC010 times long_jump_speed_factor [0xA710D4] and the sprint keys are held (0x2F1220) and base_player::can_sprint 0x2DBF40; else a short jump. Then the on-site clip's weight (0x337280) and which leg supports (+198h, from the selector's m_right_leg_is_supporting)
 0x003383e0	survarium::player_logic_dead_state::serialize	manual	8	
 0x00338430	survarium::player_logic_dead_state::deserialize	manual	12	
-0x003384e0	survarium::player_logic_dead_state::on_animation_end	manual	4	
+0x003384e0	survarium::player_logic_dead_state::on_animation_end	manual	4	EAX: the callback_return_type, 0 (0x33852F)
 0x00339cc0	survarium::weapon_core_throw_grenade_state::execute	manual	0	
 0x00339d70	survarium::weapon_core_throw_grenade_state::register_animations	manual	4	
 0x0033a300	survarium::weapon_core_throw_grenade_state::`scalar deleting destructor'	manual	4	
@@ -1608,7 +1612,7 @@ va	name	source	ret_cleanup	result
 0x0033a490	survarium::weapon_core_throw_grenade_state::finalize	manual	0	
 0x0033a4e0	survarium::weapon_core_throw_grenade_state::serialize	manual	8	
 0x0033a570	survarium::weapon_core_throw_grenade_state::deserialize	manual	12	
-0x0033a650	survarium::weapon_core_throw_grenade_state::is_ready_for_transition	manual	0	
+0x0033a650	survarium::weapon_core_throw_grenade_state::is_ready_for_transition	manual	0	AL: 1 when nothing of it is in the hand: no grenade taken, or the one it took is thrown (0x33A66D)
 0x0033a6a0	survarium::weapon_core_throw_grenade_state::weapon_and_hands_expression	manual	20	
 0x0033a7e0	survarium::weapon_core_throw_grenade_state::attach_grenade	manual	0	
 0x0033acf0	survarium::artefact_spring_core::config::config	manual	4	EAX: the config (ESI)
@@ -1647,7 +1651,7 @@ va	name	source	ret_cleanup	result
 0x00341030	survarium::short_jump_start_state::selected_animations	manual	20	
 0x00341610	survarium::short_jump_start_state::initialize	manual	0	
 0x00341730	survarium::short_jump_start_state::finalize	manual	0	
-0x00341780	survarium::short_jump_start_state::on_animation_end	manual	4	
+0x00341780	survarium::short_jump_start_state::on_animation_end	manual	4	EAX: the callback_return_type, 0
 0x003417a0	survarium::short_jump_start_state::serialize	manual	8	
 0x003417e0	survarium::short_jump_start_state::deserialize	manual	12	
 0x00342a50	survarium::jump_logic_state_prepare::on_interval_end	manual	4	sets this+2Ch (m_prepare_interval_ended) and params+24h = 1, so call_callbacks 0x3A0FE0 returns true and tick_animations 0x2D8EE0 reselects at the event's time
@@ -1665,7 +1669,7 @@ va	name	source	ret_cleanup	result
 0x00344700		auto	12	
 0x00344730	survarium::victory_item_core_animation_end_aware_state::initialize	manual	0	
 0x003447f0	survarium::victory_item_core_animation_end_aware_state::finalize	manual	0	
-0x00344830	survarium::victory_item_core_animation_end_aware_state::on_animation_end	manual	4	
+0x00344830	survarium::victory_item_core_animation_end_aware_state::on_animation_end	manual	4	EAX 0 always, a callback_return_type_enum; the event's +24h 1 when its clip is the one waited for (+0CCh of +0C8h), else 0
 0x00344870	survarium::victory_item_core_animation_end_aware_state::deserialize	manual	12	
 0x00344950	survarium::victory_item_core_animation_end_aware_state::serialize	manual	8	
 0x00344c90	survarium::victory_item_core_base_state::is_user_dead	manual	0	AL = 1 when [[state+1Ch]+8] exists and its +33Ch is 0
@@ -2260,12 +2264,17 @@ va	name	source	ret_cleanup	result
 0x003b8d20	vostok::input::platform::keyboard::execute	manual	0	
 0x003b9af0	vostok::input::platform::keyboard::process	manual	4	
 0x00306d50		manual	0	EAX: the material pair record of the two material ids (a 128x128 table at +308h, each id first mapped by its material's +66h base id, the default id +1030Ch for an empty slot): +8 the decals, +18h the sound, +24h..+28h the particles (4-byte slots, the next one +64h), +74h the particles' parameter, +8Ch the decal's size
+0x00307230	survarium::material_pair::front_decal_size [descriptive]	manual	0	ST0: the size of a mark, 1 plus or minus a random share of +8Ch, times +78h; steps the global LCG 0xAA32F8
+0x003072a0	survarium::material_pair::back_decal_size [descriptive]	manual	0	ST0: the size of a mark, 1 plus or minus a random share of +8Ch, times +7Ch; steps the global LCG 0xAA32F8
+0x00307310	survarium::material_pair::reflection_decal_size [descriptive]	manual	0	ST0: the size of a mark, 1 plus or minus a random share of +8Ch, times +80h; steps the global LCG 0xAA32F8
+0x00307380	survarium::material_pair::collision_decal_size [descriptive]	manual	0	ST0: the size of a mark, 1 plus or minus a random share of +8Ch, times +88h; steps the global LCG 0xAA32F8
 0x00307870	survarium::collision_sensor::min_normalised_distance	manual	4	xmm0: the least damage_zone_shape::normalised_distance over the shapes (array +14h, count +18h), from 1.0
 0x00309dc0	survarium::grenade_set_core::want_throw	manual	8	
 0x00309f00	survarium::grenade_set_core::hand_transform	manual	4	EAX: the out pointer (the hand matrix written there)
 0x003223e0	survarium::bullet_manager::play_particle	manual	20	none; queues the particle at the point (a functor on the manager's +30h stack, run after the bullets' tick, threads too); nothing when the manager's +90h (the renderer) is 0
 0x003222f0	survarium::bullet_manager::play_sound	manual	12	none; queues the sound at the point as play_particle does
 0x00321fa0	survarium::bullet_manager::add_decal	manual	32	none; queues the hit decal (a functor on the manager's +30h stack, add_decal_impl 0x322100 after the bullets' tick: game_world's world-space decal of the next id of a ring, not tied to any model); nothing when the manager's +90h (the renderer) or the decal is 0
+0x003225d0	survarium::bullet_manager::update_tracer	manual	20	none; queues a bullet's trail for after the bullets' tick (a functor on the manager's +30h stack, update_tracer_impl 0x3226C0); nothing without the manager's engine (+90h)
 0x0032e460	survarium::player_shootmarks_storage::add_shootmark	manual	8	AL: 1 the first time the bullet's (id +4, segment +84h) is seen for the shooter's place (a list of 32 a place), else its count after one more: a bullet's effects play once however often its tick is simulated again
 0x00070e70	vostok::physics::bt_animated_rigid_body::bt_animated_rigid_body	manual	12	EAX: this; its material id (+38h, the vtable's +10h answers it) := 10, game material actor (game_materials/game.materials), and the collision object's +0F8h := this: a player's hit model is actor to the bullets (pair 7 x 10: fx/material_hits/blod, decals/bullet_body_in)
 0x00070f40	vostok::physics::new_bt_element_joint	manual		
@@ -2521,7 +2530,7 @@ va	name	source	ret_cleanup	result
 0x002d7650	survarium::base_player::tick_active_object	manual	4	EAX the player, one stack argument; the held switch: when held +128h != pending +12Ch and held vtable+30h (is_ready_to_be_deactivated) is true, 0x2D76D0..0x2D772F: old +1Ch(1), forget_active_object 0x3919E0, held = pending, new +10h(player), +14h, +18h(1), +2Ch; called only at 0x2D96A1
 0x002d8210	survarium::base_player::set_new_active_item	manual	4	ECX the player+108h (inventory holder), [esp+4] the active object: writes pending +12Ch only (inventory::action 0x2FCAA0 calls it through holder vtable+4)
 0x002d7570	survarium::base_player::set_bullet_manager	manual		sets weapon active+5A0h (the bullet manager, pvp_match_core+138h) for the slot 7 and 10 weapons of a roster player, from the pvp_match_core constructor (0x2D5714 -> 0x3218A0); a weapon the constructor 0x2DF3FC leaves at 0 crashes its first shot (instant_fire passes it to emit_bullet 0x322830); descriptive label
-0x002954d0	survarium::resupply_zone::finish_use	manual		the client override (referenced from 0xA02A34, slot +48h inferred): resupply_from_profile at 0x2954F8, then a sound and the hud message; descriptive label
+0x002954d0	survarium::resupply_zone::finish_use	manual	4	the client override (referenced from 0xA02A34, slot +48h inferred): resupply_from_profile at 0x2954F8, then a sound and the hud message; descriptive label
 0x0027d280	boost::function<void (vostok::resources::queries_result &)>::assign_member	manual	16	EAX: EDI, filled: +0 0xA09374 | 1 (manager 0x27E890, invoker 0x202300), +8 the four stack words (store 0x2FFB20); late join's query_players binds query_completed so
 0x00202300	boost::detail::function::void_member_invoker<vostok::resources::queries_result &>::invoke	manual	0	cdecl (entry ESP+4 the functor {member, adjustment, object}, ESP+8 the queries_result): calls the member with ECX = object + adjustment and the result pushed; the member is thiscall, ret 4
 0x000e5ab0	vostok::resources::dispatch_callbacks	manual	0	no arguments: nothing until the resources manager is up ([1F1D688h]); with -debug_single_thread ([0A8161Ch] not 1) the resources tick first; then resources_manager::dispatch_callbacks 0x102370 for the calling thread: its translations, creations and finished queries' callbacks (0.10b resources_impl.cpp); query_resources_and_wait 0xE5C20 loops on it (0xE5D01), so does process_static_match_info (0x27BEE7)
@@ -2663,6 +2672,7 @@ va	name	source	ret_cleanup	result
 0x00042050		manual	4	ECX: the new CRC, also written to [EAX] (the count, 0, when there are no bytes); EDX past the bytes; EAX kept
 0x003b9c00	vostok::input::platform::keyboard::get_dik_name	manual	12	AL: 0 when DirectInput has no name (GetProperty failed or an empty name) or wcstombs_s 0x420C5F answered EINVAL, else 1
 0x002e1c80	survarium::weapon::min_damage	manual	0	XMM0 low32: a round's least damage, weapon +51Ch bullet_damage x +534h min_damage_amount x ammo +20h k_min_damage_amount x +08h k_damage; for the weapon's own melee data (EAX = weapon+53Ch) apply_modifier 0x2D5AE0 index 3Bh of ammo +20h x +08h instead (try_pierce 0x32DA5A: through a player the bullet keeps this, its pierce factor this / its damage)
+0x00246390	survarium::victory_item_core::game_object_item (adjustor)	manual	0	EAX: ECX-58h, the victory item whose vostok::collision::game_object (+58h) ECX is
 0x002e1cf0	survarium::weapon::damage	manual	0	XMM0 low32: weapon +51Ch bullet_damage x ammo +08h k_damage; for the weapon's own melee data (EAX = weapon+53Ch) apply_modifier 0x2D5AE0 index 3Bh of ammo +08h instead (bullet::bullet 0x32BB38: the bullet's damage +70h)
 0x00323a10	survarium::game_material::load_from_config	manual	8	none; fills a material from its game_materials/game.materials entry (fields in abi_inputs)
 0x0032d960	survarium::bullet::try_pierce	manual	16	AL: 1 pierced, its damage +70h, piercing +74h and speed times k = 1 - (1 - t)^2, t = clamp((P - A) / A, 0, 1) (1 when A = 0), P the bullet +74h, A the material's armor ([bullet+4Ch]+4Ch); its direction turned by up to ammo +34h x material +5Ch radians at random; 0 when k <= 0 (check_collision 0x32D88A then tries try_reflect 0x32DE40). No thickness or angle term. Through a player (receiver vtable +8 non-zero) k = min_damage 0x2E1C80 / damage
@@ -2707,12 +2717,13 @@ va	name	source	ret_cleanup	result
 0x00357a90	vostok::physics::bt_ghost_object::get_collision_group	manual	0	AX: the collision group (+18h's +0C8h's +4); the high half of EAX is not set
 0x002f8bb0	survarium::collision_geometry::cast_to_collision_geometry	manual	0	EAX: ECX - 4, the collision_geometry whose collision::game_object ECX is
 0x00300040		manual	0	EAX: 0 (xor eax,eax / ret: one body for many virtuals that return nothing, e.g. cast_to_collision_geometry and cast_to_usable of the classes that are no such thing)
+0x00300af0	survarium::victory_item_core::hit	manual	40	none: a ret, a battery takes no hits
 0x00246380		manual	0	EAX: ECX (mov eax,ecx / ret: one body for many virtuals that return this, e.g. a usable object's cast_to_usable)
 0x002dc390	survarium::collision_geometry::query_objects_by_type<survarium::usable_object>	manual	12	
 0x00300710	survarium::victory_item_core::can_use	manual	4	AL: 1 when the user carries nothing ([user+0x10C]+0x178 is 0), his hand is not broken (byte +0x389 of [user+0x108] vtable+8, the damage model's broken hands) and [user+0x128] vtable+0x50 says no; else 0
 0x00300770	survarium::victory_item_core::use_info	manual	4	EAX: the prompt's string in can_use's order: st_cannot_pickup_item 0xA139E8 (carrying), st_cannot_pickup_item_broken_hand 0xA13A00, empty 0x9DB708, st_pickup_item 0xA13A24
 0x003007e0	survarium::victory_item_core::use_initialize	manual	8	
-0x00300830	survarium::victory_item_core::update_use	manual	12	EAX = 1 to go on, 0 to end: no hand broken and the start's eye offset carried with the feet within the use distance of the point
+0x00300830	survarium::victory_item_core::update_use	manual	12	AL: 1 to go on, 0 to end (0 as `xor al,al`, 0x300853): no hand broken and the start's eye offset carried with the feet within the use distance of the point
 0x00305070	survarium::booby_trap_core::can_use	manual	4	AL: the trap can be used by the user
 0x00246ed0	[thunk]:survarium::victory_item_core::get_transform`adjustor{20}'	manual	4	EAX = the out matrix (sub ecx,14h / jmp 0x300A20: its ret 4)
 0x002d84c0	survarium::base_player::detect_usable_object	manual	8	EAX: the usable object Use would take (the first in the ray whose can_use says yes), else the first usable object met (for the prompt), else 0
@@ -2940,7 +2951,7 @@ va	name	source	ret_cleanup	result
 0x002fa400	survarium::victory_item_core_cook::on_animations_loaded [descriptive]	manual	4	the cook's queries callback: three 6-clip arrays (take, carry, put; each 4 player clips then 2 battery clips, query order) at ESP+58h, +40h, +28h, then initialize_logic (call 0x2FA7E4, ESI the battery kept)
 0x00338940	survarium::victory_item_core_take_state::victory_item_core_take_state	manual	12	EAX: the state (ESI); vtable 0xA1BF84, kind +20h 1, +24h -3, +28h 0, the clip index to wait +0CCh 0FFh, +0E8h the scale (first player clip's frames / 30 / time, 0x30D750)
 0x00301920	survarium::victory_item_core::initialize_logic	manual	20	
-0x00322830	survarium::bullet_manager::emit_bullet	manual	32	EAX: the bullet
+0x00322830	survarium::bullet_manager::emit_bullet	manual	32	none; EAX is what push_back 0x322A30 leaves there, the bullet's place in the list
 0x00372420	survarium::weapon_core_throw_grenade_base_substate::is_ready_for_transition	manual	0	AL: 1 (mov al,1 / ret; folded: also take -> carry's and hit -> carry's predicate)
 0x00397c20	survarium::victory_item_core_take_state::is_ready_to_be_deactivated [descriptive]	manual	0	AL: 0 (xor al,al / ret, folded): the take state's vtable +20h (0xA1BFA4); victory_item_core::is_ready_to_be_deactivated 0x301270 asks the current state
 0x0039ede0	vostok::animation::mixing::n_ary_tree::dump_animation_states	manual	8	EAX tree; [esp+4] dumper (vtable +4 begin(tree+2Ch), +0Ch dump_state(an animation_state_info record of 0x260 bytes at its own ESP+88h, refilled for each state of tree+10h, stride 0B0h), +8 end)
@@ -3940,6 +3951,7 @@ va	name	source	ret_cleanup	result
 0x000a2be0	LocalInfoAdder::addSingleResult	manual	8	ST0 the answer of the callback at +0Ch, which it asks with its own shape info {-1, the child's index +10h, 1} where there is none; then its +4 is that callback's
 0x00073520	btCollisionWorld::RayResultCallback::needsCollision	manual	4	AL: 1 to ask the proxy's object: its group (u16 +4) has a bit of the callback's mask (+0Eh) and its mask (+6) one of the callback's group (+0Ch)
 0x00073d70	btCollisionWorld::ConvexResultCallback::needsCollision	manual	4	AL: 1 to ask the proxy's object: its group (u16 +4) has a bit of the callback's mask (+0Ah) and its mask (+6) one of the callback's group (+8)
+0x00075af0	a folded `ret 4`	manual	4	none: one body for virtuals that do nothing (artefact_container_core's +48h)
 0x0009c740	btClosestNotMeConvexResultCallback::needsCollision	manual	4	AL: 0 for the own object (+60h), else as the base class's 0x73D70, then what the dispatcher (+6Ch, its vtable +18h) says of the pair
 0x000a2bd0	LocalInfoAdder::needsCollision	manual	4	AL the user callback's needsCollision, a tail jump
 0x000a33a0	btCollisionWorld::rayTest	manual	12	none; every object of the broadphase whose box the ray goes through is handed to rayTestSingle 0xA02D0 while the callback's closest fraction is not 0 and its needsCollision (vtable +4) says so
@@ -3961,6 +3973,201 @@ va	name	source	ret_cleanup	result
 0x0008a300	btCompoundShape::`scalar deleting destructor'	manual	4	EAX: the compound; frees its tree +40h and its array of children +18h
 0x0008b2a0	btRigidBody::`scalar deleting destructor'	manual	4	EAX: the body; frees its array of constraints +204h
 0x000a6760	btPairCachingGhostObject::`scalar deleting destructor'	manual	4	EAX: the ghost; frees its cache of pairs +130h and its list +11Ch
+0x00295250	survarium::artefact_container::on_searched	manual	4	none; the player whose view it is reads the hint of the artefact it holds ([+4Ch]+2A4h) for 3 s; the client container's vtable +48h
+0x00019770	boost::function0::operator() [descriptive]	manual	0	calls the functor (its table [+0] with its kind bit off, slot +4, with the functor at +8); an empty one throws bad_function_call
+0x002d5b80	survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]	manual	8	EAX: apply_modifier 0x2D5AE0 of a whole number, its answer cut to one (0x1E800)
+0x002d5cd0	survarium::player_params_modifiers_container::has_modifier [descriptive]	manual	0	EAX = 1 when apply_modifier 0x2D5AE0 makes more than 0 of a base value of 0
+0x002d5d00	vostok::intrusive_list::unlink	manual	0	takes a node out of its list: its neighbours joined, its links 0, the count one less; nothing when the list is empty
+0x002507d0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::initialize	manual	0	
+0x002508a0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::finalize	manual	0	
+0x00250b50	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::initialize	manual	0	
+0x00250f30	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::initialize	manual	0	
+0x00251030	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::finalize	manual	0	
+0x00251360	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::initialize	manual	0	
+0x00251430	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::finalize	manual	0	
+0x00251760	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::initialize	manual	0	
+0x00251830	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::finalize	manual	0	
+0x002529d0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::initialize	manual	0	
+0x00252f90	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::initialize	manual	0	
+0x00253090	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::finalize	manual	0	
+0x002533c0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::initialize	manual	0	
+0x002534b0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::finalize	manual	0	
+0x002542f0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::initialize	manual	0	
+0x002543d0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::finalize	manual	0	
+0x00339c90	survarium::weapon_core_shotgun_reload_state::initialize	manual	0	
+0x00339cd0	survarium::weapon_core_shotgun_reload_state::finalize	manual	0	
+0x002fc1f0	survarium::weapon_user_animations_selector::is_trying_to_sprint	manual	0	AL 1 when the player holds forward and sprint alone and can sprint (0x2DBF40)
+0x002fc2a0	survarium::weapon_user_animations_selector::is_going_to_aim	manual	0	AL 1 when the player holds the aim key, stands or crouches without a sprint or a jump, and has an arm that is not broken
+0x002fb980	survarium::weapon_user_animations_selector::tick	manual	0	
+0x00256c10	survarium::weapon_core_base_state_ptr::assign	manual	0	EAX: unread; the incoming state is counted at +0E8h, the one before it let go
+0x0024b960	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::weapon_core_base_state,vostok::resources::unmanaged_intrusive_base> >::push_back	manual	4	
+0x002508e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::serialize	manual	8	
+0x00251070	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::deserialize	manual	12	
+0x00250c30	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::deserialize	manual	12	
+0x00251ce0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::serialize	manual	8	
+0x00251470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::deserialize	manual	12	
+0x002518a0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::serialize	manual	8	
+0x002518e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::deserialize	manual	12	
+0x002523c0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_finish_substate>::serialize	manual	8	
+0x002530d0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>::deserialize	manual	12	
+0x00252ac0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::serialize	manual	8	
+0x00253520	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::serialize	manual	8	
+0x00254410	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::serialize	manual	8	
+0x00254470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::deserialize	manual	12	
+0x00339cf0	survarium::weapon_core_shotgun_reload_state::serialize	manual	8	
+0x00339d30	survarium::weapon_core_shotgun_reload_state::deserialize	manual	12	
+0x00075af0	an empty member function of one argument (a folded `ret 4`)	manual	4	nothing
+0x002439d0	survarium::weapon::instant_aim_end	manual	0	
+0x00243dd0	survarium::weapon::on_show	manual	4	
+0x002feec0	survarium::weapon_controller_core::activate	manual	4	
+0x002fef00	survarium::portable_interactive_object_core::subscribe_on_client_animation_events	manual	4	
+0x002957a0	survarium::portable_interactive_object::activate	manual	4	
+0x00295800	survarium::portable_interactive_object::subscribe_on_client_animation_events	manual	4	
+0x00295b30	survarium::portable_interactive_object::serialize	manual	8	
+0x00295b80	survarium::portable_interactive_object::deserialize	manual	12	
+0x00298870	survarium::portable_interactive_object_with_finger_correction::serialize	manual	8	
+0x002988a0	survarium::portable_interactive_object_with_finger_correction::deserialize	manual	12	
+0x002fc000	survarium::weapon_user_animations_selector::on_interval_ended	manual	4	EAX: the callback_return_type, 0
+0x00296b30	survarium::player_logic_preview_state::initialize	manual	0	
+0x00296bc0	survarium::player_logic_preview_state::finalize [descriptive]	manual	0	
+0x002defa0	survarium::user_animations::sprint_clip_pair	manual	4	EAX: the pair at ECX, made by animations_pair 0x296F60
+0x002d78b0	survarium::base_player::dump_animation_states [descriptive]	manual	4	
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	manual	12	
+0x0004d370	boost::function2::operator() [descriptive]	manual	8	calls the functor with its two arguments (its table [+0] with its kind bit off, slot +4, with the functor at +8); an empty one throws bad_function_call
+0x002e55b0	boost::function4::operator() [descriptive]	manual	16	as 0x4D370, with four arguments
+0x002de6b0	survarium::loose_ptr<survarium::game_effect>::operator= [descriptive]	manual	4	EAX: the reference; it lets go of what it was to, and is to the effect
+0x002e5c90	survarium::game_effect_ptr_wrapper::serialize	manual	0	writes is_exists, and for one that is: its emitter (0x2E5BB0) and m_single_effect_index
+0x00332760	survarium::damage_model::add_pool_listeners	manual	0	its subscriber nodes at +10h and +F0h made (0x3328F0 and 0x332CB0 bound) and put last among the protectors of infection and pain
+0x002e5340	survarium::damage_model::clear_protectors [descriptive]	manual	0	every part's list of protectors is empty: +BCh, +C4h, +C8h
+0x002e5620	boost::function4::operator() [descriptive]	manual	16	calls the functor with its four arguments; an empty one throws bad_function_call
+0x003fe260	boost::function2::operator() [descriptive]	manual	8	AL the functor's answer; an empty one throws bad_function_call
+0x00329d50	survarium::loose_ptr<survarium::game_effect>::operator= [descriptive]	manual	4	
+0x002dc0f0	std::vector<survarium::recent_hit>::push_back [descriptive]	manual	0	
+0x0033f440	survarium::armor::on_hit [descriptive]	manual	16	no result; for a part it covers takes degrade_per_use (+230h) x the damage off its condition (+260h), down to 0 (observed)
+0x000336f0	vostok::threading::mpmc_free_stack::push [descriptive]	manual	0	none; the entry on top, its +0 the old top (cmpxchg8b with the count at +4), and one more in +0Ch
+0x00323200	vostok::memory::single_size_buffer_allocator<140,vostok::threading::simple_lock>::allocate_impl	manual	0	EAX: room for one, 0 without any; +30h counts it. A full pool calls its out-of-memory function first (0x323211)
+0x00321af0	survarium::bullet_manager::free_bullet	manual	4	none
+0x003228e0	survarium::bullet_manager::destroy_bullet	manual	4	none; its first bullet is over
+0x003226f0	survarium::bullet_manager::tick_bullets	manual	12	none
+0x00322730	survarium::bullet_manager::construct_bullets_memory_allocator	manual	4	none; one block: 192 bullets, their list, and 6 queue entries for each
+0x003219a0	survarium::bullet_manager::bullet_manager	manual	16	EAX: the manager
+0x003220c0	survarium::bullet_manager::clear [descriptive]	manual	0	none; no bullets, and none of its 64 decals (its engine, slot +14h)
+0x0025b6b0	survarium::game_world::add_tracer	manual	4	none; the bullet's +8Ah gets the tracer's number
+0x0025b790	survarium::game_world::remove_tracer	manual	4	none
+0x00075af0	vostok::empty_function (ret 4) [descriptive]	manual	4	none: a ret, which many tables share
+0x002e5950	survarium::base_player::notify_drug_activity [descriptive]	manual	0	void: each listener that is not empty is called with the event
+0x0033d360	survarium::medkit::register_in_game_world	manual	4	
+0x003118c0	survarium::artefact_spring_core::enable_passive_effects	manual	0	none
+0x00311960	survarium::artefact_spring_core::disable_passive_effects	manual	0	none
+0x00311970	survarium::artefact_spring_core::disable_active_effects	manual	0	none
+0x00312170	survarium::artefact_lifebone_core::tick_impl	manual	8	none
+0x003121a0	survarium::artefact_lifebone_core::enable_passive_effects	manual	0	none
+0x00312370	survarium::artefact_lifebone_core::disable_passive_effects	manual	0	none
+0x00312460	survarium::artefact_lifebone_core::active_effect_ended	manual	0	AL: whether its active is over
+0x00312810	survarium::artefact_onyx_core::enable_passive_effects	manual	0	none
+0x00312950	survarium::artefact_onyx_core::disable_passive_effects	manual	0	none
+0x00312a30	survarium::artefact_onyx_core::disable_active_effects	manual	0	none
+0x002e5c90	survarium::game_effect_ptr_wrapper::serialize	manual	0	none
+0x002de6b0	survarium::game_effect_ptr_wrapper::assign	manual	4	EAX: the wrapper's cell
+0x0004d370	boost::function2::operator() [descriptive]	manual	8	calls the functor of (place, points) (its table [+0] with its kind bit off, slot +4, with the functor at +8); an empty one throws bad_function_call
+0x002ded60	survarium::base_game_statistics_handler::on_kit_changed [descriptive]	manual	16	none; ret 10h alone
+0x002678e0	survarium::client_player_respawn_rule::on_kit_changed	manual	4	none
+0x001f2540	survarium::player::initialize	manual	16	none
+0x00075af0	survarium::player_respawn_rule_core::on_kit_changed [descriptive]	manual	4	none; ret 4 alone, shared by other classes' methods
+0x003143d0	stlp_std::vector<survarium::victory_item_spawner_core *>::operator= [descriptive]	manual	4	EAX the vector; grows by the vector's own allocator
+0x002f3100	stlp_std::vector<void *>::resize [descriptive]	manual	4	none
+0x003018e0	survarium::victory_item_core::register_animations [descriptive]	manual	4	none
+0x00314b90	survarium::match_time_vi_spawn_rule_core::deserialize	manual	8	none
+0x00314cd0	survarium::match_time_vi_spawn_rule_core::set_game_world_core	manual	4	none
+0x00303600	survarium::active_object::set_look_pitch	manual	4	none
+0x00300b00	survarium::active_object::set_user	manual	4	none
+0x00300b20	survarium::active_object::initialize	manual	0	none
+0x00246a30	survarium::active_object::activate	manual	4	none
+0x00300da0	survarium::active_object::activate	manual	4	none
+0x00246ad0	survarium::active_object::deactivate	manual	4	none
+0x00301270	survarium::active_object::is_ready_to_be_deactivated	manual	0	AL: whether it can be put away now
+0x002e30d0	survarium::active_object::is_crouching	manual	0	AL: whether who holds it crouches (their posture's +20h is 1)
+0x00301450	survarium::active_object::is_crouching	manual	0	AL: whether who holds it crouches (their posture's +20h is 1)
+0x00075aa0	vostok::physics::bullet_physics_world::move	manual	8	none
+0x002dd8a0	survarium::game_effect_player::tick	manual	8	none; its nodes to the time
+0x002d9690	survarium::base_player::select_animations	manual	4	none; ticks what is held (0x2D7650), then builds its clips' tree and sets it to the animation player
+0x002e3800	survarium::weapon_core::could_be_used	manual	4	AL: whether the player may have it in the hands
+0x002e2f00	survarium::weapon_core::can_be_deactivated	manual	0	AL: whether it can be put away: its state (+330h) lets it (+12Ch) and what its user does (+278h's +20h) does too (+2Bh)
+0x002e30a0	survarium::weapon_core::is_sprinting	manual	0	AL: whether its user sprints: the byte +2Ch of the posture they are in (+278h's +20h)
+0x0031c780	survarium::artefact_container_core::use_execute	manual	12	AL: whether the use goes on
+0x0039f360	vostok::animation::mixing::n_ary_tree::get_object_transform	manual	12	EAX: the matrix it wrote
+0x002fcaa0	survarium::inventory::action	manual	12	AL: whether the slot's thing was used or taken in hand (0 at 0x2FCB64 without one)
+0x00303b60	survarium::grenade_core::explode	manual	4	
+0x00303b20	survarium::grenade_core::active_tick	manual	8	
+0x002484a0	survarium::grenade<survarium::grenade_core>::reset_pin	manual	0	
+0x00248160	survarium::booby_trap::explode	manual	4	
+0x00356cc0	vostok::physics::bt_static_rigid_body::set_transform	manual	4	
+0x0026db20	survarium::base_game_statistics_handler::on_trap_hit	manual	16	
+0x003055b0	survarium::booby_trap_core::inventory_item_clear	manual	0	
+0x003063e0	survarium::booby_trap_set_core::get_visible_place_transform	manual	8	AL = one can stand there; EDI the place written, also when not
+0x003084f0	vostok::buffer_vector<vostok::physics::loose_ptr<vostok::physics::base_physics_object>>::insert	manual	12	none; makes room and puts one more at `end`, the pointee counted (0x308536)
+0x002f9b90	vostok::buffer_vector<survarium::collision_geometry_subscriber *>::insert	manual	20	none; makes room and puts `count` more at `end`
+0x0022f590	vostok::buffer_vector<survarium::player_actions_subscriber *>::insert	manual	16	none; makes room and puts EAX more at `end`
+0x0025eb60	survarium::artefact<survarium::artefact_spring_core>::set_game_world_core	manual	4	+248h the world, and its drawable in the scene, as the rattle's 0x25FB30
+0x0025f0b0	survarium::artefact<survarium::artefact_lifebone_core>::set_game_world_core	manual	4	+248h the world, and its drawable in the scene, as the rattle's 0x25FB30
+0x0025f5f0	survarium::artefact<survarium::artefact_onyx_core>::set_game_world_core	manual	4	+248h the world, and its drawable in the scene, as the rattle's 0x25FB30
+0x0031a520	survarium::damage_zone_core::effect_time_calculator::calculate	manual	16	EAX the answer's place: +0 which part of the effect, +4 how far into it, +8 0
+0x0031ac60	survarium::effect_zone_core::tick	manual	12	none
+0x00357480	vostok::physics::bt_dynamic_rigid_body::apply_central_impulse	manual	4	none: awake, its speed more by the impulse over its mass
+0x00357570	vostok::physics::bt_dynamic_rigid_body::apply_torque_impulse	manual	4	none: awake, its turning more by the impulse through its inertia
+0x003013e0	survarium::victory_item_core::bone_transform [descriptive]	manual	8	EAX the out matrix: a bone of its hands' clips, by its name
+0x00295f60	survarium::victory_items_container::put_item	manual	4	none: the battery at the list's end, and its model at a place of the container's for as many (0x246C50)
+0x00246ae0	survarium::victory_item::picked_up_by_player	manual	0	none: the core's 0x300CE0, then its model in the hands
+0x00246b80	survarium::victory_item::taken_from_container	manual	0	none: +1A8h 0 (0x246BA0, itself: it does not call the core's 0x300D30), then its model in the hands
+0x00300ce0	survarium::victory_item_core::picked_up_by_player	manual	0	none: nobody uses it any more, it is out of the world (vtable +A0h) and its user carries it
+0x00300d30	survarium::victory_item_core::taken_from_container	manual	0	none: +1A8h 0
+0x00300f20	survarium::victory_item_core::put_to_container	manual	4	none: a jump to its container's put_item (vtable +48h) with itself
+0x00300dc0	survarium::victory_item_core::start_dropped_physics	manual	0	none: its body out of the world and in again, with ten times the speed it left the hands with
+0x00309e10	survarium::grenade_set_core::on_holder_death	manual	0	whose it is dies (inventory::on_holder_death 0x2FCA8B)
+0x00247a90	survarium::booby_trap_set::action	manual	8	the key of its slot goes down or up (inventory::action 0x2FCB31)
+0x0033f370	survarium::armor::add_modifiers_slot	manual	0	its holder comes into the world (inventory::setup_from_profile 0x2FD1B9)
+0x0033f960	survarium::booster::add_modifiers_slot	manual	0	its holder comes into the world (inventory::setup_from_profile 0x2FD1B9)
+0x00306820	survarium::booby_trap_set_core::inventory_item_clear	manual	0	a round begins again (inventory::reset_items 0x2FE33B)
+0x00309e70	survarium::grenade_set_core::inventory_item_clear	manual	0	a round begins again (inventory::reset_items 0x2FE33B)
+0x0033e5a0	survarium::oxygen_tank::resupply_from_profile_slot	manual	8	an ammo crate fills it (inventory::resupply_from_profile 0x2FDEE0)
+0x002ffd50	survarium::inventory_item::resupply_state	manual	16	what a crate has for it (inventory::check_resupply 0x2FE1FB)
+0x0033e5b0	survarium::oxygen_tank::resupply_state	manual	16	what a crate has for it (inventory::check_resupply 0x2FE1FB)
+0x00246370	survarium::weapon::serialize, by its item's table (sub ecx,10h / jmp 0x244A00)	manual	8	it is saved (inventory::serialize 0x2FE533)
+0x002e4cd0	survarium::weapon_core::serialize, by its item's table (sub ecx,10h / jmp 0x2E3130)	manual	8	it is saved (inventory::serialize 0x2FE533)
+0x00246350	survarium::weapon::deserialize, by its item's table (sub ecx,10h / jmp 0x244A40)	manual	12	it is loaded (inventory::deserialize 0x2FE7D4)
+0x002e4cb0	survarium::weapon_core::deserialize, by its item's table (sub ecx,10h / jmp 0x2E3490)	manual	12	it is loaded (inventory::deserialize 0x2FE7D4)
+0x0033f380	survarium::armor::deserialize	manual	12	it is loaded (inventory::deserialize 0x2FE7D4)
+0x0033f970	survarium::booster::deserialize	manual	12	it is loaded (inventory::deserialize 0x2FE7D4)
+0x002479d0	survarium::booby_trap_set::register_in_game_world	manual	4	the world that it is in (inventory::register_in_game_world 0x2FC7FD)
+0x003067a0	survarium::booby_trap_set_core::register_in_game_world	manual	4	the world that it is in (inventory::register_in_game_world 0x2FC7FD)
+0x0033e3d0	survarium::oxygen_tank::register_in_game_world	manual	4	the world that it is in (inventory::register_in_game_world 0x2FC7FD)
+0x002fc5d0	survarium::inventory::set_holder	manual	0	none; +174h the player's +108h (0 for none), then each of the 23 slots' items by its +1Ch
+0x002fc7d0	survarium::inventory::register_in_game_world	manual	4	none; +108h the world, then each of the 23 slots' items by its +70h
+0x002fe300	survarium::inventory::reset_items	manual	0	none; each of the 23 slots' items by its +3Ch
+0x002ffcc0	survarium::inventory_item::get_item_props	manual	4	none; writes a u16 dictionary id and at +4 the u16 count
+0x0033e590	survarium::oxygen_tank::refill	manual	0	its holder comes into the world (inventory::setup_from_profile 0x2FD1B9)
+0x00297310	survarium::first_person_game_effects_presenter::clear	manual	0	none
+0x00297610	survarium::third_person_game_effects_presenter::clear	manual	0	none
+0x001f2990	survarium::player::set_respawn_disabled	manual	4	none
+0x002d9810	survarium::base_player::set_respawn_disabled	manual	4	none
+0x00070ee0	vostok::physics::bt_animated_rigid_body::set_transform	manual	4	none
+0x002dbed0	survarium::base_player::reset_kit	manual	0	none; jumps to inventory::reset_items 0x2FE300 with the inventory in EAX
+0x002da480	survarium::base_player::on_affect	manual	12	none
+0x002d7610	survarium::base_player::on_broken_limb_affect	manual	16	none
+0x002dbca0	survarium::base_player::on_pain_regenerated	manual	0	none
+0x0033ffb0	survarium::player_game_core_game_effects_presenter::clear	manual	0	none
+0x00297460	survarium::first_person_game_effects_presenter::serialize	manual	8	none
+0x002976b0	survarium::third_person_game_effects_presenter::serialize	manual	8	none
+0x0033ffc0	survarium::player_game_core_game_effects_presenter::serialize	manual	8	none
+0x002974c0	survarium::first_person_game_effects_presenter::deserialize	manual	12	none
+0x002976f0	survarium::third_person_game_effects_presenter::deserialize	manual	12	none
+0x0033ffd0	survarium::player_game_core_game_effects_presenter::deserialize	manual	12	none
+0x0039ed10	vostok::animation::mixing::n_ary_tree::~n_ary_tree	manual	4	none: each node destroyed; its memory is not freed
+0x002dddf0	survarium::game_effect_player::deserialize	manual	12	none
+0x00328ed0	survarium::game_effect_emitter::serialize	manual	8	none; a tail jump into the wrapped emitter's slot +3Ch
+0x00328ee0	survarium::game_effect_emitter::deserialize	manual	8	none; a tail jump into the wrapped emitter's slot +40h
+0x001f3960	survarium::player::serialize	manual	16	
+0x001f39a0	survarium::player::deserialize	manual	28	
 0x00299b00	survarium::empty_hands::compute_bones_matrices	manual	36	vtable A0BA6C slot 44h: the user's local bones (0x39F7A0 at 0x299B3A) for the reader given, joined for all of them (0x39F7F0 with AL 0FFh at 0x299B99); no IK, no gun
 0x0010e2a0	boost::function1<void,vostok::collision::object const &>::operator() [descriptive]	manual	4	EAX: callback-defined result, full word for animation listeners at 0x3A0FE0, AL object rank at 0x39C662 and 0x39C670, unused for void invokers
 0x002d7d00	survarium::base_player::resolve_time_driver	manual	8	the functor at entry ESP+4: {0, 0} for role 0, else the held object's vtable +8Ch (role - 1)

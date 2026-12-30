@@ -1,0 +1,23 @@
+# Patch 491: a hit on a player is Rust (player_hit.rs over crates/game-core). Part 2 of docs/PLAN-RUST-ENGINE.md.
+name = "player_hit"
+patch = 491
+
+[[hook]]
+site = "player_hit.bone"
+handler = "on_bone"
+replaces = true
+
+[[hook]]
+site = "player_hit.part"
+handler = "on_part"
+replaces = true
+
+[[hook]]
+site = "player_hit.infection"
+handler = "on_infection"
+replaces = true
+
+[[hook]]
+site = "player_hit.pain"
+handler = "on_pain"
+replaces = true

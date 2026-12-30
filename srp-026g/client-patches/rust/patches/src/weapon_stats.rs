@@ -29,8 +29,9 @@
 use srp_validate::world::weapon_block::{encode, MAX_BLOCK};
 use srp_validate::world::{death_block, Counted, Deaths, PlaceWeapons, Weapons};
 
-use crate::vostok::weapon_stats::{self as game, Fired, Held, Hit, Killed, Loading, Saving, Statistics, PLACES};
-use crate::vostok::{Context, Flow, Lock, NoExit};
+use crate::vostok::weapon_stats::{Fired, Held, Hit, Killed, Loading, Saving, Statistics, PLACES};
+use crate::vostok::world::Player;
+use crate::vostok::{Lock, Thread, player_events};
 
 /// Whether the live statistics' events are counted per weapon too.
 enum Counting {
@@ -74,12 +75,10 @@ impl Counting {
             }
             Event::Killed(Killed { of, death, kill }) => {
                 let Some((places, deaths)) = self.tables(of) else { return };
-                if let Some(death) = death {
-                    if let Some(place) = places.get_mut(death.place.index()) {
-                        place.count(death.weapon, |counts| counts.death());
-                    }
-                    deaths.count(death.place, death.dealt);
+                if let Some(place) = places.get_mut(death.place.index()) {
+                    place.count(death.weapon, |counts| counts.death());
                 }
+                deaths.count(death.place, death.dealt);
                 if let Some((kill, place)) = kill.and_then(|kill| Some((kill, places.get_mut(kill.place)?))) {
                     place.count(kill.weapon, |counts| counts.kill(kill.killing));
                 }
@@ -143,58 +142,52 @@ impl Blocks {
 
 static COUNTING: Lock<Counting> = Lock::new(Counting::Uncounted);
 
-fn apply(ctx: &Context<'_>, event: Option<Event<'_>>) -> Flow<NoExit> {
-    if let Some(event) = event {
-        COUNTING.with(ctx.thread(), |counting| counting.apply(event));
+fn tell(thread: &Thread, event: Event<'_>) {
+    COUNTING.with(thread, |counting| counting.apply(event));
+}
+
+/// A kill, before the statistics count it.
+pub fn killed(thread: &Thread, killed: Killed) {
+    tell(thread, Event::Killed(killed));
+}
+
+/// A hit on a player, before the statistics count it.
+pub fn on_hit(hit: &player_events::Hit<'_>) {
+    if let Some(counted) = Hit::of(hit) {
+        tell(hit.thread(), Event::Hit(counted));
     }
-    Flow::Continue
 }
 
-/// The handler's on_player_killed, before the statistics count the kill.
-pub fn on_killed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    apply(ctx, Killed::at(ctx).map(Event::Killed))
+/// A shot, before the statistics count it.
+pub fn on_fired(shot: &player_events::Shot<'_>) {
+    if let Some(fired) = Fired::of(shot) {
+        tell(shot.player.thread(), Event::Fired(fired));
+    }
 }
 
-/// generate_hit_event, before the handler's on_player_damaged.
-pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    apply(ctx, Hit::at(ctx).map(Event::Hit))
+/// A tick of whatever a live player holds.
+pub fn on_tick(player: &Player<'_>) {
+    if let Some(held) = Held::of(player) {
+        tell(player.thread(), Event::Held(held));
+    }
 }
 
-/// on_fire, before the handler's on_player_weapon_firing.
-pub fn on_fired(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    apply(ctx, Fired::at(ctx).map(Event::Fired))
-}
-
-/// base_player::tick: a tick of whatever a live player holds.
-pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    apply(ctx, Held::at(ctx).map(Event::Held))
-}
-
-/// The statistics' constructor.
-pub fn on_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    apply(ctx, game::made(ctx).map(Event::Zeroed))
-}
-
-/// The statistics' reset between matches.
-pub fn on_reset(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    apply(ctx, game::reset(ctx).map(Event::Zeroed))
+/// The statistics are empty: made, or reset between matches.
+pub fn zeroed(thread: &Thread, of: Statistics) {
+    tell(thread, Event::Zeroed(of));
 }
 
 /// The statistics serialized: the tables after their tail, while they are
 /// counted.
-pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(saving) = Saving::at(ctx) {
-        let mut out = Blocks::new();
-        let of = saving.of();
-        // The engine's append runs outside the lock.
-        let lens = COUNTING.with(ctx.thread(), |counting| Some(counting.blocks(of, &mut out)?.map(<[u8]>::len)));
-        if let Some([weapons, deaths]) = lens {
-            for block in [out.weapons.get(..weapons), out.deaths.get(..deaths)].into_iter().flatten() {
-                saving.write(block);
-            }
+pub fn save(thread: &Thread, saving: &Saving<'_>) {
+    let mut out = Blocks::new();
+    // The engine's append runs outside the lock.
+    let lens = COUNTING.with(thread, |counting| Some(counting.blocks(saving.statistics(), &mut out)?.map(<[u8]>::len)));
+    if let Some([weapons, deaths]) = lens {
+        for block in [out.weapons.get(..weapons), out.deaths.get(..deaths)].into_iter().flatten() {
+            saving.write(block);
         }
     }
-    Flow::Continue
 }
 
 /// The tables in what followed a world's tail; none for a world without the
@@ -205,8 +198,8 @@ fn loaded(rest: &[u8]) -> Option<(Weapons<'_>, Deaths<'_>)> {
 }
 
 /// The statistics deserialized: the tables that followed their tail.
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    apply(ctx, Loading::at(ctx).map(|loading| Event::Loaded(loading.of(), loaded(loading.rest()))))
+pub fn load(thread: &Thread, loading: &Loading<'_>) {
+    tell(thread, Event::Loaded(loading.statistics(), loaded(loading.rest())));
 }
 
 #[cfg(test)]
@@ -237,7 +230,7 @@ mod tests {
     fn killed(victim: u8, in_hands: u16, killer: Option<(usize, u16, bool, f32)>) -> Event<'static> {
         Event::Killed(Killed {
             of: MATCH,
-            death: Some(Death {
+            death: Death {
                 place: Place::new(victim).unwrap(),
                 weapon: DictId::new(in_hands),
                 dealt: srp_validate::world::Death {
@@ -245,7 +238,7 @@ mod tests {
                     headshot: killer.is_some_and(|(_, _, headshot, _)| headshot),
                     ..Default::default()
                 },
-            }),
+            },
             kill: killer.map(|(place, weapon, headshot, metres)| Kill {
                 place,
                 weapon: DictId::new(weapon),

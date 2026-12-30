@@ -51,6 +51,22 @@ pub(in crate::vostok) unsafe fn write_floats<const N: usize>(at: *mut f32, value
     unsafe { at.cast::<[f32; N]>().write_unaligned(value) }
 }
 
+/// Who plays at a place of a world; one whose place is not active any more is still there.
+///
+/// # Safety
+/// `core` is alive, on the hook's thread.
+pub(in crate::vostok) unsafe fn player_of(core: raw::CoreWorld, place: usize) -> Option<raw::Player> {
+    // SAFETY: the caller's; the place is one of the core's, and has a player or none for each of its kits.
+    unsafe {
+        let first = core.places()?;
+        if core.places_end()?.index_from(first)? <= place {
+            return None;
+        }
+        let entry = first.at(place);
+        entry.kits().at(usize::from(read(entry.kit()))).player()
+    }
+}
+
 /// The game world, at `game_world.after_move`.
 pub struct GameWorld<'t> {
     pub(in crate::vostok) this: raw::GameWorld,
@@ -517,6 +533,18 @@ impl<'t> Player<'t> {
     pub fn alive(&self) -> bool {
         // SAFETY: as inserted.
         unsafe { read(self.this.alive()) != 0 }
+    }
+
+    /// The keys they hold, as their last input has them.
+    pub fn keys(&self) -> game_core::posture::Keys {
+        // SAFETY: as inserted.
+        game_core::posture::Keys(unsafe { read(self.this.actions()) })
+    }
+
+    /// How far their ticks have come.
+    pub fn time(&self) -> super::types::GameTime {
+        // SAFETY: as inserted.
+        super::types::GameTime(unsafe { read(self.this.time()) })
     }
 
     /// The life's spawn time (m_inserted_time_in_ms): one death a life.

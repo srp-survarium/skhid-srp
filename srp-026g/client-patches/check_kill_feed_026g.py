@@ -7,25 +7,21 @@ the default build on made-up game objects.
 Requires Python `unicorn`. The exe's sections are loaded as they are, the
 arena with them; the patch's three sites run from the game's own code:
 
-- the event: base_player::generate_killed_event (0x2DA170) is run from
-  after its event's allocation (0x2DA3AD, eax = the node, zeroed as 0x2D43B0
-  zeroes it) to its queueing call (0x2DA3DA), with a made-up victim (esi: its
-  place +114h, its world +120h, its damage model +2E0h whose parts +108h are a
-  list of named pools, health +0A0h) and bullet (ebp: its segments +84h, its
-  reflections +88h), the cause icon in bl, its frame's melee flag
-  ([esp+14h]). The game's own part lookup (0x2E58B0) runs. The node must be
-  the original's but for +5, for a bullet, someone else the killer (the
+- the event: a player dies (base_player::generate_killed_event, 0x2DA170,
+  whole: a_match_026g.py) with what is left of their parts, by a bullet that
+  went through so many things and glanced off so many, by a blow, by a
+  grenade. The world's event must be the original's but for +8, whose life it
+  ended (patch 281), and +5: for a bullet, someone else the killer (the
   cause icon not 3) and no melee hit: 4 when the bullet has
   a reflection (0.69d0's ricochet_icon), else 1 when it has segments (its
   penetration_icon); 2 when the pain pool is empty and body and head are
-  not; edx (the world), eax, ebx, esi, edi, ebp and esp
-  as the original's; the victim, its pools and the bullet unchanged. Cases:
+  not. Cases:
   a bullet death, a pain death, both pools empty, the head empty, pain all
   but empty, a bullet through a wall, a ricochet, pierces and a reflection,
   through another player, through a wall with no killer, a headshot through
   a wall, a ricochet to pain, a ricochet with no killer, melee hits (their
   bullet straight, and with segments and a reflection), no
-  bullet, no damage model, the parts in another order;
+  bullet, the parts in another order;
 - the argument: the hud's event handler (0x23B5F0) from 0x23B6F0 to its call
   of on_player_killed (0x23B704), edi = that node: the original pushes the
   cause icon as the fifth argument, the build the cause icon and the flags
@@ -45,23 +41,19 @@ from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, \
     UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EIP
 
+import a_match_026g as a_match
 import patch_026g as base
 
-EVENT_FROM, EVENT_QUEUE = 0x2DA3AD, 0x2DA3DA          # generate_killed_event after the node's allocation
 HANDLER_FROM, HANDLER_CALL = 0x23B6F0, 0x23B704       # the hud's event handler, its kill case
 ROW_FROM, ROW_INVOKE = 0x23814F, 0x2381A5             # on_player_killed after extra_icon, its Invoke
 OBJECTS, STACK, TEXT, STUB = 0x20000000, 0x21000000, 0x22000000, 0x23000000
-VICTIM, MODEL, BULLET, NODE, WORLD = OBJECTS, OBJECTS + 0x1000, OBJECTS + 0x2000, OBJECTS + 0x3000, OBJECTS + 0x4000
-PARTS = OBJECTS + 0x5000                               # the pools' list nodes, 0x100 apart
+THREAD_SLOT = 0x870118
+NODE = OBJECTS
 HUD, HOLDER, UI, MOVIE, DESCRIPTION = (OBJECTS + 0x8000 + 0x100 * i for i in range(5))
 REGS = (UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI,
         UC_X86_REG_EBP)
-NAMES = ("infection", "body", "head", "pain", "left_leg")
 WALL, PAIN, RICOCHET = 1, 2, 4
-
-
-def bits(value):
-    return struct.unpack("<I", struct.pack("<f", value))[0]
+VICTIM, KILLER, WEAPON_ICON, SPAWNED = 7, 3, 17, 400
 
 
 class Run:
@@ -73,11 +65,14 @@ class Run:
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
         for at in (OBJECTS, STACK, TEXT, STUB):
             emu.mem_map(at, 0x10000, UC_PROT_ALL)
-        for i, name in enumerate(NAMES):
-            emu.mem_write(TEXT + 0x40 * i, name.encode() + b"\0")
         emu.mem_write(STUB, b"\xC3")
         emu.hook_add(UC_HOOK_CODE, self.set_member, begin=STUB, end=STUB)
+        emu.mem_write(STUB + 0x80, b"\xB8\x01\x00\x00\x00\xC3")              # GetCurrentThreadId: mov eax,1 / ret
+        self.word(THREAD_SLOT, STUB + 0x80)
         self.members = []
+        self.match = a_match.Match(emu, STACK + 0x8000)
+        self.match.plays(KILLER)
+        self.victim = self.match.plays(VICTIM, spawned=SPAWNED)
 
     def word(self, at, value):
         self.emu.mem_write(at, struct.pack("<I", value & 0xFFFFFFFF))
@@ -99,10 +94,6 @@ class Run:
         emu.reg_write(UC_X86_REG_ESP, sp + 4 + 16)
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
 
-    def objects(self):
-        """The victim, its damage model, the bullet, the world and the pools (not the node)."""
-        return self.read(OBJECTS, NODE - OBJECTS) + self.read(WORLD, OBJECTS + 0x8000 - WORLD)
-
     def run(self, start, until, sp, regs):
         for reg, value in regs.items():
             self.emu.reg_write(reg, value)
@@ -110,36 +101,15 @@ class Run:
         self.emu.emu_start(start, until, count=100000)
         return {reg: self.emu.reg_read(reg) for reg in REGS}, self.emu.reg_read(UC_X86_REG_ESP)
 
-    def event(self, health, segments, reflections, cause, bullet=True, model=True, order=NAMES, melee=0):
-        """generate_killed_event from 0x2DA3AD to 0x2DA3DA. health: {pool: value}."""
-        emu = self.emu
-        emu.mem_write(OBJECTS, bytes(0x8000))
-        emu.mem_write(VICTIM + 0x114, bytes([7]))
-        self.word(VICTIM + 0x120, WORLD)
-        self.word(VICTIM + 0x2E0, MODEL if model else 0)
-        previous = 0
-        for i, name in reversed(list(enumerate(order))):   # a list by name: [+0] next, [+80h] name, [+0A0h] health
-            node = PARTS + 0x100 * i
-            self.word(node, previous)
-            self.word(node + 0x80, TEXT + 0x40 * NAMES.index(name))
-            self.word(node + 0xA0, health.get(name, bits(1.0)))
-            previous = node
-        self.word(MODEL + 0x108 + 8, previous)
-        self.word(BULLET + 0x84, segments)
-        emu.mem_write(BULLET + 0x88, bytes([reflections]))
-        emu.mem_write(NODE, bytes(0x30))
-        sp = STACK + 0x8000
-        emu.mem_write(STACK, bytes(0x10000))
-        for at, value in ((0x44, 12345), (0x48, 3), (0x4C, 17)):   # the time, the killer, the weapon's icon
-            self.word(sp + at, value)
-        emu.mem_write(sp + 0x14, bytes([melee]))                   # the melee flag (0x2DA2D7)
-        regs = {UC_X86_REG_EAX: NODE, UC_X86_REG_ECX: 0x0C0C0C0C, UC_X86_REG_EDX: 0x0D0D0D0D,
-                UC_X86_REG_EBX: 0x0B0B0B00 | cause, UC_X86_REG_ESI: VICTIM, UC_X86_REG_EDI: 0x0E0E0E0E,
-                UC_X86_REG_EBP: BULLET if bullet else 0}
-        objects = self.objects()
-        out, esp = self.run(EVENT_FROM, EVENT_QUEUE, sp, regs)
-        return out, esp - sp, self.read(NODE, 0x30), objects == self.objects(), \
-            self.read(sp, 0x100)
+    def event(self, health, segments, reflections, cause, bullet=True, order=a_match.BODY_OF, melee=False, by=None):
+        """The world's event of a death that the kill feed's cause icon is of. health: {part: what is left}."""
+        match = self.match
+        match.has(self.victim, order, **health)
+        by = by if by is not None else a_match.NOBODY if cause == 3 else KILLER
+        item = match.item(icon=WEAPON_ICON)
+        shot = match.bullet(item, segments, reflections, blow=melee, icon=WEAPON_ICON) if bullet else 0
+        event = match.is_killed(self.victim, 12345, by, "brain" if cause == 1 else "chest", item, shot)
+        return self.read(event, 0x2C)
 
     def handler(self, node):
         """The event handler from 0x23B6F0 to its call of on_player_killed:
@@ -187,58 +157,51 @@ def main():
         failed += not ok
         print(f"  {'ok' if ok else 'FAIL'}  {text}")
 
-    full, empty = bits(1.0), 0
     cases = (
-        ("a bullet to the body: body empty, pain left", {"body": empty, "pain": bits(0.3)}, 0, 0, 0, {}, 0),
-        ("a pain death: pain empty, body and head left", {"pain": empty, "body": bits(0.6), "head": bits(0.4)},
-         0, 0, 0, {}, PAIN),
-        ("one hit empties pain and body together: damage, not pain (the owner)", {"pain": empty, "body": empty},
-         0, 0, 0, {}, 0),
+        ("a bullet to the body: body empty, pain left", {"body": 0, "pain": 0.3}, 0, 0, 0, {}, 0),
+        ("a pain death: pain empty, body and head left", {"pain": 0, "body": 0.6, "head": 0.4}, 0, 0, 0, {}, PAIN),
+        ("one hit empties pain and body together: damage, not pain (the owner)", {"pain": 0, "body": 0}, 0, 0, 0, {}, 0),
         ("one hit empties pain and head together, not a headshot bone: damage, not pain",
-         {"pain": empty, "head": empty, "body": bits(0.7)}, 0, 0, 0, {}, 0),
-        ("a headshot: head and pain empty", {"pain": empty, "head": empty}, 0, 0, 1, {}, 0),
-        ("a headshot that left the head: pain empty", {"pain": empty, "head": bits(0.1)}, 0, 0, 1, {}, PAIN),
-        ("pain all but empty", {"pain": bits(1e-7), "body": empty}, 0, 0, 0, {}, 0),
-        ("a toxic death: infection empty", {"infection": empty}, 0, 0, 3, {}, 0),
-        ("through a wall to the body", {"body": empty}, 1, 0, 0, {}, WALL),
-        ("a ricochet to the body", {"body": empty}, 1, 1, 0, {}, RICOCHET),
-        ("two pierces and a ricochet: the ricochet, no wall (0.69d0)", {"body": empty}, 3, 1, 0, {}, RICOCHET),
-        ("a ricochet, then a pierce: the ricochet, no wall", {"body": empty}, 2, 1, 0, {}, RICOCHET),
-        ("a ricochet to pain", {"pain": empty, "body": bits(0.5)}, 2, 2, 0, {}, RICOCHET | PAIN),
-        ("a ricochet, no killer or the victim himself", {"body": empty}, 1, 1, 3, {}, 0),
-        ("a melee hit (its bullet straight)", {"body": empty}, 0, 0, 0, {"melee": 1}, 0),
-        ("a melee hit whose bullet has segments: no wall (0.69d0)", {"body": empty}, 2, 0, 0, {"melee": 1}, 0),
-        ("a melee hit whose bullet has a reflection: no ricochet", {"body": empty}, 2, 1, 0, {"melee": 1}, 0),
-        ("a melee hit by pain: the pain icon alone", {"pain": empty, "body": bits(0.4)}, 1, 0, 0, {"melee": 1},
-         PAIN),
-        ("through another player to the body", {"body": empty}, 1, 0, 0, {}, WALL),
-        ("through a wall, no killer or the victim himself", {"body": empty}, 1, 0, 3, {}, 0),
-        ("through a wall, a headshot", {"head": empty}, 1, 0, 1, {}, WALL),
-        ("through a wall to pain", {"pain": empty, "body": bits(0.2)}, 2, 0, 0, {}, WALL | PAIN),
-        ("no bullet (a grenade), pain empty", {"pain": empty}, 5, 0, 0, {"bullet": False}, PAIN),
-        ("no damage model", {"pain": empty}, 1, 0, 0, {"model": False}, WALL),
-        ("pain first in the list", {"pain": empty}, 0, 0, 0, {"order": ("pain", "head", "body")}, PAIN),
-        ("no head pool", {"pain": empty}, 0, 0, 0, {"order": ("pain", "body")}, 0),
+         {"pain": 0, "head": 0, "body": 0.7}, 0, 0, 0, {}, 0),
+        ("a headshot: head and pain empty", {"pain": 0, "head": 0}, 0, 0, 1, {}, 0),
+        ("a headshot that left the head: pain empty", {"pain": 0, "head": 0.1}, 0, 0, 1, {}, PAIN),
+        ("pain all but empty", {"pain": 1e-7, "body": 0}, 0, 0, 0, {}, 0),
+        ("a toxic death: infection empty", {"infection": 0}, 0, 0, 3, {}, 0),
+        ("through a wall to the body", {"body": 0}, 1, 0, 0, {}, WALL),
+        ("a ricochet to the body", {"body": 0}, 1, 1, 0, {}, RICOCHET),
+        ("two pierces and a ricochet: the ricochet, no wall (0.69d0)", {"body": 0}, 3, 1, 0, {}, RICOCHET),
+        ("a ricochet, then a pierce: the ricochet, no wall", {"body": 0}, 2, 1, 0, {}, RICOCHET),
+        ("a ricochet to pain", {"pain": 0, "body": 0.5}, 2, 2, 0, {}, RICOCHET | PAIN),
+        ("a ricochet, no killer", {"body": 0}, 1, 1, 3, {}, 0),
+        ("a ricochet, the victim himself", {"body": 0}, 1, 1, 3, {"by": VICTIM}, 0),
+        ("a melee hit (its bullet straight)", {"body": 0}, 0, 0, 0, {"melee": True}, 0),
+        ("a melee hit whose bullet has segments: no wall (0.69d0)", {"body": 0}, 2, 0, 0, {"melee": True}, 0),
+        ("a melee hit whose bullet has a reflection: no ricochet", {"body": 0}, 2, 1, 0, {"melee": True}, 0),
+        ("a melee hit by pain: the pain icon alone", {"pain": 0, "body": 0.4}, 1, 0, 0, {"melee": True}, PAIN),
+        ("through another player to the body", {"body": 0}, 1, 0, 0, {}, WALL),
+        ("through a wall, no killer", {"body": 0}, 1, 0, 3, {}, 0),
+        ("through a wall, the victim himself", {"body": 0}, 1, 0, 3, {"by": VICTIM}, 0),
+        ("through a wall, a headshot", {"head": 0}, 1, 0, 1, {}, WALL),
+        ("through a wall to pain", {"pain": 0, "body": 0.2}, 2, 0, 0, {}, WALL | PAIN),
+        ("no bullet (a grenade), pain empty", {"pain": 0}, 5, 0, 0, {"bullet": False}, PAIN),
+        ("pain first in the list", {"pain": 0}, 0, 0, 0, {"order": ("pain", "head", "body")}, PAIN),
     )
-    print("the event (generate_killed_event from 0x2DA3AD to its queueing at 0x2DA3DA)")
+    print("the event (generate_killed_event, whole)")
     nodes = []
     for what, health, segments, reflections, cause, extra, flags in cases:
         a = stock.event(health, segments, reflections, cause, **extra)
         b = patched.event(health, segments, reflections, cause, **extra)
-        keep = [UC_X86_REG_EAX, UC_X86_REG_EDX, UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP]
-        node = bytearray(a[2])
+        node = bytearray(a)
         node[5] = flags
-        ok = all(a[0][r] == b[0][r] for r in keep) and a[0][UC_X86_REG_EDX] == WORLD and a[1] == b[1] == 0 \
-            and a[2][4] == b[2][4] == cause and a[2][5] == 0 and b[2] == bytes(node) and a[3] and b[3] \
-            and a[4] == b[4]
-        nodes.append((what, b[2], flags, cause))
-        report(ok, f"{what}: cause {cause}, flags {b[2][5]} (want {flags}); node, registers, frame and "
-                   f"objects the original's otherwise")
+        node[8:12] = struct.pack("<I", SPAWNED)
+        ok = a[4] == cause and a[5] == 0 and a[8:12] == bytes(4) and b == bytes(node)
+        nodes.append((what, b, flags, cause))
+        report(ok, f"{what}: cause {b[4]}, flags {b[5]} (want {flags}), the life that ended; the original's otherwise")
 
     print("the argument (the event handler from 0x23B6F0 to its call of on_player_killed)")
     for what, node, flags, cause in nodes:
         a, b = stock.handler(node), patched.handler(node)
-        ok = a[0][:4] == b[0][:4] == [HUD, 7, 3, 17] and a[0][4] == cause and b[0][4] == cause | flags << 8 \
+        ok = a[0][:4] == b[0][:4] == [HUD, VICTIM, node[1], WEAPON_ICON] and a[0][4] == cause and b[0][4] == cause | flags << 8 \
             and a[1] == b[1] == -20
         report(ok, f"{what}: the fifth argument {b[0][4]:#x} (the original's {a[0][4]:#x})")
 

@@ -31,11 +31,11 @@ game. Where is what this log is for.
 
 One line for:
 
-- **an input applied at an off-grid time** (apply_new_input's entry, `carry.input`, before Freeze
+- **an input applied at an off-grid time** (apply_new_input's entry, `player_input::on_input`, before Freeze
   Tag's held exit): the place, the time, the player's last tick time (+324h) and who called
   (player::set_input 0x1F36D0 is apply_new_input's only caller; the line gives set_input's own
   return, which tells the world's step (process_events 0x2D2180's apply) from any other caller);
-- **an animation tick** (`sync.animations`, tick_animations' entry, which ticks the stamina too):
+- **an animation tick** (`player_tick::animate`, tick_animations' entry, which ticks the stamina too):
   one apply_new_input makes at an off-grid time (`by input`), and one a step makes from an off-grid
   time (`by step`, its previous tick off the grid: a step that went on from a part, a precise
   input's in every game alike, or a frame's part that stayed); any other caller's off the grid;

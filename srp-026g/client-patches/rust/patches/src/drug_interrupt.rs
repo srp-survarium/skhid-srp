@@ -21,17 +21,15 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::drug::{AppliedHit, HitType};
-use crate::vostok::{Context, Flow, NoExit};
+use game_core::hit::HitKind;
 
-/// hit_impl once the hit took health (`player.hit_applied`).
-pub fn on_hit_applied(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(hit) = AppliedHit::at_applied(ctx)
-        && hit.kind() == HitType::Ranged
-    {
+use crate::vostok::drug::AppliedHit;
+
+/// A hit that took health.
+pub fn on_hit(hit: &AppliedHit<'_>) {
+    if hit.kind() == HitKind::Ranged {
         for drug in hit.drugs_in_use() {
             drug.interrupt(hit.time());
         }
     }
-    Flow::Continue
 }

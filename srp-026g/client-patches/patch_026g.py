@@ -87,10 +87,7 @@ USAGE (this script never touches the source exe):
     (checked in; STATE is 0xE20 of the late join's state page, checked)
     (checked in). The commit_suicide key is the Rust patch suicide_key, in
     the arena's block patches.code (rust/patches, hooks_026g.py, link_026g.py;
-    docs/notes/rust_patches.md). A spot's hit on a battery's body comes from
-    spot_026g.asm:
-        nasm -f bin -DCAVE=0xA4257C0 spot_026g.asm -o spot_026g.section.bin
-    (checked in). The camera on the death screen comes from death_camera_026g.asm,
+    docs/notes/rust_patches.md). The camera on the death screen comes from death_camera_026g.asm,
     the first page of the code section `.srpc`, on the page after the late
     join's state page:
         nasm -f bin -DCAVE=0xA429000 -DSTATE=0xA428E60 -DLOOK=0xA425D40 -DLOOK_STATE=0xA428E20 -DDRAG_END=0xA425A98 death_camera_026g.asm -o death_camera_026g.section.bin
@@ -168,8 +165,9 @@ Patches:
   apart by it, so a server rule for a game with such a change asks for the
   next release's revision, REVISION + 1;
 - the battery rule of modes 2 and 3 (gather_victory_items_rule_core's
-  container event handler 0x313A50): two instructions become nops. When a
-  team's count reaches the number of batteries the handler stores the
+  container event handler 0x313A50, Rust since patch 508) has two things of
+  the game's not. When a
+  team's count reached the number of batteries the handler stored the
   completion time (+0x15C) and clears the "containers can be used" byte
   (+0x160); from then on it counts no event (`jnz` at 0x313A62) and no
   container can be used (0x31CB16). Neither field is in the rule's
@@ -177,7 +175,7 @@ Patches:
   container again and leaves both as they were: the replay of the same
   tick cannot put it in, and nobody can use a container for the rest of
   the match (9 of 9 live matches in which a team had nine; match.md
-  section 26). Without the two instructions every event is counted and
+  section 26). Without the two every event is counted and
   the containers stay usable, so the replay ends as the first run did.
   The match's end is the server's (it reads the points);
 - a start with a Documents folder the game may not write to (two sites,
@@ -252,7 +250,7 @@ Patches:
   world, which holds the current kit's player alone: a game that loaded one
   during a match had the other kits' weapons at 1, the others had them
   drawn from, and a respawn into such a kit put it out of step. The
-  respawn rule's spawn (0x316DA0) calls into the new code at 0x316EA0,
+  respawn rule's spawn (0x316DA0, Rust since patch 506) does this
   after the new kit's player is initialised and before it is put into the
   world: each weapon of its inventory gets a state from its place, kit,
   slot and the spawn's time, the same in every game. And a game's first
@@ -266,8 +264,8 @@ Patches:
   death that completed the rule left it set and the replay of that death
   was skipped: one dead player of the team that was out stayed in the alive
   mask, the server saw a player alive and the match ran to the time limit
-  (match.md section 37). The `jnz` at 0x3160F1 becomes six nops, as the
-  battery rule's does;
+  (match.md section 37). Ours counts every death (patch 507), as the
+  battery rule every battery;
 - the resources.db file table's signature is not checked (patch revision
   12, client_patch.md section 0.1): verify_sign's call of verify_sign_impl
   at 0x135D3 becomes `xor eax,eax` and three nops, verify_sign_impl's
@@ -404,11 +402,10 @@ Patches:
   with the late join, client_patch.md section 3.35, docs/notes/spotting.md):
   base_player::apply_new_input (0x2D86E0) set the spotter's
   m_time_left_to_try_spot_in_ms (+34Ch) to 3000 at every spot, hit or miss
-  (0x2D87C1); it is set to 0, so the next press spots again. A ray hit on a
-  battery's rigid body (group 0A18h) found neither a player nor a geometry
-  through its owner (victory_item_core+58h, vtable 0xA13EEC) and spotted
-  nothing; 0x2D8A0F jumps to spot_026g.asm at 0x7C0 of `.srp`, which spots
-  the battery through its spottable interface (+54h), as its use box does;
+  (0x2D87C1), and a ray hit on a battery's rigid body found neither a player
+  nor a geometry through its owner (victory_item+58h) and spotted nothing.
+  An input is applied in Rust (patch 488, vostok/player_input.rs), which has
+  no wait and asks a hit's owner for a battery too;
 - a baked camouflage/decal texture that is no longer in the baker's list
   is baked again instead of stopping the game (patch 35, with the late
   join, client_patch.md section 3.33). The baker keeps a list of the
@@ -481,19 +478,19 @@ Patches:
   `passive/aim_time_mod` and adds two active nodes, aim_time with
   `active/aim_time_mod` at +3B8h and list 42 with
   `active/stopping_power_mod` at +3C8h (a Spring is 3F8h bytes with Spring II's two reload nodes, 0x25E7A8,
-  0x2EEA74), linked and unlinked with the active's (0x311BC0, 0x311DA0);
-  the player's stagger (0x2DBCD0, at 0x2DBD89) is times max(0, 1 + list
+  0x2EEA74), linked and unlinked with the active's (vostok/spring.rs, patch 503);
+  how much the last hits slow the player is times max(0, 1 + list
   42), so bullets do not slow an active Spring's holder. A
   Lifebone's active (0x312250) removed injuries only; after them it fills
-  every body part's pool (pain, body, head, both hands and both legs; 0x3122AA,
+  every body part's pool (pain, body, head, both hands and both legs; patch 503,
   increase_health as a medkit). An artefact's
-  press (artefact_base::action 0x313300, at its entry) activates every
+  press (artefact_base::action 0x313300, patch 502) activates every
   ready artefact of the pressed one's class in the artefact slots, so one
   key fires all of a kind that are ready, even when the pressed one is not;
   a press that fires one starts the cooldown of the kind's cooling ones again.
   Onyx: n fired together are each active 1 s longer per other one (3 s + (n
   - 1) s), and only the first active Onyx of the slots reduces a hit (its
-  hit callback 0x312BF0, at 0x312C03), so n active Onyx reduce it once; its
+  hit callback 0x312BF0, patch 503), so n active Onyx reduce it once; its
   activation hint (0x25F9DD) shows once a press, for the active's time;
 - the keys 1, 2 and 3 pick kit 1, 2 and 3 while the kits are shown, and an
   option hides the other players' chat lines in a match (patch 58, with the
@@ -547,8 +544,8 @@ Patches:
   srp_microphone_use, Apply's in user.cfg);
 - the kill feed shows a kill through a wall, by a ricochet and by pain (patch 67,
   with the late join; docs/notes/kill-feed-icons.md). kill_feed_026g.asm
-  (the arena's block kill_feed.code): generate_killed_event (0x2DA170, at
-  0x2DA3D1) writes after the event's cause icon a byte of flags, for a
+  (the arena's block kill_feed.code): the kill's event (patch 521) has
+  after its cause icon a byte of flags, for a
   bullet and someone else the killer (the cause icon not 3), 0.69d0's
   penetration_icon and ricochet_icon rules: 4 when it ricocheted (its
   reflections +88h not 0), else 1 when it went through something first
@@ -592,6 +589,66 @@ Patches:
 - a player's or a bot's controller between its steps is Rust (patch 478, the
   Rust patch walker; docs/PLAN-RUST-ENGINE.md, part 1h): lohooks over eleven
   of its functions (0x7B150 to 0x7FB10), the same bytes saved and loaded;
+- what skills, worn items, artefacts and drugs change of a player is kept and
+  summed in Rust (patch 479, the Rust patch modifiers over crates/game-core;
+  docs/PLAN-RUST-ENGINE.md, part 2a): lohooks over apply_modifier 0x2D5AE0,
+  link 0x2D5A90 and unlink 0x2D5D00;
+- so is a player's stamina (patch 480, the Rust patch stamina): ten
+  functions, 0x329290 to 0x329C60 and 0x2D6420, the same bytes saved;
+- so are a gun's spread, where in it each shot and pellet goes (patch 481,
+  the Rust patch spread; part 2b) and its sway with the shooter's breath
+  (patch 482, no hook of its own: the gun's tick, save and load call it);
+- so is a gun itself (patch 483, the Rust patch gun over crates/game-core;
+  part 2c): how it is put together (0x2DF780), its tick (0x2E09E0) and what
+  it goes on to (0x2E0BA0), what its user may do meanwhile (0x2E3A10,
+  0x2E3A70, 0x2E3AA0), to the eye and down (0x2E1B50, 0x2E1BF0), and how it
+  is loaded (0x2E17D0, 0x2E18E0, 0x2E1A00);
+- and its life (patch 484, the Rust patch gun_life; part 2d): given to
+  somebody (0x2E2990), taken up (0x2E2A30), shown (0x2E2CC0), shot
+  (0x2E23A0), its sprint's clip awaited and ended (0x2E0D00, 0x2E25C0), its
+  user's death (0x2E3390), saved and loaded (0x2E3130, 0x2E3490, the same
+  bytes), put away (0x2E2DB0);
+- and what it does (patch 485, the Rust patch gun_states; part 2e): shown,
+  put away, loaded with a magazine or round by round, chambered, shot,
+  struck with, thrown past: how each begins, goes on, ends, is saved and
+  loaded (0x2507D0 to 0x254A6C, 0x30D940 to 0x310E8D, 0x339C90 to
+  0x33ACE1), told by its user's clips (0x30DB60, 0x30EBF0, 0x310CF0). A shot
+  that comes with nothing left of its burst is no engine assert (before,
+  patch 148);
+- and how a player stands and moves (patch 486, the Rust patch posture; part
+  2f): the machine of it in the hands that hold something (0x2FB980 to
+  0x2FBC14, 0x2FF57A, 0x2FF990), told by its clips (0x2FC000, 0x3384E0,
+  0x341780, 0x3422A0, 0x3434A0), with whether they may sprint and jump; how
+  fast (0x2DBB50, 0x2DC010), and what the last hits do to that (0x2DBCD0);
+- a player's tick (part 2k): what a fall does to them (patch 487, the Rust
+  patch landing: 0x2D8220), what an input makes them do (patch 488,
+  player_input: 0x2D86E0) and all that goes on in a tick, before and after
+  the bodies go (patch 489, player_tick: 0x2DA9A0, 0x2DAA60, 0x2D7650,
+  0x2D93A0 and what only they called);
+- a player's body (part 2g): its parts between hits (patch 490, the Rust
+  patch body: 0x2E5040 to 0x2E5544, 0x2E58B0, 0x32A420, 0x32A6A0), what a hit
+  does (patch 491, player_hit: base_player::hit and all it calls) and what a
+  worn piece adds and how it wears (patch 492, armour);
+- bullets (part 2h): one's flight and all it meets (patch 495, the Rust
+  patch bullet_flight: 0x32C180, 0x32C520 to 0x32F185), those in the air and
+  their record (patch 496, bullet_manager: 0x321B90 to 0x322920) and a blast
+  (patch 524: 0x3393F0, 0x339630);
+- what a player carries (part 2i): medicines (patch 526, the Rust patch
+  medkit), oxygen tanks (patch 501, oxygen_tank), what every artefact does
+  alike (patch 502, artefact_base: it grows, is taken, pressed, cools down),
+  what a Spring, a Lifebone and an Onyx give (patch 503, artefact_kinds) and
+  the containers of anomalies (patch 504, artefact_container), each with its
+  place in a saved world, the same bytes;
+- the rules of a match (part 2j): what each place did and its score (patch
+  505, the Rust patch match_statistics), when and where a player comes back
+  (patch 506, respawn_rule), when a match begins and ends, its tickets, its
+  kills and deaths (patch 507, match_rules), the batteries two teams carry
+  (patch 508, batteries) and who is told of them (patch 509, called by the
+  two), the same bytes saved and loaded;
+- what a player throws and lays (part 2l): grenades (patch 498, the Rust patch
+  grenades: 0x303830 to 0x30429F, 0x309EB0 to 0x30A580) and booby traps
+  (patch 525, traps: 0x304BD0 to 0x305732, 0x305EA0 to 0x306844), the same
+  bytes saved and loaded;
 - the animation is the animation crate's (patches 560 to 577, each a Rust
   patch of its name; docs/PLAN-RUST-ENGINE.md, parts A1 to A9), every one at
   the engine's own entry: the pose the clips make (560, pose) and an option
@@ -608,20 +665,19 @@ Patches:
   running. In place of patches 226, 296 and 408, of patch 136's knot search
   and of patch 161's refill of a finger corrector. A simulation change;
 - the game's code that Rust took the place of, and what only that code
-  called, is int3 (gone_026g.tsv, gone_026g.py): 546 KB, Bullet whole and
-  most of vostok::animation;
+  called, is int3 (gone_026g.tsv, gone_026g.py): 732 KB, Bullet whole,
+  most of vostok::animation and of the match;
 - a part of a tick says a player's speed as a whole tick does (patch 168,
-  the Rust patch tick_parts; docs/notes/fall_damage.md "A part of a tick:
+  in patch 489 now; docs/notes/fall_damage.md "A part of a tick:
   its least walk and the speed read from it"): only the step that ends a
   tick writes m_linear_horizontal_speed (0x2D9541), which a jump reads as
   it begins. A simulation change;
 - a bullet's armour penetration does not fall with distance (patch 173,
-  docs/notes/client_patch.md section 3.94): update_bullet_position's
-  falloff by speed (0x32EE90) no longer writes the bullet's piercing
-  (PIERCE_DISTANCE, 0x32F174); its damage falls as before. Walls and
+  docs/notes/client_patch.md section 3.94), in Rust since patch 495;
+  its damage falls as before. Walls and
   ricochets lower it as before. A simulation change;
 - every wall costs a bullet something (patch 175, docs/notes/client_patch.md
-  section 3.96): try_pierce's k is 1 - q^3 (2 - q), q = A / P (PIERCE_WALLS, 0x32D99E),
+  section 3.96): what it keeps is 1 - q^3 (2 - q), q = A / P, in Rust since patch 495,
   not 1 - (1 - clamp((P - A) / A, 0, 1))^2, which was 1 from P = 2A on.
   A = 0 still lets a bullet through whole, P <= A still stops it. A
   simulation change;
@@ -911,7 +967,7 @@ WORLD_UNPACK = (
 # the last match's until play began. Neither is saved in the world or
 # hashed: 7, 8 and 9 play together.
 # 10: every spawn gives each weapon of the new kit a random state every game
-# works out alike (WEAPON_RANDOM below). In 9 and before a game that loaded
+# works out alike (gun_seed of crates/game-core). In 9 and before a game that loaded
 # a world during a match kept the other kits' weapons at the constructor's
 # 1, and a respawn into such a kit put it out of step at once. What a match
 # computes changes from a match's first spawn: a game of 10 and an older one
@@ -920,8 +976,8 @@ WORLD_UNPACK = (
 # the place's lists, the kit choice being the one the world has made for the
 # next spawn (FIRST_LOAD below): in 9 and before a newcomer could respawn a
 # player in another kit than the other games did.
-# 11: Team Deathmatch's rule counts a death after its own end (TDM_DEATHS
-# below). In 10 and before a rollback over the deciding death left the
+# 11: Team Deathmatch's rule counts a death after its own end (the Rust
+# match_rules). In 10 and before a rollback over the deciding death left the
 # rule's completion time set, the replay skipped the death, and one dead
 # player of the team that was out stayed in the alive mask: the match the
 # server reads never ended before the time limit. What a match computes
@@ -984,24 +1040,6 @@ def revision_site(revision):
 
 
 REVISION_SITE = revision_site(REVISION)
-
-# gather_victory_items_rule_core's container event handler 0x313A50:
-# `cmp dword [ecx+15Ch],-1` / `jnz 313B3Bh` (an event after the completion
-# is not counted) -> the jnz becomes nops;
-GATHER_EVENTS = (0x313A62, bytes.fromhex("0f85d3000000"), b"\x90" * 6)
-# `mov [ecx+15Ch],edx` / `mov byte [ecx+160h],0` / `ret 0Ch` (at the
-# completion no container can be used any more) -> the mov byte becomes nops.
-GATHER_LOCK = (0x313B34, bytes.fromhex("c6816001000000"), b"\x90" * 7)
-GATHER = (GATHER_EVENTS, GATHER_LOCK)
-
-# tdm_rule_core's death handler 0x316090 (event 1): `cmp dword
-# [esi+12Ch],-1` / `jnz 3161DDh` (once the rule has set its completion time,
-# +12Ch, no death is counted: not the ticket, not the player's leaving the
-# alive mask) -> the jnz becomes nops, as for the battery rule above. The
-# completion time is not serialized (the constructor's 0x31601D is the only
-# write of -1), so a rollback over the death that completed the rule keeps
-# it, and the replay of that death is skipped (match.md section 37).
-TDM_DEATHS = (0x3160F1, bytes.fromhex("0f85e6000000"), b"\x90" * 6)
 
 # camouflage_decal_texture_type_baker_cook::check_loaded_baked_texture
 # 0x131B40 (`ret 0Ch`: the baker, the loaded resource, the path) looks the
@@ -1423,10 +1461,9 @@ STALE_DLL = (STALE_DLL_VA, bytes.fromhex("894708" "88570c"),
 # A kit chosen before the match starts is played at once (patch 31, README;
 # client_patch.md section 3.29; the rules: docs/notes/kit-change-before-start.md):
 # kit_change_026g.asm at KIT_CHANGE_OFFSET of `.srp`, after the shell_32.dll
-# check and before the late join, four entries, and nops at one site.
-# - The respawn rule's tick (0x316820, slot +50h of every respawn rule's
-#   vtable; `push ebp` / `mov ebp,esp` / `sub esp,34h`) jumps first to
-#   kit_change: while the time rule's state (core+18FE4h) is 1 or 2, a place
+# check and before the late join, three entries, and nops at one site.
+# - The respawn rule's tick (0x316820, slot +50h of the respawn rule's
+#   vtable; patch 506, vostok/respawn.rs) begins with the switch: while the time rule's state (core+18FE4h) is 1 or 2, a place
 #   whose next kit (place+0Dh, the relayed kit choice as the place's tick
 #   0x321790 took it) is another than the kit in use (place+0Ch), whose
 #   player is alive and in the world, and whose statistics record is all
@@ -1465,10 +1502,8 @@ STALE_DLL = (STALE_DLL_VA, bytes.fromhex("894708" "88570c"),
 # No site holds an address: no base relocation under them.
 KIT_CHANGE_OFFSET = 0xEC0
 KIT_CHANGE_VA = SECTION_VA + KIT_CHANGE_OFFSET
-KIT_CHANGE_TICK_VA = 0x316820                 # player_respawn_rule's tick
 KIT_CHANGE_SHOWN_STATE = 0x1F1C60             # network client: the state the camera is set for
 KIT_CHANGE_HOOKS = (
-    (KIT_CHANGE_TICK_VA, bytes.fromhex("558bec83ec34"), 0, 0xE9),   # the respawn rule's tick: kit_change
     (0x26794D, bytes.fromhex("6a01e8ac08f9ff"), 0xE1, 0xE8),        # the view of a kit change: kit_view
     (0x23B7DA, bytes.fromhex("e8c1e9ffff6a00"), 0xF9, 0xE9),        # the local player alive: ui_alive
     (0x23B7FC, bytes.fromhex("8d85d0000000"), 0x108, 0xE8),         # every update: ui_start
@@ -1825,77 +1860,6 @@ STAGE_FOCUS = (0x771FED,
                bytes.fromhex("85c0" "7421" "8b48ec" "85c9" "7503" "8b48e8" "83e1fe" "7412" "89c8" "8b4814" "8b493c"
                              "83f912" "740e" "83f917" "7d09" "eb1d") + b"\x90" * 7)
 
-# Spotting (patch 38, README; client_patch.md section 3.35; the rules:
-# ../docs/notes/spotting.md). base_player::apply_new_input (0x2D86E0): an
-# input with bit 28 (the spot key going down, 0x2421A6) and the spotter's
-# m_time_left_to_try_spot_in_ms (+34Ch) at 0 casts a 100 m ray (0xA710D0)
-# from the eye and spots the first spottable hit before a walkable and
-# hittable stop. The field became 3000 at every attempt, hit or miss
-# (0x2D87C1), and the player's tick counts it down (0x2DAB44, to 0 at the
-# least); a spawn sets it to 0 (0x2DAE6B) and the snapshot keeps it
-# (base_player::serialize 0x2DB34D, read back at 0x2DB95C). SPOT_COOLDOWN
-# puts 0 there: the field is 0 at every tick, in every game, and in every
-# snapshot. A number, not an address: no base relocation under it.
-# The walk asks a spottable hit's owner (+0Ch of the hit object) for a
-# player (slot 2) and then for a geometry (slot 1, at 0x2D8A0F). A
-# battery's rigid body (group 0A18h, 0x301CF5) has the owner
-# victory_item_core+58h, vtable 0xA13EEC (written by the two constructors
-# alone, 0x30011D and 0x3004EA), whose slots 1 and 2 return 0; its use box
-# answers through slot 1. SPOT_HOOK jumps to spot_026g.asm at SPOT_OFFSET
-# of `.srp` (after the shared upgrades' code, before the pickup code): for
-# that owner it spots the battery through its spottable interface at +54h
-# (vtable 0xA13EE0: set_spotted 0x301C40, can_be_spotted_by 0x301CA0) and
-# ends the walk as a spotted target does (0x2D888F); any other owner goes
-# on to 0x2D8A14 as before. No base relocation under the site.
-SPOT_COOLDOWN = (0x2D87C1, bytes.fromhex("c7874c030000b80b0000"), bytes.fromhex("c7874c03000000000000"))
-SPOT_OFFSET = 0x7C0
-SPOT_VA = SECTION_VA + SPOT_OFFSET
-SPOT_HOOK = (0x2D8A0F, bytes.fromhex("8b0e8b490c"), 0, 0xE9)
-SPOT_OWNER_VTABLE = 0xA13EEC                  # victory_item_core at +58h: its rigid body's owner
-SPOT_EXITS = (0x2D888F, 0x2D8A8F, 0x2D8A14)   # spotted; not spotted, the next hit; the original
-
-# A bullet's armour penetration does not fall with distance (patch 173,
-# ../docs/notes/client_patch.md section 3.94). update_bullet_position 0x32EE90
-# ends every move with the falloff by speed: u = clamp((speed - +7Ch) /
-# (+78h - +7Ch), 0, 1), damage +70h = min(+70h, Dmin + (Dmax - Dmin) u)
-# (0x32F0E0) and piercing +74h likewise from weapon +520h x ammo +24h and
-# their minimum x weapon +534h x ammo +20h (0x32F174). The bullet's +74h is
-# written only there, by the constructor (0x32BB7B), a record's load
-# (0x32BCDE), try_pierce (0x32DAA1, a wall's or a body's k) and try_reflect
-# (0x32E3C6, a ricochet's minimum). PIERCE_DISTANCE makes the last store of
-# update_bullet_position a five-byte nop: damage falls as before, piercing
-# keeps what the muzzle, walls and ricochets left it. Nothing branches into
-# the site; no base relocation under it.
-PIERCE_DISTANCE = (0x32F174, bytes.fromhex("f30f114f74"), bytes.fromhex("0f1f440000"))
-
-# Every wall costs a bullet something (patch 175, ../docs/notes/client_patch.md
-# section 3.96). try_pierce 0x32D960 gives a wall's k = 1 - (1 - t)^2, t =
-# clamp((P - A) / A, 0, 1): 1 once P >= 2A, so with patch 173 a strong round
-# went through brick and concrete for nothing at any range. PIERCE_WALLS makes
-# it k = 1 - q^3 (2 - q), q = A / P, in place (0x32D99E..0x32D9CE; 1 - q^2 until
-# the owner, 2026-12-02, found walls too punishing: above the square, never above
-# the original): xmm0 is 1.0, xmm1 P,
-# xmm2 A, xmm3 0 and AH the flags of A against 0. A = 0 still jumps to the
-# store with k = 1 (also for P = 0, which would be 0 / 0); P <= A (q >= 1, P = 0's
-# q infinite too) gives k = 1 - q <= 0 and the bullet stops as before: the
-# formula would let q >= 2 through. Only the site's own branches land in it; no
-# base relocation under it; xmm1 and xmm2 are dead after it.
-PIERCE_WALLS = (0x32D99E,
-                bytes.fromhex("f6c4447b17f30f5ccaf30f5eca0f2fd972050f28cbeb080f2fc173030f28c8"
-                              "0f28d0f30f5cd10f28caf30f59caf30f5cc1"),
-                bytes.fromhex(("f6c4447b2c"             # test ah,44h / jnp 0x32D9CF (A = 0: k = 1)
-                               "f30f5ed1"               # divss xmm2,xmm1: q = A / P
-                               "0f2fd0"                 # comiss xmm2,xmm0
-                               "731d"                   # jae stop (q >= 1)
-                               "0f28c8"                 # movaps xmm1,xmm0
-                               "f30f5cca"               # subss xmm1,xmm2: 1 - q
-                               "f30f58c8")              # addss xmm1,xmm0: 2 - q
-                              + "f30f59ca" * 3          # mulss xmm1,xmm2, three times: q^3 (2 - q)
-                              + ("f30f5cc1"             # subss xmm0,xmm1: k = 1 - q^3 (2 - q)
-                                 "eb06"                 # jmp 0x32D9CF
-                                 "f30f5cc2"             # stop: subss xmm0,xmm2: k = 1 - q <= 0
-                                 "6690")))              # nop; 0x32D9CF: the store
-
 # A thrown grenade stays above the ground (patch 105, ../docs/notes/grenade_ccd.md).
 # grenade_core::load 0x303890 gives the grenade (RGD-5 and RDG-M) a capsule of
 # radius 0.05 m (0x3038DB) and continuous collision: motion threshold 0.03 m
@@ -2044,95 +2008,6 @@ LATE_JOIN_STATE_NAME = b".srpd\0\0\0"
 LATE_JOIN_STATE_SIZE = 0x1000
 LATE_JOIN_STATE_CHARACTERISTICS = 0xC0000080   # uninitialized data, read, write
 
-# base_game_statistics_handler (the network client's, +1EE8D8h; vtable
-# 0xA0755C) keeps the scoreboard's score of each place, `m_scores[20]` at
-# +31F0h, which the world does not save. on_event (0x26DB80, slot +44h, on
-# every statistics event) adds the event's points to any place's score;
-# recalculate_scores (0x26DC30), which deserialize (0x26DB60, slot +34h)
-# runs after every state a game loads, works them out again from the
-# statistics, and start_match (0x26D8D0, slot +3Ch) tells the hud all of
-# them, both for as many places as the handler's count, +3240h. start_match
-# copies that count from the roster of the start (options+577B5h); the late
-# join raises the roster and the shared statistics' live count (+31E8h) but
-# not this one. So a newcomer's score was never worked out again: every
-# rollback over its events added them once more (2.7 to 4 times its score
-# in a match of ten, seen live), and its hud cell kept the score a player
-# of an earlier match had had in that place until its first. With twenty, every
-# place is worked out again at every state loaded, and start_match tells
-# the hud a 0 for every place at a match's start. Places with no player
-# have zero statistics: a score of 0, told once. The live count beside it
-# stays the roster's. `mov al,[edx+577B5h]` -> `mov al,14h`.
-STATISTICS_START_MATCH_VA = 0x26D8D0
-STATISTICS_COUNT = (0x26D8F3, bytes.fromhex("8a82b5770500"), b"\xb0\x14" + b"\x90" * 4)
-
-# A weapon's random state (weapon_core+5BCh: boost's minstd_rand, x * 48271
-# mod 2^31-1, drawn from by its shots' spread alone, 0x2E1D50 and 0x2E2120)
-# is 1 from the constructor (0x2DF429), comes out of a world in deserialize
-# (0x2E34C1), and is set by nothing else: not at a respawn, which keeps the
-# kit's weapon objects. A place has a player object for each of its three
-# kits, and a world holds only the current one's (0x3218E0). So a game that
-# loaded a world during a match (a newcomer, a resynced game) had every other
-# kit's weapons at 1 where the games that played them had drawn from them,
-# and a respawn into such a kit put that game out of step at once (seen live:
-# match 0x1ce45cbe, six desyncs of its newcomers on the kit timeline); so
-# did a rollback over a respawn into another kit, which loads the current
-# kit's player alone. The respawn rule's spawn (0x316DA0, slot +5Ch of every
-# respawn rule; its tick 0x316820 spawns every player, a match's first spawn
-# too, in every game and in every replay of a tick) makes the new kit
-# current (0x316DE3), initialises its player (vtable+1Ch: the inventory from
-# the profile, a weapon in hand) and puts it into the world (vtable+20h).
-# Between the two, at 0x316EA0 (`mov edx,[esi]` / `mov eax,[edx+20h]`, the
-# load of that call; esi = the player, ebp = the spawn's time), a call into
-# weapon_random_hook (late_join_026g.asm) gives each weapon of the player's
-# inventory a state from its place, kit, slot and the spawn's time, in
-# 1..2^31-2, then does the two instructions. A weapon is an item whose
-# vtable+70h is weapon_core's bind 0x2E30F0, which only the vtables of
-# weapon_core and the client's weapon hold.
-WEAPON_RANDOM_VA, WEAPON_RANDOM_OFFSET = 0x316EA0, 3712
-WEAPON_RANDOM_HOOK = (WEAPON_RANDOM_VA, bytes.fromhex("8b168b4220"), WEAPON_RANDOM_OFFSET, 0xE8)
-WEAPON_SPAWN_VA = 0x316DA0                    # the respawn rule's spawn
-WEAPON_BIND_VA = 0x2E30F0                     # weapon_core's bind, vtable+70h of its item
-WEAPON_RANDOM_FIELD = 0x5BC                   # weapon_core's random state
-WEAPON_RANDOM_MODULUS = 0x7FFFFFFF
-
-
-def weapon_random_state(place, kit, slot, time):
-    """The state weapon_random_hook gives a weapon at a spawn."""
-    h = ((((place & 0xFF) << 16 | (kit & 0xFF) << 8 | slot) * 0x85EBCA6B)
-         ^ (time * 0x9E3779B1)) & 0xFFFFFFFF
-    return (h ^ h >> 15) % (WEAPON_RANDOM_MODULUS - 1) + 1
-
-
-# The same spawn, before the initialize: at 0x316E57 (`mov edx,[esi]` /
-# `mov edx,[edx+1Ch]`, the load of the initialize's call; esi = the new
-# kit's player, [esp+10h] the kit before, [esp+18h] the new kit, as
-# 0x316E02/0x316E06 put them) a call into kit_state_hook
-# (late_join_026g.asm). Each weapon of the inventory gets -1 (the
-# constructor's) as m_last_tick_time_in_ms (+5A4h): only the weapon in hand
-# is ticked, and the activation (0x2E2A30) the initialize runs for the
-# weapon it puts in hand sets the field to the spawn's time before any tick.
-# At a spawn into another kit than the one before, the fields a weapon keeps
-# through deaths and that the initialize and the activation do not set
-# again, or set only for the weapon in hand, get the constructor's values
-# (0x2DF0D0): KIT_STATE_FIELDS. A respawn into the same kit keeps them: that
-# kit's player is in every world.
-KIT_STATE_VA, KIT_STATE_OFFSET = 0x316E57, 3168
-KIT_STATE_HOOK = (KIT_STATE_VA, bytes.fromhex("8b168b521c"), KIT_STATE_OFFSET, 0xE8)
-KIT_STATE_TICK_FIELD = 0x5A4                  # m_last_tick_time_in_ms, -1 at every spawn
-# (weapon offset, size, the constructor's value) set at a spawn into another kit
-KIT_STATE_FIELDS = (
-    (0x5A8, 4, 0xFFFFFFFF),                   # m_ammo_switch_time_in_ms
-    (0x5B1, 1, 0), (0x5B2, 1, 0),             # m_current_ammo_id, m_next_ammo_id
-    (0x5E5, 1, 0), (0x5E6, 1, 0),             # m_ammo_in_magazine, m_fire_queue_type
-    (0x5E8, 1, 0),                            # m_aimed
-    (0x5EC, 4, 6),
-    (0x5F1, 1, 0),                            # m_is_round_chambered
-    (0x5F5, 1, 0),                            # m_need_to_auto_reload
-    (0x5FC, 4, 0), (0x600, 4, 0), (0x604, 4, 0), (0x608, 4, 0),   # 0.0
-    (0x60C, 4, 0xFFFFFFFF),
-)
-
-
 # A game's first world of a match (game_world_core::deserialize 0x2D0B70,
 # the block 0x2D0FE3..0x2D105C while the world is still frozen: every game's
 # at a match's start, a newcomer's, a game's that comes back) gives each
@@ -2192,16 +2067,6 @@ LATE_JOIN_PATCHES = (
     # kd_stats_rule: all twenty entries of its array, which the constructor
     # zeroes. `mov dl,[ecx+577B5h]` -> `mov dl,14h`.
     (0x3237B4, bytes.fromhex("8a91b5770500"), b"\xb2\x14" + b"\x90" * 4),
-    # base_game_statistics_handler::start_match: all twenty scores
-    # (STATISTICS_COUNT above).
-    STATISTICS_COUNT,
-    # shared_statistics::serialize and deserialize: twenty records, not the
-    # live count (which rewards and event handlers go on reading).
-    # `cmp [esi+31E0h],bl` / `cmp bl,[esi+31E0h]` -> `cmp bl,14h`.
-    (0x2F5ACF, bytes.fromhex("389ee0310000"), b"\x80\xfb\x14" + b"\x90" * 3),
-    (0x2F5AF4, bytes.fromhex("3a9ee0310000"), b"\x80\xfb\x14" + b"\x90" * 3),
-    (0x2F5BE6, bytes.fromhex("389ee0310000"), b"\x80\xfb\x14" + b"\x90" * 3),
-    (0x2F5C03, bytes.fromhex("3a9ee0310000"), b"\x80\xfb\x14" + b"\x90" * 3),
 )
 # Calls and jumps into the new code: (address, the original's bytes, the
 # entry's offset in the code, 0xE8 call or 0xE9 jmp); the rest of the
@@ -2228,8 +2093,6 @@ LATE_JOIN_HOOKS = (
     (0x219E60, bytes.fromhex("558bec83e4f8"), 2432, 0xE9),       # network_client's destructor: client_destroyed_hook
     (0x23572B, bytes.fromhex("8b8c2498000000"), 3456, 0xE9),     # the hud's lists of players, made again: lists_hook
     (0x39E52, bytes.fromhex("f30f7e00660fd64704"), 3520, 0xE9),  # a box that is no box, in the tree: box_hook
-    WEAPON_RANDOM_HOOK,                                          # a spawn's weapons' random state: weapon_random_hook
-    KIT_STATE_HOOK,                                              # a spawn's weapons' kept state: kit_state_hook
     FIRST_LOAD_INPUT_HOOK,                                       # a first world's inputs, in time order: first_load_input
     FIRST_LOAD_KIT_HOOK,                                         # a first world's kit choices: first_load_kit
     FOV_PROJECTION_HOOK,                                         # the camera's angle: fov_projection
@@ -2615,7 +2478,7 @@ WEAPON_CAMO_DECALS_CALLS = (0x0, 0x5)                           # the entries pa
 # The artefacts (patch 54, README; client_patch.md section 3.51; the rules:
 # ../docs/notes/artefacts.md): artefacts_026g.asm in the arena's block
 # artefacts.code (ARENA below). Its numbers are the artefacts'
-# configs' (release/content.tsv, artefacts.tsv). It begins with ten
+# configs' (release/content.tsv, artefacts.tsv). It begins with two
 # `jmp near`, one for each site, each a global symbol the hook jumps to:
 # - Spring's loader 0x33ACF0, `mov dword [esi+48h],13h` at 0x33AE13 (its
 #   active's third node): loader. The passive's second node (+350h,
@@ -2623,34 +2486,25 @@ WEAPON_CAMO_DECALS_CALLS = (0x0, 0x5)                           # the entries pa
 #   `passive/aim_time_mod`; two more nodes are the active's: +3B8h aim_time
 #   with `active/aim_time_mod`, +3C8h list 42 with
 #   `active/stopping_power_mod`;
-# - the link of Spring's active nodes, 0x311BC0 (`push ebx / push esi /
-#   mov esi,eax / mov eax,[esi+250h]`, the entry): link the two too;
-# - their unlink, 0x311DA0 (`push ebx / mov ebx,[esp+8]`, the entry): unlink;
-# - Lifebone's enable_active after its remove_affects, `mov ecx,[edi+250h]`
-#   at 0x3122AA: every body part's pool (pain, body, head, both hands, both
-#   legs) filled to its maximum (increase_health, as a medkit);
-# - artefact_base::action 0x313300 (`push esi / mov esi,ecx / cmp dword
-#   [esi+280h],3`, the entry): a key-down activates every ready artefact of
-#   the pressed one's class in the artefact slots, as action activates one,
-#   and returns; a key-up goes on in action;
-# - the player's stagger 0x2DBCD0, `movss xmm2,[esi+31Ch]` at 0x2DBD89 (the
-#   recent hits' stopping power summed): the sum times max(0, 1 + list 42),
-#   list 42 (artefact_synergy) being read by no code of 0.26g and set by no
-#   config, so an active Spring's -1 takes the slow away;
-# - Onyx's hit callback 0x312BF0, `cmp dword [ecx+280h],3` at 0x312C03 (after
-#   its hit type test): an active Onyx that is not the first active one of
-#   the slots leaves the hit as it is (`ret 0Ch`), so n active Onyx reduce a
-#   hit once; the passive as before. With the action's entry: each Onyx
-#   fired with others adds 1 s to the active time (+F14h) of all of them;
+# - a Spring's links (rust/patches/src/vostok/spring.rs) take the two in and
+#   out with the active's own;
+# - a Lifebone's active (lifebone.rs there) fills every body part's pool (pain,
+#   body, head, both hands, both legs) after its remove_affects;
+# - a press (rust/patches/src/vostok/artefact_base.rs) activates every ready
+#   artefact of the pressed one's class in the artefact slots;
+# - list 42 (artefact_synergy) is read by no code of 0.26g and set by no
+#   config: the sum of the recent hits' stopping power is times max(0, 1 + it)
+#   (game-core's `pace`), so an active Spring's -1 takes the slow away;
+# - an active Onyx that is not the first active one of the slots leaves a hit
+#   as it is (onyx.rs there), so n active Onyx reduce a hit once; the passive
+#   as before. With the press: each Onyx fired with others adds 1 s to the
+#   active time (+F14h) of all of them;
 # - Onyx's client update 0x25F640, `mov ecx,[ebx-0C30h] / push 0BB8h` at
 #   0x25F9DD (its activation hint's set_parameterized_message): the time on
 #   screen is the active's time left (the hud writes it for the hint's %s),
 #   and only the first Onyx of the slots fired by the same press shows it;
-# - Spring's passive link 0x311AD0 (`push ebx / push esi / mov esi,eax /
-#   mov eax,[esi+250h]`, the entry) and unlink 0x311D10 (`push ebx / mov
-#   ebx,[esp+8]`): Spring II's passive reload node in and out (patch 109's
-#   entry artefact_skills_on_spring_reload gives both reload nodes their values
-#   at the link); the active's reload node goes with the active's.
+# - Spring II's reload nodes: the passive's goes in and out with the passive's
+#   own, the active's with the active's (spring.rs there).
 # The four nodes are after a Spring's own fields: the two sizes of a Spring,
 # artefact<artefact_spring_core> (0x3B8, 0x25E7A8) and the bare core (0x398,
 # 0x2EEA74), become ARTEFACTS_SPRING_SIZE. No base relocation is under a
@@ -2658,20 +2512,10 @@ WEAPON_CAMO_DECALS_CALLS = (0x0, 0x5)                           # the entries pa
 # of its two names (the exe is never rebased).
 ARTEFACTS_HOOKS = (
     (0x33AE13, bytes.fromhex("c7464813000000"), "artefacts_loader", 0xE9),        # Spring's loader: its active's third node
-    (0x311BC0, bytes.fromhex("53568bf08b8650020000"), "artefacts_link", 0xE9),    # Spring's active link
-    (0x311DA0, bytes.fromhex("538b5c2408"), "artefacts_unlink", 0xE9),            # Spring's active unlink
-    (0x3122AA, bytes.fromhex("8b8f50020000"), "artefacts_lifebone", 0xE9),        # Lifebone's enable_active
-    (0x313300, bytes.fromhex("568bf183be8002000003"), "artefacts_fire", 0xE9),    # artefact_base::action: its entry
-    (0x2DBD89, bytes.fromhex("f30f10961c030000"), "artefacts_stagger", 0xE9),     # the player's stagger: its sum
-    (0x312C03, bytes.fromhex("83b98002000003"), "artefacts_onyx", 0xE9),          # Onyx's hit callback: its state test
     (0x25F9DD, bytes.fromhex("8b8bd0f3ffff68b80b0000"), "artefacts_popup", 0xE9), # Onyx's client update: its pop-up
-    (0x311AD0, bytes.fromhex("53568bf08b8650020000"), "artefacts_link_passive", 0xE9),   # Spring's passive link
-    (0x311D10, bytes.fromhex("538b5c2408"), "artefacts_unlink_passive", 0xE9),           # Spring's passive unlink
 )
-ARTEFACTS_BACKS = (0x33AE1A, 0x311BCA, 0x311DA5, 0x3122B0, 0x31330A, 0x2DBD91, 0x312C0A,
-                   0x25F9E8, 0x311ADA, 0x311D15)  # where each goes on (the pop-up's skip: 0x25F9F8)
-ARTEFACTS_EXITS = (0x25F9F8,                    # the Onyx pop-up's skip past set_parameterized_message (POPUP_SKIP)
-                   0x3135BD)                    # an active's end from its cooldown on (COOLDOWN_START: recool)
+ARTEFACTS_BACKS = (0x33AE1A, 0x25F9E8)          # where each goes on (the pop-up's skip: 0x25F9F8)
+ARTEFACTS_EXITS = (0x25F9F8,)                   # the Onyx pop-up's skip past set_parameterized_message (POPUP_SKIP)
 ARTEFACTS_SPRING_SIZE = 0x3F8                  # the active's two nodes at +3B8h and +3C8h, Spring II's at +3D8h, +3E8h
 ARTEFACTS_SIZES = (
     (0x25E7A8, bytes.fromhex("b8b8030000"), b"\xB8" + struct.pack("<I", ARTEFACTS_SPRING_SIZE)),
@@ -2989,13 +2833,10 @@ VOICE_ACTION_OLD = struct.pack("<5I", 0x9FDDF8, 0x37, 5, 0, 0x9FDDF4)
 
 # The kill feed's wall, ricochet and pain icons (patch 67, README; client_patch.md
 # section 3.55; the rules: ../docs/notes/kill-feed-icons.md):
-# kill_feed_026g.asm in the arena's block kill_feed.code (ARENA below), two
-# entries called in place of the site's instructions (INLINE), and one load
+# a kill's event has the flags byte (+5) from player_events.rs (patch 521);
+# kill_feed_026g.asm in the arena's block kill_feed.code (ARENA below), an
+# entry called in place of the site's instructions (INLINE), and one load
 # widened:
-# - generate_killed_event 0x2DA170, `mov [eax+4],bl / mov edx,[esi+120h]` at
-#   0x2DA3D1 (eax = the event's node, esi = the victim, ebp = the bullet or
-#   0): kill_feed_event writes the cause icon and the flags byte (+5), and
-#   edx as the site did;
 # - the hud's event handler 0x23B5F0, `movzx edx,byte [edi+4]` at 0x23B6F0
 #   (the fifth argument of on_player_killed): the word, the flags its second
 #   byte (KILL_FEED_ARGUMENT);
@@ -3004,7 +2845,6 @@ VOICE_ACTION_OLD = struct.pack("<5I", 0x9FDDF8, 0x37, 5, 0, 0x9FDDF4)
 #   ricochet_icon and pain_icon and does the two moves.
 # No base relocation is under a site and no branch aims inside one.
 KILL_FEED_HOOKS = (
-    (0x2DA3D1, bytes.fromhex("885804" "8b9620010000"), "kill_feed_event", 0xE8),   # the event's cause icon
     (0x23814F, bytes.fromhex("8b542430" "8b4c242c"), "kill_feed_row", 0xE8),       # before mastery_icon
 )
 KILL_FEED_ARGUMENT = (0x23B6F0, bytes.fromhex("0fb65704"), bytes.fromhex("0fb75704"))
@@ -3218,30 +3058,6 @@ MAP_ID_READERS = tuple(
     for va, modrm in ((0x234CFD, 0xB8), (0x27AFA7, 0xBE), (0x27BC26, 0x8E),
                       (0x27BE8B, 0x96), (0x2A3603, 0xB8), (0x2D01F3, 0xB8)))
 
-# An empty shot is not logged (patch 148, README; docs/notes/fire-queue-assert.md).
-# weapon_core_fire_state_base::on_shot_event (0x30EBF0) fires nothing for a
-# "shoot" mark that comes with the queue (+13Ch) spent; it asserts
-# m_bullets_in_queue > 0 first (~25 ms of logging each). A semi-automatic fire
-# state refilled by a quick second press restarts its clip at each input change,
-# and the Colt Python's mark at frame 2 is then crossed again: 61 of them in
-# 2.4 s in match 0x30ffba2c. The assert's own skip (taken when its counter
-# 0xAE2DF4 runs out) jumps to the function's return 0x30ECB2: it is always
-# taken. The shot, its queue, the animation and the sounds are the original's.
-# No relocation is under the site.
-EMPTY_SHOT_QUIET = (0x30EC1F, bytes.fromhex("0f848d000000"), bytes.fromhex("90e98d000000"))
-
-# A world's load without the items dictionary (patch 372, README "A world's load without the items
-# dictionary"; client_patch.md 3.146). player_profile::deserialize_dynamic (0x2F7D40: every player of
-# every world load) looked each item of the profile up in the dictionary (item_by_id 0x1F0090, a binary
-# search over entries of 928 bytes) for its is_stack (+22Ah), and both arms of that test read the same
-# dword: the compare at 0x2F7D65 has no jump after it. The push, the dictionary's load, the call and the
-# compare are jumped over (item_by_id pops its own argument); the loop reads the same dwords into the
-# same items. For an id the dictionary lacks item_by_id returned null and that compare's read of 22Ah
-# stopped the game; serialize_dynamic's same lookup (0x2F7CE0, its compare a live one) still stops it at
-# the world's next save. The loop's one branch target is 0x2F7D57. No relocation is under the site.
-PROFILE_DYNAMIC_LOOKUP = (0x2F7D5B, bytes.fromhex("50" "8b442418" "e82b83efff" "80b82a02000000"),
-                          bytes.fromhex("eb0f") + b"\x90" * 15)
-
 # The Graphics rows' choices (patch 344, README "Graphics rows: Lighting and Shaders"; docs/notes/graphics-options.md).
 # Lighting offers Low, Medium, High: nothing tells r_lighting_quality 3 from 2 (its readers compare `>= 2`,
 # options::use_ssr 0x3CD460; render_cc_u32::fill_macro 0x3CD320 gives 1, 2 and 3 the one permutation 3).
@@ -3265,7 +3081,6 @@ GRAPHICS_DATA = ((0xA74358, struct.pack("<I", 0xA06268), struct.pack("<I", 0xA06
                  (0xA70364, struct.pack("<I", 3), struct.pack("<I", 2)),     # Ultra preset: Lighting High
                  (0xA70340, struct.pack("<I", 2), struct.pack("<I", 1)),     # High preset: Shaders High
                  (0xA70368, struct.pack("<I", 3), struct.pack("<I", 1)))     # Ultra preset: Shaders High
-
 
 
 def weapon_camo_va(late_join):
@@ -3348,7 +3163,6 @@ INSTALLS = {
     0x149D10: (ENTRY, "renderer_context::set_w: matrix_setup_set_w, the matrices, then the original's constant "
                       "sets and epilogue at 0x149E08 (ret 4)", None, None),
     # patch 254 (the Rust patch tank_place's code hook, tank_place_026g.asm)
-    0x2FE82E: (JUMP, "quick_slot_to_inventory_slot never counts the back slot: the worn oxygen tank has no quick key", None, None),
     0x23B7B3: (JUMP, "update_local_player_state after its quick cells: tank_cell_pass draws the worn tank's hud cell 6 "
                      "through the loop's body (0x23B7A0) or clears it, replays mov cl,[esi+2DEh], back at 0x23B7B9",
                None, None),
@@ -3376,8 +3190,6 @@ INSTALLS = {
     0x219E60: (ENTRY, "network_client's destructor: client_destroyed_hook", None, None),
     0x23572B: (JUMP, "the hud's lists made again: lists_hook", None, None),
     0x39E52: (JUMP, "a box that is no box: box_hook", None, None),
-    0x316EA0: (INLINE, "a spawn's weapons' random state: weapon_random_hook", None, None),
-    0x316E57: (INLINE, "a spawn's weapons' kept state: kit_state_hook", None, None),
     0x2D1050: (CALLEE, "a first world's inputs: first_load_input", None, None),
     0x2D1055: (CALLEE, "a first world's kit choices: first_load_kit", None, None),
     0x242900: (ENTRY, "the camera's projection: fov_projection", None, None),
@@ -3418,8 +3230,7 @@ INSTALLS = {
     0x275589: (CALLEE, "`83 46 01`'s detach: detach_first", None, None),
     0x27534D: (CALLEE, "process_detach_upgrade's find_if: find_host", None, None),
     READ_ORDER_VA: (ENTRY, "hdd_manager_sorting_predicate, in place: read_order", None, None),
-    # patch 38, 44, 45, 47, 48
-    0x2D8A0F: (JUMP, "the spot's owner: spot", None, None),
+    # patch 44, 45, 47, 48
     0x24B0D2: (INLINE, "the weapon's model ready: weapon_ready", None, None),
     0x284020: (INLINE, "the lobby camera's tick: tick", None, None),
     0x247576: (INLINE, "mt_draw's culled player: cull", None, None),
@@ -3450,26 +3261,9 @@ INSTALLS = {
     # the artefacts, patch 54 (in `.srpx`)
     0x33AE13: (JUMP, "Spring's loader 0x33ACF0, `mov dword [esi+48h],13h` (esi = the config, ebx = `data`): "
                      "loader", None, None),
-    0x311BC0: (ENTRY, "add_active_modifiers, the link of Spring's active nodes (eax = the Spring): link_active, "
-                      "then the function", None, None),
-    0x311DA0: (ENTRY, "remove_active_modifiers, their unlink (stdcall, the Spring): unlink_active, then the "
-                      "function", None, None),
-    0x311AD0: (ENTRY, "add_passive_modifiers, the link of Spring's passive nodes (eax = the Spring): "
-                      "link_passive (Spring II's reload node), then the function", None, None),
-    0x311D10: (ENTRY, "remove_passive_modifiers, their unlink (stdcall, the Spring): unlink_passive, then the "
-                      "function", None, None),
-    0x3122AA: (JUMP, "Lifebone's enable_active after its remove_affects, `mov ecx,[edi+250h]`: "
-                     "lifebone_active", None, None),
-    0x313300: (ENTRY, "artefact_base::action (thiscall: pressed, time; inventory::action's vtable +2Ch call): "
-                      "fire_kind, a key-up back in the function", None, None),
-    0x2DBD89: (JUMP, "the player's stagger 0x2DBCD0, `movss xmm2,[esi+31Ch]` after the hits' sum: stagger",
-               None, None),
     0x25F9DD: (JUMP, "Onyx's client update 0x25F640 (ebx = the Onyx +F20h, esi the game), `mov ecx,[ebx-0C30h] / "
                      "push 0BB8h` before set_parameterized_message: onyx_popup, back at 0x25F9E8 with the hint in "
                      "ecx and the time pushed, or at 0x25F9F8 (not shown)", None, None),
-    0x312C03: (JUMP, "Onyx's hit callback 0x312BF0 (thiscall: the hit, &damage, &armour piercing; `ret 0Ch`), "
-                     "`cmp dword [ecx+280h],3` after its hit type test: onyx_hit, back at 0x312C0A with the "
-                     "flags of that test, or `ret 0Ch`", None, None),
     # the kit keys and the match chat option, patch 58 (in `.srpx`)
     0x25CD41: (JUMP, "the game world's on_keyboard_action 0x25CD00, `cmp dword [ebp+10h],1 / jnz near 0x25CF0D` "
                      "(edi = its input handler): keyboard", None, None),
@@ -3490,8 +3284,6 @@ INSTALLS = {
                        "the toggle's place pushed; `ret 4`): lobby, which on toggle_replay_ui returns to 0x26CCAE "
                        "instead", None, None),
     # the kill feed's wall, ricochet and pain icons, patch 67 (in `.srpx`)
-    0x2DA3D1: (INLINE, "generate_killed_event's `mov [eax+4],bl / mov edx,[esi+120h]` (eax the event, esi the "
-                       "victim, ebp the bullet): event, which writes the cause icon, the flags and edx", None, None),
     0x23814F: (INLINE, "on_player_killed's `mov edx,[esp+30h] / mov ecx,[esp+2Ch]` before mastery_icon: row, "
                        "which sets penetration_icon, ricochet_icon and pain_icon and does the two moves", None, None),
 }
@@ -3591,10 +3383,6 @@ INSTALLS[0xED2E0] = (ENTRY, "quaternion::quaternion(float3 angles): quaternion_h
                             "the six sines and cosines in one pass, the game's combination from 0xED364", None, None)
 INSTALLS[0x742A5] = (CALLEE, "quaternion::quaternion(axis, angle)'s sin: animation_math (Rust `call` hook)", None, None)
 INSTALLS[0x742B5] = (CALLEE, "quaternion::quaternion(axis, angle)'s cos: animation_math (Rust `call` hook)", None, None)
-INSTALLS[0x32CB10] = (ENTRY, "bullet::compute_parabolic_position: packed XYZ, ret 8, or its stock vertical branch",
-                      None, None)
-INSTALLS[0x32C950] = (ENTRY, "bullet::compute_parabolic_velocity: packed XYZ, ret 8, or its stock vertical branch",
-                      None, None)
 
 # Patch 360 (the Rust patch model_sort, README "renderer::sort_models in the same order"): the two calls of
 # renderer::sort_models (stdcall, the list, the stage, the LOD flag; `ret 0Ch`)
@@ -3864,26 +3652,21 @@ INSTALLED_VTABLES = (
     # slots of ours, as Spring's has them.
     ("the Rattle's artefact", "rattle.code", "rt_vtable", 0xA06124, 36, 7, {
         18: (RATTLE_CHECK, "driven: slot 18, fill_ui_info(info), through the hud's quick slot 0x23A25B"),
-        26: (RATTLE_CHECK, "driven: slot 26, serialize(writer, dumper), through generic_anomaly_core::serialize's "
-                           "loop 0x31B074"),
-        27: (RATTLE_CHECK, "driven: slot 27, deserialize(reader, a, b), through generic_anomaly_core::deserialize's "
-                           "loop 0x31B1A0"),
+        26: (RATTLE_CHECK, "driven: slot 26, serialize(writer, dumper), as an anomaly saves its artefacts (patch 512)"),
+        27: (RATTLE_CHECK, "driven: slot 27, deserialize(reader, a, b), as an anomaly loads its artefacts (patch 512)"),
         30: (RATTLE_CHECK, "driven: slot 30, tick_impl(dt, time), through artefact_base::tick 0x313200"),
         32: (RATTLE_CHECK, "driven: slot 32, enable_active(time), through artefact_base::action 0x313300"),
-        34: (RATTLE_CHECK, "driven: slot 34, disable_active, through artefact_base::decrement_amount 0x313530"),
+        34: (RATTLE_CHECK, "driven: slot 34, disable_active, through artefact_base::tick 0x313200"),
         35: (RATTLE_CHECK, "driven: slot 35, active_effect_ended, through artefact_base::tick 0x313200"),
     }),
     # The Coil (patch 59, docs/notes/coil.md): the Rattle's slots in a vtable of its own, its identity.
     ("the Coil's artefact", "rattle.code", "coil_vtable", 0xA06124, 36, 7, {
         18: (RATTLE_CHECK, "driven: the Coil's slot 18, fill_ui_info(info), through the hud's quick slot 0x23A25B"),
-        26: (RATTLE_CHECK, "driven: the Coil's slot 26, serialize(writer, dumper), through "
-                           "generic_anomaly_core::serialize's loop 0x31B074"),
-        27: (RATTLE_CHECK, "driven: the Coil's slot 27, deserialize(reader, a, b), through "
-                           "generic_anomaly_core::deserialize's loop 0x31B1A0"),
+        26: (RATTLE_CHECK, "driven: the Coil's slot 26, serialize(writer, dumper), as an anomaly saves its artefacts (patch 512)"),
+        27: (RATTLE_CHECK, "driven: the Coil's slot 27, deserialize(reader, a, b), as an anomaly loads its artefacts (patch 512)"),
         30: (RATTLE_CHECK, "driven: the Coil's slot 30, tick_impl(dt, time), through artefact_base::tick 0x313200"),
         32: (RATTLE_CHECK, "driven: the Coil's slot 32, enable_active(time), through artefact_base::action 0x313300"),
-        34: (RATTLE_CHECK, "driven: the Coil's slot 34, disable_active, through artefact_base::decrement_amount "
-                           "0x313530"),
+        34: (RATTLE_CHECK, "driven: the Coil's slot 34, disable_active, through artefact_base::tick 0x313200"),
         35: (RATTLE_CHECK, "driven: the Coil's slot 35, active_effect_ended, through artefact_base::tick 0x313200"),
     }),
     ("Distance detail's command", "detail.code", "detail_command_vtable", 0xA28658, 7, 1, {
@@ -4090,7 +3873,9 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # The unreachable Bullet functions remain in the image as traps.
 # The animation in Rust (560..577, docs/PLAN-RUST-ENGINE.md parts A1 to A9) takes it to 0x510000: 0x504bac with it.
 # The animation's own code in the image is traps as well.
-ARENA_LIMIT = 0x510000
+# The match's rules in Rust (479..526 but main's own five of those numbers, its part 2) take it to 0x560000: 0x54ab8c with
+# them. What they replace in the image is traps too.
+ARENA_LIMIT = 0x560000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
@@ -4352,9 +4137,9 @@ BUILT_ARENA = [None]
 Applied = collections.namedtuple("Applied", "owner kind va at new")
 APPLIED = []
 # Install tables that hold other named tables' rows: a write in both is the
-# aggregate's (one patch's whole install set) - GATHER is the gather events
-# and the gather lock, the late join's hooks and patches its many parts.
-INSTANCE_AGGREGATES = ("GATHER", "LATE_JOIN_HOOKS", "LATE_JOIN_PATCHES", "FOV_PATCHES", "FORWARD_SCROLL_HOOKS")
+# aggregate's (one patch's whole install set), as the late join's hooks and
+# patches of its many parts.
+INSTANCE_AGGREGATES = ("LATE_JOIN_HOOKS", "LATE_JOIN_PATCHES", "FOV_PATCHES", "FORWARD_SCROLL_HOOKS")
 _INSTANCE_INDEX = {}
 _BUILDING = [False]                # inside build(): apply() records
 
@@ -4867,9 +4652,6 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
         patch(data, va, expected, hook)
         rewritten.append((va, va + len(expected)))
         cave += stub + server.encode("ascii") + b"\0"
-    for site in GATHER:
-        patch(data, *site)
-        rewritten.append((site[0], site[0] + len(site[1])))
     patch(data, *MOUNT_NO_ROOT)
     rewritten.append((MOUNT_NO_ROOT[0], MOUNT_NO_ROOT[0] + len(MOUNT_NO_ROOT[1])))
     # Not in `rewritten`: the relocation of this address must stay active.
@@ -4934,8 +4716,6 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
         sites.append((RUN_UNFOCUSED_VA, RUN_UNFOCUSED_VA + len(RUN_UNFOCUSED[1])))
         patch(data, *PREGAME_PROGRESS)
         sites.append((PREGAME_PROGRESS_VA, PREGAME_PROGRESS_VA + len(PREGAME_PROGRESS[1])))
-        patch(data, *TDM_DEATHS)
-        sites.append((TDM_DEATHS[0], TDM_DEATHS[0] + len(TDM_DEATHS[1])))
         patch(data, *BAKED_TEXTURE_MISSING)
         sites.append((BAKED_TEXTURE_MISSING[0], BAKED_TEXTURE_MISSING[0] + len(BAKED_TEXTURE_MISSING[1])))
         patch(data, *AI_ARENA)
@@ -4951,12 +4731,6 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
             sites.append((site[0], site[0] + len(site[1])))
         for end in LOG_LINE_ENDS:
             patch_section_value(data, *end)
-        patch(data, *SPOT_COOLDOWN)
-        sites.append((SPOT_COOLDOWN[0], SPOT_COOLDOWN[0] + len(SPOT_COOLDOWN[1])))
-        patch(data, *PIERCE_DISTANCE)
-        sites.append((PIERCE_DISTANCE[0], PIERCE_DISTANCE[0] + len(PIERCE_DISTANCE[1])))
-        patch(data, *PIERCE_WALLS)
-        sites.append((PIERCE_WALLS[0], PIERCE_WALLS[0] + len(PIERCE_WALLS[1])))
         # An address of .rdata for another: its relocation stays.
         patch(data, *GRENADE_CCD)
         for site in MOUSE_BUTTONS:
@@ -5027,12 +4801,10 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
         if STALE_DLL_OFFSET + len(stale_dll) > KIT_CHANGE_OFFSET \
                 or KIT_CHANGE_OFFSET + len(kit_change) > LATE_JOIN_OFFSET:
             sys.exit("the shell_32.dll check and the kit change do not fit before the late join")
-        # The first instruction of each entry: `pushad`, `cmp dword
-        # [esi+1F1C60h],3`, `call 0x23A1A0`, `cmp byte [ebp+33Ch],0`.
-        view, alive, update = (offset for _, _, offset, _ in KIT_CHANGE_HOOKS[1:])
+        # The first instruction of each entry: `cmp dword [esi+1F1C60h],3`, `call 0x23A1A0`, `cmp byte [ebp+33Ch],0`.
+        view, alive, update = (offset for _, _, offset, _ in KIT_CHANGE_HOOKS)
         to_ui = b"\xE8" + struct.pack("<i", 0x23A1A0 - (KIT_CHANGE_VA + alive) - 5)
-        if kit_change[0] != 0x60 \
-                or kit_change[view:view + 7] != bytes.fromhex("83be601c1f0003") \
+        if kit_change[view:view + 7] != bytes.fromhex("83be601c1f0003") \
                 or kit_change[alive:alive + 5] != to_ui \
                 or kit_change[update:update + 7] != bytes.fromhex("80bd3c03000000"):
             sys.exit(f"kit_change_026g.section.bin: its entries are not where patch_026g.py jumps to them "
@@ -5201,8 +4973,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
             sys.exit("the patches' mount keeps more state than the late join's page has")
         shared_upgrades = open(shared_upgrades_bin(), "rb").read()
         if MOUNT_PATCHES_OFFSET + len(mount_patches) > SHARED_UPGRADES_OFFSET \
-                or SHARED_UPGRADES_OFFSET + len(shared_upgrades) > SPOT_OFFSET:
-            sys.exit("the patches' mount, the shared upgrades' code and the spot code do not fit")
+                or SHARED_UPGRADES_OFFSET + len(shared_upgrades) > WARMUP_KEYS_OFFSET:
+            sys.exit("the patches' mount, the shared upgrades' code and the warmup keys do not fit")
         if any(shared_upgrades[at:at + len(first)] != first for at, first in SHARED_UPGRADES_ENTRIES.items()):
             sys.exit("shared_upgrades_026g.section.bin: its entries are not where patch_026g.py calls them")
         for va, expected, offset, opcode in SHARED_UPGRADES_HOOKS:
@@ -5322,25 +5094,11 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
         patch(data, va, expected, hook_bytes(camo_va, va, expected, offset, opcode))
         if neutralize_relocs(data, [(va, va + len(expected))]):
             sys.exit("a base relocation under the weapon camouflage's hook")
-        spot = open(spot_bin(), "rb").read()
-        if SHARED_UPGRADES_OFFSET + len(shared_upgrades) > SPOT_OFFSET or SPOT_OFFSET + len(spot) > WARMUP_KEYS_OFFSET:
-            sys.exit("the shared upgrades' code, the spot code and the warmup keys do not fit")
-        # It begins `mov ecx,[esi]; mov ecx,[ecx+0Ch]` (the five bytes it
-        # replaces) and leaves by its three jumps.
-        exits = [SPOT_VA + at + 5 + struct.unpack_from("<i", spot, at + 1)[0]
-                 for at in range(len(spot) - 4) if spot[at] == 0xE9]
-        if spot[:5] != SPOT_HOOK[1] or exits != list(SPOT_EXITS):
-            sys.exit(f"spot_026g.section.bin was assembled for another address: -DCAVE={SPOT_VA:#x}")
-        va, expected, offset, opcode = SPOT_HOOK
-        patch(data, va, expected, hook_bytes(SPOT_VA, va, expected, offset, opcode))
-        if neutralize_relocs(data, [(va, va + len(expected))]):
-            sys.exit("a base relocation under the spot's hook")
 
     if mode == "section":
         if late_join is not None:
             cave = cave + b"\xCC" * (MOUNT_PATCHES_OFFSET - len(cave)) + mount_patches
             cave = cave + b"\xCC" * (SHARED_UPGRADES_OFFSET - len(cave)) + shared_upgrades
-            cave = cave + b"\xCC" * (SPOT_OFFSET - len(cave)) + spot
             cave = cave + b"\xCC" * (WARMUP_KEYS_OFFSET - len(cave)) + warmup_keys
             cave = cave + b"\xCC" * (SEEK_CLEAR_OFFSET - len(cave)) + seek_clear
             cave = cave + b"\xCC" * (WARMUP_LIMITS_OFFSET - len(cave)) + warmup_limits
@@ -5419,10 +5177,6 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                     patch(data, *change)
                 if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in MAP_ID_READERS]):
                     sys.exit("a base relocation under a reader of the options' map")
-                patch(data, *EMPTY_SHOT_QUIET)
-                patch(data, *PROFILE_DYNAMIC_LOOKUP)
-                if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in (PROFILE_DYNAMIC_LOOKUP,)]):
-                    sys.exit("a base relocation under the profile's dictionary lookup")
                 for change in VORBIS_WORD_EDITS:
                     patch(data, *change)
                 for change in GRAPHICS_CHOICE_COUNTS + SHADING_SHADOW_CULL + ANISOTROPY_LIST:
@@ -5588,10 +5342,6 @@ def weapon_camo_bin():
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "weapon_camo_026g.section.bin")
 
 
-def spot_bin():
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "spot_026g.section.bin")
-
-
 def forward_scroll_bin():
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "forward_scroll_026g.section.bin")
 
@@ -5722,7 +5472,7 @@ def with_kit_apply(code, linked):
 
 
 def artefacts_backs(linked):
-    """Where each of the artefacts' ten entries (ARTEFACTS_HOOKS' symbols)
+    """Where each of the artefacts' entries (ARTEFACTS_HOOKS' symbols)
     goes on: the target of the first `jmp near` back into .text after the
     entry's own code, when the entry is a `jmp near`; else None."""
     block = linked.blocks["artefacts.code"]

@@ -18,11 +18,11 @@ a modifier whose key the config lacks, so an item that can carry one has the key
 | `BackpedalSpeed` | `srp_backpedal_speed_modifier` | trousers' and backpacks' roll 1392-1394 | patch 228: the backward states' speeds x (1 + it) |
 | `ArtefactWear` | `srp_artefact_wear_modifier` | the Artifact-master's 1350 | patch 109: above 0, the holder's artefacts keep 90 % per activation |
 | `MeleeKnockback` | `srp_melee_knockback_modifier` | the Force Protein's 1330 | patch 76 (visual): a gun-stock kill's ragdoll pushed 1 + it times |
-| `BlastDamage` | `srp_blast_damage_modifier` | body armour's and backpacks' roll 1402-1404 | patch 229's own `medical.hit` (order 3, after Blast Drill): an explosive hit's damage x max(0, 1 + it) |
+| `BlastDamage` | `srp_blast_damage_modifier` | body armour's and backpacks' roll 1402-1404 | patch 229, called by patch 491's hit after Blast Drill: an explosive hit's damage x max(0, 1 + it) |
 | `QuietSteps` | `srp_quiet_steps_modifier` | boots' roll 1412-1414 | patch 259 (sound): the wearer's step sounds heard 1 - it as far |
 | `GrenadeThrowTime` | `srp_grenade_throw_time_modifier` | gloves' roll 1422-1424 | grenade pin pull and release take 6/8/10% less time |
 | `CrateRefillTime` | `srp_crate_refill_time_modifier` | backpacks' roll 1452-1454 | `technical.resupply_time` (order 1, after Dexterous Hands): an ammo crate's time x max(0, 1 + it) |
-| `ArtefactRestore` | `srp_artefact_restore_modifier` | the Pilgrim container's 1460 | patch 109 at `battery.carrier_tick` (order 9): the share of full power its holder's worn artefacts get back per second (artefacts.md, "Restoration") |
+| `ArtefactRestore` | `srp_artefact_restore_modifier` | the Pilgrim container's 1460 | patch 109 at `player_tick::on_tick`: the share of full power its holder's worn artefacts get back per second (artefacts.md, "Restoration") |
 | `ArtefactPower` | `srp_artefact_power_modifier` | full Pilgrim set, 1490 | Scales remaining power for effects and quick slots. Packed as kind 10 in the set's modifier 37. |
 | `GreenMedkitStack` | `srp_green_medkit_stack_modifier` | full Monolith Reliquary set, 1500 | Keeps the mild pulse when the two medicines overlap. Packed as kind 11. |
 | `HeadPain` | `srp_head_pain_modifier` | full Monolith Veil set, 1530 | [Brain and face hits](damage_model.md#monolith-veil) cause 10% less pain. Packed as kind 12. |
@@ -83,9 +83,9 @@ from the current kit on every call. Nothing is cached outside the table or saved
 
 ## The hook points, and why they are all (the exact exe, 2026-11-29)
 
-Linking (`srp.armour_linked` 0x33F3B4, `srp.booster_linked` 0x33F9A4): inside armor::add_modifiers
-(0x33F3A0) and booster::add_modifiers (0x33F990), after the holder's player is known, before the nodes'
-loop; the kit is the player's current one (+6B8h profile, +115h kit), as the loop's. No code calls
+Linking: in armor::add_modifiers (0x33F3A0, ours whole since patch 492: `vostok/body/armour.rs`) and in
+booster::add_modifiers (0x33F990, the hook `srp.booster_linked` 0x33F9A4), after the holder's player is
+known, before the nodes are linked; the kit is the player's current one (+6B8h profile, +115h kit), as the loop's. No code calls
 either function but its two thunks, vtable slots +38h (0x33F370, 0x33F960: inventory::setup_from_profile
 0x2FD1B6, every slot's item at a spawn) and +6Ch (0x33F380, 0x33F970: inventory_item::deserialize then
 add_modifiers, from inventory::deserialize 0x2FE7CE at a world load); no data names them but those
@@ -97,9 +97,9 @@ one user is the record's constructor):
 
 | Site | Where | When |
 |---|---|---|
-| `srp.spawn_emptied` 0x2DACD7 | base_player::initialize | a spawn, a respawn, a kit change (then setup_from_profile links the kit's items) |
-| `srp.load_emptied` 0x2DB753 | base_player::deserialize | a world load: a rollback and its re-simulation, a late join, a replay seek (then inventory::deserialize links them) |
-| `srp.reset_emptied` 0x2DBEEE | base_player::reset_kit | the kit reset (then inventory::reset_items; nothing linked) |
+| `player_life.rs` (patch 519) | base_player::initialize | a spawn, a respawn, a kit change (then setup_from_profile links the kit's items) |
+| `player_state.rs` (patch 520) | base_player::deserialize | a world load: a rollback and its re-simulation, a late join, a replay seek (then inventory::deserialize links them) |
+| `player_life.rs` (patch 519) | base_player::reset_kit | the kit reset (then inventory::reset_items; nothing linked) |
 | `srp.kit_made` 0x2F7BE1 | profile_kit_record's constructor 0x2F7BB0 | a profile is made (player_profile 0x2F7C50's three kits; a new profile at a freed one's address starts empty) |
 | `srp.kit_copied` 0x284EF4 | player_profile::copy_kit 0x284EA0 | the lobby's profile copies (operator= 0x284D10, from 0x284B10 only) |
 

@@ -126,7 +126,6 @@ pub mod duplet;
 // patch 194: the grenade markers tell a smoke and a toxic smoke apart
 pub mod grenade_icons;
 pub mod footsteps;
-pub mod zone_guards;
 // patch 261: a player drawn before his first spawn is not ticked with no animation tree
 pub mod draw_no_tree;
 // patch 153: a step on a walker-only floor finds its ground
@@ -137,7 +136,6 @@ pub mod exact_world;
 // patch 292: forced rollbacks in a replay (SKHID_FORCED_ROLLBACK)
 pub mod forced_rollback;
 // patch 295: the count of world loads the homes of side state read (vostok::side)
-pub mod side_state;
 
 pub mod weapon_pickup;
 // the shooting range's weapon desk: its state in the world and the place's build in slot 7 (patch 85's switch)
@@ -161,7 +159,6 @@ pub mod offscreen_sounds;
 pub mod technical_smoke;
 
 pub mod hand_kill;
-pub mod trap_stock_hit;
 pub mod forest_glow;
 pub mod artefact_sense;
 
@@ -213,6 +210,13 @@ pub mod scene_play;
 pub mod clip_intervals;
 // patches 566, 567: a player is given another mix (A5)
 pub mod lexeme_target;
+pub mod posture;
+pub mod landing;
+pub mod player_input;
+pub mod player_tick;
+pub mod player_events;
+pub mod player_life;
+pub mod player_state;
 // patch 411: a shown match's frame makes its resources for at most 2 ms
 pub mod dispatch_pace;
 pub mod particle_room;
@@ -236,7 +240,7 @@ pub mod sign_in_cipher;
 pub mod offline;
 // patch 390: the user folder is <game>\user, not <Documents>\survarium
 pub mod user_folder;
-pub mod tick_parts;
+pub mod player_hit;
 pub mod player_kit;
 // patch 530: the kit screen's panel shows a kit as the player would have it
 pub mod kit_preview;
@@ -293,7 +297,6 @@ pub mod simd_dispatch;
 // patch 297: the particles' turbulence update in Rust (the game's floats, no x87 floor calls or fsin)
 pub mod particle_turbulence;
 // patch 228: the crouch states' speeds by the kit's crouch-walk speed; movement while aiming counted
-pub mod movement_bonuses;
 // patch 229: srp's own player modifiers beside the game's 68, counted for a kit as its items' are
 pub mod srp_modifiers;
 // patch 193: material_pair takes an id past its table as the default material
@@ -437,6 +440,41 @@ pub mod convex_cast;
 pub mod ray_cast;
 pub mod walk_step;
 pub mod walker;
+pub mod modifiers;
+pub mod stamina;
+// patch 481: a gun's spread (docs/PLAN-RUST-ENGINE.md, part 2b)
+pub mod spread;
+// patches 483 and 484: the gun (parts 2c and 2d)
+pub mod gun;
+pub mod gun_life;
+pub mod gun_states;
+pub mod body;
+pub mod armour;
+pub mod blast;
+pub mod bullet_flight;
+pub mod bullet_manager;
+pub mod medkit;
+pub mod grenades;
+pub mod traps;
+pub mod sensors;
+pub mod zones;
+pub mod anomalies;
+pub mod usables;
+pub mod ammo_crate;
+pub mod battery;
+pub mod battery_container;
+pub mod item;
+pub mod supplies;
+pub mod oxygen_tank;
+pub mod artefact_base;
+pub mod artefact_container;
+pub mod artefact_kinds;
+pub mod match_statistics;
+pub mod respawn_rule;
+pub mod match_rules;
+pub mod batteries;
+pub mod world_state;
+pub mod world_step;
 pub mod world_tick;
 pub mod world_contents;
 pub mod world_things;

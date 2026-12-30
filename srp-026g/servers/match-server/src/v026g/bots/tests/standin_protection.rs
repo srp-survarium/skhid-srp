@@ -10,7 +10,7 @@
 //!   inside it get the end now plus `invulnerability_duration` and the fade `invulnerability_attenuation`
 //!   (0x31AD03..0x31AD15) - unless the end is -1: exe patch 179's `on_zone_protect` skips them
 //!   (`client-patches/rust/patches/src/shot_protection.rs:24`, the skip at `effect_zone.protect` 0x31AD0F).
-//! - **A gun's shot** (exe patch 179, `shot_protection.rs:16` `on_fired`, at `weapon_stats.fired` 0x2D7843 in
+//! - **A gun's shot** (exe patch 179, `shot_protection.rs` `on_fired`, told by `player_events::fired`,
 //!   `base_player::on_fire` 0x2D7800, every shot of `weapon_core::instant_fire` 0x2E23A0): the shooter's end -1 until his
 //!   next spawn (no grenade, no melee: the stand-in fires only guns).
 //! - **A hit** (`hit_impl` 0x2D9B90): dropped while the factor is 1 or more (0x2D9BBE..0x2D9BCB), so it does nothing at all;

@@ -24,25 +24,21 @@ site's span (or the branch after it):
   forgets it;
 - apply_new_input after process_quick_slots (0x2D877C, the press: EDI the
   player, the actions before at [esp+24h], the time at [ebp+8]),
-  weapon_core::tick's join (0x2E0A45, EBP the weapon, EBX the time) and
-  weapon_core::deactivate's entry (0x2E2DB0): seen through the player's
+  a gun's tick and its deactivate, whole (0x2E09E0 and 0x2E2DB0,
+  gun_user_026g.py: who has it): seen through the player's
   state's end, base_player::serialize's epilogue (0x2DB47E, the game's byte
   writer 0x1F3DE0 recorded: patch 78's 32 bytes, then the record) and its
   load (0x2DBAB5, a reader over a made-up state's end);
-- the shot's reads of the aim: get_dispersed_bullet_direction's aim
-  progress (0x2E1D68, XMM1 before the compare with 1.0), dispersion_
-  calculator::tick's m_aimed test (0x331375, to the branch it takes:
-  0x33137E aimed, 0x331388 the hip's), get_skill_influence's and
-  get_target_koef's loads of it (0x33149D: CL; 0x331572: DL, after the push
-  of EDI).
+- what reads the aim, called whole: a shot (where it goes) and a
+  gun's tick (its spread's calculator after it).
 
 Checked: a press of a weapon with a second sight switches it (once: a
 press while switching, a bit held from the input before, a weapon of one
 sight and a weapon in no weapon slot switch nothing); its tick ends it 500
 ms after the press, not before; putting it away undoes it; while it lowers
-the aim the shot's aim is the effective one and every m_aimed read takes
-the hip's, before its first tick after the press and when it is settled the
-original's bit for bit (every register, the flags' branch, ESP); the record
+the aim a shot goes where the original's does at the effective aim and the
+spread is the original's of a gun that is not aimed, before its first tick
+after the press and when it is settled the original's bit for bit; the record
 saved is the states, a load gives them back and the next save writes what
 was loaded; a state without a record leaves the player unkept (no record
 written, no press taken) until its next life; another gun in the slot is on
@@ -63,18 +59,13 @@ import patch_026g as base
 import check_hide_ui_026g as hide
 import check_item_hotkeys_026g as hotkeys
 import check_reload_commit_026g as reload
+import gun_user_026g as gun_user
+import quiet_player_026g as quiet_player
 
 MADE, MADE_AFTER = 0x2DF0D0, 0x2DF0D5
 DESTROYED, DESTROYED_AFTER = 0x2DF570, 0x2DF578
-PRESS, PRESS_AFTER = 0x2D877C, 0x2D8782
-TICK, TICK_AFTER = 0x2E0A45, 0x2E0A4B
-DEACTIVATE, DEACTIVATE_AFTER = 0x2E2DB0, 0x2E2DB6
 SAVE, SAVE_AFTER = 0x2DB47E, 0x2DB483
 LOAD, LOAD_AFTER = 0x2DBAB5, 0x2DBABC
-BULLET, BULLET_AFTER = 0x2E1D68, 0x2E1D6D
-DISPERSION, AIMED, HIP = 0x331375, 0x33137E, 0x331388
-SKILL, SKILL_AFTER = 0x33149D, 0x3314A3
-TARGET, TARGET_AFTER = 0x331572, 0x331579
 WRITE_U8 = 0x1F3DE0                     # the byte writer: EAX the value, [esp+4] the writer; ret 14h
 CHILD, HAS = 0x0F6B10, 0x0F6C00         # a config table's child (EAX, EDI the name) and has (EAX, ESI)
 SCOPE_NEXT, BIT = 0x5A, 1 << 30
@@ -85,6 +76,11 @@ PLAYER = DATA + 0x20000                 # 10000h
 INVENTORY = DATA + 0x40000
 WEAPONS = DATA + 0x50000                # 2000h each
 CONFIGS = DATA + 0x80000
+PROFILE = PLAYER + 0x2000               # its kits change nothing
+NUMBERS = DATA + 0x98000                # a gun's and its shooter's, and what a call answers
+USER = DATA + 0x9A000                   # who has a gun, for its tick
+QUIET, PACKET = DATA + 0xA8000, DATA + 0xAA000              # what else a player has, for their input
+CLIENT_GUN = 0xA04174                   # the client's gun, whose methods do nothing in an input
 WRITER, READER, STATE = DATA + 0x90000, DATA + 0x90100, DATA + 0x91000
 PLACE, KIT, SPAWNED = 3, 1, 90_000
 SIGHTED, SECOND, PLAIN, LOOSE = (WEAPONS + 0x2000 * n for n in range(4))   # slot 7's, slot 10's, ...
@@ -120,7 +116,24 @@ class Run(hide.Run):
             self.word(weapon + 8, PLAYER)
             self.word(weapon + 0x10 + 0x25C, weapon + 0x1000)      # its item's dictionary entry
             emu.mem_write(weapon + 0x1000, struct.pack("<H", gun))
+            self.floats(weapon + 0x3D8, 0.4, 0.5, 1, 6, 5, 4, 1.5, 0.8)
+            for at, value in ((0, weapon), (4, NUMBERS), (8, NUMBERS + 0x40)):
+                self.word(weapon + 0x3F8 + at, value)
+        self.word(PLAYER + 0x6B8, PROFILE)
+        self.floats(NUMBERS, *(1 + n / 4 for n in range(15)))
+        self.floats(NUMBERS + 0x40, *(0.9 - n / 16 for n in range(13)))
+        self.floats(NUMBERS + 0x80, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)      # who looks along z
         self.slots(SIGHTED, SECOND)
+
+    def floats(self, at, *values):
+        self.emu.mem_write(at, struct.pack(f"<{len(values)}f", *values))
+
+    def whole(self, start, regs, *arguments):
+        """A function called, back at its caller with its arguments popped."""
+        frame = struct.pack(f"<{1 + len(arguments)}I", hide.SENTINEL, *arguments)
+        _, out, esp, _ = self.site(start, (hide.SENTINEL,), regs, {0: frame})
+        assert esp == hide.STACK + 0x9000 + len(frame), hex(esp)
+        return out
 
     def slots(self, first, second):
         self.word(INVENTORY + 0x10C + 4 * 7, first + 0x10 if first else 0)
@@ -160,7 +173,8 @@ class Run(hide.Run):
 
     def write(self, emu, *_):
         sp = emu.reg_read(UC_X86_REG_ESP)
-        assert self.read(sp + 4) == WRITER, hex(self.read(sp + 4))
+        if self.read(sp + 4) != WRITER:
+            return                                                      # a gun's (gun_user): the game's own writes it
         self.written.extend(emu.mem_read(emu.reg_read(UC_X86_REG_EAX), 1))
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
         emu.reg_write(UC_X86_REG_ESP, sp + 24)
@@ -185,18 +199,33 @@ class Run(hide.Run):
         return self.site(DESTROYED, (DESTROYED_AFTER,), {}, {4: struct.pack("<I", weapon)})
 
     def press(self, now, before=0, actions=BIT, held=SIGHTED):
+        """An input, whole: with these keys, after one with those `before`."""
+        its = self.read(held)
         self.word(PLAYER + 0x128, held)
-        self.word(PLAYER + 0x330, actions)
-        frame, ebp = {0x24: struct.pack("<I", before)}, hide.STACK + 0xA000
-        self.word(ebp + 8, now)
-        return self.site(PRESS, (PRESS_AFTER,), {UC_X86_REG_EDI: PLAYER, UC_X86_REG_EBP: ebp}, frame)
+        self.word(PLAYER + 0x12C, held)
+        gun_user.User(self.emu, held, PLAYER, USER)
+        quiet_player.quiet(self.emu, PLAYER, QUIET)
+        self.word(PLAYER + quiet_player.CLIPS, PLAYER)
+        self.word(PLAYER + 0x330, before)
+        self.word(held, CLIENT_GUN)
+        self.emu.mem_write(CLIENT_GUN, bytes(quiet_player.METHODS_SIZE))
+        quiet_player.held(self.emu, CLIENT_GUN, QUIET + quiet_player.SIZE)
+        self.emu.mem_write(PACKET, struct.pack("<2I", 0, actions))
+        self.whole(quiet_player.INPUT, {UC_X86_REG_ECX: PLAYER}, now, PACKET)
+        self.word(held, its)
 
     def tick(self, now, weapon=SIGHTED):
-        self.word(weapon + 0x5A4, now)
-        return self.site(TICK, (TICK_AFTER,), {UC_X86_REG_EBP: weapon, UC_X86_REG_EBX: now})
+        """A tick of the gun in hand."""
+        user = gun_user.User(self.emu, weapon, PLAYER, USER)
+        user.breathes()
+        user.rested()
+        self.whole(gun_user.TICK, {UC_X86_REG_ECX: weapon}, now)
 
     def deactivate(self, weapon=SIGHTED):
-        return self.site(DEACTIVATE, (DEACTIVATE_AFTER,), {UC_X86_REG_ECX: weapon})
+        user = gun_user.User(self.emu, weapon, PLAYER, USER)
+        user.gun_does(gun_user.IDLE, gun_user.HIDE)
+        user.is_loaded()
+        self.whole(gun_user.PUT_AWAY, {UC_X86_REG_ECX: weapon}, 0)
 
     def save(self, player=PLAYER):
         """The state's end as base_player::serialize writes it: patch 78's bytes and what follows."""
@@ -215,23 +244,21 @@ class Run(hide.Run):
         return self.read(READER + 4) - (STATE + 0x40)
 
     def aim(self, read, now, aimed=1, progress=1.0, weapon=SIGHTED):
-        """A read of the weapon's aim at `now`: (where it stopped, the value read, ESP)."""
+        """What reads the weapon's aim at `now`, and what it makes of it."""
         self.word(weapon + 0x5A4, now)
         self.emu.mem_write(weapon + 0x5E8, bytes([aimed]))
-        self.emu.mem_write(weapon + 0x5FC, struct.pack("<f", progress))
-        if read == "bullet":
-            self.emu.reg_write(UC_X86_REG_XMM1, f32(progress))
-            stopped, out, esp, _ = self.site(BULLET, (BULLET_AFTER,), {UC_X86_REG_EBX: weapon},
-                                             {0x70: struct.pack("<I", 0x5151)})
-            return stopped, self.emu.reg_read(UC_X86_REG_XMM1) & 0xFFFFFFFF, esp, out
-        if read == "dispersion":
-            stopped, out, esp, _ = self.site(DISPERSION, (AIMED, HIP), {UC_X86_REG_EAX: weapon})
-            return stopped, None, esp, out
-        if read == "skill":
-            stopped, out, esp, _ = self.site(SKILL, (SKILL_AFTER,), {UC_X86_REG_ECX: weapon})
-            return stopped, out[UC_X86_REG_ECX] & 0xFF, esp, out
-        stopped, out, esp, _ = self.site(TARGET, (TARGET_AFTER,), {UC_X86_REG_EAX: weapon})
-        return stopped, out[UC_X86_REG_EDX] & 0xFF, esp, out
+        self.floats(weapon + 0x5FC, progress)
+        self.floats(weapon + 0x404, 1.5, 1, 2, 0.5)
+        self.word(weapon + 0x414, now - 100)
+        self.floats(weapon + 0x418, 0.7)
+        self.word(weapon + 0x5BC, 4711)
+        self.floats(weapon + 0x5C0, 0, 6.2831855)
+        if read == "a shot":
+            user = gun_user.User(self.emu, weapon, PLAYER, USER)
+            user.is_loaded()
+            return user.shoots(self.whole, now), self.read(weapon + 0x5BC)
+        self.tick(now, weapon)
+        return bytes(self.emu.mem_read(weapon + 0x404, 0x2C))
 
 
 class PairedReload(reload.Machine):
@@ -268,14 +295,18 @@ class PairedReload(reload.Machine):
             matrices = matrices[:192] + mag + matrices[256:]
         self.emu.mem_write(data, matrices)
         self.word(reload.WEAPON + 0x1810, DATA + 0xA1000)
-        self.word(reload.WEAPON + 0x330, reload.STATE)
-        self.word(reload.STATE + 0x124, state)
+        # what the gun does, for as long as it is drawn
+        does, reloads = self.read(reload.WEAPON + 0x330), self.state()
+        self.word(reload.WEAPON + 0x330, reloads)
+        self.word(reloads + 0x124, state)
         self.word(sp + 0xC, data)
         self.word(sp + 0x10, 10)
         self.word(DATA + 0xA4000, DATA + 0xA0000)
         self.pose = None
         self.game.site(0x244F3F, (0x244F5F,), {UC_X86_REG_EBP: sp, UC_X86_REG_EBX: reload.WEAPON,
                                              UC_X86_REG_EDI: DATA + 0xA4000 - 0x200064})
+        self.word(reload.WEAPON + 0x330, does)
+        self.word(reloads + 0x124, gun_user.RELOAD)
         assert self.emu.mem_read(data, len(matrices)) == matrices
         expected = bytearray(matrices)
         if turned:
@@ -294,7 +325,7 @@ class PairedReload(reload.Machine):
                     assert abs(actual[12+i]-want) < 1e-6, (bone, shown, actual, want)
 
     def start(self, loaded, reserve=120):
-        self.setup(reload.RELOAD_VTABLES["314 (sound handler)"], loaded, reserve)
+        self.setup(reload.RELOADS["314"], loaded, reserve)
         # setup clears the reload fixture up to INVENTORY. Give its player
         # a life and the two weapon slots the constructor check uses.
         player = reload.PLAYER
@@ -304,7 +335,30 @@ class PairedReload(reload.Machine):
         self.word(player + 0x328, self.spawned)
         self.word(reload.WEAPON + 0x10 + 0x25C, reload.WEAPON + 0x1000)
         self.word(reload.WEAPON + 0x1000, self.model)
-        self.initialize(picked=False)
+        self.begins()
+
+    def finalize(self):
+        """The reload is over, or left before its end."""
+        if self.read(self.state() + gun_user.whole.DONE, 1):
+            self.is_over()
+        else:
+            self.is_left()
+
+    def rests(self):
+        self.user.is_done()
+        assert self.user.goes_on(self.whole) == gun_user.IDLE
+
+    def joins(self, awaited):
+        """The same reload in the game of somebody who joins while it waits for that clip."""
+        self.rests()
+        self.begins()
+        self.byte(self.state() + gun_user.whole.AWAITED, awaited)
+        world = self.user.saved(self.whole)
+        self.is_left()
+        self.rests()
+        self.user.is_as(self.whole, world)
+        self.word(reload.WEAPON + 0x538, reload.AMMO)
+        assert self.user.doing() == gun_user.RELOAD
 
     def check_restored_exchange(self):
         # A player joining during the return sees the same hand take on
@@ -313,7 +367,7 @@ class PairedReload(reload.Machine):
         self.start(12, 30)
         assert self.picks(314)[0] == 0
         self.seat()
-        self.end(reload.HANDLE)
+        self.end(0)
         self.finalize()
         self.start(10, 12)
         assert self.picks(314)[0] == 4
@@ -326,11 +380,11 @@ class PairedReload(reload.Machine):
             self.start(active, spare)
             self.finalize()
             assert self.game.load(state, reload.PLAYER) == len(state)
-            self.deserialize(4)
+            self.joins(4)
             assert self.picks(314)[0] == 4
             self.seat()
             assert self.ammo() == (12, 0, 10)
-            self.end(reload.HANDLE + 4)
+            self.end(4)
             self.finalize()
             assert self.ammo() == (12, 0, 10)
             self.draw(False, 5, (True, True))
@@ -344,7 +398,7 @@ class PairedReload(reload.Machine):
             self.start(12, 30)
             assert self.picks(314) == (0, 0x164)
             self.seat()
-            self.end(reload.HANDLE)
+            self.end(0)
             self.finalize()
             assert self.ammo() == (30, 0, 12)
             self.start(remaining, 12)
@@ -358,7 +412,7 @@ class PairedReload(reload.Machine):
                     self.seat()
                     assert self.ammo() == (other, 0, old), self.ammo()
                 assert self.picks(314, posture=1)[0] == index
-                self.end(reload.HANDLE + index)
+                self.end(index)
                 self.finalize()
                 assert self.ammo() == (other, 0, old), self.ammo()
                 self.draw(index == 0, 5, (True, True))
@@ -377,7 +431,7 @@ class PairedReload(reload.Machine):
             self.seat()
             assert self.ammo() == (30, 0, left), self.ammo()
             self.draw(False, 4, (bool(left), True))
-            self.end(reload.HANDLE + index)
+            self.end(index)
             self.finalize()
             self.draw(True, 5, (bool(left), True))
             assert self.ammo() == (30, 0, left)
@@ -391,7 +445,7 @@ class PairedReload(reload.Machine):
                         assert self.ammo() == (0, 0, left)
                         continue
                     self.seat()
-                    self.end(reload.HANDLE + 6)
+                    self.end(6)
                     self.finalize()
                     self.draw(False, 3, (True, False))
                     assert self.ammo() == (left, 0, 0)
@@ -405,7 +459,7 @@ class PairedReload(reload.Machine):
                 assert self.picks(314) == (6, 0x168)
                 self.draw(True, 3, (False, False))
                 self.seat()
-                self.end(reload.HANDLE + 6)
+                self.end(6)
                 self.finalize()
                 self.draw(False, 3, (True, True))
         for loaded, index, item in [(12, 0, 0x164), (0, 6, 0x168), (0, 2, 0x164), (12, 4, 0x168)]:
@@ -420,7 +474,7 @@ class PairedReload(reload.Machine):
             self.draw(False, 4)  # baked reload curve, never turned twice
             assert self.picks(314, posture=1) == want
             assert self.picks(314) == want
-            self.end(reload.HANDLE + index)
+            self.end(index)
             self.finalize()
             self.draw(index < 4, 3)
             self.draw(index < 4, 5)
@@ -434,7 +488,7 @@ class PairedReload(reload.Machine):
         self.start(10, 12)
         assert self.picks(314, posture=1)[0] == 4
         self.seat()
-        self.end(reload.HANDLE + 4)
+        self.end(4)
         self.finalize()
         assert self.ammo() == (22, 0, 0)
         print("  ok paired reloads: four takes, cancellation, commit, posture, then plain with same ID")
@@ -485,45 +539,39 @@ def main():
     report(run.save()[CARRY:] == record(),
            "no switch: a press of a weapon whose side is no side, of a weapon in no weapon slot, a bit held "
            "from the input before, an input without it")
-    a, b = stock.press(T), run.press(T)
-    report(a == b and run.save()[CARRY:] == record((2, T)),
+    run.press(T)
+    report(run.save()[CARRY:] == record((2, T)),
            f"the press at {T} ms of the weapon with a second sight in slot 7: switching to it since then "
-           f"{run.save()[CARRY:].hex()}; registers, ESP, flags the original's")
+           f"{run.save()[CARRY:].hex()}")
 
-    print("the shot's reads of the aim while the switch lowers it, and else (the original's)")
+    print("a shot and the spread's tick while the switch lowers the aim, and else")
     for now, switching in ((T, False), (104_550, False), (104_600, True), (104_800, True), (105_000, True)):
-        for read in ("bullet", "dispersion", "skill", "target"):
-            a, b = stock.aim(read, now), run.aim(read, now)
-            if not switching:
-                ok, what = a == b, "the original's"
-            elif read == "bullet":
-                s = (now - 104_550) / 500
-                want = f32(max(0.0, min(1.0, 1.0 - min(s, 1 - s))))
-                ok, what = a[0] == b[0] and a[1] == f32(1.0) and b[1] == want and a[2] == b[2], \
-                    f"the effective aim {struct.unpack('<f', struct.pack('<I', b[1]))[0]:.3f}"
-            elif read == "dispersion":
-                ok, what = a[0] == AIMED and b[0] == HIP and a[2] == b[2], "the hip's branch"
-            else:
-                ok, what = a[1] == 1 and b[1] == 0 and a[0] == b[0] and a[2] == b[2], "m_aimed read as 0"
-            report(ok, f"{read} at {now} ms: {what}")
-    for read in ("bullet", "dispersion", "skill", "target"):
+        s = (now - 104_550) / 500
+        want = max(0.0, min(1.0, 1.0 - min(s, 1 - s))) if switching else 1.0
+        a, b = stock.aim("a shot", now, progress=want), run.aim("a shot", now)
+        report(a == b, f"a shot at {now} ms goes where the original's does at an aim of {want:.3f}: {b[0]}")
+        a, b = stock.aim("the spread", now, aimed=int(not switching)), run.aim("the spread", now)
+        report(a == b, f"the spread at {now} ms: the original's of a gun {'at the hip' if switching else 'at the eye'}")
+    settled, lowered = run.aim("a shot", T), run.aim("a shot", 104_800)
+    report(settled != lowered, "which are not the same shot")
+    settled, lowered = run.aim("the spread", T), run.aim("the spread", 104_800)
+    report(settled != lowered, "nor the same spread")
+    for read in ("a shot", "the spread"):
         for aimed, progress in ((0, 0.0), (1, 0.4)):
             a, b = stock.aim(read, 104_800, aimed, progress, SECOND), run.aim(read, 104_800, aimed, progress, SECOND)
             report(a == b, f"{read} of the slot 10 weapon (not switching), m_aimed {aimed}, aim {progress}: the "
                            "original's")
 
-    print("the switch's end (weapon_core::tick 0x2E0A45) and putting the weapon away (deactivate 0x2E2DB0)")
+    print("the switch's end (a gun's tick 0x2E09E0) and putting the weapon away (deactivate 0x2E2DB0)")
     run.press(T + 100)
-    a, b = stock.tick(105_000), run.tick(105_000)
-    report(a == b and run.save()[CARRY:] == record((2, T)),
-           "a press while switching is nothing; a tick before the end (105000) leaves it switching; "
-           "registers the original's")
+    run.tick(105_000)
+    report(run.save()[CARRY:] == record((2, T)),
+           "a press while switching is nothing; a tick before the end (105000) leaves it switching")
     run.tick(105_050)
     report(run.save()[CARRY:] == record((1, 0)), "the tick at 105050 ms (past 105020): on the second sight")
     run.press(200_000)
-    a, b = stock.deactivate(), run.deactivate()
-    report(a == b and run.save()[CARRY:] == record((1, 0)),
-           "a press at 200000, then the weapon put away: back on the second sight; registers the original's")
+    run.deactivate()
+    report(run.save()[CARRY:] == record((1, 0)), "a press at 200000, then the weapon put away: back on the second sight")
     run.press(300_000)
     run.tick(300_500)
     report(run.save()[CARRY:] == record(), "a press at 300000 and the tick at 300500: on the main sight")

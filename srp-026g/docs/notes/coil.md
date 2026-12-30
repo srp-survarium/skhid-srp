@@ -67,7 +67,7 @@ Lines marked **proposed** are mine, for the owner to confirm or change; the rest
 ## Active: the disabling
 
 - At the press, as every kind: the copy in its passive with its cooldown 0 (artefact_base::action
-  0x313300); the reach taken at the activation's hook (0x313333, after enable_active).
+  0x313300); the reach taken at the activation, after enable_active.
 - It disables every artefact of every living player within `data/active/radius` (10 m), its
   activator too ("you cannot activate artis too"), teammates and enemies alike, until its active
   ends (**proposed**: wherever they go; one who walks in later is not touched; through a death and

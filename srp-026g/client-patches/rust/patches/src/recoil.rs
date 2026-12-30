@@ -1,5 +1,5 @@
 //! Patch 274: a weapon's recoil, the `recoil` crate's rule in place of the
-//! game's shot (0x331C50) and tick (0x331A50) of its recoil calculator
+//! game's shot and tick (called by a gun's, `vostok::gun_life` and `vostok::gun`) of its recoil calculator
 //! (docs/notes/recoil.md).
 //!
 //! A kick arrives whole whatever the rate of fire, and the way back waits
@@ -19,9 +19,9 @@
 use ::recoil::{Streak, Tuning, Weapon};
 
 use crate::vostok::log::{self, Piece};
-use crate::vostok::recoil::{self as game, Loading, Saving, Shooting, Ticking};
+use crate::vostok::recoil::{self as game, Shooting, Ticking};
 use crate::vostok::second_sight::{self, WeaponId};
-use crate::vostok::{Context, Flow, Lock, NoExit, RecoilOnShotExit, RecoilOnTickExit, Thread};
+use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
 
 /// The weapons alive whose config tunes its recoil: a match's are at most
 /// its places' kits' two weapon slots (120), the lobby's and the previews'
@@ -118,47 +118,33 @@ pub fn on_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The calculator's shot, whole.
-pub fn on_shot(ctx: &mut Context<'_>) -> Flow<RecoilOnShotExit> {
-    let Some(mut shooting) = Shooting::at(ctx) else { return Flow::Continue };
+/// A weapon's shot.
+pub fn shoot(thread: &Thread, mut shooting: Shooting<'_>) {
     let weapon = shooting.weapon();
-    let (rule, streak) = rule(ctx.thread(), weapon, shooting.kick());
+    let (rule, streak) = rule(thread, weapon, shooting.kick());
     let shot = shooting.shot();
     let fired = ::recoil::shot(shooting.before(streak), &rule, &shot, &shooting);
-    TUNED.with(ctx.thread(), |table| table.set_streak(weapon, fired.streak));
+    set_streak(thread, weapon, fired.streak);
     shooting.finish(fired);
-    Flow::Exit(RecoilOnShotExit::Returned)
 }
 
-/// The calculator's tick, whole: nothing for a weapon not fired since its reset.
-pub fn on_tick(ctx: &mut Context<'_>) -> Flow<RecoilOnTickExit> {
-    let Some(ticking) = Ticking::at(ctx) else { return Flow::Continue };
-    let (rule, streak) = rule(ctx.thread(), ticking.weapon(), ticking.kick());
+/// A weapon's tick: nothing for one not fired since its reset.
+pub fn tick(thread: &Thread, ticking: Ticking) {
+    let (rule, streak) = rule(thread, ticking.weapon(), ticking.kick());
     if let Some(mut fired) = ticking.fired(streak) {
         fired.tick(&rule, ticking.from, ticking.now);
         ticking.finish(fired);
     }
-    Flow::Exit(RecoilOnTickExit::Returned)
 }
 
-/// recoil_calculator::serialize's end: the streak after a shot's fields.
-pub fn on_saved(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(saving) = Saving::at(ctx) {
-        let (_, streak) = TUNED.with(ctx.thread(), |table| table.of(saving.weapon()));
-        saving.finish(streak);
-    }
-    Flow::Continue
+/// Where in its run `weapon` is, which a world saves after a shot's fields,
+pub fn streak(thread: &Thread, weapon: WeaponId) -> Streak {
+    TUNED.with(thread, |table| table.of(weapon).1)
 }
 
-/// recoil_calculator::deserialize after a shot's fields: the streak the
-/// saving game had (a late join, a resync, a rollback).
-pub fn on_world_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(loading) = Loading::at(ctx) {
-        let weapon = loading.weapon();
-        let streak = loading.streak();
-        TUNED.with(ctx.thread(), |table| table.set_streak(weapon, streak));
-    }
-    Flow::Continue
+/// and is again where a world says (a late join, a resync, a rollback).
+pub fn set_streak(thread: &Thread, weapon: WeaponId, streak: Streak) {
+    TUNED.with(thread, |table| table.set_streak(weapon, streak));
 }
 
 #[cfg(test)]

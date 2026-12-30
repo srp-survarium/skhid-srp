@@ -314,7 +314,7 @@ add to a player's state:
 - Whether it may be there is the match's rule: required in every player's state when the
   static info has the trial's entry (tag 13), refused when it has not. The check knows
   the match as it knows its mode.
-- The exe writes it at `carry.save` and reads it at `carry.load` before the turn's record
+- The exe writes it at `player_state.save` and reads it at `player_state.load` before the turn's record
   (hook order -2; the turn's is -1, the carry's 0), for the dead as for the living (a dead
   player's ring keeps his last life's roots, which no path uses).
 - The record's times are checked against the world's (`Record::decode`'s `now`): the time
@@ -334,7 +334,7 @@ add to a player's state:
   `m_respawn_disabled` with `Inventory::view` and the world's time; each `rewind::Fault` is
   its own refusal, and so are a missing record in a trial match and one in any other. Only a
   walk with the kits reaches it: the server's check. The game's own check (patch 87) stops at
-  the inventory header, as it does for the turn's record; the exe's `carry.load` reads it.
+  the inventory header, as it does for the turn's record; the exe's `player_state.load` reads it.
 - The kit byte: what a game sends is a kit (0..=2) or the switch (0x80)
   (`messages::ProfileInput::sent`); the server drops any other 0xDE (its owner told to
   discard it, counted as a refused input) and counts kit changes of kits alone. What is

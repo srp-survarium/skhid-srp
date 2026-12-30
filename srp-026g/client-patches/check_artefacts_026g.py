@@ -8,7 +8,7 @@ Requires Python `unicorn`. The exe's sections are loaded as they are, and
 the game's own code runs: a Spring's loader 0x33ACF0 with the config lookup
 0xF6B10 on a binary config written here (the keys and numbers of the
 release's artefact configs), the link and unlink of a Spring's passive and
-active nodes (0x311AD0, 0x311D10, 0x311BC0, 0x311DA0) into a made-up
+active nodes (0x311AD0, 0x311D10, 0x3118D0, 0x311DA0) into a made-up
 player's modifier lists, the modifier getter 0x2D5AE0 on those lists,
 Lifebone's enable_active 0x312250 with the pool lookup 0x2E58B0 and
 increase_health 0x32A420, artefact_base::action 0x313300 over a
@@ -16,10 +16,9 @@ made-up inventory's artefact slots, and Onyx's enable_active 0x3128C0,
 countdown 0x3127E0, end test 0x312A50 and hit callback 0x312BF0 on 1, 2
 and 3 Onyx, and the end of Onyx's client update from 0x25F9DD (the
 activation hint's set_parameterized_message 0x2375C0, a stub here). Stubs: the holder's two getters (the
-inventory's +174h, slots 2 and 3), a pool's two notifications from
-increase_health (0x32B920, 0x32A9C0), and the artefacts' enable_active in
-the action cases (they count presses). Says nothing about the HUD, the
-effects or a real match.
+inventory's +174h, slots 2 and 3) and the artefacts' enable_active in the
+action cases (they count presses). Says nothing about the HUD, the effects
+or a real match; who hears of a heal is check_body_026g.py's.
 
 The original must give the original's answers (a Spring's passive node 2
 max_carried_weight, no aim node; Lifebone heals no pool; one press fires one
@@ -37,20 +36,21 @@ import os
 import struct
 import sys
 import zlib
+from contextlib import contextmanager
 
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, \
     UC_X86_REG_EDI, UC_X86_REG_ESP, UC_X86_REG_EBX, UC_X86_REG_EBP, UC_X86_REG_EIP, UC_X86_REG_XMM0
 
 import patch_026g as base
+import quiet_player_026g as quiet_player
 
 SPRING_LOADER = 0x33ACF0                 # (esi = config at +340h; data), `ret 4`
 PASSIVE_LINK, PASSIVE_UNLINK = 0x311AD0, 0x311D10   # eax = the Spring; stdcall (the Spring)
-ACTIVE_LINK, ACTIVE_UNLINK = 0x311BC0, 0x311DA0
+ACTIVE_UNLINK = 0x311DA0
 GETTER = 0x2D5AE0                        # eax = kit block +0F4h, esi = index; (base, k), `ret 8`
 LIFEBONE_ACTIVE = 0x312250               # thiscall (time), `ret 4`
 ACTION = 0x313300                        # thiscall (pressed, time), `ret 8`
-NOTIFY, THRESHOLDS = 0x32B920, 0x32A9C0  # increase_health's notifications: stubs
 STAGGER = 0x2DBCD0                       # eax = the player; (time), `ret 4`
 INVENTORY_ACTION = 0x2FCAA0              # edi = the inventory; (slot, pressed, time), `ret 0Ch`
 SPRING_ENABLE, SPRING_DISABLE = 0x3118D0, 0x311970   # thiscall: (time) `ret 4`; () `ret`
@@ -72,8 +72,10 @@ ONYX = {0xEE8: 7, 0xEF0: 0.95, 0xEF8: 0.95, 0xF00: 0.35, 0xF08: 0.35, 0xF0C: 5.0
 
 MEMORY, STACK, STOP, STUB = 0x20000000, 0x21008000, 0x22000000, 0x22000100
 HINT, GAME = 0x22000800, 0x22001000      # an activation hint's text, the game (its hud at +1FCh)
-HOLDER, HOLDER_VT, PLAYER, KITS, CONFIG, POOLS, DM, NAMES = (MEMORY + 0x10000 * i for i in range(1, 9))
-GET_PLAYER, GET_DM, ENABLE_ACTIVE, RET4, RET8 = (STUB + 0x10 * i for i in range(5))
+HOLDER_VT, PLAYER, KITS, CONFIG, POOLS, DM, NAMES = (MEMORY + 0x10000 * i for i in range(2, 9))
+HOLDER = PLAYER + 0x108                  # the holder of his inventory in him
+GET_PLAYER, GET_DM, ENABLE_ACTIVE, RET4, RET8, THREAD_ID = (STUB + 0x10 * i for i in range(6))
+THREAD_ID_SLOT = 0x870118                # the import of GetCurrentThreadId, for the patches' locks
 
 # The release's numbers (srp-026g/scripts/content-edit/artefacts.tsv).
 SPRING = {"passive": {"movement_speed_mod": 0.05, "max_carried_weight_mod": 0.0, "aim_time_mod": -0.05},
@@ -136,16 +138,18 @@ class Game:
         emu.mem_write(ENABLE_ACTIVE, b"\xC2\x04\x00")
         emu.mem_write(RET4, b"\xC2\x04\x00")
         emu.mem_write(RET8, b"\xC2\x08\x00")
+        emu.mem_write(THREAD_ID, b"\xB8\x01\x00\x00\x00\xC3")
+        self.word(THREAD_ID_SLOT, THREAD_ID)
         self.word(HOLDER, HOLDER_VT)
         self.word(HOLDER_VT + 0x8, GET_DM)
         self.word(HOLDER_VT + 0xC, GET_PLAYER)
         self.word(PLAYER + 0x6B8, KITS)        # kit 0 (+115h is 0)
         self.word(DM, DM + 0x100)              # the owner: its pools at +108h
+        self.word(PLAYER + 0x2E0, DM + 0x100)
         self.next = MEMORY + 0xA0000
-        self.pressed, self.notified = [], 0
+        self.of_an_item = self.block(0x230)    # the dictionary's entry of every item (+25Ch): no stack, of no weight
+        self.pressed, self.quiet = [], set()
         emu.hook_add(UC_HOOK_CODE, self.on_code, begin=STUB, end=STUB + 0x100)
-        emu.hook_add(UC_HOOK_CODE, self.on_notify, begin=NOTIFY, end=NOTIFY)
-        emu.hook_add(UC_HOOK_CODE, self.on_notify, begin=THRESHOLDS, end=THRESHOLDS)
 
     def word(self, at, value):
         self.emu.mem_write(at, struct.pack("<I", value))
@@ -165,15 +169,6 @@ class Game:
         if address == ENABLE_ACTIVE:
             self.pressed.append(emu.reg_read(UC_X86_REG_ECX))
 
-    def on_notify(self, emu, address, size, _):
-        # 0x32B920 (`ret 4`, eax = the pool's subscribers) and 0x32A9C0
-        # (ecx = the pool): counted and returned from.
-        self.notified += 1
-        esp = emu.reg_read(UC_X86_REG_ESP)
-        ret = self.read(esp)
-        emu.reg_write(UC_X86_REG_ESP, esp + (8 if address == NOTIFY else 4))
-        emu.reg_write(UC_X86_REG_EIP, ret)
-
     def call(self, va, args=(), **regs):
         esp = STACK - 0x100
         for value in reversed(args):
@@ -186,6 +181,28 @@ class Game:
             self.emu.reg_write(REGISTER[name], value)
         self.emu.emu_start(va, STOP, count=2_000_000)
 
+    def player_tick(self, now, player=PLAYER, passed=50):
+        """A whole tick of a player, with whom nothing goes on but what the check gave them."""
+        if player not in self.quiet:
+            self.quiet.add(player)
+            quiet_player.quiet(self.emu, player, self.block(quiet_player.SIZE))
+        self.word(player + 0x324, now - passed)
+        self.call(quiet_player.TICK, (now,), ecx=player)
+
+    @contextmanager
+    def without(self, *functions):
+        """These functions of the exe, (address, the bytes of its arguments), do nothing meanwhile."""
+        kept = [(va, bytes(self.emu.mem_read(va, 3))) for va, _ in functions]
+        for va, takes in functions:
+            self.code(va, b"\xC2" + struct.pack("<H", takes))
+        yield
+        for va, was in kept:
+            self.code(va, was)
+
+    def code(self, va, made):
+        self.emu.mem_write(va, made)
+        self.emu.ctl_remove_cache(va, va + len(made))
+
     # A Spring with the config `tree`, its holder the made-up player.
     def spring(self, tree):
         obj = self.block(0x400)
@@ -193,8 +210,15 @@ class Game:
         self.emu.mem_write(config, config_bytes({"data": tree}, config))
         data = self.read(config) + 0               # the root's first child: `data`
         self.word(obj + 0x250, self.inventory())
+        self.word(obj + 0x25C, self.of_an_item)
         self.call(SPRING_LOADER, (data,), esi=obj + 0x340)
         return obj
+
+    def link_active(self, spring):
+        """The Spring's active nodes in (enable_active), the time it has left as it was."""
+        left = self.read(spring + 0x394)
+        self.call(SPRING_ENABLE, (0,), ecx=spring)
+        self.word(spring + 0x394, left)
 
     def inventory(self):
         if not hasattr(self, "_inventory"):
@@ -263,7 +287,7 @@ def run(data, patched):
     expect(g.listed(AIM_TIME) == ([-0.05] if patched else []), "the passive's aim node linked")
     expect(g.modifier(AIM_TIME, 1.0) == (0.95 if patched else 1.0), "aim time x0.95 with the passive")
     expect(g.modifier(MOVEMENT, 1.0) == 1.05, "speed x1.05 with the passive")
-    g.call(ACTIVE_LINK, eax=obj)
+    g.link_active(obj)
     expect(sorted(g.listed(MOVEMENT)) == [0.05, 0.1], "the active's speed node linked too")
     expect(sorted(g.listed(AIM_TIME)) == ([-0.1, -0.05] if patched else []), "the active's aim node linked")
     expect(g.count(AIM_TIME) == (2 if patched else 0), "two aim nodes counted")
@@ -284,7 +308,7 @@ def run(data, patched):
     one, two = g.spring(SPRING), g.spring(SPRING)
     for s in (one, two):
         g.call(PASSIVE_LINK, eax=s)
-        g.call(ACTIVE_LINK, eax=s)
+        g.link_active(s)
     expect(g.modifier(AIM_TIME, 1.0) == (0.7 if patched else 1.0), "two active Springs: aim time x0.7")
     expect(g.modifier(MOVEMENT, 1.0) == 1.3, "two active Springs: speed x1.3")
     g.call(ACTIVE_UNLINK, (one,))
@@ -299,7 +323,7 @@ def run(data, patched):
         s = g.spring(SPRING)
         g.call(PASSIVE_LINK, eax=s)
         if spring:
-            g.call(ACTIVE_LINK, eax=s)
+            g.link_active(s)
         recent = g.block(8 * len(hits) + 8)
         for i, (age, power) in enumerate(hits):
             g.emu.mem_write(recent + 8 * i, struct.pack("<If", 10000 - age, power))
@@ -353,10 +377,6 @@ def run(data, patched):
         got = {name: round(g.float(pool + 0xA0), 5) for name, pool in pools.items()}
         want = after if patched else {name: h for name, (_, h) in before.items()}
         expect(got == want, f"the pools {got} after the active, not {want}")
-        # increase_health: 0x32A9C0 after every heal, 0x32B920 when the pool is then full.
-        healed = [name for name in before if want[name] != before[name][1]]
-        full = [name for name in healed if want[name] == before[name][0]]
-        expect(g.notified == len(healed) + len(full), f"{g.notified} notifications for {len(healed)} heals")
         expect(g.read(life + 0x494) == 3000, "the active's timer set as before")
 
     # One press over an inventory: two Springs, an Onyx, a Spring on its
@@ -426,10 +446,9 @@ def run(data, patched):
     # 0x2FCAA0 (edi = the inventory; slot, pressed, time) calls the pressed
     # item's vtable +2Ch (artefact_base::action, our entry) with (pressed,
     # time); its activation calls each Spring's own enable_active 0x3118D0
-    # (thiscall, the time), which calls the active's link 0x311BC0 (ours
-    # first) with eax = the Spring; the active's end, disable_active 0x311970
-    # (thiscall), calls its unlink 0x311DA0 (ours first) with the Spring
-    # pushed.
+    # (thiscall, the time), which links the active's nodes; the active's end,
+    # disable_active 0x311970 (thiscall), calls their unlink 0x311DA0 with the
+    # Spring pushed.
     g = Game(data)
     inventory = g.inventory()
     spring_vt = 0xA05F44                             # the image's Spring vtable: +2Ch ACTION, +80h SPRING_ENABLE
@@ -449,7 +468,7 @@ def run(data, patched):
     expect(g.modifier(AIM_TIME, 1.0) == (0.7 if patched else 1.0)
            and g.modifier(MOVEMENT, 1.0) == (1.3 if patched else 1.2)
            and g.listed(STOPPING) == ([-1.0, -1.0] if patched else []),
-           "their active nodes linked by the game's enable_active 0x3118D0 (eax = the Spring at 0x311946)")
+           "their active nodes linked by the game's enable_active 0x3118D0")
     g.call(SPRING_DISABLE, ecx=one)
     expect(g.modifier(AIM_TIME, 1.0) == (0.8 if patched else 1.0)
            and g.listed(STOPPING) == ([-1.0] if patched else []) and g.count(STOPPING) == (1 if patched else 0),

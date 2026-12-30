@@ -15,8 +15,9 @@
 use crate::rounds::{self, WallShare};
 use crate::vostok::log::{self, Piece};
 use crate::vostok::second_sight::{self, WeaponId};
-use crate::vostok::wall_pierce::{self as game, WallArmour, WallKey};
-use crate::vostok::{Context, Flow, Lock, NoExit};
+use crate::vostok::rounds::AmmoId;
+use crate::vostok::wall_pierce::{self as game, WallKey};
+use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
 
 /// The weapons alive with a wall bonus: a match's are at most its places'
 /// kits' two weapon slots, the lobby's and the previews' a few more (as
@@ -136,17 +137,11 @@ pub fn on_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// try_pierce before the wall's k: the armour the firing weapon's bullets,
-/// of their round, weigh it at.
-pub fn on_wall(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Some(wall) = WallArmour::at(ctx) else { return Flow::Continue };
-    let weapon = wall.weapon().and_then(|weapon| WALLS.with(ctx.thread(), |table| table.factor(weapon)));
-    let round = wall.round().and_then(|round| rounds::wall_share_of(ctx.thread(), round));
-    if let Some(factor) = Factor::of_bullet(weapon, round) {
-        let armour = factor.weighed(wall.armour());
-        wall.weigh(ctx, armour);
-    }
-    Flow::Continue
+/// What a bullet of this weapon and this round weighs a wall of `armour` at.
+pub fn weighed(thread: &Thread, weapon: WeaponId, round: AmmoId, armour: f32) -> f32 {
+    let weapon = WALLS.with(thread, |table| table.factor(weapon));
+    let round = rounds::wall_share_of(thread, round);
+    Factor::of_bullet(weapon, round).map_or(armour, |factor| factor.weighed(armour))
 }
 
 #[cfg(test)]

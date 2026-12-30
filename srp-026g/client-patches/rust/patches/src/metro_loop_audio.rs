@@ -26,11 +26,6 @@ pub fn on_after_move(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    loop_audio::on_weapon_deactivate(ctx);
-    Flow::Continue
-}
-
 pub fn on_weapon_hide(ctx: &mut Context<'_>) -> Flow<NoExit> {
     loop_audio::on_weapon_hide(ctx);
     Flow::Continue

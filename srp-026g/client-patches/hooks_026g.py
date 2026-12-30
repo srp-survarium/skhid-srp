@@ -38,11 +38,8 @@ each below 256): its entry tests the register against a bit set the shim
 file makes of them (vostok::hook::Only) before it saves anything, and for any
 other value replays the site's bytes at once (pushfd, a compare, a bit test,
 popfd). For a site the game runs at every call of a hot function whose
-handler acts on a few values only (a modifier getter's index): the handler
-must do nothing for the other values, which it then never sees. With
-`only = { <held> = { in = "<array>", indices = "<CONST>" } }` the value tested
-is the index of the held element in the array, and the handler takes it as
-its second argument. A filtered site is not shared.
+handler acts on a few values only: the handler must do nothing for the other
+values, which it then never sees. A filtered site is not shared.
 
 A `code` or `lohook` row with `install = "on_demand"` is linked but not
 written into the exe: its site keeps the game's bytes, and the patch writes
@@ -178,6 +175,12 @@ for _view, _raw in (("Sponge", "Artefact"), ("SpongeDrawable", "SceneDrawable"),
         "orig_type": f"&mut crate::vostok::sponge::{_view}", "orig_raw": "Some({n}.raw())",
         "pass": "&mut {n}", "null": "{a}",
     }
+# ... and where the effects of its world are saved or loaded, if they are.
+for _view, _raw in (("SpongeEffectsOut", "BufferWriter"), ("SpongeEffectsIn", "BufferReader")):
+    TYPES[_view] = {
+        "raw": f"Option<{_raw}>", "binding": f"let {{n}} = unsafe {{{{ crate::vostok::sponge::{_view}::from_raw(&thread, {{a}}) }}}};",
+        "orig_type": f"&crate::vostok::sponge::{_view}", "orig_raw": "{n}.raw()", "pass": "&{n}", "null": "{a}",
+    }
 # ... and as a runtime callback's arguments (bindings: no Original to fall back on).
 for _view, _raw in (("SpongeCallee", "Artefact"), ("SpongeLoad", "QueriesResult")):
     TYPES[_view] = {
@@ -189,14 +192,6 @@ TYPES["u32"] = {
     "raw": "u32", "binding": "let {n} = {a};", "orig_type": "u32", "orig_raw": "{n}", "pass": "{n}", "null": "{a}",
 }
 
-# Patch 143's battery swing (vostok::battery): the state its finalize gets,
-# and the buffer its carry -> swing predicate is entered with.
-TYPES["BatteryState"] = {
-    "raw": "Option<BatteryState>", "fallible": True,
-    "build": "BatteryState::from_raw(&thread, {a})",
-    "orig_type": "&mut BatteryState", "orig_raw": "Some({n}.raw())",
-    "pass": "&mut {n}", "null": "{a}",
-}
 # Patch 171's rule and cook (vostok::artefact_hunt): the objects the slots
 # of our vtable copies are called on (made only by us: fallible, the null
 # path never taken), and what the game passes them: a query, a kill's data
@@ -218,13 +213,17 @@ for _view, _kind in (("RuleQuery", "RuleQuery"), ("TickRule", "HuntRule"), ("Ctb
         "binding": f"let {{n}} = unsafe {{{{ {_view}::from_raw(&thread, {{a}}) }}}};",
         "orig_type": f"&{_view}", "orig_raw": "{n}.raw()", "pass": "&{n}", "null": "{a}",
     }
-# Patch 205's reload commit (vostok::reload): the state a reload_commit event is
-# delivered to (its subscription's object: only a magazine reload's) and the event.
-TYPES["ReloadEventState"] = {
-    "raw": "Option<AnimationEndAwareState>",
-    "binding": "let {n} = unsafe {{ ReloadEventState::from_raw(&thread, {a}) }};",
-    "orig_type": "&ReloadEventState", "orig_raw": "-", "pass": "&{n}", "null": "{a}",
-}
+# A gun's state which its user's clips tell something (vostok::gun_states), and an animation's event.
+# And of how a player stands and moves (vostok::posture): the moves, a death, and a part of a jump. And what is done with a
+# battery (vostok::battery).
+for _view, _kind in (("HearingState", "WeaponState"), ("HearingMoves", "WeaponUserAnimationsSelector"),
+                     ("HearingPosture", "PostureState"), ("HearingPart", "JumpPart"),
+                     ("HearingBattery", "BatteryState")):
+    TYPES[_view] = {
+        "raw": f"Option<{_kind}>",
+        "binding": f"let {{n}} = unsafe {{{{ {_view}::from_raw(&thread, {{a}}) }}}};",
+        "orig_type": f"&{_view}", "orig_raw": "-", "pass": "&{n}", "null": "{a}",
+    }
 TYPES["MovementEffect"] = {
     "raw": "Option<PlayerEquipmentSoundEffect>",
     "binding": "let {n} = unsafe {{ MovementEffect::from_raw(&thread, {a}) }};",
@@ -234,11 +233,6 @@ TYPES["AnimationEvent"] = {
     "raw": "Option<AnimationCallbackParams>",
     "binding": "let {n} = unsafe {{ AnimationEvent::from_raw(&thread, {a}) }};",
     "orig_type": "&AnimationEvent", "orig_raw": "-", "pass": "&{n}", "null": "{a}",
-}
-TYPES["PredicateBuffer"] = {
-    "raw": "Option<PredicateBuffer>",
-    "binding": "let {n} = unsafe {{ PredicateBuffer::from_raw(&thread, {a}) }};",
-    "orig_type": "&PredicateBuffer", "orig_raw": "-", "pass": "{n}", "null": "{a}",
 }
 # Patch 234's model tree (vostok::models_tree): the tree our vtable copy is on,
 # the object its insert, erase and move are given (with its transform), and
@@ -829,65 +823,26 @@ def lohook_hook(patch, row, sites, exe=None):
             "site_name": site["site"], "original": span, "handler": row["handler"], "what": site["what"],
             "exits": site["exits"], "order": row.get("order"), "install": ("lohook", 0xE9),
             "entry": f"{name}_{row['handler']}", "shim": f"hook_{name}_{row['handler']}",
-            "replaces": replaces, "only": only_of(name, row, site), "save": SAVE if full is None else SAVE_FULL, "full_save_why": full}
-
-
-class ElementIndex(NamedTuple):
-    element: str
-    base: str
-    offset: int
-    stride: int
-
-    def instructions(self):
-        # stride = odd * 2^shift. Multiplication by the inverse of odd
-        # and a rotate undo both factors for any legal index below 256.
-        # The map is a permutation, so no other displacement can match.
-        shift = (self.stride & -self.stride).bit_length() - 1
-        inverse = pow(self.stride >> shift, -1, 1 << 32)
-        return ["    push eax", f"    mov eax, {self.element}", f"    sub eax, {self.base}",
-                f"    sub eax, {self.offset}", f"    imul eax, eax, {inverse:#x}", f"    ror eax, {shift}"]
-
-
-def element_index(name, site, held, array):
-    """The index of the held element in another argument's inline array."""
-    kinds = engine_026g.kinds(engine_026g.fields())
-    holds = next((h for s, _, _, h in engine_026g.site_holds(kinds) if s == site["site"]), [])
-    registers = {key: (reg.lower(), module) for key, reg, module in holds if reg != "ESP" and module}
-    base, _, field = array.partition(".")
-    if held in registers and base in registers:
-        elem, kind = registers[held]
-        owner, parent = registers[base]
-        size = kinds[kind]["size"]
-        for f in kinds[parent]["fields"]:
-            if f["field"] == field and f["of"] == "obj" and f["target"] == kinds[kind]["kind"] and size:
-                if owner != "eax":
-                    return ElementIndex(elem, owner, f["offset"], size["offset"])
-    raise Bad(f"{name}: {held} must be a sized element of {array} with its owner held outside EAX")
+            "replaces": replaces, "only": only_of(name, row,
+                                                  site), "save": SAVE if full is None else SAVE_FULL, "full_save_why": full}
 
 
 class Only(NamedTuple):
     held: str
     register: str
     constant: str
-    index: ElementIndex | None = None
 
 
 def only_of(name, row, site):
-    """Test a held u32 or a held element's index against the patch's constant bit set."""
+    """Tests a held u32 against the patch's constant bit set."""
     only = row.get("only")
     if only is None:
         return None
     if not isinstance(only, dict) or len(only) != 1:
         raise Bad(f"{name}: `only` is one {{ <held> = \"<CONST>\" }}")
     (held, const), = only.items()
-    index = None
-    if isinstance(const, dict) and set(const) == {"in", "indices"} and isinstance(const["in"], str):
-        index = element_index(name, site, held, const["in"])
-        const = const["indices"]
     if not isinstance(const, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", const):
         raise Bad(f"{name}: `only`'s {held} names a constant of the patch module (got {const!r})")
-    if index:
-        return Only(held, "eax", const, index)
     for token in site["holds"].split():
         match = re.fullmatch(r"([a-z][a-z0-9_]*)=(E[A-Z]{2}):u32", token)
         if match and match.group(1) == held and match.group(2) != "ESP":
@@ -899,7 +854,7 @@ def gate_name(h):
     return f"{h['patch']}_gate_{h['gate']}"
 
 
-# The machine saved: the dispatch slot (the dword the `only` index takes) and
+# The machine saved: the dispatch slot and
 # the flags are pushed before; ebp -> Regs ([ebp+36] the slot); the area at
 # the aligned ESP; the Frame {regs, xmm} pushed with ESP aligned to 16 at the
 # shim's call; EAX its Flow code after the restore.
@@ -945,20 +900,7 @@ def lohook_entry(h):
         lines += [f"extern {gate}", "    pushfd", f"    cmp byte [{gate}], 0",
                   f"    jne {e}_save", "    popfd", f"    jmp {e}_replay",
                   f"{e}_save:", "    popfd"]
-    save = ["    lea esp, [esp - 4]",                  # dispatch slot; keep the game's flags for pushfd
-            "    pushfd"]
-    if h.get("only") and h["only"].index:               # an element's index: found once, handed over
-        # The saved flags and EAX sit where the save puts its dispatch slot
-        # and its flags. Kept, the index takes the slot until the handler
-        # returns (the shim's Frame::only_index) and the flags go below it.
-        only = h["only"]
-        lines += [f"extern {e}_only", "    pushfd", *only.index.instructions(),
-                  "    cmp eax, 256", f"    jae {e}_pass",
-                  f"    bt dword [{e}_only], eax", f"    jc {e}_found",
-                  f"{e}_pass:", "    pop eax", "    popfd", f"    jmp {e}_replay",
-                  f"{e}_found:", "    xchg eax, [esp + 4]", "    xchg eax, [esp]"]
-        save = []
-    elif h.get("only"):                                 # the handler's values only: a bit test, nothing saved
+    if h.get("only"):                                   # the handler's values only: a bit test, nothing saved
         reg = h["only"].register
         lines += [f"extern {e}_only", "    pushfd",
                   f"    cmp {reg}, 256", f"    jae {e}_pass",
@@ -971,7 +913,8 @@ def lohook_entry(h):
         lines += [f"extern {h['filter']}", "    pushfd", f"    call {h['filter']}",
                   f"    jc {e}_enter", "    popfd", f"    jmp {e}_replay",
                   f"{e}_enter:", "    popfd"]
-    lines += [*save, *saved(h["save"], h["shim"]),
+    lines += ["    lea esp, [esp - 4]", "    pushfd",         # dispatch slot; keep the game's flags for pushfd
+              *saved(h["save"], h["shim"]),
               "    test eax, eax", f"    jnz {e}_other",      # 0: Continue, the replay right after
               *LEAVE,
               f"{e}_replay:", "    db " + ", ".join(f"0x{b:02x}" for b in h["original"]), f"    jmp {past:#x}",
@@ -1264,14 +1207,8 @@ def rs_text(hs, tables=()):
             whence = (f"from our own code's call ({h['site_name']})" if h["site"] is None
                       else f"from the game's jump at {h['site']:#x}")
             call = f"crate::{h['patch']}::{h['handler']}(&mut ctx)"
-            found = []
             if h.get("only"):
-                held, reg, const, index = h["only"]
-                if index:
-                    held = f"index of {held}"
-                    call = f"crate::{h['patch']}::{h['handler']}(&mut ctx, index)"
-                    found = ["    // SAFETY: this entry's shim, before its handler: the index it found.",
-                             "    let index = unsafe { frame.only_index() };"]
+                held, reg, const = h["only"]
                 lines += [
                     f"/// The values of `{held}` ({reg.upper()}) the entry `{h['entry']}` calls its handler for",
                     f"/// (`only`): crate::{h['patch']}::{const}; for any other it replays the site's bytes.",
@@ -1284,7 +1221,6 @@ def rs_text(hs, tables=()):
                 f"/// The entry `{h['entry']}` ({at}, {h['what']}) calls this with the saved machine.",
                 "#[unsafe(no_mangle)]",
                 f"pub extern \"C\" fn {h['shim']}(frame: &mut Frame) -> u32 {{",
-                *found,
                 f"    // SAFETY: only the entry `{h['entry']}` calls this, {whence},",
                 "    // on the game's thread; `frame` is its saved registers and xmm0..7.",
                 "    let mut ctx = unsafe { Context::new(frame) };",
@@ -1438,7 +1374,10 @@ def rs_text(hs, tables=()):
         lines += ["", f'unsafe extern "C" {{ static {symbol}: [u32; {count + 1}]; }}',
                   f"pub fn {symbol}_handle() -> super::project::NativeVtable<raw::{table['layout']}> {{",
                   "    // SAFETY: the generated immutable table lives for the executable's lifetime.",
-                  f"    unsafe {{ super::project::NativeVtable::from_address(core::ptr::addr_of!({symbol}).cast::<u32>().add(1) as usize as u32) }}",
+                  "    unsafe {",
+                  f"        let first = core::ptr::addr_of!({symbol}).cast::<u32>().add(1);",
+                  "        super::project::NativeVtable::from_address(first as usize as u32)",
+                  "    }",
                   "}"]
     return "\n".join(lines) + "\n"
 
@@ -1593,12 +1532,13 @@ def replaced_code(exe=None):
 
 def replaced_spans(exe=None):
     """[(from, to)] of the game's code a hook stands in place of: a splice's whole function (`to` None: its end is the
-    function's), a lohook's from its site to its one exit."""
+    function's), a lohook's from its site to its one exit. One whose exit is before it has the `ret` of what the game's
+    function goes on as: its whole function as well."""
     sites, out = read_sites(), []
     for hook in hooks(exe=exe):
         if hook.get("replaces"):
             exits = list(dict(sites[hook["site_name"]]["exits"]).values())
-            out.append((hook["site"], exits[0] if hook["kind"] == "lohook" else None))
+            out.append((hook["site"], exits[0] if hook["kind"] == "lohook" and exits[0] > hook["site"] else None))
     return sorted(out)
 
 

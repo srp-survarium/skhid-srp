@@ -684,5 +684,11 @@ def main():
     print("ok: the built exe's shapes, bodies, sensors and walkers are the original's, bit for bit")
 
 
+#: those of a walker's that change nothing while up is (0, 1, 0): with a 0 of it, or a normal's part and its 1. Whether they are
+#: on ground and their landing (0x7EF90 to 0x7F0F1) are check_posture_026g's, which names these as it turns that code
+UPRIGHT = {0x7EFCE, 0x7EFDE, 0x7F009, 0x7F019, 0x7F029, 0x7F085, 0x7F08D, 0x7F09D, 0x7F0B3, 0x7F66F, 0x7F677, 0x7F680, 0x7F69E,
+           0x7F721, 0x7F729, 0x7F732, 0x7F750}
+
+
 if __name__ == "__main__":
     main()

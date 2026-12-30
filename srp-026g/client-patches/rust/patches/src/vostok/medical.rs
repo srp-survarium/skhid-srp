@@ -1,7 +1,7 @@
 //! Medical hooks over generated typed native handles. A borrowed player lives
 //! for the paused hook; a core lookup owns one reference until its guard drops.
 use super::types::Place;
-use super::{Context, GameCell, GameWorldUi, Lock, Reg, Thread, config::ConfigValue, drug::{self, DrugsInUse, Effect}, melee::DealingHit};
+use super::{Context, GameCell, GameWorldUi, Lock, Thread, config::ConfigValue, drug::{self, DrugsInUse, Effect}, melee::DealingHit};
 use super::log::{self, Piece};
 use super::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use super::sound::{Emitter, Voice};
@@ -13,6 +13,10 @@ use crate::{
     srp_modifiers::SrpModifier,
 };
 use super::effect::OwnedEffect;
+use super::medkit::Medicine;
+use super::player_tick::Ticked;
+use engine_math::GameTime;
+use game_core::medicine;
 use srp_validate::Places;
 use core::{
     ffi::CStr,
@@ -95,11 +99,12 @@ impl<'t> Player<'t> {
             for drug in DrugsInUse::of(self.thread, self.at) {
                 let item = drug.medkit();
                 let relief = relief(item);
-                let course = course(self.thread, self.at, item);
+                let medicine = Medicine::of(item, self.thread);
+                let course = course(&medicine);
                 match (relief, relief.source(course.delay_ms, course.remaining_ms)) {
                     (_, Some(Source::Painkiller)) => {
                         // its relief runs from the press: its use time, then its active time
-                        let used = raw::engine_apply_modifier(kit_modifiers(self.at), 33, *item.use_delay() as f32, 1.0) as u32;
+                        let used = medicine.delay();
                         active.record(Source::Painkiller, drug.effect(), Running {
                             elapsed_ms: used.saturating_sub(course.delay_ms) + course.active_ms.saturating_sub(course.remaining_ms),
                             left_ms: course.delay_ms + course.remaining_ms,
@@ -161,7 +166,7 @@ impl<'t> Player<'t> {
         // SAFETY: alive is the borrowed player's serialized simulation state.
         unsafe { *self.at.alive() != 0 }
     }
-    fn pool(self, name: &CStr) -> Option<raw::MedicalPool> {
+    pub(super) fn pool(self, name: &CStr) -> Option<raw::MedicalPool> {
         let name = name.as_ptr().cast::<u8>();
         // SAFETY: lookup borrows the model and the NUL-terminated name.
         unsafe { raw::engine_find_pool(Some(self.damage()?.pools()), &name) }
@@ -297,16 +302,12 @@ const PAST_ANY_ARMOUR: f32 = 1000.0;
 /// The box a dose is taken on: the face, as Toxic Smoke's (its toxic
 /// damage goes to the infection pool).
 const FACE: &CStr = c"face";
-/// A player's simulation tick (`battery.carrier_tick`: EDI now, EBP the
-/// tick's ms): both reliefs at once, the infection pool's dose of the
+/// A player's simulation tick: both reliefs at once, the infection pool's dose of the
 /// overlap's time in this tick ([`Overdose::toxic_dose`]), a real toxic hit
 /// with no attacker, as a gas zone's.
-pub fn overdose_tick(ctx: &Context<'_>) {
-    use raw::site::battery_carrier_tick as site;
-    // SAFETY: base_player::tick's live player.
-    let Some(at) = (unsafe { site::player(ctx) }) else { return };
-    let thread = ctx.thread();
-    // SAFETY: as above: its alive byte and its place.
+pub fn overdose_tick(tick: &Ticked<'_>) {
+    let (at, thread) = (tick.player.this, tick.player.thread());
+    // SAFETY: the live player's alive byte and its place.
     let (alive, place) = unsafe { (*at.alive() != 0, Place::new(u32::from(*at.place()))) };
     let overdose = if alive { Player::new(thread, at).overdose() } else { Overdose::None };
     if let Some(place) = place {
@@ -315,7 +316,7 @@ pub fn overdose_tick(ctx: &Context<'_>) {
             overlaps
         });
     }
-    let dose = overdose.toxic_dose(ctx.reg(Reg::Ebp));
+    let dose = overdose.toxic_dose(tick.elapsed);
     if dose <= 0.0 {
         return;
     }
@@ -329,13 +330,13 @@ pub fn overdose_tick(ctx: &Context<'_>) {
     // face that lives for the call.
     unsafe {
         part.handle().set_name(FACE.as_ptr().cast_mut().cast());
-        raw::engine_player_hit(Some(at.hit_receiver()), ctx.reg(Reg::Edi), None, Some(part.handle()), TOXIC, dose,
+        raw::engine_player_hit(Some(at.hit_receiver()), tick.now.0, None, Some(part.handle()), TOXIC, dose,
             PAST_ANY_ARMOUR, core::ptr::null::<core::ffi::c_void>(), None);
     }
     DOSE.set(thread, Dose::Idle);
 }
 /// An overdose's hit in flight: inside it (`engine_player_hit`, on the
-/// simulation thread, which runs hit_by_type for each part it reaches)
+/// simulation thread, which deals it to each part it reaches)
 /// nothing takes any of it off (the owner: "it cannot be reduced").
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Dose {
@@ -343,7 +344,7 @@ enum Dose {
     Applying,
 }
 static DOSE: GameCell<Dose> = GameCell::new(Dose::Idle);
-/// Whether the hit hit_by_type takes now is an overdose's.
+/// Whether the hit dealt now is an overdose's.
 pub fn dose_in_flight(thread: &Thread) -> bool {
     DOSE.get(thread) == Dose::Applying
 }
@@ -523,22 +524,10 @@ pub(super) unsafe fn adjusted_duration(
     let relief = unsafe { relief(item) };
     relief.active_ms(native, Player::new(thread, player).skills())
 }
-/// A drug in use where its timers have it, its whole active time as
-/// medkit::tick measures it (the current kit's modifier 34, then the relief).
-///
-/// # Safety
-/// The player holds the medkit; both live on this hook's simulation thread.
-pub(super) unsafe fn course(thread: &Thread, player: raw::Player, item: raw::Medkit) -> Course {
-    // SAFETY: the caller's live objects: the medkit's own timers and the
-    // player's current kit, as set_active reads them (0x33D3D5..0x33D416).
-    unsafe {
-        let native = raw::engine_apply_modifier(kit_modifiers(player), 34, *item.duration() as f32, *item.skill_weight());
-        Course {
-            delay_ms: *item.delay_remaining(),
-            remaining_ms: *item.remaining(),
-            active_ms: adjusted_duration(thread, player, item, native) as u32,
-        }
-    }
+/// A drug in use where its timers have it, and its whole active time.
+pub(super) fn course(medicine: &Medicine<'_>) -> Course {
+    let now = medicine.course();
+    Course { delay_ms: now.delay, remaining_ms: now.activity, active_ms: medicine.activity() }
 }
 /// # Safety
 /// Same live-object contract as adjusted_duration.
@@ -555,103 +544,47 @@ pub(super) unsafe fn adjusted_use_time(
         native
     }
 }
-macro_rules! duration_hook {
-    ($name:ident,$site:ident) => {
-        pub fn $name(ctx: &mut Context<'_>) {
-            use raw::site::$site as site;
-            // SAFETY: these typed registers belong to the declared hook site.
-            let value = unsafe {
-                match (site::player(ctx), site::item(ctx)) {
-                    (Some(player), Some(item)) => {
-                        adjusted_duration(ctx.thread(), player, item, ctx.xmm_f32(0))
-                    }
-                    _ => return,
-                }
-            };
-            ctx.set_xmm_f32(0, value);
-        }
-    };
-}
-/// medkit::set_active's duration (both ways, m_active already stored): its
-/// active time, then Fleet Foot's start or end. A movement state's clips take
-/// their speed when the animations are selected (select_animations 0x2D9690),
-/// so an antitoxin turned on or off asks for a selection (+33Eh), as a heal or
-/// a wound does for Adrenalin; the step's cap reads it at every step.
-pub fn duration_start(ctx: &mut Context<'_>) {
-    use raw::site::medical_duration_start as site;
-    // SAFETY: set_active's medkit (EBP) and its holder (EBX) live for the call.
-    let (Some(player), Some(item)) = (unsafe { site::player(ctx) }, unsafe { site::item(ctx) }) else {
-        return;
-    };
-    // SAFETY: as above.
-    let value = unsafe { adjusted_duration(ctx.thread(), player, item, ctx.xmm_f32(0)) };
-    ctx.set_xmm_f32(0, value);
-    let holder = Player::new(ctx.thread(), player);
-    // SAFETY: as above: the live medkit's records.
+/// Fleet Foot begins or ends with its antitoxin. A movement state's clips take their speed when the animations are selected
+/// (select_animations 0x2D9690), so the antitoxin asks for a selection (+33Eh), as a heal or a wound does for Adrenalin; the
+/// step's cap reads it at every step.
+///
+/// # Safety
+/// The player holds the medkit; both live on this hook's simulation thread.
+pub(super) unsafe fn fleet_foot(thread: &Thread, player: raw::Player, item: raw::Medkit) {
+    let holder = Player::new(thread, player);
+    // SAFETY: the caller's: the live medkit's records.
     if holder.skills().has_fleet_foot() && unsafe { drug::effect(item) } == Effect::Antitoxin {
         holder.refresh();
     }
 }
-duration_hook!(duration_tick, medical_duration_tick);
-duration_hook!(duration_restore, medical_duration_restore);
-pub fn use_time(ctx: &mut Context<'_>) {
-    use raw::site::medical_use_time as site;
-    // SAFETY: set_active's native player and medicine remain live.
-    let value = unsafe {
-        match (site::player(ctx), site::item(ctx)) {
-            (Some(player), Some(item)) => {
-                adjusted_use_time(ctx.thread(), player, item, ctx.xmm_f32(0))
-            }
-            _ => return,
-        }
-    };
-    ctx.set_xmm_f32(0, value);
+/// Numb Legs: what a second of sprinting costs.
+///
+/// # Safety
+/// `stamina` is a live player's.
+pub unsafe fn sprint(thread: &Thread, stamina: raw::PlayerStamina, cost: f32) -> f32 {
+    // SAFETY: the stamina is embedded in its player (base_player +6C0h).
+    let player = Player::new(thread, unsafe { stamina.player() });
+    player.skills().sprint_cost(cost, player.painkiller())
 }
-/// Numb Legs at player_stamina::sprint: XMM0 the stamina a second.
-pub fn sprint(ctx: &mut Context<'_>) {
-    // SAFETY: the stamina is embedded in its live player (base_player+6C0h).
-    let value = unsafe {
-        let Some(stamina) = raw::site::medical_sprint::stamina(ctx) else {
-            return;
-        };
-        let player = Player::new(ctx.thread(), stamina.player());
-        player.skills().sprint_cost(ctx.xmm_f32(0), player.painkiller())
-    };
-    ctx.set_xmm_f32(0, value);
+/// What a medicine heals of a part of the body in a tick that leaves it `left` ms: a medkit's relief heals nothing (the
+/// tick's part past its heal is taken off), then Take Cover.
+///
+/// # Safety
+/// The player holds the medkit; both live on this hook's simulation thread.
+pub(super) unsafe fn medicine_heal(thread: &Thread, player: raw::Player, item: raw::Medkit, left: u32, seconds: f32, amount: f32) -> f32 {
+    // SAFETY: the caller's.
+    let share = unsafe { relief(item) }.heal_share(left, seconds);
+    let player = Player::new(thread, player);
+    player.skills().medicine_heal(amount * share, player.stance())
 }
-/// medkit::tick's heal amount (after drug_amount, which Medical Training
-/// raises): XMM0 the amount of this influence. A medkit's relief heals
-/// nothing (the tick's part past its heal is taken off), then Take Cover.
-pub fn medicine_heal(ctx: &mut Context<'_>) {
-    use raw::site::medical_medicine_heal as site;
-    // SAFETY: medkit::tick's drug (EDI), its holder (EBP) and the tick's
-    // frame are live for the tick; its remaining time is already the
-    // tick's end (0x33D8AF).
-    let value = unsafe {
-        let (Some(at), Some(item), Some(frame)) = (site::player(ctx), site::item(ctx), site::frame(ctx)) else {
-            return;
-        };
-        let share = relief(item).heal_share(*item.remaining(), *frame.elapsed());
-        let player = Player::new(ctx.thread(), at);
-        player.skills().medicine_heal(ctx.xmm_f32(0) * share, player.stance())
-    };
-    ctx.set_xmm_f32(0, value);
-}
-/// Unflinching, from patch 54's stagger after Spring's factor: the sum of
-/// the recent hits' stopping power, written back to its argument.
-pub fn stopping(ctx: &mut Context<'_>) {
-    use raw::site::medical_stopping as site;
-    // SAFETY: the caller's frame holds the staggered live player and the sum.
-    unsafe {
-        let Some(frame) = site::frame(ctx) else {
-            return;
-        };
-        let Some(at) = frame.player() else {
-            return;
-        };
-        let player = Player::new(ctx.thread(), at);
-        *frame.sum() = player.skills().stopping_power(*frame.sum(), player.painkiller());
-    }
+/// What Unflinching leaves of the recent hits' stopping power, the sum of it.
+///
+/// # Safety
+///
+/// `at` is a live player, on the thread that ticks them.
+pub(super) unsafe fn stopping(at: raw::Player, thread: &Thread, sum: f32) -> f32 {
+    let player = Player::new(thread, at);
+    player.skills().stopping_power(sum, player.painkiller())
 }
 /// Modifier 13 `reload_speed`, which every reload state's clip speed takes.
 const RELOAD_SPEED: u32 = 13;
@@ -693,53 +626,27 @@ pub fn reload_shotgun(ctx: &mut Context<'_>) {
     // SAFETY: the declared site's EDI.
     unsafe { reload_at(ctx, raw::site::medical_reload_shotgun::state(ctx)) }
 }
-/// Modifier 49 `aim_time`, which the sight's raising and lowering take.
-const AIM_TIME: u32 = 49;
-
-/// Sharp Eye at weapon_core::instant_aim_start / _end, after apply_modifier
-/// of aim_time (49): XMM0 the sight's time, +5F8h x max(0, 1 + S49).
+/// Sharp Eye: how long a gun takes to the eye or down, `time` with the kit's kind 49 and `factor` what that makes of 1.
 ///
 /// # Safety
-/// `weapon` is the site's weapon (EDI), live for the call.
-unsafe fn aim_at(ctx: &mut Context<'_>, weapon: Option<raw::Weapon>) {
-    // SAFETY: the weapon's user, whose kit the native just read ([EDI+8]).
-    let value = unsafe {
-        let Some(at) = weapon.and_then(|weapon| weapon.user()) else {
-            return;
-        };
-        let player = Player::new(ctx.thread(), at);
-        let Some(modifiers) = player.modifiers() else {
-            return;
-        };
-        let factor = raw::engine_apply_modifier(Some(modifiers), AIM_TIME, 1.0, 1.0);
-        player.skills().aim_time(ctx.xmm_f32(0), factor, player.antitoxin())
-    };
-    ctx.set_xmm_f32(0, value);
+/// `at` is live on `thread`.
+pub(super) unsafe fn time_to_aim(at: raw::Player, thread: &Thread, time: f32, factor: f32) -> f32 {
+    let player = Player::new(thread, at);
+    player.skills().aim_time(time, factor, player.antitoxin())
 }
-pub fn aim_start(ctx: &mut Context<'_>) {
-    // SAFETY: the declared site's EDI.
-    unsafe { aim_at(ctx, raw::site::medical_aim_start::weapon(ctx)) }
-}
-pub fn aim_end(ctx: &mut Context<'_>) {
-    // SAFETY: the declared site's EDI.
-    unsafe { aim_at(ctx, raw::site::medical_aim_end::weapon(ctx)) }
-}
-/// Second Wind at medkit::tick's first tick of the active time (its use
-/// delay over, remove_affects just called): an antitoxin's holder gets its
-/// energy. Once a use: the native's test (remaining == the whole active time).
-pub fn drug_begin(ctx: &mut Context<'_>) {
-    use raw::site::medical_drug_begin as site;
-    // SAFETY: medkit::tick's drug (EDI) and its holder (EBP) are live for the
-    // tick; the stamina is embedded in the player.
+
+/// Second Wind as an antitoxin's use delay is over: its holder gets its energy, once a use.
+///
+/// # Safety
+/// The player holds the medkit; both live on this hook's simulation thread.
+pub(super) unsafe fn second_wind(thread: &Thread, player: raw::Player, item: raw::Medkit) {
+    // SAFETY: the caller's; the stamina is embedded in the player.
     unsafe {
-        let (Some(item), Some(at)) = (site::item(ctx), site::player(ctx)) else {
-            return;
-        };
         if drug::effect(item) != Effect::Antitoxin {
             return;
         }
-        let stamina = at.stamina();
-        *stamina.current() = Player::new(ctx.thread(), at).skills().second_wind(*stamina.current(), *stamina.maximum());
+        let stamina = player.stamina();
+        *stamina.current() = Player::new(thread, player).skills().second_wind(*stamina.current(), *stamina.maximum());
     }
 }
 pub fn initialize(ctx: &mut Context<'_>) {
@@ -784,101 +691,38 @@ pub fn initialize(ctx: &mut Context<'_>) {
 const REGENERATION_DELAY: u32 = 10;
 const REGENERATION_LIMIT: u32 = 9;
 
-pub fn regenerate(ctx: &mut Context<'_>) {
-    use raw::site::medical_regenerate as site;
-    let delay = ctx.reg(Reg::Eax);
-    // SAFETY: body_part::regenerate's pool, its model's owner (bound at the
-    // constructor) and the frame's locals live for this hook.
-    let delay = unsafe {
-        let (Some(pool), Some(frame)) = (site::pool(ctx), site::frame(ctx)) else {
-            return;
-        };
-        // A pool that does not regenerate keeps its delay and limit: its
-        // owner's modifiers are not read (most parts, every tick).
-        let rate = *frame.rate();
-        if !Regeneration::regenerates(rate) {
-            return;
-        }
-        let Some(at) = pool.model().and_then(|m| m.owner()) else {
-            return;
-        };
-        let modifiers = Player::new(ctx.thread(), at).modifiers();
-        if modifiers.is_none() {
-            return;
-        }
-        let regeneration = Regeneration::parse(
+pub(super) fn regenerate(thread: &Thread, player: raw::Player, tick: &mut game_core::body::Regeneration) {
+    // A part that does not regenerate keeps its delay and limit: its
+    // owner's modifiers are not read (most parts, every tick).
+    if !Regeneration::regenerates(tick.speed) {
+        return;
+    }
+    let modifiers = Player::new(thread, player).modifiers();
+    if modifiers.is_none() {
+        return;
+    }
+    // SAFETY: the live player's current kit.
+    let regeneration = unsafe {
+        Regeneration::parse(
             raw::engine_apply_modifier(modifiers, REGENERATION_DELAY, 0.0, 1.0),
             raw::engine_apply_modifier(modifiers, REGENERATION_LIMIT, 1.0, 1.0) - 1.0,
         )
-        .unwrap_or_default();
-        let (delay, limit) = regeneration.apply(rate, delay, *frame.limit());
-        *frame.limit() = limit;
-        delay
-    };
-    ctx.set_reg(Reg::Eax, delay);
-}
-pub fn movement(ctx: &mut Context<'_>) {
-    // SAFETY: the movement epilogue retains the player and final speed.
-    let speed = unsafe {
-        let Some(at) = raw::site::medical_movement::player(ctx) else {
-            return;
-        };
-        let player = Player::new(ctx.thread(), at);
-        player
-            .skills()
-            .movement_speed(ctx.xmm_f32(0), player.health())
-    };
-    ctx.set_xmm_f32(0, speed);
-}
-/// Fleet Foot in base_player::movement_speed where its walked and aimed
-/// branches join (0x2DBC84), before the floor of the minimal ratio: XMM0 the
-/// ratio times the kit's movement factor, the frame's `ratio` the state's.
-pub fn speed(ctx: &mut Context<'_>) {
-    use raw::site::medical_speed as site;
-    // SAFETY: movement_speed's live player (EBX) and its own frame (EBP),
-    // whose third argument's slot holds the desired ratio from 0x2DBB9A.
-    let (Some(at), Some(frame)) = (unsafe { site::player(ctx) }, unsafe { site::frame(ctx) }) else {
-        return;
-    };
-    let player = Player::new(ctx.thread(), at);
-    let skills = player.skills();
-    if !skills.has_fleet_foot() {
-        return;
     }
-    // SAFETY: as above.
-    let ratio = unsafe { *frame.ratio() };
-    ctx.set_xmm_f32(0, skills.movement_ratio(ctx.xmm_f32(0), ratio, player.antitoxin()));
+    .unwrap_or_default();
+    (tick.delay, tick.limit) = regeneration.apply(tick.speed, tick.delay, tick.limit);
 }
-/// Modifier 4 `movement_speed`, which the step's cap takes.
-const MOVEMENT_SPEED: u32 = 4;
+/// What the skills make of how fast a player goes: what a drug in use adds, and the factor of what health they have.
+///
+/// # Safety
+/// `at` is a live player, on the thread that ticks them.
+pub(super) unsafe fn speed(at: raw::Player, thread: &Thread) -> (f32, f32) {
+    let player = Player::new(thread, at);
+    let skills = player.skills();
+    let drug = if skills.has_fleet_foot() { skills.speed_bonus(player.antitoxin()) } else { 0.0 };
+    (drug, skills.hurt_speed(player.health()))
+}
 
-/// Fleet Foot in base_player::max_speed (`movement.cap`, where its walk and
-/// sprint picks join): the desired speed so that the cap is desired x (1 + S4
-/// + the bonus), as the clips' speed.
-pub fn movement_cap(ctx: &mut Context<'_>) {
-    use raw::site::movement_cap as site;
-    // SAFETY: max_speed's live player (ESI) and its own frame (ESP), whose two
-    // locals hold the desired and minimal speeds until it returns.
-    let (Some(at), Some(frame)) = (unsafe { site::player(ctx) }, unsafe { site::frame(ctx) }) else {
-        return;
-    };
-    let player = Player::new(ctx.thread(), at);
-    let skills = player.skills();
-    if !skills.has_fleet_foot() {
-        return;
-    }
-    let Some(modifiers) = player.modifiers() else {
-        return;
-    };
-    // SAFETY: the native getter on the live player's current kit, as max_speed calls it next.
-    let factor = unsafe { raw::engine_apply_modifier(Some(modifiers), MOVEMENT_SPEED, 1.0, 1.0) };
-    let antitoxin = player.antitoxin();
-    // SAFETY: as above.
-    unsafe {
-        *frame.desired() = skills.cap_desired(*frame.desired(), factor, antitoxin);
-    }
-}
-fn refresh_pool(thread: &Thread, pool: Option<raw::MedicalPool>) {
+pub(super) fn refresh_pool(thread: &Thread, pool: Option<raw::MedicalPool>) {
     // SAFETY: hit/heal's pool lives for the hook. Construction has no owner yet.
     unsafe {
         let Some(at) = pool.and_then(|p| p.model()).and_then(|m| m.owner()) else {
@@ -890,69 +734,25 @@ fn refresh_pool(thread: &Thread, pool: Option<raw::MedicalPool>) {
         }
     }
 }
-pub fn heal(ctx: &mut Context<'_>) {
-    // SAFETY: generated typed register at this declared pool-heal site.
-    refresh_pool(ctx.thread(), unsafe { raw::site::medical_heal::pool(ctx) });
-}
-pub fn wound(ctx: &mut Context<'_>) {
-    // SAFETY: generated typed register at this declared pool-hit site.
-    refresh_pool(ctx.thread(), unsafe { raw::site::medical_wound::pool(ctx) });
-}
-/// Brothers in Arms (`medical.hit`, after the hand kill): a hit a teammate dealt, whatever it is (a
-/// bullet, the gun's stock, a grenade, a trap, a Sponge), does what the victim's skill leaves of it.
-/// The teammate is the hit's attacker, the place its kill would be credited to.
-pub fn hit(ctx: &mut Context<'_>) {
-    let Some(mut hit) = DealingHit::at(ctx) else { return };
+/// Brothers in Arms (after the hand kill): a hit a teammate dealt, whatever it is (a bullet, the
+/// gun's stock, a grenade, a trap, a Sponge), does what the victim's skill leaves of it. The
+/// teammate is the hit's attacker, the place its kill would be credited to.
+pub(super) fn hit(hit: &mut DealingHit<'_>) {
     let Some(attacker) = hit.attacker() else { return };
-    let victim = Player::new(ctx.thread(), hit.victim());
-    if victim.at_place(ctx.thread(), attacker.get()).is_some_and(|player| victim.ally(player.get())) {
+    let victim = Player::new(hit.thread(), hit.victim());
+    if victim.at_place(hit.thread(), attacker.get()).is_some_and(|player| victim.ally(player.get())) {
         hit.set_damage(victim.skills().allied_damage(hit.damage()));
     }
 }
-pub fn protect(ctx: &mut Context<'_>) {
-    use raw::site::medical_protection as site;
-    // SAFETY: replacement of medkit::reduce_damage's complete body. Entry
-    // arguments and protection records are borrowed, pierce stays untouched.
-    unsafe {
-        let (Some(item), Some(frame)) = (site::item(ctx), site::frame(ctx)) else {
-            return;
-        };
-        let Some(hit) = frame.hit() else {
-            return;
-        };
-        let damage = frame.damage();
-        if damage.is_null() {
-            return;
-        }
-        let Some(first) = item.protection() else {
-            return;
-        };
-        // A medkit's relief protects only once its heal is over, without the
-        // painkiller's skills.
-        let relief = relief(item);
-        let source = relief.source(*item.delay_remaining(), *item.remaining());
-        if relief != Relief::None && source.is_none() {
-            return;
-        }
-        for i in 0..usize::from(*item.protection_count()) {
-            let p = first.at(i);
-            if *p.hit_kind() == *hit.kind() && name_equal(p.name(), hit.name()) {
-                let threshold = *p.threshold();
-                if *damage < threshold {
-                    *damage = 0.0;
-                    return;
-                }
-                let Some(holder) = item.item().inventory().and_then(|v| v.holder()) else {
-                    return;
-                };
-                let player = Player::new(ctx.thread(), holder.player());
-                let coefficient =
-                    raw::engine_apply_modifier(player.modifiers(), 58, *p.coefficient(), 1.0);
-                *damage = (*damage - threshold) * coefficient;
-                return;
-            }
-        }
-    }
+/// Whether a medicine in use protects now: a medkit that relieves does once its heal is over, without the painkiller's
+/// skills.
+///
+/// # Safety
+/// `item` is a live medkit on the hook's thread.
+pub(super) unsafe fn protects(item: raw::Medkit, course: medicine::Course) -> bool {
+    // SAFETY: the caller's.
+    let relief = unsafe { relief(item) };
+    relief == Relief::None || relief.source(course.delay, course.activity).is_some()
 }
 /// Cascade's share of an activation (Medic's, rev45, for Larkspur; every kind since the owner's
 /// rev51 games, artefact-skills.md "Resonance or Cascade"): when a copy of a kind Cascade shares
@@ -963,26 +763,21 @@ pub fn protect(ctx: &mut Context<'_>) {
 /// places reached are the copy's for its whole active (patch 109's aura gives a Spring's and an
 /// Onyx's active to them where it is used, wherever they go, `artefact_skills::activate`); an
 /// activation without the share reaches none.
-pub fn share_active(ctx: &mut Context<'_>) {
+pub(super) fn share_active(thread: &Thread, artefact: raw::Artefact, time: GameTime) {
     use crate::artefact_skills::{Kind, SharedKind};
-    use raw::site::medical_artefact as site;
     // SAFETY: the actual activation owns this item and its inventory holder.
     // The visual effect helper is also called on restore and must not heal.
     unsafe {
-        let Some(item) = site::item(ctx) else {
-            return;
-        };
-        let artefact = item.item().artefact();
+        let item = artefact.medical();
         let Some((kind, length_ms)) = super::artefact_skills::activated(artefact) else {
             return;
         };
-        let source = item.item().inventory().and_then(|v| v.holder()).map(|holder| Player::new(ctx.thread(), holder.player()));
+        let source = item.item().inventory().and_then(|v| v.holder()).map(|holder| Player::new(thread, holder.player()));
         let mut reached = Places::EMPTY;
         if let Some(source) = source.filter(|source| source.skills().is_medic()) {
-            let time = ctx.reg(super::Reg::Edi);
             let reach = crate::artefact_skills::CASCADE_REACH * crate::artefact_skills::CASCADE_REACH;
             for place in 0..20 {
-                let Some(target) = source.at_place(ctx.thread(), place) else {
+                let Some(target) = source.at_place(thread, place) else {
                     continue;
                 };
                 if !target.0.active() || !source.ally(target.0) || source.distance_squared(target.0) > reach {
@@ -990,14 +785,14 @@ pub fn share_active(ctx: &mut Context<'_>) {
                 }
                 reached = Places::new(reached.bits() | 1 << place).unwrap_or(reached);
                 if kind == SharedKind::Both(Kind::Lifebone) {
-                    heal_as_lifebone(item, target.0, time);
+                    heal_as_lifebone(item, target.0, time.0);
                 }
-                if let Some(resource) = super::artefact_skills::worn_resource(ctx.thread(), artefact).or_else(|| item.active_resource()) {
-                    OwnedEffect::emit(ctx.thread(), resource, Some(length_ms)).play_timed(ctx.thread(), target.0.at, time);
+                if let Some(resource) = super::artefact_skills::worn_resource(thread, artefact).or_else(|| item.active_resource()) {
+                    OwnedEffect::emit(thread, resource, Some(length_ms)).play_timed(thread, target.0.at, time.0);
                 }
             }
         }
-        super::artefact_skills::activate(ctx.thread(), artefact, reached);
+        super::artefact_skills::activate(thread, artefact, reached);
     }
 }
 

@@ -140,12 +140,27 @@ impl<'t> ConsoleArguments<'t> {
     }
 }
 
-/// The level of a line: info (as the console's own echo of a line, 0x1D67F).
+/// Where a line of the game's log is from: its channel, as the filters and as the line name it, and its level.
+struct Heading {
+    channel: &'static CStr,
+    said: &'static CStr,
+    level: u32,
+}
+
+/// The level of a line: info, as the console's own echo of a line (0x1D67F).
 const INFO: u32 = 4;
 /// An error: the console draws it red.
 const ERROR: u32 = 2;
 /// A warning (the log's verbosities: 2 error, 3 warning, 4 info; 0x111910).
 const WARNING: u32 = 3;
+/// The game's own lines.
+const GAME: Heading = Heading { channel: c"game", said: c"game:", level: INFO };
+/// The game's own warnings: the log and the console mark them.
+const GAME_WARNING: Heading = Heading { level: WARNING, ..GAME };
+/// The game's own errors: the console draws them red.
+const GAME_ERROR: Heading = Heading { level: ERROR, ..GAME };
+/// The match's warnings (0x32E624).
+const MATCH_WARNING: Heading = Heading { channel: c"game_core", said: c"game_core:", level: WARNING };
 
 /// Runs `line` as the console runs a typed line (on_text_commit 0x1D6DB:
 /// `console_commands::execute(line, 2, 2)`), on the game's thread: the
@@ -157,22 +172,83 @@ pub fn execute(_: &Thread, line: &CStr) {
     unsafe { raw::engine_console_execute(line.as_ptr().cast(), 2, CONSOLE) }
 }
 
+/// The log's sink as every caller of log_message makes it on its stack: the
+/// function {its manager | 1, 0, the sink} (trivially copied), or an empty one.
+fn sink() -> raw::LogFunctionStorage {
+    let mut function = raw::LogFunctionStorage::zeroed();
+    // SAFETY: the logging globals are the image's; the function is ours.
+    unsafe {
+        let to = *raw::image::log_state().sink();
+        if to != 0 {
+            *function.handle().manager() = raw::image::LOG_FUNCTION_MANAGER | 1;
+            *function.handle().sink() = to;
+        }
+    }
+    function
+}
+
+/// Whether a line of the channel and the level is written at all.
+fn passes(channel: &CStr, level: u32) -> bool {
+    // SAFETY: the logging globals are the image's; the name is terminated.
+    // The answer is a byte: the word's rest is whatever was there.
+    unsafe {
+        *raw::image::log_state().filtered() == 0 || raw::engine_log_passes(channel.as_ptr().cast(), level) as u8 != 0
+    }
+}
+
+/// The code a line of the game's log comes from.
+pub(super) struct Source {
+    pub channel: &'static CStr,
+    pub file: &'static CStr,
+    pub line: u32,
+    pub function: &'static CStr,
+}
+
+/// Writes a line of the game's own, as the code it replaces did.
+///
+/// # Safety
+/// `format` takes no more than the two words, as numbers.
+pub(super) unsafe fn log(_: &Thread, from: &Source, format: &CStr, words: [u32; 2]) {
+    if !passes(from.channel, INFO) {
+        return;
+    }
+    let state = raw::image::log_state();
+    // SAFETY: the logging globals are the image's, on the game's thread; the
+    // names are terminated statics, and the sink is ours until the call
+    // returns; the format's words are the caller's promise.
+    unsafe {
+        raw::engine_log_message(
+            Some(sink().handle()),
+            *state.context(),
+            Some(raw::image::log_template()),
+            from.file.as_ptr().cast(),
+            from.line,
+            from.function.as_ptr().cast(),
+            from.channel.as_ptr().cast(),
+            INFO,
+            format.as_ptr().cast(),
+            words[0],
+            words[1],
+        );
+    }
+}
+
 /// Writes `text` as a line of the game's log, channel "game", info, as
 /// log_message (0x111ED0) writes its callers' with the format "%s": only when
 /// the filters pass it (has_passed_filters, asked only while the log is
 /// filtered), through the log's sink (none: nothing written).
 pub fn game_line(thread: &Thread, text: &CStr) {
-    log_line(thread, text, INFO);
+    write(thread, &GAME, text);
 }
 
 /// [`game_line`] as a warning: the log and the console mark it.
 pub fn game_warning(thread: &Thread, text: &CStr) {
-    log_line(thread, text, WARNING);
+    write(thread, &GAME_WARNING, text);
 }
 
 /// [`game_line`] as an error: the console draws it red.
 pub fn game_error(thread: &Thread, text: &CStr) {
-    log_line(thread, text, ERROR);
+    write(thread, &GAME_ERROR, text);
 }
 
 /// A fault of the game's data or device told once a run of the game, however many frames meet it.
@@ -193,38 +269,36 @@ impl Fault {
     }
 }
 
-fn log_line(_: &Thread, text: &CStr, level: u32) {
+/// Writes `text` as a warning of the match's.
+pub fn match_warning(thread: &Thread, text: &CStr) {
+    write(thread, &MATCH_WARNING, text);
+}
+
+fn write(_: &Thread, heading: &Heading, text: &CStr) {
+    if !passes(heading.channel, heading.level) {
+        return;
+    }
     let state = raw::image::log_state();
-    let mut function = raw::LogFunctionStorage::zeroed();
+    let mut function = sink();
     let mut helper = raw::LogHelperStorage::zeroed();
     // SAFETY: the logging globals are the image's, read as every caller of
     // log_message reads them, on a thread of the game's (each of them logs
     // through it, the render thread too). The function and the
     // helper are ours, alive until helper::write returns, which is the
-    // line's whole life (log_message's own, on its stack): the function is
-    // {its manager | 1, 0, the sink} (trivially copied) or empty, as the
-    // callers make it; the helper is the template's copy (helper::helper
-    // 0x111C90). The format "%s" takes one C string, the va_list's one word.
+    // line's whole life (log_message's own, on its stack); the helper is the
+    // template's copy (helper::helper 0x111C90). The format "%s" takes one C
+    // string, the va_list's one word.
     unsafe {
-        if *state.filtered() != 0 && raw::engine_log_passes(c"game".as_ptr().cast(), level) == 0 {
-            return;
-        }
-        let f = function.handle();
-        let sink = *state.sink();
-        if sink != 0 {
-            *f.manager() = raw::image::LOG_FUNCTION_MANAGER | 1;
-            *f.sink() = sink;
-        }
         let line = raw::engine_log_helper(
-            Some(f),
+            Some(function.handle()),
             *state.context(),
             Some(helper.handle()),
             Some(raw::image::log_template()),
             c"srp".as_ptr().cast(),
             0,
             c"srp".as_ptr().cast(),
-            c"game:".as_ptr().cast(),
-            level,
+            heading.said.as_ptr().cast(),
+            heading.level,
         );
         let arguments = [text.as_ptr() as usize as u32];
         raw::engine_log_write(line, c"%s".as_ptr().cast(), arguments.as_ptr().cast());
@@ -254,6 +328,13 @@ impl Line {
 
     pub fn push(&mut self, text: &str) {
         text.bytes().for_each(|b| self.byte(b));
+    }
+
+    /// # Safety
+    /// `text` is a C string.
+    pub(super) unsafe fn push_c(&mut self, text: *const u8) {
+        // SAFETY: the caller's: every byte up to the terminator is there.
+        (0..).map(|n| unsafe { text.add(n).read() }).take_while(|byte| *byte != 0).for_each(|byte| self.byte(byte));
     }
 
     /// ` x y z`, each to `decimals`.

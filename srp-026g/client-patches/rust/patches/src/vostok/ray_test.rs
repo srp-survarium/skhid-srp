@@ -1,11 +1,6 @@
-//! A bullet's ray at `bullet.ray_traced` as patch 103 tests it
-//! (docs/notes/subtick_bullet_hits.md): the game's own ray test has run
-//! (bullet::check_collision 0x32D4E0 called bullet_physics_world::ray_test
-//! 0x75E20 for the level and every living hit model at the step's end), and
-//! its result is not yet read. The patch may trace the level again and test
-//! the hit models one by one, each where it stood when the bullet crossed it,
-//! and the result it leaves is what check_collision then reads (the damage,
-//! the pierce, the decals, the other hooks at the site).
+//! A bullet's ray as patch 103 tests it (docs/notes/subtick_bullet_hits.md): the game's own ray test has run, for the level
+//! and every living hit model at the step's end. The patch may trace the level again and test the hit models one by one,
+//! each where it stood when the bullet crossed it, and the bullet meets what it leaves.
 //!
 //! The rays are patch 475's (world_questions), which the game's own ray test is
 //! too: a hit model is posed at the step's time before it is tested. Nothing of
@@ -14,8 +9,9 @@
 //!
 //! Every field is fields_026g.tsv's, every function engine_026g.tsv's.
 
+use game_core::bullet::{Look, Span};
+
 use super::carry_runtime::Key;
-use super::context::Context;
 use super::hook::Thread;
 use super::questions::{RayHit, Requester};
 use super::roster::Roster;
@@ -37,16 +33,6 @@ const ACTOR: u16 = 10;
 /// y, 0xA7DC00), which the difference cancels.
 fn controller_move(from: [f32; 3], to: [f32; 3]) -> [f32; 3] {
     flip([to[0] - from[0], to[1] - from[1], to[2] - from[2]])
-}
-
-/// The bullet's flight, in seconds since its segment's origin (bullet::tick
-/// 0x32C180: its spawn, or its last pierce or ricochet): the ray spans
-/// `start..end`, and the world's step ends at `step_end` (end <= step_end).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Flight {
-    pub start: f32,
-    pub end: f32,
-    pub step_end: f32,
 }
 
 /// The world's step being ticked (atomic_tick 0x2D1E20): from the time the
@@ -95,18 +81,15 @@ pub struct Body<'t> {
     _thread: &'t Thread,
 }
 
-/// At base_player::tick's entry for a whole step (`freeze.player_tick`): the native hit pose's
+/// As a player's tick to `end` begins, for a whole step: the native hit pose's
 /// cache (+344h, recompute_damage_collision_bones 0x2DA605) told that no pose is current, so the
 /// first query of the step's bullets poses the player at the step's end even when this game posed
 /// it at that same time before a rollback's load. For the players patch 266 posed at this point
 /// (until it stopped posing them here): living, inserted, with a skeleton, a held item and a hit
 /// model.
-pub fn reset_pose_cache(ctx: &Context<'_>) {
-    use raw::site::freeze_player_tick as site;
-    // SAFETY: this is the live player and target time at base_player::tick entry.
-    let Some((p, end)) = (unsafe { site::player(ctx).zip(site::frame(ctx).map(|f| GameTime(read(f.time())))) }) else { return };
+pub fn reset_pose_cache(player: &super::world::Player<'_>, end: GameTime) {
     if !end.0.is_multiple_of(Tick::MS) { return }
-    let Some(player) = super::world::Player::of(ctx, Some(p)) else { return };
+    let p = player.this;
     if player.carry_key().is_none() || Step::new(GameTime(player.carry_time().0), end).is_none() { return }
     if !player.alive() || !player.inserted() || player.core_skeleton().is_none() { return }
     // SAFETY: a living inserted player's held item, hit model and its pose time, at its tick.
@@ -177,58 +160,46 @@ pub unsafe fn living_body(object: raw::HitObject) -> bool {
     unsafe { read(object.vtable()) == raw::image::ANIMATED_BODY_VTABLE && read(object.body().material()) == ACTOR }
 }
 
-/// The bullet's ray at `bullet.ray_traced`, its result the patch's to decide.
+/// A bullet's ray, what it met the patch's to decide.
 pub struct RayTest<'t> {
     bullet: raw::Bullet,
-    result: raw::RayResult,
-    frame: raw::CheckCollisionFrame,
+    look: Look,
+    hit: Option<RayHit>,
     physics: raw::BulletPhysicsWorld,
     thread: &'t Thread,
 }
 
 impl<'t> RayTest<'t> {
-    pub fn at(ctx: &'t Context<'_>) -> Option<RayTest<'t>> {
-        use raw::site::bullet_ray_traced as site;
-        // SAFETY: the context is this site's: the bullet, its ray's result
-        // (check_collision's local) and check_collision's frame, alive while
-        // it runs, on its thread; the manager and its physics world live for
-        // the bullet job.
-        unsafe {
-            let (bullet, result, frame) = (site::bullet(ctx)?, site::result(ctx)?, site::frame(ctx)?);
-            let physics = bullet.manager()?.physics()?;
-            Some(RayTest { bullet, result, frame, physics, thread: ctx.thread() })
-        }
+    /// # Safety
+    /// The bullet and the world it flies in are alive while this is.
+    pub(super) unsafe fn of(
+        bullet: raw::Bullet,
+        physics: raw::BulletPhysicsWorld,
+        look: Look,
+        hit: Option<RayHit>,
+        thread: &'t Thread,
+    ) -> RayTest<'t> {
+        RayTest { bullet, look, hit, physics, thread }
     }
 
     /// The ray's origin, game frame.
     pub fn origin(&self) -> [f32; 3] {
-        // SAFETY: check_collision's frame, alive while it runs.
-        unsafe { floats(self.frame.origin()) }
+        self.look.from.to_array()
     }
 
     /// The ray's unit direction, game frame.
     pub fn direction(&self) -> [f32; 3] {
-        // SAFETY: as origin.
-        unsafe { floats(self.frame.direction()) }
+        self.look.direction.to_array()
     }
 
     /// The ray's length.
     pub fn length(&self) -> f32 {
-        // SAFETY: as origin.
-        unsafe { read(self.frame.length()) }
+        self.look.length
     }
 
-    /// The bullet's flight times check_collision was given.
-    pub fn flight(&self) -> Option<Flight> {
-        // SAFETY: check_collision's three time arguments, bullet::tick's
-        // locals, alive while it runs.
-        unsafe {
-            let (start, end, step_end) = (self.frame.start(), self.frame.end(), self.frame.step_end());
-            if start.is_null() || end.is_null() || step_end.is_null() {
-                return None;
-            }
-            Some(Flight { start: read(start), end: read(end), step_end: read(step_end) })
-        }
+    /// The bullet's flight along the ray, in seconds since its stretch began.
+    pub fn flight(&self) -> Span {
+        self.look.span
     }
 
     /// The shooter's world core (none for a bullet without a shooter).
@@ -262,14 +233,11 @@ impl<'t> RayTest<'t> {
         }
     }
 
-    /// What the result names now.
+    /// What the ray met, as it is now.
     pub fn struck(&self) -> Struck {
-        // SAFETY: the result, check_collision's local; its object's
-        // material read only once its vtable says it is a hit model's body.
-        unsafe {
-            let Some(object) = self.result.object() else { return Struck::Nothing };
-            if living_body(object) { Struck::Body(BodyId(object.address())) } else { Struck::Level }
-        }
+        let Some(object) = self.hit().and_then(|hit| hit.object) else { return Struck::Nothing };
+        // SAFETY: a thing of the physics world's, on its thread.
+        if unsafe { living_body(object) } { Struck::Body(BodyId(object.address())) } else { Struck::Level }
     }
 
     /// The world the bullet flies in.
@@ -283,16 +251,14 @@ impl<'t> RayTest<'t> {
         Requester::from_raw(self.bullet.address() as usize as *const core::ffi::c_void)
     }
 
-    /// The hit the result names now.
+    /// Its hit now.
     pub fn hit(&self) -> Option<RayHit> {
-        // SAFETY: the result, check_collision's local.
-        unsafe { RayHit::read(self.result) }
+        self.hit.filter(|hit| hit.object.is_some())
     }
 
-    /// The hit check_collision goes on with.
+    /// The hit the bullet goes on with.
     pub fn set_hit(&mut self, hit: Option<RayHit>) {
-        // SAFETY: as in `hit`.
-        unsafe { RayHit::write(self.result, hit) }
+        self.hit = hit;
     }
 }
 

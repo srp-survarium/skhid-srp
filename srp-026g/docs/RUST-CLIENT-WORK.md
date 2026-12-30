@@ -3,6 +3,89 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## The match in #5148
+
+2026-12-30. Parts 2a to 2q of PLAN-RUST-ENGINE.md (the match's rules in Rust: patches 479 to 492, 495, 496, 498 and 501 to
+526) put on main through 7ed71af547, with the physics (#5104) and the animation (#5143) under them: the branch they were
+written on (`feat/theseus-25-world`, 173 commits on part 1h of the physics) merged, the fourteen files that were left
+uncommitted after part 2q as a commit of their own, and what main had got since brought into them. A draft.
+
+- Written: the crate `game-core` and the patches of the parts, as they were on their branch. Nothing was redesigned.
+- Compiled and linked: yes. The arena is 0x54ab8c bytes (its limit 0x560000); 749,158 bytes of the game's code are traps
+  (8.5 %), 193,432 of them of the match's 553,632 (702 of its 2,896 functions).
+- Proven: see the table. Each part's check ran once, the original exe against the built one on this machine's CPU.
+- Played: no. No game was started.
+- Released: no.
+
+### What the merge decided
+
+- Main's: the physics and the animation as they were integrated; `engine-math`; `check_world_things_026g.py` (so the lives
+  of 1g and 1h are checked by main's code again, without the turned branches the stage 2 version had: the posture's check
+  takes `UPRIGHT` from it); the physics' rows of `check_engine_026g.py` and `check_sponge_026g.py`; where both had written
+  a re-kit row for one function, main's words.
+- Stage 2's: the match's patches, crates and checks.
+- Tables (`sites`, `fields`, `engine`, `tools/checks.tsv`, the re-kit) row by row, by key. A union merge of them brings back
+  rows one side deleted: four of `abi_inputs.tsv` came back so, and were taken out again.
+- Patch numbers: main has `plain_parts`, `match_start` and `shader_model` as 497, 499 and 500. Stage 2's blast, traps and
+  medicines are 524, 525 and 526.
+- `gone_026g.py` looks at the match again (0x2507D0 to 0x254A70, 0x2C4000 to 0x347000) beside the physics and the animation,
+  with the leg dumper's table among those our code hands on; `gone_026g.tsv` is written anew by it.
+- What main had hung since on functions that are Rust here is called from that Rust, and has no hook:
+  - patch 424 (a place's kit at its entry): the respawn rule's entry, after patch 142's part;
+  - patch 425 (what a place had left): the world's step where a place leaves and where one comes, and the statistics at a
+    new match, a save and a load, beside patch 165;
+  - patch 494 (sounds after a stall): the world's run, before each step and after the last;
+  - patch 229's head pain (the wrapped Monolith helmet): where a hit is passed on to other parts.
+- One `next` row in `simulation_changes.tsv`, with the match's words after main's.
+
+### Checks
+
+2026-12-30, on the exe of 9b40b03968 (SHA-256 `59b1b82f…8fb1`; the commits after it change tests, documents and the
+server's image only), the original exe against the built one on one CPU, each once:
+
+| Part | Check | Rows | Differ | Told |
+|---|---|---|---|---|
+| 2a | `check_player_numbers_026g.py` | 20,000 | 0 | 104 of 104 |
+| 2b | `check_gun_numbers_026g.py` | 20,000 | 0 | 109 of 109 |
+| 2c | `check_gun_026g.py` | 20,000 | 0 | 192 of 192 |
+
+"Told" is how many of the original's sums, products and branches, turned one at a time, a row tells from the original.
+
+Not run on this exe, by the owner's word that day ("less testing, more coding"): `gun_life` (2d), `gun_states` (2e),
+`posture` (2f), `body`, `player_hit`, `armour` (2g), `bullet_flight`, `bullet_manager`, `blast` (2h), `carried`,
+`artefact_base`, `artefact_kinds`, `artefact_container` (2i), `match_statistics`, `respawn_rule`, `match_rules`, `batteries`
+(2j), `player_tick` (2k), `grenades`, `traps` (2l), `zones`, `usables` (2m), `battery`, `battery_hit` (2n), `inventory`
+(2o), `player_life`, `player_events` (2p), `world` (2q). Nor `gone-code`, `hook-entry`, `selftest`, the round trip or any
+check of main's own patches.
+
+Also: `cargo check` of the patches crate (i686) and of `game-core`, `recoil`, `weapon-pickup`, `srp-validate`,
+`survarium`, `session` and `match-server`: no error, no warning. The patches crate's tests: 1,112 pass, 3 ignored.
+`game-core`'s: 155 of 156 pass.
+
+### Found
+
+- `game-core`'s `walk::tests::a_step_is_as_long_as_its_clip_up_to_a_length` fails (`crates/game-core/src/walk.rs:61`):
+  (30, 9, 40) held to a length of 5 gives (2.9999998, 9, 3.9999998), and the test wants (3, 9, 4). The rule is part 2k's,
+  which had not run. Left as it is.
+- The patches crate's tests did not compile on the stage 2 branch: `vostok/side.rs` since 2q made a load's kind no option,
+  `battery_progress.rs` since the statistics' `Cell::of` became `Cell::new`. Both tests say what they said, and compile.
+- Checks of main's patches that call what is Rust here, and were not converted: `check_srp_modifiers_026g.py`'s rows of
+  the head pain call `apply_damage` (0x33FA80), which is a trap in this exe; `check_departed_026g.py` calls into the middle
+  of functions through `check_weapon_stats_026g.py`'s `call(stop=, pushed=, frame=)`, which the stage 2 version of that
+  check no longer has; `check_stale_sounds_026g.py` and `check_entry_kit_026g.py` were not run. The head pain's place in
+  the Rust hit (`vostok/body/hit.rs`, `pass_on`) has its rule's unit test and no row of a check.
+- 5,284 bytes of Bullet that main's list had are not in it: the sensor's contact test (`ghost_object_contact_test`
+  0x357C20) lost its hook with stage 2's sensors, and lies outside the regions `gone_026g.py` looks at, so what it calls
+  counts as reached. Its one caller (0x307FF2) is a trap.
+- The numbers a check tells differ from the plan's sections of 2026-12-24 (2a: 104 where the section says 131): later
+  parts moved functions from one check to another.
+
+### Handoff
+
+Open before a merge: every check in the list above, on an exe of this branch; main's four checks named under "Found"
+made to call whole functions; the walk's test; a match in a game (none was started); the bots' gate, since the server's
+crates use `game-core` now (`crates/survarium`); one reader who has not seen the port.
+
 ## Physics and collision in #5104
 
 2026-12-29. Integrated the eight parts of the Rust physics world with

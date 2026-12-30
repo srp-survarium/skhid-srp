@@ -10,8 +10,8 @@
 //! - The simulation: a smoke's blast (`smoke.explode`, every game, a re-simulation too) keeps a
 //!   toxic cloud on the grenade when its thrower has Toxic Smoke, and clears it otherwise; the cloud
 //!   stays until that grenade object goes off again (as the stock particle, which a new blast of
-//!   the same object replays). Saved after the thrown fields (`smoke.save_*`, `smoke.load_cloud`):
-//!   bit 3 of current_state, then [`Cloud::BYTES`]. Each player's tick (`battery.carrier_tick`)
+//!   the same object replays). Saved after the thrown fields (`grenades`):
+//!   bit 3 of current_state, then [`Cloud::BYTES`]. Each player's tick (`player_tick::on_tick`)
 //!   hits a living player whose eyes are in an enemy's toxic cloud, as a gas zone hits: the face,
 //!   hit type 4, the dose of the tick's milliseconds in the cloud's time.
 //! - The presentation: the cook asks a fourth resource of a smoke grenade, the green copy of its
@@ -23,12 +23,14 @@ use core::ffi::{CStr, c_void};
 use core::ptr::null;
 use core::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
+use engine_math::GameTime;
 use technical_skills::smoke::{self, Cloud};
 use technical_skills::{Clock, Skills};
 
-use super::carry_runtime::{read_bytes, write_bytes};
 use super::context::{Context, Reg};
 use super::hook::Thread;
+use super::parse::Reader;
+use super::saving::Saving;
 use super::technical_smoke_gate_Holds as HOLDS;
 use super::world::{floats, read, write_floats};
 use crate::raw;
@@ -44,8 +46,7 @@ const PARTICLE_CLASS: u32 = 0x3D;
 /// The cook's requests: its own three, and ours with the green copy.
 const NATIVE_REQUESTS: usize = 3;
 const EXTENDED_REQUESTS: u32 = 4;
-/// current_state's bit for our cloud (the native bits are 0..2; deserialize 0x303F80 tests them
-/// one by one and ignores this one).
+/// current_state's bit for our cloud (the game's are 0..2).
 const CLOUD_BIT: u8 = 8;
 /// The tail's cloud word.
 const NO_CLOUD: u32 = 0;
@@ -250,24 +251,22 @@ pub fn explode(ctx: &Context<'_>) {
     }
 }
 
-/// Toxic Smoke's hits at a player's tick (`battery.carrier_tick`, EDI the tick's time, EBP the ms
-/// since its last): a living player whose eyes are in a toxic cloud, anyone's (the thrower's and its
+/// Toxic Smoke's hits at a player's tick: a living player whose eyes are in a toxic cloud, anyone's (the thrower's and its
 /// team's too: the owner, 2026-11-22), takes that cloud's dose of the tick as a gas zone's hit: the
 /// face, toxic, no piercing, the thrower's place the attacker (the kill the thrower's), no initiator
 /// and no source item, as a zone's. An item without an initiator ends the game: hit_impl reads the
 /// initiator's vtable once a hit with an item was applied (0x2D9CD5). An active oxygen tank protects
 /// by the stock rule. The places, their kits'
 /// players, the slots and the stacks' objects are taken in order, so every game hits alike.
-pub fn toxic_tick(ctx: &Context<'_>) {
-    use raw::site::battery_carrier_tick as site;
-    let now = Clock(ctx.reg(Reg::Edi));
-    let since = Clock(now.0.wrapping_sub(ctx.reg(Reg::Ebp)));
-    // SAFETY: base_player::tick's live player and its world core; the core's places own their kit
+pub fn toxic_tick(tick: &super::player_tick::Ticked<'_>) {
+    let now = Clock(tick.now.0);
+    let since = Clock(now.0.wrapping_sub(tick.elapsed));
+    let victim = tick.player.this;
+    // SAFETY: a live player and its world core; the core's places own their kit
     // players for the match (kept when a place's player leaves), each with its inventory, whose
     // slots' stacks own their grenade objects (made at the cook). The hit is the game's own call,
     // as base_player's own quick-slot suicide makes it inside the tick.
     unsafe {
-        let Some(victim) = site::player(ctx) else { return };
         if read(victim.alive()) == 0 {
             return;
         }
@@ -324,7 +323,7 @@ pub fn toxic_tick(ctx: &Context<'_>) {
 }
 
 /// Whether `player` has its eyes in a toxic cloud at `now`, anyone's: Forest Protection takes the
-/// cloud for an anomaly (`smoke.anomaly_zones`, patch 111's glow). The places and their kits'
+/// cloud for an anomaly (a hit's factor, patch 111's glow). The places and their kits'
 /// players as [`toxic_tick`] takes them.
 ///
 /// # Safety
@@ -351,16 +350,14 @@ pub(super) unsafe fn in_toxic_cloud(player: raw::Player, now: Clock) -> bool {
     }
 }
 
-/// Forest Protection in a toxic cloud (`smoke.anomaly_zones`, where a hit with an owner reads the
-/// victim's damage zones before modifier 41): true when the victim is in no zone but in a toxic
-/// cloud at the hit's time, so the native factor applies as in a zone.
-pub fn anomaly_zones(ctx: &Context<'_>) -> bool {
-    use raw::site::smoke_anomaly_zones as site;
-    // SAFETY: hit_body_part's live victim and hit.
-    unsafe {
-        let (Some(player), Some(hit)) = (site::player(ctx), site::hit(ctx)) else { return false };
-        read(player.damage_zones()) == 0 && in_toxic_cloud(player, Clock(read(hit.time())))
-    }
+/// Forest Protection in a toxic cloud: true when a player hit now is in no damage zone but in a
+/// toxic cloud, so modifier 41 applies as in a zone.
+///
+/// # Safety
+/// `player` is a live player of a match.
+pub(super) unsafe fn anomaly_zones(player: raw::Player, now: GameTime) -> bool {
+    // SAFETY: the caller's.
+    unsafe { read(player.damage_zones()) == 0 && in_toxic_cloud(player, Clock(now.0)) }
 }
 
 /// The toxic clouds of `player`'s stacks, in slot and object order, each with its stack.
@@ -387,56 +384,36 @@ unsafe fn clouds(player: raw::Player) -> impl Iterator<Item = (raw::GrenadeCore,
 
 // ---- the saved state ----------------------------------------------------------------------------
 
-/// The grenade behind a serializable subobject, of the game's class.
-///
-/// # Safety
-/// `core` is a live grenade_core's serializable subobject.
-unsafe fn grenade_of(core: Option<raw::GrenadeSerializable>) -> Option<raw::GrenadeCore> {
-    // SAFETY: the subobject is the grenade's +10h.
-    unsafe { ours(core?.grenade()) }
+/// What a saved grenade's state says of its cloud.
+pub(super) fn state_bit(grenade: raw::GrenadeCore) -> u8 {
+    if kept(grenade).is_some() { CLOUD_BIT } else { 0 }
 }
 
-/// serialize's state byte (`smoke.save_state`): bit 3 when the grenade keeps a toxic cloud.
-pub fn save_state(ctx: &Context<'_>) {
-    use raw::site::smoke_save_state as site;
-    // SAFETY: serialize's live grenade and its frame's state byte, written next by w<u8>.
+/// The cloud's bytes, when the state said so.
+pub(super) fn save(grenade: raw::GrenadeCore, to: &Saving<'_>) {
+    for byte in kept(grenade).into_iter().flat_map(Cloud::to_bytes) {
+        to.u8(c"cloud", byte);
+    }
+}
+
+/// The cloud a saved grenade of this state has next, if it has one.
+pub(super) fn read_saved(state: u8, from: &mut Reader<'_>) -> Option<Option<Cloud>> {
+    if state & CLOUD_BIT == 0 { Some(None) } else { from.array().map(Cloud::parse) }
+}
+
+/// The grenade's cloud is as a world has it, whatever it was.
+pub(super) fn load(grenade: raw::GrenadeCore, saved: Option<Cloud>) {
+    // SAFETY: a live grenade's (grenades' calls); its tail is its own class's.
     unsafe {
-        let (Some(grenade), Some(frame)) = (grenade_of(site::core(ctx)), site::frame(ctx)) else { return };
-        if cloud(grenade).is_some() {
-            *frame.state() |= CLOUD_BIT;
+        if let Some(grenade) = ours(grenade) {
+            set_cloud(grenade, saved);
         }
     }
 }
 
-/// serialize after the thrown fields (`smoke.save_cloud`): the cloud's bytes, when bit 3 said so.
-pub fn save_cloud(ctx: &Context<'_>) {
-    use raw::site::smoke_save_cloud as site;
-    // SAFETY: serialize's live grenade and writer.
-    unsafe {
-        let (Some(grenade), Some(writer)) = (grenade_of(site::core(ctx)), site::writer(ctx)) else { return };
-        if let Some(cloud) = cloud(grenade) {
-            write_bytes(writer, &cloud.to_bytes());
-        }
-    }
-}
-
-/// deserialize after the thrown fields (`smoke.load_cloud`): the cloud the state byte's bit 3 says
-/// follows, read checked against the stream's end; none without it (a load sets the grenade's
-/// cloud whatever it held: a rollback's and a late joiner's are the world's).
-pub fn load_cloud(ctx: &Context<'_>) {
-    use raw::site::smoke_load_cloud as site;
-    // SAFETY: deserialize's live grenade, its reader and the frame's state byte (read at 0x303FB8).
-    unsafe {
-        let (Some(grenade), Some(reader), Some(frame)) = (grenade_of(site::core(ctx)), site::reader(ctx), site::frame(ctx))
-        else {
-            return;
-        };
-        let value = match read(frame.state()) & CLOUD_BIT {
-            0 => None,
-            _ => read_bytes::<{ Cloud::BYTES }>(reader).and_then(Cloud::parse),
-        };
-        set_cloud(grenade, value);
-    }
+fn kept(grenade: raw::GrenadeCore) -> Option<Cloud> {
+    // SAFETY: as in `load`.
+    unsafe { ours(grenade).and_then(|grenade| cloud(grenade)) }
 }
 
 // ---- the presentation ---------------------------------------------------------------------------

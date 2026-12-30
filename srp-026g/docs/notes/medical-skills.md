@@ -26,7 +26,7 @@ Fleet Foot) are not released.
 | 5 | 17 | 334 | Full Recovery | Health regenerates to full | One rank |
 | 5 | 17 | 322 | Additional Medicine | One extra medicine per medicine pocket | One rank |
 
-Fast Bandaging's factor comes after the stock one (`medkit::set_active` 0x33D481, then the patch's hook) and only for an
+Fast Bandaging's factor comes after the stock one (`Medicine::delay`, patch 526) and only for an
 item that heals: the painkiller's delay is never shortened. Before revision 50 a rank took 2 % (counted on recorded
 matches: the largest delays left at rank 5 are 1,750 ms of a 2 s medkit); from 50, 5 %: no recorded delay exceeds it.
 
@@ -84,16 +84,14 @@ another lvl3 antitoxin skill, which is 3 points +3/+4/+5 speed bonus"; then Shar
   (st_srp_medicine_movement_speed). Transport: modifier 45 bits 14-15 (16384.0 a rank).
 - Where the speed is taken (`sprint_state.md`, "Speed"): the clips' rate is `movement_speed` 0x2DBB50's
   value when the animations are selected, the step's length is capped every step by `max_speed` 0x2DC010
-  at desired x max(0, 1 + S4). Fleet Foot is in both: `medical.speed` (0x2DBC84, where movement_speed's
-  walked and aimed branches join, before the floor of the minimal ratio) adds ratio x bonus, and
-  `movement.cap` (0x2DC068, the site #3316's step-cap commit declares, with the same row) scales the
-  desired speed by (f + bonus) / f, f the kit's max(0, 1 + S4) read through the getter. A speed the kit
-  stopped (S4 at -1 or below) stays stopped. Adrenalin's and Oxygen Rush's factors still multiply the
-  result at the function's end.
-- Its start and end: medkit::set_active runs `medical.duration_start` (0x33D41B) both ways after storing
-  m_active; for an antitoxin of a Fleet Foot holder it now asks for a selection (+33Eh), as patch 94 does
+  at desired x max(0, 1 + S4). Both are Rust (`vostok/pace.rs` over `game-core`'s `pace`, patch 486), and
+  Fleet Foot is in both: its bonus counts as the kit's S4 does, before the floor of the minimal ratio. A
+  speed the kit stopped (S4 at -1 or below) stays stopped. Adrenalin's and Oxygen Rush's factors still
+  multiply the clips' rate at the end.
+- Its start and end: a drug's use (patch 526, `vostok::medkit`) calls `medical::fleet_foot` when it starts and
+  when it ends; for an antitoxin of a Fleet Foot holder it asks for a selection (+33Eh), as patch 94 does
   at a heal or a wound for Adrenalin, so a state held with the same keys (Shift held) takes the new speed
-  at once, on and off. The natural end is set_active(0) too (medkit::tick 0x33DA3E). With #3316 merged its
+  at once, on and off. The natural end is a drug's end too. With #3316 merged its
   per-tick comparison sees the same change and finds it in the game's own selection (no second one); without
   it, these two selections are what make the clips follow, and the cap follows at every step either way.
 - Saved builds: moving a skill up only adds to the points above every row, so every build the tree before
@@ -283,7 +281,7 @@ to 2026-12-14 it took the teammate from the wrong field, and almost never worked
   0x2E50BF): a bullet's is the match's count of bullets fired, a grenade's and a Sponge's FFFFFFFFh.
   The skill read that as the place: it halved the bullets numbered 0 to 19 whose number was a
   teammate's place, from anyone, an enemy too, and nothing else.
-- Now: `medical.hit` (order 1, after the hand kill) takes the attacker from the hit's +44h
+- Now: `medical::hit` (called by patch 491's hit, after the hand kill) takes the attacker from the hit's +44h
   (`vostok::melee::DealingHit::attacker`, none for no attacker or the victim's own hit), finds its
   player on the active roster and halves the damage when it is the victim's teammate (the team rule
   of Cascade and Blast Drill: the same team, 0 or 1; in Free for All each player's team is 4 + his
@@ -373,7 +371,7 @@ Replaced on 2026-11-19 (above): this is what it was.
   factor, whose active already removes the slow.
 - "A painkiller is active" is native set_active's flag on a painkiller in the
   player's inventory: the whole time its pain protection is linked, from the use
-  (0x33D638) to its end (0x33DA3E).
+  to its end.
   The Black Market Medkit's painkiller effect after its heal (since 2026-12-03,
   medicines.md) is none: no painkiller skill acts on it (`Relief`, `Relieved`).
 - Fewer ranks, the same or a near maximum: Potent Painkiller 3 x (+8%, +1.5 s; additive +1 point since 2026-11-06);
@@ -470,24 +468,21 @@ without altering global modifier 33.
 
 The combo skills' sites (sites_026g.tsv; fields_026g.tsv rows):
 
-- Numb Legs: `medical.sprint`, 0x329AAD in player_stamina::sprint, XMM0 the sprint
-  cost a second after modifiers 19 and 67, before the elapsed-time multiply. The
+- Numb Legs: `medical::sprint`, asked by the stamina's tick (patch 480, `vostok::stamina`) for the
+  sprint's cost a second after modifiers 19 and 67, before the elapsed-time multiply. The
   stamina is embedded at base_player+6C0h (ctor 0x2D6E5C, tick 0x2D8FBC): field
   `player_stamina.player` at -6C0h.
-- Take Cover: `medical.medicine_heal`, 0x33D948 in medkit::tick, XMM0 the amount of
-  this influence (drug_amount times the elapsed time, after the minimum's comiss;
-  the hook keeps the flags for the `ja`), EBP the holder. 0x33D93D was refused: a
-  base relocation lies under it.
+- Take Cover: `medical::medicine_heal`, asked by a drug's tick (patch 526, `vostok::medkit`) for
+  the amount of each influence (drug_amount times the elapsed time).
 - Effective crouch: player+494h is the bt_character_controller wrapper (made at
   0x2D6EF1 by 0x3569D0); its +0 the Bullet controller; its +201h byte the
   effective crouch, set by the crouch states' request (0x337810) and cleared only
   when it can stand (+202h; 0x337830) or by a jump (0x2D793E); serialized at
   0x7FBA0; player_step 0x7BDA0 shapes the capsule from it (setup_crouch_state
   0x7F1A0 writes +203h). It is 0.69d's controller +251h.
-- Unflinching: patch 54's stagger hook at 0x2DBD89 (artefacts_026g.asm) stays the
-  one owner of that site. After Spring's getter it calls patch 94's generated
-  entry `medical.stopping` (cdecl: the player, the sum in and out; every register
-  kept), which multiplies the sum by the painkiller factor. No second hook.
+- Unflinching: what the last hits come to is `pace` in `game-core` (patch 486): the
+  sum of them, times Spring's list 42, times the painkiller factor
+  (`vostok::medical::stopping`), and then the most the config lets it be.
 
 Painkiller duration is adjusted at start, tick, deserialize comparison and HUD
 presentation. Native remaining-time fields remain the sole timer state. Limb
@@ -496,9 +491,9 @@ binds the model's owner (site 0x2D706F). Native respawn reset restores that maxi
 loading current health does not multiply it again. Adrenalin reads normalized
 body health; native damage and healing request movement selection again.
 
-Medic runs at actual artefact activation (0x313333, ESI item, EDI simulation
-time), after native enable/effect and before the activation timestamp/state
-assignment. It obtains the source from item+250h / inventory+174h, reads its
+Medic runs at actual artefact activation (`Artefact::activate` of
+`vostok/artefact_base.rs`), after the kind's enable and the effect and before the
+activation timestamp/state assignment. It obtains the source from item+250h / inventory+174h, reads its
 simulation core, then visits active places in order. The visual effect helper is
 also invoked by deserialize and must never perform this gameplay healing.
 It excludes self, enemies, dead/inactive players and targets outside Cascade's reach (6 m;
@@ -517,8 +512,7 @@ native body-part damage processing. Environmental and self damage are unchanged.
 
 The antitoxin's skills (2026-11-19; `medical_skills.rs` `reload_speed`,
 `aim_time`, `second_wind`; `vostok::medical::{reload, aim_start, aim_end,
-drug_begin}`; sites_026g.tsv `medical.reload*`, `medical.aim_*`,
-`medical.drug_begin`). Concentration's 2026-11-09 sway site (`medical.sway`,
+second_wind}`; sites_026g.tsv `medical.reload*`, `medical.aim_*`). Concentration's 2026-11-09 sway site (`medical.sway`,
 0x31D727) is gone with it.
 
 - Modifier 13 (`reload_speed`) has four reads, one in each reload state's
@@ -532,16 +526,15 @@ drug_begin}`; sites_026g.tsv `medical.reload*`, `medical.aim_*`,
   through the getter.
 - Modifier 49 (`aim_time`) has two reads: weapon_core::instant_aim_start
   (0x2E1B9A) and instant_aim_end (0x2E1C3B), +5F8h x max(0, 1 + S49) into
-  the sight's time (+608h). The lohooks at 0x2E1B9F / 0x2E1C40 (replaying
-  `movss xmm2,[edi+604h]`) make M / f x max(0, f - bonus).
-- Second Wind: medkit::tick (0x33D790) runs remove_affects (0x33D86D) and
+  the sight's time (+608h). Both functions are Rust since patch 483
+  (`vostok::gun`), which calls `medical::time_to_aim`: M / f x max(0, f - bonus).
+- Second Wind: a drug's tick (patch 526, `Medicine::begin`) heals its affects and
   links the drug_activity node once, on the tick whose remaining time is
-  the whole active time (0x33D860). The lohook at 0x33D872 (EDI the drug,
-  EBP its holder; `movzx edx,byte [ebp+115h]` replayed) gives an antitoxin's
-  holder its stamina (player+6C0h: +0 the most, +6Ch now).
+  the whole active time. Between the two an antitoxin gives its holder
+  his stamina (`medical::second_wind`; player+6C0h: +0 the most, +6Ch now).
 - The antitoxin test (`vostok::drug::effect`, patch 84's too) reads the drug's influences: +280h the records (14h
   each, the pool's name inline at +0, the amount at +10h: a drug is one when, of its records, only infection's amount is above 0; the live config has that one record, a config made from the medkit template would keep its seven at 0), +288h their
-  count (medkit::tick's loop, 0x33D8F5 / 0x33DA1B).
+  count.
 
 ## Effect ownership, capacity and duration
 
@@ -635,15 +628,12 @@ The owner reported Medic failing between two human allies in live match
 the account read confirms skill 341 selected. Match logs contain resyncs; their
 cause has not been established from those logs.
 
-The direct failure was an activation-path bypass. The existing `fire_kind`
-detour at 0x313300 activated each ready artefact in arena code, copying native
-enable/effect/timestamp/state instructions. The review moved Medic to 0x313333
-inside native action, so the normal pressed path never reached it. The fix
-calls the existing original-action bridge from each ready artefact's activation.
-This preserves multi-artefact activation and Onyx timing, reaches Medic once per
-actual activation, and keeps deserialize/visual reconstruction free of healing.
+The direct failure was an activation-path bypass: the press had an activation of
+its own beside the native one, and only the native one reached Medic. A press now
+has one activation, `Artefact::activate`, for each ready artefact: Medic comes once per
+actual activation, and deserialize/visual reconstruction heals nobody.
 
-The real-entry regression starts at the detoured 0x313300, runs native Lifebone
+The real-entry regression starts at the press 0x313300, runs a Lifebone's
 activation and checks an ally's health. The exact revision-45 EXE leaves it at
 0.1 instead of 1.0. This test also covers multiple Larkspurs, repeated presses,
 key-up, and pressing an active artefact while another of its kind is ready.

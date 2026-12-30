@@ -416,7 +416,7 @@ impl<'a> MedkitUse<'a> {
 /// An oxygen tank's state (`oxygen_tank::deserialize` 0x33E7F0, writer
 /// 0x33E790), and after m_amount_ms exe patch 180's Oxygen Rush: the boost's
 /// u32, then the tank's use toward the next one, a u16 below 20 000
-/// (`technical.tank_save` / `tank_load`, docs/notes/technical-skills.md).
+/// (`technical::tank_save` / `tank_load`, docs/notes/technical-skills.md).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OxygenTank {
     active: bool,

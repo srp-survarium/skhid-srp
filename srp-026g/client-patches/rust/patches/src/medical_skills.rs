@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::{drug::Effect, effect};
+use crate::vostok::player_tick::Ticked;
 use crate::vostok::{Context, Flow, NoExit, medical};
 
 /// What the kit's items add to passive regeneration (the Regeneration
@@ -626,12 +627,9 @@ impl Skills {
         native.saturating_sub(u32::from(self.metabolism) * 500)
     }
 
-    pub fn movement_speed(self, native: f32, health: f32) -> f32 {
-        if health > 0.0 && health < 0.3 {
-            native * (1.0 + f32::from(self.adrenalin) * 0.05)
-        } else {
-            native
-        }
+    /// Adrenalin: how much faster who has little health left goes.
+    pub fn hurt_speed(self, health: f32) -> f32 {
+        if health > 0.0 && health < 0.3 { 1.0 + f32::from(self.adrenalin) * 0.05 } else { 1.0 }
     }
 
     pub fn limb_health(self, native: f32) -> f32 {
@@ -703,29 +701,11 @@ impl Skills {
 
     /// Fleet Foot's points of movement speed now: added to modifier 4's sum S
     /// (movement_speed), as the gear's are, while an antitoxin is active.
-    fn speed_bonus(self, antitoxin: Antitoxin) -> f32 {
+    pub fn speed_bonus(self, antitoxin: Antitoxin) -> f32 {
         match antitoxin {
             Antitoxin::Active => SPEED_BONUS[usize::from(self.fleet_foot)],
             Antitoxin::Inactive => 0.0,
         }
-    }
-
-    /// Fleet Foot in base_player::movement_speed (the clips' speed): the game
-    /// gave `modified` = `ratio` x max(0, 1 + S) (S4, and S20 aimed), before its
-    /// floor; the bonus adds to S: `ratio` x (1 + S + bonus). A speed the kit
-    /// stopped (0) stays.
-    pub fn movement_ratio(self, modified: f32, ratio: f32, antitoxin: Antitoxin) -> f32 {
-        let bonus = self.speed_bonus(antitoxin);
-        if bonus > 0.0 && modified > 0.0 && ratio > 0.0 { modified + ratio * bonus } else { modified }
-    }
-
-    /// Fleet Foot in base_player::max_speed (the step's cap, `desired` x
-    /// max(0, 1 + S4)): the desired speed scaled so that the game's multiply
-    /// gives `desired` x (`factor` + bonus), `factor` its max(0, 1 + S4). A
-    /// factor not above 0 stays.
-    pub fn cap_desired(self, desired: f32, factor: f32, antitoxin: Antitoxin) -> f32 {
-        let bonus = self.speed_bonus(antitoxin);
-        if bonus > 0.0 && factor > 0.0 { desired / factor * (factor + bonus) } else { desired }
     }
 
     /// Second Wind: the stamina once an antitoxin's active time begins,
@@ -737,9 +717,8 @@ impl Skills {
 
 /// A player's simulation tick: the painkiller's relief and a medkit's at
 /// once, the overlap's toxic dose of this tick (`Overdose::toxic_dose`).
-pub fn on_overdose_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::overdose_tick(ctx);
-    Flow::Continue
+pub fn on_overdose_tick(tick: &Ticked<'_>) {
+    medical::overdose_tick(tick);
 }
 
 /// Every frame of a match: the overdose's look on the player the hud shows
@@ -773,76 +752,9 @@ pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// A part's hit_by_type: the overdose's hit passes over its modifiers,
-/// protectors (a worn oxygen tank's, a drug's) and armour (the owner: "it
-/// cannot be reduced").
-pub fn on_unreduced(ctx: &mut Context<'_>) -> Flow<crate::vostok::MedicalSkillsOnUnreducedExit> {
-    if medical::dose_in_flight(ctx.thread()) {
-        Flow::Exit(crate::vostok::MedicalSkillsOnUnreducedExit::Unreduced)
-    } else {
-        Flow::Continue
-    }
-}
-
-pub fn on_duration_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::duration_start(ctx);
-    Flow::Continue
-}
-pub fn on_duration_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::duration_tick(ctx);
-    Flow::Continue
-}
-pub fn on_duration_restore(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::duration_restore(ctx);
-    Flow::Continue
-}
-pub fn on_use_time(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::use_time(ctx);
-    Flow::Continue
-}
 pub fn on_initialize(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::initialize(ctx);
     Flow::Continue
-}
-/// One pool's regeneration, past its own regeneration modifiers: the kit's
-/// Regeneration (on top of Metabolism's delay, set at initialization).
-pub fn on_regenerate(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::regenerate(ctx);
-    Flow::Continue
-}
-pub fn on_wound(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::wound(ctx);
-    Flow::Continue
-}
-pub fn on_movement(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::movement(ctx);
-    Flow::Continue
-}
-/// Fleet Foot in movement_speed, where its two branches join before the floor.
-pub fn on_speed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::speed(ctx);
-    Flow::Continue
-}
-/// Fleet Foot in max_speed, the step's cap, before its modifier 4.
-pub fn on_movement_cap(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::movement_cap(ctx);
-    Flow::Continue
-}
-pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::hit(ctx);
-    Flow::Continue
-}
-pub fn on_heal(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::heal(ctx);
-    Flow::Continue
-}
-pub fn on_artefact(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::share_active(ctx);
-    Flow::Continue
-}
-pub fn on_protection(ctx: &mut Context<'_>) -> Flow<crate::vostok::MedicalSkillsOnProtectionExit> {
-    medical::protect(ctx);
-    Flow::Exit(crate::vostok::MedicalSkillsOnProtectionExit::Returned)
 }
 
 /// The most pockets a kit has.
@@ -878,19 +790,6 @@ pub fn on_effect_clock(ctx: &mut Context<'_>) -> Flow<crate::vostok::MedicalSkil
     }
 }
 
-pub fn on_sprint(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::sprint(ctx);
-    Flow::Continue
-}
-pub fn on_medicine_heal(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::medicine_heal(ctx);
-    Flow::Continue
-}
-/// Patch 54's stagger calls this entry after Spring's factor: the one site.
-pub fn on_stopping(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::stopping(ctx);
-    Flow::Continue
-}
 /// Concentration at each reload state's clip speed, after its reload modifier.
 pub fn on_reload(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::reload(ctx);
@@ -906,20 +805,6 @@ pub fn on_reload_pistol(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 pub fn on_reload_shotgun(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::reload_shotgun(ctx);
-    Flow::Continue
-}
-/// Sharp Eye as the sight comes up and goes down, after the aim-time modifier.
-pub fn on_aim_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::aim_start(ctx);
-    Flow::Continue
-}
-pub fn on_aim_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::aim_end(ctx);
-    Flow::Continue
-}
-/// Second Wind as a drug's active time begins (its affects just removed).
-pub fn on_drug_begin(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::drug_begin(ctx);
     Flow::Continue
 }
 
@@ -985,10 +870,8 @@ mod tests {
         assert_eq!(s.regeneration_delay_ms(5_500), 4_000);
         assert_eq!(s.regeneration_delay_ms(1_000), 0);
         assert_eq!(Skills::default().regeneration_delay_ms(5_500), 5_500);
-        assert_eq!(s.movement_speed(4.0, 0.3), 4.0);
-        assert!((s.movement_speed(4.0, 0.299) - 4.6).abs() < 0.00001);
-        assert!((s.movement_speed(4.0, 0.199) - 4.6).abs() < 0.00001);
-        assert_eq!(s.movement_speed(4.0, 0.0), 4.0);
+        assert_eq!([0.3, 0.0].map(|health| s.hurt_speed(health)), [1.0, 1.0]);
+        assert!([0.299, 0.199].iter().all(|&health| (s.hurt_speed(health) - 1.15).abs() < 0.00001));
         assert_eq!(s.limb_health(0.5), 0.75);
         // Brothers in Arms' one rank: the half its two ranks of 25% gave.
         assert_eq!(s.allied_damage(0.6), 0.3);
@@ -1082,31 +965,14 @@ mod tests {
     }
     #[test]
     fn fleet_foot_adds_to_the_movement_bonuses_while_an_antitoxin_is_active() {
-        // A state's ratio 1.2; S 0, S -0.1 (the weight) and S +0.15 (gear):
-        // the game's ratio x (1 + S), then +0.03/+0.04/+0.05 added to S.
-        for s in [0.0f32, -0.1, 0.15] {
-            let factor = 1.0 + s;
-            for (rank, bonus) in [(0u8, 0.0f32), (1, 0.03), (2, 0.04), (3, 0.05)] {
-                let skills = Skills { fleet_foot: rank, ..Skills::default() };
-                assert_eq!(skills.has_fleet_foot(), rank > 0);
-                let want = 1.2 * (factor + bonus);
-                let clip = skills.movement_ratio(1.2 * factor, 1.2, Antitoxin::Active);
-                assert!((clip - want).abs() < 1e-6, "{s} {rank}");
-                assert_eq!(skills.movement_ratio(1.2 * factor, 1.2, Antitoxin::Inactive), 1.2 * factor);
-                // The cap: desired 3.5, which the game multiplies by the factor.
-                let cap = skills.cap_desired(3.5, factor, Antitoxin::Active) * factor;
-                assert!((cap - 3.5 * (factor + bonus)).abs() < 1e-5, "{s} {rank}");
-                assert_eq!(skills.cap_desired(3.5, factor, Antitoxin::Inactive), 3.5);
-            }
+        for (rank, bonus) in [(0u8, 0.0f32), (1, 0.03), (2, 0.04), (3, 0.05)] {
+            let skills = Skills { fleet_foot: rank, ..Skills::default() };
+            assert_eq!(skills.has_fleet_foot(), rank > 0);
+            assert_eq!([Antitoxin::Active, Antitoxin::Inactive].map(|antitoxin| skills.speed_bonus(antitoxin)), [bonus, 0.0]);
         }
-        let top = Skills { fleet_foot: 3, ..Skills::default() };
-        // A speed the kit stopped (S -1 or below) stays stopped.
-        assert_eq!(top.movement_ratio(0.0, 1.2, Antitoxin::Active), 0.0);
-        assert_eq!(top.cap_desired(3.5, 0.0, Antitoxin::Active), 3.5);
         // Sharp Eye is no Fleet Foot.
         let sharp = Skills { sharp_eye: 3, ..Skills::default() };
-        assert_eq!(sharp.movement_ratio(1.2, 1.2, Antitoxin::Active), 1.2);
-        assert!(!sharp.has_fleet_foot());
+        assert_eq!((sharp.has_fleet_foot(), sharp.speed_bonus(Antitoxin::Active)), (false, 0.0));
     }
     #[test]
     fn second_wind_gives_its_energy_up_to_the_maximum() {

@@ -17,11 +17,11 @@ at 0x2F29FB, the two lohooks at its reads of the project), its containers'
 callback (slot 10 at 0x2F308B), the core's loops over its rules (slot 11
 0x2D3B44, slot 13 0x2D5934, slot 15 0x2D2661, slot 16 0x2D2B42), the tick
 list's runner (0x2D1D20) and apply_new_input's entry 0x2D86E0 (patch 78's
-carry.input: the take and the Drop key). Each slot's entry keeps the return
+player_input::on_input: the take and the Drop key). Each slot's entry keeps the return
 address it was called with, so a case proves the call site.
 
 Intercepted: the allocator (0xE4F90), GetCurrentThreadId, a buffer's resize
-(0x7AB30), the statistics' listener (0x2F5D40), the hud's message (0x2375C0),
+(0x7AB30), who hears of points (0x4D370), the hud's message (0x2375C0),
 the movie's Invoke (0x511600), the translator (0x1FF0F0), the rule's items'
 push_back when it grows (0x2F31F0: a bigger room, the value appended with its
 reference, as its fast path does), set_unmanaged_resource (0xF0080) and
@@ -31,7 +31,8 @@ with their arguments; and where a hooked
 function goes on into the game past the site (query_base_resources 0x1EC176,
 the event manager's on_event 0x334AC0, update_minimap_players' compare
 0x23950B, on_deactivate 0x1F9525, update_player_icons 0x23AA16,
-apply_new_input 0x2D86E6). The gather cook's batteries are made-up objects
+the first of the game's functions an input
+calls, 0x300040). The gather cook's batteries are made-up objects
 whose vtable's insert (+9Ch), remove (+A0h), serialize (+58h) and
 deserialize (+5Ch) are answered here: the patch must never call them (its
 artefacts are its rule's own). What each case checks is printed.
@@ -48,7 +49,8 @@ if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])    # the arena below needs a span hook's bytes
 import patch_026g as base
 import check_research_026g as research
-from check_ragdoll_026g import DEATH_QUERIES, METRO_ASSET_QUERIES, METRO_SOUND_QUERIES
+import quiet_player_026g as quiet_player
+import scored_026g as scored
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts", "research-mode"))
@@ -58,11 +60,11 @@ ARENA = base.arena()
 SYMBOLS = {name: va for name, va in ARENA.symbols.items() if name.startswith("catch_battery")}
 CLASS, HUNT_CLASS = 482, 481
 STOP, STACK, CORE, CONFIG = research.STOP, research.STACK, research.CORE, research.CONFIG
-COOKS, EVENTS_AT, LISTENER = research.COOKS, research.EVENTS_AT, research.LISTENER
+COOKS, EVENTS_AT = research.COOKS, research.EVENTS_AT
 TIME, TIME_STATE = 0x18FC0, 0x18FE4
 # where a hooked function goes on into the game after our site's replay
 QUERY_ON, MINIMAP_ON, MINIMAP_SHOWN, DEACTIVATE_ON, ICONS_ON = 0x1EC176, 0x23950B, 0x23951B, 0x1F9525, 0x23AA16
-INPUT_ON = 0x2D86E6
+INPUT_ON = quiet_player.INPUT_GOES_ON
 AFTER_MOVE_ON = 0x1F7C41                         # game_world::tick after the move, past our site
 # the game's functions the presentation calls: answered here, each call kept
 QUERY_ONE, ADD_MODEL, REMOVE_MODEL, UPDATE_MODEL = 0xE5B60, 0x21CD0, 0x21F40, 0x22280
@@ -76,7 +78,7 @@ RESULTS, FINISH_FROM, FINISH_DONE, GATHER_COOK = 0x2F2880, 0x2F3082, 0x2F30F3, 0
 SPAWNERS_SITE, SPAWNERS_NEXT, CONTAINERS_SITE, CONTAINERS_NEXT = 0x2F2900, 0x2F2914, 0x2F2AD9, 0x2F2ADF
 PUSH_BACK, SET_RESOURCE, FINISH_QUERY, TRANSLATE = 0x2F31F0, 0xF0080, 0xF0D00, 0x1FF0F0
 UNMANAGED_ALLOCATOR, TDM_RESOLVER = 0x21E76C8, 0xA06D10
-STATISTICS_SITE, BRING_SITE, BRING_ON, WELCOME_SITE, WELCOME_ON = 0x2F5570, 0x237866, 0x23787A, 0x23B36A, 0x23B371
+ON_VICTORY_ITEM, BRING_SITE, BRING_ON, WELCOME_SITE, WELCOME_ON = 0x26DAA0, 0x237866, 0x23787A, 0x23B36A, 0x23B371
 # the rule object (fields_026g.tsv's survarium::ctb_rule)
 R_RESOLVER, R_TYPE, R_ITEMS, R_SEED, R_CORE, R_GAME, R_TICK, R_SIZE = 0x108, 0x10C, 0x110, 0x140, 0x158, 0x168, \
     0x170, 0x188
@@ -426,7 +428,6 @@ def main():
         run.emu.mem_write(player + 0x114, bytes([place, 0]))     # its place, kit 0
         run.word(player + 0x120, CORE)                            # its world core
         run.word(player + 0x350, 0)                               # no physics world: no level ray
-    run.word(statistics + LISTENER, 1)
     engine, client_game = run.allocate(0x400), run.allocate(0x6000)
     run.word(0x1F1D310, engine)
     run.word(engine + 0x2D0, client_game)
@@ -553,19 +554,24 @@ def main():
     placed = {n: spots.index(a[1]) for n, a in enumerate(lying)}
 
     # 9. Place 3 takes artefact 0 with the use key through apply_new_input's
-    # entry (patch 78's carry.input), looking at it from 1.5 m; then 10 s
+    # entry (patch 78's player_input::on_input), looking at it from 1.5 m; then 10 s
     # held, one score event 20 counted and told.
     def look(player, eye, forward):
         matrix = [1.0, 0, 0, 0, 0, 1.0, 0, 0, *forward, 0, *eye, 1.0]
         run.emu.mem_write(player + 0x44C, struct.pack("<16f", *matrix))
         run.emu.mem_write(player + 0x43C, struct.pack("<3f", eye[0], eye[1] - 1.5, eye[2]))
 
+    pressed = set()
+
     def press(player, actions, time):
         packet = run.allocate(8)
         run.word(packet, 0)
         run.word(packet + 4, actions)
         run.stopped = None
-        run.call(0x2D86E0, args=(time, packet), regs={UC_X86_REG_ECX: player}, until=STOP)
+        if player not in pressed:
+            pressed.add(player)
+            quiet_player.quiet(run.emu, player, run.allocate(quiet_player.SIZE))
+        run.call(quiet_player.INPUT, args=(time, packet), regs={UC_X86_REG_ECX: player}, until=STOP)
         return run.stopped
 
     carrier = players[3]
@@ -622,8 +628,7 @@ def main():
     run.queries = []
     frame()
     for number in range(3):
-        # the item's sets: all but what any match asks for
-        asked = [q for q in run.queries if q not in DEATH_QUERIES + METRO_ASSET_QUERIES + METRO_SOUND_QUERIES]
+        asked = [q for q in run.queries if len(q) > 1]         # the item's sets (not the other patches' one by one)
         count = 4 if number == 0 else 3
         check(f"the assets' set {number + 1} asked (the model, the idle particle and the glow"
               + (", the first-person glow too), at the first frame" if number == 0 else "), as the last one came"),
@@ -657,7 +662,7 @@ def main():
     put = run.read(statistics + EVENTS_AT + 0x1F8 * 3 + 20 * 6, 2)
     check("driven: the tick (dt, time) through the list's runner: the carrier's 10 s held, one put (event 20) "
           "counted for him and told the scoreboard", got["held"][3] == 10000
-          and sum(got["held"]) == 10000 and put == 1 and run.notified == [(statistics + LISTENER, 3, 20, 1)]
+          and sum(got["held"]) == 10000 and put == 1 and run.notified == [(statistics + scored.HUD, 3, scored.points(20))]
           and run.battery_calls == [], f"held {got['held'][3]}, put {put}, {run.notified}")
 
     # 10. A lying artefact returns 60 s after its clock, at another place.
@@ -760,30 +765,26 @@ def main():
           f"{got['artefacts'][0]} against {feet}")
     run.emu.mem_write(carrier + 0x33C, b"\x01")
 
-    # 14. The statistics' battery event (0x2F5570): with no battery rule
-    # (+3198h 0) it returns at once; with one it goes on to the event
-    # manager as the original does.
-    def statistics_event(r, with_rule, kind):
-        stats = r.allocate(0x3300)
-        r.word(stats + 0x3198, 1 if with_rule else 0)
-        before = bytes(r.emu.mem_read(stats, 0x3300))
+    # 14. The statistics' battery event (the handler's slot, 0x26DAA0): with no
+    # battery rule (the statistics' +3198h 0) it returns at once
+    # (check_match_statistics_026g.py has what is counted with one).
+    def statistics_event(r, kind):
+        handler = r.allocate(0x3300)
+        r.word(handler + 8 + 0x3198, 0)
+        before = bytes(r.emu.mem_read(handler, 0x3300))
         try:
-            _, cleanup = r.call(STATISTICS_SITE, args=(0x11, kind, 0x22), regs={UC_X86_REG_EAX: stats,
-                                                                               UC_X86_REG_EDX: 3})
+            _, cleanup = r.call(ON_VICTORY_ITEM, args=(3, 1, kind, 0x22), regs={UC_X86_REG_ECX: handler})
         except (UcError, AssertionError) as error:
             return ("error", str(error))
         out = regs(r)
         return (r.stopped, cleanup if r.stopped is None else None,
-                bytes(r.emu.mem_read(stats, 0x3300)) == before, out["esp"] if r.stopped else None,
-                [r.read(out["esp"] + 4 * i) for i in range(4)] if r.stopped else None)
-    quiet = [statistics_event(run, False, kind) for kind in (0, 2)]
-    check("the statistics' battery event with no battery rule: its own ret 0Ch, nothing counted, the manager "
-          "not reached (a take, kind 0, and a spot)", quiet == [(None, 12, True, None, None)] * 2, str(quiet))
-    mine, theirs = statistics_event(run, True, 2), statistics_event(old, True, 2)
-    check("with a battery rule it goes on to the manager's on_event as the original", mine == theirs
-          and mine[0] == ("past", MANAGER_EVENT), f"{mine} against {theirs}")
+                bytes(r.emu.mem_read(handler, 0x3300)) == before,
+                [r.read(out["esp"] + 4 * i) for i in (1, 2, 3)] if r.stopped else None)
+    quiet = [statistics_event(run, kind) for kind in (0, 2)]
+    check("the statistics' battery event with no battery rule: its own ret 10h, nothing counted, the manager "
+          "not reached (a put, kind 0, and a spot)", quiet == [(None, 16, True, None)] * 2, str(quiet))
     check("the original reaches the manager without a rule too (what the site keeps out of reach)",
-          statistics_event(old, False, 2)[0] == ("past", MANAGER_EVENT))
+          statistics_event(old, 2)[0] == ("past", MANAGER_EVENT))
 
     # 15. No carrier now: the fallen one's dot is the game's own compare.
     check("with nobody carrying, the unspotted fallen carrier's dot is the game's own compare",

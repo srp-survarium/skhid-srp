@@ -206,7 +206,8 @@ class Run:
             self.word(PACKET+0x98, 0x40)
             pops, result = 4, PACKET
         elif address == 0x7AC10:
-            assert args[0] == PACKET+0x2a8
+            if args[0] != PACKET+0x2a8:
+                return                      # a gun's world (gun_user): the game's own writes it
             self.pending_packet = bytes(emu.mem_read(args[1], emu.reg_read(UC_X86_REG_EDI)))
             pops, result = 8, 0
         elif address == 0x27A2A0:

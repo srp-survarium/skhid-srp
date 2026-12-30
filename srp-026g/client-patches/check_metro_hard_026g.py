@@ -30,24 +30,11 @@ from unicorn.x86_const import (
 
 import check_hide_ui_026g as hide
 import check_second_sights_026g as sights
+import gun_user_026g as gun_user
+import laid_bullet_026g as laid
 import patch_026g as base
 
-# Patch 420 sites
-MECH_TICK, MECH_TICK_AFTER = 0x2E09F5, 0x2E09FB
-MECH_SER, MECH_SER_AFTER = 0x2E3209, 0x2E3210
-MECH_DESER, MECH_DESER_AFTER = 0x2E3594, 0x2E359B
-MECH_AIM, MECH_AIM_AFTER, MECH_AIM_DENY = 0x2E3AA0, 0x2E3AA9, 0x2E3AF3
-MECH_SPRINT, MECH_SPRINT_AFTER, MECH_SPRINT_DENY = 0x2E3A13, 0x2E3A1A, 0x2E3A69
-MECH_FIRE, MECH_FIRE_AFTER, MECH_FIRE_REJECT = 0x2E3D1C, 0x2E3D21, 0x2E3D23
-MECH_SPEED, MECH_SPEED_AFTER = 0x2E248E, 0x2E2493
-MECH_COST, MECH_COST_AFTER = 0x2E2533, 0x2E253A
-MECH_CLAMP, MECH_CLAMP_AFTER = 0x32DA68, 0x32DA6E
-
-# Patch 421 sites
-FLAME_FIRE, FLAME_FIRE_AFTER, FLAME_FIRE_SKIP = 0x2E2480, 0x2E2486, 0x2E2533
-
 # Patch 422 sites
-BULLET_EMITTED, BULLET_EMITTED_AFTER = 0x3228A8, 0x3228AF
 TRACER_REMOVE, TRACER_REMOVE_AFTER, TRACER_REMOVE_HANDLED = 0x25B79C, 0x25B7A3, 0x25B7D8
 
 # Patch 423 sites
@@ -55,7 +42,6 @@ SOUND_PITCH, SOUND_PITCH_AFTER = 0x05C34A, 0x05C350
 SOUND_DETACH, SOUND_DETACH_AFTER = 0x05CB92, 0x05CB97
 
 EXTRA = 0x31000000
-BULLET = EXTRA + 0x1000
 ITEM_ENTRY = EXTRA + 0x2000
 PROPAGATOR = EXTRA + 0x3000
 PROXY = EXTRA + 0x3200
@@ -67,6 +53,7 @@ SET_FREQ_STUB = EXTRA + 0x3C00
 ENGINE_IFACE = EXTRA + 0x4000
 FIRE_FRAME = EXTRA + 0x5000
 FIRE_PARAMS = EXTRA + 0x5200
+SHOT = EXTRA + 0x20000
 
 W_TIKHAR = sights.WEAPONS + 0x8000
 W_RAILGUN = sights.WEAPONS + 0xA000
@@ -86,7 +73,7 @@ def bits_f32(u):
 class HardRun(sights.Run):
     def __init__(self, data):
         super().__init__(data)
-        self.emu.mem_map(EXTRA, 0x20000, UC_PROT_ALL)
+        self.emu.mem_map(EXTRA, 0x20000 + laid.SIZE, UC_PROT_ALL)
         self.freq_calls = []
         # Stub COM IXAudio2SourceVoice::SetFrequencyRatio (vtable +0x68, stdcall ret 0x0C)
         self.word(SRC_VOICE, SRC_VTABLE)
@@ -112,18 +99,57 @@ class HardRun(sights.Run):
         frame = {4: struct.pack("<III", weapon, self.mech_config(params), 0x77)}
         self.site(sights.MADE, (sights.MADE_AFTER,), {}, frame)
 
+    def in_hand(self, weapon):
+        """An idle gun of two rounds, which its user can sprint with."""
+        user = gun_user.User(self.emu, weapon, sights.PLAYER, sights.USER)
+        user.breathes()
+        user.rested()
+        user.gun_does(gun_user.IDLE, gun_user.FIRE)
+        self.emu.mem_write(weapon + 0x5E4, b"\2\2")
+        self.emu.mem_write(weapon + 0x5EA, b"\1")
+        return user
+
+    def ticks(self, weapon, now):
+        self.in_hand(weapon)
+        self.whole(gun_user.TICK, {UC_X86_REG_ECX: weapon}, now)
+
+    def lets(self, question, weapon):
+        self.in_hand(weapon)
+        return self.whole(question, {UC_X86_REG_ECX: weapon})[UC_X86_REG_EAX] & 0xFF != 0
+
+    def fires(self, weapon):
+        """Whether it goes on to a shot as its user pulls the trigger."""
+        user = self.in_hand(weapon)
+        self.word(sights.PLAYER + 0x330, gun_user.KEYS["fire"])
+        self.whole(gun_user.UPDATE, {UC_X86_REG_ECX: weapon})
+        self.word(sights.PLAYER + 0x330, 0)
+        return user.doing() == gun_user.FIRE
+
+    def loaded(self, weapon):
+        user = self.in_hand(weapon)
+        user.is_loaded(speed=100.0)
+        return user
+
+    def shoots(self, weapon):
+        """The bullets of a shot, how fast each is."""
+        return [math.hypot(*velocity) for velocity in self.loaded(weapon).shoots(self.whole, 5000)]
+
+    def of_nobody(self, weapon):
+        """It is in nobody's hands: a world has no more of it than its rounds and its mechanism."""
+        user = self.loaded(weapon)
+        self.word(weapon + 8, 0)
+        return user
+
     def serialize_mech(self, weapon):
-        self.written = bytearray()
-        self.site(MECH_SER, (MECH_SER_AFTER,), {UC_X86_REG_EBX: weapon, UC_X86_REG_ESI: sights.WRITER})
-        return bytes(self.written)
+        user = self.of_nobody(weapon)
+        world = user.saved(self.whole)
+        self.word(weapon + 8, sights.PLAYER)
+        return world[user.item_saved() + gun_user.AFTER_ROUNDS:]
 
     def deserialize_mech(self, weapon, raw_bytes):
-        self.emu.mem_write(sights.STATE, raw_bytes)
-        self.word(sights.READER + 0, sights.STATE)
-        self.word(sights.READER + 4, sights.STATE)
-        self.word(sights.READER + 8, len(raw_bytes))
-        self.site(MECH_DESER, (MECH_DESER_AFTER,), {UC_X86_REG_EDI: weapon, UC_X86_REG_EBX: sights.READER})
-        return self.read(sights.READER + 4) - sights.STATE
+        user = self.of_nobody(weapon)
+        user.is_as(self.whole, user.saved(self.whole)[:user.item_saved() + gun_user.AFTER_ROUNDS] + raw_bytes)
+        self.word(weapon + 8, sights.PLAYER)
 
 
 def run_checks(original):
@@ -135,6 +161,7 @@ def run_checks(original):
         Path(base.late_join_bin()).read_bytes(),
     )
     r = HardRun(built)
+    emits = r.read(laid.EMIT, 3)                    # which a gun that is loaded here has do nothing (gun_user)
     out = []
 
     # 1. Register all 4 mechanism weapons + 1 stock weapon
@@ -149,76 +176,60 @@ def run_checks(original):
     assert r.serialize_mech(W_TIKHAR) == bytes([200, 0, 0])
     assert r.serialize_mech(W_RAILGUN) == bytes([204, 0, 0])
     assert r.serialize_mech(W_GATLING) == bytes([204, 0, 0])
-    assert r.deserialize_mech(W_TIKHAR, bytes([230, 99, 88])) == 3
+    r.deserialize_mech(W_TIKHAR, bytes([230, 99, 88]))
     assert r.serialize_mech(W_TIKHAR) == bytes([230, 0, 0]), "non-Clockwork must enforce spin=0, heat=0"
-    assert r.deserialize_mech(W_GATLING, bytes([180, 150, 90])) == 3
+    r.deserialize_mech(W_GATLING, bytes([180, 150, 90]))
     assert r.serialize_mech(W_GATLING) == bytes([180, 150, 90])
     out.append((True, "patch 420: 3-byte inline serialize/deserialize and invariants"))
 
     # 3. Hip-only aim denial (Flamethrower & Gatling deny; Tikhar & stock continue)
-    for w, expect_stop in ((W_FLAME, MECH_AIM_DENY), (W_GATLING, MECH_AIM_DENY),
-                           (W_TIKHAR, MECH_AIM_AFTER), (W_STOCK, MECH_AIM_AFTER)):
-        stopped, _, _, _ = r.site(MECH_AIM, (MECH_AIM_AFTER, MECH_AIM_DENY), {UC_X86_REG_ECX: w})
-        assert stopped == expect_stop, (hex(w), hex(stopped), hex(expect_stop))
+    for w, expected in ((W_FLAME, False), (W_GATLING, False), (W_TIKHAR, True), (W_STOCK, True)):
+        assert r.lets(gun_user.CAN_AIM, w) == expected, hex(w)
     out.append((True, "patch 420: hip-only can_aim denial for Flamethrower and Gatling"))
 
     # 4. Stateless tick: Railgun auto-recharge (+1/18ms up to 204), Tikhar red-zone bleed (>204 -> 204)
     r.deserialize_mech(W_RAILGUN, bytes([100, 0, 0]))
     r.word(W_RAILGUN + 0x5A4, 1000)
     r.word(sights.PLAYER + 0x330, 0)
-    r.site(MECH_TICK, (MECH_TICK_AFTER,), {UC_X86_REG_EBP: W_RAILGUN, UC_X86_REG_EBX: 1500, UC_X86_REG_EDI: 500})
+    r.ticks(W_RAILGUN, 1500)
     assert r.serialize_mech(W_RAILGUN)[0] == 128, r.serialize_mech(W_RAILGUN)
     r.word(W_TIKHAR + 0x5A4, 1000)
-    r.site(MECH_TICK, (MECH_TICK_AFTER,), {UC_X86_REG_EBP: W_TIKHAR, UC_X86_REG_EBX: 5000, UC_X86_REG_EDI: 4000})
+    r.ticks(W_TIKHAR, 5000)
     assert r.serialize_mech(W_TIKHAR)[0] == 220, r.serialize_mech(W_TIKHAR)
     out.append((True, "patch 420: stateless clock-grid Railgun recharge and Tikhar overpressure bleed"))
 
     # 5. Muzzle speed scaling, shot cost, heat, pierce clamp <= 1.0, sprint lock, want_fire gate
-    r.emu.reg_write(UC_X86_REG_XMM0, f32_bits(100.0))
     r.deserialize_mech(W_TIKHAR, bytes([255, 0, 0]))
-    r.site(MECH_SPEED, (MECH_SPEED_AFTER,), {UC_X86_REG_EBX: W_TIKHAR})
-    assert abs(bits_f32(r.emu.reg_read(UC_X86_REG_XMM0)) - 115.0) < 0.05
-    r.site(MECH_COST, (MECH_COST_AFTER,), {UC_X86_REG_EBX: W_TIKHAR})
+    speed, = r.shoots(W_TIKHAR)
+    assert abs(speed - 115.0) < 0.05, speed
     assert r.serialize_mech(W_TIKHAR)[0] == 241
-    r.emu.reg_write(UC_X86_REG_XMM0, f32_bits(1.45))
-    r.site(MECH_CLAMP, (MECH_CLAMP_AFTER,), {UC_X86_REG_EBX: BULLET})
-    assert abs(bits_f32(r.emu.reg_read(UC_X86_REG_XMM0)) - 1.0) < 1e-5
     r.deserialize_mech(W_GATLING, bytes([180, 140, 245]))
-    stopped, _, _, _ = r.site(MECH_SPRINT, (MECH_SPRINT_AFTER, MECH_SPRINT_DENY), {UC_X86_REG_ESI: W_GATLING})
-    assert stopped == MECH_SPRINT_DENY
-    stopped, _, _, _ = r.site(MECH_FIRE, (MECH_FIRE_AFTER, MECH_FIRE_REJECT), {UC_X86_REG_ESI: W_GATLING})
-    assert stopped == MECH_FIRE_REJECT
-    out.append((True, "patch 420: muzzle scaling, shot cost, pierce clamp <= 1.0, Gatling gates"))
+    assert not r.lets(gun_user.CAN_SPRINT, W_GATLING) and r.lets(gun_user.CAN_SPRINT, W_STOCK)
+    assert not r.fires(W_GATLING) and r.fires(W_STOCK)
+    out.append((True, "patch 420: muzzle scaling, shot cost, Gatling gates"))
 
-    # 6. Patch 421: Flamethrower instant_fire bypasses emit_bullet (exits to 0x2E2533)
-    r.word(W_FLAME + 8, 0)  # no user -> returns SkipEmit safely without touching physics world
-    r.word(FIRE_FRAME + 0x0C, FIRE_PARAMS)
-    r.word(FIRE_PARAMS + 0x10, 5000)
-    stopped, _, _, _ = r.site(FLAME_FIRE, (FLAME_FIRE_AFTER, FLAME_FIRE_SKIP),
-                              {UC_X86_REG_EBX: W_FLAME, UC_X86_REG_EBP: FIRE_FRAME})
-    assert stopped == FLAME_FIRE_SKIP
-    stopped, _, _, _ = r.site(FLAME_FIRE, (FLAME_FIRE_AFTER, FLAME_FIRE_SKIP),
-                              {UC_X86_REG_EBX: W_STOCK, UC_X86_REG_EBP: FIRE_FRAME})
-    assert stopped == FLAME_FIRE_AFTER
-    out.append((True, "patch 421: Flamethrower instant_fire skips emit_bullet cleanly"))
+    # 6. Patch 421: a Flamethrower's shot has no bullets (without a bullet manager it asks the physics world for nothing)
+    assert r.shoots(W_FLAME) == []
+    assert len(r.shoots(W_STOCK)) == 1
+    out.append((True, "patch 421: a Flamethrower's shot has no bullets"))
 
     # 7. Patch 422: Helsing bullet gets 0.0m custom 3D tracer_id (0x8000 | slot) and tracer.remove clears it
     ITEM_HELSING = W_TIKHAR + 0x10
     ENTRY_HELSING = W_TIKHAR + 0x1000
-    r.word(BULLET + 0x04, 777)
-    r.word(BULLET + 0x0C, ITEM_HELSING)
-    r.word(BULLET + 0x40, FIRE_PARAMS)  # displaced mov ecx,[eax+40h]; cmp byte [ecx+48h],0
-    r.word(BULLET + 0x44, 0)
-    r.emu.mem_write(BULLET + 0x8A, struct.pack("<H", 0xFFFF))
     r.word(ITEM_HELSING + 0x25C, ENTRY_HELSING)
     r.emu.mem_write(ENTRY_HELSING, struct.pack("<H", 4512))  # Helsing dict_id
-    r.site(BULLET_EMITTED, (BULLET_EMITTED_AFTER,), {UC_X86_REG_EAX: BULLET})
-    tid = struct.unpack("<H", r.read(BULLET + 0x8A, 2))[0]
+    r.word(W_TIKHAR, laid.WEAPON_VTABLE)
+    r.emu.mem_write(sights.PLAYER + 0x33C, b"\0")  # a dead user: no animations are asked for a stance
+    r.emu.mem_write(laid.EMIT, emits)
+    shot = laid.Laid(r.emu, SHOT)
+    r.word(shot.manager + 0x90, 0)  # no engine: nothing of it is drawn
+    bullet = shot.emitted(W_TIKHAR, (100.0, 0.0, 0.0), hide.STACK + 0x9000)
+    tid = struct.unpack("<H", r.read(bullet + 0x8A, 2))[0]
     assert tid & 0x8000 != 0, hex(tid)
     stopped, _, _, _ = r.site(TRACER_REMOVE, (TRACER_REMOVE_AFTER, TRACER_REMOVE_HANDLED),
-                              {UC_X86_REG_ECX: ENGINE_IFACE, UC_X86_REG_EDI: BULLET})
+                              {UC_X86_REG_ECX: ENGINE_IFACE, UC_X86_REG_EDI: bullet})
     assert stopped == TRACER_REMOVE_HANDLED
-    assert struct.unpack("<H", r.read(BULLET + 0x8A, 2))[0] == 0xFFFF
+    assert struct.unpack("<H", r.read(bullet + 0x8A, 2))[0] == 0xFFFF
     out.append((True, "patch 422: 0.0m 3D projectile tracer_id allocation and remove_tracer handoff"))
 
     # 8. Patch 423: sound-thread mono pitch modulation & unconditional 1.0f detach reset

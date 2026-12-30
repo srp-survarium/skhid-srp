@@ -11,26 +11,23 @@ build, the same calls in both:
   on_player_weapon_firing counts event 22; the build also counts the bullets
   for the weapon in the shooter's hands (its inventory's selected slot's
   item when that is the item held), none known with a battery in the hands;
-- base_player::generate_hit_event (0x2D9F40), whole, the event queue
+- player::generate_hit_event (0x1F3C70), whole, the event queue
   stubbed: the damage record and event 23 as the original's; the build also
   counts the hit and the pain for the bullet's weapon, under the
   statistics' own tests (an enemy place, the flag, no stock hit);
-- generate_killed_event from the handler's load to its call's return
-  (0x2DA3E5..0x2DA46E), the frame as the function's own code leaves it:
-  events 2, 0, 15 and the rest as the original's; the build also counts the
+- generate_killed_event (0x2DA170), whole: events 2, 0, 15 and the rest as the original's; the build also counts the
   death for the weapon in the victim's hands and the kill, the headshot, the
   distance and what the bullet keeps of a pierce and of a bounce for the
   damage source's dict id; and the death at its killer's hand (an enemy's or
   a teammate's place; nobody's for the world's and for a suicide), by a
   headshot, by a gun's stock, by a grenade (the source's item category the
   grenades', as the game's event 25);
-- base_player::tick's site (0x2DAAD3, to the push after the replayed
-  instructions; the site's other patches run too): the build counts a tick
-  of 50 ms for what a live player has in its hands;
-- the statistics' constructor (0x2F4B40), their reset (0x2F4C20) and their
-  serialize (0x2F5AC0) and deserialize (0x2F5BE0), whole.
+- base_player::tick (0x2DAA60, whole, in the build alone: quiet_player_026g.py):
+  the build counts a tick of 50 ms for what a live player has in its hands;
+- the statistics' constructor (0x2F4B40), and the handler's reset (0x26D880),
+  serialize (0x26DB40) and deserialize (0x26DB60) of them, whole.
 
-Checked: every byte of the game's objects, every register and the stack are
+Checked: every byte of the game's objects, every register a call keeps and the stack are
 the original's after each call; the build's world is the original's with the
 two tables after the tail; each place's weapons add up to its record's events
 (kills, headshots and deaths as the record's bytes, shots and hits as its
@@ -43,16 +40,13 @@ import struct
 import sys
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import *
+import a_match_026g as a_match
 import patch_026g as base
 import check_hide_ui_026g as hide
+import quiet_player_026g as quiet_player
 
-ON_FIRE = 0x2D7800                       # thiscall (ecx the player + 110h; the count); ret 4
-HIT_EVENT = 0x2D9F40                     # ecx the victim; 7 arguments; ret 1Ch
-KILL_FROM, KILL_TO = 0x2DA3E5, 0x2DA46E  # generate_killed_event: mov ecx,[eax+18FA8h] .. after the handler's call
-TICK, TICK_AFTER = 0x2DAAD3, 0x2DAAD8    # base_player::tick: mov ecx,[esp+10h] (4) / push edi (1), then push ecx
-CONSTRUCT, RESET = 0x2F4B40, 0x2F4C20    # edi the shared statistics; ret
-SERIALIZE, DESERIALIZE = 0x2F5AC0, 0x2F5BE0   # esi the statistics, eax the writer / the reader; ret
-QUEUE_NODE, QUEUE_PUSH = 0x2D43B0, 0x2D0A60   # the world's event queue: a node in eax; ret
+CONSTRUCT, RESET = 0x2F4B40, 0x26D880    # edi the shared statistics; esi their handler; ret
+SERIALIZE, DESERIALIZE = 0x26DB40, 0x26DB60   # ecx the handler; the writer, ret 4; the reader and a word, ret 8
 WRITERS = {0x1F3DE0: 1, 0x80FA0: 1, 0x2F5DA0: 2, 0x1F48A0: 4, 0x804E0: 4}   # eax the value; writer + 4 names; ret 14h
 APPEND = 0x7AC10                         # buffer_writer::w: the writer, the bytes; edi the count; ret 8
 HANDLER_VTABLE = 0xA0755C
@@ -62,23 +56,25 @@ DATA, SIZE = 0x30000000, 0x200000
 CORE = DATA + 0x10000                    # the handler at +18FA8h, the places' vector at +18458h
 HANDLER = DATA + 0x40000
 SHARED = HANDLER + 8
+BATTERIES_COUNTER = 0x2760    # victory_item_event_manager's boost::function
 OPTIONS = DATA + 0x50000                 # a place's team at +45ECh + place x 45FCh
 PLACES = DATA + 0xB0000                  # 30h a place: three kit players, +0Ch the kit in use
-PLAYERS = DATA + 0xC0000                 # 2000h a player
+PLAYERS, PLAYER = 0x40000000, 0x10000    # a player: what the simulation has of them, and what the client has
+OF_A_PLAYER = ((0, 0x760), (0xF470, 0xE0))
 PROFILE = DATA + 0xF0000
 INVENTORIES = DATA + 0x100000            # 200h each: +10Ch its 23 slots, +170h the selected one
 ITEMS = DATA + 0x110000                  # 800h an object; its inventory item at +10h
 ENTRIES = DATA + 0x120000                # 400h a dictionary entry: +0 the dict id, +228h the category
 CODE = DATA + 0x130000
 BULLETS = DATA + 0x140000                # 100h each
-NODE = DATA + 0x150000
 RETURN, WRITER, READER, STREAM = DATA + 0x160000, DATA + 0x160100, DATA + 0x160200, DATA + 0x170000
+QUIET = DATA + 0x180000                  # what goes on with every player in a tick
 RECORD, PLACE_SIZE, KITS, COUNT = 0x1F8, 0x45FC, 3, 20
 STANCE = CODE                            # mov eax,3 / ret: a held item's vtable +7Ch
-TRANSFORM = CODE + 0x10                  # lea eax,[ecx+2F4h] / ret: the player's +118h interface's +28h
-ITEM_VTABLE, PLAYER_VTABLE = CODE + 0x100, CODE + 0x200
+ITEM_VTABLE = CODE + 0x100
 BATTERY = 31                             # the item index the made-up battery is: no inventory slot's
 GRENADE = 6                              # the item whose category is the grenades'
+LAST_KILL = 0x73C                        # when a player killed somebody last: the original's alone, and nobody reads it
 
 
 def event(place, number, kit):
@@ -91,33 +87,34 @@ class Run(hide.Run):
         super().__init__(data)
         emu = self.emu
         emu.mem_map(DATA, SIZE, UC_PROT_ALL)
+        self.is_build = emu.mem_read(quiet_player.TICK, 1) == b"\xE9"
         self.written = bytearray()
         for at in WRITERS:
             emu.hook_add(UC_HOOK_CODE, self.write, begin=at, end=at)
         emu.hook_add(UC_HOOK_CODE, self.append, begin=APPEND, end=APPEND)
-        emu.hook_add(UC_HOOK_CODE, self.node, begin=QUEUE_NODE, end=QUEUE_NODE)
-        emu.hook_add(UC_HOOK_CODE, self.ret, begin=QUEUE_PUSH, end=QUEUE_PUSH)
         # query_resources (cdecl): returns, nothing loads (Forest Protection's glow, patch 111,
         # asks its effect at a player's first tick)
         emu.hook_add(UC_HOOK_CODE, self.ret, begin=0xE5B60, end=0xE5B60)
         emu.mem_write(STANCE, bytes.fromhex("b803000000c3"))
-        emu.mem_write(TRANSFORM, bytes.fromhex("8d81f4020000c3"))
         for slot in range(0, 0x100, 4):
             self.word(ITEM_VTABLE + slot, STANCE)
-            self.word(PLAYER_VTABLE + slot, TRANSFORM)
+        for slot in quiet_player.HELD:
+            self.word(ITEM_VTABLE + slot, 0)
+        quiet_player.held(emu, ITEM_VTABLE, CODE + 0x300)
         # the grenades' item category, which on_player_killed compares the source's with (event 25)
         self.word(GRENADE_CATEGORY, CODE + 0x20)
         emu.mem_write(CODE + 0x20, bytes([9]))
         self.word(HANDLER, HANDLER_VTABLE)
-        self.word(HANDLER + 0x3238, CORE)
         self.start()
         self.word(CORE + 0x18FA8, HANDLER)
         self.word(CORE + 0x18458, PLACES)
+        emu.mem_map(PLAYERS, PLAYER * COUNT * KITS, UC_PROT_ALL)
+        self.match = a_match.Match(emu, hide.STACK + 0x9000, CORE)
         self.word(CORE + 0x1845C, PLACES + 0x30 * COUNT)
         for place in range(COUNT):
             self.word(OPTIONS + PLACE_SIZE * place + 0x45EC, place % 2)
             for kit in range(KITS):
-                self.word(PLACES + 0x30 * place + 4 * kit, self.player(place, kit))
+                self.player(place, kit)
             self.kit(place, 0)
         for index in range(32):
             item = ITEMS + 0x800 * index
@@ -128,20 +125,20 @@ class Run(hide.Run):
             emu.mem_write(ENTRIES + 0x400 * index + 0x228, bytes([9 if index == GRENADE else 1]))
 
     def start(self):
-        """What the handler's start_match gives the statistics: the options, the places' count."""
+        """What the handler's start_match gives it and the statistics: the core, the options, the places' count."""
+        self.word(HANDLER + 0x3238, CORE)
+        self.word(HANDLER + 0x323C, OPTIONS)
+        self.emu.mem_write(HANDLER + 0x3240, bytes([COUNT]))
         self.word(SHARED + 0x31C8, OPTIONS)
         self.emu.mem_write(SHARED + 0x31E0, bytes([COUNT]))
 
     def player(self, place, kit):
-        """The place's kit's player, made (its interfaces, world, profile and inventory)."""
-        player = PLAYERS + 0x2000 * (KITS * place + kit)
-        self.emu.mem_write(player + 0x114, bytes([place, kit]))
+        """The place's kit's player, made."""
+        player = PLAYERS + PLAYER * (KITS * place + kit)
         self.emu.mem_write(player + 0x33C, b"\x01")
-        self.word(player + 0x118, PLAYER_VTABLE)
-        self.word(player + 0x120, CORE)
         self.word(player + 0x10C, INVENTORIES + 0x200 * (KITS * place + kit))
         self.word(player + 0x6B8, PROFILE)
-        return player
+        self.match.plays(place, player, kit)
 
     def kit(self, place, kit):
         self.emu.mem_write(PLACES + 0x30 * place + 0xC, bytes([kit]))
@@ -183,9 +180,10 @@ class Run(hide.Run):
         self.emu.mem_write(bullet + 0x88, bytes([bounces]))   # m_ricochet_count
         return bullet
 
-    def node(self, emu, *_):
-        emu.reg_write(UC_X86_REG_EAX, NODE)
-        self.ret(emu)
+    def objects(self):
+        """Every byte of the game's objects."""
+        people = (PLAYERS + PLAYER * n for n in range(COUNT * KITS))
+        return b"".join((self.read(DATA, SIZE), *(self.read(player + at, size) for player in people for at, size in OF_A_PLAYER)))
 
     def ret(self, emu, *_):
         sp = emu.reg_read(UC_X86_REG_ESP)
@@ -206,84 +204,83 @@ class Run(hide.Run):
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
         emu.reg_write(UC_X86_REG_ESP, sp + 12)
 
-    def call(self, start, regs, arguments=(), popped=None, stop=RETURN, frame=None, pushed=0):
-        """The game's function at `start` with `arguments` on the stack (or
-        `frame` at ESP and no return address, to `stop`): the registers and
+    def call(self, start, regs, arguments=()):
+        """The game's function at `start` with `arguments` on the stack: the registers and
         ESP after, with every byte it left of the game's objects."""
         sp = hide.STACK + 0x9000
         self.emu.mem_write(sp - 0x400, bytes(0x800))
-        if frame is None:
-            self.emu.mem_write(sp, struct.pack("<%dI" % (1 + len(arguments)), RETURN, *arguments))
-            after = sp + 4 + (4 * len(arguments) if popped is None else popped)
-        else:
-            for offset, value in frame.items():
-                self.emu.mem_write(sp + offset, value)
-            after = sp - (pushed or 0)
-        registers, sp_after = self.run(start, (stop,), sp, {**hide.GAME, **regs})
-        assert self.stopped == stop, hex(self.stopped or 0)
-        assert pushed is None or sp_after == after, (hex(sp_after), hex(after))
-        return registers, self.read(DATA, SIZE)
+        self.emu.mem_write(sp, struct.pack("<%dI" % (1 + len(arguments)), RETURN, *arguments))
+        after = sp + 4 + 4 * len(arguments)
+        registers, sp_after = self.run(start, (RETURN,), sp, {**hide.GAME, **regs})
+        assert self.stopped == RETURN, hex(self.stopped or 0)
+        assert sp_after == after, (hex(sp_after), hex(after))
+        # a function answers nothing here, and may leave anything in these
+        registers = {r: v for r, v in registers.items() if r not in (UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX)}
+        return registers, self.objects()
 
     def fire(self, place, count):
-        player = self.playing(place)
-        self.word(player + 0x110 + 0x3B8, 0)
-        self.word(player + 0x110 + 0x3BC, 0)
-        return self.call(ON_FIRE, {UC_X86_REG_ECX: player + 0x110}, (count,))
+        return self.call(a_match.FIRED, {UC_X86_REG_ECX: self.playing(place) + a_match.SHOOTS}, (count,))
 
     def hit(self, victim, attacker, bullet=0, flag=1, pain=0.25):
         f32 = lambda value: struct.unpack("<I", struct.pack("<f", value))[0]
-        return self.call(HIT_EVENT, {UC_X86_REG_ECX: self.playing(victim)},
+        return self.call(a_match.HIT, {UC_X86_REG_ECX: self.playing(victim)},
                          (5000, attacker, victim, f32(0.5), f32(pain), bullet, flag))
 
-    def kill(self, victim, killer, source=None, headshot=False, bullet=0, position=True, stock=False):
-        """The handler told of `victim`'s death by `killer` (0xFF: nobody)
-        with item `source` (None: no source), as generate_killed_event's
-        code tells it from its own frame."""
-        player = self.playing(killer) if killer < COUNT else 0
-        at = self.read(player + 0x40C + 0x30, 12) if player and position else bytes(12)
-        frame = {
-            0x10: bytes([0]), 0x14: bytes([stock]), 0x18: struct.pack("<I", 0),
-            0x1C: bytes([self.read(player + 0x115, 1)[0] if player else 0]), 0x20: bytes([0]),
-            0x24: struct.pack("<I", 0xFFFFFFFF), 0x34: at,
-            0x44: struct.pack("<II", 7000, killer),
-            0x50: struct.pack("<I", ITEMS + 0x800 * source + 0x10 if source is not None else 0),
-            0x54: bytes([headshot]),
-        }
-        return self.call(KILL_FROM, {UC_X86_REG_ESI: self.playing(victim), UC_X86_REG_EBP: bullet,
-                                     UC_X86_REG_EDI: 0, UC_X86_REG_EAX: CORE}, stop=KILL_TO, frame=frame)
+    def kill(self, victim, killer, source=None, headshot=False, bullet=0, there=True):
+        """`victim`'s death by `killer` (0xFF: nobody), who may not be `there` any more, with item `source` (None: no
+        source)."""
+        by = PLACES + 0x30 * (killer if killer < COUNT else 0)
+        was = self.read(by, 12)
+        if not there:
+            self.emu.mem_write(by, bytes(12))
+        registers, _ = self.call(a_match.KILLED, {UC_X86_REG_ESI: self.playing(victim)},
+                                 (7000, killer, self.match.name("brain" if headshot else "chest"),
+                                  ITEMS + 0x800 * source + 0x10 if source is not None else 0, bullet))
+        self.emu.mem_write(by, was)
+        if killer < COUNT:
+            self.word(self.playing(killer) + LAST_KILL, 0)
+        return registers, self.objects()
 
     def tick(self, place, alive=True):
-        """base_player::tick's site for the place's player, to the push after it."""
-        player = self.playing(place)
-        self.emu.mem_write(player + 0x33C, bytes([alive]))
-        registers, data = self.call(TICK, {UC_X86_REG_EBX: player, UC_X86_REG_EDI: 123450}, stop=TICK_AFTER,
-                                    frame={0x10: struct.pack("<I", 0x5EC0DE)}, pushed=4)
-        assert self.read(hide.STACK + 0x9000 - 4) == 123450, 'push edi replayed'
-        self.emu.mem_write(player + 0x33C, b"\x01")
-        return registers, data
+        """A whole tick of the place's player in the build. What a tick does to a player is check_player_tick_026g.py's: the
+        game's objects are as they were after it."""
+        before = self.objects()
+        if self.is_build:
+            player = self.playing(place)
+            made = {at: self.read(at, size) for at, size in ((DATA, SIZE), (player, PLAYER))}
+            self.emu.mem_write(player + 0x33C, bytes([alive]))
+            self.word(player + a_match.BODY, 0)              # one that nothing happens to
+            quiet_player.quiet(self.emu, player, QUIET)
+            self.word(player + 0x324, 123400)
+            self.call(quiet_player.TICK, {UC_X86_REG_ECX: player}, (123450,))
+            for at, was in made.items():
+                self.emu.mem_write(at, was)
+        return {}, before
 
     def construct(self):
-        """The statistics' constructor, then a match's start."""
-        result = self.call(CONSTRUCT, {UC_X86_REG_EDI: SHARED})
+        """The statistics' constructor, then a match's start: but who counts the batteries' events, which nobody asks
+        any more (patch 509)."""
+        registers, data = self.call(CONSTRUCT, {UC_X86_REG_EDI: SHARED})
         self.start()
-        return result
+        counter = SHARED - DATA + BATTERIES_COUNTER
+        return registers, data[:counter] + data[counter + 0x20:]
 
     def reset(self):
         """The reset between matches (it forgets the options and the count), then the next match's start."""
-        result = self.call(RESET, {UC_X86_REG_EDI: SHARED})
+        result = self.call(RESET, {UC_X86_REG_ESI: HANDLER})
         self.start()
         return result
 
     def serialize(self):
         self.written = bytearray()
-        self.call(SERIALIZE, {UC_X86_REG_ESI: SHARED, UC_X86_REG_EAX: WRITER})
+        self.call(SERIALIZE, {UC_X86_REG_ECX: HANDLER}, (WRITER,))
         return bytes(self.written)
 
     def deserialize(self, stream):
         self.emu.mem_write(STREAM, stream + bytes(16))
         for offset, value in ((0, STREAM), (4, STREAM), (8, len(stream))):
             self.word(READER + offset, value)
-        self.call(DESERIALIZE, {UC_X86_REG_ESI: SHARED, UC_X86_REG_EAX: READER})
+        self.call(DESERIALIZE, {UC_X86_REG_ECX: HANDLER}, (READER, 0))
         return self.read(READER + 4) - STREAM
 
     def total(self, place, number):
@@ -340,7 +337,8 @@ def play(run):
         """A kill call, and its death at the killer's hand: nobody's for its own."""
         steps.append(run.kill(victim, killer, **how))
         entry = died[victim].setdefault(NOBODY if killer == victim else killer, [0] * len(HOW))
-        dealt = (True, how.get("headshot", False), how.get("stock", False), how.get("source") == GRENADE)
+        stock = how.get("bullet") and run.read(how["bullet"] + 0x40) != ENTRIES
+        dealt = (True, how.get("headshot", False), bool(stock), how.get("source") == GRENADE)
         for index, counted in enumerate(dealt):
             entry[index] += counted
 
@@ -386,14 +384,14 @@ def play(run):
     # Kills: place 0 kills place 1 with its rifle by a headshot from 50 m; with a grenade (item 6)
     # with another weapon in its hands; place 1 kills place 2 from 3.04 m; a team kill, a suicide,
     # a death by nobody: a death each, no kill. Place 3 (nothing in the hands) from 7 km: the
-    # longest a u16 holds; a killer with no position: no distance.
+    # longest a u16 holds; a killer who is not there any more: no distance.
     kill(1, 0, source=1, headshot=True, bullet=rifle)
     count(0, 101, kills=1, headshots=1, distance=500, longest=500), count(1, 102, deaths=1)
     kill(1, 0, source=GRENADE)
     count(0, 106, kills=1, distance=500, longest=500), count(1, 102, deaths=1)
     kill(2, 1, source=2, bullet=shotgun)
     count(1, 102, kills=1, distance=30, longest=30), count(2, 103, deaths=1)
-    kill(2, 0, source=1, headshot=True)
+    kill(2, 0, source=1, headshot=True, bullet=rifle)
     count(2, 103, deaths=1)
     kill(0, 0, source=1)
     count(0, 101, deaths=1)
@@ -401,7 +399,7 @@ def play(run):
     count(3, 0, deaths=1)
     kill(0, 3, source=None)
     count(3, 0, kills=1, distance=0xFFFF, longest=0xFFFF), count(0, 101, deaths=1)
-    kill(0, 1, source=2, position=False)
+    kill(0, 1, source=2, there=False)
     count(1, 102, kills=1), count(0, 101, deaths=1)
     # Its own grenade: a suicide, nobody's, by a grenade.
     kill(3, 3, source=GRENADE)
@@ -410,7 +408,7 @@ def play(run):
     # counts are not looked at.
     for index, (pierces, bounces, stock) in enumerate(((1, 0, False), (2, 1, False), (0, 2, False), (1, 1, True))):
         through = run.bullet(8 + index, 1, stock=stock, pierces=pierces, bounces=bounces)
-        kill(1, 0, source=1, bullet=through, stock=stock)
+        kill(1, 0, source=1, bullet=through)
         count(0, 101, kills=1, distance=500, longest=500, wall=int(pierces > 0 and not stock),
               ricochet=int(bounces > 0 and not stock))
         count(1, 102, deaths=1)
@@ -438,15 +436,15 @@ def main():
     original = open(sys.argv[1], 'rb').read()
     patched, _ = base.build(original, 'section', open(base.default_bin('section'), 'rb').read(), None,
                             open(base.late_join_bin(), 'rb').read())
-    # The original's serialize walks the options' places; the build's the twenty (STATISTICS_COUNT).
+    # The original's serialize walks the options' places; the build's the twenty.
     stock, r = Run(original), Run(patched)
     (before, _, _), (after, expected, died) = play(stock), play(r)
     assert len(before) == len(after)
     for index, ((stock_regs, stock_data), (regs, data)) in enumerate(zip(before, after)):
         assert regs == stock_regs, (index, regs, stock_regs)
         assert data == stock_data, (index, [hex(DATA + i) for i in range(SIZE) if data[i] != stock_data[i]][:8])
-    print('ok on_fire, generate_hit_event, the handler\'s kill call, base_player::tick\'s site and the reset: '
-          '%d calls, every register and every byte of the game\'s objects the original\'s' % len(after))
+    print('ok on_fire, generate_hit_event, generate_killed_event, base_player::tick\'s site and the reset: '
+          '%d calls, every kept register and every byte of the game\'s objects the original\'s' % len(after))
 
     native, world = stock.serialize(), r.serialize()
     assert world[:len(native)] == native and len(native) > 20 * 30

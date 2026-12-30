@@ -168,8 +168,9 @@ impl<T: GateState> Gated<T> {
         Self { active: AtomicBool::new(active), state: super::Lock::new(initial) }
     }
 
-    /// The generated Rust chain tests the same byte as a dedicated NASM entry.
-    pub(super) fn active(&self) -> bool {
+    /// The generated Rust chain tests the same byte as a dedicated NASM entry, and so does a patch that is
+    /// called and not hooked.
+    pub(crate) fn active(&self) -> bool {
         self.active.load(Ordering::Acquire)
     }
 

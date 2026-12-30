@@ -19,6 +19,7 @@
 
 #![forbid(unsafe_code)]
 
+use crate::frame::then;
 use crate::vostok::aim::{AimLocator, AimedGun, Bone, GunId};
 use crate::vostok::{Context, Flow, Lock, NoExit};
 
@@ -66,23 +67,9 @@ fn posed(
             if kept == gun && posed == now => (bone, place),
         (AimLocator::Posed { .. }, _) => return (kept, None),
     };
-    let posed = product(&place, &idle(bone));
+    let posed = then(&place, &idle(bone));
     let moved = locator != AimLocator::Posed { place: posed };
     (Kept::Gun { gun, bone, place, posed }, moved.then_some(posed))
-}
-
-/// `first` then `second`, row-vector affine 4x4s (the game's
-/// float4x4::multiply_affine 0xEE700: the last column is 0, 0, 0, 1).
-fn product(first: &[f32; 16], second: &[f32; 16]) -> [f32; 16] {
-    let mut out = [0.0; 16];
-    for row in 0..4 {
-        for column in 0..3 {
-            let turned: f32 = (0..3).map(|k| first[row * 4 + k] * second[k * 4 + column]).sum();
-            out[row * 4 + column] = if row == 3 { turned + second[12 + column] } else { turned };
-        }
-    }
-    out[15] = 1.0;
-    out
 }
 
 #[cfg(test)]
@@ -118,7 +105,7 @@ mod tests {
     /// Gun 7's locator, once at (0.5, 1, 0.25) on its bone, posed by `by`.
     fn kept(by: [f32; 16]) -> (Kept, [f32; 16]) {
         let place = at(0.5, 1.0, 0.25);
-        let posed = product(&place, &by);
+        let posed = then(&place, &by);
         (Kept::Gun { gun: gun(7), bone: bone(), place, posed }, posed)
     }
 
@@ -184,7 +171,7 @@ mod tests {
         let idle = turned(0.0, 0.25, 2.0);
         let (was, _) = kept(IDENTITY);
         let (next, place) = posed(was, gun(8), on_bone(at(1.0, 0.0, 0.0)), Some(|_| idle));
-        let posed = product(&at(1.0, 0.0, 0.0), &idle);
+        let posed = then(&at(1.0, 0.0, 0.0), &idle);
         assert_eq!(place, Some(posed));
         assert_eq!(next, Kept::Gun { gun: gun(8), bone: bone(), place: at(1.0, 0.0, 0.0), posed });
     }
@@ -197,7 +184,7 @@ mod tests {
 
     #[test]
     fn the_product_applies_the_first_first() {
-        let p = product(&at(1.0, 0.0, 0.0), &turned(0.0, 0.0, 5.0));
+        let p = then(&at(1.0, 0.0, 0.0), &turned(0.0, 0.0, 5.0));
         assert_eq!(&p[12..15], &[0.0, 0.0, 4.0]);
     }
 }

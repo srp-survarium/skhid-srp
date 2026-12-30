@@ -464,7 +464,7 @@ va	name	location	role	basis
 0x0004fbd0	vostok::vfs::physical_path_mounter::mount_root	entry ESP+4	physical_path_mounter	observed
 0x000573c0	vostok::math::float4x4::create_translation	EAX	out matrix	observed
 0x000573c0	vostok::math::float4x4::create_translation	ECX	pointer to the float3	observed
-0x0005afe0	vostok::sound::sound_instance_proxy_internal::stop	ECX	sound_instance_proxy_internal receiver	inferred
+0x0005afe0	vostok::sound::sound_instance_proxy_internal::stop	ECX	the proxy, a sound_instance_proxy_internal	inferred
 0x000621b0	vostok::render::animated_model_instance_cook::delete_resource	entry ESP+4	resource value; immediately dereferenced	observed
 0x00067089		entry ESP+4		auto
 0x0006771c		entry ESP+4		auto
@@ -551,6 +551,9 @@ va	name	location	role	basis
 0x00075e20	vostok::physics::bullet_physics_world::ray_test	entry ESP+24	the ray's filter mask (u16): the object cgroup bits it hits (2 walkable: the level alone, 8 hittable, 40h hit models)	observed
 0x00075e20	vostok::physics::bullet_physics_world::ray_test	entry ESP+28	argument for a group-40h object's filter delegate (boost::function at [user object+0F8h]+10h, 0x205E0, from needsCollision 0x75BD0); 0 when the mask has no 40h	observed
 0x00075e20	vostok::physics::bullet_physics_world::ray_test	low byte of entry ESP+32	nonzero (unflipped): m_flags bit 2 (0x75F2E), so a mesh hit gives the unflipped normal: the triangle's -(v1-v0)x(v2-v0) whichever side (0xB8482); 0: turned toward the ray's start; the game passes 1	observed
+0x00357370	vostok::physics::bt_dynamic_rigid_body::apply_impulse	ECX	the body	observed
+0x00357370	vostok::physics::bt_dynamic_rigid_body::apply_impulse	entry ESP+4	the impulse (float3*, game frame)	observed
+0x00357370	vostok::physics::bt_dynamic_rigid_body::apply_impulse	entry ESP+8	the point it is at (float3*, the hit's)	observed
 0x00076920	vostok::physics::bullet_physics_world::object_query	ECX	the physics world	observed
 0x00076920	vostok::physics::bullet_physics_world::object_query	entry ESP+4	the bt_collision_shape (+108h the btCollisionShape; convex, or a compound's child 0)	observed
 0x00076920	vostok::physics::bullet_physics_world::object_query	entry ESP+8	the start float4x4* (game frame, via 0x74470)	observed
@@ -805,15 +808,17 @@ va	name	location	role	basis
 0x001113f0	vostok::animation::find_bone_by_name	entry ESP+8	the name	observed
 0x00111860	vostok::logging::has_passed_filters	entry ESP+4	the channel's name ("game" 0x9FA4E4)	observed
 0x00111860	vostok::logging::has_passed_filters	entry ESP+8	the level (4 info)	observed
-0x00111ed0	vostok::logging::log_message	entry ESP+4	&a boost::function (empty: its manager 0)	observed
-0x00111ed0	vostok::logging::log_message	entry ESP+8	[0x1F1D610]	observed
-0x00111ed0	vostok::logging::log_message	entry ESP+0Ch	0x21E73B8	observed
+0x00111ed0	vostok::logging::log_message	entry ESP+4	&a boost::function, the sink the line goes to (empty: its manager 0)	observed
+0x00111ed0	vostok::logging::log_message	entry ESP+8	the context word [0x1F1D610]	observed
+0x00111ed0	vostok::logging::log_message	entry ESP+0Ch	the template helper 0x21E73B8	observed
 0x00111ed0	vostok::logging::log_message	entry ESP+10h	the source file's name	observed
 0x00111ed0	vostok::logging::log_message	entry ESP+14h	the line	observed
-0x00111ed0	vostok::logging::log_message	entry ESP+18h	the function's name	observed
+0x00111ed0	vostok::logging::log_message	entry ESP+18h	the caller: its function's name	observed
 0x00111ed0	vostok::logging::log_message	entry ESP+1Ch	the channel's name	observed
 0x00111ed0	vostok::logging::log_message	entry ESP+20h	the level (4 info)	observed
 0x00111ed0	vostok::logging::log_message	entry ESP+24h	the format, its arguments after it (cdecl)	observed
+0x00111ed0	vostok::logging::log_message	entry ESP+28h	the first argument of a format that takes one	observed
+0x00111ed0	vostok::logging::log_message	entry ESP+2Ch	the second argument of a format that takes two	observed
 0x00113580	vostok::debug::terminate	entry ESP+4	printf-like format of the fatal message; its arguments follow	observed
 0x001166f0	vostok::render::renderer_cook::allocate_resource	entry ESP+4	output pointer/size buffer	observed
 0x00116730	vostok::render::renderer_cook::deallocate_resource	entry ESP+4	resource pointer	observed
@@ -3021,7 +3026,6 @@ va	name	location	role	basis
 0x002ca910		entry ESP+12		auto
 0x002ca910		entry ESP+4		auto
 0x002cea30	survarium::animation_analysis_result_cook::translate_query	entry ESP+4	query object pointer; its +0x108 user-data field is tested	observed
-0x002d09c0		EAX		auto
 0x002d0ab0	survarium::game_world_core::active_player_ptr	ESI	the world core	observed
 0x002d0ab0	survarium::game_world_core::active_player_ptr	CL	the place	observed
 0x002d0ab0	survarium::game_world_core::active_player_ptr	EDI	out pointer	observed
@@ -3259,9 +3263,9 @@ va	name	location	role	basis
 0x002f8280	survarium::usable_object::resolve_links	ECX	link_resolver_receiver	inferred
 0x002f8280	survarium::usable_object::resolve_links	stack+4	resolver	inferred
 0x002f8280	survarium::usable_object::resolve_links	stack+8	by_value_config_address	inferred
-0x002f8300	survarium::usable_object::insert	stack+4	usable_receiver	inferred
-0x002f8300	survarium::usable_object::insert	stack+8	physics_world	inferred
-0x002f83c0	survarium::usable_object::remove	stack+4	usable_receiver	inferred
+0x002f8300	survarium::usable_object::insert	entry ESP+4	the usable object (0x2F8302)	observed
+0x002f8300	survarium::usable_object::insert	entry ESP+8	the physics world its geometries go into (0x2F8331)	observed
+0x002f83c0	survarium::usable_object::remove	entry ESP+4	the usable object (0x2F83C1)	observed
 0x002f8440	survarium::usable_object::get_transform	ECX	usable_receiver	inferred
 0x002f8440	survarium::usable_object::get_transform	stack+4	output_transform	inferred
 0x002f8460	survarium::usable_object::serialize_usable_object	EAX	usable_receiver	inferred
@@ -3281,7 +3285,7 @@ va	name	location	role	basis
 0x002fcaa0	survarium::inventory::action	stack+4	item slot	inferred
 0x002fcaa0	survarium::inventory::action	stack+8	first forwarded item-action argument	inferred
 0x002fcaa0	survarium::inventory::action	stack+12	second forwarded item-action argument	inferred
-0x002fcaa0	survarium::inventory::action	item+24Ch	1: the item's vtable slot 2Ch (medkit::action for a drug) is called at once and the hand is not changed; any other value takes the hand path	observed
+0x002fcaa0	survarium::inventory::action	at 0x2FCAD5: the item's +24Ch	1: the item's vtable slot 2Ch (medkit::action for a drug) is called at once and the hand is not changed; any other value takes the hand path	observed
 0x002fcb70	survarium::inventory::setup_from_profile	EDI	inventory receiver	inferred
 0x002fcb70	survarium::inventory::setup_from_profile	AL	profile index	inferred
 0x002fcb70	survarium::inventory::setup_from_profile	stack+4	profile	inferred
@@ -3294,11 +3298,6 @@ va	name	location	role	basis
 0x002fe550	survarium::inventory::deserialize	ESI	reader	inferred
 0x002ffb80	survarium::inventory_item::inventory_item	EAX	item_storage	inferred
 0x002ffb80	survarium::inventory_item::inventory_item	entry ESP+4	kept at +24Ch (an item object's +25Ch with the subobject at +10h): an upgrade's items_dict entry as weapon::draw reads it (0x24505F); NOT a pointer for a held weapon (2 for the VSS, crash 2026-10-21)	observed
-0x002ffdf0		ECX		auto
-0x002ffdf0		entry ESP+4		auto
-0x002fff10		ECX		auto
-0x002fff10		EFLAGS&0x400		auto
-0x002fff10		entry ESP+4		auto
 0x00300710		entry ESP+4		auto
 0x003009b0	survarium::victory_item_core::set_transform	ECX	the battery	observed
 0x003009b0	survarium::victory_item_core::set_transform	entry ESP+4	the matrix	observed
@@ -3373,22 +3372,26 @@ va	name	location	role	basis
 0x003119e0	survarium::artefact_spring_core::deserialize	stack+4	reader	inferred
 0x00311bc0	survarium::artefact_spring_core::add_active_modifiers	EAX	the Spring (its active nodes at +360h, +370h, +380h)	observed
 0x00311da0	survarium::artefact_spring_core::remove_active_modifiers	stack+4	the Spring	observed
-0x00312250	survarium::artefact_lifebone_core::enable_active_effects	ECX	the Lifebone	observed
+0x00312250	survarium::artefact_lifebone_core::enable_active_effects	ECX	the artefact, a Lifebone	observed
 0x00312250	survarium::artefact_lifebone_core::enable_active_effects	stack+4	the time (the slot is scratch after 0x3122E2)	observed
 0x00312470	survarium::artefact_lifebone_core::serialize	ECX	artefact	inferred
 0x00312470	survarium::artefact_lifebone_core::serialize	stack+4	writer	inferred
 0x00312470	survarium::artefact_lifebone_core::serialize	stack+8	secondary_context	inferred
 0x003124b0	survarium::artefact_lifebone_core::deserialize	ECX	artefact	inferred
 0x003124b0	survarium::artefact_lifebone_core::deserialize	stack+4	reader	inferred
-0x003127e0	survarium::artefact_onyx_core::tick_impl	ECX	the Onyx (its active time left +F14h, ms, counted down to 0)	observed
+0x00312520	survarium::artefact_lifebone_core::fill_ui_info	ECX	the artefact	observed
+0x00312520	survarium::artefact_lifebone_core::fill_ui_info	stack+4	the cell of the screen	observed
+0x003127e0	survarium::artefact_onyx_core::tick_impl	ECX	the artefact, an Onyx (its active time left +F14h, ms, counted down to 0)	observed
 0x003127e0	survarium::artefact_onyx_core::tick_impl	stack+4	the elapsed ms	observed
-0x003128c0	survarium::artefact_onyx_core::enable_active_effects	ECX	the Onyx: +F14h = active/duration ms (+F10h) x M39 (artefact_duration), +F18h = absorb_total (+F0Ch)	observed
+0x003128c0	survarium::artefact_onyx_core::enable_active_effects	ECX	the artefact, an Onyx: +F14h = active/duration ms (+F10h) x M39 (artefact_duration), +F18h = absorb_total (+F0Ch)	observed
 0x003128c0	survarium::artefact_onyx_core::enable_active_effects	stack+4	the time	observed
 0x00312a80	survarium::artefact_onyx_core::serialize	ECX	artefact	inferred
 0x00312a80	survarium::artefact_onyx_core::serialize	stack+4	writer	inferred
 0x00312a80	survarium::artefact_onyx_core::serialize	stack+8	secondary_context	inferred
 0x00312af0	survarium::artefact_onyx_core::deserialize	ECX	artefact	inferred
 0x00312af0	survarium::artefact_onyx_core::deserialize	stack+4	reader	inferred
+0x00312b80	survarium::artefact_onyx_core::fill_ui_info	ECX	the artefact	observed
+0x00312b80	survarium::artefact_onyx_core::fill_ui_info	stack+4	the cell of the screen	observed
 0x00312bf0	survarium::artefact_onyx_core::protect	ECX	the Onyx (bound per protected part by its constructor at 0x312777): state 3 its passive (D + add) x mul, else its active D - min(+F18h, D - (D + add) x mul); piercing (P + add) x mul	observed
 0x00312bf0	survarium::artefact_onyx_core::protect	stack+4	the hit (+1Ch its hit type, compared with the Onyx's +EE8h)	observed
 0x00312bf0	survarium::artefact_onyx_core::protect	stack+8	&damage (float)	observed
@@ -3504,9 +3507,9 @@ va	name	location	role	basis
 0x0031cdb0	survarium::victory_items_container_core::put_item	stack+4	item	inferred
 0x0031cdf0	survarium::victory_items_container_core::take_item	stack+4	container	inferred
 0x0031cdf0	survarium::victory_items_container_core::take_item	stack+8	item_pointer_address	inferred
-0x0031ce40	survarium::victory_items_container_core::serialize	stack+4	victory_container	inferred
+0x0031ce40	survarium::victory_items_container_core::serialize	entry ESP+4	the container (0x31CE41)	observed
 0x0031ce40	survarium::victory_items_container_core::serialize	EAX	writer	inferred
-0x0031cee0	survarium::victory_items_container_core::deserialize	stack+4	victory_container	inferred
+0x0031cee0	survarium::victory_items_container_core::deserialize	entry ESP+4	the container	observed
 0x0031cee0	survarium::victory_items_container_core::deserialize	EAX	reader	inferred
 0x0031da30	survarium::breath_vibration_calculator::serialize	ECX	breath_calculator	inferred
 0x0031da30	survarium::breath_vibration_calculator::serialize	EAX	writer	inferred
@@ -3678,9 +3681,9 @@ va	name	location	role	basis
 0x00334ac0	survarium::victory_item_event_manager::on_event	entry ESP+4	the player's place (byte)	observed
 0x00334ac0	survarium::victory_item_event_manager::on_event	entry ESP+8	the player's kit (byte)	observed
 0x00334ac0	survarium::victory_item_event_manager::on_event	entry ESP+12	the event: 4 spotted (event 19 and first_finder when still FFh, 0x334B14..0x334B3A), 1 taken out of a container (+FDh, 0x334B4D), 0 put into a container (event 20, then the shares and the reset, owner_team the putter's team, 0x334B55..0x334CEA)	observed
-0x00334dc0	survarium::victory_item_event_manager::serialize	stack+4	victory item event manager	inferred
+0x00334dc0	survarium::victory_item_event_manager::serialize	entry ESP+4	the manager of the batteries' events	inferred
 0x00334dc0	survarium::victory_item_event_manager::serialize	EDI	writer	inferred
-0x00334fb0	survarium::victory_item_event_manager::deserialize	stack+4	victory item event manager	inferred
+0x00334fb0	survarium::victory_item_event_manager::deserialize	entry ESP+4	the manager of the batteries' events	inferred
 0x00334fb0	survarium::victory_item_event_manager::deserialize	EDX	reader	inferred
 0x00335110	survarium::victory_item_event_manager::share_delivery_by_distance	EAX	the putter's team (on_event 0x334CAD)	observed
 0x00335110	survarium::victory_item_event_manager::share_delivery_by_distance	ECX	the battery's record (0x334CB1)	observed
@@ -4789,8 +4792,13 @@ va	name	location	role	basis
 0x003fdcf0		ECX		auto
 0x003fdcf0		EAX		auto
 0x003fe000		EAX		auto
-0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	EAX	the delegate (a protector record +8h)	observed
-0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	stack+4..+0Ch	the hit, &damage, &piercing (hit_by_type 0x32A042..0x32A04C)	observed
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	EAX	the event: the delegate (a protector record +8h)	observed
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	entry ESP+4	the hit (hit_by_type 0x32A04C)	observed
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	entry ESP+8	&damage, a float changed in place	observed
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	entry ESP+12	&piercing, the same	observed
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	stack+4	the first argument: the hit (hit_by_type 0x32A042..0x32A04C); a drug listener's, the time (0x2E597C)	observed
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	stack+8	the second argument: &damage; a drug listener's, the medkit (0x2E597B)	observed
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	stack+12	the last argument: &piercing; a drug listener's, 1 at the start and 0 at the end (0x2E5978)	observed
 0x00400940		entry ESP+4		auto
 0x00400940		entry ESP+12		auto
 0x00400940		entry ESP+8		auto
@@ -5235,13 +5243,13 @@ va	name	location	role	basis
 0x001f96f0	survarium::game_world::on_finish_match	EAX	the game world: unloads the world and switches to the lobby (from close_current_match 0x27A790's reasons 0, 1, 2, 3, 5 and the hud's finish_match_clicked 0x233D6C)	observed
 0x001f9520	survarium::game_world::on_deactivate	ECX	the game world (the world left: also network_client::disconnect 0x27B110's path, without on_finish_match)	observed
 0x002da170	survarium::base_player::generate_killed_event	ESI	the victim (place +114h, world +120h, damage model +2E0h)	observed
-0x002da170	survarium::base_player::generate_killed_event	0x2DA3DF ESI/BL	victim / native fatal cause (1 headshot, 0 other, 3 suicide or no killer), preserved by enqueue at 0x2D0A60; victim+328h is the life spawn time. Cosmetic headwear hook replays mov eax,[esi+120h], outside patch 67's span.	verified
+0x002da170	survarium::base_player::generate_killed_event	ESI and BL at 0x2DA3DF	victim / native fatal cause (1 headshot, 0 other, 3 suicide or no killer), preserved by enqueue at 0x2D0A60; victim+328h is the life spawn time. Cosmetic headwear hook replays mov eax,[esi+120h], outside patch 67's span.	verified
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+4	the time (the event's +24h)	observed
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+8	the killer's place (0FFh: none)	observed
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+0Ch	the hit's bone name (brain or face: a headshot)	observed
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+10h	the hit's damage source (+224h its icon)	observed
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+14h	the killing bullet or 0 (hit_impl's [ebp-4]; +84h its segments, +88h its reflections, +40h its damage parameters)	observed
-0x002da170	survarium::base_player::generate_killed_event	0x2DA3DF EBP	the killing bullet or 0, loaded at 0x2DA179 and passed to on_player_killed at 0x2DA416; 0x2DA30F overwrites the low byte of its former stack slot [esp+54h] with the headshot flag	observed
+0x002da170	survarium::base_player::generate_killed_event	EBP at 0x2DA3DF	the killing bullet or 0, loaded at 0x2DA179 and passed to on_player_killed at 0x2DA416; 0x2DA30F overwrites the low byte of its former stack slot [esp+54h] with the headshot flag	observed
 0x00237c70	survarium::game_world_ui::on_player_killed	entry ESP+4	the hud	observed
 0x00237c70	survarium::game_world_ui::on_player_killed	entry ESP+8	the victim's place	observed
 0x00237c70	survarium::game_world_ui::on_player_killed	entry ESP+0Ch	the killer's place (0FFh: the victim)	observed
@@ -5309,6 +5317,9 @@ va	name	location	role	basis
 0x00306d50		ECX	the game material manager (the bullet manager's +94h)	observed
 0x00306d50		EDX	the first material id (u16 in DX; a bullet's material +64h; not bounded: an id past 127 reads past the 128 slots at +108h, patch 193 takes it as the default)	observed
 0x00306d50		EDI	the second material id (u16 in DI; the hit object's material; not bounded: an id past 127 reads past the 128 slots at +108h, patch 193 takes it as the default)	observed
+0x00307230	survarium::material_pair::front_decal_size [descriptive]	ECX	the material pair	observed
+0x003072a0	survarium::material_pair::back_decal_size [descriptive]	ECX	the material pair	observed
+0x00307310	survarium::material_pair::reflection_decal_size [descriptive]	ECX	the material pair	observed
 0x00307870	survarium::collision_sensor::min_normalised_distance	EDI	the sensor (shapes array +14h, count +18h)	observed
 0x00307870	survarium::collision_sensor::min_normalised_distance	entry ESP+4	the point tested	observed
 0x00309dc0	survarium::grenade_set_core::want_throw	ECX	the grenade item (item+250h owner, +254h its slot)	observed
@@ -5334,6 +5345,11 @@ va	name	location	role	basis
 0x00321fa0	survarium::bullet_manager::add_decal	entry ESP+24	the surface normal (float3*, the hit's +10h)	observed
 0x00321fa0	survarium::bullet_manager::add_decal	entry ESP+28	the caller's third argument (0: none)	observed
 0x00321fa0	survarium::bullet_manager::add_decal	entry ESP+32	a flag (byte; the hit's +20h with that argument, else 0)	observed
+0x003225d0	survarium::bullet_manager::update_tracer	entry ESP+4	the manager	observed
+0x003225d0	survarium::bullet_manager::update_tracer	entry ESP+8	the bullet	observed
+0x003225d0	survarium::bullet_manager::update_tracer	entry ESP+12	where the trail ends (float3*, the bullet's position)	observed
+0x003225d0	survarium::bullet_manager::update_tracer	entry ESP+16	its direction (float3*, a unit vector)	observed
+0x003225d0	survarium::bullet_manager::update_tracer	entry ESP+20	its length, m	observed
 0x0032d4e0	survarium::bullet::check_collision	EAX	the bullet (+4 its id, +8 its shooter (+4 the place), +1Ch its velocity (LIKELY), +40h its ammo data (0x332440's: +0Ch k_power, +14h mass, +3Ch muzzle_speed, +50h combat_log_icon), +44h the bullet manager, +48h its material, +80h, +84h its segments)	observed
 0x00332440		entry ESP+4	the ammo data filled (the config's `data`: +0 distance, +4 dispersion, +8 k_damage, +0Ch k_power, +10h k_stamina_damage, +14h mass, +18h k_max_damage_distance, ... +28h air_resistance, +3Ch muzzle_speed, +50h combat_log_icon); EAX the config	observed
 0x002fc6e0	survarium::inventory::update_weight	ESI	the inventory (+10Ch its 23 slots' items, +180h m_carried_weight, +184h m_need_to_recalculate_weight)	observed
@@ -5384,7 +5400,7 @@ va	name	location	role	basis
 0x0023b740	survarium::game_world_ui::update_local_player_state	at 0x23B7A0	ESI ui, EBP local player, EBX inventory, EDI quick-slot index 0..5, EAX mapped inventory slot; LEA EBX+EAX*4+10Ch then update_quick_slot 0x23A200; 17h sentinel leaves loop before this site	observed
 0x0033d390	survarium::medkit::set_active	stack+4	the medkit: +29Ch configured duration ms, +2A0h skill weight, +2A8h activity remaining ms, +2ACh use delay remaining ms, +2B0h active byte; duration = floor(apply_modifier(profile+kit*704h+F4h,34,duration,weight)), delay uses modifier 33; kit player+115h, profile player+6B8h	observed
 0x0033cac0	survarium::medkit::medkit	primary vtable	0xA1C79C written at 0x33CAE6; medical consumables use the same medkit class	observed
-0x0033d700	survarium::medkit::action	stack decrement	0x33D765 stores the decremented count at item+260h after set_active; holder+184h is marked for weight recalculation at 0x33D776. The zero-count item is not unlinked from its inventory slot, allowing its native delayed effect to continue.	observed
+0x0033d700	survarium::medkit::action	at 0x33D765	0x33D765 stores the decremented count at item+260h after set_active; holder+184h is marked for weight recalculation at 0x33D776. The zero-count item is not unlinked from its inventory slot, allowing its native delayed effect to continue.	observed
 0x00239cc0	survarium::game_world_ui::create_slot_value	entry ESP+8	the zero-based quick-slot index (EDI at 0x239DAC), copied unchanged into GFx slot_id at 0x239F23..0x239F32; the activity presentation uses the same index at 0x23B7A0	observed
 0x0033d390	survarium::medkit::set_active	stack+4	the medkit, its activation delay: +2A4h configured delay ms; 0x33D45A..0x33D491 uses apply_modifier(profile+kit*704h+F4h,33,delay,1.0), truncates to u32 and stores +2ACh. Unlike effect duration, the delay does not use +2A0h skill weight.	observed
 0x002ffcc0	survarium::stackable_item::get_ui_description	medkit vtable+48h	medical items inherit this descriptor: writes item id at output+0 and stack count at +4; leaves cooldown byte +6 and timer word +2 zero. Medical activation needs its own native timing snapshot.	observed
@@ -5457,8 +5473,8 @@ va	name	location	role	basis
 0x002da790	survarium::base_player::remove	ECX	player	observed
 0x002da790	survarium::base_player::remove	entry ESP+4	full removal flag (low byte); snapshot same-kit removal passes zero	observed
 0x002da790	survarium::base_player::remove	entry ESP+4	1 from the respawn tick (0x316999..0x3169A0, the place's player in the world, before its spawn), a departure (0x316BE0) and the snapshot apply when the place's kit changes (0x2D2A58..0x2D2A68, before the new kit's deserialize 0x2D2AA0); the death (0x2D77C0) calls remove_alive 0x2D99C0 instead, so a dead player's body and held gun stay until that removal	observed
-0x002da790	survarium::base_player::remove	entry ESP	return address: 0x1F287E for every world player (player::remove 0x1F2870, vtable 0x9FB35C +24h, calls it at 0x1F2879 after push ebx, push esi, push ebx)	observed
-0x002da790	survarium::base_player::remove	entry ESP+10h	when entry ESP is 0x1F287E, player::remove's return address, its flag-1 callers' (each a virtual call, vtable +24h): 0x3169A2 the respawn tick (call 0x3169A0), 0x316C14 a departure (call 0x316C12 in player_respawn_rule_base::on_player_left_match 0x316BE0), 0x2D2A6A a snapshot kit change (call 0x2D2A68)	observed
+0x002da790	survarium::base_player::remove	entry ESP at 0x2DA790	return address: 0x1F287E for every world player (player::remove 0x1F2870, vtable 0x9FB35C +24h, calls it at 0x1F2879 after push ebx, push esi, push ebx)	observed
+0x002da790	survarium::base_player::remove	entry ESP+10h at 0x2DA790	when entry ESP is 0x1F287E, player::remove's return address, its flag-1 callers' (each a virtual call, vtable +24h): 0x3169A2 the respawn tick (call 0x3169A0), 0x316C14 a departure (call 0x316C12 in player_respawn_rule_base::on_player_left_match 0x316BE0), 0x2D2A6A a snapshot kit change (call 0x2D2A68)	observed
 0x002e44f0	vostok::inventory_item_ptr::assign	ESI	destination item-pointer cell	observed
 0x002e44f0	vostok::inventory_item_ptr::assign	ECX	source item-pointer cell	observed
 0x00244a00	survarium::weapon::serialize	stack+4	simulation writer forwarded to weapon_core::serialize	observed
@@ -5774,7 +5790,9 @@ va	name	location	role	basis
 0x00285750	survarium::simple_game_project::insert	entry ESP+4	physics world; forwarded to static collision insertion and NPC +1A8h, not scene +98h (camera director)	observed
 0x00285750	survarium::simple_game_project::insert	entry ESP+8	game_world_core; ESI after prologue, owns inserted objects and scheduler	observed
 0x0023daa0	survarium::base_game_scene::base_game_scene	at 0x23DB58	scene +98h receives the camera_director allocated (8Ch bytes) and constructed at 0x2431E0; never a physics world	observed
-0x0026dac0	survarium::base_game_statistics_handler::on_artefact_taken	ECX, entry ESP+4, entry ESP+8	the handler (vtable slot +10h; artefact_container_core::use_execute calls it at 0x31C85A), the place, the kit; passes AL place, EDX handler+8 (the shared statistics) and the kit on the stack to 0x2F55F0	observed
+0x0026dac0	survarium::base_game_statistics_handler::on_artefact_taken	ECX	the handler (vtable slot +10h; artefact_container_core::use_execute calls it at 0x31C85A); passes handler+8 (the shared statistics) on	observed
+0x0026dac0	survarium::base_game_statistics_handler::on_artefact_taken	stack+4	the place	observed
+0x0026dac0	survarium::base_game_statistics_handler::on_artefact_taken	stack+8	the kit	observed
 0x002f55f0	survarium::shared_statistics::on_artefact_taken	AL, EDX, entry ESP+4	place, the shared statistics, kit: inc word [EDX + place x 1F8h + 1Eh + kit x 2] (event 5, no bound), then notify_listener 0x2F5D40 (place, 5, 1) when the listener at +31A0h is set; ret 4	observed
 0x0031c780	survarium::artefact_container_core::use_execute	at 0x31C810: EBX, EDI	EBX the user (a player), EDI the container; [EDI+54h] the world core, [core+18FA8h] the statistics handler (0 none: nothing counted); after the transfer (0x31C817) event 5 is counted for place [EBX+114h], kit [EBX+115h] (0x31C845). Patch 80's site artefact_container.transfer	observed
 0x002f4cf0	survarium::shared_statistics::finish_match	EAX, entry ESP+4	what it stores at +31C0h, the shared statistics: per place below +31E0h counts event 11 (+42h), 12 (+48h, the winner's team) and 27 (+A2h, protection 0) and tells the listener; event 16 is counted nowhere in 0.26g (no inc of a +60h..+64h cell in .text)	observed
@@ -5782,11 +5800,11 @@ va	name	location	role	basis
 0x002dbb50	survarium::base_player::movement_speed	stack+4	the player (+115h kit, +6B8h profile, +15Ch and +190h the two speed tables read by 0x2F0980)	observed
 0x002dbb50	survarium::base_player::movement_speed	stack+10h	byte flag: also apply modifiers 4 and 20 through apply_modifiers 0x2D5BC0 and take the lower speed	observed
 0x002dc010	survarium::base_player::max_speed	EAX	the player (mov esi,eax at 0x2DC014; ESI holds it to 0x2DC087, where it becomes the modifier index 4): +128h the held item (its vtable +50h is_sprinting), +1E8h..+1F4h walk_fwd's and sprint_fwd's desired and minimal, +115h the kit, +6B8h the profile	observed
-0x002e2a30	survarium::weapon_core::initialize	EDI	the weapon; at 0x2E2C26..0x2E2C9C its movement node (+610h, value +61Ch) is added to the kit container (0x2D5A90) unless modifier 62 (Bear Arms, additive, apply_modifier 0x2D5AE0 with B 0) is above 0 and the value is not	observed
+0x002e2a30	survarium::weapon_core::initialize	at 0x2E2C26..0x2E2C9C: EDI	the weapon; its movement node (+610h, value +61Ch) is added to the kit container (0x2D5A90) unless modifier 62 (Bear Arms, additive, apply_modifier 0x2D5AE0 with B 0) is above 0 and the value is not	observed
 0x00339630	survarium::bullet_manager::explode	ESI	the splash: grenade_set_core +278h (0x30A350) or a booby trap's (0x3055F0) 40h bytes: +28h splash_radius, +2Ch splash_min_damage, +30h splash_max_damage, +34h splash_pierce	observed
 0x00339630	survarium::bullet_manager::explode	entry ESP+4	the bullet manager (game_world_core +18F58h; +98h its physics world)	observed
 0x00339630	survarium::bullet_manager::explode	entry ESP+8	the blast's centre (float3*: a grenade's transform +30h, a trap's +1D0h)	observed
-0x00339630	survarium::bullet_manager::explode	entry ESP+12	the hit initiator (the thrower's +324h)	observed
+0x00339630	survarium::bullet_manager::explode	entry ESP+12	the time its hits are told of, ms (0x339889): of a grenade's, its thrower's +324h (0x30A4C0)	observed
 0x00339630	survarium::bullet_manager::explode	at 0x339853	each bone's hit (vtable+24h, base_player::hit 0x2D9A60): the damage, then the piercing fld1, 1.0 (hit_info +38h, which hit_body_part 0x2E5099 hands hit_by_type as P): a blast passes every armour of 1 or less (D x (1 - clamp(A - 1, 0, 1)))	observed
 0x00339630	survarium::bullet_manager::explode	hit record at 0x339853	hit +20h = [splash] (a hit_inflictor, slot 0 0x300040: no bullet), the hit's initiator = [[splash]+8], hit +40h = [[splash]+0Ch] (the grenade or trap set), piercing 1.0 (0x339853)	observed
 0x003393f0		EAX	the ray (float3*): from the blast to the point it reaches for, its length the trace's	observed
@@ -6124,7 +6142,7 @@ va	name	location	role	basis
 0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+36	u8 the weapon's category: GRENADE_KILL (event 25) when it is the grenades' ([0x1F1DA1C], 0x2F514A)	observed
 0x002f5450	survarium::shared_statistics::on_player_damaged	AL, EDX, entry ESP+4..+10h	attacker place, the shared statistics, attacker kit, victim place, a flag, melee: event 23 +1 at [record + kit x 2 + 8Ah] for another team, the flag set, not melee	observed
 0x002f5500	survarium::shared_statistics::on_player_weapon_firing	AL, EDX, entry ESP+4, ESP+8	place, the shared statistics, kit, count: event 22 + count at [record + kit x 2 + 84h]	observed
-0x002d7800	survarium::base_player::on_fire	ECX, entry ESP+4	the player + 110h (vtable 0xA10B1C; called by instant_fire through [weapon+594h] slot +4 at 0x2E258D), the pellet count; held weapon [ECX+18h], inventory [ECX-4] selected slot +170h	observed
+0x002d7800	survarium::base_player::on_fire	ECX	the initiator: the player + 110h (called by instant_fire through [weapon+594h] slot +4 at 0x2E258D); held weapon [ECX+18h], inventory [ECX-4] selected slot +170h	observed
 0x002d9f40	survarium::base_player::generate_hit_event	EBP at 0x2DA10C	the bullet or 0 (its +0Ch the weapon core + 10h, +58h player_stance at the shot, +5Ch m_born_time_in_ms); ESI the victim, EBX the victim place, [ESP+24h] the attacker, [ESP+34h] the melee byte, [ESP+38h] the flag 0x2F5450 needs	observed
 0x002e23a0	survarium::weapon_core::instant_fire	EBX at 0x2E2578	the weapon core (+538h its ammo config, +2ACh the pellet count; +594h its user + 110h; +10h its inventory item: +254h slot, +25Ch the dictionary entry, dict_id at +0, item_category at +228h, is_stack at +22Ah)	observed
 0x0023a430	survarium::game_world_ui::set_using_progress_message	entry ESP+4, entry ESP+8	the ui (its +18h world, hud movie at [[ui+8]+108h]+4), the use progress as a float 0..1; unless it is 0.0 (0xA0D984: nothing drawn then) root.set_context("st_using_progress_message" translated, progress x 100, 500): the hud movie's contextInfo with its bar (frame 2)	observed
@@ -6186,7 +6204,7 @@ va	name	location	role	basis
 0x002e5d80	survarium::default_game_effect_time_calculator::calculate	ESP+8	effect node: effect +0, activation milliseconds +18, interval table +14	verified
 0x002e5d80	survarium::default_game_effect_time_calculator::calculate	ESP+12	previous simulation milliseconds	verified
 0x002e5d80	survarium::default_game_effect_time_calculator::calculate	ESP+16	current simulation milliseconds	verified
-0x002da790	survarium::base_player::remove	player+33Fh	temporary insertion flag cleared at 0x2DA79D; insert sets it at 0x2DA869. Not in base_player serialize/deserialize (alive +33Ch is); must not gate Medic recipient selection.	observed
+0x002da790	survarium::base_player::remove	player+33Fh at 0x2DA790	temporary insertion flag cleared at 0x2DA79D; insert sets it at 0x2DA869. Not in base_player serialize/deserialize (alive +33Ch is); must not gate Medic recipient selection.	observed
 0x00313300	survarium::artefact_base::action	patched entry at 0x313300	patch 54 fire_kind fans a press out to ready same-kind artefacts. Each activation must traverse the original-action bridge to reach hooks at 0x313333; copying the body bypassed Medic in revision 45. Full entrypoint Unicorn regression covers the bridge, ret8 and Onyx behavior.	observed
 0x001f2ad0	survarium::player::render_name	at 0x1F2D7E: ESI, EDI	target player and game_world_ui: [player+10Ch]+178h non-null sets carried-battery modifier; compares HUD row +388h and ORs dirty bit 40h at +389h only on change (0x1F2D98..0x1F2DAB); row is player +114h index times 24 bytes	observed
 0x0023aa10	survarium::game_world_ui::update_player_icons	at 0x23B0B7: BL, ESI	dirty bit 40h emits row +10h as modifier_visible (string 0xA03A38, call 0x23B11C); row +11h dirty flags cleared at 0x23B12B before root.set_player_icons_props (0x23B1C4), including updates with visible false; Flash must consume modifier changes while hidden	observed
@@ -6309,8 +6327,8 @@ va	name	location	role	basis
 0x00303b90	survarium::grenade_core::start_fuse	ECX	the grenade core (this)	observed
 0x00303b90	survarium::grenade_core::start_fuse	stack+4	the explosion time, ms	observed
 0x00303b90	survarium::grenade_core::start_fuse	stack+8	the id	observed
-0x00303b90	survarium::grenade_core::start_fuse	stack+12	the owner node	observed
-0x00303b90	survarium::grenade_core::start_fuse	stack+16	the flag (thrown)	observed
+0x00303b90	survarium::grenade_core::start_fuse	stack+12	the initiator, whose node it is	observed
+0x00303b90	survarium::grenade_core::start_fuse	stack+16	bool: from the deserializer (0x304048), not a throw	observed
 0x00303c10	survarium::grenade_core::throw_grenade	ECX	the grenade_core	observed
 0x00303c10	survarium::grenade_core::throw_grenade	entry ESP+4	the transform (to the body, vtable +18h)	observed
 0x00303c10	survarium::grenade_core::throw_grenade	entry ESP+8	the velocity (float3*, given to 0x3576C0)	observed
@@ -6372,7 +6390,7 @@ va	name	location	role	basis
 0x00012780	vostok::buffer_string::buffer_string	entry ESP+4	the string object: +0 its buffer (EDX), +4 the cursor, +8 the end (buffer + the u32 that ESP+8 points at); the text of ECX copied in (hit_info +0 points at its inline +0Ch)	observed
 0x0033fa80	survarium::body_part_parameters::route_damage	ECX	the zone's route entry for the hit type: +0Ch count, +24h on (pool, coefficient) pairs; each pool hit_by_type with coefficient x the damage	observed
 0x0033fa80	survarium::body_part_parameters::route_damage	entry ESP+8	the damage after the zone's armour and listeners (hit_by_type's frame value, not hit_info +34h)	observed
-0x001f3c70	survarium::player::generate_hit_event	entry ESP+14h	the pain the victim lost in the hit: the hit marker adds it over pain's maximum to the inflicted_damage_collector (+8), at most 1	observed
+0x001f3c70	survarium::player::generate_hit_event	entry ESP+20	the pain the victim lost in the hit: the hit marker adds it over pain's maximum to the inflicted_damage_collector (+8), at most 1	observed
 0x00332940	survarium::damage_model::second_chance	EDI	the damage model +3B8h: +0 the model, +4 the armed flag (only ever cleared in 0.26g), a hit past modifier 54 of the maximum and the health leaves modifier 55	observed
 0x0027bff0	survarium::network_client::process_dynamic_match_info	EDI at 0x27C116	network_client after both world deserialization call sites return; +1F1C68 is the envelope generation stored at 0x27C040, not proof of a completed load	observed
 0x0027a070	survarium::match_client::match_client	EDI	receiver; sets vtable 0xA08864 at 0x27A08F after constructing options at +0Ch via 0x3183A0; constructs embedded network client at +578B0h via 0x378A40 at 0x27A147, before returning	observed
@@ -6398,7 +6416,7 @@ va	name	location	role	basis
 0x00305210	survarium::booby_trap_core::switch_to_state	ECX	the booby trap (its core at +0x74: m_trap_state +0x198)	observed
 0x003134c0	survarium::artefact_base::start_spawn_in_container	EAX	the artefact: m_state +0x280 = 1, m_container_id +0x284, m_time_left_to_spawn +0x288	observed
 0x003134c0	survarium::artefact_base::start_spawn_in_container	stack+4	the artefact_container_core (its id byte +0x64)	observed
-0x002ddad0	survarium::game_effect_player::serialize	EAX	the game_effect_player: +0 m_current_time_in_ms, +2Ch the first node (each +4Ch the next)	observed
+0x002ddad0	survarium::game_effect_player::serialize	EAX	the effects, a game_effect_player: +0 m_current_time_in_ms, +2Ch the first node (each +4Ch the next)	observed
 0x002ddad0	survarium::game_effect_player::serialize	entry ESP+4	the world writer (mode-1 nodes)	observed
 0x002ddad0	survarium::game_effect_player::serialize	entry ESP+8	the client writer or 0 (mode-2 nodes)	observed
 0x0026d660	survarium::base_local_network_client::get_player	ECX	the network client (its core [+578BCh] - 1F8h)	observed
@@ -6424,9 +6442,9 @@ va	name	location	role	basis
 0x002d5ae0	survarium::player_params_modifiers_container::apply_modifier	EDI at 0x2D5B0C	the index ESI's node list (+110h + index x 14h: +4 its first node; a node {prev, next +4, index +8, value +0Ch}); the loop 0x2D5B20 sums the values into XMM1 as value + sum, in list order, with no count of what linked them (each carried Spring's passive node adds); patch 109's artefact.own_modifier	observed
 0x002d5bc0	survarium::player_params_modifiers_container::apply_modifiers	EDI at 0x2D5C46	one pair's index's node list, summed into XMM2 (0x2D5C50, XMM3 0) in list order with no count; patch 109's artefact.own_modifiers	observed
 0x00312bf0	survarium::artefact_onyx_core::protect	ECX	at entry the Onyx; one protector of each carried Onyx in each part it protects is called (enable_passive_effects 0x312810), with no count of the holder's Onyx: n passive Onyx multiply a hit n times; patch 109's artefact.own_onyx returns at its ret 0Ch (0x312CB9) for one past the 4 that count	observed
-0x003121a0	survarium::artefact_lifebone_core::enable_passive_effects	ECX	the Lifebone: its records +354h..+358h (34h each: the part's name +0, rate +1Ch/+20h, delay s +24h/+28h, limit +2Ch/+30h); node i (+490h + i x 28h) linked at the tail of the named part's regeneration modifiers (+2E8h: head +4, tail +8; next +20h)	observed
-0x003121a0	survarium::artefact_lifebone_core::enable_passive_effects	ECX+250h	the Lifebone's inventory, read at once with its holder [+174h] (0x3121A7..0x3121B3, no null check): an artefact in no inventory faults at 0x3121AD reading 0x174 (rev51 live crash, on_taken from a replayed spawn's setup_from_profile)	observed
-0x00312810	survarium::artefact_onyx_core::enable_passive_effects	ECX	the Onyx: its parts +0C90h..+0C94h (1Ch each, the name +0); protector i (+340h + i x 70h, protect 0x312BF0 bound by the constructor 0x312777) linked into the named part's protectors (+0BCh count, +0C4h head, +0C8h tail; next +68h)	observed
+0x003121a0	survarium::artefact_lifebone_core::enable_passive_effects	ECX	the artefact, a Lifebone: its records +354h..+358h (34h each: the part's name +0, rate +1Ch/+20h, delay s +24h/+28h, limit +2Ch/+30h); node i (+490h + i x 28h) linked at the tail of the named part's regeneration modifiers (+2E8h: head +4, tail +8; next +20h)	observed
+0x003121a0	survarium::artefact_lifebone_core::enable_passive_effects	ECX+250h at 0x3121A7	the Lifebone's inventory, read at once with its holder [+174h] (0x3121A7..0x3121B3, no null check): an artefact in no inventory faults at 0x3121AD reading 0x174 (rev51 live crash, on_taken from a replayed spawn's setup_from_profile)	observed
+0x00312810	survarium::artefact_onyx_core::enable_passive_effects	ECX	the artefact, an Onyx: its parts +0C90h..+0C94h (1Ch each, the name +0); protector i (+340h + i x 70h, protect 0x312BF0 bound by the constructor 0x312777) linked into the named part's protectors (+0BCh count, +0C4h head, +0C8h tail; next +68h)	observed
 0x00329ff0	survarium::body_part_parameters::hit_by_type	ESP+144h at 0x32A020	&piercing, which each protector (+0C4h, called through 0x3FE2C0 with the hit, &damage, &piercing) and the armour read (0x32A058); EBX &damage, EDI the hit, EBP the pool; patch 109's artefact.shared_protection	observed
 0x00312bf0	survarium::artefact_onyx_core::protect	ECX (fields)	the Onyx's numbers: +0EE8h its hit type, +0EECh/+0EF0h passive damage add/mul, +0EF4h/+0EF8h passive piercing, +0EFCh/+0F00h active damage, +0F04h/+0F08h active piercing, +0F18h the active's absorb (enable_active 0x312934 copies absorb_total +0F0Ch); nothing written to the Onyx	observed
 0x003134c0	survarium::artefact_base::on_spawned	EAX	the artefact; sets count +260h (from +27Ch, 0xFFFF -> 1, marking the owner inventory +184h), +284h = the container +64h, +288h = +278h, cooldown +28Ch = 0, state 1	observed
@@ -6809,7 +6827,7 @@ va	name	location	role	basis
 0x0032ab90	survarium::body_part::apply_threshold_affects [descriptive]	EAX	the threshold	observed
 0x0032ab90	survarium::body_part::apply_threshold_affects [descriptive]	entry ESP+4	the pool	observed
 0x0032ab90	survarium::body_part::apply_threshold_affects [descriptive]	entry ESP+8	the time, ms	observed
-0x00312450	survarium::artefact_lifebone_core::disable_active_effects	ECX	the Lifebone	observed
+0x00312450	survarium::artefact_lifebone_core::disable_active_effects	ECX	the artefact, a Lifebone	observed
 0x00248ad0	survarium::step_manager::on_step	ECX at 0x248B58	the physics world (game world +4D4Ch, +130h): the ground ray is its vtable+48h ray_test with filter group 30h and mask 8 (pushed at 0x248B14, 0x248B02), 0 and 1: it meets the collision objects of cgroup & 8 whose cmask has 10h or 20h (cmask 16 and 20: the level; walker_collision, cgroup 2, never)	observed
 0x00248ad0	survarium::step_manager::on_step	ECX at 0x248B75	the ray's hit object: its vtable+10h (bt_static_rigid_body::get_triangle_material 0x3570A0) with the hit's triangle index and compound flag gives the ground's material id for material_pair 0x306D50 (EDI); the foliage step is a foliage triangle met before the ground	observed
 0x002f8850	survarium::static_collision::insert	ESI at 0x2F892E	the static collision: its cgroup (u16 +44h) and cmask (u16 +46h) are the group and the mask of the body in the world's add (vtable+2Ch, 0x758B0) at 0x2F8944	observed
@@ -6905,7 +6923,7 @@ va	name	location	role	basis
 0x00322830	survarium::bullet_manager::emit_bullet	entry ESP+20	the time (ms)	observed
 0x00322830	survarium::bullet_manager::emit_bullet	entry ESP+24	the owner (the player's +110h)	observed
 0x00322830	survarium::bullet_manager::emit_bullet	entry ESP+28	the second owner (the player's +118h)	observed
-0x00322830	survarium::bullet_manager::emit_bullet	entry ESP+32	unused: 0 (both callers)	observed
+0x00322830	survarium::bullet_manager::emit_bullet	entry ESP+32	whether its hits are silent (the bullet's +80h): 0 of both callers	observed
 0x00322830	survarium::bullet_manager::emit_bullet	EDI	the gun (the bullet's constructor 0x32BA60 calls its vtable +7Ch)	observed
 0x00372420	survarium::weapon_core_throw_grenade_base_substate::is_ready_for_transition	entry ESP+4	the predicate buffer, as a function-pointer functor's invoker 0x303450 leaves it (unread)	observed
 0x00397c20	survarium::victory_item_core_take_state::is_ready_to_be_deactivated [descriptive]	ECX	the state (unread)	observed
@@ -6969,6 +6987,16 @@ va	name	location	role	basis
 0x00305540	survarium::booby_trap_core::hit	ECX	the booby trap (hit_receiver slot +24h of its first vtable, 0xA141A4 and 0xA0455C): +194h its set, +220h a byte that sends a defusing hit to slot +40h (0x3056D0: the trap removed and bullet_manager::explode) instead of defuse_completed	observed
 0x00305540	survarium::booby_trap_core::hit	entry ESP+4	the initiator (bullet::try_pierce 0x32DA33: the bullet +60h), all slot +40h is given	observed
 0x00305540	survarium::booby_trap_core::hit	entry ESP+10h	the hit type (hit_type_enum; try_pierce 0x32DA00 pushes the bullet ammo damage_type, ammo_data +4Ch): the hit defuses only when it is the set defuse_by_hit (+298h, 8 none; data/defuse_by_hit, ranged in blackmarket_trap), 0x30554C	observed
+0x00305540	survarium::booby_trap_core::hit	ECX	the receiver	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+4	the hit's time	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+8	the attacker	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+12	the bone	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+20	the damage, its amount	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+24	the pierce	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+28	the initiator, a bullet	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+32	the hit's position	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+36	whether it met the back side	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+40	the item	observed
 0x00305580	survarium::booby_trap_core::hit	ECX	the booby trap (hit_receiver slot +20h): defuses whatever the hit type, by the byte +220h as 0x305540	observed
 0x003050c0	survarium::booby_trap_core::defuse_completed	EAX	the booby trap: an armed one (+198h 1) leaves the physics world (its users ended, usable_object::remove, collision_sensor::remove, the hittable body unless defuse_by_hit is 8), then state 3 disarmed with the set disarmed_life_time (+290h) as its timer (+268h), or removed at once (0x304F00) when that is 0	observed
 0x0032c520	survarium::bullet::compute_damage_speed	ESI	the bullet	observed
@@ -7200,10 +7228,10 @@ va	name	location	role	basis
 0x002de090	survarium::game_effect_player::add	stack+12	0 from 0x313350; role unknown	observed
 0x002de090	survarium::game_effect_player::add	stack+16	2 from 0x313350; role unknown	observed
 0x002de090	survarium::game_effect_player::add	stack+20	the time calculator (artefact+268h)	observed
-0x002dda80	survarium::game_effect_player::resolve_link	stack+4	the game_effect_player	observed
-0x002dda80	survarium::game_effect_player::resolve_link	stack+8	the game_effect_ptr_wrapper just read	observed
+0x002dda80	survarium::game_effect_player::resolve_link	stack+4	the player: a game_effect_player	observed
+0x002dda80	survarium::game_effect_player::resolve_link	stack+8	the wrapper: the game_effect_ptr_wrapper just read	observed
 0x002e5cf0	survarium::game_effect_ptr_wrapper::deserialize	ESI	the reader	observed
-0x002e5cf0	survarium::game_effect_ptr_wrapper::deserialize	stack+4	the game_effect_ptr_wrapper	observed
+0x002e5cf0	survarium::game_effect_ptr_wrapper::deserialize	stack+4	the wrapper: a game_effect_ptr_wrapper	observed
 0x002ac290	survarium::particle_game_effect_presenter::play_effect	EAX	the presented player (presenter+8): the effect played at his simulated transform (his +118h interface's slot 28h, 0x1F17C0: +40Ch) twice, with his hit model (+498h) and model (+F290h) as the play's attachments	observed
 0x002ac290	survarium::particle_game_effect_presenter::play_effect	stack+4	the particle presenter	observed
 0x002ac290	survarium::particle_game_effect_presenter::play_effect	stack+8	the effect entry (18h bytes; +0Ch the particle instance)	observed
@@ -7361,6 +7389,11 @@ va	name	location	role	basis
 0x001f64c0	survarium::player_input_handler::input_changed [descriptive]	ESI	the local player's input handler (player+F470h); its one caller 0x1F7872 sends the input only on 1, and +340h/+344h := +338h/+33Ch after it (0x1F793E..0x1F7944), also when the player is dead (+33Ch 0, 0x1F7883) and nothing is sent	observed
 0x002dac00	survarium::base_player::initialize	at 0x2DAC8D..0x2DAC99	the spawn zeroes the applied input: +32Ch the rotation (two halves of 0.0), +330h the actions mask 0; before it m_is_alive +33Ch 1, pending death +33Dh 0, +33Eh 0 (0x2DAC24..0x2DAC36)	observed
 0x002dac00	survarium::base_player::initialize	at 0x2DADC0..0x2DAE44	the weapon in hand at spawn: inventory slot 7 when it holds an item (inventory::action(7, 1) 0x2FCAA0), else slot 10, else none; then +128h := +12Ch, vtable +10h(player), +14h initialize (links the weapon's movement node, 0x2E2C9C), +18h(1)	observed
+0x002dac00	survarium::base_player::initialize	ECX	the player	observed
+0x002dac00	survarium::base_player::initialize	entry ESP+4	the time of the spawn (+324h, +328h)	observed
+0x002dac00	survarium::base_player::initialize	entry ESP+8	the position, three floats (0x2DAC14)	observed
+0x002dac00	survarium::base_player::initialize	entry ESP+0Ch	the yaw, a float (0x2DAC21)	observed
+0x002dac00	survarium::base_player::initialize	entry ESP+10h	the pitch, a float (0x2DAC09)	observed
 0x002d86e0	survarium::base_player::apply_new_input	at 0x2D8A06..0x2D8A0C	the common epilogue: pop edi/esi/ebx, mov esp,ebp, pop ebp, ret 8; 0x2D8A0C (ret 8) is reached with the entry's stack; a dead player (0x2D86F5) and an input equal to the applied one (0x2D8741) leave here before any write	observed
 0x00316820	survarium::player_respawn_rule_base::tick	at 0x316826	after its prologue (push ebp / mov ebp,esp / sub esp,34h, patch 31's jmp site): ECX the rule, [EBP+0Ch] the step's time; next push ebx / push esi / mov ebx,ecx / push edi (5 bytes)	observed
 0x00316820	survarium::player_respawn_rule_base::tick	at 0x31689C..0x316917	places 0..19 by active_player_ptr 0x2D0AB0; a place with a player whose time (+138h + 4 x place) is the step's goes to its team's list ([EBP-10h] + 0Ch x team, the profile's +45ECh)	observed
@@ -7378,7 +7411,7 @@ va	name	location	role	basis
 0x003165d0	survarium::tdm_rule_core::on_player_left_match	entry ESP+8	the time	observed
 0x00267810	survarium::tdm_rule::set_game_world_core [descriptive]	ECX	the rule	observed
 0x00267810	survarium::tdm_rule::set_game_world_core [descriptive]	entry ESP+4	the world core	observed
-0x002677f0	survarium::match_time_vi_spawn_rule::on_victory_item_spawned [descriptive]	ECX	the match_time_vi_spawn_rule (its +1E8h the game, whose +214h the game_world_ui)	observed
+0x002677f0	survarium::match_time_vi_spawn_rule::on_victory_item_spawned [descriptive]	ECX	the rule, a match_time_vi_spawn_rule (its +1E8h the game, whose +214h the game_world_ui)	observed
 0x00267820	survarium::tdm_rule::set_blackboard [descriptive]	ECX	the rule	observed
 0x00267820	survarium::tdm_rule::set_blackboard [descriptive]	entry ESP+4	the blackboard (core+188B0h, 0x2D58F0)	observed
 0x00316340	survarium::tdm_rule_core::serialize	ECX	the rule	observed
@@ -7990,11 +8023,11 @@ va	name	location	role	basis
 0x002466e0	survarium::victory_item::remove [descriptive]	ECX	the battery	observed
 0x00301470	survarium::victory_item_core::serialize	ECX	the battery	observed
 0x00301470	survarium::victory_item_core::serialize	entry ESP+4	the writer	observed
-0x00301470	survarium::victory_item_core::serialize	entry ESP+8	a context, given on to a carried one's state (0 from the gather rule's serialize 0x313D91)	observed
+0x00301470	survarium::victory_item_core::serialize	entry ESP+8	effects: the writer of what goes with a world, given on to a carried one's state (none from the gather rule's serialize 0x313D91)	observed
 0x00301660	survarium::victory_item_core::deserialize	ECX	the battery	observed
 0x00301660	survarium::victory_item_core::deserialize	entry ESP+4	the reader (+4 its cursor)	observed
-0x00301660	survarium::victory_item_core::deserialize	entry ESP+8	a context, given on to a carried one's state (0 from the gather rule's deserialize 0x313E52)	observed
-0x00301660	survarium::victory_item_core::deserialize	entry ESP+12	the dword the rule's deserialize was given (0x313E46)	observed
+0x00301660	survarium::victory_item_core::deserialize	entry ESP+8	effects: the reader of what goes with a world, given on to a carried one's state (none from the gather rule's deserialize 0x313E52)	observed
+0x00301660	survarium::victory_item_core::deserialize	entry ESP+12	the context, a dword that the rule's deserialize was given (0x313E46)	observed
 0x00339900	survarium::weapon_core_shotgun_reload_state::weapon_core_shotgun_reload_state	entry ESP+4	the state to construct (mov ebp,[esp+2Ch] after sub esp,20h and two pushes, 0x339909)	observed
 0x00339900	survarium::weapon_core_shotgun_reload_state::weapon_core_shotgun_reload_state	entry ESP+8	the weapon (pushed to the base constructor 0x31EAB0 with id 4, 0x339911)	observed
 0x00339900	survarium::weapon_core_shotgun_reload_state::weapon_core_shotgun_reload_state	entry ESP+12..ESP+20	the start, one_round and finish substates, in the fsm in that order	observed
@@ -8065,7 +8098,7 @@ va	name	location	role	basis
 0x00329e00	survarium::body_part::body_part	stack floats	health (+9Ch, +A0h, +B4h), regeneration_speed (+A4h), regeneration_threshold (+A8h), regeneration_timeout s: +ACh = floor(s x 1000.0 [0xA746B8]) ms (vostok::math::floor 0x1E800, 0x329F34..0x329F66)	observed
 0x0034e1e0	vostok::render::load_environment_properties_impl<vostok::configs::binary_config_value const >	entry ESP+8, a game effect's key frame	a post-process key frame's properties too (post_process_game_effect_emitter_cook::finish_query 0x2597F1): channel_blur_amount (0x34EEC2..0x34EED3, +A4h) and radial_blur_intensity (0x34EF26..0x34EF37, +ACh) read as a float when the value's type is 2 and through cvtsi2ss otherwise	observed
 0x002596a0	survarium::post_process_game_effect_emitter_cook::finish_query	EBX at 0x2596C1	the effect's config: each key_frames entry's time (a float or an int, 0x2597B6..0x2597CA) and its properties through load_environment_properties_impl 0x34E1E0 (0x2597F1)	observed
-0x002daa60	survarium::base_player::tick	EBP from 0x2DAA70	the tick's ms: now (entry ESP+4, EDI) less the player's last tick time (+324h), which it then takes; still so at battery.carrier_tick 0x2DAAD3	observed
+0x002daa60	survarium::base_player::tick	at 0x2DAA70: EBP	the tick's ms: now (entry ESP+4, EDI) less the player's last tick time (+324h), which it then takes; still so at battery.carrier_tick 0x2DAAD3	observed
 0x00300d40	survarium::victory_item_core::can_be_activated	ECX	the battery	observed
 0x00300d40	survarium::victory_item_core::can_be_activated	entry ESP+4	the player asking (tick_active_object's ESI)	observed
 0x00300f40	survarium::victory_item_core::deactivate	ECX	the battery	observed
@@ -8537,7 +8570,6 @@ va	name	location	role	basis
 0x000e5b60	vostok::resources::query_resources	stack+12	the creation data, a pointer per request (a variant<32> or 0)	observed
 0x000e5b60	vostok::resources::query_resources	stack+16	the parent query	observed
 0x000e5b60	vostok::resources::query_resources	stack+20	1	observed
-0x001af330	an empty member function (a folded `ret`)	ECX	this, unread (Rattle's enable_passive and disable_passive, vtable 0xA06124 slots +7Ch and +84h; weapon states' execute)	observed
 0x001f56b0	survarium::base_player::game_object_player (adjustor)	ECX	an owner: a player's vostok::collision::game_object at +118h (player 0x9FB3DC, base_player 0xA10B24, slot +8)	observed
 0x001f6670		ECX	generic_anomaly_core_cook	observed
 0x001f6680		ECX	generic_anomaly_core_cook	observed
@@ -8610,6 +8642,18 @@ va	name	location	role	basis
 0x002f8fe0	survarium::collision_geometry::set_transform	ECX	the geometry	observed
 0x002f8fe0	survarium::collision_geometry::set_transform	stack+4	&the matrix	observed
 0x00300040	a folded `xor eax,eax / ret`	ECX	this, unread (any object; as a physics object's owner, vostok::collision::game_object slot +8: an owner that is no player)	observed
+0x00246390	survarium::victory_item_core::game_object_item (adjustor)	ECX	this: the object, a victory item's vostok::collision::game_object at +58h	observed
+0x00300af0	survarium::victory_item_core::hit	ECX	the receiver, not read	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+4	the hit's time	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+8	the attacker	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+12	the bone	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+16	the damage type	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+20	the damage, its amount	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+24	the pierce	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+28	the initiator, a bullet	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+32	the hit's position	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+36	whether it met the back side	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+40	the item	observed
 0x00301de0	vostok::network_core::buffer_writer::w<class vostok::math::float4x4>	EAX	pointer to the value (a float4x4, 64 bytes)	observed
 0x00301de0	vostok::network_core::buffer_writer::w<class vostok::math::float4x4>	stack+4	buffer_writer receiver	observed
 0x00301de0	vostok::network_core::buffer_writer::w<class vostok::math::float4x4>	stack+8	diagnostic source filename	observed
@@ -8635,8 +8679,8 @@ va	name	location	role	basis
 0x0030a250	survarium::grenade_set_core::throw_grenade	stack+8	&the hand's transform	observed
 0x0030a250	survarium::grenade_set_core::throw_grenade	stack+12	&the aim's matrix (player+44Ch)	observed
 0x0030a350	survarium::grenade_set_core::explosive	EAX	the grenade set	observed
-0x0030a350	survarium::grenade_set_core::explosive	stack+4	&out	observed
-0x0030a350	survarium::grenade_set_core::explosive	stack+8	the inflictor (hit_inflictor: +8 the instigator's game object, +0Ch the item)	observed
+0x0030a350	survarium::grenade_set_core::explosive	entry ESP+4	&out	observed
+0x0030a350	survarium::grenade_set_core::explosive	entry ESP+8	the inflictor (hit_inflictor: +8 the instigator's game object, +0Ch the item)	observed
 0x0030a4a0	survarium::grenade_set_core::on_exploded	EAX	the set (its explosive at +278h..+2B7h)	observed
 0x0030a4a0	survarium::grenade_set_core::on_exploded	stack+4	the grenade (the hits' id +4, initiator +8)	observed
 0x0030a4a0	survarium::grenade_set_core::on_exploded	stack+8	the transform (the position at +30h)	observed
@@ -8686,6 +8730,8 @@ va	name	location	role	basis
 0x00357830	vostok::physics::bullet_rigid_body::get_angular_velocity	EDX	&out float3	observed
 0x00357890	vostok::physics::bullet_rigid_body::get_transform	ECX	the body (bt_dynamic_rigid_body, vtable 0xA1F2F0 slot +1Ch; splash_hit calls a found object's at 0x3396CE)	observed
 0x00357890	vostok::physics::bullet_rigid_body::get_transform	entry ESP+4	&the float4x4 out, returned in EAX	observed
+0x00070f20	vostok::physics::bt_animated_rigid_body::get_transform	ECX	the body (vtable 0x9E2AF4 slot +1Ch)	observed
+0x00070f20	vostok::physics::bt_animated_rigid_body::get_transform	entry ESP+4	&the float4x4 out, returned in EAX	observed
 0x003578b0	vostok::physics::bullet_rigid_body::set_transform	ECX	the body (bt_dynamic_rigid_body, vtable 0xA1F2F0 slot +18h)	observed
 0x003578b0	vostok::physics::bullet_rigid_body::set_transform	entry ESP+4	&the float4x4 world transform ([ebp+8])	observed
 0x00364f10	vostok::particle::particle_system::construct_action<vostok::configs::binary_config_value>	entry ESP+10h	the action's config by value (24 bytes: type_index, properties)	observed
@@ -8794,7 +8840,7 @@ va	name	location	role	basis
 0x0031ebd0	survarium::weapon_core_base_state::get_user_hands_lexeme_impl	entry ESP+1Ch	byte, parameters +54h the layer: 1 added over the movement, 0 mixed with it by weight (the melee state: 1 for kick, 0 for kick_sprint; 0x310C58)	observed
 0x00310b10	survarium::weapon_core_melee_state::weapon_and_hands_expression	stack+16	the posture's motion: 3 (a sprint) takes the clip pair at +14Ch (kick_sprint) on layer 0, any other the pair at +144h (kick) on layer 1 (0x310B21, 0x310C06..0x310C7C)	observed
 0x00298eb0	survarium::damage_zone::play_deactivated	ESI	the client damage_zone (+42Ch deactivated sounds, +44Ch deactivated particles)	observed
-0x00308170	survarium::collision_sensor::remove	stack+4	the sensor (a damage zone's +108h)	observed
+0x00308170	survarium::collision_sensor::remove	entry ESP+4	the sensor (a damage zone's +108h)	observed
 0x0035b9f0	vostok::particle::particle_world::set_particle_system_time	stack+4	the particle system instance, an intrusive pointer by value (released at the end, 0x11540)	observed
 0x0035b9f0	vostok::particle::particle_world::set_particle_system_time	stack+8	the time, float seconds	observed
 0x002eefe0	survarium::animations_registry::entry::entry [descriptive]	EAX	pointer to the first resource_ptr: register_animation's stack+8 as given (0x2EF251), not its key's	observed
@@ -8828,6 +8874,10 @@ va	name	location	role	basis
 0x002d9a60	survarium::base_player::hit	stack+28	the initiator (hit +20h): try_pierce's bullet (0x32DA1C), explode's hit inflictor (0x33986A); its +4 is the hit's id (hit_body_part 0x2E50BF), not a place	observed
 0x002d9a60	survarium::base_player::hit	stack+32	the hit's position, a float3 pointer (hit +24h: hit_info::hit_info's EDI, 0x2D9A79)	observed
 0x002d9a60	survarium::base_player::hit	stack+40	the item (hit +40h): try_pierce's weapon item, explode's inflictor +0Ch (the grenade or trap set)	observed
+0x002d9a60	survarium::base_player::hit	ECX	the receiver: a player's +118h	observed
+0x002d9a60	survarium::base_player::hit	stack+20	the damage, its amount (try_pierce 0x32DA2B)	observed
+0x002d9a60	survarium::base_player::hit	stack+24	the pierce (0x32DA20)	observed
+0x002d9a60	survarium::base_player::hit	stack+36	whether it met the back side (0x32DA10)	observed
 0x00304a40	survarium::booby_trap_core::hit_victim	entry ESP+8	the hit's time, passed to base_player::hit (0x304B63)	observed
 0x00304a40	survarium::booby_trap_core::hit_victim	entry ESP+0Ch	the attacker passed to base_player::hit (0x304B5F): on_enter's, the trap set's holder's player +110h, or 0 with no holder (0x304C62..0x304C8C); its hits pass no initiator (push 0, 0x304B2F)	observed
 0x0036c0f0	vostok::particle::particle_action_distance_attenuation::fill_emitter_parameters [descriptive]	ECX	the action	observed
@@ -8971,7 +9021,7 @@ va	name	location	role	basis
 0x000ea900	vostok::math::max<u64> [descriptive]	entry ESP+4	the first u64	observed
 0x000ea900	vostok::math::max<u64> [descriptive]	entry ESP+0Ch	the second u64	observed
 0x002f43a0	survarium::players_checker::update	ECX	the checker: a respawn point's +28h (its allies', team set by on_inserted 0x2F4760) or +2Ch (its enemies'); vtable 0xA12D24 slot +30h	observed
-0x002f43a0	survarium::players_checker::update	entry ESP+4	passed on to 0x3078D0 (select_respawn_points' entry ESP+10h, the respawn tick's first argument)	observed
+0x002f43a0	survarium::players_checker::update	entry ESP+4	the elapsed ms, passed on to 0x3078D0 (select_respawn_points' entry ESP+10h, the respawn tick's first argument)	observed
 0x002f43a0	survarium::players_checker::update	entry ESP+8	the time (select_respawn_points' entry ESP+14h)	observed
 0x002f4400	survarium::respawn_point_core::respawn_point_core [descriptive]	at 0x2F4444	ally_check_radius (+30h) and enemy_check_radius (+34h) 0.0 (xorps xmm0): a point whose config lacks the keys (load 0x2F45B8, 0x2F45E7 read them only when present) refuses no body in 0x2F4800 (radius > distance never holds); the v0.11 ports' points have none and rely on their zones	observed
 0x003171d0	survarium::player_respawn_rule_base::select_respawn_points	at 0x317216..0x317278	each point of the team's group in map order: its two checkers updated (+28h, +2Ch, vfn +30h with entry ESP+10h and the time), a count (+20h) not 0 refuses it (0x317245, 0x31724E), then 0x2F4800(point, team, living) at 0x317258 (AL 0 refuses it); a kept point pushed onto the candidates (0x317540; at ESP: [EBP-18h] begin, [EBP-14h] end); refusals go to 0x317270	observed
@@ -9170,7 +9220,7 @@ va	name	location	role	basis
 0x003d5ea0	vostok::render::samplers_handler<1>::apply	0x3D5EE0..0x3D5F08	the pixel program's samplers: PSSetSamplers for every slot of the pass's list whose state (+8 + slot * 4) is not 0, one call each, without a comparison with what the device has (+48h + slot * 4); called by a draw's flush when backend+6Eh is set (0x3C91B5)	observed
 0x00135c20	vostok::render::material_effects_instance_cook::query_effects	0x135E74..0x13600C	the material's two_sided is read of the lighting, forward, distortion and g_stage effect in that order, the last one present wins (g_stage at 0x135F9B); false draws one side	verified
 0x002d37c0	survarium::game_world_core::play_storm_effect [descriptive]	entry ESP+4	the world core	observed
-0x002d37c0	survarium::game_world_core::play_storm_effect [descriptive]	entry ESP+8	the effect's start, ms: the match's own (0x318238: the rule's start + its countdown)	observed
+0x002d37c0	survarium::game_world_core::play_storm_effect [descriptive]	entry ESP+8	the time the effect is played from, ms: the match's own (0x318238: the rule's start + its countdown)	observed
 0x0030a580	survarium::reinforcement_storm_game_effect_presenter::update_reinforcement_factor [descriptive]	entry ESP+4	the effect	observed
 0x003d2670	vostok::render::render_target_pool::take [descriptive]	EAX	description: format, width, height, use, memory use, samples (18h bytes), the rows' key	observed
 0x003d2670	vostok::render::render_target_pool::take [descriptive]	entry ESP+4	the pool	observed
@@ -9350,6 +9400,8 @@ va	name	location	role	basis
 0x00357c20	vostok::physics::ghost_object_contact_test	entry ESP+4	the other, a loose_ptr by value (let go of at its end): +0 the base_physics_object + 4	observed
 0x00075130	vostok::physics::bullet_physics_world::activate_overlapping [descriptive]	ECX	the physics world (vtable 0x9E2EBC +58h; remove 0x75A81 calls it)	observed
 0x00075130	vostok::physics::bullet_physics_world::activate_overlapping [descriptive]	entry ESP+4	the collision object (a btCollisionObject)	observed
+0x00075af0	a folded `ret 4`	ECX	this, unread: a container	observed
+0x00075af0	a folded `ret 4`	stack+4	unread: the player	observed
 0x000e0e40	vostok::physics::bt_animated_rigid_body::get_collision_object	ECX	the object, a hit model body	observed
 0x00357cb0	vostok::physics::bt_ghost_object::get_collision_object	ECX	the object, a sensor	observed
 0x0007ab20	vostok::physics::bullet_character_controller::get_collision_object	ECX	the object: the controller's base_physics_object (+4h)	observed
@@ -9384,6 +9436,302 @@ va	name	location	role	basis
 0x0008b2a0	btRigidBody::`scalar deleting destructor'	entry ESP+4	flags: bit 0, the memory is freed too	observed
 0x000a6760	btPairCachingGhostObject::`scalar deleting destructor'	ECX	the sensor (a ghost)	observed
 0x000a6760	btPairCachingGhostObject::`scalar deleting destructor'	entry ESP+4	flags: bit 0, the memory is freed too	observed
+0x00295250	survarium::artefact_container::on_searched	ECX	the container, which still holds the artefact	observed
+0x00295250	survarium::artefact_container::on_searched	stack+4	the player who searched it out	observed
+0x00019770	boost::function0::operator() [descriptive]	EAX	the event: a boost::function<void ()>	observed
+0x002d5b80	survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]	EAX	the base value, a u32	observed
+0x002d5b80	survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]	ESI	the modifier	observed
+0x002d5b80	survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]	entry ESP+4	the modifiers container	observed
+0x002d5b80	survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]	entry ESP+8	the weight, a float	observed
+0x002d5cd0	survarium::player_params_modifiers_container::has_modifier [descriptive]	EAX	the modifiers container	observed
+0x002d5cd0	survarium::player_params_modifiers_container::has_modifier [descriptive]	ESI	the modifier	observed
+0x002d5d00	vostok::intrusive_list::unlink	EAX	the node: {prev, next, kind, value}	observed
+0x002d5d00	vostok::intrusive_list::unlink	ESI	the list: {count, first, last}	observed
+0x002507d0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::initialize	ECX	the state	observed
+0x002508a0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::finalize	ECX	the state	observed
+0x00250b50	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::initialize	ECX	the state	observed
+0x00250f30	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::initialize	ECX	the state	observed
+0x00251030	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::finalize	ECX	the state	observed
+0x00251360	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::initialize	ECX	the state	observed
+0x00251430	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::finalize	ECX	the state	observed
+0x00251760	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::initialize	ECX	the state	observed
+0x00251830	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::finalize	ECX	the state	observed
+0x002529d0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::initialize	ECX	the state	observed
+0x00252f90	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::initialize	ECX	the state	observed
+0x00253090	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::finalize	ECX	the state	observed
+0x002533c0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::initialize	ECX	the state	observed
+0x002534b0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::finalize	ECX	the state	observed
+0x002542f0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::initialize	ECX	the state	observed
+0x002543d0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::finalize	ECX	the state	observed
+0x00339c90	survarium::weapon_core_shotgun_reload_state::initialize	ECX	the state	observed
+0x00339cd0	survarium::weapon_core_shotgun_reload_state::finalize	ECX	the state	observed
+0x002fc1f0	survarium::weapon_user_animations_selector::is_trying_to_sprint	EAX	the selector (the player at +44h)	observed
+0x002fc2a0	survarium::weapon_user_animations_selector::is_going_to_aim	EDX	the selector (the player at +44h)	observed
+0x002fb980	survarium::weapon_user_animations_selector::tick	EDI	the selector, a gun user's clips +8: its posture machine goes on by what the player does	observed
+0x00256c10	survarium::weapon_core_base_state_ptr::assign	ESI	the destination handle	observed
+0x00256c10	survarium::weapon_core_base_state_ptr::assign	EDI	the source handle	observed
+0x0024b960	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::weapon_core_base_state,vostok::resources::unmanaged_intrusive_base> >::push_back	EDI	the handle that goes in	observed
+0x0024b960	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::weapon_core_base_state,vostok::resources::unmanaged_intrusive_base> >::push_back	entry ESP+4	the vector (begin, end, limit)	observed
+0x002508e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::serialize	ECX	the state	observed
+0x002508e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::serialize	entry ESP+4	the writer	observed
+0x002508e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::serialize	entry ESP+8	the context	observed
+0x00251070	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::deserialize	ECX	the state	observed
+0x00251070	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::deserialize	entry ESP+4	the reader	observed
+0x00251070	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::deserialize	entry ESP+8	the second reader	observed
+0x00251070	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::deserialize	entry ESP+12	the context	observed
+0x00250c30	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::deserialize	ECX	the state	observed
+0x00250c30	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::deserialize	entry ESP+4	the reader	observed
+0x00250c30	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::deserialize	entry ESP+8	the second reader	observed
+0x00250c30	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::deserialize	entry ESP+12	the context	observed
+0x00251ce0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::serialize	ECX	the state	observed
+0x00251ce0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::serialize	entry ESP+4	the writer	observed
+0x00251ce0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::serialize	entry ESP+8	the context	observed
+0x00251470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::deserialize	ECX	the state	observed
+0x00251470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::deserialize	entry ESP+4	the reader	observed
+0x00251470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::deserialize	entry ESP+8	the second reader	observed
+0x00251470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::deserialize	entry ESP+12	the context	observed
+0x002518a0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::serialize	ECX	the state	observed
+0x002518a0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::serialize	entry ESP+4	the writer	observed
+0x002518a0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::serialize	entry ESP+8	the context	observed
+0x002518e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::deserialize	ECX	the state	observed
+0x002518e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::deserialize	entry ESP+4	the reader	observed
+0x002518e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::deserialize	entry ESP+8	the second reader	observed
+0x002518e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::deserialize	entry ESP+12	the context	observed
+0x002523c0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_finish_substate>::serialize	ECX	the state	observed
+0x002523c0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_finish_substate>::serialize	entry ESP+4	the writer	observed
+0x002523c0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_finish_substate>::serialize	entry ESP+8	the context	observed
+0x002530d0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>::deserialize	ECX	the state	observed
+0x002530d0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>::deserialize	entry ESP+4	the reader	observed
+0x002530d0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>::deserialize	entry ESP+8	the second reader	observed
+0x002530d0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>::deserialize	entry ESP+12	the context	observed
+0x00252ac0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::serialize	ECX	the state	observed
+0x00252ac0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::serialize	entry ESP+4	the writer	observed
+0x00252ac0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::serialize	entry ESP+8	the context	observed
+0x00252b20	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::deserialize	ECX	the state	observed
+0x00252b20	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::deserialize	entry ESP+4	the reader	observed
+0x00252b20	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::deserialize	entry ESP+8	the second reader	observed
+0x00252b20	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::deserialize	entry ESP+12	the context	observed
+0x00253520	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::serialize	ECX	the state	observed
+0x00253520	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::serialize	entry ESP+4	the writer	observed
+0x00253520	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::serialize	entry ESP+8	the context	observed
+0x00254410	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::serialize	ECX	the state	observed
+0x00254410	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::serialize	entry ESP+4	the writer	observed
+0x00254410	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::serialize	entry ESP+8	the context	observed
+0x00254470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::deserialize	ECX	the state	observed
+0x00254470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::deserialize	entry ESP+4	the reader	observed
+0x00254470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::deserialize	entry ESP+8	the second reader	observed
+0x00254470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::deserialize	entry ESP+12	the context	observed
+0x0031eb80	survarium::weapon_core_base_state::serialize	ECX	the state	observed
+0x0031eb80	survarium::weapon_core_base_state::serialize	entry ESP+4	the writer	observed
+0x0031eb80	survarium::weapon_core_base_state::serialize	entry ESP+8	the context	observed
+0x0031ebb0	survarium::weapon_core_base_state::deserialize	ECX	the state	observed
+0x0031ebb0	survarium::weapon_core_base_state::deserialize	entry ESP+4	the reader	observed
+0x0031ebb0	survarium::weapon_core_base_state::deserialize	entry ESP+8	the second reader	observed
+0x0031ebb0	survarium::weapon_core_base_state::deserialize	entry ESP+12	the context	observed
+0x00339cf0	survarium::weapon_core_shotgun_reload_state::serialize	ECX	the state	observed
+0x00339cf0	survarium::weapon_core_shotgun_reload_state::serialize	entry ESP+4	the writer	observed
+0x00339cf0	survarium::weapon_core_shotgun_reload_state::serialize	entry ESP+8	the context	observed
+0x00339d30	survarium::weapon_core_shotgun_reload_state::deserialize	ECX	the state	observed
+0x00339d30	survarium::weapon_core_shotgun_reload_state::deserialize	entry ESP+4	the reader	observed
+0x00339d30	survarium::weapon_core_shotgun_reload_state::deserialize	entry ESP+8	the second reader	observed
+0x00339d30	survarium::weapon_core_shotgun_reload_state::deserialize	entry ESP+12	the context	observed
+0x0033a4e0	survarium::weapon_core_throw_grenade_state::serialize	ECX	the state	observed
+0x0033a4e0	survarium::weapon_core_throw_grenade_state::serialize	entry ESP+4	the writer	observed
+0x0033a4e0	survarium::weapon_core_throw_grenade_state::serialize	entry ESP+8	the context	observed
+0x0033a570	survarium::weapon_core_throw_grenade_state::deserialize	ECX	the state	observed
+0x0033a570	survarium::weapon_core_throw_grenade_state::deserialize	entry ESP+4	the reader	observed
+0x0033a570	survarium::weapon_core_throw_grenade_state::deserialize	entry ESP+8	the second reader	observed
+0x0033a570	survarium::weapon_core_throw_grenade_state::deserialize	entry ESP+12	the context	observed
+0x002435d0	survarium::weapon_core::set_transform	ECX	the weapon	observed
+0x002435d0	survarium::weapon_core::set_transform	entry ESP+4	the matrix	observed
+0x002e1bf0	survarium::weapon_core::instant_aim_end	ECX	the weapon	observed
+0x00075af0	an empty member function of one argument (a folded `ret 4`)	ECX	this, unread: the weapon, the initiator	observed
+0x00075af0	an empty member function of one argument (a folded `ret 4`)	entry ESP+4	unread: the event, the flag was_visible, the pellets	observed
+0x002439d0	survarium::weapon::instant_aim_end	ECX	the weapon	observed
+0x002442b0	survarium::weapon::on_shoot_pfx_event [descriptive]	ECX	the weapon	observed
+0x002442b0	survarium::weapon::on_shoot_pfx_event [descriptive]	entry ESP+4	the event	observed
+0x00243dd0	survarium::weapon::on_show	ECX	the weapon	observed
+0x00243dd0	survarium::weapon::on_show	entry ESP+4	the flag was_visible	observed
+0x00243fa0	survarium::weapon::on_hide	ECX	the weapon	observed
+0x00243fa0	survarium::weapon::on_hide	entry ESP+4	the flag was_visible	observed
+0x002feec0	survarium::weapon_controller_core::activate	ECX	the clips	observed
+0x002feec0	survarium::weapon_controller_core::activate	entry ESP+4	the time	observed
+0x002fef00	survarium::portable_interactive_object_core::subscribe_on_client_animation_events	ECX	the clips	observed
+0x002fef00	survarium::portable_interactive_object_core::subscribe_on_client_animation_events	entry ESP+4	the hands their solver is given	observed
+0x002ff930	survarium::weapon_controller_core::serialize	ECX	the clips	observed
+0x002ff930	survarium::weapon_controller_core::serialize	entry ESP+4	the writer	observed
+0x002ff930	survarium::weapon_controller_core::serialize	entry ESP+8	the context	observed
+0x002ff970	survarium::weapon_controller_core::deserialize	ECX	the clips	observed
+0x002ff970	survarium::weapon_controller_core::deserialize	entry ESP+4	the reader	observed
+0x002ff970	survarium::weapon_controller_core::deserialize	entry ESP+8	the second reader	observed
+0x002ff970	survarium::weapon_controller_core::deserialize	entry ESP+12	the context	observed
+0x002957a0	survarium::portable_interactive_object::activate	ECX	the clips	observed
+0x002957a0	survarium::portable_interactive_object::activate	entry ESP+4	the time	observed
+0x00295800	survarium::portable_interactive_object::subscribe_on_client_animation_events	ECX	the clips	observed
+0x00295800	survarium::portable_interactive_object::subscribe_on_client_animation_events	entry ESP+4	the hands their solver is given	observed
+0x00295b30	survarium::portable_interactive_object::serialize	ECX	the clips	observed
+0x00295b30	survarium::portable_interactive_object::serialize	entry ESP+4	the writer	observed
+0x00295b30	survarium::portable_interactive_object::serialize	entry ESP+8	the context	observed
+0x00295b80	survarium::portable_interactive_object::deserialize	ECX	the clips	observed
+0x00295b80	survarium::portable_interactive_object::deserialize	entry ESP+4	the reader	observed
+0x00295b80	survarium::portable_interactive_object::deserialize	entry ESP+8	the second reader	observed
+0x00295b80	survarium::portable_interactive_object::deserialize	entry ESP+12	the context	observed
+0x00298870	survarium::portable_interactive_object_with_finger_correction::serialize	ECX	the clips	observed
+0x00298870	survarium::portable_interactive_object_with_finger_correction::serialize	entry ESP+4	the writer	observed
+0x00298870	survarium::portable_interactive_object_with_finger_correction::serialize	entry ESP+8	the context	observed
+0x002988a0	survarium::portable_interactive_object_with_finger_correction::deserialize	ECX	the clips	observed
+0x002988a0	survarium::portable_interactive_object_with_finger_correction::deserialize	entry ESP+4	the reader	observed
+0x002988a0	survarium::portable_interactive_object_with_finger_correction::deserialize	entry ESP+8	the second reader	observed
+0x002988a0	survarium::portable_interactive_object_with_finger_correction::deserialize	entry ESP+12	the context	observed
+0x002d7800	survarium::base_player::on_fire	entry ESP+4	the pellets	observed
+0x002ffdf0	survarium::inventory_item::serialize	entry ESP+4	the writer	observed
+0x002fff10	survarium::inventory_item::deserialize	entry ESP+4	the reader	observed
+0x002fc000	survarium::weapon_user_animations_selector::on_interval_ended	ECX	the moves of what a player holds	observed
+0x002fc000	survarium::weapon_user_animations_selector::on_interval_ended	entry ESP+4	the callback parameters	observed
+0x003384e0	survarium::player_logic_dead_state::on_animation_end	ECX	the state	observed
+0x003384e0	survarium::player_logic_dead_state::on_animation_end	entry ESP+4	the callback parameters	observed
+0x00296b30	survarium::player_logic_preview_state::initialize	ECX	the state	observed
+0x00296bc0	survarium::player_logic_preview_state::finalize [descriptive]	ECX	the state: its clips stop telling it of their ends	observed
+0x002defa0	survarium::user_animations::sprint_clip_pair	ECX	the pair to make	observed
+0x002d78b0	survarium::base_player::dump_animation_states [descriptive]	EAX	the player	observed
+0x002d78b0	survarium::base_player::dump_animation_states [descriptive]	entry ESP+4	the dumper, whose methods are told of each clip that plays	observed
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	ECX	the subscriber, a player_actions_subscriber at the zone's +12Ch: the anomaly in the zone is told the same (0x319E26)	observed
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	entry ESP+4	the player	observed
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	entry ESP+8	the action	observed
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	entry ESP+12	the amount (f32)	observed
+0x0033bb50	survarium::generic_anomaly_core::on_player_action	ECX	the subscriber	observed
+0x0033bb50	survarium::generic_anomaly_core::on_player_action	entry ESP+4	the player, not read	observed
+0x0033bb50	survarium::generic_anomaly_core::on_player_action	entry ESP+12	the amount	observed
+0x00243980	survarium::weapon::instant_aim_start	ECX	the weapon	observed
+0x0004d370	boost::function2::operator() [descriptive]	EAX	the event: a boost::function	observed
+0x0004d370	boost::function2::operator() [descriptive]	entry ESP+4	its first argument (a body part's name, 0x32A52F; the time a part is in full health again, 0x32B980; a hit, 0x32A0E4)	observed
+0x0004d370	boost::function2::operator() [descriptive]	entry ESP+8	its second argument (a body part's regeneration, 0x32A52E; the part's name, 0x32B979; a hit's damage, 0x32A0E4)	observed
+0x002e55b0	boost::function4::operator() [descriptive]	EAX	the event: a boost::function	observed
+0x002e55b0	boost::function4::operator() [descriptive]	entry ESP+4	its first argument (dispatch_affect 0x2E5900: the part's name)	observed
+0x002e55b0	boost::function4::operator() [descriptive]	entry ESP+8	its second (the affect)	observed
+0x002e55b0	boost::function4::operator() [descriptive]	entry ESP+12	its third (the change: 0 it begins, 1 it ends, 2 it is taken away)	observed
+0x002e55b0	boost::function4::operator() [descriptive]	entry ESP+16	its fourth (the time, ms)	observed
+0x002de6b0	survarium::loose_ptr<survarium::game_effect>::operator= [descriptive]	EDI	the effect, 0 for none	observed
+0x002de6b0	survarium::loose_ptr<survarium::game_effect>::operator= [descriptive]	entry ESP+4	the wrapper of a reference, or the reference alone: a pointer to the effect's weak cell	observed
+0x002e5c90	survarium::game_effect_ptr_wrapper::serialize	EAX	the writer	observed
+0x002e5c90	survarium::game_effect_ptr_wrapper::serialize	ECX	the wrapper: a game_effect_ptr_wrapper	observed
+0x00332760	survarium::damage_model::add_pool_listeners	ESI	the protector: the player_damage_protector in a damage model, at its +3B8h	observed
+0x002e5340	survarium::damage_model::clear_protectors [descriptive]	EAX	the damage model	observed
+0x002e5620	boost::function4::operator() [descriptive]	EAX	the event: a boost::function (who hears of a body's hits, 0x2E5198)	observed
+0x002e5620	boost::function4::operator() [descriptive]	entry ESP+4	its first argument, the hit part's name	observed
+0x002e5620	boost::function4::operator() [descriptive]	entry ESP+8	its second, the damage, a float	observed
+0x002e5620	boost::function4::operator() [descriptive]	entry ESP+12	its third, the hit's time	observed
+0x002e5620	boost::function4::operator() [descriptive]	entry ESP+16	its fourth, the hit's initiator or 0	observed
+0x003fe260	boost::function2::operator() [descriptive]	EAX	the event: a boost::function (whether a body part's protector refuses an affect, 0x32B9C7)	observed
+0x003fe260	boost::function2::operator() [descriptive]	entry ESP+4	its first argument, the part's name	observed
+0x003fe260	boost::function2::operator() [descriptive]	entry ESP+8	its second, the affect's number	observed
+0x00329d50	survarium::loose_ptr<survarium::game_effect>::operator= [descriptive]	EAX	the effect, 0 for none	observed
+0x00329d50	survarium::loose_ptr<survarium::game_effect>::operator= [descriptive]	entry ESP+4	the kind of hit of a body part (its node): its +18h refers to the effect from then on	observed
+0x002dc0f0	std::vector<survarium::recent_hit>::push_back [descriptive]	ECX	the player's recent hits (+2E8h), which slow them	observed
+0x002dc0f0	std::vector<survarium::recent_hit>::push_back [descriptive]	EAX	the entry copied: the hit's time and how much it slows	observed
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	ECX	the subscriber: the zone +12Ch	observed
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	entry ESP+4	the player's game object part	observed
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	entry ESP+8	the action's number, 5 a hit	observed
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	entry ESP+12	the action's amount, a float: the hit's damage	observed
+0x002d9f40	survarium::base_player::generate_hit_event	ECX	the victim player	observed
+0x002d9f40	survarium::base_player::generate_hit_event	entry ESP+4	the hit's time	observed
+0x002d9f40	survarium::base_player::generate_hit_event	entry ESP+8	the attacker's place, 0FFh none	observed
+0x002d9f40	survarium::base_player::generate_hit_event	entry ESP+12	the victim's place	observed
+0x002d9f40	survarium::base_player::generate_hit_event	entry ESP+16	the most health a part lost in the hit, a float	observed
+0x002d9f40	survarium::base_player::generate_hit_event	entry ESP+20	the pain lost, a float	observed
+0x002d9f40	survarium::base_player::generate_hit_event	entry ESP+24	the bullet or 0	observed
+0x002d9f40	survarium::base_player::generate_hit_event	entry ESP+28	whether it is the bullet's first hit that did anything, a byte: the event is counted	observed
+0x001f3c70	survarium::player::generate_hit_event	entry ESP+16	the most health a part lost in the hit, a float	observed
+0x001f3c70	survarium::player::generate_hit_event	entry ESP+28	whether it is the bullet's first hit that did anything, a byte: the event is counted	observed
+0x0033f440	survarium::armor::on_hit [descriptive]	ECX	the piece (its own listener's function object +810h, made at 0x33ED90 over the functor table 0xA1C934)	observed
+0x0033f440	survarium::armor::on_hit [descriptive]	entry ESP+4	the hit part's name (compared with its body_part_params' at 0x33F477)	observed
+0x0033f440	survarium::armor::on_hit [descriptive]	entry ESP+8	the damage (0x33F4B7)	observed
+0x0033f440	survarium::armor::on_hit [descriptive]	entry ESP+0Ch	the hit's time (not read)	observed
+0x0033f440	survarium::armor::on_hit [descriptive]	entry ESP+10h	who did it (not read)	observed
+0x000336f0	vostok::threading::mpmc_free_stack::push [descriptive]	EAX	the stack	observed
+0x000336f0	vostok::threading::mpmc_free_stack::push [descriptive]	ESI	where the freed entry is, and room for a word after it	observed
+0x00323200	vostok::memory::single_size_buffer_allocator<140,vostok::threading::simple_lock>::allocate_impl	ESI	the pool (a bullet manager's +80h)	observed
+0x00321af0	survarium::bullet_manager::free_bullet	EAX	the bullet	observed
+0x00321af0	survarium::bullet_manager::free_bullet	ECX	the bullet manager	observed
+0x00321af0	survarium::bullet_manager::free_bullet	entry ESP+4	not 0: the match's statistics hear of a bullet that did damage	observed
+0x003228e0	survarium::bullet_manager::destroy_bullet	entry ESP+4	the bullet manager	observed
+0x003226f0	survarium::bullet_manager::tick_bullets	ECX	the bullet manager	observed
+0x003226f0	survarium::bullet_manager::tick_bullets	entry ESP+4	the first bullet's number	observed
+0x003226f0	survarium::bullet_manager::tick_bullets	entry ESP+8	the last one's, plus 1	observed
+0x003226f0	survarium::bullet_manager::tick_bullets	entry ESP+12	the time, ms	observed
+0x00321d10	survarium::bullet_manager::tick	entry ESP+4	the step, ms (not read)	observed
+0x00321d10	survarium::bullet_manager::tick	entry ESP+8	the time, ms	observed
+0x00321d10	survarium::bullet_manager::tick	entry ESP+12	whether the bullets move this tick	observed
+0x00322730	survarium::bullet_manager::construct_bullets_memory_allocator	ESI	the bullet manager	observed
+0x00322730	survarium::bullet_manager::construct_bullets_memory_allocator	entry ESP+4	the bullets' memory	observed
+0x003219a0	survarium::bullet_manager::bullet_manager	EAX	the manager	observed
+0x003219a0	survarium::bullet_manager::bullet_manager	entry ESP+4	the game's materials	observed
+0x003219a0	survarium::bullet_manager::bullet_manager	entry ESP+8	the physics world	observed
+0x003219a0	survarium::bullet_manager::bullet_manager	entry ESP+12	the game world's interface, which shows what bullets do; 0 for none	observed
+0x003219a0	survarium::bullet_manager::bullet_manager	entry ESP+16	the bullets' memory	observed
+0x003220c0	survarium::bullet_manager::clear [descriptive]	EAX	the bullet manager	observed
+0x0025b6b0	survarium::game_world::add_tracer	ECX	the engine, a bullet_manager_engine: the world's +0ECh	observed
+0x0025b6b0	survarium::game_world::add_tracer	entry ESP+4	the bullet	observed
+0x0025b790	survarium::game_world::remove_tracer	ECX	the engine, a bullet_manager_engine: the world's +0ECh	observed
+0x0025b790	survarium::game_world::remove_tracer	entry ESP+4	the bullet	observed
+0x00075af0	vostok::empty_function (ret 4) [descriptive]	ECX	an object of any class, not read: the statistics handler, whose +24h it is	observed
+0x00075af0	vostok::empty_function (ret 4) [descriptive]	entry ESP+4	not read: the bullet that is over, of the statistics handler's	observed
+0x002e5950	survarium::base_player::notify_drug_activity [descriptive]	EAX	the damage model +518h: the listeners' list, its first at +4 (0x2E5957)	observed
+0x002e5950	survarium::base_player::notify_drug_activity [descriptive]	EDI	the event: the time, the medkit, a byte 1 at the start of its use and 0 at the end (0x33D4E0..0x33D4F6)	observed
+0x0033d360	survarium::medkit::register_in_game_world	ECX	the medkit	observed
+0x0033d360	survarium::medkit::register_in_game_world	stack+4	the core world: kept at +248h, its counter's next number (+18FB0h) the tick node's order (+278h)	observed
+0x00311890	survarium::artefact_spring_core::tick_impl	ECX	the artefact	observed
+0x00311890	survarium::artefact_spring_core::tick_impl	stack+4	the elapsed ms	observed
+0x00311890	survarium::artefact_spring_core::tick_impl	stack+8	the time	observed
+0x003118c0	survarium::artefact_spring_core::enable_passive_effects	ECX	the artefact	observed
+0x003118d0	survarium::artefact_spring_core::enable_active_effects	ECX	the artefact	observed
+0x003118d0	survarium::artefact_spring_core::enable_active_effects	stack+4	the time	observed
+0x00311960	survarium::artefact_spring_core::disable_passive_effects	ECX	the artefact	observed
+0x00311970	survarium::artefact_spring_core::disable_active_effects	ECX	the artefact	observed
+0x00311990	survarium::artefact_spring_core::active_effect_ended	ECX	the artefact	observed
+0x00312170	survarium::artefact_lifebone_core::tick_impl	ECX	the artefact	observed
+0x00312170	survarium::artefact_lifebone_core::tick_impl	stack+4	the elapsed ms	observed
+0x00312170	survarium::artefact_lifebone_core::tick_impl	stack+8	the time	observed
+0x00312370	survarium::artefact_lifebone_core::disable_passive_effects	ECX	the artefact	observed
+0x00312460	survarium::artefact_lifebone_core::active_effect_ended	ECX	the artefact	observed
+0x003127e0	survarium::artefact_onyx_core::tick_impl	stack+8	the time	observed
+0x00312950	survarium::artefact_onyx_core::disable_passive_effects	ECX	the artefact	observed
+0x00312a30	survarium::artefact_onyx_core::disable_active_effects	ECX	the artefact	observed
+0x00312a50	survarium::artefact_onyx_core::active_effect_ended	ECX	the artefact	observed
+0x002e5c90	survarium::game_effect_ptr_wrapper::serialize	EAX	the writer of a world's effects	observed
+0x002e5c90	survarium::game_effect_ptr_wrapper::serialize	ECX	the game_effect_ptr_wrapper	observed
+0x002de6b0	survarium::game_effect_ptr_wrapper::assign	stack+4	the game_effect_ptr_wrapper, its cell	observed
+0x002de6b0	survarium::game_effect_ptr_wrapper::assign	EDI	the effect it refers to from now on, 0 none	observed
+0x0004d370	boost::function2::operator() [descriptive]	EAX	the listener: a boost::function<void (u8, u16)>	observed
+0x0004d370	boost::function2::operator() [descriptive]	entry ESP+4	the place	observed
+0x0004d370	boost::function2::operator() [descriptive]	entry ESP+8	its points	observed
+0x003348a0	survarium::victory_item_event_manager::clear [descriptive]	entry ESP+4	the manager (shared statistics+2760h)	observed
+0x002ded60	survarium::base_game_statistics_handler::on_kit_changed [descriptive]	ECX	the handler	observed
+0x002ded60	survarium::base_game_statistics_handler::on_kit_changed [descriptive]	entry ESP+4	the time (spawn_player 0x316E38)	observed
+0x002ded60	survarium::base_game_statistics_handler::on_kit_changed [descriptive]	entry ESP+8	the place	observed
+0x002ded60	survarium::base_game_statistics_handler::on_kit_changed [descriptive]	entry ESP+0Ch	the kit before	observed
+0x002ded60	survarium::base_game_statistics_handler::on_kit_changed [descriptive]	entry ESP+10h	the kit after	observed
+0x002678e0	survarium::client_player_respawn_rule::on_kit_changed	ECX	the rule	observed
+0x002678e0	survarium::client_player_respawn_rule::on_kit_changed	entry ESP+4	the place	observed
+0x001f2540	survarium::player::initialize	ECX	the player	observed
+0x001f2540	survarium::player::initialize	entry ESP+4	the time of the spawn	observed
+0x001f2540	survarium::player::initialize	entry ESP+8	the position, three floats	observed
+0x001f2540	survarium::player::initialize	entry ESP+0Ch	the yaw, a float	observed
+0x001f2540	survarium::player::initialize	entry ESP+10h	the pitch, a float (0.0 from the respawn rule)	observed
+0x00075af0	survarium::player_respawn_rule_core::on_kit_changed [descriptive]	ECX	the rule	observed
+0x00075af0	survarium::player_respawn_rule_core::on_kit_changed [descriptive]	entry ESP+4	the place	observed
+0x003143d0	stlp_std::vector<survarium::victory_item_spawner_core *>::operator= [descriptive]	ESI	the vector copied to	observed
+0x003143d0	stlp_std::vector<survarium::victory_item_spawner_core *>::operator= [descriptive]	entry ESP+4	the vector it is copied from	observed
+0x002f3100	stlp_std::vector<void *>::resize [descriptive]	EAX	the vector	observed
+0x002f3100	stlp_std::vector<void *>::resize [descriptive]	EDX	the count it is to have	observed
+0x002f3100	stlp_std::vector<void *>::resize [descriptive]	entry ESP+4	the value of the new ones: a pointer to it	observed
+0x003018e0	survarium::victory_item_core::register_animations [descriptive]	ECX	the battery	observed
+0x003018e0	survarium::victory_item_core::register_animations [descriptive]	entry ESP+4	the registry its clips are told to (0x313FEE)	observed
+0x00314b90	survarium::match_time_vi_spawn_rule_core::deserialize	ECX	the rule	observed
+0x00314b90	survarium::match_time_vi_spawn_rule_core::deserialize	entry ESP+4	the reader	observed
+0x00314b90	survarium::match_time_vi_spawn_rule_core::deserialize	entry ESP+8	a word passed on to each battery's deserialize	observed
+0x00314cd0	survarium::match_time_vi_spawn_rule_core::set_game_world_core	ECX	the rule	observed
+0x00314cd0	survarium::match_time_vi_spawn_rule_core::set_game_world_core	entry ESP+4	the core	observed
 0x0033fa80	survarium::hit_type_parameters::apply_damage	at 0x33FABE: ESI, XMM0, ESP+0Ch	ESI the current (pool, coefficient) pair, XMM0 its positive coefficient before multiplying by post-armour damage at ESP+78h. ESP+0Ch is the source part saved at 0x33FA83 (hit_by_type calls at 0x32A408 with EBP its own part). The recursive hit at 0x33FB71 names the receiving pool.
 0x002e2f50	survarium::weapon_core::compute_bones_matrices	entry ESP+4..+24h	the nine of mt_draw (0x247667..0x2476AB): address of the skeleton pointer of the user's model, the user's bones' matrices, their count, the item's, their count, the user's animation player (+750h), the clip resolver, a functor of the bones, who reads them (1 the picture, 2 what a bullet hits); handed on to the controller's (+278h) vtable+10h (0x2956E0) at 0x2E2FC0
 0x0039f750	vostok::animation::mixing::n_ary_tree::compute_bones_matrices	at 0x39F777	ECX the tree: its states +10h, count +20h; state records B0h bytes: node +A8h (its object +30h), weight +68h, time +6Ch	observed
@@ -9729,5 +10077,453 @@ va	name	location	role	basis
 0x000f7200	vostok::resources::resource_base::path [descriptive]	ECX	out: the room for the string, 114h bytes	observed
 0x001af330	an empty member function (a folded `ret`)	ECX	this, unread (Rattle's enable_passive and disable_passive, vtable 0xA06124 slots +7Ch and +84h; a weapon state, its execute)	observed
 0x001af330	survarium::match_time_vi_spawn_rule_core::on_victory_item_spawned	ECX	the rule, unread: the core does nothing (vtable 0xA15CAC slot +54h)	observed
+0x00301ca0	survarium::victory_item_core::can_be_spotted_by	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00301ca0	survarium::victory_item_core::can_be_spotted_by	entry ESP+4	player: whose hands	observed
+0x00300d40	survarium::victory_item_core::can_be_activated	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00300d40	survarium::victory_item_core::can_be_activated	entry ESP+4	player: whose hands	observed
+0x002e3800	survarium::weapon_core::could_be_used	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e3800	survarium::weapon_core::could_be_used	entry ESP+4	player: whose hands	observed
+0x00300d70	survarium::victory_item_core::can_be_held	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00300d70	survarium::victory_item_core::can_be_held	entry ESP+4	player: whose hands	observed
+0x002e0fb0	survarium::active_object::set_look_pitch	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e0fb0	survarium::active_object::set_look_pitch	entry ESP+4	pitch: how much higher they look, as the input has it	observed
+0x00303600	survarium::active_object::set_look_pitch	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00303600	survarium::active_object::set_look_pitch	entry ESP+4	pitch: how much higher they look, as the input has it	observed
+0x002445e0	survarium::weapon::set_user	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002445e0	survarium::weapon::set_user	entry ESP+4	player: whose hands	observed
+0x002e2990	survarium::weapon_core::set_user	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e2990	survarium::weapon_core::set_user	entry ESP+4	player: whose hands	observed
+0x00300b00	survarium::active_object::set_user	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00300b00	survarium::active_object::set_user	entry ESP+4	player: whose hands	observed
+0x002449e0	survarium::weapon::initialize	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e2a30	survarium::weapon_core::initialize	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00300b20	survarium::active_object::initialize	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00244610	survarium::weapon::activate	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00244610	survarium::weapon::activate	entry ESP+4	switch_flag: 1 in a match	observed
+0x002e2cc0	survarium::weapon_core::activate	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e2cc0	survarium::weapon_core::activate	entry ESP+4	switch_flag: 1 in a match	observed
+0x00246a30	survarium::active_object::activate	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00246a30	survarium::active_object::activate	entry ESP+4	switch_flag: 1 in a match	observed
+0x00300da0	survarium::active_object::activate	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00300da0	survarium::active_object::activate	entry ESP+4	switch_flag: 1 in a match	observed
+0x00244860	survarium::weapon::deactivate	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00244860	survarium::weapon::deactivate	entry ESP+4	switch_flag: 1 in a match	observed
+0x002e2db0	survarium::weapon_core::deactivate	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e2db0	survarium::weapon_core::deactivate	entry ESP+4	switch_flag: 1 in a match	observed
+0x00246ad0	survarium::active_object::deactivate	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00246ad0	survarium::active_object::deactivate	entry ESP+4	switch_flag: 1 in a match	observed
+0x00300f40	survarium::victory_item_core::deactivate	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00300f40	survarium::victory_item_core::deactivate	entry ESP+4	switch_flag: 1 in a match	observed
+0x00244ab0	survarium::weapon::tick	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00244ab0	survarium::weapon::tick	entry ESP+4	time: the tick's, ms	observed
+0x002e09e0	survarium::active_object::tick	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e09e0	survarium::active_object::tick	entry ESP+4	time: the tick's, ms	observed
+0x00075af0	a folded `ret 4`	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00075af0	a folded `ret 4`	entry ESP+4	time: the tick's, ms	observed
+0x002e0ba0	survarium::weapon_core::update_logic	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00301240	survarium::victory_item_core::tick [descriptive]	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e2f00	survarium::active_object::is_ready_to_be_deactivated	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00301270	survarium::active_object::is_ready_to_be_deactivated	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e30a0	survarium::weapon_core::is_sprinting	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00397c20	survarium::victory_item_core_take_state::is_ready_to_be_deactivated [descriptive]	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e30d0	survarium::active_object::is_crouching	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00301450	survarium::active_object::is_crouching	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00246380	survarium::inventory_item::cast_artefact	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00300040	survarium::active_object::cast_weapon	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00300830	survarium::victory_item_core::update_use	ECX	usable: what is used	observed
+0x00300830	survarium::victory_item_core::update_use	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x00300830	survarium::victory_item_core::update_use	entry ESP+8	time: the tick's, ms	observed
+0x00300830	survarium::victory_item_core::update_use	entry ESP+12	found: what a use would take now, 0 for nothing	observed
+0x00304f30	survarium::booby_trap_core::use_execute	ECX	usable: what is used	observed
+0x00304f30	survarium::booby_trap_core::use_execute	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x00304f30	survarium::booby_trap_core::use_execute	entry ESP+8	time: the tick's, ms	observed
+0x00304f30	survarium::booby_trap_core::use_execute	entry ESP+12	found: what a use would take now, 0 for nothing	observed
+0x002f8120	survarium::resupply_zone_core::update_use	ECX	usable: what is used	observed
+0x002f8120	survarium::resupply_zone_core::update_use	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x002f8120	survarium::resupply_zone_core::update_use	entry ESP+8	time: the tick's, ms	observed
+0x002f8120	survarium::resupply_zone_core::update_use	entry ESP+12	found: what a use would take now, 0 for nothing	observed
+0x0031c780	survarium::artefact_container_core::use_execute	ECX	usable: what is used	observed
+0x0031c780	survarium::artefact_container_core::use_execute	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x0031c780	survarium::artefact_container_core::use_execute	entry ESP+8	time: the tick's, ms	observed
+0x0031c780	survarium::artefact_container_core::use_execute	entry ESP+12	found: what a use would take now, 0 for nothing	observed
+0x0031ccf0	survarium::victory_items_container_core::update_use	ECX	usable: what is used	observed
+0x0031ccf0	survarium::victory_items_container_core::update_use	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x0031ccf0	survarium::victory_items_container_core::update_use	entry ESP+8	time: the tick's, ms	observed
+0x0031ccf0	survarium::victory_items_container_core::update_use	entry ESP+12	found: what a use would take now, 0 for nothing	observed
+0x003007e0	survarium::victory_item_core::use_initialize	ECX	usable: what is used	observed
+0x003007e0	survarium::victory_item_core::use_initialize	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x003007e0	survarium::victory_item_core::use_initialize	entry ESP+8	time: the input's, ms	observed
+0x002f8570	survarium::usable_object::use_initialize	ECX	usable: what is used	observed
+0x002f8570	survarium::usable_object::use_initialize	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x002f8570	survarium::usable_object::use_initialize	entry ESP+8	time: the input's, ms	observed
+0x0031cc40	survarium::victory_items_container_core::use_initialize	ECX	usable: what is used	observed
+0x0031cc40	survarium::victory_items_container_core::use_initialize	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x0031cc40	survarium::victory_items_container_core::use_initialize	entry ESP+8	time: the input's, ms	observed
+0x002f85b0	survarium::usable_object::use_finalize	ECX	usable: what is used	observed
+0x002f85b0	survarium::usable_object::use_finalize	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x002dc0b0	survarium::base_player::set_spotted	ECX	spottable: who or what may be spotted	observed
+0x002dc0b0	survarium::base_player::set_spotted	entry ESP+4	spotter: the player who spots	observed
+0x00301c40	survarium::victory_item_core::set_spotted	ECX	spottable: who or what may be spotted	observed
+0x00301c40	survarium::victory_item_core::set_spotted	entry ESP+4	spotter: the player who spots	observed
+0x002dc0c0	survarium::base_player::can_be_spotted_by	ECX	spottable: who or what may be spotted	observed
+0x002dc0c0	survarium::base_player::can_be_spotted_by	entry ESP+4	spotter: the player who spots	observed
+0x00301ca0	survarium::victory_item_core::can_be_spotted_by	ECX	spottable: who or what may be spotted	observed
+0x00301ca0	survarium::victory_item_core::can_be_spotted_by	entry ESP+4	spotter: the player who spots	observed
+0x002d86e0	survarium::base_player::apply_new_input	ECX	player: whose tick it is	observed
+0x002d86e0	survarium::base_player::apply_new_input	entry ESP+4	time: ms	observed
+0x002d86e0	survarium::base_player::apply_new_input	entry ESP+8	input: the two turns and the keys	observed
+0x001f36d0	survarium::player::apply_new_input	ECX	player: whose tick it is	observed
+0x001f36d0	survarium::player::apply_new_input	entry ESP+4	time: ms	observed
+0x001f36d0	survarium::player::apply_new_input	entry ESP+8	input: the two turns and the keys	observed
+0x002daa60	survarium::base_player::tick	ECX	player: whose tick it is	observed
+0x002daa60	survarium::base_player::tick	entry ESP+4	time: ms	observed
+0x00246f10	survarium::player::tick	ECX	player: whose tick it is	observed
+0x00246f10	survarium::player::tick	entry ESP+4	time: ms	observed
+0x002d77c0	survarium::base_player::on_player_death	ECX	player: whose tick it is	observed
+0x002d77c0	survarium::base_player::on_player_death	entry ESP+4	time: ms	observed
+0x001f28e0	survarium::player::on_player_death	ECX	player: whose tick it is	observed
+0x001f28e0	survarium::player::on_player_death	entry ESP+4	time: ms	observed
+0x00075aa0	vostok::physics::bullet_physics_world::move	ECX	world: the physics world	observed
+0x00075aa0	vostok::physics::bullet_physics_world::move	entry ESP+4	body: put at a place (its vtable +18h), its box in the world with it	observed
+0x00075aa0	vostok::physics::bullet_physics_world::move	entry ESP+8	matrix: the place, a float4x4	observed
+0x002dd8a0	survarium::game_effect_player::tick	entry ESP+4	effects: a player's +358h	observed
+0x002dd8a0	survarium::game_effect_player::tick	entry ESP+8	time: ms	observed
+0x002dda40	survarium::game_effect_player::update_effects [descriptive]	EDI	effects: a player's +358h	observed
+0x002d9690	survarium::base_player::select_animations	ESI	player: whose	observed
+0x002d9690	survarium::base_player::select_animations	entry ESP+4	time: ms	observed
+0x002da4b0	survarium::base_player::update_head_matrix	EAX	player: whose head	observed
+0x003917d0	vostok::animation::animation_player::tick	ESI	animation: a player's +750h	observed
+0x003917d0	vostok::animation::animation_player::tick	entry ESP+4	time: ms	observed
+0x00392300	vostok::animation::animation_player::tree_next_event_time	ECX	animation: a player's +750h	observed
+0x00391960	vostok::animation::animation_player::set_object_transform	EAX	animation: a player's +750h	observed
+0x00391960	vostok::animation::animation_player::set_object_transform	EDX	matrix: the place	observed
+0x00391960	vostok::animation::animation_player::set_object_transform	entry ESP+4	object: what the clips move	observed
+0x003919a0	vostok::animation::animation_player::get_object_transform	EAX	animation: a player's +750h	observed
+0x003919a0	vostok::animation::animation_player::get_object_transform	ECX	object: what the clips move	observed
+0x003919a0	vostok::animation::animation_player::get_object_transform	EDI	matrix: where the place goes	observed
+0x002fc6e0	survarium::inventory::update_weight	ESI	inventory: a player's	observed
+0x002fcaa0	survarium::inventory::action	EDI	inventory: a player's	observed
+0x002fcaa0	survarium::inventory::action	entry ESP+4	slot: 0..22	observed
+0x002fcaa0	survarium::inventory::action	entry ESP+8	pressed: 1 down, 0 up	observed
+0x002fcaa0	survarium::inventory::action	entry ESP+12	time: ms	observed
+0x002fe8b0	survarium::inventory::first_grenade_set_slot	entry ESP+4	inventory: a player's	observed
 0x00011140	boost::function_base::clear	ESI	event: a boost function	observed
+0x00303b60	survarium::grenade_core::explode	ECX	the grenade	observed
+0x00303b60	survarium::grenade_core::explode	stack+4	elapsed: the tick's ms from its fuse's end (0x303AF8), the time in ms from a touch's (0x303A4E)	observed
+0x00303b20	survarium::grenade_core::active_tick	ECX	the grenade	observed
+0x00303b20	survarium::grenade_core::active_tick	stack+4	elapsed: the tick's ms	observed
+0x00303b20	survarium::grenade_core::active_tick	stack+8	the time	observed
+0x00303d10	survarium::grenade_core::reset_pin	ECX	the grenade	observed
+0x002484a0	survarium::grenade<survarium::grenade_core>::reset_pin	ECX	the grenade	observed
+0x00248650	survarium::grenade<survarium::grenade_core>::active_tick	ECX	the grenade	observed
+0x00248650	survarium::grenade<survarium::grenade_core>::active_tick	stack+4	elapsed: the tick's ms	observed
+0x00248650	survarium::grenade<survarium::grenade_core>::active_tick	stack+8	the time	observed
+0x00248720	survarium::grenade<survarium::grenade_core>::explode	stack+4	elapsed: the tick's ms	observed
+0x003056d0	survarium::booby_trap_core::explode	stack+4	the time	observed
+0x00248160	survarium::booby_trap::explode	ECX	the trap	observed
+0x00248160	survarium::booby_trap::explode	stack+4	the time	observed
+0x00356cc0	vostok::physics::bt_static_rigid_body::set_transform	ECX	the body	observed
+0x00356cc0	vostok::physics::bt_static_rigid_body::set_transform	stack+4	the transform (&float4x4)	observed
+0x0026db20	survarium::base_game_statistics_handler::on_trap_hit	ECX	the handler	observed
+0x0026db20	survarium::base_game_statistics_handler::on_trap_hit	stack+4	the time	observed
+0x0026db20	survarium::base_game_statistics_handler::on_trap_hit	stack+8	the place of the trap's owner	observed
+0x0026db20	survarium::base_game_statistics_handler::on_trap_hit	stack+12	their kit	observed
+0x0026db20	survarium::base_game_statistics_handler::on_trap_hit	stack+16	the victim's place	observed
+0x00304e80	survarium::booby_trap_core::insert	stack+4	the transform (&float4x4)	observed
+0x003063e0	survarium::booby_trap_set_core::get_visible_place_transform	EDI	the transform to write	observed
+0x003063e0	survarium::booby_trap_set_core::get_visible_place_transform	stack+4	the set	observed
+0x003063e0	survarium::booby_trap_set_core::get_visible_place_transform	stack+8	the ground's material id to write (u16)	observed
+0x003084f0	vostok::buffer_vector<vostok::physics::loose_ptr<vostok::physics::base_physics_object>>::insert	entry ESP+4	the vector (begin, end, end of its room)	observed
+0x003084f0	vostok::buffer_vector<vostok::physics::loose_ptr<vostok::physics::base_physics_object>>::insert	entry ESP+8	its end, where the value goes	observed
+0x003084f0	vostok::buffer_vector<vostok::physics::loose_ptr<vostok::physics::base_physics_object>>::insert	entry ESP+12	&the value, a loose_ptr	observed
+0x002f9b90	vostok::buffer_vector<survarium::collision_geometry_subscriber *>::insert	ECX	the vector (begin, end, end of its room)	observed
+0x002f9b90	vostok::buffer_vector<survarium::collision_geometry_subscriber *>::insert	entry ESP+4	its end, where the value goes	observed
+0x002f9b90	vostok::buffer_vector<survarium::collision_geometry_subscriber *>::insert	entry ESP+8	&the value	observed
+0x002f9b90	vostok::buffer_vector<survarium::collision_geometry_subscriber *>::insert	entry ESP+12	unused	observed
+0x002f9b90	vostok::buffer_vector<survarium::collision_geometry_subscriber *>::insert	entry ESP+16	count: how many of it	observed
+0x002f9b90	vostok::buffer_vector<survarium::collision_geometry_subscriber *>::insert	entry ESP+20	at_end: whether that is its end, so that nothing has to move	observed
+0x0022f590	vostok::buffer_vector<survarium::player_actions_subscriber *>::insert	EAX	count: how many	observed
+0x0022f590	vostok::buffer_vector<survarium::player_actions_subscriber *>::insert	entry ESP+4	the vector (begin, end, end of its room)	observed
+0x0022f590	vostok::buffer_vector<survarium::player_actions_subscriber *>::insert	entry ESP+8	its end, where the value goes	observed
+0x0022f590	vostok::buffer_vector<survarium::player_actions_subscriber *>::insert	entry ESP+12	&the value	observed
+0x0022f590	vostok::buffer_vector<survarium::player_actions_subscriber *>::insert	entry ESP+16	at_end: whether that is its end, so that nothing has to move	observed
+0x0025eb60	survarium::artefact<survarium::artefact_spring_core>::set_game_world_core	ECX	the artefact	observed
+0x0025eb60	survarium::artefact<survarium::artefact_spring_core>::set_game_world_core	entry ESP+4	the game_world_core	observed
+0x0025f0b0	survarium::artefact<survarium::artefact_lifebone_core>::set_game_world_core	ECX	the artefact	observed
+0x0025f0b0	survarium::artefact<survarium::artefact_lifebone_core>::set_game_world_core	entry ESP+4	the game_world_core	observed
+0x0025f5f0	survarium::artefact<survarium::artefact_onyx_core>::set_game_world_core	ECX	the artefact	observed
+0x0025f5f0	survarium::artefact<survarium::artefact_onyx_core>::set_game_world_core	entry ESP+4	the game_world_core	observed
+0x003119e0	survarium::artefact_spring_core::deserialize	stack+8	the effects' reader or 0, a context for artefact_base's	observed
+0x003119e0	survarium::artefact_spring_core::deserialize	stack+12	the third argument, passed on	observed
+0x003124b0	survarium::artefact_lifebone_core::deserialize	stack+8	the effects' reader or 0, a context for artefact_base's	observed
+0x003124b0	survarium::artefact_lifebone_core::deserialize	stack+12	the third argument, passed on	observed
+0x00312af0	survarium::artefact_onyx_core::deserialize	stack+8	the effects' reader or 0, a context for artefact_base's	observed
+0x00312af0	survarium::artefact_onyx_core::deserialize	stack+12	the third argument, passed on	observed
+0x0031a520	survarium::damage_zone_core::effect_time_calculator::calculate	ECX	the calculator (+8 the zone, +0Ch the player)	observed
+0x0031a520	survarium::damage_zone_core::effect_time_calculator::calculate	entry ESP+4	where the answer goes	observed
+0x0031a520	survarium::damage_zone_core::effect_time_calculator::calculate	entry ESP+8	the effect's parts (+10h how many, +14h the first, 8 bytes each: from, length)	observed
+0x0031ac60	survarium::effect_zone_core::tick	ECX	the zone	observed
+0x0031ac60	survarium::effect_zone_core::tick	entry ESP+4	elapsed, ms	observed
+0x0031ac60	survarium::effect_zone_core::tick	entry ESP+8	the time, ms	observed
+0x0031ac60	survarium::effect_zone_core::tick	entry ESP+12	whether the step ends at a whole tick	observed
+0x003119a0	survarium::artefact_spring_core::serialize	stack+8	the effects' writer or 0, a context for what the artefact plays	observed
+0x00312470	survarium::artefact_lifebone_core::serialize	stack+8	the effects' writer or 0, a context for what the artefact plays	observed
+0x00312a80	survarium::artefact_onyx_core::serialize	stack+8	the effects' writer or 0, a context for what the artefact plays	observed
+0x00313670	survarium::artefact_base::serialize	stack+8	the effects' writer or 0, a context for what the artefact plays	observed
+0x00313760	survarium::artefact_base::deserialize	stack+8	the effects' reader or 0, a context for what the artefact plays	observed
+0x0031c360	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::artefact_base>>::push_back	ESI	the vector (begin, end, end of its room): a game_world_core's +18940h	observed
+0x0031c360	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::artefact_base>>::push_back	entry ESP+4	&the resource_ptr, which is counted once more	observed
+0x002f81a0	survarium::resupply_zone_core::finish_use	ECX	the crate, a resupply zone; unused	observed
+0x002954d0	survarium::resupply_zone::finish_use	ECX	the crate, a resupply zone	observed
+0x002954d0	survarium::resupply_zone::finish_use	entry ESP+4	player holder interface (base_player+108h)	observed
+0x00357480	vostok::physics::bt_dynamic_rigid_body::apply_central_impulse	ECX	the body	observed
+0x00357480	vostok::physics::bt_dynamic_rigid_body::apply_central_impulse	entry ESP+4	the impulse, three floats of the game's space	observed
+0x00357570	vostok::physics::bt_dynamic_rigid_body::apply_torque_impulse	ECX	the body	observed
+0x00357570	vostok::physics::bt_dynamic_rigid_body::apply_torque_impulse	entry ESP+4	the turning impulse, three floats of the game's space	observed
+0x003013e0	survarium::victory_item_core::bone_transform [descriptive]	ECX	the battery	observed
+0x003013e0	survarium::victory_item_core::bone_transform [descriptive]	entry ESP+4	the out matrix, 16 floats	observed
+0x003013e0	survarium::victory_item_core::bone_transform [descriptive]	entry ESP+8	the bone's name	observed
+0x00295f60	survarium::victory_items_container::put_item	ECX	the container	observed
+0x00295f60	survarium::victory_items_container::put_item	entry ESP+4	the item: a battery	observed
+0x00246630	survarium::victory_item::drop	ECX	the battery	observed
+0x00300e50	survarium::victory_item_core::drop	ECX	the battery	observed
+0x00246ae0	survarium::victory_item::picked_up_by_player	ECX	the battery	observed
+0x00300ce0	survarium::victory_item_core::picked_up_by_player	ECX	the battery	observed
+0x00246b80	survarium::victory_item::taken_from_container	ECX	the battery	observed
+0x00300d30	survarium::victory_item_core::taken_from_container	ECX	the battery	observed
+0x0026daa0	survarium::base_game_statistics_handler::on_victory_item_event	ECX	the handler	observed
+0x0026daa0	survarium::base_game_statistics_handler::on_victory_item_event	entry ESP+4	the place of who does it	observed
+0x0026daa0	survarium::base_game_statistics_handler::on_victory_item_event	entry ESP+8	their kit	observed
+0x0026daa0	survarium::base_game_statistics_handler::on_victory_item_event	entry ESP+0Ch	the event: 0 put into a container, 1 taken out, 2 picked up, 3 let fall, 4 seen	observed
+0x0026daa0	survarium::base_game_statistics_handler::on_victory_item_event	entry ESP+10h	the battery	observed
 0x001af330	an empty member function (a folded `ret`)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033f0c0	survarium::armor::on_holder_assigned	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002453e0	survarium::weapon::on_player_death	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002ffc40	survarium::inventory_item::degrade_per_death	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00309e10	survarium::grenade_set_core::on_holder_death	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002e3390	survarium::weapon_core::on_player_death	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0015a4b0	an empty member function of two arguments (a folded `ret 8`)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0015a4b0	an empty member function of two arguments (a folded `ret 8`)	entry ESP+4	pressed: whether the key went down (a byte)	observed
+0x0015a4b0	an empty member function of two arguments (a folded `ret 8`)	entry ESP+8	the time of it, ms	observed
+0x00247a90	survarium::booby_trap_set::action	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00247a90	survarium::booby_trap_set::action	entry ESP+4	pressed: whether the key went down (a byte)	observed
+0x00247a90	survarium::booby_trap_set::action	entry ESP+8	the time of it, ms	observed
+0x00313300	survarium::artefact_base::action	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00313300	survarium::artefact_base::action	entry ESP+4	pressed: whether the key went down (a byte)	observed
+0x00313300	survarium::artefact_base::action	entry ESP+8	the time of it, ms	observed
+0x00309dc0	survarium::grenade_set_core::want_throw	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00309dc0	survarium::grenade_set_core::want_throw	entry ESP+4	pressed: whether the key went down (a byte)	observed
+0x00309dc0	survarium::grenade_set_core::want_throw	entry ESP+8	the time of it, ms	observed
+0x00306720	survarium::booby_trap_set_core::action	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00306720	survarium::booby_trap_set_core::action	entry ESP+4	pressed: whether the key went down (a byte)	observed
+0x00306720	survarium::booby_trap_set_core::action	entry ESP+8	the time of it, ms	observed
+0x0033d700	survarium::medkit::action	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033d700	survarium::medkit::action	entry ESP+4	pressed: whether the key went down (a byte)	observed
+0x0033d700	survarium::medkit::action	entry ESP+8	the time of it, ms	observed
+0x0033e3a0	survarium::oxygen_tank::action	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033e3a0	survarium::oxygen_tank::action	entry ESP+4	pressed: whether the key went down (a byte)	observed
+0x0033e3a0	survarium::oxygen_tank::action	entry ESP+8	the time of it, ms	observed
+0x00313470	survarium::artefact_base::on_taken	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00313490	survarium::artefact_base::on_removed	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033f370	survarium::armor::add_modifiers_slot	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033f960	survarium::booster::add_modifiers_slot	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00306820	survarium::booby_trap_set_core::inventory_item_clear	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00309e70	survarium::grenade_set_core::inventory_item_clear	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002ffce0	survarium::inventory_item::restock	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002ffce0	survarium::inventory_item::restock	entry ESP+4	its slot of a kit: +2 how many of it are wanted	observed
+0x002ffce0	survarium::inventory_item::restock	entry ESP+8	what is owned of it: +8 the stock	observed
+0x0033e5a0	survarium::oxygen_tank::resupply_from_profile_slot	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033e5a0	survarium::oxygen_tank::resupply_from_profile_slot	entry ESP+4	its slot of a kit: +2 how many of it are wanted	observed
+0x0033e5a0	survarium::oxygen_tank::resupply_from_profile_slot	entry ESP+8	what is owned of it: +8 the stock	observed
+0x002ffd50	survarium::inventory_item::resupply_state	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002ffd50	survarium::inventory_item::resupply_state	entry ESP+4	its slot of a kit: +2 how many of it are wanted	observed
+0x002ffd50	survarium::inventory_item::resupply_state	entry ESP+8	what is owned of it: +8 the stock	observed
+0x002ffd50	survarium::inventory_item::resupply_state	entry ESP+12	needs: a byte to write, whether there is less of it than is wanted	observed
+0x002ffd50	survarium::inventory_item::resupply_state	entry ESP+16	has: a byte to write, whether any more of it is owned	observed
+0x0033e5b0	survarium::oxygen_tank::resupply_state	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033e5b0	survarium::oxygen_tank::resupply_state	entry ESP+4	its slot of a kit: +2 how many of it are wanted	observed
+0x0033e5b0	survarium::oxygen_tank::resupply_state	entry ESP+8	what is owned of it: +8 the stock	observed
+0x0033e5b0	survarium::oxygen_tank::resupply_state	entry ESP+12	needs: a byte to write, whether there is less of it than is wanted	observed
+0x0033e5b0	survarium::oxygen_tank::resupply_state	entry ESP+16	has: a byte to write, whether any more of it is owned	observed
+0x00300040	a folded `xor eax,eax / ret`	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00246380	an identity cast (a folded `mov eax,ecx / ret`)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00246370	survarium::weapon::serialize, by its item's table (sub ecx,10h / jmp 0x244A00)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00246370	survarium::weapon::serialize, by its item's table (sub ecx,10h / jmp 0x244A00)	entry ESP+4	the writer	observed
+0x00246370	survarium::weapon::serialize, by its item's table (sub ecx,10h / jmp 0x244A00)	entry ESP+8	the effects' writer, or 0	observed
+0x002ffdf0	survarium::inventory_item::serialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002ffdf0	survarium::inventory_item::serialize	entry ESP+8	the effects' writer, or 0	observed
+0x003119a0	survarium::artefact_spring_core::serialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x003119a0	survarium::artefact_spring_core::serialize	entry ESP+4	the writer	observed
+0x003119a0	survarium::artefact_spring_core::serialize	entry ESP+8	the effects' writer, or 0	observed
+0x00312470	survarium::artefact_lifebone_core::serialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00312470	survarium::artefact_lifebone_core::serialize	entry ESP+4	the writer	observed
+0x00312470	survarium::artefact_lifebone_core::serialize	entry ESP+8	the effects' writer, or 0	observed
+0x00312a80	survarium::artefact_onyx_core::serialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00312a80	survarium::artefact_onyx_core::serialize	entry ESP+4	the writer	observed
+0x00312a80	survarium::artefact_onyx_core::serialize	entry ESP+8	the effects' writer, or 0	observed
+0x00313670	survarium::artefact_base::serialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00313670	survarium::artefact_base::serialize	entry ESP+4	the writer	observed
+0x00313670	survarium::artefact_base::serialize	entry ESP+8	the effects' writer, or 0	observed
+0x002e4cd0	survarium::weapon_core::serialize, by its item's table (sub ecx,10h / jmp 0x2E3130)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002e4cd0	survarium::weapon_core::serialize, by its item's table (sub ecx,10h / jmp 0x2E3130)	entry ESP+4	the writer	observed
+0x002e4cd0	survarium::weapon_core::serialize, by its item's table (sub ecx,10h / jmp 0x2E3130)	entry ESP+8	the effects' writer, or 0	observed
+0x0033dbd0	survarium::medkit::serialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033dbd0	survarium::medkit::serialize	entry ESP+4	the writer	observed
+0x0033dbd0	survarium::medkit::serialize	entry ESP+8	the effects' writer, or 0	observed
+0x0033e790	survarium::oxygen_tank::serialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033e790	survarium::oxygen_tank::serialize	entry ESP+4	the writer	observed
+0x0033e790	survarium::oxygen_tank::serialize	entry ESP+8	the effects' writer, or 0	observed
+0x00246350	survarium::weapon::deserialize, by its item's table (sub ecx,10h / jmp 0x244A40)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00246350	survarium::weapon::deserialize, by its item's table (sub ecx,10h / jmp 0x244A40)	entry ESP+4	the reader	observed
+0x00246350	survarium::weapon::deserialize, by its item's table (sub ecx,10h / jmp 0x244A40)	entry ESP+8	the effects' reader, or 0	observed
+0x00246350	survarium::weapon::deserialize, by its item's table (sub ecx,10h / jmp 0x244A40)	entry ESP+12	the context, a word handed on	observed
+0x002fff10	survarium::inventory_item::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002fff10	survarium::inventory_item::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x002fff10	survarium::inventory_item::deserialize	entry ESP+12	the context, a word handed on	observed
+0x003119e0	survarium::artefact_spring_core::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x003119e0	survarium::artefact_spring_core::deserialize	entry ESP+4	the reader	observed
+0x003119e0	survarium::artefact_spring_core::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x003119e0	survarium::artefact_spring_core::deserialize	entry ESP+12	the context, a word handed on	observed
+0x003124b0	survarium::artefact_lifebone_core::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x003124b0	survarium::artefact_lifebone_core::deserialize	entry ESP+4	the reader	observed
+0x003124b0	survarium::artefact_lifebone_core::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x003124b0	survarium::artefact_lifebone_core::deserialize	entry ESP+12	the context, a word handed on	observed
+0x00312af0	survarium::artefact_onyx_core::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00312af0	survarium::artefact_onyx_core::deserialize	entry ESP+4	the reader	observed
+0x00312af0	survarium::artefact_onyx_core::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x00312af0	survarium::artefact_onyx_core::deserialize	entry ESP+12	the context, a word handed on	observed
+0x00313760	survarium::artefact_base::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00313760	survarium::artefact_base::deserialize	entry ESP+4	the reader	observed
+0x00313760	survarium::artefact_base::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x00313760	survarium::artefact_base::deserialize	entry ESP+12	the context, a word handed on	observed
+0x002e4cb0	survarium::weapon_core::deserialize, by its item's table (sub ecx,10h / jmp 0x2E3490)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002e4cb0	survarium::weapon_core::deserialize, by its item's table (sub ecx,10h / jmp 0x2E3490)	entry ESP+4	the reader	observed
+0x002e4cb0	survarium::weapon_core::deserialize, by its item's table (sub ecx,10h / jmp 0x2E3490)	entry ESP+8	the effects' reader, or 0	observed
+0x002e4cb0	survarium::weapon_core::deserialize, by its item's table (sub ecx,10h / jmp 0x2E3490)	entry ESP+12	the context, a word handed on	observed
+0x0033dca0	survarium::medkit::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033dca0	survarium::medkit::deserialize	entry ESP+4	the reader	observed
+0x0033dca0	survarium::medkit::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x0033dca0	survarium::medkit::deserialize	entry ESP+12	the context, a word handed on	observed
+0x0033f380	survarium::armor::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033f380	survarium::armor::deserialize	entry ESP+4	the reader	observed
+0x0033f380	survarium::armor::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x0033f380	survarium::armor::deserialize	entry ESP+12	the context, a word handed on	observed
+0x0033f970	survarium::booster::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033f970	survarium::booster::deserialize	entry ESP+4	the reader	observed
+0x0033f970	survarium::booster::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x0033f970	survarium::booster::deserialize	entry ESP+12	the context, a word handed on	observed
+0x002e30f0	survarium::weapon_core::bind_to_game_core	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002e30f0	survarium::weapon_core::bind_to_game_core	entry ESP+4	the world	observed
+0x002479d0	survarium::booby_trap_set::register_in_game_world	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002479d0	survarium::booby_trap_set::register_in_game_world	entry ESP+4	the world	observed
+0x00309ec0	survarium::grenade_set_core::register_in_game_world	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00309ec0	survarium::grenade_set_core::register_in_game_world	entry ESP+4	the world	observed
+0x002fffd0	survarium::inventory_item::register_in_game_world	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002fffd0	survarium::inventory_item::register_in_game_world	entry ESP+4	the world	observed
+0x003067a0	survarium::booby_trap_set_core::register_in_game_world	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x003067a0	survarium::booby_trap_set_core::register_in_game_world	entry ESP+4	the world	observed
+0x0033d360	survarium::medkit::register_in_game_world	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033d360	survarium::medkit::register_in_game_world	entry ESP+4	the world	observed
+0x0033e3d0	survarium::oxygen_tank::register_in_game_world	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033e3d0	survarium::oxygen_tank::register_in_game_world	entry ESP+4	the world	observed
+0x002fc5d0	survarium::inventory::set_holder	ECX	the inventory	observed
+0x002fc5d0	survarium::inventory::set_holder	EAX	the player whose it is, or 0	observed
+0x002fc7d0	survarium::inventory::register_in_game_world	EAX	the inventory	observed
+0x002fc7d0	survarium::inventory::register_in_game_world	entry ESP+4	the core world	observed
+0x002fe300	survarium::inventory::reset_items	EAX	the inventory	observed
+0x002fe360	survarium::inventory::serialize	entry ESP+4	the effects' writer, or 0, handed on to each item	observed
+0x002fe550	survarium::inventory::deserialize	entry ESP+4	the effects' reader, or 0, handed on to each item	observed
+0x002fe550	survarium::inventory::deserialize	entry ESP+8	the context, a word handed on to each item	observed
+0x002ffcc0	survarium::inventory_item::get_item_props	ECX	the item	observed
+0x002ffcc0	survarium::inventory_item::get_item_props	entry ESP+4	room for what it is: a u16 dictionary id, at +4 a u16 count	observed
+0x0033e590	survarium::oxygen_tank::refill	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033e7f0	survarium::oxygen_tank::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033e7f0	survarium::oxygen_tank::deserialize	entry ESP+4	the reader	observed
+0x0033e7f0	survarium::oxygen_tank::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x0033e7f0	survarium::oxygen_tank::deserialize	entry ESP+12	the context, a word handed on	observed
+0x00297310	survarium::first_person_game_effects_presenter::clear	ECX	the presenter	observed
+0x00297610	survarium::third_person_game_effects_presenter::clear	ECX	the presenter	observed
+0x001f2990	survarium::player::set_respawn_disabled	ECX	the player	observed
+0x001f2990	survarium::player::set_respawn_disabled	entry ESP+4	disabled: whether they are kept from coming back (a byte)	observed
+0x002d9810	survarium::base_player::set_respawn_disabled	ECX	the player	observed
+0x002d9810	survarium::base_player::set_respawn_disabled	entry ESP+4	disabled: whether they are kept from coming back (a byte)	observed
+0x00070ee0	vostok::physics::bt_animated_rigid_body::set_transform	ECX	the body	observed
+0x00070ee0	vostok::physics::bt_animated_rigid_body::set_transform	entry ESP+4	its new matrix, the game's frame	observed
+0x002dbed0	survarium::base_player::reset_kit	ECX	the player	observed
+0x002da480	survarium::base_player::on_affect	ECX	the player	observed
+0x002da480	survarium::base_player::on_affect	entry ESP+4	affect_type_enum	observed
+0x002da480	survarium::base_player::on_affect	entry ESP+8	affect_event_type_enum: 0 it begins, 1 it ends, 2 it is cured	observed
+0x002da480	survarium::base_player::on_affect	entry ESP+0Ch	the time, ms; not read	observed
+0x002d7610	survarium::base_player::on_broken_limb_affect	ECX	the player	observed
+0x002d7610	survarium::base_player::on_broken_limb_affect	entry ESP+0Ch	handed to the statistics' slot +1Ch, which does nothing	observed
+0x002dbca0	survarium::base_player::on_pain_regenerated	ECX	the player	observed
+0x0033ffb0	survarium::player_game_core_game_effects_presenter::clear	ECX	the presenter	observed
+0x00297460	survarium::first_person_game_effects_presenter::serialize	ECX	the presenter	observed
+0x00297460	survarium::first_person_game_effects_presenter::serialize	entry ESP+4	the world's writer	observed
+0x00297460	survarium::first_person_game_effects_presenter::serialize	entry ESP+8	the writer of what this game keeps for its own, 0 none: a view saves nothing then	observed
+0x002976b0	survarium::third_person_game_effects_presenter::serialize	ECX	the presenter	observed
+0x002976b0	survarium::third_person_game_effects_presenter::serialize	entry ESP+4	the world's writer	observed
+0x002976b0	survarium::third_person_game_effects_presenter::serialize	entry ESP+8	the writer of what this game keeps for its own, 0 none: a view saves nothing then	observed
+0x0033ffc0	survarium::player_game_core_game_effects_presenter::serialize	ECX	the presenter	observed
+0x0033ffc0	survarium::player_game_core_game_effects_presenter::serialize	entry ESP+4	the world's writer	observed
+0x0033ffc0	survarium::player_game_core_game_effects_presenter::serialize	entry ESP+8	the writer of what this game keeps for its own, 0 none: a view saves nothing then	observed
+0x002974c0	survarium::first_person_game_effects_presenter::deserialize	ECX	the presenter	observed
+0x002974c0	survarium::first_person_game_effects_presenter::deserialize	entry ESP+4	the world's reader	observed
+0x002974c0	survarium::first_person_game_effects_presenter::deserialize	entry ESP+8	the reader of what this game kept for its own, 0 none: a view is cleared then	observed
+0x002974c0	survarium::first_person_game_effects_presenter::deserialize	entry ESP+0Ch	the effects it presents (a game_effect_player)	observed
+0x002976f0	survarium::third_person_game_effects_presenter::deserialize	ECX	the presenter	observed
+0x002976f0	survarium::third_person_game_effects_presenter::deserialize	entry ESP+4	the world's reader	observed
+0x002976f0	survarium::third_person_game_effects_presenter::deserialize	entry ESP+8	the reader of what this game kept for its own, 0 none: a view is cleared then	observed
+0x002976f0	survarium::third_person_game_effects_presenter::deserialize	entry ESP+0Ch	the effects it presents (a game_effect_player)	observed
+0x0033ffd0	survarium::player_game_core_game_effects_presenter::deserialize	ECX	the presenter	observed
+0x0033ffd0	survarium::player_game_core_game_effects_presenter::deserialize	entry ESP+4	the world's reader	observed
+0x0033ffd0	survarium::player_game_core_game_effects_presenter::deserialize	entry ESP+8	the reader of what this game kept for its own, 0 none: a view is cleared then	observed
+0x0033ffd0	survarium::player_game_core_game_effects_presenter::deserialize	entry ESP+0Ch	the effects it presents (a game_effect_player)	observed
+0x0039ed10	vostok::animation::mixing::n_ary_tree::~n_ary_tree	entry ESP+4	the tree	observed
+0x002dddf0	survarium::game_effect_player::deserialize	entry ESP+4	the effects (a game_effect_player)	observed
+0x002dddf0	survarium::game_effect_player::deserialize	entry ESP+8	the world's reader	observed
+0x002dddf0	survarium::game_effect_player::deserialize	entry ESP+0Ch	the reader of what this game kept for its own, 0 none	observed
+0x001f3960	survarium::player::serialize	ECX	the player	observed
+0x001f3960	survarium::player::serialize	entry ESP+4	writer: the world	observed
+0x001f3960	survarium::player::serialize	entry ESP+8	own writer: what this game keeps for itself	observed
+0x001f3960	survarium::player::serialize	entry ESP+12	clips: 7000h bytes for a copy of the tree of its clips	observed
+0x001f3960	survarium::player::serialize	entry ESP+16	kept: where that copy is kept (a tree slot)	observed
+0x002daf60	survarium::base_player::serialize	ECX	the player	observed
+0x002daf60	survarium::base_player::serialize	entry ESP+4	writer: the world	observed
+0x002daf60	survarium::base_player::serialize	entry ESP+8	own writer: what this game keeps for itself	observed
+0x002daf60	survarium::base_player::serialize	entry ESP+12	clips: 7000h bytes for a copy of the tree of its clips	observed
+0x002daf60	survarium::base_player::serialize	entry ESP+16	kept: where that copy is kept (a tree slot)	observed
+0x001f39a0	survarium::player::deserialize	ECX	the player	observed
+0x001f39a0	survarium::player::deserialize	entry ESP+4	reader: the world	observed
+0x001f39a0	survarium::player::deserialize	entry ESP+8	own reader: what this game kept for itself, or 0	observed
+0x001f39a0	survarium::player::deserialize	entry ESP+12	clips: the tree slot of its clips	observed
+0x001f39a0	survarium::player::deserialize	entry ESP+16	time: when it is, ms	observed
+0x001f39a0	survarium::player::deserialize	entry ESP+20	resolves: 1 a world of another game	observed
+0x001f39a0	survarium::player::deserialize	entry ESP+24	context: a word handed on to the inventory and the damage model	observed
+0x001f39a0	survarium::player::deserialize	entry ESP+28	another: 1 when the kit is another than the place had	observed
+0x002db490	survarium::base_player::deserialize	ECX	the player	observed
+0x002db490	survarium::base_player::deserialize	entry ESP+4	reader: the world	observed
+0x002db490	survarium::base_player::deserialize	entry ESP+8	own reader: what this game kept for itself, or 0	observed
+0x002db490	survarium::base_player::deserialize	entry ESP+12	clips: the tree slot of its clips	observed
+0x002db490	survarium::base_player::deserialize	entry ESP+16	time: when it is, ms	observed
+0x002db490	survarium::base_player::deserialize	entry ESP+20	resolves: 1 a world of another game	observed
+0x002db490	survarium::base_player::deserialize	entry ESP+24	context: a word handed on to the inventory and the damage model	observed
+0x002db490	survarium::base_player::deserialize	entry ESP+28	another: 1 when the kit is another than the place had	observed
+0x00328ed0	survarium::game_effect_emitter::serialize	ECX	the emitter	observed
+0x00328ed0	survarium::game_effect_emitter::serialize	entry ESP+4	writer	observed
+0x00328ed0	survarium::game_effect_emitter::serialize	entry ESP+8	own writer, or 0	observed
+0x00328ee0	survarium::game_effect_emitter::deserialize	ECX	the emitter	observed
+0x00328ee0	survarium::game_effect_emitter::deserialize	entry ESP+4	reader	observed
+0x00328ee0	survarium::game_effect_emitter::deserialize	entry ESP+8	own reader, or 0	observed
+0x00318360	survarium::timelimit_rule_core::rule_completed	ECX	the rule	observed
+0x00318360	survarium::timelimit_rule_core::rule_completed	entry ESP+4	time, ms	observed
+0x00316be0	survarium::player_respawn_rule_base::on_player_left_match	entry ESP+8	the time it leaves at, ms, not read	observed
+0x002d09c0	survarium::game_world_core::new_game_state_history_item	EAX	the world core	observed
+0x002d1d00	survarium::game_world_core::tick_physics	ECX	the world core	observed
+0x002d1d00	survarium::game_world_core::tick_physics	entry ESP+4	elapsed, ms	observed
+0x002d1d00	survarium::game_world_core::tick_physics	entry ESP+8	the step's end, ms	observed
+0x002d1d00	survarium::game_world_core::tick_physics	entry ESP+12	1 when a whole step ends there, not read	observed
+0x002d1ce0	survarium::game_world_core::tick_game_effect_player	ECX	the world core	observed
+0x002d1ce0	survarium::game_world_core::tick_game_effect_player	entry ESP+4	elapsed, ms, not read	observed
+0x002d1ce0	survarium::game_world_core::tick_game_effect_player	entry ESP+8	the step's end, ms	observed
+0x002d1ce0	survarium::game_world_core::tick_game_effect_player	entry ESP+12	1 when a whole step ends there, not read	observed

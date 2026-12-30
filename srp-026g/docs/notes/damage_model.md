@@ -4,7 +4,9 @@ Read in the executable (virtual addresses, image base 0x10000; names in `tools/r
 `human_hit_params`. PROVEN where an address is given, unless said otherwise. Counted on saved worlds of recorded
 matches read with the repository's own parser: 59 matches against bots and 37 between players. The worlds are the
 live game's (some client patches change a term: said where it matters). See also `damage_calculator.md`,
-`armour-params.md`, `stagger_and_legs.md`, `fall_damage.md`, `weapon_fire.md`.
+`armour-params.md`, `stagger_and_legs.md`, `fall_damage.md`, `weapon_fire.md`. The addresses are the original's: the
+body between hits (patch 490) and the hits themselves (patch 491) are Rust, `crates/game-core/src/{body,hit}.rs` over
+`vostok::body`, with the same results (`check_body_026g.py`, `check_player_hit_026g.py`).
 
 ## The 20 parts: 8 pools and 12 hit boxes
 
@@ -32,8 +34,8 @@ players.
 
 The [complete set](set-bonuses.md#two-monolith-helmets-one-body) adds −10% to the pain
 coefficient for a head hit. Patch 229 reads the source hit box and the destination pool
-together at `srp.head_pain`, before the recursive damage call caps the loss at the remaining
-pool. Only the routes from `brain` or `face` to `pain` qualify. The multiplier becomes
+together where a hit is passed on to other parts (`vostok/body/hit.rs`, `pass_on`; the game's apply_damage 0x33FABE),
+before the hit that is passed on caps the loss at the remaining pool. Only the routes from `brain` or `face` to `pain` qualify. The multiplier becomes
 1.50 × 0.90 = 1.35. Head damage, pain from other hit boxes, infection and pain recovery keep
 their existing rules. The ordinary painkiller factor still applies separately.
 

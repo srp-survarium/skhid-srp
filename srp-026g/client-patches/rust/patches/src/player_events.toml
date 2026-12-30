@@ -1,0 +1,20 @@
+# Patch 521: what a match is told of a hit on a player, of a death and of a shot in Rust (player_events.rs for its order,
+# vostok/player_events.rs over crates/game-core). Part 2p of docs/PLAN-RUST-ENGINE.md. A hit (patch 491) and a gun (patch 484)
+# tell it themselves: only the checks still get to these three by their addresses.
+name = "player_events"
+patch = 521
+
+[[hook]]
+site = "player_events.hit"
+handler = "on_hit"
+replaces = true
+
+[[hook]]
+site = "player_events.killed"
+handler = "on_killed"
+replaces = true
+
+[[hook]]
+site = "player_events.fired"
+handler = "on_fired"
+replaces = true

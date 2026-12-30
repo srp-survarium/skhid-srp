@@ -12,7 +12,10 @@ import struct
 import math
 import sys
 
+import gun_user_026g as gun_user
 import patch_026g as base
+import quiet_player_026g as quiet_player
+import whole_life_026g as whole_life
 from check_blackout_026g import Run as InputBuilder
 from check_artefacts_026g import STACK, STOP, REGISTER
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/re-kit/v026g'))
@@ -27,6 +30,7 @@ IDENTITY = (1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.)
 COMMAND, USE = (1 << 29) | (1 << 14), 1 << 21
 # H's press with no quick-use key down (carry::DROP_COMMAND): the marker with quick bits 4 and 5.
 DROP = (1 << 29) | (0b110000 << 14)
+GUN = 0xA04174                # the methods of a gun in a player's hands
 def slot(n): return (1 << 29) | (1 << (14 + n))
 
 
@@ -48,6 +52,8 @@ class Run(InventoryGame):
     def __init__(self, data, callback=(0x340, 0x25FB80, 0x25FB86), vtable=None):
         super().__init__(data)
         self.ends, self.saved, self.rendered = (), bytearray(), []
+        self.lives, self.quiet = {}, {}                          # of each player, and what is in empty hands
+        self.whole = False                                       # whether a world is written by the game's own writers
         self.wall = False
         self.floor = None
         stub = STOP + 0x900
@@ -73,6 +79,10 @@ class Run(InventoryGame):
         for at in (0x1F3DE0, 0x75E20, 0x21CD0, 0x21F40, 0x22280):
             self.emu.hook_add(UC_HOOK_CODE, self.fixture, begin=at, end=at)
         self.world = self.block(0x19000)
+        methods, nothing = self.block(0x60), self.block(4)
+        self.emu.mem_write(nothing, bytes.fromhex('c21800'))     # ray_query: whoever looks for something to use finds nothing
+        self.word(methods + 0x4C, nothing)
+        self.word(self.world, methods)
         self.roster = self.block(0x60)
         self.word(self.world + 0x18458, self.roster)
         self.word(self.world + 0x1845C, self.roster + 0x60)
@@ -103,12 +113,19 @@ class Run(InventoryGame):
         self.word(self.world + 0x18944, registry + 8 * 4)
         for player, inventory in zip(self.players, self.inventories):
             self.word(player + 0x10C, inventory)
+        self.guns = self.block(4 * 4)                            # the world's guns by their numbers, a player's place + 1
+        self.word(self.world + 0x18B4C, self.guns)
+        self.word(self.world + 0x18B50, self.guns + 4 * 4)
+        for player in self.players:
+            gun, number = self.read(player + quiet_player.HANDS), self.emu.mem_read(player + 0x114, 1)[0] + 1
+            self.emu.mem_write(gun + 0xC, bytes([number]))
+            self.word(self.guns + 4 * number, gun)
         self.packet = self.block(8)
         self.reader = self.block(12)
         self.snapshot = self.block(64)
 
     def player(self, place):
-        p, profile, weapon = self.block(0xF500), self.block(0x4600), self.block(0x1820)
+        p, profile, weapon = self.block(0xF600), self.block(0x4600), self.block(0x1820)
         self.word(p + 0xD0, 2)
         self.emu.mem_write(p + 0x114, bytes([place, 0]))
         self.word(p + 0x120, self.world)
@@ -116,7 +133,7 @@ class Run(InventoryGame):
         self.word(p + 0x6B8, profile)
         self.word(p + 0x350, self.world)
         self.emu.mem_write(p + 0x33C, bytes([1, 0, 0, 1]))
-        self.word(weapon, 0xA04174)
+        self.word(weapon, GUN)
         self.word(self.roster + place * 0x30, p)
         transform = list(IDENTITY)
         self.emu.mem_write(p + 0x40C, struct.pack('<16f', *transform))
@@ -132,6 +149,8 @@ class Run(InventoryGame):
         sp = emu.reg_read(UC_X86_REG_ESP)
         pops = 0
         if address == 0x1F3DE0:
+            if self.whole:
+                return
             self.saved.extend(emu.mem_read(emu.reg_read(UC_X86_REG_EAX), 1))
             pops = 20
         elif address == 0x75E20:
@@ -157,7 +176,7 @@ class Run(InventoryGame):
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
         emu.reg_write(UC_X86_REG_ESP, sp + 4 + pops)
 
-    def site(self, start, ends, args=(), **regs):
+    def goes(self, start, ends, args=(), **regs):
         sp = STACK - 0x100
         self.word(sp, STOP)
         for n, arg in enumerate(args): self.word(sp + 4 + n * 4, arg)
@@ -165,36 +184,72 @@ class Run(InventoryGame):
         self.emu.reg_write(UC_X86_REG_ESP, sp)
         self.ends = tuple(ends)
         self.emu.emu_start(start, STOP, count=2_000_000)
-        assert self.emu.reg_read(UC_X86_REG_EIP) in (*ends, STOP)
         self.ends = ()
+
+    def site(self, start, ends, args=(), **regs):
+        self.goes(start, ends, args, **regs)
+        assert self.emu.reg_read(UC_X86_REG_EIP) in (*ends, STOP)
 
     def input(self, player, now, actions):
         self.word(self.packet, 0)
         self.word(self.packet + 4, actions)
-        self.site(0x2D86E0, [0x2D86E6], (now, self.packet), ecx=player)
+        # The keys are what the game goes on with.
+        self.goes_on(player, quiet_player.INPUT, [], now, self.packet)
         assert self.read(self.packet + 4) == actions, 'shared packet was mutated'
-        # Original set_input's copy, then the actual pre-quick-slot hook.
-        self.word(player + 0x330, actions)
-        self.site(0x2D876F, [0x2D8774], edi=player, eax=player + 0x32C)
         return self.read(player + 0x330)
 
     def tick(self, player, now):
-        self.word(player + 0x324, now)
-        self.site(0x2DAAC1, [0x2DAAC7], ebx=player)
+        self.goes_on(player, quiet_player.TICK, [], now)
+
+    def goes_on(self, player, function, ends, now, *args):
+        """A player's input or tick, whole, 50 ms after what they did last, with a gun that does nothing in their hands."""
+        gun = self.read(player + quiet_player.HANDS)
+        self.life(player)
+        self.word(player + quiet_player.HANDS, gun or self.quiet[player])
+        self.word(player + 0x324, max(now, 50) - 50)
+        self.site(function, ends, (now, *args), ecx=player)
+        self.word(player + quiet_player.HANDS, gun)
+
+    def life(self, player):
+        """All that a player's whole call goes through, with a gun that does nothing in their hands."""
+        if player not in self.lives:
+            gun = self.read(player + quiet_player.HANDS)
+            self.word(player + quiet_player.HANDS, 0)
+            self.word(player + quiet_player.CLIPS, player)
+            self.lives[player] = life = whole_life.Life(self.emu, player, STACK - 0x100)
+            self.quiet[player] = self.read(player + quiet_player.HANDS)
+            if gun:
+                gun_user.User(self.emu, gun, player, self.block(gun_user.ROOM))
+                self.emu.mem_write(GUN, bytes(quiet_player.METHODS_SIZE))
+                quiet_player.held(self.emu, GUN, self.block(quiet_player.CODE_SIZE))
+                life.has(GUN, whole_life.HELD)
+            self.word(player + quiet_player.HANDS, gun)
+        self.word(self.read(player + quiet_player.INVENTORY) + 0x108, self.world)
+        return self.lives[player]
+
+    def state(self, player):
+        """What a world has of a player."""
+        self.whole = True
+        state = self.life(player).saved(living=True)
+        self.whole = False
+        return state
 
     def save(self, player):
-        """The player's record the save site's chain writes: the carry's 32 bytes
+        """What our patches have behind the game's own: the carry's 32 bytes
         first (observer_turn writes none here), then the other patches'."""
-        self.saved.clear()
-        self.site(0x2DB47E, [0x2DB483], ebx=player, edi=self.snapshot, ebp=STACK)
-        assert len(self.saved) >= 32
-        return bytes(self.saved)
+        saved = self.state(player).behind
+        assert len(saved) >= 32
+        return saved
 
     def load(self, player, snapshot):
-        self.emu.mem_write(self.snapshot, snapshot)
-        for offset, value in ((0, self.snapshot), (4, self.snapshot), (8, len(snapshot))): self.word(self.reader + offset, value)
-        self.site(0x2DBAB5, [0x2DBABC], ebx=player, esi=self.reader)
-        assert self.read(self.reader + 4) == self.snapshot + len(snapshot)
+        """They are as they are now, but for that."""
+        living = self.emu.mem_read(player + whole_life.ALIVE, 1) != b'\0'
+        self.life(player).loaded(self.state(player)._replace(behind=snapshot), self.read(player + 0x324), living=living)
+
+    def dies(self, player):
+        """A player's death, as far as our patches'."""
+        with whole_life.up_to(self.emu, player + whole_life.CONTROLLER):
+            self.goes(whole_life.DEATH, (), (0,), ecx=player)
 
     def static_instance(self):
         instance, resource = self.block(0x300), self.block(0x140)
@@ -307,7 +362,6 @@ def main():
     built, _ = base.build(original, 'section', Path(base.default_bin('section')).read_bytes(), None, Path(base.late_join_bin()).read_bytes())
     flower_lifecycle(bytes(built))
     switch_items(bytes(built))
-    death_drop(bytes(built), death=0x2D77C0)
     death_drop(bytes(built))
     death_drop(bytes(built), (0x498, 0x25F100, 0x25F106))
     rattle_object_held(bytes(built), 'Sponge', 'sponge_artefact_vtable')
@@ -531,7 +585,7 @@ def death_with_optics_hidden(built):
         hidden = [weapon] + models
         assert all(g.emu.mem_read(m + 0x10D, 1) == b'\0' for m in hidden), case
         if case == 'death':
-            g.site(0x1F28E0, [0x1F28E5], (0,), ecx=p)  # the native death entry
+            g.dies(p)
             g.emu.mem_write(p + 0x33C, b'\0')
         else:
             g.site(0x2D6990, [0x2D6995], (p,))
@@ -565,12 +619,12 @@ def death_rolled_back(built):
     before = g.save(p)
     g.input(p, 0, COMMAND); g.tick(p, 800); g.draw()
     assert g.emu.mem_read(weapon + 0x10D, 1) == b'\0'
-    g.site(0x1F28E0, [0x1F28E5], (0,), ecx=p)  # the native death entry
+    g.dies(p)
     g.emu.mem_write(p + 0x33C, b'\0')
     g.emu.mem_write(p + 0x33C, b'\1'); g.load(p, before)  # the rollback: +33Ch is loaded before the hook
     for case in ('rolled back', 'a later death'):
         if case == 'a later death':
-            g.site(0x1F28E0, [0x1F28E5], (0,), ecx=p)
+            g.dies(p)
             g.emu.mem_write(p + 0x33C, b'\0')
         g.rendered.clear()
         g.site(0x2477C8, [0x2477CE, 0x2477DF], ebx=p, eax=g.matrix)
@@ -647,7 +701,7 @@ def switch_items(built):
     print('ok: switching lowers old model, raises new model, restores both snapshots, and offers only the new item after raising')
 
 
-def death_drop(built, callback=(0x340, 0x25FB80, 0x25FB86), death=0x1F28E0, vtable=None):
+def death_drop(built, callback=(0x340, 0x25FB80, 0x25FB86), vtable=None):
     g = Run(built, callback, vtable); donor, recipient = g.players
     g.input(donor, 0, COMMAND); g.tick(donor, 800)
     artifact, _ = g.renderer()
@@ -659,39 +713,31 @@ def death_drop(built, callback=(0x340, 0x25FB80, 0x25FB86), death=0x1F28E0, vtab
         g.site(0x260278,[0x26027E],edi=g.item_ptr,ebx=result)
     g.draw()
     g.floor = 0.
-    # Native death entry, before its inventory/effect teardown.
-    g.site(death, [death + 5], (0,), ecx=donor)
+    # Before the game's own inventory/effect teardown.
+    g.dies(donor)
     assert g.contents(g.inventories[0], 1) == [0]
     assert g.read(g.item_ptr + 0x250) == 0 and g.read(g.item_ptr + 0x280) == 6
     assert g.events[-1] == ('removed', g.item_ptr)
     assert g.save(donor)[13] == 0
     refs = g.read(g.item_ptr + 0xD0)
-    # State 6 extends exactly the native item's stream; preserve it on replay.
-    g.saved.clear()
-    g.site(0x313735, [0x31373B], esi=g.item_ptr, edi=g.snapshot, ebx=0)
-    release = bytes(g.saved); assert len(release) == 20
-    g.emu.mem_write(g.snapshot, release)
-    for off,val in ((0,g.snapshot),(4,g.snapshot),(8,20)): g.word(g.reader+off,val)
-    g.site(0x3137EC, [0x3137F1], ebx=g.item_ptr, edi=g.reader, esi=0)
-    assert g.read(g.reader+4) == g.snapshot+20
-    # Execute native artefact_base serialization/deserialization around the
-    # extension, including cooldown and the following active-start timestamp.
-    # Inventory-item base serialization is a separately tested boundary.
-    g.emu.mem_write(0x2FFDF0,bytes.fromhex('c20800'))
-    g.emu.mem_write(0x2FFF10,bytes.fromhex('c20c00'))
+    # State 6 extends exactly the artefact's stream, between its cooldown and
+    # the time of its last activation; preserve it on replay. How good the item is comes first, and that nobody has it.
+    g.word(g.item_ptr+0x25C,g.block(0x230)); g.word(g.item_ptr+0x260,0x3F000000)
     def write32(emu, address, *_):
         sp=emu.reg_read(UC_X86_REG_ESP)
         g.saved.extend(emu.mem_read(emu.reg_read(UC_X86_REG_EAX),4))
         emu.reg_write(UC_X86_REG_EIP,g.read(sp)); emu.reg_write(UC_X86_REG_ESP,sp+24)
-    g.emu.hook_add(UC_HOOK_CODE,write32,begin=0x1F48A0,end=0x1F48A0)
+    for write in (0x1F48A0,0x804E0): g.emu.hook_add(UC_HOOK_CODE,write32,begin=write,end=write)
     g.word(g.item_ptr+0x2A0,0x12345678); g.saved.clear()
     g.site(0x313670,[STOP],(g.snapshot,0),ecx=g.item_ptr)
     stream=bytes(g.saved)
-    assert stream == b'\6'+struct.pack('<I',12345)+release+struct.pack('<I',0x12345678)
+    release = stream[10:-4]; assert len(release) == 20
+    assert stream == struct.pack('<fB',.5,0xFF)+b'\6'+struct.pack('<I',12345)+release+struct.pack('<I',0x12345678)
     g.emu.mem_write(g.snapshot,stream)
     for off,val in ((0,g.snapshot),(4,g.snapshot),(8,len(stream))): g.word(g.reader+off,val)
-    g.word(g.item_ptr+0x2A0,0)
-    g.site(0x313760,[0x31383F],(g.reader,0,0),ecx=g.item_ptr)
+    g.word(g.item_ptr+0x2A0,0); g.word(g.item_ptr+0x260,0)
+    g.site(0x313760,[STOP],(g.reader,0,0),ecx=g.item_ptr)
+    assert g.read(g.item_ptr+0x260) == 0x3F000000
     assert g.read(g.reader+4) == g.snapshot+len(stream) and g.read(g.item_ptr+0x2A0) == 0x12345678
     g.rendered.clear(); g.word(g.world+0x18FC0, 1800)
     g.site(g.draw_entry, [g.draw_past, STOP], ecx=g.callback)

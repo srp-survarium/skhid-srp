@@ -15,10 +15,10 @@
 //! and late joins):
 //! - the record: each player's `weapon_pickup::Record` (its drop; for each
 //!   of its weapon slots 7 and 10, the gun picked into it: its tick and its
-//!   recipe) at its state's offset 2 (`pickup.save`, `pickup.load`); kept by
+//!   recipe) at its state's offset 2 (patch 520: `on_save`, `on_load`); kept by
 //!   place of the match ([`RECORDS`]); a record that does not decode is
 //!   logged and read as empty;
-//! - the pickup, at the input's apply point (artefact_carry's `carry.filter`
+//! - the pickup, at the input's apply point (artefact_carry's `player_input::on_input`
 //!   calls [`on_filter`] with the raw actions first): the command, the rule
 //!   (`weapon_pickup::decide`: the weapon slot in hands), the drop's gun
 //!   (made, or waited for), registered under the picker's own pending id
@@ -69,16 +69,16 @@ use world_frame::Frame;
 use weapon_pickup::{DeskBuild, Drop as DropState, Handedness, Hands, Held, LadderGun, Lying, Ms, PairReload, Pending, Pick, Picker, Place, Recipe,
                     Record, WeaponSlot, PLACES};
 
+use crate::vostok::bullet_manager::{Bullets, SavedBullets};
 use crate::vostok::gun_cook::{self, CookId, Cooked, Gun, Refusal, TICKETS};
 use crate::vostok::log::Piece::{self, Dec, Hex, Text};
 use crate::vostok::breadcrumbs::{self, Crumb, Pickup, Reading};
 use crate::vostok::pickup::{self as native, Failure, GunBox, GunPose, Installed, Mode, NameKey, Registered, TreeHands,
-                            RegistryId, Role, Select, Site};
+                            RegistryId, Role, Select, View};
+use crate::vostok::player_state;
 use crate::vostok::world::{GameWorld, ItemId, MatchId, NetworkClient, Player, PlayerId, WorldKey};
 use crate::vostok::{clock, ActionMask, Context, Flow, GameCell, GameWorldUi, InputHandler, Lock, NoExit, Thread, WorldLoad};
 use crate::use_scan::rule::{use_owner, UseOwner};
-use crate::vostok::{WeaponPickupOnCanUseExit, WeaponPickupOnLoadQuietExit, WeaponPickupOnLoadRecordExit,
-                    WeaponPickupOnSaveQuietExit, WeaponPickupOnSwitchExit, WeaponPickupOnUseHintExit};
 
 /// The longest a wait runs the callbacks before it gives up (the pickup is
 /// then refused, logged).
@@ -620,24 +620,21 @@ fn unpick(player: &Player<'_>, thread: &Thread, slot: WeaponSlot, how: Unpick, w
     }
 }
 
-/// `pickup.save` (base_player::serialize's start): the player's record.
-pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(player) = native::player(ctx, Site::Save) {
-        let thread = ctx.thread();
-        let record = located(&player).map_or(Record::EMPTY, |(world, place)| placed_at(thread, world, place).0);
-        native::write_record(ctx, &record.encode());
-    }
-    Flow::Continue
+/// A player's part of a world begins with their record (patch 520).
+pub fn on_save(to: &player_state::Writing<'_>) {
+    let player = &to.player;
+    let record = located(player).map_or(Record::EMPTY, |(world, place)| placed_at(player.thread(), world, place).0);
+    to.bytes(&record.encode());
 }
 
-/// `pickup.load` (base_player::deserialize's start): the player's record,
-/// then its weapon slots made what the record says before the native readers run.
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let offset = native::load_offset(ctx);
-    let bytes = native::read_record(ctx);
-    let Some(player) = native::player(ctx, Site::Load) else { return Flow::Continue };
+/// The player's record, then its weapon slots made what the record says
+/// before anything else of them is read.
+pub fn on_load(from: &player_state::Reading<'_>) {
+    let (player, thread) = (&from.player, from.player.thread());
+    let offset = from.offset();
+    let bytes = from.bytes();
     if let Some(offset) = offset {
-        breadcrumbs::reading(ctx.thread(), Reading::Player { place: player.place(), offset });
+        breadcrumbs::reading(thread, Reading::Player { place: player.place(), offset });
     }
     let record = match bytes.and_then(Record::decode) {
         Some(record) => record,
@@ -648,24 +645,21 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
             Record::EMPTY
         }
     };
-    let thread = ctx.thread();
     if let Some(current) = player.match_id() {
         forget_other_matches(thread, current);
     }
-    if let Some((world, place)) = located(&player) {
+    if let Some((world, place)) = located(player) {
         update_record(thread, world, place, |r| *r = record);
     }
     // A rollback to before its drop's end: a copy of its gun its drop again.
     if let (Some(gun), Some(place)) = (record.drop.available(), Place::new(player.place())) {
-        revive(thread, place, |d| d.body == player.id(), gun.recipe, Ms(player.time()));
+        revive(thread, place, |d| d.body == player.id(), gun.recipe, Ms(player.time().0));
     }
-    reconcile(&player, thread, record);
-    Flow::Continue
+    reconcile(player, thread, record);
 }
 
-/// `pickup.animation_restored` (base_player::deserialize after its tree is
-/// restored from this game's history and its held object read, before the
-/// held object's activate): the tree animates the object that was in those
+/// A player is loaded (patch 520): their tree is restored from this game's
+/// history and what they hold is read, and not activated yet: the tree animates the object that was in those
 /// hands then, the held object is the copy [`reconcile`] installed, which
 /// another copy may be (its pick's taken by another place, a third pick, a
 /// stray copy, a fresh cook). The game keeps the two the same by itself only
@@ -675,10 +669,10 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// So the tree's hands are bound to the held object here, as resolve_links
 /// binds a world's: after every load that has an object in hands, it is the
 /// tree's.
-pub fn on_animation_restored(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Some(tree) = native::restored_tree(ctx) else { return Flow::Continue };
+pub fn on_animation_restored(from: &player_state::Reading<'_>) {
+    let Some(tree) = native::restored_tree(from) else { return };
     let player = tree.player();
-    let at = [Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time()), Text(" ms: ")];
+    let at = [Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time().0), Text(" ms: ")];
     match tree.hands() {
         TreeHands::Bound => {}
         // A refused reinstall (LoadedNotInstalled: the record's gun not had
@@ -712,7 +706,6 @@ pub fn on_animation_restored(ctx: &mut Context<'_>) -> Flow<NoExit> {
             panic!("a restored animation tree with no holder for the held object");
         }
     }
-    Flow::Continue
 }
 
 /// Each weapon slot, and the pickup waiting for its switch, made what
@@ -869,7 +862,7 @@ const NAMED: usize = 3 * PLACES as usize;
 /// outside any tick, before game_world_core::deserialize 0x2D0B70). Every
 /// gun its players' records name that this client has no copy for (a late
 /// joiner's first world: none) is cooked now from its recipe and waited for,
-/// so that the records' readers ([`reconcile`] at `pickup.load`, inside the
+/// so that the records' readers ([`reconcile`] in [`on_load`], inside the
 /// load) find each one made ([`let_go`]) and never wait. A wait here runs the
 /// game's callbacks as its frame's dispatch would ([`Dispatch::BeforeLoad`]):
 /// a late join's install among them binds its slot before the world is
@@ -1005,9 +998,8 @@ pub fn before_world_load(load: &WorldLoad<'_>, frame: &Frame<'_>) -> bool {
     true
 }
 
-/// `pickup.remove` (base_player::remove's entry): the removal of the
-/// place's player from the world (flag 1, through player::remove 0x1F2870:
-/// the respawn tick's 0x3169A0, a departure's 0x316BE0, a snapshot's kit
+/// The removal of the place's player from the world for good (patch 519: the
+/// respawn tick's 0x3169A0, a departure's 0x316BE0, a snapshot's kit
 /// change 0x2D2A68 before the new kit's state is read) ends its life's
 /// pickup state. Each weapon slot gets its own gun back first (so its unload
 /// charges the own profile; a picked gun held stays held, and remove
@@ -1015,35 +1007,30 @@ pub fn before_world_load(load: &WorldLoad<'_>, frame: &Frame<'_>) -> bool {
 /// where it lay (the owner, 2026-11-02: until that player dies again; its
 /// last pose kept for the prompt); a departed player's is refused, its place
 /// out of the world (`peer`, the same in every game).
-pub fn on_remove(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if !native::removing(ctx) {
-        return Flow::Continue;
-    }
-    let Some(player) = native::player(ctx, Site::Remove) else { return Flow::Continue };
-    let thread = ctx.thread();
-    cancel(&player, thread, Cancel::Removal);
+pub fn on_remove(player: &Player<'_>) {
+    let thread = player.thread();
+    cancel(player, thread, Cancel::Removal);
     let installs = SLOTS.map(|slot| held(thread, player.id(), slot).map(|h| h.2));
-    let wears = located(&player).map(|(world, place)| {
+    let wears = located(player).map(|(world, place)| {
         let record = record_at(thread, world, place);
         SLOTS.map(|slot| record.held(slot).map(|h| h.own))
     }).unwrap_or([None; 2]);
     for slot in SLOTS {
-        unpick(&player, thread, slot, Unpick::Removed, "its removal (a respawn or a departure)");
+        unpick(player, thread, slot, Unpick::Removed, "its removal (a respawn or a departure)");
     }
     // The own kit set aside comes back as the kit gives it, in every game alike.
     for (installed, wear) in installs.iter().zip(wears) {
         if let Some(installed) = installed {
-            native::give_back_the_kit(&player, installed, wear);
+            native::give_back_the_kit(player, installed, wear);
         }
     }
-    let Some((world, place)) = located(&player) else { return Flow::Continue };
+    let Some((world, place)) = located(player) else { return };
     update_record(thread, world, place, |r| *r = r.respawned());
     if let Some(gun) = record_at(thread, world, place).drop.gun()
         && first_line(&REMOVALS_SAID, thread, usize::from(place.get()), player.spawned()) {
         log_recipe("its body left the world: the drop stays, alone,", gun.recipe,
-                   &[Text(" of place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time()), Text(" ms")]);
+                   &[Text(" of place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time().0), Text(" ms")]);
     }
-    Flow::Continue
 }
 
 // ---- the death and the pickup -----------------------------------------------------------------
@@ -1071,7 +1058,7 @@ fn first_line<K: Copy + PartialEq>(said: &GameCell<[Option<K>; PLACES as usize]>
     true
 }
 
-/// The death of a player (composed from artefact_carry's `carry.client_death`,
+/// The death of a player (told by player_life.rs,
 /// the player still intact): its drop is the gun it held of its two weapon
 /// slots, its own or one it picked (the owner, 2026-11-02), none when it held
 /// anything else. The drop's gun is a copy of the record's recipe for it
@@ -1081,9 +1068,9 @@ fn first_line<K: Copy + PartialEq>(said: &GameCell<[Option<K>; PLACES as usize]>
 /// its hands; the prompt's box is the copy's, the same gun.
 pub fn died(player: &Player<'_>, thread: &Thread) {
     if first_line(&DEATHS_SAID, thread, usize::from(player.place()), player.spawned()) {
-        breadcrumbs::record(thread, Crumb::Death { place: player.place(), life: player.spawned(), time: player.time() });
+        breadcrumbs::record(thread, Crumb::Death { place: player.place(), life: player.spawned(), time: player.time().0 });
         log(&[Text("death hook: place "), Dec(u32::from(player.place())), Text(" life "), Dec(player.spawned()),
-              Text(" at "), Dec(player.time()), Text(" ms")]);
+              Text(" at "), Dec(player.time().0), Text(" ms")]);
     }
     // The only cancel of a pickup waiting for its switch (the gun in hands drawn again).
     cancel(player, thread, Cancel::Death);
@@ -1092,7 +1079,7 @@ pub fn died(player: &Player<'_>, thread: &Thread) {
         forget_other_matches(thread, current);
     }
     let body = Body { player: player.id(), spawned: player.spawned() };
-    let now = Ms(player.time());
+    let now = Ms(player.time().0);
     let holding = gun_cook::held_gun(player).zip(player.kit()).map(|(slot, kit)| {
         (slot, kit, crate::second_sights::dropped(thread, player, slot))
     });
@@ -1234,7 +1221,7 @@ fn body_drop(thread: &Thread, place: Place, recipe: Recipe) -> Option<(CookId, D
     }))
 }
 
-/// The input's apply point (composed from artefact_carry's `carry.filter`,
+/// The input's apply point (composed from artefact_carry's `player_input::on_input`,
 /// before patch 78 filters the actions): a pickup command is played.
 pub fn on_filter(player: &Player<'_>, thread: &Thread) {
     nudge(player, thread);
@@ -1254,7 +1241,7 @@ const FIRE_AND_RELOAD: u32 = 0x20 | 0x40;
 /// 0.10b weapon_core.cpp 193/210), starts no other and no reload (reload ->
 /// hide does not wait, line 185), is ready to be put away, and the game's
 /// switch holsters it and draws the picked one. After the swap the actions
-/// are the player's again. Composed from artefact_carry's `carry.filter`
+/// are the player's again. Composed from artefact_carry's `player_input::on_input`
 /// after patch 78's filter, which writes the whole mask.
 pub fn hold_fire(player: &Player<'_>, thread: &Thread) {
     let Some((world, place)) = located(player) else { return };
@@ -1274,7 +1261,7 @@ fn play(player: &Player<'_>, thread: &Thread, target: Place) {
             log_gun(player, "registered pending", registered.gun(), Some(registered.id()), pending.slot, "");
         }
         Err(why) => log(&[Text("place "), Dec(u32::from(player.place())), Text(" asked for the gun of place "),
-                          Dec(u32::from(target.get())), Text(" at "), Dec(player.time()), Text(" ms: refused, "),
+                          Dec(u32::from(target.get())), Text(" at "), Dec(player.time().0), Text(" ms: refused, "),
                           Text(why.text())]),
     }
 }
@@ -1320,7 +1307,7 @@ fn take(player: &Player<'_>, thread: &Thread, target: Place) -> Result<(Pending,
     let registered = native::register_pending(player, cook, recipe.slot(), ids.1, Select::Now).map_err(Why::Install)?;
     // As a weapon key: the switch is looked at this tick (the hide starts now).
     player.select_animations_now();
-    let pending = Pending { reload: gun.reload, slot: into, from: target, pick: Pick { taken: Ms(player.time()), recipe }, magazine };
+    let pending = Pending { reload: gun.reload, slot: into, from: target, pick: Pick { taken: Ms(player.time().0), recipe }, magazine };
     move_to(thread, cook, |_| At::Pending(Waiting { picker: player.id(), pending, registered, from }));
     mark_held(thread, cook, player.id(), false, pending.slot, pending.pick);
     update_record(thread, world, place, |r| r.pending = Some(pending));
@@ -1343,20 +1330,17 @@ fn take(player: &Player<'_>, thread: &Thread, target: Place) -> Result<(Pending,
 /// swap at this deadline).
 const SWITCH_DEADLINE_MS: u32 = 3_000;
 
-/// `pickup.tick_active` (tick_active_object's entry, each player each
+/// `player_tick::on_hands` (tick_active_object's entry, each player each
 /// tick): a pickup waiting for its switch keeps the picked gun the pending
 /// object (a weapon key, or anything else that set another, is ignored until
 /// the swap: the pending object and the inventory's selected slot +170h are
 /// put back).
-pub fn on_tick_active(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    let Some(player) = native::player(ctx, Site::TickActive) else { return Flow::Continue };
-    let Some((_, pending, registered, _)) = pending_of(thread, player.id()) else { return Flow::Continue };
+pub fn on_tick_active(player: &Player<'_>) {
+    let Some((_, pending, registered, _)) = pending_of(player.thread(), player.id()) else { return };
     if !player.pending_is(&registered) {
-        native::select_pending(&player, &registered, pending.slot);
-        log_pick(Pickup::Ignored, &player, pending.slot, pending.pick, "");
+        native::select_pending(player, &registered, pending.slot);
+        log_pick(Pickup::Ignored, player, pending.slot, pending.pick, "");
     }
-    Flow::Continue
 }
 
 /// At the input's apply point, each tick: a pickup waiting for its switch
@@ -1364,7 +1348,7 @@ pub fn on_tick_active(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// (m_need_to_select_animations, as a changed input does); logged once.
 fn nudge(player: &Player<'_>, thread: &Thread) {
     let Some((cook, pending, _, _)) = pending_of(thread, player.id()) else { return };
-    if Ms(player.time()).since(pending.pick.taken) < SWITCH_DEADLINE_MS {
+    if Ms(player.time().0).since(pending.pick.taken) < SWITCH_DEADLINE_MS {
         return;
     }
     player.select_animations_now();
@@ -1381,17 +1365,11 @@ fn nudge(player: &Player<'_>, thread: &Thread) {
     }
 }
 
-/// `pickup.switch` (tick_active_object's switch: the gun in hands is
-/// holstered): the picked gun pending takes its slot, the switch's calls
+/// The gun in hands is holstered for the pending one: the picked gun pending takes its slot, the switch's calls
 /// made here; on a defensive refusal the pickup is cancelled and the native
-/// switch draws the gun in hands again.
-pub fn on_switch(ctx: &mut Context<'_>) -> Flow<WeaponPickupOnSwitchExit> {
-    let thread = ctx.thread();
-    let Some(player) = native::player(ctx, Site::Switch) else { return Flow::Continue };
-    match switch(&player, thread) {
-        Some(true) => Flow::Exit(WeaponPickupOnSwitchExit::Switched),
-        Some(false) | None => Flow::Continue,
-    }
+/// switch draws the gun in hands again. Whether the hands are changed.
+pub fn on_switch(player: &Player<'_>) -> bool {
+    switch(player, player.thread()) == Some(true)
 }
 
 /// `player`'s pickup waiting for its switch installed now: Some(true)
@@ -1535,12 +1513,12 @@ pub fn ladder_arm(player: &Player<'_>, thread: &Thread, want: Option<LadderGun>)
     if player.hands() != Hands::Gun(WeaponSlot::First) {
         return;
     }
-    let pick = Pick { taken: Ms(player.time()), recipe: Recipe::Ladder(want) };
+    let pick = Pick { taken: Ms(player.time().0), recipe: Recipe::Ladder(want) };
     match start_ladder(player, thread, world, place, pick) {
         Ok((pending, registered)) => log_registered("arms race: the rung's gun (the gun in hands holstering)", player,
                                                     pending, registered),
         Err(why) if first_line(&LADDER_SAID, thread, usize::from(place.get()), (want, player.spawned())) => log(&[
-            Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time()),
+            Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time().0),
             Text(" ms: arms race: the switch to the ladder's gun "), Dec(u32::from(want.get())), Text(" NOT started, "),
             Text(why.text())]),
         Err(_) => {}
@@ -1634,7 +1612,7 @@ fn ladder_copy(player: &Player<'_>, thread: &Thread, place: Place, slot: WeaponS
 /// none: the pick now, the same in every game (the spawn is the respawn
 /// rule's, simulated in every game and again by a rollback).
 pub fn ladder_spawn(player: &Player<'_>, thread: &Thread, gun: LadderGun) {
-    let pick = Pick { taken: Ms(player.time()), recipe: Recipe::Ladder(gun) };
+    let pick = Pick { taken: Ms(player.time().0), recipe: Recipe::Ladder(gun) };
     spawn_slot_7(player, thread, pick, ("arms race", "arms race: installed at the spawn (taken in hand by the spawn)"),
                  |place| ladder_copy(player, thread, place, WeaponSlot::First, pick));
 }
@@ -1648,7 +1626,7 @@ fn spawn_slot_7(player: &Player<'_>, thread: &Thread, pick: Pick, (what, install
     let slot = WeaponSlot::First;
     let record = record_at(thread, world, place);
     if record.pick(slot).is_some() || record.pending.is_some() {
-        log(&[Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time()), Text(" ms: "), Text(what),
+        log(&[Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time().0), Text(" ms: "), Text(what),
               Text(": a spawn whose record still has a pick (no removal before it): its gun left")]);
         return;
     }
@@ -1667,7 +1645,7 @@ fn spawn_slot_7(player: &Player<'_>, thread: &Thread, pick: Pick, (what, install
             log_gun(player, installed_line, installed.gun(), Some(installed.id()), slot, "");
             log_installed(player, None, &installed);
         }
-        Err(why) => log(&[Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time()), Text(" ms: "),
+        Err(why) => log(&[Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time().0), Text(" ms: "),
                           Text(what), Text(": the spawn's gun, "), recipe_pieces(pick.recipe)[0], recipe_pieces(pick.recipe)[1],
                           Text(" NOT installed (the kit's own gun in hand), "), Text(why.text())]),
     }
@@ -1698,14 +1676,14 @@ pub fn desk_arm(player: &Player<'_>, thread: &Thread, want: DeskBuild) {
     if record.pending.is_some() || desk_held(&record) == Some(want) || player.hands() != Hands::Gun(WeaponSlot::First) {
         return;
     }
-    let pick = Pick { taken: Ms(player.time()), recipe: Recipe::Desk(want) };
+    let pick = Pick { taken: Ms(player.time().0), recipe: Recipe::Desk(want) };
     let started = desk_copy(player, thread, WeaponSlot::First, pick)
         .and_then(|copy| start_slot_7(player, thread, world, place, pick, copy));
     match started {
         Ok((pending, registered)) => log_registered("the range desk's build (the gun in hands holstering)", player,
                                                     pending, registered),
         Err(why) if first_line(&DESK_SAID, thread, usize::from(place.get()), (want, player.spawned())) => log(&[
-            Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time()),
+            Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time().0),
             Text(" ms: the switch to the desk's build "), Dec(u32::from(want.get())), Text(" NOT started, "), Text(why.text())]),
         Err(_) => {}
     }
@@ -1714,7 +1692,7 @@ pub fn desk_arm(player: &Player<'_>, thread: &Thread, want: DeskBuild) {
 /// The range desk's spawn (`range_desk::on_spawn_gun`): a place with a chosen build respawns
 /// holding it, as [`ladder_spawn`] a rung's gun.
 pub fn desk_spawn(player: &Player<'_>, thread: &Thread, build: DeskBuild) {
-    let pick = Pick { taken: Ms(player.time()), recipe: Recipe::Desk(build) };
+    let pick = Pick { taken: Ms(player.time().0), recipe: Recipe::Desk(build) };
     spawn_slot_7(player, thread, pick, ("the range desk", "the range desk: installed at the spawn (taken in hand by the spawn)"),
                  |_| desk_copy(player, thread, WeaponSlot::First, pick));
 }
@@ -1743,7 +1721,7 @@ pub fn desk_prepared(player: &Player<'_>, thread: &Thread, build: DeskBuild, gun
     let Some(from) = cooked_from(recipe, player) else { return };
     forget_other_matches(thread, of);
     let slot = WeaponSlot::First;
-    let pick = Pick { taken: Ms(player.time()), recipe };
+    let pick = Pick { taken: Ms(player.time().0), recipe };
     if held(thread, player.id(), slot).is_some_and(|(_, p, _)| p.recipe == recipe)
         || idle_copy(thread, Taken { picker: player.id(), slot, pick })
             .is_some_and(|(id, _)| matches!(gun_cook::cooked(thread, id), Cooked::Made { .. }))
@@ -1939,7 +1917,7 @@ fn ask(player: &Player<'_>, thread: &Thread, recipe: Recipe, at: At) -> Option<C
     // A kept copy never costs a cook its ticket.
     let started = loop {
         match start() {
-            Err(Refusal::NoTicket) if free_kept_past(thread, Ms(player.time()), 0) => {}
+            Err(Refusal::NoTicket) if free_kept_past(thread, Ms(player.time().0), 0) => {}
             started => break started,
         }
     };
@@ -2178,7 +2156,7 @@ pub fn on_player_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// its slots get their own guns back first; its body's untaken drop goes.
 pub fn on_destroy(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    if let Some(player) = native::player(ctx, Site::Destroy) {
+    if let Some(player) = native::destroyed(ctx) {
         breadcrumbs::record(thread, Crumb::PlayerGone { place: player.place() });
         cancel(&player, thread, Cancel::Destruction);
         for slot in SLOTS {
@@ -2242,68 +2220,37 @@ fn diagnose_world(thread: &Thread, world: WorldKey) {
 
 // ---- the crate --------------------------------------------------------------------------------
 
-/// The player at `site` and its slots' installs, if a gun is picked into one.
-fn picked_at<'t>(ctx: &'t Context<'_>, site: Site) -> Option<(Player<'t>, [Option<Installed>; 2])> {
-    let player = native::player(ctx, site)?;
-    let installs = SLOTS.map(|s| held(ctx.thread(), player.id(), s).map(|h| h.2));
-    installs.iter().any(Option::is_some).then_some((player, installs))
+/// The installs of a player's slots, if a gun is picked into one.
+fn installs(player: &Player<'_>) -> Option<[Option<Installed>; 2]> {
+    let installs = SLOTS.map(|s| held(player.thread(), player.id(), s).map(|h| h.2));
+    installs.iter().any(Option::is_some).then_some(installs)
 }
 
-/// `pickup.can_use`: a picker's crate is available while a picked gun's
-/// stack is below its refill; else the native check sees the own loadout.
-pub fn on_can_use(ctx: &mut Context<'_>) -> Flow<WeaponPickupOnCanUseExit> {
-    match check(ctx, Site::CanUse) {
-        Check::Available => Flow::Exit(WeaponPickupOnCanUseExit::Available),
-        Check::View => Flow::Skip,
-        Check::Native => Flow::Continue,
+/// What a crate takes a player to carry.
+pub enum AtCrate {
+    /// A picked gun's stack is below what a crate refills it to.
+    Lacks,
+    /// Their own guns, not the picked ones.
+    Carries(View),
+    /// What they do carry: no gun of it is picked, or their own can't be made.
+    CarriesOwn,
+}
+
+pub fn at_crate(player: &Player<'_>) -> AtCrate {
+    let Some(installs) = installs(player) else { return AtCrate::CarriesOwn };
+    if installs.iter().flatten().any(|i| native::reserve_low(player, i)) {
+        return AtCrate::Lacks;
     }
+    native::crate_view(player, &installs, player.thread()).map_or(AtCrate::CarriesOwn, AtCrate::Carries)
 }
 
-/// `pickup.use_hint`: as can_use, for the crate's hint.
-pub fn on_use_hint(ctx: &mut Context<'_>) -> Flow<WeaponPickupOnUseHintExit> {
-    match check(ctx, Site::UseHint) {
-        Check::Available => Flow::Exit(WeaponPickupOnUseHintExit::Available),
-        Check::View => Flow::Skip,
-        Check::Native => Flow::Continue,
-    }
-}
-
-enum Check {
-    Available,
-    /// The view is handed to check_resupply in place of the inventory.
-    View,
-    Native,
-}
-
-fn check(ctx: &mut Context<'_>, site: Site) -> Check {
-    let Some((player, installs)) = picked_at(ctx, site) else { return Check::Native };
-    if installs.iter().flatten().any(|i| native::reserve_low(&player, i)) {
-        return Check::Available;
-    }
-    let Some(view) = native::crate_view(&player, &installs, ctx.thread()) else { return Check::Native };
-    native::hand_view(ctx, site, view);
-    Check::View
-}
-
-/// `pickup.resupply`: the crate's use refills the picked guns by the game's
-/// rule for free; the native resupply sees the own loadout.
-pub fn on_resupply(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    resupply(ctx, Site::Resupply)
-}
-
-/// `pickup.client_resupply`: the client's own finish_use, the same.
-pub fn on_client_resupply(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    resupply(ctx, Site::ClientResupply)
-}
-
-fn resupply(ctx: &mut Context<'_>, site: Site) -> Flow<NoExit> {
-    let Some((player, installs)) = picked_at(ctx, site) else { return Flow::Continue };
+/// A crate refills the picked guns by the game's rule for free. What it is to fill up instead of what they carry then.
+pub fn refilled(player: &Player<'_>) -> Option<View> {
+    let installs = installs(player)?;
     for installed in installs.iter().flatten() {
-        log_refill(&player, &native::refill(&player, installed));
+        log_refill(player, &native::refill(player, installed));
     }
-    let Some(view) = native::crate_view(&player, &installs, ctx.thread()) else { return Flow::Continue };
-    native::hand_view(ctx, site, view);
-    Flow::Skip
+    native::crate_view(player, &installs, player.thread())
 }
 
 // ---- stage 2b: the ragdoll's gun, the prompt, the command --------------------------------------
@@ -2942,11 +2889,11 @@ fn log_pick(event: Pickup, player: &Player<'_>, slot: WeaponSlot, pick: Pick, wh
         slot: slot.slot(),
         from,
         kit,
-        time: player.time(),
+        time: player.time().0,
     });
     let what = pick_text(event);
     let [a, b, c, d, e, f] = recipe_pieces(pick.recipe);
-    log(&[Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time()), Text(" ms "), Text(what),
+    log(&[Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time().0), Text(" ms "), Text(what),
           Text(": slot "), Dec(u32::from(slot.slot())), Text("'s picked gun (taken at "), Dec(pick.taken.0),
           Text(" ms, "), a, b, c, d, e, f, Text(")"), Text(if why.is_empty() { "" } else { " (" }),
           Text(why), Text(if why.is_empty() { "" } else { ")" })]);
@@ -2980,7 +2927,7 @@ fn crumb_of(recipe: Recipe) -> (u8, u8) {
 /// registry id N, slot S (why)`.
 fn log_gun(player: &Player<'_>, what: &str, gun: ItemId, id: Option<RegistryId>, slot: WeaponSlot, why: &str) {
     let id = id.map_or(0xFF, |id| u32::from(id.get()));
-    log(&[Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time()), Text(" ms gun "), Hex(gun.address()),
+    log(&[Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time().0), Text(" ms gun "), Hex(gun.address()),
           Text(": "), Text(what), Text(", registry id "), Dec(id), Text(", slot "), Dec(u32::from(slot.slot())),
           Text(if why.is_empty() { "" } else { " (" }), Text(why), Text(if why.is_empty() { "" } else { ")" })]);
 }
@@ -2988,7 +2935,7 @@ fn log_gun(player: &Player<'_>, what: &str, gun: ItemId, id: Option<RegistryId>,
 /// `place P at T ms <what>: slot S's pending gun (...), registry id N`.
 fn log_registered(what: &str, player: &Player<'_>, pending: Pending, registered: Registered) {
     let [a, b, c, d, e, f] = recipe_pieces(pending.pick.recipe);
-    log(&[Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time()), Text(" ms "), Text(what),
+    log(&[Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time().0), Text(" ms "), Text(what),
           Text(": slot "), Dec(u32::from(pending.slot.slot())), Text("'s pending gun (taken at "), Dec(pending.pick.taken.0),
           Text(" ms, "), a, b, c, d, e, f, Text("), registry id "), Dec(u32::from(registered.id().get()))]);
 }
@@ -3064,33 +3011,15 @@ fn log_recipe(what: &str, recipe: Recipe, rest: &[Piece<'_>]) {
 
 // ---- a bullet's record (vostok::pickup's "a bullet's record") --------------------------------
 
-/// `bullet.save_quiet`: the quiet byte always written, whatever the ammo.
-pub fn on_save_quiet(_: &mut Context<'_>) -> Flow<WeaponPickupOnSaveQuietExit> {
-    Flow::Exit(WeaponPickupOnSaveQuietExit::Write)
-}
-
-/// `bullet.load_quiet`: the quiet byte always read, whatever the ammo
-/// the record's slot resolves to now.
-pub fn on_load_quiet(ctx: &mut Context<'_>) -> Flow<WeaponPickupOnLoadQuietExit> {
-    native::load_quiet(ctx);
-    Flow::Exit(WeaponPickupOnLoadQuietExit::Read)
-}
-
-/// `bullet.load_ordinal`: an ordinal past the resolved gun's ammo is none.
-pub fn on_load_ordinal(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    native::clamp_bullet_ordinal(ctx);
-    Flow::Continue
-}
-
-/// `bullets.load_record`: a bullet whose shooter has no gun in its slot is
-/// not made ([`native::load_record`]), with a line saying so.
-pub fn on_load_record(ctx: &mut Context<'_>) -> Flow<WeaponPickupOnLoadRecordExit> {
-    match native::load_record(ctx) {
-        native::BulletRecord::Armed => Flow::Continue,
+/// Whether the next bullet of a world's record is made: one whose shooter has
+/// no gun in its slot is not ([`native::load_record`]), with a line saying so.
+pub fn loads_bullet(bullets: &Bullets<'_>, record: &SavedBullets<'_>) -> bool {
+    match native::load_record(bullets, record) {
+        native::BulletRecord::Armed => true,
         native::BulletRecord::Unarmed { place, slot } => {
             log(&[Text("a loaded bullet of place "), Dec(u32::from(place)), Text(" names its slot "),
                   Dec(u32::from(slot)), Text(", which has no gun: not made")]);
-            Flow::Exit(WeaponPickupOnLoadRecordExit::Skip)
+            false
         }
     }
 }

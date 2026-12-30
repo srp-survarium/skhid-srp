@@ -155,7 +155,7 @@ pub fn on_input_end(handler: &mut InputHandler<'_>, thread: &Thread) {
     }
 }
 
-/// The input's apply point (composed from artefact_carry's `carry.filter`,
+/// The input's apply point (composed from artefact_carry's `player_input::on_input`,
 /// before patch 78 filters the actions), in every game: a corpse shot is
 /// for the death its victim is dead of at this tick.
 pub fn on_filter(player: &Player<'_>, thread: &Thread) {

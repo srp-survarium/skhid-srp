@@ -16,17 +16,8 @@ site = "game.frame_end"
 handler = "on_frame_end"
 order = 2
 
-# every simulated step of a frame that catches up
-[[hook]]
-gate = "CatchUp"
-site = "world_core.step"
-handler = "on_step"
-
-# a move's steps are over: what plays next is no step's
-[[hook]]
-gate = "CatchUp"
-site = "world_core.steps_done"
-handler = "on_steps_done"
+# every simulated step of a frame that catches up, and the end of a move's steps (what plays next is
+# no step's): patch 522's run of the world calls `step` and `steps_done`
 
 # a sound played while a frame catches up: its order stamped with its lateness
 [[hook]]

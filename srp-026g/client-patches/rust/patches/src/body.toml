@@ -1,0 +1,48 @@
+# Patch 490: the parts of a body between hits are Rust (body.rs over crates/game-core). Part 2 of docs/PLAN-RUST-ENGINE.md.
+name = "body"
+patch = 490
+
+[[hook]]
+site = "body.tick"
+handler = "on_tick"
+replaces = true
+
+[[hook]]
+site = "body.find"
+handler = "on_find"
+replaces = true
+
+[[hook]]
+site = "body.start"
+handler = "on_start"
+replaces = true
+
+[[hook]]
+site = "body.forget_protectors"
+handler = "on_forget_protectors"
+replaces = true
+
+[[hook]]
+site = "body.limb"
+handler = "on_limb"
+replaces = true
+
+[[hook]]
+site = "body.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "body.load"
+handler = "on_load"
+replaces = true
+
+[[hook]]
+site = "body.heal"
+handler = "on_heal"
+replaces = true
+
+[[hook]]
+site = "body.cure"
+handler = "on_cure"
+replaces = true

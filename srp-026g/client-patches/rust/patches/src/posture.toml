@@ -1,0 +1,69 @@
+# Patch 486: how a player stands, moves and jumps, and how fast, is Rust (vostok/posture.rs and vostok/pace.rs over
+# crates/game-core). Part 2f of docs/PLAN-RUST-ENGINE.md.
+name = "posture"
+patch = 486
+
+[[hook]]
+site = "posture.tick"
+handler = "on_tick"
+replaces = true
+
+[[hook]]
+site = "posture.start"
+handler = "on_start"
+replaces = true
+
+[[hook]]
+site = "posture.listen"
+handler = "on_listen"
+replaces = true
+
+[[hook]]
+site = "posture.stop"
+handler = "on_stop"
+replaces = true
+
+[[hook]]
+site = "posture.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "posture.load"
+handler = "on_load"
+replaces = true
+
+[[hook]]
+site = "posture.step"
+handler = "on_step"
+
+[[hook]]
+site = "posture.dead"
+handler = "on_dead"
+
+[[hook]]
+site = "jump.clip_over"
+handler = "on_clip_over"
+
+[[hook]]
+site = "jump.takes_off"
+handler = "on_takes_off"
+
+[[hook]]
+site = "jump.landed"
+handler = "on_landed"
+
+[[hook]]
+site = "pace.clips"
+handler = "on_clips"
+replaces = true
+
+[[hook]]
+site = "pace.steps"
+handler = "on_steps"
+replaces = true
+
+[[hook]]
+site = "pace.stagger"
+handler = "on_stagger"
+replaces = true

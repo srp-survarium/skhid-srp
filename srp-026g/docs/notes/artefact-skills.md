@@ -108,8 +108,8 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
 - Isolation points are armour against the four anomalous hit types (toxic, radiation, fire,
   shock; table 0x92075C), the card's "Isolation" x100. A hit's damage is
   D x (1 - clamp(A - P, 0, 1)) (0x32A07E), A the part's summed armour for its type.
-- Flat (the table's words): A + 0.05 a rank for those four types on every body part, at
-  0x32A083 (`artefact.isolation`), before the piercing's subtraction and the clamp.
+- Flat (the table's words): A + 0.05 a rank for those four types on every body part, in
+  the hit (patch 491, `artefact_skills::isolation`), before the piercing's subtraction and the clamp.
 - Modifier 8 `anomaly_damage` is not this: it multiplies an anomalous hit's damage by
   max(0, 1 + M8) before armour (0x332890), a percentage (retail's 0.31+ Resistance).
 - The owner (2026-11-05): flat points, the hook above, max +25. The skill card says it as an
@@ -680,7 +680,7 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   holds. Late join, resync and replay load it as any found artefact.
 - The gift (exe patch 109, `artefact_keeper.rs`): a hook at register_artefacts' entry keeps the
   id range of the anomaly with no container (a load's first registration forgets the last
-  map's). Each player's tick (base_player::tick before tick_animations, `battery.carrier_tick`
+  map's). Each player's tick (base_player::tick before tick_animations, `player_tick::on_tick`
   0x2DAAD3, after the carrier's, Resonance's and the glow's: every tick in every game and every
   replay of it) decides, for a kit with the Keeper bit only (no other player's tick reads the
   match):
@@ -723,7 +723,7 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   match's start or at a respawn in the same or another kit, left the gift in its container while
   the world has it dormant (state 0, no inventory, mark u32::MAX); the replayed spawn's
   setup_from_profile then called on_taken (0x313470), whose passive link reads [[item+250h]+174h]
-  with no null check: Larkspur 0x3121AD, Spring patch 54's `lists` (0x311AD0's hook). rev52's
+  with no null check: Larkspur 0x3121AD, Spring 0x311AD0 (Rust since patch 503: ours stops with a message there). rev52's
   fix (emptying the spawned kit's containers before that loop) saw no container at a kit's first
   spawn (its range not yet set) and missed the start's.
 - The fix (patch 109, `keeper.world_loaded`, a lohook at game_world_core::deserialize's end
@@ -796,17 +796,15 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   chosen for the parked Hidden Stash, which would take another).
 - Where (exe patch 109, `artefact_courier.rs`, `vostok/courier.rs`): the respawn rule's spawn
   (0x316DA0), every spawn of a match, the first too, in every game and every replay of its tick.
-  - `courier.spawn_kits` (0x316DDA, before `mov [eax+0Ch],dl` makes the chosen kit current): the
-    place's entry's +0Ch (the kit it was in) and +0Dh (the kit it spawns in); a change of kit is
-    kept for the end of this same call (nothing kept past it).
-  - `courier.spawned` (0x316EAB, the spawn's last pops): the new kit initialised (vtable+1Ch:
+  - The spawn is Rust (patch 506) and knows the kit the place was in and the one it spawns in.
+  - At its end (`artefact_courier::spawned`): the new kit initialised (vtable+1Ch:
     initialize clears its modifier lists, setup_from_profile sets its container range and links
     its own artefacts) and in the world (vtable+20h). With the bit in the new kit, the old kit's
     container artefacts go, in container order, into the new kit's empty containers.
   - The old kit's container range is gone by the spawn (PROVEN): the respawn rule's tick takes a
     player still in the world out of it before its spawn, dead or alive (0x316999..0x3169A0:
     vtable+24h with 1, player::remove 0x1F2870 -> base_player::remove 0x2DA790), as patch 31's
-    switch does (`RespawnTick::switch_kit`, `kit_change_026g.asm`); for a living one remove_alive
+    switch does (`switch_kits`, `RespawnTick::switch_kit`); for a living one remove_alive
     0x2D99C0 writes alive (+33Ch) 0 and touches no artefact. Its unload_to_profile 0x2FD2D0 calls
     none of an artefact's functions and ends with +168h 0 and +16Ch 0 (0x2FDBE8..0x2FDBF2); its
     slots keep their items, and the next
@@ -871,7 +869,7 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
 
 ## Larkspur II (533)
 
-- The activation (artefact_base's action, 0x313333, never a restore or a visual) sets the
+- The activation (`Artefact::activate` of `vostok/artefact_base.rs`, never a restore or a visual) sets the
   holder's stamina to its maximum. A worn copy adds its power's share of the whole bar, never past
   full (the owner, 2026-11-26: a 51% Larkspur gives +51% energy, not 51% of what is missing).
   Repeat presses during a cooldown and key-up do nothing.
@@ -929,16 +927,16 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
     never carry over), read only while the copy is active (state 4). The aura reads it in place of
     the distance; the room and the copies that count are as before.
   - Saved with the world: artefact_base::serialize writes the places (u32, bits 0..19) after the
-    cooldown of an active copy (0x313735, `artefact_skills::on_save`, patch 78's dropped copy's site,
-    order 2; none in another state) and deserialize reads them back (0x3137EC, `on_load`), so a
+    cooldown of an active copy (`artefact_skills::save`; none in another state) and deserialize
+    reads them back (`artefact_skills::load`), so a
     rollback and a late joiner have the activation's own. `srp-validate` reads them
     (`ArtefactState::Active::reached`, a place past the 20 refused).
   - Checked: `check_artefact_skills_026g.py` `check_cascade_activation` (a Spring's active kept at
     30 m, none for one activated at 7 m and walked to 1 m, an Onyx's active protection at 30 m;
     the record of place 0 alone with a teammate at 30 m and an enemy at 1 m, none without
     Cascade, none for a passive copy; a late joiner loads it, shares, saves the same 4 bytes; a
-    load of none shares none); the rest of the check with every active copy activated through
-    0x313333; srp-validate's object test. Not played.
+    load of none shares none); the rest of the check with every active copy activated by
+    a press; srp-validate's object test. Not played.
   - Onyx II and Larkspur II with it: `check_cascade_seconds` (the landing of a teammate reached by
     an Onyx's activation, the carrier then 30 m away; the stamina of one reached by a Larkspur's;
     none without the carrier's skill, without Cascade, for a passive copy, another kind, a teammate
@@ -982,19 +980,17 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   shared). A carrier shares only its own copies that count for it (its fifth gives nothing to
   anyone).
 - Where (patch 109, read where the passive is applied, nothing kept):
-  - Spring: `artefact.own_modifier` (apply_modifier 0x2D5B0C, before it sums the index's list)
-    and `artefact.own_modifiers` (apply_modifiers' loop 0x2D5C46): for a list of a Spring's
-    lists with more than 4 nodes, the kit being a match player's current one with a Spring past
-    the 4, the list's sum without that Spring's passive nodes (+340h, +350h, +3D8h), in the list's
-    order as the game sums it (value + sum), given at the loop's end: 5 Springs give exactly 4's.
-  - Onyx: `artefact.own_onyx` (protect's start 0x312BF0): an Onyx in its passive past the 4
-    of its holder (its inventory's) returns at its `ret 0Ch`, the hit as it was.
-  - Larkspur (Lifebone): `artefact.own_lifebone` (regeneration_modifier's start 0x312590, ECX
-    the Lifebone its subscriber's invoker 0x312640 calls it on): one past the 4 returns at its
-    `ret 8`, the part's tick as it was.
-  - The press: patch 54's `ready` (artefacts_026g.asm, for the pressed copy and each of its kind
-    in the slots) asks patch 109's entry `artefact.fire` (`vostok::artefact_skills::fire`), which
-    leaves out a copy past the 4 that count; Onyx's extra time counts only the copies fired.
+  - Spring: `own_modifier`, asked by the kit's modifiers (patch 479, `vostok::modifiers`) for the
+    sum of a list: for a list of a Spring's lists, the kit being a match player's current one with
+    a Spring past the 4, the sum without that Spring's passive nodes (+340h, +350h, +3D8h), in the
+    list's order (value + sum): 5 Springs give exactly 4's.
+  - Onyx: its protect (0x312BF0, Rust since patch 503, `vostok/onyx.rs`): an Onyx in its passive
+    past the 4 of its holder (its inventory's) leaves the hit as it was.
+  - Larkspur (Lifebone): its regeneration_modifier (0x312590, Rust since patch 503,
+    `vostok/lifebone.rs`; ECX the Lifebone its subscriber's invoker 0x312640 calls it on, or a
+    Sponge): one past the 4 leaves the part's tick as it was.
+  - The press (`Artefact::is_ready` of `vostok/artefact_base.rs`, for the pressed copy and each of
+    its kind in the slots) leaves out a copy past the 4 that count; Onyx's extra time counts only the copies fired.
   - The carriers: `shared` offers each carrier's copies that count (`own`).
 - Changes what a match computes: a clause of the `next` row.
 
@@ -1076,11 +1072,11 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   skills before its distance). Not cached across calls: a carrier moves, dies or changes an
   artefact's state between two getter calls of one tick, and each call must see the world as the
   game has it then.
-- Spring: the getters' sites `artefact.shared_modifier` (0x2D5AE6, apply_modifier after it reads
-  the kit's own float) and `artefact.shared_modifiers` (0x2D5C18, apply_modifiers' loop) add, for
+- Spring: `shared_modifier`, asked by the kit's modifiers (patch 479, `vostok::modifiers`) with the
+  kit's own float of an index, adds, for
   an index of Spring's lists (4, 49, 3, 19, 42, 13), the shared copies' node values of that
   index (the passive's +340h, +350h, +3D8h; the active's +360h, +370h, +380h, +3B8h, +3C8h,
-  +3E8h) to the float, so the native's node sum and rule follow. The kit is a player's when it
+  +3E8h) to the float, so the node sum and the rule follow. The kit is a player's when it
   is the current kit of one of the match's players: the match is the engine world's
   (0x1F1D310) game's embedded game world (+18h)'s match (+4D4Ch), live or replay alike, none
   in the lobby.
@@ -1088,7 +1084,7 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   select_animations (0x2D9690) calls, which tick_animations (0x2D8EE0) runs only while the
   player's +33Eh (m_need_to_select_animations, serialized) is set: a player holding one input
   would keep its old speed. So at each player's tick before tick_animations
-  (`battery.carrier_tick` 0x2DAAD3, order 2 after the battery's) its shared movement is summed
+  (`player_tick::on_tick`) its shared movement is summed
   as the getters do, and when it differs from the tick before's, +33Eh is set, as patch 94 does
   for Adrenalin.
   Each completed 50 ms tick records the shared movement sum for this place's current
@@ -1100,15 +1096,15 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   the old world's samples before reading the players present in the restored world.
   Rollback, replay seeking, resync and joining therefore compare against the same
   previous value, including on the tick a Spring enters or leaves range.
-- Onyx: `artefact.shared_protection` (hit_by_type 0x32A020, after apply_hit_modifiers, before
+- Onyx: `artefact_skills::shared_protection` (in patch 491's hit, after the victim's modifiers, before
   the part's protectors): each shared passive Onyx, then one shared active when none of the
   recipient's own Onyx is active, as its protect (0x312BF0) with that Onyx's numbers, for a
   hit of its type on a part of its config (+0C90h).
-- Larkspur: `medical.regenerate` (0x32A53F, order 1, patch 94's booster order 2): each shared
+- Larkspur: a part's regeneration (`vostok::body`, patch 490, before patch 94's booster): each shared
   Lifebone's record for the part (+354h), as its regeneration callback (0x312590) does to the
   rate, delay and limit.
 - Every kind's activation: skill 542's edit-list entry also sets modifier 43 (`armored_trap`)
-  bit 20, patch 94's Medic (`share_active`, `medical.artefact` 0x313333): the kind and its
+  bit 20, patch 94's Medic (`medical::share_active`, at an activation): the kind and its
   active's milliseconds from the copy (`artefact_skills::activated`: Spring +394h, Lifebone
   +494h, Onyx +F14h, each its enable_active's), the kind's own active_resource (+290h) played on
   each recipient with Medic's timed clock, a Lifebone's heal; 20 instances of each kind's
@@ -1201,26 +1197,17 @@ bytes (and updating each player's length) reproduced the original replay
 world at both ticks. Removing the replay's six extra roster-object bytes at
 25.400 s then reproduced the live majority world, CRC `40854459`.
 
-## Cost of the getter and regeneration hooks
+## Cost of the regeneration hooks
 
-The weighted getter's list sort at 0x2D5C32 can overwrite EAX. At 0x2D5C46
-the list in EDI still belongs to the container in EBX. The generated index
-filter uses those registers on both paths. Only the six Spring lists enter
-the existing handler. The handler still decides how wear and the cap affect
-the sum. A hidden set of leg quarters no longer requests three copy counts.
+A hidden set of leg quarters no longer requests three copy counts.
 
-The logic thread calls damage_model::update at 0x2DAAF3. Between its first
-pool lookup at 0x2E504E and its single exit at 0x2E5068 it walks one player's
-linked list, calling body_part::regenerate at 0x2E505A. Its back edge jumps
-to 0x2E5058. The active kit, team and roster membership stay fixed during
-that walk. The part handlers read modifiers, apply regeneration and update
-health and effects. They do not spawn players, change kits or load worlds.
+A body's tick (damage_model::update 0x2E5040, called at 0x2DAAF3, `vostok::body::tick`)
+walks the parts of one player. The active kit, team and roster membership stay fixed
+during that walk: it reads modifiers, regenerates and updates health and effects, and
+does not spawn players, change kits or load worlds.
 
-At the first lookup remember which active roster slots are allies with
-Resonance. An empty set skips only the sharing handler in medical.regenerate.
-The medical handler always runs. For a nonempty set intersect the current
-roster with those indices and recheck the living players, range, inventory,
-power and part records as usual. Even a part with zero initial regeneration
-can gain a rate from a Lifebone. The common exit, including an empty walk,
-restores the full lookup. No native pointer survives a call, and no derived
-set carries over to another tick, kit, rollback or world.
+At its start it finds which active roster slots are allies with Resonance. With none,
+no part looks for a shared Lifebone; the booster's modifiers are always read. With some,
+each part intersects the current roster with those places and rechecks the living players,
+range, inventory, power and part records as usual. Even a part with zero initial
+regeneration can gain a rate from a Lifebone. The set lives in that one call.

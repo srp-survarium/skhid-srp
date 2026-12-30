@@ -20,18 +20,6 @@ impl AmmoId {
     }
 }
 
-impl AmmoId {
-    /// The data of a bullet's round, its +40h (None: no data).
-    ///
-    /// # Safety
-    /// `bullet` is alive.
-    pub(in crate::vostok) unsafe fn of_bullet(bullet: raw::Bullet) -> Option<AmmoId> {
-        // SAFETY: the caller's; the pointer is taken, its data compared,
-        // never read.
-        unsafe { bullet.ammo() }.map(|data| AmmoId(data.address()))
-    }
-}
-
 /// What a round config's `data/<key>` says.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Key {
@@ -98,7 +86,7 @@ impl Chambering {
         // (+538h) is an address, taken and compared.
         let round = unsafe {
             raw::site::rounds_chamber::state(ctx)
-                .and_then(|state| state.weapon())
+                .and_then(|state| state.gun())
                 .and_then(|weapon| weapon.retained_ammo())
                 .map(|item| AmmoId(item.ammo_data().address()))
         };

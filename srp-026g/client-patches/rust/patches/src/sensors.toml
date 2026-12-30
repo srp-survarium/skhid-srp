@@ -1,0 +1,13 @@
+# Patch 510: who is in a zone, over a trap or where somebody would come back is Rust (sensors.rs over crates/game-core). Part 2m of docs/PLAN-RUST-ENGINE.md.
+name = "sensors"
+patch = 510
+
+[[hook]]
+site = "sensors.insert"
+handler = "on_insert"
+replaces = true
+
+[[hook]]
+site = "sensors.remove"
+handler = "on_remove"
+replaces = true

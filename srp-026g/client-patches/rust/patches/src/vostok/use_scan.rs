@@ -18,6 +18,8 @@ use core::ptr::NonNull;
 
 use super::context::{Context, Reg};
 use super::hook::Thread;
+use super::questions::Answers;
+use super::types::GameTime;
 use super::world::{floats, read, write_floats, Player};
 use crate::raw;
 
@@ -99,18 +101,53 @@ impl<'t> Player<'t> {
     /// Every hit of its view ray, `length` long, nearest first (ray_query
     /// sorts them): from its eye (+47Ch) along its view (+46Ch), with the
     /// use scan's filter. None without a physics world.
-    pub fn use_ray(&self, length: f32) -> Option<UseHits<'t>> {
-        // SAFETY: the live player's physics world and its eye matrix; the
-        // vector is ours, set up as detect_usable_object sets its own
-        // (0x2D850F..0x2D851F), the world appends to it.
-        unsafe {
-            let world = self.this.physics_world()?;
-            let mut room = raw::RayHitsStorage::zeroed();
-            let hits = room.handle();
-            hits.set_allocator(Some(raw::image::mt_allocator()));
+    pub fn use_ray(&self, length: f32) -> Option<impl Iterator<Item = UseHit<'t>> + use<'t>> {
+        // SAFETY: the live player's physics world and its eye matrix.
+        let hits = unsafe {
             let eye = self.this.eye();
-            raw::engine_ray_query(Some(world), eye.add(12), eye.add(8), length, Some(hits), GROUP, MASK);
-            Some(UseHits { room, thread: PhantomData })
+            Answers::along(self.thread, self.this.physics_world()?, floats(eye.add(12)), floats(eye.add(8)), length, GROUP, MASK)
+        };
+        Some(hits.map_while(|hit| Some(UseHit { object: hit.object?, point: hit.point, thread: PhantomData })))
+    }
+
+    /// Whether they are at something they use, which takes its time.
+    pub fn uses_something(&self) -> bool {
+        // SAFETY: a live player's own.
+        unsafe { self.use_user().used().is_some() }
+    }
+
+    /// They begin to use what they look at, `at` a point of it.
+    pub fn begin_use(&self, what: Usable<'_>, at: [f32; 3], now: GameTime) {
+        let user = self.use_user();
+        let (eye, feet) = (self.eye_transform(), self.feet());
+        // SAFETY: a live player's own, and a live thing.
+        unsafe {
+            write_floats(user.offset(), core::array::from_fn::<f32, 3, _>(|axis| eye[12 + axis] - feet[axis]));
+            write_floats(user.point(), at);
+            raw::engine_use_begins(Some(what.this), Some(user), now.0);
+        }
+    }
+
+    /// What they are at goes on, now that they look at `found`, or ends.
+    pub fn go_on_with_a_use(&self, found: Option<Usable<'_>>, now: GameTime) {
+        let user = self.use_user();
+        // SAFETY: a live player's own; what they are at is alive while they are.
+        unsafe {
+            let used = user.used();
+            if raw::engine_use_goes_on(used, Some(user), now.0, found.map(|found| found.this)) == 0 {
+                raw::engine_use_ends(used, Some(user));
+            }
+        }
+    }
+
+    /// They let go of what they are at, if anything.
+    pub fn stop_using(&self) {
+        let user = self.use_user();
+        // SAFETY: as above.
+        unsafe {
+            if let Some(used) = user.used() {
+                raw::engine_use_ends(Some(used), Some(user));
+            }
         }
     }
 
@@ -118,48 +155,6 @@ impl<'t> Player<'t> {
     fn use_user(&self) -> raw::UsableUser {
         // SAFETY: an object inside the live player.
         unsafe { self.this.use_user() }
-    }
-}
-
-/// A use scan's hits (a buffer_vector the world filled), freed when dropped
-/// as detect_usable_object frees its own (0x2D866D).
-pub struct UseHits<'t> {
-    room: raw::RayHitsStorage,
-    thread: PhantomData<&'t Thread>,
-}
-
-impl<'t> UseHits<'t> {
-    /// Its hits in their order; one without an object (none: ray_query
-    /// names every hit's) ends them.
-    pub fn iter(&mut self) -> impl Iterator<Item = UseHit<'t>> + '_ {
-        let hits = self.room.handle();
-        // SAFETY: the vector the world filled, alive while self is.
-        let (begin, end) = unsafe { (hits.begin(), hits.end()) };
-        let count = match (begin, end) {
-            (Some(begin), Some(end)) => end.index_from(begin).unwrap_or(0),
-            _ => 0,
-        };
-        (0..count).map_while(move |i| {
-            // SAFETY: the i-th of `count` hits of the vector.
-            let hit = unsafe { begin?.at(i) };
-            // SAFETY: as above; the object a live physics object.
-            let (object, point) = unsafe { (hit.object()?, floats(hit.point())) };
-            Some(UseHit { object, point, thread: PhantomData })
-        })
-    }
-}
-
-impl Drop for UseHits<'_> {
-    fn drop(&mut self) {
-        let hits = self.room.handle();
-        // SAFETY: the vector's own block, from its allocator (ours).
-        unsafe {
-            if let (Some(begin), Some(allocator)) = (hits.begin(), hits.allocator()) {
-                raw::engine_mt_free(Some(allocator), begin.address() as usize as *mut c_void,
-                                    raw::image::HITS_DEALLOCATE as usize as *const u8,
-                                    raw::image::STD_ALLOCATOR_FILE as usize as *const u8, FREE_LINE);
-            }
-        }
     }
 }
 
@@ -188,24 +183,33 @@ impl<'t> UseHit<'t> {
     /// object, is no collision geometry or has none (where the game would
     /// read a null).
     pub fn usable(&self) -> Option<Usable<'t>> {
-        // SAFETY: the hit's live object and its user data; the list is
-        // ours, set up as detect_usable_object's (0x2D859F..0x2D85AF), and
-        // freed as it frees it (0x2D85FC).
-        unsafe {
-            let geometry = raw::engine_collision_geometry(Some(self.object.user()?))?;
-            let mut room = raw::UsableListStorage::zeroed();
-            let list = room.handle();
-            list.set_allocator(Some(raw::image::mt_allocator()));
-            raw::engine_query_usables(Some(list), Some(geometry), raw::image::USABLE_CAST as usize as *const c_void, 0);
-            let (begin, end) = (list.begin(), list.end());
-            let first = begin.filter(|&b| end != Some(b)).and_then(|b| b.object());
-            if let (Some(begin), Some(allocator)) = (begin, list.allocator()) {
-                raw::engine_mt_free(Some(allocator), begin.address() as usize as *mut c_void,
-                                    raw::image::USABLES_DEALLOCATE as usize as *const u8,
-                                    raw::image::STD_ALLOCATOR_FILE as usize as *const u8, FREE_LINE);
-            }
-            Some(Usable { this: first?, thread: PhantomData })
+        // SAFETY: the hit's live object and its user data.
+        let first = unsafe { first_of(self.object.user()?, raw::image::USABLE_CAST, |slot| slot.object()) };
+        first.map(|this| Usable { this, thread: PhantomData })
+    }
+}
+
+/// The first of what belongs to a geometry that `cast` finds to be one of its kind, if it is a geometry.
+///
+/// # Safety
+/// `object` is alive, and `cast` is the image's, whose answers are what `kind` reads.
+pub(super) unsafe fn first_of<T>(object: raw::GameObject, cast: u32, kind: impl FnOnce(raw::UsableSlot) -> Option<T>) -> Option<T> {
+    // SAFETY: the caller's; the list is ours, set up as detect_usable_object's (0x2D859F..0x2D85AF), and freed as it frees it
+    // (0x2D85FC).
+    unsafe {
+        let geometry = raw::engine_collision_geometry(Some(object))?;
+        let mut room = raw::UsableListStorage::zeroed();
+        let list = room.handle();
+        list.set_allocator(Some(raw::image::mt_allocator()));
+        raw::engine_query_usables(Some(list), Some(geometry), cast as usize as *const c_void, 0);
+        let (begin, end) = (list.begin(), list.end());
+        let first = begin.filter(|&b| end != Some(b)).and_then(kind);
+        if let (Some(begin), Some(allocator)) = (begin, list.allocator()) {
+            raw::engine_mt_free(Some(allocator), begin.address() as usize as *mut c_void,
+                                raw::image::USABLES_DEALLOCATE as usize as *const u8,
+                                raw::image::STD_ALLOCATOR_FILE as usize as *const u8, FREE_LINE);
         }
+        first
     }
 }
 

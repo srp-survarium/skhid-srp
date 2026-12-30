@@ -275,13 +275,6 @@ def test_bins():
           f"{os.path.basename(P.death_camera_bin())} is current ({len(fresh)} bytes)")
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "out.bin")
-        subprocess.run([tool("nasm"), "-f", "bin", f"-DCAVE={P.SPOT_VA:#x}",
-                        os.path.join(HERE, "spot_026g.asm"), "-o", out], check=True, timeout=60)
-        fresh = open(out, "rb").read()
-    check(fresh == open(P.spot_bin(), "rb").read(),
-          f"{os.path.basename(P.spot_bin())} is current ({len(fresh)} bytes)")
-    with tempfile.TemporaryDirectory() as tmp:
-        out = os.path.join(tmp, "out.bin")
         subprocess.run([tool("nasm"), "-f", "bin", f"-DCAVE={P.SHARED_UPGRADES_VA:#x}",
                         os.path.join(HERE, "shared_upgrades_026g.asm"), "-o", out], check=True, timeout=60)
         fresh = open(out, "rb").read()
@@ -970,27 +963,7 @@ def test_rust_hooks(original, image, before):
                         or not replay or image.read(replay, len(h["original"])) != h["original"]):
                     bad.append(f"{h['site_name']}: {h['entry']} does not gate the save on {gate:#x}")
             save = prologue
-            if h.get("only") and (index := h["only"].index):
-                # `only` of an element's index: the flags and EAX (its scratch) pushed, the index found
-                # in EAX and tested against its bit set; any other replays the site with both popped;
-                # a set one swaps EAX back and the index into the flags' place, the flags under it:
-                # the dispatch slot and the flags where the save's `lea esp,[esp-4]` / `pushfd` puts
-                # them, so the save goes on from `pushad` and the shim reads the index in the slot.
-                only = linked.symbols[h["entry"] + "_only"]
-                at = 1 + len(index.instructions())          # the compare, after pushfd and the index's
-                pass_, found = listing[at + 4][0], listing[at + 7][0]
-                replay = branch_target(texts[at + 6])
-                if (texts[:4] != ["pushf", "push eax", f"mov eax,{index.element}", f"sub eax,{index.base}"]
-                        or texts[at] != "cmp eax,0x100" or not texts[at + 1].startswith(("jnc ", "jae "))
-                        or branch_target(texts[at + 1]) != pass_ or texts[at + 2] != f"bt [dword {only:#x}],eax"
-                        or not texts[at + 3].startswith(("jc ", "jb ")) or branch_target(texts[at + 3]) != found
-                        or texts[at + 4:at + 6] != ["pop eax", "popf"] or not texts[at + 6].startswith("jmp ")
-                        or not replay or image.read(replay, len(h["original"])) != h["original"]
-                        or texts[at + 7:at + 9] != ["xchg [esp+0x4],eax", "xchg [esp],eax"]):
-                    bad.append(f"{h['site_name']}: {h['entry']} does not test the index of {index.element} "
-                               f"against {h['entry']}_only first and keep it in the dispatch slot")
-                texts, save = texts[at + 9:], prologue[2:]
-            elif h.get("only"):
+            if h.get("only"):
                 # `only`: the register tested against its bit set, nothing saved, before the prologue
                 reg = h["only"].register
                 only = linked.symbols[h["entry"] + "_only"]
@@ -1293,75 +1266,6 @@ def test_fov_lod(original, image, before):
           "(the scoreboard's the last)")
 
 
-def test_weapon_random(original, image, before):
-    """Check 19: a spawn gives the new kit's weapons a random state of the
-    match's own: its hook keeps every register, does the two instructions
-    it replaced and writes the state alone."""
-    entry = P.LATE_JOIN_VA + P.WEAPON_RANDOM_HOOK[2]
-    rows = lambda blob, at, size: ndisasm(blob.read(at, size), at)
-    hook = rows(image, entry, 0x80)
-    hook = hook[:next(i for i, (_, _, text) in enumerate(hook) if text == "ret") + 1]
-    hook_texts = [text for _, _, text in hook]
-    pc = next(i for i, (_, _, text) in enumerate(hook) if text.startswith("call"))
-    add = re.match(r"add ebx,0x([0-9a-f]+)$", hook_texts[pc + 2])
-    stores = [text for text in hook_texts if re.match(r"mov \[", text)]
-    inside = all(entry <= branch_target(text) < hook[-1][0] + 1 for text in hook_texts
-                 if branch_target(text) is not None)
-    check(hook_texts[0] == "pusha" and hook_texts[-4:] == ["popa", "mov edx,[esi]", "mov eax,[edx+0x20]", "ret"]
-          and hook_texts[pc + 1] == "pop ebx" and branch_target(hook_texts[pc]) == hook[pc + 1][0]
-          and add is not None and (hook[pc + 1][0] + int(add.group(1), 16)) & 0xFFFFFFFF == P.WEAPON_BIND_VA
-          and stores == [f"mov [eax+0x{P.WEAPON_RANDOM_FIELD - 0x10:x}],edx"] and inside,
-          f"weapon_random_hook ({entry:#x}): pushad; for the 23 slots of the player's inventory, an item whose "
-          f"vtable+70h is {P.WEAPON_BIND_VA:#x} (taken relative to the code) gets a state at item+5ACh (weapon+5BCh) "
-          "and nothing else is written; popad, the two instructions, ret; no branch leaves it")
-
-def test_kit_state(original, image, before):
-    """Check 21: a spawn gives the new kit's weapons the state a weapon
-    every game has alike: its hook keeps every register, does the two
-    instructions it replaced and writes KIT_STATE_FIELDS alone."""
-    entry = P.LATE_JOIN_VA + P.KIT_STATE_HOOK[2]
-    rows = lambda blob, at, size: ndisasm(blob.read(at, size), at)
-    hook = rows(image, entry, 0xA0)
-    hook = hook[:next(i for i, (_, _, text) in enumerate(hook) if text == "ret") + 1]
-    hook_texts = [text for _, _, text in hook]
-    pc = next(i for i, (_, _, text) in enumerate(hook) if text.startswith("call"))
-    add = re.match(r"add ebx,0x([0-9a-f]+)$", hook_texts[pc + 2])
-    base = 0x594 + 0x10
-    stores = {}
-    for text in hook_texts:
-        match = re.match(r"(or|mov) (byte |dword )?\[edx(?:\+0x([0-9a-f]+))?\],(.*)$", text)
-        if not match:
-            continue
-        field = base + int(match.group(3) or "0", 16)
-        operand = match.group(4)
-        if operand == "byte -0x1":
-            stores[field] = (4, 0xFFFFFFFF)
-        elif operand == "bp":
-            stores[field], stores[field + 1] = (1, 0), (1, 0)
-        elif operand == "ebp":
-            stores[field] = (4, 0)
-        elif match.group(2) == "byte " and operand == "0x0":
-            stores[field] = (1, 0)
-        elif match.group(2) == "dword ":
-            stores[field] = (4, int(operand, 16))
-        else:
-            stores[field] = None
-    wanted = {offset: (size, value) for offset, size, value in P.KIT_STATE_FIELDS}
-    wanted[P.KIT_STATE_TICK_FIELD] = (4, 0xFFFFFFFF)
-    inside = all(entry <= branch_target(text) < hook[-1][0] + 1 for text in hook_texts
-                 if branch_target(text) is not None)
-    other_writes = [text for text in hook_texts if re.match(r"(mov|or|and|add|sub|xor|inc|dec) [a-z ]*\[", text)
-                    and "[edx" not in text]
-    check(hook_texts[0] == "pusha" and hook_texts[-4:] == ["popa", "mov edx,[esi]", "mov edx,[edx+0x1c]", "ret"]
-          and hook_texts[pc + 1] == "pop ebx" and branch_target(hook_texts[pc]) == hook[pc + 1][0]
-          and add is not None and (hook[pc + 1][0] + int(add.group(1), 16)) & 0xFFFFFFFF == P.WEAPON_BIND_VA
-          and stores == wanted and not other_writes and inside,
-          f"kit_state_hook ({entry:#x}): pushad; for the 23 slots of the player's inventory, an item whose "
-          f"vtable+70h is {P.WEAPON_BIND_VA:#x} gets -1 at weapon+5A4h and, when the kit before (the spawn's "
-          "[esp+10h]) is not the new one ([esp+18h]), KIT_STATE_FIELDS; nothing else is written; popad, the two "
-          "instructions, ret; no branch leaves it")
-
-
 def test_first_load(original, image, before):
     """Check 20: a first world's inputs and kit choices, in time order:
     first_load_input and first_load_kit call the game's allocator and the
@@ -1521,7 +1425,7 @@ def test_kit_change(original, image, before):
     stores = sorted({text for _, _, text in rows if re.match(r"^mov \[", text)})
     unknown = unknown_targets(original, image.data, rows)
     check(not unknown and stores == [],
-          "kit_change's calls and ways out are known targets; it stores nothing but on its stack"
+          "the kit change's calls and ways out are known targets; it stores nothing but on its stack"
           + "".join(f"; {t:#x}" for t in unknown) + "".join(f"; {text}" for text in stores))
 
 
@@ -1669,8 +1573,8 @@ def test_weapon_flight(original, image, before):
 def test_artefacts(original, image, before):
     """Check 54: the artefacts (patch 54, ARTEFACTS_*): the block's ways out,
     its data, the hud's text of its hint. check_artefacts_026g.py runs
-    Spring's loader and links, Lifebone's active and the action with the
-    game's own code on made-up artefacts."""
+    Spring's loader and links, Lifebone's active and the action on made-up
+    artefacts."""
     linked = P.arena()
     artefacts_va = linked.blocks["artefacts.code"].va
     code = P.linker.block_bytes(linked, "artefacts.code")
@@ -1681,14 +1585,9 @@ def test_artefacts(original, image, before):
     check(P.artefacts_backs(linked) == list(P.ARTEFACTS_BACKS) and not unknown,
           "its entries go on where they came from (" + ", ".join(hex(a) for a in P.ARTEFACTS_BACKS)
           + "); its calls are known targets" + "".join(f"; {t:#x}" for t in unknown))
-    heals = artefacts_va + names + 87
-    check(code[names:] == b"aim_time_mod\0stopping_power_mod\0pain\0body\0head\0left_hand\0right_hand\0left_leg\0"
-          b"right_leg\0" + struct.pack("<7I", *(artefacts_va + names + at for at in (32, 37, 42, 47, 57, 68, 77)))
-          and f"mov ebp,{artefacts_va + names + 13:#x}" in texts
-          and f"mov ebp,{artefacts_va + names:#x}" in texts and f"mov ebx,{heals:#x}" in texts
-          and f"cmp ebx,{heals + 28:#x}" in texts,
-          "its data: the keys aim_time_mod and stopping_power_mod, and the pools Lifebone's active fills (pain, "
-          "body, head, both hands, both legs)")
+    check(code[names:] == b"aim_time_mod\0stopping_power_mod\0" and f"mov ebp,{artefacts_va + names + 13:#x}" in texts
+          and f"mov ebp,{artefacts_va + names:#x}" in texts,
+          "its data: the keys aim_time_mod and stopping_power_mod")
     hud_source = open(os.path.join(HERE, "..", "flash", "hud", "src", "HUD.as"), encoding="utf-8").read()
     from localization_026g import CATALOG, LANGUAGES, read_translations
     hints = [read_translations(CATALOG / f'{language}.tsv')['st_onyx_activation_hint']
@@ -2045,27 +1944,6 @@ def test_kill_feed(original, image, before):
                   for n in ("CombatLogWallIcon", "CombatLogRicochetIcon", "CombatLogPainIcon")),
           "the hud movie's kill feed row shows penetration_icon, ricochet_icon and pain_icon (its bitmaps "
           "CombatLogWallIcon, CombatLogRicochetIcon and CombatLogPainIcon)")
-
-
-def test_spot(original, image, before):
-    """Check 38: spotting (patch 38, SPOT_*): the code begins with the
-    instructions its jump replaced, leaves only to SPOT_EXITS and holds one
-    absolute value. check_spot_026g.py runs the input apply with the game's
-    own spottable code on made-up hits."""
-    va, old, _, _ = P.SPOT_HOOK
-    code = open(P.spot_bin(), "rb").read()
-    listing = [row for row in ndisasm(code, P.SPOT_VA) if row[2] != "int3"]
-    inside = lambda target: P.SPOT_VA <= target < P.SPOT_VA + len(code)
-    targets = {branch_target(text) for _, _, text in listing if branch_target(text) is not None}
-    starts = {address for address, _, _ in listing}
-    texts = [text for _, _, text in listing]
-    replaced = [text for _, _, text in ndisasm(old, va)]
-    absolute = [text for text in texts if re.search(r"0x[0-9a-f]{5,}", text) and branch_target(text) is None]
-    check({t for t in targets if not inside(t)} == set(P.SPOT_EXITS) and all(t in starts for t in targets if inside(t))
-          and texts[:len(replaced)] == replaced and absolute == [f"cmp dword [ecx],{P.SPOT_OWNER_VTABLE:#x}"]
-          and set(code[listing[-1][0] - P.SPOT_VA + 5:]) <= {0xCC},
-          "the code begins with the instructions it replaces, leaves only to SPOT_EXITS, holds one absolute value "
-          f"({P.SPOT_OWNER_VTABLE:#x}), every branch inside lands on an instruction, int3 after it")
 
 
 def imports(image):
@@ -3087,11 +2965,9 @@ def test_late_join(original, without, server, source):
     warmup_keys = open(P.warmup_keys_bin(), "rb").read()
     # The first page's pieces, in order, none overlapping the next.
     shared = open(P.shared_upgrades_bin(), "rb").read()
-    spot = open(P.spot_bin(), "rb").read()
     pieces = [(0, len(first_page), "the build without the late join's first page"),
               (P.MOUNT_PATCHES_OFFSET, len(mount_patches), "the patches' mount"),
               (P.SHARED_UPGRADES_OFFSET, len(shared), "the shared upgrades' code"),
-              (P.SPOT_OFFSET, len(spot), "the spot code"),
               (P.WARMUP_KEYS_OFFSET, len(warmup_keys), "the warmup keys"),
               (P.SEEK_CLEAR_OFFSET, len(seek), "the seek code"),
               (P.WARMUP_LIMITS_OFFSET, len(warmup_limits), "the warmup camera's limits"),
@@ -3112,9 +2988,7 @@ def test_late_join(original, without, server, source):
           and body[P.MOUNT_PATCHES_OFFSET:P.MOUNT_PATCHES_OFFSET + len(mount_patches)] == mount_patches
           and set(body[P.MOUNT_PATCHES_OFFSET + len(mount_patches):P.SHARED_UPGRADES_OFFSET]) <= {0xCC}
           and body[P.SHARED_UPGRADES_OFFSET:P.SHARED_UPGRADES_OFFSET + len(shared)] == shared
-          and set(body[P.SHARED_UPGRADES_OFFSET + len(shared):P.SPOT_OFFSET]) <= {0xCC}
-          and body[P.SPOT_OFFSET:P.SPOT_OFFSET + len(spot)] == spot
-          and set(body[P.SPOT_OFFSET + len(spot):P.WARMUP_KEYS_OFFSET]) <= {0xCC}
+          and set(body[P.SHARED_UPGRADES_OFFSET + len(shared):P.WARMUP_KEYS_OFFSET]) <= {0xCC}
           and body[P.WARMUP_KEYS_OFFSET:P.WARMUP_KEYS_OFFSET + len(warmup_keys)] == warmup_keys
           and set(body[P.WARMUP_KEYS_OFFSET + len(warmup_keys):P.SEEK_CLEAR_OFFSET]) <= {0xCC}
           and body[P.SEEK_CLEAR_OFFSET:P.SEEK_CLEAR_OFFSET + len(seek)] == seek
@@ -3137,7 +3011,7 @@ def test_late_join(original, without, server, source):
           and set(body[P.WEAPON_PREVIEW_OFFSET + len(weapon_preview):]) <= {0xCC},
           f"its first page is the build's without the late join ({len(first_page)} bytes, then int3) with the "
           f"patches' mount at +{P.MOUNT_PATCHES_OFFSET:#x} (the replay link code's old place before it is int3), "
-          f"the shared upgrades' code at +{P.SHARED_UPGRADES_OFFSET:#x}, the spot code at +{P.SPOT_OFFSET:#x}, "
+          f"the shared upgrades' code at +{P.SHARED_UPGRADES_OFFSET:#x}, "
           f"the warmup keys at +{P.WARMUP_KEYS_OFFSET:#x}, the seek "
           f"code at +{P.SEEK_CLEAR_OFFSET:#x}, the warmup camera's limits at +{P.WARMUP_LIMITS_OFFSET:#x}, the forward effect's scrolling at +{P.FORWARD_SCROLL_OFFSET:#x}, "
           f"the weapon preview's draw at +{P.WEAPON_DRAW_OFFSET:#x}, the warmup look at +{P.WARMUP_LOOK_OFFSET:#x}, "
@@ -3238,8 +3112,6 @@ def test_late_join(original, without, server, source):
     test_fov(original, image, before)
     test_fov_lod(original, image, before)
     test_weapon_camo(original, image, before)
-    test_weapon_random(original, image, before)
-    test_kit_state(original, image, before)
     test_first_load(original, image, before)
     test_seek_clear(original, image, before)
     test_stale_dll(original, image, before)
@@ -3260,7 +3132,6 @@ def test_late_join(original, without, server, source):
     test_rust_hooks(original, image, before)
     test_rust_code(original, image, before)
     test_tab_list(original, image, before)
-    test_spot(original, image, before)
     test_artefacts(original, image, before)
     test_match_keys(original, image, before)
     test_hide_ui(original, image, before)

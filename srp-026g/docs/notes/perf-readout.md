@@ -301,12 +301,12 @@ player's game saw it, sent as the performance summary is (the same opt-in, a min
 confirmed <n>, markers without a confirmed hit <n>, confirmed without a marker <n>, markers unsettled
 <n>, trial none`.
 
-- **Shots:** the player's bullets `emit_bullet` makes (`bullet.emitted`, 0x3228A8, the bullet's
+- **Shots:** the player's bullets `emit_bullet` makes (`bullet_manager.rs` `on_emit`, 0x322830, the bullet's
   shooter +8's place), one a fire time (+5Ch as the constructor wrote it): a shotgun's pellets are one
   shot; a re-simulated tick emits the same shot again at the same time. The player is the network
   client's local player (in a replay the watched one), as each frame's move finds it.
-- **A hit:** a bullet's hit into its shooter's collector (`damage_collector.hit`, patch 167's site:
-  player::generate_hit_event), by victim and time; made again by a re-simulation, the same.
+- **A hit:** a bullet's hit into its shooter's collector (`Hit::mark` in `player_events.rs`,
+  patch 521), by victim and time; made again by a re-simulation, the same.
 - **Markers shown:** patch 167's draw of the changed collector (`damage_collector.draw`) when it did not
   keep it quiet (a hit through a wall) and the collector has a victim: the game's
   `root.crosshair_enemy_hit` call (the movie's own "Kill marker only" or "Hidden" are the player's

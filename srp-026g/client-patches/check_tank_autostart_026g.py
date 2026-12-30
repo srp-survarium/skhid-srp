@@ -38,6 +38,7 @@ import check_hide_ui_026g as hide
 import check_blackout_026g as blackout
 import check_hud_options_026g as hud
 import check_item_hotkeys_026g as hk
+import whole_life_026g as whole_life
 
 TANK, AMOUNT = 0x268, 0x26C                        # oxygen_tank: m_active (u8), m_amount_ms (u32)
 ALIVE, SPAWNED = 0x33C, 0x328                      # the player: m_is_alive, m_inserted_time_in_ms
@@ -85,6 +86,7 @@ class Game(hud.Run):
 def kit_rollback(data):
     """Replay the kit lifecycle from match 0x81c232 on one retained kit object."""
     from check_artefact_carry_026g import Run, STACK, STOP
+    from quiet_player_026g import PROFILE
 
     game = Run(data)
     env_missing = game.block(16)   # GetEnvironmentVariableA: diagnostics disabled
@@ -97,6 +99,8 @@ def kit_rollback(data):
     game.word(game.roster + 4, player)
     game.emu.mem_write(game.roster + 0x0C, b"\x01")
     game.emu.mem_write(player + 0x115, b"\x01")
+    for kit in range(3):                                     # nothing is in its slots: the tank is there already
+        game.emu.mem_write(game.read(player + PROFILE) + 0x98 + 0x704 * kit, struct.pack("<HH", 0xFFFF, 0) * 23)
     tank = game.block(0x300)
     game.word(inventory + 0x10C + 3 * 4, tank)
     game.word(tank, hk.OXYGEN_VTABLE)
@@ -110,7 +114,6 @@ def kit_rollback(data):
     game.word(player + 0x108, holder_vtable)
     game.word(inventory + 0x174, player + 0x108)
     game.word(tank + 0x270, 145_000)
-    game.word(player + SPAWNED, 314_650)
     tick_list = game.world + 0x188A0
 
     def tank_state():
@@ -118,15 +121,11 @@ def kit_rollback(data):
                 tuple(game.read(tick_list + i) for i in (0, 4, 8)))
 
     def carry_bytes():
-        game.saved.clear()
-        game.site(0x2DB47E, [0x2DB483], ebx=player, edi=game.snapshot, ebp=STACK)
-        return bytes(game.saved[:32])
+        return game.save(player)[:32]
 
     def spawn():
-        # base_player::initialize has assigned the same spawn time and zeroed
-        # native actions again. Then setup_from_profile calls the tank's refill.
-        game.word(player + 0x330, 0)
-        game.site(0x2DACD7, [0x2DACDE], esi=player)
+        # With the same spawn time again; setup_from_profile calls the tank's refill.
+        game.life(player).is_born(314_650)
         game.site(0x33E590, [STOP], ecx=tank)
 
     def press():
@@ -135,7 +134,8 @@ def kit_rollback(data):
 
     def load_kit(kit):
         game.word(STACK - 0x100 + 0x7C, 0)  # place already in the world
-        game.site(0x2D2A3A, [0x2DA796], ebx=kit, edi=game.roster, ecx=0)
+        with whole_life.up_to(game.emu, player + whole_life.INSERTED, writes=True):
+            game.goes(0x2D2A3A, (), ebx=kit, edi=game.roster, ecx=0)
 
     def tick(now):
         if game.read(tick_list + 4):
