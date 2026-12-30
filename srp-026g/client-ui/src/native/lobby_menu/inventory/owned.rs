@@ -5,7 +5,7 @@ use super::super::catalogue::attachment::PartPlace;
 use super::super::catalogue::entry::{Entry, Kind};
 use super::super::catalogue::fit::Place;
 use super::super::catalogue::tables::{Magazine, OTHER_FORMS, WEAPON_PARTS};
-use super::super::ids::{DictId, Faction, ItemId, PropertyId, Rarity};
+use super::super::ids::{DictId, Faction, ItemId, NewId, PropertyId, Rarity, ThingId};
 use super::super::item::{Modifier, ModifierKind, Property};
 use super::message::{self, Reticle, Side, WeaponKit};
 use std::collections::BTreeMap;
@@ -17,6 +17,8 @@ use ui_model::{Fault, Reply};
 pub(crate) struct Condition(u8);
 
 impl Condition {
+    const WHOLE: Self = Self(100);
+
     fn of(amount: u32) -> Reply<Self> {
         let percent = u8::try_from(amount).ok().filter(|&percent| percent <= 100);
         percent.map(Self).ok_or(Fault::Argument)
@@ -83,7 +85,7 @@ pub(crate) enum Own {
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Owned {
-    pub id: ItemId,
+    pub id: ThingId,
     pub entry: Rc<Entry>,
     /// Whose goods it is.
     pub seller: Option<Faction>,
@@ -102,11 +104,22 @@ impl Owned {
     pub fn new(row: message::Item, catalogue: &Catalogue) -> Reply<Self> {
         let entry = catalogue.entry(row.dict).ok_or(Fault::Argument)?;
         Ok(Self {
-            id: row.id,
+            id: row.id.into(),
             entry: Rc::clone(entry),
             seller: row.faction,
             own: Own::new(&entry.kind, row)?,
         })
+    }
+
+    /// One bought a moment ago, as the game hands a new one over. The units
+    /// are a stack's.
+    pub fn bought(id: NewId, entry: &Rc<Entry>, seller: Option<Faction>, units: u32) -> Self {
+        Self {
+            id: ThingId::New(id),
+            entry: Rc::clone(entry),
+            seller,
+            own: Own::bought(&entry.kind, units),
+        }
     }
 
     /// The modifications and defects of its own.
@@ -116,6 +129,24 @@ impl Owned {
                 modifiers
             }
             Own::Attachment { .. } | Own::Look { .. } | Own::Stack { .. } => &[],
+        }
+    }
+
+    /// `None` of a thing that has none.
+    pub fn modifiers_mut(&mut self) -> Option<&mut Vec<Modifier>> {
+        match &mut self.own {
+            Own::Outfit(Outfit { modifiers, .. }) | Own::Weapon(Weapon { modifiers, .. }) => {
+                Some(modifiers)
+            }
+            Own::Attachment { .. } | Own::Look { .. } | Own::Stack { .. } => None,
+        }
+    }
+
+    /// `None` of what is no stack.
+    pub fn units(&self) -> Option<u32> {
+        match self.own {
+            Own::Stack { units } => Some(units),
+            Own::Outfit(_) | Own::Weapon(_) | Own::Attachment { .. } | Own::Look { .. } => None,
         }
     }
 
@@ -234,16 +265,39 @@ impl Own {
             _ => return Err(Fault::Argument),
         })
     }
+
+    fn bought(kind: &Kind, units: u32) -> Self {
+        match kind {
+            Kind::Outfit { .. } => Self::Outfit(Outfit::plain(Condition::WHOLE)),
+            Kind::Weapon { .. } => Self::Weapon(Weapon::plain(Condition::WHOLE)),
+            Kind::Attachment(_) => Self::Attachment {
+                on: None,
+                reticle: None,
+            },
+            Kind::Camouflage | Kind::Decal => Self::Look { on: None },
+            Kind::Round { .. }
+            | Kind::Supply { .. }
+            | Kind::Artefact
+            | Kind::Voucher(_)
+            | Kind::Silver
+            | Kind::Gold => Self::Stack { units },
+        }
+    }
 }
 
 impl Outfit {
-    fn new(row: message::Item) -> Reply<Self> {
-        let mut outfit = Self {
-            condition: Condition::of(row.amount)?,
-            modifiers: row.modifiers,
+    fn plain(condition: Condition) -> Self {
+        Self {
+            condition,
+            modifiers: Vec::new(),
             decals: [None; 2],
             camouflage: None,
-        };
+        }
+    }
+
+    fn new(row: message::Item) -> Reply<Self> {
+        let mut outfit = Self::plain(Condition::of(row.amount)?);
+        outfit.modifiers = row.modifiers;
         for record in row.fitted {
             let message::Fitted::Item { item, slot } = record else {
                 return Err(Fault::Argument);
@@ -261,9 +315,9 @@ impl Outfit {
 }
 
 impl Weapon {
-    fn new(row: message::Item) -> Reply<Self> {
-        let mut weapon = Self {
-            condition: Condition::of(row.amount)?,
+    fn plain(condition: Condition) -> Self {
+        Self {
+            condition,
             modifiers: Vec::new(),
             decals: [None; 2],
             camouflage: None,
@@ -272,7 +326,11 @@ impl Weapon {
             muzzle: None,
             grip: None,
             parts: BTreeMap::new(),
-        };
+        }
+    }
+
+    fn new(row: message::Item) -> Reply<Self> {
+        let mut weapon = Self::plain(Condition::of(row.amount)?);
         for modifier in row.modifiers {
             let mut parts = WEAPON_PARTS.iter();
             let part = parts.find(|part| {
@@ -398,7 +456,7 @@ pub(crate) mod tests {
         let helmet = of(&kinds::helmet(), row).unwrap();
         assert_eq!(
             (helmet.id, helmet.entry.name.as_str()),
-            (item(13), "Item 27")
+            (item(13).into(), "Item 27")
         );
         let Own::Outfit(outfit) = &helmet.own else {
             panic!("{helmet:?}")

@@ -45,6 +45,32 @@ numbered! {
     Level(u32);
     /// The three levels of a modified item, 0 for a plain one.
     Rarity(u8);
+    /// A thing bought a moment ago, as the lobby counts them. The server's
+    /// answer gives it an id, or it was not bought.
+    NewId(u32);
+}
+
+/// One of the account's things as the lobby shows it. The game is never told
+/// of a new one before the server has named it.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub(crate) enum ThingId {
+    Known(ItemId),
+    New(NewId),
+}
+
+impl From<ItemId> for ThingId {
+    fn from(item: ItemId) -> Self {
+        Self::Known(item)
+    }
+}
+
+impl ThingId {
+    pub fn known(self) -> Option<ItemId> {
+        match self {
+            Self::Known(item) => Some(item),
+            Self::New(_) => None,
+        }
+    }
 }
 
 impl Rarity {

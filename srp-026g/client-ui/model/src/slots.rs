@@ -5,7 +5,7 @@ use crate::{Name, Value};
 
 macro_rules! profile_slots {
     ($($slot:ident => $field:literal, $child:literal;)+) => {
-        #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
         #[repr(u8)]
         pub enum Slot { $($slot,)+ }
 

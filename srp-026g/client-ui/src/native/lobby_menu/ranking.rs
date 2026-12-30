@@ -59,7 +59,7 @@ pub(crate) enum Owner {
 /// The server's `RESERVED_START`: no ranking is this long.
 const RESERVED: u32 = 2_000_000_000;
 pub(crate) const LOADOUTS: u32 = 2_090_000_000;
-const ITEM_NAMES: u32 = 2_094_000_000;
+pub(crate) const ITEM_NAMES: u32 = 2_094_000_000;
 const KIT_NAMES: u32 = ITEM_NAMES + 1;
 const LOADOUT_NAMES: u32 = ITEM_NAMES + 2;
 pub(crate) const HIDE_OWNED: u32 = 2_096_000_000;

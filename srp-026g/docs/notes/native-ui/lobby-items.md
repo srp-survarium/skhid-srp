@@ -150,7 +150,9 @@ item id of the account, "dict" a dictionary id.
 Every call that names an item goes through `LocalPlayerProfile.itemCall`
 (`:262`): an item bought a moment ago has an id the movie made up
 (0x70000000 and up), and the call is held until the server's id is known,
-or dropped. No such id may leave the screen.
+or dropped. In the screen that is `holdings/` (part 1), whose `ThingId` tells
+such a thing from one the server has named; the game's calls take an `ItemId`,
+so no made-up id can leave.
 
 | name | arguments | when |
 | --- | --- | --- |
@@ -223,9 +225,43 @@ has no such name). None of the three needs a typed action.
 
 ### 1. Account state and guesses (no picture)
 
-A move, buy, sale, upgrade or modification is shown at once and made
-again on the server's state until its mark is answered. Everything below
-draws from this state.
+Written: `client-ui/src/native/lobby_menu/holdings/`, one owner,
+`Holdings::apply(Event) -> Vec<Action>`. A move, buy, sale, upgrade or
+modification is shown at once and made again on the server's state until
+its mark is answered. Everything below draws from this state.
+
+- `state.rs`: the server's last word, and beside it what waits: the state at
+  the last answer, the guesses asked, and what is held back. What is shown is
+  made of these anew after every event, and the difference to what was shown
+  before is what the views are told (`Change`). Nothing goes by time.
+- The rule of the queue, for everything the items' windows ask of the account:
+  it goes out in the order it was asked, up to the first that names a thing
+  whose purchase is not answered. A guess is followed by its mark, and by the
+  panels the game locked inside the call opened again; a request
+  (`ask::Request`) by nothing.
+- An answer says only that the oldest guess was handled. Whether it was done is
+  read from the server's state (`Known::did`), and one that was not comes back
+  as `TakenBack`. The reason is in the game's own box, which came before the
+  answer.
+- Nothing is held for a queue or a room, in the movie neither: the game locks
+  the kit then (`set_ui_element_lock_state`), and takes a move without sending
+  it, whose mark is answered all the same.
+- `rolls.rs`: where the changes of an item's modifications stand
+  (`Ready`, `Rolling`, `Offered`), and the server's draw.
+- `shown.rs`: a thing with its marks: worn or on what, painted or with which
+  scope, the loadouts that use it, its own name. No tile of a thing the account
+  has reads "new", and the game has no favourites: "new" is a mark of the
+  shop's goods that a seller's rank just unlocked (`GangShop.setPlayerProgress`),
+  and belongs with the shop's data in `items-panel`. The tick on goods the
+  account has is `inventory().of_kind(dict)`.
+- Not here: the drawer's Refill, which names a stack just bought by none
+  (`ThingId::known`); what a window shows of a `Request` before its answer (the
+  workshop's slots); a kit held back while a perk is switched (`kit-perks`
+  gives the kit's message on when it is time).
+- A sign-in clears the rolls and asks for them. The server sends only those it
+  has not sent on this connection, so a lobby movie started again without a
+  sign-in knows an item's roll once its window was opened, and until then an
+  upgrade of it waits for the server. The old movie had the same.
 
 - `data/Guesses.as` 663 lines (`data.rs:3-1255`), `data/Relocation.as` 87
   (`data.rs:2041-2178`), `player/LocalPlayerProfile.as:200-325, 514-770,
@@ -638,13 +674,15 @@ one scale for both axes, child order, actions to the game.
 | `rooms.rs`, `rooms/` | Rooms; reads "why no match may be entered" from part 7 |
 
 In `client-ui/src/native/lobby_menu`, without a picture: `skills/`, the
-trees and the builds (`state.rs`, `board.rs`); `catalogue/`, the items; and
-`inventory.rs` with `inventory/owned.rs`, the account's (2. above).
+trees and the builds (`state.rs`, `board.rs`); `catalogue/`, the items;
+`inventory.rs` with `inventory/owned.rs`, the account's (2. above); and
+`holdings/`, what is shown of them before the server answers (1. above).
 
 `client-ui/src/game/lobby.rs` types the calls out: `Move`, `Row` and the
 argument kinds of each name. A screen should make these values directly.
 
-Nothing yet owns: the guesses, the kit, the workshop, loadouts, names.
+Nothing yet owns: the kits' tabs, the loadouts but for their names and what
+they use, the workshop, the shop's goods.
 
 ## Tests that exist
 
@@ -687,7 +725,7 @@ write, tests included.
 | --- | --- | ---: | ---: | --- |
 | items-wire | done with `F-S1` (`catalogue`, `inventory`, `shop`, `kits`, `workshop`, `skills` and `player_info` of `native/lobby_menu/`) | | | the frame's message enum |
 | items-catalogue | done, with `F-D1`: the dictionary, properties, categories, sheets and icon ids; fit rules, filters, kinds of attachments, typed tables, an item from an inventory row; its comparison is owed, below | | | `F-D1` |
-| items-account | server state, guesses, marks, held calls, names, roll states | 2,500 | 1,400 | items-catalogue |
+| items-account | done: server state, guesses, marks, held calls, names, roll states (`holdings/`); its comparison is owed, below | | | items-catalogue |
 | items-numbers | bonuses, shots, sets, match effects as rows of text and verdicts | 2,300 | 1,500 | items-catalogue |
 | items-tile | the tile and its badges | 1,300 | 800 | items-catalogue, button |
 | items-list | window, tabs, filters, sellers, order, grid data, boxes, sell duplicates, near items | 2,900 | 1,400 | items-tile, items-account, tabs, grid |
@@ -746,10 +784,30 @@ How each is compared with the panels, and what could go wrong:
   and its item is not told to be on anything; a second sight's side comes with
   the kit's record also when the sight is that record's own item; the sets'
   table numbers the skill trees from 1, `BranchId` and the calls from 0.
-- **items-account**: a script of requests with late, refused and repeated
-  answers; compare the calls out word for word. Traps: the call held for
-  a bought item's id; `K1;0`; a push between a request and its mark; the
-  same inventory object again must not redraw.
+- **items-account**: written, with a test of each request, guess, answer,
+  refusal and mark (`holdings/tests.rs`, many of them the old movie's own from
+  `scripts/lobby-prediction`). Owed: the comparison of the calls out, word for
+  word, on one script over the account of those tests:
+  1. the helmet off, the server's kit, `K1;1`; the pistol on, the kit without
+     it, `K1;1`;
+  2. two moves, then the two kits and two answers;
+  3. a pistol bought; the inventory with it before `K1;1`; a clip of rounds
+     bought, and refused; the worn helmet sold and a clip before its answer;
+  4. a helmet bought and put on: the move, its mark and `srp_shown_kit` with 0
+     in the slot, then with the id; the workshop opened and closed on it by the
+     old id;
+  5. a rifle bought and refused, sold and switched to its other form meanwhile:
+     neither call goes out;
+  6. a modification changed (`S2` row, 0x82f2c5b2), the second offer taken, `W2`
+     rows and native answers, two `K1;1`; then an upgrade;
+  7. `K1;0` in the middle of a purchase with a call held on it;
+  8. two renames, the first refused; a loadout's.
+
+  Kept out, by the differences in the engine plan: a second request while the
+  first is held, a stack just bought and moved, an upgrade that cannot be drawn.
+  Traps: `srp_shown_kit` goes out when the kit shown changes, not at each push;
+  a push between a request and its mark draws nothing; the words of the
+  modification window name no item, the `W2` row before them does.
 - **items-numbers**: compare every row's text for all weapons and rounds
   of the dictionary. Traps: rounding, float noise, a property without an
   order, best-roll colours.

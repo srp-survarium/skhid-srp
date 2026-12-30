@@ -12,6 +12,9 @@
 //!   its own in `<part>/action.rs`.
 //! - `shared.rs` is what every part reads: the items (`catalogue`), the
 //!   account and the factions.
+//! - `holdings.rs` is what the player has, with what was asked and is shown
+//!   before its answer. Everything the items' windows ask of the account goes
+//!   through it.
 //!
 //! Past these files nothing is a `Value` or a name.
 #![forbid(unsafe_code)]
@@ -38,6 +41,7 @@ mod clan;
 mod dialogs;
 mod factions;
 mod friends;
+mod holdings;
 mod inventory;
 mod invitations;
 mod kits;
