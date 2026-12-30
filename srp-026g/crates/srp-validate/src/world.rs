@@ -42,6 +42,11 @@ pub use player_tail::{
     HitEmitter, MAX_HIT_EFFECTS, MAX_PLAYER_EFFECTS,
     InventoryHeader, PlayerState, Stamina, own_gun_id, player_head, player_tail, player_tail_kept,
 };
+pub use effects::EffectFields;
+pub use player_tail::{
+    BatteryMotionFields, BatteryStateFields, CarriedBatteryFields, HeadFields, StaminaFields,
+    write_active_objects, write_inventory_slots, write_inventory_weight, write_no_carried_battery,
+};
 mod weapon;
 pub use weapon::{
     AmmoSwitch, AnimationWait, Breath, BreathState, Fire, HIT_BODY_PARTS, HitBodyPart, InHand, Jump,
