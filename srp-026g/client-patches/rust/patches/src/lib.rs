@@ -201,6 +201,7 @@ pub mod file_check;
 pub mod memory_report;
 pub mod memory_profile;
 pub mod hud_cursor;
+pub mod rust_ui;
 pub mod voice;
 pub mod ban_time;
 pub mod sign_in_cipher;

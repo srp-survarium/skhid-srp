@@ -981,6 +981,11 @@ va	status	ref_021d	name
 0x00209710	reviewed	0x00163a97	survarium::chat_handler::add_new_tab
 0x00209ac0	reviewed	0x00163bfa	survarium::chat_handler::set_local_player_name
 0x00209b30	reviewed	0x00163c3d	survarium::chat_handler::focus
+0x00209c20	observed		survarium::chat_handler::open_conversation [descriptive]
+0x0028c000	observed		survarium::lobby_menu::on_start_friend_message [descriptive]
+0x0028c820	observed		survarium::lobby_menu::on_chat_enter_start [descriptive]
+0x0028c910	observed		survarium::lobby_menu::on_chat_enter_cancel [descriptive]
+0x0028c930	observed		survarium::lobby_menu::on_chat_tab_close [descriptive]
 0x00209f60	reviewed	0x00163ddc	survarium::chat_handler::close_conversation
 0x00209ff0	reviewed	0x00163e47	survarium::chat_handler::add_squad_tab
 0x0020a070	reviewed	0x00163eb4	survarium::chat_handler::remove_squad_tab
@@ -2804,6 +2809,8 @@ va	status	ref_021d	name
 0x00071600	observed		vostok::physics::new_animated_bt_hit_model
 0x0028bee0	reviewed		survarium::lobby_menu::find_players
 0x0026b660	reviewed		survarium::messaging_client::find_players
+0x0028c5e0	reviewed		survarium::lobby_menu::important_message_read
+0x00220790	reviewed		survarium::lobby_menu::add_notification [descriptive]
 0x0026b6f0	reviewed	0x0019b858	survarium::messaging_client::process_incoming_text_message
 0x000dde70	reviewed	0x000ac765	vostok::command_line::key::is_set
 0x001ae390	reviewed	0x0010affb	vostok::render::stage_apply_distortion::is_effects_ready
@@ -3401,6 +3408,148 @@ va	status	ref_021d	name
 0x00357eb0	observed		vostok::lzma2_compressor::decompress
 0x002669a0	observed		survarium::match_time_vi_spawn_rule::on_match_ready
 0x002670d0	observed		survarium::match_time_vi_spawn_rule::on_match_finished
+0x000f7650	reviewed	0x000bedb5	malloc
+0x000f7680	reviewed	0x000bedfb	realloc
+0x000f76b0	reviewed		free
+0x001ed590	reviewed	0x001542a9	survarium::game::toggle_pause
+0x001ed5c0	reviewed	0x001542db	survarium::game::pause
+0x001ed650	reviewed	0x0015434c	survarium::game::resume
+0x001eda40	reviewed	0x00154551	survarium::scaleform_movie_cook::on_raw_data_loaded
+0x001ee2e0	reviewed		survarium::game::replay_seek_to
+0x00208550	reviewed		survarium::chat_handler::send_function
+0x002089d0	reviewed	0x001632ff	survarium::chat_handler::on_message_typed
+0x0021eb60	reviewed	0x001700b6	survarium::login_menu::tick
+0x0021eea0	reviewed	0x0017030f	survarium::login_menu::set_status
+0x00225130	reviewed	0x001761c7	survarium::lobby_menu::set_cursor
+0x002251b0	reviewed	0x00176211	survarium::lobby_menu::set_fps_stats
+0x0022a480	reviewed		survarium::lobby_menu::highlight_element
+0x0022a550	reviewed		survarium::lobby_menu::highlight_index
+0x0022a660	reviewed		survarium::lobby_menu::enable_element
+0x0022a730	reviewed		survarium::lobby_menu::enable_index
+0x00233810	reviewed	0x00180d6e	survarium::game_world_ui::game_world_ui
+0x00233d30	reviewed	0x001810d2	survarium::game_world_ui::scaleform_callback
+0x00236950	reviewed		survarium::game_world_ui::~game_world_ui
+0x0023a9d0	reviewed		survarium::game_world_ui::show_replay_ui
+0x00261760	reviewed	0x00196d3e	survarium::options_item_float::scaleform_call
+0x00261890	reviewed	0x00196e10	survarium::options_item_bool::scaleform_call
+0x002618d0	reviewed	0x00196e2b	survarium::options_gamma_selector::scaleform_call
+0x00262020	reviewed	0x00197363	survarium::options_monitor_index_selector::scaleform_call
+0x0028c280	reviewed		survarium::lobby_menu::relocate_items_callback
+0x0028ce30	reviewed	0x001a5677	survarium::login_menu_external_handler::scaleform_callback
+0x0028d2d0	reviewed		survarium::login_menu::set_cursor
+0x0028d330	reviewed	0x001a58fa	survarium::login_menu::on_resources_ready
+0x002ae610	reviewed		Scaleform::GFx::State::deleting_destructor
+0x002ae750	reviewed	0x001b458e	survarium::flash_factory::flash_factory
+0x002aeab0	reviewed	0x001b48b0	survarium::flash_factory::build_movie
+0x002aeff0	reviewed		survarium::flash_renderer::flash_renderer
+0x002af0f0	reviewed	0x001b4dbb	survarium::flash_renderer::present
+0x002af180	reviewed		survarium::flash_renderer::set_viewport
+0x002af400	reviewed		vostok::ui::movie_view::set_viewport
+0x002af540	reviewed		vostok::ui::movie_view::mouse_move
+0x002af610	reviewed		vostok::ui::movie_view::mouse_button
+0x002af680	reviewed		vostok::ui::movie_view::key
+0x002af700	reviewed		vostok::ui::movie_view::character
+0x002af730	reviewed		vostok::ui::movie_view::invoke_variadic
+0x002af940	reviewed		survarium::flash_external_interface::Callback
+0x002af970	reviewed	0x001b57bf	survarium::flash_external_handler::flash_external_handler
+0x002af9c0	reviewed	0x001a58de	survarium::flash_external_handler::deleting_destructor
+0x002af9f0	reviewed		survarium::flash_function_handler::deleting_destructor
+0x002afa20	reviewed		survarium::flash_function_handler::Call
+0x002b0760	reviewed		Scaleform::Render::D3D1x::HAL::PrepareForReset
+0x002b07d0	reviewed	0x001b62b4	Scaleform::Render::D3D1x::HAL::RestoreAfterReset
+0x00420f17	reviewed		operator delete
+0x00421e7e	reviewed		operator new
+0x00505600	reviewed		Scaleform::GFx::StateBag::SetState
+0x00505620	reviewed		Scaleform::GFx::StateBag::GetStateAddRef
+0x00505c70	reviewed		Scaleform::RefCountImpl::~RefCountImpl
+0x0050e970	reviewed		Scaleform::GFx::AmpServer::null_advance_frame
+0x00510b70	reviewed		Scaleform::GFx::MovieImpl::SetViewAlignment
+0x00511590	reviewed		Scaleform::GFx::Movie::SetVariable
+0x00511680	reviewed		Scaleform::GFx::Movie::InvokeV
+0x00511720	reviewed		Scaleform::GFx::Movie::CreateFunction
+0x00511be0	reviewed		Scaleform::GFx::MovieImpl::SetViewScaleMode
+0x00512270	reviewed		Scaleform::GFx::MovieImpl::ForceCollectGarbage
+0x005134b0	reviewed		Scaleform::GFx::MovieImpl::SetBackgroundAlpha
+0x00513580	reviewed		Scaleform::GFx::MovieImpl::HandleEvent
+0x00519850	reviewed		Scaleform::GFx::MovieImpl::SetViewport
+0x0051d840	reviewed		Scaleform::GFx::MovieImpl::Restart
+0x0051eee0	reviewed		Scaleform::GFx::MovieImpl::GetDisplayHandle
+0x0051ef10	reviewed		Scaleform::GFx::MovieImpl::GetUserData
+0x0051ef20	reviewed		Scaleform::GFx::MovieImpl::SetUserData
+0x0051f060	reviewed		Scaleform::GFx::MovieImpl::GetStateBagImpl
+0x0065e030	reviewed		Scaleform::GFx::TextField::set_vertical_alignment [descriptive]
+0x006a2e50	reviewed		Scaleform::GFx::AS2::ArrayProto::sort [native entry]
+0x006a7da0	reviewed		Scaleform::GFx::AS2::ArrayProto::sortOn [native entry]
+0x0070b950	reviewed		Scaleform::GFx::AS3::Instances::fl::Array::sort [AS3 thunk]
+0x00724500	reviewed		Scaleform::GFx::AS3::Instances::fl::Array::sortOn_compare [descriptive]
+0x0072b4a0	reviewed		Scaleform::GFx::AS3::Instances::fl::Array::sortOn_partition [descriptive]
+0x007345f0	reviewed		Scaleform::GFx::AS3::Instances::fl::Array::sortOn [AS3 thunk]
+0x00738bf0	reviewed		Scaleform::GFx::AS3::Instances::fl::Array::sort
+0x007396c0	reviewed		Scaleform::GFx::AS3::Instances::fl::Array::sortOn
+0x0077b2e0	reviewed		Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::setVerticalAlign
+0x0077b420	reviewed		Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::getVerticalAlign
+0x0077e970	reviewed		Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::getVerticalAlign_thunk [descriptive]
+0x0077fb00	reviewed		Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::setVerticalAlign_thunk [descriptive]
+0x007837a0	reviewed		Scaleform::GFx::AS3ValueObjectInterface::GetArraySize
+0x0078c200	reviewed		Scaleform::GFx::AS3ValueObjectInterface::ObjectAddRef
+0x00798410	reviewed		Scaleform::GFx::AS3ValueObjectInterface::PushBack
+0x00798670	reviewed		Scaleform::GFx::AS3::MovieRoot::ForceCollectGarbage
+0x007c6e70	reviewed		Scaleform::GFx::AS3::MovieRoot::ASValue2Value
+0x007c7370	reviewed		Scaleform::GFx::AS3::MovieRoot::CreateObject
+0x007c7640	reviewed		Scaleform::GFx::AS3::MovieRoot::CreateArray
+0x007c76d0	reviewed		Scaleform::GFx::AS3::MovieRoot::CreateFunction
+0x007c7f20	reviewed		Scaleform::GFx::AS3::MovieRoot::GetVariable
+0x007c8000	reviewed		Scaleform::GFx::AS3::MovieRoot::SetVariable
+0x007c8f30	reviewed		Scaleform::GFx::AS3::MovieRoot::Invoke
+0x007c92c0	reviewed		Scaleform::GFx::AS3::MovieRoot::InvokeV
+0x0082563a	reviewed		_CIfmod
+0x00866ef0	reviewed		Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::init_setVerticalAlign [descriptive]
+0x00866f10	reviewed		Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::init_getVerticalAlign [descriptive]
+0x001ea9f0	observed	0x001524b9	survarium::game::on_base_resources_created
+0x001eb3c0	observed		survarium::game::on_network_stats_movies_created [descriptive]
+0x001ebf60	observed		survarium::game::create_replay_network_client [descriptive]
+0x0020be50	observed		survarium::network_stats_seconds::show_movie [descriptive]
+0x0020d200	observed		survarium::network_stats_orders_channel::show_movie [descriptive]
+0x0020df00	observed		survarium::network_stats_packets::show_movie [descriptive]
+0x0020f210	observed		survarium::network_stats_packets_sequence::show_movie [descriptive]
+0x00210300	observed		survarium::network_stats_ports::show_movie [descriptive]
+0x002111e0	observed		survarium::network_stats_match_received_messages::show_movie [descriptive]
+0x00214820	observed		survarium::network_stats_match_sent_messages::show_movie [descriptive]
+0x002151a0	observed		survarium::network_stats_lobby_received_messages::show_movie [descriptive]
+0x00215f20	observed		survarium::network_stats_lobby_sent_messages::show_movie [descriptive]
+0x002a9710	observed		survarium::hud_game_effect_presenter::on_event
+0x002a99c0	observed		survarium::hud_game_effect_presenter::deserialize
+0x007602b0	reviewed		Scaleform::GFx::AS3::Instances::fl_display::MovieClip::gotoAndStop
+0x007cf660	reviewed		Scaleform::GFx::AS3::MovieRoot::RunActionQueue [descriptive]
+0x002a0f90	reviewed		survarium::lobby_menu::set_clan_creation_enabled
+0x002a1030	reviewed		survarium::lobby_menu::set_clan_window_state
+0x002a1090	reviewed		survarium::lobby_menu::set_clan_reservation_enabled
+0x002a11a0	reviewed		survarium::lobby_menu::set_clan_manage_permissions
+0x002a1950	reviewed		survarium::lobby_menu::request_clan_name_validation
+0x002a1bb0	reviewed		survarium::lobby_menu::request_clan_abbreviation_validation
+0x002a1e10	reviewed		survarium::lobby_menu::reserve_clan_name
+0x002a24d0	reviewed		survarium::lobby_menu::update_daily_message
+0x002a28e0	reviewed		survarium::lobby_menu::clan_create_rank
+0x00271fd0	observed		survarium::lobby_client::read_clan_info
+0x0021fd40	observed	0x001769a7	survarium::lobby_menu::update_play_button_state
+0x0021fa10	reviewed		survarium::lobby_menu::set_play_button_state [descriptive]
+0x0021fa80	reviewed		survarium::lobby_menu::set_play_button_enabled [descriptive]
+0x00220730	reviewed		survarium::lobby_menu::allow_match_making_settings [descriptive]
+0x0022a080	reviewed		survarium::lobby_menu::set_subsystem_active [descriptive]
+0x0022a140	reviewed		survarium::lobby_menu::set_subsystem_enabled [descriptive]
+0x0022a200	reviewed		survarium::lobby_menu::lock_subsystems [descriptive]
+0x0022a270	reviewed		survarium::lobby_menu::unlock_subsystems [descriptive]
+0x0022a2e0	reviewed		survarium::lobby_menu::close_subsystems [descriptive]
+0x0028c320	reviewed		survarium::lobby_menu::play_button_clicked [descriptive]
+0x002a2ec0	reviewed		survarium::lobby_menu::checkbox_tournament_match_clicked [descriptive]
+0x002a2f80	reviewed		survarium::lobby_menu::clan_match_closed [descriptive]
+0x0029aaf0	reviewed		survarium::lobby_menu::show_match_statistic
+0x0029ed60	reviewed		survarium::lobby_menu::close_victory_screen
+0x0029ed70	reviewed		survarium::lobby_menu::victory_screen_request_player_data
+0x001ed880	reviewed		survarium::flash_movie_cook::flash_movie_cook [descriptive]
+0x0026cf90	reviewed		survarium::lobby_menu::is_typing [descriptive]
+0x0028cc70	reviewed		survarium::lobby_menu::system_message_ok_clicked
+0x002a2ba0	reviewed		survarium::lobby_menu::system_message_clicked
 0x0022edc0	observed		survarium::project_cooker_simple::on_environment_loaded [descriptive]
 0x002f2230	observed		survarium::gather_victory_items_rule_cook::load_spawner [descriptive]
 0x002f2880	observed		survarium::gather_victory_items_rule_cook::on_project_and_items_loaded [descriptive]

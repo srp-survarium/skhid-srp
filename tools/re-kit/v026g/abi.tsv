@@ -1141,9 +1141,8 @@ va	name	source	ret_cleanup	result
 0x00265980	survarium::lobby_character::update_decal_preview	manual	0	
 0x00267a40	survarium::timelimit_rule::timelimit_rule	manual	4	EAX: this; the vtable 0xA06E8C (RTTI timelimit_rule) stored at 0x267A61 over the core's 0xA06E2C
 0x0026b1b0	survarium::messaging_client::read_important_message	manual	12	
-0x0026cb80	survarium::lobby_menu::on_keyboard_action	manual	12	first, for every key in the lobby, invokes root.has_active_window (0x26CBF9, its name 0xA07404, through 0x511600) on the lobby's movie; LobbyMenu.has_active_window reads stage.focus (the access violation at 0x77200B of 2026-10-22, patch 52); Esc then root.close_active_window (0xA0741C); the answer, read once at 0x26CC06, decides Esc: true calls root.close_active_window (results up, [this+313Ah]: at 0x26CC32, al 0; else 0x26CE32, al 1), false calls 0x1EDBC0 (the game's menu) at 0x26CE56; the Esc key is not handed to the movie; nothing is asked unless the game state is 0 or 4 (0x26CBB6..0x26CBC8: not in a match or its loading)
+0x0026cb80	survarium::lobby_menu::on_keyboard_action	manual	12	first, for every key in the lobby, invokes root.has_active_window (0x26CBF9, its name 0xA07404, through 0x511600) on the lobby's movie; LobbyMenu.has_active_window reads stage.focus (the access violation at 0x77200B of 2026-10-22, patch 52); Esc then root.close_active_window (0xA0741C); the answer, read once at 0x26CC06, decides Esc: true calls root.close_active_window (results up, [this+313Ah]: at 0x26CC32, al 0; else 0x26CE32, al 1), false calls 0x1EDBC0 (the game's menu) at 0x26CE56; a pressed Esc is then not handed to the movie. Results down, a press of any key goes to the movie before that (0x26CCA9, al 1) while root.is_typing is true (0x26CF90), and a held or released key always does (0x26CDF8). Results up, 0x26CC0E does not look at the key's state: held and released Esc ask and call too; nothing is asked unless the game state is 0 or 4 (0x26CBB6..0x26CBC8: not in a match or its loading)
 0x0026cff0	survarium::lobby_menu::on_mouse_key_action	manual	12	AL: Observed constant1 on local return path
-0x0026d090	survarium::lobby_menu::on_mouse_move	manual	16	AL: Observed constant1 on local return path
 0x0026d130	survarium::lobby_menu::mouse_ray	manual	4	the normalized direction at [EDI], the eye at [entry ESP+4]
 0x0026daa0	survarium::base_game_statistics_handler::on_victory_item_event	manual	16	
 0x0026e4e0	survarium::player_result_brief::deserialize	manual	0	
@@ -3894,6 +3893,129 @@ va	name	source	ret_cleanup	result
 0x00357eb0	vostok::lzma2_compressor::decompress	manual	20	AL: 1 when Lzma2Decode has no fault. ECX: its +4 the allocator, its +18h the dictionary byte
 0x002669a0	survarium::match_time_vi_spawn_rule::on_match_ready	manual	4	void
 0x002670d0	survarium::match_time_vi_spawn_rule::on_match_finished	manual	0	void
+0x000f7650	malloc	manual	0	EAX: allocated block. Initializes the allocator at 0x1F1D3F4 if necessary and calls 0x10A9D0 with the description at 0x9E863C (from malloc).
+0x000f7680	realloc	manual	0	EAX: resized block. Uses allocator 0x1F1D3F4, 0x10AA30 and description at 0x9E8648 (from realloc).
+0x000f76b0	free	manual	0	No return value. Calls 0x10AAA0 on allocator 0x1F1D3F4. Tail destination of operator delete at 0x420F1D.
+0x001ed590	survarium::game::toggle_pause	manual	0	Replay player button at 0x233E02. Tests the game client's slot +20h, selects pause or resume by 0x1F1DA3C.
+0x001ed5c0	survarium::game::pause	manual	0	Sets 0x1F1DA3C to 1 if clear, records the clock at game+52F0h.
+0x001ed650	survarium::game::resume	manual	0	Clears 0x1F1DA3C if set and measures time since game+52F0h.
+0x001eda40	survarium::scaleform_movie_cook::on_raw_data_loaded	manual	8	none. 0x1EDB01 passes the pinned source bytes, size and resource name to build_movie and stores its result in the new holder at +108h.
+0x00208550	survarium::chat_handler::send_function	manual	4	The chat_handler +4 subobject installed by 0x208112. Reads text and channel from the movie and writes the result.
+0x002089d0	survarium::chat_handler::on_message_typed	manual	4	0x208808 ignores the result. For channel 4, root.active_tab_id at 0x208A39 returns uint at result+8. Matches the id at +40h of [this+1Ch,this+20h) rows of 44h, then consumes that row as the recipient at 0x208A6E.
+0x0021eb60	survarium::login_menu::tick	manual	12	Advances the login menu and cursor movies at 0x21EBD6 and 0x21EBFA.
+0x00225130	survarium::lobby_menu::set_cursor	manual	0	none. A changed cursor number at 0x2260A90 goes to root.setCursor as a single uint (0x22517A).
+0x002251b0	survarium::lobby_menu::set_fps_stats	manual	8	Truncates the frame rate to a u16 and invokes root.set_fps with one uint on the movie at +690h. Result unused.
+0x0022a480	survarium::lobby_menu::highlight_element	manual	8	void. GetVariable at 0x22A4BD and Invoke at 0x22A513.
+0x0022a550	survarium::lobby_menu::highlight_index	manual	8	void. Invoke lookup at 0x22A5A8 and highlight_element at 0x22A5FA.
+0x0022a660	survarium::lobby_menu::enable_element	manual	8	void. GetVariable at 0x22A69D and Invoke at 0x22A6F3.
+0x0022a730	survarium::lobby_menu::enable_index	manual	8	void. Invoke lookup at 0x22A788 and enable_element at 0x22A7DA.
+0x00236950	survarium::game_world_ui::~game_world_ui	manual	0	None. Drops the movie resources at +14h, +10h, +0Ch and +8. Directly destroys the state at +4 at 0x2369F8. Called by 0x1F74B7 and 0x233BC3.
+0x00261310	survarium::options_item_int::scaleform_call	manual	4	Updates the pending option as the movie setter, reached via 0x2AFA5D.
+0x00261890	survarium::options_item_bool::scaleform_call	manual	4	Updates the pending option as the movie setter, reached via 0x2AFA5D.
+0x002618d0	survarium::options_gamma_selector::scaleform_call	manual	4	Updates the pending option as the movie setter, reached via 0x2AFA5D.
+0x00262020	survarium::options_monitor_index_selector::scaleform_call	manual	4	Updates the pending option as the movie setter, reached via 0x2AFA5D.
+0x002620a0	survarium::options_graphics_quality_selector::scaleform_call	manual	4	Updates the pending option as the movie setter, reached via 0x2AFA5D.
+0x0026d090	survarium::lobby_menu::on_mouse_move	manual	16	AL: 1 after dispatching cursor X, Y and wheel via the lobby's slot +30h. Windowed byte at render_output_window+114h selects system cursor over accumulated counts.
+0x00286410	survarium::fill_items_dictionary_impl	manual	0	Builds one array for the movie, then tries both root.itemDescriptor.setItemsDictionary (0x287C39, HUD) and root._itemDescriptor.setItemsDictionary (0x287C59, lobby). Neither result is used.
+0x0028c280	survarium::lobby_menu::relocate_items_callback	manual	4	FunctionHandler recipient at 0x9FFEE8 set at 0x21CA00. Passes the move request and the lobby logic to 0x2812E0.
+0x0028ce30	survarium::login_menu_external_handler::scaleform_callback	manual	16	Login dispatch for the handler installed at 0x28D76B, including sign_in_button_clicked and set_mouse_cursor.
+0x0028d2d0	survarium::login_menu::set_cursor	manual	0	none. 0x28D2C2 passes the external call argument to this method. Invokes root.setCursor with one uint at 0x28D307.
+0x002ae550	survarium::scaleform_engine::initialize_system	manual	0	None used. Called at 0x187E7. Installs the allocator at 0x22613B4, calls 0x2AEF30 and sets the logging callback at 0x1F1DA0C.
+0x002ae610	Scaleform::GFx::State::deleting_destructor	manual	4	EAX: old object address. At 0xA0D6A8 slot 0, sets vtable 0xA0D608, runs 0x505C70 and frees on the Scaleform heap if requested.
+0x002ae750	survarium::flash_factory::flash_factory	manual	4	EAX: the initialized factory. Stores the Loader at +0 (0x2AE7FE), wraps the render queue at +4 (0x2AEA2E) and logs flash_factory created at 0x2AE827.
+0x002aeff0	survarium::flash_renderer::flash_renderer	manual	12	EAX: the initialized 10h-byte renderer at render_output_window+30B0h (0x119A15). HAL at +8, renderer at +0Ch. Publishes both to the factory queue at 0x2AF0B8 and 0x2AF0D2.
+0x002af0f0	survarium::flash_renderer::present	manual	8	none; 0x13CFF3 submits the sorted movie views. Updates each viewport at 0x2AF12D then draws the captured display at 0x2AF15E if 0x50FEC0 succeeds.
+0x002af180	survarium::flash_renderer::set_viewport	manual	12	No result used. Sets the size of the movie renderer then initializes or restores its HAL. Called on construction at 0x119A36 and on set_size at 0x119BDE.
+0x002af400	vostok::ui::movie_view::set_viewport	manual	8	none. Writes width and height at +0Ch and +10h, invokes root.set_viewport via 0x2AF730 then calls Movie::SetViewport (vtable +2Ch).
+0x002af540	vostok::ui::movie_view::mouse_move	manual	12	none. Dispatches MouseMove (1) and MouseWheel (4) via GFx::Movie vtable +88h at 0x2AF58B and 0x2AF5F9.
+0x002af610	vostok::ui::movie_view::mouse_button	manual	12	none. Builds a mouse button event and calls GFx::Movie vtable +88h at 0x2AF66B.
+0x002af680	vostok::ui::movie_view::key	manual	12	none. Builds KeyDown (5) or KeyUp (6) and calls GFx::Movie vtable +88h at 0x2AF6F3.
+0x002af700	vostok::ui::movie_view::character	manual	0	none. Constructs a CharEvent (1Ah, text at +8) and calls GFx::Movie vtable +88h at 0x2AF72A.
+0x002af730	vostok::ui::movie_view::invoke_variadic	manual	0	AL: Movie::InvokeV result. Passes a null result and takes the address of the remaining stack arguments for the va_list at 0x2AF734. Called only at 0x2AF4E2.
+0x002af940	survarium::flash_external_interface::Callback	manual	16	Forwards to the game's slot +4 with the movie's user data from slot +98h (0x2AF949).
+0x002af970	survarium::flash_external_handler::flash_external_handler	manual	0	EAX: the initialized handler. Allocates the 10h-byte external state on [0xAF30E0], reference count 1, type 6, vtable 0xA0D6A8, recipient at +0Ch. Stores it at handler+4.
+0x002af9c0	survarium::flash_external_handler::deleting_destructor	manual	4	EAX: old object address. Restores vtable 0xA0D6B4. Calls slot 0 of the external state at +4 directly with 1 at 0x2AF9D6, bypassing its reference count. Also the login handler destructor at 0xA0A91C.
+0x002af9f0	survarium::flash_function_handler::deleting_destructor	manual	4	EAX: old object address. At 0xA0D6C0 slot 0, sets vtable 0xA0D6D4 and runs 0x505C70 before optional heap free.
+0x002afa20	survarium::flash_function_handler::Call	manual	4	At 0xA0D6C4. Adapts Params to [result, arguments, view, count] for the registered handler's slot zero.
+0x002b0760	Scaleform::Render::D3D1x::HAL::PrepareForReset	manual	0	None. Called at 0x119B45 before sizing the output. Releases the cached render/depth views, notifies event 2 and sets bit 0x2000.
+0x002b07d0	Scaleform::Render::D3D1x::HAL::RestoreAfterReset	manual	0	AL: readiness. At 0x2AF201 after the resize, reads the bound views with OMGetRenderTargets, notifies event 3 and clears bit 0x2000.
+0x00420f17	operator delete	manual	0	No result. Tail-calls free at 0xF76B0. The game uses it for the wrapper itself at 0x2AF9E0.
+0x00421e7e	operator new	manual	0	EAX: allocation returned by malloc at 0x421E98. Retries after calling the allocation failure handler at 0x421E8B.
+0x00505600	Scaleform::GFx::StateBag::SetState	manual	8	Forward to the implementation slot +8, state 6 is the external interface installed by the login menu at 0x28D795.
+0x00505620	Scaleform::GFx::StateBag::GetStateAddRef	manual	4	EAX: reference from the state bag implementation slot +0Ch or null if no bag.
+0x00505c70	Scaleform::RefCountImpl::~RefCountImpl	manual	0	No result. Stores vtable 0xA0D59C only. Called at 0x2AE619 and 0x2AF9F9.
+0x0050e970	Scaleform::GFx::AmpServer::null_advance_frame	manual	0	No operation. The default singleton vtable at 0x8BDD30 slot +4 called by flash_renderer::present at 0x2AF0FD is a bare return.
+0x00510b70	Scaleform::GFx::MovieImpl::SetViewAlignment	manual	4	MovieImpl vtable 0x8BE358 +3Ch. Stores +9Ch and reapplies the viewport. The cursor and login constructors select 5 (top left).
+0x00511590	Scaleform::GFx::Movie::SetVariable	manual	12	AL: success. Dispatches through the root's slot +A4h (0x5115BC).
+0x00511680	Scaleform::GFx::Movie::InvokeV	manual	16	AL reports success. Dispatches through the root's slot +C8h (0x5116AC).
+0x00511720	Scaleform::GFx::Movie::CreateFunction	manual	12	void. Delegates to MovieRoot slot +A0h. The game installs the resulting function via SetMember at 0x200CFA (setting), 0x2094F0 (chat) and 0x221931 (kit relocation).
+0x00511be0	Scaleform::GFx::MovieImpl::SetViewScaleMode	manual	4	MovieImpl vtable 0x8BE358 +34h. Stores +98h, notifies the root of the scale mode change and reapplies the viewport. Both calls in 0x28D7xx select NoScale.
+0x00511ca0	Scaleform::GFx::MovieImpl::AdvanceFrame	manual	8	No result used at 0x51FBB3 or 0x51FDD0. Both pass a step flag and a fractional frame.
+0x00512270	Scaleform::GFx::MovieImpl::ForceCollectGarbage	manual	4	MovieImpl vtable 0x8BE358 +C0h. Dispatches to AS3 root +24h (0x798670). Login setup requests 2 at 0x28D8D8.
+0x005134b0	Scaleform::GFx::MovieImpl::SetBackgroundAlpha	manual	4	MovieImpl vtable 0x8BE358 +80h. Truncates alpha * 255 into the high byte of the background color at +11E8h and forwards it to the render root. Cursor setup 0x28D735 passes zero.
+0x00513580	Scaleform::GFx::MovieImpl::HandleEvent	manual	4	EAX event handling flags. Slot +88h on 0x8BE358, called at 0x2AF58B, 0x2AF66B, 0x2AF6F3 and 0x2AF72A.
+0x00519850	Scaleform::GFx::MovieImpl::SetViewport	manual	4	Slot +2Ch on 0x8BE358 compares 34h bytes against the previous viewport at +50h.
+0x0051d840	Scaleform::GFx::MovieImpl::Restart	manual	4	MovieImpl vtable at 0x8BE358 +58h. Clears the display, reinitializes the AS3 root (+44h), conditionally calls Advance(0,0,1) and collects. initialize_match passes true on the player_icons movie at 0x234B00.
+0x0051eee0	Scaleform::GFx::MovieImpl::GetDisplayHandle	manual	0	Returns the embedded display handle at this+48h. Slot +64h on 0x8BE358, read by build_movie at 0x2AEC02.
+0x0051ef10	Scaleform::GFx::MovieImpl::GetUserData	manual	0	EAX user data from +1344h, slot +98h on 0x8BE358, called by 0x2AF94F.
+0x0051ef20	Scaleform::GFx::MovieImpl::SetUserData	manual	4	Slot +9Ch on 0x8BE358 sets the value GetUserData reads.
+0x0051f060	Scaleform::GFx::MovieImpl::GetStateBagImpl	manual	0	EAX the state bag at [ECX+38h]+8 or null (vtable 0x8BE344 at MovieImpl +8).
+0x0065e030	Scaleform::GFx::TextField::set_vertical_alignment [descriptive]	manual	4	Marks the view at [this+80h] dirty at +107h and replaces bits 2 and 3 at +104h. Called for center at 0x77B406.
+0x006a2e50	Scaleform::GFx::AS2::ArrayProto::sort [native entry]	manual	0	Writes through the AS2 native call frame. Array table 0x8CD148 names sort.
+0x006a7da0	Scaleform::GFx::AS2::ArrayProto::sortOn [native entry]	manual	0	Writes through the AS2 native call frame. Array table 0x8CD150 names sortOn.
+0x0070b950	Scaleform::GFx::AS3::Instances::fl::Array::sort [AS3 thunk]	manual	0	Array method entry at 0xA685B4. Calls the member installed by 0x8607D0.
+0x00724500	Scaleform::GFx::AS3::Instances::fl::Array::sortOn_compare [descriptive]	manual	8	ST0: signed comparison, tested against zero at 0x72B700.
+0x0072b4a0	Scaleform::GFx::AS3::Instances::fl::Array::sortOn_partition [descriptive]	manual	0	AL: success. Sorts eight-byte rows in place. Uses insertion sort for nine or fewer at 0x72B6DB, partitions larger ranges.
+0x007345f0	Scaleform::GFx::AS3::Instances::fl::Array::sortOn [AS3 thunk]	manual	0	Array method entry at 0xA685C8. Calls the member installed by 0x8607F0 at 0x73479F.
+0x00738bf0	Scaleform::GFx::AS3::Instances::fl::Array::sort	manual	12	Writes the result Value. 0x8607D0 assigns the array thunk's member slot 0xAFDE48.
+0x007396c0	Scaleform::GFx::AS3::Instances::fl::Array::sortOn	manual	12	Writes the result Value. 0x8607F0 assigns the array thunk's member slot 0xAFDF68.
+0x0077b2e0	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::setVerticalAlign	manual	12	Sets bits 2 and 3 of the text view's +104h to none, top, bottom or center (0..3). A center request calls 0x65E030 with 3. The update at 0x5F7310 follows the write.
+0x0077b420	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::getVerticalAlign	manual	8	Reads [[field+30h]+80h] flags at +104h, shifts right two, masks to two bits and writes none, top, bottom or center into the result string.
+0x0077e970	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::getVerticalAlign_thunk [descriptive]	manual	0	ThunkInfo at 0x8F8450 names getVerticalAlign and takes one argument. Calls [0xAFFA98] at 0x77EA2C and assigns the returned string to the output Value via 0x783DA0.
+0x0077fb00	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::setVerticalAlign_thunk [descriptive]	manual	0	ThunkInfo at 0x8F843C names setVerticalAlign and takes two arguments. Converts the arguments via 0x77F1E0, then calls [0xAFF868] at 0x77FB7C if the VM has no exception.
+0x007837a0	Scaleform::GFx::AS3ValueObjectInterface::GetArraySize	manual	4	Array length at +20h in EAX, interface slot +28h at 0x8FC2B0.
+0x0078c200	Scaleform::GFx::AS3ValueObjectInterface::ObjectAddRef	manual	8	AS3 value vtable 0x8FC288 +4. Dispatches by type at value+4 to retain a string, object or other reference. Paired with +8 at 0x78E610.
+0x00798410	Scaleform::GFx::AS3ValueObjectInterface::PushBack	manual	8	AL 1 after the append (0x7984D0). Slot +3Ch of the vtable at 0x8FC288.
+0x00798670	Scaleform::GFx::AS3::MovieRoot::ForceCollectGarbage	manual	4	Root +24h. Turns modes 0/1/2 into flags 8/10h/20h for 0x798240, reaching GC::Collect (0x795C76).
+0x007c6e70	Scaleform::GFx::AS3::MovieRoot::ASValue2Value	manual	8	For objects at 0x7C7125 writes type with 40h, target and object interface from the movie's +1Ch, then takes a reference.
+0x007c7370	Scaleform::GFx::AS3::MovieRoot::CreateObject	manual	16	Slot +98h (0x8FDF38), called through 0x511700. Converts the new object with 0x7C6E70 at 0x7C7485.
+0x007c7640	Scaleform::GFx::AS3::MovieRoot::CreateArray	manual	4	Slot +9Ch at 0x8FDF3C through 0x511710. New array to the public value at 0x7C767D.
+0x007c76d0	Scaleform::GFx::AS3::MovieRoot::CreateFunction	manual	12	The +A0h AS3 root slot via 0x511720. Binds the game handler (retained at 0x7C771A) and its data, then writes a managed Value via ASValue2Value at 0x7C7760.
+0x007c7f20	Scaleform::GFx::AS3::MovieRoot::GetVariable	manual	8	Slot +A8h at 0x8FDF48 from Movie::GetVariable 0x511558. Converts the resolved AS3 value at 0x7C7FA3.
+0x007c8000	Scaleform::GFx::AS3::MovieRoot::SetVariable	manual	12	Slot +A4h at 0x8FDF44 from Movie::SetVariable 0x5115CD. Resolves receiver at 0x7C80F1 and converts the input at 0x7C81A9.
+0x007c8f30	Scaleform::GFx::AS3::MovieRoot::Invoke	manual	16	Slot +C4h at 0x8FDF64 through 0x511600. MovieRoot::Invoke timer name at 0x7C8F45.
+0x007c92c0	Scaleform::GFx::AS3::MovieRoot::InvokeV	manual	16	Slot +C8h at 0x8FDF68, called by Movie::InvokeV at 0x5116C2 with the variadic argument cursor. Returns success in AL.
+0x0082563a	_CIfmod	manual	0	ST0: x87 remainder. Normal path at 0x825644 swaps operands, repeats FPREM on C2 and pops the divisor.
+0x00866ef0	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::init_setVerticalAlign [descriptive]	manual	0	Initializer at 0x8744B0 sets the member pointer at 0xAFF868 to 0x77B2E0 with zero adjustment.
+0x00866f10	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::init_getVerticalAlign [descriptive]	manual	0	Initializer at 0x8744B4 sets the member pointer at 0xAFFA98 to 0x77B420 with zero adjustment.
+0x001eb3c0	survarium::game::on_network_stats_movies_created [descriptive]	manual	4	The answer to on_base_resources_created's request for 22 debug_animations movies (0x1EB00C, only with game+5870h, -net_stats): makes the eleven tables at game+5364h..+538Ch, hidden. Only draw_match_stats 0x27F780 and the game's destructor read them
+0x001ebf60	survarium::game::create_replay_network_client [descriptive]	manual	0	a replay_network_client (5AB18h bytes, 0x218A40) given to set_network_client; called by on_base_resources_created (0x1EB167) when the command line names a replay
+0x0020be50	survarium::network_stats_seconds::show_movie [descriptive]	manual	4	the scene kept in the table, its movies given to base_game_scene::show_movie 0x23DC00 when the console variable 0x1F1D9D8 is on; called only by network_client::draw_match_stats 0x27F780
+0x0020d200	survarium::network_stats_orders_channel::show_movie [descriptive]	manual	0	the scene kept in the table, its movies given to base_game_scene::show_movie 0x23DC00 when the console variable 0x1F1D9D9 is on; called only by network_client::draw_match_stats 0x27F780
+0x0020df00	survarium::network_stats_packets::show_movie [descriptive]	manual	0	the scene kept in the table, its movies given to base_game_scene::show_movie 0x23DC00 when the console variable 0x1F1D9DA is on; called only by network_client::draw_match_stats 0x27F780
+0x0020f210	survarium::network_stats_packets_sequence::show_movie [descriptive]	manual	0	the scene kept in the table, its movies given to base_game_scene::show_movie 0x23DC00 when the console variable 0x1F1D9DB is on; called only by network_client::draw_match_stats 0x27F780
+0x00210300	survarium::network_stats_ports::show_movie [descriptive]	manual	0	the scene kept in the table, its movies given to base_game_scene::show_movie 0x23DC00 when the console variable 0x1F1D9DC is on; called only by network_client::draw_match_stats 0x27F780
+0x002111e0	survarium::network_stats_match_received_messages::show_movie [descriptive]	manual	4	the scene kept in the table, its movies given to base_game_scene::show_movie 0x23DC00 when the console variable 0x1F1D9DD is on; called only by network_client::draw_match_stats 0x27F780
+0x00214820	survarium::network_stats_match_sent_messages::show_movie [descriptive]	manual	4	the scene kept in the table, its movies given to base_game_scene::show_movie 0x23DC00 when the console variable 0x1F1D9DF is on; called only by network_client::draw_match_stats 0x27F780
+0x002151a0	survarium::network_stats_lobby_received_messages::show_movie [descriptive]	manual	4	the scene kept in the table, its movies given to base_game_scene::show_movie 0x23DC00 when the console variable 0x1F1D9E0 is on; called only by network_client::draw_match_stats 0x27F780
+0x00215f20	survarium::network_stats_lobby_sent_messages::show_movie [descriptive]	manual	4	the scene kept in the table, its movies given to base_game_scene::show_movie 0x23DC00 when the console variable 0x1F1D9E1 is on; called only by network_client::draw_match_stats 0x27F780
+0x002a9710	survarium::hud_game_effect_presenter::on_event	manual	8	none; kind 0 fills the place of the effect's hud_effect_type (0..4) without looking whether it is taken, and calls add_effect, then update_effect with 0.0; kind 1 calls remove_effect and empties the place; any other calls update_effect with the value of its key frames at the event's time
+0x002a99c0	survarium::hud_game_effect_presenter::deserialize	manual	12	none; for each of the five places: an effect the world has and the place had not is added (add_effect, no value), one it has not is removed
+0x0023c100	survarium::game_world_ui::add_effect	manual	12	none; root.add_effect(UInt effect, UInt priority)
+0x0023c1f0	survarium::game_world_ui::update_effect	manual	12	none; root.update_effect(UInt effect, Number value)
+0x0023c2e0	survarium::game_world_ui::remove_effect	manual	0	none; root.remove_effect(UInt effect)
+0x0021fd40	survarium::lobby_menu::update_play_button_state	manual	4	none; both the word and the light of Play, each time
+0x0021fa10	survarium::lobby_menu::set_play_button_state [descriptive]	manual	4	none; root.set_play_button_state(UInt)
+0x0021fa80	survarium::lobby_menu::set_play_button_enabled [descriptive]	manual	4	none; root.set_play_button_enabled(Boolean), through lobby_menu_logic::call
+0x00220730	survarium::lobby_menu::allow_match_making_settings [descriptive]	manual	0	none; root.allow_match_making_settings(Boolean)
+0x0022a080	survarium::lobby_menu::set_subsystem_active [descriptive]	manual	12	none; root.set_sybsystem_active(String, Boolean)
+0x0022a140	survarium::lobby_menu::set_subsystem_enabled [descriptive]	manual	12	none; root.set_sybsystem_enabled(String, Boolean)
+0x0022a200	survarium::lobby_menu::lock_subsystems [descriptive]	manual	0	none; all eight, false
+0x0022a270	survarium::lobby_menu::unlock_subsystems [descriptive]	manual	0	none; all eight, true
+0x0022a2e0	survarium::lobby_menu::close_subsystems [descriptive]	manual	0	none; all eight, set_sybsystem_active false
+0x0026cf90	survarium::lobby_menu::is_typing [descriptive]	manual	0	AL: the answer of root.is_typing, asked of the lobby's movie (ECX the lobby menu)
+0x0028cc70	survarium::lobby_menu::system_message_ok_clicked	manual	4	AL 1; id 666 (the maintenance, 0x21E680) calls game::exit_and_launch_launcher 0x1EE660, any other id does nothing
+0x002a2ba0	survarium::lobby_menu::system_message_clicked	manual	4	AL 1; does nothing on a no. On a yes: 215 (cancel_clan_registration, disband_clan) and 218 (leave_clan) send 49 0D, 216 (rank_up_member to commander) 49 11 up, 219 (kick_member) 49 13; 217 and others nothing
 0x0022edc0	survarium::project_cooker_simple::on_environment_loaded [descriptive]	manual	8	void
 0x00307700	survarium::collision_sensor::load	manual	4	allocates one geometry slot per collision_geometries entry, count +18h at 0x307767 and slots +14h at 0x307780
 0x00307790	survarium::collision_sensor::resolve_links	manual	28	fills the geometry slots with project objects by name (0x3077EA..0x3077FD)

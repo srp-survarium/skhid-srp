@@ -26,7 +26,7 @@
 
 use core::ffi::CStr;
 
-use crate::vostok::world::{GameWorld, Places};
+use crate::vostok::world::Places;
 use crate::vostok::{Context, Dik, Flow, GameCell, GameWorldKey, KeyKind, NoExit};
 
 /// What a key asks of the replay player.
@@ -126,7 +126,7 @@ pub fn on_move(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let asked = ASKED.get(thread);
     ASKED.set(thread, None);
-    let Some(world) = GameWorld::at_after_move(ctx) else { return Flow::Continue };
+    let Some((world, movie)) = crate::vostok::replay_frame(ctx) else { return Flow::Continue };
 
     if world.playback() == crate::vostok::world::Playback::Replay {
         use crate::vostok::log::{line,Piece::*};
@@ -145,13 +145,12 @@ pub fn on_move(ctx: &mut Context<'_>) -> Flow<NoExit> {
             }
         }
     }
-    let Some(movie) = world.replay_player() else { return Flow::Continue };
     if let Some(asked) = asked {
-        movie.invoke_text(c"root.srp_key", asked.name());
+        movie.key(asked.name());
     }
     let Some(places) = world.places_in_match() else { return Flow::Continue };
     let now = Some(Told { movie: movie.id(), places });
-    if TOLD.get(thread) != now && movie.invoke_bools(c"root.srp_places", places.each()) {
+    if TOLD.get(thread) != now && movie.places(places.each()) {
         TOLD.set(thread, now);
     }
     Flow::Continue

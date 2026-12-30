@@ -14,6 +14,29 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- The interface becomes a [native UI](notes/native-ui.md) in Rust for
+  every screen, and ActionScript is dropped (the owner, 2026-12-21 and
+  2026-12-29). A movie is only the container of its art. Since
+  2026-12-29 no script runs: the script player and the lobby's helper
+  process are gone. The player markers are a screen as the rules ask
+  (typed state, the game's eleven calls as a closed set). The other
+  seven movies run their scripts converted line by line to Rust on a
+  dynamic object model, which is the bridge now and goes movie by movie.
+
+- The [Rust interface host](notes/rust-ui.md) owns the movie lifecycle,
+  game interface, input, clock, display and D3D11 composition, all in
+  the game's process. The Rust arena installs the generated hooks only
+  on request. `SKHID_RUST_UI=exclusive` bypasses the Scaleform system,
+  heap, loader and D3D renderer on a matching installation. `compare`
+  samples both composites on the same scene. An ordinary launch is
+  unchanged. Host tests exercise the published movies, the x86 DLL probe
+  in Wine creates every movie with a Rust view, and Unicorn exercises the linked
+  game hooks. The [work log](RUST-CLIENT-WORK.md) records what ran on
+  revisions 111 and 116 and what did not. Pixels and timing still differ
+  from Scaleform. The default path awaits evidence for multi-user play,
+  failure recovery, sustained sessions, latency, appearance and the
+  owner's play. No player release.
+
 - [Lighting High](notes/renderer-026g.md#opaque-screen-space-reflections-high-patch-440)
   uses the material's specular strength for local highlights in both
   reflection modes. The standard trace uses the current projection and

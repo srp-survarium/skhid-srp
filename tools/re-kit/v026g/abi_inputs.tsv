@@ -2686,6 +2686,7 @@ va	name	location	role	basis
 0x00244e10	survarium::weapon::draw	entry ESP+8	weapon model-local bone matrix array enqueued at244F5A; matrix i is the render model's bind_pose bone i (the skinning pairs it with inverse bind i, render model +140h, 0x15A7DC; load_bind_pose 0x15A000 keeps the file's order); mt_draw passes its [ebp-0Ch], made by the item's vtable+44h (weapon_core::compute_bones_matrices 0x2E2F50) at 0x2476AB	observed
 0x00244e10	survarium::weapon::draw	entry ESP+C	weapon bone count	observed
 0x00244e10	survarium::weapon::draw	entry ESP+10	optional first-person UI state, zero for remote players	observed
+0x00244e10	survarium::weapon::draw	at 0x245022..0x24516D	the first-person UI state it fills, the hud's +2E4h (0x247785), sent by 0x23B820: +0 up to 16 kinds of ammunition, count u16 and item id u16 each, ended by id 0; +40h the fire_queue_types entry in use, a byte (255 automatic); +44h rounds, 0 while +4Ch != +4Dh; +4Ch the kind loaded, +4Dh the kind chosen; +54h the player alive; +55h the crosshair shown	observed
 0x00245250		ECX		auto
 0x002474a0	survarium::player::mt_draw	ECX	the player	observed
 0x002474a0	survarium::player::mt_draw	byte [EBX+0F4E2h] at 0x24757C	the player's model not seen the last frame (0x247519, setb); `je 0x247592` draws, then `cmp dword [ebx+12Ch],0 / jne 0x247811` culls; EAX = [player+F290h] live into 0x247592	observed
@@ -2770,10 +2771,6 @@ va	name	location	role	basis
 0x0026cff0	survarium::lobby_menu::on_mouse_key_action	ECX	lobby input-handler subobject receiver	inferred
 0x0026cff0	survarium::lobby_menu::on_mouse_key_action	stack+8	raw mouse button	inferred
 0x0026cff0	survarium::lobby_menu::on_mouse_key_action	stack+12	mouse button action	inferred
-0x0026d090	survarium::lobby_menu::on_mouse_move	ECX	lobby input-handler subobject receiver	inferred
-0x0026d090	survarium::lobby_menu::on_mouse_move	stack+8	signed relative X delta	inferred
-0x0026d090	survarium::lobby_menu::on_mouse_move	stack+12	signed relative Y delta	inferred
-0x0026d090	survarium::lobby_menu::on_mouse_move	stack+16	wheel delta forwarded unchanged	inferred
 0x0026d130	survarium::lobby_menu::mouse_ray	ESI	lobby menu (mouse +8Ch/+90h, camera rows +0Ch.., eye +3Ch)	observed
 0x0026d130	survarium::lobby_menu::mouse_ray	EDI	out direction	observed
 0x0026d130	survarium::lobby_menu::mouse_ray	entry ESP+4	out eye	observed
@@ -5874,6 +5871,8 @@ va	name	location	role	basis
 0x00202300	boost::detail::function::void_member_invoker<vostok::resources::queries_result &>::invoke	entry ESP+4	the functor buffer (the callback +8)	observed
 0x00202300	boost::detail::function::void_member_invoker<vostok::resources::queries_result &>::invoke	entry ESP+8	the queries_result	observed
 0x00286410	survarium::fill_items_dictionary_impl	at 0x286475..0x2865F9	the dictionary entries (EDI+130h, 3A0h each; count +134h): entry+114h its config holder, [holder+108h] the root (EBX); value_exists(root, "ui_desc") first (0x2864B0), then operator[] ui_desc / text_descriptions / name (0x2865C9..0x2865E4, no checks) and translate_text of the name value's string [value+0] (0x2865F9); entry+22Ah the stack flag (0x28649C). Patch 85's prompt reads a gun's name this way	observed
+0x00286410	survarium::fill_items_dictionary_impl	at 0x286842..0x286CE3	the entry's category, a byte at entry+228h, alone says which members the movie's object gets: 8, 13..17 (weapons) double_handed (0x2869BB), 27 (vouchers) voucher_type (0x286A84), 9, 18..21 (rounds) clip_size, required_bags and as weight the clip_weight (0x286B08), any other stack (entry+22Ah) fills_whole_pocket (0x286C44)	observed
+0x00286410	survarium::fill_items_dictionary_impl	at 0x287862..0x287A2A	additional_slots: data/additional_model_slots' names as their index in the seven at 0xA748E4 (helmet, mask, torso, back, pants, gloves, boots)	observed
 0x00279e10	vostok::memory::multi_threading_single_size_allocator_policy<vostok::memory::single_size_buffer_allocator<704,vostok::threading::multi_threading_policy>::node>::allocate	EAX	the policy (the allocator +20h): +0 the free list head (8 bytes, tagged, cmpxchg8b), +8 allocations, +0Ch deallocations	observed
 0x00279d80	vostok::memory::single_size_buffer_allocator<704,vostok::threading::multi_threading_policy>::malloc_impl	ESI	the allocator: +20h the policy, +30h nodes in use, +34h capacity (in use >= capacity calls 0x10E2A0 first)	observed
 0x00279c40	vostok::memory::single_size_buffer_allocator<704,vostok::threading::multi_threading_policy>::single_size_buffer_allocator	EAX	the arena's size in bytes	observed
@@ -7702,7 +7701,7 @@ va	name	location	role	basis
 0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+20	cast AABB max, included in the quantized query and subtracted from the unquantized node min	observed
 0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+24	end node index, compared against the traversal index at 0xC37B2	observed
 0x0023a660	survarium::game_world_ui::set_replay_position [descriptive]	EAX, EDX	position in milliseconds (GFx value type 4) and UI receiver; [[ui+14h]+108h]+4 receives root.set_position at 0x23A691	observed
-0x0023a6c0	survarium::game_world_ui::set_replay_play_state [descriptive]	AL, EDX	playing flag (GFx value type 2) and UI receiver; [[ui+14h]+108h]+4 receives root.set_play_state at 0x23A6F1	observed
+0x0023a6c0	survarium::game_world_ui::set_replay_play_state [descriptive]	AL, EDX	paused flag (GFx value type 2, the pause word 0x1F1DA3C is not 0 at 0x1ECC05) and UI receiver; [[ui+14h]+108h]+4 receives root.set_play_state at 0x23A6F1	observed
 0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	EAX	the ray end in the compound's local frame (rayTestSingle at 0xA0DA2), the direction uses end minus start (0xA54BD..0xA54D5)	observed
 0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+4	compound DBVT root, null for an empty tree	observed
 0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+8	the ray start in the compound's local frame	observed
@@ -9159,6 +9158,316 @@ va	name	location	role	basis
 0x002669a0	survarium::match_time_vi_spawn_rule::on_match_ready	ECX	this	observed
 0x002669a0	survarium::match_time_vi_spawn_rule::on_match_ready	entry ESP+4	argument forwarded to the core at 0x315450	observed
 0x002670d0	survarium::match_time_vi_spawn_rule::on_match_finished	ECX	this	observed
+0x000f7650	malloc	entry ESP+4	size in bytes passed through from operator new at 0x421E98	observed
+0x000f7680	realloc	entry ESP+4	old allocation	observed
+0x000f7680	realloc	entry ESP+8	new byte count	observed
+0x000f76b0	free	entry ESP+4	allocation pointer from the same CRT allocator	observed
+0x001ed590	survarium::game::toggle_pause	ESI	game, from [[game_world_ui+18h]+9Ch] in the replay callback	observed
+0x001ed5c0	survarium::game::pause	ECX	game, from 0x1ED5B4	observed
+0x001ed650	survarium::game::resume	ECX	game, from 0x1ED5AD	observed
+0x001eda40	survarium::scaleform_movie_cook::on_raw_data_loaded	ECX	movie cook, factory at +20h	observed
+0x001eda40	survarium::scaleform_movie_cook::on_raw_data_loaded	entry ESP+4	raw query results, the managed resource pointer at +128h	observed
+0x001eda40	survarium::scaleform_movie_cook::on_raw_data_loaded	entry ESP+8	parent query, passed to 0xF0080 and 0xF0D00	observed
+0x00208550	survarium::chat_handler::send_function	ECX	The handler at whole chat_handler +4, vtable 0x9FE5E0 passed through flash_function_handler::Call at 0x2AFA5D	observed
+0x00208550	survarium::chat_handler::send_function	entry ESP+4	Parameters from 0x2AFA58. Arguments at +4, GetMember(text) on argument 0 at 0x20859B and channel at argument 1 +8 at 0x2085B7.	observed
+0x002089d0	survarium::chat_handler::on_message_typed	ESI	The chat handler, four bytes before the registered send_function receiver (0x208805). +14h supplies the active movie.	observed
+0x002089d0	survarium::chat_handler::on_message_typed	entry ESP+4	The prepared message from 0x208804, passed on at 0x208A67 or 0x208AA9.	observed
+0x0021eb60	survarium::login_menu::tick	ECX	login menu	observed
+0x0021eb60	survarium::login_menu::tick	entry ESP+4	elapsed milliseconds converted for both advances	observed
+0x0021eb60	survarium::login_menu::tick	entry ESP+8	current time compared to the pending sign-in deadline at +F0h	observed
+0x0021eb60	survarium::login_menu::tick	entry ESP+12	third tick argument forwarded to 0x23DCB0	observed
+0x00225130	survarium::lobby_menu::set_cursor	EDX	lobby menu, cursor holder at +68Ch	observed
+0x00225130	survarium::lobby_menu::set_cursor	AL	cursor frame	observed
+0x002251b0	survarium::lobby_menu::set_fps_stats	entry ESP+4	lobby menu	observed
+0x002251b0	survarium::lobby_menu::set_fps_stats	entry ESP+8	frames per second, f32	observed
+0x0022a480	survarium::lobby_menu::highlight_element	EAX	lobby_menu (movie holder +690h)	observed
+0x0022a480	survarium::lobby_menu::highlight_element	entry ESP+4	path of a movie display object	observed
+0x0022a480	survarium::lobby_menu::highlight_element	entry ESP+8	boolean flag passed to the movie	observed
+0x0022a550	survarium::lobby_menu::highlight_index	EAX	lobby_menu (movie holder +690h)	observed
+0x0022a550	survarium::lobby_menu::highlight_index	entry ESP+4	method returning the display object	observed
+0x0022a550	survarium::lobby_menu::highlight_index	entry ESP+8	unsigned index for the lookup method	observed
+0x0022a660	survarium::lobby_menu::enable_element	EAX	lobby_menu (movie holder +690h)	observed
+0x0022a660	survarium::lobby_menu::enable_element	entry ESP+4	path of a movie display object	observed
+0x0022a660	survarium::lobby_menu::enable_element	entry ESP+8	boolean flag passed to the movie	observed
+0x0022a730	survarium::lobby_menu::enable_index	EAX	lobby_menu (movie holder +690h)	observed
+0x0022a730	survarium::lobby_menu::enable_index	entry ESP+4	method returning the display object	observed
+0x0022a730	survarium::lobby_menu::enable_index	entry ESP+8	unsigned index for the lookup method	observed
+0x00233810	survarium::game_world_ui::game_world_ui	at 0x233826	writes vtable 0xA03C5C. Slot +4 calls 0x233D30 (the HUD and replay movie ExternalInterface).	observed
+0x00233d30	survarium::game_world_ui::scaleform_callback	at 0x233DC5..0x233E39	button_play_clicked toggles through 0x1ED590. update_position seeks with argument 0's uint and a zero flag at 0x233E2F.	observed
+0x00233d30	survarium::game_world_ui::scaleform_callback	at 0x233E39..0x233E8E	update_play_speed reads argument 0's double, exchanges its f32 at 0xA70298. camera_smooth_changed copies argument 0's bool to 0xA711BB.	observed
+0x00233d30	survarium::game_world_ui::scaleform_callback	at 0x233E8E..0x233EBD	select_free_view calls the client at [[[ECX+18h]+9Ch]+53ACh], slot +84h, with the current game world.	observed
+0x00236950	survarium::game_world_ui::~game_world_ui	ECX	game_world_ui with vtable 0xA03C5C	observed
+0x00261310	survarium::options_item_int::scaleform_call	ECX	setting item, vtable 0xA0670C, 0xA0677C and 0xA067D0	observed
+0x00261310	survarium::options_item_int::scaleform_call	entry ESP+4	Function parameters (result +0, arguments +4), index at argument+8, low byte written at +1Dh (0x261324)	observed
+0x00261760	survarium::options_item_float::scaleform_call	entry ESP+4	Function parameters (result +0, arguments +4), double at argument+8, rounded through float and returned as a double at 0x2617AF	observed
+0x00261890	survarium::options_item_bool::scaleform_call	ECX	setting item, vtable 0xA06744	observed
+0x00261890	survarium::options_item_bool::scaleform_call	entry ESP+4	Function parameters (result +0, arguments +4), boolean byte at argument+8 stored at +18h and returned as type 2 at 0x2618C2	observed
+0x002618d0	survarium::options_gamma_selector::scaleform_call	ECX	setting item, vtable 0xA06760	observed
+0x002618d0	survarium::options_gamma_selector::scaleform_call	entry ESP+4	Function parameters (result +0, arguments +4), double at argument+8 rounded to pending float at +1Ch (0x2618EC)	observed
+0x00262020	survarium::options_monitor_index_selector::scaleform_call	ECX	setting item, vtable 0xA06798	observed
+0x00262020	survarium::options_monitor_index_selector::scaleform_call	entry ESP+4	Function parameters (result +0, arguments +4), index consumed by 0x261310 before repopulating resolutions at 0x26203B	observed
+0x002620a0	survarium::options_graphics_quality_selector::scaleform_call	ECX	setting item, vtable 0xA067B4	observed
+0x002620a0	survarium::options_graphics_quality_selector::scaleform_call	entry ESP+4	Function parameters (result +0, arguments +4), preset index consumed by 0x261310 at 0x2620AB, last selection is custom at 0x2620BB	observed
+0x0026d090	survarium::lobby_menu::on_mouse_move	ECX	lobby input-handler subobject (+0xEC). Call at 0x26D11B uses the complete lobby object, cursor at +8Ch/+90h	observed
+0x0026d090	survarium::lobby_menu::on_mouse_move	entry ESP+8	signed X count added at 0x26D0B1 in fullscreen, clamped to [0,width]. Windowed reads the cursor at 0x26D0FF	observed
+0x0026d090	survarium::lobby_menu::on_mouse_move	entry ESP+12	signed Y count added at 0x26D0B7 in fullscreen, clamped to [0,height]. Windowed reads the cursor at 0x26D0FF	observed
+0x0026d090	survarium::lobby_menu::on_mouse_move	entry ESP+16	wheel delta forwarded unchanged in both modes (0x26D101 and 0x26D10E)	observed
+0x00286410	survarium::fill_items_dictionary_impl	entry ESP+4	movie resource slot (lobby+690h at 0x221A22, HUD at 0x235944)	observed
+0x00286410	survarium::fill_items_dictionary_impl	entry ESP+8	dictionary with entries at +130h, count +134h	observed
+0x00286410	survarium::fill_items_dictionary_impl	entry ESP+12	game's text translator at game+52A8h	observed
+0x0028c280	survarium::lobby_menu::relocate_items_callback	ECX	lobby_menu +F8h, relocation handler, reaches its menu logic at +5B0h (0x28C298)	observed
+0x0028c280	survarium::lobby_menu::relocate_items_callback	entry ESP+4	Function parameters passed through a stack object with vtable 0xA09734, from 0x2AFA5D	observed
+0x0028ce30	survarium::login_menu_external_handler::scaleform_callback	ECX	login external handler, the login menu at +0Ch	observed
+0x0028ce30	survarium::login_menu_external_handler::scaleform_callback	entry ESP+4	movie user data	observed
+0x0028ce30	survarium::login_menu_external_handler::scaleform_callback	entry ESP+8	method name (0x28CE3F)	observed
+0x0028ce30	survarium::login_menu_external_handler::scaleform_callback	entry ESP+12	GFx values	observed
+0x0028ce30	survarium::login_menu_external_handler::scaleform_callback	entry ESP+16	argument count	observed
+0x0028d2d0	survarium::login_menu::set_cursor	EDX	login menu, cursor holder at +FCh	observed
+0x0028d2d0	survarium::login_menu::set_cursor	AL	cursor frame	observed
+0x002ae610	Scaleform::GFx::State::deleting_destructor	ECX	state owned by the game recipient at 0x2AF9D6 or 0x2369F8	observed
+0x002ae610	Scaleform::GFx::State::deleting_destructor	entry ESP+4	bit 0 frees the state via [0xAF30E0] slot +30h	observed
+0x002ae750	survarium::flash_factory::flash_factory	EDI	game+0Ch, address of the embedded flash_factory at its only call, 0x1E9099	observed
+0x002ae750	survarium::flash_factory::flash_factory	entry ESP+4	game+4, stored as the render queue recipient at +14h at 0x2AEA1F	observed
+0x002aeab0	survarium::flash_factory::build_movie	EDI	flash factory, loader at +0, render queue at +4	observed
+0x002aeab0	survarium::flash_factory::build_movie	entry ESP+4	movie bytes, pinned by the cook and borrowed at 0xAA1DC8 for OpenFile (0x2AE5B0) until CreateMovie returns	observed
+0x002aeab0	survarium::flash_factory::build_movie	entry ESP+8	byte count, at 0xAA1DCC with the bytes	observed
+0x002aeab0	survarium::flash_factory::build_movie	entry ESP+12	asset name from the raw query, passed to Loader::CreateMovie at 0x2AEB50	observed
+0x002aeff0	survarium::flash_renderer::flash_renderer	ESI	new renderer storage from the allocator at 0x1199E3	observed
+0x002aeff0	survarium::flash_renderer::flash_renderer	entry ESP+4	render command queue holder at flash_factory+4. The HAL takes its queue at 0x2AF014.	observed
+0x002aeff0	survarium::flash_renderer::flash_renderer	entry ESP+8	ID3D11Device from the device singleton +17Ch (0x1199F8)	observed
+0x002aeff0	survarium::flash_renderer::flash_renderer	entry ESP+0xC	ID3D11DeviceContext at +180h (0x1199F2)	observed
+0x002af0f0	survarium::flash_renderer::present	ESI	output window +30B0h's renderer (+0/+4 width and height, +0Ch renderer used to display each movie)	observed
+0x002af0f0	survarium::flash_renderer::present	entry ESP+4	array of movie views, taken from holder+108h at 0x13CF5B, or null when empty	observed
+0x002af0f0	survarium::flash_renderer::present	entry ESP+8	view count (unsigned comparison at 0x2AF101 and 0x2AF174)	observed
+0x002af180	survarium::flash_renderer::set_viewport	EAX	width from render_output_window+108h, stored at +0	observed
+0x002af180	survarium::flash_renderer::set_viewport	ECX	height from render_output_window+10Ch, stored at +4	observed
+0x002af180	survarium::flash_renderer::set_viewport	entry ESP+4	flash renderer from render_output_window+30B0h	observed
+0x002af180	survarium::flash_renderer::set_viewport	entry ESP+8	ID3D11Device from the device singleton +17Ch	observed
+0x002af180	survarium::flash_renderer::set_viewport	entry ESP+0xC	immediate context from the device singleton +180h	observed
+0x002af400	vostok::ui::movie_view::set_viewport	EAX	movie view, GFx::Movie at +4	observed
+0x002af400	vostok::ui::movie_view::set_viewport	entry ESP+4	viewport width in pixels	observed
+0x002af400	vostok::ui::movie_view::set_viewport	entry ESP+8	viewport height in pixels	observed
+0x002af540	vostok::ui::movie_view::mouse_move	ESI	movie view	observed
+0x002af540	vostok::ui::movie_view::mouse_move	entry ESP+4	x, float in pixels	observed
+0x002af540	vostok::ui::movie_view::mouse_move	entry ESP+8	y, float in pixels	observed
+0x002af540	vostok::ui::movie_view::mouse_move	entry ESP+12	wheel delta, float	observed
+0x002af610	vostok::ui::movie_view::mouse_button	ECX	action, 0 press, 1 release	observed
+0x002af610	vostok::ui::movie_view::mouse_button	XMM0	x, float in pixels	observed
+0x002af610	vostok::ui::movie_view::mouse_button	entry ESP+4	movie view	observed
+0x002af610	vostok::ui::movie_view::mouse_button	entry ESP+8	button index	observed
+0x002af610	vostok::ui::movie_view::mouse_button	entry ESP+12	y, float in pixels	observed
+0x002af680	vostok::ui::movie_view::key	ECX	modifier bits	observed
+0x002af680	vostok::ui::movie_view::key	entry ESP+4	movie view	observed
+0x002af680	vostok::ui::movie_view::key	entry ESP+8	action, 1 release	observed
+0x002af680	vostok::ui::movie_view::key	entry ESP+12	key code	observed
+0x002af700	vostok::ui::movie_view::character	EDX	movie view	observed
+0x002af700	vostok::ui::movie_view::character	CX	UTF-16 code unit	observed
+0x002af730	vostok::ui::movie_view::invoke_variadic	EDX	method name, root.set_viewport at 0x2AF4D1	observed
+0x002af730	vostok::ui::movie_view::invoke_variadic	entry ESP+4	movie (loaded at 0x2AF73A)	observed
+0x002af730	vostok::ui::movie_view::invoke_variadic	entry ESP+8	format argument, first passed through in ECX at 0x2AF730	observed
+0x002af730	vostok::ui::movie_view::invoke_variadic	entry ESP+12	first variable argument, the start of the va_list	observed
+0x002af940	survarium::flash_external_interface::Callback	ECX	external interface (the game handler at +0Ch, set at 0x2AF9A5)	observed
+0x002af940	survarium::flash_external_interface::Callback	entry ESP+4	movie	observed
+0x002af940	survarium::flash_external_interface::Callback	entry ESP+8	method name	observed
+0x002af940	survarium::flash_external_interface::Callback	entry ESP+12	GFx argument array	observed
+0x002af940	survarium::flash_external_interface::Callback	entry ESP+16	argument count	observed
+0x002af970	survarium::flash_external_handler::flash_external_handler	ESI	handler being constructed at 0x1FF9E5, 0x21C99F, 0x23381F or 0x28D762	observed
+0x002af9c0	survarium::flash_external_handler::deleting_destructor	ECX	external handler, +4 its state	observed
+0x002af9c0	survarium::flash_external_handler::deleting_destructor	entry ESP+4	bit 0 frees the handler itself	observed
+0x002af9f0	survarium::flash_function_handler::deleting_destructor	ECX	the function handler, recipient at +8	observed
+0x002af9f0	survarium::flash_function_handler::deleting_destructor	entry ESP+4	bit 0 frees the handler via [0xAF30E0] slot +30h	observed
+0x002afa20	survarium::flash_function_handler::Call	ECX	Function handler (0xA0D6C0), game recipient at +8 (0x2080FE, 0x2AFA4D)	observed
+0x002afa20	survarium::flash_function_handler::Call	entry ESP+4	Function parameters, result +0, movie +4 (slot 98h gives its view), arguments +10h, count +14h at 0x2AFA27..0x2AFA4B	observed
+0x002b0760	Scaleform::Render::D3D1x::HAL::PrepareForReset	EDI	HAL, +8 in the flash renderer at render_output_window+30B0h	observed
+0x002b07d0	Scaleform::Render::D3D1x::HAL::RestoreAfterReset	ESI	HAL from +8 in the flash renderer at 0x2AF1FE	observed
+0x00420f17	operator delete	entry ESP+4	allocation obtained through operator new	observed
+0x00421e7e	operator new	entry ESP+4	allocation size in bytes, including 28 for a movie_view at 0x2AEB29	observed
+0x00505600	Scaleform::GFx::StateBag::SetState	ECX	StateBag (MovieImpl +8, vtable 0x8BE344)	observed
+0x00505600	Scaleform::GFx::StateBag::SetState	entry ESP+4	state type	observed
+0x00505600	Scaleform::GFx::StateBag::SetState	entry ESP+8	state object	observed
+0x00505620	Scaleform::GFx::StateBag::GetStateAddRef	ECX	StateBag (MovieImpl +8, vtable 0x8BE344)	observed
+0x00505620	Scaleform::GFx::StateBag::GetStateAddRef	entry ESP+4	state type	observed
+0x00505c70	Scaleform::RefCountImpl::~RefCountImpl	ECX	the counted object whose derived destructor is running	observed
+0x0050e970	Scaleform::GFx::AmpServer::null_advance_frame	ECX	null AMP server, static storage 0xAF312C selected by 0x50E9C0	observed
+0x00510b70	Scaleform::GFx::MovieImpl::SetViewAlignment	ECX	movie	observed
+0x00510b70	Scaleform::GFx::MovieImpl::SetViewAlignment	entry ESP+4	view alignment	observed
+0x00511590	Scaleform::GFx::Movie::SetVariable	ECX	movie (its +0Ch is the movie root)	observed
+0x00511590	Scaleform::GFx::Movie::SetVariable	entry ESP+4	path (0x28D910 pushes root.save_checkbox.selected)	observed
+0x00511590	Scaleform::GFx::Movie::SetVariable	entry ESP+8	GFx value to assign	observed
+0x00511590	Scaleform::GFx::Movie::SetVariable	entry ESP+12	set mode	observed
+0x00511680	Scaleform::GFx::Movie::InvokeV	ECX	movie	observed
+0x00511680	Scaleform::GFx::Movie::InvokeV	entry ESP+4	method name	observed
+0x00511680	Scaleform::GFx::Movie::InvokeV	entry ESP+8	result or null	observed
+0x00511680	Scaleform::GFx::Movie::InvokeV	entry ESP+12	format string	observed
+0x00511680	Scaleform::GFx::Movie::InvokeV	entry ESP+16	va_list (0x2AF734 takes the first variable argument's address)	observed
+0x00511720	Scaleform::GFx::Movie::CreateFunction	ECX	movie, holds its root at +0Ch	observed
+0x00511720	Scaleform::GFx::Movie::CreateFunction	entry ESP+4	output GFx value, 0x2218EE	observed
+0x00511720	Scaleform::GFx::Movie::CreateFunction	entry ESP+8	function handler, 0x2218C9 and 0x2218D6	observed
+0x00511720	Scaleform::GFx::Movie::CreateFunction	entry ESP+12	user data or null, 0x2218D5	observed
+0x00511be0	Scaleform::GFx::MovieImpl::SetViewScaleMode	ECX	movie	observed
+0x00511be0	Scaleform::GFx::MovieImpl::SetViewScaleMode	entry ESP+4	scale mode	observed
+0x00511ca0	Scaleform::GFx::MovieImpl::AdvanceFrame	ECX	MovieImpl. Advance passes ESI at 0x51FBAC and 0x51FDC2.	observed
+0x00511ca0	Scaleform::GFx::MovieImpl::AdvanceFrame	entry ESP+4	Advance the timeline. 1 at 0x51FBB1 when accumulated time reached a frame, 0 at 0x51FDCF for a partial frame.	observed
+0x00511ca0	Scaleform::GFx::MovieImpl::AdvanceFrame	entry ESP+8	Float fraction of a frame from remaining seconds [movie+200h] divided by period [movie+204h], or zero while catching up.	observed
+0x00512270	Scaleform::GFx::MovieImpl::ForceCollectGarbage	ECX	movie	observed
+0x00512270	Scaleform::GFx::MovieImpl::ForceCollectGarbage	entry ESP+4	collection mode	observed
+0x005134b0	Scaleform::GFx::MovieImpl::SetBackgroundAlpha	ECX	movie	observed
+0x005134b0	Scaleform::GFx::MovieImpl::SetBackgroundAlpha	entry ESP+4	background alpha, float	observed
+0x00513580	Scaleform::GFx::MovieImpl::HandleEvent	ECX	movie	observed
+0x00513580	Scaleform::GFx::MovieImpl::HandleEvent	entry ESP+4	event (+0 kind, +4 modifiers, remaining fields depend on the kind)	observed
+0x00519850	Scaleform::GFx::MovieImpl::SetViewport	ECX	movie	observed
+0x00519850	Scaleform::GFx::MovieImpl::SetViewport	entry ESP+4	viewport (0x2AF421 stores its width and height in the first two words)	observed
+0x0051d840	Scaleform::GFx::MovieImpl::Restart	ECX	movie	observed
+0x0051d840	Scaleform::GFx::MovieImpl::Restart	entry ESP+4	low byte nonzero advances frame zero after the root restart (0x51DB4C)	observed
+0x0051eee0	Scaleform::GFx::MovieImpl::GetDisplayHandle	ECX	movie instance	observed
+0x0051ef10	Scaleform::GFx::MovieImpl::GetUserData	ECX	movie	observed
+0x0051ef20	Scaleform::GFx::MovieImpl::SetUserData	ECX	movie	observed
+0x0051ef20	Scaleform::GFx::MovieImpl::SetUserData	entry ESP+4	user data (the game view at 0x2AEBD9)	observed
+0x0051f060	Scaleform::GFx::MovieImpl::GetStateBagImpl	ECX	MovieImpl StateBag subobject	observed
+0x0065e030	Scaleform::GFx::TextField::set_vertical_alignment [descriptive]	ECX	Native text field from [TextField instance+30h].	observed
+0x0065e030	Scaleform::GFx::TextField::set_vertical_alignment [descriptive]	entry ESP+4	Alignment in the low two bits.	observed
+0x006a2e50	Scaleform::GFx::AS2::ArrayProto::sort [native entry]	entry ESP+4	AS2 call frame, this object at +8. Checks for an Array at 0x6A2E68.	observed
+0x006a7da0	Scaleform::GFx::AS2::ArrayProto::sortOn [native entry]	entry ESP+4	AS2 call frame, this object at +8. Checks for an Array at 0x6A7DB7.	observed
+0x0070b950	Scaleform::GFx::AS3::Instances::fl::Array::sort [AS3 thunk]	entry ESP+12	Receiver AS3 Value. The Array object is at +8.	observed
+0x0070b950	Scaleform::GFx::AS3::Instances::fl::Array::sort [AS3 thunk]	entry ESP+16	Writable AS3 result Value.	observed
+0x0070b950	Scaleform::GFx::AS3::Instances::fl::Array::sort [AS3 thunk]	entry ESP+20	Argument count.	observed
+0x0070b950	Scaleform::GFx::AS3::Instances::fl::Array::sort [AS3 thunk]	entry ESP+24	AS3 argument Values, 16 bytes each.	observed
+0x00724500	Scaleform::GFx::AS3::Instances::fl::Array::sortOn_compare [descriptive]	ECX	Field and option comparison state, e.g. 0x72B6F4.	observed
+0x00724500	Scaleform::GFx::AS3::Instances::fl::Array::sortOn_compare [descriptive]	entry ESP+4	First row's value pointer. In the insertion step this is the right entry from 0x72B6EB.	observed
+0x00724500	Scaleform::GFx::AS3::Instances::fl::Array::sortOn_compare [descriptive]	entry ESP+8	Second row's value pointer. In the insertion step this is the left entry from 0x72B6E8.	observed
+0x0072b4a0	Scaleform::GFx::AS3::Instances::fl::Array::sortOn_partition [descriptive]	entry ESP+4	Row array, data pointer at +0, from 0x739A32.	observed
+0x0072b4a0	Scaleform::GFx::AS3::Instances::fl::Array::sortOn_partition [descriptive]	entry ESP+8	First index at 0x72B4AB.	observed
+0x0072b4a0	Scaleform::GFx::AS3::Instances::fl::Array::sortOn_partition [descriptive]	entry ESP+12	Exclusive end at 0x72B4A0.	observed
+0x0072b4a0	Scaleform::GFx::AS3::Instances::fl::Array::sortOn_partition [descriptive]	entry ESP+16	Start of the by-value comparator passed in ECX to 0x724500.	observed
+0x007345f0	Scaleform::GFx::AS3::Instances::fl::Array::sortOn [AS3 thunk]	entry ESP+12	Receiver AS3 Value. The Array object is at +8.	observed
+0x007345f0	Scaleform::GFx::AS3::Instances::fl::Array::sortOn [AS3 thunk]	entry ESP+16	Writable AS3 result Value.	observed
+0x007345f0	Scaleform::GFx::AS3::Instances::fl::Array::sortOn [AS3 thunk]	entry ESP+20	Argument count.	observed
+0x007345f0	Scaleform::GFx::AS3::Instances::fl::Array::sortOn [AS3 thunk]	entry ESP+24	AS3 argument Values, 16 bytes each.	observed
+0x00738bf0	Scaleform::GFx::AS3::Instances::fl::Array::sort	ECX	Receiver Array from the AS3 thunk at 0x70B962.	observed
+0x00738bf0	Scaleform::GFx::AS3::Instances::fl::Array::sort	entry ESP+4	Result Value.	observed
+0x00738bf0	Scaleform::GFx::AS3::Instances::fl::Array::sort	entry ESP+8	Argument count read at 0x738BF7.	observed
+0x00738bf0	Scaleform::GFx::AS3::Instances::fl::Array::sort	entry ESP+12	Argument array read at 0x738C05.	observed
+0x007396c0	Scaleform::GFx::AS3::Instances::fl::Array::sortOn	ECX	Receiver Array from the AS3 thunk at 0x73479C.	observed
+0x007396c0	Scaleform::GFx::AS3::Instances::fl::Array::sortOn	entry ESP+4	Result Value. Used at 0x739B29 and 0x73A12C.	observed
+0x007396c0	Scaleform::GFx::AS3::Instances::fl::Array::sortOn	entry ESP+8	Field names Value. Read at 0x7396DB.	observed
+0x007396c0	Scaleform::GFx::AS3::Instances::fl::Array::sortOn	entry ESP+12	Sort options Value. Read at 0x7398B2.	observed
+0x0077b2e0	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::setVerticalAlign	ECX	Class receiver from the thunk. Requires the flag at [[[this+14h]+40h]+20Ch].	observed
+0x0077b2e0	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::setVerticalAlign	entry ESP+4	Unused result from the void thunk.	observed
+0x0077b2e0	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::setVerticalAlign	entry ESP+8	TextField instance, native field at +30h.	observed
+0x0077b2e0	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::setVerticalAlign	entry ESP+C	String containing the requested alignment.	observed
+0x0077b420	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::getVerticalAlign	entry ESP+4	Output string initialized by the thunk.	observed
+0x0077b420	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::getVerticalAlign	entry ESP+8	TextField instance, native field at +30h.	observed
+0x0077e970	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::getVerticalAlign_thunk [descriptive]	entry ESP+4	ThunkInfo for this class method.	observed
+0x0077e970	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::getVerticalAlign_thunk [descriptive]	entry ESP+8	The AVM, exception state at +60h.	observed
+0x0077e970	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::getVerticalAlign_thunk [descriptive]	entry ESP+C	Receiver Value, class pointer at +8.	observed
+0x0077e970	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::getVerticalAlign_thunk [descriptive]	entry ESP+10	Result Value.	observed
+0x0077e970	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::getVerticalAlign_thunk [descriptive]	entry ESP+14	Argument count.	observed
+0x0077e970	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::getVerticalAlign_thunk [descriptive]	entry ESP+18	Argument Values, starting with the TextField.	observed
+0x0077fb00	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::setVerticalAlign_thunk [descriptive]	entry ESP+4	ThunkInfo for this class method.	observed
+0x0077fb00	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::setVerticalAlign_thunk [descriptive]	entry ESP+8	The AVM, exception state at +60h.	observed
+0x0077fb00	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::setVerticalAlign_thunk [descriptive]	entry ESP+C	Receiver Value, class pointer at +8.	observed
+0x0077fb00	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::setVerticalAlign_thunk [descriptive]	entry ESP+10	Result Value.	observed
+0x0077fb00	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::setVerticalAlign_thunk [descriptive]	entry ESP+14	Argument count.	observed
+0x0077fb00	Scaleform::GFx::AS3::Classes::fl_gfx::TextFieldEx::setVerticalAlign_thunk [descriptive]	entry ESP+18	Argument Values, starting with the TextField.	observed
+0x007837a0	Scaleform::GFx::AS3ValueObjectInterface::GetArraySize	ECX	AS3 value object interface 0x8FC288	observed
+0x007837a0	Scaleform::GFx::AS3ValueObjectInterface::GetArraySize	entry ESP+4	Array, size read at 0x7837CA.	observed
+0x0078c200	Scaleform::GFx::AS3ValueObjectInterface::ObjectAddRef	ECX	object interface	observed
+0x0078c200	Scaleform::GFx::AS3ValueObjectInterface::ObjectAddRef	entry ESP+4	GFx::Value with its type assigned	observed
+0x0078c200	Scaleform::GFx::AS3ValueObjectInterface::ObjectAddRef	entry ESP+8	reference to retain	observed
+0x00798410	Scaleform::GFx::AS3ValueObjectInterface::PushBack	ECX	object interface, movie at +4	observed
+0x00798410	Scaleform::GFx::AS3ValueObjectInterface::PushBack	entry ESP+4	target array (the value's +8)	observed
+0x00798410	Scaleform::GFx::AS3ValueObjectInterface::PushBack	entry ESP+8	GFx value to append at 0x79843B	observed
+0x00798670	Scaleform::GFx::AS3::MovieRoot::ForceCollectGarbage	ECX	movie root	observed
+0x00798670	Scaleform::GFx::AS3::MovieRoot::ForceCollectGarbage	entry ESP+4	collection mode	observed
+0x007c6e70	Scaleform::GFx::AS3::MovieRoot::ASValue2Value	ECX	AS3 movie root, the movie at +8	observed
+0x007c6e70	Scaleform::GFx::AS3::MovieRoot::ASValue2Value	entry ESP+4	AS3 value	observed
+0x007c6e70	Scaleform::GFx::AS3::MovieRoot::ASValue2Value	entry ESP+8	output GFx value	observed
+0x007c7370	Scaleform::GFx::AS3::MovieRoot::CreateObject	ECX	AS3 movie root	observed
+0x007c7370	Scaleform::GFx::AS3::MovieRoot::CreateObject	entry ESP+4	result GFx value	observed
+0x007c7370	Scaleform::GFx::AS3::MovieRoot::CreateObject	entry ESP+8	class name, null for Object	observed
+0x007c7370	Scaleform::GFx::AS3::MovieRoot::CreateObject	entry ESP+12	argument values	observed
+0x007c7370	Scaleform::GFx::AS3::MovieRoot::CreateObject	entry ESP+16	argument count	observed
+0x007c7640	Scaleform::GFx::AS3::MovieRoot::CreateArray	ECX	AS3 movie root	observed
+0x007c7640	Scaleform::GFx::AS3::MovieRoot::CreateArray	entry ESP+4	result GFx value	observed
+0x007c76d0	Scaleform::GFx::AS3::MovieRoot::CreateFunction	ECX	movie root	observed
+0x007c76d0	Scaleform::GFx::AS3::MovieRoot::CreateFunction	entry ESP+4	output GFx::Value	observed
+0x007c76d0	Scaleform::GFx::AS3::MovieRoot::CreateFunction	entry ESP+8	native FunctionHandler	observed
+0x007c76d0	Scaleform::GFx::AS3::MovieRoot::CreateFunction	entry ESP+12	per-function user data	observed
+0x007c7f20	Scaleform::GFx::AS3::MovieRoot::GetVariable	ECX	AS3 movie root	observed
+0x007c7f20	Scaleform::GFx::AS3::MovieRoot::GetVariable	entry ESP+4	destination GFx::Value	observed
+0x007c7f20	Scaleform::GFx::AS3::MovieRoot::GetVariable	entry ESP+8	variable path	observed
+0x007c8000	Scaleform::GFx::AS3::MovieRoot::SetVariable	ECX	AS3 movie root	observed
+0x007c8000	Scaleform::GFx::AS3::MovieRoot::SetVariable	entry ESP+4	variable path	observed
+0x007c8000	Scaleform::GFx::AS3::MovieRoot::SetVariable	entry ESP+8	source GFx::Value	observed
+0x007c8000	Scaleform::GFx::AS3::MovieRoot::SetVariable	entry ESP+12	assignment mode	observed
+0x007c8f30	Scaleform::GFx::AS3::MovieRoot::Invoke	ECX	AS3 movie root, movie at +8	observed
+0x007c8f30	Scaleform::GFx::AS3::MovieRoot::Invoke	entry ESP+4	method path	observed
+0x007c8f30	Scaleform::GFx::AS3::MovieRoot::Invoke	entry ESP+8	result or null	observed
+0x007c8f30	Scaleform::GFx::AS3::MovieRoot::Invoke	entry ESP+12	argument values	observed
+0x007c8f30	Scaleform::GFx::AS3::MovieRoot::Invoke	entry ESP+16	argument count	observed
+0x007c92c0	Scaleform::GFx::AS3::MovieRoot::InvokeV	ECX	AS3 movie root	observed
+0x007c92c0	Scaleform::GFx::AS3::MovieRoot::InvokeV	entry ESP+4	method path	observed
+0x007c92c0	Scaleform::GFx::AS3::MovieRoot::InvokeV	entry ESP+8	result or null	observed
+0x007c92c0	Scaleform::GFx::AS3::MovieRoot::InvokeV	entry ESP+12	format string	observed
+0x007c92c0	Scaleform::GFx::AS3::MovieRoot::InvokeV	entry ESP+16	variable argument list	observed
+0x0082563a	_CIfmod	ST0	Divisor. MovieImpl::Advance loads the frame period [movie+204h] last at 0x51FB65 and 0x51FDDB.	observed
+0x0082563a	_CIfmod	ST1	Dividend. Accumulated seconds at [movie+200h] loaded before the period at 0x51FB55 and 0x51FDD5.	observed
+0x001eb3c0	survarium::game::on_network_stats_movies_created [descriptive]	ECX	the game	observed
+0x001eb3c0	survarium::game::on_network_stats_movies_created [descriptive]	entry ESP+4	the query's result: movie n at +12Ch + n * 2E0h	observed
+0x001ebf60	survarium::game::create_replay_network_client [descriptive]	EAX	the game	observed
+0x0020be50	survarium::network_stats_seconds::show_movie [descriptive]	EDI	the scene the movies are shown over	observed
+0x0020be50	survarium::network_stats_seconds::show_movie [descriptive]	entry ESP+4	the table	observed
+0x0020d200	survarium::network_stats_orders_channel::show_movie [descriptive]	EAX	the scene the movies are shown over	observed
+0x0020d200	survarium::network_stats_orders_channel::show_movie [descriptive]	ECX	the table	observed
+0x0020df00	survarium::network_stats_packets::show_movie [descriptive]	EAX	the scene the movies are shown over	observed
+0x0020df00	survarium::network_stats_packets::show_movie [descriptive]	EDI	the table	observed
+0x0020f210	survarium::network_stats_packets_sequence::show_movie [descriptive]	EAX	the scene the movies are shown over	observed
+0x0020f210	survarium::network_stats_packets_sequence::show_movie [descriptive]	ECX	the table	observed
+0x00210300	survarium::network_stats_ports::show_movie [descriptive]	EAX	the scene the movies are shown over	observed
+0x00210300	survarium::network_stats_ports::show_movie [descriptive]	ECX	the table	observed
+0x002111e0	survarium::network_stats_match_received_messages::show_movie [descriptive]	EDI	the scene the movies are shown over	observed
+0x002111e0	survarium::network_stats_match_received_messages::show_movie [descriptive]	entry ESP+4	the table	observed
+0x00214820	survarium::network_stats_match_sent_messages::show_movie [descriptive]	EDI	the scene the movies are shown over	observed
+0x00214820	survarium::network_stats_match_sent_messages::show_movie [descriptive]	entry ESP+4	the table	observed
+0x002151a0	survarium::network_stats_lobby_received_messages::show_movie [descriptive]	EDI	the scene the movies are shown over	observed
+0x002151a0	survarium::network_stats_lobby_received_messages::show_movie [descriptive]	entry ESP+4	the table	observed
+0x00215f20	survarium::network_stats_lobby_sent_messages::show_movie [descriptive]	EDI	the scene the movies are shown over	observed
+0x00215f20	survarium::network_stats_lobby_sent_messages::show_movie [descriptive]	entry ESP+4	the table	observed
+0x002a9710	survarium::hud_game_effect_presenter::on_event	ECX	the event: +4h its kind (0 start, 1 end, other a tick at the time +14h)	observed
+0x002a9710	survarium::hud_game_effect_presenter::on_event	entry ESP+4	the presenter: +4h the game_world_ui, from +8h five places of 14h each ({+0 a loose pointer to the effect, +4 its emitter, 0 when empty, +8 its +2Ch, +0Ch its priority, +10h its value})	observed
+0x002a9710	survarium::hud_game_effect_presenter::on_event	entry ESP+8	the hud_game_effect: +20h its start, +24h its duration, +30h its hud_effect_type, +34h its priority (a byte), +38h its key frames	observed
+0x002a99c0	survarium::hud_game_effect_presenter::deserialize	ECX	the presenter	observed
+0x002a99c0	survarium::hud_game_effect_presenter::deserialize	entry ESP+8	the reader (+4h its place in the bytes)	observed
+0x0023c100	survarium::game_world_ui::add_effect	entry ESP+4	the game_world_ui	observed
+0x0023c100	survarium::game_world_ui::add_effect	entry ESP+8	the effect, 0..4	observed
+0x0023c100	survarium::game_world_ui::add_effect	entry ESP+0Ch	its priority, a byte	observed
+0x0023c1f0	survarium::game_world_ui::update_effect	entry ESP+4	the game_world_ui	observed
+0x0023c1f0	survarium::game_world_ui::update_effect	entry ESP+8	the effect, 0..4	observed
+0x0023c1f0	survarium::game_world_ui::update_effect	entry ESP+0Ch	the value, an f32	observed
+0x0023c2e0	survarium::game_world_ui::remove_effect	EDX	the game_world_ui	observed
+0x0023c2e0	survarium::game_world_ui::remove_effect	EAX	the effect, 0..4	observed
+0x007602b0	Scaleform::GFx::AS3::Instances::fl_display::MovieClip::gotoAndStop	ECX	the clip's AS3 instance ([+30h] its display object, [[+14h]+40h]+1A8h the MovieRoot)	observed
+0x007602b0	Scaleform::GFx::AS3::Instances::fl_display::MovieClip::gotoAndStop	after the seek	0x7603E4..0x760424: queues the new frame's callback of every clip of the movie (0x7A0C10, FrameCounter::QueueFrameActions) and runs the queues 0, 1 and 3, unless a run is on already ([root+6A4h] bit 0): a clip the new frame placed has had its first frame's callback when the call returns. gotoAndPlay (0x760120) the same	observed
+0x007cf660	Scaleform::GFx::AS3::MovieRoot::RunActionQueue [descriptive]	ECX	the MovieRoot (the queues at +4Ch, 0Ch bytes each)	observed
+0x007cf660	Scaleform::GFx::AS3::MovieRoot::RunActionQueue [descriptive]	entry ESP+4	the queue's level: every entry is taken and run (0x7CD5B0) until none is left	observed
+0x0021fd40	survarium::lobby_menu::update_play_button_state	entry ESP+4	lobby_menu; +30D8h minutes to the maintenance, Play off at 30 and less	observed
+0x0021fa10	survarium::lobby_menu::set_play_button_state [descriptive]	EDX	lobby_menu (movie holder +690h)	observed
+0x0021fa10	survarium::lobby_menu::set_play_button_state [descriptive]	entry ESP+4	byte: 0 Play, 1 Leave, 2 Ready, 3 Not ready	observed
+0x0021fa80	survarium::lobby_menu::set_play_button_enabled [descriptive]	entry ESP+4	lobby_menu	observed
+0x0021fa80	survarium::lobby_menu::set_play_button_enabled [descriptive]	CL	enabled Boolean	observed
+0x00220730	survarium::lobby_menu::allow_match_making_settings [descriptive]	EDX	lobby_menu	observed
+0x00220730	survarium::lobby_menu::allow_match_making_settings [descriptive]	AL	allowed Boolean	observed
+0x0022a080	survarium::lobby_menu::set_subsystem_active [descriptive]	entry ESP+4	lobby_menu	observed
+0x0022a080	survarium::lobby_menu::set_subsystem_active [descriptive]	entry ESP+8	subsystem name	observed
+0x0022a080	survarium::lobby_menu::set_subsystem_active [descriptive]	entry ESP+12	active Boolean	observed
+0x0022a140	survarium::lobby_menu::set_subsystem_enabled [descriptive]	entry ESP+4	lobby_menu	observed
+0x0022a140	survarium::lobby_menu::set_subsystem_enabled [descriptive]	entry ESP+8	subsystem name	observed
+0x0022a140	survarium::lobby_menu::set_subsystem_enabled [descriptive]	entry ESP+12	enabled Boolean	observed
+0x0022a200	survarium::lobby_menu::lock_subsystems [descriptive]	ESI	lobby_menu	observed
+0x0022a270	survarium::lobby_menu::unlock_subsystems [descriptive]	ESI	lobby_menu	observed
+0x0022a2e0	survarium::lobby_menu::close_subsystems [descriptive]	ESI	lobby_menu	observed
+0x001ed880	survarium::flash_movie_cook::flash_movie_cook [descriptive]	the static 0x9262388	the cook of the movies' resource class 203h ([+8]); its reuse ([+0Ch], 0x9262394) is 0: a new movie for each query, never the one another query got (query_result::consider_with_name_registry 0x108A1B takes 1 alone)	observed
+0x00233f40	survarium::game_world_ui::initialize_resources	from 0x1F8970	the finish of game_world::load, which query_players starts each match (0x27B09E): the movies it queried replace the hud's ([ui+8], [ui+0Ch], [ui+10h], [ui+14h]), so each match has movies of its own while the last points told (0xACFC1C..0xACFC24) are the process's	observed
 0x0022edc0	survarium::project_cooker_simple::on_environment_loaded [descriptive]	entry ESP+4	the project receiving the environment emitter at +1E4h (0x22EE2D) and its ready flag at +203h	observed
 0x0022edc0	survarium::project_cooker_simple::on_environment_loaded [descriptive]	entry ESP+8	query results, the first resource at +12Ch (game_object_type environment at 0x22CB34, callback at 0x22DFCE)	observed
 0x00307700	survarium::collision_sensor::load	ECX	the sensor, e.g. the players_checker at respawn point +28h via vtable 0xA12D24 slot +34h (0x2F46E5..0x2F46EC)	observed

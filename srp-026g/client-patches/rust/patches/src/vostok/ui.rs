@@ -11,6 +11,7 @@ use super::hook::Thread;
 use super::types::Place;
 use super::world::read;
 use crate::raw;
+use ui_abi::Access;
 
 /// A character event delivered after a text field lost its AS3 receiver.
 /// Only this detached state permits skipping native dispatch/insertion.
@@ -269,6 +270,18 @@ pub struct Movie<'t> {
     thread: PhantomData<&'t Thread>,
 }
 
+/// Get the replay's input port at the game's frame-end site only.
+/// Seeking earlier in the frame would leave the game reading the replay
+/// to the time from before the seek. A live match has no such port.
+pub fn replay_frame<'t>(ctx: &'t Context<'_>) -> Option<(super::world::GameWorld<'t>, super::rust_ui::Replay<'t>)> {
+    let world = super::world::GameWorld::at_after_move(ctx)?;
+    let movie = world.replay_player()?;
+    // SAFETY: the network client's class above proves this is a replay.
+    // The movie belongs to this HUD, alive through the frame-end call.
+    let port = unsafe { super::rust_ui::Replay::begin(ctx, movie.this, movie) };
+    Some((world, port))
+}
+
 /// A GFx value's type (Scaleform::GFx::Value's, 0x2384E2): a bool, an
 /// unsigned int, a string; with the managed bit, a string its node holds.
 const GFX_BOOL: u32 = 2;
@@ -353,19 +366,12 @@ pub(super) unsafe fn set_bool_member(object: raw::GfxValue, name: &CStr, value: 
 unsafe fn set_member(object: raw::GfxValue, name: &CStr, kind: u32, value: u32) -> bool {
     let mut room = raw::GfxValueStorage::zeroed();
     let given = room.handle();
-    // SAFETY: the caller's live value; its interface is called only when its vtable is the AS3
-    // interface's, whose SetMember 0x7C6A20 is that slot; the name a C string; the value ours, a
-    // uint or a bool.
-    unsafe {
-        let Some(interface) = object.interface() else { return false };
-        if *interface.vtable() != raw::image::AS3_OBJECT_INTERFACE {
-            return false;
-        }
-        *given.kind() = kind;
-        *given.value() = value;
-        let display = u32::from(*object.kind() & 0x8F == 0x0A);
-        raw::engine_gfx_set_member(Some(interface), object.object(), name.as_ptr().cast(), Some(given), display) != 0
-    }
+    // SAFETY: the local value's tag, a uint or a bool.
+    unsafe { *given.kind() = kind };
+    // SAFETY: the payload for that type is one word or its low byte.
+    unsafe { *given.value() = value };
+    // SAFETY: both values and the C string outlive SetMember.
+    unsafe { set_value_member(object, name, given) }
 }
 
 impl Movie<'_> {
@@ -540,7 +546,9 @@ pub(super) unsafe fn set_value_member(object: raw::GfxValue, name: &CStr, value:
     // SAFETY: the caller's live values; the interface is the AS3 one, whose SetMember 0x7C6A20
     // is that slot; the name a C string.
     unsafe {
-        let Some(interface) = as3_interface(object) else { return false };
+        let Some(interface) = as3_interface(object) else {
+            return super::rust_ui::access(Access::SetMember, object, Some(name), 0, Some(value));
+        };
         let display = u32::from(*object.kind() & 0x8F == 0x0A);
         raw::engine_gfx_set_member(Some(interface), object.object(), name.as_ptr().cast(), Some(value), display) != 0
     }
@@ -555,10 +563,12 @@ pub(super) unsafe fn set_element(array: raw::GfxValue, index: u32, value: raw::G
     // SAFETY: the caller's live values; the interface is the AS3 one, whose SetElement 0x798340
     // is its slot +34h; an array's own data its +8.
     unsafe {
-        let Some(interface) = as3_interface(array) else { return false };
         if *array.kind() & 0x3F != GFX_ARRAY {
             return false;
         }
+        let Some(interface) = as3_interface(array) else {
+            return super::rust_ui::access(Access::SetElement, array, None, index, Some(value));
+        };
         raw::engine_gfx_set_element(Some(interface), array.object(), index, Some(value)) != 0
     }
 }
@@ -620,9 +630,8 @@ impl<'m> Held<'m> {
 impl Drop for Held<'_> {
     fn drop(&mut self) {
         let value = self.room.handle();
-        // SAFETY: our own value; a managed one holds a reference of an AS3 movie's object
-        // (every value here comes from an AS3 movie: `as3` refuses others), which its interface's
-        // ObjectRelease (0x78E610) gives back, as the game does for its own (0x23B1E8).
+        // SAFETY: our own value. Give back a managed value's one reference
+        // to the interface that produced it, as the game does at 0x23B1E8.
         unsafe {
             if *value.kind() & GFX_MANAGED == 0 {
                 return;
@@ -630,6 +639,8 @@ impl Drop for Held<'_> {
             let Some(interface) = value.interface() else { return };
             if *interface.vtable() == raw::image::AS3_OBJECT_INTERFACE {
                 raw::engine_gfx_release(Some(interface), Some(value), value.object());
+            } else {
+                super::rust_ui::access(Access::Release, value, None, 0, None);
             }
         }
     }
@@ -708,8 +719,13 @@ impl DisplayObject<'_> {
 }
 
 impl Movie<'_> {
-    /// The array at `path` of this movie (GetVariable 0x511520: "root.<member>..."), when it is one.
-    pub fn array(&self, path: &CStr) -> Option<GfxArray<'_>> {
+    /// Direct updates to display objects are local to one AVM. A Rust
+    /// movie or an observed movie needs the normal Invoke with the full
+    /// row so both implementations see the same changes in the same order.
+    pub fn direct_array(&self, thread: &Thread, path: &CStr) -> Option<GfxArray<'_>> {
+        if super::rust_ui::registered(thread, self.this) {
+            return None;
+        }
         let mut held = Held::empty();
         let value = held.room.handle();
         // SAFETY: a live movie on the hook's thread; GetVariable writes our zeroed value; the
@@ -841,6 +857,11 @@ impl<'t> Movie<'t> {
                 _ => return None,
             }
         }
-        (held.kind() == kind && held.as3().is_some()).then_some(held)
+        if held.kind() != kind { return None; }
+        // SAFETY: the movie just returned this value. Recognition only
+        // reads its tag and, for managed values, the interface's vtable.
+        let supported = held.as3().is_some() ||
+            unsafe { super::rust_ui::access(Access::Recognize, held.value(), None, 0, None) };
+        supported.then_some(held)
     }
 }

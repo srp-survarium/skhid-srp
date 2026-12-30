@@ -123,6 +123,16 @@ pub fn exists_beside_exe(_: &Thread, name: &CStr) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Module(NonNull<c_void>);
 
+impl Module {
+    /// # Safety
+    /// Only call an export through its declared ABI. The module stays
+    /// loaded for the life of the process.
+    pub(super) unsafe fn export(self, name: &CStr) -> Option<NonNull<c_void>> {
+        // SAFETY: this is a live HMODULE and name is NUL-terminated.
+        NonNull::new(unsafe { (raw::engine_get_proc_address)(self.0.as_ptr(), name.as_ptr().cast()) })
+    }
+}
+
 /// Loads the DLL `name` of the game's folder by its full path (LoadLibraryA),
 /// for the life of the process. Another module of the same name may be
 /// loaded already (Windows' dxgi.dll, which the Vulkan loader loads to sort

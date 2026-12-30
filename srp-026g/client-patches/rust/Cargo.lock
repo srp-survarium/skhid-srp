@@ -51,6 +51,7 @@ dependencies = [
  "srp-modifier-kinds",
  "srp-validate",
  "technical-skills",
+ "ui-abi",
  "voice-abi",
  "weapon-kit",
  "weapon-modules",
@@ -130,6 +131,10 @@ version = "0.1.0"
 dependencies = [
  "weapon-pickup",
 ]
+
+[[package]]
+name = "ui-abi"
+version = "0.1.0"
 
 [[package]]
 name = "voice-abi"

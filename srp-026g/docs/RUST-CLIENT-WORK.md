@@ -3,6 +3,354 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-30 — Interface: everything so far in one branch
+
+Branch `feat/scaleform-rust`, with main merged in. **Not on main**, nothing
+played, nothing compared with Scaleform in a game. An ordinary launch is
+unchanged: the Rust interface runs only on request, and a movie in work
+shows its converted panels.
+
+### Where each movie stands
+
+* Player markers, login: screens, their converted panels deleted.
+* `debug_animations`: dropped, no player can see it.
+* HUD: a screen beside its panels (`Program::InWork`). Written: the frame,
+  the modes' state, both maps with the modes' marks, body, stamina, hits,
+  ammunition, crosshair, held keys, effects, death view, feed, prompt,
+  warning, readout, match bar with the modes' rows, quick slots, tasks,
+  notices, the Tab list. Not written (`hud/unwritten.rs`): the row menu and
+  the lit row, the speakers, the chat, the kits, the modes' Tab list, the
+  chat's held lines.
+* Lobby: every call in and out is typed, the shared data is, and these parts
+  have their state without a picture: rooms, skills, a player's menu,
+  friends, invitations, squad, clan, chat, notifications, missions, top bar,
+  matchmaking, results, players, player search, a player's information,
+  dialogs, the items' catalogue and account. No part is drawn.
+* Replay player, main menu: messages and state, no picture. Cursor: its
+  panels.
+
+### Proof, and what is owed
+
+Each drawn part was compared with its converted panels frame by frame, in
+our own renderer. Since 2026-12-29 a part is written with a short script,
+and its full comparison is owed: every package's entry in
+`notes/native-ui/` says "Owed" with what it should cover. The lobby's
+states are held by unit tests alone. 86 differences from the old movies are
+in the [engine plan](PLAN-RUST-ENGINE.md#differences).
+
+### Checks run
+
+On the tree with main merged:
+
+* `tools/check rust-ui`: pass (key `edc30332b3ea`).
+* `tools/check rust-ui-panels`: pass (key `39182f713172`).
+* `tools/check rust-ui-d3d11`: pass (key `1d14ecc51c47`).
+* Not run: `rust-ui-hooks`, and the other checks the branch selects through
+  the executable's inputs.
+
+## 2026-12-29 — Interface: one core under every screen
+
+Branch `feat/scaleform-rust-core-join`. **Not on main**, nothing played.
+The login with its controls, the shared tweens and layout, the HUD's frame,
+modes and all parts but the Tab list, the kits, the chat and the speakers, the lobby's wire and the models of the menu, the
+replay player and Rooms were written beside each other. They are one tree
+now, with one of everything. [What a screen has](notes/native-ui.md#the-screens-parts).
+
+### What was double, and what stayed
+
+* **Motion.** The login's own `Motion` and the ammunition's are gone: both
+  are `Tween`s in seconds from `Scene::tween_start`, as the movies'
+  `TweenLite` counted. The scroll bar's held track is a `HeldRepeat`, the
+  hit marker's hold and the warning's a `Deadline`, Research's alarm a
+  `Pulse`. The stamina's flash, the hit marks and the hit marker's fade are
+  clip runs (`Scene::play`).
+* **Time.** `ui::Moment` is the one moment. The modes had their own.
+* **Places and sizes.** `Scene::position` gives a `Point`. `widen` and
+  `heighten` are for art and texts, `scales`, `stretch`, `text_size` stand
+  once. The files `measure`, `playback`, `pose`, `extent`, `centre`,
+  `writing`, `labels`, `room`, `runs`, `points` and `sections` went into
+  `layout`, `timeline`, `text` and `captions`. The login lays itself out by `Fit::Height` and an
+  `Anchor`; a control's label keeps its `Margins`, as `Held` does, and the
+  match bar's captions are that control's `Skin`.
+* **Pictures of the screen's own** are `Cutout`s: a sheet's cell, a grey
+  copy, painted pixels (`Stamp` before). A shadow is `cast_shadow`.
+* **Labels of a timeline** are found without regard to capitals, as the
+  movies' scripts did. The login looked exactly.
+* **What the game tells** a screen, by a call, a value or while it answers,
+  goes through `Told::hear`. It reads the game's rows for every screen,
+  which was the lobby's alone.
+* **What a screen asks.** `Scene::ask(..).hear(..)`. The HUD does it now:
+  Freeze Tag's sound was a missing part. Sounds and cursors by the game's
+  numbers are `native/game.rs`'s, for the menu, the HUD and the lobby too.
+* **The comparison.** A call only the panels make is said once, by movie
+  (`dropped`), and passed over on their side alone: a screen that makes it
+  fails.
+
+The tests follow the owner's rule of the day: the HUD's scripts run at 1920
+x 1080 and resize inside, and of each movie without panels one frame is kept
+(`tests/finished.rs`) in place of the login's and the markers' long scripts.
+
+Two rows of the plan's Differences are gone with the ammunition's own
+tween: its place at exactly half of a motion, and the first motion a frame
+early. Its script now steps on the middle of every motion.
+
+### Still double
+
+* Readers of the game's values: `hud/read.rs`, `lobby_menu/wire.rs`, and
+  small ones in the markers', the menu's, the replay player's and the
+  login's parsers.
+* Texts by key: `native/words.rs` and `hud/frame/texts.rs`.
+* `ui_abi::ButtonSound` in the replay player's actions, the host's type.
+* A text field made in code: `caption` (a line that grows), `column`
+  (centred, of one width) and `paragraph` (by a face named in the code).
+* Letters of another size: `resize_letters` for the text shown,
+  `write_sized` for later texts too.
+* `Shadow` and `Glow` are cast anew, `Shadows` keeps what the art gave.
+
+### Proof
+
+```
+Part:       the joined core, class free, on main: no
+Original:   the converted panels of the same branch, not the executable
+Levels:     against the panels: every script of the HUD's written parts
+            equal (frame, modes, maps with their marks, body, ammunition,
+            crosshair, effects, death view, match bar with its rows, quick
+            slots, tasks, notices, and the smoke script of feed, prompt,
+            warning and readout), and four comparisons of the tweens and
+            anchors
+            the login's and the markers' long scripts ran a last time on
+            this tree and drew what they drew. The login's digest had moved
+            with the painter's fade at cut edges (91fbb3bf86): with that
+            commit alone taken out the old one, 0x58f7ae2a659ef651, returned
+            5 (picture against Scaleform), 6 (delay), 7 (owner): not done
+Not proven: anything in a game. The login against its panels: they are
+            deleted, so one frame and the unit tests are its guard
+```
+
+The fifth comparison of the tweens, the sign-in form's fade, went with the
+login's panels: the form uses that tween now.
+
+### Checks run
+
+* `tools/check rust-ui`: pass (key `3b1cb44374e9`). 685 unit tests, 59 tests on
+  the published movies, Clippy on all targets with warnings denied.
+* `tools/check rust-ui-panels`: pass (key `8f98f74074e4`).
+* `tools/check rust-ui-d3d11`: pass (key `fd3fc6d9ae27`): the 32-bit DLL and the Wine
+  probe, with the login's screen for the first time.
+* Not run: `rust-ui-hooks`. No hook changed.
+
+## 2026-12-29 — Interface: the login as the first screen with controls
+
+[The note's section](notes/native-ui.md#login). Branch
+`feat/scaleform-rust-login`, from `feat/scaleform-rust`. **Not on main.**
+No change of default, no player release, nothing played by the owner.
+
+### Implemented
+
+* **What an interactive screen needs** (`client-ui/src/ui`): input as one
+  closed enum, with the modifiers and held keys kept by the view; values
+  the game writes and reads; `Scene::pick`, which names the frontmost of
+  the nodes a screen lists; `Scene::ask`, which returns the game's answer
+  with what it told the movie meanwhile, as data; typed operations on text
+  fields, sizes, order and labelled frames. Where the converted movies
+  had only a property by name, the operation was taken out and the
+  property calls it (typing and editing, scrolling, masks, formats, sizes).
+* **Controls** (`client-ui/src/native/controls`): button, check box, text
+  input, a long text with its scroll bar, a question with two answers, the
+  stack of dialogs. Beside them focus, pointer, motion and words.
+* **The login** (`client-ui/src/native/login_menu.rs`, 1,446 lines with
+  tests): seven values and calls from the game, six requests to it. The
+  converted panels of this movie (1,928 lines) and their 88 class
+  registrations are deleted. The classes it shared with other movies stay
+  for them.
+* The host's side of the login is unchanged: `Pending::parse`, the action
+  queue, reading the check box. The D3D11 probe gave the password the
+  focus by a member of the old movie; it now presses Tab twice.
+
+### Proof
+
+```
+Part:       login, class free, on main: no
+Original:   the converted panels of the same branch, not the executable
+Levels:     against the panels: 878 of 878 compared frames equal byte for
+            byte at 1280x720, 1920x1080, 1600x1200 and 640x360, one
+            script of 886 steps, every answer and every call to the game
+            equal. At 8 steps the pictures are known to differ, each with
+            its reason in the script and a row in the plan
+            5 (picture against Scaleform), 6 (delay), 7 (owner): not done
+Not proven: anything in a game, or in the Windows DLL. Any order of
+            events the script lacks. Several inputs between two pictures,
+            but for a key with its editing command
+Broken on purpose: a caption's room a pixel wider (step 761); a closed
+            dialog shrunk to 0.91 (433); a released button going up (349);
+            another account keeping the old password (115); the scroll
+            thumb's page a line longer (594); all but the first letter
+            selected on focus (44); terms closed without an answer not
+            declined (800, by the calls); the track's repeats every 210 ms
+            (693: found only after the script held the track at 17 ms steps,
+            at 40 ms it passed)
+Faults of the original kept: a dialog's place by the art's height; both
+            answers as wide as the first needs
+```
+
+The step numbers are of the script at that moment. The panels themselves
+showed three faults of the movie on the way, all in the plan's
+differences: the terms' accept button named `#label_cancel`, a kept
+password in plain letters, and a focus that two changes in one frame
+leave behind. Of the plan's eleven rows for the login the comparison
+showed the accept button's word, the password, the frame a dialog opens
+in and `cancel_changes`. The others were read in the movie's source and
+kept out of the script.
+
+The comparison needs the panels, so it cannot be run any more. What stays
+is the script with one digest of every frame, answer and call at 640x360,
+and `login_dialogs`, `login_keyboard` and the login's part of
+`mounted_movies` on the screen.
+
+### Checks run
+
+* `tools/check rust-ui`: pass (key `6d3e5ac61461`). 133 unit tests, 19
+  tests on the published movies, Clippy on all targets with warnings
+  denied.
+* `tools/check rust-ui-panels`: pass (key `ca555c104b31`).
+* The login's script gives the same digest in a debug and in an optimized
+  build.
+* Not run: `rust-ui-d3d11` and `rust-ui-hooks`. No hook changed. The
+  probe's source did, and nothing has compiled it yet.
+
+### Open
+
+* Not tried: the 32-bit DLL and the Wine probe with this screen
+  (`rust-ui-d3d11`), Scaleform beside it in a game, input delay.
+* The first of the commits that make the core does not build alone: it
+  names the login screen the next one adds.
+* `Scene::ask` returns the game's value, and no screen reads one yet.
+
+## 2026-12-29 — Interface: no script player; the player markers as the first screen
+
+[What a screen is, where each movie stands](notes/native-ui.md). Branch
+`feat/scaleform-rust` in its own checkout, from revision 116. **Not on
+main.** No change of default, no player release, nothing played by the
+owner.
+
+### What the branch is
+
+Two sessions on one day. The first (37 commits) removed the script
+player, its ActionScript port and the lobby's helper process, and
+replaced them with the movies' scripts converted line by line to Rust
+(`client-ui/panels`, 320,000 lines) on a view that is those scripts'
+object model (`client-ui/src/ui`: dynamic values, classes by name, a
+collector, Flash's event order). No script runs, but that is the same
+program in another syntax and not the port the rules ask for: it is the
+bridge now. The same session gave some state a typed owner inside the
+converted movies (`client-ui/model`: settings, video options, kit
+preview, range launch, performance readout, languages).
+
+The second session finished Rooms' requests, made the player markers the
+first screen of the kind the rules ask for, and wrote this state down.
+
+### Implemented and tested in the second session
+
+* **Rooms** (`model/src/rooms`, commit `5309d9e1f3`): a join, quick
+  play, create or room command is one typed request that captures its
+  room and PIN at the click. An offer or PIN receipt for another request
+  cannot advance it, and polls come from one schedule a window. Tested:
+  32 model tests, and the mounted `room_pin_press` and `mounted_movies`
+  on the published movies.
+* **Scene and Screen** (`ui/display/scene.rs`, `ui/native.rs`): typed
+  handles to the picture and the three entry points of a screen. The
+  drawing, text and pose operations they use are typed functions now,
+  and the string-keyed layer of the converted movies calls the same
+  functions.
+* **Player markers** (`src/native/player_icons.rs`, 1,297 lines with
+  tests): the game's eleven calls as a closed set of messages, a name's
+  delay, the interface's holder and a unit's alert as states. The
+  converted panels of this movie (4,042 lines) and their 44 class
+  registrations are deleted.
+
+### Proof of the player markers
+
+```
+Part:       player markers, class free, on main: no
+Original:   the converted panels of the same branch, not the executable
+Levels:     against the panels: 262 of 262 frames equal byte for byte at
+            1280x720 and at 1920x1080 (213 with a picture, up to 6,842
+            pixels drawn), one script over all eleven messages
+            5 (picture against Scaleform), 6 (delay), 7 (owner): not done
+Not proven: anything in a game. Any call order the script lacks. The
+            two differences below were kept out of the script
+Broken on purpose: a unit one pixel higher (caught at step 144, 832
+            pixels); the frozen colour off by one (step 100, 110); the
+            name delay 20 ms longer (step 59, 351); the artefact's orb a
+            hundredth larger (step 93, 55); enemies allowed to show
+            (step 29, 79)
+Faults of the original kept: an arrow without a type yet plays through
+            the art's frames
+```
+
+Differences from the movie, in the engine plan's table: an icon made
+again under its id replaces the old one; a nameplate's arrow keeps the
+game's colour when its type changes.
+
+The comparison ran both versions in one process through a switch that
+is not committed. What stays is `populated_player_icons` on the screen.
+
+### Checks run
+
+* `tools/check rust-ui`: pass. 115 unit tests, 17 mounted tests on the
+  published movies, Clippy on all targets with warnings denied.
+* `tools/check rust-ui-panels`: pass.
+* `tools/check rust-ui-d3d11` (the i686 DLL built and linted, the Wine
+  probe over all eight movie kinds): the markers' step passed in every
+  run. Before the clipboard fix below the whole probe passed in 3 of 17
+  runs of one DLL; with it, in 9 of 9. The probe now names a query that
+  is not answered, and the wait.
+* Not run: `rust-ui-hooks` (no hook changed), anything in a game.
+
+### A copy or cut could stall the game for five seconds
+
+Found by the probe, older than this session's changes. The movie's
+worker thread wrote the clipboard with the game's window as its owner
+(`src/clipboard.rs`). From the second copy on, emptying the clipboard
+sends that window a message, which its thread cannot take while it waits
+for the same worker to answer a query (`Screen::query`, five seconds).
+Wine gives the send up after five seconds too, so the probe passed or
+failed by which wait ended first: 14 of 17 runs stopped at the lobby's
+`root.is_typing`, unanswered for 5.0 s. Windows waits for the window.
+
+Now the worker only leaves the copied text (`desktop::Copied`), and the
+thread that sends the movie its input writes it: at its next update, and
+when a query is answered. The same probe, same Wine, at a higher machine
+load: 9 of 9 runs pass. Pasting still reads on the worker, which sends
+the window nothing. Not tried on Windows or in a game.
+
+### Reported by the first session, not run again
+
+Its own messages, as it wrote them: 104 unit and 16 mounted tests with
+Clippy at its last full run; the 32-bit DLL through the Wine and D3D11
+probe across all eight movie kinds (login submission, private chat, HUD
+effects, device recovery, shutdown); one optimized 1280x720 run opening
+the lobby in 0.65 s against 4.02 s for the script player, the process
+adding about 143 MiB against 699 MiB by the first frame; the lobby
+opened and closed ten times with the same pixel counts. In an isolated
+local game (its own display, temporary accounts, loopback server): all
+four settings tabs, the three kits, Inventory to Shop, Extra Effects
+with Tone Mapping, the range workshop, into the shooting range,
+scoreboard, fire, reload and back to the lobby. It left no entry here:
+exact commands, DLL hashes and traces of those runs are not recorded.
+
+### Open
+
+* Seven movies are converted panels. The order and the way are in the
+  note. Next: debug animations, login.
+* The scene makes its nodes through the converted view's constructors,
+  and a bitmap still finds its pixels by a named member. Typed inside
+  when the view is cut down.
+* Nothing of today has been compared with Scaleform in a game or played
+  by the owner. `SKHID_RUST_UI` stays his handle.
+* [rust-ui.md](notes/rust-ui.md) still speaks of the script player in
+  its sections on threads and limits.
+
 ## 2026-12-29 — The spatial index (#5111)
 
 The models' frustum queries are the crate `crates/spatial-index` now; `vostok/models_tree.rs` is
@@ -160,6 +508,281 @@ and eye at 30.915 m. The `spawn` alias still reported all 43 points.
 These runs checked commands, counts and camera movement through the logs.
 Vertex positions and colours were checked in Unicorn. No visual inspection
 or live replay playback.
+
+## 2026-12-21 — Native interface started; movie host fixes from two-client play
+
+[The native interface's rules and order](notes/native-ui.md). Same
+checkout and branch (`feat/rust-ui`, commits local). No change of
+default, no player release.
+
+### Decision
+
+The owner, 2026-12-21: no ActionScript, a UI framework of our own in
+Rust for everything. The movie host below is the bridge for the movies
+not replaced yet.
+
+### Implemented and tested
+
+* `client-ui/src/ui/art.rs` reads a movie's shapes, bitmaps and sprite
+  display lists and draws a character at a frame with no script. The
+  cursor is native on it. `mounted_movies` holds each of its 13 tiles to
+  the played movie's picture pixel for pixel at 1280x720 and 3840x2160.
+  Played in the last two-client Rooms run below (the DLL of commit
+  `d56ae207b8`): both clients quit normally and neither trace has a
+  failed script call. The cursor's picture was not looked at.
+* Movie host, each with a host test on the published movies unless said:
+  `hitTestPoint` in stage coordinates (a press on the Rooms PIN picked a
+  row at any size but 1920x1080: `room_pin_press`); the resting pointer
+  tested again each frame; a game call the movie cannot take no longer
+  ends the movie (revision 111 calls `add_chat_recent`, which no movie
+  has: an incoming lobby chat line stopped the whole lobby); the game's
+  key codes 160 to 165 for Shift, Ctrl and Alt (no test of the lobby's
+  own use); Buy and Sell under the item card; the movie's own fonts for
+  script-made text (seen in a dump of the quit dialog, no assertion);
+  a chat name's link after the click of either button; GFx's sort for
+  `sort` and `sortOn` (no test of tie order).
+* 78 unit and 10 mounted tests pass. Under a load average of 45 one run
+  failed `match_chat` at the ten second limit for the HUD's first frame
+  and passed alone.
+
+### Played locally with Scaleform skipped, two clients
+
+Disposable accounts Local1 and Local2 on the loopback server, 1280x720,
+English, each client on its own display.
+
+* Local1 made a private room. Local2 chose it, typed the PIN and joined.
+  Local1 saw the join. Both left. Both quit normally.
+* Local1 started the room's match. Both loaded in. Each opened the
+  scoreboard (its own row and the other's), moved, fired and sent a team
+  chat line (the server: reached 0 players, one a side). Each left
+  through the menu to the results and the lobby. Local1 quit normally.
+  Local2's driver pressed Escape on the results by mistake and was
+  stopped by the rig.
+* Lobby chat: each sent a line from the chat tab's field (the server:
+  reached 1 player) and the other's lobby went on. The letters typed
+  did not act as lobby keys.
+* Not exercised: the Buy and Sell buttons, the chat name menu, friends,
+  clans, a private line, voice.
+
+### Open
+
+* From the audit of GFx against the player: a fast second click now
+  reaches the shop's filters as the event class they declare (no test).
+  Not established: `text = null`, missing frame labels, `for..in` order.
+* Everything in the 2026-12-21 entry below still stands for the bridge.
+
+## 2026-12-21 — Rust movie host on revision 111
+
+[Design, build and modes](notes/rust-ui.md). Based on `39101a5797`.
+Implemented and tested in a separate checkout. Played locally under
+Wine and DXVK. No change of default, player release, published assets,
+match simulation or protocol.
+
+### Implementation and checks
+
+* Patch 420 installs generated native entries on request. The independent
+  factory uses the original view ABI. The x86 Rust DLL owns the AVM2,
+  typed callbacks, input, script clock, display lists, incremental painter
+  and D3D11 compositor. The actor for each movie owns its AVM. The lobby
+  runs in a sibling process. All eight movies use the game's mounted bytes.
+  Only `exclusive` skips the original heap, loader, system and renderer.
+  `compare` keeps the original in charge and compares RGB numerically
+  against the Rust composite on the same scene.
+* `rust-ui` 6da8ba9ff60c passed 78 unit tests, nine mounted tests and
+  Clippy. `rust-ui-d3d11` 8bcd5d10b992 passed the Windows probe. It loads
+  the DLL by its exported ABI, opens all eight movie kinds, checks the
+  actual D3D output, state preservation, target loss and rebind, the
+  callback lifetimes and direct game deletion, including address reuse.
+  Unloading a lost movie is separate from reconstructing a live view.
+* `rust-ui-hooks` 52ffdc95a41d passed the linked game paths in Unicorn,
+  including disabled startup, refusal, callbacks, independent creation
+  and both choices on movie loss. `hook-entry` 933aa42645f4 passed
+  48,683 cases across 864 entries. `patches-crate` 12403242d9fb had
+  1,077 passes, five ignored and one existing failure in
+  `metro_ammo::tests::sin_cos_matches_std_across_full_turns` at −645°
+  (same result in 013117c1a721). Separate patches library Clippy with
+  warnings denied passed. All-target Clippy reported the existing
+  `shader_share.rs:254` manual multiple check in a test.
+* The published login movie handled Unicode, field traversal, editing,
+  submission and Escape. Its agreement test uses 90 lines of synthetic
+  text and a mock sink. Scrolling initially moved the first visible line
+  from 1 through 25 and 49 to 63 of 63 but left CLIK at 1. Notify
+  listeners when a populated field actually scrolls. A forced first
+  notification enabled the button too soon. The fixed test ignores early
+  acceptance, then returns one decline and one acceptance across two
+  openings. No real terms were accepted.
+* Mounted incoming chat exposed a failed `addMessage` lookup (AVM 1006)
+  and an absent background on frame 91 of the blinking tab (1009).
+  After adapting these two sites, 20 historical lines, an inactive tab
+  and incoming lines with the reader up and at the bottom all passed.
+  Test callbacks also covered rapid chat focus changes, Team and All,
+  the scoreboard row menus and the six fields of an inventory move.
+  The Windows probe used synthetic clipboard text and mock recipients
+  in an isolated display. Private tab 37 received one line. Both native
+  reads of the selected tab during the send agreed. The stale tab was
+  refused. An incoming private line survived the lobby process boundary.
+  No message sent to another person.
+* The mounted lobby received preset state and 13 maps via
+  `ranking_set_data`. Three digits plus a letter left Create disabled.
+  A fourth digit enabled it, clearing the pool disabled it and All
+  restored it. The mock received one request with exactly bits 0
+  and 5 through 16 set. On the first two loopback trials the trace
+  lost the room window because it included masked rows below the
+  stage. Reproduced with 13 rows, fixed by measuring the backdrop.
+
+### Played locally with Scaleform skipped
+
+Each language below started a separate client on a disposable loopback
+account. Escape opened the login exit dialog, Escape canceled it, then
+a second opening was canceled by mouse. One Enter reached the lobby.
+Each run opened Rooms, Missions and Players, then quit normally. Partial
+redraws, lobby transfers, recycled buffers and texture uploads were
+checked against full images. The smallest logged lower bounds per run
+were 32, 32, 16 and 32 checks respectively. No mismatch.
+
+| Language | Game size | Windows check for DLL and helper |
+| --- | --- | --- |
+| Belarusian | 1280×720 | 35e4a848abe7 |
+| Finnish | 1600×900 | 35e4a848abe7 |
+| Croatian | 1920×1080 | 35e4a848abe7 |
+| Hungarian | 1024×768 | 35e4a848abe7 |
+| Russian | 1920×1080 | 35e4a848abe7 |
+| Serbian | 2560×1080 | 35e4a848abe7 |
+| Czech | 1024×768 | ac9e56de7719 |
+| Ukrainian | 1920×1080 | ac9e56de7719 |
+| Polish | 2560×1440 | ac9e56de7719 |
+| English | 1280×720 | ac9e56de7719 |
+| German | 3440×1440 | ac9e56de7719 |
+| Portuguese | 3840×2160 | ac9e56de7719 |
+
+The virtual X display rejected reduced blanking on large modes. In
+two Serbian warmups the cursor stopped at x=2046 before reaching
+Missions. A display with standard porch timings, 128 pixels wider and
+taller than the window, reached it. The wide runs in the table checked
+both window and desktop dimensions. Older wide runs establish individual
+interactions only. The table covers the named route in each localization.
+
+Other exclusive launches on 111 exercised the following paths.
+
+* In Ukrainian at 1920×1080 with the Room controls fixed, the fourth
+  test digit enabled Create. Clearing the maps disabled it. All
+  restored it. Back, Escape and Quit returned normally. The driver
+  left that form without submitting.
+* Opened Inventory and Shop, hovered over a weapon, dragged it and
+  returned it to the same slot. A 1920×1080 drag preserved the (−3, −11)
+  pixel offset across four moves. Opened Attachments and Appearance
+  via the weapon context menu and paged between them in both directions.
+  Verified Character's five skill branches, three kits and Clan.
+  Before the bottom bar validated its layout at startup, Rooms could
+  open above the screen at 1280×720. Retested twice after the fix.
+* Opened each settings page, canceled a change, then saved Hide Chat in
+  Match, restarted, checked the saved value and restored it. Tested a
+  conflicting Jump binding, canceled, assigned B and restored Space
+  after restart. With no override, switched Ukrainian to English and
+  back across restarts. The live window and saved resolution followed
+  1920×1080 → 1856×1392 → 1920×1080.
+* Entered the shooting range through the inventory, moved, fired,
+  reloaded and returned to the lobby. Repeated in one client. Reached
+  the desk, opened it with Use, previewed gun 2212, stepped ammunition
+  forward and back, reset and took the weapon. Reopened on the current
+  build and left via confirmation. The final run used an executable
+  without the temporary position trace.
+* Played with 15 bots. One completed loop had 12 inputs from player
+  zero, none refused. Leave and Confirm opened results, Close restored
+  the lobby and Quit exited 0. Later Ukrainian 1080p runs included
+  switching kits, Tab, Ctrl and right-click on an enemy row, opening
+  chat and canceling, F9 twice, movement, fire, reload and in-match
+  settings. The existing patch 58 ignores the first 1,000 ms of kit
+  keys. Key 2 at 161 and 162 ms from observing the selector left kit 1
+  active. At 1,600 ms it selected kit 2 in both matches.
+* A bot recording converted with 16 entries, 28,537 inputs after
+  deduplication, 99 complete worlds and 13 keyframes. A populated
+  replay delivered eight clicks to the game, first person, third
+  person, free camera, smoothing, two playback toggles and two seeks.
+  The harness stopped the replay. The mounted test separately checked
+  the exact follow IDs after disconnection and return. A named F9
+  generated an extra key-down on X. Physical key code 75 reproduced
+  the intended hide and restore. In one earlier replay a stale key
+  reference triggered two local captures. Both were removed unviewed.
+
+### Numerical checks and remaining work
+
+These are sequential measurements on a shared machine. Full mean is
+average absolute RGB channel error on a 0–255 scale for settled
+`compare` samples. Individual pixels can differ by 255. Error during
+transitions can be much larger, e.g. 19.393 while only one compositor
+still showed Inventory.
+
+| Surface | English 1280×720 | Ukrainian 1920×1080 |
+| --- | ---: | ---: |
+| Login | 0.270 | |
+| Lobby | 0.380 | |
+| Inventory | 1.616 | 1.287 |
+| Inventory with tooltip | 2.351 | 2.067 |
+| Shop | 1.575 | 1.143 |
+| Character | 0.856 | |
+| Clan | 0.850 | |
+| Players | 0.523 | |
+| Rooms | 1.150 | |
+| Missions | 1.392 | |
+| Replay controls, median | 0.426 | 0.185 |
+| Main menu in replay, median | 0.134 | 0.059 |
+
+* Nine-slice guides on bitmap skins and vector cutouts brought
+  Inventory down from 2.29. The full-screen HUD multiply pass initially
+  produced errors up to 179.302. With the additive pass fixed too,
+  a grenade at 0.65 plus damage at 0.9 went from median 37.963 to
+  0.370 across 16 replay samples. Peak channel difference reached 246.
+  Eight Ukrainian samples including three animated drips had means
+  0.182–0.509. Both temporary HUD mounts made by `tools/test-patch`
+  were removed. Replay text and menu cache placement improved both
+  languages. Centering text inside the original clip moved the
+  English Inventory mean from 1.611 to 1.610 and its tooltip from
+  2.352 to 2.350 over two samples each. Ukrainian after centering
+  measured 1.308 and 2.091. Font rendering still differs.
+* In the verified Ukrainian bot match, 2,048 or more partial paints
+  and uploads each matched complete images. Full batches counted
+  1,608 partial and two full marker paints and 1,799 partial and nine
+  full HUD paints. In-match textures uploaded 1,935,882,240 bytes of
+  a possible 27,603,763,200. Without readbacks a repeat transferred
+  5,820,712,960 of 25,480,396,800 bytes.
+* Earlier HUD painting improved latest-Advance readiness in one replay
+  from 28/512 to 270/384 draws. It hurt the lobby (63/1,152 to
+  39/1,152), so menus skip speculative paints on Advance. Two bot
+  matches without verification measured 7.82 and 9.10 ms mean from
+  HUD request to ready, 449/2,560 and 763/2,176 draws current.
+  None of these measures end-to-end input latency. In the 4K lobby,
+  CPU paint over 384 warm frames went from 100.41 to 40.59 ms across
+  changes. Mean draw interval remained 195.67 ms, with 211.26 ms in
+  a separate original run. A 160 ms checkbox click missed. A 460 ms
+  press worked.
+* Compared paint requests at draw alone (4007cb2c6a9b) with an
+  additional request on first menu input (9c37367bbc3d). Each client
+  visited Inventory, Shop and Rooms three times. Mean milliseconds
+  from queuing motion to the first D3D submission including it
+  changed from 28.25 to 27.92 in English at 720p (416 events each),
+  59.75 to 55.37 in Ukrainian at 1080p (416 each), and 269.72 to
+  232.28 in Portuguese at 2160p (160 each). Medians of the p95s of
+  32-event groups were 46.46 to 46.02, 94.81 to 60.14 and 465.25 to
+  287.80. This costs more draws (12 to 15 complete groups of 128 at
+  1080p). The 16 other inputs per run saw mixed results. At 2160p
+  they averaged 413.06 to 414.29 ms with a peak of 1,225.73 ms.
+  The render thread itself visited the lobby about every 230 ms at
+  that resolution. The measurement excludes time before the game
+  dispatched input, any later server response and display latency.
+* Before separating the lobby, a results transition reached 65 MiB
+  free, largest region 14 MiB, and the HUD failed. With the helper
+  the same route completed and a menu sample on return had 1,050 MiB
+  free, largest 987 MiB. Test longer sessions, physical Windows GPUs,
+  IME, accessibility, device recovery, latency, online social flows
+  and real multiplayer before switching the default.
+* Earlier failures still without a confirmed cause include a swap
+  chain initialization failure before movie creation (fresh Wine prefix
+  worked), one exit 1 after early inventory delivery, and one crash
+  during comparison inside the original
+  `Scaleform::Render::DrawableImageContext::OnCapture`. At 0x574534
+  AddRef attempted a write to address 13. Further comparisons worked.
+  Keep comparison confined to disposable clients.
 
 ## 2026-12-20 — Free camera in live PIN rooms
 

@@ -3414,3 +3414,99 @@ vostok::render::model_lods	list2	0xC	ptr<u8>	level 2's (as list0)
 vostok::render::image	static_instance_vtable	0x9F2B24	u32	static_render_model_instance's vtable (renderer-026g.md 2.1)
 vostok::render::render_target_place	texture	0x9C	ptr<vostok::render::res_texture>	the place's target as a texture, 0 while not made: set_target_context clones it into the context's texture of the same place (0x149CD1..), which the effects bound by name when they were compiled
 vostok::render::backend	ps_samplers_changed	0x6E	u8	m_dirty_objects.pixel_samplers: the next draw's flush calls samplers_handler<1>::apply only with it set (0x3C91B5), which then sets every sampler of the pass's list
+survarium::flash_open_frame	bytes	0x48	ptr<u8>	entry ESP+4 at 0x2AEAB0, the bytes of a movie pinned by the cook until 0x1EDB4E
+survarium::flash_open_frame	length	0x4C	u32	entry ESP+8, the movie size passed to MemoryFile at 0x2AE5DD
+survarium::flash_open_frame	name	0x50	ptr<u8>	entry ESP+0Ch, Loader::CreateMovie's file name at 0x2AEB50
+vostok::ui::movie_move_frame	x	0x4	f32	movie_view::mouse_move's screen x, copied into the event at 0x2AF54C
+vostok::ui::movie_move_frame	y	0x8	f32	movie_view::mouse_move's screen y, loaded at 0x2AF552
+vostok::ui::cursor_call_frame	argument	0x4	ptr<scaleform::gfx_value>	the sole argument of root.setCursor (pushed at 0x225159 / 0x28D2E6) after pushing a null result
+vostok::ui::movie_view	width	0xC	u32	width in pixels, set by 0x2AF41B and compared at 0x2AF119
+vostok::ui::movie_view	height	0x10	u32	height in pixels, set by 0x2AF41E and compared at 0x2AF121
+scaleform::gfx_movie_root	movie	0x8	ptr<scaleform::gfx_movie>	the owning movie (0x7AB0AB and 0x7C712E)
+scaleform::gfx_object_interface	movie	0x4	ptr<scaleform::gfx_movie>	the owning movie (AS3 interface constructor 0x7AB0C8, used at 0x7C6A47)
+scaleform::movie_dispatch_frame	method	0x1C	ptr<u8>	Invoke after sub esp,10h and two pushes, first argument
+scaleform::movie_dispatch_frame	arguments	0x24	ptr<scaleform::gfx_value>	Invoke third argument, count GFx values
+scaleform::movie_dispatch_frame	count	0x28	u32	Invoke fourth argument at 0x511623
+scaleform::movie_set_frame	name	0x4	ptr<u8>	SetVariable first argument, a path
+scaleform::movie_set_frame	argument	0x8	ptr<scaleform::gfx_value>	SetVariable second argument
+scaleform::movie_viewport_frame	dimensions	0x4	ptr<scaleform::movie_viewport>	SetViewport argument, read at 0x51985B
+scaleform::movie_viewport	width	0x0	u32	view width written at 0x2AF421
+scaleform::movie_viewport	height	0x4	u32	view height written at 0x2AF425
+scaleform::movie_advance_frame	seconds	0x4	f32	MovieImpl::Advance delta, e.g. 0x21EBD3
+scaleform::movie_event_frame	event	0x4	ptr<scaleform::movie_event>	HandleEvent argument (0x513593)
+scaleform::movie_event	kind	0x0	u32	move 1, press 2, release 3, wheel 4, key 5/6, character 1Ah
+scaleform::movie_event	modifiers	0x4	u8	key modifiers from 0x2AF6C1
+scaleform::movie_event	key	0x8	u32	key code (0x2AF6DA) or translated UTF-16 unit (0x2AF708)
+scaleform::movie_event	x	0x8	f32	mouse x (0x2AF54C and 0x2AF631)
+scaleform::movie_event	y	0xC	f32	mouse y (0x2AF55B and 0x2AF644)
+scaleform::movie_event	wheel	0x10	f32	wheel delta (0x2AF5AE before the copy)
+scaleform::movie_event	button	0x14	u32	mouse button index (0x2AF651, 0x28DCE6 maps 151h..153h to 0..2)
+scaleform::movie_converted_frame	caller	0x18	u32	ASValue2Value return after sub esp,8 and four pushes (0x7C6E70..0x7C6E83)
+survarium::image	create_object_return	0x7C748A	u8	ASValue2Value return to CreateObject, 0x7C7485
+survarium::image	create_array_return	0x7C7682	u8	ASValue2Value return to CreateArray, 0x7C767D
+scaleform::movie_member_frame	target	0x4	u32	SetMember, SetElement and PushBack target identity
+scaleform::movie_member_frame	name	0x8	ptr<u8>	SetMember key, a C string
+scaleform::movie_member_frame	index	0x8	u32	SetElement index
+scaleform::movie_member_frame	appended	0x8	ptr<scaleform::gfx_value>	PushBack value
+scaleform::movie_member_frame	value	0xC	ptr<scaleform::gfx_value>	SetMember and SetElement value
+scaleform::movie_member_frame	display	0x10	u8	SetMember display object flag
+scaleform::gfx_value	boolean	0x8	u8	a bool is assigned as one byte (0x28D8E6 for root.save_checkbox.selected)
+scaleform::movie_advance_frame	caller	0x0	u32	Advance return address before the prologue, 0x21EBD8 for the login movie on the game thread
+survarium::image	login_advance_return	0x21EBD8	u8	login_menu::tick advances the login movie at 0x21EBD6 before the cursor
+scaleform::gfx_movie	states	0x8	obj<scaleform::gfx_state_bag>	state bag subobject used to set the external interface (0x28D789..0x28D795)
+scaleform::gfx_state_bag	vtable	0x0	u32	GetStateAddRef at slot +0Ch (0x505620)
+scaleform::gfx_external_state	vtable	0x0	u32	type 6 State, the external interface set by 0x2AF99F
+scaleform::gfx_external_state	handler	0xC	ptr<survarium::flash_handler>	the external interface holds the game callback at 0x2AF951
+survarium::flash_handler	vtable	0x0	u32	Callback slot +4 at 0x2AF966, login handler at 0x28CE30
+survarium::image	flash_external_vtable	0xA0D6A8	u32	flash external interface set at 0x2AF99F
+survarium::image	login_handler_vtable	0xA0A91C	u32	login handler vtable installed at 0x28D76B
+survarium::image	world_ui_handler_vtable	0xA03C5C	u32	game_world_ui constructor installs this at 0x233826, slot +4 calls the replay handler at 0x233D30
+scaleform::movie_member_frame	caller	0x0	u32	SetMember return address at 0x7C6A20 before the prologue
+survarium::image	bind_setting_return	0x200CFC	u8	the setter function on one setting row (CreateFunction at 0x200CC9, SetMember at 0x200CFA)
+survarium::image	bind_chat_return	0x2094F2	u8	the send_function of root.chat (CreateFunction at 0x2094C1, SetMember at 0x2094F0)
+survarium::image	bind_relocate_return	0x221933	u8	the _relocateFunction of _root.player_profile (CreateFunction at 0x2218F6, SetMember at 0x221931)
+scaleform::movie_dispatch_frame	caller	0x18	u32	Invoke return address after the prologue, 0x511607
+scaleform::movie_dispatch_frame	element_path	0x70	ptr<u8>	enable_element or highlight_element, the caller’s path argument at original ESP+44h plus 2Ch
+scaleform::movie_dispatch_frame	element_enabled	0x74	u8	the caller’s flag from ESP+48h (0x22A6C7 / 0x22A4E7) plus 2Ch
+scaleform::movie_dispatch_frame	element_method	0x8C	ptr<u8>	indexed variant, the lookup method at original ESP+60h (0x22A769 / 0x22A589) plus 2Ch
+scaleform::movie_dispatch_frame	element_index	0x90	u32	the caller’s index at original ESP+64h (0x22A754 / 0x22A574) plus 2Ch
+survarium::image	highlight_element_return	0x22A518	u8	Movie::Invoke return in lobby_menu::highlight_element
+survarium::image	highlight_lookup_return	0x22A5AD	u8	Movie::Invoke return in lobby_menu::highlight_index (lookup)
+survarium::image	highlight_index_return	0x22A5FF	u8	Movie::Invoke return in lobby_menu::highlight_index
+survarium::image	enable_element_return	0x22A6F8	u8	Movie::Invoke return in lobby_menu::enable_element
+survarium::image	enable_lookup_return	0x22A78D	u8	Movie::Invoke return in lobby_menu::enable_index (lookup)
+survarium::image	enable_index_return	0x22A7DF	u8	Movie::Invoke return in lobby_menu::enable_index
+vostok::ui::movie_view	display	0x08	u32	native display handle from GetDisplayHandle at 0x2AEC02, read at 0x2AF135. Zero for a Rust-only view
+vostok::ui::movie_slots	definition	0x00	u32	initial construction of the three movie_view words cleared at 0x1ED9CE. Original definition assignment at 0x2AEB5D
+vostok::ui::movie_slots	instance	0x04	u32	initial movie interface placement before the view is published. Original assignment at 0x2AEBCC
+vostok::ui::movie_slots	display	0x08	u32	initial display slot, assigned by 0x2AEC04 on the original path
+vostok::ui::movie_file	data	0x00	u32	the pinned buffer of flash_factory set at 0x2AEB1D and cleared at 0x2AEB5F
+vostok::ui::movie_file	length	0x04	u32	paired length, 0x2AEB23 and 0x2AEB65
+survarium::image	movie_file	0xAA1DC8	obj<vostok::ui::movie_file>	temporary input to the flash factory (0x2AEB1D..0x2AEB65)
+survarium::image	ui_code_begin	0x11000	u8	first byte of .text in the reviewed image (identity.json), only for classifying a native call site
+survarium::image	ui_code_end	0x86F5A3	u8	exclusive end of .text in the reviewed image (identity.json)
+survarium::image	flash_function_vtable	0xA0D6C0	u32	FunctionHandler installed at 0x2080FE, slot +4 calls the game with the movie's view at 0x2AFA20
+survarium::image	options_handler_vtable	0x9FD478	u32	main menu slot +4 is game_options::scaleform_callback 0x1FF5D0
+survarium::image	lobby_handler_vtable	0x9FFEDC	u32	lobby slot +4 is lobby_menu::scaleform_callback 0x28C2C0, installed at 0x21C9F6
+survarium::image	chat_handler_vtable	0x9FE5E0	u32	chat_handler+4, installed at 0x208112, slot 0 at 0x208550
+survarium::image	relocate_handler_vtable	0x9FFEE8	u32	lobby_menu+F8h, installed at 0x21CA00, slot 0 at 0x28C280
+survarium::image	options_bool_vtable	0xA06744	u32	slot 0 reads a boolean at 0x261898
+survarium::image	options_float_vtable	0xA06728	u32	slot 0 reads a double at 0x26176D
+survarium::image	options_gamma_vtable	0xA06760	u32	slot 0 reads a double at 0x2618E3
+survarium::image	options_int_vtable	0xA0670C	u32	slot 0 reads a selection index at 0x26131E
+survarium::image	options_resolution_vtable	0xA0677C	u32	resolution variant of 0x261310
+survarium::image	options_monitor_vtable	0xA06798	u32	monitor index, 0x262020 first calls 0x261310
+survarium::image	options_quality_vtable	0xA067B4	u32	graphics preset, 0x2620A0 first calls 0x261310
+survarium::image	options_choice_vtable	0xA067D0	u32	further integer selector, slot 0 at 0x261310
+scaleform::movie_dispatch_frame	result	0x20	ptr<scaleform::gfx_value>	Invoke after sub esp,10h and two pushes, second argument, optional result storage (0x22525A)
+survarium::image	movie_last_release_return	0x505CD2	u8	RefCountImpl::Release returns here after the deleting destructor. Other callers can destroy a game callback despite outstanding references.
+survarium::flash_factory	loader	0x0	u32	Loader storage at 0x2AE7FE. Zero when no native loader is constructed.
+survarium::flash_factory	queue	0x4	u32	Render queue holder at 0x2AEA2E. Passed to the renderer at 0x1199FF.
+survarium::flash_renderer	width	0x0	u32	Current output width, written at 0x2AF18E
+survarium::flash_renderer	height	0x4	u32	Current output height, written at 0x2AF188
+survarium::flash_renderer	hal	0x8	u32	HAL pointer at 0x2AF01F, unused by the Rust compositor
+survarium::flash_renderer	renderer	0xC	u32	Renderer2D pointer at 0x2AF132, unused by the Rust compositor
+survarium::setting_storage_frame	initial	0x3C	u32	0x260EB2 stores zero at ESP+44h with two arguments pushed after 0x260EAA
+survarium::movie_destroy_frame	caller	0x0	u32	Return address of the deleting destructor. At 0x505CD2 only the last reference is being released.
+survarium::movie_destroy_frame	flags	0x4	u8	Bit zero requests deallocation by the deleting destructor at 0x2AE61E and 0x2AF9FE
+survarium::image	flash_base_vtable	0xA0D59C	u32	RefCountImpl base vtable written at 0x505C70 by both game callback destructors
