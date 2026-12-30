@@ -75,7 +75,7 @@ fn decode_player(
         .map_err(|fault| DecodeError { part: Part::Items(place), fault })?;
     players::rest::decode(place, &state, &rest, &mut world.rest)
         .map_err(|fault| DecodeError { part: Part::Rest(place), fault })?;
-    anim::decode(tree_bytes(frame, block), &mut world.trees[place])
+    anim::decode(tree_bytes(frame, block), place, &mut world.trees)
         .map_err(|fault| DecodeError { part: Part::Tree(place), fault })
 }
 
@@ -158,7 +158,7 @@ pub fn encode_state_part(world: &World, place: Place, part: StatePart, out: &mut
 
 /// Writes the tree of the player at `place`; `None` when it has none.
 pub fn encode_tree(world: &World, place: Place, out: &mut [u8]) -> Result<Option<usize>, EncodeError> {
-    anim::encode(&world.trees[place], out).map_err(|fault| part_error((Part::Tree(place), fault)))
+    anim::encode(&world.trees, place, out).map_err(|fault| part_error((Part::Tree(place), fault)))
 }
 
 /// Writes one of the body's six sections into `out` and says how many bytes it took.
@@ -180,7 +180,7 @@ pub fn encode(world: &World, out: &mut [u8]) -> Result<usize, EncodeError> {
         |slot, room| state_parts(world, place(slot)?, room).map(|ends| ends.rest),
         |slot, room| {
             let place = place(slot)?;
-            anim::encode(&world.trees[place], room).map_err(|fault| (Part::Tree(place), fault))
+            anim::encode(&world.trees, place, room).map_err(|fault| (Part::Tree(place), fault))
         },
         |section, room| section_part(world, section, room),
     )

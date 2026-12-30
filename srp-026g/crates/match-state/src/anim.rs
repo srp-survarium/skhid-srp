@@ -5,7 +5,7 @@
 //! |---|---|---|---|
 //! | tree | 20 (one a place) | `head` 16, `stands` 48 | the pose |
 //! | lexeme | 63 a tree (its count's six bits) | hot: `playing` 12, `clip_due` 12, `weight_due` 8, `moved` 12; cold: `shape` 24, `operands` 4 | every step moves `playing`; the dues when one is due; `shape` when the tree changes |
-//! | operand | 252 a tree | 16 | with its lexeme's weights and speed |
+//! | operand | 4,096 in all | 16 | with its lexeme's weights and speed |
 //!
 //! A lexeme's rows hold what the format's records say (`world_frame::animation::{State, Events,
 //! Node}`: 20, 36 and 56 bytes as the format's reader hands them out, a `u32` for every few
@@ -14,9 +14,11 @@
 //! [`Lexemes::node`]). An operand is the format's own (16 bytes).
 //!
 //! The format bounds a tree's operands only by the memory a game reads the tree into
-//! (`TREE_ROOM`, some 2,300 of them); a lexeme names at most three, each a value or a change
-//! between two, so 252 is four for each of 63 lexemes. A tree with more is [`Full`]
-//! (`DecodeFault::Full`), not read short.
+//! (`TREE_ROOM`, some 2,300 of them), which no tree comes near: the most a tree has in the
+//! recorded worlds is 153 (of 23 lexemes; `tests/corpus.rs` prints both). So the trees share one
+//! table of 4,096: twenty trees at that most, and a third again. A world with more is
+//! [`Full`] (`DecodeFault::Full`), not read short. The operands of a tree lie together, in the
+//! trees' order of place; a lexeme names its own by where they start.
 //!
 //! [`Full`]: crate::column::Full
 
@@ -34,14 +36,14 @@ use crate::id::Place;
 use crate::{group, index, row, state_row, table};
 
 pub const MAX_LEXEMES: usize = wire::MAX_LEXEMES;
-/// Four for each lexeme (the module's doc).
-pub const MAX_OPERANDS: usize = 4 * MAX_LEXEMES;
+/// The operands of every tree together (the module's doc).
+pub const MAX_OPERANDS: usize = 4096;
 
 index! {
     /// A lexeme of a tree: its rank in the tree.
     pub struct LexemeIx(u8) < MAX_LEXEMES;
-    /// An operand of a tree: its rank among the tree's, lexeme by lexeme, each before what it
-    /// changes from and to.
+    /// An operand: its rank among those of every tree, tree by tree and lexeme by lexeme, each
+    /// before what it changes from and to.
     pub struct OperandIx(u16) < MAX_OPERANDS;
 }
 
@@ -177,8 +179,8 @@ row! {
         pub spare: u8 = 0,
     }
 
-    /// Which of the tree's operands are a lexeme's: `count` from `first` on, each before what
-    /// it changes from and to.
+    /// Which operands are a lexeme's: `count` from `first` on, each before what it changes
+    /// from and to.
     pub struct Operands[size 4, align 2] {
         pub first: u16 = 0,
         pub count: u16 = 0,
@@ -355,16 +357,21 @@ group! {
         /// Where the first object stands: three axes and a place.
         pub stands: Cell<[f32; 12]> = Cell::EMPTY,
         pub lexemes: Lexemes = Lexemes::EMPTY,
+    }
+}
+
+group! {
+    /// Every place's tree, and the operands of them all.
+    pub struct Trees {
+        pub of: Each<Place, Tree, PLACES> = Each::of([Tree::EMPTY; PLACES]),
         pub operands: TreeOperands = TreeOperands::EMPTY,
     }
 }
 
-/// Every place's tree.
-pub type Trees = Each<Place, Tree, PLACES>;
-
 /// A tree being told what a world says of it.
 struct Told<'a> {
     tree: &'a mut Tree,
+    operands: &'a mut TreeOperands,
     head: Head,
     /// The lexeme whose operands come now.
     of: Option<LexemeIx>,
@@ -423,12 +430,12 @@ impl Parted for Told<'_> {
     fn operands_of(&mut self, lexeme: usize) {
         self.of = self.lexeme(lexeme);
         if let Some(id) = self.of {
-            self.tree.lexemes.operands[id] = Operands { first: self.tree.operands.len() as u16, count: 0 };
+            self.tree.lexemes.operands[id] = Operands { first: self.operands.len() as u16, count: 0 };
         }
     }
 
     fn set_operand(&mut self, operand: Operand) {
-        match self.tree.operands.push(TreeOperand { operand }) {
+        match self.operands.push(TreeOperand { operand }) {
             Ok(_) => {
                 if let Some(id) = self.of {
                     self.tree.lexemes.operands[id].count += 1;
@@ -450,6 +457,7 @@ impl Parted for Told<'_> {
 /// A tree saying itself to a world's writer.
 struct Says<'a> {
     tree: &'a Tree,
+    operands: &'a TreeOperands,
     head: Head,
     /// The next operand to say.
     next: usize,
@@ -482,8 +490,14 @@ impl Parted for Says<'_> {
         self.lexeme(lexeme).map(|id| self.tree.lexemes.node(id)).unwrap_or_default()
     }
 
+    fn operands_of(&mut self, lexeme: usize) {
+        if let Some(id) = self.lexeme(lexeme) {
+            self.next = usize::from(self.tree.lexemes.operands[id].first);
+        }
+    }
+
     fn operand(&mut self) -> Operand {
-        self.tree.operands.id(self.next).map(|id| self.tree.operands.operand[id]).unwrap_or_default()
+        self.operands.id(self.next).map(|id| self.operands.operand[id]).unwrap_or_default()
     }
 
     fn set_operand(&mut self, _: Operand) {
@@ -495,16 +509,18 @@ impl Parted for Says<'_> {
     }
 }
 
-/// Reads the tree at the start of `bytes` into `tree`; `None` for a player with none.
-pub(crate) fn decode(bytes: Option<&[u8]>, tree: &mut Tree) -> Result<(), DecodeFault> {
+/// Reads the tree at the start of `bytes` as the tree of `place`; `None` for a player with none.
+/// Its operands go behind those already there: a world's trees are read in the order of their
+/// places into trees that were cleared ([`World::clear`](crate::World::clear)).
+pub(crate) fn decode(bytes: Option<&[u8]>, place: Place, trees: &mut Trees) -> Result<(), DecodeFault> {
+    let tree = &mut trees.of[place];
     tree.lexemes.clear();
-    tree.operands.clear();
     tree.stands.set([0.0; 12]);
     tree.head.set(None);
     let Some(bytes) = bytes else {
         return Ok(());
     };
-    let mut told = Told { tree, head: Head::default(), of: None, full: None };
+    let mut told = Told { tree, operands: &mut trees.operands, head: Head::default(), of: None, full: None };
     wire::read(bytes, &mut told).map_err(DecodeFault::Tree)?;
     let Told { tree, head, full, .. } = told;
     if let Some(full) = full {
@@ -514,13 +530,14 @@ pub(crate) fn decode(bytes: Option<&[u8]>, tree: &mut Tree) -> Result<(), Decode
     Ok(())
 }
 
-/// Writes `tree` to the start of `out` and says how many bytes it took; `None` for a player
-/// with none.
-pub(crate) fn encode(tree: &Tree, out: &mut [u8]) -> Result<Option<usize>, EncodeFault> {
+/// Writes the tree of `place` to the start of `out` and says how many bytes it took; `None` for
+/// a player with none.
+pub(crate) fn encode(trees: &Trees, place: Place, out: &mut [u8]) -> Result<Option<usize>, EncodeFault> {
+    let tree = &trees.of[place];
     let Some(head) = *tree.head.get() else {
         return Ok(None);
     };
     let head = Head { lexemes: Small::low(tree.lexemes.len() as u32), ..head };
-    let mut says = Says { tree, head, next: 0 };
+    let mut says = Says { tree, operands: &trees.operands, head, next: 0 };
     wire::write(&mut says, out).map(Some).map_err(EncodeFault::Tree)
 }

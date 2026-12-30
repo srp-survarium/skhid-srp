@@ -44,6 +44,13 @@ struct Tally {
     not_restored: usize,
     /// Worlds read and kept.
     kept: usize,
+    /// The time the keeps and the restores took, all together.
+    keep_ns: u128,
+    restore_ns: u128,
+    /// The most a recorded tree or world has of what the format gives no bound for.
+    most_lexemes: usize,
+    most_operands: usize,
+    most_bullets: usize,
     wire_bytes: usize,
     live_bytes: usize,
     largest_wire: usize,
@@ -71,6 +78,11 @@ impl Tally {
         self.differing += other.differing;
         self.not_restored += other.not_restored;
         self.kept += other.kept;
+        self.keep_ns += other.keep_ns;
+        self.restore_ns += other.restore_ns;
+        self.most_lexemes = self.most_lexemes.max(other.most_lexemes);
+        self.most_operands = self.most_operands.max(other.most_operands);
+        self.most_bullets = self.most_bullets.max(other.most_bullets);
         self.wire_bytes += other.wire_bytes;
         self.live_bytes += other.live_bytes;
         self.largest_wire = self.largest_wire.max(other.largest_wire);
@@ -228,9 +240,21 @@ fn one_world(
     tally.live_bytes += live;
     tally.largest_wire = tally.largest_wire.max(body.len());
     tally.largest_live = tally.largest_live.max(live);
+    for place in Place::all() {
+        let lexemes = &world.trees.of[place].lexemes;
+        tally.most_lexemes = tally.most_lexemes.max(lexemes.len());
+        let operands = lexemes.ids().map(|id| usize::from(lexemes.operands[id].count)).sum();
+        tally.most_operands = tally.most_operands.max(operands);
+    }
+    tally.most_bullets = tally.most_bullets.max(world.bullets.bullets.len());
     let time = GameTime(context.time);
+    let started = Instant::now();
     ring.keep(world);
-    if ring.restore(time, other).is_err() || *other != *world {
+    tally.keep_ns += started.elapsed().as_nanos();
+    let started = Instant::now();
+    let restored = ring.restore(time, other);
+    tally.restore_ns += started.elapsed().as_nanos();
+    if restored.is_err() || *other != *world {
         tally.not_restored += 1;
     }
 }
@@ -353,6 +377,14 @@ fn every_recorded_world_reads_and_writes_back_the_same() {
         tally.live_bytes / read,
         tally.largest_live,
         World::BYTES
+    );
+    eprintln!(
+        "  a keep {} ns, a restore {} ns (a world's mean, this build's); the most: {} lexemes and {} operands a tree, {} bullets",
+        tally.keep_ns / read as u128,
+        tally.restore_ns / read as u128,
+        tally.most_lexemes,
+        tally.most_operands,
+        tally.most_bullets
     );
     for (part, (same, differ, unwritten)) in &tally.parts {
         eprintln!("  {part}: {same} the same, {differ} differing, {unwritten} not written");

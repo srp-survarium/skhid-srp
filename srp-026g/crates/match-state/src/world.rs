@@ -4,8 +4,7 @@ use core::mem::MaybeUninit;
 
 use engine_math::GameTime;
 
-use crate::bounds::PLACES;
-use crate::column::{Cell, ColumnInfo, Each, Keep};
+use crate::column::{Cell, ColumnInfo, Keep};
 use crate::id::PlaceSet;
 use crate::{anim, bullets, effects, group, objects, players, rules, statistics};
 
@@ -22,7 +21,7 @@ group! {
         pub heads: players::head::State = players::head::State::EMPTY,
         pub items: players::items::State = players::items::State::EMPTY,
         pub rest: players::rest::State = players::rest::State::EMPTY,
-        pub trees: anim::Trees = Each::of([anim::Tree::EMPTY; PLACES]),
+        pub trees: anim::Trees = anim::Trees::EMPTY,
         pub bullets: bullets::State = bullets::State::EMPTY,
         pub statistics: statistics::State = statistics::State::EMPTY,
         pub objects: objects::State = objects::State::EMPTY,
