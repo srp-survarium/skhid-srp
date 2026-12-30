@@ -86,8 +86,11 @@ impl Motion {
 
 /// Whether a basis is the identity's bits: the character controllers', and most of a map's meshes'. The turn from it to
 /// itself is none and a step brings it back as it is (this module's tests), so neither is computed.
-fn is_identity(basis: &[[f32; 3]; 3]) -> bool {
-    basis.map(|row| row.map(f32::to_bits)) == IDENTITY.basis.map(|row| row.map(f32::to_bits))
+#[inline]
+pub(crate) fn is_identity(basis: &[[f32; 3]; 3]) -> bool {
+    let same = |r: usize, c: usize| basis[r][c].to_bits() == IDENTITY.basis[r][c].to_bits();
+    let row = |r: usize| same(r, 0) && same(r, 1) && same(r, 2);
+    row(0) && row(1) && row(2)
 }
 
 /// The angular velocity from a basis to another in the time whose inverse is given (0x72F3B..0x72F93).
@@ -145,6 +148,54 @@ pub fn integrate(at: &Transform, motion: &Motion, step: f32) -> Transform {
     let origin = [o[0] + v[0] * step, o[1] + v[1] * step, o[2] + v[2] * step];
     let still = !motion.turns() && is_identity(&at.basis);
     Transform { basis: if still { at.basis } else { turned(&at.basis, motion.angular, step) }, origin }
+}
+
+/// The steps at which a body that does not turn has one basis: over 0, where the series' own step is no less than 0, and
+/// far under where its cube is no number any more. A cast's are all of them: a share of its way.
+const ONCE: core::ops::RangeInclusive<f32> = f32::MIN_POSITIVE..=1.0;
+
+/// A body's way from a place: [`integrate`] at any step of it, with what no step changes found once.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Way {
+    from: Transform,
+    motion: Motion,
+    turn: Turn,
+}
+
+/// What becomes of a body's basis on its way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Turn {
+    /// It neither turns nor goes through a quaternion: the identity's, at every step.
+    Kept,
+    /// It does not turn, and comes out of the quaternion the same at every step of [`ONCE`]: with no turn the step's own
+    /// quaternion is (0, 0, 0, 1) there, each zero with the sign the turn's has, whatever the step is.
+    Once([[f32; 3]; 3]),
+    /// It turns: each step has its own.
+    ByStep,
+}
+
+impl Way {
+    pub fn of(from: &Transform, motion: &Motion) -> Way {
+        let turn = match motion.turns() {
+            false if is_identity(&from.basis) => Turn::Kept,
+            false => Turn::Once(turned(&from.basis, motion.angular, 1.0)),
+            true => Turn::ByStep,
+        };
+        Way { from: *from, motion: *motion, turn }
+    }
+
+    /// Where the body is `step` later.
+    #[inline]
+    pub fn at(&self, step: f32) -> Transform {
+        let (o, v) = (self.from.origin, self.motion.linear);
+        let origin = [o[0] + v[0] * step, o[1] + v[1] * step, o[2] + v[2] * step];
+        let basis = match self.turn {
+            Turn::Kept => self.from.basis,
+            Turn::Once(basis) if ONCE.contains(&step) => basis,
+            Turn::Once(_) | Turn::ByStep => turned(&self.from.basis, self.motion.angular, step),
+        };
+        Transform { basis, origin }
+    }
 }
 
 /// The basis turned for `step` (0x8B34B..0x8B634).
@@ -294,6 +345,34 @@ pub fn child_hit_rotation(object: &[[f32; 3]; 3], child: &[[f32; 3]; 3]) -> [[f3
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A way's place at a step is [`integrate`]'s, to the bit: of a body that turns, of one that does not, of
+    /// the identity, at steps in a cast's range and out of it.
+    #[test]
+    fn a_way_is_each_step_by_itself() {
+        let bits = |t: Transform| (t.basis.map(|row| row.map(f32::to_bits)), t.origin.map(f32::to_bits));
+        let leaning = through_quaternion(&[[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]]);
+        let quarter = [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]];
+        let flat = [[1.0, 0.0, 0.0], [0.0, -0.0, -1.0], [0.0, 1.0, -0.0]];
+        let turns = [[0.0; 3], [-0.0; 3], [0.0, -0.0, 0.0], [1e-9, 0.0, 0.0], [0.3, -2.0, 0.7], [f32::NAN, 0.0, 0.0]];
+        let steps = [1e-45, f32::MIN_POSITIVE, 1e-30, 1e-6, 0.25, 0.999, 1.0, 1.5, 0.0, -0.0, -0.5, 1e30, f32::INFINITY, f32::NAN];
+        for basis in [IDENTITY.basis, leaning, quarter, flat] {
+            for angular in turns {
+                for linear in [[0.0; 3], [-0.0, 0.0, -0.0], [0.5, -3.0, 2.0]] {
+                    let at = Transform { basis, origin: [-130.1, -0.0, 77.7] };
+                    let motion = Motion { linear, angular };
+                    let way = Way::of(&at, &motion);
+                    for step in steps {
+                        let (one, other) = (bits(way.at(step)), bits(integrate(&at, &motion, step)));
+                        // which not-a-number an operation makes is the machine's own business
+                        let same = |a: u32, b: u32| a == b || (f32::from_bits(a).is_nan() && f32::from_bits(b).is_nan());
+                        assert!(one.0.as_flattened().iter().zip(other.0.as_flattened()).all(|(&a, &b)| same(a, b)), "{basis:?} {angular:?} {step}");
+                        assert!(one.1.iter().zip(&other.1).all(|(&a, &b)| same(a, b)), "{basis:?} {linear:?} {step}");
+                    }
+                }
+            }
+        }
+    }
 
     /// What [`is_identity`] leaves out gives what it is left out for, to the bit.
     #[test]

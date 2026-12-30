@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 
 use physics::cast::{
-    Cast, CastEnd, Sweep, box_about_the_way, cast_convex, cast_triangle_within, compose, sweep_in_compound,
+    Cast, CastEnd, Standing, Sweep, box_about_the_way, cast_convex, cast_triangle_of, compose, sweep_in_compound,
     sweep_in_mesh,
 };
 use physics::pair_detector::{Transform, WorldShape};
@@ -78,12 +78,12 @@ impl Way {
             }
             Shape::Mesh(mesh) => {
                 let local = sweep_in_mesh(&self.from, &self.to, &self.around, place);
-                let (margin, first) = (mesh.margin(), hits.closest());
+                let (margin, first, standing) = (mesh.margin(), hits.closest(), Standing::at(place));
                 mesh.walk((local.from, local.to), &local.around, |triangle| {
                     let corners = mesh.triangle(triangle);
                     // a hit is held against the closest one when the sweep began and, by the report, the closest one now
                     let now = hits.closest();
-                    let end = cast_triangle_within(&self.cast, &corners, margin, place, allowed, first, now);
+                    let end = cast_triangle_of(&self.cast, &corners, margin, &standing, allowed, first, now);
                     if let CastEnd::Hit { fraction, normal, point } = end {
                         let spot = Spot { child, triangle: Some(triangle) };
                         hits.add(object, &spot, normal, point, fraction);
