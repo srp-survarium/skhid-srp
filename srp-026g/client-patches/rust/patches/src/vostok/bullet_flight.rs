@@ -1,12 +1,15 @@
 //! A bullet on its way, for patch 495 (bullet_flight). Its rows are the match's state (`bullet_manager` takes them out for
-//! the flight and puts them back); what it names of the game (its shooter, its gun, its round) is looked up for the flight;
-//! and its shell is written before anything of the game is called with it.
+//! the flight and puts them back). It flies by its gun's and its round's rows of the match's setup, which it holds the ids of
+//! since its shot. What its shell names of the game for who reads it there (its shooter's player, a live gun of its config,
+//! the round's data) is found for the flight, with no walk of an inventory; the shell is written before anything of the
+//! game is called with it.
 
 use core::cell::Cell;
 
 use engine_math::{GameTime, Vec3};
 use game_core::bullet::{Barrel, Bullet, Falloff, Look, Mark, Met, Ricochet, Round, Side, Stretch, Surface, Wave};
-use match_state::bullets::{self as rows, Origin};
+use match_state::bullets as rows;
+use match_state::setup::{Fired, Strike};
 
 use super::bullet::{BulletDecal, BulletRay};
 use super::bullet_manager::Bullets;
@@ -16,63 +19,119 @@ use super::hit_marker::Pierce;
 use super::hook::Thread;
 use super::questions::RayHit;
 use super::ray_test::RayTest;
-use super::rounds::AmmoId;
-use super::second_sight::WeaponId;
 use super::world::{floats, read};
-use super::{pickup, trig};
+use super::{match_host, match_setup, medical, trig};
 use crate::raw;
 
 /// What tells a material or a tracer that there is none.
 pub(super) const NONE: u16 = u16::MAX;
 
-/// What a bullet in the air names of the game, looked up: its shooter, its gun and its round.
+/// The kind of number a blow's damage goes through in its shooter's kit: `melee_damage`, 3Bh of the game's 68
+/// (`weapon::damage` 0x2E1D20).
+const MELEE_DAMAGE: u32 = 0x3B;
+const _: () = assert!(game_core::modifiers::Modifier::MeleeDamage as u32 == MELEE_DAMAGE);
+
+/// What a bullet in the air flies by, and what its shell names of the game.
 #[derive(Clone, Copy)]
 pub(super) struct Bound {
     /// Its shooter, as hits are told of.
     pub(super) owner: Option<raw::BulletOwner>,
     /// Whom it does not hit: its shooter's player.
     pub(super) ignored: Option<raw::CollisionOwner>,
+    /// Its shooter's player now, whose kit a blow's damage goes through.
+    pub(super) player: Option<raw::Player>,
+    /// A live gun of its config, and the data of its round there: what who takes a hit reads of them in place.
     pub(super) item: raw::Item,
-    pub(super) gun: raw::Weapon,
     pub(super) ammo: raw::AmmoData,
     /// Its round's material.
     pub(super) material: Option<raw::GameMaterial>,
+    /// Its round as its gun fires it, and what a hit of it does: the setup's rows.
+    pub(super) round: Round,
+    pub(super) strike: Strike,
 }
 
 impl Bound {
-    /// What `origin` names now: the player of the shooter's place, the gun in its slot, the round of its rank among the
-    /// gun's (one past the gun's is its none). None when the place has no gun in the slot: such a bullet is not flown
-    /// (a pickup's swap can leave one, `pickup`'s words on a bullet's record).
+    /// What the bullet of these rows flies by, and what it names of the game now: the setup's rows of its config, the
+    /// player of its shooter's place, a live gun of its config. None when its config was never bound, its shooter's place
+    /// has no player, or no gun of its config is live any more: such a bullet is not flown.
     ///
     /// # Safety
     /// `manager` is a live match's, on its thread.
-    pub(super) unsafe fn of(manager: raw::BulletManager, origin: &Origin) -> Option<Bound> {
-        // SAFETY: the caller's; the players the game's own lookup gives, a slot's item read as a gun only after its active
-        // object's vtable says it is one.
+    pub(super) unsafe fn of(manager: raw::BulletManager, thread: &Thread, whole: &rows::Bullet) -> Option<Bound> {
+        let config = whole.config?;
+        let (fired, live) = match_host::with(thread, |host| {
+            let bullets = host.bullets();
+            (bullets.setup.fired(config.round), bullets.guns.of(config.gun))
+        });
+        let fired = fired.expect("bullet: its round's row of the match's setup");
+        // SAFETY: the caller's; the players the game's own lookup gives.
         unsafe {
-            let player = raw::engine_bullet_player(manager.engine(), u32::from(origin.shooter.wire()))?;
-            let item = player.inventory()?.slots().at(usize::from(origin.weapon.slot().wire())).item()?;
-            if read(item.active_object().vtable()) != raw::image::WEAPON_VTABLE {
-                return None;
-            }
-            let gun = item.active_object().weapon();
-            let ordinal = pickup::known_ordinal(item, origin.ammunition);
-            let ammo = raw::engine_ammo_by_ordinal(Some(gun), u32::from(ordinal)).expect("bullet: its round");
-            Some(Bound {
-                owner: Some(player.bullet_owner()),
-                ignored: Some(player.collision_owner()),
-                item,
-                gun,
-                ammo,
-                material: material(manager, read(ammo.material())),
-            })
+            let player = raw::engine_bullet_player(manager.engine(), u32::from(whole.origin.shooter.wire()))?;
+            let gun = match live {
+                Some(gun) => gun,
+                None => match_setup::live_gun(thread, manager, player, &whole.origin, config.gun)?,
+            };
+            Some(Bound::with(manager, Some(player), gun, ammo_of(gun, fired.strike.fired, config.rank()), fired.round, fired.strike))
         }
+    }
+
+    /// # Safety
+    /// All are alive, and `manager` the live match's.
+    pub(super) unsafe fn with(
+        manager: raw::BulletManager,
+        player: Option<raw::Player>,
+        gun: raw::Weapon,
+        ammo: raw::AmmoData,
+        round: Round,
+        strike: Strike,
+    ) -> Bound {
+        // SAFETY: the caller's.
+        unsafe {
+            Bound {
+                owner: player.map(|player| player.bullet_owner()),
+                ignored: player.map(|player| player.collision_owner()),
+                player,
+                item: gun.inventory_item(),
+                ammo,
+                material: material(manager, strike.material),
+                round,
+                strike,
+            }
+        }
+    }
+
+    /// The most its damage is, and the least it falls to: the setup's, a blow's through its shooter's kit as it is now
+    /// (`weapon::damage` 0x2E1CF0, `weapon::min_damage` 0x2E1C80, which read the gun's user's).
+    fn damage(&self, base: f32) -> f32 {
+        match self.strike.fired {
+            Fired::Shot => base,
+            Fired::Blow => {
+                let player = self.player.expect("bullet: a blow's shooter");
+                let modifiers = medical::kit_modifiers(player).expect("bullet: a blow's shooter's kit");
+                // SAFETY: a live player's kit's modifiers, which the game's own only reads.
+                unsafe { raw::engine_apply_modifier(Some(modifiers), MELEE_DAMAGE, base, 1.0) }
+            }
+        }
+    }
+}
+
+/// The data of the round of `rank` in a live gun's list, for a bullet's shell: the gun's own blow's for a blow, and
+/// where the list has no stack at that rank any more (its user picked another gun into the slot since), as patch 495
+/// answers a rank past the list.
+///
+/// # Safety
+/// `gun` is alive.
+pub(super) unsafe fn ammo_of(gun: raw::Weapon, fired: Fired, rank: u8) -> raw::AmmoData {
+    // SAFETY: the caller's; the game's own answers a rank below the list's length, which is asked first.
+    unsafe {
+        let listed = fired == Fired::Shot && rank < read(gun.ammo_count());
+        listed.then(|| raw::engine_ammo_by_ordinal(Some(gun), u32::from(rank))).flatten().unwrap_or(gun.blow())
     }
 }
 
 /// A bullet's rows as the rule counts with them.
 pub(super) fn state(whole: &rows::Bullet) -> Bullet {
-    let rows::Bullet { flight, here, power, origin } = whole;
+    let rows::Bullet { flight, here, power, origin, .. } = whole;
     Bullet {
         stretch: Stretch { start: flight.start, velocity: flight.velocity, drag: flight.drag },
         born: flight.born,
@@ -119,7 +178,7 @@ pub(super) unsafe fn publish(
     now: u32,
     manager: raw::BulletManager,
 ) {
-    let rows::Bullet { flight, here, power, origin } = whole;
+    let rows::Bullet { flight, here, power, origin, .. } = whole;
     // SAFETY: the caller's.
     unsafe {
         shell.vtable().write(raw::image::BULLET_VTABLE);
@@ -194,6 +253,22 @@ unsafe fn write(at: *mut f32, value: Vec3) {
     unsafe { at.cast::<[f32; 3]>().write_unaligned(value.to_array()) };
 }
 
+/// What a gun changes of the rounds of its list.
+///
+/// # Safety
+/// `gun` is alive.
+pub(super) unsafe fn barrel(gun: raw::Weapon) -> Barrel {
+    // SAFETY: the caller's.
+    unsafe {
+        Barrel {
+            pierce: read(gun.bullet_pierce()),
+            least: read(gun.least()),
+            falls_from: read(gun.falls_from()),
+            falls_to: read(gun.falls_to()),
+        }
+    }
+}
+
 /// A round as this gun fires it.
 ///
 /// # Safety
@@ -201,16 +276,7 @@ unsafe fn write(at: *mut f32, value: Vec3) {
 pub(super) unsafe fn round(gun: raw::Weapon, ammo: raw::AmmoData) -> Round {
     // SAFETY: the caller's.
     unsafe {
-        let barrel = if ammo == gun.blow() {
-            Barrel::BLOW
-        } else {
-            Barrel {
-                pierce: read(gun.bullet_pierce()),
-                least: read(gun.least()),
-                falls_from: read(gun.falls_from()),
-                falls_to: read(gun.falls_to()),
-            }
-        };
+        let barrel = if ammo == gun.blow() { Barrel::BLOW } else { barrel(gun) };
         let own = Round {
             drag: read(ammo.drag()),
             pierce: read(ammo.pierce()),
@@ -350,8 +416,7 @@ impl<'t> Flying<'t> {
     }
 
     pub fn round(&self) -> Round {
-        // SAFETY: a `Flying`'s are alive.
-        unsafe { round(self.bound.gun, self.bound.ammo) }
+        self.bound.round
     }
 
     pub fn gravity(&self) -> Vec3 {
@@ -359,23 +424,17 @@ impl<'t> Flying<'t> {
         unsafe { vector(self.manager.gravity()) }
     }
 
-    /// The bullet's gun and round, for what our patches keep of them.
-    pub fn weapon(&self) -> WeaponId {
-        WeaponId(self.bound.gun.address())
-    }
-
-    pub fn ammo(&self) -> AmmoId {
-        AmmoId(self.bound.ammo.address())
+    /// What a wall's armour is divided by for it (patches 317 and 342).
+    pub fn walls(&self) -> f32 {
+        self.bound.strike.walls
     }
 
     pub fn damage(&self) -> f32 {
-        // SAFETY: as in `round`.
-        unsafe { raw::engine_weapon_damage(Some(self.bound.gun), Some(self.bound.ammo)) }
+        self.bound.damage(self.bound.strike.damage)
     }
 
     pub fn least_damage(&self) -> f32 {
-        // SAFETY: as in `round`.
-        unsafe { raw::engine_weapon_least_damage(Some(self.bound.gun), Some(self.bound.ammo)) }
+        self.bound.damage(self.bound.strike.least)
     }
 
     /// The next of the match's own chance.
@@ -456,7 +515,7 @@ impl<'t> Flying<'t> {
             let mut whole = self.whole.get();
             HITTING.set(self.thread, Some(Hitting { shell: bullet.address(), dealt: whole.power.max_damage_dealt }));
             raw::engine_receive_hit(
-                Some(receiver), self.now.get(), bound.owner, thing.hit.part, read(bound.ammo.damage_type()), damage, pierce,
+                Some(receiver), self.now.get(), bound.owner, thing.hit.part, bound.strike.kind as u32, damage, pierce,
                 Some(bullet), Some(hit.handle()), u32::from(side == Side::Back), Some(bound.item),
             );
             whole.power.max_damage_dealt = hitting(self.thread, bullet).dealt;
@@ -477,7 +536,7 @@ impl<'t> Flying<'t> {
         // SAFETY: as in `round` and `met`; the body only reads the hit and the push, which are ours.
         unsafe {
             let Some(item) = thing.object.user().and_then(|owner| raw::engine_hit_victory_item(Some(owner))) else { return };
-            let push = (lost * read(self.bound.ammo.mass())).to_array();
+            let push = (lost * self.bound.strike.mass).to_array();
             let mut hit = RayHit::stored(Some(thing.hit));
             raw::engine_push_body(item.body(), push.as_ptr(), Some(hit.handle()));
         }

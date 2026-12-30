@@ -1724,32 +1724,6 @@ pub(in crate::vostok) unsafe fn remove_lying(thread: Option<&Thread>, inventory:
     }
 }
 
-// ---- a bullet's record ------------------------------------------------------------------------
-
-/// A bullet's record names its weapon by its shooter's slot and the ammo's
-/// ordinal in that weapon. After a pickup's swap the slot holds another gun
-/// than the one that fired a bullet still in flight: the record is read with
-/// that gun, so nothing of its layout may depend on it (the game's own writes
-/// the quiet byte only for an ammo of more than one pellet).
-///
-/// The ordinal of the ammo of a gun, `item`: one past the gun's is its count,
-/// which 0x2E2750 answers with the gun's own none (+53Ch) instead of reading
-/// past its ammo slots.
-///
-/// # Safety
-/// `item` is alive.
-pub(super) unsafe fn known_ordinal(item: raw::Item, ordinal: u8) -> u8 {
-    // SAFETY: the caller's; read as a weapon only after its active object's
-    // vtable says it is a client weapon.
-    unsafe {
-        let gun = item.active_object();
-        if read(gun.vtable()) != raw::image::WEAPON_VTABLE {
-            return ordinal;
-        }
-        ordinal.min(read(gun.weapon().ammo_count()))
-    }
-}
-
 /// The cooked gun of `cook` (its `slot`), for the log.
 pub fn gun_id(thread: &Thread, cook: CookId, slot: WeaponSlot) -> Option<ItemId> {
     let inventory = gun_cook::inventory(thread, cook)?;

@@ -178,5 +178,5 @@ pub mod world;
 pub use hash::{crc32, hash};
 pub use ring::Ring;
 pub use setup::Setup;
-pub use wire::{decode, encode};
+pub use wire::{decode, decode_part, encode};
 pub use world::World;

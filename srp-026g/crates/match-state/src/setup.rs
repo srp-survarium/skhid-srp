@@ -22,8 +22,8 @@
 //! | `kits` | 60: 3 a place | the kit's sum of each of the 68 modifiers (`profile_kit.modifiers`, `modifiers.rs`): what every other rule asks, hot |
 //! | `kit_slots` | 1,380: 23 a kit | which item of the profile a slot holds, how many of it the kit may take, its class and what one weighs (`kit_slots` +98h, `item.weight` +218h; `supplies.rs`) |
 //! | `kit_parts` | 1,200: 20 a kit | a body part's regeneration and what the kit's worn pieces make of its health and armour (`medical_pool` +9Ch.., `armor_cover`; `body/armour.rs`): hot |
-//! | `kit_guns` | 120: 2 a kit | what a gun is (`gun.rs:make`), its spread, sway and barrel (the weapon's +3D8h, +27Ch, +520h), and which rounds it takes |
-//! | `rounds` | 960: 8 a gun | a round's flight and what it does (`ammo_data`, 54h; `bullet_flight.rs:round`) |
+//! | `guns` | 166: 2 a kit, 14 of a ladder, 32 of a desk | what a gun is (`gun.rs:make`), its spread, sway and barrel (the weapon's +3D8h, +27Ch, +520h), and how many rounds its list has |
+//! | `rounds` | 1,494: 9 a gun | a round as its gun fires it: its flight (`ammo_data`, 54h, times the barrel's; `match_setup.rs:round`) and what a hit of it does (`weapon::damage` 0x2E1CF0, `min_damage` 0x2E1C80); a gun's list in its order, then the blow with the gun itself |
 //! | `medicines`, `grenade_sets`, `trap_sets` | 360 each: 6 pockets a kit | a medicine's times and how many influences it has (`medkit.rs:times`, +288h); a set's fuse, throw and blast (`grenades.rs`); a trap set's lives, ground and disarming (`trap.rs:lives`, `needs`) |
 //! | `held` | 1,800 | whose kit, which slot and which of its set each grenade and trap of the world's list is (`grenade_core.stack` +0Ch, `booby_trap_core.set` +194h) |
 //! | the character (six cells) | 1 | the player's stamina, speeds, falls, lungs and spread configs (`stamina.rs:settings`, `pace.rs:of_clips`, `landing.rs`, `breath.rs:lungs`, `spread.rs:character`) |
@@ -38,15 +38,27 @@
 //! the game data's anomalies have 7 at most, and the tables take 8 for each of 64 anomalies,
 //! with two groups a state and two zones a group on average: pools, as the state's own.
 //!
+//! THE GUNS OF A MATCH
+//!
+//! A gun is one of a closed set, whatever hands it is in: a kit's own (its place, kit and weapon
+//! slot: a gun picked up from the ground is its first owner's kit's still), one of the Arms Race
+//! ladder's, or one of a range desk's builds (`weapon_pickup::Recipe`, which names each).
+//! [`GunIx::of`] is that name as an id, the same in every game, and `guns` and `rounds` have a row
+//! for each. What a gun's row says is fixed for the match; the host writes it when it first
+//! meets a gun of that name, and a round's when one of that gun and rank is first fired or read
+//! of another game's world ([`Setup::arm`], [`Setup::load`]): the guns of a ladder and of a desk
+//! are not made when the match starts. A bullet holds the ids of its gun and round and flies by
+//! their rows ([`crate::bullets::Config`]).
+//!
 //! NOT HERE
 //!
 //! What a rule's own crate holds as its parameters (Research, Artifact Hunt, Catch the
 //! Artifact, the Arms Race ladder, a range's desk: the host hands them to the rule), the
 //! statistics' event weights, the shapes of zones and sensors and the map's collision (the
-//! physics crate's), the clips and the skeleton (the animation crate's), and a gun that is not
-//! of a kit (picked up, a ladder's, a desk's: its make has to come with it). What a world is
+//! physics crate's), the clips and the skeleton (the animation crate's). What a world is
 //! re-made of after a load is neither state nor setup: who is inside a sensor, the modifiers a
-//! medicine or an artefact adds while it works.
+//! medicine or an artefact adds while it works (a blow's damage goes through its shooter's kit's
+//! as they are when it is asked: [`Fired::Blow`]).
 
 use core::mem::MaybeUninit;
 
@@ -58,6 +70,8 @@ use game_core::{respawn, spread, stamina, time_limit, trap, zone};
 
 use crate::bounds::{KITS, PLACES, SLOTS};
 use crate::column::{Cell, Full, Keep, Range};
+use weapon_pickup::{DeskBuild, LadderGun, Recipe};
+
 use crate::id::{Kit, Place, Slot, WeaponSlot};
 use crate::objects::{self, AnomalyIx, ArtefactIx, ContainerIx, HeldIx, Kind, MAX_HELD, POCKETS, ResupplyIx};
 use crate::players::head::StoredIx;
@@ -68,9 +82,17 @@ use crate::{fixed, group, index, row, sorted, state_row, table};
 
 /// The kits of every place.
 pub const ALL_KITS: usize = PLACES * KITS;
+/// The guns of a ladder that are no kit's own (`weapon_pickup::LadderGun`: 1 to 14 of its 15) and the builds a range's
+/// desk lists at most (`weapon_pickup::DeskBuild`).
+pub const LADDER_GUNS: usize = LadderGun::GUNS as usize - 1;
+pub const DESK_BUILDS: usize = DeskBuild::BUILDS as usize;
+/// Every gun a match can have: two a kit, a ladder's, a desk's (the module's "The guns of a match").
+pub const ALL_GUNS: usize = ALL_KITS * 2 + LADDER_GUNS + DESK_BUILDS;
 /// The rounds a gun's list has at most (`srp_validate::world::AMMO_SLOTS`).
 pub const GUN_ROUNDS: usize = srp_validate::world::AMMO_SLOTS.len();
-pub const MAX_ROUNDS: usize = ALL_KITS * 2 * GUN_ROUNDS;
+/// What a gun can fire: the rounds of its list, and the blow with the gun itself.
+pub const GUN_SHOTS: usize = GUN_ROUNDS + 1;
+pub const MAX_ROUNDS: usize = ALL_GUNS * GUN_SHOTS;
 /// The pockets of every kit: where a medicine, a set of grenades or a set of traps is.
 pub const ALL_POCKETS: usize = ALL_KITS * POCKETS;
 /// The states of every anomaly, their groups, the zones of the map and of every state, and
@@ -89,8 +111,9 @@ index! {
     pub struct KitSlotIx(u16) < ALL_KITS * SLOTS;
     /// A body part as a kit makes it.
     pub struct KitPartIx(u16) < ALL_KITS * MAX_PARTS;
-    /// A weapon slot of a kit.
-    pub struct KitGunIx(u8) < ALL_KITS * 2;
+    /// A gun of the match: a kit's own, a ladder's or a desk's ([`GunIx::of`]).
+    pub struct GunIx(u8) < ALL_GUNS;
+    /// What a gun fires: one of its list's rounds, or its blow ([`Setup::round_of`]).
     pub struct RoundIx(u16) < MAX_ROUNDS;
     pub struct MedicineIx(u16) < ALL_POCKETS;
     pub struct GrenadeSetIx(u16) < ALL_POCKETS;
@@ -135,13 +158,39 @@ impl KitPartIx {
     }
 }
 
-impl KitGunIx {
-    pub const fn of(kit: KitIx, slot: WeaponSlot) -> KitGunIx {
-        match KitGunIx::new(kit.index() * 2 + slot as usize) {
+impl GunIx {
+    /// A kit's own gun.
+    pub const fn of_kit(kit: KitIx, slot: WeaponSlot) -> GunIx {
+        match GunIx::new(kit.index() * 2 + slot as usize) {
             Some(id) => id,
-            None => panic!("a kit's weapon slot is below the weapon slots of all kits"),
+            None => panic!("a kit's weapon slot is below the guns of a match"),
         }
     }
+
+    /// The gun a recipe names: the same id in every game, whenever it is asked. `None` for a recipe of a place or a
+    /// kit a match has not.
+    pub fn of(recipe: Recipe) -> Option<GunIx> {
+        match recipe {
+            Recipe::Kit(gun) => {
+                let kit = KitIx::of(Place::of_wire(gun.place.get())?, Kit::of_wire(gun.kit.get())?);
+                Some(GunIx::of_kit(kit, WeaponSlot::of_wire(gun.slot.slot())?))
+            }
+            Recipe::Ladder(gun) => GunIx::new(ALL_KITS * 2 + usize::from(gun.get()).checked_sub(1)?),
+            Recipe::Desk(build) => GunIx::new(ALL_KITS * 2 + LADDER_GUNS + usize::from(build.get())),
+        }
+    }
+}
+
+/// How a round comes out of its gun.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Fired {
+    /// A round of the gun's list.
+    Shot,
+    /// The blow with the gun itself (its `melee/data`, the weapon's +53Ch): its damage and the least of it go through
+    /// its shooter's kit's `Modifier::MeleeDamage` when they are asked (0x2E1CFA, 0x2E1C8A), so the row holds them
+    /// before it.
+    Blow,
 }
 
 row! {
@@ -187,6 +236,29 @@ row! {
         /// Which item of the place's profile; `None`: the slot is empty.
         pub item: Option<StoredIx> = None,
         pub class: Class = Class::Plain,
+    }
+
+    /// What a hit of a round does, as its gun fires it.
+    pub struct Strike[size 24, align 4] {
+        /// The most its damage is (`weapon::damage` 0x2E1CF0): the gun's `bullet_damage` times the round's `k_damage`;
+        /// of a blow the `k_damage` alone.
+        pub damage: f32 = 0.0,
+        /// The least its damage falls to (`weapon::min_damage` 0x2E1C80): the gun's `min_damage_amount` times its
+        /// `bullet_damage` times the round's `k_min_damage_amount` times its `k_damage`; of a blow the round's two.
+        pub least: f32 = 0.0,
+        /// What a wall's armour is divided by for it (patches 317 and 342: 1 + the gun's share + the round's); 1 with
+        /// neither.
+        pub walls: f32 = 1.0,
+        /// What it pushes a lying battery with (`ammo_data` +14h).
+        pub mass: f32 = 0.0,
+        /// Its material's number among the match's (`ammo_data` +46h); 0FFFFh is the match's default.
+        pub material: u16 = u16::MAX,
+        /// `ammo_data` +4Ch: ranged for every round, blunt for a blow.
+        pub kind: HitKind = HitKind::Ranged,
+        pub fired: Fired = Fired::Shot,
+        /// Whether its bullets have a tracer (`ammo_data` +48h).
+        pub traced: bool = false,
+        pub spare: [u8; 3] = [0; 3],
     }
 
     /// A round as a gun loads it, beside its flight.
@@ -313,6 +385,7 @@ const NO_POSTURES: spread::Postures = spread::Postures {
 };
 
 state_row! {
+    Option<Strike>[size 24, align 4] = None;
     time_limit::Limits[size 20, align 4] = time_limit::Limits { wait: 0, countdown: 0, play: 0, places: 0, share: 0.0 };
     batteries::Pace[size 8, align 4] = batteries::Pace { every: 0, variation: 0 };
     grenade::Power[size 20, align 4] = NO_BLAST;
@@ -409,24 +482,34 @@ fixed! {
         hot strength: armour::Strength,
     }
 
-    /// The guns of the kits; `None`: the weapon slot is empty.
-    pub struct KitGuns[KitGunIx; ALL_KITS * 2] {
+    /// The guns of the match; `None`: not met yet, or no gun (a kit's empty weapon slot).
+    pub struct Guns[GunIx; ALL_GUNS] {
         hot make: Option<gun::Make>,
         hot spread: spread::Gun,
         hot sway: breath::Gun,
         cold barrel: bullet::Barrel,
-        /// The rounds it takes, in its list's order.
-        cold rounds: Range<RoundIx>,
+        /// The rounds its list has: its blow is the one after them.
+        cold rounds: u8,
+    }
+
+    /// What every gun fires: [`GUN_SHOTS`] rows a gun, its list's rounds in the list's order and then its blow.
+    pub struct Rounds[RoundIx; MAX_ROUNDS] {
+        /// Its flight: the round's own numbers times its gun's barrel's (`game_core::bullet::Round::from`).
+        hot round: bullet::Round,
+        /// `None`: no round of this gun and rank was fired yet.
+        hot strike: Option<Strike>,
+        cold load: Load,
     }
 }
 
-table! {
-    /// The rounds of every kit's guns, gun by gun.
-    pub struct Rounds[RoundIx; MAX_ROUNDS] of RoundMake with nothing {
-        cold round: bullet::Round,
-        cold load: Load,
-    }
+/// A round as the host reads it of a gun.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RoundMake {
+    pub round: bullet::Round,
+    pub strike: Strike,
+}
 
+table! {
     /// Whose each grenade and trap is, the first bound place's last object first.
     pub struct HeldOwners[SeniorIx; MAX_HELD] of HeldOwner with nothing {
         cold owner: Owned,
@@ -517,7 +600,7 @@ group! {
         pub kits: Kits = Kits::EMPTY,
         pub kit_slots: KitSlots = KitSlots::EMPTY,
         pub kit_parts: KitParts = KitParts::EMPTY,
-        pub kit_guns: KitGuns = KitGuns::EMPTY,
+        pub guns: Guns = Guns::EMPTY,
         pub rounds: Rounds = Rounds::EMPTY,
         pub medicines: Medicines = Medicines::EMPTY,
         pub grenade_sets: GrenadeSets = GrenadeSets::EMPTY,
@@ -591,22 +674,49 @@ impl Setup {
         Some(self.held.owner[senior])
     }
 
-    /// Gives a kit's gun its rounds, in its list's order, behind those of the guns before:
-    /// once a gun.
-    pub fn load(&mut self, gun: KitGunIx, rounds: &[RoundMake]) -> Result<Range<RoundIx>, Full> {
-        if rounds.len() > self.rounds.room() {
-            return Err(Full {
-                table: "Rounds",
-                capacity: MAX_ROUNDS,
-            });
+    /// Whether the gun's row was written.
+    pub fn has_gun(&self, gun: GunIx) -> bool {
+        self.guns.make[gun].is_some()
+    }
+
+    /// Gives a gun its row, once a match: what it is, its barrel, and how many rounds its list has (`weapon_core`'s
+    /// ammo slots, +5B0h). A list longer than [`GUN_ROUNDS`] is refused.
+    ///
+    /// The gun in the hands' lane adds here what it reads of a gun (`guns.spread`, `guns.sway`).
+    pub fn arm(&mut self, gun: GunIx, make: gun::Make, barrel: bullet::Barrel, rounds: u8) -> Result<(), Full> {
+        if usize::from(rounds) > GUN_ROUNDS {
+            return Err(Full { table: "a gun's rounds", capacity: GUN_ROUNDS });
         }
-        let first = self.rounds.len();
-        for round in rounds {
-            self.rounds.put_in(usize::MAX, *round)?;
-        }
-        let range = Range::new(first, rounds.len()).unwrap_or(Range::NONE);
-        self.kit_guns.rounds[gun] = range;
-        Ok(range)
+        self.guns.make[gun] = Some(make);
+        self.guns.barrel[gun] = barrel;
+        self.guns.rounds[gun] = rounds;
+        Ok(())
+    }
+
+    /// What `gun` fires as the round of `rank` in its list. A rank at or past the list's end is the gun's own blow, as
+    /// the game answers it (`weapon_core::ammo_by_ordinal` 0x2E2750 for the list's length, and patch 495 for any rank
+    /// past it). `None` for a gun whose row was not written.
+    pub fn round_of(&self, gun: GunIx, rank: u8) -> Option<RoundIx> {
+        self.guns.make[gun]?;
+        let rank = usize::from(rank.min(self.guns.rounds[gun])).min(GUN_ROUNDS);
+        RoundIx::new(gun.index() * GUN_SHOTS + rank)
+    }
+
+    /// Gives a round of a gun whose row is written its own, once a match: where a round of that gun and rank is first
+    /// fired, or first read of another game's world. `None` for a gun whose row was not written.
+    ///
+    /// The gun in the hands' lane adds here what it reads of a round (`rounds.load`).
+    pub fn load(&mut self, gun: GunIx, rank: u8, shot: RoundMake) -> Option<RoundIx> {
+        let round = self.round_of(gun, rank)?;
+        self.rounds.round[round] = shot.round;
+        self.rounds.strike[round] = Some(shot.strike);
+        Some(round)
+    }
+
+    /// What a bullet of this gun and round flies by: its flight, and what a hit of it does. `None` while the round's row
+    /// was not written.
+    pub fn fired(&self, round: RoundIx) -> Option<RoundMake> {
+        Some(RoundMake { round: self.rounds.round[round], strike: self.rounds.strike[round]? })
     }
 
     pub fn add_medicine(&mut self, medicine: MedicineMake) -> Result<MedicineIx, Full> {

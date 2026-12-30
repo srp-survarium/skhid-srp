@@ -137,11 +137,18 @@ pub fn on_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// What a bullet of this weapon and this round weighs a wall of `armour` at.
-pub fn weighed(thread: &Thread, weapon: WeaponId, round: AmmoId, armour: f32) -> f32 {
+/// What a wall's armour is divided by for a bullet of this weapon and this round, 1 + w + r; 1 for one of neither. Fixed
+/// with the two: the match's setup holds it with the round (`match_state::setup::Strike::walls`), read once.
+pub fn factor(thread: &Thread, weapon: WeaponId, round: AmmoId) -> f32 {
     let weapon = WALLS.with(thread, |table| table.factor(weapon));
     let round = rounds::wall_share_of(thread, round);
-    Factor::of_bullet(weapon, round).map_or(armour, |factor| factor.weighed(armour))
+    Factor::of_bullet(weapon, round).map_or(1.0, |factor| factor.0)
+}
+
+/// What a bullet whose walls are divided by `walls` ([`factor`]) weighs a wall of `armour` at. One of no bonus weighs it
+/// as it is.
+pub fn weighed(walls: f32, armour: f32) -> f32 {
+    if walls == 1.0 { armour } else { Factor(walls).weighed(armour) }
 }
 
 #[cfg(test)]

@@ -5,11 +5,17 @@ name = "bullet_manager"
 patch = 496
 uses = ["ragdoll", "lamps", "hit_marker_walls", "wall_pierce", "weapon_pickup", "perf_collect", "metro_flamethrower", "metro_projectiles"]
 
-# the match's state begins with its bullets' manager; before patch 421's hook there
+# the manager's own words become the state's (the match's state began before, world_state.toml); before patch 421's hook
 [[hook]]
 site = "bullets.made"
 handler = "on_made"
 order = 0
+
+# a bullet's shell names a live gun of its config: one that is destroyed is named no more
+[[hook]]
+site = "sights.destroyed"
+handler = "on_gun_destroyed"
+order = 5
 
 [[hook]]
 site = "bullets.tick"

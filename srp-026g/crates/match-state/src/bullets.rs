@@ -3,7 +3,7 @@
 //!
 //! | kind | most | rows | read by |
 //! |---|---|---|---|
-//! | bullet | 192 | `flight` 40, `here` 24, `power` 20, `origin` 12 | a load reads `flight` of every bullet and writes `here`; the bullets' step reads and writes both; a hit reads `power` and `origin` |
+//! | bullet | 192 | `flight` 40, `here` 24, `config` 4, `power` 20, `origin` 12 | a load reads `flight` of every bullet and writes `here`; the bullets' step reads and writes both and flies by `config`; a hit reads `power` and `origin` |
 //! | fire pool | 24 | 24 | the fire's step |
 //! | burning player | 20 | 6 | the fire's step |
 //! | charred spot | 32 | 12 | drawing only |
@@ -17,10 +17,15 @@
 //! The fire's bounds are its reader's (`FlameHistory::MAX_POOLS`, `MAX_CHARRED`,
 //! `MAX_PROP_WORDS`), the lamps' the 256 fixtures a map's history counts.
 //!
-//! Two things of a bullet are no bytes of a world. `here` is where it is and how fast: a
+//! Three things of a bullet are no bytes of a world. `here` is where it is and how fast: a
 //! function of its `flight` and of gravity, which a load computes and a step carries on.
-//! `flight.drag` is its round's, which the bytes name only by the gun's slot and the round's
-//! rank: whoever has the match's guns writes it at the shot, and after a world was read.
+//! `config` is its gun and its round as the match's setup has them ([`crate::setup::Guns`],
+//! [`crate::setup::Rounds`]), fixed at the shot: a bullet flies by those rows, whatever its
+//! shooter holds later. `flight.drag` is that round's, beside what a load's pass reads. The
+//! bytes name a bullet's gun and round only by its shooter's place, the gun's slot and the
+//! round's rank (`origin`: kept as they were at the shot, for [`encode`] alone); who has the
+//! match's guns says which config that is, once: at the shot, and for each bullet of a world
+//! read from another game (its `config` is `None` until then), by the gun the slot has then.
 
 use engine_math::{GameTime, Vec3};
 use srp_validate::world as wire;
@@ -31,6 +36,7 @@ use crate::bounds::PLACES;
 use crate::column::Cell;
 use crate::error::{DecodeFault, EncodeFault};
 use crate::id::{Place, PlaceSet, WeaponSlot};
+use crate::setup::{GunIx, RoundIx};
 use crate::{fixed, group, index, row, state_row, table};
 
 /// The bullets a match has room for: the game's pool of them (the module's words).
@@ -73,6 +79,13 @@ row! {
         pub velocity: Vec3 = Vec3::ZERO,
     }
 
+    /// The gun it was shot from and the round it is, as the match's setup has them.
+    pub struct Config[size 4, align 2] {
+        pub round: RoundIx = RoundIx::FIRST,
+        pub gun: GunIx = GunIx::FIRST,
+        pub spare: u8 = 0,
+    }
+
     /// What is left of it for what it hits.
     pub struct Power[size 20, align 4] {
         pub max_damage_speed: f32 = 0.0,
@@ -88,8 +101,9 @@ row! {
         pub id: u32 = 0,
         /// The shooter; the object the bullet ignores is his.
         pub shooter: Place = Place::FIRST,
+        /// The slot its gun was in at the shot, and the ammunition's rank in the gun's list: what a world's bytes
+        /// name its gun and round by. Read after the shot only to write those bytes, and to bind a bullet read from them.
         pub weapon: WeaponSlot = WeaponSlot::First,
-        /// The ammunition's rank in the weapon's list.
         pub ammunition: u8 = 0,
         /// The material it last collided with, 0 with none.
         pub material: u8 = 0,
@@ -155,7 +169,15 @@ row! {
     }
 }
 
+impl Config {
+    /// Its round's rank among what its gun fires: in the gun's list, or the list's length for a blow.
+    pub const fn rank(self) -> u8 {
+        (self.round.index() % crate::setup::GUN_SHOTS) as u8
+    }
+}
+
 state_row! {
+    Option<Config>[size 4, align 2] = None;
     Option<Lamps>[size 40, align 4] = None;
     Option<Burn>[size 6, align 2] = None;
 }
@@ -164,6 +186,8 @@ table! {
     pub struct Bullets[BulletIx; MAX_BULLETS] of Bullet {
         hot flight: Flight,
         hot here: Here,
+        /// `None`: read from a world's bytes and not bound yet. A bullet that was shot here has one.
+        hot config: Option<Config>,
         cold power: Power,
         cold origin: Origin,
     }
@@ -207,16 +231,14 @@ impl Bullets {
     pub fn move_to(&mut self, to: BulletIx, from: BulletIx) {
         self.flight[to] = self.flight[from];
         self.here[to] = self.here[from];
+        self.config[to] = self.config[from];
         self.power[to] = self.power[from];
         self.origin[to] = self.origin[from];
     }
 
     /// Leaves only the first `count`.
     pub fn keep_first(&mut self, count: usize) {
-        if count < self.len() {
-            self.len = count as u16;
-            self.flight.first_mut(0);
-        }
+        self.take_out(count, self.len().saturating_sub(count));
     }
 }
 
@@ -230,15 +252,6 @@ pub(crate) fn decode(frame: &Frame<'_>, _: &Context<'_>, into: &mut State) -> Re
     let read = wire::Bullets::read(&frame.bullets()).map_err(|_| DecodeFault::Unchecked)?;
     decode_bullets(&read, into)?;
     decode_riders(&read, into)
-}
-
-/// Reads the head and the bullets of a checked section's bytes into `into`, and says how many
-/// bytes they took: the lamps and the fire after them are left to whoever keeps those, and
-/// what `into` has of them stays.
-pub fn decode_flying(section: &[u8], into: &mut State) -> Result<usize, DecodeFault> {
-    let read = wire::Bullets::read(&wire::Section { at: 0, bytes: section }).map_err(|_| DecodeFault::Unchecked)?;
-    decode_bullets(&read, into)?;
-    Ok(flying_len(read.len()))
 }
 
 fn decode_bullets(read: &wire::Bullets<'_>, into: &mut State) -> Result<(), DecodeFault> {
@@ -259,6 +272,7 @@ fn decode_bullets(read: &wire::Bullets<'_>, into: &mut State) -> Result<(), Deco
                 drag: 0.0,
             },
             here: Here { position: Vec3::ZERO, velocity: Vec3::ZERO },
+            config: None,
             power: Power {
                 max_damage_speed: bullet.max_damage_speed().get(),
                 min_damage_speed: bullet.min_damage_speed().get(),

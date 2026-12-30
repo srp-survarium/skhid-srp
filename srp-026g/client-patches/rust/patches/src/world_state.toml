@@ -3,6 +3,29 @@
 # had there. Part 2q of docs/PLAN-RUST-ENGINE.md.
 name = "world_state"
 patch = 523
+uses = ["world_check", "match_objects"]
+
+# The match's state that is Rust's (vostok/match_host.rs) is the match's: it begins where a match is made, is given what is
+# fixed at the match's start when the match is ready (after patch 311's count there), and ends where the game's world has
+# unloaded the match.
+[[hook]]
+site = "match_core.made"
+handler = "on_match_made"
+
+[[hook]]
+site = "match_core.insert"
+handler = "on_match_ready"
+order = 1
+
+[[hook]]
+site = "match_core.unloaded"
+handler = "on_match_unloaded"
+
+# every world of another game that this one reads (a 0xE8's after patch 87's check, a replay's key frame): the parts that
+# are Rust's are read from its bytes here, with the check's context
+[[hook]]
+site = "world_load.read"
+handler = "on_world_read"
 
 [[hook]]
 site = "world_state.save"

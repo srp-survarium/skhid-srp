@@ -3,11 +3,35 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::Context;
 use crate::vostok::side;
+use crate::vostok::{Context, Flow, NoExit};
 use crate::vostok::world_state::{self, Loading, State};
 use crate::vostok::world_step::MatchWorld;
 use crate::{artefact_keeper, bullet_manager, sync_log};
+
+/// A match is made: its state begins, empty.
+pub fn on_match_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    world_state::match_made(ctx);
+    Flow::Continue
+}
+
+/// The match is ready: its setup is given what is fixed at its start.
+pub fn on_match_ready(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    world_state::match_ready(ctx);
+    Flow::Continue
+}
+
+/// The game's world has unloaded its match: nothing of the match's state is kept.
+pub fn on_match_unloaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    world_state::match_unloaded(ctx);
+    Flow::Continue
+}
+
+/// The game reads a world of another game: the parts of it that are Rust's are read with it.
+pub fn on_world_read(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    world_state::world_read(ctx);
+    Flow::Continue
+}
 
 pub fn on_save(ctx: &mut Context<'_>) {
     let (world, state) = world_state::saved(ctx);

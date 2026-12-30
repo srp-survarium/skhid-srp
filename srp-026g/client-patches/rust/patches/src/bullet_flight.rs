@@ -47,7 +47,7 @@ impl Match for Around<'_, '_> {
     fn strikes(&mut self, bullet: &Bullet, thing: Struck) -> Surface {
         self.0.keep(bullet);
         let surface = self.0.strikes(&thing);
-        let armour = wall_pierce::weighed(self.0.thread(), self.0.weapon(), self.0.ammo(), surface.armour);
+        let armour = wall_pierce::weighed(self.0.walls(), surface.armour);
         Surface { armour, ..surface }
     }
 

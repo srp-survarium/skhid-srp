@@ -14,7 +14,8 @@ use crate::vostok::bullet_manager::{self, Bullets, Keeping, SavedBullets};
 use crate::vostok::{Context, Flow, NoExit, flamethrower, projectiles};
 use crate::{bullet_flight, lamps, perf_collect, weapon_pickup};
 
-/// A match's bullets are made, and with them the room of its state.
+/// A match's bullets are made: their manager's words are the state's, which began where the match was made
+/// (`world_state::on_match_made`).
 pub fn on_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
     bullet_manager::made(ctx);
     Flow::Continue
@@ -73,11 +74,17 @@ pub fn on_written(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The match's end.
+/// The match's end: every bullet lets go of what it has of the game. The match's state ends where the game's world has
+/// unloaded the match (`world_state::on_match_unloaded`).
 pub fn on_forget(ctx: &mut Context<'_>) {
     let mut bullets = bullet_manager::forgotten(ctx);
     bullets::forget(&mut bullets);
-    bullets.match_is_over();
+}
+
+/// A gun of the game is destroyed: no bullet's shell is handed it any more.
+pub fn on_gun_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    bullet_manager::gun_destroyed(ctx);
+    Flow::Continue
 }
 
 impl Air for Bullets<'_> {

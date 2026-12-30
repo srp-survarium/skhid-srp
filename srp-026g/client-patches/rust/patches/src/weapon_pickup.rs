@@ -448,6 +448,12 @@ pub fn acquired(player: &Player<'_>, slot: WeaponSlot) -> Option<weapon_pickup::
     })
 }
 
+/// The recipe of the gun a place has picked into a weapon slot; none while the slot holds its kit's own. What names a
+/// gun of the match for its bullets (`vostok::match_setup`), read of the place's synced record.
+pub fn picked(thread: &Thread, world: WorldKey, place: Place, slot: WeaponSlot) -> Option<Recipe> {
+    record_at(thread, world, place).pick(slot).map(|pick| pick.recipe)
+}
+
 /// The place's record and its last death's body.
 fn placed_at(thread: &Thread, world: WorldKey, place: Place) -> (Record, Option<Body>) {
     RECORDS.with(thread, |records| match records[usize::from(place.get())] {
@@ -3008,13 +3014,14 @@ fn log_recipe(what: &str, recipe: Recipe, rest: &[Piece<'_>]) {
     log_joined(&[&[Text(what), Text(" ")], &recipe_pieces(recipe), rest]);
 }
 
-// ---- a bullet's record (vostok::pickup's "a bullet's record") --------------------------------
+// ---- a bullet whose gun is gone -----------------------------------------------------------------
 
-/// A bullet in the air whose shooter has no gun in its slot any more is not flown on
-/// (`vostok::bullet_flight::Bound`): its way ends, with a line saying so.
+/// A bullet in the air that has nothing to fly by is not flown on (`vostok::bullet_flight::Bound`): its way ends, with a
+/// line saying so. One read of another game's world whose shooter's slot holds no gun at that load; one whose shooter's
+/// place has no player any more; one of whose gun no copy is alive.
 pub fn lost_gun(place: u8, slot: u8) {
-    log(&[Text("a bullet of place "), Dec(u32::from(place)), Text(" names its slot "),
-          Dec(u32::from(slot)), Text(", which has no gun: it is over")]);
+    log(&[Text("a bullet of place "), Dec(u32::from(place)), Text(", shot from its slot "),
+          Dec(u32::from(slot)), Text(", has no gun to fly by: it is over")]);
 }
 
 #[cfg(test)]

@@ -19,7 +19,7 @@ fn boxed_world() -> Box<World> {
 }
 
 fn a_bullet(id: u32) -> Bullet {
-    let mut bullet = Bullet { flight: Row::EMPTY, here: Row::EMPTY, power: Row::EMPTY, origin: Row::EMPTY };
+    let mut bullet = Bullet { flight: Row::EMPTY, here: Row::EMPTY, config: None, power: Row::EMPTY, origin: Row::EMPTY };
     bullet.origin.id = id;
     bullet
 }

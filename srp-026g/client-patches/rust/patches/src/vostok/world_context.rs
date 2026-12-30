@@ -9,8 +9,17 @@ use srp_validate::mode;
 pub(super) fn from_client(client: raw::NetworkClient, freeze_tag: bool, arms_race: bool) -> Option<Match> {
     // SAFETY: WorldLoad owns this synchronous load boundary. The match core
     // and its rule vector remain alive and unmodified until it returns.
+    unsafe { from_core(client.pvp_match()?.core(), freeze_tag, arms_race) }
+}
+
+/// The same of the match whose world `core` is: where a world is read with no network client at hand (a replay's key
+/// frame, `world_load.read`).
+///
+/// # Safety
+/// `core` is a live match's world, on its own thread.
+pub(super) unsafe fn from_core(core: raw::CoreWorld, freeze_tag: bool, arms_race: bool) -> Option<Match> {
+    // SAFETY: the caller's: the rule vector is alive and unmodified while the world is read.
     unsafe {
-        let core = client.pvp_match()?.core();
         let begin = core.rules_begin()?;
         let count = core.rules_end()?.index_from(begin)?;
         if count > 64 { return None; }

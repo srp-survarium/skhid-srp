@@ -7,8 +7,10 @@
 //! back to the game and to nobody else. The manager's own three words (its time, its chance, the next id) are written to it
 //! the same way, and a word the game changed there stops the game: it is Rust's.
 //!
-//! A bullet names its gun by its shooter's place and the gun's slot, and its round by its rank among the gun's: they are
-//! looked up when it flies ([`Bound`]), as the game looked them up at every load.
+//! A bullet holds the ids of its gun's and its round's rows of the match's setup, given at its shot (`match_setup`), and
+//! flies by those. A world's bytes name them by its shooter's place, the gun's slot and the round's rank: a bullet read of
+//! another game's world is bound once, by the gun that slot holds at that load, as the game bound every bullet at every
+//! load.
 
 use engine_math::{GameTime, Vec3};
 use game_core::bullet::Bullet;
@@ -21,8 +23,8 @@ use super::bullet_flight::{self, Bound, Flying, NONE};
 use super::context::{Context, Reg};
 use super::history::{HistoryReader, HistoryWriter};
 use super::hook::Thread;
-use super::match_host::{self, StateId};
-use super::mechanism;
+use super::match_host::{self, Loaded, Restored, StateId};
+use super::{match_setup, mechanism, second_sight};
 use super::world::read;
 use crate::raw::{self, site};
 
@@ -46,17 +48,10 @@ pub struct Shot {
 /// them.
 pub struct SavedBullets<'t> {
     reader: raw::BufferReader,
-    from: Source,
+    /// The state, and the time of its world.
+    from: Loaded,
+    time: GameTime,
     thread: &'t Thread,
-}
-
-/// Where a state's bullets are.
-#[derive(Clone, Copy)]
-enum Source {
-    /// A state this game kept: in the ring's room of it, a world of this time.
-    Kept(StateId, GameTime),
-    /// A state of another game's world: in its bytes, before what our patches wrote.
-    Bytes,
 }
 
 /// A kept state of the world while its bullets are saved: which one, and the writer of what our patches write behind them.
@@ -195,15 +190,21 @@ pub fn emitted<'t>(ctx: &'t Context<'_>) -> (Bullets<'t>, Shot) {
     }
 }
 
-/// A match's bullets are made: its state begins, empty.
+/// A match's bullets are made: the manager's own words are the state's, which began where the match was made.
 pub fn made(ctx: &Context<'_>) {
     // SAFETY: in the manager's constructor ESI is the manager, its words and its count written (0x321A45..0x321A67).
     unsafe {
         let manager = site::bullets_made::manager(ctx).expect("bullets: whose memory");
         let room = read(manager.room()) as usize;
         assert!(room == MAX_BULLETS, "bullets: the game's pool has room for {room}, the table Bullets for {MAX_BULLETS}");
-        match_host::begin(ctx.thread());
         Bullets { manager, thread: ctx.thread() }.adopt();
+    }
+}
+
+/// A gun of the game is destroyed (`sights.destroyed`): no bullet's shell names it from now on.
+pub fn gun_destroyed(ctx: &Context<'_>) {
+    if let Some(second_sight::WeaponId(address)) = second_sight::destroyed(ctx) {
+        match_host::gun_destroyed(ctx.thread(), address);
     }
 }
 
@@ -234,7 +235,7 @@ impl<'t> Bullets<'t> {
     pub(super) fn head<R>(&self, change: impl FnOnce(&mut Head) -> R) -> R {
         let manager = self.manager;
         match_host::with(self.thread, |host| {
-            let head = host.bullets().0.head.get_mut();
+            let head = host.bullets().state.head.get_mut();
             // SAFETY: a live manager's own words.
             unsafe {
                 let game = Head { time: GameTime(read(manager.now())), seed: read(manager.chance()), next_id: read(manager.next_id()) };
@@ -263,7 +264,7 @@ impl<'t> Bullets<'t> {
     }
 
     pub fn count(&self) -> usize {
-        match_host::with(self.thread, |host| host.bullets().0.bullets.len())
+        match_host::with(self.thread, |host| host.bullets().state.bullets.len())
     }
 
     /// Whether the match has no room for one more.
@@ -274,7 +275,7 @@ impl<'t> Bullets<'t> {
     /// The rows and the shell of the bullet at a place.
     fn bullet(&self, place: usize) -> (rows::Bullet, raw::Bullet) {
         match_host::with(self.thread, |host| {
-            let (state, shells) = host.bullets();
+            let match_host::Bullets { state, shells, .. } = host.bullets();
             let at = state.bullets.id(place).expect("bullets: a place without a bullet");
             (state.bullets.row(at), shells.record(shells.at(at)))
         })
@@ -285,7 +286,7 @@ impl<'t> Bullets<'t> {
         unsafe { (origin.material != 0).then(|| bullet_flight::material(self.manager, u16::from(origin.material))).flatten() }
     }
 
-    /// Makes the bullet of a shot.
+    /// Makes the bullet of a shot: its rows, with the ids of its gun's and its round's rows of the match's setup.
     pub fn shoot(&mut self, shot: &Shot) -> InAir {
         let (gun, told, manager) = (shot.gun, shot.told, self.manager);
         // SAFETY: the gun and all the shot's arguments name are alive for the call.
@@ -306,27 +307,24 @@ impl<'t> Bullets<'t> {
                 trajectory_changes: 0,
                 stance: raw::engine_weapon_stance(Some(gun)) as u8 as i8,
             };
-            let bound = Bound {
-                owner: told.shooter(),
-                ignored: told.ignored(),
-                item,
-                gun,
-                ammo,
-                material: bullet_flight::material(manager, read(ammo.material())),
-            };
-            let round = bullet_flight::round(gun, ammo);
+            let (flies, player) = match_setup::shot(self.thread, manager, gun, ammo, &origin);
+            let (round, strike) = (flies.fired.round, flies.fired.strike);
+            // the shot's own shooter and whom it does not hit, as the game hands them
+            let bound = Bound { owner: told.shooter(), ignored: told.ignored(), ..Bound::with(manager, player, gun, ammo, round, strike) };
+            // the gun's own answer at the shot: a blow's goes through its user's kit there
             let damage = raw::engine_weapon_damage(Some(gun), Some(ammo));
             let mut state = Bullet::shot(&round, damage, start, velocity, GameTime(read(told.now())));
             (state.damage, state.pierce) = mechanism::shot_by(self.thread, gun, state.damage, state.pierce);
             let mut whole = rows::Bullet {
                 flight: match_state::column::Row::EMPTY,
                 here: match_state::column::Row::EMPTY,
+                config: Some(flies.config),
                 power: match_state::column::Row::EMPTY,
                 origin,
             };
             bullet_flight::put(&mut whole, &state);
             let shell = match_host::with(self.thread, |host| {
-                let (state, shells) = host.bullets();
+                let match_host::Bullets { state, shells, .. } = host.bullets();
                 let at = state.bullets.push(whole).unwrap_or_else(|table| full(table));
                 let shell = shells.take(at, origin.id);
                 shells.record(shell)
@@ -340,17 +338,15 @@ impl<'t> Bullets<'t> {
     /// Gives a new bullet a tracer if its round has one.
     pub fn trace(&mut self, shot: &Shot, InAir(bullet): InAir) {
         // SAFETY: the shot's round and the manager's engine are alive; the shell is written.
-        unsafe { self.traces(shot.told.ammo().expect("bullet: its round"), bullet) };
+        unsafe { self.traces(read(shot.told.ammo().expect("bullet: its round").traced()) != 0, bullet) };
     }
 
     /// # Safety
-    /// `ammo` is alive, and `bullet` a written shell.
-    unsafe fn traces(&self, ammo: raw::AmmoData, bullet: raw::Bullet) {
+    /// `bullet` is a written shell.
+    unsafe fn traces(&self, traced: bool, bullet: raw::Bullet) {
         // SAFETY: the caller's.
         unsafe {
-            if read(ammo.traced()) != 0
-                && let Some(engine) = self.manager.engine()
-            {
+            if traced && let Some(engine) = self.manager.engine() {
                 raw::engine_add_tracer(Some(engine), Some(bullet));
             }
         }
@@ -371,7 +367,7 @@ impl<'t> Bullets<'t> {
             if goes == Goes::Over
                 && whole.power.max_damage_dealt > 0.0
                 && let Some(statistics) = self.manager.core().expect("bullets: their world").statistics()
-                && let Some(bound) = Bound::of(self.manager, &whole.origin)
+                && let Some(bound) = Bound::of(self.manager, self.thread, &whole)
             {
                 bullet_flight::publish(shell, &whole, &bound, self.surface(&whole.origin), now.0, self.manager);
                 raw::engine_statistics_bullet_over(Some(statistics), Some(shell));
@@ -379,7 +375,7 @@ impl<'t> Bullets<'t> {
             self.untrace(shell);
         }
         match_host::with(self.thread, |host| {
-            let (state, shells) = host.bullets();
+            let match_host::Bullets { state, shells, .. } = host.bullets();
             shells.give(state.bullets.id(place).expect("bullets: a place without a bullet"));
         });
     }
@@ -402,7 +398,7 @@ impl<'t> Bullets<'t> {
     /// The bullet at `from` takes the place `to`.
     pub fn move_to(&mut self, to: usize, from: usize) {
         match_host::with(self.thread, |host| {
-            let (state, shells) = host.bullets();
+            let match_host::Bullets { state, shells, .. } = host.bullets();
             let (to, from) = (state.bullets.id(to), state.bullets.id(from));
             let (to, from) = (to.expect("bullets: a place without a bullet"), from.expect("bullets: a place without a bullet"));
             state.bullets.move_to(to, from);
@@ -411,15 +407,15 @@ impl<'t> Bullets<'t> {
     }
 
     pub fn keep_first(&mut self, count: usize) {
-        match_host::with(self.thread, |host| host.bullets().0.bullets.keep_first(count));
+        match_host::with(self.thread, |host| host.bullets().state.bullets.keep_first(count));
     }
 
-    /// The bullet at a place with the match around it, to fly; none when its shooter has no gun in its slot any more.
+    /// The bullet at a place with the match around it, to fly; none when it has nothing to fly by (`Bound::of`).
     pub fn flying(&self, place: usize) -> Option<Flying<'t>> {
         let (whole, shell) = self.bullet(place);
         // SAFETY: a live manager's, on its thread; the shell is this bullet's while it is in the air.
         unsafe {
-            let bound = Bound::of(self.manager, &whole.origin)?;
+            let bound = Bound::of(self.manager, self.thread, &whole)?;
             Some(Flying::of(shell, whole, bound, self.surface(&whole.origin), self.manager, self.thread))
         }
     }
@@ -428,7 +424,7 @@ impl<'t> Bullets<'t> {
     pub fn landed(&mut self, place: usize, flying: &Flying<'_>) {
         let whole = flying.rows();
         match_host::with(self.thread, |host| {
-            let bullets = &mut host.bullets().0.bullets;
+            let bullets = &mut host.bullets().state.bullets;
             let at = bullets.id(place).expect("bullets: a place without a bullet");
             bullets.flight[at] = whole.flight;
             bullets.here[at] = whole.here;
@@ -437,10 +433,10 @@ impl<'t> Bullets<'t> {
         });
     }
 
-    /// The bullet at a place has no gun to fly by: its way ends here. Who shot it, and from which slot.
+    /// The bullet at a place has nothing to fly by: its way ends here. Who shot it, and from which slot.
     pub fn lose(&mut self, place: usize) -> (u8, u8) {
         match_host::with(self.thread, |host| {
-            let bullets = &mut host.bullets().0.bullets;
+            let bullets = &mut host.bullets().state.bullets;
             let at = bullets.id(place).expect("bullets: a place without a bullet");
             bullets.flight[at].velocity = Vec3::ZERO;
             let origin = bullets.origin[at];
@@ -466,19 +462,29 @@ impl<'t> Bullets<'t> {
         match_host::with(self.thread, |host| host.keep(Part::Bullets, keeping.state, keeping.time));
     }
 
-    /// The bullets become those of a state: a copy of the rows kept with it, or what another game's bytes say. Each is put
-    /// where its stretch has it, as a load does; who was in the air before keeps its shell and its tracer.
+    /// The bullets become those of a state: a copy of the rows kept with it. Those of a world of another game, read where
+    /// the game read it, are bound to their guns here, once, and kept with the state so. Each is put where its stretch has
+    /// it, as a load does; who was in the air before keeps its shell and its tracer.
     pub fn become_those_of(&mut self, record: &SavedBullets<'_>, put_in_place: impl FnOnce(&[rows::Flight], &mut [Here], Vec3)) {
         let (manager, thread) = (self.manager, self.thread);
         let before = self.count();
-        match record.from {
-            Source::Kept(state, time) => match_host::with(thread, |host| host.restore(Part::Bullets, state, time)),
-            Source::Bytes => self.read(record.reader),
+        let restored = match_host::with(thread, |host| host.restore(Part::Bullets, record.from, record.time));
+        if restored == Restored::Read {
+            self.bind();
+            let state = match record.from {
+                Loaded::Read(state) | Loaded::Kept(state) => state,
+            };
+            match_host::with(thread, |host| host.keep(Part::Bullets, state, record.time));
+        }
+        if let Loaded::Read(_) = record.from {
+            // the state's bytes have the bullets as they came, before what our patches keep with them
+            // SAFETY: the reader is of the state's bullets, which begin with them.
+            unsafe { record.reader.set_cursor(record.reader.cursor().add(rows::flying_len(self.count()))) };
         }
         // SAFETY: a live manager's gravity.
         let gravity = unsafe { bullet_flight::vector(manager.gravity()) };
         let (rebound, head) = match_host::with(thread, |host| {
-            let (state, shells) = host.bullets();
+            let match_host::Bullets { state, shells, .. } = host.bullets();
             let count = state.bullets.len();
             let bullets = &mut state.bullets;
             put_in_place(bullets.flight.first(count), bullets.here.first_mut(count), gravity);
@@ -493,54 +499,52 @@ impl<'t> Bullets<'t> {
             manager.next_id().write(head.next_id);
         }
         for shell in rebound.gone.into_iter().flatten() {
-            let shell = match_host::with(thread, |host| host.shells.record(shell));
+            let shell = match_host::with(thread, |host| host.bullets().shells.record(shell));
             // SAFETY: one of the shells.
             unsafe { self.untrace(shell) };
         }
         for place in (0..MAX_BULLETS).filter(|&place| rebound.came[place]) {
             let whole = match_host::with(thread, |host| {
-                let (state, shells) = host.bullets();
+                let match_host::Bullets { state, shells, .. } = host.bullets();
                 let at = state.bullets.id(place).expect("bullets: a place without a bullet");
                 let whole = state.bullets.row(at);
                 let shell = shells.take(at, whole.origin.id);
                 (whole, shells.record(shell))
             });
             let (whole, shell) = whole;
-            // SAFETY: a shell nobody had; a live manager's; what the bullet names is looked up before it is written.
+            // SAFETY: a shell nobody had; a live manager's; what the bullet names is found before it is written.
             unsafe {
                 shell.tracer_id().write(NONE);
-                if let Some(bound) = Bound::of(manager, &whole.origin) {
+                if let Some(bound) = Bound::of(manager, thread, &whole) {
                     bullet_flight::publish(shell, &whole, &bound, self.surface(&whole.origin), now.0, manager);
-                    self.traces(bound.ammo, shell);
+                    self.traces(bound.strike.traced, shell);
                 }
             }
         }
     }
 
-    /// Reads the bullets of another game's world from its bytes, and leaves the reader behind them. Each one's round is
-    /// looked up for what the bytes do not say of it.
-    fn read(&self, reader: raw::BufferReader) {
-        let manager = self.manager;
-        // SAFETY: the reader is of a state's bullets, which the world's check (patch 87) passed; a live manager's.
-        unsafe {
-            let (begin, at, size) = (reader.begin() as usize, reader.cursor() as usize, read(reader.size()) as usize);
-            let bytes = core::slice::from_raw_parts(reader.cursor(), (begin + size).saturating_sub(at));
-            let taken = match_host::with(self.thread, |host| match match_state::bullets::decode_flying(bytes, host.bullets().0) {
-                Ok(taken) => taken,
-                Err(match_state::error::DecodeFault::Full(table)) => full(table),
-                Err(fault) => panic!("bullets: a world's bullets that its check passed are not read: {fault:?}"),
-            });
-            reader.set_cursor(reader.cursor().add(taken));
-            for place in 0..self.count() {
-                let origin = self.bullet(place).0.origin;
-                let Some(bound) = Bound::of(manager, &origin) else { continue };
-                let drag = read(bound.ammo.drag());
-                match_host::with(self.thread, |host| {
-                    let bullets = &mut host.bullets().0.bullets;
-                    let at = bullets.id(place).expect("bullets: a place without a bullet");
-                    bullets.flight[at].drag = drag;
-                });
+    /// Gives every bullet that another game's bytes brought its config: the gun its shooter's slot holds now and the
+    /// round of its rank there, with the round's drag. One whose slot holds no gun any more is over: its speed is taken,
+    /// and the next tick takes it out.
+    fn bind(&self) {
+        for place in 0..self.count() {
+            let whole = self.bullet(place).0;
+            if whole.config.is_some() || whole.flight.velocity == Vec3::ZERO {
+                continue;
             }
+            // SAFETY: a live manager's, on its thread, with the players of the state loaded before the bullets.
+            let flies = unsafe { match_setup::bound(self.thread, self.manager, &whole.origin) };
+            match_host::with(self.thread, |host| {
+                let bullets = &mut host.bullets().state.bullets;
+                let at = bullets.id(place).expect("bullets: a place without a bullet");
+                match flies {
+                    Some(flies) => {
+                        bullets.config[at] = Some(flies.config);
+                        bullets.flight[at].drag = flies.fired.round.drag;
+                    }
+                    None => bullets.flight[at].velocity = Vec3::ZERO,
+                }
+            });
         }
     }
 
@@ -555,18 +559,12 @@ impl<'t> Bullets<'t> {
         unsafe { HistoryReader::of(self.thread, self.manager, record.reader) }
     }
 
-    /// The match is over: nothing of its state is kept.
-    pub fn match_is_over(self) {
-        match_host::end(self.thread);
-        self.adopt();
-    }
-
-    /// The manager's own words are what the game has of them: when a match's state begins, and when it is let go.
+    /// The manager's own words are what the game has of them: when its match's state has begun.
     fn adopt(&self) {
         let manager = self.manager;
         // SAFETY: a live manager's own words.
         let head = unsafe { Head { time: GameTime(read(manager.now())), seed: read(manager.chance()), next_id: read(manager.next_id()) } };
-        match_host::with(self.thread, |host| host.bullets().0.head.set(head));
+        match_host::with(self.thread, |host| host.bullets().state.head.set(head));
     }
 }
 
@@ -577,10 +575,8 @@ impl<'t> SavedBullets<'t> {
     /// `state` is a live kept state, and `reader` of its bullets' bytes, which outlive this.
     pub(super) unsafe fn of(state: raw::HistoryItem, reader: raw::BufferReader, thread: &'t Thread) -> SavedBullets<'t> {
         // SAFETY: the caller's.
-        let from = unsafe {
-            if read(state.resolves()) != 0 { Source::Bytes } else { Source::Kept(StateId::of(state), GameTime(read(state.time()))) }
-        };
-        SavedBullets { reader, from, thread }
+        let (from, time) = unsafe { (Loaded::of(state), GameTime(read(state.time()))) };
+        SavedBullets { reader, from, time, thread }
     }
 
     pub(super) fn reader(&self) -> raw::BufferReader {
