@@ -1183,7 +1183,7 @@ until its simulation passes the same replays.
 | 2026-12-29 | A change of target walks both trees once to count and once to write, by the same code, in place of the original's comparer and builder | mine |
 | 2026-12-29 | The trees keep the original's bytes, down to the order in which a change and its ends lie. It costs nothing, and a world saved by either build is the same | asked for by the integrator |
 | 2026-12-29 | A tree that would not fit a player's block (7000h bytes) stops the game with a report. The original writes on into the other block | mine |
-| 2026-12-30 | An entry that nothing native calls any more is no entry: its hook goes, and the rows of a check that called it go to the check of what calls it now (what a change of target ends, what is told of it, how two lexemes compare: from the playback's check to the change of target's) | mine |
+| 2026-12-30 | An entry that nothing native calls any more is no entry: its hook goes, and the rows of a check that called it go to the check of what calls it now (what a change of target ends, what is told of it, how two lexemes compare: from the playback's check to the change of target's). The two a check makes its own trees with stay, named in `gone_026g.py` (`PROVED_ALONE`): a tree made of its nodes (0x39EC60) and its events put in order (0x3A1BA0) | mine |
 
 ## Open decisions
 
