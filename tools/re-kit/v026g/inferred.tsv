@@ -4209,3 +4209,7 @@ va	status	ref_021d	name
 0x001b9170	inferred-high		stlport introsort loop of ambient lights by radius [descriptive]
 0x001b9260	inferred-high		stlport final insertion sort of ambient lights by radius [descriptive]
 0x001b9790	inferred-high		stlport insertion sort of ambient lights by radius [descriptive]
+0x00277250	inferred-high		stlp_std::sort of quest instances by goal, quest id / 100 % 100 [descriptive]
+0x0028ddd0	inferred-high		survarium::lobby_menu: root.clear_quests, then add_quest of each instance [descriptive]
+0x0028dee0	inferred-high		survarium::lobby_menu: a quest's object for the movie, for add_quest and quest_message [descriptive]
+0x002cab60	inferred-high		survarium::items_dictionary: a match level's money, reputation and experience multipliers [descriptive]
