@@ -16,8 +16,10 @@ A set is its key, its name (a text of `client-patches/localization`, all 12) and
 each, of one item level, one a slot of helmet, mask, vest, backpack, pants, gloves and boots. A
 piece dresses its slot and those it covers (`additional_model_slots`: an exoskeleton's suit the
 backpack's and the pants', a closed helmet the mask's); no two pieces dress one slot, and a set
-dresses two slots or more. A piece is of one set; another form of it (`items.tsv` `form`) counts as it
-and is never listed. A bonus is optional: modification lines, or skill points in one tree
+dresses two slots or more. Each piece belongs to one set unless it is the torso of two-piece
+suits that each cover all seven slots. Each such suit uses a different helmet. Another form
+of a piece (`items.tsv` `form`) counts as that piece and is never listed. A set can grant
+modification lines, skill points in one tree
 ([set-skill-points.md](set-skill-points.md)), or both.
 
 The 46 sets of the first table were the ones the names gave on main before it (`armour_sets.rs`
@@ -60,6 +62,7 @@ The other level 3 sets keep their rewards. The three skill rewards are in
 | Duty “Bastion” | hood, jacket, trousers, gloves, boots | aim time −6% (1082), weapon recoil −6% (1152) |
 | Freedom | exoskeleton helmet, suit, gloves, boots | movement +2 % (1113), dispersion off the hip -6 % (1072) |
 | Monolith “Reliquary” | helmet, suit | overdose protection when the green medkit and painkiller overlap (1500) |
+| Monolith “Veil” | wrapped helmet, Reliquary suit | 10% less pain from brain and face hits (1530) |
 | Pilgrim | helmet, vest, container, pants, gloves, boots | [artifact power](artefacts.md#pilgrim-set) +15% (1490) |
 | Heavy armour | helmet, mask, vest, backpack, pants, gloves, boots | item depth +1 (1170, `pocket_slot_size_modifier`), blast damage -15 % (1404, srp's own) |
 | Nomad | helmet, vest, pants, gloves, boots | quiet steps +10 % (1412, srp's own) |
@@ -91,6 +94,26 @@ kind.
   stronger than one roll, of another kind than the rival piece's built-in bonus.
 - srp refuses a table that breaks a rule, naming the row (`ArmourSets::resolve`, run by
   `tables::check`: `srp` at start and `srp-check-game-data` at a build).
+
+## Two Monolith helmets, one body
+
+The Independent traders sell two level 3 helmets for 75,000 silver each. Both cover the mask
+slot and fit the same Reliquary exoskeleton (1936). Players who already own the body keep it.
+
+| Helmet | Armour | Isolation | Weight | With the suit |
+|---|---:|---:|---:|---|
+| Reliquary (1937) | 74 | 70 | 5 kg | Green medkit and painkiller protection |
+| Veil (1938) | 72 | 80 | 4.5 kg | Head pain multiplier 1.35 instead of 1.50 |
+
+Wearing either helmet alone gives its ordinary armour stats. The two set bonuses cannot stack.
+The Veil bonus changes only [pain from a head hit](damage_model.md#monolith-veil). A 20-point
+hit after armour costs 27 pain instead of 30. The wearer still takes 20 head damage.
+
+The lobby's `ArmourSets.set` carries space-separated set keys in table order for the shared
+body. With only the body equipped, the badge previews the first set. The equipped helmet
+selects the completed set. Choosing “Equip whole set” on the body keeps a matching helmet
+already worn, even when a spare has a better roll. Starting from a helmet selects that pair.
+The equipment page shows both bonuses on the body.
 
 ## The mask
 

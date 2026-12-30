@@ -4109,6 +4109,7 @@ st_srp_bonus_tip_duration	Jak dlouho působí
 st_srp_bonus_tip_energy_costs	Výdrž, kterou stojí sprint a skoky
 st_srp_bonus_tip_experience	Zkušenosti získané v zápasech
 st_srp_bonus_tip_grenade_throw	Čas hodu granátem
+st_srp_bonus_tip_head_pain	Snižuje bolest při zásazích do hlavy a obličeje.
 st_srp_bonus_tip_healing	Kolik zdraví obnoví
 st_srp_bonus_tip_hip_dispersion	Rozptyl při střelbě od boku
 st_srp_bonus_tip_hit_slow	Jak moc tě zásahy zpomalují
@@ -4436,6 +4437,7 @@ st_srp_grenade_throw_time	Doba hodu granátem
 st_srp_grip_slot	Rukojeť
 st_srp_hdr_output	Výstup HDR
 st_srp_hdr_output_hint	Jasnější světla na HDR monitoru. Číslo je jas nabídek a textu; většině vyhoví 200.\n+ Lampy, oheň a obloha září víc než na běžné obrazovce.\n- Stojí FPS a grafickou paměť. Celá obrazovka se změní na okno bez okrajů.
+st_srp_head_pain	Bolest při zásahu do hlavy
 st_srp_hide_quests_option	Skrýt úkoly
 st_srp_hide_scores_option	Skrýt skóre hráčů
 st_srp_hit_markers_all	Ukazatele zásahů
@@ -4571,10 +4573,12 @@ st_srp_login_ban_ends	Skončí v %1$s (za %2$s).
 st_srp_login_ban_forever	Zákaz je trvalý.
 st_srp_long_barrel	Dlouhá hlaveň
 st_srp_long_barrel_desc	AK-74 · Dlouhá hlaveň
-st_srp_m02l_body_desc	Rám, baterie a pohony nohou tvoří s kalhotami, rukavicemi a botami jeden celek. S přilbou "Relikviář" nezpůsobí současné použití zelené lékárničky Černého trhu a anestetika zranění z předávkování. Zůstává mírné pulzování.
+st_srp_m02l_body_desc	Rám, baterie a pohony nohou tvoří s kalhotami, rukavicemi a botami jeden celek. S přilbou "Relikviář" nezpůsobí současné použití zelené lékárničky Černého trhu a anestetika zranění z předávkování. Zůstává mírné pulzování. S přilbou „Závoj“ se místo toho bolest při zásahu do hlavy sníží o 10 %.
 st_srp_m02l_body_name	Exoskelet "Relikviář"
 st_srp_m02l_helmet_desc	Popruhy na hlavě se sundávají s respirátorem. S exoskeletem "Relikviář" zůstává při souběžném účinku zelené lékárničky Černého trhu a anestetika jen pomalý tep a slabé pulzování obrazu.
 st_srp_m02l_helmet_name	Přilba "Relikviář"
+st_srp_m04l_helmet_desc	Pruhovaná látka přitiskne masku k obličeji. S exoskeletem „Relikviář“ působí zásahy do hlavy a obličeje o 10 % méně bolesti. Přímé poškození se nemění.
+st_srp_m04l_helmet_name	Přilba "Závoj"
 st_srp_map_names_option	Jména na mapě
 st_srp_matches_another_joining	Připojuje se jiný hráč
 st_srp_matches_balanced	Zápas je už vyvážený
@@ -5035,6 +5039,7 @@ st_srp_set_marodeur	Marodeur
 st_srp_set_mercenary	Žoldnéř
 st_srp_set_molot_um2	Molot UM-2
 st_srp_set_monolith02l	Monolit "Relikviář"
+st_srp_set_monolith04l	Monolit "Závoj"
 st_srp_set_nomad	Nomád
 st_srp_set_novice	Nováček
 st_srp_set_omicron	Omikron

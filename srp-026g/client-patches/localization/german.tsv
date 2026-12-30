@@ -4109,6 +4109,7 @@ st_srp_bonus_tip_duration	Wie lange es wirkt
 st_srp_bonus_tip_energy_costs	Energie, die Sprinten und Springen kosten
 st_srp_bonus_tip_experience	Erfahrung, die du in Matches verdienst
 st_srp_bonus_tip_grenade_throw	Dauer eines Granatenwurfs
+st_srp_bonus_tip_head_pain	Verringert den Schmerz bei Treffern an Kopf und Gesicht.
 st_srp_bonus_tip_healing	Wie viel Gesundheit es wiederherstellt
 st_srp_bonus_tip_hip_dispersion	Streuung beim Schießen aus der Hüfte
 st_srp_bonus_tip_hit_slow	Wie stark Treffer dich verlangsamen
@@ -4436,6 +4437,7 @@ st_srp_grenade_throw_time	Granatenwurfzeit
 st_srp_grip_slot	Griff
 st_srp_hdr_output	HDR-Ausgabe
 st_srp_hdr_output_hint	Hellere Lichter auf einem HDR-Monitor. Die Zahl ist die Helligkeit von Menü und Text; meist passt 200.\n+ Lampen, Feuer und Himmel leuchten heller als auf normalen Bildschirmen.\n- Kostet FPS und Grafikspeicher. Vollbild wird ein rahmenloses Fenster.
+st_srp_head_pain	Schmerz durch Kopftreffer
 st_srp_hide_quests_option	Aufgaben ausblenden
 st_srp_hide_scores_option	Spielerpunkte ausblenden
 st_srp_hit_markers_all	Alle Trefferanzeigen
@@ -4571,10 +4573,12 @@ st_srp_login_ban_ends	Endet um %1$s (in %2$s).
 st_srp_login_ban_forever	Die Sperre ist dauerhaft.
 st_srp_long_barrel	Langer Lauf
 st_srp_long_barrel_desc	AK-74 · Langer Lauf
-st_srp_m02l_body_desc	Rahmen, Akku und Beinantriebe bilden mit Hose, Handschuhen und Stiefeln eine Einheit. Mit dem Helm "Reliquiar" verursachen das grüne Schwarzmarkt-Kit und ein Schmerzmittel zusammen keinen Überdosisschaden. Ein leichtes Pulsieren bleibt.
+st_srp_m02l_body_desc	Rahmen, Akku und Beinantriebe bilden mit Hose, Handschuhen und Stiefeln eine Einheit. Mit dem Helm "Reliquiar" verursachen das grüne Schwarzmarkt-Kit und ein Schmerzmittel zusammen keinen Überdosisschaden. Ein leichtes Pulsieren bleibt. Mit dem Helm „Schleier“ verursachen Kopftreffer stattdessen 10 % weniger Schmerz.
 st_srp_m02l_body_name	Exoskelett "Reliquiar"
 st_srp_m02l_helmet_desc	Kopfbänder und Atemmaske lassen sich zusammen abnehmen. Mit dem Exoskelett "Reliquiar" bleiben bei gleichzeitiger Wirkung des grünen Schwarzmarkt-Kits und eines Schmerzmittels nur ein langsamer Herzschlag und ein leichtes Pulsieren des Bildes.
 st_srp_m02l_helmet_name	Helm "Reliquiar"
+st_srp_m04l_helmet_desc	Das gestreifte Tuch drückt die Atemmaske ans Gesicht. Mit dem Exoskelett „Reliquiar“ verursachen Treffer an Kopf und Gesicht 10 % weniger Schmerz. Der direkte Schaden bleibt gleich.
+st_srp_m04l_helmet_name	Helm "Schleier"
 st_srp_map_names_option	Namen auf Karte
 st_srp_matches_another_joining	Ein anderer Spieler tritt gerade bei
 st_srp_matches_balanced	Match ist bereits ausgeglichen
@@ -5035,6 +5039,7 @@ st_srp_set_marodeur	Marodeur
 st_srp_set_mercenary	Söldner
 st_srp_set_molot_um2	Molot UM-2
 st_srp_set_monolith02l	Monolith "Reliquiar"
+st_srp_set_monolith04l	Monolith "Schleier"
 st_srp_set_nomad	Nomade
 st_srp_set_novice	Neuling
 st_srp_set_omicron	Omicron

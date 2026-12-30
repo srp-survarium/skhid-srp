@@ -32,7 +32,7 @@ import struct
 import subprocess
 import sys
 
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_ESI, UC_X86_REG_ESP
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_ESI, UC_X86_REG_ESP
 
 import check_movement_bonuses_026g as movement
 import patch_026g as base
@@ -297,6 +297,50 @@ def check_grenade_times(life, patched):
           + (" (patched)" if patched else " (original)"))
 
 
+def check_head_pain(life, patched):
+    """Run the actual route loop up to its recursive hit. Inspect the share passed to
+    each receiving pool before its own hit recording, painkillers or health cap."""
+    zone, pool, model, route = (DATA + n * 0x1000 for n in range(0x70, 0x74))
+    life.word(zone + 0x7C, model)
+    life.word(pool + 0x7C, model)
+    life.word(route + 0xC, 1)
+    life.word(route + 0x24, pool)
+    wrap = float(12 << 8 | (-20 & 255))
+    green = float(11 << 8 | 1)
+    for kit, packed in [(0, 0.0), (0, green), (1, wrap), (0, wrap), (0, 0.0), (1, green), (1, 3308.5)]:
+        life.set_block(kit, packed)
+        life.word(model + 0x3B0, [PLAYER, PLAYER_2][kit])
+        for source, target, coeff in [
+            ("face", "pain", 1.5), ("brain", "pain", 1.5),
+            ("face", "head", 1.0), ("brain", "head", 1.0),
+            ("front", "pain", 1.0), ("left_hip", "pain", 0.9),
+            ("face", "infection", 1.0), ("brain", "pain", 0.0),
+        ]:
+            for part, name in [(zone, source), (pool, target)]:
+                life.word(part + 0x80, part + 0x300)
+                life.emu.mem_write(part + 0x300, name.encode() + bytes(1))
+            life.word(route + 0x28, bits(coeff))
+            args = (0x1234, bits(0.20), 1250)
+            regs = {UC_X86_REG_ECX: route, UC_X86_REG_EBP: zone}
+            if not coeff:
+                life.call(0x33FA80, args, regs)
+                continue
+            life.call(0x33FA80, args, regs, 0x329FF0)
+            sp = life.emu.reg_read(UC_X86_REG_ESP)
+            dest, hit_id, _, damage, piercing = struct.unpack("<5I", life.emu.mem_read(sp + 4, 20))
+            actual = struct.unpack("<f", life.emu.mem_read(damage, 4))[0]
+            reduce = patched and packed == wrap and source in ("face", "brain") and target == "pain"
+            expected = 0.2 * (1.35 if reduce else coeff)
+            assert dest == pool and hit_id == 0x1234
+            assert bytes(life.emu.mem_read(piercing, 4)) == bytes(4)
+            assert abs(actual - expected) < 1e-6, (kit, packed, source, target, actual, expected)
+            assert bytes(life.emu.mem_read(route + 0x28, 4)) == struct.pack("<f", coeff)
+    for kit in (0, 1):
+        life.set_block(kit, 0.0)
+    print("  ok  brain and face route to pain at 1.35 only with the wrapped set" if patched else
+          "  ok  original route coefficients stay intact")
+
+
 def main():
     original = open(sys.argv[1], "rb").read()
     code = open(base.default_bin("section"), "rb").read()
@@ -305,6 +349,8 @@ def main():
     failed = 0
     check_grenade_times(stock, False)
     check_grenade_times(build, True)
+    check_head_pain(stock, False)
+    check_head_pain(build, True)
 
     for kind, sites in census(original, sys.argv[1]).items():
         listed = set(CENSUS[kind])

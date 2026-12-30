@@ -2365,9 +2365,9 @@ package survarium.controls
       // Equip).
       private function setMoves(clicked:ItemData) : Array
       {
-         var set:String = ArmourSets.set[String(clicked.dictId)];
+         var choices:Array = ArmourSet.keys(clicked.dictId);
          var profile:ILocalPlayerProfile = parent["player_profile"];
-         if(set == null || profile == null || !this.owns(clicked.itemId))
+         if(choices.length == 0 || profile == null || !this.owns(clicked.itemId))
          {
             return [];
          }
@@ -2382,9 +2382,22 @@ package survarium.controls
          var pieces:Array = [];
          for each(item in this._inventoryItems)
          {
-            if(this._inventoryItemsDict[item.itemId] == item && !item.isStack && ArmourSets.set[String(item.dictId)] == set)
+            if(this._inventoryItemsDict[item.itemId] == item && !item.isStack && ArmourSet.shares(item.dictId,choices))
             {
                pieces.push(item);
+            }
+         }
+         // A helmet chooses its own pair. From a shared body, keep the current
+         // matching helmet even if another variant has better rolls.
+         if(choices.length > 1)
+         {
+            for each(item in pieces)
+            {
+               if(worn[ProfileSlot.HEAD] == item.itemId)
+               {
+                  choices = ArmourSet.keys(item.dictId);
+                  break;
+               }
             }
          }
          pieces.sortOn(LIST_ORDER.concat(["itemId"]),Array.NUMERIC);
@@ -2393,7 +2406,7 @@ package survarium.controls
          for each(item in pieces)
          {
             slot = int(ArmourSets.slot[String(item.dictId)]);
-            if(slot == own || ArmourSet.covers(item.dictId).indexOf(own) != -1)
+            if(slot == own || !ArmourSet.shares(item.dictId,choices) || ArmourSet.covers(item.dictId).indexOf(own) != -1)
             {
                continue;
             }

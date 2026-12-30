@@ -49,6 +49,11 @@ handler = "on_kit_made"
 site = "srp.kit_copied"
 handler = "on_kit_copied"
 
+# The current route coefficient, before the game's multiply and per-pool processing.
+[[hook]]
+site = "srp.head_pain"
+handler = "on_head_pain"
+
 # Blast protection: an explosive hit's damage times 1 + the victim's kit's value; after Blast Drill
 # (order 2).
 [[hook]]

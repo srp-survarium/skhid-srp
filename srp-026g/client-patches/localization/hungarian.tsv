@@ -4109,6 +4109,7 @@ st_srp_bonus_tip_duration	Meddig hat
 st_srp_bonus_tip_energy_costs	Állóképesség, amit a futás és ugrás fogyaszt
 st_srp_bonus_tip_experience	Meccseken szerzett tapasztalat
 st_srp_bonus_tip_grenade_throw	Egy gránátdobás ideje
+st_srp_bonus_tip_head_pain	Csökkenti a fej és az arc találatai okozta fájdalmat.
 st_srp_bonus_tip_healing	Mennyi életerőt ad vissza
 st_srp_bonus_tip_hip_dispersion	Szórás csípőből lövéskor
 st_srp_bonus_tip_hit_slow	Mennyire lassítanak a találatok
@@ -4436,6 +4437,7 @@ st_srp_grenade_throw_time	Gránátdobás ideje
 st_srp_grip_slot	Markolat
 st_srp_hdr_output	HDR-kimenet
 st_srp_hdr_output_hint	Erősebb fények HDR-monitoron. A szám a menük és szövegek fényereje; a legtöbbeknek a 200 jó.\n+ A lámpák, a tűz és az ég fényesebb, mint egy átlagos képernyőn.\n- FPS-be és videomemóriába kerül. A teljes képernyő keret nélküli ablak lesz.
+st_srp_head_pain	Fejtalálat okozta fájdalom
 st_srp_hide_quests_option	Feladatok elrejtése
 st_srp_hide_scores_option	Pontszámok elrejtése
 st_srp_hit_markers_all	Minden találatjelző
@@ -4571,10 +4573,12 @@ st_srp_login_ban_ends	Lejár: %1$s (%2$s múlva).
 st_srp_login_ban_forever	A tiltás végleges.
 st_srp_long_barrel	Hosszú cső
 st_srp_long_barrel_desc	AK-74 · Hosszú cső
-st_srp_m02l_body_desc	A váz, az akkumulátor és a lábak hajtása egy egységet alkot a nadrággal, a kesztyűvel és a bakanccsal. A hozzá tartozó sisakban a zöld feketepiaci elsősegélycsomag és az érzéstelenítő együtt csak enyhe lüktetést okoz, túladagolási sebzés nélkül.
+st_srp_m02l_body_desc	A váz, az akkumulátor és a lábak hajtása egy egységet alkot a nadrággal, a kesztyűvel és a bakanccsal. A hozzá tartozó sisakban a zöld feketepiaci elsősegélycsomag és az érzéstelenítő együtt csak enyhe lüktetést okoz, túladagolási sebzés nélkül. A „Fátyol” sisakkal ehelyett 10%-kal csökken a fejtalálatok okozta fájdalom.
 st_srp_m02l_body_name	"Ereklyetartó" külső váz
 st_srp_m02l_helmet_desc	A fejpántok a légzőmaszkkal együtt vehetők le. A hozzá tartozó külső vázzal a zöld feketepiaci elsősegélycsomag és az érzéstelenítő együttes hatásakor csak lassú szívverés és a kép enyhe lüktetése marad.
 st_srp_m02l_helmet_name	"Ereklyetartó" sisak
+st_srp_m04l_helmet_desc	A csíkos kendő az archoz szorítja a légzőmaszkot. Az „Ereklyetartó” külső vázzal együtt a fej és az arc találatai 10%-kal kevesebb fájdalmat okoznak. A közvetlen sebzés nem változik.
+st_srp_m04l_helmet_name	„Fátyol” sisak
 st_srp_map_names_option	Nevek a térképen
 st_srp_matches_another_joining	Másik játékos csatlakozik
 st_srp_matches_balanced	A meccs már kiegyensúlyozott
@@ -5035,6 +5039,7 @@ st_srp_set_marodeur	Marodeur
 st_srp_set_mercenary	Zsoldos
 st_srp_set_molot_um2	Molot UM-2
 st_srp_set_monolith02l	Monolit "Ereklyetartó"
+st_srp_set_monolith04l	Monolit "Fátyol"
 st_srp_set_nomad	Nomád
 st_srp_set_novice	Újonc
 st_srp_set_omicron	Omikron

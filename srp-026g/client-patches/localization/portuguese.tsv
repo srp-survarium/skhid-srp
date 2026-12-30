@@ -4109,6 +4109,7 @@ st_srp_bonus_tip_duration	Quanto tempo dura
 st_srp_bonus_tip_energy_costs	Energia gasta ao correr e pular
 st_srp_bonus_tip_experience	Experiência que você ganha nas partidas
 st_srp_bonus_tip_grenade_throw	Tempo de arremesso de granada
+st_srp_bonus_tip_head_pain	Reduz a dor causada por acertos na cabeça e no rosto.
 st_srp_bonus_tip_healing	Quanta saúde restaura
 st_srp_bonus_tip_hip_dispersion	Dispersão ao atirar sem mirar
 st_srp_bonus_tip_hit_slow	Quanto os acertos deixam você lento
@@ -4436,6 +4437,7 @@ st_srp_grenade_throw_time	Tempo de arremesso da granada
 st_srp_grip_slot	Empunhadura
 st_srp_hdr_output	Saída HDR
 st_srp_hdr_output_hint	Luzes mais fortes em um monitor HDR. O número é o brilho dos menus e do texto; 200 serve para a maioria.\n+ Lâmpadas, fogo e céu brilham mais do que em uma tela comum.\n- Custa FPS e memória de vídeo. A tela cheia vira uma janela sem bordas.
+st_srp_head_pain	Dor por acertos na cabeça
 st_srp_hide_quests_option	Ocultar missões
 st_srp_hide_scores_option	Ocultar pontuações
 st_srp_hit_markers_all	Todos os indicadores
@@ -4571,10 +4573,12 @@ st_srp_login_ban_ends	Termina em %1$s (daqui a %2$s).
 st_srp_login_ban_forever	O banimento é permanente.
 st_srp_long_barrel	Cano longo
 st_srp_long_barrel_desc	AK-74 · Cano longo
-st_srp_m02l_body_desc	A armação, a bateria e os atuadores das pernas formam um conjunto com a calça, as luvas e as botas. Com o capacete "Relicário", o kit verde do Mercado Negro e o anestésico juntos causam apenas uma leve pulsação, sem dano por overdose.
+st_srp_m02l_body_desc	A armação, a bateria e os atuadores das pernas formam um conjunto com a calça, as luvas e as botas. Com o capacete "Relicário", o kit verde do Mercado Negro e o anestésico juntos causam apenas uma leve pulsação, sem dano por overdose. Com o capacete "Véu", o bônus passa a ser 10% menos dor por acertos na cabeça.
 st_srp_m02l_body_name	Exoesqueleto "Relicário"
 st_srp_m02l_helmet_desc	As tiras da cabeça saem junto com o respirador. Com o exoesqueleto "Relicário", enquanto o kit verde do Mercado Negro e o anestésico agem juntos, restam apenas batimentos lentos e uma leve pulsação na tela.
 st_srp_m02l_helmet_name	Capacete "Relicário"
+st_srp_m04l_helmet_desc	O tecido listrado mantém o respirador junto ao rosto. Com o exoesqueleto "Relicário", acertos na cabeça e no rosto causam 10% menos dor. O dano direto permanece igual.
+st_srp_m04l_helmet_name	Capacete "Véu"
 st_srp_map_names_option	Nomes no mapa
 st_srp_matches_another_joining	Outro jogador está entrando
 st_srp_matches_balanced	A partida já está equilibrada
@@ -5035,6 +5039,7 @@ st_srp_set_marodeur	Saqueador
 st_srp_set_mercenary	Mercenário
 st_srp_set_molot_um2	Molot UM-2
 st_srp_set_monolith02l	Monolito "Relicário"
+st_srp_set_monolith04l	Monolito "Véu"
 st_srp_set_nomad	Nômade
 st_srp_set_novice	Novato
 st_srp_set_omicron	Omicron

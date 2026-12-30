@@ -75,6 +75,7 @@ lines	2	Dispersion	spread dispersion accuracy	ACCURACY	st_srp_bonus_tip_dispersi
 lines	24	Distance	range distance	DISTANCE	st_srp_bonus_tip_distance
 lines	118	Weapon reload speed	reload speed	HANDLING	st_srp_bonus_tip_reload
 lines	119	Chambering time	chambering time bolt	HANDLING	st_srp_bonus_tip_chambering_time
+lines	208	Pain from head hits	head face pain	ARMOR	st_srp_bonus_tip_head_pain
 lines	109	Anomaly damage	anomaly damage	ARMOR	st_srp_bonus_tip_anomaly_damage
 lines	12	Healing	healing	REGEN	st_srp_bonus_tip_healing
 lines	13	Disinfection	disinfect	REGEN	st_srp_bonus_tip_disinfection
