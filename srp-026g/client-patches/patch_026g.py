@@ -592,8 +592,24 @@ Patches:
 - a player's or a bot's controller between its steps is Rust (patch 478, the
   Rust patch walker; docs/PLAN-RUST-ENGINE.md, part 1h): lohooks over eleven
   of its functions (0x7B150 to 0x7FB10), the same bytes saved and loaded;
+- the animation is the animation crate's (patches 560 to 577, each a Rust
+  patch of its name; docs/PLAN-RUST-ENGINE.md, parts A1 to A9), every one at
+  the engine's own entry: the pose the clips make (560, pose) and an option
+  that is off, less of a far player's pose (563, pose_rates:
+  SKHID_DISTANT_POSES); what plays in time, the player that owns the tree and
+  who listens (561, lexemes); how a clip, a skeleton, a track and a scene
+  come into memory (562 clip_cook, 573 skeleton_cook, 575 tracks, 576
+  scene_cook, 577 scene_play; 574 unused_cooks registers two cooks no more);
+  a clip's intervals, a tree made of what game code says is to play and the
+  change of target (565 clip_intervals, 566 lexeme_target); a tree in a
+  world and in the past a game keeps (568 lexeme_world, 569 lexeme_copies);
+  the hands and the fingers on a gun (570 hand_ik, 571 finger_ik), and no
+  solver for the feet (572 leg_ik), which `ik_on_legs off` kept from
+  running. In place of patches 226, 296 and 408, of patch 136's knot search
+  and of patch 161's refill of a finger corrector. A simulation change;
 - the game's code that Rust took the place of, and what only that code
-  called, is int3 (gone_026g.tsv, gone_026g.py): 390 KB, Bullet whole;
+  called, is int3 (gone_026g.tsv, gone_026g.py): 546 KB, Bullet whole and
+  most of vostok::animation;
 - a part of a tick says a player's speed as a whole tick does (patch 168,
   the Rust patch tick_parts; docs/notes/fall_damage.md "A part of a tick:
   its least walk and the speed read from it"): only the step that ends a

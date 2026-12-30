@@ -168,6 +168,32 @@ keeps the previous slope. The comparison on three maps agreed on all
 it in `cargo:mapdata`. The two builds also agreed on the positions and
 contact normals of 6,776 side slides in the synthetic sweep.
 
+## Animation in #5143
+
+2026-12-30. Parts A1 to A9 of PLAN-RUST-ENGINE.md (patches 560 to 577) put on main through fc692f16a7, without part 2
+(the match's rules in Rust), which their own branches were written on: every file those branches changed was brought
+three-way, the tables row by row, and of the stack under them only the check harness (`calls_026g.py`, `tools/port`) and
+the kit's rows that the animation's own code needs.
+
+- Written: the crate `animation` and its eighteen patches; the pose's faster paths; the option for far players, off.
+- Proven: see the checks below. Each compares the original exe with the built one on made-up inputs, byte for byte.
+- Played: no. The option for far players has not been looked at in a game.
+- Released: no.
+
+Found while it was put together, and put right: the engine's walk over the clips that play (0x39EDE0, which a jump out of
+a sprint and a hand that takes something ask) had stayed native and called methods that went with the tree's native maker;
+it is Rust, with rows of its own in the playback's check. The map builders' sine and cosine kernels (`engine-math`) stay as
+main has them, so no built map changes: `bot-map-keys` passes with the record untouched.
+
+### Checks
+
+Filled in when the runs on this tree are over.
+
+### Handoff
+
+Open before a merge: a local test match with its worlds checked, `world-check` and `world-drift` over the corpus, the
+round trip (`ffa-native`), `selftest`, the bot gate (a saved world's parser changed), and the owner's playtest.
+
 ## 2026-12-29 — The spatial index (#5111)
 
 The models' frustum queries are the crate `crates/spatial-index` now; `vostok/models_tree.rs` is

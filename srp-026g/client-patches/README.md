@@ -9052,6 +9052,31 @@ and count after each step, and a ray. The checks that lay a Bullet world by hand
 subtick-hits, collision-view) put the same objects into the built exe's own world (`laid_world_026g.py`). The tools of
 `scripts/collision-world` read Bullet's world and so need an exe without this patch.
 
+## The animation, in Rust (patches 560 to 577, unreleased)
+
+Parts A1 to A9 of `../docs/PLAN-RUST-ENGINE.md`: the engine's animation (`vostok::animation`, 0x38DCF0 to 0x3B7B30) is the
+crate `srp-026g/crates/animation` behind hooks at the engine's own entries, and 157,661 of its 171,584 bytes are traps
+(`gone_026g.tsv`). The file table above names each patch's files; how each part works, what was decided and where it differs
+from the original is in the plan ("A1 ... how" to "A9 ... how", "The pose, fast: how", Decisions, Differences) and in the
+notes `../docs/notes/animation-*.md`.
+
+| Patches | What is Rust | Its check |
+|---|---|---|
+| 560 | the pose the clips make, for the picture and for what a bullet hits; where clips bring an object | `check_poses_026g.py` |
+| 561 | what plays goes on in time: a tree's tick, its events, the player that owns it, who listens, who looks at what plays | `check_lexemes_026g.py`, `check_weapon_activate_026g.py` |
+| 562, 573, 574, 575 | a clip and a skeleton are cooked, a track is read; two cooks nobody asks are not registered | `check_clip_cook_026g.py`, `check_skeleton_cook_026g.py`, `check_tracks_026g.py` |
+| 563 | an option that is off (`SKHID_DISTANT_POSES=1`, `2` or `3`): less of a far player's pose | `check_pose_rates_026g.py` |
+| 565, 566 | a clip's intervals; what game code says is to play becomes a tree; a player is given another mix | `check_lexeme_build_026g.py`, `check_lexeme_target_026g.py` |
+| 568, 569 | a player's tree in a world, and in the past a game keeps | `check_lexeme_world_026g.py` |
+| 570, 571, 572 | the hands and the fingers on a gun; the solver for the feet goes | `check_hand_ik_026g.py`, `check_finger_ik_026g.py`, `check_leg_ik_026g.py` |
+| 576, 577 | scenes of clips that objects of maps play | `check_scene_cook_026g.py` |
+
+Each check calls the original exe and the built one on this CPU with the same made-up inputs and compares every byte they
+leave; then it turns the original's sums, products and branches one at a time and must tell each from the original.
+
+What a match computes changes by the last bit of a bone's turn or scale, about once in a million of them, and by where the arms
+of who holds a gun are, within 1.5 mm: the words are in `simulation_changes.tsv`'s `next` row. Not played.
+
 ## Catch the Battery (patch 270, unreleased)
 
 Mode 19: rule class 482, a native gather rule object of type 7 whose cook is a copy of the client
