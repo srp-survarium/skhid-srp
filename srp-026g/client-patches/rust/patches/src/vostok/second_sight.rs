@@ -1,7 +1,7 @@
 //! What patch 206 (`second_sights`) reads and writes of the game: the
 //! second sight's press in an applied input, a weapon's tick, its
-//! deactivation, its making and its end, the reads of its aim by the shot's
-//! dispersion, and the player's state's save and load (the rules:
+//! deactivation, its making and its end, and the player's state's save and
+//! load (the rules:
 //! docs/notes/second-sights.md, "The simulation (0.26g)").
 //!
 //! A weapon's sights are its player's, by the weapon slot (7 or 10) that
@@ -11,9 +11,9 @@
 use second_sight::{GameTime, Sights, View, WeaponSlot};
 use srp_validate::world::DictId;
 
-use super::carry_runtime::{self, Key};
+use super::carry_runtime::Key;
 use super::config::ConfigValue;
-use super::context::{Context, Flag, Reg};
+use super::context::{Context, Reg};
 use super::hook::Thread;
 use super::world::{Player, read};
 use super::ActionMask;
@@ -113,45 +113,17 @@ pub(super) unsafe fn holder(thread: &Thread, weapon: raw::Weapon) -> Option<(Hol
     }
 }
 
-/// The second sight's press in the input `sights.press` applies: its bit
-/// set now and clear in the actions before. The weapon is what the player
-/// holds, when one of its weapon slots does; its time the input's.
-pub fn pressed(ctx: &Context<'_>) -> Option<(Holder, GameTime)> {
-    use raw::site::sights_press as site;
-    // SAFETY: the site's typed registers: EDI the player apply_new_input
-    // runs for, ESP its frame (the actions before at +24h), EBP its frame
-    // (the time at +8); all alive while it runs on the game's thread.
+/// The second sight's press in the input a player has just got: its bit set now and clear in the actions before. The
+/// weapon is what the player holds, when one of its weapon slots does.
+pub fn pressed(player: &Player<'_>, before: ActionMask) -> Option<Holder> {
+    // SAFETY: a live player on the game's thread, and what it holds.
     unsafe {
-        let player = site::player(ctx)?;
-        let before = read(site::before(ctx)?.before_actions());
-        let now = read(player.actions());
-        let time = GameTime(read(site::time(ctx)?.time()));
+        let now = read(player.this.actions());
         let bit = ActionMask::SCOPE_NEXT.bits();
-        if before & bit != 0 || now & bit == 0 {
+        if before.bits() & bit != 0 || now & bit == 0 {
             return None;
         }
-        let weapon = player.held_item()?.weapon();
-        Some((holder_of(ctx.thread(), player, weapon)?, time))
-    }
-}
-
-/// The weapon `sights.tick` ticks, and the tick's time.
-pub fn ticked(ctx: &Context<'_>) -> Option<(Holder, GameTime)> {
-    use raw::site::sights_tick as site;
-    // SAFETY: the site's EBP is the weapon weapon_core::tick runs for, EBX
-    // its time.
-    unsafe {
-        let weapon = site::weapon(ctx)?;
-        Some((holder_of(ctx.thread(), weapon.user()?, weapon)?, GameTime(site::time(ctx))))
-    }
-}
-
-/// The weapon `sights.deactivate` puts away (its user still set).
-pub fn deactivated(ctx: &Context<'_>) -> Option<Holder> {
-    // SAFETY: the site's ECX is the weapon at weapon_core::deactivate's entry.
-    unsafe {
-        let weapon = raw::site::sights_deactivate::weapon(ctx)?;
-        holder_of(ctx.thread(), weapon.user()?, weapon)
+        holder_of(player.thread(), player.this, player.this.held_item()?.weapon())
     }
 }
 
@@ -195,71 +167,10 @@ pub fn destroyed(ctx: &Context<'_>) -> Option<WeaponId> {
     unsafe { Some(WeaponId(read(raw::site::sights_destroyed::frame(ctx)?.weapon()))) }
 }
 
-/// A read of a weapon's aim by the shot's dispersion.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AimRead {
-    /// get_dispersed_bullet_direction's aim progress (`sights.bullet_aim`).
-    Bullet,
-    /// dispersion_calculator::tick's m_aimed (`sights.dispersion_aimed`).
-    Dispersion,
-    /// get_skill_influence's m_aimed (`sights.skill_aimed`).
-    Skill,
-    /// get_target_koef's m_aimed (`sights.target_aimed`).
-    Target,
-}
-
-/// The weapon whose aim `read` reads, and its time.
-pub fn aiming(ctx: &Context<'_>, read: AimRead) -> Option<(Holder, GameTime)> {
-    // SAFETY: each site's typed register is the weapon the dispersion
-    // calculator (+3F8h, its [+0] the weapon) or the shot reads.
-    unsafe {
-        let weapon = match read {
-            AimRead::Bullet => raw::site::sights_bullet_aim::weapon(ctx),
-            AimRead::Dispersion => raw::site::sights_dispersion_aimed::weapon(ctx),
-            AimRead::Skill => raw::site::sights_skill_aimed::weapon(ctx),
-            AimRead::Target => raw::site::sights_target_aimed::weapon(ctx),
-        }?;
-        holder(ctx.thread(), weapon)
-    }
-}
-
-/// The aim progress the shot read (`sights.bullet_aim`'s XMM1).
-pub fn bullet_aim(ctx: &Context<'_>) -> f32 {
-    ctx.xmm_f32(1)
-}
-
-/// The shot takes `aim` for the aim progress it compares with 1.0.
-pub fn set_bullet_aim(ctx: &mut Context<'_>, aim: f32) {
-    ctx.set_xmm_f32(1, aim);
-}
-
-/// The m_aimed `read` reads is taken as not aimed, for a `Flow::Skip` of
-/// the read: the test's flags or the loaded byte as a 0 makes them.
-pub fn take_as_unaimed(ctx: &mut Context<'_>, read: AimRead) {
-    match read {
-        AimRead::Bullet => {}
-        // cmp byte [eax+5E8h],0 of a 0: the je takes the hip's multiplier
-        AimRead::Dispersion => ctx.set_flag(Flag::Zf, true),
-        // mov cl,[ecx+5E8h] / mov dl,[eax+5E8h] of a 0
-        AimRead::Skill => ctx.set_reg8(Reg::Ecx, 0),
-        AimRead::Target => ctx.set_reg8(Reg::Edx, 0),
-    }
-}
-
-/// A player's state being saved at its end (`carry.save`, after patch 78's
-/// snapshot): whose, and the guns of its weapon slots.
-pub struct Saving {
-    pub player: Key,
-    pub guns: [Option<DictId>; 2],
-}
-
 /// The guns of `player`'s weapon slots, by [`WeaponSlot`] (first, second).
-///
-/// # Safety
-/// `player` is live on the hook's thread.
-unsafe fn guns(player: raw::Player) -> [Option<DictId>; 2] {
-    // SAFETY: the caller's; each slot's live item.
-    unsafe { weapon_slots(player) }.map(|(_, item)| item.and_then(|item| unsafe { gun_of(item) }))
+pub fn guns(player: &Player<'_>) -> [Option<DictId>; 2] {
+    // SAFETY: a live player; each slot's live item.
+    unsafe { weapon_slots(player.this) }.map(|(_, item)| item.and_then(|item| unsafe { gun_of(item) }))
 }
 
 /// The installed gun, including a borrowed one as soon as the switch succeeds.
@@ -268,46 +179,6 @@ pub fn installed(player: &Player<'_>, slot: WeaponSlot) -> Option<DictId> {
     let item = unsafe { weapon_slots(player.this) }.into_iter().find(|(s, _)| *s == slot)?.1?;
     // SAFETY: the slot's item is live for this synchronous query.
     unsafe { gun_of(item) }
-}
-
-pub fn saving(ctx: &Context<'_>) -> Option<Saving> {
-    // SAFETY: base_player::serialize's epilogue: EBX its live player.
-    let player = unsafe { raw::site::carry_save::player(ctx) }?;
-    let key = Player { this: player, thread: ctx.thread() }.carry_key()?;
-    // SAFETY: as above.
-    Some(Saving { player: key, guns: unsafe { guns(player) } })
-}
-
-/// Appends `bytes` to the state being saved (the game's byte writer, as
-/// the carry snapshot's).
-pub fn write(ctx: &Context<'_>, bytes: &[u8]) {
-    // SAFETY: base_player::serialize's epilogue: EDI its live writer.
-    if let Some(writer) = unsafe { raw::site::carry_save::writer(ctx) } {
-        carry_runtime::write_bytes(writer, bytes);
-    }
-}
-
-/// A player's state loaded to its end (`carry.load`, after patch 78's
-/// snapshot): whose, the guns of its weapon slots (the inventory is
-/// loaded), and the record that ends it, `None` for a state without one.
-pub struct Loading {
-    pub player: Key,
-    pub guns: [Option<DictId>; 2],
-    pub record: Option<second_sight::Record>,
-}
-
-pub fn loading(ctx: &Context<'_>) -> Option<Loading> {
-    // SAFETY: base_player::deserialize after its last native field: EBX
-    // its live player, ESI its reader over the state's bytes alone (the
-    // history item's copy, snapshot_rules.md 7.1).
-    let (player, reader) = unsafe { (raw::site::carry_load::player(ctx)?, raw::site::carry_load::reader(ctx)?) };
-    let key = Player { this: player, thread: ctx.thread() }.carry_key()?;
-    // The state's checked bytes (patch 87) end with the record or with the
-    // carry; the record is read whole or not at all.
-    let record = carry_runtime::read_bytes::<{ second_sight::Record::BYTES }>(reader)
-        .and_then(|bytes| second_sight::Record::decode(&bytes));
-    // SAFETY: as above.
-    Some(Loading { player: key, guns: unsafe { guns(player) }, record })
 }
 
 /// What the view shows of `weapon`'s sights at its user's simulation time

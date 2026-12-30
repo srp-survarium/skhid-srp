@@ -12,11 +12,12 @@
 //! - What the pool's artefacts are is native: the anomaly ticks them, its save writes them in
 //!   every world (their activation time too, the gift's mark), the inventory's save names the one
 //!   a container holds.
-use super::world::read;
-use super::{Context, GameCell, Reg, Thread, artefact_skills, statistics};
+use super::world::{Player, read};
+use super::{Context, GameCell, Reg, Thread, artefact_skills, match_statistics};
 use crate::artefact_keeper::{Containers, History, Mend, Mended, Registered, Standing};
 use crate::artefact_skills::Skills;
 use crate::raw;
+use super::world_step::MatchWorld;
 use artefact_carry::ArtefactId;
 
 /// The map's Keeper pool: its world's ids `first .. first + count`.
@@ -125,15 +126,9 @@ pub(super) fn mark_given(item: raw::Artefact) {
     unsafe { item.active_since().write_volatile(GIVEN) };
 }
 
-/// generic_anomaly_core::register_artefacts' entry: a load's first registration forgets the
-/// last pool; an anomaly with no container and a pool is the Keeper pool.
-pub fn register(ctx: &Context<'_>) {
-    use raw::site::keeper_register as site;
-    // SAFETY: the site's arguments (by its ESP), the anomaly and the core world it registers
-    // into, alive through the load's resolve links.
-    let Some(frame) = (unsafe { site::frame(ctx) }) else { return };
-    // SAFETY: as above.
-    let (Some(anomaly), Some(world)) = (unsafe { frame.anomaly() }, unsafe { frame.world() }) else { return };
+/// An anomaly registers its artefacts in its world: a load's first registration forgets the last pool; an anomaly with no
+/// container and a pool is the Keeper pool.
+pub(super) fn register(anomaly: raw::GenericAnomalyCore, world: raw::CoreWorld, thread: &Thread) {
     // SAFETY: the core world's artefact vector bounds; the anomaly's container vector bounds
     // and pool count, set by its load.
     let (start, hidden, count) = unsafe {
@@ -141,7 +136,7 @@ pub fn register(ctx: &Context<'_>) {
         (start, anomaly.containers_begin() == anomaly.containers_end(), read(anomaly.pool_count()))
     };
     let Some(start) = start else { return };
-    POOL.update(ctx.thread(), |pool| {
+    POOL.update(thread, |pool| {
         // A load's first registration: the last map's pool is gone.
         let pool = pool.filter(|_| start != 0);
         match (pool, u8::try_from(start), u8::try_from(count)) {
@@ -151,8 +146,7 @@ pub fn register(ctx: &Context<'_>) {
     });
 }
 
-/// A player at its tick (base_player::tick before tick_animations, `battery.carrier_tick`), its
-/// world core's.
+/// A player at its tick, before its animations go on, its world core's.
 pub struct Recipient<'t> {
     player: raw::Player,
     world: raw::CoreWorld,
@@ -160,11 +154,10 @@ pub struct Recipient<'t> {
 }
 
 impl<'t> Recipient<'t> {
-    pub fn at_tick(ctx: &'t Context<'_>) -> Option<Recipient<'t>> {
-        // SAFETY: base_player::tick's EBX, its live player; its world core.
-        let player = unsafe { raw::site::battery_carrier_tick::player(ctx)? };
-        let world = unsafe { player.world_core()? };
-        Some(Recipient { player, world, thread: ctx.thread() })
+    pub fn of(player: &Player<'t>) -> Option<Recipient<'t>> {
+        // SAFETY: a live player's world core.
+        let world = unsafe { player.this.world_core()? };
+        Some(Recipient { player: player.this, world, thread: player.thread() })
     }
 
     pub fn place(&self) -> u8 {
@@ -188,7 +181,7 @@ impl<'t> Recipient<'t> {
         }
         // SAFETY: the world core's live statistics handler, when set.
         let shared = unsafe { self.world.statistics().map(|s| s.shared()) };
-        Standing::Started { deaths: shared.map_or(0, |shared| statistics::deaths(shared, self.place())) }
+        Standing::Started { deaths: shared.map_or(0, |shared| match_statistics::deaths(shared, self.place())) }
     }
 
     /// Its artefact containers, as a gift can go into them: none while it is dead.
@@ -226,7 +219,7 @@ impl<'t> Recipient<'t> {
     }
 }
 
-/// The end of a world's load (`keeper.world_loaded`, game_world_core::deserialize 0x2D2D5D):
+/// The end of a world's load (world_state.rs):
 /// every kit of every place made to hold the registered artefacts the world says it holds.
 ///
 /// A world carries every registered artefact with its inventory and slot (inventory_item's load
@@ -240,11 +233,9 @@ impl<'t> Recipient<'t> {
 /// comes in (`Mend::Restored`). The world alone decides, so every game that loads it holds the
 /// same, the same as the game that did not load it (its slots and its artefacts' words agree:
 /// set_item, remove_item and the eviction write both). `mended` is told each change.
-pub fn reconcile(ctx: &Context<'_>, mut mended: impl FnMut(Mended)) {
+pub fn reconcile(world: &MatchWorld<'_>, mut mended: impl FnMut(Mended)) {
     use super::inventory::{KitSlots, SLOTS};
-    // SAFETY: the site's EBP, the core world just loaded.
-    let Some(world) = (unsafe { raw::site::keeper_world_loaded::world(ctx) }) else { return };
-    let thread = ctx.thread();
+    let MatchWorld { core: world, thread } = *world;
     // The registered artefacts by address, for the slots' items (no item is read as an artefact
     // before it is found here).
     // Take one snapshot of the registered items. The world owns them for this

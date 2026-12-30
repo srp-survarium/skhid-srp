@@ -5,25 +5,7 @@
 name = "sync_log"
 patch = 210
 
-# apply_new_input's entry, before Freeze Tag's held exit (0) and patch 78's carry (1)
-[[hook]]
-gate = "Log"
-site = "carry.input"
-handler = "on_input"
-order = -1
-
-# base_player::tick_animations' entry (0x2D8EE0): it ticks the stamina too
-[[hook]]
-gate = "Log"
-site = "sync.animations"
-handler = "on_tick"
-
-# game_world_core::deserialize's entry (0x2D2770): which load a replay is after
-[[hook]]
-gate = "Log"
-site = "sync.world_load"
-handler = "on_world_load"
-order = 0
+# which load a replay is after, patch 523 says (world_state.rs)
 
 # update_minimap_players' test of an enemy, before every patch's verdict (replay_map 1, Artifact
 # Hunt 2, Freeze Tag 3): the map log's count of tests

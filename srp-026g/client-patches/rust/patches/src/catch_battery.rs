@@ -13,7 +13,7 @@
 //! - **The tick** (the world's second list, after the time rule's): the carriers' held time and
 //!   its score events (event 20, one a 10 s), a fallen carrier's artefact on the ground under him,
 //!   the returns and the artefacts that come into play, at the config's places.
-//! - **The input** (patch 78's `carry.input`, after Artifact Hunt's): Use with the view on a lying
+//! - **The input** (patch 78's `player_input::on_input`, after Artifact Hunt's): Use with the view on a lying
 //!   artefact takes it, as Artifact Hunt's take; the Drop key lets it go over the ground.
 //! - **The carrier** keeps his weapons, his speed and his sprint; he wears Artifact Hunt's glow
 //!   (drawn by each game for itself), and his dot is on everyone's minimap.
@@ -35,11 +35,11 @@ use crate::vostok::catch_battery::{self as native, CatchWorld, Cook, CookResults
 use crate::vostok::config::ConfigTable;
 use crate::vostok::log::{self, Piece};
 use crate::vostok::resources::{self, Arrived, ArrivedAssets, QueryResults, QueryTag};
-use crate::vostok::statistics::ScoreEvent;
+use crate::vostok::ScoreEvent;
 use crate::vostok::world::{GameWorld, Player, WorldKey};
 use crate::vostok::{
     CatchBatteryOnBringToBaseExit, CatchBatteryOnContainersExit, CatchBatteryOnEnemyExit, CatchBatteryOnSpawnersExit,
-    CatchBatteryOnStatisticsExit, Context, Flow, GameCell, GameWorldUi, Lock, MatchClock, NoExit, OrigCtbCookCreate,
+    Context, Flow, GameCell, GameWorldUi, Lock, MatchClock, NoExit, OrigCtbCookCreate,
     OrigCtbCookSize, OrigGatherRuleDeserialize, OrigGatherRuleMatchReady, OrigGatherRuleSelectSpawners,
     OrigGatherRuleSerialize, OrigGatherRuleSetCore, Thread,
 };
@@ -330,7 +330,7 @@ pub fn on_tick(rule: &CtbTickRule<'_>, dt: u32, time: u32, _step: u32) {
         let tick = tick_of(&world, catch, dt, time);
         for action in catch.state.step(&catch.params, Event::Tick(tick)).iter() {
             if let Action::Score { place, marks } = action {
-                world.players().count(place, ScoreEvent::PUT_VICTORY_ITEM_IN_CONTAINER, u16::from(marks));
+                world.players().count(place, ScoreEvent::PutVictoryItemInContainer, u16::from(marks));
             }
         }
     });
@@ -338,7 +338,7 @@ pub fn on_tick(rule: &CtbTickRule<'_>, dt: u32, time: u32, _step: u32) {
 
 // ---- the input ---------------------------------------------------------------
 
-/// What an input is to the rule (asked by patch 78's `carry.input`, after Artifact Hunt).
+/// What an input is to the rule (asked by patch 78's `player_input::on_input`, after Artifact Hunt).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Input {
     /// A take: the use key's press is the rule's.
@@ -417,18 +417,7 @@ pub fn offers(player: &Player<'_>) -> bool {
     player.alive() && player.inserted() && catch.state.carried_by(place).is_none() && in_view(&catch, player).is_some()
 }
 
-// ---- the statistics, the minimap ----------------------------------------------
-
-/// shared_statistics::on_victory_item_event: with no battery rule (this mode's statistics keep
-/// no battery records) a battery's event is not counted; the game's event manager would read the
-/// rule it has not. (No battery of this mode comes into the world: kept as a guard.)
-pub fn on_statistics(ctx: &mut Context<'_>) -> Flow<CatchBatteryOnStatisticsExit> {
-    if native::statistics_without_batteries(ctx) {
-        Flow::Exit(CatchBatteryOnStatisticsExit::Quiet)
-    } else {
-        Flow::Continue
-    }
-}
+// ---- the minimap ---------------------------------------------------------------
 
 /// on_victory_item_put_take at the viewer's own take: the battery modes' "bring the battery to
 /// your base" is not shown in this mode (kept as a guard: no battery is taken here).

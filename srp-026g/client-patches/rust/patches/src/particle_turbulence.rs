@@ -28,6 +28,8 @@
 
 #![forbid(unsafe_code)]
 
+use engine_math::floor;
+
 use crate::vostok::clock::cycles;
 use crate::vostok::log::{Piece::*, line};
 use crate::vostok::memory_profile::environment;
@@ -63,22 +65,6 @@ fn x87_load(x: f32) -> f32 {
     if x.is_nan() { f32::from_bits(x.to_bits() | 1 << 22) } else { x }
 }
 
-/// vostok::math::floor 0x1E800 on a float's bits, instruction for
-/// instruction (x86 shifts take their count mod 32).
-fn floor_bits(x: u32) -> i32 {
-    let esi = !(!x.wrapping_sub(1) & 1 << 31) & x;
-    let exponent = ((esi as i32) >> 23) as u32 & 0xFF;
-    let ecx = 0x9E_u32.wrapping_sub(exponent);
-    let mut eax = ((esi | !0 << 23) << 8) >> (ecx & 31);
-    let ecx = ecx.wrapping_sub(0x60);
-    let edx = ((1_u32 << (ecx & 31)).wrapping_sub(1) as i32 >> 8) as u32 & esi;
-    let sign = ((esi as i32) >> 31) as u32;
-    let edx = u32::from(edx == 0) & sign;
-    eax = eax.wrapping_sub(edx);
-    eax &= ((ecx.wrapping_add(0x40) as i32) >> 31) as u32;
-    (eax ^ sign) as i32
-}
-
 /// The three fractal sums (0x3679A0 Perlin, 0x367A40 Smooth). Each lane
 /// uses the same coordinate, but a different seed. Repeat the last lane
 /// so the spare lane can raise no new floating-point exceptions.
@@ -88,7 +74,7 @@ fn fractal_sums(noise: &Noise<'_>, kind: NoiseKind, x: f32, mut frequency: f32, 
     let mut at = x * frequency;
     for octave in 0..octaves {
         let x = x87_load(at);
-        let i0 = floor_bits(x.to_bits());
+        let i0 = floor(x);
         let i1 = i0.wrapping_add(1);
         let t0 = f32x4::splat(x - i0 as f32);
         let t1 = f32x4::splat(x - i1 as f32);
@@ -120,7 +106,7 @@ fn linear_lifetime(p: &ParticleState) -> f32 {
         p.lifetime / p.duration
     } else if p.lifetime_cycle > LEAST {
         let q = p.lifetime / p.lifetime_cycle;
-        q - floor_bits(x87_load(q).to_bits()) as f32
+        q - floor(x87_load(q)) as f32
     } else {
         p.lifetime
     }
@@ -305,7 +291,7 @@ mod tests {
     fn the_floor_of_some_floats() {
         for (x, f) in [(0.0f32, 0), (-0.0, 0), (0.5, 0), (1.0, 1), (1.5, 1), (-0.5, -1), (-1.0, -1), (-1.5, -2),
                        (123456.7, 123456), (-123456.7, -123457), (8388607.5, 8388607), (1e-30, 0), (-1e-30, -1)] {
-            assert_eq!(floor_bits(x.to_bits()), f, "{x}");
+            assert_eq!(floor(x), f, "{x}");
         }
     }
 
@@ -324,12 +310,12 @@ mod tests {
         }
     }
 
-    /// floor_bits against the game's floor's instructions on a stride of every float.
+    /// `floor` against the game's floor's instructions on a stride of every float.
     #[test]
     fn floor_is_the_games() {
         let mut bits = 0u64;
         while bits <= u64::from(u32::MAX) {
-            assert_eq!(floor_bits(bits as u32), native::floor(bits as u32), "{bits:#x}");
+            assert_eq!(floor(f32::from_bits(bits as u32)), native::floor(bits as u32), "{bits:#x}");
             bits += 97;
         }
     }
@@ -339,7 +325,7 @@ mod tests {
     #[ignore]
     fn floor_is_the_games_everywhere() {
         for bits in 0..=u32::MAX {
-            assert_eq!(floor_bits(bits), native::floor(bits), "{bits:#x}");
+            assert_eq!(floor(f32::from_bits(bits)), native::floor(bits), "{bits:#x}");
         }
     }
 

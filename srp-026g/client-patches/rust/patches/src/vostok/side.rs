@@ -8,7 +8,7 @@
 //! - kept by match time, so a load of time T reads T's value: [`ByTick`].
 //!
 //! None of them needs the patch to remember a load. This module owns the one count of loads
-//! ([`world_load_began`], at the load's entry, before every other handler of the site), and each
+//! ([`world_load_began`], at the load's start, before all else of it), and each
 //! home takes what was written before the latest load as gone when it is read: a value no load
 //! confirmed is never seen, and a table cannot be forgotten at a load, because it has no load hook
 //! of its own.
@@ -31,14 +31,14 @@ pub struct Generation {
 impl Generation {
     const FIRST: Generation = Generation { load: 0, timeline: 0 };
 
-    /// The generation once a load of `kind` begins (none: a caller the sync log does not know,
-    /// taken as another timeline). This game's own history continues the timeline: a frame's
+    /// The generation once a load of `kind` begins (a caller the sync log does not know is taken
+    /// as another timeline). This game's own history continues the timeline: a frame's
     /// load of the newest state, a rollback's of a kept one, and load_history_state's (0x325270,
     /// on_hash_mismatch's debug compare and dump_game_state), which loads a kept state of this
     /// timeline (0x325291) and then puts the newest back (0x325300): every tick it passes is one
     /// this timeline already ran, so a [`ByTick`] value of it stays that tick's.
-    fn next(self, kind: Option<LoadKind>) -> Generation {
-        let continues = matches!(kind, Some(LoadKind::Frame | LoadKind::Rollback | LoadKind::History));
+    fn next(self, kind: LoadKind) -> Generation {
+        let continues = matches!(kind, LoadKind::Frame | LoadKind::Rollback | LoadKind::History);
         Generation {
             load: self.load.wrapping_add(1),
             timeline: if continues { self.timeline } else { self.timeline.wrapping_add(1) },
@@ -54,10 +54,9 @@ struct Loads {
 
 static LOADS: GameCell<Loads> = GameCell::new(Loads { now: Generation::FIRST, last: None });
 
-/// `sync.world_load` (0x2D2770's entry), first of the site's chain: a load begins.
-pub fn world_load_began(ctx: &Context<'_>) {
-    let load = Load::at(ctx);
-    LOADS.update(ctx.thread(), |loads| Loads { now: loads.now.next(load.map(|l| l.kind)), last: load });
+/// A load begins: what follows of it, every handler of what it reaches too, sees its generation.
+pub fn world_load_began(thread: &Thread, load: Load) {
+    LOADS.update(thread, |loads| Loads { now: loads.now.next(load.kind), last: Some(load) });
 }
 
 /// The generation now: values written since the latest load began are of it.
@@ -70,7 +69,7 @@ pub fn last_load(thread: &Thread) -> Option<Load> {
     LOADS.get(thread).last
 }
 
-/// The end of a world's load (`keeper.world_loaded`, game_world_core::deserialize 0x2D2D5D: every
+/// The end of a world's load (world_state.rs's `on_load`: every
 /// place's current kit and every object loaded), which every load passes, a frame's, a rollback's,
 /// a server world's, a replay's key frame and a history load: the one point a [`FromWorld`] is
 /// derived at.
@@ -79,9 +78,9 @@ pub struct WorldLoaded<'c> {
 }
 
 impl<'c> WorldLoaded<'c> {
-    /// At `keeper.world_loaded` alone: a patch's own lohook on that site (its chain, with an order).
-    pub fn at(ctx: &'c Context<'_>) -> WorldLoaded<'c> {
-        WorldLoaded { thread: ctx.thread() }
+    /// At that end alone.
+    pub fn at(thread: &'c Thread) -> WorldLoaded<'c> {
+        WorldLoaded { thread }
     }
 }
 

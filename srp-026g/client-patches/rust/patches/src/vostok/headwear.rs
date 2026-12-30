@@ -5,25 +5,12 @@
 use super::world::{Player, floats, read, write_floats};
 use super::{Context, Reg};
 use crate::raw;
-use ragdoll::corpse::DeathKey;
 
 /// The engine's classification of the killing hit, not a recent impact.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum FatalHit {
     Headshot,
     Other,
-}
-
-/// generate_killed_event after enqueue (`player.killed_event`): ESI is the
-/// base player and BL is still the cause icon (1 for a headshot, 0/3
-/// otherwise). The queue call preserves EBX and ESI; no render-player-only
-/// fields are read here.
-pub fn killed(ctx: &Context<'_>) -> Option<(u8, DeathKey, FatalHit)> {
-    // SAFETY: the context is this site's: the victim, alive for the event, on
-    // its thread.
-    let player = Player::of(ctx, unsafe { raw::site::player_killed_event::victim(ctx) })?;
-    let hit = if ctx.reg(Reg::Ebx) as u8 == 1 { FatalHit::Headshot } else { FatalHit::Other };
-    Some((player.place(), DeathKey(player.spawned()), hit))
 }
 
 pub const HEAD: usize = 44;

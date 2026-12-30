@@ -441,12 +441,12 @@ info, decoded with the server's own parser):
   function `Rule::step` from (state, event) to (state, action), total over its one event): each
   place's rung and the outcome, 21 bytes and `m_size` in the rules blob between the respawn rule
   (and Free for all's spawn history) and the kd stats.
-- **The kill:** at `player.killed_event` (0x2DA3DF, the site Ragdoll's and Scavenger's hooks use:
+- **The kill:** where a match is told of a death (`player_events.rs`, patch 521, after Ragdoll and Scavenger:
   simulation, once a death, in every game; a rollback re-runs it, a world load sends none). The
-  hook turns the death into an `Event::Kill`: the killer (the frame's +48h), the victim (ESI's
-  place), the weapon: the bullet (the fifth argument, kept in EBP at the hook) of a gun whose dict id is ladder gun `n`,
+  hook turns the death into an `Event::Kill`: the killer, the victim, the
+  weapon: the bullet of a gun whose dict id is ladder gun `n`,
   shot or stock, is `Weapon::Ladder(n)`; the melee bullet of a killer holding his battery
-  (`battery::struck_by_battery`) is `BatteryStrike`; anything else `Other`. On the battery rung a
+  (`battery_hit::struck_by_battery`) is `BatteryStrike`; anything else `Other`. On the battery rung a
   player never holds anything but the battery, so the strike's test is exact there.
 - **Arm:** `Action::Arm` puts the rung's gun or the battery in the killer's hands at once (below).
   `Action::Won` ends play: the kd rule takes no kill after it (patch 142's freeze, by our
@@ -479,7 +479,7 @@ section) and the place's pickup record (the player state's head, read before the
   holds only the ladder gun's item in slot 7 and its ammunition's in slot 8 (every profile holds
   the ladder's items alike, gun `n` item `n`): the copies of one gun are interchangeable, so a gun
   let go is the next place's.
-- **The switch** (`weapon_pickup::ladder_arm`, from the rule's tick at `freeze.player_tick`): each
+- **The switch** (`weapon_pickup::ladder_arm`, from the rule's tick at `player_tick::on_tick`): each
   tick a living player in the world whose slot 7 is not his rung's gun (as his record says: its
   pick, its pending pickup), with his hands settled on slot 7's gun, has the switch started as a
   pickup's command starts it (no drop is taken): a made copy registered under his pending id and
@@ -491,14 +491,14 @@ section) and the place's pickup record (the player state's head, read before the
   rule: "as many clips as the kit's ammo bags take"). Nothing starts while a switch is under way or
   while the hands hold anything else (a medkit in use): the next ticks, the same in every game.
   The kill is the victim's tick; the switch starts at the killer's tick, this one or the next.
-- **The respawn** (`ladder_spawn`, new site `arms_race.spawn_gun` 0x2DADC0: base_player::initialize
+- **The respawn** (`ladder_spawn`, called by `player_life.rs`, patch 519: a player's birth
   after setup_from_profile, before it takes slot 7's gun in hand): the removal before the spawn
   let the last pick go (patch 85's `on_remove`: the own gun back, the copy idle, the record
   empty); on a ladder gun's rung the copy is installed in slot 7 while nothing is in hands
   (`Mode::Spawn`: no weapon call of ours; a fresh life's fields, unworn, `+5F4h` so its own
   initialize loads the magazine, its stack the kit's bags), and the game's own spawn takes it in
   hand as the kit's gun (inventory::action, set_user, initialize, activate) and seeds it (the
-  spawn's weapon_random_hook). So he respawns holding his rung's gun, with no holster. On the
+  spawn's `gun_seed`). So he respawns holding his rung's gun, with no holster. On the
   first gun's rung and on the battery's the kit's own gun, as before.
 - **A world's load** (rollback, late join, resync, replay key frame): patch 85's loaded-record path
   as for any pick (`reconcile`): a pick the record names is installed with no weapon call
@@ -566,7 +566,7 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   mode's config makes 20: `victory_items_count`; `set_game_world_core` 0x313F50 registers them
   after the places' weapons). It never lies in the world. Ours is told by its rule (+2ACh, the
   class-482 rule of the race) and its vtable (a battery's).
-- **Given** (`arms_race::on_player_tick`, at `freeze.player_tick`: base_player::tick's entry, each
+- **Given** (`arms_race::on_player_tick`, at `player_tick::on_tick`: base_player::tick's entry, each
   tick of each player): a living player in the world on the battery rung whose battery is neither
   held nor pending gets it pending, and m_need_to_select_animations (+33Eh) set as set_input sets
   it for a changed input, so this tick's tick_animations runs tick_active_object and the gun in
@@ -576,14 +576,14 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   The battery's own ask (`can_be_activated` 0x300D40) says yes only through a use: no user (+8)
   and the player's use node (`usable_user` at +130h) on its usable (+14h) or its container
   (+1A8h); a no puts the held object back as pending (0x2D7673, 0x2D76C2). Two lohooks at those
-  asks (`arms_race.may_take` 0x2D7668, `arms_race.may_switch` 0x2D76B7) say yes for a living
+  asks (`player_tick::on_hands`) say yes for a living
   battery-rung player's own battery and go on past them; any other object is asked as before. So
   the gun holsters as for a weapon key (a gun firing or drawing is not ready: the switch waits),
   and the game's own switch (0x2D76D0) puts it away (`deactivate(1)`, `forget_active_object`)
   and takes the battery (held = pending, `set_user`, `initialize`: its take state, the
   inventory's `m_carried_item` +178h, then `activate(1)`). No use is made: the use's node, its
   point and `update_use`'s distance test (0x300830, 2 m) never come into it.
-- **Kept** (the same reconcile at `freeze.player_tick` and at `pickup.tick_active`,
+- **Kept** (the same reconcile at `player_tick::on_tick` and at `player_tick::on_hands`,
   tick_active_object's entry, before the held battery's update looks at the pending object):
   while he holds it, anything else made pending (a weapon key, a quick slot, the Drop key or a
   fire press while carrying, `process_quick_slots` 0x2D8E73; a broken hand's fallback, 0x2D7744)
@@ -593,7 +593,7 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
 - **His death and his leaving:** the game's own let-go (`on_holder_death` 0x2FCA50: nothing
   pending; the dead holder's switch then deactivates it with a drop, 0x300F40; a leaver's
   `base_player::remove(1)` the same). The drop lays it at his feet (vtable +B4h, 0x246630 ->
-  0x300E50) and our lohook right after (`arms_race.battery_dropped` 0x301098, its user still
+  0x300E50) and our let-go right after (patch 515, `arms_race::battery_dropped`, its user still
   set) takes it out of the world at once with its own remove (vtable +A0h, 0x2466E0 -> 0x300690:
   its body and usable object out, its models out of the scene, the user's deferred drop hook
   cleared). A world's load that puts away a battery this game had in hands (0x2DB669 calls its
@@ -617,9 +617,8 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
 ### Patch 279 as built (2026-12-03)
 
 - **Built and checked:** the hand-off of class 482 (above); the rule's state in the world (slots 15
-  and 16, `Rule::fields` and `Rule::read_head` with `m_size`); the kill at `player.killed_event`
-  (order 3, after the ragdoll's and Scavenger's; the frame's bullet at +54h, PROVEN by the push at
-  0x2D9EFF and the load at 0x2DA179) stepping the rule in play only; patch 142's `Goal::Ladder`
+  and 16, `Rule::fields` and `Rule::read_head` with `m_size`); the kill (`player_events.rs`,
+  after the ragdoll's and Scavenger's) stepping the rule in play only; patch 142's `Goal::Ladder`
   (own sides, spawns and their history, voice; no kill target, the kd rule's kills frozen once a
   battery strike won); the hud call `root.arms_race_kills(k0..k19)` (Tab's
   score column), the welcome (`st_start_match_welcome_message_20`, through `mode_welcome`, the start line

@@ -1,0 +1,20 @@
+# Patch 522: a match's world goes on in Rust (world_step.rs over crates/game-core's step.rs, vostok/world_step.rs): to the end
+# of each step and to each time at which what a player does changes, who comes and who leaves then, all that goes by its time,
+# and what it is at each step's end kept. Part 2q of docs/PLAN-RUST-ENGINE.md.
+name = "world_step"
+patch = 522
+
+[[hook]]
+site = "world_step.run"
+handler = "on_run"
+replaces = true
+
+[[hook]]
+site = "world_step.physics"
+handler = "on_physics"
+replaces = true
+
+[[hook]]
+site = "world_step.effects"
+handler = "on_effects"
+replaces = true

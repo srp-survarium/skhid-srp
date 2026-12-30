@@ -13,9 +13,9 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::drug::HitType;
+use game_core::hit::HitKind;
+
 use crate::vostok::melee::DealingHit;
-use crate::vostok::{Context, Flow, NoExit};
 
 /// Damage past every pool: each holds 1 at most, and pain takes 5 % of a
 /// blunt hit at the least (an arm, a hip), so 1000 empties it through any
@@ -23,14 +23,9 @@ use crate::vostok::{Context, Flow, NoExit};
 /// 75 %.
 pub const LETHAL: f32 = 1000.0;
 
-/// hit_body_part once invulnerability is applied (`medical.hit`), before
-/// patch 94's rules for the same hit.
-pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(mut hit) = DealingHit::at(ctx)
-        && hit.kind() == Some(HitType::Blunt)
-        && hit.attacker().is_some()
-    {
+/// A hit once invulnerability is applied, before patch 94's rules for the same hit.
+pub fn on_hit(hit: &mut DealingHit<'_>) {
+    if hit.kind() == Some(HitKind::Blunt) && hit.attacker().is_some() {
         hit.set_damage(LETHAL);
     }
-    Flow::Continue
 }

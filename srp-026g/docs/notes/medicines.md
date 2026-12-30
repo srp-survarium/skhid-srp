@@ -206,12 +206,12 @@ painkiller effect, the difference is that you don't get painkiller bonuses from 
   `data/damage_protection` and its active time as `data/srp_painkiller_sec`, copied from the
   painkiller's config by the content build (`add_value`'s `copy_of`): retuning the painkiller retunes
   it. A medkit with `srp_painkiller_sec` is one that relieves after its heal; its protection records,
-  linked from the press as every drug's (set_active 0x33D638), act only once its heal is over (exe
+  linked from the press as every drug's, act only once its heal is over (exe
   patch 94, `medical::protect`). The card: UI property 187 `st_inv_painkiller_after`, the seconds.
 - The state is the medkit's own native course, nothing new (`medical_skills::Relief`, `Course`): its
-  active time is its heal's plus the relief's (patch 94's duration hooks at set_active 0x33D41B,
-  medkit::tick 0x33D852 and deserialize 0x33DD65, as Potent Painkiller lengthens the painkiller's),
-  its heal taken off the tick's part past the heal (`medical.medicine_heal`, 0x33D948), the last
+  active time is its heal's plus the relief's (`medical::course`, which `vostok::medkit` asks at a
+  press, a tick and a load, as Potent Painkiller lengthens the painkiller's), its heal taken off
+  the tick's part past the heal (`medical::medicine_heal`), the last
   10 s the relief. A bullet that took health (patch 84) sets its course to the relief's length (its
   drug_activity node linked first when its active time had not begun, as the first active tick and
   deserialize do); a bullet in the relief does nothing. The world holds the course as before
@@ -242,7 +242,7 @@ make damage (though it cannot be reduced)".
   cut, `medical_skills::Running`; the overlap from the later start to the earlier end), the player
   loses 20 of the infection pool's 100 a second of the overlap. Both protections still apply (above).
 - How (exe patch 94, `medical_skills::Overdose`, `vostok::medical::overdose_tick`): at each player's
-  simulation tick (`battery.carrier_tick`, order 8), the rate x the overlap's time in the tick (the
+  simulation tick (`player_tick::on_tick`), the rate x the overlap's time in the tick (the
   tick's ms, EBP = now - player +324h, or the overlap's elapsed ms at its first tick) is one hit
   through `base_player::hit` 0x2D9AE0, as a continuous damage zone's (`damage_zone_core::hit_objects`
   0x319AF0: a zone's rate x the tick, each tick, through the same call): kind toxic (4), on the face
@@ -250,8 +250,8 @@ make damage (though it cannot be reduced)".
   of it has no killer, as a zone's), no initiator, no source item.
 - It cannot be reduced (the owner, 2026-12-09: "oxygen tanks stop damage from green medkit +
   painkiller"). While its hit is in flight (`overdose_tick`'s `Dose::Applying`), each part it reaches
-  passes over all that takes from a hit: patch 94's `medical.unreduced` at hit_by_type 0x32A012 goes
-  on at 0x32A12F, past apply_hit_modifiers 0x332810 (modifiers 8 `anomaly_damage` and 41, the
+  passes over all that takes from a hit (patch 491's `Part::reduced`, the original's
+  0x32A012..0x32A12F): apply_hit_modifiers 0x332810 (modifiers 8 `anomaly_damage` and 41, the
   attacker's level rule), the part's protectors (+0C4h, each a delegate of a record linked into the
   part: a worn oxygen tank's, a drug's, an Onyx's, modifier 51 `toxic_damage` on `infection`; the
   shared protection 0x32A020), the armour with Isolation (0x32A058..0x32A0AC), the after-armour
@@ -317,7 +317,7 @@ otherwise", "I don't want it to just close half the screen w/black".
   at the top of `srp-026g/shaders/sm_4_0/aberration.ps`, 1 as made; a change is the pack's next
   version (`overdose_pack.py`). The beat's pace: `OverdoseLook`'s `FIRST_PERIOD_MS`,
   `LAST_PERIOD_MS`, `FULL_MS` (the exe).
-- How. The game's thread (exe patch 94): each player's tick (`battery.carrier_tick`) keeps its place's
+- How. The game's thread (exe patch 94): each player's tick (`player_tick::on_tick`) keeps its place's
   overlap; every frame (`player_icons.update_start`, order 11) the viewed place's goes through
   `OverdoseLook::frame`: a beat feeds the picture (the machine's clock at the beat and how far the
   overlap has gone) and plays the heartbeat, the end clears the feed; leaving the match

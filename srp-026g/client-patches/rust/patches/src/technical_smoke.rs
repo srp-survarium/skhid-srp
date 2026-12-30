@@ -5,7 +5,7 @@
 
 pub(crate) use crate::vostok::technical_smoke::Holds;
 use crate::vostok::{
-    Context, Flow, NoExit, TechnicalSmokeOnAnomalyZonesExit, TechnicalSmokeOnCookQueryExit, technical_smoke,
+    Context, Flow, NoExit, TechnicalSmokeOnCookQueryExit, technical_smoke,
 };
 
 /// The client grenade's allocation, with the tail the two skills keep on it.
@@ -47,31 +47,8 @@ pub fn on_explode(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// Toxic Smoke's hits, each player's tick.
-pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical_smoke::toxic_tick(ctx);
-    Flow::Continue
-}
-
-/// Forest Protection: a toxic cloud counts as a damage zone for a hit with an owner.
-pub fn on_anomaly_zones(ctx: &mut Context<'_>) -> Flow<TechnicalSmokeOnAnomalyZonesExit> {
-    match technical_smoke::anomaly_zones(ctx) {
-        true => Flow::Exit(TechnicalSmokeOnAnomalyZonesExit::Inside),
-        false => Flow::Continue,
-    }
-}
-
-/// The cloud saved with its grenade: the state's bit, the bytes, and their load.
-pub fn on_save_state(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical_smoke::save_state(ctx);
-    Flow::Continue
-}
-pub fn on_save_cloud(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical_smoke::save_cloud(ctx);
-    Flow::Continue
-}
-pub fn on_load_cloud(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical_smoke::load_cloud(ctx);
-    Flow::Continue
+pub fn on_tick(tick: &crate::vostok::player_tick::Ticked<'_>) {
+    technical_smoke::toxic_tick(tick);
 }
 
 /// The blast's particle: green for Toxic Smoke, held for Dense Smoke.

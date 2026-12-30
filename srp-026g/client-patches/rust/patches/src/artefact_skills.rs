@@ -5,50 +5,18 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::{
-    ArtefactSkillsOnLandingExit, ArtefactSkillsOnOwnLifeboneExit, ArtefactSkillsOnOwnModifierExit,
-    ArtefactSkillsOnOwnModifiersExit, ArtefactSkillsOnOwnOnyxExit, ArtefactSkillsOnTrapContactExit,
     Context, Flow, NoExit, artefact_skills, carry_runtime,
     side::{PlayerRecords, Slot},
 };
 
 use artefact_carry::keeper;
+use game_core::hit::HitKind;
 use srp_validate::world::{ArtefactWear, SharedSpringMovement, WearRate};
 
+use crate::vostok::player_state::{Reading, Writing};
+use crate::vostok::player_tick::Ticked;
 use crate::vostok::types::GameTime;
-
-/// A hit's type (the hit +1Ch; 0.26g's seven, `blunt` gone): 4..7 are the anomalous ones
-/// (table 0x92075C), against which armour is the card's isolation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HitKind {
-    Ranged,
-    Blunt,
-    Slash,
-    Explosive,
-    Toxic,
-    Radiation,
-    Fire,
-    Shock,
-}
-
-impl HitKind {
-    pub fn parse(value: u32) -> Option<Self> {
-        Some(match value {
-            0 => Self::Ranged,
-            1 => Self::Blunt,
-            2 => Self::Slash,
-            3 => Self::Explosive,
-            4 => Self::Toxic,
-            5 => Self::Radiation,
-            6 => Self::Fire,
-            7 => Self::Shock,
-            _ => return None,
-        })
-    }
-
-    fn anomalous(self) -> bool {
-        matches!(self, Self::Toxic | Self::Radiation | Self::Fire | Self::Shock)
-    }
-}
+use crate::vostok::world::Player;
 
 /// The match's Keeper of the Artifacts draw, 1..=6, as srp rolls it once a match and writes it
 /// into every kit of every player (modifier 40 bits 9..11), with the skill or not: every game
@@ -217,7 +185,7 @@ impl Skills {
     /// Resistance: the part's armour `native` against a hit of `kind`, +0.05 a rank for the
     /// anomalous types, before the piercing's subtraction and the native clamp.
     pub fn armour(self, native: f32, kind: HitKind) -> f32 {
-        if kind.anomalous() {
+        if kind.is_anomalous() {
             native + f32::from(self.resistance().0) * Resistance::ARMOUR
         } else {
             native
@@ -511,101 +479,14 @@ impl Room {
 }
 
 /// The kit lists a Spring's nodes are in (the loader 0x33ACF0 and patch 54): movement 4, aim
-/// time 49, stamina regeneration 3 and spending 19, stopping power 42, reload 13. The getters'
-/// other indices have nothing shared.
+/// time 49, stamina regeneration 3 and spending 19, stopping power 42, reload 13. The other
+/// lists have nothing shared.
 pub const SPRING_LISTS: [u32; 6] = [4, 49, 3, 19, 42, 13];
-/// The lists the getter sites call their handlers for: the Springs', and
-/// Artifact Hunt's carrier's (patch 171: 2 health regeneration, 4 movement).
-pub const HOOKED_LISTS: [u32; 7] = [4, 49, 3, 19, 42, 13, 2];
 
 /// The set scales what the copy has left. Wear and restoration themselves
 /// stay in the copy's original units, including when it changes hands.
 pub fn effective_power(remaining: f32, bonus: f32) -> f32 {
     remaining * (1.0 + bonus)
-}
-
-/// What an Onyx does to a hit it protects against (its protect 0x312BF0), read once from a
-/// carried Onyx: its passive's or its active's numbers.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct OnyxProtection {
-    pub damage_add: f32,
-    pub damage_mul: f32,
-    pub piercing_add: f32,
-    pub piercing_mul: f32,
-    /// The active's most off a hit (absorb_total); none for the passive.
-    pub absorb: Option<f32>,
-}
-
-impl OnyxProtection {
-    pub fn at_power(self, power: f32, damage: f32, piercing: f32) -> (f32, f32) {
-        let (d, p) = self.protect(damage, piercing);
-        if power == 1.0 { (d, p) } else { (damage + (d - damage) * power, piercing + (p - piercing) * power) }
-    }
-
-    /// A hit's (damage, piercing) after it: the passive (D + a) x m; the active
-    /// D - min(absorb, D - (D + a) x m); the piercing (P + a) x m either way.
-    pub fn protect(self, damage: f32, piercing: f32) -> (f32, f32) {
-        let reduced = (damage + self.damage_add) * self.damage_mul;
-        let damage = match self.absorb {
-            None => reduced,
-            Some(absorb) => {
-                let taken = damage - reduced;
-                damage - if absorb > taken { taken } else { absorb }
-            }
-        };
-        (damage, (piercing + self.piercing_add) * self.piercing_mul)
-    }
-}
-
-/// One part's regeneration tick: its rate a second, the delay after a hit (ms) and the limit
-/// (a fraction of the maximum), as body_part::regenerate has them after its own modifiers.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Regeneration {
-    pub rate: f32,
-    pub delay_ms: u32,
-    pub limit: f32,
-}
-
-/// What a Lifebone's passive does to one part's regeneration tick (its callback 0x312590),
-/// read once from a carried Lifebone's record for that part.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct LifeboneRegeneration {
-    pub rate_add: f32,
-    pub rate_mul: f32,
-    /// Seconds.
-    pub delay_add: f32,
-    pub delay_mul: f32,
-    pub limit_add: f32,
-    pub limit_mul: f32,
-}
-
-impl LifeboneRegeneration {
-    /// A used Sponge heals more slowly. Its recovery ceiling and delay stay the same.
-    pub fn at_charge(self, charge: f32) -> Self {
-        Self { rate_add: self.rate_add * charge, ..self }
-    }
-
-    pub fn at_power(self, tick: Regeneration, power: f32) -> Regeneration {
-        if power == 0.0 { return tick; }
-        let full = self.apply(tick);
-        if power == 1.0 { return full; }
-        Regeneration {
-            rate: tick.rate + (full.rate - tick.rate) * power,
-            limit: tick.limit + (full.limit - tick.limit) * power,
-            delay_ms: (tick.delay_ms as f32 + (full.delay_ms as f32 - tick.delay_ms as f32) * power) as u32,
-        }
-    }
-
-    pub fn apply(self, tick: Regeneration) -> Regeneration {
-        // As the callback: the delay as an unsigned float, each step a float, truncated to 64
-        // bits (fistp, rounding toward 0) of which the low 32 are kept (a negative wraps).
-        let delay = (tick.delay_ms as f32 + self.delay_add * 1000.0) * self.delay_mul;
-        Regeneration {
-            rate: (tick.rate + self.rate_add) * self.rate_mul,
-            delay_ms: delay as i64 as u32,
-            limit: (tick.limit + self.limit_add) * self.limit_mul,
-        }
-    }
 }
 
 /// Worn power coming back (the Pilgrim container, `SrpModifier::ArtefactRestore`; the owner,
@@ -734,156 +615,35 @@ pub const MOVEMENT_LIST: u32 = 4;
 /// load did not give (a place it omits, a kit it switched) is gone (`vostok::side`).
 static MOVEMENTS: PlayerRecords<SharedSpringMovement, { srp_validate::MAX_PLAYERS }> = PlayerRecords::new(Slot::Place);
 
-pub fn on_movement_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(tick) = artefact_skills::MovementTick::at(ctx) {
+pub fn on_movement_tick(player: &Player<'_>) {
+    if let Some(tick) = artefact_skills::MovementTick::of(player) {
         let key = tick.owner();
         let value = tick.shared();
-        let previous = MOVEMENTS.get(ctx.thread(), key);
-        MOVEMENTS.set(ctx.thread(), key, value);
+        let previous = MOVEMENTS.get(player.thread(), key);
+        MOVEMENTS.set(player.thread(), key, value);
         if previous.is_some_and(|previous| previous != value) {
             tick.reselect();
         }
     }
-    Flow::Continue
 }
 
-pub fn on_movement_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(key) = artefact_skills::saving_player(ctx)
-        && let Some(value) = MOVEMENTS.get(ctx.thread(), key)
-    {
-        artefact_skills::write_movement(ctx, value);
+/// A player's part of a world ends with it (patch 520).
+pub fn on_movement_save(to: &Writing<'_>) {
+    let player = &to.player;
+    if let Some(value) = player.carry_key().and_then(|key| MOVEMENTS.get(player.thread(), key)) {
+        to.bytes(&value.encode());
     }
-    Flow::Continue
 }
 
-pub fn on_movement_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some((key, value)) = artefact_skills::loaded_movement(ctx) {
-        MOVEMENTS.loaded(ctx.thread(), key, value);
+pub fn on_movement_load(from: &Reading<'_>) {
+    let value = from.bytes().and_then(SharedSpringMovement::decode);
+    if let Some(key) = from.player.carry_key() {
+        MOVEMENTS.loaded(from.player.thread(), key, value);
     }
-    Flow::Continue
 }
 
 pub fn on_player_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
     MOVEMENTS.constructed(ctx.thread(), carry_runtime::constructed(ctx));
-    Flow::Continue
-}
-
-/// Resonance and Cascade at apply_modifier (0x2D5AE6): XMM0 the kit's own float of an index,
-/// to which the shared Springs' nodes of that list are added.
-pub fn on_shared_modifier(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::shared_modifier(ctx);
-    crate::artefact_hunt::shared_modifier(ctx);
-    Flow::Continue
-}
-
-/// The same in apply_modifiers' loop (0x2D5C18), for each of its indices.
-pub fn on_shared_modifiers(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::shared_modifiers(ctx);
-    crate::artefact_hunt::shared_modifiers(ctx);
-    Flow::Continue
-}
-
-/// Resonance and Cascade before a part's protectors (0x32A020): the shared Onyx.
-pub fn on_shared_protection(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::shared_protection(ctx);
-    Flow::Continue
-}
-
-/// Only the logic thread visits the pools of a damage model. Kit, team
-/// and place selection stay fixed during this one walk. Any standalone
-/// call, including one after an empty walk, must consult the live roster.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Pools {
-    Outside,
-    Candidates(srp_validate::Places),
-}
-
-impl crate::vostok::GateState for Pools {
-    const INACTIVE: Self = Self::Candidates(srp_validate::Places::EMPTY);
-    const FIRST_CALL: Option<Self> = Some(Self::Outside);
-}
-
-pub fn on_begin_pools(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let scope = Pools::Candidates(artefact_skills::resonance_candidates(ctx));
-    crate::vostok::artefact_skills_gate_Pools.transition(ctx.thread(), |_| (scope, ()));
-    Flow::Continue
-}
-
-pub fn on_end_pools(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    crate::vostok::artefact_skills_gate_Pools.transition(ctx.thread(), |_| (Pools::Outside, ()));
-    Flow::Continue
-}
-
-/// Resonance at a part's regeneration tick (0x32A53F, before patch 94's): the shared Lifebones.
-pub fn on_shared_regeneration(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::shared_regeneration(ctx);
-    Flow::Continue
-}
-
-/// Cascade's places with each active copy a world saves (artefact_base::serialize, after its
-/// cooldown): the teammates its activation reached keep its active to its end.
-pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::save(ctx);
-    Flow::Continue
-}
-
-/// The same read back by a world's load (artefact_base::deserialize): a rollback and a late joiner
-/// give the active to the places its activation reached.
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::load(ctx);
-    Flow::Continue
-}
-
-/// The own cap at patch 54's press (its `ready`, for each copy it would fire): a copy past the 4
-/// of its kind that count for its holder does not fire and stays ready.
-pub fn on_fire(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::fire(ctx);
-    Flow::Continue
-}
-
-/// The own cap at apply_modifier's list sum (0x2D5B0C): the player's own Springs past the 4 that
-/// count add none of their passive's nodes (the loop's sum given at its end, `Summed`).
-pub fn on_own_modifier(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnOwnModifierExit> {
-    if artefact_skills::own_modifier(ctx) { Flow::Exit(ArtefactSkillsOnOwnModifierExit::Summed) } else { Flow::Continue }
-}
-
-/// The same in apply_modifiers' loop (0x2D5C46), for each of its indices.
-pub fn on_own_modifiers(ctx: &mut Context<'_>, index: u32) -> Flow<ArtefactSkillsOnOwnModifiersExit> {
-    if artefact_skills::own_modifiers(ctx, index) { Flow::Exit(ArtefactSkillsOnOwnModifiersExit::Summed) } else { Flow::Continue }
-}
-
-/// The own cap at an Onyx's protect (0x312BF0): a passive Onyx past the 4 that count for its
-/// holder leaves the hit as it is.
-pub fn on_own_onyx(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnOwnOnyxExit> {
-    if artefact_skills::onyx_uncounted(ctx) { Flow::Exit(ArtefactSkillsOnOwnOnyxExit::Done) } else { Flow::Continue }
-}
-
-/// The own cap at a Lifebone's regeneration modifier (0x312590): a Lifebone past the 4 that count
-/// for its holder leaves the part's tick as it is.
-pub fn on_own_lifebone(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnOwnLifeboneExit> {
-    if artefact_skills::lifebone_uncounted(ctx) { Flow::Exit(ArtefactSkillsOnOwnLifeboneExit::Done) } else { Flow::Continue }
-}
-
-/// Resistance at body_part_parameters::hit_by_type (0x32A083): XMM0 the part's armour.
-pub fn on_isolation(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::isolation(ctx);
-    Flow::Continue
-}
-
-/// Onyx II at the landing's start: the whole landing is its fall damage, skipped when the player
-/// has the skill and an active Onyx.
-pub fn on_landing(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnLandingExit> {
-    if artefact_skills::lands_unhurt(ctx) {
-        Flow::Exit(ArtefactSkillsOnLandingExit::Done)
-    } else {
-        Flow::Continue
-    }
-}
-
-/// The Coil's activation (artefact_base::action 0x313333, after its enable_active): the artefacts
-/// of every other living player in its reach disabled to its active's end.
-pub fn on_coil(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::coil_activated(ctx);
     Flow::Continue
 }
 
@@ -912,64 +672,9 @@ pub fn on_coil_message(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Larkspur II at an artefact's actual activation (artefact_base::action 0x313333).
-pub fn on_larkspur(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::larkspur(ctx);
-    Flow::Continue
-}
-
-/// Spring II, patch 54's entry at a Spring's passive link: its reload nodes' values.
-pub fn on_spring_reload(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::spring_reload(ctx);
-    Flow::Continue
-}
-
 pub fn on_wear_init(ctx: &mut Context<'_>) -> Flow<NoExit> {
     artefact_skills::wear_init(ctx);
     Flow::Continue
-}
-
-pub fn on_wear_spawn(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::wear_spawn(ctx);
-    Flow::Continue
-}
-
-pub fn on_wear_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::wear_save(ctx);
-    Flow::Continue
-}
-
-pub fn on_wear_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::wear_load(ctx);
-    Flow::Continue
-}
-
-pub fn on_wear_use(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::wear_use(ctx);
-    Flow::Continue
-}
-
-pub fn on_onyx_passive(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactSkillsOnOnyxPassiveExit> {
-    if artefact_skills::onyx_passive(ctx) { Flow::Exit(crate::vostok::ArtefactSkillsOnOnyxPassiveExit::Done) } else { Flow::Continue }
-}
-
-pub fn on_onyx_active(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactSkillsOnOnyxActiveExit> {
-    if artefact_skills::onyx_active(ctx) { Flow::Exit(crate::vostok::ArtefactSkillsOnOnyxActiveExit::Done) } else { Flow::Continue }
-}
-
-pub fn on_heal_amount(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::heal_amount(ctx);
-    Flow::Continue
-}
-
-/// Skip just this body. An unprotected player can enter on the same tick, and a
-/// stationary holder becomes a new entrant when the active ends.
-pub fn on_trap_contact(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnTrapContactExit> {
-    if artefact_skills::bypasses_trap(ctx) {
-        Flow::Exit(ArtefactSkillsOnTrapContactExit::Ignore)
-    } else {
-        Flow::Continue
-    }
 }
 
 /// Patch 59 asks for the gains of the player making a step or firing a shot.
@@ -983,37 +688,28 @@ pub fn on_wear_glow(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactSkills
     else { Flow::Continue }
 }
 
-pub fn on_fall(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::fall(ctx);
-    Flow::Continue
-}
-
-pub fn on_fatal_fall(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::fatal_fall(ctx);
-    Flow::Continue
-}
-
 /// The Pilgrim container's restoration at each player's tick ([`Restoration`]).
-pub fn on_restore_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::restore(ctx);
-    Flow::Continue
+pub fn on_restore_tick(tick: &Ticked<'_>) {
+    artefact_skills::restore(tick);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use game_core::artefact::{lifebone::LifeboneRegeneration, onyx::OnyxProtection};
+    use game_core::body::Regeneration;
 
     #[test]
     fn sponge_charge_only_scales_the_added_healing() {
         let passive = LifeboneRegeneration {
             rate_add: 1.0 / 60.0, rate_mul: 1.0, delay_add: 0.0, delay_mul: 0.0, limit_add: 1.5, limit_mul: 1.0,
         };
-        let pool = Regeneration { rate: 0.0, delay_ms: 8000, limit: 0.0 };
+        let pool = Regeneration { speed: 0.0, delay: 8000, limit: 0.0 };
         for (uses, charge) in [(0, 1.0), (1, 0.7), (2, 0.49), (3, 0.343)] {
             let effect = passive.at_charge(ArtefactWear::new(uses).power(WearRate::Sponge));
             let scaled = effect.apply(pool);
-            assert!((scaled.rate - charge / 60.0).abs() < 1e-8);
-            assert_eq!((scaled.delay_ms, scaled.limit), (0, 1.5));
+            assert!((scaled.speed - charge / 60.0).abs() < 1e-8);
+            assert_eq!((scaled.delay, scaled.limit), (0, 1.5));
             assert_eq!(effect.at_power(pool, 0.0), pool);
         }
     }
@@ -1285,13 +981,11 @@ mod tests {
     fn resistance_adds_isolation_to_the_anomalous_types_only() {
         for rank in 0..=5u8 {
             let skills = Skills::parse(f32::from(rank)).unwrap();
-            for value in 0..8 {
-                let kind = HitKind::parse(value).unwrap();
-                let want = if value >= 4 { 0.3 + 0.05 * f32::from(rank) } else { 0.3 };
+            for kind in HitKind::ALL {
+                let want = if kind.is_anomalous() { 0.3 + 0.05 * f32::from(rank) } else { 0.3 };
                 assert!((skills.armour(0.3, kind) - want).abs() < 1e-6, "{rank} {kind:?}");
             }
         }
-        assert_eq!(HitKind::parse(8), None);
     }
 
     #[test]
@@ -1368,23 +1062,5 @@ mod tests {
                 assert_eq!(kind.gives(Active, state), state == State::Active);
             }
         }
-    }
-
-    #[test]
-    fn onyx_and_lifebone_shares_do_what_their_native_code_does() {
-        // The release's Onyx: passive x0.95, active x0.25 taking at most 5.
-        let passive = OnyxProtection { damage_add: 0.0, damage_mul: 0.95, piercing_add: 0.0, piercing_mul: 0.95, absorb: None };
-        let active = OnyxProtection { damage_mul: 0.25, piercing_mul: 0.25, absorb: Some(5.0), ..passive };
-        assert_eq!(passive.protect(100.0, 0.4), (95.0, 0.4 * 0.95));
-        assert_eq!(active.protect(4.0, 0.4), (1.0, 0.1));
-        assert_eq!(active.protect(100.0, 0.4), (95.0, 0.1));
-        let lifebone = LifeboneRegeneration { rate_add: 0.1, rate_mul: 1.0, delay_add: 0.0, delay_mul: 1.0, limit_add: 1.0, limit_mul: 1.0 };
-        let tick = Regeneration { rate: 0.03, delay_ms: 8000, limit: 0.5 };
-        let once = lifebone.apply(tick);
-        assert_eq!((once.rate, once.delay_ms, once.limit), (0.03 + 0.1, 8000, 1.5));
-        let sooner = LifeboneRegeneration { delay_add: -2.0, delay_mul: 0.5, ..lifebone };
-        assert_eq!(sooner.apply(tick).delay_ms, 3000);
-        // Below 0 wraps, as the native's (the delay then never ends).
-        assert_eq!(LifeboneRegeneration { delay_add: -9.0, ..sooner }.apply(tick).delay_ms, u32::MAX - 499);
     }
 }

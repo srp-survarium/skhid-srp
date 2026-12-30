@@ -21,6 +21,7 @@ use super::context::Context;
 use super::hook::{CallbackEntry, Handle, Thread};
 use super::match_rules::{MatchClock, clock_of};
 use super::project::NativeVtable;
+use super::ticks::{self, TickList};
 use super::world::read;
 use crate::raw;
 
@@ -170,7 +171,7 @@ impl<'t> CtbCook<'t> {
             tick.set_previous(None);
             tick.set_next(None);
             *tick.order() = 0;
-            *tick.enabled() = 0;
+            *tick.list() = 0;
             Some(RuleKey(rule.address()))
         }
     }
@@ -216,20 +217,7 @@ impl<'t> CtbRule<'t> {
             let delegate = self.native.tick();
             *delegate.object() = self.native.address();
             *delegate.function() = tick.entry() as usize as u32;
-            if let Some(counter) = core.tick_counter() {
-                *delegate.order() = read(counter.value());
-                *counter.value() = read(counter.value()).wrapping_add(1);
-            }
-            *delegate.enabled() = 1;
-            let list = core.logic_ticks();
-            *list.count() = read(list.count()).wrapping_add(1);
-            delegate.set_previous(list.tail());
-            delegate.set_next(None);
-            match list.tail() {
-                Some(tail) if list.head().is_some() => tail.set_next(Some(delegate)),
-                _ => list.set_head(Some(delegate)),
-            }
-            list.set_tail(Some(delegate));
+            ticks::come_to(core, delegate, TickList::Rules);
         }
     }
 
@@ -362,15 +350,6 @@ impl<'t> CookResults<'t> {
             raw::engine_finish_query(Some(query), SUCCESS.0, SUCCESS.1, SUCCESS.2);
         }
     }
-}
-
-/// The statistics' battery event (`statistics.victory_item_event`): whether
-/// they have no battery rule (the event manager never started).
-pub fn statistics_without_batteries(ctx: &Context<'_>) -> bool {
-    use raw::site::statistics_victory_item_event as site;
-    // SAFETY: the handler's EAX, the live shared statistics; its manager's
-    // rule pointer read.
-    unsafe { site::statistics(ctx).is_some_and(|statistics| statistics.victory_items().rule().is_none()) }
 }
 
 /// A field of the rule's state through the game's writer of its size (as

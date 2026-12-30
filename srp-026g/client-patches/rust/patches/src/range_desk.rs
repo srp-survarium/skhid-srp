@@ -19,6 +19,7 @@ use world_frame::Frame;
 use crate::vostok::gun_cook::DeskCook;
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::parse::Reader;
+use crate::vostok::world::Player;
 use crate::vostok::{Context, Flow, GameCell, NoExit, OptionsRead, Thread, WorldLoad, respawn};
 
 /// srp's block after the options: its magic, then `{u8 tag, u8 len, bytes}`.
@@ -131,23 +132,20 @@ fn dressed(build: &Build) -> Option<DeskCook> {
 
 /// The respawn rule's bytes saved: the desk's state after them, in a range match (srp-validate's
 /// `Range`, which the server and patch 87 read there).
-pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Desk::Range { state, .. } = DESK.get(ctx.thread()) {
-        respawn::save(ctx, &state.encode());
+pub fn save(thread: &Thread, world: &respawn::Saving<'_>) {
+    if let Desk::Range { state, .. } = DESK.get(thread) {
+        world.bytes(&state.encode());
     }
-    Flow::Continue
 }
 
 /// The respawn rule's bytes loaded (a late join, a resync, a rollback): the desk's state after them
 /// is the world's. Patch 87 and the server refuse a range world without one before its load, so a
 /// load without it is a fault of ours: the game stops.
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    let Desk::Range { registered, .. } = DESK.get(thread) else { return Flow::Continue };
-    let state = respawn::load::<{ State::BYTES }>(ctx).and_then(|bytes| State::decode(&bytes));
+pub fn load(thread: &Thread, world: &respawn::Loading<'_>) {
+    let Desk::Range { registered, .. } = DESK.get(thread) else { return };
+    let state = world.bytes::<{ State::BYTES }>().and_then(|bytes| State::decode(&bytes));
     let Some(state) = state else { panic!("range desk: a range world loaded without its desk state") };
     DESK.set(thread, Desk::Range { state, registered });
-    Flow::Continue
 }
 
 /// Every game's place tick (`technical.place_tick`, a rollback's replay too): the desk's value of
@@ -192,7 +190,7 @@ pub fn on_place_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// Build `index`, listed (or named by a world before its load): its copy cooked from `player` and,
 /// if it is the next one this game registers, its gun's clips registered.
-fn listed(thread: &Thread, player: &crate::vostok::world::Player<'_>, index: DeskBuild, before_load: bool,
+fn listed(thread: &Thread, player: &Player<'_>, index: DeskBuild, before_load: bool,
           at: &[log::Piece<'_>]) {
     let Desk::Range { state, registered } = DESK.get(thread) else { return };
     let register = index.get() == registered;
@@ -213,7 +211,7 @@ fn listed(thread: &Thread, player: &crate::vostok::world::Player<'_>, index: Des
 /// A listed build whose clips its listing could not register (its cook not made within the wait):
 /// registered once a copy of it is made, the next in the list's order first. The registry's order
 /// is then the other games' unless a late joiner's kits were registered in between (accepted).
-fn catch_up(thread: &Thread, player: &crate::vostok::world::Player<'_>) {
+fn catch_up(thread: &Thread, player: &Player<'_>) {
     let Desk::Range { state, registered } = DESK.get(thread) else { return };
     let Some(index) = DeskBuild::new(registered).filter(|index| index.get() < state.count()) else { return };
     match crate::weapon_pickup::desk_register_made(player, thread, index) {
@@ -228,32 +226,28 @@ fn catch_up(thread: &Thread, player: &crate::vostok::world::Player<'_>) {
     }
 }
 
-/// base_player::tick's entry (`freeze.player_tick`): a living player of a range match has slot 7
+/// A player's tick begins: a living player of a range match has slot 7
 /// made its chosen build.
-pub fn on_player_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    let Desk::Range { state, .. } = DESK.get(thread) else { return Flow::Continue };
-    let Some(player) = crate::vostok::arms_race::ticked(ctx) else { return Flow::Continue };
-    catch_up(thread, &player);
+pub fn on_player_tick(player: &Player<'_>) {
+    let thread = player.thread();
+    let Desk::Range { state, .. } = DESK.get(thread) else { return };
+    catch_up(thread, player);
     if !player.alive() {
-        return Flow::Continue;
+        return;
     }
     if let Some((index, _)) = range_desk::Place::new(player.place()).and_then(|place| state.chosen(place)) {
-        crate::weapon_pickup::desk_arm(&player, thread, index);
+        crate::weapon_pickup::desk_arm(player, thread, index);
     }
-    Flow::Continue
 }
 
-/// base_player::initialize at a spawn (`arms_race.spawn_gun`): a place with a chosen build respawns
+/// A player comes into the world (patch 519): a place with a chosen build respawns
 /// holding it.
-pub fn on_spawn_gun(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    let Desk::Range { state, .. } = DESK.get(thread) else { return Flow::Continue };
-    let Some(player) = crate::vostok::arms_race::spawning(ctx) else { return Flow::Continue };
+pub fn on_spawn_gun(player: &Player<'_>) {
+    let thread = player.thread();
+    let Desk::Range { state, .. } = DESK.get(thread) else { return };
     if let Some((index, _)) = range_desk::Place::new(player.place()).and_then(|place| state.chosen(place)) {
-        crate::weapon_pickup::desk_spawn(&player, thread, index);
+        crate::weapon_pickup::desk_spawn(player, thread, index);
     }
-    Flow::Continue
 }
 
 /// A world about to be loaded (0xE8, patch 87's sites, before `weapon_pickup::before_world_load`):
@@ -359,7 +353,7 @@ pub fn on_project_removed(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// The place of the local player when he, alive in a range match, aims at the desk (artefact_carry's
 /// prompt, after the gun's): "Change weapon (E)".
-pub fn aims(thread: &Thread, viewer: Option<&crate::vostok::world::Player<'_>>) -> Option<u8> {
+pub fn aims(thread: &Thread, viewer: Option<&Player<'_>>) -> Option<u8> {
     let (Some(viewer), Some(place)) = (viewer, PLACE.get(thread)) else { return None };
     (running(thread) && showcase::offered(thread) && viewer.alive() && crate::weapon_pickup::aims_at(viewer, &place.pose)).then(|| viewer.place())
 }

@@ -346,10 +346,8 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   entry is true (0x316AFA) the delay is `D = floor(apply_modifier(kit, 60, respawn_time ms, 1.0) x
   [rule+118h] + 0.5)` (0x316B4B..0x316B66; parameter 60 is multiplicative: `respawn_time x max(0, 1
   + S)`), then `time + D` is put on the simulation's grid (`[core+18FBCh] + 50 k`, at or after it,
-  0x316B6B..0x316B9D) and stored at rule+138h + 4 x victim (0x316BA3). The patch: a lohook
-  `respawn.death_delay` at 0x316B6B (`8B 8F 34 01 00 00`, `mov ecx,[edi+134h]`, 6 bytes, the
-  return address of the floor call; EAX = D, EDI the rule, EBX the victim's player, `[ESP+20h]` the
-  time). In this mode, with `Rule::respawn_at(params, time)` = `Some(at)`, it sets `EAX = at -
+  0x316B6B..0x316B9D) and stored at rule+138h + 4 x victim (0x316BA3). The patch:
+  the handler, which is Rust (patch 506), asks `artefact_hunt::death_delay`. In this mode, with `Rule::respawn_at(params, time)` = `Some(at)`, the delay is `at -
   time` in place of D (the modifier dropped); the native grid and store follow. The time: the first
   wave after the death's step (a moment the clock shows a multiple of `respawn_time`, 20 s; the
   wave the hud shows at that step). `None` (before the start, after the end) leaves the native delay.
@@ -376,9 +374,9 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   `remove_alive` 0x2D99C0 for a living one, which clears `m_is_alive` and counts nothing) and
   spawned (slot +5Ch) (0x31697F..0x3169BE); a place left without a point waits 50 ms more (0x3169D8:
   `add [times + 4 x place], 32h`). A time of -1 is "none": the death handler never writes it, the
-  hud shows none (0x316C35), the world does not save it (snapshot_rules.md 2.3). The patch: a lohook
-  at the tick's 0x316826 (`53 56 8B D9 57`, 5 bytes, after patch 31's `jmp kit_change` at 0x316820
-  and its prologue; ECX the rule, `[EBP+0Ch]` the step's time) asks `Rule::spawning(time)`:
+  hud shows none (0x316C35), the world does not save it (snapshot_rules.md 2.3). The patch: the
+  tick, which is Rust (patch 506), asks `Rule::spawning(time)` after patch 31's switches and before it
+  compares the places' times:
   - `Held` (the 3 s and the fade): every place whose time is the step's gets -1; a death in them is
     given its wave by the delay above and is held the same when it falls due. Not an entering
     place (its current player out of the world: a late arrival, a player who came back): it spawns
@@ -388,9 +386,8 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
     step's time, so this very tick takes out and spawns them all, alive or dead, at their team's
     points; one without a free point the next step (the native +50 ms), inside the countdown;
   - `Native` otherwise.
-  The site is `respawn.tick` (`survarium::respawn_tick_frame`), one row shared with Freeze Tag:
-  its handler is order 0, this one order 1, both before the native compare of the places' times,
-  and both the one path `round_countdown::respawn_tick` (the kit switches, then `Spawning`).
+  Freeze Tag is asked first, then this mode,
+  and both take the one path `round_countdown::respawn_tick` (the kit switches, then `Spawning`).
 - **What a round start resets** is what a respawn after a death resets, for everyone, and nothing
   else (PROVEN, `base_player::initialize` 0x2DAC00, the spawn's): alive, no pending death, the
   input zero (+32Ch, +330h, 0x2DAC8D..0x2DAC99), the damage model (`damage_model::reset` 0x2E5290:
@@ -435,7 +432,7 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   and moves its player (`check_artefact_hunt_026g.py`, "in the countdown an input goes on into the
   game"). No game sends one, but the server's bots are no game's players: the match server holds them
   itself from the black screen to the countdown's end, or they would walk and shoot at people who
-  cannot move. The exit `held` at `carry.input` (0x2D86E0) is Freeze Tag's, for a frozen body.
+  cannot move. Only Freeze Tag holds an input back at its entry (`player_input::on_input`, 0x2D86E0), for a frozen body.
 - **What stands still:** the round start's spawn zeroes the stored input (0x2DAC8D, 0x2DAC99), and
   none follows until the countdown ends. Gravity, the animations and the player's own tick go on. A
   player who enters in the countdown spawns into it and stands too.
@@ -467,7 +464,7 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   (200000h), Drop action 36h, bit 22 (400000h; the input builder 0x2420F1..0x242118: the game's own
   `drop` key, default V, `st_drop_action` in the controls list, rebindable, the same bit as
   0.46c2's). Each player's node calls `apply_new_input` 0x2D86E0 at his input's time. Patch 78
-  takes the press there before the game (`carry.input`, the function's entry: `artefact_carry::
+  takes the press there before the game (`player_input::on_input`, the function's entry: `artefact_carry::
   on_input` sees the raw new mask against the applied one, +330h) and `consume_use` keeps the
   native scan from seeing it; patch 85 rides the same handler. Artifact Hunt is asked first there,
   through one `pub fn` (`artefact_hunt::input(player, now, use, drop) -> Used | Game`), which holds no
@@ -542,11 +539,10 @@ late join need nothing, and a world gains no byte.
   index's list; index 4 is `movement_speed_modifier`, 2 `health_regeneration_speed_modifier` (the
   name table 0x928448), both multiplicative: B x max(0, 1 + S). The battery slows its carrier by
   linking a node (item+1B4h, index 4) into his kit's list (0x300C24..0x300C8B) and unlinking it; the
-  lists are pointers of the match profile, in no world. Patch 109 already adds derived terms in the
-  getter (`artefact.shared_modifier` 0x2D5AE6, `artefact.shared_modifiers` 0x2D5C18, filtered by
-  `SPRING_LISTS`). Its two handlers call a `pub fn` of this patch: for the container of the rule's
-  carrier's current kit, index 4 gets `movement_speed_modifier` (-0.2) and index 2
-  `health_regeneration_speed_modifier` (+0.05); `SPRING_LISTS` gains index 2.
+  lists are pointers of the match profile, in no world. The getter is Rust (patch 479,
+  `vostok::modifiers`) and asks a `pub fn` of this patch: for the container of the rule's carrier's
+  current kit, index 4 gets `movement_speed_modifier` (-0.2) and index 2
+  `health_regeneration_speed_modifier` (+0.05).
   - 0.26g has no `victory_item_speed_modifier` (0.46c2's parameter 105; none of the 68 names): the
     slow is the flat -0.2.
   - At each change of the carrier the patch sets that player's `m_need_to_select_animations`
@@ -555,9 +551,8 @@ late join need nothing, and a world gains no byte.
   - A rule-owned node in the native list was rejected: it would have to be unlinked and linked again
     at every load and at the rule's end: the same number held twice.
 - **No sprint.** PROVEN: `base_player::can_sprint` 0x2DBF40 has no carried-item test (a battery
-  carrier is refused by his held item's slot +60h); every refusal jumps to 0x2DC008. A lohook
-  `artefact_hunt.can_sprint` at 0x2DBF45 (`8B 83 08 01 00 00`, 6 bytes, EBX the player) exits there
-  for the rule's carrier. LIKELY: a sprinting player who takes the artefact leaves the sprint at the
+  carrier is refused by his held item's slot +60h). Whether a player can sprint is Rust (`game-core`'s
+  `posture::can_sprint`, patch 486), and refuses the rule's carrier. LIKELY: a sprinting player who takes the artefact leaves the sprint at the
   re-selection above (the mechanism the battery relies on; the logic states' tick was not traced).
 - **He keeps his weapons:** nothing of his inventory is touched; the native `m_carried_item`
   (inventory +178h) stays 0.
@@ -565,7 +560,7 @@ late join need nothing, and a world gains no byte.
   `artefact_wood_shine` (a class-109 resource asked once) played on the player's effects
   (`game_effect_player::add` 0x2DE090) in mode 2, the client stream: kept in the local history, so a
   rollback restores it, and not uploaded (`serializable_effects_count` does not count it). In the
-  player's tick (`battery.carrier_tick` 0x2DAAD3, a chain): a living carrier who plays none gets
+  player's tick (`player_tick::on_tick` 0x2DAAD3, a chain): a living carrier who plays none gets
   one; `medical.effect_clock` ends it when he carries no more. First and third person are the
   effect's own (a composite with a `view` 0 twin, the pack's).
 - **His dot on the minimaps for both teams, nothing else for the other team** (PROVEN sites,
@@ -681,7 +676,7 @@ does otherwise, each open to the owner's word:
 - A one-shot hud sound from patch code and stopping it; the single-sound cook on the pack's paths.
 - That a re-selection ends a running sprint in the same step.
 - A Number (type 5) `Invoke` other than Research's shipped sender.
-- That the lohook framework takes an exit at a function's entry (`carry.input`'s `held`) with the
+- That the lohook framework takes an exit at a function's entry (`player_input::on_input`'s `held`) with the
   entry's stack: the exits so far are mid-function; the bytes say `ret 8` there is right.
 - 0.46c2: its use key's reach and flow, its Drop key's default and edge, what its `set_last_players`
   totals count, its text keys beyond the two the note names, when it refills its sudden death's
@@ -813,7 +808,7 @@ The code is `client_patch.md` "Artifact Hunt (patch 171)"; checked by `check_art
   - a taken class 481 logs nothing (the log is not up yet in the constructor); the mode's maps then
     fail to load their rule.
 - **LIKELY items met:**
-  - an exit at a function's entry (`carry.input`'s `held`): PROVEN under Unicorn (apply_new_input
+  - an exit at a function's entry (`player_input::on_input`'s `held`): PROVEN under Unicorn (apply_new_input
     returns at once, both arguments popped);
   - the class-61 particle of a patch's query: PROVEN in the code (the artefacts' cooks ask class 3Dh
     through the same query and play `results[1]`, their callback 0x260270 storing +40Ch); under

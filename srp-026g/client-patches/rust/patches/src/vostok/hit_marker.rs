@@ -1,11 +1,9 @@
 //! The crosshair's white hit marker and the bullets that make it
 //! (docs/notes/hit-marker-walls.md):
 //!
-//! - `bullet.pierced`: check_collision once try_pierce let a bullet through
-//!   what its ray met;
-//! - `damage_collector.hit`: player::generate_hit_event writing a bullet's
-//!   hit into its shooter's inflicted_damage_collector, world state every
-//!   game computes;
+//! - a bullet's flight (patch 495) once it went through what it met;
+//! - a bullet's hit gone into its shooter's inflicted_damage_collector, world
+//!   state every game computes (player_events.rs);
 //! - `damage_collector.draw`: draw_damage_collector once the drawn player's
 //!   collector changed and it took its copy, before it shows the marker
 //!   (`root.crosshair_enemy_hit(fraction, 200, false)`); `quiet` skips that.
@@ -13,8 +11,10 @@
 //! The kill's red marker is another call (0x23CF20), not reached from here.
 //! The fields are fields_026g.tsv's.
 
+use game_core::hit::HitKind;
+
+use super::bullet_manager::InAir;
 use super::context::Context;
-use super::drug::HitType;
 use super::types::Place;
 use super::world::read;
 use crate::raw;
@@ -64,29 +64,26 @@ impl Through {
     }
 }
 
-/// A bullet that just went through something (`bullet.pierced`).
+/// A bullet that just went through something.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pierce {
     pub bullet: BulletKey,
     /// Its ammo's damage type: a round's is ranged, a weapon's melee blunt.
-    pub kind: Option<HitType>,
+    pub kind: Option<HitKind>,
     pub through: Through,
 }
 
-/// The pierce at `bullet.pierced`.
-pub fn pierce(ctx: &Context<'_>) -> Option<Pierce> {
-    use raw::site::bullet_pierced as site;
-    // SAFETY: the context is this site's: check_collision's bullet, its ammo
-    // and its struck material (check_collision set it before try_pierce),
-    // alive while it runs, on its thread.
-    unsafe {
-        let bullet = site::bullet(ctx)?;
-        let through = match site::receiver(ctx) {
-            0 => Through::surface(read(bullet.surface()?.armor())),
-            _ => Through::Receiver,
-        };
-        let kind = bullet.ammo().and_then(|ammo| HitType::parse(read(ammo.damage_type())));
-        Some(Pierce { bullet: BulletKey::of(bullet), kind, through })
+impl Pierce {
+    /// # Safety
+    /// `bullet` is alive, and with it what it struck last, which is what it went through; `receiver` whether hits on that
+    /// are told to somebody.
+    pub(super) unsafe fn of(bullet: raw::Bullet, receiver: bool) -> Option<Pierce> {
+        // SAFETY: the caller's.
+        unsafe {
+            let through = if receiver { Through::Receiver } else { Through::surface(read(bullet.surface()?.armor())) };
+            let kind = bullet.ammo().and_then(|ammo| HitKind::at(read(ammo.damage_type())));
+            Some(Pierce { bullet: BulletKey::of(bullet), kind, through })
+        }
     }
 }
 
@@ -137,7 +134,7 @@ unsafe fn collected(collector: raw::DamageCollector) -> Collected {
     }
 }
 
-/// A bullet's hit gone into its shooter's collector (`damage_collector.hit`).
+/// A bullet's hit gone into its shooter's collector.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CollectorHit {
     pub shooter: Place,
@@ -145,16 +142,14 @@ pub struct CollectorHit {
     pub bullet: BulletKey,
 }
 
-/// The hit at `damage_collector.hit`.
-pub fn collector_hit(ctx: &Context<'_>) -> Option<CollectorHit> {
-    use raw::site::damage_collector_hit as site;
-    // SAFETY: the context is this site's: generate_hit_event's arguments,
-    // the shooter's collector and the bullet, alive while it runs, on its
-    // thread.
-    unsafe {
-        let shooter = Place::new(read(site::frame(ctx)?.attacker()))?;
-        Some(CollectorHit { shooter, collected: collected(site::collector(ctx)?), bullet: BulletKey::of(site::bullet(ctx)?) })
-    }
+/// The hit of `bullet` that `collector`, of the player at `shooter`, just gathered.
+///
+/// # Safety
+/// `collector` and `bullet` are alive on this hook's thread.
+pub(super) unsafe fn collector_hit(collector: raw::DamageCollector, shooter: u8, bullet: raw::Bullet) -> Option<CollectorHit> {
+    let shooter = Place::new(shooter.into())?;
+    // SAFETY: the caller's.
+    unsafe { Some(CollectorHit { shooter, collected: collected(collector), bullet: BulletKey::of(bullet) }) }
 }
 
 /// What the drawn collector shows, at `damage_collector.draw` (it changed,
@@ -165,7 +160,7 @@ pub fn drawn(ctx: &Context<'_>) -> Option<Collected> {
     unsafe { Some(collected(raw::site::damage_collector_draw::collector(ctx)?)) }
 }
 
-/// A bullet just emitted (`bullet.emitted`): its shooter's place, and its
+/// A bullet just shot: its shooter's place, and its
 /// fire time (its +5Ch, m_born_time_in_ms, as the constructor wrote it: no
 /// pierce has moved it on yet). A shot's pellets share the time; a
 /// re-simulation emits the same shot at the same time, though maybe with
@@ -176,13 +171,10 @@ pub struct Emitted {
     pub fired: u32,
 }
 
-/// The bullet at `bullet.emitted`, when it has a shooter.
-pub fn emitted(ctx: &Context<'_>) -> Option<Emitted> {
-    // SAFETY: the context is this site's: EAX the bullet emit_bullet just
-    // made (0 without one), alive while it runs, on its thread; its shooter
-    // (a player's +110h, or 0) as long as the bullet.
+/// Whose shot a new bullet is, when it has a shooter.
+pub fn emitted(InAir(bullet): InAir) -> Option<Emitted> {
+    // SAFETY: a bullet of the manager's; its shooter (a player's +110h, or 0) lives as long as it.
     unsafe {
-        let bullet = raw::site::bullet_emitted::bullet(ctx)?;
         let shooter = Place::new(u32::from(read(bullet.shooter()?.place())))?;
         Some(Emitted { shooter, fired: read(bullet.born()) })
     }

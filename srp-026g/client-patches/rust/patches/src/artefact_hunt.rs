@@ -10,7 +10,7 @@
 //!   hud state's points and seconds (17), completed (18);
 //! - the respawn rule: a death's delay (the waves), and at its tick the
 //!   places due held in a round's restart, everyone at its start;
-//! - the input (patch 78's `carry.input`, asked first): the frozen
+//! - the input (patch 78's `player_input::on_input`, asked first): the frozen
 //!   countdown, the use key's take and delivery, the Drop key;
 //! - the carrier: his two modifiers (patch 109's getter sites), no sprint;
 //!   his dot on the minimaps for both teams; the artefact's mark on his
@@ -31,7 +31,7 @@ use artefact_hunt_rule::{
 };
 
 use crate::vostok::artefact_hunt::{
-    self as native, Cook, DeathDelay, HudState, HuntCook, HuntRule, HuntWorld, ModifierTerm, RespawnTick, RuleCore,
+    self as native, Cook, HudState, HuntCook, HuntRule, HuntWorld, ModifiersKey, RespawnTick, RuleCore,
     RuleEvent, RuleKey, RuleQuery, RuleReader, RuleWriter, TickRule,
 };
 use crate::vostok::artefact_hunt::{ArtefactScene, CarrierBody, CarrierId};
@@ -39,10 +39,10 @@ use crate::vostok::config::{ConfigError, ConfigTable};
 use crate::vostok::resources::{self, Arrived, ArrivedAssets, QueryResults, QueryTag, Serial};
 use crate::vostok::sound::{Emitter, Voice};
 use crate::vostok::log::{self, Piece};
-use crate::vostok::statistics::ScoreEvent;
+use crate::vostok::ScoreEvent;
 use crate::vostok::world::{GameWorld, Player, WorldKey};
 use crate::vostok::{
-    ArtefactHuntOnCanSprintExit, ArtefactHuntOnEnemyExit, ArtefactHuntOnMarkExit,
+    ArtefactHuntOnEnemyExit, ArtefactHuntOnMarkExit,
     Context, Flow, GameCell, GameWorldUi,
     Lock, NoExit, OrigTdmCookCreate, OrigTdmCookSize, OrigTdmRuleCompleted, OrigTdmRuleDeserialize, OrigTdmRuleEntered,
     OrigTdmRuleFillHud, OrigTdmRuleLeft, OrigTdmRuleOnEvent, OrigTdmRuleSerialize, OrigTdmRuleSetCore,
@@ -342,8 +342,8 @@ fn step(world: &HuntWorld<'_>, hunt: &mut Hunt, event: Event) {
     hunt.state = state;
     for action in actions.iter() {
         match action {
-            Action::Put { place } => world.count(place.get(), ScoreEvent::PUT_VICTORY_ITEM_IN_CONTAINER, 1),
-            Action::Bring { place, hundredths } => world.count(place.get(), ScoreEvent::BRING_VICTORY_ITEM, hundredths),
+            Action::Put { place } => world.count(place.get(), ScoreEvent::PutVictoryItemInContainer, 1),
+            Action::Bring { place, hundredths } => world.count(place.get(), ScoreEvent::BringVictoryItem, hundredths),
         }
     }
     let after = hunt.state.carrier();
@@ -560,51 +560,43 @@ pub fn on_completed(_: &OrigTdmRuleCompleted, rule: &mut HuntRule<'_>, time: u32
 
 /// A death's delay: the wave's time (`Rule::respawn_at`, the native delay
 /// and its respawn modifier dropped), the native grid and store after it.
-pub fn on_death_delay(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Some(mut delay) = DeathDelay::at(ctx) else { return Flow::Continue };
-    let Some(world) = delay.world().map(|world| world.key()) else { return Flow::Continue };
-    let Some(hunt) = hunt_in(delay.thread(), world) else { return Flow::Continue };
-    let death = Time::from_ms(delay.time());
-    if let Some(at) = hunt.state.respawn_at(&hunt.params, death) {
-        delay.set_delay(at.ms().wrapping_sub(death.ms()));
-    }
-    Flow::Continue
+pub fn death_delay(world: &HuntWorld<'_>, died: u32) -> Option<u32> {
+    let hunt = hunt_in(world.thread(), world.key())?;
+    let death = Time::from_ms(died);
+    Some(hunt.state.respawn_at(&hunt.params, death)?.ms().wrapping_sub(death.ms()))
 }
 
 /// The respawn rule's tick: a round's restart holds the places due, its end
 /// spawns everyone.
-pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let started = timer_start(ctx.thread());
-    let flow = respawn_tick(ctx);
-    timer_end(ctx.thread(), started, "the respawn tick");
-    flow
+pub fn respawn_tick(tick: &RespawnTick<'_>) {
+    let started = timer_start(tick.thread());
+    respawn_step(tick);
+    timer_end(tick.thread(), started, "the respawn tick");
 }
 
-fn respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Some(tick) = RespawnTick::at(ctx) else { return Flow::Continue };
-    let Some(world) = tick.world() else { return Flow::Continue };
-    let Some(hunt) = hunt_in(ctx.thread(), world.key()) else { return Flow::Continue };
+fn respawn_step(tick: &RespawnTick<'_>) {
+    let world = tick.world();
+    let Some(hunt) = hunt_in(tick.thread(), world.key()) else { return };
     let spawning = hunt.state.spawning(Time::from_ms(tick.time()));
     // Patch 31's state test leaves a round's countdown to this tick.
-    crate::round_countdown::respawn_tick(&tick, hunt.state.round_countdown(), spawning, 0, |place| {
+    crate::round_countdown::respawn_tick(tick, hunt.state.round_countdown(), spawning, 0, |place| {
         let Some(place) = Place::new(place) else { return };
-        HUNT.with(ctx.thread(), |hunt| {
+        HUNT.with(tick.thread(), |hunt| {
             if let Some(hunt) = hunt.as_mut() {
                 step(&world, hunt, Event::KitSwitched { place });
             }
         });
-        if hunt_log(ctx.thread()) {
+        if hunt_log(tick.thread()) {
             log::line(&[Piece::Text("artefact_hunt: tick "), Piece::Dec(tick.time()), Piece::Text(" game "),
                         Piece::Dec(crate::vostok::gun_cook::process_id()), Piece::Text(": place "),
                         Piece::Dec(u32::from(place.get())), Piece::Text(" switches kit in the round countdown")]);
         }
     });
-    Flow::Continue
 }
 
 // ---- the input -------------------------------------------------------------
 
-/// What an input is to the hunt (asked by patch 78's `carry.input` first).
+/// What an input is to the hunt (asked by patch 78's `player_input::on_input` first).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Input {
     /// A take or a delivery: the use key's press is the hunt's.
@@ -721,15 +713,15 @@ fn decision(thread: &Thread, what: Decision, place: Place, key: u32, now: Time) 
 
 // ---- the carrier -------------------------------------------------------------
 
-/// The carrier of the match being played and his kit's modifiers.
-fn carrier_term(term: &ModifierTerm<'_, '_>) -> Option<f32> {
-    let world = HuntWorld::of_match(term.thread())?;
+/// What the hunt's artefact adds to the modifier `kind` of its carrier's kit, in the match being played.
+pub fn shared_modifier(thread: &Thread, kit: ModifiersKey, kind: u32) -> Option<f32> {
+    let world = HuntWorld::of_match(thread)?;
     let (carrier, movement, regeneration) =
-        hunt_ref(term.thread(), world.key(), |hunt| Some((hunt.state.carrier()?, hunt.item.movement, hunt.item.regeneration)))?;
-    if world.modifiers(carrier.get())? != term.modifiers() {
+        hunt_ref(thread, world.key(), |hunt| Some((hunt.state.carrier()?, hunt.item.movement, hunt.item.regeneration)))?;
+    if world.modifiers(carrier.get())? != kit {
         return None;
     }
-    let term = match term.index() {
+    let term = match kind {
         MOVEMENT_LIST => Some(movement),
         REGENERATION_LIST => Some(regeneration),
         _ => None,
@@ -740,25 +732,6 @@ fn carrier_term(term: &ModifierTerm<'_, '_>) -> Option<f32> {
     term
 }
 
-/// apply_modifier's own float (patch 109's `artefact.shared_modifier`): the
-/// carrier's terms.
-pub fn shared_modifier(ctx: &mut Context<'_>) {
-    if let Some(mut term) = ModifierTerm::at_shared_modifier(ctx)
-        && let Some(add) = carrier_term(&term)
-    {
-        term.add(add);
-    }
-}
-
-/// The same in apply_modifiers' loop (`artefact.shared_modifiers`).
-pub fn shared_modifiers(ctx: &mut Context<'_>) {
-    if let Some(mut term) = ModifierTerm::at_shared_modifiers(ctx)
-        && let Some(add) = carrier_term(&term)
-    {
-        term.add(add);
-    }
-}
-
 /// Whether `player` is the carrier of the hunt in his world.
 fn carries(player: &Player<'_>) -> bool {
     let Some(world) = HuntWorld::of_player(player) else { return false };
@@ -766,17 +739,13 @@ fn carries(player: &Player<'_>) -> bool {
         .is_some_and(|carrier| carrier.get() == player.hunt_place())
 }
 
-/// base_player::can_sprint: never the carrier.
-pub fn on_can_sprint(ctx: &mut Context<'_>) -> Flow<ArtefactHuntOnCanSprintExit> {
-    match native::sprinter(ctx) {
-        Some(player) if carries(&player) => {
-            if let (Some(world), Some(place)) = (HuntWorld::of_player(&player), Place::new(player.hunt_place())) {
-                carrier_line(&world, place, "may not sprint");
-            }
-            Flow::Exit(ArtefactHuntOnCanSprintExit::Refused)
-        }
-        _ => Flow::Continue,
+/// Its carrier never sprints.
+pub fn may_not_sprint(player: &Player<'_>) -> bool {
+    let carries = carries(player);
+    if carries && let (Some(world), Some(place)) = (HuntWorld::of_player(player), Place::new(player.hunt_place())) {
+        carrier_line(&world, place, "may not sprint");
     }
+    carries
 }
 
 /// update_minimap_players' spotted test of an enemy: the carrier's dot always.

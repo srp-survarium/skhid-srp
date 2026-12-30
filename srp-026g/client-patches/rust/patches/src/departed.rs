@@ -38,10 +38,10 @@ use srp_validate::world::departed_block::{encode, Table, MAX_BLOCK};
 use srp_validate::world::{BadNote, Counted, Departed, Kept, Notes};
 use srp_validate::{Place, Places};
 
-use crate::vostok::departed::{self as game, Turn};
+use crate::vostok::departed::Turn;
 use crate::vostok::log::{self, Piece::{Dec, Text}};
-use crate::vostok::weapon_stats::{self, Loading, Saving, Statistics, PLACES};
-use crate::vostok::{Context, Flow, Lock, NoExit};
+use crate::vostok::weapon_stats::{Loading, Saving, Statistics, PLACES};
+use crate::vostok::{Lock, Thread};
 use crate::weapon_pickup;
 
 /// Whether the live match's leaves are noted. The statistics are the
@@ -124,34 +124,33 @@ impl Noting {
 
 static NOTING: Lock<Noting> = Lock::new(Noting::Off);
 
-/// A place was taken out of the match, its player's removal done.
-pub fn on_left(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    if let Some((turn, of)) = game::left(ctx).and_then(|turn| { let of = turn.statistics()?; Some((turn, of)) })
+/// A place was taken out of the match, its player's removal done: the rules have heard of it, and
+/// its bit in the world is cleared next (patch 522's world, where the game's own had the hook
+/// `world_core.place_left`).
+pub fn left(turn: &Turn<'_>) {
+    let thread = turn.thread();
+    if let Some(of) = turn.statistics()
         && let Some((kit, stored)) = turn.kit().zip(turn.stored())
         && let Some(record) = weapon_pickup::kept_record(thread, turn.world(), turn.place())
     {
         NOTING.with(thread, |noting| noting.left(of, turn.place(), Kept::new(kit, record, stored)));
     }
-    Flow::Continue
 }
 
-/// A place is put into the match, before the tick's spawn.
-pub fn on_entered(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    if let Some(turn) = game::entered(ctx)
-        && let Some(of) = turn.statistics()
-        && let Some(kept) = NOTING.with(thread, |noting| noting.entered(of, turn.place()))
+/// A place is put into the match, before its bit in the world is set, the rules hear of it and the
+/// tick's spawn (patch 522's world, where the game's own had the hook `world_core.place_entered`).
+pub fn entered(turn: &Turn<'_>) {
+    if let Some(of) = turn.statistics()
+        && let Some(kept) = NOTING.with(turn.thread(), |noting| noting.entered(of, turn.place()))
     {
-        give_back(ctx, &turn, &kept);
+        give_back(turn, &kept);
     }
-    Flow::Continue
 }
 
 /// The note given back whole, or not at all: a kit of one player with the
 /// store of another would be worse than the place as this game has it.
-fn give_back(ctx: &Context<'_>, turn: &Turn<'_>, kept: &Kept) {
-    let thread = ctx.thread();
+fn give_back(turn: &Turn<'_>, kept: &Kept) {
+    let thread = turn.thread();
     let Some(player) = turn.give_back(kept.kit(), kept.stored()) else {
         log::line(&[Text("departed: place "), Dec(u32::from(turn.place().get())), Text(" came back with a note of kit "),
                     Dec(u32::from(kept.kit().get())), Text(" and "), Dec(kept.stored().items().len() as u32),
@@ -163,36 +162,22 @@ fn give_back(ctx: &Context<'_>, turn: &Turn<'_>, kept: &Kept) {
     weapon_pickup::prepare_drop(&player, thread);
 }
 
-/// The statistics' constructor: a match begins.
-pub fn on_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    zeroed(ctx, weapon_stats::made(ctx))
-}
-
-/// The statistics' reset at a match's end.
-pub fn on_reset(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    zeroed(ctx, weapon_stats::reset(ctx))
-}
-
-fn zeroed(ctx: &Context<'_>, of: Option<Statistics>) -> Flow<NoExit> {
-    if let Some(of) = of {
-        NOTING.with(ctx.thread(), |noting| noting.zeroed(of));
-    }
-    Flow::Continue
+/// The statistics are empty: made as a match begins, or reset at its end (patch 505 tells it,
+/// after patch 165).
+pub fn zeroed(thread: &Thread, of: Statistics) {
+    NOTING.with(thread, |noting| noting.zeroed(of));
 }
 
 /// The statistics serialized, patch 165's tables after their tail: the
-/// notes after those.
-pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(saving) = Saving::at(ctx) {
-        let mut out = [0; MAX_BLOCK];
-        let of = saving.of();
-        // The engine's append runs outside the lock.
-        let len = NOTING.with(ctx.thread(), |noting| noting.block(of, &mut out));
-        if let Some(block) = len.and_then(|len| out.get(..len)) {
-            saving.write(block);
-        }
+/// notes after those (patch 505 tells it, after patch 165).
+pub fn save(thread: &Thread, saving: &Saving<'_>) {
+    let mut out = [0; MAX_BLOCK];
+    let of = saving.statistics();
+    // The engine's append runs outside the lock.
+    let len = NOTING.with(thread, |noting| noting.block(of, &mut out));
+    if let Some(block) = len.and_then(|len| out.get(..len)) {
+        saving.write(block);
     }
-    Flow::Continue
 }
 
 /// The notes in what followed a world's tail; none without patch 165's two
@@ -201,20 +186,17 @@ fn notes(rest: &[u8]) -> Notes<'_> {
     Counted::read(rest, PLACES).ok().flatten().map_or(Notes::None, |counted| counted.departed())
 }
 
-/// The statistics deserialized, before patch 165 takes what followed their
-/// tail: the notes in it.
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(loading) = Loading::before_taken(ctx) {
-        let (of, in_world) = (loading.of(), loading.places_in_world());
-        let bad = NOTING.with(ctx.thread(), |noting| noting.loaded(of, notes(loading.rest()), in_world));
-        match bad {
-            None => {}
-            Some(BadNote::InTheWorld(place)) => log::line(&[Text("departed: a world loaded with a note of place "),
-                Dec(u32::from(place.get())), Text(", which is in it: dropped")]),
-            Some(_) => log::line(&[Text("departed: a world loaded with notes that do not read: none is kept of it")]),
-        }
+/// The statistics deserialized: the notes in what followed their tail (patch 505
+/// tells it, before patch 165 reads its tables there).
+pub fn load(thread: &Thread, loading: &Loading<'_>) {
+    let (of, in_world) = (loading.statistics(), loading.places_in_world());
+    let bad = NOTING.with(thread, |noting| noting.loaded(of, notes(loading.rest()), in_world));
+    match bad {
+        None => {}
+        Some(BadNote::InTheWorld(place)) => log::line(&[Text("departed: a world loaded with a note of place "),
+            Dec(u32::from(place.get())), Text(", which is in it: dropped")]),
+        Some(_) => log::line(&[Text("departed: a world loaded with notes that do not read: none is kept of it")]),
     }
-    Flow::Continue
 }
 
 #[cfg(test)]

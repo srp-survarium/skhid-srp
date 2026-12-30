@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Run the original and patch 31's respawn rule tick (0x316820), the
-client's view of a kit change (0x2678E0), the hud's update of the local
+"""Run the original and the build's respawn rule tick (0x316820, patches
+31 and 506), the client's view of a kit change (0x2678E0), the hud's update of the local
 player's state (0x23B7B3), the kits' pick (0x233F28), the input world's
 mouse moves through the game world's input handler (0x3B9F0A, 0x25D0E0),
 the mouse's buttons through it (0x3B9D90, 0x25CF60) and the warmup mode's
@@ -9,12 +9,11 @@ step (0x242200) on made-up objects.
     python check_kit_change_026g.py <original survarium.exe>
 
 Requires Python `unicorn`. The places' tick (0x321790, which takes a
-place's kit choice from its list), the respawn rule tick's start (up to
-0x316826), the game's own spawn (0x316DA0, with patches 18 and 20 in the
-build) and the view of a kit change run as machine code; the player's calls
-(out of the world, initialize, into the world, its damage model), the
-network client's, the cameras, the statistics' kit event and the hud's
-calls are stubs. The rules: ../docs/notes/kit-change-before-start.md.
+place's kit choice from its list), the respawn rule's tick with its choice
+of a point and its spawn, and the view of a kit change run as machine code;
+the player's calls (out of the world, initialize, into the world, its
+damage model), the zones' of the one point, the network client's, the
+cameras, the statistics' kit event and the hud's calls are stubs. The rules: ../docs/notes/kit-change-before-start.md.
 
 The build must respawn a place whose next kit is another, where it stands
 and facing as it faces, with what was left of its invulnerability, while the
@@ -59,8 +58,9 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC
 
 import patch_026g as base
 
-TICK, TICK_ON = base.KIT_CHANGE_TICK_VA, base.KIT_CHANGE_TICK_VA + 6
-SPAWN, PLACE_TICK, KIT_VIEW = 0x316DA0, 0x321790, 0x2678E0
+TICK, SELECT, SPAWN, PLACE_TICK, KIT_VIEW = 0x316820, 0x3171D0, 0x316DA0, 0x321790, 0x2678E0
+# the imports our modes ask: GetCurrentThreadId, and GetEnvironmentVariableA for the logs' switches
+THREAD_ID, VARIABLE_OF = 0x870118, 0x8701B4
 PLAYER_CAMERA, WARMUP_CAMERA = 0x1F8200, 0x1F8190
 HEAP = 0x20000000
 RULE, RVT, CORE, PLACES, SVT, PVT, DMI = (HEAP + i * 0x1000 for i in range(7))
@@ -71,7 +71,8 @@ CORE_SIZE = 0x1A000                                # the core's fields up to +18
 PLAYERS = HEAP + 0x40000                           # 20 places x 3 kits, 0x1000 each
 STACK, STOP, STUB = 0x2F008000, 0x2F100000, 0x2F100100
 CLIENTS = 0x30000000
-INIT, PUT, REMOVE, VIEW, STAT_EVENT, DAMAGE = (STUB + 0x10 * i for i in range(6))
+INIT, PUT, REMOVE, VIEW, STAT_EVENT, DAMAGE, FEET, COUNT, THREAD, VARIABLE = (STUB + 0x10 * i for i in range(10))
+POINT, ZONES, PROFILE = STACK - 0x7000, STACK - 0x6F00, STACK - 0x6000    # the one point, its two zones, everyone's profile
 NOW = 21_750
 START = 20_400                                     # the tick whose time rule begins play
 KEPT = (UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI)
@@ -125,12 +126,17 @@ class Tick(Emu):
         core = CORE + 0x10000                      # leaves room below for the core's fields
         self.core = core
         self.nodes = 0
-        for at, value in ((RULE, RVT), (RULE + 0x134, core), (RVT + 0x5C, SPAWN), (RVT + 0x60, VIEW),
+        for at, value in ((RULE, RVT), (RULE + 0x134, core), (RVT + 0x54, SELECT), (RVT + 0x5C, SPAWN), (RVT + 0x60, VIEW),
+                          (RULE + 0x188, POINT), (RULE + 0x194, 1), (POINT + 0x28, ZONES), (POINT + 0x2C, ZONES + 0x40),
+                          (ZONES, PVT), (ZONES + 0x40, PVT), (PVT + 0x28, FEET), (PVT + 0x30, COUNT), (THREAD_ID, THREAD),
+                          (VARIABLE_OF, VARIABLE),
+                          (core + 0x18FD8, -1),
                           (core + 0x18458, PLACES), (core + 0x1845C, PLACES + 20 * 0x30),
                           (core + 0x18FA8, STATS), (STATS, SVT),
                           (SVT + 0x2C, STAT_EVENT), (PVT + 0x1C, INIT), (PVT + 0x20, PUT),
                           (PVT + 0x24, REMOVE), (DMI + 8, DAMAGE), (core + 0x89D8, LISTS)):
             self.word(at, value)
+        self.emu.mem_write(POINT + 8, struct.pack("<4f", 50.0, 0.0, -20.0, 1.5))
         self.state(2)
         for place in range(20):
             self.word(RULE + 0x138 + place * 4, -1)
@@ -139,7 +145,11 @@ class Tick(Emu):
                 p = player_at(place, kit)
                 self.word(entry + kit * 4, p)
                 self.word(p, PVT)
+                self.word(p + 0xD0, 5)             # references
+                self.word(p + 0x118, PVT)          # its second face, which gives its transform
+                self.word(p + 0x6B8, PROFILE)      # of team 0
                 self.word(p + 0x108, DMI)
+                self.word(p + 0x2E0, p + 0x900)
                 self.word(p + 0x10C, p + 0x800)    # an inventory of 23 empty slots
                 self.byte(p + 0x114, place)
                 self.byte(p + 0x115, kit)
@@ -222,6 +232,14 @@ class Tick(Emu):
             self.returns(0, 16)
         elif address == DAMAGE:                    # the damage model's holder, as 0x1F1790
             self.returns(this - 0x108 + 0x700, 0)
+        elif address == FEET:                      # the transform, as 0x1F17C0
+            self.returns(this - 0x118 + 0x40C, 0)
+        elif address == COUNT:                     # a zone's count of who is in it: nobody
+            self.returns(0, 8)
+        elif address == THREAD:
+            self.returns(1, 0)
+        elif address == VARIABLE:                  # unset
+            self.returns(0, 12)
 
     def call(self, address, this, time):
         """address(this, 0, time, 0) as thiscall, `ret 0Ch`, to its return."""
@@ -242,49 +260,29 @@ class Tick(Emu):
         emu.reg_write(UC_X86_REG_EBP, 0x0BADF00D)
         for register in KEPT:
             emu.reg_write(register, 0x12345678)
-        emu.emu_start(TICK, TICK_ON, count=200000)
-        # Where the original is after `push ebp` / `mov ebp,esp` / `sub esp,34h`.
-        assert emu.reg_read(UC_X86_REG_EIP) == TICK_ON
-        assert emu.reg_read(UC_X86_REG_ESP) == STACK - 4 - 0x34
-        assert emu.reg_read(UC_X86_REG_EBP) == STACK - 4 and self.read(STACK - 4) == 0x0BADF00D
-        assert emu.reg_read(UC_X86_REG_ECX) == RULE
+        emu.emu_start(TICK, STOP, count=2000000)
+        assert emu.reg_read(UC_X86_REG_EIP) == STOP and emu.reg_read(UC_X86_REG_ESP) == STACK + 16
+        assert emu.reg_read(UC_X86_REG_EBP) == 0x0BADF00D
         assert all(emu.reg_read(register) == 0x12345678 for register in KEPT)
         assert emu.reg_read(UC_X86_REG_FPSW) & 0x3800 == 0, "x87 stack left non-empty"
         return self.calls
 
     def world_tick(self, time, start=START):
         """One tick in the order of the builds with the late join: the
-        respawn rule (tick list 0, the core's counter for its key: this
-        patch's pass, then the spawn of each place due now), the places
+        respawn rule (tick list 0, the core's counter for its key), the places
         (list 0, keys (place+1) << 16 from the late join's binds), then the
         time rule (list 1), which begins play at `start`."""
         self.run(time)
-        for place in range(20):
-            if self.read(RULE + 0x138 + place * 4) == time:
-                self.spawn(place, time)
         for place in range(20):
             self.call(PLACE_TICK, PLACES + place * 0x30, time)
         if time >= start:
             self.state(3)
 
-    def spawn(self, place, time):
-        """The tick's own spawn of a place due now (0x3169B9: the game's
-        spawn 0x316DA0 with (place, point, time)), at a point of the map."""
-        point = STACK - 0x400
-        self.emu.mem_write(point, bytes(0x24))
-        self.emu.mem_write(point + 8, struct.pack("<4f", 50.0, 0.0, -20.0, 1.5))
-        emu = self.emu
-        for at, value in ((STACK, STOP), (STACK + 4, place), (STACK + 8, point), (STACK + 12, time)):
-            self.word(at, value)
-        emu.reg_write(UC_X86_REG_ESP, STACK)
-        emu.reg_write(UC_X86_REG_ECX, RULE)
-        emu.emu_start(SPAWN, STOP, count=20000)
-        assert emu.reg_read(UC_X86_REG_ESP) == STACK + 16
-
     def die(self, place, respawn_at):
-        """The place's player dead, its respawn time set (0x316AA0)."""
+        """The place's player dead and out of the world, its respawn time set (0x316AA0)."""
         kit = self.kits(place)[0]
         self.byte(player_at(place, kit) + 0x33C, 0)
+        self.byte(player_at(place, kit) + 0x33F, 0)
         self.word(RULE + 0x138 + place * 4, respawn_at)
 
     def kits(self, place):
@@ -974,18 +972,11 @@ def main():
         checks += check_view(data, is_patched) + check_hud(data, is_patched) + check_pick(data, is_patched)
         checks += check_death(data, is_patched) + check_look(data, is_patched) + check_limits(data, is_patched)
         checks += check_keys(data, is_patched)
-    # A build that does not look at the statistics, or at the state, or at
-    # the end of the places, or that gives the spawn no protection when none
-    # is left (which leaves the new kit's damage model as it was), fails; so
-    # does one whose view always gives the warmup, one whose mouse moves
+    # A build whose view always gives the warmup fails, one whose mouse moves
     # drag in any mode, one that drags at the first move of a click, one
     # with no nearest distance, one that never marks a button, and one that
     # gives a marked button's release on (the player's handler fires at it).
-    for old, new, check in ((bytes.fromhex("837c8afc00"), bytes.fromhex("39c0909090"), check_tick),
-                            (bytes.fromhex("48d1e8750d"), bytes.fromhex("48d1e8eb00"), check_boundary),
-                            (bytes.fromhex("3b865c84010073ee"), bytes.fromhex("3b865c8401009090"), check_tick),
-                            (bytes.fromhex("29e8770489e8f7d0"), bytes.fromhex("29e8770431c09090"), check_tick),
-                            (bytes.fromhex("83be601c1f000375"), bytes.fromhex("83be601c1f0003eb"), check_view),
+    for old, new, check in ((bytes.fromhex("83be601c1f000375"), bytes.fromhex("83be601c1f0003eb"), check_view),
                             (bytes.fromhex("83b858030000037416"), bytes.fromhex("83b85803000003eb16"), check_look),
                             (bytes.fromhex("890b83f90876b4"), bytes.fromhex("890b83f908eb00"), check_look),
                             (bytes.fromhex("39d00f4cc2"), bytes.fromhex("39d0909090"), check_limits),
@@ -1003,7 +994,7 @@ def main():
             checks += 1
         else:
             sys.exit(f"a broken build ({new.hex()}) passed")
-    print(f"patch 31: {checks} runs as expected (the original, the build and ten broken builds)")
+    print(f"patch 31: {checks} runs as expected (the original, the build and six broken builds)")
 
 
 if __name__ == "__main__":

@@ -1,29 +1,32 @@
 from	to	functions	what
+0x70bc0	0x70c00	1	vostok::collision::bone_collision_data::bone_collision_data
 0x72920	0x72b90	3	btMatrix3x3::setRotation
 0x73520	0x73d70	4	btCollisionWorld::RayResultCallback::needsCollision; btCollisionWorld::RayResultCallback, its method +0Ch: its own +14h, or the argument where that is -1; btCollisionWorld::AllHitsRayResultCallback::addSingleResult
-0x73da0	0x73ef0	3	btCollisionWorld::ClosestConvexResultCallback::addSingleResult
-0x73f10	0x74190	7	btTriangleShape::getAabb
+0x73da0	0x73ea0	1	btCollisionWorld::ClosestConvexResultCallback::addSingleResult
+0x73ed0	0x73ef0	1	-
+0x73f30	0x74190	6	btTriangleShape::getAabb
 0x741a0	0x74210	2	btConvexInternalShape::serialize
 0x74270	0x74280	1	btSphereShape::getName
 0x74300	0x74410	1	vostok::math::quaternion::get_axis_and_angle
+0x747e0	0x74950	1	vostok::physics::dimensions_from_bullet_shape
 0x74b20	0x750c0	0	-
 0x750f0	0x75220	2	-
 0x75340	0x758b0	1	vostok::physics::bullet_physics_world::characters_overlap
 0x758e1	0x75a37	0	-
 0x75b40	0x76920	3	vostok::physics::closest_ray_result_callback::closest_ray_result_callback; vostok::physics::closest_ray_result_callback::needsCollision; vostok::physics::closest_ray_result_callback::addSingleResult
-0x77560	0x78310	4	vostok::physics::contact_result_callback::addSingleResult; vostok::physics::bullet_physics_world::adjust_foot_transform; vostok::physics::bullet_physics_world::notify_about_contact
+0x77560	0x77890	0	-
+0x778b0	0x78310	3	vostok::physics::bullet_physics_world::adjust_foot_transform; vostok::physics::bullet_physics_world::notify_about_contact
 0x78450	0x78730	6	vostok::physics::count_triangles
 0x787c0	0x788c0	2	vostok::buffer_vector<vostok::physics::bullet_character_controller *>::push_back; vostok::buffer_vector<btTransform>::push_back
 0x78960	0x789d0	1	std::sort of closest_ray_result by the distance from a point (ray_query 0x77871)
 0x78ae0	0x78d70	4	-
 0x78e60	0x79c40	12	-
+0x79c60	0x79ce0	1	-
 0x79fc0	0x79fee	0	-
 0x7a950	0x7ab10	3	vostok::physics::capsule_bottom_to_center_position; vostok::physics::capsule_center_to_bottom_position; vostok::physics::normalized_safe
 0x7ac50	0x7b5f4	2	vostok::physics::get_wall_slide_vector; vostok::physics::get_slope_slide_vector
 0x7b661	0x7b713	0	-
-0x7b730	0x7f044	22	vostok::physics::round_up; vostok::physics::bullet_character_controller::get_corrected_walk_vector; vostok::physics::bullet_character_controller::get_slide_acceleration; 19 more named
-0x7f050	0x7f0f0	0	-
-0x7f100	0x7f497	2	vostok::physics::bullet_character_controller::setup_shape_dim; vostok::physics::bullet_character_controller::setup_crouch_state
+0x7b730	0x7f497	26	vostok::physics::round_up; vostok::physics::bullet_character_controller::get_corrected_walk_vector; vostok::physics::bullet_character_controller::get_slide_acceleration; 23 more named
 0x7f4a0	0x7f51a	0	-
 0x7f520	0x7f5b1	0	-
 0x7f5c0	0x7f6cc	0	-
@@ -45,13 +48,16 @@ from	to	functions	what
 0x8e5d0	0x8e7c0	1	-
 0x8e860	0x8e990	1	-
 0x8e9a0	0x8eca0	3	-
-0x8ecb0	0x8fe10	34	btCollisionDispatcher::defaultNearCallback (the game's own: of the two bodies the one nearer the world's origin is the first)
+0x8ecb0	0x8f260	12	-
+0x8f2a0	0x8fe10	20	btCollisionDispatcher::defaultNearCallback (the game's own: of the two bodies the one nearer the world's origin is the first)
 0x8fe20	0x94370	48	btTriangleShape::localGetSupportingVertexWithoutMargin; btTriangleShape::btTriangleShape
 0x94380	0x943b0	1	-
 0x943c0	0x9a9e0	54	btAxisSweep3Internal<unsigned short>::btAxisSweep3Internal; btAxisSweep3Internal<unsigned short>::setAabb; btAxisSweep3Internal<unsigned short>::rayTest; 6 more named
 0x9a9f0	0x9f7e0	47	btDiscreteDynamicsWorld::stepSimulation; btDiscreteDynamicsWorld::internalSingleStepSimulation; btDiscreteDynamicsWorld::addCollisionObject; 14 more named
-0x9f7f0	0xa1050	19	btCollisionWorld::LocalConvexResult::LocalConvexResult; btCollisionWorld::updateSingleAabb; btCollisionWorld::updateAabbs; 2 more named
-0xa1060	0xa5db0	34	LocalInfoAdder2::addSingleResult; RayTester::Process; vostok::physics::closest_ray_result_callback::`scalar deleting destructor'; 16 more named
+0x9f7f0	0x9fb60	7	-
+0x9fc20	0xa1050	11	btCollisionWorld::LocalConvexResult::LocalConvexResult; btCollisionWorld::updateSingleAabb; btCollisionWorld::updateAabbs; 2 more named
+0xa1060	0xa3910	17	LocalInfoAdder2::addSingleResult; RayTester::Process; vostok::physics::closest_ray_result_callback::`scalar deleting destructor'; 12 more named
+0xa3ed0	0xa5db0	14	btDbvt::rayTest; btDbvt::collideTV; btCapsuleShape::getAabb
 0xa5dc0	0xa5e89	1	-
 0xa5e90	0xa674c	7	btCapsuleShape::localGetSupportingVertexWithoutMargin; btGhostObject::~btGhostObject
 0xa6763	0xa6798	0	-
@@ -65,23 +71,506 @@ from	to	functions	what
 0xa8ca0	0xa95e0	15	btConvexInternalShape::setSafeMargin
 0xa96d0	0xa97a2	0	-
 0xa97b0	0xa9e23	5	btBoxShape::getAabb
-0xa9e30	0xb3f10	88	CylinderLocalSupportY; btDbvt insertleaf; btDbvt removeleaf; 6 more named
+0xa9e30	0xad8a0	51	CylinderLocalSupportY; btDbvt insertleaf; btDbvt removeleaf; 3 more named
+0xadec0	0xae1a0	1	-
+0xae8b0	0xb3f10	30	btConvexHullShape::getAabb; btHashedOverlappingPairCache::addOverlappingPair
 0xb3f20	0xb5900	32	btHashedOverlappingPairCache::setOverlapFilterCallback; btHashedOverlappingPairCache::cleanOverlappingPair; btHashedOverlappingPairCache::cleanProxyFromPairs; 7 more named
 0xb5910	0xc0688	89	btDbvt::rayTestInternal; btSimulationIslandManager::updateActivationState; btSubsimplexConvexCast::calcTimeOfImpact; 8 more named
 0xc0690	0xc26c0	20	btOptimizedBvh::build; btQuantizedBvh::btQuantizedBvh; btQuantizedBvh::setQuantizationValues; 3 more named
 0xc2b20	0xc37e0	4	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay
-0xc39b0	0xddd60	140	btConvexTriangleCallback::processTriangle; btPerturbedContactResult::addContactPoint; btConvexConvexAlgorithm::processCollision; 35 more named
+0xc39b0	0xc7520	25	btConvexTriangleCallback::processTriangle; btPerturbedContactResult::addContactPoint
+0xc7540	0xddd60	114	btConvexConvexAlgorithm::processCollision; btMinkowskiPenetrationDepthSolver::calcPenDepth; btVoronoiSimplexSolver::removeVertex; 33 more named
+0x1f28e0	0x1f2982	0	-
+0x1f3c70	0x1f3d7f	0	-
+0x2507d0	0x250920	3	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::serialize
+0x250b50	0x250d00	2	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::deserialize
+0x250f30	0x251130	3	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::deserialize
+0x251360	0x251530	3	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_one_round_substate>::deserialize
+0x251760	0x2519a0	4	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::serialize; 1 more named
+0x251bd0	0x251d20	3	survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_start_substate>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_one_round_substate>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_one_round_substate>::serialize
+0x251fb0	0x252080	1	survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_one_round_substate>::initialize
+0x2522b0	0x252400	3	survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_finish_substate>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_finish_substate>::finalize; survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>::serialize
+0x2529d0	0x252bf0	3	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::serialize; survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::deserialize
+0x252f90	0x253190	3	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::deserialize
+0x2533c0	0x253580	3	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::serialize
+0x2537b0	0x253980	3	survarium::weapon_sound_events_handler_state<survarium::weapon_core_throw_grenade_pull_pin_substate>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_throw_grenade_idle_substate>::deserialize
+0x253bb0	0x253c80	1	-
+0x253eb0	0x2540c0	4	survarium::weapon_sound_events_handler_state<survarium::weapon_core_throw_grenade_throw_substate>::serialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_throw_grenade_throw_substate>::deserialize
+0x2542f0	0x254530	4	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::serialize; 1 more named
+0x2547f0	0x254a70	4	survarium::weapon_sound_events_channel_subscriber<survarium::weapon_core_show_state>::subscribe_sound_events_channel; survarium::weapon_sound_events_channel_subscriber<survarium::weapon_core_reload_state>::subscribe_sound_events_channel; survarium::weapon_sound_events_channel_subscriber<survarium::weapon_core_shotgun_reload_start_substate>::subscribe_sound_events_channel
+0x267810	0x26781a	0	-
+0x267820	0x26782a	0	-
+0x26d880	0x26d8cb	0	-
+0x26d8d0	0x26d9b5	0	-
+0x26da00	0x26da45	0	-
+0x26da50	0x26da74	0	-
+0x26da80	0x26da96	0	-
+0x26daa0	0x26dabb	0	-
+0x26dac0	0x26dad1	0	-
+0x26dae0	0x26daed	0	-
+0x26daf0	0x26db0e	0	-
+0x26db20	0x26db3b	0	-
+0x26db40	0x26db4e	0	-
+0x26db60	0x26db77	0	-
+0x26db80	0x26dc27	0	-
 0x295b42	0x295b50	0	-
 0x298630	0x29867b	0	-
+0x2d1ce0	0x2d1cf8	0	-
+0x2d1d00	0x2d1d17	0	-
+0x2d1d20	0x2d1ea0	2	survarium::game_world_core::tick_delegates; survarium::game_world_core::atomic_tick
+0x2d1ef0	0x2d2564	3	survarium::game_world_core::on_player_entered_match; survarium::game_world_core::on_player_left_match; survarium::game_world_core::process_events
+0x2d2570	0x2d275f	0	-
+0x2d2770	0x2d2d69	0	-
+0x2d2d70	0x2d2db0	1	survarium::game_object_tick_lists::push_back
+0x2d45c0	0x2d4640	1	-
+0x2d49c0	0x2d4ab0	1	-
+0x2d4dd0	0x2d4e40	1	-
+0x2d5240	0x2d5300	2	-
+0x2d5370	0x2d53c0	1	-
+0x2d5450	0x2d5530	2	-
+0x2d59c0	0x2d5ad9	1	survarium::modifier_list::sort
+0x2d5ae0	0x2d5b6d	0	-
+0x2d5b70	0x2d5d4c	4	survarium::player_params_modifiers_container::apply_modifier_u32; survarium::player_params_modifiers_container::apply_modifiers; survarium::player_params_modifiers_container::has_modifier
+0x2d5d50	0x2d61f0	10	-
+0x2d6420	0x2d6470	1	survarium::player_stamina::can_afford_jump
+0x2d7610	0x2d7644	0	-
+0x2d7650	0x2d77b9	0	-
+0x2d77c0	0x2d78ab	1	survarium::base_player::on_player_death
+0x2d7920	0x2d7b90	3	survarium::base_player::jump; survarium::base_player::get_air_control_vector
+0x2d81d0	0x2d8210	1	-
+0x2d8220	0x2d84ae	0	-
+0x2d86a0	0x2d8a0c	1	survarium::base_player::update_use
+0x2d8ad0	0x2d956a	5	survarium::base_player::apply_rotation; survarium::base_player::process_quick_slots; survarium::base_player::tick_animations; 1 more named
+0x2d9570	0x2d9690	3	survarium::base_player::set_pending_call; survarium::base_player::notify_actions_subscribers
+0x2d9810	0x2d9ad1	4	survarium::base_player::on_player_respawn_end; survarium::base_player::activate_physics; survarium::base_player::deactivate_physics; 1 more named
+0x2d9ae0	0x2d9b88	0	-
+0x2d9b90	0x2da474	2	survarium::base_player::hit_impl; survarium::base_player::generate_hit_event
+0x2da480	0x2da4a1	0	-
+0x2da790	0x2da84a	0	-
+0x2da850	0x2da997	0	-
+0x2da9a0	0x2daa51	0	-
+0x2daa60	0x2dab69	0	-
+0x2dab70	0x2dabf9	0	-
+0x2dac00	0x2daf4f	0	-
+0x2daf60	0x2db484	0	-
+0x2db490	0x2dbb4b	0	-
+0x2dbb50	0x2dbc9a	0	-
+0x2dbca0	0x2dbcc1	0	-
+0x2dbcd0	0x2dbe42	0	-
+0x2dbe50	0x2dbf31	2	survarium::base_player::subscribe_to_actions; survarium::base_player::unsubscribe_from_actions
+0x2dbf40	0x2dc0ae	1	survarium::base_player::can_sprint
+0x2dc0b0	0x2dc0ba	0	-
+0x2dc0c0	0x2dc0e3	0	-
+0x2dc120	0x2dc190	1	-
+0x2dc4b0	0x2dc5e0	2	survarium::base_player::next_input_after
+0x2dc740	0x2dc860	2	-
+0x2df780	0x2e09d1	0	-
+0x2e09e0	0x2e0b91	0	-
+0x2e0ba0	0x2e0c91	0	-
+0x2e0ca0	0x2e0dd4	1	survarium::weapon_core::set_next_fire_queue_type [descriptive: also dispatches the next-ammo action to 0x2E2650]
+0x2e0de0	0x2e0f60	1	survarium::weapon_core::update_ammo_selection
+0x2e1730	0x2e19fe	2	survarium::weapon_core::update_dispersion; survarium::weapon_core::load_magazine
+0x2e1a00	0x2e1be2	1	survarium::weapon_core::reload_one_round
+0x2e1bf0	0x2e1c7e	0	-
+0x2e1d50	0x2e264b	4	survarium::weapon_core::get_dispersed_bullet_direction; survarium::weapon_core::get_dispersed_buckshot_direction; survarium::weapon_core::instant_fire
+0x2e2650	0x2e26b0	1	survarium::weapon_core::set_next_ammo_type
+0x2e27c0	0x2e2a13	2	survarium::weapon_core::load_ammo; survarium::weapon_core::subscribe_animation_event
+0x2e2a30	0x2e2cbc	0	-
+0x2e2cc0	0x2e2da3	0	-
+0x2e2db0	0x2e2ef1	0	-
+0x2e2f00	0x2e2f26	0	-
+0x2e30a0	0x2e30c9	0	-
+0x2e3130	0x2e338a	0	-
+0x2e3390	0x2e3482	0	-
+0x2e3490	0x2e37ef	0	-
+0x2e3800	0x2e3838	0	-
+0x2e39d0	0x2e3a68	1	survarium::weapon_core::maximum_rounds
+0x2e3a70	0x2e3a8d	0	-
+0x2e3aa0	0x2e3af2	0	-
+0x2e3b00	0x2e41c0	22	survarium::weapon_core::state_ended_pred; survarium::weapon_core::switch_pending; survarium::weapon_core::hide_to_show_pred; 19 more named
+0x2e46c0	0x2e4710	1	-
+0x2e4760	0x2e47b0	1	-
+0x2e4850	0x2e48f0	1	boost::random::normal_distribution<float>::operator()<boost::random::linear_congruential_engine<unsigned int,48271,0,2147483647> >
+0x2e49f0	0x2e4aa0	2	boost::random::uniform_real_distribution<float>::operator()<boost::random::minstd_rand>
+0x2e4b40	0x2e4ba0	1	-
+0x2e5040	0x2e5073	0	-
+0x2e5080	0x2e533d	2	survarium::damage_model::hit_body_part
+0x2e5340	0x2e5368	0	-
+0x2e5370	0x2e53a6	0	-
+0x2e53b0	0x2e5471	0	-
+0x2e5480	0x2e5544	0	-
+0x2e5550	0x2e55b0	2	survarium::damage_model::get_invulnerability
+0x2e58b0	0x2e58f9	0	-
+0x2e5900	0x2e5950	1	survarium::damage_model::dispatch_affect
+0x2e5990	0x2e5a10	1	survarium::damage_model::recount_broken_limbs
+0x2e9290	0x2e92e0	2	survarium::grenade_core_cook::new_derived_resource
+0x2e9490	0x2e9520	1	-
+0x2f0980	0x2f0a70	2	survarium::player_params::movement_speed_multiplier
+0x2f1220	0x2f1250	1	-
+0x2f4340	0x2f4400	2	survarium::players_checker::update
+0x2f4800	0x2f48d0	1	survarium::respawn_point_core::is_free
+0x2f4b40	0x2f4c11	0	-
+0x2f4c20	0x2f4ea5	1	survarium::shared_statistics::clear
+0x2f4eb0	0x2f5d40	15	survarium::shared_statistics::on_player_killed; survarium::shared_statistics::on_player_damaged; survarium::shared_statistics::on_player_weapon_firing; 10 more named
+0x2f6860	0x2f6940	3	-
+0x2f7cc0	0x2f7da0	2	survarium::player_profile::serialize_dynamic; survarium::player_profile::deserialize_dynamic
+0x2f8080	0x2f80bd	0	-
+0x2f80c0	0x2f811b	0	-
+0x2f8120	0x2f8190	0	-
+0x2f81a0	0x2f81c6	0	-
+0x2f8300	0x2f83af	0	-
+0x2f83c0	0x2f8437	0	-
+0x2f8440	0x2f8455	0	-
+0x2f8460	0x2f84bc	0	-
+0x2f84c0	0x2f8500	0	-
+0x2f8510	0x2f856b	0	-
+0x2f8570	0x2f85aa	0	-
+0x2f85b0	0x2f8616	0	-
+0x2f8620	0x2f8670	1	-
+0x2f9050	0x2f9b90	5	survarium::damage_zone_shape::box_clamped_point; survarium::damage_zone_shape::capsule_extent; survarium::damage_zone_shape::cylinder_extent; 1 more named
+0x2f9f40	0x2fa050	3	survarium::victory_item_core_cook::new_victory_item_core; survarium::victory_item_core_cook::create_resource
+0x2fa930	0x2fa940	1	-
+0x2fb980	0x2fb9f1	0	-
+0x2fba50	0x2fbb0e	0	-
+0x2fbb30	0x2fbbab	0	-
+0x2fbbb0	0x2fbc11	0	-
+0x2fbc20	0x2fbf90	12	survarium::weapon_user_animations_selector::move_predicate; survarium::weapon_user_animations_selector::not_move_predicate; survarium::weapon_user_animations_selector::sprint_predicate; 9 more named
+0x2fc000	0x2fc020	1	survarium::weapon_user_animations_selector::on_interval_ended
+0x2fc1f0	0x2fc2f0	3	survarium::weapon_user_animations_selector::is_trying_to_sprint; survarium::weapon_user_animations_selector::is_trying_to_jump; survarium::weapon_user_animations_selector::is_going_to_aim
+0x2fc350	0x2fc3b0	1	-
+0x2fc3e0	0x2fc410	1	-
+0x2fc460	0x2fc4b0	1	-
+0x2fc5d0	0x2fc610	0	-
+0x2fc620	0x2fc67b	0	-
+0x2fc680	0x2fc6d7	0	-
+0x2fc6e0	0x2fc7ca	0	-
+0x2fc7d0	0x2fc80a	0	-
+0x2fc810	0x2fc843	0	-
+0x2fc850	0x2fca48	0	-
+0x2fca50	0x2fca97	0	-
+0x2fcaa0	0x2fcb68	0	-
+0x2fcb70	0x2fd2c3	0	-
+0x2fd2d0	0x2fdc05	0	-
+0x2fdf50	0x2fe35a	2	survarium::inventory::resupply_check
+0x2fe360	0x2fe541	0	-
+0x2fe550	0x2fe7e4	0	-
+0x2fe7f0	0x2fe8a4	0	-
+0x2fe8b0	0x2fe919	0	-
 0x2febe3	0x2febee	0	-
 0x2fed40	0x2fee3e	0	-
+0x2ff57a	0x2ff5af	0	-
 0x2ff6e0	0x2ff6f6	0	-
 0x2ff781	0x2ff8a5	0	-
 0x2ff941	0x2ff94f	0	-
-0x2ff983	0x2ff990	0	-
-0x30824c	0x3082a4	0	-
+0x2ff983	0x2ff9c3	0	-
+0x2ffc40	0x2ffc73	0	-
+0x2ffc80	0x2ffcb3	0	-
+0x2ffcc0	0x2ffcdb	0	-
+0x2ffce0	0x2ffd44	0	-
+0x2ffd50	0x2ffd99	0	-
+0x2ffda0	0x2fff02	2	survarium::inventory_item::set_count; survarium::inventory_item::count
+0x2fff10	0x2fffc9	0	-
+0x2fffd0	0x2fffda	0	-
+0x300690	0x300702	0	-
+0x300710	0x30075f	0	-
+0x300770	0x3007d0	0	-
+0x3007e0	0x300825	0	-
+0x300830	0x3008fb	0	-
+0x300900	0x3009a4	0	-
+0x3009b0	0x300a02	0	-
+0x300a20	0x300ae4	0	-
+0x300b00	0x300b15	0	-
+0x300b20	0x300cd0	0	-
+0x300ce0	0x300d20	0	-
+0x300d30	0x300d69	1	survarium::victory_item_core::taken_from_container
+0x300d70	0x300d94	0	-
+0x300da0	0x300e44	1	survarium::victory_item_core::activate
+0x300e50	0x300f1c	0	-
+0x300f20	0x301132	1	survarium::victory_item_core::put_to_container
+0x301140	0x301237	0	-
+0x301240	0x301260	0	-
+0x301270	0x30129d	0	-
+0x301470	0x301657	0	-
+0x301660	0x3018b1	0	-
+0x3018c0	0x3018d1	0	-
+0x301c40	0x301c95	0	-
+0x301cb0	0x301de0	2	survarium::victory_item_core::activate_physics; survarium::victory_item_core::remove_physics_body
+0x3028a0	0x3033a0	5	vostok::network_core::buffer_writer::w<int>
+0x303820	0x303890	1	survarium::grenade_core::register_in_game_world
+0x303a30	0x303a54	0	-
+0x303a60	0x303b14	0	-
+0x303b20	0x303c07	2	survarium::grenade_core::active_tick; survarium::grenade_core::explode_base
+0x303c10	0x303d05	0	-
+0x303d10	0x303d93	1	survarium::grenade_core::stop_fuse
+0x303da0	0x303f74	0	-
+0x303f80	0x3041a3	0	-
+0x3041b0	0x30421b	0	-
+0x304220	0x304360	4	boost::function<void (vostok::physics::contact_point const &)>::function<grenade_core's bound on_contact>; boost::detail::function::functor_manager<grenade_core's bound on_contact>::manage
+0x3043b0	0x3043c0	1	survarium::booby_trap_core::is_active
+0x3045a0	0x3045c0	1	survarium::booby_trap_core::`scalar deleting destructor'
+0x3049c0	0x304e16	3	survarium::booby_trap_core::set_transform; survarium::booby_trap_core::apply_damage; survarium::booby_trap_core::on_enter
+0x304e20	0x304efb	1	survarium::booby_trap_core::insert_collision
+0x304f00	0x30503e	1	survarium::booby_trap_core::remove
+0x305050	0x30506a	0	-
+0x305070	0x3050b7	0	-
+0x3050c0	0x3053b8	3	survarium::booby_trap_core::defuse_completed; survarium::booby_trap_core::on_state_timer_finished; survarium::booby_trap_core::switch_to_state
+0x3053c0	0x305519	0	-
+0x305520	0x305537	0	-
+0x305540	0x305571	0	-
+0x305580	0x30559f	0	-
+0x3055b0	0x3055e2	0	-
+0x3055f0	0x305732	1	survarium::booby_trap_core::splash_hit_params
+0x305740	0x305810	1	stlp_std::transform<vostok::physics::loose_ptr<vostok::physics::base_physics_object,vostok::physics::loose_ptr_data,vostok::threading::multi_threading_policy> const *,stlp_std::back_insert_iterator<vostok::buffer_vector<float> >,survarium::calc_distance_functor>
+0x3058f0	0x305900	1	-
+0x305910	0x305950	4	survarium::booby_trap_core::is_disarmed
+0x305dc0	0x305de0	1	-
+0x305ea0	0x306480	4	survarium::booby_trap_set_core::try_to_place_trap; survarium::booby_trap_set_core::find_inactive_trap; survarium::booby_trap_set_core::find_disarmed_trap
+0x306490	0x306792	1	survarium::booby_trap_set_core::get_visible_place_transform
+0x3067a0	0x30681a	0	-
+0x306820	0x306844	0	-
+0x3068e0	0x306940	1	survarium::booby_trap_set_core::find_oldest_placed_trap
+0x306980	0x306b60	2	-
+0x307810	0x30815f	13	survarium::objects_filter_predicate::operator(); survarium::collision_sensor::min_normalised_distance; survarium::collision_sensor::query_overlapping_objects; 9 more named
+0x308170	0x30821b	0	-
+0x308220	0x308477	0	-
+0x308490	0x3084f0	1	-
+0x308560	0x308620	1	-
+0x3086a0	0x308780	3	-
+0x3088f0	0x309470	17	-
+0x3094d0	0x309510	1	vostok::physics::release_loose_ptrs
+0x309550	0x309ae0	11	-
+0x309d40	0x309d60	1	-
+0x309dc0	0x309e07	0	-
+0x309e10	0x309e64	0	-
+0x309e70	0x309eba	0	-
+0x309ec0	0x309ef3	0	-
+0x309f00	0x30a084	0	-
+0x30a090	0x30a4f7	4	survarium::grenade_set_core::can_throw; survarium::grenade_set_core::start_throw; survarium::grenade_set_core::launch_grenade; 1 more named
+0x30d940	0x30d9c0	2	survarium::weapon_core_show_state::initialize; survarium::weapon_core_show_state::finalize
+0x30da60	0x30dd30	6	survarium::weapon_core_animation_end_aware_state::initialize; survarium::weapon_core_throw_grenade_base_substate::finalize; survarium::weapon_core_animation_end_aware_state::on_animation_end; 2 more named
+0x30def0	0x30df10	1	survarium::weapon_core_hide_state::initialize
+0x30dfb0	0x30e000	2	survarium::weapon_core_hide_state::deserialize; survarium::weapon_core_hide_state_base::on_animation_end_impl
+0x30e400	0x30e480	2	survarium::weapon_core_chamber_a_round_state::initialize; survarium::weapon_core_reload_state::finalize
+0x30e7e0	0x30e800	1	survarium::weapon_core_fire_state::initialize
+0x30e910	0x30ee40	11	survarium::weapon_core_fire_state_base::initialize; survarium::weapon_core_fire_state_base::execute; survarium::weapon_core_fire_state_base::on_animation_end_impl; 5 more named
+0x30ef60	0x30efa0	2	survarium::weapon_core_shotgun_reload_finish_substate::initialize; survarium::weapon_core_shotgun_reload_one_round_substate::on_animation_end_impl
+0x30f010	0x30f0b0	2	survarium::weapon_core_shotgun_reload_one_round_substate::finalize; survarium::weapon_core_shotgun_reload_finish_substate::on_animation_end_impl
+0x30f7f0	0x30f830	1	survarium::double_barreled_weapon_core_fire_state::initialize
+0x30f8d0	0x30f910	1	survarium::double_barreled_weapon_core_fire_state::serialize
+0x30fdb0	0x30fdf0	1	survarium::weapon_core_reload_state::initialize
+0x3100f0	0x310230	5	survarium::pistol_weapon_core_fire_state::initialize; survarium::weapon_core_fire_state::finalize; survarium::pistol_weapon_core_fire_state::on_animation_end_impl; 2 more named
+0x3103a0	0x3107a0	10	survarium::weapon_core_throw_grenade_pull_pin_substate::initialize; survarium::weapon_core_throw_grenade_idle_substate::is_ready_for_transition; survarium::weapon_core_throw_grenade_throw_substate::initialize; 2 more named
+0x3108d0	0x310b10	5	survarium::weapon_core_melee_state::initialize; survarium::weapon_core_melee_state::finalize; survarium::weapon_core_melee_state::serialize; 1 more named
+0x310cf0	0x310e30	4	survarium::weapon_core_melee_state::on_hit_animation_event
+0x310e40	0x310e90	2	survarium::weapon_core_reload_state_base::on_animation_end_impl; survarium::weapon_core_chamber_a_round_state_base::on_animation_end_impl
+0x311890	0x3118b6	0	-
+0x3118d0	0x31194e	0	-
+0x311990	0x31199b	0	-
+0x3119a0	0x3119db	0	-
+0x3119e0	0x311a56	0	-
+0x311a60	0x311ac3	0	-
+0x311ad0	0x311bb1	0	-
+0x311bc0	0x311d91	1	survarium::artefact_spring_core::add_active_modifiers
+0x311da0	0x311e52	0	-
+0x312170	0x312196	0	-
+0x3121a0	0x312246	0	-
+0x312250	0x31236c	0	-
+0x312370	0x312447	0	-
+0x312450	0x31245a	0	-
+0x312460	0x31246b	0	-
+0x312470	0x3124ab	0	-
+0x3124b0	0x312518	0	-
+0x312520	0x312583	0	-
+0x312590	0x312605	0	-
+0x3127e0	0x312806	0	-
+0x312810	0x3128bf	0	-
+0x3128c0	0x312943	0	-
+0x312950	0x312a26	0	-
+0x312a30	0x312a45	0	-
+0x312a50	0x312a76	0	-
+0x312a80	0x312adf	0	-
+0x312af0	0x312b75	0	-
+0x312b80	0x312be3	0	-
+0x312bf0	0x312cb9	0	-
+0x313200	0x3132fd	0	-
+0x313300	0x313345	0	-
+0x313470	0x313485	0	-
+0x313490	0x3134bd	0	-
+0x3134c0	0x313662	2	survarium::artefact_base::on_spawned; survarium::artefact_base::end_active
+0x313670	0x313758	0	-
+0x313760	0x313870	0	-
+0x313880	0x3138fc	0	-
+0x313a50	0x313b3b	0	-
+0x313b40	0x313c99	0	-
+0x313ca0	0x313dc8	0	-
+0x313dd0	0x313e96	0	-
+0x313f50	0x313fc4	0	-
+0x313fd0	0x313ffb	0	-
+0x314000	0x31406d	0	-
+0x314070	0x3140ba	0	-
+0x3140c0	0x314224	0	-
+0x314230	0x31424b	0	-
+0x314250	0x3143d0	3	stlp_std::vector<survarium::victory_item_spawner_core *>::erase(first, last); stlp_std::sort<survarium::victory_item_spawner_core **>
+0x3144d0	0x3147a0	8	-
+0x3148a0	0x3149a6	0	-
+0x3149b0	0x314b8b	0	-
+0x314b90	0x314cc3	0	-
+0x314cd0	0x314d41	0	-
+0x315090	0x315242	1	survarium::match_time_vi_spawn_rule_core::spawn_points_balanced
+0x315f70	0x315fe0	0	-
+0x316090	0x3161de	0	-
+0x3161f0	0x3163c6	1	survarium::tdm_rule_core::update_statistics
+0x3163d0	0x31641e	0	-
+0x316430	0x316468	0	-
+0x316470	0x31652e	1	survarium::tdm_rule_core::protect_players
+0x316590	0x3165c1	0	-
+0x3165d0	0x316625	0	-
+0x316820	0x316a21	0	-
+0x316a30	0x316a97	0	-
+0x316aa0	0x316bae	0	-
+0x316bc0	0x316bd0	0	-
+0x316be0	0x316c14	0	-
+0x316c20	0x316c6c	0	-
+0x316c90	0x316d46	0	-
+0x316d50	0x316d95	0	-
+0x316da0	0x316eb0	0	-
+0x316f10	0x316fbd	0	-
+0x316fc0	0x31703c	0	-
+0x317120	0x317177	0	-
+0x317180	0x3171ce	0	-
+0x3171d0	0x31735d	0	-
+0x317440	0x3174c0	1	-
+0x317540	0x3175c0	1	vostok::buffer_vector<survarium::respawn_point_core *>::push_back
+0x317700	0x317860	3	survarium::blackboard::get<bool>
+0x3178e0	0x3179c0	3	-
+0x317a10	0x317ae0	2	-
+0x317bc0	0x317c10	1	-
+0x317c50	0x317d30	2	-
+0x317ee0	0x317f09	0	-
+0x317f10	0x317f27	0	-
+0x317f30	0x317fc1	0	-
+0x317fd0	0x318045	0	-
+0x318050	0x3180b7	0	-
+0x3180c0	0x31835c	0	-
+0x318360	0x318394	0	-
+0x3193f0	0x319467	0	-
+0x319470	0x3194f6	0	-
+0x319760	0x319ae1	4	survarium::damage_zone_core::on_objects_inside; survarium::damage_zone_core::on_objects_left; survarium::damage_zone_core::on_objects_entered
+0x319af0	0x319df8	1	survarium::damage_zone_core::hit_objects
+0x319e00	0x31a0f3	1	survarium::damage_zone_core::on_player_action
+0x31a100	0x31a500	6	survarium::damage_zone_core::play_effect; survarium::damage_zone_core::stop_effect; survarium::damage_zone_core::damage_of_body
+0x31a520	0x31a616	0	-
+0x31a620	0x31a770	1	vostok::buffer_vector<vostok::physics::loose_ptr<vostok::physics::base_physics_object,vostok::physics::loose_ptr_data,vostok::threading::multi_threading_policy> >::resize
+0x31a8f0	0x31aa60	3	-
+0x31aae0	0x31ab50	1	vostok::physics::copy_loose_ptrs
+0x31ac60	0x31ac71	0	-
+0x31ac80	0x31ad50	2	survarium::effect_zone_core::apply_invulnerability
+0x31af20	0x31b098	0	-
+0x31b0a0	0x31b1c7	0	-
+0x31b1d0	0x31b525	4	survarium::anomaly_state::serialize; survarium::anomaly_state::deserialize; survarium::zone_group::serialize; 1 more named
+0x31b530	0x31b6b2	0	-
+0x31b6c0	0x31b990	1	survarium::generic_anomaly_core::spawn_artefact
+0x31b9a0	0x31c0b7	12	survarium::generic_anomaly_core::activate_damage_zone; survarium::generic_anomaly_core::deactivate_damage_zone; survarium::generic_anomaly_core::artefact_respawn_delay; 8 more named
+0x31c0c0	0x31c350	7	-
+0x31c530	0x31c719	3	survarium::artefact_container_core::serialize; survarium::artefact_container_core::deserialize
+0x31c720	0x31c77a	0	-
+0x31c780	0x31c898	0	-
+0x31c8a0	0x31c9a0	2	survarium::artefact_container_core::transfer_artefact; survarium::artefact_container_core::set_artefact
+0x31cb10	0x31cba7	0	-
+0x31cbb0	0x31cc3b	0	-
+0x31cc40	0x31cce2	0	-
+0x31ccf0	0x31cda7	0	-
+0x31cdb0	0x31d030	5	survarium::victory_items_container_core::put_item; survarium::victory_items_container_core::take_item; survarium::victory_items_container_core::serialize; 2 more named
+0x31d6e0	0x31e6b0	7	survarium::breath_vibration_calculator::tick; survarium::breath_vibration_calculator::restart_on_aim; survarium::breath_vibration_calculator::serialize; 2 more named
+0x31eb70	0x31ebd0	3	survarium::weapon_core_base_state::initialize; survarium::weapon_core_base_state::serialize; survarium::weapon_core_base_state::deserialize
+0x321740	0x321790	1	-
+0x3218e0	0x321950	1	survarium::game_world_core_client::serialize
+0x321af0	0x321c40	1	survarium::bullet_manager::free_bullet
+0x321c50	0x321d05	0	-
+0x321d10	0x321f9b	0	-
+0x3226f0	0x322730	1	survarium::bullet_manager::tick_bullets
+0x322830	0x3228d7	0	-
+0x3228e0	0x3229eb	1	survarium::bullet_manager::destroy_bullet
+0x322a30	0x322ab0	1	vostok::buffer_vector<survarium::bullet *>::push_back
+0x322ee0	0x323100	3	survarium::bullet_manager::compact_and_free_stopped_bullets; survarium::bullet_manager::find_and_free_first_stopped_bullet
+0x323150	0x323200	3	-
+0x3237e0	0x323861	0	-
+0x323870	0x323904	0	-
+0x323910	0x32396e	0	-
+0x323980	0x3239cf	0	-
+0x3239e0	0x3239ea	0	-
+0x3239f0	0x3239fd	0	-
+0x323a00	0x323a0d	0	-
+0x323d60	0x323e50	2	survarium::blackboard::serialize; survarium::blackboard::deserialize
+0x325320	0x325870	1	-
+0x328380	0x328860	3	survarium::create_folders_to_file; survarium::game_world_core::dump_game_state
+0x328da0	0x328e60	2	-
+0x329290	0x32930d	0	-
+0x329310	0x3293fd	0	-
+0x329400	0x329597	0	-
+0x3295a0	0x3296bf	0	-
+0x3296c0	0x3298bc	3	survarium::player_stamina::subtract_clamped; survarium::player_stamina::spend_jump
+0x3298c0	0x329c52	4	survarium::player_stamina::regenerate; survarium::player_stamina::boost; survarium::player_stamina::spend; 1 more named
+0x329c60	0x329cd0	1	survarium::player_stamina::is_overburdened
+0x329df0	0x329e00	1	-
+0x329ff0	0x32a4a0	2	survarium::body_part_parameters::hit_by_type
+0x32a4b0	0x32a733	2	survarium::body_part::regenerate; survarium::body_part::expire_affects
+0x32a740	0x32a7a0	1	survarium::body_part::check_affects
+0x32a9c0	0x32aa90	1	survarium::body_part::update_movement_speed_modifier
+0x32ab90	0x32b6d0	8	survarium::body_part_threshold::apply_affects; survarium::body_part::reset; survarium::body_part_parameters::serialize; 4 more named
+0x32b720	0x32fff0	48	stlp_std::for_each<stlp_std::pair<enum survarium::hit_affects_type_enum,unsigned int> const *,survarium::serialize_affect_functor>; vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::for_each<vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::void_predicate_ref<survarium::notify_damage_received_functor> >; vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::for_each<vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::void_predicate_ref<survarium::notify_fully_regenerated_functor> >; 33 more named
+0x331050	0x3312eb	2	survarium::dispersion_calculator::initialize; survarium::dispersion_calculator::fire
+0x3312f0	0x331840	9	survarium::dispersion_calculator::serialize; survarium::dispersion_calculator::calculate_character_dispersion; survarium::dispersion_calculator::get_character_skill_influence; 2 more named
+0x331a50	0x332330	7	survarium::recoil_calculator::tick; survarium::recoil_calculator::fire; survarium::recoil_calculator::serialize; 3 more named
+0x332810	0x332936	2	survarium::damage_model::modify_incoming_damage; survarium::body_part_parameters::apply_anomaly_damage_modifier
+0x332940	0x332d5e	3	survarium::damage_model::second_chance; survarium::damage_model::friendly_anomaly; survarium::player_damage_protector::scale_hit
+0x3347f0	0x335990	18	survarium::victory_item_event_manager::update_nearest_position; survarium::victory_item_event_manager::clear; survarium::victory_item_event_manager::start_match; 10 more named
+0x336a10	0x336ac0	3	survarium::player_logic_stand_sprint_state::initialize; survarium::player_logic_stand_sprint_state::finalize; survarium::player_logic_stand_sprint_state::is_ready_for_transition
+0x337040	0x3373e0	5	survarium::player_logic_stand_jump_state::initialize; survarium::player_logic_stand_jump_state::initialize_weight_for_on_site_animation; survarium::player_logic_stand_jump_state::execute; 2 more named
+0x337480	0x337630	3	survarium::player_logic_stand_jump_state::serialize; survarium::player_logic_stand_jump_state::deserialize; survarium::player_logic_stand_jump_state::prepare_time_scale
+0x337810	0x337850	2	survarium::player_logic_crouch_state::request_effective_crouch; survarium::player_logic_crouch_state::release_effective_crouch_if_clear
+0x338330	0x338540	4	survarium::player_logic_dead_state::activate; survarium::player_logic_dead_state::serialize; survarium::player_logic_dead_state::deserialize; 1 more named
+0x3387c0	0x3388a0	3	boost::detail::function::functor_manager<boost::_bi::bind_t<enum vostok::animation::callback_return_type_enum,boost::_mfi::mf1<enum vostok::animation::callback_return_type_enum,survarium::player_logic_dead_state,vostok::animation::animation_callback_params &>,boost::_bi::list2<boost::_bi::value<survarium::player_logic_dead_state *>,boost::arg<1> > > >::manager
+0x338930	0x338940	1	survarium::victory_item_core_animation_end_aware_state::is_ready_for_transition
+0x338e90	0x338eb0	1	survarium::victory_item_core_carry_state::is_ready_to_be_deactivated
+0x338ef0	0x338f00	1	survarium::victory_item_core_put_state::on_animation_end_impl
+0x3393f0	0x3398ef	1	survarium::bullet_manager::explosion_trace
+0x339c90	0x339d70	5	survarium::weapon_core_shotgun_reload_state::initialize; survarium::weapon_core_throw_grenade_state::execute; survarium::weapon_core_shotgun_reload_state::finalize; 2 more named
+0x33a450	0x33a6a0	6	survarium::weapon_core_throw_grenade_state::initialize; survarium::weapon_core_throw_grenade_state::finalize; survarium::weapon_core_throw_grenade_state::serialize; 2 more named
+0x33a770	0x33a880	2	survarium::weapon_core_throw_grenade_state::release_grenade; survarium::weapon_core_throw_grenade_state::attach_grenade
+0x33a990	0x33acf0	7	survarium::weapon_core_melee_state_base::initialize; survarium::weapon_core_fire_state_base::finalize; survarium::weapon_core_melee_state_base::deserialize; 1 more named
+0x33bb50	0x33bd50	2	survarium::generic_anomaly_core::on_player_action; survarium::generic_anomaly_core::on_artefact_container_use
+0x33d360	0x33d380	0	-
+0x33d700	0x33d77e	0	-
+0x33d790	0x33d7cf	0	-
+0x33dac0	0x33dbcb	1	survarium::medkit::find_damage_protection
+0x33dbd0	0x33dc96	0	-
+0x33dca0	0x33dec6	0	-
+0x33e3a0	0x33e3c3	0	-
+0x33e3d0	0x33e3f0	0	-
+0x33e400	0x33e59c	1	survarium::oxygen_tank::set_active
+0x33e5a0	0x33e5ac	0	-
+0x33e5b0	0x33e5cc	0	-
+0x33e5d0	0x33e675	0	-
+0x33e680	0x33e735	1	survarium::oxygen_tank::find_influence
+0x33e740	0x33e789	0	-
+0x33e790	0x33e7ec	0	-
+0x33e7f0	0x33e939	0	-
+0x33f0c0	0x33f36d	0	-
+0x33f3a0	0x33f439	0	-
+0x33f440	0x33f4dd	0	-
+0x33fa80	0x33fba0	1	survarium::hit_type_parameters::apply_damage
+0x341610	0x341950	5	survarium::short_jump_start_state::initialize; survarium::short_jump_start_state::finalize; survarium::short_jump_start_state::on_animation_end; 2 more named
+0x341bf0	0x341cd0	3	boost::detail::function::functor_manager<boost::_bi::bind_t<enum vostok::animation::callback_return_type_enum,boost::_mfi::mf1<enum vostok::animation::callback_return_type_enum,survarium::short_jump_start_state,vostok::animation::animation_callback_params &>,boost::_bi::list2<boost::_bi::value<survarium::short_jump_start_state *>,boost::arg<1> > > >::manager
+0x3421d0	0x3424d0	8	survarium::short_jump_landing_state::initialize; survarium::short_jump_landing_state::finalize; survarium::short_jump_landing_state::on_jump_event; 3 more named
+0x342540	0x342620	2	survarium::jump_logic_state_prepare::initialize; survarium::jump_logic_state_prepare::finalize
+0x342a50	0x342cf0	7	survarium::jump_logic_state_prepare::on_interval_end; survarium::jump_logic_state_prepare::serialize; survarium::jump_logic_state_prepare::deserialize; 2 more named
+0x3432e0	0x343720	6	survarium::jump_logic_state_start::initialize; survarium::jump_logic_state_start::finalize; survarium::jump_logic_state_start::on_interval_end; 3 more named
+0x343810	0x3438a0	2	-
+0x3438c0	0x343910	1	boost::detail::function::functor_manager<boost::_bi::bind_t<enum vostok::animation::callback_return_type_enum,boost::_mfi::mf1<enum vostok::animation::callback_return_type_enum,survarium::jump_logic_state_start,vostok::animation::animation_callback_params &>,boost::_bi::list2<boost::_bi::value<survarium::jump_logic_state_start *>,boost::arg<1> > > >::manager
+0x3440e0	0x344440	8	survarium::jump_logic_state_landing::initialize; survarium::jump_logic_state_landing::finalize; survarium::jump_logic_state_landing::on_interval_end; 3 more named
+0x3446b0	0x344f60	17	survarium::jump_logic_base_state::serialize; survarium::jump_logic_base_state::deserialize; survarium::victory_item_core_animation_end_aware_state::initialize; 11 more named
 0x357159	0x357176	0	-
-0x357c4e	0x357c72	0	-
 0x38dcf0	0x38ddb0	1	vostok::animation::legs_ik_solver::legs_ik_solver
 0x38de30	0x390230	13	vostok::animation::legs_ik_solver::process; vostok::animation::legs_ik_solver::solve_leg; vostok::animation::legs_ik_solver::foot_goal; 9 more named
 0x390240	0x390558	1	vostok::animation::blend_transforms
@@ -139,12 +628,9 @@ from	to	functions	what
 0x397960	0x397b00	4	vostok::animation::fermi_interpolator::interpolated_value; vostok::animation::fermi_interpolator::clone; vostok::animation::fermi_interpolator::clone; 1 more named
 0x397b20	0x397c20	3	vostok::animation::bone_against_object; vostok::animation::bone_of_a_skeleton_against_object
 0x397c30	0x398f80	14	vostok::animation::mixing::n_ary_tree_animation_node::n_ary_tree_animation_node (its own weight); vostok::animation::mixing::n_ary_tree_animation_node::n_ary_tree_animation_node (the weight of another); vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter; 8 more named
-0x398fb0	0x39a260	8	vostok::animation::mixing::n_ary_tree_converter::fix_weight_driving_animations_with_null_weights; vostok::animation::mixing::n_ary_tree_converter::process_interpolators; node_predicate::operator() (operands in order); 1 more named
-0x39a2e0	0x39a360	1	vostok::buffer_vector<stlp_std::pair<unsigned int,stlp_std::pair<vostok::animation::mixing::binary_tree_animation_node *,vostok::animation::mixing::binary_tree_animation_node *> > >::push_back
-0x39a410	0x39abc0	13	stlp_std::find_if<base_interpolator const* const*, interpolator_predicate>; vostok::animation::mixing::n_ary_tree::partition_time_order; vostok::animation::mixing::n_ary_tree::finish_sort_time_order
+0x398fb0	0x39abc0	25	vostok::animation::mixing::n_ary_tree_converter::fix_weight_driving_animations_with_null_weights; vostok::animation::mixing::n_ary_tree_converter::process_interpolators; node_predicate::operator() (operands in order); 5 more named
 0x39ac00	0x39b420	15	vostok::animation::mixing::n_ary_tree::insert_in_time_order
-0x39b460	0x39bcf0	18	stlp_std::priv::__unguarded_linear_insert<vostok::animation::mixing::animated_object_holder *,vostok::animation::mixing::animated_object_holder,vostok::animation::mixing::animated_object_id_predicate>; vostok::animation::mixing::n_ary_tree::insert_before_later_in_time
-0x39bd50	0x39ed0c	60	vostok::animation::mixing::n_ary_tree::find_matching_animation; vostok::animation::mixing::n_ary_tree_animation_node_comparer::compare_intervals; vostok::animation::mixing::n_ary_tree_comparer::increase_buffer_size; 26 more named
+0x39b460	0x39ed0c	79	stlp_std::priv::__unguarded_linear_insert<vostok::animation::mixing::animated_object_holder *,vostok::animation::mixing::animated_object_holder,vostok::animation::mixing::animated_object_id_predicate>; vostok::animation::mixing::n_ary_tree::insert_before_later_in_time; vostok::animation::mixing::n_ary_tree::find_matching_animation; 28 more named
 0x39ed10	0x39edd8	0	-
 0x39ede0	0x39f356	0	-
 0x39f360	0x39f449	0	-

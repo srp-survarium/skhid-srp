@@ -1,10 +1,12 @@
 //! Patch 229's hooks and the one owner of srp's modifiers (crate::srp_modifiers): the items' rows
 //! and the kits they count for. Reached on whatever thread the game makes, links or destroys an
 //! item (a cook may make one off the match thread), so the table is behind a lock.
-use super::{Context, Thread, config::ConfigValue, context::Reg, drug::HitType, melee::DealingHit, sync::Lock};
+use game_core::hit::HitKind;
+
+use super::{Context, Thread, config::ConfigValue, melee::DealingHit, sync::Lock};
 use crate::{
     raw,
-    srp_modifiers::{Event, Key, SrpModifier, Table, Values, blast_damage, crate_refill_ms, with_set},
+    srp_modifiers::{Event, Key, SrpModifier, Table, Values, blast_damage, with_set},
 };
 
 /// An armour piece or a booster, by its address: a row's key between its constructor and its
@@ -101,7 +103,8 @@ fn unmade(thread: &Thread, item: Option<raw::Item>) {
     }
 }
 
-fn linked(thread: &Thread, item: Option<raw::Item>, player: Option<raw::Player>) {
+/// An item's nodes join the kit in use of who holds it: an armour's (patch 492) and a booster's.
+pub(super) fn linked(thread: &Thread, item: Option<raw::Item>, player: Option<raw::Player>) {
     if let (Some(item), Some(kit)) = (item, player.and_then(KitKey::current)) {
         apply(thread, Event::Linked(ItemKey(item.address()), kit));
     }
@@ -131,15 +134,7 @@ pub fn booster_unmade(ctx: &Context<'_>) {
     unmade(ctx.thread(), unsafe { raw::site::srp_booster_unmade::item(ctx) });
 }
 
-/// `srp.armour_linked`: armor::add_modifiers links the piece's nodes into its holder's kit.
-pub fn armour_linked(ctx: &Context<'_>) {
-    use raw::site::srp_armour_linked as site;
-    // SAFETY: EDI the piece, EAX its holder's player.
-    let (item, player) = unsafe { (site::item(ctx), site::player(ctx)) };
-    linked(ctx.thread(), item, player);
-}
-
-/// `srp.booster_linked`: booster::add_modifiers, as the armour's.
+/// `srp.booster_linked`: booster::add_modifiers links the booster's nodes into its holder's kit.
 pub fn booster_linked(ctx: &Context<'_>) {
     use raw::site::srp_booster_linked as site;
     // SAFETY: EDI the booster, EAX its holder's player.
@@ -147,25 +142,9 @@ pub fn booster_linked(ctx: &Context<'_>) {
     linked(ctx.thread(), item, player);
 }
 
-/// `srp.spawn_emptied`: base_player::initialize empties the current kit's lists.
-pub fn spawn_emptied(ctx: &Context<'_>) {
-    // SAFETY: ESI the player.
-    let player = unsafe { raw::site::srp_spawn_emptied::player(ctx) };
-    emptied(ctx.thread(), player.and_then(KitKey::current));
-}
-
-/// `srp.load_emptied`: base_player::deserialize empties the current kit's lists.
-pub fn load_emptied(ctx: &Context<'_>) {
-    // SAFETY: EBX the player.
-    let player = unsafe { raw::site::srp_load_emptied::player(ctx) };
-    emptied(ctx.thread(), player.and_then(KitKey::current));
-}
-
-/// `srp.reset_emptied`: base_player::reset_kit empties the current kit's lists.
-pub fn reset_emptied(ctx: &Context<'_>) {
-    // SAFETY: ESI the player.
-    let player = unsafe { raw::site::srp_reset_emptied::player(ctx) };
-    emptied(ctx.thread(), player.and_then(KitKey::current));
+/// The lists of the kit that a player has are made empty: a birth, a round that begins again (patch 519).
+pub fn kit_emptied(player: &super::world::Player<'_>) {
+    emptied(player.thread(), KitKey::current(player.this));
 }
 
 /// `srp.kit_made`: a kit record is made, its lists empty.
@@ -182,39 +161,32 @@ pub fn kit_copied(ctx: &Context<'_>) {
     emptied(ctx.thread(), record_kit(record));
 }
 
-/// The source is the calling hit box. The destination is one row of its route table.
-/// The recursive hit carries the destination's name, so it is too late to choose there.
-pub fn route_head_pain(ctx: &mut Context<'_>) {
-    use raw::site::srp_head_pain as site;
-    // SAFETY: apply_damage is called by hit_by_type with the live source part in EBP.
-    // Its saved EBP and the current destination are borrowed for this call. Both names
-    // are the native terminated part names. The model owns the receiver throughout.
-    let victim = unsafe {
-        let (Some(frame), Some(row)) = (site::frame(ctx), site::row(ctx)) else { return };
-        let (Some(zone), Some(pool)) = (frame.zone(), row.pool()) else { return };
-        if !super::medical::name_equal(pool.name(), c"pain".as_ptr().cast())
-            || ![c"brain", c"face"].iter().any(|name| super::medical::name_equal(zone.name(), name.as_ptr().cast()))
-        {
-            return;
-        }
-        zone.model().and_then(|model| model.owner())
+/// What a hit box passes on to another part of the body: of the face's or the brain's share into pain, what the victim's
+/// kit leaves (apply_damage's multiplier at 0x33FABE, after it is found above 0 and before the damage is multiplied by it).
+/// The hit that is passed on carries the destination's name alone, so it is too late to choose there.
+///
+/// # Safety
+/// `victim` is the live player whose parts these are; `from` and `to` are the parts' own terminated names.
+pub(super) unsafe fn head_pain_share(thread: &Thread, victim: raw::Player, from: *const u8, to: *const u8, share: f32) -> f32 {
+    // SAFETY: the caller's.
+    let routed = unsafe {
+        super::medical::name_equal(to, c"pain".as_ptr().cast())
+            && [c"brain", c"face"].iter().any(|name| super::medical::name_equal(from, name.as_ptr().cast()))
     };
-    if let Some(player) = victim {
-        let change = of(ctx.thread(), player, SrpModifier::HeadPain);
-        if change != 0.0 {
-            ctx.set_xmm_f32(0, crate::srp_modifiers::head_pain(ctx.xmm_f32(0), change));
-        }
+    if !routed {
+        return share;
     }
+    let change = of(thread, victim, SrpModifier::HeadPain);
+    if change != 0.0 { crate::srp_modifiers::head_pain(share, change) } else { share }
 }
 
-/// `medical.hit` (after Blast Drill): a blast's damage to a player, before armour, times what his
-/// kit's blast protection leaves of it.
-pub fn blast_hit(ctx: &Context<'_>) {
-    let Some(mut hit) = DealingHit::at(ctx) else { return };
-    if hit.kind() != Some(HitType::Explosive) {
+/// A blast's damage to a player (after Blast Drill), before armour, times what his kit's blast
+/// protection leaves of it.
+pub(super) fn blast_hit(hit: &mut DealingHit<'_>) {
+    if hit.kind() != Some(HitKind::Explosive) {
         return;
     }
-    let sum = of(ctx.thread(), hit.victim(), SrpModifier::BlastDamage);
+    let sum = of(hit.thread(), hit.victim(), SrpModifier::BlastDamage);
     if sum != 0.0 {
         hit.set_damage(blast_damage(hit.damage(), sum));
     }
@@ -233,22 +205,8 @@ pub fn grenade_throw(ctx: &Context<'_>) {
         return;
     }
     // SAFETY: the active substate holds its weapon, which holds the throwing player.
-    let Some(player) = (unsafe { state.weapon().and_then(|weapon| weapon.user()) }) else { return };
+    let Some(player) = (unsafe { state.gun().and_then(|weapon| weapon.user()) }) else { return };
     let modifier = of(ctx.thread(), player, SrpModifier::GrenadeThrowTime);
     // SAFETY: the clip builder initialized this stack argument at 0x310388 and consumes it at 0x310396.
     unsafe { *frame.scale() = crate::srp_modifiers::grenade_playback_rate(modifier) };
-}
-
-/// `technical.resupply_time` (after Dexterous Hands): EAX, the ms passed at an ammo crate, counted
-/// as the user's kit's refill time speeds them ([`crate_refill_ms`]); the use ends by them and the
-/// hud's bar divides them.
-pub fn crate_refill(ctx: &mut Context<'_>) {
-    use raw::site::technical_resupply_time as site;
-    // SAFETY: update_use's live user, the player at the crate.
-    let Some(player) = (unsafe { site::player(ctx) }) else { return };
-    let sum = of(ctx.thread(), player, SrpModifier::CrateRefillTime);
-    if sum != 0.0 {
-        let elapsed = ctx.reg(Reg::Eax);
-        ctx.set_reg(Reg::Eax, crate_refill_ms(elapsed, sum));
-    }
 }

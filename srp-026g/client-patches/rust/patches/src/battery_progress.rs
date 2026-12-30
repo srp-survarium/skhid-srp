@@ -19,9 +19,10 @@
 
 #![forbid(unsafe_code)]
 
+use crate::vostok::world::Player;
 use crate::vostok::{
-    statistics, Band, Batteries, Battery, BatteryCarry, Cell, Context, Delivery, Flow, Held, Life, Lock, NoExit,
-    Progress, Saving, ScoreEvent, Team, BATTERIES,
+    Band, Batteries, Battery, BatteryCarry, Cell, Delivery, Held, Life, Lock, Progress, ScoreEvent, Team,
+    Thread, BATTERIES,
 };
 
 /// Metres of new progress a step is.
@@ -54,10 +55,10 @@ impl Lives {
         &mut self.lives[battery.index()]
     }
 
-    /// The life of the battery being saved; a new one for a record of no
-    /// batteries kept.
-    fn saved(&self, saving: &Saving<'_>) -> Life {
-        self.of.and_then(|of| saving.battery(of)).map_or(Life::NEW, |battery| self.lives[battery.index()])
+    /// The life of a battery being saved; a new one for one of no batteries
+    /// kept.
+    fn saved(&self, battery: Battery) -> Life {
+        if self.of == Some(battery.of()) { self.lives[battery.index()] } else { Life::NEW }
     }
 }
 
@@ -99,55 +100,41 @@ fn paid<'a>(held: &'a Held, into: Team, team_of: impl Fn(Cell) -> Option<Team> +
     held.cells().filter(move |&(cell, _)| team_of(cell) == Some(into)).map(|(cell, steps)| (cell, u16::from(steps) * POINT))
 }
 
-/// base_player::tick after the held object's tick.
-pub fn on_carrier_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(carry) = BatteryCarry::at_tick(ctx) {
+/// A player's tick, after what they hold.
+pub fn on_carrier_tick(player: &Player<'_>) {
+    if let Some(carry) = BatteryCarry::of(player) {
         let now = carry.distances().map(band);
-        LIVES.with(ctx.thread(), |lives| {
+        LIVES.with(player.thread(), |lives| {
             let life = lives.life(carry.battery());
             *life = carried(*life, carry.cell(), carry.team(), now);
         });
     }
-    Flow::Continue
 }
 
 /// The match's start: every battery's life begins.
-pub fn on_match_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(batteries) = statistics::started(ctx) {
-        LIVES.with(ctx.thread(), |lives| lives.begin(batteries));
-    }
-    Flow::Continue
+pub fn begun(thread: &Thread, batteries: Batteries) {
+    LIVES.with(thread, |lives| lives.begin(batteries));
 }
 
 /// A put-in: the container's team's carriers paid what they hold, and the
 /// battery's life begins again.
-pub fn on_delivered(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(delivery) = Delivery::at(ctx) {
-        let life = LIVES.with(ctx.thread(), |lives| core::mem::replace(lives.life(delivery.battery()), Life::NEW));
-        if let Some(into) = delivery.container() {
-            for (cell, amount) in paid(&life.held, into, |cell| delivery.team_of(cell)) {
-                delivery.count(cell, ScoreEvent::BRING_VICTORY_ITEM, amount);
-            }
+pub fn delivered(thread: &Thread, delivery: &Delivery) {
+    let life = LIVES.with(thread, |lives| core::mem::replace(lives.life(delivery.battery()), Life::NEW));
+    if let Some(into) = delivery.container() {
+        for (cell, amount) in paid(&life.held, into, |cell| delivery.team_of(cell)) {
+            delivery.count(cell, ScoreEvent::BringVictoryItem, amount);
         }
     }
-    Flow::Continue
 }
 
-/// A battery's record serialized: its life after it.
-pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(saving) = Saving::at(ctx) {
-        let life = LIVES.with(ctx.thread(), |lives| lives.saved(&saving));
-        saving.write(&life);
-    }
-    Flow::Continue
+/// The life a battery's record is saved with.
+pub fn saved(thread: &Thread, battery: Battery) -> Life {
+    LIVES.with(thread, |lives| lives.saved(battery))
 }
 
-/// A battery's record deserialized: its life after it.
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some((battery, life)) = statistics::load(ctx) {
-        LIVES.with(ctx.thread(), |lives| *lives.life(battery) = life);
-    }
-    Flow::Continue
+/// The life its record was loaded with.
+pub fn loaded(thread: &Thread, battery: Battery, life: Life) {
+    LIVES.with(thread, |lives| *lives.life(battery) = life);
 }
 
 #[cfg(test)]

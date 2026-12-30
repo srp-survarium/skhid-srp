@@ -31,8 +31,8 @@ pub fn detect<'t>(player: &Player<'t>) -> Option<Found<Usable<'t>>> {
     let view = player.use_view()?;
     let reach = player.use_distance();
     let user = User { eye: view.eye, feet: view.feet, reach };
-    let mut hits = player.use_ray(rule::ray_length(reach))?;
-    rule::scan(&mut Game { player }, &user, hits.iter())
+    let hits = player.use_ray(rule::ray_length(reach))?;
+    rule::scan(&mut Game { player }, &user, hits)
 }
 
 /// The game, as the rule asks it.

@@ -68,9 +68,6 @@ survarium::mt_draw_frame	bone_count	-0x1C	u32	their count (ebp-1Ch)
 survarium::mt_draw_frame	item_bones	-0xC	ptr<vostok::float4x4>	the held item's bone matrices (ebp-0Ch; its vtable+44h, compute_bones_matrices 0x2E2F50 for a weapon, fills them at 0x2476AB; weapon::draw takes them at 0x2477D5): model space, row-vector, in its render model's bind_pose order
 survarium::mt_draw_frame	item_bone_count	-0x18	u32	their count (ebp-18h, 0x24760D)
 survarium::mt_draw_frame	decal_transform	-0xE8	obj<vostok::float4x4>	the decal pose's transform, translate(0, -10, 0) (0x2477BB), which the held item is drawn with in the decal pose; patch 45's matrix entry writes the bench's transform here and draws the table's player's held item with it (weapon_table_026g.asm, its decal flag 0)
-survarium::check_collision_frame	length	0x14	f32	the ray's length (esp+14h at 0x32D627; check_collision 0x32D56C)
-survarium::check_collision_frame	direction	0x20	f32	the ray's unit direction, a float3 (esp+20h; 0x32D5A2)
-survarium::check_collision_frame	origin	0x90	f32	the ray's origin, a float3 (esp+90h: the by-value argument; 0x32D5FE)
 survarium::image	animated_body_vtable	0x9E2AF4	u32	bt_animated_rigid_body's vtable (RTTI; its ctor 0x70E70 writes it)
 survarium::inventory	slots_end	0x168	obj<survarium::inventory_slot>	the slots' end: 23 slots (inventory::update_weight's loop, 0x2FC6FF mov ebx,17h)
 survarium::inventory_slot	item	0x0	ptr<survarium::item>	the slot's item (0: empty; inventory::update_weight 0x2FC6E0)
@@ -174,7 +171,6 @@ survarium::simple_game_project	count	0x108	u32	its reference count (the resource
 survarium::simple_game_project	track	0x1E4	ptr<survarium::pure_game_effect_emitter>	its track's emitter (on_render_scenes_ready makes the lobby's effect of it, 0x220E80)
 survarium::game_project_resource	project	-0x38	obj<survarium::simple_game_project>	the project it is the resource part of (0x220DC7)
 survarium::static_collision	size	0x50	size	one of a project's static collisions (new_array_helper<static_collision>, vtable 0xA029A8)
-survarium::game_effect_player	state	0x0	u32	cleared (0) after a stop and before a play (0x21D0D1, 0x220E74)
 survarium::game_effect_player	effects	0x8	obj<survarium::game_effect_list>	what it plays (game_effect_player::stop's EDI, 0x220E5D)
 survarium::game_effect	emitter	0xC	ptr<survarium::pure_game_effect_emitter>	the emitter that made it (its vtable+1Ch destroys it, 0x220EB8)
 survarium::game_effect	count	0x1C	u32	its reference count (not atomic: add [eax+1Ch],-1 at 0x220EAE)
@@ -236,7 +232,6 @@ survarium::image	ambient_light_methods	0xA0AC4C	obj<survarium::object_ambient_li
 survarium::image	particle_methods	0xA0AFAC	obj<survarium::object_particle_visual_methods>	object_particle_visual native vtable (its first, of the object at +0) including RTTI at -4
 survarium::image	probe_methods	0xA0ABEC	obj<survarium::object_environment_probe_methods>	object_environment_probe native vtable including RTTI at -4
 survarium::project_insert_frame	physics	4	ptr<vostok::physics::bullet_physics_world>	insert entry ESP+4: the physics world, not scene camera director
-survarium::history_save_frame	writer	8	ptr<vostok::buffer_writer>	serialize epilogue EBP+8: writer argument
 survarium::bullet_manager	physics	0x98	ptr<vostok::physics::bullet_physics_world>	physics world used for ray tests and lamp history
 vostok::animation::skeleton_bone	computed_layers	0x18	u8	computed matrix selection: render bit 1, damage bit 2; 0x3B2AF0 and 0x3B2C90
 survarium::inventory	artefact_slots_begin	0x168	ptr<survarium::inventory_slot>	pointer to the first artefact slot; native take_artefact and quick-slot lookup
@@ -430,10 +425,6 @@ survarium::lobby_callback_frame	arguments	0xC	ptr<scaleform::gfx_value>	its GFx 
 survarium::lobby_callback_frame	count	0x10	u32	their count
 scaleform::invoke_frame	method	0x4	ptr<u8>	Scaleform::GFx::Movie::Invoke's first argument (by the site's ESP at its start, the return address at +0): the method's path, a C string (root.setup_inventory_data, 0xA0A458)
 survarium::player_profile	chosen_kit	0x4632	u8	the kit chosen in the lobby (weapon_preview_026g.asm CHOSEN_KIT)
-survarium::explosion_params	splash_radius	0x28	f32	the blast's splash_radius, after its thrower's modifier 0Ch (grenade_set_core +2A0h read at 0x309BDD, the copy's +28h at 0x30A3DC): bullet_manager::explode's objects within it (0x33963D) take damage
-survarium::explosion_params	splash_pierce	0x34	f32	its splash_pierce (grenade_set_core +2ACh, 0x309C49): the strength the splash keeps through the materials between (0x3393F0 at 0x3397CB)
-survarium::explode_frame	manager	0x4	ptr<survarium::bullet_manager>	bullet_manager::explode's first stack argument: the core world's bullet manager (game_world_core +18F58h; 0x30A4CF, 0x305711)
-survarium::explode_frame	centre	0x8	ptr<f32>	its second: the blast's centre, a float3 (a grenade's transform +30h 0x30A4E6, a trap's +1D0h 0x30571E)
 
 survarium::lobby_client	quest_faction	0x1EA998	u32	the account's quest faction, 0x8E's last byte (0x2717CF; 0 none, factions_dict 1..4)
 survarium::lobby_client	transport	0x8	obj<vostok::network::match_client>	the lobby connection's match client, which every lobby request is begun and sent on (lea ebp,[ebx+8] at 0x270959 for new_packet 0x37A0E0 and enqueue 0x379640, send_apply_decal; find_players 0x26B66F); its +1E55C0h is the lobby client's link (+1E55C8h)
@@ -659,8 +650,7 @@ survarium::image	inventory_variant_vtable	0x9FD808	u32	the inventory request's u
 vostok::query_callback	size	0x20	size	a boost::function<void (queries_result &)>: +0 its manager | 1, +8 the functor {member, adjustment, object, padding} (0x27D280); late join keeps 20h for one
 survarium::player	not_seen	0xF4E2	u8	mt_draw's cull flag: not 0 when the model was not seen the last frame (cmp byte [ebx+0F4E2h],0 at 0x24757C; with +12Ch not 0 the game culls, jne 0x24758C)
 survarium::player	animation	0x750	u32	its animation player (forget_active_object's EAX, the switch 0x2D76E5)
-survarium::core_world	objects	0x18B4C	ptr<survarium::inventory_slot>	the active objects by registry id (a buffer_vector's begin: bind_to_game_core 0x2E3102 appends; base_player::deserialize resolves held 0x2DB644)
-survarium::core_world	objects_end	0x18B50	ptr<survarium::inventory_slot>	the registry's end (a buffer_vector's: bind_to_game_core 0x2E3112 and the victory items' 0x313F90 append there; capacity +18B54h = begin+3FCh, 255 ids; the constructor 0x2CFFFA, the destructor's reset 0x2D0336)
+survarium::core_world	objects	0x18B4C	obj<survarium::object_vector>	the active objects by registry id (a buffer_vector: bind_to_game_core 0x2E3102 and the victory items' 0x313F90 append; base_player::deserialize resolves held 0x2DB644)
 survarium::core_world	places	0x18458	ptr<survarium::core_place>	the match's places (a vector's begin, 30h a place: core_active_player 0x2D0AED; the late join's install appends one, late_join_install_026g.c)
 survarium::core_world	places_end	0x1845C	ptr<survarium::core_place>	the places' end (core_active_player 0x2D0AB0 bounds the place by it)
 survarium::core_world	active_places	0x18FD8	u32	the places in the world, a bit each (core_active_player 0x2D0AD4 refuses a place without it: a departed one)
@@ -678,16 +668,16 @@ survarium::weapon	core	0x4	ptr<survarium::core_world>	the bound world core (bind
 survarium::weapon	registry_id	0xC	u8	its index in core+18B4Ch (bind_to_game_core 0x2E311F; the held/pending ids serialized 0x2DB626)
 survarium::weapon	retained_ammo	0x538	ptr<survarium::item>	the retained ammunition stack (initialize 2E2A99..2E2ABA; load_magazine 2E17D0)
 survarium::weapon	bullet_manager	0x5A0	ptr<survarium::bullet_manager>	the bullet manager (set by 0x2D7570 for roster weapons; instant_fire passes it to emit_bullet 0x322830)
-survarium::weapon	last_tick	0x5A4	u32	m_last_tick_time_in_ms, -1 at every spawn (patch_026g.py KIT_STATE_TICK_FIELD; serialized 0x2E3130)
-survarium::weapon	ammo_switch_time	0x5A8	u32	m_ammo_switch_time_in_ms, -1 at a spawn into another kit (KIT_STATE_FIELDS)
-survarium::weapon	next_ammo	0x5B2	u8	m_next_ammo_id, 0 at a spawn into another kit (KIT_STATE_FIELDS)
+survarium::weapon	last_tick	0x5A4	u32	m_last_tick_time_in_ms, -1 at every spawn (serialized 0x2E3130)
+survarium::weapon	ammo_switch_time	0x5A8	u32	m_ammo_switch_time_in_ms, -1 at a spawn into another kit
+survarium::weapon	next_ammo	0x5B2	u8	m_next_ammo_id, 0 at a spawn into another kit
 survarium::weapon	random_state	0x5BC	u32	the spread's minstd_rand (constructor 0x2DF429 stores 1; client_patch.md 3.18, set at each spawn from place, kit, slot and time)
-survarium::weapon	fire_queue	0x5E6	u8	m_fire_queue_type, 0 at a spawn into another kit (KIT_STATE_FIELDS)
-survarium::weapon	aimed	0x5E8	u8	m_aimed, 0 at a spawn into another kit (KIT_STATE_FIELDS)
-survarium::weapon	state_5ec	0x5EC	u32	6 at a spawn into another kit (KIT_STATE_FIELDS; serialized as a byte)
-survarium::weapon	auto_reload	0x5F5	u8	m_need_to_auto_reload, 0 at a spawn into another kit (KIT_STATE_FIELDS)
-survarium::weapon	recoil	0x5FC	f32	the recoil's four floats (+5FCh..+608h, serialized by 0x32FEE0), 0.0 at a spawn into another kit (KIT_STATE_FIELDS)
-survarium::weapon	state_60c	0x60C	u32	-1 at a spawn into another kit (KIT_STATE_FIELDS)
+survarium::weapon	fire_queue	0x5E6	u8	m_fire_queue_type, 0 at a spawn into another kit
+survarium::weapon	aimed	0x5E8	u8	m_aimed, 0 at a spawn into another kit
+survarium::weapon	state_5ec	0x5EC	u32	6 at a spawn into another kit (serialized as a byte)
+survarium::weapon	auto_reload	0x5F5	u8	m_need_to_auto_reload, 0 at a spawn into another kit
+survarium::weapon	recoil	0x5FC	f32	the recoil's four floats (+5FCh..+608h, serialized by 0x32FEE0), 0.0 at a spawn into another kit
+survarium::weapon	state_60c	0x60C	u32	-1 at a spawn into another kit
 survarium::weapon	ammo_slots	0x5AC	ptr<survarium::ammo_slot>	its compatible ammunition's inventory slot indices (cook 0x2C7855..0x2C79E5; initialize 2E2A99)
 survarium::weapon	ammo_count	0x5B0	u8	their count (2E41E5)
 survarium::weapon	ammo_selected	0x5B1	u8	the selected one's ordinal (2E2AA3; 2FDCFB)
@@ -703,7 +693,6 @@ survarium::ammo_slot	size	0x4	size	one index (initialize's +5ACh reads step 4)
 survarium::inventory	weight_dirty	0x184	u8	m_need_to_recalculate_weight (set_item 0x2FC673; resupply_from_profile writes it)
 survarium::inventory	selected_slot	0x170	u32	the slot last selected (inventory::action 0x2FCB18 after the player's set_target, its vtable 0xA10B04 +4 0x2D8210 writing +12Ch; 0x2FCAE5 skips a selection of the slot already selected; 17h none, the constructor 0x2FC533)
 survarium::inventory	size	0x188	size	what resupply_from_profile and check_resupply read of it (slots +10Ch..+167h, +184h written): patch 85's crate view
-survarium::remove_frame	unload	0x4	u8	base_player::remove's flag (low byte): 1 the death/respawn removal (deactivate, unload_to_profile), 0 a snapshot's same-kit removal
 survarium::item_entry	config	0x114	ptr<survarium::item_config>	its config holder (fill_items_dictionary_impl 0x286486: [entry+114h]+108h the root it asks ui_desc of, 0x2864B0)
 survarium::item_config	root	0x108	ptr<vostok::engine_cfg>	the item config's root table (0x286492; ui_desc/text_descriptions/name the name key 0x2865C9..0x2865E9, translated 0x2865F9)
 survarium::item_entry	dict_id	0x0	u16	its dictionary id (item_by_id 0x1F00D4 compares it; the lobby's relocate 0x289DD4 looks a profile item's +4h up by it)
@@ -716,9 +705,8 @@ survarium::victory_item_event_manager	container_0	0xA20	f32	team 0's container's
 survarium::victory_item_event_manager	container_1	0xA2C	f32	team 1's container's position, 3 f32 (start_match 0x334988)
 survarium::victory_item_event_manager	rule	0xA38	ptr<survarium::gather_victory_items_rule_core>	the battery rule, set by start_match (0x33490E); 0 in a mode without batteries (the clear 0x3348E5; serialize writes nothing then, 0x334DD0)
 survarium::victory_item_event_manager	options	0xA3C	ptr<survarium::match_options>	the match's options (start_match 0x334914): a place's team at +45ECh + place x 45FCh (on_event 0x334AD9..0x334AE3)
-survarium::victory_item_event_manager	statistics	-0x2760	obj<survarium::shared_statistics>	the shared statistics it is part of: the only manager is their +2760h (shared_statistics::on_victory_item_event 0x2F55D6: lea esi,[eax+2760h])
 survarium::victory_item_status	size	0x100	size	a battery's record (on_event 0x334B11: shl ecx,8)
-survarium::victory_item_status	last_taker	0xFD	u8	last player to take it from a container, FF nobody (on_event 0x334B4D writes; 0x334C74 compares for event 26); native save/load omit it, battery.save/load preserve it
+survarium::victory_item_status	last_taker	0xFD	u8	last player to take it from a container, FF nobody (on_event 0x334B4D writes; 0x334C74 compares for event 26); the original's worlds omit it, ours have it after the battery's life (patch 92)
 survarium::gather_victory_items_rule_core	items_begin	0x110	ptr<survarium::inventory_slot>	its batteries, a vector of item pointers (on_event's search 0x334AF4; serialize 0x313D76)
 survarium::gather_victory_items_rule_core	items_end	0x114	ptr<survarium::inventory_slot>	the vector's end (0x313D70)
 survarium::match_place	team	0x45EC	u32	the place's team, 0 or 1 (on_event 0x334AE3, is_solo_delivery 0x334D28)
@@ -756,7 +744,7 @@ survarium::medkit	item	0x0	obj<survarium::item>	Medical hook typed object bounda
 survarium::medkit	protection	0x294	ptr<survarium::medical_protection>	configured protection records
 survarium::medkit	protection_count	0x298	u8	number of protection records
 survarium::medkit	heals	0x280	ptr<survarium::medical_influence>	data/influences' records, the pools it heals, `influences` of them (medkit::tick 0x33D8F5, 14h apart: 0x33DA1B)
-survarium::medkit	drug_activity	0x2B4	obj<survarium::drug_activity_node>	its node in the kit's modifier list while its active time runs (+8 the modifier 3, +0Ch its value, the constructor 0x33CB6A..0x33CB87): the first active tick links it (0x33D892, 0x2D5A90), deserialize links it for a course past its start (0x33DDC1), set_active(0) unlinks it then (0x33D583)
+survarium::medkit	drug_activity	0x2B4	obj<survarium::modifier_node>	its node in the kit's modifier list while its active time runs (+8 the modifier 3, +0Ch its value, the constructor 0x33CB6A..0x33CB87): the first active tick links it (0x33D892, 0x2D5A90), deserialize links it for a course past its start (0x33DDC1), set_active(0) unlinks it then (0x33D583)
 survarium::medical_influence	name	0x0	u8	the pool it heals, its name inline (16 bytes; medkit::tick looks it up, 0x2E58B9 comparing the record's own bytes)
 survarium::medical_influence	amount	0x10	f32	what it heals over the active time (0x33D92C; 0 for a pool the drug does not heal: the antitoxin keeps the medkit template's seven at 0)
 survarium::medical_influence	size	0x14	size	one data/influences record (medkit::tick's stride, 0x33DA1B; its amount at +10h, 0x33D92C)
@@ -766,21 +754,16 @@ survarium::medical_protection	coefficient	0x84	f32	damage coefficient
 survarium::medical_protection	threshold	0x88	f32	damage threshold
 survarium::medical_protection	size	0x90	size	Medical hook typed object boundary; medical-skills.md
 survarium::player_params_modifiers_container	medical_ranks	0xAC	f32	Medical hook typed object boundary; medical-skills.md
-survarium::medical_hit	name	0x0	ptr<u8>	hit body part name
-survarium::medical_hit	kind	0x1C	u32	hit type
-survarium::medical_hit	attacker	0x44	u8	the attacker's place, 0FFh none (hit_info::hit_info's stack+8, 0x32BA52; hit_impl passes it to generate_killed_event, 0x2D9F09)
 survarium::medical_damage	owner	0x3B0	ptr<survarium::player>	owning player
 survarium::medical_damage	pools	0x108	obj<survarium::medical_pools>	body part lookup list
-survarium::medical_pools	first	0x0	ptr<survarium::medical_pool>	Medical hook typed object boundary; medical-skills.md
+survarium::medical_pools	first	0x8	ptr<survarium::medical_pool>	the first body part, in the order of the config (find_body_part 0x2E58B0)
 survarium::medical_pool	model	0x7C	ptr<survarium::medical_damage>	owning damage model
 survarium::medical_pool	maximum	0x9C	f32	maximum health
 survarium::medical_pool	health	0xA0	f32	current health
 survarium::medical_pool	delay	0xAC	u32	regeneration delay milliseconds
 survarium::medical_pool	previous_health	0xB4	f32	health at last hit
-survarium::medical_protect_frame	hit	0x4	ptr<survarium::medical_hit>	hit_info argument at entry
+survarium::medical_protect_frame	hit	0x4	ptr<survarium::hit_info>	hit_info argument at entry
 survarium::medical_protect_frame	damage	0x8	ptr<f32>	damage output argument at entry
-survarium::medical_heal_frame	elapsed	0x1C	f32	medkit::tick's active seconds of this tick (its ms x 0.001, fstp [esp+1Ch] at 0x33D8E3), which each influence's amount multiplies (0x33D937), by the site's ESP at medical.medicine_heal
-survarium::medical_damage_frame	amount	0x8	f32	local invulnerability adjusted damage at 0x2E50C7
 survarium::regeneration_frame	rate	0x10	f32	body_part::regenerate's rate after kit modifier 2 and the pool's own regeneration modifiers (the site's ESP+10h at 0x32A53F)
 survarium::regeneration_frame	limit	0x18	f32	its limit, the fraction of the maximum regeneration stops at (ESP+18h, read at 0x32A573)
 survarium::medical_artefact	removes	0x360	ptr<survarium::medical_remove>	configured removed-affect records begin
@@ -812,8 +795,6 @@ survarium::player_stamina	player	-0x6C0	obj<survarium::player>	its player: base_
 survarium::player	character_controller	0x494	ptr<vostok::physics::bt_character_controller>	its character controller wrapper, made at 0x2D6EF1 by 0x3569D0 (8 bytes; jump 0x2D7925, tick_animations 0x2D8F09)
 vostok::physics::bt_character_controller	controller	0x0	ptr<vostok::physics::bullet_character_controller>	the Bullet controller (0x2C790 bytes, ctor 0x356A40)
 vostok::physics::bullet_character_controller	effective_crouch	0x201	u8	effective crouch: set by the crouch states (0x337810), cleared only when it can stand (+202h, 0x337830) or on jump (0x2D793E); serialized (0x7FBA0); player_step 0x7BDAE shapes the capsule from it
-survarium::medical_stopping_frame	player	0x4	ptr<survarium::player>	medical.stopping's first argument (by the site ESP, the return address at +0): the staggered player
-survarium::medical_stopping_frame	sum	0x8	f32	its second: the recent hits' stopping power after Spring's list 42, written back
 vostok::animation::registry_key	first	0x0	ptr<vostok::resources::managed_resource>	an animation pair's first resource, the registry's key (the 1st-view clip; animations_registry::register_animation 0x2EF130 keeps it at the entry's +0, the lookup 0x2D6590 compares it first)
 vostok::animation::registry_key	second	0x4	ptr<vostok::resources::managed_resource>	the pair's second resource (the 3rd-view clip, the one an id resolves to: 0x1F18B0 returns the entry's +4; the same resource as first for most pairs)
 survarium::animation_id_frame	registry	0x10	ptr<survarium::animations_registry>	ESP+10h at animations.id_missing: the lookup's registry argument (0x2D6590 pushed EBX, ESI, EDI after its return address)
@@ -862,9 +843,6 @@ vostok::sound::sound_propagator_emitter	options	0x8	obj<vostok::sound::sound_opt
 vostok::sound::sound_options	can_be_displaced	0x11	u8	the HDR cull may take its voice (0x5CACD); single_sound_cook's default 1 (0x6129F), raw_options can_be_displaced false makes it 0
 survarium::bullet	now	0x60	u32	the time it was last ticked to (bullet::tick 0x32C18E writes its EAX): at its check_collision, the end of the world's step
 survarium::bullet_owner	world_core	0x10	ptr<survarium::core_world>	the shooter's world core: a bullet's owner is its player's +110h (weapon_core::set_user 0x2E299D, the other emit 0x33AB8C; +4 the place is the player's +114h), so +10h is the player's +120h
-survarium::check_collision_frame	start	0x9C	ptr<f32>	the ray's start time (entry ESP+10h: s since the segment's origin; bullet::tick's +64h)
-survarium::check_collision_frame	end	0xA0	ptr<f32>	the piece's end time (entry ESP+14h): the ray ends where the bullet is then; a hit's time is start + (end - start) x distance / length (0x32D7D6)
-survarium::check_collision_frame	step_end	0xA4	ptr<f32>	the step's end time (entry ESP+18h): the world's time the bullet is ticked to, s since the segment's origin
 vostok::physics::ray_result	fraction	0xC	f32	the hit's fraction of the ray, 0..1 (its callback's m_closestHitFraction; 0 on a miss)
 vostok::physics::ray_result	part	0x20	u32	the hit's shape part (the callback's +60h: a compound child's or a triangle's index, 0 a bare primitive, -1 none)
 vostok::physics::ray_result	part_kind	0x24	u8	the callback's +68h (1 a bare primitive)
@@ -943,7 +921,6 @@ vostok::physics::bullet_character_controller	position	0xB0	f32	its position, a f
 vostok::physics::bullet_character_controller	support_normal	0x2C710	f32	the supporting surface normal, a float3 (on_ground 0x7EF90: its y at least cos 50 deg [0x21E51D8]; need_slide_on_supporting_surface 0x7BC20)
 vostok::physics::bullet_character_controller	velocity	0x2C770	f32	its fall and slide velocity, a float3, never the walk's: step_down 0x7E1B0 zeroes it on walkable ground (0x7E502..0x7E51A) and adds gravity in the air (0x7E6E6..0x7E754), player_step writes only the up axis's part (0x7BF8A), update_slide_velocity 0x7FEA0 a slope's; so 0 for a player walking, running or sprinting on the ground (on_ground 0x7EF90: |y| under 4.0 [0xA7AB10]). The travelled speed is the player's +334h
 vostok::physics::bullet_character_controller	tick	0x2C704	f32	the physics tick in seconds, 0.05: updateAction 0x7B760 compares a step's dt with it, player_step gives a part its share dt over it (0x7C140)
-survarium::assign_physics_transform_frame	ends_tick	0x10	u8	base_player::assign_physics_transform's third argument (a tick delegate's: ms, time, this byte; tick_delegates 0x2D1DF8): 1 when the step ends on a 50 ms boundary (atomic_tick's sete, 0x2D1E32); only the low byte is set
 vostok::physics::bt_broadphase_proxy	group	0x4	u16	m_collisionFilterGroup (needsCollision 0x75BD8; 40h a hit model)
 vostok::physics::bt_broadphase_proxy	mask	0x6	u16	m_collisionFilterMask: the groups that meet it (needsCollision 0x73D7E)
 vostok::physics::bullet_physics_world	listeners	0xC	obj<vostok::physics::contact_listener>	the header of its map of contact listeners by object (a multimap, 0x78310): parent is the root, left the first
@@ -1146,8 +1123,7 @@ survarium::image	d3d9_module	0xAF1194	u32	the delayed import d3d9.dll's module s
 survarium::image	dxgi_module	0xAF30CC	u32	the delayed import dxgi.dll's module slot (as d3d9_module); patch 83 puts DXVK's dxgi there
 survarium::image	d3d11_module	0xAF30D0	u32	the delayed import d3d11.dll's module slot (as d3d9_module); patch 83 puts DXVK's d3d11 there
 vostok::ai::fsm	selected	0x10	u32	resolved state pointer, cleared before the serialized id search (0x38CCFE); dereferenced at 0x38CD29
-survarium::generic_anomaly_core	states_begin	0x68	ptr<u8>	state pointer vector, deserialize 0x31B0FF
-survarium::generic_anomaly_core	states_end	0x6C	ptr<u8>	state pointer vector end (constructor/registration); bound for serialized state id
+survarium::generic_anomaly_core	states_end	0x184	ptr<survarium::anomaly_state_slot>	the end of them
 survarium::network_client	pvp_match	0x1F1C40	ptr<survarium::pvp_match>	the live match wrapper, process_dynamic_match_info 0x27C0FF; core at +1F8h
 survarium::core_world	rules_begin	0x18824	ptr<survarium::rule_entry>	owned rule pointer vector, world serialization and Research's rule lookup
 survarium::core_world	rules_end	0x18828	ptr<survarium::rule_entry>	end of the rule pointer vector
@@ -1222,11 +1198,10 @@ survarium::login_status_frame	end	0x20	ptr<u8>	the text's end, its buffer's last
 survarium::player	use_user	0x130	obj<survarium::usable_user>	its usable_object_user_data (0.10b collision_user +4): what a usable object's can_use and use get (detect_usable_object 0x2D85C6, apply_new_input 0x2D88B7)
 survarium::usable_user	player	0x0	ptr<survarium::player>	usable_object_user_data's owner: the player (0.10b +0; the can_use bodies read [ESP+4]'s +0)
 survarium::usable_user	object	0x4	u32	the usable object in use (a battery's +14h), 0 none: the player's +134h (base_player::update_use 0x2D86A4 runs only while it is set, 0x2DAB01); use_initialize sets it (0x300808), use_finalize clears it (0x2F85BC)
-survarium::usable_user	argument	0x8	u32	use_initialize's second argument (0x30080B), cleared by use_finalize
 survarium::usable_user	offset	0xC	f32	the use's start eye offset (x, y, z), carried with the feet: victory_item_core::update_use 0x30086A adds it to the user's transform (+118h vfn +28h, +30h..+38h)
 survarium::usable_user	point	0x18	f32	the use's point (x, y, z): update_use ends the use (no) when the offset carried with the feet is farther than 2 m (0xA710D8) from it
 survarium::usable_user	progress	0x24	f32	the use's progress, zeroed by use_finalize (0x2F8609)
-survarium::usable_user	next	0x28	u32	the next user of the same object (its users list: the object's +28h count, +30h head, +34h tail; use_initialize 0x3007E6, 0x2F8574)
+survarium::usable_user	next	0x28	ptr<survarium::usable_user>	the next user of the same object (its users list: the object's +28h count, +30h head, +34h tail; use_initialize 0x3007E6, 0x2F8574)
 survarium::detect_frame	player	0x4	ptr<survarium::player>	detect_usable_object's player at its start (0x2D84C0, by the site's ESP): entry ESP+4
 survarium::detect_frame	point	0x8	ptr<f32>	its point: a float3 written with the hit point of the object found, or 0 (entry ESP+8)
 vostok::physics::hit_object	user	0xC	ptr<vostok::collision::game_object>	base_physics_object's user data, the game's object (0.10b +8; detect_usable_object reads +0Ch at 0x2D8587)
@@ -1236,8 +1211,6 @@ survarium::collision_geometry	subscribers	0xC	u32	its subscribers' begin (+10h t
 survarium::collision_geometry	ghost	0x18	ptr<vostok::physics::bt_ghost_object>	its ghost (collision_sensor::insert 0x3080F9 adds the ghost's object to the world with the geometry's group +20h and mask +22h while a subscriber senses)
 survarium::collision_geometry	physics	0x8	ptr<vostok::physics::bullet_physics_world>	the physics world it is in, 0 in none (collision_sensor::insert 0x3080E5, remove 0x3081E1)
 vostok::physics::bt_ghost_object	object	0x18	ptr<vostok::physics::bt_collision_object>	its Bullet object (collision_sensor::insert 0x308100: the world's addCollisionObject, vtable +1Ch); its transform and its compound shape (0.10b collision_geometry::load) kept while out of the world
-vostok::physics::sensor_question_frame	touched	0xC	u8	ghost_object_contact_test's callback's flag at 0x357C4E, which it returns (0x357CA1)
-vostok::physics::sensor_requery_frame	found	0x8	u32	requery_overlapping_objects' sum of what its ghosts' boxes meet (0x30824E, read at 0x3082A4)
 survarium::collision_geometry_slot	geometry	0x0	ptr<survarium::collision_geometry>	one of a collision sensor's geometries
 survarium::collision_geometry_slot	size	0x4	size	a pointer
 survarium::damage_zone	geometries	0x11C	ptr<survarium::collision_geometry_slot>	its collision sensor's (+108h, as generic_anomaly_core::activate_damage_zone 0x31B9B2 passes it) geometries (collision_sensor +14h: insert 0x3080D0)
@@ -1259,11 +1232,6 @@ survarium::artefact_container_core	geometry_count	0x3C	u32	how many (usable_obje
 survarium::artefact_container_core	artefact	0x4C	ptr<survarium::artefact>	the artefact it holds, 0 none (the anomaly's spawn puts one in, 0x31C955; transfer_artefact 0x31C8FD takes it out; can_use 0x31C6DC needs one in state 2)
 survarium::artefact_container_core	inserted	0x65	u8	1 while its anomaly has it in the world (generic_anomaly_core::activate 0x31B500 after usable_object::insert, deactivate 0x31B57F after remove); an anomaly that spawns no artefacts (+124h 0) never inserts it
 survarium::artefact_container_core	usable	0x0	obj<survarium::usable_object>	itself as its usable object: its primary vtable 0xA16C0C is a usable_object's (+30h can_use 0x31C6B0, +44h get_transform 0x2F8440, the first geometry's transform)
-vostok::physics::ray_hits	begin	0x0	ptr<vostok::physics::ray_result>	a buffer_vector<closest_ray_result> {begin, end, allocator, capacity end} (detect_usable_object's at 0x2D850F..0x2D851F, ray_query appends 0x777DE): the first hit
-vostok::physics::ray_hits	end	0x4	ptr<vostok::physics::ray_result>	past the last hit (the count is (end - begin) / 28h, 0x2D852C)
-vostok::physics::ray_hits	allocator	0x8	ptr<vostok::memory::pthreads3_allocator>	what grows it (0x788C0) and frees it: detect_usable_object gives the multithreaded one (0xA8001C)
-vostok::physics::ray_hits	capacity	0xC	ptr<vostok::physics::ray_result>	its room's end
-vostok::physics::ray_hits	size	0x10	size	four words
 vostok::physics::ray_hits	list	0x0	obj<vostok::memory::filled_list>	itself as any list a call fills
 vostok::memory::filled_list	begin	0x0	u32	a buffer_vector handed to a call to be filled: its first value, 0 without any
 vostok::memory::filled_list	end	0x4	u32	past its last value
@@ -1293,9 +1261,6 @@ survarium::player_params_modifiers_container	artefact_ranks	0xA0	f32	modifier 40
 survarium::player	stamina	0x6C0	obj<survarium::player_stamina>	the embedded stamina (ctor 0x2D6E5C, tick 0x2D8FBC lea eax,[edi+6C0h])
 survarium::player_stamina	maximum	0x0	f32	the most stamina: player_stamina::regenerate clamps current to it (0x329925 movss xmm1,[edi])
 survarium::player_stamina	current	0x6C	f32	the stamina now, 0..maximum (regenerate writes it at 0x329938 / 0x32994F)
-survarium::spring_reload_frame	spring	0x4	ptr<survarium::skill_spring>	artefact.spring_reload's argument (by the site ESP, the return address at +0): the Spring whose passive is linked
-survarium::artefact_fire_frame	artefact	0x4	ptr<survarium::artefact>	artefact.fire's first argument (by the site ESP, the return address at +0): a copy patch 54's press would fire (state 3, cooldown 0)
-survarium::artefact_fire_frame	fires	0x8	u32	its second: pushed 1; 0 written for a copy past the 4 of its kind that count for its holder (it does not fire and stays ready)
 survarium::rattle_gains_frame	player	0x4	ptr<survarium::player>	artefact.rattle_gains first argument, the player making the sound (ESP+0 holds the return address)
 survarium::rattle_gains_frame	gains	0x8	ptr<skhid::rattle_gains>	second argument, storage owned by rattle_026g.c for this call
 skhid::rattle_gains	steps	0x0	f32	step volume multiplier
@@ -1362,14 +1327,9 @@ survarium::skill_onyx	active_piercing_add	0xF04	f32	piercing = (piercing + this)
 survarium::skill_onyx	active_piercing_mul	0xF08	f32	the active's piercing factor
 survarium::skill_onyx	absorb	0xF18	f32	the most an active takes off a hit: absorb_total (+0F0Ch) from enable_active (0x312934), only read by protect (0x312C77)
 survarium::damage_cell	value	0x0	f32	a hit's damage or piercing, a float the caller owns (body_part_parameters::hit_by_type's &damage EBX, &piercing ESP+144h)
-survarium::damage_route	pool	0x0	ptr<survarium::medical_pool>	the pool receiving this share of the hit (apply_damage 0x33FAC4)
-survarium::route_frame	zone	0xC	ptr<survarium::medical_pool>	the calling hit_by_type's EBP saved at 0x33FA83, the brain, face or other source zone
-survarium::protectors_frame	piercing	0x144	ptr<survarium::damage_cell>	hit_by_type's &piercing argument by the ESP of its protectors' loop (0x32A042 mov edx,[esp+144h], 0x32A058)
 survarium::generic_anomaly_core	containers_begin	0x140	ptr<survarium::artefact_container_slot>	its artefact containers' vector begin (spawn_artefact 0x31B70B: (end - begin) / 4 containers); equal to the end: no container, it never spawns an artefact
 survarium::generic_anomaly_core	containers_end	0x144	ptr<survarium::artefact_container_slot>	its artefact containers' vector end (spawn_artefact 0x31B70B)
 survarium::generic_anomaly_core	pool_count	0x1B4	u32	its pool's artefacts (register_artefacts 0x31B8EB, 0x31B97F): the cook makes count of each config artefacts entry, registered in that order
-survarium::keeper_register_frame	anomaly	0x4	ptr<survarium::generic_anomaly_core>	register_artefacts 0x31B8E0's first argument (by the site ESP, the return address at +0): the anomaly whose pool it registers
-survarium::keeper_register_frame	world	0x8	ptr<survarium::core_world>	its second: the core world, whose artefact vector (+18940h) the pool is pushed onto, each id its index then
 survarium::artefact	default_count	0x27C	u16	the count the anomaly's spawn gives it (artefact_base::on_spawned 0x3134C0: 0xFFFF is 1); set by the constructor from its config (0x3130C4)
 survarium::artefact	cooldown_left	0x28C	u32	ms of its cooldown left (tick 0x313213 counts it down outside state 4; action 0x313313 needs 0); the spawn sets 0 (0x313518)
 survarium::artefact	active_since	0x2A0	u32	the time its active began: the constructor writes u32::MAX (0x313059), action writes the time (0x313333); read only in state 4 (deserialize 0x313860), in every world in every state (serialize 0x313735, deserialize 0x3137F7), no other code writes it; patch 109 writes 0 at a Keeper gift (its mark: given)
@@ -1669,8 +1629,6 @@ survarium::update_camera_frame	pivot	0x10	f32	player::update_camera's local [esp
 survarium::game	map_name	0x55E0	obj<vostok::buffer_string>	the match's project, as its maps_dict id's game mode config names it (mode.match_making_params.map_name, e.g. level_01/day_2): network_client::query_players assigns it before game_world::load (0x27B085), the replay's query too (0x218F3C); a buffer_string over 200h bytes at +55ECh (game::game 0x1E9291); never cleared, so the last match's in the lobby
 vostok::file_open_options	assert_on_failure	0x8	u32	4179F passes to path normalization; 400D5 tests before file-open assertion
 vostok::replay_path	bytes	0x0	u8	Resolved ANSI replay path, caller-owned 260-byte buffer (1F02C0)
-survarium::player_respawn_rule_base	team_2_points	0x190	ptr<survarium::respawn_point_core>	the team-2 group of respawn points, inline (cook 0x2C6A12: team 0, 1, 2 at +188h, +18Ch, +190h; select 0x317397)
-survarium::player_respawn_rule_base	team_2_count	0x19C	u32	their count (counts at +194h, +198h, +19Ch; 0x317368)
 survarium::player_respawn_rule_base	core	0x134	ptr<survarium::core_world>	its world core: the tick (0x316820) asks it each place's player, core_active_player 0x2D0AB0 at 0x3168A8 with [rule+134h] (0x31689F); spawn_player 0x316DA0 reads its places
 survarium::respawn_point_core	position	0x8	f32	its position, a float3 (is_clear_for_team 0x2F483F)
 survarium::respawn_point_core	yaw	0x14	f32	facing angle given to spawn_player (0x316E68)
@@ -1683,11 +1641,6 @@ survarium::player_vector	begin	0x0	ptr<survarium::player_slot>	a vector of playe
 survarium::player_vector	end	0x4	ptr<survarium::player_slot>	its end
 survarium::player_slot	player	0x0	ptr<survarium::player>	a player of the vector
 survarium::player_slot	size	0x4	size	a pointer
-survarium::respawn_select_frame	team	0x8	u32	select_respawn_points' team (ebp+8): the tick's due vector's index, 0 or 1
-survarium::respawn_select_frame	due	0xC	ptr<survarium::player_vector>	that team's due players (ebp+0Ch)
-survarium::respawn_select_frame	living	0x10	ptr<survarium::player_vector>	the living players (ebp+10h, given to 0x2F4800)
-survarium::respawn_select_frame	time	0x18	u32	the tick's time, ms (ebp+18h)
-survarium::respawn_select_frame	chosen	0x1C	ptr<survarium::respawn_point_vector>	the chosen points, one for each due player in order (ebp+1Ch; the tick spawns the first that many)
 survarium::respawn_point_vector	begin	0x0	ptr<survarium::respawn_point_slot>	a vector of point pointers: its first (filled by push_back 0x3174C0)
 survarium::respawn_point_vector	end	0x4	ptr<survarium::respawn_point_slot>	its end (push_back 0x3174C0 writes the point there and moves it on by 4)
 survarium::respawn_point_slot	point	0x0	ptr<survarium::respawn_point_core>	a point of the vector
@@ -1699,42 +1652,15 @@ survarium::game_world_ui	kd	0xBC	obj<survarium::hud_kd>	the hud state's +98h: a 
 survarium::hud_kd	kills	0x0	u16	the place's kills (the rule's +110h + 8 x place, 0x32399C)
 survarium::hud_kd	deaths	0x2	u16	its deaths (0x3239AC)
 survarium::hud_kd	size	0x8	size	a place's record (0x32399C: place x 8)
-survarium::match_rule	time_start	0x12C	u32	timelimit type 2 only: state start, rule_completed 0x318364
-survarium::match_rule	match_ms	0x138	u32	timelimit type 2 only: match duration, rule_completed 0x31837D
-survarium::match_rule	time_state	0x148	u32	timelimit type 2 only: state, rule_completed 0x31836B
 survarium::kd_stats_rule	records	0x110	obj<survarium::hud_kd>	twenty serialized KD records, on_event 0x3237EF and 0x323857
 survarium::kd_stats_rule	places	0x1B0	u8	serialized record count (patched constructor fixes it at 20); constructor 0x3237C3 and fill_match_hud_state 0x323982
 survarium::kd_stats_rule	core	0x1B4	ptr<survarium::core_world>	the owning world, on_event 0x32380C
-survarium::kd_event_frame	event	0x4	u32	on_event first argument: event 1 is a death, 0x3237E0
-survarium::kd_event_frame	time	0xC	u32	on_event third argument: completed world time, dispatched by 0x2D1EC0
 survarium::pvp_match	options	0x124	ptr<survarium::match_options>	borrowed match options (constructor 0x2D55B0 argument +10h); lj_native_install updates this roster, UI 0x23B42C..0x23B435 reads it
 survarium::respawn_point_core	protection_ms	0x20	u32	invulnerability duration in milliseconds, load 0x2F4628..0x2F4630 multiplies legacy seconds by 1000
-survarium::respawn_entered_frame	place	0x4	u8	player_respawn_rule_base::on_player_entered_match 0x316BC0's place (entry ESP+4, its low byte: movzx eax,byte [esp+4]); entry ESP+8 the enter time, which becomes the place's respawn time (+138h + 4 x place)
-survarium::respawn_entered_frame	time	0x8	u32	its second argument, the entry's tick (0x316BC5 mov edx,[esp+8], stored as the place's respawn time)
-survarium::throw_grenade_state	grenade_set	0x17C	ptr<survarium::grenade_set_core>	the grenade set being thrown: its deserialize 0x33A5AB..0x33A5F7 takes it from the profile slot the world names; is_ready_for_transition 0x33A677 and the throw 0x33A7BB read it
 survarium::throw_grenade_state	grenade_index	0x180	u8	m_grenade_index: the set's grenade being thrown, 0FFh none (initialize 0x33A45C); the world's byte as read (deserialize 0x33A640); grenade_set_core::pull_pin 0x30A120 gives the game's own (0x3103DD)
-survarium::grenade_set_core	grenades_begin	0x268	u32	its grenades' vector begin (the constructor 0x309AFF; each entry a grenade object, walked to the end by 0x309E70): (end - begin) / 4 grenades
-survarium::grenade_set_core	grenades_end	0x26C	u32	its grenades' vector end (0x309E71); pull_pin 0x30A1C2 and throw_grenade 0x30A268 index from begin with no bound
-survarium::grenade_set_core	vtable	0x0	u32	its vtable: GRENADE_SET_VTABLE (the client's grenade_set, made by 0x25DD3C) or GRENADE_SET_CORE_VTABLE (grenade_set_core, 0x2E7E1B); the throw grenade state takes its set from a profile slot the world names (0x33A5AB) with no type test
 survarium::image	grenade_set_vtable	0xA0B56C	u32	grenade_set's vtable (RTTI .?AVgrenade_set@survarium@@, offset 0; written at 0x25DD45 over grenade_set_core's)
 survarium::image	grenade_set_core_vtable	0xA14824	u32	grenade_set_core's vtable (RTTI .?AVgrenade_set_core@survarium@@, offset 0; its constructor 0x309AF8)
-survarium::animation_end_aware_state	methods	0x0	ptr<survarium::weapon_state_methods>	its vtable (every weapon_core_*state class; RTTI)
-survarium::animation_end_aware_state	index_of_animation_to_wait	0x134	u8	m_index_of_animation_to_wait: an index of the handles from [state+130h] (the object's own, every constructor), 0FFh none; the world's byte as read (deserialize 0x30DBB0, 0x30DC7C); on_animation_end 0x30DB8E, 0x3106A2, 0x310D06 compare [[state+130h]+index*4] with no bound
-survarium::animation_end_aware_state	animation_handles	0x130	u32	the address of its clips' handles, [[state+130h]+index*4] the clip on_animation_end (0x30DB84) waits the end of: the state's own +144h for the reload classes (every constructor: 303 0x30E2FA, 311 0x30F6AC, 314 0x30FF8C); their get_weapon_lexeme write +134h = (pick*8 + state+144h - [+130h]) >> 2 (0x30FEE4, 0x30F5FA, 0x30E237)
-survarium::weapon_state_methods	register_animations	0x1C	u32	slot 7, register_animations: one per layout of the state's animation handles (REGISTER_*_ANIMATIONS), kept by every derived class (the weapon_sound_events_handler_state templates; RTTI)
-survarium::image	register_show_hide_animations	0x24B700	u32	show and hide states' register_animations: 5 handles from +13Ch (4, then +14Ch); their stores give 0 or 2 (0x30DF55)
-survarium::image	register_reload_animations	0x24B760	u32	reload state's register_animations: 5 handles from +144h (4, then +154h); its store 0 or 2 (0x30E237)
-survarium::image	register_fire_animations	0x24B7C0	u32	fire and chamber_a_round states' register_animations: 9 handles from +144h (8, then +164h); stores 0..6 (0x30E56A, 0x30F5FA) and 8 (fire, 0x30E83E)
-survarium::image	register_fire_twice_animations	0x24B820	u32	double-barrel's and pistol's fire and reload states' register_animations: 10 handles from +144h (8, then 2 at +164h); stores 0..6 (0x30FEE4) and 8, 9 (fire, 0x30F877)
-survarium::image	register_throw_substate_animations	0x24B880	u32	the throw grenade substates' register_animations: 4 handles from +140h; stores 0 or 2 (0x310374)
-survarium::image	register_shotgun_substate_animations	0x24B8C0	u32	the shotgun reload substates' register_animations: 5 handles from +138h (4, then +148h); stores 0 or 2 (0x3110B2)
-survarium::image	register_melee_animations	0x24B920	u32	melee state's register_animations: 4 handles from +144h; stores 0 or 2 (0x310C36)
 survarium::inventory	grenade_slot	0x17C	u32	m_grenade_slot: the selected grenade set's slot, 17h none (the constructor 0x2FC53D; grenade_set_core 0x309DEE, 0x309DFD; the world's byte)
-survarium::grenade_set_core	slot	0x254	u32	its profile_slot_id(): the throw state's serialize writes its low byte (0x33A521); 0x310473 and 0x33A74B compare the inventory's grenade slot with it
-survarium::grenade_set_core	config	0x25C	ptr<survarium::grenade_set_config>	its config (pull_pin 0x30A15C, 0x30A1A4)
-survarium::grenade_set_core	amount	0x260	u16	a stacked set's amount: pull_pin 0x30A120 stores amount-1 and indexes its grenades with that new amount's low byte (0x30A1B3), 1 for a set not stacked
-survarium::grenade_set_config	stacked	0x22A	u8	is_stack (pull_pin 0x30A16C, 0x30A1AA): not 0, the pull indexes by the amount
-survarium::grenade_choice_frame	wanted	0x4	u8	0x33A730's argument at the site ESP (no push before 0x33A73F; ret 4): it returns whether (the inventory's grenade slot == the set's slot) equals it
 survarium::game_world	sound_scene	0x94	ptr<vostok::sound::sound_scene>	its sound scene: on_after_tick 0x1F764C gives it the listener every tick (set_listener_properties 0x587D0, with no test for 0)
 vostok::sound::sound_scene	world	0x11C	ptr<vostok::sound::sound_world>	its sound world (notify_listener2 0x5C390)
 vostok::sound::sound_world	panning	0xCC	obj<vostok::sound::panning_lut>	its panning table, inside it: 512 directions of 9 gains, filled once by its constructor 0x5E150 in the sound world's (0x58D90); notify_listener2 0x5C396 gives its address to calculate_3d_pan
@@ -1746,27 +1672,15 @@ survarium::victory_item_core	machine_states	0x168	u32	its state machine's (vosto
 survarium::victory_item_core	machine_head	0x170	ptr<survarium::battery_state>	the machine's first state, take (initialize_logic 0x3019E9; initialize 0x300BF6 starts there)
 survarium::victory_item_core	machine_tail	0x174	ptr<survarium::battery_state>	the machine's last state (initialize_logic 0x301A4A: put); a state's +4 the next
 survarium::victory_item_core	machine_current	0x178	ptr<survarium::battery_state>	the machine's current state (fsm +10h: fsm::tick 0x38CA30, serialize 0x38CC9E writes its index in the list)
-survarium::battery_state	vtable	0x0	u32	its vtable: take 0xA1BF84, carry 0xA1BFB8, put 0xA1BFE8 (their constructors 0x338987, 0x338C1B, 0x338F47); patch 143's swing a copy of the take's (battery_hit.toml)
+survarium::battery_state	vtable	0x0	u32	its vtable: take 0xA1BF84, carry 0xA1BFB8, put 0xA1BFE8 (their constructors 0x338987, 0x338C1B, 0x338F47)
 survarium::battery_state	next	0x4	ptr<survarium::battery_state>	the next state of its machine's list (initialize_logic 0x3019F7; fsm::deserialize 0x38CD14 walks it to the saved index)
-survarium::battery_state	transitions_head	0x10	ptr<survarium::fsm_transition>	its first transition (fsm::append_transition 0x38C9F7; fsm::tick 0x38CA47 tries them in order)
 survarium::battery_state	battery	0x1C	ptr<survarium::victory_item_core>	its battery (the constructors' first argument, 0x338965)
 survarium::battery_state	kind	0x20	u32	what it is: 1 take, 3 carry, 2 put (0x338968, 0x338C09, 0x338F28); victory_item_core::is_carrying 0x3018C8 tests 3
 survarium::battery_state	ready	0x28	u8	m_animation_has_been_ended: its clip ended (0x344859), so its transitions are tried (0x338930); 0 at initialize (0x3447D7)
 survarium::battery_state	size	0xEC	size	a take or put state's bytes (initialize_logic 0x30193A, 0x3019A6)
 survarium::battery_carry_state	size	0xE0	size	the carry state's bytes (initialize_logic 0x301974); a battery_state in its machine's list
-survarium::fsm_transition	predicate	0x0	obj<survarium::fsm_predicate>	its predicate, a boost::function0<bool> (fsm::append_transition copies it, 0x38C9AD)
-survarium::fsm_transition	destination	0x20	ptr<survarium::battery_state>	the state it goes to (0x38C9E4)
-survarium::fsm_transition	next	0x24	ptr<survarium::fsm_transition>	the next transition of its state (0x38CA0C)
-survarium::fsm_predicate	manager	0x0	u32	the functor's vtable, bit 0 set when its buffer is copied as bytes (0x28F04E) and never destroyed (0x38C9C4); 0 none
-survarium::fsm_predicate	buffer	0x8	obj<survarium::predicate_buffer>	its 24-byte buffer, the address its invoker gets (fsm::tick 0x38CA76: lea ecx,[edi+8])
-survarium::predicate_buffer	function	0x0	u32	its first word: a function-pointer functor's function (0x372420 for take -> carry, initialize_logic 0x301A7F), which its invoker 0x303450 enters with the buffer's address on the stack
-survarium::predicate_buffer	battery	0x4	ptr<survarium::victory_item_core>	its second word: patch 143's carry -> swing predicate's battery (the native function-pointer functor never reads it)
-survarium::fsm_predicate	size	0x20	size	a boost::function0<bool>: the tagged vtable, a pad, the 24-byte buffer (0x28F052..0x28F06E)
 survarium::battery_clips	size	0x18	size	a battery state's six clips (4 player, 2 battery: on_animations_loaded 0x2FA5C3; the take constructor's 0x3389DA, 0x338A4A)
 survarium::battery_logic_frame	put_clips	0x28	obj<survarium::battery_clips>	the put state's six clips at battery.logic (initialize_logic's fourth argument, lea edx,[esp+2Ch] after one push at 0x2FA7CD)
-survarium::take_state_methods	rtti	-4	u32	native complete object locator
-survarium::take_state_methods	size	0x30	size	twelve methods: destructor, initialize 0x344730, execute 0x344B30, finalize 0x3447F0 (+0Ch), serialize, deserialize, is_ready 0x338930, register_animations 0x339150, +20h 0x397C20, item_and_hands_expression 0x338B20, is_user_dead 0x344C90, +2Ch 0x338EF0
-survarium::image	take_state_methods	0xA1BF84	obj<survarium::take_state_methods>	victory_item_core_take_state's vtable including RTTI at -4 (its constructor 0x338987)
 survarium::image	take_state_name	0xAE1E18	u32	the take state's type descriptor: initialize_logic's allocation name for a take state (0x30192D, engine_allocation_name)
 survarium::image	carry_state_name	0xAE1E50	u32	the carry state's type descriptor: initialize_logic's allocation name for the carry state (0x301969, engine_allocation_name)
 survarium::image	fsm_function_predicate	0xA13CAC	u32	the functor vtable of a plain bool(*)() predicate: manager 0x303420, invoker 0x303450 (initialize_logic 0x301A7A, tagged | 1)
@@ -2055,11 +1969,6 @@ survarium::player_killed_frame	victim	0x24	u8	9th: the victim's place ([victim+1
 survarium::player_killed_frame	victim_position	0x28	ptr<f32>	10th: the victim's position, its transform's +30h in place (lea edx,[esi+43Ch], 0x2DA438)
 survarium::player_killed_frame	victim_kit	0x30	u8	12th: the victim's kit ([victim+115h], 0x2DA427)
 survarium::player_killed_frame	headshot	0x38	u8	14th: not 0 for a headshot (the byte generate_killed_event keeps at its [esp+54h], 0x2DA30F; on_player_killed's event 15)
-survarium::hit_event_frame	attacker	0x24	u8	generate_hit_event's 2nd argument by the site's ESP at 0x2DA10C: the attacker's place, 0FFh none (pushed for the handler at 0x2DA15B)
-survarium::hit_event_frame	pain	0x30	f32	its 5th argument: the pain the victim lost in the hit, which the damage record adds for the attacker (movss xmm0,[esp+30h] 0x2DA0C6, the handler's slot +18h, 0x2F58E0)
-survarium::hit_event_frame	melee	0x34	u8	the hit is the gun's own stock: [bullet+40h] == weapon+53Ch (set on every path, 0x2DA016, 0x2DA032, 0x2DA038); on_player_damaged counts no hit then
-survarium::hit_event_frame	counted	0x38	u8	its 7th argument: the flag on_player_damaged needs to count the hit (0x2F5493)
-survarium::on_fire_frame	count	0x14	u16	on_fire's argument by the site's ESP at 0x2D7843: the bullets fired (instant_fire's pellet count), whose low word on_player_weapon_firing adds to event 22 (0x2F5519)
 survarium::fire_user	player	-0x110	obj<survarium::player>	the player it is the +110h interface of (vtable 0xA10B1C; on_fire 0x2D7816: lea ebp,[esi-110h])
 survarium::player_killed_frame	melee	0x3C	u8	15th: the kill is by the gun's own stock ([bullet+40h] == weapon+53Ch, 0x2DA2CD..0x2DA2D7)
 survarium::player_killed_frame	bullet	0x44	ptr<survarium::bullet>	17th: the killing bullet or 0 (push ebp 0x2DA416: generate_killed_event's 5th argument, hit_impl's [ebp-4])
@@ -2085,13 +1994,11 @@ survarium::tick_delegate	function	0x4	u32	its function: thiscall (dt, time, step
 survarium::tick_delegate	previous	0x8	ptr<survarium::tick_delegate>	the list's previous
 survarium::tick_delegate	next	0xC	ptr<survarium::tick_delegate>	the list's next
 survarium::tick_delegate	order	0x10	u32	its key: the core's counter at registration (0x318070; atomic_tick's sort 0x2D1D20)
-survarium::tick_delegate	enabled	0x14	u8	1: called
 survarium::tick_delegate	size	0x18	size	a delegate
 survarium::tick_list	count	0x0	u32	a tick list's delegates
 survarium::tick_list	head	0x4	ptr<survarium::tick_delegate>	its first
 survarium::tick_list	tail	0x8	ptr<survarium::tick_delegate>	its last
 survarium::tick_counter	value	0x0	u32	the next registration's order (timelimit's set_game_world_core 0x318066 reads and increments it)
-survarium::core_world	logic_ticks	0x18850	obj<survarium::tick_list>	atomic_tick's second list (core+18840h + 10h; the time rule's tick, 0x318070)
 survarium::core_world	tick_counter	0x18FB0	ptr<survarium::tick_counter>	the registrations' counter
 survarium::core_world	blackboard	0x188B0	obj<survarium::blackboard>	the rules' blackboard (0x2D58F0 gives it to slot 12)
 survarium::blackboard	team_1_respawn	0x8	u8	entry 0's bool: team 0 may respawn (0xFF from the constructor; the death handler 0x316AFA)
@@ -2116,10 +2023,6 @@ vostok::resources::cook_entry	cook	0x0	u32	a class's cook, 0 none
 vostok::resources::cook_entry	size	0x4	size	a place
 survarium::player_respawn_rule_base	times	0x138	u32	twenty scheduled respawn times; u32::MAX means unscheduled; tick 3168B4 compares against its time
 survarium::player_respawn_rule_base	respawn_time	0x114	u32	the config's respawn_time x 1000 (constructor 0x316783)
-survarium::respawn_tick_frame	elapsed	0x8	u32	player_respawn_rule_base::tick's first argument, the step's milliseconds
-survarium::respawn_tick_frame	time	0xC	u32	its second argument, the step's simulation time (0x3168B4 compares each place's time with it; 0x3169A2 passes it to the spawn)
-survarium::death_delay_frame	data	0x1C	ptr<survarium::kill_event>	the death handler's data at 0x316B6B (its argument: ESP+1Ch there)
-survarium::death_delay_frame	time	0x20	u32	the death's time at 0x316B6B (ESP+20h; read at 0x316B71)
 survarium::base_game_statistics_handler	team_zero_points	0x31D4	u16	team score, tdm rule writes at 316257; Research uses the same field
 survarium::base_game_statistics_handler	team_one_points	0x31D6	u16	second team score, tdm rule 316257
 survarium::base_game_statistics_handler	winner	0x31E4	u8	winning team 0 or 1, 2 for no winner; tdm rule and Research publish here
@@ -2132,7 +2035,6 @@ vostok::resources::queries_result	sound	0x12C	ptr<vostok::sound::sound_emitter>	
 survarium::bullet	born	0x5C	u32	m_born_time_in_ms: the time it was fired (emit_bullet's time, the constructor 0x32BAF5; the stats' on_player_damaged gets it, 0x2DA164), moved on by change_trajectory at every pierce and ricochet (add [esi+5Ch], 0x32EE7E): the current segment's start: no key of the bullet (its id is)
 survarium::damage_collector	victim	0x0	u8	the inflicted_damage_collector's place of the player its last hits went into, 0FFh none: player::generate_hit_event writes it (0x1F3D62; a hit on another player resets it first, 0x1F3CFD), player::tick resets it some time after the last (0x246F2F); draw_damage_collector shows a change of it or of +8 (0x238243)
 survarium::damage_collector	time	0x4	u32	the time of its last hit (generate_hit_event's 1st argument, 0x1F3D5F), which player::tick ages (0x246F1E)
-survarium::collector_hit_frame	attacker	0x18	u32	player::generate_hit_event's 2nd argument (entry ESP+8) by the ESP of a site after its four pushes and the base's call (0x1F3C7E..0x1F3CA3, ESP entry - 10h): the shooter's place, whose player's collector it writes (get_player 0x1F3CC7)
 survarium::player_params_modifiers_container	technical_ranks	0xBC	f32	modifier 47 spot_enemy_traps (no getter call; its name only in the two name tables, refs 0x928504 and 0x9C9CA4; no kit-stride read of its offset; neither the stock resources.db nor the server game data names it): the technical tree's packed skills; technical-skills.md
 survarium::player_profile	items	0x1568	obj<survarium::item_record>	the profile's items, 0B4h each: a kit slot's item index is into them (apply_kit_parameter 0x2F76C3: lea eax,[edx*0B4h+ebp+1568h])
 survarium::profile_kit_record	slots	0x40	obj<survarium::kit_slots>	apply_kit_parameter's EBX, profile +58h + kit x 704h (0x2F7676): its 23 slot words at +40h (0x2F76A6 reads [ebx+slot*4+40h])
@@ -2150,7 +2052,7 @@ survarium::player_stamina	clock	0x70	u32	m_current_time_in_ms, the stamina's sim
 survarium::battery_take_state	item	0x1C	ptr<survarium::victory_item_core>	the take state's battery (victory_item_core_take_state ctor 0x338965)
 survarium::battery_take_frame	scale	0x0	f32	item_and_hands_expression's time scale for the taker's animation, just stored (fstp [esp] at 0x338B5E; state +0E8h's)
 survarium::booby_trap_core	set	0x194	ptr<survarium::booby_trap_set>	m_owner: the pocket item (booby_trap_set_core) the trap is of
-survarium::booby_trap_core	state	0x198	u8	m_trap_state: 0 removed, 1 armed, 2 fired, 3 disarmed (switch_to_state 0x305210; serialize 0x3052E0)
+survarium::booby_trap_core	state	0x198	u32	m_trap_state: 0 removed, 1 armed, 2 fired, 3 disarmed (switch_to_state 0x305210; serialize 0x3052E0)
 survarium::booby_trap_core	explosive	0x220	u8	data/is_explosive (load 0x304849; stock false)
 survarium::booby_trap_core	action_time	0x260	u32	m_action_time_in_ms: when the delayed action runs, -1 never (tick 0x304DC1; saved); a non-explosive trap never sets it natively, patch 180's Rearm keeps its reopening time there
 survarium::booby_trap_core	state_timer	0x268	u32	m_state_timer: ms left in the state, 0 none (tick 0x304DDC; saved)
@@ -2164,18 +2066,13 @@ survarium::grenade_set	grenades	0x268	ptr<survarium::grenade_slot>	its grenade o
 survarium::grenade_set	grenades_end	0x26C	ptr<survarium::grenade_slot>	the vector's end
 survarium::grenade_slot	grenade	0x0	ptr<survarium::grenade_core>	one grenade object
 survarium::grenade_slot	size	0x4	size	a pointer
-survarium::grenade_core	physics	0x148	u32	the physics world while it flies, 0 otherwise (throw 0x303C45, remove 0x303D88)
 survarium::grenade_core	explode_time	0x14C	u32	m_explode_time_ms, absolute; -1 not armed (arm 0x303B94, disarm 0x303D3B; saved)
-survarium::medical_hit	item	0x40	ptr<survarium::item>	the item the hit came from (hit_info ctor's tenth argument): a grenade's stack, a trap's set
-survarium::killed_event_frame	time	0x44	u32	generate_killed_event's first argument by ESP at 0x2DA3DF: the hit's time (0x2DA3AD reads it there)
-survarium::killed_event_frame	killer	0x48	u8	its second: the killer's place, 0FFh none (0x2DA3B4)
-survarium::killed_event_frame	source	0x50	ptr<survarium::item>	its fourth: the item the kill came from (hit +40h; a grenade's own stack)
 survarium::image	trap_set_vtable	0xA044D4	u32	the game's booby_trap_set vtable (client class; technical-skills.md)
 survarium::image	trap_set_core_vtable	0xA14414	u32	booby_trap_set_core's vtable (ctor 0x305950); its +64h answers no grenade set
 survarium::item	trap_set	0x0	obj<survarium::booby_trap_set>	itself as a trap stack: only when its vtable is one of the two trap set vtables, which the reader checks first
 survarium::booby_trap_set	amount	0x260	u16	m_amount: the traps left to place (action 0x306732 takes one; resupply 0x2FFCE0 raises it; saved by inventory_item::serialize)
-survarium::booby_trap_set	traps	0x268	u32	its trap objects' vector begin (one a unit of the kit slot's count, made at the cook; ctor 0x305A31): read as a word with traps_end for their number
-survarium::booby_trap_set	traps_end	0x26C	u32	the vector's end: (end - begin) / 4 objects
+survarium::booby_trap_set	traps	0x268	ptr<survarium::trap_slot>	its traps, one a unit of the kit slot's count, made at the cook (ctor 0x305A31)
+survarium::booby_trap_set	traps_end	0x26C	ptr<survarium::trap_slot>	the end of them
 survarium::weapon_sound_effect	world	0x34	ptr<survarium::game_world>	its game world (play_sound_callback 0x297E44: +9Ch its game, +53ACh the network client, +4 the local player whose place 0x297E6F compares with the user's; 0x297EFC: +94h the scene it emits into)
 survarium::weapon_sound_effect	pull_pin_handler	-0x148	u32	the word 148h before it: when the effect is weapon_sound_events_handler_state<weapon_core_throw_grenade_pull_pin_substate>'s (its +160h, initialize 0x2537C3), that state's +18h vtable 0xA052F0 (ctor 0x255386, the only write of that value in the image); inside its own state, as core_fire_handler
 survarium::image	pull_pin_sound_handler	0xA052F0	u32	weapon_sound_events_handler_state<weapon_core_throw_grenade_pull_pin_substate>'s +18h vtable (ctor 0x255386, the primary 0xA052C4 at 0x255380; "GThrow(pull)" 0x25534F)
@@ -2185,7 +2082,6 @@ survarium::image	pistol_fire_sound_handler	0xA05248	u32	weapon_sound_events_hand
 survarium::grenade_core	spent	0x154	u8	exploded: explode sets it (0x303B85, the game's 0x248758), arm clears it (0x303BA8); saved (serialize's flag bit 2)
 survarium::grenade_core	centre	0x1C0	f32	this tick's position, a float3: the transform +190h's translation (+30h), from the body while in the world (tick 0x303A8B..0x303A96), the hand's otherwise; deserialize loads it (0x3040B5)
 survarium::grenade_set	throw_power	0x2B8	f32	throw_power (ctor 0x309BB9): a throw's speed, times the thrower's modifier 27 (grenade_set_core::throw_grenade 0x30A2D5..0x30A312)
-survarium::set_input_frame	time	0x8	u32	base_player::set_input's first argument by EBP (push ebp / mov ebp,esp at 0x2D86E0): the input's time, ms
 survarium::core_place	kit_in_use	0xC	u8	the kit in use: its player is [place + kit x 4] (core_active_player 0x2D0AE7 with kit +0Ch; the late join copies it at 0x2D4CFD, the next kit +0Dh beside it)
 survarium::core_place	core	0x28	ptr<survarium::core_world>	its world core (apply_profile_input 0x321794: mov edx,[ecx+28h])
 survarium::core_place	place	0x2C	u8	its place (apply_profile_input 0x321790: movzx eax,byte [ecx+2Ch])
@@ -2213,8 +2109,6 @@ survarium::grenade_core	cloud_blast	0x25C	u32	patch 180's toxic cloud's blast, t
 survarium::grenade_core	cloud_centre	0x260	f32	patch 180's toxic cloud's centre, a float3 (centre +1C0h at the blast)
 survarium::grenade_core	toxic_particle	0x26C	ptr<vostok::particle::particle_system_instance>	patch 180's green particle_explosion instance of a smoke grenade (fx/explosions/smoke_grenade_toxic, the cook's fourth result, one reference owned until the dtor)
 survarium::grenade_serializable	grenade	-0x10	obj<survarium::grenade_core>	grenade_core's serializable subobject (its +10h, vtable 0xA046D0; serialize 0x303DA0 and deserialize 0x303F80 get it in ECX, [ecx-0Ch] m_id): the grenade 10h before it
-survarium::grenade_save_frame	state	0x23	u8	grenade_core::serialize's current_state byte by ESP at 0x303DF8 (stored at 0x303DF4, w<u8> 0x1F3DE0 writes it next): bits 0 in physics, 1 thrown, 2 spent; patch 180's bit 3 a toxic cloud
-survarium::grenade_load_frame	state	0x13	u8	grenade_core::deserialize's current_state byte by ESP at 0x30406C (stored at 0x303FB8, overwritten with bit 0 at 0x304099): patch 180's bit 3 a toxic cloud
 survarium::grenade_query_frame	requests	0x44	obj<survarium::resource_request>	grenade_cook::query_resources' three requests by ESP at 0x25E154 (model class 0Fh, particle_explosion class 3Dh, sound_explosion; filled 0x25E068..0x25E0A7)
 survarium::grenade_query_frame	callback	0x0	ptr<u8>	query_resources' first stack argument at this pre-call site: the cook's callback (0x25E1C0's boost function)
 survarium::grenade_query_frame	allocator	0x4	ptr<u8>	its second: the allocator
@@ -2254,7 +2148,7 @@ vostok::particle::image	smooth_noise_made	0x2261A34	u32	bit 0: the fractal sum 0
 survarium::player	owner	0x110	obj<survarium::bullet_owner>	its hit initiator / bullet owner (+4 its place; a grenade's +8 at a throw, 0x30A21A; weapon_core::set_user 0x2E299D)
 survarium::player	hit_receiver	0x118	obj<survarium::hit_receiver>	its hit receiver subobject: base_player::hit 0x2D9AE0's ECX (damage_zone_core 0x319C9A calls its vtable +20h)
 survarium::hit_part	name	0x4C	ptr<u8>	a hit's part descriptor as base_player::hit reads it: only its +4Ch, the part's name (0x2D9B0C, buffer_string 0x12780)
-survarium::hit_part	size	0x50	size	room for the descriptor up to its name
+survarium::hit_part	size	0x6C	size	a hit model has one for each bone (0x2D9A8F)
 survarium::hit_receiver	player	-0x118	obj<survarium::player>	the player whose hit receiver it is (base_player::hit 0x2D9B52: add esi,-118h)
 survarium::grenade_core	stack	0xC	ptr<survarium::grenade_set>	its stack, the thrower's pocket item (explode 0x24872E hands it to grenade_set_core::explode; deserialize 0x303F8C finds the thrower through it)
 survarium::select_profile_frame	value	0x4	u8	game_world::select_profile's argument by ESP at its start: the profile input's value (a kit 0..2 from the hud: movzx ecx,byte [eax+8] / push ecx at 0x233F1A; patch 180's Dead Man's Switch 80h)
@@ -2272,7 +2166,6 @@ survarium::weapon_sound_call_frame	now	0x10	u32	its invoke time, by its EBP
 survarium::weapon_sound_effect	weapon	0x30	ptr<survarium::weapon_core>	its weapon (on_sound_event 0x297C60, play_sound_callback 0x297E47: +594h its user's place)
 survarium::weapon_core	user	0x594	ptr<survarium::weapon_user>	its user: the holder's player + 110h (instant_fire calls its slot +4, 0x2E258D; on_sound_event and play_sound_callback read its place, 0x297C69, 0x297E50); deactivate leaves it (0x2E2EA4)
 survarium::weapon_user	place	0x4	u8	its player's place (player + 114h)
-survarium::medical_hit	time	0x3C	u32	the hit's simulation time, ms (hit_info +3Ch: base_player::hit's first argument, 0x2D9B72; body_part::hit stores it as the pool's last hit, 0x32A29B)
 survarium::hands_ik_frame	weapon	0x1C	ptr<survarium::weapon>	ESP+1Ch at hands_ik.aim_alignment (0x295AA5): the held item as a weapon (its vtable +70h at 0x295A07, kept at 0x295A09; never 0 here, the je at 0x295A0F)
 survarium::hands_ik_frame	item	0x0	ptr<vostok::float4x4>	ESP+0 at hands_ik.aim_alignment (0x295AA5): calculate_aim_alignment's one stack argument, the Item bone's matrix (the camera) in the user's bones, pushed at 0x295AA4 (EDI [ebp+0Ch] + its index x 40h); read by the call, never written
 survarium::hands_ik_tail	first_person	0x14	u8	ESP+14h at hands_ik.placed (0x295B00): process_hands_ik's first-person test (0x1F3BD0 of its user, kept at 0x295A03): not 0 when the user is the camera's first-person player
@@ -2292,12 +2185,10 @@ vostok::animation::n_ary_tree	animation_count	0x20	u32	their count (0x39F774)
 vostok::animation::animation_state	node	0xA8	ptr<vostok::animation::animation_node>	its animation's node in the tree (bone_matrices_computer 0x3B1956, 0x3B20C0)
 vostok::animation::animation_state	size	0xB0	size	a record: B0h bytes (0x3B1920, 0x3B1A83)
 vostok::animation::animation_node	animated_object	0x30	u32	whose bones it poses: the object's address as a key (a weapon's own for its item clips, weapon_core_base_state::animation_lexeme 0x31EDA5; the computer compares it at 0x3B1959, 0x3B20C6)
-survarium::freeze_tick_frame	time	0x4	u32	base_player::tick entry argument, simulation milliseconds (0x2DAA6C after four pushes)
 survarium::player	input_rotation	0x32C	u32	packed half2 input delta, cleared by spawn 2DAC8D
 survarium::game_world	player_input	0x4D58	ptr<survarium::player_input_handler>	the camera/input handler, switch_to_warmup_camera 1F8190 and switch_to_player_camera 1F8200
 survarium::player_input_handler	turn	0x338	u32	packed half-float yaw/pitch input; process_warmup_mode 242211/242238 consumes it and 24229D clears it
 survarium::player_input_handler	wheel	0x348	f32	the mouse wheel's distance change, process_warmup_mode 242201 adds it to the native orbit distance
-survarium::match_rule	timelimit_core	0x128	ptr<survarium::core_world>	the client time rule's core (its node 0x267ACC reads [rule+128h]+18FC4h, the newest tick played)
 survarium::medical_damage	invulnerable_until	0x32C	u32	m_invulnerability_time_in_ms: the time until the player is invulnerable, -1 none (get_invulnerability 0x2E5550; the spawn writes time + its point's +20h, 0x316E78)
 survarium::player	yaw	0x490	f32	m_rotation_y: the yaw a spawn stores (0x2DAB70) and patch 31's switch keeps (kit_change_026g.asm YAW)
 survarium::weapon	breath	0x288	obj<survarium::breath_vibration_calculator>	its breath_vibration_calculator (weapon_core::tick 0x2E0A23 ticks it only while aimed, +5E8h; serialized only then, 0x31DA30)
@@ -2348,19 +2239,7 @@ vostok::render::light	occluded	0x270	u8	the hi-Z occlusion's last answer (get_re
 survarium::image	player_game_object_vtable	0x9FB3DC	u32	the vtable of a player's vostok::collision::game_object part at player+118h (RTTI; its +34h subscribe_to_actions 0x2DBE50, +38h unsubscribe_from_actions 0x2DBE90)
 survarium::sensed_object	vtable	0x0	u32	the vtable of a game object a damage zone's sensor names (a sensed object's owner, [object-4+0Ch] vtable +0, 0x3197D5): PLAYER_GAME_OBJECT_VTABLE for a player's part
 survarium::sensed_object	player	0x0	obj<survarium::player_game_object>	itself as a player's game_object part: only when its vtable is PLAYER_GAME_OBJECT_VTABLE, which the reader checks first
-survarium::player_game_object	place	-0x4	u8	the player's place (player+114h; this part is at player+118h)
-survarium::player_game_object	kit	-0x3	u8	the player's kit (player+115h)
-survarium::player_game_object	zones	0x1CC	u8	the player's count of damage zones he is in (player+2E4h: on_objects_entered 0x319967 adds one, on_objects_left 0x31980B takes one, initialize 0x2DADB5 and deserialize 0x2DB76D zero it; read by generate_killed_event 0x2DA317, 0x2DA40F)
-survarium::player_game_object	time	0x20C	u32	the player's simulation time, ms (player+324h, its tick 0x2DAA7F)
-survarium::player_game_object	subscribers	0x3B0	u32	the begin of its action subscribers (a vector of subscriber pointers: subscribe_to_actions 0x2DBE50 pushes, unsubscribe_from_actions 0x2DBE90 erases)
-survarium::player_game_object	subscribers_end	0x3B4	u32	the end of its action subscribers
 survarium::subscriber_slot	subscriber	0x0	ptr<survarium::zone_subscriber>	unsubscribe_from_actions' argument (EDI points at it, 0x2DBEA1): a damage zone's subscriber when the caller is one (damage_zone_core::on_objects_left 0x3197FA, deactivate 0x319D9B)
-survarium::zone_subscriber	listener_vtable	-0x24	u32	the vtable of the damage zone's sensor (listener) this subscriber is +24h of: 0xA0B8A4 a client damage_zone's, 0xA165CC a damage_zone_core's
-survarium::zone_subscriber	inside	0x2C	u32	the begin of the zone's inside list (listener +50h)
-survarium::zone_subscriber	inside_end	0x30	u32	the end of the zone's inside list (listener +54h)
-survarium::zone_listener	vtable	0x0	u32	a damage zone's collision sensor at zone+108h, the listener of on_objects_entered 0x3198D0 / on_objects_left 0x319780 (ECX, kept in EDI): its vtable
-survarium::zone_listener	inside	0x50	ptr<survarium::zone_entry>	the zone's inside list: a loose_ptr each (on_objects_entered pushes at 0x319983, on_objects_left erases at 0x31981D..0x31983A)
-survarium::zone_listener	inside_end	0x54	ptr<survarium::zone_entry>	the end of the inside list
 survarium::zone_entry	holder	0x0	ptr<survarium::zone_holder>	a loose_ptr: its holder
 survarium::zone_entry	size	0x4	size	a loose_ptr
 survarium::zone_holder	object	0x0	ptr<survarium::sensed_body>	the loose_ptr's physics object +4 (null once gone). on_objects_left compares it at 0x308A40
@@ -2368,9 +2247,6 @@ survarium::sensed_body	owner	0x8	ptr<survarium::collision_owner>	physics user da
 survarium::collision_sensor	vtable	0x0	u32	query_overlapping_objects calls the sensor's +3Ch for new contacts (0x307E05)
 survarium::collision_sensor	geometries	0x14	ptr<survarium::collision_geometry_slot>	geometry slots (load 0x307780, resolve_links 0x3077F5, query_overlapping_objects 0x3078F4)
 survarium::collision_sensor	geometry_count	0x18	u32	number of slots (0x307767, 0x3078E5)
-survarium::image	trap_sensor_vtable	0xA045AC	u32	booby_trap's collision_sensor subobject at +10h, slot +3Ch = booby_trap_core::on_enter 0x304BD0
-survarium::image	client_zone_sensor_vtable	0xA0B8A4	u32	a client damage_zone's collision sensor vtable (its +108h; RTTI survarium::damage_zone): on_objects_entered 0x3198D0, on_objects_left 0x319780 at +3Ch, +44h
-survarium::image	core_zone_sensor_vtable	0xA165CC	u32	a damage_zone_core's collision sensor vtable (its +108h): the same handlers
 survarium::use_progress_frame	ui	0x4	ptr<survarium::game_world_ui>	set_using_progress_message's ui at its start (0x23A430, by the site's ESP): entry ESP+4 (player::st_draw pushes [player+F480h], 0x246FBA..0x246FC3)
 survarium::game_world_ui	prompt_text	0x334	u32	the use prompt's text key last given root.set_context by set_using_info_message (0x23A560: it calls set_context only when its text differs from this, then stores it, 0x23A570..0x23A584); initialize_match writes 0 (0x234ACC); set_using_progress_message neither reads nor writes it
 survarium::game_world_ui	team_zero_points	0xB4	u16	the hud state's +90h: team 0's points, which update_ui sends as root.set_game_progress (0x2364C0, the viewed team's first); written by the mode's rule (tdm_rule_core::fill_match_hud_state 0x31643B, Artifact Hunt's slot 17) and by nothing at a new match (match_hud_state is made once, 0x233680)
@@ -2382,7 +2258,7 @@ survarium::world_event	kind	0x18	u32	the event's type: 0 a kill (generate_killed
 survarium::kill_line_frame	ui	0x4	ptr<survarium::game_world_ui>	on_player_killed's first argument at 0x237C70 (abi_inputs.tsv)
 survarium::kill_line_frame	killer	0xC	u8	on_player_killed's third argument at 0x237C70, a place or 0xFF (abi_inputs.tsv)
 survarium::kill_line_frame	cause	0x14	u8	on_player_killed’s fifth argument at 0x237C70, low byte only: 1 for a headshot, independent of the high byte’s extra icons (abi_inputs.tsv, patch 67)
-survarium::world_event	life	0x8	u32	ours (patch 281): a kill's victim's life, its spawn time (the player's +328h), written with the event (kill_feed.weapon_icon); new_world_event zeroes it (0x2D43FB) and nothing of the game reads it
+survarium::world_event	life	0x8	u32	ours (patch 281): a kill's victim's life, its spawn time (the player's +328h), written with the event (player_events.rs); new_world_event zeroes it (0x2D43FB) and nothing of the game reads it
 survarium::profile_changed_frame	containers	0xF	u8	lobby_menu::on_profile_changed's artifact containers of the kit shown (modifier 0Eh, 0x222B09; clamped with the pockets to six quick slots, 0x222B18..0x222B5A), update_profile_slots_count's first value (0x222C52)
 survarium::profile_changed_frame	pockets	0x10	u32	its pockets (lobby_menu +3121h: modifier 0Fh, 0x222AE5, clamped as above), update_profile_slots_count's second value (0x222C57..0x222C73)
 survarium::profile_changed_frame	kit	0x58	obj<scaleform::gfx_value>	the kit's value root.fill_player_profile_items is given (0x222A15: `profileId`, `items` set, 0x2228E0, 0x222985), held until the function's end (released 0x222F11)
@@ -2408,9 +2284,6 @@ vostok::render::motion_vector_draw_frame	current	0x28	f32	render_models' (0x1B18
 vostok::render::motion_vector_draw_frame	previous	0xF0	f32	the surface's previous transform, 16 f32: its world matrix of the frame before (the scene view's map +25374h) times the view matrix of the frame before (the stage's +10h; 0xEE700 at 0x1B1A15), uploaded as the constant [view+138h] (0x1B1A28..0x1B1A78): a static surface's shader projects its model-space position through it with this frame's projection
 vostok::render::motion_vector_draw_frame	stage	0x138	ptr<vostok::render::stage_postprocess>	render_models' first argument (accumulate_motion_vectors' stage, 0x1B1DE9 and 0x1B1DFD)
 vostok::query_result	binary_config	0x0	ptr<vostok::binary_config>	the unmanaged config of a class 1Fh request (first result of items_dictionary_cook at 0x2C8AF5)
-survarium::animation_end_aware_state	weapon	0x120	ptr<survarium::weapon>	the state's weapon, as every weapon_core state's [+120h] (the reload states' get_weapon_lexeme 0x30E23D, initialize 0x30FDBA, on_animation_end_impl 0x310E41; on_animation_end 0x30DB6E compares the event's object with it and its user)
-survarium::weapon_state_methods	on_animation_end	0x24	u32	slot 9, on_animation_end_impl: 0x310E40 (weapon_core_reload_state_base's: load the magazine, reset the recoil, m_need_to_auto_reload 0) in the six reload vtables and only there, the plain 0xA14D14 (state 303), 0xA15088 (311), 0xA151FC (314) and their sound handlers' 0xA04DEC, 0xA050D4, 0xA051CC
-survarium::image	reload_on_animation_end	0x310E40	u32	weapon_core_reload_state_base::on_animation_end_impl, the slot 9 of a magazine reload (303, 311, 314); the shotgun's 306 loads its rounds one by one elsewhere (reload_one_round 0x2E1A00)
 survarium::image	shotgun_reload_state_vtable	0xA1C0B8	u32	weapon_core_shotgun_reload_state's vtable (its constructor 0x339900 writes it at 0x339923; no other class has it): a weapon in a round-by-round reload (the pump and bolt guns, state type 306), whose one_round -> finish transition (0x339DE0) ends the reload after a round when the user's input has fire (0x339EA0) or aim (0x339EE0)
 survarium::image	event_member_functor	0xA14CBC	u32	the functor manager of a boost::function<callback_return_type(animation_callback_params&)> holding a bound member function (0x30DCE0 tags it 1, its buffer copied as bytes): [0] the manager 0x30DD30, [4] the invoker 0x246200, which calls buffer+0 thiscall with this = buffer+4 + buffer+8 and the parameters
 survarium::weapon	chamber_on_reload	0x5F2	u8	chamber_a_round_on_reload (load_config_parameters 0x30AC12, a bool): a reload's initialize puts the chambered round back into the magazine (0x30FDC0..0x30FDD8) and load_magazine chambers one again after the top-up (0x2E18B8)
@@ -2424,23 +2297,17 @@ vostok::animation::member_bind	adjust	0x4	u32	the member pointer's this adjustme
 vostok::animation::member_bind	object	0x8	u32	the object the function is called on, as an address (the state, 0x30DA8C)
 vostok::animation::event_resource	resource	0x0	u32	a subscription's resource pointer slot (subscribe_event_channel's fourth argument; every caller's is null, 0x30DACA)
 vostok::animation::event_resource	size	0x4	size	one pointer
-survarium::tick_animations_frame	return_address	0x0	u32	base_player::tick_animations (0x2D8EE0) entry return address: 0x2DAAE0 from base_player::tick, 0x2D8A06 from apply_new_input
-survarium::tick_animations_frame	previous	0x4	u32	tick_animations entry first stack argument: the player's last tick time (+324h)
-survarium::tick_animations_frame	now	0x8	u32	tick_animations entry second stack argument: the time it ticks the animations and the stamina (0x2D8FC2) to
 survarium::world_load_frame	return_address	0x0	u32	game_world_core::deserialize (0x2D2770) entry return address: 0x2D2FF5 and 0x2D357F game_world_core::move, 0x2D0FBE the server's world (0x2D0B70), 0x325296 and 0x325305 load_history_state
 survarium::world_load_frame	core	0x4	ptr<survarium::core_world>	deserialize entry first stack argument: the world core
 survarium::world_load_frame	item	0x8	ptr<survarium::history_item>	deserialize entry second stack argument: the history item (state) it loads
 survarium::history_item	time	0xC0BB0	u32	game_state_history_item's time (move 0x2D3568, deserialize 0x324DA0)
 survarium::image	set_input_applied	0x1F3731	u8	player::set_input's return from its call of base_player::apply_new_input (0x1F372C, the only call of it)
-survarium::image	input_ticked	0x2D8A06	u8	base_player::apply_new_input's return from its call of tick_animations (0x2D8A01: the input's time)
-survarium::image	step_ticked	0x2DAAE0	u8	base_player::tick's return from its call of tick_animations (0x2DAADB)
 survarium::image	rollback_loaded	0x2D2FF5	u8	game_world_core::move's return from deserialize (0x2D2FF0): a state loaded for an input of a past tick
 survarium::image	frame_loaded	0x2D357F	u8	game_world_core::move's return from deserialize (0x2D357A): the newest state loaded again before a frame's step
 survarium::image	server_world_loaded	0x2D0FBE	u8	game_world_core::deserialize (0x2D0B70, the server's world, 0xE8)'s return from deserialize (0x2D0FB9)
 survarium::image	history_loaded	0x325296	u8	load_history_state (0x325270)'s return from deserialize (0x325291)
 survarium::image	history_loaded_again	0x325305	u8	load_history_state (0x325270)'s return from deserialize (0x325300)
 survarium::player	spotted_time	0x348	u32	m_spotted_time_left_in_ms: update_minimap_players lists an enemy while it is above 0 (0x239505; serialized, motion.rs)
-survarium::applied_input_frame	before_actions	0x24	u32	base_player::apply_new_input by ESP once process_quick_slots (0x2D8BB0, ret 0Ch) returned (0x2D877C): the actions mask the player had before this input, its copy at 0x2D8764 (mov [esp+24h],edx from +330h); the edges of spot (0x2D8782) and use (0x2D88B1) are read against it
 survarium::weapon_core_ctor_frame	weapon	0x4	u32	weapon_core::weapon_core (0x2DF0D0) entry first stack argument: the weapon being made (identity only: nothing of it is built yet)
 survarium::weapon_core_ctor_frame	config	0x8	ptr<vostok::engine_cfg>	its second: the weapon config's root, the cook's (weapon_cook::on_weapon_config_loaded's EBX, 0x24AC2A -> allocate_weapon [ebp+8] 0x24A7BA -> weapon ctor ECX 0x24364F); read by the ctor through config child 0xF6B10 (0x2DF11D)
 survarium::weapon_core_dtor_frame	weapon	0x4	u32	weapon_core::~weapon_core (0x2DF570) entry first stack argument: the weapon going (identity only)
@@ -2604,13 +2471,6 @@ vostok::render::render_options	graphics_quality	0xF8	u32	r_graphics_quality (0x3
 vostok::render::render_options	resolution_x	0xFC	u32	r_resolution_x (0x3CEBBB)
 vostok::render::render_options	resolution_y	0x100	u32	r_resolution_y (0x3CEC44)
 vostok::render::render_options	motion_vectors_in_taa	0x133	u8	r_use_motion_vectors_in_taa, tested at 0x1B2353 before accumulate_motion_vectors
-survarium::movement_speed_frame	minimal	0x8	f32	base_player::movement_speed by EBP: the minimal speed ratio (0x2F0980 on the player +190h, stored at 0x2DBB89 over the player argument)
-survarium::movement_speed_frame	posture	0xC	u32	its second argument: 0 standing, else crouched (0x2F0980 picks the crouch_* states for it; ignored for the mode 3)
-survarium::movement_speed_frame	mode	0x10	u32	its third: 3 the sprint (0x2F0980 returns sprint_fwd whatever the posture); overwritten at 0x2DBB9A with the desired ratio
-survarium::movement_speed_frame	aimed	0x14	f32	while aiming, from 0x2DBC35: apply_modifiers 0x2D5BC0 with {4, 1}, {20, 1} on the desired ratio (its fourth argument, the aim byte, before)
-survarium::movement_speed_frame	ratio	0x10	f32	its third argument's slot from 0x2DBB9A on: the desired speed ratio (0x2F0980 on the player +15Ch), which the modifiers multiply
-survarium::max_speed_frame	desired	0x4	f32	base_player::max_speed by ESP after its push esi (0x2DC013): the desired speed, walk_fwd's (player +1E8h, stored at 0x2DC025) or sprint_fwd's (+1ECh, 0x2DC054)
-survarium::max_speed_frame	minimal	0x8	f32	its minimal speed, walk_fwd's (+1F0h, 0x2DC033) or sprint_fwd's (+1F4h, 0x2DC062); the cap is the larger of desired x max(0, 1 + S4) and this
 vostok::render::scene_view	ao_saturation	0x288	f32	the environment's ao_saturation (environment +170h, load_environment_properties_impl 0x34EDC1; an integer in the config is read as a float): ao_parameters.x of the SSAO pass (stage_ambient_occlusion::execute 0x17DA57); the exponent of 0.26g's programs (2x at quality 1, 3x at 2 and 3), 4x of patch 240's
 vostok::render::scene_view	ao_radius	0x28C	f32	the environment's ao_radius (environment +174h, 0x34EDF3): ao_parameters.y of the SSAO pass (0x17DA4F); 0.26g's programs scale their screen-space kernel by it, patch 240's draws its radius in metres; below 0 a map keeps 0.26g's programs (patch 240), which get its magnitude
 vostok::render::stage_ambient_occlusion	context	0x4	ptr<vostok::render::renderer_context>	stage_ambient_occlusion::execute uses [ebp+4] for the scene view at 0x17D8C4 and clear_surfaces uses [edi+4] at 0x17D7BB
@@ -2682,7 +2542,7 @@ survarium::options_key_frame	kind	0x10	u32	its third: the key's kind, 1 down (cm
 survarium::action_row	kinds	0x8	u32	the kinds of handler that ask for it, a mask get_binded_action 0x207D50 tests against its EDI (0x207D8F): 1 the game world, 4 the player (5 both: every match action but accel 1 and delay_breath 4), 2 the lobby, 8 the chat
 survarium::slot_value_frame	key_name	0x2C	u32	create_slot_value's local [esp+2Ch] (by the site's ESP at hud.cell_key: nothing is pushed from there to its store at 0x239DEC / 0x239DF2 and its read at 0x23A111): the dictionary key of the cell's key's text (the key names' row's name, "kG"; 0 none), which translate_text (0x23A135) makes the cell's `hotkey`
 survarium::action_row	default_key	0x10	ptr<u8>	its default key's name ("kW"; 0 none), what set_default_controls 0x2078A0 gives bind_key for the row (0x2078F0)
-survarium::throw_grenade_state	idle_substate	0x134	ptr<survarium::animation_end_aware_state>	the middle of the three owned substates (constructor 0x33A062)
+survarium::throw_grenade_state	idle_substate	0x134	ptr<survarium::weapon_state>	the middle of the three owned substates (constructor 0x33A062)
 survarium::grenade_animation_frame	scale	0x0	f32	grenade hands clip playback scale stored at 0x310388
 survarium::game_world	listener	0x3C	f32	the sound listener's position, a float3 (on_after_tick 0x1F7649 gives it to set_listener_properties; +2Ch the front, +1Ch the top)
 vostok::sound::composite_item	enabled	0x14	u8	the item plays (its `enabled`, default 1: composite_sound_cook 0x60B09; emit 0x63E26 skips it at 0)
@@ -2741,7 +2601,7 @@ survarium::ctb_rule	size	0x188	size	the rule object: the native 170h and the del
 survarium::ctb_battery_slot	battery	0x0	ptr<survarium::victory_item_core>	a battery of the rule (the resource less 60h, 0x2F2A37)
 survarium::ctb_battery_slot	size	0x4	size	an entry of the items vector
 survarium::victory_item_core	inserted	0x2C8	u8	in the world: insert sets it (0x300950), remove clears it (0x300690); deserialize inserts a lying battery that is not (0x301709)
-survarium::victory_item_core	rule	0x2AC	u32	its rule object's address (the gather cook's results set it, 0x2F2A0A..0x2F2AC3; initialize 0x300B2E and the drop 0x300FE6 read its +158h core): compared only, the owning rule told by address
+survarium::victory_item_core	rule	0x2AC	ptr<survarium::gather_victory_items_rule_core>	its rule object's address (the gather cook's results set it, 0x2F2A0A..0x2F2AC3; initialize 0x300B2E and the drop 0x300FE6 read its +158h core): compared only, the owning rule told by address
 survarium::victory_item_core	transform	0x204	f32	m_transform, a row-major 4x4, the translation its fourth row (+234h; serialize 0x301595)
 survarium::inventory	carried	0x178	ptr<survarium::victory_item_core>	m_carried_item: the battery it carries, set when the take is done (initialize 0x300B20: a lying one through its slot +BCh, 0x246AE0, to picked_up_by_player 0x300D19; one from a container at 0x300B81), cleared at the drop (0x300FE0); the minimap's is_carrying_item (0x239521)
 survarium::match_rule	team_2_points	0x190	ptr<survarium::respawn_point_core>	the respawn rule's (type 0) team-2 group, inline (player_respawn_rule_base's +190h); only of the respawn rule
@@ -3032,15 +2892,11 @@ scaleform::image_size	width	0x0	u32	Scaleform::Render::ImageSize::Width, pixels 
 scaleform::image_size	height	0x4	u32	ImageSize::Height (the source's +10h)
 scaleform::image_size	size	0x8	size	8 bytes: GetSize's result, written through its hidden pointer
 survarium::core_world	physics	0x18FA4	ptr<vostok::physics::bullet_physics_world>	the physics world of the rigid bodies and the zones' ghosts (0x2D3B1E; grenade_core's register 0x303820)
-survarium::core_world	hits	0x18F58	ptr<survarium::hit_manager>	the splash's hit manager (grenade_set_core::on_exploded 0x30A4CF passes it to splash_hit 0x339630)
-survarium::hit_manager	collision	0x98	ptr<vostok::physics::bullet_physics_world>	the object splash_hit queries for the objects in a sphere (0x339640, its vt+60h)
 survarium::player	game_object	0x110	obj<survarium::hit_instigator>	its game object, a hit's instigator (the grenade's arm 0x30A1F1); its +4 is the place (player.place)
 survarium::item	fsm_state	0x330	ptr<survarium::weapon_state>	a weapon's current state (weapon_core::initialize 0x2E2A88 sets it; only for an item whose vtable is a weapon's)
 survarium::weapon_state	throw_grenade	0x0	obj<survarium::throw_grenade_state>	itself as the throw-grenade state: only after its vtable is THROW_GRENADE_STATE_VTABLE
 survarium::image	throw_grenade_state_vtable	0xA1C1B0	u32	weapon_core_throw_grenade_state's vtable (RTTI; initialize 0x33A450, finalize 0x33A490, is_ready 0x33A650)
 survarium::throw_grenade_state	grenade	0x17C	ptr<survarium::item>	the item it throws (its serialize writes its slot +254h at 0x33A51B; 0 when its load found the slot empty)
-survarium::throw_grenade_state	index	0x180	u8	the grenade's index in its set (pull_pin's result, 0x3103DD; FFh none: is_ready 0x33A673 waits)
-survarium::throw_pull_substate	state	0x138	ptr<survarium::throw_grenade_state>	its throw state (initialize 0x3103C9)
 survarium::damage_zone	references	0xD0	u32	its resource count (as every resource's; released by 0x0E0210 at 0)
 survarium::damage_zone	sensor	0x108	obj<survarium::collision_sensor>	its collision sensor (insert 0x3080B0; deactivate 0x319D30 takes it out)
 survarium::damage_zone	serial	0x130	obj<survarium::zone_serializable>	its serializable (vtable 0xA0B900: serialize 0x3193F0, deserialize 0x319470, after_load 0x319E30)
@@ -3083,9 +2939,6 @@ vostok::physics::collision_shape	bullet	0x108	ptr<vostok::physics::bt_collision_
 survarium::image	physics_allocator	0x1F1D384	obj<survarium::physics_allocator_slot>	the physics allocator's slot (grenade_core's destructor 0x3037A6 frees a body to it)
 survarium::image	destroy_body_function	0xA1F294	u32	"vostok::physics::destroy_dynamic_rigid_body", the free's function name (0x3037CE)
 survarium::image	destroy_body_file	0xA1F278	u32	".\\dynamic_rigid_body.cpp", the free's file (0x3037C9; line 4Eh)
-survarium::image	splash_found_allocator	0xA8001C	obj<vostok::memory::pthreads3_allocator>	the found objects' allocator splash_hit gives its query (0x339667) and frees them to (0x3398CE)
-survarium::image	splash_found_function	0x9DC2BC	u32	the found objects' free's function string (std_allocator<void *>::deallocate; 0x3398DB, its ESP+8)
-survarium::image	splash_found_file	0x9DC1E0	u32	its file string (0x3398D6, its ESP+0Ch; line 67h)
 survarium::game_world	drawables	0xDC	obj<survarium::drawable_list>	its drawables' list (Rattle's set_world 0x25FB30 links its drawable at the end)
 survarium::drawable_list	head	0x4	ptr<survarium::scene_drawable>	the first (prev +4, next +8 each)
 survarium::drawable_list	tail	0x8	ptr<survarium::scene_drawable>	the last
@@ -3112,10 +2965,6 @@ survarium::artefact_construct_frame	scene	0x1C	u32	the scene (its stack argument
 survarium::artefact_query_frame	parent	0x4	u32	the artefact cook's query 0x25E800 at its entry: the parent query
 survarium::artefact_query_frame	artefact	0x8	ptr<survarium::artefact>	the artefact constructed
 survarium::artefact_query_frame	config	0xC	ptr<survarium::config_handle>	&its config
-survarium::throw_frame	hand	0x10	f32	the throw 0x33A770 at 0x33A7BB: the hand's transform (0x309F00's, normalized by 0x727B0), 16 f32
-survarium::zone_hit_frame	damage	0x8	f32	the receiver call's damage after the hit curve and tick interval (0x319C94 loads it, 0x319C98 stores it, two pushes before 0x319CA1)
-survarium::zone_hit_frame	inflictor	0x10	u32	damage_zone_core's hit loop at 0x319CA1: the receiver call's inflictor argument (pushed 0 at 0x319C8C)
-survarium::zone_hit_frame	item	0x14	u32	its item argument (pushed 0 at 0x319C8B)
 survarium::artefact	sponge	0x0	obj<skhid::sponge>	itself as a sponge (patch 59): only after its vtable is the Sponge's (vostok::sponge)
 skhid::sponge	artefact	0x0	obj<survarium::artefact>	patch 59's object: Rattle's (artefact<artefact_rattle_core>, 360h bytes, its constructor 0x25FA10), then its own fields below
 skhid::sponge	loading_cook	0x360	ptr<survarium::cook>	the artefact cook while its query loads (its finish 0x2EE8D0 takes it)
@@ -3184,14 +3033,7 @@ survarium::grenade_inflictor_methods	size	0x10	size	grenade_core's hit_inflictor
 survarium::image	rattle_methods	0xA06124	obj<survarium::rattle_artefact_methods>	artefact<artefact_rattle_core>'s vtable including RTTI at -4 (its constructor writes it at 0x25FA32)
 survarium::image	rattle_drawable_methods	0xA061B8	obj<survarium::rattle_drawable_methods>	its drawable's (+340h) vtable including RTTI at -4
 survarium::image	grenade_inflictor_methods	0xA13FB8	obj<survarium::grenade_inflictor_methods>	grenade_core's vtable at its +0, its hit_inflictor (its destructor 0x303780 writes it)
-survarium::found_objects	begin	0x0	ptr<survarium::found_object>	splash_hit's found objects {begin, end, allocator, 0} (its frame +18h..+24h, 0x33965C..0x33966F)
-survarium::found_objects	end	0x4	ptr<survarium::found_object>	their end
-survarium::found_objects	allocator	0x8	ptr<vostok::memory::pthreads3_allocator>	the allocator they come from and go back to (splash_hit sets 0xA8001C, 0x339667, and frees through it, 0x3398CE)
-survarium::found_objects	size	0x10	size	16 bytes
 survarium::found_objects	list	0x0	obj<vostok::memory::filled_list>	itself as any list a call fills
-survarium::found_object	object	0x0	ptr<survarium::collision_object>	a found collision object (the splash's loop 0x339696 reads [begin + i x 4])
-survarium::found_object	size	0x4	size	a pointer each
-survarium::collision_object	owner	0xC	ptr<survarium::collision_owner>	its owner, whose slot 8 is the player it is of or 0 (0x3396A6..0x3396AF)
 survarium::rattle_object	size	0x360	size	artefact<artefact_rattle_core>'s object: the artefact cook's size switch answers 360h for type 8 (0x25E7C9)
 survarium::scene_drawable	vtable	0x0	u32	its vtable (Rattle's drawable's 0xA061B8)
 survarium::physics_allocator_slot	allocator	0x0	ptr<vostok::memory::pthreads3_allocator>	the physics allocator: always the static pthreads3_allocator 0xA8001C (the only write of 0x1F1D384, 0x7A895)
@@ -3355,7 +3197,6 @@ survarium::bullet	pierce	0x74	f32	m_pierce, written in ctor 0x32BB7B and seriali
 survarium::bullet	tracer_id	0x8A	u16	m_tracer_id, 0xFFFF for none (add_tracer 0x25B71F, update_tracer 0x25B7ED)
 survarium::bullet_manager	bullets_begin	0x8	ptr<survarium::bullet_slot>	m_bullets.begin vector pointer (serialize 0x321BF6, tick 0x3226F7)
 survarium::bullet_manager	bullets_end	0xC	ptr<survarium::bullet_slot>	m_bullets.end vector pointer
-survarium::bullet_manager	current_time	0x84	u32	m_current_time_in_ms (serialize 0x321B90, tick 0x322739)
 survarium::bullet_slot	bullet	0x0	ptr<survarium::bullet>	pointer to one live bullet in bullet_manager::m_bullets
 survarium::bullet_slot	size	0x4	size	one pointer entry in m_bullets
 survarium::weapon	inventory_item	0x10	obj<survarium::item>	the weapon's embedded inventory item subobject (weapon+10h, ctor 0x32BB27)
@@ -3368,10 +3209,6 @@ survarium::tracer_update_frame	bullet	0x8	ptr<survarium::bullet>	update_tracer's
 survarium::tracer_update_frame	pos	0xC	ptr<f32>	update_tracer's second argument [ebp+0Ch]
 survarium::tracer_update_frame	dir	0x10	ptr<f32>	update_tracer's third argument [ebp+10h]
 survarium::tracer_update_frame	length	0x14	f32	update_tracer's fourth argument [ebp+14h]
-survarium::bullet_tick_frame	now	0x8	u32	bullet_manager::tick's time argument [ebp+8] (0x322740)
-survarium::fire_end_frame	out_flag	0x4	ptr<u8>	on_animation_end_impl's out bool pointer [esp+4] (0x30EA8E)
-survarium::instant_fire_frame	params	0xC	ptr<survarium::instant_fire_params>	[ebp+0Ch] instant_fire argument carrying time at +10h (0x2E24FB)
-survarium::instant_fire_params	time	0x10	u32	simulation timestamp passed into instant_fire (0x2E24FF)
 survarium::bullet_manager_engine	world_offset	-0xEC	obj<survarium::game_world>	game_world owns bullet_manager_engine inline at +0ECh (0x25B74A)
 vostok::render::renderer_context	frame_seconds	0x413C	f32	renderer::render stores its capped clock delta times the scene scale (0x13D219) at 0x13D26B and 0x13DBBA. The eye pass reads it at 0x1B142D.
 vostok::render::shader_file_frame	file	0x20	ptr<u8>	converted_shader_loaded at 0x3DCA83, ESP+20h the managed file start read at 0x3DCA69
@@ -5191,3 +5028,55 @@ vostok::animation::event_channels	room	0xE118	u8	the channels' room, 0A00h bytes
 vostok::mutable_buffer	capacity	0x8	u32	how many bytes it has room for (0x7AB39)
 vostok::mutable_buffer	size_bytes	0x10	size	{allocator, begin, capacity, size}
 vostok::writer_packet	begin	0x4	ptr<u8>	its bytes (0x2DB0E2)
+survarium::core_world	presence	0x12280	obj<survarium::presence_list>	who was in the world from when on, the last times it changed (on_player_entered_match 0x2D1EF4, deserialize 0x2D277D)
+survarium::presence_list	count	0x0	u32	its entries (insert_before 0x2D4854)
+survarium::presence_list	first	0x4	ptr<survarium::presence>	the oldest (0x2D1EF4)
+survarium::presence_list	last	0x8	ptr<survarium::presence>	the newest (0x2D1F2B)
+survarium::presence_list	pool	0x18	obj<survarium::input_node_pool>	the pool its +10h names, inside it (0x2D4353)
+survarium::presence_list	free	0x38	ptr<survarium::presence>	the pool's first free entry, each one's first word the next (0x2D4385)
+survarium::presence	size	0x10	size	an entry (0x2D4850, 0x2D0A08)
+survarium::presence	next	0x0	ptr<survarium::presence>	the one after it in time
+survarium::presence	previous	0x4	ptr<survarium::presence>	the one before it (0x2D279B)
+survarium::presence	places	0x8	u32	the places in the world from its time on, a bit each (0x2D1F73)
+survarium::presence	time	0xC	u32	its time, ms (0x2D1F7A)
+survarium::input_event_list	first	0x4	ptr<survarium::input_event>	the oldest (0x2D1FB8)
+survarium::input_event	changes	0x0	obj<survarium::input_change>	what the input of each place changes, by place (0x2D2191)
+survarium::input_event	leaving	0x1A8	u32	the places that leave the match at its time, a bit each (0x2D1FD6)
+survarium::input_event	next	0x1B4	ptr<survarium::input_event>	the one after it in time (0x2D22CD)
+survarium::input_event	time	0x1BC	u32	its time, ms (0x2D228B)
+survarium::input_change	size	0x14	size	a place's (0x2D21C5)
+survarium::input_change	kinds	0x0	u8	1 it comes into the match (0x2D2191), 2 it leaves (0x2D21AC)
+survarium::core_world	again_from	0x18FC8	u32	the step from which on the world is to be played again for an input that came late, -1 for none (insert_impl 0x2D1328, tick_events 0x2D225A)
+survarium::core_world	is_loading	0x18FE0	u8	1 while a state is loaded: what happens is not told (0x2D2785, 0x2D2D5D)
+survarium::core_world	effects	0x18FE8	obj<survarium::game_effect_player>	the world's own effects, which are no player's (tick_game_effect_player 0x2D1CE5)
+survarium::core_world	start_effect	0x19030	ptr<survarium::game_effect_emitter>	what plays when the match starts (play_start_effect 0x2D37C0; saved at 0x2D26DB)
+survarium::core_world	presenters	0x19034	ptr<survarium::effect_presenter_owner>	who shows the world's own effects (0x2D26FF)
+survarium::effect_presenter_owner	holder	0x4	obj<survarium::effect_presenter_holder>	the holder of its presenter (0x2D2705)
+survarium::core_world	states	0x2FB8	u32	how many states it keeps (0x2D2318)
+survarium::core_world	oldest_state	0x2FBC	ptr<survarium::history_item>	the oldest of them (0x2D2334)
+survarium::core_place	node	0x10	obj<survarium::tick_delegate>	what calls its player at each step while it is in the match (0x2D2160)
+survarium::core_place	is_another_kit	0x2D	u8	1 when the state last loaded had another kit for it (0x2D2A46)
+survarium::history_item	newer	0xC0BAC	ptr<survarium::history_item>	the state a tick newer, 0 for the newest (tick_events 0x2D22F5)
+survarium::history_item	resolves	0xC0BB9	u8	1 a world of another game, whose clips are bound to this one's objects (deserialize 0x2D29CF)
+survarium::history_item	is_over	0xC0BBA	u8	1 when a rule says that the match was over (serialize 0x2D2753)
+survarium::history_item	players	0x0	obj<survarium::saved_place>	what it has of each place (serialize 0x2D25EA)
+survarium::history_item	bullets	0xB6A90	obj<survarium::state_part>	of the bullets (0x2D2638, 0x2D2ABC)
+survarium::history_item	statistics	0xB76B8	obj<survarium::state_part>	of the statistics (0x2D2658, 0x2D2AEE)
+survarium::history_item	rules	0xB7EE0	obj<survarium::state_part>	of the rules and who may come back (0x2D2675, 0x2D2B1A)
+survarium::history_item	things	0xBDF30	obj<survarium::state_part>	of the things of the map (0x2D26B3, 0x2D2B6E)
+survarium::history_item	things_own	0xBFF58	obj<survarium::state_part>	what this game keeps of them for itself (0x2D26A3, 0x2D2B7A)
+survarium::history_item	effects	0xC0B80	obj<survarium::state_part>	of the effects that are no player's (0x2D26E8, 0x2D2C1A)
+survarium::saved_place	size	0x9054	size	a place of a state (0x2D25EA)
+survarium::saved_place	world	0x1000	obj<survarium::state_part>	what every game has of it (0x2D2618, 0x2D29AF)
+survarium::saved_place	own	0x2028	obj<survarium::state_part>	what this game keeps of it for itself (0x2D2611, 0x2D29B8)
+survarium::saved_place	kept	0x2050	obj<vostok::animation::tree_slot>	the copy of its player's clips (0x2D25FD)
+survarium::saved_place	clips	0x2054	u8	7000h bytes for that copy (0x2D260A)
+survarium::state_part	packet	0x0	obj<vostok::writer_packet>	its bytes (0x2D29BE, 0x2D29AF)
+survarium::state_part	writer	0x10	obj<vostok::buffer_writer>	what writes them (0x2D2618)
+vostok::buffer_writer	place	0x10	u8	whose they are, a place (0x2D2604)
+survarium::world_run_arguments	core	0x4	ptr<survarium::core_world>	by ESP at tick_events 0x2D21E0: the world
+survarium::world_run_arguments	change	0x8	ptr<survarium::input_event>	the first event it has not come to, or 0 (0x2D227E)
+survarium::world_run_arguments	until	0xC	u32	the time it goes on to, ms (0x2D2296)
+survarium::world_save_arguments	core	0x4	ptr<survarium::core_world>	by ESP at game_world_core::serialize 0x2D2570: the world
+survarium::world_save_arguments	state	0x8	ptr<survarium::history_item>	the state it writes (0x2D2578)
+survarium::world_load_frame	context	0xC	u32	deserialize entry third stack argument: a word it hands on to each thing's (0x2D2A6F, 0x2D2AFE)

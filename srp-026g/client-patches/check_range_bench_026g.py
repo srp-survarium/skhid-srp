@@ -123,12 +123,7 @@ class Bench(uv.Run):
         self.word(STUBS + 0x400 + 0x38, where["ret8"])
 
     def run(self, start, stops, sp, regs):
-        for reg, value in regs.items():
-            self.emu.reg_write(reg, value)
-        self.emu.reg_write(UC_X86_REG_ESP, sp)
-        self.stops, self.stopped, self.started, self.calls, self.invoked = stops, None, False, [], []
-        self.emu.emu_start(start, 0, count=20000000)
-        return {reg: self.emu.reg_read(reg) for reg in hide.REGS}, self.emu.reg_read(UC_X86_REG_ESP)
+        return super().run(start, stops, sp, regs, count=20_000_000)
 
     def ret(self, value, pop):
         sp = self.emu.reg_read(UC_X86_REG_ESP)

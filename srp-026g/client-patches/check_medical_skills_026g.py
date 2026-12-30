@@ -10,9 +10,11 @@ import struct
 import sys
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import *
+import gun_user_026g as gun_user
 import patch_026g as base
+from a_hit_026g import RANGED, TOXIC, Victim
 from check_artefacts_026g import Game, MEMORY, STACK, PLAYER, KITS, STOP, REGISTER, HOLDER_VT, DM, config_bytes, \
-    SPRING, PASSIVE_LINK, ACTIVE_LINK, STAGGER, MOVEMENT
+    SPRING, PASSIVE_LINK, STAGGER, MOVEMENT
 
 MEDKIT_VTABLE=0xA1C79C
 
@@ -24,6 +26,9 @@ def close(a,b): assert abs(a-b)<0.0001,(a,b)
 
 LOG_OPEN_SLOT = 0x870048                  # CreateFileA's import slot (the patches' log)
 THREAD_ID_SLOT = 0x870118                 # GetCurrentThreadId's import slot (the log's one writer)
+MUTEX_LOCK, LEAVE_SECTION_SLOT = 0xE0A60, 0x8700CC
+
+BODY_TICK, PART_HEAL = 0x2E5040, 0x32A420  # damage_model::update (body, ms; ESI now), body_part::increase_health (now, how much; ESI it)
 
 LIFEBONE_VT = 0xA05FE4  # the image's Lifebone vtable: an artefact's kind (vostok::artefact::kind)
 class MedicalGame(Game):
@@ -43,12 +48,31 @@ class MedicalGame(Game):
         self.emu.mem_write(STOP+0x2100,b'\xb8\xff\xff\xff\xff\xc2\x1c\x00');self.word(LOG_OPEN_SLOT,STOP+0x2100)
         # The log's writer asks whose line it is: GetCurrentThreadId (mov eax,1; ret), one thread.
         self.emu.mem_write(STOP+0x2110,b'\xb8\x01\x00\x00\x00\xc3');self.word(THREAD_ID_SLOT,STOP+0x2110)
+        # One thread: a lock is taken and left (mutex::lock, LeaveCriticalSection) by a ret 4.
+        self.emu.mem_write(MUTEX_LOCK,b'\xc2\x04\x00')
+        self.emu.mem_write(STOP+0x2120,b'\xc2\x04\x00');self.word(LEAVE_SECTION_SLOT,STOP+0x2120)
         self.core=self.block(0x19000)
         self.places=self.block(20*0x30)
         self.word(self.core+0x18458,self.places)
         self.word(self.core+0x1845c,self.places+20*0x30)
         self.pools={}
         self.player(0,0,(0,0,0),PLAYER,KITS)
+    def activate(self,item,time):
+        """A press that fires this copy alone, without its kind's own active and its own glow; it has as many uses spent
+        as after it. False if it is one too many of its kind to fire: here it
+        is active all the same."""
+        inventory=self.read(item+0x250)
+        others=[at for at in (self.read(inventory+0x10c+4*slot) for slot in range(13,19)) if at not in (0,item)]
+        uses=bytes(self.emu.mem_read(item+0x286,2))
+        self.emu.mem_write(item+0x286,struct.pack('<H',max(int.from_bytes(uses,'little')-1,0)))
+        for at in others:self.word(at+0x24c,0)
+        self.word(item+0x280,3);self.word(item+0x28c,0)
+        with self.without((self.read(self.read(item)+0x80),4),(0x313350,8)):self.call(0x313300,(1,time),ecx=item)
+        for at in others:self.word(at+0x24c,1)
+        fired=self.read(item+0x280)==4
+        self.word(item+0x280,4)
+        self.emu.mem_write(item+0x286,uses)
+        return fired
     def emit(self,emu,address,size,_):
         # Native resource emit (0x329050) runs; only the renderer's emitter is
         # substituted. Each emission owns a new mutable effect with count 1.
@@ -77,29 +101,40 @@ class MedicalGame(Game):
         emu.reg_write(UC_X86_REG_EIP,self.read(esp))
         emu.reg_write(UC_X86_REG_ESP,esp+24)
     def player(self,place,team,position,at=None,profile=None):
-        at=at or self.block(0xf500); profile=profile or self.block(0x4700)
+        at=at or self.block(0xf550); profile=profile or self.block(0x4700)
         self.word(at+0xd0,10);self.word(at+0x6b8,profile)
         self.word(at+0x120,self.core);self.word(profile+0x45ec,team)
         self.emu.mem_write(at+0x114,bytes([place,0]));self.emu.mem_write(at+0x33c,b'\1\0\0\1')
         self.emu.mem_write(at+0x43c,struct.pack('<fff',*position))
         model=self.block(0x500);self.word(at+0x2e0,model);self.word(model+0x3b0,at)
-        pools={}
+        self.pools[at]={}
         for name,maximum in [('body',1),('head',.4),('pain',1),('left_hand',.5),('right_hand',.5),('left_leg',.5),('right_leg',.5)]:
-            pool=self.block(0x400);text=self.block(16);self.emu.mem_write(text,name.encode()+b'\0')
-            self.word(pool+0x80,text);self.word(pool+0x7c,model)
-            for off in [0x9c,0xa0,0xb4]:self.word(pool+off,bits(maximum))
-            self.word(pool+0xac,8000)
-            if pools:self.word(list(pools.values())[-1],pool)
-            else:self.word(model+0x110,pool)
-            pools[name]=pool
-        self.pools[at]=pools
+            self.pool(at,name,maximum)
         self.word(self.places+place*0x30,at)
         self.word(self.core+0x18fd8,self.read(self.core+0x18fd8)|(1<<place))
         return at
+    def pool(self,at,name,maximum):
+        """One more part of a player's body, the last of them."""
+        model,pools=self.read(at+0x2e0),self.pools[at]
+        pool=self.block(0x400);text=self.block(16);self.emu.mem_write(text,name.encode()+b'\0')
+        self.word(pool+0x80,text);self.word(pool+0x7c,model)
+        for off in [0x9c,0xa0,0xb4]:self.word(pool+off,bits(maximum))
+        self.word(pool+0xac,8000);self.word(pool+0xd4,MOVEMENT)
+        for off,first,end in [(0x30,0x3c,0x7c),(0xdc,0xe8,0x2e8)]:   # its affects, what its hits did
+            self.word(pool+off,pool+first);self.word(pool+off+4,pool+first);self.word(pool+off+8,pool+end)
+        self.word(list(pools.values())[-1] if pools else model+0x110,pool)
+        pools[name]=pool
     def ranks(self,encoded,slot=43):
         kit=self.emu.mem_read(PLAYER+0x115,1)[0]
         self.word(KITS+0xf4+kit*0x704+slot*4,bits(encoded))
     def combo(self,encoded):self.ranks(encoded,45)
+    def sprint(self,price):
+        """What a second of sprinting takes of the player's stamina, `price` its config's: a tick of it (0x329790)."""
+        at,kit=PLAYER+0x6c0,self.emu.mem_read(PLAYER+0x115,1)[0]
+        self.emu.mem_write(at,struct.pack('<10f',100,price,0,0,0,0,0,1,0,0))
+        self.word(at+0x48,KITS+0xf4+kit*0x704);self.word(at+0x6c,bits(100));self.word(at+0x70,10000)
+        self.call(0x329790,(11000,1,1),eax=at)
+        return 100-self.float(at+0x6c)
     def carried(self,pain,active,slot=5):
         # A medicine in the player's own inventory slot (player+10Ch, its 23
         # slots at +10Ch..+168h), with the native medkit vtable and activity.
@@ -122,7 +157,33 @@ class MedicalGame(Game):
             self.emu.mem_write(records+0x14*i,name.encode()+b'\0')
             self.word(records+0x14*i+0x10,bits(.5 if name in pools else 0))
         self.word(item+0x280,records);self.emu.mem_write(item+0x288,bytes([len(names)]))
+        self.word(item+0x284,self.block(4*len(names)))
         return item
+    def press(self,item,duration,delay):
+        """The player presses it (medkit::action 0x33D700): the active time and the use time it gets."""
+        entry=self.block(0x300)
+        for at,value in ((0x248,self.core),(0x25c,entry),(0x29c,duration),(0x2a0,bits(1)),(0x2a4,delay)):self.word(item+at,value)
+        self.call(0x33d700,(1,5000),ecx=item)
+        assert self.emu.mem_read(item+0x2b0,1)==b'\1'
+        return self.read(item+0x2a8),self.read(item+0x2ac)
+    def works(self):
+        """How many drugs work: the nodes of the kit's list 3."""
+        kit=self.emu.mem_read(PLAYER+0x115,1)[0]
+        return self.read(KITS+0xf4+kit*0x704+0x110+3*0x14)
+    def tick_drug(self,item,ms=50):
+        self.call(0x33d790,(ms,5000,1),ecx=item)
+    def stop(self,item):
+        """Its use ends, as when its user dies."""
+        self.emu.mem_write(PLAYER+0x33c,b'\0');self.tick_drug(item);self.emu.mem_write(PLAYER+0x33c,b'\1')
+        assert self.emu.mem_read(item+0x2b0,1)==b'\0' and self.works()==0
+    def load(self,item,left):
+        """A world has it in use, `left` ms of its active time left (medkit::deserialize 0x33DCA0)."""
+        self.word(PLAYER+0x10c,self.read(item+0x250))
+        kit=self.emu.mem_read(PLAYER+0x115,1)[0]
+        saved=struct.pack('<f3BBII',1,0,kit,5,1,left,0);text=self.block(0x20);self.emu.mem_write(text,saved)
+        reader=self.block(12);self.emu.mem_write(reader,struct.pack('<3I',text,text,len(saved)))
+        self.call(0x33dca0,(reader,0,0),ecx=item)
+        assert self.read(reader+4)==text+len(saved)
     def crouch(self,effective):
         # player+494h -> bt_character_controller -> its Bullet controller +201h
         wrapper=self.read(PLAYER+0x494)
@@ -132,7 +193,7 @@ class MedicalGame(Game):
     def medkit(self,pain=True,heal=False):
         item=self.block(0x400);inventory=self.block(0x200)
         self.word(inventory+0x174,PLAYER+0x108);self.word(item+0x250,inventory)
-        self.emu.mem_write(item+0x288,bytes([int(heal)]))
+        self.emu.mem_write(item+0x288,bytes([int(heal)]));self.emu.mem_write(item+0x27c,b'\xff');self.word(item+0x2bc,3)
         if pain:
             protection=self.block(0x90);self.word(item+0x294,protection)
             self.emu.mem_write(item+0x298,b'\1');self.emu.mem_write(protection+0x70,b'pain\0')
@@ -222,18 +283,24 @@ def run(data,padding=0,kit=0):
         painkiller=rank if rank<=3 else 0
         g.ranks(rank|(2<<3))
         bandaging=2 if rank<=3 else 0
-        for site,regs in [(0x33d41b,dict(ebp=item,ebx=PLAYER)),(0x33d852,dict(edi=item,ebp=PLAYER)),(0x33dd65,dict(edi=item,ebx=PLAYER))]:
-            close(g.step(site,6,xmm=10000,**regs),10000+(0,5000,6000,7000)[painkiller])
-        close(g.step(0x33d41b,6,xmm=1000,ebp=healing,ebx=PLAYER),1000)
-        close(g.step(0x33d486,6,xmm=1000,ebp=healing,ebx=PLAYER),1000*(1-.05*bandaging))
-        close(g.step(0x33d486,6,xmm=1000,ebp=other,ebx=PLAYER),1000)
+        whole=10000+(0,5000,6000,7000)[painkiller]
+        assert g.press(item,10000,0)==(whole,0) and g.works()==0
+        g.tick_drug(item);assert g.works()==1              # a tick knows the active time as whole, and it begins
+        g.stop(item)                                       # the end finds it begun
+        for left,works in ((whole,0),(whole-1,1)):         # a load too
+            g.load(item,left);assert g.works()==works,(rank,left)
+            g.stop(item)
+        assert g.press(healing,1000,1000)==(1000,1000-50*bandaging)
+        assert g.press(other,1000,1000)==(1000,1000)
+        g.stop(healing);g.stop(other)
         hit=g.block(0x50);damage=g.block(4);pierce=g.block(4);name=g.block(16)
         g.emu.mem_write(name,b'pain\0');g.word(hit,name);g.word(damage,bits(.5));g.word(pierce,bits(.3))
         g.call(0x33db30,(hit,damage,pierce),ecx=item)
         close(g.float(damage),.5*.9);close(g.float(pierce),.3)
     for rank in range(8):
         g.ranks(3|(rank<<3))
-        close(g.step(0x33d486,6,xmm=1000,ebp=healing,ebx=PLAYER),1000*(1-.05*rank) if rank<=2 else 1000)
+        assert g.press(healing,1000,1000)==(1000,1000-50*rank if rank<=2 else 1000)
+        g.stop(healing)
     # Metabolism 3 ranks of 0.5 s (4 refused: no skill at all).
     g.ranks((4<<6)|(5<<17)|(3<<12))
     g.step(0x2d706f,7,ebp=PLAYER)
@@ -248,32 +315,34 @@ def run(data,padding=0,kit=0):
         assert g.read(pool+0xac)==6500
         if name.endswith(('hand','leg')):
             close(g.float(pool+0x9c),.75);close(g.float(pool+0xa0),.75)
-    # Native respawn reset restores the derived maximum, without compounding.
+    # A new life starts with the derived maximum, without compounding.
     limb=g.pools[PLAYER]['left_hand']
+    g.emu.mem_write(0x332760,b'\xc3')                  # the listeners of infection, a part this body has not
     for _ in range(3):
         g.word(limb+0xa0,bits(.1))
-        g.call(0x32ac90,eax=limb)
+        g.call(0x2e5290,(0,),edi=g.read(PLAYER+0x2e0))
         close(g.float(limb+0xa0),.75);close(g.float(limb+0x9c),.75)
     body=g.pools[PLAYER]['body']
+    g.emu.mem_write(PLAYER+0x15c,struct.pack('<13f',*DESIRED))
+    whole=clips_speed(g,(6,0,1,0))
     for health,expected in [(1,4),(.3,4),(.29,4.6),(.19,4.6),(0,4)]:
-        g.word(body+0xa0,bits(health));close(g.step(0x2dbc91,5,xmm=4,ebx=PLAYER,ebp=STACK+0x40),expected)
-    g.emu.mem_write(PLAYER+0x33e,b'\0');g.step(0x32a460,8,xmm=.4,esi=body)
+        g.word(body+0xa0,bits(health));close(4*clips_speed(g,(6,0,1,0))/whole,expected)
+    g.emu.mem_write(PLAYER+0x33e,b'\0');g.word(body+0xa0,bits(.1))
+    g.call(PART_HEAL,(1234,bits(.3)),esi=body);close(g.float(body+0xa0),.4)
     assert g.emu.mem_read(PLAYER+0x33e,1)==b'\1'
-    g.emu.mem_write(PLAYER+0x33e,b'\0');g.step(0x32a28b,8,xmm=.1,ebp=body)
+    victim=Victim(g.emu,PLAYER,STACK-0x100,g.pools[PLAYER])
+    g.emu.mem_write(PLAYER+0x33e,b'\0');close(victim.hit('body',RANGED,.1),.1);close(g.float(body+0xa0),.3)
     assert g.emu.mem_read(PLAYER+0x33e,1)==b'\1'
     # Medic is Cascade's Larkspur share: Cascade's 6 m (was 5 m), the edge included.
     ally=g.player(1,0,(0,6,0));far=g.player(2,0,(6.01,0,0));enemy=g.player(3,1,(1,0,0));dead=g.player(4,0,(1,0,0))
     g.emu.mem_write(dead+0x33c,b'\0')
-    hit=g.block(0x50)
     # Brothers in Arms, one rank (its three bits at 21): a teammate's hit does half its damage;
-    # 2..7 are refused (no skill at all) and the hit stays whole. The attacker is the hit's place
-    # byte (+44h); check_brothers_in_arms_026g.py deals the hits through the game's own path.
+    # 2..7 are refused (no skill at all) and the hit stays whole.
     for rank in range(8):
         g.ranks(rank<<21)
         for place,halved in [(0,.8),(1,.4),(2,.4),(3,.8),(19,.8),(0xff,.8)]:
-            g.emu.mem_write(hit+0x44,bytes([place]))
-            g.step(0x2e50c7,5,stack=(0,0,bits(.8)),edi=g.read(PLAYER+0x2e0),esi=hit)
-            close(g.float(STACK-0x100+8),halved if rank==1 else .8)
+            g.word(body+0xa0,bits(1))
+            close(victim.hit('body',RANGED,.8,attacker=place),halved if rank==1 else .8)
     assert all(g.read(p+0xd0)==10 for p in [PLAYER,ally,far,enemy,dead])
     item=g.block(0x500);g.word(item,LIFEBONE_VT)
     for at in [PLAYER,ally,far,enemy,dead]:
@@ -288,7 +357,7 @@ def run(data,padding=0,kit=0):
         # serialized life state. Every peer must still choose the same allies.
         for at in [PLAYER,ally,second]:g.emu.mem_write(at+0x33f,bytes([inserted]))
         g.ranks(skill);g.effects.clear()
-        g.step(0x313333,6,esi=item,edi=1234)
+        assert g.activate(item,1234)
         assert g.effects==([ally,second] if skill else []),g.effects
         assert g.read(source_effect+0x1c)==1
         assert all(g.read(e+0x1c)==1 for e in g.emitted)  # guard released its ref
@@ -353,7 +422,7 @@ def run(data,padding=0,kit=0):
     for at in [ally,second]:close(g.float(g.pools[at]['body']+0xa0),.1)
     # Missing visual resources must not disable the gameplay skill.
     g.word(item+0x290,0)
-    g.step(0x313333,6,esi=item,edi=2234)
+    assert g.activate(item,2234)
     for at in [ally,second]:close(g.float(g.pools[at]['body']+0xa0),g.float(g.pools[at]['body']+0x9c))
     assert g.effects==before
     print('Medic: activation-only healing; visual reconstruction never heals; missing visuals do not disable healing: PASS')
@@ -382,17 +451,19 @@ def check_combo(data,kit=0):
                     g=MedicalGame(data)
                     g.emu.mem_write(PLAYER+0x115,bytes([kit]))
                     g.combo(combo)
-                    g.carried(False,True,3)          # an active bandage is no painkiller
+                    bandage=g.healing(('body',),True,3)          # it is no painkiller
                     pain=g.carried(True,active)
                     g.crouch(crouched)
                     g.emu.mem_write(PLAYER+0x330,struct.pack('<I',0x100 if not crouched else 0))  # the key alone is no crouch
                     r=lambda x:x if valid else 0
-                    sprint=g.step(0x329aad,6,xmm=10,edi=PLAYER+0x6c0)
+                    sprint=g.sprint(10)
                     close(sprint,10*(1-.2*r(numb)) if active else 10)
-                    healed=g.step(0x33d948,6,xmm=.5,edi=pain,ebp=PLAYER)
+                    for at,value in ((0x29c,5000),(0x2a0,bits(1)),(0x2a8,2000)):g.word(bandage+at,value)
+                    body=g.pools[PLAYER]['body'];g.word(body+0xa0,bits(.25));g.tick_drug(bandage,1000)
+                    healed=g.float(body+0xa0)-.25
                     close(healed,.5*(1+.1*r(cover)) if crouched else .5)
                     s=g.spring(SPRING);g.call(PASSIVE_LINK,eax=s)
-                    if spring:g.call(ACTIVE_LINK,eax=s)
+                    if spring:g.link_active(s)
                     recent=g.block(24)
                     g.emu.mem_write(recent,struct.pack('<IfIf',9900,.15,9800,.3))
                     g.word(PLAYER+0x2e8,recent);g.word(PLAYER+0x2ec,recent+16)
@@ -405,8 +476,7 @@ def check_combo(data,kit=0):
     return outcome
 
 def check_pressed_entry(data):
-    # Start at the public, already-detoured action entry, not inside its body.
-    # Rev45's fire_kind copied the activation body and silently bypassed Medic.
+    # A press as a whole, the kinds' own actives in it: it must not bypass Medic.
     g=MedicalGame(data)
     g.ranks(1<<20)
     ally=g.player(1,0,(1,0,0))
@@ -476,9 +546,9 @@ def check_reload(data,kit=0):
     print('Concentration reload: modifier 13 +10/+15/+20% added to the kit\'s (0, +12%, -50%, -150%) at all four reload states, 0..3 (4..7 refused), beside Unflinching, an antitoxin on/off (a painkiller, a science medkit none), no clip speed none: PASS')
     return outcome
 
-# Sharp Eye: weapon_core::instant_aim_start / _end from after their first call to
-# just past the site (its replayed movss xmm2), the real getter of modifier 49 between.
-AIMS = [(0x2E1B66, 0x2E1BA7), (0x2E1C07, 0x2E1C48)]
+# Sharp Eye: a gun's way to the eye and down (patch 483), whole, the lists of modifier 49 the game's: how long it
+# takes, from down to up and back.
+AIMS = [(gun_user.AIM, 0), (gun_user.LOWER, 1)]
 AIM_BONUS = [0, .12, .15, .18]
 
 def check_aim(data,kit=0):
@@ -494,21 +564,22 @@ def check_aim(data,kit=0):
             g.carried(True,True,3)
             g.healing(('infection',),antitoxin)
             weapon=g.block(0x700);g.word(weapon+8,PLAYER)
-            for entry,end in AIMS:
+            user=gun_user.User(g.emu,weapon,PLAYER,g.block(gun_user.ROOM));user.breathes()
+            for entry,up in AIMS:
                 for s in (0,-.12,-.9,-1.5):
                     g.ranks(s,49)
                     for base in (0,.4):
                         g.word(weapon+0x5f8,bits(base))
-                        time=g.step(entry,end-entry,edi=weapon)
+                        for at in (0x5fc,0x600,0x604):g.word(weapon+at,bits(up))
+                        g.call(entry,ecx=weapon)
+                        time=g.float(weapon+0x608)
                         bonus=AIM_BONUS[rank] if antitoxin and 1+s>0 else 0
                         close(time,base*max(0,max(0,1+s)-bonus))
                         outcome.append((rank,antitoxin,entry,s,base,time))
     print('Sharp Eye: modifier 49 -12/-15/-18% added to the kit\'s (0, -12%, -90%, -150%) as the sight comes up and goes down, an antitoxin on/off (a painkiller none), never below 0: PASS')
     return outcome
 
-# Second Wind: medkit::tick's first tick of the active time, after remove_affects.
-DRUG_BEGIN = 0x33D872
-
+# Second Wind: medkit::tick's first tick of the active time.
 def check_second_wind(data,kit=0):
     # Ranks 0..3 in two bits at 10; the drug beginning an antitoxin, a science
     # medkit, a painkiller or a bandage; the stamina (player+6C0h: +0 its most,
@@ -519,13 +590,15 @@ def check_second_wind(data,kit=0):
             for current in (10,80):
                 g=MedicalGame(data)
                 g.emu.mem_write(PLAYER+0x115,bytes([kit]))
-                g.combo((rank<<10)|(3<<7))
+                g.combo((rank<<10)|(3<<7));g.pool(PLAYER,'infection',1)
                 item={'antitoxin':lambda:g.healing(('infection',),True),
                       'science':lambda:g.healing(('infection','body','head'),True),
                       'painkiller':lambda:g.carried(True,True),
                       'bandage':lambda:g.healing(('body',),True)}[kind]()
                 g.word(PLAYER+0x6c0,bits(100));g.word(PLAYER+0x6c0+0x6c,bits(current))
-                g.step(DRUG_BEGIN,7,edi=item,ebp=PLAYER)
+                for at in (0x29c,0x2a8):g.word(item+at,15000)
+                g.word(item+0x2a0,bits(1));g.tick_drug(item)
+                assert g.works()==1
                 energy=[0,20,30,40][rank] if kind=='antitoxin' else 0
                 close(g.float(PLAYER+0x6c0+0x6c),min(100,current+energy))
                 close(g.float(PLAYER+0x6c0),100)
@@ -533,17 +606,25 @@ def check_second_wind(data,kit=0):
     print('Second Wind: an antitoxin\'s active time begins: +20/+30/+40 energy up to the most; a science medkit, a painkiller, a bandage none: PASS')
     return outcome
 
-# Fleet Foot: base_player::movement_speed whole, from its entry to the
-# medical.movement site (0x2DBC91), its walked and aimed branches through the
-# medical.speed site (0x2DBC84), and base_player::max_speed whole (its
-# movement.cap site 0x2DC068), the real getter of modifier 4 in both.
-MOVEMENT_SPEED, MOVEMENT_END, MAX_SPEED, SET_ACTIVE_DURATION = 0x2DBB50, 0x2DBC91, 0x2DC010, 0x33D41B
+# Fleet Foot: base_player::movement_speed whole, from its entry to its ret,
+# and base_player::max_speed whole.
+MOVEMENT_SPEED, MOVEMENT_END, MAX_SPEED = 0x2DBB50, 0x2DBC9A, 0x2DC010
 SPEED_BONUS = [0, .03, .04, .05]
 DESIRED = [0.5 + 0.05 * i for i in range(13)]       # the player's +15Ch: walk 0-5, crouch 6-11, sprint 12
 MINIMAL = [ratio / 4 for ratio in DESIRED]          # +190h
 # (direction, posture, mode, aimed, the state 0x2F0980 picks)
 GAITS = [(6,0,1,0,0),(6,0,1,1,3),(18,0,1,0,1),(24,0,1,0,2),(6,1,1,0,6),(6,0,3,0,12)]
 WALK, SPRINT = (3.5, .875), (5.0, 1.25)             # max_speed's walk_fwd and sprint_fwd (+1E8h..+1F4h)
+
+def clips_speed(g,gait):
+    """How fast the clips of (direction, posture, mode, aimed) go: base_player::movement_speed."""
+    direction,*rest=gait
+    esp=STACK-0x100
+    for i,v in enumerate((STOP,PLAYER,*rest)):g.word(esp+4*i,v)
+    g.emu.reg_write(UC_X86_REG_ESP,esp);g.emu.reg_write(UC_X86_REG_EAX,direction)
+    g.emu.emu_start(MOVEMENT_SPEED,MOVEMENT_END,count=2_000_000)
+    assert g.emu.reg_read(UC_X86_REG_EIP)==MOVEMENT_END
+    return struct.unpack('<f',(g.emu.reg_read(UC_X86_REG_XMM0)&0xffffffff).to_bytes(4,'little'))[0]
 
 def f32(value): return struct.unpack('<f',struct.pack('<f',value))[0]
 
@@ -570,13 +651,8 @@ def check_fleet_foot(data,kit=0):
                 g.ranks(s4,4)
                 factor=max(0,1+s4)
                 bonus=SPEED_BONUS[rank] if antitoxin and factor>0 else 0
-                for direction,posture,mode,aimed,state in GAITS:
-                    esp=STACK-0x100
-                    for i,v in enumerate((STOP,PLAYER,posture,mode,aimed)):g.word(esp+4*i,v)
-                    g.emu.reg_write(UC_X86_REG_ESP,esp);g.emu.reg_write(UC_X86_REG_EAX,direction)
-                    g.emu.emu_start(MOVEMENT_SPEED,MOVEMENT_END,count=2_000_000)
-                    assert g.emu.reg_read(UC_X86_REG_EIP)==MOVEMENT_END
-                    clip=struct.unpack('<f',(g.emu.reg_read(UC_X86_REG_XMM0)&0xffffffff).to_bytes(4,'little'))[0]
+                for *gait,state in GAITS:
+                    clip=clips_speed(g,gait)
                     v,m=f32(DESIRED[state]),f32(MINIMAL[state])
                     close(clip,max(m,v*(factor+bonus)))
                     outcome.append((rank,antitoxin,s4,state,clip))
@@ -585,7 +661,7 @@ def check_fleet_foot(data,kit=0):
                 close(cap,max(WALK[1],WALK[0]*(factor+bonus)))
                 assert g.emu.reg_read(UC_X86_REG_ESP)==STACK-0x100
                 outcome.append((rank,antitoxin,s4,cap))
-    # medkit::set_active, on and off (m_active stored before the site): a
+    # A drug's start and end: a
     # holder with Fleet Foot asks for a selection of its movement's clips
     # (+33Eh) for an antitoxin, not for a painkiller or a science medkit, and
     # one without it for none; the duration as before.
@@ -595,11 +671,13 @@ def check_fleet_foot(data,kit=0):
                 g=MedicalGame(data)
                 g.emu.mem_write(PLAYER+0x115,bytes([kit]))
                 g.combo(rank<<14)
-                item={'antitoxin':lambda:g.healing(('infection',),active),
-                      'science':lambda:g.healing(('infection','body'),active),
-                      'painkiller':lambda:g.carried(True,active)}[kind]()
+                item={'antitoxin':lambda:g.healing(('infection',),False),
+                      'science':lambda:g.healing(('infection','body'),False),
+                      'painkiller':lambda:g.carried(True,False)}[kind]()
                 g.emu.mem_write(PLAYER+0x33e,b'\0')
-                close(g.step(SET_ACTIVE_DURATION,6,xmm=15000,ebp=item,ebx=PLAYER),15000)
+                assert g.press(item,15000,1000)==(15000,1000)
+                if not active:
+                    g.emu.mem_write(PLAYER+0x33e,b'\0');g.stop(item)
                 assert g.emu.mem_read(PLAYER+0x33e,1)==bytes([int(rank>0 and kind=='antitoxin')]),(rank,kind,active)
                 outcome.append((rank,kind,active))
     print('Fleet Foot: movement +3/+4/+5% added to the kit\'s modifier 4 (0, +15%, -10%, -150%) in movement_speed (walk, aimed, sideways, back, crouch, sprint) and in max_speed\'s cap, the minimal floors kept, an antitoxin on/off (a painkiller, a science medkit none); an antitoxin turned on or off asks for a selection: PASS')
@@ -607,10 +685,9 @@ def check_fleet_foot(data,kit=0):
 
 def check_regeneration(data,kit=0):
     # The kit's regeneration modifiers (10 seconds off the delay, 9 the limit
-    # raised: the Regeneration booster's -2 and 1) at body_part::regenerate's
-    # join 0x32A53F, then the whole native body_part::regenerate. Modifier 10
-    # as the kit's own float, 9 as an item's node in its list (as a booster in
-    # a pocket adds it), so both of the getter's sums are run.
+    # raised: the Regeneration booster's -2 and 1) in the ticks of a body.
+    # Modifier 10 as the kit's own float, 9 as an item's node in its list (as
+    # a booster in a pocket adds it), so both of the getter's sums are run.
     g=MedicalGame(data)
     g.emu.mem_write(PLAYER+0x115,bytes([kit]))
     container=KITS+0xf4+kit*0x704
@@ -625,29 +702,19 @@ def check_regeneration(data,kit=0):
     for on in [False,True]:
         booster(on)
         for name,rate,limit in [('body',.03,.5),('head',.03,.5),('left_leg',.03,.2),('pain',.1,1),('right_hand',0,0)]:
-            pool=pools[name];delay=g.read(pool+0xac)
-            assert delay==6500
-            stack=[0]*12;stack[4]=bits(rate);stack[5]=delay;stack[6]=bits(limit);stack[9]=12345
-            g.step(0x32a53f,6,stack=stack,eax=delay,edi=pool)
-            regenerates=on and rate>0
-            assert g.emu.reg_read(UC_X86_REG_EAX)==(4500 if regenerates else 6500),name
-            close(g.float(STACK-0x100+0x18),1 if regenerates else limit)
-            assert g.emu.reg_read(UC_X86_REG_EBP)==12345
-    # The native regenerates the body from 10 %: to its 50 % without the
-    # booster, to full with it; never before the delay.
-    body=pools['body']
-    for on,now,expected in [(False,3900,.1),(False,200000,.5),(True,1900,.1),(True,200000,1)]:
-        booster(on)
-        g.word(body+0xa0,bits(.1));g.word(body+0xa4,bits(.03));g.word(body+0xa8,bits(.5));g.word(body+0xb0,0)
-        g.call(0x32a4b0,(now,now),edi=body)
-        close(g.float(body+0xa0),expected)
-        close(g.float(body+0xa8),.5)
+            pool=pools[name]
+            assert g.read(pool+0xac)==6500
+            begins=4500 if on and rate>0 else 6500
+            most=g.float(pool+0x9c)*(1 if on else limit)   # never before the delay, to the limit and no further
+            for now,expected in [(begins,.1),(begins+1000,min(.1+rate,most)),(1000000,most)] if rate else [(1000000,.1)]:
+                g.word(pool+0xa0,bits(.1));g.word(pool+0xa4,bits(rate));g.word(pool+0xa8,bits(limit));g.word(pool+0xb0,0)
+                g.call(BODY_TICK,(g.read(PLAYER+0x2e0),now),esi=now)
+                close(g.float(pool+0xa0),expected)
+            close(g.float(pool+0xa8),limit)
+            g.word(pool+0xa4,0)
     print('Regeneration booster: delay after Metabolism 3 -> 2 s less, limit 50 %/20 % -> 100 %, pools without regeneration and kits without it unchanged; native regenerate to full: PASS')
 
-HIT_BY_TYPE = 0x329FF0         # body_part_parameters::hit_by_type (part, bullet, hit, &damage, &piercing), `ret 14h`
-HIT_TAKEN, HIT_RETURN = 0x32A12F, 0x32A17C    # after all that takes from a hit; its epilogue (pop edi .. ret 14h)
 PLAYER_HIT = 0x2D9AE0          # base_player::hit, thiscall (time, attacker, part, kind, damage, piercing, initiator, item)
-CARRIER_TICK = 0x2DAAD3        # battery.carrier_tick: EBX the player, EDI now, EBP the tick's ms
 TANK_REDUCE, DRUG_REDUCE = 0x33E6F0, 0x33DB30  # oxygen_tank::reduce_damage, medkit::reduce_damage
 BIND = 0x33E960                # the protectors' delegate bind (the tank's ctor 0x33E1AD): EAX the delegate; (fn, 0, this, 0)
 PROTECTOR_VT = 0xA11274
@@ -668,81 +735,49 @@ def overdosing(g):
     return drug(5,{'srp_overdose':{'toxic_per_sec':.2}},5000,10000),drug(6,{'srp_painkiller_sec':10.},4000,13000)
 
 def check_overdose_unreduced(data):
-    # The overdose (patch 94's battery.carrier_tick, the painkiller's relief and
-    # the Black Market Medkit's at once) through the real overdose_tick, its hit
-    # taken by the game's own hit_by_type on one part. base_player::hit is a
-    # stub that hands its damage and piercing to hit_by_type (as hit_body_part
-    # 0x2E50D4 does), the rest of hit_by_type (the health, the routes) is cut
-    # at 0x32A12F, where all that takes from a hit is done. The protectors are
-    # the game's: a worn oxygen tank's (face, toxic, threshold over the dose:
-    # it blocks all of it), an antitoxin's (infection, toxic, x0.5); the kit's
-    # modifier 8 at -0.5 (anomaly_damage). Each takes from a toxic hit as ever,
-    # nothing from the dose.
-    g=MedicalGame(data)
-    model=g.read(PLAYER+0x2e0);g.word(model+0x3b8,model)   # the model's owner: model+3B0h the player
-    def part(name):
-        pool=g.block(0x400);text=g.block(16);g.emu.mem_write(text,name.encode()+b'\0')
-        g.word(pool+0x80,text);g.word(pool+0x7c,model)
-        for off in [0x9c,0xa0,0xb4]:g.word(pool+off,bits(1))
-        armour=g.block(0x20);g.word(armour+4,4);g.word(pool+0x18,armour)   # toxic: no armour
+    # The overdose (patch 94's player_tick::on_tick, the painkiller's relief and
+    # the Black Market Medkit's at once) through the real overdose_tick and the
+    # whole hit it deals (a_hit_026g.py): the face, toxic. The protectors are the
+    # game's: a worn oxygen tank's (threshold over the dose: it blocks all of it),
+    # an antitoxin's (x0.5); the kit's modifier 8 at -0.5 (anomaly_damage). Each
+    # takes from a toxic hit as ever, nothing from the dose.
+    for case,before in [('a worn oxygen tank',0),('an antitoxin',.005),('neither, modifier 8 at -0.5',.005)]:
+        g=MedicalGame(data)
+        model=g.read(PLAYER+0x2e0);face=g.block(0x400);text=g.block(16)
+        g.emu.mem_write(text,b'face\0')
+        g.word(face+0x80,text);g.word(face+0x7c,model)
+        for off in [0x9c,0xa0,0xb4]:g.word(face+off,bits(1))
         last=g.read(model+0x110)
         while g.read(last):last=g.read(last)
-        g.word(last,pool)
-        return pool
-    face,infection=part('face'),part('infection')
-    def protector(pool,name,kind,coefficient,threshold,owner,reduce):
-        node=g.block(0x90);g.word(node,PROTECTOR_VT)
-        g.emu.mem_write(node+0x70,name.encode()+b'\0');g.word(node+0x80,kind)
-        g.word(node+0x84,bits(coefficient));g.word(node+0x88,bits(threshold))
-        g.call(BIND,(reduce,0,owner,0),eax=node+8)
-        g.word(pool+0xbc,g.read(pool+0xbc)+1);g.word(pool+0xc4,node);g.word(pool+0xc8,node)
-        return node
-    tank=g.block(0x300)
-    g.word(tank+0x28c,protector(face,'face',4,.01,.3,tank,TANK_REDUCE));g.emu.mem_write(tank+0x290,b'\1')
-    antitoxin=g.healing(('infection',),True)
-    g.word(antitoxin+0x294,protector(infection,'infection',4,.5,0,antitoxin,DRUG_REDUCE))
-    g.emu.mem_write(antitoxin+0x298,b'\1')
-    overdosing(g)
-    hit=g.block(0x50);g.word(hit+0x1c,4);g.word(hit+0x3c,42000)
-    pierce=g.block(4);dose=g.block(8)
-    stub=g.block(0x40)
-    def hand_over(pool):
-        # mov eax,[esp+14h] / mov [dose],eax / lea eax,[esp+18h] / push eax / lea eax,[esp+18h] / push eax
-        # push hit / push -1 / push pool / call hit_by_type / mov eax,[esp+14h] / mov [dose+4],eax / ret 20h
-        code=b'\x8b\x44\x24\x14\xa3'+struct.pack('<I',dose)+b'\x8d\x44\x24\x18\x50\x8d\x44\x24\x18\x50'
-        code+=b'\x68'+struct.pack('<I',hit)+b'\x6a\xff\x68'+struct.pack('<I',pool)
-        call=stub+len(code);code+=b'\xe8'+struct.pack('<i',HIT_BY_TYPE-(call+5))
-        code+=b'\x8b\x44\x24\x14\xa3'+struct.pack('<I',dose+4)+b'\xc2\x20\x00'
-        g.emu.mem_write(stub,code)
-    g.emu.mem_write(PLAYER_HIT,b'\xe9'+struct.pack('<i',stub-(PLAYER_HIT+5)))
-    def taken(emu,address,size,_):emu.reg_write(UC_X86_REG_EIP,HIT_RETURN)
-    g.emu.hook_add(UC_HOOK_CODE,taken,begin=HIT_TAKEN,end=HIT_TAKEN)
-    # The tick's other hooks: Forest Protection's glow asks for its effects
-    # (query_resources, cdecl), never answered here.
-    def unanswered(emu,address,size,_):
-        esp=emu.reg_read(UC_X86_REG_ESP);emu.reg_write(UC_X86_REG_EIP,g.read(esp));emu.reg_write(UC_X86_REG_ESP,esp+4)
-    g.emu.hook_add(UC_HOOK_CODE,unanswered,begin=QUERY_RESOURCES,end=QUERY_RESOURCES)
-    def toxic(pool,name,amount):
-        text=g.block(16);g.emu.mem_write(text,name.encode()+b'\0');g.word(hit,text)
-        damage=g.block(4);g.word(damage,bits(amount));g.word(pierce,bits(1000))
-        g.call(HIT_BY_TYPE,(pool,0xffffffff,hit,damage,pierce))
-        return g.float(damage)
-    def overdose(pool,name):
-        text=g.block(16);g.emu.mem_write(text,name.encode()+b'\0');g.word(hit,text)
-        hand_over(pool);g.word(dose,0);g.word(dose+4,0)
-        g.step(CARRIER_TICK,5,ebx=PLAYER,edi=42000,ebp=50)
-        return g.float(dose),g.float(dose+4)
-    for case,pool,name,before in [('a worn oxygen tank',face,'face',0),('an antitoxin',infection,'infection',.005)]:
-        close(toxic(pool,name,.01),before)
-        given,taken_=overdose(pool,name)
-        close(given,.01);close(taken_,.01)
-        print(f'Overdose with {case} on: a toxic hit of 0.01 leaves {before}, the dose 0.01 whole: PASS')
-    neither=part('face')
-    g.word(KITS+0xf4+8*4,bits(-.5))
-    close(toxic(neither,'face',.01),.005)
-    given,taken_=overdose(neither,'face')
-    close(given,.01);close(taken_,.01)
-    print('Overdose with neither (modifier 8 at -0.5): a toxic hit of 0.01 leaves 0.005, the dose 0.01 whole: PASS')
+        g.word(last,face)
+        victim=Victim(g.emu,PLAYER,STACK-0x100,{**g.pools[PLAYER],'face':face})
+        def protector(coefficient,threshold,owner,reduce):
+            node=g.block(0x90);g.word(node,PROTECTOR_VT)
+            g.emu.mem_write(node+0x70,b'face\0');g.word(node+0x80,TOXIC)
+            g.word(node+0x84,bits(coefficient));g.word(node+0x88,bits(threshold))
+            g.call(BIND,(reduce,0,owner,0),eax=node+8)
+            g.word(face+0xbc,1);g.word(face+0xc4,node);g.word(face+0xc8,node)
+            return node
+        if 'tank' in case:
+            tank=g.block(0x300)
+            g.word(tank+0x28c,protector(.01,.3,tank,TANK_REDUCE));g.emu.mem_write(tank+0x290,b'\1')
+        elif 'antitoxin' in case:
+            antitoxin=g.healing(('infection',),True)
+            g.word(antitoxin+0x294,protector(.5,0,antitoxin,DRUG_REDUCE))
+            g.emu.mem_write(antitoxin+0x298,b'\1')
+        else:
+            g.word(KITS+0xf4+8*4,bits(-.5))
+        overdosing(g)
+        # The tick's other hooks: Forest Protection's glow asks for its effects
+        # (query_resources, cdecl), never answered here.
+        def unanswered(emu,address,size,_):
+            esp=emu.reg_read(UC_X86_REG_ESP);emu.reg_write(UC_X86_REG_EIP,g.read(esp));emu.reg_write(UC_X86_REG_ESP,esp+4)
+        g.emu.hook_add(UC_HOOK_CODE,unanswered,begin=QUERY_RESOURCES,end=QUERY_RESOURCES)
+        close(victim.hit('face',TOXIC,.01,piercing=1000),before)
+        victim.told.clear();had=g.float(face+0xa0)
+        g.player_tick(42000)
+        close(victim.told['face'],.01);close(had-g.float(face+0xa0),.01)
+        print(f'Overdose with {case}: a toxic hit of 0.01 leaves {before}, the dose 0.01 whole: PASS')
 
 LAST_PASS = 0x1B3378           # postprocess.last_pass: the last pass's choice, ESP stage_postprocess::execute's frame
 ABERRATION_CONSTANT = 0x1B3451 # postprocess.aberration_constant: aberration_parameters at ESP+0D8h, w at +0E4h
@@ -786,13 +821,13 @@ def check_overdose_view(data):
         g.step(ABERRATION_CONSTANT,9,esp=frame)
         return chosen,round(g.float(frame+0xd8),4),round(g.float(frame+0xdc),4),g.float(frame+0xe4)
     # no overlap: the pass as the game chose it, w its 0
-    g.step(CARRIER_TICK,5,ebx=PLAYER,edi=42000,ebp=50)
+    g.player_tick(42000)
     hud(1000)
     assert last_pass(0)==(0,.3,.2,0.0),last_pass(0)
     assert last_pass(1)==(1,.3,.2,0.0)
     # the overlap: a beat at once, its level 6 s in (past the full 5 s: 1)
     overdosing(g)
-    g.step(CARRIER_TICK,5,ebx=PLAYER,edi=42050,ebp=50)
+    g.player_tick(42050)
     hud(2000)
     chosen,x,y,w=last_pass(0)
     assert (chosen,x,y)==(1,0.0,0.0),(chosen,x,y)
@@ -807,7 +842,7 @@ def check_overdose_view(data):
     # the overlap over (the medkit's relief ended): the pass as the game chose it
     for item in g.read(PLAYER+0x10c)+0x10c+6*4,:
         g.word(g.read(item)+0x2a8,0)
-    g.step(CARRIER_TICK,5,ebx=PLAYER,edi=42100,ebp=50)
+    g.player_tick(42100)
     hud(2500)
     assert last_pass(0)==(0,.3,.2,0.0),last_pass(0)
     print('Overdose picture: none without the overlap, none the frame it ends: PASS')

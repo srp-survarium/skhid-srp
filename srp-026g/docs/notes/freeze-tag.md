@@ -164,7 +164,7 @@ three). No artifact rescue in this version (owner, 2026-11-17).
   match's winner (`Decoded::standing`). A team at five leads, so a match won is its win too.
 - A player who enters while a round is in play (the rule's Playing: a late arrival, a player
   who comes back, in a place new to the match or not) spawns frozen at his team's points, for a
-  teammate or the auto-thaw to thaw: the spawn's end (`courier.spawned`, 0x316EAB, after the new
+  teammate or the auto-thaw to thaw: the spawn's end (`freeze_tag::spawned`, after the new
   kit is inserted and its health reset) makes the body lethal, so the hold has it from its first
   input and tick and the rule's next step freezes it. On a team with nobody in it too, which
   then has entered with nobody fighting, so the other team wins the round (the owner,
@@ -268,19 +268,19 @@ before it.
 
 The three native hooks are declared in `sites_026g.tsv`:
 
-- `2DAA60` (`freeze.player_tick`), `base_player::tick`: a frozen player's
+- `2DAA60` (`player_tick::on_tick`), `base_player::tick`: a frozen player's
   clock advances, the gun in hand's too (its `m_last_tick_time` +5A4h: its
   first tick after a thaw stepped the whole freeze at once, and the recoil's
   spring, 0x331A50, pinned the kick of a shot fired before the freeze at -1
   for seconds: the view moved by itself after a thaw, the owner 2026-11-22), but the deferred death callback and tick are skipped
   through the native `ret 4` at `2DAB69`. Lethal hits already set
   `pending_death` (+33Dh), which also prevents further damage in `hit_impl`.
-- `2D86E0` (`carry.input`, patch 78's site, order 0 before its handler at 1):
+- `2D86E0` (`player_input::on_input`, before patch 78's):
   `set_input`'s entry. A held body's input leaves through the function's own
   `ret 8` at `2D8A0C` (exit `held`): nothing of the player changes, the
   native "nothing new". Patch 78's take and use never see it.
-- `316826` (`respawn.tick`, order 0; Artifact Hunt's handler is 1), after
-  the respawn tick's prologue and patch 31's kit-change jump, before the tick
+- The respawn rule's tick (`316820`, Rust: patch 506; Artifact Hunt is asked
+  after), after patch 31's kit changes and before the tick
   reads any place's time: Artifact Hunt's path
   (`round_countdown::respawn_tick`, with the rule as it stood before this
   step): in a round's countdown patch 31's kit switch where the player
@@ -559,10 +559,9 @@ through the same tick, and holds respawns while a round ends. The two share
 two sites, each handler acting only in its own mode (Freeze Tag's from the
 options' tag 6, Artifact Hunt's from its rule of the world):
 
-- `respawn.tick` (0x316826): one row (named for the respawn rule, not for
-  one mode; it was `freeze.rule_tick`), Freeze Tag's handler order 0,
-  Artifact Hunt's order 1.
-- `carry.input` (0x2D86E0) with its exit `held@0x2D8A0C`: Freeze Tag's
+- the respawn rule's tick (0x316820, Rust: patch 506), which asks Freeze Tag
+  first, then Artifact Hunt.
+- `player_input::on_input` (0x2D86E0) with its exit `held@0x2D8A0C`: Freeze Tag's
   handler order 0, patch 78's order 1 (which asks Artifact Hunt first).
 
 Taken from Artifact Hunt, and why:
@@ -592,7 +591,7 @@ restart at once, the round waiting for every spawn; the final win ending the mat
 the server 2 s after it) is gone: the 3 s, the fade and the countdown are Artifact Hunt's for
 everyone, and the match ends at its rule's end as Artifact Hunt's. A frozen body that gets no
 free spawn point at the round start is not tried again: it starts the new round frozen where it
-was (above, `respawn.tick`).
+was (above, the respawn rule's tick).
 
 ## Validation
 

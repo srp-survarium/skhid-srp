@@ -21,25 +21,8 @@ site = "srp.booster_unmade"
 handler = "on_booster_unmade"
 
 [[hook]]
-site = "srp.armour_linked"
-handler = "on_armour_linked"
-
-[[hook]]
 site = "srp.booster_linked"
 handler = "on_booster_linked"
-
-[[hook]]
-site = "srp.spawn_emptied"
-handler = "on_spawn_emptied"
-order = 0
-
-[[hook]]
-site = "srp.load_emptied"
-handler = "on_load_emptied"
-
-[[hook]]
-site = "srp.reset_emptied"
-handler = "on_reset_emptied"
 
 [[hook]]
 site = "srp.kit_made"
@@ -49,24 +32,6 @@ handler = "on_kit_made"
 site = "srp.kit_copied"
 handler = "on_kit_copied"
 
-# The current route coefficient, before the game's multiply and per-pool processing.
-[[hook]]
-site = "srp.head_pain"
-handler = "on_head_pain"
-
-# Blast protection: an explosive hit's damage times 1 + the victim's kit's value; after Blast Drill
-# (order 2).
-[[hook]]
-site = "medical.hit"
-handler = "on_hit"
-order = 3
-
 [[hook]]
 site = "grenade.throw_scale"
 handler = "on_grenade_throw"
-
-# Ammo crate refill time: the ms passed at a crate count faster; after Dexterous Hands (order 0).
-[[hook]]
-site = "technical.resupply_time"
-handler = "on_crate_refill"
-order = 1

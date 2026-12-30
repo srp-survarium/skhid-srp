@@ -55,6 +55,7 @@ vtable	slot	va	class	base	basis
 0x009e2af4	0x00	0x000716c0	vostok::physics::bt_animated_rigid_body	vostok::physics::base_physics_object	observed: RTTI (the locator at -4 names vostok::physics::bt_animated_rigid_body); get_collision_group (0.10b base_physics_object slot 0)
 0x009e2af4	0x10	0x00070c00	vostok::physics::bt_animated_rigid_body	vostok::physics::base_physics_object	observed: get_triangle_material (the word at +38h)
 0x009e2af4	0x14	0x00070c10	vostok::physics::bt_animated_rigid_body	vostok::physics::base_physics_object	observed: the walker behaviour of a face: always 0
+0x009e2ebc	0x48	0x00075e20	vostok::physics::bullet_physics_world	vostok::physics::world	observed: RTTI; ray_test (a bullet's, 0x32D625)
 0x009e2ebc	0x4c	0x00077560	vostok::physics::bullet_physics_world	vostok::physics::world	observed: RTTI (the locator at -4 names vostok::physics::bullet_physics_world); ray_query
 0x009e2fcc	0x14	0x0008def0	btSphereShape	btConvexInternalShape	observed: the base setLocalScaling (stores the scale's absolute value only); the radius is implicit x times scale x
 0x009e3b9c	0x04	0x0007b730	vostok::physics::bullet_character_controller	btActionInterface	observed: the controller's first vtable (+0); updateActions calls it at 0x9B846 (13,698 of 13,698 traced steps return to 0x9B848)
@@ -74,10 +75,10 @@ vtable	slot	va	class	base	basis
 0x00a029ec	0x30	0x002f8080	survarium::resupply_zone	survarium::usable_object	observed: RTTI (the locator at -4 names survarium::resupply_zone); can_use (detect_usable_object 0x2D85CE)
 0x00a029ec	0x44	0x002f8440	survarium::resupply_zone	survarium::usable_object	observed: RTTI (the locator at -4 names survarium::resupply_zone); get_transform (patch 23)
 0x00a029ec	0x34	0x002f80c0	survarium::resupply_zone	survarium::usable_object	observed: the slot after can_use; use_hint, the key of the use prompt (patch 142's resupply.use_info)
-0x00a029ec	0x48	0x002954d0	survarium::resupply_zone	survarium::usable_object	observed: finish_use, the client's (resupply_from_profile 0x2FDC10); reached only by a use can_use allowed (0x2D85CE, 0x2D8917)
+0x00a029ec	0x48	0x002954d0	survarium::resupply_zone	survarium::resupply_zone_core	observed: finish_use, the client's (resupply_from_profile 0x2FDC10); reached only by a use can_use allowed (0x2D85CE, 0x2D8917)
 0x00a1327c	0x30	0x002f8080	survarium::resupply_zone_core	survarium::usable_object	observed: the same slots as 0xA029EC with the core's finish_use; can_use
 0x00a1327c	0x34	0x002f80c0	survarium::resupply_zone_core	survarium::usable_object	observed: use_hint
-0x00a1327c	0x48	0x002f81a0	survarium::resupply_zone_core	survarium::usable_object	observed: finish_use (resupply_from_profile 0x2FDC10)
+0x00a1327c	0x48	0x002f81a0	survarium::resupply_zone_core	survarium::resupply_zone_core	observed: finish_use (resupply_from_profile 0x2FDC10)
 0x00a0437c	0x20	0x00246380	survarium::victory_item	survarium::collision_geometry_subscriber	observed: RTTI (the locator at -4 names survarium::victory_item, the survarium::collision_geometry_subscriber at +14h); cast_to_usable (detect_usable_object 0x2D85B3 by the thunk 0x2DD730)
 0x00a0437c	0x30	0x00300710	survarium::victory_item	survarium::usable_object	observed: RTTI (the locator at -4 names survarium::victory_item, the survarium::usable_object at +14h); can_use (detect_usable_object 0x2D85CE)
 0x00a0437c	0x44	0x00246ed0	survarium::victory_item	survarium::usable_object	observed: RTTI (the locator at -4 names survarium::victory_item, the survarium::usable_object at +14h); get_transform (patch 23)
@@ -100,6 +101,8 @@ vtable	slot	va	class	base	basis
 0x00a10b24	0x04	0x00300040	survarium::base_player	vostok::collision::game_object	observed: RTTI (the locator at -4 names survarium::base_player, the vostok::collision::game_object at +118h); cast_to_collision_geometry (0.10b collision::game_object slot 1)
 0x00a10b70	0x04	0x00300040	vostok::collision::game_object	vostok::collision::game_object	observed: RTTI (the locator at -4 names vostok::collision::game_object); cast_to_collision_geometry (0.10b collision::game_object slot 1)
 0x00a11094	0x2c	0x002e0ba0	survarium::weapon_core	survarium::weapon_core	observed: update_logic (the selector's tick), called through the hands' object only at 0x2D768A and 0x2D772D
+0x00a11094	0x7c	0x002e43a0	survarium::weapon_core	survarium::weapon_core	observed: player_stance: how its user stands (the bullet's constructor 0x32BADB)
+0x00a04174	0x7c	0x002e43a0	survarium::weapon	survarium::weapon_core	observed: player_stance, not overridden
 0x00a12d24	0x20	0x00300040	survarium::players_checker	survarium::collision_geometry_subscriber	observed: RTTI (the locator at -4 names survarium::players_checker); cast_to_usable (detect_usable_object 0x2D85B3 by the thunk 0x2DD730)
 0x00a1327c	0x20	0x00246380	survarium::resupply_zone_core	survarium::collision_geometry_subscriber	observed: RTTI (the locator at -4 names survarium::resupply_zone_core); cast_to_usable (detect_usable_object 0x2D85B3 by the thunk 0x2DD730)
 0x00a1327c	0x30	0x002f8080	survarium::resupply_zone_core	survarium::usable_object	observed: RTTI (the locator at -4 names survarium::resupply_zone_core); can_use (detect_usable_object 0x2D85CE)
@@ -240,6 +243,7 @@ vtable	slot	va	class	base	basis
 0x00a0755c	0x04	0x0026da50	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: on_player_damaged; called by generate_hit_event alone (0x2DA164)
 0x00a0755c	0x08	0x0026da80	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: on_player_weapon_firing; called by base_player::on_fire alone (0x2D78A5)
 0x00a0755c	0x18	0x0026daf0	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: the damage record's add (0x2F58E0); called by generate_hit_event alone (0x2DA10A)
+0x00a0755c	0x24	0x00075af0	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: a bullet that did damage is over; called by bullet_manager::free_bullet alone (0x321B24); does nothing
 0x00a0755c	0x30	0x0026db40	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: serialize (shared_statistics::serialize 0x2F5AC0 of +8); called by game_world_core::serialize alone (0x2D265F)
 0x00a0755c	0x34	0x0026db60	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: deserialize (0x2F5BE0 of +8, then the scores 0x26DC30); called by the world's apply alone (0x2D2B18), its reader the statistics section's bytes (0x2D2AEE..0x2D2B09)
 0x00a13fb8	0x18	0x00303c10	survarium::grenade_core	survarium::grenade_core	observed: grenade_core's ctor 0x303640 sets it (0x3036AE); +18h throw_grenade (transform, velocity), as grenade_set_core::throw_grenade 0x30A321 calls it
@@ -297,6 +301,7 @@ vtable	slot	va	class	base	basis
 0x009fd450	0xc	0x002017a0	survarium::game_options	vostok::input::handler	observed: the Esc menu's on_mouse_move (priority 5): the scene's handler's move, then its movies' pointer at game world +8Ch, +90h
 0x00a0039c	0xc	0x0026d090	survarium::login_menu	vostok::input::handler	observed: its RTTI 0xA47840 at offset ECh (+10h is 0x21E9A0, the priority: mov eax,64h); the login menu's on_mouse_move, the lobby menu's function: its cursor moves by the mouse's counts while the output window is fullscreen (+114h 0), else reads the system's (its helper +14h slot 0)
 0x00a10aac	0x1c	0x002dac00	survarium::base_player	survarium::base_player	observed: the primary vtable (its locator at 0xA10AA8 names survarium::base_player, offset 0); initialize: m_is_alive +33Ch 1 (0x2DAC24), the life's spawn time +328h (0x2DAC43), the input +32Ch/+330h 0 (0x2DAC8D, 0x2DAC99); player::initialize calls it (0x1F259F)
+0x00a10aac	0x20	0x002da850	survarium::base_player	survarium::base_player	observed: insert; player::insert 0x1F2720 calls it
 0x00a10aac	0x24	0x002da790	survarium::base_player	survarium::base_player	observed: remove; game_world_core::deserialize calls it on a place's current kit with the kit-changed byte (0x2D2A68)
 0x00a10aac	0x38	0x002daf60	survarium::base_player	survarium::base_player	observed: serialize
 0x00a10aac	0x3c	0x002db490	survarium::base_player	survarium::base_player	observed: deserialize; game_world_core::deserialize calls it on the saved kit's player only (0x2D2AA0): a kit the load switches away from is removed, not restored
@@ -338,6 +343,8 @@ vtable	slot	va	class	base	basis
 0x009ff344	0x7c	0x0026df70	survarium::replay_network_client	survarium::base_network_client	observed: the replay player's select_player 0x233EFC (view 0, first person) calls [[game+53ACh]]+7Ch
 0x009ff344	0x88	0x0026e0d0	survarium::replay_network_client	survarium::base_network_client	observed: the replay player's select_player 0x233EEF (a view other than 0) calls [[game+53ACh]]+88h
 0x00a08864	0x20	0x0027a2c0	survarium::match_client	vostok::network::match_client	observed: concrete table slot, the send of the queued packets: stores its time argument at +8, clears the queued byte +4 (that +1Ch sets) and calls match_client::send_queued_packets 0x379760 on its pool (+578B0h); network_client::send_frame 0x27CBF0 calls it each frame (0x27CF4A) and close_current_match after reason 2's 0xE0 (0x27A865)
+0x009fc53c	0x18	0x0025b6b0	survarium::game_world	survarium::bullet_manager_engine	observed: add_tracer, called through bullet_manager+90h by emit_bullet 0x3228C5 and deserialize 0x321CED
+0x009fc53c	0x1c	0x0025b790	survarium::game_world	survarium::bullet_manager_engine	observed: remove_tracer, called through bullet_manager+90h by free_bullet 0x321B49 and destroy_all_bullets 0x3229A5
 0x009fc53c	0x20	0x0025b7e0	survarium::game_world	survarium::bullet_manager_engine	observed: update_tracer, called through bullet_manager+90h by bullet_manager::update_tracer_impl 0x3226E2 (a functor of the manager's queue, run after the bullets' ticks): the streak's matrix from the bullet's place; returns at once for a bullet without a tracer (+8Ah == FFFFh, 0x25B7FD)
 0x008c05e0	0x04	0x00543a90	Scaleform::GFx::AMP::Server	Scaleform::GFx::AmpServer	reviewed: the Server's constructor 0x541E96 writes the table at object+8; the null server's table 0x8BDD30 holds a stub popping the same at each slot
 0x008c05e0	0x10	0x0053e830	Scaleform::GFx::AMP::Server	Scaleform::GFx::AmpServer	reviewed: the Server's constructor 0x541E96 writes the table at object+8; the null server's table 0x8BDD30 holds a stub popping the same at each slot
@@ -383,6 +390,7 @@ vtable	slot	va	class	base	basis
 0x00a1f2f0	0xc	0x00356f70	vostok::physics::bt_dynamic_rigid_body	vostok::physics::bt_rigid_body_base	observed: RTTI; the Bullet collision object +14h (world add 0x758B0, remove 0x75A8F)
 0x00a1f2f0	0x18	0x003578b0	vostok::physics::bt_dynamic_rigid_body	vostok::physics::bt_rigid_body_base	observed: RTTI; set_transform (&float4x4)
 0x00a1f2f0	0x1c	0x00357890	vostok::physics::bt_dynamic_rigid_body	vostok::physics::bt_rigid_body_base	observed: RTTI; get_transform (&out) -> &out
+0x009e2af4	0x1c	0x00070f20	vostok::physics::bt_animated_rigid_body	vostok::physics::bt_rigid_body_base	observed: RTTI; get_transform (&out) -> &out, of a hit model's body (explode 0x3396CE)
 0x00a13428	0x20	0x002f8fe0	survarium::collision_geometry	survarium::collision_geometry	observed: RTTI; set_transform (&float4x4): its ghost [+18h]'s transform, then the world's vt+20h
 0x00a0b900	0x0	0x003193f0	survarium::damage_zone	survarium::serializable_object	observed: RTTI offset 130h (serializable_object's); serialize (writer, auxiliary)
 0x00a0b900	0x4	0x00319470	survarium::damage_zone	survarium::serializable_object	observed: RTTI offset 130h; deserialize (reader, auxiliary, unread)
@@ -581,6 +589,376 @@ vtable	slot	va	class	base	basis
 0x00a1f258	0x04	0x00356f70	vostok::physics::bt_static_rigid_body	vostok::physics::base_physics_object	observed: RTTI as slot 0; get_collision_object, its btCollisionObject
 0x00a1f2f0	0x04	0x00356f70	vostok::physics::bt_dynamic_rigid_body	vostok::physics::base_physics_object	observed: RTTI as slot 0; get_collision_object, its btCollisionObject
 0x00a1f3b8	0x04	0x00357cb0	vostok::physics::bt_ghost_object	vostok::physics::base_physics_object	observed: RTTI as slot 0; get_collision_object, its btCollisionObject
+0x00a04cf4	0x04	0x002507d0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); initialize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a04cf4	0x08	0x001af330	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); execute (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a04cf4	0x0c	0x002508a0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); finalize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a04d70	0x04	0x00250b50	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); initialize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a04d70	0x08	0x001af330	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); execute (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a04d70	0x0c	0x002508a0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); finalize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a04dec	0x04	0x00250f30	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); initialize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a04dec	0x08	0x001af330	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); execute (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a04dec	0x0c	0x00251030	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); finalize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a04e68	0x04	0x00251360	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); initialize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a04e68	0x08	0x001af330	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); execute (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a04e68	0x0c	0x00251430	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); finalize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a04ee4	0x04	0x00251760	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); initialize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a04ee4	0x08	0x0030ea00	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); execute (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a04ee4	0x0c	0x00251830	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); finalize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a050d4	0x04	0x00252f90	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); initialize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a050d4	0x08	0x001af330	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); execute (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a050d4	0x0c	0x00253090	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); finalize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a05150	0x04	0x002529d0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); initialize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a05150	0x08	0x0030ea00	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); execute (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a05150	0x0c	0x002534b0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); finalize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a051cc	0x04	0x00252f90	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); initialize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a051cc	0x08	0x001af330	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); execute (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a051cc	0x0c	0x00253090	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); finalize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a05248	0x04	0x002533c0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); initialize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a05248	0x08	0x0030ea00	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); execute (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a05248	0x0c	0x002534b0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); finalize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a05438	0x04	0x002542f0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); initialize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a05438	0x08	0x001af330	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); execute (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a05438	0x0c	0x002543d0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); finalize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a14b9c	0x04	0x001af330	survarium::weapon_core_idle_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); initialize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a14b9c	0x08	0x001af330	survarium::weapon_core_idle_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); execute (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a14b9c	0x0c	0x001af330	survarium::weapon_core_idle_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); finalize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a15038	0x04	0x001af330	survarium::double_barreled_weapon_core_idle_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); initialize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a15038	0x08	0x001af330	survarium::double_barreled_weapon_core_idle_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); execute (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a15038	0x0c	0x001af330	survarium::double_barreled_weapon_core_idle_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); finalize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a151ac	0x04	0x001af330	survarium::pistol_weapon_core_idle_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); initialize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a151ac	0x08	0x001af330	survarium::pistol_weapon_core_idle_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); execute (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a151ac	0x0c	0x001af330	survarium::pistol_weapon_core_idle_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); finalize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a1c0b8	0x04	0x00339c90	survarium::weapon_core_shotgun_reload_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); initialize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a1c0b8	0x08	0x00339cc0	survarium::weapon_core_shotgun_reload_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); execute (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a1c0b8	0x0c	0x00339cd0	survarium::weapon_core_shotgun_reload_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); finalize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a1c1b0	0x04	0x0033a450	survarium::weapon_core_throw_grenade_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); initialize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a1c1b0	0x08	0x00339cc0	survarium::weapon_core_throw_grenade_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); execute (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a1c1b0	0x0c	0x0033a490	survarium::weapon_core_throw_grenade_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); finalize (fsm::tick 0x38CA20, weapon_core::update_logic 0x2E0BE8)
+0x00a04cf4	0x10	0x002508e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); serialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a04cf4	0x14	0x00251070	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); deserialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a04d70	0x10	0x002508e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); serialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a04d70	0x14	0x00250c30	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); deserialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a04dec	0x10	0x002508e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); serialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a04dec	0x14	0x00251070	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); deserialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a04e68	0x10	0x00251ce0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); serialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a04e68	0x14	0x00251470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); deserialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a04ee4	0x10	0x002518a0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); serialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a04ee4	0x14	0x002518e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); deserialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a050d4	0x10	0x002523c0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); serialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a050d4	0x14	0x002530d0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); deserialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a05150	0x10	0x00252ac0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); serialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a05150	0x14	0x00252b20	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); deserialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a051cc	0x10	0x002523c0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); serialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a051cc	0x14	0x002530d0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); deserialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a05248	0x10	0x00253520	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); serialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a05248	0x14	0x00252b20	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); deserialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a05438	0x10	0x00254410	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); serialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a05438	0x14	0x00254470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); deserialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a14b9c	0x10	0x0031eb80	survarium::weapon_core_idle_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); serialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a14b9c	0x14	0x0031ebb0	survarium::weapon_core_idle_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); deserialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a15038	0x10	0x0031eb80	survarium::double_barreled_weapon_core_idle_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); serialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a15038	0x14	0x0031ebb0	survarium::double_barreled_weapon_core_idle_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); deserialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a151ac	0x10	0x0031eb80	survarium::pistol_weapon_core_idle_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); serialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a151ac	0x14	0x0031ebb0	survarium::pistol_weapon_core_idle_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); deserialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a1c0b8	0x10	0x00339cf0	survarium::weapon_core_shotgun_reload_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); serialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a1c0b8	0x14	0x00339d30	survarium::weapon_core_shotgun_reload_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); deserialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a1c1b0	0x10	0x0033a4e0	survarium::weapon_core_throw_grenade_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); serialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a1c1b0	0x14	0x0033a570	survarium::weapon_core_throw_grenade_state	survarium::weapon_core_base_state	observed: RTTI (the locator at -4 names it); deserialize (weapon_core::serialize 0x2E3368, deserialize 0x2E3755)
+0x00a11094	0x94	0x002435d0	survarium::weapon_core	survarium::weapon_core	observed: RTTI (the locator at -4 names it); set_transform (the gun's life 0x2E23A0 to 0x2E3390)
+0x00a11094	0x9c	0x002e1bf0	survarium::weapon_core	survarium::weapon_core	observed: RTTI (the locator at -4 names it); instant_aim_end (the gun's life 0x2E23A0 to 0x2E3390)
+0x00a11094	0xa4	0x00075af0	survarium::weapon_core	survarium::weapon_core	observed: RTTI (the locator at -4 names it); on_shoot_pfx_event (the gun's life 0x2E23A0 to 0x2E3390)
+0x00a11094	0xa8	0x00075af0	survarium::weapon_core	survarium::weapon_core	observed: RTTI (the locator at -4 names it); on_show (the gun's life 0x2E23A0 to 0x2E3390)
+0x00a11094	0xac	0x00075af0	survarium::weapon_core	survarium::weapon_core	observed: RTTI (the locator at -4 names it); on_hide (the gun's life 0x2E23A0 to 0x2E3390)
+0x00a04174	0x94	0x002435d0	survarium::weapon	survarium::weapon_core	observed: RTTI (the locator at -4 names it); set_transform (the gun's life 0x2E23A0 to 0x2E3390)
+0x00a04174	0x9c	0x002439d0	survarium::weapon	survarium::weapon_core	observed: RTTI (the locator at -4 names it); instant_aim_end (the gun's life 0x2E23A0 to 0x2E3390)
+0x00a04174	0xa4	0x002442b0	survarium::weapon	survarium::weapon_core	observed: RTTI (the locator at -4 names it); on_shoot_pfx_event (the gun's life 0x2E23A0 to 0x2E3390)
+0x00a04174	0xa8	0x00243dd0	survarium::weapon	survarium::weapon_core	observed: RTTI (the locator at -4 names it); on_show (the gun's life 0x2E23A0 to 0x2E3390)
+0x00a04174	0xac	0x00243fa0	survarium::weapon	survarium::weapon_core	observed: RTTI (the locator at -4 names it); on_hide (the gun's life 0x2E23A0 to 0x2E3390)
+0x00a1386c	0x04	0x002feec0	survarium::portable_interactive_object_core	survarium::portable_interactive_object_core	observed: RTTI (the locator at -4 names it); activate (a gun's clips, weapon +278h)
+0x00a1386c	0x08	0x002fef00	survarium::portable_interactive_object_core	survarium::portable_interactive_object_core	observed: RTTI (the locator at -4 names it); subscribe_on_client_animation_events (a gun's clips, weapon +278h)
+0x00a1386c	0x14	0x002ff930	survarium::portable_interactive_object_core	survarium::portable_interactive_object_core	observed: RTTI (the locator at -4 names it); serialize (a gun's clips, weapon +278h)
+0x00a1386c	0x18	0x002ff970	survarium::portable_interactive_object_core	survarium::portable_interactive_object_core	observed: RTTI (the locator at -4 names it); deserialize (a gun's clips, weapon +278h)
+0x00a0b3c4	0x04	0x002957a0	survarium::portable_interactive_object	survarium::portable_interactive_object_core	observed: RTTI (the locator at -4 names it); activate (a gun's clips, weapon +278h)
+0x00a0b3c4	0x08	0x00295800	survarium::portable_interactive_object	survarium::portable_interactive_object_core	observed: RTTI (the locator at -4 names it); subscribe_on_client_animation_events (a gun's clips, weapon +278h)
+0x00a0b3c4	0x14	0x00295b30	survarium::portable_interactive_object	survarium::portable_interactive_object_core	observed: RTTI (the locator at -4 names it); serialize (a gun's clips, weapon +278h)
+0x00a0b3c4	0x18	0x00295b80	survarium::portable_interactive_object	survarium::portable_interactive_object_core	observed: RTTI (the locator at -4 names it); deserialize (a gun's clips, weapon +278h)
+0x00a04c34	0x04	0x002957a0	survarium::portable_interactive_object_with_finger_correction	survarium::portable_interactive_object_core	observed: RTTI (the locator at -4 names it); activate (a gun's clips, weapon +278h)
+0x00a04c34	0x08	0x00295800	survarium::portable_interactive_object_with_finger_correction	survarium::portable_interactive_object_core	observed: RTTI (the locator at -4 names it); subscribe_on_client_animation_events (a gun's clips, weapon +278h)
+0x00a04c34	0x14	0x00298870	survarium::portable_interactive_object_with_finger_correction	survarium::portable_interactive_object_core	observed: RTTI (the locator at -4 names it); serialize (a gun's clips, weapon +278h)
+0x00a04c34	0x18	0x002988a0	survarium::portable_interactive_object_with_finger_correction	survarium::portable_interactive_object_core	observed: RTTI (the locator at -4 names it); deserialize (a gun's clips, weapon +278h)
+0x009fb3cc	0x04	0x002d7800	survarium::player	survarium::hit_initiator	observed: RTTI (the locator at -4 names it); on_fire (weapon_core::instant_fire 0x2E258D)
+0x00a10b18	0x04	0x002d7800	survarium::base_player	survarium::hit_initiator	observed: RTTI (the locator at -4 names it); on_fire (weapon_core::instant_fire 0x2E258D)
+0x00a10b90	0x04	0x00075af0	survarium::hit_initiator	survarium::hit_initiator	observed: RTTI (the locator at -4 names it); on_fire (weapon_core::instant_fire 0x2E258D)
+0x00a11094	0x98	0x002e1b50	survarium::weapon_core	survarium::weapon_core	observed: RTTI (the locator at -4 names it); instant_aim_start (called at 0x2FB9D9)
+0x00a04174	0x98	0x00243980	survarium::weapon	survarium::weapon_core	observed: RTTI (the locator at -4 names it); instant_aim_start (called at 0x2FB9D9)
+0x00a0b8f8	0x0	0x00319e00	survarium::damage_zone	survarium::player_actions_subscriber	observed: RTTI (the locator at -4 names it); on_player_action (called by notify_actions_subscribers 0x2D95B0)
+0x00a16620	0x0	0x00319e00	survarium::damage_zone_core	survarium::player_actions_subscriber	observed: RTTI (the locator at -4 names it); on_player_action (called by notify_actions_subscribers 0x2D95B0)
+0x00a16a18	0x0	0x0033bb50	survarium::generic_anomaly_core	survarium::player_actions_subscriber	observed: RTTI (the locator at -4 names it); on_player_action (called by notify_actions_subscribers 0x2D95B0)
+0x00a0b8f8	0x00	0x00319e00	survarium::damage_zone	survarium::player_actions_subscriber	observed: RTTI (at +12Ch of the zone); hears what a player in the zone does (hit_impl 0x2D9E2A)
+0x00a16620	0x00	0x00319e00	survarium::damage_zone_core	survarium::player_actions_subscriber	observed: RTTI (at +12Ch of the zone); hears what a player in the zone does (hit_impl 0x2D9E2A)
+0x00a10aac	0x40	0x002d9f40	survarium::base_player	survarium::base_player	observed: generate_hit_event; hit_impl calls it (0x2D9ED1)
+0x009fb35c	0x40	0x001f3c70	survarium::player	survarium::base_player	observed: generate_hit_event; calls base_player's (0x1F3C9F)
+0x009fb3dc	0x00	0x00246380	survarium::player	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a043dc	0x00	0x00246380	survarium::victory_item	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a0455c	0x00	0x00246380	survarium::booby_trap	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a046e0	0x00	0x00300040	survarium::grenade	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a10a6c	0x00	0x00246380	survarium::hit_receiver	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a10b24	0x00	0x00246380	survarium::base_player	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a10b70	0x00	0x00300040	vostok::collision::game_object	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a13454	0x00	0x00300040	survarium::collision_geometry	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a13eec	0x00	0x00246380	survarium::victory_item_core	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a13ff8	0x00	0x00300040	survarium::grenade_core	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a141a4	0x00	0x00246380	survarium::booby_trap_core	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a1c01c	0x00	0x00246380	survarium::hittable_object	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x009fb3dc	0x10	0x00300040	survarium::player	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a043dc	0x10	0x00246390	survarium::victory_item	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a0455c	0x10	0x00300040	survarium::booby_trap	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a046e0	0x10	0x00300040	survarium::grenade	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a10a6c	0x10	0x00300040	survarium::hit_receiver	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a10b24	0x10	0x00300040	survarium::base_player	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a10b70	0x10	0x00300040	vostok::collision::game_object	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a13454	0x10	0x00300040	survarium::collision_geometry	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a13eec	0x10	0x00246390	survarium::victory_item_core	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a13ff8	0x10	0x00300040	survarium::grenade_core	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a141a4	0x10	0x00300040	survarium::booby_trap_core	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a1c01c	0x10	0x00300040	survarium::hittable_object	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x009fb3dc	0x24	0x002d9a60	survarium::player	survarium::hit_receiver	observed: RTTI; hit with a hit type (ret 28h), the slot bullet::try_pierce calls (0x32DA3A)
+0x00a10b24	0x24	0x002d9a60	survarium::base_player	survarium::hit_receiver	observed: RTTI; hit with a hit type (ret 28h), the slot bullet::try_pierce calls (0x32DA3A)
+0x00a043dc	0x24	0x00300af0	survarium::victory_item	survarium::hit_receiver	observed: RTTI; hit with a hit type (ret 28h), the slot bullet::try_pierce calls (0x32DA3A)
+0x00a13eec	0x24	0x00300af0	survarium::victory_item_core	survarium::hit_receiver	observed: RTTI; hit with a hit type (ret 28h), the slot bullet::try_pierce calls (0x32DA3A)
+0x00a0455c	0x24	0x00305540	survarium::booby_trap	survarium::hit_receiver	observed: RTTI; hit with a hit type (ret 28h), the slot bullet::try_pierce calls (0x32DA3A)
+0x00a1f2f0	0x20	0x00357370	vostok::physics::bt_dynamic_rigid_body	vostok::physics::bt_dynamic_rigid_body	observed: RTTI; apply_impulse (apply_hit_impulse 0x32E449)
+0x00a05f44	0x78	0x00311890	survarium::artefact<survarium::artefact_spring_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); tick_impl, called by artefact_base::tick 0x3132A8
+0x00a05f44	0x7c	0x003118c0	survarium::artefact<survarium::artefact_spring_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); enable_passive_effects, called by artefact_base::on_taken 0x313475
+0x00a05f44	0x80	0x003118d0	survarium::artefact<survarium::artefact_spring_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); enable_active_effects, called by artefact_base::action 0x31331E
+0x00a05f44	0x84	0x00311960	survarium::artefact<survarium::artefact_spring_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); disable_passive_effects, called by artefact_base::tick 0x3132E7 and on_removed 0x3134A8
+0x00a05f44	0x88	0x00311970	survarium::artefact<survarium::artefact_spring_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); disable_active_effects, called by artefact_base::end_active 0x3135B3 and on_removed 0x31349E
+0x00a05f44	0x8c	0x00311990	survarium::artefact<survarium::artefact_spring_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); active_effect_ended, called by artefact_base::tick 0x3132B3
+0x00a05fe4	0x78	0x00312170	survarium::artefact<survarium::artefact_lifebone_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); tick_impl, called by artefact_base::tick 0x3132A8
+0x00a05fe4	0x7c	0x003121a0	survarium::artefact<survarium::artefact_lifebone_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); enable_passive_effects, called by artefact_base::on_taken 0x313475
+0x00a05fe4	0x80	0x00312250	survarium::artefact<survarium::artefact_lifebone_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); enable_active_effects, called by artefact_base::action 0x31331E
+0x00a05fe4	0x84	0x00312370	survarium::artefact<survarium::artefact_lifebone_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); disable_passive_effects, called by artefact_base::tick 0x3132E7 and on_removed 0x3134A8
+0x00a05fe4	0x88	0x00312450	survarium::artefact<survarium::artefact_lifebone_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); disable_active_effects, called by artefact_base::end_active 0x3135B3 and on_removed 0x31349E
+0x00a05fe4	0x8c	0x00312460	survarium::artefact<survarium::artefact_lifebone_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); active_effect_ended, called by artefact_base::tick 0x3132B3
+0x00a06084	0x78	0x003127e0	survarium::artefact<survarium::artefact_onyx_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); tick_impl, called by artefact_base::tick 0x3132A8
+0x00a06084	0x7c	0x00312810	survarium::artefact<survarium::artefact_onyx_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); enable_passive_effects, called by artefact_base::on_taken 0x313475
+0x00a06084	0x80	0x003128c0	survarium::artefact<survarium::artefact_onyx_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); enable_active_effects, called by artefact_base::action 0x31331E
+0x00a06084	0x84	0x00312950	survarium::artefact<survarium::artefact_onyx_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); disable_passive_effects, called by artefact_base::tick 0x3132E7 and on_removed 0x3134A8
+0x00a06084	0x88	0x00312a30	survarium::artefact<survarium::artefact_onyx_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); disable_active_effects, called by artefact_base::end_active 0x3135B3 and on_removed 0x31349E
+0x00a06084	0x8c	0x00312a50	survarium::artefact<survarium::artefact_onyx_core>	survarium::artefact_base	observed: the client class's own vtable (its constructor writes it); active_effect_ended, called by artefact_base::tick 0x3132B3
+0x00a16c0c	0x48	0x00075af0	survarium::artefact_container_core	survarium::artefact_container_core	observed: RTTI (the locator at -4 names survarium::artefact_container_core); on_searched, called by use_execute 0x31C80E: nothing
+0x00a0b2c4	0x48	0x00295250	survarium::artefact_container	survarium::artefact_container_core	observed: the client class's own vtable (its constructor 0x2951C0 writes it); on_searched, called by use_execute 0x31C80E
+0x00a169cc	0x28	0x0033bcd0	survarium::generic_anomaly_core	survarium::generic_anomaly_core	observed: on_artefact_container_use, called by use_execute 0x31C836
+0x00a0755c	0x10	0x0026dac0	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: on_artefact_taken; called by artefact_container_core::use_execute alone (0x31C85A)
+0x00a16084	0x60	0x00075af0	survarium::player_respawn_rule_core	survarium::player_respawn_rule_base	observed: on_kit_changed, called by spawn_player 0x316E16 when the kit is another; the core's does nothing
+0x00a06d1c	0x60	0x002678e0	survarium::client_player_respawn_rule	survarium::player_respawn_rule_base	observed: on_kit_changed, called by spawn_player 0x316E16 when the kit is another
+0x00a0755c	0x2c	0x002ded60	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: called by spawn_player 0x316E39 with (time, place, the kit before, the new one); it does nothing
+0x009fb35c	0x1c	0x001f2540	survarium::player	survarium::base_player	observed: initialize, called by spawn_player 0x316E70
+0x009fb35c	0x20	0x001f2720	survarium::player	survarium::base_player	observed: insert, called by spawn_player 0x316EA9 with 1
+0x009fb35c	0x24	0x001f2870	survarium::player	survarium::base_player	observed: remove, called by the respawn tick 0x3169A0 and on_player_left_match 0x316C12 with 1
+0x00a12d24	0x30	0x002f43a0	survarium::players_checker	survarium::collision_sensor	observed: update, called by select_respawn_points 0x317230 and 0x31723C
+0x00a13dbc	0x20	0x003018e0	survarium::victory_item_core	survarium::active_object	observed: register_animations, called by the gather rule 0x313FEF
+0x00a042ac	0x20	0x003018e0	survarium::victory_item	survarium::active_object	observed: register_animations, called by the gather rule 0x313FEF
+0x00a13dbc	0x24	0x00300a20	survarium::victory_item_core	survarium::victory_item_core	observed: get_transform, called by fill_match_hud_state 0x3141DB
+0x00a042ac	0x24	0x00300a20	survarium::victory_item	survarium::victory_item_core	observed: get_transform, called by fill_match_hud_state 0x3141DB
+0x00a15cac	0x54	0x001af330	survarium::vi_spawn_rule_core	survarium::match_time_vi_spawn_rule_core	observed: on_victory_item_spawned, called by the tick 0x31498F; the core's does nothing
+0x00a06c04	0x54	0x002677f0	survarium::match_time_vi_spawn_rule	survarium::match_time_vi_spawn_rule_core	observed: on_victory_item_spawned, called by the tick 0x31498F: the hud says so
+0x00a04174	0x0	0x00301ca0	survarium::weapon	survarium::active_object	observed: can_be_activated: tick_active_object asks what is to be held (0x2D766D, 0x2D76BC)
+0x00a11094	0x0	0x00301ca0	survarium::weapon_core	survarium::active_object	observed: can_be_activated: tick_active_object asks what is to be held (0x2D766D, 0x2D76BC)
+0x00a13dbc	0x0	0x00300d40	survarium::victory_item_core	survarium::active_object	observed: can_be_activated: tick_active_object asks what is to be held (0x2D766D, 0x2D76BC)
+0x00a04174	0x4	0x002e3800	survarium::weapon	survarium::active_object	observed: can_be_held: tick_active_object asks what is held, of a player who lives (0x2D7749), and a fallback (0x2D7777); process_quick_slots a gun (0x2D8D61)
+0x00a11094	0x4	0x002e3800	survarium::weapon_core	survarium::active_object	observed: can_be_held: tick_active_object asks what is held, of a player who lives (0x2D7749), and a fallback (0x2D7777); process_quick_slots a gun (0x2D8D61)
+0x00a13dbc	0x4	0x00300d70	survarium::victory_item_core	survarium::active_object	observed: can_be_held: tick_active_object asks what is held, of a player who lives (0x2D7749), and a fallback (0x2D7777); process_quick_slots a gun (0x2D8D61)
+0x00a04174	0xc	0x002e0fb0	survarium::weapon	survarium::active_object	observed: set_look_pitch: apply_rotation gives it an input's (0x2D8B9F)
+0x00a11094	0xc	0x002e0fb0	survarium::weapon_core	survarium::active_object	observed: set_look_pitch: apply_rotation gives it an input's (0x2D8B9F)
+0x00a042ac	0xc	0x00303600	survarium::victory_item	survarium::active_object	observed: set_look_pitch: apply_rotation gives it an input's (0x2D8B9F)
+0x00a13dbc	0xc	0x00303600	survarium::victory_item_core	survarium::active_object	observed: set_look_pitch: apply_rotation gives it an input's (0x2D8B9F)
+0x00a04174	0x10	0x002445e0	survarium::weapon	survarium::active_object	observed: set_user: tick_active_object's switch (0x2D7706)
+0x00a11094	0x10	0x002e2990	survarium::weapon_core	survarium::active_object	observed: set_user: tick_active_object's switch (0x2D7706)
+0x00a13dbc	0x10	0x00300b00	survarium::victory_item_core	survarium::active_object	observed: set_user: tick_active_object's switch (0x2D7706)
+0x00a04174	0x14	0x002449e0	survarium::weapon	survarium::active_object	observed: initialize: the switch's 0x2D7713
+0x00a11094	0x14	0x002e2a30	survarium::weapon_core	survarium::active_object	observed: initialize: the switch's 0x2D7713
+0x00a13dbc	0x14	0x00300b20	survarium::victory_item_core	survarium::active_object	observed: initialize: the switch's 0x2D7713
+0x00a04174	0x18	0x00244610	survarium::weapon	survarium::active_object	observed: activate: the switch's 0x2D7722
+0x00a11094	0x18	0x002e2cc0	survarium::weapon_core	survarium::active_object	observed: activate: the switch's 0x2D7722
+0x00a13dbc	0x18	0x00300da0	survarium::victory_item_core	survarium::active_object	observed: activate: the switch's 0x2D7722
+0x00a04174	0x1c	0x00244860	survarium::weapon	survarium::active_object	observed: deactivate: the switch's 0x2D76DD
+0x00a11094	0x1c	0x002e2db0	survarium::weapon_core	survarium::active_object	observed: deactivate: the switch's 0x2D76DD
+0x00a13dbc	0x1c	0x00300f40	survarium::victory_item_core	survarium::active_object	observed: deactivate: the switch's 0x2D76DD
+0x00a04174	0x28	0x00244ab0	survarium::weapon	survarium::active_object	observed: tick: base_player::tick's 0x2DAAD1
+0x00a11094	0x28	0x002e09e0	survarium::weapon_core	survarium::active_object	observed: tick: base_player::tick's 0x2DAAD1
+0x00a042ac	0x28	0x00075af0	survarium::victory_item	survarium::active_object	observed: tick: base_player::tick's 0x2DAAD1
+0x00a04174	0x2c	0x002e0ba0	survarium::weapon	survarium::active_object	observed: update_logic: tick_active_object's 0x2D768A and 0x2D772F
+0x00a11094	0x2c	0x002e0ba0	survarium::weapon_core	survarium::active_object	observed: update_logic: tick_active_object's 0x2D768A and 0x2D772F
+0x00a04174	0x30	0x002e2f00	survarium::weapon	survarium::active_object	observed: is_ready_to_be_deactivated: tick_active_object's 0x2D76A3
+0x00a11094	0x30	0x002e2f00	survarium::weapon_core	survarium::active_object	observed: is_ready_to_be_deactivated: tick_active_object's 0x2D76A3
+0x00a13dbc	0x30	0x00301270	survarium::victory_item_core	survarium::active_object	observed: is_ready_to_be_deactivated: tick_active_object's 0x2D76A3
+0x00a04174	0x50	0x002e30a0	survarium::weapon	survarium::active_object	observed: is_sprinting: tick_animations' 0x2D8FA5, notify_actions_subscribers' 0x2D95C9
+0x00a11094	0x50	0x002e30a0	survarium::weapon_core	survarium::active_object	observed: is_sprinting: tick_animations' 0x2D8FA5, notify_actions_subscribers' 0x2D95C9
+0x00a042ac	0x50	0x00397c20	survarium::victory_item	survarium::active_object	observed: is_sprinting: tick_animations' 0x2D8FA5, notify_actions_subscribers' 0x2D95C9
+0x00a13dbc	0x50	0x00397c20	survarium::victory_item_core	survarium::active_object	observed: is_sprinting: tick_animations' 0x2D8FA5, notify_actions_subscribers' 0x2D95C9
+0x00a04174	0x54	0x002e30d0	survarium::weapon	survarium::active_object	observed: is_crouching: notify_actions_subscribers' 0x2D9621
+0x00a11094	0x54	0x002e30d0	survarium::weapon_core	survarium::active_object	observed: is_crouching: notify_actions_subscribers' 0x2D9621
+0x00a042ac	0x54	0x00301450	survarium::victory_item	survarium::active_object	observed: is_crouching: notify_actions_subscribers' 0x2D9621
+0x00a13dbc	0x54	0x00301450	survarium::victory_item_core	survarium::active_object	observed: is_crouching: notify_actions_subscribers' 0x2D9621
+0x00a04174	0x70	0x00246380	survarium::weapon	survarium::active_object	observed: cast_weapon: process_quick_slots' 0x2D8C80
+0x00a11094	0x70	0x00246380	survarium::weapon_core	survarium::active_object	observed: cast_weapon: process_quick_slots' 0x2D8C80
+0x00a042ac	0x70	0x00300040	survarium::victory_item	survarium::active_object	observed: cast_weapon: process_quick_slots' 0x2D8C80
+0x00a13dbc	0x70	0x00300040	survarium::victory_item_core	survarium::active_object	observed: cast_weapon: process_quick_slots' 0x2D8C80
+0x00a13e8c	0x38	0x00300830	survarium::victory_item_core	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a04604	0x38	0x00304f30	survarium::booby_trap	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a14244	0x38	0x00304f30	survarium::booby_trap_core	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a029ec	0x38	0x002f8120	survarium::resupply_zone	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a1327c	0x38	0x002f8120	survarium::resupply_zone_core	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a0b2c4	0x38	0x0031c780	survarium::artefact_container	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a16c0c	0x38	0x0031c780	survarium::artefact_container_core	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a0b45c	0x38	0x0031ccf0	survarium::victory_items_container	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a16d2c	0x38	0x0031ccf0	survarium::victory_items_container_core	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a13e8c	0x3c	0x003007e0	survarium::victory_item_core	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a04604	0x3c	0x002f8570	survarium::booby_trap	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a14244	0x3c	0x002f8570	survarium::booby_trap_core	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a029ec	0x3c	0x002f8570	survarium::resupply_zone	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a1327c	0x3c	0x002f8570	survarium::resupply_zone_core	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a0b2c4	0x3c	0x002f8570	survarium::artefact_container	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a16c0c	0x3c	0x002f8570	survarium::artefact_container_core	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a0b45c	0x3c	0x0031cc40	survarium::victory_items_container	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a16d2c	0x3c	0x0031cc40	survarium::victory_items_container_core	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a13e8c	0x40	0x002f85b0	survarium::victory_item_core	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x00a04604	0x40	0x002f85b0	survarium::booby_trap	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x00a14244	0x40	0x002f85b0	survarium::booby_trap_core	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x00a029ec	0x40	0x002f85b0	survarium::resupply_zone	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x00a1327c	0x40	0x002f85b0	survarium::resupply_zone_core	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x00a0b2c4	0x40	0x002f85b0	survarium::artefact_container	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x00a16c0c	0x40	0x002f85b0	survarium::artefact_container_core	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x00a0b45c	0x40	0x002f85b0	survarium::victory_items_container	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x00a16d2c	0x40	0x002f85b0	survarium::victory_items_container_core	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x009fb41c	0x0	0x002dc0b0	survarium::player	survarium::spottable	observed: set_spotted: apply_new_input's 0x2D888D and 0x2D8A65
+0x00a10b64	0x0	0x002dc0b0	survarium::base_player	survarium::spottable	observed: set_spotted: apply_new_input's 0x2D888D and 0x2D8A65
+0x00a043d0	0x0	0x00301c40	survarium::victory_item	survarium::spottable	observed: set_spotted: apply_new_input's 0x2D888D and 0x2D8A65
+0x00a13ee0	0x0	0x00301c40	survarium::victory_item_core	survarium::spottable	observed: set_spotted: apply_new_input's 0x2D888D and 0x2D8A65
+0x009fb41c	0x4	0x002dc0c0	survarium::player	survarium::spottable	observed: can_be_spotted_by: apply_new_input's 0x2D8872 and 0x2D8A58
+0x00a10b64	0x4	0x002dc0c0	survarium::base_player	survarium::spottable	observed: can_be_spotted_by: apply_new_input's 0x2D8872 and 0x2D8A58
+0x00a043d0	0x4	0x00301ca0	survarium::victory_item	survarium::spottable	observed: can_be_spotted_by: apply_new_input's 0x2D8872 and 0x2D8A58
+0x00a13ee0	0x4	0x00301ca0	survarium::victory_item_core	survarium::spottable	observed: can_be_spotted_by: apply_new_input's 0x2D8872 and 0x2D8A58
+0x009fb35c	0x44	0x001f36d0	survarium::player	survarium::base_player	observed: apply_new_input: update_to's 0x2DAA1E
+0x009e2ebc	0x3c	0x00075aa0	vostok::physics::bullet_physics_world	vostok::physics::world	observed: move: assign_physics_transform's 0x2D94A9 (a hit model's body)
+0x00a13fb8	0x10	0x00303b90	survarium::grenade_core	survarium::grenade_core	observed: grenade_core's ctor 0x303640 sets it (0x3036AE); +10h start_fuse
+0x00a13fb8	0x14	0x00303d10	survarium::grenade_core	survarium::grenade_core	observed: grenade_core's ctor 0x303640 sets it (0x3036AE); +14h stop_fuse
+0x00a13fb8	0x24	0x00303b20	survarium::grenade_core	survarium::grenade_core	observed: grenade_core's ctor 0x303640 sets it (0x3036AE); +24h active_tick
+0x00a13fb8	0x28	0x00303b60	survarium::grenade_core	survarium::grenade_core	observed: grenade_core's ctor 0x303640 sets it (0x3036AE); +28h explode
+0x00a046a0	0x10	0x00248460	survarium::grenade	survarium::grenade_core	observed: the game's grenade, ctor 0x248310 sets it (0x24832C); +10h start_fuse
+0x00a046a0	0x14	0x002484a0	survarium::grenade	survarium::grenade_core	observed: the game's grenade, ctor 0x248310 sets it (0x24832C); +14h stop_fuse
+0x00a046a0	0x24	0x00248650	survarium::grenade	survarium::grenade_core	observed: the game's grenade, ctor 0x248310 sets it (0x24832C); +24h active_tick
+0x00a046a0	0x28	0x00248720	survarium::grenade	survarium::grenade_core	observed: the game's grenade, ctor 0x248310 sets it (0x24832C); +28h explode
+0x00a141a4	0x40	0x003056d0	survarium::booby_trap_core	survarium::booby_trap_core	observed: explode (time): the action a firing sets the time of (the thunk 0x305900 jumps to the slot)
+0x00a0455c	0x40	0x00248160	survarium::booby_trap	survarium::booby_trap_core	observed: explode (time): the core's 0x3056D0, then its decal, particle and sound
+0x00a0455c	0x44	0x00248130	survarium::booby_trap	survarium::booby_trap	observed: insert (transform, material, layer), nobody's call found: the set's core calls 0x304E80 itself
+0x00a0455c	0x3c	0x003055b0	survarium::booby_trap	survarium::booby_trap_core	observed: inventory_item_clear, called by its set's (0x306836)
+0x00a141a4	0x3c	0x003055b0	survarium::booby_trap_core	survarium::booby_trap_core	observed: inventory_item_clear, called by its set's (0x306836)
+0x00a1f258	0x18	0x00356cc0	vostok::physics::bt_static_rigid_body	vostok::physics::bt_rigid_body_base	observed: RTTI; set_transform (&float4x4) (a trap's 0x304A16)
+0x00a0755c	0x28	0x0026db20	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: on_trap_hit (time, the trap's owner's place, their kit, whom it hit), called by hit_victim 0x304BB7
+0x00a05f44	0x68	0x003119a0	survarium::artefact<survarium::artefact_spring_core>	survarium::artefact_base	observed: the client class's own vtable; serialize: generic_anomaly_core::serialize's 0x31B07E loop
+0x00a05f44	0x6c	0x003119e0	survarium::artefact<survarium::artefact_spring_core>	survarium::artefact_base	observed: the client class's own vtable; deserialize: generic_anomaly_core::deserialize's 0x31B1AA loop
+0x00a05f44	0x70	0x0025eb60	survarium::artefact<survarium::artefact_spring_core>	survarium::artefact_base	observed: the client class's own vtable; set_game_world_core: register_artefacts 0x31B978
+0x00a05f44	0x74	0x00313200	survarium::artefact<survarium::artefact_spring_core>	survarium::artefact_base	observed: the client class's own vtable; tick: generic_anomaly_core::tick's 0x31B690 loop
+0x00a05fe4	0x68	0x00312470	survarium::artefact<survarium::artefact_lifebone_core>	survarium::artefact_base	observed: the client class's own vtable; serialize: generic_anomaly_core::serialize's 0x31B07E loop
+0x00a05fe4	0x6c	0x003124b0	survarium::artefact<survarium::artefact_lifebone_core>	survarium::artefact_base	observed: the client class's own vtable; deserialize: generic_anomaly_core::deserialize's 0x31B1AA loop
+0x00a05fe4	0x70	0x0025f0b0	survarium::artefact<survarium::artefact_lifebone_core>	survarium::artefact_base	observed: the client class's own vtable; set_game_world_core: register_artefacts 0x31B978
+0x00a05fe4	0x74	0x00313200	survarium::artefact<survarium::artefact_lifebone_core>	survarium::artefact_base	observed: the client class's own vtable; tick: generic_anomaly_core::tick's 0x31B690 loop
+0x00a06084	0x68	0x00312a80	survarium::artefact<survarium::artefact_onyx_core>	survarium::artefact_base	observed: the client class's own vtable; serialize: generic_anomaly_core::serialize's 0x31B07E loop
+0x00a06084	0x6c	0x00312af0	survarium::artefact<survarium::artefact_onyx_core>	survarium::artefact_base	observed: the client class's own vtable; deserialize: generic_anomaly_core::deserialize's 0x31B1AA loop
+0x00a06084	0x70	0x0025f5f0	survarium::artefact<survarium::artefact_onyx_core>	survarium::artefact_base	observed: the client class's own vtable; set_game_world_core: register_artefacts 0x31B978
+0x00a06084	0x74	0x00313200	survarium::artefact<survarium::artefact_onyx_core>	survarium::artefact_base	observed: the client class's own vtable; tick: generic_anomaly_core::tick's 0x31B690 loop
+0x00a06124	0x68	0x00313670	survarium::artefact<survarium::artefact_rattle_core>	survarium::artefact_base	observed: the client class's own vtable; serialize: generic_anomaly_core::serialize's 0x31B07E loop
+0x00a06124	0x6c	0x00313760	survarium::artefact<survarium::artefact_rattle_core>	survarium::artefact_base	observed: the client class's own vtable; deserialize: generic_anomaly_core::deserialize's 0x31B1AA loop
+0x00a06124	0x70	0x0025fb30	survarium::artefact<survarium::artefact_rattle_core>	survarium::artefact_base	observed: the client class's own vtable; set_game_world_core: register_artefacts 0x31B978
+0x00a06124	0x74	0x00313200	survarium::artefact<survarium::artefact_rattle_core>	survarium::artefact_base	observed: the client class's own vtable; tick: generic_anomaly_core::tick's 0x31B690 loop
+0x00a13dbc	0xb4	0x00300e50	survarium::victory_item_core	survarium::victory_item_core	observed: drop: deactivate's 0x301096
+0x00a13dbc	0xbc	0x00300ce0	survarium::victory_item_core	survarium::victory_item_core	observed: picked up from the world: initialize's 0x300BD4
+0x00a13dbc	0xc0	0x00300d30	survarium::victory_item_core	survarium::victory_item_core	observed: taken out of a container: initialize's 0x300B91
+0x00a042ac	0xc0	0x00246b80	survarium::victory_item	survarium::victory_item_core	observed: taken out of a container: initialize's 0x300B91
+0x00a1386c	0x0c	0x002ff4a0	survarium::portable_interactive_object_core	survarium::portable_interactive_object_core	observed: deactivate: a gun's 0x2E2EF1 and a battery's 0x300FCD
+0x00a0b3c4	0x0c	0x002ff4a0	survarium::portable_interactive_object	survarium::portable_interactive_object_core	observed: deactivate: a gun's 0x2E2EF1 and a battery's 0x300FCD
+0x00a04c34	0x0c	0x002ff4a0	survarium::portable_interactive_object_with_finger_correction	survarium::portable_interactive_object_core	observed: deactivate: a gun's 0x2E2EF1 and a battery's 0x300FCD
+0x00a16d2c	0x48	0x0031cdb0	survarium::victory_items_container_core	survarium::victory_items_container_core	observed: put_item: a battery's 0x300F31 and a loaded world's 0x31CF73
+0x00a0b45c	0x48	0x00295f60	survarium::victory_items_container	survarium::victory_items_container_core	observed: put_item: a battery's 0x300F31 and a loaded world's 0x31CF73
+0x00a15b04	0x1c	0x00313a50	survarium::gather_victory_items_rule_core	survarium::gather_victory_items_rule_core	observed: on_event: a battery's initialize 0x300BC6 and deactivate 0x301082
+0x00a15cac	0x1c	0x00313a50	survarium::match_time_vi_spawn_rule_core	survarium::gather_victory_items_rule_core	observed: on_event: a battery's initialize 0x300BC6 and deactivate 0x301082
+0x00a0755c	0x0c	0x0026daa0	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: on_victory_item_event: a battery's 0x300CC7, 0x301123 and 0x301C92
+0x00a0422c	0x1c	0x001af330	survarium::weapon	survarium::inventory_item	observed: whose it is changed (inventory::set_holder 0x2FC604)
+0x00a1c944	0x1c	0x0033f0c0	survarium::armor	survarium::inventory_item	observed: whose it is changed (inventory::set_holder 0x2FC604)
+0x00a0422c	0x20	0x002453e0	survarium::weapon	survarium::inventory_item	observed: whose it is dies (inventory::on_holder_death 0x2FCA8B)
+0x00a044d4	0x20	0x002ffc40	survarium::booby_trap_set	survarium::inventory_item	observed: whose it is dies (inventory::on_holder_death 0x2FCA8B)
+0x00a0b56c	0x20	0x00309e10	survarium::grenade_set	survarium::inventory_item	observed: whose it is dies (inventory::on_holder_death 0x2FCA8B)
+0x00a1114c	0x20	0x002e3390	survarium::weapon_core	survarium::inventory_item	observed: whose it is dies (inventory::on_holder_death 0x2FCA8B)
+0x00a0422c	0x2c	0x0015a4b0	survarium::weapon	survarium::inventory_item	observed: the key of its slot goes down or up (inventory::action 0x2FCB31)
+0x00a044d4	0x2c	0x00247a90	survarium::booby_trap_set	survarium::inventory_item	observed: the key of its slot goes down or up (inventory::action 0x2FCB31)
+0x00a05f44	0x2c	0x00313300	survarium::artefact<survarium::artefact_spring_core>	survarium::inventory_item	observed: the key of its slot goes down or up (inventory::action 0x2FCB31)
+0x00a0b56c	0x2c	0x00309dc0	survarium::grenade_set	survarium::inventory_item	observed: the key of its slot goes down or up (inventory::action 0x2FCB31)
+0x00a14414	0x2c	0x00306720	survarium::booby_trap_set_core	survarium::inventory_item	observed: the key of its slot goes down or up (inventory::action 0x2FCB31)
+0x00a1c79c	0x2c	0x0033d700	survarium::medkit	survarium::inventory_item	observed: the key of its slot goes down or up (inventory::action 0x2FCB31)
+0x00a1c874	0x2c	0x0033e3a0	survarium::oxygen_tank	survarium::inventory_item	observed: the key of its slot goes down or up (inventory::action 0x2FCB31)
+0x00a0422c	0x30	0x001af330	survarium::weapon	survarium::inventory_item	observed: it was put on (inventory::take_artefact 0x2FCA1C)
+0x00a05f44	0x30	0x00313470	survarium::artefact<survarium::artefact_spring_core>	survarium::inventory_item	observed: it was put on (inventory::take_artefact 0x2FCA1C)
+0x00a0422c	0x34	0x001af330	survarium::weapon	survarium::inventory_item	observed: it goes out of its slot (inventory::remove_item 0x2FC68F)
+0x00a05f44	0x34	0x00313490	survarium::artefact<survarium::artefact_spring_core>	survarium::inventory_item	observed: it goes out of its slot (inventory::remove_item 0x2FC68F)
+0x00a0422c	0x38	0x001af330	survarium::weapon	survarium::inventory_item	observed: its holder comes into the world (inventory::setup_from_profile 0x2FD1B9)
+0x00a05f44	0x38	0x00313470	survarium::artefact<survarium::artefact_spring_core>	survarium::inventory_item	observed: its holder comes into the world (inventory::setup_from_profile 0x2FD1B9)
+0x00a1c944	0x38	0x0033f370	survarium::armor	survarium::inventory_item	observed: its holder comes into the world (inventory::setup_from_profile 0x2FD1B9)
+0x00a1ca34	0x38	0x0033f960	survarium::booster	survarium::inventory_item	observed: its holder comes into the world (inventory::setup_from_profile 0x2FD1B9)
+0x00a0422c	0x3c	0x001af330	survarium::weapon	survarium::inventory_item	observed: a round begins again (inventory::reset_items 0x2FE33B)
+0x00a044d4	0x3c	0x00306820	survarium::booby_trap_set	survarium::inventory_item	observed: a round begins again (inventory::reset_items 0x2FE33B)
+0x00a0b56c	0x3c	0x00309e70	survarium::grenade_set	survarium::inventory_item	observed: a round begins again (inventory::reset_items 0x2FE33B)
+0x00a0422c	0x40	0x002ffce0	survarium::weapon	survarium::inventory_item	observed: an ammo crate fills it (inventory::resupply_from_profile 0x2FDEE0)
+0x00a1c874	0x40	0x0033e5a0	survarium::oxygen_tank	survarium::inventory_item	observed: an ammo crate fills it (inventory::resupply_from_profile 0x2FDEE0)
+0x00a0422c	0x44	0x002ffd50	survarium::weapon	survarium::inventory_item	observed: what a crate has for it (inventory::check_resupply 0x2FE1FB)
+0x00a1c874	0x44	0x0033e5b0	survarium::oxygen_tank	survarium::inventory_item	observed: what a crate has for it (inventory::check_resupply 0x2FE1FB)
+0x00a0422c	0x58	0x00300040	survarium::weapon	survarium::inventory_item	observed: itself as an artefact, or 0 (inventory::setup_from_profile 0x2FD1DD)
+0x00a05f44	0x58	0x00246380	survarium::artefact<survarium::artefact_spring_core>	survarium::inventory_item	observed: itself as an artefact, or 0 (inventory::setup_from_profile 0x2FD1DD)
+0x00a0422c	0x64	0x00300040	survarium::weapon	survarium::inventory_item	observed: itself as something to throw, or 0 (the first pocket of grenades, 0x2FE8FA)
+0x00a0b56c	0x64	0x00246380	survarium::grenade_set	survarium::inventory_item	observed: itself as something to throw, or 0 (the first pocket of grenades, 0x2FE8FA)
+0x00a0422c	0x68	0x00246370	survarium::weapon	survarium::inventory_item	observed: it is saved (inventory::serialize 0x2FE533)
+0x00a044d4	0x68	0x002ffdf0	survarium::booby_trap_set	survarium::inventory_item	observed: it is saved (inventory::serialize 0x2FE533)
+0x00a1558c	0x68	0x003119a0	survarium::artefact_spring_core	survarium::inventory_item	observed: it is saved (inventory::serialize 0x2FE533)
+0x00a1567c	0x68	0x00312470	survarium::artefact_lifebone_core	survarium::inventory_item	observed: it is saved (inventory::serialize 0x2FE533)
+0x00a157bc	0x68	0x00312a80	survarium::artefact_onyx_core	survarium::inventory_item	observed: it is saved (inventory::serialize 0x2FE533)
+0x00a15854	0x68	0x00313670	survarium::artefact_rattle_core	survarium::inventory_item	observed: it is saved (inventory::serialize 0x2FE533)
+0x00a1114c	0x68	0x002e4cd0	survarium::weapon_core	survarium::inventory_item	observed: it is saved (inventory::serialize 0x2FE533)
+0x00a1c79c	0x68	0x0033dbd0	survarium::medkit	survarium::inventory_item	observed: it is saved (inventory::serialize 0x2FE533)
+0x00a1c874	0x68	0x0033e790	survarium::oxygen_tank	survarium::inventory_item	observed: it is saved (inventory::serialize 0x2FE533)
+0x00a0422c	0x6c	0x00246350	survarium::weapon	survarium::inventory_item	observed: it is loaded (inventory::deserialize 0x2FE7D4)
+0x00a044d4	0x6c	0x002fff10	survarium::booby_trap_set	survarium::inventory_item	observed: it is loaded (inventory::deserialize 0x2FE7D4)
+0x00a1558c	0x6c	0x003119e0	survarium::artefact_spring_core	survarium::inventory_item	observed: it is loaded (inventory::deserialize 0x2FE7D4)
+0x00a1567c	0x6c	0x003124b0	survarium::artefact_lifebone_core	survarium::inventory_item	observed: it is loaded (inventory::deserialize 0x2FE7D4)
+0x00a157bc	0x6c	0x00312af0	survarium::artefact_onyx_core	survarium::inventory_item	observed: it is loaded (inventory::deserialize 0x2FE7D4)
+0x00a15854	0x6c	0x00313760	survarium::artefact_rattle_core	survarium::inventory_item	observed: it is loaded (inventory::deserialize 0x2FE7D4)
+0x00a1114c	0x6c	0x002e4cb0	survarium::weapon_core	survarium::inventory_item	observed: it is loaded (inventory::deserialize 0x2FE7D4)
+0x00a1c79c	0x6c	0x0033dca0	survarium::medkit	survarium::inventory_item	observed: it is loaded (inventory::deserialize 0x2FE7D4)
+0x00a1c944	0x6c	0x0033f380	survarium::armor	survarium::inventory_item	observed: it is loaded (inventory::deserialize 0x2FE7D4)
+0x00a1ca34	0x6c	0x0033f970	survarium::booster	survarium::inventory_item	observed: it is loaded (inventory::deserialize 0x2FE7D4)
+0x00a0422c	0x70	0x002e30f0	survarium::weapon	survarium::inventory_item	observed: the world that it is in (inventory::register_in_game_world 0x2FC7FD)
+0x00a044d4	0x70	0x002479d0	survarium::booby_trap_set	survarium::inventory_item	observed: the world that it is in (inventory::register_in_game_world 0x2FC7FD)
+0x00a0b56c	0x70	0x00309ec0	survarium::grenade_set	survarium::inventory_item	observed: the world that it is in (inventory::register_in_game_world 0x2FC7FD)
+0x00a1395c	0x70	0x002fffd0	survarium::inventory_item	survarium::inventory_item	observed: the world that it is in (inventory::register_in_game_world 0x2FC7FD)
+0x00a14414	0x70	0x003067a0	survarium::booby_trap_set_core	survarium::inventory_item	observed: the world that it is in (inventory::register_in_game_world 0x2FC7FD)
+0x00a1c79c	0x70	0x0033d360	survarium::medkit	survarium::inventory_item	observed: the world that it is in (inventory::register_in_game_world 0x2FC7FD)
+0x00a1c874	0x70	0x0033e3d0	survarium::oxygen_tank	survarium::inventory_item	observed: the world that it is in (inventory::register_in_game_world 0x2FC7FD)
+0x00a0b5e4	0x04	0x00297310	survarium::first_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; each of its four presenters shows nothing any more
+0x00a0b620	0x04	0x00297610	survarium::third_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; its particles and its sounds end (base_player::remove 0x2DA81C)
+0x00a10aac	0x50	0x002d9810	survarium::base_player	survarium::base_player	observed: whether they are kept from coming back
+0x009fb35c	0x50	0x001f2990	survarium::player	survarium::base_player	observed: called with 0 at a birth (0x2DAE71)
+0x00a187d0	0x04	0x0033ffb0	survarium::player_game_core_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; handed on to the presenter in it (+4)
+0x00a0b5e4	0x08	0x00297460	survarium::first_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; each of its four presenters, only what a game keeps for itself
+0x00a0b620	0x08	0x002976b0	survarium::third_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; both of its presenters, only what a game keeps for itself
+0x00a187d0	0x08	0x0033ffc0	survarium::player_game_core_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; handed on to the presenter in it (+4)
+0x00a0b5e4	0x0c	0x002974c0	survarium::first_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; its presenters from what a game kept, or cleared without
+0x00a0b620	0x0c	0x002976f0	survarium::third_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; its presenters from what a game kept, or cleared without
+0x00a187d0	0x0c	0x0033ffd0	survarium::player_game_core_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; handed on to the presenter in it (+4)
+0x00a185c4	0x1c	0x00328ed0	survarium::game_effect_emitter	survarium::game_effect_emitter	observed: made by its constructor 0x328EF0; hands serialize on to the emitter it wraps ([+108h], slot +3Ch)
+0x00a185c4	0x20	0x00328ee0	survarium::game_effect_emitter	survarium::game_effect_emitter	observed: hands deserialize on to the emitter it wraps ([+108h], slot +40h)
+0x009fb35c	0x38	0x001f3960	survarium::player	survarium::base_player	observed: serialize, the base's and then its effects' (0x1F3989)
+0x009fb35c	0x3c	0x001f39a0	survarium::player	survarium::base_player	observed: deserialize, called by game_world_core::deserialize 0x2D2AA0
+0x00a06e2c	0x48	0x00318360	survarium::timelimit_rule_core	survarium::game_match_rule_base	observed: whether the match is over by the rule at a time (game_world_core::serialize 0x2D273E)
 0x00a0ba6c	0x44	0x00299b00	survarium::empty_hands	survarium::weapon_core	observed: installed by empty_hands::empty_hands 0x299897; the slot player::mt_draw calls at 0x2476AB
 0x00a04174	0x8c	0x002e4300	survarium::weapon	survarium::item	observed: the held object's time driver n (out, n; ret 8): base_player's resolver 0x2D7D24 calls [held]+8Ch with role - 1 for resolve_links; n 0 the core's user (+278h->+4Ch), 1 the gun and 0x2E3840, 2 the gun and 0x2E3900, 3 and up the core + 18h x (n + 1) and 0x340BC0
 0x00a04174	0x90	0x002e4380	survarium::weapon	survarium::item	observed: the held object's weight driver (out, n; ret 8): base_player's resolver 0x2D7D64 calls [held]+90h; the gun and 0x2E39B0

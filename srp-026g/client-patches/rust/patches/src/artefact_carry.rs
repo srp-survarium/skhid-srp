@@ -3,15 +3,17 @@
 #![forbid(unsafe_code)]
 
 use artefact_carry::{ArtefactId, Place, Refused};
-use artefact_carry::carry::{self, Carry, CarryKey, Event, KeyPress, Token};
+use artefact_carry::carry::{self, Carry, CarryKey, Event, KeyPress, Time, Token};
 use ragdoll::math::Vec3;
-use crate::vostok::{Action, ArtefactCarryOnInputExit, KeyboardAction, Context, Flow, InputHandler, Lock, GameCell, NoExit, ActionMask, Thread};
+use crate::vostok::{Action, KeyboardAction, Context, Flow, InputHandler, Lock, GameCell, NoExit, ActionMask, Thread};
 
 /// The Drop key's bit (action 36h, the input builder 0x242118).
 const DROP: u32 = 1 << 22;
 use crate::vostok::carry_runtime::{self as native, ArtefactClass, ArtefactDraw, HiddenWeapons, Key};
 use crate::vostok::inventory::ContainerSpace;
 use crate::vostok::draw::{self, DrawnBones};
+use crate::vostok::player_input::Applied;
+use crate::vostok::player_state;
 use crate::vostok::world::Player;
 use crate::vostok::breadcrumbs::{self, Reading};
 
@@ -55,13 +57,13 @@ enum Offer {
     Desk,
 }
 
-fn machine(player: &Player<'_>, ctx: &Context<'_>) -> Carry {
-    player.carry_key().and_then(|key| OWNERS.with(ctx.thread(), |o| o.get(key).map(|o| o.carry))).unwrap_or_default()
+fn machine(player: &Player<'_>) -> Carry {
+    player.carry_key().and_then(|key| OWNERS.with(player.thread(), |o| o.get(key).map(|o| o.carry))).unwrap_or_default()
 }
 
-fn event(player: &Player<'_>, ctx: &Context<'_>, event: Event) {
+fn event(player: &Player<'_>, event: Event) {
     let Some(key) = player.carry_key() else { return };
-    OWNERS.with(ctx.thread(), |owners| {
+    OWNERS.with(player.thread(), |owners| {
         let owner = owners.get_mut(key);
         let before = owner.carry;
         owner.carry.step(event);
@@ -69,14 +71,12 @@ fn event(player: &Player<'_>, ctx: &Context<'_>, event: Event) {
     });
 }
 
-/// Called on every set_input, including inputs for which native early-out
-/// skips its copy. Command and Use edge detection therefore sees releases.
-pub fn on_input(ctx: &mut Context<'_>) -> Flow<ArtefactCarryOnInputExit> {
-    let Some(player) = native::player(ctx, native::PlayerSite::Input) else { return Flow::Continue };
-    let Some((now, actions)) = native::incoming(ctx) else { return Flow::Continue };
-    let before = machine(&player, ctx);
+/// Called on every input, one that changes nothing too. Command and Use edge detection therefore sees releases.
+pub fn on_input(input: &Applied<'_>) {
+    let (player, now, actions) = (input.player, Time(input.now.0), input.keys.0);
+    let before = machine(&player);
     if before.tank_pressed(actions) && player.alive() && let Some(inventory) = player.inventory() {
-        inventory.press_tank(now.0);
+        inventory.press_tank();
     }
 
     // Artifact Hunt (patch 171) first: its take or delivery has the use key's press.
@@ -87,64 +87,55 @@ pub fn on_input(ctx: &mut Context<'_>) -> Flow<ArtefactCarryOnInputExit> {
                                             before.pressed(actions, DROP));
     let allowed = player.carry_allowed();
     if !allowed {
-        event(&player, ctx, Event::Gone);
+        event(&player, Event::Gone);
     }
     // H's press with the artefact up: the death's drop, by the living.
     if allowed && let Some(token) = before.drop_pressed(actions) && player.drop_carried(token.artefact) {
-        event(&player, ctx, Event::Taken { now, token });
+        event(&player, Event::Taken { now, token });
     }
-    let artefact = machine(&player, ctx).slot(actions).filter(|_| allowed)
+    let artefact = machine(&player).slot(actions).filter(|_| allowed)
         .and_then(|slot| player.inventory()?.quick_artefact(slot));
-    event(&player, ctx, Event::Input { now, actions, artefact });
+    event(&player, Event::Input { now, actions, artefact });
     if hunt == crate::artefact_hunt::Input::Used || catch == crate::catch_battery::Input::Used {
-        consume_use(&player, ctx);
-        return Flow::Continue;
+        consume_use(&player);
+        return;
     }
     // Use is ours only when a take happens; otherwise the game has it
     // (a battery, a trap, a native pickup).
     if before.use_pressed(actions) {
-        let taken = match target(&player, ctx) {
+        let taken = match target(&player) {
             // Resolve once more at commit: native world owns the current kit,
             // and the exact generation must still be offered.
-            Some((donor, token)) => machine(&donor, ctx).offer() == Some(token) && reachable(&player, &donor)
+            Some((donor, token)) => machine(&donor).offer() == Some(token) && reachable(&player, &donor)
                 && match (donor.inventory(), player.inventory()) {
                     (Some(mut from), Some(mut to)) => from.transfer_artefact(&mut to, token.artefact),
                     _ => Err(Refused::OwnershipChanged),
-                }.inspect(|()| event(&donor, ctx, Event::Taken { now, token })).is_ok(),
+                }.inspect(|()| event(&donor, Event::Taken { now, token })).is_ok(),
             None => ground_target(&player).zip(player.inventory())
                 .is_some_and(|(item, mut inventory)| item.take(&mut inventory).is_ok()),
         };
-        if taken { consume_use(&player, ctx); }
+        if taken { consume_use(&player); }
     }
-    Flow::Continue
 }
 
-fn consume_use(player: &Player<'_>, ctx: &Context<'_>) {
+fn consume_use(player: &Player<'_>) {
     if let Some(key) = player.carry_key() {
-        OWNERS.with(ctx.thread(), |owners| owners.get_mut(key).carry.consume_use());
+        OWNERS.with(player.thread(), |owners| owners.get_mut(key).carry.consume_use());
     }
 }
 
 /// The client player's death (the only one a client's players have: 0x1F28E0
 /// inlines the base's): patch 85 cooks the gun it held, then the carry's.
-pub fn on_client_death(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(player) = native::player(ctx, native::PlayerSite::Death) {
-        crate::weapon_pickup::died(&player, ctx.thread());
+/// A player dies (patch 519).
+pub fn on_death(player: &Player<'_>) {
+    let carry = machine(player);
+    if let Some(key) = player.carry_key() {
+        // Decided once a life, before Gone stows the hand: a match that is played again has them die again.
+        let hands = if carry.presentation(player.carry_time()).hide_weapon { Hands::Artefact } else { Hands::Gun };
+        OWNERS.with(player.thread(), |owners| { owners.get_mut(key).death.get_or_insert(hands); });
     }
-    on_death(ctx)
-}
-pub fn on_death(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(player) = native::player(ctx, native::PlayerSite::Death) {
-        let carry = machine(&player, ctx);
-        // The first of the two death hooks decides, before Gone stows the hand.
-        if let Some(key) = player.carry_key() {
-            let hands = if carry.presentation(player.carry_time()).hide_weapon { Hands::Artefact } else { Hands::Gun };
-            OWNERS.with(ctx.thread(), |owners| { owners.get_mut(key).death.get_or_insert(hands); });
-        }
-        if let Some(artefact) = carry.artefact() { player.drop_carried(artefact); }
-        event(&player, ctx, Event::Gone);
-    }
-    Flow::Continue
+    if let Some(artefact) = carry.artefact() { player.drop_carried(artefact); }
+    event(player, Event::Gone);
 }
 
 fn death_hands(player: &Player<'_>, thread: &Thread) -> Option<Hands> {
@@ -157,48 +148,35 @@ fn death_hands(player: &Player<'_>, thread: &Thread) -> Option<Hands> {
 pub fn gun_in_hands_at_death(player: &Player<'_>, thread: &Thread) -> bool {
     death_hands(player, thread) != Some(Hands::Artefact)
 }
-pub fn on_ground_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    crate::vostok::carry_ground::save(ctx); Flow::Continue
-}
-pub fn on_ground_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    crate::vostok::carry_ground::load(ctx); Flow::Continue
-}
-
-/// After set_input's copy: patch 85 plays a pickup command from the raw
+/// Once an input is the player's: patch 85 plays a pickup command from the raw
 /// actions first, then the carry filters them (it writes the whole mask),
 /// then patch 85 holds the fire of a pickup waiting for its switch.
-pub fn on_filter(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(player) = native::player(ctx, native::PlayerSite::Filter) {
-        crate::weapon_pickup::on_filter(&player, ctx.thread());
-        // Patch 196: a corpse shot told, for the death its victim is dead of now.
-        crate::corpse_shot_dark::on_filter(&player, ctx.thread());
-        if player.carry_key().is_some() {
-            player.carry_filter(machine(&player, ctx).filtered());
-        }
-        crate::weapon_pickup::hold_fire(&player, ctx.thread());
+pub fn on_filter(player: &Player<'_>) {
+    crate::weapon_pickup::on_filter(player, player.thread());
+    // Patch 196: a corpse shot told, for the death its victim is dead of now.
+    crate::corpse_shot_dark::on_filter(player, player.thread());
+    if player.carry_key().is_some() {
+        player.carry_filter(machine(player).filtered());
     }
-    Flow::Continue
+    crate::weapon_pickup::hold_fire(player, player.thread());
 }
 
-pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(player) = native::player(ctx, native::PlayerSite::Tick) {
-        if player.carry_allowed() {
-            let carry = machine(&player, ctx);
-            if carry.pending().is_some_and(|a| !player.carry_owned(a)) { event(&player, ctx, Event::PendingLost); }
-            let owned = carry.artefact().is_none_or(|a| player.carry_owned(a));
-            event(&player, ctx, Event::Tick { now: player.carry_time(), owned });
-        } else { event(&player, ctx, Event::Gone); }
-    }
-    Flow::Continue
+pub fn on_tick(player: &Player<'_>) {
+    if player.carry_allowed() {
+        let carry = machine(player);
+        if carry.pending().is_some_and(|a| !player.carry_owned(a)) { event(player, Event::PendingLost); }
+        let owned = carry.artefact().is_none_or(|a| player.carry_owned(a));
+        event(player, Event::Tick { now: player.carry_time(), owned });
+    } else { event(player, Event::Gone); }
 }
 
 /// Initialization cleared native input. Even an identical (object, kit,
 /// spawn time) starts here again when the spawn is replayed.
-pub fn on_spawn(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(key) = native::player(ctx, native::PlayerSite::Spawn).and_then(|player| player.carry_key()) {
-        OWNERS.with(ctx.thread(), |owners| owners.0[key.index] = None);
+/// A player comes into the world (patch 519).
+pub fn on_spawn(player: &Player<'_>) {
+    if let Some(key) = player.carry_key() {
+        OWNERS.with(player.thread(), |owners| owners.0[key.index] = None);
     }
-    Flow::Continue
 }
 
 pub fn on_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -209,27 +187,25 @@ pub fn on_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(player) = native::player(ctx, native::PlayerSite::Save) { native::write_snapshot(ctx, machine(&player, ctx)); }
-    Flow::Continue
+/// A player's part of a world ends (patch 520): what they carry.
+pub fn on_save(to: &player_state::Writing<'_>) {
+    to.bytes(&machine(&to.player).snapshot());
 }
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let offset = native::load_offset(ctx);
-    if let (Some(player), Some(offset)) = (native::player(ctx, native::PlayerSite::Load), offset) {
-        breadcrumbs::reading(ctx.thread(), Reading::PlayerRead { place: player.place(), offset });
+pub fn on_load(from: &player_state::Reading<'_>) {
+    let player = &from.player;
+    if let Some(offset) = from.offset() {
+        breadcrumbs::reading(player.thread(), Reading::PlayerRead { place: player.place(), offset });
     }
-    let saved = native::read_snapshot(ctx).unwrap_or_default();
-    if let Some(player) = native::player(ctx, native::PlayerSite::Load)
-        && let Some(key) = player.carry_key() {
-            OWNERS.with(ctx.thread(), |owners| {
-                let owner = owners.get_mut(key);
-                if owner.carry.artefact() != saved.artefact() { owner.attachment = None; }
-                owner.carry = saved;
-                // A rollback that takes the death back: the next death records afresh.
-                if player.alive() { owner.death = None; }
-            });
-        }
-    Flow::Continue
+    let saved = from.bytes().and_then(Carry::restore).unwrap_or_default();
+    if let Some(key) = player.carry_key() {
+        OWNERS.with(player.thread(), |owners| {
+            let owner = owners.get_mut(key);
+            if owner.carry.artefact() != saved.artefact() { owner.attachment = None; }
+            owner.carry = saved;
+            // A rollback that takes the death back: the next death records afresh.
+            if player.alive() { owner.death = None; }
+        });
+    }
 }
 
 /// H's own events, down and up, as the key handler gets them: the input
@@ -274,7 +250,7 @@ pub fn on_hud(ctx: &Context<'_>) {
     // Artifact Hunt's artefact first (the owner: "picking up arti should take
     // a priority over weapon"): while Use would take it or put it in, nothing
     // here is aimed or shown, so no gun pickup goes into the input (Use stays
-    // Use, which the hunt takes at carry.input in every game) and the hunt's
+    // Use, which the hunt takes at player_input::on_input in every game) and the hunt's
     // prompt is the one shown. Then patch 180's live enemy grenade (it is about
     // to explode), then patch 78's own targets, then patch 85's gun.
     let local = native::local_player(ctx);
@@ -285,7 +261,7 @@ pub fn on_hud(ctx: &Context<'_>) {
         return;
     }
     let grenade = crate::technical_return_to_sender::aim(ctx, local.as_ref());
-    let carry = grenade.is_none() && local.as_ref().is_some_and(|p| target(p, ctx).is_some() || ground_target(p).is_some());
+    let carry = grenade.is_none() && local.as_ref().is_some_and(|p| target(p).is_some() || ground_target(p).is_some());
     let gun = crate::weapon_pickup::aim(ctx, local.as_ref().filter(|_| !carry && grenade.is_none()));
     // Then the range desk (`shooting-range-desk.md`, 2.10).
     let desk = (gun.is_none() && !carry && grenade.is_none()).then(|| crate::range_desk::aims(ctx.thread(), local.as_ref())).flatten();
@@ -356,14 +332,14 @@ fn reachable(recipient: &Player<'_>, donor: &Player<'_>) -> bool {
 }
 
 /// The offer Use would take: none without a free container.
-fn target<'a>(recipient: &'a Player<'_>, ctx: &Context<'_>) -> Option<(Player<'a>, Token)> {
+fn target<'a>(recipient: &'a Player<'_>) -> Option<(Player<'a>, Token)> {
     if recipient.container_space() != ContainerSpace::Available { return None; }
     let mut best = None;
     let (eye, _) = recipient.carry_eye();
     let mut nearest = 2.2;
     for n in 0..20 {
         let Some(donor) = recipient.carry_peer(Place::parse(n).unwrap()) else { continue };
-        let Some(token) = machine(&donor, ctx).offer() else { continue };
+        let Some(token) = machine(&donor).offer() else { continue };
         if !reachable(recipient, &donor) { continue; }
         let (point, _) = donor.carry_eye();
         let distance = (v(point) - Vec3::Y * 0.25 - v(eye)).length();
@@ -397,7 +373,7 @@ pub fn on_damage_bones(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(bones) = DrawnBones::at_damage(ctx) {
         let player = bones.player();
         if player.alive() {
-            pose::apply(&bones, machine(&player, ctx).presentation(player.carry_time()));
+            pose::apply(&bones, machine(&player).presentation(player.carry_time()));
         }
     }
     Flow::Continue
@@ -408,7 +384,7 @@ pub fn on_bones(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let player = bones.player();
     let Some(key) = player.carry_key() else { return Flow::Continue };
     if !player.alive() { return Flow::Continue; }
-    let carry = machine(&player, ctx);
+    let carry = machine(&player);
     let presentation = carry.presentation(player.carry_time());
     if let Some(matrix) = pose::apply(&bones, presentation) {
         let attachment = presentation.artefact.and_then(|a| {
@@ -424,12 +400,12 @@ pub fn on_bones(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 pub fn on_weapon(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactCarryOnWeaponExit> {
-    let Some(player) = native::player(ctx, native::PlayerSite::Weapon) else { return Flow::Continue };
+    let Some(player) = native::weapon_player(ctx) else { return Flow::Continue };
     // A dead body's weapon is drawn natively (its optics update their
     // models): its models go back here before it, unless it died carrying,
     // when they stay out and the native draw is skipped, as while alive.
     let hide = if player.alive() {
-        machine(&player, ctx).presentation(player.carry_time()).hide_weapon
+        machine(&player).presentation(player.carry_time()).hide_weapon
     } else {
         // Patch 85: a taken drop's gun, and a borrowed gun, are hidden too.
         death_hands(&player, ctx.thread()) == Some(Hands::Artefact)
@@ -450,7 +426,7 @@ pub fn on_weapon_hide(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_cull(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(player) = draw::culled_player(ctx)
-        && player.alive() && machine(&player, ctx).active() { return draw::draw_anyway(ctx); }
+        && player.alive() && machine(&player).active() { return draw::draw_anyway(ctx); }
     Flow::Continue
 }
 

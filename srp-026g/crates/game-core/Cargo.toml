@@ -1,0 +1,11 @@
+[package]
+name = "game-core"
+version.workspace = true
+edition.workspace = true
+description = "The rules of a match: what the game computes of its players, their guns and the world, the same in every game (no_std, no alloc)"
+
+[lints]
+workspace = true
+
+[dependencies]
+engine-math = { path = "../engine-math" }

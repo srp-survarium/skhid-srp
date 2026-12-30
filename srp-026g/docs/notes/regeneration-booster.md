@@ -40,19 +40,17 @@ Recovery's (skill 334) alone.
   getter with either index and no config sets them (re-kit `abi_inputs.tsv`, 0x2D5AE0). 10 is
   additive in the getter (list 0x927E08): seconds; 9 is multiplicative: read as
   max(0, 1 + S) - 1, a fraction.
-- Exe patch 94 (`medical_skills`, site `medical.regenerate`, 0x32A53F): `body_part::regenerate`
-  where both paths of its regeneration-modifier loop join. Each tick, for a pool with a rate
-  above 0, the local delay (EAX) loses the kit's seconds and the local limit (ESP+18h) gains its
-  fraction. The pool's fields are not written: nothing compounds, and the HUD doll's break point
+- Exe patch 94 (`medical_skills::regenerate`), called by the part's regeneration (`vostok::body`,
+  patch 490) after the artefacts'. Each tick, for a pool with a rate above 0, the tick's own delay
+  loses the kit's seconds and its limit gains its fraction. The pool's fields are not written: nothing compounds, and the HUD doll's break point
   (+A8h) keeps the stock limit. The current kit is read each tick, so a kit change takes effect
   at the next spawn with no state of ours.
 - A match computes it: the `next` row of `simulation_changes.tsv`.
 
 ## Checks
 
-- `check_medical_skills_026g.py` (Unicorn, kits 0 and 2): the join site with and without the
-  modifiers for body, head, a leg, pain and a pool without regeneration; the whole native
-  `body_part::regenerate` from 10 % body health, to 50 % without and 100 % with, nothing before
-  the delay.
+- `check_medical_skills_026g.py` (Unicorn, kits 0 and 2): whole ticks of a body with and without the
+  modifiers, for body, head, a leg, pain and a pool without regeneration: nothing before the
+  delay, then the rate, to 50 % of the body without and 100 % with.
 - `medical_skills` crate tests (`regeneration_starts_sooner_and_goes_to_full_health`).
 - Not played.

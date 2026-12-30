@@ -207,14 +207,14 @@ THISCALL void rt_ui_info(struct rattle *r, u8 *out) {
 }
 
 /* +68h serialize: artefact_base's, then the time left in state 4 (Spring's 0x3119A0). */
-THISCALL void rt_serialize(struct rattle *r, struct buffer_writer *writer, u32 dumper) {
-    engine_artefact_serialize((struct artefact *)r, writer, dumper);
+THISCALL void rt_serialize(struct rattle *r, struct buffer_writer *writer, struct buffer_writer *effects) {
+    engine_artefact_serialize((struct artefact *)r, writer, effects);
     if (AT(r, A_STATE, u32) == ST_ACTIVE) field_u32(writer, &r->left_ms, 0x41, "m_time_left_to_deactivate");
 }
 
 /* +6Ch deserialize: its mirror (Spring's 0x3119E0); 0 out of state 4. */
-THISCALL void rt_deserialize(struct rattle *r, struct buffer_reader *reader, u32 a, u32 b) {
-    engine_artefact_deserialize((struct artefact *)r, reader, a, b);
+THISCALL void rt_deserialize(struct rattle *r, struct buffer_reader *reader, struct buffer_reader *effects, u32 third) {
+    engine_artefact_deserialize((struct artefact *)r, reader, effects, third);
     r->left_ms = AT(r, A_STATE, u32) == ST_ACTIVE ? read32((u8 *)reader) : 0;
 }
 

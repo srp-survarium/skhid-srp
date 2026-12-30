@@ -104,7 +104,7 @@ check share it).
 ### 2.2 The desk state in the world (`range_desk::State`)
 
 A range match's rules section carries it after the respawn rule's bytes, where a free-for-all carries
-patch 142's spawn history (sites `respawn.save` / `respawn.load`; a range match is never a
+patch 142's spawn history (the end of the respawn rule's save and load; a range match is never a
 free-for-all). 926 bytes, fixed:
 
 | bytes | field | domain |
@@ -237,13 +237,13 @@ from the copy's records as it does a dressed ladder gun (`arms-race.md`, "The gu
 Arms Race's path, with `Recipe::Desk(k)` where it has `Recipe::Ladder(n)`, the place's `chosen` where
 it has the rung:
 
-- **The switch** (`desk_arm`, at `freeze.player_tick` beside `ladder_arm`): a living player whose
+- **The switch** (`desk_arm`, at `player_tick::on_tick` beside `ladder_arm`): a living player whose
   slot 7 does not hold its chosen build (its record's pick and pending pickup) and whose hands are
   settled on slot 7's gun starts the switch as `ladder_arm` does: the copy registered under the
   place's pending id, the record's pending pickup `Desk(k)`, the switch looked at now; the game's own
   switch holsters and `on_switch` installs, then `refill` fills its stack to the kit's bags in its
   round. A switch under way is let finish; the next tick starts the next.
-- **The respawn** (`desk_spawn`, at `arms_race.spawn_gun` beside `ladder_spawn`): the removal let the
+- **The respawn** (`desk_spawn`, in a birth's order in `player_life.rs` after `ladder_spawn`): the removal let the
   pick go; the chosen build is installed in slot 7 before anything is in hands (`Mode::Spawn`), and
   the spawn takes it in hand. He respawns holding it.
 - **A world's load**: patch 85's `reconcile`, the copy the pick had, else an idle one of the same

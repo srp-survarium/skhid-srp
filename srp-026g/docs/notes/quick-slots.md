@@ -47,8 +47,8 @@ One source of truth: what the match does decides; the lobby and the server follo
 The owner (2026-12-09): "oxygen tank, it should not occupy item slot at all like it was before",
 "it should be activated only through activate oxygen tank button".
 
-- **The match:** exe patch 254 (`tank_place_026g.asm`, at 0x2FE82E in
-  quick_slot_to_inventory_slot) never counts the back slot (3), the one worn slot that can hold an
+- **The match:** the walk of the keys (quick_slot_to_inventory_slot, 0x2FE7F0; patch 254, since
+  patch 517 `Supplies::at_hand`) never counts the back slot (3), the one worn slot that can hold an
   item of a quick kind (the tank). The six quick keys are the pockets that hold an item, then the
   artefact containers (an empty one too), in every kit. No numbered key.
 - **The hud** (the owner, 2026-12-09: "it can be in the same place"): the worn tank has a cell of its

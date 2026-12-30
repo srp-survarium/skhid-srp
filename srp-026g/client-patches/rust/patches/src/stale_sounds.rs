@@ -8,8 +8,8 @@
 //! ("can't allocate sound_propagator, memory pool is empty", 63 times in 22 ms).
 //!
 //! - The game's side ([`CatchUp`]): from the frame's clock (`game.frame_clock`) to its end
-//!   (`game.frame_end`), the end of each simulated step (`world_core.step`), until the move that
-//!   simulates them is over (`world_core.steps_done`); a one-shot sound
+//!   (`game.frame_end`), the end of each simulated step ([`step`]), until the move that
+//!   simulates them is over ([`steps_done`]: patch 522's run of the world tells both); a one-shot sound
 //!   played by a step on the thread that steps is stamped with its lateness, the frame's clock
 //!   less the step's end (`sound_scene.order_made`), in the dword of its order that the game
 //!   writes 0 and never reads. A looped sound, one of the present step, one played outside a move
@@ -30,7 +30,7 @@
 
 use crate::vostok::log::{line, Piece::{self, Dec, Text}};
 use crate::vostok::memory_profile::environment;
-use crate::vostok::stale_sound::{emitted, step_end, Came, Frame, Lateness, Layer, Made, Play, Playback};
+use crate::vostok::stale_sound::{emitted, Came, Frame, Lateness, Layer, Made, Play, Playback};
 use crate::vostok::stale_sounds_gate_CatchUp as CATCH_UP;
 use crate::vostok::types::GameTime;
 use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, StaleSoundsOnLayerExit, Thread, ThreadId};
@@ -406,17 +406,21 @@ pub fn on_frame_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// A step of a frame that catches up.
-pub fn on_step(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let end = step_end(ctx);
-    CATCH_UP.transition(ctx.thread(), |state| state.next(Event::Step { end }));
-    Flow::Continue
+/// A step of a frame that catches up, about to be simulated to `end`. Patch 522's run tells it of
+/// every step (the game's own had the hook `world_core.step` at atomic_tick's start); only a frame
+/// that catches up takes the lock.
+pub fn step(thread: &Thread, end: GameTime) {
+    if CATCH_UP.active() {
+        CATCH_UP.transition(thread, |state| state.next(Event::Step { end }));
+    }
 }
 
-/// The end of a move's steps in a frame that catches up.
-pub fn on_steps_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    CATCH_UP.transition(ctx.thread(), |state| state.next(Event::StepsDone));
-    Flow::Continue
+/// The end of a move's steps in a frame that catches up (patch 522's run, as it ends; the game's
+/// own had the hook `world_core.steps_done` at tick_events' end).
+pub fn steps_done(thread: &Thread) {
+    if CATCH_UP.active() {
+        CATCH_UP.transition(thread, |state| state.next(Event::StepsDone));
+    }
 }
 
 /// A play while a frame catches up: its order stamped.

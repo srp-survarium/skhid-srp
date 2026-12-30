@@ -17,9 +17,9 @@ This identifies the observed difference; the unsaved byte cannot be read
 back out of those old snapshots. It does not classify every resync in those
 matches or prove the exact earlier taking event in each recording.
 
-The fix extends patch 92's existing `battery.save` and `battery.load`
-boundary. Native `on_event` remains the owner of +FD; there is no parallel
-live taker table. Saving reads the byte alongside the life, and loading
+The fix extends what patch 92 saves after each record (patch 509 writes and
+reads both). The record's +FD stays its one place; there is no parallel live
+taker table. Saving reads the byte alongside the life, and loading
 restores it alongside the life. The per-record extension is:
 
 ```

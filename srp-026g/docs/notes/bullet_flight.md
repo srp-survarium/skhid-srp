@@ -42,6 +42,42 @@ turns (x 0x08088405 + 1, saved), gravity (0, -9.81, 0) and its time.
 - `update_bullet_position` 0x32EE90 ends a bullet outside the physics world's box, at the ammunition's
   `distance` flown (1,000 m for every ammunition) or under 0.0032 m/s.
 
+## The bullets in the air (`bullet_manager`)
+
+The rule is `crates/game-core/src/bullets.rs`, the memory `vostok/bullet_manager.rs` and the entries `bullet_manager.rs`
+(patch 496, over patch 495's one bullet). The native constructor 0x3219A0 (192 rooms, its caller `pvp_match_core`), destructor
+0x321A80, `clear` 0x3220C0 (a match's unload: it forgets the bullets, then takes its 64 marks away), the pool, the queue
+between threads and what shows a bullet (0x321FA0, 0x3222F0, 0x3223E0, 0x3225D0) are the game's.
+
+- **A shot** (`emit_bullet` 0x322830, by a gun's fire 0x2E251A, its blow 0x33ABF6 and a carried battery's strike,
+  `battery-hit.md`): with every room taken the oldest bullet goes first, as one that is over; then the next id, the bullet,
+  the tracer if its round has one (the engine's +18h), and its place at the list's end.
+- **A tick** (0x321D10): the manager's time is written first; every bullet flies to it, the oldest first; then what they left
+  to show is shown, **the last one queued first**; then those that are over (no speed left: +34h, all three) are taken out,
+  the others keeping their order. With no bullet in the air nothing is shown either. The original gives 256 bullets or more to
+  several threads (0x321D64); there is room for 192, so patch 496 has no such way.
+- **The end of one** (0x321AF0): one that is over and dealt damage is told to the match's
+  statistics (`[world+18FA8h]` +24h, which does nothing), one that is forgotten is not; then its tracer (+1Ch) and its room go.
+- **In a world** (`serialize` 0x321B90, `deserialize` 0x321C50): the time, the generator, the next id and the count, 4 bytes
+  each, then 69 bytes a bullet in the list's order, then what our patches add: the lamps (`breakable_lamps.md`) and the
+  flamethrower's pools (`FLM1`). A load forgets the bullets there are, whatever they are, and makes the record's.
+
+### The flamethrower's pools do not end (patch 421)
+
+`bullets.made` (0x322739) is in the function that makes the memory for the manager's bullets (0x322730), whose one caller is
+the manager's constructor (0x321A71). So `on_bullets_made` runs once a match, and the time it is given is the address of that
+memory. In a match:
+
+- no pool ever goes out, and nobody burns for standing in one after the shot that made it: both are in the tick that never runs;
+- the pools' time (`last_now_ms`) is that address at first, 0 after a load of a world without fire, and the time of the last
+  shot of a flamethrower after one;
+- a game that loads a world with fire before it saw such a shot (a late joiner) reckons how long somebody burns from that time,
+  and leaves the pools out of its next record (they are over by the address, or more than 15 s ahead of 0): its world is not
+  the other games' until a shot sets the time.
+
+The tick that was meant is the manager's (0x321D10): on the 50 ms grid, before the first bullet flies. Patch 496 leaves this as
+it is; giving the pools their tick changes what a match computes.
+
 ## The flight (`compute_trajectory_position` 0x32CCC0)
 
 - With k the ammunition's `air_resistance` (1 for every ammunition) and T = max(0, 1 / (1.1 k)): for t < T,
@@ -128,4 +164,4 @@ front-face rule for the map.
 
 60 pairs off the simulated steps by 2 to 9 mm (all before T; the step's own bounds are ruled out);
 the materials' ricochet and dispersion keys' values (in the players' resources.db only); the pose of the hit boxes
-at a hit (not ported); the parallel tick at 256 bullets or more (never reached: at most 105 in a world).
+at a hit (not ported).

@@ -535,12 +535,6 @@ impl Player<'_> {
         // SAFETY: the live player's byte.
         Kit::new(unsafe { read(self.this.kit()) })
     }
-
-    /// Its simulation time, ms (+324h): a death's time at the death hook.
-    pub fn time(&self) -> u32 {
-        // SAFETY: as kit.
-        unsafe { read(self.this.time()) }
-    }
 }
 
 /// What the player cook's recipe takes from a match (0x20284C..0x2028A6),

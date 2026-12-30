@@ -20,10 +20,11 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::drug::HitType;
-use crate::vostok::hit_marker::{self, BulletKey, Collected, CollectorId, Pierce, Through};
+use game_core::hit::HitKind;
+
+use crate::vostok::hit_marker::{self, BulletKey, Collected, CollectorHit, CollectorId, Pierce, Through};
 use crate::vostok::types::Place;
-use crate::vostok::{Context, Flow, GameCell, HitMarkerWallsOnDrawExit, NoExit, Thread};
+use crate::vostok::{Context, Flow, GameCell, HitMarkerWallsOnDrawExit, Thread};
 
 /// The walled bullets and the made hits kept: a bullet hits in the step it
 /// pierced or soon after, a re-simulation goes back a fraction of a second,
@@ -96,32 +97,24 @@ static MADE: Recent<Made> = Recent::new();
 static MARKS: [GameCell<Option<Mark>>; Place::COUNT] = [const { GameCell::new(None) }; Place::COUNT];
 
 fn through_wall(pierce: Pierce) -> bool {
-    pierce.kind == Some(HitType::Ranged) && pierce.through == Through::Wall
+    pierce.kind == Some(HitKind::Ranged) && pierce.through == Through::Wall
 }
 
-/// check_collision once try_pierce let a bullet through (`bullet.pierced`).
-pub fn on_pierced(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(pierce) = hit_marker::pierce(ctx)
-        && through_wall(pierce)
-    {
-        WALLED.insert(ctx.thread(), pierce.bullet);
+/// A bullet went through something.
+pub fn on_pierced(thread: &Thread, pierce: Pierce) {
+    if through_wall(pierce) {
+        WALLED.insert(thread, pierce.bullet);
     }
-    Flow::Continue
 }
 
-/// A bullet's hit written into its shooter's collector (`damage_collector.hit`).
+/// A bullet's hit written into its shooter's collector (player_events.rs).
 /// One made before is a re-simulation's: the hud already drew it.
-pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(hit) = hit_marker::collector_hit(ctx) {
-        let thread = ctx.thread();
-        let made = (hit.bullet, hit.collected);
-        if !MADE.insert(thread, made) {
-            return Flow::Continue;
-        }
-        let walled = WALLED.holds(thread, hit.bullet);
-        MARKS[hit.shooter.index()].update(thread, |mark| Some(Mark::after_hit(mark, hit.collected, walled)));
+pub fn on_hit(thread: &Thread, hit: &CollectorHit) {
+    if !MADE.insert(thread, (hit.bullet, hit.collected)) {
+        return;
     }
-    Flow::Continue
+    let walled = WALLED.holds(thread, hit.bullet);
+    MARKS[hit.shooter.index()].update(thread, |mark| Some(Mark::after_hit(mark, hit.collected, walled)));
 }
 
 /// draw_damage_collector with a changed collector, its copy taken
@@ -186,13 +179,13 @@ mod tests {
     fn walls_are_surfaces_of_armour_for_a_round() {
         let pierce = |kind, through| Pierce { bullet: BulletKey::for_test(1), kind, through };
         for wall in [0.10, 0.23, 20.0, f32::NAN] {
-            assert!(through_wall(pierce(Some(HitType::Ranged), Through::surface(wall))));
+            assert!(through_wall(pierce(Some(HitKind::Ranged), Through::surface(wall))));
         }
         for open in [0.0, -0.0] {
-            assert!(!through_wall(pierce(Some(HitType::Ranged), Through::surface(open))));
+            assert!(!through_wall(pierce(Some(HitKind::Ranged), Through::surface(open))));
         }
-        assert!(!through_wall(pierce(Some(HitType::Ranged), Through::Receiver)));
-        assert!(!through_wall(pierce(Some(HitType::Blunt), Through::surface(0.23))));
+        assert!(!through_wall(pierce(Some(HitKind::Ranged), Through::Receiver)));
+        assert!(!through_wall(pierce(Some(HitKind::Blunt), Through::surface(0.23))));
     }
 
     #[test]

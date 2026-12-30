@@ -46,7 +46,10 @@ global symbol of its own, which the link resolves for every caller):
                the arena or the C and NASM files), "method" (a delegate's:
                the same, but thiscall, its first parameter the delegate's
                object), "invoker" (a boost function's: the same, but cdecl,
-               and one of its parameters the functor's buffer), or "arena" (a C function of the
+               and one of its parameters the functor's buffer), "pointer" (a
+               function whose address an object of the game's keeps, and calls
+               with it: a tick list's node; the same, but thiscall as its
+               prototype says), or "arena" (a C function of the
                patch, linked by name with its cdecl prototype; va and arguments "-").
 
 fields_026g.tsv is the game's objects' fields Rust reads and writes (kind,
@@ -108,10 +111,11 @@ FIELDS = HERE / "fields_026g.tsv"
 SITES = HERE / "sites_026g.tsv"
 HEADER, INCLUDE, ASM, RUST = (HERE / f"engine_026g{suffix}" for suffix in (".h", ".inc", ".asm", ".rs"))
 RAW = HERE / "raw_026g.rs"
-CALLS = ("thunk", "stdcall", "cdecl", "thiscall", "import", "virtual", "com", "dynamic", "method", "invoker", "arena")
+CALLS = ("thunk", "stdcall", "cdecl", "thiscall", "import", "virtual", "com", "dynamic", "method", "invoker", "pointer",
+         "arena")
 # those at an address given at run time: their convention, and where the address is from
 GIVEN = {"dynamic": ("stdcall", "a GetProcAddress result"), "method": ("thiscall", "a delegate's method"),
-         "invoker": ("cdecl", "a boost function's invoker")}
+         "invoker": ("cdecl", "a boost function's invoker"), "pointer": ("thiscall", "a function an object keeps")}
 THUNKED = ("thunk", "virtual", "com")           # the calls made through a cdecl thunk of the library
 # a COM method's va: the interface (d3d11.h's name, ID3D11DeviceContext) + its slot
 COM = re.compile(r"(I[A-Za-z0-9]+)\+(0x[0-9A-Fa-f]+|[0-9][0-9A-Fa-f]*h)")
@@ -313,7 +317,7 @@ def function(row, abi=None, inputs=None, vtables=None):
             raise Refused(f"{row['symbol']}: the prototype names {name}; a symbol is engine_<what>")
         if call == "method" and (not params or "*" not in params[0][0]):
             raise Refused(f"{name}: a method's first argument must be its object pointer")
-        registers = ["ECX"] if call == "method" else []
+        registers = ["ECX"] if GIVEN[call][0] == "thiscall" and params else []
         stack = len(params) - len(registers)
         result = {None: None, "word": "EAX", "float": "ST0", "u64": "EDX:EAX"}[return_kind(ret)]
         return {"symbol": name, "va": None, "args": registers + [f"ESP+{4 * i + 4}" for i in range(stack)],

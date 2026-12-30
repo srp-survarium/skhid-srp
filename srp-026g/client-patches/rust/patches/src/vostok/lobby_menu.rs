@@ -173,7 +173,7 @@ unsafe fn put_in(menu: raw::LobbyMenu, new: raw::SimpleGameProject) {
                 raw::engine_collision_remove(Some(collision), world);
             }
             raw::engine_effects_stop(Some(player.effects()));
-            *player.state() = 0;
+            *player.time() = 0;
             slot.set_project(None);
             release(old);
         }
@@ -181,7 +181,7 @@ unsafe fn put_in(menu: raw::LobbyMenu, new: raw::SimpleGameProject) {
         slot.set_project(Some(new));
         raw::engine_project_on_inserted(Some(new));
         raw::engine_effects_stop(Some(player.effects()));
-        *player.state() = 0;
+        *player.time() = 0;
         let mut made = raw::GameEffectSlotStorage::zeroed();
         let out = raw::engine_emitter_emit(Some(track), Some(made.handle()), 0.0, 1.0);
         raw::engine_effect_play(Some(player), out, 0, 1, 0, Some(menu.listener()));

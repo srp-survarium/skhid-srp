@@ -1,0 +1,24 @@
+# Patch 489: a player's tick is Rust (player_tick.rs for its order, vostok/player_tick.rs over crates/game-core). Part 2k of
+# docs/PLAN-RUST-ENGINE.md.
+name = "player_tick"
+patch = 489
+
+[[hook]]
+site = "player_tick.steps"
+handler = "on_step"
+replaces = true
+
+[[hook]]
+site = "player_tick.ticks"
+handler = "on_tick"
+replaces = true
+
+[[hook]]
+site = "player_tick.holds"
+handler = "on_hands"
+replaces = true
+
+[[hook]]
+site = "player_tick.stands"
+handler = "on_stand"
+replaces = true

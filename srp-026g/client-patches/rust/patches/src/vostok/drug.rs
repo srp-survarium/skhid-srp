@@ -1,10 +1,8 @@
 //! A hit that took health, and the victim's drugs in use (patch 84,
-//! docs/notes/drug-interrupt.md). base_player::hit_impl (0x2D9B90) asks
-//! damage_model::hit_body_part (0x2E5080) to deal the hit; it says 1 when
-//! the damage left by armour and protectors is above 0.0, and only then does
-//! hit_impl go on (the slow, the listeners, the death). `player.hit_applied`
-//! is there. Every game runs it for every hit of every player in its
-//! simulation, so what is decided there is decided alike everywhere.
+//! docs/notes/drug-interrupt.md): one whose damage left by armour and
+//! protectors is above 0.0 (patch 491, `body::hit`). Every game runs it for
+//! every hit of every player in its simulation, so what is decided there is
+//! decided alike everywhere.
 //!
 //! A drug is a `survarium::medkit` (the one vtable MEDKIT_VTABLE, whatever
 //! folder its item's options are in); its data/influences are the pools it
@@ -16,87 +14,40 @@
 //! slot, a stack of none too, until its effect ends (0x33D765). Every field
 //! is fields_026g.tsv's.
 
-use super::context::Context;
+use engine_math::GameTime;
+use game_core::hit::HitKind;
+
 use super::hook::Thread;
 use super::medical::{self, name_equal};
-use super::sync::Lock;
+use super::medkit::Medicine;
 use super::world::read;
 use crate::medical_skills::Cut;
 use crate::raw;
 
-/// hit_type_enum: survarium::hit_type (0x304370) gives a name's index in the
-/// names at 0x9257E0 (0.21d's 0x73E7A0 the same), which hit_info +1Ch holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HitType {
-    /// A bullet: ammo_data's damage_type, which no 0.26g ammo sets, is 0.
-    /// (The suicide key's brain hit is one too, 0x2D8C44.)
-    Ranged,
-    /// A weapon's melee (every 0.26g weapon's melee/data), a fall.
-    Blunt,
-    /// The trap.
-    Slash,
-    /// A grenade's or a trap's blast (splash_damage_type).
-    Explosive,
-    Toxic,
-    Radiation,
-    Fire,
-    Shock,
-}
-
-impl HitType {
-    /// The names' order (0x9257E0); a value past them is no hit type.
-    pub(super) fn parse(value: u32) -> Option<HitType> {
-        const ALL: [HitType; 8] = [
-            HitType::Ranged,
-            HitType::Blunt,
-            HitType::Slash,
-            HitType::Explosive,
-            HitType::Toxic,
-            HitType::Radiation,
-            HitType::Fire,
-            HitType::Shock,
-        ];
-        ALL.get(usize::try_from(value).ok()?).copied()
-    }
-}
-
-/// A hit's simulation milliseconds (hit_info +3Ch).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct HitTime(u32);
-
-/// A hit hit_impl has just dealt: it took health off its victim.
+/// A hit that took health off its victim.
 pub struct AppliedHit<'t> {
     victim: raw::Player,
-    kind: HitType,
-    time: HitTime,
+    kind: HitKind,
+    time: GameTime,
     thread: &'t Thread,
 }
 
 impl<'t> AppliedHit<'t> {
-    /// The hit at `player.hit_applied`; None for a hit type the game has no
-    /// name for.
-    pub fn at_applied(ctx: &'t Context<'_>) -> Option<AppliedHit<'t>> {
-        use raw::site::player_hit_applied as site;
-        // SAFETY: the context is this site's: hit_impl's victim (alive: it
-        // returned at 0x2D9BA3 otherwise) and its hit_info, on the thread
-        // running the hit.
-        unsafe {
-            let (victim, hit) = (site::victim(ctx)?, site::hit(ctx)?);
-            let kind = HitType::parse(read(hit.kind()))?;
-            let time = HitTime(read(hit.time()));
-            Some(AppliedHit { victim, kind, time, thread: ctx.thread() })
-        }
+    /// # Safety
+    /// `victim` is a live player, on the thread that deals the hit.
+    pub(super) unsafe fn new(thread: &'t Thread, victim: raw::Player, kind: HitKind, time: GameTime) -> AppliedHit<'t> {
+        AppliedHit { victim, kind, time, thread }
     }
 
     pub(super) fn victim(&self) -> raw::Player {
         self.victim
     }
 
-    pub fn kind(&self) -> HitType {
+    pub fn kind(&self) -> HitKind {
         self.kind
     }
 
-    pub fn time(&self) -> HitTime {
+    pub fn time(&self) -> GameTime {
         self.time
     }
 
@@ -109,7 +60,6 @@ impl<'t> AppliedHit<'t> {
 
 /// A player's drugs in use, one slot after another.
 pub struct DrugsInUse<'h> {
-    holder: raw::Player,
     first: Option<raw::InventorySlot>,
     count: usize,
     next: usize,
@@ -134,7 +84,7 @@ impl<'h> DrugsInUse<'h> {
             Some((first, count)) => (Some(first), count),
             None => (None, 0),
         };
-        DrugsInUse { holder: player, first, count, next: 0, thread }
+        DrugsInUse { first, count, next: 0, thread }
     }
 }
 
@@ -158,7 +108,7 @@ impl<'h> Iterator for DrugsInUse<'h> {
             // SAFETY: as above.
             let in_use = unsafe { read(medkit.active()) != 0 };
             if in_use {
-                return Some(DrugInUse { medkit, holder: self.holder, thread: self.thread });
+                return Some(DrugInUse { medkit, thread: self.thread });
             }
         }
         None
@@ -227,15 +177,8 @@ pub(super) unsafe fn effect(medkit: raw::Medkit) -> Effect {
 /// A drug its holder is using: in its use time or its active time.
 pub struct DrugInUse<'h> {
     medkit: raw::Medkit,
-    holder: raw::Player,
     thread: &'h Thread,
 }
-
-/// Stops one at a time: with 256 bullets or more in flight
-/// bullet_manager::tick (0x321D10) runs them as tasks on several threads,
-/// hits and all, and set_active(0) unlinks the drug from the world's tick
-/// list (0x2D2DB0), which every drug shares.
-static STOPPING: Lock<()> = Lock::new(());
 
 impl DrugInUse<'_> {
     pub fn effect(&self) -> Effect {
@@ -255,57 +198,32 @@ impl DrugInUse<'_> {
     /// active time it heals no more, and what it healed stays); a medkit that
     /// relieves after its heal starts its relief now instead, its course set
     /// to the relief's length (its drug_activity node linked first, as the
-    /// first active tick would, when its active time had not begun: its
-    /// set_active(0) and deserialize take a course past its start as one with
-    /// the node linked). Its own state says how far it got (+2ACh, +2A8h), so
-    /// set_active undoes only what was done. The unit was taken at the press.
-    /// Once only: set_active(0) twice unlinks its tick node and drug_activity
-    /// node again (the tick lists at world+19830h, the kit's modifier list
-    /// emptied), so the drug is read again under the lock: a bullet of
-    /// another task that hit the same holder in this tick may have cut it
-    /// since (then it is ended, or in its relief, which a bullet keeps).
-    pub fn interrupt(self, at: HitTime) {
+    /// first active tick would, when its active time had not begun: its stop
+    /// and its load take a course past its start as one with the node
+    /// linked). Its own state says how far it got (+2ACh, +2A8h), so
+    /// a stop undoes only what was done. The unit was taken at the press.
+    pub fn interrupt(self, at: GameTime) {
         let heals = self.effect() == Effect::Heals;
-        STOPPING.with(self.thread, |_| {
-            // SAFETY: a drug in the victim's slot and the victim, on the
-            // thread of the hit, under the lock every cut takes; set_active
-            // and the node's link are what the game's own tick does to it in
-            // the simulation, and what they touch is the drug's, its holder's
-            // kit's and the world's tick list.
-            unsafe {
-                if read(self.medkit.active()) == 0 {
-                    return;
-                }
-                let course = medical::course(self.thread, self.holder, self.medkit);
-                match medical::relief(self.medkit).cut(heals, course) {
-                    Cut::Keep => {}
-                    Cut::Stop => raw::engine_medkit_set_active(Some(self.medkit), 0, at.0),
-                    Cut::Relieve { ms, link } => {
-                        if link {
-                            raw::engine_drug_activity_link(Some(self.medkit.drug_activity()), medical::kit_modifiers(self.holder));
-                        }
-                        *self.medkit.delay_remaining() = 0;
-                        *self.medkit.remaining() = ms;
+        // SAFETY: a drug in use in the victim's slot, on the match's thread.
+        unsafe {
+            let medicine = Medicine::of(self.medkit, self.thread);
+            match medical::relief(self.medkit).cut(heals, medical::course(&medicine)) {
+                Cut::Keep => {}
+                Cut::Stop => medicine.stop(GameTime(at.0)),
+                Cut::Relieve { ms, link } => {
+                    if link {
+                        medicine.works();
                     }
+                    medicine.cut_to(ms);
                 }
             }
-        });
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn hit_types_are_the_names_order() {
-        assert_eq!(HitType::parse(0), Some(HitType::Ranged));
-        assert_eq!(HitType::parse(1), Some(HitType::Blunt));
-        assert_eq!(HitType::parse(3), Some(HitType::Explosive));
-        assert_eq!(HitType::parse(7), Some(HitType::Shock));
-        assert_eq!(HitType::parse(8), None);
-        assert_eq!(HitType::parse(u32::MAX), None);
-    }
 
     #[test]
     fn a_drug_without_influences_only_protects() {

@@ -33,14 +33,18 @@
 //! moved item is held by one more reference across the move.
 
 use core::ffi::CStr;
-use core::sync::atomic::{AtomicU32, Ordering};
+
+use game_core::respawn::gun_seed;
 
 pub use weapon_pickup::{Ammo, AmmoBags, CarryRule, Handedness, Hands, Place, Refill, WeaponSlot, Wear,
                         PLACES};
 
+use super::bullet_manager::{Bullets, SavedBullets};
 use super::config::{ConfigError, ConfigValue};
 
 use super::gun_cook::{self, CookId};
+use super::player_state::{Reading, Source};
+use super::supplies::{Reference, Supplies};
 use super::world::{floats, read, ItemId, NetworkClient, Player, WorldKey};
 use super::{Context, Lock, Thread};
 use crate::raw;
@@ -274,89 +278,21 @@ pub enum Mode<'a> {
     /// weapon_core::deserialize reads the hands' block only for a gun with a
     /// user (0x2E35B1).
     Load,
-    /// Arms Race's spawn (`arms_race.spawn_gun`: base_player::initialize after
+    /// Arms Race's spawn (player_life.rs: a player's birth after
     /// setup_from_profile, before it takes slot 7's gun in hand, 0x2DADC6): no
     /// weapon call of ours, nothing in hands yet. The gun gets a spawned kit
     /// gun's state (a fresh life's fields, unworn, its magazine loaded by its
     /// own initialize from its stack, which holds the weapon slot's bags in
     /// its rounds); the spawn then takes it in hand (inventory::action,
-    /// set_user, initialize, activate) and seeds it (weapon_random_hook) as
+    /// set_user, initialize, activate) and seeds it (`gun_seed`) as
     /// the kit's own gun.
     Spawn,
 }
 
-/// A pickup site's player.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Site {
-    Save,
-    Load,
-    Remove,
-    CanUse,
-    UseHint,
-    Resupply,
-    ClientResupply,
-    Destroy,
-    TickActive,
-    Switch,
-}
-
-pub fn player<'t>(ctx: &'t Context<'_>, site: Site) -> Option<Player<'t>> {
-    // SAFETY: each site's typed register, its live player on the game's thread.
-    let raw = unsafe {
-        match site {
-            Site::Save => raw::site::pickup_save::player(ctx),
-            Site::Load => raw::site::pickup_load::player(ctx),
-            Site::Remove => raw::site::pickup_remove::player(ctx),
-            Site::CanUse => raw::site::pickup_can_use::player(ctx),
-            Site::UseHint => raw::site::pickup_use_hint::player(ctx),
-            Site::Resupply => raw::site::pickup_resupply::player(ctx),
-            Site::ClientResupply => raw::site::pickup_client_resupply::player(ctx),
-            Site::Destroy => raw::site::player_destroy::player(ctx),
-            Site::TickActive => raw::site::pickup_tick_active::player(ctx),
-            Site::Switch => raw::site::pickup_switch::player(ctx),
-        }
-    };
-    Player::of(ctx, raw)
-}
-
-/// Writes the record's bytes at `pickup.save` (the native writer, as the
-/// adjacent fields).
-pub fn write_record(ctx: &Context<'_>, bytes: &[u8; weapon_pickup::Record::BYTES]) {
-    // SAFETY: base_player::serialize's live writer (the site's ESI).
-    if let Some(writer) = unsafe { raw::site::pickup_save::writer(ctx) } {
-        super::carry_runtime::write_bytes(writer, bytes);
-    }
-}
-
-/// The player state's stream offset at `pickup.load` (base_player::deserialize's start).
-pub fn load_offset(ctx: &Context<'_>) -> Option<u32> {
-    // SAFETY: base_player::deserialize's live reader (the site's ESI).
-    super::carry_runtime::offset_of(unsafe { raw::site::pickup_load::reader(ctx) }?)
-}
-
-/// Reads the record's bytes at `pickup.load` (None: the state is shorter).
-pub fn read_record(ctx: &Context<'_>) -> Option<[u8; weapon_pickup::Record::BYTES]> {
-    // SAFETY: base_player::deserialize's live reader (the site's ESI).
-    super::carry_runtime::read_bytes(unsafe { raw::site::pickup_load::reader(ctx) }?)
-}
-
-/// Whether `pickup.remove`'s call is the full removal (flag 1): held
-/// deactivated, the inventory unloaded into the profile. Every world
-/// player's comes through player::remove 0x1F2870 (vtable 0x9FB35C +24h):
-/// the respawn tick's, a departure's and a snapshot's kit change's alike.
-pub fn removing(ctx: &Context<'_>) -> bool {
-    // SAFETY: base_player::remove's entry frame, its first argument's low byte.
-    unsafe { raw::site::pickup_remove::frame(ctx).is_some_and(|frame| read(frame.unload()) != 0) }
-}
-
-/// Sets EAX or ECX (the inventory the native resupply is about to be
-/// handed) to `view`.
-pub fn hand_view(ctx: &mut Context<'_>, site: Site, view: View) {
-    let reg = match site {
-        Site::CanUse | Site::UseHint => super::Reg::Ecx,
-        _ => super::Reg::Eax,
-    };
-    ctx.set_reg(reg, view.0.address());
+/// The player `player.destroy` destroys.
+pub fn destroyed<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
+    // SAFETY: the site's typed register, its live player on the game's thread.
+    Player::of(ctx, unsafe { raw::site::player_destroy::player(ctx) })
 }
 
 /// `place`'s player of `kit` in `core`'s place table (core+18458h), whether
@@ -547,41 +483,6 @@ impl Player<'_> {
             Some(CarryRule::from_modifiers(disabled, two))
         }
     }
-}
-
-/// One reference more to `item` for as long as it lives (a move's bridge).
-struct Hold(raw::Item);
-
-impl Hold {
-    /// # Safety
-    /// `item` is live (an inventory slot holds it).
-    unsafe fn new(item: raw::Item) -> Hold {
-        unsafe { AtomicU32::from_ptr(item.references()).fetch_add(1, Ordering::AcqRel) };
-        Hold(item)
-    }
-}
-
-impl Drop for Hold {
-    fn drop(&mut self) {
-        // SAFETY: the reference `new` added, given back once; the native
-        // release at the last.
-        unsafe {
-            let count = self.0.references();
-            if AtomicU32::from_ptr(count).fetch_sub(1, Ordering::AcqRel) == 1 {
-                raw::engine_release_inventory_item(Some(self.0), count);
-            }
-        }
-    }
-}
-
-/// inventory::set_item: `item` into `slot` (its reference added, the old
-/// one's released, its owner set).
-///
-/// # Safety
-/// `inventory` is live, `item` live and held across the call.
-unsafe fn set(inventory: raw::Inventory, slot: u8, item: raw::Item) {
-    let mut reference = Some(item);
-    unsafe { raw::engine_inventory_set(Some(inventory), u32::from(slot), &mut reference) };
 }
 
 /// Why an install did not happen.
@@ -806,19 +707,20 @@ fn place(player: &Player<'_>, own: WeaponSlot, cook: CookId, slot: WeaponSlot, i
         gun_item.set_world(Some(core));
         w.set_bullet_manager(ow.bullet_manager());
         *w.load_on_initialize() = 0;
+        let (own_slots, made) = (Supplies::of(Some(inventory), player.thread), Supplies::of(Some(cooked), player.thread));
         for (k, m) in moved.iter().enumerate() {
             let Some(m) = m else { continue };
             let Some(item) = cooked.slots().at(usize::from(m.from)).item() else { continue };
-            let _hold = Hold::new(item);
+            let _hold = Reference::new(item);
             match inventory.slots().at(usize::from(m.to)).item() {
                 Some(own) => {
-                    let _own = Hold::new(own);
-                    set(inventory, m.to, item);
-                    set(cooked, m.from, own);
+                    let _own = Reference::new(own);
+                    own_slots.set(m.to, item);
+                    made.set(m.from, own);
                 }
                 None => {
-                    raw::engine_inventory_remove(Some(cooked), u32::from(m.from));
-                    set(inventory, m.to, item);
+                    made.remove(m.from);
+                    own_slots.set(m.to, item);
                 }
             }
             item.set_world(Some(core));
@@ -829,9 +731,9 @@ fn place(player: &Player<'_>, own: WeaponSlot, cook: CookId, slot: WeaponSlot, i
         *w.ammo_count() = placed as u8;
         *w.ammo_selected() = 0;
         {
-            let (_own, _gun) = (Hold::new(own_item), Hold::new(gun_item));
-            set(inventory, own.slot(), gun_item);
-            set(cooked, slot.slot(), own_item);
+            let (_own, _gun) = (Reference::new(own_item), Reference::new(gun_item));
+            own_slots.set(own.slot(), gun_item);
+            made.set(slot.slot(), own_item);
         }
         set_aside(p, ow, cooked, &moved);
         objects.at(usize::from(id.0)).set_item(Some(gun));
@@ -844,7 +746,7 @@ fn place(player: &Player<'_>, own: WeaponSlot, cook: CookId, slot: WeaponSlot, i
                 // copy re-used here, a fresh cook in another game: the live
                 // 0x1c0ebd31 had seed 1 against a kept copy's): as a spawn's.
                 let (place, kit, time) = (read(p.place()), read(p.kit()), read(p.time()));
-                new_life(w);
+                super::respawn::as_new(w, true);
                 super::mechanism::reset_weapon(player.thread, w.address(), None);
                 // Unworn: its wear is the donor's profile's in a game that
                 // saw the death, the static info's in one that joined after
@@ -855,7 +757,7 @@ fn place(player: &Player<'_>, own: WeaponSlot, cook: CookId, slot: WeaponSlot, i
                 p.set_held_item(Some(gun));
                 raw::engine_weapon_set_user(Some(gun), Some(p));
                 raw::engine_weapon_initialize(Some(gun));
-                seed(w, place, kit, own.slot(), time);
+                *w.random_state() = gun_seed(place, kit, own.slot(), time);
                 let capacity = read(w.capacity());
                 let (loaded, chamber) = ammo.unwrap_or((capacity, false));
                 grant(w, Ammo::grant(capacity, loaded, chamber));
@@ -885,8 +787,8 @@ unsafe fn registry(core: raw::CoreWorld, id: RegistryId, gun: raw::Item) -> Resu
 unsafe fn registry_or(core: raw::CoreWorld, id: RegistryId, gun: raw::Item, replaced: Option<ItemId>)
                       -> Result<raw::InventorySlot, Refusal> {
     unsafe {
-        let objects = core.objects().ok_or(Refusal::NoPlayerState)?;
-        let end = core.objects_end().ok_or(Refusal::NoPlayerState)?;
+        let objects = core.objects().begin().ok_or(Refusal::NoPlayerState)?;
+        let end = core.objects().end().ok_or(Refusal::NoPlayerState)?;
         let used = end.address().wrapping_sub(objects.address()) / 4;
         if used > u32::from(RegistryId::RESERVED) {
             return Err(Refusal::RegistryTaken);
@@ -933,7 +835,7 @@ pub fn unregister_pending(player: &Player<'_>, registered: &Registered) {
     // registered address before it is written through.
     unsafe {
         let p = player.this;
-        if let Some(objects) = p.world_core().and_then(|core| core.objects()) {
+        if let Some(objects) = p.world_core().and_then(|core| core.objects().begin()) {
             let entry = objects.at(usize::from(registered.id.0));
             if entry.item().map(ItemId::of) == Some(registered.gun) {
                 entry.set_item(None);
@@ -1003,32 +905,8 @@ unsafe fn binding(w: raw::Weapon) -> Option<Binding> {
     }
 }
 
-/// A picked gun's state as a spawn into another kit leaves a weapon's
-/// (patch_026g.py's kit_state_hook: `KIT_STATE_FIELDS` and +5A4h, before
-/// the initialize), so that every game's copy, re-used or fresh, starts the
-/// pick alike. The magazine and chamber are granted after.
-///
-/// # Safety
-/// `w` is a live weapon.
-unsafe fn new_life(w: raw::Weapon) {
-    unsafe {
-        *w.last_tick() = u32::MAX;
-        *w.ammo_switch_time() = u32::MAX;
-        *w.ammo_selected() = 0;
-        *w.next_ammo() = 0;
-        *w.loaded() = 0;
-        *w.fire_queue() = 0;
-        *w.aimed() = 0;
-        *w.state_5ec() = 6;
-        *w.chamber() = 0;
-        *w.auto_reload() = 0;
-        super::world::write_floats::<4>(w.recoil(), [0.0; 4]);
-        *w.state_60c() = u32::MAX;
-    }
-}
-
-/// The kit's two guns as a new life leaves them, and as a fresh pick is
-/// ([`new_life`], and a Metro gun's pressure and heat).
+/// The kit's two guns as a new life in another kit leaves them, and as a fresh pick is
+/// ([`super::respawn::as_new`], and a Metro gun's pressure and heat).
 ///
 /// # Safety
 /// `inventory` is live, its guns in no use (their player out of the world).
@@ -1037,21 +915,11 @@ pub(super) unsafe fn renew_guns(thread: &Thread, inventory: raw::Inventory) {
         unsafe {
             if let Some(gun) = weapon_in(inventory, slot) {
                 let w = gun.weapon();
-                new_life(w);
+                super::respawn::as_new(w, true);
                 super::mechanism::reset_weapon(thread, w.address(), None);
             }
         }
     }
-}
-
-/// A picked gun's random state as the spawn's weapon_random_hook sets a
-/// spawned kit's (after the initialize): from the picker's place, kit, the
-/// weapon slot and the switch's time, in 1..2^31-2.
-///
-/// # Safety
-/// `w` is a live weapon.
-unsafe fn seed(w: raw::Weapon, place: u8, kit: u8, slot: u8, time: u32) {
-    unsafe { *w.random_state() = weapon_pickup::spawn_seed(place, kit, slot, time) };
 }
 
 /// The granted magazine (and chamber) and reserve: the retained stack holds
@@ -1177,27 +1045,28 @@ pub fn restore(player: &Player<'_>, installed: &Installed) -> Result<(), Refusal
     unsafe {
         let Restorable { cooked, inventory, core, gun_item, own_item, gun } = restorable(player, installed)?;
         let own_bullets = own_item.active_object().weapon().bullet_manager();
-        let objects = core.objects().ok_or(Refusal::NoPlayerState)?;
+        let objects = core.objects().begin().ok_or(Refusal::NoPlayerState)?;
         let w = gun.weapon();
         let indices = w.ammo_slots();
         // Nothing written before here.
+        let (own_slots, made) = (Supplies::of(Some(inventory), player.thread), Supplies::of(Some(cooked), player.thread));
         {
-            let (_own, _gun) = (Hold::new(own_item), Hold::new(gun_item));
-            set(inventory, installed.own.slot(), own_item);
-            set(cooked, installed.slot.slot(), gun_item);
+            let (_own, _gun) = (Reference::new(own_item), Reference::new(gun_item));
+            own_slots.set(installed.own.slot(), own_item);
+            made.set(installed.slot.slot(), gun_item);
         }
         for m in installed.moved.iter().flatten() {
             let Some(item) = inventory.slots().at(usize::from(m.to)).item() else { continue };
-            let _hold = Hold::new(item);
+            let _hold = Reference::new(item);
             match cooked.slots().at(usize::from(m.from)).item() {
                 Some(own) => {
-                    let _own = Hold::new(own);
-                    set(cooked, m.from, item);
-                    set(inventory, m.to, own);
+                    let _own = Reference::new(own);
+                    made.set(m.from, item);
+                    own_slots.set(m.to, own);
                 }
                 None => {
-                    raw::engine_inventory_remove(Some(inventory), u32::from(m.to));
-                    set(cooked, m.from, item);
+                    own_slots.remove(m.to);
+                    made.set(m.from, item);
                 }
             }
             item.set_world(world_of(m.world, core));
@@ -1315,7 +1184,7 @@ pub fn select_pending(player: &Player<'_>, registered: &Registered, slot: Weapon
     // with the registered gun before it is used.
     unsafe {
         let p = player.this;
-        let Some(objects) = p.world_core().and_then(|core| core.objects()) else { return };
+        let Some(objects) = p.world_core().and_then(|core| core.objects().begin()) else { return };
         let Some(gun) = objects.at(usize::from(registered.id.0)).item().filter(|&g| ItemId::of(g) == registered.gun) else { return };
         p.set_pending_item(Some(gun));
         if let Some(inventory) = p.inventory() {
@@ -1504,7 +1373,7 @@ fn spawned(player: &Player<'_>, installed: &Installed) {
             return;
         }
         let w = gun.weapon();
-        new_life(w);
+        super::respawn::as_new(w, true);
         *item.condition() = 1.0;
         *w.load_on_initialize() = 1;
         let own_gun = cooked.slots().at(usize::from(installed.slot.slot())).item().map(|i| i.active_object());
@@ -1603,6 +1472,12 @@ pub fn refill(player: &Player<'_>, installed: &Installed) -> Crate {
 /// The crate's inventory view (our room's copy, handed to the native resupply).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct View(raw::Inventory);
+
+impl View {
+    pub(super) fn inventory(self) -> raw::Inventory {
+        self.0
+    }
+}
 
 static VIEW: Lock<raw::InventoryStorage> = Lock::new(raw::InventoryStorage::zeroed());
 
@@ -1853,53 +1728,33 @@ pub(in crate::vostok) unsafe fn remove_lying(thread: Option<&Thread>, inventory:
 // ---- a bullet's record ------------------------------------------------------------------------
 
 /// A bullet's record names its weapon by its shooter's slot and the ammo's
-/// ordinal in that weapon (bullet::serialize 0x32C0B5, 0x32C0EE; the loader
-/// 0x32BDA1, 0x2E2750). After a pickup's swap the slot holds another gun
-/// than the one that fired a bullet still in flight: the loader reads the
-/// record with that gun. Its quiet byte (+80h) was written and read only for
-/// an ammo of more than one pellet (0x32C14B, 0x32BE15), each by its own
-/// gun's ammo, so a rifle's bullet loaded with a shotgun in the slot read a
-/// byte the record lacks and every record after was misread (the 85a crash:
-/// a slot of 0 and an ordinal of 16 into a helmet's null table). Now the
-/// byte is always written and read, and an ordinal past the loading gun's
-/// ammo is none.
-/// `bullet.load_quiet`: the store the hook's span replaces (the struck
-/// material, +4Ch), before the read the hook goes on to.
-pub fn load_quiet(ctx: &Context<'_>) {
-    // SAFETY: the loader's bullet and the material it read (EAX), as the
-    // replaced mov [edi+4Ch],eax stores it.
+/// ordinal in that weapon. After a pickup's swap the slot holds another gun
+/// than the one that fired a bullet still in flight: the record is read with
+/// that gun, so nothing of its layout may depend on it (the game's own writes
+/// the quiet byte only for an ammo of more than one pellet).
+///
+/// The ordinal of the ammo of a gun, `item`: one past the gun's is its count,
+/// which 0x2E2750 answers with the gun's own none (+53Ch) instead of reading
+/// past its ammo slots.
+///
+/// # Safety
+/// `item` is alive.
+pub(super) unsafe fn known_ordinal(item: raw::Item, ordinal: u8) -> u8 {
+    // SAFETY: the caller's; read as a weapon only after its active object's
+    // vtable says it is a client weapon.
     unsafe {
-        if let Some(bullet) = raw::site::bullet_load_quiet::bullet(ctx) {
-            bullet.set_surface(raw::site::bullet_load_quiet::surface(ctx));
-        }
-    }
-}
-
-/// `bullet.load_ordinal`: an ammo ordinal (CL) at or past the resolved
-/// gun's ammo count (+5B0h) is that count, which 0x2E2750 answers with the
-/// gun's own none (+53Ch) instead of reading past its ammo slots.
-pub fn clamp_bullet_ordinal(ctx: &mut Context<'_>) {
-    let ordinal = (ctx.reg(super::Reg::Ecx) & 0xFF) as u8;
-    // SAFETY: the loader's bullet; its weapon item read as a weapon only
-    // after its active object's vtable says it is a client weapon.
-    let count = unsafe {
-        let Some(bullet) = raw::site::bullet_load_ordinal::bullet(ctx) else { return };
-        let Some(item) = bullet.weapon_item() else { return };
         let gun = item.active_object();
         if read(gun.vtable()) != raw::image::WEAPON_VTABLE {
-            return;
+            return ordinal;
         }
-        read(gun.weapon().ammo_count())
-    };
-    if ordinal > count {
-        ctx.set_reg8(super::Reg::Ecx, count);
+        ordinal.min(read(gun.weapon().ammo_count()))
     }
 }
 
 /// A bullet record's length: fixed, the quiet byte always in it (srp-validate's `RECORD`).
 const BULLET_RECORD: usize = 69;
 
-/// The record at `bullets.load_record`'s reader, as the loader would read it.
+/// The next record, as it would be read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BulletRecord {
     /// The shooter has a gun in the record's slot: the loader reads it.
@@ -1908,24 +1763,19 @@ pub enum BulletRecord {
     Unarmed { place: u8, slot: u8 },
 }
 
-/// `bullets.load_record`: the loader takes the record's shooter by place
-/// (0x32BD4E) and reads its slot's item as a gun (0x32BDA1, 0x2E2750), with
-/// no check of either. A bullet still in flight when a pickup's swap moved
-/// its gun is saved with the gun's new slot (+254h, 0x32C0B5), the cooked
+/// A record's shooter is taken by place and its slot's item read as a gun. A
+/// bullet still in flight when a pickup's swap moved its gun is saved with the gun's new slot (+254h, 0x32C0B5), the cooked
 /// inventory's, which the shooter may have empty: the loader read a null gun
 /// (the 0x2E2753 crash of 2026-11-17). Such a record is passed over, the
 /// reader past it and no bullet made; this game's world then differs from
 /// the others' by that bullet until it lands (a resync).
-pub fn load_record(ctx: &Context<'_>) -> BulletRecord {
-    // SAFETY: the loop's manager and reader; the world's check (patch 87)
+pub fn load_record(bullets: &Bullets<'_>, record: &SavedBullets<'_>) -> BulletRecord {
+    // SAFETY: the manager and reader are alive; the world's check (patch 87)
     // passed the section, so a whole record is at the cursor and its slot is
     // 7 or 10; the player the loader's own lookup gives, its slot's item
     // read as a weapon only after its active object's vtable says so.
     unsafe {
-        let (Some(manager), Some(reader)) =
-            (raw::site::bullets_load_record::manager(ctx), raw::site::bullets_load_record::reader(ctx)) else {
-            return BulletRecord::Armed;
-        };
+        let (manager, reader) = (bullets.raw(), record.reader());
         let at = reader.cursor();
         let (place, slot) = (read(at.add(63)), read(at.add(65)));
         let armed = manager.engine()
@@ -2069,7 +1919,7 @@ mod tests {
     }
 }
 
-/// A player's animation tree as `pickup.animation_restored` finds it
+/// A player's animation tree in the middle of their load (patch 520)
 /// (base_player::deserialize after deserialize_state 0x2DB7EE and the held
 /// object's read 0x2DB654, before activate 0x2DB80D): restored from this
 /// game's own history, whose tree keeps the object addresses capture_state
@@ -2081,7 +1931,7 @@ mod tests {
 pub struct RestoredTree<'t> {
     tree: raw::NAryTree,
     held: Option<raw::Item>,
-    player: Player<'t>,
+    player: &'t Player<'t>,
 }
 
 /// The object in a restored player's hands, a client weapon or weapon core
@@ -2135,23 +1985,18 @@ const NO_DRIVER: u8 = 0xFF;
 
 /// The tree of a player loaded from this game's own history (None: a world
 /// read from the network, which resolve_links binds; or no tree).
-pub fn restored_tree<'t>(ctx: &'t Context<'_>) -> Option<RestoredTree<'t>> {
-    // SAFETY: the site's typed registers: base_player::deserialize's live
-    // player (EBX) and frame (EBP), its fifth argument read once.
-    unsafe {
-        let player = Player::of(ctx, raw::site::pickup_animation_restored::player(ctx))?;
-        let frame = raw::site::pickup_animation_restored::frame(ctx)?;
-        if read(frame.resolves()) != 0 {
-            return None;
-        }
-        let tree = player.this.animation_tree()?;
-        Some(RestoredTree { tree, held: player.this.held_item(), player })
+pub fn restored_tree<'a>(from: &'a Reading<'_>) -> Option<RestoredTree<'a>> {
+    if from.source == Source::World {
+        return None;
     }
+    let player = &from.player;
+    // SAFETY: a live player's tree and what they hold.
+    unsafe { Some(RestoredTree { tree: player.this.animation_tree()?, held: player.this.held_item(), player }) }
 }
 
 impl<'t> RestoredTree<'t> {
     pub fn player(&self) -> &Player<'t> {
-        &self.player
+        self.player
     }
 
     /// The objects of its holders of the hands' role, in order.

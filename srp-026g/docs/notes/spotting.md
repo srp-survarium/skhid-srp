@@ -1,8 +1,9 @@
 # Spotting (patch 38)
 
-The rules the code and the tests follow. Code: `client-patches/spot_026g.asm` and
-`SPOT_COOLDOWN` in `client-patches/patch_026g.py`, README patch 38, `client_patch.md`
-section 3.35; the check: `client-patches/check_spot_026g.py`.
+The rules the code and the tests follow. Code: `spot` in
+`client-patches/rust/patches/src/vostok/player_input.rs` (patch 488; until then native patch
+38), README patch 38, `client_patch.md` section 3.35; the check:
+`client-patches/check_player_tick_026g.py`.
 
 - **Decision (the owner, 2026-10-19):** no spot cooldown at all, for every spot (players
   and batteries); a hit on a battery's body spots it, as its use box does. Reported:
@@ -12,10 +13,12 @@ section 3.35; the check: `client-patches/check_spot_026g.py`.
   the first spottable hit before something walkable and hittable is spotted.
 - **No cooldown:** every press casts the ray, hit or miss. The stock game waited 3 s after
   any press, a miss too (`m_time_left_to_try_spot_in_ms`, player+34Ch, set to 3000 at
-  0x2D87C1); now it is 0 at every tick, in every game and in every snapshot.
+  0x2D87C1); now nothing writes it: it is 0 in every game and in every snapshot.
 - **What spots a battery:** its use box (`!victory_item_collision!`) and its rigid body.
   Before, only the use box; a ray that met the body first spotted nothing and could stop at
-  the floor behind it.
+  the floor behind it. The native patch 38 did not change that in a match: it knew the body by
+  the vtable of `victory_item_core`, and a client's batteries are `victory_item`s. Patch 488 asks
+  the body's owner for its battery, whichever class it is.
 - **Players:** an enemy is marked for 10 s; a press on them again starts the 10 s again.
   A teammate is never spotted; the ray goes on past them.
 - **Battery markers** (unchanged by this patch):

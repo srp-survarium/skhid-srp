@@ -10,7 +10,7 @@
 //! ([`SetLines`], [`with_set`]).
 #![forbid(unsafe_code)]
 
-use crate::vostok::{Context, Flow, NoExit, srp_modifiers as hooks};
+use crate::vostok::{Context, Flow, NoExit, srp_modifiers as hooks, world::Player};
 
 /// srp's modifiers and a whole set's lines of them: one definition with srp's servers, which pack a
 /// kit's whole armour set into its block ([`SetLines`], `docs/notes/set-bonuses.md`).
@@ -54,7 +54,7 @@ pub fn blast_damage(damage: f32, sum: f32) -> f32 {
     damage * (1.0 + sum).max(0.0)
 }
 
-/// The ms passed at an ammo crate (update_use's EAX, compared with the crate's
+/// The ms passed at an ammo crate (compared with the crate's
 /// `resupply_time_in_ms` and divided by it for the bar) for a kit whose
 /// [`SrpModifier::CrateRefillTime`] is `sum`: they count as elapsed / max(0, 1 + sum), so the crate
 /// takes its time times max(0, 1 + sum). Whole numbers, the same in every game; at 0 or below the
@@ -293,29 +293,14 @@ pub fn on_booster_unmade(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_armour_linked(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    hooks::armour_linked(ctx);
-    Flow::Continue
-}
-
 pub fn on_booster_linked(ctx: &mut Context<'_>) -> Flow<NoExit> {
     hooks::booster_linked(ctx);
     Flow::Continue
 }
 
-pub fn on_spawn_emptied(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    hooks::spawn_emptied(ctx);
-    Flow::Continue
-}
-
-pub fn on_load_emptied(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    hooks::load_emptied(ctx);
-    Flow::Continue
-}
-
-pub fn on_reset_emptied(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    hooks::reset_emptied(ctx);
-    Flow::Continue
+/// The lists of a player's kit are made empty (patches 519, 520).
+pub fn on_kit_emptied(player: &Player<'_>) {
+    hooks::kit_emptied(player);
 }
 
 pub fn on_kit_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -328,25 +313,8 @@ pub fn on_kit_copied(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_head_pain(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    hooks::route_head_pain(ctx);
-    Flow::Continue
-}
-
-pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    hooks::blast_hit(ctx);
-    Flow::Continue
-}
-
 pub fn on_grenade_throw(ctx: &mut Context<'_>) -> Flow<NoExit> {
     hooks::grenade_throw(ctx);
-    Flow::Continue
-}
-
-/// An ammo crate's use: the ms passed count faster for a backpack's refill time (after Dexterous
-/// Hands, order 0).
-pub fn on_crate_refill(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    hooks::crate_refill(ctx);
     Flow::Continue
 }
 

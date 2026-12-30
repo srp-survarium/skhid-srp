@@ -43,7 +43,9 @@ use artefact_carry::keeper::Kind;
 use crate::artefact_skills::Skills;
 use crate::vostok::keeper::Recipient;
 use crate::vostok::log::{Piece::{Dec, Text}, line};
+use crate::vostok::world::Player;
 use crate::vostok::{Context, Flow, NoExit};
+use crate::vostok::world_step::MatchWorld;
 
 /// Whether a pool artefact was given this match (its activation time, the mark).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,12 +114,6 @@ pub fn gift(skills: Skills, place: u8, standing: Standing, containers: Container
     }
 }
 
-/// The register_artefacts entry (0x31B8E0): the map's Keeper pool, as the core world numbers it.
-pub fn on_register(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    crate::vostok::keeper::register(ctx);
-    Flow::Continue
-}
-
 /// The core world's constructor at its artefact registry's capacity: room for 255.
 pub fn on_registry_room(ctx: &mut Context<'_>) -> Flow<NoExit> {
     crate::vostok::keeper::registry_room(ctx);
@@ -131,12 +127,12 @@ pub fn on_registry_release(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// Each player's tick (base_player::tick before tick_animations, after the glow's).
-pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Some(recipient) = Recipient::at_tick(ctx) else { return Flow::Continue };
+pub fn on_tick(player: &Player<'_>) {
+    let Some(recipient) = Recipient::of(player) else { return };
     let skills = recipient.skills();
     // Only a Keeper's tick reads the match (time rule, statistics, containers, the pool).
     if !skills.keeper() {
-        return Flow::Continue;
+        return;
     }
     if let Gift::Take(id, kind) = gift(skills, recipient.place(), recipient.standing(), recipient.containers(), recipient.pool()) {
         let given = recipient.give(id);
@@ -145,7 +141,6 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
             Text(kind.name()), Text(" id "), Dec(id.get().into()),
         ]);
     }
-    Flow::Continue
 }
 
 /// What a world's load changed in one slot of a kit (`on_world_loaded`).
@@ -171,15 +166,14 @@ pub struct Mended {
 /// the world does not carry (another kit's, a container range the world saved empty), what its own
 /// run put there after it: a gift the world has dormant again, whose on_taken at the next spawn
 /// faulted (the live crashes of rev51 and rev52).
-pub fn on_world_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    crate::vostok::keeper::reconcile(ctx, |m| {
+pub fn on_world_loaded(world: &MatchWorld<'_>) {
+    crate::vostok::keeper::reconcile(world, |m| {
         line(&[
             Text("keeper: a world's load "), Text(match m.how { Mend::Emptied => "empties", Mend::Restored => "restores" }),
             Text(" place "), Dec(m.place.into()), Text(" kit "), Dec(m.kit.into()), Text(" slot "), Dec(m.slot.into()),
             Text(": artefact id "), Dec(m.id.into()),
         ]);
     });
-    Flow::Continue
 }
 
 #[cfg(test)]

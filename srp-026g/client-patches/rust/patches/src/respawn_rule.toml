@@ -1,0 +1,73 @@
+# Patch 506: the respawn rule is Rust (respawn_rule.rs over crates/game-core). Part 2a of docs/PLAN-RUST-ENGINE.md.
+name = "respawn_rule"
+patch = 506
+
+[[hook]]
+site = "respawn_rule.set_core"
+handler = "on_set_core"
+replaces = true
+
+[[hook]]
+site = "respawn_rule.tick"
+handler = "on_tick"
+replaces = true
+
+[[hook]]
+site = "respawn_rule.event"
+handler = "on_event"
+replaces = true
+
+[[hook]]
+site = "respawn_rule.entered"
+handler = "on_entered"
+replaces = true
+
+[[hook]]
+site = "respawn_rule.left"
+handler = "on_left"
+replaces = true
+
+[[hook]]
+site = "respawn_rule.hud"
+handler = "on_hud"
+replaces = true
+
+[[hook]]
+site = "respawn_rule.save_base"
+handler = "on_save_base"
+replaces = true
+
+[[hook]]
+site = "respawn_rule.load_base"
+handler = "on_load_base"
+replaces = true
+
+[[hook]]
+site = "respawn_rule.spawn"
+handler = "on_spawn"
+replaces = true
+
+[[hook]]
+site = "respawn_rule.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "respawn_rule.load"
+handler = "on_load"
+replaces = true
+
+[[hook]]
+site = "respawn_rule.insert_zones"
+handler = "on_insert_zones"
+replaces = true
+
+[[hook]]
+site = "respawn_rule.remove_zones"
+handler = "on_remove_zones"
+replaces = true
+
+[[hook]]
+site = "respawn_rule.select"
+handler = "on_select"
+replaces = true

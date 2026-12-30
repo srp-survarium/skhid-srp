@@ -1897,7 +1897,6 @@ va	status	ref_021d	name
 0x002e4850	inferred-high		boost::random::normal_distribution<float>::operator()<boost::random::minstd_rand>
 0x002e49f0	inferred-high		boost::random::uniform_real_distribution<float>::operator()<boost::random::minstd_rand>
 0x002e5bb0	inferred-medium		survarium::game_effect_ptr_wrapper::serialize_root_emitter
-0x002e5c90	inferred-medium		survarium::game_effect_ptr_wrapper::serialize
 0x002e5d70	inferred-medium	0x00200dd3	survarium::loose_ptr<survarium::game_effect,survarium::loose_ptr_data,vostok::threading::single_threading_policy>::c_ptr
 0x002e5e30	inferred-medium	0x001d9277	survarium::booby_trap_set_core_cook::new_derived_resource
 0x002e5f00	inferred-medium	0x001d92d6	survarium::booby_trap_set_core_cook::translate_query
@@ -2119,6 +2118,7 @@ va	status	ref_021d	name
 0x00312950	inferred-medium		survarium::artefact_onyx_core::disable_passive_effects
 0x00312a30	inferred-medium		survarium::artefact_onyx_core::disable_active_effects
 0x00312a50	inferred-medium	0x001f4951	survarium::artefact_onyx_core::active_effect_ended
+0x00312b80	inferred-medium		survarium::artefact_onyx_core::fill_ui_info
 0x00312bf0	inferred-medium		survarium::artefact_onyx_core::protect
 0x00312cc0	inferred-medium	0x001f4b55	vostok::buffer_vector<survarium::damage_protector>::resize
 0x00312fd0	inferred-medium	0x001f4d54	survarium::artefact_base::artefact_base
@@ -2132,8 +2132,6 @@ va	status	ref_021d	name
 0x00315a10	inferred-medium		survarium::match_time_vi_spawn_rule_core::on_match_finished
 0x00315f70	inferred-medium		survarium::match_time_vi_spawn_rule_core::fill_match_hud_state
 0x00316340	inferred-medium		survarium::tdm_rule_core::serialize
-0x00316aa0	inferred-medium		survarium::player_respawn_rule_base::on_event
-0x00316be0	inferred-medium		survarium::player_respawn_rule_base::on_player_left_match
 0x003171d0	inferred-medium		survarium::player_respawn_rule_base::select_respawn_points
 0x00317540	inferred-medium	0x001fd304	vostok::buffer_vector<survarium::respawn_point_core *>::push_back
 0x003175c0	inferred-high		stlp_std::random_shuffle<survarium::respawn_point_core**>
@@ -2206,7 +2204,6 @@ va	status	ref_021d	name
 0x003285d0	inferred-medium		survarium::game_world_core::dump_game_state
 0x00328860	inferred-medium		survarium::game_world_core::compare_game_state_dumps
 0x003290d0	inferred-high		survarium::input_event::clear [descriptive]
-0x0032a420	inferred-medium		survarium::body_part::increase_health
 0x0032b4c0	inferred-medium	0x00200c52	vostok::buffer_vector<stlp_std::pair<enum survarium::hit_affects_type_enum,unsigned int> >::push_back
 0x0032b890	inferred-medium	0x00200de2	vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::for_each<vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::void_predicate_ref<survarium::notify_damage_received_functor> >
 0x0032b920	inferred-medium	0x00200e5f	vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::for_each<vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::void_predicate_ref<survarium::notify_fully_regenerated_functor> >
@@ -3239,7 +3236,6 @@ va	status	ref_021d	name
 0x002e1cf0	inferred-medium		survarium::weapon::damage
 0x00012780	inferred-medium		vostok::buffer_string::buffer_string
 0x00310cf0	inferred-medium		survarium::weapon_core_melee_state::on_hit_animation_event
-0x00332760	inferred-medium		survarium::damage_model::add_pool_listeners
 0x00332810	inferred-medium		survarium::damage_model::modify_incoming_damage
 0x00332940	inferred-medium		survarium::damage_model::second_chance
 0x00332a30	inferred-medium		survarium::damage_model::friendly_anomaly
@@ -3313,7 +3309,6 @@ va	status	ref_021d	name
 0x000dfe30	inferred-high		vostok::resources::queue_unmount
 0x000e0b50	inferred-high		vostok::shared_string::create
 0x000e0ae0	inferred-high		vostok::shared_string::destroy
-0x002d5d00	inferred-high		vostok::intrusive_list::unlink
 0x002ff930	inferred-high	0x001e6d1d	survarium::portable_interactive_object_core::serialize
 0x002ff970	inferred-high	0x001e6d7e	survarium::portable_interactive_object_core::deserialize
 0x003309b0	inferred-high		survarium::hit_animations_selector::serialize
@@ -3555,13 +3550,11 @@ va	status	ref_021d	name
 0x0033a730	inferred-high		survarium::weapon_core_throw_grenade_state::test_input_throw_action
 0x0030a090	inferred-medium		survarium::grenade_set_core::has_grenade_to_throw [descriptive]
 0x002370e0	inferred-high		survarium::game_world_ui::update_body_parts_hp [descriptive]
-0x0032a600	inferred-high		survarium::body_part::recall_expired_affects [descriptive]
 0x0032a740	inferred-high		survarium::body_part::check_affects [descriptive]
-0x0032a9c0	inferred-high		survarium::body_part::update_threshold_modifier [descriptive]
 0x0032ab90	inferred-high		survarium::body_part::apply_threshold_affects [descriptive]
 0x0032ab90	inferred-medium		survarium::body_part_threshold::apply_affects
-0x0032ac90	inferred-medium		survarium::body_part::reset
 0x00312450	inferred-medium		survarium::artefact_lifebone_core::disable_active_effects
+0x00312520	inferred-medium		survarium::artefact_lifebone_core::fill_ui_info
 0x002e4100	inferred-high		survarium::weapon_core::melee_pred [descriptive]
 0x002e4100	inferred-high		survarium::weapon_core::melee_pred
 0x002e4140	inferred-medium		survarium::weapon_core::jump_blocks_reload
@@ -3601,7 +3594,6 @@ va	status	ref_021d	name
 0x002463e0	inferred-medium		survarium::victory_item::victory_item [descriptive]
 0x002f9f40	inferred-medium		survarium::victory_item_core_cook::new_victory_item_core [descriptive]
 0x002f9fa0	inferred-medium		survarium::victory_item_core_cook::create_resource [descriptive]
-0x003fe260	inferred-medium		boost::function2::operator() [descriptive]
 0x003fe2c0	inferred-high		boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]
 0x001f0e70	inferred-high		survarium::match_options::deserialize
 0x000842e0	inferred-medium		vostok::physics::character_step_down_sweep_test_callback::character_step_down_sweep_test_callback [descriptive]
@@ -3687,10 +3679,7 @@ va	status	ref_021d	name
 0x002ec760	inferred-medium	0x001dbaf5	survarium::game_effect_emitter_cook::translate_query
 0x002ee650	inferred-medium	0x001dc1a8	survarium::artefact_core_cook::on_config_loaded
 0x002ee7c0	inferred-medium	0x001dc2e0	survarium::artefact_core_cook::on_effect_loaded
-0x002e58b0	inferred-medium	0x001d7fdb	survarium::damage_model::find_body_part
-0x002e5900	inferred-high		survarium::damage_model::dispatch_affect
 0x002e5950	inferred-medium		survarium::base_player::notify_drug_activity [descriptive]
-0x002e5990	inferred-medium		survarium::damage_model::recount_broken_limbs [descriptive]
 0x002e5040	inferred-medium		survarium::damage_model::tick
 0x002959d0	inferred-medium		survarium::portable_interactive_object::align_aim_and_solve_hands [descriptive]
 0x000ed420	inferred-medium		vostok::math::float4x4::invert_affine_with_determinant [descriptive]
@@ -3729,9 +3718,6 @@ va	status	ref_021d	name
 0x00329960	inferred-high		survarium::player_stamina::boost
 0x00329b20	inferred-medium		survarium::player_stamina::update_carried_weight
 0x002e5040	inferred-medium		survarium::damage_model::regenerate
-0x0032a600	inferred-medium		survarium::body_part::expire_affects
-0x0032a9c0	inferred-medium		survarium::body_part::update_health_modifiers
-0x0032a9c0	inferred-high		survarium::body_part::update_movement_speed_modifier
 0x00303b90	inferred-high		survarium::grenade_core::arm
 0x00303b90	inferred-high		survarium::grenade_core::start_fuse
 0x00303d10	inferred-high		survarium::grenade_core::disarm
@@ -4163,7 +4149,19 @@ va	status	ref_021d	name
 0x001c9a40	inferred-high		vostok::render::light::create_static_shadow_buffers [descriptive]
 0x001c9c00	inferred-high		vostok::render::light::update_for_view [descriptive]
 0x001c9cb0	inferred-high		vostok::render::light::update_animated_color [descriptive]
+0x00295250	inferred-medium		survarium::artefact_container::on_searched
 0x0034ffa0	inferred-high		vostok::math::curve_line_color::load [descriptive]
+0x0033f440	inferred-high		survarium::armor::on_hit [descriptive]
+0x0033d360	inferred-high		survarium::medkit::register_in_game_world
+0x002de6b0	inferred-high		survarium::game_effect_ptr_wrapper::assign
+0x00297460	inferred-high		survarium::first_person_game_effects_presenter::serialize
+0x002976b0	inferred-high		survarium::third_person_game_effects_presenter::serialize
+0x002974c0	inferred-high		survarium::first_person_game_effects_presenter::deserialize
+0x002976f0	inferred-high		survarium::third_person_game_effects_presenter::deserialize
+0x0033ffb0	inferred-high		survarium::player_game_core_game_effects_presenter::clear
+0x0039ed10	inferred-high		vostok::animation::mixing::n_ary_tree::~n_ary_tree
+0x00328ed0	inferred-high		survarium::game_effect_emitter::serialize
+0x00328ee0	inferred-high		survarium::game_effect_emitter::deserialize
 0x003cf410	inferred-high		vostok::render::shader_macros::fill_global_macros [descriptive]
 0x002d37c0	inferred-high		survarium::game_world_core::play_storm_effect [descriptive]
 0x0030a580	inferred-high		survarium::reinforcement_storm_game_effect_presenter::update_reinforcement_factor [descriptive]

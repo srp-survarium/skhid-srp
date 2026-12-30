@@ -1,0 +1,53 @@
+# Patch 501: oxygen tanks are Rust (oxygen_tank.rs over crates/game-core). Part 2 of docs/PLAN-RUST-ENGINE.md.
+name = "oxygen_tank"
+patch = 501
+
+[[hook]]
+site = "oxygen_tank.world"
+handler = "on_world"
+replaces = true
+
+[[hook]]
+site = "oxygen_tank.press"
+handler = "on_press"
+replaces = true
+
+[[hook]]
+site = "oxygen_tank.tick"
+handler = "on_tick"
+replaces = true
+
+[[hook]]
+site = "oxygen_tank.spawn"
+handler = "on_spawn"
+replaces = true
+
+[[hook]]
+site = "oxygen_tank.restock"
+handler = "on_restock"
+replaces = true
+
+[[hook]]
+site = "oxygen_tank.needs"
+handler = "on_needs"
+replaces = true
+
+[[hook]]
+site = "oxygen_tank.protect"
+handler = "on_protect"
+replaces = true
+
+[[hook]]
+site = "oxygen_tank.shown"
+handler = "on_shown"
+replaces = true
+
+[[hook]]
+site = "oxygen_tank.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "oxygen_tank.load"
+handler = "on_load"
+replaces = true

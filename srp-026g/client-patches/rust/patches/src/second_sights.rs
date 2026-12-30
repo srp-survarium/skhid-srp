@@ -32,7 +32,9 @@ use second_sight::{Event, GameTime, PairReload, Record, Sight, Sights, State, Vi
 use srp_validate::world::DictId;
 
 use crate::vostok::carry_runtime::Key;
-use crate::vostok::second_sight::{self as game, AimRead, Holder, WeaponId};
+use crate::vostok::player_state::{Reading, Writing};
+use crate::vostok::second_sight::{self as game, Holder, WeaponId};
+use crate::vostok::world::Player;
 use crate::vostok::{Action, ActionMask, ActionState, Context, Flow, GameCell, InputHandler, Lock, NoExit, Thread};
 
 /// A weapon slot's state, for the gun it was made for.
@@ -343,13 +345,6 @@ pub fn view(thread: &Thread, holder: &Holder, now: GameTime) -> Option<View> {
     SIGHTS.with(thread, |table| table.view(holder, now))
 }
 
-fn step(ctx: &Context<'_>, holder: Option<(Holder, Event)>) -> Flow<NoExit> {
-    if let Some((holder, event)) = holder {
-        SIGHTS.with(ctx.thread(), |table| table.step(&holder, event));
-    }
-    Flow::Continue
-}
-
 /// Only the local input builder remembers a choice across lives. A recorded
 /// switch is sufficient for prediction, other clients and playback.
 #[derive(Clone, Copy)]
@@ -434,18 +429,20 @@ pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// apply_new_input: the press, in every game, for every player.
-pub fn on_press(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    step(ctx, game::pressed(ctx).map(|(holder, now)| (holder, Event::Press(now))))
+pub fn on_press(player: &Player<'_>, before: ActionMask, now: crate::vostok::types::GameTime) {
+    if let Some(holder) = game::pressed(player, before) {
+        SIGHTS.with(player.thread(), |table| table.step(&holder, Event::Press(GameTime(now.0))));
+    }
 }
 
-/// weapon_core::tick: a switch ends at its time.
-pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    step(ctx, game::ticked(ctx).map(|(holder, now)| (holder, Event::Tick(now))))
+/// A weapon's tick: a switch ends at its time.
+pub fn tick(thread: &Thread, holder: &Holder, now: GameTime) {
+    SIGHTS.with(thread, |table| table.step(holder, Event::Tick(now)));
 }
 
-/// weapon_core::deactivate: a switch going is undone.
-pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    step(ctx, game::deactivated(ctx).map(|holder| (holder, Event::Deactivate)))
+/// A weapon is put away: a switch going is undone.
+pub fn put_away(thread: &Thread, holder: &Holder) {
+    SIGHTS.with(thread, |table| table.step(holder, Event::Deactivate));
 }
 
 /// weapon_core::weapon_core: whether the weapon has a second sight.
@@ -474,69 +471,39 @@ pub fn on_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// base_player::serialize's end, after patch 78's carry snapshot: the
-/// player's sights, while kept.
-pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(saving) = game::saving(ctx) {
-        // the engine's writes run outside the lock
-        let record = SIGHTS.with(ctx.thread(), |table| table.record(saving.player, saving.guns));
-        if let Some(record) = record {
-            game::write(ctx, &record.encode());
-        }
-    }
-    Flow::Continue
-}
-
-/// base_player::deserialize's end, after patch 78's carry snapshot.
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(loading) = game::loading(ctx) {
-        SIGHTS.with(ctx.thread(), |table| table.load(loading.player, loading.guns, loading.record));
-    }
-    Flow::Continue
-}
-
-/// The state of the weapon whose aim `read` reads, while it switches.
-fn switching(ctx: &Context<'_>, read: AimRead) -> Option<(State, GameTime)> {
-    let (holder, now) = game::aiming(ctx, read)?;
-    let state = SIGHTS.with(ctx.thread(), |table| table.state(&holder));
-    matches!(state, State::Switching { .. }).then_some((state, now))
-}
-
-/// get_dispersed_bullet_direction: the shot compares the effective aim with
-/// 1.0 while the weapon switches (the aim progress itself otherwise, as the
-/// game).
-pub fn on_bullet_aim(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some((state, now)) = switching(ctx, AimRead::Bullet) {
-        let aim = state.effective_aim(game::bullet_aim(ctx), now);
-        game::set_bullet_aim(ctx, aim);
-    }
-    Flow::Continue
-}
-
-/// A read of m_aimed: not aimed while a switch lowers the aim.
-fn aimed_read(ctx: &mut Context<'_>, read: AimRead) -> Flow<NoExit> {
-    match switching(ctx, read) {
-        Some((state, now)) if !state.aimed(now) => {
-            game::take_as_unaimed(ctx, read);
-            Flow::Skip
-        }
-        _ => Flow::Continue,
+/// A player's part of a world ends (patch 520), after what they carry: their
+/// sights, while kept.
+pub fn on_save(to: &Writing<'_>) {
+    let Some(key) = to.player.carry_key() else { return };
+    // the engine's writes run outside the lock
+    let guns = game::guns(&to.player);
+    if let Some(record) = SIGHTS.with(to.player.thread(), |table| table.record(key, guns)) {
+        to.bytes(&record.encode());
     }
 }
 
-/// dispersion_calculator::tick's choice of the aimed multiplier.
-pub fn on_dispersion_aimed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    aimed_read(ctx, AimRead::Dispersion)
+/// And as a world has them: none for a world without the record.
+pub fn on_load(from: &Reading<'_>) {
+    let Some(key) = from.player.carry_key() else { return };
+    let record = from.bytes().and_then(|bytes| Record::decode(&bytes));
+    let guns = game::guns(&from.player);
+    SIGHTS.with(from.player.thread(), |table| table.load(key, guns, record));
 }
 
-/// get_skill_influence's aimed influences.
-pub fn on_skill_aimed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    aimed_read(ctx, AimRead::Skill)
+/// The state of a held weapon while it switches.
+fn switching(thread: &Thread, holder: &Holder) -> Option<State> {
+    let state = SIGHTS.with(thread, |table| table.state(holder));
+    matches!(state, State::Switching { .. }).then_some(state)
 }
 
-/// get_target_koef's aimed values.
-pub fn on_target_aimed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    aimed_read(ctx, AimRead::Target)
+/// Whether a switch lowers the weapon's aim now: its spread is the hip's.
+pub fn lowered(thread: &Thread, holder: &Holder, now: GameTime) -> bool {
+    switching(thread, holder).is_some_and(|state| !state.aimed(now))
+}
+
+/// The aim progress `aim` as a shot has it.
+pub fn effective_aim(thread: &Thread, holder: &Holder, now: GameTime, aim: f32) -> f32 {
+    switching(thread, holder).map_or(aim, |state| state.effective_aim(aim, now))
 }
 
 #[cfg(test)]

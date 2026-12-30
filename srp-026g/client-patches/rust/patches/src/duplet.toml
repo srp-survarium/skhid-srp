@@ -3,10 +3,6 @@ name = "duplet"
 patch = 417
 
 [[hook]]
-site = "weapon.shot_fired"
-handler = "on_shot"
-
-[[hook]]
 site = "sights.destroyed"
 handler = "on_destroyed"
 order = 3

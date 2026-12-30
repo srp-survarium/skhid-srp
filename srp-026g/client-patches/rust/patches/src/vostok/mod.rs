@@ -43,7 +43,11 @@ pub mod bullet;
 pub mod explosion;
 pub mod files;
 pub mod footstep;
-pub mod zone_guard;
+pub mod sensors;
+pub mod zones;
+pub mod anomalies;
+pub mod usables;
+pub mod ammo_crate;
 pub mod material;
 pub mod freeze;
 pub mod desync;
@@ -103,6 +107,10 @@ pub mod log;
 pub mod run_log;
 pub mod melee;
 pub mod battery;
+pub mod battery_container;
+pub mod battery_hit;
+pub mod item;
+pub mod supplies;
 pub mod artefact_hunt;
 pub mod arms_race;
 pub mod catch_battery;
@@ -120,6 +128,24 @@ pub mod bodies;
 pub mod contents;
 pub mod making;
 pub mod walker;
+pub mod modifiers;
+pub mod stamina;
+pub mod saving;
+pub mod spread;
+pub mod body;
+pub mod bullet_flight;
+pub mod bullet_manager;
+pub mod medkit;
+pub mod grenades;
+pub mod loose;
+pub mod oxygen_tank;
+pub mod artefact_base;
+pub mod artefact_container;
+pub mod lifebone;
+pub mod onyx;
+pub mod spring;
+mod protectors;
+mod ticks;
 pub mod physics_world;
 pub mod questions;
 pub mod shapes;
@@ -167,7 +193,6 @@ pub mod baked_ao;
 pub mod baked_surface;
 pub mod unpacking;
 pub mod shadow_steps;
-pub mod movement;
 pub mod movers;
 pub mod srp_modifiers;
 pub mod sponge;
@@ -198,6 +223,8 @@ mod roster;
 mod world_load;
 mod ui;
 pub mod match_rules;
+pub mod batteries;
+pub mod deliveries;
 
 /// The generated hook glue (link_026g.py from the patches' TOML): each
 /// hook's `extern "C"` shim and its `Original`. Inside `vostok` so it reaches
@@ -222,7 +249,7 @@ mod generated {
     #[allow(unused_imports)]
     use super::desk_menu::DeskHandler;
     #[allow(unused_imports)]
-    use super::battery::{BatteryState, PredicateBuffer};
+    use super::battery::HearingBattery;
     #[allow(unused_imports)]
     use super::artefact_hunt::{HudState, HuntCook, HuntRule, RuleCore, RuleEvent, RuleQuery, RuleReader, RuleWriter, TickRule};
     #[allow(unused_imports)]
@@ -250,7 +277,11 @@ mod generated {
     #[allow(unused_imports)]
     use super::shapes::{Place, QueriedObject, QueriedPoint, QueriedShape, QueriedWorld};
     #[allow(unused_imports)]
-    use super::reload::{AnimationEvent, ReloadEventState};
+    use super::gun_states::HearingState;
+    #[allow(unused_imports)]
+    use super::posture::{HearingMoves, HearingPart, HearingPosture};
+    #[allow(unused_imports)]
+    use super::reload::AnimationEvent;
     #[allow(unused_imports)]
     use super::footstep::MovementEffect;
     #[allow(unused_imports)]
@@ -295,7 +326,6 @@ pub mod history;
 pub mod drug;
 pub mod breath;
 pub mod pose;
-pub mod saving;
 pub mod ik;
 pub mod lexemes;
 pub mod animation_resources;
@@ -304,11 +334,27 @@ pub mod tracks;
 pub mod lexeme_world;
 pub mod lexeme_build;
 pub mod clip_intervals;
+pub mod gun;
+pub mod gun_life;
+pub mod gun_states;
+mod hearing;
+pub mod pace;
+pub mod posture;
+pub mod landing;
+pub mod player_input;
+pub mod player_tick;
+pub mod player_events;
+pub mod player_life;
+pub mod player_state;
+mod presence;
+pub mod world_state;
+pub mod world_step;
 pub mod protection;
 pub mod duplet;
 mod artefact;
 pub use artefact::{ArtefactPickup, Slots};
 pub mod statistics;
+pub mod match_statistics;
 pub mod weapon_stats;
 pub mod departed;
 pub mod second_sight;
@@ -318,7 +364,8 @@ pub mod rounds;
 pub mod sight_view;
 pub mod part_sets;
 pub mod range_bench;
-pub use statistics::{Band, Batteries, Battery, BatteryCarry, Cell, Delivery, Held, Life, Progress, Saving, ScoreEvent, Team, BATTERIES};
+pub use game_core::statistics::{Cell, Event as ScoreEvent};
+pub use statistics::{Band, Batteries, Battery, BatteryCarry, Delivery, Held, Life, Progress, Team, BATTERIES};
 
 pub mod medical;
 pub mod artefact_skills;

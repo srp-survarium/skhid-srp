@@ -24,9 +24,8 @@
 - **The hit marker:** its size is the pain the victim lost (player vtable +40h, 0x1F3C70: the pain
   drop over pain's maximum, added to the collector, at most 1). A hip or arm hit's 5 % of 1.5 is the
   "extremely small x".
-- **The change** (exe patch 108, Rust `hand_kill`): a lohook at `medical.hit` (0x2E50C7, in
-  hit_body_part once invulnerability is applied, before armour; patch 94's site, ours first in its
-  chain). A blunt hit with an attacker (hit +44h, a place, not 0FFh and not the victim's own)
+- **The change** (exe patch 108, Rust `hand_kill`): called first of our
+  rules by the hit (patch 491, `vostok::body::hit`) once invulnerability is applied, before armour. A blunt hit with an attacker (hit +44h, a place, not 0FFh and not the victim's own)
   deals 1000 from there, on any zone. Its share of pain (50 at the least) empties pain, so the
   victim dies the game's own pain death in the same hit, as a limb shot kills; **the kill feed
   shows the pain-death mark** (patch 67's lightning: pain empty, body and head not) for a limb hit.
@@ -40,7 +39,7 @@
   logging exe (`-match_replay`): a gun-stock hit to a `left_forearm` (by place 14) was set to 1000
   and its victim died in the same hit; the owner's swings landed on `left_hip`/`right_hip` (1.5,
   unchanged: no kill, the small marker) and on a `back` (pain and body emptied: a kill, stock).
-- **Checked:** `check_hand_kill_026g.py` (Unicorn: the chain in the patched exe on made-up
-  objects); `check_medical_skills_026g.py` (the shared site); `cargo test`, Clippy.
+- **Checked:** `check_hand_kill_026g.py` (Unicorn: whole hits in the patched exe on a made-up
+  player); `cargo test`, Clippy.
 - **In game:** a gun-stock hit to another player kills him at once, wherever it lands; a fall breaks
   no rule it did not before.

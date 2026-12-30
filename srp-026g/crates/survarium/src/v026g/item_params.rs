@@ -63,7 +63,7 @@ pub struct ItemParams {
     pub magazine_capacity: u32,
     /// Weapons: a gun-stock hit's reach, metres (`melee.data.distance`, the gun's +578h: the melee bullet's length from the
     /// eye, `weapon_core_melee_state_base::on_shoot` 0x33AB50; patch 143's battery strike takes the carrier's primary
-    /// gun's, `client-patches/rust/patches/src/vostok/battery.rs` `strike`). 0 without one.
+    /// gun's, `client-patches/rust/patches/src/vostok/battery_hit.rs` `strike`). 0 without one.
     pub melee_distance: f32,
     pub double_handed: bool,
     /// Weapons: whether a fire mode is automatic (`parameters.fire_queue_types` holds -1, the whole

@@ -8,7 +8,7 @@ profile code (player_profile::player_profile 0x2F73F0, operator= 0x284D10,
 callback 0x27D280 (with its store 0x2FFB20) and invoker 0x202300 unstubbed,
 on a made-up player, game world, game, network client, match and profile:
 
-- the client death (carry.client_death 0x1F28E0, artefact_carry's handler
+- the client death (0x1F28E0, player_life's handler
   composing weapon_pickup::died) of a player holding a client weapon in slot
   10: one query of one request {"inventory" 0x9FD55C, 41h}, its user data an
   inventory variant (vtable 0x9FD808, its own address at +28h, the type id
@@ -40,11 +40,14 @@ import struct
 import sys
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import *
+import gun_user_026g as gun_user
 import patch_026g as base
 import check_hide_ui_026g as hide
 from check_ragdoll_026g import METRO_ASSET_QUERIES, METRO_SOUND_QUERIES
+import quiet_player_026g as quiet_player
+import whole_life_026g as whole_life
 
-DEATH_SITE, DEATH_AFTER = 0x1F28E0, 0x1F28E5
+DEATH = whole_life.DEATH                        # the game's own player's death (ECX the player; when)
 # base_player::remove's callers' return addresses (fields_026g.tsv's image rows).
 REMOVE_ON_RESPAWN = 0x3169A2                     # player::remove's return address in the respawn tick
 PLAYER_REMOVE = 0x1F2870                        # player::remove, vtable 0x9FB35C +24h: calls base_player::remove
@@ -59,7 +62,7 @@ IAT = {"memory": 0x870164, "pid": 0x8701B8, "qpc": 0x870158, "qpf": 0x870150, "t
        "create": 0x870048, "write": 0x870108, "close": 0x870040}
 ALLOCATOR_SLOT = 0x1F1D9C4
 METRO_QUERIES = METRO_ASSET_QUERIES + METRO_SOUND_QUERIES
-ORIGINAL = {DEATH_SITE: "578bf96a01", STEP_SITE: "807c240f00", DESTROY_SITE: "558bec83e4f8"}
+ORIGINAL = {DEATH: "578bf96a01", STEP_SITE: "807c240f00", DESTROY_SITE: "558bec83e4f8"}
 WEAPON_VTABLE, BATTERY_VTABLE = 0xA04174, 0xA042AC
 
 DATA = 0x30000000
@@ -184,7 +187,6 @@ class Run(hide.Run):
             self.word(sp + 4 + 4 * n, value)
         self.emu.reg_write(UC_X86_REG_ECX, ecx)
         self.emu.reg_write(UC_X86_REG_ESP, sp)
-        self.stops, self.started = (hide.SENTINEL,), False
         self.emu.emu_start(va, hide.SENTINEL, count=2_000_000)
 
     # ---- the made-up match -----------------------------------------------------------------
@@ -233,15 +235,20 @@ class Run(hide.Run):
         if slot is not None:
             self.word(INVENTORY + 0x10C + 4 * slot, WEAPON + 0x10)
 
+    def up_to(self, function, this, *arguments, reads=0, writes=0, back=hide.SENTINEL):
+        """`function` of `this` from its start, until it first reads or writes there: what a patch does before is done."""
+        sp = hide.STACK + 0x9000
+        for n, value in enumerate((back, *arguments)):
+            self.word(sp + 4 * n, value)
+        with whole_life.up_to(self.emu, reads or writes, bool(writes)):
+            self.run(function, (hide.SENTINEL,), sp, {**hide.GAME, UC_X86_REG_ECX: this})
+
+    def dies(self, player):
+        self.up_to(DEATH, player, self.read(player + 0x324), reads=player + whole_life.CONTROLLER)
+
     def death(self):
         self.queries = []
-        regs = {**hide.GAME, UC_X86_REG_ECX: PLAYER}
-        after, sp = self.run(DEATH_SITE, (DEATH_AFTER,), hide.STACK + 0x9000, regs)
-        assert self.stopped == DEATH_AFTER, hex(self.stopped or 0)
-        assert sp == hide.STACK + 0x9000 - 8, hex(sp)          # the replayed push edi / push 1
-        assert after[UC_X86_REG_EDI] == PLAYER                  # the replayed mov edi,ecx
-        for r in (UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EBP, UC_X86_REG_ECX):
-            assert after[r] == regs[r], (r, hex(after[r]))
+        self.dies(PLAYER)
 
     def complete(self, query, inventory, references=1):
         """The query's completion as dispatch_callbacks runs it: the boost function's
@@ -276,15 +283,11 @@ class Run(hide.Run):
 
     def remove(self, player, at=None, flag=1):
         """player::remove(flag) 0x1F2870 of `player` (at its tick time `at`), as the game's virtual call
-        (vtable +24h) makes it, up to base_player::remove's hook (its call at 0x1F2879), from the respawn
+        (vtable +24h) makes it, up to where base_player::remove goes on by itself, from the respawn
         tick (0x3169A0): its body leaves the world, its drop stays."""
         if at is not None:
             self.word(player + 0x324, at)
-        sp = hide.STACK + 0x9000
-        self.word(sp, REMOVE_ON_RESPAWN)
-        self.word(sp + 4, flag)
-        self.run(PLAYER_REMOVE, (0x2DA796,), sp, {**hide.GAME, UC_X86_REG_ECX: player})
-        assert self.stopped == 0x2DA796, hex(self.stopped or 0)
+        self.up_to(PLAYER_REMOVE, player, flag, writes=player + whole_life.INSERTED, back=REMOVE_ON_RESPAWN)
 
 
 def slot_word(snapshot, kit, slot):
@@ -458,7 +461,7 @@ def main():
     print("ok the donor destroyed while its gun cooks: the completion gives the gun, recipe and profile back")
 
     stage2(patched, original)
-    bullet_record(patched, original)
+    bullet_record(patched)
     holster(patched)
     keep_and_reuse(patched)
     one_gun_a_copy(patched)
@@ -518,19 +521,18 @@ def a_destroyed_places_record_does_not_reach_the_next_match(patched):
 # ---- stage 2a: the record, the pickup, the restore, the crate --------------------------------------
 
 PICK = 0x37000000                           # the picker's objects
-SAVE_SITE, SAVE_AFTER = 0x2DAF70, 0x2DAF76
-LOAD_SITE, LOAD_AFTER = 0x2DB4CF, 0x2DB4D5
-FILTER_SITE, FILTER_AFTER = 0x2D876F, 0x2D8774
-REMOVE_SITE, REMOVE_AFTER = 0x2DA790, 0x2DA796
+SAVE, LOAD = 0x2DAF60, 0x2DB490              # base_player::serialize and deserialize: the record is a player's first
 CAN_USE, CAN_USE_AFTER, CAN_USE_AVAILABLE = 0x2F809C, 0x2F80A2, 0x2F80B3
 HINT, HINT_AFTER, HINT_AVAILABLE = 0x2F80E4, 0x2F80EA, 0x2F8116
 RESUPPLY, RESUPPLY_AFTER = 0x2F81B8, 0x2F81BE
 CLIENT_RESUPPLY, CLIENT_RESUPPLY_AFTER = 0x2954EF, 0x2954F5
-NEW_SPANS = {SAVE_SITE: 6, LOAD_SITE: 6, REMOVE_SITE: 6, CAN_USE: 6, HINT: 6, RESUPPLY: 6, CLIENT_RESUPPLY: 6,
-             0x2D7650: 5, 0x2D76D0: 6, 0x32C148: 7, 0x32BE12: 7, 0x32BDBA: 5, 0x321CA0: 6}
+NEW_SPANS = {CAN_USE: 6, HINT: 6, RESUPPLY: 6, CLIENT_RESUPPLY: 6,
+             0x2D7650: 5}
+WRITE_U32, WRITE_BOOL = 0x1F48A0, 0x80FA0     # a world's writers of what comes behind the record
 WRITE_U8, DEACTIVATE, FORGET, SET_USER, INITIALIZE, ACTIVATE, ACTIVE_PLAYER = (
     0x1F3DE0, 0x244860, 0x3919E0, 0x2445E0, 0x2449E0, 0x244610, 0x2D0AB0)
 SET_OWNER = 0x243590                        # inventory_item::set_owner: the item's +250h/+254h (ret 8)
+WENT_ON = hide.SENTINEL + 0x40              # where a whole input or tick returns to
 CHORD = 1 << 29
 PATTERNS = [v for v in range(64) if bin(v).count("1") >= 2][:20]
 GUN_ID, BULLETS, CAPACITY = 4, 0xB0B0, 30
@@ -603,11 +605,13 @@ class Pick(Run):
         self.cfg = {}
         for at in (CFG_CHILD, CFG_HAS):
             emu.hook_add(UC_HOOK_CODE, self.configs, begin=at, end=at)
-        self.bare_ret = self.blk(16)
-        emu.mem_write(self.bare_ret, b"\xC3")
-        self.item_vtable = self.blk(0x40)
+        self.item_vtable = self.blk(0x80)
+        self.of_an_item = self.blk(0x230)               # the dictionary's entry of what has no other: of no weight
+        for slot, code in whole_life.ITEM.items():
+            at = self.blk(0x10)
+            emu.mem_write(at, bytes.fromhex(code))
+            self.word(self.item_vtable + slot, at)
         self.word(self.item_vtable + 0x28, SET_OWNER)
-        self.word(self.item_vtable + 0x34, self.bare_ret)
         # The game's dispatch_callbacks in a wait: completes the last query with `on_dispatch` (a
         # cooked inventory) through the boost invoker, as the game would.
         self.on_dispatch = None
@@ -616,6 +620,12 @@ class Pick(Run):
         for at in (CAN_HOLD, VT4, VT_UPDATE, VT_READY):
             emu.hook_add(UC_HOOK_CODE, self.weapon_asks, begin=at, end=at)
         self.ready = True
+        # What else a tick asks of a gun is nothing. Who uses the guns so far, and with whom nothing else goes on.
+        for at in quiet_player.HELD:
+            if self.read(WEAPON_VTABLE + at) not in (CAN_HOLD, VT4, VT_UPDATE, VT_READY, DEACTIVATE, ACTIVATE, SET_USER, INITIALIZE):
+                self.word(WEAPON_VTABLE + at, 0)
+        quiet_player.held(emu, WEAPON_VTABLE, self.blk(quiet_player.CODE_SIZE))
+        self.armed, self.quiet = set(), set()
 
     def weapon_asks(self, emu, address, *_):
         """The weapon's answers to the switch: it can be held, it is ready to switch (unless `ready` is
@@ -720,6 +730,7 @@ class Pick(Run):
         self.word(gun, WEAPON_VTABLE)
         self.word(gun + 0x10, self.item_vtable)
         self.word(gun + 0x10 + 0xD0, 1)
+        self.word(gun + 0x10 + 0x25C, self.of_an_item)
         slots = self.blk(16)
         self.word(slots, ammo_slot)
         self.word(gun + 0x5AC, slots)
@@ -733,6 +744,7 @@ class Pick(Run):
         item = self.blk(0x280)
         self.word(item, self.item_vtable)
         self.word(item + 0xD0, 1)
+        self.word(item + 0x25C, self.of_an_item)
         self.emu.mem_write(item + 0x260, struct.pack("<H", count))
         return item
 
@@ -864,34 +876,50 @@ class Pick(Run):
             self.tick(player=p)
 
     def set_input(self, p, now, actions):
-        """base_player::set_input as the game runs it: its entry (patch 78's carry.input reads the
-        packet), its copy of the actions to +330h, the apply point (carry.filter: patch 85's command,
-        patch 78's filter, patch 85's held fire). The actions the tick then reads."""
+        """base_player::set_input, whole (player_input::on_input: patch 85's command, patch 78's filter, patch 85's
+        held fire). The actions the tick then reads."""
         packet = self.blk(0x40)
         self.word(packet + 4, actions)
-        sp = hide.STACK + 0x9000
-        self.word(sp + 4, now)
-        self.word(sp + 8, packet)
-        self.lohook(0x2D86E0, 0x2D86E6, {UC_X86_REG_ECX: p}, sp=sp)
-        self.word(p + 0x330, actions)
-        self.lohook(FILTER_SITE, FILTER_AFTER, {UC_X86_REG_EDI: p, UC_X86_REG_EAX: p + 0x32C})
+        self.goes_on(quiet_player.INPUT, p, now, packet)
         return self.read(p + 0x330)
+
+    def goes_on(self, function, p, *args, stops=()):
+        """A player's input or tick, whole, or to one of `stops`: an address, or what gives one of a player who is ready."""
+        if p not in self.quiet:
+            self.quiet.add(p)
+            quiet_player.quiet(self.emu, p, self.blk(quiet_player.SIZE))
+            self.word(p + quiet_player.CLIPS, p)
+        held, pending = self.read(p + 0x128), self.read(p + 0x12C)
+        if (p, held) not in self.armed:
+            self.armed.add((p, held))
+            gun_user.User(self.emu, held, p, self.blk(gun_user.ROOM))
+            self.word(p + 0x12C, pending)
+        sp = BIG_STACK + 0xF0000
+        for n, word in enumerate((WENT_ON, *args)):
+            self.word(sp + 4 * n, word)
+        self.lohook(function, WENT_ON, {UC_X86_REG_ECX: p}, stops=(*(at(self.emu, p) if callable(at) else at for at in stops), WENT_ON), sp=sp)
 
     def save(self, player):
         """The record written: its synced part (the parked own kit after it zeroed, kept in `parked`)."""
         self.written = bytearray()
-        self.lohook(SAVE_SITE, SAVE_AFTER, {UC_X86_REG_EBX: player, UC_X86_REG_ESI: 0x5A5A0000})
+        sp = hide.STACK + 0x9000
+        for n, value in enumerate((hide.SENTINEL, 0x5A5A0000, 0, self.blk(16), self.blk(16))):      # a writer, none of its own
+            self.word(sp + 4 * n, value)
+        self.lohook(SAVE, None, {UC_X86_REG_ECX: player}, stops=(WRITE_U32, WRITE_BOOL), sp=sp)
         assert len(self.written) == RECORD, len(self.written)
         self.parked = bytes(self.written[SYNCED:])
         return bytes(self.written[:SYNCED]) + bytes(RECORD - SYNCED)
 
     def load(self, player, data, size=None):
+        """The record read, `size` bytes of it being there: how far the reader comes before the game's own is read."""
+        behind = 0x20
         bytes_at, reader = self.blk(0x40), self.blk(12)
         self.emu.mem_write(bytes_at, data)
-        for off, value in ((0, bytes_at), (4, bytes_at), (8, len(data) if size is None else size)):
+        for off, value in ((0, bytes_at), (4, bytes_at), (8, len(data) + behind if size is None else size)):
             self.word(reader + off, value)
         self.native = []
-        self.lohook(LOAD_SITE, LOAD_AFTER, {UC_X86_REG_EBX: player, UC_X86_REG_ESI: reader})
+        self.up_to(LOAD, player, reader, 0, self.blk(16), self.read(player + 0x324), 0, 0, 0,
+                   reads=bytes_at + (len(data) if size is None else 0))
         return self.read(reader + 4) - bytes_at
 
     def installed(self):
@@ -926,7 +954,7 @@ class Pick(Run):
 
     def reader(self, held_id, player=None):
         """What base_player::deserialize does after the record: held and pending from the state's ids
-        through the registry (0x2DB626, 0x2DB796)."""
+        through the registry."""
         p = player or self.picker
         held = self.read(self.registry + 4 * held_id)
         self.word(p + 0x128, held)
@@ -1611,7 +1639,7 @@ def a_cancel_reopens_the_drop_everywhere(patched):
     game's copy is marked to lie: a game whose copy came from a loaded record (a late joiner, a resync) had it
     marked gone, and there the drop stayed taken."""
     def died(g):
-        g.lohook(DEATH_SITE, DEATH_AFTER, {UC_X86_REG_ECX: g.picker})
+        g.dies(g.picker)
     r = Pick(patched)
     r.setup()
     r.pick(switch=False)
@@ -1764,32 +1792,21 @@ def holster(patched):
           f"switch then installs it (id {PICK_ID}, the switch's calls, the donor's magazine); logged at the command "
           "and the switch; a gun in hands throughout")
 
-    # The hide starts on the command's tick, as a weapon key's: set_input sets m_need_to_select_animations
-    # (+33Eh) when the actions change (0x2D899D), and tick_animations then runs select_animations
-    # (0x2D8F42) and with it tick_active_object. The pickup's command is filtered out of the actions, so
-    # the command sets it itself. The game's own tick_animations head, run after the command, reaches
-    # select_animations; without a command it does not.
-    def tick_animations_selects(g):
-        anim_state = g.blk(0x400)
-        g.emu.mem_write(anim_state + 0x388, bytes([2]))       # no other reason to select
-        g.word(g.picker + 0x2E0, anim_state)
-        sp = hide.STACK + 0x9000
-        g.word(sp + 4, g.read(g.picker + 0x324))
-        g.word(sp + 8, g.read(g.picker + 0x324) + 50)
-        g.run(0x2D8EE0, (0x2D8F42, 0x2D8F4E), sp, {**hide.GAME, UC_X86_REG_EAX: g.picker})
-        return g.stopped == 0x2D8F42
+    # The hide starts with the command, as with a weapon key: its input has the animations selected (select_animations
+    # 0x2D9690, and with it tick_active_object), though the command is filtered out of the actions; one of nothing does not.
+    def selects(g, actions):
+        packet = g.blk(0x40)
+        g.word(packet + 4, actions)
+        g.goes_on(quiet_player.INPUT, g.picker, g.read(g.picker + 0x324), packet, stops=(quiet_player.SELECTS,))
+        return g.stopped == quiet_player.SELECTS
     k = Pick(patched)
     k.setup()
     k.emu.mem_write(k.picker + 0x33E, b"\0")
-    assert not tick_animations_selects(k), "no command: nothing to select"
-    k.emu.mem_write(k.picker + 0x33E, b"\0")
+    assert not selects(k, 0), "no command: nothing to select"
     k.ready = False
-    k.pick(switch=False)
-    assert k.read(k.picker + 0x33E, 1) == b"\1", "the command asks for the animations to be selected"
-    assert tick_animations_selects(k), "this tick's tick_animations runs select_animations (the switch looked at)"
-    print("ok the hide starts on the command's tick, as a weapon key's: the command sets m_need_to_select_animations "
-          "(+33Eh, set_input's 0x2D899D for changed actions), and the game's tick_animations then reaches "
-          "select_animations (0x2D8F42) that same tick; without a command it does not")
+    assert selects(k, command(PLACE)), "the command has the animations selected (the switch looked at)"
+    print("ok the hide starts with the command, as with a weapon key: its input reaches select_animations (0x2D9690); "
+          "one without a command does not")
 
     # A weapon key while holstering: ignored (pending and the selected slot put back).
     r = started()
@@ -1831,8 +1848,9 @@ def holster(patched):
     def apply_input(g, now, actions=0x20):
         g.word(g.picker + 0x324, now)
         g.emu.mem_write(g.picker + 0x33E, b"\0")
-        g.applied = g.set_input(g.picker, now, actions)     # fire held
-        return g.read(g.picker + 0x33E, 1) == b"\1"
+        nudged = selects(g, actions)                          # fire held
+        g.applied = g.read(g.picker + 0x330)
+        return nudged
     r = started()
     r.native, r.put_away = [], []
     r.log.clear()
@@ -1921,7 +1939,7 @@ def holster(patched):
     # The picker's death while holstering: the only cancel. The gun back in the drop (open again).
     r = started()
     r.log.clear()
-    r.run(DEATH_SITE, (DEATH_AFTER,), hide.STACK + 0x9000, {**hide.GAME, UC_X86_REG_ECX: r.picker})
+    r.dies(r.picker)
     assert r.read(r.picker + 0x128) == r.own_gun and r.read(r.picker + 0x12C) == r.own_gun
     assert r.read(r.registry + 4 * PENDING_ID) == 0 and r.read(r.new_gun + 0xC, 1)[0] == 0
     assert r.slot(r.inventory, 10) == r.own_gun + 0x10 and r.slot(r.cooked, 10) == r.new_gun + 0x10
@@ -2260,65 +2278,17 @@ def its_own_drop(patched):
           "same copy and writes the same record")
 
 
-def bullet_record(patched, original):
-    """A bullet's record names its weapon by its shooter's slot and the ammo's ordinal; after a pickup's swap
-    the slot holds another gun than the one that fired a bullet in flight (the 85a crash: a rifle's records
-    read with a shotgun in the slot, its quiet byte read where none was written, every record after out of
-    step). The game's own branch sites, run: the original writes the quiet byte (+80h) only for an ammo of
-    more than one pellet and reads it only for the loading gun's such ammo; the patched build always writes
-    and reads it, and an ordinal past the loading gun's ammo is none."""
-    SAVE, SAVE_WRITE, SAVE_SKIP = 0x32C148, 0x32C151, 0x32C171
-    LOAD, LOAD_READ, LOAD_SKIP = 0x32BE12, 0x32BE1B, 0x32BE29
-    ORDINAL, ORDINAL_CALL = 0x32BDBA, 0x32BDC8
-
-    def quiet_bytes(data, pellets_at_save, pellets_at_load):
-        """(written, read) quiet bytes of one record: saved with the firing gun's ammo, loaded with the gun
-        in the slot then."""
-        r = Pick(data)
-        bullet, saved_ammo, loaded_ammo, material = r.blk(0x90), r.blk(0x50), r.blk(0x50), r.blk(0x10)
-        r.emu.mem_write(saved_ammo + 0x44, bytes([pellets_at_save]))
-        r.emu.mem_write(loaded_ammo + 0x44, bytes([pellets_at_load]))
-        r.word(bullet + 0x40, saved_ammo)
-        r.lohook(SAVE, SAVE_WRITE, {UC_X86_REG_ESI: bullet}, stops=(SAVE_WRITE, SAVE_SKIP))
-        written = r.stopped == SAVE_WRITE
-        r.lohook(LOAD, LOAD_READ, {UC_X86_REG_EDI: bullet, UC_X86_REG_EAX: material, UC_X86_REG_ECX: loaded_ammo},
-                 stops=(LOAD_READ, LOAD_SKIP))
-        assert r.read(bullet + 0x4C) == material, "the struck material stored as the replaced mov does"
-        return int(written), int(r.stopped == LOAD_READ)
-
-    # The original: a rifle's record (1 pellet) loaded with a shotgun (10) in the slot reads a byte it lacks.
-    assert quiet_bytes(original, 1, 10) == (0, 1), "the original's misstep"
-    assert quiet_bytes(original, 1, 1) == (0, 0) and quiet_bytes(original, 10, 10) == (1, 1)
-    # Patched: always one, written and read: every swap, and the native swap-free cases, in step.
-    for save, load in ((1, 10), (10, 1), (1, 1), (10, 10)):
-        assert quiet_bytes(patched, save, load) == (1, 1), (save, load)
-
-    # The ordinal: past the loading gun's ammo count it is that count (0x2E2750's none, +53Ch); within, kept.
-    r = Pick(patched)
-    shotgun = r.gun()
-    r.emu.mem_write(shotgun + 0x5B0, bytes([3]))
-    bullet = r.blk(0x90)
-    r.word(bullet + 0xC, shotgun + 0x10)
-    for ordinal, want in ((16, 3), (22, 3), (4, 3), (3, 3), (2, 2), (0, 0)):
-        out, _ = r.lohook(ORDINAL, ORDINAL_CALL, {UC_X86_REG_EDI: bullet, UC_X86_REG_ECX: 0x1234500 | ordinal})
-        assert out[UC_X86_REG_ECX] == 0x1234500 | want, (ordinal, hex(out[UC_X86_REG_ECX]))
-        assert out[UC_X86_REG_EAX] == shotgun, "the weapon passed on as the replaced code computes it"
-    o = Pick(original)
-    o_gun = o.gun()
-    o.emu.mem_write(o_gun + 0x5B0, bytes([3]))
-    o_bullet = o.blk(0x90)
-    o.word(o_bullet + 0xC, o_gun + 0x10)
-    out, _ = o.lohook(ORDINAL, ORDINAL_CALL, {UC_X86_REG_EDI: o_bullet, UC_X86_REG_ECX: 16})
-    assert out[UC_X86_REG_ECX] & 0xFF == 16, "the original passes it on unchecked"
-
+def bullet_record(patched):
+    """A bullet's record names its weapon by its shooter's slot; after a pickup's swap the slot may hold no gun. What the
+    record of another gun's bullet is read as is check_bullet_flight_026g.py's."""
     # A record whose shooter has no gun in its slot (a bullet in flight when a swap moved its gun into a
-    # cooked inventory names the donor's 10): the loader reads a null gun (0x2E2753, 2026-11-17). The
-    # deserialize loop's record (0x321CA0) is passed over, 69 bytes, no bullet made; one with a gun goes on.
-    RECORD_SITE, RECORD_ALLOC, RECORD_SKIP = 0x321CA0, 0x321CA6, 0x321CFC
+    # cooked inventory names the donor's 10): the game read a null gun of it (0x2E2753, 2026-11-17).
+    # bullet_manager::deserialize passes it over, 69 bytes, no bullet made; one with a gun gets a room.
+    LOAD, ROOM = 0x321C50, 0x323200
 
     def load_record(item_of, slot=10, place=4):
-        """Where the loop goes for a record of `place` naming `slot`, the shooter's slot holding
-        `item_of(r)` (0: empty), the engine's get_player answering the shooter; the reader's step."""
+        """How far the load of one record of `place` naming `slot` goes, a bullet's room or its end, the shooter's
+        slot holding `item_of(r)` (0: empty), the engine's get_player answering the shooter; and how much is read."""
         r = Pick(patched)
         player, inventory = r.blk(0x200), r.blk(0x200)
         r.word(player + 0x10C, inventory)
@@ -2331,37 +2301,37 @@ def bullet_record(patched, original):
         r.word(engine, vtable)
         manager = r.blk(0x100)
         r.word(manager + 0x90, engine)
-        r.word(manager + 0x80, 0x5A5A5A5A)
-        data = bytearray(69 * 2)
-        data[63], data[65] = place, slot
+        pool, bullets = r.blk(0x40), r.blk(4)
+        for off, value in ((0x80, pool), (8, bullets), (0xC, bullets), (0x10, bullets + 4)):
+            r.word(manager + off, value)
+        data = bytearray(16 + 69)
+        data[12], data[16 + 63], data[16 + 65] = 1, place, slot
         at, reader = r.blk(len(data)), r.blk(12)
         r.emu.mem_write(at, bytes(data))
         for off, value in ((0, at), (4, at), (8, len(data))):
             r.word(reader + off, value)
-        out, _ = r.lohook(RECORD_SITE, RECORD_ALLOC, {UC_X86_REG_EDI: manager, UC_X86_REG_EBX: reader},
-                          stops=(RECORD_ALLOC, RECORD_SKIP))
-        return r.stopped, r.read(reader + 4) - at, out[UC_X86_REG_ESI], r.log
+        sp = hide.STACK + 0x9000
+        r.word(sp, hide.SENTINEL)
+        r.word(sp + 4, reader)
+        r.lohook(LOAD, None, {UC_X86_REG_EAX: manager}, stops=(ROOM, hide.SENTINEL), sp=sp)
+        assert r.read(manager + 0xC) == bullets, "no bullet is listed"
+        return r.stopped, r.read(reader + 4) - at, r.log
 
-    went, step, esi, _ = load_record(lambda r: r.gun() + 0x10)
-    assert (went, step, esi) == (RECORD_ALLOC, 0, 0x5A5A5A5A), (hex(went), step, hex(esi))
-    went, step, _, log = load_record(lambda r: 0)
-    assert (went, step) == (RECORD_SKIP, 69), (hex(went), step)
+    went, read, _ = load_record(lambda r: r.gun() + 0x10)
+    assert (went, read) == (ROOM, 16), (hex(went), read)
+    went, read, log = load_record(lambda r: 0)
+    assert (went, read) == (hide.SENTINEL, 16 + 69), (hex(went), read)
     assert any("a loaded bullet of place 4 names its slot 10, which has no gun: not made" in l for l in log), log
-    went, step, _, _ = load_record(lambda r: r.stack(30), slot=7)
-    assert (went, step) == (RECORD_SKIP, 69), "an item that is not a gun is no gun"
-    print("ok a bullet's record after a swap: the original writes the quiet byte only for multi-pellet ammo and "
-          "reads it by the loading gun's (a rifle's record with a shotgun in the slot: written 0, read 1, out of "
-          "step); patched it is always written and read (rifle to shotgun, shotgun to rifle, and the swap-free "
-          "rifle and shotgun alike: in step), the struck material stored as before; an ordinal past the loading "
-          "gun's ammo is its count (none), one within is kept, where the original passes 16 on; a record whose "
-          "shooter has no gun in its slot (empty, or an item that is not a gun) is passed over, 69 bytes, no "
-          "bullet made, logged; one with a gun goes on to the allocation, the replaced mov done")
+    went, read, _ = load_record(lambda r: r.stack(30), slot=7)
+    assert (went, read) == (hide.SENTINEL, 16 + 69), "an item that is not a gun is no gun"
+    print("ok a bullet's record whose shooter has no gun in its slot (empty, or an item that is not a gun) is passed over, "
+          "69 bytes, no bullet made, logged; one with a gun gets a room")
 
 
 def stage2(patched, original):
     no_branch_into(original)
-    print("ok nothing in the original branches into the new spans (0x2DAF70, 0x2DB4CF, 0x2DA790, 0x2F809C, "
-          "0x2F80E4, 0x2F81B8, 0x2954EF, tick_active_object 0x2D7650 and its switch 0x2D76D0, the bullet record's 0x32C148, 0x32BE12, 0x32BDBA)")
+    print("ok nothing in the original branches into the new spans (0x2F809C, 0x2F80E4, "
+          " 0x2F81B8, 0x2954EF, tick_active_object 0x2D7650)")
 
     r = Pick(patched)
     r.setup()
@@ -2420,7 +2390,7 @@ def stage2(patched, original):
     # The own kit set aside, the same in every game: the own gun empty, the own 5.45 as the kit gives it (108).
     assert r.read(r.own_gun + 0x5E5, 1) == b"\0" and r.read(r.own_ammo + 0x260, 2) == struct.pack("<H", 108)
     assert r.save(PLAYER) == record(("taken", 1, A_GUN))
-    print("ok the pickup at set_input's apply point (carry.filter): the slots swapped by the game's set_item, the "
+    print("ok the pickup at set_input's apply point (player_input::on_input): the slots swapped by the game's set_item, the "
           "ammunition into the own gun's slot (8, the own stack parked in the cooked inventory) and rebound, the gun bound (core, registry id and entry, bullet "
           "manager, autoload off), the switch replayed (deactivate, forget, held = pending, set_user, initialize, "
           "activate), the donor's magazine and chamber with one magazine in reserve; picker borrows, drop taken; "
@@ -2599,7 +2569,7 @@ def stage2(patched, original):
 WEAPON_DRAW, WEAPON_DRAWN, WEAPON_SKIPPED = 0x2477C8, 0x2477CE, 0x2477DF
 ICONS_SITE, ICONS_AFTER = 0x23AA10, 0x23AA16
 BUILDER_END, BUILDER_AFTER = 0x2421B0, 0x2421B5
-RAY_TEST, REMOVE_MODEL, TRANSLATE = 0x75E20, 0x21F40, 0x1FF0F0
+RAY_TEST, RAY_QUERY, REMOVE_MODEL, TRANSLATE = 0x75E20, 0x77560, 0x21F40, 0x1FF0F0
 USE_GATHER, USE_FREE = 0x2DC390, 0xEB5B0     # the use scan's usable objects' query and its frees
 USE = 1 << 21
 IDENTITY = (1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.)
@@ -2618,22 +2588,22 @@ class Prompt(Pick):
         self.wall, self.removed = False, []
         for at in (RAY_TEST, REMOVE_MODEL, TRANSLATE):
             self.emu.hook_add(UC_HOOK_CODE, self.fixtures, begin=at, end=at)
-        # The physics world: ray_test by its address; the use scan's ray_query
-        # (vtable+4Ch) and what it asks of a hit by stubs. use_hit: None, no
+        # The physics world: ray_test and the use scan's ray_query by the game's
+        # addresses, and what it asks of a hit by stubs. use_hit: None, no
         # usable object in the use ray; "usable" or "refusing", one whose
         # can_use says yes or no.
         self.use_hit = None
         self.world, table, self.use_stubs = self.blk(0x10), self.blk(0x100), self.blk(0x40)
         self.emu.mem_write(self.use_stubs, b"\xCC" * 0x40)
         self.word(self.world, table)
-        self.word(table + 0x4C, self.use_stubs)
-        for at in (self.use_stubs, self.use_stubs + 0x10, self.use_stubs + 0x20, self.use_stubs + 0x30,
+        self.word(table + 0x4C, RAY_QUERY)
+        for at in (RAY_QUERY, self.use_stubs + 0x10, self.use_stubs + 0x20, self.use_stubs + 0x30,
                    USE_GATHER, USE_FREE):
             self.emu.hook_add(UC_HOOK_CODE, self.use_scan, begin=at, end=at)
 
     def use_scan(self, emu, address, *_):
         sp, s = emu.reg_read(UC_X86_REG_ESP), self.use_stubs
-        if address == s:                            # ray_query(world; origin, direction, length, hits, group, mask)
+        if address == RAY_QUERY:                    # (ECX world; origin, direction, length, hits, group, mask)
             if self.use_hit is not None:
                 hit, obj, obj_table, owner, owner_table = (self.blk(0x28), self.blk(0x10), self.blk(0x10),
                                                            self.blk(0x10), self.blk(0x10))
@@ -2789,8 +2759,7 @@ def stage2b(patched):
           "kept); held, the game sees no Use until it is let go")
 
     # The command played: taken; the gun is hidden on the ragdoll, the prompt gone.
-    r.word(r.picker + 0x330, sent)
-    r.lohook(FILTER_SITE, FILTER_AFTER, {UC_X86_REG_EDI: r.picker, UC_X86_REG_EAX: r.picker + 0x32C})
+    r.set_input(r.picker, r.read(r.picker + 0x324), sent)
     r.word(r.picker + 0x330, 0)
     r.tick()
     r.installed()
@@ -2800,7 +2769,7 @@ def stage2b(patched):
     assert not r.draw() and r.removed == [r.instance], "the taken gun is still drawn"
     assert r.hud() == [("",)] and r.hud() == [], "hidden: nothing left to aim at"
     assert r.build(USE) == USE
-    print("ok the command played (carry.filter): taken; its gun out of the scene on the ragdoll (native draw "
+    print("ok the command played (player_input::on_input): taken; its gun out of the scene on the ragdoll (native draw "
           "skipped, as patch 78 hides a carrier's); \"Already taken\" only while it is still seen there, then "
           "nothing at the empty spot; Use the game's again")
 
@@ -2918,12 +2887,11 @@ class Death(Prompt):
         self.queries, self.completed, self.inventories = [], 0, list(inventories)
 
     def die(self, p, at):
-        """carry.client_death of `p` at `at` (its death hook, the player intact), then dead (+33Ch):
+        """The death of `p` at `at` (as far as the patches', the player intact), then dead (+33Ch):
         the cooks it asked for."""
         self.word(p + 0x324, at)
         self.queries = []
-        self.run(DEATH_SITE, (DEATH_AFTER,), hide.STACK + 0x9000, {**hide.GAME, UC_X86_REG_ECX: p})
-        assert self.stopped == DEATH_AFTER, hex(self.stopped or 0)
+        self.dies(p)
         self.emu.mem_write(p + 0x33C, b"\0")
         return self.queries
 
@@ -3060,7 +3028,9 @@ def check_pair_transfer(patched, tag):
     # The donor's and picker's guns have the same dictionary ID even
     # when only the donor has paired magazines.
     for gun in (r.new_gun, r.own_gun):
-        entry = r.read(gun + 0x10 + 0x25C) or r.entry(gun + 0x10)[0]
+        entry = r.read(gun + 0x10 + 0x25C)
+        if entry == r.of_an_item:
+            entry = r.entry(gun + 0x10)[0]
         r.word(entry, 2296)
     turned = bytearray(r.save(PLAYER))
     turned[0] = version
@@ -3531,7 +3501,7 @@ LEFT_MATCH, PLAYER_VTABLE = 0x316BE0, 0x9FB35C
 def left_match(r, place, player, kit, at):
     """A 0xEA leave of `place` as tick_events' process_events (0x2D22C5) plays it: the rule's
     on_player_left_match 0x316BE0 (its place's slot emptied, the place's current kit player's remove(1)
-    through its vtable +24h, player::remove 0x1F2870), up to base_player::remove's hook."""
+    through its vtable +24h, player::remove 0x1F2870), up to where base_player::remove goes on by itself."""
     assert r.read(PLAYER_VTABLE + 0x24) == PLAYER_REMOVE, "the player's vtable +24h is player::remove"
     vtable, rule, holder, entries = r.blk(0x40), r.blk(0x200), r.blk(0x18460), r.blk(0x30 * 20)
     r.word(vtable + 0x24, PLAYER_REMOVE)
@@ -3541,11 +3511,7 @@ def left_match(r, place, player, kit, at):
     r.emu.mem_write(entries + 0x30 * place + 0xC, bytes([kit]))
     r.word(entries + 0x30 * place + 4 * kit, player)
     r.word(player + 0x324, at)
-    sp = hide.STACK + 0x9000
-    r.word(sp, hide.SENTINEL)
-    r.word(sp + 4, place)
-    r.run(LEFT_MATCH, (0x2DA796,), sp, {**hide.GAME, UC_X86_REG_ECX: rule})
-    assert r.stopped == 0x2DA796, hex(r.stopped or 0)
+    r.up_to(LEFT_MATCH, rule, place, writes=player + whole_life.INSERTED)
     assert r.read(rule + 0x138 + 4 * place) == 0xFFFFFFFF
     # Then game_world_core::on_player_left_match 0x2D2040 clears the place's bit of the active places
     # (core+18FD8h, 0x2D214E), before the tick's players: core_active_player 0x2D0AB0 refuses it from then on.
@@ -3904,11 +3870,8 @@ class Alone(Death):
         self.now = now if now is not None else self.now + 16
         self.time(self.now)
         top = BIG_STACK + 0xF0000
-        for reg, value in {**hide.GAME, UC_X86_REG_EBX: WORLD, UC_X86_REG_ESP: top}.items():
-            self.emu.reg_write(reg, value)
-        self.stops, self.stopped, self.started, self.calls, self.invoked = (STEP_AFTER,), None, False, [], []
-        self.emu.emu_start(STEP_SITE, 0, count=50_000_000)          # the ragdolls' physics: many instructions
-        assert self.stopped == STEP_AFTER and self.emu.reg_read(UC_X86_REG_ESP) == top, hex(self.stopped or 0)
+        _, sp = self.run(STEP_SITE, (STEP_AFTER,), top, {**hide.GAME, UC_X86_REG_EBX: WORLD}, count=50_000_000)     # the ragdolls' physics
+        assert self.stopped == STEP_AFTER and sp == top, hex(self.stopped or 0)
 
     def copy(self):
         """The render instance of the drop's copy's model."""

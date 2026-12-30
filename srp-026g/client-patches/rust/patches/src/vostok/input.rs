@@ -136,6 +136,8 @@ impl ActionMask {
     pub const AIM: ActionMask = ActionMask(0x80);
     pub const CROUCH: ActionMask = ActionMask(0x100);
     pub const SPRINT: ActionMask = ActionMask(0x200);
+    pub const FIRE_MODE: ActionMask = ActionMask(0x400);
+    pub const NEXT_AMMUNITION: ActionMask = ActionMask(0x800);
     /// The six quick-use slots, 4000h..80000h.
     pub const QUICK_USE: ActionMask = ActionMask(0x3F << 14);
     pub const HOLD_BREATH: ActionMask = ActionMask(1 << 20);
@@ -411,6 +413,9 @@ const HALF_EXPONENT: u16 = 0x7C00;
 const HALF_EXPONENT_1024: u16 = 25 << 10;
 
 impl Rotation {
+    /// No turn.
+    pub const NONE: Rotation = Rotation(0);
+
     pub fn from_bits(bits: u32) -> Rotation {
         Rotation(bits)
     }

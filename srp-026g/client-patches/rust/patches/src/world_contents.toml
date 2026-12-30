@@ -1,5 +1,5 @@
 # Patch 476: what is in the physics world is kept by Rust (world_contents.rs over crates/physics): a world of ours in the
-# place of Bullet's, with who joins, leaves and moves, and what a sensor's box meets. Part 1f of
+# place of Bullet's, with who joins, leaves and moves. Part 1f of
 # docs/PLAN-RUST-ENGINE.md.
 name = "world_contents"
 patch = 476
@@ -47,14 +47,4 @@ replaces = true
 [[hook]]
 site = "physics.count_triangles"
 handler = "on_count"
-replaces = true
-
-# who is in an anomaly's, a trap's or a mode's zone
-[[hook]]
-site = "physics.sensor_asks"
-handler = "on_sensor_asks"
-
-[[hook]]
-site = "physics.sensor_asks_anew"
-handler = "on_sensor_asks_anew"
 replaces = true

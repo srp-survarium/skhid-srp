@@ -31,9 +31,11 @@ TABLE = HERE / "gone_026g.tsv"
 FIELDS = ("from", "to", "functions", "what")
 IMAGE_BASE = 0x10000
 
-#: where this looks: the game's physics layer and Bullet 2.79, the animation (vostok::animation), and the destructors of
-#: Bullet's own static objects, which Bullet's functions register at their first call
-REGIONS = ((0x70000, 0xDDD60), (0x38DCF0, 0x3B8000), (0x868610, 0x86861B), (0x868E10, 0x868E1B), (0x868E20, 0x868E2A))
+#: where this looks: the game's physics layer and Bullet 2.79, the match (game_core), what a gun does in a game with sounds
+#: (weapon_sound_events_handler_state), and the destructors of Bullet's own
+#: static objects, which Bullet's functions register at their first call
+REGIONS = ((0x70000, 0xDDD60), (0x2507D0, 0x254A70), (0x2C4000, 0x347000), (0x38DCF0, 0x3B8000), (0x868610, 0x86861B), (0x868E10, 0x868E1B),
+           (0x868E20, 0x868E2A))
 
 #: the method tables of what Bullet made: the game's code still names some as it makes a ball or a body, and calls none of
 #: their methods but the CALLED ones and those a hook replaces
@@ -41,23 +43,86 @@ NOT_CALLED = {
     0x9E2FCC: "btSphereShape", 0x9E4AFC: "btBoxShape", 0x9E4B9C: "btCylinderShape", 0x9E48A4: "btCapsuleShape",
     0x9E4A84: "btBvhTriangleMeshShape", 0x9E401C: "btConvexInternalShape", 0x9E40B8: "btRigidBody",
     0x9E4108: "btCollisionObject", 0x9E4124: "btCollisionObject's static one",
+    # what a gun does without sounds: only ever a part of the same with them
+    0xA14BEC: "show", 0xA14CC8: "hide", 0xA14D14: "reload", 0xA14D60: "chamber a round", 0xA14DAC: "fire",
+    0xA14F58: "load one round", 0xA14FEC: "end loading", 0xA15088: "reload two barrels", 0xA15160: "fire two barrels",
+    0xA151FC: "reload a pistol", 0xA152A0: "fire a pistol", 0xA15324: "a part of a throw", 0xA153E0: "strike",
+    0xA1542C: "a part of loading", 0xA170E8: "anything",
+    # a grenade and its set without looks: the only cooks of theirs that the game registers make its own classes (0x1F6DB4)
+    0xA13FB8: "grenade_core", 0xA14824: "grenade_set_core", 0xA11644: "grenade_core_cook",
+    # a trap and its set without looks: as well
+    0xA141A4: "booby_trap_core", 0xA141EC: "booby_trap_core's collision_geometry_subscriber",
+    0xA14244: "booby_trap_core's usable_object", 0xA14298: "booby_trap_core's serializable",
+    0xA142A8: "booby_trap_core's hit_inflictor", 0xA142C8: "booby_trap_core_cook", 0xA14414: "booby_trap_set_core",
+    # a battery and a team's container of them without looks: as well (the core's cook is only the start of its own, 0x1ED3F3)
+    0xA13DBC: "victory_item_core", 0xA16D2C: "victory_items_container_core", 0xA134DC: "victory_item_core_cook",
+    # a player without looks: every one the game makes is the client's, whose constructor (0x1F1AA8) puts its own table there
+    0xA10AAC: "base_player",
 }
-#: and the few methods of a table that nobody calls though its others are: a target of a scene, which ends with it, is only
-#: asked what it plays (animation_scene.rs)
-PARTLY_CALLED = {0xA24FFC: (0,)}
+#: and the tables of what a gun does, of which Rust does all but the clips and how one is destroyed (gun_states.rs)
+SOUNDING = range(0xA04CF4, 0xA05439, 0x7C)
+PARTLY_CALLED = {
+    **{table: (4, 8, 0xC, 0x10, 0x14, 0x18, 0x24) for table in SOUNDING},
+    **{table: (4, 8, 0xC, 0x10, 0x14, 0x18) for table in (0xA0D300, 0xA14B9C, 0xA15038, 0xA151AC, 0xA1C0B8, 0xA1C1B0)},
+    # how a player stands and moves, and the parts of a jump: all but their clips and how one is destroyed (posture.rs)
+    **{table: (4, 8, 0xC, 0x10, 0x14, 0x18) for table in (0xA1A03C, 0xA1A068, 0xA1A094, 0xA1A16C, 0xA1A1BC, 0xA1A1E8,
+                                                          0xA1A2A0)},
+    **{table: (4, 8, 0xC, 0x10, 0x14, 0x18) for table in (0xA1A198, 0xA1CE78, 0xA1CEE4, 0xA1CF8C, 0xA1D094, 0xA1D12C)},
+    # what a sensor's own and a player tell a zone, a base's zone and a trap (sensors.rs, zones.rs, trap.rs)
+    **{table: (0x2C, 0x30, 0x38, 0x3C, 0x40, 0x44) for table in (0xA0B8A4, 0xA165CC, 0xA0B93C, 0xA1668C, 0xA1478C)},
+    0xA0B8F8: (0,), 0xA16620: (0,), 0xA045AC: (0x2C, 0x30, 0x3C), **{table: (0x34, 0x38) for table in (0x9FB3DC, 0xA10B24)},
+    # an anomaly and its containers (anomalies.rs), and who counts the players where one comes back (respawn.rs)
+    0xA169CC: (0x28, 0x2C, 0x30, 0x3C), 0xA16A18: (0,), 0xA0B31C: (0, 4), 0xA16C64: (0, 4), 0xA12D24: (0x2C, 0x30),
+    # what a carrier does with a battery: all but the clips and how one is destroyed; and what only the battery itself asked of
+    # it, its body into the world and out of it, and into its container (battery.rs)
+    **{table: (4, 8, 0xC, 0x10, 0x14, 0x18, 0x20, 0x28, 0x2C) for table in (0xA1BF84, 0xA1BFE8)},
+    0xA1BFB8: (4, 8, 0xC, 0x10, 0x14, 0x18, 0x20, 0x28), 0xA042AC: (0xAC, 0xB0, 0xB8),
+    # what a hit and a gun tell a player of themselves (player_events.rs)
+    0x9FB35C: (0x40,), 0x9FB3CC: (4,), 0xA10B18: (4,),
+    # a target of a scene, which ends with it: it is only asked what it plays (animation_scene.rs)
+    0xA24FFC: (0,),
+}
 CALLED = {
     0x74280: "btSphereShape::getMargin", 0x74190: "btConvexInternalShape::getMargin",
     0x72E90: "btCollisionObject::setCollisionShape, of a sensor that is made (0x357B0B)",
 }
-#: the tables of what our own code makes and gives to the game, which calls their methods: the targets of a scene
-HANDED = {"scene_target"}
+#: what engine_026g.tsv names for its convention alone: ours are called as it was, and nothing calls it
+CONVENTIONS = {
+    0x30DB60: "engine_state_hears", 0x2FC000: "engine_moves_hear", 0x3384E0: "engine_posture_hears",
+    0x341780: "engine_jump_hears", 0x3041B0: "engine_grenade_contact",
+    0x344830: "engine_battery_state_hears",
+}
 
-#: what the game's own gets to no more, and a check still calls for itself: the playback's check makes each of its trees with
-#: the last two, which the game makes in the change of target
+#: the tables of what our own code makes and gives to the game, which calls their methods: the targets of a scene, and the
+#: dumper that finds which leg a player stands on (posture.rs), whose only maker in the game is gone
+HANDED = {"scene_target", "leg_dumper_methods"}
+
+#: parts of a tick that has them in Rust, where the game's own gets to them no more: a check still calls each for itself
 PROVED_ALONE = {
     0x3A19F0: "animation playback on a tree without a player", 0x3A1BF0: "forget an object in a tree",
+    # the playback's check makes each of its trees with these two; the game makes them in the change of target, which is Rust
     0x39EC60: "a tree is made of its nodes", 0x3A1BA0: "a tree's events are put in order",
+    0x7F5C0: "where a controller stands", 0x2DC010: "how far a second's steps go", 0x2DBCD0: "what the last hits do",
+    0x2FB980: "a tick of how a player stands and moves", 0x2E5040: "a tick of a body", 0x329790: "a tick of a player's stamina",
+    0x329B20: "what a player's burden costs them",
+    0x2FC680: "an item goes out of its slot", 0x2FC6E0: "what a player carries weighs", 0x2FC810: "a carried battery is let go",
+    0x2FC850: "an artefact is put on", 0x2FE8B0: "the first pocket of grenades",
+    0x2FCAA0: "the key of a slot", 0x2FCB70: "what a kit has goes to its player", 0x2FD2D0: "and what is left goes back",
+    0x2FCA50: "what a dead player carries", 0x2E18E0: "the rounds in a gun go back",
+    0x7F310: "a controller of a new life", 0x3295A0: "the stamina of a new life", 0x2E5290: "the body of a new life",
+    0x7F7F0: "a controller is saved", 0x7FB10: "and loaded", 0x7F6D0: "and put somewhere",
+    0x7F4A0: "it comes into the physics world", 0x7F520: "and out of it",
+    0x2E53B0: "a body is saved", 0x2E5340: "whom it tells is forgotten", 0x2E5480: "and it is loaded",
+    0x329310: "a player's stamina is saved", 0x329400: "and loaded",
+    0x2D7800: "a shot", 0x2DA170: "a death",
+    0x2FE360: "what a player carries is saved", 0x2FE550: "and loaded",
+    0x321B90: "a match's bullets are saved", 0x321C50: "and loaded",
 }
+
+#: what puts a machine together whose tick is Rust: the ways between its states that it names are asked by the game's tick
+#: alone
+MAKERS = ((0x2FAB70, 0x2FB8A0),        # how a player stands and moves
+          (0x336E60, 0x337040))        # the parts of a jump
 
 
 class Image:
@@ -182,6 +247,8 @@ class Reach:
     def _is_reached(self, function):
         for at in self.references[function]:
             if self.image.in_text(at):
+                if at in self.relocated and any(low <= at < high for low, high in MAKERS):
+                    continue
                 if not (in_regions(at) and self.owner(at) == function) and self.runs(at):
                     return True
                 continue
@@ -232,7 +299,7 @@ def in_regions(va):
 def ours():
     """The game's functions our own code calls or hands on by their address."""
     named = {function["va"] for function in engine.every_function()} | {va for _, va in constants()}
-    return {va for va in named if va and in_regions(va)}
+    return {va for va in named if va and in_regions(va) and va not in CONVENTIONS}
 
 
 def constants():

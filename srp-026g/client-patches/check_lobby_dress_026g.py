@@ -349,7 +349,7 @@ class Lobby:
         return query["profile"], worn, calls
 
     def unload(self, p):
-        """inventory::unload_to_profile as base_player::remove(1) calls it for player p (0x2DA82C):
+        """inventory::unload_to_profile as player p's going out of the world for good calls it:
         None when it returns, else the address it faulted on."""
         cpu = self.cpu
         sp = STACK + 0x8000

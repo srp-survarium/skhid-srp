@@ -51,7 +51,24 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | A7 | Animation: what is done to the bones after the pose: the hands on the gun, the fingers around it. The game's legs go | **built**, not played (patches 570 to 572) |
 | A8 | Animation: how skeletons, clips and tracks come into memory | **built**, not played (patches 573, 575, more of 562); patch 574 leaves out two cooks nobody asks |
 | A9 | Animation: scenes of clips, which windmills, fans and strips of cloth on maps play | **built**, not played (patches 576, 577) |
-| 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
+| 2a | The match: a player's modifiers and stamina | **built**, not played (patches 479, 480), the original's bits over 20,000 lives |
+| 2b | The match: a gun's spread, its sway with the breath, its saved recoil | **built**, not played (patches 481, 482, more of 274), the original's bits over random lives |
+| 2c | The match: a gun: what it does and goes on to, how it is loaded, what its user may do meanwhile | **built**, not played (patch 483), the original's bits over 20,000 guns in the hands of somebody who does everything |
+| 2d | The match: a gun's life: given to somebody, taken up, shown, shot, saved, loaded, put away | **built**, not played (patch 484), the original's bits over 20,000 lives of a gun |
+| 2e | The match: what a gun does: shown, loaded, chambered, shot, struck with, thrown past | **written**, not run (patch 485) |
+| 2f | The match: how a player stands, moves and jumps, and how fast | **written**, not proven (patch 486) |
+| 2g | The match: a body, what a hit does to it, and what is worn against that | **built**, not played (patches 490 to 492), the original's bits over 20,000 bodies, hits and pieces |
+| 2h | The match: bullets and blasts | **built**, not played (patches 495, 496 and 524), the original's bits over 20,000 bullets, matches of them and blasts |
+| 2i | The match: what a player carries: medicines, oxygen tanks, artefacts and their containers | **built**, not played (patches 501 to 504 and 526), the original's bits over 20,000 cases of each |
+| 2j | The match: its rules: statistics and scores, respawns, time, tickets, batteries | **built**, not played (patches 505 to 509), the original's bits over 20,000 cases of each |
+| 2k | The match: a player's tick, what an input makes them do, what a fall does | **written**, not run (patches 487 to 489) |
+| 2l | The match: what a player throws and lays: grenades and booby traps | **written**, not run (patches 498 and 525) |
+| 2m | The match: who is in what: sensors, zones and anomalies; what players use; ammo crates | **written**, not run (patches 510 to 514) |
+| 2n | The match: batteries: who takes one, carries it, strikes with it, throws it and puts it in, and the teams' containers | **written**, not run (patches 515, 516) |
+| 2o | The match: what a player has: the slots of a kit, its weight, its keys, what comes of it from the profile and goes back, a crate's fill | **written**, not run (patches 517, 518) |
+| 2p | The match: a player's life: they come into the world, die and go out of it, what a world has of them, and what a match is told of a hit, a kill and a shot | **written** (patches 519 to 521) |
+| 2q | PLACEHOLDER_2Q |
+| 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
 | 5 | First person: weapon in hands, camera, sounds, particles | open |
@@ -370,6 +387,290 @@ In this order, because each uses the ones before:
 7. Rules, scores and statistics: what happens in a match is a typed event, what a rule can do is a
    typed action, and a game mode is a set of rules over both.
 8. The world itself: step, save, load, hash.
+
+**2a, a player's modifiers and stamina: how** (2026-12-24).
+
+- Everything else in a match asks these two: 68 kinds of number that skills, worn items, artefacts and drugs change, and the
+  bar that sprinting, jumping and hits empty. So they come before what asks them, and set the pattern for all of stage 2.
+- The pattern: the rule is a pure function or type in `crates/game-core`, which knows no address (`Modifier`, the trait
+  `Modifiers`, `Stamina`). A type in `vostok/` owns the game's memory of the thing, reads it into that type at the start of a
+  call and writes it back at its end. A patch module hands each of the game's calls over. The fields stay where the game has
+  them until nobody native reads them (rule 3).
+- The artefact skills, the hunt's artefact and two skills that make sprinting cheaper hung on five hooks inside the game's own
+  functions. They are plain calls now, in one sum and one price, and their hooks are gone.
+- The order of a sum is part of the rule: a kind's numbers are added in ascending order, because the last bit hangs on it and
+  two games may have linked the same items in another order. Among more than 16 numbers of one kind, two that are equal may
+  stand the other way round than in the original; the sum is the same.
+- What a modifier changes is asked many times a tick, and each asking from native code saves the registers first. For most
+  kinds the old hooks only cost a compare. No speed work now (rule 9); it goes with each asker that becomes Rust.
+- Proof: `calls_026g.py`, for every later part too. A check describes rows of calls into the exe with random things; the
+  original and the built one make them, and every answer and all that is left in memory is compared. Then the check itself is
+  checked: each sum, product and branch of the original's code is turned into another one, one at a time, and must be noticed.
+  `check_player_numbers_026g.py` notices all 131. The lives of 1g and 1h are checked by the same code, now their branches too
+  (213 of 221).
+
+**2b, a gun's spread and sway: how** (2026-12-24).
+
+- Two rules in `crates/game-core`: `spread` (what stance, steps, wounds, tiredness and shots add to a gun's own spread, each
+  on its way from one value to another) with `scatter` (where in it a shot and each pellet goes, from the gun's own random
+  numbers), and `breath` (the lying eight a gun draws at the eye, holding it, running out of it). The recoil was Rust
+  since patch 274; now its save, load and reset are too.
+- The breath was a machine of three state objects with predicates between them. It is one `match` over an enum now. The
+  objects stay, because the game's constructor makes them and the sound of a held breath hangs on one: Rust only sets which
+  is the current one.
+- The second sight and the oxygen tank hung on six hooks in the middle of these functions. They are two questions now
+  (`second_sights::lowered`, `effective_aim`) and one factor (`technical::steady`).
+- What hangs on the tick's length (rule 7): the eight's size goes a share of its way each tick, the share being how much of
+  the sway a held breath leaves. At another tick it needs a power of that share. All else is per second or a function of time.
+- `gone_026g.py` looks at the match's code too, not only at the physics: what only the replaced functions called goes with
+  them, and a hook nobody gets to any more is named (one was: the stamina's `decrease`).
+- Proof: `check_gun_numbers_026g.py`. All 224 changed sums, products and branches of the original are noticed; 20 more
+  change nothing, each with its reason there.
+
+**2c, a gun: how** (2026-12-24).
+
+- One rule in `crates/game-core`, `gun`: what a gun does is one of eight things (shown, hidden, idle, loaded, fired, a round
+  chambered, a grenade thrown past it, a strike). What may come after each is a list in order; whether it may now is one
+  `match` over the pair. The original built 38 transitions for every gun that is made, each a predicate bound to it, and a
+  shotgun other ones than a rifle. With the same `Gun` go the questions of its user's body (may they sprint, jump, aim) and
+  how rounds go between a magazine, a chamber and a stack.
+- What a gun does stays an object of the game's for now, with its clips, sounds and events: Rust begins it, goes on with it
+  and leaves it by the object's own methods. They are the next parts. How a user stands and moves is the game's machine too,
+  asked by five calls.
+- A tick of a gun was made of calls to parts that were Rust already, with hooks of ours between them. It is one function now:
+  mechanism, spread, recoil, breath, second sight, zoom, ammunition. 16 hooks became plain calls or are gone: the mechanisms'
+  six, the second sight's tick, Sharp Eye's two, the grenade's and the sponge's way in, the recoil's tick, and the four of 2b
+  that only a gun's tick or aim called.
+- The rule asks what a user *could* do only where the original did, and in its order: the kit that answers sorts its list
+  then, and a world is made of that order.
+- What hangs on the tick's length (rule 7): a gun goes on to one next thing a tick, so what it does lasts whole ticks. At
+  another tick the pause between a shot and the chambering after it would be another one.
+- Proof: `check_gun_026g.py`. A gun of a random make is put together, then ticked and updated while its user presses keys,
+  jumps, tires, breaks arms, runs out of ammunition, dies and takes something else in hand; the game's own movement brings it
+  to the eye and down. All 244 changed sums, products and branches of the original are noticed. `check_gun_numbers_026g.py`
+  goes through the gun's tick now.
+
+**2d, a gun's life: how** (2026-12-24).
+
+- The rest of what a gun does by itself, thirteen functions: it is given to somebody, taken up, shown and put away; it shoots;
+  it waits for a sprint's clip and hears its end; its user dies; three questions about it; and a world has it. A shot is one
+  function now: where it goes, its pellets, what the mechanism adds, the rounds, the recoil, the spread, the wear.
+- A world's bytes are parsed whole before any of them is used (`Saved`, `SavedInHand`): which ammunition, how many rounds and
+  which way of firing are bounded there, where four hooks of patch 115 corrected them one by one.
+- 23 hooks are gone, most of them into plain calls: the mechanism's four, the flamethrower's shot, the second sight's end,
+  those four guards, and all that 2b had at the spread, the breath and the recoil that only a shot or a world called. Patch 482
+  has no hook left: the breath is called by the gun.
+- Still the game's: a gun's constructor and its config, how a bullet begins, the flash, the clips, and the object of what it
+  does, which saves and loads itself.
+- What hangs on the tick's length (rule 7): nothing here. A shot has its own time.
+- Proof: `check_gun_life_026g.py`. A gun is given to somebody and taken up; they do this and that, shoot, sprint and die; it is
+  saved and loaded; it is put away. What the game's own parts are told is written down and compared too, in its order. Of 240
+  changed sums, products and branches of the original 217 are noticed; the other 23 change nothing, each with its reason there.
+  The older checks that called into the middle of these functions call a whole shot, save or load now (`gun_user_026g.py`).
+
+**2e, what a gun does: how** (2026-12-24).
+
+- Eight things, of twenty makes: a pistol and a pair of barrels reload and shoot with clips of their own, a gun loaded round
+  by round and a throw have three parts each, and every one of them exists twice, plain and with sounds. The original has
+  about ninety functions for that, in four layers of classes. Here a state is one type (`State`), whose class says what it
+  does, how many clips it has and where its sounds are, with one function each for its beginning, its tick, its end, a clip
+  that is over, a shot, and a world. The rules behind them are plain Rust: `Burst`, `Loading`, `Throwing`.
+- The objects are the game's still, and so are their clips and sounds: how a user's arms are drawn reads them. Nobody calls
+  their methods any more but for that.
+- 26 hooks and one changed branch are gone; four took their place, where a clip tells a state something. The twelve guards of
+  patch 115 are rules of the type: a clip past its class's is none, a grenade past its set's is none. Patch 205's five are a
+  reload that hears its magazine seated. Patches 59 and 417 are what a throw holds and how a pair of barrels shoots.
+- What hangs on the tick's length (rule 7): a throw and a gun loaded round by round go on to their next part once a tick, and
+  a burst looks at the trigger once a tick. At another tick these pauses would be other ones.
+- Proof: `check_gun_states_026g.py`. A gun is told to do one thing after another; its clips tell it that they are over, that
+  they shoot, or that they are another's; its user lets go of keys, chooses another grenade, dies; a world has it in the
+  middle of that, and it goes on from there. Nine older checks had called into the middle of these functions, and have a
+  whole gun do it now.
+
+**2f, how a player stands and moves: how** (2026-12-24).
+
+- Two rules in `crates/game-core`: `posture` (standing, running, sprinting, crouching, walking crouched, jumping, dead: what
+  comes after each and whether it may now, and the parts of a jump) and `pace` (how fast that goes, and how much the last hits
+  slow it). The original has a machine of seven state objects for every thing in somebody's hands, with a predicate bound for
+  each of about forty ways between them. Here it is one enum and one `match`.
+- A jump is a leap (on the spot, out of a run, out of a sprint, each its own way) in one part of three: it begins, falls,
+  lands. The body leaves the ground when its clip says so, so the clips still have the last word (item 2 of the list
+  above makes them a function of time).
+- The objects are the game's still: what draws the arms and legs reads them, and a world has their numbers.
+- 14 hooks are gone: the speeds' five (Adrenalin, Oxygen Rush, Fleet Foot, the trousers' and the boots' rolls), the artefact
+  hunt's, the two that kept slowing hits off whoever has an active Spring or Unflinching, and what 1h, 2a and 2c had where
+  only these functions called it: on ground, landed, may jump, has stamina for it, carries too much.
+- What hangs on the tick's length (rule 7): who sprints, jumps or crouches is asked once a tick, and each part of a jump lasts
+  whole ticks but for what its clip ends. The speeds are per second. A hit is felt for a time, whatever the tick.
+- Proof: `check_posture_026g.py`. A player with a gun or a battery runs, sprints, crouches, jumps out of every way to go, tires,
+  breaks legs, is hit, loses the ground and dies; the clips tell of steps and of a jump's parts, on time or not; a world has
+  them in the middle of that. Other rows ask how fast they go every way and what the last hits do.
+
+**2g, a body and what hits it: how** (2026-12-24).
+
+- Three rules in `crates/game-core`: `body` (a part's health, how it comes back, and what is wrong with it for a time), `hit`
+  (what of a hit gets through to a part, and what it does there) and `armour` (what a worn piece adds to the parts it covers,
+  and how it wears). A hit's way is written in one function, in the order the original has it: who is safe, whose damage
+  counts how much, what protects the part, its armour, its health, what breaks, bleeds or hurts, and what is passed on to
+  other parts.
+- Between the lines of that way hung thirteen hooks of ours, some of them three patches deep: the kill with a gun's stock,
+  Blast Drill, Bear Trap, blast protection, the shared Onyx and Lifebone, isolation, a drug and a held breath that a hit ends.
+  They are calls in that one function now, and their order is the order of its lines.
+- A body's parts stay in the game's memory, and so do the pieces: they are made, saved and loaded by the game, and the
+  interface reads them. Who listens to wounds and to healing is told as before.
+- A hit can come on a thread of the bullets' own. Nothing here keeps anything between calls.
+- What hangs on the tick's length (rule 7): how much a part heals in a tick is counted in ms, so two half ticks heal what a
+  whole one does, but for a rounding.
+- Proof: `check_body_026g.py`, `check_player_hit_026g.py` and `check_armour_026g.py`. Bodies with random parts, kits and pieces
+  live, are hit by everything the game has, heal, are saved and loaded. All 120, 178 and 51 changed sums, products and
+  branches of the original's are noticed, but for those named there with their reason.
+
+**2h, bullets: how** (2026-12-24).
+
+- `game-core`'s `bullet` is one bullet from its shot to its end. Its path is made of stretches, one from the shot and one from
+  every wall it goes through or off, and a place on it is a function of time alone. That is the original's own good idea, and
+  what makes rule 7 easy here: any tick looks at the same path. Only the straight pieces a tick looks along are cut otherwise.
+- `bullets` says which of them fly on, `blast` whom an explosion hurts. What is there to be met is asked from the match, by a
+  trait: the physics world's rays now, any other world's later.
+- A bullet and the pool it lies in stay the game's memory, and so does the queue of what is shown of it: another thread draws
+  from there. What a bullet leaves behind (marks, sounds, sparks, its trail) is asked for by the game's functions, in its order.
+- Nineteen of our hooks and three changed instructions on that way are lines of it now: hits at the millisecond a bullet
+  crossed a player, no falloff of what it pierces, every wall's price, lamps, ragdolls, bolts, pressure.
+- The original ticks more than 255 bullets on several threads, with other results. A match has room for 192: that way is gone.
+- Proof: `check_bullet_flight_026g.py`, `check_bullet_manager_026g.py` and `check_blast_026g.py`: 20,000 bullets among made-up
+  walls and bodies, whole matches of them, and blasts. All 683, 74 and 58 changed sums, products and branches of the original's
+  are noticed, but for those named there with their reason.
+
+**2i, what a player carries: how** (2026-12-24).
+
+- `game-core` has three things: `medicine`, that works for a time and is over; `oxygen`, a tank that spends its air while it is
+  on; `artefact`, that is in one state (nobody's, growing in a container, grown, carried, active, its player dead).
+- None of them changes a player by itself. They put what they give on the lists of 2a, and on two lists of a part of the
+  body: who protects it, and whom it asks how it heals. When they are over they take it back.
+- What a Spring, a Lifebone and an Onyx are is only what begins and what ends with their states. The states, the press that
+  fires all of a kind, the cooldown and the wear are every artefact's, written once.
+- A container's search is one question (may this player) and one time (how long), and the artefact's change of hands at its end.
+- Twenty-eight of our hooks, and most of what was assembly for patch 54, are plain calls in these.
+- Proof: `check_carried_026g.py`, `check_artefact_base_026g.py`, `check_artefact_kinds_026g.py` and
+  `check_artefact_container_026g.py`: used, worn, hit through, saved and loaded in the middle of it, by players with random
+  skills. All 127, 41, 89 and 46 changed sums, products and branches of the original's are noticed, but for those named there
+  with their reason.
+
+**2j, the rules of a match: how** (2026-12-24).
+
+- What a rule decides is a type of its own in `game-core` that knows nothing of the game's memory: `statistics` and `kills`
+  (what counts, for whom, and how much), `respawn` (who comes back when, and at which points), `time_limit`, `tickets`,
+  `batteries` and `deliveries`. The client reads its memory into them and writes the answer back.
+- Chance is a part of the rules: `order` has the game's generator, its shuffle and its sort, which puts equal ones in an order
+  of its own. Every game of a match must draw the same.
+- A rule that told another something reads again what that may have changed.
+- Our modes that hold, make or refuse a respawn (Freeze Tag, Artifact Hunt, Free for All, the shooting range, kit changes,
+  points with a body on them) are asked in one place, in one order, where thirteen hooks and two pieces of assembly were.
+- The rules are still made by the game's code from the game's configs.
+- Proof: `check_match_statistics_026g.py`, `check_respawn_rule_026g.py`, `check_match_rules_026g.py` and
+  `check_batteries_026g.py`: whole matches of made-up events, saved and loaded between them. All 180, 115, 52 and 138 changed
+  sums, products and branches of the original's are noticed, and 276 with the batteries' part of the statistics, but for those
+  named there with their reason.
+
+**2k, a player's tick: how** (2026-12-24).
+
+- Two files say in which order everything comes: `player_tick.rs` and `player_input.rs` of the client patches. Every line is
+  a step of the game's or a patch of ours. What was sixteen hooks in the middle of these functions, one of them with ten
+  patches behind one another, is a call in its place.
+- The rules are in `game-core`: `walk` (where a body goes along with its clips, and in the air as the keys steer it), `hands`
+  (which gun the keys ask for, which key went down or up) and `landing` (what a fall does to the legs).
+- A step of the world has two halves. Before the bodies go, the inputs that came for it are applied, each at its own time,
+  and then the tick; after, the player stands where the body came to.
+- What only this called is Rust with it: whom one looks at to spot them, what one uses, what the hands hold next, who hears
+  of a walk. The clips, the effects, the interface and the death are the game's still.
+- What hangs on the tick's length (rule 7): a body goes as far as its clips went in that time. What the hands do next, what is
+  seen and what is used is asked once a tick. How fast a player is said to be is a whole tick's.
+- Proof: `check_player_tick_026g.py`. Players with two guns and a battery are taken through steps of the world, with inputs
+  on time, late and too early; they press every key, change hands, spot, use, land at every speed, kill themselves and die.
+  All 197 changed sums, products and branches of the original's are noticed, but for those named there with their reason.
+
+**2l, grenades and traps: how** (2026-12-24).
+
+- Two rules in `game-core`: `grenade` (when one goes off, what a touch does to it, how it leaves the hand, what its thrower's
+  skills make of its blast) and `trap` (what it is and for how long, whom it spares, how far its disarming is, which one of a
+  set is laid next, on what ground one stands and how it is turned).
+- A set of either is an item with all its things in it from the start; each of them is in the world only between its throw or
+  its laying and its end. What a trap becomes is one function, `turn`: it lets go who disarms it, leaves the physics world, and
+  knows from the set how long it stays what it is now.
+- Our own skills for traps (Sapper, Rearm, Trophy Trap) and the gun's stock that disarms one are lines of that code, not hooks
+  in the middle of the game's.
+- Still the game's: how both look and sound, and their configs. The sensor that says who steps into a trap, and what it is to
+  be used by somebody, are shared with zones and containers (2m).
+- What hangs on the tick's length (rule 7): a trap's clocks go on by the ms that passed, but only at the end of a whole tick,
+  and a fuse ends at the start of one, as in the original.
+- Proof: `check_grenades_026g.py` and `check_traps_026g.py`.
+
+**2m, sensors, zones and what is used: how** (2026-12-24).
+
+- A sensor is some shapes and who is in them. Once a tick it asks the physics world whom its shapes meet, tells its owner who
+  came, who is there and who left, and forgets the dead. A trap, a zone of an anomaly, a base's zone and the bots' and modes'
+  volumes each say what they do with that in one place, `Watcher`.
+- The rules are in `game-core`: `zone` (how much it hurts, by how deep somebody is in it and how fast they go, and when it does
+  so next), `reach` (how deep somebody is in a shape), `curve` (the curves of a config), `anomaly` (which state comes next,
+  which zones of it are on, when an artefact grows and in which container) and `ammo_crate` (whom one serves, how long it takes).
+- What everybody can use has one list of who uses it and one way to be saved: batteries, containers, crates and traps.
+- An anomaly is told of a player who walks, runs, sprints, jumps, shoots or is hit in one of its zones. The first three give it
+  energy by how long they do it, the others at once; a state may wait for a shot too. A kill it is never told of, though its
+  configs have a number for it.
+- What hangs on the tick's length (rule 7): a zone that hurts all the time hurts by the ms that passed, one with an interval at
+  the first tick after it. Who is in it is asked once a tick.
+- Proof: `check_zones_026g.py` (anomalies, zones and bases with players who walk through a real physics world that each exe
+  makes: `live_physics_026g.py`), `check_usables_026g.py`, and `check_traps_026g.py` for the sensor and the use of a trap. All 393,
+  37 and 227 changed branches of the original's are noticed, but for those named there with their reason.
+
+**2n, batteries: how** (2026-12-24).
+
+- What a carrier does with a battery is one machine in `game-core` (`battery::Action`): take it, carry it, put it away, and the
+  two strikes of patch 143 with their swings and recoveries, which were states added to the game's machine by hand. What comes
+  next is one function of what they do now, whether its clip is over, and what the carrier is about.
+- The game's state objects stay where they are, because a world names a state by its place among them; their work is Rust. The
+  world's format is the same.
+- A battery that lies follows its body, and is put back where it last was safe when it falls out of the map. It is let fall
+  with ten times the speed of the hand, as before.
+- A container is who may use it, for how long, and which batteries are in it. The rules of the modes (2j) hear of every one that
+  is put in or taken out.
+- What hangs on the tick's length (rule 7): a clip that ends between two ticks is over at the second. A use takes its time in ms.
+- Still the game's: how a battery is made and read from its config, its clips by name, and its camera.
+- Proof: `check_battery_026g.py` (a life of a battery in a physics world that each exe makes, and its containers),
+  `check_battery_hit_026g.py` (the strikes) and `check_batteries_026g.py` (the rules).
+
+**2o, what a player has: how** (2026-12-24).
+
+- `Supplies` (`vostok/supplies.rs`) is the one owner of an inventory's 23 slots: only its `set` and `remove` change what one
+  holds, with the reference to it, whose it is and that the whole weighs otherwise. What wrote the slots, the weight or the item
+  in hand by itself before (batteries, crates, containers, pickups, the player's input and tick) asks it.
+- The rules are in `game-core` (`supplies`): which slots are whose (guns, rounds, pockets, what is worn), how much of what they
+  own comes into the match and goes back, what a crate still has for them, how many artefacts a kit takes and which goes when
+  another is put on, and what it all weighs.
+- An item of no class of its own is patch 518: how it wears, is filled up, saved and loaded. Those with a class (medicines,
+  tanks, artefacts, grenades, traps, guns) begin with that and go on with their own.
+- That the back has no key (patch 254) and that an artefact's number past the world's list loads as none (patch 115) are lines
+  of that code now, not hooks.
+- The world's format is the same.
+- What hangs on the tick's length (rule 7): nothing.
+- Still the game's: how an inventory and an item are made from their configs, and their end.
+- Proof: `check_inventory_026g.py`. 280 of the original's 307 changed branches are noticed; the others are named there with
+  their reason.
+
+**2p, a player's life: how** (2026-12-25).
+
+- Three patch modules hold an order, and nothing else: `player_life` (519) that of a birth, a death and a removal, `player_state`
+  (520) that of a player's bytes in a world, `player_events` (521) that of what a match is told. What eleven other patches hung
+  on these functions as hooks (starting guns, artefacts, second sights, the observer's view, weapon statistics) are lines there.
+- A world's format is the same, to the byte: the records of other patches stand where every game looks for them.
+- A hit, a kill and a shot are told by the code that makes them (2g, 2e). The three functions keep their place in the exe for
+  the checks that call them alone.
+- What hangs on the tick's length (rule 7): nothing.
+- Still the game's: how a player is made from their config, their bones and which clips they play.
+- Proof: `check_player_life_026g.py` (born, moved about, killed, saved, loaded into another player and taken out; all of the
+  original's 94 changed branches are noticed) and `check_player_events_026g.py` (53 of 54).
+
+PLACEHOLDER_2Q_HOW
 
 **A1, the pose the clips make: how** (2026-12-25).
 
@@ -772,7 +1073,8 @@ Swapped inside the running game like every other part, in a release of its own (
 
 ### 7. The old executable goes
 
-What is left is the host: resources, sound engine, window, input, threads, start-up. When they
+What is left is the host: resources, sound engine (and whether it knows the walls: "Open decisions"), window, input, threads,
+start-up. When they
 are Rust, a 64-bit program with winit and wgpu and **no Bevy** links the same crates and becomes
 the download. It plays in the same matches as the old one, so players are not split.
 
@@ -861,6 +1163,7 @@ until its simulation passes the same replays.
 | 2026-12-23 | A trap that is put down looks around anew after each of its three pushes. The original keeps to what it met at first, and can be pushed into something else | mine |
 | 2026-12-23 | A compound's tree is walked by its nodes' parents, with no array of waiting nodes: the same order, no memory, no deepest tree | mine |
 | 2026-12-24 | What a question finds comes in the order it joined the world, not in the order of a tree | mine |
+| 2026-12-24 | Who is in a zone is kept in the order of their places in the match, so every game hurts them in one order | mine |
 | 2026-12-24 | A sensor's list of what its box meets is made when it asks. Bullet kept every pair in the world up to date all the time | mine |
 | 2026-12-24 | Rust in the arena may allocate, from the process's heap. Before, everything had a fixed room | mine |
 | 2026-12-24 | A thing put into the world twice, or moved when it is in none, stops the game with a report | mine |
@@ -955,6 +1258,21 @@ Rust-like language whose programs are proved down to the bytes of the executable
   gives the exact port's answers. The simpler version then replaces the exact one.
 - A proof says nothing about how the game feels, and does not replace running the original.
 
+**Sound that knows the walls** (an idea the owner brought, 2026-12-25). Undecided, and not before the sound engine's own
+port (step 7): built into the old engine it would be done twice.
+
+- **Muffling**: rays from who listens to a sound. With a wall between, it is duller and quieter, by the material.
+- **Around corners**: a sound comes from the doorway that it travels through, not straight through the wall. This helps most
+  with hearing where somebody is.
+- **Echo of the real place**: rays measure how big and how open it is and set the reverb. Last, after the other two were
+  heard in a match: the recordings from 0.69 have their room's echo in them already, and a second one would double it.
+- The rays are the Rust physics' own. What they say goes to the sound alone, never into what a match computes, so it cannot
+  make two games differ. A few dozen rays for a sound that is heard, some 10 times a second and off the match's thread, is an
+  estimate, not a measurement.
+- It changes how the game plays: steps behind a wall are quieter. So it is the same for everybody, never an option that one
+  turns off to hear better.
+- Until now all sound follows 0.69. This would not, which is the owner's to decide.
+
 ## Differences
 
 Every place where the Rust engine knowingly gives another result than 0.26g as we ship it.
@@ -981,6 +1299,42 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1f | Two things a ray meets at the very same distance | The one that joined first. The original: whichever its tree offered first | That order hung on each game's own past | patch 476 |
 | 1f | The order in which bodies walk after one has left | The others keep theirs. The original put the last one in the gap | Same order for all who saw the same joins | patch 476 |
 | 1f | How many triangles the log says a map has | The number it has. The original adds a mesh's vertices, and for a box, a ball or a cylinder the number of its kind | Only the log shows it | patch 476 |
+| 2b | The sway of a gun whose shooter is wholly out of breath | Less than 10^-15 of a radian, where the original has another number below that | It is 1 less a sine that is 1 to its last bits: the x87 keeps 64 of them, our own function 53 | patch 482 |
+| 2e | A grenade set that says more are left than it has grenades | There is none to throw. The original reads past the end of its list | The game keeps both alike. Only a broken world could have it, and those are refused | patch 485 |
+| 2f | A hit felt for longer than four and a half hours | Its age in ms is a number of 24 bits, so its end may part in the last bit | Nothing is felt for longer than a second | patch 486 |
+| 2f | A thing in the hands that is neither a gun nor a battery, a way to go that has no speed, a state, leap or part that is none | The game stops with a report. The original asserts, or reads whatever is there | A world is checked before it is loaded; nothing in the game makes one | patch 486 |
+| 2g | How long a tick is, where it heals or hurts | The same bits below 2^24 ms, four and a half hours | A tick is 50 ms | patch 490 |
+| 2g | A body part with more than eight things wrong with it, a wrong that is none of the nine, a kind of hit past the last | The game stops with a report. The original writes past a list | A world is checked before it is loaded; nothing in the game makes one | patches 490, 491 |
+| 2g | A grenade's hit that nobody dealt | It hits. The original stops with a fault | The game always names somebody | patch 491 |
+| 2h | A blast at a bone its victim's hit model has not, a bullet with no gun, more bullets than there is room for | The game stops with a report. The original reads or writes past the end | A world is checked before it is loaded; nothing in the game makes one | patches 495, 496 and 524 |
+| 2h | A stretch of a bullet's path longer than 2^24 ms, a number below 1e-38, the last bit of an arc cosine | May differ | A bullet lives seconds; the processor makes such numbers nothing | patch 495 |
+| 2h | More than 255 bullets at once | One way of ticking them, the original's for fewer | There is room for 192 | patch 496 |
+| 2i | A world that ends inside a thing, a search that ends on an empty container, a kit's number above 2 | The game stops with a report. The original reads what is not there | A world is checked before it is loaded; nothing in the game makes one | patches 501 to 504 and 526 |
+| 2i | How long something is used or cools down, past 2^24 ms | May differ by the last bit | Four and a half hours; a match is shorter | patches 501 to 504 and 526 |
+| 2i | How full a cooling artefact's cell is drawn when its kind has no cooldown and time is left | Another number | No artefact of the game has none; it is only drawn | patch 502 |
+| 2j | A place from 20 on, a kit from 3, a team from 2, more than 512 points or spawners, 10 batteries on the hud or 5 areas | The game stops with a report. The original writes past its lists | A world is checked before it is loaded; no map has as many | patches 505 to 509 |
+| 2j | Who found or took a battery is no place of the match | It is nobody. The original counts for memory past the list | Only a broken world says so | patch 509 |
+| 2j | A choice between points where none is left to choose | The game stops with a report. The original looks for ever | No map has none | patch 506 |
+| 2k | A gun in neither of the two slots, when the key of the next or the previous gun is pressed | It counts as the second. The original reads past its table for one of the two keys | A gun in hand is in one of the two | patch 488 |
+| 2k | Somebody with nothing in their hands moves, or an empty answer of what a ray's shape belongs to | They walk; it belongs to nobody. The original stops with a fault | Whoever plays holds something, and every shape of the game's says whose it is | patches 488, 489 |
+| 2k | How a turned player faces | A sine or a cosine in a million differs by its last bit | Our own functions, the same on every player's machine | patch 489 |
+| 2k | A ray that looks for others meets a battery's body | It spots the battery, as the owner decided on 2026-10-19. What we ship takes only `victory_item_core` for a battery, which no client makes, and goes on to what is behind | The rule we meant to have since patch 38 | patch 488, `docs/notes/spotting.md` |
+| 2l | A set whose traps stay no time at all when they fired or were disarmed, a trap that exploded with time left in its state | It is gone, once. The original takes it out of its lists twice, which breaks them | No set of the game's is so | patch 525 |
+| 2l | Something that is no player steps into a trap | The game stops with a report. The original stops with a fault | A trap's sensor meets only players | patch 525 |
+| 2l | How a grenade lies in a hand | A sine or a cosine in a million differs by its last bit | Our own functions, the same on every player's machine | patch 498 |
+| 2m | Several players in one zone, a base or a trap in the same step | They are told of in the order of their places. The original's order is of when they came and of where they lie in memory, which differs between two games | Every game the same | patch 510 |
+| 2m | An anomaly's zone that rests after it hurt somebody, and hurts two in the same step | It rests, once. The original takes it out of the world twice, which breaks its lists | No map has such a zone that is ever on | patch 512 |
+| 2m | Somebody whose memory is given back while a zone still has them | They are forgotten. The original stops with a fault | A player's memory lives as long as the match | patch 510 |
+| 2m | A world is loaded while a zone's effect plays for somebody | It plays on for who is in the zone and ends for who is not. The original compares two lists that it takes to be in order, and may end or start one too many. Only seen, never computed with | The lists are in no order | patch 511 |
+| 2m | How far into its effect a zone is, whose effect has several spans | The last bit. The original adds every other span apart | One plain sum. Only seen | patch 511 |
+| 2m | An anomaly none of whose states has what it wants, more than 20 who use one thing in a loaded world | The first state, without the original's line in the log; the game stops with a report, where the original writes past its list | A world is checked before it is loaded | patches 512, 513 |
+| 2l, 2n | The fourth float of each axis of a place that is another's times a third: a grenade and a battery in a hand | A zero of the other sign. The original multiplies them too, one by a wrong number (0xEE919) | Nobody reads them; a world has their bytes, and every game has the same | patches 498, 515 |
+| 2o | The weight of a gun with rounds in it, whose player has no slot of such rounds | The gun's own. The original reads the weight from behind the last slot | No kit has a gun without its rounds | patch 517 |
+| 2o | A battery is put down by somebody who had nothing in hand before | Their hands stay empty. The original takes what is behind the last slot for an item | It is only so before their first choice | patch 517 |
+| 2o | A kit whose skills add up to less than no artefact | It takes none. The original gives them every pocket that is free | No skill takes a slot away | patch 517 |
+| 2p | A bullet whose shooter has no player any more hits somebody | No mark is made. The original stops with a fault | Nobody is there to see it | patch 521 |
+| 2p | A kill's record of the killer's own last hit (+73Ch), and the unused numbers beside a death in the statistics | Not written, not computed | Nobody reads them | patch 521 |
+| 2p | The word before the memory of a loaded world's clips (FFBDDDDDh) | Not written | It marks an array for a debugger | patch 520 |
 | A1 | A bone's turn, and its scale | A sine, a cosine, an arc tangent, an arc cosine or a power in a million may differ by its last bit; in 40,000 trees of clips none did | Our own functions, the same on every player's machine | patch 560 |
 | A1 | A clip with fewer than two knots in a channel, with knots that go down, or shorter than its own offsets say | The game stops with a report. The original reads whatever is behind it, or looks for ever | No clip of the game is so: all 1,214,721 channels of the 2,645 clips in its files and patches have two knots or more, in order | patch 560 |
 | A1 | A bone's scale of less than nothing at a weight that is no whole number | It is no number, as in the original, without the C library's report of it | A clip that shrinks a bone to less than nothing would be a broken one | patch 560 |

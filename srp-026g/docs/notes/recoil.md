@@ -6,6 +6,7 @@ game's side), the bots' `bots/recoil.rs` (the same crate), `scripts/wiki/recoil.
 simulator); the check `client-patches/check_recoil_026g.py`.
 
 - **What it replaces:** the game's recoil calculator's shot (0x331C50) and tick (0x331A50), whole.
+  The tick is called by a gun's own, Rust since patch 483 (`recoil::tick`).
   The kick still moves the view and the bullet (`look_pitch` 0x2E0F60), a downward turn still
   takes the climb first (0x2E0FB0), taking the weapon in hand and a reload still reset it
   (0x332140): none of these is touched.
@@ -72,9 +73,8 @@ simulator); the check `client-patches/check_recoil_026g.py`.
   none of them, said once in the log.
 - **The world:** the recoil's own fields as before (the generator's seed, the last shot, the
   three kicks, their speeds, the controller's error and integral) and, after a shot's fields
-  only, a byte: where in its run the last shot was (`recoil::Streak`, stopping at 255). The patch
-  writes it at the calculator's serialize's end (`recoil.saved`, 0x3320AB) and reads it after
-  deserialize has read a shot's fields (`recoil.world_loaded`, 0x332135), so a late joiner, a
+  only, a byte: where in its run the last shot was (`recoil::Streak`, stopping at 255). A gun's own
+  save and load (Rust since patch 484) write and read all of it, so a late joiner, a
   resync and a rollback go on with the saving game's run. It keeps it for a weapon with keys
   (beside them, by the weapon's address); a weapon without keys writes 0, which changes none of
   its kicks. `srp-validate`'s `Shot::streak` reads it, every byte one. A world of a build before

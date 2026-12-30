@@ -12,13 +12,8 @@
 //!   own tick comes too late for that: the respawn rule runs before it.
 //!
 //! In a game that was there all along the list gives the kit the place had already.
+//!
+//! The respawn rule is Rust (patch 506): its entry of a place takes the kit itself
+//! (`vostok/respawn.rs`, `Rule::take_chosen_kit`), where this patch's hook was.
 
 #![forbid(unsafe_code)]
-
-use crate::vostok::{respawn, Context, Flow, NoExit};
-
-/// A place entered the match (at a tick, in every game alike).
-pub fn on_entered(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    respawn::take_chosen_kit(ctx);
-    Flow::Continue
-}
