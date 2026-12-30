@@ -3,30 +3,40 @@
 //!
 //! | kind | most | rows | read by |
 //! |---|---|---|---|
-//! | bullet | 890 | `flight` 36, `power` 20, `origin` 12 | the bullets' step reads `flight` of every bullet; a hit reads `power` and `origin` |
+//! | bullet | 192 | `flight` 40, `here` 24, `power` 20, `origin` 12 | a load reads `flight` of every bullet and writes `here`; the bullets' step reads and writes both; a hit reads `power` and `origin` |
 //! | fire pool | 24 | 24 | the fire's step |
 //! | burning player | 20 | 6 | the fire's step |
 //! | charred spot | 32 | 12 | drawing only |
 //! | the section's head, the lamps, the burned props | 1 | 12, 40, 36 | the step (head), a hit on a lamp |
 //!
-//! A bullet has no cap of its own in the format: 890 is what fits a world ([`MAX_BODY`] less
-//! the head, by a bullet's 69 bytes). The most seen in 27,299 recorded worlds is 99
-//! (`bullet-throughput.md`). The fire's bounds are its reader's (`FlameHistory::MAX_POOLS`,
-//! `MAX_CHARRED`, `MAX_PROP_WORDS`), the lamps' the 256 fixtures a map's history counts.
+//! A match has room for 192 bullets: the game's pool of them (`bullet_manager::bullet_manager`
+//! writes the count, 0C0h, at 0x321A45, and its pool, its list and its queue of what bullets
+//! show are sized by it, 0x322772 and 0x3227D1). The bound is part of what a match computes: a
+//! shot into a full pool ends the oldest bullet first (`emit_bullet` 0x322851). The format has
+//! no cap of its own; the most seen in 27,299 recorded worlds is 99 (`bullet-throughput.md`).
+//! The fire's bounds are its reader's (`FlameHistory::MAX_POOLS`, `MAX_CHARRED`,
+//! `MAX_PROP_WORDS`), the lamps' the 256 fixtures a map's history counts.
+//!
+//! Two things of a bullet are no bytes of a world. `here` is where it is and how fast: a
+//! function of its `flight` and of gravity, which a load computes and a step carries on.
+//! `flight.drag` is its round's, which the bytes name only by the gun's slot and the round's
+//! rank: whoever has the match's guns writes it at the shot, and after a world was read.
 
 use engine_math::{GameTime, Vec3};
 use srp_validate::world as wire;
 use srp_validate::world::{Context, Frame};
 use srp_validate::writer::Writer;
 
-use crate::bounds::{MAX_BODY, PLACES};
+use crate::bounds::PLACES;
 use crate::column::Cell;
 use crate::error::{DecodeFault, EncodeFault};
 use crate::id::{Place, PlaceSet, WeaponSlot};
 use crate::{fixed, group, index, row, state_row, table};
 
-/// The bullets a world can say: its bytes less the section's head, by a bullet's.
-pub const MAX_BULLETS: usize = (MAX_BODY - 16) / wire::Bullet::LEN;
+/// The bullets a match has room for: the game's pool of them (the module's words).
+pub const MAX_BULLETS: usize = 192;
+/// The section's head: four words (`write_header`).
+const HEAD: usize = 16;
 pub const MAX_POOLS: usize = wire::FlameHistory::MAX_POOLS;
 pub const MAX_CHARRED: usize = wire::FlameHistory::MAX_CHARRED;
 /// The words of bits a lamp history of 256 fixtures takes, and the burned props' at most.
@@ -41,13 +51,26 @@ index! {
 }
 
 row! {
-    /// Where a bullet is: its path is a function of these and the clock.
-    pub struct Flight[size 36, align 4] {
+    /// A bullet's stretch of its path, from the shot or from the last wall: where it is on it is
+    /// a function of these and of gravity.
+    pub struct Flight[size 40, align 4] {
         pub start: Vec3 = Vec3::ZERO,
+        /// The speed at the stretch's start; zeros are a bullet that is over.
         pub velocity: Vec3 = Vec3::ZERO,
+        /// When the stretch began.
         pub born: GameTime = GameTime(0),
+        /// How far along the stretch it is, s.
         pub life_time: f32 = 0.0,
         pub flown: f32 = 0.0,
+        /// What the air takes of the start's speed a second: its round's, no byte of a world.
+        pub drag: f32 = 0.0,
+    }
+
+    /// Where a bullet is now and how fast: what its stretch gives at its `life_time`. No byte
+    /// of a world: a load computes it, a step carries it on.
+    pub struct Here[size 24, align 4] {
+        pub position: Vec3 = Vec3::ZERO,
+        pub velocity: Vec3 = Vec3::ZERO,
     }
 
     /// What is left of it for what it hits.
@@ -140,6 +163,7 @@ state_row! {
 table! {
     pub struct Bullets[BulletIx; MAX_BULLETS] of Bullet {
         hot flight: Flight,
+        hot here: Here,
         cold power: Power,
         cold origin: Origin,
     }
@@ -177,8 +201,47 @@ fn vec3(floats: [srp_validate::Finite; 3]) -> Vec3 {
     Vec3::from_array(floats.map(srp_validate::Finite::get))
 }
 
+impl Bullets {
+    /// Puts the bullet at `from` in the place `to`, over what was there: an ordered removal's
+    /// step, for a pass that goes through the bullets once and keeps some.
+    pub fn move_to(&mut self, to: BulletIx, from: BulletIx) {
+        self.flight[to] = self.flight[from];
+        self.here[to] = self.here[from];
+        self.power[to] = self.power[from];
+        self.origin[to] = self.origin[from];
+    }
+
+    /// Leaves only the first `count`.
+    pub fn keep_first(&mut self, count: usize) {
+        if count < self.len() {
+            self.len = count as u16;
+            self.flight.first_mut(0);
+        }
+    }
+}
+
+/// The bytes of a section that are the bullets' own, for `count` of them: its head and the
+/// bullets. The lamps and the fire follow them.
+pub const fn flying_len(count: usize) -> usize {
+    HEAD + count * wire::Bullet::LEN
+}
+
 pub(crate) fn decode(frame: &Frame<'_>, _: &Context<'_>, into: &mut State) -> Result<(), DecodeFault> {
     let read = wire::Bullets::read(&frame.bullets()).map_err(|_| DecodeFault::Unchecked)?;
+    decode_bullets(&read, into)?;
+    decode_riders(&read, into)
+}
+
+/// Reads the head and the bullets of a checked section's bytes into `into`, and says how many
+/// bytes they took: the lamps and the fire after them are left to whoever keeps those, and
+/// what `into` has of them stays.
+pub fn decode_flying(section: &[u8], into: &mut State) -> Result<usize, DecodeFault> {
+    let read = wire::Bullets::read(&wire::Section { at: 0, bytes: section }).map_err(|_| DecodeFault::Unchecked)?;
+    decode_bullets(&read, into)?;
+    Ok(flying_len(read.len()))
+}
+
+fn decode_bullets(read: &wire::Bullets<'_>, into: &mut State) -> Result<(), DecodeFault> {
     into.head.set(Head {
         time: GameTime(read.current_time_ms()),
         seed: read.seed(),
@@ -193,7 +256,9 @@ pub(crate) fn decode(frame: &Frame<'_>, _: &Context<'_>, into: &mut State) -> Re
                 born: GameTime(bullet.born_time_ms()),
                 life_time: bullet.life_time().get(),
                 flown: bullet.flown_distance().get(),
+                drag: 0.0,
             },
+            here: Here { position: Vec3::ZERO, velocity: Vec3::ZERO },
             power: Power {
                 max_damage_speed: bullet.max_damage_speed().get(),
                 min_damage_speed: bullet.min_damage_speed().get(),
@@ -217,6 +282,10 @@ pub(crate) fn decode(frame: &Frame<'_>, _: &Context<'_>, into: &mut State) -> Re
     if into.bullets.len() != read.len() {
         return Err(DecodeFault::Unchecked);
     }
+    Ok(())
+}
+
+fn decode_riders(read: &wire::Bullets<'_>, into: &mut State) -> Result<(), DecodeFault> {
     into.lamps.set(read.lamps().map(|lamps| {
         let mut broken = [0u32; LAMP_WORDS];
         for lamp in (0..lamps.count()).filter(|lamp| lamps.broken(*lamp)) {
@@ -277,10 +346,24 @@ fn wire_slot(slot: WeaponSlot) -> Result<wire::WeaponSlot, EncodeFault> {
 }
 
 pub(crate) fn encode(from: &State, out: &mut Writer<'_>) -> Result<(), EncodeFault> {
+    encode_bullets(from, out)?;
+    encode_riders(from, out)
+}
+
+/// Writes the head and the bullets as a section begins with them, and says how many bytes they
+/// took ([`flying_len`] of their number): the lamps and the fire are whoever keeps those' to
+/// write after them.
+pub fn encode_flying(from: &State, out: &mut [u8]) -> Result<usize, EncodeFault> {
+    let mut out = Writer::new(out);
+    encode_bullets(from, &mut out)?;
+    Ok(out.at())
+}
+
+fn encode_bullets(from: &State, out: &mut Writer<'_>) -> Result<(), EncodeFault> {
     let head = from.head.get();
     wire::write_bullets_header(out, head.time.0, head.seed, head.next_id, from.bullets.len() as u32)?;
     for id in from.bullets.ids() {
-        let Bullet { flight, power, origin } = from.bullets.row(id);
+        let Bullet { flight, power, origin, .. } = from.bullets.row(id);
         wire::BulletFields {
             id: origin.id,
             start_position: flight.start.to_array(),
@@ -304,6 +387,10 @@ pub(crate) fn encode(from: &State, out: &mut Writer<'_>) -> Result<(), EncodeFau
         }
         .write(out)?;
     }
+    Ok(())
+}
+
+fn encode_riders(from: &State, out: &mut Writer<'_>) -> Result<(), EncodeFault> {
     if let Some(lamps) = from.lamps.get() {
         let fixtures = u16::try_from(lamps.fixtures).map_err(|_| EncodeFault::Unsayable("over 256 lamps"))?;
         wire::Lamps::write(out, fixtures, &lamps.broken)?;

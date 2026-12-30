@@ -30,5 +30,5 @@ sponge = { path = "../sponge" }
 
 [dev-dependencies]
 # The corpus test reads recordings and builds each match's context as the server does.
-match-server = { path = "../../servers/match-server" }
+match-server = { workspace = true }
 survarium = { workspace = true }

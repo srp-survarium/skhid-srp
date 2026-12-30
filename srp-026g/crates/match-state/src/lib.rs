@@ -22,20 +22,21 @@
 //! | [`players::items`] | an inventory slot (23 a player); a gun (2 a player); the gun in the hands (1 a player: ammunition switch, recoil, spread, aim and breath, its state machine, the portable object); a medicine in use and an oxygen tank (260 each) | 33,020 + 500 |
 //! | [`players::rest`] | a body (20): position, motion, contact, stance, pace; the damage model's guard; spotting; a use, the carry, the second sights, the turn's head (cold); a body part (20 a player); affects (640), the hits the parts sum (2,048), recent hits (512), turn samples (1,024) | 13,104 + 45,104 |
 //! | [`anim`] | a tree (20); a lexeme (63 a tree); an operand (4,096) | 120,976 + 36,560 |
-//! | [`bullets`] | a bullet (890: what a world's bytes can say); a fire pool (24), a burning player (20), a charred spot (32); the lamps and the burned props | 32,736 + 28,952 |
+//! | [`bullets`] | a bullet (192: the game's pool of them); a fire pool (24), a burning player (20), a charred spot (32); the lamps and the burned props | 12,984 + 6,616 |
 //! | [`statistics`] | a place's record (20): events by kit, damage received by place and kit, last hits, streaks, who killed it; a battery's record (16); a place's weapon (16 a place); a note of a place that is out (20) | 6,272 + 28,386 |
 //! | [`objects`] | a held grenade or trap (512) and what a thrown, flying or laid one has; lone damage zones (32), resupply zones (8), anomalies (64) with their groups (128) and zones (256), containers (128), artefacts (255), a Sponge's flight, burst and clouds | 144,108 + 23,430 |
 //! | [`rules`] | the time limit, a place's respawn (20), a respawn point (255), the mode (one enum), a battery (16) and a lying one's body, a container (2), a research unit (3), the rules of Freeze Tag, Artifact Hunt and Catch the Artifact, a range's desk, kills and deaths (20) | 2,978 + 2,878 |
 //! | [`effects`] | the effect player's clock, an effect (1: what the format takes) | 28 + 48 |
 //!
-//! A world's room is 537,020 bytes (every column at its bound, with the tables' lengths and the
-//! columns' marks); the ring of 21 kept worlds takes 11.3 MB. The game's own kept world is a
+//! A world's room is 494,936 bytes (every column at its bound, with the tables' lengths and the
+//! columns' marks); the ring of 21 kept worlds takes 10.4 MB. The game's own kept world is a
 //! history item of 0C0BCCh bytes (789,452; `client-patches/README.md`, "A second of kept
 //! worlds"), 16.6 MB for 21. On the wire a world is at most 61,440 bytes
 //! (`world_frame::MAX_BODY`); the 5,144 recorded worlds the format's check takes are 16,585
 //! bytes on average, and a keep of one copies 55,210 bytes on average (78,634 at most): every
 //! place's fixed rows whether the place is in the match or not, and the live rows of every
-//! table. The fullest of them has 16 places: 30,640 bytes on the wire, 67,027 kept.
+//! table. The fullest of them has 16 places: 30,640 bytes on the wire, 67,027 kept. (Counted
+//! before a bullet's place and drag were rows: 28 bytes more a bullet in the air.)
 //!
 //! # The layout
 //!
@@ -60,7 +61,8 @@
 //! # Memory
 //!
 //! Nothing allocates. A [`World`] and the [`Ring`]'s rooms are placed once into memory the
-//! caller gives ([`World::place`], [`Ring::place`]: `World::BYTES`, `Ring::BYTES`). Every table
+//! caller gives ([`World::place`], [`Ring::place`]: `World::BYTES`, `Ring::BYTES`), every row
+//! written where it lies: no world is built on a stack or held in the program to copy from. Every table
 //! has a bound, stated with where it comes from (the format, the game's own buffers, or, where
 //! neither gives one, a multiple of the most the game data's maps and the recorded worlds
 //! have); at the bound a push says [`column::Full`] with the table's name, and a world that
@@ -74,6 +76,11 @@
 //! ([`bounds::KEPT`]: 21 ticks, a second). Every column marks itself when it is written
 //! through `&mut`; a keep copies every column today, and [`Ring::keep`] says what copying
 //! only the marked ones needs.
+//!
+//! A world has nine parts ([`world::Part`]), and each is kept and restored alone
+//! ([`Ring::keep_part`], [`Ring::restore_part`]): a game whose parts become Rust's one by one
+//! keeps those that are in a room of the ring for each of its own kept states, and the others
+//! in those states still.
 //!
 //! # The wire
 //!
