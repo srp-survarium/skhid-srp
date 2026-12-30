@@ -228,6 +228,28 @@ impl Stage {
         )
     }
 
+    /// A test's own screen over a movie's art, whatever the movie runs.
+    #[cfg(test)]
+    pub(crate) fn open_trial(
+        kind: Movie,
+        bytes: &[u8],
+        viewport: Viewport,
+        open: crate::ui::Open,
+    ) -> Result<Self> {
+        struct Silent;
+        impl Callbacks for Silent {
+            fn call(&self, _: &str, _: &[Value]) -> Value {
+                Value::Undefined
+            }
+        }
+        Self::run(
+            kind.load(bytes)?,
+            viewport,
+            Driver::local(Silent),
+            crate::ui::Run::Trial(open),
+        )
+    }
+
     pub(crate) fn attach(
         artwork: crate::movie::Artwork,
         viewport: Viewport,
@@ -352,6 +374,29 @@ impl Stage {
         }
     }
 
+    /// An editing command with a clipboard of the test's own: what it
+    /// holds, and what the movie copied into it.
+    #[doc(hidden)]
+    pub fn edit(
+        &mut self,
+        code: crate::events::TextControlCode,
+        clipboard: &str,
+    ) -> Result<(bool, Option<String>)> {
+        struct Own<'a>(&'a str, std::cell::Cell<Option<String>>);
+        impl desktop::TextExchange for Own<'_> {
+            fn paste(&self) -> Result<Option<String>> {
+                Ok(Some(self.0.to_owned()))
+            }
+            fn copy(&self, value: &str) -> Result<()> {
+                self.1.set(Some(value.to_owned()));
+                Ok(())
+            }
+        }
+        let own = Own(clipboard, Default::default());
+        let taken = self.owned_input(PlayerEvent::TextControl { code }, &own)?;
+        Ok((taken, own.1.into_inner()))
+    }
+
     pub fn inventory_tab(&mut self) -> Result<Option<bool>> {
         match self.dispatch(Request::InventoryTab)? {
             Value::Null => Ok(None),
@@ -361,13 +406,12 @@ impl Stage {
     }
 
     pub fn controls(&mut self) -> Result<Vec<ControlPoint>> {
+        if let Some(points) = self.view.screen_controls() {
+            return Ok(points?);
+        }
         if !matches!(
             self.kind,
-            Movie::LobbyMenu
-                | Movie::MainMenu
-                | Movie::ReplayPlayer
-                | Movie::Hud
-                | Movie::LoginMenu
+            Movie::LobbyMenu | Movie::MainMenu | Movie::ReplayPlayer | Movie::Hud
         ) {
             return Ok(vec![]);
         }

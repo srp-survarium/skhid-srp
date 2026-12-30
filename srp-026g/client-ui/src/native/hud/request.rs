@@ -1,16 +1,23 @@
-//! What the HUD asks of the game. A screen has no way to ask yet, so each
-//! ends at `Unwritten::Requests`.
+//! What the HUD asks of the game.
 #![forbid(unsafe_code)]
+use crate::Value;
+use crate::native::game::Sound;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Request {
-    /// `sound_play`.
     Play(Sound),
 }
 
-/// The game's sounds, by their number there.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Sound {
-    /// The viewed player froze.
-    Frozen = 12,
+impl Request {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Play(_) => Sound::CALL,
+        }
+    }
+
+    pub fn arguments(self) -> Vec<Value> {
+        match self {
+            Self::Play(sound) => vec![sound.argument()],
+        }
+    }
 }

@@ -45,7 +45,8 @@ mod warning;
 mod weapon;
 
 use crate::Value;
-use crate::ui::{Scene, Screen};
+use crate::native::game::Sound;
+use crate::ui::{Scene, Screen, Told};
 use crosshair::Crosshair;
 use effects::Effects;
 use feed::Feed;
@@ -57,7 +58,7 @@ use player::Player;
 use prompt::Prompt;
 use quick_slots::QuickSlots;
 use readout::Readout;
-use request::{Request, Sound};
+use request::Request;
 use shades::Shades;
 use status::Status;
 use tasks::Tasks;
@@ -137,7 +138,7 @@ impl Hud {
     /// The modes' state changes here alone, and all that follows from it
     /// happens here.
     fn step(&mut self, scene: &Scene<'_>, event: Event) -> Reply<()> {
-        for effect in self.modes.step(event, scene.now())? {
+        for effect in self.modes.step(event, scene.moment())? {
             match effect {
                 Effect::Draw(part) => self.draw_mode(scene, part)?,
                 Effect::LayOut => self.bar.lay_out(scene, &mut self.frame, &self.modes)?,
@@ -145,7 +146,7 @@ impl Hud {
                     self.change(scene, self.frame.interface().force(forced))?;
                 }
                 Effect::FreezeSound => {
-                    Unwritten::Requests.take(Request::Play(Sound::Frozen))?;
+                    self.ask(scene, Request::Play(Sound::Frozen))?;
                 }
             }
         }
@@ -183,6 +184,21 @@ impl Hud {
             Part::Said => self.notices.say(scene, &mut self.frame, modes),
             Part::FreezeMessage => self.notices.say_freeze(scene, &mut self.frame, modes),
         }
+    }
+
+    /// Asks the game, and applies what it tells the HUD meanwhile.
+    fn ask(&mut self, scene: &Scene<'_>, request: Request) -> Reply<()> {
+        scene
+            .ask(request.name(), &request.arguments())
+            .hear(|told| self.told(scene, told).map(drop))
+    }
+
+    fn told(&mut self, scene: &Scene<'_>, told: Told<'_>) -> Reply<Value> {
+        let message = match told {
+            Told::Call(path, args) => Message::parse(path, args)?,
+            Told::Set(path, value) => Message::parse_field(path, value)?,
+        };
+        self.handle(scene, message)
     }
 
     fn handle(&mut self, scene: &Scene<'_>, message: Message) -> Reply<Value> {
@@ -321,12 +337,11 @@ impl Hud {
 
 impl Screen for Hud {
     fn call(&mut self, scene: &Scene<'_>, path: &str, args: &[Value]) -> Reply<Value> {
-        self.handle(scene, Message::parse(path, args)?)
+        self.told(scene, Told::Call(path, args))
     }
 
     fn set(&mut self, scene: &Scene<'_>, path: &str, value: &Value) -> Reply<()> {
-        self.handle(scene, Message::parse_field(path, value)?)
-            .map(drop)
+        self.told(scene, Told::Set(path, value)).map(drop)
     }
 
     fn resize(&mut self, scene: &Scene<'_>) -> Reply<()> {
@@ -342,8 +357,6 @@ impl Screen for Hud {
         self.bar.frame(scene, &self.frame, &self.modes)?;
         self.notices
             .frame(scene, &mut self.frame, &self.modes, &self.bar)?;
-        self.status.frame(scene)?;
-        self.player.frame(scene)?;
         self.ammunition.frame(scene)?;
         self.quick_slots.frame(scene)?;
         self.crosshair.frame(scene)?;
@@ -353,6 +366,8 @@ impl Screen for Hud {
     }
 
     fn tick(&mut self, scene: &Scene<'_>) -> Reply<()> {
+        self.status.tick(scene)?;
+        self.player.tick(scene)?;
         self.crosshair.tick(scene)?;
         self.warning.tick(scene)
     }

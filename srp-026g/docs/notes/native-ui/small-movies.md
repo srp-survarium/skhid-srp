@@ -10,7 +10,7 @@ art in the mounted movies. Nothing was run: no game, no test, no build.
 | --- | ---: | ---: | ---: | ---: | --- |
 | cursor | 1 | 0 | 76 / 76 | 119 | delete the panels, no screen is needed |
 | debug_animations | 5 | 0 | 796 / 6,831 | 0 | nothing: dropped, the game cannot show it |
-| login_menu | 8 | 6 | 2,429 / 11,121 | 1,924 | one form and two dialogs |
+| login_menu | 8 | 6 | 2,429 / 11,121 | deleted | nothing: [its screen](../native-ui.md#login) |
 
 "Own" leaves out the CLIK, Scaleform and GreenSock classes in the movie's
 folder. Besides calls, every movie gets the size, the clock and the input from
@@ -414,6 +414,10 @@ Most of these read members of the old movie (`root.sign_in_btn.label`,
 `Stage::controls()` for a screen.
 
 ## Work packages
+
+**Done, 2026-12-29**, all four: [the screen](../native-ui.md#login), its
+differences in the [engine plan](../../PLAN-RUST-ENGINE.md#differences). The
+converted files named above are deleted. What follows is the plan as it was.
 
 In this order. Together about 1,500 lines of Rust.
 

@@ -19,12 +19,15 @@ mod layout;
 mod lines;
 mod markup;
 mod paint;
+mod typed;
 
 pub(crate) use captions::Letters;
+pub(crate) use editing::Edited;
 pub(super) use fonts::Fonts;
 use layout::Layout;
 use markup::Content;
 pub(super) use paint::Caret;
+pub(crate) use typed::{Face, Height, Lines};
 
 pub(super) struct Paint<'a> {
     pub raster: &'a mut Raster,
@@ -88,14 +91,14 @@ enum Vertical {
     Bottom,
 }
 
-#[derive(Clone, Copy, Default)]
-pub(super) struct Selection {
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub(crate) struct Selection {
     pub anchor: usize,
     pub caret: usize,
 }
 
 impl Selection {
-    pub(in crate::ui) fn range(self) -> Range<usize> {
+    pub fn range(self) -> Range<usize> {
         self.anchor.min(self.caret)..self.anchor.max(self.caret)
     }
     fn clamp(&mut self, len: usize) {

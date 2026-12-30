@@ -1,5 +1,5 @@
-//! Pictures a screen makes of the art's bitmaps and keeps: a cell of a
-//! sheet, a grey copy.
+//! Pictures a screen makes and keeps: a cell of a sheet, a grey copy, one
+//! whose pixels are in the code because the art has none of it.
 use super::*;
 use graphics::Image;
 use ruffle_render::bitmap::BitmapSize;
@@ -29,6 +29,13 @@ impl Scene<'_> {
         let sheet = self.0.whole_image(sheet.0)?;
         self.0
             .cut_image(&sheet, at, BitmapSize { width, height })
+            .map(Cutout)
+    }
+
+    /// Rows of pixels from the top, each alpha, red, green and blue.
+    pub fn paint<const W: usize, const H: usize>(&self, rows: &[[u32; W]; H]) -> Reply<Cutout> {
+        self.0
+            .painted_image((W as u32, H as u32), rows.as_flattened())
             .map(Cutout)
     }
 
@@ -66,9 +73,6 @@ impl Scene<'_> {
             Grain::Hard => ("auto", false),
         };
         let image = self.0.image_node(picture.0.clone());
-        let bitmap = self
-            .0
-            .new_visual("Bitmap", &[image, self.0.text(snapping), Flag(smooth)])?;
-        self.adopt(parent.into(), bitmap, name)
+        self.adopt_image(parent.into(), image, name, snapping, smooth)
     }
 }

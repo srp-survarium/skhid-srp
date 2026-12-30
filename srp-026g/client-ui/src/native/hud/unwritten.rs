@@ -39,8 +39,6 @@ unwritten! {
     ModeTabList "HM6" in TabList;
     // Of the parts a mode's hold keeps, the chat holds its lines.
     HeldParts "HM7" in Chat;
-    // What the HUD asks of the game (`request.rs`): a screen cannot ask yet.
-    Requests "HM4" in;
 }
 
 impl Unwritten {

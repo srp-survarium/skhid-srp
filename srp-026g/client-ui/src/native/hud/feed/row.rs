@@ -2,7 +2,7 @@
 //! how, and the victim's name, from left to right.
 #![forbid(unsafe_code)]
 use super::{Battery, Death, Message, Name, Side, Whose, sponge};
-use crate::ui::{Clip, Item, Label, Scene, Stamp, Symbol};
+use crate::ui::{Clip, Cutout, Grain, Item, Label, Scene, Symbol};
 use std::collections::BTreeMap;
 use ui_model::{Fault, Reply};
 
@@ -72,7 +72,7 @@ impl Line {
 
     fn after(scene: &Scene<'_>, piece: impl Into<Item>) -> Reply<Self> {
         let piece = piece.into();
-        let (x, _) = scene.position(piece)?;
+        let x = scene.position(piece)?.x;
         Ok(Self((x + scene.size(piece).0 + Self::GAP).trunc()))
     }
 
@@ -88,7 +88,7 @@ pub(super) struct Art {
     row: Symbol,
     /// The weapons past the art's own icons, by their number.
     weapons: BTreeMap<u32, Symbol>,
-    sponge: Stamp,
+    sponge: Cutout,
     wall: Symbol,
     ricochet: Symbol,
     pain: Symbol,
@@ -110,7 +110,7 @@ impl Art {
         Ok(Self {
             row: scene.symbol("SrvCombatLogRenderer")?,
             weapons,
-            sponge: scene.stamp(&sponge::pixels())?,
+            sponge: scene.paint(&sponge::pixels())?,
             wall: scene.symbol("CombatLogWallIcon")?,
             ricochet: scene.symbol("CombatLogRicochetIcon")?,
             pain: scene.symbol("CombatLogPainIcon")?,
@@ -154,7 +154,7 @@ impl Art {
         scene.stop_at(icons, number as usize)?;
         let Some(&picture) = self.weapons.get(&number) else {
             if number == Self::SPONGE {
-                let sponge = scene.lay_stamp(icons, &self.sponge, "sponge")?;
+                let sponge = scene.lay(icons, &self.sponge, Grain::Hard, "sponge")?;
                 scene.place_y(sponge, 2.)?;
             }
             line.put(scene, icons)?;
@@ -168,7 +168,7 @@ impl Art {
         let above = ((Self::ICON_HEIGHT - scene.size(picture).1) / 2.)
             .trunc()
             .max(0.);
-        scene.place_y(picture, scene.position(icons)?.1 + above)?;
+        scene.place_y(picture, scene.position(icons)?.y + above)?;
         line.put(scene, picture)?;
         Ok(picture)
     }
@@ -195,7 +195,7 @@ impl Art {
             if told {
                 let mark = scene.snapped_picture(item, picture, "mark")?;
                 let spare = scene.size(beside).1 - scene.size(mark).1;
-                let middle = scene.position(beside)?.1 + spare / 2.;
+                let middle = scene.position(beside)?.y + spare / 2.;
                 scene.place_y(mark, middle.trunc().max(0.))?;
                 line.put(scene, mark)?;
             }

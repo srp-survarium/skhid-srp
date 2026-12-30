@@ -184,7 +184,7 @@ impl Panel {
             stock: label("clipAmmount")?,
             zeros: label("clipAmmount2")?,
             mode: Mode::new(scene, mode)?,
-            tabs: Tabs::new(scene, panel, scene.position(mode)?.1)?,
+            tabs: Tabs::new(scene, panel, scene.position(mode)?.y)?,
         };
         scene.fade(made.zeros, 0.4)?;
         scene.show(panel, false)?;
@@ -212,8 +212,8 @@ impl Panel {
         };
         scene.set_text(self.zeros, zeros)?;
         scene.set_text(self.stock, &digits)?;
-        scene.set_field_width(self.stock, scene.text_width(self.stock)? + 3.)?;
-        let start = scene.position(self.zeros)?.0 + scene.text_width(self.zeros)?;
+        scene.widen(self.stock, scene.text_size(self.stock)?.0 + 3.)?;
+        let start = scene.position(self.zeros)?.x + scene.text_size(self.zeros)?.0;
         scene.place_x(self.stock, start)
     }
 

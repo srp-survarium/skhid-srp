@@ -2,6 +2,7 @@
 //! Tag's: it falls over the fade, at whose end everyone is taken to his
 //! spawn, and lifts at the start of the countdown.
 use super::values::{Millis, Span};
+use crate::native::motion::Ease;
 
 const LIFTS: Millis = Millis::new(500);
 
@@ -20,6 +21,5 @@ pub(super) fn lifting(countdown: Span) -> f64 {
 }
 
 fn eased(part: f64) -> f64 {
-    let t = part.clamp(0., 1.);
-    t * t * (3. - 2. * t)
+    Ease::Smooth.at(part.clamp(0., 1.))
 }

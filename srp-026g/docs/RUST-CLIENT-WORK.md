@@ -3,6 +3,184 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-29 — Interface: one core under every screen
+
+Branch `feat/scaleform-rust-core-join`. **Not on main**, nothing played.
+The login with its controls, the shared tweens and layout, the HUD's frame,
+modes and all parts but the Tab list, the kits, the chat and the speakers, the lobby's wire and the models of the menu, the
+replay player and Rooms were written beside each other. They are one tree
+now, with one of everything. [What a screen has](notes/native-ui.md#the-screens-parts).
+
+### What was double, and what stayed
+
+* **Motion.** The login's own `Motion` and the ammunition's are gone: both
+  are `Tween`s in seconds from `Scene::tween_start`, as the movies'
+  `TweenLite` counted. The scroll bar's held track is a `HeldRepeat`, the
+  hit marker's hold and the warning's a `Deadline`, Research's alarm a
+  `Pulse`. The stamina's flash, the hit marks and the hit marker's fade are
+  clip runs (`Scene::play`).
+* **Time.** `ui::Moment` is the one moment. The modes had their own.
+* **Places and sizes.** `Scene::position` gives a `Point`. `widen` and
+  `heighten` are for art and texts, `scales`, `stretch`, `text_size` stand
+  once. The files `measure`, `playback`, `pose`, `extent`, `centre`,
+  `writing`, `labels`, `room`, `runs`, `points` and `sections` went into
+  `layout`, `timeline`, `text` and `captions`. The login lays itself out by `Fit::Height` and an
+  `Anchor`; a control's label keeps its `Margins`, as `Held` does, and the
+  match bar's captions are that control's `Skin`.
+* **Pictures of the screen's own** are `Cutout`s: a sheet's cell, a grey
+  copy, painted pixels (`Stamp` before). A shadow is `cast_shadow`.
+* **Labels of a timeline** are found without regard to capitals, as the
+  movies' scripts did. The login looked exactly.
+* **What the game tells** a screen, by a call, a value or while it answers,
+  goes through `Told::hear`. It reads the game's rows for every screen,
+  which was the lobby's alone.
+* **What a screen asks.** `Scene::ask(..).hear(..)`. The HUD does it now:
+  Freeze Tag's sound was a missing part. Sounds and cursors by the game's
+  numbers are `native/game.rs`'s, for the menu, the HUD and the lobby too.
+* **The comparison.** A call only the panels make is said once, by movie
+  (`dropped`), and passed over on their side alone: a screen that makes it
+  fails.
+
+The tests follow the owner's rule of the day: the HUD's scripts run at 1920
+x 1080 and resize inside, and of each movie without panels one frame is kept
+(`tests/finished.rs`) in place of the login's and the markers' long scripts.
+
+Two rows of the plan's Differences are gone with the ammunition's own
+tween: its place at exactly half of a motion, and the first motion a frame
+early. Its script now steps on the middle of every motion.
+
+### Still double
+
+* Readers of the game's values: `hud/read.rs`, `lobby_menu/wire.rs`, and
+  small ones in the markers', the menu's, the replay player's and the
+  login's parsers.
+* Texts by key: `native/words.rs` and `hud/frame/texts.rs`.
+* `ui_abi::ButtonSound` in the replay player's actions, the host's type.
+* A text field made in code: `caption` (a line that grows), `column`
+  (centred, of one width) and `paragraph` (by a face named in the code).
+* Letters of another size: `resize_letters` for the text shown,
+  `write_sized` for later texts too.
+* `Shadow` and `Glow` are cast anew, `Shadows` keeps what the art gave.
+
+### Proof
+
+```
+Part:       the joined core, class free, on main: no
+Original:   the converted panels of the same branch, not the executable
+Levels:     against the panels: every script of the HUD's written parts
+            equal (frame, modes, maps with their marks, body, ammunition,
+            crosshair, effects, death view, match bar with its rows, quick
+            slots, tasks, notices, and the smoke script of feed, prompt,
+            warning and readout), and four comparisons of the tweens and
+            anchors
+            the login's and the markers' long scripts ran a last time on
+            this tree and drew what they drew. The login's digest had moved
+            with the painter's fade at cut edges (91fbb3bf86): with that
+            commit alone taken out the old one, 0x58f7ae2a659ef651, returned
+            5 (picture against Scaleform), 6 (delay), 7 (owner): not done
+Not proven: anything in a game. The login against its panels: they are
+            deleted, so one frame and the unit tests are its guard
+```
+
+The fifth comparison of the tweens, the sign-in form's fade, went with the
+login's panels: the form uses that tween now.
+
+### Checks run
+
+* `tools/check rust-ui`: pass (key `3b1cb44374e9`). 685 unit tests, 59 tests on
+  the published movies, Clippy on all targets with warnings denied.
+* `tools/check rust-ui-panels`: pass (key `8f98f74074e4`).
+* `tools/check rust-ui-d3d11`: pass (key `fd3fc6d9ae27`): the 32-bit DLL and the Wine
+  probe, with the login's screen for the first time.
+* Not run: `rust-ui-hooks`. No hook changed.
+
+## 2026-12-29 — Interface: the login as the first screen with controls
+
+[The note's section](notes/native-ui.md#login). Branch
+`feat/scaleform-rust-login`, from `feat/scaleform-rust`. **Not on main.**
+No change of default, no player release, nothing played by the owner.
+
+### Implemented
+
+* **What an interactive screen needs** (`client-ui/src/ui`): input as one
+  closed enum, with the modifiers and held keys kept by the view; values
+  the game writes and reads; `Scene::pick`, which names the frontmost of
+  the nodes a screen lists; `Scene::ask`, which returns the game's answer
+  with what it told the movie meanwhile, as data; typed operations on text
+  fields, sizes, order and labelled frames. Where the converted movies
+  had only a property by name, the operation was taken out and the
+  property calls it (typing and editing, scrolling, masks, formats, sizes).
+* **Controls** (`client-ui/src/native/controls`): button, check box, text
+  input, a long text with its scroll bar, a question with two answers, the
+  stack of dialogs. Beside them focus, pointer, motion and words.
+* **The login** (`client-ui/src/native/login_menu.rs`, 1,446 lines with
+  tests): seven values and calls from the game, six requests to it. The
+  converted panels of this movie (1,928 lines) and their 88 class
+  registrations are deleted. The classes it shared with other movies stay
+  for them.
+* The host's side of the login is unchanged: `Pending::parse`, the action
+  queue, reading the check box. The D3D11 probe gave the password the
+  focus by a member of the old movie; it now presses Tab twice.
+
+### Proof
+
+```
+Part:       login, class free, on main: no
+Original:   the converted panels of the same branch, not the executable
+Levels:     against the panels: 878 of 878 compared frames equal byte for
+            byte at 1280x720, 1920x1080, 1600x1200 and 640x360, one
+            script of 886 steps, every answer and every call to the game
+            equal. At 8 steps the pictures are known to differ, each with
+            its reason in the script and a row in the plan
+            5 (picture against Scaleform), 6 (delay), 7 (owner): not done
+Not proven: anything in a game, or in the Windows DLL. Any order of
+            events the script lacks. Several inputs between two pictures,
+            but for a key with its editing command
+Broken on purpose: a caption's room a pixel wider (step 761); a closed
+            dialog shrunk to 0.91 (433); a released button going up (349);
+            another account keeping the old password (115); the scroll
+            thumb's page a line longer (594); all but the first letter
+            selected on focus (44); terms closed without an answer not
+            declined (800, by the calls); the track's repeats every 210 ms
+            (693: found only after the script held the track at 17 ms steps,
+            at 40 ms it passed)
+Faults of the original kept: a dialog's place by the art's height; both
+            answers as wide as the first needs
+```
+
+The step numbers are of the script at that moment. The panels themselves
+showed three faults of the movie on the way, all in the plan's
+differences: the terms' accept button named `#label_cancel`, a kept
+password in plain letters, and a focus that two changes in one frame
+leave behind. Of the plan's eleven rows for the login the comparison
+showed the accept button's word, the password, the frame a dialog opens
+in and `cancel_changes`. The others were read in the movie's source and
+kept out of the script.
+
+The comparison needs the panels, so it cannot be run any more. What stays
+is the script with one digest of every frame, answer and call at 640x360,
+and `login_dialogs`, `login_keyboard` and the login's part of
+`mounted_movies` on the screen.
+
+### Checks run
+
+* `tools/check rust-ui`: pass (key `6d3e5ac61461`). 133 unit tests, 19
+  tests on the published movies, Clippy on all targets with warnings
+  denied.
+* `tools/check rust-ui-panels`: pass (key `ca555c104b31`).
+* The login's script gives the same digest in a debug and in an optimized
+  build.
+* Not run: `rust-ui-d3d11` and `rust-ui-hooks`. No hook changed. The
+  probe's source did, and nothing has compiled it yet.
+
+### Open
+
+* Not tried: the 32-bit DLL and the Wine probe with this screen
+  (`rust-ui-d3d11`), Scaleform beside it in a game, input delay.
+* The first of the commits that make the core does not build alone: it
+  names the login screen the next one adds.
+* `Scene::ask` returns the game's value, and no screen reads one yet.
+
 ## 2026-12-29 — Interface: no script player; the player markers as the first screen
 
 [What a screen is, where each movie stands](notes/native-ui.md). Branch

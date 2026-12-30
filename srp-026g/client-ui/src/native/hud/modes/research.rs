@@ -1,5 +1,5 @@
 //! Research: the units both teams take.
-use super::values::{Goal, Millis, Moment, goal};
+use super::values::{Goal, Millis, goal};
 use crate::Value;
 use crate::native::glyphs::{Alarm, Face, Letter, colour};
 use crate::native::hud::{
@@ -7,6 +7,8 @@ use crate::native::hud::{
     maps::Spot,
     read::{at_most, bit, number, uint},
 };
+use crate::native::motion::Pulse;
+use crate::ui::Moment;
 use ui_model::{Fault, Reply};
 
 const MOST_UNITS: usize = 3;
@@ -144,13 +146,13 @@ fn unit(row: &[Value; 9], left: &Value) -> Reply<Unit> {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Alert {
     pub alarm: Alarm,
-    since: Moment,
+    pulse: Pulse,
 }
 
 impl Alert {
     /// 1 at its start, 0 half a pulse later.
     pub fn alpha(self, now: Moment) -> f64 {
-        Alarm::pulse(now.since(self.since).get())
+        self.pulse.alpha(now)
     }
 }
 
@@ -174,7 +176,10 @@ impl Research {
                 Some(
                     running(i)
                         .filter(|alert| alert.alarm == alarm)
-                        .unwrap_or(Alert { alarm, since: now }),
+                        .unwrap_or(Alert {
+                            alarm,
+                            pulse: Alarm::pulse(now),
+                        }),
                 )
             })
             .collect();

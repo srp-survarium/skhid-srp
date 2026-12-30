@@ -5,7 +5,7 @@ use super::line::{Line, Side};
 use super::list::List;
 use super::state::{Face, Mood};
 use super::{Icon, Kind, Seconds, Share};
-use crate::ui::{Area, Canvas, Clip, Glow, Item, Label, Scene, Section, Shadows, Symbol};
+use crate::ui::{Area, Canvas, Clip, Glow, Item, Label, Scene, Section, Shadows, Symbol, Then};
 use std::f64::consts::PI;
 use ui_model::{Fault, Reply};
 
@@ -84,7 +84,7 @@ impl Art {
         let sample = scene.spawn(room, symbol, "sample")?;
         let section = |clip, label| scene.section(clip, label).ok_or(Fault::Artwork);
         let drawn = scene.size(sample).0;
-        let cooldown = section(sample, "cooldown")?.first;
+        let cooldown = section(sample, "cooldown")?.first();
         scene.stop_at(sample, cooldown)?;
         let parts = Parts::find(scene, sample)?;
         let (width, height) = Icons::SIZE;
@@ -233,12 +233,14 @@ impl Picture {
 
     fn light(&mut self, scene: &Scene<'_>, art: &Art, face: &Face) -> Reply<()> {
         let at = scene.frame(self.lamp)?;
-        let busy = (art.second.first..art.second.last).contains(&at);
+        let busy = (art.second.first()..art.second.last()).contains(&at);
         match self.seen.look(face, busy) {
-            Some(Light::Count) => scene.play_from(self.lamp, art.count.first),
-            Some(Light::Second) => scene.play_from(self.lamp, art.second.first),
+            Some(Light::Count) => scene.play(self.lamp, art.count, Then::Stay),
+            Some(Light::Second) => scene.play(self.lamp, art.second, Then::Stay),
             // Without a second there is nothing its light is for.
-            None if face.seconds.is_none() && at >= art.second.first => scene.stop_at(self.lamp, 0),
+            None if face.seconds.is_none() && at >= art.second.first() => {
+                scene.stop_at(self.lamp, 0)
+            }
             None => Ok(()),
         }
     }
@@ -292,15 +294,6 @@ impl Picture {
             pen.line_to(x + RADIUS * end.cos(), y + RADIUS * end.sin());
             pen.line_to(x, y);
         })
-    }
-
-    /// A light plays once.
-    pub fn frame(&self, scene: &Scene<'_>, art: &Art) -> Reply<()> {
-        let at = scene.frame(self.lamp)?;
-        if at == art.count.last || at == art.second.last {
-            scene.stop(self.lamp)?;
-        }
-        Ok(())
     }
 }
 

@@ -3,6 +3,7 @@
 use super::frame::{Frame, Slot};
 use super::read::{exactly, text, uint};
 use crate::Value;
+use crate::native::motion::Deadline;
 use crate::ui::{Clip, Label, Scene};
 use std::time::Duration;
 use ui_model::{Fault, Reply};
@@ -31,8 +32,8 @@ impl Message {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Life {
     Away,
-    Coming { until: Duration },
-    Up { until: Duration },
+    Coming { until: Deadline },
+    Up { until: Deadline },
     Going,
 }
 
@@ -40,7 +41,7 @@ enum Life {
 enum Event {
     /// To stay until then, `anew` in other words than before.
     Told {
-        until: Duration,
+        until: Deadline,
         anew: bool,
     },
     /// The movie's next frame is due and this one of the art's is shown.
@@ -80,7 +81,7 @@ impl Life {
             (Self::Going, Frame(frame)) if frame + 1 == Self::OUT => {
                 (Self::Away, Some(Act::Vanish))
             }
-            (Self::Coming { until } | Self::Up { until }, Clock(now)) if now > until => {
+            (Self::Coming { until } | Self::Up { until }, Clock(now)) if until.passed(now) => {
                 (Self::Going, Some(Act::Leave))
             }
             (Self::Coming { .. } | Self::Up { .. } | Self::Going, NewMatch) => {
@@ -122,7 +123,7 @@ impl Warning {
         let words = scene.label(board, "contextText").ok_or(Fault::Artwork)?;
         scene.keep_look(words)?;
         let (width, _) = scene.size(board);
-        let (left, _) = scene.position(words)?;
+        let left = scene.position(words)?.x;
         let warning = Self {
             life: Life::Away,
             clip,
@@ -144,7 +145,7 @@ impl Warning {
         if anew {
             self.fit(scene)?;
         }
-        let until = scene.now() + message.hold;
+        let until = Deadline::after(scene.now(), message.hold);
         self.step(scene, Event::Told { until, anew })
     }
 
@@ -152,13 +153,13 @@ impl Warning {
     /// The slot is not hung again: like the movie's, the warning goes into
     /// the middle by its new width at the next layout only.
     fn fit(&self, scene: &Scene<'_>) -> Reply<()> {
-        let width = (scene.text_width(self.words)? + Self::BORDER).trunc();
+        let width = (scene.text_size(self.words)?.0 + Self::BORDER).trunc();
         let stretch = width / self.width;
         let back = 1. / stretch;
         scene.stretch(self.board, (stretch, 1.))?;
         scene.stretch(self.words, (back, 1.))?;
         scene.place_x(self.words, self.left * back)?;
-        scene.set_field_width(self.words, width - self.left - self.right)?;
+        scene.widen(self.words, width - self.left - self.right)?;
         scene.stretch(self.sign, (back, 1.))?;
         let sign = scene.size(self.sign).0;
         scene.place_x(self.sign, width * 0.5 * back - sign * 0.5)
@@ -207,9 +208,14 @@ mod tests {
         Duration::from_millis(ms)
     }
 
+    /// A second from then.
+    fn hold(ms: u64) -> Deadline {
+        Deadline::after(at(ms), at(1000))
+    }
+
     fn told(ms: u64) -> Event {
         Event::Told {
-            until: at(ms + 1000),
+            until: hold(ms),
             anew: false,
         }
     }
@@ -232,7 +238,7 @@ mod tests {
             Life::Away,
             &[told(0), Frame(0), told(40), Frame(7), Frame(8), told(900)],
         );
-        assert_eq!(up, Life::Up { until: at(1900) });
+        assert_eq!(up, Life::Up { until: hold(900) });
         assert_eq!(acts, [Act::Enter, Act::Stand]);
         // Not at the time itself, only past it.
         assert_eq!(after(up, &[Clock(at(1900))]), (up, vec![]));
@@ -243,7 +249,7 @@ mod tests {
 
     #[test]
     fn it_can_go_before_it_is_up() {
-        let coming = Life::Coming { until: at(1000) };
+        let coming = Life::Coming { until: hold(0) };
         let slow = after(coming, &[Event::Frame(3), Event::Clock(at(1200))]);
         assert_eq!(slow, (Life::Going, vec![Act::Leave]));
     }
@@ -252,18 +258,18 @@ mod tests {
     fn told_while_it_goes_it_still_goes_but_other_words_come_at_once() {
         assert_eq!(after(Life::Going, &[told(0)]), (Life::Going, vec![]));
         let anew = Event::Told {
-            until: at(1000),
+            until: hold(0),
             anew: true,
         };
-        for life in [Life::Going, Life::Up { until: at(5) }] {
-            let coming = Life::Coming { until: at(1000) };
+        for life in [Life::Going, Life::Up { until: hold(5) }] {
+            let coming = Life::Coming { until: hold(0) };
             assert_eq!(after(life, &[anew]), (coming, vec![Act::Enter]));
         }
     }
 
     #[test]
     fn a_new_match_begins_without_it() {
-        let up = Life::Up { until: at(1000) };
+        let up = Life::Up { until: hold(0) };
         let away = after(up, &[Event::NewMatch]);
         assert_eq!(away, (Life::Away, vec![Act::Vanish]));
         assert_eq!(after(Life::Away, &[Event::NewMatch]).1, []);

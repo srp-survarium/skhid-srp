@@ -16,7 +16,16 @@ use compare::{
 use skhid_ui::{Movie, Stage, Value, Viewport};
 use std::time::Duration;
 
-const SIZES: [(u32, u32); 3] = [(1280, 720), (1920, 1080), (2560, 1080)];
+/// The scripts go to other sizes and back themselves.
+const SIZES: [(u32, u32); 1] = [(1920, 1080)];
+/// Where every part hangs is read off the movie at each of these.
+const HUNG_AT: [(u32, u32); 5] = [
+    (1280, 720),
+    (1920, 1080),
+    (2560, 1080),
+    (1024, 768),
+    (3440, 1440),
+];
 
 fn shown(path: &'static str, shown: bool) -> Step {
     Call(path, vec![shown.into()])
@@ -238,11 +247,11 @@ fn every_part_hangs_where_the_movie_hung_it() {
     ];
     let bytes = &support::live_movies(&[Movie::Hud])[&Movie::Hud];
     let size = |(w, h)| Viewport::new(w, h).unwrap();
-    let mut panels = Stage::open(Movie::Hud, bytes, size(SIZES[0]), Silent).unwrap();
-    let mut screen = Stage::open_in_work(Movie::Hud, bytes, size(SIZES[0]), Silent).unwrap();
+    let mut panels = Stage::open(Movie::Hud, bytes, size(HUNG_AT[0]), Silent).unwrap();
+    let mut screen = Stage::open_in_work(Movie::Hud, bytes, size(HUNG_AT[0]), Silent).unwrap();
     // The movie's layout begins with its first frame.
     panels.advance(Duration::from_millis(40)).unwrap();
-    for screen_size in SIZES.into_iter().chain([(1024, 768), (3440, 1440)]) {
+    for screen_size in HUNG_AT {
         panels.resize(size(screen_size)).unwrap();
         screen.resize(size(screen_size)).unwrap();
         for (slot, part, across, down) in parts {

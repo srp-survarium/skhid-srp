@@ -1,6 +1,6 @@
 //! The stamina bar. Its end flashes each time the stamina falls.
 #![forbid(unsafe_code)]
-use crate::ui::{Clip, Scene};
+use crate::ui::{Clip, Scene, Section, Then};
 use ui_model::{Fault, Reply};
 
 pub(super) struct Stamina {
@@ -14,8 +14,8 @@ pub(super) struct Stamina {
 }
 
 impl Stamina {
-    /// The flash's last frame, which is never seen.
-    const END: usize = 39;
+    /// Its first frame is empty and its last is never seen.
+    const FLASH: Section = Section::new(1, 39);
 
     pub fn new(scene: &Scene<'_>, block: Clip) -> Reply<Self> {
         let part = |parent, name| scene.clip(parent, name).ok_or(Fault::Artwork);
@@ -38,18 +38,10 @@ impl Stamina {
 
     pub fn set(&mut self, scene: &Scene<'_>, share: f64) -> Reply<()> {
         if self.share.is_some_and(|before| share < before) {
-            // The first frame is empty.
-            scene.play_from(self.flash, 1)?;
+            scene.play(self.flash, Self::FLASH, Then::Rewind)?;
         }
         self.share = Some(share);
-        scene.set_width(self.fill, scene.size(self.ground).0 * share)?;
+        scene.widen(self.fill, scene.size(self.ground).0 * share)?;
         scene.place_x(self.flash, scene.size(self.fill).0)
-    }
-
-    pub fn frame(&self, scene: &Scene<'_>) -> Reply<()> {
-        if scene.frame(self.flash)? + 1 == Self::END {
-            scene.stop_at(self.flash, 0)?;
-        }
-        Ok(())
     }
 }

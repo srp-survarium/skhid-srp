@@ -6,8 +6,7 @@ use super::{Art, LARGER, RADIUS, RING, across};
 use crate::native::glyphs::{AlarmSign, Face, FaceSize};
 use crate::native::hud::ids::Team;
 use crate::native::hud::modes::research::{Alert, Research, Unit};
-use crate::native::hud::modes::values::Moment;
-use crate::ui::{Canvas, Item, Scene};
+use crate::ui::{Canvas, Item, Moment, Scene};
 use ui_model::Reply;
 
 const FACE: FaceSize = FaceSize {

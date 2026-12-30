@@ -17,7 +17,6 @@ pub(in crate::native::hud) use words::line;
 
 use super::bar::MatchBar;
 use super::freeze::FreezeTag;
-use super::values::Moment;
 use super::{Modes, Said};
 use crate::native::hud::frame::{Frame, Slot};
 use crate::ui::Scene;
@@ -74,7 +73,7 @@ impl Notices {
         };
         let Said { text, size, .. } = said.content();
         self.said.tell(scene, frame, text, *size)?;
-        self.said.fade(scene, said.alpha(Moment::at(scene.now())))?;
+        self.said.fade(scene, said.alpha(scene.moment()))?;
         self.place(scene, frame, modes)
     }
 
@@ -85,13 +84,12 @@ impl Notices {
         };
         let text = words::message(frame.texts(), message.content());
         self.freeze.tell(scene, frame, &text, FREEZE_SIZE)?;
-        self.freeze
-            .fade(scene, message.alpha(Moment::at(scene.now())))?;
+        self.freeze.fade(scene, message.alpha(scene.moment()))?;
         self.place(scene, frame, modes)
     }
 
     pub fn darken(&mut self, scene: &Scene<'_>, modes: &Modes) -> Reply<()> {
-        self.black.draw(scene, modes.black(scene.now()))
+        self.black.draw(scene, modes.black(scene.moment()))
     }
 
     /// The messages that show, the upper one first, and how far down the
@@ -148,7 +146,7 @@ impl Notices {
         bar: &MatchBar,
     ) -> Reply<()> {
         self.follow(scene, frame, modes, bar)?;
-        let now = Moment::at(scene.now());
+        let now = scene.moment();
         if let Some(said) = modes.said() {
             self.said.fade(scene, said.alpha(now))?;
         }

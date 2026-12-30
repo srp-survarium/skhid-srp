@@ -185,12 +185,12 @@ impl Art {
         // Not to be seen: the place and the length of the bar.
         let track = part(scene, bar, "track")?;
         scene.stop(track)?;
-        let (left, _) = scene.position(track)?;
+        let left = scene.position(track)?.x;
         for (from, length) in task.progress.lit(scene.size(track).0.trunc()) {
             let piece = scene.spawn(bar.into(), self.section, "lit")?;
             // Its other frame is a section that is not lit: empty.
             scene.stop_at(piece, 0)?;
-            scene.set_width(piece, length)?;
+            scene.widen(piece, length)?;
             scene.place_x(piece, left + from)?;
         }
         Ok(row)
@@ -203,7 +203,7 @@ impl Art {
         scene.set_text(words, goal)?;
         let (_, height) = scene.text_size(words)?;
         scene.place_y(words, (86. - height) / 2. - 5.)?;
-        scene.set_height(part(scene, row, "selectSprite")?, height)?;
+        scene.heighten(part(scene, row, "selectSprite")?, height)?;
         Ok(row)
     }
 }
@@ -324,7 +324,7 @@ impl Tasks {
     /// Where the part under them begins, from the top of the screen, also
     /// when they do not show.
     pub fn below(&self, scene: &Scene<'_>, frame: &Frame) -> Reply<f64> {
-        let (_, top) = scene.position(frame.slot(Slot::Tasks))?;
+        let top = scene.position(frame.slot(Slot::Tasks))?.y;
         Ok(top + self.height() + Self::BELOW)
     }
 }

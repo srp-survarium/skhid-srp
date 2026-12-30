@@ -2,8 +2,8 @@
 //! with the kind's icon, and the chosen one open with its name.
 #![forbid(unsafe_code)]
 use super::Kind;
+use crate::native::motion::{Blend, Ease, Span, Step, Tween};
 use crate::ui::{Clip, Label, Scene, Symbol};
-use std::time::Duration;
 use ui_model::{Fault, Reply};
 
 /// All that moves of a tab, in its own units.
@@ -47,17 +47,19 @@ impl Shape {
             name_alpha: 1.,
         }
     }
+}
 
-    fn towards(self, to: Self, share: f64) -> Self {
-        let on = |from: f64, to: f64| (to - from) * share + from;
+impl Blend for Shape {
+    fn blend(from: Self, to: Self, ratio: f64) -> Self {
+        let on = |from, to| f64::blend(from, to, ratio);
         let both = |from: (f64, f64), to: (f64, f64)| (on(from.0, to.0), on(from.1, to.1));
         Self {
-            plate: both(self.plate, to.plate),
-            icon: both(self.icon, to.icon),
-            icon_scale: on(self.icon_scale, to.icon_scale),
-            name: both(self.name, to.name),
-            name_width: on(self.name_width, to.name_width),
-            name_alpha: on(self.name_alpha, to.name_alpha),
+            plate: both(from.plate, to.plate),
+            icon: both(from.icon, to.icon),
+            icon_scale: on(from.icon_scale, to.icon_scale),
+            name: both(from.name, to.name),
+            name_width: on(from.name_width, to.name_width),
+            name_alpha: on(from.name_alpha, to.name_alpha),
         }
     }
 }
@@ -67,25 +69,18 @@ fn open_width(text_width: f64) -> f64 {
     (text_width + 37.).trunc()
 }
 
-/// Fast at first, slow at its end.
-fn ease_out(share: f64) -> f64 {
-    let rest = 1. - share;
-    1. - rest * rest
-}
-
+/// The way to a shape, in seconds.
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Leg {
     to: Shape,
-    lasts: Duration,
+    lasts: f64,
 }
 
-/// A tab on its way, from what was drawn when the leg began. So a tab
-/// told otherwise half way turns round where it is.
+/// A tab on its way. Each leg goes from what is drawn as it begins, so a
+/// tab told otherwise half way turns round where it is.
 #[derive(Clone, Copy, PartialEq, Debug)]
-struct Motion {
-    from: Shape,
-    began: Duration,
-    leg: Leg,
+struct Way {
+    leg: Tween<Shape>,
     then: Option<Leg>,
 }
 
@@ -102,12 +97,12 @@ struct Tab {
     name: Label,
     text: String,
     state: State,
-    motion: Option<Motion>,
+    way: Option<Way>,
 }
 
 impl Tab {
-    const SHORT: Duration = Duration::from_millis(200);
-    const LONG: Duration = Duration::from_millis(300);
+    const SHORT: f64 = 0.2;
+    const LONG: f64 = 0.3;
 
     fn new(scene: &Scene<'_>, panel: Clip, art: Symbol, y: f64) -> Reply<Self> {
         let node = scene.spawn(panel.into(), art, "tab")?;
@@ -121,7 +116,7 @@ impl Tab {
             name: scene.label(node, "textField").ok_or(Fault::Artwork)?,
             text: String::new(),
             state: State::Shut,
-            motion: None,
+            way: None,
         };
         scene.stop(tab.icon)?;
         scene.fade(tab.name, 0.)?;
@@ -129,7 +124,7 @@ impl Tab {
         Ok(tab)
     }
 
-    fn set(&mut self, scene: &Scene<'_>, kind: &Kind, state: State, now: Duration) -> Reply<()> {
+    fn set(&mut self, scene: &Scene<'_>, kind: &Kind, state: State) -> Reply<()> {
         let renamed = self.text != kind.name;
         if renamed {
             self.text.clone_from(&kind.name);
@@ -138,21 +133,29 @@ impl Tab {
         scene.stop_at(self.icon, kind.icon as usize)?;
         let changed = self.state != state;
         self.state = state;
-        let (first, second) = match state {
+        let ((narrow, lasts), then) = match state {
             // Another name opens it anew, at its own width.
             State::Open if changed || renamed => {
-                let open = Shape::open(scene.text_width(self.name)?);
-                ((Shape::NARROW, Self::SHORT), (open, Self::LONG))
+                let open = Shape::open(scene.text_size(self.name)?.0);
+                let then = Leg {
+                    to: open,
+                    lasts: Self::LONG,
+                };
+                ((Shape::NARROW, Self::SHORT), then)
             }
-            State::Shut if changed => ((Shape::NARROW, Self::LONG), (Shape::SHUT, Self::SHORT)),
+            State::Shut if changed => {
+                let then = Leg {
+                    to: Shape::SHUT,
+                    lasts: Self::SHORT,
+                };
+                ((Shape::NARROW, Self::LONG), then)
+            }
             State::Open | State::Shut => return Ok(()),
         };
-        let leg = |(to, lasts)| Leg { to, lasts };
-        self.motion = Some(Motion {
-            from: self.drawn(scene)?,
-            began: now,
-            leg: leg(first),
-            then: Some(leg(second)),
+        let span = Span::seconds(scene.tween_start(), lasts);
+        self.way = Some(Way {
+            leg: Tween::new(span, Ease::OutSquare, self.drawn(scene)?, narrow),
+            then: Some(then),
         });
         Ok(())
     }
@@ -160,38 +163,34 @@ impl Tab {
     fn drawn(&self, scene: &Scene<'_>) -> Reply<Shape> {
         Ok(Shape {
             plate: scene.size(self.plate),
-            icon: scene.position(self.icon)?,
-            icon_scale: scene.scale_now(self.icon)?.0,
-            name: scene.position(self.name)?,
+            icon: scene.position(self.icon)?.into(),
+            icon_scale: scene.scales(self.icon)?.0,
+            name: scene.position(self.name)?.into(),
             name_width: scene.size(self.name).0,
             name_alpha: scene.alpha(self.name)?,
         })
     }
 
     fn draw(&self, scene: &Scene<'_>, shape: Shape) -> Reply<()> {
-        scene.set_width(self.plate, shape.plate.0)?;
-        scene.set_height(self.plate, shape.plate.1)?;
+        scene.widen(self.plate, shape.plate.0)?;
+        scene.heighten(self.plate, shape.plate.1)?;
         scene.scale(self.icon, shape.icon_scale)?;
         scene.place(self.icon, shape.icon.0, shape.icon.1)?;
-        scene.set_field_width(self.name, shape.name_width)?;
+        scene.widen(self.name, shape.name_width)?;
         scene.place(self.name, shape.name.0, shape.name.1)?;
         scene.fade(self.name, shape.name_alpha)
     }
 
-    fn frame(&mut self, scene: &Scene<'_>, now: Duration) -> Reply<()> {
-        while let Some(motion) = self.motion {
-            let Motion { leg, began, .. } = motion;
-            let gone = now.saturating_sub(began);
-            if gone < leg.lasts {
-                let share = ease_out(gone.as_secs_f64() / leg.lasts.as_secs_f64());
-                return self.draw(scene, motion.from.towards(leg.to, share));
+    fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
+        while let Some(way) = self.way {
+            match way.leg.at(scene.moment()) {
+                Step::Waiting => return Ok(()),
+                Step::Running(shape) => return self.draw(scene, shape),
+                Step::Finished(shape) => self.draw(scene, shape)?,
             }
-            self.draw(scene, motion.from.towards(leg.to, 1.))?;
-            self.motion = match motion.then {
-                Some(leg) => Some(Motion {
-                    from: self.drawn(scene)?,
-                    began: began + motion.leg.lasts,
-                    leg,
+            self.way = match way.then {
+                Some(Leg { to, lasts }) => Some(Way {
+                    leg: way.leg.then(lasts, self.drawn(scene)?, to),
                     then: None,
                 }),
                 None => None,
@@ -207,9 +206,6 @@ pub(super) struct Tabs {
     y: f64,
     /// By the place of their kinds.
     tabs: Vec<Tab>,
-    /// The clock at the movie's last frame. A motion counts from there, so
-    /// it is under way in the first frame after the game's word.
-    frame: Duration,
 }
 
 impl Tabs {
@@ -223,7 +219,6 @@ impl Tabs {
             art: scene.symbol("ResAmmo")?,
             y,
             tabs: Vec::new(),
-            frame: scene.now(),
         };
         // The art of a tab is looked at now, not at the first weapon.
         tabs.fit(scene, 1)?;
@@ -255,7 +250,7 @@ impl Tabs {
             } else {
                 State::Shut
             };
-            tab.set(scene, kind, state, self.frame)?;
+            tab.set(scene, kind, state)?;
         }
         // By their widths now: they move on only at the game's next word,
         // which comes with each step of the crosshair.
@@ -272,18 +267,14 @@ impl Tabs {
     pub fn room_left(&self, scene: &Scene<'_>) -> Reply<f64> {
         let mut widest = 0f64;
         for tab in &self.tabs {
-            widest = widest.max(open_width(scene.text_width(tab.name)?));
+            widest = widest.max(open_width(scene.text_size(tab.name)?.0));
         }
         let tabs = self.tabs.len() as f64 * 15. + widest - 15.;
         Ok((204. - tabs).min(115.))
     }
 
     pub fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        self.frame = scene.now();
-        for tab in &mut self.tabs {
-            tab.frame(scene, self.frame)?;
-        }
-        Ok(())
+        self.tabs.iter_mut().try_for_each(|tab| tab.frame(scene))
     }
 }
 
@@ -296,10 +287,10 @@ mod tests {
         let open = Shape::open(60.45);
         assert_eq!(open.plate, (97., 28.));
         assert_eq!(open.icon, (79., 4.));
-        let half = Shape::NARROW.towards(open, ease_out(0.5));
+        let half = Shape::blend(Shape::NARROW, open, 0.75);
         assert_eq!(half.plate, (15. + 82. * 0.75, 28.));
         assert_eq!(half.name_alpha, 0.75);
-        assert_eq!(Shape::NARROW.towards(open, ease_out(0.)), Shape::NARROW);
-        assert_eq!(Shape::SHUT.towards(open, 1.).plate, open.plate);
+        assert_eq!(Shape::blend(Shape::NARROW, open, 0.), Shape::NARROW);
+        assert_eq!(Shape::blend(Shape::SHUT, open, 1.).plate, open.plate);
     }
 }

@@ -9,10 +9,12 @@ enum Hit {
     Target(Id),
 }
 
-enum Probe {
+enum Probe<'a> {
     Pointer,
     Stencil,
     Collect(Vec<V>),
+    /// The nodes a screen cares about. Everything else is air.
+    Among(&'a [Id]),
 }
 
 struct Test<'a> {
@@ -33,7 +35,7 @@ impl Test<'_> {
         !matches!(self.pick(id, p, &mut Probe::Stencil), Hit::Empty)
     }
 
-    fn pick(&self, id: Id, (x, y): (f64, f64), probe: &mut Probe) -> Hit {
+    fn pick(&self, id: Id, (x, y): (f64, f64), probe: &mut Probe<'_>) -> Hit {
         let Some(node) = self.store.visual(id) else {
             return Hit::Empty;
         };
@@ -129,6 +131,13 @@ impl Test<'_> {
         if !area.map_or(own || drawn, |area| self.covers(area)) {
             return Hit::Empty;
         }
+        if let Probe::Among(nodes) = probe {
+            return if nodes.contains(&id) {
+                Hit::Target(id)
+            } else {
+                Hit::Geometry
+            };
+        }
         if stencil
             || !self
                 .view
@@ -155,6 +164,20 @@ impl View {
         match probe.pick(self.stage, (x, y), &mut Probe::Pointer) {
             Hit::Target(id) => id,
             _ => self.stage,
+        }
+    }
+
+    /// The frontmost of these nodes that has something drawn under the
+    /// point of the window, itself or in a part of it.
+    pub(super) fn pick(&self, (x, y): (f64, f64), among: &[Id]) -> Option<Id> {
+        let probe = Test {
+            view: self,
+            store: &self.store.borrow(),
+            stage: (x, y),
+        };
+        match probe.pick(self.stage, (x, y), &mut Probe::Among(among)) {
+            Hit::Target(id) => Some(id),
+            _ => None,
         }
     }
 

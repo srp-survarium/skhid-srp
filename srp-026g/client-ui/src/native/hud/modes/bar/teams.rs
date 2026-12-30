@@ -101,7 +101,7 @@ impl Team {
         let number = scene.label(bar, number).ok_or(Fault::Artwork)?;
         let heads = HeadRow::new(scene, bar, heads, head)?;
         scene.stop(gauge)?;
-        let place = |part: Item| -> Reply<_> { Ok((part, scene.position(part)?.0)) };
+        let place = |part: Item| -> Reply<_> { Ok((part, scene.position(part)?.x)) };
         Ok(Self {
             places: [
                 place(gauge.into())?,

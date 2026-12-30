@@ -1,12 +1,13 @@
 //! The modes without teams: Catch the Artifact, Arms Race and Free for All.
 //! Every player is ranked for himself.
-use super::values::{Goal, Millis, Moment, Places, Seconds, Span, goal};
+use super::values::{Goal, Millis, Places, Seconds, Span, goal};
 use crate::Value;
 use crate::native::hud::{
     ids::Place,
     maps::Spot,
     read::{at_most, exactly, uint},
 };
+use crate::ui::Moment;
 use ui_model::{Fault, Reply};
 
 /// The longest goal of Catch the Artifact, and the longest an artefact lies.
@@ -161,7 +162,7 @@ impl Field {
     }
 
     pub fn lying(&self, now: Moment) -> impl Iterator<Item = Lying> {
-        let gone = now.since(self.told);
+        let gone = Millis::between(self.told, now);
         self.artefacts.lying.iter().map(move |lying| Lying {
             returns: lying.returns.map(|left| left.after(gone)),
             ..*lying

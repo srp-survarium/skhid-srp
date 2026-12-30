@@ -6,8 +6,8 @@ use super::{Art, ORB, RADIUS, RING, across, circle};
 use crate::native::glyphs;
 use crate::native::hud::ids::Team;
 use crate::native::hud::modes::solo::{Field, Lying};
-use crate::native::hud::modes::values::{Moment, Span};
-use crate::ui::{Canvas, Item, Scene};
+use crate::native::hud::modes::values::Span;
+use crate::ui::{Canvas, Item, Moment, Scene};
 use ui_model::Reply;
 
 struct Marker {
@@ -39,7 +39,7 @@ impl Marker {
     }
 
     fn draw(&mut self, scene: &Scene<'_>, lying: Lying, x: f64) -> Reply<()> {
-        if scene.position(self.circle)?.0 != x {
+        if scene.position(self.circle)?.x != x {
             scene.place_x(self.circle, x)?;
         }
         let ring = lying.returns.map_or(0., Span::part_left);

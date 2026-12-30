@@ -5,7 +5,10 @@
 #![forbid(unsafe_code)]
 #![allow(dead_code, reason = "each test uses a part of it")]
 use crate::support::{live_movies, shot};
-use skhid_ui::{Callbacks, Effect, Movie, Stage, Value, Viewport, events::PlayerEvent};
+use skhid_ui::{
+    Callbacks, Effect, Movie, Stage, Value, Viewport,
+    events::{PlayerEvent, TextControlCode},
+};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 pub enum Step {
@@ -14,11 +17,19 @@ pub enum Step {
     /// Milliseconds of the game's clock.
     Advance(u64),
     /// What the game does between two pictures: only the last is compared,
-    /// with every answer. For a match's start, whose half told states no
-    /// player sees.
+    /// with every answer. A match's start, whose half told states no player
+    /// sees, or a key and the editing command it stands for.
     AtOnce(Vec<Step>),
     Input(PlayerEvent),
+    /// An editing command, with this in the clipboard. What it copied is
+    /// part of the answer.
+    Edit(TextControlCode, &'static str),
     Resize(u32, u32),
+    /// A step after which the two are known to look different, for the
+    /// reason given here and in the plan's Differences. What they answer
+    /// and ask is still compared, and equal pictures fail: the reason is
+    /// gone then.
+    Differs(&'static str, Box<Step>),
 }
 
 /// The game's side: its answer to a call of the movie.
@@ -30,19 +41,41 @@ pub fn silent(_: &str, _: &[Value]) -> Value {
 
 type Asked = Rc<RefCell<Vec<(String, Vec<Value>)>>>;
 
-struct Recorded(Asked, Game);
+/// Which of a movie's programs a side runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Program {
+    Panels,
+    InWork,
+    /// The screen players get.
+    Finished,
+}
 
-/// What the converted controls still call out and the host drops, since the
-/// game has no such action (`src/game.rs`). No screen asks for it.
-const DROPPED: [&str; 3] = ["__handleEvent", "chat_enter_start", "chat_enter_cancel"];
+struct Recorded {
+    movie: Movie,
+    program: Program,
+    asked: Asked,
+    game: Game,
+}
+
+/// What a movie's panels still call out and the host drops, since the game
+/// has no such action there (`src/game.rs`). The next movie's go here. It
+/// hides nothing a screen does: its calls are all compared.
+fn dropped(movie: Movie, call: &str) -> bool {
+    matches!(
+        (movie, call),
+        (_, "__handleEvent") | (Movie::Hud, "chat_enter_start" | "chat_enter_cancel")
+    )
+}
 
 impl Callbacks for Recorded {
     fn call(&self, name: &str, args: &[Value]) -> Value {
-        if DROPPED.contains(&name) {
+        if self.program == Program::Panels && dropped(self.movie, name) {
             return Value::Undefined;
         }
-        self.0.borrow_mut().push((name.to_owned(), args.to_vec()));
-        (self.1)(name, args)
+        self.asked
+            .borrow_mut()
+            .push((name.to_owned(), args.to_vec()));
+        (self.game)(name, args)
     }
 }
 
@@ -96,14 +129,18 @@ struct Side {
 }
 
 impl Side {
-    fn open(kind: Movie, bytes: &[u8], (w, h): (u32, u32), game: Game, in_work: bool) -> Self {
+    fn open(program: Program, movie: Movie, bytes: &[u8], (w, h): (u32, u32), game: Game) -> Self {
         let asked = Asked::default();
-        let callbacks = Recorded(asked.clone(), game);
+        let callbacks = Recorded {
+            movie,
+            program,
+            asked: asked.clone(),
+            game,
+        };
         let viewport = Viewport::new(w, h).unwrap();
-        let stage = if in_work {
-            Stage::open_in_work(kind, bytes, viewport, callbacks)
-        } else {
-            Stage::open(kind, bytes, viewport, callbacks)
+        let stage = match program {
+            Program::InWork => Stage::open_in_work(movie, bytes, viewport, callbacks),
+            Program::Panels | Program::Finished => Stage::open(movie, bytes, viewport, callbacks),
         }
         .unwrap();
         Self {
@@ -134,10 +171,14 @@ impl Side {
             }
             Step::AtOnce(steps) => steps.iter().map(|step| self.step(step)).collect(),
             Step::Input(event) => format!("{:?}", self.stage.input(*event).ok()),
+            Step::Edit(code, clipboard) => {
+                format!("{:?}", self.stage.edit(*code, clipboard).ok())
+            }
             Step::Resize(w, h) => {
                 self.stage.resize(Viewport::new(*w, *h).unwrap()).unwrap();
                 String::new()
             }
+            Step::Differs(_, step) => return self.step(step),
         };
         for shown in &self.unseen {
             // Refused while the movie has no such part: nothing to hide.
@@ -200,7 +241,9 @@ fn describe(step: &Step) -> String {
         Step::Advance(ms) => format!("advance {ms} ms"),
         Step::AtOnce(steps) => steps.iter().map(describe).collect::<Vec<_>>().join(", "),
         Step::Input(event) => format!("input {event:?}"),
+        Step::Edit(code, _) => format!("edit {code:?}"),
         Step::Resize(w, h) => format!("resize {w}x{h}"),
+        Step::Differs(why, step) => format!("{}, known to differ: {why}", describe(step)),
     }
 }
 
@@ -299,8 +342,9 @@ pub fn against_panels_without(
         planes: 0,
     };
     for &size in sizes {
-        let mut panels = Side::open(kind, &movies[&kind], size, game, false).without(missing);
-        let mut screen = Side::open(kind, &movies[&kind], size, game, true);
+        let open = |program| Side::open(program, kind, &movies[&kind], size, game);
+        let mut panels = open(Program::Panels).without(missing);
+        let mut screen = open(Program::InWork);
         for (i, step) in script().iter().enumerate() {
             let at = format!("step {i} ({}) at {}x{}", describe(step), size.0, size.1);
             assert_eq!(screen.step(step), panels.step(step), "{at}: answers");
@@ -311,6 +355,10 @@ pub fn against_panels_without(
             outcome.planes += new.effects().len();
             let regions = regions(new.dimensions());
             let (a, b) = (pixels(&old, &regions), pixels(&new, &regions));
+            if let Step::Differs(..) = step {
+                assert!(a != b, "{at}: they do not differ");
+                continue;
+            }
             if a != b {
                 let test = std::thread::current();
                 let name = format!("{}-{}-{i}", test.name().unwrap_or("main"), size.0);
@@ -333,22 +381,22 @@ pub fn against_panels_without(
     outcome
 }
 
-/// A finished screen's script: every frame and answer folded into one
-/// number, kept beside the script. It changes only when the picture does.
-pub fn digest(kind: Movie, size: (u32, u32), game: Game, script: Vec<Step>) -> u64 {
+/// The last frame of a script on the screen players get, as one number: what
+/// stays of a movie's comparison when its panels are gone. Written with the
+/// other pictures when they are asked for.
+pub fn last_frame(kind: Movie, size: (u32, u32), game: Game, script: Vec<Step>) -> u64 {
     let movies = live_movies(&[kind]);
-    let mut screen = Side::open(kind, &movies[&kind], size, game, false);
-    let mut hash = 0xcbf2_9ce4_8422_2325u64;
-    let mut fold = |bytes: &[u8]| {
-        for &byte in bytes {
-            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    };
+    let mut screen = Side::open(Program::Finished, kind, &movies[&kind], size, game);
     for step in &script {
-        fold(screen.step(step).as_bytes());
-        let frame = screen.stage.render().unwrap();
-        fold(frame.rgba());
+        screen.step(step);
     }
+    let frame = screen.stage.render().unwrap();
+    shot(&format!("{kind:?}"), &frame);
     assert_eq!(skhid_ui::unhandled_errors(), 0);
-    hash
+    frame
+        .rgba()
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        })
 }

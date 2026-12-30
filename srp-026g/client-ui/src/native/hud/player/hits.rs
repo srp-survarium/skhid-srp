@@ -2,7 +2,7 @@
 //! came from. A mark goes round as the player turns, and with its clip's
 //! end.
 #![forbid(unsafe_code)]
-use crate::ui::{Clip, Item, Scene, Symbol};
+use crate::ui::{Clip, Item, Scene, Section, Symbol, Then};
 use std::f64::consts::FRAC_PI_2;
 use ui_model::Reply;
 
@@ -25,8 +25,8 @@ pub(super) struct Hits {
 impl Hits {
     /// In HUD units.
     const RADIUS: f64 = 230.;
-    /// The mark's last frame, which is empty.
-    const END: usize = 48;
+    /// The mark's last frame is empty.
+    const RUN: Section = Section::new(0, 48);
     /// The game tells the turn each tick. Less than this is no turn.
     const LEAST_TURN: f64 = 0.0001;
 
@@ -40,8 +40,10 @@ impl Hits {
     }
 
     pub fn hit(&mut self, scene: &Scene<'_>, direction: f64) -> Reply<()> {
+        let clip = scene.spawn(self.layer, self.art, "mark")?;
+        scene.play(clip, Self::RUN, Then::Stay)?;
         let mark = Mark {
-            clip: scene.spawn(self.layer, self.art, "mark")?,
+            clip,
             direction,
             turn: self.turn,
         };
@@ -51,13 +53,13 @@ impl Hits {
     }
 
     fn place(&self, scene: &Scene<'_>, mark: &Mark) -> Reply<()> {
-        let (x, y) = scene.window_centre(self.layer);
+        let centre = scene.window_centre(self.layer);
         // Counter-clockwise from the right, as the ground is seen from above.
         let angle = mark.turn - self.turn + mark.direction;
         scene.place(
             mark.clip,
-            x + angle.cos() * Self::RADIUS,
-            y - angle.sin() * Self::RADIUS,
+            centre.x + angle.cos() * Self::RADIUS,
+            centre.y - angle.sin() * Self::RADIUS,
         )?;
         scene.turn(mark.clip, (FRAC_PI_2 - angle).to_degrees())
     }
@@ -78,13 +80,12 @@ impl Hits {
             .try_for_each(|mark| scene.remove(mark.clip))
     }
 
-    /// The step after this would bring a mark's end.
-    pub fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
+    pub fn tick(&mut self, scene: &Scene<'_>) -> Reply<()> {
         for mark in std::mem::take(&mut self.marks) {
-            if scene.frame(mark.clip)? + 1 == Self::END {
-                scene.remove(mark.clip)?;
-            } else {
+            if scene.playing(mark.clip)? {
                 self.marks.push(mark);
+            } else {
+                scene.remove(mark.clip)?;
             }
         }
         Ok(())

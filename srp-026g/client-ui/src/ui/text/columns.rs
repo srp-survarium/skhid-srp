@@ -12,7 +12,7 @@ impl View {
             field.multiline = true;
             field.wrap = true;
         })?;
-        self.set_field_extent(id, true, width)
+        self.size_text(id, true, width)
     }
 
     /// Another text in the field's own style but for its size, which later

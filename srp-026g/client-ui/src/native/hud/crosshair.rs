@@ -197,7 +197,6 @@ impl Crosshair {
     }
 
     pub fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        self.marker.frame(scene)?;
         self.ring.frame(scene)
     }
 

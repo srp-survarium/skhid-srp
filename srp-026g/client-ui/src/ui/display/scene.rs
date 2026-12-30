@@ -3,6 +3,7 @@
 //! handle is made, so no operation is looked up or refused at run time.
 //! A screen keeps handles only to nodes still in the tree.
 use super::*;
+use crate::ui::text::{Edited, Face, Height, Lines, Selection};
 use swf::{Fixed8, Fixed16, GlowFilterFlags};
 
 mod art_space;
@@ -10,42 +11,34 @@ mod authored;
 mod bitmaps;
 mod blend;
 mod captions;
-mod centre;
 mod columns;
 mod cutouts;
-mod extent;
 mod fills;
+mod game;
 mod glow;
-mod labels;
+mod input;
+mod layout;
 mod lines;
-mod measure;
 mod order;
 mod pieces;
-mod playback;
-mod points;
-mod pose;
-mod room;
-mod runs;
-mod sections;
 mod series;
 mod shade;
 mod shadow;
 mod shadows;
 mod sheets;
 mod siblings;
-mod stamps;
+mod text;
+mod timeline;
 mod turn;
-mod writing;
-
 pub(crate) use cutouts::{Cutout, Grain};
+pub(crate) use fills::Stop;
 pub(crate) use glow::Glow;
-pub(crate) use sections::Section;
+pub(crate) use input::Point;
 pub(crate) use shadow::Shadow;
 pub(crate) use shadows::Shadows;
 pub(crate) use sheets::{Cell as SheetCell, Sheet};
-pub(crate) use stamps::Stamp;
-
-pub(crate) use fills::Stop;
+pub(in crate::ui) use timeline::{FrameClock, Playing};
+pub(crate) use timeline::{Moment, Section, Then, TweenStart};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Item(Id);
@@ -176,16 +169,18 @@ pub struct NodeView {
     pub visible: bool,
     pub x: f64,
     pub y: f64,
-    pub scale: f64,
-    /// Its size in its parent's space, hidden children counted.
+    /// What it covers in its parent, hidden parts included.
     pub width: f64,
     pub height: f64,
+    pub scale: f64,
     pub alpha: f64,
     /// A clip's frame, from 0.
     pub frame: Option<usize>,
     pub text: Option<String>,
     pub text_color: Option<u32>,
     pub children: usize,
+    /// The middle of its box, in the window's pixels.
+    pub centre: (f64, f64),
 }
 
 pub(crate) struct Scene<'a>(pub(in crate::ui) &'a View);
@@ -238,6 +233,13 @@ impl Scene<'_> {
     /// A bitmap symbol, smoothed when scaled.
     pub fn picture(&self, parent: Item, symbol: Symbol, name: &str) -> Reply<Item> {
         self.bitmap(parent, symbol, name, true)
+    }
+
+    /// Whether a picture's pixels are blended when it is scaled.
+    pub fn smooth(&self, picture: Item, smooth: bool) -> Reply<()> {
+        self.0
+            .write_field(Object(picture.0), "smoothing", Flag(smooth))?;
+        self.0.update(picture.0, |_| ())
     }
 
     pub fn remove(&self, node: impl Into<Item>) -> Reply<()> {
@@ -386,25 +388,27 @@ impl View {
             node = Item(scene.named(node, name).next()?);
         }
         let id = node.0;
-        let (width, height) = scene.size(node);
         let fonts = &self.art.fonts;
+        let (width, height) = scene.size(node);
+        let window = self.control_bounds(id, Some(self.stage));
         self.visual(id, |d| {
-            let (x, y) = d.origin(fonts);
+            let (x, y) = d.position(fonts);
             NodeView {
                 visible: d.visible,
                 x,
                 y,
-                scale: d.pose.scale().0,
                 width,
                 height,
+                scale: d.pose.scale().0,
                 alpha: d.color.a_multiply.to_f64(),
                 frame: match &d.visual {
                     Visual::Clip(clip) => Some(clip.frame),
                     _ => None,
                 },
                 text: d.field().map(|f| f.shown_text().to_owned()),
-                text_color: d.field().map(text::Field::color),
+                text_color: d.field().map(crate::ui::text::Field::color),
                 children: d.children.len(),
+                centre: (window.x + window.width / 2., window.y + window.height / 2.),
             }
         })
     }

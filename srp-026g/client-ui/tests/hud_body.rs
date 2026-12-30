@@ -14,7 +14,8 @@ use compare::{
 use skhid_ui::{Movie, Value};
 use std::f64::consts::PI;
 
-const SIZES: [(u32, u32); 3] = [(1280, 720), (1920, 1080), (2560, 1080)];
+/// The scripts go to other sizes and back themselves.
+const SIZES: [(u32, u32); 1] = [(1920, 1080)];
 
 /// The block at the bottom right, and the ring of the marks without the
 /// boxes of the prompt and the chat, which their art fills with a black
@@ -72,27 +73,16 @@ fn hit(radians: f64) -> Step {
     numbers("root.hit_player", &[single(radians), 1.])
 }
 
-/// Longer than a frame of the movie. No frame falls on the middle of a
-/// tab's motion: there the movie's seconds in floating point can be a
-/// twentieth of a unit short.
+/// Longer than a frame of the movie, and a round share of a tab's motion:
+/// a frame falls on its very middle, where the last bit of the movie's
+/// seconds decides a twentieth of a unit.
 fn frames(count: usize) -> impl Iterator<Item = Step> {
-    (0..count).map(|_| Advance(37))
-}
-
-/// The movie counts every motion of its tweens from its last frame, but
-/// the very first one from the moment it is asked for. A speaker's name
-/// that starts to fade is that one here.
-fn opened() -> Vec<Step> {
-    vec![
-        Call("root.srp_voice_talking", vec!["Wolf".into(), "mate".into()]),
-        Call("root.srp_voice_talking", vec![]),
-        Advance(40),
-    ]
+    (0..count).map(|_| Advance(40))
 }
 
 /// As the game tells a match's first state.
 fn spawned() -> Vec<Step> {
-    let mut steps = opened();
+    let mut steps = vec![Advance(40)];
     steps.push(Call("root.reset", vec![]));
     steps.extend((1..=6).map(|part| health(part, 1., 0.5)));
     steps.extend([shown("root.show_stamina", true), stamina(100.), Advance(37)]);
@@ -277,7 +267,7 @@ impl Weapon {
     fn moving(&self, count: usize) -> Vec<Step> {
         let mut steps = vec![self.told(true, 1.)];
         for at in 0..count {
-            steps.push(Advance(37));
+            steps.push(Advance(40));
             if at % 2 == 1 {
                 steps.push(self.told(true, 1. + 0.1 * at as f64));
             }

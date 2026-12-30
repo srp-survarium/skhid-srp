@@ -205,14 +205,14 @@ pub(super) mod tests {
         modes::{Event, Message, Modes},
         read::testing::numbers,
     };
-    use std::time::Duration;
+    use crate::ui::Moment;
 
     /// The state of a match of this type after one more call of the game.
     pub fn modes(game_type: f64, path: &str, values: &[f64]) -> Modes {
         let mut modes = Modes::new();
         for (path, values) in [("set_game_type", &[game_type][..]), (path, values)] {
             let told = Message::parse(path, &numbers(values)).unwrap().unwrap();
-            modes.step(Event::Told(told), Duration::ZERO).unwrap();
+            modes.step(Event::Told(told), Moment::default()).unwrap();
         }
         modes
     }

@@ -43,12 +43,14 @@ pub(crate) use geometry::PointerPixel;
 use graphics::Image;
 use library::{Library, Scope};
 pub use native::NodeView;
+#[cfg(test)]
+pub(crate) use native::Open;
 pub(crate) use native::{
-    Area, Canvas, Clip, Cutout, Glow, Grain, Item, Label, Pen, Run, Scene, Screen, Section, Shadow,
-    Shadows, Sheet, SheetCell, Stamp, Stop, Symbol, Tint,
+    Act, Area, Canvas, Clip, Cutout, Edited, Face, Glow, Grain, Height, Input, Item, Label,
+    Letters, Lines, Moment, Pen, Point, Run, Scene, Screen, Section, Selection, Shadow, Shadows,
+    Sheet, SheetCell, Stop, Stroke, Symbol, Then, Tint, Told, Touch, TweenStart,
 };
 use store::{Body, Callback, Node, Replace, Store};
-pub(crate) use text::Letters;
 
 pub(crate) const HAS_GAME_DATA: bool = data::MOUNTED;
 

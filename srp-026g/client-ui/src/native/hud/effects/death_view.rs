@@ -7,8 +7,8 @@
 //! It lies in screen pixels under the interface, so the count and the kits
 //! stay readable, and hiding the interface leaves it.
 #![forbid(unsafe_code)]
-use crate::native::hud::modes::values::{Millis, Moment};
-use crate::ui::{Area, Canvas, Item, Pen, Scene, Stop};
+use crate::native::hud::modes::values::Millis;
+use crate::ui::{Area, Canvas, Item, Moment, Pen, Scene, Stop};
 use std::f64::consts::PI;
 use std::num::NonZeroU32;
 use ui_model::Reply;
@@ -44,7 +44,7 @@ impl Count {
     /// end anew. The first is right only for a respawn of whole seconds.
     fn told(count: Option<Self>, left: NonZeroU32, now: Moment) -> Self {
         let began = count.map_or(now, |count| count.began);
-        let told = now.since(began);
+        let told = Millis::between(began, now);
         let whole = left.get().saturating_mul(1000).saturating_add(told.get());
         Self {
             left,
@@ -57,7 +57,7 @@ impl Count {
     /// The share of the count that is over.
     fn gone(self, now: Moment) -> f64 {
         let latest = self.told.get().saturating_add(Self::PATIENCE);
-        let gone = now.since(self.began).get().min(latest);
+        let gone = Millis::between(self.began, now).get().min(latest);
         (f64::from(gone) / f64::from(self.whole.get())).min(1.)
     }
 }
@@ -154,7 +154,7 @@ impl DeathView {
         if left == self.count.map(|count| count.left) {
             return Ok(());
         }
-        let now = Moment::at(scene.now());
+        let now = scene.moment();
         self.count = left.map(|left| Count::told(self.count, left, now));
         self.frame(scene)
     }
@@ -171,7 +171,7 @@ impl DeathView {
     }
 
     pub fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        let now = Moment::at(scene.now());
+        let now = scene.moment();
         let size = scene.window_size();
         let next = self.count.map(|count| (Shade(count.gone(now)), size));
         if next == self.drawn {
@@ -202,10 +202,9 @@ impl DeathView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     fn at(ms: u64) -> Moment {
-        Moment::at(Duration::from_millis(ms))
+        Moment::at(ms)
     }
 
     fn seconds(n: u32) -> NonZeroU32 {

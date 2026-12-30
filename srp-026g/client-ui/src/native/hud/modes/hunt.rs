@@ -2,13 +2,14 @@
 //! game tells the whole state at a change and once a second or so, and
 //! every time in it runs on from there.
 use super::round;
-use super::values::{Goal, Heads, Millis, Moment, Points, Span, Standing, goal};
+use super::values::{Goal, Heads, Millis, Points, Span, Standing, goal};
 use crate::Value;
 use crate::native::hud::{
     ids::{Place, Team},
     maps::Spot,
     read::{at_most, exactly, uint},
 };
+use crate::ui::Moment;
 use ui_model::{Fault, Reply};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -308,7 +309,7 @@ impl Hunt {
 
     /// Where the round is, its time and a lying artefact's as they are now.
     pub fn stage(&self, now: Moment) -> Stage {
-        self.report.stage.after(now.since(self.told))
+        self.report.stage.after(Millis::between(self.told, now))
     }
 
     fn artefact(&self) -> Artefact {
@@ -376,7 +377,7 @@ impl Hunt {
         else {
             return None;
         };
-        let gone = now.since(self.told).get();
+        let gone = Millis::between(self.told, now).get();
         let (left, whole) = (wave.left().get(), wave.whole().get());
         Some(Millis::new(match left.checked_sub(gone) {
             Some(left) if left > 0 => left,

@@ -103,7 +103,7 @@ impl Countdown {
         let spare = if scene.size(self.words).0 > ROOM {
             0.
         } else {
-            ROOM - scene.text_width(self.words)?
+            ROOM - scene.text_size(self.words)?.0
         };
         scene.place_x(self.words, spare / 2.)?;
         match self.place {

@@ -30,7 +30,7 @@ impl List {
         let ground = scene.clip(clip, "slots_list").ok_or(Fault::Artwork)?;
         scene.stop_at(ground, 0)?;
         let (width, tall) = scene.size(ground);
-        let (across, down) = scene.scale_now(ground)?;
+        let (across, down) = scene.scales(ground)?;
         Ok(Self {
             clip,
             ground,

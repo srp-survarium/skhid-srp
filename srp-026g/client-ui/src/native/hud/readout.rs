@@ -143,7 +143,7 @@ impl Readout {
         let line = frame.slot(Slot::Status);
         // The arrows of a resync reach below the fps line as they turn.
         let over = scene.area_in(line, frame.slot(Slot::Readout));
-        let (left, _) = scene.position(line)?;
+        let left = scene.position(line)?.x;
         scene.place(self.board, left, over.y + over.height + 4.)?;
 
         words::write(scene, self.words, frame.texts(), chart)?;

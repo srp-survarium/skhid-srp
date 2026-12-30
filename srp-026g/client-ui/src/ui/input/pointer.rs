@@ -86,7 +86,7 @@ impl View {
     }
 
     fn cursor_at(&self, over: Id, x: f64, y: f64) -> LoginCursor {
-        if !matches!(self.movie, Movie::LoginMenu | Movie::LobbyMenu) {
+        if self.movie != Movie::LobbyMenu {
             return LoginCursor::Arrow;
         }
         if let Some(cursor) = self.with_field(over, |field| {

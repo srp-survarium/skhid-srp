@@ -15,16 +15,16 @@ impl Display {
             (Twips::ZERO, Twips::ZERO)
         }
     }
+}
 
+impl Display {
     /// Its place in its parent, a text field's by the corner of its box.
-    pub(super) fn origin(&self, fonts: &text::Fonts) -> (f64, f64) {
+    pub(super) fn position(&self, fonts: &text::Fonts) -> (f64, f64) {
         let (x, y) = self.field_origin(fonts);
         let m = self.pose.matrix();
         ((m.tx + x).to_pixels(), (m.ty + y).to_pixels())
     }
-}
 
-impl Display {
     pub(super) fn set_x(&mut self, x: f64, fonts: &text::Fonts) {
         self.pose
             .set_x(Twips::from_pixels(x) - self.field_origin(fonts).0);
@@ -85,7 +85,7 @@ impl View {
             ),
             "x" | "y" => {
                 let (x, y) = self
-                    .visual(id, |n| n.origin(&self.art.fonts))
+                    .visual(id, |n| n.position(&self.art.fonts))
                     .ok_or(Fault::Target)?;
                 Number(if key == "x" { x } else { y })
             }
@@ -182,15 +182,6 @@ impl View {
         Ok(Some(value))
     }
 
-    /// Stretches a node to this width or height in its parent. One that
-    /// covers nothing keeps its scale.
-    pub(super) fn set_extent(&self, id: Id, horizontal: bool, extent: f64) -> Reply<()> {
-        match self.bounds(id) {
-            Some(local) => self.update(id, |d| d.pose.resize(horizontal, local, extent)),
-            None => Ok(()),
-        }
-    }
-
     pub(in crate::ui) fn display_write(&self, id: Id, key: &str, value: V) -> Reply<bool> {
         if self.is_class(Object(id), "TextField") && self.field_write(id, key, value)? {
             return Ok(true);
@@ -222,7 +213,7 @@ impl View {
             "width" | "height" => {
                 let n = self.number(value);
                 if n.is_finite() {
-                    self.set_extent(id, key == "width", n)?;
+                    self.resize_node(id, key == "width", n)?;
                 }
             }
             "scrollRect" => {
@@ -266,6 +257,19 @@ impl View {
             _ => return Ok(false),
         }
         Ok(true)
+    }
+
+    /// Makes a node this wide or high in its parent. A text changes its
+    /// box, in its own scale; anything else its scale, and what has nothing
+    /// in it stays.
+    pub(super) fn resize_node(&self, id: Id, horizontal: bool, pixels: f64) -> Reply<()> {
+        if self.visual(id, |d| matches!(d.visual, Visual::Text(_))) == Some(true) {
+            return self.size_text(id, horizontal, pixels);
+        }
+        match self.bounds(id) {
+            Some(local) => self.update(id, |d| d.pose.resize(horizontal, local, pixels)),
+            None => Ok(()),
+        }
     }
 
     fn transform_owner(&self, obj: V) -> Reply<Id> {

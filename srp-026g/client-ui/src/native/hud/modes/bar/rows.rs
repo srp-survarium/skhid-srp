@@ -12,9 +12,8 @@ mod units;
 use super::countdown::Countdown;
 use crate::native::glyphs::{self, ARTEFACT, AlarmArt};
 use crate::native::hud::frame::{Frame, Slot, Texts};
-use crate::native::hud::modes::values::Moment;
 use crate::native::hud::modes::{Mode, Times};
-use crate::ui::{Item, Letters, Pen, Scene};
+use crate::ui::{Item, Letters, Moment, Pen, Point, Scene};
 use field::FieldRow;
 use hunt::HuntRow;
 pub(super) use line::DARK_EDGE;
@@ -69,7 +68,7 @@ pub(super) fn stand(
 ) -> Reply<(f64, f64)> {
     let node = node.into();
     let at = (whole(x), whole(y));
-    if scene.position(node)? != at {
+    if <(f64, f64)>::from(scene.position(node)?) != at {
         scene.place(node, at.0, at.1)?;
     }
     Ok(at)
@@ -254,17 +253,20 @@ impl Rows {
         let Some(row) = &mut self.row else {
             return Ok(());
         };
-        let (x, _) = scene.position(row.node)?;
-        let (_, foot) = scene.point_in(row.node, (0., row.picture.foot()), self.slot);
-        let mut y = foot + 4.;
+        let x = scene.position(row.node)?.x;
+        let foot = Point {
+            x: 0.,
+            y: row.picture.foot(),
+        };
+        let mut y = scene.point_in(row.node, foot, self.slot).y + 4.;
         if let Some(text) = times.countdown() {
             let height = countdown.stand(scene, (x, y))?;
             if !text.is_empty() {
                 y += height + 6.;
             }
         }
-        let at = scene.point_in(self.slot, (x, y), self.bar);
-        row.respawn.say(scene, &times.respawn, at)?;
+        let at = scene.point_in(self.slot, Point { x, y }, self.bar);
+        row.respawn.say(scene, &times.respawn, at.into())?;
         Ok(())
     }
 }

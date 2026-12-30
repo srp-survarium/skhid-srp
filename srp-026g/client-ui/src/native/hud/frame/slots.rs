@@ -1,10 +1,8 @@
 //! The places of the HUD's parts: their order on the screen, and where
 //! each hangs.
 #![forbid(unsafe_code)]
-use super::layout::{
-    Align::{Centre, End, Start},
-    Hang,
-};
+use super::layout::Hang;
+use crate::native::layout::Align::{Centre, End, Start};
 
 /// Every place a part draws in, bottom to top. A part draws into the group
 /// of its slot and nowhere else, so the order is decided here alone.

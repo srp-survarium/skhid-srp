@@ -312,8 +312,6 @@ impl QuickSlots {
     }
 
     pub fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        self.hold.frame(scene)?;
-        let mut pictures = self.seats.iter().filter_map(|seat| seat.picture.as_ref());
-        pictures.try_for_each(|picture| picture.frame(scene, &self.art))
+        self.hold.frame(scene)
     }
 }

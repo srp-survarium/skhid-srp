@@ -3,7 +3,8 @@
 //! fades it out. A kill's has its outermost stroke in red.
 #![forbid(unsafe_code)]
 use super::HitMarkers;
-use crate::ui::{Clip, Scene};
+use crate::native::motion::Deadline;
+use crate::ui::{Clip, Scene, Section, Then};
 use std::time::Duration;
 use ui_model::{Fault, Reply};
 
@@ -50,7 +51,7 @@ enum State {
     Held {
         blow: Blow,
         strokes: Strokes,
-        until: Duration,
+        until: Deadline,
     },
     /// The strokes it held go out, frame by frame.
     Fading(Blow),
@@ -69,7 +70,7 @@ enum Event {
     Chosen,
     /// The view's clock moved.
     Tick,
-    /// The next frame of the fade is its last, with nothing in it.
+    /// The fade is over.
     Faded,
 }
 
@@ -98,10 +99,12 @@ impl State {
             ) => Self::Held {
                 blow,
                 strokes,
-                until: now + hold,
+                until: Deadline::after(now, hold),
             },
             (_, Event::Nothing | Event::Chosen) | (Self::Fading(_), Event::Faded) => Self::Clear,
-            (Self::Held { blow, until, .. }, Event::Tick) if until < now => Self::Fading(blow),
+            (Self::Held { blow, until, .. }, Event::Tick) if until.passed(now) => {
+                Self::Fading(blow)
+            }
             (_, Event::Tick | Event::Faded) => self,
         }
     }
@@ -117,8 +120,8 @@ pub(super) struct Marker {
 }
 
 impl Marker {
-    /// The last frame of the fade, where the strokes are gone.
-    const END: usize = 19;
+    /// The strokes are gone in its last frame.
+    const FADE: Section = Section::new(0, 19);
 
     pub fn new(scene: &Scene<'_>, fade: Clip) -> Reply<Self> {
         let part = |parent, name| scene.clip(parent, name).ok_or(Fault::Artwork);
@@ -182,15 +185,11 @@ impl Marker {
     }
 
     pub fn tick(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        self.step(scene, Event::Tick)
-    }
-
-    /// Before the step of the authored clips.
-    pub fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        if scene.frame(self.fade)? + 1 == Self::END {
+        if !scene.playing(self.fade)? {
+            // Only a fade takes this for its end.
             self.step(scene, Event::Faded)?;
         }
-        Ok(())
+        self.step(scene, Event::Tick)
     }
 
     fn step(&mut self, scene: &Scene<'_>, event: Event) -> Reply<()> {
@@ -206,7 +205,7 @@ impl Marker {
         let (blow, strokes) = match self.state {
             State::Clear => (Blow::Hit, 0),
             State::Held { blow, strokes, .. } => (blow, strokes as usize),
-            State::Fading(_) => return scene.play_from(self.fade, 0),
+            State::Fading(_) => return scene.play(self.fade, Self::FADE, Then::Stay),
         };
         scene.stop_at(self.fade, 0)?;
         for corner in self.corners {
@@ -263,7 +262,7 @@ mod tests {
         assert_eq!(fading.step(Event::Tick, ms(900)), fading);
         assert_eq!(fading.step(Event::Faded, ms(900)), State::Clear);
         let again = fading.step(struck(Blow::Hit, Strokes::One), ms(300));
-        let until = ms(500);
+        let until = Deadline::after(ms(300), HOLD);
         assert_eq!(
             again,
             State::Held {
@@ -285,7 +284,9 @@ mod tests {
             }
             // Another kill, or another choice of markers.
             let next = state.step(struck(Blow::Kill, Strokes::Three), ms(210));
-            assert!(matches!(next, State::Held { until, .. } if until == ms(410)));
+            assert!(
+                matches!(next, State::Held { until, .. } if until == Deadline::after(ms(210), HOLD))
+            );
             assert_eq!(state.step(Event::Chosen, ms(210)), State::Clear);
         }
         assert_eq!(fading.step(Event::Faded, ms(800)), State::Clear);

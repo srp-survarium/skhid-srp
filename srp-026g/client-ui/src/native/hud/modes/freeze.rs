@@ -3,9 +3,10 @@
 //! on between two calls.
 use super::round;
 use super::timed::Timed;
-use super::values::{Goal, Millis, Moment, Places, Points, Seconds, Span, goal};
+use super::values::{Goal, Millis, Places, Points, Seconds, Span, goal};
 use crate::Value;
 use crate::native::hud::read::{at_most, exactly, uint};
+use crate::ui::Moment;
 use ui_model::{Fault, Reply};
 
 /// A popup is fully shown for this long.

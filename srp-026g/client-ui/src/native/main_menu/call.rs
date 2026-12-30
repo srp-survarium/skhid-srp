@@ -5,15 +5,12 @@
 use super::{
     keys::{Action, Code},
     ours::{self, Device, List, Name, Slider, Switch},
-    scale::{Closed, Place, Steps, closed},
+    scale::{Closed, Place, Steps},
     stock::{self, Setter, Tab},
 };
 use crate::Value;
+use crate::native::game::Sound;
 use ui_model::{Fault, Reply};
-
-closed! {
-    Sound { Click, Hover, Message }
-}
 
 #[derive(Clone, PartialEq, Debug)]
 pub(super) enum Call {
@@ -202,14 +199,7 @@ impl Call {
             Self::Resume => ("menu_button", vec!["back".into()]),
             Self::LeaveMatch => ("menu_button", vec!["leave_match".into()]),
             Self::ExitToSystem => ("menu_button", vec!["exit_to_os".into()]),
-            Self::Sound(sound) => (
-                "sound_play",
-                vec![Value::from(match sound {
-                    Sound::Click => 0u32,
-                    Sound::Hover => 1,
-                    Sound::Message => 13,
-                })],
-            ),
+            Self::Sound(sound) => (Sound::CALL, vec![sound.argument()]),
             Self::Page(tab) => ("options_tab_changed", vec![tab.number().into()]),
             Self::Set(Set { function, value }) => {
                 ("skhidSetting", vec![(*function).into(), value.wire()])
@@ -274,7 +264,7 @@ pub(crate) fn wires() -> Vec<(&'static str, Vec<Value>)> {
         Call::Save(Ours::Language("ukrainian".into())),
         Call::Save(Ours::Microphone(Device::Default)),
     ];
-    calls.extend(Sound::ALL.iter().map(|&sound| Call::Sound(sound)));
+    calls.extend([Sound::Click, Sound::Hover, Sound::Message].map(Call::Sound));
     for &tab in Tab::ALL {
         calls.extend([Call::Page(tab), Call::Accept(tab), Call::Cancel(tab)]);
         calls.extend(Question::of_page(tab).iter().map(|&q| Call::Ask(q)));

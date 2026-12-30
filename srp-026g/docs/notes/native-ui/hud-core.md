@@ -719,43 +719,42 @@ What `ui::Scene` and `ui::Screen` have had since HC2: the screen's size and a
 call when it changes (`Scene::window_size`, `Screen::resize`), a field written by
 the game (`Screen::set`), a node's measured size, two scales, order among its
 siblings, a clip played from a frame and its frame now
-(`ui/display/scene/measure.rs`, `order.rs`, `playback.rs`). The queries are
+(`ui/display/scene/layout.rs`, `order.rs`, `timeline.rs`). The queries are
 calls that answer. Since HC6: a node's turn, a bitmap's size and the box of its
 pixels that are not black, a bitmap without smoothing, a text in the letters of
 an art label, a glow of any strength, the box of a node's siblings (`turn.rs`,
-`bitmaps.rs`, `captions.rs`, `glow.rs`, `siblings.rs`). Since HC3: a node's
-place, scale and turn (`pose.rs`), a width or height of its own (`extent.rs`),
-the window's middle in a node's units (`centre.rs`), the art's unnamed pieces
-on a frame (`pieces.rs`), and a text's width, its field's width and its
-authored look kept for later text (`writing.rs`). Since HC4: a node that
-multiplies what is under it, and in `Pen` a rectangle and two gradients
-(`blend.rs`, `fills.rs`). Since HC10: the frame a label names (`labels.rs`), a
-field that grows to the right with its text (`room.rs`), runs of colour in one
-text (`runs.rs`), the symbols that a word and a number name (`series.rs`), a
-bitmap on whole pixels and one whose pixels are in the code (`stamps.rs`), and
-the room between lines of a caption (`Letters::spaced`). Since HC5: a part of a
-bitmap and a grey copy, kept by the screen (`cutouts.rs`), the frames under a
-label (`sections.rs`), a text on one line in smaller letters (`lines.rs`), some
-of a node's colours (`shade.rs`), and a node's shadows with a glow added and
-taken off (`shadows.rs`). Since HM5: the art's own colour in
-place of a tint (`authored.rs`), a node under all its siblings (`order.rs`), and
-the box of the art's pieces in a clip (`pieces.rs`). Since HM3: a place in one
-node seen from another (`points.rs`), a label given other letters
-(`Scene::write_in`) and the ascent of a text (`Scene::ascent`).
+`bitmaps.rs`, `captions.rs`, `glow.rs`, `siblings.rs`). Since HC3: the window's
+middle in a node's units (`layout.rs`), the art's unnamed pieces on a frame
+(`pieces.rs`), an art label's look kept for later text (`captions.rs`). Since
+HC4: a node that multiplies what is under it, and in `Pen` a rectangle and two
+gradients (`blend.rs`, `fills.rs`). Since HC10: a field that grows to the right
+with its text and runs of colour in one text (`text.rs`), the symbols that a
+word and a number name (`series.rs`), a bitmap on whole pixels (`bitmaps.rs`),
+and the room between lines of a caption (`Letters::spaced`). Since HC5:
+pictures the screen makes and keeps, a part of a bitmap, a grey copy or pixels
+that are in the code (`cutouts.rs`), a text on one line in smaller letters
+(`lines.rs`), some of a node's colours (`shade.rs`), and a node's shadows with
+a glow added and taken off (`shadows.rs`). Since HM4: a column of centred text
+(`columns.rs`) and a shadow (`shadow.rs`). Since HM5: the art's own colour in
+place of a tint (`authored.rs`), a node under all its siblings (`order.rs`),
+and the box of the art's pieces in a clip (`pieces.rs`). Since HM3: a place in
+one node seen from another (`Scene::point_in`), a label given other letters
+(`Scene::write_in`) and the ascent of a text (`Scene::ascent`). Tweens, waits, anchors and a clip that plays
+a label's frames to their end are shared by all screens
+([how to use them](../native-ui.md#motion-waiting-and-layout)).
+
+Since the login they have the pointer over typed targets, keys, letters and
+editing commands (`Screen::input`, `Scene::pick`), actions for the game with
+their answer and what it told meanwhile (`Scene::ask`), the places for
+`Stage::controls` (`Screen::controls`), a text's measured size and lines
+(`Scene::text_size`, `Scene::lines`) and the text input
+([the parts](../native-ui.md#the-screens-parts)).
 
 What they do not have yet and these parts need:
 
-- the pointer (enter, leave, press and release with its button, the place) and
-  characters and editing keys, by typed targets;
 - the chat's binding: `View::dispatch` refuses `Request::Connect` and
   `Request::Observe` to a screen;
-- actions for the game, one of which waits for an answer (`skhidChat`), and
-  the answer as a message;
-- `Stage::controls` for the tests: today a class of the panels finds the
-  points to click;
-- a text's measured height, line count and line breaks; alignment, colour
-  and leading; runs of styles;
-- the text input itself.
+- a text's line breaks; alignment.
 
 ## Building a part into the frame
 
@@ -796,8 +795,9 @@ every part. `hud/unwritten.rs` lists what is missing.
   changes (the key, Tab, the kits, the chat, a mode's word, a new match). The bar
   is drawn again there when `interface().bar()` changed, and the chat asks
   `interface().holds_chat()` in the place of `Unwritten::HeldParts`.
-- **What it asks of the game** is a `Request` (`hud/request.rs`). They end at
-  `Unwritten::Requests` until a screen can ask. Freeze Tag's sound waits there.
+- **What it asks of the game** is a `Request` (`hud/request.rs`), sent by
+  `Hud::ask`, which also applies what the game tells the HUD meanwhile. Sounds
+  are `native/game.rs`'s.
 - **Values two parts have in common:** `hud/ids.rs` (places, teams, kits, items,
   cells), `hud/read.rs` (every reader of the game's values) and `maps::Spot`, for
   the modes too. `modes/values.rs` has only what no other part has: goals, sets
@@ -830,10 +830,11 @@ every part. `hud/unwritten.rs` lists what is missing.
   and the feed their boxes. Where a part is compared there and they are not
   written, `compare::against_panels_without(.., &["contextInfo"], ..)` keeps such
   panels off the movie's picture.
-- **Its test's clock:** the movie's tweens subtract seconds in floating point,
-  so a motion caught at exactly half can be a twentieth of a unit off. Step by
-  37 ms, not 40, and let a tween outside the region be the movie's first
-  (`tests/hud_body.rs`, `opened`).
+- **Its test's clock:** a `Tween` from `Scene::tween_start` counts its seconds
+  as the movie's did, to the last bit, when both began their first one
+  together. So no tween of a part that is not written may run before in the
+  script. Where it must, step by 37 ms and not by 40, which falls on the middle
+  of a motion.
 - **What is never empty:** the art of the feed, the chat and the use prompt
   fills their boxes with a black of hardly any alpha, also without a word in
   them. Spawn the art's symbol, or every pixel there is one level off. The

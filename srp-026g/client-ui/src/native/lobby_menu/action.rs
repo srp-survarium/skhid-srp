@@ -10,6 +10,7 @@ use super::{
     top_bar, workshop,
 };
 use crate::Value;
+pub(super) use crate::native::game::{Cursor, Sound};
 
 /// A call of the game as it leaves the movie.
 #[derive(Clone, PartialEq)]
@@ -91,44 +92,6 @@ impl<T, const MOST: usize> Few<T, 1, MOST> {
     }
 }
 
-/// A sound of the interface, by the game's number.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Sound {
-    Click = 0,
-    Hover = 1,
-    PlayPressed = 2,
-    PlayReleased = 3,
-    Type = 4,
-    ChatLine = 5,
-    Invitation = 6,
-    Erase = 8,
-    DrawerOut = 9,
-    DrawerIn = 10,
-    Dialog = 13,
-    PerkMoved = 14,
-    MatchFound = 15,
-    SquadPanel = 16,
-    MissionsPanel = 17,
-    SignedIn = 18,
-}
-
-/// The pointer's shape, by the game's number.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Cursor {
-    Arrow = 1,
-    Button = 2,
-    OpenHand = 3,
-    Grab = 4,
-    Rotate = 5,
-    Text = 6,
-    Move = 7,
-    ResizeRight = 8,
-    ResizeLeft = 9,
-    Add = 10,
-    Remove = 11,
-    Wait = 12,
-}
-
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) enum Action {
     Sound(Sound),
@@ -160,8 +123,8 @@ pub(crate) enum Action {
 impl Action {
     pub fn call(&self) -> Call {
         match self {
-            Self::Sound(sound) => Call::new("sound_play", [(*sound as u32).into()]),
-            Self::Cursor(cursor) => Call::new("set_mouse_cursor", [(*cursor as u32).into()]),
+            Self::Sound(sound) => Call::new(Sound::CALL, [sound.argument()]),
+            Self::Cursor(cursor) => Call::new(Cursor::CALL, [cursor.argument()]),
             Self::Shell(action) => action.call(),
             Self::TopBar(action) => action.call(),
             Self::Matchmaking(action) => action.call(),

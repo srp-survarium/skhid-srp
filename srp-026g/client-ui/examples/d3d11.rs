@@ -777,14 +777,15 @@ mod probe {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         if clipboard::isolated() {
-            let focus = Event::Set {
-                path: text("root.password_input.focused"),
-                value: Argument::Uint(1),
-            };
-            // SAFETY: the event data is static and the login view is live.
-            assert_eq!(unsafe { (api.event)(id, &focus) }, 0);
-            // SAFETY: lay out the newly focused field.
-            unsafe { advance(id, 0.1, 1, 1) };
+            // From the button Tab goes to the name, then to the password.
+            let send = send_input(api, id);
+            for down in [true, false, true, false] {
+                send(Event::Key {
+                    code: 9,
+                    modifiers: 0,
+                    down,
+                });
+            }
             clipboard::password(send_input(api, id), || {
                 let mut value = [0u32; 6];
                 // SAFETY: a synchronous query with fresh result storage.

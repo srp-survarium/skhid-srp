@@ -440,7 +440,7 @@ mod tests {
     use super::super::frame::Forced;
     use super::marks::tests::{CATCH, carried, hunt, modes as told};
     use super::*;
-    use std::time::Duration;
+    use crate::ui::Moment;
 
     fn player(place: u32, team: Team, own: bool) -> Player {
         Player {
@@ -470,7 +470,9 @@ mod tests {
         };
         assert_eq!(places(&seen, &modes), [1, 11]);
         let war = modes::Message::Force(Some(Forced::FactionWars));
-        modes.step(modes::Event::Told(war), Duration::ZERO).unwrap();
+        modes
+            .step(modes::Event::Told(war), Moment::default())
+            .unwrap();
         assert!(places(&seen, &modes).is_empty());
         for (team, others) in [(Team::First, 11), (Team::Second, 1)] {
             seen.own = Some(Own {

@@ -209,46 +209,15 @@ impl View {
     pub(in crate::ui) fn keep_shown_style(&self, id: Id) -> Reply<()> {
         let shown = self.style_at(id, 0)?;
         let (family, bold, italic) = self.art.fonts.family(&shown);
-        self.edit_field(id, |f| {
-            f.style = Style {
+        self.style_text(id, |style| {
+            *style = Style {
                 id: None,
                 family: Some(family),
                 bold: Some(bold),
                 italic: Some(italic),
                 ..shown
             };
-            f.layout.take();
         })
-    }
-
-    /// Widens or cuts the field's box. The letters keep their size.
-    pub(in crate::ui) fn set_field_extent(
-        &self,
-        id: Id,
-        horizontal: bool,
-        extent: f64,
-    ) -> Reply<()> {
-        let extent = swf::Twips::from_pixels(extent.max(0.)).to_pixels();
-        self.edit_field(id, |f| {
-            if horizontal {
-                f.area.width = extent;
-            } else {
-                f.area.height = extent;
-            }
-            f.layout.take();
-        })
-    }
-
-    /// Changes the look of a part of the text already there.
-    pub(super) fn format_text(
-        &self,
-        id: Id,
-        range: impl FnOnce(usize) -> Range<usize>,
-        apply: impl FnMut(&mut Style),
-    ) -> Reply<()> {
-        let mut content = self.inspect(id, |f| f.content.clone())?;
-        content.format(range(content.len), apply);
-        self.edit_field(id, |f| f.set_content(content))
     }
 
     /// Texts one after the other as one, each in its own colour.
@@ -263,18 +232,6 @@ impl View {
             from = to;
         }
         Ok(())
-    }
-
-    pub(in crate::ui) fn text_width(&self, id: Id) -> Reply<f64> {
-        self.inspect(id, |f| f.lines(&self.art.fonts).width)
-    }
-
-    /// The width and height of the letters.
-    pub(in crate::ui) fn text_extent(&self, id: Id) -> Option<(f64, f64)> {
-        self.with_field(id, |field| {
-            let lines = field.lines(&self.art.fonts);
-            (lines.width, lines.height)
-        })
     }
 
     /// Of the first line, which an empty text has too.
@@ -303,6 +260,64 @@ impl View {
         self.edit_field(id, |field| {
             field.horizontal = side;
             field.layout.take();
+        })
+    }
+
+    /// The first line shown, counted from 0, and whether it changed.
+    pub(in crate::ui) fn scroll_text(&self, id: Id, first: usize) -> Reply<bool> {
+        self.edit_field(id, |f| {
+            let layout = f.lines(&self.art.fonts);
+            let next = first.min(layout.max_first);
+            let old = layout.first(f);
+            f.first = next;
+            old != next
+        })
+    }
+
+    /// The width or height a field has for its text.
+    pub(in crate::ui) fn size_text(&self, id: Id, horizontal: bool, pixels: f64) -> Reply<()> {
+        let n = swf::Twips::from_pixels(pixels.max(0.)).to_pixels();
+        self.edit_field(id, |f| {
+            if horizontal {
+                f.area.width = n;
+            } else {
+                f.area.height = n;
+            }
+            f.layout.take();
+        })
+    }
+
+    /// Stars in place of the letters, and nothing to copy.
+    pub(in crate::ui) fn mask_text(&self, id: Id, masked: bool) -> Reply<()> {
+        self.edit_field(id, |f| {
+            f.masked = masked;
+            f.layout.take();
+        })
+    }
+
+    pub(in crate::ui) fn limit_text(&self, id: Id, max: Option<usize>) -> Reply<()> {
+        self.edit_field(id, |f| f.max = max)
+    }
+
+    /// Changes the look of a part of the text already there.
+    pub(super) fn format_text(
+        &self,
+        id: Id,
+        range: impl FnOnce(usize) -> Range<usize>,
+        apply: impl FnMut(&mut Style),
+    ) -> Reply<()> {
+        let mut content = self.inspect(id, |f| f.content.clone())?;
+        content.format(range(content.len), apply);
+        self.edit_field(id, |f| f.set_content(content))
+    }
+
+    /// The look of the text set or typed from now on.
+    pub(super) fn style_text(&self, id: Id, apply: impl FnOnce(&mut Style)) -> Reply<()> {
+        let mut style = self.inspect(id, |f| f.style.clone())?;
+        apply(&mut style);
+        self.edit_field(id, |f| {
+            f.style = style;
+            f.layout.take();
         })
     }
 
@@ -363,26 +378,23 @@ impl View {
             }
             "scrollV" | "scrollH" => {
                 let n = self.number(value);
-                let changed = self.edit_field(id, |f| {
-                    let layout = f.lines(&self.art.fonts);
-                    if key == "scrollV" {
-                        let next = (n as usize).saturating_sub(1).min(layout.max_first);
-                        let old = layout.first(f);
-                        f.first = next;
-                        old != next
-                    } else {
+                let changed = if key == "scrollV" {
+                    self.scroll_text(id, (n as usize).saturating_sub(1))?
+                } else {
+                    self.edit_field(id, |f| {
+                        let layout = f.lines(&self.art.fonts);
                         let next = n.max(0.).min(layout.max_x);
                         let old = layout.scroll_x(f);
                         f.scroll_x = next;
                         old != next
-                    }
-                })?;
+                    })?
+                };
                 if changed {
                     self.notify(id, "scroll", true)?;
                 }
             }
             "width" | "height" => {
-                self.set_field_extent(id, key == "width", self.number(value))?;
+                self.size_text(id, key == "width", self.number(value))?;
             }
             "autoSize" => {
                 let side = match self.describe(value).as_ref() {
@@ -410,8 +422,8 @@ impl View {
                     field.layout.take();
                 })?;
             }
-            "wordWrap" | "multiline" | "selectable" | "displayAsPassword" | "embedFonts"
-            | "background" | "border" => {
+            "displayAsPassword" => self.mask_text(id, self.truth(value))?,
+            "wordWrap" | "multiline" | "selectable" | "embedFonts" | "background" | "border" => {
                 let flag = self.truth(value);
                 let saved = match key {
                     "background" => "backgroundColor",
@@ -425,7 +437,6 @@ impl View {
                         "wordWrap" => f.wrap = flag,
                         "multiline" => f.multiline = flag,
                         "selectable" => f.selectable = flag,
-                        "displayAsPassword" => f.masked = flag,
                         "embedFonts" => f.embed = flag,
                         "background" => {
                             f.background = flag.then_some(color.unwrap_or(Color::WHITE))
@@ -437,7 +448,7 @@ impl View {
             }
             "maxChars" => {
                 let count = self.int(value);
-                self.edit_field(id, |f| f.max = (count > 0).then_some(count as usize))?;
+                self.limit_text(id, (count > 0).then_some(count as usize))?;
             }
             "borderColor" | "backgroundColor" | "textColor" => {
                 let c = Color::from_rgb(self.int(value) as u32, 255);
@@ -456,12 +467,7 @@ impl View {
                 }
             }
             "defaultTextFormat" => {
-                let mut style = self.inspect(id, |f| f.style.clone())?;
-                self.apply_format(&mut style, value);
-                self.edit_field(id, |f| {
-                    f.style = style;
-                    f.layout.take();
-                })?;
+                self.style_text(id, |style| self.apply_format(style, value))?;
             }
             _ => return Ok(false),
         }

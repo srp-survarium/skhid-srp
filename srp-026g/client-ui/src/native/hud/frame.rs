@@ -9,12 +9,13 @@ mod slots;
 mod texts;
 
 pub(super) use interface::{Bar, Forced, Interface, Look};
-pub(super) use layout::{Align, Hang, Metrics};
+pub(super) use layout::{Hang, Metrics};
 pub(super) use slots::{Layer, Slot};
 pub(super) use texts::Texts;
 
 use super::read::{Row, bit, exactly, flag, list, text, uint};
 use crate::Value;
+pub(super) use crate::native::layout::Align;
 use crate::ui::{Area, Item, Scene};
 use ui_model::{Fault, Reply};
 
@@ -181,7 +182,7 @@ impl Frame {
     /// The middle of the screen from its left edge, in HUD units, as
     /// rounded as the scale the interface is drawn at.
     pub fn middle(&self, scene: &Scene<'_>) -> f64 {
-        scene.window_centre(self.units).0
+        scene.window_centre(self.units).x
     }
 
     /// A node's box on the screen in HUD units, hidden or not.

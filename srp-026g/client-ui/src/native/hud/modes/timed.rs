@@ -1,6 +1,7 @@
 //! A text over the middle of the screen for a while: half a second in, its
 //! hold, half a second out.
-use super::values::{Millis, Moment};
+use super::values::Millis;
+use crate::ui::Moment;
 
 const FADE: Millis = Millis::new(500);
 
@@ -26,7 +27,7 @@ impl<T> Timed<T> {
             content,
             told: now,
             from: before.map_or(0., |before| before.alpha(now)),
-            until: hold.map(|hold| now.after(hold)),
+            until: hold.map(|hold| hold.past(now)),
         }
     }
 
@@ -35,10 +36,10 @@ impl<T> Timed<T> {
     }
 
     pub fn alpha(&self, now: Moment) -> f64 {
-        let rising = self.from + now.since(self.told).part_of(FADE);
+        let rising = self.from + Millis::between(self.told, now).part_of(FADE);
         let falling = self
             .until
-            .map_or(1., |until| 1. - now.since(until).part_of(FADE));
+            .map_or(1., |until| 1. - Millis::between(until, now).part_of(FADE));
         rising.min(falling).clamp(0., 1.)
     }
 
@@ -48,7 +49,8 @@ impl<T> Timed<T> {
     }
 
     pub(super) fn over(&self, now: Moment) -> bool {
-        self.until.is_some_and(|until| now.since(until) >= FADE)
+        self.until
+            .is_some_and(|until| Millis::between(until, now) >= FADE)
     }
 }
 

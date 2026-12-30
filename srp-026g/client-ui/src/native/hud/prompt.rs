@@ -160,7 +160,7 @@ impl Prompt {
             }
             Some(Says::Use(line)) => {
                 scene.set_text(self.words, &line.text)?;
-                self.progress(scene, line, scene.text_width(self.words)? + 10.)
+                self.progress(scene, line, scene.text_size(self.words)?.0 + 10.)
             }
             Some(Says::Mode(line)) => {
                 scene.set_text(self.words, &line.text)?;
@@ -174,8 +174,8 @@ impl Prompt {
         let Some(percent) = line.progress else {
             return Ok(());
         };
-        scene.set_width(self.bar, width)?;
-        scene.set_width(self.done, Self::WHOLE * (f64::from(percent.get()) / 100.))
+        scene.widen(self.bar, width)?;
+        scene.widen(self.done, Self::WHOLE * (f64::from(percent.get()) / 100.))
     }
 }
 

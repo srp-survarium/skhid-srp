@@ -10,10 +10,9 @@ mod rows;
 mod slot_row;
 mod teams;
 
-use super::values::Moment;
 use super::{Bar, Mode, Modes, Times};
 use crate::native::hud::frame::{self, Align, Frame, Hang, Slot};
-use crate::ui::{Area, Clip, Item, Scene};
+use crate::ui::{Area, Clip, Item, Point, Scene};
 use caption::Caption;
 use countdown::{Countdown, Place};
 use rows::{Now, Rows};
@@ -103,7 +102,7 @@ impl TeamsPicture {
         const GAP: f64 = 3.;
         Ok(Self {
             teams,
-            time: scene.position(lines.time.clip())?.0,
+            time: scene.position(lines.time.clip())?.x,
             wave: scene.line_room(lines.time.words(), SIZE, "00")?.ceil() + GAP,
             foot: (0., 0.),
             lines,
@@ -279,7 +278,7 @@ impl MatchBar {
         picture.teams.draw(scene, sides)?;
         // Artifact Hunt's next wave stands right of the time, and all three
         // make room for it.
-        let now = Moment::at(scene.now());
+        let now = scene.moment();
         let half = match modes.mode() {
             Some(Mode::ArtifactHunt(Some(hunt))) if hunt.wave(now).is_some() => picture.wave / 2.,
             _ => 0.,
@@ -371,8 +370,12 @@ impl MatchBar {
             return Ok(());
         };
         let (x, y) = picture.foot;
-        let at = scene.point_in(self.art, (x, y + rows::DOWN), self.rows.slot());
-        rows::stand(scene, row, at).map(drop)
+        let under = Point {
+            x,
+            y: y + rows::DOWN,
+        };
+        let at = scene.point_in(self.art, under, self.rows.slot());
+        rows::stand(scene, row, at.into()).map(drop)
     }
 
     fn now<'a>(&self, scene: &Scene<'_>, frame: &'a Frame) -> Reply<Now<'a>> {
@@ -381,7 +384,7 @@ impl MatchBar {
             _ => None,
         };
         Ok(Now {
-            at: Moment::at(scene.now()),
+            at: scene.moment(),
             texts: frame.texts(),
             time_end,
         })

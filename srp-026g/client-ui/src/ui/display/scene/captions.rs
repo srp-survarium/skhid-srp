@@ -1,4 +1,5 @@
-//! A text the screen makes itself, in the letters of one of the art's.
+//! The letters of the art's texts, for one the screen makes itself or writes
+//! anew.
 use super::*;
 use crate::ui::text::Letters;
 
@@ -13,6 +14,12 @@ impl Scene<'_> {
         let caption = self.adopt(parent.into(), self.0.new_visual("TextField", &[])?, name)?;
         self.0.write_like(caption.0, letters)?;
         Ok(Label(caption))
+    }
+
+    /// Text written from now on looks as the art's own does, whose style
+    /// can differ from the field's.
+    pub fn keep_look(&self, label: Label) -> Reply<()> {
+        self.0.keep_shown_style(label.0.0)
     }
 
     /// These letters in place of the label's own: for the text it shows and

@@ -2,7 +2,8 @@
 //! ring of a research unit with the sign of its alarm, the artefact's orb,
 //! and the colours of both.
 #![forbid(unsafe_code)]
-use crate::ui::{Item, Pen, Scene, Symbol};
+use crate::native::motion::Pulse;
+use crate::ui::{Item, Moment, Pen, Scene, Symbol};
 use std::f64::consts::PI;
 use ui_model::Reply;
 
@@ -148,13 +149,11 @@ pub(crate) enum Alarm {
 }
 
 impl Alarm {
-    /// The alpha of its sign so many milliseconds after it began: 1, and 0
-    /// half a pulse later.
-    pub fn pulse(ms: u32) -> f64 {
+    /// The light of its sign, from when it began.
+    pub fn pulse(since: Moment) -> Pulse {
         /// The sign fades out and in again once in this time.
-        const PULSE: u32 = 2000;
-        let phase = f64::from(ms % PULSE) / f64::from(PULSE);
-        (1. - phase * 2.).abs()
+        const PERIOD: u32 = 2000;
+        Pulse::new(since, PERIOD)
     }
 }
 

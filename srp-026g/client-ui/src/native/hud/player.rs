@@ -161,9 +161,8 @@ impl Player {
         self.stamina.show(scene, false)
     }
 
-    pub fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        self.stamina.frame(scene)?;
-        self.hits.frame(scene)
+    pub fn tick(&mut self, scene: &Scene<'_>) -> Reply<()> {
+        self.hits.tick(scene)
     }
 }
 

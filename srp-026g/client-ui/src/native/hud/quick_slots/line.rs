@@ -35,7 +35,7 @@ impl Line {
         Ok(Self {
             label,
             side,
-            x: scene.position(label)?.0,
+            x: scene.position(label)?.x,
             width: scene.size(label).0,
             size: scene.letter_size(label)?,
         })
@@ -45,7 +45,7 @@ impl Line {
         let label = self.label;
         let sized = |size: f64| -> Reply<f64> {
             scene.resize_letters(label, size)?;
-            Ok(scene.text_width(label)? + Self::EDGES)
+            Ok(scene.text_size(label)?.0 + Self::EDGES)
         };
         scene.set_text(label, text)?;
         let mut size = self.size;
@@ -67,6 +67,6 @@ impl Line {
 
     fn lay(&self, scene: &Scene<'_>, x: f64, width: f64) -> Reply<()> {
         scene.place_x(self.label, x)?;
-        scene.set_field_width(self.label, width)
+        scene.widen(self.label, width)
     }
 }

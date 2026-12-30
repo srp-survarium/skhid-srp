@@ -6,7 +6,8 @@
 #![forbid(unsafe_code)]
 use super::message::{Research, Team, Unit};
 use crate::native::glyphs::{Alarm, AlarmArt, AlarmSign, Letter, colour, ring};
-use crate::ui::{Canvas, Item, Pen, Scene};
+use crate::native::motion::{Ease, Pulse, Span, Tween, step};
+use crate::ui::{Canvas, Item, Moment, Pen, Scene};
 use ui_model::Reply;
 
 const WHITE: u32 = 0xFFFFFF;
@@ -80,8 +81,7 @@ fn alarm(unit: &Unit, own: Option<Team>) -> Option<Alarm> {
     }
 }
 
-/// The alarm shown, and the view's millisecond its sign began to pulse at.
-type Alert = Option<(Alarm, u32)>;
+type Alert = Option<(Alarm, Pulse)>;
 
 struct Marker {
     node: Item,
@@ -123,15 +123,21 @@ impl Marker {
         (if inside { SIZE_INSIDE } else { SIZE }) / (2. * (RADIUS + RING))
     }
 
-    fn alert(&mut self, scene: &Scene<'_>, alarm: Option<Alarm>, now: u32) -> Reply<()> {
+    fn alert(&mut self, scene: &Scene<'_>, alarm: Option<Alarm>, now: Moment) -> Reply<()> {
         if alarm == self.pulsing.map(|(alarm, _)| alarm) {
             return Ok(());
         }
-        self.pulsing = alarm.map(|alarm| (alarm, now));
+        self.pulsing = alarm.map(|alarm| (alarm, Alarm::pulse(now)));
         self.sign.show(scene, alarm)
     }
 
-    fn update(&mut self, scene: &Scene<'_>, unit: &Unit, own: Option<Team>, now: u32) -> Reply<()> {
+    fn update(
+        &mut self,
+        scene: &Scene<'_>,
+        unit: &Unit,
+        own: Option<Team>,
+        now: Moment,
+    ) -> Reply<()> {
         let look = Look {
             point: unit.point,
             owner: unit.owner,
@@ -162,7 +168,7 @@ impl Marker {
         Ok(())
     }
 
-    fn hide(&mut self, scene: &Scene<'_>, now: u32) -> Reply<()> {
+    fn hide(&mut self, scene: &Scene<'_>, now: Moment) -> Reply<()> {
         if self.shown {
             scene.show(self.node, false)?;
             self.shown = false;
@@ -170,34 +176,21 @@ impl Marker {
         self.alert(scene, None, now)
     }
 
-    fn pulse(&self, scene: &Scene<'_>, now: u32) -> Reply<()> {
-        if let Some((_, since)) = self.pulsing {
-            self.sign
-                .fade(scene, Alarm::pulse(now.wrapping_sub(since)))?;
+    fn pulse(&self, scene: &Scene<'_>, now: Moment) -> Reply<()> {
+        match self.pulsing {
+            Some((_, pulse)) => self.sign.fade(scene, pulse.alpha(now)),
+            None => Ok(()),
         }
-        Ok(())
     }
-}
-
-/// The units fade out while the viewed player aims down sights.
-#[derive(Clone, Copy, PartialEq)]
-struct Fade {
-    from: f64,
-    to: f64,
-    started: u32,
-    duration: u32,
 }
 
 pub(super) struct Layer {
     node: Item,
     art: AlarmArt,
     markers: Vec<Marker>,
+    /// The units fade out while the viewed player aims down sights.
     aiming: bool,
-    fade: Option<Fade>,
-}
-
-fn millis(scene: &Scene<'_>) -> u32 {
-    scene.now().as_millis() as u32
+    fade: Option<Tween<f64>>,
 }
 
 impl Layer {
@@ -217,17 +210,22 @@ impl Layer {
     }
 
     pub fn report(&mut self, scene: &Scene<'_>, report: &Research) -> Reply<()> {
-        let now = millis(scene);
+        let now = scene.moment();
         if report.aiming != self.aiming {
             // The running fade ends where it is now: a quick reversal never pops.
             self.fade(scene, now)?;
             self.aiming = report.aiming;
-            self.fade = Some(Fade {
-                from: scene.alpha(self.node)?,
-                to: if report.aiming { 0. } else { 1. },
-                started: now,
-                duration: if report.aiming { 200 } else { 300 },
-            });
+            let (duration, alpha) = if report.aiming {
+                (200., 0.)
+            } else {
+                (300., 1.)
+            };
+            self.fade = Some(Tween::new(
+                Span::millis(now, duration),
+                Ease::Smooth,
+                scene.alpha(self.node)?,
+                alpha,
+            ));
         }
         while self.markers.len() < report.units.len() {
             let marker = Marker::new(scene, self.node, self.art, self.markers.len())?;
@@ -242,22 +240,16 @@ impl Layer {
         Ok(())
     }
 
-    fn fade(&mut self, scene: &Scene<'_>, now: u32) -> Reply<()> {
-        let Some(fade) = self.fade else {
-            return Ok(());
-        };
-        let t = (f64::from(now.wrapping_sub(fade.started)) / f64::from(fade.duration)).min(1.);
-        let eased = t * t * (3. - 2. * t);
-        scene.fade(self.node, fade.from + (fade.to - fade.from) * eased)?;
-        if t == 1. {
-            self.fade = None;
+    fn fade(&mut self, scene: &Scene<'_>, now: Moment) -> Reply<()> {
+        match step(&mut self.fade, now) {
+            Some(alpha) => scene.fade(self.node, alpha),
+            None => Ok(()),
         }
-        Ok(())
     }
 
     /// A frame of the movie: the layer's fade and the alerts' pulses.
     pub fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
-        let now = millis(scene);
+        let now = scene.moment();
         self.fade(scene, now)?;
         self.markers
             .iter()
