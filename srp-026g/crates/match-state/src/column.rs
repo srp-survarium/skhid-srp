@@ -1,13 +1,13 @@
 //! The storage of every kind of thing: rows of plain data in dense columns of a stated bound.
 //!
 //! - A [`Row`] is plain data: `Copy`, no pointer, no `Drop`, the same size and alignment on the
-//!   32-bit game and a 64-bit host (no `usize`, no `u64`). [`row!`] declares one and asserts its
+//!   32-bit game and a 64-bit host (no `usize`, no `u64`). [`row!`](crate::row) declares one and asserts its
 //!   size, its alignment and that it has no padding.
 //! - A [`Column`] holds one row for each id of its table. A pass that reads some fields of a kind
 //!   reads their column alone; a column written through `&mut` marks itself changed.
-//! - [`table!`] declares the columns of a kind whose number changes (bullets, grenades): one
+//! - [`table!`](crate::table) declares the columns of a kind whose number changes (bullets, grenades): one
 //!   length for all of them, a push that says [`Full`] at the bound, an ordered remove.
-//!   [`fixed!`] declares the columns of a kind that has every id always (the places).
+//!   [`fixed!`](crate::fixed) declares the columns of a kind that has every id always (the places).
 //! - [`Keep`] is the copy: a kept world is every column's live rows copied
 //!   (`copy_from_slice`: one `memcpy` a column), and a restore is the same copy back.
 //!

@@ -51,6 +51,9 @@ struct Tally {
     most_lexemes: usize,
     most_operands: usize,
     most_bullets: usize,
+    /// The world with the most places, and of those the longest: its places, its bytes on the
+    /// wire and the bytes a keep of it copies.
+    fullest: (usize, usize, usize),
     wire_bytes: usize,
     live_bytes: usize,
     largest_wire: usize,
@@ -83,6 +86,7 @@ impl Tally {
         self.most_lexemes = self.most_lexemes.max(other.most_lexemes);
         self.most_operands = self.most_operands.max(other.most_operands);
         self.most_bullets = self.most_bullets.max(other.most_bullets);
+        self.fullest = self.fullest.max(other.fullest);
         self.wire_bytes += other.wire_bytes;
         self.live_bytes += other.live_bytes;
         self.largest_wire = self.largest_wire.max(other.largest_wire);
@@ -240,6 +244,7 @@ fn one_world(
     tally.live_bytes += live;
     tally.largest_wire = tally.largest_wire.max(body.len());
     tally.largest_live = tally.largest_live.max(live);
+    tally.fullest = tally.fullest.max((world.places.get().count(), body.len(), live));
     for place in Place::all() {
         let lexemes = &world.trees.of[place].lexemes;
         tally.most_lexemes = tally.most_lexemes.max(lexemes.len());
@@ -385,6 +390,10 @@ fn every_recorded_world_reads_and_writes_back_the_same() {
         tally.most_lexemes,
         tally.most_operands,
         tally.most_bullets
+    );
+    eprintln!(
+        "  the fullest world: {} places, {} bytes on the wire, {} kept",
+        tally.fullest.0, tally.fullest.1, tally.fullest.2
     );
     for (part, (same, differ, unwritten)) in &tally.parts {
         eprintln!("  {part}: {same} the same, {differ} differing, {unwritten} not written");
