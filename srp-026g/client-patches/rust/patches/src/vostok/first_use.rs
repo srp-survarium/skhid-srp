@@ -60,7 +60,7 @@ pub fn asked(ctx: &Context<'_>) -> Option<AskedPath> {
 /// anything the map's camera looks at, at every system's nearest level of detail.
 const BEFORE_CAMERA: f32 = 3.0;
 
-/// The match's scene, shown, and the place its systems of ours are played at.
+/// The game world's scene and hud, and the place before its camera where systems of ours are played.
 pub struct Stage<'t> {
     scene: Scene,
     place: [f32; 16],
@@ -68,12 +68,15 @@ pub struct Stage<'t> {
 }
 
 impl<'t> Stage<'t> {
-    /// # Safety
-    /// `world` is the game's world on the game's thread, its level in its scenes.
-    pub(super) unsafe fn of(world: raw::GameWorld, _: &'t Thread) -> Option<Stage<'t>> {
-        // SAFETY: the caller's world; its camera director's transform (row vectors: right, up,
-        // forward, place), which set_game_project placed at the map's camera; its hud, inside it.
+    /// On the game's thread, for a world whose level is in its scenes (patch 499's built match, shown
+    /// or closing): none before the engine has its game.
+    pub fn of_game(_: &'t Thread) -> Option<Stage<'t>> {
+        // SAFETY: the engine world's game and the world inside it, alive on the game's thread from
+        // the game's making to its end; the world's camera director's transform (row vectors:
+        // right, up, forward, place), which set_game_project placed at the map's camera; its hud,
+        // inside it.
         unsafe {
+            let world = raw::image::engine_world().world()?.game()?.world();
             let scene = Scene::of_world(world)?;
             let camera = floats::<16>(world.camera()?.view());
             let mut place = [0.0; 16];

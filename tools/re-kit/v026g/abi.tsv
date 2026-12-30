@@ -4075,3 +4075,5 @@ va	name	source	ret_cleanup	result
 0x002fba00	survarium::supporting_leg_selector::dump_state	manual	4	AL 1 to be told of the next clip; for the first whose clip moves its object (+25Ah) its +8 = whether the first interval plays (+24Ch is 0), and AL 0: it wants no more
 0x00344620	survarium::fwd_animation_interval_end_time_calculator::on_started_dump	manual	4	+4 = the tree's time, +48h = 0
 0x000f7200	vostok::resources::resource_base::path [descriptive]	manual	0	EAX the room it was given: a string of the resource's path in it (three words, 104h bytes, the separator '/' at +110h)
+0x0035a7a0	vostok::particle::particle_world::play	manual	28	none: the instance is reset (0x35D120), placed (set_transform 0x35D810 when asked), given its world (+248h) and its render emitters (prepare_render_resources 0x35D8A0), marked ticked (+2E8h) and added to the world (its vtable +28h)
+0x003621c0	vostok::particle::particle_system_instance_cook::translate_query	manual	4	none: asks query_resources (0xE5B60 at 0x362244) for the particle system (class 3Ah) at the parent query's requested path, its callback on_sub_resources_loaded (0x362280)

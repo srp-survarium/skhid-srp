@@ -10,7 +10,6 @@
 
 use super::collection::BoundedVec;
 use super::context::Context;
-use super::first_use::Stage;
 use super::hook::Thread;
 use super::respawn::{self, Side};
 use super::streaming::SceneKey;
@@ -135,14 +134,14 @@ impl<'t> BuiltMatch<'t> {
 /// A game whose match is built and not shown, at its tick (`game.tick`).
 pub struct HeldGame<'t> {
     game: raw::Game,
-    thread: &'t Thread,
+    _thread: &'t Thread,
 }
 
 impl<'t> HeldGame<'t> {
     pub fn at(ctx: &'t Context<'_>) -> HeldGame<'t> {
         // SAFETY: the site's EBX, the game, on its thread.
         let game = unsafe { raw::site::game_tick::game(ctx) }.expect("game::tick's game");
-        HeldGame { game, thread: ctx.thread() }
+        HeldGame { game, _thread: ctx.thread() }
     }
 
     /// Whether the lobby says the client is back in it (status 0), as on_project_loaded asks.
@@ -159,12 +158,6 @@ impl<'t> HeldGame<'t> {
             raw::engine_switch_to_game_world(Some(self.game));
             self.game.world().loading().write_volatile(0);
         }
-    }
-
-    /// The shown world's scene and the place before the map's camera (patch 578, `first_use`).
-    pub fn stage(&self) -> Option<Stage<'t>> {
-        // SAFETY: the game's world on its thread, its level in its scenes since `match_start.built`.
-        unsafe { Stage::of(self.game.world(), self.thread) }
     }
 
     /// The rest of on_match_ready.

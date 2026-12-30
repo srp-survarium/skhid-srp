@@ -81,7 +81,7 @@ enum Action {
     Unseen,
     /// Take these out of the scene and give them back.
     Remove(Vec<KeptParticle>),
-    /// Give these back: they play nowhere, or their scene goes with its world.
+    /// Give these back: they play nowhere.
     Release(Vec<KeptParticle>),
 }
 
@@ -145,9 +145,8 @@ impl Rehearsal {
                 };
                 Action::Unseen
             }
-            (Rehearsal::Asked { systems, .. } | Rehearsal::Played { systems, .. } | Rehearsal::Drawn { systems }, Event::Over) => {
-                Action::Release(systems)
-            }
+            (Rehearsal::Asked { systems, .. }, Event::Over) => Action::Release(systems),
+            (Rehearsal::Played { systems, .. } | Rehearsal::Drawn { systems }, Event::Over) => Action::Remove(systems),
             (Rehearsal::Removed { .. }, Event::Over) => Action::None,
             (state, Event::Asked(_) | Event::Arrived(None) | Event::Shown | Event::Frame | Event::Tick | Event::Over) => {
                 *self = state;
@@ -227,10 +226,24 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
     }
 }
 
-/// The match's world is shown (patch 499): the systems play on `stage`, and its frames are unseen
-/// until they are taken out again.
-pub fn shown(thread: &Thread, stage: Option<Stage<'_>>) {
-    match (turn(thread, Event::Shown), stage) {
+/// The systems taken out of the world's scene, the hud's screen effects with them, and given back.
+fn remove(thread: &Thread, systems: Vec<KeptParticle>) {
+    let stage = Stage::of_game(thread);
+    for system in systems {
+        if let Some(stage) = &stage {
+            stage.remove(system);
+        }
+        first_use::release(thread, system);
+    }
+    if let Some(stage) = &stage {
+        stage.screen_effects(false);
+    }
+}
+
+/// The match's world is shown (patch 499): the systems play before its camera, and its frames are
+/// unseen until they are taken out again.
+pub fn shown(thread: &Thread) {
+    match (turn(thread, Event::Shown), Stage::of_game(thread)) {
         (Action::Play(systems), Some(stage)) => {
             log::line(&[Text("first_use: particle systems played unseen, "), Dec(systems.len() as u32)]);
             for system in systems {
@@ -238,25 +251,17 @@ pub fn shown(thread: &Thread, stage: Option<Stage<'_>>) {
             }
             stage.screen_effects(true);
         }
-        // no scene to play them in: none is drawn, and every frame is shown
+        // no world to play them in: none is drawn, and every frame is shown
         (Action::Play(_), None) => over(thread),
         _ => {}
     }
 }
 
 /// The game's tick while the world's frames are unseen (patch 499): the drawn systems are taken out.
-pub fn tick(thread: &Thread, stage: Option<Stage<'_>>) {
+pub fn tick(thread: &Thread) {
     if let Action::Remove(systems) = turn(thread, Event::Tick) {
         SYSTEMS.with(thread, |systems| systems.rehearsed = systems.asked);
-        for system in systems {
-            if let Some(stage) = &stage {
-                stage.remove(system);
-            }
-            first_use::release(thread, system);
-        }
-        if let Some(stage) = &stage {
-            stage.screen_effects(false);
-        }
+        remove(thread, systems);
     }
 }
 
@@ -264,8 +269,10 @@ pub fn tick(thread: &Thread, stage: Option<Stage<'_>>) {
 pub fn over(thread: &Thread) {
     // what was asked for and not drawn is asked for again by the next match
     SYSTEMS.with(thread, |systems| systems.asked = systems.rehearsed);
-    if let Action::Release(systems) = turn(thread, Event::Over) {
-        release(thread, systems);
+    match turn(thread, Event::Over) {
+        Action::Release(systems) => release(thread, systems),
+        Action::Remove(systems) => remove(thread, systems),
+        Action::None | Action::Play(_) | Action::Unseen => {}
     }
 }
 
@@ -314,7 +321,7 @@ mod tests {
         assert_eq!(rehearsal.phase(), Phase::Ready);
     }
 
-    /// The lobby again while the systems play: they are given back and every frame is shown.
+    /// The lobby again while the systems play: they are taken out and every frame is shown.
     #[test]
     fn a_close_ends_the_rehearsal() {
         let flash = KeptParticle::at(0x1000);
@@ -323,7 +330,7 @@ mod tests {
         rehearsal.turn(Event::Arrived(Some(flash)));
         rehearsal.turn(Event::Shown);
         assert_eq!(frames(&mut rehearsal, 1), 1);
-        assert!(matches!(rehearsal.turn(Event::Over), Action::Release(systems) if systems == [flash]));
+        assert!(matches!(rehearsal.turn(Event::Over), Action::Remove(systems) if systems == [flash]));
         assert_eq!(frames(&mut rehearsal, 3), 0);
         // one that comes back after it is given back too
         assert!(matches!(rehearsal.turn(Event::Arrived(Some(flash))), Action::Release(systems) if systems == [flash]));

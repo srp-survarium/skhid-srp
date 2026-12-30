@@ -2388,7 +2388,6 @@ va	status	ref_021d	name
 0x0035a050	inferred-high	0x002260f8	vostok::memory::stream::append
 0x0035a520	inferred-medium	0x00226567	vostok::particle::particle_world::particle_world
 0x0035a5b0	inferred-medium	0x00226605	vostok::particle::particle_world::~particle_world
-0x0035a7a0	inferred-medium	0x00226725	vostok::particle::particle_world::play
 0x0035a8b0	inferred-high	0x00226794	vostok::particle::particle_world::stop
 0x0035a8e0	inferred-medium	0x002267c3	vostok::particle::particle_world::check_lods
 0x0035a9e0	inferred-medium	0x002268d9	vostok::particle::particle_world::calc_num_new_particles
@@ -2442,7 +2441,6 @@ va	status	ref_021d	name
 0x003617b0	inferred-medium	0x0022d98e	vostok::particle::particle_beam_emitter_instance::set_particles_positions
 0x00361a10	inferred-medium	0x0022db3d	vostok::particle::particle_beam_emitter_instance::tick
 0x00361fd0	inferred-medium	0x0022deab	vostok::particle::particle_beam_emitter_instance::calc_num_new_particles
-0x003621c0	inferred-medium	0x00227bb9	vostok::particle::particle_system_instance_cook::translate_query
 0x00362280	inferred-medium	0x00227c44	vostok::particle::particle_system_instance_cook::on_sub_resources_loaded
 0x003627f0	inferred-medium	0x0022803f	vostok::particle::particle_system_instance_cook::on_materials_loaded
 0x00362990	inferred-medium	0x00228148	vostok::particle::particle_system_instance_cook::delete_resource

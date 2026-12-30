@@ -191,9 +191,9 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
             let game = HeldGame::at(ctx);
             unplayed_match::load_ended(thread, game.in_lobby());
             game.show();
-            first_use::shown(thread, game.stage());
+            first_use::shown(thread);
         }
-        Action::Rehearse => first_use::tick(thread, HeldGame::at(ctx).stage()),
+        Action::Rehearse => first_use::tick(thread),
         Action::Finish => HeldGame::at(ctx).finish(),
         Action::Game | Action::Keep | Action::Hold | Action::Stream(..) => {}
     }

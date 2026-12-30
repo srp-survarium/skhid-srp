@@ -9731,3 +9731,13 @@ va	name	location	role	basis
 0x001af330	survarium::match_time_vi_spawn_rule_core::on_victory_item_spawned	ECX	the rule, unread: the core does nothing (vtable 0xA15CAC slot +54h)	observed
 0x00011140	boost::function_base::clear	ESI	event: a boost function	observed
 0x001af330	an empty member function (a folded `ret`)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0035a7a0	vostok::particle::particle_world::play	ECX	the particle world	observed
+0x0035a7a0	vostok::particle::particle_world::play	entry ESP+4	the particle system instance, by value (its reference released at the end, 0x35A8A0)	observed
+0x0035a7a0	vostok::particle::particle_world::play	entry ESP+8	first float4x4 pointer for set_transform (in EAX at 0x35A848)	observed
+0x0035a7a0	vostok::particle::particle_world::play	entry ESP+12	second float4x4 pointer for set_transform	observed
+0x0035a7a0	vostok::particle::particle_world::play	entry ESP+16	use_transform byte (0x35A837)	observed
+0x0035a7a0	vostok::particle::particle_world::play	entry ESP+20	always_loop byte, kept at the instance's +2F6h	observed
+0x0035a7a0	vostok::particle::particle_world::play	entry ESP+24	pointer to the animated object reference, kept counted at +2F8h	observed
+0x0035a7a0	vostok::particle::particle_world::play	entry ESP+28	pointer to the skeleton reference, kept counted at +2FCh	observed
+0x003621c0	vostok::particle::particle_system_instance_cook::translate_query	ECX	the cook (+20h its allocator)	observed
+0x003621c0	vostok::particle::particle_system_instance_cook::translate_query	entry ESP+4	the parent query (its requested path at +FCh, else +F8h)	observed
