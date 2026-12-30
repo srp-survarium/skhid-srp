@@ -152,7 +152,7 @@ class Played:
         self.comes, self.goes = rng.choice(blends), rng.choice(blends)
         self.speed = rng.choice((1.0, 1.0, 0.0, 0.5, 2.0, single(rng.uniform(0.1, 3))))
         self.speed_blend = rng.choice(blends[:1] * 2 + blends)
-        self.overrides = (part.group is None or len(part.intervals) == 1) and rng.random() < 0.12     # rule 8
+        self.overrides = (part.group is None or len(part.intervals) == 1) and rng.random() < 0.2      # rule 8
         self.interval = rng.randrange(len(part.intervals)) if rng.random() < 0.2 else 0
         length = part.intervals[self.interval][2]
         self.seconds = single(length * rng.random()) if self.overrides or rng.random() < 0.15 else 0.0
@@ -204,6 +204,9 @@ class Mix:
         for one in self.lexemes:
             like, had, last = two.get(one.part, (None, None, False))
             one.weigh(rng, blends, last, had if like == one.like else None, comes is not None and weighs)
+            # one in step with others can have a double of itself on its way out, and be taken for that one
+            if one.part.group is not None:
+                one.weights = one.weights[:1]
         self.rng = rng
 
     def put(self, program):
@@ -424,7 +427,9 @@ def marks(rng):
         count, first = struct.unpack_from("<2I", program.things, head + 0x20 - calls.FRAME - calls.THINGS)
         # its first list has one there, and is called as another clip's or not
         program.fill(head, rng.choice((b"step\0", b"step\0", b"shot\0")))
-        program.fill(head + 0x20 + first + count, f32(*[single(frame)] * count))
+        # where one of its length is by the time of one of the first's
+        there = single(frame * clip.frames / clips[0].frames)
+        program.fill(head + 0x20 + first + count, f32(*[there] * count))
     parts = []
     for clip in clips[:1] * 2 + clips[1:]:
         part = Part(rng, [clip], 1)
@@ -435,7 +440,8 @@ def marks(rng):
         return mixes(rng)
     rng.shuffle(parts)
     for n, part in enumerate(parts):
-        among = [part] + ([parts[n - 1]] if n and rng.random() < 0.4 else [])
+        among = [part] + ([parts[n - 1]] if n and rng.random() < 0.6 else [])
+        rng.shuffle(among)
         mix = Mix(rng, among, stage.clips, stage.blends, rank_of, {})
         for one in mix.lexemes:
             one.speed, one.overrides, one.interval, one.seconds = 1.0, False, 0, 0.0
@@ -455,7 +461,10 @@ def nested(rng):
     stage = Stage(rng, program)
     stage.give(stage.mix().put(program))
     stage.play(rng.choice((16, 33, 100)))
-    given = [stage.mix().put(program) for _ in range(2)]
+    given = []
+    for _ in range(2):
+        stage.two = {}          # which of them comes first is not known here
+        given.append(stage.mix().put(program))
     heard = program.put(struct.pack("<8I", NESTED | 1, 0, given[1], stage.places, 0, 0, 0, 0))
     program.call(lexemes.SUBSCRIBE, program.put(rng.choice((b"\3\0", b"\1\0", b"\2\0"))), heard, 0x200, program.put(bytes(4)), 0,
                  esi=PLAYER)

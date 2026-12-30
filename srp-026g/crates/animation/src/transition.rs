@@ -731,9 +731,7 @@ impl<T: Mix, K: Fn(ObjectId) -> u32, R: Room<Lexeme = T::Lexeme>> Writing<'_, '_
         let (from, at) = (was.record(), to.record());
         self.another |= was.comes().order(to.comes()).is_ne()
             || to.overrides() && (from.interval != at.interval || from.seconds != at.seconds);
-        let lexeme = self.put(Fate::Stays { was, to }, leader, Weights::Paired { was, at: 0, to, with: 0 });
-        self.room.sort_weights(lexeme.lexeme);
-        lexeme
+        self.put(Fate::Stays { was, to }, leader, Weights::Paired { was, at: 0, to, with: 0 })
     }
 
     /// A lexeme that was going and is in the target, or one whose group has a new leader while its weights change: all
@@ -767,7 +765,8 @@ impl<T: Mix, K: Fn(ObjectId) -> u32, R: Room<Lexeme = T::Lexeme>> Writing<'_, '_
         let (of, was) = (fate.of(), fate.was());
         let group = of.group();
         let led = |group| leader_in(self.told.target, group).is_some();
-        let leads = of.leads() && !(matches!(fate, Fate::Leaves(_)) && group.is_some_and(led));
+        let gives_way = matches!(fate, Fate::Leaves(_)) && group.is_some_and(led);
+        let leads = of.leads() && !gives_way;
         let lead = group.filter(|_| leads).map(|group| self.lead(of, group));
         let anew = matches!((&lead, fate), (Some(Leads::Anew), Fate::Comes(_)));
         let (place, made) = match (lead, of.driver()) {
@@ -775,8 +774,8 @@ impl<T: Mix, K: Fn(ObjectId) -> u32, R: Room<Lexeme = T::Lexeme>> Writing<'_, '_
             (None, Some(driver)) => (Place::beside(of, driver), None),
             (_, _) => (fate.place(), None),
         };
-        // one that goes by another's time has no speed of its own
-        let own = || of.speed().filter(|_| leads || group.is_none());
+        // one that goes by another's time from now on has no speed of its own
+        let own = || of.speed().filter(|_| !gives_way);
         let speed = match fate {
             _ if made.is_some() => None,
             Fate::Stays { was, to } => next_speed(was, to, self.told.now),
@@ -792,9 +791,13 @@ impl<T: Mix, K: Fn(ObjectId) -> u32, R: Room<Lexeme = T::Lexeme>> Writing<'_, '_
         if let Some(speed) = made.or_else(|| speed.map(|speed| self.speed(speed))) {
             self.room.set_operand(lexeme, 0, speed);
         }
+        let paired = matches!(weights, Weights::Paired { .. });
         for (at, weight) in weights.enumerate() {
             let weight = self.weight(weight);
             self.room.set_operand(lexeme, speeds + at, weight);
+        }
+        if paired {
+            self.room.sort_weights(lexeme);
         }
         let from = was.or(anew.then_some(of)).filter(|from| !from.leaves() || leaves || !from.record().stays);
         let what = match was {

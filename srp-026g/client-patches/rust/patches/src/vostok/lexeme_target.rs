@@ -418,17 +418,18 @@ impl<'t> Room for Writing<'t> {
         lexeme.set_operand(at, operand);
     }
 
-    /// 0x3A6140, which sorts few by inserting one after another.
+    /// 0x3A6140, which sorts few by inserting one after another. It asks the first of them first, which matters: three
+    /// changes can each be before the next.
     fn sort_weights(&mut self, lexeme: Node<'t>) {
         use animation::lexeme::Lexeme as _;
         for end in 1..lexeme.weights() {
             let weight = lexeme.weight(end);
-            let mut at = end;
-            while at > 0 && by_weight(weight, lexeme.weight(at - 1)).is_lt() {
-                lexeme.set_weight(at, lexeme.weight(at - 1));
-                at -= 1;
+            let before = |at: usize| by_weight(weight, lexeme.weight(at)).is_lt();
+            let to = if before(0) { 0 } else { (1..end).rev().find(|&at| !before(at)).map_or(1, |at| at + 1) };
+            for at in (to..end).rev() {
+                lexeme.set_weight(at + 1, lexeme.weight(at));
             }
-            lexeme.set_weight(at, weight);
+            lexeme.set_weight(to, weight);
         }
     }
 

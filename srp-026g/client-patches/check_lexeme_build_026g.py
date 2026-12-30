@@ -86,7 +86,7 @@ class Speech:
         kinds += [struct.pack("<I2f", rng.choice((EVEN, SOFT)), rng.random(), 0.01) for _ in range(rng.choice((0, 0, 12)))]
         self.blends = [program.put(kind) for kind in rng.choices(kinds, k=rng.choice((1, 2, 4, 6, 20)))]
         self.nought, self.intervals = False, {}
-        self.lexemes = [Lexeme(self) for _ in range(rng.choice((1, 2, 2, 3, 4, 5, 6, 8, 12, 17, LEXEMES, LEXEMES)))]
+        self.lexemes = [Lexeme(self) for _ in range(rng.choice((1, 2, 2, 3, 4, 5, 6, 8, 12, 17, 18, LEXEMES, LEXEMES, LEXEMES)))]
         self.at = self.said(self.lexemes)
         while not any(lexeme.plays for lexeme in self.lexemes):
             self.nought = False
