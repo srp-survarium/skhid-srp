@@ -28,7 +28,7 @@ further part needs. PLAN-RUST-ENGINE.md, "The match's state in Rust: how", has t
   The arena is 0x556b9c bytes of its limit 0x560000: 37,988 left, 32,768 fewer than #5153 had. Only the readers of the
   parts that are Rust's are in it; all nine are 60 KB, so the limit has to rise before the players' parts come.
   749,666 bytes of the game's code are traps. A match's state takes 13.7 MB of the process, asked for once: a world's
-  room is 573,820 bytes, the ring has 21, one more world is for a read of another game's, and the setup is 459,864.
+  room is 573,820 bytes, the ring has 21, one more world is for a read of another game's, and the setup is 459,696.
 - Tested: `match-state`'s own tests, with the world corpus and the game data of the release in preparation: 7,066
   recorded worlds, 5,144 pass the upload check, all 5,144 read and write back as the same bytes and restore as the same
   world, as on #5152.

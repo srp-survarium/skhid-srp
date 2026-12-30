@@ -42,7 +42,7 @@
 //! cannot be full. Where the game has none, or its own would be hundreds of kilobytes for what
 //! a match has a handful of (the hits the parts sum, what is thrown and laid, the trees'
 //! operands), the table is a pool of a stated size, and each module's doc says the game's
-//! bound beside it. A [`Setup`]'s room is 459,864 bytes, once a match.
+//! bound beside it. A [`Setup`]'s room is 459,696 bytes, once a match.
 //!
 //! # The layout
 //!
