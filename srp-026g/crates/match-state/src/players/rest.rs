@@ -8,28 +8,32 @@
 //! | spotting | 20 (a place) | hot `spotting` 8/4 | the player's step counts both down |
 //! | the rest of a place | 20 | cold `life` 8/4, `using` 36/4, `carry` 40/4, `sights` 20/4, `spring` 8/4, `turn` 44/4 | a use, the carry's and the sights' own steps, the pose |
 //! | body part | 20 a place | hot `pool` 12/4 | the body's step (health back), a hit, the pace (the legs' modifier) |
-//! | affect | 160 a place | cold `affect` 8/4 | the body's step, when one is due |
-//! | hit a part sums | 512 a place | cold `hit` 12/4 | a hit |
-//! | recent hit | 512 a place | hot `hit` 8/4 | the stagger, every step |
-//! | turn sample | 225 a place | cold `turn` 8/4 | the pose and a bullet's crossing, within the last step |
+//! | affect | 640 in all | cold `affect` 8/4 | the body's step, when one is due |
+//! | hit a part sums | 2,048 in all | cold `hit` 12/4 | a hit |
+//! | recent hit | 512 in all | hot `hit` 12/4 | the stagger, every step |
+//! | turn sample | 1,024 in all | cold `turn` 12/4 | the pose and a bullet's crossing, within the last step |
 //!
 //! Where the bounds come from:
 //! - body parts: the entries of the game's `human_hit_params` (`damage_model.md`, "The 20
 //!   parts"), which a match's context counts (`Inventory::body_parts`). A match whose data has
 //!   more is [`Full`](crate::column::Full).
-//! - affects: 8 a part, an inline buffer the game's reader asserts past (0x32B039), by 20 parts.
-//! - the hits a part sums: 64 a part (0x32B5C9) by 20 parts would be 1,280, but a hit is 8
-//!   bytes of a state and a state has 0x1000 (`world_frame::PLAYER_STATE_CAP`): 512.
-//! - recent hits: the game's writer has no cap; the same 512 of a state's bytes.
-//! - turn samples: one a millisecond of the record's window (`turn::HISTORY_MS`).
+//! - affects, the hits a part sums, recent hits and turn samples: the format bounds each by a
+//!   place (8 affects a part, an inline buffer the game's reader asserts past, 0x32B039; 64 hits
+//!   a part, 0x32B5C9; a recent hit and a summed hit are 8 bytes of a state's 0x1000,
+//!   `world_frame::PLAYER_STATE_CAP`; a turn sample a millisecond of `turn::HISTORY_MS`), far
+//!   over what a place ever has: counted over the 49,583 states of 5,144 recorded worlds, a
+//!   place has at most 7 affects, 30 summed hits, 6 recent hits and 8 turn samples, on average
+//!   0.1, 0.6, 0.1 and 2.7. So the places share one table of each kind, each row with its
+//!   place: 32 affects, 100 summed hits, 25 recent hits and 51 turn samples for each of twenty
+//!   places, over three times the most seen for every place at once. A world with more is
+//!   [`Full`](crate::column::Full), not read short. Room for the format's own bounds in every
+//!   place would be 13,320 bytes a place, 266 KB a world.
 //!
-//! The affects and the hits of all of a place's parts lie in one table each, every row with its
-//! part: a part's are those of its rows, in the table's order. A list of 8 affects and one of
-//! 64 hits in each part's own row would be 68 and 516 bytes a part copied at every keep, used
-//! or not (11,680 bytes a place); here a keep copies the ones there are. Counted over the
-//! 49,583 states of 5,144 recorded worlds: a place has at most 7 affects, 30 summed hits, 6
-//! recent hits and 8 turn samples, on average 0.1, 0.6, 0.1 and 2.7. The tables' rooms are
-//! what the format can say, not what was seen: 13,320 bytes a place for the four lists.
+//! A place's affects and hits lie in those tables with its other rows of the kind, every row
+//! with its place and its part: a part's are those of its rows, in the table's order (a hit
+//! the oldest first), so a new one is pushed at the end. A list of 8 affects and one of 64 hits
+//! in each part's own row would be 68 and 516 bytes a part copied at every keep, used or not
+//! (11,680 bytes a place); here a keep copies the ones there are.
 //!
 //! A living player's state has its controller and a dead one's has none: `stance.controlled`
 //! says which, and the controller's columns are empty without it ([`State::controller`] and
@@ -51,22 +55,20 @@ use crate::{fixed, group, index, row, state_row, table};
 
 /// The parts of a body: the game data's `human_hit_params` has 20.
 pub const MAX_PARTS: usize = 20;
-/// A part's affects at most (0x32B039), by the parts.
-pub const MAX_AFFECTS: usize = 8 * MAX_PARTS;
-/// The 8-byte records a state's bytes have room for: what bounds the hits its parts sum, and
-/// its recent hits.
-pub const MAX_PART_HITS: usize = world_frame::PLAYER_STATE_CAP / 8;
-pub const MAX_RECENT_HITS: usize = world_frame::PLAYER_STATE_CAP / 8;
-/// A sample for each millisecond of the turn record's window.
-pub const MAX_TURNS: usize = wire::turn::HISTORY_MS as usize;
+/// The affects, the hits the parts sum, the recent hits and the turn samples of every place
+/// together (the module's doc): 32, 100, 25 and 51 a place for twenty places.
+pub const MAX_AFFECTS: usize = 640;
+pub const MAX_PART_HITS: usize = 2048;
+pub const MAX_RECENT_HITS: usize = 512;
+pub const MAX_TURNS: usize = 1024;
 
 index! {
     /// A part of a body: its rank in the game's hit params.
     pub struct PartIx(u8) < MAX_PARTS;
-    pub struct AffectIx(u8) < MAX_AFFECTS;
+    pub struct AffectIx(u16) < MAX_AFFECTS;
     pub struct PartHitIx(u16) < MAX_PART_HITS;
     pub struct RecentHitIx(u16) < MAX_RECENT_HITS;
-    pub struct TurnIx(u8) < MAX_TURNS;
+    pub struct TurnIx(u16) < MAX_TURNS;
 }
 
 /// `jump_type_enum`: the jump a player is in, by its wire byte.
@@ -226,28 +228,34 @@ row! {
     pub struct Affected[size 8, align 4] {
         pub ends: GameTime = GameTime(0),
         pub kind: Affect = Affect::Death,
+        pub place: Place = Place::FIRST,
         pub part: PartIx = PartIx::FIRST,
-        pub spare: [u8; 2] = [0; 2],
+        pub spare: u8 = 0,
     }
 
     /// A hit a part sums: what it did there so far.
     pub struct PartHit[size 12, align 4] {
         pub hit_id: u32 = 0,
         pub damage: f32 = 0.0,
+        pub place: Place = Place::FIRST,
         pub part: PartIx = PartIx::FIRST,
-        pub spare: [u8; 3] = [0; 3],
+        pub spare: [u8; 2] = [0; 2],
     }
 
     /// A hit that slows the player for half a second.
-    pub struct RecentHit[size 8, align 4] {
+    pub struct RecentHit[size 12, align 4] {
         pub at: GameTime = GameTime(0),
         pub stopping_speed: f32 = 0.0,
+        pub place: Place = Place::FIRST,
+        pub spare: [u8; 3] = [0; 3],
     }
 
     /// The yaw a turn still needs at a millisecond of the last step.
-    pub struct Turn[size 8, align 4] {
+    pub struct Turn[size 12, align 4] {
         pub at: GameTime = GameTime(0),
         pub yaw: f32 = 0.0,
+        pub place: Place = Place::FIRST,
+        pub spare: [u8; 3] = [0; 3],
     }
 }
 
@@ -318,23 +326,45 @@ table! {
 }
 
 group! {
-    /// What a place has a changing number of.
-    pub struct Lists {
-        pub parts: Parts = Parts::EMPTY,
-        /// The parts' affects: a part's are its rows, in order.
+    pub struct State {
+        pub bodies: Bodies = Bodies::EMPTY,
+        /// Each place's body parts, in the order of the game's hit params.
+        pub parts: Each<Place, Parts, PLACES> = Each::of([Parts::EMPTY; PLACES]),
+        /// The parts' affects, of every place: a part's are its rows, in order.
         pub affects: Affects = Affects::EMPTY,
-        /// The hits the parts sum: a part's are its rows, the oldest first.
+        /// The hits the parts sum, of every place: a part's are its rows, the oldest first.
         pub part_hits: PartHits = PartHits::EMPTY,
+        /// Every place's recent hits: a place's are its rows, in order.
         pub recent_hits: RecentHits = RecentHits::EMPTY,
-        /// The turn record's samples, the oldest first.
+        /// The turn records' samples: a place's are its rows, the oldest first.
         pub turns: Turns = Turns::EMPTY,
     }
 }
 
-group! {
-    pub struct State {
-        pub bodies: Bodies = Bodies::EMPTY,
-        pub lists: Each<Place, Lists, PLACES> = Each::of([Lists::EMPTY; PLACES]),
+impl State {
+    /// Takes out what the shared tables hold of `place`: its affects, its hits and its turn
+    /// samples. The others keep their order.
+    pub fn forget_lists(&mut self, place: Place) {
+        for id in self.affects.ids().rev() {
+            if self.affects.affect[id].place == place {
+                self.affects.remove(id);
+            }
+        }
+        for id in self.part_hits.ids().rev() {
+            if self.part_hits.hit[id].place == place {
+                self.part_hits.remove(id);
+            }
+        }
+        for id in self.recent_hits.ids().rev() {
+            if self.recent_hits.hit[id].place == place {
+                self.recent_hits.remove(id);
+            }
+        }
+        for id in self.turns.ids().rev() {
+            if self.turns.turn[id].place == place {
+                self.turns.remove(id);
+            }
+        }
     }
 }
 
@@ -428,12 +458,11 @@ pub(crate) fn decode(
         second_chance: model.have_second_chance(),
         spare: [0; 3],
     };
-    let lists = &mut into.lists[place];
-    lists.parts.clear();
-    lists.affects.clear();
-    lists.part_hits.clear();
+    into.forget_lists(place);
+    let parts = &mut into.parts[place];
+    parts.clear();
     for part in model.body_parts() {
-        let id = lists.parts.push(Part {
+        let id = parts.push(Part {
             pool: Pool {
                 health: part.health().get(),
                 speed_modifier: part.movement_speed_modifier().get(),
@@ -442,17 +471,17 @@ pub(crate) fn decode(
         })?;
         for affect in part.affects().iter() {
             let kind = Affect::ALL.get(usize::from(affect.kind().byte())).ok_or(DecodeFault::Unchecked)?;
-            lists.affects.push(PartAffect {
-                affect: Affected { ends: GameTime(affect.end_time_ms()), kind: *kind, part: id, spare: [0; 2] },
+            into.affects.push(PartAffect {
+                affect: Affected { ends: GameTime(affect.end_time_ms()), kind: *kind, place, part: id, spare: 0 },
             })?;
         }
         for hit in part.hits() {
-            lists.part_hits.push(SummedHit {
-                hit: PartHit { hit_id: hit.hit_id(), damage: hit.damage().get(), part: id, spare: [0; 3] },
+            into.part_hits.push(SummedHit {
+                hit: PartHit { hit_id: hit.hit_id(), damage: hit.damage().get(), place, part: id, spare: [0; 2] },
             })?;
         }
     }
-    if lists.parts.len() != model.body_part_count() {
+    if parts.len() != model.body_part_count() {
         return Err(DecodeFault::Unchecked);
     }
     into.bodies.using[place] = after.usable().map(|usable| Using {
@@ -489,18 +518,20 @@ pub(crate) fn decode(
     );
     into.bodies.spotting[place] =
         Spotting { left_ms: after.spotted_time_left_ms(), try_left_ms: after.time_left_to_try_spot_ms() };
-    let lists = &mut into.lists[place];
-    lists.recent_hits.clear();
     for hit in after.recent_hits() {
-        lists.recent_hits.push(Recent {
-            hit: RecentHit { at: GameTime(hit.timestamp_ms()), stopping_speed: hit.stopping_speed().get() },
+        into.recent_hits.push(Recent {
+            hit: RecentHit {
+                at: GameTime(hit.timestamp_ms()),
+                stopping_speed: hit.stopping_speed().get(),
+                place,
+                spare: [0; 3],
+            },
         })?;
     }
-    lists.turns.clear();
     let turn = after.turn().map(|record| (record, record.feet()));
     if let Some((record, _)) = turn {
         for (at, yaw) in record.samples() {
-            lists.turns.push(TurnSample { turn: Turn { at: GameTime(at), yaw } })?;
+            into.turns.push(TurnSample { turn: Turn { at: GameTime(at), yaw, place, spare: [0; 3] } })?;
         }
     }
     into.bodies.turn[place] = turn.map(|(record, feet)| TurnHead {
@@ -517,28 +548,28 @@ pub(crate) fn decode(
 
 pub(crate) fn encode(from: &State, place: Place, out: &mut Writer<'_>) -> Result<(), EncodeFault> {
     let bodies = &from.bodies;
-    let lists = &from.lists[place];
+    let parts = &from.parts[place];
     let pace = bodies.pace[place];
     let guard = bodies.guard[place];
     let life = bodies.life[place];
     let spotting = bodies.spotting[place];
-    let body_parts = lists.parts.ids().map(|part| {
-        let pool = lists.parts.pool[part];
+    let body_parts = parts.ids().map(|part| {
+        let pool = parts.pool[part];
         wire::BodyPartFields {
             health: pool.health,
             last_hit_time_ms: pool.last_hit.0,
-            affects: lists
+            affects: from
                 .affects
                 .ids()
-                .map(|id| lists.affects.affect[id])
-                .filter(move |affect| affect.part == part)
+                .map(|id| from.affects.affect[id])
+                .filter(move |affect| affect.place == place && affect.part == part)
                 // An affect's kind is one of the wire's nine: its byte is the wire's own.
                 .filter_map(|affect| Some((wire::AffectKind::of(affect.kind as u8)?, affect.ends.0))),
-            hits: lists
+            hits: from
                 .part_hits
                 .ids()
-                .map(|id| lists.part_hits.hit[id])
-                .filter(move |hit| hit.part == part)
+                .map(|id| from.part_hits.hit[id])
+                .filter(move |hit| hit.place == place && hit.part == part)
                 .map(|hit| (hit.hit_id, hit.damage)),
             movement_speed_modifier: pool.speed_modifier,
         }
@@ -583,17 +614,21 @@ pub(crate) fn encode(from: &State, place: Place, out: &mut Writer<'_>) -> Result
         spotted_time_left_ms: spotting.left_ms,
         time_left_to_try_spot_ms: spotting.try_left_ms,
         stagger_speed_modifier: pace.stagger,
-        recent_hits: lists.recent_hits.ids().map(|id| {
-            let hit = lists.recent_hits.hit[id];
-            (hit.at.0, hit.stopping_speed)
-        }),
+        recent_hits: from
+            .recent_hits
+            .ids()
+            .map(|id| from.recent_hits.hit[id])
+            .filter(|hit| hit.place == place)
+            .map(|hit| (hit.at.0, hit.stopping_speed)),
         respawn_disabled: life.respawn_disabled,
         turn: bodies.turn[place].map(|head| wire::TurnFields {
             time: head.time.0,
-            samples: lists.turns.ids().map(|id| {
-                let turn = lists.turns.turn[id];
-                (turn.at.0, turn.yaw)
-            }),
+            samples: from
+                .turns
+                .ids()
+                .map(|id| from.turns.turn[id])
+                .filter(|turn| turn.place == place)
+                .map(|turn| (turn.at.0, turn.yaw)),
             feet: head.feet.map(|feet| (feet.at.0, FootStart { yaw: feet.yaw, lift: feet.lift, offset: feet.offset })),
         }),
         carry: bodies.carry[place].snapshot(),
