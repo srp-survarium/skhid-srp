@@ -657,7 +657,6 @@ survarium::match_options	level	0x577B6	u16	the match's level: match_options::des
 survarium::image	inventory_request	0x9FD55C	u32	"inventory", the path of the player cook's inventory request (class 41h, 0x2028ED)
 survarium::image	inventory_variant_vtable	0x9FD808	u32	the inventory request's user data vtable (0x2028E0; destroy +4 a bare ret 4)
 vostok::query_callback	size	0x20	size	a boost::function<void (queries_result &)>: +0 its manager | 1, +8 the functor {member, adjustment, object, padding} (0x27D280); late join keeps 20h for one
-survarium::player	pending_item	0x12C	ptr<survarium::item>	the active object to switch to (m_next; tick_active_object 0x2D7655 switches when it differs from +128h; deserialize 0x2DB7BA)
 survarium::player	not_seen	0xF4E2	u8	mt_draw's cull flag: not 0 when the model was not seen the last frame (cmp byte [ebx+0F4E2h],0 at 0x24757C; with +12Ch not 0 the game culls, jne 0x24758C)
 survarium::player	animation	0x750	u32	its animation player (forget_active_object's EAX, the switch 0x2D76E5)
 survarium::core_world	objects	0x18B4C	ptr<survarium::inventory_slot>	the active objects by registry id (a buffer_vector's begin: bind_to_game_core 0x2E3102 appends; base_player::deserialize resolves held 0x2DB644)
@@ -1998,7 +1997,6 @@ survarium::weapon	left_hand_locators	0x1A20	obj<survarium::weapon_locator>	hand_
 survarium::weapon	left_fingers	0x20F0	obj<vostok::animation::finger_set>	fingers_to_weapon_corrector's sets of the left hand, four of 3C0h (the object's corrector +8D0h, hand 0): idle, reload, reload pivot, lobby (set_weapon_model 0x390620)
 vostok::animation::finger_set	matrices	0x0	f32	fifteen row-vector 4x4: thumb 1..3, index, middle, ring, pinky, each finger locator's offset times the inverse of its parent locator's (parents 0xA6FC08); tick 0x390900 copies them whole into the user's finger bones
 vostok::animation::finger_set	size	0x3C0	size	a set's stride (set_weapon_model 0x390620)
-vostok::animation::fingers_corrector	weapon	-0x20F0	obj<survarium::weapon>	the weapon the corrector is in: weapon_cook::allocate_weapon builds the object in place at weapon+1820h (0x24A7DF), the corrector at its +8D0h (correct_fingers 0x29863F); only a weapon's object has one (vtable 0xA04C34)
 survarium::weapon	hands_object_vtable	0x1820	u32	the vtable of the object weapon_cook::allocate_weapon builds in place at +1820h (0x24A7DF): FINGER_CORRECTION_VTABLE, the only one with a hand IK solver (+200h) and a finger corrector (+8D0h)
 survarium::image	finger_correction_vtable	0xA04C34	u32	portable_interactive_object_with_finger_correction's vtable (RTTI, vtables.tsv): a weapon's object at +1820h, its hand IK solver +200h and finger corrector +8D0h (deserialize 0x2988A0)
 survarium::image	antialiasing_command_name	0xA06570	u32	"r_antialiasing_method": the command's name, the one string its registration (0x3CF084) and the Antialiasing row (0x262868) give
@@ -2799,14 +2797,8 @@ vostok::animation::n_ary_tree	object_count	0x24	u32	their count (0x3956C6, 0x39F
 vostok::animation::animated_object_holder	object	0x80	u32	the object's address: a local tree's raw from the history (capture_state 0x395AF0, deserialize_state 0x395B50), a world's set by resolve_links (0x39572E: the player for role 0, else its held object +128h, base_player's resolver 0x2D7D90)
 vostok::animation::animated_object_holder	role	0x84	u8	whose: 0 the player, else the object in its hands (the resolver's argument, 0x3956EE)
 vostok::animation::animated_object_holder	size	0x88	size	a holder: two 4x4 matrices, the object, the role (imul 88h, 0x3956CC)
-vostok::animation::animation_node	weight_driver_object	0x8	u32	the object half of the functor driving its weight (+0Ch its method; resolve_links 0x395856 from the held object's vtable +8Ch, base_player's 0x2D7D00): the gun's own for its recoil drivers (0x2E3840, 0x2E3900), its user for the look (0x2FBF90)
-vostok::animation::animation_node	time_driver_object	0x10	u32	the object half of the functor driving its time (+14h its method; resolve_links 0x3958B1 from the held object's vtable +90h, base_player's 0x2D7D40): the gun's own (0x2E39B0)
 vostok::animation::animation_node	object_role	0x5D	u8	whose bones it poses: 0 the player, else the object in its hands (resolve_links 0x395767 -> +30h)
-vostok::animation::animation_node	weight_driver_role	0x5E	u8	its weight driver's: FFh none, 0 none bound, else the held object's driver n - 1 (resolve_links 0x3957FB)
-vostok::animation::animation_node	time_driver_role	0x5F	u8	its time driver's: FFh none, 0 none bound, else the held object's driver n - 1 (resolve_links 0x395859)
 survarium::player_deserialize_frame	resolves	0x18	u8	base_player::deserialize's fifth argument ([ebp+18h]), the history item's +C0BB9h (game_world_core 0x2D29CF): 1 for an item read from a world (game_state_history_item::deserialize 0x324D80 sets it at 0x325134), whose trees resolve_links then binds to the player and its held object (0x2DB866 -> 0x2DB882); 0 for this game's own (clear_buffers 0x324BCB), whose trees keep the addresses capture_state cloned
-vostok::animation::animation_node	weight_driver_method	0xC	u32	the method half of its weight driver (+8h its object): what the held object's vtable +8Ch gives for its role (the weapon's 0x2E4300: role 1 its core's user +278h->+4Ch and 0x2FBF90, 2 the gun and 0x2E3840, 3 the gun and 0x2E3900, 4 and up a part of its core, +278h + 18h x role, and 0x340BC0; index = role - 1)
-vostok::animation::animation_node	time_driver_method	0x14	u32	the method half of its time driver (+10h its object): what the held object's vtable +90h gives (the weapon's 0x2E4380: the gun and 0x2E39B0)
 survarium::item	animated	0xD	u8	not 0 while tick_animations sets its object transform in its user's tree each tick (cmp byte [edi+0Dh],0 at 0x2D9034, the write 0x2D904A)
 survarium::equip_moves_frame	first	0x40	ptr<survarium::equip_move>	relocate_item's moves (16 bytes each), what move_item sends (0x28A25F, 0x28A26B)
 survarium::equip_moves_frame	end	0x44	ptr<survarium::equip_move>	past its last move (0x28A221)
@@ -3572,3 +3564,1630 @@ vostok::physics::bt_indexed_mesh	size	0x20	size	a btIndexedMesh
 vostok::physics::bt_vector3	parts	0x0	f32	a btVector3: x, y, z and an unused fourth, in Bullet's frame
 vostok::physics::bt_broadphase_proxy	object	0x0	ptr<vostok::physics::bt_collision_object>	m_clientObject (btSingleSweepCallback::process 0xA3686)
 vostok::physics::bt_broadphase_proxy	size	0x8	size	ours: its object, its group and its mask are all the game reads (get_collision_group 0x357A99)
+vostok::animation::skeleton_bone	children	0x8	ptr<vostok::animation::skeleton_bone>	its first child; they lie side by side (0x3B27E8)
+vostok::animation::skeleton_bone	children_end	0xC	ptr<vostok::animation::skeleton_bone>	past its last child (0x3B27E5)
+vostok::animation::skeleton_bone	parts	0x10	u32	the parts of the body it is in, a bit each (0x3B27A4)
+vostok::animation::skeleton_bone	track	0x14	u32	which of a clip's 48h-byte tracks is its own (0x3B2113)
+survarium::mt_draw_frame	own	-0x1	u8	not 0: the player of this game itself (0x2474E0..0x2474EC), 0 too for a body with the default view's clips (+F4E3h)
+survarium::player	pending_item	0x12C	ptr<survarium::item>	the active object to switch to (m_next; tick_active_object 0x2D7655 switches when it differs from +128h, so it is the held one itself while nothing is changed; deserialize 0x2DB7BA)
+vostok::memory::managed_node	waits	0x10	ptr<vostok::memory::managed_node_waiter>	who waits until nobody pins it any more; whoever takes the last pin away tells them and writes 0 (0x3C1042)
+vostok::memory::managed_node	pins	0x2C	u32	how many keep it where it is (lock xadd at 0x3DDA2C, 0x3C103E)
+vostok::memory::managed_node_waiter	freed	0x28	u32	one more for each memory it waited for that nobody pins any more (lock xadd at 0x3C1059)
+vostok::resources::managed_resource	bytes	0x5C	u32	how many bytes it has (a pinned pointer's count, 0x3DDA4B)
+vostok::resources::managed_resource	node	0xD4	ptr<vostok::memory::managed_node>	the memory its bytes lie in, behind that one's head (0x3DDA1E)
+vostok::animation::event_channels	tree	0xE100	ptr<vostok::animation::n_ary_tree>	the tree of its clips, 0 none (0x391A28)
+vostok::animation::animation_node	time_driver_object	0x8	u32	the object half of the functor driving its time (+0Ch its method; resolve_links 0x395856 from the held object's vtable +8Ch, base_player's 0x2D7D00): the gun's own for its recoil drivers (0x2E3840, 0x2E3900), its user for the look (0x2FBF90)
+vostok::animation::animation_node	weight_driver_object	0x10	u32	the object half of the functor driving its weight (+14h its method; resolve_links 0x3958B1 from the held object's vtable +90h, base_player's 0x2D7D40): the gun's own (0x2E39B0)
+vostok::animation::animation_node	time_driver_role	0x5E	u8	its time driver's: FFh none, 0 none bound, else the held object's driver n - 1 (resolve_links 0x3957FB)
+vostok::animation::animation_node	weight_driver_role	0x5F	u8	its weight driver's: FFh none, 0 none bound, else the held object's driver n - 1 (resolve_links 0x395859)
+vostok::animation::animation_node	time_driver_method	0xC	u32	the method half of its time driver (+8h its object): what the held object's vtable +8Ch gives for its role (the weapon's 0x2E4300: role 1 its core's user +278h->+4Ch and 0x2FBF90, 2 the gun and 0x2E3840, 3 the gun and 0x2E3900, 4 and up a part of its core, +278h + 18h x role, and 0x340BC0; index = role - 1)
+vostok::animation::animation_node	weight_driver_method	0x14	u32	the method half of its weight driver (+10h its object): what the held object's vtable +90h gives (the weapon's 0x2E4380: the gun and 0x2E39B0)
+vostok::animation::animation_interval	id	0x8	u32	what a world has in place of the clip: the resolver of who asks makes a clip of it (0x3B1995, 0x395D70)
+vostok::animation::animation_state	clip_seconds	0x6C	f32	the time of the interval's clip itself (0x3B2158, 0x39F4D0)
+vostok::animation::animation_state	gathered	0x38	f32	how far the clip has moved its object while weights change, three floats; with steady weights the place of its first bone it is counted from (0x3B2D92, 0x3B2E06)
+vostok::animation::animation_state	gathers	0x74	u8	not 0 while weights change (0x3B2D8C)
+vostok::animation::animation_node	layer	0x54	u32	the layer it lies in, 0 the whole poses (0x3B20E9, 0x3B1965)
+vostok::animation::animation_node	parts	0x58	u32	the parts of the body it plays on, a bit each (0x3B20F5)
+vostok::animation::animation_node	moves_object	0x64	u8	not 0 when its clip's first bone moves the object (0x3B2D82)
+vostok::animation::animated_object_holder	stands	0x0	f32	where the object stood when it was last set, a 4x4 (0x39F392, 0x39F3D8)
+vostok::animation::bones_arguments	object	0x4	u32	by ESP at n_ary_tree::compute_bones_matrices' start 0x39F750: whose bones, the object's address as a key (0x39F76E)
+vostok::animation::bones_arguments	skeleton	0x8	ptr<vostok::animation::skeleton>	its skeleton (0x39F76D)
+vostok::animation::bones_arguments	matrices	0xC	ptr<f32>	where the matrices go, a 4x4 for each bone but the first (0x39F764)
+vostok::animation::bones_arguments	resolver	0x10	ptr<vostok::animation::event_functor>	what makes a clip of an interval's number, empty when the interval has its clip (0x39F769)
+vostok::animation::bones_arguments	readers	0x14	u8	who reads them, a bit each: a bone nobody of them reads is left as it is (0x39F760)
+vostok::animation::local_bones_arguments	object	0x4	u32	by ESP at n_ary_tree::compute_bones_local_matrices' start 0x39F7A0: whose bones (0x39F7B1)
+vostok::animation::local_bones_arguments	skeleton	0x8	ptr<vostok::animation::skeleton>	its skeleton (0x39F7B0)
+vostok::animation::local_bones_arguments	matrices	0xC	ptr<f32>	where the matrices go (0x39F7CD)
+vostok::animation::local_bones_arguments	readers	0x10	u8	who reads them (0x39F7CC)
+vostok::animation::local_bones_arguments	scaled	0x14	u8	not 0: with the clips' scales (0x39F7CB)
+vostok::animation::joined_bones_arguments	skeleton	0x8	ptr<vostok::animation::skeleton>	by ESP at n_ary_tree::convert_to_object_matrices' start 0x39F7F0: the skeleton (0x39F807)
+vostok::animation::joined_bones_arguments	matrices	0xC	ptr<f32>	the matrices, changed in place (0x39F824)
+vostok::animation::bone_arguments	matrix	0x4	ptr<f32>	by ESP at animation_player::compute_bone_matrix' start 0x391A20: where the matrix goes (0x391AA2)
+vostok::animation::bone_arguments	skeleton	0x8	ptr<vostok::animation::skeleton>	the skeleton (0x391A52)
+vostok::animation::bone_arguments	object	0xC	u32	whose bone (0x391A5E)
+vostok::animation::bone_arguments	resolver	0x10	ptr<vostok::animation::event_functor>	what makes a clip of an interval's number (0x391A43)
+vostok::animation::stands_arguments	tree	0x4	ptr<vostok::animation::n_ary_tree>	by ESP at n_ary_tree::get_object_transform's start 0x39F360: the tree (0x39F36D)
+vostok::animation::stands_arguments	matrix	0x8	ptr<f32>	where the matrix goes, which it returns (0x39F3E8)
+vostok::animation::stands_arguments	object	0xC	u32	which object (0x39F380)
+vostok::animation::forget_arguments	tree	0x4	ptr<vostok::animation::n_ary_tree>	the player holds a tree reference (0x391A03)
+vostok::animation::forget_arguments	object	0x8	ptr<u32>	pointer to the object key (0x3A1C3A)
+vostok::animation::sort_arguments	order	0x4	ptr<vostok::animation::event_functor>	rank of animated objects (0x3A1BBC)
+vostok::animation::animation_node	weight_driver	0x20	ptr<vostok::animation::animation_node>	the node whose weight this node follows (0x39C6B1)
+vostok::animation::animation_node	weight_group	0x44	u32	group ordered before the time group, all bits set for none (0x39C5FD)
+vostok::animation::animation_node	unique_id	0x5C	u8	the unique animation id (0x39C6E3)
+vostok::animation::animation_node	overrides	0x61	u8	override an existing animation (0x39C75E)
+vostok::animation::channel_head	first	0x0	ptr<vostok::animation::subscribed_channel>	re-read before dispatching marks (0x3A123B)
+vostok::animation::channel_head	size	0x4	size	the subscribed channel list head
+vostok::animation::subscribed_channel	name	0x0	ptr<u8>	zero-terminated channel name, or one of codes 1 through 3 (0x3A1020)
+vostok::animation::subscribed_channel	next	0x4	ptr<vostok::animation::subscribed_channel>	the next subscription list (0x3A118F)
+vostok::animation::subscribed_channel	first	0x8	ptr<vostok::animation::animation_listener>	first listener of the channel (0x3A1062)
+vostok::animation::animation_listener	callback	0x0	obj<vostok::animation::event_functor>	event callback with its own manager and bound data (0x3A1104)
+vostok::animation::animation_listener	clip	0x20	ptr<vostok::resources::managed_resource>	optional resource filter (0x3A107A)
+vostok::animation::animation_listener	object	0x24	u32	optional object key (0x3A1092)
+vostok::animation::animation_listener	next	0x28	ptr<vostok::animation::animation_listener>	read after invocation (0x3A1184)
+vostok::animation::animation_listener	domain	0x30	u8	optional domain for named markers, FF matches any kind (0x3A1456)
+vostok::animation::animation_listener	enabled	0x31	u8	cleared on unsubscribe or nonzero callback return (0x3A1134)
+vostok::animation::animation_callback_params	clip_id	0x8	u32	clip id (0x39EC29)
+vostok::animation::animation_callback_params	channel	0xC	ptr<u8>	subscribed channel name (0x39EC17)
+vostok::animation::animation_callback_params	clip_seconds	0x14	f32	seconds into the clip (0x39EC1E)
+vostok::animation::animation_callback_params	speed	0x18	f32	effective speed (0x39EC37)
+vostok::animation::animation_callback_params	seconds	0x1C	f32	seconds into the interval, or the end marker (0x39EC46)
+vostok::animation::advance_arguments	time	0x4	u32	absolute player clock in ms (0x3917D6)
+vostok::animation::shift_arguments	node	0x4	ptr<vostok::animation::animation_node>	root with a record and speed and weight operands (0x3A6CB4)
+vostok::animation::shift_arguments	elapsed	0x8	u32	elapsed milliseconds added to active clocks (0x3A6CBC)
+vostok::animation::destroy_arguments	tree	0x4	ptr<vostok::animation::n_ary_tree>	the last reference has just been released (0x39ED11)
+vostok::animation::n_ary_tree	allocation	-0x8	u32	only for a player-owned tree, free marker on the last release (0x39182B)
+vostok::animation::event_channels	subscriptions	0xE108	obj<vostok::animation::channel_head>	list owned by the player and shared with its tree (0x391806)
+vostok::animation::event_channels	depth	0xE114	u16	callback nesting, compact only on return to zero (0x3917EB)
+vostok::animation::event_channels	clean	0xE116	u8	cleared when handlers leave a dispatch (0x3917FF)
+vostok::animation::event_channels	max_gap	0xEB18	u32	skip time after this many milliseconds away (0x391634)
+vostok::animation::animation_interval	resources	0x0	u32	pair of intrusive clip references released in reverse order (0x3B3B60)
+vostok::animation::subscribe_arguments	name	0x4	ptr<u8>	channel name at subscription (0x391C50)
+vostok::animation::subscribe_arguments	callback	0x8	ptr<vostok::animation::event_functor>	function to copy (0x391D23)
+vostok::animation::subscribe_arguments	subscriber	0xC	u32	key used by unsubscribe (0x391D18)
+vostok::animation::subscribe_arguments	clip	0x10	ptr<vostok::animation::listener_clip>	reference to the optional clip filter (0x391D14)
+vostok::animation::subscribe_arguments	object	0x14	u32	optional object key (0x391D10)
+vostok::animation::listener_clip	resource	0x0	ptr<vostok::resources::managed_resource>	optional subscribed clip (0x390DD7)
+vostok::animation::channel_label	text	0x0	u8	the name of a channel through its terminating zero
+vostok::animation::unsubscribe_arguments	player	0x4	ptr<vostok::animation::event_channels>	owner of the list (0x3921AE)
+vostok::animation::unsubscribe_arguments	subscriber	0x8	u32	subscriber key (0x392210)
+vostok::animation::event_channels	free	0xE10C	ptr<vostok::animation::channel_place>	where the buffer goes on (0x391C8C)
+vostok::animation::event_channels	buffer	0xE118	obj<vostok::animation::channel_buffer>	packed channel and listener records
+vostok::animation::channel_buffer	size	0xA00	size	the fixed buffer between +E118h and +EB18h
+vostok::animation::channel_buffer	places	0x0	obj<vostok::animation::channel_place>	its places by their offset
+vostok::animation::channel_place	size	0x1	size	a place in the buffer: a channel, its name and a listener start at one that is a multiple of four (0x391CE0)
+vostok::animation::channel_place	bytes	0x0	u8	its bytes
+vostok::animation::channel_place	channel	0x0	obj<vostok::animation::subscribed_channel>	at the start of a 0Ch-byte channel
+vostok::animation::channel_place	listener	0x0	obj<vostok::animation::animation_listener>	at the start of a 38h-byte listener
+vostok::animation::subscribed_channel	size	0xC	size	three pointers followed by a padded name (0x391C92)
+vostok::animation::subscribed_channel	text	0xC	u32	its name, padded to whole words; its first listener comes right after (0x391CFE)
+vostok::animation::animation_listener	size	0x38	size	record size (0x391D46)
+vostok::animation::animation_listener	carried	0x8	u8	the callback's 24 bytes, the clip and the object: 32 bytes, moved whole when a list is packed
+vostok::animation::animation_listener	subscriber	0x2C	u32	subscriber identity (0x392213)
+vostok::animation::animation_listener	reference	0x20	u32	address of the resource slot passed to intrusive_ptr release (0x391DCC)
+vostok::animation::event_functor	payload	0x8	u8	inline storage, 24 bytes after the manager and padding (0x28F052)
+vostok::animation::tree_arguments	first	0x4	ptr<vostok::animation::animation_node>	mix order (0x39EC65)
+vostok::animation::tree_arguments	first_in_time	0x8	ptr<vostok::animation::animation_node>	time order (0x39EC6C)
+vostok::animation::tree_arguments	interpolators	0xC	u32	interpolator table pointer copied into the tree (0x39EC73)
+vostok::animation::tree_arguments	queue	0x10	ptr<vostok::animation::animation_state_slot>	event order (0x39EC7A)
+vostok::animation::tree_arguments	objects	0x14	ptr<vostok::animation::animated_object_holder>	object holders (0x39EC81)
+vostok::animation::tree_arguments	object_count	0x18	u32	number of holders (0x39EC91)
+vostok::animation::tree_arguments	interpolator_count	0x1C	u32	size of the interpolator table (0x39EC98)
+vostok::animation::tree_arguments	time	0x20	u32	tree time in milliseconds (0x39EC9F)
+vostok::animation::n_ary_tree	interpolators	0xC	u32	table of interpolators copied at construction (0x39EC77)
+vostok::animation::n_ary_tree	interpolator_count	0x28	u32	number of interpolators (0x39EC9C)
+vostok::animation::n_ary_tree	logging	0x30	u8	clear on construction (0x39ECB4)
+vostok::animation::animation_state	last_rotation	0x0	f32	rotation before gathering (0x39F566)
+vostok::animation::animation_state	last_scale	0x1C	f32	scale before gathering (0x39F5CA)
+vostok::animation::animation_state	rotation	0x28	f32	rotation at the origin (0x39F651)
+vostok::animation::animation_state	scale	0x44	f32	scale at the origin (0x39F678)
+vostok::animation::n_ary_tree	first_in_time	0x8	ptr<vostok::animation::animation_node>	its first lexeme in the order they go on in (0x3A0230)
+vostok::animation::n_ary_tree	queue	0x14	ptr<vostok::animation::animation_state_slot>	its lexemes' records by what comes to them, the soonest first (0x3A1A19, 0x3A0F00)
+vostok::animation::n_ary_tree	object_order	0x1C	ptr<vostok::animation::event_functor>	the functor its objects are put in order with, by reference: the comparers are given it (0x3A1F94)
+vostok::animation::animation_state_slot	state	0x0	ptr<vostok::animation::animation_state>	one record of a queue
+vostok::animation::animation_state_slot	size	0x4	size	a pointer
+vostok::animation::animated_object_holder	moved_to	0x40	f32	where the object is set to at this moment, a 4x4 (0x3A1A92)
+vostok::animation::animated_object_holder	is_moved	0x85	u8	not 0 while something happens that sets it anew (0x3A0260, 0x3A1A71)
+vostok::animation::animation_state	last	0x10	f32	while weights change: where the clip's first bone was the last time, three floats (0x39F8F6)
+vostok::animation::animation_state	pinned	0x50	obj<vostok::resources::pinned_resource>	the clip a question for a pose holds while it computes (0x3B1A1A), emptied before it answers (0x3B1AF7); let go with its record all the same (0x3A1FD6)
+vostok::animation::animation_state	before	0x60	u32	the interval that played before this one (0x3A0360, what is heard of an interval's end 0x3A173D)
+vostok::animation::animation_state	past	0x70	f32	0, or the clip's length once the interval has gone past its end (0x39FFD0)
+vostok::animation::animation_state	stays	0x75	u8	not 0: it has come to its end and stays there (0x3A00C0)
+vostok::animation::animation_state	clip_event	0x78	obj<vostok::animation::animation_event>	what its clips come to next (0x3B4800)
+vostok::animation::animation_state	clip_event_node	0x88	ptr<vostok::animation::animation_node>	its lexeme, 0 when its clips come to nothing more (0x3B4800)
+vostok::animation::animation_state	weight_event_node	0x8C	ptr<vostok::animation::animation_node>	its lexeme, 0 when its weights are at rest (0x3A0F79)
+vostok::animation::animation_state	weight_event_time	0x90	u32	when its weights are at rest next, -1 never (0x3A0F6B)
+vostok::animation::animation_state	weight_event_what	0x94	u16	what happens then: 100h, and 2 when it weighs nothing then (0x3B6960)
+vostok::animation::animation_state	next_event	0x98	obj<vostok::animation::animation_event>	the sooner of the two, or both in one (0x3B17E0)
+vostok::animation::animation_state	next_of	0xAC	u32	which it is: 1 its clips', 2 its weights', 3 both (0x3B17E0, 0x3A0F20)
+vostok::animation::animation_event	interval	0x0	u32	which interval plays from then on, -1 of a change of weights alone (0x3B180E)
+vostok::animation::animation_event	seconds	0x4	f32	how far into it, FDFDCDCDh of a change of weights alone (0x3B1815)
+vostok::animation::animation_event	time	0x8	u32	when, -1 never
+vostok::animation::animation_event	what	0xC	u16	what happens, a bit each: 1 the lexeme starts, 2 it is over, 4 an interval is, 8 a clip is, 10h backwards, 20h a mark in the clip, 40h its speed turns, 80h its weights change, 100h they are at rest (0x3A0360)
+vostok::animation::animation_event	lists	0xE	u8	which of the clip's lists of marks have one there, a bit each (0x3B4400)
+vostok::animation::animation_event	mark	0xF	u8	the mark, FFh none (0x3B4400)
+vostok::animation::animation_event	size	0x10	size	an event
+vostok::animation::animation_node	operand_count	0x4	u32	how many operands (0x3A161B)
+vostok::animation::animation_node	driver	0x1C	ptr<vostok::animation::animation_node>	the lexeme whose time it takes, 0 its own (0x3A00C0, 0x3A15D8)
+vostok::animation::animation_node	state	0x24	ptr<vostok::animation::animation_state>	its record (0x3A15ED)
+vostok::animation::animation_node	next_in_time	0x38	ptr<vostok::animation::animation_node>	the next in the order they go on in (0x3A1B8A)
+vostok::animation::animation_node	group	0x40	i32	the lexemes in step with each other, -1 none (0x3A0190)
+vostok::animation::animation_node	interval_count	0x48	u32	how many intervals (0x3B3B50)
+vostok::animation::animation_node	repeats_from	0x4C	u32	the first of the intervals that repeat (0x3B4800)
+vostok::animation::animation_node	playback	0x50	u32	at the last clip's end: 0 it goes round, 1 it stays there, 2 it is over (0x3B4800, 0x3A0360)
+vostok::animation::animation_node	leaves	0x60	u8	not 0: it goes out of the pose, its marks are not heard any more (0x3A16EA)
+vostok::animation::animation_node	is_heard	0x63	u8	not 0: what happens to it is heard (0x3A16FA)
+vostok::animation::animation_node	leads	0x65	u8	not 0: it goes on before the others in step with it (0x3A0DF0)
+vostok::animation::animation_node	operands	0x68	obj<vostok::animation::animation_operand_slot>	its speed, if it has one, and its weights (0x3A1628)
+vostok::animation::animation_operand_slot	operand	0x0	ptr<vostok::animation::animation_operand>	one operand of a lexeme or of a joined weight
+vostok::animation::animation_operand_slot	size	0x4	size	a pointer
+vostok::animation::animation_operand	class	0x0	u32	its vtable: a steady speed, a steady weight, a change of one, a joined weight
+vostok::animation::animation_operand	from	0x4	ptr<vostok::animation::animation_operand>	a change's: what it goes from (0x3B0CD0, 0x3B1300)
+vostok::animation::animation_operand	to	0x8	ptr<vostok::animation::animation_operand>	a change's: what it goes to (0x3B0CD0)
+vostok::animation::animation_operand	blend	0xC	ptr<vostok::animation::animation_blend>	a change's: how it goes (0x3B0CD0)
+vostok::animation::animation_operand	starts	0x10	u32	a change's: since when (0x3B0CD0)
+vostok::animation::animation_operand	value	0x8	f32	a steady one's: the speed, or the weight (0x3B1450, 0x3B0B00)
+vostok::animation::animation_operand	at	0xC	f32	a steady speed's: how far into the interval it was then (0x3B3A70)
+vostok::animation::animation_operand	since	0x10	u32	a steady speed's: from when it counts (0x3B3A70)
+vostok::animation::animation_operand	joined_count	0x4	u32	a joined weight's: of how many
+vostok::animation::animation_operand	joined	0x8	obj<vostok::animation::animation_operand_slot>	a joined weight's: which
+vostok::animation::animation_blend	class	0x0	u32	its vtable: at once, even, or slow at both ends
+vostok::animation::animation_blend	seconds	0x4	f32	how long it takes (0x397960)
+vostok::animation::animation_blend	edge	0x8	f32	of one slow at both ends: how far from its ends the curve is cut (0x397960)
+vostok::animation::animation_interval	start	0xC	f32	where in the clip it starts, in seconds (0x39FFD0)
+vostok::animation::animation_interval	held	0x4	ptr<vostok::resources::managed_resource>	another resource it holds, let go with the clip (0x3B3B60)
+vostok::animation::heard_event	clip	0x0	ptr<vostok::resources::managed_resource>	the clip it is of, with a reference (0x39EB54)
+vostok::animation::heard_event	object	0x4	u32	whose lexeme it is (0x39EB8D)
+vostok::animation::heard_event	next	0x8	ptr<vostok::animation::heard_event>	the next one of the same moment (0x3A17B8)
+vostok::animation::heard_event	clip_id	0xC	u32	the clip's number (0x39EB7B)
+vostok::animation::heard_event	clip_seconds	0x10	f32	how far into the clip it is (0x39EB82)
+vostok::animation::heard_event	speed	0x14	f32	how fast it plays (0x39EB9C)
+vostok::animation::heard_event	seconds	0x18	f32	how far into its interval that is, FDFDCDCDh of a change of weights alone (0x39EBB1)
+vostok::animation::heard_event	what	0x1C	u16	what happens, a bit each (0x39EB94)
+vostok::animation::heard_event	lists	0x1E	u8	which of the clip's lists of marks have one there (0x39EBB6)
+vostok::animation::heard_event	interval	0x1F	u8	the interval (0x39EBA7)
+vostok::animation::heard_event	of_user	0x20	u8	the lexeme moves its object: it is of who hears it, not of what they hold (0x39EBB9)
+vostok::animation::heard_event	size	0x24	size	stride in the transition's event array (0x3A18DF), the individual stack allocations at 0x3A1723 are rounded to 28h
+vostok::animation::tick_arguments	tree	0x4	ptr<vostok::animation::n_ary_tree>	by ESP at n_ary_tree::tick's start 0x3A19F0: the tree
+vostok::animation::tick_arguments	to	0x8	u32	until when, in milliseconds
+vostok::animation::tick_arguments	channels	0xC	ptr<vostok::animation::channel_head>	who listens: the address of the first subscribed channel's pointer
+vostok::animation::tick_arguments	actual	0x10	ptr<u8>	cleared when who listens changes meanwhile (0x3A1137)
+vostok::animation::set_arguments	object	0x4	u32	by ESP at n_ary_tree::set_object_transform's start 0x39F690: which object
+vostok::animation::set_arguments	matrix	0x8	ptr<f32>	where it is set, a 4x4 (0x39F6CF)
+survarium::image	steady_speed	0xA23F2C	u32	the vtable of animation_steady_time_scale_node [descriptive]
+survarium::image	changing_speed	0xA245AC	u32	the vtable of animation_time_scale_transition_node [descriptive]
+survarium::image	steady_weight	0xA24114	u32	the vtable of animation_steady_weight_node [descriptive]
+survarium::image	changing_weight	0xA2456C	u32	the vtable of animation_weight_transition_node [descriptive]
+survarium::image	weights_multiplied	0xA2452C	u32	the vtable of a product of weights
+survarium::image	weights_subtracted	0xA24D9C	u32	the vtable of a difference of weights
+survarium::image	weights_added	0xA24D5C	u32	the vtable of a sum of weights
+survarium::image	blend_at_once	0xA17130	u32	the vtable of instant_interpolator
+survarium::image	blend_even	0xA0B528	u32	the vtable of linear_interpolator
+survarium::image	blend_soft	0xA23DD8	u32	the vtable of fermi_interpolator (0x397960)
+survarium::image	lexeme	0xA23EEC	u32	the vtable of n_ary_tree_animation_node
+survarium::image	jump_settings	0xA6FB48	obj<survarium::jump_settings>	two settings a world tells blends by (0x396321, 0x396345)
+vostok::animation::animation_state	bytes	0x0	u8	the whole record, B0h of them, which move with it when one before it is taken out (0x3A20B0)
+vostok::animation::animated_object_holder	bytes	0x0	u8	the whole holder, 88h of them, which move with it when one before it is dropped (0x3A2081)
+survarium::world_pose_frame	step	0x8	u32	game_world::tick frame duration in ms (0x1F77EF)
+survarium::world_pose_frame	paused	0x10	u8	game_world::tick pause flag, entry ESP+0Ch (0x1F77EC)
+vostok::animation::n_ary_tree	size	0x34	size	the tree itself, before all it is made of (0x3A9A57)
+vostok::animation::n_ary_tree	block_size	-0x4	u32	how many bytes the whole block takes, which starts 8 before the tree (clone_tree 0x39243B, set by the reader at 0x3A9FAA)
+vostok::animation::n_ary_tree	blends	0xC	ptr<vostok::animation::animation_blend_slot>	its interpolators, each once (0x3A9AB0, looked up as one is saved 0x3963C2)
+vostok::animation::animation_blend_slot	blend	0x0	ptr<vostok::animation::animation_blend>	one of a tree's
+vostok::animation::animation_blend_slot	size	0x4	size	a pointer
+vostok::animation::animation_node	class	0x0	u32	its vtable (0x397C44)
+vostok::animation::animation_node	size	0x68	size	a lexeme before its operands' addresses (0x3A92EC)
+vostok::animation::animation_node	weight_blend	0x28	ptr<vostok::animation::animation_blend>	how its weights change (m_weight_interpolator, saved at 0x3969D2; one with a weight driver has that one's, 0x397D81)
+vostok::animation::animation_node	speed_blend	0x2C	ptr<vostok::animation::animation_blend>	how its speed changes (saved at 0x3969E8)
+vostok::animation::animation_node	user_data	0x3C	u32	a tree's caller's: -1 after a load (0x3A9511)
+vostok::animation::animation_node	forwards	0x62	u8	1 (m_is_positive_event_direction, 0x397D10)
+vostok::animation::animation_operand	own_blend	0x4	ptr<vostok::animation::animation_blend>	a steady one's: how a change from it goes (saved at 0x396B0F, 0x396B90)
+vostok::animation::tree_room	cursor	0x0	u32	where the next thing a loaded tree is made of goes (0x3A9A19)
+vostok::animation::tree_room	left	0x4	u32	how many bytes are left from there (0x3A9A32)
+vostok::animation::event_channels	object_order	0xE060	obj<vostok::animation::event_functor>	the order its trees' objects are put in (0x395C3C)
+vostok::animation::event_channels	clip_of_id	0xE080	obj<vostok::animation::event_functor>	makes a clip of its number (0x39590F)
+vostok::animation::event_channels	time_drivers	0xE0A0	obj<vostok::animation::event_functor>	gives a role's time driver (0x395805)
+vostok::animation::event_channels	weight_drivers	0xE0C0	obj<vostok::animation::event_functor>	gives a role's weight driver (0x395860)
+vostok::animation::event_channels	object_of_role	0xE0E0	obj<vostok::animation::event_functor>	gives the object of a role (0x3956E7)
+vostok::animation::event_channels	first_room	0x0	u8	room for a tree, 7000h bytes (0x395B7E)
+vostok::animation::event_channels	second_room	0x7000	u8	and for another, 7000h bytes (0x395B7E)
+vostok::animation::event_channels	tree_at	0xE104	ptr<u8>	which of the two the tree is in (0x395B84)
+vostok::animation::driver_functor	object	0x0	u32	whose method it is, 0 for none (0x3958A9)
+vostok::animation::driver_functor	method	0x4	u32	the method (0x3958A6)
+vostok::animation::driver_functor	size	0x8	size	a delegate that is given back by value (0x3958A3)
+vostok::animation::tree_save_arguments	kept	0x4	ptr<vostok::animation::tree_slot>	by ESP at serialize_state_and_compress' start 0x395CA0: the tree a world has of a player (player_history_item+2050h, 0x33FE2E)
+vostok::animation::tree_load_arguments	room	0x4	ptr<vostok::animation::tree_room>	by ESP at deserialize_compressed_state's start 0x395D00: where the tree goes (player_history_item+2054h, 0x33FF2A)
+vostok::animation::tree_copy_arguments	copy	0x4	ptr<vostok::animation::tree_slot>	by ESP at 0x395AF0: who is to have the copy
+vostok::animation::tree_restore_arguments	kept	0x4	ptr<vostok::animation::tree_slot>	by ESP at deserialize_state's start 0x395B50: the tree a world has
+vostok::animation::tree_restore_arguments	now	0x8	u32	the time it was kept at
+vostok::animation::tree_bind_arguments	player	0x4	ptr<vostok::animation::event_channels>	by ESP at resolve_links' start 0x395690: whose tree it is
+survarium::jump_settings	prepare	0x0	f32	jump_prepare_interval_length: how long the clips before a sprint jump take to come in, 0.040 in startup.cfg, 0.1 in the exe (0x3426A2)
+survarium::jump_settings	short	0x4	f32	short_jump_transition_time: how long a short jump's do, 0.1 (0x341160)
+vostok::engine_cfg	name	0x8	ptr<u8>	the key of a named value, a C string; 0 for the root and an array's value (relocated at 0xF6D0E)
+vostok::resources::queries_result	succeeded	0x40	u32	1: every file of the request is there (0x3ACFCA)
+vostok::resources::query_result_for_cook	short_of	0x144	u32	which memory a cook had too little of, the address of its description (0x3AD086)
+vostok::resources::query_result_for_cook	short_by	0x148	u32	how many bytes it asked for (0x3AD08C)
+survarium::image	unmanaged_memory	0x21E77B8	u32	the description of the memory unmanaged resources are in, for a query that was short of it (0x3AD07F)
+survarium::image	unmanaged_allocator	0xA800B4	u32	the allocator of unmanaged resources, what a skeleton's cook gives malloc_impl in ESI (0x3AD064)
+vostok::animation::skeleton_cook_arguments	results	0x4	ptr<vostok::resources::queries_result>	the config the cook asked for (0x3ACFB6)
+vostok::animation::skeleton	references	0xD0	u32	its unmanaged resource count (as every resource's; 0x3AD202)
+vostok::animation::skeleton	size	0x110	size	its head, up to its bones (0x3AD050)
+vostok::query_result	config	0x0	ptr<survarium::config_resource>	the config of a class 1Fh request, as a skeleton's or a clip's names (0x3ACFE7, 0x3AA771)
+vostok::query_result	clip	0x0	ptr<vostok::animation::spline_clip>	the clip's file of a class 2Dh request (0x3AA72D)
+vostok::query_result	error	0x24	u32	why a request failed, 0 with no reason (0x3AA6E5)
+vostok::query_result	outcome	0x28	u32	1: the request failed (0x3AA6EE)
+vostok::resources::queries_result	tells	0x4C	u32	not 0: whoever asked is told of a failure (0x3AA6D6, 0xF0D2C)
+vostok::resources::query_result_for_cook	asked_with	0x158	ptr<vostok::resources::queries_result>	the request the query is one of (0x3AA6CC, 0xF0D26)
+survarium::image	managed_memory	0x21E7740	u32	the description of the memory managed resources are in (0x10A5ED); a clip's file is given with it (0x3AABE4)
+vostok::animation::clip_file_arguments	query	0x4	ptr<vostok::resources::query_result_for_cook>	the query of the clip's file (0x3AAB98)
+vostok::animation::clip_file_arguments	memory	0x8	ptr<u8>	110h bytes for the resource, then the file (0x3AABC3)
+vostok::animation::clip_file_arguments	bytes	0xC	u32	how many both take (0x3AABE0)
+vostok::animation::clip_names_arguments	results	0x4	ptr<vostok::resources::queries_result>	the clip's file and its bones' names (0x3AA6BC)
+vostok::animation::clip_names_arguments	query	0x8	ptr<vostok::resources::query_result_for_cook>	the cook's own query (0x3AA6C8)
+vostok::animation::clip_size_arguments	source	0x4	ptr<vostok::animation::spline_clip>	the clip that is cooked (0x3AACF0)
+vostok::animation::clip_cook_arguments	query	0x4	ptr<vostok::resources::query_result_for_cook>	the cook's query (0x3AAD5A)
+vostok::animation::clip_cook_arguments	source	0x8	ptr<vostok::animation::spline_clip>	the clip that is cooked (0x3AAD50)
+vostok::animation::clip_cook_arguments	resource	0x10	ptr<vostok::resources::managed_resource>	the room for it, as large as was asked for, its reference the cook's to let go (0x3AAD23, 0x3AAD73)
+vostok::animation::spline_clip	size	0x110	size	the resource's head, up to the file (0x3AAB0A)
+vostok::animation::spline_clip	references	0xD0	u32	its unmanaged resource count (0x3AA743)
+vostok::animation::spline_clip	names	0x108	ptr<survarium::config_resource>	the config of its bones' names, held, 0 before it came (0x3AA7CC)
+vostok::animation::spline_clip	file_bytes	0x10C	u32	ours: how many bytes the file has. The original leaves the word as it was and nobody reads it
+vostok::animation::track_arguments	track	0x4	ptr<vostok::animation::anm_track>	the track, or the memory of one (0x393CB6, 0x393CF2, 0x394875)
+vostok::animation::track_place_arguments	matrix	0x4	ptr<f32>	room for a matrix (0x394147)
+vostok::animation::track_place_arguments	seconds	0x8	f32	the moment (0x39415A)
+vostok::animation::anm_track	ours	0x0	u32	our track, 0 before its load. The game's had its channels' array here (0x393CD9), their count and its allocator behind
+survarium::weapon_locator	name	0x0	u8	its name, up to 31 letters and a nought (render_model::get_locator 0x1585E0 compares it)
+vostok::animation::hand_solver	hands	0x0	obj<vostok::animation::hand_ik>	hand_to_weapon_ik_solver: the left hand and the right one, 33Ch apart (process 0x393182)
+vostok::animation::hand_solver	gun_bone	0x678	u32	the user's bone the gun hangs on, `Weapon`, by its number in the skeleton (set_user_skeleton 0x3928FA)
+vostok::animation::hand_solver	user_skeleton	0x67C	ptr<vostok::animation::skeleton>	the user's skeleton (0x3928B0)
+vostok::animation::hand_solver	gun_skeleton	0x680	ptr<vostok::animation::skeleton>	the gun's (set_weapon_skeleton 0x392917)
+vostok::animation::hand_ik	locators	0x0	obj<survarium::weapon_locator>	the gun's places for the hand, copied from its model: idle, reload, reload pivot and lobby. The original has them twice, for the first and the third view, always the same (0x392B17..0x392B33); since patch 570 nobody reads the last four. A record on no bone (FFFFh, the constructor's) is no place
+vostok::animation::hand_ik	hand_bone	0x324	u32	the hand's bone, by its number in the user's skeleton (set_weapon_skeleton 0x3929CA)
+vostok::animation::hand_ik	led_bone	0x32C	u32	the gun's bone its clips move for the hand (`left_hand_cont`, `right_hand_cont`), by its place among the gun's matrices (0x39297A)
+vostok::animation::hand_ik	blend_length	0x338	u32	ms the whole change to `target` takes (set_target 0x392D7E)
+vostok::animation::hand_user_arguments	corrector	0x4	ptr<vostok::animation::fingers_corrector>	by ESP at fingers_to_weapon_corrector::set_user_skeleton 0x390470: the corrector (0x390478)
+vostok::animation::hand_user_arguments	skeleton	0x8	ptr<vostok::animation::skeleton>	its user's skeleton (0x390473)
+vostok::animation::hand_gun_arguments	skeleton	0x4	ptr<vostok::animation::skeleton>	by ESP at hand_to_weapon_ik_solver::set_weapon_skeleton 0x392910: the gun's skeleton (0x392913)
+vostok::animation::hand_locators_arguments	solver	0x4	ptr<vostok::animation::hand_solver>	by ESP at set_weapon_locators 0x392AE0: the solver (0x392AEA)
+vostok::animation::hand_locators_arguments	instance	0x8	ptr<vostok::render::located_instance>	the gun's model (0x392B57)
+vostok::animation::hand_target_arguments	quick	0x4	u8	by ESP at hand_to_weapon_ik_solver::set_target 0x392CE0: whether it hurries (0x392CE0)
+vostok::animation::hand_target_arguments	target	0x8	u32	where the hand goes (0x392CED)
+vostok::animation::hand_mark_arguments	solver	0x4	ptr<vostok::animation::hand_solver>	by ESP at on_ik_event 0x392D90: the solver (0x392DE3)
+vostok::animation::hand_mark_arguments	corrector	0x4	ptr<vostok::animation::fingers_corrector>	by ESP at fingers_to_weapon_corrector::on_event 0x390AC0: the corrector (0x390B02)
+vostok::animation::hand_mark_arguments	hand	0x8	u32	which hand, 0 the left (0x392DF2, 0x390B11)
+vostok::animation::hand_mark_arguments	time	0xC	u32	when the mark was (0x392DE8, 0x390B07)
+vostok::animation::hand_process_arguments	time	0x4	u32	by ESP at hand_to_weapon_ik_solver::process 0x3930B0: the moment (0x393133)
+vostok::animation::hand_process_arguments	gun_bones	0x8	ptr<f32>	the gun's bones against its model, a 4x4 for each but the first (0x393150)
+vostok::animation::hand_process_arguments	bones	0x10	ptr<f32>	the user's against their parents, changed in place (0x3930EE)
+vostok::animation::fingers_corrector	hands	0x0	obj<vostok::animation::finger_hand>	fingers_to_weapon_corrector: the left hand's fingers and the right one's, 130Ch apart (tick 0x390A2F)
+vostok::animation::fingers_corrector	instance	0x2618	ptr<vostok::render::located_instance>	the gun's model its sets are of, with a reference (set_weapon_model 0x390656)
+vostok::animation::finger_hand	sets	0x0	obj<vostok::animation::finger_set>	its four sets (set_weapon_model 0x3907CA)
+vostok::animation::finger_hand	bones	0x12C0	u32	its fifteen joints' places among the user's matrices (set_user_skeleton 0x390518)
+vostok::animation::finger_hand	blend_length	0x1300	u32	ms the whole change to `target` takes (set_target 0x390C18)
+vostok::animation::finger_model_arguments	corrector	0x4	ptr<vostok::animation::fingers_corrector>	by ESP at set_weapon_model 0x390620: the corrector (0x39064D)
+vostok::animation::finger_model_arguments	model	0x8	ptr<vostok::render::located_instance_slot>	where the gun's model instance is (0x390626)
+vostok::render::located_instance_slot	instance	0x0	ptr<vostok::render::located_instance>	the instance (0x390629)
+vostok::animation::finger_target_arguments	corrector	0x4	ptr<vostok::animation::fingers_corrector>	by ESP at fingers_to_weapon_corrector::set_target 0x390B50: the corrector (0x390B75)
+vostok::animation::finger_target_arguments	quick	0x8	u8	whether they hurry (0x390B53)
+vostok::animation::finger_target_arguments	target	0xC	u32	what the fingers do (0x390B60)
+vostok::animation::finger_tick_arguments	corrector	0x4	ptr<vostok::animation::fingers_corrector>	by ESP at fingers_to_weapon_corrector::tick 0x390900: the corrector (0x39090A)
+vostok::animation::finger_tick_arguments	time	0x8	u32	the moment (0x39092A)
+vostok::animation::finger_tick_arguments	bones	0xC	ptr<f32>	the user's bones against their parents, changed in place (0x390966)
+survarium::user_animations	fingers	0x8D0	obj<vostok::animation::fingers_corrector>	only a weapon's (vtable 0xA04C34): its finger corrector (correct_fingers 0x29863F)
+survarium::correct_fingers_arguments	time	0x4	u32	by ESP at portable_interactive_object_with_finger_correction::correct_fingers 0x298630: the moment (0x29866D)
+survarium::correct_fingers_arguments	bones	0x8	ptr<f32>	the user's bones against their parents, changed in place (0x298669)
+vostok::render::located_instance	vtable	0x0	u32	a render_model_instance's class; the two that have locators each ask the model they are of (+24h get_locator: 0x15A9C0, 0x16F5E0)
+vostok::render::located_instance	skeleton_original	0x62B4	ptr<vostok::render::located_model>	a skeleton_render_model_instance's model (0x15A9C0)
+vostok::render::located_instance	static_original	0x290	ptr<vostok::render::located_model>	a static_render_model_instance's (0x16F5E0)
+vostok::render::located_instance	render	0x0	obj<vostok::render::render_model_instance>	the same instance, with its references (lock xadd, 0x390649)
+vostok::render::located_model	locators	0x120	ptr<survarium::weapon_locator>	a render_model's locators side by side (get_locator 0x1585C9)
+vostok::render::located_model	locator_count	0x124	u16	how many (0x1585B1)
+vostok::animation::scene_cook_arguments	results	0x4	ptr<vostok::resources::queries_result>	the clips the cook asked for (0x3AAFC6)
+vostok::animation::scene_cook_arguments	config	0x8	ptr<survarium::config_resource>	the scene's config, with a reference to let go (0x3AAFEE, 0x3ABF0D)
+vostok::animation::clip_scene	size	0x108	size	the resource's head, up to the scene (0x3B5AC7)
+vostok::animation::clip_scene	references	0xD0	u32	its unmanaged resource count (0x3ABEBD)
+vostok::animation::clip_scene	nodes	0x108	ptr<vostok::animation::scene_node_slot>	its nodes, in the config's order (0x3AB106); the table of its targets by number is at +118h (0x29222A)
+vostok::animation::clip_scene	nodes_end	0x10C	ptr<vostok::animation::scene_node_slot>	past the last (0x3AB100)
+vostok::animation::scene_node_slot	node	0x0	ptr<vostok::animation::scene_node>	one of a scene's nodes
+vostok::animation::scene_node_slot	size	0x4	size	a pointer
+vostok::animation::scene_node	kind	0x8	u32	0 a target, 1 a clip, 2 a mix (0x3AB0E0, 0x3AB1FD, 0x3AB7E2)
+vostok::animation::scene_node	plays	0xC	ptr<vostok::animation::scene_node>	a target's: what it plays (0x3B5A60)
+vostok::animation::scene_node	repeats_from	0xC	u32	a clip's: the first of its intervals that repeat, -1 all of them (0x3AB25F, 0x3B55CF)
+vostok::animation::scene_node	intervals	0x10	ptr<vostok::animation::scene_interval_slot>	a clip's: its intervals (0x3B5463)
+vostok::animation::scene_node	intervals_end	0x14	ptr<vostok::animation::scene_interval_slot>	past the last (0x3B5410)
+vostok::animation::scene_node	playback	0x20	u32	a clip's: what it does at its end (0x3B5609)
+vostok::animation::scene_node	parts	0x24	u32	a clip's: the parts of the body it plays on, a bit each (0x3B5603)
+vostok::animation::scene_node	mixing	0x28	u32	a clip's: `mixing_type` of its config, which nobody reads (0x3AB28F)
+vostok::animation::scene_node	starts	0x2C	f32	a clip's: how far into its intervals it starts, in seconds (0x3B5575)
+vostok::animation::scene_node	speed	0x30	f32	a clip's (0x3B55D5)
+vostok::animation::scene_node	speed_blend	0x34	ptr<vostok::animation::animation_blend>	a clip's: how its speed changes (0x3B55D2)
+vostok::animation::scene_node	time_group	0x38	u32	a clip's: those in step with each other, -1 none (0x3B55FD)
+vostok::animation::scene_node	weight_blend	0x3C	ptr<vostok::animation::animation_blend>	a clip's: how it comes and goes (0x3B55E3)
+vostok::animation::scene_node	weight_group	0x40	u32	a clip's: those that come and go together, -1 none (0x3B55F1)
+vostok::animation::scene_node	shares	0xC	ptr<vostok::animation::scene_share>	a mix's: what it is mixed of (0x3B57EC)
+vostok::animation::scene_node	shares_end	0x10	ptr<vostok::animation::scene_share>	past the last (0x3B5884)
+vostok::animation::scene_interval_slot	interval	0x0	ptr<vostok::animation::scene_interval>	one of a clip's intervals
+vostok::animation::scene_interval_slot	size	0x4	size	a pointer
+vostok::animation::scene_interval	which	0x0	u32	its place among those the clip is cut into (0x3AB704, 0x3B546C)
+vostok::animation::scene_interval	clip	0x4	ptr<vostok::resources::managed_resource>	the clip, held (0x3AB793, 0x3B5469)
+vostok::animation::scene_share	node	0x0	ptr<vostok::animation::scene_node>	what a share is of, a clip or a mix (0x3B57F6)
+vostok::animation::scene_share	weight	0x4	ptr<vostok::animation::scene_weight>	how much of it (0x3B57EF)
+vostok::animation::scene_share	size	0x8	size	two pointers (0x3B588D)
+vostok::animation::scene_weight	weight	0x0	f32	how much (0x3B57FB)
+vostok::animation::scene_weight	blend	0x4	ptr<vostok::animation::animation_blend>	how that changes; a mix goes by its first share's alone (0x3B5807, 0x3B58AB)
+vostok::animation::scene_say_arguments	made	0x4	ptr<vostok::animation::mix_expression>	by ESP at 0x3B5A60: room for the expression (0x3B5A6D)
+vostok::animation::scene_say_arguments	buffer	0x8	ptr<vostok::animation::expression_buffer>	where its nodes go (0x3B5A63)
+vostok::animation::mix_expression	root	0x0	u32	where the expression's root is, with a reference (0x3B5701)
+vostok::animation::mix_expression	owner	0x4	u32	where in the root it stands whose the buffer is (0x3B5729)
+vostok::animation::expression_buffer	place	0x0	u32	where the next node goes (0x3B5650)
+vostok::animation::expression_buffer	bytes_left	0x4	u32	how many bytes are left (0x3B5657)
+survarium::image	process_allocator	0xA8001C	u32	the process's allocator, whose memory a scene is in (0x3AAFF9)
+survarium::image	scene_target	0xA24FFC	u32	the vtable of a scene's target (0x3AB0E3)
+survarium::image	scene_clip	0xA24FE4	u32	the vtable of a scene's clip (0x3AB204)
+survarium::image	scene_mix	0xA24FF0	u32	the vtable of skeleton_animation_scene_operator (0x3AB7E9)
+vostok::animation::animation_operand	goal	0x4	ptr<vostok::animation::animation_blend>	a steady one's: how a change to it goes, 0 when its tree has no such blend (0x3B1710, 0x3B3D65)
+vostok::animation::animation_state	start	0x0	obj<vostok::animation::animation_start>	what it is to start from, until it does (0x3A286E, 0x3A5DD0)
+vostok::animation::animation_start	from	0x0	ptr<vostok::animation::animation_state>	the record it goes on from, 0 none (0x3A286E)
+vostok::animation::animation_start	interval	0x4	u32	the interval (0x3A28B4)
+vostok::animation::animation_start	seconds	0x8	f32	how far into it (0x3A2870)
+vostok::animation::animation_start	past	0xC	f32	the clip's length it has gone past (0x3A2875)
+vostok::animation::animation_start	weight	0x10	f32	its weight at this moment (0x3A28AF)
+vostok::animation::animation_start	what	0x14	u16	what happens at this moment (0x3A28AB)
+vostok::animation::tree_block	live	0x0	u32	B19B00B5h while the tree in it lives (0x3A6031)
+vostok::animation::tree_block	length	0x4	u32	how many bytes a copy of its tree takes (0x3A604D, 0x39243B)
+vostok::animation::tree_block	tree	0x8	obj<vostok::animation::n_ary_tree>	the tree (0x3A6060)
+vostok::animation::tree_block	rest	0x3C	obj<vostok::animation::tree_word>	what the tree has, one thing after another (0x3A6063)
+vostok::animation::tree_block	size	0x7000	size	one of a player's two (0x391378)
+vostok::animation::tree_block	room	0x0	obj<vostok::animation::tree_room>	the same, as what a tree is laid into (0x3911D8)
+vostok::animation::tree_word	room	0x0	obj<vostok::animation::tree_room>	a tree with its two words is here
+vostok::animation::tree_word	size	0x4	size	everything of a tree starts at a multiple of 4 bytes
+vostok::animation::tree_word	blend_slot	0x0	obj<vostok::animation::animation_blend_slot>	a pointer to a blend is here
+vostok::animation::tree_word	blend	0x0	obj<vostok::animation::animation_blend>	a blend is here
+vostok::animation::tree_word	state	0x0	obj<vostok::animation::animation_state>	a record is here
+vostok::animation::tree_word	state_slot	0x0	obj<vostok::animation::animation_state_slot>	a pointer to a record is here
+vostok::animation::tree_word	object	0x0	obj<vostok::animation::animated_object_holder>	an object is here
+vostok::animation::tree_word	interval	0x0	obj<vostok::animation::animation_interval>	an interval is here
+vostok::animation::tree_word	node	0x0	obj<vostok::animation::animation_node>	a lexeme is here
+vostok::animation::tree_word	operand	0x0	obj<vostok::animation::animation_operand>	a speed or a weight is here
+vostok::animation::event_channels	clip_ids	0xE000	obj<vostok::animation::event_functor>	makes a number of a clip for the worlds (0x391187)
+vostok::animation::event_channels	time_driver_roles	0xE020	obj<vostok::animation::event_functor>	makes a number of a time driver (0x391176)
+vostok::animation::event_channels	weight_driver_roles	0xE040	obj<vostok::animation::event_functor>	makes a number of a weight driver (0x39116F)
+vostok::animation::event_channels	object_roles	0xE060	obj<vostok::animation::event_functor>	makes a number of an object, which is its order too (0x39117D, 0x3912DE)
+vostok::animation::event_channels	blocks	0x0	obj<vostok::animation::tree_block>	two blocks of memory, side by side, for the tree that plays and the next (0x391378)
+vostok::animation::event_channels	block	0xE104	ptr<vostok::animation::tree_block>	which of them was written last (0x39138B)
+vostok::animation::target_arguments	mix	0x4	ptr<vostok::animation::mix_expression>	by ESP at set_target_and_tick's start 0x391860: the expression of what is to play (0x3918A8)
+vostok::animation::target_arguments	time	0x8	u32	and when, in milliseconds (0x391862)
+vostok::animation::target_arguments	place	0xC	ptr<vostok::animation::event_functor>	says where an object stands that nobody has moved yet (0x3918A4)
+survarium::image	animation_lexeme	0xA23EEC	u32	the vtable of n_ary_tree_animation_node, a lexeme in a tree (0x397C44)
+survarium::image	expression_clip	0xA0B4EC	u32	the vtable of animation_lexeme, which game code's expressions have (0x29685A)
+survarium::image	expression_weight	0xA1CEAC	u32	the vtable of weight_lexeme (0x340EBA)
+survarium::image	expression_product	0xA1CECC	u32	the vtable of multiplication_lexeme (0x340FCF)
+survarium::image	expression_sum	0xA111E4	u32	the vtable of addition_lexeme (0x2DEDDF)
+survarium::user_bones_frame	matrices	0xC	ptr<f32>	by EBP in update_bones_matrices 0x2FF600: where the matrices of who holds it go (0x2FF6E3)
+survarium::user_bones_frame	resolver	0x2C	ptr<vostok::animation::event_functor>	what knows a loaded world's clips by number (0x2FF6EA)
+survarium::user_bones_frame	readers	0x34	u8	who reads them, a bit each (0x2FF6E0)
+survarium::user_bones_locals	held	0xC	ptr<survarium::user_animations>	by ESP in update_bones_matrices: what it is called of, kept at 0x2FF61A
+vostok::animation::mix_expression	node	0x0	ptr<vostok::animation::expression_node>	the root of an expression, with a reference (0x397F0C)
+vostok::animation::expression_node	class	0x0	u32	its vtable: a clip, a weight, a product or a sum
+vostok::animation::expression_node	left	0x14	ptr<vostok::animation::expression_node>	a product's or a sum's first operand (0x398F88)
+vostok::animation::expression_node	right	0x18	ptr<vostok::animation::expression_node>	their second one, of a product its weight (0x398F93, 0x341B08)
+vostok::animation::expression_node	blend	0x14	ptr<vostok::animation::animation_blend>	a weight's: how it comes to be that (0x3AFA68)
+vostok::animation::expression_node	weight	0x18	f32	a weight's: how much (0x3AFA6B)
+vostok::animation::expression_node	time_driver_object	0x14	u32	a clip's: the object of the delegate that says its time (0x394BD8)
+vostok::animation::expression_node	time_driver_method	0x18	u32	that delegate's method, 0 none (0x394BD2)
+vostok::animation::expression_node	weight_driver_object	0x1C	u32	a clip's: the object of the delegate that says its weight (0x394BEA)
+vostok::animation::expression_node	weight_driver_method	0x20	u32	that delegate's method, 0 none (0x394BE4)
+vostok::animation::expression_node	intervals	0x28	ptr<vostok::animation::animation_interval>	a clip's intervals, in the expression's buffer (0x394C0C)
+vostok::animation::expression_node	comes	0x2C	ptr<vostok::animation::animation_blend>	how it comes into the pose, 0 as who it weighs with (0x394C3D, +28h of the node in the tree)
+vostok::animation::expression_node	goes	0x30	ptr<vostok::animation::animation_blend>	how it goes out of the pose, 0 as who it weighs with (0x394C6E, +2Ch of the node in the tree)
+vostok::animation::expression_node	speed_blend	0x34	ptr<vostok::animation::animation_blend>	how its speed changes, 0 in step with another (0x394C9F)
+vostok::animation::expression_node	object	0x38	u32	whose bones it poses, the address as a key (0x394CA5)
+vostok::animation::expression_node	time_leader	0x3C	ptr<vostok::animation::expression_node>	who it goes in step with, 0 none (0x394CA8)
+vostok::animation::expression_node	weight_leader	0x40	ptr<vostok::animation::expression_node>	who it comes and goes with, 0 none (0x394CB1)
+vostok::animation::expression_node	user_data	0x50	u32	goes to the node's +3Ch (0x394CC0)
+vostok::animation::expression_node	interval_count	0x54	u32	how many intervals (0x394CC6)
+vostok::animation::expression_node	start_interval	0x58	u32	the interval it starts in (0x394CCC)
+vostok::animation::expression_node	start_seconds	0x5C	f32	how far into that (0x394CD2)
+vostok::animation::expression_node	repeats_from	0x60	u32	the first of the intervals that repeat (0x394CD8)
+vostok::animation::expression_node	speed	0x64	f32	how fast it plays (0x394CDE)
+vostok::animation::expression_node	playback	0x68	u32	at the last clip's end: 0 it goes round, 1 it stays there, 2 it is over (0x394CE4)
+vostok::animation::expression_node	time_group	0x6C	u32	those in step with each other, -1 none (0x394CEA)
+vostok::animation::expression_node	weight_group	0x70	u32	those that come and go together, -1 none (0x394CF0)
+vostok::animation::expression_node	layer	0x74	u32	the layer it lies in, 0 the whole poses (0x394CF6)
+vostok::animation::expression_node	parts	0x78	u32	the parts of the body it plays on, a bit each (0x394CFC)
+vostok::animation::expression_node	unique_id	0x7C	u8	keeps apart two that are the same otherwise (0x394D03)
+vostok::animation::expression_node	overrides	0x7D	u8	not 0: it starts anew where the same one plays already (0x394D0A)
+vostok::animation::expression_node	forwards	0x7E	u8	the way its events come in (0x394D10)
+vostok::animation::expression_node	is_heard	0x7F	u8	not 0: what happens to it is heard (0x394D17)
+vostok::animation::expression_node	moves_object	0x80	u8	not 0 when its clip's first bone moves the object (0x394D24)
+vostok::animation::animation_node	comes	0x28	ptr<vostok::animation::animation_blend>	how it comes into the pose (0x397CDA)
+vostok::animation::animation_node	goes	0x2C	ptr<vostok::animation::animation_blend>	how it goes out of the pose (0x397CEF)
+vostok::animation::tree_room	words	0x0	u32	B19B00B5h while it is somebody's, FFBDDDDDh when it is let go, then its size (0x399424, 0x399439)
+vostok::animation::tree_room	tree	0x8	obj<vostok::animation::n_ary_tree>	the tree (0x399444)
+vostok::animation::lexeme_parameters	buffer	0x0	ptr<vostok::animation::expression_buffer>	the expression's buffer (0x2969B1)
+vostok::animation::expression_buffer	next	0x0	ptr<vostok::animation::animation_interval>	where what is made next goes (0x394E30)
+vostok::animation::expression_buffer	left	0x4	u32	how many bytes are left (0x394E43)
+vostok::animation::clip_pair	clip	0x0	ptr<vostok::resources::managed_resource>	the clip a lexeme plays (animations_pair, 0x296F68)
+vostok::animation::clip_pair	besides	0x4	ptr<vostok::resources::managed_resource>	the same for a body seen from outside, held with it (0x296F93)
+vostok::animation::make_intervals_arguments	parameters	0x4	ptr<vostok::animation::lexeme_parameters>	by ESP at create_animation_intervals' start 0x394E20 (0x394E29)
+vostok::animation::make_intervals_arguments	clips	0x8	ptr<vostok::animation::clip_pair>	the lexeme's clips (0x394E24)
+vostok::animation::pair_interval_arguments	which	0x4	u32	by ESP at 0x395100: which interval (0x395105)
+vostok::animation::pair_interval_arguments	number	0x8	u32	the clip's number in a world, its low word, FFFFh none (0x3951AA)
+vostok::animation::world_interval_arguments	made	0x4	ptr<vostok::animation::animation_interval>	by ESP at 0x3952A0: where it goes (0x3952AA)
+vostok::animation::world_interval_arguments	clips	0x8	ptr<vostok::animation::clip_pair>	the clip, of which only the first is there (0x3952AE)
+vostok::animation::animation_state_info	name_start	0x0	u32	what a dumper is given of each clip that plays (0x39F278), in the order it is filled. Its name, a string in room of its own: where it starts (0x39EF76)
+vostok::animation::animation_state_info	name_end	0x4	u32	where the name ends, at its nought (0x39EFEC)
+vostok::animation::animation_state_info	name_limit	0x8	u32	the end of the name's room (0x39EF8D)
+vostok::animation::animation_state_info	name	0xC	u8	the name, 100h bytes: always '<names are not serialized>' (0x39EFCE)
+vostok::animation::animation_state_info	unique_id	0x10C	u8	the lexeme's id (0x39EFFB)
+vostok::animation::animation_state_info	is_driven	0x10D	u8	not 0 when something else than time says how far its clip is (0x39F05B)
+vostok::animation::animation_state_info	path_start	0x110	u32	the path of the clip's file, a string as the name (0x39EF7D)
+vostok::animation::animation_state_info	path_end	0x114	u32	where the path ends (0x39F126)
+vostok::animation::animation_state_info	path_limit	0x118	u32	the end of the path's room (0x39EFA9)
+vostok::animation::animation_state_info	path	0x11C	u8	the path, 100h bytes (0x39F11B)
+vostok::animation::animation_state_info	animated_object	0x21C	u32	whose bones the lexeme poses (0x39F13D)
+vostok::animation::animation_state_info	parts	0x220	u32	the parts of the body it plays on (0x39F147)
+vostok::animation::animation_state_info	group	0x224	u32	the lexemes in step with it (0x39F151)
+vostok::animation::animation_state_info	weight_group	0x228	u32	and those it comes and goes with (0x39F15B)
+vostok::animation::animation_state_info	layer	0x22C	u32	the layer it lies in (0x39F168)
+vostok::animation::animation_state_info	weight	0x230	f32	how much it counts, as its record has it (0x39F176)
+vostok::animation::animation_state_info	speed	0x234	f32	how fast its clip goes: its leader's speed now, for one in step with another by their intervals' lengths; 1 without a speed (0x39F1D0)
+vostok::animation::animation_state_info	clip_seconds	0x238	f32	how far into the clip it is (0x39F1DE)
+vostok::animation::animation_state_info	past	0x23C	f32	the clip's length once it has gone past its end (0x39F1EC)
+vostok::animation::animation_state_info	length	0x240	f32	how long all its intervals are together (0x39F226)
+vostok::animation::animation_state_info	intervals	0x244	ptr<vostok::animation::animation_interval>	its intervals (0x39F237)
+vostok::animation::animation_state_info	interval_count	0x248	u32	how many (0x39F241)
+vostok::animation::animation_state_info	interval	0x24C	u32	the one that plays (0x39F248)
+vostok::animation::animation_state_info	seconds	0x250	f32	how far into it (0x39F256)
+vostok::animation::animation_state_info	playback	0x254	u32	what it does at its last clip's end (0x39F262)
+vostok::animation::animation_state_info	speed_changes	0x258	u8	how many changes of speed its leader's is made of, 0 without a speed (0x39F017)
+vostok::animation::animation_state_info	weight_changes	0x259	u8	how many changes of its weights that were asked are on their way (0x39F02F)
+vostok::animation::animation_state_info	moves_object	0x25A	u8	not 0 when its clip's first bone moves the object (0x39F271)
+vostok::animation::animation_state_info	size	0x260	size	all of it, on the stack of who looks (0x39F278)
+vostok::animation::animation_states_dumper	now	0x4	u32	who looks at a tree's clips: the time it asks for, which its own +4 method is given from the tree (0x39EE04) and the weights and speeds are worked out at (0x39EECE)
+vostok::animation::look_arguments	dumper	0x4	ptr<vostok::animation::animation_states_dumper>	by ESP at n_ary_tree::dump_animation_states' start 0x39EDE0: who looks (0x39EDEA)
+vostok::animation::look_arguments	resolver	0x8	ptr<vostok::animation::event_functor>	what makes a clip of its number for a tree a world brought, empty for a tree that has its clips (0x39F049)
+vostok::resources::resource_path	text	0x0	ptr<u8>	what 0xF7200 makes of a resource: where its path starts, in the room that follows (0xF72BB)
+vostok::resources::resource_path	size	0x114	size	three words, 104h bytes of room and the separator (0xF72CD)
+vostok::animation::player_place_arguments	object	0x4	u32	by ESP at animation_player::set_object_transform's start 0x391960: which object (0x391974)
+vostok::animation::player_bones_arguments	skeleton	0x4	ptr<vostok::animation::skeleton>	by ESP at animation_player::compute_bones_matrices' start 0x391AF0: the skeleton (0x391B0A)
+vostok::animation::player_bones_arguments	matrices	0x8	ptr<f32>	where the matrices go (0x391B05)
+vostok::animation::player_bones_arguments	object	0xC	u32	whose bones (0x391B0F)
+vostok::animation::player_bones_arguments	resolver	0x10	ptr<vostok::animation::event_functor>	what makes a clip of an interval's number (0x391B01)
+vostok::animation::player_bones_arguments	scaled	0x14	u8	not 0: with the clips' scales (0x391B14)
+vostok::animation::player_local_bones_arguments	skeleton	0x4	ptr<vostok::animation::skeleton>	by ESP at 0x391B40, the player's compute_bones_local_matrices: the skeleton (0x391B5A)
+vostok::animation::player_local_bones_arguments	matrices	0x8	ptr<f32>	where the matrices go (0x391B55)
+vostok::animation::player_local_bones_arguments	object	0xC	u32	whose bones (0x391B5F)
+vostok::animation::player_local_bones_arguments	resolver	0x10	ptr<vostok::animation::event_functor>	what makes a clip of an interval's number (0x391B64)
+vostok::animation::player_local_bones_arguments	readers	0x14	u8	who reads them, a bit each (0x391B51)
+vostok::animation::player_joined_arguments	skeleton	0x4	ptr<vostok::animation::skeleton>	by ESP at 0x391B90, the player's convert_to_object_matrices: the skeleton (0x391BA1)
+vostok::animation::player_joined_arguments	object	0x8	u32	whose bones (0x391BA5)
+vostok::animation::player_joined_arguments	readers	0xC	u8	who reads the matrices, a bit each (0x391BAC)
+vostok::animation::target_at_arguments	player	0x4	ptr<vostok::animation::event_channels>	by ESP at 0x3918F0, set_target_and_tick for an object that stands where it is told: the player (0x39191D)
+vostok::animation::target_at_arguments	mix	0x8	ptr<vostok::animation::mix_expression>	the expression of what is to play (0x391916)
+vostok::animation::target_at_arguments	time	0xC	u32	and when, in milliseconds (0x391913)
+survarium::ammo_data	falls_from	0x18	f32	the distance its damage begins to fall at, m, times its gun's (compute_damage_speed 0x32C5FC)
+survarium::ammo_data	falls_to	0x1C	f32	the distance its damage is least from (0x32C648)
+survarium::ammo_data	pierce	0x24	f32	its piercing, times its gun's (0x32BB6F)
+survarium::ammo_data	drag	0x28	f32	its air resistance (0x32BB05)
+survarium::ammo_data	material	0x46	u16	its material's id (0x32BB80)
+survarium::ammo_data	reach	0x0	f32	how far it flies at most, m (update_bullet_position 0x32EF5B)
+survarium::ammo_data	least	0x20	f32	k_min_damage_amount: its share of its gun's least damage and piercing (try_reflect 0x32E3AE)
+survarium::ammo_data	ricochet_angle	0x2C	f32	the steepest angle it glances off at, rad, times the surface's (0x32DED0)
+survarium::ammo_data	ricochet_scatter	0x30	f32	how far a ricochet turns it at most, rad, times the surface's (0x32E123)
+survarium::ammo_data	scatter	0x34	f32	how far what it goes through turns it at most, rad, times the surface's (try_pierce 0x32DBF4)
+survarium::ammo_data	ricochet_chance	0x38	f32	its chance of a ricochet, times the surface's (0x32DEFB)
+survarium::bullet_manager	chance	0x0	u32	the state of its random numbers, which a world keeps (try_pierce 0x32DB58)
+survarium::bullet_manager	gravity	0x14	f32	what bends a bullet's way, a float3 (tick 0x32C1BA)
+survarium::game_material_manager	materials	0x108	obj<survarium::game_material_slot>	its materials by id (0x32BB97)
+survarium::game_material_manager	default_material	0x10308	ptr<survarium::game_material>	what an id of 0FFFFh or without a material is (0x32BBA2)
+survarium::game_material_slot	material	0x0	ptr<survarium::game_material>	the material of an id, 0 for none
+survarium::game_material_slot	size	0x4	size	a pointer
+survarium::game_material	name	0x0	ptr<u8>	its name, a C string (0x32E60E)
+survarium::game_material	slows	0x50	f32	reflection_speed_down: what it takes of a ricochet's speed at the steepest angle (try_reflect 0x32E21E)
+survarium::game_material	ricochet_angle	0x54	f32	k_ricochet: its share of a round's steepest angle (0x32DED5)
+survarium::game_material	ricochet_scatter	0x58	f32	its share of a ricochet's scatter (0x32E12C)
+survarium::game_material	scatter	0x5C	f32	its share of a round's scatter when it goes through (try_pierce 0x32DC5D)
+survarium::game_material	ricochet_chance	0x60	f32	k_ricochet_chance: its share of a round's chance (0x32DF01)
+survarium::material_pair	decals	0x8	u32	its marks' resource slots: a bullet's that goes in, out, glances off and stays (0x32E672, 0x32E8CC, 0x32EAF2, 0x32ED71)
+survarium::material_pair	glance_sound	0x1C	u32	a ricochet's sound's resource slot (process_reflection 0x32EB4E)
+survarium::material_pair	effects	0x24	obj<survarium::material_pair_particles>	its particles' slots, four lists in the decals' order (0x32E6E9, 0x32E914, 0x32EB7D, 0x32EDE8)
+survarium::material_pair	next_effects	0x64	u32	which slot of each of the four lists is next (0x32E6F9, 0x32E924, 0x32EB8D, 0x307209)
+survarium::material_pair	glance_length	0x84	f32	how much longer than wide a ricochet's mark is (0x32EB23)
+survarium::material_pair_particles	first	0x0	ptr<survarium::particle_slot>	a list of particles' slots, begin
+survarium::material_pair_particles	end	0x4	ptr<survarium::particle_slot>	its end
+survarium::material_pair_particles	size	0x10	size	a list's 16 bytes in the pair
+survarium::particle_slot	size	0x4	size	a resource pointer
+survarium::ammo_data	traced	0x48	u8	whether its bullets have a tracer (emit_bullet 0x3228AB)
+survarium::game_effect_player	time	0x0	u32	when it is, in the time its effects go by, ms: a player's birth's (0x2DAD2C), 0 after a stop and before a play in the lobby (0x21D0D1, 0x220E74)
+survarium::explode_arguments	manager	0x4	ptr<survarium::bullet_manager>	explode's (0x339630), at its start: whose materials and physics world
+survarium::explode_arguments	middle	0x8	ptr<vostok::math::float3>	the blast's middle: a grenade's transform +30h (0x30A4E6), a trap's +1D0h (0x30571E)
+survarium::explode_arguments	now	0xC	u32	the time its hits are told of
+survarium::item	icon	0x224	u8	its config's combat_log_icon: how the kill feed draws it (0x2DA376)
+survarium::image	shootmarks	0xA2AE3B8	obj<survarium::shootmarks>	where shots left marks of late, process_*'s function statics: of those that stay (0x32EC6F), glance off (0x32E9ED), go out (0x32E7CA) and in (0x32E570)
+survarium::weapon	fire_queue_types	0x5E0	ptr<u8>	how many rounds each of its ways to fire shoots at most, 255 as long as the key is held (0x30E94A)
+survarium::hit_info	name	0x0	ptr<u8>	hit body part name
+survarium::hit_info	attacker	0x44	u8	the attacker's place, 0FFh none (hit_info::hit_info's stack+8, 0x32BA52; hit_impl passes it to generate_killed_event, 0x2D9F09)
+vostok::sound::new_sound_propagator	reach	0x1C	u32	the ms the sound takes to reach the listener: audible from then (calculate_hdr_audio_frame 0x5C81D, 0x5C9BA, 0x5CA65)
+vostok::physics::bt_animated_rigid_body	parts	0x34	ptr<vostok::physics::bt_compound_shape>	its shape (the ctor 0x70EA3): a child for each bone of a hit model, in the model's space (explode 0x33979C)
+survarium::usable_user	started	0x8	u32	when the use began, ms (use_execute 0x31C7C2): use_initialize's second argument (0x30080B), cleared by use_finalize
+vostok::collision::game_object	owner	0x0	obj<survarium::collision_owner>	itself as what a hit is of
+vostok::memory::filled_list	size	0x10	size	four words
+survarium::game_effect_ptr_wrapper	index	0x8	u32	m_single_effect_index: which of the effect's children it means, FFFFFFFFh the effect itself (0x2E5CDF, resolve_link 0x2DDAAA)
+survarium::image	battery_take_state	0xA1BF84	u32	victory_item_core_take_state's vtable (its constructor 0x338987), a strike's states' too
+survarium::player	collision_owner	0x118	obj<survarium::collision_owner>	itself as what a hit is of: bullet_subject's place (0x32BD89)
+survarium::weapon	blow	0x53C	obj<survarium::ammo_data>	melee_data as the round of a blow with it, which its other numbers do not change (0x32BB53)
+survarium::weapon	bullet_pierce	0x520	f32	what its rounds' piercing is multiplied by (0x32BB67)
+survarium::weapon	falls_from	0x52C	f32	max_damage_distance: what the round's is multiplied by (0x32C5F4)
+survarium::weapon	falls_to	0x530	f32	min_damage_distance (0x32C640)
+survarium::weapon	least	0x534	f32	min_damage_amount: what is left at the least of its rounds' damage and piercing (try_reflect 0x32E399)
+survarium::fired_arguments	pellets	0x4	u16	by ESP at the start of base_player::on_fire 0x2D7800: how many bullets the shot was, whose low word event 22 counts (0x2F5519)
+survarium::hit_event_arguments	time	0x4	u32	by ESP at the start of player::generate_hit_event 0x1F3C70: ms
+survarium::hit_event_arguments	attacker	0x8	u8	by ESP at 0x1F3C70: whose doing it is, their place, 0FFh nobody's
+survarium::hit_event_arguments	pain	0x14	f32	by ESP at 0x1F3C70: the pain that whom it hit lost
+survarium::hit_event_arguments	bullet	0x18	ptr<survarium::bullet>	by ESP at 0x1F3C70: the bullet, or 0
+survarium::hit_event_arguments	first	0x1C	u8	by ESP at 0x1F3C70: whether the bullet did nothing to anybody before, which on_player_damaged needs to count the hit (0x2F5493)
+survarium::killed_event_arguments	time	0x4	u32	by ESP at the start of generate_killed_event 0x2DA170: ms
+survarium::killed_event_arguments	killer	0x8	u8	by ESP at 0x2DA170: whose doing it is, their place, 0FFh nobody's
+survarium::killed_event_arguments	bone	0xC	ptr<u8>	by ESP at 0x2DA170: the name of the part of the body that was hit (0x2DA2DF)
+survarium::killed_event_arguments	source	0x10	ptr<survarium::item>	by ESP at 0x2DA170: the item it was done with (hit +40h; a grenade's own stack), or 0
+survarium::killed_event_arguments	bullet	0x14	ptr<survarium::bullet>	by ESP at 0x2DA170: the bullet, or 0
+survarium::tick_delegate	list	0x14	u8	which of the core's lists it is in, the first 0 (0x316A56, 0x318076), FFh none (0x317DE2)
+survarium::kill_event	size	0x4	size	on hit_impl's stack (0x2D9EF1)
+survarium::damage_collector	fraction	0x8	f32	how much of all the pain that player bears the hits took, 0 to 1 (0x1F3D45)
+survarium::player	damage_collector	0xF534	obj<survarium::damage_collector>	what their last hits on one player did, for the mark on their sight (0x1F3CCF)
+survarium::hit_info	item	0x40	ptr<survarium::item>	the item the hit came from (hit_info ctor's tenth argument): a grenade's stack, a trap's set
+vostok::render::foreground_frame	jitter_x	0x48	f32	element 8 of the projection copy on foreground_begin's stack at 0x13E0C2, x offset added by push_jittering
+vostok::render::foreground_frame	jitter_y	0x4C	f32	element 9 of that copy, y offset added by push_jittering
+vostok::render::render_target_table	albedo	0x8BC	ptr<vostok::render::res_texture>	get_t(0Dh), the full-size TAA input at 0x1B2EAE (0Dh * A0h + 9Ch)
+vostok::render::render_target_table	taa_history	0x225C	ptr<vostok::render::res_texture>	get_t(36h) at 0x1B2F64..0x1B2F85, the TAA history copy destination (0x1392E0 indexes the texture at 36h * A0h + 9Ch)
+vostok::render::postprocess_target_frame	taa	0x1B	u8	postprocess_frame's taa, 8 bytes up: the frame at postprocess.rewrite_target, under the two words pushed for get_rt
+vostok::render::postprocess_target_frame	final_c	0x320	u8	postprocess_frame's final_c, 8 bytes up
+vostok::render::postprocess_target_frame	final_a	0x32C	u8	postprocess_frame's final_a, 8 bytes up
+vostok::render::postprocess_target_frame	final_b	0x33C	u8	postprocess_frame's final_b, 8 bytes up
+survarium::victory_item_core	body	0x2A8	ptr<vostok::physics::bt_dynamic_rigid_body>	its body while it lies in the world (apply_hit_impulse 0x32E438)
+survarium::world_event	from	0xC	f32	a hit event's: where its shooter stood, a float3 (0x2DA09A)
+survarium::world_event	at_once	0x28	u8	whether the hud is told of it before its time can no longer change (0x1FB6A0): a hit (0x2DA066)
+survarium::world_event	killer	0x1	u8	a kill event's: whose doing it is, their place, 0FFh nobody's (0x2DA3CB)
+survarium::world_event	icon	0x2	u8	a kill event's: what it was done with, a frame of the kill feed's (0x2DA3CE)
+survarium::world_event	cause	0x4	u8	a kill event's: 1 a headshot, 3 nobody else's doing, else 0 (0x2DA3D1)
+survarium::world_event	marks	0x5	u8	ours (patch 67): a kill event's wall 1, pain 2, ricochet 4, which kill_feed_026g.asm shows
+survarium::core_world	bullets	0x18F58	ptr<survarium::bullet_manager>	its bullet manager, which a grenade's blast is told to (0x30A4CF)
+survarium::throw_grenade_state	held	0x17C	obj<survarium::inventory_slot>	it keeps what it throws as a slot of an inventory does (attach_grenade 0x33A7E0)
+survarium::image	found_deallocate	0x9DC2BC	u32	"vostok::detail::std_allocator<void *>::deallocate": the function name explode frees the objects it found with (0x3398DB)
+survarium::weapon_fire_state	let_go	0x13D	u8	m_can_reset_fire_queue: the key was let go since its rounds were counted
+survarium::weapon_fire_state	last_clips	0x16C	u8	a double barrel's or a pistol's alone: m_weapon_animation_index, 1 for the last round's clips
+survarium::bullet	vtable	0x0	u32	its table (the constructors 0x32BA79, 0x32BBDF)
+survarium::bullet	start	0x28	f32	m_start_position, a float3: where its stretch began (change_trajectory 0x32EE2A)
+survarium::bullet	start_velocity	0x34	f32	m_start_velocity, a float3; zeros end it (tick 0x32C1F7, find_and_free_first_stopped_bullet 0x322F50)
+survarium::bullet	ignored	0x50	ptr<survarium::collision_owner>	m_ignorable_object: whom it does not hit, its shooter's player (0x32BAC8, 0x32BD92)
+survarium::bullet	dealt	0x54	f32	m_max_damage_dealt: the most its hits did to a body, 0 before the first (0x32BAD4, hit_impl 0x2D9C84, hit_body_part 0x2E50EC)
+survarium::bullet	stance	0x58	u32	m_initiator_stance: how its shooter stood (0x32BAED); a world keeps its low byte, signed
+survarium::bullet	life	0x64	f32	m_life_time: how far along its stretch it is, s (update_bullet_position 0x32F008)
+survarium::bullet	flown	0x68	f32	m_flown_distance, m (0x32EF58)
+survarium::bullet	drag	0x6C	f32	its round's air resistance, copied (0x32BB0F)
+survarium::bullet	most_speed	0x78	f32	m_max_damage_speed: over it its damage is whole (compute_damage_speed 0x32C843)
+survarium::bullet	least_speed	0x7C	f32	m_min_damage_speed: under it its damage is the least (0x32C948)
+survarium::emit_bullet_arguments	manager	0x4	ptr<survarium::bullet_manager>	by ESP at emit_bullet 0x322830: the match's bullets (0x322832)
+survarium::emit_bullet_arguments	start	0x8	ptr<vostok::math::float3>	where from (0x322896)
+survarium::emit_bullet_arguments	velocity	0xC	ptr<vostok::math::float3>	how fast (0x32289B)
+survarium::emit_bullet_arguments	ammo	0x10	ptr<survarium::ammo_data>	its round (0x32288A)
+survarium::emit_bullet_arguments	now	0x14	u32	the time of the shot, ms (0x32288F)
+survarium::emit_bullet_arguments	shooter	0x18	ptr<survarium::bullet_owner>	who fired (0x322885)
+survarium::emit_bullet_arguments	ignored	0x1C	ptr<survarium::collision_owner>	whom it does not hit (0x322880)
+survarium::emit_bullet_arguments	quiet	0x20	u8	whether its hits are silent (0x32287B): 0 of both callers
+survarium::tick_bullets_arguments	now	0x8	u32	by ESP at bullet_manager::tick 0x321D10: the time (0x321D2F)
+survarium::tick_bullets_arguments	moves	0xC	u8	whether the bullets move this tick: one of every 50 ms (0x321D1C)
+survarium::save_bullets_arguments	writer	0x4	ptr<vostok::buffer_writer>	by ESP at bullet_manager::serialize 0x321B90: the world's writer (0x321B9B)
+survarium::load_bullets_arguments	reader	0x4	ptr<vostok::buffer_reader>	by ESP at bullet_manager::deserialize 0x321C50: the world's reader (0x321C51)
+survarium::made_bullets_frame	memory	0x8	u32	construct_bullets_memory_allocator's argument [ebp+8]: where the bullets' memory is (0x322740)
+vostok::math::float3	numbers	0x0	f32	its x, y and z
+survarium::shootmarks	places	0x0	obj<survarium::shootmarks_of_place>	player_shootmarks_storage: a list for each of the 20 places (0x32E46B)
+survarium::shootmarks	made	0x14F0	u32	bit 0 once the lists are made (0x32E4F3)
+survarium::shootmarks	size	0x14F8	size	from one of the four to the next
+survarium::shootmarks_of_place	first	0x0	ptr<survarium::shootmark>	a buffer_vector: begin (0x32E527)
+survarium::shootmarks_of_place	end	0x4	ptr<survarium::shootmark>	its end (0x32E52A)
+survarium::shootmarks_of_place	room_end	0x8	ptr<survarium::shootmark>	the end of its room, 32 marks (0x32E52D)
+survarium::shootmarks_of_place	room	0xC	obj<survarium::shootmark>	its room
+survarium::shootmarks_of_place	size	0x10C	size	from one place's to the next's
+survarium::shootmark	bullet	0x0	u32	the bullet's id (add_shootmark 0x32E47B)
+survarium::shootmark	turns	0x4	u8	its segment (0x32E486)
+survarium::shootmark	times	0x5	u8	how often it left this mark: the world is ticked again after a rollback (0x32E4DC)
+survarium::shootmark	size	0x8	size	a mark
+survarium::bullet_manager	bullets_room_end	0x10	ptr<survarium::bullet_slot>	where its list's room ends: 192 bullets (0x3227EA)
+survarium::bullet_manager	next_id	0x4	u32	m_current_bullet_id: the next bullet's (emit_bullet 0x322872)
+survarium::bullet_manager	now	0xB4	u32	m_current_time_in_ms: the time it was last ticked to (tick 0x321D35, serialize 0x321BAF)
+survarium::bullet_manager	core	0xB8	ptr<survarium::core_world>	the match's world (free_bullet 0x321B0E)
+survarium::bullet_manager	pool	0x80	ptr<survarium::bullet_pool>	the pool its bullets are of, its own +40h (0x3219ED)
+survarium::bullet_manager	unused	0x20	obj<survarium::shown_stack>	the queue's entries that wait for their next use (0x321EB9)
+survarium::bullet_manager	queued	0x30	obj<survarium::shown_stack>	what the bullets are to show, the last first (0x321E8B)
+survarium::shown_stack	top	0x0	u32	its last entry; +4 counts what was taken, so that threads can share it (0x322B40)
+survarium::shown	event	0x0	obj<boost::function0>	a bullet_functor, 60h bytes: its call (0x321EC7)
+survarium::shown	resource	0x50	u32	the decal, sound or particle that the call holds (0x321EF7)
+survarium::bullet_pool	free	0x20	obj<survarium::free_rooms>	the rooms that were given back (0x321B68)
+survarium::bullet_pool	held	0x30	u32	how many are taken (0x321B74)
+survarium::bullet_pool	room	0x34	u32	how many there are (0x32283C)
+survarium::free_rooms	top	0x0	u32	the last of them; +4 its count of takes, +8 how many were ever new, +0Ch how many were given back (0x33749)
+survarium::player_params_modifiers_container	values	0x0	f32	the first of its 68 own floats, a kind's at +kind x 4 (apply_modifier 0x2D5AE1): what the skills give
+survarium::apply_modifier_arguments	base	0x4	f32	by ESP at apply_modifier's start 0x2D5AE0: the base value (0x2D5B66)
+survarium::apply_modifier_arguments	weight	0x8	f32	the part of the change that counts (0x2D5B50)
+survarium::make_stamina_arguments	modifiers	0x4	ptr<survarium::player_params_modifiers_container>	by ESP at player_stamina's constructor 0x329290: the kit's modifiers (0x329294)
+survarium::stamina_amount_arguments	amount	0x4	f32	by ESP at spend's start 0x329A20
+survarium::stamina_weight_arguments	weight	0x4	f32	by ESP at update_weight_modifiers' start 0x329B20 and is_overburdened's 0x329C60: kg
+survarium::stamina_tick_arguments	time	0x4	u32	by ESP at tick's start 0x329790: now (0x329796)
+survarium::stamina_tick_arguments	sprints	0x8	u8	whether the player sprints (0x329790)
+survarium::stamina_tick_arguments	quiet	0xC	u8	1: nobody hears that they are tired (0x329877)
+survarium::stamina_base_parameters	numbers	0x0	f32	its ten floats (load 0x329120), in the order of game-core's stamina::Settings
+survarium::player_stamina	settings	0x0	obj<survarium::stamina_base_parameters>	its config's numbers, copied (0x329290)
+survarium::player_stamina	tired_event	0x28	obj<boost::function0>	who hears that its player is tired (0x32987D)
+survarium::player_stamina	modifiers	0x48	ptr<survarium::player_params_modifiers_container>	the kit's modifiers (0x3292CC)
+survarium::player_stamina	spending	0x4C	obj<survarium::modifier_node>	m_spending_speed_modifier: what a player's weight adds to the kind 13h (0x3292D5)
+survarium::player_stamina	movement	0x5C	obj<survarium::modifier_node>	m_movement_speed_modifier: the same to the kind 4 (0x3292E7)
+survarium::player_stamina	spent	0x74	u32	m_last_spending_time_in_ms (0x329786)
+survarium::player_stamina	tired	0x78	u8	m_is_low_stamina (0x32985E)
+survarium::player_stamina	boosted	0x7C	u32	m_last_boost_time_in_ms (0x329827)
+survarium::player_stamina	boosted_before	0x80	u32	m_previous_boost_time_in_ms (0x329847)
+boost::function0	target	0x0	u32	its functor's table and kind, 0 while it is empty (0x19780)
+survarium::weapon	spread	0x3F8	obj<survarium::dispersion_calculator>	its spread (weapon_core::update_dispersion 0x2E178E, instant_fire 0x2E256D; made at 0x2DF1EF)
+survarium::weapon	spread_parameters	0x3D8	f32	eight floats of its config's `dispersion`, in the order weapon_dispersion_params 0x330EE0 reads them: base_dispersion, one_shoot_dispersion_amount, reload_dispersion_amount, speed_of_aiming, growth_speed, max_dispersion, from_the_hip_multiplier, aim_multiplier
+survarium::weapon	sway_parameters	0x27C	f32	three floats of its config's `breath_vibration`: base_horizontal_amplitude, base_vertical_amplitude, base_period (breath_vibration_calculator::tick 0x31D7D5, 0x31D7F6, 0x31D878, 0x31D895)
+survarium::dispersion_calculator	weapon	0x0	ptr<survarium::weapon>	its gun (weapon_core's constructor 0x2DF1EF)
+survarium::dispersion_calculator	character	0x4	ptr<survarium::character_dispersion_params>	the numbers of its user's config (set_user 0x2E29CD; 0 once deactivated 0x2E2EAE)
+survarium::dispersion_calculator	influence	0x8	ptr<survarium::character_dispersion_skill_influence>	the same, how much of their skill counts (set_user 0x2E29D9)
+survarium::dispersion_calculator	body	0xC	obj<survarium::transition_helper>	what its user's stance, steps and wounds add (0x33140E)
+survarium::dispersion_calculator	shots	0x20	obj<survarium::transition_helper>	what its last shots add (fire 0x3311AA)
+survarium::dispersion_calculator	skill	0x34	f32	m_skill_influence (0x331353)
+survarium::transition_helper	values	0x0	f32	four floats: m_current_value, m_start_value, m_target_value, m_transition_time in seconds (serialize 0x32FEE0)
+survarium::transition_helper	began	0x10	u32	m_start_transition_time_in_ms, -1 once it is there (0x32FE9D)
+survarium::character_dispersion_params	postures	0x0	f32	twelve floats, idle_dispersion to prone_aim_dispersion (load 0x2F0D30)
+survarium::character_dispersion_params	rest	0x30	f32	three more: low_stamina_dispersion, injury_penalty_for_double_handed, injury_penalty_for_one_handed (0x2F0F97)
+survarium::character_dispersion_skill_influence	postures	0x0	f32	twelve floats, idle_skill_influence to prone_aim_skill_influence (load 0x2F1050)
+survarium::character_dispersion_skill_influence	low_stamina	0x30	f32	low_stamina_skill_influence (0x2F11E2)
+survarium::ammo_data	spread	0x4	f32	the ammo config's data.dispersion: a share of its gun's (get_base_dispersion 0x331283)
+survarium::ammo_data	pellet_spread	0x40	f32	the ammo config's data.buck_dispersion: the same of its pellets, 0 when they keep together (get_dispersed_buckshot_direction 0x2E2139)
+survarium::player	breath_parameters	0x268	f32	nine floats of the config's character_breath_vibration_params: max_breath_holding_time, base_time_to_hold_breath, time_to_speed_up_after_breath_holding, penalty_for_shortbreathing, time_to_get_penalty_for_shortbreathing, time_to_recover_after_shortbreathing, dispersion_to_amplitude_ratio, dispersion_to_speed_ratio, dispersion_to_time_to_hold_breath_ratio (0x31D058..0x31D231, 0x31D7E9..0x31D8C5)
+survarium::breath_vibration_calculator	first_state	0x8	ptr<survarium::breath_state>	the first of its machine's three states: normal, holding, short breathing (initialize_logic 0x31D542)
+survarium::breath_vibration_calculator	weapon	0x38	ptr<survarium::weapon>	its gun (0x31D7C3)
+survarium::breath_vibration_calculator	numbers	0x40	f32	eight floats: m_phase_time, m_vibration's two, m_amplitude, m_breath_holding_reserve, m_speed_factor, m_penalty_factor, m_not_holding_breath_delay (serialize 0x31DA30)
+survarium::breath_state	next	0x4	ptr<survarium::breath_state>	the next of the three (initialize_logic 0x31D54A)
+survarium::breath_state	sound	0x28	obj<vostok::boost_function>	the holding state's alone: told that a breath is held, or no more (0x31D144, 0x31D1D4)
+survarium::spread_tick_arguments	stance	0x4	u32	by ESP at calculate_character_dispersion's start 0x331330, as spread_start_arguments' (0x331337)
+survarium::spread_tick_arguments	broken_arms	0x8	u8	how many (0x33135D)
+survarium::spread_tick_arguments	double_handed	0xC	u8	whether the gun takes both hands (0x331361)
+survarium::spread_tick_arguments	low_stamina	0x10	f32	as spread_start_arguments' (0x331330)
+survarium::spread_tick_arguments	time	0x14	u32	now (0x33145D)
+survarium::breath_tick_arguments	spread	0x4	f32	by ESP at breath_vibration_calculator::tick's start 0x31D6E0: the gun's spread now, less its own (0x31D71C)
+survarium::breath_tick_arguments	elapsed	0x8	u32	ms since the last tick (0x31D72A)
+survarium::weapon	previous_state	0x2E8	u32	the id of what it did before its last update (0x2E0BDB)
+survarium::weapon	state_changed	0x2EC	u8	its last update went on to another state (0x2E0BE1; fsm::tick's callback 0x38CAC4)
+survarium::weapon	kept_states	0x2F0	obj<survarium::weapon_states>	the states it is made of, each counted (0x2DF7E3)
+survarium::weapon	state_count	0x320	u32	its machine's states (0x2DF8F2)
+survarium::weapon	first_state	0x328	ptr<survarium::weapon_state>	the first of them
+survarium::weapon	last_state	0x32C	ptr<survarium::weapon_state>	and the last
+survarium::weapon	ammunition	0x538	obj<survarium::inventory_slot>	its own hold of the item it is loaded from (assign, 0x2E1713)
+survarium::weapon	idle_state	0x59C	obj<survarium::weapon_state_handle>	its idle state, held once more (0x2DF7B2)
+survarium::weapon	sprints	0x5EA	u8	its user can sprint with it (can_sprint 0x2E3A13)
+survarium::weapon	aims_while_chambering	0x5F3	u8	it stays at the eye while a round is chambered (can_aim 0x2E3AE0)
+survarium::weapon	time_to_aim	0x5F8	f32	aim_time, seconds, before the kit's kind 49 (0x2E1B8E)
+survarium::weapon	zoom	0x5FC	obj<survarium::transition_helper>	how far it is to the eye, 0 to 1 (0x2E0A45)
+survarium::weapon_state	next	0x4	ptr<survarium::weapon_state>	the next of its gun's machine (0x2DF8EE)
+survarium::weapon_state	done	0x12D	u8	its clips have ended (weapon_core_animation_end_aware_state::on_animation_end)
+survarium::weapon_state	idle_of_strike	0x154	ptr<survarium::weapon_state>	a strike's alone: its gun's idle state (0x2DF85D)
+survarium::weapon_state	idle_of_throw	0x178	ptr<survarium::weapon_state>	a grenade throw's alone: its gun's idle state (0x2DF823)
+survarium::weapon_state_handle	state	0x0	ptr<survarium::weapon_state>	the state held, 0 none (0x256C10)
+survarium::user_animations	selector	0x8	obj<survarium::weapon_user_animations_selector>	how a gun's user moves (0x2E0BAC)
+survarium::posture_state	puts_away	0x2B	u8	a gun can be put away in it (0x2E3B00)
+survarium::posture_state	sprints	0x2C	u8	the arms go with a sprint already (0x2E4170)
+survarium::medical_damage	broken_arms	0x389	u8	how many arms are broken (0x2E1798)
+survarium::gun_tick_arguments	time	0x4	u32	by ESP at weapon_core::tick's start: now
+survarium::gun_build_arguments	weapon	0x4	ptr<survarium::weapon>	by ESP at 0x2DF780: the gun, then the handles of its states, each by address; an empty one for a gun without it
+survarium::gun_build_arguments	show	0x8	ptr<survarium::weapon_state_handle>	comes up
+survarium::gun_build_arguments	hide	0xc	ptr<survarium::weapon_state_handle>	goes away
+survarium::gun_build_arguments	idle	0x10	ptr<survarium::weapon_state_handle>	idles
+survarium::gun_build_arguments	reload	0x14	ptr<survarium::weapon_state_handle>	is loaded
+survarium::gun_build_arguments	fire	0x18	ptr<survarium::weapon_state_handle>	fires
+survarium::gun_build_arguments	chamber	0x1c	ptr<survarium::weapon_state_handle>	chambers a round
+survarium::gun_build_arguments	throw	0x20	ptr<survarium::weapon_state_handle>	its user throws a grenade
+survarium::gun_build_arguments	strike	0x24	ptr<survarium::weapon_state_handle>	its user strikes with it
+survarium::weapon	hands	0x590	u32	what its clips give their hands' solver, by its address (activate 0x2E2D6E; 0x295977)
+survarium::weapon	initiator	0x594	ptr<survarium::bullet_owner>	who its shots are of: its user +110h (set_user 0x2E29A7)
+survarium::weapon	receiver	0x598	ptr<survarium::hit_receiver>	its user +118h, which its bullets keep (set_user 0x2E29BB)
+survarium::weapon	burden	0x610	obj<survarium::modifier_node>	what it adds to its user's kit, how much slower one walks with it (initialize 0x2E2C8F)
+survarium::item	wear_of_death	0x234	f32	and its user's death so much (on_player_death 0x2E33A3)
+survarium::weapon_state	is_away	0x12C	u8	the gun is hidden: another can be taken up (0x2E2F06; set when a hide state's clip ends, 0x30DFE7)
+survarium::weapon_state	gun	0x120	ptr<survarium::weapon>	whose it is (its constructor's first argument)
+survarium::weapon_state	clips	0x130	ptr<u32>	its clips' handles, an array of its own (each constructor)
+survarium::weapon_state	awaited	0x134	u8	m_index_of_animation_to_wait: which of its clips it waits for, 0FFh none
+survarium::weapon_state	sounds_158	0x158	obj<survarium::weapon_sound_effect>	the sounds it makes, of one shown, hidden or loaded with a magazine (0x2507D0)
+survarium::weapon_state	sounds_160	0x160	obj<survarium::weapon_sound_effect>	of a strike and a grenade's parts (0x2542F0, 0x2537B0)
+survarium::weapon_state	sounds_168	0x168	obj<survarium::weapon_sound_effect>	of one fired, chambered, and loaded round by round but for its last part (0x251760, 0x251360)
+survarium::weapon_state	sounds_170	0x170	obj<survarium::weapon_sound_effect>	of the double barrels' and the pistols', and the last part of loading (0x2529D0, 0x252F90)
+survarium::weapon_state	struck	0x158	u8	a strike's alone: m_melee_animation_ended, its first clip is over
+survarium::weapon_state	loaded	0x168	ptr<u8>	the last part of loading's alone: the +12Dh of what it is a part of (0x30F070)
+survarium::weapon_state	first_part	0x148	ptr<survarium::weapon_state>	of a throw and of loading round by round alone: the first of its machine's (fsm +140h)
+survarium::weapon_state	part	0x150	ptr<survarium::weapon_state>	and the one now
+survarium::weapon_state	frees	0x13C	u8	a throw's part's alone: whether its gun may do something else once it is over (0x33A650)
+survarium::weapon_state	throw_of	0x138	ptr<survarium::throw_grenade_state>	a throw's part's alone: what it is a part of
+survarium::user_animations	clips	0x48	ptr<survarium::user_animations>	the clips of what one does (sprint_clip_pair's set, 0x2E25D3)
+survarium::user_animations	sprints	0x468	u32	of its clips those of a sprint, by where it goes: the first person's (0x2DF006)
+survarium::breath_state	user	0x1C	ptr<survarium::player>	who breathes (set_user 0x2E2A09)
+survarium::player	jump	0x338	u32	the jump they are in, 0 none (jump 0x2D792B; ended at a landing 0x3373AF and a death 0x2E346B)
+survarium::ammo_data	pellets	0x44	u8	the ammo config's data.buck_shot: how many bullets a shot is (instant_fire 0x2E2467)
+survarium::ammo_data	icon	0x50	u8	its config's combat_log_icon: how the kill feed draws what it was shot with, 0 as its item says (0x2DA361)
+vostok::animation::animation_callback_params	clip	0x4	u32	the clip it is of: an address, compared only (0x2E25EA)
+vostok::animation::animation_callback_params	stop	0x24	u8	set by who hears it and leaves the channel (0x2E2617)
+vostok::animation::animation_callback_params	again	0x23	u8	set by who hears that a clip is over: it goes round once more (a shooting gun's, 0x30EAAA)
+survarium::image	sprint_ended_functor	0xA11088	u32	the functor manager of a gun's bound on_sprint_animation_ended (0x2E4760)
+survarium::image	sprint_ended	0x2E25C0	u32	weapon_core::on_sprint_animation_ended, which a gun's user's events call
+survarium::image	shell_functor	0xA0B3B0	u32	the functor manager of a plain function an event calls (activate 0x2E2CC9)
+survarium::image	state_show	0xA04CF4	u32	the methods of a gun's state: what it is known by
+survarium::image	state_hide	0xA04D70	u32	the methods of a gun's state: what it is known by
+survarium::image	state_reload	0xA04DEC	u32	the methods of a gun's state: what it is known by
+survarium::image	state_chamber	0xA04E68	u32	the methods of a gun's state: what it is known by
+survarium::image	state_fire	0xA04EE4	u32	the methods of a gun's state: what it is known by
+survarium::image	state_loading_open	0xA04F60	u32	the methods of a gun's state: what it is known by
+survarium::image	state_loading_push	0xA04FDC	u32	the methods of a gun's state: what it is known by
+survarium::image	state_loading_close	0xA05058	u32	the methods of a gun's state: what it is known by
+survarium::image	state_double_reload	0xA050D4	u32	the methods of a gun's state: what it is known by
+survarium::image	state_double_fire	0xA05150	u32	the methods of a gun's state: what it is known by
+survarium::image	state_pistol_reload	0xA051CC	u32	the methods of a gun's state: what it is known by
+survarium::image	state_pistol_fire	0xA05248	u32	the methods of a gun's state: what it is known by
+survarium::image	state_grenade_pull	0xA052C4	u32	the methods of a gun's state: what it is known by
+survarium::image	state_grenade_hold	0xA05340	u32	the methods of a gun's state: what it is known by
+survarium::image	state_grenade_release	0xA053BC	u32	the methods of a gun's state: what it is known by
+survarium::image	state_strike	0xA05438	u32	the methods of a gun's state: what it is known by
+survarium::image	state_idle	0xA14B9C	u32	the methods of a gun's state: what it is known by
+survarium::image	state_double_idle	0xA15038	u32	the methods of a gun's state: what it is known by
+survarium::image	state_pistol_idle	0xA151AC	u32	the methods of a gun's state: what it is known by
+survarium::image	state_preview	0xA0D300	u32	and of the lobby's guns, which only look (weapon_preview_state)
+survarium::image	sound_functor	0xA04BEC	u32	the functor manager of a sound effect's bound on_sound_event (0x256C60)
+survarium::image	on_sound_event	0x297C50	u32	weapon_sound_effect::on_sound_event, which a state's clips tell of its sounds
+survarium::image	no_shell	0x300040	u32	the function that hears of a gun's shells and does nothing (activate 0x2E2CF0)
+survarium::gun_user_arguments	user	0x4	ptr<survarium::player>	by ESP at set_user's start 0x2E2990, and could_be_used's 0x2E3800: who has it, or would
+survarium::gun_flag_arguments	flag	0x4	u32	by ESP at activate's start 0x2E2CC0, and deactivate's 0x2E2DB0: at a switch 1: it was not in hand; or it leaves its user
+survarium::gun_sprint_arguments	weapon	0x4	ptr<survarium::weapon>	by ESP at set_sprint_animation_to_wait_for's start 0x2E0D00: the gun
+survarium::gun_sprint_arguments	clip	0x8	u32	which of the sprint's clips: 0 forward, 2 right, 4 left
+survarium::gun_event_arguments	event	0x4	ptr<vostok::animation::animation_callback_params>	by ESP at on_sprint_animation_ended's start 0x2E25C0: which clip ended
+survarium::gun_save_arguments	writer	0x4	ptr<vostok::buffer_writer>	by ESP at serialize's start 0x2E3130: the world that is written
+survarium::gun_save_arguments	effects	0x8	ptr<vostok::buffer_writer>	and what is written of its sounds and effects beside it
+survarium::gun_load_arguments	reader	0x4	ptr<vostok::buffer_reader>	by ESP at deserialize's start 0x2E3490: the world that is read
+survarium::gun_load_arguments	effects	0x8	ptr<vostok::buffer_reader>	and what is read of its sounds and effects beside it, if anything
+survarium::gun_load_arguments	context	0xc	u32	and are given with it
+survarium::player	character_dispersion	0x1F8	obj<survarium::character_dispersion_params>	its config's spread by how it stands and moves (a gun keeps its address, set_user 0x2E29C5)
+survarium::player	dispersion_influence	0x234	obj<survarium::character_dispersion_skill_influence>	how much of its skill counts in each (set_user 0x2E29D1)
+survarium::user_animations	vtable	0x0	u32	a portable_interactive_object_core's methods (a gun's deactivate calls +0Ch, 0x2E2EF1)
+survarium::weapon_user_animations_selector	seed	0x0	u32	m_random's seed: which way one dies (0x2FBBC9, 0x338392)
+survarium::weapon_user_animations_selector	first_state	0x10	ptr<survarium::posture_state>	the first of its machine's seven states (fsm +8, 0x2FAB9A); a world has a state by its place in this list
+survarium::weapon_user_animations_selector	state	0x18	ptr<survarium::posture_state>	the state now (0x2FBA76, 0x38CAC9)
+survarium::weapon_user_animations_selector	clips	0x40	ptr<survarium::user_animations>	the clips of what one does (0x3384F4)
+survarium::weapon_user_animations_selector	player	0x44	ptr<survarium::player>	whose (0x2FBA56)
+survarium::weapon_user_animations_selector	upright	0x48	ptr<survarium::posture_state>	the state a life begins in, standing (0x2FBA6E)
+survarium::weapon_user_animations_selector	crouching	0x4C	ptr<survarium::posture_state>	and where there is no room to (0x2FBA73)
+survarium::weapon_user_animations_selector	right_leg	0x50	u8	m_right_leg_is_supporting: which foot is on the ground (0x2FC011)
+survarium::posture_state	next	0x4	ptr<survarium::posture_state>	the next of its machine's (0x38CD14)
+survarium::posture_state	sprint_begins	0x30	obj<boost::function0>	a sprint's alone: who hears that one begins (0x336A16)
+survarium::posture_state	sprint_ends	0x50	obj<boost::function0>	and that it is over (0x336A56)
+survarium::posture_state	moves	0x18	ptr<survarium::weapon_user_animations_selector>	whose it is (0x338354)
+survarium::user_animations	deaths	0x590	ptr<u32>	its deaths, each the clip itself (0x3382C4)
+survarium::posture_state	death	0x30	u8	a dead one's alone: m_animation_index, which way they die (0x3383A5)
+survarium::posture_state	jump	0x0	obj<survarium::jump_state>	itself as a jump: only for the fourth of a machine's
+survarium::jump_state	moves	0x18	ptr<survarium::weapon_user_animations_selector>	whose machine it is of (0x3434AF)
+survarium::jump_state	first_part	0x120	ptr<survarium::jump_part>	the first of its own machine's five parts (fsm +118h); a world has a part by its place in this list
+survarium::jump_state	part	0x128	ptr<survarium::jump_part>	the part now (0x33728E)
+survarium::jump_state	long_begins	0x150	obj<boost::function0>	who hears that one out of a sprint begins (0x3371F9)
+survarium::jump_state	long_ends	0x170	obj<boost::function0>	and that it is over (0x337389)
+survarium::jump_state	leap	0x190	u32	m_jump_type, 1 to 12 (0x337280)
+survarium::jump_state	on_the_spot	0x194	f32	m_weight_for_on_site_animation: how much of the clip of a jump on the spot is in it (0x3372F6)
+survarium::jump_state	from_right_leg	0x198	u8	m_from_right_leg (0x3374CC)
+survarium::jump_part	next	0x4	ptr<survarium::jump_part>	the next of its jump's
+survarium::jump_part	jump	0x18	ptr<survarium::jump_state>	the jump it is of (0x3434AC)
+survarium::jump_part	clips	0x1C	obj<survarium::animations_pair>	its clips, first and third person's (0x34178D)
+survarium::jump_part	interval	0x24	u8	m_interval_id_to_wait_for (0x343485)
+survarium::jump_part	landed	0x25	u8	m_is_jump_finished (0x3422DB)
+survarium::jump_part	over	0x28	u8	the clip it waits for is over: a short start's m_jump_animation_ended (0x341794), a landing's m_landing_interval_ended (0x3441F4)
+survarium::jump_part	prepare_speed	0x28	f32	while one is prepared alone: m_time_scale, how fast its clip plays (0x3425CC)
+survarium::jump_part	prepared	0x2C	u8	the same's m_prepare_interval_ended (0x342A64)
+survarium::jump_part	sprint_clips	0x28	obj<survarium::animations_pair>	a long start's alone: the clips of the sprint it is out of (0x343315)
+survarium::jump_part	preface_over	0x30	u8	the same's m_preface_interval_ended (0x343344)
+survarium::jump_part	started	0x31	u8	and m_jump_interval_ended (0x34348C)
+survarium::animations_pair	first	0x0	u32	the first person's clip, which holds a reference of it; 0 none (0x341467)
+survarium::animations_pair	third	0x4	u32	the third person's (0x34149E)
+survarium::animations_pair	size	0x8	size	both (0x296F60)
+survarium::leg_dumper	methods	0x0	u32	its methods (0x2FBA93)
+survarium::leg_dumper	right_leg	0x8	u8	what it finds in who is drawn: which foot is on the ground; 1 when it finds nothing (0x2FBA9B)
+survarium::leg_dumper	size	0x10	size	with the byte and what follows it (0x2FBA8E)
+survarium::interval_dumper	clips	0x8	u32	the fifteen clips it looks for, a reference of each (0x344454)
+survarium::interval_dumper	left	0x48	f32	how much of the step is left, s (0x34446F)
+survarium::interval_dumper	speed	0x4C	f32	and how fast its clip plays (0x344484)
+survarium::interval_dumper	size	0x50	size	prepare_time_scale's local (0x3375BA, 0x33760A)
+survarium::image	leg_dumper_methods	0xA135BC	u32	weapon_user_animations_selector's own dumper of a tree of clips (0x2FBA93): its +0Ch 0x2FBA00 finds the foot on the ground
+survarium::selector_start_arguments	seed	0x4	u32	by ESP at set_first_state's start 0x2FBA50: the time a life begins, the seed (0x2FBA84)
+survarium::player	stagger	0x2F4	obj<survarium::modifier_node>	what they come to, a modifier of its speed in its kit (0x2DBE05)
+survarium::player	most_stagger	0x31C	f32	its config: they slow it no more than this (0x2DBD89)
+survarium::player	stagger_lasts	0x320	f32	for so long each, s (0x2DBD25)
+survarium::player	speeds	0x15C	f32	its config's thirteen speeds over those its clips are made for, walk_fwd to sprint_fwd (0x2DBB81)
+survarium::player	least_speeds	0x190	f32	and what nothing slows them under (0x2DBB69)
+survarium::player	forward_speeds	0x1E8	f32	forward, m/s: walking, sprinting, and the least of each (0x2DC01D, 0x2DC04C)
+survarium::player	jump_speeds	0x1B4	f32	at each m_jump_type x 4, from 5 on: what the clip of a jump that way is made for, m/s (0x3372A4)
+survarium::player	least_jump_speed	0x308	f32	a jump goes at least so fast, m/s (0x337291)
+survarium::player	speed	0x334	f32	m_linear_horizontal_speed: how fast it went in its last step, m/s (0x2D9541)
+survarium::player	sprints	0x748	u8	it sprints (0x336A3D)
+survarium::subscriber_slot	size	0x4	size	a vector's element (0x2D7971)
+survarium::medical_damage	broken_legs	0x388	u8	how many legs are broken (0x2DBF58)
+survarium::inventory	carried_weight	0x180	f32	what it weighs, kg (0x2DBF78)
+vostok::animation::animation_callback_params	interval	0x21	u8	the interval of the clip it is of (0x2FC00A, 0x343482)
+vostok::animation::animation_callback_params	of_user	0x22	u8	it is of the clips of who hears it, not of what they hold (0x2FC004)
+survarium::clips_speed_arguments	player	0x4	ptr<survarium::player>	by ESP at movement_speed's start 0x2DBB50
+survarium::clips_speed_arguments	posture	0x8	u32	0 standing, else crouched
+survarium::clips_speed_arguments	mode	0xC	u32	3 a sprint
+survarium::clips_speed_arguments	aims	0x10	u8	with a gun at the eye
+survarium::stagger_arguments	time	0x4	u32	by ESP at update_stagger's start 0x2DBCD0: now
+survarium::medical_damage	affect_listeners	0x118	obj<survarium::affect_listeners>	who hears of each affect: 9 lists by its number (dispatch_affect's EAX, 0x32A649)
+survarium::medical_damage	hurt_listeners	0x2C8	obj<survarium::hurt_listeners>	who hears of each hit, by its kind (hit_body_part 0x2E5150's first list)
+survarium::medical_damage	ticked	0x328	u32	m_last_tick_time_in_ms (0x2E5069)
+survarium::medical_damage	invulnerability_fades	0x330	u32	m_invulnerability_attenuation: how long the invulnerability takes to go once its time is over, ms (0x2E558C)
+survarium::medical_damage	affect_durations	0x38C	u32	how long each of the 9 affects lasts, s (apply_affects 0x32AC54)
+survarium::medical_damage	protector	0x3B8	obj<survarium::player_damage_protector>	its player_damage_protector, inside it (reset 0x2E52E8)
+survarium::player_damage_protector	model	0x0	ptr<survarium::medical_damage>	its damage model (0x332773)
+survarium::player_damage_protector	second_chance	0x4	u8	m_have_second_chance (0x2E53C9)
+survarium::player_damage_protector	last_hit	0x8	u32	m_last_hit_time_ms (0x2E53E6)
+survarium::affect_listeners	lock	0x8	obj<windows::critical_section>	a list's threading::mutex (dispatch_affect 0x2E590B)
+survarium::affect_listeners	first	0x24	ptr<survarium::affect_listener>	0x2E5914
+survarium::affect_listeners	size	0x30	size	a list for each affect (0x32A646)
+survarium::affect_listener	event	0x0	obj<boost::function0>	what it does: a boost::function of the part's name, the affect, the change and the time (0x2E55B0)
+survarium::affect_listener	next	0x20	ptr<survarium::affect_listener>	0x2E5925
+survarium::hurt_listeners	count	0x0	u32	0x2E52E0
+survarium::hurt_listeners	lock	0x8	obj<windows::critical_section>	its threading::mutex (0x2E52CC)
+survarium::hurt_listeners	first	0x24	ptr<survarium::hurt_listener>	0x2E52DA
+survarium::hurt_listeners	last	0x28	ptr<survarium::hurt_listener>	0x2E52DD
+survarium::hurt_listeners	size	0x30	size	the damage model has two of them, at +2C8h and +2F8h
+survarium::medical_pool	next	0x0	ptr<survarium::medical_pool>	the next body part (0x2E505F)
+survarium::medical_pool	hit_kinds	0x18	ptr<survarium::part_hit_kind>	what each kind of hit does to it, in the config's order (hit_by_type 0x32A06A)
+survarium::medical_pool	thresholds	0x28	ptr<survarium::part_threshold>	what its wounds bring, in the config's order (0x32A9C0)
+survarium::medical_pool	affects	0x30	ptr<survarium::part_affect>	what is wrong with it, 8 at most (0x32A60F)
+survarium::medical_pool	affects_end	0x34	ptr<survarium::part_affect>	0x32A608
+survarium::medical_pool	regeneration_speed	0xA4	f32	a second (0x32A4EB)
+survarium::medical_pool	regeneration_limit	0xA8	f32	where its regeneration stops, a share of the maximum (0x32A511)
+survarium::medical_pool	hit_time	0xB0	u32	m_last_hit_time (0x32A547)
+survarium::medical_pool	slowdown	0xCC	obj<survarium::modifier_node>	m_movement_speed_modifier: what its wounds change of its owner's speed, of the kind 4 (0x32A9C0)
+survarium::medical_pool	hits	0xDC	ptr<survarium::part_hit>	what each hit did to it since its last tick that heals, 64 at most (0x32A5E1)
+survarium::medical_pool	hits_end	0xE0	ptr<survarium::part_hit>	0x32A5E7
+survarium::medical_pool	first_listener	0x2F8	ptr<survarium::part_listener>	who hears of its hits and of its full health (0x32B92A)
+survarium::medical_pool	effect	0x304	obj<survarium::game_effect_ptr_wrapper>	what it plays of its own effect while it is hurt (0x32A7CC)
+survarium::part_affect	kind	0x0	u32	the affect (0x32A630)
+survarium::part_affect	until	0x4	u32	when it ends, ms (0x32A627)
+survarium::part_affect	size	0x8	size	0x32A612
+survarium::part_hit	id	0x0	u32	the hit's id (0x32AEE0)
+survarium::part_hit	damage	0x4	f32	the most it did to the part (0x32AEF9)
+survarium::part_hit	size	0x8	size	0x32AEB0
+survarium::part_threshold	next	0x0	ptr<survarium::part_threshold>	0x32AA08
+survarium::part_threshold	share	0x4	f32	the share of the maximum under which it counts (0x32A9E0)
+survarium::part_threshold	slowdown	0x8	f32	what it changes of the owner's speed (0x32AA03)
+survarium::part_threshold	effect	0x14	obj<survarium::game_effect_ptr_wrapper>	what it plays of its effect: only the weak reference at its start (0x32ADA2)
+survarium::part_hit_kind	next	0x0	ptr<survarium::part_hit_kind>	0x32AFC4
+survarium::part_hit_kind	effect	0x18	obj<survarium::game_effect_ptr_wrapper>	what it plays of its effect (0x32AF74)
+survarium::part_listener	healed	0x20	obj<boost::function0>	a boost::function of the time and the part's name, called when it is in full health again (0x32B931)
+survarium::part_listener	next	0x40	ptr<survarium::part_listener>	0x32B934
+survarium::regeneration_node	event	0x0	obj<boost::function0>	the same node as the boost::function it is, of the part's name and its {speed, delay, limit} (0x32A530)
+survarium::part_name	text	0x0	ptr<u8>	a C string, by ECX at find_body_part's start (0x2E58B9)
+survarium::body_tick_arguments	model	0x4	ptr<survarium::medical_damage>	by ESP at damage_model::update's start 0x2E5040 (0x2E5046)
+survarium::body_tick_arguments	elapsed	0x8	u32	the tick's length, ms (0x2E504A)
+survarium::body_start_arguments	time	0x4	u32	by ESP at damage_model::reset's start 0x2E5290 (0x2E52F3)
+survarium::broken_limb_arguments	affect	0x8	u32	by ESP at on_broken_limb_affect's start 0x2E5370
+survarium::broken_limb_arguments	change	0xC	u32	0 it begins, 1 it ends, 2 it is cured (0x2E5377)
+survarium::body_save_arguments	effects	0x4	ptr<vostok::buffer_writer>	by ESP at damage_model::serialize's start 0x2E53B0: where the effects are saved, 0 for a world without them (0x2E53B1)
+survarium::body_load_arguments	model	0x4	ptr<survarium::medical_damage>	by ESP at damage_model::deserialize's start 0x2E5480 (0x2E5484)
+survarium::body_load_arguments	effects	0x8	ptr<vostok::buffer_reader>	where the effects were saved, 0 for a world without them (0x2E5504)
+survarium::heal_arguments	time	0x4	u32	by ESP at increase_health's start 0x32A420 (0x32A46D)
+survarium::heal_arguments	amount	0x8	f32	0x32A442
+survarium::cure_arguments	part	0x4	ptr<survarium::medical_pool>	by ESP at remove_affect's start 0x32A6A0 (0x32A6A6)
+survarium::cure_arguments	time	0x8	u32	0x32A6D0
+survarium::cure_arguments	affect	0xC	u32	0x32A6C3
+survarium::recent_hits	first	0x0	ptr<survarium::recent_hit>	the oldest (0x2DBCE2)
+survarium::recent_hits	end	0x4	ptr<survarium::recent_hit>	behind the last (0x2DBCDC)
+survarium::recent_hits	size	0x10	size	a vector (0x2DC0F0)
+survarium::recent_hit	time	0x0	u32	0x2D9CEE
+survarium::recent_hit	stopping	0x4	f32	how much it slows (0x2D9CF5)
+survarium::recent_hit	size	0x8	size	0x2DC0F0
+survarium::player	player_game_object	0x118	obj<survarium::player_game_object>	its game_object part, a zone's argument (0x2D9E1E)
+survarium::image	bullet_vtable	0xA19160	u32	bullet's vtable (RTTI): the only inflictor whose slot 0 answers itself
+survarium::image	weapon_item_vtable	0xA0422C	u32	a weapon's vtable as an inventory item, at +10h (RTTI): slot +4Ch answers the weapon
+survarium::image	weapon_core_item_vtable	0xA1114C	u32	a weapon_core's
+survarium::hit_inflictor	bullet	0x0	obj<survarium::bullet>	itself as a bullet: only when its vtable is BULLET_VTABLE, which the reader checks first
+survarium::item	weapon_item	0x0	obj<survarium::weapon_item>	itself as a weapon's: only when its vtable is one of the two weapon item vtables, which the reader checks first
+survarium::hit_info	name_end	0x4	u32	its name's end: a buffer_string of 16, its text inside (0x32B9FF)
+survarium::hit_info	name_room	0x8	u32	where the text's room ends
+survarium::hit_info	text	0xC	u8	the text, 16 bytes
+survarium::hit_info	initiator	0x20	ptr<survarium::hit_inflictor>	who did it: a bullet or a grenade, 0 for a zone's or a fall's (hit_body_part 0x2E50AF)
+survarium::hit_info	position	0x24	f32	where it hit, a float3: nothing reads it, and only a bullet's says it (0x32BA20)
+survarium::hit_info	direction	0x30	u32	base_player::hit 0x2D9A60's ninth argument, kept and not read (0x32BA35)
+survarium::hit_info	damage	0x34	f32	0x32BA3C
+survarium::hit_info	piercing	0x38	f32	0x32BA4A
+survarium::hit_info	size	0x48	size	base_player::hit's on its stack
+survarium::hit_model	parts	0x120	ptr<survarium::hit_part>	a hit's part of each bone, 6Ch each (base_player::hit 0x2D9A9D)
+survarium::hit_route	part	0x0	ptr<survarium::medical_pool>	a part that takes a share of another's hits (apply_damage 0x33FAC4)
+survarium::hit_route	share	0x4	f32	how much of it (0x33FAB0)
+survarium::hit_route	size	0x8	size	0x33FB7D
+survarium::part_hit_kind	kind	0x4	u32	hit_type_enum (0x32A071)
+survarium::part_hit_kind	armour	0x8	f32	what the worn items have against it, together (0x32A07E)
+survarium::part_hit_kind	route_count	0xC	u32	0x33FA86
+survarium::part_hit_kind	routes_only	0x10	u8	not 0: the part has no health of its own for it, all goes to others (0x32A23D)
+survarium::part_hit_kind	resource	0x14	ptr<survarium::medical_effect_resource>	the effect such a hit plays, 0 none (0x32A2C9)
+survarium::part_hit_kind	routes	0x24	obj<survarium::hit_route>	0x33FA8A
+survarium::part_threshold	affect_count	0xC	u32	0x32AB97
+survarium::part_threshold	affects	0x28	u32	the affects a part under it gets (0x32AB94)
+survarium::damage_protector	on_hit	0x8	obj<boost::function0>	changes a hit's damage and piercing, 0 for nobody (0x32A030)
+survarium::damage_protector	on_wound	0x28	obj<boost::function0>	changes the damage past the armour (0x32A0C0)
+survarium::damage_protector	refuses	0x48	obj<boost::function0>	says whether an affect does not begin (0x32B9BB)
+survarium::hurt_listener	kind	0x0	u32	the kind of hit it hears of, 8 for all (0x2E5165)
+survarium::hurt_listener	hears	0x8	obj<boost::function0>	of the part's name, the damage, the time and who did it (0x2E5198)
+survarium::hurt_listener	next	0x28	ptr<survarium::hurt_listener>	0x2E51A0
+survarium::part_listener	wounded	0x0	obj<boost::function0>	of the part's name and the damage, called for a hit on it (0x32B8A1)
+survarium::medical_damage	later_hurt_listeners	0x2F8	obj<survarium::hurt_listeners>	who hears after them (0x2E51A7)
+survarium::player	recent_hits	0x2E8	obj<survarium::recent_hits>	the hits that slow it, {time, how much} each (0x2D9CFA)
+survarium::match_place	played	0x45F4	u32	a number of the player's profile, 0 for a newcomer (player_profile::deserialize 0x1F10CE; finish_match counts event 27 for one, 0x2F4E2A)
+survarium::ammo_data	stopping_power	0xC	f32	how much its hit slows a player, times the weapon's (0x2D9D7E)
+survarium::ammo_data	stamina_damage	0x10	f32	how much stamina its hit takes, times the weapon's (0x2D9DB2)
+survarium::weapon	stopping_power	0x524	f32	0x2D9D8F
+survarium::weapon	stamina_damage	0x528	f32	0x2D9DC8
+survarium::hit_by_bone_arguments	time	0x4	u32	by ESP at base_player::hit's start 0x2D9A60 (0x2D9AAB)
+survarium::hit_by_bone_arguments	attacker	0x8	ptr<survarium::bullet_owner>	0x2D9AA3
+survarium::hit_by_bone_arguments	bone	0xC	u32	0x2D9A89
+survarium::hit_by_bone_arguments	kind	0x10	u32	0x2D9A76
+survarium::hit_by_bone_arguments	damage	0x14	f32	0x2D9A96
+survarium::hit_by_bone_arguments	piercing	0x18	f32	0x2D9A69
+survarium::hit_by_bone_arguments	initiator	0x1C	ptr<survarium::hit_inflictor>	0x2D9A6C
+survarium::hit_by_bone_arguments	position	0x20	ptr<f32>	0x2D9A79
+survarium::hit_by_bone_arguments	direction	0x24	u32	0x2D9A7E
+survarium::hit_by_bone_arguments	item	0x28	ptr<survarium::item>	0x2D9A66
+survarium::hit_by_part_arguments	time	0x4	u32	by ESP at base_player::hit's start 0x2D9AE0 (0x2D9B47)
+survarium::hit_by_part_arguments	attacker	0x8	ptr<survarium::bullet_owner>	0 for nobody (0x2D9AE6)
+survarium::hit_by_part_arguments	part	0xC	ptr<survarium::hit_part>	0x2D9AFF
+survarium::hit_by_part_arguments	kind	0x10	u32	0x2D9B2A
+survarium::hit_by_part_arguments	damage	0x14	f32	0x2D9B3A
+survarium::hit_by_part_arguments	piercing	0x18	f32	0x2D9B5E
+survarium::hit_by_part_arguments	initiator	0x1C	ptr<survarium::hit_inflictor>	0x2D9B2D
+survarium::hit_by_part_arguments	item	0x20	ptr<survarium::item>	0x2D9B4E
+survarium::hit_change_arguments	damage	0x4	ptr<survarium::damage_cell>	by ESP at toxic_damage_listener's start 0x3328F0 (0x33290F)
+survarium::wound_change_arguments	hit	0x4	ptr<survarium::hit_info>	by ESP at pain_after_hit_listener's start 0x332CB0 (0x332D0D)
+survarium::wound_change_arguments	damage	0x8	ptr<survarium::damage_cell>	0x332D36
+survarium::armor	item	0x0	obj<survarium::item>	its inventory_item, at its start (0x33EAB5)
+survarium::armor	wear	0x230	f32	its config's degrade_per_use: the condition a point of damage takes (0x33F4AF)
+survarium::armor	covers	0x268	ptr<survarium::armor_cover>	its config's body_part_params, one for each part it covers: a buffer_vector (0x33F0CF)
+survarium::armor	covers_end	0x26C	ptr<survarium::armor_cover>	0x33F0D9
+survarium::armor	listener	0x808	obj<survarium::hurt_listener>	its own, to hits of every kind: it calls on_hit 0x33F440 (0x33F31B)
+survarium::armor	nodes	0x838	ptr<survarium::modifier_node>	one for each of its 68 numbers that is not 0 (0x33F3C9)
+survarium::armor	node_count	0x83C	u32	0x33F3B6
+survarium::armor_cover	name	0x0	ptr<u8>	the part's (0x33F143)
+survarium::armor_cover	health	0x1C	f32	added to the part's most (0x33F297)
+survarium::armor_cover	regeneration_speed	0x20	f32	added to the part's, a second (0x33F161)
+survarium::armor_cover	against	0x24	f32	added to the part's armour, of each of the 8 kinds of hit (0x33F2C2)
+survarium::armor_cover	size	0x44	size	0x33F2F4
+survarium::armor_hit_arguments	part	0x4	ptr<u8>	by ESP at on_hit's start 0x33F440: the part's name (0x33F470)
+survarium::armor_hit_arguments	damage	0x8	f32	0x33F4B7
+survarium::medkit	tick_node	0x268	obj<survarium::tick_delegate>	its place in the world's list 6 while it is in use (the constructor gives it tick 0x33D790, 0x33CAF9)
+survarium::medkit	healed	0x284	ptr<f32>	m_applied_influence: what each of its influences healed so far (0x33D9EC)
+survarium::medkit	affects	0x28C	ptr<survarium::medkit_affect>	the affects it ends as its activity begins, `affect_count` of them (0x33DA6E)
+survarium::medkit	affect_count	0x290	u8	how many (0x33DA9E)
+survarium::medkit_affect	name	0x0	u8	the part of the body, its name inline (16 bytes; 0x33DA8F)
+survarium::medkit_affect	affect	0x10	u32	the affect remove_affect takes off it (0x33DA7B)
+survarium::medkit_affect	size	0x14	size	one (0x33DAA6)
+survarium::medical_protection	protector	0x0	obj<survarium::damage_protector>	what the part of the body keeps of it
+survarium::damage_protector	next	0x68	ptr<survarium::damage_protector>	the part's next (hit_by_type 0x32A051)
+survarium::medical_pool	protectors	0xBC	obj<survarium::protector_list>	who is asked about each hit on it (hit_by_type 0x32A020)
+survarium::protector_list	count	0x0	u32	how many
+survarium::protector_list	first	0x8	ptr<survarium::damage_protector>	the first (hit_by_type 0x32A026)
+survarium::protector_list	last	0xC	ptr<survarium::damage_protector>	the last
+survarium::medical_damage	drug_listeners	0x51C	ptr<survarium::drug_listener>	who hears of a drug's start and end (0x2E5957)
+survarium::drug_listener	target	0x0	u32	its functor's table and kind, 0 while it is empty (0x2E5960)
+survarium::drug_listener	next	0x20	ptr<survarium::drug_listener>	the next (0x2E5962)
+survarium::tick_list	size	0x10	size	a list (erase 0x2D2DB9: shl eax,4)
+survarium::core_world	ticks	0x18840	obj<survarium::tick_list>	the first of its tick lists (atomic_tick 0x2D1E20): the places' and who comes back (0x316A5A)
+survarium::carried_world_arguments	world	0x4	ptr<survarium::core_world>	register_in_game_world's
+survarium::carried_action_arguments	pressed	0x4	u8	an item's action: whether the key went down
+survarium::carried_action_arguments	time	0x8	u32	and when
+survarium::carried_tick_arguments	elapsed	0x4	u32	a tick delegate's: its milliseconds
+survarium::carried_tick_arguments	time	0x8	u32	and the time at its end
+survarium::carried_save_arguments	writer	0x4	ptr<vostok::buffer_writer>	an item's serialize
+survarium::carried_save_arguments	effects	0x8	ptr<vostok::buffer_writer>	and what is written of its effect beside it, if anything
+survarium::carried_load_arguments	reader	0x4	ptr<vostok::buffer_reader>	an item's deserialize
+survarium::carried_load_arguments	effects	0x8	ptr<vostok::buffer_reader>	and what is read of its effect beside it, if anything
+survarium::carried_load_arguments	context	0xC	u32	and is given with it
+survarium::item	degrade_per_use	0x230	f32	how much of its condition a use costs (dictionary_item_params::load 0x2C86D2 `degrade_per_use`): a whole tank of air (0x33E62B), a hit on an armour (0x33F4AF), a shot of a gun (0x2E258F)
+survarium::oxygen_tank	capacity	0x270	u32	the most air it has, ms (the ctor 0x33E0BA)
+survarium::oxygen_tank	tick_node	0x274	obj<survarium::tick_delegate>	what the world ticks while it is on: 0x33E5D0
+survarium::oxygen_tank	protection	0x28C	ptr<survarium::medical_protection>	what it keeps off its holder: records as a medkit's
+survarium::oxygen_tank	protection_count	0x290	u8	how many
+survarium::carried_needs_arguments	needs	0xC	ptr<u8>	an item's vtable +44h: whether it has less than it could
+survarium::carried_needs_arguments	has_stock	0x10	ptr<u8>	and whether there is something to fill it with (0x2FFD8C of a stack)
+survarium::carried_shown_arguments	cell	0x4	ptr<survarium::quick_cell>	an item's get_item_props
+survarium::quick_cell	dict_id	0x0	u16	which item it is (update_quick_slot 0x23A200)
+survarium::quick_cell	timer	0x2	u16	the seconds it shows
+survarium::quick_cell	count	0x4	u16	how many there are
+survarium::artefact	cooldown	0x274	u32	its config's `cooldown_sec`, ms (the constructor 0x313110)
+survarium::artefact	spawn_time	0x278	u32	its config's `spawn_sec`, ms: how long it grows (0x313150)
+survarium::artefact	container_id	0x284	u8	the container that has it while it grows and is grown, 255 none (on_spawned 0x313506)
+survarium::artefact	spawn_left	0x288	u32	ms left to grow (tick 0x313238, serialize's `m_time_left_to_spawn`)
+survarium::artefact	effect	0x294	obj<survarium::game_effect_ptr_wrapper>	the effect its active plays (effect 0x31337A)
+survarium::artefact	medical	0x0	obj<survarium::medical_artefact>	itself as the medical skills read one: only what every kind has, and a Lifebone's after its vtable
+survarium::item	kind	0x24C	u32	the item's kind, its constructor's argument: 1 an artefact (0x312FDA)
+survarium::artefact_container_core	id	0x64	u8	its number among its world's containers (on_spawned 0x313503 keeps it)
+survarium::artefact_effect_clock	artefact	0x8	ptr<survarium::artefact>	an artefact's active_effect_time_calculator (+268h): whose effect's time it gives (0x312FF4)
+survarium::quick_cell	cooled	0x6	u8	how cool it is, in hundredths; nothing is written of one that does not cool (0x3138F4)
+survarium::spring_unlink_arguments	spring	0x4	ptr<survarium::artefact>	remove_passive_modifiers' and remove_active_modifiers': whose nodes (0x311D11, 0x311DA1)
+survarium::enable_active_arguments	time	0x4	u32	an artefact's enable_active_effects': when (0x312287)
+survarium::skill_spring	active_time	0x390	u32	its config's `active/duration`, ms (the loader 0x33ACF0; enable_active 0x311904)
+survarium::skill_lifebone	active_time	0x48C	u32	its config's `active/duration`, ms (enable_active 0x3122D9)
+survarium::skill_lifebone	nodes	0x490	ptr<survarium::regeneration_node>	what its parts ask, one for each record of its config (enable_passive_effects 0x3121F9)
+survarium::skill_lifebone	affects	0x360	ptr<survarium::lifebone_affect>	the affects its active ends (enable_active 0x312269)
+survarium::skill_lifebone	affects_end	0x364	ptr<survarium::lifebone_affect>	their end
+survarium::lifebone_affect	name	0x0	ptr<u8>	the part of the body (0x312285)
+survarium::lifebone_affect	affect	0x1C	u32	the affect remove_affect takes off it (0x312282)
+survarium::lifebone_affect	size	0x20	size	one (0x3122A2)
+survarium::regeneration_node	size	0x28	size	one (Lifebone's enable_passive_effects 0x31222F)
+survarium::skill_onyx	active_time	0xF10	u32	its config's `active/duration`, ms (enable_active 0x3128F4)
+survarium::skill_onyx	absorb_total	0xF0C	f32	its config's `active/absorb_total`: the most its active takes off a hit (enable_active 0x31292B)
+survarium::skill_onyx	protectors	0x340	ptr<survarium::damage_protector>	what its parts ask, one for each part of its config (enable_passive_effects 0x31286F)
+survarium::skill_onyx	protectors_end	0x344	ptr<survarium::damage_protector>	their end (0x312829)
+survarium::damage_protector	size	0x70	size	one alone, as an Onyx keeps them (0x3128A8); in a medkit each is in its protection
+survarium::onyx_hit_args	hit	0x4	ptr<survarium::hit_info>	protect's argument 1: the hit (0x312BF6)
+survarium::artefact_container_core	users	0x30	ptr<survarium::usable_user>	its usable_object's: the first of who searches it, 0 nobody (use_initialize 0x2F8570; can_use 0x31C6B0)
+survarium::artefact_container_core	anomaly	0x50	ptr<survarium::generic_anomaly_core>	whose it is, 0 none (use_execute 0x31C828)
+survarium::artefact_container_core	search_time	0x58	u32	its config's search time, ms (load 0x31C4C8; use_execute 0x31C7DA)
+survarium::artefact_container_core	cooldown	0x5C	u32	its config's `artefacts_cooldown_time_sec`, ms, 0 without one (load 0x31C51B, 0x31C526)
+survarium::artefact_container_core	next_spawn	0x60	u32	`m_next_artefact_spawn_time_ms`: when it may have another (use_execute 0x31C825; serialize 0x31C592)
+survarium::container_asked_arguments	user	0x4	ptr<survarium::usable_user>	can_use's and use_info's: who asks (0x31C6B4, 0x31C722)
+survarium::container_use_arguments	user	0x4	ptr<survarium::usable_user>	use_execute's: who searches it (0x31C78F)
+survarium::container_use_arguments	time	0x8	u32	and when (0x31C7BE)
+survarium::container_use_arguments	object	0xC	ptr<survarium::artefact_container_core>	and what they look at now (0x31C783)
+survarium::image	use_container_key	0xA16BCC	u32	"st_use_artefact_container", what use_info answers of an artefact that can be searched out (0x31C735)
+survarium::image	no_artefact_slots_key	0xA16BE8	u32	"st_artefact_no_free_slots", what it answers to who has no container for it (0x31C76C)
+survarium::image	empty_text	0x9DB708	u32	"", what it answers else (0x31C773)
+survarium::base_game_statistics_handler	scores	0x31F0	u16	m_scores: the 20 places' points (on_event 0x26DB98)
+survarium::base_game_statistics_handler	score_listener	0x3218	obj<survarium::score_listener>	told a place's points when they change: the hud (network_client's setter 0x21C1E0; 0x26DBFF)
+survarium::base_game_statistics_handler	options	0x323C	ptr<survarium::match_options>	the match's options while it is played, 0 before and after (start_match 0x26D8ED, finish_match 0x26D9E6)
+survarium::base_game_statistics_handler	places	0x3240	u8	the places whose points are counted again at a load (0x26DC54): 20 in a match, 0 before and after
+survarium::score_listener	function	0x0	u32	a boost::function of (place, points): 0 while it is empty (0x26DC0B neg/sbb/test)
+survarium::shared_statistics	present	0x31C0	u32	the places in the world at the match's end, a bit each (finish_match 0x2F4D00)
+survarium::shared_statistics	active	0x31C4	u32	m_active_in_match_players_mask, serialized last (0x2F5BC4): the tdm rule sets a player's bit when they enter the match and clears it when they leave (0x3165BA, 0x31660D); nothing clears it between two matches
+survarium::shared_statistics	team_points	0x31CC	u16	m_team_points: the two teams' (serialize 0x2F5B1C)
+survarium::shared_statistics	players_left	0x31D0	u32	the two teams' players who have not died for good, in Team Deathmatch (0x316292, 0x3162AB); zeroed with the rest (0x2F4BFC, 0x2F4C6C)
+survarium::shared_statistics	team_victory_items	0x31D8	u8	m_team_victory_items: the two teams' batteries (0x2F5590)
+survarium::shared_statistics	winner	0x31DC	u32	m_winner_team: 0 or 1, 2 for neither, 3 from a match's start (0x26D95A), 0FFh before (0x2F4BCD)
+survarium::shared_statistics	places	0x31E0	u8	the match's places, the late joiners with them (start_match 0x26D96A; late_join_install_026g.c)
+survarium::player_shared_statistics	received	0xA8	f32	received_damage[20][3]: by each place's kits since it was last cleared (0x2F5916)
+survarium::player_shared_statistics	hits	0x198	u32	last_hit_ms[20]: when it last hit each place, 0 never (0x2F5980)
+survarium::player_shared_statistics	last_kill	0x1E8	u32	last_killed_enemy_ms, 0 never (0x2F52A4)
+survarium::player_shared_statistics	last_hit	0x1EC	u8	last_hit_enemy_id, 0FFh nobody (0x2F5990)
+survarium::player_shared_statistics	killstreak	0x1EE	u16	enemies killed in this life (0x2F5293)
+survarium::player_shared_statistics	newbee	0x1F0	f32	newbee_bonus_player_action_coef: -5 to 5, a death +1, a kill -1 (0x2F4F14, 0x2F5053)
+survarium::player_shared_statistics	idle	0x1F4	u16	a word the constructor zeroes and nobody reads (0x33571B)
+survarium::player_shared_statistics	longest_killstreak	0x1F6	u16	the most enemies killed in one life (0x2F52B3)
+survarium::victory_item_event_manager	counter	0x0	u32	a boost::function (its table and kind) the game's own code told the batteries' events to (0x2F6896); patch 509 leaves it empty
+survarium::victory_item_status	carried	0x0	f32	for each place, for each of its three kits, how much of the way between the containers they brought it (0x334874..0x334890)
+survarium::victory_item_status	nearest	0xF0	f32	two f32: where on that way it has been the nearest to team 0's container, and to team 1's (0x334818..0x334856)
+survarium::victory_item_status	owner	0xF8	u32	the team whose container it was put into last, 3 none yet (0x3348D1, 0x334CEA)
+survarium::victory_item_status	first_finder	0xFC	u8	the player who spotted it first, 0FFh nobody (0x334B1F)
+survarium::match_options	event_weights	0x577BC	f32	what one of each of the 28 events is worth (on_event 0x26DBD1)
+survarium::finish_match_arguments	statistics	0x4	ptr<survarium::shared_statistics>	by ESP at shared_statistics::finish_match's start 0x2F4CF0: the statistics (0x2F4CFD)
+survarium::start_match_arguments	core	0x4	ptr<survarium::core_world>	by ESP at the statistics handler's start_match 0x26D8D0: the world core (0x26D8DE)
+survarium::start_match_arguments	options	0x8	ptr<survarium::match_options>	by ESP at the statistics handler's start_match 0x26D8D0: the match's options (0x26D8D7)
+survarium::player_killed_frame	time	0x4	u32	by ESP at on_player_killed's start 0x26DA00: now (0x26DA35)
+survarium::player_killed_frame	carrier	0x40	u8	by ESP at on_player_killed's start 0x26DA00: 16th: the victim carried a battery (0x26DA0E; event 10 to the killer)
+survarium::player_damaged_arguments	by	0x8	u8	by ESP at on_player_damaged's start 0x26DA50: the attacker's place, 0FFh none (0x26DA65)
+survarium::player_damaged_arguments	kit	0xC	u8	by ESP at on_player_damaged's start 0x26DA50: their kit (0x26DA61)
+survarium::player_damaged_arguments	of	0x14	u8	by ESP at on_player_damaged's start 0x26DA50: the victim's place (0x26DA5D)
+survarium::player_damaged_arguments	counted	0x20	u8	by ESP at on_player_damaged's start 0x26DA50: not 0 for a hit event 23 counts (0x26DA59)
+survarium::player_damaged_arguments	melee	0x28	u8	by ESP at on_player_damaged's start 0x26DA50: not 0 for a gun's own stock (0x26DA56)
+survarium::weapon_firing_arguments	place	0x4	u8	by ESP at on_player_weapon_firing's start 0x26DA80: the place (0x26DA89)
+survarium::weapon_firing_arguments	kit	0x8	u8	by ESP at on_player_weapon_firing's start 0x26DA80: its kit (0x26DA84)
+survarium::weapon_firing_arguments	bullets	0x14	u16	by ESP at on_player_weapon_firing's start 0x26DA80: the bullets fired (0x26DA80)
+survarium::victory_item_event_arguments	place	0x4	u8	by ESP at on_victory_item_event's start 0x26DAA0: the place (0x26DAAE)
+survarium::victory_item_event_arguments	kit	0x8	u8	by ESP at on_victory_item_event's start 0x26DAA0: its kit (0x26DAA9)
+survarium::victory_item_event_arguments	event	0xC	u32	by ESP at on_victory_item_event's start 0x26DAA0: 0 put into a container, 1 taken out of one, others the batteries' own (0x2F5576)
+survarium::victory_item_event_arguments	battery	0x10	ptr<survarium::item>	by ESP at on_victory_item_event's start 0x26DAA0: the battery (0x26DAA0)
+survarium::artefact_taken_arguments	place	0x4	u8	by ESP at on_artefact_taken's start 0x26DAC0: the place (0x26DAC5)
+survarium::artefact_taken_arguments	kit	0x8	u8	by ESP at on_artefact_taken's start 0x26DAC0: its kit (0x26DAC0)
+survarium::clear_damage_arguments	place	0x4	u8	by ESP at the clear of a place's received damage 0x26DAE0: the place
+survarium::received_damage_arguments	by	0x4	u8	by ESP at add_received_damage's start 0x26DAF0: the place that did it, 0FFh none (0x26DB00)
+survarium::received_damage_arguments	kit	0x8	u8	by ESP at add_received_damage's start 0x26DAF0: its kit (0x26DAF4)
+survarium::received_damage_arguments	of	0xC	u8	by ESP at add_received_damage's start 0x26DAF0: the place that took it (0x26DAF0)
+survarium::received_damage_arguments	amount	0x10	f32	by ESP at add_received_damage's start 0x26DAF0: the damage (0x26DAF8)
+survarium::trap_hit_arguments	time	0x4	u32	by ESP at on_trap_hit's start 0x26DB20: now (0x26DB29)
+survarium::trap_hit_arguments	place	0x8	u8	by ESP at on_trap_hit's start 0x26DB20: the trap's owner (0x26DB2F)
+survarium::trap_hit_arguments	kit	0xC	u8	by ESP at on_trap_hit's start 0x26DB20: their kit (0x26DB24)
+survarium::trap_hit_arguments	of	0x10	u8	by ESP at on_trap_hit's start 0x26DB20: whom it hit (0x26DB20)
+survarium::statistics_save_arguments	writer	0x4	ptr<vostok::buffer_writer>	by ESP at the statistics handler's serialize 0x26DB40: the writer
+survarium::statistics_load_arguments	reader	0x4	ptr<vostok::buffer_reader>	by ESP at the statistics handler's deserialize 0x26DB60: the reader; the second argument is not read
+survarium::event_counted_arguments	place	0x4	u8	by ESP at the statistics handler's on_event 0x26DB80: the place (0x26DB87)
+survarium::event_counted_arguments	event	0x8	u32	by ESP at the statistics handler's on_event 0x26DB80: the event (0x26DB9F)
+survarium::event_counted_arguments	amount	0xC	u16	by ESP at the statistics handler's on_event 0x26DB80: how many (0x26DBC3)
+survarium::match_rule	batteries	0x0	obj<survarium::gather_victory_items_rule_core>	itself as the battery rule: only once its type is 1 (start_match 0x26D982)
+survarium::player_respawn_rule_base	blackboard	0x110	ptr<survarium::blackboard>	the match's blackboard (on_event 0x316AE4)
+survarium::player_respawn_rule_base	respawn_scale	0x118	f32	what a death's delay is multiplied by (on_event 0x316B50)
+survarium::player_respawn_rule_base	tick	0x11C	obj<survarium::tick_delegate>	its delegate in the core's first tick list (set_game_world_core 0x316A50)
+survarium::player_respawn_rule_base	points	0x188	obj<survarium::respawn_point_slot>	the first point of each of its three groups: team 0's, team 1's, nobody's (0x316F49)
+survarium::player_respawn_rule_base	counts	0x194	u32	how many points each of the three groups has (0x316F57)
+survarium::player_respawn_rule_base	random	0x1A0	u32	m_respawn_random's state (serialize 0x316F21)
+survarium::respawn_point_core	priority	0x18	u32	the points of a higher one are given first (0x317930)
+survarium::respawn_point_core	physics	0x24	ptr<vostok::physics::bullet_physics_world>	the world its zones go into (insert_zones 0x317142)
+survarium::respawn_point_core	ally_zone	0x28	ptr<survarium::players_checker>	counts the team's own in it (select 0x317227)
+survarium::respawn_point_core	enemy_zone	0x2C	ptr<survarium::players_checker>	counts the others in it (select 0x317232)
+survarium::players_checker	inside	0x20	u8	m_inside_objects_count (update 0x2F43B6, serialize 0x316F7E)
+survarium::match_hud_state	place	0x0	u8	whose hud it is, FFh nobody's (the respawn rule's fill 0x316C25)
+survarium::match_hud_state	respawn_seconds	0x8	u32	the whole seconds until they come back (0x316C68)
+survarium::rule_core_arguments	core	0x4	ptr<survarium::core_world>	by ESP at a rule's set_game_world_core: the core
+survarium::rule_event_arguments	event	0x4	u32	by ESP at a rule's on_event: what happened, 0 the match's start and 1 a death
+survarium::rule_event_arguments	data	0x8	ptr<survarium::kill_event>	a death's: who killed whom
+survarium::rule_event_arguments	time	0xC	u32	when
+survarium::rule_place_arguments	place	0x4	u8	by ESP at a rule's on_player_entered_match and on_player_left_match: the place
+survarium::rule_place_arguments	time	0x8	u32	when
+survarium::rule_hud_arguments	state	0x4	ptr<survarium::match_hud_state>	by ESP at a rule's fill_match_hud_state: the hud's state
+survarium::rule_hud_arguments	time	0x8	u32	now
+survarium::rule_save_arguments	writer	0x4	ptr<vostok::buffer_writer>	by ESP at a rule's serialize: the writer
+survarium::rule_load_arguments	reader	0x4	ptr<vostok::buffer_reader>	by ESP at a rule's deserialize: the reader
+survarium::respawn_spawn_arguments	place	0x4	u8	by ESP at spawn_player 0x316DA0: the place
+survarium::respawn_spawn_arguments	point	0x8	ptr<survarium::respawn_point_core>	where
+survarium::respawn_spawn_arguments	time	0xC	u32	when
+survarium::respawn_select_arguments	team	0x4	u32	by ESP at select_respawn_points 0x3171D0: the group of points, and whose
+survarium::respawn_select_arguments	due	0x8	ptr<survarium::player_vector>	who comes back
+survarium::respawn_select_arguments	living	0xC	ptr<survarium::player_vector>	who is in the world
+survarium::respawn_select_arguments	elapsed	0x10	u32	the step's milliseconds
+survarium::respawn_select_arguments	time	0x14	u32	the step's time
+survarium::respawn_select_arguments	chosen	0x18	ptr<survarium::respawn_point_vector>	the points they get, in their order
+survarium::rule_step_arguments	elapsed	0x4	u32	by ESP at a rule's tick: the step's milliseconds
+survarium::rule_step_arguments	time	0x8	u32	the step's time
+survarium::match_rule	time_limit	0x0	obj<survarium::timelimit_rule_core>	itself as the time rule: only once its type is 2
+survarium::timelimit_rule_core	tick	0x110	obj<survarium::tick_delegate>	its delegate in the core's second list (set_game_world_core 0x318070)
+survarium::timelimit_rule_core	core	0x128	ptr<survarium::core_world>	the world it plays in (0x318054)
+survarium::timelimit_rule_core	since	0x12C	u32	m_state_start_time_ms: when its state began (0x317F51), -1 before
+survarium::timelimit_rule_core	now	0x130	u32	m_current_time_in_ms: its last tick (0x317F1F)
+survarium::timelimit_rule_core	entered	0x134	u32	m_players_mask: the places in the match, a bit each (0x3180D1)
+survarium::timelimit_rule_core	play_ms	0x138	u32	how long the match is played (match_time, 0x317E4A)
+survarium::timelimit_rule_core	wait_ms	0x13C	u32	how long it waits for players (wait_time, 0x317E67)
+survarium::timelimit_rule_core	countdown_ms	0x140	u32	the countdown (countdown_time, 0x317E92)
+survarium::timelimit_rule_core	enough	0x144	f32	the part of the places that is enough to begin (wait_player_percent, 0x317EB2)
+survarium::timelimit_rule_core	state	0x148	u32	m_current_state: 1 waits, 2 counts down, 3 is played (0x317F97)
+survarium::timelimit_rule_core	places	0x14C	u8	the places of the match's options (0x317E12)
+survarium::tdm_rule_core	tickets	0x110	u16	m_team_tickets: the two teams' (0x31635E)
+survarium::tdm_rule_core	tickets_at_start	0x114	u16	tickets_count of the mode's config (0x31604B)
+survarium::tdm_rule_core	blackboard	0x118	ptr<survarium::blackboard>	the match's (set_blackboard 0x267824)
+survarium::tdm_rule_core	players_left	0x11C	u8	the two teams' players who have not died for good (0x316234)
+survarium::tdm_rule_core	alive	0x120	u32	m_alive_players_mask: the places that have not died for good (0x316398)
+survarium::tdm_rule_core	in_match	0x124	u32	m_active_players_mask: the places in the match (0x3163B5)
+survarium::tdm_rule_core	core	0x128	ptr<survarium::core_world>	the world it plays in (set_game_world_core 0x267814)
+survarium::tdm_rule_core	end	0x12C	u32	when the match ends, -1 while both teams are there (0x316489, 0x316520); not in a world
+survarium::hud_kd	in_match	0x4	u8	whether the place is in the match (the rule's m_kd_stats[i].online, 0x3238DF)
+survarium::match_hud_state	players_left	0x94	u8	the two teams' players who have not died for good (tdm 0x316456, 0x316462)
+survarium::match_hud_state	kd	0x98	obj<survarium::hud_kd>	a record a place (kd_stats_rule::fill_match_hud_state 0x32399C)
+survarium::rule_time_arguments	time	0x4	u32	by ESP at a rule's on_match_ready and rule_completed: now
+survarium::rule_board_arguments	blackboard	0x4	ptr<survarium::blackboard>	by ESP at a rule's set_blackboard 0x267820: the match's
+survarium::time_step_arguments	rule	0x4	ptr<survarium::timelimit_rule_core>	by ESP at timelimit_rule_core::logic_tick 0x318100: the rule
+survarium::time_step_arguments	time	0x8	u32	the step's time
+survarium::gather_victory_items_rule_core	chosen	0x120	obj<survarium::battery_spawner_vector>	the spawners its batteries get, the first the first (select_spawners 0x313B4C, on_match_ready 0x314020)
+survarium::gather_victory_items_rule_core	containers_begin	0x130	ptr<survarium::victory_container_slot>	the two containers, a vector of pointers (serialize 0x313DA1)
+survarium::gather_victory_items_rule_core	containers_end	0x134	ptr<survarium::victory_container_slot>	the vector's end (0x313DA7)
+survarium::gather_victory_items_rule_core	random	0x140	u32	m_spawner_random's state (serialize 0x313CBB; the constructor's from the options, 0x3139E5)
+survarium::gather_victory_items_rule_core	stored	0x144	u8	m_team_points: the batteries in each team's container (on_event 0x313A74)
+survarium::gather_victory_items_rule_core	spawners	0x148	obj<survarium::battery_spawner_vector>	the map's spawners for its batteries (select_spawners 0x313B46)
+survarium::gather_victory_items_rule_core	core	0x158	ptr<survarium::core_world>	its world core (set_game_world_core 0x313F5D)
+survarium::gather_victory_items_rule_core	end	0x15C	u32	when the match ends, -1 not yet (on_event 0x313B2E, rule_completed 0x314230); in no world
+survarium::battery_spawner_vector	begin	0x0	ptr<survarium::battery_spawner_slot>	a vector of spawner pointers: its first (0x313C82)
+survarium::battery_spawner_vector	end	0x4	ptr<survarium::battery_spawner_slot>	its end (0x313C73)
+survarium::battery_spawner	transform	0x18	f32	where a battery lies, a row-major 4x4 (on_match_ready 0x314033)
+survarium::battery_spawner	priority	0x58	u32	the spawners of a higher one are chosen first (0x313B9D)
+survarium::battery_spawner	area	0x5C	u32	which of the map's five areas it is in (0x3151B5)
+survarium::battery_spawner	taken	0x60	u8	1 once it is chosen for a battery (0x3151F7)
+survarium::victory_container_slot	container	0x0	ptr<survarium::victory_items_container_core>	a container of the rule's vector
+survarium::victory_container_slot	size	0x4	size	a pointer
+survarium::victory_items_container_core	usable	0x0	obj<survarium::usable_object>	itself as its usable object (on_match_ready 0x31405D)
+survarium::victory_items_container_core	team	0x158	u32	whose it is (fill_match_hud_state 0x314102)
+survarium::victory_items_container_core	physics	0x15C	ptr<vostok::physics::bullet_physics_world>	the world it is put into (on_match_ready 0x314056)
+survarium::victory_item_core	core	0x4	ptr<survarium::core_world>	its world core (set_game_world_core 0x313F95)
+survarium::victory_item_core	id	0xC	u8	its place in the core's active objects (0x313F9D)
+survarium::victory_item_core	shown_to	0x1A4	u32	the teams whose hud shows it while it lies, bit 0 the first's (fill_match_hud_state 0x3141C0)
+survarium::victory_item_core	order	0x2C0	u32	its number among all that joined the match (0x313FA8)
+survarium::match_time_vi_spawn_rule_core	batteries	0x0	obj<survarium::gather_victory_items_rule_core>	what it has of its base (its constructor 0x3147B0)
+survarium::match_time_vi_spawn_rule_core	started_at	0x168	u32	m_match_start_time_ms (serialize 0x314B05)
+survarium::match_time_vi_spawn_rule_core	next	0x16C	u32	m_next_spawn_time_ms (0x314B22)
+survarium::match_time_vi_spawn_rule_core	out	0x170	u32	m_available_victory_items_count: the batteries that have appeared (0x314A31)
+survarium::match_time_vi_spawn_rule_core	every	0x174	u32	m_victory_items_spawn_time_ms (0x314B3F)
+survarium::match_time_vi_spawn_rule_core	variation	0x178	u32	m_victory_items_spawn_variation_ms (0x314B5C)
+survarium::match_time_vi_spawn_rule_core	started	0x17C	u8	m_match_started (0x314B79)
+survarium::match_time_vi_spawn_rule_core	positions	0x180	f32	the positions of the areas in use, 3 f32 each (on_match_ready 0x3159C9)
+survarium::match_time_vi_spawn_rule_core	positions_count	0x1BC	u8	how many (0x3159D7)
+survarium::match_time_vi_spawn_rule_core	tick	0x1C4	obj<survarium::tick_delegate>	its delegate in the core's first tick list (set_game_world_core 0x314CFA)
+survarium::match_time_vi_spawn_rule_core	areas	0x1DC	u8	which of the map's five areas are in use (select_spawn_points 0x31541C)
+survarium::match_hud_state	container_0	0x13C	f32	the first team's container's position, 3 f32 (gather 0x314120)
+survarium::match_hud_state	container_1	0x148	f32	the second team's (0x31414C)
+survarium::match_hud_state	batteries	0x154	f32	the positions of the batteries it shows, 3 f32 each, room for ten (0x3141F2)
+survarium::match_hud_state	batteries_count	0x1CC	u8	how many (0x314212)
+survarium::match_hud_state	areas	0x1D0	f32	the positions of the areas batteries appear in, 3 f32 each, room for five (vi_spawn 0x315FA4)
+survarium::match_hud_state	areas_count	0x20C	u8	how many (0x315FC7)
+survarium::object_vector	begin	0x0	ptr<survarium::inventory_slot>	its first
+survarium::object_vector	end	0x4	ptr<survarium::inventory_slot>	its end
+survarium::battery_moved_event	team	0x0	u32	whose container has another battery (gather on_event 0x313A72)
+survarium::battery_moved_event	taken_out	0x4	u32	0 put in, else taken out (0x313A6C)
+survarium::rule_event_arguments	moved	0x8	ptr<survarium::battery_moved_event>	event 2's: a battery put into a container or taken out of it
+survarium::rule_load_arguments	context	0x8	u32	a word the rule hands on to each battery's deserialize (0x313E46)
+survarium::rule_count_arguments	count	0x4	u32	by ESP at a rule's select_spawners: how many to choose
+survarium::rule_animations_arguments	registry	0x4	ptr<u8>	by ESP at a rule's slot +28h: who is told of the animations
+survarium::landing_arguments	speed	0x4	f32	by ESP at on_physical_controller_landing's start 0x2D8220: how fast they came down, m/s
+survarium::player	fatal_fall	0x30C	f32	its config's: over this speed a landing does all it can, m/s (0x2D822F)
+survarium::player	harmless_fall	0x310	f32	and up to this one nothing (0x2D8366)
+survarium::player	fall_damage	0x314	f32	what it does to each leg at most (0x2D82BF)
+survarium::player	air_control_speed	0x304	f32	its config's: how fast the keys steer a jump, m/s (0x2D7996)
+survarium::player	when_moved	0xF270	obj<boost::function0>	what is to be done once its body has gone its step, once (0x2D9537)
+survarium::player	spottable	0x11C	obj<survarium::spottable>	itself as what can be spotted (0x2D8862)
+survarium::victory_item_core	spottable	0x54	obj<survarium::spottable>	itself as what can be spotted (its constructors store the vtable, 0x300119 and 0x24640F)
+survarium::spottable	vtable	0x0	u32	its vtable: +0 it is spotted, +4 whether a player can spot it (0x2D8872, 0x2D888D)
+survarium::usable_slot	spottable	0x0	ptr<survarium::spottable>	of a list asked for with spottable_cast: what can be spotted (0x2D8A4A)
+survarium::image	spottable_cast	0x2DD760	u32	the cast apply_new_input hands query_objects_by_type (mov eax,[ecx] / jmp [eax+28h])
+survarium::native_player_input	rotation	0x0	u32	the turn to the side and the pitch, two half floats (0x2D870C)
+survarium::usable_user	used	0x4	ptr<survarium::usable_object>	the same object, as what it is (0x2D86A4)
+survarium::item	lets_throw	0xE	u8	an active object's: a grenade can be thrown out of these hands (0x2D8DA0, 0x2D8E0B)
+survarium::time_arguments	time	0x4	u32	by ESP at the start of base_player::tick 0x2DAA60 and tick_active_object 0x2D7650: ms
+survarium::delegate_arguments	elapsed	0x4	u32	a tick delegate's by ESP at its start (update_to 0x2DA9A0, assign_physics_transform 0x2D93A0): how long the step is, ms
+survarium::delegate_arguments	time	0x8	u32	when it ends, ms
+survarium::delegate_arguments	ends_tick	0xC	u8	1 when the step ends on a 50 ms boundary, 0 at a frame's part (atomic_tick 0x2D1E32)
+survarium::native_player_input	size	0x8	size	an input's turn and keys, as the player's input's two words (apply_new_input copies them, 0x2D8753..0x2D8779)
+survarium::core_world	player_inputs	0x2FCC	ptr<survarium::player_input_list>	the players' inputs, a list a place (next_input_after 0x2DC4B4)
+survarium::player_input_list	size	0x480	size	a place's list (lea eax,[eax+eax*8] / shl eax,7 at 0x2DC4BD)
+survarium::player_input_list	oldest	0x4	ptr<survarium::player_input_node>	its oldest input, 0 for none (0x2DC4C3)
+survarium::player_input_node	rotation	0x8	u32	the turn of the input, two half floats (0x2DC541)
+survarium::player_input_node	actions	0xC	u32	its keys (0x2DC541)
+survarium::grenade_core	flies_in	0x148	ptr<vostok::physics::bullet_physics_world>	the physics world while it flies, 0 otherwise (throw 0x303C45, remove 0x303D88)
+survarium::grenade_core	inflictor	0x0	obj<survarium::hit_inflictor>	itself as what a hit is by: its id and its thrower (start_fuse 0x303B9E)
+survarium::grenade_core	serializable	0x10	obj<survarium::serializable>	itself as what a world saves (register_in_game_world 0x303858)
+survarium::grenade_core	what_is_hit	0x1C	obj<vostok::collision::game_object>	itself as what a hit is of: its body names it (throw_grenade 0x303C5C)
+survarium::grenade_core	told_of_touches	0x128	obj<vostok::boost_function>	told of each contact of its body while it flies (throw_grenade 0x303CD9)
+survarium::grenade_core	touch_within	0x150	u32	how long before its fuse ends the first contact has to come to set it off, ms (on_contact 0x3041E7)
+survarium::grenade_core	touch_sets_off	0x155	u8	its config's: whether a contact can set it off at all (0x3041D2)
+survarium::grenade_core	may_go_off_early	0x156	u8	1 from its pin to a contact that came too early (0x303BB4, 0x304213)
+survarium::grenade_core	fuse_node	0x158	obj<survarium::tick_delegate>	what the world ticks while its pin is out: 0x303A60 (the constructor 0x3036EF)
+survarium::grenade_core	touch_node	0x170	obj<survarium::tick_delegate>	what the world ticks once a contact set it off: 0x303A30 (the constructor 0x30371E)
+survarium::grenade_core	world	0x188	ptr<survarium::core_world>	the world it is in (register_in_game_world 0x303820)
+survarium::grenade_core	body	0x18C	ptr<vostok::physics::bt_dynamic_rigid_body>	its body, made with it, in the physics world while it flies (load 0x303890)
+survarium::grenade_core	transform	0x190	f32	where it is, 16 f32: its body's place, or the hand's (tick 0x303A8B, 0x303AC5)
+survarium::grenade_core	shown_at	0x1D0	f32	the same, which its model is drawn at (0x303AE0; the game's 0x2486E4)
+vostok::physics::bt_dynamic_rigid_body	owner	0xC	u32	base_physics_object's user data: what the game has it for (throw_grenade 0x303C5F)
+survarium::serializable	previous	0x4	ptr<survarium::serializable>	the one before it of what its world saves (0x303873)
+survarium::serializable	next	0x8	ptr<survarium::serializable>	the one after it (0x30386C)
+survarium::core_world	saved	0x18910	obj<survarium::saved_list>	what it saves, in the order it came (0x303867)
+survarium::saved_list	head	0x4	ptr<survarium::serializable>	its first (0x303876)
+survarium::saved_list	tail	0x8	ptr<survarium::serializable>	its last (0x303883)
+survarium::grenade_set	splash	0x278	obj<survarium::splash_parameters>	its config's blast (splash_parameters 0x30A35D copies it)
+survarium::grenade_arm_arguments	ends	0x4	u32	by ESP at start_fuse 0x303B90: when it goes off, ms
+survarium::grenade_arm_arguments	id	0x8	u32	the id of its hits
+survarium::grenade_arm_arguments	thrower	0xC	ptr<survarium::hit_instigator>	whose hits they are
+survarium::grenade_throw_arguments	place	0x4	ptr<f32>	by ESP at throw_grenade 0x303C10: where from, a 4x4
+survarium::grenade_throw_arguments	speed	0x8	ptr<f32>	and how fast, 3 f32
+survarium::grenade_held_arguments	out	0x4	ptr<f32>	by ESP at hand_transform 0x309F00: a 4x4 to write, which it returns
+survarium::grenade_blast_arguments	inflictor	0x4	ptr<survarium::hit_inflictor>	by ESP at splash_damage 0x30A4A0: the grenade
+survarium::grenade_blast_arguments	place	0x8	ptr<f32>	where it is, a 4x4
+survarium::image	grenade_touches	0x2DD730	u32	jmp [vtable+20h]: how the contact of a body reaches the class of the grenade it is of (0x303CB1)
+survarium::booby_trap_core	body	0x4	ptr<vostok::physics::bt_dynamic_rigid_body>	hittable_object's: what a bullet meets of it, a static body with the same calls (load 0x339377), in the physics world while it is armed
+survarium::booby_trap_core	lies_in	0x8	ptr<vostok::physics::bullet_physics_world>	the physics world that body is in, 0 otherwise (insert_collision 0x304E58, switch_to_state 0x30526B)
+survarium::booby_trap_core	group	0xC	u16	as what of that world (load 0x339389)
+survarium::booby_trap_core	mask	0xE	u16	and what it meets there (load 0x33939C)
+survarium::booby_trap_core	sensor	0x10	obj<survarium::collision_sensor>	what tells it who steps into it
+survarium::booby_trap_core	usable	0x34	obj<survarium::usable_object>	itself as what a player can disarm
+survarium::booby_trap_core	serializable	0x74	obj<survarium::serializable>	itself as what a world saves (register_in_game_world 0x3067DE)
+survarium::booby_trap_core	inflictor	0x188	obj<survarium::hit_inflictor>	itself as what its blast is by: its layer +190h (insert 0x304EF4), its set +194h
+survarium::booby_trap_core	world	0x19C	ptr<survarium::core_world>	the world it is in (register_in_game_world 0x3067C2)
+survarium::booby_trap_core	transform	0x1A0	f32	where it lies, 16 f32 (set_transform 0x3049D3)
+survarium::booby_trap_core	splash	0x1E0	obj<survarium::splash_parameters>	the blast of an explosive one (load 0x304880)
+survarium::booby_trap_core	node	0x224	obj<survarium::tick_delegate>	what the world ticks while it is not removed: 0x304DB0 (the constructor 0x30450B)
+survarium::booby_trap_core	physics	0x23C	ptr<vostok::physics::bullet_physics_world>	the match's physics world (the constructor 0x304530)
+survarium::booby_trap_core	laid_at	0x26C	u32	m_deploy_time_in_ms: its layer's time then (insert 0x304EEE; saved)
+survarium::booby_trap_core	delay	0x270	u32	from its firing to its blast, ms (load 0x3049AB)
+survarium::trap_saved	trap	-0x74	obj<survarium::booby_trap_core>	the trap whose saved part this is (deserialize 0x30544F)
+survarium::usable_object	user_count	0x28	u32	its users' list: how many (use_initialize 0x2F857B)
+survarium::usable_object	first_user	0x30	ptr<survarium::usable_user>	the first of them (0x2F8584)
+survarium::usable_object	last_user	0x34	ptr<survarium::usable_user>	and the last (0x2F859D)
+survarium::usable_object	geometries	0x38	ptr<survarium::collision_geometry_slot>	its geometries (insert 0x2F8320)
+vostok::physics::bt_ghost_object	shape	0x10	ptr<vostok::physics::collision_shape>	its shape (a trap's place 0x3066C4)
+survarium::game_material	puts	0x69	u8	whether things can be put on it (a trap's place 0x306621)
+survarium::game_material	sticks	0x6A	u8	whether things stick in it (0x306634)
+survarium::trap_slot	trap	0x0	ptr<survarium::booby_trap_core>	one of a set's traps
+survarium::trap_slot	size	0x4	size	a pointer
+survarium::booby_trap_set	hurts	0x274	ptr<survarium::trap_damage>	what one does to who steps into it (load 0x305B70)
+survarium::booby_trap_set	hurts_end	0x278	ptr<survarium::trap_damage>	the end of that
+survarium::booby_trap_set	least_up	0x280	f32	the cosine of max_slope_angle: how far up the ground has to look (0x3065C3)
+survarium::booby_trap_set	reach	0x284	f32	max_deploy_distance, m
+survarium::booby_trap_set	armed_life	0x288	u32	armed_life_time, ms, 0 for ever
+survarium::booby_trap_set	fired_life	0x28C	u32	fired_life_time, ms
+survarium::booby_trap_set	disarmed_life	0x290	u32	disarmed_life_time, ms
+survarium::booby_trap_set	defuse_time	0x294	u32	how long a disarming takes, ms
+survarium::booby_trap_set	defuse_by_hit	0x298	u32	the kind of hit that disarms one (hit_type_enum), 8 for none: nothing meets it then
+survarium::booby_trap_set	needs_puts	0x29C	u8	material_can_place_test: only where things can be put (0x306618)
+survarium::booby_trap_set	needs_sticks	0x29D	u8	material_can_stick_test: only where they stick (0x30662B)
+survarium::booby_trap_set	physics	0x2A4	ptr<vostok::physics::bullet_physics_world>	the match's physics world (0x3059EF)
+survarium::booby_trap_set	materials	0x2A8	ptr<survarium::game_material_manager>	the match's materials (0x305A01)
+survarium::trap_damage	name	0x0	u8	the hit part it hurts, a C string of at most 16
+survarium::trap_damage	kind	0x10	u32	as what kind of hit (hit_type_enum)
+survarium::trap_damage	damage	0x14	f32	how much
+survarium::trap_damage	pierce	0x18	f32	and how deep through an armour
+survarium::trap_damage	size	0x1C	size	(0x304B68)
+survarium::carried_tick_arguments	whole	0xC	u8	whether the step ends at a whole tick, 50 ms (atomic_tick 0x2D1E32)
+survarium::trap_laid_arguments	place	0x4	ptr<f32>	by ESP at insert 0x304E80: a 4x4
+survarium::use_arguments	user	0x4	ptr<survarium::usable_user>	by ESP at a usable object's calls: who
+survarium::use_arguments	time	0x8	u32	use_execute's: when
+survarium::use_arguments	found	0xC	ptr<survarium::usable_object>	and what they look at now
+survarium::resolve_arguments	world	0x4	ptr<survarium::core_world>	by ESP at a post_deserialize_resolve: the world that was loaded, whose players are there now
+survarium::trap_time_arguments	time	0x4	u32	by ESP at explode 0x3056D0, and a hit's first 0x305580
+survarium::trap_spot_arguments	set	0x4	ptr<survarium::booby_trap_set>	by ESP at get_visible_place_transform 0x3063E0: whose place (+8 the material's id to write, which nobody reads)
+survarium::image	defuse_trap_key	0xA14114	u32	"st_defuse_trap", what a trap answers who can disarm it (0x30505E)
+survarium::image	loose_ptr_freed_by	0xA12CF4	u32	vostok::physics::loose_ptr_data::destroy, whose name goes with the memory it gives back (0x319865)
+survarium::image	loose_ptr_file	0x9FBBDC	u32	and its file (0x319860)
+survarium::image	use_ammo_crate_key	0xA13210	u32	st_use_resupply_zone, the key of what an ammo crate says to who can use it (0x2F8110)
+survarium::image	ammo_crate_full_key	0xA13228	u32	st_resupply_check_full_ammo, to who carries all they can
+survarium::image	ammo_crate_nothing_left_key	0xA13244	u32	st_resupply_check_empty_inventory, to who owns no more of it
+survarium::zone_holder	count	0x4	u32	how many remember the object (0x31984D)
+survarium::zone_holder	allocator	0x8	ptr<vostok::memory::pthreads3_allocator>	what this is of, and goes back to with the last of them (0x319855)
+survarium::sensed_list	begin	0x0	ptr<survarium::zone_entry>	who is in a sensor (0x3078F0)
+survarium::sensed_list	end	0x4	ptr<survarium::zone_entry>	the end of them
+survarium::sensed_list	room	0x8	ptr<survarium::zone_entry>	and of the room for them
+survarium::collision_sensor	inside	0x8	obj<survarium::sensed_list>	who is in it (requery 0x30822A)
+survarium::collision_sensor	active	0x1C	u8	m_is_active: whether it is in the physics world (insert 0x3080B9, remove)
+survarium::listener_slot	listener	0x0	u32	a collision_geometry_subscriber's address
+survarium::listener_slot	size	0x4	size	a pointer
+survarium::listener_list	begin	0x0	ptr<survarium::listener_slot>	whose shape it is (insert 0x3080D0)
+survarium::listener_list	end	0x4	ptr<survarium::listener_slot>	the end of them
+survarium::listener_list	room	0x8	ptr<survarium::listener_slot>	and of the room for them
+survarium::geometry_of_ghost	vtable	0x0	u32	what the ghost's user is: the geometry's second vtable
+survarium::collision_geometry	listeners	0xC	obj<survarium::listener_list>	who hears of who is in it; it is in the physics world while there is anybody (insert 0x3080CC)
+survarium::collision_geometry	of_a_ghost	0x4	obj<survarium::geometry_of_ghost>	itself as its ghost's user (insert 0x3080EB)
+survarium::collision_geometry	group	0x20	u16	its ghost's collision group (insert 0x308103)
+survarium::collision_geometry	mask	0x22	u16	and what it meets
+vostok::physics::bt_ghost_object	user	0xC	u32	whose it is, as hit_object's user
+vostok::physics::bt_ghost_object	physics	0x14	ptr<vostok::physics::bullet_physics_world>	the world it is in (insert 0x3080F1)
+vostok::physics::hit_object	holder	0x4	ptr<survarium::zone_holder>	what those who remember it hold of it (loose_ptr_base, query_overlapping_objects 0x307A40)
+survarium::sensor_insert_arguments	sensor	0x4	ptr<survarium::collision_sensor>	by ESP at collision_sensor::insert 0x3080B0
+survarium::sensor_insert_arguments	physics	0x8	ptr<vostok::physics::bullet_physics_world>	the world it comes into
+survarium::sensor_remove_arguments	sensor	0x4	ptr<survarium::collision_sensor>	by ESP at collision_sensor::remove 0x308170
+survarium::curve	keys	0x10	ptr<survarium::curve_key>	its points (curve_line_points<float,0>::evaluate 0x25F30)
+survarium::curve	count	0x18	u32	how many
+survarium::curve_key	value	0x4	f32	the line's height at it
+survarium::curve_key	comes	0x8	f32	its slope before it
+survarium::curve_key	leaves	0xC	f32	and after it
+survarium::curve_key	x	0x10	f32	where it is
+survarium::curve_key	bends	0x14	u32	0 a line without a bend next to it
+survarium::curve_key	size	0x18	size	a point
+survarium::zone_part	name	0x0	ptr<u8>	the name of a part of a body that a zone hurts (hit 0x319C70)
+survarium::zone_part	size	0x1C	size	an element of the zone's list
+survarium::zone_shown	effect	0x0	obj<survarium::game_effect_ptr_wrapper>	the effect that the player at a place has of a zone (stop_effect 0x31A210)
+survarium::zone_shown	size	0xC	size	one for each place
+survarium::zone_clock	listener	0x0	obj<survarium::game_effect_listener>	an effect_time_calculator: how far into a zone's effect its player sees it (calculate 0x31A520)
+survarium::zone_clock	index	0x4	u32	its number among the calculators, none here
+survarium::zone_clock	zone	0x8	ptr<survarium::damage_zone>	whose effect
+survarium::zone_clock	player	0xC	ptr<survarium::player>	who sees it
+survarium::zone_clock	size	0x10	size	one for each place
+survarium::damage_zone	hearer	0x12C	obj<survarium::zone_subscriber>	itself as who hears what players in it do (subscribe_to_actions 0x319950)
+survarium::damage_zone	always	0x13C	u8	whether it hurts at every step (hit 0x319AF9)
+survarium::damage_zone	heard	0x158	obj<survarium::sensed_list>	the players in it whom it hears (on_objects_entered 0x319983)
+survarium::damage_zone	by_place	0x168	obj<survarium::curve>	what of its hit reaches how far from its middle
+survarium::damage_zone	by_speed	0x188	obj<survarium::curve>	and who goes how fast
+survarium::damage_zone	group	0x1AC	ptr<survarium::zone_group>	whose it is among an anomaly's, 0 of no anomaly (0x319740)
+survarium::damage_zone	hurts	0x1B0	ptr<survarium::zone_part>	the parts of a body it hurts (0x319B62)
+survarium::damage_zone	hurts_end	0x1B4	ptr<survarium::zone_part>	the end of them
+survarium::damage_zone	kind	0x1BC	u32	hit_type_enum: its hit's
+survarium::damage_zone	damage	0x1C0	f32	its hit's, or an interval's of one that always hurts
+survarium::damage_zone	pierce	0x1C4	f32	its hit's piercing
+survarium::damage_zone	interval	0x1C8	u32	the ms between its hits (0x319B0C), or those its damage is for (0x319C80)
+survarium::damage_zone	effect	0x1D4	ptr<survarium::medical_effect_resource>	the effect that players in it have, 0 none (play_effect 0x31A130)
+survarium::damage_zone	shown	0x1D8	obj<survarium::zone_shown>	theirs, by their places
+survarium::damage_zone	clocks	0x2C8	obj<survarium::zone_clock>	and how far into it each is
+survarium::zone_subscriber	zone	-0x12C	obj<survarium::damage_zone>	whose it is: only zones hear a player
+survarium::zone_serializable	zone	-0x130	obj<survarium::damage_zone>	whose part a world saves
+survarium::zone_off_arguments	zone	0x4	ptr<survarium::damage_zone>	by ESP at damage_zone_core::deactivate 0x319D30
+survarium::zone_off_arguments	loading	0x8	u8	whether a world is loaded: nobody in it is told then (0x319D59)
+survarium::effect_span	from	0x0	f32	when a part of an effect begins, s
+survarium::effect_span	lasts	0x4	f32	and how long it goes on
+survarium::effect_span	size	0x8	size	a part
+survarium::effect_spans	count	0x10	u32	how many parts an effect has (0x31A552)
+survarium::effect_spans	first	0x14	ptr<survarium::effect_span>	the first
+survarium::zone_clock_arguments	answer	0x4	ptr<survarium::medical_clock_result>	by ESP at effect_time_calculator::calculate 0x31A520: where its answer goes
+survarium::zone_clock_arguments	spans	0x8	ptr<survarium::effect_spans>	the effect
+survarium::hearer_list	begin	0x0	ptr<survarium::subscriber_slot>	who hears what a player does and what hits it (0x2D9E09)
+survarium::hearer_list	end	0x4	ptr<survarium::subscriber_slot>	the end of them
+survarium::hearer_list	room	0x8	ptr<survarium::subscriber_slot>	and of the room for them (subscribe_to_actions 0x2DBE59)
+survarium::player	hearers	0x4C8	obj<survarium::hearer_list>	who hears what it does: the damage zones it is in
+survarium::player	inventory_holder	0x108	obj<survarium::inventory_holder>	itself as whose inventory an ammo crate fills up
+survarium::game_effect_weak_cell	link	0x0	ptr<survarium::game_effect_link>	the effect's part that knows of it, 0 once the effect is gone
+survarium::game_effect_link	effect	-0x4	obj<survarium::game_effect>	whose it is (0x2E5D54)
+survarium::effect_zone	sensor	0x0	obj<survarium::collision_sensor>	a base's zone's: itself (tick 0x31AC64)
+survarium::effect_zone	duration	0x48	u32	how long it protects who was in it, ms (0x31ACF7)
+survarium::effect_zone	fade	0x4C	u32	and how long that takes to go
+survarium::effect_zone	team	0x50	u32	whom it protects (0x31ACE0)
+survarium::effect_zone_resolve_arguments	zone	0x4	ptr<survarium::effect_zone>	by ESP at 0x308220, where 0x31AD60 puts it: whose players are looked for
+survarium::usable_object	geometry_count	0x3C	u32	how many (insert 0x2F8309)
+survarium::usable_object	loaded	0x8	ptr<u8>	the places of who uses it in the world that is loaded (deserialize_usable_object 0x2F84E0)
+survarium::usable_object	loaded_end	0xC	ptr<u8>	the end of them
+survarium::usable_insert_arguments	usable	0x4	ptr<survarium::usable_object>	by ESP at usable_object::insert 0x2F8300
+survarium::usable_insert_arguments	physics	0x8	ptr<vostok::physics::bullet_physics_world>	the world it comes into
+survarium::usable_remove_arguments	usable	0x4	ptr<survarium::usable_object>	by ESP at usable_object::remove 0x2F83C0
+survarium::usable_place_arguments	place	0x4	ptr<f32>	by ESP at usable_object::get_transform 0x2F8440: room for a 4x4
+survarium::resupply_zone	usable	0x0	obj<survarium::usable_object>	itself as what a player can use
+survarium::resupply_zone	takes	0x50	u32	resupply_time_in_ms (update_use 0x2F8156)
+survarium::resupply_zone	team	0x54	u32	whom it serves (can_use 0x2F808C)
+survarium::crate_fill_arguments	object	0x4	ptr<survarium::inventory_holder>	by ESP at resupply_zone_core::finish_use 0x2F81A0: whose inventory it fills up
+survarium::players_checker	sensor	0x0	obj<survarium::collision_sensor>	itself
+survarium::players_checker	team	0x24	u32	whose players it counts (update 0x2F43E8)
+survarium::anomaly_saved	anomaly	-0x118	obj<survarium::generic_anomaly_core>	whose part a world saves (serialize 0x31AF20)
+survarium::generic_anomaly_core	grows	0x124	u8	whether it has artefacts (0x31B659)
+survarium::generic_anomaly_core	most_artefacts	0x128	u32	how many at a time (spawn_artefact 0x31B8A8)
+survarium::generic_anomaly_core	takes	0x12C	f32	how long one takes to grow, s
+survarium::generic_anomaly_core	spread	0x130	f32	and how much longer or shorter
+survarium::generic_anomaly_core	chance	0x134	f32	how likely it comes then
+survarium::generic_anomaly_core	waits	0x138	u8	m_need_to_spawn_artefacts (0x31B662)
+survarium::generic_anomaly_core	grows_at	0x13C	u32	m_next_artefact_spawn_time_ms (0x31B66B)
+survarium::generic_anomaly_core	feels	0x14C	u8	whether what players do gives it energy (0x31B5E7)
+survarium::generic_anomaly_core	energy	0x150	f32	m_energy_current
+survarium::generic_anomaly_core	most_energy	0x154	f32	at most, 0 without end (0x33BB90)
+survarium::generic_anomaly_core	loses	0x158	u32	what it loses each second (0x31B5D7)
+survarium::generic_anomaly_core	by_search	0x15C	u32	what a container that is searched gives it (0x33BCE0)
+survarium::generic_anomaly_core	by_walk	0x160	u32	and each second that a player in a zone of it walks (0x33BB50)
+survarium::generic_anomaly_core	by_run	0x164	u32	runs
+survarium::generic_anomaly_core	by_sprint	0x168	u32	sprints
+survarium::generic_anomaly_core	by_jump	0x16C	u32	a jump
+survarium::generic_anomaly_core	by_shooting	0x170	u32	a shot fired in a zone of it
+survarium::generic_anomaly_core	by_hit	0x174	u32	and a hit that does something to them
+survarium::generic_anomaly_core	states	0x180	ptr<survarium::anomaly_state_slot>	its states (0x31BAC7)
+survarium::generic_anomaly_core	current	0x18C	ptr<survarium::anomaly_state>	the one it is in, 0 out of the world
+survarium::generic_anomaly_core	by_zone	0x190	u8	whether a zone of it hurt somebody (0x31BFD9)
+survarium::generic_anomaly_core	by_shot	0x191	u8	whether somebody in a zone of it shot (0x33BC30)
+survarium::generic_anomaly_core	physics	0x1AC	ptr<vostok::physics::bullet_physics_world>	the world it is in (0x31B4BA)
+survarium::generic_anomaly_core	pool	0x1B0	ptr<survarium::inventory_slot>	its artefacts, wherever they are (0x31B905)
+survarium::generic_anomaly_core	random	0x1B8	u32	the seed of its random numbers (0x31BF0C)
+survarium::anomaly_state_slot	state	0x0	ptr<survarium::anomaly_state>	a state of an anomaly
+survarium::anomaly_state_slot	size	0x4	size	a pointer
+survarium::anomaly_state	enabled	0x0	u8	whether it is ever (0x31BAD2)
+survarium::anomaly_state	wants	0x8	u32	the energy it wants (0x31BB03)
+survarium::anomaly_state	by_shot	0xC	u8	whether it wants a shot
+survarium::anomaly_state	by_zone	0xD	u8	or that a zone hurt somebody
+survarium::anomaly_state	lasts	0x10	u32	how long it goes on, s; 0 until another has what it wants (0x31BC81)
+survarium::anomaly_state	leaves	0x14	u32	the energy it leaves then (0x31BD1F)
+survarium::anomaly_state	groups	0x1C	ptr<survarium::zone_group_slot>	its zones, by who takes turns (0x31BC30)
+survarium::anomaly_state	groups_end	0x20	ptr<survarium::zone_group_slot>	the end of them
+survarium::anomaly_state	anomaly	0x28	ptr<survarium::generic_anomaly_core>	whose it is
+survarium::anomaly_state	finish	0x2C	u32	m_finish_time_ms, 0 none
+survarium::zone_group_slot	group	0x0	ptr<survarium::zone_group>	a group of an anomaly's zones
+survarium::zone_group_slot	size	0x4	size	a pointer
+survarium::zone_group	together	0x1	u8	whether all are on (0x31BC36)
+survarium::zone_group	in_turn	0x2	u8	or one after the other (0x31BEE6)
+survarium::zone_group	least	0x4	u32	how long one is on at least, s (0x31BF82)
+survarium::zone_group	most	0x8	u32	and at most
+survarium::zone_group	at_once	0xC	u32	else how many are (0x31BEEF)
+survarium::zone_group	after	0x10	u32	and when the next one is after a hit, s (0x31BFAB)
+survarium::zone_group	zones	0x14	ptr<survarium::damage_zone_slot>	its zones (0x31BE20)
+survarium::zone_group	zones_end	0x18	ptr<survarium::damage_zone_slot>	the end of them
+survarium::zone_group	state	0x20	ptr<survarium::anomaly_state>	whose it is
+survarium::zone_group	next	0x24	u32	m_next_recharge_time, 0 none (0x31BF90)
+survarium::anomaly_enter_arguments	physics	0x4	ptr<vostok::physics::bullet_physics_world>	by ESP at generic_anomaly_core::activate 0x31B4B0
+survarium::anomaly_register_arguments	anomaly	0x4	ptr<survarium::generic_anomaly_core>	by ESP at generic_anomaly_core::register_artefacts 0x31B8E0
+survarium::anomaly_register_arguments	world	0x8	ptr<survarium::core_world>	whose artefacts they are from now on
+survarium::artefact_list	begin	0x0	ptr<survarium::inventory_slot>	the artefacts of a world (0x31C360)
+survarium::core_world	artefacts	0x18940	obj<survarium::artefact_list>	the list of its artefacts, which counts each
+survarium::victory_item_core	item	0x0	obj<survarium::item>	itself as what somebody has in the hands (a use makes it the next, 0x300823)
+survarium::victory_item_core	usable	0x14	obj<survarium::usable_object>	itself as what can be used (insert 0x300925)
+survarium::victory_item_core	what_is_hit	0x58	obj<vostok::collision::game_object>	itself as what a hit is of: its body names it (activate_physics 0x301CCD)
+survarium::victory_item_core	container	0x1A8	ptr<survarium::victory_items_container_core>	the container it is in, or is being taken out of or put into (0x300A66, 0x31CCBA)
+survarium::victory_item_core	physics	0x1B0	ptr<vostok::physics::bullet_physics_world>	the world that its body comes into (0x30091E, 0x301CE4)
+survarium::victory_item_core	burden	0x1B4	obj<survarium::modifier_node>	what it does to its carrier's speed, a modifier of their kit while they have it (0x300C40)
+survarium::victory_item_core	safe_place	0x1C4	f32	m_last_safe_transform, a row-major 4x4: where it was put, and is again if it falls out of the map (0x30098B, 0x3011FA)
+survarium::victory_item_core	drawn_at	0x244	f32	where it is drawn, a row-major 4x4: as its transform (0x3009D2, 0x30119C)
+survarium::victory_item_core	middle	0x284	f32	from its own origin to its body's middle, three (insert 0x30096E, get_transform 0x300A89)
+survarium::victory_item_core	goes	0x290	f32	how fast it left the hands, m/s, three (0x344C5A; its drop is so fast ten times, 0x300DE4)
+survarium::victory_item_core	turns	0x29C	f32	and how fast it turned, rad/s, three (0x344C81, 0x300E37)
+survarium::victory_item_core	ticked	0x2B0	obj<survarium::tick_delegate>	its place in the world's tick lists while it lies there (activate_physics 0x301D5D)
+survarium::battery_state	item_at	0x2C	f32	m_last_position, a row-major 4x4: where the battery is (0x344AA9)
+survarium::battery_state	hands_at	0x6C	f32	m_last_rotation, a row-major 4x4: how it lies in the hands (0x344A8D, 0x344E40's third)
+survarium::battery_state	goes	0xAC	f32	m_last_linear_speed, m/s, three (0x344BB6)
+survarium::battery_state	turns	0xB8	f32	m_last_angular_speed, rad/s, three (0x344BDE)
+survarium::battery_state	since	0xC4	u32	m_last_time: when that was (0x344B17)
+survarium::battery_state	clips	0xC8	ptr<u32>	a take's or a put's: its clips, each the clip itself (0x344846)
+survarium::battery_state	awaited	0xCC	u8	m_index_of_animation_to_wait: which of them it waits for, FFh none (0x34483E, 0x338B6B)
+survarium::victory_items_container_core	first	0x148	ptr<survarium::inventory_slot>	m_victory_items, the batteries in it, in the order they came: a vector of their pointers (0x31CDB0)
+survarium::victory_items_container_core	end	0x14C	ptr<survarium::inventory_slot>	its end
+survarium::victory_items_container_core	rule	0x160	ptr<survarium::gather_victory_items_rule_core>	whose it is (0x31CB10, 0x31CE90)
+survarium::usable_object	battery	-0x14	obj<survarium::victory_item_core>	the battery it is: only of a battery's (0x30081C)
+survarium::usable_object	container	0x0	obj<survarium::victory_items_container_core>	itself as a team's container: only a container's
+survarium::spottable	battery	-0x54	obj<survarium::victory_item_core>	the battery it is: only of a battery's (0x301C79)
+survarium::gather_victory_items_rule_core	containers_open	0x160	u8	whether its containers can be used (can_use 0x31CB16)
+survarium::core_world	world_events	0x12740	obj<survarium::world_event_list>	what happened in it, for the hud and the statistics (0x300B44)
+survarium::world_event_list	first	0x4	ptr<survarium::world_event>	the first of them, by their time (0x2D0A7B)
+survarium::battery_moved_event	size	0x8	size	what a rule is told: the team and the way (0x300BA6, 0x301058)
+survarium::world_event	deed	0x0	u8	a battery event's (kind 1): 0 put into a container, 1 taken out of one, 2 picked up, 3 let fall (0x300C93, 0x3010F0)
+survarium::world_event	carrier	0x1	u8	a battery event's: whose deed it is, their place (0x300B64, 0x30101E)
+boost::function0	function	0x8	u32	a method of an object: the method (0x300EAC)
+boost::function0	adjust	0xC	u32	what is added to the object's address (0x300EB5)
+boost::function0	object	0x10	u32	and whose (0x300EC3)
+survarium::image	battery_functor	0xA13CA4	u32	the functor manager of a battery's method, in a boost::function0 (0x303350)
+survarium::image	battery_falls	0x300DC0	u32	victory_item_core::start_dropped_physics, what a living carrier's next step does with what they let go (0x300EA5)
+survarium::image	battery_carried_key	0xA139E8	u32	st_cannot_pickup_item, the key of what a battery says to who has one (0x300786)
+survarium::image	battery_broken_key	0xA13A00	u32	st_cannot_pickup_item_broken_hand, to who has a broken arm (0x3007AB, 0x31CC2B)
+survarium::image	battery_free_key	0xA13A24	u32	st_pickup_item, and to who can take it (0x3007CA)
+survarium::image	container_put_key	0xA16C70	u32	st_put_item, what a container says to its own team's carrier (0x31CBDA)
+survarium::image	container_steal_key	0xA16C7C	u32	st_thief_item, and to the other team (0x31CC35)
+survarium::inventory	world	0x108	ptr<survarium::core_world>	the world that all of it is in (register_in_game_world 0x2FC7D7)
+survarium::item	wear_of_use	0x238	f32	how much of its condition a use costs (degrade_per_use 0x2FFC8F)
+survarium::item	saved	0x258	u8	whether a world saves it (inventory::serialize 0x2FE51F): 1 of every item
+survarium::supplies_item_arguments	item	0x4	ptr<survarium::inventory_slot>	by ESP at set_item 0x2FC620 and take_artefact 0x2FC850: where the item is that comes
+survarium::supplies_press_arguments	slot	0x4	u32	by ESP at inventory::action 0x2FCAA0: whose key it is
+survarium::supplies_press_arguments	pressed	0x8	u8	whether it went down
+survarium::supplies_press_arguments	time	0xC	u32	and when, ms
+survarium::supplies_fill_arguments	profile	0x4	ptr<survarium::player_profile>	by ESP at setup_from_profile 0x2FCB70: what the player owns
+survarium::supplies_empty_arguments	inventory	0x4	ptr<survarium::inventory>	by ESP at unload_to_profile 0x2FD2D0: what they carry
+survarium::supplies_empty_arguments	profile	0x8	ptr<survarium::player_profile>	and what they own
+survarium::supplies_save_arguments	effects	0x4	ptr<vostok::buffer_writer>	by ESP at inventory::serialize 0x2FE360: where the effects of the items go, if anywhere
+survarium::supplies_load_arguments	effects	0x4	ptr<vostok::buffer_reader>	by ESP at inventory::deserialize 0x2FE550: what the effects of the items are read from, if anything
+survarium::supplies_load_arguments	context	0x8	u32	and a word that is handed on to each
+survarium::supplies_key_arguments	inventory	0x4	ptr<survarium::inventory>	by ESP at quick_slot_to_inventory_slot 0x2FE7F0 and 0x2FE8B0: whose slots
+survarium::supplies_key_arguments	key	0x8	u32	the first's: which of the keys at hand, from 0
+survarium::item_props_arguments	props	0x4	ptr<survarium::item_props>	by ESP at get_item_props 0x2FFCC0: room for them
+survarium::item_props	dict	0x0	u16	an item's dictionary id (0x2FFCCD)
+survarium::item_props	count	0x4	u16	and how many of it there are (0x2FFCD7)
+survarium::item_fill_arguments	kit	0x4	ptr<survarium::kit_slot>	by ESP at resupply_from_profile_slot 0x2FFCE0: its slot of a kit
+survarium::item_fill_arguments	owned	0x8	ptr<survarium::item_record>	and what its player owns of it
+survarium::carried_needs_arguments	kit	0x4	ptr<survarium::kit_slot>	its slot of a kit (0x2FFD70)
+survarium::carried_needs_arguments	owned	0x8	ptr<survarium::item_record>	and what its player owns of it (0x2FFD83)
+survarium::birth_arguments	time	0x4	u32	by ESP at base_player::initialize's start 0x2DAC00: when, ms
+survarium::birth_arguments	feet	0x8	ptr<f32>	where, three floats (0x2DAC14)
+survarium::birth_arguments	yaw	0xC	f32	how they look, rad (0x2DAC21)
+survarium::birth_arguments	pitch	0x10	f32	and how far up (0x2DAC09)
+survarium::insert_arguments	flag	0x4	u8	by ESP at base_player::insert's start 0x2DA850: not 0 when they left the world's ticks too (0x2DA8E9)
+survarium::remove_arguments	flag	0x4	u8	by ESP at base_player::remove's start 0x2DA790: not 0 for good (a respawn, a departure, another kit), 0 for a snapshot's state of the same kit
+survarium::death_arguments	time	0x4	u32	by ESP at player::on_player_death's start 0x1F28E0: when, ms
+survarium::place_arguments	player	0x4	ptr<survarium::player>	by ESP at base_player::set_transform's start 0x2DAB70: who
+survarium::place_arguments	yaw	0x8	f32	how they look, rad (0x2DABB5)
+survarium::place_arguments	pitch	0xC	f32	and how far up (0x2DABE0)
+survarium::affect_arguments	affect	0x4	u32	by ESP at base_player::on_affect's start 0x2DA480: affect_type_enum
+survarium::affect_arguments	change	0x8	u32	and what becomes of it: 0 it begins, 1 it ends, 2 it is cured
+survarium::spottable_arguments	player	0x4	ptr<survarium::player>	by ESP at base_player::can_be_spotted_by's start 0x2DC0C0: who asks
+survarium::spottable	player	-0x11C	obj<survarium::player>	the player it is: only of a player's (0x2DC0B0)
+survarium::player	steps	0x688	obj<survarium::tick_delegate>	its step's node in the world's ticks before the bodies' (0x2D6DDE, list 2)
+survarium::player	stands	0x6A0	obj<survarium::tick_delegate>	its node in the ticks after them: where its body went (0x2D6E17, list 4)
+survarium::player	spots_for	0x34C	u32	for how long what it looks at is still to be spotted, ms (0x2D87C1)
+survarium::player	affect_nodes	0x4D8	obj<survarium::affect_listener>	what it hears its body by, a listener for each affect (0x2DA881)
+survarium::player	shown_by	0x3A0	ptr<survarium::effect_presenter_holder>	the holder of what shows its effects (0x2DA809)
+survarium::player	damage_sounds	0xF300	obj<survarium::damage_sound_effect>	the client's: how its pain sounds (0x1F2913)
+survarium::player	looped_sound	0xF2B0	obj<vostok::sound::proxy_slot>	the client's: a sound of its own that ends with its life (0x1F292C)
+survarium::damage_sound_effect	sounds	0x28	obj<vostok::sound::proxy_slot>	the three it has (0x23F455, 0x23F486, 0x23F4B7)
+survarium::damage_sound_effect	heard	0x158	u8	cleared as they end (0x23F4E8)
+vostok::sound::proxy_slot	size	0x4	size	a pointer
+survarium::affect_listener	size	0x28	size	one (0x2DA8DB)
+survarium::affect_listeners	count	0x0	u32	how many listen (0x2DA8B3)
+survarium::affect_listeners	last	0x28	ptr<survarium::affect_listener>	the last of them (0x2DA8C7)
+survarium::player_controller	physics	0x4	ptr<vostok::physics::bullet_physics_world>	the world it goes about in (0x2D9969)
+survarium::player_input_handler	keys_down	0x2A8	ptr<u32>	the keys that are down, a vector (0x1F2975)
+survarium::player_input_handler	keys_down_end	0x2AC	ptr<u32>	behind the last
+vostok::physics::bt_animated_rigid_body	added	0x0	obj<vostok::physics::bt_dynamic_rigid_body>	itself as the physics world takes it in and lets it go (0x2D9958, 0x2D99A9)
+survarium::player	own_presenter	0x3A8	ptr<survarium::effects_presenter>	what presents its effects in every game: its own (0x2D6D02)
+survarium::player	clips	0xE850	obj<vostok::animation::tree_slot>	the tree of its clips, as what holds it (resolve_links' ECX, 0x2DB87C)
+survarium::player	respawn_disabled	0x340	u8	m_respawn_disabled: whether it is kept from coming back (0x2D9810, 0x2DBA9F)
+survarium::item	object_id	0xC	u8	an active object's number in its world's list of them (0x2DB16D, 0x2DB626)
+survarium::effects_presenter	vtable	0x0	u32	a base_game_effects_presenter: a view's of a player's effects, or a player's own
+survarium::effect_presenter_holder	shows	0x0	ptr<survarium::effects_presenter>	the presenter it holds, as any
+survarium::effect_presenter_holder	id	0x4	u32	which it is: a load goes on with what was saved of the same (0x2DB5A3)
+survarium::player_save_arguments	writer	0x4	ptr<vostok::buffer_writer>	by ESP at base_player::serialize's start 0x2DAF60: the world
+survarium::player_save_arguments	own	0x8	ptr<vostok::buffer_writer>	what this game keeps for itself, of effects; 0 for a world for others (0x2DB075)
+survarium::player_save_arguments	clips	0xC	ptr<u8>	7000h bytes for a copy of its clips' tree (0x2DB1E5)
+survarium::player_save_arguments	kept	0x10	ptr<vostok::animation::tree_slot>	where the copy is kept (0x2DB237)
+survarium::player_load_arguments	reader	0x4	ptr<vostok::buffer_reader>	by ESP at base_player::deserialize's start 0x2DB490: the world
+survarium::player_load_arguments	own	0x8	ptr<vostok::buffer_reader>	what this game kept for itself, 0 if it kept nothing (0x2DB583)
+survarium::player_load_arguments	clips	0xC	ptr<vostok::animation::tree_slot>	the tree of its clips (0x2DB7E1)
+survarium::player_load_arguments	time	0x10	u32	when it is, ms (0x2DB49C)
+survarium::player_load_arguments	resolves	0x14	u8	1 a world of another game, whose clips are bound to this one's objects; 0 this game's own history (0x2DB876)
+survarium::player_load_arguments	context	0x18	u32	a word that is handed on to the inventory and the damage model (0x2DB7C6, 0x2DB836)
+vostok::animation::tree_slot	tree	0x0	ptr<vostok::animation::n_ary_tree>	the tree it has a reference of, 0 none (clone_tree 0x392420)
+vostok::animation::tree_slot	size	0x4	size	a pointer (0x2DB1EE)
+vostok::animation::n_ary_tree	references	0x0	u32	how many have it (0x2DB246)
+vostok::animation::clone_context	memory	0x14	ptr<vostok::mutable_buffer>	where a tree is copied to (clone_into_buffer 0x3A6D30)
+vostok::animation::clone_context	size	0x18	size	base_player::serialize's (0x2DB201)
+vostok::animation::event_channels	first_free	0xE10C	ptr<u8>	the first free byte of the channels' room (0x2DB68A)
+vostok::animation::event_channels	left	0xE110	u32	how many bytes of it are left (0x2DB6A6)
+vostok::animation::event_channels	room	0xE118	u8	the channels' room, 0A00h bytes (0x2DB69E)
+vostok::mutable_buffer	capacity	0x8	u32	how many bytes it has room for (0x7AB39)
+vostok::mutable_buffer	size_bytes	0x10	size	{allocator, begin, capacity, size}
+vostok::writer_packet	begin	0x4	ptr<u8>	its bytes (0x2DB0E2)

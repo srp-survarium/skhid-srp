@@ -3,6 +3,14 @@
 version = 4
 
 [[package]]
+name = "animation"
+version = "0.1.0"
+dependencies = [
+ "engine-math",
+ "world-frame",
+]
+
+[[package]]
 name = "ao-grid"
 version = "0.1.0"
 
@@ -37,6 +45,7 @@ dependencies = [
 name = "patches"
 version = "0.1.0"
 dependencies = [
+ "animation",
  "ao-grid",
  "artefact-carry",
  "artefact-hunt-rule",

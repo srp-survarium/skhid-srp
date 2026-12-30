@@ -43,7 +43,10 @@ global symbol of its own, which the link resolves for every caller):
                address a GetProcAddress gives at run time: va and arguments
                "-", stdcall as its prototype says; the `raw` layer's
                `<symbol>(function, ...)` calls it at that address; nothing in
-               the arena or the C and NASM files), or "arena" (a C function of the
+               the arena or the C and NASM files), "method" (a delegate's:
+               the same, but thiscall, its first parameter the delegate's
+               object), "invoker" (a boost function's: the same, but cdecl,
+               and one of its parameters the functor's buffer), or "arena" (a C function of the
                patch, linked by name with its cdecl prototype; va and arguments "-").
 
 fields_026g.tsv is the game's objects' fields Rust reads and writes (kind,
@@ -105,7 +108,10 @@ FIELDS = HERE / "fields_026g.tsv"
 SITES = HERE / "sites_026g.tsv"
 HEADER, INCLUDE, ASM, RUST = (HERE / f"engine_026g{suffix}" for suffix in (".h", ".inc", ".asm", ".rs"))
 RAW = HERE / "raw_026g.rs"
-CALLS = ("thunk", "stdcall", "cdecl", "thiscall", "import", "virtual", "com", "dynamic", "arena")
+CALLS = ("thunk", "stdcall", "cdecl", "thiscall", "import", "virtual", "com", "dynamic", "method", "invoker", "arena")
+# those at an address given at run time: their convention, and where the address is from
+GIVEN = {"dynamic": ("stdcall", "a GetProcAddress result"), "method": ("thiscall", "a delegate's method"),
+         "invoker": ("cdecl", "a boost function's invoker")}
 THUNKED = ("thunk", "virtual", "com")           # the calls made through a cdecl thunk of the library
 # a COM method's va: the interface (d3d11.h's name, ID3D11DeviceContext) + its slot
 COM = re.compile(r"(I[A-Za-z0-9]+)\+(0x[0-9A-Fa-f]+|[0-9][0-9A-Fa-f]*h)")
@@ -156,8 +162,10 @@ def result_of(text):
 
 def implementations(text, vtables=None):
     """(class, slot, [(vtable, va, class)]) of a virtual row's `va`
-    (`<class>+<slot>`): the re-kit's vtables.tsv rows of that slot whose
-    class is the class or derived from it (its `base`)."""
+    (`<class>+<slot>`): the re-kit's vtables.tsv rows of that slot in the
+    tables whose virtuals are the class's (their `base`), or, where none is
+    named so, in the class's own. The second would give another base's slot of
+    the same number too: a class has a table for each."""
     match = VIRTUAL.fullmatch(text.strip())
     if not match:
         raise Refused(f"a virtual function's va {text!r} is <class>+<slot> (survarium::x+0x20)")
@@ -165,8 +173,9 @@ def implementations(text, vtables=None):
     if slot % 4 or slot >= 0x400:
         raise Refused(f"{text}: a slot is a multiple of 4 under 0x400")
     vtables = read_tsv(REKIT / "vtables.tsv") if vtables is None else vtables
-    found = [(number(row["vtable"]), number(row["va"]), row["class"].strip()) for row in vtables
-             if number(row["slot"]) == slot and base in (row["class"].strip(), row["base"].strip())]
+    rows = [row for row in vtables if number(row["slot"]) == slot]
+    found = [(number(row["vtable"]), number(row["va"]), row["class"].strip())
+             for row in [row for row in rows if row["base"].strip() == base] or [row for row in rows if row["class"].strip() == base]]
     if not found:
         raise Refused(f"{text}: no vtables.tsv row of slot {slot:#x} for {base} or a class derived from it")
     return base, slot, found
@@ -191,7 +200,8 @@ def rows_of(va, abi=None, inputs=None):
         out["names"].add(row["name"])
         if " at 0x" in row["location"] or row["location"].startswith("at 0x"):
             continue                     # a register inside the function (a site's), no input
-
+        if row["location"] == "EFLAGS&0x400":
+            continue                     # the direction flag, which the ABI has clear at every call
         out["locations"].add(location(row["location"]))
         out["roles"].setdefault(location(row["location"]), []).append(row["role"])
     out["names"].discard("")
@@ -296,14 +306,19 @@ def function(row, abi=None, inputs=None, vtables=None):
         return {"symbol": name, "va": None, "args": [f"ESP+{4 * i + 4}" for i in range(len(params))],
                 "params": params, "ret": ret, "cleanup": 0, "result": None if return_kind(ret) is None else "EAX",
                 "name": name, "prototype": row["prototype"].strip(), "call": call, "vostok": vostok}
-    if call == "dynamic":
+    if call in GIVEN:
         if row["va"].strip() != "-" or row["arguments"].strip() != "-":
-            raise Refused(f"{name}: a dynamic function's va and arguments are \"-\" (stdcall, its prototype's)")
+            raise Refused(f"{name}: a {call} function's va and arguments are \"-\" ({GIVEN[call][0]}, its prototype's)")
         if not re.fullmatch(r"engine_[a-z0-9_]+", name) or name != row["symbol"]:
             raise Refused(f"{row['symbol']}: the prototype names {name}; a symbol is engine_<what>")
-        return {"symbol": name, "va": None, "args": [f"ESP+{4 * i + 4}" for i in range(len(params))],
-                "params": params, "ret": ret, "cleanup": 4 * len(params),
-                "result": None if return_kind(ret) is None else "EAX", "name": "a GetProcAddress result",
+        if call == "method" and (not params or "*" not in params[0][0]):
+            raise Refused(f"{name}: a method's first argument must be its object pointer")
+        registers = ["ECX"] if call == "method" else []
+        stack = len(params) - len(registers)
+        result = {None: None, "word": "EAX", "float": "ST0", "u64": "EDX:EAX"}[return_kind(ret)]
+        return {"symbol": name, "va": None, "args": registers + [f"ESP+{4 * i + 4}" for i in range(stack)],
+                "params": params, "ret": ret, "cleanup": 0 if GIVEN[call][0] == "cdecl" else 4 * stack,
+                "result": result, "name": GIVEN[call][1],
                 "prototype": row["prototype"].strip(), "call": call, "vostok": vostok}
     va = number(row["va"])
     if name != row["symbol"] or not re.fullmatch(r"engine_[a-z0-9_]+", name):
@@ -533,8 +548,8 @@ def raw_type(kind, tags, prefix=""):
 def describe(f):
     if f["call"] == "arena":
         return "a C function linked in the arena"
-    if f["call"] == "dynamic":
-        return "a function at the address GetProcAddress gives (stdcall)"
+    if f["call"] in GIVEN:
+        return "a function at the address of {1} ({0})".format(*GIVEN[f["call"]])
     if f["call"] == "import":
         return f"the IAT slot {f['va']:#x} (an import, stdcall)"
     where = describe_args(f["params"], f["args"])
@@ -594,7 +609,7 @@ def thunk(f):
 def asm_text(fs):
     """`fs`: every row; a thunk for each called through one, the address of
     each other (a direct function's VA, an import's IAT slot)."""
-    fs = [f for f in fs if f["call"] not in ("dynamic", "arena")]
+    fs = [f for f in fs if f["call"] not in (*GIVEN, "arena")]
     thunks = [f for f in fs if f["call"] in THUNKED]
     lines = [f"; The engine-function library ({GENERATED}).",
              "; A thunk per function, each a global symbol: cdecl in, the engine's",
@@ -611,7 +626,7 @@ def asm_text(fs):
 
 
 def header_text(fs):
-    fs = [f for f in fs if f["call"] != "dynamic"]
+    fs = [f for f in fs if f["call"] not in GIVEN]
     tags = sorted({t for f in fs for t in re.findall(r"\bstruct\s+(\w+)", f["prototype"])})
     lines = [f"/* The engine-function library ({GENERATED}).",
              " *",
@@ -636,7 +651,7 @@ def header_text(fs):
 
 
 def include_text(fs):
-    fs = [f for f in fs if f["call"] != "dynamic"]
+    fs = [f for f in fs if f["call"] not in GIVEN]
     lines = [f"; The engine-function library's functions ({GENERATED}).",
              "; cdecl: push the arguments right to left, call, add esp, 4 x their count;",
              "; EBX, ESI, EDI and EBP are kept, EAX, ECX and EDX are not. The link gives",
@@ -694,17 +709,17 @@ def rust_functions(fs, tags=()):
                 params, ret = signature(f)
                 lines += [f"    /// {describe(f)}", f"    pub fn {f['symbol']}({params}){ret};"]
             lines.append("}")
-    for f in (f for f in fs if f["call"] == "dynamic"):
+    for f in (f for f in fs if f["call"] in GIVEN):
         params, ret = signature(f)
         types = ", ".join(raw_type(kind, tags) for kind, _ in f["params"])
         names = ", ".join(f"{'r#' if name in RUST_KEYWORDS else ''}{name}" for _, name in f["params"])
         lines += ["", f"/// {describe(f)}: {f['prototype']}", "///", "/// # Safety",
-                  "/// `function` is that function (a GetProcAddress result of its name).",
+                  f"/// `function` is that function ({GIVEN[f['call']][1]}).",
                   # the arguments are the Windows function's own (CreateFileW has seven), and the function
                   "#[allow(dead_code, clippy::too_many_arguments)]" if len(f["params"]) >= 7 else "#[allow(dead_code)]",
                   "#[inline(always)]",
                   f"pub unsafe fn {f['symbol']}(function: NonNull<c_void>{', ' if params else ''}{params}){ret} {{",
-                  f'    let function = unsafe {{ core::mem::transmute::<*mut c_void, unsafe extern "stdcall" fn({types}){ret}>(function.as_ptr()) }};',
+                  f'    let function = unsafe {{ core::mem::transmute::<*mut c_void, unsafe extern "{GIVEN[f["call"]][0]}" fn({types}){ret}>(function.as_ptr()) }};',
                   f"    unsafe {{ function({names}) }}", "}"]
     imports = [f for f in fs if f["call"] == "import"]
     if imports:
@@ -731,7 +746,7 @@ def rust_text(fs):
              "",
              "#[allow(unused_imports)]",
              "use core::ffi::c_void;"]
-    return "\n".join(lines + rust_functions([f for f in fs if f["call"] != "dynamic"])) + "\n"
+    return "\n".join(lines + rust_functions([f for f in fs if f["call"] not in GIVEN])) + "\n"
 
 
 SAFETY_ALIVE = "`self` is alive (its fields are its kind's: the type says so)."
@@ -748,7 +763,11 @@ def raw_kind(k, kinds_):
              f"impl {t} {{",
              "    /// Its address as a value (an id, a compare): never read through.",
              "    #[inline(always)]",
-             "    pub fn address(self) -> u32 {", "        self.0.as_ptr() as usize as u32", "    }"]
+             "    pub fn address(self) -> u32 {", "        self.0.as_ptr() as usize as u32", "    }", "",
+             "    /// The one at an address in memory we lay out ourselves, None at 0.", "    ///", "    /// # Safety",
+             f"    /// There is a {name}, or room for one that is being made.", "    #[inline(always)]",
+             "    pub unsafe fn at_address(address: u32) -> Option<Self> {",
+             "        NonNull::new(address as usize as *mut c_void).map(Self)", "    }"]
     for x in k["fields"]:
         off = x["offset"]
         at = f"+{off:#x}" if off >= 0 else f"-{-off:#x}"
@@ -786,7 +805,7 @@ def raw_kind(k, kinds_):
                   "    #[inline(always)]",
                   "    pub fn index_from(self, first: Self) -> Option<usize> {",
                   "        let offset = (self.0.as_ptr() as usize).checked_sub(first.0.as_ptr() as usize)?;",
-                  "        (offset % Self::SIZE == 0).then_some(offset / Self::SIZE)", "    }"]
+                  "        offset.is_multiple_of(Self::SIZE).then_some(offset / Self::SIZE)", "    }"]
     lines.append("}")
     if size:
         n = size["offset"]
@@ -798,6 +817,10 @@ def raw_kind(k, kinds_):
                   "    /// The one this room holds (alive while the room is).",
                   "    #[inline(always)]",
                   f"    pub fn handle(&mut self) -> {t} {{", f"        {t}(NonNull::from(self).cast())", "    }", "",
+                  "    /// The one in a room nothing was written to yet: a byte of it is read only once it was written.",
+                  "    #[inline(always)]",
+                  f"    pub fn unwritten(room: &mut core::mem::MaybeUninit<Self>) -> {t} {{",
+                  f"        {t}(NonNull::from(room).cast())", "    }", "",
                   "    /// The first of these rooms, an array of them (None when there is none).",
                   "    #[inline(always)]",
                   f"    pub fn first(rooms: &mut [Self]) -> Option<{t}> {{",

@@ -467,10 +467,9 @@ MEMORY_IAT, WRITE_IAT = 0x870164, 0x870108
 SPAWN_GUN, SPAWN_DONE = 0x2DADC0, 0x2DAE52
 SAVE_SITE, SAVE_AFTER, LOAD_SITE, LOAD_AFTER = 0x2DAF70, 0x2DAF76, 0x2DB4CF, 0x2DB4D5
 RESTORED_SITE, RESTORED_AFTER = 0x2DB7F3, 0x2DB7F9   # pickup.animation_restored (base_player::deserialize)
-FIND_HOLDER = 0x392530                               # find_object_holder: ECX begin, ESI end, EDI &object
 TREE = 0xE850
 RECOIL_DRIVER, SHAKE_DRIVER, LOOK_DRIVER, CORE_DRIVER = 0x2E3840, 0x2E39B0, 0x2FBF90, 0x340BC0
-WEIGHT_DRIVERS, TIME_DRIVERS = 0x2E4300, 0x2E4380   # the weapon's vtable +8Ch, +90h (out, index); ret 8
+TIME_DRIVERS, WEIGHT_DRIVERS = 0x2E4300, 0x2E4380   # the weapon's vtable +8Ch, +90h (out, index); ret 8
 REMOVE_SITE, REMOVE_AFTER, KILLED, KILLED_PAST = 0x2DA790, 0x2DA796, 0x2DA3DF, 0x2DA3E5
 CLIENT, OPTIONS_HOLDER = 0x33000000, 0x34000000
 RESERVED, CAPACITY, OWN_ROUNDS = 195, 30, 90
@@ -1090,24 +1089,20 @@ def driver(run, held, function, role):
 def hands_bound(run, player):
     """The invariant the engine's animation relies on, as resolve_links makes it for a world: every
     holder and pose of the hands' role is the held object, every driver what the held object's vtable
-    gives for its role, and the game's own lookup (find_object_holder) finds the held object's holder."""
+    gives for its role, and the held object has a holder among them (what find_object_holder looked for)."""
     tree, held = run.read(player + TREE), run.read(player + HELD)
     holders, count = run.read(tree + 0x18), run.read(tree + 0x24)
     ok = all(run.read(holders + 0x88 * i + 0x80) == held for i in range(count)
              if run.read(holders + 0x88 * i + 0x84, 1))
     node = run.read(tree + 4)
     while node:
-        posed, weight, time = run.read(node + 0x5D, 1), run.read(node + 0x5E, 1), run.read(node + 0x5F, 1)
+        posed, time, weight = run.read(node + 0x5D, 1), run.read(node + 0x5E, 1), run.read(node + 0x5F, 1)
         ok &= not posed or run.read(node + 0x30) == held
-        ok &= weight == 0xFF or (run.read(node + 8), run.read(node + 0xC)) == driver(run, held, WEIGHT_DRIVERS, weight)
-        ok &= time == 0xFF or (run.read(node + 0x10), run.read(node + 0x14)) == driver(run, held, TIME_DRIVERS, time)
+        ok &= time == 0xFF or (run.read(node + 8), run.read(node + 0xC)) == driver(run, held, TIME_DRIVERS, time)
+        ok &= weight == 0xFF or (run.read(node + 0x10), run.read(node + 0x14)) == driver(run, held, WEIGHT_DRIVERS, weight)
         node = run.read(node + 0x34)
-    end = holders + 0x88 * count
-    cell = run.allocate(4)
-    run.word(cell, held)
-    found, _ = run.call(FIND_HOLDER, regs={ctb.UC_X86_REG_ECX: holders, ctb.UC_X86_REG_ESI: end,
-                                           ctb.UC_X86_REG_EDI: cell})
-    return ok and found != end
+    # the engine's own search for an object's holder (0x392530) went with the pose in Rust: the holders are read here
+    return ok and any(run.read(holders + 0x88 * i + 0x80) == held for i in range(count))
 
 
 def restored(run, player, resolves=0):
@@ -1217,7 +1212,7 @@ def hands_cases(run, check, registry, killer, inventory, rejoined, rejoined_inve
           restored(run, other, resolves=1) and tree_bytes(run, other) == before)
 
     # The drivers' getters (vtable +8Ch, +90h) are only the weapon's and the weapon core's in the exe.
-    getters = [at for at in range(0x9E0000, 0xA80000, 4) if run.read(at) in (WEIGHT_DRIVERS, TIME_DRIVERS)]
+    getters = [at for at in range(0x9E0000, 0xA80000, 4) if run.read(at) in (TIME_DRIVERS, WEIGHT_DRIVERS)]
     check("the exe's vtables with the drivers' getters are the client weapon's and the weapon core's only",
           getters == [0xA04174 + 0x8C, 0xA04174 + 0x90, 0xA11094 + 0x8C, 0xA11094 + 0x90],
           " ".join(f"{at:#x}" for at in getters))

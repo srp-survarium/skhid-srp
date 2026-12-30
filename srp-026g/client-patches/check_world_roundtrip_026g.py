@@ -107,6 +107,20 @@ RUN = {
 # trip. These either have their own native fixtures (including the controller inside a player),
 # belong to a section this driver does not reach, or own no world bytes.
 OWN_CHECKS = {
+    (0x393C20, 142): "the hand solver's load (patch 570), the function whole: check_hand_ik_026g.py saves and loads a solver in both "
+                     "exes and compares the bytes, how many are read and the solver after.",
+    (0x390C30, 238): "the finger corrector's save (patch 571), the function whole: check_finger_ik_026g.py, as the hand solver's.",
+    (0x390D20, 108): "the finger corrector's load: as its save.",
+    (0x2FF941, 14): "leg_ik.saved (patch 572): weapon_controller_core::serialize writes no solver for the feet, as the original with "
+                    "`ik_on_legs` off; check_leg_ik_026g.py compares the bytes with the switch on and off.",
+    (0x2FF983, 13): "leg_ik.loaded: as leg_ik.saved, of what is read.",
+    **{(start, size): "the solver for the feet and its parameters, saved and loaded (patch 572): gone with the solver, which "
+                      "`ik_on_legs off` kept from running; check_leg_ik_026g.py."
+       for start, size in ((0x38FDF0, 177), (0x38FEB0, 104), (0x38FF20, 185), (0x38FFE0, 173))},
+    **{(start, end - start): "a player's tree in a world (patch 568), the function whole: check_lexeme_world_026g.py calls it in "
+                              "both exes and compares what it writes, what it reads and what it leaves in the game."
+       for start, end in ((0x395A90, 0x395AEB), (0x395AF0, 0x395B4F), (0x395B50, 0x395C99), (0x395CA0, 0x395CF6),
+                          (0x395D00, 0x395D6E))},
     (0x741B0, 0x53): "btConvexInternalShape::serialize belongs to Bullet's shape format, outside the game's "
                      "world records. check_gone_026g.py checks its removal and the absence of live calls.",
     (0x7F7F0, 0x7FB0A - 0x7F7F0): "walker.save: check_world_things_026g.py compares the 67 bytes and write "

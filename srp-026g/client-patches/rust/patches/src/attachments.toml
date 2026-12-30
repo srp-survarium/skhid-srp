@@ -58,10 +58,6 @@ site = "attachments.hands"
 handler = "on_hands"
 
 [[hook]]
-site = "attachments.fingers_view"
-handler = "on_fingers_view"
-
-[[hook]]
 site = "attachments.shells"
 handler = "on_shells"
 

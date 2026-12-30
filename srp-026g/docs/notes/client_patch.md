@@ -5556,23 +5556,8 @@ game's own crash; no name here is longer than 22 bytes).
 **Where it costs** (the replay of match 4424, 16 players, revision 75): createf and the CRT under
 it about 1 % of the simulation thread's samples.
 
-**The patch** (`locator_names_026g.asm`, a `code` hook at 0x20B410: its six bytes `push edi / mov
-edi,eax / lea eax,[edi+0Ch]` a jump; nothing branches into them). A format "%s" followed by text with
-no '%' in it, a non-null argument and at most 31 bytes of output in all: the string's begin, end and
-capacity as the original sets them, the argument's bytes, the text's and a NUL written into its 32
-bytes (the bytes past the NUL untouched, as the original leaves them), EAX the string. That is what
-_vsnprintf_s writes for "%s" and plain text. Anything else: the original's three instructions, then
-0x20B416.
-
-**What changes:** the time. The same strings, so the same locators found; nothing a match computes
-changes, no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
-
-**Checked:** `check_locator_names_026g.py` (Unicorn 2.1.4; `tools/check locator-names`), the CRT's
-_vsnprintf_s a model ("%s", "%%", -1 when the output does not fit): createf in both exes on the game's
-sixteen names and 3000 seeded formats and arguments (lengths around 32, empty ones, "%%" and "%s" in
-the text, formats not starting with "%s", a null argument): 0 differ (2115 written by the patch, 488
-past 31 bytes fault in both); set_weapon_locators whole on 200 made-up models whose get_locator
-(vtable +24h) finds some of the names: the same names asked in the same order, the same records.
+**Gone since:** patch 570 finds the locators itself (`animation-ik.md`), so nobody makes these names any more, and patch 226 went
+with them.
 
 ### 3.122 A key's tap and its hold are two bindings (written 2026-11-29, README patch 258) — PROVEN in the code and under Unicorn; built, not played
 
@@ -6033,7 +6018,7 @@ the native load reads it to its end as before. A stale generation returns before
 read only the reader and the client's match wrapper; not run); the unpack buffer's 0xF000 bytes
 bound world and tail together (the server keeps to it: `carrying_snapshot_payload`).
 
-### 3.130 A bone's layers mixed from the animations that reach it, found once (written 2026-12-05, README patch 296) — PROVEN in the code and under Unicorn; measured in a replay; not played
+### 3.130 A bone's layers mixed from the animations that reach it, found once (written 2026-12-05, README patch 296) — PROVEN in the code and under Unicorn; measured in a replay; not played; gone with patch 560, which makes the pose in Rust
 
 This section records the original layer change. The later
 [track preparation and sampling work](performance-026g.md#animation-and-loading)

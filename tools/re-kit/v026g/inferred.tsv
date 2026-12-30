@@ -2836,8 +2836,6 @@ va	status	ref_021d	name
 0x003a80b0	inferred-medium	0x00259b11	vostok::animation::engineAnimEvaluate
 0x003a85c0	inferred-medium	0x0024cab9	vostok::animation::animation_event_channels::get_channel_id
 0x003aaa40	inferred-medium	0x0025a47b	boost::detail::function::functor_manager<boost::_bi::bind_t<void,void (__cdecl*)(vostok::resources::queries_result &,vostok::resources::query_result_for_cook *),boost::_bi::list2<boost::arg<1>,boost::_bi::value<vostok::resources::query_result_for_cook *> > > >::manager
-0x003aaed0	inferred-medium	0x0025a71f	vostok::animation::make_interpolator
-0x003aafc0	inferred-medium	0x0025a7ae	vostok::animation::skeleton_animation_scene_cook::on_animation_loaded
 0x003acd30	inferred-high		vostok::animation::get_bones_count
 0x003acda0	inferred-high		vostok::animation::add_bone
 0x003acfb0	inferred-medium		vostok::animation::skeleton_cook::on_sub_resources_loaded
@@ -2882,7 +2880,6 @@ va	status	ref_021d	name
 0x003b42f0	inferred-medium		vostok::animation::mixing::n_ary_tree_animation_event_iterator::compute_next_event
 0x003b4400	inferred-high		vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval
 0x003b4800	inferred-medium		vostok::animation::mixing::n_ary_tree_animation_event_iterator::advance
-0x003b5790	inferred-medium	0x00262e69	vostok::animation::skeleton_animation_scene_operator::~skeleton_animation_scene_operator
 0x003b6220	inferred-medium	0x00263437	vostok::animation::animation_collection::animation_collection
 0x003b6960	inferred-high		vostok::animation::mixing::n_ary_tree_weight_transition_end_time_calculator::visit
 0x003b6a90	inferred-medium	0x00263ac1	vostok::animation::mixing::n_ary_tree_weight_transition_end_time_calculator::visit
@@ -3955,10 +3952,6 @@ va	status	ref_021d	name
 0x001191a0	inferred-medium		vostok::intrusive_ptr<vostok::render::res_texture>::release [descriptive]
 0x003a1830	inferred-medium		vostok::animation::mixing::n_ary_tree::emit_lexeme_ended_events [descriptive]
 0x002d7d90	inferred-high		survarium::base_player::resolve_animated_object [descriptive]
-0x002d7d00	inferred-high		survarium::base_player::resolve_weight_driver [descriptive]
-0x002d7d40	inferred-high		survarium::base_player::resolve_time_driver [descriptive]
-0x002e4300	inferred-high		survarium::weapon::weight_driver [descriptive]
-0x002e4380	inferred-high		survarium::weapon::time_driver [descriptive]
 0x00367890	inferred-high	0x0023382c	vostok::particle::initNoise
 0x003678f0	inferred-high	0x00233877	vostok::particle::noise1
 0x003679a0	inferred-high	0x002338bf	vostok::particle::fractalsum1
@@ -4195,3 +4188,109 @@ va	status	ref_021d	name
 0x001b9170	inferred-high		stlport introsort loop of ambient lights by radius [descriptive]
 0x001b9260	inferred-high		stlport final insertion sort of ambient lights by radius [descriptive]
 0x001b9790	inferred-high		stlport insertion sort of ambient lights by radius [descriptive]
+0x00299b00	inferred-high		survarium::empty_hands::compute_bones_matrices
+0x003a1ba0	inferred-high		vostok::animation::mixing::n_ary_tree::sort_event_queue [descriptive]
+0x003a2220	inferred-high		vostok::animation::mixing::n_ary_tree::finish_sort_event_queue [descriptive]
+0x003a2290	inferred-high		vostok::animation::mixing::n_ary_tree::event_lower_bound [descriptive]
+0x003a84a0	inferred-high	0x0024ca39	vostok::animation::event_channel::create_in_place_internals
+0x003a8620	inferred-high	0x0024caf9	vostok::animation::animation_event_channels::create_in_place_internals
+0x002d7d00	inferred-high		survarium::base_player::resolve_time_driver [descriptive]
+0x002d7d40	inferred-high		survarium::base_player::resolve_weight_driver [descriptive]
+0x002e4300	inferred-high		survarium::weapon::time_driver [descriptive]
+0x002e4380	inferred-high		survarium::weapon::weight_driver [descriptive]
+0x003b1880	inferred-high		vostok::animation::mixing::n_ary_tree_event_iterator::less [descriptive]
+0x003b1720	inferred-high		vostok::animation::mixing::n_ary_tree_event::less [descriptive]
+0x0039c5f0	inferred-high		vostok::animation::mixing::n_ary_tree_animation_node_comparer::compare [descriptive]
+0x003a15d0	inferred-high		vostok::animation::mixing::n_ary_tree::computed_time_scale [descriptive]
+0x0039eb40	inferred-high		vostok::animation::mixing::n_ary_tree::heard_event::heard_event [descriptive]
+0x003a02d0	inferred-high		vostok::animation::mixing::n_ary_tree::remove_animation [descriptive]
+0x003b3b40	inferred-high		vostok::animation::mixing::n_ary_tree_destroyer::visit_animation_node [descriptive]
+0x003b3820	inferred-high		vostok::animation::mixing::n_ary_tree_animation_time_calculator::computed_time [descriptive]
+0x003b38a0	inferred-high		vostok::animation::mixing::n_ary_tree_animation_time_calculator::visit_steady_time_scale [descriptive]
+0x003b3900	inferred-high		vostok::animation::mixing::n_ary_tree_animation_time_calculator::visit_time_scale_transition [descriptive]
+0x003b6b20	inferred-high		vostok::animation::mixing::n_ary_tree_weight_transition_end_time_calculator::visit_steady_weight [descriptive]
+0x003b6b30	inferred-high		vostok::animation::mixing::n_ary_tree_weight_event_iterator::n_ary_tree_weight_event_iterator [descriptive]
+0x00397960	inferred-high		vostok::animation::fermi_interpolator::interpolated_value [descriptive]
+0x0039ebd0	inferred-high		vostok::animation::animation_callback_params::animation_callback_params
+0x000ef8a0	inferred-high		vostok::math::is_relatively_similar [descriptive]
+0x003b7050	inferred-high		vostok::animation::bone_names::initialize [descriptive]
+0x003b7090	inferred-high		vostok::animation::bone_names::create_in_place [descriptive]
+0x0039ec60	inferred-high		vostok::animation::mixing::n_ary_tree::n_ary_tree
+0x0039c4f0	inferred-high		vostok::animation::mixing::n_ary_tree_animation_node_comparer::compare_intervals [descriptive]
+0x003a1bf0	inferred-high		vostok::animation::mixing::n_ary_tree::forget_object [descriptive]
+0x003a20b0	inferred-high		vostok::animation::mixing::animation_state::assign [descriptive]
+0x003a2110	inferred-high		vostok::animation::mixing::animation_state::assign_movement [descriptive]
+0x003a2190	inferred-high		vostok::animation::mixing::n_ary_tree::partition_event_queue [descriptive]
+0x003b3bc0	inferred-high		vostok::animation::mixing::n_ary_tree_destroyer::visit_operands [descriptive]
+0x0039c4a0	inferred-high		vostok::animation::mixing::n_ary_tree::find_matching_animation [descriptive]
+0x003a86c0	inferred-high		vostok::animation::animation_event_channels::find [descriptive]
+0x003a22f0	inferred-high		vostok::animation::mixing::n_ary_tree::event_pivot [descriptive]
+0x003a2390	inferred-high		vostok::animation::mixing::n_ary_tree::partition_around_event [descriptive]
+0x003a2430	inferred-high		vostok::animation::mixing::n_ary_tree::insert_events [descriptive]
+0x003a24c0	inferred-high		vostok::animation::mixing::n_ary_tree::heap_sort_events [descriptive]
+0x00391be0	inferred-high		vostok::animation::animation_player::reset
+0x00392370	inferred-high		vostok::animation::animation_player::tree_actual_time
+0x003923c0	inferred-high		vostok::animation::animation_player::has_animations
+0x003a6c40	inferred-high		vostok::animation::mixing::time_shifter::visit_time_scale [descriptive]
+0x003a6c50	inferred-high		vostok::animation::mixing::time_shifter::visit_operation [descriptive]
+0x003a6c80	inferred-high		vostok::animation::mixing::time_shifter::visit_transition [descriptive]
+0x00390dc0	inferred-high		vostok::animation::animation_player::subscription::subscription [descriptive]
+0x001ee910	inferred-high		boost::function_base::move_from [descriptive]
+0x001112c0	inferred-high		vostok::animation::skeleton::skeleton
+0x003aac20	inferred-high		vostok::animation::b_spline_clip::b_spline_clip [descriptive]
+0x003aab00	inferred-high		vostok::animation::b_spline_clip_cook::allocate_resource [descriptive]
+0x003aab90	inferred-high		vostok::animation::b_spline_clip_cook::create_resource [descriptive]
+0x003aacf0	inferred-high		vostok::animation::cubic_spline_clip_cook::calculate_resource_size [descriptive]
+0x003aad00	inferred-high		vostok::animation::cubic_spline_clip_cook::create_resource [descriptive]
+0x003aa0f0	inferred-high		vostok::animation::animation_cook::on_clip_named [descriptive]
+0x003aa030	inferred-high		vostok::animation::animation_cook::on_clip_cooked [descriptive]
+0x003aa230	inferred-high		vostok::animation::animation_cook::translate_query [descriptive]
+0x003ad250	inferred-high		vostok::animation::skeleton_cook::translate_query
+0x003943c0	inferred-high		vostok::animation::anm_track::first_time [descriptive]
+0x00394410	inferred-high		vostok::animation::anm_track::last_time [descriptive]
+0x003a7cb0	inferred-high		vostok::animation::engineHermiteCreate
+0x003a7d90	inferred-high		vostok::animation::find [descriptive]
+0x003a7e10	inferred-high		vostok::animation::evaluateInfinities [descriptive]
+0x003a25a0	inferred-high		vostok::animation::mixing::n_ary_tree::insert_event_before_later [descriptive]
+0x0039aab0	inferred-high		vostok::animation::mixing::n_ary_tree::partition_time_order [descriptive]
+0x0039ab40	inferred-high		vostok::animation::mixing::n_ary_tree::finish_sort_time_order [descriptive]
+0x0039b370	inferred-high		vostok::animation::mixing::n_ary_tree::insert_in_time_order [descriptive]
+0x0039bc80	inferred-high		vostok::animation::mixing::n_ary_tree::insert_before_later_in_time [descriptive]
+0x001ee830	inferred-high		vostok::resources::pinned_ptr_const<unsigned char>::operator= [descriptive]
+0x003aae50	inferred-high		vostok::resources::pinned_ptr_const<unsigned char>::pinned_ptr_const copy [descriptive]
+0x00396300	inferred-high		vostok::animation::mixing::n_ary_tree_serializer::interpolators_mask::visit_instant [descriptive]
+0x00396380	inferred-high		vostok::animation::mixing::n_ary_tree_serializer::write_instant_interpolator [descriptive]
+0x003963b0	inferred-high		vostok::animation::mixing::n_ary_tree_serializer::write_linear_interpolator [descriptive]
+0x00396af0	inferred-high		vostok::animation::mixing::n_ary_tree_serializer::visit_weight [descriptive]
+0x00396c10	inferred-high		vostok::animation::mixing::n_ary_tree_serializer::visit_weight_transition [descriptive]
+0x00396c70	inferred-high		vostok::animation::mixing::n_ary_tree_serializer::visit_time_scale_transition [descriptive]
+0x00396cd0	inferred-high		vostok::animation::mixing::n_ary_tree_serializer::write_tree_length [descriptive]
+0x00397d30	inferred-high		vostok::animation::mixing::n_ary_tree_animation_node::n_ary_tree_animation_node (weight driven) [descriptive]
+0x003a2750	inferred-high		vostok::animation::mixing::n_ary_tree_time_scale_transition_node::n_ary_tree_time_scale_transition_node [descriptive]
+0x003a68e0	inferred-high		vostok::animation::mixing::animation_state::fixup [descriptive]
+0x003a6940	inferred-high		vostok::animation::mixing::n_ary_tree_steady_node::fixup [descriptive]
+0x003a6a00	inferred-high		vostok::animation::mixing::n_ary_tree_n_ary_operation_node::fixup_operands [descriptive]
+0x003a6a10	inferred-high		vostok::animation::mixing::n_ary_tree_animation_node::fixup [descriptive]
+0x00397b40	inferred-high		vostok::animation::bone_against_object [descriptive]
+0x00397bd0	inferred-high		vostok::animation::bone_of_a_skeleton_against_object [descriptive]
+0x00390240	inferred-high		vostok::animation::blend_transforms [descriptive]
+0x00390090	inferred-high		vostok::animation::transform_against [descriptive]
+0x003900f0	inferred-high		vostok::animation::rotation_between [descriptive]
+0x00390820	inferred-high		vostok::animation::fingers_to_weapon_corrector::blend_with_pose [descriptive]
+0x00390890	inferred-high		vostok::animation::fingers_to_weapon_corrector::blend_sets [descriptive]
+0x00390a50	inferred-high		vostok::animation::fingers_to_weapon_corrector::hand::transition_part [descriptive]
+0x00393a80	inferred-high		vostok::animation::hand_to_weapon_ik_solver::hand::transition_part [descriptive]
+0x0038de30	inferred-high		vostok::animation::legs_ik_solver::process [descriptive]
+0x0038e110	inferred-high		vostok::animation::legs_ik_solver::solve_leg [descriptive]
+0x0038efd0	inferred-high		vostok::animation::legs_ik_solver::foot_goal [descriptive]
+0x0038fd90	inferred-high		vostok::animation::legs_ik_solver::set_time [descriptive]
+0x00404e20	inferred-high		vostok::math::quaternion::quaternion(float4x4) [descriptive]
+0x00404d20	inferred-high		vostok::math::slerp [descriptive]
+0x000ef620	inferred-high		vostok::math::create_matrix(quaternion, float3) [descriptive]
+0x00293ae0	inferred-high		vostok::math::float4x4::rotate_in_place [descriptive]
+0x002fed40	inferred-high		survarium::portable_interactive_object_core::on_foot_event [descriptive]
+0x003aae50	inferred-high		vostok::resources::pinned_ptr<unsigned char>::pinned_ptr [descriptive]
+0x000f0140	inferred-medium		vostok::resources::query_result_for_cook::pin_managed_resource [descriptive]
+0x000f0220	inferred-medium		vostok::resources::query_result_for_cook::pin_raw_managed_resource [descriptive]
+0x002fba00	inferred-high		survarium::supporting_leg_selector::dump_state
+0x000f7200	inferred-medium		vostok::resources::resource_base::path [descriptive]

@@ -45,10 +45,9 @@ pub use view::{on_foreground, on_hands_placed, on_view_begin, on_view_camera, on
 
 use weapon_modules::{Bare, DictId, EyeAnchor, Gun, Hand, Look, Part, Placement, Wanted, resolve_bare};
 
-use crate::vostok::attachments::{self, Cook, FingerCorrector, HandSet, Leaving, Named, PartModels, Records};
+use crate::vostok::attachments::{self, Cook, HandSet, Leaving, Named, PartModels, Records};
 use crate::vostok::{
-    AttachmentsOnScopeDictExit, AttachmentsOnScopeResultExit, Context, Flow, Lock, NoExit, OrigFingersSetWeaponModel,
-    Thread,
+    AttachmentsOnScopeDictExit, AttachmentsOnScopeResultExit, Context, Flow, Lock, NoExit, Thread,
 };
 
 /// What the eye is fixed to while aiming through an optic: the gun's aimed
@@ -292,18 +291,6 @@ pub fn on_hands(ctx: &mut Context<'_>) -> Flow<NoExit> {
         }
     });
     Flow::Continue
-}
-
-/// correct_fingers' refill of the corrector at a change of view (0x298664).
-pub fn on_fingers_view(refill: &OrigFingersSetWeaponModel, corrector: &mut FingerCorrector<'_>, instance: u32, first_view: u32) {
-    refill.call(corrector, instance, first_view);
-    let mut weapon = corrector.weapon();
-    let Some(kept) = attachments::kept(weapon.thread(), weapon.id()) else { return };
-    bare(weapon.thread(), kept.named, |_, bare| {
-        if let Some(hand) = &bare.left_hand {
-            fingers(&mut weapon, hand);
-        }
-    });
 }
 
 /// play_weapon_shell_pfx at its read of the scope's frame (0x2443EE).

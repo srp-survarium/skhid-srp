@@ -244,8 +244,9 @@ fn player_fields_follow_the_current_pickup_record() {
 }
 
 /// A tree of one node whose one interval is clip 700 (`world_frame`'s tests' `one_node_tree(&[700])`).
-const TREE_NAMING_700: &str = "003e0420000578000000010000000000e000000000000000000000000000000000000000000000\
-                               00000000000000000000000000000000000000000000000000000000000000000000";
+const TREE_NAMING_700: &str = "003e04200005780000000100000000011000000000000000000000000000000000000000000000\
+                               000000000000000000000000000000000000000000000000000000000000000000000000000000\
+                               00000000000000";
 
 #[test]
 fn the_context_bounds_the_clip_ids_by_the_registered_pairs() {

@@ -397,7 +397,7 @@ pub fn write_field(writer: &RuleWriter<'_>, field: catch_battery_rule::Field, li
         match field.value {
             catch_battery_rule::Value::U8(value) => raw::engine_write_u8((&raw const value).cast(), Some(writer), file, line, function, name),
             catch_battery_rule::Value::U16(value) => {
-                raw::engine_write_u16((&raw const value).cast(), writer.address() as usize as *mut c_void, file, line, function, name)
+                raw::engine_write_u16((&raw const value).cast(), Some(writer), file, line, function, name)
             }
             catch_battery_rule::Value::U32(value) => raw::engine_write_u32((&raw const value).cast(), Some(writer), file, line, function, name),
         }

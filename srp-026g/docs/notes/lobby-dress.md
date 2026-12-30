@@ -639,9 +639,13 @@ a knot and a value); then the events' data. Over the 18 lobby idle files (all of
 What differs between copies: four of every eight bytes of a bone record (what the exporter left
 there: text in the AK's file, 3 and 0 in the PPSh's) and the events, which are each weapon's own
 (`left_hand_corrector`, `right_hand_ik`: 25 to 131 in the AK's file, 62 to 134 in the PPSh's). No
-two other files of the 18 have the same curves. So a clip is its curves' length and 64-bit hash
-(`Clip`, read from the pinned resource as the game reads a clip, 0x395070; the hash only when the
-length is the same): the same motion in any file, and never two motions. The carried idle plays
+two other files of the 18 have the same curves. So a clip is its channels' length and 64-bit hash
+(`Clip`, `animation::clip::Clip::motion` of the pinned resource; the hash only when the length is
+the same): the same motion in any file, and never two motions. The resource is the cooked clip, not
+the file: how long it is and its channels, which are made of the curves alone and lie in the order of the bones' names, so
+equal curves of the same bones give equal bytes. (Until
+2026-12-29 the patch looked for the file's layout in the cooked clip, found no curves there, and
+took each resource for a clip of its own, so a copy in another folder did start anew.) The carried idle plays
 the new weapon's own file, so its hands' events after its start are the new weapon's (those before it:
 below).
 

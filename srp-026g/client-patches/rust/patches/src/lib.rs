@@ -186,6 +186,33 @@ pub mod scaleform_staging;
 pub mod flash_decode;
 pub mod effect_ready;
 pub mod pool_upload;
+pub mod pose;
+pub mod pose_rates;
+// patches 570 to 572: the hands on the gun, the fingers around it and no feet on the ground (part A7 of docs/PLAN-RUST-ENGINE.md)
+pub mod hand_ik;
+pub mod finger_ik;
+pub mod leg_ik;
+// patch 561: what plays goes on in time (part A2 of docs/PLAN-RUST-ENGINE.md)
+pub mod lexemes;
+// patch 568: a player's tree in a world
+pub mod lexeme_world;
+// patch 569: the trees of the past a game keeps
+pub mod lexeme_copies;
+// patch 562: the clip cook (A3)
+pub mod clip_cook;
+// patch 573: a skeleton is made of its config (A8)
+pub mod skeleton_cook;
+// patch 574: two cooks nobody asks (A8)
+pub mod unused_cooks;
+// patch 575: the track a map's object goes along (A8)
+pub mod tracks;
+// patches 576, 577: scenes of clips that objects of maps play (A9)
+pub mod scene_cook;
+pub mod scene_play;
+// patches 564, 565: an expression becomes a tree, and a clip is cut into its intervals (A5)
+pub mod clip_intervals;
+// patches 566, 567: a player is given another mix (A5)
+pub mod lexeme_target;
 // patch 411: a shown match's frame makes its resources for at most 2 ms
 pub mod dispatch_pace;
 pub mod particle_room;

@@ -168,6 +168,78 @@ keeps the previous slope. The comparison on three maps agreed on all
 it in `cargo:mapdata`. The two builds also agreed on the positions and
 contact normals of 6,776 side slides in the synthetic sweep.
 
+## Animation in #5143
+
+2026-12-30. Parts A1 to A9 of PLAN-RUST-ENGINE.md (patches 560 to 577) put on main through fc692f16a7, without part 2
+(the match's rules in Rust), which their own branches were written on: every file those branches changed was brought
+three-way, the tables row by row, and of the stack under them only the check harness (`calls_026g.py`, `tools/port`) and
+the kit's rows that the animation's own code needs.
+
+- Written: the crate `animation` and its eighteen patches; the pose's faster paths; the option for far players, off.
+- Proven: see the checks below. Each compares the original exe with the built one on made-up inputs, byte for byte.
+- Played: by nobody at a screen. Two matches against bots without a window, see "Test matches". The option for far
+  players has not been looked at in a game.
+- Released: no.
+
+Found while it was put together, and put right: the engine's walk over the clips that play (0x39EDE0, which a jump out of
+a sprint and a hand that takes something ask) had stayed native and called methods that went with the tree's native maker;
+it is Rust, with rows of its own in the playback's check. The map builders' sine and cosine kernels (`engine-math`) stay as
+main has them, so no built map changes: `bot-map-keys` passes with the record untouched.
+
+### Checks
+
+2026-12-30, on this tree's exe (9fd049f7d2), the original exe against the built one on one CPU. No row differs in any;
+"told" is how many of the original's sums, products and branches, turned one at a time, a row tells from the original.
+
+| Check | Rows | Told |
+|---|---|---|
+| `poses` | 10,000 bodies | 189 of 189 |
+| `lexemes` | 15,000 (11,440 the original comes back from; 1,546 trees that are looked at) | 704 of 704 |
+| `lexeme-target` | 6,000 (5,700 the original comes back from) | 1,297 of 1,297 |
+| `lexeme-build` | 20,000 | 50 of 50 |
+| `clip-cook` | 10,000 clips | 242 of 242 |
+| `skeleton-cook` | 10,000 | 63 of 63 |
+| `tracks` | 10,000 | 109 of 109 |
+| `scene-cook` | 10,000 scenes | 196 of 196 |
+| `lexeme-world` | 20,000 | 329 of 329 |
+| `hand-ik`, `finger-ik`, `leg-ik` | 10,000, 10,000 and 2,000 | 201 of 201, 65 of 65, 3 of 3 |
+| `pose-rates` | the option off and at its three levels | its own bounds |
+| `weapon-activate` (Unicorn) | 400 sets of channels | 0 differ |
+
+Also passed: `gone-code` (nothing gets to the 559,514 bytes that are gone), `hook-entry`, `patches-crate`,
+`cargo:animation` (64 tests), `cargo:engine-math`, `cargo:world-frame`, `bot-map-keys`.
+`cargo:srp-validate` fails its lint at `hit_report.rs:263`, as it does on main without this branch.
+
+Later the same day, on the tree with the fixes below: `selftest`, `ffa-native` (the round trip, with the hands', the fingers'
+and the feet's save and load named in it), `world-drift` over the local corpus (the game's check and the host's agree),
+`message-check`, `packet-recovery`, `arms-race-native`, `cargo:session`, `cargo:physics`, `cargo:client-body`, and the eight
+physics checks (`closest-points`, `object-queries`, `walk-step`, `physics-tick`, `world-questions`, `world-contents`,
+`world-things`, `subtick-hits`). `world-check` over the local corpus: 4,829 worlds pass and 1,919 are refused, the same 1,919
+as on main's trees the day before (old development recordings; none of the refusals is of the animation).
+
+### Test matches
+
+Two matches of one game against bots, without a window and without sound, map 765, each a little over four minutes with
+walking, jumps out of a sprint, shots and reloads.
+
+- The first (exe of 9202cc5ca1): no crash, no resync, 133 worlds; the server refused three, each with a bot's bullet whose
+  velocity was no number, and no bullet hit anybody. Cause: the hook for `animation_player::compute_bone_matrix` (0x391A20)
+  wrote the matrix and left EAX as it came, and the game's code that makes a player's head matrix reads the matrix through
+  EAX (0x2DA4E8); a shot's direction is taken from the head matrix. The pose's check compared the matrix and not what the
+  function gives back. Fixed in 72153c79c3; the check compares it now and fails on the exe before.
+- The second (exe of 72153c79c3): 185 worlds, all pass `world-check` and `world-drift`; the server refused no upload and
+  the game resynced 0 times. 934 bullet records in the worlds, none with a float that is no number; 26 deaths, all by
+  bullets. A weapon switch was probably not exercised (the new account has one weapon).
+
+After the first match every hook that replaces a function of the animation was looked at for what the game's own code
+reads of its result: of 72 functions, eleven give something back that a live caller reads, and the other ten hooks gave it.
+
+### Handoff
+
+Open before a merge: the owner's look at it on a screen (no check sees whether a pose looks right); `cargo:match-server`
+and the bot gate's rows (the server built from this tree ran both matches); the bots' A/B bench, which the gate asks for
+because a saved world's parser changed; `cargo:mapdata`, whose crate and source digest are main's.
+
 ## 2026-12-29 — The spatial index (#5111)
 
 The models' frustum queries are the crate `crates/spatial-index` now; `vostok/models_tree.rs` is

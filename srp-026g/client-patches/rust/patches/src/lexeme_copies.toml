@@ -1,0 +1,23 @@
+# Patch 569: a player's tree of lexemes is copied for the past a game keeps, put back, and bound to the player, what they
+# hold and its clips in Rust (lexeme_copies.rs), in place of the game's n_ary_tree::clone and resolve_links. Part A6 of
+# docs/PLAN-RUST-ENGINE.md.
+name = "lexeme_copies"
+patch = 569
+
+# a world has a copy of a player's tree
+[[hook]]
+site = "lexeme_world.copy"
+handler = "on_copy"
+replaces = true
+
+# the player has a copy of a world's
+[[hook]]
+site = "lexeme_world.restore"
+handler = "on_restore"
+replaces = true
+
+# one that another game wrote names no object, driver or clip of this one's
+[[hook]]
+site = "lexeme_world.bind"
+handler = "on_bind"
+replaces = true

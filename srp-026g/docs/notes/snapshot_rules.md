@@ -491,6 +491,7 @@ per node (anim_build_node 0x3A9250): exprs expression trees, each
         op 1: pop 1 float            leaf
         op 2: pop 1 time, 2 child expressions
         op 3: pop 1 time, 2 child expressions
+per node (0x3A9C26):                            pop 3 floats, no bits
 pad to a byte
 ```
 
@@ -517,8 +518,8 @@ U<=1023 -- are self-bounded and are not in this list.)
    cap, and the arena-null check is AFTER the recursive calls, so an exhausted
    arena does not stop it. A stream of all-internal ops recurses until the
    thread stack overflows or the (unbounded) bit reader walks off the buffer
-   -> crash. Bound: a maximum total expression-node count / depth, and the
-   tree must end within T bits.
+   -> crash. Bound: the whole tree fits the 7000h bytes it is decoded into
+   (each expression takes 0Ch or 14h of them), and it must end within T bits.
 5  table under-run: a tree that pops more than N_times times or N_floats floats
    reads before the vector start -> OOB read. Bound: times popped <= N_times,
    floats popped <= N_floats.
@@ -530,16 +531,23 @@ U<=1023 -- are self-bounded and are not in this list.)
    below; with exe patch 118 every entry is a value's, and a number).
 ```
 
-`animation_len` (crate `world-frame`) covers the length only. `animation_validate`
-beside it seals 1-6: it decodes the tree as above (the base tracks in two
+Three more hold of every tree a game writes: an
+interval a node's state, its state before or its next event names is one of the
+node's one or two, the object it poses one of the tree's, and its expressions are at most one speed (op 0 or 3), the first,
+then weights (op 1 or 2), each with children of its own kind.
+
+The tree's bits, parts and bounds stand once, in `crates/world-frame/src/animation.rs`:
+one walk (`pass`) that the check, the game's reader and its writer (exe patch 568) go
+along. `animation_len` covers the length only. `animation_validate`
+beside it holds 1-6 and those three: it walks the tree as above (the base tracks in two
 passes over the nodes, not one), requires it to end exactly at `T`, the pops
 to stay within the table counts (the duration time and each op-0 time counted:
 until 2026-11-10 it missed both, F4 of the packet-fuzz campaign, and accepted
 streams the client read below its times buffer), and every floats-table value to be finite,
 and `Frame::parse` refuses the block otherwise (`Refusal::Animation`). Proven on the kept worlds: all 177,672
-animated blocks of the 20,668 worlds in `private/live-worlds-*` pass, none near
-the expression-node cap (which is above the 32768 a `T` <= 65535 tree can
-hold, so a valid stream is never refused for it).
+animated blocks of the 20,668 worlds in `private/live-worlds-*` passed on 2026-11-10,
+before the walk was one with the game's own; on 2026-12-29 it refused none of the 6,748
+local worlds of the corpus.
 
 An interval's clip id (`read(10)` in each node record, 0x3A8F76) is the rank of its
 pair among the pairs the match's animations registry numbered (`animation-ids.md`,

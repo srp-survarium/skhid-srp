@@ -3,8 +3,8 @@
 Read in the executable (virtual addresses, image base 0x10000; names in `tools/re-kit/v026g`). PROVEN where an
 address is given, unless said otherwise. Counted on the first 60 recordings of one live set read with the
 repository's own parser (27,382 worlds, 456,702 trees; a bot is a place whose account id is 0). The stream's bit
-layout is `snapshot_rules.md` 7.2.1 (the crate `world-frame` walks it: `animation_validate`); this note says what
-each field MEANS. See also `outside_a_world.md`, `weapon_fire.md`, `walk_blend.md`, `bullet_flight.md`.
+layout is `snapshot_rules.md` 7.2.1 (the crate `world-frame` has it, `src/animation.rs`: the check, and since exe patch
+568 the game's own writer and reader); this note says what each field MEANS. See also `outside_a_world.md`, `weapon_fire.md`, `walk_blend.md`, `bullet_flight.md`.
 
 ## The tree's clock
 
@@ -35,7 +35,8 @@ each field MEANS. See also `outside_a_world.md`, `weapon_fire.md`, `walk_blend.m
 | 1 bit | node +5Dh | the node animates the item's model, not the body |
 | expression 0 (2 floats, a time) | time-scale node +8h, +0Ch, +10h | **the play rate S, the clip time t0 at the base, the base's ms T0**: the clip time at any T is t0 + (T - T0) S / 1000 |
 | expressions 1, 2, 3 | | a weight; a weight transition and a rate transition (their start ms) |
-| 3 floats a state | | the root motion's translation so far |
+| 3 floats a state | +38h, or +10h while weights change | where the clip's first bone was as the object was last set, or the last time (0x397567) |
+| 4 bits | the tree's blends | bit 0 at once, 1 a sprint jump's prepare (`jump_prepare_interval_length`, 0.040 s in `startup.cfg`), 2 a short jump's (`short_jump_transition_time`, 0.1 s), 3 any other (0.3 s); a node's two picks and an expression's one say which |
 
 - A clip's id is its rank by name among the clips registered for that match (`animations_registry`: 0x2EF130,
   sorted at 0x2EF280): the same in every game of a match, another table in another match. The clips are told apart
