@@ -20,13 +20,14 @@
 mod logger;
 
 use std::panic::AssertUnwindSafe;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::Duration;
 
 use log::LevelFilter;
 use session::SessionStore;
 use session::v026g::GameAccounts;
+use srp::v026g::settling::Settling;
 use srp::v026g::{Options, Stack};
 
 /// Delay before restarting a server that exited, to avoid a hot crash loop.
@@ -91,9 +92,15 @@ fn main() {
     };
     store.restore_026g_names(&accounts);
     accounts.spawn_saver();
+    // Set once the servers run: the matches' ends still to be written.
+    let settling = Arc::new(OnceLock::<Arc<Settling>>::new());
     let on_exit = (store.clone(), accounts.clone());
+    let ends = settling.clone();
     let stop = ctrlc::set_handler(move || {
         log::info!("srp: stopping; saving the accounts");
+        if let Some(settling) = ends.get() {
+            settling.finish_to_stop();
+        }
         on_exit.0.flush();
         on_exit.1.flush();
         log::info!("srp: stopped");
@@ -117,6 +124,8 @@ fn main() {
             std::process::exit(1);
         }
     };
+    // Only this server starts them: it is set once.
+    let _ = settling.set(stack.settling.clone());
 
     // The web page over the 0.26g accounts; it tells the lobby what it
     // changes.

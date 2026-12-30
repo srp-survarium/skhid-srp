@@ -8,6 +8,7 @@ use match_server::v026g::{IdleRemoved, ResultsSink};
 use session::v026g::{GameAccounts, rewards::Results};
 use session::{SessionStore, SignInError};
 use srp::v026g::Settler;
+use srp::v026g::settling::Settling;
 
 #[test]
 fn removal_events_from_different_matches_apply_account_bans() {
@@ -19,6 +20,7 @@ fn removal_events_from_different_matches_apply_account_bans() {
         Arc::new(GameAccounts::new()),
         Arc::new(Results::new()),
         Inbox::new(),
+        Settling::start().unwrap(),
     );
     for kick in 1..=6 {
         let before = SystemTime::now()
@@ -60,6 +62,7 @@ fn pvb_kicks_do_not_apply_account_login_bans() {
         Arc::new(GameAccounts::new()),
         Arc::new(Results::new()),
         Inbox::new(),
+        Settling::start().unwrap(),
     );
     for kick in 1..=6 {
         settler.idle_removed(IdleRemoved {

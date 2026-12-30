@@ -27,6 +27,7 @@ use session::v026g::rewards::{Results, Reward};
 use session::v026g::{Account, GameAccounts, pvb};
 use session::{LockExt, SessionStore, UserName};
 use srp::v026g::Settler;
+use srp::v026g::settling::Settling;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::drops::{Drops, Rng, match_drop};
 use survarium::v026g::maps::{GameMode, MapId};
@@ -313,7 +314,8 @@ fn settled(journal: Option<Arc<Journal>>, stays: &[u32]) -> (Reward, Account) {
             }
         })
         .collect();
-    Settler::new(Arc::new(SessionStore::new()), accounts.clone(), results.clone(), Inbox::new())
+    let settling = Settling::start().unwrap();
+    Settler::new(Arc::new(SessionStore::new()), accounts.clone(), results.clone(), Inbox::new(), settling.clone())
         .journaling(journal)
         .match_ended(MatchResult {
             match_id: MATCH,
@@ -332,6 +334,8 @@ fn settled(journal: Option<Arc<Journal>>, stays: &[u32]) -> (Reward, Account) {
             players,
             kind: MatchKind::WithBots(BotsFrom::Play),
         });
+    // The journal is written with the rest, off the caller's thread.
+    assert!(settling.finish(std::time::Duration::from_secs(60)));
     let report = results.find(MATCH).expect("a settled match");
     assert_eq!(report.players.len(), 1, "her latest place alone");
     let account = accounts.get(ALICE).unwrap().locked().clone();
