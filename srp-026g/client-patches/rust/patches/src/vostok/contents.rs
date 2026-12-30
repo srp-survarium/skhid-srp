@@ -206,10 +206,12 @@ impl<'t> QueriedWorld<'t> {
 
     /// Goes through the things whose boxes meet what is asked for, in the order they joined.
     pub fn walk(&self, meets: impl Fn(&Bounds) -> bool, mut visit: impl FnMut(&Candidate<'t>)) {
-        for object in self.held().space.meeting(meets) {
+        // found whole before the first is visited: a visit may change what is in the world
+        let found = self.held().space.found(meets);
+        found.each(|object| {
             // SAFETY: a thing in the world has its entry.
             visit(&unsafe { Candidate::of(object.broadphase().expect("contents: a thing with its entry")) });
-        }
+        });
     }
 
     /// The box around something found in it.

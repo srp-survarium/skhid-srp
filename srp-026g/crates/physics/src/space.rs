@@ -13,6 +13,9 @@ use crate::bounds::Bounds;
 /// Room around the box of something that moved, m: it moves within it without a change of the tree (`setAabb` 0xB50E0).
 const ROOM_M: f32 = 0.05;
 
+/// How many things a question finds without asking for memory.
+const FEW: usize = 32;
+
 /// The things of a world; `T` names one.
 #[derive(Debug)]
 pub struct Space<T> {
@@ -67,13 +70,73 @@ impl<T: Copy> Space<T> {
     /// says yes to a box when it does to any box inside it.
     pub fn meeting(&self, meets: impl Fn(&Bounds) -> bool) -> Vec<T> {
         let mut found = Vec::new();
+        self.found(meets).each(|what| found.push(what));
+        found
+    }
+
+    /// What [`Space::meeting`] lists, in its order, without asking for memory while no more than [`FEW`] are found: a
+    /// walking body's sweep meets a handful.
+    #[inline]
+    pub fn found(&self, meets: impl Fn(&Bounds) -> bool) -> Found<T> {
+        let mut found = Found { few: [None; FEW], count: 0, more: Vec::new() };
         self.tree.walk(&meets, |member| {
             if meets(&member.bounds) {
-                found.push((member.number, member.what));
+                found.add((member.number, member.what));
             }
         });
-        found.sort_unstable_by_key(|&(number, _)| number);
-        found.into_iter().map(|(_, what)| what).collect()
+        found.sort();
+        found
+    }
+}
+
+/// What a question of a space found.
+#[derive(Debug)]
+pub struct Found<T> {
+    /// The first [`FEW`], each with how many joined before it.
+    few: [Option<(u32, T)>; FEW],
+    count: usize,
+    /// All of them, when they are more.
+    more: Vec<(u32, T)>,
+}
+
+impl<T: Copy> Found<T> {
+    fn add(&mut self, found: (u32, T)) {
+        match self.few.get_mut(self.count) {
+            Some(place) => *place = Some(found),
+            None => {
+                if self.more.is_empty() {
+                    self.more.extend(self.few.iter().flatten());
+                }
+                self.more.push(found);
+            }
+        }
+        self.count += 1;
+    }
+
+    fn sort(&mut self) {
+        let joined = |found: &Option<(u32, T)>| found.map(|(number, _)| number);
+        if self.more.is_empty() {
+            // each is put before those that joined after it: there are few
+            for at in 1..self.count {
+                let mut to = at;
+                while to > 0 && joined(&self.few[to - 1]) > joined(&self.few[to]) {
+                    self.few.swap(to - 1, to);
+                    to -= 1;
+                }
+            }
+        } else {
+            self.more.sort_unstable_by_key(|&(number, _)| number);
+        }
+    }
+
+    /// Each of them, in the order it joined.
+    #[inline]
+    pub fn each(self, mut visit: impl FnMut(T)) {
+        if self.more.is_empty() {
+            self.few.iter().flatten().for_each(|&(_, what)| visit(what));
+        } else {
+            self.more.iter().for_each(|&(_, what)| visit(what));
+        }
     }
 }
 
@@ -83,6 +146,18 @@ mod tests {
 
     fn unit(x: f32) -> Bounds {
         Bounds { min: [x, 0.0, 0.0], max: [x + 1.0, 1.0, 1.0] }
+    }
+
+    /// More than a question keeps without memory come in the same order.
+    #[test]
+    fn many_are_found_as_few_are() {
+        let mut space = Space::default();
+        let seats: Vec<_> = (0..3 * FEW as u32).map(|n| space.join(n, unit((n * 7919 % 100) as f32))).collect();
+        for at_most in [1, FEW - 1, FEW, FEW + 1, 3 * FEW] {
+            let near = Bounds { min: [0.0; 3], max: [at_most as f32 * 100.0 / (3 * FEW) as f32, 1.0, 1.0] };
+            let expected: Vec<u32> = (0..3 * FEW as u32).filter(|&n| space.bounds(seats[n as usize]).meets(&near)).collect();
+            assert_eq!(space.meeting(|b| b.meets(&near)), expected, "{at_most}");
+        }
     }
 
     #[test]
