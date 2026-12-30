@@ -22,7 +22,7 @@
 use alloc::vec::Vec;
 
 use crate::pair_detector::{Triangle, Vec3};
-use crate::bounds::{AXES, Bounds, Ray};
+use crate::bounds::{AXES, Bounds, Ray, axes};
 
 /// How far the tree's own box reaches past the triangles', m.
 const ROOM_M: f32 = 1.0;
@@ -38,30 +38,39 @@ struct Grid {
     bounds: Bounds,
     /// Steps a metre.
     scale: Vec3,
+    /// Metres a step: one over the scale, which a walk needs at every node.
+    step: Vec3,
 }
 
 impl Grid {
     /// `setQuantizationValues` 0xC1810.
     fn over(triangles: &Bounds) -> Grid {
         let bounds = Bounds { min: triangles.min.map(|a| a - ROOM_M), max: triangles.max.map(|a| a + ROOM_M) };
-        Grid { bounds, scale: AXES.map(|k| STEPS / (bounds.max[k] - bounds.min[k])) }
+        let scale = axes(|k| STEPS / (bounds.max[k] - bounds.min[k]));
+        Grid { bounds, scale, step: scale.map(|steps| 1.0 / steps) }
     }
 
+    #[inline]
     fn steps(&self, point: Vec3) -> Vec3 {
-        AXES.map(|k| (point[k] - self.bounds.min[k]) * self.scale[k])
+        axes(|k| (point[k] - self.bounds.min[k]) * self.scale[k])
     }
 
+    #[inline]
     fn lowest(&self, point: Vec3) -> [u16; 3] {
-        self.steps(point).map(|s| truncate(s) & 0xFFFE)
+        let steps = self.steps(point);
+        axes(|k| truncate(steps[k]) & 0xFFFE)
     }
 
+    #[inline]
     fn highest(&self, point: Vec3) -> [u16; 3] {
-        self.steps(point).map(|s| truncate(s + 1.0) | 1)
+        let steps = self.steps(point);
+        axes(|k| truncate(steps[k] + 1.0) | 1)
     }
 
     /// The nearest point within the grid (`quantizeWithClamp`).
+    #[inline]
     fn within(&self, point: Vec3) -> Vec3 {
-        AXES.map(|k| {
+        axes(|k| {
             let raised = if self.bounds.min[k] > point[k] { self.bounds.min[k] } else { point[k] };
             if raised > self.bounds.max[k] { self.bounds.max[k] } else { raised }
         })
@@ -69,23 +78,25 @@ impl Grid {
 
     /// `unQuantize`, where the tree is built (0xC13E7).
     fn corner(&self, steps: [u16; 3]) -> Vec3 {
-        AXES.map(|k| f32::from(steps[k]) / self.scale[k] + self.bounds.min[k])
+        axes(|k| f32::from(steps[k]) / self.scale[k] + self.bounds.min[k])
     }
 
     /// `unQuantize` by one over the scale, as the walk (0xC3546) and the loop over the variance (0xC24EE) have it.
+    #[inline]
     fn corner_by_inverse(&self, steps: [u16; 3]) -> Vec3 {
-        AXES.map(|k| self.bounds.min[k] + f32::from(steps[k]) * (1.0 / self.scale[k]))
+        axes(|k| self.bounds.min[k] + f32::from(steps[k]) * self.step[k])
     }
 }
 
 /// `cvttss2si`'s low 16 bits: what does not fit an `i32` is its lowest number.
+#[inline]
 fn truncate(value: f32) -> u16 {
     let whole = if (-2_147_483_648.0..2_147_483_648.0).contains(&value) { value as i32 } else { i32::MIN };
     whole as u16
 }
 
 fn middle(min: Vec3, max: Vec3) -> Vec3 {
-    AXES.map(|k| (max[k] + min[k]) * 0.5)
+    axes(|k| (max[k] + min[k]) * 0.5)
 }
 
 /// A node, in the 16 bytes the original has for one: a game's address space is small, and a level has a million of them.
@@ -103,6 +114,7 @@ enum Kind {
 }
 
 impl Node {
+    #[inline]
     fn kind(&self) -> Kind {
         match u32::try_from(self.number) {
             Ok(triangle) => Kind::Leaf { triangle },
@@ -138,14 +150,15 @@ impl MeshTree {
 
     /// Offers `leaf` every triangle whose box the ray from `from` to `to` meets, in the tree's order. `swept` is the box
     /// that moves along the ray, about its own origin: [`Bounds::NONE`] for a bare ray.
+    #[inline]
     pub fn on_the_way(&self, (from, to): (Vec3, Vec3), swept: &Bounds, leaf: impl FnMut(u32)) {
         let ray = Ray::between(from, to);
         let around = Bounds {
-            min: AXES.map(|k| (if from[k] > to[k] { to[k] } else { from[k] }) + swept.min[k]),
-            max: AXES.map(|k| (if to[k] > from[k] { to[k] } else { from[k] }) + swept.max[k]),
+            min: axes(|k| (if from[k] > to[k] { to[k] } else { from[k] }) + swept.min[k]),
+            max: axes(|k| (if to[k] > from[k] { to[k] } else { from[k] }) + swept.max[k]),
         };
         let met = |node: &Node| {
-            let [min, max] = [node.min, node.max].map(|corner| self.grid.corner_by_inverse(corner));
+            let (min, max) = (self.grid.corner_by_inverse(node.min), self.grid.corner_by_inverse(node.max));
             ray.meets(&Bounds { min, max }.reached_by(swept))
         };
         self.walk(&around, met, leaf);
@@ -164,12 +177,14 @@ impl MeshTree {
         })
     }
 
+    #[inline]
     fn walk(&self, within: &Bounds, wanted: impl Fn(&Node) -> bool, mut leaf: impl FnMut(u32)) {
         let lowest = self.grid.lowest(self.grid.within(within.min));
         let highest = self.grid.highest(self.grid.within(within.max));
         let mut at = 0;
         while let Some(node) = self.nodes.get(at) {
-            let met = AXES.iter().all(|&k| lowest[k] <= node.max[k] && node.min[k] <= highest[k]) && wanted(node);
+            let within = |k: usize| lowest[k] <= node.max[k] && node.min[k] <= highest[k];
+            let met = within(0) && within(1) && within(2) && wanted(node);
             at += match node.kind() {
                 Kind::Leaf { triangle } => {
                     if met {
@@ -187,8 +202,8 @@ impl MeshTree {
 /// The box around a triangle, as a leaf has it (0xC0F50).
 fn around(Triangle([a, b, c]): &Triangle) -> Bounds {
     let mut bounds = Bounds {
-        min: AXES.map(|k| a[k].min(b[k]).min(c[k])),
-        max: AXES.map(|k| a[k].max(b[k]).max(c[k])),
+        min: axes(|k| a[k].min(b[k]).min(c[k])),
+        max: axes(|k| a[k].max(b[k]).max(c[k])),
     };
     for k in AXES {
         if bounds.max[k] - bounds.min[k] < THIN_M {
@@ -223,8 +238,8 @@ fn over(grid: &Grid, leaves: &[Node]) -> Node {
     let mut node = Node { min: grid.lowest(grid.bounds.max), max: grid.highest(grid.bounds.min), number: 0 };
     for leaf in leaves {
         let (min, max) = (grid.lowest(grid.corner(leaf.min)), grid.highest(grid.corner(leaf.max)));
-        node.min = AXES.map(|k| node.min[k].min(min[k]));
-        node.max = AXES.map(|k| node.max[k].max(max[k]));
+        node.min = axes(|k| node.min[k].min(min[k]));
+        node.max = axes(|k| node.max[k].max(max[k]));
     }
     node
 }
@@ -233,7 +248,7 @@ fn mean(grid: &Grid, leaves: &[Node]) -> Vec3 {
     let mut sum = [0.0; 3];
     for leaf in leaves {
         let middle = leaf.middle(grid);
-        sum = AXES.map(|k| sum[k] + middle[k]);
+        sum = axes(|k| sum[k] + middle[k]);
     }
     let one_by = 1.0 / leaves.len() as f32;
     sum.map(|s| s * one_by)
@@ -245,8 +260,8 @@ fn widest_axis(grid: &Grid, leaves: &[Node]) -> usize {
     let mut variance = [0.0; 3];
     for leaf in leaves {
         let middle = middle(grid.corner_by_inverse(leaf.min), grid.corner_by_inverse(leaf.max));
-        let off = AXES.map(|k| middle[k] - mean[k]);
-        variance = AXES.map(|k| variance[k] + off[k] * off[k]);
+        let off = axes(|k| middle[k] - mean[k]);
+        variance = axes(|k| variance[k] + off[k] * off[k]);
     }
     let one_by = 1.0 / (leaves.len() as f32 - 1.0);
     let [x, y, z] = variance.map(|v| v * one_by);

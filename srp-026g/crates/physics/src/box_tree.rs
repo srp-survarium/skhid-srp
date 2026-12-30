@@ -4,7 +4,7 @@
 
 use alloc::vec::Vec;
 
-use crate::bounds::{AXES, Bounds};
+use crate::bounds::{AXES, Bounds, axes};
 use crate::pair_detector::Vec3;
 
 /// A leaf of a tree, for as long as it is in it.
@@ -41,7 +41,7 @@ impl<L> Default for BoxTree<L> {
 
 /// How far apart the middles of two boxes are, for `Select`: twice the sum over the axes, in its order.
 fn apart(one: &Bounds, other: &Bounds) -> f32 {
-    let [x, y, z] = AXES.map(|k| ((one.min[k] + one.max[k]) - (other.min[k] + other.max[k])).abs());
+    let [x, y, z] = axes(|k| ((one.min[k] + one.max[k]) - (other.min[k] + other.max[k])).abs());
     (x + z) + y
 }
 
@@ -50,8 +50,8 @@ fn around(one: &Bounds, other: &Bounds) -> Bounds {
     let lower = |a: f32, b: f32| if a < b { a } else { b };
     let higher = |a: f32, b: f32| if a > b { a } else { b };
     Bounds {
-        min: AXES.map(|k| lower(one.min[k], other.min[k])),
-        max: AXES.map(|k| higher(one.max[k], other.max[k])),
+        min: axes(|k| lower(one.min[k], other.min[k])),
+        max: axes(|k| higher(one.max[k], other.max[k])),
     }
 }
 
@@ -107,6 +107,7 @@ impl<L> BoxTree<L> {
     /// Offers `visit` what every leaf holds whose box, and whose ancestors' boxes, `meets` answers yes to. The original
     /// keeps a stack and puts both children on it, so the second comes first (`collideTV` 0xA58F0, `rayTest` 0xA54A0);
     /// this goes back up by the nodes' parents.
+    #[inline]
     pub fn walk<'a>(&'a self, meets: impl Fn(&Bounds) -> bool, mut visit: impl FnMut(&'a L)) {
         let mut next = self.root;
         while let Some(at) = next {
@@ -124,6 +125,7 @@ impl<L> BoxTree<L> {
 
     /// The subtree that comes after the one at `at`: the first child of the nearest node above that has it on its second
     /// side.
+    #[inline]
     fn after(&self, mut at: u32) -> Option<u32> {
         while let Some(up) = self.at(at).parent {
             match self.at(up).kind {
@@ -134,6 +136,7 @@ impl<L> BoxTree<L> {
         None
     }
 
+    #[inline]
     fn at(&self, at: u32) -> &Node<L> {
         self.nodes[at as usize].as_ref().expect("box_tree: a node of the tree")
     }

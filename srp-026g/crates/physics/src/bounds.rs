@@ -10,6 +10,13 @@ const LARGE: f32 = 1e18;
 
 pub(crate) const AXES: [usize; 3] = [0, 1, 2];
 
+/// What `of` gives for each axis, in their order. An array's own `map` stays a call where the build is for size
+/// (`walk-step-count`), and the trees ask at every node.
+#[inline(always)]
+pub(crate) fn axes<T>(mut of: impl FnMut(usize) -> T) -> [T; 3] {
+    [of(0), of(1), of(2)]
+}
+
 /// A box: its lowest and its highest corner.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bounds {
@@ -22,42 +29,46 @@ impl Bounds {
     pub const NONE: Bounds = Bounds { min: [0.0; 3], max: [0.0; 3] };
 
     /// Whether two boxes meet; touching counts (`Intersect`, 0xA596A).
+    #[inline]
     pub fn meets(&self, other: &Bounds) -> bool {
-        !AXES.iter().any(|&k| other.max[k] < self.min[k] || self.max[k] < other.min[k])
+        let apart = |k: usize| other.max[k] < self.min[k] || self.max[k] < other.min[k];
+        !(apart(0) || apart(1) || apart(2))
     }
 
     /// The box around both.
+    #[inline]
     pub fn with(&self, other: &Bounds) -> Bounds {
         Bounds {
-            min: AXES.map(|k| self.min[k].min(other.min[k])),
-            max: AXES.map(|k| self.max[k].max(other.max[k])),
+            min: axes(|k| self.min[k].min(other.min[k])),
+            max: axes(|k| self.max[k].max(other.max[k])),
         }
     }
 
     /// The box around this one in the frame of what stands at `place`.
     pub fn seen_from(&self, place: &Transform) -> Bounds {
         let inverse = inverse(place);
-        let half = AXES.map(|k| (self.max[k] - self.min[k]) * 0.5);
-        let middle = inverse.apply(AXES.map(|k| self.min[k] + half[k]));
-        let reach = inverse.basis.map(|row| AXES.map(|k| row[k].abs() * half[k]).iter().sum::<f32>());
-        Bounds { min: AXES.map(|k| middle[k] - reach[k]), max: AXES.map(|k| middle[k] + reach[k]) }
+        let half = axes(|k| (self.max[k] - self.min[k]) * 0.5);
+        let middle = inverse.apply(axes(|k| self.min[k] + half[k]));
+        let reach = inverse.basis.map(|row| axes(|k| row[k].abs() * half[k]).iter().sum::<f32>());
+        Bounds { min: axes(|k| middle[k] - reach[k]), max: axes(|k| middle[k] + reach[k]) }
     }
 
     /// The box around this one, `margin` wider, of something that stands at `place` (`btTransformAabb`, in a mesh's
     /// `getAabb` 0xA79C0 and a compound's 0x8A900).
     pub fn of_what_stands_at(&self, place: &Transform, margin: f32) -> Bounds {
-        let half = AXES.map(|k| (self.max[k] - self.min[k]) * 0.5 + margin);
-        let middle = place.apply(AXES.map(|k| (self.max[k] + self.min[k]) * 0.5));
+        let half = axes(|k| (self.max[k] - self.min[k]) * 0.5 + margin);
+        let middle = place.apply(axes(|k| (self.max[k] + self.min[k]) * 0.5));
         let reach = place.basis.map(|row| {
-            let [x, y, z] = AXES.map(|k| row[k].abs() * half[k]);
+            let [x, y, z] = axes(|k| row[k].abs() * half[k]);
             (y + z) + x
         });
-        Bounds { min: AXES.map(|k| middle[k] - reach[k]), max: AXES.map(|k| middle[k] + reach[k]) }
+        Bounds { min: axes(|k| middle[k] - reach[k]), max: axes(|k| middle[k] + reach[k]) }
     }
 
     /// Where the origin of a box that moves can be when the two meet: `swept` is that box about its origin.
+    #[inline]
     pub fn reached_by(&self, swept: &Bounds) -> Bounds {
-        Bounds { min: AXES.map(|k| self.min[k] - swept.max[k]), max: AXES.map(|k| self.max[k] - swept.min[k]) }
+        Bounds { min: axes(|k| self.min[k] - swept.max[k]), max: axes(|k| self.max[k] - swept.min[k]) }
     }
 }
 
@@ -88,17 +99,18 @@ impl Ray {
 
     /// The executable adds three products in another order in each of its copies of this: `sum` is that order.
     fn summed(from: Vec3, to: Vec3, sum: fn(Vec3) -> f32) -> Ray {
-        let way = AXES.map(|k| to[k] - from[k]);
+        let way = axes(|k| to[k] - from[k]);
         let scale = 1.0 / sqrt(sum(way.map(|w| w * w)));
         let direction = way.map(|w| w * scale);
         Ray {
             from,
             inverse: direction.map(|d| if d == 0.0 { LARGE } else { 1.0 / d }),
-            length: sum(AXES.map(|k| direction[k] * way[k])),
+            length: sum(axes(|k| direction[k] * way[k])),
         }
     }
 
     /// The part of the ray between a box's two planes across an axis.
+    #[inline]
     fn between_planes(&self, bounds: &Bounds, axis: usize) -> (f32, f32) {
         let (near, far) = if self.inverse[axis] < 0.0 { (bounds.max, bounds.min) } else { (bounds.min, bounds.max) };
         ((near[axis] - self.from[axis]) * self.inverse[axis], (far[axis] - self.from[axis]) * self.inverse[axis])
@@ -106,6 +118,7 @@ impl Ray {
 
     /// Whether the ray goes through a box (`btRayAabb2`). A number that is not one compares false, as in the original:
     /// so no comparison here may be turned around.
+    #[inline]
     pub fn meets(&self, bounds: &Bounds) -> bool {
         let (mut enters, mut leaves) = self.between_planes(bounds, 0);
         for axis in [1, 2] {
