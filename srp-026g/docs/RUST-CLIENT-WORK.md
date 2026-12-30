@@ -11,6 +11,15 @@ the same Rust world as the game. Armour bonuses, weapon switching and
 physics share one pending replay boundary. The branch is under test,
 off main and unreleased.
 
+2026-12-30. Merged main through a2f2d8feae, after revision 117. The armour set
+bonuses went out as 117, so physics now shares the pending replay
+boundary with the Monolith helmet change alone, in one `next` row. On the
+merged tree `cargo:session` (key `0d69d4b4f411`) and `cargo:physics` (key
+`917b7266065f`) passed. Nothing else was rerun: the counts below are from
+before this merge. Open before a merge into main: the from-scratch build of
+all 16 bot maps compared with the published ones, one private match on the
+merged build, and the owner's playtest.
+
 The first Wine bot match aborted while destroying the lobby character.
 The caller at 0x71727 passed a body to its deleting destructor at 0x8B2A0.
 The draft freed the aligned pointer, eight bytes past the raw allocation in
