@@ -3,6 +3,22 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## The walk step's cost (#5145)
+
+2026-12-30, branch `perf/walk-step`. Implemented and counted; not played, not released.
+
+A player's walk step in Rust took 1.35 times the instructions of the original it replaced: 243,860 a step against
+180,535, on a map as the game makes it with 320 players of a recorded match (`count_walk_step_026g.py`, 10,240 steps;
+the plan's "The walk step's cost" has the tables). It takes 186,291 now, 1.03 times. Nothing a step computes changes.
+
+- The count gives a body its real collision group (0x824). A body of `check_walk_step_026g.py` is of the group sweeps
+  ask for, and the original then casts every sweep at the body itself: its count was 445,000 a step with it, which
+  made Rust look twice as fast as the original while it was a third slower.
+- Run: the count before and after each change (all 320 bodies bit for bit as the original's, each time). The walk step's own check and the bots' keys wait for the machine: the PR says how they end.
+  Not run: every other check, the selftest, a game.
+- Open: the time in a match (a 16-place replay of revision 118 through the frame-time harness of #5145); the changes
+  of `perf/walk-step-more`, which are not counted yet.
+
 ## Physics and collision in #5104
 
 2026-12-29. Integrated the eight parts of the Rust physics world with
