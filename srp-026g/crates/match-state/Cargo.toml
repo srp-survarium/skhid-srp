@@ -1,0 +1,21 @@
+[package]
+name = "match-state"
+version.workspace = true
+edition.workspace = true
+description = "The state of a 0.26g match as Rust-owned columns: a kept world is a copy, and a world's bytes are made of it and read into it (no_std, no alloc)"
+
+[lints]
+workspace = true
+
+[dependencies]
+# The match's clock and its points in space, as the rules count with them (`game-core`).
+engine-math = { path = "../engine-math" }
+# The world format's one definition: a world is read through its views and written by the
+# writers beside them.
+srp-validate = { workspace = true }
+world-frame = { workspace = true }
+
+[dev-dependencies]
+# The corpus test reads recordings and builds each match's context as the server does.
+match-server = { path = "../../servers/match-server" }
+survarium = { workspace = true }

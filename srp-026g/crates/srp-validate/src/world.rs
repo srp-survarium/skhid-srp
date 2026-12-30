@@ -10,6 +10,10 @@ pub use bullets::{
     Bullet, BulletFault, Bullets, BurningPlayerWire, CharredGroundWire, FirePoolWire, FlameHistory,
     Lamps, WeaponSlot, bullets,
 };
+pub use bullets::{
+    BulletFields, BurningPlayerFields, CharredGroundFields, FirePoolFields,
+    write_header as write_bullets_header,
+};
 pub use effects::{
     ActivationStatus, Effect, EffectFault, Effects, PlaybackType, SerializationMode, effects,
 };

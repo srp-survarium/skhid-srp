@@ -994,6 +994,11 @@ impl<'a> PlayerState<'a> {
         &self.inventory
     }
 
+    /// Where the items start in the state: the end of the inventory's header.
+    pub fn items_at(&self) -> usize {
+        self.items.at()
+    }
+
     /// The state of a place whose profile has `items` items, read to its
     /// inventory header; `artefacts` bounds the artefact-slot ids.
     pub fn read(state: &'a [u8], items: usize, artefacts: Option<usize>) -> Result<Self, Fault> {

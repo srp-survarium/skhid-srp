@@ -350,6 +350,102 @@ impl<'a> Frame<'a> {
     }
 }
 
+/// Why a body could not be written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WriteFault<E> {
+    /// The room ended inside `part`.
+    NoRoom { part: Part },
+    /// A player state over [`PLAYER_STATE_CAP`], a section over what its u16 length says, or a
+    /// body over [`MAX_BODY`].
+    TooLong { part: Part, len: usize },
+    /// What wrote `part` failed.
+    Part { part: Part, fault: E },
+}
+
+/// A part behind its u16 length: the part is written first, two bytes on, then its length.
+fn write_sized<E>(
+    at: &mut usize,
+    out: &mut [u8],
+    part: Part,
+    cap: usize,
+    write: impl FnOnce(&mut [u8]) -> Result<usize, E>,
+) -> Result<(), WriteFault<E>> {
+    let from = at.checked_add(2).ok_or(WriteFault::NoRoom { part })?;
+    let room = out.get_mut(from..).ok_or(WriteFault::NoRoom { part })?;
+    let room_len = room.len();
+    let len = write(room).map_err(|fault| WriteFault::Part { part, fault })?;
+    if len > room_len {
+        return Err(WriteFault::NoRoom { part });
+    }
+    let said = u16::try_from(len)
+        .ok()
+        .filter(|_| len <= cap)
+        .ok_or(WriteFault::TooLong { part, len })?;
+    out.get_mut(*at..from)
+        .ok_or(WriteFault::NoRoom { part })?
+        .copy_from_slice(&said.to_le_bytes());
+    *at = from.checked_add(len).ok_or(WriteFault::NoRoom { part })?;
+    Ok(())
+}
+
+fn write_bytes<E>(at: &mut usize, out: &mut [u8], part: Part, bytes: &[u8]) -> Result<(), WriteFault<E>> {
+    let end = at.checked_add(bytes.len()).ok_or(WriteFault::NoRoom { part })?;
+    out.get_mut(*at..end)
+        .ok_or(WriteFault::NoRoom { part })?
+        .copy_from_slice(bytes);
+    *at = end;
+    Ok(())
+}
+
+/// Writes a body into `out` in the order [`Frame::parse`] reads it
+/// (`game_state_history_item::serialize` 0x324BE0) and says how many bytes it took: the mask,
+/// then for each of its slots what `state` writes and, when the player has a tree, what
+/// `animation` writes (`None`: it has none), then what `section` writes of each of the six.
+/// Each is handed the room left and says how much of it it filled. The frame's lengths and
+/// flags are written here alone, so the order and the framing stand once beside their reader.
+pub fn write<E>(
+    out: &mut [u8],
+    slots: Slots,
+    mut state: impl FnMut(Slot, &mut [u8]) -> Result<usize, E>,
+    mut animation: impl FnMut(Slot, &mut [u8]) -> Result<Option<usize>, E>,
+    mut section: impl FnMut(Section, &mut [u8]) -> Result<usize, E>,
+) -> Result<usize, WriteFault<E>> {
+    let mut at = 0usize;
+    write_bytes(&mut at, out, Part::Mask, &slots.mask().to_le_bytes())?;
+    for slot in slots.iter() {
+        let part = Part::Player(slot);
+        write_sized(&mut at, out, part, PLAYER_STATE_CAP, |room| state(slot, room))?;
+        let flag = at;
+        write_bytes(&mut at, out, part, &[0x00])?;
+        let room = out.get_mut(at..).ok_or(WriteFault::NoRoom { part })?;
+        let room_len = room.len();
+        if let Some(len) = animation(slot, room).map_err(|fault| WriteFault::Part { part, fault })? {
+            if len > room_len {
+                return Err(WriteFault::NoRoom { part });
+            }
+            // `animation_tree != 0` through the bool writer: 0x00 or 0xFF (0x33FE16).
+            if let Some(byte) = out.get_mut(flag) {
+                *byte = 0xFF;
+            }
+            at = at.checked_add(len).ok_or(WriteFault::NoRoom { part })?;
+        }
+    }
+    for each in Section::ALL {
+        write_sized(&mut at, out, Part::Section(each), usize::from(u16::MAX), |room| section(each, room))?;
+    }
+    if at > MAX_BODY {
+        return Err(WriteFault::TooLong { part: Part::Body, len: at });
+    }
+    Ok(at)
+}
+
+impl Slots {
+    /// The slots of `mask`, which names none past `places`.
+    pub fn of_mask(mask: u32, places: Places) -> Result<Slots, Refusal> {
+        Slots::parse(mask, places)
+    }
+}
+
 /// Where in a body a refusal is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
