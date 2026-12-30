@@ -29,8 +29,9 @@ further part needs. PLAN-RUST-ENGINE.md, "The match's state in Rust: how", has t
   parts that are Rust's are in it; all nine are 60 KB, so the limit has to rise before the players' parts come.
   749,666 bytes of the game's code are traps. A match's state takes 13.7 MB of the process, asked for once: a world's
   room is 573,820 bytes, the ring has 21, one more world is for a read of another game's, and the setup is 459,864.
-- Tested: `match-state`'s own tests, with the world corpus and release 118's game data: 7,066 recorded worlds, 5,144 pass
-  the upload check, all 5,144 read and write back as the same bytes and restore as the same world, as on #5152.
+- Tested: `match-state`'s own tests, with the world corpus and the game data of the release in preparation: 7,066
+  recorded worlds, 5,144 pass the upload check, all 5,144 read and write back as the same bytes and restore as the same
+  world, as on #5152.
 - Proven: nothing of the game. No check of a patch ran, no self-test, no game was started, by the owner's word
   ("less testing, more coding").
 - Played: no. Released: no.
