@@ -30,6 +30,8 @@
 #![cfg_attr(not(test), feature(linkage))]
 // `core::f32::math::sqrt` (sqrtss) for the texel factor patch 137 computes as the game does.
 #![feature(core_float_math)]
+// the walk's sweep is built for speed in an arena built for size (docs/PLAN-RUST-ENGINE.md, "The walk step's cost")
+#![feature(optimize_attribute)]
 // Patch 297 evaluates three independent noise sums in SSE lanes.
 #![feature(portable_simd)]
 

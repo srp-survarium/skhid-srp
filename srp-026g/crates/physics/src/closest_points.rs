@@ -59,6 +59,7 @@ pub struct Answer {
 
 /// 0xD6CD0: the closest points of `a` and `b`. `detector`'s margins are the ones the distance is measured with;
 /// each shape's own margin is the penetration solver's.
+#[optimize(speed)]
 pub fn closest_points<A: Support, B: Support>(
     detector: &Detector,
     a: Convex<A>,

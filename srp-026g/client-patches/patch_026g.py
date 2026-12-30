@@ -4090,7 +4090,9 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # The unreachable Bullet functions remain in the image as traps.
 # The animation in Rust (560..577, docs/PLAN-RUST-ENGINE.md parts A1 to A9) takes it to 0x510000: 0x504bac with it.
 # The animation's own code in the image is traps as well.
-ARENA_LIMIT = 0x510000
+# The walk step's sweep, trees and closest points built for speed (docs/PLAN-RUST-ENGINE.md, "The walk step's cost")
+# take it to 0x520000.
+ARENA_LIMIT = 0x520000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

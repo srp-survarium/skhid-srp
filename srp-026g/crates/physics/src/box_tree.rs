@@ -108,6 +108,7 @@ impl<L> BoxTree<L> {
     /// keeps a stack and puts both children on it, so the second comes first (`collideTV` 0xA58F0, `rayTest` 0xA54A0);
     /// this goes back up by the nodes' parents.
     #[inline]
+    #[optimize(speed)]
     pub fn walk<'a>(&'a self, meets: impl Fn(&Bounds) -> bool, mut visit: impl FnMut(&'a L)) {
         let mut next = self.root;
         while let Some(at) = next {

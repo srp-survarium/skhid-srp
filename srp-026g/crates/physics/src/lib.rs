@@ -23,7 +23,7 @@
 
 #![no_std]
 #![forbid(unsafe_code)]
-#![feature(core_float_math)]
+#![feature(core_float_math, optimize_attribute)]
 
 extern crate alloc;
 

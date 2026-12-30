@@ -44,6 +44,7 @@ pub struct Way {
 
 impl Way {
     /// The sweep through the world.
+    #[optimize(speed)]
     pub fn through<'t>(&self, world: &QueriedWorld<'t>, hits: &mut impl TakesSweep<'t>) {
         let about = box_about_the_way(&self.cast, &self.around);
         let ray = Ray::swept_through_world(self.from.origin, self.to.origin);
@@ -58,6 +59,7 @@ impl Way {
     }
 
     /// The sweep at one shape of the object, the whole or a compound's `child`.
+    #[optimize(speed)]
     fn try_at<'t>(
         &self,
         object: &mut QueriedObject<'t>,

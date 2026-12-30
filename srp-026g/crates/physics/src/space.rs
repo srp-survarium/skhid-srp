@@ -77,6 +77,7 @@ impl<T: Copy> Space<T> {
     /// What [`Space::meeting`] lists, in its order, without asking for memory while no more than [`FEW`] are found: a
     /// walking body's sweep meets a handful.
     #[inline]
+    #[optimize(speed)]
     pub fn found(&self, meets: impl Fn(&Bounds) -> bool) -> Found<T> {
         let mut found = Found { few: [None; FEW], count: 0, more: Vec::new() };
         self.tree.walk(&meets, |member| {

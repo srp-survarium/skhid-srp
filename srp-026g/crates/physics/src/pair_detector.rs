@@ -673,6 +673,7 @@ impl SimplexSolver {
     /// 0xD1280 `updateClosestVectorAndPoints` (stack argument the solver, AL the result): the closest point
     /// of the simplex to the origin, `m_cachedP1`, `m_cachedP2`, `m_cachedV = P1 - P2`, the unused vertices
     /// dropped; whether the closest point is valid. A current answer is returned as it is.
+    #[optimize(speed)]
     pub fn update_closest_vector_and_points(&mut self) -> bool {
         if let Cached::Current { valid } = self.cached {
             return valid;
@@ -741,6 +742,7 @@ impl SimplexSolver {
     }
 
     /// Case 3 (0xD1673): the closest point of a triangle.
+    #[optimize(speed)]
     fn closest_on_triangle(&mut self) -> bool {
         let [a, b, c] = [self.vertices[0], self.vertices[1], self.vertices[2]];
         let closest = closest_pt_point_triangle(ORIGIN, a.w, b.w, c.w);
@@ -757,6 +759,7 @@ impl SimplexSolver {
     }
 
     /// Case 4 (0xD1910): the closest point of a tetrahedron, or the origin inside it.
+    #[optimize(speed)]
     fn closest_on_tetrahedron(&mut self) -> bool {
         let [a, b, c, d] = [self.vertices[0], self.vertices[1], self.vertices[2], self.vertices[3]];
         match closest_pt_point_tetrahedron(ORIGIN, a.w, b.w, c.w, d.w) {
@@ -823,6 +826,7 @@ fn weighted4(a: Vec3, b: Vec3, c: Vec3, d: Vec3, w: [f32; 4]) -> Vec3 {
 
 /// 0xD1ED0 `closestPtPointTriangle` (stack argument `a`, EDX `b`, ESI `c`, EDI `p`, EAX the result): the
 /// point of triangle abc closest to `p` (Ericson's Voronoi-region test).
+#[optimize(speed)]
 fn closest_pt_point_triangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> TriangleClosest {
     let ab = sub(b, a);
     let ac = sub(c, a);
@@ -953,6 +957,7 @@ struct TetraClosest {
 }
 
 /// 0xD2700 `closestPtPointTetrahedron` (EAX `p`, stack `a`, `b`, `c`, `d`, the result).
+#[optimize(speed)]
 fn closest_pt_point_tetrahedron(p: Vec3, a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> Tetrahedron {
     let sides = [
         point_outside_of_plane(p, a, b, c, d),
@@ -1158,6 +1163,7 @@ enum LoopEnd {
 /// debug drawer) for two shapes ([`Support`]), up to the
 /// penetration-depth solver. Both supports are the one function 0x8D680 (calls at 0xD70C6 for A, 0xD70DB for
 /// B).
+#[optimize(speed)]
 pub fn get_closest_points<A: Support, B: Support>(
     detector: &Detector,
     shape_a: &A,

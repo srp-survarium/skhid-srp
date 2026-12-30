@@ -261,6 +261,7 @@ pub enum CastEnd {
 /// then the collector's `addContactPoint` (0xB88B0), which keeps a point closer than what it holds (1e18 when new).
 /// Where the detector goes on to the penetration-depth solver (the shapes' cores overlap, or are within 0.01 m on a
 /// degenerate simplex) the contact is the solver's ([`physics::penetration`]: the exe's bits on 6,146 recorded calls).
+#[optimize(speed)]
 fn closest<A: Support, B: Support>(
     cast: &Cast<A>,
     transform_a: Transform,
@@ -309,6 +310,7 @@ pub fn time_of_impact<A: Turning, B: Turning>(
 /// [bot CPU] [`time_of_impact`] that gives up ([`Miss::PastTheBound`]) once lambda is over `upto`: for a caller that keeps
 /// only a hit at or under `upto` (the closest one so far), the same answer for each hit it keeps. At `upto` 1 (or over) it
 /// is [`time_of_impact`] step for step.
+#[optimize(speed)]
 pub fn time_of_impact_within<A: Turning, B: Turning>(
     cast: &Cast<A>,
     other: &B,
@@ -419,6 +421,7 @@ pub fn cast_triangle_within<A: Turning>(
 }
 
 /// [`cast_triangle_within`] for a triangle of a mesh that is placed already: one [`Standing`] serves all of them.
+#[optimize(speed)]
 pub fn cast_triangle_of<A: Turning>(
     cast: &Cast<A>,
     triangle: &Triangle,

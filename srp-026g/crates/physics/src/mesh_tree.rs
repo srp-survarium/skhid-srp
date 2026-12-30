@@ -151,6 +151,7 @@ impl MeshTree {
     /// Offers `leaf` every triangle whose box the ray from `from` to `to` meets, in the tree's order. `swept` is the box
     /// that moves along the ray, about its own origin: [`Bounds::NONE`] for a bare ray.
     #[inline]
+    #[optimize(speed)]
     pub fn on_the_way(&self, (from, to): (Vec3, Vec3), swept: &Bounds, leaf: impl FnMut(u32)) {
         let ray = Ray::between(from, to);
         let around = Bounds {
@@ -178,6 +179,7 @@ impl MeshTree {
     }
 
     #[inline]
+    #[optimize(speed)]
     fn walk(&self, within: &Bounds, wanted: impl Fn(&Node) -> bool, mut leaf: impl FnMut(u32)) {
         let lowest = self.grid.lowest(self.grid.within(within.min));
         let highest = self.grid.highest(self.grid.within(within.max));
