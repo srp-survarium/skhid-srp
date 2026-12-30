@@ -130,7 +130,7 @@ impl<T: PartialEq> Dialogs<T> {
     fn ask(&mut self, body: Body<T>) -> Vec<Action<T>> {
         self.remove(|old| body.replaces(old));
         self.last.0 += 1;
-        let heard = body.is_heard().then_some(Action::Sound(Sound::Dialog));
+        let heard = body.is_heard().then_some(Action::Sound(Sound::Message));
         let manner = body.manner();
         // A refusal is seen over the results: it may be of a card used there.
         let is_over = manner == Manner::AtOnce || matches!(body, Body::Told { .. });

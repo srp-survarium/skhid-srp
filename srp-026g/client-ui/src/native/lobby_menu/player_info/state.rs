@@ -188,7 +188,7 @@ impl PlayerInfo {
                         beside: Beside::Hidden,
                     }),
                 }));
-                vec![Action::Sound(Sound::Dialog)]
+                vec![Action::Sound(Sound::Message)]
             }
             Stage::Outdated {
                 next: Some(next), ..

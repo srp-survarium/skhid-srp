@@ -36,7 +36,7 @@ fn asked(place: u32) -> Vec<Action> {
 }
 
 fn opened() -> Vec<Action> {
-    vec![Action::Sound(Sound::Dialog)]
+    vec![Action::Sound(Sound::Message)]
 }
 
 impl Session {

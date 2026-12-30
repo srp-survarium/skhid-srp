@@ -42,7 +42,7 @@ enum Then {
 
 type Done = Action<Then>;
 
-const HEARD: Done = Action::Sound(Sound::Dialog);
+const HEARD: Done = Action::Sound(Sound::Message);
 const RANK_UP: u32 = 216;
 const MAINTENANCE: u32 = 666;
 
