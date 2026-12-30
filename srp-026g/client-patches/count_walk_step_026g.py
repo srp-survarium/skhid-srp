@@ -5,7 +5,7 @@ is the same however busy the machine is.
 
     python count_walk_step_026g.py <original survarium.exe> [--patched <built exe>] --shapes <shapes.txt>
         --flat <map.mdf> --worlds <rec_worlds.csv> --motion <rec_motion.csv> --valgrind <a 32-bit valgrind>
-        [--bodies <n>] [--cache] [--top <n>] [--most <instructions a step>] [--only built|original]
+        [--perf <perf>] [--bodies <n>] [--cache] [--top <n>] [--most <instructions a step>] [--only built|original]
 
 The inputs are the game's content and a match's recording, and stay out of the repository:
   shapes.txt, map.mdf            `mapdata-shapes` and `mapdata-flat` of the map's .mapdata file
@@ -21,13 +21,17 @@ by the keys, the heading and the speed it had. It lives 32 whole ticks of 50 ms 
 program (the game's own constructor, the original with the changes its players had).
 
 Counted: the instructions between a call of updateAction and its return, all bodies, by the steps made; and where they
-go: each function's own instructions and what it took with all it called, by the names of the arena's link (the built
-exe) or of the re-kit (the original). --cache counts the first-level data misses too (twice as slow).
+go: each function's own instructions and what it took with all it called (--top of them, 0 for none), by the names of
+the arena's link (the built exe, when it is this tree's) or of the re-kit (the original). --cache counts the first-level
+data misses too (twice as slow).
 
 Valgrind computes floats in its own way (no 24-bit x87, no flushed denormals), so a body's steps under it need not be
-its steps on the processor to the bit: the count says how many of the bodies end where they do on the processor.
+its steps on the processor to the bit: the count says how many of the bodies end where they do on the processor. It
+counts a repeated instruction (`rep movs`) once for each round. --perf counts on the processor itself, with `perf stat`
+(instructions:u): a run, less the same run with an updateAction that returns at once.
 
---most fails the run when the built exe takes more instructions a step: the kept number of tools/checks.tsv's row."""
+--most fails the run when the built exe takes more of Valgrind's instructions a step: the number of tools/checks.tsv's
+row `walk-step-count`."""
 import argparse
 import bisect
 import csv
@@ -485,7 +489,7 @@ def main():
     job = lambda exe: native.Job(DATA, (), DATA, memory.made(exe), queries.FRAME, frames)
     runs = [("the original", walk.reference(original), job(original), kit_names),
             ("the built exe", built, job(built), lambda: arena_names(built))]
-    here, ends, taken = native.Runner(), {}, {}
+    here, ends, taken, counted_by_valgrind = native.Runner(), {}, {}, {}
     size = walk.FRAME_SIZE + native.LEFT.size
     same = lambda one, other: sum(walk.first_difference(a, b) is None for a, b in zip(one, other))
     with tempfile.TemporaryDirectory(prefix="count-walk-", dir="/dev/shm") as folder:
@@ -500,6 +504,7 @@ def main():
             answers, text = counted(args.valgrind, Path(folder), there, exe, made, args.cache)
             profile = Profile(text)
             whole = profile.whole + [0] * (len(profile.events) - len(profile.whole))
+            counted_by_valgrind[name] = whole[0] / steps
             taken.setdefault(name, whole[0] / steps)
             alike = same(ends[name], [answers[n * size:n * size + walk.FRAME_SIZE] for n in range(len(frames))])
             print(f"{name}: {whole[0] / steps:.0f} instructions a step under Valgrind; "
@@ -518,8 +523,8 @@ def main():
     print(f"\non the processor {same(ends['the original'], ends['the built exe'])} of {len(frames)} bodies live in the built exe as in the original, bit for bit")
     if "the original" in taken and "the built exe" in taken:
         print(f"the built exe takes {taken['the built exe'] / taken['the original']:.2f} of the original's instructions")
-    if args.most and taken.get("the built exe", 0) > args.most:
-        sys.exit(f"FAIL: {taken['the built exe']:.0f} instructions a step, over {args.most:.0f}")
+    if args.most and counted_by_valgrind.get("the built exe", 0) > args.most:
+        sys.exit(f"FAIL: {counted_by_valgrind['the built exe']:.0f} instructions a step, over {args.most:.0f}")
 
 
 if __name__ == "__main__":
