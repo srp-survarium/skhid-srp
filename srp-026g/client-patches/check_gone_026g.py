@@ -20,8 +20,10 @@ import patch_026g as patch
 
 #: our sections of data: an address there is a word of its own
 DATA = {".srpd", ".srpxd"}
-#: in code, but for the constants after each block's: what stands before a number an instruction takes: push, mov to a register, mov to memory
-TAKES = re.compile(rb"(?s).*(?:[\xb8-\xbf\x68]|\xc7[\x00-\x07]|\xc7[\x40-\x47].|\xc7\x05.{4}|\xc7[\x80-\x87].{4})\Z")
+#: in code, but for the constants after each block's: what stands before a number an instruction takes: push, mov to a register
+#: (but the stack's, which nothing loads with a function: BCh was the low byte of a state's own address, 0xA9300BC, in
+#: `mov dword [it], 0`, and the three bytes after it with that nought's first the number of a function that is gone), mov to memory
+TAKES = re.compile(rb"(?s).*(?:[\xb8-\xbb\xbd-\xbf\x68]|\xc7[\x00-\x07]|\xc7[\x40-\x47].|\xc7\x05.{4}|\xc7[\x80-\x87].{4})\Z")
 
 
 def constants():

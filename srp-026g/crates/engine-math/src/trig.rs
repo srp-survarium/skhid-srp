@@ -75,6 +75,21 @@ const LOW: u64 = (1 << 29) - 1;
 const MID: i64 = 1 << 28;
 const MARGIN: i64 = 1 << 18;
 
+// The builders of the bots' maps reach these two (mapdata's source digests, crates/mapdata/built-keys.tsv): they stay as
+// they are, and the pose's own, which keep a nought's sign and take four angles at once, are beside them.
+fn kernel_sin(r: f64) -> f64 {
+    let z = r * r;
+    let v = z * r;
+    let p = S2 + z * (S3 + z * (S4 + z * (S5 + z * S6)));
+    r + v * (S1 + z * p)
+}
+
+fn kernel_cos(r: f64) -> f64 {
+    let z = r * r;
+    let p = z * (C1 + z * (C2 + z * (C3 + z * (C4 + z * (C5 + z * C6)))));
+    1.0 - (0.5 * z - z * p)
+}
+
 /// A number a kernel is worked out in: one, or four side by side with the same bits each.
 trait Real: Copy + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> {
     fn of(constant: f64) -> Self;
@@ -103,14 +118,14 @@ impl Real for f64x4 {
 }
 
 /// Up to a quarter of pi, where a sine has its angle's sign: for a nought too, as `fsin` has it, which the sum would lose.
-fn kernel_sin<R: Real>(r: R) -> R {
+fn kernel_sin_in<R: Real>(r: R) -> R {
     let z = r * r;
     let v = z * r;
     let p = R::of(S2) + z * (R::of(S3) + z * (R::of(S4) + z * (R::of(S5) + z * R::of(S6))));
     (r + v * (R::of(S1) + z * p)).signed_as(r)
 }
 
-fn kernel_cos<R: Real>(r: R) -> R {
+fn kernel_cos_in<R: Real>(r: R) -> R {
     let z = r * r;
     let p = z * (R::of(C1) + z * (R::of(C2) + z * (R::of(C3) + z * (R::of(C4) + z * (R::of(C5) + z * R::of(C6))))));
     R::of(1.0) - (R::of(0.5) * z - z * p)
@@ -171,10 +186,10 @@ fn turned(x: f32, wave: Wave) -> (i32, f64) {
         Wave::Cosine => 1,
     }) & 3;
     let y = match quarter {
-        0 => kernel_sin(r),
-        1 => kernel_cos(r),
-        2 => -kernel_sin(r),
-        _ => -kernel_cos(r),
+        0 => kernel_sin_in(r),
+        1 => kernel_cos_in(r),
+        2 => -kernel_sin_in(r),
+        _ => -kernel_cos_in(r),
     };
     (k, y)
 }
@@ -183,8 +198,21 @@ fn turned(x: f32, wave: Wave) -> (i32, f64) {
 /// unless a reduced result is under `near_zero` (where the x87's 66-bit pi
 /// leaves it less sure than that, relatively).
 fn wave_double(x: f32, wave: Wave, near_zero: f64) -> Option<f64> {
-    let (quarters, y) = turned(x, wave);
-    if quarters != 0 && y.abs() < near_zero {
+    let xd = f64::from(x);
+    let kd = (xd * FRAC_2_PI + ROUND) - ROUND;
+    let r = (xd - kd * PIO2_1) - kd * PIO2_1T;
+    let k = kd as i32;
+    let quarter = (k + match wave {
+        Wave::Sine => 0,
+        Wave::Cosine => 1,
+    }) & 3;
+    let y = match quarter {
+        0 => kernel_sin(r),
+        1 => kernel_cos(r),
+        2 => -kernel_sin(r),
+        _ => -kernel_cos(r),
+    };
+    if k != 0 && y.abs() < near_zero {
         return None;
     }
     Some(y)
@@ -287,7 +315,7 @@ pub fn sine_cosine(x: f32) -> (f64, f64) {
     let xd = f64::from(x);
     let kd = (xd * FRAC_2_PI + ROUND) - ROUND;
     let r = (xd - kd * PIO2_1) - kd * PIO2_1T;
-    let (sine, cosine) = (kernel_sin(r), kernel_cos(r));
+    let (sine, cosine) = (kernel_sin_in(r), kernel_cos_in(r));
     match kd as i32 & 3 {
         0 => (sine, cosine),
         1 => (cosine, -sine),
@@ -311,7 +339,7 @@ pub fn sine_cosine_four(x: f32x4) -> (f64x4, f64x4) {
     let sum = xd * of(FRAC_2_PI) + of(ROUND);
     let kd = sum - of(ROUND);
     let r = (xd - kd * of(PIO2_1)) - kd * of(PIO2_1T);
-    let (sine, cosine) = (kernel_sin(r), kernel_cos(r));
+    let (sine, cosine) = (kernel_sin_in(r), kernel_cos_in(r));
     let quarters = sum.to_bits();
     let odd = (quarters << u64x4::splat(63)).cast::<i64>().simd_lt(i64x4::splat(0));
     let signed = |wave: f64x4, quarters: u64x4| {
