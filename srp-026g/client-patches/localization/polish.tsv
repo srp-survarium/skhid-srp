@@ -4593,7 +4593,7 @@ st_srp_m02l_body_desc	Rama, akumulator i napędy nóg tworzą całość ze spodn
 st_srp_m02l_body_name	Egzoszkielet "Relikwiarz"
 st_srp_m02l_helmet_desc	Paski mocujące zdejmuje się razem z maską. W egzoszkielecie "Relikwiarz" podczas wspólnego działania zielonej apteczki Czarnego Rynku i leku przeciwbólowego pozostają tylko wolne bicie serca i lekkie pulsowanie obrazu.
 st_srp_m02l_helmet_name	Hełm "Relikwiarz"
-st_srp_m04l_helmet_desc	Pasiasty materiał dociska maskę do twarzy. Z egzoszkieletem „Relikwiarz” trafienia w głowę i twarz powodują o 10% mniej bólu. Bezpośrednie obrażenia pozostają bez zmian.
+st_srp_m04l_helmet_desc	Pasiasty materiał dociska maskę do twarzy. Z egzoszkieletem „Relikwiarz” trafienia w głowę i twarz powodują o 15% mniej bólu. Bezpośrednie obrażenia pozostają bez zmian.
 st_srp_m04l_helmet_name	Hełm "Zasłona"
 st_srp_map_names_option	Nicki na mapie
 st_srp_matches_another_joining	Inny gracz właśnie dołącza

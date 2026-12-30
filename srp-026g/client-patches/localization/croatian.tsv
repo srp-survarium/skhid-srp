@@ -4593,7 +4593,7 @@ st_srp_m02l_body_desc	Okvir, baterija i pogoni za noge čine cjelinu s hlačama,
 st_srp_m02l_body_name	Egzoskelet "Relikvijar"
 st_srp_m02l_helmet_desc	Remenje za glavu skida se zajedno s respiratorom. Uz egzoskelet "Relikvijar" tijekom zajedničkog djelovanja zelene prve pomoći Crnog tržišta i anestetika ostaju samo sporiji otkucaji srca i blago pulsiranje slike.
 st_srp_m02l_helmet_name	Kaciga "Relikvijar"
-st_srp_m04l_helmet_desc	Prugasta tkanina pritišće masku uz lice. Uz egzoskelet „Relikvijar” pogoci u glavu i lice uzrokuju 10 % manje boli. Izravna šteta ostaje ista.
+st_srp_m04l_helmet_desc	Prugasta tkanina pritišće masku uz lice. Uz egzoskelet „Relikvijar” pogoci u glavu i lice uzrokuju 15 % manje boli. Izravna šteta ostaje ista.
 st_srp_m04l_helmet_name	Kaciga "Veo"
 st_srp_map_names_option	Imena na karti
 st_srp_matches_another_joining	Drugi se igrač pridružuje

@@ -305,9 +305,9 @@ def check_head_pain(life, patched):
     life.word(pool + 0x7C, model)
     life.word(route + 0xC, 1)
     life.word(route + 0x24, pool)
-    wrap = float(12 << 8 | (-20 & 255))
+    wrap = float(12 << 8 | (-30 & 255))
     green = float(11 << 8 | 1)
-    for kit, packed in [(0, 0.0), (0, green), (1, wrap), (0, wrap), (0, 0.0), (1, green), (1, 3308.5)]:
+    for kit, packed in [(0, 0.0), (0, green), (1, wrap), (0, wrap), (0, 0.0), (1, green), (1, 3298.5)]:
         life.set_block(kit, packed)
         life.word(model + 0x3B0, [PLAYER, PLAYER_2][kit])
         for source, target, coeff in [
@@ -330,14 +330,14 @@ def check_head_pain(life, patched):
             dest, hit_id, _, damage, piercing = struct.unpack("<5I", life.emu.mem_read(sp + 4, 20))
             actual = struct.unpack("<f", life.emu.mem_read(damage, 4))[0]
             reduce = patched and packed == wrap and source in ("face", "brain") and target == "pain"
-            expected = 0.2 * (1.35 if reduce else coeff)
+            expected = 0.2 * (1.275 if reduce else coeff)
             assert dest == pool and hit_id == 0x1234
             assert bytes(life.emu.mem_read(piercing, 4)) == bytes(4)
             assert abs(actual - expected) < 1e-6, (kit, packed, source, target, actual, expected)
             assert bytes(life.emu.mem_read(route + 0x28, 4)) == struct.pack("<f", coeff)
     for kit in (0, 1):
         life.set_block(kit, 0.0)
-    print("  ok  brain and face route to pain at 1.35 only with the wrapped set" if patched else
+    print("  ok  brain and face route to pain at 1.275 only with the wrapped set" if patched else
           "  ok  original route coefficients stay intact")
 
 
