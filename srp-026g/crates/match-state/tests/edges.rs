@@ -158,6 +158,11 @@ fn every_row_is_plain_and_the_same_on_both_hosts() {
             column.table, column.column, column.row_size, column.row_align, column.capacity, bytes, column.heat
         );
     });
-    eprintln!("rows at their bounds: hot {hot} B, cold {cold} B; a world's room {} B; the ring's {} B", World::BYTES, Ring::BYTES);
+    eprintln!(
+        "rows at their bounds: hot {hot} B, cold {cold} B; a world's room {} B; the ring's {} B; a setup's {} B",
+        World::BYTES,
+        Ring::BYTES,
+        match_state::Setup::BYTES
+    );
     assert!(hot + cold <= World::BYTES);
 }

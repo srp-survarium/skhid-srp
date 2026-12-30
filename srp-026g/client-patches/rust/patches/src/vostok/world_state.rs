@@ -271,8 +271,8 @@ impl<'t> Loading<'t> {
         }
     }
 
-    /// The bullets are Rust's: copied back from what was kept with the state, or, in a state of another game's world, read
-    /// from its bytes. The reader is of what our patches keep with them.
+    /// The bullets are Rust's: copied back from what was kept with the state, which for a world of another game is what
+    /// `world_read` read of its bytes. The reader is of the state's bullets' bytes, where our patches keep theirs.
     pub fn bullets(&self, load: impl FnOnce(bullet_manager::Bullets<'t>, bullet_manager::SavedBullets<'t>)) {
         // SAFETY: `of`'s contract; the reader outlives the call.
         unsafe {

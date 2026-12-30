@@ -22,27 +22,27 @@
 //! | [`players::items`] | an inventory slot (23 a player); a gun (2 a player); the gun in the hands (1 a player: ammunition switch, recoil, spread, aim and breath, its state machine, the portable object); a medicine in use and an oxygen tank (260 each) | 34,380 + 500 |
 //! | [`players::rest`] | a body (20): position, motion, contact, stance, pace; the damage model's guard; spotting; a use, the carry, the second sights, the turn's head (cold); a body part (20 a player); affects (3,200: 8 a part), the hits the parts sum (2,048), recent hits (512), turn samples (4,500: 225 a place) | 26,564 + 81,104 |
 //! | [`anim`] | a tree (20); a lexeme (63 a tree); an operand (4,096; 1,759 a tree) | 120,976 + 36,600 |
-//! | [`bullets`] | a bullet (192: the game's pool of them); a fire pool (24), a burning player (20), a charred spot (32); the lamps and the burned props | 12,984 + 6,616 |
+//! | [`bullets`] | a bullet (192: the game's pool of them); a fire pool (24), a burning player (20), a charred spot (32); the lamps and the burned props | 13,752 + 6,616 |
 //! | [`statistics`] | a place's record (20): events by kit, damage received by place and kit, last hits, streaks, who killed it; a battery's record (16); a place's weapon (16 a place); a note of a place that is out (20) | 6,932 + 27,726 |
 //! | [`objects`] | a held grenade or trap (1,800) and what a thrown, flying or laid one has (512 each); lone damage zones (32), resupply zones (8), anomalies (64) with their groups (128) and zones (256), containers (128), artefacts (255), a Sponge's flight, burst (255 each) and clouds (256) | 158,081 + 37,743 |
 //! | [`rules`] | the time limit, a place's respawn (20), a respawn point (765), the mode (one enum), a battery (16) and a lying one's body, a container (2), a research unit (3), the rules of Freeze Tag, Artifact Hunt and Catch the Artifact, a range's desk, kills and deaths (20) | 4,014 + 2,862 |
 //! | [`effects`] | the effect player's clock, an effect (1: what the format takes) | 28 + 48 |
 //!
-//! A world's room is 615,132 bytes (every column at its bound, with the tables' lengths and the
-//! columns' marks); the ring of 21 kept worlds takes 12.9 MB. The game's own kept world is a
+//! A world's room is 573,820 bytes (every column at its bound, with the tables' lengths and the
+//! columns' marks); the ring of 21 kept worlds takes 12.1 MB. The game's own kept world is a
 //! history item of 0C0BCCh bytes (789,452; `client-patches/README.md`, "A second of kept
 //! worlds"), 16.6 MB for 21. On the wire a world is at most 61,440 bytes
 //! (`world_frame::MAX_BODY`); the 5,144 recorded worlds the format's check takes are 16,585
-//! bytes on average, and a keep of one copies 55,158 bytes on average (78,452 at most): every
+//! bytes on average, and a keep of one copies 55,249 bytes on average (78,452 at most): every
 //! place's fixed rows whether the place is in the match or not, and the live rows of every
-//! table. The fullest of them has 16 places: 30,640 bytes on the wire, 66,787 kept.
+//! table. The fullest of them has 16 places: 30,640 bytes on the wire, 69,379 kept.
 //!
 //! Where a bound is the game's own (a part's 8 affects, a place's 225 turn samples, the 1,800
 //! grenades and traps the kits of twenty places can hold), the table has room for it and
 //! cannot be full. Where the game has none, or its own would be hundreds of kilobytes for what
 //! a match has a handful of (the hits the parts sum, what is thrown and laid, the trees'
 //! operands), the table is a pool of a stated size, and each module's doc says the game's
-//! bound beside it. A [`Setup`]'s room is 393,424 bytes, once a match.
+//! bound beside it. A [`Setup`]'s room is 459,864 bytes, once a match.
 //!
 //! # The layout
 //!
@@ -95,8 +95,9 @@
 //!
 //! What the rules read that no world holds (whose kit a grenade is of, what a gun is, an
 //! anomaly's states, an artefact as an item, the map's respawn points) is a [`Setup`] beside
-//! the [`World`]: the same ids and the same kind of columns, filled by the host when the match
-//! is made and read-only from then on ([`setup`]). It is never kept and never restored.
+//! the [`World`]: the same ids and the same kind of columns, written by the host alone, each row
+//! once (when the match is ready, and a gun's where one of its name is first met), and only read
+//! by the rules ([`setup`]). It is never kept and never restored.
 //!
 //! # Memory
 //!
@@ -128,7 +129,9 @@
 //! [`decode`] reads a checked world through those views, with the context the world was
 //! checked with (the bytes do not say which items a state has, nor which objects the world
 //! lists: the match does). [`encode`] writes a [`World`] as the bytes a game writes, with no
-//! context: what of the match shapes the bytes is held in the rows. The writers stand beside
+//! context: what of the match shapes the bytes is held in the rows. [`decode_part`] reads one
+//! part alone ([`wire::part`] has each part's reader by itself), for a game that holds only
+//! some parts here. The writers stand beside
 //! the readers they mirror (`world_frame::write` for the frame, `srp_validate::writer` and a
 //! writer in each view's module, `world_frame::animation::write` for a tree), so no offset or
 //! width of the format is said in this crate. `tests/corpus.rs` reads every recorded world,

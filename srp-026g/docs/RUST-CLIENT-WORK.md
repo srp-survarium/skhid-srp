@@ -3,6 +3,50 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## The match's state: one base for the parts that follow
+
+2026-12-30, `feat/theseus-match-base`, onto `integrate/theseus-match` (#5148). For #5145. It joins the host and the bullets
+(#5153), the tables' operations and the setup (#5152, over #5150) and the outside writers (#5151), and adds what every
+further part needs. PLAN-RUST-ENGINE.md, "The match's state in Rust: how", has the pattern as it is now.
+
+- Joined: `match-state`'s columns carry their live length (#5152) and are written where they lie (#5153), a setup too: no
+  world and no setup is held in the program. A match has room for 192 bullets, the game's pool. One reader of a part of
+  another game's world (`decode_part`), in place of the bullets' own.
+- Written:
+  - The host is the match's: it begins where a match is made and ends where the game's world has unloaded it (sites
+    `match_core.made` 0x2D5603, `match_core.unloaded` 0x1F8B5E; patch 523's hooks), no longer at the bullets' manager.
+  - A world of another game is read where the game reads it (site `world_load.read` 0x2D0B70: a 0xE8's two loads and a
+    replay's key frame), each part that is Rust's from its bytes with the context of patch 87's check
+    (`world_check::read_with`), into the room of the state the game reads the world into. Its load is the copy any load is.
+  - Each part has its accessor of the host: its own rows, and the setup to read.
+  - The setup stands beside the world (`vostok/match_setup.rs` writes it): the world's gravity when the match is ready, and
+    a gun's and a round's rows where one of that name is first met.
+  - A bullet holds the ids of its gun's and its round's rows since its shot and flies by them (the owner's decision that
+    day). A world's bytes name them by place, slot and rank as before; a bullet read of them is bound once, by the gun the
+    slot holds at that load.
+- Compiled and linked: yes (`tools/port compile` without a warning, `tools/port gone` with no change, `tools/port exe`).
+  The arena is 0x556b9c bytes of its limit 0x560000: 37,988 left, 32,768 fewer than #5153 had. Only the readers of the
+  parts that are Rust's are in it; all nine are 60 KB, so the limit has to rise before the players' parts come.
+  749,666 bytes of the game's code are traps. A match's state takes 13.7 MB of the process, asked for once: a world's
+  room is 573,820 bytes, the ring has 21, one more world is for a read of another game's, and the setup is 459,864.
+- Tested: `match-state`'s own tests, with the world corpus and release 118's game data: 7,066 recorded worlds, 5,144 pass
+  the upload check, all 5,144 read and write back as the same bytes and restore as the same world, as on #5152.
+- Proven: nothing of the game. No check of a patch ran, no self-test, no game was started, by the owner's word
+  ("less testing, more coding").
+- Played: no. Released: no.
+
+### Handoff
+
+- The comparison that proves the bullets is still to run: the same replay through this exe and #5148's with the world's
+  hash at every tick. A replay in which nobody's weapon slot changes while a bullet of theirs flies must give the same
+  hashes; one with a pickup in that moment may differ in that bullet (PLAN-RUST-ENGINE.md, Differences).
+- The checks of #5153's handoff still stand: the bullets' and the world's checks name the bullets' native save and load,
+  which are gone, and need a match made (`match_core.made`) before the manager.
+- The game's check context has no profiles, kits or map objects: the players' three parts and the objects cannot be read
+  with it until it has them (`world_check::Match::context`).
+- No hook stands where a late joiner's players are made; the setup's tables of a place need one when the players' lane
+  fills them.
+
 ## The match's state: the host and the bullets
 
 2026-12-30, `feat/theseus-match-host`, on `match-state` (#5150) over the match (#5148). For #5145: a load and a save of the

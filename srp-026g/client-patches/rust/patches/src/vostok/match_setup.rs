@@ -56,19 +56,21 @@ pub(super) unsafe fn at_start(core: raw::CoreWorld, thread: &Thread) {
     match_host::with(thread, |host| host.setup().game.get_mut().gravity = gravity);
 }
 
-/// The name of the gun in a place's weapon slot now: what the place picked into it, else its kit's own.
+/// The name of the gun in a place's weapon slot now: what the place picked into it, else its own of the kit it has in
+/// use (the world's own word of that, `core_place` +0Ch).
 ///
 /// # Safety
-/// `manager` is a live match's and `player` the player of `place` in it, on its thread.
-unsafe fn gun_in(
-    manager: raw::BulletManager,
-    thread: &Thread,
-    player: raw::Player,
-    place: Place,
-    slot: WeaponSlot,
-) -> Option<GunIx> {
-    // SAFETY: the caller's: a live manager's world, a live player's kit.
-    let (world, kit) = unsafe { (WorldKey::of(manager.core()?), read(player.kit())) };
+/// `manager` is a live match's, on its thread.
+unsafe fn gun_in(manager: raw::BulletManager, thread: &Thread, place: Place, slot: WeaponSlot) -> Option<GunIx> {
+    // SAFETY: the caller's: a live manager's world, whose places are asked only below their number.
+    let (world, kit) = unsafe {
+        let core = manager.core()?;
+        let (first, end) = (core.places()?, core.places_end()?);
+        if place.index() >= end.index_from(first)? {
+            return None;
+        }
+        (WorldKey::of(core), read(first.at(place.index()).kit()))
+    };
     let place = weapon_pickup::Place::new(place.wire())?;
     let slot = weapon_pickup::WeaponSlot::from_slot(slot.slot().wire())?;
     let own = || Some(Recipe::Kit(KitGun { place, kit: weapon_pickup::Kit::new(kit)?, slot }));
@@ -141,7 +143,8 @@ unsafe fn met(thread: &Thread, named: GunIx, gun: raw::Weapon, ammo: raw::AmmoDa
     })
 }
 
-/// The config of a shot: of the gun that fires it, in its shooter's `slot`, and the round `ammo` of `rank` in its list.
+/// The config of a shot: of the gun that fires it, by its shooter's place and the slot it is in, and the round `ammo`
+/// of the shot's rank in its list. With it the shooter's player now, if the world has one.
 ///
 /// # Safety
 /// `manager` is a live match's, on its thread; `gun` and `ammo` are alive.
@@ -155,10 +158,9 @@ pub(super) unsafe fn shot(
     // SAFETY: the caller's; the players the game's own lookup gives.
     unsafe {
         let player = raw::engine_bullet_player(manager.engine(), u32::from(origin.shooter.wire()));
-        let player = player.expect("match setup: a shot's shooter's player");
-        let named = gun_in(manager, thread, player, origin.shooter, origin.weapon);
+        let named = gun_in(manager, thread, origin.shooter, origin.weapon);
         let named = named.expect("match setup: the name of a gun that fires");
-        (met(thread, named, gun, ammo, origin.ammunition), Some(player))
+        (met(thread, named, gun, ammo, origin.ammunition), player)
     }
 }
 
@@ -173,7 +175,7 @@ pub(super) unsafe fn bound(thread: &Thread, manager: raw::BulletManager, origin:
     // object's vtable says it is one.
     unsafe {
         let player = raw::engine_bullet_player(manager.engine(), u32::from(origin.shooter.wire()))?;
-        let named = gun_in(manager, thread, player, origin.shooter, origin.weapon)?;
+        let named = gun_in(manager, thread, origin.shooter, origin.weapon)?;
         let flies = match_host::with(thread, |host| known(host.bullets().setup, named, origin.ammunition));
         if flies.is_some() {
             return flies;
@@ -202,7 +204,7 @@ pub(super) unsafe fn live_gun(
 ) -> Option<raw::Weapon> {
     // SAFETY: the caller's.
     unsafe {
-        if gun_in(manager, thread, player, origin.shooter, origin.weapon) != Some(named) {
+        if gun_in(manager, thread, origin.shooter, origin.weapon) != Some(named) {
             return None;
         }
         let gun = slot_gun(player, origin.weapon)?;
