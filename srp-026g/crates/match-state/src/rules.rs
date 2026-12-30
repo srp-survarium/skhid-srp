@@ -5,10 +5,10 @@
 //! |---|---|---|---|
 //! | the time limit | 1 | `time_limit` 16 | every step (the match's phase and clock) |
 //! | a place's respawn | 20 | `until` 4 | the respawn rule's step |
-//! | a respawn point | 255 | `inside` 2 | a respawn's choice of a point |
+//! | a respawn point | 765 | `inside` 2 | a respawn's choice of a point |
 //! | the mode | 1 | `mode` 44 | the mode rule's step |
 //! | a battery (modes 2, 3) | 16 | `at` 8 | the gather rule's step, a take, a delivery |
-//! | a lying battery | 16 | `motion` 96; `battery` 1, `safe` 64, `users` 21 | physics moves `motion`; `safe` and `users` at a take or a fall out of the world |
+//! | a lying battery | 16 | `battery` 1, `motion` 96; `safe` 64, `users` 21 | physics moves `motion`; `safe` and `users` at a take or a fall out of the world |
 //! | a container | 2 | `users` 21, `items` 17 | a delivery |
 //! | a research unit (mode 5) | 3 | `capture` 16; `marks` 80 | the rule's step reads `capture`; `marks` when a place goes in or out |
 //! | a place's last spawns (modes 8, 19, 20) | 20 | `last` 3 | a free-for-all respawn |
@@ -17,9 +17,14 @@
 //! | the blackboard | 1 | 2 | a death (whether its team respawns) |
 //!
 //! The bounds: a gather rule's `items_mask` is a u16 (16 batteries); a map has a container for
-//! each team; Research has `RR_MAX_ZONES` units. The format gives a map's respawn points no
-//! count and no limit (the rule's cook allocates what the map lists); 255 is what one byte
-//! names, which a free-for-all's spawn history does, and three times the most a map has (75).
+//! each team; Research has `RR_MAX_ZONES` units.
+//!
+//! The game has no bound for a map's respawn points: the rule's cook allocates what the map
+//! lists (0x2C697D), in three groups with a u32 count each (the rule's +194h, +198h, +19Ch),
+//! and the choice of a point takes its room from the stack by that count (0x3171ED). Only
+//! patch 142's spawn history names a point by a byte, in the third group alone (0 to 254).
+//! The table holds all three groups, so its bound is three times what that byte names, 765;
+//! the most a map of the game data has is 75.
 //!
 //! The section has no inner lengths: its shape is the match's (the mode, the map's batteries
 //! and respawn points, the roster's places). The rows hold that shape (the tables' lengths, the
@@ -32,6 +37,15 @@
 //! world pays 44 bytes for its mode and nothing for the desk a shooting range has (1,060
 //! bytes) or for sixteen batteries' transforms (some 3,000). One enum holding all of it would
 //! copy its largest variant every tick of every mode.
+//!
+//! WHAT CHANGES WHICH ROWS THERE ARE
+//!
+//! | what happens | operation | what holds after it |
+//! |---|---|---|
+//! | the map's batteries are made; in mode 3 one appears (`Timed::step`) | [`State::add_battery`] | a battery's number is its for the match |
+//! | a battery is picked up, put in a container, taken out of one, let fall (`picked_up`, `Container::gain`, `Container::lose`, `let_go`) | [`State::move_battery`] | a battery lies exactly while it has a body (`lying`, by battery), and is in exactly the container whose list has it, in the order they came |
+//! | somebody begins and ends a use of a container or of a lying battery | the list's `push`, `take`, `clear` | the users in the order they came |
+//! | the match is made: its respawn points, units, the mode's rule, the roster's scores | each table's `push` | made once; all else changes in place |
 
 use engine_math::{GameTime, Vec3};
 use srp_validate::Finite;
@@ -42,23 +56,24 @@ use srp_validate::world::{Context, Frame};
 use srp_validate::writer::Writer;
 
 use crate::bounds::PLACES;
-use crate::column::{Cell, List};
-use crate::error::{DecodeFault, EncodeFault};
+use crate::column::{Cell, Full, List, Row};
+use crate::error::{DecodeFault, EncodeFault, Refused};
 use crate::id::{Place, PlaceSet};
 use crate::units::Moment;
-use crate::{fixed, group, index, row, state_row, table};
+use crate::{fixed, group, index, row, sorted, state_row, table};
 
 /// The batteries a gather rule has at most: its mask's bits.
 pub const MAX_BATTERIES: usize = wire::Gather::BATTERIES;
 pub const CONTAINERS: usize = wire::Gather::CONTAINERS;
 pub const MAX_UNITS: usize = wire::Research::UNITS;
-/// What one byte names (the module's doc).
-pub const MAX_RESPAWN_POINTS: usize = 255;
+/// The respawn points of a map's three groups, each as many as one byte names (the module's
+/// doc).
+pub const MAX_RESPAWN_POINTS: usize = 3 * 255;
 
 index! {
     /// A respawn point of the map: its rank in the rule's three groups (team 0's, team 1's,
     /// team 2's), each in the map's order.
-    pub struct PointIx(u8) < MAX_RESPAWN_POINTS;
+    pub struct PointIx(u16) < MAX_RESPAWN_POINTS;
     /// A battery by its number.
     pub struct BatteryIx(u8) < MAX_BATTERIES;
     /// A battery lying in the world: its rank among those.
@@ -71,13 +86,9 @@ index! {
     pub struct Only(u8) < 1;
 }
 
-/// One of the two teams.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
-pub enum Team {
-    First,
-    Second,
-}
+/// One of the match's two teams: the rule's own (`game_core::tickets::Side`), which the
+/// statistics name a team by too.
+pub use game_core::tickets::Side as Team;
 
 /// Where the match is, with when that began (`timelimit_rule_core::m_current_state`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -238,54 +249,59 @@ fixed! {
 }
 
 table! {
-    /// The map's respawn points: each one's two counts of who is inside its zones.
-    pub struct RespawnPoints[PointIx; MAX_RESPAWN_POINTS] of RespawnPoint {
+    /// The map's respawn points: each one's two counts of who is inside its zones. Made with
+    /// the map; the counts change in place.
+    pub struct RespawnPoints[PointIx; MAX_RESPAWN_POINTS] of RespawnPoint with set {
         hot inside: [u8; 2],
     }
 
-    /// The batteries of modes 2 and 3 by number: the map's, in mode 3 those placed so far.
-    pub struct Batteries[BatteryIx; MAX_BATTERIES] of Battery {
+    /// The batteries of modes 2 and 3 by number: the map's, in mode 3 those placed so far
+    /// ([`State::add_battery`]). A battery's number is its for the match.
+    pub struct Batteries[BatteryIx; MAX_BATTERIES] of Battery with nothing {
         hot at: BatteryAt,
     }
 
-    /// The bodies of the batteries that lie in the world, one for each [`BatteryAt::Lying`].
-    pub struct LyingBatteries[LyingIx; MAX_BATTERIES] of LyingBattery {
-        hot motion: Motion,
-        /// Whose body it is.
-        cold battery: BatteryIx,
-        /// `m_last_safe_transform`.
-        cold safe: [f32; 16],
-        /// The places using it, in their order.
-        cold users: List<Place, PLACES>,
-    }
-
-    /// Research's units.
-    pub struct Units[UnitIx; MAX_UNITS] of Unit {
+    /// Research's units: made with the map.
+    pub struct Units[UnitIx; MAX_UNITS] of Unit with set {
         hot capture: Capture,
         /// Each place's mark: its share of the capture when it went in.
         cold marks: [u32; PLACES],
     }
 
-    pub struct FreezeTagRule[Only; 1] of FreezeTagRow {
+    /// Freeze Tag's rule, from the match's start in its mode.
+    pub struct FreezeTagRule[Only; 1] of FreezeTagRow with set {
         hot rule: FreezeTag,
     }
 
-    pub struct ArtefactHuntRule[Only; 1] of ArtefactHuntRow {
+    pub struct ArtefactHuntRule[Only; 1] of ArtefactHuntRow with set {
         hot rule: artefact_hunt_rule::Rule,
     }
 
-    pub struct CatchTheBatteryRule[Only; 1] of CatchTheBatteryRow {
+    pub struct CatchTheBatteryRule[Only; 1] of CatchTheBatteryRow with set {
         hot rule: catch_battery_rule::Rule,
     }
 
     /// A shooting range's weapon desk: the match's builds and each place's.
-    pub struct Desk[Only; 1] of DeskRow {
+    pub struct Desk[Only; 1] of DeskRow with set {
         cold desk: range_desk::State,
     }
 
-    /// Each roster place's kills and deaths: as many rows as the roster has places.
-    pub struct Scores[Place; PLACES] of Score {
+    /// Each roster place's kills and deaths: as many rows as the roster has places, from the
+    /// match's start.
+    pub struct Scores[Place; PLACES] of Score with set {
         hot kd: KillsDeaths,
+    }
+}
+
+sorted! {
+    /// The bodies of the batteries that lie in the world, by battery: one for each
+    /// [`BatteryAt::Lying`].
+    pub struct LyingBatteries[LyingIx; MAX_BATTERIES] of LyingBattery by battery: BatteryIx {
+        hot motion: Motion,
+        /// `m_last_safe_transform`.
+        cold safe: [f32; 16],
+        /// The places using it, in their order.
+        cold users: List<Place, PLACES>,
     }
 }
 
@@ -314,10 +330,105 @@ group! {
     }
 }
 
+/// Where a battery goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BatteryTo {
+    /// Into a player's hands (`Battery::picked_up`, `Container::lose`): his state has it from
+    /// now ([`crate::players::head::State::carry`]).
+    Hands,
+    /// Into a container (`Container::gain`): behind those in it.
+    Container {
+        container: ContainerIx,
+        spotted: u32,
+    },
+    /// Onto the ground (`let_go`, or a battery that appears): a body of its own, used by
+    /// nobody yet.
+    Ground {
+        spotted: u32,
+        motion: Motion,
+        safe: [f32; 16],
+    },
+}
+
+const NO_BATTERY: Refused = Refused::Missing { table: "Batteries" };
+
 impl State {
     /// The body of battery `battery`, if it lies in the world.
     pub fn lying_body(&self, battery: BatteryIx) -> Option<LyingIx> {
-        self.lying.ids().find(|id| self.lying.battery[*id] == battery)
+        self.lying.find(battery)
+    }
+
+    /// Where `battery` is now is `to`, and nowhere else: out of the container that had it
+    /// (those behind it move up) or off the ground (its body and who used it go), and into
+    /// the hands, a container's end or onto the ground.
+    fn put(&mut self, battery: BatteryIx, to: BatteryTo) -> Result<(), Refused> {
+        if let BatteryTo::Container { container, .. } = to
+            && self.containers.items[container].len() == MAX_BATTERIES
+        {
+            return Err(Refused::Full(Full {
+                table: "a container's batteries",
+                capacity: MAX_BATTERIES,
+            }));
+        }
+        match self.batteries.at[battery] {
+            BatteryAt::Carried => {}
+            BatteryAt::InContainer { container, .. } => {
+                self.containers.items[container].take(&battery);
+            }
+            BatteryAt::Lying { .. } => {
+                self.lying.take(battery);
+            }
+        }
+        self.batteries.at[battery] = match to {
+            BatteryTo::Hands => BatteryAt::Carried,
+            BatteryTo::Container { container, spotted } => {
+                self.containers.items[container].push(battery, "a container's batteries")?;
+                BatteryAt::InContainer { container, spotted }
+            }
+            BatteryTo::Ground {
+                spotted,
+                motion,
+                safe,
+            } => {
+                // A battery has one body at most, and the table a row for each battery.
+                self.lying.put(LyingBattery {
+                    battery,
+                    motion,
+                    safe,
+                    users: List::EMPTY,
+                })?;
+                BatteryAt::Lying { spotted }
+            }
+        };
+        Ok(())
+    }
+
+    /// A battery goes somewhere else (`Battery::picked_up`, `Container::gain` and `lose`,
+    /// `let_go`). A battery lies exactly while it has a body, and is in exactly the container
+    /// whose list has it.
+    pub fn move_battery(&mut self, battery: BatteryIx, to: BatteryTo) -> Result<(), Refused> {
+        if battery.index() >= self.batteries.len() {
+            return Err(NO_BATTERY);
+        }
+        self.put(battery, to)
+    }
+
+    /// One more battery, with the next number: the map's at the match's start, and in mode 3
+    /// one that appears (`Timed::step`).
+    pub fn add_battery(&mut self, to: BatteryTo) -> Result<BatteryIx, Refused> {
+        let battery = self.batteries.put_in(
+            usize::MAX,
+            Battery {
+                at: BatteryAt::Carried,
+            },
+        )?;
+        match self.put(battery, to) {
+            Ok(()) => Ok(battery),
+            Err(refused) => {
+                self.batteries.take_out(battery.index(), 1);
+                Err(refused)
+            }
+        }
     }
 }
 
@@ -412,9 +523,9 @@ pub(crate) fn decode(frame: &Frame<'_>, context: &Context<'_>, into: &mut State)
                     },
                     wire::Battery::Free(_) => BatteryAt::Lying { spotted: spotted.ok_or(DecodeFault::Unchecked)? },
                 };
-                let id = into.batteries.push(Battery { at })?;
+                let id = into.batteries.put_in(usize::MAX, Battery { at })?;
                 if let wire::Battery::Free(free) = battery {
-                    into.lying.push(LyingBattery {
+                    into.lying.put(LyingBattery {
                         motion: Motion {
                             transform: free.transform().map(Finite::get),
                             linear_velocity: Vec3::from_array(free.linear_velocity().map(Finite::get)),

@@ -5,15 +5,23 @@
 //! | slot of an inventory | 460: 23 for each of 20 places | hot `left` 8/4; cold `class` 1/1 | supplies (a reload, a pick-up, a use) read `left`; `class` is the kit's, set at a spawn |
 //! | gun | 40: the two weapon slots of each place | hot `gun` 20/4 | a gun's step, a reload |
 //! | gun in the hands | 20: one a place | hot `switch` 8/4, `recoil` 60/4, `spread` 44/4, `aim` 56/4, `action` 11/1, `portable` 120/4; cold `kit` 1/1, `held` 1/1 | the held gun's step: `recoil` and `spread` at a shot and every tick after it, `aim` while aiming, `action` every tick, `portable` every tick (the selector) |
-//! | medicine in use | 260 | hot `course` 12/4, `applied` 68/4 | the medkits' step |
-//! | oxygen tank | 260 | hot `tank` 16/4 | the tanks' step |
+//! | medicine in use | 260 | hot `slot` 2/2, `course` 8/4, `applied` 68/4 | the medkits' step |
+//! | oxygen tank | 260 | hot `slot` 2/2, `tank` 12/4 | the tanks' step |
 //!
 //! The bounds: an inventory has 23 slots (`inventory::deserialize`'s loop, 0x2FE7A9), two of
 //! them a weapon's (7 and 10) and eight ammunition's, so 13 can hold a medkit or a tank; a
-//! state reads its hands' part for one gun only, the one its player holds (0x2E35B1). A
-//! medicine's applied influences are one for each entry of its item's `data.influences`, a u8
-//! count of the game data with no cap in the format; [`MAX_INFLUENCES`] is 16, over twice the
-//! most seen (7, in the 1,003 medicines in use of 5,144 recorded worlds), and one with more is
+//! state reads its hands' part for one gun only, the one its player holds (0x2E35B1). The game
+//! data puts medicines in the six pockets alone and a tank on the back (`slots_restrictions`:
+//! 120 uses and 20 tanks for twenty places), but the game goes by an item's class, not by its
+//! slot, so the bound stays the format's 13 slots a place.
+//!
+//! A medicine's applied influences are one for each entry of its item's `data.influences`.
+//! The game has no bound for them but the count's byte (the medkit's +288h, read at 0x33CCB0:
+//! 255), and no buffer of its own: it allocates count x 20 bytes of records and count x 4 of
+//! applied amounts (0x33CCCC, 0x33CCF5). An influence works on one pool and a body has eight
+//! kinds of them (`damage_model.md`); the game data's medicines have 7 at most, which is the
+//! most seen too (in the 1,003 medicines in use of 5,144 recorded worlds). [`MAX_INFLUENCES`]
+//! is 16: a row for the byte's 255 would be 1,024 bytes for each of 260 uses. One with more is
 //! [`Full`], not read short. Those worlds have at most 5 medicines in use at once and 1 tank.
 //!
 //! The wire does not say which slots hold an item nor what each one is: a game reads a state
@@ -21,6 +29,16 @@
 //! there, `class` says what the kit made in it, and a gun's row has a chamber's flag, a
 //! mechanism's state, an ammunition switch and its hands' part exactly when the gun saves
 //! them. So a state is written back with no kit at hand.
+//!
+//! WHAT CHANGES WHICH ROWS THERE ARE
+//!
+//! | what happens | operation | what holds after it |
+//! |---|---|---|
+//! | a slot is given an item: a kit is filled, a gun is picked up (patch 85), a stack comes back (`Supplies::set`) | [`State::put_item`] | the slot holds the item with what its class has: a tank its row, a gun its state; nothing of what it held before |
+//! | an item goes: a kit is emptied, a gun is swapped out, an artefact's slot is freed (`Supplies::remove`) | [`State::take_item`] | no use, no tank, no gun and no hands' part of an item that is not there |
+//! | a medicine begins to work; it stops or is over (`Medicine::start`, `stop`, `rest`) | [`State::start_course`], `courses.take` | one use a slot, by slot, of a slot that holds a medicine; one applied amount for each influence |
+//! | a gun comes to the hands; the hands are empty | [`State::take_up`], [`State::put_away`] | the hands' rows are a held gun's, or empty |
+//! | a place leaves | [`State::clear`] | nothing of it is left |
 //!
 //! Every item of a state names its owner: the state's own place, the kit it uses and the item's
 //! own slot (anything else is refused, `ItemState::check`). So an item has no owner field; the
@@ -38,10 +56,10 @@ use srp_validate::writer::Writer;
 use super::portable::{self, Portable, number};
 use crate::bounds::{PLACES, SLOTS};
 use crate::column::{Full, List, Row};
-use crate::error::{DecodeFault, EncodeFault};
+use crate::error::{DecodeFault, EncodeFault, Refused};
 use crate::id::{Kit, Place, Slot, WeaponSlot};
 use crate::units::Moment;
-use crate::{fixed, group, index, row, state_row, table};
+use crate::{fixed, group, index, row, sorted, state_row};
 
 /// The slots of every place's inventory.
 pub const ITEM_SLOTS: usize = PLACES * SLOTS;
@@ -60,9 +78,9 @@ index! {
     pub struct SlotIx(u16) < ITEM_SLOTS;
     /// A weapon slot of a place.
     pub struct GunIx(u8) < GUNS;
-    /// A medicine in use, in no order.
+    /// A medicine in use: its rank among them, by slot.
     pub struct CourseIx(u16) < MAX_COURSES;
-    /// An oxygen tank, in no order.
+    /// An oxygen tank: its rank among them, by slot.
     pub struct TankIx(u16) < MAX_TANKS;
 }
 
@@ -222,23 +240,20 @@ row! {
     }
 
     /// A medicine in use: what is left of its use time and of its work, ms.
-    pub struct Course[size 12, align 4] {
+    pub struct Course[size 8, align 4] {
         pub activity_ms: u32 = 0,
         pub delay_ms: u32 = 0,
-        pub slot: SlotIx = SlotIx::FIRST,
-        pub spare: [u8; 2] = [0; 2],
     }
 
     /// An oxygen tank.
-    pub struct Tank[size 16, align 4] {
+    pub struct Tank[size 12, align 4] {
         pub amount_ms: u32 = 0,
         /// Oxygen Rush's boost on it (exe patch 180): `None` off.
         pub rush: Option<RushEnd> = None,
-        pub slot: SlotIx = SlotIx::FIRST,
         /// Its use without a break toward the next Oxygen Rush, below 20,000 ms of air.
         pub used_ms: u16 = 0,
         pub active: bool = false,
-        pub spare: [u8; 3] = [0; 3],
+        pub spare: u8 = 0,
     }
 }
 
@@ -368,16 +383,16 @@ fixed! {
     }
 }
 
-table! {
-    /// The medicines in use: one a slot at most, found by its slot.
-    pub struct Courses[CourseIx; MAX_COURSES] of InUse {
+sorted! {
+    /// The medicines in use, by slot: one a slot at most.
+    pub struct Courses[CourseIx; MAX_COURSES] of InUse by slot: SlotIx {
         hot course: Course,
         /// What each of its influences has done so far.
         hot applied: List<f32, MAX_INFLUENCES>,
     }
 
-    /// The oxygen tanks: one a slot at most, found by its slot.
-    pub struct Tanks[TankIx; MAX_TANKS] of Carried {
+    /// The oxygen tanks, by slot: one for each slot that holds a tank.
+    pub struct Tanks[TankIx; MAX_TANKS] of Carried by slot: SlotIx {
         hot tank: Tank,
     }
 }
@@ -393,15 +408,140 @@ group! {
     }
 }
 
+/// What a slot is given: an item of each class with what only that class has.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Put {
+    Plain,
+    /// Not in use.
+    Medicine,
+    OxygenTank(Tank),
+    /// In one of the two weapon slots alone.
+    Gun(Gun),
+}
+
+/// A gun's part in its holder's hands, whole.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InHands {
+    pub switch: AmmoSwitch,
+    pub recoil: Recoil,
+    pub spread: Spread,
+    pub aim: Aim,
+    pub action: Action,
+    pub portable: Portable,
+}
+
+const NO_ITEM: Refused = Refused::Missing { table: "Slots" };
+const NO_GUN: Refused = Refused::Missing { table: "Guns" };
+
 impl State {
     /// The medicine in use of `slot`, if one is.
     pub fn course_of(&self, slot: SlotIx) -> Option<CourseIx> {
-        self.courses.ids().find(|id| self.courses.course[*id].slot == slot)
+        self.courses.find(slot)
     }
 
     /// The tank of `slot`, if the slot holds one.
     pub fn tank_of(&self, slot: SlotIx) -> Option<TankIx> {
-        self.tanks.ids().find(|id| self.tanks.tank[*id].slot == slot)
+        self.tanks.find(slot)
+    }
+
+    /// Gives `slot` an item, in place of what it held (`Supplies::set`: a kit that is filled,
+    /// a gun picked up, a stack that came back): the slot holds it with `left` of it, and has
+    /// what its class has and nothing of another's (a tank its air, a gun its state; no
+    /// medicine in use, and no gun in the hands that is not there any more).
+    pub fn put_item(&mut self, slot: SlotIx, left: Left, item: Put) -> Result<(), Refused> {
+        let weapon = WeaponSlot::of_wire(slot.slot().wire());
+        if matches!(item, Put::Gun(_)) && weapon.is_none() {
+            return Err(NO_GUN);
+        }
+        if matches!(item, Put::OxygenTank(_)) && !self.tanks.has(slot) && self.tanks.room() == 0 {
+            return Err(Refused::Full(Full {
+                table: "Tanks",
+                capacity: MAX_TANKS,
+            }));
+        }
+        self.take_item(slot);
+        self.slots.left[slot] = Some(left);
+        self.slots.class[slot] = match item {
+            Put::Plain => Class::Plain,
+            Put::Medicine => Class::Medicine,
+            Put::OxygenTank(tank) => {
+                self.tanks.put(Carried { slot, tank })?;
+                Class::OxygenTank
+            }
+            Put::Gun(gun) => {
+                if let Some(weapon) = weapon {
+                    self.guns.gun[GunIx::of(slot.place(), weapon)] = Some(gun);
+                }
+                Class::Gun
+            }
+        };
+        Ok(())
+    }
+
+    /// Takes the item of `slot` away (`Supplies::remove`): the slot holds none, and nothing
+    /// of the item is left (its use, its air, its gun's state, its part in the hands).
+    pub fn take_item(&mut self, slot: SlotIx) {
+        self.slots.clear(slot);
+        self.courses.take(slot);
+        self.tanks.take(slot);
+        if let Some(weapon) = WeaponSlot::of_wire(slot.slot().wire()) {
+            let place = slot.place();
+            self.guns.gun[GunIx::of(place, weapon)] = None;
+            if self.hands.held[place] == Some(weapon) {
+                self.put_away(place);
+            }
+        }
+    }
+
+    /// A medicine begins to work (`Medicine::start`), with a nought for each influence of
+    /// its item, until `courses.take` (`stop`, `rest`). The slot holds a medicine.
+    pub fn start_course(
+        &mut self,
+        slot: SlotIx,
+        course: Course,
+        influences: usize,
+    ) -> Result<CourseIx, Refused> {
+        if self.slots.left[slot].is_none() || self.slots.class[slot] != Class::Medicine {
+            return Err(NO_ITEM);
+        }
+        let mut applied = List::EMPTY;
+        for _ in 0..influences {
+            applied.push(0.0, "a medicine's influences")?;
+        }
+        Ok(self.courses.put(InUse {
+            slot,
+            course,
+            applied,
+        })?)
+    }
+
+    /// A gun comes to its holder's hands (`take_a_gun`, the switch): the one gun of the place
+    /// that has a part there. The slot holds a gun.
+    pub fn take_up(
+        &mut self,
+        place: Place,
+        weapon: WeaponSlot,
+        hands: InHands,
+    ) -> Result<(), Refused> {
+        if self.guns.gun[GunIx::of(place, weapon)].is_none() {
+            return Err(NO_GUN);
+        }
+        self.hands.held[place] = Some(weapon);
+        self.hands.switch[place] = hands.switch;
+        self.hands.recoil[place] = hands.recoil;
+        self.hands.spread[place] = hands.spread;
+        self.hands.aim[place] = hands.aim;
+        self.hands.action[place] = hands.action;
+        self.hands.portable[place] = hands.portable;
+        Ok(())
+    }
+
+    /// The hands of `place` hold no gun: nothing of the one they held is left there, so two
+    /// worlds with empty hands are the same world.
+    pub fn put_away(&mut self, place: Place) {
+        let kit = self.hands.kit[place];
+        self.hands.clear(place);
+        self.hands.kit[place] = kit;
     }
 
     /// Takes everything of `place` away: a place that left, or whose state is read anew.
@@ -413,12 +553,8 @@ impl State {
             self.guns.clear(GunIx::of(place, slot));
         }
         self.hands.clear(place);
-        while let Some(id) = self.courses.ids().find(|id| self.courses.course[*id].slot.place() == place) {
-            self.courses.remove(id);
-        }
-        while let Some(id) = self.tanks.ids().find(|id| self.tanks.tank[*id].slot.place() == place) {
-            self.tanks.remove(id);
-        }
+        self.courses.take_where(|slot| slot.place() == place);
+        self.tanks.take_where(|slot| slot.place() == place);
     }
 }
 
@@ -586,12 +722,11 @@ pub(crate) fn decode(
                     for influence in active.applied_influences() {
                         applied.push(influence.get(), "a medicine's influences")?;
                     }
-                    into.courses.push(InUse {
+                    into.courses.put(InUse {
+                        slot: at,
                         course: Course {
                             activity_ms: active.activity_time_ms(),
                             delay_ms: active.delay_ms(),
-                            slot: at,
-                            spare: [0; 2],
                         },
                         applied,
                     })?;
@@ -599,14 +734,14 @@ pub(crate) fn decode(
                 Class::Medicine
             }
             wire::ItemBody::OxygenTank(tank) => {
-                into.tanks.push(Carried {
+                into.tanks.put(Carried {
+                    slot: at,
                     tank: Tank {
                         amount_ms: tank.amount_ms(),
                         rush: NonZeroU32::new(tank.oxygen_rush().raw()).map(RushEnd),
-                        slot: at,
                         used_ms: tank.oxygen_rush_use().raw(),
                         active: tank.active(),
-                        spare: [0; 3],
+                        spare: 0,
                     },
                 })?;
                 Class::OxygenTank

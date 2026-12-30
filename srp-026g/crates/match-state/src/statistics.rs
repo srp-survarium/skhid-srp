@@ -24,6 +24,14 @@
 //! sparse form is made by the section's writers beside its readers. Each such list has an
 //! entry exactly where the table is not 0 (the writers' own tests), so a 0 here is the wire's
 //! absence and nothing else: no row has a flag beside a value.
+//!
+//! WHAT CHANGES WHICH ROWS THERE ARE
+//!
+//! | what happens | operation | what holds after it |
+//! |---|---|---|
+//! | something of a weapon is counted for a place the first time (patch 165, `PlaceWeapons::count`) | [`PlaceWeapons::entry`] | a place's weapons by dictionary id, the one of no weapon known first; a sixteenth is counted as no weapon known, so the table is never full; none ever goes |
+//! | a place leaves and is out; it comes back (patch 425, `departed::left`, `entered`) | [`State::note`], `notes.take` | one note a place, by place |
+//! | the match is made: a record for each battery | `batteries.push` | made once; all else changes in place |
 
 use core::num::NonZeroU32;
 
@@ -34,10 +42,10 @@ use srp_validate::writer::Writer;
 use weapon_pickup::Record;
 
 use crate::bounds::{KITS, PLACES};
-use crate::column::{Cell, Each, List};
+use crate::column::{Cell, Each, Full, List, Row};
 use crate::error::{DecodeFault, EncodeFault};
 use crate::id::{Kit, Place};
-use crate::{fixed, group, index, row, state_row, table};
+use crate::{fixed, group, index, row, sorted, state_row, table};
 
 /// The score events a record counts (`match_stats_events_dict_enum`).
 pub const EVENTS: usize = wire::EVENTS;
@@ -48,9 +56,12 @@ pub const WEAPONS: usize = wire::WEAPONS;
 /// The items of a profile: what a note stores a value for each of.
 pub const MAX_ITEMS: usize = departed_block::MAX_ITEMS;
 
+/// A battery's record is found by the battery's number in the gather rule: the one id of a
+/// battery.
+pub use crate::rules::BatteryIx;
+const _: () = assert!(MAX_BATTERIES == crate::rules::MAX_BATTERIES);
+
 index! {
-    /// A battery's record: the battery's number in the gather rule.
-    pub struct BatteryIx(u8) < MAX_BATTERIES;
     /// One of a place's counted weapons: its rank among them, rising by dictionary id, the
     /// one of no weapon known first.
     pub struct WeaponIx(u8) < WEAPONS;
@@ -58,13 +69,8 @@ index! {
     pub struct NoteIx(u8) < PLACES;
 }
 
-/// One of the two teams.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
-pub enum Team {
-    First,
-    Second,
-}
+/// One of the match's two teams: the rules' own.
+pub use crate::rules::Team;
 
 /// The leader the standing names (`m_winner_team`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -239,8 +245,6 @@ row! {
 }
 
 state_row! {
-    Team[size 1, align 1] = Team::First;
-    Option<Team>[size 1, align 1] = None;
     Winner[size 1, align 1] = Winner::Unset;
     Keeps[size 1, align 1] = Keeps::Nothing;
     LastTaker[size 2, align 1] = LastTaker::NotRecorded;
@@ -263,25 +267,29 @@ fixed! {
 }
 
 table! {
-    pub struct Batteries[BatteryIx; MAX_BATTERIES] of Battery {
+    /// The batteries' records, by battery: as many as the match has batteries, from its start.
+    pub struct Batteries[BatteryIx; MAX_BATTERIES] of Battery with set {
         hot carried: Carried,
         hot status: BatteryStatus,
         cold last_taker: LastTaker,
         hot held: Held,
     }
 
-    /// One place's weapons (exe patch 165).
-    pub struct PlaceWeapons[WeaponIx; WEAPONS] of Weapon {
-        /// The items dictionary's id; `None`: no weapon known (the first row then).
-        cold weapon: Option<wire::DictId>,
+}
+
+sorted! {
+    /// One place's weapons (exe patch 165), by the items dictionary's id; `None`, no weapon
+    /// known, is the first row then. A weapon comes when something of it is first counted
+    /// ([`PlaceWeapons::entry`]) and never goes.
+    pub struct PlaceWeapons[WeaponIx; WEAPONS] of Weapon by weapon: Option<wire::DictId> {
         /// The time in the place's hands while alive.
         hot held_ms: u32,
         cold counts: WeaponCounts,
     }
 
-    /// The places that left and are out (exe patch 425).
-    pub struct Notes[NoteIx; PLACES] of Note {
-        cold place: Place,
+    /// The places that left and are out (exe patch 425), by place: written when one leaves
+    /// ([`State::note`]), taken when it comes back (`notes.take`).
+    pub struct Notes[NoteIx; PLACES] of Note by place: Place {
         cold left: Left,
         /// Each item of the place's profile: a stack's amount in store, or a condition.
         cold stored: List<u32, MAX_ITEMS>,
@@ -297,6 +305,46 @@ group! {
         pub standing: Cell<Standing> = Cell::EMPTY,
         pub weapons: Each<Place, PlaceWeapons, PLACES> = Each::of([PlaceWeapons::EMPTY; PLACES]),
         pub notes: Notes = Notes::EMPTY,
+    }
+}
+
+impl PlaceWeapons {
+    /// Whether one more weapon fits beside the row of no weapon known, there or not yet.
+    fn room_for_a_weapon(&self) -> bool {
+        self.len() < if self.has(None) { WEAPONS } else { WEAPONS - 1 }
+    }
+
+    /// The row something of `weapon` is counted in, made when it has none yet
+    /// (`srp_validate::world::weapons::PlaceWeapons::count`, the rule's one definition): a
+    /// weapon with no row and no room for one (fifteen others) is counted as no weapon
+    /// known. So the table is never full.
+    pub fn entry(&mut self, weapon: Option<wire::DictId>) -> Result<WeaponIx, Full> {
+        let weapon = weapon.filter(|known| self.has(Some(*known)) || self.room_for_a_weapon());
+        match self.find(weapon) {
+            Some(id) => Ok(id),
+            None => self.put(Weapon {
+                weapon,
+                held_ms: 0,
+                counts: WeaponCounts::EMPTY,
+            }),
+        }
+    }
+}
+
+impl State {
+    /// A place leaves and is out (`departed::left`): what it was in and had, until it comes
+    /// back (`notes.take`).
+    pub fn note(
+        &mut self,
+        place: Place,
+        left: Left,
+        stored: List<u32, MAX_ITEMS>,
+    ) -> Result<NoteIx, Full> {
+        self.notes.put(Note {
+            place,
+            left,
+            stored,
+        })
     }
 }
 
@@ -385,7 +433,7 @@ pub(crate) fn decode(frame: &Frame<'_>, context: &Context<'_>, into: &mut State)
         keeps = Keeps::Weapons;
         for (place, counted) in Place::first(context.places).zip(weapons.places()) {
             for counts in counted.counts() {
-                into.weapons[place].push(Weapon {
+                into.weapons[place].put(Weapon {
                     weapon: counts.weapon(),
                     held_ms: counts.held_ms(),
                     counts: WeaponCounts {
@@ -413,7 +461,10 @@ pub(crate) fn decode(frame: &Frame<'_>, context: &Context<'_>, into: &mut State)
             grenade: counts.grenade(),
         };
         for (victim, died) in Place::first(context.places).zip(deaths.places()) {
-            let mut hands = Hands { nobody: dealt(died.by(None)), ..<Hands as crate::column::Row>::EMPTY };
+            let mut hands = Hands {
+                nobody: dealt(died.by(None)),
+                ..<Hands as Row>::EMPTY
+            };
             for (by, killer) in hands.by.iter_mut().zip(srp_validate::Place::all()) {
                 *by = dealt(died.by(Some(killer)));
             }
@@ -427,11 +478,11 @@ pub(crate) fn decode(frame: &Frame<'_>, context: &Context<'_>, into: &mut State)
         wire::Notes::Read(departed) => {
             keeps = Keeps::Notes;
             for (place, kept) in departed.places() {
-                let mut stored = <List<u32, MAX_ITEMS> as crate::column::Row>::EMPTY;
+                let mut stored = <List<u32, MAX_ITEMS> as Row>::EMPTY;
                 for value in kept.stored().items() {
                     stored.push(*value, "a note's stored items")?;
                 }
-                into.notes.push(Note {
+                into.notes.put(Note {
                     place: place_of(place)?,
                     left: Left {
                         kit: Kit::of_wire(kept.kit().get()).ok_or(DecodeFault::Unchecked)?,

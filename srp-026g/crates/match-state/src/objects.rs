@@ -3,8 +3,8 @@
 //!
 //! | kind | most | rows | read by |
 //! |---|---|---|---|
-//! | held object (a grenade or a trap of a kit) | 512 | `what` 4 | the list's order: the wire alone |
-//! | grenade | 512 | `flag_144` 1 | nothing (the game only saves it) |
+//! | held object (a grenade or a trap of a kit) | 1,800 | `what` 4 | the list's order: the wire alone |
+//! | grenade | 1,800 | `spent` 1 | a throw (which of a set is next) |
 //! | thrown grenade | 512 | `of` 2, `fuse` 8 | the grenades' step: who goes off now |
 //! | grenade in the physics world | 512 | `of` 2, `body` 88 | the grenades' step, the blast |
 //! | grenade's toxic cloud | 512 | `of` 2, `cloud` 16 | the poison's step |
@@ -17,23 +17,41 @@
 //! | artefact container | 128 | `holds` 8, `users` 21 | the anomaly's spawn (`holds`), a take (`users`) |
 //! | artefact | 255 | `state` 20, `item` 12, `kind` 1 | the artefacts' step reads `state`; `item` at a take or an activation |
 //! | artefact on the ground with its release known | 255 | `of` 1, `release` 20 | where it lies now |
-//! | armed Sponge in the air | 128 | `of` 1, `body` 88 | the Sponges' step |
-//! | exploded Sponge's cloud | 128 | `of` 1, `cloud` 8, `zone` 8, `transform` 64 | the cloud's step |
-//! | Sponge's detached cloud | 256 | `of` 1, `gas` 20, `zone` 8 | the clouds' step |
+//! | armed Sponge in the air | 255 | `of` 1, `body` 88 | the Sponges' step |
+//! | exploded Sponge's cloud | 255 | `of` 1, `cloud` 8, `zone` 8, `transform` 64 | the cloud's step |
+//! | Sponge's detached cloud | 256 | `at` 2, `gas` 20, `zone` 8 | the clouds' step |
 //!
 //! WHERE THE BOUNDS COME FROM
 //!
-//! The section has no count, no id and no length per object, so the format bounds none of these
-//! but the artefacts: a container names its artefact by a byte with 0xFF for none, so a world's
-//! artefacts are 255 at most. Every other bound is decided here, at two to four times the most
-//! there is (2026-12-30): the maps of the game data (553 map modes) have at most 10 lone damage
-//! zones, 2 resupply zones, 29 anomalies with one zone group in a state and 10 zones in a group
-//! (28 groups and 28 zones a map), 35 containers, 240 artefacts and 40 Sponges; the recorded
-//! worlds list at most 138 grenades and traps, 12 for one place's three kits (so 240 for twenty
-//! such places). A Sponge has 16 cloud zones of its own (`sponge::gas::CAPACITY`), each cloud
-//! shorter than the one before (15 s, then 70 % of it), so 256 at once is every Sponge of the
-//! fullest map with six. A world with more of a kind is not read short: the read says which
-//! table was full.
+//! The section has no count, no id and no length per object, so the format bounds none of
+//! these but the artefacts: a container names its artefact by a byte with 0xFF for none, so a
+//! world's artefacts are 255 at most, and a Sponge is an artefact, so as many can fly or have
+//! their cloud on.
+//!
+//! - **Held objects, 1,800.** The game's list is intrusive (core+18914h, +18918h) and has no
+//!   bound; a slot's count is a u16 cut to what its player has in store (0x2FCC5F), and a set
+//!   makes one object for each of its count (0x309EC0, 0x3067A0). What bounds it is the game
+//!   data and the lobby: grenades and traps go in the six pockets alone (slots 13..18,
+//!   `slots_restrictions`), five to a pocket at most (`loadouts::MAX_POCKET_UNITS`), so 30 a
+//!   kit, 90 a place with its three kits and 1,800 for twenty places. The recorded worlds list
+//!   at most 138, 12 for one place.
+//! - **What is out of its set at once, 512** (`thrown`, `flights`, `toxic`, `laid`): the game
+//!   bounds it by the list alone. Each is a pool: at the list's own bound their rows would be
+//!   392 KB of a world's room, for what a match has a handful of.
+//! - **The map's own, decided here**: the game holds lone zones, resupply zones, anomalies,
+//!   an anomaly's states, a state's groups, a group's zones and an anomaly's containers in
+//!   vectors its cook sizes from the map (anomalies at the project's +1D8h, groups at a
+//!   state's +1Ch, zones at a group's +14h, containers at an anomaly's +140h), with no bound
+//!   but the state's index (a byte, 0xFF for none: 255 states). The bounds are two to four
+//!   times the most a map of the game data has (553 map modes, 2026-12-30): 10 lone damage
+//!   zones, 2 resupply zones, 29 anomalies with one zone group in a state and 10 zones in a
+//!   group (28 groups and 28 zones a map), 35 containers, 240 artefacts and 40 Sponges.
+//! - **A Sponge's detached clouds, 256**: a Sponge has 16 cloud zones of its own
+//!   (`sponge::gas::CAPACITY`, the mask's bits), so 4,080 for 255 Sponges; each cloud is
+//!   shorter than the one before (15 s, then 70 % of it), so 256 at once is every Sponge of
+//!   the fullest map with six. A pool.
+//!
+//! A world with more of a kind is not read short: the read says which table was full.
 //!
 //! THE LAYOUT
 //!
@@ -54,30 +72,57 @@
 //! the wire's order, so each range starts where the one before ended; `encode` refuses a state
 //! where they do not.
 //!
+//! WHAT CHANGES WHICH ROWS THERE ARE
+//!
+//! | what happens | operation | what holds after it |
+//! |---|---|---|
+//! | a place is bound (the match's start, a late joiner): its kits' grenades and traps come to the list's front | [`State::bind`] | the list's grenades rank 0.. in its order, and so its traps; every `of` of `thrown`, `flights`, `toxic` and `laid` names the grenade or trap it named |
+//! | a pin is pulled; a grenade goes off or is disarmed | [`State::arm`], `thrown.take` | one fuse a grenade, by grenade; the grenade is of the list |
+//! | a grenade leaves the hand, lands or goes off | [`State::fly`], `flights.take` | the same of its body |
+//! | a smoke grenade's blast leaves a toxic cloud; a round starts | [`State::poison`], `toxic.take`, `toxic.take_where` | the same of its cloud |
+//! | a trap is laid, or laid again; its time is over | [`State::lay`], `laid.take` | one row a trap, by trap; the trap is of the list |
+//! | somebody begins and ends a use (a trap's disarming, a crate, a container) | `Users::push`, `Users::take`, `Users::clear` | the users in the order they came |
+//! | an anomaly goes on to another state, or to none | [`State::begin_state`], [`State::end_state`] | every anomaly's groups and every group's zones are one range, each starting where the one before ended |
+//! | the map's objects are made | [`State::add_anomaly`], `lone_zones.push`, `resupply_zones.push` | an anomaly's containers and artefacts are one range each; an artefact's id is its place in the world's list for good |
+//! | an artefact is let go on the ground, and taken | [`State::release`], `releases.take` | one release an artefact, by artefact |
+//! | a Sponge is thrown, bursts or is caught; its cloud ends | [`State::sponge_flies`], [`State::sponge_bursts`], `sponge_flights.take`, `sponge_bursts.take` | one row an artefact, by artefact |
+//! | a Sponge leaves a cloud behind, in a zone of its own or in place of the one nearest its end; a cloud ends | [`State::leave_gas`], `gases.take`, `gases.take_where` | one row a Sponge's zone, by Sponge and zone |
+//!
+//! No artefact, container, anomaly, zone of the map or held object ever goes: a row that names
+//! one (`Holds::artefact`, a kit's artefact slots, an `of`) names it for the match. A row of the
+//! tables found by their owner (`thrown` to `gases`) is named by nobody: its id is its rank now.
+//!
 //! NOT IN A WORLD
 //!
 //! The bytes do not say whose kit a grenade or a trap is of, nor an anomaly's other states (their
 //! groups and zones are the map's config), nor an artefact's item (its uses): the reader is given
-//! the list ([`Context::objects`]). What of the list shapes the bytes is held here (each held
-//! object's kind, whether an anomaly grows artefacts, the current state's groups, each
-//! artefact's kind); what does not is not.
-
-use core::marker::PhantomData;
+//! the list ([`Context::objects`]), and the rules read them of the match's setup
+//! ([`crate::setup`]). What of the list shapes the bytes is held here (each held object's kind,
+//! whether an anomaly grows artefacts, the current state's groups, each artefact's kind); what
+//! does not is not.
 
 use engine_math::{GameTime, Vec3};
 use srp_validate::world as wire;
 use srp_validate::world::{Context, Frame};
 use srp_validate::writer::Writer;
 
-use crate::bounds::PLACES;
+use crate::bounds::{KITS, PLACES};
+pub use crate::column::Range;
 use crate::column::{Full, List, Row};
-use crate::error::{DecodeFault, EncodeFault, Needs};
+use crate::error::{DecodeFault, EncodeFault, Needs, Refused};
 use crate::id::{Index, Kit, Place, PlaceSet, Slot};
 use crate::units::Moment;
-use crate::{group, index, row, state_row, table};
+use crate::{group, index, row, sorted, state_row, table};
 
+/// The pockets of a kit (slots 13..18, `slots_restrictions`) and the most units one holds
+/// (`loadouts::MAX_POCKET_UNITS`): what bounds the grenades and traps of a kit.
+pub const POCKETS: usize = 6;
+pub const POCKET_UNITS: usize = 5;
 /// The grenades and traps of every place's kits (the module's doc).
-pub const MAX_HELD: usize = 512;
+pub const MAX_HELD: usize = PLACES * KITS * POCKETS * POCKET_UNITS;
+/// The grenades that are thrown, fly or keep a cloud at once, and the traps that lie: a pool
+/// each (the module's doc).
+pub const MAX_OUT: usize = 512;
 pub const MAX_LONE_ZONES: usize = 32;
 pub const MAX_RESUPPLY_ZONES: usize = 8;
 pub const MAX_ANOMALIES: usize = 64;
@@ -86,8 +131,8 @@ pub const MAX_ZONES: usize = 256;
 pub const MAX_CONTAINERS: usize = 128;
 /// What a container's byte can name: 0xFF is none.
 pub const MAX_ARTEFACTS: usize = 255;
-/// The Sponges that are in the air, or have their cloud on, at once.
-pub const MAX_SPONGES: usize = 128;
+/// The Sponges that are in the air, or have their cloud on, at once: a Sponge is an artefact.
+pub const MAX_SPONGES: usize = MAX_ARTEFACTS;
 pub const MAX_GASES: usize = 256;
 /// The cloud zones a Sponge has.
 pub const GAS_SLOTS: usize = sponge::gas::CAPACITY;
@@ -99,10 +144,10 @@ index! {
     pub struct GrenadeIx(u16) < MAX_HELD;
     /// A trap: its rank among the list's traps.
     pub struct TrapIx(u16) < MAX_HELD;
-    pub struct ThrownIx(u16) < MAX_HELD;
-    pub struct FlightIx(u16) < MAX_HELD;
-    pub struct ToxicIx(u16) < MAX_HELD;
-    pub struct LaidIx(u16) < MAX_HELD;
+    pub struct ThrownIx(u16) < MAX_OUT;
+    pub struct FlightIx(u16) < MAX_OUT;
+    pub struct ToxicIx(u16) < MAX_OUT;
+    pub struct LaidIx(u16) < MAX_OUT;
     /// A damage zone of the map that no anomaly drives.
     pub struct LoneZoneIx(u8) < MAX_LONE_ZONES;
     pub struct ResupplyIx(u8) < MAX_RESUPPLY_ZONES;
@@ -122,60 +167,8 @@ index! {
     pub struct GasSlot(u8) < GAS_SLOTS;
 }
 
-/// The things one thing owns: `count` ids from `first` on, in their table's order.
-#[derive(Debug)]
-#[repr(C)]
-pub struct Range<I> {
-    first: u16,
-    count: u16,
-    of: PhantomData<I>,
-}
-
-impl<I> Clone for Range<I> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<I> Copy for Range<I> {}
-
-impl<I> PartialEq for Range<I> {
-    fn eq(&self, other: &Self) -> bool {
-        (self.first, self.count) == (other.first, other.count)
-    }
-}
-
-impl<I: Index> Range<I> {
-    pub const NONE: Self = Self { first: 0, count: 0, of: PhantomData };
-
-    /// The `count` ids from `first` on; `None` when the table has not that many.
-    pub fn new(first: usize, count: usize) -> Option<Self> {
-        first.checked_add(count).filter(|end| *end <= I::BOUND)?;
-        Some(Self { first: u16::try_from(first).ok()?, count: u16::try_from(count).ok()?, of: PhantomData })
-    }
-
-    pub fn first(self) -> usize {
-        usize::from(self.first)
-    }
-
-    pub fn len(self) -> usize {
-        usize::from(self.count)
-    }
-
-    pub fn is_empty(self) -> bool {
-        self.count == 0
-    }
-
-    pub fn ids(self) -> impl Iterator<Item = I> + use<I> {
-        (self.first()..self.first() + self.len()).filter_map(I::new)
-    }
-}
-
-impl<I: Index> Row for Range<I> {
-    const EMPTY: Self = Self::NONE;
-}
-
-/// The places that use a usable object now (`m_usable_object_users`), in its order.
+/// The places that use a usable object now (`m_usable_object_users`), in the order they came:
+/// one who begins is pushed, one who ends is taken out and those after move up.
 pub type Users = List<Place, PLACES>;
 
 /// What a held object is, and which of its kind.
@@ -303,9 +296,56 @@ row! {
         /// The Sponge's charge before the throw.
         pub prior_uses: u16 = 0,
         pub owner: Place = Place::FIRST,
-        /// Which of the Sponge's cloud zones.
+        pub spare: u8 = 0,
+    }
+
+    /// Where a Sponge's detached cloud is: which Sponge's, and which of its cloud zones.
+    pub struct GasAt[size 2, align 1] {
+        pub artefact: ArtefactIx = ArtefactIx::FIRST,
         pub slot: GasSlot = GasSlot::FIRST,
     }
+}
+
+impl PartialOrd for GasAt {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Eq for GasAt {}
+
+impl Ord for GasAt {
+    /// By Sponge, then by zone: the wire's order.
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        (self.artefact, self.slot).cmp(&(other.artefact, other.slot))
+    }
+}
+
+/// A zone group of a state that begins: how it turns its zones, and how many it has.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum NewGroup {
+    /// `keep_all_zones_active`: its zones begin on, not hit yet.
+    KeepAll { zones: usize },
+    /// Its zones begin off; the group's turn sets them on.
+    Switched {
+        next_recharge: GameTime,
+        zones: usize,
+    },
+}
+
+impl NewGroup {
+    fn zones(self) -> usize {
+        match self {
+            NewGroup::KeepAll { zones } | NewGroup::Switched { zones, .. } => zones,
+        }
+    }
+}
+
+/// What a held object of a place that is bound is: a grenade or a trap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bound {
+    Grenade,
+    Trap,
 }
 
 /// A laid trap's `m_trap_state`.
@@ -441,92 +481,97 @@ state_row! {
 
 table! {
     /// The world's list of grenades and traps, in its order: the newest bound place's first.
-    pub struct HeldList[HeldIx; MAX_HELD] of Held {
+    /// It grows at its front when a place is bound ([`State::bind`]) and never shrinks.
+    pub struct HeldList[HeldIx; MAX_HELD] of Held with nothing {
         cold what: HeldKind,
     }
 
-    pub struct Grenades[GrenadeIx; MAX_HELD] of Grenade {
-        /// The grenade core's bool at +0x144: saved and loaded, read by nothing else.
-        cold flag_144: bool,
+    pub struct Grenades[GrenadeIx; MAX_HELD] of Grenade with nothing {
+        /// The grenade core's bool at +0x144, which a world has: it is thrown and gone, so its
+        /// set gives another next.
+        cold spent: bool,
     }
 
-    /// The thrown grenades, by grenade.
-    pub struct ThrownGrenades[ThrownIx; MAX_HELD] of Thrown {
-        hot of: GrenadeIx,
-        hot fuse: Fuse,
-    }
-
-    /// The grenades in the physics world, by grenade.
-    pub struct Flights[FlightIx; MAX_HELD] of Flight {
-        hot of: GrenadeIx,
-        hot body: Body,
-    }
-
-    /// The grenades that keep a toxic cloud, by grenade.
-    pub struct ToxicClouds[ToxicIx; MAX_HELD] of ToxicCloud {
-        hot of: GrenadeIx,
-        hot cloud: Toxic,
-    }
-
-    /// The traps that are not removed, by trap.
-    pub struct LaidTraps[LaidIx; MAX_HELD] of LaidTrap {
-        hot of: TrapIx,
-        hot stage: Stage,
-        hot placed: Placed,
-    }
-
-    pub struct LoneZones[LoneZoneIx; MAX_LONE_ZONES] of LoneZone {
+    /// The map's lone damage zones: made with the map.
+    pub struct LoneZones[LoneZoneIx; MAX_LONE_ZONES] of LoneZone with set {
         hot zone: DamageZone,
     }
 
-    pub struct ResupplyZones[ResupplyIx; MAX_RESUPPLY_ZONES] of ResupplyZone {
+    /// The map's resupply zones: made with the map.
+    pub struct ResupplyZones[ResupplyIx; MAX_RESUPPLY_ZONES] of ResupplyZone with set {
         cold users: Users,
     }
 
-    pub struct Anomalies[AnomalyIx; MAX_ANOMALIES] of Anomaly {
+    /// The map's anomalies: made with the map ([`State::add_anomaly`]).
+    pub struct Anomalies[AnomalyIx; MAX_ANOMALIES] of Anomaly with nothing {
         hot charge: Charge,
-        /// `None`: it has no current state.
+        /// `None`: it has no current state. Set by [`State::begin_state`] and
+        /// [`State::end_state`], which lay its groups and zones.
         hot state: Option<Current>,
         cold events: Events,
         /// `None`: it grows no artefacts.
         cold growth: Option<Growth>,
     }
 
-    pub struct Groups[GroupIx; MAX_GROUPS] of ZoneGroup {
+    /// The zone groups of the anomalies' current states, anomaly by anomaly.
+    pub struct Groups[GroupIx; MAX_GROUPS] of ZoneGroup with nothing {
         hot group: Group,
     }
 
-    pub struct Zones[ZoneIx; MAX_ZONES] of Zone {
+    /// The zones of those groups, group by group.
+    pub struct Zones[ZoneIx; MAX_ZONES] of Zone with nothing {
         /// `None`: a switched group's zone that is off.
         hot zone: Option<DamageZone>,
     }
 
-    pub struct Containers[ContainerIx; MAX_CONTAINERS] of Container {
+    /// The anomalies' containers, anomaly by anomaly: made with the map.
+    pub struct Containers[ContainerIx; MAX_CONTAINERS] of Container with nothing {
         hot holds: Holds,
         cold users: Users,
     }
 
-    pub struct Artefacts[ArtefactIx; MAX_ARTEFACTS] of Artefact {
+    /// The world's artefacts, anomaly by anomaly: made with the map, each for the match.
+    pub struct Artefacts[ArtefactIx; MAX_ARTEFACTS] of Artefact with nothing {
         hot state: ArtefactState,
         cold item: Item,
         cold kind: Kind,
     }
+}
+
+sorted! {
+    /// The thrown grenades, by grenade.
+    pub struct ThrownGrenades[ThrownIx; MAX_OUT] of Thrown by of: GrenadeIx {
+        hot fuse: Fuse,
+    }
+
+    /// The grenades in the physics world, by grenade.
+    pub struct Flights[FlightIx; MAX_OUT] of Flight by of: GrenadeIx {
+        hot body: Body,
+    }
+
+    /// The grenades that keep a toxic cloud, by grenade.
+    pub struct ToxicClouds[ToxicIx; MAX_OUT] of ToxicCloud by of: GrenadeIx {
+        hot cloud: Toxic,
+    }
+
+    /// The traps that are not removed, by trap.
+    pub struct LaidTraps[LaidIx; MAX_OUT] of LaidTrap by of: TrapIx {
+        hot stage: Stage,
+        hot placed: Placed,
+    }
 
     /// The artefacts on the ground whose release is known, by artefact.
-    pub struct Releases[ReleaseIx; MAX_ARTEFACTS] of Released {
-        cold of: ArtefactIx,
+    pub struct Releases[ReleaseIx; MAX_ARTEFACTS] of Released by of: ArtefactIx {
         cold release: Release,
     }
 
     /// The armed Sponges in the air, by artefact.
-    pub struct SpongeFlights[SpongeFlightIx; MAX_SPONGES] of SpongeFlight {
-        hot of: ArtefactIx,
+    pub struct SpongeFlights[SpongeFlightIx; MAX_SPONGES] of SpongeFlight by of: ArtefactIx {
         hot body: Body,
     }
 
     /// The exploded Sponges whose cloud is on, by artefact.
-    pub struct SpongeBursts[BurstIx; MAX_SPONGES] of SpongeBurst {
-        hot of: ArtefactIx,
+    pub struct SpongeBursts[BurstIx; MAX_SPONGES] of SpongeBurst by of: ArtefactIx {
         hot cloud: Burst,
         hot zone: DamageZone,
         /// The cloud's transform: upright on the floor below the burst.
@@ -534,8 +579,7 @@ table! {
     }
 
     /// The Sponges' detached clouds, by artefact and then by cloud zone.
-    pub struct Gases[GasIx; MAX_GASES] of DetachedCloud {
-        hot of: ArtefactIx,
+    pub struct Gases[GasIx; MAX_GASES] of DetachedCloud by at: GasAt {
         hot gas: Gas,
         hot zone: DamageZone,
     }
@@ -564,45 +608,405 @@ group! {
     }
 }
 
+const NO_GRENADE: Refused = Refused::Missing { table: "Grenades" };
+const NO_TRAP: Refused = Refused::Missing { table: "the traps" };
+const NO_ARTEFACT: Refused = Refused::Missing { table: "Artefacts" };
+const NO_ANOMALY: Refused = Refused::Missing { table: "Anomalies" };
+
 impl State {
     /// The fuse of `grenade`, when it is thrown.
     pub fn fuse_of(&self, grenade: GrenadeIx) -> Option<ThrownIx> {
-        self.thrown.ids().find(|id| self.thrown.of[*id] == grenade)
+        self.thrown.find(grenade)
     }
 
     /// The body of `grenade`, when it is in the physics world.
     pub fn flight_of(&self, grenade: GrenadeIx) -> Option<FlightIx> {
-        self.flights.ids().find(|id| self.flights.of[*id] == grenade)
+        self.flights.find(grenade)
     }
 
     /// The toxic cloud `grenade` keeps, when it keeps one.
     pub fn toxic_of(&self, grenade: GrenadeIx) -> Option<ToxicIx> {
-        self.toxic.ids().find(|id| self.toxic.of[*id] == grenade)
+        self.toxic.find(grenade)
     }
 
     /// Where `trap` lies, when it is not removed.
     pub fn laid(&self, trap: TrapIx) -> Option<LaidIx> {
-        self.laid.ids().find(|id| self.laid.of[*id] == trap)
+        self.laid.find(trap)
     }
 
     /// Where `artefact` was let go, when it is on the ground and that is known.
     pub fn release_of(&self, artefact: ArtefactIx) -> Option<ReleaseIx> {
-        self.releases.ids().find(|id| self.releases.of[*id] == artefact)
+        self.releases.find(artefact)
     }
 
     /// The body of `artefact`, an armed Sponge, when it is in the air.
     pub fn sponge_flight_of(&self, artefact: ArtefactIx) -> Option<SpongeFlightIx> {
-        self.sponge_flights.ids().find(|id| self.sponge_flights.of[*id] == artefact)
+        self.sponge_flights.find(artefact)
     }
 
     /// The cloud of `artefact`, an exploded Sponge, while it is on.
     pub fn burst_of(&self, artefact: ArtefactIx) -> Option<BurstIx> {
-        self.sponge_bursts.ids().find(|id| self.sponge_bursts.of[*id] == artefact)
+        self.sponge_bursts.find(artefact)
     }
 
     /// The detached clouds of `artefact`, a Sponge, in zone order.
-    pub fn gases_of(&self, artefact: ArtefactIx) -> impl Iterator<Item = GasIx> + '_ {
-        self.gases.ids().filter(move |id| self.gases.of[*id] == artefact)
+    pub fn gases_of(&self, artefact: ArtefactIx) -> Range<GasIx> {
+        let owners = self.gases.at().as_slice();
+        let start = owners.partition_point(|at| at.artefact < artefact);
+        let count = owners[start..].partition_point(|at| at.artefact == artefact);
+        Range::new(start, count).unwrap_or(Range::NONE)
+    }
+
+    /// The traps of the list.
+    pub fn traps(&self) -> usize {
+        self.held.len() - self.grenades.len()
+    }
+
+    /// Binds a place: its kits' grenades and traps, `bound` in the list's order, come to the
+    /// list's front (the match's start for each place, and a late joiner: `bind_slot_reserved`,
+    /// exe patch 44). The grenades and traps there were rank after the new ones, and every row
+    /// that names one (`thrown`, `flights`, `toxic`, `laid`) names it by its new rank.
+    pub fn bind(&mut self, bound: &[Bound]) -> Result<(), Full> {
+        let grenades = bound.iter().filter(|kind| **kind == Bound::Grenade).count();
+        let traps = bound.len() - grenades;
+        // The grenades' table has a row for each grenade of the list, so it has room when the
+        // list has; the traps have no table.
+        if self.held.room() < bound.len() || self.grenades.room() < grenades {
+            return Err(Full {
+                table: "HeldList",
+                capacity: MAX_HELD,
+            });
+        }
+        self.held.open(0, bound.len())?;
+        self.grenades.open(0, grenades)?;
+        let moved = |id: HeldIx| id.index() >= bound.len();
+        for id in self.held.ids().filter(|id| moved(*id)) {
+            // A rank below the list's length, which has room for the new ones: it is an id.
+            self.held.what[id] = match self.held.what[id] {
+                HeldKind::Grenade(was) => {
+                    HeldKind::Grenade(GrenadeIx::new(was.index() + grenades).unwrap_or(was))
+                }
+                HeldKind::Trap(was) => {
+                    HeldKind::Trap(TrapIx::new(was.index() + traps).unwrap_or(was))
+                }
+            };
+        }
+        let (mut grenade, mut trap) = (GrenadeIx::first(grenades), TrapIx::first(traps));
+        for (id, kind) in self.held.ids().zip(bound) {
+            let what = match kind {
+                Bound::Grenade => grenade.next().map(HeldKind::Grenade),
+                Bound::Trap => trap.next().map(HeldKind::Trap),
+            };
+            if let Some(what) = what {
+                self.held.what[id] = what;
+            }
+        }
+        let later = |was: GrenadeIx| GrenadeIx::new(was.index() + grenades).unwrap_or(was);
+        self.thrown.rename(later);
+        self.flights.rename(later);
+        self.toxic.rename(later);
+        self.laid
+            .rename(|was| TrapIx::new(was.index() + traps).unwrap_or(was));
+        Ok(())
+    }
+
+    fn listed(&self, grenade: GrenadeIx) -> Result<GrenadeIx, Refused> {
+        if grenade.index() < self.grenades.len() {
+            Ok(grenade)
+        } else {
+            Err(NO_GRENADE)
+        }
+    }
+
+    fn grown(&self, artefact: ArtefactIx) -> Result<ArtefactIx, Refused> {
+        if artefact.index() < self.artefacts.len() {
+            Ok(artefact)
+        } else {
+            Err(NO_ARTEFACT)
+        }
+    }
+
+    /// A grenade's pin is pulled (`Set::pull_pin`, `game_core::grenade::goes_off`): it has a
+    /// fuse from now, until `thrown.take` (it goes off, or is disarmed).
+    pub fn arm(&mut self, grenade: GrenadeIx, fuse: Fuse) -> Result<ThrownIx, Refused> {
+        Ok(self.thrown.put(Thrown {
+            of: self.listed(grenade)?,
+            fuse,
+        })?)
+    }
+
+    /// A grenade comes into the physics world (`Grenade::fly`), until `flights.take` (it
+    /// lands for good, or goes off).
+    pub fn fly(&mut self, grenade: GrenadeIx, body: Body) -> Result<FlightIx, Refused> {
+        Ok(self.flights.put(Flight {
+            of: self.listed(grenade)?,
+            body,
+        })?)
+    }
+
+    /// A smoke grenade's blast leaves a toxic cloud (exe patch 180), until `toxic.take`, or
+    /// `toxic.take_where` at a round's start.
+    pub fn poison(&mut self, grenade: GrenadeIx, cloud: Toxic) -> Result<ToxicIx, Refused> {
+        Ok(self.toxic.put(ToxicCloud {
+            of: self.listed(grenade)?,
+            cloud,
+        })?)
+    }
+
+    /// A trap is laid (`Trap::lay`): one that lies somewhere lies here now, the same row.
+    /// Until `laid.take` (its time is over, or its set is cleared).
+    pub fn lay(&mut self, trap: TrapIx, stage: Stage, placed: Placed) -> Result<LaidIx, Refused> {
+        if trap.index() >= self.traps() {
+            return Err(NO_TRAP);
+        }
+        Ok(self.laid.put(LaidTrap {
+            of: trap,
+            stage,
+            placed,
+        })?)
+    }
+
+    /// An artefact is let go on the ground with where and when known
+    /// (`GroundItem::release_from`), until `releases.take` (it is taken).
+    pub fn release(
+        &mut self,
+        artefact: ArtefactIx,
+        release: Release,
+    ) -> Result<ReleaseIx, Refused> {
+        Ok(self.releases.put(Released {
+            of: self.grown(artefact)?,
+            release,
+        })?)
+    }
+
+    /// An armed Sponge leaves its holder's hand, until `sponge_flights.take` (it bursts, or
+    /// is caught).
+    pub fn sponge_flies(
+        &mut self,
+        artefact: ArtefactIx,
+        body: Body,
+    ) -> Result<SpongeFlightIx, Refused> {
+        Ok(self.sponge_flights.put(SpongeFlight {
+            of: self.grown(artefact)?,
+            body,
+        })?)
+    }
+
+    /// A Sponge bursts and its cloud is on, until `sponge_bursts.take` (the cloud is over).
+    pub fn sponge_bursts(
+        &mut self,
+        artefact: ArtefactIx,
+        cloud: Burst,
+        zone: DamageZone,
+        transform: [f32; 16],
+    ) -> Result<BurstIx, Refused> {
+        Ok(self.sponge_bursts.put(SpongeBurst {
+            of: self.grown(artefact)?,
+            cloud,
+            zone,
+            transform,
+        })?)
+    }
+
+    /// A Sponge leaves a cloud behind in one of its own zones: a vacant one, or in place of
+    /// the cloud there (the one nearest its end, `sponge::gas::Index::choose`). Until
+    /// `gases.take`.
+    pub fn leave_gas(&mut self, at: GasAt, gas: Gas, zone: DamageZone) -> Result<GasIx, Refused> {
+        self.grown(at.artefact)?;
+        Ok(self.gases.put(DetachedCloud { at, gas, zone })?)
+    }
+
+    /// Where the groups of `anomaly`'s state stand, or would: behind those of the anomalies
+    /// before it. And where the zones of those groups do.
+    fn stretch_of(&self, anomaly: AnomalyIx) -> (Range<GroupIx>, Range<ZoneIx>) {
+        let before = |upto: usize| {
+            AnomalyIx::first(upto)
+                .rev()
+                .find_map(|id| self.anomalies.state[id])
+                .map_or(0, |state| state.groups.end())
+        };
+        let groups = match self.anomalies.state[anomaly] {
+            Some(state) => state.groups,
+            None => Range::new(before(anomaly.index()), 0).unwrap_or(Range::NONE),
+        };
+        let zones_before = GroupIx::first(groups.first())
+            .next_back()
+            .map_or(0, |id| self.groups.group[id].zones().end());
+        let zones = groups
+            .ids()
+            .map(|id| self.groups.group[id].zones().len())
+            .sum();
+        (
+            groups,
+            Range::new(zones_before, zones).unwrap_or(Range::NONE),
+        )
+    }
+
+    /// Makes the stretch of `anomaly` in `groups` and `zones` one of `new` groups, each with
+    /// its zones, and moves the ranges of everything behind it.
+    fn relay(&mut self, anomaly: AnomalyIx, new: &[NewGroup]) -> Result<Range<GroupIx>, Refused> {
+        if anomaly.index() >= self.anomalies.len() {
+            return Err(NO_ANOMALY);
+        }
+        let (groups, zones) = self.stretch_of(anomaly);
+        let new_zones: usize = new.iter().map(|group| group.zones()).sum();
+        if self.groups.room() + groups.len() < new.len() {
+            return Err(Refused::Full(Full {
+                table: "Groups",
+                capacity: MAX_GROUPS,
+            }));
+        }
+        if self.zones.room() + zones.len() < new_zones {
+            return Err(Refused::Full(Full {
+                table: "Zones",
+                capacity: MAX_ZONES,
+            }));
+        }
+        self.groups.take_out(groups.first(), groups.len());
+        self.groups.open(groups.first(), new.len())?;
+        self.zones.take_out(zones.first(), zones.len());
+        self.zones.open(zones.first(), new_zones)?;
+        let laid = Range::new(groups.first(), new.len()).unwrap_or(Range::NONE);
+        let mut zone = zones.first();
+        for (id, group) in laid.ids().zip(new) {
+            let range = Range::new(zone, group.zones()).unwrap_or(Range::NONE);
+            zone = range.end();
+            self.groups.group[id] = match *group {
+                NewGroup::KeepAll { .. } => {
+                    for zone in range.ids() {
+                        self.zones.zone[zone] = Some(DamageZone::EMPTY);
+                    }
+                    Group::KeepAll { zones: range }
+                }
+                NewGroup::Switched { next_recharge, .. } => Group::Switched {
+                    next_recharge,
+                    zones: range,
+                },
+            };
+        }
+        // What stands behind moved: the later anomalies' groups, the later groups' zones.
+        let (by_groups, by_zones) = (
+            new.len() as isize - groups.len() as isize,
+            new_zones as isize - zones.len() as isize,
+        );
+        if by_groups != 0 {
+            for id in self.anomalies.ids().skip(anomaly.index() + 1) {
+                if let Some(state) = &mut self.anomalies.state[id] {
+                    state.groups = state.groups.moved(by_groups).unwrap_or(state.groups);
+                }
+            }
+        }
+        if by_zones != 0 {
+            for id in self.groups.ids().skip(laid.end()) {
+                let moved = |zones: Range<ZoneIx>| zones.moved(by_zones).unwrap_or(zones);
+                self.groups.group[id] = match self.groups.group[id] {
+                    Group::KeepAll { zones } => Group::KeepAll {
+                        zones: moved(zones),
+                    },
+                    Group::Switched {
+                        next_recharge,
+                        zones,
+                    } => Group::Switched {
+                        next_recharge,
+                        zones: moved(zones),
+                    },
+                };
+            }
+        }
+        Ok(laid)
+    }
+
+    /// An anomaly goes on to state `index` of its config (`Anomaly::tick`,
+    /// `game_core::anomaly::begins`): the groups and zones of the state it was in go, and
+    /// `groups` are laid in their place, a group that keeps all with its zones on and not hit
+    /// yet, a switched one with its zones off. Says where the new groups are.
+    pub fn begin_state(
+        &mut self,
+        anomaly: AnomalyIx,
+        index: u8,
+        finishes: GameTime,
+        groups: &[NewGroup],
+    ) -> Result<Range<GroupIx>, Refused> {
+        let laid = self.relay(anomaly, groups)?;
+        self.anomalies.state[anomaly] = Some(Current {
+            finishes,
+            groups: laid,
+            index,
+        });
+        Ok(laid)
+    }
+
+    /// An anomaly leaves its state for none (`Anomaly::leave`): its groups and zones go.
+    pub fn end_state(&mut self, anomaly: AnomalyIx) -> Result<(), Refused> {
+        self.relay(anomaly, &[])?;
+        self.anomalies.state[anomaly] = None;
+        Ok(())
+    }
+
+    /// Makes an anomaly of the map, behind those made before: in no state, with its
+    /// containers empty and its artefacts free when it grows any (`Anomaly::register`).
+    pub fn add_anomaly(
+        &mut self,
+        charge: Charge,
+        grows: Option<(usize, &[Kind])>,
+    ) -> Result<AnomalyIx, Full> {
+        let (containers, kinds) = grows.unwrap_or((0, &[]));
+        if self.anomalies.room() == 0 {
+            return Err(Full {
+                table: "Anomalies",
+                capacity: MAX_ANOMALIES,
+            });
+        }
+        if self.containers.room() < containers {
+            return Err(Full {
+                table: "Containers",
+                capacity: MAX_CONTAINERS,
+            });
+        }
+        if self.artefacts.room() < kinds.len() {
+            return Err(Full {
+                table: "Artefacts",
+                capacity: MAX_ARTEFACTS,
+            });
+        }
+        let growth = match grows {
+            None => None,
+            Some(_) => {
+                let (first_container, first_artefact) =
+                    (self.containers.len(), self.artefacts.len());
+                for _ in 0..containers {
+                    self.containers.put_in(
+                        usize::MAX,
+                        Container {
+                            holds: Holds::EMPTY,
+                            users: Users::EMPTY,
+                        },
+                    )?;
+                }
+                for kind in kinds {
+                    let free = Artefact {
+                        state: ArtefactState::Free { cool_ms: 0 },
+                        item: Item::EMPTY,
+                        kind: *kind,
+                    };
+                    self.artefacts.put_in(usize::MAX, free)?;
+                }
+                Some(Growth {
+                    next_spawn: None,
+                    containers: Range::new(first_container, containers).unwrap_or(Range::NONE),
+                    artefacts: Range::new(first_artefact, kinds.len()).unwrap_or(Range::NONE),
+                })
+            }
+        };
+        self.anomalies.put_in(
+            usize::MAX,
+            Anomaly {
+                charge,
+                state: None,
+                events: Events::EMPTY,
+                growth,
+            },
+        )
     }
 
     fn clear(&mut self) {
@@ -677,24 +1081,48 @@ pub(crate) fn decode(frame: &Frame<'_>, context: &Context<'_>, into: &mut State)
     for object in read.objects() {
         match object {
             wire::GameObject::Grenade(core) => {
-                let of = into.grenades.push(Grenade { flag_144: core.flag_144() })?;
-                into.held.push(Held { what: HeldKind::Grenade(of) })?;
+                let of = into.grenades.put_in(
+                    usize::MAX,
+                    Grenade {
+                        spent: core.flag_144(),
+                    },
+                )?;
+                into.held.put_in(
+                    usize::MAX,
+                    Held {
+                        what: HeldKind::Grenade(of),
+                    },
+                )?;
                 if let Some(thrown) = core.thrown() {
-                    let fuse = Fuse { explodes: GameTime(thrown.explode_time_ms()), id: thrown.id() };
-                    into.thrown.push(Thrown { of, fuse })?;
+                    let fuse = Fuse {
+                        explodes: GameTime(thrown.explode_time_ms()),
+                        id: thrown.id(),
+                    };
+                    into.thrown.put(Thrown { of, fuse })?;
                 }
                 if let Some(cloud) = core.cloud() {
-                    let cloud = Toxic { blast: GameTime(cloud.blast.0), centre: Vec3::from_array(cloud.centre) };
-                    into.toxic.push(ToxicCloud { of, cloud })?;
+                    let cloud = Toxic {
+                        blast: GameTime(cloud.blast.0),
+                        centre: Vec3::from_array(cloud.centre),
+                    };
+                    into.toxic.put(ToxicCloud { of, cloud })?;
                 }
                 if let Some(motion) = core.motion() {
-                    into.flights.push(Flight { of, body: body(motion) })?;
+                    into.flights.put(Flight {
+                        of,
+                        body: body(motion),
+                    })?;
                 }
             }
             wire::GameObject::BoobyTrap(core) => {
                 let of = TrapIx::new(traps).ok_or(Full { table: "the traps", capacity: MAX_HELD })?;
                 traps += 1;
-                into.held.push(Held { what: HeldKind::Trap(of) })?;
+                into.held.put_in(
+                    usize::MAX,
+                    Held {
+                        what: HeldKind::Trap(of),
+                    },
+                )?;
                 let laid = match core {
                     wire::BoobyTrapCore::Removed => None,
                     wire::BoobyTrapCore::Armed { placed, usable } => Some((Stage::Armed(users(&usable)?), placed)),
@@ -702,7 +1130,11 @@ pub(crate) fn decode(frame: &Frame<'_>, context: &Context<'_>, into: &mut State)
                     wire::BoobyTrapCore::Disarmed(placed) => Some((Stage::Disarmed, placed)),
                 };
                 if let Some((stage, trap)) = laid {
-                    into.laid.push(LaidTrap { of, stage, placed: placed(trap) })?;
+                    into.laid.put(LaidTrap {
+                        of,
+                        stage,
+                        placed: placed(trap),
+                    })?;
                 }
             }
             wire::GameObject::DamageZone(core) => {
@@ -737,7 +1169,12 @@ fn decode_anomaly(
                 let group = match group {
                     wire::ZoneGroup::KeepAll { zones } => {
                         for zone in zones {
-                            into.zones.push(Zone { zone: Some(damage_zone(zone)) })?;
+                            into.zones.put_in(
+                                usize::MAX,
+                                Zone {
+                                    zone: Some(damage_zone(zone)),
+                                },
+                            )?;
                         }
                         Group::KeepAll { zones: grown(first_zone, into.zones.len(), "Zones")? }
                     }
@@ -748,7 +1185,7 @@ fn decode_anomaly(
                             } else {
                                 None
                             };
-                            into.zones.push(Zone { zone: on })?;
+                            into.zones.put_in(usize::MAX, Zone { zone: on })?;
                         }
                         Group::Switched {
                             next_recharge: GameTime(next_recharge_time),
@@ -756,7 +1193,7 @@ fn decode_anomaly(
                         }
                     }
                 };
-                into.groups.push(ZoneGroup { group })?;
+                into.groups.put_in(usize::MAX, ZoneGroup { group })?;
             }
             Some(Current {
                 finishes: GameTime(state.finish_time_ms()),
@@ -774,14 +1211,17 @@ fn decode_anomaly(
                     None => None,
                     Some(id) => Some(ArtefactIx::new(usize::from(id.get())).ok_or(DecodeFault::Unchecked)?),
                 };
-                into.containers.push(Container {
-                    holds: Holds {
-                        next_spawn: GameTime(container.next_artefact_spawn_time_ms()),
-                        artefact,
-                        spare: [0; 3],
+                into.containers.put_in(
+                    usize::MAX,
+                    Container {
+                        holds: Holds {
+                            next_spawn: GameTime(container.next_artefact_spawn_time_ms()),
+                            artefact,
+                            spare: [0; 3],
+                        },
+                        users: users(container.usable())?,
                     },
-                    users: users(container.usable())?,
-                })?;
+                )?;
             }
             let first_artefact = into.artefacts.len();
             let mut kinds = items.artefacts.iter();
@@ -800,12 +1240,21 @@ fn decode_anomaly(
         }
         _ => return Err(DecodeFault::Unchecked),
     };
-    into.anomalies.push(Anomaly {
-        charge: Charge { energy: core.energy_current().get(), seed: core.random_seed() },
-        state,
-        events: Events { zone_trigger: core.zone_trigger_event(), shoot_trigger: core.shoot_trigger_event() },
-        growth,
-    })?;
+    into.anomalies.put_in(
+        usize::MAX,
+        Anomaly {
+            charge: Charge {
+                energy: core.energy_current().get(),
+                seed: core.random_seed(),
+            },
+            state,
+            events: Events {
+                zone_trigger: core.zone_trigger_event(),
+                shoot_trigger: core.shoot_trigger_event(),
+            },
+            growth,
+        },
+    )?;
     Ok(())
 }
 
@@ -861,7 +1310,7 @@ fn decode_artefact(artefact: &wire::ArtefactBase<'_>, core: wire::Artefact, into
                     floor: release.floor(),
                     released: GameTime(release.released().0),
                 };
-                into.releases.push(Released { of, release })?;
+                into.releases.put(Released { of, release })?;
             }
             ArtefactState::Dropped { cool_ms: time_left_to_cool }
         }
@@ -874,7 +1323,7 @@ fn decode_artefact(artefact: &wire::ArtefactBase<'_>, core: wire::Artefact, into
                         linear_velocity: Vec3::from_array(motion.linear),
                         angular_velocity: Vec3::from_array(motion.angular),
                     };
-                    into.sponge_flights.push(SpongeFlight { of, body })?;
+                    into.sponge_flights.put(SpongeFlight { of, body })?;
                     armed
                 }
             };
@@ -893,7 +1342,12 @@ fn decode_artefact(artefact: &wire::ArtefactBase<'_>, core: wire::Artefact, into
                     hold: hold(cloud.hold),
                     spare: 0,
                 };
-                into.sponge_bursts.push(SpongeBurst { of, cloud, zone: damage_zone(zone), transform })?;
+                into.sponge_bursts.put(SpongeBurst {
+                    of,
+                    cloud,
+                    zone: damage_zone(zone),
+                    transform,
+                })?;
             }
             ArtefactState::Exploded { cool_ms: time_left_to_cool }
         }
@@ -912,21 +1366,32 @@ fn decode_artefact(artefact: &wire::ArtefactBase<'_>, core: wire::Artefact, into
             centre: Vec3::from_array(cloud.gas.centre),
             prior_uses: cloud.gas.prior_uses,
             owner: Place::of_wire(cloud.gas.owner.get()).ok_or(DecodeFault::Unchecked)?,
+            spare: 0,
+        };
+        let at = GasAt {
+            artefact: of,
             slot: GasSlot::new(cloud.index.get()).ok_or(DecodeFault::Unchecked)?,
         };
-        into.gases.push(DetachedCloud { of, gas, zone: damage_zone(cloud.zone) })?;
+        into.gases.put(DetachedCloud {
+            at,
+            gas,
+            zone: damage_zone(cloud.zone),
+        })?;
     }
-    into.artefacts.push(Artefact {
-        state,
-        item: Item {
-            last_activation: GameTime(artefact.last_activation_time_ms()),
-            amount: artefact.amount(),
-            activations: artefact.wear().uses(),
-            owner,
-            spare: 0,
+    into.artefacts.put_in(
+        usize::MAX,
+        Artefact {
+            state,
+            item: Item {
+                last_activation: GameTime(artefact.last_activation_time_ms()),
+                amount: artefact.amount(),
+                activations: artefact.wear().uses(),
+                owner,
+                spare: 0,
+            },
+            kind,
         },
-        kind,
-    })?;
+    )?;
     Ok(())
 }
 
@@ -1029,7 +1494,7 @@ pub(crate) fn encode(from: &State, out: &mut Writer<'_>) -> Result<(), EncodeFau
                         linear_velocity: body.linear_velocity.to_array(),
                         angular_velocity: body.angular_velocity.to_array(),
                     }),
-                    flag_144: from.grenades.flag_144[grenade],
+                    flag_144: from.grenades.spent[grenade],
                 }
                 .write(out)?;
             }
@@ -1267,11 +1732,21 @@ fn encode_artefact(from: &State, artefact: ArtefactIx, walk: &mut Walk, out: &mu
     // A Sponge's detached clouds, as its writer takes them: `count` of them are there.
     let mut clouds = [None; GAS_SLOTS];
     let mut count = 0;
-    while let Some(id) = next_of::<GasIx, _>(&mut walk.gases, from.gases.len(), |id| from.gases.of[id], artefact) {
+    while let Some(id) = next_of::<GasIx, _>(
+        &mut walk.gases,
+        from.gases.len(),
+        |id| from.gases.at[id].artefact,
+        artefact,
+    ) {
         let gas = from.gases.gas[id];
-        let room = clouds.get_mut(count).ok_or(EncodeFault::Unsayable("a Sponge with more clouds than zones"))?;
+        let slot = from.gases.at[id].slot;
+        let room = clouds.get_mut(count).ok_or(EncodeFault::Unsayable(
+            "a Sponge with more clouds than zones",
+        ))?;
         *room = Some(wire::SpongeGas {
-            index: sponge::gas::Index::all().nth(gas.slot.index()).ok_or(NOT_ITS_KIND)?,
+            index: sponge::gas::Index::all()
+                .nth(slot.index())
+                .ok_or(NOT_ITS_KIND)?,
             gas: sponge::gas::Gas {
                 started: sponge::GameTime(gas.started.0),
                 owner: sponge::Place::new(gas.owner.wire()).ok_or(NO_PLACE)?,

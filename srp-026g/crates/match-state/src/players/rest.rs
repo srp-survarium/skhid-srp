@@ -8,32 +8,58 @@
 //! | spotting | 20 (a place) | hot `spotting` 8/4 | the player's step counts both down |
 //! | the rest of a place | 20 | cold `life` 8/4, `using` 36/4, `carry` 40/4, `sights` 20/4, `spring` 8/4, `turn` 44/4 | a use, the carry's and the sights' own steps, the pose |
 //! | body part | 20 a place | hot `pool` 12/4 | the body's step (health back), a hit, the pace (the legs' modifier) |
-//! | affect | 640 in all | cold `affect` 8/4 | the body's step, when one is due |
-//! | hit a part sums | 2,048 in all | cold `hit` 12/4 | a hit |
-//! | recent hit | 512 in all | hot `hit` 12/4 | the stagger, every step |
-//! | turn sample | 1,024 in all | cold `turn` 12/4 | the pose and a bullet's crossing, within the last step |
+//! | affect | 3,200 in all | `of` 2/1, cold `affect` 8/4 | the body's step, when one is due |
+//! | hit a part sums | 2,048 in all | `of` 2/1, cold `hit` 8/4 | a hit |
+//! | recent hit | 512 in all | `of` 1/1, hot `hit` 8/4 | the stagger, every step |
+//! | turn sample | 4,500 in all | `of` 1/1, cold `turn` 8/4 | the pose and a bullet's crossing, within the last step |
 //!
-//! Where the bounds come from:
-//! - body parts: the entries of the game's `human_hit_params` (`damage_model.md`, "The 20
-//!   parts"), which a match's context counts (`Inventory::body_parts`). A match whose data has
-//!   more is [`Full`](crate::column::Full).
-//! - affects, the hits a part sums, recent hits and turn samples: the format bounds each by a
-//!   place (8 affects a part, an inline buffer the game's reader asserts past, 0x32B039; 64 hits
-//!   a part, 0x32B5C9; a recent hit and a summed hit are 8 bytes of a state's 0x1000,
-//!   `world_frame::PLAYER_STATE_CAP`; a turn sample a millisecond of `turn::HISTORY_MS`), far
-//!   over what a place ever has: counted over the 49,583 states of 5,144 recorded worlds, a
-//!   place has at most 7 affects, 30 summed hits, 6 recent hits and 8 turn samples, on average
-//!   0.1, 0.6, 0.1 and 2.7. So the places share one table of each kind, each row with its
-//!   place: 32 affects, 100 summed hits, 25 recent hits and 51 turn samples for each of twenty
-//!   places, over three times the most seen for every place at once. A world with more is
-//!   [`Full`](crate::column::Full), not read short. Room for the format's own bounds in every
-//!   place would be 13,320 bytes a place, 266 KB a world.
+//! WHERE THE BOUNDS COME FROM
 //!
-//! A place's affects and hits lie in those tables with its other rows of the kind, every row
-//! with its place and its part: a part's are those of its rows, in the table's order (a hit
-//! the oldest first), so a new one is pushed at the end. A list of 8 affects and one of 64 hits
-//! in each part's own row would be 68 and 516 bytes a part copied at every keep, used or not
-//! (11,680 bytes a place); here a keep copies the ones there are.
+//! - **Body parts, 20 a place**: the entries of the game's `human_hit_params`
+//!   (`damage_model.md`, "The 20 parts"), which a match's context counts
+//!   (`Inventory::body_parts`). A match whose data has more is [`Full`](crate::column::Full).
+//! - **Affects, 8 a part** ([`PART_AFFECTS`]): the game's own room, a `fixed_vector` of 8 in a
+//!   part (its reader stops a world with more, `cmp cl, 8` at 0x32B039), and it adds one kind
+//!   to a part once. So 160 a place and 3,200 a world, which is the table: it cannot be full.
+//! - **Hits a part sums, 64 a part** ([`PART_HITS`]): the game's own room (200h bytes of 8; at
+//!   0x32A1A0..0x32A1DC a 65th moves every hit one down over the oldest and stands last; the
+//!   reader's bound at 0x32B5C9). A part's list is emptied whenever its health comes back
+//!   (the part's tick once the delay after its last hit is over), so it holds the hits of one
+//!   exchange. At the game's bound that is 25,600 rows a world (307 KB); a player's state is
+//!   0x1000 bytes on the wire at most (`world_frame::PLAYER_STATE_CAP`) and a hit takes 8 of
+//!   them, so no world says more than 511 a place. The recorded worlds have 30 a place at
+//!   most (49,583 states of 5,144 worlds), 0.6 on average. The places share a pool of 2,048,
+//!   100 for each of twenty; [`State::sum_hit`] holds a part to its 64 and says
+//!   [`Full`](crate::column::Full) when the pool is.
+//! - **Recent hits**: the game has no bound, a `std::vector` that grows (`remember_hit`
+//!   0x2DC0F0, the player's +2E8h); every pace tick drops those older than the stagger lasts
+//!   (0.5 s). The wire's 511 a place holds here too; the recorded most is 6 a place. A pool
+//!   of 512.
+//! - **Turn samples, 225 a place** ([`PLACE_TURNS`]): `turn::HISTORY_MS`, the patch's own
+//!   buffer of a sample a millisecond, and its reader refuses a longer record. So 4,500 a
+//!   world, which is the table: it cannot be full.
+//!
+//! A place's affects, hits and turn samples lie in tables all places share, each row with its
+//! owner (`of`: the place and the part, or the place): an owner's rows stand together, in the
+//! order they came (a hit the oldest first), and the owners in rising order, so a part's
+//! affects are one stretch of the table, found by two binary searches, and so are a place's.
+//! A list of 8 affects and one of 64 hits in each part's own row would be 68 and 516 bytes a
+//! part copied at every keep, used or not (11,680 bytes a place); here a keep copies the ones
+//! there are.
+//!
+//! WHAT CHANGES WHICH ROWS THERE ARE
+//!
+//! | what happens | operation | what holds after it |
+//! |---|---|---|
+//! | a place is given its body's parts (a match's hit params) | [`State::set_parts`] | as many parts as the params have, in their order |
+//! | something goes wrong with a part (`begin_affects`) | [`State::begin_affect`] | a part's affects together, in the order they began, 8 at most |
+//! | an affect's time is over, or it is cured (`end_affects`) | `affects.remove`, `affects.retain` | the others keep their order |
+//! | a hit is summed on a part (`Hits::count`) | [`State::sum_hit`] | a part's hits together, the oldest first, 64 at most: the oldest goes for a 65th |
+//! | a part's health comes back (`Part::regenerate`) | [`State::forget_hits`] | the part sums no hit |
+//! | a hit slows a player (`slow`); the stagger's tick keeps those still felt | `recent_hits.add`, `recent_hits.retain` | a place's hits together, in the order they came |
+//! | a turn is sampled (`History::record`): the samples after its time and the expired ones go, then it is the newest | `turns.remove_all`, [`State::sample_turn`] | a place's samples together, the oldest first, 225 at most |
+//! | a new life (`Born::equip`) | [`State::new_life`] | no affect, no summed hit and no recent hit of the place |
+//! | a place leaves | [`State::leave`] | nothing of it is left |
 //!
 //! A living player's state has its controller and a dead one's has none: `stance.controlled`
 //! says which, and the controller's columns are empty without it ([`State::controller`] and
@@ -41,26 +67,36 @@
 
 use artefact_carry::carry::Carry;
 use engine_math::{GameTime, Vec3};
+pub use game_core::body::Affect;
+pub use game_core::posture::Leap;
 use srp_validate::world as wire;
-use srp_validate::world::turn::FootStart;
+use srp_validate::world::turn::{FootStart, HISTORY_MS};
 use srp_validate::world::{ItemsAndRest, PlayerState};
 use srp_validate::writer::Writer;
 
 use crate::bounds::PLACES;
-use crate::column::Each;
-use crate::error::{DecodeFault, EncodeFault};
+use crate::column::{Each, Full, Range};
+use crate::error::{DecodeFault, EncodeFault, Refused};
 use crate::id::Place;
 use crate::units::Moment;
-use crate::{fixed, group, index, row, state_row, table};
+use crate::{fixed, group, grouped, index, row, state_row, table};
 
 /// The parts of a body: the game data's `human_hit_params` has 20.
 pub const MAX_PARTS: usize = 20;
-/// The affects, the hits the parts sum, the recent hits and the turn samples of every place
-/// together (the module's doc): 32, 100, 25 and 51 a place for twenty places.
-pub const MAX_AFFECTS: usize = 640;
+/// The affects a part has at most: the game's own room (the module's doc).
+pub const PART_AFFECTS: usize = 8;
+/// The hits a part sums at most: the game's own room, whose oldest goes for one more.
+pub const PART_HITS: usize = 64;
+/// The turn samples a place has at most: one a millisecond of the record's reach.
+pub const PLACE_TURNS: usize = HISTORY_MS as usize;
+/// The affects of every part of every place: the table cannot be full.
+pub const MAX_AFFECTS: usize = PLACES * MAX_PARTS * PART_AFFECTS;
+/// The hits the parts sum and the recent hits of every place together: a pool each (the
+/// module's doc).
 pub const MAX_PART_HITS: usize = 2048;
 pub const MAX_RECENT_HITS: usize = 512;
-pub const MAX_TURNS: usize = 1024;
+/// The turn samples of every place: the table cannot be full.
+pub const MAX_TURNS: usize = PLACES * PLACE_TURNS;
 
 index! {
     /// A part of a body: its rank in the game's hit params.
@@ -71,71 +107,46 @@ index! {
     pub struct TurnIx(u16) < MAX_TURNS;
 }
 
-/// `jump_type_enum`: the jump a player is in, by its wire byte.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
-pub enum JumpKind {
-    NoJump,
-    OnSite,
-    SprintFwd,
-    SprintFwdRight,
-    SprintFwdLeft,
-    FromSiteFwd,
-    FromSiteFwdRight,
-    FromSiteRight,
-    FromSiteBackRight,
-    FromSiteBack,
-    FromSiteBackLeft,
-    FromSiteLeft,
-    FromSiteFwdLeft,
+row! {
+    /// A part of a place's body: whose an affect or a summed hit is.
+    pub struct PartOf[size 2, align 1] {
+        pub place: Place = Place::FIRST,
+        pub part: PartIx = PartIx::FIRST,
+    }
 }
 
-impl JumpKind {
-    const ALL: [JumpKind; 13] = [
-        JumpKind::NoJump,
-        JumpKind::OnSite,
-        JumpKind::SprintFwd,
-        JumpKind::SprintFwdRight,
-        JumpKind::SprintFwdLeft,
-        JumpKind::FromSiteFwd,
-        JumpKind::FromSiteFwdRight,
-        JumpKind::FromSiteRight,
-        JumpKind::FromSiteBackRight,
-        JumpKind::FromSiteBack,
-        JumpKind::FromSiteBackLeft,
-        JumpKind::FromSiteLeft,
-        JumpKind::FromSiteFwdLeft,
-    ];
+impl Eq for PartOf {}
+
+impl PartialOrd for PartOf {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
 }
 
-/// `hit_affects_type_enum`: what is wrong with a wounded part, by its wire byte.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
-pub enum Affect {
-    Death,
-    Bleeding,
-    Concussion,
-    HandDamage,
-    LegDamage,
-    CriticalPoisoning,
-    Poisoning,
-    RadiationSickness,
-    Blindness,
+impl Ord for PartOf {
+    /// By place, then by part: the wire's order.
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        (self.place, self.part).cmp(&(other.place, other.part))
+    }
 }
 
-impl Affect {
-    const ALL: [Affect; 9] = [
-        Affect::Death,
-        Affect::Bleeding,
-        Affect::Concussion,
-        Affect::HandDamage,
-        Affect::LegDamage,
-        Affect::CriticalPoisoning,
-        Affect::Poisoning,
-        Affect::RadiationSickness,
-        Affect::Blindness,
-    ];
+impl PartOf {
+    /// The first and the last part a place can have: what its rows lie between.
+    pub fn all_of(place: Place) -> (PartOf, PartOf) {
+        let last = PartIx::all().next_back().unwrap_or(PartIx::FIRST);
+        (
+            PartOf {
+                place,
+                part: PartIx::FIRST,
+            },
+            PartOf { place, part: last },
+        )
+    }
 }
+
+/// The jump a player is in (`jump_type_enum`): `None` is the wire's no jump, a [`Leap`] is its
+/// own wire byte.
+pub type Jump = Option<Leap>;
 
 row! {
     /// How the body moves besides its walk: what the controller's step carries over.
@@ -169,7 +180,7 @@ row! {
         pub speed: f32 = 0.0,
         /// `m_stagger_speed_modifier`.
         pub stagger: f32 = 0.0,
-        pub jump: JumpKind = JumpKind::NoJump,
+        pub jump: Jump = None,
         pub spare: [u8; 3] = [0; 3],
     }
 
@@ -228,34 +239,25 @@ row! {
     pub struct Affected[size 8, align 4] {
         pub ends: GameTime = GameTime(0),
         pub kind: Affect = Affect::Death,
-        pub place: Place = Place::FIRST,
-        pub part: PartIx = PartIx::FIRST,
-        pub spare: u8 = 0,
+        pub spare: [u8; 3] = [0; 3],
     }
 
     /// A hit a part sums: what it did there so far.
-    pub struct PartHit[size 12, align 4] {
+    pub struct PartHit[size 8, align 4] {
         pub hit_id: u32 = 0,
         pub damage: f32 = 0.0,
-        pub place: Place = Place::FIRST,
-        pub part: PartIx = PartIx::FIRST,
-        pub spare: [u8; 2] = [0; 2],
     }
 
     /// A hit that slows the player for half a second.
-    pub struct RecentHit[size 12, align 4] {
+    pub struct RecentHit[size 8, align 4] {
         pub at: GameTime = GameTime(0),
         pub stopping_speed: f32 = 0.0,
-        pub place: Place = Place::FIRST,
-        pub spare: [u8; 3] = [0; 3],
     }
 
     /// The yaw a turn still needs at a millisecond of the last step.
-    pub struct Turn[size 12, align 4] {
+    pub struct Turn[size 8, align 4] {
         pub at: GameTime = GameTime(0),
         pub yaw: f32 = 0.0,
-        pub place: Place = Place::FIRST,
-        pub spare: [u8; 3] = [0; 3],
     }
 }
 
@@ -272,7 +274,8 @@ pub struct TurnHead {
 pub struct SpringMovement(pub f32);
 
 state_row! {
-    JumpKind[size 1, align 1] = JumpKind::NoJump;
+    Leap[size 1, align 1] = Leap::Up;
+    Jump[size 1, align 1] = None;
     Affect[size 1, align 1] = Affect::Death;
     Option<Using>[size 36, align 4] = None;
     Carry[size 40, align 4] = Carry::NEW;
@@ -304,23 +307,31 @@ fixed! {
 }
 
 table! {
-    pub struct Parts[PartIx; MAX_PARTS] of Part {
+    /// A place's body parts, in the order of the game's hit params: as many as the params
+    /// have, from [`State::set_parts`] on.
+    pub struct Parts[PartIx; MAX_PARTS] of Part with nothing {
         hot pool: Pool,
     }
+}
 
-    pub struct Affects[AffectIx; MAX_AFFECTS] of PartAffect {
+grouped! {
+    /// The parts' affects, of every place: a part's are its rows, in the order they began.
+    pub struct Affects[AffectIx; MAX_AFFECTS] of PartAffect by of: PartOf {
         cold affect: Affected,
     }
 
-    pub struct PartHits[PartHitIx; MAX_PART_HITS] of SummedHit {
+    /// The hits the parts sum, of every place: a part's are its rows, the oldest first.
+    pub struct PartHits[PartHitIx; MAX_PART_HITS] of SummedHit by of: PartOf {
         cold hit: PartHit,
     }
 
-    pub struct RecentHits[RecentHitIx; MAX_RECENT_HITS] of Recent {
+    /// Every place's recent hits: a place's are its rows, in the order they came.
+    pub struct RecentHits[RecentHitIx; MAX_RECENT_HITS] of Recent by of: Place {
         hot hit: RecentHit,
     }
 
-    pub struct Turns[TurnIx; MAX_TURNS] of TurnSample {
+    /// The turn records' samples: a place's are its rows, the oldest first.
+    pub struct Turns[TurnIx; MAX_TURNS] of TurnSample by of: Place {
         cold turn: Turn,
     }
 }
@@ -330,41 +341,134 @@ group! {
         pub bodies: Bodies = Bodies::EMPTY,
         /// Each place's body parts, in the order of the game's hit params.
         pub parts: Each<Place, Parts, PLACES> = Each::of([Parts::EMPTY; PLACES]),
-        /// The parts' affects, of every place: a part's are its rows, in order.
         pub affects: Affects = Affects::EMPTY,
-        /// The hits the parts sum, of every place: a part's are its rows, the oldest first.
         pub part_hits: PartHits = PartHits::EMPTY,
-        /// Every place's recent hits: a place's are its rows, in order.
         pub recent_hits: RecentHits = RecentHits::EMPTY,
-        /// The turn records' samples: a place's are its rows, the oldest first.
         pub turns: Turns = Turns::EMPTY,
     }
 }
 
+const NO_PART: Refused = Refused::Missing { table: "Parts" };
+
 impl State {
+    /// Gives `place` its body's parts, in the order of the match's hit params: what a place
+    /// that comes has. Its affects and the hits its parts summed go.
+    pub fn set_parts(&mut self, place: Place, pools: &[Pool]) -> Result<(), Full> {
+        if pools.len() > MAX_PARTS {
+            return Err(Full {
+                table: "Parts",
+                capacity: MAX_PARTS,
+            });
+        }
+        self.new_life(place);
+        let parts = &mut self.parts[place];
+        parts.clear();
+        for pool in pools {
+            parts.put_in(usize::MAX, Part { pool: *pool })?;
+        }
+        Ok(())
+    }
+
+    fn part(&self, at: PartOf) -> Result<PartOf, Refused> {
+        if at.part.index() < self.parts[at.place].len() {
+            Ok(at)
+        } else {
+            Err(NO_PART)
+        }
+    }
+
+    /// The affect of `kind` a part has, if it has one: the game gives a part one of a kind.
+    pub fn affect_of(&self, at: PartOf, kind: Affect) -> Option<AffectIx> {
+        self.affects
+            .run(at)
+            .ids()
+            .find(|id| self.affects.affect[*id].kind == kind)
+    }
+
+    /// Something goes wrong with a part until `ends` (`begin_affects`): the affect is its
+    /// newest. A part has room for [`PART_AFFECTS`], as the game's has, and says the part is
+    /// full past them. Until `affects.remove` (its time is over, or it is cured).
+    pub fn begin_affect(
+        &mut self,
+        at: PartOf,
+        kind: Affect,
+        ends: GameTime,
+    ) -> Result<AffectIx, Refused> {
+        let at = self.part(at)?;
+        if self.affects.run(at).len() >= PART_AFFECTS {
+            return Err(Refused::Full(Full {
+                table: "a part's affects",
+                capacity: PART_AFFECTS,
+            }));
+        }
+        Ok(self.affects.add(PartAffect {
+            of: at,
+            affect: Affected {
+                ends,
+                kind,
+                spare: [0; 3],
+            },
+        })?)
+    }
+
+    /// A part sums one more hit (`Hits::count`, for a hit whose id the part has not yet): its
+    /// newest. A part sums [`PART_HITS`]; with that many its oldest goes. Says whether one
+    /// went.
+    pub fn sum_hit(&mut self, at: PartOf, hit: PartHit) -> Result<(PartHitIx, bool), Refused> {
+        let at = self.part(at)?;
+        Ok(self
+            .part_hits
+            .add_within(SummedHit { of: at, hit }, PART_HITS)?)
+    }
+
+    /// A part sums no hit any more: its health came back (`Part::regenerate`).
+    pub fn forget_hits(&mut self, at: PartOf) {
+        self.part_hits.remove_all(self.part_hits.run(at));
+    }
+
+    /// A place's turn is sampled (`History::record`): its newest sample. A place has
+    /// [`PLACE_TURNS`] at most, a millisecond each of the record's reach; the rule takes the
+    /// expired ones out first (`turns.remove_all`), and one more than that is refused.
+    pub fn sample_turn(&mut self, place: Place, turn: Turn) -> Result<TurnIx, Refused> {
+        if self.turns.run(place).len() >= PLACE_TURNS {
+            return Err(Refused::Full(Full {
+                table: "a place's turn samples",
+                capacity: PLACE_TURNS,
+            }));
+        }
+        Ok(self.turns.add(TurnSample { of: place, turn })?)
+    }
+
+    /// The affects of every part of `place`, and the hits its parts sum.
+    pub fn lists_of(&self, place: Place) -> (Range<AffectIx>, Range<PartHitIx>) {
+        let (first, last) = PartOf::all_of(place);
+        (
+            self.affects.between(first, last),
+            self.part_hits.between(first, last),
+        )
+    }
+
+    /// A new life (`Born::equip`, `Part::start`): nothing is wrong with any part of `place`,
+    /// none sums a hit and no hit slows it.
+    pub fn new_life(&mut self, place: Place) {
+        let (affects, hits) = self.lists_of(place);
+        self.affects.remove_all(affects);
+        self.part_hits.remove_all(hits);
+        self.recent_hits.remove_all(self.recent_hits.run(place));
+    }
+
     /// Takes out what the shared tables hold of `place`: its affects, its hits and its turn
     /// samples. The others keep their order.
     pub fn forget_lists(&mut self, place: Place) {
-        for id in self.affects.ids().rev() {
-            if self.affects.affect[id].place == place {
-                self.affects.remove(id);
-            }
-        }
-        for id in self.part_hits.ids().rev() {
-            if self.part_hits.hit[id].place == place {
-                self.part_hits.remove(id);
-            }
-        }
-        for id in self.recent_hits.ids().rev() {
-            if self.recent_hits.hit[id].place == place {
-                self.recent_hits.remove(id);
-            }
-        }
-        for id in self.turns.ids().rev() {
-            if self.turns.turn[id].place == place {
-                self.turns.remove(id);
-            }
-        }
+        self.new_life(place);
+        self.turns.remove_all(self.turns.run(place));
+    }
+
+    /// Takes everything of `place` away: a place that left.
+    pub fn leave(&mut self, place: Place) {
+        self.forget_lists(place);
+        self.bodies.clear(place);
+        self.parts[place].clear();
     }
 }
 
@@ -440,13 +544,15 @@ pub(crate) fn decode(
     into: &mut State,
 ) -> Result<(), DecodeFault> {
     let after = rest.rest();
-    let jump = JumpKind::ALL
-        .get(usize::from(wire::after_items_jump_byte(after.jump_type())))
-        .ok_or(DecodeFault::Unchecked)?;
+    // The wire's 0 is no jump, and its other bytes are the leaps' own numbers.
+    let jump = match wire::after_items_jump_byte(after.jump_type()) {
+        0 => None,
+        leap => Some(Leap::at(leap).ok_or(DecodeFault::Unchecked)?),
+    };
     into.bodies.pace[place] = Pace {
         speed: after.linear_horizontal_speed().get(),
         stagger: after.stagger_speed_modifier().get(),
-        jump: *jump,
+        jump,
         spare: [0; 3],
     };
     let model = after.damage_model();
@@ -462,22 +568,34 @@ pub(crate) fn decode(
     let parts = &mut into.parts[place];
     parts.clear();
     for part in model.body_parts() {
-        let id = parts.push(Part {
-            pool: Pool {
-                health: part.health().get(),
-                speed_modifier: part.movement_speed_modifier().get(),
-                last_hit: GameTime(part.last_hit_time_ms()),
+        let id = parts.put_in(
+            usize::MAX,
+            Part {
+                pool: Pool {
+                    health: part.health().get(),
+                    speed_modifier: part.movement_speed_modifier().get(),
+                    last_hit: GameTime(part.last_hit_time_ms()),
+                },
             },
-        })?;
+        )?;
         for affect in part.affects().iter() {
-            let kind = Affect::ALL.get(usize::from(affect.kind().byte())).ok_or(DecodeFault::Unchecked)?;
-            into.affects.push(PartAffect {
-                affect: Affected { ends: GameTime(affect.end_time_ms()), kind: *kind, place, part: id, spare: 0 },
+            let kind = Affect::at(u32::from(affect.kind().byte())).ok_or(DecodeFault::Unchecked)?;
+            into.affects.add(PartAffect {
+                of: PartOf { place, part: id },
+                affect: Affected {
+                    ends: GameTime(affect.end_time_ms()),
+                    kind,
+                    spare: [0; 3],
+                },
             })?;
         }
         for hit in part.hits() {
-            into.part_hits.push(SummedHit {
-                hit: PartHit { hit_id: hit.hit_id(), damage: hit.damage().get(), place, part: id, spare: [0; 2] },
+            into.part_hits.add(SummedHit {
+                of: PartOf { place, part: id },
+                hit: PartHit {
+                    hit_id: hit.hit_id(),
+                    damage: hit.damage().get(),
+                },
             })?;
         }
     }
@@ -519,19 +637,24 @@ pub(crate) fn decode(
     into.bodies.spotting[place] =
         Spotting { left_ms: after.spotted_time_left_ms(), try_left_ms: after.time_left_to_try_spot_ms() };
     for hit in after.recent_hits() {
-        into.recent_hits.push(Recent {
+        into.recent_hits.add(Recent {
+            of: place,
             hit: RecentHit {
                 at: GameTime(hit.timestamp_ms()),
                 stopping_speed: hit.stopping_speed().get(),
-                place,
-                spare: [0; 3],
             },
         })?;
     }
     let turn = after.turn().map(|record| (record, record.feet()));
     if let Some((record, _)) = turn {
         for (at, yaw) in record.samples() {
-            into.turns.push(TurnSample { turn: Turn { at: GameTime(at), yaw, place, spare: [0; 3] } })?;
+            into.turns.add(TurnSample {
+                of: place,
+                turn: Turn {
+                    at: GameTime(at),
+                    yaw,
+                },
+            })?;
         }
     }
     into.bodies.turn[place] = turn.map(|(record, feet)| TurnHead {
@@ -560,16 +683,18 @@ pub(crate) fn encode(from: &State, place: Place, out: &mut Writer<'_>) -> Result
             last_hit_time_ms: pool.last_hit.0,
             affects: from
                 .affects
-                .ids()
-                .map(|id| from.affects.affect[id])
-                .filter(move |affect| affect.place == place && affect.part == part)
+                .affect
+                .live()
+                .of(from.affects.run(PartOf { place, part }))
+                .iter()
                 // An affect's kind is one of the wire's nine: its byte is the wire's own.
                 .filter_map(|affect| Some((wire::AffectKind::of(affect.kind as u8)?, affect.ends.0))),
             hits: from
                 .part_hits
-                .ids()
-                .map(|id| from.part_hits.hit[id])
-                .filter(move |hit| hit.place == place && hit.part == part)
+                .hit
+                .live()
+                .of(from.part_hits.run(PartOf { place, part }))
+                .iter()
                 .map(|hit| (hit.hit_id, hit.damage)),
             movement_speed_modifier: pool.speed_modifier,
         }
@@ -582,7 +707,8 @@ pub(crate) fn encode(from: &State, place: Place, out: &mut Writer<'_>) -> Result
         None => None,
     };
     wire::AfterItemsFields {
-        jump_type: wire::JumpType::of(pace.jump as u8).ok_or(EncodeFault::Unsayable("a jump the wire has not"))?,
+        jump_type: wire::JumpType::of(pace.jump.map_or(0, |leap| leap as u8))
+            .ok_or(EncodeFault::Unsayable("a jump the wire has not"))?,
         linear_horizontal_speed: pace.speed,
         have_second_chance: guard.second_chance,
         last_hit_time_ms: guard.last_hit.0,
@@ -616,18 +742,20 @@ pub(crate) fn encode(from: &State, place: Place, out: &mut Writer<'_>) -> Result
         stagger_speed_modifier: pace.stagger,
         recent_hits: from
             .recent_hits
-            .ids()
-            .map(|id| from.recent_hits.hit[id])
-            .filter(|hit| hit.place == place)
+            .hit
+            .live()
+            .of(from.recent_hits.run(place))
+            .iter()
             .map(|hit| (hit.at.0, hit.stopping_speed)),
         respawn_disabled: life.respawn_disabled,
         turn: bodies.turn[place].map(|head| wire::TurnFields {
             time: head.time.0,
             samples: from
                 .turns
-                .ids()
-                .map(|id| from.turns.turn[id])
-                .filter(|turn| turn.place == place)
+                .turn
+                .live()
+                .of(from.turns.run(place))
+                .iter()
                 .map(|turn| (turn.at.0, turn.yaw)),
             feet: head.feet.map(|feet| (feet.at.0, FootStart { yaw: feet.yaw, lift: feet.lift, offset: feet.offset })),
         }),

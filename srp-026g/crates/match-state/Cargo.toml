@@ -10,6 +10,9 @@ workspace = true
 [dependencies]
 # The match's clock and its points in space, as the rules count with them (`game-core`).
 engine-math = { path = "../engine-math" }
+# The rules of a match: what they name (a team, an affect, a leap, a gun's make) has its one
+# definition there, and the state and the setup hold it as it is.
+game-core = { path = "../game-core" }
 # The world format's one definition: a world is read through its views and written by the
 # writers beside them.
 srp-validate = { workspace = true }
