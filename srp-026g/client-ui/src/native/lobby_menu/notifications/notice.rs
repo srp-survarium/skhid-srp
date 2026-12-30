@@ -61,7 +61,7 @@ impl PastMatch {
             id: report.id,
             map: report.map.clone(),
             won: report.won,
-            score: report.sides.map(|side| side.score),
+            score: report.points,
             at,
             gave,
             faction: report.faction,
