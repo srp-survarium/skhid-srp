@@ -108,9 +108,9 @@ document and two bindings that makes 150.
 | `remove_important_message` | id: uint | stock 0x28C616 | drops the invitation or friend request |
 | `set_daily_bonus_data` | {current_day, completed, data: list of {progress}, reward_item: {dict_id, condition_or_stack, modifiers}} | stock 0x2298B2 | kept for the next call; the movie reads no `reward_item` |
 | `show_daily_reward_window` | none | stock 0x229A26 | the daily bonus dialog |
-| `show_victory_screen` | none | stock 0x283543, 0x29EDB9 | opens the results, waiting for data |
+| `show_victory_screen` | none | stock 0x29EDB9, as the game leaves a match (0x27A81A) and again just before the report (0x271960); 0x283543 is the tutorial's | opens the results, waiting for data |
 | `fill_victory_screen` | the match's report, below | stock 0x29DAB5 | the results; also a notification |
-| `fill_victory_screen_spend_money_detailed` | rounds: list, consumables: list, repair: list | stock 0x2293BE | what the kits cost by kit; the third is always empty |
+| `fill_victory_screen_spend_money_detailed` | rounds: list, consumables: list of {dict_id, value}, repair: list | stock 0x2293BE, with every inventory | what was bought in place of the supplies used up, below zero; the first and the third are always empty |
 | `fill_victory_screen_drop_item` | {dict_id, item_id, condition_or_stack, rarity_level, modifiers} | stock 0x29F3A4 | the item a drop card gave |
 | `fill_victory_screen_player` | list of kits {name, level, state, item_slots, artifact_slots, items: list of {dictId, slotId} with `condition_or_stack` for a stack, `modifiers` and `rarity_level` for anything else}; patch 308 adds `pocket_size`, `additional_medicine`, `heavy_grenades`, `heavy_traps` | stock 0x29ED17 | another player's kits: opens the player window |
 | `add_quest` | a mission: {id, dict_id, faction_id, proposal: false from our server, quest_label, quest_icon, text, tasks: list of {text}, the goal with its number at the end (" 6", " 25%"), reward: list of {type, param, amount}, param the item, or the faction of a reputation, time_limit in minutes, rounded up}; `status` only in `quest_message` | stock 0x28DEA1, the object made at 0x28DEE0 | adds it to the missions window |
@@ -132,8 +132,12 @@ experience, reputation, profile_name, profile_play_time), `statistics_score`,
 `faction_id`), `statistics_rating`, `players` (name, color, team, kills,
 deaths, score, rank), `dropped_item` (dict_id, value, description,
 `allow_drop_card`, which nothing reads, and the item's fields when one
-dropped). Every number of a score row and of the bonuses is a list of three,
-one a kit. A player's `color` comes only for the own row and the squad's.
+dropped). Every number of a score row and of the bonuses is a list, one a kit
+that did something in the match (the mask at 0x29AB80), and so are the kits'
+names and times: none in a match that paid nothing, three at most. The score
+has three rows always. `dropped_item.value` is a share of one. A player's
+`color` comes only for the own row (0x29CD2B, by the name without the tag).
+Nothing reads `statistics_score` and `statistics_rating`.
 The movie also reads `penalty`, `match_rep` and `loyalty_bonus_rep`, which
 nobody sends.
 
@@ -690,10 +694,27 @@ notification lists at the bottom right.
   `comment_about_user`; `buy_ok_clicked` through the buy dialog.
 - Art: `SrvVictoryScreenReskin`, `VSScrollingList`, `VSPLayerListRenderer`,
   `SrvColumnsTip`, `InventoryItemHint`.
-- States: closed; waiting for the report; a report shown, live or from
-  History. The card slot: none allowed, open, buying, held, asked, done with
-  its item. Three modes rank all players in one list with their own score
-  (`PlayerList.ranked`, `held`, `ladder`).
+- State, `client-ui/src/native/lobby_menu/results/`:
+  `Results::apply(Event) -> Vec<Action>`, read by `Results::view`: closed,
+  waiting for the report, or a report shown. The one just over and one of
+  History are shown the same. Every report since the game was started is kept
+  by its match, with its costs and its card slot.
+- A report is read once and whole (`message::Report`). Its players are two
+  teams, or one ranking in three modes, each with its own score: points, the
+  time held, the ladder's kills (`listing::Listing`). A ranking is the server's
+  order, ten rows in the left column and the rest in the right one.
+- The card slot (`card::Slot`): shut (grey), open, buying, held, asked, done with
+  its item. One waits at a time, for neither an item nor a refusal says which
+  match it is for. A card used goes the way of every call that names an item of
+  the account (`UseCard`, then `CardCall` back).
+- A double press on a row asks nothing itself: it hands the player window whose
+  kits to ask (`Information`), which asks for one at a time. An answer for a
+  player of a report stays good, as the match is over: the movie kept it with the
+  report and did not ask again.
+- For the view: the reputation in the corner showed only when missions or the
+  gear gave some, for the movie looks at `match_rep` too, which nobody sends; the
+  table has it always. With two kits the bonuses' percents are added up: 3 and 3
+  show as 6. Both are the movie's, and whether to keep them is open.
 - Dead: premium pieces, `setDropUnlockPositions`, `setSpendMoney`, `setBonus`, Share and Save, the repair and
   ammunition rows, the rating score.
 
@@ -987,12 +1008,12 @@ What one typed control has to do, from what the parts rely on:
   factions, "15. Shared data".
 - The states of parts without a picture: the top bar with the windows' tabs
   (part 2), the search with the match settings (part 3), the notifications
-  (part 6), the missions (part 8, `missions/state.rs`), and those of the two
-  other notes.
+  (part 6), the results (part 7), the missions (part 8, `missions/state.rs`),
+  and those of the two other notes.
 
-Nothing typed exists for the rest of the frame: Esc, the dialog queue,
-results, the ranking pages. `kit`, `settings`, `video`, `performance`,
-`languages` and `choice` are other movies'.
+Nothing typed exists for the rest of the frame: Esc, the dialog queue, the
+ranking pages. `kit`, `settings`, `video`, `performance`, `languages` and
+`choice` are other movies'.
 
 ## Tests that exist
 
@@ -1050,7 +1071,7 @@ panels and mounted only when all three sides are in: a movie has one program.
 | `F-P4` | dialogs: the queue, `apply`, OK, the game's yes/no, rename, change name, daily bonus | 1,750 | 1,200 | `F-S2`, `F-C3`, `F-C5`, `F-C6` |
 | `F-P5` | dialogs: buy, sell, move a stack; invitation, reputation, level | 1,100 | 1,000 | `F-P4`, `F-C8`, `F-D1` |
 | `F-P6` | notifications, History, the replay prompt. State done. Open: the popups, History's list and its buttons | 2,800 | 900 | `F-P4`, `F-C4` |
-| `F-P7` | results | 2,850 | 1,500 | `F-S2`, `F-C4`, `F-C7`, `F-P5` (a card bought), `F-P10` |
+| `F-P7` | results. State done. Open: the window, its lists, tips and the item's card | 2,850 | 900 | `F-S2`, `F-C4`, `F-C7`, `F-P5` (a card bought), `F-P10` |
 | `F-P8` | missions. State done. Open: the window, its tabs and its list | 1,500 | 900 | `F-S2`, `F-C4`, `F-C5`, `F-D1` |
 | `F-P9` | Players window | 700 | 600 | `F-S1`, `F-C4`, `F-C5`, `F-P10` |
 | `F-P10` | right-click menu, and the menu on a player (its entries are done: `lobby-social.md`, SO8) | 550 | 500 | `F-S2`, `F-C1` |
@@ -1147,10 +1168,24 @@ How to compare each, and what can go wrong:
     `preparing` with 0, 2 and 1, `ready`, Download, Close; each refusal; 31 s
     without an answer; 180 s of `preparing`; Enter while it waits.
   - Not in it: the row of the Differences; an item bought (above).
-- `F-P7`: region 360, 175, 1200, 730. The report of `mounted_movies` with
-  players, then each mode that ranks. Risk: the report object is changed by the
-  results and shared with History; `statistics_reputation` can be a list; the
-  card slot's five states across a reopened report.
+- `F-P7`: state done, by unit tests alone. Region 360, 175, 1200, 730. Risk: the
+  panels change the report they are given and share it with History. Owed: the
+  comparison, once the window is drawn, as `tests/lobby_results.rs`, with a small
+  dictionary that has the drop card (`shooting_range` has one without it):
+  - `setup_inventory_data` with two cards, its costs, `show_victory_screen`, a
+    second of the spinner, `show_victory_screen`, `fill_victory_screen` of a won
+    battery match: eight players a team, two kits, a bonus of the gear and of the
+    day, missions, all four titles, an item dropped. A lost one with no title, no
+    kit and nothing dropped. A Team Deathmatch at 0:0.
+  - Each mode that ranks (8, 19, 20) with 11 players.
+  - The tips of a row of the score, of the gear, the day, the costs and the chance;
+    the cards of both items.
+  - A row pressed, pressed twice, right-clicked, with the menu's entries.
+  - The slot: pressed, its item; pressed, a refusal; with no card, the dialog's no
+    and its yes, then the inventory with one card.
+  - Closed by its button, by Esc, by another tab; opened again from History, the
+    slot with its item.
+  - Not in it: the rows of the Differences.
 - `F-P8`: state done, by unit tests alone, in the game's order of calls. Owed: the
   comparison, once the window is drawn, as `tests/lobby_missions.rs`, region 1228,
   123, 580, 902:

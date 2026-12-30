@@ -210,20 +210,12 @@ fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
             vec![],
         ),
         (
-            Action::Results(results::action::Action::UseCard {
+            Action::Results(results::action::Action::UseCard(results::action::CardUse {
                 id: MatchId(42),
                 card: item(13),
-            }),
+            })),
             "use_drop_card",
             numbers(&[42, 13]),
-        ),
-        (
-            Action::Results(results::action::Action::AskKits {
-                id: MatchId(42),
-                player: 7,
-            }),
-            "victory_screen_request_player_data",
-            numbers(&[7, 42]),
         ),
         (
             Action::Missions(missions::action::Action::Join(Faction::Border)),
@@ -247,6 +239,14 @@ fn table() -> Vec<(Action, &'static str, Vec<Value>)> {
             Action::PlayerInfo(player_info::action::Action::Member(AccountId(77))),
             "victory_screen_request_player_data",
             numbers(&[0xFFFF_FF02, 77]),
+        ),
+        (
+            Action::PlayerInfo(player_info::action::Action::Reported {
+                id: MatchId(42),
+                player: results::listing::PlayerId(7),
+            }),
+            "victory_screen_request_player_data",
+            numbers(&[7, 42]),
         ),
         (
             Action::Cards(cards::action::Action::PickScene(card::Scene::Chapel)),
