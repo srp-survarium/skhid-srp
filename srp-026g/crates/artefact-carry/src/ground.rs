@@ -22,6 +22,12 @@ impl Drop {
         let seconds = if elapsed > i32::MAX as u32 { 0.0 } else { elapsed.min(60_000) as f32 * 0.001 };
         [self.origin[0], (self.origin[1] - 4.905 * seconds * seconds).max(self.floor), self.origin[2]]
     }
+    /// Where it was let go.
+    pub fn origin(self) -> [f32; 3] { self.origin }
+    /// The height of the surface below it.
+    pub fn floor(self) -> f32 { self.floor }
+    /// When it was let go.
+    pub fn released(self) -> Time { self.released }
     pub fn snapshot(self) -> [u8; 20] {
         let mut bytes = [0; 20];
         for (n, value) in self.origin.into_iter().chain([self.floor]).enumerate() {
