@@ -95,11 +95,9 @@ impl<'t> Stage<'t> {
     }
 
     /// The hud movie draws every screen effect it has (`shown`), or takes those out again
-    /// (hud.swf's rehearse_effects; a movie without it does nothing).
-    pub fn screen_effects(&self, shown: bool) {
-        if let Some(movie) = self.hud.movie() {
-            movie.invoke_bool(c"root.rehearse_effects", shown);
-        }
+    /// (hud.swf's rehearse_effects); whether the movie took it (one without it does nothing).
+    pub fn screen_effects(&self, shown: bool) -> bool {
+        self.hud.movie().is_some_and(|movie| movie.invoke_bool(c"root.rehearse_effects", shown))
     }
 
     /// Takes `system` out of the scene.

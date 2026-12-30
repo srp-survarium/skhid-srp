@@ -245,11 +245,12 @@ fn remove(thread: &Thread, systems: Vec<KeptParticle>) {
 pub fn shown(thread: &Thread) {
     match (turn(thread, Event::Shown), Stage::of_game(thread)) {
         (Action::Play(systems), Some(stage)) => {
-            log::line(&[Text("first_use: particle systems played unseen, "), Dec(systems.len() as u32)]);
+            let count = systems.len() as u32;
             for system in systems {
                 stage.play(system);
             }
-            stage.screen_effects(true);
+            let hud = stage.screen_effects(true);
+            log::line(&[Text("first_use: particle systems played unseen, "), Dec(count), Text("; the hud's screen effects drawn, "), Dec(u32::from(hud))]);
         }
         // no world to play them in: none is drawn, and every frame is shown
         (Action::Play(_), None) => over(thread),
