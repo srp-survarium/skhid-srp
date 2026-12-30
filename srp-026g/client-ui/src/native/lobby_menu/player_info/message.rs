@@ -170,12 +170,12 @@ pub(crate) fn ranks(entry: &str) -> Reply<(SkillId, u8)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::super::item::tests::modifier_row;
     use super::super::super::wire::tests::{needs_every_member, object, with};
     use super::*;
 
-    fn kit() -> Value {
+    pub(crate) fn kit() -> Value {
         object([
             ("name", "Kit 1".into()),
             ("level", 40u32.into()),

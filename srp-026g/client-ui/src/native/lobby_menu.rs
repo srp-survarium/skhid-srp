@@ -47,6 +47,7 @@ mod missions;
 mod notifications;
 mod player_info;
 mod player_menu;
+mod player_search;
 mod players;
 mod range;
 mod results;

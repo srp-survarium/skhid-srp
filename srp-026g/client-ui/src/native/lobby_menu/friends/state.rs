@@ -216,6 +216,11 @@ impl Friends {
         }
     }
 
+    /// In the list's order.
+    pub fn all(&self) -> &[Friend] {
+        &self.friends
+    }
+
     /// Those in the lobby or a match: the number on the bottom bar's button.
     pub fn online(&self) -> usize {
         let friends = self.friends.iter();
