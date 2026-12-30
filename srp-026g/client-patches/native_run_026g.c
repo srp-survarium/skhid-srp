@@ -22,7 +22,11 @@ struct job {
  * the MXCSR's modes */
 struct left { u32 eax, ebx, esi, edi, ebp, popped, x87, tags, mxcsr; };
 
-enum { IMAGE_BASE = 0x10000, STACK = 0x58000000, STACK_SIZE = 0x100000, GARBAGE = 0x8000 };
+/* where the stack of the exe's code is: another place for a run under Valgrind, which is at this one itself */
+#ifndef STACK_AT
+#define STACK_AT 0x58000000
+#endif
+enum { IMAGE_BASE = 0x10000, STACK = STACK_AT, STACK_SIZE = 0x100000, GARBAGE = 0x8000 };
 
 static int sys(int n, u32 a, u32 b, u32 c, u32 d, u32 e, u32 f) {
     int r;
