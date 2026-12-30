@@ -1,5 +1,5 @@
 //! The speed level of a stand-in body (`SRP_BENCH_STAND_IN_LEVEL`, on by default, C14): the bodies move at the level their kit gives, as the
-//! live server hands it (`game/driven.rs`: `bot_skills::profile_movement_level`, `Bots::set_speed_levels`), not at the nominal speed.
+//! live server hands it (`game/driven.rs`: `bot_skills::profile_movement_level`, `Bots::set_speed_level`), not at the nominal speed.
 //!
 //! The client moves a body at the nominal speed times its movement level, `1 + 0.05 (skill 208) - 0.2 (1 + overweight penalty) t`
 //! with `t` the weight's cost over the capacity (PROVEN, read: `movement_speed` 0x2DBB50, the weight call 0x2DAAB5;

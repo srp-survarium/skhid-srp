@@ -4,6 +4,7 @@
 //! they enter, is the late join's (`late_join.rs`).
 
 use super::*;
+use crate::v026g::game::places::{BotPlace, HumanPlace, PlaceState};
 use crate::v026g::race::Race;
 use crate::v026g::registry;
 use session::matchmaking_policy::BotFill;
@@ -137,8 +138,9 @@ impl Game {
             Sides::Teams => RetireOrder::Teams(Default::default()),
             Sides::Own if replaces => {
                 let race = rules.and_then(|rules| Race::of(self.formed.played.map(), rules));
-                let bots: Vec<LoneBot> = (0..self.players())
-                    .filter(|&place| self.drives[place].is_some())
+                let bots: Vec<LoneBot> = self
+                    .places
+                    .with_driver()
                     .map(|place| LoneBot { place, apart: self.apart(checked, place) })
                     .collect();
                 RetireOrder::own(race.as_ref(), &bots)
@@ -162,7 +164,7 @@ impl Game {
         for (index, (place, world)) in self.formed.places.iter().zip(&checked.places).enumerate() {
             let (Some(team), Some(world)) = (Team::of(place.team), world) else { continue };
             let Some(motion) = &world.motion else { continue };
-            if self.drives[index].is_none()
+            if !self.places.has_driver(index)
                 || world.carried.is_some()
                 || artefact_with == Some(index)
                 || motion.alive && !rules.is_some_and(|rules| rules.team_respawn[team.index()])
@@ -207,16 +209,14 @@ impl Game {
     /// Who has the place at `index` as `entering` come in: they, the bots
     /// still in the match, and the players in it or whose place is held.
     fn playing(&self, index: usize, entering: &[usize]) -> Option<Playing> {
-        if self.formed.places[index].driven {
-            return self.drives[index].is_some().then_some(Playing::Bot);
+        match self.place_state(index) {
+            PlaceState::Bot(BotPlace::Coming(_) | BotPlace::In(_)) => Some(Playing::Bot),
+            PlaceState::Bot(BotPlace::Out) => None,
+            PlaceState::Human(HumanPlace::In | HumanPlace::Held) => Some(Playing::Human),
+            PlaceState::Human(HumanPlace::Coming | HumanPlace::Open) => {
+                entering.contains(&index).then_some(Playing::Human)
+            }
         }
-        let away = self.waiting_entry(index)
-            || self.given_up.get(index).copied().unwrap_or(false)
-            || (self.held_places >> index & 1 == 0
-                && self.peers[index]
-                    .as_ref()
-                    .is_none_or(|peer| peer.stage == Stage::Gone));
-        (entering.contains(&index) || !away).then_some(Playing::Human)
     }
 
     /// Resolve a whole admission against the current roster, including any
@@ -232,7 +232,7 @@ impl Game {
                 .filter(|state| clock.saturating_sub(state.time) <= FRESH_SNAPSHOT_MS)
                 .map(|state| &state.retire)
         };
-        let in_match = |bot: usize| self.drives[bot].is_some();
+        let in_match = |bot: usize| self.places.has_driver(bot);
         match fill {
             BotFill::Teams(fill) => {
                 let mut bots = [0; 2];
@@ -283,6 +283,11 @@ mod tests {
     use session::matchmaking_policy::OwnFill;
     use session::v026g::match_kind::{BotsFrom, MatchKind};
     use survarium::v026g::maps::GameMode;
+
+    /// A bot that has entered, on the stage 0 script.
+    fn script_in() -> BotPlace {
+        BotPlace::In(driven::PlaceDriver::Script(crate::v026g::drive::Drive::new(crate::v026g::drive::stage_0())))
+    }
 
     /// Every place of `0..count` a bot, dead: only its count tells it apart.
     fn dead(count: usize) -> Vec<LoneBot> {
@@ -429,9 +434,7 @@ mod tests {
         let checked = world_validation::check_kept(&world, time, MAX_PLAYERS, world_validation::Roster::of(&game.formed))
             .expect("a game's world");
         for bot in 1..4 {
-            game.drives[bot] = Some(driven::PlaceDriver::Script(crate::v026g::drive::Drive::new(
-                crate::v026g::drive::stage_0(),
-            )));
+            game.places.set_bot(bot, script_in());
         }
         let params = super::super::artefact_hunt_tests::params();
         let order = |rule: &Rule| {
@@ -456,6 +459,60 @@ mod tests {
         assert_eq!(order(&rule), [vec![2], vec![1]], "place 3 carries it");
     }
 
+    /// A human's state at `index` (none: a server's place), and who has the place as others come in and as its own player
+    /// does.
+    fn has(game: &Game, index: usize) -> (Option<HumanPlace>, Option<Playing>, Option<Playing>) {
+        let human = match game.place_state(index) {
+            PlaceState::Human(human) => Some(human),
+            PlaceState::Bot(_) => None,
+        };
+        (human, game.playing(index, &[]), game.playing(index, &[index]))
+    }
+
+    #[test]
+    fn who_has_a_place_goes_by_its_state() {
+        use super::super::AdmissionPhase;
+        let mut bench = Bench::growing(4, map(GameMode::TeamDeathmatch).id, Settings::default());
+        bench.join_all();
+        bench.run_long(25_000);
+        let game = bench.server.games.get_mut(&bench.match_id).unwrap();
+        let (stays, comes) = (Some(Playing::Human), Some(Playing::Human));
+        let held_out = (Some(HumanPlace::Open), None, comes);
+
+        // A player whose game is connected, then one who gave the match up.
+        assert_eq!(has(game, 0), (Some(HumanPlace::In), stays, comes));
+        game.given_up[0] = true;
+        assert_eq!(has(game, 0), held_out);
+
+        // A game that is gone: its player has the place only while his seat stands, and never once he gave it up.
+        game.peers[1].as_mut().expect("its game").stage = Stage::Gone;
+        game.held_places = 0;
+        assert_eq!(has(game, 1), held_out);
+        game.held_places = 0b11;
+        assert_eq!(has(game, 1), (Some(HumanPlace::Held), stays, comes));
+        assert_eq!(has(game, 0), held_out);
+
+        // A late joiner, connected: coming until he enters or fails.
+        game.admissions[2] = Some(Admission::new(Instant::now()));
+        assert_eq!(has(game, 2), (Some(HumanPlace::Coming), None, comes));
+        game.fail_admission(2);
+        assert_eq!(has(game, 2), held_out);
+        let mut admission = Admission::new(Instant::now());
+        admission.phase = AdmissionPhase::CatchingUp { snapshot_after: 0 };
+        admission.enter();
+        game.admissions[2] = Some(admission);
+        assert_eq!(has(game, 2), (Some(HumanPlace::In), stays, comes));
+
+        // One of the server's: its own state says it, whatever is among the entering.
+        let driver = || driven::PlaceDriver::Target;
+        game.places.set_bot(3, BotPlace::Coming(driver()));
+        assert_eq!(has(game, 3), (None, Some(Playing::Bot), Some(Playing::Bot)));
+        game.places.set_bot(3, script_in());
+        assert_eq!(has(game, 3), (None, Some(Playing::Bot), Some(Playing::Bot)));
+        game.places.left(3);
+        assert_eq!(has(game, 3), (None, None, None));
+    }
+
     /// A game where every player is alone resolves a newcomer against its
     /// own order. Two of the bench's places are made bots here.
     #[test]
@@ -471,9 +528,7 @@ mod tests {
         formed.bot_fill = Some(BotFill::Own(OwnFill { start_in_all: 3, cap_in_all: 4 }));
         for bot in [1, 2] {
             formed.places[bot].driven = true;
-            game.drives[bot] = Some(driven::PlaceDriver::Script(crate::v026g::drive::Drive::new(
-                crate::v026g::drive::stage_0(),
-            )));
+            game.places.set_bot(bot, script_in());
         }
         let mut retire = |kills: &[u16], time: u32| {
             let state = game.state.as_mut().expect("a trusted world");
@@ -489,7 +544,7 @@ mod tests {
         // A world too old to go by.
         assert_eq!(retire(&[1, 5, 2, 0], clock - FRESH_SNAPSHOT_MS - 1), Replacements::Wait);
         // Below its fill it has a place to spare, whatever the world says.
-        game.drives[1] = None;
+        game.places.left(1);
         assert_eq!(game.replacements(&[3], clock), Replacements::Enter { leaving: vec![] });
         // The order itself is read from a world: with none of its bodies
         // known, every bot stays.

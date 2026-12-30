@@ -229,8 +229,8 @@ match server's bots (`servers/match-server/src/v026g/bots/`) follow it.
     implies (`bot_skills::profile_movement_level`: the first kit's skills,
     its weight against its capacity, its items' modifications). That level
     is used until a world shows the life's own (`BodyTrack::set_prior_level`,
-    `Tracker::set_prior_levels`, `Bots::set_speed_levels`; set in
-    `game/driven.rs`).
+    `Tracker::set_prior_level`, `Bots::set_speed_level`; set in
+    `game/driven/place_setup.rs`).
   - It also applies to humans, who take 208 and 209 too. A weapon's own
     ±0.05 is not counted: it is not in `item_params`.
 - **102 moving while aiming (the owner's kit). Followed.**

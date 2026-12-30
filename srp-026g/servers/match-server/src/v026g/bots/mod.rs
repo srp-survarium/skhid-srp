@@ -250,6 +250,7 @@ use plays::Step;
 use plays::goals::goal_shut;
 use reflex::Reflex;
 use rng::Rng;
+use root::maker::BotMaker;
 use route_end::RouteEnd;
 use route_filter::RouteFilter;
 use search::NO_WAY_KEEP_MS;
@@ -559,6 +560,8 @@ pub(super) struct Bots {
     kit_armours: Vec<Vec<std::sync::Arc<zone_cost::ZoneArmour>>>,
     /// What each side's bots share, and each crew's, with the tuning each plays by ([`SideStates`]).
     sides: SideStates,
+    /// What the match knows of every bot it makes.
+    maker: BotMaker,
     bots: Vec<Option<Bot>>,
     trace: Trace,
     /// The map's layers told before the map is built ([`layers`]).

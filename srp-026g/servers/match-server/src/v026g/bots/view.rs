@@ -586,17 +586,12 @@ impl Tracker {
             .min_by(|a, b| a.distance_m.total_cmp(&b.distance_m))
     }
 
-    /// Every place's shot reach, metres ([`super::shot_reach`]), by place.
-    pub(super) fn set_shot_reach(&mut self, reach: Vec<Option<f32>>) {
-        self.shot_reach = reach;
-    }
-
-    /// [Gap 6] One place's shot reach, metres: its weapon in hands changed.
     /// [A393] The reach `place`'s shots are heard at (its weapon in hands), m; `None`: not known.
     pub(super) fn shot_reach_of(&self, place: Place) -> Option<f32> {
         self.shot_reach.get(place).copied().flatten()
     }
 
+    /// One place's shot reach, metres ([`super::shot_reach`]).
     pub(super) fn set_shot_reach_of(&mut self, place: Place, reach: Option<f32>) {
         if self.shot_reach.len() <= place {
             self.shot_reach.resize(place + 1, None);
@@ -604,10 +599,10 @@ impl Tracker {
         self.shot_reach[place] = reach;
     }
 
-    /// The speed level each place's profile gives (by place), taken for a
+    /// The speed level `place`'s profile gives, taken for its
     /// body until a world shows its own (`BodyTrack::set_prior_level`).
-    pub(super) fn set_prior_levels(&mut self, levels: &[Option<f32>]) {
-        for (state, &level) in self.places.iter_mut().zip(levels) {
+    pub(super) fn set_prior_level(&mut self, place: Place, level: Option<f32>) {
+        if let Some(state) = self.places.get_mut(place) {
             state.prior_level = level;
             state.body_mut().set_prior_level(level);
         }
@@ -710,9 +705,9 @@ impl Tracker {
         }
     }
 
-    /// What each place's throw keys throw, by place (decided where the profiles are read).
-    pub(super) fn set_throws(&mut self, throws: Vec<Throws>) {
-        for (state, throws) in self.places.iter_mut().zip(throws) {
+    /// What `place`'s throw keys throw (decided where the profiles are read).
+    pub(super) fn set_throws(&mut self, place: Place, throws: Throws) {
+        if let Some(state) = self.places.get_mut(place) {
             state.throws = throws;
         }
     }

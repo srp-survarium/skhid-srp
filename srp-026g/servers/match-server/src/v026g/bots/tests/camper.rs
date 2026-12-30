@@ -515,7 +515,8 @@ pub(crate) fn the_long_gunned_stand_in_is_known_as_a_sniper() {
         Arc::new(Tuning::default()),
         Trace::none(0),
     );
-    bots.set_weapons(vec![Some(WeaponKind::Smg), Some(WeaponKind::Rifle)]);
+    bots.set_weapon(0, Some(WeaponKind::Smg));
+    bots.set_weapon(1, Some(WeaponKind::Rifle));
     let tier = BotTier::ALL.into_iter().find(|&t| long_kit(t).is_some_and(|a| a.primary.0.class() == "bolt")).expect("a tier with a bolt");
     bots.arm_camper_long(0, tier);
     assert_eq!(bots.features.weapons, vec![Some(WeaponKind::Sniper), Some(WeaponKind::Rifle)]);

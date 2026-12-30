@@ -1194,7 +1194,7 @@ pub(crate) struct BenchRoster {
 /// What a bot's profile carries of upgrades (`loadouts::BOT_UPGRADES`, on with `SRP_BOT_UPGRADES`): the items of the profile
 /// that wear a modification, and the speed level its first kit gives (`bot_skills::profile_movement_level`, the level the
 /// match server hands its bots' tracker in `game/driven.rs`). This is what the profiles hold: the bench's stand-in does not
-/// use it when `SRP_BENCH_STAND_IN_LEVEL` is on, its default (`standin_level.rs`; `off`: the bodies move at the nominal speed, and `Bots::set_speed_levels`
+/// use it when `SRP_BENCH_STAND_IN_LEVEL` is on, its default (`standin_level.rs`; `off`: the bodies move at the nominal speed, and `Bots::set_speed_level`
 /// is not called), so a bot's moves do not change with it here. It says that an arm which turns the upgrades on has them on, and how
 /// fast the profiles say they run.
 #[derive(Clone, Copy, Debug, PartialEq)]

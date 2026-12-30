@@ -69,11 +69,13 @@ impl Seats {
             bots = bots.with_twist(Some(twist));
         }
         bots = bots.with_client_sway(bench_client_sway());
-        bots.set_pantries(roster.profiles.iter().map(super::super::stock::Pantry::of_profile).collect());
         // The tracker reads every body's pockets from its profile, as the live server does for its bots
         // (`game/driven.rs`): a throw key lists a frag only from a kit that holds one, and the bots' frag rolls go by
         // the frags their kit holds (`aim.combat.grenade_kit_cap`).
-        bots.set_throws(throws);
+        for (place, (profile, throws)) in roster.profiles.iter().zip(throws).enumerate() {
+            bots.set_pantry(place, super::super::stock::Pantry::of_profile(profile));
+            bots.set_throws(place, throws);
+        }
         let ping_ms = see_late(&mut bots, seats.len(), seed);
         give_map_data(&mut bots, run, map);
         give_weapons(&mut bots, &roster, own_kits);
@@ -173,7 +175,7 @@ fn give_weapons(bots: &mut Bots, roster: &BenchRoster, own_kits: bool) {
     // Every place's weapon known as a live match knows it (the
     // weapon 1 of its role; an issued kit's by the game data): play 11's matchup against the enemy's.
     if bench_settings().is_on("SRP_BENCH_WEAPONS") {
-        let weapons = bots
+        let weapons: Vec<_> = bots
             .bots
             .iter()
             .map(|bot| {
@@ -185,11 +187,13 @@ fn give_weapons(bots: &mut Bots, roster: &BenchRoster, own_kits: bool) {
                 super::super::reflex::WeaponKind::of_role(&bot.personality(bots.sides.tuning_of(bot.side)).name)
             })
             .collect();
-        bots.set_weapons(weapons);
+        for (place, weapon) in weapons.into_iter().enumerate() {
+            bots.set_weapon(place, weapon);
+        }
     }
     // Every bot's weapon 1 shot reach (H1c, `shot_reach`; read only
     // when `SenseTuning::shots` is by weapon).
-    let reach = bots
+    let reach: Vec<_> = bots
         .bots
         .iter()
         .map(|bot| {
@@ -199,9 +203,13 @@ fn give_weapons(bots: &mut Bots, roster: &BenchRoster, own_kits: bool) {
             super::super::shot_reach::reach_of_item(dictionary, dictionary.item_named(gun.item)?.dict_id)
         })
         .collect();
-    bots.set_shot_reach(reach);
+    for (place, reach) in reach.into_iter().enumerate() {
+        bots.set_shot_reach_of(place, reach);
+    }
     // [FT1] Every bot's weapon 1 and its ammunition, from its profile as the live server reads it (`game/driven.rs`).
-    bots.set_enemy_shots(roster.profiles.iter().map(|p| super::super::reflex::EnemyShot::of_profile(p, 0, 7)).collect());
+    for (place, profile) in roster.profiles.iter().enumerate() {
+        bots.set_enemy_shot_of(place, super::super::reflex::EnemyShot::of_profile(profile, 0, 7));
+    }
 }
 
 /// The armour each bot wears against a zone's hits, as the live server gives it (`game/driven.rs`): its profile's kit's

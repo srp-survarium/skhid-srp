@@ -265,7 +265,7 @@ impl Game {
 
     /// Whether bots of it leave for newcomers ([`crate::v026g::registry::MatchSetup::bot_fill`]).
     pub(super) fn replaces_bots(&self) -> bool {
-        self.formed.bot_fill.is_some() && self.drives.iter().any(Option::is_some)
+        self.formed.bot_fill.is_some() && self.places.with_driver().next().is_some()
     }
 
     /// Registry updates only append immutable descriptors. Take the new Arc
@@ -283,7 +283,7 @@ impl Game {
             self.round_lives.push_place();
             self.load_waits.push(LoadWait::First);
             self.install_waits.push(InstallWait::Grace);
-            self.push_driven_place(formed.places[place].team);
+            self.push_late_place(formed.places[place].team);
             self.admissions.push(Some(Admission::new(now)));
         }
         let before = self.players();
@@ -1052,7 +1052,6 @@ impl Game {
             }
             for bot in leaving {
                 let left = self.roster_change(None, bot, false, at + TICK_MS, now);
-                self.drives[bot] = None;
                 log::info!("Match {:#x}: bot {bot} leaves at {left} ms for {caught_up:?}", self.id);
             }
         }
@@ -1090,7 +1089,7 @@ impl Game {
         let team = |index: usize| Team::of(self.formed.places[index].team);
         let mut sides = [0usize; 2];
         for index in 0..self.players() {
-            let in_match = self.drives[index].is_some()
+            let in_match = self.places.has_driver(index)
                 || !self.waiting_entry(index)
                 && self.peers[index]
                     .as_ref()

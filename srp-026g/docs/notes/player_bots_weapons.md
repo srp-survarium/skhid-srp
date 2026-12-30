@@ -330,7 +330,7 @@ their median.
     matches from 2026-12-22 on. The defaults before: starts 0.3 / 0.5 / 0.6,
     floors 0 / 0.2 / 0.3, ceilings 0.6 / 0.8 / 0.9; at first (still the
     reference with everything off): 0.6 / 0.75 / 0.85, 0.3 / 0.5 / 0.65, 1.
-  - The tier reaches the bots through `Bots::with_tier(BotTier)`; the default
+  - The tier reaches the bots through `Bots::with_issued_kits`; the default
     is 4-5.
   - `start` and `min` are used for a tier with no row. With the default rows,
     a file's `skill.start` therefore no longer changes the start.

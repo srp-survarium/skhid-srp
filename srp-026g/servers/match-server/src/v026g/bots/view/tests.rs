@@ -882,7 +882,8 @@ fn hand_cooked_smoke_creates_cloud_at_fuse_expiry_and_ignores_late_release() {
     let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
     tracker.entered(1, true);
     tracker.fixed(1, fix(500, Vec3::new(8.0, 0.0, 4.0)), Some(1.0), &kin, None);
-    tracker.set_throws(vec![Throws::Unknown, Throws::Human(pockets.into())]);
+    tracker.set_throws(0, Throws::Unknown);
+    tracker.set_throws(1, Throws::Human(pockets.into()));
     let fuse_ms = SmokeGrenade::of_game_data().cloud.fuse_ms;
 
     // First smoke: held past fuse expiry without releasing.
@@ -935,7 +936,8 @@ fn cooked_airburst_frag_and_smoke_resolve_midair_position() {
     let mut human_fix = fix(500, Vec3::ZERO);
     human_fix.pitch = 0.3;
     tracker.fixed(1, human_fix, Some(1.0), &kin, Some(&*world));
-    tracker.set_throws(vec![Throws::Unknown, Throws::Human(pockets.into())]);
+    tracker.set_throws(0, Throws::Unknown);
+    tracker.set_throws(1, Throws::Human(pockets.into()));
 
     // Cooked frag: press at 1_000, release at 4_200 -> launch at 4_700 with ~0.3 s fuse left -> mid-air burst.
     tracker.input(1, 1_000, key::QUICK[0], (0.0, 0.0), 0.0, &kin, Some(&*world));
@@ -975,7 +977,8 @@ fn pin_pull_sound_emits_once_for_frag_and_smoke_quick_keys() {
     let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
     tracker.entered(1, true);
     tracker.fixed(1, fix(500, Vec3::new(5.0, 0.0, 5.0)), Some(1.0), &kin, None);
-    tracker.set_throws(vec![Throws::Unknown, Throws::Human(pockets.into())]);
+    tracker.set_throws(0, Throws::Unknown);
+    tracker.set_throws(1, Throws::Human(pockets.into()));
 
     let clock = Clock { clock: 1_100, time_left_s: 600.0, total_s: 900.0, match_runs: true };
     tracker.input(1, 1_000, key::QUICK[0], (0.0, 0.0), 0.0, &kin, None);

@@ -83,19 +83,14 @@ pub(crate) fn the_pockets_topic_sums_the_pantries_by_team_and_the_old_store_has_
         Arc::new(Tuning::default()),
         Trace::none(0),
     );
-    let pantries = [PocketStore::PerLife, PocketStore::PerMatch]
-        .into_iter()
-        .zip(teams)
-        .map(|(store, team)| {
-            let mut pantry = Pantry::of_profile(&bot_profile_stored(1, team, BotRole::ALL[0], equipment, store));
-            // Two lives: the medkits spent in the first.
-            pantry.new_life(0);
-            while pantry.pressed(0, 1_000) {}
-            pantry.new_life(0);
-            pantry
-        })
-        .collect();
-    bots.set_pantries(pantries);
+    for (place, (store, team)) in [PocketStore::PerLife, PocketStore::PerMatch].into_iter().zip(teams).enumerate() {
+        let mut pantry = Pantry::of_profile(&bot_profile_stored(1, team, BotRole::ALL[0], equipment, store));
+        // Two lives: the medkits spent in the first.
+        pantry.new_life(0);
+        while pantry.pressed(0, 1_000) {}
+        pantry.new_life(0);
+        bots.set_pantry(place, pantry);
+    }
     let (game, _) = made_up(&teams);
     let mut topic = PocketCounts::default();
     topic.bots(&bots, &game);

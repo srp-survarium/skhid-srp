@@ -148,12 +148,14 @@ mod kit_choices;
 mod late_join;
 mod late_watch;
 mod live;
+mod places;
 mod reentry;
 mod rejoin_window;
 mod round_lives;
 mod start;
 use desync_capture::{Captures, ReportLags};
 use late_join::{Admission, LoadingProfile, RetireOrder};
+use places::Places;
 use round_lives::RoundLives;
 
 /// A tick is final this long after it: the server's event horizon.
@@ -1357,8 +1359,8 @@ pub(crate) struct Game {
     pings_logged_at: u32,
     /// Since when a match with test bots has had no real client connected.
     bots_alone_since: Option<Instant>,
-    /// By place: what drives the server's own place ([`driven`]): a script, or a shooting range's target.
-    drives: Vec<Option<driven::PlaceDriver>>,
+    /// By place: whose it is; a server's place with what drives it ([`driven`]), a script or a shooting range's target.
+    places: Places,
     /// A shooting range's targets (`MatchKind::ShootingRange`): what its target places do. None in any other match.
     range: Option<super::range_targets::RangeTargets>,
     /// A shooting range's weapon desk ([`desk`]): its state as the commits made so far leave it. None in any
@@ -1407,7 +1409,7 @@ impl Game {
             formed.kind,
         );
         log_unread_kits(&formed, 0);
-        let (drives, range) = Self::new_drives(&formed);
+        let (places, range) = Self::new_places(&formed);
         Self {
             id: formed.match_id,
             port,
@@ -1462,7 +1464,7 @@ impl Game {
             stand_ins: Vec::new(),
             recording: None,
             afk,
-            drives,
+            places,
             range,
             desk: desk::Desk::of(formed.played.match_map().map()),
             walkers,
@@ -2696,6 +2698,12 @@ impl Game {
             }
         }
         self.events.push((at, index, entered));
+        // A server's place is in, and out, by its own roster changes.
+        if entered {
+            self.places.entered(index);
+        } else {
+            self.places.left(index);
+        }
         if entered && !stand_in {
             let counted = self.round_starts();
             self.round_lives.came_in(index, counted);
