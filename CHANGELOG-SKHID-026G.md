@@ -9,6 +9,29 @@ release that made it what it is now.
 
 ---
 
+## 30 Dec, 16:43 — TODO: the owner's words (update required)
+
+<!-- Revision 118 (026g-rev118), released 2026-12-30 16:43 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #5126 Complete the v117 player changelog
+- TODO: #4539 Docs: the 0.69d renderer against 0.26g
+- TODO: #4388 Fog: explain the Rayleigh table and which passes read it
+- TODO: #4444 Shader recovery | Compile the stock particle resolve directly from HLSL
+- TODO: #4445 Shader recovery | Match stable-radius SSAO directly from HLSL
+- TODO: #4431 Measure the D3D11 calling thread during decal bakes and gameplay
+- TODO: #4503 Captures: a stepped scene clock
+- TODO: #4440 World checks | Start the offered patch list on the compacted base
+- TODO: #5127 Game night in the lobby chat
+- TODO: #5129 Game night spec: short status
+- TODO: #5131 Spatial index: the model tree's queries as a crate
+- TODO: #5139 Monolith Veil helmet with 1.35× head pain on the Reliquary suit
+- TODO: #5104 Ship of Theseus 1a–1h: integrate Rust collision and physics together
+- TODO: #5144 Add Whisper of Freedom with six pieces and a switchable hood
+- TODO: #5143 Animation in Rust, on main
+- TODO: #5147 The server's image builds again: SIMD sine behind a feature
+- TODO: #5149 The server's image is built by the pinned nightly
+- TODO: #5154 Whisper cape and jacket, Veil head pain 15%
+
 ## 29 Dec, 12:06 — Smoke grenades, equipment set bonuses and upgrade shortcuts (update required)
 
 <!-- Revision 117 (026g-rev117), released 2026-12-29 12:06 UTC. -->
