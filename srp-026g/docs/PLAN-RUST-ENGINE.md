@@ -692,6 +692,18 @@ In this order, because each uses the ones before:
   a pose is computed (10), destructors that do nothing (1), an event search asked only one way (4), spans of 2^31 ms (4), and
   since when a changing speed counts where only its sign is asked (1). The other 739 are all told. Since the change of target is Rust (A5), 78 of them, in what a change of target ends and in how
   two lexemes compare, are the change of target's check's; the playback's tells its 661 of 661 over 15,000 rows.
+- Who looks at the clips that play (0x39EDE0, `lexemes/look.rs`): the jump asks so how much of its sprint's step is left, and
+  a player who takes something in hand which leg they stand on, each through a dumper of the game's that is told of one
+  record after another until it wants no more. The tree stays as it is: a speed and a weight are asked as for one who only
+  looks (`speed::seen`, `weight::seen`), with the count of changes on the way that the original's two calculators kept.
+  This was found, not planned (2026-12-30): the walk had stayed native and called the lexemes' and the changes' own methods
+  through their tables, and those went with their last native maker when the change of target became Rust. In the exe of
+  the tree with every part the walk ran into code that is gone (not played: the rows below show it); no check ran the
+  path, since the posture's check stands in for the walk. The same day's second find on that path is older: the dumper for the leg is made by our own code since the
+  posture's part (2f), and its one method was listed as gone from then on, on every branch above it. Tables our own code
+  makes objects with are named in `gone_026g.py` now (`HANDED`). The playback's check looks at one tree in ten between its
+  ticks, with a dumper that writes down all it is told and with the game's own two; on the exe before the fix 131 of 136
+  such rows stop in code that is gone.
 - What closing it needed was rows the game makes and the check had not: the two or three blends every tree is built with; changes
   that one change of target begins together and that end together; groups whose lexemes come to their ends a millisecond apart and
   stay there; the clip's end inside an interval; trees of up to twenty lexemes (the most of the recorded ones) in the sort of the
@@ -983,19 +995,19 @@ the tree that holds every part (`check_poses_026g.py` and `check_pose_rates_026g
 Not timed on a quiet machine, and not seen in a game.
 
 **What of the animation is still the game's** (2026-12-30, on the tree that holds every part). Of the 171,584 bytes of code
-between 0x38DCF0 and 0x3B7B30, 155,118 are gone; 195 functions (34,608 bytes) still run, by `gone_026g.py`:
+between 0x38DCF0 and 0x3B7B30, 158,612 are gone; 178 functions (32,512 bytes) still run, by `gone_026g.py`:
 
 - What game code itself writes an expression with: the node of a lexeme from its parameters (0x394BB0, seven callers in
-  weapons and the player's states), the copies and operators of weights, and the blends' own methods (0x395360 to 0x395460,
-  0x396010 to 0x396100), which those call to copy a blend. They go with the game code that says what is to play (stage 2).
+  weapons and the player's states), the copies and operators of weights, the blends' own methods (0x395360 to 0x395460,
+  0x396010 to 0x396100), which those call to copy a blend, and two visitors of an expression whose table game code names
+  (0x395E00, 0x398F80). They go with the game code that says what is to play (stage 2).
 - Four thin entries of the player that a map's object and the player call (0x391960, 0x3919A0, 0x391AF0, 0x395480): each
   only finds the tree and asks what is Rust already.
-- Two dumps for a debugger: a tree's states (0x39EDE0, which keeps the old calculators of weights and speeds alive through
-  their tables, 0x3B0B00 to 0x3B1580) and an expression's (0x395E00). The only direct caller of the first is gone; whether
-  anything still calls it through a table is not settled.
 - What asks the resource manager for a skeleton's, a clip's and a scene's files (0x3AA030 to 0x3AAB00, 0x3ABF40, 0x3AC210,
   0x3AD250): names, memory and answers passed on. They belong to the resources part.
 - The legs' solver's parameters, a scene's constructor that ours calls, and library code of the above.
+
+Nothing native walks a tree of lexemes any more: who looks at the clips that play (0x39EDE0), the last that did, is Rust.
 
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
@@ -1184,6 +1196,9 @@ until its simulation passes the same replays.
 | 2026-12-29 | The trees keep the original's bytes, down to the order in which a change and its ends lie. It costs nothing, and a world saved by either build is the same | asked for by the integrator |
 | 2026-12-29 | A tree that would not fit a player's block (7000h bytes) stops the game with a report. The original writes on into the other block | mine |
 | 2026-12-30 | An entry that nothing native calls any more is no entry: its hook goes, and the rows of a check that called it go to the check of what calls it now (what a change of target ends, what is told of it, how two lexemes compare: from the playback's check to the change of target's). The two a check makes its own trees with stay, named in `gone_026g.py` (`PROVED_ALONE`): a tree made of its nodes (0x39EC60) and its events put in order (0x3A1BA0) | mine |
+| 2026-12-30 | A table of the game's that our own code makes an object with is named in `gone_026g.py` (`HANDED`): what gets to the code that is gone is worked out from the game's own code, which no longer names such a table once its maker is Rust. The leg's dumper was the case: its method was gone, and the walk that calls it was alive | mine |
+| 2026-12-30 | A native function that walks what Rust makes, through the methods of what it walks, is ported with the last native maker of those things, or before it: the tables' methods go with the maker, and nothing that works out what is gone sees a call through a table. Found on the walk of the clips that play (0x39EDE0) | mine |
+| 2026-12-30 | Who looks at a tree gives no resolver: the built exe stops at one who does. The player, its one caller (0x2D78D5), has a tree with its clips | mine |
 
 ## Open decisions
 
@@ -1303,6 +1318,8 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | A2 | A change that was over before the tree's time | Both go back in time for it; ours looks for the next event before, the original after the change is taken out: an event 5 ms apart in one made-up row | The tick that passes a change's end takes it out | patch 561 |
 | A2 | The link of a lexeme that left (+38h), a record that is nobody's any more, the turn and the scale of a lexeme's gathered movement | Other bytes, or not written | Nobody reads them | patch 561 |
 | A2 | The log line of a tree that skips a long gap (0x3915F0) | Not written | A debug line | patch 561 |
+| A2 | Who looks at the clips that play is told of each in 260h bytes (0x39F278) | Ours gives nought where the original leaves what its stack held: the bytes of the name's and the path's room behind their noughts, and the bytes between fields | Neither of the game's two dumpers reads them (0x2FBA00, 0x344640) | patch 561 |
+| A2 | A tree a world brought is looked at, with a resolver for its clips | The game stops with a report. The original makes each clip of its number for the path it tells | Nobody asks so: see the decision | patch 561 |
 | A3 | The bytes of a cooked clip the original leaves as they were: behind a bone's name, a spare cubic, the end of a list's name | Nought | So a cooked clip is whole as bytes | patch 562 |
 | A5a | A weight of nought is said before another weight in a sum (`a * 0 + b * 0.5`) | Ours leaves out `a`. The original gives the nought to `b` too (0x3B02A0), leaves both out and reads a node that is not there (0x39A069) | Only sums of three, or inside another weight, meet it: with two, the other weighs 1. No recorded tree has it | patch 566 |
 | A5a | The same lexeme twice, and not last in the order | Ours has it once with both weights. The original leaves the second one in the list, and drops as many lexemes from the list's end (0x398CDA) | Its own fault: a part of the body would have no clip | patch 566 |
