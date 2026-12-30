@@ -169,8 +169,8 @@ fn each_kind_is_a_line_with_what_its_row_shows() {
     assert_eq!(
         missions,
         [
-            ("Two wins", Ended::Completed, 2),
-            ("Two wins", Ended::Failed, 2)
+            ("Two wins", Ended::Completed, 3),
+            ("Two wins", Ended::Failed, 3)
         ]
     );
     let Notice::Referral(referral) = session.line(3) else {
