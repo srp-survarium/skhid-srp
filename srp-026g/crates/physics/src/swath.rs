@@ -83,8 +83,9 @@ impl Swath {
             way: [motion.linear[0], motion.linear[2]],
             radius: core + cast.margin,
         };
-        let numbers = [swath.from[0], swath.from[1], swath.way[0], swath.way[1], swath.radius];
-        (numbers.iter().all(|n| n.is_finite()) && swath.radius >= 0.0).then_some(swath)
+        // a cast of numbers that are none ends as it ends: nothing is said of it
+        let numbers = from.origin.iter().chain(&motion.linear).all(|n| n.is_finite());
+        (numbers && swath.radius.is_finite() && swath.radius >= 0.0).then_some(swath)
     }
 
     /// The swath over a mesh of triangles within `bounds` (its own frame) and of `margin`, where it stands. None over a
@@ -109,6 +110,12 @@ impl OverMesh {
     /// Whether a triangle of the mesh is clear of the swath: its cast is a miss (this module's words say why).
     #[inline]
     pub fn clear_of(&self, triangle: &Triangle) -> bool {
+        // a corner that is no number, along any axis, is clear of nothing
+        let [a, b, c] = &triangle.0;
+        let all = ((a[0] + a[1]) + (a[2] + b[0])) + ((b[1] + b[2]) + (c[0] + c[1])) + c[2];
+        if !all.is_finite() {
+            return false;
+        }
         // across the up axis, from where the shape's axis starts
         let flat = |corner: &Vec3| -> Flat {
             let along = |row: &Vec3, origin: f32| ((row[0] * corner[0] + row[1] * corner[1]) + row[2] * corner[2]) + origin;
@@ -253,6 +260,20 @@ mod tests {
         // a swath's own numbers are held to be numbers when it is made; none of them clears anything
         assert!(!clear(&far, [f32::NAN, 0.0], 0.2) && !clear(&far, [0.3, f32::NAN], 0.2));
         assert!(!clear(&far, [0.3, 0.0], f32::NAN) && !clear(&far, [0.3, 0.0], f32::INFINITY));
+        // a corner whose height is none: the test across the up axis does not see it
+        let sweep = Sweep::along([0.0, 1.0, 0.0], [0.3, 0.0, 0.0]);
+        let round = WorldShape::capsule([0.38, 0.52, 0.38], [1.0; 3], 0.04, Axis::Y);
+        let swath = Swath::of(&Cast { shape: round, margin: 0.04, sweep }).unwrap();
+        let over = swath.over(&Standing::at(&IDENTITY), &Bounds { min: [-60.0; 3], max: [60.0; 3] }, 0.0).unwrap();
+        assert!(over.clear_of(&Triangle([[50.0, 0.0, 50.0], [51.0, 0.0, 50.0], [50.0, 0.0, 51.0]])));
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert!(!over.clear_of(&Triangle([[50.0, bad, 50.0], [51.0, 0.0, 50.0], [50.0, 0.0, 51.0]])), "{bad}");
+            assert!(!over.clear_of(&Triangle([[50.0, 0.0, 50.0], [51.0, 0.0, 50.0], [50.0, -bad, 51.0]])), "{bad}");
+            let off = Sweep::along([0.0, bad, 0.0], [0.3, 0.0, 0.0]);
+            assert!(Swath::of(&Cast { shape: round, margin: 0.04, sweep: off }).is_none(), "{bad}");
+            let off = Sweep::along([0.0, 1.0, 0.0], [0.3, bad, 0.0]);
+            assert!(Swath::of(&Cast { shape: round, margin: 0.04, sweep: off }).is_none(), "{bad}");
+        }
     }
 
     /// The walking body's shapes, cast at triangles near their ways: none that the swath leaves out is hit, and it does
