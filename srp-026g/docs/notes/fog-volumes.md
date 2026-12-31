@@ -48,7 +48,7 @@ the box around them:
    is right (a branch the half size missed), and where a pane (glass-layer.md) or a grenade's cloud splits the
    ray, the pixel walks its own.
 
-The ray (`fog_volume.h`) is clipped to the boxes and walked in steps from 0.65 m that grow by a third,
+The ray (`fog_volume.h`) is clipped to the boxes and walked in steps from 0.7 m that grow by a half,
 and ends where 6 % is let through. At a step: the swirls (`textures/engine/fog_volume_shape`, a
 64 x 64 x 64 volume of two noise fields that repeats, one bilinear read for all eight corners), which take
 the fog apart where it thins out; the sun by one or two reads of the nearest cascade that has the step's
@@ -67,7 +67,7 @@ No history and no noise of time: nothing ghosts.
 **Smoke grenades.** Slot 21 comes after the particles (slot 20), so fog behind a grenade's smoke would be laid
 over the smoke. Seen in the game: dark holes in the cloud where the fog is behind it, and whoever stands between
 the two shows as a bright shape in them, through smoke that hides them. So `smoke_card.rs` keeps where each cloud
-lies while its grenade is there, and while there is one the third pass draws twice, each ray split at the middle
+lies until its last card is gone, and while there is one the third pass draws twice, each ray split at the middle
 of the nearest cloud on it (10 m around, 6 m high: `smoke_pattern.rs`): what is behind after slot 19
 (`glass_layer.stage_done`), so that the smoke is drawn over it, the rest at slot 21. The first two passes run once,
 with the first of them. Other particles are not split: the fog lies over them, also over a flash or sparks before it.

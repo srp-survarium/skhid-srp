@@ -403,7 +403,7 @@ pub fn on_frame_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
         for drawn in volumes.iter_mut().filter_map(|volume| volume.step(&zones, elapsed, *clock)) {
             frame.volumes.push(drawn).expect("as many as the map's volumes");
         }
-        for cloud in smoke_card::clouds(ctx.thread()) {
+        for cloud in smoke_card::clouds(ctx.thread(), elapsed) {
             frame.clouds.push(cloud).expect("as many as are kept");
         }
         Some(Shown::In { scene: *scene, frame })

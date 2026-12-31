@@ -20,7 +20,7 @@ bool right( float2 depth, float clear, float end )
 	// A ray that ended before a surface saw all of the fog there is.
 	float	change	= end < depth.y ? exp( min( ( depth.y - end )*srp_fog_frame.z*1.65f, 10.f ) ) - 1.f
 					: depth.y < depth.x ? 0.f : ( end - depth.x )*srp_fog_frame.z*1.65f;
-	return change*clear < 0.08f;
+	return change*clear < 0.1f;
 }
 
 // Whether four pixels read as one are of one surface, or of fog that hides what is behind it: as the one in

@@ -98,7 +98,7 @@ float4 main( float4 hpos : SV_Position ) : SV_Target
 #endif
 	[branch] if ( !found )
 	{
-		fog		f	= fog_of( uv, span, 0.5f, 0.8f, 1.55f, 9, !whole );	// 74 m
+		fog		f	= fog_of( uv, span, 0.5f, 0.9f, 1.75f, 7, !whole );	// 59 m
 		seen		= float4( f.light, f.clear );
 	}
 	float	fogged	= 1.f - seen.a;

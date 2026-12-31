@@ -458,7 +458,7 @@ pub fn play(ctx: &mut Context<'_>) -> bool {
         if let Some(instance) = instance {
             // The translation supplied to the renderer is the grenade's
             // +200h, distinct from the simulation's +1C0h centre.
-            super::smoke_card::prepare(ctx, instance, owner, floats(grenade.particle_origin()));
+            super::smoke_card::prepare(ctx, instance, owner, floats(grenade.particle_origin()), skills.smoke_extra_ms() as f32 / 1000.0);
             hold(ctx.thread(), instance, skills);
         }
         green

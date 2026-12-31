@@ -31,7 +31,7 @@ half_fog main( float4 hpos : SV_Position )
 	static const float	order[4]	= { 0.f, 2.f, 3.f, 1.f };
 	int2	place	= int2( hpos.xy );
 	float	start	= ( order[( place.y >> 1 & 1 )*2 + ( place.x >> 1 & 1 )]*4.f + order[( place.y & 1 )*2 + ( place.x & 1 )] + 0.5f )/16.f;
-	fog		f		= fog_of( ( pixel + 0.5f )*screen_res.zw, fog_span( pixel ), start, 0.7f, 1.42f, 11, true );	// 77 m
+	fog		f		= fog_of( ( pixel + 0.5f )*screen_res.zw, fog_span( pixel ), start, 0.7f, 1.47f, 10, true );	// 69 m
 	half_fog	result;
 	result.light	= float4( f.light, f.clear );
 	result.depth	= min( float2( depth, f.end ), 60000.f );
