@@ -30,8 +30,8 @@ sprints at his front from 60 m                                 | -          | 16
 walks at his front from 60 m                                   | -          | 16: 43.6 m | -               | 16: 41.1 m         | 16: 32.7 m, +2.2 s | 16 fighting                | -          | -
 crouch-walks at his front from 60 m                            | -          | 16: 43.3 m | -               | 16: 40.9 m         | 16: 35.3 m, +2.2 s | 16 fighting                | -          | -
 walks across his view at 10 m                                  |  9: 8.6 m  | 16: 8.8 m  |  9: 8.4 m       | 16: 7.1 m          | 16: 5.2 m, +1.6 s  | 16 fighting                | -          | -
-walks at his back from 30 m                                    |  5: 8.2 m  | 16: 15.5 m |  5: 8.1 m       | 16: 14.8 m         | 16: 13.6 m, +2.1 s | 16 fighting                | -          | -
-crouch-walks at his back from 30 m                             |  1: 6.6 m  | 12: 21.5 m |  1: 6.6 m       | 12: 19.6 m         | 12: 15.9 m, +2.1 s | 12 fighting                | -          | -
+walks at his back from 30 m                                    |  5: 8.2 m  | 16: 15.4 m |  5: 8.1 m       | 16: 14.8 m         | 16: 13.6 m, +2.1 s | 16 fighting                | -          | -
+crouch-walks at his back from 30 m                             |  1: 6.6 m  | 12: 21.5 m |  1: 6.6 m       | 12: 19.6 m         | 12: 16.1 m, +2.1 s | 12 fighting                | -          | -
 sprints up beside him, 12 m off                                |  6: 16.1 m | 13: 16.5 m |  6: 16.1 m      | 13: 16.0 m         | 13: 12.7 m, +2.0 s | 13 fighting                | -          | -
 reloads 8 m behind him                                         |  2: 8.9 m  |  9: 14.4 m |  2: 8.9 m       |  8: 13.9 m         |  8: 13.9 m, +2.2 s | 8 fighting, 1 suspicious   | -          | -
 fires a silenced gun 15 m behind him                           |  6: 17.8 m | 12: 20.6 m |  6: 17.8 m      | 10: 19.3 m         | 10: 18.5 m, +1.6 s | 10 fighting, 2 suspicious  | -          | -
