@@ -1,6 +1,10 @@
 // The half-size fog evened out (exe patch 590, technique 2 of effect_exponential_volume_fog): fog_volume.ps's sixteen
 // neighbours begin their walks at sixteen places, and each pixel here is the mean of the 4 x 4 from the one
 // before it to the second after it, of those that are right for it. So it lies half a pixel on.
+//
+// A pixel with fewer than FOG_EVEN of them (a wire's) is not evened out: one walk's fog differs from the next one's
+// with the place it began at, and a wire of such pixels is a row of dots. It is marked (FOG_UNEVEN), and
+// fog_volume_apply.ps takes nothing from it.
 #include "fog_volume.h"
 #include "fog_volume_half.h"
 
@@ -34,6 +38,8 @@ float4 main( float4 hpos : SV_Position ) : SV_Target
 			}
 		}
 		seen			= count > 0.f ? seen/count : srp_fog_light.Load( int3( hpos.xy, 0 ) );
+		if ( count < FOG_EVEN )
+			seen.a		+= FOG_UNEVEN;
 	}
 #else
 	// for the reflection, which the engine reads: the same sampler and constants

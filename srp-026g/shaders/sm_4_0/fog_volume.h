@@ -156,12 +156,13 @@ sun_ray fog_sun_ray( float3 view )
 	return ray;
 }
 
-// How much of a step the sun reaches: of the nearest cascade that has its middle, two reads, a quarter in from the
-// step's ends, or where it is not `near` one in the middle.
-float fog_sunlit( sun_ray ray, float from, float to, bool near )
+// How much of a step the sun reaches: of the nearest cascade that has its middle, two reads half a step apart, or
+// where it is not `near` one. `phase`: where in its half of the step a read lies, 0 to 1; sixteen neighbours read
+// at sixteen places, so their mean has read all of the step.
+float fog_sunlit( sun_ray ray, float from, float to, bool near, float phase )
 {
 	float	middle	= ( from + to )*0.5f;
-	float	first	= near ? lerp( from, to, 0.25f ) : middle;
+	float	first	= lerp( from, to, near ? phase*0.5f : phase );
 	float	lit		= 1.f;
 #define CASCADE( n, bias ) \
 		float3	at		= ray.at##n + ray.by##n*first; \
@@ -257,7 +258,9 @@ float3 fog_view( float2 uv )
 }
 
 // The walk goes in steps of `first` metres that grow by `more`, at most `steps`; what is left then is the last
-// one's. `start`: the part of a first step this pixel begins with, so that sixteen neighbours see sixteen places.
+// one's. `start`: the part of a first step this pixel begins with, so that sixteen neighbours see sixteen places;
+// and where in each step it reads the sun's shadow (fog_sunlit): the later steps are longer than the first, and at
+// one place in each a shaft of sun narrower than a step was read by all sixteen or by none, which showed as bands.
 // Without `fine` the swirls are the large ones alone and have no light and dark side: for an edge's few pixels.
 fog fog_of( float2 uv, float2 span, float start, const float first, const float more, const int steps, bool fine )
 {
@@ -301,7 +304,7 @@ fog fog_of( float2 uv, float2 span, float start, const float first, const float 
 				[branch] if ( there.x > 0.f )
 				{
 					[branch] if ( lit < 0.f )
-						lit			= fog_sunlit( sun, at, next, near > 0.f );
+						lit			= fog_sunlit( sun, at, next, near > 0.f, start );
 					// What of the light the fog itself has let come this far: the less, the thicker the swirl on its
 					// way, from the sun or in the shade from above.
 					float3	toward	= lerp( float3( 0.f, 1.2f, 0.f ), to_sun_direction*1.2f, saturate( lit*2.f ) );
