@@ -3242,35 +3242,43 @@ What was looked at and left:
   target 9 again after the resolve.
 
 Measured 2026-12-31 (RTX 3060 Ti, 2560 x 1440, Baked DO and TAA, fixed views of a replay with nobody in the map; each
-pass's time on the GPU by timestamps, a pose's 9.5 s; the machine was busy with other work, so each number is one run's and
-a pose that another program disturbed is left out). All that temporal anti-aliasing adds to a frame, GPU ms; revision 110
-resolved in the post-process:
+pass's time on the GPU by timestamps over a pose's 9.5 s, one game at a time with the GPU to itself, one run a number).
+All that temporal anti-aliasing adds to a frame, GPU ms; revision 110 resolved in the post-process:
 
 | map, view | revision 110 | revision 118 | now | of it: resolve | written back | depth again | motion, samples | motion, centres | copies and the linear depth |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Vector Laboratory, open (grass, trees) | 1.25 | 3.28 | 2.31 | 1.05 | 0.05 | 0.83 | 0.01 | 0.18 | 0.19 |
-| Vector Laboratory, inside | 1.16 | 1.90 | 1.31 | 0.73 | 0.05 | 0.38 | 0.01 | 0.04 | 0.10 |
-| Vector Laboratory, hall | 1.16 | 1.34 | 1.30 | 0.72 | 0 | 0.43 | 0.01 | 0.04 | 0.11 |
-| Tarakanovsky Fort, open | 1.21 | 2.73 | 1.95 | 0.96 | 0.05 | 0.62 | 0.00 | 0.13 | 0.20 |
-| Tarakanovsky Fort, inside | 1.17 | 2.63 | 2.00 | 0.88 | 0.05 | 0.68 | 0.00 | 0.19 | 0.19 |
-| Tarakanovsky Fort, long | 1.15 | 2.59 | 1.93 | 0.83 | 0.03 | 0.75 | 0.01 | 0.14 | 0.17 |
-| London v0.32, room | - | 1.31 | 1.26 | 0.67 | 0 | 0.38 | 0.00 | 0.04 | 0.17 |
-| London v0.32, stairs | - | 1.17 | 1.14 | 0.64 | 0 | 0.27 | 0.01 | 0.05 | 0.17 |
-| London v0.32, floor, walking | - | 1.36 | 1.28 | 0.62 | 0 | 0.42 | 0.01 | 0.06 | 0.17 |
+| Vector Laboratory, open (grass, trees) | 1.25 | 3.26 | 2.26 | 1.00 | 0.03 | 0.82 | 0.01 | 0.21 | 0.19 |
+| Vector Laboratory, inside | 1.16 | 1.89 | 1.32 | 0.73 | 0.05 | 0.39 | 0.01 | 0.04 | 0.10 |
+| Vector Laboratory, hall | 1.16 | 1.40 | 1.34 | 0.74 | 0 | 0.44 | 0.01 | 0.04 | 0.11 |
+| Tarakanovsky Fort, open | 1.21 | 2.80 | 1.98 | 1.00 | 0.05 | 0.61 | 0.00 | 0.13 | 0.19 |
+| Tarakanovsky Fort, inside | 1.17 | 2.77 | 1.97 | 0.91 | 0.05 | 0.64 | 0.00 | 0.17 | 0.19 |
+| Tarakanovsky Fort, long | 1.15 | 2.69 | 1.86 | 0.85 | 0.04 | 0.67 | 0.01 | 0.13 | 0.17 |
+| London v0.32, floor | - | 1.38 | 1.30 | 0.63 | 0 | 0.43 | 0.01 | 0.06 | 0.17 |
+| London v0.32, room | - | 1.34 | 1.24 | 0.67 | 0 | 0.36 | 0.00 | 0.04 | 0.17 |
+| London v0.32, stairs | - | 1.19 | 1.15 | 0.64 | 0 | 0.28 | 0.01 | 0.05 | 0.17 |
+
+The whole frame on the GPU in the same runs, 118 and now: Vector 11.70, 10.74 and 10.17 against 10.68, 10.08 and 10.19;
+the Fort 10.34, 10.17 and 9.53 against 9.53, 9.36 and 8.71; London 10.52, 9.94 and 10.28 against 10.12, 9.81 and 9.98.
 
 Both Vector views with a written-back column and all of the Fort's have a water surface in the frustum and none on the
 screen: revision 118 resolved the light for every pixel there (1.2 to 1.7 ms of resolve), now for the pixels the box can
-cover (in the Fort's inside view under a tenth of the screen). What is left over revision 110 is the second depth, 0.3 to 0.8 ms:
-the depth-only technique takes nothing off it on the GPU (the time is the triangles', not the pixel programs'), and under
-grass and trees it and their motion are 1.0 ms of the open view's 2.3.
+cover (in the Fort's inside view under a tenth of the screen). What is left over revision 110 is the second depth, 0.3 to
+0.8 ms: the depth-only technique takes little off it on the GPU (the time is the triangles', not the pixel programs'),
+and under grass and trees it and their motion are 1.0 ms of the open view's 2.3.
 
-The render thread, by the processor's cycles around a draw (3.7 GHz), the two ways on alternate frames of one game; each
-number the least of 64 frames, the mean of a game's windows over its three views (the machine was busy: the means of
-all frames are higher by a half to as much again, with the same shares). The depth again by the G-buffer's programs and
+The render thread's stages by breakpoints (ms a frame, one quiet run each, the Fort's three views, 118 and now): the
+frame less its present 8.38, 10.25 and 9.42 against 7.37, 9.48 and 8.29; the G-buffer's stage, which draws the motion
+pass with the jitter, 1.37, 2.11 and 1.88 against 0.93, 1.46 and 1.27; the stage the resolve is in 1.64, 2.71 and 2.50
+against 1.35, 2.43 and 2.11; the sun's shadow maps, which nothing here changes, 1.12, 1.02 and 0.85 against 1.07, 1.08 and
+0.84.
+
+The two draws themselves, by the processor's cycles around each (3.7 GHz), the two ways on alternate frames of one game;
+each number the least of 64 frames, the mean of a game's windows over its three views (the machine was busy then: the
+means of all frames are higher by a half to as much again, with the same shares). The depth again by the G-buffer's programs and
 with the depth-only technique: Vector Laboratory 1.19 and 0.90 ms, Tarakanovsky Fort 1.05 and 0.80, London v0.32 1.19 and
 0.80. The motion pass with the jitter whole and with the moved surfaces alone: Vector 0.34 and 0.05 ms, the Fort 0.46 and
 0.03. The whole frame's draws, the views above: Vector 3337, 2669 and 2255 before, 3058, 2565 and 2183 now; the Fort 3052,
-4600 and 4046 before, 2737, 4015 and 3628 now. A whole frame's render-thread time in a quiet game was not measured.
+4600 and 4046 before, 2737, 4015 and 3628 now.
 
 The picture (stills and 24-frame bursts walking at 1.5 m/s and turning at 30 degrees a second, a stepped clock, the same
 camera path in every run): two runs of revision 118 differ from each other as much as one differs from this (the wind's
