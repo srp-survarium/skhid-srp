@@ -12,7 +12,7 @@
 #![forbid(unsafe_code)]
 
 use super::moving::{Box6, Left, Moving};
-use super::{Ball, Rect, Region};
+use super::{Ball, Lamp, Rect, Region};
 use crate::vostok::occlusion::BoundKey;
 
 /// The steps of the eye the look answers for, metres (glass_composite.ps STEPS):
@@ -97,6 +97,18 @@ impl Glass {
         dot(out, out) <= ball.radius * ball.radius
     }
 
+    /// Whether any of it can be in a cone from `apex` on, by the ball around it.
+    fn in_cone(&self, apex: &[f32; 3], Cone { axis, sin, cos }: &Cone) -> bool {
+        let Glass(b) = self;
+        let middle: [f32; 3] = core::array::from_fn(|k| (b[k] + b[3 + k]) * 0.5 - apex[k]);
+        let half: [f32; 3] = core::array::from_fn(|k| (b[3 + k] - b[k]) * 0.5);
+        let (away, along) = (dot(middle, middle), dot(middle, *axis));
+        let beside = core::f32::math::sqrt((away - along * along).max(0.0));
+        // A hand's width and 2 % of the way for the cone's arithmetic and its map's filter.
+        let ball = core::f32::math::sqrt(dot(half, half)) + 0.1 + 0.02 * core::f32::math::sqrt(away);
+        !(beside * cos - along * sin > ball)
+    }
+
     /// Whether a box at any angle can touch it, by the box's own sides.
     fn meets(&self, volume: &Volume) -> bool {
         let Volume::Box { centre, sides } = volume else { return true };
@@ -128,6 +140,14 @@ impl Glass {
         // 2 % and a hand's width over the pyramid's sides, for the filter of its map.
         farthest * 1.02 + 0.1 >= beside((along + 1) % 3).max(beside((along + 2) % 3))
     }
+}
+
+/// A spot lamp's cone: its axis, unit, and the sine and cosine of the angle from it to the side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cone {
+    pub axis: [f32; 3],
+    pub sin: f32,
+    pub cos: f32,
 }
 
 impl Joined for Glass {
@@ -500,6 +520,12 @@ impl Seen {
                     || self.all.common(&around).is_some() && self.glass.iter().any(|glass| glass.common(&around).is_some() && glass.meets(volume))
             }
         }
+    }
+
+    /// Whether a lamp can light any of the glass.
+    pub fn is_lit_by(&self, lamp: &Lamp) -> bool {
+        let Some(ball) = lamp.reach() else { return true };
+        self.meets(&Volume::Ball(ball)) && lamp.cone().is_none_or(|cone| self.glass.iter().any(|glass| glass.in_cone(&lamp.position, &cone)))
     }
 
     /// Whether all of the glass is inside a box: its middle and its three half sides, at right angles.
@@ -1040,6 +1066,16 @@ mod tests {
         // Turned, its corners stick out of one that is as wide as the glass.
         assert!(!seen.is_inside(&[0.0, 0.0, 10.0], &around(1.2)));
         assert!(!seen.is_inside(&[0.0, 1.0, 10.0], &around(1.5)));
+    }
+
+    #[test]
+    fn a_spot_lights_the_glass_in_its_cone() {
+        let glass = Glass([4.0, -0.5, -0.5, 5.0, 0.5, 0.5]);
+        let cone = |axis: [f32; 3], angle: f32| Cone { axis, sin: angle.sin(), cos: angle.cos() };
+        assert!(glass.in_cone(&[0.0; 3], &cone([1.0, 0.0, 0.0], 0.2)));
+        assert!(!glass.in_cone(&[0.0; 3], &cone([0.0, 1.0, 0.0], 0.7)) && glass.in_cone(&[0.0; 3], &cone([0.0, 1.0, 0.0], 1.4)));
+        assert!(!glass.in_cone(&[0.0; 3], &cone([-1.0, 0.0, 0.0], 1.0)));
+        assert!(glass.in_cone(&[4.5, 0.0, 0.0], &cone([-1.0, 0.0, 0.0], 0.1)));
     }
 
     #[test]

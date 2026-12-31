@@ -45,12 +45,16 @@ handler = "on_lamp_face"
 gate = "Run"
 
 [[hook]]
-site = "glass_layer.face_map"
-handler = "on_face_map"
+site = "glass_layer.lamp_map"
+handler = "on_lamp_map"
 
 [[hook]]
-site = "glass_layer.face_drawn"
-handler = "on_face_drawn"
+site = "glass_layer.lamp_map_drawn"
+handler = "on_lamp_map_drawn"
+
+[[hook]]
+site = "glass_layer.lamp_map_empty"
+handler = "on_lamp_map_empty"
 
 [[hook]]
 site = "glass_layer.states"

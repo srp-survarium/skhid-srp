@@ -27,7 +27,7 @@ use crate::vostok::console::Fault;
 use crate::vostok::glass_layer::{self as stage, Replaced};
 use crate::vostok::glass_layer_gate_Run as RUN;
 use crate::vostok::{
-    Context, Flow, GateState, GlassLayerOnFaceMapExit, GlassLayerOnGodRaysExit, GlassLayerOnLampFaceExit, GlassLayerOnLightExit, GlassLayerOnNormalCopyExit, GlassLayerOnRainAdvanceExit,
+    Context, Flow, GateState, GlassLayerOnGodRaysExit, GlassLayerOnLampFaceExit, GlassLayerOnLampMapExit, GlassLayerOnLightExit, GlassLayerOnNormalCopyExit, GlassLayerOnRainAdvanceExit,
     GlassLayerOnRainMapExit, GlassLayerOnResolveExit, NoExit, Thread,
 };
 
@@ -162,12 +162,27 @@ pub struct Lamp {
     pub range: f32,
     /// The power its light falls off by.
     pub attenuation: f32,
-    /// A spot's full outer angle, radians.
+    /// A spot's full outer angle, radians, and its axis.
     pub penumbra: f32,
+    pub direction: [f32; 3],
     pub extents: [f32; 3],
 }
 
 impl Lamp {
+    /// What a spot lights lies in, none for another kind or a spot as wide as a plane.
+    pub fn cone(&self) -> Option<look::Cone> {
+        let [x, y, z] = self.direction;
+        let length = core::f32::math::sqrt(x * x + y * y + z * z);
+        let half = self.penumbra * 0.5;
+        if self.kind != 1 || !(length > 0.5 && half > 0.0 && half < 1.5) {
+            return None;
+        }
+        // Their series: 3e-6 off at 1.5.
+        let square = half * half;
+        let sin = half * (1.0 - square / 6.0 * (1.0 - square / 20.0 * (1.0 - square / 42.0 * (1.0 - square / 72.0))));
+        Some(look::Cone { axis: self.direction.map(|along| along / length), sin, cos: core::f32::math::sqrt((1.0 - sin * sin).max(0.0)) })
+    }
+
     /// A ball that holds everything the lights' stage draws of the light, so
     /// that a sheet it does not touch gets nothing from it. None where the
     /// volume is not known that well (the capsule's and the plane spot's
@@ -597,22 +612,26 @@ pub fn on_lamp_face(ctx: &mut Context<'_>) -> Flow<GlassLayerOnLampFaceExit> {
     }
 }
 
-/// The map of a point lamp's shadow face is about to be drawn: the frame's is kept for the run,
-/// where the same map lights the glass.
-pub fn on_face_map(ctx: &mut Context<'_>) -> Flow<GlassLayerOnFaceMapExit> {
+/// A lamp's shadow map is about to be drawn, a point's by its face: the frame's is kept for the
+/// run, where the same map lights the glass.
+pub fn on_lamp_map(ctx: &mut Context<'_>) -> Flow<GlassLayerOnLampMapExit> {
     match RUN.read(ctx.thread()) {
-        Run::Opaque => stage::note_face(ctx),
-        Run::Light(_) if stage::give_face(ctx) => return Flow::Exit(GlassLayerOnFaceMapExit::Kept),
+        Run::Opaque => stage::note_map(ctx),
+        Run::Light(_) if stage::give_map(ctx) => return Flow::Exit(GlassLayerOnLampMapExit::Kept),
         _ => {}
     }
     Flow::Continue
 }
 
-/// It is drawn, if it was to be.
-pub fn on_face_drawn(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if RUN.read(ctx.thread()) == Run::Opaque {
-        stage::keep_face(ctx);
-    }
+/// It is drawn.
+pub fn on_lamp_map_drawn(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    stage::keep_map(ctx.thread());
+    Flow::Continue
+}
+
+/// It had nothing to draw.
+pub fn on_lamp_map_empty(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    stage::keep_map(ctx.thread());
     Flow::Continue
 }
 
@@ -751,11 +770,13 @@ mod tests {
 
     #[test]
     fn a_lamps_ball_holds_all_it_draws() {
-        let lamp = |x: f32, kind| Lamp { kind, position: [x, 0.0, 0.0], range: 5.0, attenuation: 1.0, penumbra: 1.0, extents: [0.0; 3] };
+        let lamp = |x: f32, kind| Lamp { kind, position: [x, 0.0, 0.0], range: 5.0, attenuation: 1.0, penumbra: 1.0, direction: [0.0, -2.0, 0.0], extents: [0.0; 3] };
         // A point light's faces reach the corners of its range's cube.
         assert!(lamp(9.5, 0).reach().is_some_and(|ball| ball.radius > 8.7 && ball.radius < 9.0));
         // One that has fallen to nothing by its range ends there.
         assert!(Lamp { attenuation: 2.1, ..lamp(0.0, 0) }.reach().is_some_and(|ball| ball.radius > 5.2 && ball.radius < 5.5));
+        let cone = lamp(1.0, 1).cone().expect("a spot's");
+        assert!(cone.axis == [0.0, -1.0, 0.0] && (cone.sin - 0.5f32.sin()).abs() < 1e-5 && (cone.cos - 0.5f32.cos()).abs() < 1e-5 && lamp(1.0, 0).cone().is_none());
         // A capsule's volume was not read: never left out.
         assert_eq!(lamp(1000.0, 3).reach(), None);
         assert_eq!(Lamp { penumbra: 3.2, ..lamp(1000.0, 1) }.reach(), None);
