@@ -81,6 +81,17 @@ mv "$work/zip/game" "$work/game"
 rm -f "$work/game/resources.db"
 link "$PATCH_CACHE/${BASE_ROW%% *}" "$work/game/resources.db"
 while read -r name _; do if [[ -n $name ]]; then link "$PATCH_CACHE/$name" "$work/game/$name"; fi; done <<<"$LIST"
+# Its settings: the setup's (its prefix template's user.cfg) with DXVK on. The ZIP's game has DXVK in binaries/x86/dxvk and
+# draws with it only when its settings say so; players on Wine get DXVK from their start script (play_skhid.sh), a setup's
+# prefix has none. Without it the game drew through Wine's own Direct3D: every character a fan of triangles at 1-6 FPS
+# (2026-12-30, release 118's play).
+template=$(jq -r '.prefix_template' "$setup/config.json")
+if [[ $template != /* ]]; then template=$setup/$template; fi
+mkdir "$work/game/user"
+{
+    grep -hv '^srp_dxvk ' "$template"/drive_c/users/*/Documents/Survarium/user.cfg 2>/dev/null || true
+    say 'srp_dxvk on'
+} >"$work/game/user/user.cfg"
 
 # The server: the folder's image in rootless podman, run as run.py runs a server of this machine.
 image=localhost/srp-026g-play:rev$rev
