@@ -3264,11 +3264,12 @@ cover (in the Fort's inside view under a tenth of the screen). What is left over
 the depth-only technique takes nothing off it on the GPU (the time is the triangles', not the pixel programs'), and under
 grass and trees it and their motion are 1.0 ms of the open view's 2.3.
 
-The render thread, by the processor's cycles around a draw (3.7 GHz), the two ways on alternate frames of one game.
-Vector Laboratory, the mean of its three views: the depth again 0.95 ms by the G-buffer's programs and 0.71 ms with
-the depth-only technique (the least of 64 frames 0.65 and 0.48); the motion pass with the jitter 0.20 ms whole and
-0.06 ms with the moved surfaces alone. London v0.32, on a busier machine, so the share alone: the depth again 30 % less.
-The whole frame's draws, the views above: Vector 3337, 2669 and 2255 before, 3058, 2565 and 2183 now; the Fort 3052,
+The render thread, by the processor's cycles around a draw (3.7 GHz), the two ways on alternate frames of one game; each
+number the least of 64 frames, the mean of a game's windows over its three views (the machine was busy: the means of
+all frames are higher by a half to as much again, with the same shares). The depth again by the G-buffer's programs and
+with the depth-only technique: Vector Laboratory 1.19 and 0.90 ms, Tarakanovsky Fort 1.05 and 0.80, London v0.32 1.19 and
+0.80. The motion pass with the jitter whole and with the moved surfaces alone: Vector 0.34 and 0.05 ms, the Fort 0.46 and
+0.03. The whole frame's draws, the views above: Vector 3337, 2669 and 2255 before, 3058, 2565 and 2183 now; the Fort 3052,
 4600 and 4046 before, 2737, 4015 and 3628 now. A whole frame's render-thread time in a quiet game was not measured.
 
 The picture (stills and 24-frame bursts walking at 1.5 m/s and turning at 30 degrees a second, a stepped clock, the same
