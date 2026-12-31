@@ -1189,8 +1189,11 @@ mod tests {
         let Way::Found(nodes, kinds) = walked(&grid, low_a, low_b) else { panic!("a walk across the floor") };
         assert_eq!((nodes.first(), nodes.last(), nodes.len(), kinds.len()), (Some(&low_a), Some(&low_b), kinds.len(), nodes.len()));
         assert!(kinds.iter().all(|&k| k == LinkKind::Walk));
-        let Way::Found(_, kinds) = walked(&grid, high, low_near) else { panic!("a walk off the shelf") };
-        assert!(kinds.contains(&LinkKind::Drop));
+        // Off the shelf by a link that is walked off: a Drop, or a gap pass's bridge walked off the same edge.
+        let Way::Found(nodes, kinds) = walked(&grid, high, low_near) else { panic!("a walk off the shelf") };
+        let down = (1..nodes.len()).find(|&i| grid.position(nodes[i - 1]).y - grid.position(nodes[i]).y > 1.4).expect("a link down the shelf");
+        let asks = keys_of(&grid, nodes[down - 1], nodes[down], kinds[down]);
+        assert!(matches!(asks, Keys::Drop | Keys::Pressed(Takeoff::WalkOff)), "walked off: {asks:?}");
         let Way::NoWay { searched: Some(searched), nearest: Some((nodes, _)) } = walked(&grid, low_near, high) else {
             panic!("no walk up 1.5 m")
         };
@@ -1260,28 +1263,36 @@ mod tests {
     }
 
     #[test]
-    fn a_carrier_takes_no_jump_over_the_standing_jump_and_every_other_body_does() {
-        // A shelf 1.02 m up: under the default body's jump (1.05 m), over the carrier's standing jump (0.998 m).
+    fn a_carrier_is_routed_over_no_jump_above_its_standing_jump() {
+        // A shelf 1.02 m up: under the default body's jump (1.05 m), over the carrier's standing jump (0.998 m). The grid builds
+        // a plain Jump up it, which the carrier's `max_rise` refuses; every body goes up by the rim jump's flown press (a
+        // GapJump, which `max_rise` does not cap).
         let mut tris = quad(0.0, 5.0, 0.0, 4.0, 0.0).to_vec();
         tris.extend(quad(5.0, 10.0, 0.0, 4.0, 1.02));
         let grid = WalkGrid::build(&tris, [0.0, 0.0, 10.0, 4.0], 0.25, mapdata::Body::default());
         let (low, high) = (floor(&grid, 1.0, 0.0, 2.0), floor(&grid, 9.0, 1.02, 2.0));
-        let Way::Found(_, kinds) = searched(&grid, low, high, Mode::All.reach().expect("a reach")) else { panic!("a way up for all") };
-        assert!(kinds.contains(&LinkKind::Jump), "{kinds:?}");
-        let carrier = searched(&grid, low, high, Mode::Carrier.reach().expect("a reach"));
-        assert!(matches!(carrier, Way::NoWay { searched: Some(_), nearest: Some(_) }), "{carrier:?}");
+        let jumps_up = |n: NodeId| grid.links(n).any(|(to, kind)| kind == LinkKind::Jump && grid.position(to).y > 0.9);
+        assert!((0..grid.len() as NodeId).any(|n| grid.position(n).y < 0.1 && jumps_up(n)), "a plain jump up is built");
+        let all = searched(&grid, low, high, Mode::All.reach().expect("a reach"));
+        assert!(matches!(all, Way::Found(..)), "a way up for all: {all:?}");
+        let Way::Found(_, kinds) = searched(&grid, low, high, Mode::Carrier.reach().expect("a reach")) else { panic!("a way up for a carrier") };
+        assert!(kinds.contains(&LinkKind::GapJump) && !kinds.contains(&LinkKind::Jump), "{kinds:?}");
         let Way::Found(_, kinds) = searched(&grid, high, low, Mode::Carrier.reach().expect("a reach")) else { panic!("a carrier drops") };
-        assert!(kinds.contains(&LinkKind::Drop), "{kinds:?}");
+        // Down by a Drop, or by the gap pass's drop off the same edge.
+        assert!(kinds.iter().any(|kind| matches!(kind, LinkKind::Drop | LinkKind::GapDrop)), "{kinds:?}");
     }
 
     #[test]
     fn a_walk_takes_no_pressed_gap_jump_and_the_grid_reach_does() {
-        // Two floors with a 0.5 m gap between them: the gap pass makes pressed GapJump links across (the default body).
+        // Two floors with a 2.5 m gap between them, too wide to walk off: the gap pass makes GapJump links across that ask a
+        // jump, a sprint or a few steps first (the default body).
         let mut tris = quad(0.0, 4.0, 0.0, 4.0, 0.0).to_vec();
-        tris.extend(quad(4.5, 9.0, 0.0, 4.0, 0.0));
+        tris.extend(quad(6.5, 9.0, 0.0, 4.0, 0.0));
         let grid = WalkGrid::build(&tris, [0.0, 0.0, 9.0, 4.0], 0.25, mapdata::Body::default());
         let off = grid.off_links();
-        assert!(!off.is_empty() && off.iter().all(|l| l.kind == LinkKind::GapJump && matches!(l.press, Takeoff::Press(_))), "{off:?}");
+        assert!(off.iter().all(|l| l.kind == LinkKind::GapJump && !matches!(l.press, Takeoff::WalkOff)), "{off:?}");
+        let pressed = |is: fn(Takeoff) -> bool| off.iter().any(|l| is(l.press));
+        assert!(pressed(|p| matches!(p, Takeoff::Press(_))) && pressed(|p| matches!(p, Takeoff::Sprint(_))), "{off:?}");
         for l in off {
             assert_eq!(off_link_of(&grid, l.from, l.to, LinkKind::GapJump), Some(*l));
             assert_eq!(off_link_of(&grid, l.from, l.to, LinkKind::GapDrop), None);
