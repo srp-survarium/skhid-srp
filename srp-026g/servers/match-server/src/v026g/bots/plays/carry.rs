@@ -242,7 +242,8 @@ impl State {
         }
         let cover = self.waits.filter(|&(of, _)| of == to).map_or_else(|| cover_from_the_calm(cx), |(_, cover)| cover);
         self.waits = Some((to, cover));
-        let stays = Intent::stay().looking(Look::At(to)).crouched();
+        // Low and quiet while he waits, as on the way to where he waits.
+        let stays = Intent { pace: Pace::Sneak, ..Intent::stay() }.looking(Look::At(to)).crouched();
         let is_there = cx.me.feet.distance_xz(cover) <= ARRIVES_M;
         Some(if is_there { stays } else { Intent::to(cover, Pace::Sneak).within(ARRIVES_M) })
     }
