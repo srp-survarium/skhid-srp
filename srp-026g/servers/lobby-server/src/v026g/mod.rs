@@ -92,7 +92,10 @@
 //!   `SRP_PVB_STALL_S` (60), `SRP_PVB_RUSHER_KIT` (the owner's kits),
 //!   `SRP_PVB_MASKS` (top): "Player vs Bots" (`pvb`, whose module says what
 //!   each does and which server reads it); its highest equipment level and
-//!   team sizes are game data (`rooms.tsv`, `RoomRules::pvb`).
+//!   team sizes are game data (`rooms.tsv`, `RoomRules::pvb`);
+//! - `SRP_BOT_REFILL_S` (30), `SRP_BOT_REFILL_KEEP` (2): whether a match
+//!   with bots takes one again for a player who left it, and the places its
+//!   new bots leave for players (`pvb`; read by srp, [`Settings::bot_refill`]);
 //! - `SRP_ROOMS_EXTRA_MAPS` (none): rooms, the players' "servers" (`rooms`,
 //!   whose module says what each does). Their numbers are game data:
 //!   `gameplay/srp/rooms.options` (`RoomRules`).
@@ -134,6 +137,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use session::matchmaking_policy::BotRefill;
 use session::v026g::GameAccounts;
 use session::v026g::balance::Weights;
 use session::v026g::game_night::{self, GameNight};
@@ -224,6 +228,11 @@ pub struct Settings {
     /// "Player vs Bots" (`SRP_PVB`, `SRP_PVB_MAX_MATCHES`, `RoomRules::pvb`;
     /// `pvb`).
     pub pvb: pvb::Config,
+    /// Whether a match with bots takes one again for a player who left it, and
+    /// the places its new bots leave for players (`SRP_BOT_REFILL_S`,
+    /// `SRP_BOT_REFILL_KEEP`): `srp` reads them once and sets it, as
+    /// [`Profile`].
+    pub bot_refill: BotRefill,
     /// Rooms (`RoomRules::rooms_most`, `SRP_ROOMS_EXTRA_MAPS`; `rooms`).
     pub rooms: rooms::Config,
     /// [`Profile`]: what `srp` runs.
@@ -372,6 +381,7 @@ impl Settings {
             min_patch_revision: 0,
             balance: Weights::default(),
             pvb: pvb::Config::default(),
+            bot_refill: BotRefill::default(),
             rooms: rooms::Config::default(),
             profile: Profile::Online,
             range: range::Config::default(),

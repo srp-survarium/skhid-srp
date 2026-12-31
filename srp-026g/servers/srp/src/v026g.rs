@@ -535,8 +535,10 @@ pub struct Options {
     /// The folders the match server reads its bots' maps from and writes its snapshots and recordings in
     /// (`SRP_MAPDATA_DIR`, `SRP_MAPDATA_BUILT`, `SRP_SNAPSHOT_DIR`, `SRP_RECORD_DIR`).
     pub match_folders: matches::Folders,
-    /// Whether a bot that left a match for a human comes back to its place
-    /// (`SRP_BOT_REFILL_S`, [`BotRefill::parse`]).
+    /// Whether a match takes a bot again for a player who left it, and the
+    /// places its new bots leave for players (`SRP_BOT_REFILL_S`,
+    /// `SRP_BOT_REFILL_KEEP`, [`BotRefill`]), for the match server and the
+    /// lobby.
     pub bot_refill: BotRefill,
     /// The login server's key of the sign-in cipher, or why there is none
     /// (`SRP_SIGN_IN_KEY`): without one the servers do not start.
@@ -574,7 +576,10 @@ impl Options {
             match_bind: config.match_server.bind_addr(),
             match_public_host: config.match_server.public_host.clone(),
             match_folders: matches::Folders::from_env(),
-            bot_refill: bot_refill_from_env(),
+            bot_refill: bot_refill_of(
+                std::env::var("SRP_BOT_REFILL_S").ok().as_deref(),
+                std::env::var("SRP_BOT_REFILL_KEEP").ok().as_deref(),
+            ),
             sign_in_key: login_server::sealed::key_from_env(),
             bots: session::v026g::bots::from_env(),
             replays: ReplaySettings::from_env(),
@@ -605,15 +610,23 @@ impl Options {
     }
 }
 
-/// `SRP_BOT_REFILL_S`; a text that is no number and not `off` is an ERROR line and the default.
-fn bot_refill_from_env() -> BotRefill {
-    let text = std::env::var("SRP_BOT_REFILL_S").ok();
-    BotRefill::parse(text.as_deref()).unwrap_or_else(|| {
+/// The setting of the texts of `SRP_BOT_REFILL_S` (`wait`) and `SRP_BOT_REFILL_KEEP` (`keep`): a wrong text is an ERROR
+/// line and that one's default.
+fn bot_refill_of(wait: Option<&str>, keep: Option<&str>) -> BotRefill {
+    let waits = BotRefill::parse(wait).unwrap_or_else(|| {
         log::error!(
             "SRP_BOT_REFILL_S is `{}`; it must be a number of seconds or `off`",
-            text.as_deref().unwrap_or_default()
+            wait.unwrap_or_default()
         );
         BotRefill::default()
+    });
+    waits.keeping(keep).unwrap_or_else(|| {
+        log::error!(
+            "SRP_BOT_REFILL_KEEP is `{}`; it must be a number of places from 0 to {}",
+            keep.unwrap_or_default(),
+            session::MAX_PLAYERS_PER_MATCH
+        );
+        waits
     })
 }
 
@@ -786,6 +799,8 @@ impl Stack {
             Profile::Online => lobby::Profile::Online,
             Profile::Offline(_) => lobby::Profile::Offline,
         };
+        let bot_refill = options.bot_refill;
+        options.lobby.bot_refill = bot_refill;
         let first_lobby = bind_lobby(options.lobby.clone())?;
         let lobby_addr = first_lobby.local_addr()?;
         // Started again, it is on the address it got.
@@ -838,7 +853,6 @@ impl Stack {
                 bot_tuning.clone(),
             );
             let folders = options.match_folders.clone();
-            let bot_refill = options.bot_refill;
             let mut socket = Some(match_socket);
             let flag = stop.clone();
             threads.push(supervise("match", stop, move || {
@@ -1057,4 +1071,19 @@ fn bot_data_files(
     files.sort();
     files.dedup();
     files
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A wrong text of one of the two leaves the other as it was set, and the rule off when it is off.
+    #[test]
+    fn a_wrong_text_of_the_refill_is_that_ones_default() {
+        let set = |wait, keep: &str| BotRefill::parse(Some(wait)).unwrap().keeping(Some(keep)).unwrap();
+        assert_eq!(bot_refill_of(None, None), set("30", "2"));
+        assert_eq!(bot_refill_of(Some("soon"), Some("0")), set("30", "0"));
+        assert_eq!(bot_refill_of(Some("45"), Some("21")), set("45", "2"));
+        assert_eq!(bot_refill_of(Some("off"), Some("21")), BotRefill::Off);
+    }
 }

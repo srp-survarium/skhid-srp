@@ -15,6 +15,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use session::matchmaking_policy::BotSeats;
 use session::{LockExt, SessionStore};
 use survarium::v026g::arms_race;
 use survarium::v026g::dictionary::Dictionary;
@@ -43,6 +44,10 @@ pub(super) struct TestHost {
     /// Places held for a player who timed out, by `(match, place)`: how
     /// long ago (`MatchHost::rejoin_hold`).
     pub rejoin_holds: Mutex<std::collections::HashMap<(u32, usize), std::time::Duration>>,
+    /// The server's bots a match asks for while it takes players
+    /// (`MatchHost::wanted_bots`), when the test says. One ask is one place:
+    /// the bot it is given takes it away.
+    pub wanted: Mutex<std::collections::HashMap<u32, BotSeats>>,
 }
 
 /// Where the test host says its matches are.
@@ -106,6 +111,29 @@ impl MatchHost for TestHost {
         assert_eq!(setup.pool, session::QueuePool::GrowingRoster);
         assert!(!players.is_empty());
         setup.players.extend(players);
+        self.admitting.locked().remove(&match_id);
+        true
+    }
+
+    fn wanted_bots(&self, match_id: u32, _: std::time::Instant) -> Option<BotSeats> {
+        let ask = self.wanted.locked().get(&match_id).copied();
+        self.admitting.locked().contains(&match_id).then_some(ask?)
+    }
+
+    fn add_bot(&self, match_id: u32, bot: super::MatchPlayer) -> bool {
+        if !self.admitting.locked().contains(&match_id)
+            || self.rejecting.locked().contains(&match_id)
+            || !self.wanted.locked().contains_key(&match_id)
+        {
+            return false;
+        }
+        let mut made = self.made.locked();
+        let Some((_, setup)) = made.iter_mut().find(|(id, _)| *id == match_id) else {
+            return false;
+        };
+        assert!(bot.driven, "a bot's place");
+        setup.players.push(bot);
+        self.wanted.locked().remove(&match_id);
         self.admitting.locked().remove(&match_id);
         true
     }

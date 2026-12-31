@@ -589,7 +589,8 @@ fn solo_start_four_replacements_then_queue_for_next_map() {
         assert!(humans[0].abs_diff(humans[1]) <= 1);
         let bot = running
             .server_bots
-            .clone()
+            .iter()
+            .copied()
             .find(|&i| present >> i & 1 != 0 && running.seats[i].1 == team)
             .unwrap();
         present &= !(1 << bot);

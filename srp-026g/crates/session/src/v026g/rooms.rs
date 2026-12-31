@@ -368,9 +368,9 @@ pub enum Stage {
     /// added to the wait), or a lone party's [`LONE_COUNTDOWN`].
     Vote { until: Instant, countdown: Countdown },
     /// Its match (the queue's id) is being played since `since`. `roster`:
-    /// the roster places its players have taken, never given twice
+    /// the roster places its players and bots have taken, never given twice
     /// ([`crate::MAX_PLAYERS_PER_MATCH`] at most): one more with each late
-    /// joiner, none back when one leaves.
+    /// joiner and each bot added, none back when one leaves.
     InMatch {
         match_id: u32,
         since: Instant,
@@ -2062,6 +2062,14 @@ impl Rooms {
             {
                 room.sides.insert(account_id, team);
             }
+        }
+    }
+
+    /// One of the server's bots was added to the room's running match: one more place of its list is given, to no
+    /// member.
+    pub fn bot_added(&mut self, key: u32) {
+        if let Some(Room { stage: Stage::InMatch { roster, .. }, .. }) = self.rooms.get_mut(&key) {
+            *roster += 1;
         }
     }
 

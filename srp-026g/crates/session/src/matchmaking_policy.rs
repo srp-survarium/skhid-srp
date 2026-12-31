@@ -240,18 +240,23 @@ impl BotFill {
     }
 }
 
-/// Whether a bot that left a match for a human comes back to its place once a human leaves
-/// (`SRP_BOT_REFILL_S`).
+/// Whether a match with bots takes a bot again for a human who left it (`SRP_BOT_REFILL_S`): a bot that left for a
+/// human comes back to its place, and where none of the side's is out, a new one gets a new place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BotRefill {
     Off,
-    /// A human's place is held this long for him to come back before a bot takes his part.
-    On { wait: Duration },
+    On {
+        /// A human's place is held this long for him to come back before a bot takes his part.
+        wait: Duration,
+        /// The places of a match's roster that new bots leave for players who come (`SRP_BOT_REFILL_KEEP`).
+        keep: usize,
+    },
 }
 
 impl BotRefill {
     const DEFAULT_WAIT_S: u64 = 30;
     const LONGEST_WAIT_S: u64 = 300;
+    const DEFAULT_KEEP: usize = 2;
 
     /// What the setting's text says: the seconds to wait, 300 at most; `0`, or `off` in any
     /// case, for off; unset or empty, 30. `None`: it is neither.
@@ -265,8 +270,31 @@ impl BotRefill {
             0 => Self::Off,
             seconds => Self::On {
                 wait: Duration::from_secs(seconds),
+                keep: Self::DEFAULT_KEEP,
             },
         })
+    }
+
+    /// The same with the places kept for players as `SRP_BOT_REFILL_KEEP`'s text says them: a number up to the places
+    /// of a match; unset or empty, 2. `None`: it is neither. Off stays off.
+    pub fn keeping(self, text: Option<&str>) -> Option<Self> {
+        let keep = match text.map(str::trim) {
+            None | Some("") => Self::DEFAULT_KEEP,
+            Some(text) => text.parse().ok().filter(|&keep| keep <= crate::MAX_PLAYERS_PER_MATCH)?,
+        };
+        Some(match self {
+            Self::Off => Self::Off,
+            Self::On { wait, .. } => Self::On { wait, keep },
+        })
+    }
+
+    /// Whether a match that has given `taken` places of its roster may give one more to a new bot: those left after it
+    /// are the ones kept for players at least. Off: never.
+    pub fn may_add_bot(self, taken: usize) -> bool {
+        match self {
+            Self::Off => false,
+            Self::On { keep, .. } => taken + 1 + keep <= crate::MAX_PLAYERS_PER_MATCH,
+        }
     }
 }
 
@@ -274,6 +302,7 @@ impl Default for BotRefill {
     fn default() -> Self {
         Self::On {
             wait: Duration::from_secs(Self::DEFAULT_WAIT_S),
+            keep: Self::DEFAULT_KEEP,
         }
     }
 }
@@ -587,6 +616,7 @@ mod tests {
         let on = |seconds| {
             Some(BotRefill::On {
                 wait: Duration::from_secs(seconds),
+                keep: 2,
             })
         };
         assert_eq!(BotRefill::parse(None), on(30));
@@ -600,6 +630,40 @@ mod tests {
         assert_eq!(BotRefill::parse(Some("no")), None);
         assert_eq!(BotRefill::parse(Some("-1")), None);
         assert_eq!(Some(BotRefill::default()), BotRefill::parse(None));
+    }
+
+    #[test]
+    fn the_places_kept_from_new_bots_are_a_number_up_to_the_places_of_a_match() {
+        let keeping = |text| BotRefill::default().keeping(text);
+        let kept = |keep| {
+            Some(BotRefill::On {
+                wait: Duration::from_secs(30),
+                keep,
+            })
+        };
+        assert_eq!(keeping(None), kept(2));
+        assert_eq!(keeping(Some("")), kept(2));
+        assert_eq!(keeping(Some(" 0 ")), kept(0));
+        assert_eq!(keeping(Some("20")), kept(20));
+        for wrong in ["21", "-1", "two", "off", "2.5"] {
+            assert_eq!(keeping(Some(wrong)), None, "{wrong}");
+        }
+        // The wait is its own, and off stays off.
+        let waits = BotRefill::parse(Some("45")).unwrap().keeping(Some("3")).unwrap();
+        assert_eq!(waits, BotRefill::On { wait: Duration::from_secs(45), keep: 3 });
+        assert_eq!(BotRefill::Off.keeping(Some("3")), Some(BotRefill::Off));
+    }
+
+    /// The last place a new bot takes leaves exactly the ones kept for players; with the rule off it takes none.
+    #[test]
+    fn a_new_bot_leaves_the_places_kept_for_players() {
+        let keeps = |keep: &str| BotRefill::default().keeping(Some(keep)).unwrap();
+        assert!(keeps("2").may_add_bot(17));
+        assert!(!keeps("2").may_add_bot(18));
+        assert!(keeps("0").may_add_bot(19));
+        assert!(!keeps("0").may_add_bot(20));
+        assert!(!keeps("20").may_add_bot(0));
+        assert!(!BotRefill::Off.may_add_bot(0));
     }
 
     /// What a fill of bots lacks and what it has past its size.
