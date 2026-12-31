@@ -99,9 +99,8 @@ impl Glass {
 
     /// Whether any of it can be in a cone from `apex` on, by the ball around it.
     fn in_cone(&self, apex: &[f32; 3], Cone { axis, sin, cos }: &Cone) -> bool {
-        let Glass(b) = self;
-        let middle: [f32; 3] = core::array::from_fn(|k| (b[k] + b[3 + k]) * 0.5 - apex[k]);
-        let half: [f32; 3] = core::array::from_fn(|k| (b[3 + k] - b[k]) * 0.5);
+        let (middle, half) = self.middle();
+        let middle = sub(middle, *apex);
         let (away, along) = (dot(middle, middle), dot(middle, *axis));
         let beside = core::f32::math::sqrt((away - along * along).max(0.0));
         // A hand's width and 2 % of the way for the cone's arithmetic and its map's filter.
@@ -109,15 +108,39 @@ impl Glass {
         !(beside * cos - along * sin > ball)
     }
 
-    /// Whether a box at any angle can touch it, by the box's own sides.
-    fn meets(&self, volume: &Volume) -> bool {
-        let Volume::Box { centre, sides } = volume else { return true };
+    /// Its middle and its half sides.
+    fn middle(&self) -> ([f32; 3], [f32; 3]) {
         let Glass(b) = self;
-        let middle: [f32; 3] = core::array::from_fn(|k| (b[k] + b[3 + k]) * 0.5 - centre[k]);
-        let half: [f32; 3] = core::array::from_fn(|k| (b[3 + k] - b[k]) * 0.5);
-        !sides.iter().any(|side| {
-            let reach = (0..3).map(|k| (side[k] * half[k]).abs()).sum::<f32>();
-            dot(*side, middle).abs() - reach > dot(*side, *side)
+        (core::array::from_fn(|k| (b[k] + b[3 + k]) * 0.5), core::array::from_fn(|k| (b[3 + k] - b[k]) * 0.5))
+    }
+
+    /// Whether a volume can touch it: a ball by its distance, a box at any angle by the sides of the two. One of
+    /// numbers that are none can.
+    fn touches(&self, volume: &Volume) -> bool {
+        match volume {
+            Volume::Ball(ball) => !(ball.radius >= 0.0) || self.reached_by(ball),
+            Volume::Box { centre, sides } => {
+                let (middle, half) = self.middle();
+                let apart = sub(middle, *centre);
+                let by_its = (0..3).any(|k| apart[k].abs() > half[k] + sides[0][k].abs() + sides[1][k].abs() + sides[2][k].abs());
+                !by_its && !sides.iter().any(|side| {
+                    let reach = (side[0] * half[0]).abs() + (side[1] * half[1]).abs() + (side[2] * half[2]).abs();
+                    dot(*side, apart).abs() - reach > dot(*side, *side)
+                })
+            }
+        }
+    }
+
+    /// Whether all of it is inside a box: its middle and its three half sides, at right angles.
+    fn is_inside(&self, centre: &[f32; 3], sides: &[[f32; 3]; 3]) -> bool {
+        // A centimetre for the arithmetic of the shader that asks the same.
+        const MARGIN: f32 = 0.01;
+        let (middle, half) = self.middle();
+        let apart = sub(middle, *centre);
+        sides.iter().all(|side| {
+            let reach = (side[0] * half[0]).abs() + (side[1] * half[1]).abs() + (side[2] * half[2]).abs();
+            let length = core::f32::math::sqrt(dot(*side, *side));
+            dot(*side, apart).abs() + reach <= length * (length - MARGIN)
         })
     }
 
@@ -506,20 +529,17 @@ pub struct Seen {
     all: Glass,
 }
 
-/// The most boxes the frame's glass is known by.
+/// The most boxes the frame's glass is known by: a bit of a word each ([`Seen::covered`]).
 const BOXES: usize = 32;
+
+/// For each box of a frame's glass, the first place of a list from which on what is there can be seen on it.
+#[derive(Clone, Copy, Debug)]
+pub struct Covered([usize; BOXES]);
 
 impl Seen {
     /// Whether any of a volume can be on the glass. A volume of numbers that are none can.
     pub fn meets(&self, volume: &Volume) -> bool {
-        match volume {
-            Volume::Ball(ball) => !(ball.radius >= 0.0) || self.all.reached_by(ball) && self.glass.iter().any(|glass| glass.reached_by(ball)),
-            Volume::Box { .. } => {
-                let around = volume.bounds();
-                around.iter().any(|at| at.is_nan())
-                    || self.all.common(&around).is_some() && self.glass.iter().any(|glass| glass.common(&around).is_some() && glass.meets(volume))
-            }
-        }
+        self.all.touches(volume) && self.glass.iter().any(|glass| glass.touches(volume))
     }
 
     /// Whether a lamp can light any of the glass.
@@ -528,19 +548,32 @@ impl Seen {
         self.meets(&Volume::Ball(ball)) && lamp.cone().is_none_or(|cone| self.glass.iter().any(|glass| glass.in_cone(&lamp.position, &cone)))
     }
 
-    /// Whether all of the glass is inside a box: its middle and its three half sides, at right angles.
-    pub fn is_inside(&self, centre: &[f32; 3], sides: &[[f32; 3]; 3]) -> bool {
-        // A centimetre for the arithmetic of the shader that asks the same.
-        const MARGIN: f32 = 0.01;
-        self.glass.iter().all(|Glass(b)| {
-            let middle: [f32; 3] = core::array::from_fn(|k| (b[k] + b[3 + k]) * 0.5 - centre[k]);
-            let half: [f32; 3] = core::array::from_fn(|k| (b[3 + k] - b[k]) * 0.5);
-            sides.iter().all(|side| {
-                let reach = (0..3).map(|k| (side[k] * half[k]).abs()).sum::<f32>();
-                let length = core::f32::math::sqrt(dot(*side, *side));
-                dot(*side, middle).abs() + reach <= length * (length - MARGIN)
-            })
-        })
+    /// For each box of the glass, the place of the last of `count` things that covers it whole: `inside` says of a
+    /// thing where it covers all, as a box (its middle and its three half sides, at right angles), if it does anywhere.
+    pub fn covered(&self, count: usize, inside: impl Fn(usize) -> Option<([f32; 3], [[f32; 3]; 3])>) -> Covered {
+        let mut last = [0; BOXES];
+        let mut open: u32 = 0;
+        for (place, _) in self.glass.0.iter().enumerate().filter(|(_, glass)| glass.is_some()) {
+            open |= 1 << place;
+        }
+        for place in (0..count).rev() {
+            if open == 0 {
+                break;
+            }
+            let Some((centre, sides)) = inside(place) else { continue };
+            for (at, glass) in self.glass.0.iter().enumerate() {
+                if open >> at & 1 != 0 && glass.is_some_and(|glass| glass.is_inside(&centre, &sides)) {
+                    last[at] = place;
+                    open &= !(1 << at);
+                }
+            }
+        }
+        Covered(last)
+    }
+
+    /// Whether the thing at `place` can be on glass that none after it covers.
+    pub fn meets_open(&self, covered: &Covered, place: usize, volume: &Volume) -> bool {
+        self.glass.0.iter().zip(covered.0).any(|(glass, last)| place >= last && glass.is_some_and(|glass| glass.touches(volume)))
     }
 
     /// Whether a shadow face of the point lamp at `lamp` can light any of the glass.
@@ -713,6 +746,30 @@ fn shared_screen(then: &Camera, now: &Camera) -> Option<Bounds> {
     shared.common(Bounds::SCREEN)
 }
 
+/// Where on the screen something is that is drawn over the picture: against the places that show glass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Beside {
+    /// At none of them.
+    All,
+    /// At some, before the glass of each.
+    Before,
+    /// At some, behind it.
+    Behind,
+    /// At some both, or among the glass.
+    Among,
+}
+
+impl Beside {
+    /// Of two things together.
+    pub fn and(self, other: Beside) -> Beside {
+        match (self, other) {
+            (Beside::All, side) | (side, Beside::All) => side,
+            (a, b) if a == b => a,
+            _ => Beside::Among,
+        }
+    }
+}
+
 /// What a light, a probe or a decal is drawn on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Volume {
@@ -728,13 +785,6 @@ impl Volume {
             centre: core::array::from_fn(|k| bounds[k] + half[k]),
             sides: core::array::from_fn(|k| core::array::from_fn(|axis| if axis == k { half[k] } else { 0.0 })),
         }
-    }
-
-    /// The box of the world around it.
-    fn bounds(&self) -> Box6 {
-        let centre = self.centre();
-        let half = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|axis| self.reach(axis));
-        core::array::from_fn(|k| if k < 3 { centre[k] - half[k] } else { centre[k - 3] + half[k - 3] })
     }
 
     fn centre(&self) -> [f32; 3] {
@@ -766,6 +816,19 @@ impl Sight {
     /// The same parts of the screen from the eye on: what can be before the glass and behind it too.
     pub fn from_the_eye(self) -> Sight {
         Sight(self.0.map(|room| room.map(|Room([left, right, bottom, top, ..])| Room([left, right, bottom, top, [0.0; 4], [0.0; 4]]))))
+    }
+
+    /// Where a volume is to the glass of the rooms it is on the screen with.
+    pub fn beside(&self, volume: &Volume) -> Beside {
+        let centre = volume.centre();
+        let outside = |[x, y, z, w]: &[f32; 4]| dot([*x, *y, *z], centre) + w + volume.reach([*x, *y, *z]) < 0.0;
+        let sides = self.0.iter().flatten().map(|Room(planes)| match planes {
+            planes if planes[..4].iter().any(outside) => Beside::All,
+            planes if outside(&planes[4]) => Beside::Before,
+            planes if outside(&planes[5]) => Beside::Behind,
+            _ => Beside::Among,
+        });
+        sides.fold(Beside::All, Beside::and)
     }
 
     /// Whether any of a volume can be in one of them. One of numbers that are none can.
@@ -1056,16 +1119,32 @@ mod tests {
     }
 
     #[test]
-    fn glass_is_inside_a_box_with_all_of_it() {
+    fn what_a_later_probe_covers_needs_none_before_it() {
         let now = camera([0.0; 3], 0.0);
-        let sheets = [sheet([0.0, 0.0, 10.0], 1.0, 1)];
+        // Two panes, far apart.
+        let sheets = [sheet([0.0, 0.0, 10.0], 1.0, 1), sheet([8.0, 0.0, 12.0], 1.0, 2)];
         let seen = shows(&now, &sheets, None, &Moving::NONE).seen.expect("ahead");
         let (sin, cos) = 0.5f32.sin_cos();
-        let around = |by: f32| [[cos * by, 0.0, -sin * by], [0.0, by, 0.0], [sin * by, 0.0, cos * by]];
-        assert!(seen.is_inside(&[0.0, 0.0, 10.0], &around(1.5)));
-        // Turned, its corners stick out of one that is as wide as the glass.
-        assert!(!seen.is_inside(&[0.0, 0.0, 10.0], &around(1.2)));
-        assert!(!seen.is_inside(&[0.0, 1.0, 10.0], &around(1.5)));
+        let around = |centre: [f32; 3], by: f32| (centre, [[cos * by, 0.0, -sin * by], [0.0, by, 0.0], [sin * by, 0.0, cos * by]]);
+        // All; the first pane alone; as wide as it but turned, so that its corners stick out.
+        let probes = [around([0.0, 0.0, 10.0], 40.0), around([0.0, 0.0, 10.0], 1.6), around([0.0, 0.0, 10.0], 1.2)];
+        let covered = seen.covered(probes.len(), |place| probes.get(place).copied());
+        let needed = |place: usize, at: [f32; 3]| seen.meets_open(&covered, place, &Volume::Ball(Ball { centre: at, radius: 0.5 }));
+        assert!(!needed(0, [0.0, 0.0, 10.0]) && needed(1, [0.0, 0.0, 10.0]) && needed(2, [0.0, 0.0, 10.0]));
+        assert!(needed(0, [8.0, 0.0, 12.0]) && needed(1, [8.0, 0.0, 12.0]));
+        let none = seen.covered(3, |_| None);
+        assert!(seen.meets_open(&none, 0, &Volume::Ball(Ball { centre: [0.0, 0.0, 10.0], radius: 0.5 })));
+    }
+
+    #[test]
+    fn haze_is_before_the_glass_or_behind_it() {
+        let now = camera([0.0; 3], 0.0);
+        let sight = shows(&now, &[sheet([0.0, 0.0, 10.0], 1.0, 1)], None, &Moving::NONE).seen.expect("ahead").sight;
+        let at = |x: f32, z: f32, radius: f32| sight.beside(&Volume::Ball(Ball { centre: [x, 0.0, z], radius }));
+        assert_eq!([at(0.0, 5.0, 1.0), at(0.0, 20.0, 3.0), at(0.0, 10.0, 0.5), at(8.0, 10.0, 1.0)], [Beside::Before, Beside::Behind, Beside::Among, Beside::All]);
+        assert_eq!(at(0.0, 5.0, f32::NAN), Beside::Among);
+        assert_eq!(Beside::Before.and(Beside::Behind), Beside::Among);
+        assert_eq!(Beside::All.and(Beside::Behind).and(Beside::Behind), Beside::Behind);
     }
 
     #[test]

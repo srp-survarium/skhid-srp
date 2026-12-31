@@ -17,7 +17,7 @@ use super::render_size::{ColourTarget, DepthTarget, Scratch, Size};
 use super::render_stage::RenderSceneId;
 use super::world::{floats, read, write_floats};
 use super::{Context, Lock, Reg, Thread, ThreadBound};
-use crate::glass_layer::look::{self, Answer, Asked, COVERS, Camera, LASTS, Mark, Marked, SHEETS, STEPS, Seen, Sheet, Volume};
+use crate::glass_layer::look::{self, Answer, Asked, Beside, COVERS, Camera, LASTS, Mark, Marked, SHEETS, STEPS, Seen, Sheet, Volume};
 use crate::glass_layer::moving::{Box6, ModelId, Moving};
 use crate::glass_layer::{Ball, Blend, Decal, Lamp, Part, Rect, Region, Rule};
 use crate::raw;
@@ -246,7 +246,7 @@ pub fn open(ctx: &Context<'_>) {
     let ended = unsafe { raw::site::glass_layer_stage_done::renderer(ctx).and_then(|renderer| renderer.frame_count()).map(|count| read(count.ended())) };
     ENDED.with(thread, |held| *held = ended.expect("the renderer's count of frames"));
     forget(thread);
-    HAZE.with(thread, |haze| *haze = Haze::None);
+    HAZE.with(thread, |haze| *haze = None);
     DRAWN.with(thread, |sheets| sheets.list = List::Open);
 }
 
@@ -406,6 +406,7 @@ const LAMP_MAPS: usize = 48;
 struct MapId {
     lamp: u32,
     face: u32,
+    /// The renderer's count of frames ended ([`ENDED`]), one all through a frame.
     frame: u32,
 }
 
@@ -437,7 +438,7 @@ fn map_at(ctx: &Context<'_>) -> Option<(MapId, Lamp, u32, raw::HwResource)> {
         if read(light.static_shadows()) != 0 {
             return None;
         }
-        let of = MapId { lamp: light.address(), face: read(args.face()), frame: MOVING.with(ctx.thread(), |moving| moving.frame()) };
+        let of = MapId { lamp: light.address(), face: read(args.face()), frame: ENDED.with(ctx.thread(), |ended| *ended) };
         let size = read(args.size());
         let target = args.stage().expect("its stage").shadow_maps().at(size as usize).texture()?.hw_resource()?;
         Some((of, lamp_of(light), size, target))
@@ -1059,27 +1060,42 @@ fn draw(ctx: &Context<'_>, gbuffer: raw::Stage, of: Of) {
     unsafe { raw::engine_gbuffer_render_models(range.as_ptr().cast(), Some(gbuffer), &mut draws, 0, 0) };
 }
 
-/// Where the frame draws a distortion: its stage had something in the view.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Haze {
-    None,
-    /// Beside the glass alone: the frame's own offsets are right with the panes and without.
-    Beside,
-    /// Where glass can show, before it or behind.
-    Glass,
-}
+/// Where the frame draws a distortion, none when its stage had nothing in the view.
+static HAZE: Lock<Option<Beside>> = Lock::new(None);
 
-static HAZE: Lock<Haze> = Lock::new(Haze::None);
+/// The frame's distortion of what is behind the panes, and of what is before them or beside, by where it all is.
+/// Its offsets and their mask are drawn once in the frame, by its own stage, against the opaque depth.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Haze {
+    /// None drawn: what the targets hold is an older frame's.
+    None,
+    /// At no glass, or before it: the frame's offsets are right for the picture with its panes.
+    Before,
+    /// Behind it where it is at glass: the frame's offsets are the room's, and at the panes there are none after.
+    Behind,
+    /// Both: each part has its own drawn.
+    Among,
+}
 
 impl Haze {
     fn of(thread: &Thread) -> Haze {
-        HAZE.with(thread, |haze| *haze)
+        match HAZE.with(thread, |haze| *haze) {
+            None => Haze::None,
+            Some(Beside::All | Beside::Before) => Haze::Before,
+            Some(Beside::Behind) => Haze::Behind,
+            Some(Beside::Among) => Haze::Among,
+        }
+    }
+
+    /// Whether the room behind the panes is distorted before they are laid.
+    fn in_the_room(self) -> bool {
+        matches!(self, Haze::Behind | Haze::Among)
     }
 
     /// The frame's distortion stage draws something on `volume`.
     fn drawn(thread: &Thread, volume: &Volume) {
-        let on_glass = seen(thread).is_some_and(|seen| seen.sight.from_the_eye().holds(volume));
-        HAZE.with(thread, |haze| *haze = (*haze).max(if on_glass { Haze::Glass } else { Haze::Beside }));
+        let side = seen(thread).map_or(Beside::All, |seen| seen.sight.beside(volume));
+        HAZE.with(thread, |haze| *haze = Some(haze.unwrap_or(Beside::All).and(side)));
     }
 }
 
@@ -1183,20 +1199,23 @@ walked!(
     }
 );
 impl Probes {
-    /// The place of the last probe that covers all of the glass. A probe is blended over those before it by
-    /// its weight, which is 1 all through a box probe's inner box (environment_probe_lighting.ps): there nothing
-    /// of the ones before it is left.
-    fn last_over(self, seen: &Seen) -> usize {
-        let covers = |probe: raw::EnvironmentProbe| {
+    /// Which probe is the last to cover each box of the glass. A probe is blended over those before it by its weight,
+    /// which is 1 all through a box probe's inner box (environment_probe_lighting.ps): there nothing of the ones
+    /// before it is left.
+    fn covered(self, seen: &Seen) -> look::Covered {
+        seen.covered(self.count(), |place| {
+            let probe = self.at(place)?;
             // SAFETY: a live probe of the frame's list: what it is drawn as.
-            let (geometry, smart, diffuse, radius, inner) = unsafe {
-                (read(probe.geometry()), read(probe.smart_attenuation()), read(probe.affect_diffuse()), read(probe.radius()), floats::<16>(probe.inner_transform()))
-            };
+            let (geometry, smart, diffuse, radius) =
+                unsafe { (read(probe.geometry()), read(probe.smart_attenuation()), read(probe.affect_diffuse()), read(probe.radius())) };
             // A radius below 0 is a 0.69 probe's: its weight is another (patch 203).
-            geometry == 1 && smart == 0 && diffuse != 0 && radius > 0.0
-                && seen.is_inside(&[inner[12], inner[13], inner[14]], &[0, 4, 8].map(|row| [inner[row], inner[row + 1], inner[row + 2]]))
-        };
-        (0..self.count()).rev().find(|&place| self.at(place).is_some_and(covers)).unwrap_or(0)
+            if geometry != 1 || smart != 0 || diffuse == 0 || !(radius > 0.0) {
+                return None;
+            }
+            // SAFETY: the same probe's.
+            let inner = unsafe { floats::<16>(probe.inner_transform()) };
+            Some(([inner[12], inner[13], inner[14]], [0, 4, 8].map(|row| [inner[row], inner[row + 1], inner[row + 2]])))
+        })
     }
 }
 
@@ -1255,12 +1274,11 @@ struct Narrowed<L: Walked> {
 
 impl<L: Walked> Narrowed<L> {
     fn of(list: Option<L>, needed: impl Fn(&Volume) -> bool) -> Option<Self> {
-        Self::from(list, 0, needed)
+        Self::by_place(list?, |_, volume| needed(volume))
     }
 
-    /// Without those before the place `first`, whatever they are.
-    fn from(list: Option<L>, first: usize, needed: impl Fn(&Volume) -> bool) -> Option<Self> {
-        let list = list?;
+    /// By their places in the whole list too.
+    fn by_place(list: L, needed: impl Fn(usize, &Volume) -> bool) -> Option<Self> {
         let count = list.count();
         if count > WALKED {
             return None;
@@ -1270,7 +1288,7 @@ impl<L: Walked> Narrowed<L> {
         let (mut front, mut behind) = (0, 0);
         for place in 0..count {
             let item = list.at(place);
-            if place >= first && item.is_none_or(|item| needed(&L::volume(item))) {
+            if item.is_none_or(|item| needed(place, &L::volume(item))) {
                 kept[place / 32] |= 1 << (place % 32);
                 list.put(front, item);
                 front += 1;
@@ -1767,9 +1785,10 @@ impl Pass {
         let frame = &self.frame;
         let step = self.kept.step.view.ptr();
         let on_glass = |volume: &Volume| meets(thread, volume);
-        let probes = Probes::of(frame);
-        let first = seen(thread).zip(probes).map_or(0, |(seen, probes)| probes.last_over(&seen));
-        let _met = (Narrowed::from(probes, first, on_glass), Narrowed::of(AmbientLights::of(frame), on_glass));
+        let seen = seen(thread);
+        let probes = seen.as_ref().zip(Probes::of(frame)).map(|(seen, probes)| (probes, probes.covered(seen), seen));
+        let probes = probes.and_then(|(probes, covered, seen)| Narrowed::by_place(probes, |place, volume| seen.meets_open(&covered, place, volume)));
+        let _met = (probes, Narrowed::of(AmbientLights::of(frame), on_glass));
         // A place without a stage is passed over, as execute_stages passes it.
         for (slot, stage) in AGAIN.into_iter().filter_map(|slot| Some((slot, frame.stage(slot)?))) {
             // A stage leaves the rectangle of its last viewport; each begins
@@ -1822,7 +1841,7 @@ impl Pass {
             frame.execute(slot);
         }
         frame.keep_to(None);
-        if Haze::of(thread) == Haze::Glass {
+        if Haze::of(thread) == Haze::Among {
             frame.offsets();
         }
     }
@@ -1831,7 +1850,7 @@ impl Pass {
     /// the panes, which reads both at their pixels alone.
     pub fn keep_room(&self, thread: &Thread) {
         let Pass { frame, kept, .. } = self;
-        if Haze::of(thread) == Haze::Glass {
+        if Haze::of(thread).in_the_room() {
             self.fill(kept.room.target(), [null_mut(), null_mut(), frame.shader_view(GENERIC0)], &kept.copy);
             self.fill(kept.haze.target(), [null_mut(), null_mut(), frame.shader_view(DISTORTION_MASK)], &kept.copy);
         }
@@ -1857,9 +1876,18 @@ impl Pass {
         tell(thread, Part::RoomPicture, Reads::Particles);
         let haze = Haze::of(thread);
         for slot in ROOM_PICTURE {
-            if match slot { DISTORTION => haze == Haze::Glass, LATE_PARTICLES => particles, _ => true } {
+            if match slot { DISTORTION => haze.in_the_room(), LATE_PARTICLES => particles, _ => true } {
                 self.confine();
                 frame.execute(slot);
+            }
+        }
+    }
+
+    /// The room is distorted: nothing before the panes is, where all of the haze is behind them.
+    pub fn clear_haze(&self, thread: &Thread) {
+        if Haze::of(thread) == Haze::Behind {
+            for target in [DISTORTION_OFFSETS, DISTORTION_MASK].into_iter().filter_map(|index| self.frame.target(index)) {
+                self.fill(target, [null_mut(); 3], &self.kept.copy);
             }
         }
     }
@@ -1965,13 +1993,14 @@ pub fn distort(ctx: &Context<'_>) {
     // SAFETY: the site, on the render thread.
     let frame = unsafe { Frame::at(ctx) }.expect("glass_layer: the frame's renderer, context and device");
     match Haze::of(thread) {
-        Haze::Glass => {
+        Haze::Among => {
             tell(thread, Part::OverPicture, Reads::Nearest);
             frame.offsets();
             tell(thread, Part::OverPicture, Reads::Room);
         }
+        Haze::Behind => tell(thread, Part::OverPicture, Reads::Room),
         // As the frame's stage left them.
-        Haze::Beside => tell(thread, Part::OverPicture, Reads::Nearest),
+        Haze::Before => tell(thread, Part::OverPicture, Reads::Nearest),
         Haze::None => {
             frame.no_offsets();
             tell(thread, Part::OverPicture, Reads::Nearest);

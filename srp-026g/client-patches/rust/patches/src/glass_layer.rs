@@ -474,6 +474,8 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
             pass.keep_room(thread);
             RUN.transition(thread, |_| (Run::Later(Part::RoomPicture, region), ()));
             pass.room_picture(ctx);
+            RUN.transition(thread, |_| (Run::Fill(region), ()));
+            pass.clear_haze(thread);
             RUN.transition(thread, |_| (Run::Lay(region), ()));
             pass.lay();
             RUN.transition(thread, |_| (Run::Later(Part::OverDraws, region), ()));
