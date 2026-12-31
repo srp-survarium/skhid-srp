@@ -211,7 +211,8 @@ impl Bots {
         let view = self.tracker.view(&super::super::view::Clock::of_bodies(time), kin, world.as_deref());
         let (me, seen) = (view.place(place)?, view.place(other)?);
         let line = seen.eye() - me.eye();
-        Some((super::super::pitch::Pitch::view(me.pitch, 0.0).elevation(), line.y.atan2(line.x.hypot(line.z))))
+        // A view of the match holds the elevation of each man, not the game's pitch unit (`pitch.rs`).
+        Some((me.pitch, line.y.atan2(line.x.hypot(line.z))))
     }
 
     /// Where the server has the man at `place` at `time`, and the way it has him turned, radians.
