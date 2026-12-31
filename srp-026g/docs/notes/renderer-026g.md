@@ -3270,7 +3270,9 @@ The render thread's stages by breakpoints (ms a frame, one quiet run each, the F
 frame less its present 8.38, 10.25 and 9.42 against 7.37, 9.48 and 8.29; the G-buffer's stage, which draws the motion
 pass with the jitter, 1.37, 2.11 and 1.88 against 0.93, 1.46 and 1.27; the stage the resolve is in 1.64, 2.71 and 2.50
 against 1.35, 2.43 and 2.11; the sun's shadow maps, which nothing here changes, 1.12, 1.02 and 0.85 against 1.07, 1.08 and
-0.84.
+0.84. Vector Laboratory's open view the same way: 8.07 against 6.92, the G-buffer's stage 1.49 against 1.05, the
+resolve's 1.61 against 1.31, the shadow maps 0.98 against 0.93; London's stairs 13.45 against 11.95, 1.05 against 0.91,
+1.14 against 0.84, 1.21 against 1.15 (their other views ran beside other work in one run of the two).
 
 The two draws themselves, by the processor's cycles around each (3.7 GHz), the two ways on alternate frames of one game;
 each number the least of 64 frames, the mean of a game's windows over its three views (the machine was busy then: the
