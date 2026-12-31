@@ -1278,7 +1278,8 @@ mod tests {
         let Way::Found(_, kinds) = searched(&grid, low, high, Mode::Carrier.reach().expect("a reach")) else { panic!("a way up for a carrier") };
         assert!(kinds.contains(&LinkKind::GapJump) && !kinds.contains(&LinkKind::Jump), "{kinds:?}");
         let Way::Found(_, kinds) = searched(&grid, high, low, Mode::Carrier.reach().expect("a reach")) else { panic!("a carrier drops") };
-        assert!(kinds.contains(&LinkKind::Drop), "{kinds:?}");
+        // Down by a Drop, or by the gap pass's drop off the same edge.
+        assert!(kinds.iter().any(|kind| matches!(kind, LinkKind::Drop | LinkKind::GapDrop)), "{kinds:?}");
     }
 
     #[test]
