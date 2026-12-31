@@ -1,0 +1,171 @@
+{
+ "_about": "Chemical Plant v0.11's fog along the tracks (25 stages of four emitters, from 150 s to 510 s of a match) with half the cards: 50 an emitter instead of 100, born half as often. Each card keeps its full strength from 12 % to 72 % of its life instead of a moment in the middle, so the bed stays hidden. The render thread builds every card in every frame.",
+ "set": [
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "LOD 0/children/badd4497-733c-4570-94b5-c328e3a25197/properties/MaxParticles",
+   "from": 100,
+   "to": 50
+  }
+ ],
+ "set_vector": [
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "LOD 0/children/badd4497-733c-4570-94b5-c328e3a25197/properties/Rate/source/data/curve0/key0/position",
+   "from": [6.216537952423096, 12.0],
+   "to": [3.108, 6.0]
+  },
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "data_sources/float/float0/source/data/curve0/key0/position",
+   "from": [6.216537952423096, 12.0],
+   "to": [3.108, 6.0]
+  },
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "LOD 0/children/badd4497-733c-4570-94b5-c328e3a25197/children/fbe8cba1-81ee-4a07-9f91-b979e8086688/properties/ColorLifeMatrix/source/data/row0/element1/position",
+   "from": [0.48691099882125854, 0.0],
+   "to": [0.12, 0.0]
+  },
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "LOD 0/children/badd4497-733c-4570-94b5-c328e3a25197/children/fbe8cba1-81ee-4a07-9f91-b979e8086688/properties/ColorLifeMatrix/source/data/row0/element1/color",
+   "from": [1.0, 1.0, 1.0, 0.9535539746284485],
+   "to": [1.0, 1.0, 1.0, 1.0]
+  },
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "LOD 0/children/badd4497-733c-4570-94b5-c328e3a25197/children/fbe8cba1-81ee-4a07-9f91-b979e8086688/properties/ColorLifeMatrix/source/data/row0/element2/position",
+   "from": [1.0, 0.0],
+   "to": [0.72, 0.0]
+  },
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "LOD 0/children/badd4497-733c-4570-94b5-c328e3a25197/children/fbe8cba1-81ee-4a07-9f91-b979e8086688/properties/ColorLifeMatrix/source/data/row0/element2/color",
+   "from": [1.0, 1.0, 1.0, 0.0],
+   "to": [1.0, 1.0, 1.0, 1.0]
+  },
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "LOD 0/children/badd4497-733c-4570-94b5-c328e3a25197/children/fbe8cba1-81ee-4a07-9f91-b979e8086688/properties/ColorLifeMatrix/source/data/row1/element1/position",
+   "from": [0.48691099882125854, 1.0],
+   "to": [0.12, 1.0]
+  },
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "LOD 0/children/badd4497-733c-4570-94b5-c328e3a25197/children/fbe8cba1-81ee-4a07-9f91-b979e8086688/properties/ColorLifeMatrix/source/data/row1/element1/color",
+   "from": [1.0, 1.0, 1.0, 0.6597470045089722],
+   "to": [1.0, 1.0, 1.0, 0.85]
+  },
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "LOD 0/children/badd4497-733c-4570-94b5-c328e3a25197/children/fbe8cba1-81ee-4a07-9f91-b979e8086688/properties/ColorLifeMatrix/source/data/row1/element2/position",
+   "from": [1.0, 1.0],
+   "to": [0.72, 1.0]
+  },
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "LOD 0/children/badd4497-733c-4570-94b5-c328e3a25197/children/fbe8cba1-81ee-4a07-9f91-b979e8086688/properties/ColorLifeMatrix/source/data/row1/element2/color",
+   "from": [1.0, 1.0, 1.0, 0.0],
+   "to": [1.0, 1.0, 1.0, 0.85]
+  },
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "data_sources/color_matrix/color_matrix0/source/data/row0/element1/position",
+   "from": [0.48691099882125854, 0.0],
+   "to": [0.12, 0.0]
+  },
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "data_sources/color_matrix/color_matrix0/source/data/row0/element1/color",
+   "from": [1.0, 1.0, 1.0, 0.9535539746284485],
+   "to": [1.0, 1.0, 1.0, 1.0]
+  },
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "data_sources/color_matrix/color_matrix0/source/data/row0/element2/position",
+   "from": [1.0, 0.0],
+   "to": [0.72, 0.0]
+  },
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "data_sources/color_matrix/color_matrix0/source/data/row0/element2/color",
+   "from": [1.0, 1.0, 1.0, 0.0],
+   "to": [1.0, 1.0, 1.0, 1.0]
+  },
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "data_sources/color_matrix/color_matrix0/source/data/row1/element1/position",
+   "from": [0.48691099882125854, 1.0],
+   "to": [0.12, 1.0]
+  },
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "data_sources/color_matrix/color_matrix0/source/data/row1/element1/color",
+   "from": [1.0, 1.0, 1.0, 0.6597470045089722],
+   "to": [1.0, 1.0, 1.0, 0.85]
+  },
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "data_sources/color_matrix/color_matrix0/source/data/row1/element2/position",
+   "from": [1.0, 1.0],
+   "to": [0.72, 1.0]
+  },
+  {
+   "file": "particles/fx/ported/v011e/track_fog.particle",
+   "path": "data_sources/color_matrix/color_matrix0/source/data/row1/element2/color",
+   "from": [1.0, 1.0, 1.0, 0.0],
+   "to": [1.0, 1.0, 1.0, 0.85]
+  }
+ ],
+ "add_value": [
+  {
+   "files": [
+    "particles/fx/ported/v011e/track_fog.particle"
+   ],
+   "table": "LOD 0/children/badd4497-733c-4570-94b5-c328e3a25197/children/fbe8cba1-81ee-4a07-9f91-b979e8086688/properties/ColorLifeMatrix/source/data/row0",
+   "key": "element3",
+   "vectors": true,
+   "value": {
+    "position": [1.0, 0.0],
+    "color": [1.0, 1.0, 1.0, 0.0]
+   }
+  },
+  {
+   "files": [
+    "particles/fx/ported/v011e/track_fog.particle"
+   ],
+   "table": "LOD 0/children/badd4497-733c-4570-94b5-c328e3a25197/children/fbe8cba1-81ee-4a07-9f91-b979e8086688/properties/ColorLifeMatrix/source/data/row1",
+   "key": "element3",
+   "vectors": true,
+   "value": {
+    "position": [1.0, 1.0],
+    "color": [1.0, 1.0, 1.0, 0.0]
+   }
+  },
+  {
+   "files": [
+    "particles/fx/ported/v011e/track_fog.particle"
+   ],
+   "table": "data_sources/color_matrix/color_matrix0/source/data/row0",
+   "key": "element3",
+   "vectors": true,
+   "value": {
+    "position": [1.0, 0.0],
+    "color": [1.0, 1.0, 1.0, 0.0]
+   }
+  },
+  {
+   "files": [
+    "particles/fx/ported/v011e/track_fog.particle"
+   ],
+   "table": "data_sources/color_matrix/color_matrix0/source/data/row1",
+   "key": "element3",
+   "vectors": true,
+   "value": {
+    "position": [1.0, 1.0],
+    "color": [1.0, 1.0, 1.0, 0.0]
+   }
+  }
+ ]
+}
