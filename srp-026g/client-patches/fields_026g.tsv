@@ -5219,3 +5219,5 @@ vostok::render::model_instance	tree_object	0x118	obj<vostok::collision::tree_obj
 vostok::render::skeleton_instance	model	0x0	obj<vostok::render::model_instance>	the same instance as the model of the scene it is
 vostok::render::shadowed_light_args	light	0xC	ptr<vostok::render::light>	render_shadowed_light's light by EBP (0x19383D reads its face bytes +360h)
 vostok::render::shadowed_light_frame	face	0x3C	u32	render_shadowed_light's face of the turn of its loop by ESP, 0 to 5 (0x193820, 0x194971)
+vostok::render::environment_probe	inner_transform	0x274	f32	a box's inner world matrix, 16 f32 (row vectors): the outer one's axes less probe_side_width (object_environment_probe::insert 0x2903BA..0x290417); inside it the probe's weight is 1
+vostok::render::environment_probe	affect_diffuse	0x33B	u8	affect_diffuse (render_environment_probes reads it into the effect's index, 0x180F38..0x181109)

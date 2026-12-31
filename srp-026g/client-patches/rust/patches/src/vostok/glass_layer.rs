@@ -17,7 +17,7 @@ use super::render_size::{ColourTarget, DepthTarget, Scratch, Size};
 use super::render_stage::RenderSceneId;
 use super::world::{floats, read, write_floats};
 use super::{Context, Lock, Reg, Thread, ThreadBound};
-use crate::glass_layer::look::{self, Answer, Asked, COVERS, Camera, Few, LASTS, Mark, SHEETS, STEPS, Seen, Sheet, Volume};
+use crate::glass_layer::look::{self, Answer, Asked, COVERS, Camera, LASTS, Mark, Marked, SHEETS, STEPS, Seen, Sheet, Volume};
 use crate::glass_layer::moving::{Box6, ModelId, Moving};
 use crate::glass_layer::{Ball, Blend, Decal, Lamp, Part, Rect, Region, Rule};
 use crate::raw;
@@ -576,6 +576,12 @@ impl Frame {
         unsafe { raw::engine_context_ps_set_shader_resources(Some(self.d3d), FIRST_SLOT, 4, views.as_ptr()) };
     }
 
+    /// The nearest sheets' view depth, or none, at the slot MARKS alone reads.
+    fn sheets_at_marks(&self, view: *mut c_void) {
+        // SAFETY: a slot the engine never binds; the view is alive for the look.
+        unsafe { raw::engine_context_ps_set_shader_resources(Some(self.d3d), FIRST_SLOT - 1, 1, &view) };
+    }
+
     /// No target bound, on the device too (the backend binds at its next
     /// draw): what was a target can then be read.
     fn release(&self) {
@@ -1049,6 +1055,24 @@ walked!(
         ball_or_box(read(probe.geometry()) == 0, floats(probe.position()), read(probe.radius()), floats(probe.outer_transform()))
     }
 );
+impl Probes {
+    /// The place of the last probe that covers all of the glass. A probe is blended over those before it by
+    /// its weight, which is 1 all through a box probe's inner box (environment_probe_lighting.ps): there nothing
+    /// of the ones before it is left.
+    fn last_over(self, seen: &Seen) -> usize {
+        let covers = |probe: raw::EnvironmentProbe| {
+            // SAFETY: a live probe of the frame's list: what it is drawn as.
+            let (geometry, smart, diffuse, radius, inner) = unsafe {
+                (read(probe.geometry()), read(probe.smart_attenuation()), read(probe.affect_diffuse()), read(probe.radius()), floats::<16>(probe.inner_transform()))
+            };
+            // A radius below 0 is a 0.69 probe's: its weight is another (patch 203).
+            geometry == 1 && smart == 0 && diffuse != 0 && radius > 0.0
+                && seen.is_inside(&[inner[12], inner[13], inner[14]], &[0, 4, 8].map(|row| [inner[row], inner[row + 1], inner[row + 2]]))
+        };
+        (0..self.count()).rev().find(|&place| self.at(place).is_some_and(covers)).unwrap_or(0)
+    }
+}
+
 walked!(
     /// The ambient lights, widest first.
     AmbientLights, AmbientLightSlot, AmbientLight, ambient_lights, ambient_lights_end, set_ambient_lights_end, light, set_light,
@@ -1104,6 +1128,11 @@ struct Narrowed<L: Walked> {
 
 impl<L: Walked> Narrowed<L> {
     fn of(list: Option<L>, needed: impl Fn(&Volume) -> bool) -> Option<Self> {
+        Self::from(list, 0, needed)
+    }
+
+    /// Without those before the place `first`, whatever they are.
+    fn from(list: Option<L>, first: usize, needed: impl Fn(&Volume) -> bool) -> Option<Self> {
         let list = list?;
         let count = list.count();
         if count > WALKED {
@@ -1114,7 +1143,7 @@ impl<L: Walked> Narrowed<L> {
         let (mut front, mut behind) = (0, 0);
         for place in 0..count {
             let item = list.at(place);
-            if item.is_none_or(|item| needed(&L::volume(item))) {
+            if place >= first && item.is_none_or(|item| needed(&L::volume(item))) {
                 kept[place / 32] |= 1 << (place % 32);
                 list.put(front, item);
                 front += 1;
@@ -1232,7 +1261,7 @@ impl Looks {
             for flight in &mut looks.flights {
                 let Some((asked, age)) = flight.asked.take() else { continue };
                 let age = age + 1;
-                match flight.read(size) {
+                match flight.read(size, &asked) {
                     None => flight.asked = Some((asked, age)),
                     Some(marks) => ANSWER.with(thread, |answer| {
                         if answer.as_ref().is_none_or(|(_, held)| age < *held) && age <= LASTS {
@@ -1252,7 +1281,7 @@ impl Looks {
 
 impl Flight {
     /// The marks of each step in a scene of `size`, none while the GPU has them.
-    fn read(&self, size: Size) -> Option<[Few<Mark>; STEPS.len()]> {
+    fn read(&self, size: Size, asked: &Asked) -> Option<[Marked; STEPS.len()]> {
         #[repr(C)]
         struct Mapped {
             data: *const u8,
@@ -1270,7 +1299,7 @@ impl Flight {
         if (hr as i32) < 0 || mapped.data.is_null() {
             return None;
         }
-        let mut marks = [Few::NONE; STEPS.len()];
+        let mut marks = [Marked::NONE; STEPS.len()];
         for (step, marks) in marks.iter_mut().enumerate() {
             for cell in 0..rows * width {
                 let at = (step * rows + cell / width) * mapped.pitch as usize + cell % width * size_of::<[f32; 4]>();
@@ -1278,7 +1307,7 @@ impl Flight {
                 // for this size, until the unmap below.
                 let texel = unsafe { mapped.data.add(at).cast::<[f32; 4]>().read_unaligned() };
                 if let Some(mark) = Mark::parse(texel) {
-                    marks.add(mark);
+                    marks.add(mark, asked);
                 }
             }
         }
@@ -1358,8 +1387,10 @@ impl Look {
         looks.say_lens(frame, view, MOVING.with(thread, |moving| {
             look::covers(&view.camera, &view.view_projection, [view.size.width, view.size.height], moving.covers())
         }));
+        frame.sheets_at_marks(shader_view(&looks.shared.depth));
         fill(&looks.marks, [grid, coarse, coarsest].map(shader_view), shader_view(&looks.lens));
-        fill(&looks.cells, [shader_view(&looks.marks), shader_view(&looks.shared.depth), null_mut()], looks.cell.view.ptr());
+        frame.sheets_at_marks(null_mut());
+        fill(&looks.cells, [shader_view(&looks.marks), null_mut(), null_mut()], looks.cell.view.ptr());
         // SAFETY: a target we hold, and its texture.
         let cells = unsafe { looks.cells.target().texture().and_then(|texture| texture.hw_resource()) };
         frame.copy(looks.flights[self.flight].copy.0, cells.expect("glass_layer: the look's answer"));
@@ -1604,7 +1635,9 @@ impl Pass {
         let frame = &self.frame;
         let step = self.kept.step.view.ptr();
         let on_glass = |volume: &Volume| meets(thread, volume);
-        let _met = (Narrowed::of(Probes::of(frame), on_glass), Narrowed::of(AmbientLights::of(frame), on_glass));
+        let probes = Probes::of(frame);
+        let first = seen(thread).zip(probes).map_or(0, |(seen, probes)| probes.last_over(&seen));
+        let _met = (Narrowed::from(probes, first, on_glass), Narrowed::of(AmbientLights::of(frame), on_glass));
         // A place without a stage is passed over, as execute_stages passes it.
         for (slot, stage) in AGAIN.into_iter().filter_map(|slot| Some((slot, frame.stage(slot)?))) {
             // A stage leaves the rectangle of its last viewport; each begins

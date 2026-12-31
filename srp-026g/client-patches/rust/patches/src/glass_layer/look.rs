@@ -97,6 +97,18 @@ impl Glass {
         dot(out, out) <= ball.radius * ball.radius
     }
 
+    /// Whether a box at any angle can touch it, by the box's own sides.
+    fn meets(&self, volume: &Volume) -> bool {
+        let Volume::Box { centre, sides } = volume else { return true };
+        let Glass(b) = self;
+        let middle: [f32; 3] = core::array::from_fn(|k| (b[k] + b[3 + k]) * 0.5 - centre[k]);
+        let half: [f32; 3] = core::array::from_fn(|k| (b[3 + k] - b[k]) * 0.5);
+        !sides.iter().any(|side| {
+            let reach = (0..3).map(|k| (side[k] * half[k]).abs()).sum::<f32>();
+            dot(*side, middle).abs() - reach > dot(*side, *side)
+        })
+    }
+
     fn common(&self, other: &Box6) -> Option<Glass> {
         let both = core::array::from_fn(|k| if k < 3 { self.0[k].max(other[k]) } else { self.0[k].min(other[k]) });
         // A sheet that lies along an axis has a box without a depth.
@@ -171,13 +183,49 @@ impl<T: Joined, const N: usize> Few<T, N> {
     }
 }
 
+/// The slices of view depth a mark tells of (glass_composite.ps `slice_of`): each 2^(1/5) times as deep as
+/// the one before, the first from the eye on, the last to the horizon.
+const SLICES: usize = 48;
+
+/// Where the slices end, half a percent wide of the shader's arithmetic; the first begins at the eye.
+const SLICE_ENDS: [f32; SLICES] = {
+    let mut ends = [0.0; SLICES];
+    let (mut place, mut end) = (0, 0.4 * 1.148_698_4);
+    while place < SLICES {
+        ends[place] = end;
+        end *= 1.148_698_4;
+        place += 1;
+    }
+    ends[SLICES - 1] = 1.0e4;
+    ends
+};
+
+/// Slices of view depth, a bit each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Slices(u64);
+
+impl Slices {
+    /// Where each begins and ends.
+    fn iter(self) -> impl Iterator<Item = [f32; 2]> {
+        (0..SLICES).filter(move |slice| self.0 >> slice & 1 != 0).map(|slice| {
+            [if slice == 0 { NEAR } else { SLICE_ENDS[slice - 1] * 0.995 }, SLICE_ENDS[slice] * 1.005]
+        })
+    }
+
+    /// Where the first begins and the last ends, none for none.
+    fn ends(self) -> Option<[f32; 2]> {
+        let mut slices = self.iter();
+        let first = slices.next()?;
+        Some([first[0], slices.last().unwrap_or(first)[1]])
+    }
+}
+
 /// What the look marked for a step in one of its cells: a rectangle of its scene's pixels, and the
-/// least and the greatest view depth of the nearest glass in it.
+/// slices of view depth the nearest glass in it is in.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mark {
     pub rect: Rect,
-    pub nearest: f32,
-    pub farthest: f32,
+    pub slices: Slices,
 }
 
 /// The pixels of a side of a texel of the look's marks.
@@ -186,12 +234,12 @@ const TILE: i32 = 8;
 impl Mark {
     /// As CELLS writes it: none where nothing was marked, or for numbers it does not write.
     pub fn parse(texel: [f32; 4]) -> Option<Mark> {
-        let [across, down, nearest, farthest] = texel;
-        if !(nearest > 0.0 && farthest >= nearest && farthest.is_finite() && across >= 0.0 && down >= 0.0) {
+        let [across, down, low, high] = texel;
+        if !(across >= 0.0 && down >= 0.0 && (0.0..16_777_216.0).contains(&low) && (0.0..16_777_216.0).contains(&high) && low + high > 0.0) {
             return None;
         }
         let [(left, right), (top, bottom)] = [across, down].map(|sides| (sides as i32 / 4096, sides as i32 % 4096));
-        Some(Mark { rect: Rect { left: left * TILE, top: top * TILE, right: (right + 1) * TILE, bottom: (bottom + 1) * TILE }, nearest, farthest })
+        Some(Mark { rect: Rect { left: left * TILE, top: top * TILE, right: (right + 1) * TILE, bottom: (bottom + 1) * TILE }, slices: Slices(u64::from(high as u32) << 24 | u64::from(low as u32)) })
     }
 }
 
@@ -199,7 +247,7 @@ impl Joined for Mark {
     fn with(self, other: Mark) -> Mark {
         let (a, b) = (self.rect, other.rect);
         let rect = Rect { left: a.left.min(b.left), top: a.top.min(b.top), right: a.right.max(b.right), bottom: a.bottom.max(b.bottom) };
-        Mark { rect, nearest: self.nearest.min(other.nearest), farthest: self.farthest.max(other.farthest) }
+        Mark { rect, slices: Slices(self.slices.0 | other.slices.0) }
     }
 
     fn area(&self) -> f32 {
@@ -239,6 +287,14 @@ impl Asked {
         Some(Asked { camera, size, frame, sheets: asked, count: sheets.len() })
     }
 
+    /// The box of the world around what a rectangle of its screen shows between two depths.
+    fn around(&self, rect: &Rect, [nearest, farthest]: [f32; 2]) -> Glass {
+        let [width, height] = self.size.map(|side| side as f32);
+        let across = |x: i32| x as f32 / width * 2.0 - 1.0;
+        let up = |y: i32| 1.0 - y as f32 / height * 2.0;
+        Bounds { left: across(rect.left), bottom: up(rect.bottom), right: across(rect.right), top: up(rect.top), nearest, farthest }.around(&self.camera)
+    }
+
     /// How much of a sheet it had, none of one it did not draw.
     fn had(&self, sheet: &Sheet) -> Option<Shown> {
         let sheets = &self.sheets[..self.count];
@@ -262,11 +318,32 @@ fn corners(bounds: &[f32; 6]) -> [[f32; 3]; 8] {
     core::array::from_fn(|corner| core::array::from_fn(|k| bounds[if corner >> k & 1 == 0 { k } else { 3 + k }]))
 }
 
+/// What a look marked for one of [`STEPS`].
+#[derive(Clone, Copy)]
+pub struct Marked {
+    /// Joined to as many as a frame's parts are.
+    parts: Few<Mark>,
+    /// The boxes of the world around the glass in its cells, slice by slice: where glass is does not
+    /// depend on the eye that sees it.
+    glass: Few<Glass, BOXES>,
+}
+
+impl Marked {
+    pub const NONE: Marked = Marked { parts: Few::NONE, glass: Few::NONE };
+
+    pub fn add(&mut self, mark: Mark, asked: &Asked) {
+        self.parts.add(mark);
+        for depths in mark.slices.iter() {
+            self.glass.add(asked.around(&mark.rect, depths));
+        }
+    }
+}
+
 /// A look's answer: what it marked for each of [`STEPS`].
 #[derive(Clone, Copy)]
 pub struct Answer {
     pub asked: Asked,
-    pub marks: [Few<Mark>; STEPS.len()],
+    pub marks: [Marked; STEPS.len()],
 }
 
 /// A rectangle of the screen (x and y from -1 to 1, y up; never empty) and the
@@ -404,24 +481,40 @@ pub struct Seen {
     pub region: Region,
     /// The rooms it is in.
     pub sight: Sight,
-    /// The boxes of the world it is in.
+    /// The boxes of the world it is in, and the one around them all.
     glass: Few<Glass, BOXES>,
+    all: Glass,
 }
 
 /// The most boxes the frame's glass is known by.
-const BOXES: usize = 16;
+const BOXES: usize = 32;
 
 impl Seen {
     /// Whether any of a volume can be on the glass. A volume of numbers that are none can.
     pub fn meets(&self, volume: &Volume) -> bool {
-        let reached = match volume {
-            Volume::Ball(ball) => !(ball.radius >= 0.0) || self.glass.iter().any(|glass| glass.reached_by(ball)),
+        match volume {
+            Volume::Ball(ball) => !(ball.radius >= 0.0) || self.all.reached_by(ball) && self.glass.iter().any(|glass| glass.reached_by(ball)),
             Volume::Box { .. } => {
                 let around = volume.bounds();
-                around.iter().any(|at| at.is_nan()) || self.glass.iter().any(|glass| glass.common(&around).is_some())
+                around.iter().any(|at| at.is_nan())
+                    || self.all.common(&around).is_some() && self.glass.iter().any(|glass| glass.common(&around).is_some() && glass.meets(volume))
             }
-        };
-        reached && self.sight.holds(volume)
+        }
+    }
+
+    /// Whether all of the glass is inside a box: its middle and its three half sides, at right angles.
+    pub fn is_inside(&self, centre: &[f32; 3], sides: &[[f32; 3]; 3]) -> bool {
+        // A centimetre for the arithmetic of the shader that asks the same.
+        const MARGIN: f32 = 0.01;
+        self.glass.iter().all(|Glass(b)| {
+            let middle: [f32; 3] = core::array::from_fn(|k| (b[k] + b[3 + k]) * 0.5 - centre[k]);
+            let half: [f32; 3] = core::array::from_fn(|k| (b[3 + k] - b[k]) * 0.5);
+            sides.iter().all(|side| {
+                let reach = (0..3).map(|k| (side[k] * half[k]).abs()).sum::<f32>();
+                let length = core::f32::math::sqrt(dot(*side, *side));
+                dot(*side, middle).abs() + reach <= length * (length - MARGIN)
+            })
+        })
     }
 
     /// Whether a shadow face of the point lamp at `lamp` can light any of the glass.
@@ -448,6 +541,9 @@ pub fn shown(now: &Camera, view_projection: &[f32; 16], size: [u32; 2], sheets: 
     }
     let own = |sheet: &Sheet| Bounds::of_box(view_projection, &sheet.bounds);
     let mut parts = Few::<Bounds>::NONE;
+    // The places the answer in use does not tell of, whose glass is in the sheets' own boxes.
+    let mut told_by_none = Few::<Bounds>::NONE;
+    let mut glass = Few::<Glass, BOXES>::NONE;
     let mut look = true;
     let held = answer.filter(|(answer, _)| answer.asked.size == size).and_then(|(answer, age)| {
         let moved = sub(now.eye, answer.asked.camera.eye);
@@ -460,10 +556,12 @@ pub fn shown(now: &Camera, view_projection: &[f32; 16], size: [u32; 2], sheets: 
         }
     });
     if let Some((Answer { asked, marks }, age, step, moved, places)) = held {
-        for mark in marks[step].iter() {
+        glass = marks[step].glass;
+        for mark in marks[step].parts.iter() {
+            let Some([nearest, farthest]) = mark.slices.ends() else { continue };
             // The eye can have gone as far towards it, or back.
-            let nearest = (mark.nearest - STEPS[step]).max(NEAR);
-            let farthest = mark.farthest * FARTHER + STEPS[step];
+            let nearest = (nearest - STEPS[step]).max(NEAR);
+            let farthest = farthest * FARTHER + STEPS[step];
             if let Some(part) = (Bounds { nearest, farthest, ..carried(&mark.rect, [nearest, farthest], asked, now) }).common(Bounds::SCREEN) {
                 parts.add(part);
             }
@@ -478,6 +576,7 @@ pub fn shown(now: &Camera, view_projection: &[f32; 16], size: [u32; 2], sheets: 
             };
             if let Some(part) = part {
                 parts.add(part);
+                told_by_none.add(part);
                 unknown = true;
             }
         }
@@ -486,24 +585,28 @@ pub fn shown(now: &Camera, view_projection: &[f32; 16], size: [u32; 2], sheets: 
             let behind = Bounds { farthest: f32::INFINITY, ..place };
             for part in sheets.iter().filter_map(|sheet| own(sheet)?.common(behind)) {
                 parts.add(part);
+                told_by_none.add(part);
                 unknown = true;
             }
         }
         // As far again as it has come since, for the frames until the next answer is here.
         let soon = moved * (1.0 + LATE / age.max(1) as f32);
-        look = unknown || age >= REFRESH || marks[step] != marks[0] || !(soon < STEPS[STEPS.len() - 1]);
+        look = unknown || age >= REFRESH || marks[step].parts != marks[0].parts || !(soon < STEPS[STEPS.len() - 1]);
     } else {
-        sheets.iter().filter_map(own).for_each(|part| parts.add(part));
+        for part in sheets.iter().filter_map(own) {
+            parts.add(part);
+            told_by_none.add(part);
+        }
     }
     let sight = Sight(parts.0.map(|part| part.map(|part| part.room(view_projection))));
-    let boxes = parts.0.map(|part| part.map(|part| part.around(now)));
-    let (mut lit, mut glass) = (Lit::NONE, Few::NONE);
+    let boxes = told_by_none.0.map(|part| part.map(|part| part.around(now)));
+    let mut lit = Lit::NONE;
     for (place, sheet) in sheets.iter().enumerate().filter(|(_, sheet)| sight.shows(sheet)) {
         lit.add(place);
         boxes.iter().flatten().filter_map(|part| part.common(&sheet.bounds)).for_each(|part| glass.add(part));
     }
-    let shown = parts.iter().reduce(Bounds::with).filter(|_| lit != Lit::NONE);
-    Shows { seen: shown.map(|all| Seen { region: all.region(size), sight, glass }), lit, look }
+    let shown = parts.iter().reduce(Bounds::with).filter(|_| lit != Lit::NONE).zip(glass.iter().reduce(Glass::with));
+    Shows { seen: shown.map(|(all_parts, all)| Seen { region: all_parts.region(size), sight, glass, all }), lit, look }
 }
 
 /// The places on a look's screen of what moves, each eight numbers for glass_composite.ps MARKS: its sides in the
@@ -686,8 +789,21 @@ mod tests {
         Sheet { bounds: [low[0], low[1], low[2], high[0], high[1], high[2]], key: BoundKey::test(key) }
     }
 
-    fn answer(of: Camera, sheets: &[Sheet], marks: [Few<Mark>; STEPS.len()]) -> Answer {
+    fn answer(of: Camera, sheets: &[Sheet], marks: [Marked; STEPS.len()]) -> Answer {
         Answer { asked: Asked::of(of, SIZE, 0, sheets).expect("few sheets"), marks }
+    }
+
+    /// The slices from one depth to another.
+    fn between(nearest: f32, farthest: f32) -> Slices {
+        let first = SLICE_ENDS.iter().position(|end| nearest < *end).expect("before the horizon");
+        let last = SLICE_ENDS.iter().position(|end| farthest < *end).expect("before the horizon");
+        Slices((first..=last).map(|slice| 1 << slice).sum())
+    }
+
+    fn marked(of: &Camera, rect: Rect, nearest: f32, farthest: f32) -> Marked {
+        let mut marked = Marked::NONE;
+        marked.add(Mark { rect, slices: between(nearest, farthest) }, &Asked::of(*of, SIZE, 0, &[]).expect("none"));
+        marked
     }
 
     fn shows(now: &Camera, sheets: &[Sheet], answer: Option<&Answer>, moving: &Moving) -> Shows {
@@ -702,9 +818,8 @@ mod tests {
     fn a_look_is_due_when_it_could_tell_more() {
         let then = camera([0.0; 3], 0.0);
         let sheets = [sheet([0.0, 0.0, 10.0], 1.0, 1)];
-        let mut marked = Few::NONE;
-        marked.add(Mark { rect: Rect { left: 900, top: 500, right: 960, bottom: 540 }, nearest: 9.0, farthest: 11.0 });
-        let hidden = answer(then, &sheets, [Few::NONE, Few::NONE, Few::NONE, marked]);
+        let marked = marked(&then, Rect { left: 900, top: 500, right: 960, bottom: 540 }, 9.0, 11.0);
+        let hidden = answer(then, &sheets, [Marked::NONE, Marked::NONE, Marked::NONE, marked]);
         let none = Moving::NONE;
         assert!(shows(&then, &sheets, None, &none).look && !shows(&then, &[], None, &none).look);
         assert!(!shows(&then, &sheets, Some(&hidden), &none).look);
@@ -719,7 +834,7 @@ mod tests {
     fn what_leaves_its_place_shows_the_glass_there_in_that_frame() {
         let then = camera([0.0; 3], 0.0);
         let sheets = [sheet([0.0, 0.0, 10.0], 3.0, 1)];
-        let hidden = answer(then, &sheets, [Few::NONE; STEPS.len()]);
+        let hidden = answer(then, &sheets, [Marked::NONE; STEPS.len()]);
         let mut moving = Moving::NONE;
         assert_eq!(shows(&then, &sheets, Some(&hidden), &moving).seen, None);
         moving.next_frame(LASTS);
@@ -773,7 +888,7 @@ mod tests {
         assert_eq!(seen(&now, &[], None), None);
         let sheets = [sheet([0.0, 0.0, 10.0], 1.0, 1)];
         let all = seen(&now, &sheets, None).expect("a box ahead");
-        let asked = answer(camera([1.0, 0.0, 0.0], 0.0), &sheets, [Few::NONE; STEPS.len()]);
+        let asked = answer(camera([1.0, 0.0, 0.0], 0.0), &sheets, [Marked::NONE; STEPS.len()]);
         // A step longer than any it was asked for.
         assert_eq!(seen(&now, &sheets, Some(&asked)), Some(all));
     }
@@ -782,10 +897,8 @@ mod tests {
     fn what_the_look_found_hidden_shows_nothing() {
         let then = camera([0.0; 3], 0.0);
         let sheets = [sheet([0.0, 0.0, 10.0], 1.0, 1)];
-        let mark = Mark { rect: Rect { left: 900, top: 500, right: 960, bottom: 540 }, nearest: 9.0, farthest: 11.0 };
-        let mut marked = Few::NONE;
-        marked.add(mark);
-        let asked = answer(then, &sheets, [Few::NONE, Few::NONE, marked, marked]);
+        let marked = marked(&then, Rect { left: 900, top: 500, right: 960, bottom: 540 }, 9.0, 11.0);
+        let asked = answer(then, &sheets, [Marked::NONE, Marked::NONE, marked, marked]);
         assert_eq!(seen(&then, &sheets, Some(&asked)), None);
         assert_eq!(seen(&camera([0.05, 0.0, 0.0], 0.0), &sheets, Some(&asked)), None);
         // A longer step has its own mark, carried to where it is now with the margin.
@@ -797,18 +910,18 @@ mod tests {
     fn what_the_look_did_not_see_can_be_anywhere_in_its_box() {
         let then = camera([0.0; 3], 0.0);
         let old = sheet([0.0, 0.0, 10.0], 1.0, 1);
-        let asked = answer(then, &[old], [Few::NONE; STEPS.len()]);
+        let asked = answer(then, &[old], [Marked::NONE; STEPS.len()]);
         // A sheet that was not there, or was elsewhere.
         let new = sheet([4.0, 0.0, 10.0], 1.0, 2);
         assert!(seen(&then, &[old, new], Some(&asked)).is_some_and(|rect| rect.left > 960));
         // A turn brings in what was beyond the screen: the part past it alone.
         let wide = sheet([10.0, 0.0, 10.0], 3.0, 3);
-        let asked = answer(then, &[wide], [Few::NONE; STEPS.len()]);
+        let asked = answer(then, &[wide], [Marked::NONE; STEPS.len()]);
         assert_eq!(seen(&then, &[wide], Some(&asked)), None);
         let turned = seen(&camera([0.0; 3], 0.1), &[wide], Some(&asked)).expect("the strip that came in");
         assert!(turned.left > 1700 && turned.right == 1920, "{turned:?}");
         // One that was on it whole stays hidden whatever the turn.
-        let asked = answer(then, &[old], [Few::NONE; STEPS.len()]);
+        let asked = answer(then, &[old], [Marked::NONE; STEPS.len()]);
         assert_eq!(seen(&camera([0.0; 3], 0.5), &[old], Some(&asked)), None);
     }
 
@@ -835,7 +948,7 @@ mod tests {
         for turn in 0..200 {
             let still = camera([12.3, 4.5, -67.8], turn as f32 * 0.0317);
             let around = sheet(still.eye, 30.0, 1);
-            let asked = answer(still, &[around], [Few::NONE; STEPS.len()]);
+            let asked = answer(still, &[around], [Marked::NONE; STEPS.len()]);
             assert_eq!(shared_screen(&still, &still), Some(Bounds::SCREEN));
             assert_eq!(seen(&still, &[around], Some(&asked)), None, "turn {turn}");
         }
@@ -843,12 +956,12 @@ mod tests {
 
     #[test]
     fn a_few_rectangles_hold_all_that_were_added() {
-        let mark = |left: i32, top: i32| Mark { rect: Rect { left, top, right: left + 8, bottom: top + 8 }, nearest: 1.0 + left as f32, farthest: 2.0 + left as f32 };
+        let mark = |left: i32, top: i32| Mark { rect: Rect { left, top, right: left + 8, bottom: top + 8 }, slices: Slices(1 << (left / 48)) };
         let mut few = Few::<Mark>::NONE;
         // Side by side they are one; far apart they are two.
         [mark(0, 0), mark(8, 0), mark(800, 400)].into_iter().for_each(|mark| few.add(mark));
         assert_eq!(few.iter().count(), 2);
-        assert_eq!(few.iter().next().map(|first| (first.rect.right, first.nearest)), Some((16, 1.0)));
+        assert_eq!(few.iter().next().map(|first| (first.rect.right, first.slices)), Some((16, Slices(1))));
         let many: [Mark; 40] = core::array::from_fn(|k| mark(k as i32 * 48, (k as i32 * 7 % 20) * 40));
         many.into_iter().for_each(|mark| few.add(mark));
         assert_eq!(few.iter().count(), PARTS);
@@ -859,9 +972,24 @@ mod tests {
 
     #[test]
     fn a_mark_is_read_as_it_is_written() {
-        let texel = [3.0 * 4096.0 + 7.0, 1.0 * 4096.0 + 1.0, 2.5, 12.0];
-        assert_eq!(Mark::parse(texel), Some(Mark { rect: Rect { left: 24, top: 8, right: 64, bottom: 16 }, nearest: 2.5, farthest: 12.0 }));
-        assert_eq!(Mark::parse([16773120.0, 16773120.0, f32::MAX, 0.0]), None);
+        let texel = [3.0 * 4096.0 + 7.0, 1.0 * 4096.0 + 1.0, 8.0, 1.0];
+        assert_eq!(Mark::parse(texel), Some(Mark { rect: Rect { left: 24, top: 8, right: 64, bottom: 16 }, slices: Slices(8 | 1 << 24) }));
+        assert_eq!(Mark::parse([16773120.0, 16773120.0, 0.0, 0.0]), None);
+    }
+
+    #[test]
+    fn the_slices_are_the_shaders() {
+        // slice_of: floor(5 log2(depth / 0.4)), 0 to 47.
+        for step in 1..4000 {
+            let depth = step as f32 * 0.05;
+            let slice = ((5.0 * (depth / 0.4).log2()).floor().max(0.0) as u32).min(47);
+            let [begins, ends] = Slices(1 << slice).ends().expect("one");
+            assert!(begins <= depth.max(NEAR) && depth <= ends, "{depth} in {slice}: {begins} to {ends}");
+        }
+        // Glass at two depths leaves out what is between.
+        let two = Slices(between(3.0, 3.0).0 | between(80.0, 80.0).0);
+        assert_eq!(two.iter().count(), 2);
+        assert!(two.ends().is_some_and(|[first, last]| first > 2.5 && last < 95.0));
     }
 
     #[test]
@@ -902,13 +1030,25 @@ mod tests {
     }
 
     #[test]
+    fn glass_is_inside_a_box_with_all_of_it() {
+        let now = camera([0.0; 3], 0.0);
+        let sheets = [sheet([0.0, 0.0, 10.0], 1.0, 1)];
+        let seen = shows(&now, &sheets, None, &Moving::NONE).seen.expect("ahead");
+        let (sin, cos) = 0.5f32.sin_cos();
+        let around = |by: f32| [[cos * by, 0.0, -sin * by], [0.0, by, 0.0], [sin * by, 0.0, cos * by]];
+        assert!(seen.is_inside(&[0.0, 0.0, 10.0], &around(1.5)));
+        // Turned, its corners stick out of one that is as wide as the glass.
+        assert!(!seen.is_inside(&[0.0, 0.0, 10.0], &around(1.2)));
+        assert!(!seen.is_inside(&[0.0, 1.0, 10.0], &around(1.5)));
+    }
+
+    #[test]
     fn a_mark_far_away_is_a_small_box_of_the_world() {
         let now = camera([1.0, 2.0, 3.0], 0.0);
         let sheets = [sheet([1.0, 2.0, 200.0], 100.0, 1)];
-        let mut marked = Few::NONE;
-        marked.add(Mark { rect: Rect { left: 960, top: 540, right: 968, bottom: 548 }, nearest: 150.0, farthest: 151.0 });
+        let marked = marked(&now, Rect { left: 960, top: 540, right: 968, bottom: 548 }, 150.0, 151.0);
         let seen = shows(&now, &sheets, Some(&answer(now, &sheets, [marked; STEPS.len()])), &Moving::NONE).seen.expect("the mark");
         let ball = |centre, radius| Volume::Ball(Ball { centre, radius });
-        assert!(seen.meets(&ball([1.5, 1.5, 153.5], 1.0)) && !seen.meets(&ball([1.5, 1.5, 140.0], 8.0)) && !seen.meets(&ball([10.0, 2.0, 153.0], 5.0)));
+        assert!(seen.meets(&ball([1.5, 1.5, 153.5], 1.0)) && !seen.meets(&ball([1.5, 1.5, 120.0], 8.0)) && !seen.meets(&ball([10.0, 2.0, 153.0], 5.0)));
     }
 }

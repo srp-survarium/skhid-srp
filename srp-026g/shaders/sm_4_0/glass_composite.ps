@@ -13,9 +13,9 @@
 // GRID, a texel for 8x8 pixels: x the farthest and y the nearest of the opaque view depth, z the
 // largest jump of 1/depth between two pixels side by side, w the least view depth of the glass (NONE
 // without any), below 0 where a pixel shows it. COARSER: x, y, z of 4x4 texels. MARKS: for each of
-// STEPS, whether glass of the texel is seen or could be uncovered by a step of the eye as long. CELLS:
-// for each step and 16x16 marks the marked texels' rectangle (across and down, each 4096 times its
-// first texel and its last), and the least and the greatest depth of the nearest glass in them.
+// STEPS, whether glass of the texel is seen or could be uncovered by a step of the eye as long, and the
+// slices of view depth its nearest glass is in (SLICE). CELLS: for each step and 16x16 marks the marked
+// texels' rectangle (across and down, each 4096 times its first texel and its last) and their slices.
 //
 // Compiled twice, for Shader Model 4 and with GATHER for 5 (patch 500 takes it on feature level 11):
 // GRID then reads four pixels at once, the same ones.
@@ -25,6 +25,7 @@ Texture2D t_a : register(t122);
 Texture2D t_b : register(t123);
 Texture2D t_c : register(t124);
 Texture2D t_mode : register(t125);
+Texture2D t_sheets : register(t121);    // MARKS: the nearest sheets' view depth
 
 static const int LIT = 1, COPY = 2, PLACE = 3, GRID = 4, COARSER = 5, MARKS = 6, CELLS = 7;
 static const float NONE = 3.402823466e+38f;
@@ -184,6 +185,34 @@ bool range_of(int2 lo, int2 hi, out float3 range)
     return true;
 }
 
+// The 48 slices of view depth (glass_layer/look.rs SLICES), each 2^(1/5) times as deep as the one before
+// it, the first from the eye to 0.4 m times that, the last to the horizon: a bit each, 24 in x and 24 in y.
+uint2 slice_of(float4 depth)
+{
+    uint4 slice = (uint4)clamp(floor(5 * log2(max(depth, 1e-3f) / 0.4f)), 0, 47);
+    uint4 low = depth < NONE && slice < 24 ? 1u << slice : 0, high = depth < NONE && slice >= 24 ? 1u << (slice - 24) : 0;
+    return uint2(low.x | low.y | low.z | low.w, high.x | high.y | high.z | high.w);
+}
+
+uint2 slices(int2 at)
+{
+    uint2 in_them = 0;
+#if GATHER
+    float2 size = size_of(t_sheets);
+    [unroll] for (int i = 0; i < 16; ++i)
+        in_them |= slice_of(t_sheets.GatherRed(s_any, min(at * 8 + float2(i & 3, i >> 2) * 2 + 1, size - 1) / size));
+#else
+    int2 last = size_of(t_sheets) - 1;
+    [loop] for (int i = 0; i < 16; ++i)
+    {
+        int2 corner = at * 8 + int2(i & 3, i >> 2) * 2;
+        in_them |= slice_of(float4(t_sheets.Load(int3(min(corner, last), 0)).x, t_sheets.Load(int3(min(corner + int2(1, 0), last), 0)).x,
+                                   t_sheets.Load(int3(min(corner + int2(0, 1), last), 0)).x, t_sheets.Load(int3(min(corner + 1, last), 0)).x));
+    }
+#endif
+    return in_them;
+}
+
 // Whether what covers the glass of the pixels lo .. hi may go before the answer is used: a thing that
 // moves is there. The mode's texels from the third on, two each: its sides in pixels (left, top, right,
 // bottom), its least and greatest view depth; its first texel's blue how many.
@@ -216,7 +245,7 @@ float4 marks(int2 at)
     float4 own = t_a.Load(int3(at, 0));
     float glass = abs(own.w);
     if (glass == NONE)
-        return float4(0, NONE, 0, 0);
+        return 0;
     float4 lens = t_mode.Load(int3(1, 0, 0));
     int marked = 0;
     [loop] for (int i = 0; i < 4; ++i)
@@ -249,32 +278,13 @@ float4 marks(int2 at)
         if (open || !settled)
             marked |= 1 << i;
     }
-    return float4(marked, glass, 0, 0);
+    uint2 in_them = 0;
+    [branch] if (marked != 0)
+        in_them = slices(at);
+    return float4(marked, 0, in_them);
 }
 
-// The greatest of the nearest sheets' view depths in a texel's 8x8 pixels, t_b, 0 without any.
-float farthest_glass(int2 texel)
-{
-    float farthest = 0;
-#if GATHER
-    float2 size = size_of(t_b);
-    [unroll] for (int i = 0; i < 16; ++i)
-    {
-        float4 sheet = t_b.GatherRed(s_any, min(texel * 8 + float2(i & 3, i >> 2) * 2 + 1, size - 1) / size);
-        farthest = max(farthest, largest(sheet < NONE ? sheet : 0));
-    }
-#else
-    int2 last = size_of(t_b) - 1;
-    [loop] for (int i = 0; i < 64; ++i)
-    {
-        float sheet = t_b.Load(int3(min(texel * 8 + int2(i & 7, i >> 3), last), 0)).x;
-        farthest = max(farthest, sheet < NONE ? sheet : 0);
-    }
-#endif
-    return farthest;
-}
-
-// t_a the marks: a quarter of the target's height for each step. t_b the nearest sheets' view depth.
+// t_a the marks: a quarter of the target's height for each step.
 float4 cells(int2 at)
 {
     uint2 size = size_of(t_a);
@@ -282,22 +292,19 @@ float4 cells(int2 at)
     int bit = 1 << (uint)at.y / rows;
     int2 first = int2(at.x, (uint)at.y % rows) * 16;
     float2 lo = 4095, hi = 0;
-    float glass = NONE, farthest = 0;
+    uint2 slices = 0;
     [loop] for (int y = 0; y < 16; ++y)
-        [loop] for (int x = 0; x < 16; ++x)
+        [unroll] for (int x = 0; x < 16; ++x)
         {
             // Beyond the marks a load gives 0, which marks nothing.
             int2 texel = first + int2(x, y);
-            float2 mark = t_a.Load(int3(texel, 0)).xy;
-            [branch] if (((int)mark.x & bit) != 0)
-            {
-                lo = min(lo, texel);
-                hi = max(hi, texel);
-                glass = min(glass, mark.y);
-                farthest = max(farthest, farthest_glass(texel));
-            }
+            float4 mark = t_a.Load(int3(texel, 0));
+            bool marked = ((int)mark.x & bit) != 0;
+            lo = marked ? min(lo, texel) : lo;
+            hi = marked ? max(hi, texel) : hi;
+            slices |= marked ? (uint2)mark.zw : 0;
         }
-    return float4(lo * 4096 + hi, glass, farthest);
+    return float4(lo * 4096 + hi, slices);
 }
 
 float4 main(Input input) : SV_Target
