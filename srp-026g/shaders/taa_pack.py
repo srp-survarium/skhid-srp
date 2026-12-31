@@ -21,6 +21,8 @@ from shaders import Program  # noqa: E402
 SOURCE = HERE / 'sm_4_0/temporal_antialiasing.ps'
 RESOURCE = 'shaders/sm_4_0/temporal_antialiasing.ps/' + '_' * 67
 STOCK_BLOB = '2303845340b12cf5d4fb6a9166cf51ebff1489451e0ffcc0b3634ab2bf4d30cb'
+# What players have there, which the pack replaces: temporal-aa@33's.
+LIVE_BLOB = '8564a22b86fd51ea4eca65804aac8d84f2e609d8f070a449a862fea9aa0effa8'
 STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
 
 
@@ -65,11 +67,11 @@ def main():
         program.chunks[b'RDEF'] = engine.chunks[b'RDEF']
         blob = stock[:header] + program.finish()[4:]
     pack = {
-        'format_version': 1, 'id': 'temporal-aa', 'version': '32', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'temporal-aa', 'version': '34', 'target_build': '0.26g',
         'description': 'The temporal resolve of exe patch 451, drawn in HDR before anything transparent, built by srp-026g/shaders/taa_pack.py. Blob SHA-256 '
                        + hashlib.sha256(blob).hexdigest(),
         'base_db_sha256': STOCK_DB,
-        'operations': [{'op': 'replace_file', 'path': RESOURCE, 'base_sha256': STOCK_BLOB}],
+        'operations': [{'op': 'replace_file', 'path': RESOURCE, 'base_sha256': LIVE_BLOB}],
     }
     target = args.out / 'files' / RESOURCE
     target.parent.mkdir(parents=True)

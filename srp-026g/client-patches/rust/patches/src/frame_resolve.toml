@@ -42,3 +42,10 @@ order = 5
 site = "glass_layer.stage_done"
 handler = "on_stage_done"
 order = 5
+
+# the frame's depth drawn again: a surface that only fills the depth is drawn
+# with the depth-only technique
+[[hook]]
+site = "gbuffer.technique"
+handler = "on_technique"
+gate = "Surfaces"

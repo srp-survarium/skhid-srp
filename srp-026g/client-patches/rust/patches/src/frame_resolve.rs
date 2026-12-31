@@ -13,12 +13,16 @@
 //! it. So the frame's depth and motion are drawn again without the jitter
 //! before the resolve: they give it each pixel's surface at the pixel's
 //! centre, and give the later stages a depth that agrees with the picture
-//! they draw over and does not move from frame to frame.
+//! they draw over and does not move from frame to frame. A surface that only
+//! fills that depth (a static visual of the map whose material leaves no
+//! texel out) is drawn into it by its effect's depth-only technique.
 //!
 //! What is drawn after it and was made with the jitter is made exact too:
 //! the heat haze's offsets are drawn again, and in a frame that draws water
 //! or a 0.11 weather's rain, which read the light on the surface at their
-//! pixel (and the water its gloss), those are resolved by the same rule.
+//! pixel (and the water its gloss), those are resolved by the same rule, in
+//! the picture's own draw: at the pixels the water's box of the world can
+//! cover, for the rain at all of them.
 //!
 //! One rule decides the history, in the program: it counts where the motion
 //! lands on the same surface, at the depth that surface had. TAA and SMAA
@@ -32,10 +36,11 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::frame_resolve::{self, Constants, Drawn, Frame, Hosts, LightHistory, Seen, Targets};
+use crate::vostok::frame_resolve::{self, Constants, DepthSurface, DepthTechnique, Drawn, Frame, Hosts, LightHistory, Seen, Solid, Targets, WorldBox};
+use crate::vostok::frame_resolve_gate_Surfaces as SURFACES;
 use crate::hud_options;
 use crate::vostok::motion_vectors::Matrix;
-use crate::vostok::{self, Context, Flow, Lock, NoExit, Thread, ThreadBound, emission, surface_detail};
+use crate::vostok::{self, Context, Flow, GateState, Lock, NoExit, Thread, ThreadBound, emission, surface_detail};
 
 /// How this frame was jittered, for its resolve.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -53,11 +58,56 @@ impl Jitter {
     }
 }
 
+/// Whose draw of the frame's surfaces render_models is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Surfaces {
+    /// The game's own, into the G-buffer.
+    Frame,
+    /// The resolve's, into the depth alone.
+    DepthAgain,
+}
+
+impl GateState for Surfaces {
+    const INACTIVE: Self = Self::Frame;
+}
+
+/// What a surface's depth is drawn again with. The depth-only technique
+/// draws what the G-buffer's programs do where the pixel program leaves no
+/// texel out and the vertex program moves the mesh by nothing the other does
+/// not have. A surface the motion pass draws keeps the G-buffer's vertex
+/// program, bit for bit: that pass tests its own depth against this one.
+fn depth_technique(solid: &Solid) -> DepthTechnique {
+    let moves = crate::motion_data::draws(solid.key, solid.wind, solid.drawn, solid.moved);
+    if solid.has_depth_only && !solid.discards && !solid.displaced && !moves {
+        DepthTechnique::DepthOnly
+    } else {
+        DepthTechnique::Gbuffer
+    }
+}
+
+/// `gbuffer.technique`, while the frame's depth is drawn again.
+pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if SURFACES.read(ctx.thread()) == Surfaces::DepthAgain
+        && let Some(surface) = DepthSurface::at(ctx)
+    {
+        surface.draw_with(depth_technique(&surface.solid()));
+    }
+    Flow::Continue
+}
+
 /// Set as the frame's projection is jittered, taken by its resolve.
 static JITTER: Lock<Option<Jitter>> = Lock::new(None);
 
 pub(crate) fn jittered(thread: &Thread, jitter: Jitter) {
     JITTER.with(thread, |slot| *slot = Some(jitter));
+}
+
+/// Whether the frame being drawn is one whose resolve draws the motion pass
+/// at its pixels' centres, with a sample for each pixel: the pass drawn with
+/// the samples is then read only for what a sample alone hit. (Below the
+/// window's size every sample is asked whose surface it is.)
+pub(crate) fn draws_motion_at_centres(thread: &Thread) -> bool {
+    JITTER.with(thread, |slot| slot.is_some()) && hud_options::sampling(thread).is_none()
 }
 
 /// A frame's resolve, for the next one's.
@@ -77,21 +127,37 @@ struct Resolver {
 static RESOLVER: Lock<Option<Resolver>> = Lock::new(None);
 /// What the last frame drew that reads the light on the opaque frame. A
 /// frame is resolved before it is known to draw any: the first one that does
-/// has no history of the light to go on from in any case, and reads its own.
+/// has no history of the light to go on from in any case, and reads its own,
+/// as a water surface does in the first frame the camera has it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Readers {
-    water: bool,
+    /// The box around the water surfaces it drew.
+    water: Option<WorldBox>,
     rain: bool,
 }
 
+/// Where a frame's light and gloss are read after its resolve.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum LightRead {
+    Nowhere,
+    /// Where water can be drawn: in this box of the world.
+    Water(WorldBox),
+    Everywhere,
+}
+
 impl Readers {
-    /// Only the rain of the 0.11 weathers reads it (rain_v011w.ps).
-    fn read_light(self, v011w: bool) -> bool {
-        self.water || (self.rain && v011w)
+    /// Only the rain of the 0.11 weathers reads it (rain_v011w.ps), at every
+    /// pixel a drop is drawn over.
+    fn read_light(self, v011w: bool) -> LightRead {
+        match self.water {
+            _ if self.rain && v011w => LightRead::Everywhere,
+            Some(water) => LightRead::Water(water),
+            None => LightRead::Nowhere,
+        }
     }
 }
 
-static READERS: Lock<Readers> = Lock::new(Readers { water: false, rain: false });
+static READERS: Lock<Readers> = Lock::new(Readers { water: None, rain: false });
 
 static HOSTS: Lock<Option<Hosts>> = Lock::new(None);
 
@@ -104,7 +170,8 @@ pub(crate) fn targets_replaced(thread: &Thread) {
 
 /// `water.draws`: the frame has water surfaces to draw.
 pub fn on_water(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    READERS.with(ctx.thread(), |readers| readers.water = true);
+    let water = frame_resolve::water(ctx);
+    READERS.with(ctx.thread(), |readers| readers.water = water);
     Flow::Continue
 }
 
@@ -161,17 +228,27 @@ pub fn on_opaque_lit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     let glass = vostok::glass_layer::seen(thread).is_some();
     // What the layer lights the glass beside, at its own size.
-    frame.draw_depth(ctx, if glass && sampled { Drawn::Surfaces } else { Drawn::Depth });
+    let drawn = if glass && sampled { Drawn::Surfaces } else { Drawn::Depth };
+    // The normals are the G-buffer's programs' to write.
+    if drawn == Drawn::Depth {
+        SURFACES.update(thread, |surfaces| *surfaces = Surfaces::DepthAgain);
+    }
+    frame.draw_depth(ctx, drawn);
+    SURFACES.update(thread, |surfaces| *surfaces = Surfaces::Frame);
     frame.draw_motion();
     // With glass in view the layer draws them, split at the panes.
     if !glass {
         frame.draw_offsets();
     }
     let seen = frame.seen();
-    let constants = constants(&seen, last.as_ref(), jitter);
-    let hosts = HOSTS.with(thread, |hosts| *hosts).expect("the resolve's constants");
     // The window's targets hold no light of their own to read meanwhile.
-    let lit = sampled || readers.read_light(crate::v011w_render::uses_alpha_lighting(ctx, Some(seen.scene)));
+    let read = match sampled {
+        true => LightRead::Everywhere,
+        false => readers.read_light(crate::v011w_render::uses_alpha_lighting(ctx, Some(seen.scene))),
+    };
+    let lit = read != LightRead::Nowhere;
+    let constants = constants(&seen, last.as_ref(), jitter, read);
+    let hosts = HOSTS.with(thread, |hosts| *hosts).expect("the resolve's constants");
     let light = lit.then(|| light_history(&seen, last.as_ref()));
     frame.resolve(thread, &mut targets, &hosts, &constants, light);
     let last = Some(Resolved { seen, accumulates: jitter.accumulates(), lit });
@@ -214,6 +291,31 @@ fn to_previous(now: &Matrix, before: &Matrix) -> [[f32; 4]; 3] {
     })
 }
 
+/// This view space to the world, as three rows that a position (x, y, z, 1)
+/// is multiplied with: the view's rotation transposed and the eye.
+fn to_world(view: &Matrix) -> [[f32; 4]; 3] {
+    let n = view.map(f64::from);
+    core::array::from_fn(|r| {
+        let eye = -(0..3).map(|k| n[12 + k] * n[r * 4 + k]).sum::<f64>();
+        [n[r * 4] as f32, n[r * 4 + 1] as f32, n[r * 4 + 2] as f32, eye as f32]
+    })
+}
+
+/// How far past a water surface's box its pixels are looked for: a wave's
+/// height and the rounding of a pixel's place in the world.
+const WATER_MARGIN: f32 = 0.5;
+
+/// The water's box as the program takes it: low.w below 0 says every pixel.
+fn water_corners(read: LightRead) -> [[f32; 4]; 2] {
+    match read {
+        LightRead::Water(WorldBox { low: [lx, ly, lz], high: [hx, hy, hz] }) => [
+            [lx - WATER_MARGIN, ly - WATER_MARGIN, lz - WATER_MARGIN, 1.0],
+            [hx + WATER_MARGIN, hy + WATER_MARGIN, hz + WATER_MARGIN, 1.0],
+        ],
+        LightRead::Everywhere | LightRead::Nowhere => [[0.0, 0.0, 0.0, -1.0], [0.0; 4]],
+    }
+}
+
 /// Whether `last` is the frame right before `now`, of one view of one scene.
 fn follows(last: &Seen, now: &Seen) -> bool {
     last.scene == now.scene && last.frame.followed_by(now.frame)
@@ -227,7 +329,7 @@ fn light_history(now: &Seen, last: Option<&Resolved>) -> LightHistory {
 }
 
 /// temporal_antialiasing.ps's constants.
-fn constants(now: &Seen, last: Option<&Resolved>, jitter: Jitter) -> Constants {
+fn constants(now: &Seen, last: Option<&Resolved>, jitter: Jitter, read: LightRead) -> Constants {
     let history = last.filter(|last| follows(&last.seen, now) && last.accumulates == jitter.accumulates());
     let before = history.map_or(now, |last| &last.seen);
     let focal = |seen: &Seen| [seen.projection[0], seen.projection[5]];
@@ -240,7 +342,9 @@ fn constants(now: &Seen, last: Option<&Resolved>, jitter: Jitter) -> Constants {
     // Depth 1 as the depth copy turns it into a view depth.
     let sky = -now.projection[14] / (now.projection[10] - 1.0);
     let known = if history.is_some() { samples } else { -samples };
-    [x, y, z, [fx, fy, bx, by], held(before), [jx, jy, known, 0.98 * sky]]
+    let [low, high] = water_corners(read);
+    let [world_x, world_y, world_z] = to_world(&now.view);
+    [x, y, z, [fx, fy, bx, by], held(before), [jx, jy, known, 0.98 * sky], low, high, world_x, world_y, world_z]
 }
 
 /// What takes a first-person surface's view depth to what the frame's depth
@@ -277,6 +381,20 @@ mod tests {
     }
 
     #[test]
+    fn a_point_of_the_view_goes_back_to_the_world() {
+        // turned a quarter about y, and moved
+        let view: Matrix = [0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 2.0, -1.0, 3.0, 1.0];
+        let world = [1.0, 2.0, 7.0];
+        let seen = apply(&view, world);
+        for (row, was) in to_world(&view).iter().zip(world) {
+            assert!((row[0] * seen[0] + row[1] * seen[1] + row[2] * seen[2] + row[3] - was).abs() < 1e-5);
+        }
+        // the rows' fourth numbers are the eye
+        let eye = to_world(&view).map(|row| row[3]);
+        assert!(apply(&view, eye).iter().all(|v| v.abs() < 1e-5));
+    }
+
+    #[test]
     fn a_held_surface_has_the_depth_its_own_projection_and_the_copy_give() {
         // the world's: near 0.1, far 1000; the first person's: 0.02 to 10, front eighth
         let (n, f) = (0.1f32, 1000.0f32);
@@ -294,9 +412,28 @@ mod tests {
     }
 
     #[test]
+    fn the_depth_only_technique_draws_what_stands_still_and_is_whole() {
+        use crate::vostok::occlusion::Drawn as By;
+        let wall = Solid { key: 2, wind: 0, drawn: By::World, moved: false, discards: false, displaced: false, has_depth_only: true };
+        assert_eq!(depth_technique(&wall), DepthTechnique::DepthOnly);
+        for other in [
+            Solid { discards: true, ..wall },
+            Solid { displaced: true, ..wall },
+            Solid { has_depth_only: false, ..wall },
+            // what the motion pass draws against this depth
+            Solid { key: 8, ..wall },
+            Solid { wind: 1, ..wall },
+            Solid { moved: true, ..wall },
+            Solid { drawn: By::FirstPerson, ..wall },
+        ] {
+            assert_eq!(depth_technique(&other), DepthTechnique::Gbuffer);
+        }
+    }
+
+    #[test]
     fn only_the_frame_right_before_is_history() {
         let last = |number, accumulates| Resolved { seen: Seen::for_test(number), accumulates, lit: false };
-        let known = |last: Option<Resolved>, jitter| constants(&Seen::for_test(8), last.as_ref(), jitter)[5][2];
+        let known = |last: Option<Resolved>, jitter| constants(&Seen::for_test(8), last.as_ref(), jitter, LightRead::Nowhere)[5][2];
         let place = Jitter::Place([0.25, 0.0]);
         assert_eq!(known(Some(last(7, true)), place), 1.0);
         assert_eq!(known(Some(last(7, false)), Jitter::Pair), 2.0);
@@ -308,9 +445,16 @@ mod tests {
 
     #[test]
     fn the_light_is_resolved_for_what_reads_it() {
+        let pond = WorldBox { low: [-4.0, 1.0, 2.0], high: [6.0, 1.5, 9.0] };
         let readers = |water, rain| Readers { water, rain };
-        assert!(readers(true, false).read_light(false) && readers(false, true).read_light(true));
-        assert!(!readers(false, true).read_light(false) && !readers(false, false).read_light(true));
+        assert_eq!(readers(Some(pond), false).read_light(false), LightRead::Water(pond));
+        assert_eq!(readers(None, true).read_light(true), LightRead::Everywhere);
+        assert_eq!(readers(Some(pond), true).read_light(true), LightRead::Everywhere);
+        assert_eq!([readers(None, true).read_light(false), readers(None, false).read_light(true)], [LightRead::Nowhere; 2]);
+        // the box with its margin, and every pixel said by the low corner's w
+        let [low, high] = water_corners(LightRead::Water(pond));
+        assert_eq!((low, high), ([-4.5, 0.5, 1.5, 1.0], [6.5, 2.0, 9.5, 1.0]));
+        assert!(water_corners(LightRead::Everywhere)[0][3] < 0.0);
         let last = |number, lit| Resolved { seen: Seen::for_test(number), accumulates: true, lit };
         let history = |last: Resolved| light_history(&Seen::for_test(8), Some(&last));
         assert_eq!(history(last(7, true)), LightHistory::Last);

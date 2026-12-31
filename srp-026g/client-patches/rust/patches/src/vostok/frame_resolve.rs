@@ -9,6 +9,7 @@ use core::ptr::{null, null_mut, write};
 
 use super::back_buffer::Desc;
 use super::motion_vectors::Matrix;
+use super::occlusion;
 use super::render_size::{self, ColourTarget, Scratch, Size, WindowTargets};
 use super::render_stage::{self, RenderSceneId, ViewFrame};
 use super::world::{floats, read};
@@ -51,24 +52,25 @@ pub fn is_opaque_lit(ctx: &Context<'_>) -> bool {
 
 /// The program's own constants, registered with the G-buffer stage's.
 #[derive(Clone, Copy)]
-pub struct Hosts([raw::ConstantHost; 7]);
+pub struct Hosts([raw::ConstantHost; 12]);
 
 // SAFETY: a constant host lives as long as the backend that made it; only
 // the render thread reads the handles, inside its frame.
 unsafe impl Send for Hosts {}
 
 /// The float4 of temporal_antialiasing.ps that say what the frame is seen
-/// with, in the order it names them.
-pub type Constants = [[f32; 4]; 6];
+/// with and where its light is read, in the order it names them: the six of
+/// the picture, then the water's box and this view space to the world.
+pub type Constants = [[f32; 4]; 11];
 
 /// srp_resolve_draw's x: what a draw of the program makes.
 #[derive(Clone, Copy)]
 enum Draw {
     Picture = 0,
-    /// The light on the frame's surfaces and their gloss, of this frame alone;
-    /// below the window's size with the picture.
+    /// The picture, and the light on the frame's surfaces and their gloss of
+    /// this frame alone.
     Light = 1,
-    /// The same, over the last frame's.
+    /// The same, the light and the gloss over the last frame's.
     LightOverLast = 2,
     /// Those into the frame's own targets.
     LightBack = 3,
@@ -76,11 +78,139 @@ enum Draw {
 
 impl Hosts {
     pub fn register(_: &Context<'_>) -> Option<Hosts> {
-        let [x, y, z, lens, held, frame, draw] = [
+        let [x, y, z, lens, held, frame, low, high, world_x, world_y, world_z, draw] = [
             c"srp_resolve_view_x", c"srp_resolve_view_y", c"srp_resolve_view_z",
-            c"srp_resolve_lens", c"srp_resolve_held", c"srp_resolve_frame", c"srp_resolve_draw",
+            c"srp_resolve_lens", c"srp_resolve_held", c"srp_resolve_frame",
+            c"srp_resolve_water_low", c"srp_resolve_water_high",
+            c"srp_resolve_world_x", c"srp_resolve_world_y", c"srp_resolve_world_z", c"srp_resolve_draw",
         ].map(render_stage::register_host);
-        Some(Hosts([x?, y?, z?, lens?, held?, frame?, draw?]))
+        Some(Hosts([x?, y?, z?, lens?, held?, frame?, low?, high?, world_x?, world_y?, world_z?, draw?]))
+    }
+}
+
+/// The G-buffer's effect among a material's, and that effect's technique that
+/// draws depth alone (stage_gbuffer::render_models 0x1774A7; z_only.ps).
+const GBUFFER_EFFECT: usize = 1;
+const DEPTH_ONLY: usize = 9;
+
+/// What a surface of the frame is, for how its depth is drawn again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Solid {
+    /// Its vertex key (render surface +48h) and its material's wind_motion.
+    pub key: u32,
+    pub wind: u8,
+    pub drawn: occlusion::Drawn,
+    /// The game moved its model from where it was added.
+    pub moved: bool,
+    /// Its G-buffer pixel program leaves texels out: an alpha test or
+    /// one-layer glass.
+    pub discards: bool,
+    /// Its G-buffer vertex program reads a texture, as a displacement
+    /// sequence's does; the depth-only technique's reads none.
+    pub displaced: bool,
+    /// Its effect has the depth-only technique, with both programs.
+    pub has_depth_only: bool,
+}
+
+/// What a surface's depth is drawn with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DepthTechnique {
+    /// The G-buffer's own programs.
+    Gbuffer,
+    /// The effect's depth-only technique: no texture, no material constant,
+    /// one pixel program for every material.
+    DepthOnly,
+}
+
+/// The surface stage_gbuffer::render_models is about to draw, at
+/// `gbuffer.technique`.
+pub struct DepthSurface {
+    args: raw::GbufferModelsArgs,
+    solid: Solid,
+}
+
+impl DepthSurface {
+    pub fn at(ctx: &Context<'_>) -> Option<DepthSurface> {
+        use raw::site::gbuffer_technique as site;
+        // SAFETY: render_models' frames at this site: its arguments on EBP,
+        // the surface of this turn of its loop at [esp+0Ch], ESI that
+        // surface's material record (0x177473..0x17748B). The record's
+        // effect, its techniques, their first passes and those passes'
+        // programs are made before a surface with them is listed, and the
+        // render thread alone lets go of them.
+        unsafe {
+            let args = site::args(ctx)?;
+            let record = site::record(ctx)?;
+            let instance = site::frame(ctx)?.surface()?;
+            let effect = record.effects().at(GBUFFER_EFFECT).effect();
+            let programs = |technique: usize| {
+                let first = effect?.techniques()?;
+                let count = effect?.techniques_end()?.index_from(first)?;
+                let pass = (technique < count).then(|| first.at(technique).technique())??.passes()?.pass()?;
+                Some((pass.vertex_shader()?, pass.pixel_shader()?))
+            };
+            let reads_none = |(vertex, _): (raw::ResVs, raw::ResPs)| vertex.textures().is_some_and(|list| list.begin() == list.end());
+            Some(DepthSurface {
+                args,
+                solid: Solid {
+                    key: instance.surface()?.vertex_type().read(),
+                    wind: record.wind_motion().read(),
+                    drawn: occlusion::Drawn::of_surface(instance),
+                    moved: instance.model()?.moved().read() != 0,
+                    discards: record.use_alpha_test().read() != 0 || record.use_olta().read() != 0,
+                    displaced: !programs(0).is_some_and(reads_none),
+                    has_depth_only: programs(DEPTH_ONLY).is_some(),
+                },
+            })
+        }
+    }
+
+    pub fn solid(&self) -> Solid {
+        self.solid
+    }
+
+    /// Makes render_models draw the surface with `technique`: its pre-pass
+    /// byte, which the site's replayed cmp reads for this surface.
+    pub fn draw_with(&self, technique: DepthTechnique) {
+        // SAFETY: render_models' third argument, a byte of its own frame
+        // that it reads for each surface and nowhere after its loop.
+        unsafe { write(self.args.pre_pass(), u8::from(technique == DepthTechnique::DepthOnly)) }
+    }
+}
+
+/// A box of the world: its low and its high corner.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WorldBox {
+    pub low: [f32; 3],
+    pub high: [f32; 3],
+}
+
+impl WorldBox {
+    fn with(self, other: WorldBox) -> WorldBox {
+        WorldBox {
+            low: core::array::from_fn(|i| self.low[i].min(other.low[i])),
+            high: core::array::from_fn(|i| self.high[i].max(other.high[i])),
+        }
+    }
+}
+
+/// At `water.draws`: the box around the water surfaces the stage is about to
+/// draw.
+pub fn water(ctx: &Context<'_>) -> Option<WorldBox> {
+    // SAFETY: EBP is stage_screen_space_reflections::execute's frame: its
+    // own vector of the camera's water surfaces, which it walks right after
+    // the site; each a live surface of the frame, its world box six f32.
+    unsafe {
+        let frame = raw::site::water_draws::frame(ctx)?;
+        let first = frame.water()?;
+        let count = frame.water_end()?.index_from(first)?;
+        let mut all: Option<WorldBox> = None;
+        for place in 0..count {
+            let [lx, ly, lz, hx, hy, hz]: [f32; 6] = floats(first.at(place).surface()?.bounds());
+            let one = WorldBox { low: [lx, ly, lz], high: [hx, hy, hz] };
+            all = Some(all.map_or(one, |all| all.with(one)));
+        }
+        all
     }
 }
 
@@ -314,6 +444,8 @@ impl Frame {
     /// stage's own draws in its own order (0x177C9A..0x177CD2) with no
     /// colour bound, or the normals' target alone, then target 9 from that depth,
     /// as it does (0x177CD7). Every later stage tests and reads this depth.
+    /// Which technique a surface is drawn with is `gbuffer.technique`'s
+    /// ([`DepthSurface`]), surface by surface.
     pub fn draw_depth(&self, ctx: &Context<'_>, what: Drawn) {
         let normal = match what {
             Drawn::Depth => None,
@@ -424,14 +556,9 @@ impl Frame {
         // At the window's size the picture's place is not the lit frame, which the draw reads.
         let picture = if self.at_window() { frame } else { self.target(COPY) };
         match light {
-            // The samples of a pixel's surface are the same for both: one draw looks for them.
-            Some(history) if self.at_window() => self.resolve_light(thread, targets, hosts, constants, history, Some([kept, picture])),
-            _ => {
-                if let Some(history) = light {
-                    self.resolve_light(thread, targets, hosts, constants, history, None);
-                }
-                self.draw(targets, hosts, constants, Draw::Picture, [null_mut(); 3], [Some(kept), Some(picture), None]);
-            }
+            // A pixel's surface and its place a frame ago are the same for both: one draw looks for them.
+            Some(history) => self.resolve_light(thread, targets, hosts, constants, history, [kept, picture]),
+            None => self.draw(targets, hosts, constants, Draw::Picture, [null_mut(); 3], [Some(kept), Some(picture), None]),
         }
         if picture != frame {
             render_size::exchange(frame, picture);
@@ -441,14 +568,15 @@ impl Frame {
         targets.newest = next;
     }
 
-    /// The light and the gloss into their history, and from it into the
-    /// frame's own targets: the water's foam and gloss and the 0.11 rain read
-    /// them after the resolve, at their own pixel. The other channels of the
-    /// parameters are the gloss too then: nothing reads them after this but
-    /// the glass, which writes its own first. `picture`: the picture's
-    /// history and place, made by the same draw below the window's size.
+    /// The picture into `picture` (its history and its place) and, by the
+    /// same draw, the light and the gloss into their history; then those
+    /// into the frame's own targets, at the pixels they were made for: the
+    /// water's foam and gloss and the 0.11 rain read them after the resolve,
+    /// at their own pixel. The other channels of the parameters are the gloss
+    /// too there: nothing reads them after this but the glass, which writes
+    /// its own first.
     fn resolve_light(&self, thread: &Thread, targets: &mut Targets, hosts: &Hosts, constants: &Constants, history: LightHistory,
-                     picture: Option<[raw::RenderTarget; 2]>) {
+                     picture: [raw::RenderTarget; 2]) {
         let size = targets.size;
         let of = || ColourTarget::make(thread, size, HISTORY).expect("frame_resolve: a target of the light's history");
         let (light, newest) = targets.light.take().unwrap_or_else(|| ([of(), of()], 0));
@@ -460,9 +588,8 @@ impl Frame {
             LightHistory::Last => Draw::LightOverLast,
         };
         let views = [Self::shader_view(sampled_light), Self::shader_view(sampled_gloss), Self::shader_view(light[newest].target())];
-        let kept = Some(light[next].target());
-        let into = picture.map_or([kept, None, None], |[history, place]| [Some(history), Some(place), kept]);
-        self.draw(targets, hosts, constants, draw, views, into);
+        let [history, place] = picture;
+        self.draw(targets, hosts, constants, draw, views, [Some(history), Some(place), Some(light[next].target())]);
         let made = [null_mut(), null_mut(), Self::shader_view(light[next].target())];
         self.draw(targets, hosts, constants, Draw::LightBack, made, [Some(lit), Some(gloss), None]);
         targets.light = Some((light, next));
