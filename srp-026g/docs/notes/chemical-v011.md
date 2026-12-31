@@ -107,6 +107,36 @@ names, keep the shade, intact and broken bulb and collision together, and
 bind the bulb and cone at the end of each project's own visual list.
 Only rain gets these fixtures.
 
+## Fog along the tracks
+
+The fog comes from the port, not from 0.11: 25 stages, 5 m apart, of four
+`ported/v011e/track_fog` emitters across the bed. The first starts 150 s into
+a match, the last at 510 s, and all stay to its end, in every mode and weather.
+
+An emitter kept 100 cards alive, 10,000 in all. The render thread sorts and
+builds every card in every frame (`render_particle_emitter_instance::render`
+0x1684C0 under `stage_lights::accumulate_particle_lighting` 0x1961B0). That was
+two thirds of its time in the view along the tracks, about 2 us a card on a
+Ryzen 9 5900X, and the lit pixels cost the GPU as well.
+`chemical-v011-track-fog-1.json` halves the cards and the rate. Alpha over
+life is full from 12 % to 72 % instead of a peak at 49 %, so the bed stays
+hidden with 11 layers instead of 22 (straight down, computed).
+
+Measured on 2026-12-31 in a headless replay of map 207 with nobody in it, all
+stages grown, 2560x1440, no ambient occlusion and no anti-aliasing, on that
+processor with an RTX 3060 Ti under DXVK. The GPU's timestamp queries were off
+for the first row and on for the others, where they cost frames themselves.
+
+| View | Before | Half the cards | No track fog |
+| --- | ---: | ---: | ---: |
+| Along the tracks from the moss, fps | 30 | 72 | |
+| The same, with queries | 45 | 48 | 115 |
+| From the walkway, with queries | 76 | 97 | 147 |
+| Inside, z 62, with queries | 53 | 80 | 147 |
+
+A third of the cards showed holes from the walkway. Not measured: a match with
+players, Windows, evening and rain (they use the same particle).
+
 ## Build order
 
 `v011w-chemical-config-1.json` copies the two base mode configs per weather
