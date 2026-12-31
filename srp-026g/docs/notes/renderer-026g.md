@@ -3258,6 +3258,10 @@ to 11, and 3). The 0.11 weathers accumulate too: the pair of places they keep at
 window's pixels: the G-buffer's and the decals' programs and the emission's sample with the engine's states moved by
 log2(samples / pixels) / 2 (-0.23 and -0.58 levels; `samplers.pixel` 0x3D5EF3,
 `vostok/surface_detail.rs`), and the texture streamer is given the window's size (`render.streaming_size` 0x13D42D).
+Above the window's size the streamer takes the window's too (2026-12-29): asked by the scene's 3840x2160 at 150 %,
+London (v0.42) spent the 256 MiB of made slots in its first batch and left 144 textures a size or two down, some
+below what 100 % gives them. A capture of map 504 at 150 % now asks what 100 % asks (117 requests without a slot,
+90 slots made; before 156 and 133).
 
 **What has no exact form**, whatever the method, because no data says it:
 

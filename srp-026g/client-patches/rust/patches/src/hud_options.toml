@@ -122,7 +122,7 @@ site = "render.output_setup"
 handler = "on_output_setup"
 install = "on_demand"
 
-# below the window's size the streamer still takes the window's
+# the streamer takes the window's size at every scale
 [[hook]]
 site = "render.streaming_size"
 handler = "on_streaming_size"

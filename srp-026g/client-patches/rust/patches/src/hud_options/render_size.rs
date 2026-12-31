@@ -87,7 +87,8 @@ enum Frame<D = ThreadBound<DepthTarget>, W = ThreadBound<WindowTable>> {
     /// The scale's targets could not be made: the window's size until the
     /// window's targets are made again.
     Unavailable(Mode),
-    Supersampling(Factor, D),
+    /// Above the window's size, which it keeps: the frame's picture is of that size.
+    Supersampling(Factor, D, Size),
     Sampling(Ratio, D, W, Part),
 }
 
@@ -98,7 +99,7 @@ impl<D, W> Frame<D, W> {
             Self::Native => Scale::Native,
             Self::Unavailable(mode) => Scale::Scaled(*mode),
             Self::WaitingForTaa(r) | Self::Sampling(r, ..) => Scale::Scaled(Mode::Sample(*r)),
-            Self::Supersampling(f, _) => Scale::Scaled(Mode::Supersample(*f)),
+            Self::Supersampling(f, ..) => Scale::Scaled(Mode::Supersample(*f)),
         }
     }
 
@@ -111,7 +112,7 @@ impl Frame {
     /// A scaled frame's own depth.
     fn scene(&self, thread: &Thread) -> Option<&DepthTarget> {
         match self {
-            Self::Supersampling(_, d) | Self::Sampling(_, d, ..) => d.get(thread),
+            Self::Supersampling(_, d, _) | Self::Sampling(_, d, ..) => d.get(thread),
             _ => None,
         }
     }
@@ -121,6 +122,15 @@ impl Frame {
         match self {
             Self::Sampling(.., Part::Window) => None,
             _ => self.scene(thread),
+        }
+    }
+
+    /// The window's size where the scene has another.
+    fn window(&self, thread: &Thread) -> Option<Size> {
+        match self {
+            Self::Supersampling(.., window) => Some(*window),
+            Self::Sampling(_, _, window, _) => Some(window.get(thread)?.size()),
+            _ => None,
         }
     }
 
@@ -155,7 +165,7 @@ impl Scale {
         let window = targets.asked();
         let depth = |size: Option<Size>| Some(ThreadBound::new(thread, DepthTarget::make(thread, size?)?));
         let made = match mode {
-            Mode::Supersample(f) => depth(f.size(window)).map(|depth| Frame::Supersampling(f, depth)),
+            Mode::Supersample(f) => depth(f.size(window)).map(|depth| Frame::Supersampling(f, depth, window)),
             Mode::Sample(r) => depth(r.size(window)).and_then(|depth| {
                 let table = ThreadBound::new(thread, WindowTable::make(thread, window)?);
                 Some(Frame::Sampling(r, depth, table, Part::Samples))
@@ -417,8 +427,7 @@ pub fn on_output_setup(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The temporal projection uses pixels of the rendered scene, and the texture
-/// streamer where they are the window's or finer.
+/// The temporal projection uses pixels of the rendered scene.
 pub fn on_scene_dimensions(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let size = OWNER.with(thread, |o| o.frame().scene(thread).map(DepthTarget::size));
@@ -429,11 +438,13 @@ pub fn on_scene_dimensions(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// `render.streaming_size`: below the window's size the streamer takes the
-/// window's all the same.
+/// `render.streaming_size`: at every scale the streamer takes the window's
+/// size. Above it a texture would ask a size up, four times its slot, for a
+/// picture that is the window's all the same (texture_pool's budget).
 pub fn on_streaming_size(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(sampling) = sampling(ctx.thread()) {
-        render_size::stream_for(ctx, sampling.window);
+    let thread = ctx.thread();
+    if let Some(window) = OWNER.with(thread, |o| o.frame().window(thread)) {
+        render_size::stream_for(ctx, window);
     }
     Flow::Continue
 }
@@ -583,7 +594,7 @@ mod tests {
         assert!(matches!(owner.step(Event::Begin { taa: false }), Action::Remake));
         owner.step(Event::Chosen(Scale::Scaled(S125)));
         assert!(matches!(owner.step(Event::Begin { taa: true }), Action::Remake));
-        let action = owner.step(Event::Made(Frame::Supersampling(Factor::Percent125, ())));
+        let action = owner.step(Event::Made(Frame::Supersampling(Factor::Percent125, (), Size { width: 1280, height: 720 })));
         assert!(matches!(action, Action::Release(Frame::Sampling(..))));
     }
 
