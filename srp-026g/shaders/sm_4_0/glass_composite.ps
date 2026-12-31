@@ -1,29 +1,40 @@
-// The glass layer over the kept frame (#4569), in place of the one-layer resolve: both programs
-// of olta_blend.ps, drawn by exe patch 447 through the resolve's effect.
+// The glass layer's own fills (#4569, #5145; docs/notes/glass-layer.md), in place of the one-layer
+// resolve: both programs of olta_blend.ps, drawn by exe patch 447 through the resolve's effect.
 //
-// The nearest sheet of a pixel is drawn and lit. The first fill writes C, its light times its
-// opacity, and its opacity; the second is that again, blended ONE, INV_SRC_ALPHA over the frame, which by
-// then has everything behind the glass.
+// The exe says which fill by the green of the texel at slot 125; unbound, which reads 0, the frame
+// as it is. What the other slots hold is each fill's own.
 //
-// Which pixels are glass is told by the albedo's alpha as the sheets' own draw left it (slot 122):
-// a fill before that draw makes it 1 everywhere (a decal drawn into the albedo leaves its own), and
-// the layer pass of gbuffer_pass (glass_layer_pack.py) writes a see-through texel's opacity, between
-// 0.025 and 0.975. The opacity is the albedo's as it is now: a decal on the glass is over it.
-// The exe says which fill by the texel at slot 125: 1 the first, 0.5 the second, 0.25 the one before
-// the sheets; unbound, which reads 0, the frame as it is. Each pixel reads its own texel of every texture, no row and no
-// neighbour.
+// The layer's run: PLACE puts the sheets' view depth into the frame's, at the pixels where the
+// sheets' own depth buffer has one; LIT writes C, a glass pixel's light times its opacity, and its
+// opacity; LAY is that again, blended ONE, INV_SRC_ALPHA over the frame. A pixel is glass where the
+// frame's view depth is the nearest sheet's, which PLACE made it. The opacity is the albedo's as it
+// is after the decals. Each pixel reads its own texel of every texture.
+//
+// The look: which part of the screen can show glass, for the frames that follow (vostok/glass_look.rs).
+// GRID, a texel for 8x8 pixels: x the farthest and y the nearest of the opaque view depth, z the
+// largest jump of 1/depth between two pixels side by side, w the least view depth of the glass (NONE
+// without any), below 0 where a pixel shows it. COARSER: x, y, z of 4x4 texels. MARKS: for each of
+// STEPS, whether glass of the texel is seen or could be uncovered by a step of the eye as long. GATHER
+// and TOTAL: for each step the marked texels' rectangle and the least depth of the glass in them.
 Texture2D t_diffuse : register(t0);      // albedo; .a the glass's opacity with its decals
 Texture2D t_frame_color : register(t1);  // the lit layer
 #if REFLECTION
 // The reflection the engine reads names its own two textures alone.
-#define t_sheet t_frame_color
-#define t_glass t_frame_color
+#define t_a t_frame_color
+#define t_b t_frame_color
+#define t_c t_frame_color
 #define t_mode t_frame_color
 #else
-Texture2D t_sheet : register(t122);      // the albedo before the decals (the first fill)
-Texture2D t_glass : register(t124);      // (C, opacity) (the second)
+Texture2D t_a : register(t122);
+Texture2D t_b : register(t123);
+Texture2D t_c : register(t124);
 Texture2D t_mode : register(t125);
 #endif
+
+static const int LIT = 1, LAY = 2, PLACE = 3, GRID = 4, COARSER = 5, MARKS = 6, GATHER = 7, TOTAL = 8;
+static const float NONE = 3.402823466e+38f;
+static const float FAR = 1e6f;
+static const float STEPS[3] = { 0.02f, 0.12f, 0.35f };  // glass_look.rs STEPS
 
 struct Input
 {
@@ -31,20 +42,226 @@ struct Input
     float2 uv : TEXCOORD0;
 };
 
+int2 size_of(Texture2D of)
+{
+    uint width, height;
+    of.GetDimensions(width, height);
+    return int2(width, height);
+}
+
+// A view depth's own coarseness, that of the 24-bit depth it was made from (near plane 5 cm), twice.
+float coarseness(float depth)
+{
+    return 1e-3f + depth * depth * 2.4e-6f;
+}
+
+// t_a the opaque view depth, t_b the nearest sheet's.
+float4 grid(int2 at)
+{
+    int2 last = size_of(t_a) - 1;
+    float3 range = float3(0, FAR, 0);
+    float glass = NONE;
+    bool seen = false;
+    float above[9];
+    [unroll] for (int i = 0; i < 9; ++i)
+        above[i] = -1;
+    [loop] for (int y = 0; y < 9; ++y)
+    {
+        float before = -1;
+        [loop] for (int x = 0; x < 9; ++x)
+        {
+            int2 pixel = min(at * 8 + int2(x, y), last);
+            float depth = t_a.Load(int3(pixel, 0)).x;
+            // The first person is nearer than all of the world (0.057, its depth range's end): what
+            // is behind it is not known, and it covers nothing for longer than this frame.
+            bool world = depth > 0.06f;
+            float inverse = world ? 1 / depth : -1;
+            if (inverse > 0 && before > 0)
+                range.z = max(range.z, abs(inverse - before));
+            if (inverse > 0 && above[x] > 0)
+                range.z = max(range.z, abs(inverse - above[x]));
+            before = inverse;
+            above[x] = inverse;
+            if (x < 8 && y < 8)
+            {
+                range.x = max(range.x, world ? depth : FAR);
+                range.y = min(range.y, world ? depth : FAR);
+                float sheet = t_b.Load(int3(pixel, 0)).x;
+                glass = min(glass, sheet);
+                seen = seen || sheet <= (world ? depth + coarseness(depth) : 0);
+            }
+        }
+    }
+    return float4(range, seen ? -glass : glass);
+}
+
+float3 over(float3 a, float3 b)
+{
+    return float3(max(a.x, b.x), min(a.y, b.y), max(a.z, b.z));
+}
+
+// t_a the grid, or a coarser one.
+float4 coarser(int2 at)
+{
+    int2 last = size_of(t_a) - 1;
+    float3 range = float3(0, FAR, 0);
+    [loop] for (int i = 0; i < 16; ++i)
+        range = over(range, t_a.Load(int3(min(at * 4 + int2(i & 3, i >> 2), last), 0)).xyz);
+    return float4(range, 0);
+}
+
+// The opaque depth over the texels lo .. hi of the grid (both in it): of the finest of the three
+// grids that has them in 6 x 6. False: more than the coarsest has so.
+bool range_of(int2 lo, int2 hi, out float3 range)
+{
+    int widest = max(hi.x - lo.x, hi.y - lo.y);
+    int level = widest < 6 ? 0 : widest < 20 ? 1 : 2;
+    lo >>= 2 * level;
+    hi >>= 2 * level;
+    range = float3(0, FAR, 0);
+    if (max(hi.x - lo.x, hi.y - lo.y) > 7)
+        return false;
+    [loop] for (int y = lo.y; y <= hi.y; ++y)
+        [loop] for (int x = lo.x; x <= hi.x; ++x)
+        {
+            int3 texel = int3(x, y, 0);
+            [branch] if (level == 0)
+                range = over(range, t_a.Load(texel).xyz);
+            else [branch] if (level == 1)
+                range = over(range, t_b.Load(texel).xyz);
+            else
+                range = over(range, t_c.Load(texel).xyz);
+        }
+    return true;
+}
+
+// t_a the grid, t_b and t_c the two coarser; the mode's second texel: the scene's size in pixels and
+// how many of them the tangent 1 is, across and down.
+//
+// A step of the eye of `step` metres moves what covers the glass across it by at most
+// step sqrt(1 + s^2) (1/(zo - step)) of tangent, zo its view depth and s the place's tangent: the glass
+// stays covered when all of the opaque picture that near is before it, with no jump of depth that the
+// step opens to a pixel (what is behind an edge is not in the picture).
+float4 marks(int2 at)
+{
+    float4 own = t_a.Load(int3(at, 0));
+    float glass = abs(own.w);
+    if (glass == NONE)
+        return float4(0, NONE, 0, 0);
+    float4 lens = t_mode.Load(int3(1, 0, 0));
+    int marked = 0;
+    [loop] for (int i = 0; i < 3; ++i)
+    {
+        float step = STEPS[i];
+        bool open = own.w < 0;
+        float nearest = own.y;
+        bool settled = open;
+        [loop] for (int round = 0; round < 4 && !settled; ++round)
+        {
+            open = true;
+            if (nearest <= step)
+                break;
+            float2 lo = at * 8, hi = min(at * 8 + 8, lens.xy);
+            float2 tangent = max(abs(lo - lens.xy * 0.5f), abs(hi - lens.xy * 0.5f)) / lens.zw;
+            float2 pixels = step * sqrt(1 + tangent * tangent) * lens.zw;
+            lo -= pixels / (nearest - step);
+            hi += pixels / (nearest - step);
+            if (any(lo < 0) || any(hi > lens.xy))
+                break;
+            float3 range;
+            if (!range_of(int2(lo) / 8, (int2(ceil(hi)) - 1) / 8, range))
+                break;
+            if (range.x + coarseness(range.x) >= glass || max(pixels.x, pixels.y) * range.z > 1)
+                break;
+            settled = range.y >= nearest;
+            nearest = range.y;
+            open = false;
+        }
+        if (open || !settled)
+            marked |= 1 << i;
+    }
+    return float4(marked, glass, 0, 0);
+}
+
+// A rectangle in two floats: 4096 times the low side and the high one, inside both.
+static const float2 NOWHERE = 4095 * 4096.0f;
+
+// t_a the marks: a texel for 16x16 of them, a third of the target's height for each step.
+float4 gather(int2 at)
+{
+    int2 size = size_of(t_a);
+    int rows = (size.y + 15) / 16;
+    int bit = 1 << at.y / rows;
+    int2 first = int2(at.x, at.y % rows) * 16;
+    int2 lo = 4095, hi = 0;
+    float glass = NONE;
+    int count = 0;
+    [loop] for (int i = 0; i < 256; ++i)
+    {
+        int2 texel = first + int2(i & 15, i >> 4);
+        if (all(texel < size))
+        {
+            float2 mark = t_a.Load(int3(texel, 0)).xy;
+            if ((int)mark.x & bit)
+            {
+                lo = min(lo, texel);
+                hi = max(hi, texel);
+                glass = min(glass, mark.y);
+                ++count;
+            }
+        }
+    }
+    return float4(float2(lo) * 4096 + float2(hi), glass, count);
+}
+
+// t_a what GATHER made: a texel for each step.
+float4 total(int2 at)
+{
+    int2 size = size_of(t_a);
+    int rows = size.y / 3;
+    int2 lo = 4095, hi = 0;
+    float glass = NONE;
+    float count = 0;
+    [loop] for (int y = 0; y < rows; ++y)
+        [loop] for (int x = 0; x < size.x; ++x)
+        {
+            float4 part = t_a.Load(int3(x, y + at.x * rows, 0));
+            if (part.w > 0)
+            {
+                int2 sides = int2(part.xy);
+                lo = min(lo, sides / 4096);
+                hi = max(hi, sides % 4096);
+                glass = min(glass, part.z);
+                count += part.w;
+            }
+        }
+    return float4(float2(lo) * 4096 + float2(hi), glass, count);
+}
+
 float4 main(Input input) : SV_Target
 {
-    int3 pixel = int3(input.position.xy, 0);
-    float mode = t_mode.Load(int3(0, 0, 0)).x;
-    [branch] if (mode > 0.75f)
+    int2 at = int2(input.position.xy);
+    int3 pixel = int3(at, 0);
+    int fill = (int)(t_mode.Load(int3(0, 0, 0)).y * 255 + 0.5f);
+    [branch] if (fill == 0)
+        return t_frame_color.Load(pixel);
+    [branch] if (fill == LAY)
+        return t_c.Load(pixel);
+    [branch] if (fill == LIT)  // t_a the frame's view depth, t_b the nearest sheet's
+        return t_a.Load(pixel).x == t_b.Load(pixel).x ? t_diffuse.Load(pixel).a * float4(t_frame_color.Load(pixel).rgb, 1) : 0;
+    [branch] if (fill == PLACE)  // t_a the sheets' depth buffer, cleared to 1; t_b the nearest sheet's view depth
     {
-        float sheet = t_sheet.Load(pixel).a;
-        float a = t_diffuse.Load(pixel).a;
-        float4 glass = a * float4(t_frame_color.Load(pixel).rgb, 1);
-        return 0.025f < sheet && sheet < 0.975f ? glass : 0;
+        if (t_a.Load(pixel).x >= 1)
+            discard;
+        return t_b.Load(pixel).x;
     }
-    [branch] if (mode > 0.375f)
-        return t_glass.Load(pixel);
-    [branch] if (mode > 0)
-        return 1;
-    return t_frame_color.Load(pixel);
+    [branch] if (fill == GRID)
+        return grid(at);
+    [branch] if (fill == COARSER)
+        return coarser(at);
+    [branch] if (fill == MARKS)
+        return marks(at);
+    [branch] if (fill == GATHER)
+        return gather(at);
+    return total(at);
 }

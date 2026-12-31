@@ -720,6 +720,7 @@ va	status	ref_021d	name
 0x00182440	reviewed	0x0010f786	vostok::render::stage_ambient_lighting::render_skylight
 0x00182530	reviewed	0x0010f84f	vostok::render::stage_ambient_lighting::apply_ssao_and_height_based_ambient
 0x001826f0	reviewed	0x0010f9e4	vostok::render::stage_ambient_lighting::execute
+0x0018e450	observed		vostok::render: a list of pointers into a vector of 1024 of them (copy) [descriptive]
 0x0018e5e0	reviewed	0x0011254a	vostok::render::capsule_light_effect::compile
 0x0018ea20	reviewed	0x0011281a	vostok::render::stage_lights::new_sphere_geometry
 0x0018eb20	reviewed	0x001128c3	vostok::render::stage_lights::create_pyramid_geometry

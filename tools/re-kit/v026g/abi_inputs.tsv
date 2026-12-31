@@ -9731,3 +9731,6 @@ va	name	location	role	basis
 0x001af330	survarium::match_time_vi_spawn_rule_core::on_victory_item_spawned	ECX	the rule, unread: the core does nothing (vtable 0xA15CAC slot +54h)	observed
 0x00011140	boost::function_base::clear	ESI	event: a boost function	observed
 0x001af330	an empty member function (a folded `ret`)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0018e450	vostok::render: a list of pointers into a vector of 1024 of them (copy) [descriptive]	ECX	the list copied: +0 its begin, +4 its end	observed
+0x0018e450	vostok::render: a list of pointers into a vector of 1024 of them (copy) [descriptive]	EDX	room for 1024 pointers (1000h bytes, not checked): the vector's begin	observed
+0x0018e450	vostok::render: a list of pointers into a vector of 1024 of them (copy) [descriptive]	entry ESP+4	the vector made: begin, end, end of its room	observed

@@ -70,3 +70,7 @@ handler = "on_resolve"
 site = "render_output.closing"
 handler = "on_close"
 order = 2
+
+[[hook]]
+site = "distortion.draws"
+handler = "on_distortion"

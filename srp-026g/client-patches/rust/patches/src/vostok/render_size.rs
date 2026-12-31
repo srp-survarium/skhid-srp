@@ -89,7 +89,8 @@ impl DepthTarget {
         self.0.size
     }
 
-    fn view(&self) -> u32 {
+    /// Its ID3D11DepthStencilView, alive with the target.
+    pub(super) fn view(&self) -> u32 {
         // SAFETY: a depth-stencil target we hold a reference of.
         unsafe { read(self.0.target.depth_stencil_view()) }
     }

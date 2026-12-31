@@ -5191,3 +5191,17 @@ vostok::animation::event_channels	room	0xE118	u8	the channels' room, 0A00h bytes
 vostok::mutable_buffer	capacity	0x8	u32	how many bytes it has room for (0x7AB39)
 vostok::mutable_buffer	size_bytes	0x10	size	{allocator, begin, capacity, size}
 vostok::writer_packet	begin	0x4	ptr<u8>	its bytes (0x2DB0E2)
+vostok::render::scene_view	decals	0x15CE8	ptr<vostok::render::decal_slot>	the frame's visible decals, begin: stage_decals_accumulate::execute copies them (0x178A20, by 0x18E450) and sorts its copy by priority
+vostok::render::scene_view	decals_end	0x15CEC	ptr<vostok::render::decal_slot>	its end
+vostok::render::decal_slot	decal	0x0	ptr<vostok::render::decal_instance>	one place of the scene view's decals (+15CE8h): the decal (mov edi,[ebx] at 0x178B90)
+vostok::render::decal_slot	size	0x4	size	a place is a pointer: 0x18E450 steps 4 (0x18E478)
+vostok::render::scene_view	ambient_lights	0x1CD24	ptr<vostok::render::ambient_light_slot>	the frame's visible ambient lights, widest first, begin: render_ambient_lights copies them twice (0x181EDA, 0x181F02, by 0x18E450), those that darken and those that add
+vostok::render::scene_view	ambient_lights_end	0x1CD28	ptr<vostok::render::ambient_light_slot>	its end
+vostok::render::ambient_light_slot	light	0x0	ptr<vostok::render::ambient_light>	one place of the scene view's ambient lights (+1CD24h): the light (mov ebp,[ecx] at 0x1816A4)
+vostok::render::ambient_light_slot	size	0x4	size	a place is a pointer: 0x18E450 steps 4 (0x18E478)
+vostok::render::ambient_light	transform	0x4	f32	a box's world matrix, 16 f32 (row vectors): the unit box is drawn by it (lea esi,[ebp+4] at 0x18174E)
+vostok::render::ambient_light	position	0x44	f32	its place, 3 f32, world (a ball's translation, 0x181714)
+vostok::render::ambient_light	radius	0x60	f32	a ball's radius: the scale of its mesh (0x1816CA..0x1816FD)
+vostok::render::ambient_light	geometry	0x6C	u8	0 a ball, else a box (cmp byte [ebp+6Ch],0 at 0x1816C0, 0x181781)
+vostok::render::environment_probe	outer_transform	0x234	f32	a box's outer world matrix, 16 f32 (row vectors): the unit box is drawn by it (render_environment_probes 0x180CE4)
+vostok::render::environment_probe	position	0x314	f32	its place, 3 f32, world (probe_location; a ball's translation)
