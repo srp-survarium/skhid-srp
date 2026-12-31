@@ -10,12 +10,12 @@ use core::ptr::{NonNull, null, null_mut, write};
 
 use super::back_buffer::Desc;
 use super::console::Fault;
-use super::occlusion::BoundKey;
+use super::occlusion::{BoundKey, Drawn};
 use super::render_size::{ColourTarget, DepthTarget, Scratch, Size};
 use super::render_stage::RenderSceneId;
 use super::world::{floats, read, write_floats};
 use super::{Context, Lock, Reg, Thread, ThreadBound};
-use crate::glass_layer::look::{self, Answer, Asked, Camera, Mark, Sheet, Sight, Volume};
+use crate::glass_layer::look::{self, Answer, Asked, Camera, Mark, STEPS, Seen, Sheet, Sight, Volume};
 use crate::glass_layer::{Ball, Blend, Decal, Lamp, Part, Rect, Region, Rule};
 use crate::raw;
 
@@ -65,9 +65,9 @@ const LAST: u8 = 128;
 enum Fill {
     /// The glass's light by its opacity: the frame's view depth, the nearest sheet's.
     Lit = 1,
-    /// That again: at the third.
-    Lay = 2,
-    /// The nearest sheet's view depth where the sheets' own depth buffer (the first) has one.
+    /// The third as it is.
+    Copy = 2,
+    /// The nearest sheet's view depth: at the second.
     Place = 3,
     /// The look's: the opaque view depth, the nearest sheet's.
     Grid = 4,
@@ -146,7 +146,7 @@ struct Sheets {
     /// The frame's, from its first sheet on.
     view: Option<View>,
     /// Where the scene can show any of them, from the end of the list on.
-    seen: Option<Region>,
+    seen: Option<Seen>,
 }
 
 static DRAWN: Lock<Sheets> = Lock::new(Sheets {
@@ -178,7 +178,7 @@ pub fn close_list(thread: &Thread) {
         drawn.seen = drawn.view.as_ref().and_then(|view| {
             let Size { width, height } = view.size;
             ANSWER.with(thread, |answer| {
-                look::region(&view.camera, &view.view_projection, [width, height], &drawn.sheets[..drawn.count], answer.as_ref().map(|(answer, _)| answer))
+                look::shown(&view.camera, &view.view_projection, [width, height], &drawn.sheets[..drawn.count], answer.as_ref().map(|(answer, _)| answer))
             })
         });
     });
@@ -195,7 +195,7 @@ pub fn forget(thread: &Thread) {
 
 /// The part of the scene the frame's layer covers, none when it can show no
 /// see-through glass.
-pub fn seen(thread: &Thread) -> Option<Region> {
+pub fn seen(thread: &Thread) -> Option<Seen> {
     DRAWN.with(thread, |sheets| sheets.seen)
 }
 
@@ -331,16 +331,8 @@ fn desc_of(texture: raw::HwResource) -> Desc {
     desc
 }
 
-fn same(a: &Desc, b: &Desc) -> bool {
-    (a.width, a.height, a.mip_levels, a.array_size, a.format, a.samples, a.quality, a.usage, a.bind, a.cpu_access, a.misc)
-        == (b.width, b.height, b.mip_levels, b.array_size, b.format, b.samples, b.quality, b.usage, b.bind, b.cpu_access, b.misc)
-}
-
 /// A texture of ours with the size and format of one of the frame's.
-struct Twin {
-    texture: Resource,
-    desc: Desc,
-}
+struct Twin(Resource);
 
 impl Twin {
     fn of(device: *mut c_void, source: raw::HwResource) -> Option<Self> {
@@ -349,29 +341,25 @@ impl Twin {
         // SAFETY: the source's own descriptor, no initial data, one output.
         let hr = unsafe { raw::engine_device_create_texture2d(device, (&raw const desc).cast(), null(), &mut texture) };
         ((hr as i32) >= 0).then_some(())?;
-        Some(Self { texture: Resource(texture?), desc })
-    }
-
-    fn fits(&self, source: raw::HwResource) -> bool {
-        same(&self.desc, &desc_of(source))
+        Some(Self(Resource(texture?)))
     }
 }
 
 /// A texture of ours with its shader view, for what a program reads from a
 /// numbered slot.
 struct Viewed {
-    twin: Twin,
     view: Com,
+    _texture: Resource,
 }
 
 impl Viewed {
-    fn view_of(device: *mut c_void, twin: Twin) -> Option<Self> {
+    fn view_of(device: *mut c_void, texture: Resource) -> Option<Self> {
         let mut view = null_mut();
         // SAFETY: a shader-readable texture of this device; its default view.
-        let hr = unsafe { raw::engine_pane_srv(device, Some(twin.texture.0), null(), &mut view) };
+        let hr = unsafe { raw::engine_pane_srv(device, Some(texture.0), null(), &mut view) };
         // SAFETY: the preceding CreateShaderResourceView returned this pair.
         let view = unsafe { Com::take(hr, view) }?;
-        Some(Self { twin, view })
+        Some(Self { view, _texture: texture })
     }
 }
 
@@ -410,7 +398,7 @@ fn texel_texture(device: *mut c_void, texels: [[u8; 4]; 2]) -> Option<Viewed> {
         raw::engine_device_create_texture2d(device, (&raw const desc).cast(), (&raw const initial).cast(), &mut texture)
     };
     ((hr as i32) >= 0).then_some(())?;
-    Viewed::view_of(device, Twin { texture: Resource(texture?), desc })
+    Viewed::view_of(device, Resource(texture?))
 }
 
 /// What the run reads and writes of the engine's frame, found once a run.
@@ -471,18 +459,6 @@ impl Frame {
     fn copy(&self, to: raw::HwResource, from: raw::HwResource) {
         // SAFETY: two live textures of one descriptor on this device.
         unsafe { raw::engine_context_copy_resource(Some(self.d3d), Some(to), Some(from)) };
-    }
-
-    /// The pixels of `rect` alone, for a colour texture.
-    fn copy_part(&self, to: raw::HwResource, from: raw::HwResource, rect: Rect) {
-        // A D3D11_BOX: left, top, front, right, bottom, back.
-        let part = [rect.left as u32, rect.top as u32, 0, rect.right as u32, rect.bottom as u32, 1];
-        // SAFETY: two live textures of one descriptor on this device, and a
-        // box inside them (the rectangle is clamped to the scene's size).
-        unsafe {
-            raw::engine_context_copy_subresource_region(Some(self.d3d), Some(to), 0, part[0], part[1], 0, Some(from), 0,
-                                                        part.as_ptr().cast());
-        }
     }
 
     fn bind(&self, targets: [Option<raw::RenderTarget>; 4]) {
@@ -576,12 +552,19 @@ impl Frame {
 
     /// A fill of `target` alone, without depth, by the pass applied.
     fn fill(&self, target: raw::RenderTarget) {
-        // SAFETY: the system renderer's fill of one target, which lets go of
-        // the reference added here.
+        self.fill_with(target, None);
+    }
+
+    /// The same with a depth-stencil, for the pass's test of it.
+    fn fill_with(&self, target: raw::RenderTarget, depth: Option<raw::RenderTarget>) {
+        // SAFETY: the system renderer's fill of one target with a depth-stencil
+        // of its size or none, which lets go of the references added here.
         unsafe {
-            write(target.references(), read(target.references()) + 1);
+            for held in [Some(target), depth].into_iter().flatten() {
+                write(held.references(), read(held.references()) + 1);
+            }
             let system = raw::image::system_renderer_global().renderer();
-            raw::engine_system_fill_surface(system, Some(target), None, None, None, None, 0);
+            raw::engine_system_fill_surface(system, Some(target), None, None, None, depth, 0);
         }
         self.release();
     }
@@ -665,12 +648,12 @@ fn blend_desc(state: u32) -> BlendDesc {
     desc
 }
 
-/// Depth and stencil written by every fragment the program keeps: no test
-/// between them, so the last drawn stays.
-fn last_depth(device: *mut c_void) -> Option<Com> {
-    // A D3D11_DEPTH_STENCIL_DESC: depth on, written, ALWAYS (8); stencil on,
-    // masks FFh; both faces KEEP (1), KEEP, REPLACE (3), ALWAYS.
-    let desc = [1u32, 1, 8, 1, 0xFFFF, 1, 1, 3, 8, 1, 1, 3, 8];
+/// A D3D11_DEPTH_STENCIL_DESC: whether depth is tested, its write mask and function;
+/// whether the stencil is, its read and write masks (a byte each); and for each face what
+/// a fail of the stencil, of the depth and a pass do, and the function.
+type DepthDesc = [u32; 13];
+
+fn depth_state(device: *mut c_void, desc: &DepthDesc) -> Option<Com> {
     let mut state = null_mut();
     // SAFETY: a full descriptor, read in the call, and one output.
     let hr = unsafe { raw::engine_device_create_depth_stencil_state(device, desc.as_ptr().cast(), &mut state) };
@@ -681,11 +664,12 @@ fn last_depth(device: *mut c_void) -> Option<Com> {
 /// What the run keeps of the first layer and makes of the glass.
 struct Kept {
     device: *mut c_void,
-    /// `generic0` at the glass: the lit opaque frame while the glass is lit in
+    size: Size,
+    /// `generic0` at the glass's pixels: the lit opaque frame while the glass is lit in
     /// its place, then the room with all that is behind the panes, before its distortion.
-    room: Viewed,
+    room: ColourTarget,
     /// The mask of the distortion behind the panes.
-    haze: Viewed,
+    haze: ColourTarget,
     /// The lit particles of one side of the panes, at the scene's size.
     particles: ColourTarget,
     /// The run's own depth-stencil: the sheets' depth and stencil, the far
@@ -701,7 +685,7 @@ struct Kept {
     step: Viewed,
     last: Viewed,
     lit: Viewed,
-    lay: Viewed,
+    copy: Viewed,
     place: Viewed,
     /// What each part keeps, by `Part`: the world's draws, the first person's.
     rules: [[Viewed; 2]; 4],
@@ -711,14 +695,15 @@ impl Kept {
     fn make(thread: &Thread, frame: &Frame, rain_reads_light: bool) -> Option<Self> {
         let twin = |index| Twin::of(frame.device, frame.texture(index)?);
         let light = if rain_reads_light { Some(twin(ACCUM_DIFFUSE)?) } else { None };
-        let scene = twin(GENERIC0)?;
-        let size = Size { width: scene.desc.width, height: scene.desc.height };
+        let size = frame.size();
+        let own = |index| ColourTarget::make(thread, size, desc_of(frame.texture(index)?).format);
         let rules = |part: Part| Some([part.rule(), part.first_person()].map(|rule| rule_texture(frame.device, rule, part.lit())))
             .and_then(|[world, first_person]| Some([world?, first_person?]));
         Some(Self {
             device: frame.device,
-            room: Viewed::view_of(frame.device, scene)?,
-            haze: Viewed::view_of(frame.device, twin(DISTORTION_MASK)?)?,
+            size,
+            room: own(GENERIC0)?,
+            haze: own(DISTORTION_MASK)?,
             particles: ColourTarget::make(thread, size, R16G16B16A16_FLOAT)?,
             depth: DepthTarget::make(thread, size)?,
             light,
@@ -726,17 +711,15 @@ impl Kept {
             step: mode_texture(frame.device, STEP)?,
             last: mode_texture(frame.device, LAST)?,
             lit: fill_texture(frame.device, Fill::Lit)?,
-            lay: fill_texture(frame.device, Fill::Lay)?,
+            copy: fill_texture(frame.device, Fill::Copy)?,
             place: fill_texture(frame.device, Fill::Place)?,
             rules: [rules(Part::ALL[0])?, rules(Part::ALL[1])?, rules(Part::ALL[2])?, rules(Part::ALL[3])?],
         })
     }
 
     fn fits(&self, frame: &Frame, rain_reads_light: bool) -> bool {
-        let fits = |twin: &Twin, index| frame.texture(index).is_some_and(|texture| twin.fits(texture));
         self.device == frame.device
-            && fits(&self.room.twin, GENERIC0)
-            && fits(&self.haze.twin, DISTORTION_MASK)
+            && self.size == frame.size()
             && self.light.is_some() == rain_reads_light
     }
 }
@@ -765,11 +748,14 @@ static SHOWN: Shown = Shown(UnsafeCell::new([0; 5]));
 /// What one of the run's own draws replaces of a pass's states.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Replaced {
-    /// The blend: the least value written stays (the nearest sheet's depth).
+    /// The blend: the least value written stays (the nearest sheet's depth); the
+    /// depth-stencil: tested, not written.
     Least,
     /// The blend: a decal's on glass.
     Decal(Decal),
-    /// The blend: the lit glass over the room.
+    /// The depth-stencil: the pixels the sheets marked in the run's own alone.
+    Glass,
+    /// That, and the blend: the lit glass over the room.
     Lay,
     /// The depth-stencil: the last fragment kept stays.
     Depth,
@@ -786,9 +772,10 @@ pub fn show(ctx: &mut Context<'_>, replaced: Replaced) {
         (read(state.rasterizer()), read(state.depth_stencil()), read(state.blend()), read(state.stencil_ref()))
     };
     let shown = match replaced {
-        Replaced::Least => [0, rasterizer, depth_stencil, States::address(thread, |own| &own.least), stencil_ref],
+        Replaced::Least => [0, rasterizer, States::address(thread, |own| &own.tested), States::address(thread, |own| &own.least), 0],
         Replaced::Decal(decal) => [0, rasterizer, depth_stencil, on_glass(thread, blend, decal), stencil_ref],
-        Replaced::Lay => [0, rasterizer, depth_stencil, States::address(thread, |own| &own.over), stencil_ref],
+        Replaced::Glass => [0, rasterizer, States::address(thread, |own| &own.glass), blend, 0],
+        Replaced::Lay => [0, rasterizer, States::address(thread, |own| &own.glass), States::address(thread, |own| &own.over), 0],
         Replaced::Depth => [0, rasterizer, States::address(thread, |own| &own.painter), blend, stencil_ref],
     };
     // SAFETY: `Shown`'s rule: this hook, on the render thread.
@@ -796,35 +783,40 @@ pub fn show(ctx: &mut Context<'_>, replaced: Replaced) {
     ctx.set_reg(Reg::Ecx, SHOWN.0.get() as usize as u32);
 }
 
-/// Every sheet of the frame drawn for its view depth with no depth buffer into
-/// `into`, the least of each pixel staying (`Replaced::Least`). A 32-bit float
-/// tells sheets apart that the 24-bit depth cannot. `last`: the mode that asks for it.
-fn nearest(ctx: &Context<'_>, frame: &Frame, gbuffer: raw::Stage, into: &Scratch, last: *mut c_void, region: &Region) {
+/// The frame's sheets (`draw`) drawn for their view depth into `into`, the
+/// least of each pixel staying (`Replaced::Least`). A 32-bit float tells sheets
+/// apart that the 24-bit depth cannot. `last`: the mode that asks for it. `depth`:
+/// the frame's depth-stencil view, which hides what is behind the opaque picture
+/// and is not written; 0, all of them.
+fn nearest(ctx: &Context<'_>, frame: &Frame, gbuffer: raw::Stage, into: &Scratch, last: *mut c_void, region: &Region, sight: Option<Sight>, depth: u32) {
     let nearest = into.depth.target();
     const NONE: [f32; 4] = [f32::MAX; 4];
-    // SAFETY: the target's own view cleared; it alone bound, with no
-    // depth-stencil, as the backend's fields are set by the stages.
+    // SAFETY: the target's own view cleared; it alone bound, with the frame's
+    // depth-stencil or none, as the backend's fields are set by the stages.
     unsafe {
         raw::engine_context_clear_render_target_view(Some(frame.d3d), read(nearest.view()) as usize as *mut c_void, NONE.as_ptr());
         raw::engine_set_render_targets(Some(nearest), None, None, None, Some(frame.backend));
-        write(frame.backend.depth_stencil(), 0);
+        write(frame.backend.depth_stencil(), depth);
         write(frame.backend.depth_stencil_dirty(), 1);
     }
     frame.keep_to(Some(region));
     frame.slots([null_mut(), null_mut(), null_mut(), last]);
-    draw(ctx, gbuffer);
+    draw(ctx, gbuffer, sight);
     frame.release();
 }
 
-/// The frame's one-layer surfaces through the G-buffer pass's own draw, by
-/// their addresses: one order for every frame, in which a later sheet wins a
-/// tie with an earlier.
-fn draw(ctx: &Context<'_>, gbuffer: raw::Stage) {
+/// The frame's one-layer surfaces through the G-buffer pass's own draw, those
+/// that can be in `sight` or all, by their addresses: one order for every frame,
+/// in which a later sheet wins a tie with an earlier.
+fn draw(ctx: &Context<'_>, gbuffer: raw::Stage, sight: Option<Sight>) {
     // render_models re-enters `collect`'s site: the list is copied out of its lock.
-    let (surfaces, count) = DRAWN.with(ctx.thread(), |sheets| {
-        sheets.surfaces[..sheets.count].sort_unstable();
-        (sheets.surfaces, sheets.count)
+    let mut surfaces = [0; SHEETS];
+    let count = DRAWN.with(ctx.thread(), |drawn| {
+        let noted = drawn.surfaces[..drawn.count].iter().zip(&drawn.sheets);
+        let shown = noted.filter(|(_, sheet)| sight.is_none_or(|sight| sight.shows(sheet)));
+        surfaces.iter_mut().zip(shown).map(|(place, (surface, _))| *place = *surface).count()
     });
+    surfaces[..count].sort_unstable();
     let range = [surfaces.as_ptr(), surfaces[count..].as_ptr()];
     let mut draws = 0u32;
     // SAFETY: render_models over a list of this frame's surfaces (their
@@ -847,7 +839,7 @@ impl Haze {
         HAZE.with(thread, |haze| *haze)
     }
 
-    /// At `distortion.draws`.
+    /// At `distortion.particles` and `distortion.model`.
     pub fn drawn(thread: &Thread) {
         HAZE.with(thread, |haze| *haze = Haze::Drawn);
     }
@@ -953,43 +945,92 @@ walked!(
     |decal: raw::DecalInstance| unsafe { Volume::of_bounds(&floats(decal.aabb())) }
 );
 
+walked!(
+    /// The surfaces whose materials are drawn into the albedo.
+    Painted, CameraSurface, RenderSurfaceInstance, painted_surfaces, painted_surfaces_end, set_painted_surfaces_end, surface, set_surface,
+    // SAFETY: a live surface of the frame's list: its world box.
+    |surface: raw::RenderSurfaceInstance| unsafe { Volume::of_bounds(&floats(surface.bounds())) }
+);
+
+walked!(
+    /// The surfaces with a forward material, the first person's among them.
+    Forward, CameraSurface, RenderSurfaceInstance, forward_surfaces, forward_surfaces_end, set_forward_surfaces_end, surface, set_surface,
+    // SAFETY: a live surface of the frame's list: whose it is, and its world box.
+    |surface: raw::RenderSurfaceInstance| unsafe {
+        match Drawn::of_surface(surface) {
+            // It is drawn under a projection of its own.
+            Drawn::FirstPerson => Volume::Ball(Ball { centre: [0.0; 3], radius: f32::INFINITY }),
+            Drawn::World => Volume::of_bounds(&floats(surface.bounds())),
+        }
+    }
+);
+walked!(
+    /// The particles' emitters.
+    Emitters, EmitterSlot, RenderParticleEmitterInstance, emitters, emitters_end, set_emitters_end, emitter, set_emitter,
+    // SAFETY: a live emitter of the frame's list: its world box.
+    |emitter: raw::RenderParticleEmitterInstance| unsafe { Volume::of_bounds(&floats(emitter.bounds())) }
+);
+
 /// The most of a list the run narrows; one that is longer it walks whole.
 const WALKED: usize = 1024;
 
 /// A list of the scene view's, for as long as this is alive only those of it
-/// that can be on the glass being lit, in their order.
+/// that the run needs, in their order. The others wait behind its end.
 struct Narrowed<L: Walked> {
     list: L,
-    whole: [Option<L::Item>; WALKED],
     count: usize,
+    /// Which places of the whole list are in the narrowed one.
+    kept: [u32; WALKED / 32],
 }
 
 impl<L: Walked> Narrowed<L> {
-    fn of(thread: &Thread, list: Option<L>) -> Option<Self> {
+    fn of(list: Option<L>, needed: impl Fn(&Volume) -> bool) -> Option<Self> {
         let list = list?;
         let count = list.count();
         if count > WALKED {
             return None;
         }
-        let whole = core::array::from_fn(|place| if place < count { list.at(place) } else { None });
-        let mut kept = 0;
-        for item in whole[..count].iter().copied().filter(|item| item.is_none_or(|item| meets(thread, &L::volume(item)))) {
-            list.put(kept, item);
-            kept += 1;
+        let mut kept = [0; WALKED / 32];
+        let mut others = [None; WALKED];
+        let (mut front, mut behind) = (0, 0);
+        for place in 0..count {
+            let item = list.at(place);
+            if item.is_none_or(|item| needed(&L::volume(item))) {
+                kept[place / 32] |= 1 << (place % 32);
+                list.put(front, item);
+                front += 1;
+            } else {
+                others[behind] = item;
+                behind += 1;
+            }
         }
-        list.end(kept);
-        Some(Self { list, whole, count })
+        for (place, item) in others[..behind].iter().enumerate() {
+            list.put(front + place, *item);
+        }
+        list.end(front);
+        Some(Self { list, count, kept })
     }
 }
 
 impl<L: Walked> Drop for Narrowed<L> {
     fn drop(&mut self) {
-        for (place, item) in self.whole[..self.count].iter().enumerate() {
-            self.list.put(place, *item);
+        let front = self.kept.iter().map(|places| places.count_ones() as usize).sum::<usize>();
+        let mut narrowed = [None; WALKED];
+        narrowed[..self.count].iter_mut().enumerate().for_each(|(place, item)| *item = self.list.at(place));
+        let (mut kept, mut others) = narrowed[..self.count].split_at(front);
+        for place in 0..self.count {
+            let from = if self.kept[place / 32] & 1 << (place % 32) != 0 { &mut kept } else { &mut others };
+            if let Some((item, rest)) = from.split_first() {
+                self.list.put(place, *item);
+                *from = rest;
+            }
         }
         self.list.end(self.count);
     }
 }
+
+/// The lists of what is drawn after the water, narrowed while it is drawn in the region alone.
+static LATER: Lock<Option<ThreadBound<(Option<Narrowed<Forward>>, Option<Narrowed<Emitters>>)>>> = Lock::new(None);
 
 /// How many frames from one look to the next.
 const EVERY: u32 = 2;
@@ -1040,7 +1081,7 @@ impl Looks {
         let parts = |by: u32| Size { width: size.width.div_ceil(by), height: size.height.div_ceil(by) };
         let target = |size| ColourTarget::make(thread, size, R32G32B32A32_FLOAT);
         let gathered = parts(8 * 16);
-        let total = target(Size { width: 3, height: 1 })?;
+        let total = target(Size { width: STEPS.len() as u32, height: 1 })?;
         // SAFETY: a target we hold, and its texture.
         let source = unsafe { total.target().texture()?.hw_resource()? };
         let flight = || {
@@ -1057,7 +1098,7 @@ impl Looks {
             shared: Scratch::of(thread, size)?,
             grids: [target(parts(8))?, target(parts(8 * 4))?, target(parts(8 * 16))?],
             marks: target(parts(8))?,
-            gathered: target(Size { height: gathered.height * 3, ..gathered })?,
+            gathered: target(Size { height: gathered.height * STEPS.len() as u32, ..gathered })?,
             total,
             last: mode_texture(device, LAST)?,
             grid: fill_texture(device, Fill::Grid)?,
@@ -1098,10 +1139,10 @@ impl Looks {
 
 impl Flight {
     /// The answer, none while the GPU has it.
-    fn read(&self) -> Option<[Option<Mark>; 3]> {
+    fn read(&self) -> Option<[Option<Mark>; STEPS.len()]> {
         #[repr(C)]
         struct Mapped {
-            data: *const [[f32; 4]; 3],
+            data: *const [[f32; 4]; STEPS.len()],
             pitch: [u32; 2],
         }
         /// D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT.
@@ -1114,7 +1155,7 @@ impl Flight {
         if (hr as i32) < 0 || mapped.data.is_null() {
             return None;
         }
-        // SAFETY: the one row of its three texels of four f32, until the unmap below.
+        // SAFETY: the one row of its texels of four f32, until the unmap below.
         let texels = unsafe { mapped.data.read_unaligned() };
         // SAFETY: mapped above, through the same context.
         unsafe { raw::engine_context_unmap(Some(d3d), Some(self.copy.0), 0) };
@@ -1172,7 +1213,7 @@ impl Look {
     }
 
     pub fn sheets(&self, ctx: &Context<'_>) {
-        nearest(ctx, &self.frame, self.gbuffer, &self.looks.shared, self.looks.last.view.ptr(), &self.whole());
+        nearest(ctx, &self.frame, self.gbuffer, &self.looks.shared, self.looks.last.view.ptr(), &self.whole(), None, 0);
     }
 
     /// The fills, each from what the one before it made.
@@ -1223,6 +1264,8 @@ struct States {
     least: Com,
     over: Com,
     painter: Com,
+    glass: Com,
+    tested: Com,
 }
 
 static STATES: Lock<Option<ThreadBound<States>>> = Lock::new(None);
@@ -1238,7 +1281,14 @@ impl States {
                 device,
                 least: blend_state(device, &on_every_target(LEAST))?,
                 over: blend_state(device, &on_every_target(OVER))?,
-                painter: last_depth(device)?,
+                // Depth and stencil written by every fragment the program keeps: no test
+                // between them, so the last drawn stays. Depth on, written, ALWAYS (8); stencil
+                // on, masks FFh; both faces KEEP (1), KEEP, REPLACE (3), ALWAYS.
+                painter: depth_state(device, &[1, 1, 8, 1, 0xFFFF, 1, 1, 3, 8, 1, 1, 3, 8])?,
+                // Depth tested, LESS_EQUAL (4), nothing written, no stencil.
+                tested: depth_state(device, &[1, 0, 4, 0, 0x00FF, 1, 1, 1, 8, 1, 1, 1, 8])?,
+                // No depth, nothing written: the stencil NOT_EQUAL (6) the reference, 0.
+                glass: depth_state(device, &[0, 0, 8, 1, 0x00FF, 1, 1, 1, 6, 1, 1, 1, 6])?,
             };
             *slot = Some(ThreadBound::new(thread, made));
             Some(())
@@ -1259,6 +1309,10 @@ pub struct Pass {
     frame: Frame,
     kept: Kept,
     region: Region,
+    /// The room the region shows.
+    sight: Sight,
+    /// The frame's own depth-stencil view.
+    depth: u32,
     gbuffer: raw::Stage,
 }
 
@@ -1300,11 +1354,12 @@ impl Drop for OwnDepth {
 static OWN_DEPTH: Lock<Option<ThreadBound<OwnDepth>>> = Lock::new(None);
 
 impl Pass {
-    /// At `glass_layer.stage_done` after the water: the first layer kept
-    /// where the glass goes, and nothing of it in what the stages accumulate
+    /// At `glass_layer.stage_done` after the water: a depth-stencil for the
+    /// glass alone, and nothing of the first layer in what the stages accumulate
     /// in. None when the device refuses the run's targets: the console says so.
-    pub fn begin(ctx: &Context<'_>, region: Region) -> Option<Pass> {
+    pub fn begin(ctx: &Context<'_>, shown: Seen) -> Option<Pass> {
         let thread = ctx.thread();
+        let region = shown.region;
         // SAFETY: the site, on the render thread.
         let frame = unsafe { Frame::at(ctx) }.expect("glass_layer: the frame's renderer, context and device");
         // SAFETY: the frame's scene, alive while its stages run.
@@ -1327,15 +1382,13 @@ impl Pass {
         let texture = |index| frame.texture(index).expect("glass_layer: a frame target");
         let gbuffer = frame.stage(GBUFFER).expect("glass_layer: the G-buffer stage");
 
-        // The first layer: its frame, and what a later stage of it still
-        // reads. The run draws inside the region alone; what it clears whole
-        // is copied whole.
-        frame.copy_part(kept.room.twin.texture.0, texture(GENERIC0), region.rect);
+        // What a later stage of the first layer still reads of what the run clears.
         if let Some(light) = &kept.light {
-            frame.copy(light.texture.0, texture(ACCUM_DIFFUSE));
+            frame.copy(light.0.0, texture(ACCUM_DIFFUSE));
         }
-        let depth = OwnDepth::enter(&frame, &kept.depth);
-        OWN_DEPTH.with(thread, |slot| *slot = Some(ThreadBound::new(thread, depth)));
+        let own = OwnDepth::enter(&frame, &kept.depth);
+        let depth = own.base;
+        OWN_DEPTH.with(thread, |slot| *slot = Some(ThreadBound::new(thread, own)));
 
         // Nothing in what the stages accumulate in, and a depth-stencil as it
         // is where the sky is: the glass alone will have a stencil.
@@ -1350,7 +1403,10 @@ impl Pass {
             }
             raw::engine_context_clear_depth_stencil(Some(frame.d3d), kept.depth.view() as usize as *mut c_void, CLEAR_DEPTH_STENCIL, 1.0, 0);
         }
-        Some(Pass { frame, kept, region, gbuffer })
+        // SAFETY: the site's frame, between two of its stages.
+        let view = unsafe { View::of(frame.context, frame.size()) };
+        let sight = Sight::of(&shown, &view.view_projection);
+        Some(Pass { frame, kept, region, sight, depth, gbuffer })
     }
 
     fn confine(&self) {
@@ -1359,14 +1415,13 @@ impl Pass {
 
     /// The view depth of the nearest see-through fragment at each pixel of the region.
     pub fn nearest(&self, ctx: &Context<'_>) {
-        nearest(ctx, &self.frame, self.gbuffer, &self.kept.shared, self.kept.last.view.ptr(), &self.region);
+        nearest(ctx, &self.frame, self.gbuffer, &self.kept.shared, self.kept.last.view.ptr(), &self.region, Some(self.sight), self.depth);
     }
 
     /// The see-through texels into the G-buffer, over the first layer's:
     /// of each pixel's fragments in front of the opaque depth and in the
-    /// nearest's plane, the last drawn (`Replaced::Depth`); then the frame's
-    /// view depth is theirs where they are. `bound`: the targets are set, the
-    /// draw is next.
+    /// nearest's plane, the last drawn (`Replaced::Depth`). `bound`: the
+    /// targets are set, the draw is next.
     pub fn sheets(&self, ctx: &Context<'_>, bound: impl FnOnce()) {
         let frame = &self.frame;
         // Patch 427's order: albedo first.
@@ -1376,13 +1431,28 @@ impl Pass {
         let step = self.kept.step.view.ptr();
         frame.slots([depth_view(opaque_depth(ctx, frame)), nearest, null_mut(), step]);
         bound();
-        draw(ctx, self.gbuffer);
+        draw(ctx, self.gbuffer, Some(self.sight));
         frame.release();
-        frame.slots([depth_view(self.kept.depth.texture().map(super::render_size::DepthTexture::texture)), nearest, null_mut(), self.kept.place.view.ptr()]);
-        self.confine();
-        frame.composite();
-        frame.fill(frame.target(POSITION).expect("glass_layer: target 9"));
         frame.slots([null_mut(), null_mut(), null_mut(), step]);
+    }
+
+    /// A fill of the layer's (`Replaced::Glass`, `Lay`) at the glass's pixels of `into`.
+    fn fill(&self, into: raw::RenderTarget, reads: [*mut c_void; 3], fill: &Viewed) {
+        let frame = &self.frame;
+        self.confine();
+        frame.slots([reads[0], reads[1], reads[2], fill.view.ptr()]);
+        frame.composite();
+        frame.fill_with(into, Some(self.kept.depth.target()));
+    }
+
+    /// The first layer's frame kept where the glass is, and the glass's view
+    /// depth put into the frame's there.
+    pub fn keep(&self) {
+        let Pass { frame, kept, .. } = self;
+        self.fill(kept.room.target(), [null_mut(), null_mut(), frame.shader_view(GENERIC0)], &kept.copy);
+        let position = frame.target(POSITION).expect("glass_layer: target 9");
+        self.fill(position, [null_mut(), shader_view(&kept.shared.depth), null_mut()], &kept.place);
+        frame.slots([null_mut(), null_mut(), null_mut(), kept.step.view.ptr()]);
     }
 
     /// The decals on the glass (`Replaced::Decal`): the materials drawn into the
@@ -1391,10 +1461,9 @@ impl Pass {
     /// beside the glass once more, which nothing reads after the frame's composition.
     pub fn decals(&self, ctx: &Context<'_>) {
         let thread = ctx.thread();
-        // SAFETY: the site's frame, between two of its stages.
-        let view = unsafe { View::of(self.frame.context, self.frame.size()) };
-        SIGHT.with(thread, |slot| *slot = Some(Sight::of(&self.region, &view.view_projection)));
-        let _met = Narrowed::of(thread, Decals::of(&self.frame));
+        SIGHT.with(thread, |slot| *slot = Some(self.sight));
+        let on_glass = |volume: &Volume| meets(thread, volume);
+        let _met = (Narrowed::of(Painted::of(&self.frame), on_glass), Narrowed::of(Decals::of(&self.frame), on_glass));
         self.confine();
         // SAFETY: the G-buffer stage's own draw of the view's list, as its
         // execute calls it: it binds the albedo and the base depth itself.
@@ -1411,7 +1480,8 @@ impl Pass {
     pub fn light(&self, thread: &Thread) {
         let frame = &self.frame;
         let step = self.kept.step.view.ptr();
-        let _met = (Narrowed::of(thread, Probes::of(frame)), Narrowed::of(thread, AmbientLights::of(frame)));
+        let on_glass = |volume: &Volume| meets(thread, volume);
+        let _met = (Narrowed::of(Probes::of(frame), on_glass), Narrowed::of(AmbientLights::of(frame), on_glass));
         // A place without a stage is passed over, as execute_stages passes it.
         for (slot, stage) in AGAIN.into_iter().filter_map(|slot| Some((slot, frame.stage(slot)?))) {
             // A stage leaves the rectangle of its last viewport; each begins
@@ -1428,38 +1498,33 @@ impl Pass {
         }
     }
 
-    /// The glass's light by its opacity (the albedo's alpha), through the
-    /// resolve's effect: its program is the pack's composite. A pixel outside
-    /// the region has no glass. Then the first layer back.
-    pub fn glass(&self, ctx: &Context<'_>) {
-        let Pass { frame, kept, region, gbuffer } = self;
-        SIGHT.with(ctx.thread(), |slot| *slot = None);
+    /// The glass's light by its opacity (the albedo's alpha); then the first
+    /// layer is back, its light and its view depth, where the glass was.
+    pub fn give_back(&self, ctx: &Context<'_>) {
+        let Pass { frame, kept, gbuffer, .. } = self;
+        let thread = ctx.thread();
+        SIGHT.with(thread, |slot| *slot = None);
         let glass = kept.shared.colour.target();
         frame.bind([Some(glass), None, None, None]);
         // SAFETY: the backend's clear of the bound target.
         unsafe { raw::engine_clear_render_targets(Some(frame.backend), 0) };
-        self.confine();
-        frame.slots([frame.shader_view(POSITION), shader_view(&kept.shared.depth), null_mut(), kept.lit.view.ptr()]);
-        frame.composite();
-        frame.fill(glass);
+        frame.release();
+        self.fill(glass, [null_mut(); 3], &kept.lit);
+        let generic0 = frame.target(GENERIC0).expect("glass_layer: generic0");
+        self.fill(generic0, [null_mut(), null_mut(), shader_view(&kept.room)], &kept.copy);
         frame.slots([null_mut(); 4]);
-
-        let texture = |index| frame.texture(index).expect("glass_layer: a frame target");
-        OWN_DEPTH.with(ctx.thread(), |slot| *slot = None);
-        frame.copy_part(texture(GENERIC0), kept.room.twin.texture.0, region.rect);
         self.confine();
-        position(ctx, frame, *gbuffer);
+        position(ctx, frame, *gbuffer, &kept.depth);
+        OWN_DEPTH.with(thread, |slot| *slot = None);
         if let Some(light) = &kept.light {
-            frame.copy(texture(ACCUM_DIFFUSE), light.texture.0);
+            frame.copy(frame.texture(ACCUM_DIFFUSE).expect("glass_layer: the light"), light.0.0);
         }
     }
 
     /// What the frame draws after the water, of what is behind the panes and
-    /// all of it where there is none; that picture and the mask of its
-    /// distortion kept at the panes, not yet distorted.
+    /// all of it where there is none; its distortion not yet applied.
     pub fn room_draws(&self, ctx: &Context<'_>) {
-        let Pass { frame, kept, region, .. } = self;
-        let texture = |index| frame.texture(index).expect("glass_layer: a frame target");
+        let Pass { frame, kept, .. } = self;
         let thread = ctx.thread();
         PANES.with(thread, |panes| *panes = Some(Panes::of(kept)));
         tell(thread, Part::RoomDraws, Reads::Nearest);
@@ -1468,11 +1533,18 @@ impl Pass {
             frame.execute(slot);
         }
         frame.keep_to(None);
-        // The distortion before the panes reads both at a pane's pixels alone.
         if Haze::of(thread) == Haze::Drawn {
-            frame.copy_part(kept.room.twin.texture.0, texture(GENERIC0), region.rect);
             frame.offsets();
-            frame.copy_part(kept.haze.twin.texture.0, texture(DISTORTION_MASK), region.rect);
+        }
+    }
+
+    /// That picture and the mask of its distortion, for the distortion before
+    /// the panes, which reads both at their pixels alone.
+    pub fn keep_room(&self, thread: &Thread) {
+        let Pass { frame, kept, .. } = self;
+        if Haze::of(thread) == Haze::Drawn {
+            self.fill(kept.room.target(), [null_mut(), null_mut(), frame.shader_view(GENERIC0)], &kept.copy);
+            self.fill(kept.haze.target(), [null_mut(), null_mut(), frame.shader_view(DISTORTION_MASK)], &kept.copy);
         }
     }
 
@@ -1481,6 +1553,11 @@ impl Pass {
     pub fn room_picture(&self, ctx: &Context<'_>) {
         let Pass { frame, kept, .. } = self;
         let thread = ctx.thread();
+        // From here to the last of the draws before the panes nothing is drawn beside the region.
+        let sight = self.sight.from_the_eye();
+        let in_sight = |volume: &Volume| sight.holds(volume);
+        let later = (Narrowed::of(Forward::of(frame), in_sight), Narrowed::of(Emitters::of(frame), in_sight));
+        LATER.with(thread, |slot| *slot = Some(ThreadBound::new(thread, later)));
         tell(thread, Part::RoomPicture, Reads::Nearest);
         self.confine();
         {
@@ -1498,10 +1575,7 @@ impl Pass {
     /// The lit glass over the room as it now is (`Replaced::Lay`).
     pub fn lay(&self) {
         let Pass { frame, kept, .. } = self;
-        self.confine();
-        frame.slots([null_mut(), null_mut(), shader_view(&kept.shared.colour), kept.lay.view.ptr()]);
-        frame.composite();
-        frame.fill(frame.target(GENERIC0).expect("glass_layer: generic0"));
+        self.fill(frame.target(GENERIC0).expect("glass_layer: generic0"), [null_mut(), null_mut(), shader_view(&kept.shared.colour)], &kept.copy);
     }
 
     /// The frame goes on: its own stages draw what is before the panes.
@@ -1595,6 +1669,7 @@ pub fn keep_to(ctx: &Context<'_>, region: Option<&Region>) {
 /// of what is before the panes or beside them, for its apply that follows.
 pub fn distort(ctx: &Context<'_>) {
     let thread = ctx.thread();
+    LATER.with(thread, |slot| *slot = None);
     if Haze::of(thread) == Haze::Drawn {
         tell(thread, Part::OverPicture, Reads::Nearest);
         // SAFETY: the site, on the render thread.
@@ -1651,8 +1726,8 @@ impl Panes {
         Self {
             nearest: kept.shared.depth.shader_view(),
             glass: kept.shared.colour.shader_view(),
-            room: address(&kept.room),
-            haze: address(&kept.haze),
+            room: kept.room.shader_view(),
+            haze: kept.haze.shader_view(),
             particles: kept.particles.shader_view(),
             rules: kept.rules.each_ref().map(|part| part.each_ref().map(address)),
             told: None,
@@ -1721,6 +1796,8 @@ pub fn foreground(ctx: &Context<'_>) {
 /// The frame's draws are done: nothing of the layer stays bound or lent.
 pub fn lift(thread: &Thread) {
     take_back(thread);
+    // Still narrowed: of a frame that did not come to its end, whose lists are made again.
+    core::mem::forget(LATER.with(thread, |slot| slot.take()));
     if PANES.with(thread, |panes| panes.take()).is_some() {
         let none = [null_mut::<c_void>(); 4];
         // SAFETY: slots the engine never binds.
@@ -1770,11 +1847,35 @@ fn shader_view(target: &ColourTarget) -> *mut c_void {
     target.shader_view() as usize as *mut c_void
 }
 
+/// The depth-stencil states met, by their objects' addresses, and whether each
+/// lets every fragment pass and changes nothing.
+static TESTS: Lock<([(u32, bool); 48], usize)> = Lock::new(([(0, false); 48], 0));
+
+/// At `glass_layer.states` in the run's lighting: whether the pass draws at every pixel
+/// of its shape, glass or not. One that has no test of its own is given the glass's.
+pub fn tests_nothing(ctx: &Context<'_>) -> bool {
+    // SAFETY: ECX is the res_state the function is about to read.
+    let state = unsafe { read(raw::site::glass_layer_states::state(ctx).expect("the pass's states").depth_stencil()) };
+    TESTS.with(ctx.thread(), |(known, count)| {
+        if let Some((_, nothing)) = known[..*count].iter().find(|(address, _)| *address == state) {
+            return *nothing;
+        }
+        let mut desc: DepthDesc = [0; 13];
+        // SAFETY: a live ID3D11DepthStencilState and room for its descriptor.
+        unsafe { raw::engine_depth_stencil_state_get_desc(state as usize as *mut c_void, desc.as_mut_ptr().cast()) };
+        let nothing = desc[0] == 0 && desc[3] == 0;
+        if *count < known.len() {
+            known[*count] = (state, nothing);
+            *count += 1;
+        }
+        nothing
+    })
+}
+
 /// Target 9 is a copy of the hardware depth (0x177CD7..0x177D27): made again
-/// from the frame's.
-fn position(ctx: &Context<'_>, frame: &Frame, gbuffer: raw::Stage) {
-    // SAFETY: the stage's effect_copy_depth_rt and the texture it reads,
-    // then its fill of target 9, which lets go of the reference added here.
+/// from the frame's, at the glass's pixels.
+fn position(ctx: &Context<'_>, frame: &Frame, gbuffer: raw::Stage, depth: &DepthTarget) {
+    // SAFETY: the stage's effect_copy_depth_rt applied, and the texture it reads.
     unsafe {
         let effect = gbuffer.copy_depth().expect("glass_layer: the depth copy's effect");
         write(effect.technique(), 0);
@@ -1784,11 +1885,8 @@ fn position(ctx: &Context<'_>, frame: &Frame, gbuffer: raw::Stage) {
         if raw::engine_ps_texture_set(Some(frame.backend.ps_textures()), name, source) != 0 {
             write(frame.backend.ps_textures_changed(), 1);
         }
-        let position = frame.target(POSITION).expect("glass_layer: target 9");
-        write(position.references(), read(position.references()) + 1);
-        raw::engine_gbuffer_fill_surface(Some(position), Some(frame.context));
-        raw::engine_reset_render_targets(Some(frame.backend));
     }
+    frame.fill_with(frame.target(POSITION).expect("glass_layer: target 9"), Some(depth.target()));
 }
 
 /// At `glass_layer.scissor` in the layer's run: the rectangle the engine is

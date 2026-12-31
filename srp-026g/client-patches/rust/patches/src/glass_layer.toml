@@ -72,5 +72,9 @@ handler = "on_close"
 order = 2
 
 [[hook]]
-site = "distortion.draws"
-handler = "on_distortion"
+site = "distortion.particles"
+handler = "on_haze_particles"
+
+[[hook]]
+site = "distortion.model"
+handler = "on_haze_model"

@@ -84,6 +84,7 @@ distortion-behind's) with SRP_GLASS_LAYER. Needs Wine and fxc (fxc.sh).
 import argparse
 import functools
 import json
+import struct
 from pathlib import Path
 import subprocess
 import sys
@@ -92,8 +93,10 @@ import tempfile
 from gbuffer_inputs import installed, sha
 from post_blend_pack import HERE, STOCK_DB, dxbc_at
 from recover import Db, Fxc
+from shader_models import chunks, pair
 
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
+from dxbc_checksum import checksum  # noqa: E402
 from shaders import (INPUT, OUTPUT, Program, dest, float_bits, ins, resources, scalar, store, string,  # noqa: E402
                      swizzled, uint, value)
 
@@ -145,8 +148,7 @@ HAZE_INPUTS = '2b8f33d1e8171fc0463bdde81a9760e3abe2f3c2ec04cff73328f030fe83dd19'
 # What the exe binds for a layer's run: to the G-buffer programs the mode, the nearest sheet's view depth
 # and the opaque depth.
 MODE_SLOT, NEAREST_SLOT, OPAQUE_SLOT = 125, 123, 122
-# The fills' own (glass_composite.ps) and the mark's.
-FILL_SLOTS, MARK_SLOTS = [122, 123, 124, MODE_SLOT], [123, 124, MODE_SLOT]
+MARK_SLOTS = [123, 124, MODE_SLOT]  # the stencil mark's
 # And to what is drawn after the water: the pane's light and opacity, its view depth, what of a draw is kept.
 PANE_SLOT, RULE_SLOT = 124, 122
 LAYER_MODE = 0.75  # above it the layer's draw, from it down to 0 the depth draw
@@ -481,20 +483,33 @@ def from_source(family, dx, defines):
 
 
 def composite():
-    """glass_composite.ps, with the reflection of its build without the exe's own textures."""
-    built = []
-    for reflection in (0, 1):
-        program, error = Fxc(1).compile(COMPOSITE, 'ps_4_0', [('REFLECTION', str(reflection))])
-        if error:
-            raise ValueError(error)
-        built.append(Program(bytes(4) + program.data))
-    p, engine = built
-    if ([op[2] for op in p.ops if op[0] & 2047 == RESOURCE] != [0, 1, *FILL_SLOTS] or
-            [op[2] for op in engine.ops if op[0] & 2047 == RESOURCE] != [0, 1] or
-            any(p.chunks[tag] != engine.chunks[tag] for tag in (b'ISGN', b'OSGN'))):
-        raise ValueError('unexpected composite')
-    p.chunks[b'RDEF'] = engine.chunks[b'RDEF']
-    return p.finish()[4:]
+    """glass_composite.ps for both shader models, each with the reflection of its build without the
+    exe's own textures, one file (shader_models.pair)."""
+    models = []
+    for model, gather in (('ps_4_0', '0'), ('ps_5_0', '1')):
+        built = []
+        for reflection in '01':
+            program, error = Fxc(1).compile(COMPOSITE, model, [('REFLECTION', reflection), ('GATHER', gather)])
+            if error:
+                raise ValueError(error)
+            built.append(chunks(program.data))
+        ours, engine = built
+        if any(ours[tag] != engine[tag] for tag in (b'ISGN', b'OSGN')):
+            raise ValueError('unexpected composite')
+        models.append(container(ours | {b'RDEF': engine[b'RDEF']}))
+    return pair(*models)
+
+
+def container(parts):
+    """A DXBC of these chunks, in their order."""
+    head, body = 32 + 4 * len(parts), b''.join(struct.pack('<4sI', tag, len(data)) + data for tag, data in parts.items())
+    offsets, at = [], head
+    for data in parts.values():
+        offsets.append(at)
+        at += 8 + len(data)
+    dx = bytearray(b'DXBC' + bytes(16) + struct.pack('<3I', 1, head + len(body), len(parts)) + struct.pack(f'<{len(parts)}I', *offsets) + body)
+    dx[4:20] = checksum(bytes(dx))
+    return bytes(dx)
 
 
 def interface(dx):

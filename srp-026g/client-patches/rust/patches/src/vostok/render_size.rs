@@ -95,6 +95,11 @@ impl DepthTarget {
         unsafe { read(self.0.target.depth_stencil_view()) }
     }
 
+    /// Itself, held once by this while it lives.
+    pub(super) fn target(&self) -> raw::RenderTarget {
+        self.0.target
+    }
+
     pub fn texture(&self) -> Option<DepthTexture> {
         // SAFETY: same ownership as view.
         unsafe { self.0.target.texture() }.map(DepthTexture)

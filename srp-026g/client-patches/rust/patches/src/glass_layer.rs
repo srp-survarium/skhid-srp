@@ -20,6 +20,8 @@
 
 pub(crate) mod look;
 
+use look::Seen;
+
 use crate::vostok::console::Fault;
 use crate::vostok::glass_layer::{self as stage, Replaced};
 use crate::vostok::glass_layer_gate_Run as RUN;
@@ -312,6 +314,8 @@ pub(crate) enum Run {
     Sheets(Region),
     /// The decals again, over the glass.
     Decals(Region),
+    /// The run's own fills at the glass's pixels: the frame there kept and given back.
+    Fill(Region),
     /// The lighting stages again, over the glass.
     Light(Region),
     /// The lit glass blended over the room with all that is behind the glass.
@@ -328,6 +332,7 @@ impl Run {
             Run::Nearest(region)
             | Run::Sheets(region)
             | Run::Decals(region)
+            | Run::Fill(region)
             | Run::Light(region)
             | Run::Lay(region)
             | Run::Later(Part::RoomPicture | Part::OverDraws, region) => Some(region),
@@ -356,7 +361,7 @@ enum Step {
     Forget,
     /// The look when one is due; and where the frame can show glass, the layer
     /// run and what is behind it, then the frame goes on over the laid glass.
-    Layer(Option<Region>),
+    Layer(Option<Seen>),
     /// The next stage is one of the draws before the glass.
     Before(Region, Next),
     /// The draws are done: the distortion before the glass.
@@ -378,7 +383,7 @@ enum Next {
 }
 
 /// `seen` is where the frame can show see-through glass.
-fn step(run: Run, slot: usize, seen: Option<Region>) -> Step {
+fn step(run: Run, slot: usize, seen: Option<Seen>) -> Step {
     match (slot, run, seen) {
         (FIRST, ..) => Step::Forget,
         (WATER, Run::Opaque, seen) => Step::Layer(seen),
@@ -418,7 +423,7 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 RUN.transition(thread, |_| (Run::Opaque, ()));
             }
             // Without a run the frame goes on as one without panes.
-            let Some((region, pass)) = seen.and_then(|region| Some((region, stage::Pass::begin(ctx, region)?))) else {
+            let Some((region, pass)) = seen.and_then(|shown| Some((shown.region, stage::Pass::begin(ctx, shown)?))) else {
                 stage::forget(thread);
                 return Flow::Continue;
             };
@@ -428,13 +433,18 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
             }
             RUN.transition(thread, |_| (Run::Sheets(region), ()));
             pass.sheets(ctx, || crate::baked_ao::record_panes(ctx));
+            RUN.transition(thread, |_| (Run::Fill(region), ()));
+            pass.keep();
             RUN.transition(thread, |_| (Run::Decals(region), ()));
             pass.decals(ctx);
             RUN.transition(thread, |_| (Run::Light(region), ()));
             pass.light(thread);
-            pass.glass(ctx);
+            RUN.transition(thread, |_| (Run::Fill(region), ()));
+            pass.give_back(ctx);
             RUN.transition(thread, |_| (Run::Later(Part::RoomDraws, region), ()));
             pass.room_draws(ctx);
+            RUN.transition(thread, |_| (Run::Fill(region), ()));
+            pass.keep_room(thread);
             RUN.transition(thread, |_| (Run::Later(Part::RoomPicture, region), ()));
             pass.room_picture(ctx);
             RUN.transition(thread, |_| (Run::Lay(region), ()));
@@ -461,8 +471,14 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// `distortion.draws`: the frame's distortion has something in the view.
-pub fn on_distortion(ctx: &mut Context<'_>) -> Flow<NoExit> {
+/// `distortion.particles`: the frame draws a distortion, of an emitter's.
+pub fn on_haze_particles(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    stage::Haze::drawn(ctx.thread());
+    Flow::Continue
+}
+
+/// `distortion.model`: of a surface's.
+pub fn on_haze_model(ctx: &mut Context<'_>) -> Flow<NoExit> {
     stage::Haze::drawn(ctx.thread());
     Flow::Continue
 }
@@ -513,7 +529,7 @@ pub fn on_scissor(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// The run's own draws go through the engine's passes with one state of each
-/// replaced: the least view depth kept, the last fragment kept, a decal's opacity over the glass's, the lit glass
+/// replaced: the least view depth kept, the glass's pixels alone, the last fragment kept, a decal's opacity over the glass's, the lit glass
 /// over the room.
 pub fn on_states(ctx: &mut Context<'_>) -> Flow<NoExit> {
     match RUN.read(ctx.thread()) {
@@ -527,6 +543,8 @@ pub fn on_states(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 stage::show(ctx, Replaced::Decal(decal));
             }
         }
+        Run::Fill(_) => stage::show(ctx, Replaced::Glass),
+        Run::Light(_) if stage::tests_nothing(ctx) => stage::show(ctx, Replaced::Glass),
         Run::Lay(_) => stage::show(ctx, Replaced::Lay),
         Run::Opaque | Run::Look | Run::Light(_) | Run::Later(..) => {}
     }
@@ -598,16 +616,17 @@ mod tests {
     use super::*;
 
     const REGION: Region = Region { rect: Rect { left: 872, top: 452, right: 1048, bottom: 628 }, width: 1920, height: 1080 };
+    const SHOWN: Seen = Seen { region: REGION, nearest: 2.0 };
 
     #[test]
     fn the_layer_runs_after_the_water_when_glass_can_show() {
-        assert_eq!(step(Run::Opaque, WATER, Some(REGION)), Step::Layer(Some(REGION)));
+        assert_eq!(step(Run::Opaque, WATER, Some(SHOWN)), Step::Layer(Some(SHOWN)));
         // The look can be due when none can.
         assert_eq!(step(Run::Opaque, WATER, None), Step::Layer(None));
-        assert_eq!(step(Run::Opaque, 13, Some(REGION)), Step::Nothing);
+        assert_eq!(step(Run::Opaque, 13, Some(SHOWN)), Step::Nothing);
         assert_eq!(step(Run::Opaque, FOG, None), Step::Nothing);
         // A frame that did not come to its end leaves nothing to the next.
-        assert_eq!(step(Run::Later(Part::OverDraws, REGION), FIRST, Some(REGION)), Step::Forget);
+        assert_eq!(step(Run::Later(Part::OverDraws, REGION), FIRST, Some(SHOWN)), Step::Forget);
         let over = [FORWARD, LIGHTS, RAIN, PARTICLES].map(|slot| step(Run::Later(Part::OverDraws, REGION), slot, None));
         assert_eq!(over, [Step::Before(REGION, Next::Lights), Step::Before(REGION, Next::AfterLights),
                           Step::Before(REGION, Next::Particles), Step::Distort(REGION)]);
