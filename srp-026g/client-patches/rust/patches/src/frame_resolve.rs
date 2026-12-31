@@ -32,10 +32,11 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::frame_resolve::{self, Constants, Drawn, Frame, Hosts, LightHistory, Seen, Targets};
+use crate::vostok::frame_resolve::{self, Constants, DepthSurface, DepthTechnique, Drawn, Frame, Hosts, LightHistory, Seen, Solid, Targets};
+use crate::vostok::frame_resolve_gate_Surfaces as SURFACES;
 use crate::hud_options;
 use crate::vostok::motion_vectors::Matrix;
-use crate::vostok::{self, Context, Flow, Lock, NoExit, Thread, ThreadBound, emission, surface_detail};
+use crate::vostok::{self, Context, Flow, GateState, Lock, NoExit, Thread, ThreadBound, emission, surface_detail};
 
 /// How this frame was jittered, for its resolve.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,6 +52,43 @@ impl Jitter {
     fn accumulates(self) -> bool {
         matches!(self, Jitter::Place(_))
     }
+}
+
+/// Whose draw of the frame's surfaces render_models is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Surfaces {
+    /// The game's own, into the G-buffer.
+    Frame,
+    /// The resolve's, into the depth alone.
+    DepthAgain,
+}
+
+impl GateState for Surfaces {
+    const INACTIVE: Self = Self::Frame;
+}
+
+/// What a surface's depth is drawn again with. The depth-only technique
+/// draws what the G-buffer's programs do where the pixel program leaves no
+/// texel out and the vertex program moves the mesh by nothing the other does
+/// not have. A surface the motion pass draws keeps the G-buffer's vertex
+/// program, bit for bit: that pass tests its own depth against this one.
+fn depth_technique(solid: &Solid) -> DepthTechnique {
+    let moves = crate::motion_data::draws(solid.key, solid.wind, solid.drawn, solid.moved);
+    if solid.has_depth_only && !solid.discards && !solid.displaced && !moves {
+        DepthTechnique::DepthOnly
+    } else {
+        DepthTechnique::Gbuffer
+    }
+}
+
+/// `gbuffer.technique`, while the frame's depth is drawn again.
+pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if SURFACES.read(ctx.thread()) == Surfaces::DepthAgain && trial(ctx.thread()) & 16 == 0
+        && let Some(surface) = DepthSurface::at(ctx)
+    {
+        surface.draw_with(depth_technique(&surface.solid()));
+    }
+    Flow::Continue
 }
 
 /// Set as the frame's projection is jittered, taken by its resolve.
@@ -170,7 +208,13 @@ pub fn on_opaque_lit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let glass = vostok::glass_layer::seen(thread).is_some();
     // What the layer lights the glass beside, at its own size.
     let trial = trial(thread);
-    frame.draw_depth(ctx, if glass && sampled { Drawn::Surfaces } else { Drawn::Depth }, trial);
+    let drawn = if glass && sampled { Drawn::Surfaces } else { Drawn::Depth };
+    // The normals are the G-buffer's programs' to write.
+    if drawn == Drawn::Depth {
+        SURFACES.update(thread, |surfaces| *surfaces = Surfaces::DepthAgain);
+    }
+    frame.draw_depth(ctx, drawn, trial);
+    SURFACES.update(thread, |surfaces| *surfaces = Surfaces::Frame);
     if trial & 8 == 0 {
         frame.draw_motion();
     }
@@ -315,6 +359,25 @@ mod tests {
 
     fn held_of(projection: Matrix, planes: [f32; 3]) -> [f32; 4] {
         held(&Seen { projection, held: planes, ..Seen::for_test(1) })
+    }
+
+    #[test]
+    fn the_depth_only_technique_draws_what_stands_still_and_is_whole() {
+        use crate::vostok::occlusion::Drawn as By;
+        let wall = Solid { key: 2, wind: 0, drawn: By::World, moved: false, discards: false, displaced: false, has_depth_only: true };
+        assert_eq!(depth_technique(&wall), DepthTechnique::DepthOnly);
+        for other in [
+            Solid { discards: true, ..wall },
+            Solid { displaced: true, ..wall },
+            Solid { has_depth_only: false, ..wall },
+            // what the motion pass draws against this depth
+            Solid { key: 8, ..wall },
+            Solid { wind: 1, ..wall },
+            Solid { moved: true, ..wall },
+            Solid { drawn: By::FirstPerson, ..wall },
+        ] {
+            assert_eq!(depth_technique(&other), DepthTechnique::Gbuffer);
+        }
     }
 
     #[test]

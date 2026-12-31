@@ -9,6 +9,7 @@ use core::ptr::{null, null_mut, write};
 
 use super::back_buffer::Desc;
 use super::motion_vectors::Matrix;
+use super::occlusion;
 use super::render_size::{self, ColourTarget, Scratch, Size, WindowTargets};
 use super::render_stage::{self, RenderSceneId, ViewFrame};
 use super::world::{floats, read};
@@ -81,6 +82,96 @@ impl Hosts {
             c"srp_resolve_lens", c"srp_resolve_held", c"srp_resolve_frame", c"srp_resolve_draw",
         ].map(render_stage::register_host);
         Some(Hosts([x?, y?, z?, lens?, held?, frame?, draw?]))
+    }
+}
+
+/// The G-buffer's effect among a material's, and that effect's technique that
+/// draws depth alone (stage_gbuffer::render_models 0x1774A7; z_only.ps).
+const GBUFFER_EFFECT: usize = 1;
+const DEPTH_ONLY: usize = 9;
+
+/// What a surface of the frame is, for how its depth is drawn again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Solid {
+    /// Its vertex key (render surface +48h) and its material's wind_motion.
+    pub key: u32,
+    pub wind: u8,
+    pub drawn: occlusion::Drawn,
+    /// The game moved its model from where it was added.
+    pub moved: bool,
+    /// Its G-buffer pixel program leaves texels out: an alpha test or
+    /// one-layer glass.
+    pub discards: bool,
+    /// Its G-buffer vertex program reads a texture, as a displacement
+    /// sequence's does; the depth-only technique's reads none.
+    pub displaced: bool,
+    /// Its effect has the depth-only technique, with both programs.
+    pub has_depth_only: bool,
+}
+
+/// What a surface's depth is drawn with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DepthTechnique {
+    /// The G-buffer's own programs.
+    Gbuffer,
+    /// The effect's depth-only technique: no texture, no material constant,
+    /// one pixel program for every material.
+    DepthOnly,
+}
+
+/// The surface stage_gbuffer::render_models is about to draw, at
+/// `gbuffer.technique`.
+pub struct DepthSurface {
+    args: raw::GbufferModelsArgs,
+    solid: Solid,
+}
+
+impl DepthSurface {
+    pub fn at(ctx: &Context<'_>) -> Option<DepthSurface> {
+        use raw::site::gbuffer_technique as site;
+        // SAFETY: render_models' frames at this site: its arguments on EBP,
+        // the surface of this turn of its loop at [esp+0Ch], ESI that
+        // surface's material record (0x177473..0x17748B). The record's
+        // effect, its techniques, their first passes and those passes'
+        // programs are made before a surface with them is listed, and the
+        // render thread alone lets go of them.
+        unsafe {
+            let args = site::args(ctx)?;
+            let record = site::record(ctx)?;
+            let instance = site::frame(ctx)?.surface()?;
+            let effect = record.effects().at(GBUFFER_EFFECT).effect();
+            let programs = |technique: usize| {
+                let first = effect?.techniques()?;
+                let count = effect?.techniques_end()?.index_from(first)?;
+                let pass = (technique < count).then(|| first.at(technique).technique())??.passes()?.pass()?;
+                Some((pass.vertex_shader()?, pass.pixel_shader()?))
+            };
+            let reads_none = |(vertex, _): (raw::ResVs, raw::ResPs)| vertex.textures().is_some_and(|list| list.begin() == list.end());
+            Some(DepthSurface {
+                args,
+                solid: Solid {
+                    key: instance.surface()?.vertex_type().read(),
+                    wind: record.wind_motion().read(),
+                    drawn: occlusion::Drawn::of_surface(instance),
+                    moved: instance.model()?.moved().read() != 0,
+                    discards: record.use_alpha_test().read() != 0 || record.use_olta().read() != 0,
+                    displaced: !programs(0).is_some_and(reads_none),
+                    has_depth_only: programs(DEPTH_ONLY).is_some(),
+                },
+            })
+        }
+    }
+
+    pub fn solid(&self) -> Solid {
+        self.solid
+    }
+
+    /// Makes render_models draw the surface with `technique`: its pre-pass
+    /// byte, which the site's replayed cmp reads for this surface.
+    pub fn draw_with(&self, technique: DepthTechnique) {
+        // SAFETY: render_models' third argument, a byte of its own frame
+        // that it reads for each surface and nowhere after its loop.
+        unsafe { write(self.args.pre_pass(), u8::from(technique == DepthTechnique::DepthOnly)) }
     }
 }
 

@@ -109,10 +109,21 @@ static PURPOSE: Lock<Purpose> = Lock::new(Purpose::Whole);
 /// list holds no other surface the frame shows (what enters the scene is on
 /// it too, a map's visuals included), so nothing is taken from it.
 fn keeps(listed: &Listed, purpose: Purpose) -> bool {
-    let transformed = Mesh::of(listed.key) == Mesh::Skinned || listed.drawn == Drawn::FirstPerson || listed.moved;
     listed.has_effect
         && listed.list == List::Gbuffer
-        && (transformed || (purpose == Purpose::Whole && sways(listed.key, listed.wind)))
+        && (transformed(listed.key, listed.drawn, listed.moved) || (purpose == Purpose::Whole && sways(listed.key, listed.wind)))
+}
+
+/// Whether the game itself moves a surface: by bones, with the view, or by
+/// its model's matrix.
+fn transformed(key: u32, drawn: Drawn, moved: bool) -> bool {
+    Mesh::of(key) == Mesh::Skinned || drawn == Drawn::FirstPerson || moved
+}
+
+/// Whether the pass ever draws a surface of the G-buffer's with these: all
+/// but the map's static visuals.
+pub(crate) fn draws(key: u32, wind: u8, drawn: Drawn, moved: bool) -> bool {
+    transformed(key, drawn, moved) || sways(key, wind)
 }
 
 /// A row-vector 4x4 affine matrix in f64.
