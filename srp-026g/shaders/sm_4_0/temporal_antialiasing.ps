@@ -38,8 +38,8 @@ float4 srp_resolve_held;
 // frames, 2 this one and the last), negative without a history; w the view depth from which on
 // there is only sky.
 float4 srp_resolve_frame;
-// x what this draw makes: 0 the picture, 1 the light and gloss without a history, 2 with one,
-// 3 those of 1 or 2 into the frame's own targets. Below the window's size 1 and 2 make the picture too.
+// x what this draw makes: 0 the picture, 1 the picture and the light and gloss without a history of
+// theirs, 2 with one, 3 those of 1 or 2 into the frame's own targets.
 float4 srp_resolve_draw;
 
 Texture2D t_position : register(t0);
@@ -130,7 +130,7 @@ struct Output
 {
     float4 kept : SV_Target0;     // the history's next; draw 3, the light
     float4 picture : SV_Target1;  // the frame's; draw 3, the gloss
-    float4 light : SV_Target2;    // below the window's size: the light's and gloss's history's next
+    float4 light : SV_Target2;    // draws 1 and 2: the light's and gloss's history's next
 };
 
 float luma(float3 c)
@@ -461,13 +461,11 @@ float4 lit_tap(int2 at, int2 last, Past here, float slope, float share, inout fl
 
 // The light and the gloss of the surface at the pixel's centre, as the picture's: of two samples a
 // pixel (srp_resolve_frame.z 2) as of many, because nothing but the mean of them is asked for.
-float4 light_and_gloss(int2 pixel, int2 last, float2 size)
+// `here` and `around` are the picture's own: the surface and what is beside it are looked for once.
+float4 light_and_gloss(int2 pixel, int2 last, float2 size, Past here, Around around)
 {
     float2 centre = pixel + 0.5;
     float2 jitter = srp_resolve_frame.xy;
-    float depth = t_position.Load(int3(pixel, 0)).x;
-    Past here = past(centre, size, depth, t_object_motion_vectors.Load(int3(pixel, 0)));
-    Around around = around_of(pixel, last, centre, size, here, depth);
     float4 own = lit(int3(pixel, 0));
     float4 low = own, high = own, sum = own, squares = own * own;
     float nearest = exp(-RECONSTRUCT * dot(jitter, jitter));
@@ -516,20 +514,13 @@ float4 light_and_gloss(int2 pixel, int2 last, float2 size)
     return current;
 }
 
-Output light_draw(int2 pixel, int2 last, float2 size)
+// Draw 3: what draw 1 or 2 made of the light and the gloss, into the frame's own targets.
+Output light_back(int2 pixel)
 {
     Output o;
-    [branch] if (srp_resolve_draw.x == 3)
-    {
-        float4 made = t_light_history.Load(int3(pixel, 0));
-        o.kept = float4(made.rgb / max(1 - max(made.r, max(made.g, made.b)), 1.0 / 65504), 0);
-        o.picture = made.a;
-    }
-    else
-    {
-        o.kept = light_and_gloss(pixel, last, size);
-        o.picture = 0;
-    }
+    float4 made = t_light_history.Load(int3(pixel, 0));
+    o.kept = float4(made.rgb / max(1 - max(made.r, max(made.g, made.b)), 1.0 / 65504), 0);
+    o.picture = made.a;
     o.light = 0;
     return o;
 }
@@ -766,6 +757,12 @@ Output sampled(int2 pixel, int2 last, float2 size, float2 points)
     return o;
 }
 
+Output with_light(Output o, float4 light)
+{
+    o.light = light;
+    return o;
+}
+
 Output main(float4 position : SV_Position, float2 uv : TEXCOORD0)
 {
     uint width, height;
@@ -773,12 +770,12 @@ Output main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     float2 size = float2(width, height);
     int2 last = int2(width, height) - 1;
     int2 pixel = int2(position.xy);
+    [branch] if (srp_resolve_draw.x == 3)
+        return light_back(pixel);
     uint across, down;
     t_current.GetDimensions(across, down);
-    [branch] if (across < width && srp_resolve_draw.x != 3)
+    [branch] if (across < width)
         return sampled(pixel, last, size, float2(across, down));
-    [branch] if (srp_resolve_draw.x > 0)
-        return light_draw(pixel, last, size);
     float2 centre = pixel + 0.5;
     float2 jitter = srp_resolve_frame.xy;
     float gain = exposure();
@@ -789,6 +786,10 @@ Output main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     float4 object = t_object_motion_vectors.Load(int3(pixel, 0));
     Past here = past(centre, size, depth, object);
     Around around = around_of(pixel, last, centre, size, here, depth);
+    // What reads the light and the gloss after the resolve has them of the same surface, found once.
+    float4 light = 0;
+    [branch] if (srp_resolve_draw.x > 0)
+        light = light_and_gloss(pixel, last, size, here, around);
 
     // The colours around the pixel: their mean and spread bound the history; their sum weighted by
     // the distance to the pixel's centre is this frame's sample.
@@ -826,9 +827,9 @@ Output main(float4 position : SV_Position, float2 uv : TEXCOORD0)
         history = history_of(here, last, around.slope, !around.parted, around.beside, gain);
     // Two samples a pixel, half a pixel apart on each axis: their mean, as it is shown.
     [branch] if (abs(srp_resolve_frame.z) == 2)
-        return mean_of_two(history.found > 0 ? 0.5 * (middle + history.colour) : middle, own, gain);
+        return with_light(mean_of_two(history.found > 0 ? 0.5 * (middle + history.colour) : middle, own, gain), light);
     [branch] if (history.found == 0 || around.uncovered)
-        return result(current, (1 + THIN * around.thin) * ((around.edge || around.thin > 0) && !around.parted ? -1 : 1), own.a, gain);
+        return with_light(result(current, (1 + THIN * around.thin) * ((around.edge || around.thin > 0) && !around.parted ? -1 : 1), own.a, gain), light);
 
     float3 mean = sum / 9;
     float3 deviation = sqrt(max(squares / 9 - mean * mean, 0));
@@ -850,5 +851,5 @@ Output main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     float share = saturate(max(edge ? lerp(CURRENT, MOVING_EDGE, moving) : share_of(speed, nearest / MEAN_NEAREST), 1 / (history.frames + 1)));
     float sharpen = edge ? 0 : (STILL_SHARPEN + MOVING_SHARPEN * moving) * (1 - share);
     current = clamp(current + sharpen * (current - tent), aroundLow, aroundHigh);
-    return result(lerp(previous, current, share), (min(history.frames + 1, THIN - 1) + THIN * thin) * (edge ? -1 : 1), own.a, gain);
+    return with_light(result(lerp(previous, current, share), (min(history.frames + 1, THIN - 1) + THIN * thin) * (edge ? -1 : 1), own.a, gain), light);
 }

@@ -60,6 +60,14 @@ pub(crate) fn jittered(thread: &Thread, jitter: Jitter) {
     JITTER.with(thread, |slot| *slot = Some(jitter));
 }
 
+/// Whether the frame being drawn is one whose resolve draws the motion pass
+/// at its pixels' centres, with a sample for each pixel: the pass drawn with
+/// the samples is then read only for what a sample alone hit. (Below the
+/// window's size every sample is asked whose surface it is.)
+pub(crate) fn draws_motion_at_centres(thread: &Thread) -> bool {
+    JITTER.with(thread, |slot| slot.is_some()) && hud_options::sampling(thread).is_none()
+}
+
 /// A frame's resolve, for the next one's.
 struct Resolved {
     seen: Seen,
@@ -161,8 +169,11 @@ pub fn on_opaque_lit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     let glass = vostok::glass_layer::seen(thread).is_some();
     // What the layer lights the glass beside, at its own size.
-    frame.draw_depth(ctx, if glass && sampled { Drawn::Surfaces } else { Drawn::Depth });
-    frame.draw_motion();
+    let trial = trial(thread);
+    frame.draw_depth(ctx, if glass && sampled { Drawn::Surfaces } else { Drawn::Depth }, trial);
+    if trial & 8 == 0 {
+        frame.draw_motion();
+    }
     // With glass in view the layer draws them, split at the panes.
     if !glass {
         frame.draw_offsets();
@@ -177,6 +188,19 @@ pub fn on_opaque_lit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let last = Some(Resolved { seen, accumulates: jitter.accumulates(), lit });
     RESOLVER.with(thread, |slot| *slot = Some(Resolver { targets: ThreadBound::new(thread, targets), last }));
     Flow::Continue
+}
+
+static TRIAL: Lock<Option<u32>> = Lock::new(None);
+
+/// TRIAL ONLY: SKHID_TAA_TRIAL's digit.
+pub(crate) fn trial(thread: &Thread) -> u32 {
+    TRIAL.with(thread, |slot| {
+        *slot.get_or_insert_with(|| {
+            let mut room = [0u8; 8];
+            let len = vostok::renderer::get_environment(thread, c"SKHID_TAA_TRIAL", &mut room);
+            room[..len].iter().fold(0, |n, &digit| n * 10 + u32::from(digit.wrapping_sub(b'0')))
+        })
+    })
 }
 
 /// `gbuffer.targets_set`: the frame's surfaces are about to be drawn.

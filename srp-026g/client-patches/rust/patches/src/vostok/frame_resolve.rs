@@ -65,10 +65,10 @@ pub type Constants = [[f32; 4]; 6];
 #[derive(Clone, Copy)]
 enum Draw {
     Picture = 0,
-    /// The light on the frame's surfaces and their gloss, of this frame alone;
-    /// below the window's size with the picture.
+    /// The picture, and the light on the frame's surfaces and their gloss of
+    /// this frame alone.
     Light = 1,
-    /// The same, over the last frame's.
+    /// The same, the light and the gloss over the last frame's.
     LightOverLast = 2,
     /// Those into the frame's own targets.
     LightBack = 3,
@@ -314,7 +314,7 @@ impl Frame {
     /// stage's own draws in its own order (0x177C9A..0x177CD2) with no
     /// colour bound, or the normals' target alone, then target 9 from that depth,
     /// as it does (0x177CD7). Every later stage tests and reads this depth.
-    pub fn draw_depth(&self, ctx: &Context<'_>, what: Drawn) {
+    pub fn draw_depth(&self, ctx: &Context<'_>, what: Drawn, trial: u32) {
         let normal = match what {
             Drawn::Depth => None,
             Drawn::Surfaces => Some(self.target(NORMAL)),
@@ -334,12 +334,14 @@ impl Frame {
             write(self.backend.depth_stencil(), depth);
             write(self.backend.depth_stencil_dirty(), 1);
             let surfaces: *const c_void = self.context.scene_view().expect("the frame's view").gbuffer_surfaces().cast();
+            if trial & 4 == 0 {
             raw::engine_foreground_begin(Some(self.owner));
-            raw::engine_gbuffer_render_models(surfaces, Some(self.gbuffer), &mut drawn, 0, 1);
+            raw::engine_gbuffer_render_models(surfaces, Some(self.gbuffer), &mut drawn, trial & 1, 1);
             raw::engine_foreground_end(Some(self.owner));
             raw::engine_gbuffer_render_grass(Some(self.gbuffer));
             raw::engine_gbuffer_render_particles(Some(self.gbuffer));
-            raw::engine_gbuffer_render_models(surfaces, Some(self.gbuffer), &mut drawn, 0, 0);
+            raw::engine_gbuffer_render_models(surfaces, Some(self.gbuffer), &mut drawn, trial & 1, 0);
+            }
 
             write(self.copy_depth.technique(), 0);
             raw::engine_apply_effect_pass(Some(self.copy_depth));
@@ -424,14 +426,9 @@ impl Frame {
         // At the window's size the picture's place is not the lit frame, which the draw reads.
         let picture = if self.at_window() { frame } else { self.target(COPY) };
         match light {
-            // The samples of a pixel's surface are the same for both: one draw looks for them.
-            Some(history) if self.at_window() => self.resolve_light(thread, targets, hosts, constants, history, Some([kept, picture])),
-            _ => {
-                if let Some(history) = light {
-                    self.resolve_light(thread, targets, hosts, constants, history, None);
-                }
-                self.draw(targets, hosts, constants, Draw::Picture, [null_mut(); 3], [Some(kept), Some(picture), None]);
-            }
+            // A pixel's surface and its place a frame ago are the same for both: one draw looks for them.
+            Some(history) => self.resolve_light(thread, targets, hosts, constants, history, [kept, picture]),
+            None => self.draw(targets, hosts, constants, Draw::Picture, [null_mut(); 3], [Some(kept), Some(picture), None]),
         }
         if picture != frame {
             render_size::exchange(frame, picture);
@@ -441,14 +438,14 @@ impl Frame {
         targets.newest = next;
     }
 
-    /// The light and the gloss into their history, and from it into the
-    /// frame's own targets: the water's foam and gloss and the 0.11 rain read
-    /// them after the resolve, at their own pixel. The other channels of the
-    /// parameters are the gloss too then: nothing reads them after this but
-    /// the glass, which writes its own first. `picture`: the picture's
-    /// history and place, made by the same draw below the window's size.
+    /// The picture into `picture` (its history and its place) and, by the
+    /// same draw, the light and the gloss into their history; then those
+    /// into the frame's own targets: the water's foam and gloss and the 0.11
+    /// rain read them after the resolve, at their own pixel. The other
+    /// channels of the parameters are the gloss too then: nothing reads them
+    /// after this but the glass, which writes its own first.
     fn resolve_light(&self, thread: &Thread, targets: &mut Targets, hosts: &Hosts, constants: &Constants, history: LightHistory,
-                     picture: Option<[raw::RenderTarget; 2]>) {
+                     picture: [raw::RenderTarget; 2]) {
         let size = targets.size;
         let of = || ColourTarget::make(thread, size, HISTORY).expect("frame_resolve: a target of the light's history");
         let (light, newest) = targets.light.take().unwrap_or_else(|| ([of(), of()], 0));
@@ -460,9 +457,8 @@ impl Frame {
             LightHistory::Last => Draw::LightOverLast,
         };
         let views = [Self::shader_view(sampled_light), Self::shader_view(sampled_gloss), Self::shader_view(light[newest].target())];
-        let kept = Some(light[next].target());
-        let into = picture.map_or([kept, None, None], |[history, place]| [Some(history), Some(place), kept]);
-        self.draw(targets, hosts, constants, draw, views, into);
+        let [history, place] = picture;
+        self.draw(targets, hosts, constants, draw, views, [Some(history), Some(place), Some(light[next].target())]);
         let made = [null_mut(), null_mut(), Self::shader_view(light[next].target())];
         self.draw(targets, hosts, constants, Draw::LightBack, made, [Some(lit), Some(gloss), None]);
         targets.light = Some((light, next));
